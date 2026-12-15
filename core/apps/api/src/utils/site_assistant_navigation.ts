@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { siteFeatureAnswer } from './site_assistant_availability.js';
 import type { ReadAssistantIntent } from './site_assistant_intent_read.js';
 import { pinyin } from 'pinyin-pro';
 import { PAGE_META } from '@cuberoot/shared/page-catalog';
@@ -100,6 +101,7 @@ const taskNames:Record<string,string[]> = {
   'alg/3bld/edge':['练盲拧','练盲拧公式','棱块公式训练'],
   'alg/3bld/timer':['盲拧计时','盲拧计时器'],
   cross_trainer:['练十字','十字训练器'], 'frame-count':['视频数帧','数视频帧数','给视频数帧'],
+  'wca/teams':['战队目录','战队查询'], appearance:['壁纸','主页背景'],
   'scramble/gen':['生成打乱','打乱生成器'], solver:['魔方求解器'],
   recon:['看复盘','看魔方复盘'], sim:['魔方模拟器','模拟器','cube simulator','simulator'], alg:['查公式','公式库'],
   'alg-trainers':['练公式','公式训练'], 'wca/comp':['查比赛','找比赛','比赛查询'],
@@ -208,6 +210,10 @@ export function learningLinksAnswer(question:string, lang:Lang):AssistantAnswer|
   }
 }
 
+export function assistantFeatureAvailability(question:string,lang:Lang) {
+  return siteFeatureAnswer(question,lang,destinations,subject=>byName.get(normalize(subject)));
+}
+
 export function assistantNavigationRequest(question:string,history:AssistantMessage[],lang:Lang):AssistantAnswer|undefined {
   if (/^(?:where (?:can|do) i (?:check|find|see)|show me|open) (?:the )?newcomer (?:world records?|wr)(?: (?:on|in) (?:this|the) (?:website|site))?[.?!]*$/i.test(question.trim()) ||
     /^(?:本站)?(?:哪里(?:能|可以)?(?:查|看)|打开|找一下)(?:新人|新手)(?:世界纪录|纪录榜)[。！？?]*$/.test(question.trim())) {
@@ -300,7 +306,8 @@ export function assistantNavigationRequest(question:string,history:AssistantMess
   const hypothetical=/^(?:如果|假如|要是)我(?:说|输入)[“「『"]?(.+?)[”」』"]?[，,]?会(?:发生什么|怎样|怎么样)$/u.exec(q)?.[1];
   const target=assistantOpenTarget(hypothetical ?? q);
   if (hypothetical && !target) return;
-  const selection=assistantMenuSelection(question) ?? assistantMenuSelection(normalized);
+  const pointer=normalized.replace(/就好$/u,'就行').replace(/,?不用打开$/u,',不用开');
+  const selection=assistantMenuSelection(question) ?? assistantMenuSelection(pointer);
   const ordinal=/^(?:第\s*(\d{1,2}|十[一二三四五六七八九]?|[一二两三四五六七八九])\s*(?:个|项|条)(?:入口|选项)?|(?:the )?(first|second|third|fourth)(?: one| option)?)$/i.exec(target ?? '');
   let paths:string[];
   let approximate=false;

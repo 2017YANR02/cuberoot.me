@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type HTMLAttributes, type RefObject } from 'react';
 import { Star } from '@app-foundation/icons/lucide';
+import type { PendingCompetitionDetails } from '@cuberoot/shared/competition-index';
 import type { CompRoundMetaMap, RoundMeta } from '@cuberoot/shared/wca-competition-data';
 import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import Link from '@/components/AppLink';
@@ -30,7 +31,7 @@ export interface TopCuber {
   events: EventTag[];
 }
 
-export interface Competition {
+export interface Competition extends PendingCompetitionDetails {
   id: string;
   name: string;
   name_zh?: string;
@@ -53,8 +54,6 @@ export interface Competition {
   competitor_limit: number;
   /** 实际参赛人数（过去比赛 all_past_comps.json 提供；未来比赛无此数据） */
   competitors?: number;
-  /** 已接受报名人数（未来比赛 WCIF accepted persons 总数）；满员 = registered >= competitor_limit */
-  registered?: number;
   /** 经纬度（来自比赛 JSON，Globe 视图同源）；多地代码无真实坐标为 null/缺省 */
   latitude_degrees?: number | null;
   longitude_degrees?: number | null;
@@ -162,9 +161,13 @@ function eventCellContent(
   isZh: boolean,
 ): { text: string; title?: string } {
   if (metric === 'rounds' || metric === 'regs') {
-    const src = metric === 'regs' ? c.event_regs : c.rounds;
-    const v = src?.[shortEid];
-    return { text: v != null ? String(v) : '' };
+    const isRounds = metric === 'rounds';
+    const value = (isRounds ? c.rounds : c.event_regs)?.[shortEid];
+    const fallback = (isRounds ? c.planned_rounds : c.registered_by_event)?.[shortEid];
+    if (value != null && (!isRounds || value > 0)) return { text: String(value) };
+    if (fallback == null || (isRounds && fallback <= 0)) return { text: '' };
+    const label = isRounds ? tr({ zh: '计划轮次', en: 'Planned rounds' }) : tr({ zh: '报名人数', en: 'Registrations' });
+    return { text: String(fallback), title: label + ' ' + fallback };
   }
   if (!meta) return { text: '' };
   if (metric === 'timeLimit') {
@@ -236,7 +239,7 @@ export type ListSort = { col: SortCol; coord?: SubKey; event?: string; dir: 'asc
 /** peopleLimit 双列各自的标题（人数 / 上限） */
 export function subColTitle(kind: 'people' | 'limit'): string {
   return kind === 'people'
-    ? tr({ zh: '人数(过去=实际参赛,未来=已报名)', en: 'People (past: competitors, upcoming: registrations)' })
+    ? tr({ zh: '人数（有成绩时为实际参赛人数，否则为报名人数）', en: 'Competitors if results are available, otherwise registrations' })
     : tr({ zh: '人数上限', en: 'Competitor limit' });
 }
 
@@ -273,9 +276,7 @@ function compCoord(c: Competition, kind: 'lat' | 'lng'): number | null {
   return kind === 'lat' ? lat : lng;
 }
 
-/** 整场「人数」取值:过去比赛 = 实际参赛人数(competitors);未来比赛 = 已接受报名人数(registered,开放后才有)。
- *  让列表「实际人数」列对已开放报名的未来比赛也显示报名人数,而不只是已结束的比赛。
- *  registered=0 多为 WCIF 数据缺口(cubing.com 域内赛 / 尚未处理),按缺失留空,不显示误导性的「0」。 */
+/** 优先使用成绩中的实际人数。没有成绩时只展示已知报名人数，WCIF 的零可能代表缺失。 */
 function compPeople(c: { competitors?: number; registered?: number }): number | undefined {
   if (c.competitors != null) return c.competitors;
   return c.registered ? c.registered : undefined;
@@ -522,7 +523,7 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
       const numericValue = (c: Competition): number | null | undefined => {
         if (col === 'reg') return regSortMs(c);
         if (col === 'days') return competitionDays(c);
-        if (col === 'event') return eventKey ? c.rounds?.[eventKey] : undefined;
+        if (col === 'event') return eventKey ? (c.rounds ?? c.planned_rounds)?.[eventKey] : undefined;
         if (compMetric === 'latlng') return coord === 'lat' || coord === 'lng' ? compCoord(c, coord) : null;
         if (compMetric === 'peopleLimit') return coord === 'limit' ? c.competitor_limit : compPeople(c);
         return compVal(c);
@@ -724,9 +725,12 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
           // 左边就是日期列(带年,跨年时两半都写全)—— 名字里的年号是重复信息,剥掉。
           const displayName = localizeName(c, isZh, c.start_date);
           const displayCity = hideCity ? null : displayCityOf(c, isZh);
-          const prefetch = c.rounds ? undefined : () => { void fetchCompRounds(c.id); };
+          const prefetch = c.rounds || c.planned_rounds ? undefined : () => { void fetchCompRounds(c.id); };
           const events = c.events ?? [];
           const cancelled = isCancelledComp(c, cancelledCutoffIso);
+          const ended = endDate < (todayForComp?.(c) ?? todayIso);
+          const planned = ended && c.competitors == null && eventMetric === 'rounds'
+            && Object.values(c.planned_rounds ?? c.rounds ?? {}).some(count => count > 0);
           // 该场 round-1 meta：未来比赛内联 / 运行时兜底走 c.roundMeta；过去比赛走懒加载的 pastMeta 表
           const cMeta = c.roundMeta ?? pastMeta?.[c.id];
           const rowProps = {
@@ -742,10 +746,12 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
             <>
               {(() => {
                 // 比赛已结束(今天在比赛最后一天之后)→ 一律「比赛已结束」,盖过报名状态。
-                if (cancelled || endDate < (todayForComp?.(c) ?? todayIso)) {
+                if (cancelled || ended) {
                   return (
                     <span className="cl-reg-cell cl-reg-cell--closed">
-                      <span className="cl-reg-word">{cancelled ? tr({ zh: '疑似取消', en: 'Possibly cancelled' }) : tr({ zh: '比赛已结束', en: 'Ended' })}</span>
+                      <span className="cl-reg-word">{cancelled ? tr({ zh: '疑似取消', en: 'Possibly cancelled' }) : planned
+                        ? tr({ zh: '已结束（计划轮次）', en: 'Ended (planned)' })
+                        : tr({ zh: '比赛已结束', en: 'Ended' })}</span>
                     </span>
                   );
                 }
@@ -865,7 +871,9 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
 
           const people = compPeople(c);
           const limit = c.competitor_limit > 0 ? c.competitor_limit : undefined;
-          const peopleLabel = tr({ zh: '报名人数', en: 'Registrations' });
+          const peopleLabel = c.competitors != null || (ended && people == null)
+            ? tr({ zh: '实际参赛人数', en: 'Competitors' })
+            : tr({ zh: '报名人数', en: 'Registrations' });
           const limitLabel = tr({ zh: '人数上限', en: 'Competitor limit' });
           const counts = `${peopleLabel} ${people?.toLocaleString() ?? '—'} / ${limitLabel} ${limit?.toLocaleString() ?? '—'}`;
           const note = registrationCountNotes?.get(c.id);

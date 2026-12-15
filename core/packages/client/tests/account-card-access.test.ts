@@ -44,16 +44,17 @@ it('keeps optional cards scoped to the signed-in account, even after a late resp
 
   try {
     await render(1);
-    expect(access).toEqual({ learning: false, vault: true, workspace: true });
+    expect(access).toEqual({ film: true, learning: false, vault: true, workspace: true });
     await render(2);
     await act(async () => resolveOldContexts([{}]));
-    expect(access).toEqual({ learning: false, vault: false, workspace: false });
+    expect(access).toEqual({ film: false, learning: false, vault: false, workspace: false });
 
     mocks.listContexts.mockResolvedValueOnce([{}]);
     mocks.fetch.mockClear();
     await render(3, true);
-    expect(access).toEqual({ learning: true, vault: true, workspace: true });
-    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(access).toEqual({ film: false, learning: true, vault: true, workspace: true });
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    expect(mocks.fetch).toHaveBeenCalledWith('/v1/trail-films/availability', expect.objectContaining({ cache: 'no-store' }));
   } finally {
     await act(async () => root.unmount());
   }

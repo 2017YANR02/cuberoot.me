@@ -78,9 +78,11 @@ export async function notation(raw: string, current: string, fps: number, start:
   let stage = 'decode_result';
   let search: MoveSearchResult | undefined;
   let missingTick: number | undefined;
+  let memory: { prepared: number; verifying: boolean; budget_mib: number } | undefined;
   try {
-    const data: {search:MoveSearchResult; poses:FittedPose[]; error?:string; missing_tick?:number; location?:'first'|'last'|'interior'} = JSON.parse(raw);
+    const data: {search:MoveSearchResult; poses:FittedPose[]; error?:string; search_memory?:typeof memory; missing_tick?:number; location?:'first'|'last'|'interior'} = JSON.parse(raw);
     if (data.error) {
+      if (data.error === 'review_memory_budget') memory = data.search_memory;
       missingTick = data.missing_tick;
       stage = data.missing_tick !== undefined ? 'cache_merge' : 'native';
       if (data.missing_tick !== undefined) diagnostic(stage, 'missing_pose_' + data.location, data.missing_tick);
@@ -169,7 +171,8 @@ export async function notation(raw: string, current: string, fps: number, start:
       const outcome = stage === 'move_search' ? report.outcome
         : reason === 'review_memory_budget' ? 'memory_limit'
         : reason === 'review_search_limit' ? 'timeout' : stage;
-      reviewPresentation({ diagnostic: { ...report, outcome, missingTick } });
+      reviewPresentation({ diagnostic: { ...report, outcome, missingTick, prepared: memory?.prepared ?? report.prepared,
+        searchBudgetMiB: memory?.budget_mib, verifyingMoves: memory?.verifying } });
     }
     reviewComplete('', reason);
   }

@@ -5,12 +5,14 @@
 // 成本：一次 SQL ~1s + 序列化 ~0.5s，整个脚本 < 2s
 //
 // 用法：npx tsx src/bin/gen_all_comps.ts
-import { writeFileSync, mkdirSync, readFileSync } from 'fs';
+import { existsSync, writeFileSync, mkdirSync, readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { query, closePool } from '../core/database.js';
 import type { RowDataPacket } from 'mysql2';
 import { buildCompSeriesIndex, buildCompCityIndexes, type SeriesComp } from '@cuberoot/shared/comp-series';
+import { pendingCompetitionDetails } from '@cuberoot/shared/competition-index';
+import type { PastCompRecord, UpcomingCompRecord } from '@cuberoot/shared/wca-competition-data';
 import { enrichCompElevations } from '../elevation.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -53,6 +55,7 @@ interface Row extends RowDataPacket {
   start_date: Date | string;
   end_date: Date | string;
   events_csv: string | null;
+  published: number;
   competitors_count: number | string | null;
   competitor_limit: number | string | null;
 }
@@ -135,7 +138,8 @@ async function main() {
       c.end_date,
       GROUP_CONCAT(DISTINCT r.event_id) AS events_csv,
       COUNT(DISTINCT r.person_id) AS competitors_count,
-      c.competitor_limit
+      c.competitor_limit,
+      (c.show_at_all = 1 AND c.cancelled_at IS NULL) AS published
     FROM competitions c
     LEFT JOIN countries co ON co.id = c.country_id
     LEFT JOIN results r ON r.competition_id = c.id
@@ -147,9 +151,7 @@ async function main() {
 
   const rows = await query<Row[]>(sql);
 
-  // NOTE: 每场比赛每个项目的轮次数 + 参赛人数。CI 只导入 REQUIRED_TABLES，没有 competition_events / rounds 表，
-  // 用 results.round_type_id 的 distinct count 等价替代轮次（past comps 已跑的轮次必然有 results）；
-  // 各项目参赛人数 = 该 (comp, event) 下 DISTINCT person_id。
+  // Results alone determine attendance and completed rounds.
   const roundsSql = `
     SELECT competition_id, event_id,
       COUNT(DISTINCT round_type_id) AS round_count,
@@ -224,6 +226,31 @@ async function main() {
     arr.sort((a, b) => (EVENT_RANK[a] ?? 999) - (EVENT_RANK[b] ?? 999));
   }
 
+  const upcoming: UpcomingCompRecord[] = existsSync(UPCOMING_INPUT_PATH)
+    ? JSON.parse(readFileSync(UPCOMING_INPUT_PATH, 'utf8')) : [];
+  const previous: PastCompRecord[] = existsSync(OUTPUT_PATH)
+    ? JSON.parse(readFileSync(OUTPUT_PATH, 'utf8')) : [];
+  const upcomingById = new Map(upcoming.map(c => [c.id, c]));
+  const previousById = new Map(previous.map(c => [c.id, c]));
+
+  // Keep the event even if no round has been scheduled. Exclude cancellations
+  // from the fallback so their old schedule cannot resurrect them.
+  const schedule = await query<(EventMarkerRow & { planned: number })[]>(`
+    SELECT ce.competition_id, ce.event_id, COUNT(r.id) AS planned
+    FROM competition_events ce
+    JOIN competitions c ON c.id = ce.competition_id
+    LEFT JOIN rounds r ON r.competition_event_id = ce.id
+    WHERE c.end_date < CURDATE() AND c.cancelled_at IS NULL AND c.show_at_all = 1
+      AND NOT EXISTS (SELECT 1 FROM results res WHERE res.competition_id = c.id)
+    GROUP BY ce.competition_id, ce.event_id
+  `);
+  const plans = new Map<string, Record<string, number>>();
+  for (const row of schedule) {
+    const plan = plans.get(row.competition_id) ?? {};
+    plan[EVENT_SHORT[row.event_id] ?? row.event_id] = Number(row.planned);
+    plans.set(row.competition_id, plan);
+  }
+
   const out = rows
     .filter((r) => {
       // 多地代码（XW/XA/...）通常 lat/lng = 0 没有意义，但 calendar / list 视图照样要展示，
@@ -238,6 +265,16 @@ async function main() {
       const shortEvents = rawEvents
         .map((e) => EVENT_SHORT[e] ?? e)
         .sort((a, b) => (EVENT_RANK[a] ?? 999) - (EVENT_RANK[b] ?? 999));
+      const end = fmtDate(r.end_date);
+      const old = previousById.get(r.id);
+      const catalog = upcomingById.get(r.id);
+      const pending = !shortEvents.length && Number(r.published)
+        ? pendingCompetitionDetails(
+          old?.end_date === end && old.competitors == null ? old : {},
+          catalog?.end_date === end ? catalog : undefined,
+          plans.get(r.id),
+        ) : undefined;
+      pending?.events.sort((a, b) => (EVENT_RANK[a] ?? 999) - (EVENT_RANK[b] ?? 999));
       const rounds = roundsByComp.get(r.id);
       const eventRegs = regsByComp.get(r.id);
       const isMulti = MULTI_REGION.has(r.country_id);
@@ -252,8 +289,9 @@ async function main() {
         latitude_degrees: isMulti ? null : Number(r.latitude_degrees),
         longitude_degrees: isMulti ? null : Number(r.longitude_degrees),
         start_date: fmtDate(r.start_date),
-        end_date: fmtDate(r.end_date),
+        end_date: end,
         events: shortEvents,
+        ...pending,
         ...(rounds && Object.keys(rounds).length > 0 ? { rounds } : {}),
         ...(dualByComp.get(r.id)?.length ? { dual_events: dualByComp.get(r.id) } : {}),
         ...(h2hByComp.get(r.id)?.length ? { h2h_events: h2hByComp.get(r.id) } : {}),
@@ -297,9 +335,6 @@ async function main() {
     latitude: c.latitude_degrees ?? null,
     longitude: c.longitude_degrees ?? null,
   });
-  let upcoming: RawComp[] = [];
-  try { upcoming = JSON.parse(readFileSync(UPCOMING_INPUT_PATH, 'utf-8')) as RawComp[]; }
-  catch { console.warn(`[comp_series] ${UPCOMING_INPUT_PATH} 读不到,仅用 past 建索引`); }
   // championship_type 权威分组(含 upcoming:如 WC2025 / NAC2026,建表时即已标注)。
   const champRows = await query<ChampRow[]>(`SELECT competition_id, championship_type FROM championships`);
   const champByComp: Record<string, string[]> = {};

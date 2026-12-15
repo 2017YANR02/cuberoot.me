@@ -40,7 +40,7 @@ import {
 import { publishedFactAnswer, publishedFactIntent, guideForQuestion, guideEvidence, derivedGuideFact, guideLookupRequested, previousGuideTurns, rankedGuideContinuation, guideReplyInstructions, guideScenarioInstructions, guideQuestionParts, multipartGuideInstructions, readMultipartGuideReply, readGuideReply } from './site_assistant_page_facts.js';
 import type { WatchCheckpoint } from './site_assistant_feature_scenarios.js';
 import { featureHelp } from './site_assistant_feature_help.js';
-import { trainingMenuScope, resolveTrainingLinks, learningLinksAnswer, assistantNavigationRequest } from './site_assistant_navigation.js';
+import { trainingMenuScope, resolveTrainingLinks, learningLinksAnswer, assistantNavigationRequest, assistantFeatureAvailability } from './site_assistant_navigation.js';
 import { attendanceLocationFollowUp, attendanceCountryPrompt, personalCountriesRequest } from './site_assistant_locations.js';
 import { personalCityRequest, personalCityAnswer } from './site_assistant_city.js';
 import { medalComparison, compareRoundAttempt, standingsAnswer, standingsRequest, latestCompletedWorlds, validateWorldsFile, worldsDirectoryUrl, type RoundCall } from './site_assistant_round.js';
@@ -55,7 +55,7 @@ import { clarifyCompetitor, normalizeTimedThreshold, resumeCompetitorSelection, 
 import { resolveWinName, resolveDirectoryPeople, givenNameMatches, exactPublishedPeople, publishedPeopleUrl, findAssistantPeople, findPublicAssistantPeople } from './site_assistant_people.js';
 import { latestWinRequest, readLatestWin, sharedWinHistory, publishedCompetitionDates } from './site_assistant_latest_win.js';
 import { worldRecordReconRequest, worldRecordRecon } from './site_assistant_record_recon.js';
-import { historicalWorldRecord, cachedFourths, introductoryF2lDrill, publicReadCache, fourthsId, fourthsUrl, needsScopedLeaderboard, publicLeaderboard, worldsFinalRequest } from './site_assistant_public_queries.js';
+import { currentTimedRecord, historicalWorldRecord, cachedFourths, introductoryF2lDrill, publicReadCache, fourthsId, fourthsUrl, needsScopedLeaderboard, publicLeaderboard, worldsFinalRequest } from './site_assistant_public_queries.js';
 import { limitedText, assistantExecutionBoundary, assistantExecutionMessages, checkpointAssistantTool, readAssistantBatch, withAssistantSourceSlot } from './site_assistant_execution.js';
 import { setTimeout as retryDelay } from 'node:timers/promises';
 import { requestsStatisticsMetadata, statisticsMetadataFollowUp, assistantPageAudience, readStatisticsMetadata } from './site_assistant_statistics_metadata.js';
@@ -97,13 +97,14 @@ import { parseHTML } from 'linkedom';
 import { z } from 'zod';
 import { interpretPersonalSeason, personalSeasonRequest, personalSeasonAnswer, toolCallSchema, runDataTool, glossaryDefinitionExcerpt, glossaryItemPreview, glossaryFieldAnswer, glossaryNameOnlyAnswer, assistantGlossaryHeadingTerm, completeGlossaryExpansionCitations, glossaryDefinitionScopeViolation, type AssistantToolCall, type ToolResult } from './site_assistant_tools.js';
 import { egMethodDefinition, explicitAlgorithmDisplay, algorithmDisplaySummary, algorithmTopicRequest, algorithmTopicDefinition, algorithmOverviewSets, algorithmOverviewCards, pllRecognition } from './site_assistant_algorithms.js';
-import { isBigCubeParity, excludesFormulaCards, requestedAlgorithmDisplay, resolveAssistantAlgorithmRequest } from './site_assistant_algorithm_request.js';
+import { formulaGuidance } from './site_assistant_formula_guidance.js';
+import { displayed, isBigCubeParity, excludesFormulaCards, requestedAlgorithmDisplay, resolveAssistantAlgorithmRequest } from './site_assistant_algorithm_request.js';
 import { cubePhotoImages, requiresCubePhotoEvidence, runCubePhotoTool } from './site_assistant_cube_photo.js';
 import { WCA_FAQ, firstCompetitionGuide, couldBeWcaFaq, readWcaFaq, matchedWcaFaq, organizerQuestion, organizerFaqUrl, organizerFaqAnswer, ukGuideIndex, ukGuideQuestion, ukGuideArticle, ukGuideAnswer } from './site_assistant_wca_faq.js';
 import { fullCubeHandoff } from './site_assistant_full_cube.js';
 import { competitionScheduleRequest, publicWcifSchedule } from './site_assistant_competition_schedule.js';
 import { cubingHttp } from './cubing_source.js';
-import { recoverListedEntryIds, listedEntryAnswer, listedEntryRequest, upcomingDirectoryRequest, upcomingEntryAnswer, upcomingEntryRequest, weekendCompetitionAnswer, weekendCompetitionRequest } from './site_assistant_competition_lookup.js';
+import { recoverListedEntryIds, listedEntryAnswer, listedEntryRequest, upcomingDirectoryRequest, withDirectoryEvents, upcomingEntryAnswer, upcomingEntryRequest, weekendCompetitionAnswer, weekendCompetitionRequest } from './site_assistant_competition_lookup.js';
 import { publicCountRequest } from './site_assistant_competition_scope.js';
 import { catalogSuperlative, publicCountAnswer } from './site_assistant_competition_count.js';
 import { describeAnalysis, runAnalysisQuery } from './site_assistant_analysis_db.js';
@@ -804,6 +805,11 @@ export async function answerSiteQuestion(
       return answer;
     }
   };
+  const calculateLocalAverage = !hasImages && !skipDirectAnswers && (requestedEvidence==='auto' ||
+    requestedEvidence==='pages' && !/链接|出处|条款|原文|引用|sources?|citations?|links?/i.test(question));
+  const suppliedAverage = calculateLocalAverage ? correctedAo5(question,history,lang) ??
+    (requestedEvidence==='auto' ? suppliedAverageAnswer(question,lang) : undefined) : undefined;
+  if(suppliedAverage)return withContext({answer:suppliedAverage,sources:[],artifacts:[]});
   if(!skipDirectAnswers && !hasImages && !presentation.json && !presentation.localTail && !references.length){
     if (!presentation.sentences && !quoteTask) {
       const trip = await competitionTrip(question, history, lang, boundedScheduleRead, fetcher, signal, async (system, context) => {
@@ -817,6 +823,27 @@ export async function answerSiteQuestion(
         return intentJson(result.answer);
       });
       if (trip) return withContext(trip);
+    }
+    if(lang==='zh' && ['auto','navigation','pages','algorithms'].includes(requestedEvidence)){
+      const guidance=await formulaGuidance(question,history,boundedScheduleRead).catch(()=>{signal.throwIfAborted();return undefined;});
+      if(guidance)return withContext(guidance);
+    }
+    if(!presentation.sentences && requestedEvidence!=='statistics_metadata'){
+      if(!config && /^(?:你是(?:什么|哪个)模型|你用的是什么模型|what model are you)[?？。!！]*$/i.test(question.trim())){
+        return withContext({answer:{zh:'我是 CubeRoot 助手。这条回复没有调用模型，你可以在输入框旁查看所选模型。',en:'I’m the CubeRoot assistant. This reply did not call a model. Check the model selector beside the message box.'}[lang],sources:[]});
+      }
+      const feature=assistantFeatureAvailability(question,lang);
+      if(feature?.actions?.[0]?.href==='/dev/changelog'){
+        const index=await boundedScheduleRead(contentOrigin+'/assistant/pages.json').catch(()=>{signal.throwIfAborted();return undefined;});
+        const updates=Array.isArray(index?.updates)?index.updates.filter((item:any)=>
+          /^\d{4}-\d{2}-\d{2}$/.test(item?.date) && item.date<=timeContext.today && typeof item[lang]==='string'
+          && item[lang].length<=400 && !/[\[\]<>\n]/.test(item[lang])).slice(-2).reverse():[];
+        if(updates.length){
+          const entries=updates.map((item:Record<string,string>)=>item.date+' '+item[lang]).join('\n');
+          return withContext({...feature,answer:entries+'\n'+feature.answer,sources:feature.sources.map(source=>({...source,read:true}))});
+        }
+      }
+      if(feature)return withContext(feature);
     }
     if(lang==='zh' && ['auto','navigation','pages'].includes(requestedEvidence) && !presentation.sentences){
       const comp=await clarifiedCompetition(question,timeContext.today,boundedScheduleRead,history).catch(()=>{signal.throwIfAborted();return undefined;});
@@ -950,6 +977,18 @@ export async function answerSiteQuestion(
     }
 
     if(requestedEvidence==='auto' && !presentationInstruction){
+      const record=lang==='zh' && currentTimedRecord(question,history);
+      if(record){
+        const call={tool:'records' as const,region:'world',event:record.event,metric:record.metric};
+        await emit?.({type:'status',status:{phase:'querying',tool:call.tool}});
+        const result=await assistantStage('tool',()=>runDataTool(call,lang,boundedScheduleRead),0,call.tool).catch(()=>{signal.throwIfAborted();return undefined;});
+        const table=result?.artifacts.find((a):a is AssistantTable=>a.kind==='table');
+        if(result && table?.rows.length){
+          observations.push({call,result});
+          const columns=table.columns.map((label,i)=>label==='成绩' && table.rows.every(row=>/^\d+\.\d+$/.test(row[i]))?'成绩（秒）':label);
+          return withContext({answer:record.title,sources:result.sources,artifacts:[{...table,title:record.title,columns}]});
+        }
+      }
       const board=publicLeaderboard(question,history.filter(turn=>turn.role==='user').at(-1)?.content);
       if(board){
         const selection=question.replace(/只留第|只要第|列到第|再加到|哪(?=[一二两三四五六七八九十]+位)/g,'前').replace(/(?:extend|reduce|expand|limit) (?:the )?(?:table|list) to (\w+) (?:competitors|rows)/i,'top $1 competitors').replace(/(前[一二两三四五六七八九十]+)(?=和|的选手|的姓名|的?人|的?姓名)/g,'$1名')
@@ -1098,6 +1137,19 @@ export async function answerSiteQuestion(
     return ranked.sort((a,b)=>(a.worldRank ?? Infinity)-(b.worldRank ?? Infinity));
   };
   if(lang==='zh' && !skipDirectAnswers && !hasImages && !presentationInstruction){
+    const variantName=/^(?:其中|这里面|这几条里)([\p{Script=Han}]{2,4})(?:用|做)的(?:是)?哪(?:个|一?[条种套个])(?:手顺|公式)?[？?。]?$/u.exec(question.trim())?.[1];
+    if(variantName && displayed(history.slice(-5))?.groups.some(group=>group.set==='pll')){
+      const people=await lookupPeople(variantName,true).catch(()=>{signal.throwIfAborted();return [];});
+      if(people.length){
+        const found=await runDataTool({tool:'find_person',query:variantName},lang,read,async()=>people);
+        const choice=clarifyCompetitor(found,variantName,question,lang);
+        if(choice)return withContext(choice,true);
+        if(people.length===1){
+          const answer=await formulaGuidance(question.replace(variantName,people[0].wcaId),history,boundedScheduleRead).catch(()=>{signal.throwIfAborted();return undefined;});
+          if(answer)return withContext(answer);
+        }
+      }
+    }
     const previousQuestion=history.at(-2)?.content ?? '';
     const lastReply=history.at(-1)?.content ?? '';
     const suppliedId=/^(?:选手(?:的)?\s*)?(?:WCA\s*ID\s*(?:是|为|[:：])?\s*)?(\d{4}[A-Z]{4}\d{2})[。.]?$/i.exec(question.trim());
@@ -1965,7 +2017,8 @@ export async function answerSiteQuestion(
       if (table?.rows.length) {
         const period = directory.from && directory.to ? directory.from+' – '+directory.to
           : lang==='zh' ? timeContext.today+' 起（含进行中）' : 'from '+timeContext.today+' (including ongoing events)';
-        const displayed = {...table,title:table.title+' '+period};
+        const annotated=withDirectoryEvents(table,question,result.evidence);
+        const displayed = {...annotated,title:table.title+' '+period+(annotated!==table?'，点击比赛名查看项目':'')};
         const answer=withContext({answer:displayed.title,sources:result.sources,artifacts:[displayed]});
         return rememberQueryScope(answer,{kind:'calendar',ids:result.sources.map(source=>source.id.slice('comp:'.length))});
       }
@@ -2328,11 +2381,6 @@ export async function answerSiteQuestion(
       ? `按我能看到的对话消息计，你在这条之前问了 ${count} 次，算上这条是 ${count+1} 次。`
       : `In the conversation I can see, you sent ${count} user messages before this one, or ${count+1} including it.`,sources:[]});
   }
-  const calculateLocalAverage = !hasImages && !skipDirectAnswers && (requestedEvidence==='auto' ||
-    requestedEvidence==='pages' && !/链接|出处|条款|原文|引用|sources?|citations?|links?/i.test(question));
-  const suppliedAverage = calculateLocalAverage ? correctedAo5(question,history,lang) ??
-    (requestedEvidence==='auto' ? suppliedAverageAnswer(question,lang) : undefined) : undefined;
-  if(suppliedAverage)return withContext({answer:suppliedAverage,sources:[],artifacts:[]});
   const noFormulaCards=excludesFormulaCards(question);
   const algorithmDisplay=requestedAlgorithmDisplay(question);
   const overviewSets = !noFormulaCards && !algorithmDisplay && !hasImages && !skipDirectAnswers &&

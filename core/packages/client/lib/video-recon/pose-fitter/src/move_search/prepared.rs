@@ -6,7 +6,8 @@ use super::{
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::collections::{HashMap, HashSet};
-use std::{cell::RefCell, sync::Arc};
+use std::cell::{Cell, RefCell};
+use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct Geometry {
@@ -77,6 +78,7 @@ pub struct Prepared {
     pub resolve_orientation: bool,
     pub rotation_limit: Option<f64>,
     pub orientation_parents: BTreeMap<Option<usize>, (Shape, Option<crate::M3>, bool)>,
+    pub(super) transitions_used: Cell<bool>,
     pub orientation_cache: RefCell<HashMap<(Option<usize>, usize), Arc<RowBatch>>>,
     pub mechanical_cache: RefCell<HashMap<(ShapeKey, ShapeKey), Arc<MechanicalRoutes>>>,
 }
@@ -305,6 +307,7 @@ pub fn compile(t: &Tables, c: &Config, input: &Frame) -> Result<Prepared, String
         resolve_orientation: c.resolve_orientation_ambiguity,
         rotation_limit: None,
         orientation_parents: BTreeMap::new(),
+        transitions_used: Cell::new(false),
         orientation_cache: RefCell::new(HashMap::new()),
         mechanical_cache: RefCell::new(HashMap::new()),
     };
@@ -354,6 +357,7 @@ pub fn orientation_rows(
     before: Option<usize>,
     after: usize,
 ) -> Arc<RowBatch> {
+    frame.transitions_used.set(true);
     let key = (before, after);
     if let Some(rows) = frame.orientation_cache.borrow().get(&key) {
         return Arc::clone(rows);

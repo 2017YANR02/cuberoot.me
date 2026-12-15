@@ -836,6 +836,7 @@ export default function CompSimPage() {
                 {availableEvents.map((id) => (
                   <button
                     key={id}
+                    className="practice-event"
                     aria-pressed={eventId === id}
                     onClick={() => {
                       setEventId(id);

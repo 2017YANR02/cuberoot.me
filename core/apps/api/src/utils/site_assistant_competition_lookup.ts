@@ -5,7 +5,7 @@ import { countryName } from '@cuberoot/shared/country-name';
 import { EVENT_DISPLAY_EN, EVENT_DISPLAY_ZH, toWcaEventId } from '@cuberoot/shared/wca-events';
 import { competitionHostRegion, hasStandingCompetitionConstraint, publicCountRequest } from './site_assistant_competition_scope.js';
 import { isKnownCompetitionCity, localizeCity } from '@cuberoot/shared/city-localize';
-import { resolveAssistantTime, type AssistantAnswer } from '@cuberoot/shared/site-assistant';
+import { resolveAssistantTime, type AssistantTable, type AssistantAnswer } from '@cuberoot/shared/site-assistant';
 import { competitionEntryFacets, competitionRoundTiming } from './site_assistant_competition_schedule.js';
 import { toolCallSchema, type AssistantToolCall, type ToolResult } from './site_assistant_tools.js';
 
@@ -157,6 +157,33 @@ function discoverParts(question:string,timeZone:string) {
 
 /** A plain directory request has no event, registration, or ranking qualifiers. */
 type DirectoryCall = Extract<AssistantToolCall,{tool:'competitions'}>;
+// Resolve the list independently of an optional request to check events.
+// A limit applies to the first N competitions, not to N event matches.
+const eventNames = new Map(Object.entries(EVENT_DISPLAY_ZH).map(([id,name])=>[name.toLowerCase(),id]));
+eventNames.set('五魔方','minx');
+eventNames.set('三阶单手','333oh');
+function directoryFacets(text:string) {
+  const suffix=/[,。]?(?:顺便|再|并)?(?:告诉我)?(?:怎么看|如何查看|怎么查|标出|注明|看看)(?:哪场|哪些比赛|哪些场次|每场)(?:有|设有|是否有)([^,。?]+)$/.exec(text);
+  if(!suffix)return;
+  const labels=suffix[1].split(/和|与|、|或/);
+  if(labels.length>4 || labels.some(label=>!eventNames.has(label.toLowerCase())))return;
+  return {list:text.slice(0,suffix.index),requested:[...new Set(labels.map(label=>eventNames.get(label.toLowerCase())!))]};
+}
+
+export function withDirectoryEvents(table:AssistantTable,question:string, evidence:unknown):AssistantTable {
+  const check=directoryFacets(question.normalize('NFKC').replace(/[\s。?!]+$/g,'').replace(/\s/g,''));
+  if (!check) return table;
+  const entries=(evidence as {competitions?:Array<{id:string;events?:string[]}>})?.competitions;
+  const events=new Map(entries?.map(c=>['/wca/comp/'+c.id,c.events]));
+  const {requested}=check;
+  return {...table,columns:[...table.columns,...requested.map(id=>EVENT_DISPLAY_ZH[id])],
+    columnKinds:table.columnKinds?.concat(requested.map(()=>'text' as const)),
+    rows:table.rows.map((row,i)=>{
+      const ids=events.get(table.links?.[i]??'');
+      return [...row,...requested.map(id=>!Array.isArray(ids)||!ids.length?'未公布':ids.some(e=>toWcaEventId(e)===id)?'有':'无')];
+    })};
+}
+
 export function upcomingDirectoryRequest(question:string, history:readonly {role:string;content:string}[], today?:string): DirectoryCall | undefined {
   if (hasStandingCompetitionConstraint(history)) return;
   const text=question.normalize('NFKC').trim().replace(/[?.!。]+$/u,'').trim();
@@ -184,6 +211,13 @@ export function upcomingDirectoryRequest(question:string, history:readonly {role
     const prior=host && upcomingDirectoryRequest(history[previousIndex].content,history.slice(0,previousIndex),today);
     if (prior && host.kind==='country') return {...prior,continent:undefined,country:host.id};
   }
+  const list=(directoryFacets(zh)?.list??zh).replace(/^(?:那)?先不管([^,]+?)了?,(?:就)?把(?:刚才查到的)?/,(prefix,items:string)=>
+    items.split(/和|与|、/).every(label=>eventNames.has(label.toLowerCase()))?'':prefix);
+  const limited=/^(?:接下来|近期|最近)?(.+?)(?:接下来|近期|最近)?(?:有哪些|有什么)?(?:WCA)?(?:比赛|赛事)?,?(?:按时间(?:顺序)?)?(?:列出?|的)?前([1-9]|1\d|20|[一二三四五六七八九十])场(?:WCA)?(?:比赛|赛事)?(?:列出来)?$/i.exec(list);
+  if(limited && /比赛|赛事/i.test(list)){
+    const host=competitionHostRegion(limited[1]);
+    if(host?.kind==='country')return {tool:'competitions',query:'',country:host.id,upcoming:true,limit:Number(limited[2])||'零一二三四五六七八九十'.indexOf(limited[2])};
+  }
   const directoryText=zh.replace(/[。？，,]?(?:列出日期、城市和入口|按时间排列)$/u,'').replace(/[?？。]$/u,'');
   const published=/^(?:接下来)(.+?)境内有哪些已公布的(?:WCA)?比赛$/iu.exec(directoryText)
     ?? /^(?:能帮我看看)?(.+?)之后要办的几场魔方赛(?:吗)?$/u.exec(directoryText)
@@ -192,6 +226,7 @@ export function upcomingDirectoryRequest(question:string, history:readonly {role
     ?? /^(.+?)(?:接下来|近期|最近|即将)(?:有|会有|举办|举行)(?:哪些|什么|哪几场)(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.exec(zh)
     ?? /^(?:接下来|近期|最近)在?(.+?)有(?:哪些|什么|哪几场)(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.exec(zh)
     ?? /^(.+?)(?:接下来|近期|最近)的?(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.exec(zh)
+    ?? (!history.length ? /^(.+?)有(?:哪些|什么)(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.exec(zh) : null)
     ?? /^(?:(?:please )?(?:find|list|show(?: me)?) |what are (?:the )?)?(?:the )?upcoming (?:wca )?competitions in (.+)$/i.exec(text);
   const region=match && competitionHostRegion(match[1].replace(/^the /i,''));
   if (!region) return;

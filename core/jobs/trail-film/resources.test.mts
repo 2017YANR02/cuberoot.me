@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { guard, type Load } from './resources.mts';
+import { mediaFits } from './mini-media.mts';
 import { queue } from './queue.mts';
 
 const normal: Load = {
@@ -26,6 +27,14 @@ test('memory and swap guards trip on the first sample, even after a restart', ()
   for (const load of [{ boot: 2 }, { swap: 18 }, { pressure: 2 }, { jobMiB: 3072 }, { availableGiB: 7 }]) {
     for (const running of [true, false]) assert.equal(guard({ ...normal, ...load }, normal, running, 0).action, 'stop');
   }
+});
+
+test('storage reserves the maximum movie and leaves the Mini a 16 GiB disk floor', () => {
+  const gib = 1024 ** 3;
+  const last = 6 * gib - 320 * 1024 ** 2;
+  assert.equal(mediaFits(last, 16 * gib), true);
+  assert.equal(mediaFits(last + 1, 20 * gib), false);
+  assert.equal(mediaFits(0, 16 * gib - 1), false);
 });
 
 test('fixtures are isolated from production and queue requests require a separate key', () => {

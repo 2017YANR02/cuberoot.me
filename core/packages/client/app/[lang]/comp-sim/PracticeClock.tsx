@@ -141,7 +141,7 @@ export default function PracticeClock({
                     aria-current={index === result.done ? 'step' : undefined}
                   >
                     {solve ? (
-                      <button type="button" disabled={active} onClick={() => setEditing(index)}>
+                      <button type="button" className="practice-score" disabled={active} onClick={() => setEditing(index)}>
                         {solve.penalty === 'DNS' ? 'DNS' : displayMs(ms, session.eventId)}
                         {solve.penalty === '+2' ? ' +' : ''}
                       </button>

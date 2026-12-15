@@ -1,440 +1,385 @@
 'use client';
 
-import { ArrowRight } from '@app-foundation/icons/lucide';
-import { VisualCube } from '@/components/VisualCube';
+import { useEffect, useState } from 'react';
+import { Axis } from '@cuberoot/visualcube';
+import { ArrowRight, Check, Crown, Feather, Trophy } from '@app-foundation/icons/lucide';
+import { getMonthWeeks } from '@/components/MonthGrid';
+import { LandingBentoRecords } from './LandingBentoRecords';
+import { loadLandingComps } from '@/lib/comp-search';
+import { toIsoDate } from '@/lib/wca-date';
+import { MILESTONES } from '@/app/[lang]/cube-history/_data/milestones';
+import { LandingBentoCube as Cube } from './LandingBentoCube';
 import { REG_ARTICLES } from '@/app/[lang]/regulation/_data/articles';
 import { tr } from '@/i18n/tr';
-import type { BentoSectionId } from '@/lib/landing-bento';
 
-const FEATURED_REG_NUMS = ['A', '4', '10'] as const;
-const FEATURED_REG_ARTICLES = FEATURED_REG_NUMS.map((num) =>
-  REG_ARTICLES.find((article) => article.num === num),
-).filter((article): article is NonNullable<typeof article> => Boolean(article));
+const FEATURED_REG_ARTICLES = REG_ARTICLES.filter(({ num }) => ['3', '4', '10', 'A'].includes(num));
+const OLL_START = "R U R' U'";
+const OLL_END = "R' F R F'";
+const OLL_33 = `${OLL_START} ${OLL_END}`;
+const MILESTONE_LABELS: Record<string, { zh: string; en: string }> = {
+  invention: { zh: '原型', en: 'Prototype' },
+  magnet: { zh: '磁力', en: 'Magnets' },
+  smart: { zh: '智能', en: 'Smart' },
+  maglev: { zh: '磁悬浮', en: 'MagLev' },
+};
+const HISTORY = MILESTONES.filter(({ id }) => MILESTONE_LABELS[id]);
 
-const MOSAIC_CELLS: readonly (string | null)[] = [
-  null, 'b', 'b', 'o', 'y', null, 'g', 'g', 'y', 'r', null, 'b', null,
-  'b', 'r', 'r', 'y', 'o', 'g', 'y', null, 'o', 'r', 'b', 'y', 'g',
-  null, 'o', 'y', 'r', 'b', 'b', null, 'o', 'g', null, 'y', 'o', null,
-];
-
-const LETTERING_C: readonly [number, number][] = [
-  [0, 0], [1, 0], [2, 0],
-  [0, 1],
-  [0, 2],
-  [0, 3], [1, 3], [2, 3],
-];
-
-const LETTERING_R: readonly [number, number][] = [
-  [0, 0], [1, 0], [2, 0],
-  [0, 1], [2, 1],
-  [0, 2], [1, 2],
-  [0, 3], [2, 3],
-];
-
-const CALENDAR_HIGHLIGHTS = new Set([5, 6, 12, 13, 19, 20, 26]);
-const CALENDAR_WEEKDAYS = [
-  { zh: '一', en: 'M' },
-  { zh: '二', en: 'T' },
-  { zh: '三', en: 'W' },
-  { zh: '四', en: 'T' },
-  { zh: '五', en: 'F' },
-  { zh: '六', en: 'S' },
-  { zh: '日', en: 'S' },
-] as const;
-
-export function LandingBentoVisual({ cardId, sectionId }: { cardId: string; sectionId: BentoSectionId }) {
-  const inner = renderVisualInner(cardId, sectionId);
-  return inner ? <div className="landing-bento-visual">{inner}</div> : null;
+function AlgorithmSteps() {
+  // The inverse of the remaining moves gives the state at each pause.
+  return (
+    <div className="bento-steps">
+      <span><Cube algorithm={OLL_33} size={120} />OLL 33</span>
+      <ArrowRight />
+      <span><Cube algorithm={OLL_END} size={120} motion={{ kind: 'leadIn', moves: OLL_START }} duration={900} />{OLL_START}</span>
+      <ArrowRight />
+      <span><Cube size={120} motion={{ kind: 'leadIn', moves: OLL_END }} duration={900} delay={970} />{OLL_END}</span>
+    </div>
+  );
 }
 
-function renderVisualInner(cardId: string, sectionId: BentoSectionId) {
-  switch (cardId) {
-    // ── Train ──
-    case 'alg-training':
-      return (
-        <div className="landing-bento-hero-bottom">
-          <div className="landing-bento-caption-stack">
-            <div className="landing-bento-alg mono">
-              <strong>{"R U R' U'"}</strong>{" R' F R F'"}
-            </div>
-            <div className="landing-bento-meta">
-              {tr({ zh: 'OLL 33 常见 T 型', en: 'OLL 33 T-shape' })}
-            </div>
-          </div>
-          <div className="landing-bento-cube">
-            <VisualCube view="oll" algorithm={"R U R' U' R' F R F'"} hideGreySides size={88} local loading="lazy" alt="" />
-          </div>
-        </div>
-      );
+function MonthPreview() {
+  const [today, setToday] = useState<Date>();
+  const [starts, setStarts] = useState<string[]>();
+  useEffect(() => {
+    let active = true;
+    loadLandingComps().then(comps => {
+      if (active) setStarts(comps.map(comp => comp.start_date));
+    }).catch(() => { /* Keep the plain calendar when the competition index is unavailable. */ });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    let timer: number;
+    const refresh = () => {
+      const now = new Date();
+      setToday(now);
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timer = window.setTimeout(refresh, midnight.getTime() - now.getTime());
+    };
+    refresh();
+    return () => window.clearTimeout(timer);
+  }, []);
 
-    case 'cross-training':
-      return (
-        <div className="landing-bento-cube">
-          <VisualCube setup="x2" view="iso" mask="cross" size={64} local loading="lazy" alt="" />
-        </div>
-      );
-
-    case 'comp-sim':
-      return (
-        <svg className="landing-bento-svg landing-bento-svg--bars" viewBox="0 0 180 28" fill="none" aria-hidden="true">
-          <rect x="0" y="10" width="28" height="16" rx="4" className="bento-fill-muted" />
-          <rect x="36" y="4" width="28" height="22" rx="4" className="bento-fill-accent" />
-          <rect x="72" y="8" width="28" height="18" rx="4" className="bento-fill-muted" />
-          <rect x="108" y="13" width="28" height="13" rx="4" className="bento-fill-muted" />
-          <rect x="144" y="7" width="28" height="19" rx="4" className="bento-fill-muted" />
-        </svg>
-      );
-
-    case 'recognize':
-      return (
-        <div className="landing-bento-cube">
-          <VisualCube view="pll-iso" algorithm={"R U R' U' R' F R2 U' R' U' R U R' F'"} size={56} local loading="lazy" alt="" />
-        </div>
-      );
-
-    case 'predict':
-      return (
-        <svg className="landing-bento-svg" width="92" height="42" viewBox="0 0 92 42" fill="none" aria-hidden="true">
-          <rect x="3" y="9" width="24" height="24" rx="5.5" className="bento-fill-muted bento-stroke-muted" strokeWidth="1.3" />
-          <rect x="9" y="15" width="6" height="6" rx="1.5" className="bento-fill-accent" />
-          <path d="M34 21h22m-5-5 5 5-5 5" className="bento-stroke-accent" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          <rect x="65" y="9" width="24" height="24" rx="5.5" className="bento-fill-accent-soft bento-stroke-accent-mid" strokeWidth="1.3" />
-          <rect x="77" y="21" width="6" height="6" rx="1.5" className="bento-fill-accent" />
-        </svg>
-      );
-
-    case 'lsll-training':
-      return (
-        <div className="landing-bento-cube">
-          <VisualCube view="f2l" algorithm={"R U' R'"} size={56} local loading="lazy" alt="" />
-        </div>
-      );
-
-    case 'time-attack':
-      return (
-        <div className="landing-bento-stat-right mono" aria-hidden="true">
-          <div className="landing-bento-stat-num">
-            21 <span className="landing-bento-stat-unit">PLL</span>
-          </div>
-          <div className="landing-bento-segments">
-            <span className="is-strong" />
-            <span className="is-mid" />
-            <span className="is-soft" />
-            <span />
-          </div>
-        </div>
-      );
-
-    case 'roux-training':
-      return (
-        <div className="landing-bento-cube">
-          <VisualCube view="iso" mask="f2b" size={56} local loading="lazy" alt="" />
-        </div>
-      );
-
-    case 'bld-training':
-      return (
-        <svg className="landing-bento-svg" width="84" height="40" viewBox="0 0 84 40" fill="none" aria-hidden="true">
-          <circle cx="14" cy="28" r="4.5" className="bento-fill-accent" />
-          <circle cx="44" cy="9" r="4.5" className="bento-fill-accent-mid" />
-          <circle cx="72" cy="28" r="4.5" className="bento-fill-accent-soft" />
-          <path d="M19 25 39 12M49 12 67 25M65 29H21" className="bento-stroke-accent" strokeWidth="1.35" strokeLinecap="round" strokeDasharray="3 3" />
-        </svg>
-      );
-
-    case 'memo':
-      return (
-        <div className="landing-bento-pairs mono" aria-hidden="true">
-          <span className="is-hi">AB</span>
-          <span className="is-mid">CD</span>
-          <span className="is-dim">EF</span>
-        </div>
-      );
-
-    // ── Comp ──
-    case 'competitions':
-      return (
-        <div className="landing-bento-calendar" aria-hidden="true">
-          <div className="landing-bento-calendar-head">
-            {CALENDAR_WEEKDAYS.map((day, index) => (
-              <span key={index}>{tr(day)}</span>
-            ))}
-          </div>
-          <div className="landing-bento-calendar-grid">
-            {Array.from({ length: 28 }, (_, index) => (
-              <span
-                key={index}
-                className={CALENDAR_HIGHLIGHTS.has(index) ? 'landing-bento-calendar-day is-mark' : 'landing-bento-calendar-day'}
-              />
-            ))}
-          </div>
-        </div>
-      );
-
-    case 'wca-results':
-      return (
-        <div className="landing-bento-ranks mono" aria-hidden="true">
-          <div className="landing-bento-rank-row">
-            <span className="landing-bento-rank-tag is-wr">WR</span>
-            <span className="landing-bento-rank-bar is-wr" />
-          </div>
-          <div className="landing-bento-rank-row">
-            <span className="landing-bento-rank-tag is-cr">CR</span>
-            <span className="landing-bento-rank-bar is-cr" />
-          </div>
-          <div className="landing-bento-rank-row">
-            <span className="landing-bento-rank-tag is-nr">NR</span>
-            <span className="landing-bento-rank-bar is-nr" />
-          </div>
-        </div>
-      );
-
-    case 'wca-stats':
-      return (
-        <svg className="landing-bento-svg" width="124" height="48" viewBox="0 0 124 48" fill="none" aria-hidden="true">
-          <rect x="2" y="30" width="14" height="16" rx="3.5" className="bento-fill-muted" />
-          <rect x="22" y="23" width="14" height="23" rx="3.5" className="bento-fill-muted" />
-          <rect x="42" y="27" width="14" height="19" rx="3.5" className="bento-fill-muted" />
-          <rect x="62" y="16" width="14" height="30" rx="3.5" className="bento-fill-accent-soft" />
-          <rect x="82" y="10" width="14" height="36" rx="3.5" className="bento-fill-accent-mid" />
-          <rect x="102" y="2" width="14" height="44" rx="3.5" className="bento-fill-accent" />
-        </svg>
-      );
-
-    case 'online-competitions':
-      return (
-        <svg className="landing-bento-svg" width="104" height="28" viewBox="0 0 104 28" fill="none" aria-hidden="true">
-          <path d="M2 7h22v14H2M24 14h22M46 7h22v14H46M68 14h30" className="bento-stroke-muted" strokeWidth="1.4" strokeLinecap="round" />
-          <circle cx="98" cy="14" r="3.5" className="bento-fill-accent" />
-        </svg>
-      );
-
-    case 'contests':
-      return (
-        <div className="landing-bento-podium" aria-hidden="true">
-          <span className="is-2" />
-          <span className="is-1" />
-          <span className="is-3" />
-        </div>
-      );
-
-    case 'wb':
-      return (
-        <div className="landing-bento-inline-stat mono" aria-hidden="true">
-          <span className="landing-bento-wb-code">WB</span>
-          <span className="landing-bento-meta">
-            {tr({ zh: '单次 / Ao5 / Ao12', en: 'Single / Ao5 / Ao12' })}
+  if (!today) return null;
+  const year = today.getFullYear();
+  const month = today.getMonth() + 1;
+  const weeks = getMonthWeeks(year, month);
+  const period = toIsoDate(today).slice(0, 7);
+  const thisMonth = starts?.filter(date => date.startsWith(period));
+  const openingDays = new Set(thisMonth);
+  return (
+    <div className="bento-month">
+      <div className="bento-month-heading">
+        {period}
+        {thisMonth && <span>{tr({ zh: `${thisMonth.length} 场比赛开赛`, en: `${thisMonth.length} competition starts` })}</span>}
+      </div>
+      <div className="bento-days" aria-hidden="true">
+        {Array.from(tr({ zh: '一二三四五六日', en: 'MTWTFSS' }), (day, i) => <b key={i}>{day}</b>)}
+        {weeks.flatMap(week => week.days.map(day => (
+          <span key={day.getTime()} data-outside={day.getMonth() !== month - 1} data-start={openingDays.has(toIsoDate(day))}>
+            {day.toDateString() === today.toDateString() ? <strong>{day.getDate()}</strong> : day.getDate()}
           </span>
-        </div>
-      );
+        )))}
+      </div>
+    </div>
+  );
+}
 
-    case 'prediction':
+function FilmStrip() {
+  const moves = OLL_33.split(' ');
+  return (
+    <div className="bento-film">
+      <div className="bento-frames">
+        {moves.map((move, i) => (
+          <span key={i}><Cube algorithm={moves.slice(i + 1).join(' ')} size={60} />{move}</span>
+        ))}
+      </div>
+      <div className="bento-ruler" />
+      <div className="bento-film-labels">
+        <span>{tr({ zh: '数帧计时', en: 'Frame timing' })}</span>
+        <strong>{tr({ zh: '视频复盘', en: 'Video reconstruction' })} OLL 33</strong>
+      </div>
+    </div>
+  );
+}
+
+// A sunset over two ridgelines. Each 3 × 3 tile makes up one cube of the mosaic.
+const LANDSCAPE = [
+  'bbbbbbbbbbbbbbbbbbbbbbbbbbb',
+  'bbbbbssbbbbbbbbbbssbbbbbbbb',
+  'bbssssssbbbbbbbbyyybbbbbsbb',
+  'sssssssssssssssyyyyysssssss',
+  'sssssisssssssssyyyyyssissss',
+  'yyysiissyysyyyyyyyyyyiiisyy',
+  'ooiiiiissiiiooooooosiiiiiii',
+  'iiiiiissiiiiiiioosiiiiiiiii',
+  'ddddiiiiiiiiiidddddddiiiiii',
+  'iiiidddddddddbbbyyybbdddddd',
+  'bbbbbiiiiibbbbyyybbbbbiiibb',
+  'iiiiibbbbbbbbbbybbbbbbiiiii',
+];
+
+const LETTERS = [
+  '01110000000010000000000011110000000000000000100',
+  '10001000000010000000000010001000000000000000100',
+  '10000010001010110001110010001001110001110011111',
+  '10000010001011001010001011110010001010001000100',
+  '10000010001010001011111010100010001010001000100',
+  '10001010011011001010000010010010001010001000101',
+  '01110001101010110001111010001001110001110000010',
+];
+
+function PixelArt({ mosaic = false }: { mosaic?: boolean }) {
+  const rows = mosaic ? LANDSCAPE : LETTERS;
+  const step = (n: number) => n * 5 + (mosaic ? Math.floor(n / 3) : 0);
+  return (
+    <svg className="bento-pixels" viewBox={`0 0 ${step(rows[0].length)} ${step(rows.length)}`}>
+      {rows.map((row, y) => Array.from(row, (tone, x) => tone !== '0' && (
+        <rect key={x} x={step(x)} y={step(y)} width="4.35" height="4.35" rx=".8"
+          fill={mosaic ? `var(--pixel-${tone})` : x < 24 ? 'currentColor' : 'var(--foreground)'} />
+      )))}
+    </svg>
+  );
+}
+
+function Tickets() {
+  return (
+    <svg viewBox="0 0 126 82" fill="none">
+      {['rotate(9 76 34) translate(25 6)', 'rotate(-10 54 50) translate(9 21)'].map((transform, i) => (
+        <g key={i} transform={transform}>
+          <path d="M5 0H87Q92 0 92 5V17A7 7 0 0 0 92 31V43Q92 48 87 48H5Q0 48 0 43V31A7 7 0 0 0 0 17V5Q0 0 5 0Z"
+            fill={i ? 'currentColor' : 'var(--bento-wash)'} stroke="currentColor" />
+          <g stroke="var(--accent-foreground)">
+            <path d="M63 2V46" strokeDasharray="3 3" />
+            <path d="M71 12V36M75 12V36M82 12V36M16 10H53M16 38H53" />
+            <path d="M78 12V36" strokeWidth="2.5" />
+          </g>
+          <path d="M34 13L37 20L45 21L39 26L41 34L34 30L27 34L29 26L23 21L31 20Z" fill="var(--accent-foreground)" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+function communityArt(cardId: string) {
+  switch (cardId) {
+    case 'forum':
       return (
-        <svg className="landing-bento-svg" width="108" height="42" viewBox="0 0 108 42" fill="none" aria-hidden="true">
-          <path d="M4 8 C 20 10, 32 21, 56 26" className="bento-stroke-ink" strokeWidth="1.75" strokeLinecap="round" />
-          <path d="M56 26 C 74 30, 88 33, 104 35" className="bento-stroke-accent" strokeWidth="1.75" strokeLinecap="round" strokeDasharray="3.5 3.5" />
-          <circle cx="56" cy="26" r="3" className="bento-fill-accent" />
+        <svg viewBox="0 0 148 86" fill="none" strokeLinejoin="round">
+          <path d="M68 28H129Q143 28 143 42V56Q143 69 130 69H126V81L108 69H68Q55 69 55 56V42Q55 28 68 28Z"
+            fill="var(--bento-wash)" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M101 43H129M101 53H119" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+          <path d="M20 5H79Q94 5 94 20V39Q94 54 79 54H43L22 68V54H20Q5 54 5 39V20Q5 5 20 5Z" fill="currentColor" />
+          <text x="18" y="35" fontWeight="600" fontSize="16" fill="var(--accent-foreground)">R U R'</text>
         </svg>
       );
-
-    case 'calc':
-      if (sectionId === 'tool') {
-        return (
-          <svg className="landing-bento-svg landing-bento-svg--wide" viewBox="0 0 160 36" fill="none" aria-hidden="true">
-            <path d="M4 28 C 36 22, 68 25, 102 14 C 122 8, 140 10, 156 6" className="bento-stroke-accent" strokeWidth="1.75" strokeLinecap="round" />
-            <path d="M4 32 C 42 29, 76 20, 114 22 C 134 23, 146 16, 156 14" className="bento-stroke-muted" strokeWidth="1.45" strokeLinecap="round" />
-          </svg>
-        );
-      }
-      return (
-        <div className="landing-bento-ao5 mono" aria-hidden="true">
-          <span className="is-drop">(7.42)</span>
-          <span>7.85</span>
-          <span>7.61</span>
-          <span className="is-arrow">→</span>
-          <span className="is-res">7.79</span>
-        </div>
-      );
-
-    // ── Tool ──
-    case 'frame-count':
-      return (
-        <div className="landing-bento-scrubber" aria-hidden="true">
-          <div className="landing-bento-scrubber-meta mono">
-            <span>60 fps</span>
-            <span className="is-time">00:07.84</span>
-          </div>
-          <svg className="landing-bento-svg landing-bento-svg--wide" viewBox="0 0 320 24" fill="none">
-            <rect x="0" y="8" width="320" height="8" rx="4" className="bento-fill-muted" />
-            <rect x="40" y="8" width="152" height="8" rx="4" className="bento-fill-accent-soft" />
-            <line x1="192" y1="2" x2="192" y2="22" className="bento-stroke-accent" strokeWidth="2" strokeLinecap="round" />
-            <circle cx="40" cy="12" r="3" className="bento-fill-accent" />
-            <circle cx="118" cy="12" r="2.5" className="bento-fill-accent-mid" />
-          </svg>
-        </div>
-      );
-
-    case 'puzzle-solver':
-      return (
-        <div className="landing-bento-hero-bottom">
-          <div className="landing-bento-caption-stack mono">
-            <div className="landing-bento-accent-label">{tr({ zh: '最优求解', en: 'Optimal' })}</div>
-            <div className="landing-bento-meta">{"D R2 F' U2 B"}</div>
-          </div>
-          <div className="landing-bento-cube">
-            <VisualCube view="iso" setup={"D R2 F' U2 B"} size={52} local loading="lazy" alt="" />
-          </div>
-        </div>
-      );
-
-    case 'space':
-      return (
-        <svg className="landing-bento-svg" width="52" height="48" viewBox="0 0 52 48" fill="none" aria-hidden="true">
-          <path d="M26 5 44 15v18L26 43 8 33V15Z" className="bento-fill-accent-soft bento-stroke-accent-mid" strokeWidth="1.4" />
-          <path d="M26 5v19m0 0 18-9M26 24 8 15" className="bento-stroke-accent" strokeWidth="1.25" strokeOpacity="0.6" />
-        </svg>
-      );
-
-    case 'mosaic':
-      return (
-        <svg className="landing-bento-svg landing-bento-svg--mosaic" viewBox="0 0 182 42" preserveAspectRatio="xMinYMid meet" fill="none" aria-hidden="true">
-          {MOSAIC_CELLS.map((tone, index) => {
-            const col = index % 13;
-            const row = Math.floor(index / 13);
-            return (
-              <rect
-                key={index}
-                x={col * 14}
-                y={row * 14 + 1}
-                width="11"
-                height="11"
-                rx="2.2"
-                className={tone ? `bento-tile-${tone}` : 'bento-fill-muted'}
-              />
-            );
-          })}
-        </svg>
-      );
-
-    case 'lettering':
-      return (
-        <svg className="landing-bento-svg" width="84" height="36" viewBox="0 0 84 36" fill="none" aria-hidden="true">
-          {LETTERING_C.map(([x, y], index) => (
-            <rect key={`c-${index}`} x={x * 9 + 2} y={y * 9 + 1} width="7" height="7" rx="1.6" className="bento-fill-accent" />
-          ))}
-          {LETTERING_R.map(([x, y], index) => (
-            <rect key={`r-${index}`} x={x * 9 + 38} y={y * 9 + 1} width="7" height="7" rx="1.6" className="bento-fill-ink-soft" />
-          ))}
-        </svg>
-      );
-
-    case 'pattern':
-      return (
-        <div className="landing-bento-cube">
-          <VisualCube view="iso" setup="M2 E2 S2" size={56} local loading="lazy" alt="" />
-        </div>
-      );
-
-    case 'draw':
-      return (
-        <svg className="landing-bento-svg" width="46" height="34" viewBox="0 0 46 34" fill="none" aria-hidden="true">
-          <path
-            d="M4 11a4 4 0 0 1 0 12v3.5A2.5 2.5 0 0 0 6.5 29h33a2.5 2.5 0 0 0 2.5-2.5V23a4 4 0 0 1 0-12V7.5A2.5 2.5 0 0 0 39.5 5h-33A2.5 2.5 0 0 0 4 7.5Z"
-            className="bento-fill-accent-soft bento-stroke-accent-mid"
-            strokeWidth="1.3"
-          />
-          <line x1="29" y1="8" x2="29" y2="26" className="bento-stroke-accent-mid" strokeDasharray="2.5 2.5" />
-        </svg>
-      );
-
-    // ── Learn ──
-    case 'regulation':
-      return (
-        <div className="landing-bento-list" aria-hidden="true">
-          {FEATURED_REG_ARTICLES.map((article) => (
-            <div key={article.slug} className="landing-bento-list-row">
-              <span className="landing-bento-list-code mono">Article {article.num}</span>
-              <span className="landing-bento-list-text">{tr(article.title)}</span>
-            </div>
-          ))}
-        </div>
-      );
-
-    case 'cube-history':
-      return (
-        <svg className="landing-bento-svg" width="204" height="44" viewBox="0 0 204 44" fill="none" aria-hidden="true">
-          <line x1="16" y1="16" x2="188" y2="16" className="bento-stroke-muted" strokeWidth="1.5" />
-          <line x1="16" y1="16" x2="146" y2="16" className="bento-stroke-accent" strokeWidth="1.75" />
-          <circle cx="16" cy="16" r="3.8" className="bento-node-open" strokeWidth="1.7" />
-          <circle cx="74" cy="16" r="3.8" className="bento-node-open" strokeWidth="1.7" />
-          <circle cx="132" cy="16" r="3.8" className="bento-node-open" strokeWidth="1.7" />
-          <circle cx="188" cy="16" r="4.2" className="bento-fill-accent" />
-          <text x="16" y="36" textAnchor="middle" className="bento-svg-label mono">1974</text>
-          <text x="74" y="36" textAnchor="middle" className="bento-svg-label mono">1982</text>
-          <text x="132" y="36" textAnchor="middle" className="bento-svg-label mono">2016</text>
-          <text x="186" y="36" textAnchor="middle" className="bento-svg-label is-accent mono">2026</text>
-        </svg>
-      );
-
-    case 'math-hub':
-      return (
-        <div className="landing-bento-stat-right mono" aria-hidden="true">
-          <div className="landing-bento-big-num">20</div>
-          <div className="landing-bento-meta">HTM</div>
-        </div>
-      );
-
-    case 'notation':
-      return (
-        <div className="landing-bento-alg landing-bento-alg--lg mono" aria-hidden="true">
-          <strong>{"R U R' U'"}</strong>
-        </div>
-      );
-
-    case 'wiki':
-      return <span className="landing-bento-glyph mono" aria-hidden="true">A–Z</span>;
-
-    case 'quiz':
-      return <span className="landing-bento-glyph is-accent mono" aria-hidden="true">Q&amp;A</span>;
-
-    case 'teachers':
-      return <ArrowRight className="landing-bento-chevron" size={18} strokeWidth={1.75} aria-hidden="true" />;
-
-    // ── Community ──
     case 'dev':
       return (
-        <div className="landing-bento-commits" aria-hidden="true">
-          <span />
-          <span className="is-soft" />
-          <span className="is-mid" />
-          <span className="is-strong" />
-          <span className="is-mid" />
-          <span />
-        </div>
+        <svg viewBox="0 0 148 80" fill="none" strokeWidth="2.5">
+          <path d="M8 57H140" stroke="var(--muted-foreground)" />
+          <path d="M29 57C52 57 32 21 60 21H86C114 21 96 57 120 57" stroke="currentColor" />
+          {[10, 29, 75, 120, 139].map(x => <circle key={x} cx={x} cy="57" r="5" fill="var(--card)" stroke="var(--muted-foreground)" />)}
+          {[60, 86].map(x => <circle key={x} cx={x} cy="21" r="6" fill="currentColor" />)}
+        </svg>
       );
-
+    case 'site':
+      return (
+        <svg viewBox="0 0 106 90" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <g transform="rotate(19 53 45)">
+            <circle cx="53" cy="45" r="37" fill="var(--bento-wash)" />
+            <ellipse cx="53" cy="45" rx="17" ry="37" />
+            <path d="M16 45H90M23 24Q53 36 83 24M23 66Q53 54 83 66M53 8V82" />
+          </g>
+          <path d="M24 25C-36 91 88 71 102 21" stroke="var(--foreground)" strokeDasharray="4 3" />
+          <path d="M76 48L103 41L89 65L87 53Z" fill="var(--foreground)" stroke="var(--foreground)" />
+        </svg>
+      );
+    case 'feedback':
+      return (
+        <svg viewBox="0 0 98 82" fill="none" stroke="currentColor" strokeLinejoin="round" strokeWidth="2">
+          <path d="M8 36L90 5L62 76L44 51L27 66L29 45Z" fill="var(--bento-wash)" />
+          <path d="M29 45L90 5L44 51L27 66Z" fill="currentColor" />
+          <path d="M9 74Q8 54 22 52" strokeDasharray="3 4" />
+        </svg>
+      );
     case 'music':
       return (
-        <svg className="landing-bento-svg" width="56" height="22" viewBox="0 0 56 22" fill="none" aria-hidden="true">
-          <rect x="2" y="10" width="4" height="10" rx="2" className="bento-fill-muted" />
-          <rect x="11" y="4" width="4" height="16" rx="2" className="bento-fill-accent-mid" />
-          <rect x="20" y="7" width="4" height="13" rx="2" className="bento-fill-accent" />
-          <rect x="29" y="2" width="4" height="18" rx="2" className="bento-fill-accent-mid" />
-          <rect x="38" y="6" width="4" height="14" rx="2" className="bento-fill-muted" />
-          <rect x="47" y="11" width="4" height="9" rx="2" className="bento-fill-muted" />
+        <svg viewBox="0 0 165 68" fill="none">
+          <circle cx="34" cy="34" r="32" fill="var(--foreground)" />
+          {[16, 20, 24, 28].map(r => <circle key={r} cx="34" cy="34" r={r} stroke="var(--background)" opacity=".24" />)}
+          <circle cx="34" cy="34" r="11" fill="currentColor" />
+          <circle cx="34" cy="34" r="3" fill="var(--card)" />
+          {[4, 10, 18, 11, 22, 16, 8, 4, 11, 15, 9, 18, 25, 15, 6, 9, 4].map((h, i) =>
+            <path key={i} d={`M${80 + i * 5} ${34 - h}v${h * 2}`} stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />)}
         </svg>
       );
-
     case 'blog':
       return (
-        <svg className="landing-bento-svg" width="54" height="22" viewBox="0 0 54 22" fill="none" aria-hidden="true">
-          <rect x="0" y="2" width="38" height="3" rx="1.5" className="bento-fill-ink-soft" />
-          <rect x="0" y="9" width="54" height="3" rx="1.5" className="bento-fill-muted" />
-          <rect x="0" y="16" width="44" height="3" rx="1.5" className="bento-fill-muted" />
+        <svg viewBox="0 0 134 70" fill="none" stroke="currentColor">
+          <path d="M4 19H62M4 32H78M4 45H50M4 58H68" stroke="var(--bento-rule)" strokeWidth="2" />
+          <path d="M12 54Q46 39 42 50T62 50T81 51" strokeWidth="2" />
+          <Feather x="75" y="3" width="54" height="54" fill="var(--bento-wash)" strokeWidth="1.2" />
         </svg>
       );
-
     default:
       return null;
   }
+}
+
+function renderVisual(cardId: string) {
+  switch (cardId) {
+    case 'alg-training':
+      return <AlgorithmSteps />;
+    case 'cross-training':
+      return <Cube setup="x2" mask="cross" motion={{ kind: 'apply', moves: "R' R", returnsToStart: true }} duration={840} />;
+    case 'recognize':
+      return <Cube view="pll-iso" motion={{ kind: 'orbit', yaw: 82, tilt: 10 }} duration={680} algorithm="R U R' U' R' F R2 U' R' U' R U R' F'" />;
+    case 'predict':
+      return <Cube setup="R U R'" outlinedFacelets={[8, 9, 20]} motion={{ kind: 'apply', moves: "U F R'" }} duration={1100} />;
+    case 'lsll-training':
+      return <Cube view="f2l" algorithm="R U' R'" motion={{ kind: 'solve' }} duration={880} />;
+    case 'roux-training':
+      return (
+        <Cube mask="cmll" algorithm="R U R' U R U2 R'" stickerMaskColor="var(--muted-foreground)"
+          viewportRotations={[[Axis.Y, 22], [Axis.X, -27]]} motion={{ kind: 'roux' }} />
+      );
+    case 'time-attack':
+      return (
+        <svg viewBox="0 0 96 96" fill="none">
+          {Array.from({ length: 21 }, (_, i) => (
+            <path key={i} transform={`rotate(${i * 360 / 21} 48 48)`} d="M48 6V14" strokeWidth="5"
+              strokeLinecap="round" stroke="currentColor" />
+          ))}
+          <text x="48" y="51" textAnchor="middle" fontWeight="600" fontSize="27" fill="var(--foreground)">21</text>
+          <text x="48" y="65" textAnchor="middle" fontSize="12" fill="var(--muted-foreground)">PLL</text>
+        </svg>
+      );
+    case 'bld-training':
+      return <span className="bento-commutator">[<b>R U R'</b>, D]</span>;
+    case 'memo':
+      return <div className="bento-pairs"><span>AB</span><span>CD</span><span>EF</span></div>;
+
+    case 'competitions':
+      return <MonthPreview />;
+    case 'online-competitions':
+      return (
+        <svg viewBox="0 0 152 84" fill="none" stroke="currentColor" strokeWidth="2">
+          {[0, 1].map(i => (
+            <g key={i} transform={i ? 'translate(152 0) scale(-1 1)' : undefined}>
+              <path d="M5 9H30V31H5M5 53H30V75H5M30 20H48V64H30M48 42H60" stroke="var(--bento-rule)" />
+              <path d={i ? 'M5 75H30V64H48V42H60' : 'M5 9H30V20H48V42H60'} />
+            </g>
+          ))}
+          <Trophy x="62" y="28" width="28" height="28" strokeWidth="1.6" />
+        </svg>
+      );
+    case 'contests':
+      return (
+        <svg viewBox="0 0 144 86">
+          {[2, 1, 3].map((place, i) => (
+            <g key={place} transform={`translate(${i * 47 + 3} ${6 + place * 15})`}>
+              <path d="M0 7L7 0H43L36 7Z" fill="currentColor" opacity=".32" />
+              <path d={`M36 7L43 0V${73 - place * 15}L36 ${80 - place * 15}Z`} fill="currentColor" opacity=".65" />
+              <rect y="7" width="36" height={73 - place * 15} fill={place === 1 ? 'currentColor' : 'var(--bento-wash)'} />
+              <text x="18" y="30" textAnchor="middle" fontWeight="600" fill={place === 1 ? 'var(--accent-foreground)' : 'currentColor'}>{place}</text>
+            </g>
+          ))}
+        </svg>
+      );
+    case 'wb':
+      return (
+        <div className="bento-laurel">
+          <Crown size={18} strokeWidth={1.6} />
+          <strong>WB</strong>
+          <svg viewBox="0 0 130 76" fill="currentColor">
+            {[0, 1].map(i => (
+              <g key={i} transform={i ? 'translate(130 0) scale(-1 1)' : undefined}>
+                <path d="M24 8Q4 54 61 71" stroke="currentColor" strokeWidth="1.6" fill="none" />
+                {[0, 1, 2, 3, 4].map(j => <path key={j} transform={`rotate(${-j * 18} 65 24)`} d="M19 26Q6 18 9 8Q19 15 19 26M19 26Q20 14 29 12Q29 19 19 26" />)}
+              </g>
+            ))}
+          </svg>
+        </div>
+      );
+    case 'frame-count':
+      return <FilmStrip />;
+    case 'puzzle-solver':
+      return <div className="bento-solution"><Cube algorithm="D R2 F' U2 B" motion={{ kind: 'solve' }} duration={1480} /><span>D R2 F' U2 B</span></div>;
+    case 'space':
+      return <Cube puzzleSize={5} motion={{ kind: 'orbit', yaw: 62, tilt: -12 }} setup="Rw U Fw' D2" />;
+    case 'mosaic':
+      return <PixelArt mosaic />;
+    case 'lettering':
+      return <PixelArt />;
+    case 'pattern':
+      return (
+        <div className="bento-pattern">
+          <Cube setup="M2 E2 S2" motion={{ kind: 'orbit', yaw: 65 }} />
+          <Cube setup="F L F U' R U F2 L2 U' L' B D' B' L2 U" motion={{ kind: 'orbit', yaw: -65 }} />
+        </div>
+      );
+    case 'draw':
+      return <Tickets />;
+
+    case 'regulation':
+      return (
+        <div className="bento-chapters">
+          {FEATURED_REG_ARTICLES.map(({ slug, title, num, Icon }) => (
+            <div key={slug}><Icon size={17} strokeWidth={1.6} />{tr(title)}<span>§ {num}</span></div>
+          ))}
+        </div>
+      );
+    case 'cube-history':
+      return (
+        <div className="bento-milestones">
+          {HISTORY.map(({ id, year }) => <span key={id}><b>{year}</b>{tr(MILESTONE_LABELS[id])}</span>)}
+        </div>
+      );
+    case 'math-hub':
+      return <div className="bento-number">
+        <svg viewBox="0 0 112 96" fill="none" stroke="currentColor">
+          {[0, 30, 60, 90, 120, 150].map(angle => (
+            <ellipse key={angle} cx="56" cy="48" rx="47" ry="33" transform={`rotate(${angle} 56 48)`} />
+          ))}
+        </svg>
+        <strong>20</strong>HTM
+      </div>;
+    case 'notation':
+      return <div className="bento-moves">{['R', 'Rw', 'M', 'x'].map(move => <span key={move}>{move}</span>)}</div>;
+    case 'wiki':
+      return <span className="bento-term">预判<strong>Lookahead</strong></span>;
+    case 'quiz':
+      return <div className="bento-quiz"><span>Cross</span><span>F2L</span><strong>?</strong><span>PLL</span></div>;
+    case 'why-cube':
+      return <Cube puzzleSize={2} motion={{ kind: 'orbit', yaw: 80 }} setup="R U' F" />;
+    case 'teachers':
+      return (
+        <svg viewBox="0 0 134 76" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+          <path d="M29 32V55Q66 80 104 55V32" fill="var(--bento-wash)" />
+          <path d="M5 27L66 5L129 27L66 50Z" fill="currentColor" />
+          <path d="M66 27L115 32V58" stroke="var(--foreground)" />
+          <path d="M115 55V66" strokeWidth="5" strokeLinecap="round" />
+        </svg>
+      );
+    case 'teaching-management':
+      return <div className="bento-pairs"><span><Check size={18} /></span><span><Check size={18} /></span><span>3</span></div>;
+    case 'platform':
+    case 'learning-center':
+      return (
+        <div className="bento-lessons">
+          <Cube mask="cross" setup="x2" motion={{ kind: 'orbit', yaw: 30, tilt: -20 }} /><ArrowRight />
+          <Cube view="f2l" motion={{ kind: 'orbit', yaw: 30 }} delay={150} /><ArrowRight />
+          <Cube motion={{ kind: 'orbit', yaw: 30 }} delay={300} />
+        </div>
+      );
+    default:
+      return communityArt(cardId);
+  }
+}
+
+export function LandingBentoVisual({ cardId }: { cardId: string }) {
+  if (['wca-results', 'wca-stats', 'prediction', 'comp-sim', 'calc'].includes(cardId)) {
+    return <div className="landing-bento-visual" data-art={cardId}><LandingBentoRecords cardId={cardId} /></div>;
+  }
+  const visual = renderVisual(cardId);
+  return visual && <div className="landing-bento-visual" data-art={cardId} aria-hidden={cardId !== 'competitions' && cardId !== 'cube-history'}>{visual}</div>;
 }

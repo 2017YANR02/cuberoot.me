@@ -47,7 +47,7 @@ export function sample(folder: string, group?: number): Load {
   return result;
 }
 
-export function assess(now: Load, base: Baseline, running: boolean) {
+function assess(now: Load, base: Baseline, running: boolean) {
   if (now.boot !== base.boot || now.swap !== base.swap) return 'baseline';
   if (now.pressure !== 1 || now.availableGiB < 8 || now.jobMiB >= 3072) return 'memory';
   if (now.diskGiB < (running ? 10 : 16)) return 'disk';

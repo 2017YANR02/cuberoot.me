@@ -67,7 +67,6 @@ import { isMiniProgramCommerceRestricted, notifyMiniProgramLogout } from '@/lib/
 import { useInstalledAccountDetailNavigation, useInstalledShellSurface } from '@/lib/installed-shell-navigation';
 import { tr, useLang } from '@/i18n/tr';
 import PetAccountCard from '@/components/PetAccountCard';
-import TrailFilmCard from './TrailFilmCard';
 import { useAccountCardAccess } from './useAccountCardAccess';
 import './account.css';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
@@ -78,6 +77,7 @@ const AlgValidationAlert = dynamic(() => import('@/components/AlgValidationAlert
 const AdminSubmissionsPanel = dynamic(() => import('@/components/AdminSubmissionsPanel'));
 const PageNoticesAdmin = dynamic(() => import('@/components/PageNoticesAdmin'));
 const AccountCardGrid = dynamic(() => import('./AccountCardGrid'));
+const TrailFilmCard = dynamic(() => import('./TrailFilmCard'));
 const AdminAccountDelete = dynamic(() => import('./AdminAccountDelete'));
 
 function AccountName({ name, wcaId }: { name: string; wcaId?: string | null }) {
@@ -771,6 +771,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
     'view',
     parseAsStringEnum<'main' | 'signin' | 'delete' | 'submissions' | 'user'>(['main', 'signin', 'delete', 'submissions', 'user']).withDefault('main').withOptions({ history: 'push' }),
   );
+  const [film] = useQueryState('film', parseAsInteger);
   const [managedUserId] = useQueryState('user', parseAsInteger);
   const [linkProvider] = useQueryState('link_provider', parseAsStringEnum(['apple']));
   const [expectedLinkUid] = useQueryState('expected_uid', parseAsInteger);
@@ -1093,8 +1094,10 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
             <>
               <AccountCardGrid editing={isAdmin && editingCardOrder} cards={[
                 { id: 'pet', content: <PetAccountCard /> },
-                { id: 'trail-film', content: <TrailFilmCard key={wcaId} wcaId={wcaId}
-                  linkHref={accountHref('signin')} commerceRestricted={commerceRestricted} /> },
+                ...(cardAccess.film || film === 1 ? [{
+                  id: 'trail-film',
+                  content: <TrailFilmCard key={wcaId} wcaId={wcaId} linkHref={accountHref('signin')} commerceRestricted={commerceRestricted} />,
+                }] : []),
                 ...cards.map(({ key, href, icon, title, desc }) => ({
                   id: key,
                   content: <AppLink href={href} className="account-card" prefetch={false}>
