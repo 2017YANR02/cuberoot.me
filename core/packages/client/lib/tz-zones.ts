@@ -238,6 +238,7 @@ export function zoneSelectItems(isZh: boolean, at: Date, zones = zoneOptions()) 
       .formatToParts(at).find(part => part.type === 'timeZoneName')?.value ?? z.tz;
     return {
       value: z.tz,
+      offset,
       label: `${city} (${offset})`,
       menuLabel: country && country !== city ? `${city}, ${country}` : city,
       description: `${name} (${offset})`,
