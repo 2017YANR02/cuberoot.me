@@ -2,6 +2,14 @@
 
 状态：`REFERENCE`。跨平台备案、开发者身份及商户边界的唯一汇总；更新时间和外部证据分别保留，不以时间经过推断审核通过。
 
+## 2026-12-14 Android 1.0.14（1000014，洛杉矶时间）
+
+上海魔方根科技有限公司，[发布记录](https://github.com/2017YANR02/cuberoot.me/actions/runs/49447785329)，提交 `a596aca0c5`。[工作台总排期](https://cuberoot.me/zh/admin/team?section=schedule&schedule=bb5a92ca-79f6-4b19-a548-9af52de60225)版本 169 已回读。
+
+- [官网](https://static.cuberoot.me/downloads/android/latest.json)已发布。APK 29,034,160 字节，下载验签和 SHA-256 一致。三渠道正式包均支持 ARM64 和 ARMv7，模型清单一致。未进行本版真机验收。
+- [Google Play 正式轨道](https://play.google.com/console/u/1/developers/6323828446405834634/app/4976362312165645983/publishing)沿用现有地区。正式 AAB 36,063,498 字节，19:24 PST 提交。发布概览显示「正在审核中的更改」，自管式发布关闭，审核通过后自动全量发布。待回读审核结果及公开版本。
+- [华为 Android 中国大陆](https://developer.huawei.com/consumer/cn/hdc-console/index.html#/app/v2100230650098380288?appId=120167535&projectId=101653523865899490)首次上架，`me.cuberoot.app.huawei` 正式签名 APK 29,738,479 字节。已保存版本、权限说明、隐私标签、AI 文本及音频声明和审核信息，回读「准备提交」「审核通过立即上架」。平台返回「备案信息校验不通过」，未确认具体原因。核对主体与新增包名的备案结果，补齐版权、AI 资质及标识证明、敏感权限截图，复核隐私标签和正式包后送审。
+
 ## 当前进度与下一步（2026-11-26）
 
 按维护者要求将公安登记范围扩大到全平台，包括 iOS、macOS、Android、鸿蒙、Windows 以及微信、抖音小程序。统一使用上海魔方根科技有限公司。原始 Apple 申请的选项和提交证据见[大陆 AI 助手申报](#2026-11-25-cuberoot-中国大陆-ai-助手申报)。工作台已增加「公安登记与大陆 AI 合规」分组和两端商店进度，也更新了安卓 ICP 及抖音原任务，刷新后核对过。新任务暂按记录日期 2026-11-26 标示；平台审核、后续变更和上线按实际结果更新。[工作台总排期](https://cuberoot.me/zh/admin/team?section=schedule&schedule=bb5a92ca-79f6-4b19-a548-9af52de60225)
