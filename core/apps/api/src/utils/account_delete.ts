@@ -161,6 +161,7 @@ export const NOT_USER_OWNED: Readonly<Record<string, string>> = {
   workspace_work_calendars: '个人工作日历版本通过 user_id 外键随 app_users 级联删除',
   workspace_work_periods: '个人每周工作安排通过 user_id 外键随 app_users 级联删除，单日调整随安排级联删除',
   workspace_application_links: '员工账号或应聘记录删除时解除关联（0418）',
+  trail_films: '个人影片任务随账号级联删除，成片随即失去访问权限，孤立文件由定期清理移除（0419）',
   workspace_employee_profiles: '员工资料和待审收款信息随账号级联删除（0418）',
   workspace_contract_drafts: '合同草稿随归属账号外键级联删除（0342）',
   workspace_project_tasks: '项目任务卡随归属账号外键级联删除（0343）',

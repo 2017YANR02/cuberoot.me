@@ -70,6 +70,7 @@ import { useInstalledAccountDetailNavigation, useInstalledShellSurface } from '@
 import { tr, useLang } from '@/i18n/tr';
 import PetAccountCard from '@/components/PetAccountCard';
 import AccountCardGrid from './AccountCardGrid';
+import TrailFilmCard from './TrailFilmCard';
 import { useAccountCardAccess } from './useAccountCardAccess';
 import AdminAccountDelete from './AdminAccountDelete';
 import './account.css';
@@ -1064,6 +1065,8 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
             <>
               <AccountCardGrid editing={isAdmin && editingCardOrder} cards={[
                 { id: 'pet', content: <PetAccountCard /> },
+                { id: 'trail-film', content: <TrailFilmCard key={wcaId} wcaId={wcaId}
+                  linkHref={accountHref('signin')} commerceRestricted={commerceRestricted} /> },
                 ...cards.map(({ key, href, icon, title, desc }) => ({
                   id: key,
                   content: <AppLink href={href} className="account-card" prefetch={false}>
