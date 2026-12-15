@@ -579,6 +579,32 @@
   }
 }
 
+[data-viewfinder] .camera-start-status {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  inset-inline: 1rem;
+  transform: translateY(-50%);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+@container timer-viewfinder (orientation: landscape) {
+  [data-viewfinder] .camera-start-status {
+    /* Leave space for the format selector on the left and the zoom controls beside the shutter. */
+    inset-inline: max(84px, calc(env(safe-area-inset-left) + 52px)) calc(var(--camera-shutter-right, 136px) + 104px);
+  }
+}
+[data-viewfinder] .camera-start-status > .loading-indicator {
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--camera-control);
+  color: var(--camera-ink);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .video-recon-camera-select {
   display: inline-flex;
   align-items: center;

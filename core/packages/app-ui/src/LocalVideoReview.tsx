@@ -11,7 +11,7 @@ import { VideoShareButton, type VideoShareTransport } from '@cuberoot/timer-ui/v
 import { TimerMoviePlayer } from '@cuberoot/timer-ui/video/movie-player';
 import { ReviewFailurePanel, type ReviewFailureReport, ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, ReviewStartButton, SolveRange, useReviewScramblePreference,
   type NativeReviewProcessing, type ReviewMovie, type ReviewPreview, type ReviewResult } from '@cuberoot/timer-ui/video/review';
-import { LocalReviewProgress } from './LocalReviewProgress';
+import { useReviewProgress } from '@cuberoot/timer-ui/video/review-progress';
 import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, videoImageTransformCss } from '@cuberoot/timer-ui/video/image-tools';
 import { VideoCropSelection } from '@cuberoot/timer-ui/video/crop-selection';
 import type { ReviewCrop } from '@cuberoot/timer-ui/video/review';
@@ -82,7 +82,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     onDialogVisibilityChange(true);
     return () => onDialogVisibilityChange(false);
   }, [dialogVisible, onDialogVisibilityChange]);
-  const reportedProgress = useRef(0);
+  const frameFraction = useRef(0);
   const previewRows = useRef<ReviewPreview['frames']>([]);
   const liveCube = useRef<ReturnType<typeof measuredCubeSampler> | null>(null);
   const [cubeEngine, setCubeEngine] = useState<VideoCubeEngine>('three');
@@ -182,7 +182,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     if (!clip || pending.current) return;
     pending.current = true;
     setConfirmExit(false);
-    reportedProgress.current = 0;
+    frameFraction.current = 0;
     clearFailure();
     setResult(undefined);
     previewRows.current = [];
@@ -194,8 +194,9 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     try {
       const review = await processing.reconstruct({ session, id: clip.id, ...range, crop, language, scramble: useSelectedScramble ? selectedScramble : '' },
         fraction => {
+          // iOS and Android assign the first 60% to frame analysis.
           if (alive.current && Number.isFinite(fraction))
-            reportedProgress.current = Math.max(reportedProgress.current, Math.min(100, fraction * 100));
+            frameFraction.current = Math.max(frameFraction.current, Math.min(1, fraction / 0.6));
         },
         batch => {
           if (!alive.current) return;
@@ -233,6 +234,12 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   }
 
   const split = phase !== 'trim';
+  const frameProgress = useReviewProgress({
+    running: phase === 'processing', complete: phase === 'result',
+    label: t('生成复盘...', 'Generating reconstruction...'),
+    runnerSrc: new URL('../../client/public/deskpet/rootbeast-run.svg', import.meta.url).href,
+    readFrameFraction: () => frameFraction.current, duration: range.end - range.start,
+  });
   const title = t('视频复盘', 'Video review');
   const movie = clip && <TimerMoviePlayer key={clip.id} controlsOnDemand completed={phase === 'result'} url={clip.url} poster={split ? undefined : clip.poster} label={t('复盘视频', 'Review video')} playerRef={player}
     drawWireframe={split ? (ctx, timestamp) => {
@@ -277,9 +284,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
       {!clip ? <ReviewSourceChooser scramble={scramble} enabled={enabled} onChange={setEnabled} t={t}>{sourceActions}</ReviewSourceChooser>
         : <section className="video-recon-page" data-review-results={split ? '' : undefined}>
           {split && cubeComparison && clip.recordingStartedAt !== undefined && <h3>{t('视频复盘结果', 'Video reconstruction')}</h3>}
-          {split ? <ReviewResultPanels movie={movie} frameProgress={phase === 'processing' &&
-            <LocalReviewProgress label={t('生成复盘...', 'Generating reconstruction...')}
-              reported={reportedProgress} duration={range.end - range.start} />}
+          {split ? <ReviewResultPanels movie={movie} frameProgress={frameProgress}
             movieAspect={clip.width / clip.height}>
             {result ? <ReviewResultView shareAction={shareTransport && processing.uploadMovie && ((snapshot, identity) => <VideoShareButton
               key={JSON.stringify([clip.id, range.start, range.end, identity])} language={language} transport={shareTransport}

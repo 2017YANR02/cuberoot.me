@@ -8,7 +8,7 @@ import { smartCubeTargetFacelets, SOLVED_SMART_CUBE_FACELETS } from '@cuberoot/s
 import type { NativeReviewProcessing, ReviewResult } from '@cuberoot/timer-ui/video/review';
 
 it.each(['Choose video', 'Record'])('smooths native progress from %s and renders its timed notation locally', async source => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -72,25 +72,34 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     expect(document.querySelector('.review-result-running progress')).toBeNull();
     const advance = async (ms: number) => { await act(async () => vi.advanceTimersByTime(ms)); };
     expect(percent()).toBe(0);
-    await advance(2000);
-    expect(percent()).toBeGreaterThan(0);
-    expect(percent()).toBeLessThan(60);
-    const before = percent();
     const report = reconstruct.mock.calls[0][1];
-    report(.94);
-    expect(percent()).toBe(before);
-    await advance(50);
-    expect(percent() - before).toBeCloseTo(1);
-    report(.60);
-    await advance(5000);
-    expect(percent()).toBeGreaterThan(before + 1);
+    const steps: number[] = [];
+    // Reused frames, sparse reports, a late callback, then a long search.
+    for (const fraction of [0, .08, .25, .6, .94, .6, 1]) {
+      const before = percent();
+      report(fraction);
+      expect(percent()).toBe(before);
+      await advance(1000);
+      steps.push(percent() - before);
+    }
+    expect(steps[0]).toBeGreaterThan(0);
+    for (let i = 1; i < steps.length; i++) {
+      expect(steps[i]).toBeGreaterThan(steps[i - 1] * .88);
+      expect(steps[i]).toBeLessThan(steps[i - 1] * 1.12);
+    }
+    expect(steps.at(-1)).toBeCloseTo(steps.at(-2)!, 1);
     expect(ring.textContent).toBe('');
-    report(1);
     await advance(60000);
-    expect(percent()).toBeLessThan(100);
+    expect(percent()).toBe(90);
     await act(async () => finish({ text: 'R U // cross', scramble: "U' R'", timeline: [{ offset: 1, timestampMs: 1000 }], openingMs: 0 }));
-    expect(document.querySelector('.review-result-running')).toBeNull();
     expect(document.querySelector('.video-recon-result-notation pre')?.textContent).toContain('R U');
+    await advance(100);
+    expect(percent()).toBeGreaterThan(90);
+    expect(percent()).toBeLessThan(100);
+    await advance(150);
+    expect(percent()).toBe(100);
+    await advance(500);
+    expect(document.querySelector('.review-result-running')).toBeNull();
     expect(upload).not.toHaveBeenCalled();
     await act(async () => button('Share review and original video').click());
     expect(upload).toHaveBeenCalledWith(session, 'clip', 'https://api.cuberoot.me/v1/timer/video-shares/v_123456789abc/movie', 'test-token');

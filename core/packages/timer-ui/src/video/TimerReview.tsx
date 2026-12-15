@@ -1,6 +1,6 @@
 'use client';
 import { ChevronLeft, ChevronRight, FolderOpen, Images, Video } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import BoolToggle from '../BoolToggle';
 import { Tooltip } from '../Tooltip';
 import { VideoTrimTimeline } from './VideoTrimTimeline';
@@ -126,7 +126,7 @@ export function ReviewResultPanels({ movie, frameProgress, movieAspect, actions,
   return <ReviewWorkspaceLayout results>
     <section className="video-recon-source-panel">
       <div className={frameProgress ? 'review-result-running' : undefined}
-        style={frameProgress && movieAspect ? { width: `min(calc(100% - 5rem), ${55 * movieAspect}vh)` } : undefined}>
+        style={frameProgress && movieAspect ? { '--video-frame-aspect': movieAspect } as CSSProperties : undefined}>
         <div className="review-result-movie">{movie}</div>
         {frameProgress}
       </div>
