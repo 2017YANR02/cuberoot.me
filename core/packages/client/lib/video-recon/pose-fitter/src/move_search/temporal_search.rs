@@ -13,6 +13,7 @@ pub(super) struct TemporalSearch {
     next: usize,
     evaluated: usize,
     verifications_failed: usize,
+    verification_work: usize,
     failure: Option<Value>,
     candidate: Option<Value>,
     pub(super) report: Option<Value>,
@@ -30,6 +31,7 @@ impl TemporalSearch {
             next: 0,
             evaluated: 0,
             verifications_failed: 0,
+            verification_work: 0,
             failure: None,
             candidate: None,
             report: None,
@@ -80,8 +82,15 @@ impl TemporalSearch {
 
         engine.advance_pass(budget);
         if self.candidate.is_some() {
-            // Both verification frontiers revisit fitted poses. Keep the scored
-            // transitions but release the intermediate cubie motion matrices.
+            // Drop only recomputable rows for frames neither direction has
+            // visited recently. Search nodes and their priorities stay intact.
+            self.verification_work += budget.min(128);
+            if self.verification_work >= 1024 {
+                if let Some(search) = engine.bidirectional.as_mut() {
+                    search.trim_verification_cache(&mut engine.frames);
+                }
+                self.verification_work = 0;
+            }
             for frame in &mut engine.frames {
                 frame.mechanical_cache.get_mut().clear();
             }
@@ -154,6 +163,7 @@ impl TemporalSearch {
             config.bidirectional = true;
             // The two directional frontiers each enforce their own node limit.
             config.state_limit /= 2;
+            self.verification_work = 0;
             self.candidate = Some(result.take());
         }
 

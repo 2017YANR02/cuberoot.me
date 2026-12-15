@@ -18,6 +18,8 @@ export interface ReviewFailureReport {
   sourceFps: number;
   prepared?: number;
   evaluatedStates?: number;
+  searchBudgetMiB?: number;
+  verifyingMoves?: boolean;
   problemSpans?: { from_ms: number; at_ms: number }[];
   missingTick?: number;
   opening?: {
@@ -44,7 +46,9 @@ export function reviewFailureMessage(report: ReviewFailureReport, t: ReviewTrans
     case 'invalid_range': return t('视频起止时间无效，请重新选择区间。', 'Invalid start or end time. Select the range again.');
     case 'invalid_crop': return t('裁切区域无效，请重新裁切。', 'Invalid crop. Select the crop area again.');
     case 'detector': return t('魔方检测模型未能处理画面。', 'The cube detector could not process the frames.');
-    case 'memory_limit': return t('动作搜索达到内存上限。请缩短区间后重试。', 'Move search reached its memory limit. Try a shorter clip.');
+    case 'memory_limit': return report.verifyingMoves
+      ? t('已识别出候选动作，但完整回放校验时达到内存上限。', 'Candidate moves were found, but full replay verification reached its memory limit.')
+      : t('动作搜索达到内存上限。请缩短区间后重试。', 'Move search reached its memory limit. Try a shorter clip.');
     case 'timeout': {
       if (!timeoutMs) return t('动作搜索超时，请缩短视频范围后重试。', 'Move search timed out. Shorten the video range and try again.');
       const seconds = timeoutMs / 1000;
@@ -146,6 +150,7 @@ export function ReviewFailurePanel({ report, t, lastMoveTime, error, timeoutMs, 
       <MoreToggle as="summary">{t('诊断详情', 'Diagnostics')}</MoreToggle>
       {report.sourceFps > 0 && <p>{t('原视频帧率', 'Source frame rate')} {report.sourceFps.toFixed(2)} fps</p>}
       {report.prepared != null && <p>{t('参与分析的画面', 'Frames prepared')} {report.prepared}</p>}
+      {report.searchBudgetMiB != null && <p>{t('本次动作搜索的内存预算', 'Memory budget for this search')} {report.searchBudgetMiB} MiB</p>}
       {report.evaluatedStates != null && <p>{t('搜索过的状态数', 'States evaluated')} {report.evaluatedStates}</p>}
       {report.opening?.anchor_ms != null && <p>{t('确认还原的时间', 'Confirmed finish')} {time(report.opening.anchor_ms)}</p>}
       {report.opening?.last_reverse_ms != null && <p>{t('倒推到达的时间', 'Last frame reached in reverse')} {time(report.opening.last_reverse_ms)}</p>}
