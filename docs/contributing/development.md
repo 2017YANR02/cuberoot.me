@@ -62,6 +62,16 @@ pnpm --filter @cuberoot/client lint
 
 ## 测试
 
+**注册登录跨端回归** 在 `core/` 运行 [`pnpm test:auth`](../../core/scripts/auth-check.mts)。按风险选 `pnpm test:auth quick`（已有单元和组件测试）、`pnpm test:auth native`（安装端共享客户端、微信和抖音模拟运行时）或 `pnpm test:auth web`（三个浏览器内核）。单组可选 `installed`、`wechat`、`douyin`、`chromium`、`webkit`、`firefox`。默认跑全部自动化组，包含本机 WebKit 设备入口自测。局域网真机只按需显式启动。选中项缺失或失败时退出码非零。
+
+- 集成测试在 macOS 或 Linux 上需要 PostgreSQL 的 `initdb`、`pg_ctl` 和项目依赖。网页复用本机 3000 端口的 Next 开发站，空闲时自动启动和关闭。首次可用 `pnpm --filter @cuberoot/client exec playwright install chromium webkit firefox` 准备浏览器。
+- 每组集成测试通过独立 Unix socket 使用一次性数据库，启动账号相关迁移和真实路由。开发站仅提供账号页与静态资源，验证码、平台授权、设备存储在本进程模拟。不要接入生产凭据。报告不代表真机、第三方实际送达或发布验收。
+- 结果写入仓库根目录 `.local-data/auth-check/<本轮目录>/`。人工或 AI 排查先看 `report.md` 和未填凭据的页面截图，再按 `report.json` 中的步骤、请求计数与告警单独复跑。耗时为开发环境采样，比较时保持机器和浏览器一致。不要上传会话、验证码或个人数据。
+
+- 真机在可信局域网运行 `pnpm test:auth device`，终端给出两分钟有效的测试链接，有 `qrencode` 时同时显示二维码。多张网卡可指定 `AUTH_DEVICE_IP` 为本机内网 IPv4 地址。仅用测试设备打开一次，勿转发。iPhone / iPad 先按根 AGENTS 连接 iPhone Use 并保持实时画面。页面在浏览器驱动 [App 共享登录表单](../../core/scripts/auth-device/page.tsx)，自动用合成邮箱完成注册、会话重建、退出和再次登录。只看屏幕 PASS 和同轮报告，不输入真实凭据。脚本无法证明设备身份，验收另记录机型、系统与现场结果。内存存储无法验证系统钥匙串或重启后持久性。`pnpm test:auth device-check` 可在回环地址用 WebKit 验证同一套页面。
+- [GitHub 自动回归](../../.github/workflows/auth-regression.yml) 在相关 PR、main 推送、手动触发和每天 UTC 01:17（北京时间 09:17）运行。每日任务测试默认分支的隔离环境，不访问真实账号或控制设备。检查摘要和附件保留测试结果与 AI 复查建议，附件保存 7 天。没有测试结果或 AI 分析失败会标红，AI 文字不改变测试断言。工作流合入默认分支后才有定时执行。
+- 本地加 `--ai` 生成同样的 [AI 分析](../../core/scripts/auth-ai.mts)，需要 PATH 中有 `llama-server`（llama.cpp）和 curl。首次下载约 1.36 GB 的 Qwen3 1.7B 权重并校验 SHA-256，缓存在 `.tmp/cache/auth-check/`。模型只在执行机器上根据测试分组、结果、失败步骤和筛选后的错误类型选择复查主题，验证步骤由脚本提供。耗时、通过数和设备状态仅采用原始报告，不向模型传入请求正文、截图或原始日志。可在 `core/` 单独运行 `node scripts/auth-ai.mts <报告目录>` 重新生成 `analysis.md` 和 `analysis.json`。
+
 - 求解器性能对比默认每版单轮、不预热，未经用户明确要求不重复测试。
 
 - 智能魔方复盘收录、步骤批注、待办队列与 AI 处理遵循 `docs/product/recon/recon-intake-workflow.md`。管理员在页面点击确认即为该版本的明确收录授权；AI 通过 `core/` 的 `pnpm recon:intake` 领取、续期、测试和回写。不得修改人工预期来通过检查，不得把待验收样本自行升级为已确认，默认仅本地修改。收录后的正式回归快照由 `pnpm recon:intake export` 生成。

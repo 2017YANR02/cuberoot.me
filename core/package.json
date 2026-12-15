@@ -3,6 +3,7 @@
   "private": true,
   "packageManager": "pnpm@12.6.0",
   "scripts": {
+    "test:auth": "node scripts/auth-check.mts",
     "photo:eval": "tsx scripts/cube-photo-eval/index.mts",
     "recon:capture": "tsx scripts/recon-capture.mts",
     "recon:capture:dev": "tsx scripts/recon-capture-dev.mts",
