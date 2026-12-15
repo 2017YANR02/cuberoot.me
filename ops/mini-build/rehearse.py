@@ -59,7 +59,7 @@ def main():
     git update-ref --no-deref HEAD "$GITHUB_SHA"
     test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
     export npm_config_cache=/cache/npm XDG_DATA_HOME=/cache/data XDG_CACHE_HOME=/cache/xdg COREPACK_HOME=/cache/xdg/node/corepack
-    npm install --no-audit --no-fund --prefix /tools "$PM"
+    npm install --prefer-offline --no-audit --no-fund --prefix /tools "$PM"
     export PATH="/tools/node_modules/.bin:$PATH"
     test "pnpm@$(pnpm --version)" = "$PM"
     echo "Snapshot unpack and package manager ready in ${SECONDS}s"
@@ -70,6 +70,7 @@ def main():
     # agent, production env or deploy tokens inside the build container.
     cmd = [
         "/Applications/Docker.app/Contents/Resources/bin/docker", "run", "--rm", "--init",
+        "--memory=11264m", "--memory-swap=11264m",
         "--platform=linux/amd64", "--name", "mini-web-rehearsal", "--workdir", "/src",
         "--mount", f"type=volume,src={cache},dst=/cache", "-i",
         "-e", "CI=true", "-e", "NEXT_TELEMETRY_DISABLED=1", "-e", "VERCEL_TELEMETRY_DISABLED=1",

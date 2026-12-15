@@ -15,7 +15,7 @@ python3 ops/mini-build/rehearse.py --repo /path/to/other-repo web
 - 先核对主线。脚本使用本机已获取的 `origin/main`，不会自动 fetch。推送前用 `--local-main` 验证已提交且包含当前远端跟踪版本的本地 main。应用源码只取该提交的归档，团队动态只使用这条历史可达的提交对象，配方使用本机已审阅的 `ops/mini-build/{targets.json,build.sh}`。未提交的应用修改、工作流修复和开发机环境不参与。仅指定可信的本地项目。
 - 经 `ssh mini` 将归档传到一次性 Linux x64 容器，不写 Mini 开发目录。Mini 需已启动 Docker Desktop。固定容器名防止两站同时占用机器。首次拉取镜像与依赖额外计时。镜像按项目固定的 Node 版本选择，包管理器读取项目的 packageManager。
 - 每个项目和目标分别缓存依赖和编译缓存。容器退出后不保留可部署包。生产环境变量不随试跑传输。Vercel 验证本地 Build Output 结构，不能证明生产密钥、域名分配或 GitHub Deployment Checks 通过。
-- 日志记录 Docker 可用内存、总耗时、容器内存和交换分区峰值（字节）及内存不足事件。容器峰值包含可回收的文件缓存。宿主机有 64 GB 不代表容器能用 64 GB。先检查 Docker 预算，再决定是否调整资源。Linux x64 在 Apple Silicon 上的执行开销计入端到端耗时。
+- 日志记录 Docker 可用内存、总耗时、容器内存和交换分区峰值（字节）及内存不足事件。容器峰值包含可回收的文件缓存。宿主机有 64 GB 不代表容器能用 64 GB。Mini 的 Docker Desktop 分配 12 GiB。单个容器限制为 11 GiB，内存与内存加交换空间的上限相同，禁用该容器交换。Linux x64 在 Apple Silicon 上的执行开销计入端到端耗时。
 
 ## 独立验收后再接生产
 

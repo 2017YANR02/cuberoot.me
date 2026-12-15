@@ -11,7 +11,7 @@ export npm_config_prefer_offline=true
 
 case "$TARGET" in
   origin)
-    # Node sees every virtual CPU even though all build workers share 10 GiB.
+    # Node sees every virtual CPU even though all build workers share 11 GiB.
     # Next 16 derives page workers from CIRCLE_NODE_TOTAL minus one.
     export CIRCLE_NODE_TOTAL=2 TURBO_TASKS_AVAILABLE_PARALLELISM=3 RAYON_NUM_THREADS=2
     export MALLOC_ARENA_MAX=2 MIMALLOC_PURGE_DELAY=0
