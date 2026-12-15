@@ -1,3 +1,4 @@
+import timeline from '../app/[lang]/dev/architecture/timeline_commits.json';
 import { readdir, readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { parseHTML } from 'linkedom';
@@ -175,7 +176,7 @@ async function main() {
   const coverage={pages:pages.length,bodyPages:pages.filter(p=>p.text.trim()).length,navigationOnly:pages.filter(p=>!p.text.trim()).length,structuredPages:pages.filter(p=>p.sections.length).length};
   const pending = `public/assistant/.pages-${process.pid}.tmp`;
   try {
-    await writeFile(pending,JSON.stringify({version:3,updated:new Date().toISOString(),releaseId,coverage,pages,destinations:[...destinations.values()]}));
+    await writeFile(pending,JSON.stringify({version:3,updates:timeline.slice(-3),updated:new Date().toISOString(),releaseId,coverage,pages,destinations:[...destinations.values()]}));
     await rename(pending, 'public/assistant/pages.json');
   } finally { await rm(pending, {force:true}); }
   console.log(`Assistant content index: ${pages.length} public pages (${discovered.length} read on demand)`);

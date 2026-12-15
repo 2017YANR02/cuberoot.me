@@ -823,6 +823,16 @@ export async function answerSiteQuestion(
         return withContext({answer:{zh:'我是 CubeRoot 助手。这条回复没有调用模型，你可以在输入框旁查看所选模型。',en:'I’m the CubeRoot assistant. This reply did not call a model. Check the model selector beside the message box.'}[lang],sources:[]});
       }
       const feature=assistantFeatureAvailability(question,lang);
+      if(feature?.actions?.[0]?.href==='/dev/changelog'){
+        const index=await boundedScheduleRead(contentOrigin+'/assistant/pages.json').catch(()=>{signal.throwIfAborted();return undefined;});
+        const updates=Array.isArray(index?.updates)?index.updates.filter((item:any)=>
+          /^\d{4}-\d{2}-\d{2}$/.test(item?.date) && item.date<=timeContext.today && typeof item[lang]==='string'
+          && item[lang].length<=400 && !/[\[\]<>\n]/.test(item[lang])).slice(-2).reverse():[];
+        if(updates.length){
+          const entries=updates.map((item:Record<string,string>)=>item.date+' '+item[lang]).join('\n');
+          return withContext({...feature,answer:entries+'\n'+feature.answer,sources:feature.sources.map(source=>({...source,read:true}))});
+        }
+      }
       if(feature)return withContext(feature);
     }
     if(lang==='zh' && ['auto','navigation','pages'].includes(requestedEvidence) && !presentation.sentences){
