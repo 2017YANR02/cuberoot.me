@@ -55,7 +55,7 @@ import { clarifyCompetitor, normalizeTimedThreshold, resumeCompetitorSelection, 
 import { resolveWinName, resolveDirectoryPeople, givenNameMatches, exactPublishedPeople, publishedPeopleUrl, findAssistantPeople, findPublicAssistantPeople } from './site_assistant_people.js';
 import { latestWinRequest, readLatestWin, sharedWinHistory, publishedCompetitionDates } from './site_assistant_latest_win.js';
 import { worldRecordReconRequest, worldRecordRecon } from './site_assistant_record_recon.js';
-import { historicalWorldRecord, cachedFourths, introductoryF2lDrill, publicReadCache, fourthsId, fourthsUrl, needsScopedLeaderboard, publicLeaderboard, worldsFinalRequest } from './site_assistant_public_queries.js';
+import { currentTimedRecord, historicalWorldRecord, cachedFourths, introductoryF2lDrill, publicReadCache, fourthsId, fourthsUrl, needsScopedLeaderboard, publicLeaderboard, worldsFinalRequest } from './site_assistant_public_queries.js';
 import { limitedText, assistantExecutionBoundary, assistantExecutionMessages, checkpointAssistantTool, readAssistantBatch, withAssistantSourceSlot } from './site_assistant_execution.js';
 import { setTimeout as retryDelay } from 'node:timers/promises';
 import { requestsStatisticsMetadata, statisticsMetadataFollowUp, assistantPageAudience, readStatisticsMetadata } from './site_assistant_statistics_metadata.js';
@@ -972,6 +972,18 @@ export async function answerSiteQuestion(
     }
 
     if(requestedEvidence==='auto' && !presentationInstruction){
+      const record=lang==='zh' && currentTimedRecord(question,history);
+      if(record){
+        const call={tool:'records' as const,region:'world',event:record.event,metric:record.metric};
+        await emit?.({type:'status',status:{phase:'querying',tool:call.tool}});
+        const result=await assistantStage('tool',()=>runDataTool(call,lang,boundedScheduleRead),0,call.tool).catch(()=>{signal.throwIfAborted();return undefined;});
+        const table=result?.artifacts.find((a):a is AssistantTable=>a.kind==='table');
+        if(result && table?.rows.length){
+          observations.push({call,result});
+          const columns=table.columns.map((label,i)=>label==='成绩' && table.rows.every(row=>/^\d+\.\d+$/.test(row[i]))?'成绩（秒）':label);
+          return withContext({answer:record.title,sources:result.sources,artifacts:[{...table,title:record.title,columns}]});
+        }
+      }
       const board=publicLeaderboard(question,history.filter(turn=>turn.role==='user').at(-1)?.content);
       if(board){
         const selection=question.replace(/只留第|只要第|列到第|再加到|哪(?=[一二两三四五六七八九十]+位)/g,'前').replace(/(?:extend|reduce|expand|limit) (?:the )?(?:table|list) to (\w+) (?:competitors|rows)/i,'top $1 competitors').replace(/(前[一二两三四五六七八九十]+)(?=和|的选手|的姓名|的?人|的?姓名)/g,'$1名')
