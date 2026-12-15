@@ -159,6 +159,11 @@ jobs:
             echo "- Symlinks: $(find .next/standalone -type l | wc -l)"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Smoke test isolated standalone server and image processor
+        working-directory: core/${{ steps.workspace.outputs.web }}
+        timeout-minutes: 3
+        run: bash scripts/smoke-standalone.sh
+
       # Building can overlap CI, but no upload or live mutation is permitted
       # until this exact commit passes the Test workflow's web-specific gate.
       - name: Require successful Web checks for this commit
