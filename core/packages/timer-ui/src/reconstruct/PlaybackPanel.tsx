@@ -44,6 +44,7 @@ import type { ReactNode, Ref } from 'react';
 import type { CfopReplayRange } from './cfop-diagnosis';
 
 import { reconstructedReviewPoses, reviewCamera, reviewColorPrefix } from './replay-view';
+import type { SimCubeViewProps } from '../SimCubeView';
 import { HOME_SCENE_ROT } from '@cuberoot/puzzle-render-core/engine/viewControls';
 import { useReconstructHost } from './ReconstructHost';
 import { PlaybackSpeedSelect } from '../PlaybackBar';
@@ -67,6 +68,41 @@ import { reconstructedTrack, playbackIndexAt, playbackEndMs, rawPlaybackTarget, 
 // WebGL + the /sim engine. The panel stays visible; the cube itself mounts only
 // when it nears the viewport (see cubeNear below).
 const SimCubeView = lazy(() => import('../SimCubeView'));
+const TwizzleCubeView = lazy(() => import('../TwizzleCubeView'));
+
+type Orbit = NonNullable<SimCubeViewProps['sceneRot']>;
+
+// Keep camera interpolation local to the cube, away from the report and timeline.
+function ReplayCube({ twizzle, ...props }: SimCubeViewProps & { twizzle: boolean }) {
+  const Cube = twizzle ? TwizzleCubeView : SimCubeView;
+  const target = props.sceneRot;
+  const [orbit, setOrbit] = useState(target);
+  const current = useRef(target);
+  const animate = useRef(props.animate);
+  useEffect(() => { animate.current = props.animate; });
+  useEffect(() => {
+    const from = current.current;
+    const apply = (next?: Orbit) => { current.current = next; setOrbit(next); };
+    if (!animate.current || !from || !target || from === target) {
+      apply(target);
+      return;
+    }
+    const delta = target.y - from.y;
+    const yaw = Math.atan2(Math.sin(delta), Math.cos(delta));
+    const start = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      const progress = Math.max(0, (now - start) / 200);
+      if (progress >= 1) { apply(target); return; }
+      const t = progress * progress * (3 - 2 * progress);
+      apply({ x: from.x + (target.x - from.x) * t, y: from.y + yaw * t, z: target.z });
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
+  return <Cube {...props} sceneRot={orbit} />;
+}
 
 interface Props {
   method?: ReconstructionType;
@@ -104,7 +140,8 @@ const formatSec = reportSeconds;
 export default function PlaybackPanel({
   method, event, scramble, moves: rawMoves, totalMs, lines, rotations, side, gyro, deviceModel, viewRotation, inspection, replayRangeRef, allowRearView, stages, recordedView,
 }: Props) {
-  const { localize: tr } = useReconstructHost();
+  const { localize: tr, cubeSettings } = useReconstructHost();
+  const finish = cubeSettings?.liveCubeView === '3d' ? cubeSettings.liveCubeFinish : 'original';
   // /sim 只画 NxN;这里只有 3x3 会有动作流(智能魔方就这一种),别的项目退回预览图。
   const isNxn3 = nxnSizeForEvent(event) === 3;
   const [selectedStage, setSelectedStage] = useState<string>();
@@ -289,14 +326,23 @@ export default function PlaybackPanel({
       ...moves.slice(0, idx).map(move => move.m),
     ];
   }, [teaching, rotation, scramble, useRebuilt, rebuiltInspection, moves, idx]);
-  const simPose = teaching ? (useRebuilt ? rebuiltPoses?.[idx] : rotation)
+  // The changing teaching correction belongs outside the move log. Appending
+  // it as a new pose would reset the renderer on every slice or wide turn.
+  const correction = teaching && useRebuilt ? rebuiltPoses?.[idx] : undefined;
+  const reviewQuat = useMemo(() => correction === undefined ? undefined : notationQuaternion(correction), [correction]);
+  const simPose = teaching ? (useRebuilt ? '' : rotation)
     : !stageRecording && !useRebuilt && !posed ? viewRotation ?? '' : '';
+  const animate = position.track === moves && idx !== seekIdx;
   return <ReportContent node={reportPlayback(playerRef.current,total,timelineMs,hasGyro,Boolean(side),tr,'menu')} dispatch={dispatchPlayer} slots={{
     speeds: <>{allowRearView && <button type="button" aria-pressed={rear} onClick={()=>setRear(previous => !previous)}>{tr({zh:'背面视角',en:'Rear view'})}</button>}<PlaybackSpeedSelect label={tr({ zh: '播放倍速', en: 'Playback speed' })} value={speedMult}
       options={REPLAY_SPEEDS} onChange={value => dispatchPlayer({ type: 'speed', value })} /></>,
     cube:<div ref={cubeBoxRef} className={`reconstruct-playback-cube${gyroOn ? ' is-gyro' : ''}`}>
           {isNxn3 ? (cubeNear ? (
-            <Suspense fallback={<div className="timer-live-cube-3d" aria-hidden />}><SimCubeView
+            <Suspense fallback={<div className="timer-live-cube-3d" aria-hidden />}><ReplayCube
+              twizzle={cubeSettings?.liveCubeView === 'twizzle'}
+              finish={finish}
+              quat={reviewQuat}
+              orientationTauMs={reviewQuat ? (animate ? Math.min(80, (moveDurationTicks ?? 6) * 5) : 0) : undefined}
               language={tr({ en: 'en' as const, zh: 'zh' as const })}
               allowViewDrag
               viewOrbitRef={viewOrbitRef}
@@ -308,7 +354,7 @@ export default function PlaybackPanel({
               sensorBasis={posed && !calibrated ? sensorBasisForBrand(deviceModel) : 'identity'}
               mirror={posed && !calibrated ? mirrorForBrand(deviceModel) : false}
               // 播放 / 下一步是纯追加,那几手会转给你看;拖时间轴、上一步是跳,瞬切。
-              animate={position.track === moves && idx !== seekIdx}
+              animate={animate}
               moveDurationTicks={moveDurationTicks}
               ariaLabel={tr({
                 zh: '这把的三维回放',

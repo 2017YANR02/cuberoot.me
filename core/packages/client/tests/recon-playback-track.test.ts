@@ -17,9 +17,9 @@ import { Quaternion, Vector3 } from 'three';
 const sim = vi.hoisted(() => ({ quatRef: undefined as { current: { x: number; y: number; z: number; w: number } | null } | undefined }));
 
 vi.mock('@cuberoot/timer-ui/SimCubeView', () => ({
-  default: ({ moves, quatRef, pose, moveDurationTicks }: { moves: string[]; quatRef?: typeof sim.quatRef; pose?: string; moveDurationTicks?: number }) => {
+  default: ({ moves, quat, quatRef, pose, moveDurationTicks, animate }: { quat?: unknown; animate?: boolean; moves: string[]; quatRef?: typeof sim.quatRef; pose?: string; moveDurationTicks?: number }) => {
     sim.quatRef = quatRef;
-    return createElement('div', { 'data-moves': moves.join(' '), 'data-quat': !!quatRef, 'data-pose': pose, 'data-duration': moveDurationTicks });
+    return createElement('div', { 'data-moves': moves.join(' '), 'data-review': JSON.stringify(quat), 'data-animate': animate, 'data-quat': !!quatRef, 'data-pose': pose, 'data-duration': moveDurationTicks });
   },
 }));
 
@@ -50,7 +50,7 @@ async function click(label: string) {
   expect(button).not.toBeNull();
   await act(async () => button.click());
 }
-function shown() { return container.querySelector('[data-moves]'); }
+function shown() { return container.querySelector<HTMLElement>('[data-moves]'); }
 it.each(['y', "y'"])('uses displayed-frame %s even before range mapping is available', async turn => {
   await act(async () => root.render(createElement(PlaybackPanel, {
     event: '333', scramble: 'B', moves: [{ m: 'U', ts: 300 }], totalMs: 500, isZh: false,
@@ -328,4 +328,22 @@ it.each([2, 4])('fits %i replacement moves into the original interval including 
     expect(track[i].ts + durationMs * speed).toBeCloseTo(track[i].endTs);
   }
   expect(mapped).toEqual(before);
+});
+
+it('keeps slices and wide moves appendable when the teaching grip changes', async () => {
+  await act(async () => root.render(createElement(PlaybackPanel, {
+    event: '333', scramble: 'B', moves: raw, totalMs: 400, isZh: false, lines,
+    recordedView: { rotation: 'z2' }, inspection: 'y',
+  })));
+  await vi.waitFor(() => expect(shown()).not.toBeNull());
+  const log = () => ({ turns: shown()!.dataset.moves!, pose: shown()!.dataset.pose! });
+  for (const move of ["M'", 'y', 'u', 'F']) {
+    const prev = log(), grip = shown()!.dataset.review;
+    await click('Step forward');
+    expect(planSimUpdate(prev, log(), shown()!.dataset.animate === 'true')).toEqual({ mode: 'push', exp: move });
+    if (move !== 'F') expect(shown()!.dataset.review).not.toEqual(grip);
+    expect(Number(shown()!.dataset.duration)).toBeGreaterThanOrEqual(3);
+  }
+  await click('Step back');
+  expect(shown()!.dataset.animate).toBe('false');
 });

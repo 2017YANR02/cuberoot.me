@@ -3,6 +3,8 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TwistyPlayer } from 'cubing/twisty';
+import PlaybackPanel from '@cuberoot/timer-ui/reconstruct/PlaybackPanel';
+import { ReconstructHostContext } from '@cuberoot/timer-ui/reconstruct/ReconstructHost';
 import LiveCubeState from '@cuberoot/timer-ui/LiveCubeState';
 import { TimerRemoteLiveCube, type NetBattleLiveCubePlayer } from '@cuberoot/timer-ui';
 import { LiveSmartCubeAnchor } from '@cuberoot/shared/smart-cube/anchor';
@@ -142,4 +144,19 @@ it('renders remote display-space orientation without remapping or recalibrating 
   // 20 ms remote time constant: after one time constant, 1/e of the angle remains.
   expect(2 * Math.atan2(nextY, nextW)).toBeCloseTo(Math.PI / 2 / Math.E, 4);
   expect(probe.mount).toHaveBeenCalledOnce();
+});
+
+it('replays the selected cubing.js view in the recorded frame and seeks backwards', async () => {
+  await act(async () => root.render(createElement(ReconstructHostContext.Provider, {
+    value: { localize: copy => copy.en, writeClipboardText: async () => {}, recordGyro: false,
+      cubeSettings: { liveCubeView: 'twizzle', liveCubeFinish: 'uv' } },
+  }, createElement(PlaybackPanel, {
+    event: '333', scramble: 'B', moves: [{ m: 'U', ts: 300 }], totalMs: 500, isZh: false, viewRotation: 'z2',
+  }))));
+  await vi.waitFor(() => expect(probe.mount).toHaveBeenCalledOnce());
+  await expectState('B z2');
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Step forward"]')!.click());
+  await expectState('B U z2');
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Step back"]')!.click());
+  await expectState('B z2');
 });

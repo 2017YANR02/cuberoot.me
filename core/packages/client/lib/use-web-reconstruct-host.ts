@@ -65,6 +65,7 @@ export function useWebReconstructHost(replayPath?: string): ReconstructHost {
       url.searchParams.set('share', id);
       return url.toString();
     },
+    cubeSettings: settings,
     recordGyro: settings.recordGyro,
     onEnableGyro: () => updateSettings({ recordGyro: true }),
     BoolToggle,
