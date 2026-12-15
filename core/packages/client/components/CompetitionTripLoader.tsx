@@ -4,11 +4,11 @@ import { getRootBeastScene } from '@/lib/deskpet-rootbeast';
 
 const conductor = getRootBeastScene('rootbeast:hello')!;
 
-export function CompetitionTripLoader({ label }: { label: string }) {
+export function CompetitionTripLoader({ label, air = false }: { label: string; air?: boolean }) {
   const id = useId();
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)');
   return (
-    <div className="ct-express" role="status" aria-label={label}>
+    <div className="ct-express" data-air={air || undefined} role="status" aria-label={label}>
       <svg viewBox="0 0 400 154" fill="none" aria-hidden="true" focusable="false">
         <defs>
           <linearGradient id={id + '-paint'} x2="0" y2="1">
@@ -57,18 +57,19 @@ export function CompetitionTripLoader({ label }: { label: string }) {
         </g>
 
         {/* The route doubles as the track. Each stop lights up as it passes under the cab. */}
-        <path d="M0 126H400" stroke="var(--ct-ridge)" strokeWidth="2" opacity=".5" />
-        <path className="ct-sleepers" d="M0 131H400" stroke="var(--ct-ridge)" strokeWidth="2" strokeDasharray="5 7" opacity=".35" />
-        <g className="ct-stops" stroke="var(--card)" strokeWidth="2">
-          {[-100, 0, 100, 200, 300].map(x => <circle key={x} cx={x} cy="126" r="4.5" />)}
-        </g>
-
-        <g className="ct-car">
+        {!air && <>
+          <path d="M0 126H400" stroke="var(--ct-ridge)" strokeWidth="2" opacity=".5" />
+          <path className="ct-sleepers" d="M0 131H400" stroke="var(--ct-ridge)" strokeWidth="2" strokeDasharray="5 7" opacity=".35" />
+          <g className="ct-stops" stroke="var(--card)" strokeWidth="2">
+            {[-100, 0, 100, 200, 300].map(x => <circle key={x} cx={x} cy="126" r="4.5" />)}
+          </g>
+        </>}
+        <g className={air ? 'ct-plane' : 'ct-car'}>
           <g stroke="var(--ct-ridge)" strokeWidth="2" strokeLinecap="round">
             <path className="ct-wind" d="M292 99h39m6 0h5m-46 12h21" />
             <path className="ct-wind" d="M268 86h26m6 0h7" />
           </g>
-          <path d="M145 117h117l-5 7H150Z" fill="var(--ct-ink)" />
+          {!air && <path d="M145 117h117l-5 7H150Z" fill="var(--ct-ink)" />}
           <path d="M162 92Q162 83 172 83h56q10 0 10 9" fill="var(--ct-navy)" />
           {/* An external SVG can continue its own animation when the host reduces motion. */}
           {reduced
@@ -82,18 +83,68 @@ export function CompetitionTripLoader({ label }: { label: string }) {
               <path d="M-12-10l5 1 5-1M-7-12v5" stroke="var(--ct-sun)" strokeWidth="2" strokeLinecap="round" />
             </g>
           </g>
-          <path d="M118 109Q144 90 167 90h96q15 0 15 14v7q0 10-12 10H124q-24 0-6-12Z"
-            fill={'url(#' + id + '-paint)'} stroke="var(--ct-steel)" />
-          <path d="M126 105Q146 92 162 93l-6 8q-2 4-9 4Z" fill={'url(#' + id + '-glass)'} />
-          <path d="M120 114h23q9 0 15-3l5-2h115v5H166l-9 3q-5 1-16 0Z" fill="var(--classic-signal-info)" />
-          <path d="M160 116h116q-2 5-11 5H136Z" fill="var(--ct-navy)" />
-          <rect x="168" y="95" width="94" height="11" rx="4" fill={'url(#' + id + '-glass)'} />
-          <path d="M187 95v11m19-11v11m19-11v11m19-11v11" stroke="var(--ct-porcelain)" strokeWidth="3" />
-          <path d="M176 96h5l-5 9h-5Zm56 0h5l-5 9h-5Z" fill="var(--ct-snow)" opacity=".25" />
-          <path d="M117 111l6-2" stroke="var(--ct-sun)" strokeWidth="3" strokeLinecap="round" />
-          <circle cx="271" cy="104" r="2" fill="var(--classic-dark-accent)" />
+          {air ? <>
+            <path d="M232 98l37-34q3-3 8-3h10l-13 39Z" fill="var(--ct-steel)" />
+            <path d="M120 107q12-18 46-18h86l24 6q10 3 0 8l-45 12h-82q-37 0-29-8Z"
+              fill={'url(#' + id + '-paint)'} stroke="var(--ct-steel)" />
+            <path d="M129 99q8-6 19-7h11l-6 7Z" fill={'url(#' + id + '-glass)'} />
+            <path d="M122 106h126l-17 5H125Z" fill="var(--classic-signal-info)" />
+            {[169,182,195,208,221,234].map(x => <rect key={x} x={x} y="95" width="7" height="7" rx="3" fill="var(--ct-navy)" />)}
+            <path d="M179 105h30l41 28h-16l-49-17Z" fill="var(--ct-porcelain)" stroke="var(--ct-steel)" />
+            <rect x="181" y="115" width="27" height="12" rx="6" fill="var(--ct-navy)" />
+            <ellipse cx="185" cy="121" rx="4" ry="6" fill="var(--ct-steel)" />
+            <path d="M277 62h9" stroke="var(--ct-sun)" strokeWidth="3" strokeLinecap="round" />
+          </> : <>
+            <path d="M118 109Q144 90 167 90h96q15 0 15 14v7q0 10-12 10H124q-24 0-6-12Z"
+              fill={'url(#' + id + '-paint)'} stroke="var(--ct-steel)" />
+            <path d="M126 105Q146 92 162 93l-6 8q-2 4-9 4Z" fill={'url(#' + id + '-glass)'} />
+            <path d="M120 114h23q9 0 15-3l5-2h115v5H166l-9 3q-5 1-16 0Z" fill="var(--classic-signal-info)" />
+            <path d="M160 116h116q-2 5-11 5H136Z" fill="var(--ct-navy)" />
+            <rect x="168" y="95" width="94" height="11" rx="4" fill={'url(#' + id + '-glass)'} />
+            <path d="M187 95v11m19-11v11m19-11v11m19-11v11" stroke="var(--ct-porcelain)" strokeWidth="3" />
+            <path d="M176 96h5l-5 9h-5Zm56 0h5l-5 9h-5Z" fill="var(--ct-snow)" opacity=".25" />
+            <path d="M117 111l6-2" stroke="var(--ct-sun)" strokeWidth="3" strokeLinecap="round" />
+            <circle cx="271" cy="104" r="2" fill="var(--classic-dark-accent)" />
+          </>}
         </g>
       </svg>
     </div>
   );
+}
+
+function SkeletonLeg({ label }: { label?: string }) {
+  return <div className="ct-leg ct-skeleton-leg" aria-hidden={label ? undefined : true}>
+    <i/>
+    {label ? <CompetitionTripLoader label={label}/> : <><i/><i/></>}
+    <i/>
+  </div>;
+}
+
+export function FlightSkeleton({ label }: { label?: string }) {
+  return <div className="ct-flight-slot ct-leg ct-loading-leg">
+    <div className="ct-skeleton-line" aria-hidden="true"/>
+    {label ? <CompetitionTripLoader air label={label}/> : <div className="ct-skeleton-block"/>}
+    <div className="ct-skeleton-line" aria-hidden="true"/>
+  </div>;
+}
+
+export function TripSkeleton({ label, local }: { label: string; local: boolean }) {
+  if (local) return <CompetitionTripLoader label={label}/>;
+  return <>
+    <div className="ct-section">
+      <div className="ct-skeleton-heading" aria-hidden="true"/>
+      <div className="ct-legs">
+        <SkeletonLeg label={label}/>
+        <SkeletonLeg/>
+      </div>
+      <div className="ct-skeleton-transfer" aria-hidden="true"/>
+    </div>
+    <div className="ct-section" aria-hidden="true">
+      <div className="ct-skeleton-heading"/>
+      <FlightSkeleton/>
+      <div className="ct-skeleton-line"/>
+      <div className="ct-skeleton-transfer"/>
+    </div>
+    <div className="ct-basis" aria-hidden="true"><div className="ct-skeleton-line"/></div>
+  </>;
 }

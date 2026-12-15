@@ -34,3 +34,22 @@ export class CompetitionTripCache {
     this.entries.set(key, { result, expires });
   }
 }
+
+export const flightLegs = ['previous', 'same', 'return'] as const;
+export type FlightLeg = typeof flightLegs[number];
+export interface TripFlight {
+  code: string;
+  airline: string;
+  from: string;
+  to: string;
+  departure: string;
+  arrival: string;
+  durationMinutes: number;
+}
+export interface FlightTimetable {
+  date: string;
+  checkedAt: number;
+  flights: TripFlight[];
+  bookingUrl: string;
+  transferMinutes?: number;
+}

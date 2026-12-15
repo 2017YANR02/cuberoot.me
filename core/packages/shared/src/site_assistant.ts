@@ -350,7 +350,7 @@ export function assistantOpenTarget(question:string):string|undefined {
   return command.exec(scene[2])?.[1];
 }
 /** Published itinerary. All timestamps are China-local YYYY-MM-DD HH:mm. */
-export { CompetitionTripCache, TRIP_CACHE_MS, type TripResult } from './competition_trip_cache';
+export { CompetitionTripCache, TRIP_CACHE_MS, type TripResult, flightLegs, type FlightLeg, type FlightTimetable, type TripFlight } from './competition_trip_cache';
 export type TripTimes = { arriveBy: string; leaveAt: string };
 export function validTripTime(value: string) {
   return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
