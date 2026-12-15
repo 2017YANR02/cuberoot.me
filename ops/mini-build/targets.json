@@ -1,0 +1,10 @@
+{
+  "cache": "cuberoot",
+  "node": ".node-version",
+  "package": "core/package.json",
+  "paths": [".node-version", "core", "ops", ".github/workflows/deploy_next.yml"],
+  "targets": {
+    "origin": "GitHub Actions / Deploy Next",
+    "vercel": "Vercel Git build"
+  }
+}
