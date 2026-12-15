@@ -2,8 +2,8 @@ import AVFoundation
 import CoreML
 import JavaScriptCore
 import os
-#if DEBUG
 import CryptoKit
+#if DEBUG
 
 private struct DetectorCosts {
     var calls = 0
@@ -30,6 +30,74 @@ enum ReviewLimit: String, LocalizedError {
     var errorDescription: String? { rawValue }
 }
 
+// Only the weights travel over the network. The graph always comes from this build.
+enum ReviewWeights {
+    static let names = ["ReviewBBox", "ReviewPose"]
+    private static let root = Bundle.main.bundleURL.appendingPathComponent("ReviewModels")
+    private static let cache = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("ReviewWeights")
+    private static let relative = "weights/weight.bin"
+
+    private static func digest(_ url: URL) throws -> String {
+        SHA256.hash(data: try Data(contentsOf: url, options: .mappedIfSafe))
+            .map { String(format: "%02x", $0) }.joined()
+    }
+    private static func expected(_ name: String) throws -> String {
+        try String(contentsOf: root.appendingPathComponent(name + ".sha256"), encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    private static func source(_ name: String) -> URL { root.appendingPathComponent(name + ".mlmodelc") }
+
+    static func missing() -> [String] {
+        names.filter { name in
+            if FileManager.default.fileExists(atPath: source(name).appendingPathComponent(relative).path) { return false }
+            guard let hash = try? expected(name) else { return true }
+            return (try? digest(cache.appendingPathComponent(name))) != hash
+        }
+    }
+
+    static func download(_ name: String) async throws {
+        let hash = try expected(name)
+        let address = "https://static.cuberoot.me/tools/video-review/ios/review-\(hash).bin"
+        guard let url = URL(string: address) else { throw URLError(.badURL) }
+        let (file, response) = try await URLSession.shared.download(from: url)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Task.checkCancellation()
+        guard (response as? HTTPURLResponse)?.statusCode == 200, try digest(file) == hash else {
+            throw URLError(.cannotDecodeContentData)
+        }
+        var directory = cache
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try directory.setResourceValues(values)
+        let target = directory.appendingPathComponent(name)
+        if FileManager.default.fileExists(atPath: target.path) {
+            _ = try FileManager.default.replaceItemAt(target, withItemAt: file)
+        } else {
+            try FileManager.default.moveItem(at: file, to: target)
+        }
+    }
+
+    // Called only on the serial review queue. Rebuild with the installed graph on
+    // every process start, reusing the persistent weights without duplicating them.
+    private static var ready = Set<String>()
+    static func model(_ name: String) throws -> URL {
+        let graph = source(name)
+        let fm = FileManager.default
+        if fm.fileExists(atPath: graph.appendingPathComponent(relative).path) { return graph }
+        let target = cache.appendingPathComponent(name + ".mlmodelc")
+        if !ready.contains(name) {
+            if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+            try fm.copyItem(at: graph, to: target)
+            try fm.createDirectory(at: target.appendingPathComponent("weights"), withIntermediateDirectories: true)
+            try fm.linkItem(at: cache.appendingPathComponent(name), to: target.appendingPathComponent(relative))
+            ready.insert(name)
+        }
+        return target
+    }
+}
+
 private final class DetectorModel {
     #if DEBUG
     var costs = DetectorCosts()
@@ -39,7 +107,7 @@ private final class DetectorModel {
     let features: MLFeatureProvider
     let size: Int
     init(_ name: String, size: Int) throws {
-        guard let url = Bundle.main.url(forResource: name, withExtension: "mlmodelc") else { throw ReviewFailure(name) }
+        let url = try ReviewWeights.model(name)
         self.size = size
         model = try MLModel(contentsOf: url, configuration: MLModelConfiguration())
         input = try MLMultiArray(shape: [1, 3, NSNumber(value: size), NSNumber(value: size)], dataType: .float32)
