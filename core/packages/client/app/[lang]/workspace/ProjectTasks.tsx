@@ -1,7 +1,7 @@
 'use client';
 
-import { parseAsString, useQueryState } from 'nuqs';
-import { useState } from 'react';
+import { parseAsInteger, parseAsString, useQueryState } from 'nuqs';
+import { useEffect, useState } from 'react';
 import { ErrorNotice, Field, Form, useResource, useWorkspace, value } from '@app-foundation/workspace-ui';
 import { PROJECT_MAX_CENTS, type ProjectAssignee, type ProjectTask, type ProjectTaskList } from '@cuberoot/shared/workspace-planning';
 import { DateInput } from '@/components/DateInput';
@@ -11,16 +11,31 @@ import { useLang } from '@/i18n/tr';
 import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
 import { formatCnyCents, parseCnyCents } from './workspace-money';
 
-type EditTarget = { id: string; task?: ProjectTask };
+type EditTarget = { id: string; assigneeId?: number; task?: ProjectTask };
 
 export default function ProjectTasks({ onAccepted, canManageOwn, embedded = false }: { canManageOwn: boolean; onAccepted?: () => void; embedded?: boolean }) {
   const t = useT();
   const lang = useLang();
   const { api, formatName = name => name } = useWorkspace();
   const [selected, setSelected] = useQueryState('id', parseAsString);
+  const [newFor, setNewFor] = useQueryState('newFor', parseAsInteger);
+  const [taskEditor, setTaskEditor] = useQueryState('taskEditor', parseAsString);
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const { data, loading, reload, error } = useResource<ProjectTaskList>(`project-tasks?page=${selected ? 1 : page}${selected ? '&id=' + encodeURIComponent(selected) : ''}`);
+  useEffect(() => {
+    if (loading || error || !data?.canManage || editing) return;
+    if (newFor && !selected && data.assignees.some(row => row.userId === newFor)) {
+      setEditing({id:crypto.randomUUID(), assigneeId:newFor});
+      void setNewFor(null);
+    } else if (selected && taskEditor === 'edit') {
+      const task = data.tasks.find(row => row.id === selected);
+      if (task && (task.userId !== data.viewerUserId || canManageOwn) && (task.status === 'proposed' || task.status === 'in_progress')) {
+        setEditing({id:task.id, task});
+        void setTaskEditor(null);
+      }
+    }
+  }, [data, loading, error, editing, newFor, selected, taskEditor, canManageOwn, setNewFor, setTaskEditor]);
   const labels = {
     proposed: t('进行中', 'In progress'),
     in_progress: t('进行中', 'In progress'),
@@ -118,7 +133,7 @@ function ProjectTaskEditor({ target, assignees, onClose, onSaved }: {
       <div className="staff-form-row">
         <Field label={t('员工', 'Employee')}>{task
           ? <input value={formatName(task.assignee)} readOnly />
-          : <select name="userId" required defaultValue="">
+          : <select name="userId" required defaultValue={target.assigneeId ?? ''}>
             <option value="" disabled>{t('选择员工', 'Select employee')}</option>
             {assignees.map(row => <option key={row.userId} value={row.userId}>{formatName(row.name)}</option>)}
           </select>}</Field>

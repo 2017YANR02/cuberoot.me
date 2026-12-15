@@ -14,7 +14,7 @@ export default function InternshipFieldForm({initial, profile, title, canSave, o
   profile?: EmployeeProfile | null;
   title: string;
   canSave: boolean;
-  onApply: (fields: InternshipFields) => void;
+  onApply: (fields: InternshipFields) => void | Promise<void>;
   onSave: (fields: InternshipFields) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -50,7 +50,7 @@ export default function InternshipFieldForm({initial, profile, title, canSave, o
     }
     fields.allowance = dailyRate === null ? '' : `${dailyRate / 100}元/日`;
     if (saving) await onSave(fields);
-    else onApply(fields);
+    else await onApply(fields);
   }}>
     <h2>{t('合同填写项', 'Contract fields')}</h2>
     <div className="staff-form-row staff-actions">

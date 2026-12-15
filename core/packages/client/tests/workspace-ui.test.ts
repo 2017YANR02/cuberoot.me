@@ -1,4 +1,8 @@
 // @vitest-environment jsdom
+import { Editor, EditorContent } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import { ContractProjects } from '@/app/[lang]/workspace/ContractDraftPage';
+import { documentExportText } from '@/lib/document-export';
 import { act, createElement as h, Fragment, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -21,7 +25,7 @@ import ProjectTasks from '@/app/[lang]/workspace/ProjectTasks';
 import WorkspaceMembers from '@/app/[lang]/workspace/WorkspaceMembers';
 import { fetchAdminUsers, type AdminUsersResponse } from '@/lib/account-api';
 import InternshipFieldForm from '@/app/[lang]/workspace/InternshipFieldForm';
-import { completeInternshipFields, defaultInternshipSettlement, fillInternshipTemplate, internshipDailyRateCents, MONTHLY_PAYMENT_TIME, prepareInternshipDraft, readInternshipTemplate } from '@/app/[lang]/workspace/contract-template-fields';
+import { employeeProjects, withProjectFees, completeInternshipFields, defaultInternshipSettlement, fillInternshipTemplate, internshipDailyRateCents, MONTHLY_PAYMENT_TIME, prepareInternshipDraft, readInternshipTemplate } from '@/app/[lang]/workspace/contract-template-fields';
 
 vi.mock('@/hooks/useT', () => { const t = (_zh: string, en: string) => en; return { useT: () => t }; });
 vi.mock('@/lib/account-api', async importOriginal => ({ ...await importOriginal<object>(), fetchAdminUsers: vi.fn() }));
@@ -236,7 +240,40 @@ it('uses project amounts for remote contracts and pays both calculation modes mo
   const projectFields = readInternshipTemplate(project)!.values;
   expect(projectFields).toMatchObject({settlement:'project', allowance:'', paymentTime:MONTHLY_PAYMENT_TIME});
   expect(completeInternshipFields(projectFields)).toBe(true);
-  const daily = fillInternshipTemplate(project, {...projectFields, settlement:'daily', allowance:'300元/日'});
+  const task: ProjectTask = {id:'a', userId:2, assignee:'Employee', title:'模拟器', amountCents:150000,
+    dueDate:'2026-12-31', status:'in_progress', bonusCents:0, version:1, criteria:'功能完善'};
+  const api = vi.fn().mockResolvedValueOnce({tasks:[{...task, id:'b', userId:3}], hasMore:true})
+    .mockResolvedValueOnce({tasks:[task, {...task, id:'c', dueDate:'2027-01-02'}], hasMore:false});
+  const detailed = withProjectFees(project, await employeeProjects(api, 2));
+  expect(JSON.stringify(detailed).match(/模拟器，项目金额 1500 元，预计交付日期 2026-12-31/g)).toHaveLength(1);
+  expect(withProjectFees(detailed, [task])).toBe(detailed);
+  expect(documentExportText(detailed)).toContain('验收标准：功能完善');
+  expect(documentExportText(detailed)).not.toContain('验收奖金：');
+  const editor = new Editor({extensions:[StarterKit, ContractProjects], content:detailed});
+  const preview = createRoot(document.createElement('div'));
+  try {
+    await act(async () => preview.render(h(EditorContent, {editor})));
+    const locked = editor.view.dom.querySelector('[contenteditable="false"]');
+    expect(locked?.textContent).toContain('模拟器');
+    editor.commands.selectAll();
+    editor.commands.insertContent('replacement');
+    expect(editor.getText()).toContain('模拟器');
+    editor.commands.clearContent();
+    expect(editor.getText()).toContain('验收标准：功能完善');
+    editor.commands.insertContentAt(1, '可编辑');
+    expect(editor.getText()).toContain('可编辑');
+  } finally {
+    await act(async () => preview.unmount());
+    editor.destroy();
+  }
+  const changed = withProjectFees(detailed, [{...task,amountCents:160050, criteria:'完成测试', bonusCents:25000}]);
+  expect(documentExportText(changed)).toContain('验收标准：完成测试');
+  expect(documentExportText(changed)).toContain('验收奖金：250 元');
+  expect(documentExportText(changed)).not.toContain('功能完善');
+  expect(JSON.stringify(changed)).toContain('1600.5 元');
+  expect(JSON.stringify(changed)).not.toContain('1500 元');
+  const daily = withProjectFees(fillInternshipTemplate(changed, {...projectFields, settlement:'daily', allowance:'300元/日'}), []);
+  expect(JSON.stringify(daily)).not.toContain('项目明细');
   expect(paymentLine(daily)).toContain('于次月15日支付');
   expect(JSON.stringify(daily)).toContain('工作半天按一半日津贴计');
   expect(JSON.stringify(daily)).not.toContain('延期不自动扣减报酬');

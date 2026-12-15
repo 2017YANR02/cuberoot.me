@@ -1,7 +1,8 @@
 import type { EmployeeProfile } from '@cuberoot/shared/workspace-contracts';
 import type { JSONContent } from '@tiptap/react';
 import { isValidIsoDate } from '@cuberoot/shared/iso-date';
-import { PROJECT_MAX_CENTS } from '@cuberoot/shared/workspace-planning';
+import type { WorkspaceApi } from '@app-foundation/workspace-ui';
+import { PROJECT_MAX_CENTS, type ProjectTask, type ProjectTaskList } from '@cuberoot/shared/workspace-planning';
 import { parseCnyCents } from './workspace-money';
 
 export type InternshipFields = {
@@ -116,6 +117,60 @@ export function readInternshipTemplate(document: JSONContent) {
   values.location = location ? itemText(location).slice(locationHeading.length).trim() : '';
   const paymentTermsIndex = text.findIndex(line => [projectTermsText, previousProjectTermsText, legacyProjectTermsText, dailyTermsText].includes(line));
   return {values: values as InternshipFields, slots, dutiesIndex, scheduleIndex, paymentTermsIndex};
+}
+
+export async function employeeProjects(api: WorkspaceApi, userId: number) {
+  const projects = new Map<string, ProjectTask>();
+  for (let page = 1; ; page++) {
+    const result = await api<ProjectTaskList>(`project-tasks?page=${page}`);
+    for (const task of result.tasks) {
+      if (task.userId === userId) projects.set(task.id, task);
+    }
+    if (!result.hasMore) return [...projects.values()];
+  }
+}
+
+export const projectBlock = 'contractProjects';
+export type ProjectGroup = {id: string; rows: number; editable: boolean};
+
+// The editor treats these paragraphs as a single read-only block. The Word
+// exporter traverses its children just like ordinary document paragraphs.
+export function withProjectFees(document: JSONContent, tasks: ProjectTask[]): JSONContent {
+  const template = readInternshipTemplate(document);
+  if (!template) return document;
+  const children = [...document.content!];
+  const existing = children.findIndex(child => child.type === projectBlock);
+  const index = template.paymentTermsIndex >= 0 ? template.paymentTermsIndex + 1 : existing;
+  if (index < 0) return document;
+  const {settlement, start, end} = template.values;
+  const groups: ProjectGroup[] = [];
+  const lines: string[] = [];
+  for (const task of tasks) {
+    if (settlement !== 'project' || (start && task.dueDate < start) || (end && task.dueDate > end)) continue;
+    const offset = lines.length;
+    lines.push(`项目明细：${task.title}，项目金额 ${task.amountCents / 100} 元，预计交付日期 ${task.dueDate}。`,
+      ...`验收标准：${task.criteria}`.split(/\r?\n/));
+    if (task.bonusCents > 0) lines.push(`${task.status === 'accepted' ? '已确认奖金' : '验收奖金'}：${task.bonusCents / 100} 元。`);
+    groups.push({id:task.id, rows:lines.length - offset, editable:task.status === 'proposed' || task.status === 'in_progress'});
+  }
+  if (existing >= 0) {
+    const previous = children[existing].content ?? [];
+    const saved: ProjectGroup[] = children[existing].attrs?.groups ?? [];
+    const sameGroups = saved.length === groups.length && groups.every(({id, rows, editable}, i) =>
+      saved[i].id === id && saved[i].rows === rows && saved[i].editable === editable);
+    if (existing === index && sameGroups && previous.length === lines.length && lines.every((line, i) => inlineText(previous[i]) === line)) return document;
+    children.splice(existing, 1);
+  }
+  // Upgrade plain rows from drafts saved before project details became read-only.
+  const position = existing >= 0 && existing < index ? index - 1 : index;
+  const legacy = /^项目明细：.+，项目金额 [\d.]+ 元(，验收奖金 [\d.]+ 元)?，预计交付日期 \d{4}-\d{2}-\d{2}。$/s;
+  while (children[position]?.type === 'paragraph' && legacy.test(inlineText(children[position]))) children.splice(position, 1);
+  if (lines.length) children.splice(position, 0, {
+    type: projectBlock, attrs:{groups},
+    content: lines.map(text => ({type:'paragraph', content: text ? [{type:'text', text}] : []})),
+  });
+  else if (children.length === document.content!.length) return document;
+  return {...document, content: children};
 }
 
 export function defaultInternshipSettlement(fields: InternshipFields, title: string): Exclude<InternshipSettlement, 'scheduled'> {

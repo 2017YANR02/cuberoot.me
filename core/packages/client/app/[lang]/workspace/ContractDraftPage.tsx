@@ -3,7 +3,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ErrorNotice, useResource, useWorkspace } from '@app-foundation/workspace-ui';
-import { useEditor, type JSONContent } from '@tiptap/react';
+import { NodeViewWrapper, ReactNodeViewRenderer, useEditor, type NodeViewProps, type JSONContent } from '@tiptap/react';
+import { Node } from '@tiptap/core';
+import AppLink from '@/components/AppLink';
 import StarterKit from '@tiptap/starter-kit';
 import Highlight from '@tiptap/extension-highlight';
 import Subscript from '@tiptap/extension-subscript';
@@ -16,7 +18,7 @@ import { useT } from '@/hooks/useT';
 import { CONTRACT_LIST_HREF } from '@/lib/contract-reader-route';
 import ContractDraftDownload, { draftEditorContent, type Draft } from './ContractDraftDownload';
 import InternshipFieldForm from './InternshipFieldForm';
-import { completeInternshipFields, fillInternshipTemplate, internshipDailyRateCents, readInternshipTemplate, type InternshipFields } from './contract-template-fields';
+import { completeInternshipFields, employeeProjects, projectBlock, withProjectFees, fillInternshipTemplate, internshipDailyRateCents, readInternshipTemplate, type InternshipFields, type ProjectGroup } from './contract-template-fields';
 import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
 import '../docs/edit/editor.css';
 import './contract-draft.css';
@@ -24,7 +26,57 @@ import './contract-draft.css';
 type Member = { userId: number; name: string };
 type DraftAction = 'save' | 'publish' | 'delete';
 
+const tasksHref = '/admin/team-room?view=tasks';
+
+function ProjectCards({node}: NodeViewProps) {
+  const t = useT();
+  const rows = node.content.content.map(child => child.textContent);
+  const groups: ProjectGroup[] = node.attrs.groups;
+  let offset = 0;
+  return <NodeViewWrapper contentEditable={false} className="contract-projects">
+    {!groups.length && rows.map((row, i) => <p key={i}>{row}</p>)}
+    {groups.map(group => {
+      const lines = rows.slice(offset, offset + group.rows);
+      offset += group.rows;
+      return <AppLink key={group.id} className="contract-project" target="_blank" rel="noopener"
+        href={tasksHref + '&id=' + encodeURIComponent(group.id) + (group.editable ? '&taskEditor=edit' : '')}>
+        {lines.map((line, i) => <span key={i}>{line}</span>)}
+        <span className="contract-project-action">{group.editable
+          ? t('去任务卡修改', 'Edit on task card') : t('查看任务卡', 'View task card')} ↗</span>
+      </AppLink>;
+    })}
+  </NodeViewWrapper>;
+}
+
+export const ContractProjects = Node.create({
+  name: projectBlock,
+  group: 'block',
+  content: 'paragraph+',
+  atom: true,
+  isolating: true,
+  selectable: false,
+  addAttributes: () => ({groups: {default: [], rendered: false}}),
+  addNodeView: () => ReactNodeViewRenderer(ProjectCards),
+  renderHTML({node}) {
+    const rows: ['p', string][] = [];
+    node.forEach(child => rows.push(['p', child.textContent]));
+    return ['div', {contenteditable:'false'}, ...rows];
+  },
+  // contenteditable prevents typing, but a range deletion, paste or undo can
+  // still replace the whole block. Only task sync and the fields form may do so.
+  dispatchTransaction({transaction, next}) {
+    if (transaction.docChanged && !transaction.getMeta(projectBlock)) {
+      const blocks = (doc: typeof transaction.doc) => doc.content.content.filter(child => child.type.name === projectBlock);
+      const before = blocks(transaction.before);
+      const after = blocks(transaction.doc);
+      if (before.length !== after.length || before.some((node, i) => !node.eq(after[i]))) return;
+    }
+    next(transaction);
+  },
+});
+
 const extensions = [
+  ContractProjects,
   StarterKit.configure({link: {openOnClick: false, autolink: false}}),
   Highlight, Subscript, Superscript, TextAlign.configure({types: ['heading', 'paragraph']}), TextStyleKit,
 ];
@@ -36,7 +88,7 @@ export default function ContractDraftPage({id}: {id: string}) {
   const employee = contracts.data?.members.find(member => member.userId === resource.data?.userId);
   const error = resource.error ?? contracts.error;
   return <main className="staff-workspace doc-workspace contract-draft-page">
-    {!error && resource.data && contracts.data?.canManage ? <DraftEditor draft={resource.data} employee={employee} /> : <>
+    {!error && resource.data && contracts.data?.canManage ? <DraftEditor key={resource.data.id} draft={resource.data} employee={employee} /> : <>
       <header className="doc-topbar">
         <PageBackLink fallback={CONTRACT_LIST_HREF} className="doc-back" />
         <h1>{t('编辑合同草稿', 'Edit contract draft')}</h1>
@@ -67,7 +119,8 @@ function DraftEditor({draft, employee}: {draft: Draft; employee?: Member}) {
   const working = useRef(false);
   const mounted = useRef(false);
   const [initialContent] = useState(() => draftEditorContent(draft, employee?.name));
-  const [internship] = useState(() => Boolean(readInternshipTemplate(initialContent)));
+  const [initialFields] = useState(() => readInternshipTemplate(initialContent)?.values);
+  const internship = Boolean(initialFields);
   const label = t('合同正文', 'Contract body');
   const editor = useEditor({
     extensions,
@@ -91,6 +144,45 @@ function DraftEditor({draft, employee}: {draft: Draft; employee?: Member}) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
+  const [projectDraft, setProjectDraft] = useState(initialFields?.settlement === 'project' || Boolean(initialContent.content?.some(node => node.type === projectBlock)));
+  const [refreshing, setRefreshing] = useState(projectDraft);
+  const [projectError, setProjectError] = useState<Error>();
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!editor || !projectDraft || fields) return;
+    let live = true;
+    const refresh = () => { if (!working.current) setRevision(value => value + 1); };
+    setRefreshing(true);
+    employeeProjects(api, draft.userId).then(tasks => {
+      if (!live || editor.isDestroyed) return;
+      setProjectError(undefined);
+      const current = editor.getJSON();
+      const next = withProjectFees(current, tasks);
+      if (next !== current) {
+        editor.chain().setMeta(projectBlock, true).setMeta('addToHistory', false).setContent(next).run();
+        setConfirming(null);
+      }
+    }).catch(failure => {
+      if (live) setProjectError(failure);
+    }).finally(() => { if (live) setRefreshing(false); });
+    window.addEventListener('focus', refresh);
+    return () => { live = false; window.removeEventListener('focus', refresh); };
+  }, [api, draft.userId, editor, fields, projectDraft, revision]);
+
+  async function applyFields(values: InternshipFields, save: boolean) {
+    if (!editor) return;
+    const project = values.settlement === 'project';
+    const tasks = project ? await employeeProjects(api, draft.userId) : [];
+    if (!mounted.current || editor.isDestroyed) return;
+    const content = withProjectFees(fillInternshipTemplate(editor.getJSON(), values), tasks);
+    if (save) await commit('save', content);
+    else {
+      editor.chain().setMeta(projectBlock, true).setContent(content).run();
+      setFields(null);
+    }
+    setProjectDraft(project);
+  }
+
   async function commit(action: DraftAction, draftContent?: JSONContent) {
     if (working.current || (action !== 'save' && action !== confirming)) return;
     if (action !== 'delete' && (!editor || invalid || !title.trim())) return;
@@ -105,12 +197,24 @@ function DraftEditor({draft, employee}: {draft: Draft; employee?: Member}) {
         return;
       }
       if (!editor) return;
-      const content = draftContent ?? editor.getJSON();
+      let content = draftContent ?? editor.getJSON();
+      if (!draftContent && projectDraft) {
+        const latest = withProjectFees(content, await employeeProjects(api, draft.userId));
+        if (!mounted.current || editor.isDestroyed) return;
+        if (latest !== content) {
+          editor.chain().setMeta(projectBlock, true).setMeta('addToHistory', false).setContent(latest).run();
+          content = latest;
+          if (action === 'publish') {
+            setConfirming(null);
+            throw new Error(t('项目明细已更新，请核对后重新发布。', 'Project details changed. Review them before publishing again.'));
+          }
+        }
+      }
       if (action === 'save') {
         const next = await api<{version: number}>('contract-draft-save', {id: draft.id, version, title: name, content});
         if (mounted.current) {
           if (draftContent) {
-            editor.commands.setContent(content, {emitUpdate: false});
+            editor.chain().setMeta(projectBlock, true).setContent(content, {emitUpdate: false}).run();
             setFields(null);
           }
           setVersion(next.version);
@@ -122,6 +226,9 @@ function DraftEditor({draft, employee}: {draft: Draft; employee?: Member}) {
       }
       if (editor.isEmpty) throw new Error(t('请填写合同正文', 'Enter the contract body'));
       const terms = internship ? readInternshipTemplate(content)?.values : undefined;
+      if (projectDraft && terms?.settlement !== 'project') {
+        throw new Error(t('无法识别项目计酬条款，请核对合同正文。', 'Check the project payment terms in the contract body.'));
+      }
       if (terms && !completeInternshipFields(terms)) {
         throw new Error(t('发布前请在「填写合同信息」确认计酬方式、实习期限及其他必填项，并填入正文。', 'Before publishing, confirm the pay calculation, internship period and other required fields, then apply them to the contract body.'));
       }
@@ -150,7 +257,7 @@ function DraftEditor({draft, employee}: {draft: Draft; employee?: Member}) {
     }
   }
 
-  const canSave = Boolean(editor && !invalid && title.trim() && !busy);
+  const canSave = Boolean(!refreshing && !projectError && editor && !invalid && title.trim() && !busy);
   return <>
     <div className="contract-draft-chrome">
       <header className="doc-topbar">
@@ -167,7 +274,9 @@ function DraftEditor({draft, employee}: {draft: Draft; employee?: Member}) {
               ? <Button disabled={!canSave} onClick={() => void commit('publish')}>{t('确认发布', 'Confirm publication')}</Button>
               : <Button disabled={busy} onClick={() => void commit('delete')}>{t('确认删除', 'Confirm deletion')}</Button>}
           </> : <>
-            {internship && <Button variant="secondary" disabled={!editor || invalid || busy} onClick={() => {
+            {projectDraft && <AppLink className="btn btn-secondary workspace-action" target="_blank" rel="noopener"
+              href={tasksHref + '&newFor=' + draft.userId}>{t('添加项目', 'Add project')}</AppLink>}
+            {internship && <Button variant="secondary" disabled={!editor || invalid || busy || refreshing || !!projectError} onClick={() => {
               if (!editor) return;
               const current = readInternshipTemplate(editor.getJSON());
               setFieldError(current ? '' : t('正文的条款结构已变更，可以继续直接编辑正文。', 'The clause structure has changed. Continue editing the contract body directly.'));
@@ -175,27 +284,29 @@ function DraftEditor({draft, employee}: {draft: Draft; employee?: Member}) {
             }}>{t('填写合同信息', 'Fill contract fields')}</Button>}
             <Button variant="secondary" disabled={!canSave} onClick={() => void commit('save')}>{t('保存', 'Save')}</Button>
             <Button disabled={!canSave} onClick={() => setConfirming('publish')}>{t('发布给员工', 'Publish to employee')}</Button>
-            <ContractDraftDownload disabled={!canSave} snapshot={() => ({title, content: editor!.getJSON()})} />
+            <ContractDraftDownload disabled={!canSave} snapshot={async () => {
+              const content = editor!.getJSON();
+              return {title, content: projectDraft ? withProjectFees(content, await employeeProjects(api, draft.userId)) : content};
+            }} />
             <Button action="delete" variant="secondary" disabled={busy} onClick={() => setConfirming('delete')}>{t('删除草稿', 'Delete draft')}</Button>
           </>}
         </div>
       </header>
       {editor && <DocumentFormattingToolbar editor={editor} canEdit={!busy && !invalid} zoom={zoom} onZoomChange={setZoom} />}
-      {(saved || busy || confirming || error || invalid || fieldError) && <div className="contract-draft-feedback">
+      {(saved || busy || confirming || error || projectError || invalid || fieldError) && <div className="contract-draft-feedback">
         {busy ? <p role="status">{t('正在处理…', 'Working…')}</p> : saved && <p role="status">{t('草稿已保存', 'Draft saved')}</p>}
         {confirming === 'publish' && <p role="status">{t('发布后，该员工即可在「合同」查看和下载这份 Word 文件。', 'After publication, the employee can view and download this Word file in Contracts.')}</p>}
         {confirming === 'delete' && <p role="status">{t('确定删除这份草稿？', 'Delete this draft?')}</p>}
         {invalid && <p role="alert">{t('这份模板含有合同编辑器不支持的格式，请使用支持的模板。', 'This template contains formatting the contract editor does not support. Choose a supported template.')}</p>}
         {fieldError && <p role="status">{fieldError}</p>}
+        <ErrorNotice error={projectError} retry={() => setRevision(value => value + 1)} />
         <ErrorNotice error={error} />
       </div>}
     </div>
     {editor && <DocumentCanvas editor={editor} zoom={zoom} />}
     {fields && editor && <WorkspaceDialog wide title={t('填写合同信息', 'Fill contract fields')} onClose={() => setFields(null)}>
-      <InternshipFieldForm profile={draft.profile} initial={fields} title={title} canSave={canSave} onCancel={() => setFields(null)} onApply={values => {
-        editor.commands.setContent(fillInternshipTemplate(editor.getJSON(), values));
-        setFields(null);
-      }} onSave={values => commit('save', fillInternshipTemplate(editor.getJSON(), values))} />
+      <InternshipFieldForm profile={draft.profile} initial={fields} title={title} canSave={canSave} onCancel={() => setFields(null)} onApply={values => applyFields(values, false)}
+        onSave={values => applyFields(values, true)} />
     </WorkspaceDialog>}
   </>;
 }
