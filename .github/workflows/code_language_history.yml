@@ -1,11 +1,8 @@
 name: Update Code Language History
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      # Publishing the snapshot still triggers normal website deployments.
-      - 'core/packages/client/app/*/dev/architecture/_components/code-history/history.json'
+  # Batch changes on the chart's daily cadence. Each published snapshot is a
+  # separate main commit and must still pass normal Web checks and deployment.
   schedule:
     # Daily 10:23 PST / 11:23 PDT. Independent of Codex and local computers.
     - cron: '23 18 * * *'
