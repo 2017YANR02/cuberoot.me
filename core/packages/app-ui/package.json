@@ -9,7 +9,6 @@
       "@app-foundation/ui-controls": "react-dom",
       "lucide-react": "react-dom",
       "react": "react-dom",
-      "react-icons": "react-dom",
       "@emoji-mart/data": "runtime-neutral",
       "@2017yanr02/continuous-corners": "react-dom",
       "react-colorful": "react-dom"
@@ -89,8 +88,7 @@
     "@cuberoot/shared": "workspace:*",
     "@cuberoot/timer-ui": "workspace:*",
     "@emoji-mart/data": "1.2.1",
-    "react-colorful": "^5.8.0",
-    "react-icons": "^5.7.0"
+    "react-colorful": "^5.8.0"
   },
   "peerDependencies": {
     "lucide-react": "1.8.0",
