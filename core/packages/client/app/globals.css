@@ -7,6 +7,10 @@
 /* battle dark-lock removed — battle now dual-theme (2026-06-01) */
 @source "../app/**/*.{tsx,ts,jsx,js}";
 @source "../components/**/*.{tsx,ts,jsx,js}";
+/* Binary models aren't templates. Keep the existing h-8 utility independent
+   of a coincidental match in the model bytes. */
+@source not "../public/**/*.{glb,onnx,task}";
+@source inline("h-8");
 @import "@cuberoot/timer-ui/country-flag.css";
 @import "../public/tools/shared/site-corners.css";
 @import "../components/menu-selection.css";

@@ -26,7 +26,7 @@ describe('build profiling', () => {
     expected.splice(index, 1, 'next build --experimental-build-mode compile', 'next build --experimental-build-mode generate');
     const typecheck = expected.indexOf('pnpm run typecheck');
     expect(typecheck).toBeGreaterThan(index + 1);
-    expected[typecheck] = 'pnpm run typecheck --singleThreaded';
+    expected[typecheck] = 'pnpm run typecheck --singleThreaded --incremental false';
     expect(buildStages(scripts, { splitNext: true }).map(parts => parts.join(' '))).toEqual(expected);
     expect(() => buildStages({ build: 'next start' }, { splitNext: true })).toThrow('Expected a next build stage');
   });

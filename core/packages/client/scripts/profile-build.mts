@@ -24,10 +24,11 @@ export function buildStages(scripts: Record<string, string>, { splitNext = false
       ['next', 'build', '--experimental-build-mode', 'compile'],
       ['next', 'build', '--experimental-build-mode', 'generate'],
     );
-    // tsgo has its own native memory peak after Next exits. Keep the same
-    // project and generated route types, but use a single checker on Vercel.
+    // Vercel starts without the project's tsconfig.tsbuildinfo. Check the
+    // entire project including generated route types, without keeping the
+    // incremental dependency graph for a subsequent run.
     const check = stages.find(parts => parts.join(' ') === 'pnpm run typecheck');
-    if (check && scripts.typecheck === 'tsgo --noEmit') check.push('--singleThreaded');
+    if (check && scripts.typecheck === 'tsgo --noEmit') check.push('--singleThreaded', '--incremental', 'false');
   }
   return stages;
 }
