@@ -17,7 +17,9 @@ function setLoading(id, label = '') {
   indicator.firstElementChild.textContent = label;
 }
 const list = byId('devices'), notice = byId('notice'), site = byId('dash-server');
+const siteLabel = byId('site-label'), siteAddress = byId('site-address');
 const labels = {
+  stopping: t('正在停止…', 'Stopping…'),
   online: t('运行中', 'Running'), offline: t('未启动', 'Stopped'), unavailable: t('未就绪', 'Not ready'),
   timeout: t('启动未就绪，请检查本地服务日志', 'Startup timed out. Check the local server log.'),
   starting: t('正在启动…', 'Starting…'), opened: t('启动成功', 'Opened successfully'),
@@ -34,7 +36,7 @@ let inventory = [], deviceLaunches = {}, legacyLaunch;
 // A key is pending from the click until its own job finishes.
 const pending = new Map();
 const stopping = new Set();
-let startingSite = false, reading = false, statusUnavailable = false;
+let siteBusy = false, reading = false, statusUnavailable = false;
 let hasStatus = false;
 const runtimeLabels = {
   running: t('运行中', 'Running'), starting: t('启动中', 'Starting'),
@@ -80,6 +82,7 @@ function renderDeviceStates() {
 async function request(path, method = 'GET', signal) {
   const response = await fetch(path, { method, signal, cache: 'no-store',
     headers: { 'X-CubeRoot-Device-Preview': '1', Accept: 'application/vnd.cuberoot.preview-job+json' } });
+  if (!response.ok && path === '/site/stop') throw Error(t('无法停止本地服务，请在启动它的终端中检查。', 'Could not stop the local server. Check the terminal that started it.'));
   if (response.status === 410) throw Error(t('模拟器已关闭，请重新点击启动。', 'The simulator has stopped. Select Start to open it.'));
   if (response.status === 422 && path.endsWith('/stop')) throw Error(t('无法关闭该模拟器。', 'Could not shut down this simulator.'));
   if (response.status === 422) throw Error(t('无法切换到该模拟器窗口。', 'Could not switch to this simulator window.'));
@@ -99,11 +102,13 @@ function updateButtons() {
 
 let lastHistoryRevision;
 function renderDashboardStatus(server, launchState, launchName) {
-  const action = server === 'online' ? t('打开网站', 'Open website') : t('启动服务', 'Start server');
-  site.textContent = labels[server];
+  const action = server === 'online' ? t('停止本地服务', 'Stop local server') : t('启动本地服务', 'Start local server');
+  siteLabel.textContent = labels[server];
   site.dataset.state = server;
-  site.setAttribute('aria-label', labels[server] + ' · ' + action);
-  site.disabled = startingSite || server === 'starting';
+  site.disabled = siteBusy || server === 'starting' || server === 'stopping';
+  site.setAttribute('aria-label', site.disabled ? labels[server] : labels[server] + ', ' + action);
+  siteAddress.disabled = siteBusy || server !== 'online';
+  siteAddress.setAttribute('aria-label', siteAddress.disabled ? siteAddress.textContent : t('打开网站', 'Open website') + ' ' + siteAddress.textContent);
   byId('dash-result').textContent = launchState ? launchResultLabels[launchState] : t('暂无记录', 'No launches');
   byId('dash-result').dataset.state = launchState;
   byId('dash-last').textContent = launchName;
@@ -113,7 +118,13 @@ async function readStatus() {
   if (reading) return;
   reading = true;
   try {
-    const { server, launch, devices } = await request('/status', 'GET', AbortSignal.timeout(5000));
+    const { server, memoryBytes, launch, devices } = await request('/status', 'GET', AbortSignal.timeout(5000));
+    const memory = byId('site-memory');
+    memory.hidden = !(memoryBytes > 0);
+    if (!memory.hidden) {
+      const size = memoryBytes >= 1e9 ? (memoryBytes / 1e9).toFixed(1) + ' GB' : Math.round(memoryBytes / 1e6) + ' MB';
+      memory.textContent = t('（ ' + size + ' ）', ' (' + size + ')');
+    }
     deviceLaunches = devices ?? {};
     legacyLaunch = launch?.target ? undefined : launch;
     const revision = JSON.stringify([launch?.id, launch?.state, deviceLaunches]);
@@ -128,15 +139,18 @@ async function readStatus() {
     dashboard.updateServerState(server);
   } catch {
     statusUnavailable = true;
+    byId('site-memory').hidden = true;
     if (!dashboardSnapshot.status) {
       const unavailable = t('无法读取状态', 'Status unavailable');
-      for (const status of [site, byId('dash-result')]) {
+      for (const status of [siteLabel, byId('dash-result')]) {
         status.textContent = unavailable;
         status.dataset.state = '';
       }
     }
     site.setAttribute('aria-label', t('重试读取本地服务器状态', 'Retry local server status'));
-    site.disabled = false;
+    site.dataset.state = '';
+    siteAddress.disabled = true;
+    site.disabled = siteBusy;
   }
   await Promise.all(Array.from(pending, async ([key, id]) => {
     if (!id) return;
@@ -290,13 +304,20 @@ document.addEventListener('visibilitychange', () => {
   void readStatus();
   if (!byId('overview').hidden) void refresh({ quiet: true });
 });
-site.onclick = async () => {
+async function controlSite(path) {
   if (statusUnavailable) { await readStatus(); return; }
-  startingSite = true; site.disabled = true;
-  try { await request('/site/open', 'POST'); }
+  siteBusy = true;
+  site.disabled = siteAddress.disabled = true;
+  if (path === '/site/stop') {
+    site.dataset.state = 'stopping';
+    siteLabel.textContent = labels.stopping;
+  }
+  try { await request(path, 'POST'); }
   catch (error) { byId('dash-error').textContent = error.message; }
-  finally { startingSite = false; await readStatus(); }
-};
+  finally { siteBusy = false; await readStatus(); }
+}
+siteAddress.onclick = () => controlSite('/site/open');
+site.onclick = () => controlSite(site.dataset.state === 'online' ? '/site/stop' : '/site/open');
 async function poll() {
   try { await readStatus(); }
   finally { setTimeout(poll, pending.size ? 650 : 2500); }

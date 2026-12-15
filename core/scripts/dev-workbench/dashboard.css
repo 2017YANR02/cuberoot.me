@@ -25,8 +25,18 @@ nav .platform-link:hover {color:var(--accent);}
 .scoreboard dd {margin:10px 0 4px;font-size:clamp(22px,3vw,34px);line-height:1.05;letter-spacing:-.04em;min-height:41px;display:flex;align-items:center;}
 .scoreboard dd button {font:inherit;letter-spacing:inherit;background:none;padding:0;color:inherit;text-align:start;}
 .scoreboard dd button:hover {text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;}
+.site-heading {display:flex;align-items:baseline;flex-wrap:wrap;}
+#site-memory {white-space:nowrap;font-variant-numeric:tabular-nums;}
 #dash-server,#dash-result {font-size:clamp(15px,1.8vw,22px);letter-spacing:-.025em;}
 .scoreboard [data-state=online],.scoreboard [data-state=opened] {color:var(--classic-signal-success);}
+#dash-server {display:inline-flex;align-items:center;gap:.28em;min-height:32px;padding:4px 6px;margin-inline-start:-6px;text-decoration:none;}
+#dash-server svg {flex:none;pointer-events:none;}
+#dash-server:not([data-state=online],[data-state=offline]) svg,
+#dash-server[data-state=online] #site-play,
+#dash-server[data-state=offline] #site-pause {display:none;}
+#site-address {background:none;padding:0;font:inherit;color:inherit;opacity:1;}
+#site-address:enabled {text-decoration:underline;text-underline-offset:2px;}
+#site-address:hover:enabled {color:var(--accent);}
 .scoreboard small {font-size:11px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 #dash-error:empty {display:none;}
 .plot-grid {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px clamp(20px,2.5vw,32px);margin-block:18px 22px;}

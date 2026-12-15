@@ -4,10 +4,11 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { restartManaged } from '../dev-preview/restart.ts';
 import { devicePreviewHandler } from '../device-preview-server.mjs';
 import { latestLaunch, launchActivity, deviceLaunchStates } from './launch-record.mjs';
 
-import { core, failureReport, gitStatus, localSite, probeSite, workspaceSnapshot } from './context.mjs';
+import { core, failureReport, gitStatus, localSite, probeSite, serverMemoryBytes, workspaceSnapshot } from './context.mjs';
 import { repositoryActivity, repositorySyncSnapshot, ciRuns, installGitHubCLI, gitIdentity, switchGitIdentity } from './repository.mjs';
 import { ensureDeskPetServer } from '../ensure-deskpet-server.mjs';
 import { handleLinks } from './links-store.mjs';
@@ -26,7 +27,7 @@ const files = new Map([
   ['/workbench.css', ['workbench.css', 'text/css']],
   ['/palette.css', ['../../packages/shared/src/timer/classic-appearance.css', 'text/css']],
 ]);
-let origin, lastSeen = Date.now(), starting = 0;
+let origin, lastSeen = Date.now(), starting = 0, stopping = false;
 
 function openURL(url) {
   if (process.platform === 'win32') return execute('rundll32.exe', ['url.dll,FileProtocolHandler', url], { windowsHide: true });
@@ -34,6 +35,7 @@ function openURL(url) {
 }
 
 async function siteState() {
+  if (stopping) return 'stopping';
   const state = await probeSite();
   if (state === 'online') starting = 0;
   if (starting && Date.now() - starting < 120000) return 'starting';
@@ -111,8 +113,21 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(data)); return;
     }
     if (req.url === '/status' && req.method === 'GET') {
-      const state = { server: await siteState(), launch: latestLaunch(core), devices: deviceLaunchStates(core) };
+      const server = await siteState();
+      const memoryBytes = server === 'online' || server === 'starting' ? await serverMemoryBytes() : null;
+      const state = { server, memoryBytes, launch: latestLaunch(core), devices: deviceLaunchStates(core) };
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(state)); return;
+    }
+    if (req.url === '/site/stop' && req.method === 'POST') {
+      if (stopping) { res.writeHead(409).end(); return; }
+      stopping = true;
+      try {
+        // Only the authenticated session for this checkout can stop its children.
+        if (await probeSite() === 'online') await restartManaged(core);
+        if (await probeSite() !== 'offline') { res.writeHead(409).end(); return; }
+        starting = 0;
+        res.writeHead(204).end(); return;
+      } finally { stopping = false; }
     }
     if (req.url === '/site/open' && req.method === 'POST') {
       const state = await siteState();
@@ -120,7 +135,7 @@ const server = createServer(async (req, res) => {
         const browserURL = new URL(localSite);
         browserURL.hostname = 'localhost';
         await openURL(browserURL.href);
-      } else if (state !== 'starting') {
+      } else if (state !== 'starting' && state !== 'stopping') {
         starting = Date.now();
         try { ensureDeskPetServer(); await openURL('cuberoot-dev://switch-to-local'); }
         catch (error) { starting = 0; throw error; }
