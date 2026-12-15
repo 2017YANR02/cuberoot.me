@@ -5,7 +5,7 @@ import { getAuthUser, hasAdminAccess, type WcaUser } from '@/lib/auth-store';
 import { sessionFetch } from '@/lib/session-fetch';
 import { listTeachingLearningContexts } from '@/lib/teaching-saas-api';
 
-type CardAccess = { learning?: boolean; vault?: boolean; workspace?: boolean };
+type CardAccess = { film?: boolean; learning?: boolean; vault?: boolean; workspace?: boolean };
 
 export function useAccountCardAccess(user: WcaUser | null) {
   const admin = hasAdminAccess(user);
@@ -29,6 +29,10 @@ export function useAccountCardAccess(user: WcaUser | null) {
     };
 
     void check('learning', async () => (await listTeachingLearningContexts()).length > 0);
+    void check('film', async () => {
+      const response = await sessionFetch(apiUrl('/v1/trail-films/availability'), request);
+      return (await handleApi<{ available: boolean }>(response)).available === true;
+    });
     if (!admin) {
       void check('workspace', async () => {
         const response = await sessionFetch(apiUrl('/v1/workspace/member-request'), request);
@@ -44,6 +48,7 @@ export function useAccountCardAccess(user: WcaUser | null) {
 
   const access = result?.user === user ? result.access : undefined;
   return {
+    film: access?.film === true,
     learning: access?.learning === true,
     vault: admin || access?.vault === true,
     workspace: admin || access?.workspace === true,

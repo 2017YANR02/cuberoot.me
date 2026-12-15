@@ -128,10 +128,10 @@ function TrailFilmDialog({ wcaId, linkHref, commerceRestricted, close }: Props &
           {!view.retryAfter && create(t('重新生成', 'Try again'))}</>;
       case 'full':
       case 'offline':
-        return <><p>{view.state === 'full' ? t('队列已满，请稍后再试。', 'The queue is full. Try again later.') :
-          t('生成服务暂未开放。', 'Film creation is currently unavailable.')}</p>{reload}</>;
+        return <><p>{view.state === 'full' ? t('暂时无法接收新任务，请稍后再试。', 'New requests are on hold. Try again later.') :
+          t('影片服务暂时离线，请稍后重试。', 'Film service is offline. Try again later.')}</p>{reload}</>;
       case 'ready':
-        return <><p>{t('影片自生成起保留 7 天，请及时下载。', 'Your film is saved for 7 days. Download a copy to keep it.')}</p>
+        return <><p>{t('影片自上次生成或检查成绩起保留 7 天，请及时下载。', 'Your film is saved for 7 days after creation or the last results check. Download a copy to keep it.')}</p>
           <div className="trail-film-actions">
             <a className="trail-film-action" href={apiUrl(view.playback + '&download=1')} download referrerPolicy="no-referrer">
               <Download size={16} aria-hidden="true" />{t('下载影片', 'Download film')}

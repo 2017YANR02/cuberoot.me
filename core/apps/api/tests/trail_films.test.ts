@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHash, randomBytes } from 'node:crypto';
-import { readFile, realpath, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, realpath, mkdtemp, readdir, rm, stat, utimes } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { createReadStream } from 'node:fs';
 import { Hono } from 'hono';
+import { createNodeWebSocket } from '@hono/node-ws';
 import { serve } from '@hono/node-server';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
@@ -19,6 +20,7 @@ describe.skipIf(!socket || !process.env.TRAIL_TEST_SAMPLE)('personal film author
   let store: string;
   let resumeJob: string | undefined;
   const app = new Hono();
+  const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
   const key = randomBytes(32).toString('hex');
   const endpoint = '/v1/trail-films';
   const self = (uid: number, method='GET', input?: string) => app.request(endpoint, {
@@ -33,7 +35,7 @@ describe.skipIf(!socket || !process.env.TRAIL_TEST_SAMPLE)('personal film author
     if (!dir.endsWith('/.tmp/scratch/trail-service/pg')) throw new Error('Dedicated test socket required');
     store = await mkdtemp(join(dir, 'film-'));
     Object.assign(process.env, { DB_HOST:dir, DB_PORT:'55981', DB_NAME:'trail_test', DB_USER:'film_lab', DB_PASS:'',
-      JWT_SECRET: randomBytes(32).toString('hex'), DRIVE_STORAGE_DIR:store,
+      JWT_SECRET: randomBytes(32).toString('hex'), DRIVE_STORAGE_DIR:store, TRAIL_FILM_STORAGE:'api',
       TRAIL_FILM_WORKER_SHA256:createHash('sha256').update(key).digest('hex') });
     db = (await import('../src/db/connection')).sql;
     const [server] = await db`SELECT current_database() AS name, inet_server_addr() IS NULL AS socket, current_user AS who`;
@@ -60,6 +62,8 @@ describe.skipIf(!socket || !process.env.TRAIL_TEST_SAMPLE)('personal film author
       console.error(err);
       return c.json({},500);
     });
+    const { authorizeRelay, relayEvents } = await import('../src/utils/trail_film_relay');
+    app.get(endpoint + '/relay', authorizeRelay, upgradeWebSocket(relayEvents));
     app.route(endpoint,(await import('../src/routes/trail_films')).trailFilmRoutes);
   });
   afterAll(async () => {
@@ -189,6 +193,101 @@ describe.skipIf(!socket || !process.env.TRAIL_TEST_SAMPLE)('personal film author
     expect(await res.text()).toBe('ftyp');
     expect(await db`SELECT id FROM notifications WHERE user_key='1982THAI01'`).toHaveLength(1);
   }, 85_000);
+
+  it.skipIf(!process.env.TRAIL_TEST_MINI_MOVIE)('delivers a real local film over the outbound relay without API files', async () => {
+    const file = await realpath(process.env.TRAIL_TEST_MINI_MOVIE!);
+    const meta = JSON.parse(await readFile(join(dirname(file), 'metrics.json'), 'utf8'));
+    expect([meta.id, meta.profile, meta.fromSnapshot]).toEqual(['1982THAI01', '1080p60', true]);
+    // Test-only imports. The production API does not depend on the Mac job package.
+    const load = (name: string) => import(/* @vite-ignore */ new URL('../../../jobs/trail-film/' + name + '.mts', import.meta.url).href);
+    const { miniMedia } = await load('mini-media');
+    const { queue } = await load('queue');
+    const dir = join(store, 'mini');
+    const media = await miniMedia(dir);
+    const diskFiles = () => readdir(join(store, 'trail-films')).catch(() => []);
+    const before = await diskFiles();
+    process.env.TRAIL_FILM_STORAGE = 'mini';
+    await db`UPDATE effective_memberships SET expires_at=NULL WHERE wca_id='1982THAI01'`;
+    await db`DELETE FROM trail_films WHERE user_id=2`;
+    const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 });
+    injectWebSocket(server);
+    let relay;
+    try {
+      await once(server, 'listening');
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Expected TCP listener');
+      const origin = 'http://127.0.0.1:' + address.port;
+      const available = async () => (await (await app.request(endpoint + '/availability')).json()).available;
+      expect(await available()).toBe(false);
+      expect((await (await self(2, 'POST')).json()).state).toBe('offline');
+      expect((await app.request(endpoint + '/node/connect', { method: 'POST' })).status).toBe(404);
+      expect((await app.request(endpoint + '/relay')).status).toBe(404);
+      const worker = queue(origin, key, true, media);
+      let full = true;
+      relay = await worker.connect(() => full);
+      expect(await available()).toBe(true);
+      expect((await (await self(2, 'POST')).json()).state).toBe('full');
+      expect((await node('claim')).status).toBe(503);
+      full = false;
+      await relay.status();
+      await wait(50);
+      await requestFixture();
+      const task = await worker.claim();
+      expect(task.wcaId).toBe('1982THAI01');
+      expect((await app.request(endpoint + '/node/' + task.job + '?offset=0', {
+        method: 'PUT', headers: { 'X-Trail-Worker': key, 'X-Trail-Lease': task.lease }, body: 'x',
+      })).status).toBe(404);
+      const fingerprint = 'f'.repeat(64);
+      const signal = new AbortController().signal;
+      await worker.publish(task, file, fingerprint, signal, () => {}, meta.sha256);
+      const { playback } = await (await self(2)).json();
+      const url = origin + playback;
+      expect((await fetch(url, { method: 'HEAD' })).headers.get('content-length')).toBe(String(meta.bytes));
+      const seek = await fetch(url, { headers: { Range: 'bytes=4-7' } });
+      expect(seek.status).toBe(206);
+      expect(await seek.text()).toBe('ftyp');
+      expect((await fetch(url, { headers: { Range: 'bytes=999999999-' } })).status).toBe(416);
+      const held = await Promise.all([app.request(playback), app.request(playback)]);
+      expect((await app.request(playback)).status).toBe(503);
+      await Promise.all(held.map(r => r.body?.cancel()));
+      const start = performance.now();
+      const download = await fetch(url + '&download=1');
+      expect(download.headers.get('content-disposition')).toContain('attachment');
+      expect(download.headers.get('cache-control')).toContain('no-store');
+      const digest = createHash('sha256');
+      for await (const bytes of download.body!) digest.update(bytes);
+      expect(digest.digest('hex')).toBe(meta.sha256);
+      expect(performance.now() - start).toBeGreaterThan((meta.bytes - 262144) / (4 * 1024 ** 2) * 1000);
+      expect(await diskFiles()).toEqual(before);
+      const [name] = await readdir(dir);
+      const stored = join(dir, name);
+      expect((await stat(stored)).mode & 0o777).toBe(0o600);
+      const then = new Date(Date.now() - 2 * 86400_000);
+      await utimes(stored, then, then);
+      await db`UPDATE trail_films SET checked_at=now()-interval '2 days', requested_at=now()-interval '2 days' WHERE user_id=2`;
+      await self(2, 'POST');
+      const reuse = await worker.claim();
+      expect(reuse.cached).toBe(fingerprint);
+      await worker.publish(reuse, file, fingerprint, signal, () => {});
+      expect((await stat(stored)).mtimeMs).toBeGreaterThan(then.getTime());
+      const fresh = await (await self(2)).json();
+      await db`UPDATE effective_memberships SET expires_at=now() WHERE wca_id='1982THAI01'`;
+      expect((await app.request(fresh.playback)).status).toBe(404);
+      await db`UPDATE effective_memberships SET expires_at=NULL WHERE wca_id='1982THAI01'`;
+      relay.close();
+      await wait(50);
+      expect(await available()).toBe(false);
+      expect((await app.request(fresh.playback)).status).toBe(503);
+      const expired = new Date(Date.now() - 7 * 86400_000);
+      await utimes(stored, expired, expired);
+      await media.sweep();
+      expect(await readdir(dir)).toEqual([]);
+    } finally {
+      relay?.close();
+      server.close();
+      process.env.TRAIL_FILM_STORAGE = 'api';
+    }
+  }, 120_000);
 
   it.skipIf(process.env.TRAIL_TEST_RENDER !== '1')('renders the bound offline fixture through a loopback node', async () => {
     await requestFixture();

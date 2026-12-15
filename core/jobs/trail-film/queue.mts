@@ -1,3 +1,4 @@
+import { connectMedia, type Media } from './mini-media.mts';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -8,14 +9,14 @@ const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const hash = /^[a-f0-9]{64}$/;
 const chunkSize = 512 * 1024;
 
-export function queue(origin: string, key: string, fixture: boolean) {
+export function queue(origin: string, key: string, fixture: boolean, media?: Media) {
   const local = /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(origin);
   if (!(fixture ? local : origin === 'https://api.cuberoot.me') || key.length < 32) {
     throw new Error('Explicit endpoint and dedicated worker key required');
   }
-  async function send(job: Job | null, body: object, signal?: AbortSignal, offset?: number) {
+  async function send(job: Job | null, body: object, signal?: AbortSignal, offset?: number, path: 'claim' | 'connect' = 'claim') {
     const upload = offset !== undefined;
-    const url = origin + '/v1/trail-films/node/' + (job?.job ?? 'claim') + (upload ? '?offset=' + offset : '');
+    const url = origin + '/v1/trail-films/node/' + (job?.job ?? path) + (upload ? '?offset=' + offset : '');
     const timeout = AbortSignal.timeout(15_000);
     const res = await fetch(url, {
       redirect: 'error', method: upload ? 'PUT' : 'POST',
@@ -32,6 +33,11 @@ export function queue(origin: string, key: string, fixture: boolean) {
     }
     return res.json();
   }
+  async function connect(paused: () => boolean) {
+    if (!media) throw new Error('Private media store required');
+    const { ticket } = await send(null, {}, undefined, undefined, 'connect') as { ticket: string };
+    return connectMedia(origin, ticket, media, paused);
+  }
   async function claim(): Promise<Job | null> {
     const { job } = await send(null, {}) as { job: Job | null };
     if (!job) return null;
@@ -39,8 +45,14 @@ export function queue(origin: string, key: string, fixture: boolean) {
       || (job.cached !== null && !hash.test(job.cached))) throw new Error('Invalid queue data');
     return job;
   }
-  async function publish(job: Job, file: string, fingerprint: string, signal: AbortSignal, progress: (n: number) => void) {
+  async function publish(job: Job, file: string, fingerprint: string, signal: AbortSignal, progress: (n: number) => void, sha256?: string) {
     if (job.cached === fingerprint) return send(job, { action: 'reuse', fingerprint }, signal);
+    if (media) {
+      if (!sha256 || !hash.test(sha256)) throw new Error('Missing renderer checksum');
+      const saved = await media.save(file, sha256, signal);
+      progress(99);
+      return send(job, { action: 'publish', fingerprint, ...saved }, signal);
+    }
     const { size } = await stat(file);
     if (!size || size > 320 * 1024 ** 2) throw new Error('Invalid movie size');
     const digest = createHash('sha256');
@@ -58,5 +70,5 @@ export function queue(origin: string, key: string, fixture: boolean) {
     if (offset !== size) throw new Error('Incomplete movie');
     return send(job, { action: 'publish', fingerprint, sha256: digest.digest('hex'), size }, signal);
   }
-  return { claim, send, publish };
+  return { claim, send, publish, connect };
 }

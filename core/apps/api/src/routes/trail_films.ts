@@ -10,15 +10,19 @@ import { requireAppUserId } from '../utils/app_user_auth.js';
 import { activeMembershipSql } from '../utils/membership.js';
 import { insertNotifications } from '../utils/notify.js';
 import { checkRateLimit } from '../utils/rate_limit.js';
-import { storedVideoResponse } from '../utils/video_upload.js';
+import { miniStorage, relayHasRoom, relayOnline, relayStream, relayTicket, RelayUnavailable } from '../utils/trail_film_relay.js';
+import { storedVideoResponse, streamVideoResponse } from '../utils/video_upload.js';
 import {
-  appendMovie, diskAvailable, filmChunkBytes, mediaProof, moviePath, partialPath,
+  appendMovie, diskAvailable, filmChunkBytes, MAX_VIDEO_BYTES, mediaProof, moviePath, partialPath,
   sameSecret, storedMovie, sweepMovies, verifyMovie,
 } from '../utils/trail_film_media.js';
 
 export const trailFilmRoutes = new Hono();
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
-const configured = () => /^[a-f0-9]{64}$/.test(process.env.TRAIL_FILM_WORKER_SHA256 ?? '');
+const configured = () => /^[a-f0-9]{64}$/.test(process.env.TRAIL_FILM_WORKER_SHA256 ?? '')
+  && (miniStorage() || process.env.TRAIL_FILM_STORAGE === 'api');
+const available = () => configured() && (!miniStorage() || relayOnline());
+const hasRoom = () => !miniStorage() || relayHasRoom();
 const queueKey = 414901;
 const member = () => activeMembershipSql(sql`u.wca_id`);
 const eligible = () => sql`EXISTS (SELECT 1 FROM app_users u WHERE u.id=f.user_id AND u.merged_into_user_id IS NULL AND u.wca_id=f.wca_id AND ${member()})`;
@@ -30,6 +34,15 @@ trailFilmRoutes.use('*', async (c, next) => {
   c.header('Vary', 'Authorization');
   await next();
 });
+
+trailFilmRoutes.onError((error, c) => {
+  if (error instanceof RelayUnavailable) return c.json({ error: 'offline' }, 503, { 'Retry-After': '5' });
+  throw error;
+});
+
+trailFilmRoutes.get('/availability', c => c.json({
+  available: available(), mode: configured() ? process.env.TRAIL_FILM_STORAGE : 'disabled',
+}));
 
 async function reconcile(tx: TransactionSql) {
   await tx`UPDATE trail_films f SET state='failed', failure='expired', lease=NULL, lease_until=NULL
@@ -61,14 +74,15 @@ async function personalView(tx: TransactionSql, uid: number, create: boolean): P
     if (row.state === 'queued') return { state: 'queued', ahead: row.ahead };
     if (row.state === 'rendering') return { state: 'rendering', progress: row.progress };
   }
+  if (!available()) return { state: 'offline' };
   const usable = row?.retained && await storedMovie(row.media_id, row.media_size);
   if (usable && (row.fresh || !create) && (row.state === 'ready' || row.state === 'failed')) {
     const expires = Date.now() + 5 * 60_000;
     const proof = mediaProof(row.media_id, row.job_id, expires);
-    return { state: 'ready', checked: row.checked_at.toISOString(), expires, refreshable: !row.fresh && configured() && !row.retry,
+    return { state: 'ready', checked: row.checked_at.toISOString(), expires, refreshable: !row.fresh && hasRoom() && !row.retry,
       playback: `/v1/trail-films/${row.job_id}/video?expires=${expires}&proof=${proof}` };
   }
-  if (!configured()) return { state: 'offline' };
+  if (!hasRoom()) return { state: 'full' };
   if (row?.state === 'failed' && (!create || row.retry > 0)) {
     return { state: 'failed', reason: row.failure, retryAfter: row.retry };
   }
@@ -111,10 +125,13 @@ trailFilmRoutes.get('/:job/video', async c => {
   if (!uuid.test(job) || !Number.isSafeInteger(expires) || expires <= Date.now() || !/^[a-f0-9]{64}$/.test(proof)) return c.notFound();
   const [f] = await sql`SELECT f.media_id,f.media_size FROM trail_films f
     WHERE f.job_id=${job} AND f.checked_at > now()-interval '7 days' AND ${eligible()}`;
-  if (!f?.media_id || !sameSecret(proof, mediaProof(f.media_id, job, expires))
-    || !await storedMovie(f.media_id, f.media_size)) return c.notFound();
-  const res = storedVideoResponse({ filePath: moviePath(f.media_id), size: f.media_size, mime: 'video/mp4',
-    rangeHeader: c.req.header('Range'), headOnly: c.req.method === 'HEAD' });
+  if (!f?.media_id || !sameSecret(proof, mediaProof(f.media_id, job, expires))) return c.notFound();
+  if (!available()) return c.json({ error: 'offline' }, 503);
+  if (!await storedMovie(f.media_id, f.media_size)) return c.notFound();
+  const video = { size: f.media_size, mime: 'video/mp4', rangeHeader: c.req.header('Range'), headOnly: c.req.method === 'HEAD' };
+  const res = miniStorage()
+    ? streamVideoResponse({ ...video, readRange: (start, end) => relayStream(f.media_id, f.media_size, start, end) })
+    : storedVideoResponse({ ...video, filePath: moviePath(f.media_id) });
   res.headers.set('Cache-Control', 'private, no-store');
   res.headers.set('X-Content-Type-Options', 'nosniff');
   res.headers.set('Referrer-Policy', 'no-referrer');
@@ -130,9 +147,11 @@ trailFilmRoutes.use('/node/*', async (c, next) => {
   await next();
 });
 
+trailFilmRoutes.post('/node/connect', c => miniStorage() ? c.json({ ticket: relayTicket() }) : c.notFound());
+
 trailFilmRoutes.post('/node/claim', async c => {
   await sweepMovies();
-  if (!await diskAvailable()) return c.json({ error: 'storage' }, 503);
+  if (miniStorage() ? !relayHasRoom() : !await diskAvailable()) return c.json({ error: 'storage' }, 503);
   const job = await sql.begin(async tx => {
     await tx`SELECT pg_advisory_xact_lock(${queueKey})`;
     await reconcile(tx);
@@ -155,6 +174,7 @@ const validLease = (job: string, lease: string) => sql`f.job_id=${job} AND f.sta
 // Bounded chunks keep the API memory footprint and proxy request sizes independent of film length.
 trailFilmRoutes.put('/node/:job', bodyLimit({ maxSize: filmChunkBytes }), async c => {
   const job = c.req.param('job'), lease = c.req.header('X-Trail-Lease') ?? '';
+  if (miniStorage()) return c.notFound();
   const offset = Number(c.req.query('offset'));
   if (!uuid.test(job) || !uuid.test(lease) || !Number.isSafeInteger(offset)) return c.json({ error: 'invalid' }, 400);
   const chunk = new Uint8Array(await c.req.arrayBuffer());
@@ -192,7 +212,11 @@ trailFilmRoutes.post('/node/:job', bodyLimit({ maxSize: 1024 }), async c => {
     if (!row) return false;
     let media = row.media_id;
     if (action === 'reuse') {
-      if (fingerprint !== row.fingerprint || !await storedMovie(media, row.media_size)) return false;
+      if (fingerprint !== row.fingerprint || !await storedMovie(media, row.media_size, true)) return false;
+    } else if (miniStorage()) {
+      media = body.mediaId;
+      if (typeof media !== 'string' || !uuid.test(media) || !Number.isSafeInteger(size) || size < 32 || size > MAX_VIDEO_BYTES
+        || !await storedMovie(media, size, true)) return false;
     } else {
       if (!await verifyMovie(lease, size, sha256)) return false;
       media = randomUUID();

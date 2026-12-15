@@ -3,11 +3,12 @@ import { createReadStream } from 'node:fs';
 import { mkdir, open, readdir, stat, statfs, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { sql } from '../db/connection.js';
+import { miniStorage, relayStored } from './trail_film_relay.js';
 import { DRIVE_STORAGE_ROOT } from './drive_storage.js';
 import { readVideoDurationMs, sniffVideo } from './video_upload.js';
 
 export const filmChunkBytes = 512 * 1024;
-const MAX_VIDEO_BYTES = 320 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 320 * 1024 * 1024;
 const storage = () => path.join(DRIVE_STORAGE_ROOT, 'trail-films');
 export const moviePath = (mediaId: string) => path.join(storage(), mediaId + '.mp4');
 export const partialPath = (lease: string) => path.join(storage(), lease + '.part');
@@ -22,8 +23,9 @@ export function mediaProof(mediaId: string, job: string, expires: number) {
   return createHmac('sha256', mediaId).update(`film:${job}:${expires}`).digest('hex');
 }
 
-export async function storedMovie(mediaId: string | null, size: number | null) {
+export async function storedMovie(mediaId: string | null, size: number | null, retain = false) {
   if (!mediaId || !size) return false;
+  if (miniStorage()) return relayStored(mediaId, size, retain);
   const info = await stat(moviePath(mediaId)).catch(() => null);
   return info?.isFile() && info.size === size;
 }
@@ -79,6 +81,7 @@ export async function sweepMovies() {
   sweepAfter = Date.now() + 15 * 60_000;
   await sql`DELETE FROM trail_films WHERE state IN ('ready','failed')
     AND greatest(checked_at, requested_at) < now() - interval '7 days'`;
+  if (miniStorage()) return;
   const active = await sql`SELECT media_id, lease FROM trail_films WHERE media_id IS NOT NULL OR lease IS NOT NULL`;
   const keep = new Set(active.flatMap(row => [row.media_id, row.lease]));
   const names = await readdir(storage()).catch(() => []);
