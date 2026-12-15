@@ -13,6 +13,7 @@ function parseVisit(question:string):Visit|undefined {
   const place=[
     /^我(?:一共|总共)?(?:去过|去了)(?:几|多少)次(.+)$/,
     /^我(?:一共|总共)?(?:去过|去了)(.+?)(?:几|多少)次$/,
+    /^我(?:去过|去了|去)(.+?)(?:参加了?)?(?:几|多少)(?:场|次)(?:WCA\s*)?比赛了?$/i,
     /^我在(.+?)(?:一共|总共)?(?:参加过|参加了|参加|比过)(?:几|多少)(?:场|次|个)(?:WCA\s*)?比赛$/i,
     /^how many (?:WCA )?competitions (?:have I (?:attended|entered)|did I attend|have I competed in) in (.+)$/i,
     /^how many times have I (?:been to|visited|competed in) (.+)$/i,

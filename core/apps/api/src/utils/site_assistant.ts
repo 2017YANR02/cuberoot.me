@@ -103,7 +103,7 @@ import { WCA_FAQ, firstCompetitionGuide, couldBeWcaFaq, readWcaFaq, matchedWcaFa
 import { fullCubeHandoff } from './site_assistant_full_cube.js';
 import { competitionScheduleRequest, publicWcifSchedule } from './site_assistant_competition_schedule.js';
 import { cubingHttp } from './cubing_source.js';
-import { recoverListedEntryIds, listedEntryAnswer, listedEntryRequest, upcomingDirectoryRequest, upcomingEntryAnswer, upcomingEntryRequest, weekendCompetitionAnswer, weekendCompetitionRequest } from './site_assistant_competition_lookup.js';
+import { recoverListedEntryIds, listedEntryAnswer, listedEntryRequest, upcomingDirectoryRequest, withDirectoryEvents, upcomingEntryAnswer, upcomingEntryRequest, weekendCompetitionAnswer, weekendCompetitionRequest } from './site_assistant_competition_lookup.js';
 import { publicCountRequest } from './site_assistant_competition_scope.js';
 import { catalogSuperlative, publicCountAnswer } from './site_assistant_competition_count.js';
 import { describeAnalysis, runAnalysisQuery } from './site_assistant_analysis_db.js';
@@ -1999,7 +1999,8 @@ export async function answerSiteQuestion(
       if (table?.rows.length) {
         const period = directory.from && directory.to ? directory.from+' – '+directory.to
           : lang==='zh' ? timeContext.today+' 起（含进行中）' : 'from '+timeContext.today+' (including ongoing events)';
-        const displayed = {...table,title:table.title+' '+period};
+        const annotated=withDirectoryEvents(table,question,result.evidence);
+        const displayed = {...annotated,title:table.title+' '+period+(annotated!==table?'，点击比赛名查看项目':'')};
         const answer=withContext({answer:displayed.title,sources:result.sources,artifacts:[displayed]});
         return rememberQueryScope(answer,{kind:'calendar',ids:result.sources.map(source=>source.id.slice('comp:'.length))});
       }

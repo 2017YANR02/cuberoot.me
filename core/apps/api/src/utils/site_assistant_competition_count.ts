@@ -95,7 +95,12 @@ export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en'
 export async function catalogSuperlative(question:string,today:string,read:(url:string)=>Promise<unknown>):Promise<AssistantAnswer|undefined> {
   const q=question.trim().replace(/[？?。！!]+$/,'');
   const size=/^(今年|去年|20\d{2}年)(.{1,14}?)(?:规模最大|参赛人数最多)的(?:WCA|魔方)?比赛是(?:哪个|哪一?场)$/i.exec(q);
-  const sameDay=/^(?:目前|历史上)?(?:WCA)?最多(?:在同一天进行的(?:WCA)?比赛有多少场|一天同时进行的(?:WCA)?比赛有多少场)$/i.test(q);
+  // Require a global question. A regional filter or a request about just
+  // start dates cannot use the inclusive competition-interval sweep.
+  const compact=q.replace(/\s/g,'').replace(/^(?:请问|帮我查一下)?(?:目前|历史上|历年来|全球)?/,'');
+  const sameDay=/(?:同一天|一天|哪天|哪一天|单日)/.test(compact) && /比赛|赛事/.test(compact)
+    && /最多|最大|最高/.test(compact)
+    && !compact.replace(/WCA|全球|同一天|哪一天|哪天|一天|单日|同时|举办|举行|进行|魔方|比赛|赛事|最多|最大|最高|数量|场数|多少|有|达|在|的|是|几|场|了|过|,|，/gi,'');
   const hosts=/^(?:世界上|全球)?(?:都)?有哪些国家(?:或地区)?(?:举办|举行)过\s*WCA\s*比赛[？?]?(?:[（(]全部列出[)）])?$/i.test(q);
   const region=size && competitionHostRegion(size[2]);
   if (!hosts && !sameDay && (!size || region?.kind!=='country')) return;
