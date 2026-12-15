@@ -38,19 +38,14 @@
   gap: 10px;
 }
 .trail-film-panel h2 { font-size: 1.2rem; font-weight: 600; margin: 0; }
-.trail-film-panel header button {
-  display: grid;
-  place-items: center;
-  background: transparent;
-  color: var(--muted-foreground);
-  border: none;
+.trail-film-panel .trail-film-close {
   border-radius: 50%;
   width: 40px;
   height: 40px;
   margin: -4px -6px -4px auto;
-  cursor: pointer;
 }
-.trail-film-panel header button:hover { color: var(--foreground); background: var(--muted); }
+.trail-film-close .clear-btn-icon { width: 14px; height: 14px; }
+.trail-film-close:hover { background: var(--muted); }
 .trail-film-meta {
   margin-block: 16px 8px;
   justify-content: space-between;
@@ -80,6 +75,6 @@
   border-radius: 12px;
   cursor: pointer;
 }
-.trail-film-actions button { color: var(--foreground); background: var(--muted); }
+.trail-film-actions .trail-film-request { color: var(--foreground); background: var(--muted); }
 .trail-film-action:hover { opacity: .88; }
 .trail-film-action:disabled { cursor: wait; opacity: .65; }

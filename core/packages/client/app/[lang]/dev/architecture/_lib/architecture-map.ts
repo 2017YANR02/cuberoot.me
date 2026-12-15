@@ -155,10 +155,10 @@ export const ARCHITECTURE_NODES: ArchitectureNode[] = [
   },
   {
     id: 'jobs', lane: 'service', x: 62.5, y: 79, eyebrow: 'JOBS',
-    sourcePaths: ['core/jobs/alg-build', 'core/jobs/scramble-stats-build', 'core/jobs/stats-build', 'core/jobs/wb-build'],
-    label: { zh: '离线生成任务', en: 'Offline build jobs' },
-    zh: '在请求之外批量计算公式、打乱统计、WCA 统计和非官方纪录。',
-    en: 'Batch-computes algorithms, scramble statistics, WCA statistics, and unofficial records outside request handling.',
+    sourcePaths: ['core/jobs/alg-build', 'core/jobs/scramble-stats-build', 'core/jobs/stats-build', 'core/jobs/trail-film', 'core/jobs/wb-build'],
+    label: { zh: '后台生成任务', en: 'Background jobs' },
+    zh: '批量计算公式、打乱统计、WCA 统计和非官方纪录。独立节点按队列生成个人参赛轨迹影片。',
+    en: 'Computes algorithms, scramble statistics, WCA statistics and unofficial records in batches. A dedicated worker renders personal competition films from a queue.',
     terms: [
       { name: 'ETL', fullName: 'Extract, Transform, Load', zh: '提取数据、加工数据，再装入最终存储。', en: 'Extracting data, transforming it, then loading it into its final store.' },
       { name: 'Pipeline', fullName: 'Data Pipeline', zh: '按固定顺序运行的一串数据处理步骤。', en: 'An ordered series of data-processing steps.' },
@@ -244,4 +244,4 @@ export const ARCHITECTURE_EDGES: ArchitectureEdge[] = [
   { from: 'governance', to: 'static', kind: 'capability', zh: '上游静态资源', en: 'upstream assets' },
 ];
 
-export const ARCHITECTURE_IGNORED_UNIT_PATHS = ['core/packages/platform'];
+export const ARCHITECTURE_IGNORED_UNIT_PATHS = ['core/packages/platform', 'core/apps/.local-data'];

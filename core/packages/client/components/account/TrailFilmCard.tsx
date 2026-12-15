@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { parseAsInteger, useQueryState } from 'nuqs';
-import { ChevronRight, Download, Film, X } from '@app-foundation/icons/lucide';
+import { ChevronRight, Download, Film } from '@app-foundation/icons/lucide';
 import type { TrailFilmView } from '@cuberoot/shared/trail-film';
 import AppLink from '@/components/AppLink';
+import { ClearButton } from '@/components/ClearButton';
 import { useModalDismiss } from '@/hooks/useModalDismiss';
 import { useT } from '@/hooks/useT';
 import { useRequireMembership } from '@/hooks/useRequireMembership';
@@ -92,7 +93,7 @@ function TrailFilmDialog({ wcaId, linkHref, commerceRestricted, close }: Props &
   }, [view, load, error]);
 
   const ready = view?.state === 'ready' && !error ? view : null;
-  const create = (label: string) => <button type="button" className="trail-film-action" disabled={sending} onClick={() => void load(true)}>
+  const create = (label: string) => <button type="button" className="trail-film-action trail-film-request" disabled={sending} onClick={() => void load(true)}>
     {sending ? t('正在提交…', 'Submitting…') : label}
   </button>;
   const reload = <button type="button" className="trail-film-action" onClick={() => void load()}>{t('重新检查', 'Check again')}</button>;
@@ -147,7 +148,7 @@ function TrailFilmDialog({ wcaId, linkHref, commerceRestricted, close }: Props &
       <header>
         <h2 id="trail-film-title">{t('参赛轨迹影片', 'Competition film')}</h2>
         <span className="trail-film-pro">Pro</span>
-        <button type="button" aria-label={t('关闭', 'Close')} onClick={close}><X size={20} /></button>
+        <ClearButton variant="standalone" className="trail-film-close" ariaLabel={t('关闭', 'Close')} onClick={close} />
       </header>
       <div className="trail-film-meta">
         <span>{ready ? wcaId : t('样片', 'Sample film')}</span>
