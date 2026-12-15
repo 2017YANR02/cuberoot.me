@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { ReadAssistantIntent } from './site_assistant_intent_read.js';
 import { pinyin } from 'pinyin-pro';
 import { PAGE_META } from '@cuberoot/shared/page-catalog';
-import { SITE_DIRECTORY_GROUPS, SITE_DIRECTORY_TEXTS } from '@cuberoot/shared/site-directory';
+import { ADMIN_INTERNAL_ROUTES, SITE_DIRECTORY_GROUPS, SITE_DIRECTORY_TEXTS } from '@cuberoot/shared/site-directory';
 import { ALG_CATALOG } from '@cuberoot/shared/alg-catalog';
 import { ASSISTANT_FEATURE_LINKS, ASSISTANT_MODE_DESTINATIONS, assistantOpenTarget, assistantTrainingLinkMode, assistantLinkedPageCommand, assistantLearningDestinations, isAssistantPracticeDestination, assistantPracticeNavigation, assistantMenuSelection, assistantPhraseWords, type AssistantAnswer, type AssistantMessage } from '@cuberoot/shared/site-assistant';
 
@@ -36,8 +36,11 @@ for (const [path, prompt] of needsObject) {
   for (const label of Object.values(PAGE_META[path].title)) objectRequests.set(normalize(label), prompt);
 }
 const metadataOnly=new Set(['workspace','teachers-edit','wca/persons/students','alg/3x3/zbll/simple']);
-const restrictedRoots=SITE_DIRECTORY_GROUPS.flatMap(group=>group.entries.filter(entry=>
-  ('lockedForNonAdmin' in entry && entry.lockedForNonAdmin) || ('adminOnly' in entry && entry.adminOnly)).map(entry=>entry.href));
+const restrictedRoots = [
+  ...ADMIN_INTERNAL_ROUTES,
+  ...SITE_DIRECTORY_GROUPS.flatMap(group => group.entries.filter(entry =>
+    ('lockedForNonAdmin' in entry && entry.lockedForNonAdmin) || ('adminOnly' in entry && entry.adminOnly)).map(entry => entry.href)),
+];
 for (const [path,meta] of Object.entries(PAGE_META)) {
   if (!/^[a-z0-9_-]+(?:\/[a-z0-9_-]+)*$/i.test(path) || metadataOnly.has(path) || needsObject.has(path)
     || /^(?:tutorial-legacy|video-recon)(?:[-/]|$)/.test(path) || /(?:^|\/)embed$/.test(path)) continue;

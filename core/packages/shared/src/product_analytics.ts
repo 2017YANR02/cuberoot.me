@@ -34,21 +34,29 @@ export interface ProductAnalyticsReport {
 
 const entries = SITE_DIRECTORY_GROUPS.flatMap(group => [...group.entries]);
 export const ANALYTICS_ENTRY_IDS: readonly string[] = entries.map(entry => entry.id);
-export const ANALYTICS_PLACEMENTS = ['main', 'wca', 'train', 'tool', 'learn', 'other', 'header', 'search'] as const;
+export const ANALYTICS_PLACEMENTS = ['main', 'wca', 'train', 'comp', 'tool', 'learn', 'other', 'header', 'search'] as const;
 const routes = [
-  ...entries.filter(entry => entry.href.startsWith('/')).map(entry => ({
-    route: entry.href.split('?')[0]!.replace(/\/$/, ''), feature: entry.id as string,
-  })),
+  { route: '/timer', feature: 'timer' },
   { route: '/wca/persons', feature: 'wca-persons' },
   { route: '/wca/comp', feature: 'competitions' },
+  { route: '/wca/prediction', feature: 'wca-stats' },
   { route: '/scramble/gen', feature: 'scramble' },
   { route: '/scramble/solver', feature: 'scramble' },
   { route: '/scramble/analyzer', feature: 'scramble' },
   { route: '/scramble/stats', feature: 'scramble' },
+  { route: '/scramble/pattern', feature: 'scramble' },
+  { route: '/alg/3bld', feature: 'algdb' },
   { route: '/recognize', feature: 'recognize' },
   { route: '/calc', feature: 'calc' },
+  { route: '/achievements', feature: 'achievements' },
+  { route: '/ruimin-yan', feature: 'creator' },
+  { route: '/gallery', feature: 'gallery' },
+  { route: '/logo', feature: 'logo' },
   { route: '/search', feature: 'search' },
   { route: '/download', feature: 'download' },
+  ...entries.filter(entry => entry.href.startsWith('/')).map(entry => ({
+    route: entry.href.split('?')[0]!.replace(/\/$/, ''), feature: entry.id as string,
+  })),
 ].sort((a, b) => b.route.length - a.route.length);
 
 const excluded = (path: string) => /(^|\/)(?:admin|edit|manage|auth|account|privacy|chat|docs|vault)(\/|$)/.test(path);

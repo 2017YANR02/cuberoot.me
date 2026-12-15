@@ -26,7 +26,11 @@ const sections = {
       { id: 'interview', href: '/admin?section=system&view=workspace&tab=interview', label: ['采访准备', 'Interview preparation'] },
       { id: 'tax', href: '/admin?section=system&view=workspace&tab=tax', label: ['税务', 'Tax'] },
     ],
-    link: { href: '/docs', label: ['协作文档', 'Collaborative documents'] },
+    links: [
+      { href: '/bp', label: ['商业计划书', 'Business plan'] },
+      { href: '/docs/edit?id=b769490d-292b-4423-8e83-3ada43c1d96b', label: ['面试文档', 'Interview notes'] },
+      { href: '/docs', label: ['协作文档', 'Collaborative documents'] },
+    ],
   },
 } as const;
 type Props =
@@ -37,8 +41,11 @@ export default function AdminSectionNavigation({ group, active }: Props) {
   const t = useT();
   const config = sections[group];
   const groupTitle = t(config.title[0], config.title[1]);
+  const extraLinks = 'links' in config ? config.links : [config.link];
   return <><header className="admin-hub__heading"><h1>{groupTitle}</h1></header>
     <div className="admin-section-toolbar"><nav className="admin-section-switch" aria-label={groupTitle}>
       {config.tabs.map(tab => <AppLink key={tab.id} href={tab.href} prefetch={false} aria-current={active === tab.id ? 'page' : undefined}>{t(tab.label[0], tab.label[1])}</AppLink>)}
-    </nav><AppLink href={config.link.href} prefetch={false}>{t(config.link.label[0], config.link.label[1])} ↗</AppLink></div></>;
+    </nav><div className="admin-section-links">{extraLinks.map(item => (
+      <AppLink key={item.href} href={item.href} prefetch={false}>{t(item.label[0], item.label[1])} ↗</AppLink>
+    ))}</div></div></>;
 }

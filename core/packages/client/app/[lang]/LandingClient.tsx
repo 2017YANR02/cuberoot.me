@@ -20,7 +20,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSPr
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { parseAsBoolean, useQueryState } from 'nuqs';
-import { ArrowRight, Crown, Heart, Lock, LockOpen, User, type LucideIcon } from '@app-foundation/icons/lucide';
+import { ArrowRight, BookOpen, Building2, Crown, Folder, Heart, LayoutDashboard, Lock, LockOpen, User, type LucideIcon } from '@app-foundation/icons/lucide';
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, rectSortingStrategy, SortableContext } from '@dnd-kit/sortable';
 import Link from '@/components/AppLink';
@@ -89,9 +89,17 @@ import { getPinnedRecons, setReconHomePin } from '@/lib/recon-api';
 import { HOME_MEMBER_SECTION_IDS } from '@cuberoot/shared/site-directory';
 
 const ABOUT_FOOTER_ENTRY = FOOTER_ENTRIES.find((entry) => entry.id === 'about')!;
+const CONTACT_FOOTER_ENTRY = FOOTER_ENTRIES.find((entry) => entry.id === 'contact')!;
 const CREDITS_FOOTER_ENTRY = FOOTER_ENTRIES.find((entry) => entry.id === 'credits')!;
 const SUPPORT_FOOTER_ENTRY = FOOTER_ENTRIES.find((entry) => entry.id === 'support')!;
 const GITHUB_FOOTER_ENTRY = FOOTER_ENTRIES.find((entry) => entry.id === 'github')!;
+
+const ADMIN_HUB_LINKS: readonly { id: string; href: string; Icon: LucideIcon; label: { zh: string; en: string } }[] = [
+  { id: 'admin-hub', href: '/admin', Icon: LayoutDashboard, label: { zh: '管理后台', en: 'Admin Hub' } },
+  { id: 'admin-console', href: '/admin/team?section=hub', Icon: Building2, label: { zh: '团队控制台', en: 'Team Console' } },
+  { id: 'admin-content', href: '/admin?section=content', Icon: BookOpen, label: { zh: '内容与业务', en: 'Content & Commerce' } },
+  { id: 'admin-work', href: '/admin?section=system&view=workspace', Icon: Folder, label: { zh: '工作资料', en: 'Work Resources' } },
+];
 
 // Temporary homepage feature; restore the managed notice on 2026-09-17 (UTC+8).
 const HISTORY_HOME_FEATURE: PageNotice = {
@@ -462,7 +470,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
   const isCardLocked = (card: CardConfig) => Boolean(card.adminOnly)
     || (cardLocks[card.id] ?? Boolean(card.lockedForNonAdmin || card.comingSoon));
 
-  const renderCard = (card: CardConfig, editable: boolean, shortcut: boolean) => {
+  const renderCard = (card: CardConfig, editable: boolean, shortcut: boolean, idPrefix = 'card-') => {
     const locked = isCardLocked(card);
     const isLocked = locked && !isAdmin;
     const isDevelopment = locked && !card.adminOnly;
@@ -487,10 +495,11 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
     const isCalendar = card.id === 'calendar';
     const useGlass = !isDisabled && !isCalendar;
     const className = `landing-card tier-${card.tier}${useGlass ? ' af-glass-surface' : ''}${isDevelopment && !isAdmin ? ' is-disabled' : ''}`;
+    const domId = `${idPrefix}${card.id}`;
     let cardElement;
     if (isDisabled) {
       cardElement = (
-        <div className={className} id={`card-${card.id}`}
+        <div className={className} id={domId}
           title={developmentLabel} aria-label={isCalendar ? t(card.nameKey) : undefined}
           aria-disabled="true" role="link">
           {content}
@@ -498,7 +507,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
       );
     } else if (card.internal) {
       cardElement = (
-        <Link href={inInstalledApp && card.href === '/alg' ? '/alg/3x3' : card.href} className={className} id={`card-${card.id}`}
+        <Link href={inInstalledApp && card.href === '/alg' ? '/alg/3x3' : card.href} className={className} id={domId}
           prefetch={warmLearningRoutes && (card.href === '/tutorial' || card.href === '/alg') ? null : false}
           data-analytics-entry={card.id}
           aria-label={isCalendar ? t(card.nameKey) : undefined}>
@@ -507,12 +516,15 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
       );
     } else {
       cardElement = (
-        <a href={card.href} className={className} id={`card-${card.id}`}
+        <a href={card.href} className={className} id={domId}
           data-analytics-entry={card.id}
           target="_blank" rel="noopener noreferrer">
           {content}
         </a>
       );
+    }
+    if (idPrefix !== 'card-') {
+      return <div key={domId} className="sortable-card">{cardElement}</div>;
     }
     return (
       <SortableCard
@@ -539,9 +551,54 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
     return { orderedCards, visibleCards };
   };
 
-  const renderCardGrid = (groupId: string, cards: CardConfig[], className: string, adminArea = false) => {
+  const groupSecondaryCards = (
+    cards: CardConfig[],
+    secondaryLabel?: { zh: string; en: string },
+    secondaryGroups?: readonly { id: string; label: { zh: string; en: string } }[],
+    extraSecondaryCards: CardConfig[] = [],
+  ) => {
+    const allSecondary = [...cards, ...extraSecondaryCards];
+    if (allSecondary.length === 0) return [];
+    if (!secondaryGroups?.length) {
+      return [{ id: 'secondary', label: secondaryLabel, cards, extraCards: extraSecondaryCards }];
+    }
+    const assigned = new Set<string>();
+    const groups: Array<{
+      id: string;
+      label?: { zh: string; en: string };
+      cards: CardConfig[];
+      extraCards: CardConfig[];
+    }> = secondaryGroups
+      .map(group => {
+        const matched = cards.filter(card => card.secondaryGroup === group.id);
+        matched.forEach(card => assigned.add(card.id));
+        return { id: group.id, label: group.label, cards: matched, extraCards: [] as CardConfig[] };
+      })
+      .filter(group => group.cards.length > 0);
+    const remaining = cards.filter(card => !assigned.has(card.id));
+    if (remaining.length > 0 || extraSecondaryCards.length > 0) {
+      groups.push({ id: 'other', label: secondaryLabel, cards: remaining, extraCards: extraSecondaryCards });
+    }
+    return groups;
+  };
+
+  const renderCardGrid = (
+    groupId: string,
+    cards: CardConfig[],
+    className: string,
+    adminArea = false,
+    options?: {
+      splitSecondary?: boolean;
+      secondaryLabel?: { zh: string; en: string };
+      secondaryGroups?: readonly { id: string; label: { zh: string; en: string } }[];
+      leadingCards?: CardConfig[];
+      extraSecondaryCards?: CardConfig[];
+    },
+  ) => {
     const { orderedCards, visibleCards } = getCardGroup(groupId, cards, adminArea);
-    if (visibleCards.length === 0) return null;
+    const leadingCards = options?.leadingCards ?? [];
+    const extraSecondaryCards = options?.extraSecondaryCards ?? [];
+    if (leadingCards.length === 0 && visibleCards.length === 0 && extraSecondaryCards.length === 0) return null;
     const shortcut = !adminArea && !douyin && !canEditCards && (groupId === 'main' || groupId === 'wca');
     const handleDragEnd = (event: DragEndEvent) => {
       const { active, over } = event;
@@ -558,37 +615,130 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
         setHomeLayout(layout => layout && { ...layout, orders: { ...layout.orders, [groupId]: current } });
       });
     };
+    const editable = canEditCards && groupId !== 'calendar';
+    const placement = groupId === 'calendar' ? 'header' : groupId;
+    const analyticsDisabled = adminArea || canEditCards ? 'true' : undefined;
+    if (options?.splitSecondary) {
+      const primaryCards = visibleCards.filter(card => !card.secondary);
+      const secondaryCards = visibleCards.filter(card => card.secondary);
+      const secondaryGroups = groupSecondaryCards(
+        secondaryCards,
+        options.secondaryLabel,
+        options.secondaryGroups,
+        extraSecondaryCards,
+      );
+      return (
+        <DndContext key={groupId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <SortableContext items={visibleCards.map((card) => card.id)} strategy={rectSortingStrategy}>
+            {(leadingCards.length > 0 || primaryCards.length > 0) && (
+              <div className={className} data-analytics-placement={placement} data-analytics-disabled={analyticsDisabled}>
+                {leadingCards.map(card => renderCard(card, false, false, `${groupId}-ref-`))}
+                {primaryCards.map(card => renderCard(card, editable, shortcut))}
+              </div>
+            )}
+            {secondaryGroups.map(group => (
+              <div key={group.id} className="cards-secondary-group">
+                {group.label && <h3 className="cards-secondary-label">{tr(group.label)}</h3>}
+                <div className={`${className} cards-container--secondary${editable ? ' is-editing' : ''}`}
+                  data-analytics-placement={placement} data-analytics-disabled={analyticsDisabled}>
+                  {group.cards.map(card => renderCard(card, editable, false))}
+                  {group.extraCards.map(card => renderCard(card, false, false, `${groupId}-ref-`))}
+                </div>
+              </div>
+            ))}
+          </SortableContext>
+        </DndContext>
+      );
+    }
     return (
       <DndContext key={groupId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={visibleCards.map((card) => card.id)} strategy={rectSortingStrategy}>
-          <div className={className} data-analytics-placement={groupId === 'calendar' ? 'header' : groupId}
-            data-analytics-disabled={adminArea || canEditCards ? 'true' : undefined}>{visibleCards.map(card => renderCard(card, canEditCards && groupId !== 'calendar', shortcut))}</div>
+          <div className={className} data-analytics-placement={placement}
+            data-analytics-disabled={analyticsDisabled}>{visibleCards.map(card => renderCard(card, editable, shortcut))}</div>
         </SortableContext>
       </DndContext>
     );
   };
 
-  const renderNavigationCards = (cards: CardConfig[]) => cards.map((card, index) => {
+  const renderNavigationCards = (cards: CardConfig[], startIndex = 0, secondary = false) => cards.map((card, index) => {
     const content = <LandingCardContent label={t(card.nameKey)} Icon={card.Icon} iconImg={card.iconImg}
       iconText={card.iconText} puzzleIcon={card.puzzleIcon} record={card.record} />;
-    const style = { '--nav-item-index': index } as CSSProperties;
+    const style = { '--nav-item-index': startIndex + index } as CSSProperties;
+    const className = secondary
+      ? 'home-navigation-card home-navigation-card--secondary af-glass-surface'
+      : 'home-navigation-card af-glass-surface';
     return card.internal
-      ? <Link key={card.id} href={card.href} className="home-navigation-card af-glass-surface" style={style} prefetch={false}>{content}</Link>
-      : <a key={card.id} href={card.href} className="home-navigation-card af-glass-surface" style={style} target="_blank" rel="noopener noreferrer">{content}</a>;
+      ? <Link key={card.id} href={card.href} className={className} style={style} prefetch={false}>{content}</Link>
+      : <a key={card.id} href={card.href} className={className} style={style} target="_blank" rel="noopener noreferrer">{content}</a>;
   });
+  const renderSectionFlyout = (
+    cards: CardConfig[],
+    secondaryLabel?: { zh: string; en: string },
+    secondaryGroups?: readonly { id: string; label: { zh: string; en: string } }[],
+    leadingCards: CardConfig[] = [],
+    extraSecondaryCards: CardConfig[] = [],
+  ) => {
+    const primary = [...leadingCards, ...cards.filter(card => !card.secondary)];
+    const secondary = cards.filter(card => card.secondary);
+    const groups = groupSecondaryCards(secondary, secondaryLabel, secondaryGroups, extraSecondaryCards);
+    if (primary.length === 0 && groups.length === 0) return [];
+    let itemOffset = primary.length;
+    return [
+      ...renderNavigationCards(primary),
+      ...groups.map(group => {
+        const items = [...group.cards, ...group.extraCards];
+        const start = itemOffset;
+        itemOffset += items.length;
+        return (
+          <div key={`secondary-${group.id}`} className="home-navigation-secondary">
+            {group.label && <div className="home-navigation-secondary-label">{tr(group.label)}</div>}
+            <div className="home-navigation-secondary-grid">
+              {renderNavigationCards(items, start, true)}
+            </div>
+          </div>
+        );
+      }),
+    ];
+  };
+  const visibleWcaCards = getCardGroup('wca', WCA_CARDS).visibleCards;
+  const visibleCalcCards = getCardGroup('tool', SECTIONS.find(s => s.id === 'tool')?.cards.filter(c => c.id === 'calc') ?? []).visibleCards;
+  const adminLockedCards = isAdmin ? [
+    ...getCardGroup('main', PRIMARY_CARDS, true).visibleCards,
+    ...getCardGroup('wca', WCA_CARDS, true).visibleCards,
+    ...SECTIONS.flatMap(section => getCardGroup(section.id, section.cards, true).visibleCards),
+  ] : [];
   const navigationFlyouts: Record<string, React.ReactNode> = {
     home: renderNavigationCards([
       ...getCardGroup('main', PRIMARY_CARDS).visibleCards,
-      ...getCardGroup('wca', WCA_CARDS).visibleCards,
+      ...visibleWcaCards,
     ]),
     ...Object.fromEntries(SECTIONS.map(section => [section.id,
-      renderNavigationCards(getCardGroup(section.id, section.cards.filter(card => card.id !== 'calendar')).visibleCards),
+      renderSectionFlyout(
+        getCardGroup(section.id, section.cards.filter(card => card.id !== 'calendar')).visibleCards,
+        section.secondaryLabel,
+        section.secondaryGroups,
+        section.id === 'comp' ? visibleWcaCards : [],
+        section.id === 'comp' ? visibleCalcCards : [],
+      ),
     ])),
-    ...(isAdmin ? { admin: renderNavigationCards([
-      ...getCardGroup('main', PRIMARY_CARDS, true).visibleCards,
-      ...getCardGroup('wca', WCA_CARDS, true).visibleCards,
-      ...SECTIONS.flatMap(section => getCardGroup(section.id, section.cards, true).visibleCards),
-    ]) } : {}),
+    ...(isAdmin ? {
+      admin: [
+        ...ADMIN_HUB_LINKS.map((item, index) => (
+          <Link key={item.id} href={item.href} className="home-navigation-card af-glass-surface"
+            style={{ '--nav-item-index': index } as CSSProperties} prefetch={false}>
+            <LandingCardContent label={tr(item.label)} Icon={item.Icon} />
+          </Link>
+        )),
+        ...(adminLockedCards.length > 0 ? [
+          <div key="secondary-unpublished" className="home-navigation-secondary">
+            <div className="home-navigation-secondary-label">{tr({ zh: '待开放功能', en: 'Unpublished' })}</div>
+            <div className="home-navigation-secondary-grid">
+              {renderNavigationCards(adminLockedCards, ADMIN_HUB_LINKS.length, true)}
+            </div>
+          </div>,
+        ] : []),
+      ],
+    } : {}),
   };
 
   const renderMemberSections = (adminArea = false) => ([
@@ -803,7 +953,13 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
       <div className="cards-sections" hidden={activeSection === 'home' || activeSection === 'admin'}>
         {activeSection !== 'home' && entryStatus}
         {SECTIONS.map((sec) => {
-          const grid = renderCardGrid(sec.id, sec.cards.filter((card) => card.id !== 'calendar'), 'cards-container');
+          const grid = renderCardGrid(sec.id, sec.cards.filter((card) => card.id !== 'calendar'), 'cards-container', false, {
+            splitSecondary: true,
+            secondaryLabel: sec.secondaryLabel,
+            secondaryGroups: sec.secondaryGroups,
+            leadingCards: sec.id === 'comp' ? visibleWcaCards : undefined,
+            extraSecondaryCards: sec.id === 'comp' ? visibleCalcCards : undefined,
+          });
           return (
             <section key={sec.id} id={`section-${sec.id}`} className="cards-section" aria-label={tr(sec.title)} hidden={activeSection !== sec.id}>
               {!communityDisabled && sec.id === 'other' && activeSection === 'other' && locksLoaded && !isCardLocked(sec.cards.find(card => card.id === 'forum')!) && (
@@ -823,10 +979,24 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
         <section id="landing-admin-content" hidden={activeSection !== 'admin'} className="cards-sections" aria-label={tr({ zh: '管理', en: 'Admin' })}>
           <div className="cards-section">
             <div className="cards-container">
-              {renderCardGrid('main', PRIMARY_CARDS, 'landing-admin-card-group', true)}
-              {renderCardGrid('wca', WCA_CARDS, 'landing-admin-card-group', true)}
-              {SECTIONS.map((sec) => renderCardGrid(sec.id, sec.cards, 'landing-admin-card-group', true))}
+              {ADMIN_HUB_LINKS.map(item => (
+                <div key={item.id} className="sortable-card">
+                  <Link href={item.href} className="landing-card tier-medium af-glass-surface" prefetch={false}>
+                    <LandingCardContent label={tr(item.label)} Icon={item.Icon} />
+                  </Link>
+                </div>
+              ))}
             </div>
+            {adminLockedCards.length > 0 && (
+              <div className="cards-secondary-group">
+                <h3 className="cards-secondary-label">{tr({ zh: '待开放功能', en: 'Unpublished' })}</h3>
+                <div className={`cards-container cards-container--secondary${canEditCards ? ' is-editing' : ''}`}>
+                  {renderCardGrid('main', PRIMARY_CARDS, 'landing-admin-card-group', true)}
+                  {renderCardGrid('wca', WCA_CARDS, 'landing-admin-card-group', true)}
+                  {SECTIONS.map((sec) => renderCardGrid(sec.id, sec.cards, 'landing-admin-card-group', true))}
+                </div>
+              </div>
+            )}
           </div>
           {renderMemberSections(true)}
         </section>
@@ -843,6 +1013,9 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
         {/* allow-nested-link: footer entries are sibling links with text-only contents. */}
         <Link href={ABOUT_FOOTER_ENTRY.href} className="footer-about" prefetch={false}>
           {t(ABOUT_FOOTER_ENTRY.nameKey)}
+        </Link>
+        <Link href={CONTACT_FOOTER_ENTRY.href} prefetch={false}>
+          {t(CONTACT_FOOTER_ENTRY.nameKey)}
         </Link>
         <Link href="/careers" prefetch={false}>
           {tr({ zh: '加入我们', en: 'Careers' })}

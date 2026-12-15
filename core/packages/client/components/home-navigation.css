@@ -229,6 +229,63 @@ body .landing-page.landing-page--navigation {
 .home-navigation .home-navigation-card .landing-card-name {
   margin: 0; font-family: var(--font-sans); font-size: 16px; font-weight: 300; line-height: 1.4; text-align: center;
 }
+.home-navigation-flyout-grid > .home-navigation-secondary {
+  grid-column: 1 / -1;
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.home-navigation-flyout-grid > .home-navigation-secondary + .home-navigation-secondary {
+  margin-top: 12px;
+}
+.home-navigation-flyout-grid .home-navigation-secondary-label {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--foreground) 78%, var(--muted-foreground));
+  padding-inline: 2px;
+}
+.home-navigation-flyout-grid .home-navigation-secondary-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+.home-navigation .home-navigation-card--secondary {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 54px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  color: var(--foreground);
+}
+.home-navigation .home-navigation-card--secondary:is(:hover, :focus-visible) {
+  background: var(--menu-row-hover);
+  color: var(--foreground);
+}
+.home-navigation .home-navigation-card--secondary .landing-card-icon {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  color: var(--foreground);
+  font-size: 18px;
+}
+.home-navigation .home-navigation-card--secondary .landing-card-icon svg {
+  width: 19px;
+  height: 19px;
+}
+.home-navigation .home-navigation-card--secondary .landing-card-icon img {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+.home-navigation .home-navigation-card--secondary .landing-card-name {
+  font-size: 14.5px;
+  font-weight: 400;
+  text-align: start;
+}
 /* On overview selection, finish dismissal before the new grid is painted. */
 .home-navigation:not([data-flyout-section])::before,
 .home-navigation:not([data-flyout-section]) :is(.home-navigation-curtain, .home-navigation-flyout) { transition: none; }
@@ -390,12 +447,46 @@ body .landing-page.landing-page--navigation {
   cursor: pointer;
 }
 .home-navigation-submenu .home-navigation-card:is(:hover, :focus-visible) { background: var(--muted); }
-.home-navigation-submenu .landing-card-icon { display: none; }
-.home-navigation-submenu .landing-card-name {
+.home-navigation-drawer .home-navigation-submenu .landing-card-icon { display: none; }
+.home-navigation-drawer .home-navigation-submenu .landing-card-name {
   margin: 0;
   font-family: var(--font-sans);
   font-size: 14px;
+  font-weight: 400;
   line-height: 1.45;
+}
+.home-navigation-submenu-links > .home-navigation-secondary {
+  grid-column: 1 / -1;
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.home-navigation-submenu .home-navigation-secondary-label {
+  padding: 4px 10px 2px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+.home-navigation-submenu .home-navigation-secondary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 8px;
+}
+@media (min-width: 480px) {
+  .home-navigation-submenu .home-navigation-secondary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.home-navigation-submenu .home-navigation-card--secondary {
+  min-height: 40px;
+  color: var(--foreground);
+}
+.home-navigation-submenu .home-navigation-card--secondary:is(:hover, :focus-visible) {
+  color: var(--foreground);
+}
+.home-navigation-submenu .home-navigation-card--secondary .landing-card-name {
+  font-size: 14px;
 }
 .home-navigation-drawer-actions { margin-top: auto; padding-block-start: 16px; }
 .home-navigation-drawer .home-navigation-drawer-actions .landing-auth {

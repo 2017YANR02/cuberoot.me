@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PRIMARY_CARDS, SEARCH_CARDS, SECTIONS, applyLandingCardOrder, isLandingSearchCardVisible } from '@/lib/landing-sections';
-import { CREATOR_PROFILE } from '@/lib/creator-profile';
+import { FOOTER_ENTRIES, PRIMARY_CARDS, SEARCH_CARDS, SECTIONS, applyLandingCardOrder, isLandingSearchCardVisible } from '@/lib/landing-sections';
 import { applyHomeSectionOrder } from '@/lib/home-section-order';
 
 describe('homepage card order', () => {
@@ -13,10 +12,11 @@ describe('homepage card order', () => {
 
   it('migrates only the exact previous saved section order and preserves new manual choices', () => {
     const cards = SECTIONS.find(section => section.id === 'tool')!.cards;
-    expect(cards.find(card => card.id === 'online-competitions')?.href).toBe('/competitions');
+    const compCards = SECTIONS.find(section => section.id === 'comp')!.cards;
+    expect(compCards.find(card => card.id === 'online-competitions')?.href).toBe('/competitions');
     const previous = ['contests', 'online-competitions', 'comp-sim', 'frame-count', 'solver', 'mosaic', 'space', 'paper-odyssey', 'paint', 'icon', 'timezone', 'calendar'];
     const ranked = applyHomeSectionOrder('tool', cards, previous);
-    expect(ranked.slice(0, 4).map(card => card.id)).toEqual(['contests', 'calendar', 'mosaic', 'solver']);
+    expect(ranked.slice(0, 4).map(card => card.id)).toEqual(['calendar', 'mosaic', 'solver', 'space']);
     expect(new Set(ranked.map(card => card.id))).toEqual(new Set(cards.map(card => card.id)));
     const manual = ['timezone', ...previous.filter(id => id !== 'timezone')];
     expect(applyHomeSectionOrder('tool', cards, manual)[0]?.id).toBe('timezone');
@@ -35,26 +35,91 @@ describe('homepage card order', () => {
 
   it('applies saved known ids once and appends new cards in source order', () => {
     const cards = SECTIONS.find(({ id }) => id === 'tool')!.cards;
-    const ordered = applyLandingCardOrder(cards, ['timezone', 'missing', 'timezone', 'contests']);
+    const ordered = applyLandingCardOrder(cards, ['timezone', 'missing', 'timezone', 'mosaic']);
 
     expect(ordered.map(({ id }) => id)).toEqual([
       'timezone',
-      'contests',
-      ...cards.map(({ id }) => id).filter((id) => id !== 'timezone' && id !== 'contests'),
+      'mosaic',
+      ...cards.map(({ id }) => id).filter((id) => id !== 'timezone' && id !== 'mosaic'),
     ]);
   });
 
-  it('groups competition tools first and keeps simulation in training', () => {
+  it('organizes five navigation sections with primary and secondary tiers', () => {
+    expect(SECTIONS.map(({ id }) => id)).toEqual(['train', 'comp', 'tool', 'learn', 'other']);
+    const compCards = SECTIONS.find(({ id }) => id === 'comp')?.cards;
     const toolCards = SECTIONS.find(({ id }) => id === 'tool')?.cards;
+    const learnCards = SECTIONS.find(({ id }) => id === 'learn')?.cards;
     const trainingCards = SECTIONS.find(({ id }) => id === 'train')?.cards;
 
     expect(PRIMARY_CARDS.some(({ id }) => id === 'comp-sim')).toBe(false);
-    expect(toolCards?.slice(0, 3).map(({ id }) => id)).toEqual(['contests', 'online-competitions', 'draw']);
-    expect(toolCards?.some(({ id }) => id === 'comp-sim')).toBe(false);
-    expect(trainingCards?.[0]).toEqual(expect.objectContaining({ id: 'comp-sim', href: '/comp-sim' }));
+    expect(compCards?.filter((card) => !card.secondary).map(({ id }) => id)).toEqual([
+      'online-competitions',
+      'contests',
+      'wb',
+    ]);
+    expect(compCards?.filter((card) => card.secondary).map(({ id }) => id)).toEqual([
+      'prediction',
+    ]);
+    expect(toolCards?.filter((card) => !card.secondary).map(({ id }) => id)).toEqual([
+      'frame-count',
+      'puzzle-solver',
+      'calc',
+      'space',
+    ]);
+    expect(toolCards?.filter((card) => card.secondaryGroup === 'creative').map(({ id }) => id)).toEqual([
+      'mosaic',
+      'lettering',
+      'pattern',
+      'draw',
+    ]);
+    expect(toolCards?.filter((card) => card.secondaryGroup === 'general').map(({ id }) => id)).toEqual([
+      'solver',
+      'paint',
+      'documents',
+      'meet',
+      'drive',
+      'timezone',
+      'icon',
+      'calendar',
+    ]);
+    expect(learnCards?.filter((card) => !card.secondary).map(({ id }) => id)).toEqual([
+      'regulation',
+      'math-hub',
+      'cube-history',
+      'notation',
+    ]);
+    expect(learnCards?.filter((card) => card.secondaryGroup === 'guides').map(({ id }) => id)).toEqual([
+      'wiki',
+      'quiz',
+      'why-cube',
+    ]);
+    expect(learnCards?.filter((card) => card.secondaryGroup === 'courses').map(({ id }) => id)).toEqual([
+      'platform',
+      'teaching-management',
+      'learning-center',
+      'teachers',
+    ]);
+    expect(trainingCards?.filter((card) => !card.secondary).map(({ id }) => id)).toEqual([
+      'alg-training',
+      'cross-training',
+      'recognize',
+      'predict',
+      'comp-sim',
+      'lsll-training',
+      'time-attack',
+      'bld-training',
+      'memo',
+      'roux-training',
+    ]);
+    expect(trainingCards?.filter((card) => card.secondary).map(({ id }) => id)).toEqual([
+      'color-test',
+      'blddb',
+      'trainer',
+      'cstimer',
+    ]);
   });
 
-  it('links the learning section to the complete notation guide', () => {
+  it('links the knowledge section to the complete notation guide', () => {
     const learnCards = SECTIONS.find(({ id }) => id === 'learn')?.cards;
 
     expect(learnCards).toContainEqual(expect.objectContaining({
@@ -64,33 +129,15 @@ describe('homepage card order', () => {
     }));
   });
 
-  it('links the homepage to the contact page', () => {
+  it('moves contact to the footer and keeps community focused without About duplicates', () => {
     const otherCards = SECTIONS.find(({ id }) => id === 'other')?.cards;
 
-    expect(otherCards).toContainEqual(expect.objectContaining({
+    expect(FOOTER_ENTRIES).toContainEqual(expect.objectContaining({
       id: 'contact',
       href: '/contact',
       internal: true,
     }));
-  });
-
-  it('links the homepage to the music player', () => {
-    const otherCards = SECTIONS.find(({ id }) => id === 'other')?.cards;
-
-    expect(otherCards).toContainEqual(expect.objectContaining({
-      id: 'music',
-      href: '/music',
-      internal: true,
-    }));
-  });
-
-  it('links the homepage directly to the creator profile', () => {
-    const otherCards = SECTIONS.find(({ id }) => id === 'other')?.cards;
-
-    expect(otherCards).toContainEqual(expect.objectContaining({
-      id: 'creator',
-      href: CREATOR_PROFILE.href,
-      internal: true,
-    }));
+    expect(otherCards?.map(({ id }) => id)).toEqual(expect.arrayContaining(['forum', 'site', 'dev', 'feedback', 'music', 'blog']));
+    expect(otherCards?.some(({ id }) => ['achievements', 'creator', 'contact'].includes(id))).toBe(false);
   });
 });
