@@ -97,7 +97,8 @@ import { parseHTML } from 'linkedom';
 import { z } from 'zod';
 import { interpretPersonalSeason, personalSeasonRequest, personalSeasonAnswer, toolCallSchema, runDataTool, glossaryDefinitionExcerpt, glossaryItemPreview, glossaryFieldAnswer, glossaryNameOnlyAnswer, assistantGlossaryHeadingTerm, completeGlossaryExpansionCitations, glossaryDefinitionScopeViolation, type AssistantToolCall, type ToolResult } from './site_assistant_tools.js';
 import { egMethodDefinition, explicitAlgorithmDisplay, algorithmDisplaySummary, algorithmTopicRequest, algorithmTopicDefinition, algorithmOverviewSets, algorithmOverviewCards, pllRecognition } from './site_assistant_algorithms.js';
-import { isBigCubeParity, excludesFormulaCards, requestedAlgorithmDisplay, resolveAssistantAlgorithmRequest } from './site_assistant_algorithm_request.js';
+import { formulaGuidance } from './site_assistant_formula_guidance.js';
+import { displayed, isBigCubeParity, excludesFormulaCards, requestedAlgorithmDisplay, resolveAssistantAlgorithmRequest } from './site_assistant_algorithm_request.js';
 import { cubePhotoImages, requiresCubePhotoEvidence, runCubePhotoTool } from './site_assistant_cube_photo.js';
 import { WCA_FAQ, firstCompetitionGuide, couldBeWcaFaq, readWcaFaq, matchedWcaFaq, organizerQuestion, organizerFaqUrl, organizerFaqAnswer, ukGuideIndex, ukGuideQuestion, ukGuideArticle, ukGuideAnswer } from './site_assistant_wca_faq.js';
 import { fullCubeHandoff } from './site_assistant_full_cube.js';
@@ -823,6 +824,10 @@ export async function answerSiteQuestion(
       });
       if (trip) return withContext(trip);
     }
+    if(lang==='zh' && ['auto','navigation','pages','algorithms'].includes(requestedEvidence)){
+      const guidance=await formulaGuidance(question,history,boundedScheduleRead).catch(()=>{signal.throwIfAborted();return undefined;});
+      if(guidance)return withContext(guidance);
+    }
     if(!presentation.sentences && requestedEvidence!=='statistics_metadata'){
       if(!config && /^(?:你是(?:什么|哪个)模型|你用的是什么模型|what model are you)[?？。!！]*$/i.test(question.trim())){
         return withContext({answer:{zh:'我是 CubeRoot 助手。这条回复没有调用模型，你可以在输入框旁查看所选模型。',en:'I’m the CubeRoot assistant. This reply did not call a model. Check the model selector beside the message box.'}[lang],sources:[]});
@@ -1132,6 +1137,19 @@ export async function answerSiteQuestion(
     return ranked.sort((a,b)=>(a.worldRank ?? Infinity)-(b.worldRank ?? Infinity));
   };
   if(lang==='zh' && !skipDirectAnswers && !hasImages && !presentationInstruction){
+    const variantName=/^(?:其中|这里面|这几条里)([\p{Script=Han}]{2,4})(?:用|做)的(?:是)?哪(?:个|一?[条种套个])(?:手顺|公式)?[？?。]?$/u.exec(question.trim())?.[1];
+    if(variantName && displayed(history.slice(-5))?.groups.some(group=>group.set==='pll')){
+      const people=await lookupPeople(variantName,true).catch(()=>{signal.throwIfAborted();return [];});
+      if(people.length){
+        const found=await runDataTool({tool:'find_person',query:variantName},lang,read,async()=>people);
+        const choice=clarifyCompetitor(found,variantName,question,lang);
+        if(choice)return withContext(choice,true);
+        if(people.length===1){
+          const answer=await formulaGuidance(question.replace(variantName,people[0].wcaId),history,boundedScheduleRead).catch(()=>{signal.throwIfAborted();return undefined;});
+          if(answer)return withContext(answer);
+        }
+      }
+    }
     const previousQuestion=history.at(-2)?.content ?? '';
     const lastReply=history.at(-1)?.content ?? '';
     const suppliedId=/^(?:选手(?:的)?\s*)?(?:WCA\s*ID\s*(?:是|为|[:：])?\s*)?(\d{4}[A-Z]{4}\d{2})[。.]?$/i.exec(question.trim());
