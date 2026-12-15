@@ -1,7 +1,7 @@
 import { ColorCode, ColorName } from './../colors.ts'
 import { FaceletToFace, FaceletDefinition, FaceletToColor } from './../constants.ts'
-import { CubeGeometry, FaceStickers, FaceRotations, rotateFaces } from './geometry.ts'
-import { Vec3, transScale, scale, translate, radians2Degrees } from '../math.ts'
+import { CubeGeometry, FaceStickers, FaceRotations, makeCubeGeometry, makeStickerPosition, rotateFaces } from './geometry.ts'
+import { Axis, Vec3, transScale, scale, translate, radians2Degrees } from '../math.ts'
 import { Face, AllFaces } from './constants.ts'
 import { ResolvedCubeOptions } from './options.ts'
 import {
@@ -66,6 +66,11 @@ export function renderCubeSVG(geometry: CubeGeometry, options: ResolvedCubeOptio
 
   parts.push(renderBackground(options))
 
+  if (options.layerTurn?.degrees && options.cubeSize === 3 && options.view !== 'plan' && options.cubeOpacity === 100) {
+    parts.push(renderLayerTurn(geometry, options, faceRotations, options.layerTurn), '</svg>')
+    return parts.join('')
+  }
+
   // Render hidden faces if cube color has transparency
   const highlightedHiddenStickers: string[] = []
   if (options.cubeOpacity < 100) {
@@ -120,6 +125,55 @@ export function renderCubeSVG(geometry: CubeGeometry, options: ResolvedCubeOptio
 
   parts.push(`</svg>`)
   return parts.join('')
+}
+
+// The cut plane at one boundary of the layer, built from opposite face edges.
+function layerWall(g: CubeGeometry, axis: Axis, edge: number): FaceStickers {
+  switch (axis) {
+    case Axis.X:
+      return [[g[Face.U][edge][0], g[Face.U][edge][3]], [g[Face.D][edge][3], g[Face.D][edge][0]]]
+    case Axis.Y:
+      return [[g[Face.F][0][edge], g[Face.F][3][edge]], [g[Face.B][3][edge], g[Face.B][0][edge]]]
+    case Axis.Z:
+      return [[g[Face.U][0][3 - edge], g[Face.U][3][3 - edge]], [g[Face.D][0][edge], g[Face.D][3][edge]]]
+  }
+}
+
+// Draw solid layers back to front. Only the moving layer gets an extra
+// rotation, before the camera transform. Each cut wall occludes the next layer.
+function renderLayerTurn(
+  outer: CubeGeometry, options: ResolvedCubeOptions, normals: FaceRotations,
+  { axis, layer, degrees }: NonNullable<ResolvedCubeOptions['layerTurn']>
+): string {
+  const rotations: [Axis, number][] = [[axis, degrees], ...options.viewportRotations]
+  const moving = makeCubeGeometry({ ...options, viewportRotations: rotations })
+  const movingNormals = rotateFaces(defaultFaceRotations, rotations)
+  const positive = [Face.R, Face.D, Face.B][axis]
+  const negative = [Face.L, Face.U, Face.F][axis]
+  const nearPositive = normals[positive][2] < 0
+  const side = nearPositive ? positive : negative
+  const shell = { ...options, outlineWidth: 1 }
+  const order = nearPositive ? [0, 1, 2] : [2, 1, 0]
+  return order.map((slice, index) => {
+    const geometry = slice === layer ? moving : outer
+    const edge = nearPositive ? slice + 1 : slice
+    const outlines = [renderCubeOutline(layerWall(geometry, axis, edge), shell)]
+    const stickers: string[] = []
+    for (const face of AllFaces) {
+      if (face === positive || face === negative || !faceVisible(face, slice === layer ? movingNormals : normals)) continue
+      // Recover the strip's local orientation from the same face mapping as the projection.
+      const origin = makeStickerPosition(face, 3, 0, 0)[axis]
+      const column = makeStickerPosition(face, 3, 3, 0)[axis] !== origin
+      const start = origin === 0 ? slice : 2 - slice
+      const grid = geometry[face]
+      const line = (n: number) => column ? [grid[n][0], grid[n][3]] : [grid[0][n], grid[3][n]]
+      outlines.push(renderCubeOutline([line(start), line(start + 1)], shell))
+      const visible = Array.from({ length: 9 }, (_, i) => (column ? i % 3 : Math.floor(i / 3)) === start)
+      stickers.push(renderFaceStickers(face, grid, options, visible))
+    }
+    if (index === 2 && faceVisible(side, normals)) stickers.push(renderFaceStickers(side, geometry[side], options))
+    return wrapCubeOutlineGroup(outlines.join(''), options, 0.025) + stickers.join('')
+  }).join('')
 }
 
 interface FlatSticker {
@@ -324,9 +378,9 @@ function faceVisible(face: Face, rotations: FaceRotations) {
   return rotations[face][2] < -0.105
 }
 
-function wrapCubeOutlineGroup(inner: string, options: ResolvedCubeOptions): string {
+function wrapCubeOutlineGroup(inner: string, options: ResolvedCubeOptions, strokeWidth = 0.1): string {
   return (
-    `<g opacity="${attr(options.cubeOpacity / 100)}" stroke-width="0.1" stroke-linejoin="round">` +
+    `<g opacity="${attr(options.cubeOpacity / 100)}" stroke-width="${attr(strokeWidth)}" stroke-linejoin="round">` +
     inner +
     `</g>`
   )
@@ -369,7 +423,7 @@ function renderFaceStickers(
   face: Face,
   stickers: FaceStickers,
   options: ResolvedCubeOptions,
-  /** Plan-view U-face rule: per row-major position, false = omit the polygon. */
+  /** Per row-major position, false = omit the polygon. */
   visible?: boolean[]
 ): string {
   const cubeSize = stickers.length - 1
