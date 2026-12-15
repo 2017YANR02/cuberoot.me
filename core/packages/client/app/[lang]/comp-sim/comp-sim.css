@@ -67,7 +67,7 @@
   margin-top: 6px;
 }
 .practice-page
-  :where(.practice-primary, .practice-secondary, .practice-history-button, .practice-events button) {
+  :where(.practice-primary, .practice-secondary, .practice-history-button, .practice-event) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -94,14 +94,17 @@
   font-size: 14px;
   background: var(--muted);
 }
-.practice-page button:disabled {
+.practice-page
+  :is(.practice-primary, .practice-secondary, .practice-history-button, .practice-event, .practice-score, .course-quiet-action):disabled {
   cursor: default;
   opacity: 0.45;
 }
-.practice-page :is(.practice-secondary, .practice-history-button, .practice-events button):hover {
+.practice-page :is(.practice-secondary, .practice-history-button, .practice-event):hover {
   background: color-mix(in srgb, var(--foreground) 9%, transparent);
 }
-.practice-page :is(button, input, select, textarea):focus-visible {
+.practice-page
+  :is(.practice-primary, .practice-secondary, .practice-history-button, .practice-event, .practice-score,
+      .course-quiet-action, .practice-input, .practice-select, .practice-textarea):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
@@ -127,18 +130,18 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
 }
-.practice-page .practice-events button {
+.practice-page .practice-event {
   flex-direction: column;
   padding: 12px 2px;
   font-size: 13px;
   color: var(--muted-foreground);
 }
-.practice-events button .cubing-icon {
+.practice-event .cubing-icon {
   width: 30px;
   height: 30px;
   font-size: 30px;
 }
-.practice-page .practice-events button[aria-pressed='true'] {
+.practice-page .practice-event[aria-pressed='true'] {
   color: var(--accent);
   background: var(--accent-soft);
 }
@@ -186,10 +189,6 @@
 .practice-row .practice-input {
   width: min(36vw, 168px);
   padding-right: 34px;
-}
-.practice-input-wrap > button {
-  position: absolute;
-  right: 6px;
 }
 .practice-page .practice-start {
   width: 100%;
@@ -243,13 +242,13 @@
   margin: auto;
   gap: 10px;
 }
-.practice-entry input {
+.practice-entry .practice-input {
   width: 100%;
   text-align: center;
   font-size: 36px;
   font-weight: 600;
 }
-.practice-entry textarea {
+.practice-entry .practice-textarea {
   resize: vertical;
 }
 .practice-metrics {
@@ -321,11 +320,11 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 3px;
   }
-  .practice-page .practice-events button {
+  .practice-page .practice-event {
     font-size: 12px;
     padding: 8px 1px;
   }
-  .practice-events button .cubing-icon {
+  .practice-event .cubing-icon {
     width: 25px;
     height: 25px;
   }
@@ -339,7 +338,7 @@
     padding-inline: 0;
     gap: 8px;
   }
-  .practice-actions button {
+  .practice-actions > :is(.practice-primary, .practice-secondary) {
     flex: auto;
   }
 }
@@ -398,7 +397,7 @@
   font-size: 13px;
   color: var(--muted-foreground);
 }
-.practice-round .stage-test-scores button {
+.practice-round .stage-test-scores .practice-score {
   cursor: pointer;
   border: 0;
   background: transparent;
@@ -406,7 +405,7 @@
   font: inherit;
   padding: 0;
 }
-.practice-round .stage-test-scores button:hover {
+.practice-round .stage-test-scores .practice-score:hover {
   color: var(--accent);
 }
 .practice-round .practice-alert {

@@ -356,13 +356,16 @@ function JourneyTimes({ trip }: { trip: CompetitionTripTrain | TripFlight }) {
 function FlightOptions({ trip, auto }: { trip: CompetitionTrip; auto: boolean }) {
   const t = useT();
   const lang = useLang();
-  const [leg, setLeg] = useState<FlightLeg | undefined>(() => {
-    if (!auto) return;
-    const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-    if (trip.startDate > today) return 'previous';
-    if (trip.startDate === today && (!trip.schedule || Date.parse(trip.schedule.arriveBy.replace(' ', 'T') + ':00+08:00') > Date.now())) return 'same';
-    return 'return';
-  });
+  const [leg, setLeg] = useState<FlightLeg>();
+  const arriveBy = trip.schedule?.arriveBy;
+  useEffect(() => {
+    if (!auto || leg) return;
+    const timestamp = Date.now();
+    const today = new Date(timestamp + 8 * 3600000).toISOString().slice(0, 10);
+    if (trip.startDate > today) setLeg('previous');
+    else if (trip.startDate === today && (!arriveBy || Date.parse(arriveBy.replace(' ', 'T') + ':00+08:00') > timestamp)) setLeg('same');
+    else setLeg('return');
+  }, [auto, leg, trip.startDate, arriveBy]);
   const [tables, setTables] = useState<Partial<Record<FlightLeg, FlightTimetable | { error: string }>>>({});
   const [picked, setPicked] = useState('');
   const [open, setOpen] = useState(false);
@@ -410,7 +413,7 @@ function FlightOptions({ trip, auto }: { trip: CompetitionTrip; auto: boolean })
           { value: 'return', label: t('返程', 'Return') },
         ]}/>
     </div>
-    {leg && !result && <FlightSkeleton label={t('正在查询航班时刻', 'Checking flights')}/>}
+    {(auto || leg) && !result && <FlightSkeleton label={t('正在查询航班时刻', 'Checking flights')}/>}
     {leg && result && 'error' in result && <div className="ct-status ct-flight-slot ct-flight-empty">
       <p className="ct-note" role="status">{result.error === 'unsupported_airport'
         ? t('暂未匹配到这条路线的机场。', 'No matching airports for this route.')
