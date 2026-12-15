@@ -71,7 +71,8 @@ function write(value: IdentityChoice): void {
   cachedRaw = raw; cached = value; emit();
 }
 
-export async function rememberIdentityChoice(error: AccountChoiceRequired, returnPath: string): Promise<void> {
+export async function rememberIdentityChoice(error: AccountChoiceRequired, returnPath: string, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
   const expectedRevision = choiceRevision;
   const existing = getIdentityChoice();
   if (existing) {
@@ -80,10 +81,14 @@ export async function rememberIdentityChoice(error: AccountChoiceRequired, retur
     write({ ...existing, otherIdentityRejected: true });
     return;
   }
-  const response = await fetch('/api/identity-choice', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+  const deadline = AbortSignal.timeout(12_000);
+  const response = await fetch('/api/identity-choice', {
+    signal: signal && AbortSignal.any ? AbortSignal.any([signal, deadline]) : deadline,
+    method: 'POST', credentials: 'same-origin', cache: 'no-store',
     headers: { 'Content-Type': 'application/json', ...embeddedSessionHeader() },
     body: JSON.stringify({ operation: 'store', ticket: error.pending.ticket, expiresInSeconds: error.pending.expiresInSeconds }) });
   const stored = await response.json() as { handle?: unknown };
+  signal?.throwIfAborted();
   if (!response.ok || typeof stored.handle !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(stored.handle)) throw new Error('Could not save account choice');
   if (expectedRevision !== choiceRevision) throw new DOMException('Account choice canceled', 'AbortError');
   const current = getIdentityChoice();

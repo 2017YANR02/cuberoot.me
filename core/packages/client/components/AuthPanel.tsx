@@ -104,9 +104,9 @@ const webCredentialPort: CredentialFormPort = {
     return loginPassword(login, password, signal);
   },
   applySession: (token, user, signal) => applySession(token, user, () => !signal.aborted),
-  async handleChoice(error) {
+  async handleChoice(error, signal) {
     if (!(error instanceof AccountChoiceRequired)) return false;
-    await rememberIdentityChoice(error, window.location.href);
+    await rememberIdentityChoice(error, window.location.href, signal);
     return true;
   },
   manage: {
@@ -273,7 +273,9 @@ export function IdentityChoicePanel({ pending, firstPartyOnly = false, onDone, o
       if (action === 'link' && (getAuthUser()?.uid !== expectedUid || result.user.uid !== expectedUid)) {
         throw new Error(t('当前账号已更改，请重新确认。', 'Your account changed. Confirm the account again.'));
       }
-      if (!(await applySession(result.token, result.user))) throw new Error(t('无法保存登录状态，请检查浏览器存储后重试。', 'Could not save your session. Check browser storage and retry.'));
+      const isCurrent = () => !controller.signal.aborted && getIdentityChoice()?.ticket === pending.ticket;
+      if (!(await applySession(result.token, result.user, isCurrent))) throw new Error(t('无法保存登录状态，请检查浏览器存储后重试。', 'Could not save your session. Check browser storage and retry.'));
+      if (!isCurrent()) return;
       clearIdentityChoice(pending.ticket);
       onDone({ isNew: result.isNew, hasWca: !!result.user.wcaId }, pending.returnPath);
     } catch (cause) {
@@ -333,7 +335,6 @@ function LoginFormFields({
       setRecovering(false);
     }
   };
-  const loginWithWca = authActions.loginWithWca;
   const refresh = authActions.refresh;
   // 服务端已配置的登录方式:未配的(email/sms env 缺、google/三方没配)对应入口隐藏,配好 env 一
   // reload 即自动亮。拿不到默认全开 email/phone/wca(退化成旧行为),google/三方拿不到凭据不乐观开。
@@ -344,30 +345,35 @@ function LoginFormFields({
 
   const [gBusy, setGBusy] = useState(false);
   const [gError, setGError] = useState<string | null>(null);
-  const googleMounted = useRef(false);
-  useEffect(() => { googleMounted.current = true; return () => { googleMounted.current = false; }; }, []);
+  const googleRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => { googleRequest.current?.abort(); }, []);
   const handleGoogleLogin = async () => {
     const { googleClientId: clientId, googleRelayUrl: relayUrl } = avail;
-    if (!clientId || !relayUrl) return;
+    if (!clientId || !relayUrl || googleRequest.current) return;
+    const controller = new AbortController();
+    googleRequest.current = controller;
+    const isCurrent = () => !controller.signal.aborted;
     setGError(null);
     setGBusy(true);
     try {
       const assertion = await requestGoogleAssertion(clientId, relayUrl);
-      if (!googleMounted.current) return;
-      const r = await loginGoogle(assertion);
-      if (!googleMounted.current) return;
-      if (!(await applySession(r.token, r.user))) throw new Error('session storage failed');
+      if (!isCurrent()) return;
+      const r = await loginGoogle(assertion, controller.signal);
+      if (!isCurrent()) return;
+      if (!(await applySession(r.token, r.user, isCurrent))) throw new Error('session storage failed');
+      if (!isCurrent()) return;
       onDone({ isNew: r.isNew, hasWca: !!r.user.wcaId });
     } catch (e) {
-      if (!googleMounted.current) return;
+      if (!isCurrent()) return;
       if (e instanceof AccountChoiceRequired) {
-        try { await rememberIdentityChoice(e, window.location.href); }
+        try { await rememberIdentityChoice(e, window.location.href, controller.signal); }
         catch (storageError) { setGError(authErrorText(String(storageError), t)); }
         return;
       }
       setGError(authErrorText(e instanceof Error ? e.message : String(e), t));
     } finally {
-      setGBusy(false);
+      googleRequest.current = null;
+      if (isCurrent()) setGBusy(false);
     }
   };
 
@@ -431,7 +437,11 @@ function LoginFormFields({
       {hasSso && (
         <div className="auth-sso-list">
           {avail.wca && (
-            <SsoButton icon={<providerGlyphs.wca size={ICON} />} label={t('用 WCA 登录', 'Continue with WCA')} mobileAuthProvider="wca" onClick={() => loginWithWca()} />
+            <SsoButton icon={<providerGlyphs.wca size={ICON} />} label={t('用 WCA 登录', 'Continue with WCA')} mobileAuthProvider="wca" onClick={() => {
+              // A previous binding attempt may have ended with browser Back.
+              try { sessionStorage.removeItem('wca_oauth_intent'); authActions.loginWithWca(); }
+              catch { setSocialError(authErrorText('session storage failed', t)); }
+            }} />
           )}
           {googleOn && (
             <SsoButton icon={<providerGlyphs.google size={ICON} />} busy={gBusy} label={t('用 Google 登录', 'Continue with Google')} mobileAuthProvider="google" onClick={() => void handleGoogleLogin()} />
@@ -452,9 +462,11 @@ function LoginFormFields({
  * 让 callback 页走 link 分支(加身份)而不是 login 分支(另建账号)。
  * returnTo:授权完成后落到哪。新人引导用它把人直接送回 ?next= 的来处,不在账号页多停一站。
  */
-function startWcaLink(loginWithWca: (returnTo?: string) => void, returnTo?: string): void {
-  try { sessionStorage.setItem('wca_oauth_intent', 'link'); } catch { /* 隐私模式忽略 */ }
-  loginWithWca(returnTo);
+function startWcaLink(onStorageError: () => void, returnTo?: string): void {
+  try {
+    sessionStorage.setItem('wca_oauth_intent', 'link');
+    authActions.loginWithWca(returnTo);
+  } catch { onStorageError(); }
 }
 
 /**
@@ -468,7 +480,7 @@ function startWcaLink(loginWithWca: (returnTo?: string) => void, returnTo?: stri
 export function WcaLinkPrompt({ returnTo, onSkip }: { returnTo?: string | null; onSkip: () => void }) {
   const lang = useLang();
   const t = (zh: string, en: string) => (lang === 'zh' ? zh : en);
-  const loginWithWca = authActions.loginWithWca;
+  const [storageError, setStorageError] = useState(false);
   return (
     <>
       <h2 className="auth-title">{t('您是否参加过 WCA 比赛？', 'Have you competed in a WCA competition?')}</h2>
@@ -482,9 +494,10 @@ export function WcaLinkPrompt({ returnTo, onSkip }: { returnTo?: string | null; 
           <SsoButton
             icon={<providerGlyphs.wca size={ICON} />}
             label={t('有,绑定我的 WCA 账号', 'Yes, link my WCA account')}
-            onClick={() => startWcaLink(loginWithWca, returnTo ?? undefined)}
+            onClick={() => startWcaLink(() => setStorageError(true), returnTo ?? undefined)}
           />
         </div>
+        {storageError && <p role="alert" className="auth-error">{authErrorText('session storage failed', t)}</p>}
         <button type="button" className="auth-textbtn" onClick={onSkip}>
           {t('我还没有 WCA ID', "I don't have one yet")}
         </button>
@@ -554,7 +567,6 @@ function AccountSecurity({ expectedAppleUid, miniProgramLogin = false }: { expec
   const currentUid = useAuthUser()?.uid;
   const appleAccountMismatch = expectedAppleUid !== undefined && (!expectedAppleUid || currentUid !== expectedAppleUid);
   const t = (zh: string, en: string) => (lang === 'zh' ? zh : en);
-  const loginWithWca = authActions.loginWithWca;
   const [identities, setIdentities] = useState<Identity[] | null>(null);
   const [identityLoadFailed, setIdentityLoadFailed] = useState(false);
   const identityRequest = useRef(0);
@@ -647,7 +659,7 @@ function AccountSecurity({ expectedAppleUid, miniProgramLogin = false }: { expec
   };
 
   // 绑完回本页(账号设置就是来处),故不传 returnTo。
-  const linkWcaStart = () => startWcaLink(loginWithWca);
+  const linkWcaStart = () => startWcaLink(() => setError(authErrorText('session storage failed', t)));
 
   const linkGoogleStart = async () => {
     const { googleClientId: clientId, googleRelayUrl: relayUrl } = avail;

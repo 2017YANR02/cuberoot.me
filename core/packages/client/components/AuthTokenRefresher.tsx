@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Megaphone, Sparkles, UserCog, Laptop, Globe, Drama, Wrench, X } from '@app-foundation/icons/lucide';
-import { ensureFreshToken, refreshSessionUser, canTestRoles, getRolePreview, startRolePreview, endRolePreview, useAuthUser, hasAdminAccess, type TestRole } from '@/lib/auth-store';
+import { ensureFreshToken, canTestRoles, getRolePreview, startRolePreview, endRolePreview, useAuthUser, hasAdminAccess, type TestRole } from '@/lib/auth-store';
 import AppLink from './AppLink';
 import { openPageNoticeEditor, pageKeyFromPathname } from '@/lib/page-notices-api';
 import { useLiveUrlSuffix } from '@/hooks/useLiveUrlSuffix';
@@ -22,7 +22,8 @@ import './glass-material.css';
  * Global session refresh and the superadmin's current-tab role-test controls.
  */
 export default function AuthTokenRefresher() {
-  useEffect(() => { void ensureFreshToken().then(refreshSessionUser); }, []);
+  // The restore already publishes the canonical user (including role changes).
+  useEffect(() => { void ensureFreshToken(); }, []);
   return null;
 }
 

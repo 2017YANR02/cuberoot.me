@@ -82,8 +82,13 @@ export default function SocialCallbackPage() {
     } catch (e) {
       if (!mounted.current || signal.aborted) return;
       if (e instanceof AccountChoiceRequired) {
-        try { await rememberIdentityChoice(e, target); router.replace(identityChoiceEntryPath()); }
-        catch { setErrorMsg(tr({ zh: '无法保存登录步骤，请允许浏览器使用存储后重试。', en: 'Could not save the sign-in step. Allow browser storage and retry.' })); }
+        try {
+          await rememberIdentityChoice(e, target, signal);
+          if (mounted.current && !signal.aborted) router.replace(identityChoiceEntryPath());
+        } catch {
+          if (!mounted.current || signal.aborted) return;
+          setErrorMsg(tr({ zh: '无法保存登录步骤，请允许浏览器使用存储后重试。', en: 'Could not save the sign-in step. Allow browser storage and retry.' }));
+        }
         return;
       }
       setErrorMsg(e instanceof Error ? e.message : tr({ zh: '登录失败,请重试', en: 'Login failed, please retry' }));

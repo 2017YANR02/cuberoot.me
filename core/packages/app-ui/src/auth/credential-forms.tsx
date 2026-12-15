@@ -22,7 +22,7 @@ export interface CredentialFormPort {
   passwordLoginEmail?(): Promise<string | undefined>;
   rememberPassword?(username: string, password: string): void;
   apiSetPassword(password: string, currentPassword?: string): Promise<unknown>;
-  handleChoice(error: unknown): Promise<boolean>;
+  handleChoice(error: unknown, signal: AbortSignal): Promise<boolean>;
   manage?: {
     send(channel: Channel, target: string): Promise<unknown>;
     verify(channel: Channel, mode: 'link' | 'replace', target: string, code: string): Promise<unknown>;
@@ -179,7 +179,7 @@ export function CodeFlow({ channel, mode, onDone, identifier }: {
     } catch (e) {
       if (controller.signal.aborted) return;
       if (mode === 'login') {
-        try { if (await port.handleChoice(e)) return; }
+        try { if (await port.handleChoice(e, controller.signal)) return; }
         catch (storageError) { setError(authErrorText(String(storageError), t)); return; }
       }
       setError(authErrorText(e instanceof Error ? e.message : String(e), t));
@@ -201,6 +201,7 @@ export function CodeFlow({ channel, mode, onDone, identifier }: {
       className="auth-input"
       type={channel === 'email' ? 'email' : 'tel'}
       value={target}
+      readOnly={busy}
       autoComplete={channel === 'email' ? 'email' : 'tel-national'}
       inputMode={channel === 'email' ? 'email' : 'tel'}
       autoCapitalize="none"
@@ -301,7 +302,7 @@ function EmailCodeFlow({ email, setEmail, onDone, toPassword, reset, alternative
     } catch (e) {
       if (controller.signal.aborted) return;
       if (!reset) {
-        try { if (await port.handleChoice(e)) return; }
+        try { if (await port.handleChoice(e, controller.signal)) return; }
         catch (storageError) { setError(authErrorText(String(storageError), t)); return; }
       }
       setError(authErrorText(e instanceof Error ? e.message : String(e), t));
@@ -350,6 +351,7 @@ function EmailCodeFlow({ email, setEmail, onDone, toPassword, reset, alternative
           type="email"
           style={{ minWidth: 0 }}
           value={email}
+          readOnly={busy}
           autoFocus={autoFocus}
           autoComplete="email"
           inputMode="email"

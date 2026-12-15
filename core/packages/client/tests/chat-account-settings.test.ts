@@ -13,7 +13,7 @@ vi.mock('@/components/HomeLink', () => ({ default: ({ children }: { children: Re
 vi.mock('@/components/BackHome', () => ({ default: () => null }));
 vi.mock('@/components/StartupStatus', () => ({ ClientLoadStatus: () => null }));
 vi.mock('@/components/AppearanceToggle', () => ({ default: ({ section }: { section: string }) => createElement('div', { 'data-general': true, 'data-section': section }, '外观') }));
-vi.mock('next/dynamic', () => ({ default: () => AccountFixture }));
+vi.mock('@/components/account/AccountSettings', () => ({ default: AccountFixture }));
 function AccountFixture({ embedded }: { embedded: boolean }) {
   useEffect(() => { mocks.mounted(); return () => { mocks.unmounted(); }; }, []);
   return createElement('input', { 'aria-label': '未保存的资料', 'data-embedded': String(embedded), defaultValue: '' });

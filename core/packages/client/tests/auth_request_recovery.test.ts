@@ -42,6 +42,18 @@ describe('bounded account authentication requests', () => {
     expect((await pending).apple).toBe(false);
   });
 
+  it('shares simultaneous provider reads and retries after a malformed response', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(new Response('invalid')).mockResolvedValueOnce(
+      Response.json({ email: true, phone: false, apple: false }),
+    );
+    vi.stubGlobal('fetch', fetcher);
+    const results = await Promise.all([fetchAuthProviders(), fetchAuthProviders()]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(results[0].email).toBe(true);
+    expect((await fetchAuthProviders()).phone).toBe(false);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it('aborts on user cancellation and releases its deadline timer', async () => {
     const fetcher = vi.fn().mockReturnValue(new Promise(() => {}));
     vi.stubGlobal('fetch', fetcher);

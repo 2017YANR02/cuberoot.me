@@ -42,6 +42,14 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); cl
 const render = async () => { await act(async () => root.render(createElement(StrictMode, null, createElement(Callback)))); };
 
 describe('WCA canonical-only first identity callback', () => {
+  it('stops and explains when callback state cannot be read', async () => {
+    vi.stubGlobal('sessionStorage', { getItem() { throw new Error('blocked'); } });
+    await render();
+    expect(host.textContent).toContain('Allow browser storage');
+    expect(mocks.loginWca).not.toHaveBeenCalled();
+    expect(mocks.linkWca).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])('preserves the registration binding intent (failure: %s)', async (failure) => {
     sessionStorage.setItem('wca_oauth_intent', 'link');
     mocks.getSessionToken.mockReturnValue('existing-session');

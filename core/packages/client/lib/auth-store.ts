@@ -292,6 +292,10 @@ function persistSessionUser(user: WebSessionUser | null): void {
   if (!persistAuthItem(webSessionStorageKey(SESSION_KEY), JSON.stringify(wu))) {
     try { localStorage.removeItem(webSessionStorageKey(SESSION_KEY)); } catch { /* avoid displaying the previous identity after reload */ }
   }
+  const current = getAuthUser();
+  // Consumers use reference identity to discard stale account reads. Keep
+  // their in-flight work when restoration only confirms the cached profile.
+  if (current && (Object.keys(wu) as (keyof WcaUser)[]).every(key => current[key] === wu[key])) return;
   useAuthStore.setState({ user: wu });
 }
 
@@ -356,10 +360,15 @@ export function getSessionToken(): string {
   return getWebSessionMarker();
 }
 
+export function isAuthStorageEvent(event: StorageEvent): boolean {
+  return event.key === null || event.key === webSessionStorageKey(WEB_SESSION_MARKER_KEY)
+    || event.key === webSessionStorageKey(SESSION_KEY);
+}
+
 if (typeof window !== 'undefined') {
   subscribeWebSession(user => { if (!getRolePreview()) persistSessionUser(user); });
   window.addEventListener('storage', (e) => {
-    if (e.key === null || e.key === webSessionStorageKey(WEB_SESSION_MARKER_KEY) || e.key === webSessionStorageKey(SESSION_KEY)) {
+    if (isAuthStorageEvent(e)) {
       useAuthStore.getState().refresh();
     }
   });

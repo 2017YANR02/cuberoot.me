@@ -51,12 +51,20 @@ export default function AuthCallbackPage() {
     // 一次性读取并清空所有 OAuth 会话标记 —— 无论走哪条早退分支(error / 无 token / state
     // 不匹配)都不残留脏 intent。否则一次中断的绑定会把 intent='link' 卡在 sessionStorage,
     // 误导下一次普通 WCA 登录走 link 路径、无 jwt 时静默失败(用户走完授权却仍是登出态)。
-    const savedState = sessionStorage.getItem('wca_oauth_state');
-    const intent = sessionStorage.getItem('wca_oauth_intent');
-    const returnUrl = sessionStorage.getItem('wca_return_url');
-    sessionStorage.removeItem('wca_oauth_state');
-    sessionStorage.removeItem('wca_oauth_intent');
-    sessionStorage.removeItem('wca_return_url');
+    let savedState: string | null;
+    let intent: string | null;
+    let returnUrl: string | null;
+    try {
+      savedState = sessionStorage.getItem('wca_oauth_state');
+      intent = sessionStorage.getItem('wca_oauth_intent');
+      returnUrl = sessionStorage.getItem('wca_return_url');
+      sessionStorage.removeItem('wca_oauth_state');
+      sessionStorage.removeItem('wca_oauth_intent');
+      sessionStorage.removeItem('wca_return_url');
+    } catch {
+      setErrorMsg(tr({ zh: '无法保存登录步骤，请允许浏览器使用存储后重试。', en: 'Could not save the sign-in step. Allow browser storage and retry.' }));
+      return;
+    }
 
     if (getRolePreview()) {
       setErrorMsg(tr({ zh: '请先退出角色测试，再登录或绑定账号。', en: 'Exit role testing before signing in or linking accounts.' }));
@@ -123,8 +131,13 @@ export default function AuthCallbackPage() {
     } catch (err) {
       if (!mounted.current || signal.aborted) return;
       if (err instanceof AccountChoiceRequired) {
-        try { await rememberIdentityChoice(err, returnUrl || '/recon'); router.replace(identityChoiceEntryPath()); }
-        catch { setErrorMsg(tr({ zh: '无法保存登录步骤，请允许浏览器使用存储后重试。', en: 'Could not save the sign-in step. Allow browser storage and retry.' })); }
+        try {
+          await rememberIdentityChoice(err, returnUrl || '/recon', signal);
+          if (mounted.current && !signal.aborted) router.replace(identityChoiceEntryPath());
+        } catch {
+          if (!mounted.current || signal.aborted) return;
+          setErrorMsg(tr({ zh: '无法保存登录步骤，请允许浏览器使用存储后重试。', en: 'Could not save the sign-in step. Allow browser storage and retry.' }));
+        }
         return;
       }
       setErrorMsg(tr({ zh: `登录失败: ${(err as Error).message}`, en: `Login failed: ${(err as Error).message}` }));

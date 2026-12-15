@@ -43,8 +43,16 @@ export function loadGis(): Promise<void> {
     script.src = 'https://accounts.google.com/gsi/client';
     script.async = true;
     script.defer = true;
-    script.onload = () => resolve();
-    script.onerror = () => { gisLoad = null; reject(new Error('failed to load Google sign-in script')); };
+    const finish = () => {
+      clearTimeout(timer);
+      script.onload = script.onerror = null;
+      if (window.google?.accounts) { resolve(); return; }
+      script.remove();
+      gisLoad = null;
+      reject(new Error('failed to load Google sign-in script'));
+    };
+    const timer = window.setTimeout(finish, 12_000);
+    script.onload = script.onerror = finish;
     document.head.appendChild(script);
   });
   return gisLoad;
@@ -82,6 +90,7 @@ export async function requestGoogleAccessToken(clientId: string, scope = 'openid
 export async function requestGoogleAssertion(clientId: string, relayUrl: string): Promise<string> {
   const accessToken = await requestGoogleAccessToken(clientId);
   const res = await fetch(relayUrl, {
+    signal: AbortSignal.timeout(12_000),
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ accessToken }),

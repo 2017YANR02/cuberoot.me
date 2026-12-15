@@ -305,7 +305,7 @@ export const linkWca = (accessToken: string, signal?: AbortSignal) => post<{ ok:
 export const unlinkIdentity = (provider: string, providerUid?: string) => post<{ ok: true; token?: string; user?: SessionUser; identities: Identity[] }>('/v1/auth/unlink', { provider, providerUid }, true);
 
 // Google(浏览器经墙外中继换来的断言 → 后端离线验签;登录/绑定各一条,同 email/phone 的两段式)
-export const loginGoogle = (assertion: string) => postCanonicalSession('/v1/auth/google', { assertion });
+export const loginGoogle = (assertion: string, signal?: AbortSignal) => postCanonicalSession('/v1/auth/google', { assertion }, false, signal);
 async function postCanonicalSession(path: string, body: unknown, auth = false, signal?: AbortSignal): Promise<SessionResp> {
   const response = await post<SessionResp>(path, body, auth, signal);
   return canonicalSessionResponse(response);
@@ -370,6 +370,7 @@ export interface AuthProviders {
   social: Record<SocialProvider, string | null>;
 }
 let providersCache: AuthProviders | null = null;
+let providersRequest: Promise<AuthProviders> | null = null;
 /** 服务端已配置的登录方式(env 未配 email/sms/google 则对应关闭)。成功结果进模块缓存;
  *  拿不到就乐观全开 email/phone/wca(退化成旧行为:点未配的方式走 503 + 友好文案),
  *  但 google 拿不到 clientId/relayUrl 就是 null(没有它俩发不起弹窗/验不了真,不能乐观)。 */
@@ -382,10 +383,17 @@ function normSocial(raw: unknown): Record<SocialProvider, string | null> {
 }
 export async function fetchAuthProviders(): Promise<AuthProviders> {
   if (providersCache) return providersCache;
+  providersRequest ??= loadAuthProviders().finally(() => { providersRequest = null; });
+  return providersRequest;
+}
+
+async function loadAuthProviders(): Promise<AuthProviders> {
   try {
     const { response: res, data: d } = await authJson<Partial<AuthProviders>>('/v1/auth/providers');
-    if (res.ok) {
-      providersCache = { email: !!d.email, phone: !!d.phone, wca: d.wca !== false, apple: d.apple === true, googleClientId: d.googleClientId ?? null, googleRelayUrl: d.googleRelayUrl ?? null, social: normSocial(d.social) };
+    // Never cache a malformed success as a configuration with no login methods.
+    if (res.ok && d && (typeof d.email === 'boolean' || typeof d.phone === 'boolean'
+      || typeof d.wca === 'boolean' || typeof d.apple === 'boolean')) {
+      providersCache = { email: d.email !== false, phone: d.phone !== false, wca: d.wca !== false, apple: d.apple === true, googleClientId: d.googleClientId ?? null, googleRelayUrl: d.googleRelayUrl ?? null, social: normSocial(d.social) };
       return providersCache;
     }
   } catch { /* ignore */ }

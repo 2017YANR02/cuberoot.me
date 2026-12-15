@@ -56,9 +56,12 @@ export function needsCompetitionSessionSeal(request: Request, session: StoredWeb
   return !!sealCompetitionSession(request, name, session) && !hasCompetitionSessionSeal(request, name, session);
 }
 
-export async function exchangeBrowserAccess(token: string, signal?: AbortSignal) {
+export async function exchangeBrowserAccess(token: string, signal?: AbortSignal, restoreAgent?: string | null) {
   const response = await fetch(apiUrl('/v1/auth/browser-access'), {
-    method: 'POST', headers: { Authorization: `Bearer ${token}` }, redirect: 'error', cache: 'no-store',
+    method: 'POST', headers: {
+      Authorization: `Bearer ${token}`,
+      ...(restoreAgent ? { 'User-Agent': restoreAgent, 'X-Web-Session-Restore': '1' } : {}),
+    }, redirect: 'error', cache: 'no-store',
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
   });
   if (!response.ok) throw new Error(response.status === 401 ? 'unauthorized' : 'unavailable');
@@ -98,7 +101,7 @@ export async function verifyBrowserAccessUser(token: string, signal: AbortSignal
 }
 
 /** Preserve the existing 30-day renewal threshold without extending a fresh reset grant. */
-export async function prepareDurableSession(token: string, signal: AbortSignal) {
+export async function prepareDurableSession(token: string, signal: AbortSignal, restoreAgent?: string | null) {
   let needsRefresh = false;
   try {
     const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
@@ -120,5 +123,5 @@ export async function prepareDurableSession(token: string, signal: AbortSignal) 
       if (renewed) durableToken = renewed.token;
     } catch { /* Best effort: an otherwise-valid existing session still works. */ }
   }
-  return { ...await exchangeBrowserAccess(durableToken, signal), durableToken };
+  return { ...await exchangeBrowserAccess(durableToken, signal, restoreAgent), durableToken };
 }
