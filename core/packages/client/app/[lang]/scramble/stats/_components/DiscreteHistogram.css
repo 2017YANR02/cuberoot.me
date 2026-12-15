@@ -20,19 +20,6 @@
 }
 .scramble-hist-legend > * { pointer-events: auto; }
 
-.scramble-hist-legend-select {
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.25rem 0.5rem;
-  font-size: 0.85rem;
-  font-family: inherit;
-  cursor: pointer;
-  transition: border-color 0.15s ease;
-}
-.scramble-hist-legend-select:hover { border-color: var(--border-strong); }
-
 .scramble-hist-legend-chips {
   display: inline-flex;
   gap: 3px;
@@ -73,23 +60,6 @@
 .scramble-hist-log-toggle .pill-toggle--switch.is-on .pill-toggle-dot {
   left: calc(100% - 15px);
 }
-.scramble-hist-legend-btn {
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.3rem 0.75rem;
-  font-size: 0.8rem;
-  font-family: inherit;
-  cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
-}
-.scramble-hist-legend-btn:hover {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
 /* 样本总数:图例列内(PDF 钮下),替代图表外那行「N 条样本」 */
 .scramble-hist-total {
   font-size: 0.78rem;

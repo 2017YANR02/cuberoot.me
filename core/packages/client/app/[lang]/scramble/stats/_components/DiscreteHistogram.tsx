@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
+import { CompactSelect } from '@/components/CompactSelect';
 import BoolToggle from '@/components/BoolToggle';
 import { tr } from '@/i18n/tr';
 import './DiscreteHistogram.css';
@@ -442,15 +443,10 @@ export default function DiscreteHistogram({ series, yMode = 'percent', chartMode
       {/* Legend 作为独立 HTML 叠在 SVG 左上；不放进 SVG 避免 viewBox 缩放导致字号变小 */}
       <div className="scramble-hist-legend">
         {setOptions && setOptions.length > 0 && (
-          <select
-            className="scramble-hist-legend-select"
-            value={activeSet}
-            onChange={(e) => onSetChange?.(e.target.value)}
-          >
-            {setOptions.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
+          <CompactSelect ariaLabel={tr({ zh: '数据集', en: 'Dataset' })}
+            items={setOptions} value={activeSet}
+            label={setOptions.find(item => item.value === activeSet)?.label ?? setOptions[0].label}
+            onChange={value => onSetChange?.(value)} />
         )}
         {!hideLegendColors && series.map((s, i) => {
           const chips = s.fillColors.length > 0 ? s.fillColors : ['#8B7D72'];
@@ -475,13 +471,10 @@ export default function DiscreteHistogram({ series, yMode = 'percent', chartMode
         {(onChartModeToggle || canLog) && (
           <div className="scramble-hist-legend-toggles">
             {onChartModeToggle && (
-              <button
-                className="scramble-hist-legend-btn"
-                onClick={onChartModeToggle}
-                title={`Switch to ${chartMode === 'pdf' ? 'CDF' : 'PDF'}`}
-              >
-                {chartMode === 'pdf' ? 'PDF' : 'CDF'}
-              </button>
+              <CompactSelect ariaLabel={tr({ zh: '分布类型', en: 'Distribution type' })}
+                value={chartMode} label={chartMode.toUpperCase()}
+                items={[{ value: 'pdf', label: 'PDF' }, { value: 'cdf', label: 'CDF' }]}
+                onChange={value => { if (value !== chartMode) onChartModeToggle(); }} />
             )}
             {/* 跨度不足一个数量级时对数轴只会把差异压平,开关直接不出 —— 别给一个按了没反应的钮 */}
             {canLog && (

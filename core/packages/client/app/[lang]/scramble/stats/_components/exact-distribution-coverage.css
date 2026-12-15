@@ -21,25 +21,8 @@
   gap: 0.6rem;
   margin: 0.75rem 0;
 }
-.exact-distribution-coverage-search {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  border: 1px solid var(--input);
-  border-radius: 8px;
-  padding: 0.25rem 0.45rem;
-}
-.exact-distribution-coverage-query {
+.search-input.exact-distribution-coverage-search {
   width: min(15rem, 58vw);
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--foreground);
-  font: inherit;
-  padding: 0.15rem 0;
-}
-.exact-distribution-coverage-query:focus {
-  outline: none;
 }
 .exact-distribution-coverage-list {
   list-style: none;

@@ -19,20 +19,7 @@
 
 /* ── Input row ── */
 
-.analyze-recon-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0.75rem;
-    padding: 0.7rem 1.1rem;
-    border-radius: 8px;
-    background: var(--primary);
-    color: var(--primary-foreground);
-    font-size: 1rem;
-    font-weight: 600;
-    text-decoration: none;
-}
-.analyze-recon-link:hover { background: color-mix(in srgb, var(--primary) 88%, black); }
+.analyze-recon-link { margin-bottom: 0.75rem; }
 
 .analyze-input-row {
     display: flex;
@@ -55,8 +42,6 @@
 .analyze-wca-gen-inline {
     flex: 0 0 auto;
     margin-right: 0.5rem;
-    padding: 0.5rem 0.75rem;
-    font-size: 0.85rem;
     align-self: stretch;
 }
 
@@ -95,31 +80,6 @@
     transform: translateY(-50%);
 }
 
-/* CFOP 枚举区的「分析」按钮(独立,不再与输入框拼接) */
-.analyze-go {
-    background: var(--az-accent);
-    border: 1px solid var(--az-accent);
-    border-radius: 6px;
-    padding: 0.4rem 1.1rem;
-    font-size: 0.9rem;
-    cursor: pointer;
-    color: #fff;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    justify-content: center;
-}
-
-.analyze-go:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--az-accent) 85%, black);
-    border-color: var(--az-accent);
-}
-
-.analyze-go:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
 /* ── Filters: howfar + color toggles ── */
 
 .analyze-filters {
@@ -134,16 +94,6 @@
     margin-bottom: 0.85rem;
 }
 
-.analyze-howfar {
-    background: var(--az-surface);
-    border: 1px solid var(--az-border-strong);
-    border-radius: 5px;
-    padding: 0.3rem 0.5rem;
-    font-size: 0.85rem;
-    color: var(--az-text);
-    cursor: pointer;
-}
-
 .analyze-color {
     display: inline-flex;
     align-items: center;
@@ -153,25 +103,6 @@
     user-select: none;
     opacity: 0.45;
     transition: opacity 120ms;
-}
-
-.analyze-control {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.85rem;
-    color: var(--az-text-sub);
-}
-
-.analyze-control .analyze-control-select {
-    background: var(--az-surface);
-    border: 1px solid var(--az-border-strong);
-    border-radius: 5px;
-    padding: 0.3rem 0.5rem;
-    font-size: 0.85rem;
-    color: var(--az-text);
-    cursor: pointer;
-    min-width: 130px;
 }
 
 .analyze-color:has(input:checked) {
@@ -191,26 +122,9 @@
     border: 0;
 }
 
-.analyze-color-swatch {
-    display: inline-block;
-    width: 0.95rem;
-    height: 0.95rem;
-    border: 1px solid var(--az-border-strong);
-    border-radius: 3px;
-    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.4);
+.analyze-color:has(input:checked) .ccc-chip {
+    --chip-edge: var(--az-text);
 }
-
-.analyze-color:has(input:checked) .analyze-color-swatch {
-    border-color: var(--az-text);
-    box-shadow: 0 0 0 1px var(--az-text), inset 0 0 0 1px rgba(255,255,255,0.4);
-}
-
-.analyze-color-white  .analyze-color-swatch { background: #fff; }
-.analyze-color-yellow .analyze-color-swatch { background: #FED93B; }
-.analyze-color-red    .analyze-color-swatch { background: #DC2027; }
-.analyze-color-orange .analyze-color-swatch { background: #F47B22; }
-.analyze-color-blue   .analyze-color-swatch { background: #2056A8; }
-.analyze-color-green  .analyze-color-swatch { background: #00993D; }
 
 /* ── Stats summary ── */
 
@@ -244,32 +158,6 @@
     font-family: inherit;
 }
 
-/* 「生成」按钮:文字而非图标(随机模式挂在切换旁,WCA 模式挂在 WcaSourceConfig 顶行末尾)。 */
-.analyze-wca-gen {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--az-surface);
-    border: 1px solid var(--az-border);
-    border-radius: 4px;
-    padding: 0.25rem 0.6rem;
-    font-size: 0.82rem;
-    color: var(--az-text-sub);
-    font-family: inherit;
-    cursor: pointer;
-}
-
-.analyze-wca-gen:hover:not(:disabled) {
-    background: var(--az-accent-soft);
-    border-color: var(--az-accent);
-    color: var(--az-accent);
-}
-
-.analyze-wca-gen:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
 /* 综合打乱来源配置(复用计时器的 WcaSourceConfig)。该组件的 .settings-row* / .wca-src-*
    原语默认深色硬码(本给 dark-locked 设置弹层用),这里映射到 analyzer 的主题化 --az-* token,
    浅/深主题都正确;并约束成一个 ~30rem 配置块,而非拉满 1024。 */
@@ -301,11 +189,6 @@
     --rs-rail-bg: var(--az-border-strong);
     --rs-thumb-ring: var(--az-surface);
     --rs-mark-fg: var(--az-text-sub);
-}
-
-/* 来源使用浏览器原生菜单。 */
-.native-select.analyze-src-pill {
-    font-size: 0.82rem;
 }
 
 /* 来源信息行:比赛出处 / 随机标签 / 提示 + 十字解,单行(打乱文字与图不在此重复) */
@@ -367,7 +250,7 @@
 }
 
 .analyze-copy-btn {
-    margin-left: 0.45rem;
+    margin-right: 0.45rem;
     padding: 0.2rem 0.35rem;
     color: var(--az-text-mute);
     border-radius: 3px;
@@ -427,51 +310,11 @@
 }
 
 .analyze-result-filters {
+    align-items: center;
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
     margin-bottom: 0.85rem;
-}
-
-.analyze-filter-chip {
-    background: var(--az-surface);
-    border: 1px solid var(--az-border-strong);
-    border-radius: 8px;
-    padding: 0.5rem 0.85rem;
-    cursor: pointer;
-    color: var(--az-text);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.2rem;
-    min-width: 5rem;
-    transition: background 120ms;
-}
-
-.analyze-filter-chip:hover {
-    background: var(--az-accent-soft);
-    border-color: var(--az-accent);
-}
-
-.analyze-filter-chip.is-active {
-    background: var(--az-accent);
-    border-color: var(--az-accent);
-    color: #fff;
-}
-
-.analyze-filter-title {
-    font-size: 0.85rem;
-    font-weight: 500;
-}
-
-.analyze-filter-amount {
-    font-size: 0.7rem;
-    color: var(--az-text-mute);
-    font-variant-numeric: tabular-nums;
-}
-
-.analyze-filter-chip.is-active .analyze-filter-amount {
-    color: rgba(255, 255, 255, 0.85);
 }
 
 /* ── Solutions list ── */
@@ -489,8 +332,10 @@
     overflow: hidden;
 }
 
-.analyze-solution-title {
-    width: 100%;
+.analyze-solution-header { display: flex; align-items: center; }
+
+.more-toggle.analyze-solution-title {
+    flex: 1;
     background: transparent;
     border: 0;
     padding: 0.5rem 0.75rem;
@@ -558,9 +403,6 @@
     .analyze-header h1 { font-size: 1.25rem; }
     .analyze-sub { font-size: 0.82rem; }
     .analyze-scramble { font-size: 0.82rem; padding: 0.5rem 0.6rem; }
-    .analyze-go { padding: 0 0.7rem; min-width: 4.5rem; font-size: 0.82rem; }
-    .analyze-filter-chip { min-width: 4rem; padding: 0.45rem 0.65rem; }
-    .analyze-filter-title { font-size: 0.8rem; }
     .analyze-stats, .analyze-filters { font-size: 0.85rem; }
     .analyze-solution-content > pre { font-size: 0.78rem; padding: 0.55rem 0.65rem; }
 }

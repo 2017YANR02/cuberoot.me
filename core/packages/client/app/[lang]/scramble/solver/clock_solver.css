@@ -5,8 +5,6 @@
   max-width: 100%;
   margin: 0 auto 0.75rem;
 }
-/* 视图切换器:3 个短项,下拉贴合内容(默认 min-width 是给带搜索的长列表的) */
-.clocks-view .list-select-popup { min-width: 0; width: max-content; right: auto; }
 
 .clocks-out {
   display: flex;
@@ -51,18 +49,6 @@
   justify-content: center;
   gap: 0.4rem;
 }
-
-.clocks-btn {
-  background: var(--card);
-  border: 1px solid var(--border-default);
-  color: var(--foreground);
-  padding: 0.35rem 0.6rem;
-  border-radius: 5px;
-  font-size: 0.8rem;
-  cursor: pointer;
-}
-.clocks-btn:hover:not(:disabled) { border-color: var(--accent); }
-.clocks-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .clocks-wrote {
   font-size: 0.8rem;

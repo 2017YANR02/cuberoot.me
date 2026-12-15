@@ -44,7 +44,8 @@ import PhotoScanner from './_PhotoScanner';
 import { CUBE3_PAINT } from './_paint-shared';
 import { useT } from "@/hooks/useT";
 import BoolToggle from '@/components/BoolToggle';
-import { ListSelect } from '@/components/ListSelect';
+import { CompactSelect } from '@/components/CompactSelect';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import { ClearButton } from '@/components/ClearButton';
 import AppLink from '@/components/AppLink';
@@ -578,7 +579,7 @@ export default function Cube3Solver() {
   // awaiting, so two emscripten modules (≈2×17 pthread workers + two prun
   // tables) instantiate concurrently and whichever resolves last wins —
   // desyncing the loaded solver from the dropdown (and on mobile silently
-  // loading a much bigger table than the shown opt1). The solver <select> is
+  // loading a much bigger table than the shown opt1). The solver picker is
   // disabled while busy, so a user-driven change can't race; only this mount
   // transient could, and the `mounted` gate removes it.
   useEffect(() => {
@@ -876,6 +877,7 @@ export default function Cube3Solver() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readyState]);
 
+  const solverItems = SOLVER_OPTIONS.map(({ value, size }) => ({ value, label: `${value} (${size})` }));
   const nGroupOptions = useMemo(() => {
     const out: number[] = [];
     for (let i = 1; i <= nThreads; i++) if (nThreads % i === 0) out.push(i);
@@ -898,17 +900,15 @@ export default function Cube3Solver() {
   const cloudMode = solveSource === 'cloud';
   const busy = cloudMode ? cloudBusy : readyState === 'busy';
   const solveSourceControl = paintOptimal ? (
-    <span className="solve-source-control">
-      <select
-        disabled={busy}
-        value={String(cloudMode)}
-        onChange={event => { const value = event.currentTarget.value === 'true'; setSolveSource(value ? 'cloud' : 'local'); }}
-        aria-label={t('求解来源', 'Solve via')}
-        className="native-select"
-      >
-        <option value="true">{t('云端', 'Cloud')}</option>
-        <option value="false">{t('本地', 'Local')}</option>
-      </select>
+    <div className="solve-source-control">
+      <LiquidGlassChips<'cloud' | 'local'>
+        ariaLabel={t('求解来源', 'Solve via')}
+        value={solveSource} onChange={value => void setSolveSource(value)}
+        items={[
+          { value: 'cloud', label: t('云端', 'Cloud'), disabled: busy },
+          { value: 'local', label: t('本地', 'Local'), disabled: busy },
+        ]}
+      />
       <InfoTooltip
         icon={HelpCircle}
         content={cloudMode ? t(
@@ -919,8 +919,14 @@ export default function Cube3Solver() {
           'Local mode generates or downloads a 30 MB–15 GB solver table in your browser, depending on the Solver tier below. It is stored on your device, requires no login, has no scramble-count limit, and can be uploaded again next time.'
         )}
       />
-    </span>
+    </div>
   ) : null;
+  const solveSettings = (
+    <div className="solve-settings">
+      <BoolToggle value={paintOptimal} onChange={setPaintOptimal} label={t('最优', 'Optimal')} />
+      {solveSourceControl}
+    </div>
+  );
   const cloudProgressInline = cloudMode && cloudStatus ? (
     <span className="cubeopt-info cloud-progress-inline" role="status">
       {cloudBusy && <Spinner size={14} />}
@@ -946,10 +952,9 @@ export default function Cube3Solver() {
     };
     return (
       <div className="move-input-actions">
-        <BoolToggle value={paintOptimal} onChange={setPaintOptimal} label={t('最优', 'Optimal')} />
-        {solveSourceControl}
+        {solveSettings}
         <button
-          className="btn"
+          className="btn-secondary solve-action"
           disabled={invalid || kociembaBusy || busy}
           onClick={() => run('scramble')}
           title={t('求出到达该状态的打乱(最优开启时求最少步打乱)', 'Derive the scramble reaching this state (fewest-move when Optimal is on)')}
@@ -957,7 +962,7 @@ export default function Cube3Solver() {
           {t('求打乱', 'Scramble')}
         </button>
         <button
-          className="btn"
+          className="btn-secondary solve-action"
           disabled={invalid || kociembaBusy || busy}
           onClick={() => run('solution')}
           title={paintOptimal
@@ -1003,7 +1008,7 @@ export default function Cube3Solver() {
       {paintOptimal && cloudMode && mounted && !user && (
         <div className="cubeopt-info">
           <span>{t('云端最优求解需要登录。', 'Sign in to use cloud optimal solving.')}</span>
-          <AppLink className="btn" href={`/account${nextQuery(pathname)}`} prefetch={false}>
+          <AppLink className="btn-secondary solve-action" href={`/account${nextQuery(pathname)}`} prefetch={false}>
             {t('登录', 'Sign in')}
           </AppLink>
         </div>
@@ -1011,11 +1016,9 @@ export default function Cube3Solver() {
 
       <section className="cubeopt-card">
         <div className="paint-view-toggle">
-          <ListSelect
-            clearable={false}
-            value={viewMode}
-            onChange={(v) => setViewMode(v as ViewMode)}
-            allLabel=""
+          <LiquidGlassChips<ViewMode>
+            ariaLabel={t('输入方式', 'Input mode')}
+            value={viewMode} onChange={next => void setViewMode(next)}
             items={[
               { value: 'cube', label: t('立体', '3D') },
               { value: 'net', label: t('平面', '2D') },
@@ -1086,10 +1089,9 @@ export default function Cube3Solver() {
                 <div className="move-input-err">{scrambleState.err}</div>
               ) : null}
               <div className="move-input-actions">
-                <BoolToggle value={paintOptimal} onChange={setPaintOptimal} label={t('最优', 'Optimal')} />
-                {solveSourceControl}
+                {solveSettings}
                 <button
-                  className="btn"
+                  className="btn-secondary solve-action"
                   disabled={!scrambleLines.length || !!scrambleState.err || kociembaBusy || busy}
                   onClick={() => void handleScrambleAction('scramble')}
                   title={paintOptimal
@@ -1099,7 +1101,7 @@ export default function Cube3Solver() {
                   {t('求打乱', 'Scramble')}
                 </button>
                 <button
-                  className="btn"
+                  className="btn-secondary solve-action"
                   disabled={!scrambleLines.length || !!scrambleState.err || kociembaBusy || busy}
                   onClick={() => void handleScrambleAction('solution')}
                   title={paintOptimal
@@ -1154,12 +1156,9 @@ export default function Cube3Solver() {
             <div className="row">
               <>
                 <span className="lbl">Solver</span>
-                <select className="ctl" value={solverName} disabled={readyState === 'busy'}
-                  onChange={(e) => setSolverName(e.target.value)}>
-                  {SOLVER_OPTIONS.map(o => (
-                    <option key={o.value} value={o.value}>{o.value} ({o.size})</option>
-                  ))}
-                </select>
+                <CompactSelect ariaLabel="Solver" value={solverName} disabled={readyState === 'busy'}
+                  label={solverItems.find(item => item.value === solverName)?.label ?? solverName}
+                  items={solverItems} onChange={setSolverName} />
                 <BoolToggle
                   className="auto-dl"
                   value={autoDownloadTable}
@@ -1173,24 +1172,22 @@ export default function Cube3Solver() {
                 )}
                 {readyState === 'need-init' && (
                   <>
-                    <button className="btn" onClick={generateTable}>{t('生成表', 'Generate Table')}</button>
-                    <button className="btn" onClick={onUploadClick}>{t('上传表', 'Upload Table')}</button>
+                    <button className="btn-secondary solve-action" onClick={generateTable}>{t('生成表', 'Generate Table')}</button>
+                    <button className="btn-secondary solve-action" onClick={onUploadClick}>{t('上传表', 'Upload Table')}</button>
                   </>
                 )}
                 {readyState === 'ready' && (
-                  <button className="btn" onClick={downloadTable}><Download size={14} /> {t('下载表', 'Download Table')}</button>
+                  <button className="btn-secondary solve-action" onClick={downloadTable}><Download size={14} /> {t('下载表', 'Download Table')}</button>
                 )}
                 <input ref={fileInputRef} type="file" style={{ display: 'none' }} onChange={onUploadFile} />
                 <span className="lbl">{t('线程', 'Threads')}</span>
-                <select className="ctl-sm" value={nThreads} onChange={(e) => setNThreads(parseInt(e.target.value, 10))}>
-                  {Array.from({ length: typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency || 4) : 4 }, (_, i) => i + 1).map(n => (
-                    <option key={n} value={n}>{n}</option>
-                  ))}
-                </select>
+                <CompactSelect ariaLabel={t('线程', 'Threads')} value={nThreads} label={nThreads}
+                  items={Array.from({ length: typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency || 4) : 4 },
+                    (_, i) => ({ value: i + 1, label: i + 1 }))}
+                  onChange={setNThreads} />
                 <span className="lbl">{t('同时求解', 'Parallel solves')}</span>
-                <select className="ctl-sm" value={nGroup} onChange={(e) => setNGroup(parseInt(e.target.value, 10))}>
-                  {nGroupOptions.map(n => <option key={n} value={n}>{n}</option>)}
-                </select>
+                <CompactSelect ariaLabel={t('同时求解', 'Parallel solves')} value={nGroup} label={nGroup}
+                  items={nGroupOptions.map(value => ({ value, label: value }))} onChange={setNGroup} />
               </>
               {busy && (
                 <button className="btn-cancel" onClick={cancelCubeopt} title={
@@ -1201,9 +1198,7 @@ export default function Cube3Solver() {
               )}
             </div>
             {progress >= 0 && (
-              <div className="progress">
-                <div className="progress-bar" style={{ width: `${Math.round(progress * 100)}%` }} />
-              </div>
+              <progress className="solve-progress" value={progress} max={1} aria-label={t('进度', 'Progress')} />
             )}
           </>
       </section>
@@ -1282,43 +1277,6 @@ const INLINE_CSS = `
 .cubeopt-page .lbl {
   width: fit-content; font-size: 0.85rem; color: var(--muted-foreground);
 }
-.cubeopt-page .ctl, .cubeopt-page .ctl-sm {
-  background: var(--secondary); border: 1px solid var(--border-default);
-  color: var(--foreground); padding: 0.3rem 0.5rem; border-radius: 5px; font-size: 0.9rem;
-  max-width: 100%; box-sizing: border-box;
-}
-.cubeopt-page .ctl { flex: 0 1 auto; width: fit-content; min-width: 0; }
-.cubeopt-page .ctl-sm { flex: 0 1 auto; min-width: 4.5rem; }
-.cubeopt-page .btn, .cubeopt-page .btn-primary, .cubeopt-page .btn-icon {
-  background: var(--secondary); border: 1px solid var(--border-default);
-  color: var(--foreground); padding: 0.35rem 0.7rem; border-radius: 5px; font-size: 0.85rem;
-  cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;
-  transition: border-color 0.12s ease;
-}
-.cubeopt-page .btn:hover, .cubeopt-page .btn-primary:hover, .cubeopt-page .btn-icon:hover {
-  border-color: var(--accent);
-}
-.cubeopt-page .btn-primary {
-  background: var(--accent); color: var(--accent-foreground); border-color: var(--accent);
-  font-weight: 600;
-}
-.cubeopt-page .btn-primary:disabled, .cubeopt-page .btn:disabled {
-  opacity: 0.45; cursor: not-allowed;
-}
-.cubeopt-page .btn-icon { padding: 0.35rem 0.45rem; }
-.cubeopt-page .btn-icon.is-active { border-color: var(--accent); color: var(--accent); }
-.cubeopt-page .busy-marker {
-  display: inline-flex; align-items: center; gap: 0.35rem;
-  color: var(--muted-foreground); font-size: 0.85rem;
-}
-.cubeopt-page .progress {
-  height: 6px; background: var(--secondary); border-radius: 3px;
-  margin: 0.5rem 0; overflow: hidden;
-}
-.cubeopt-page .progress-bar {
-  height: 100%; background: var(--accent);
-  transition: width 0.2s ease;
-}
 .cubeopt-page .logs-area {
   width: 100%; box-sizing: border-box;
   background: var(--card); border: 1px solid var(--border-default);
@@ -1344,10 +1302,6 @@ const INLINE_CSS = `
 .cubeopt-page .paint-view-toggle {
   width: fit-content; max-width: 100%; margin: 0 auto 0.75rem;
 }
-/* 视图切换器:下拉贴合内容(默认 min-width:220px 是给带国旗/搜索的长列表的,这里 4 个短项不需要) */
-.cubeopt-page .paint-view-toggle .list-select-popup {
-  min-width: 0; width: max-content; right: auto;
-}
 .cubeopt-page .move-input {
   display: flex; flex-direction: column; gap: 0.6rem;
   width: 100%; max-width: 34rem;
@@ -1363,6 +1317,13 @@ const INLINE_CSS = `
 .cubeopt-page .move-input-err { font-size: 0.82rem; color: var(--destructive); line-height: 1.4; }
 .cubeopt-page .move-input-actions {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
+}
+.cubeopt-page .solve-settings {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
+}
+@media (max-width: 520px) {
+  .cubeopt-page .solve-settings:has(.solve-source-control) { flex-basis: 100%; }
+  .cubeopt-page .vc-paint-actions .solve-settings { justify-content: center; }
 }
 .cubeopt-page .solve-source-control {
   display: inline-flex; align-items: center; gap: 0.25rem;
@@ -1384,10 +1345,9 @@ const INLINE_CSS = `
 @media (max-width: 480px) {
   .cubeopt-page .cubeopt-header h1 { font-size: 1.2rem; flex: 1; min-width: 0; }
   .cubeopt-page .lbl { font-size: 0.78rem; }
-  .cubeopt-page .ctl, .cubeopt-page .ctl-sm { font-size: 0.8rem; padding: 0.25rem 0.35rem; }
   .cubeopt-page .auto-dl { font-size: 0.75rem; }
   .cubeopt-page .auto-dl span { white-space: nowrap; }
-  .cubeopt-page .btn, .cubeopt-page .btn-primary, .cubeopt-page .btn-cancel { font-size: 0.78rem; padding: 0.3rem 0.5rem; }
+  .cubeopt-page .btn-cancel { font-size: 0.78rem; padding: 0.3rem 0.5rem; }
   .cubeopt-page .row { gap: 0.35rem; }
 }
 
@@ -1405,7 +1365,7 @@ const INLINE_CSS = `
   }
   .cubeopt-page .vc-cube3d-body { gap: 6px; }
   .cubeopt-page .vc-paint-controls { min-width: 0; }
-  .cubeopt-page .vc-paint-btn { min-height: 44px; }
+  .cubeopt-page .vc-paint-actions .solve-action { min-height: 44px; }
   .cubeopt-page .logs-area { min-height: 80px; height: 100px; }
 }
 `;

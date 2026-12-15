@@ -228,7 +228,7 @@ export default function FullScrambleList({
       {rows.length > 0 && (
         <div className="scramble-stats-fulllist-foot">
           {!loading && hasMore && (
-            <button type="button" className="scramble-stats-fulllist-more" onClick={loadMore}>
+            <button type="button" className="btn-secondary solve-action" onClick={loadMore}>
               {tr({ zh: '加载更多', en: 'Load more' })}
             </button>
           )}

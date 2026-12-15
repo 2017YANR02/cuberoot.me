@@ -20,36 +20,13 @@
   }
 }
 
-/* 统一「求解」中心标签导航。项目选择器与 3×3 子标签同排,下划线式,不加外框。 */
+/* 统一「求解」中心标签导航。项目选择器与 3×3 子标签同排。 */
 .solve-tabs {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: 0.25rem;
   margin: 0 0 1.25rem;
 }
-.solve-tab-row {
-  display: flex;
-  align-items: stretch;
-  gap: 0.25rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.solve-tab-row::-webkit-scrollbar { display: none; }
-
-.solve-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.4rem 0.6rem;
-  white-space: nowrap;
-  text-decoration: none;
-  color: var(--muted-foreground);
-  border-bottom: 2px solid transparent;
-  transition: color 0.12s ease, border-color 0.12s ease;
-  cursor: pointer;
-}
-.solve-tab:hover { color: var(--foreground); }
-.solve-tab > span { line-height: 1; }
 
 /* 项目行:单个 PuzzlePicker 下拉(WCA 组 + 非 WCA 家族组)。 */
 .solve-tab-evrow {
@@ -60,18 +37,30 @@
   gap: 0.4rem 0.6rem;
 }
 
-/* 3×3 子标签(最优解 / 分布 / 阶段 / CFOP / DR)— 更小;带下分隔线分隔标签头与内容 */
-.solve-tab-subs {
-  flex: 1 1 auto;
-  min-width: 0;
-  gap: 0.1rem;
-  border-bottom: 1px solid var(--border-default);
-}
-.solve-tab-sub { font-size: 0.85rem; padding: 0.3rem 0.55rem; }
-.solve-tab-sub.is-active { color: var(--accent); border-bottom-color: var(--accent); }
-
 @media (max-width: 480px) {
   .solve-tabs { margin-bottom: 0.9rem; }
-  .solve-tab { padding: 0.4rem 0.5rem; }
-  .solve-tab-sub { font-size: 0.8rem; padding: 0.3rem 0.45rem; }
+  /* 为玻璃透镜的边缘留出空间，避免页面横向滚动。 */
+  :is(.solve-tabs, .analyze-result-filters, .chx-block) > .segment-viewport {
+    margin-inline-end: 6px;
+    max-width: calc(100% - 6px);
+  }
+}
+
+/* 全站按钮在求解工具栏中使用紧凑间距。 */
+:is(.btn-primary, .btn-secondary).solve-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+.solve-action:disabled { opacity: 0.5; cursor: not-allowed; }
+.solve-progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-top: 0.6rem;
+  accent-color: var(--accent);
 }

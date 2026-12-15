@@ -21,7 +21,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQueryState, parseAsString, parseAsStringEnum } from 'nuqs';
 import { tr } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
-import { ListSelect } from '@/components/ListSelect';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import {
   EMPTY_POCKET_FACELET, derivePocketScramble, pocketFaceletFromMoves, solvePocketFacelet,
 } from '@/lib/pocket-facelet';
@@ -125,11 +125,9 @@ export default function Cube2Solver() {
         <section className="pocket-paint">
           <style>{INLINE_CSS}</style>
           <div className="pocket-paint-view">
-            <ListSelect
-              clearable={false}
-              value={view}
-              onChange={(v) => void setView(v as View)}
-              allLabel=""
+            <LiquidGlassChips<View>
+              ariaLabel={t('输入方式', 'Input mode')}
+              value={view} onChange={next => void setView(next)}
               items={[
                 { value: 'cube', label: t('立体', '3D') },
                 { value: 'net', label: t('平面', '2D') },
@@ -197,8 +195,6 @@ const INLINE_CSS = `
   margin-bottom: 1rem;
 }
 .pocket-paint-view { width: fit-content; max-width: 100%; }
-/* 视图切换器:下拉贴合内容(默认 min-width 是给带搜索的长列表的,这里 3 个短项不需要) */
-.pocket-paint-view .list-select-popup { min-width: 0; width: max-content; right: auto; }
 .pocket-paint-canvas { display: flex; justify-content: center; width: 100%; }
 .pocket-paint-out {
   display: flex; flex-direction: column; align-items: center; gap: 0.4rem;

@@ -36,7 +36,6 @@ import { orientedFaceColors } from '@cuberoot/shared/timer';
 import CubeColorChip from './CubeColorChip';
 import { useModalBackdrop } from './useModalDismiss';
 import { TimerRoomDialog } from './TimerRoomDialog';
-import { usePanelClamp } from './usePanelClamp';
 import { createContext, useContext } from 'react';
 import { createRustCrossPool, FR_NOT_HTR, HTR_NOT_DR, HTR2_NOT_HTR, type MovesTimed, type RustCrossPool, type SolItem, TABLE_BYTES, TABLE_SETS, XCROSS_TABLES } from './stage-solver/rust-cross-client';
 import { onXCrossProgress, type XCrossProgress } from './stage-solver/rust-cross-tables';
@@ -192,8 +191,6 @@ function SlotChips({ viewIdx, slots, complement = false }: { viewIdx: number | n
   );
 }
 
-// 槽位/基态选择器:原生 <select> 无法在 <option> 里画色块 → 自绘下拉,选项用 SlotChips 展示。
-// 结构/交互对齐 SubsetColorPicker(usePanelClamp 钳视口 + 点外/Esc 关);value=''=自动(最优)。
 interface SlotSelectOption { value: string; slots: number[] }
 function SlotChipSelect({
   label, value, autoLabel, options, viewIdx, onChange, complement = false,
@@ -206,64 +203,19 @@ function SlotChipSelect({
   onChange: (v: string) => void;
   complement?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const btnRef = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  usePanelClamp(open, panelRef);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => { if (!rootRef.current?.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); btnRef.current?.focus(); } };
-    document.addEventListener('pointerdown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
-  }, [open]);
-
-  const cur = options.find((o) => o.value === value);
-  const pick = (v: string) => { onChange(v); setOpen(false); btnRef.current?.focus(); };
-
+  const items = [
+    { value: '', label: autoLabel, ariaLabel: autoLabel },
+    ...options.map(option => ({
+      value: option.value,
+      label: <SlotChips viewIdx={viewIdx} slots={option.slots} complement={complement} />,
+      ariaLabel: option.slots.map(slot => SLOT_LABELS[slot]).join(' '),
+    })),
+  ];
+  const current = items.find(item => item.value === value) ?? items[0];
   return (
-    <div ref={rootRef} className="stsv-slotsel">
-      <button
-        ref={btnRef}
-        type="button"
-        className={`stsv-slotsel-btn${open ? ' is-open' : ''}`}
-        onClick={() => setOpen((v) => !v)}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={label}
-      >
-        {cur ? <SlotChips viewIdx={viewIdx} slots={cur.slots} complement={complement} /> : <span className="stsv-slotsel-auto">{autoLabel}</span>}
-        <ChevronDown size={13} className="stsv-slotsel-caret" />
-      </button>
-      {open && (
-        <div ref={panelRef} className="stsv-slotsel-panel" role="listbox" aria-label={label}>
-          <button
-            type="button"
-            role="option"
-            aria-selected={value === ''}
-            className={`stsv-slotsel-opt${value === '' ? ' is-active' : ''}`}
-            onClick={() => pick('')}
-          >
-            <span className="stsv-slotsel-auto">{autoLabel}</span>
-          </button>
-          {options.map((o) => (
-            <button
-              key={o.value}
-              type="button"
-              role="option"
-              aria-selected={o.value === value}
-              className={`stsv-slotsel-opt${o.value === value ? ' is-active' : ''}`}
-              onClick={() => pick(o.value)}
-            >
-              <SlotChips viewIdx={viewIdx} slots={o.slots} complement={complement} />
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <CompactSelect ariaLabel={label} valueText={current.ariaLabel} keyboardListNavigation
+      value={current.value} label={current.label} items={items} onChange={onChange}
+      dataNoTimer triggerClassName="stsv-slotsel-btn" unstyledTrigger />
   );
 }
 
@@ -1056,6 +1008,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
     );
   };
 
+  const slackLabel = (value: number) => value === 0 ? t('最优', 'Opt') : `${t('最优', 'Opt')}+${value}`;
   const selectedSolIndex = moves?.sols.length ? Math.min(selSol, moves.sols.length - 1) : 0;
   const prepareInlineSelection = (index: number, button: HTMLButtonElement) => {
     const row = button.parentElement;
@@ -1251,7 +1204,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
           })} />)}
         {/* 槽位选择器仅在「有得选」时显示:k=4(满 F2L,唯一组合 BL BR FR FL,等于自动)
             和 k=0(纯十字无槽)都只有 ≤1 个组合,不显示。选项用侧贴纸色标(SlotChips)替代方位字母,
-            视角(selFace)定色 —— 原生 <select> 无法在 <option> 里画色块,故走自绘下拉。 */}
+            视角(selFace)定色。 */}
         {slotCombos.length >= 2 && (
           <div className="stsv-control">
             <span>{t('槽位', 'Slot')}</span>
@@ -1343,22 +1296,18 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
             label={STAGE_SOLVER_MASK_LABEL[lang]} />}
           <div className="stsv-settings-limits">
             {/* 最大步数 = 比该面最优多几步(相对最优,跨面一致;cross 阶段也不会因绝对大值爆炸)。 */}
-            <label className="stsv-control">
+            <div className="stsv-control">
               <span>{t('步数上限', 'Move limit')}</span>
-              <select className="stsv-control-select" value={slack} onChange={(e) => setSlack(Number(e.target.value))}>
-                {SLACK_OPTIONS.map((k) => (
-                  <option key={k} value={k}>{k === 0 ? t('最优', 'Opt') : `${t('最优', 'Opt')}+${k}`}</option>
-                ))}
-              </select>
-            </label>
-            <label className="stsv-control">
+              <CompactSelect ariaLabel={t('步数上限', 'Move limit')} dataNoTimer
+                value={slack} label={slackLabel(slack)} onChange={setSlack}
+                items={SLACK_OPTIONS.map(value => ({ value, label: slackLabel(value) }))} />
+            </div>
+            <div className="stsv-control">
               <span>{t('数量上限', 'Count limit')}</span>
-              <select className="stsv-control-select" value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
-                {LIMIT_OPTIONS.map((n) => (
-                  <option key={n} value={n}>{n === 0 ? t('无上限', '∞') : n}</option>
-                ))}
-              </select>
-            </label>
+              <CompactSelect ariaLabel={t('数量上限', 'Count limit')} dataNoTimer
+                value={limit} label={limit || t('无上限', '∞')} onChange={setLimit}
+                items={LIMIT_OPTIONS.map(value => ({ value, label: value || t('无上限', '∞') }))} />
+            </div>
             <button
               type="button"
               className="stsv-diag"

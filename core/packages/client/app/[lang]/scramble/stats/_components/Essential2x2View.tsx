@@ -1,4 +1,5 @@
 'use client';
+import { VariantSelect } from '@/components/VariantSelect';
 import '@cuberoot/timer-ui/compact-select.css';
 
 // 2×2×2 全空间精确枚举视图(与 WCA 真题采样相对)。数据来自 scripts/build_2x2_essential.mjs
@@ -91,6 +92,13 @@ function statOf(counts: Record<string, number>) {
   return { mean: total ? sum / total : 0, median: pct(0.5), mode, min: e[0][0], max: e[e.length - 1][0], total };
 }
 
+const CASE_METRICS = {
+  F: { zh: 'F(面转)', en: 'F (face)' },
+  H: { zh: 'H(HTM)', en: 'H (HTM)' },
+  Q: { zh: 'Q(QTM)', en: 'Q (QTM)' },
+  QH: { zh: 'Q|H', en: 'Q|H' },
+};
+
 export default function Essential2x2View({ isZh, view }: { isZh: boolean; view: string }) {
   const [data, setData] = useState<Essential2x2Json | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -100,7 +108,7 @@ export default function Essential2x2View({ isZh, view }: { isZh: boolean; view: 
   const [statY, setStatY] = useState<'percent' | 'count'>('percent');
   // 当前选的是哪个「局部目标」数据集(顶层下拉的 slug → JSON 里的 key);非局部目标档为 null。
   const statKey = ESS_STAT_BY_SLUG[view]?.key ?? null;
-  const [caseMetric, setCaseMetric] = useState<'F' | 'H' | 'Q' | 'QH'>('H');
+  const [caseMetric, setCaseMetric] = useState<keyof typeof CASE_METRICS>('H');
   const [caseY, setCaseY] = useState<'percent' | 'count'>('percent');
   const [jointExact, setJointExact] = useState(false);
   // 状态大文件(~5 MB)懒加载:仅当用户点「浏览全部状态」才拉。
@@ -337,12 +345,10 @@ export default function Essential2x2View({ isZh, view }: { isZh: boolean; view: 
           <div className="ess-stat-controls">
             <label className="ess-filter">
               <span>{tr({ zh: '度量', en: 'Metric' })}</span>
-              <select className="scramble-stats-select" value={caseMetric} onChange={(e) => setCaseMetric(e.target.value as 'F' | 'H' | 'Q' | 'QH')}>
-                <option value="F">{tr({ zh: 'F(面转)', en: 'F (face)' })}</option>
-                <option value="H">{tr({ zh: 'H(HTM)', en: 'H (HTM)' })}</option>
-                <option value="Q">{tr({ zh: 'Q(QTM)', en: 'Q (QTM)' })}</option>
-                <option value="QH">{tr({ zh: 'Q|H', en: 'Q|H' })}</option>
-              </select>
+              <VariantSelect className="native-select" isZh={isZh} value={caseMetric}
+                options={['F', 'H', 'Q', 'QH']}
+                label={value => tr(CASE_METRICS[value as keyof typeof CASE_METRICS])}
+                onChange={value => setCaseMetric(value as keyof typeof CASE_METRICS)} />
             </label>
           </div>
           <div className="scramble-stats-chart-wrapper">
@@ -370,7 +376,7 @@ export default function Essential2x2View({ isZh, view }: { isZh: boolean; view: 
             <Essential2x2CaseTable isZh={isZh} rows={cases} />
           ) : (
             <div className="ess-load">
-              <button type="button" className="ess-load-btn" onClick={loadCases} disabled={casesLoading}>
+              <button type="button" className="btn-primary solve-action" onClick={loadCases} disabled={casesLoading}>
                 {casesLoading
                   ? <LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator>
                   : tr({ zh: '浏览全部 {n} 个状态(约 5 MB)', en: 'Browse all {n} states (~5 MB)' }).replace('{n}', data.case_agg.total.toLocaleString())}

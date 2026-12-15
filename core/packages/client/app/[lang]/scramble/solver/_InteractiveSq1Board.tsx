@@ -220,7 +220,7 @@ export default function InteractiveSq1Board({
       <div className="sq1b-actions">
         <button
           type="button"
-          className="sq1b-btn"
+          className="btn-secondary solve-action"
           disabled={count === 0}
           onClick={() => replay(movesRef.current.slice(0, -1))}
         >
@@ -229,7 +229,7 @@ export default function InteractiveSq1Board({
         </button>
         <button
           type="button"
-          className="sq1b-btn"
+          className="btn-secondary solve-action"
           disabled={count === 0}
           onClick={() => replay([])}
         >
@@ -250,13 +250,4 @@ const INLINE_CSS = `
   max-width: 26rem; line-height: 1.5;
 }
 .sq1b-actions { display: flex; gap: 0.5rem; }
-.sq1b-btn {
-  display: inline-flex; align-items: center; gap: 0.3rem;
-  font-size: 0.8rem; font-family: inherit;
-  color: var(--foreground); background: var(--card);
-  border: 1px solid var(--border-default); border-radius: 5px;
-  padding: 0.3rem 0.6rem; cursor: pointer;
-}
-.sq1b-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 6%, var(--card)); }
-.sq1b-btn:disabled { color: var(--faint-foreground); cursor: default; }
 `;
