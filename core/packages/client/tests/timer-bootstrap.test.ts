@@ -639,6 +639,21 @@ describe('app bootstrap early guard', () => {
     expect(window.__appBootDiagnostic?.kind).toBe('chunk');
   });
 
+  it('allows a failed home background import but still reports other worker failures', () => {
+    window.history.replaceState({}, '', '/zh');
+    window.eval(APP_BOOT_EARLY_SCRIPT);
+    const fail = (name: string) => window.dispatchEvent(new ErrorEvent('error', {
+      filename: 'https://dev.cuberoot.me/_next/static/chunks/turbopack-worker-%5Bclient-fs%5D_example.js',
+      message: "Uncaught NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'https://dev.cuberoot.me/_next/static/chunks/packages_client_components_" + name + "_worker_ts_example.js' failed to load.",
+    }));
+    fail('home-scene');
+    vi.advanceTimersByTime(0);
+    expect(document.querySelector('[data-app-bootstrap="error"]')).toBeNull();
+    fail('other');
+    vi.advanceTimersByTime(0);
+    expect(window.__appBootDiagnostic?.kind).toBe('chunk');
+  });
+
   it('shows the same actionable fallback on another route with a shared chunk parse failure', () => {
     vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(WECHAT_CHROME_83_USER_AGENT);
     window.history.replaceState({}, '', '/zh/paint');
