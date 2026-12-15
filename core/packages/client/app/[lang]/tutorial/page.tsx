@@ -28,6 +28,8 @@ const Ivy3YGuide = lazy(() => import('./_Ivy3YGuide'));
 const Ivy63Guide = lazy(() => import('./_Ivy63Guide'));
 
 const FOUR_CENTER_SETUP = "D' B' D B L' R' L R";
+// Highlight only the top edge sticker on the front face (F2).
+const PREDICT_COVER_FACELETS = 'd'.repeat(18) + 'dgddddddd' + 'd'.repeat(27);
 // Solved, white up and green front. Show the centers, bottom cross and FR pair.
 const F2L_COVER_FACELETS = [
   'ddddwdddd', // U
@@ -345,6 +347,11 @@ function TutorialContent() {
             alt={tr({ zh: '底十字和右前角棱对', en: 'Bottom cross and front-right pair' })} />}
           title={<T zh="F2L" en="F2L" />}
           sub={<T zh="从四种三步基态开始" en="Start with four three-move cases" />} />
+        <AlgCard href="/predict" prefetch={false}
+          thumb={<VisualCube view="iso" faceletColors={PREDICT_COVER_FACELETS} size={112} local
+            alt={tr({ zh: '正面上方的绿色目标贴纸', en: 'Green target sticker at the top of the front face' })} />}
+          title={<T zh="预判训练" en="Lookahead Challenge" />}
+          sub={<T zh="在脑中做完公式，找出贴纸的落点" en="Follow the moves in your head and find where the sticker lands" />} />
       </div>}
       {puzzle === 'fto' && <div className="tutorial-methods">
         <AlgCard href="/tutorial/fto-beginner" prefetch={false}
