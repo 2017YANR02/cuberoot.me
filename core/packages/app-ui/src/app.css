@@ -1263,6 +1263,23 @@ button {
   padding-top: 0;
 }
 .installed-video-review.is-trimming [data-timer-trimming] { row-gap: 4px; }
+.installed-video-review.is-trimming .video-recon-muted {
+  margin-block: 8px 16px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.installed-video-review.is-trimming .video-recon-muted p { margin-block: 4px; }
+.installed-video-review .review-diagnostic-time {
+  background: none;
+  border: 0;
+  padding: 4px;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
 .installed-video-review.is-trimming .video-timeline-time {
   transform: translateX(var(--time-label-shift));
 }

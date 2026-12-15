@@ -64,8 +64,16 @@ impl TemporalSearch {
                 }
             }
             self.next = end;
-            if self.next == self.replay.len() && engine.end().is_err() {
-                self.finish(None);
+            if self.next == self.replay.len() {
+                if engine.end().is_err() {
+                    self.finish(None);
+                } else if self.candidate.is_none() && self.replay.len() == self.frames.len() {
+                    // Full-density evidence retry only. It must pass the same
+                    // independent, unmodified bidirectional replay as other retries.
+                    if let Some(search) = engine.bidirectional.as_mut() {
+                        search.multi_frame_evidence = true;
+                    }
+                }
             }
             return;
         }
@@ -95,8 +103,13 @@ impl TemporalSearch {
                 return;
             }
             self.frames.sort_unstable_by_key(|f| f.sequence);
-            self.plans = sample_plans(&self.frames).into_iter();
             let failure = engine.snapshot();
+            let mut plans = sample_plans(&self.frames);
+            if failure["opening_diagnostic"]["rejections"].as_array().is_some_and(|rows|
+                rows.iter().any(|row| row["reason"] == "support_gap")) {
+                plans.insert(0, (0..self.frames.len()).collect());
+            }
+            self.plans = plans.into_iter();
             self.report = Some(failure.clone());
             self.failure = Some(failure);
         }

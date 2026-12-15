@@ -120,3 +120,57 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
   }
   expect(processing.release).toHaveBeenCalledWith(vi.mocked(processing.pick).mock.calls[0][0]);
 });
+
+it('keeps a failed local review editable, seeks to diagnostic times and clears stale details', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  const playback = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+  const root = createRoot(document.createElement('div'));
+  const onSave = vi.fn();
+  const processing: NativeReviewProcessing = {
+    pick: async () => ({ source: 'camera', id: 'failed', url: 'capacitor://localhost/f.mov', duration: 14.39,
+      fps: 59.94, width: 1080, height: 1920, stopAnchor: { x: .5, y: .85 } }),
+    thumbnails: async () => [], release: async () => {},
+    reconstruct: async () => {
+      throw Object.assign(new Error('no_supported_opening'), { data: {
+        outcome: 'reverse_stopped', sourceFps: 59.94, prepared: 432, evaluatedStates: 52454,
+        opening: { anchor_ms: 13976, last_reverse_ms: 17, rejections: [] },
+      } });
+    },
+  };
+  try {
+    for (const language of ['zh', 'en'] as const) {
+      await act(async () => root.render(createElement(InstalledTimerVideoReview, {
+        key: language, language, origin: 'https://cuberoot.me', scramble: '', appearance: null,
+        processing, onSave, onClose() {}, onDismissChange() {},
+      })));
+      await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 10)); });
+      await act(async () => document.querySelector<HTMLButtonElement>('.review-stop-slot button')!.click());
+      const alert = document.querySelector('[role=alert]')!;
+      expect(alert.textContent).toContain('0.017');
+      expect(alert.textContent).not.toContain('no_supported_opening');
+      const details = document.querySelector<HTMLDetailsElement>('.installed-video-review details')!;
+      await act(async () => details.querySelector('summary')!.click());
+      expect(details.open).toBe(true);
+      expect(details.textContent).toContain('52454');
+      expect(details.textContent).toContain('432');
+      await act(async () => details.querySelector('button')!.click());
+      expect(document.querySelector('video')?.currentTime).toBeCloseTo(13.976);
+      const start = document.querySelector('[role=slider]')!;
+      await act(async () => { start.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); });
+      expect(document.querySelector('.installed-video-review details')).toBeNull();
+      expect(onSave).not.toHaveBeenCalled();
+    }
+  } finally {
+    await act(async () => root.unmount());
+    pause.mockRestore();
+    playback.mockRestore();
+    context.mockRestore();
+    load.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});

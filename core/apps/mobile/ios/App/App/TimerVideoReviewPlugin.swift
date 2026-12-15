@@ -432,8 +432,11 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                     }
                     switch result {
                     case .success(let text): presentation["text"] = text; call.resolve(presentation)
-                    case .failure(let limit as ReviewLimit): call.reject(limit.rawValue, limit.rawValue)
-                    case .failure(let error): call.reject(error.localizedDescription)
+                    case .failure(let error):
+                        let code = (error as? ReviewLimit)?.rawValue ?? error.localizedDescription
+                        // Capacitor iOS merges rejection fields at the top level. Match Android's exception.data.
+                        let data = presentation["diagnostic"].map { ["data": $0] }
+                        call.reject(code, code, nil, data)
                     }
                 }
             }

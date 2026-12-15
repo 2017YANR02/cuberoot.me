@@ -8,6 +8,8 @@ import { timecode } from './solve-range';
 import './review-setup.css';
 import './timer-video-review.css';
 
+export { ReviewFailurePanel, reviewFailureMessage, type ReviewFailureReport, type OpeningRejection } from './ReviewFailurePanel';
+
 export type ReviewTranslate = (zh: string, en: string) => string;
 export function ReviewSourceAction({ kind, busy, onClick, t }: {
   kind: 'record' | 'library' | 'replace-recording'; busy: boolean; onClick(): void; t: ReviewTranslate;

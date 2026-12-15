@@ -22,7 +22,7 @@ identify the assets used by this integration. The CPU pipeline includes CubeRoot
 | --- | --- |
 | Cube bounding-box ONNX | `eb8735b0c9b90b6eb2c8612681ad005bbdcc003b0f8c2a2f35d632e7eef17382` |
 | Cube pose ONNX | `1a86b6967d44313662a8d4dc784fd638634f0949c724dc9fdc4830cff06d91aa` |
-| CPU pipeline WASM | `8a9b9f6e100ed562ea4ebdd3f1a0458d599c6bd891019c77d510516ca9000e8f` |
+| CPU pipeline WASM | `0c1f7c03a42a440fb4e3286a178e0e37e5692456d6cc1c5ea7ad01a308082dbe` |
 | OpenCV PnP WASM | `83e9da3fbae4564ded4fb316d4853892e407979ac18881bb09f1c4edc9f8d96b` |
 
 The maintainer confirmed on 2026-12-12 that permission for the source and
@@ -53,11 +53,22 @@ includes individual issue timestamps, reasons and zero-based sample indices.
 These records stay local. They exclude media, filenames, raw exceptions, scrambles
 and move sequences.
 
+The iOS and Android local review bridges pass this same summary in the
+rejected call's `data` field. Diagnostic times refer to the original video,
+including when a clip starts after zero. Failed reviews remain editable.
+
 For `support_gap`, each entry in `opening.rejections` describes the first check
 that failed for one candidate. `from_ms` and `at_ms` bound the gap on the source
 timeline. The `skipped` counts describe intervening observations for that candidate.
 Do not sum them across candidates. An `unconfirmed_view` has a pose but lacks
 independent sticker confirmation. It does not establish a dropped video frame.
+
+When the dense search reports a support gap, a retry can combine partial
+views during a turn. It requires at least three consecutive clear samples
+within 120 ms, eight unambiguous matches per sample and twelve distinct
+physical stickers in total. The opening and finish checks stay unchanged.
+The inferred moves must also match an independent bidirectional search
+over the complete original timeline.
 
 The file review option `skip_failed_spans` is experimental and off by default.
 It applies to video-only scramble inference. If all rejected candidates identify
