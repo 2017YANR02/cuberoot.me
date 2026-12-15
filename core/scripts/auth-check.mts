@@ -2,7 +2,8 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
-import { join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
 
 const tests = (names: string) => names.split(' ').map(name => 'tests/' + name + '.test.ts');
 const suites: Record<string, [string, string[]]> = {
@@ -70,7 +71,9 @@ function record(row: Row) {
 function unit(name: string, cwd: string, files: string[]) {
   const start = Date.now();
   const output = join(temp, 'vitest.json');
-  const run = spawnSync('./node_modules/.bin/vitest', ['run', ...files, '--reporter=json', '--outputFile=' + output], {
+  // Each suite uses the version installed in its own workspace, including on Windows.
+  const manifest = createRequire(resolve(cwd, 'package.json')).resolve('vitest/package.json');
+  const run = spawnSync(process.execPath, [join(dirname(manifest), 'vitest.mjs'), 'run', ...files, '--reporter=json', '--outputFile=' + output], {
     cwd, env, encoding: 'utf8', timeout: 150000, maxBuffer: 8 * 1024 * 1024,
   });
   if (!existsSync(output)) {
