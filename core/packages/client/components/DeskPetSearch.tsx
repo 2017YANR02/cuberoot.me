@@ -680,7 +680,7 @@ export default function DeskPetSearch({
       <style>{CSS}</style>
       <div className="deskpet-navigation af-navigation" data-mobile-layout="rail" data-sidebar-open={sidebarOpen}>
         <div className="deskpet-navigation-header">
-          <button className="deskpet-mobile-control" type="button" aria-label={returnLabel ?? t('返回首页', 'Go to home')} onClick={onClose}><ArrowLeft size={21} /></button>
+          <button className="deskpet-mobile-control" type="button" aria-label={returnLabel ?? t('返回', 'Back')} onClick={onClose}><ArrowLeft size={21} /></button>
           <ClearButton variant="standalone" className="deskpet-workspace-close"
             ariaLabel={returnLabel ?? t('关闭窗口', 'Close window')} onClick={onClose} />
           <span className="deskpet-sidebar-toggle-wrap" data-navigation-panel-toggle>
