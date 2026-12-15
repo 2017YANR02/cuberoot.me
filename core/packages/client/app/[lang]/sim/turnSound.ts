@@ -18,7 +18,16 @@ const bands = [
   [7920, 1510, .235, .193], [9430, 1570, .165, .143],
 ];
 
-function grain(ctx: BaseAudioContext, contact: boolean, fast: boolean) {
+// AoLong V6 rapid turns (AthFMd02_Gw, 273–278 s). The scrape extends
+// higher than the main click. These are synthesis weights, not samples.
+const aolongBands = [
+  [1470, 360, .29, .23], [1850, 330, .33, .27], [2520, 425, .46, .37],
+  [3410, 525, .39, .42], [3890, 505, .32, .36], [4610, 607, .50, .49],
+  [4990, 485, .58, .53], [5630, 590, .36, .39], [6400, 780, .39, .37],
+  [7670, 980, .26, .28], [8970, 1140, .36, .33], [10500, 1400, .2, .22],
+];
+
+function grain(ctx: BaseAudioContext, contact: boolean, fast: boolean, aolong: boolean) {
   const length = Math.round(sampleRate * (contact ? .098 : .079));
   const buffer = ctx.createBuffer(1, length, sampleRate);
   const out = buffer.getChannelData(0);
@@ -43,7 +52,8 @@ function grain(ctx: BaseAudioContext, contact: boolean, fast: boolean) {
     // impulse can merge under pressure, or be heard as a short doublet.
     tap(strike - random(1, 3.7), random(.4, .83), random(1.1, 2.5));
     tap(strike, 1, random(1.45, 2.5));
-    tap(strike, .147, fast ? 11 : 10);
+    tap(strike, .147, aolong ? 7.5 : fast ? 11 : 10);
+    if (aolong) tap(strike + random(3, 7), .64, 1.38);
     tap(strike + random(6, 15), random(.11, fast ? .58 : .38), 2.1);
     if (Math.random() < .45) tap(strike + random(3, 9), random(.45, .84), random(1.6, 3.1));
     if (fast && Math.random() < .54) tap(strike + random(21, 38), random(.04, .14), 3);
@@ -54,7 +64,7 @@ function grain(ctx: BaseAudioContext, contact: boolean, fast: boolean) {
   } else {
     // A short scrape spreads the energy over several staggered contacts.
     // Keep the sharp snap exclusive to an actual alignment.
-    tap(0, .125, 17);
+    tap(0, aolong ? .19 : .125, aolong ? 21 : 17);
     tap(strike + random(5, 11), random(.09, .16), 9);
     tap(strike, random(.39, .81), random(1.5, 2.7));
     for (let i = 0; i < 7; i++) {
@@ -78,7 +88,7 @@ function grain(ctx: BaseAudioContext, contact: boolean, fast: boolean) {
   // strike together. The scrape rolls off sooner than the final click.
   const brightness = contact ? random(.76, 1.13) : random(.47, .94);
   // Parallel two-pole bandpasses driven by the same irregular impacts.
-  for (const [hz, width, hit, slide] of bands) {
+  for (const [hz, width, hit, slide] of aolong ? aolongBands : bands) {
     const w = 2 * Math.PI * hz * random(.977, 1.023) / sampleRate;
     const a = Math.sin(w) * width / (2 * hz);
     const p = 2 * Math.cos(w) / (1 + a), q = (1 - a) / (1 + a);
@@ -86,7 +96,9 @@ function grain(ctx: BaseAudioContext, contact: boolean, fast: boolean) {
     // Fast strings bring the higher, shorter rail resonance to the fore.
     const body = hz >= 2750 && hz < 4400;
     const shell = body ? (fast ? 1.01 : 1.81) : 1;
-    const pressure = contact ? shell : (hz < 3600 ? 1.26 : .86);
+    const pressure = aolong
+      ? (hz < 4300 ? 1.24 : contact ? .94 : .85)
+      : contact ? shell : (hz < 3600 ? 1.26 : .86);
     const colour = hz < 4400 ? 1 : brightness;
     const gain = (contact ? hit : slide) * pressure * colour * random(.8, 1.2) * Math.sqrt(a) / (1 + a);
     let y1 = 0, y2 = 0;
@@ -126,6 +138,7 @@ function grain(ctx: BaseAudioContext, contact: boolean, fast: boolean) {
 }
 
 export class TurnSound {
+  private aolong = false;
   private readonly impacts: AudioBuffer[] = [];
   private readonly fastImpacts: AudioBuffer[] = [];
   private readonly slides: AudioBuffer[] = [];
@@ -149,21 +162,28 @@ export class TurnSound {
   private play(hit: boolean, level: number, delay = 0) {
     const { ctx, tuning, order } = this;
     const fast = this.speed > .25;
+    const aolong = tuning?.model === 'aolong-v6';
+    if (aolong !== this.aolong) {
+      this.aolong = aolong;
+      this.slides.length = this.fastImpacts.length = this.impacts.length = 0;
+    }
     const bank = !hit ? this.slides : fast ? this.fastImpacts : this.impacts;
     // Grow the banks over successive moves instead of blocking the first turn.
-    if (bank.length < 9) bank.push(grain(ctx, hit, fast));
+    if (bank.length < 9) bank.push(grain(ctx, hit, fast, aolong));
     const index = bank.length < 9 ? bank.length - 1 : Math.floor(random(1, bank.length));
     const src = ctx.createBufferSource();
     src.buffer = bank[index];
     [bank[0], bank[index]] = [bank[index], bank[0]];
     const gain = ctx.createGain();
-    const loose = tuning ? (tuning.travel - 3) / 5 - (tuning.tension - 6) / 11 : 0;
+    const loose = aolong ? (8 - tuning.travel - tuning.tension) / 7
+      : tuning ? (tuning.travel - 3) / 5 - (tuning.tension - 6) / 11 : 0;
     const pull = tuning ? (tuning.magnet - 2) * .14 + (tuning.repulsion ? 0 : -.08) : -.12;
     // Tuning is an acoustic approximation. Change impact and chatter much more
     // than pitch, since the same pieces remain installed at every setting.
     const pitch = tuning ? 1 - loose * .035 : .92 * Math.pow(3 / order, .14);
     src.playbackRate.value = pitch * (hit ? random(.976, 1.024) : random(.89, 1.02));
-    gain.gain.value = level * this.force * (hit ? random(.64, 1.15) * (1 + pull + loose * .07)
+    const balance = aolong ? (hit ? .89 : 1.52) : 1;
+    gain.gain.value = level * this.force * balance * (hit ? random(.64, 1.15) * (1 + pull + loose * .07)
       : random(.55, 1.19) * (1 + loose * .24));
     src.connect(gain).connect(this.output);
     src.start(ctx.currentTime + delay);

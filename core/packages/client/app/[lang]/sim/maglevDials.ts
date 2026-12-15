@@ -1,9 +1,7 @@
 import type { MaglevSettings } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import tweener, { type Tween } from './engine/tweener';
 
-export const detents = { travel: 6, tension: 12 };
-export const degrees = { travel: 20, tension: 30 };
-export type Dial = keyof typeof detents;
+export type Dial = 'travel' | 'tension';
 type Pose = Pick<MaglevSettings, Dial>;
 
 // Keep angles unwrapped. The inner scale repeats three times per revolution,
@@ -16,6 +14,10 @@ function target(from: number, value: number, period: number) {
 /** One motion drives the SVG and all six centres. Only integer detents
  * go to the URL, turn physics and audio settings. */
 export class MaglevDials {
+  readonly aolong: boolean;
+  readonly detents: Readonly<Pose>;
+  /** Signed degrees per click as seen from outside the centre. */
+  readonly degrees: Readonly<Pose>;
   private readonly goal: Pose;
   private readonly pose: Pose;
   private readonly tweens: Partial<Record<Dial, Tween>> = {};
@@ -23,7 +25,10 @@ export class MaglevDials {
   private view?: (pose: Pose) => void;
   private model?: (pose: Pose) => void;
 
-  constructor({ travel, tension }: Pose) {
+  constructor({ travel, tension, model }: Pick<MaglevSettings, Dial | 'model'>) {
+    this.aolong = model === 'aolong-v6';
+    this.detents = this.aolong ? { travel: 8, tension: 8 } : { travel: 6, tension: 12 };
+    this.degrees = this.aolong ? { travel: 22.5, tension: -22.5 } : { travel: 20, tension: 30 };
     this.pose = { travel, tension };
     this.goal = { ...this.pose };
   }
@@ -72,9 +77,13 @@ export class MaglevDials {
       // During a URL flush the router can briefly render the previous
       // detent. Only a fresh gesture may interrupt an in-flight turn.
       if (value == null || key === this.held || (!fromControls && this.tweens[key])) continue;
-      const next = target(this.goal[key], value, detents[key]);
-      if (next === this.goal[key]) continue;
-      this.goal[key] = next;
+      if (this.value(key) === value) continue;
+      const count = this.detents[key];
+      // Each AoLong ratchet advances in only one direction. When a slider
+      // interrupts a turn, advance from the visible position, not a queued lap.
+      this.goal[key] = this.aolong
+        ? value + count * Math.ceil((this.pose[key] - value - .05) / count)
+        : target(this.goal[key], value, count);
       this.settle(key);
     }
   }
@@ -82,7 +91,7 @@ export class MaglevDials {
   position(key: Dial) { return this.pose[key]; }
 
   value(key: Dial) {
-    const count = detents[key];
+    const count = this.detents[key];
     return 1 + ((this.goal[key] - 1) % count + count) % count;
   }
 
@@ -114,6 +123,9 @@ export class MaglevDials {
   dispose() {
     this.stop('travel');
     this.stop('tension');
+    // Switching models can interrupt a turn. Reopening this controller
+    // must start at its last committed click, not a fractional pose.
+    Object.assign(this.pose, this.goal);
     this.held = undefined;
   }
 }

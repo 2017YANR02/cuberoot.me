@@ -2,6 +2,8 @@ import { Color, DataTexture, FloatType, RGBAFormat, ShaderMaterial, type Matrix4
 import { SIZE, STICKER_OUTLINE_WIDTH, type SpeedOrder } from '../define';
 import { BLACK_PAD, BRUSHED, RESIN, speedDimensions, VIOLET_RESIN } from './speedMold';
 
+import { AO } from './aolong';
+import { AOF } from './aolongFeet';
 import { GES, sideMagnet } from './gan16';
 import { CUBE_FILL } from '../../support/cube-colors';
 
@@ -14,6 +16,7 @@ const stock = { L: 0xff7818, R: 0xf62439, U: 0xf8fafc, D: 0xfeed16, B: 0x0756e9,
 export const abs = mouldedInk(stock);
 // Colour match under the studio light using the MAX corner and cap photos.
 // Only the three pigments with a clear mismatch need a different albedo.
+export const aolongAbs = mouldedInk({ ...stock, U: 0xfffef8, R: 0xff1818, L: 0xff8510, F: 0x01dc45, B: 0x0649ed });
 export const gan16Abs = mouldedInk({ ...stock, R: 0xec170c, B: 0x117bff, F: 0x04d42d });
 
 // A camera-relative product lighting rig. All inputs, shading and reflections
@@ -138,6 +141,15 @@ const vertexShader = /* glsl */ `
       }
     #endif
     vPaint = surface.x == 0.0 ? paintX : surface.x == 1.0 ? paintY : paintZ;
+    #ifdef AOLONG
+      // Light filtered through adjacent coloured inserts tints the milky
+      // carrier. Interpolate the three contributions in moving mould space.
+      if (surface.x == 3. || surface.x == 8.) {
+        vec3 nearCap = smoothstep(vec3(19.),vec3(27.),position);
+        vec3 tint = paintX.rgb*nearCap.x + paintY.rgb*nearCap.y + paintZ.rgb*nearCap.z;
+        vPaint = vec4(tint/max(.001,dot(nearCap,vec3(1.))), max(nearCap.x,max(nearCap.y,nearCap.z)));
+      }
+    #endif
     #if ORDER >= 6
       // All pads have a Z cap. Wings also have X, corners both X and Y.
       vec2 activeCaps = step(vec2(OUTER_MID - .01), bodyInfo.xy);
@@ -244,6 +256,21 @@ const fragmentShader = /* glsl */ `
     return 1. - plane * (.43*disk + .081*collar + .142*support + .194*boss);
   }
 
+  #ifdef AOLONG
+  // Overlapping scallops are cut into the sliding faces. Keep the arc
+  // spacing in mould coordinates as the moving layer passes the camera.
+  float scales(vec3 p, vec3 normal) {
+    vec3 a = abs(normal);
+    vec2 uv = a.x > max(a.y,a.z) ? p.yz : a.y > a.z ? p.xz : p.xy;
+    uv /= vec2(2.14,1.19);
+    float aa = max(.02, length(fwidth(uv))*.42);
+    vec2 q = vec2(fract(uv.x + .5*floor(uv.y))-.5,fract(uv.y)-.12);
+    float arc = length(q*vec2(1.,.59)) - .43;
+    return (smoothstep(-.065-aa,-.065+aa,arc) - smoothstep(-aa,aa,arc))*.121
+      - (smoothstep(-aa,aa,arc) - smoothstep(.055-aa,.055+aa,arc))*.185;
+  }
+  #endif
+
   // Local contact shadows inside a single moulding, where the other
   // cubies' occlusion proxies cannot see the seat, neck or retaining lip.
   float seatLight(float id) {
@@ -314,7 +341,27 @@ const fragmentShader = /* glsl */ `
         base *= 1. + cells(vLocal, vLocalN);
       }
       if (id == 9.) base = vec3(.015);
-      #if ORDER == 3
+      #if defined(AOLONG)
+        if (id == 3. || id == 8.) {
+          base = mix(vec3(.99,.834,.442),vec3(1.,.957,.784),smoothstep(13.,27.,length(vLocal)));
+          if (vBodyView.w > 1.5) base *= mix(vec3(1.), .55 + .66*vPaint.rgb, vPaint.a*.59);
+          if (id == 8. && vBodyView.w > 1.5) base *= 1. + scales(vLocal,vLocalN);
+        }
+        if (id == ${AO.gear}.) base = vec3(.975,.297,.031);
+        if (id == ${AO.number}.) base = vec3(.495,.118,.006);
+        if (id == ${AO.cup}. || id == ${AO.cap}.)
+          base = id == ${AO.cup}. ? vec3(.14,.811,.52) : vec3(.286,.934,.683);
+        if (id == ${AO.carbon}.) base = vec3(.015,.017,.021);
+        if (id == ${AO.lower}. || id == ${AO.upper}. || id == ${AO.gold}. || id == ${AO.steel}. || id == ${AOF.magnet}.) {
+          metal = true;
+          base = id == ${AO.gold}. ? vec3(.86,.617,.245) : vec3(.389,.402,.431);
+          if (id == ${AOF.magnet}.) base *= vec3(.215,.184,.153);
+        }
+        if (id == ${AOF.corner}. || id == ${AOF.edge}. || id == ${AOF.collar}.) {
+          base = vBodyView.w > 2.5 ? vec3(.001,.358,.627) : vec3(.044,.64,.002);
+          base *= id == ${AOF.collar}. ? .23 : .78 + .46*pow(max(0.,dot(n,v)),7.);
+        }
+      #elif ORDER == 3
         if (id == 3. || id == 8.) {
           base = vec3(.797,.794,.687);
           if (id == 8.) {
@@ -391,6 +438,9 @@ const fragmentShader = /* glsl */ `
     float roughness = shell ? mix(.39,.078,gloss) : (metal ? .14 : .31);
     #if ORDER == 3
       if (id == 3. || id == 8. || id == ${GES.clear}.) roughness = .185;
+      #ifdef AOLONG
+      if (shell) roughness = mix(.27,.066,gloss);
+      #endif
     #endif
     vec3 studio = radiance(r,roughness + footprint);
     float grazing = pow(1.-clamp(dot(n,v),0.,1.),4.);
@@ -438,15 +488,22 @@ const fragmentShader = /* glsl */ `
       float facing = max(dot(n,v),0.);
       float edgeReturn = rim * (1.-smoothstep(.38,.98,facing));
       diffuse *= .93 + .15*rim*gloss + .19*edgeReturn;
+      #ifdef AOLONG
+      // A finer, broader reflection on the Nano Skin version.
+      specular *= mix(2.35,1.,gloss);
+      diffuse = mix(diffuse,base*irradiance,.43);
+      #endif
       // Light passing back through the thin colour insert picks up the
       // edge of the milky liner. The change is confined to the bevel.
       float bevel = 1. - smoothstep(.12,.64,vRim);
       diffuse += bevel * (.057 + .062*gloss) * (base + .12);
+      #ifndef AOLONG
       if (vBodyView.w > 1.5) {
         vec3 axis = abs(vLocalN);
         float facingPad = smoothstep(.93,.998,max(axis.x,max(axis.y,axis.z)));
         diffuse *= mix(1., backing(vLocal,vLocalN), facingPad * .32);
       }
+      #endif
       specular *= mix(1., .43 + 1.19*rim + .29*edgeReturn, gloss);
       // A broad reflection from above the cube and a narrow strip along
       // the cap bevel. Keep both moving continuously over the UV finish.
@@ -464,7 +521,8 @@ const fragmentShader = /* glsl */ `
         // Small polished bosses stand out from the satin running surfaces.
         specular += .104 * radiance(r, .071 + footprint);
       }
-    } else if (id == ${GES.lowerRing}. || id == ${GES.upperRing}. || id == ${GES.screw}.) {
+    } else if (id == ${GES.lowerRing}. || id == ${GES.upperRing}. || id == ${GES.screw}.
+        || id == ${AO.lower}. || id == ${AO.upper}.) {
       // Machined metal picks up the light along the circular tool path.
       vec2 t = normalize(vLocal.xy + vec2(.0001));
       float phase = clamp(dot(t, vec2(.764,.645)), -1., 1.);
@@ -485,6 +543,39 @@ const fragmentShader = /* glsl */ `
       float returnLight = smoothstep(.962,.998,alignment);
       specular += vec3(.72,.68,.52) * (.63*returnLight + .23*pow(returnLight,6.));
     }
+    #ifdef AOLONG
+    if (id == 3. || id == 8.) {
+      // The cream polymer scatters light along the feet, with more
+      // definition under a magnet and under the upper lip of the cup.
+      float inside = 1. - smoothstep(13.,20.,length(vLocal));
+      diffuse += vec3(.101,.077,.034)*inside;
+      if (vBodyView.w == 1.) {
+        float wall = smoothstep(7.6,8.2,length(vLocal.xy))*(1.-smoothstep(21.,26.6,vLocal.z));
+        diffuse *= 1. - .18*wall;
+      }
+    }
+    if (id == ${AO.carbon}.) {
+      specular += .126 * radiance(r,.088+footprint);
+    } else if (id == ${AO.rim}. || id == ${AO.ball}.) {
+      // The wall is a thin spherical shell. Approximate refraction at
+      // both interfaces, keeping the actual black spider visible behind it.
+      const float eta = 1./1.585;
+      vec3 transmitted = refract(-v,n,eta);
+      float cosT = -dot(n,transmitted);
+      float thickness = id == ${AO.ball}. ? .053 : .127;
+      vec3 inner = normalize(n + transmitted * (thickness / max(.2,cosT)));
+      vec3 ray = refract(transmitted,inner,1./eta);
+      vec3 light = radiance(dot(ray,ray) < .01 ? reflect(transmitted,inner) : ray, .07+footprint);
+      diffuse = vec3(.126,.08,.036) * (.42 + .3*sky + .43*light);
+      specular = radiance(r,.054+footprint)*(.121+.47*grazing);
+      alpha = clamp(.29 + thickness + .52*grazing + .69*specular.g,.21,.98);
+    } else if (id >= ${AOF.corner}. && id <= ${AOF.collar}.) {
+      specular = .094*studio + base*.28*grazing;
+      diffuse *= vec3(.75,.92,1.);
+    } else if (id == ${AO.gold}. || id == ${AO.steel}. || id == ${AOF.magnet}.) {
+      specular += (id == ${AOF.magnet}. ? .061 : .35)*smoothstep(.92,1.,dot(n,v));
+    }
+    #endif
     if (id == ${GES.polycarbonate}. || id == ${GES.socket}. || (id >= ${GES.shaftX}. && id <= ${GES.shaftZ}.)) {
       // Approximate each turned section by its local cylinder. The chord
       // in the transverse plane gives the normal at the second interface.
@@ -587,7 +678,7 @@ export class BodyTexture extends DataTexture {
   }
 }
 
-export function speedMaterial(neighbors: Matrix4[], order: SpeedOrder, nearby?: BodyTexture): ShaderMaterial {
+export function speedMaterial(neighbors: Matrix4[], order: SpeedOrder, nearby?: BodyTexture, aolong = false): ShaderMaterial {
   const { half, cut, gap } = speedDimensions[order];
   const pitch = 2 * half / order;
   const mm = pitch / SIZE;
@@ -596,6 +687,7 @@ export function speedMaterial(neighbors: Matrix4[], order: SpeedOrder, nearby?: 
   return new ShaderMaterial({
     name: 'SpeedCube/ABS',
     defines: {
+      ...(aolong ? { AOLONG: 1 } : {}),
       ORDER: order, BODY_COUNT: nearby ? 8 : neighbors.length, PITCH: pitch.toFixed(6),
       OUTER_MID: ((half + cut) / 2).toFixed(6),
       INNER_HALF: inner.toFixed(6), OUTER_HALF: outer.toFixed(6),

@@ -5,6 +5,8 @@ import {
   speedDimensions,
 } from './speedMold';
 import { centerMechanism, cornerRod, edgeRod, GES, maglevPole, sideMagnet } from './gan16';
+import { aolongCenter, aolongCore } from './aolong';
+import { aolongCornerFoot, aolongEdgeFoot, aolongPad } from './aolongFeet';
 import { bigBody, bigCore, bigGuide } from './speedBig';
 import { pocketCorner, pocketCore, pocketGuide } from './speedCube2';
 import { revengeBody, revengeCore, revengeGuide } from './speedCube4';
@@ -196,9 +198,9 @@ function face(m: Mold, id: number, active: number[], order: SpeedOrder, localCen
 
 // The unloaded contact blocks fit inside the caps. Give the rubbing faces a
 // different finish from the ABS and round the inner corners for slice clearance.
-function carriage(m: Mold, active: number[], radius: number): void {
+function carriage(m: Mold, active: number[], radius: number, aolong: boolean): void {
   const edge = active.length === 2;
-  const relief = edge ? 17.66 : 24.12;
+  const relief = edge ? (aolong ? 22.1 : 17.66) : 24.12;
   const lo = axes.map((_, i) => active.includes(i) ? split + 0.31 : -split + 0.34);
   // The broad internal radius runs up under the cap, where it terminates
   // in a narrow mating bevel. A fully rounded box would leave a visible void.
@@ -216,9 +218,16 @@ function carriage(m: Mold, active: number[], radius: number): void {
   for (let w = 0; w < 3; w++) for (const plane of [lo[w], hi[w]]) {
     const u = (w + 1) % 3, v = (w + 2) % 3;
     const texture = active.includes(w) && plane === hi[w] ? POM : PAD;
+    // Replace only the flat part of a facing pair of pads. The rolling
+    // shoulders stay continuous with the neighbouring faces.
+    const seatPad = aolong && (edge ? w === 1 : plane === lo[w]);
+    const xs = grid(u), ys = grid(v);
+    const start = seatPad ? xs.findIndex(x => x >= (edge ? low.x : 19.5)) : -1;
+    const end = xs.length - 4;
+    if (seatPad) aolongPad(m, w, plane, xs[start], xs[end], edge);
     let prev: number[] = [];
-    for (const x of grid(u)) {
-      const row = grid(v).map(y => {
+    for (const [col, x] of xs.entries()) {
+      const row = ys.map(y => {
         const p = axes[w].clone().multiplyScalar(plane).addScaledVector(axes[u], x).addScaledVector(axes[v], y);
         const q = p.clone().clamp(low, high);
         const n = p.sub(q).normalize();
@@ -276,6 +285,7 @@ function carriage(m: Mold, active: number[], radius: number): void {
         return m.vertex(q, n.normalize(), texture, 0.47);
       });
       if (prev.length) for (let i = 1; i < row.length; i++) {
+        if (seatPad && col > start && col <= end && i > start && i <= end) continue;
         m.triangle(prev[i - 1], row[i - 1], prev[i]);
         m.triangle(prev[i], row[i - 1], row[i]);
       }
@@ -287,7 +297,8 @@ function carriage(m: Mold, active: number[], radius: number): void {
 // The corner locks behind all three neighbours. Each side of its spherical
 // triangle follows a slice plane. The tips reach between adjacent edge stems.
 // Visual proportions after the GAN16 booklet, pp. 6–9 (not measured parts).
-function cornerFoot(m: Mold) {
+function cornerFoot(m: Mold, aolong: boolean) {
+  if (aolong) return aolongCornerFoot(m);
   const axis = new Vector3(1, 1, 1).normalize();
   const ring = (radius: number, inset: number) => {
     const points: Vector3[] = [];
@@ -366,7 +377,8 @@ function cornerFoot(m: Mold) {
   }
 }
 
-function edgeFoot(m: Mold) {
+function edgeFoot(m: Mold, aolong: boolean) {
+  if (aolong) return aolongEdgeFoot(m);
   const axis = new Vector3(1, 0, 1).normalize();
   const across = new Vector3(1, 0, -1).normalize();
   // Successively wider lands leave the short inner rail room to pass
@@ -530,11 +542,12 @@ function core(m: Mold) {
   }
 }
 
-export function makeSpeedGeometry(kind: SpeedMold, order: SpeedOrder = 3, localCenter?: Vector3): BufferGeometry {
+export function makeSpeedGeometry(kind: SpeedMold, order: SpeedOrder = 3, localCenter?: Vector3, aolong = false): BufferGeometry {
   const m = new Mold();
   if (kind === 'core') {
     if (order === 2) pocketCore(m);
     else if (order === 4) revengeCore(m);
+    else if (order === 3 && aolong) aolongCore(m);
     else if (order === 3) core(m);
     else bigCore(m, order);
   } else if (kind === 'guide') {
@@ -551,11 +564,12 @@ export function makeSpeedGeometry(kind: SpeedMold, order: SpeedOrder = 3, localC
     if (order === 2) pocketCorner(m);
     else if (order === 4) revengeBody(m, kind);
     else if (order !== 3) bigBody(m, order, kind, local.x, local.y);
+    else if (kind === 'center' && aolong) aolongCenter(m);
     else if (kind === 'center') centerMechanism(m);
     else {
-      carriage(m, active, kind === 'edge' ? 4.68 : 2.18);
-      if (kind === 'corner') cornerFoot(m);
-      else edgeFoot(m);
+      carriage(m, active, kind === 'edge' ? 4.68 : 2.18, aolong);
+      if (kind === 'corner') cornerFoot(m, aolong);
+      else edgeFoot(m, aolong);
     }
   }
   return m.build();

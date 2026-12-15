@@ -1,6 +1,5 @@
-import { Matrix4, Vector3, type BufferGeometry } from 'three';
+import { Vector3 } from 'three';
 import { Mold, turn, Z, POM, SEAM, PAD, speedDimensions, type Profile } from './speedMold';
-import type { MaglevSettings } from './maglev';
 
 // Surface groups are also the rigid parts of the exploded view. A single
 // template is shared by all six centres, eight corners or twelve edges.
@@ -17,11 +16,11 @@ export const GES = {
 export const sideMagnet = { center: 24.96, radius: 1.34, recess: .69 } as const;
 
 const step = Math.PI / 6;
-const radial = (a: number, r: number, z = 0) => new Vector3(Math.sin(a) * r, Math.cos(a) * r, z);
+export const radial = (a: number, r: number, z = 0) => new Vector3(Math.sin(a) * r, Math.cos(a) * r, z);
 
 // A polar cross-section with rounded shoulders. Around a tooth the normal
 // follows the flank, including along the small chamfer on the top face.
-function relief(m: Mold, id: number, curve: Vector3[], bands: [number, number, number][], open = false,
+export function relief(m: Mold, id: number, curve: Vector3[], bands: [number, number, number][], open = false,
                 omit?: (z: number, j: number) => boolean) {
   const slopes = curve.map((p, j) => {
     const before = open && !j ? p : curve[(j + curve.length - 1) % curve.length];
@@ -59,7 +58,7 @@ const inkPaths = glyphs.map((text, digit) => {
   });
 });
 // Paths in an 8×8 em square, x right and y down.
-function print(m: Mold, id: number, label: string, a: number, r: number, z: number, height: number) {
+export function printDial(m: Mold, id: number, label: string, a: number, r: number, z: number, height: number) {
   const width = height * (label.length === 1 ? .66 : .49);
   const upright = radial(a, 1), right = radial(a + Math.PI / 2, 1);
   const origin = radial(a, r, z);
@@ -91,7 +90,7 @@ function dials(m: Mold) {
     const a = i * step;
     for (const [t, r] of tooth.slice(1, -1).reverse()) outline.push(radial(a - t, r));
     for (const [t, r] of tooth) outline.push(radial(a + t, r));
-    print(m, GES.outerInk, String(i === 0 ? 12 : 12 - i), a, 6.49, 23.83, .96);
+    printDial(m, GES.outerInk, String(i === 0 ? 12 : 12 - i), a, 6.49, 23.83, .96);
   }
   const top = relief(m, GES.tension, outline, [
     [22.33, -.09, -1.57], [22.42, 0, 0], [23.64, 0, 0], [23.76, -.045, .8], [23.8, -.15, 1.57],
@@ -134,7 +133,7 @@ function dials(m: Mold) {
     [24.61, 5.36], [24.73, 5.24], [24.73, 4.63], [25.17, 4.63],
     [25.32, 4.5], [25.32, 2.62], [25.21, 2.46], [24.98, 2.46], [24.98, 2.1], [23.91, 2.1]], 72);
   for (let i = 0; i < 18; i++) {
-    print(m, GES.innerInk, String(6 - i % 6), i * Math.PI / 9, 3.53, 25.35, 1.03);
+    printDial(m, GES.innerInk, String(6 - i % 6), i * Math.PI / 9, 3.53, 25.35, 1.03);
   }
   // Three tool slots with clockwise arrows aligned to the 6 marks.
   for (let i = 0; i < 3; i++) {
@@ -184,7 +183,7 @@ export function maglevPole(m: Mold, axis: Vector3, origin: Vector3, depth: numbe
     [depth - .05, r - .1], [depth - .05, 0]], 24, origin);
 }
 
-export function centerMechanism(m: Mold) {
+export function centerSkirt(m: Mold) {
   // Narrow shaft, stepped retaining foot, flared saucer and rounded-square rim.
   turn(m, Z, POM, [[10.1, 1.68], [10.1, 1.87], [13.61, 1.87], [13.98, 3.24],
     [14.38, 5.37], [14.57, 5.62], [14.76, 5.62], [14.96, 4.75],
@@ -229,6 +228,11 @@ export function centerMechanism(m: Mold) {
       : 2.9 * s + Math.sqrt(5.91 ** 2 - 2.9 ** 2 * (2 - s * s));
     return p.multiplyScalar(r);
   });
+  return { lip, wall };
+}
+
+export function centerMechanism(m: Mold) {
+  const { lip, wall } = centerSkirt(m);
   // Thin roll at the opening. Recess the pin sockets into the shelf below
   // it. The wall stays thin at the four corners to clear the lid pegs.
   const shelf = lip - .96;
@@ -398,67 +402,4 @@ export function edgeRod(m: Mold, axis: Vector3) {
   turn(m, axis, GES.edgeRod, [[11.21, 1.56], [11.46, 1.4], [12.56, 1.4],
     [12.66, 1.32], [12.76, 1.32], [12.84, 1.44], [13.26, 1.46],
     [13.43, 1.36], [13.58, 1.29], [13.65, .91], [15, .91], [15, 0]], 24);
-}
-
-// The engraved scales repeat, but the cam drops back to its first seat.
-// Smooth the lift between the adjacent stops, including the return step.
-export function camLevel(position: number, count: number) {
-  const phase = ((position - 1) % count + count) % count;
-  const i = Math.floor(phase), t = phase - i;
-  return i + ((i + 1) % count - i) * t * t * (3 - 2 * t);
-}
-
-// Reapply each pose from the mould coordinates to avoid cumulative drift.
-export function gan16Mechanism(geometry: BufferGeometry, kind: string) {
-  const p = geometry.getAttribute('position'), n = geometry.getAttribute('normal');
-  const surface = geometry.getAttribute('surface');
-  const ranges = new Map<number, number[]>();
-  const indices = geometry.getIndex()!;
-  let firstRod = indices.count;
-  if (kind === 'edge') {
-    for (let i = 0; i < indices.count; i++) {
-      if (surface.getX(indices.getX(i)) === GES.edgeTip) { firstRod = i; break; }
-    }
-  }
-  const rest = p.array.slice(), normal = n.array.slice();
-  for (let i = 0; i < p.count; i++) {
-    const id = surface.getX(i);
-    if (id < GES.springSeat || (id > GES.edgeTip && id !== GES.ramp && id !== GES.tabs && id !== GES.rodMagnet)) continue;
-    if (!ranges.has(id)) ranges.set(id, []);
-    ranges.get(id)!.push(i);
-  }
-  const pose = new Matrix4(), v = new Vector3();
-  const diagonal = new Vector3(1, 1, 1).normalize();
-  const edge = new Vector3(1, 0, 1).normalize();
-  function move(id: number, lift: number, clockwise = 0, axis = Z) {
-    pose.makeRotationAxis(axis, -clockwise);
-    for (const i of ranges.get(id) ?? []) {
-      v.fromArray(rest, i * 3).applyMatrix4(pose).addScaledVector(axis, lift);
-      p.setXYZ(i, v.x, v.y, v.z);
-      v.fromArray(normal, i * 3).applyMatrix4(pose);
-      n.setXYZ(i, v.x, v.y, v.z);
-    }
-  }
-  return ({ travel, tension, repulsion }: MaglevSettings, spread: number, gap = 0) => {
-    if (kind === 'center') {
-      const separation = Math.max(0, (spread - .32) / .68);
-      const preload = .071 * camLevel(tension, 12);
-      move(GES.springSeat, 6.7 * separation + gap * .1 + preload, (tension + 4) * step);
-      move(GES.lowerRing, 10.8 * separation + gap * .25 + preload);
-      move(GES.upperRing, 12.3 * separation + gap * .45);
-      move(GES.ramp, 14.1 * separation + gap * .6, travel * Math.PI / 9);
-      for (const id of [GES.tension, GES.outerInk]) move(id, 6.7 * separation + gap * .1, (tension + 4) * step);
-      for (const id of [GES.travel, GES.innerInk]) move(id, 16.1 * separation + gap * .75, travel * Math.PI / 9);
-      for (const id of [GES.screw, GES.cross]) move(id, 17.7 * separation + gap * .85);
-    } else if (kind === 'corner') {
-      const angle = Math.min(spread / .2, 1) * Math.PI / 3;
-      const extraction = Math.max(0, (spread - .2) / .8);
-      for (const id of [GES.rodTip, GES.cornerRod, GES.tabs, GES.rodMagnet]) move(id, -11.2 * extraction, angle, diagonal);
-    } else if (kind === 'edge') {
-      geometry.setDrawRange(0, repulsion ? indices.count : firstRod);
-      for (const id of [GES.edgeTip, GES.edgeRod]) move(id, -6.8 * spread, 0, edge);
-    }
-    n.needsUpdate = true;
-    p.needsUpdate = true;
-  };
 }

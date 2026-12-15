@@ -3,6 +3,8 @@ import { SIM_TICKS_PER_SECOND } from '../../support/sim-timing';
 /** GAN16 Maglev MAX. The manual specifies the detents and the medium rod.
  * The two starting dial positions and the response curves are simulator choices. */
 export interface MaglevSettings {
+  /** Omitted on legacy GAN16 links. */
+  model?: 'aolong-v6';
   travel: number;
   tension: number;
   magnet: number;
@@ -13,11 +15,20 @@ export const MAGLEV_DEFAULT: Readonly<MaglevSettings> = {
   travel: 3, tension: 6, magnet: 2, repulsion: true,
 };
 
+// 20-magnet ball core, fixed edge and corner coupling. Middle detents
+// are our starting point, not a claim about the factory preset.
+export const AOLONG_DEFAULT: Readonly<MaglevSettings> = {
+  model: 'aolong-v6', travel: 4, tension: 4, magnet: 2, repulsion: true,
+};
+
 export function maglevSettings(input?: Partial<MaglevSettings>): MaglevSettings {
+  const aolong = input?.model === 'aolong-v6';
+  const defaults = aolong ? AOLONG_DEFAULT : MAGLEV_DEFAULT;
   const detent = (key: 'travel' | 'tension' | 'magnet', count: number) => {
     const value = input?.[key];
-    return value != null && Number.isInteger(value) && value > 0 && value <= count ? value : MAGLEV_DEFAULT[key];
+    return value != null && Number.isInteger(value) && value > 0 && value <= count ? value : defaults[key];
   };
+  if (aolong) return { ...defaults, travel: detent('travel', 8), tension: detent('tension', 8) };
   return {
     travel: detent('travel', 6), tension: detent('tension', 12), magnet: detent('magnet', 3),
     repulsion: input?.repulsion ?? MAGLEV_DEFAULT.repulsion,
@@ -29,7 +40,12 @@ const radians = Math.PI / 180;
 
 /** Empirical clearances in degrees. The loose end approximates the published
  * 55° / 30° pair. No per-detent measurements are available for the MAX. */
-export function maglevClearance({ travel, tension }: MaglevSettings) {
+export function maglevClearance({ model, travel, tension }: MaglevSettings) {
+  if (model === 'aolong-v6') {
+    // The MoYu distance scale closes the gap as its number increases.
+    const gap = (8 - travel) / 7, give = (8 - tension) / 7;
+    return { forward: 42 + 9 * gap + 3 * give, reverse: 18 + 9 * gap + 5 * give };
+  }
   const space = (travel - 1) / 5;
   const yieldRoom = (12 - tension) / 11;
   return {
@@ -42,13 +58,14 @@ export function maglevClearance({ travel, tension }: MaglevSettings) {
  * Force, damping and inertia are perceptual fits, not a measured force curve. */
 export function maglevResponse(settings: MaglevSettings) {
   const { travel, tension, magnet, repulsion } = settings;
-  const loose = (travel - 3) / 5;
-  const preload = (tension - 6) / 11;
-  const strength = magnet - 2;
+  const aolong = settings.model === 'aolong-v6';
+  const loose = aolong ? (4 - travel) / 7 : (travel - 3) / 5;
+  const preload = aolong ? (tension - 4) / 7 : (tension - 6) / 11;
+  const strength = aolong ? .28 : magnet - 2;
   const limits = maglevClearance(settings);
   const resistance = 1 - .105 * loose + .105 * preload + .035 * strength;
   const pull = .095 + .041 * strength;
-  const torque = (r: number) => Math.sin(4 * r) * (pull - (repulsion ? .027 : 0) * Math.cos(4 * r));
+  const torque = (r: number) => Math.sin(4 * r) * (pull - (aolong ? .038 : repulsion ? .027 : 0) * Math.cos(4 * r));
   const flick = 3.4 * resistance * (1 + .22 * strength + (repulsion ? 0 : .14));
   const settle = 1 - .16 * strength - .15 * preload + .14 * loose + (repulsion ? 0 : .09);
   // Underdamped step response. A stiffer centre closes the gap sooner and
