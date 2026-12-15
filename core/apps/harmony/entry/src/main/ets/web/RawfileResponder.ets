@@ -1,3 +1,4 @@
+import zlib from '@ohos.zlib';
 import { common } from '@kit.AbilityKit';
 
 const APP_PREFIX = 'https://localhost/app/';
@@ -54,6 +55,22 @@ function rawfilePath(url: string): string | null {
   return `app/${path}`;
 }
 
+// CRZ1 + uint32 little-endian output length + zlib stream (sync-web-assets.mjs).
+async function decodeResource(content: Uint8Array): Promise<ArrayBuffer> {
+  const bytes = content.buffer as ArrayBuffer;
+  const header = new DataView(bytes, content.byteOffset, content.byteLength);
+  if (content.length < 8 || header.getUint32(0) !== 0x43525A31) {
+    return bytes.byteLength === content.length ? bytes : bytes.slice(content.byteOffset, content.byteOffset + content.length);
+  }
+  const length = header.getUint32(4, true);
+  if (length === 0 || length > 16 * 1024 * 1024) throw new Error('Invalid asset size');
+  const result = new ArrayBuffer(length);
+  const decoder = await zlib.createZip();
+  const info = await decoder.uncompress(result, bytes.slice(content.byteOffset + 8, content.byteOffset + content.length));
+  if (info.status !== zlib.ReturnStatus.OK || info.destLen !== length) throw new Error('Invalid compressed asset');
+  return result;
+}
+
 function finishError(response: WebResourceResponse): void {
   response.setResponseData('Not Found');
   response.setResponseEncoding('utf-8');
@@ -80,8 +97,8 @@ export class RawfileResponder {
       finishError(response);
       return response;
     }
-    this.context.resourceManager.getRawFileContent(path).then((content) => {
-      response.setResponseData(content.buffer as ArrayBuffer);
+    this.context.resourceManager.getRawFileContent(path).then(decodeResource).then((content: ArrayBuffer) => {
+      response.setResponseData(content);
       response.setResponseEncoding('utf-8');
       response.setResponseMimeType(mimeType(path));
       response.setResponseHeader([
