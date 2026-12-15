@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import Link from '@/components/AppLink';
 import BackHome from '@/components/BackHome';
+import CreativeToolNav from '@/components/CreativeToolNav';
 import { SettingsPopover } from '@/components/TrainingSettings';
 import { HelpCircle } from '@app-foundation/icons/lucide';
 import { useTranslation } from 'react-i18next';
@@ -86,12 +87,15 @@ export default function MosaicPage() {
             <p className="mosaic-subtitle">{t(STAGE_TITLE_KEY[stage])}</p>
           </div>
         </div>
-        {stage !== 'upload' && stage !== 'palette' && (
-          <SettingsPopover label={tr({ zh: '马赛克工具', en: 'Mosaic tools' })}>
-            <button className="mosaic-btn" onClick={openPalette}>{t('mosaic.topbar.palette')}</button>
-            <button className="mosaic-btn" onClick={resetAll}>{t('mosaic.topbar.newMosaic')}</button>
-          </SettingsPopover>
-        )}
+        <div className="mosaic-topbar-right">
+          <CreativeToolNav current="mosaic" />
+          {stage !== 'upload' && stage !== 'palette' && (
+            <SettingsPopover label={tr({ zh: '马赛克工具', en: 'Mosaic tools' })}>
+              <button className="mosaic-btn" onClick={openPalette}>{t('mosaic.topbar.palette')}</button>
+              <button className="mosaic-btn" onClick={resetAll}>{t('mosaic.topbar.newMosaic')}</button>
+            </SettingsPopover>
+          )}
+        </div>
       </div>
 
       <div className="mosaic-main">
