@@ -375,12 +375,12 @@ export default function AchievementsPage() {
   return (
     <main className="achievements-page">
       <header className="achievements-topbar">
-        <PageBackLink className="achievements-home" />
+        <PageBackLink className="achievements-home" fallback="/about" />
         <span>{tr({ zh: '独立开发与原创研究', en: 'Independent development and original research' })}</span>
       </header>
 
       <section className="achievements-hero">
-        <h1>{tr({ zh: '研究与开发成果', en: 'Research and development' })}</h1>
+        <h1>{tr({ zh: '项目成果', en: 'Milestones' })}</h1>
       </section>
 
       <div className="featured-systems">

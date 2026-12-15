@@ -13,7 +13,7 @@
 import { useMemo } from 'react';
 import { useQueryState, parseAsString } from 'nuqs';
 import { Search, ExternalLink } from '@app-foundation/icons/lucide';
-import BrandLogos from './_BrandLogos';
+import AppLink from '@/components/AppLink';
 import BackHome from '@/components/BackHome';
 import { SearchInput } from '@/components/SearchInput';
 import { useLang, tr } from '@/i18n/tr';
@@ -86,14 +86,17 @@ export default function IconGalleryPage() {
     <div className="icon-page">
       <BackHome />
 
-      <BrandLogos />
-
       <header className="icon-header" id="cube-icons">
-        <h2>{tr({ zh: '魔方图标库', en: 'Cube Icons' })}</h2>
-        <a className="icon-credit" href="https://github.com/cubing/icons" target="_blank" rel="noopener noreferrer">
-          <ExternalLink size={13} aria-hidden="true" />
-          <span>{tr({ zh: '上游图标：cubing/icons', en: 'Upstream icons: cubing/icons' })}</span>
-        </a>
+        <h1>{tr({ zh: '魔方图标库', en: 'Cube Icons' })}</h1>
+        <div className="icon-meta-links">
+          <a className="icon-credit" href="https://github.com/cubing/icons" target="_blank" rel="noopener noreferrer">
+            <ExternalLink size={13} aria-hidden="true" />
+            <span>{tr({ zh: '上游图标：cubing/icons', en: 'Upstream icons: cubing/icons' })}</span>
+          </a>
+          <AppLink className="icon-credit" href="/logo" prefetch={false}>
+            <span>{tr({ zh: '魔方根 Logo', en: 'CubeRoot Logo' })}</span>
+          </AppLink>
+        </div>
       </header>
 
       <p>{tr({ zh: '按实际形状和切割结构绘制，与模拟器、计时器和打乱生成器共用同一套 SVG。', en: 'Drawn from each puzzle’s shape and cut structure, with the same SVG artwork used by the simulator, timer, and scramble generator.' })}</p>

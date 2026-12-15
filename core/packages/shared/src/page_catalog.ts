@@ -546,10 +546,17 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
   },
   'frame-count-about': { title: { zh: '数帧工具说明', en: 'Frame Count Guide' } },
   'icon': {
-    title: { zh: '品牌标志与魔方图标库', en: 'Logo & Cube Icons' },
+    title: { zh: '魔方图标库', en: 'Cube Icons' },
     description: {
-      zh: '了解魔方根的名字和红色 T 的来历，下载适合深浅背景的纯图形与带字版 Logo，以及各类魔方的 SVG 图标。',
-      en: 'Discover the story behind the red T. Download the CubeRoot logo with or without lettering for light and dark backgrounds, and browse SVG puzzle icons.',
+      zh: '按实际形状和切割结构绘制的魔方 SVG 图标库，支持搜索与直接下载。',
+      en: "Browse and download monochrome SVG puzzle icons drawn from each puzzle's shape and cut structure.",
+    },
+  },
+  'logo': {
+    title: { zh: '魔方根 Logo', en: 'CubeRoot Logo' },
+    description: {
+      zh: '了解魔方根的名字和红色 T 的来历，下载适合深浅背景的纯图形与带字版 Logo。',
+      en: 'Discover the story behind the red T and download the CubeRoot logo with or without lettering for light and dark backgrounds.',
     },
   },
   'math': {
@@ -651,7 +658,13 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     },
   },
   'memo': { title: { zh: '盲拧记忆训练', en: 'Memory Training' } },
-  'memo/colpi': { title: { zh: 'COLPI 编码', en: 'COLPI Lettering' } },
+  'memo/colpi': {
+    title: { zh: '盲拧编码词典', en: 'BLD Letter Pairs' },
+    description: {
+      zh: 'coLPI 盲拧字母对图像协作词典，支持按字母对检索、投票与记录个人联想词。',
+      en: 'coLPI blindfolded cubing letter-pair dictionary: search, vote, and save your own letter-pair associations.',
+    },
+  },
   'music': {
     title: { zh: '音乐播放器', en: 'Music Player' },
     description: {
@@ -682,7 +695,7 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     },
   },
   'nemesizer': { title: { zh: '宿敌', en: 'Nemesizer' } },
-  'nemesizer-about': { title: { zh: 'Nemesizer 说明', en: 'Nemesizer Guide' } },
+  'nemesizer-about': { title: { zh: '宿敌说明', en: 'Nemesizer Guide' } },
   'notifications': { title: { zh: '消息', en: 'Notifications' } },
   'friends': {
     title: { zh: '好友', en: 'Friends' },
@@ -1087,10 +1100,10 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     },
   },
   'wiki': {
-    title: { zh: '速拧术语表', en: 'Cubing Glossary' },
+    title: { zh: '魔方百科', en: 'Cubing Wiki' },
     description: {
-      zh: '速拧术语表:中英对照,中文术语按社群实际用法而非直译。',
-      en: 'Speedcubing glossary — bilingual, with Chinese terms as the community actually uses them rather than literal translations.',
+      zh: '魔方百科与速拧术语表：中英对照，中文术语按社群实际用法而非直译。',
+      en: 'Cubing wiki and speedcubing glossary — bilingual, with Chinese terms as the community actually uses them rather than literal translations.',
     },
   },
   'xcross_pairing_trainer': { title: { zh: 'XCross 配对训练', en: 'XCross Pairing Trainer' } },
