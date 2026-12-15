@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQueryStates, parseAsString } from 'nuqs';
 import Link from '@/components/AppLink';
+import { MoreTogglePanel } from '@/components/MoreToggle';
 import { RefreshCw, Download, X, Edit3, Image as ImageIcon, ImageOff, Dices } from '@app-foundation/icons/lucide';
 import { Spinner } from '@/components/Spinner/Spinner';
 import { EventIcon } from '@/components/EventIcon';
@@ -1207,7 +1208,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
           <Link
             href={`/wca/comp/${encodeURIComponent(loadedCompId)}`}
             className="gen-tn-comp-link"
-            title={t('查看比赛成绩', 'View competition results')}
+            title={localizeCompName(loadedCompId, loadedCompName || loadedCompId, isZh)}
           >
             {/* 选中的比赛旁边不显示日期 —— 年号保留(date={null}) */}
             <CompCell compId={loadedCompId} compName={loadedCompName} isZh={isZh} date={null} />
@@ -1379,7 +1380,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
 
   return (
     <>
-      {/* picker 提到 GenPage header (跟 chip 一行);slot 不可用就 fallback 回 body。
+      {/* picker 提到 GenPage header;slot 不可用就 fallback 回 body。
           已加载时操作图标(打乱图 / 下载 PDF)也portal到 header,贴在比赛名右侧。 */}
       {compHeaderSlot ? createPortal(
         <>{compPickerNode}{loaded ? actionsNode : null}</>,
@@ -1390,7 +1391,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
 
       {loaded ? (
         // ── 视图模式:已生成/加载,复用首页项目下拉切换当前 sheet ──
-        <div className="gen-view-picker">
+        <div className="gen-view-picker gen-cx-switchrow">
           <PuzzlePicker
             groups={viewPickerGroups}
             itemAction={(item) => (
@@ -1405,6 +1406,12 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
             onSelect={onEventIconClick}
             isZh={isZh}
           />
+          {showAnalysisRow && (
+            <>
+              {forcedCompId && <div className="gen-cx-actions-inline">{actionsNode}</div>}
+              <BoolToggle label={t('分析', 'Analysis')} value={showCross} onChange={setShowCross} ariaLabel={t('显示十字步数分析', 'Show cross analysis')} />
+            </>
+          )}
         </div>
       ) : forcedCompId ? (
         // 内嵌模式未加载完:不渲染配置选择器(占位/加载提示在下方 event-list 槽)。
@@ -1549,53 +1556,46 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
       {loaded && activeView && (
         <>
           {practiceHint && <p>{t(practiceHint.zh, practiceHint.en)}</p>}
-          {is333Family && sheetsInEvent.length > 0 && (
-            <div className="gen-cx-switchrow">
-              {forcedCompId && <div className="gen-cx-actions-inline">{actionsNode}</div>}
-              <BoolToggle label={t('分析', 'Analysis')} value={showCross} onChange={setShowCross} ariaLabel={t('显示十字步数分析', 'Show cross analysis')} />
-              {showCross && roundIdxsInEvent.length > 1 && (
-                <select
-                  value={String(analysisAll)}
-                  onChange={event => setAnalysisAll(event.currentTarget.value === 'true')}
-                  aria-label={t('分析范围', 'Analysis scope')}
-                  className="native-select"
-                >
-                  <option value="true">{t('全部', 'All')}</option>
-                  <option value="false">{t('本轮', 'This round')}</option>
-                </select>
-              )}
-              {showCross && (
+          {showAnalysisRow && (
+            <MoreTogglePanel expanded={showCross} className="gen-analysis-panel">
+              <div className="gen-cx-switchrow">
+                {roundIdxsInEvent.length > 1 && (
+                  <select
+                    value={String(analysisAll)}
+                    onChange={event => setAnalysisAll(event.currentTarget.value === 'true')}
+                    aria-label={t('分析范围', 'Analysis scope')}
+                    className="native-select"
+                  >
+                    <option value="true">{t('全部', 'All')}</option>
+                    <option value="false">{t('本轮', 'This round')}</option>
+                  </select>
+                )}
                 <BoolToggle
                   value={includeExtras}
                   onChange={setIncludeExtras}
                   label={t('备打', 'Extras')}
                   ariaLabel={t('备打', 'Extras')}
                 />
-              )}
-              {showCross && hasOptimal && (
-                <BoolToggle
-                  value={showOptimal}
-                  onChange={setShowOptimal}
-                  label={t('最优', 'Optimal')}
-                  ariaLabel={t('展示最优等态打乱(同一魔方态、步数最短)', 'Show optimal-equivalent scramble (same state, fewest moves)')}
-                />
-              )}
-              {showCross && (
+                {hasOptimal && (
+                  <BoolToggle
+                    value={showOptimal}
+                    onChange={setShowOptimal}
+                    label={t('最优', 'Optimal')}
+                    ariaLabel={t('展示最优等态打乱(同一魔方态、步数最短)', 'Show optimal-equivalent scramble (same state, fewest moves)')}
+                  />
+                )}
                 <MethodStagePicker
                   isZh={isZh} method={variant} stage={safeMetric} methods={VARIANTS.map(v => v.key)}
                   stagesOf={v => VARIANT_SPEC[v as VariantKey].stages}
                   onSelect={(v, s) => { setVariant(v as VariantKey); setMetric(s as Metric); }}
                 />
-              )}
-              {showCross && (
                 <div className="gen-cx-colorsel">
                   <SubsetColorPicker sel={colorSel} isZh={isZh} />
                 </div>
-              )}
-            </div>
-          )}
-          {is333Family && sheetsInEvent.length > 0 && showCross && (
-            <CompCrossAnalysis sheets333={analysisSheets} crossMap={cxCrossMap} ready={cxReady} pre={compSteps} step={cxStep} stepUncoveredCount={cxStepUncovered} engineless={variantEngine === 'none'} includeExtras={includeExtras} metric={safeMetric} letters={cxLetters} onFilterChange={setCrossFilter} t={t} />
+              </div>
+              {/* 面板收起后仍挂载，切换时重置步数筛选。 */}
+              <CompCrossAnalysis key={String(showCross)} sheets333={analysisSheets} crossMap={cxCrossMap} ready={cxReady} pre={compSteps} step={cxStep} stepUncoveredCount={cxStepUncovered} engineless={variantEngine === 'none'} includeExtras={includeExtras} metric={safeMetric} letters={cxLetters} onFilterChange={setCrossFilter} t={t} />
+            </MoreTogglePanel>
           )}
           <div className="gen-tn-sheets">
             {sheetsToRender.map((sh, i) => (

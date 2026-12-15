@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import type { Solve } from '@cuberoot/shared/timer';
+import type { Solve, TimerSmartCubeSettings } from '@cuberoot/shared/timer';
 import type { ReconSnapshot } from '@cuberoot/shared/recon-ground-truth';
 import type { ReconTextLine } from '@cuberoot/shared/timer/reconstruct/recon-text';
 import BoolToggle, { type BoolToggleProps } from '../BoolToggle';
@@ -91,6 +91,7 @@ export interface ReconstructAssistantSummary {
 
 /** Only host capabilities; analysis, report structure and playback stay shared. */
 export interface ReconstructHost {
+  cubeSettings?: Pick<TimerSmartCubeSettings, 'liveCubeView' | 'liveCubeFinish'>;
   localize: ReconstructLocalize;
   writeClipboardText: (text: string) => Promise<void>;
   replayUrl?: (solve: Solve) => string | null | Promise<string | null>;

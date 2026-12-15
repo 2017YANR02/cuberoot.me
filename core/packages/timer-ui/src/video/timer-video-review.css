@@ -384,10 +384,14 @@
 
 .timer-video-review [data-live-review] > .video-recon-camera-layout[hidden] { display: none; }
 .installed-video-review.is-viewfinder > .timer-video-review { flex: 1; min-height: 0; }
-.review-result-running { position: relative; margin: 2.5rem auto; }
+.video-recon-page .video-recon-source-panel > .review-result-running {
+  /* Reserve the rotating 48px sprite plus the 1px outside edge, even at the corners. */
+  --runner-space: 49px;
+  position: relative;
+  margin: var(--runner-space) auto;
+  width: min(calc(100% - 2 * var(--runner-space)), calc(var(--video-stage-height, 55vh) * var(--video-frame-aspect, 1)));
+}
 .timer-video-review .review-result-running .video-frame-progress-ring { --ring-inset: -1px; }
-.review-result-running .video-analysis-runner { offset-rotate: auto; }
-.review-result-running .video-analysis-runner img { transform: translate(-50%, -87%) scaleX(-1); }
 
 .local-review-frame {
   position: relative;

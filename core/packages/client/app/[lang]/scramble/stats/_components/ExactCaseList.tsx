@@ -248,7 +248,7 @@ export default function ExactCaseList({ stage, slot, subsetKey, depth, goldenCou
         <div className="scramble-stats-fulllist-foot">
           <button
             type="button"
-            className="scramble-stats-fulllist-more"
+            className="btn-secondary solve-action"
             onClick={() => setShown((n) => n + PAGE)}
           >
             {tr({ zh: '加载更多', en: 'Load more' })}

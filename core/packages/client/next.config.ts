@@ -82,7 +82,12 @@ const nextConfig: NextConfig = {
   experimental: {
     // Restoring the dev graph across workspace rebuilds can repeatedly send an
     // entry-chunk restart on HMR subscription. Keep Fast Refresh in memory.
-    ...(!isProd && { turbopackFileSystemCacheForDev: process.env.CUBEROOT_DEV_MEMORY_CACHE === "0" }),
+    ...(!isProd && {
+      turbopackFileSystemCacheForDev: process.env.CUBEROOT_DEV_MEMORY_CACHE === "0",
+      // Compile dynamic imports only when the browser or server first needs them.
+      turbopackLazyDynamicImports: true,
+      turbopackLazyDynamicImportsSSR: true,
+    }),
     optimizePackageImports: ["three", "maplibre-gl", "katex"],
     // On Vercel's 8 GB builder, two page workers exceed memory after compilation.
     ...(isProd && isVercel && {

@@ -210,9 +210,10 @@ export function reportFeedback(state:ReportUIState,tr:ReconstructLocalize) {
   ],'rc-feedback','row');
 }
 export function reportNoGyro(recordGyro:boolean,canEnable:boolean,tr:ReconstructLocalize) {
+  if (recordGyro) return null;
   return groupNode('no-gyro',[
-    textNode('notice',recordGyro?tr({zh:'这把没录姿态,还有几处相对面判不准是不是中层 —— 现在已经开着了,下一把就准。',en:'No orientation was recorded for this solve, so a few opposite-face pairs could not be confirmed as slices. It is on now — the next solve will be exact.'}):tr({zh:'这把没录姿态,还有几处相对面判不准是不是中层 —— 转体也一个都推不出来。',en:'No orientation was recorded for this solve, so a few opposite-face pairs could not be confirmed as slices — and rotations cannot be recovered at all.'})),
-    !recordGyro&&canEnable&&buttonNode('enable-gyro',tr({zh:'开启录姿态',en:'Record orientation'}),{type:'enable-gyro'},'rc-nogyro-fix'),
+    textNode('notice',tr({zh:'这把没录姿态,还有几处相对面判不准是不是中层 —— 转体也一个都推不出来。',en:'No orientation was recorded for this solve, so a few opposite-face pairs could not be confirmed as slices — and rotations cannot be recovered at all.'})),
+    canEnable&&buttonNode('enable-gyro',tr({zh:'开启录姿态',en:'Record orientation'}),{type:'enable-gyro'},'rc-nogyro-fix'),
   ],'rc-nogyro');
 }
 export interface ReportCompositionInput {

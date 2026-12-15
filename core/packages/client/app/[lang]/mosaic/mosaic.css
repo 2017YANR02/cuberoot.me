@@ -24,6 +24,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   max-width: 1200px;
   margin: 0 auto 20px;
@@ -33,6 +34,7 @@
   border-radius: 12px;
 }
 .mosaic-topbar-left { display: flex; align-items: center; gap: 12px; }
+.mosaic-topbar-right { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .mosaic-back {
   background: transparent;
   border: 1px solid var(--border);

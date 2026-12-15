@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react';
 import Link from '@/components/AppLink';
 import { SortArrow } from '@/components/SortArrow';
-import { ClearButton } from '@/components/ClearButton';
+import { EssentialCaseFilters, EssentialCasePager } from './EssentialCaseControls';
 import { ScramblePreview2D } from '@/components/ScramblePreview2D';
 import { invertAlg, type EssCaseRow } from '@/lib/essential-2x2';
 import { tr } from '@/i18n/tr';
@@ -74,7 +74,6 @@ export default function Essential2x2CaseTable({ isZh, rows }: { isZh: boolean; r
     if (k === sortKey) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
     else { setSortKey(k); setSortDir(k === 'idx' ? 'asc' : 'desc'); }
   };
-  const onFilterChange = (fn: () => void) => { fn(); setPage(0); };
 
   const th = (k: SortKey, label: string, title?: string) => (
     <th
@@ -91,49 +90,13 @@ export default function Essential2x2CaseTable({ isZh, rows }: { isZh: boolean; r
 
   return (
     <div className="ess-cases">
-      <div className="ess-cases-controls">
-        <div className="ess-search">
-          <input
-            autoComplete="off"
-            className="ess-search-input"
-            type="text"
-            value={query}
-            onChange={(e) => { setQuery(e.target.value); setPage(0); }}
-            placeholder={tr({ zh: '搜公式 / 序号', en: 'Search alg / index' })}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-          />
-          {query && <ClearButton onClick={() => { setQuery(''); setPage(0); }} isZh={isZh} />}
-        </div>
-        <label className="ess-filter">
-          <span>F</span>
-          <select className="scramble-stats-select" value={String(fF)}
-            onChange={(e) => onFilterChange(() => setFF(e.target.value === 'all' ? 'all' : Number(e.target.value)))}>
-            <option value="all">{tr({ zh: '全部', en: 'All' })}</option>
-            {fOpts.map((v) => <option key={v} value={v}>{v}</option>)}
-          </select>
-        </label>
-        <label className="ess-filter">
-          <span>H</span>
-          <select className="scramble-stats-select" value={String(fH)}
-            onChange={(e) => onFilterChange(() => setFH(e.target.value === 'all' ? 'all' : Number(e.target.value)))}>
-            <option value="all">{tr({ zh: '全部', en: 'All' })}</option>
-            {hOpts.map((v) => <option key={v} value={v}>{v}</option>)}
-          </select>
-        </label>
-        <label className="ess-filter">
-          <span>Q</span>
-          <select className="scramble-stats-select" value={String(fQ)}
-            onChange={(e) => onFilterChange(() => setFQ(e.target.value === 'all' ? 'all' : Number(e.target.value)))}>
-            <option value="all">{tr({ zh: '全部', en: 'All' })}</option>
-            {qOpts.map((v) => <option key={v} value={v}>{v}</option>)}
-          </select>
-        </label>
-        <span className="ess-cases-count">
-          {tr({ zh: '{n} 个状态', en: '{n} states' }).replace('{n}', sorted.length.toLocaleString())}
-        </span>
-      </div>
+      <EssentialCaseFilters isZh={isZh} query={query} onQuery={setQuery}
+        count={sorted.length} onResetPage={() => setPage(0)}
+        filters={[
+          { label: 'F', options: fOpts, value: fF, onChange: setFF },
+          { label: 'H', options: hOpts, value: fH, onChange: setFH },
+          { label: 'Q', options: qOpts, value: fQ, onChange: setFQ },
+        ]} />
 
       <div className="ess-table-scroll sticky-scroll">
         <table className="ess-table sticky-thead">
@@ -182,16 +145,7 @@ export default function Essential2x2CaseTable({ isZh, rows }: { isZh: boolean; r
         </table>
       </div>
 
-      <div className="ess-pager">
-        <button type="button" className="ess-pager-btn" disabled={curPage === 0} onClick={() => setPage(0)}>«</button>
-        <button type="button" className="ess-pager-btn" disabled={curPage === 0} onClick={() => setPage(curPage - 1)}>‹</button>
-        <span className="ess-pager-info">
-          {tr({ zh: '第 {a} / {b} 页', en: 'Page {a} / {b}' })
-            .replace('{a}', String(curPage + 1)).replace('{b}', String(pageCount))}
-        </span>
-        <button type="button" className="ess-pager-btn" disabled={curPage >= pageCount - 1} onClick={() => setPage(curPage + 1)}>›</button>
-        <button type="button" className="ess-pager-btn" disabled={curPage >= pageCount - 1} onClick={() => setPage(pageCount - 1)}>»</button>
-      </div>
+      <EssentialCasePager page={curPage} pageCount={pageCount} onChange={setPage} />
     </div>
   );
 }

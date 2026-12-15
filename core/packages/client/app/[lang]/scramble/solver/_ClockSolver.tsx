@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryState, parseAsString, parseAsStringEnum } from 'nuqs';
-import { ListSelect } from '@/components/ListSelect';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { ScramblePreview2D } from '@/components/ScramblePreview2D';
 import InteractiveClock, { type ClockBoardMode } from '@/components/InteractiveClock';
 import { useT } from '@/hooks/useT';
@@ -159,15 +159,15 @@ export default function ClockSolver() {
       )}
 
       <div className="clocks-actions">
-        <button type="button" className="clocks-btn" onClick={() => setState(SOLVED_CLOCK())} title={t('回到还原态', 'Reset to solved')}>
+        <button type="button" className="btn-secondary solve-action" onClick={() => setState(SOLVED_CLOCK())} title={t('回到还原态', 'Reset to solved')}>
           {t('还原', 'Reset')}
         </button>
-        <button type="button" className="clocks-btn" onClick={() => setState(randomClockState())} title={t('均匀随机状态(= WCA 打乱的分布)', 'Uniform random state (the same distribution as a WCA scramble)')}>
+        <button type="button" className="btn-secondary solve-action" onClick={() => setState(randomClockState())} title={t('均匀随机状态(= WCA 打乱的分布)', 'Uniform random state (the same distribution as a WCA scramble)')}>
           {t('随机', 'Random')}
         </button>
         <button
           type="button"
-          className="clocks-btn"
+          className="btn-secondary solve-action"
           disabled={solved}
           onClick={deriveScramble}
           title={t('反推一条到达当前状态的 WCA 打乱,填进打乱框', 'Derive a WCA scramble that reaches this state and put it in the scramble box')}
@@ -195,11 +195,9 @@ export default function ClockSolver() {
       </p>
 
       <div className="clocks-view">
-        <ListSelect
-          clearable={false}
-          value={view}
-          onChange={(v) => void setView(v as View)}
-          allLabel=""
+        <LiquidGlassChips<View>
+          ariaLabel={t('输入方式', 'Input mode')}
+          value={view} onChange={next => void setView(next)}
           items={[
             { value: 'board', label: t('平面', '2D') },
             { value: 'scramble', label: t('打乱', 'Scramble') },

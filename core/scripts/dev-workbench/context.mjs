@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { managedSessionPid } from '../dev-preview/restart.ts';
 import { discoverDevices } from '../device-preview-server.mjs';
 import { latestLaunch, launchActivity } from './launch-record.mjs';
 
@@ -15,6 +16,41 @@ export async function probeSite() {
       redirect: 'error', signal: AbortSignal.timeout(2000) });
     return r.ok && await r.text() === 'cuberoot-local-ready' ? 'online' : 'unavailable';
   } catch (error) { return error.cause?.code === 'ECONNREFUSED' ? 'offline' : 'unavailable'; }
+}
+
+// Sum resident bytes for the launcher and its descendants, including Turbo and Next.
+let memorySample;
+export async function serverMemoryBytes() {
+  try {
+    const root = managedSessionPid(core);
+    if (!root) return null;
+    if (memorySample?.pid === root && Date.now() - memorySample.time < 5000) return memorySample.bytes;
+    const windows = process.platform === 'win32';
+    const [command, args] = windows
+      ? ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+          'Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,Name | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.WorkingSetSize) $($_.Name)" }']]
+      : ['ps', ['-axo', 'pid=,ppid=,rss=,comm=']];
+    const { stdout } = await exec(command, args, { windowsHide: true, timeout: 2000 });
+    const children = new Map(), rss = new Map();
+    for (const line of stdout.split('\n')) {
+      const row = line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.+)$/);
+      if (!row) continue;
+      const pid = Number(row[1]), parent = Number(row[2]);
+      if (pid === root && !/(^|\/)node(\.exe)?$/i.test(row[4])) return null;
+      rss.set(pid, Number(row[3]) * (windows ? 1 : 1024));
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent).push(pid);
+    }
+    if (!rss.has(root)) return null;
+    const family = new Set([root]);
+    let bytes = 0;
+    for (const pid of family) {
+      bytes += rss.get(pid);
+      for (const child of children.get(pid) ?? []) family.add(child);
+    }
+    memorySample = { pid: root, time: Date.now(), bytes };
+    return bytes;
+  } catch { return null; } // A missing sample must not disable server controls.
 }
 
 export async function gitStatus() {

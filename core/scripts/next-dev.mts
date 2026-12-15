@@ -90,7 +90,9 @@ export async function runNextDev(options: { client?: string; roots?: () => strin
   const nextBin = require.resolve('next/dist/bin/next');
   const dist = resolve(client, process.env.NEXT_DEV_DIST_DIR || '.next');
   if (!dist.startsWith(client + sep)) throw Error('Development cache must be inside the client workspace');
-  let child: ChildProcess | undefined, stopping = false, restarting = false, pending = false;
+  let child: ChildProcess | undefined, stopping = false, restarting = false;
+  type RestartReason = 'structure' | 'nightly';
+  let pending: RestartReason | undefined;
   const args = options.args ?? process.argv.slice(2);
   // Keep Next in the task's process group for the local DB launcher shutdown.
   const detached = process.platform !== 'win32' && process.env.CUBEROOT_LOCAL_DB !== '1';
@@ -118,18 +120,22 @@ export async function runNextDev(options: { client?: string; roots?: () => strin
     const timeout = setTimeout(() => signal(true), 8000);
     await exited; clearTimeout(timeout);
   }
-  async function restart() {
-    pending = true;
+  async function restart(reason: RestartReason) {
+    // An in-flight structural restart already releases the Next process.
+    if (reason === 'nightly' && restarting) return;
+    pending = reason;
     if (restarting || stopping) return;
     restarting = true;
     try {
       while (pending && !stopping) {
-        pending = false;
-        console.log('[dev-structure] Source files or package metadata changed; refreshing Next resolution.');
+        const invalidate = pending === 'structure';
+        pending = undefined;
+        if (!invalidate) console.log('[dev-nightly] Restarting Next to release memory.');
+        else console.log('[dev-structure] Source files or package metadata changed; refreshing Next resolution.');
         await stopChild();
         if (stopping) break;
         // The child is gone before invalidation. Preserve production output.
-        await rm(join(dist, 'dev'), { recursive: true, force: true });
+        if (invalidate) await rm(join(dist, 'dev'), { recursive: true, force: true });
         if (!stopping) launch();
       }
     } catch (error) { fail(error as Error); }
@@ -159,7 +165,22 @@ export async function runNextDev(options: { client?: string; roots?: () => strin
     close();
     await stopChild();
   }
-  const close = watchStructure(options.roots ?? (() => clientWorkspaces(core)), () => void restart(), fail);
+  const stopWatching = watchStructure(options.roots ?? (() => clientWorkspaces(core)), () => void restart('structure'), fail);
+  // Beijing is UTC+8. Skip missed runs after sleep, regardless of the host timezone.
+  let lastNightly = '';
+  const nightly = setInterval(() => {
+    const beijing = new Date(Date.now() + 8 * 60 * 60 * 1000);
+    if (beijing.getUTCHours() !== 4 || beijing.getUTCMinutes() !== 0) return;
+    const day = beijing.toISOString().slice(0, 10);
+    if (lastNightly === day) return;
+    lastNightly = day;
+    void restart('nightly');
+  }, 30_000);
+  nightly.unref();
+  function close() {
+    clearInterval(nightly);
+    stopWatching();
+  }
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => void shutdown());
   launch();
 }

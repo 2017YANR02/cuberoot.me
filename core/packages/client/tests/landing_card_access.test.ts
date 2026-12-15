@@ -160,7 +160,7 @@ describe('homepage development cards', () => {
       await act(async () => root.render(renderLanding({ locks: {}, orders: {} })));
       expect(host.querySelector('.landing-home-content')?.hasAttribute('hidden')).toBe(false);
       expect(host.querySelector('#landing-admin-content')?.hasAttribute('hidden')).toBe(true);
-      for (const id of ['train', 'tool', 'learn', 'other']) {
+      for (const id of ['train', 'comp', 'tool', 'learn', 'other']) {
         await select(id);
         expect(window.location.href).toBe(url);
         expect(host.querySelector('.landing-home-content')?.hasAttribute('hidden')).toBe(true);
@@ -258,7 +258,7 @@ describe('homepage development cards', () => {
       await enterCardEditing(host);
       const admin = user?.wcaId === ADMIN_WCA_IDS[0];
       expect(host.querySelector('a[href="/zh/shop"]') !== null).toBe(admin);
-      for (const [id, href] of [['platform', '/zh/platform'], ['teaching-management', '/zh/org'], ['learning-center', '/zh/learn'], ['teaching', '/zh/courses']]) {
+      for (const [id, href] of [['platform', '/zh/platform'], ['teaching-management', '/zh/org'], ['learning-center', '/zh/learn']]) {
         const card = host.querySelector(`#card-${id}`)!;
         if (!admin) { expect(card).toBeNull(); continue; }
         expect(card.tagName).toBe('A');
@@ -268,29 +268,15 @@ describe('homepage development cards', () => {
         expect(card.querySelector('.coming-soon-badge')).toBeNull();
         expect(card.querySelector('.lucide-lock')).toBeNull();
       }
-      const partnership = host.querySelector('#card-partnership');
-      if (admin) {
-        expect(partnership?.getAttribute('href')).toBe('/zh/bp');
-        expect(partnership?.classList.contains('is-disabled')).toBe(false);
-        const lock = partnership?.parentElement?.querySelector<HTMLButtonElement>('.landing-card-lock');
-        expect(lock?.disabled).toBe(false);
-        expect(lock?.getAttribute('aria-pressed')).toBe('true');
-        expect(lock?.getAttribute('aria-label')).toBe('解锁卡片');
-      } else {
-        expect(partnership).toBeNull();
-      }
-      const interview = host.querySelector('#card-interview');
-      if (admin) {
-        expect(interview?.getAttribute('href')).toBe('/zh/docs/edit?id=b769490d-292b-4423-8e83-3ada43c1d96b');
-        expect(interview?.textContent).toContain('面试');
-      } else {
-        expect(interview).toBeNull();
-      }
+      expect(host.querySelector('#card-partnership')).toBeNull();
+      expect(host.querySelector('#card-interview')).toBeNull();
+      expect(host.querySelector('#card-teaching')).toBeNull();
       expect(host.querySelectorAll('.landing-card-lock').length > 0).toBe(admin);
       const adminArea = host.querySelector('#landing-admin-content');
       expect(host.querySelector('#card-admin')).toBeNull();
       if (admin) {
-        expect(adminArea?.querySelector('a[href="/zh/admin"]')).toBeNull();
+        expect(adminArea?.querySelector('a[href="/zh/admin"]')).not.toBeNull();
+        expect(adminArea?.querySelector('a[href="/zh/admin/team?section=hub"]')).not.toBeNull();
         const contactDetails = host.querySelector('.landing-contact-details');
         expect(contactDetails).not.toBeNull();
         const footer = host.querySelector('.landing-footer-layout');
@@ -311,7 +297,7 @@ describe('homepage development cards', () => {
       await act(async () => root.unmount());
     }
   });
-  it.each(['teaching', 'partnership', 'interview'])('treats %s as a default-locked card that can be unlocked for visitors', async (id) => {
+  it.each(['platform', 'teaching-management', 'learning-center'])('treats %s as a default-locked card that can be unlocked for visitors', async (id) => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     auth.user = { wcaId: ADMIN_WCA_IDS[0] };
     const host = document.createElement('div');
@@ -478,7 +464,7 @@ describe('homepage development cards', () => {
       expect(host.querySelector('#enterprise-members-title')).toBeNull();
       expect(host.querySelector('#individual-members-title')).toBeNull();
       await act(async () => resolveLocks({ contests: true, 'online-competitions': true, 'comp-sim': true }));
-      for (const id of ['contests', 'online-competitions', 'comp-sim', 'platform', 'teaching-management', 'learning-center', 'teaching']) {
+      for (const id of ['contests', 'online-competitions', 'comp-sim', 'platform', 'teaching-management', 'learning-center']) {
         expect(host.querySelector(`#card-${id}`)).toBeNull();
       }
       expect(host.querySelector('#card-wiki')?.getAttribute('href')).toBe('/zh/wiki');

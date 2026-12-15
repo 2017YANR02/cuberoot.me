@@ -1,4 +1,4 @@
-import { CompetitionTripCache, type TripResult, type TripTimes } from '@cuberoot/shared/site-assistant';
+import { CompetitionTripCache, type CompetitionTrip, type FlightLeg, type FlightTimetable, type TripResult, type TripTimes } from '@cuberoot/shared/site-assistant';
 import { apiUrl } from '@/lib/api-base';
 
 const trips = new CompetitionTripCache(12);
@@ -48,4 +48,56 @@ export function warmTrip(id: string, origin: string, lang: string) {
   pending.set(url, request);
   const done = () => { clearTimeout(timeout); pending.delete(url); };
   void request.then(done, done);
+}
+
+type FlightReply = FlightTimetable | { error: string };
+const flightRequests = new Map<string, Promise<FlightReply>>();
+
+// Share the default lookup and subsequent selections across remounts
+// and timing edits, which do not change the departure date.
+export function loadFlights(trip: Pick<CompetitionTrip, 'id' | 'origin'>, lang: string, leg: FlightLeg): Promise<FlightReply> {
+  const url = tripUrl(trip.id, trip.origin, lang) + '&flight=' + leg;
+  const existing = flightRequests.get(url);
+  if (existing) return existing;
+  const local = url.startsWith('/api/local/competition-trip?');
+  const request = fetch(url, {
+    signal: AbortSignal.timeout(43000), cache: 'no-store',
+    ...(local && { credentials: 'omit', headers: { 'X-Trip-Preview': '1' } }),
+  }).then(async response => {
+    const data = await response.json();
+    if (!response.ok || !Array.isArray(data.flights)) return { error: data.error ?? 'unavailable' };
+    return data as FlightTimetable;
+  }).catch(() => ({ error: 'unavailable' }));
+  flightRequests.set(url, request);
+  void request.finally(() => flightRequests.delete(url));
+  return request;
+}
+
+const chinaTime = (stamp: string) => Date.parse(stamp.replace(' ', 'T') + ':00+08:00');
+export function planFlights(table: FlightTimetable, trip: CompetitionTrip, back: boolean, now: number) {
+  const { schedule } = trip;
+  const mins = table.transferMinutes;
+  const deadline = schedule && mins ? (back
+    ? chinaTime(schedule.leaveAt) + (mins + 120) * 60000
+    : chinaTime(schedule.arriveBy) - (mins + 30) * 60000) : undefined;
+  // Aim for a previous-evening arrival by 21:00, ahead of overnight arrivals.
+  const evening = !back && table.date < trip.startDate ? chinaTime(table.date + ' 21:00') : undefined;
+  return table.flights.filter(f => chinaTime(f.departure) > now).map(f => {
+    const margin = deadline == null ? undefined : (back
+      ? chinaTime(f.departure) - deadline : deadline - chinaTime(f.arrival)) / 60000;
+    return { ...f, margin };
+  }).sort((a,b) => {
+    if (evening && (a.margin == null || a.margin >= 30) && (b.margin == null || b.margin >= 30)) {
+      const distance = (stamp: string) => {
+        const delta = chinaTime(stamp) - evening;
+        return delta > 0 ? delta * 3 : -delta;
+      };
+      return distance(a.arrival) - distance(b.arrival);
+    }
+    if (a.margin == null || b.margin == null) return a.departure.localeCompare(b.departure);
+    // Prefer the nearest feasible flight with a little slack. Keep tight
+    // connections and missed deadlines visible, separately marked.
+    const rank = (m: number) => m >= 30 ? 0 : m >= 0 ? 1 : 2;
+    return rank(a.margin) - rank(b.margin) || Math.abs(a.margin) - Math.abs(b.margin);
+  });
 }

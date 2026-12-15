@@ -4,6 +4,7 @@
 // 数据由 scripts/build_*_firstface 预生成的静态 JSON 提供(代表打乱 + 该步步数 metric +
 // 镜像组 mgid + 该打乱的一条最优解 sol,|sol| == metric)。渲染走 ScramblePreview2D 的 mask
 // (灰阶随块跟随打乱)。2×2 与金字塔共用本组件,差异走 props。
+import { CompactSelect } from '@/components/CompactSelect';
 import BoolToggle from '@/components/BoolToggle';
 import '@cuberoot/timer-ui/compact-select.css';
 import { useMemo, useState } from 'react';
@@ -60,18 +61,11 @@ export default function FirstStepGallery({
         <div className="scramble-stats-puzzle-toggle">
           <BoolToggle label={tr({ zh: '镜像合并', en: 'Fold mirrors' })} value={foldMirror} onChange={setFoldMirror} ariaLabel={tr({ zh: '是否合并镜像情况', en: 'Fold mirror-image cases' })} />
         </div>
-        <label className="ess-filter">
+        <div className="ess-filter">
           <span>{tr(metricLabel)}</span>
-          <select
-            className="scramble-stats-select"
-            value={String(active)}
-            onChange={(e) => setPick(Number(e.target.value))}
-          >
-            {sections.map(([m]) => (
-              <option key={m} value={m}>{m}</option>
-            ))}
-          </select>
-        </label>
+          <CompactSelect ariaLabel={tr(metricLabel)} value={active} label={active}
+            items={sections.map(([value]) => ({ value, label: value }))} onChange={setPick} />
+        </div>
         <span className="scramble-stats-puzzle-metric">
           {tr({ zh: '共 {a}/{b} 个', en: '{a}/{b} cases' })
             .replace('{a}', String(pickedCount))

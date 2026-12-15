@@ -12,6 +12,7 @@
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useCopy } from '@/hooks/useCopy';
 import PageHeading from '@/components/PageHeading';
+import CreativeToolNav from '@/components/CreativeToolNav';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
@@ -147,6 +148,7 @@ export default function PatternsPage() {
 
           <PageHeading backHref="/scramble"><Sparkles size={20} className="pat-title-icon" />{t('图案集', 'Cube Patterns')}</PageHeading>
         </div>
+        <CreativeToolNav current="pattern" />
         <AppLink href="/scramble/pattern/search" prefetch={false} className="pat-search-link">
           <Search size={15} />
           {t('图案搜索', 'Pattern Search')}

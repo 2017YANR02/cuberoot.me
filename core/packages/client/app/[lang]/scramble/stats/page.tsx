@@ -1127,7 +1127,7 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
 
   const tabsBar = (
     <VariantSelect
-      className="scramble-stats-select"
+      className="native-select"
       value={tab}
       options={['difficulty', 'length']}
       onChange={(v) => setTab(v as 'difficulty' | 'length')}
@@ -1146,7 +1146,7 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
     const labelByKey = Object.fromEntries(topSets.map(([k, s]) => [k, lab(s)]));
     return (
       <VariantSelect
-        className="scramble-stats-select"
+        className="native-select"
         value={dataset}
         options={topSets.map(([k]) => k)}
         onChange={setDataset}
@@ -1238,7 +1238,7 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
   };
   const srcToggle = hasEssential ? (
     <VariantSelect
-      className="scramble-stats-select"
+      className="native-select"
       value={effectiveEssSrc}
       groups={event === 'skewb'
         ? [
@@ -1536,7 +1536,7 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
         {isExact && SLOT_OK[stage as ExactStage] && SLOT_OK[stage as ExactStage].length > 1 && (
           <label>
             <VariantSelect
-              className="scramble-stats-select"
+              className="native-select"
               value={slot}
               options={SLOT_OK[stage as ExactStage]}
               onChange={(v) => setSlot(v)}
@@ -2093,7 +2093,7 @@ function ExamplesPanel({
         )}
         {selectedDownloadable && (
           <a
-            className="scramble-stats-download-btn"
+            className="btn-secondary solve-action"
             href={`/stats/scramble/downloads/${scrambleSet}/${variant}/${stage}/${subsetKey}_${selectedBin}.txt`}
             download={`${scrambleSet}_${variant}_${stage}_${subsetKey}_${selectedBin}.txt`}
             title={tr({ zh: `下载 ${selectedBin} 步完整 txt`, en: `Download full txt for ${selectedBin} moves` })}

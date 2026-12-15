@@ -13,7 +13,8 @@
 // / ongoing comps (or unknown end_date) refresh on a 6h TTL. A null `data` row
 // is a "no schedule" tombstone, so we don't re-download 10MB on every view.
 import { Hono } from 'hono';
-import { CompetitionTripCache, validTripTime } from '@cuberoot/shared/site-assistant';
+import { CompetitionTripCache, flightLegs, validTripTime, type CompetitionTrip, type FlightLeg } from '@cuberoot/shared/site-assistant';
+import { competitionFlights } from '../utils/competition_flights.js';
 import { freshTripCompetition } from '../utils/competition_info.js';
 import { getIp } from '../utils/analytics_helpers.js';
 import { checkRateLimit } from '../utils/rate_limit.js';
@@ -177,13 +178,25 @@ export async function serveCompetitionTrip(c: Context, schedule: (id: string, si
   if ((arriveBy || leaveAt) && (!validTripTime(arriveBy) || !validTripTime(leaveAt))) {
     return c.json({ error: 'invalid_time' }, 400);
   }
+  const requested = c.req.query('flight');
+  const leg = flightLegs.find(value => value === requested);
+  if (requested && !leg) return c.json({ error: 'invalid_leg' }, 400);
+  if (leg) checkRateLimit(getIp(c), { bucket: 'competition-flights', max: 6 });
+  const flights = async (trip: CompetitionTrip, choice: FlightLeg) => {
+    try {
+      const result = await competitionFlights(trip, choice);
+      return 'error' in result ? c.json(result, 422) : c.json(result);
+    } catch {
+      return c.json({ error: 'flights_unavailable' }, 503);
+    }
+  };
   const key = [id, origin, lang, arriveBy, leaveAt].join('|');
   const refresh = c.req.query('refresh') === '1';
   const info = freshTripCompetition(id);
   if (refresh || info?.cancelled_at) tripCache.delete(key);
   const cached = tripCache.get(key);
   if (cached && (!info || (info.start_date === cached.trip.startDate && info.end_date === cached.trip.endDate))) {
-    return c.json(cached);
+    return leg ? flights(cached.trip, leg) : c.json(cached);
   }
   const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(12_000)]);
   const read = async (url: string) => {
@@ -205,8 +218,9 @@ export async function serveCompetitionTrip(c: Context, schedule: (id: string, si
   };
   try {
     const { trip, sources, answer } = await standardCompetitionTrip(id, origin, lang, read, fetch, signal, refresh,
-      arriveBy ? { arriveBy, leaveAt } : undefined);
+      arriveBy ? { arriveBy, leaveAt } : undefined, !!leg);
     if (!trip) return c.json({ error: 'unavailable', message: answer }, 422);
+    if (leg) return flights(trip, leg);
     tripCache.set(key, { trip, sources });
     return c.json({ trip, sources });
   } catch {

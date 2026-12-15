@@ -128,7 +128,7 @@ export default function SuperFloppyDistView({ isZh }: { isZh: boolean }) {
             </div>
             <button
               type="button"
-              className="scramble-stats-download-btn"
+              className="btn-secondary solve-action"
               onClick={() => downloadBin(effectiveBin)}
               title={tr({ zh: '下载该步数全部 {n} 条打乱 (txt)', en: 'Download all {n} scrambles of this length (txt)' }).replace('{n}', binCount.toLocaleString())}
               aria-label={tr({ zh: '下载该步数全部打乱', en: 'Download all scrambles of this length' })}

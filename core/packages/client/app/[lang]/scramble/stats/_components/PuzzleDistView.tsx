@@ -1,4 +1,5 @@
 'use client';
+import { VariantSelect } from '@/components/VariantSelect';
 import '@cuberoot/timer-ui/compact-select.css';
 
 // 非 3x3 puzzle 整解最优步数分布展示(EPIC 3 新管线的消费 UI)。
@@ -335,24 +336,17 @@ export default function PuzzleDistView({ isZh, puzzleKey }: { isZh: boolean; puz
         {hasMetrics && stepMetrics && (
           <label className="scramble-stats-puzzle-target">
             <span>{tr({ zh: '度量', en: 'Metric' })}</span>
-            <select
-              className="scramble-stats-select"
-              value={selMetric}
-              onChange={(e) => setSelectedMetric(e.target.value)}
-            >
-              {stepMetrics.map((m) => (
-                <option key={m.key} value={m.key}>{isZh ? m.zh : m.en}</option>
-              ))}
-            </select>
+            <VariantSelect className="native-select" isZh={isZh} value={selMetric}
+              options={stepMetrics.map(m => m.key)} onChange={setSelectedMetric}
+              label={key => tr(stepMetrics.find(m => m.key === key)!)} />
           </label>
         )}
         {hasCubeshape && (
           <label className="scramble-stats-puzzle-target">
             <span>{tr({ zh: '目标', en: 'Goal' })}</span>
-            <select className="scramble-stats-select" value={target} onChange={(e) => setTarget(e.target.value as 'full' | 'cubeshape')}>
-              <option value="full">{tr({ zh: '完整魔方', en: 'Full cube' })}</option>
-              <option value="cubeshape">{tr({ zh: '复形', en: 'Cube shape' })}</option>
-            </select>
+            <VariantSelect className="native-select" isZh={isZh} value={target}
+              options={['full', 'cubeshape']} onChange={value => setTarget(value === 'full' ? 'full' : 'cubeshape')}
+              label={value => tr(value === 'full' ? { zh: '完整魔方', en: 'Full cube' } : { zh: '复形', en: 'Cube shape' })} />
           </label>
         )}
         {hasAlt && !isCube && (

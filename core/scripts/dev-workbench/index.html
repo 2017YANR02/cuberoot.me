@@ -23,7 +23,10 @@
 <dl class="scoreboard">
 <div><dt data-en="Commits">提交</dt><dd id="commit-total">—</dd><small id="authors"></small></div>
 <div><dt data-en="Devices">设备</dt><dd><button id="dash-devices">—</button></dd><small id="device-summary"></small></div>
-<div><dt data-en="Local server">本地服务器</dt><dd><button id="dash-server" disabled>—</button></dd><small>localhost:3000</small></div>
+<div><dt class="site-heading"><span data-en="Local server">本地服务器</span><span id="site-memory" hidden></span></dt><dd><button id="dash-server" disabled><span id="site-label">—</span><svg width=".9em" height=".9em" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+<path id="site-play" d="M6 4.6a1.5 1.5 0 0 1 2.27-1.29l12.4 7.4a1.5 1.5 0 0 1 0 2.58l-12.4 7.4A1.5 1.5 0 0 1 6 19.4Z"/>
+<g id="site-pause"><rect x="5" y="4" width="5" height="16" rx="1.2"/><rect x="14" y="4" width="5" height="16" rx="1.2"/></g>
+</svg></button></dd><small><button id="site-address" disabled>localhost:3000</button></small></div>
 <div><dt data-en="Last device launch">最近设备启动</dt><dd><button id="dash-result">—</button></dd><small id="dash-last"></small></div></dl>
 <div class="team-development team-columns">
 <section aria-labelledby="team-heading">

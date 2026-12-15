@@ -26,6 +26,9 @@ export type TimerManualEntryLabels = TimerManualEntryCopy;
 
 export interface TimerManualEntryModalProps {
   currentScramble: string;
+  /** Guided rounds supply a fixed scramble and store limited-length notes. */
+  fixedScramble?: boolean;
+  commentMaxLength?: number;
   event: EventId;
   labels: TimerManualEntryLabels;
   onClose(): void;
@@ -36,6 +39,8 @@ type FmcLiveStatus = 'idle' | 'checking' | TimerFmcSolvedness;
 
 export function TimerManualEntryModal({
   currentScramble,
+  fixedScramble,
+  commentMaxLength,
   event,
   labels,
   onClose,
@@ -290,7 +295,7 @@ export function TimerManualEntryModal({
           </fieldset>
         )}
 
-        <div className="timer-manual-entry__section">
+        {!fixedScramble && <div className="timer-manual-entry__section">
           <label className="timer-manual-entry__label">
             {labels.scramble}
             <textarea
@@ -302,7 +307,7 @@ export function TimerManualEntryModal({
               value={draft.scramble}
             />
           </label>
-        </div>
+        </div>}
 
         <div className="timer-manual-entry__section">
           <label className="timer-manual-entry__label">
@@ -313,6 +318,7 @@ export function TimerManualEntryModal({
               onChange={(inputEvent) => patchDraft({ comment: inputEvent.target.value })}
               placeholder={labels.commentPlaceholder}
               rows={2}
+              maxLength={commentMaxLength}
               value={draft.comment}
             />
           </label>

@@ -18,7 +18,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryState, parseAsString, parseAsStringEnum } from 'nuqs';
 import { useTranslation } from 'react-i18next';
-import { ListSelect } from '@/components/ListSelect';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import {
   SubsetColorPicker, useUrlSubsetSelection,
 } from '@/components/SubsetColorPicker/SubsetColorPicker';
@@ -164,11 +164,9 @@ export default function SkewbSolver() {
         <section className="skewb-paint">
           <style>{INLINE_CSS}</style>
           <div className="skewb-paint-controls">
-            <ListSelect
-              clearable={false}
-              value={view}
-              onChange={(v) => void setView(v as View)}
-              allLabel=""
+            <LiquidGlassChips<View>
+              ariaLabel={t('输入方式', 'Input mode')}
+              value={view} onChange={next => void setView(next)}
               items={[
                 { value: 'cube', label: t('立体', '3D') },
                 { value: 'net', label: t('平面', '2D') },
@@ -178,11 +176,9 @@ export default function SkewbSolver() {
             />
             {painting && (
               <>
-                <ListSelect
-                  clearable={false}
-                  value={goal}
-                  onChange={(v) => void setGoal(v as Goal)}
-                  allLabel=""
+                <LiquidGlassChips<Goal>
+                  ariaLabel={t('求解目标', 'Solve goal')}
+                  value={goal} onChange={next => void setGoal(next)}
                   items={[
                     { value: 'full', label: t('整解', 'Full solve') },
                     { value: 'layer', label: t('底层', 'First layer') },
@@ -270,8 +266,6 @@ const INLINE_CSS = `
   display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.5rem;
   width: fit-content; max-width: 100%;
 }
-/* 短选项下拉贴合内容；底色面板由共享 SubsetColorPicker 自己做视口钳位。 */
-.skewb-paint-controls .list-select-popup { min-width: 0; width: max-content; right: auto; }
 .skewb-paint-canvas { display: flex; justify-content: center; width: 100%; }
 .skewb-paint-recon {
   display: flex; flex-direction: column; align-items: center; gap: 0.4rem;

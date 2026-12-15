@@ -1,6 +1,9 @@
-import { SITE_DIRECTORY_GROUPS } from '@cuberoot/shared/site-directory';
+import { ADMIN_INTERNAL_ROUTES, SITE_DIRECTORY_GROUPS } from '@cuberoot/shared/site-directory';
 
-const restricted=SITE_DIRECTORY_GROUPS.flatMap(g=>g.entries.filter(e=>('adminOnly' in e && e.adminOnly)||('lockedForNonAdmin' in e && e.lockedForNonAdmin)).map(e=>e.href));
+const restricted = [
+  ...ADMIN_INTERNAL_ROUTES,
+  ...SITE_DIRECTORY_GROUPS.flatMap(g => g.entries.filter(e => ('adminOnly' in e && e.adminOnly) || ('lockedForNonAdmin' in e && e.lockedForNonAdmin)).map(e => e.href)),
+];
 
 export function isPublicRoute(route: string) {
   if (!/^\/(en|zh)\//.test(route) || /\/(?:_|admin|platform|org|learn|courses|tutorial-legacy|account|settings)(?:\/|$)/.test(route)

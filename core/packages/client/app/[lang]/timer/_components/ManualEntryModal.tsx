@@ -15,6 +15,7 @@ import { makeSolve } from '../_lib/storage/db';
 interface Props {
   event: EventId;
   currentScramble: string;
+  competition?: boolean;
   onClose: () => void;
   onSubmit: (solve: Solve) => void;
 }
@@ -30,11 +31,13 @@ function toSolve(value: TimerManualEntryValue): Solve {
   return value.mbld ? { ...solve, mbld: value.mbld } : solve;
 }
 
-export default function ManualEntryModal({ event, currentScramble, onClose, onSubmit }: Props) {
+export default function ManualEntryModal({ event, currentScramble, competition, onClose, onSubmit }: Props) {
   const language = useLang();
   return (
     <TimerManualEntryModal
       currentScramble={currentScramble}
+      fixedScramble={competition}
+      commentMaxLength={competition ? 500 : undefined}
       event={event}
       labels={timerManualEntryCopy(language)}
       onClose={onClose}

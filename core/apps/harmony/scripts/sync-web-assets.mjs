@@ -1,4 +1,5 @@
-import { cp, mkdir, rm, stat } from 'node:fs/promises';
+import { cp, mkdir, rm, stat, readdir, readFile, writeFile } from 'node:fs/promises';
+import { deflateSync } from 'node:zlib';
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,4 +19,18 @@ await cp(sourceDir, targetDir, { recursive: true });
 const worker = await stat(resolve(targetDir, 'cubing-chunks/search-worker-entry.js'));
 if (!worker.isFile() || worker.size === 0) {
   throw new Error('Harmony rawfiles must include the shared cubing search worker');
+}
+
+// Keep URLs unchanged. The ArkWeb responder decodes only the marked rawfiles.
+for (const file of await readdir(targetDir, { recursive: true })) {
+  if (!/\.(?:css|js|mjs|svg|json|wasm)$/.test(file)) continue;
+  const path = resolve(targetDir, file);
+  const bytes = await readFile(path);
+  if (bytes.length < 1024 || bytes.length > 16 * 1024 * 1024) continue;
+  const compressed = deflateSync(bytes, { level: 9 });
+  if (compressed.length + 8 >= bytes.length) continue;
+  const header = Buffer.alloc(8);
+  header.write('CRZ1');
+  header.writeUInt32LE(bytes.length, 4);
+  await writeFile(path, Buffer.concat([header, compressed]));
 }

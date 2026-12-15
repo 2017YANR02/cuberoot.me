@@ -37,34 +37,6 @@
   margin-top: 0.75rem;
 }
 
-.bsp-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.45rem 0.8rem;
-  font-size: 0.86rem;
-  color: var(--foreground);
-  background: var(--secondary);
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.bsp-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.bsp-btn-primary {
-  color: var(--primary-foreground);
-  background: var(--primary);
-  border-color: var(--primary);
-}
-
-.bsp-btn-ghost {
-  background: transparent;
-}
-
 .bsp-gen {
   display: inline-flex;
   align-items: center;
@@ -85,21 +57,6 @@
 .bsp-gen-unit {
   color: var(--muted-foreground);
   font-size: 0.84rem;
-}
-
-/* ---- 进度 ---- */
-.bsp-progress {
-  height: 4px;
-  margin-top: 0.8rem;
-  background: var(--muted);
-  border-radius: 99px;
-  overflow: hidden;
-}
-
-.bsp-progress-bar {
-  height: 100%;
-  background: var(--accent);
-  transition: width 0.15s linear;
 }
 
 /* ---- 汇总 ---- */

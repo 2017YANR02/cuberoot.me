@@ -16,7 +16,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryState, parseAsString, parseAsStringEnum } from 'nuqs';
-import { ListSelect } from '@/components/ListSelect';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
 import {
@@ -130,11 +130,9 @@ export default function PyraSolver() {
         <section className="pyra-paint">
           <style>{INLINE_CSS}</style>
           <div className="pyra-paint-view">
-            <ListSelect
-              clearable={false}
-              value={view}
-              onChange={(v) => void setView(v as View)}
-              allLabel=""
+            <LiquidGlassChips<View>
+              ariaLabel={t('输入方式', 'Input mode')}
+              value={view} onChange={next => void setView(next)}
               items={[
                 { value: 'cube', label: t('立体', '3D') },
                 { value: 'net', label: t('平面', '2D') },
@@ -221,7 +219,6 @@ const INLINE_CSS = `
   margin-bottom: 1rem;
 }
 .pyra-paint-view { width: fit-content; max-width: 100%; }
-.pyra-paint-view .list-select-popup { min-width: 0; width: max-content; right: auto; }
 .pyra-paint-canvas { display: flex; justify-content: center; width: 100%; }
 .pyra-paint-recon {
   display: flex; flex-direction: column; align-items: center; gap: 0.4rem;

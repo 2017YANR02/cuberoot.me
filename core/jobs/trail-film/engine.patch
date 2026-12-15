@@ -1,0 +1,31 @@
+--- producer.py
++++ producer.py
+@@ -38,3 +38,3 @@
+   tmp=out.with_suffix('.writing.mp4')
+-  args=['ffmpeg','-nostdin','-v','error','-y','-f','rawvideo','-pixel_format','rgba','-video_size',f'{f.w}x{f.h}','-r',str(fps),'-i','pipe:0','-an','-filter_threads','3','-vf','scale=out_color_matrix=bt709:out_range=tv:flags=bicubic+accurate_rnd,format=yuv420p,setsar=1',*codec,'-g',str(2*fps),'-color_primaries','bt709','-colorspace','bt709','-color_trc','bt709','-movflags','+faststart',tmp]
++  args=['ffmpeg','-nostdin','-v','error','-y','-f','rawvideo','-pixel_format','rgba','-video_size',f'{f.w}x{f.h}','-r',str(fps),'-i','pipe:0','-an','-filter_threads','2','-vf','scale=out_color_matrix=bt709:out_range=tv:flags=bicubic+accurate_rnd,format=yuv420p,setsar=1',*codec,'-g',str(2*fps),'-color_primaries','bt709','-colorspace','bt709','-color_trc','bt709','-movflags','+faststart',tmp]
+   proc=sp.Popen(args,stdin=sp.PIPE)
+@@ -42,2 +42,3 @@
+    for frame in range(a,b):
++    started=time.monotonic()
+     t=frame/fps
+@@ -50,2 +51,4 @@
+     proc.stdin.write(y.data)
++    if frame%48==0:print('PROGRESS',frame,cuts[-1],flush=True)
++    time.sleep(max(.012,1/24-(time.monotonic()-started)))
+   finally:
+@@ -86,2 +89,3 @@
+  who=s['id']
++ if who!=os.environ['TRAIL_SUBJECT']:raise ValueError('选手不匹配')
+  took=lambda t:round(time.monotonic()-t,3)
+@@ -101,5 +105,8 @@
+  code=fingerprint([*art,*Path('.').glob('Light.*'),*meshes,*Path('assets').glob('*'),'film-requirements.txt'])
+- job=digest([code,p,profile,mode])
++ token=hashlib.sha256(json.dumps([code,p,profile,mode],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
++ print('INPUT',token,flush=True)
++ if token==os.environ.get('TRAIL_CACHED'):return
++ job=token[:16]
+  label='分项目-' if 'eventReel' in p else ''
+- base=Path('../成片')/who/(label+profile+'-'+job)
++ base=Path(os.environ['TRAIL_OUTPUT'])/token
+  outfile=base/(who+'-'+label+profile+'.mp4');meta=base/'metrics.json'

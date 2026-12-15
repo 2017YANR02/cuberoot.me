@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Pencil, RefreshCw, X } from '@app-foundation/icons/lucide';
 import type { TripResult, TripTimes } from '@cuberoot/shared/site-assistant';
@@ -11,7 +11,7 @@ import { localizeCompName } from '@/lib/comp-localize';
 import { cachedTrip, loadTrip, tripUrl } from '@/lib/competition-trip';
 import { formatDateRangeIso } from '@/lib/wca-date';
 import { CompetitionTripCard, TripHeader, type TripPreview } from './CompetitionTripCard';
-import { CompetitionTripLoader } from './CompetitionTripLoader';
+import { TripSkeleton } from './CompetitionTripLoader';
 
 export default function CompetitionTripDialog({ compId, initialOrigin, preview, onClosed }: {
   compId: string; initialOrigin: string; preview?: TripPreview; onClosed: () => void;
@@ -36,28 +36,6 @@ export default function CompetitionTripDialog({ compId, initialOrigin, preview, 
   const [error, setError] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
   const loading = !!request.origin && !result && !error;
-  const loaded = !!result;
-  const loadingHeight = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    const scroll = scrollRef.current;
-    if (!scroll) return;
-    const previous = loadingHeight.current;
-    loadingHeight.current = loading ? scroll.offsetHeight : null;
-    if (!loaded || previous == null || !scroll.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-    // Keep the sheet anchored as the illustration gives way to the longer itinerary.
-    const height = scroll.offsetHeight;
-    const timing = { duration: 280, easing: 'cubic-bezier(.22, 1, .36, 1)' };
-    const resize = previous !== height && scroll.animate([{ height: previous + 'px' }, { height: height + 'px' }], timing);
-    const reveal = scroll.querySelector('article')?.animate([
-      { opacity: 0, transform: 'translateY(8px)' },
-      { opacity: 1, transform: 'translateY(0)' },
-    ], timing);
-    return () => {
-      if (resize) resize.cancel();
-      reveal?.cancel();
-    };
-  }, [loading, loaded]);
   const sameOrigin = city.trim() === request.origin;
   const canSubmit = !!city.trim() && (!sameOrigin || (!!error && !result));
   useEffect(() => {
@@ -152,9 +130,9 @@ export default function CompetitionTripDialog({ compId, initialOrigin, preview, 
           <div className="ct-trip">
             {preview ? <TripHeader trip={{ ...preview, origin: request.origin, schedule: pendingSchedule }}
               name={preview.name} originEditor={originEditor} pending hideMeta={!!headerName}/> : <div className="ct-cities">{originEditor}</div>}
+            {loading && <TripSkeleton label={t('正在规划路线', 'Planning route')} local={preview?.destination === request.origin}/>}
           </div>
-          {loading ? <CompetitionTripLoader label={t('正在规划路线', 'Planning route')} />
-            : <p className="ct-message" role="status">
+          {!loading && <p className="ct-message" role="status">
               {error || t('输入出发城市，查看往返方案。', 'Enter a city to see round trips.')}
             </p>}
         </>}

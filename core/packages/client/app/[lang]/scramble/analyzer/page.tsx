@@ -1,8 +1,10 @@
 'use client';
 import { useCopy } from '@/hooks/useCopy';
-import MoreToggle from '@/components/MoreToggle';
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { SettingsPopover } from '@/components/TrainingSettings';
-import '@cuberoot/timer-ui/compact-select.css';
+import { CompactSelect } from '@/components/CompactSelect';
+import CubeColorChip from '@/components/CubeColorChip/CubeColorChip';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 
 /**
  * /scramble/analyzer — 3x3 scramble CFOP analyzer.
@@ -188,18 +190,6 @@ const URL_KEYS = {
   base: parseAsString,
 };
 
-function FilterChip(props: { active: boolean; title: string; amount: number; onClick: () => void }) {
-  return (
-    <button
-      className={`analyze-filter-chip${props.active ? ' is-active' : ''}`}
-      onClick={props.onClick}
-    >
-      <span className="analyze-filter-title">{props.title}</span>
-      <span className="analyze-filter-amount">{props.amount}</span>
-    </button>
-  );
-}
-
 function AnalyzePageInner() {
   const { i18n } = useTranslation();
   const lang: 'zh' | 'en' = (i18n.language.startsWith('zh') ? 'zh' : 'en');
@@ -350,6 +340,7 @@ function AnalyzePageInner() {
   const [llCovered, setLlCovered] = useState(0);
   const [solutions, setSolutions] = useState<Solution[]>([]);
   const [analyzedScramble, setAnalyzedScramble] = useState('');
+  const rangeLabel = (value: Howfar) => value === 4 ? t('完整解法', 'Full Solve') : `Cross+${value}`;
   const [filter, setFilter] = useState<FilterMode>('all');
   const [openIdx, setOpenIdx] = useState<Set<number>>(new Set());
   const { copiedKey, copy } = useCopy();
@@ -365,20 +356,6 @@ function AnalyzePageInner() {
   const startTimeRef = useRef<number>(0);
 
   useEffect(() => () => analyzerRef.current.terminate(), []);
-
-  const counts = useMemo(() => {
-    let full = 0, ollSkip = 0, pllSkip = 0, llSkip = 0;
-    for (const sol of solutions) {
-      const stages = sol[3];
-      const hasOll = stages.includes('OLL');
-      const hasPll = stages.includes('PLL');
-      if (hasOll && hasPll) full++;
-      if (!hasOll) ollSkip++;
-      if (!hasPll) pllSkip++;
-      if (!hasOll && !hasPll) llSkip++;
-    }
-    return { all: solutions.length, full, ollSkip, pllSkip, llSkip };
-  }, [solutions]);
 
   const filtered = useMemo(() => solutions.filter((s) => matchesCategory(s[3], filter)), [solutions, filter]);
 
@@ -448,8 +425,7 @@ function AnalyzePageInner() {
     setOpenIdx(next);
   }
 
-  function copyAlg(i: number, sol: Solution, e: React.MouseEvent) {
-    e.stopPropagation();
+  function copyAlg(i: number, sol: Solution) {
     const text = `${analyzedScramble}\n\n\n${sol[1]}\n\n\n${sol[0]}HTM`;
     void copy(text, String(i));
   }
@@ -504,15 +480,14 @@ function AnalyzePageInner() {
       <div className="analyze-wca-line">
         <div className="analyze-wca">
           {/* 来源切换:WCA 真实打乱(带比赛信息)/ 随机生成 */}
-          <select
-            value={String(scrSource === 'wca')}
-            onChange={event => { const v = event.currentTarget.value === 'true'; setScrSource(v ? 'wca' : 'random'); }}
-            aria-label={t('打乱来源', 'Scramble source')}
-            className={['native-select', "analyze-src-pill"].filter(Boolean).join(' ')}
-          >
-            <option value="true">{t('WCA 真题', 'WCA real')}</option>
-            <option value="false">{t('随机生成', 'Random')}</option>
-          </select>
+          <LiquidGlassChips<'wca' | 'random'>
+            ariaLabel={t('打乱来源', 'Scramble source')}
+            value={scrSource} onChange={setScrSource}
+            items={[
+              { value: 'wca', label: t('WCA 真题', 'WCA real') },
+              { value: 'random', label: t('随机生成', 'Random') },
+            ]}
+          />
         </div>
 
         {/* 综合来源配置:复用计时器的 WcaSourceConfig(按日期范围 / 指定比赛 / 按难度 / 最优等态)。
@@ -534,7 +509,7 @@ function AnalyzePageInner() {
       <div className="analyze-input-row">
         {/* 「生成」按钮放在打乱图左侧:WCA 模式抽真题 / 随机模式生成随机打乱,同一个按钮。 */}
         <button
-          className="analyze-wca-gen analyze-wca-gen-inline"
+          className="btn-secondary solve-action analyze-wca-gen-inline"
           onClick={() => (scrSource === 'wca' ? void drawWca() : void fillRandom())}
           disabled={running || wcaLoading}
         >
@@ -582,9 +557,9 @@ function AnalyzePageInner() {
         <Link
           href={`/recon/submit?${buildReconSubmitQuery(wcaToReconEvent(reconSource.competition?.e || '333'), scramble, '', { practice: true, ...reconSource })}`}
           prefetch={false}
-          className="analyze-recon-link"
+          className="btn-secondary solve-action analyze-recon-link"
         >
-          <Clapperboard size={20} aria-hidden="true" />
+          <Clapperboard size={16} aria-hidden="true" />
           {t('开始复盘', 'Start reconstruction')}
         </Link>
       )}
@@ -635,7 +610,7 @@ function AnalyzePageInner() {
 
       <div className="analyze-filters">
         <button
-          className="analyze-go"
+          className="btn-primary solve-action"
           onClick={runAnalyze}
           disabled={running || !scramble.trim()}
         >
@@ -647,19 +622,16 @@ function AnalyzePageInner() {
           methods={VARIANT_VALUES} stagesOf={() => STAGE_VALUES}
           onSelect={(v, s) => { setVariant(v as Variant); setStage(s as Stage); }}
         />
-        <select
-          value={howfar}
-          onChange={(e) => setHowfar(Number(e.target.value) as Howfar)}
-          disabled={running}
-          className="analyze-howfar"
-        >
-          <option value={4}>{t('完整解法', 'Full Solve')}</option>
-          <option value={3}>Cross+3</option>
-          <option value={2}>Cross+2</option>
-          <option value={1}>Cross+1</option>
-        </select>
+        <CompactSelect<Howfar>
+          ariaLabel={t('求解范围', 'Solve range')}
+          disabled={running} value={howfar} onChange={setHowfar}
+          label={rangeLabel(howfar)}
+          items={([4, 3, 2, 1] as const).map(value => ({
+            value, label: rangeLabel(value),
+          }))}
+        />
         {CROSS_COLORS.map((c) => (
-          <label key={c} className={`analyze-color analyze-color-${c.toLowerCase()}`}>
+          <label key={c} className="analyze-color">
             {/* allow-checkbox: 十字颜色多选过滤网格 */}
             <input
               type="checkbox"
@@ -667,7 +639,7 @@ function AnalyzePageInner() {
               onChange={(e) => setColors((prev) => ({ ...prev, [c]: e.target.checked }))}
               disabled={running}
             />
-            <span className="analyze-color-swatch" />
+            <span aria-hidden><CubeColorChip colors={COLOR_CHAR[c].toUpperCase()} title="" /></span>
             <span>{COLOR_LABEL[c][lang]}</span>
           </label>
         ))}
@@ -741,11 +713,18 @@ function AnalyzePageInner() {
         <div className="analyze-results">
           <h2>{t('结果', 'Results')}</h2>
           <div className="analyze-result-filters">
-            <FilterChip active={filter === 'all'} title={t('全部解法', 'All Solves')} amount={counts.all} onClick={() => setFilter('all')} />
-            <FilterChip active={filter === 'full-step'} title={t('完整步骤', 'Full Step')} amount={counts.full} onClick={() => setFilter('full-step')} />
-            <FilterChip active={filter === 'oll-skip'} title={t('跳O', 'OLL Skip')} amount={counts.ollSkip} onClick={() => setFilter('oll-skip')} />
-            <FilterChip active={filter === 'pll-skip'} title={t('跳P', 'PLL Skip')} amount={counts.pllSkip} onClick={() => setFilter('pll-skip')} />
-            <FilterChip active={filter === 'll-skip'} title={t('跳顶层', 'LL Skip')} amount={counts.llSkip} onClick={() => setFilter('ll-skip')} />
+            <LiquidGlassChips<FilterMode>
+              ariaLabel={t('解法筛选', 'Solution filter')}
+              value={filter} onChange={setFilter}
+              items={[
+                { value: 'all', label: t('全部解法', 'All Solves') },
+                { value: 'full-step', label: t('完整步骤', 'Full Step') },
+                { value: 'oll-skip', label: t('跳O', 'OLL Skip') },
+                { value: 'pll-skip', label: t('跳P', 'PLL Skip') },
+                { value: 'll-skip', label: t('跳顶层', 'LL Skip') },
+              ]}
+            />
+            <span>{filtered.length} / {solutions.length}</span>
           </div>
 
           <div className="analyze-solutions">
@@ -761,34 +740,23 @@ function AnalyzePageInner() {
                   data-oll={dataOll}
                   data-pll={dataPll}
                 >
-                  <MoreToggle expanded={open}
-                    className="analyze-solution-title"
-                    onClick={() => toggleOpen(idx)}
-                  >
-
-                    <span>{sol[0]}HTM</span>
-                    <span className="analyze-title-right">
-                      {!dataOll && <span className="analyze-skip-tag">{t('跳O', 'OLL skip')}</span>}
-                      {!dataPll && <span className="analyze-skip-tag">{t('跳P', 'PLL skip')}</span>}
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        className="analyze-copy-btn"
-                        onClick={(e) => copyAlg(idx, sol, e)}
-                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') copyAlg(idx, sol, e as unknown as React.MouseEvent); }}
-                        aria-label={t('复制', 'Copy')}
-                        title={t('复制完整解法', 'Copy full solution')}
-                      >
-                        {copiedKey === String(idx) ? <CopySuccessIcon size={13} /> : <Copy size={13} />}
+                  <div className="analyze-solution-header">
+                    <MoreToggle expanded={open} className="analyze-solution-title" onClick={() => toggleOpen(idx)}>
+                      <span>{sol[0]}HTM</span>
+                      <span className="analyze-title-right">
+                        {!dataOll && <span className="analyze-skip-tag">{t('跳O', 'OLL skip')}</span>}
+                        {!dataPll && <span className="analyze-skip-tag">{t('跳P', 'PLL skip')}</span>}
                       </span>
-                    </span>
-                  </MoreToggle>
-                  {open && (
-                    <div className="analyze-solution-content">
-                      <TwistySection puzzle="3x3x3" scramble={analyzedScramble} alg={sol[1]} />
-                      <pre>{`${analyzedScramble}\n\n\n${sol[1]}\n\n\n${sol[0]}HTM`}</pre>
-                    </div>
-                  )}
+                    </MoreToggle>
+                    <button type="button" className="analyze-copy-btn" onClick={() => copyAlg(idx, sol)}
+                      aria-label={t('复制', 'Copy')} title={t('复制完整解法', 'Copy full solution')}>
+                      {copiedKey === String(idx) ? <CopySuccessIcon size={13} /> : <Copy size={13} />}
+                    </button>
+                  </div>
+                  <MoreTogglePanel expanded={open} contentClassName="analyze-solution-content">
+                    <TwistySection puzzle="3x3x3" scramble={analyzedScramble} alg={sol[1]} />
+                    <pre>{`${analyzedScramble}\n\n\n${sol[1]}\n\n\n${sol[0]}HTM`}</pre>
+                  </MoreTogglePanel>
                 </div>
               );
             })}

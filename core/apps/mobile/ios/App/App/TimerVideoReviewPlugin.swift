@@ -24,6 +24,8 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
     private var clips: [String: Clip] = [:]
     private var jobs: [String: ReviewEngine] = [:]
     private var pickerEngine: ReviewEngine?
+    private var downloadTask: Task<Void, Never>?
+    private var modelsReady = false
     private var pickerCall: CAPPluginCall?
     private weak var picker: UIViewController?
     private let work = DispatchQueue(label: "me.cuberoot.review.generate", qos: .userInitiated)
@@ -32,43 +34,124 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         DispatchQueue.main.async {
             guard call.getString("session") != nil, let parent = self.bridge?.viewController,
                   parent.presentedViewController == nil, self.pickerCall == nil else { call.reject("Video picker unavailable"); return }
-            let controller: UIViewController
-            if call.getString("source") == "camera" {
-                if let selection = self.cameraSelection(ReviewCamera.cameras(front: false), call) {
-                    self.pickerCall = call
-                    Task { @MainActor in
-                        let permitted = await AVCaptureDevice.requestAccess(for: .video)
-                        guard self.pickerCall === call else { return }
-                        guard permitted else { self.pickerCall = nil; call.reject("Camera unavailable"); return }
-                        let audio = await AVCaptureDevice.requestAccess(for: .audio)
-                        guard self.pickerCall === call else { return }
-                        self.record(call, parent, selection.active.device, selection, audio)
-                    }
-                    return
-                }
-                guard UIImagePickerController.isSourceTypeAvailable(.camera) else { call.reject("Camera unavailable"); return }
-                let camera = UIImagePickerController()
-                camera.sourceType = .camera
-                camera.mediaTypes = [UTType.movie.identifier]
-                camera.cameraCaptureMode = .video
-                camera.videoQuality = .typeHigh
-                camera.delegate = self
-                controller = camera
-            } else {
-                var config = PHPickerConfiguration(photoLibrary: .shared())
-                config.filter = .videos
-                config.selectionLimit = 1
-                config.preferredAssetRepresentationMode = .current
-                let library = PHPickerViewController(configuration: config)
-                library.delegate = self
-                controller = library
-                self.pickerEngine = self.prepareEngine()
+            if self.modelsReady {
+                self.openPicker(call, parent)
+                return
             }
             self.pickerCall = call
-            self.picker = controller
-            parent.present(controller, animated: true)
-            controller.presentationController?.delegate = self
+            self.work.async {
+                let missing = ReviewWeights.missing()
+                DispatchQueue.main.async {
+                    guard self.pickerCall === call else { return }
+                    if missing.isEmpty {
+                        self.modelsReady = true
+                        self.pickerCall = nil
+                        self.openPicker(call, parent)
+                    } else {
+                        self.promptDownload(call, parent, missing, retry: false)
+                    }
+                }
+            }
         }
+    }
+
+    private func promptDownload(_ call: CAPPluginCall, _ parent: UIViewController, _ missing: [String], retry: Bool) {
+        let title = retry ? NSLocalizedString("Model download failed", comment: "") :
+            NSLocalizedString("Download video review models?", comment: "")
+        let message = NSLocalizedString("The first download uses up to 53 MB. You can then review videos offline.", comment: "")
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel) { _ in
+            if self.pickerCall === call { self.dismissPicker() }
+        })
+        let action = retry ? NSLocalizedString("Retry", comment: "") : NSLocalizedString("Download", comment: "")
+        alert.addAction(UIAlertAction(title: action, style: .default) { [weak alert] _ in
+            let start = {
+                guard self.pickerCall === call else { return }
+                self.downloadModels(call, parent, missing)
+            }
+            if let transition = alert?.transitionCoordinator,
+               transition.animate(alongsideTransition: nil, completion: { _ in start() }) { return }
+            if let alert, alert.presentingViewController != nil {
+                alert.dismiss(animated: true, completion: start)
+            } else { start() }
+        })
+        picker = alert
+        parent.present(alert, animated: true)
+    }
+
+    private func downloadModels(_ call: CAPPluginCall, _ parent: UIViewController, _ missing: [String]) {
+        let alert = UIAlertController(title: NSLocalizedString("Downloading models…", comment: ""), message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel) { _ in
+            if self.pickerCall === call { self.dismissPicker() }
+        })
+        picker = alert
+        parent.present(alert, animated: true) {
+            guard self.pickerCall === call else { return }
+            self.downloadTask = Task { @MainActor in
+                var pending = missing
+                do {
+                    for name in missing {
+                        try Task.checkCancellation()
+                        alert.message = String(missing.count - pending.count + 1) + " / " + String(missing.count)
+                        try await ReviewWeights.download(name)
+                        pending.removeFirst()
+                    }
+                } catch { if Task.isCancelled { return } }
+                guard self.pickerCall === call else { return }
+                self.downloadTask = nil
+                alert.dismiss(animated: true) {
+                    guard self.pickerCall === call else { return }
+                    self.picker = nil
+                    if pending.isEmpty {
+                        self.modelsReady = true
+                        self.pickerCall = nil
+                        self.openPicker(call, parent)
+                    } else {
+                        self.promptDownload(call, parent, pending, retry: true)
+                    }
+                }
+            }
+        }
+    }
+
+    private func openPicker(_ call: CAPPluginCall, _ parent: UIViewController) {
+        guard parent.presentedViewController == nil else { call.reject("Video picker unavailable"); return }
+        let controller: UIViewController
+        if call.getString("source") == "camera" {
+            if let selection = self.cameraSelection(ReviewCamera.cameras(front: false), call) {
+                self.pickerCall = call
+                Task { @MainActor in
+                    let permitted = await AVCaptureDevice.requestAccess(for: .video)
+                    guard self.pickerCall === call else { return }
+                    guard permitted else { self.pickerCall = nil; call.reject("Camera unavailable"); return }
+                    let audio = await AVCaptureDevice.requestAccess(for: .audio)
+                    guard self.pickerCall === call else { return }
+                    self.record(call, parent, selection.active.device, selection, audio)
+                }
+                return
+            }
+            guard UIImagePickerController.isSourceTypeAvailable(.camera) else { call.reject("Camera unavailable"); return }
+            let camera = UIImagePickerController()
+            camera.sourceType = .camera
+            camera.mediaTypes = [UTType.movie.identifier]
+            camera.cameraCaptureMode = .video
+            camera.videoQuality = .typeHigh
+            camera.delegate = self
+            controller = camera
+        } else {
+            var config = PHPickerConfiguration(photoLibrary: .shared())
+            config.filter = .videos
+            config.selectionLimit = 1
+            config.preferredAssetRepresentationMode = .current
+            let library = PHPickerViewController(configuration: config)
+            library.delegate = self
+            controller = library
+            self.pickerEngine = self.prepareEngine()
+        }
+        self.pickerCall = call
+        self.picker = controller
+        parent.present(controller, animated: true)
+        controller.presentationController?.delegate = self
     }
 
     private struct CameraSelection {
@@ -183,6 +266,8 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         if presentationController.presentedViewController === picker { dismissPicker() }
     }
     private func dismissPicker() {
+        downloadTask?.cancel()
+        downloadTask = nil
         let call = pickerCall
         pickerCall = nil
         pickerEngine = nil
@@ -347,8 +432,10 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                     }
                     switch result {
                     case .success(let text): presentation["text"] = text; call.resolve(presentation)
-                    case .failure(let limit as ReviewLimit): call.reject(limit.rawValue, limit.rawValue)
-                    case .failure(let error): call.reject(error.localizedDescription)
+                    case .failure(let error):
+                        let code = (error as? ReviewLimit)?.rawValue ?? error.localizedDescription
+                        // CAPPluginCallError wraps this dictionary in error.data, as Android does.
+                        call.reject(code, code, nil, presentation["diagnostic"] as? [String: Any])
                     }
                 }
             }

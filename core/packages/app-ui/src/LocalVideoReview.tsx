@@ -9,9 +9,9 @@ import { compactVideoScramble } from '@cuberoot/timer-ui/video/solve-notation';
 import { ReviewResultView } from '@cuberoot/timer-ui/video/result';
 import { VideoShareButton, type VideoShareTransport } from '@cuberoot/timer-ui/video/share';
 import { TimerMoviePlayer } from '@cuberoot/timer-ui/video/movie-player';
-import { ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, ReviewStartButton, SolveRange, useReviewScramblePreference,
+import { ReviewFailurePanel, type ReviewFailureReport, ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, ReviewStartButton, SolveRange, useReviewScramblePreference,
   type NativeReviewProcessing, type ReviewMovie, type ReviewPreview, type ReviewResult } from '@cuberoot/timer-ui/video/review';
-import { LocalReviewProgress } from './LocalReviewProgress';
+import { useReviewProgress } from '@cuberoot/timer-ui/video/review-progress';
 import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, videoImageTransformCss } from '@cuberoot/timer-ui/video/image-tools';
 import { VideoCropSelection } from '@cuberoot/timer-ui/video/crop-selection';
 import type { ReviewCrop } from '@cuberoot/timer-ui/video/review';
@@ -20,6 +20,32 @@ import { cameraFormatLabels, recordingPresets } from '@cuberoot/timer-ui/video/r
 import { trimRange } from '@cuberoot/timer-ui/video/solve-range';
 
 import { ReviewCubeResult, type ReviewCubeComparison } from '@cuberoot/timer-ui/video/review-cube';
+
+function localFailureReason(code: string) {
+  switch (code) {
+    case 'review_memory_budget': return 'memory_limit';
+    case 'review_search_limit': return 'timeout';
+    case 'Invalid review range': return 'invalid_range';
+    case 'Invalid crop': return 'invalid_crop';
+    case 'Video contains no frames':
+    case 'Video decoder':
+    case 'Video track unavailable':
+    case 'Decoder has no video image':
+    case 'Video track':
+    case 'Movie timestamps':
+    case 'No decoder output': return 'video_decode';
+    case 'Detector input':
+    case 'Detector output':
+    case 'Detector inference failed': return 'detector';
+    case 'Missing captured pose': return 'cache_merge';
+    case 'unverified': return 'verify_moves';
+    case 'no_solved_end':
+    case 'no_supported_opening':
+    case 'state_limit':
+    case 'exhausted': return code;
+    default: return 'native';
+  }
+}
 
 export function LocalVideoReview({ cubeComparison, language, scramble, origin, processing, shareTransport, onSave, onClose, onDismissChange, onDialogVisibilityChange }: {
   language: 'en' | 'zh'; scramble: string; origin: string; processing: NativeReviewProcessing;
@@ -45,13 +71,18 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   const [picking, setPicking] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const [error, setError] = useState('');
+  const [failure, setFailure] = useState<ReviewFailureReport>();
+  const failurePanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (failure) failurePanel.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [failure]);
   const dialogVisible = Boolean(clip || error);
   useLayoutEffect(() => {
     if (!dialogVisible || !onDialogVisibilityChange) return;
     onDialogVisibilityChange(true);
     return () => onDialogVisibilityChange(false);
   }, [dialogVisible, onDialogVisibilityChange]);
-  const reportedProgress = useRef(0);
+  const frameFraction = useRef(0);
   const previewRows = useRef<ReviewPreview['frames']>([]);
   const liveCube = useRef<ReturnType<typeof measuredCubeSampler> | null>(null);
   const [cubeEngine, setCubeEngine] = useState<VideoCubeEngine>('three');
@@ -93,11 +124,16 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     return () => onDismissChange(null);
   }, [onClose, canClose, onDismissChange]);
 
+  function clearFailure() {
+    setError('');
+    setFailure(undefined);
+  }
+
   async function pick(source: 'library' | 'camera') {
     if (pending.current) return;
     pending.current = true;
     setPicking(true);
-    setError('');
+    clearFailure();
     try {
       const movie = await processing.pick(session, source, source === 'camera' ? recordingPresets(t) : undefined, cameraFormatLabels(t),
         { available: !!scramble.trim(), enabled, remember: setEnabled });
@@ -146,8 +182,8 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     if (!clip || pending.current) return;
     pending.current = true;
     setConfirmExit(false);
-    reportedProgress.current = 0;
-    setError('');
+    frameFraction.current = 0;
+    clearFailure();
     setResult(undefined);
     previewRows.current = [];
     liveCube.current = measuredCubeSampler(useSelectedScramble ? selectedScramble : '');
@@ -158,8 +194,9 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     try {
       const review = await processing.reconstruct({ session, id: clip.id, ...range, crop, language, scramble: useSelectedScramble ? selectedScramble : '' },
         fraction => {
+          // iOS and Android assign the first 60% to frame analysis.
           if (alive.current && Number.isFinite(fraction))
-            reportedProgress.current = Math.max(reportedProgress.current, Math.min(100, fraction * 100));
+            frameFraction.current = Math.max(frameFraction.current, Math.min(1, fraction / 0.6));
         },
         batch => {
           if (!alive.current) return;
@@ -185,17 +222,24 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
       if (alive.current) {
         setPhase('trim');
         const code = cause instanceof Error ? cause.message : '';
+        const data = (cause as { data?: ReviewFailureReport } | null)?.data;
+        setFailure(data && typeof data.outcome === 'string' && Number.isFinite(data.sourceFps)
+          ? data : { outcome: localFailureReason(code), sourceFps: clip.fps });
         if (clip.source === 'library' && useSelectedScramble && selectedScramble && (code === 'review_memory_budget' || code === 'review_search_limit')) {
           setError(t('已停止搜索。视频里的打乱可能与计时器不同，请关闭“使用计时器当前打乱”后重试。',
             'Search stopped. The video may use a different scramble. Turn off “Use current timer scramble” and try again.'));
-        } else if (code === 'review_memory_budget') setError(t('可用内存不足，请缩短视频范围后重试。', 'Available memory is low. Shorten the video range and try again.'));
-        else if (code === 'review_search_limit') setError(t('动作搜索超时，请缩短视频范围后重试。', 'Move search timed out. Shorten the video range and try again.'));
-        else setError(t('未能完成复盘，请检查所选时间范围后重试。', 'Reconstruction incomplete. Check the selected range and try again.'));
+        }
       }
     } finally { pending.current = false; previewRows.current = []; liveCube.current = null; }
   }
 
   const split = phase !== 'trim';
+  const frameProgress = useReviewProgress({
+    running: phase === 'processing', complete: phase === 'result',
+    label: t('生成复盘...', 'Generating reconstruction...'),
+    runnerSrc: new URL('../../client/public/deskpet/rootbeast-run.svg', import.meta.url).href,
+    readFrameFraction: () => frameFraction.current, duration: range.end - range.start,
+  });
   const title = t('视频复盘', 'Video review');
   const movie = clip && <TimerMoviePlayer key={clip.id} controlsOnDemand completed={phase === 'result'} url={clip.url} poster={split ? undefined : clip.poster} label={t('复盘视频', 'Review video')} playerRef={player}
     drawWireframe={split ? (ctx, timestamp) => {
@@ -240,9 +284,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
       {!clip ? <ReviewSourceChooser scramble={scramble} enabled={enabled} onChange={setEnabled} t={t}>{sourceActions}</ReviewSourceChooser>
         : <section className="video-recon-page" data-review-results={split ? '' : undefined}>
           {split && cubeComparison && clip.recordingStartedAt !== undefined && <h3>{t('视频复盘结果', 'Video reconstruction')}</h3>}
-          {split ? <ReviewResultPanels movie={movie} frameProgress={phase === 'processing' &&
-            <LocalReviewProgress label={t('生成复盘...', 'Generating reconstruction...')}
-              reported={reportedProgress} duration={range.end - range.start} />}
+          {split ? <ReviewResultPanels movie={movie} frameProgress={frameProgress}
             movieAspect={clip.width / clip.height}>
             {result ? <ReviewResultView shareAction={shareTransport && processing.uploadMovie && ((snapshot, identity) => <VideoShareButton
               key={JSON.stringify([clip.id, range.start, range.end, identity])} language={language} transport={shareTransport}
@@ -265,12 +307,12 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
                     width: `${100 / region.width}%`, height: `${100 / region.height}%` }}>{movie}</div>
                 </div>
                 {cropping && <VideoCropSelection hint={t('拖动选择裁切区域', 'Drag to select crop area')} onCancel={() => setCropping(false)}
-                  onSelect={({ top, left, right, bottom }) => { setCrop({ x: left, y: top, width: right - left, height: bottom - top }); setCropping(false); }} />}
+                  onSelect={({ top, left, right, bottom }) => { clearFailure(); setCrop({ x: left, y: top, width: right - left, height: bottom - top }); setCropping(false); }} />}
               </div>
               <div className="video-recon-actions">
                 <VideoImageTools transform={transform} onTransform={setTransform} cropping={cropping}
                   onCrop={() => { player.current?.pause(); setCropping(!cropping); }}
-                  onResetCrop={cropping && crop ? () => { setCrop(undefined); setCropping(false); } : undefined}
+                  onResetCrop={cropping && crop ? () => { clearFailure(); setCrop(undefined); setCropping(false); } : undefined}
                   labels={{ flipV: t('垂直翻转', 'Flip Vertical'), flipH: t('水平翻转', 'Flip Horizontal'),
                     rotate: t(`旋转 90° (当前 ${transform.rotation}°)`, `Rotate 90° (${transform.rotation}°)`),
                     crop: cropping ? t('退出裁切', 'Exit Crop') : t('裁切', 'Crop'), reset: t('重置裁切', 'Reset crop') }} />
@@ -281,16 +323,23 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
                 showScramble={false} timerScramble={clip.source === 'library' ? selectedScramble : undefined}
                 workspace={{ previewSelection: seek, changeTrim(edge, value) {
                   const next = trimRange(range, edge, value, clip.duration, clip.fps);
+                  clearFailure();
                   setRange(next); seek(next[edge]);
-                }, stepPreview: step => seek(position + step / clip.fps), setScramble: value => setUseSelectedScramble(!!value) }} />
+                }, stepPreview: step => seek(position + step / clip.fps), setScramble: value => {
+                  clearFailure(); setUseSelectedScramble(!!value);
+                } }} />
             </section>}
         </section>}
-      {cubeComparison && clip?.source === 'camera' && clip.recordingStartedAt !== undefined && (split || error) &&
+      {cubeComparison && clip?.source === 'camera' && clip.recordingStartedAt !== undefined && (split || error || failure) &&
         <ReviewCubeResult comparison={cubeComparison} start={clip.recordingStartedAt + range.start * 1000}
           end={clip.recordingStartedAt + range.end * 1000} scramble={selectedScramble} inferredScramble={inferredScramble} t={t} />}
       {cubeComparison && clip?.source === 'camera' && clip.recordingStartedAt === undefined &&
         <p role="status">{t('相机未提供录像起点，无法对齐蓝牙动作。', 'This camera did not provide a recording start time to align Bluetooth turns.')}</p>}
-      {error && <p className="video-recon-error" role="alert">{error}</p>}
+      {failure ? <div ref={failurePanel}><ReviewFailurePanel t={t} report={failure} hint={error} onSeek={time => {
+        player.current?.pause();
+        seek(time);
+        player.current?.scrollIntoView?.({ block: 'nearest' });
+      }} /></div> : error && <p className="video-recon-error" role="alert">{error}</p>}
     </div>
     {aligned && <div className="review-stop-slot" style={stopStyle}>
       <ReviewStartButton onBegin={() => void reconstruct()} disabled={picking || cropping} t={t} className="primary-action" />

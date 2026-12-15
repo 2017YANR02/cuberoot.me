@@ -209,6 +209,8 @@ pub(super) struct Bidirectional {
     blind_layer: Vec<Entry>,
     blind_frame: Option<usize>,
     blind_opening_floor: Option<usize>,
+    // Only TemporalSearch may opt in, since it verifies the moves independently.
+    pub(super) multi_frame_evidence: bool,
     // The final layer has at most BLIND_BEAM_WIDTH candidates. Record the
     // first failed check for each, without retaining colour or pose data.
     opening_rejections: Vec<serde_json::Value>,
@@ -320,6 +322,51 @@ fn corroborated_stickers(t: &Tables, frame: &Prepared, selected: &prepared::Geom
     let Some((_, _, _, flat)) = flat else { return false; };
     exact_colors(flat) && selected.signature.iter().zip(&flat.signature)
         .all(|(&a, &b)| a == b || expected(a) == expected(b))
+}
+
+/// During a turn, several views can expose different subsets of the same
+/// physical stickers. Follow sticker identities through the candidate moves,
+/// so repeatedly seeing one face cannot add up to a twelve-sticker witness.
+#[derive(Default)]
+struct StickerWindow(std::collections::VecDeque<(u64, u64)>);
+
+impl StickerWindow {
+    // The witness covers the shortest qualifying suffix, including the
+    // observations before the last sticker became visible. Return its start
+    // and how many earlier views now belong to this witness.
+    fn observe(&mut self, time: u64, stickers: u64) -> Option<(u64, usize)> {
+        if self.0.back().is_some_and(|&(last, _)| time <= last) {
+            self.0.clear();
+        }
+        if stickers.count_ones() < 8 {
+            self.0.clear();
+            return None;
+        }
+        while self.0.front().is_some_and(|&(start, _)| time - start > 120) {
+            self.0.pop_front();
+        }
+        self.0.push_back((time, stickers));
+        let mut mask = 0u64;
+        for (earlier, &(start, seen)) in self.0.iter().rev().enumerate() {
+            mask |= seen;
+            if earlier >= 2 && mask.count_ones() >= 12 {
+                return Some((start, earlier));
+            }
+        }
+        None
+    }
+}
+
+fn exact_stickers(t: &Tables, view: &prepared::Geometry, state: &[u8], colors: &[usize]) -> u64 {
+    let mut mask = 0;
+    for (face, costs) in &view.observations {
+        let sticker = state[t.geometry_positions[*face]];
+        if costs[colors[sticker as usize]] != 0. || costs.iter().filter(|&&v| v == 0.).count() != 1 {
+            return 0;
+        }
+        mask |= 1u64 << sticker;
+    }
+    mask
 }
 
 /// Walk from either end while overlapping sticker identities and the camera
@@ -457,6 +504,7 @@ impl Bidirectional {
             blind_layer: vec![],
             blind_frame: None,
             blind_opening_floor,
+            multi_frame_evidence: false,
             opening_rejections: vec![],
             last_reverse_index: None,
         };
@@ -679,6 +727,18 @@ impl Bidirectional {
                     state,
                     cue,
                 };
+                // A slightly tilted fit can win the color tie but be unreachable
+                // from the aligned opening. Check before deduplicating by move,
+                // while another fit for the same move can still be admitted.
+                if self.infer_scramble && !p.held {
+                    if let Some(first) = p.previous.filter(|&j| frames[j].previous.is_none()) {
+                        let rows = self.rows(t, frames, first, cue);
+                        let stationary = self.blind_opening_floor.is_some_and(|floor| frames[first].frame <= floor);
+                        if !rows.iter().any(|batch| batch.scoring_indices.iter().any(|&i| {
+                            !stationary || !has_layer_turn(&batch.rows[i].moves)
+                        })) { continue; }
+                    }
+                }
                 if contexts.contains(&context) || !flagged && moves.contains(&step.state_moves) {
                     continue;
                 }
@@ -827,6 +887,7 @@ impl Bidirectional {
         let mut skipped = Unsupported::default();
         let mut last_support: Option<&Prepared> = None;
         let mut gaps = Vec::new();
+        let mut recent = StickerWindow::default();
         let anchor = self.anchor_frame(frames);
         let max_gap = (0.5 * fps).ceil() as usize;
         while let Some(parent) = node.parent.map(|id| &nodes[id]) {
@@ -837,23 +898,40 @@ impl Bidirectional {
                 return Err(json!({"reason":"opening_support","matches":opening,"at_ms":frame.timestamp_ms}));
             }
             moves.extend(step.moves());
+            let view = step.geometry().and_then(|index| frame.geometry(index));
+            if frame.held || frame.geometry_flagged || view.is_none() {
+                recent.0.clear();
+            }
             if frame.held {
                 skipped.held += 1;
             } else if frame.geometry_flagged {
                 skipped.geometry_flagged += 1;
-            } else if let Some(geometry) = step.geometry().and_then(|index| frame.geometry(index)) {
+            } else if let Some(geometry) = view {
                 let agrees = flat_agreement(t, frame, geometry, &parent.context.state, &self.color_ids);
-                let bridge = agrees.is_none() && first_turn && frame.frame != anchor &&
+                let interior = agrees.is_none() && first_turn && frame.frame != anchor;
+                let combined = match frame.timestamp_ms {
+                    Some(ms) if self.multi_frame_evidence && interior && !frame.flagged =>
+                        recent.observe(ms, exact_stickers(t, geometry, &parent.context.state, &self.color_ids)),
+                    _ => {
+                        recent.0.clear();
+                        None
+                    }
+                };
+                let bridge = combined.is_some() || interior &&
                     corroborated_stickers(t, frame, geometry, &parent.context.state, &self.color_ids);
                 if agrees == Some(true) || bridge {
                     if let Some(previous) = last_support {
-                        let too_far = match (frame.timestamp_ms, previous.timestamp_ms) {
-                            (Some(now), Some(then)) => now.checked_sub(then).is_none_or(|gap| gap > 500),
+                        let start = combined.map(|(start, _)| start).or(frame.timestamp_ms);
+                        let too_far = match (frame.timestamp_ms, previous.timestamp_ms, start) {
+                            (Some(now), Some(then), Some(first)) => now < then || first.saturating_sub(then) > 500,
                             _ => frame.frame - previous.frame > max_gap,
                         };
                         if too_far {
+                            if let Some((_, earlier)) = combined {
+                                skipped.unconfirmed_view = skipped.unconfirmed_view.saturating_sub(earlier);
+                            }
                             gaps.push(json!({"reason":"support_gap","from_ms":previous.timestamp_ms,
-                                "at_ms":frame.timestamp_ms,"limit_ms":500,"skipped":skipped}));
+                                "at_ms":start,"limit_ms":500,"skipped":skipped}));
                         }
                     }
                     skipped = Unsupported::default();
@@ -1188,6 +1266,31 @@ mod tests {
     }
 
     #[test]
+    fn partial_views_need_distinct_stickers_in_one_uninterrupted_window() {
+        let mut window = StickerWindow::default();
+        let face = (1 << 9) - 1;
+        for ms in [0, 33, 67, 100] {
+            assert_eq!(window.observe(ms, face), None);
+        }
+        assert_eq!(window.observe(133, face << 3), Some((67, 2)));
+        assert_eq!(window.observe(167, 0), None); // A conflicting or ambiguous color resets the window.
+        assert_eq!(window.observe(200, face), None);
+        assert_eq!(window.observe(233, face << 3), None);
+        assert_eq!(window.observe(400, face << 3), None);
+    }
+
+    #[test]
+    fn partial_confirmation_covers_the_contributing_samples_only() {
+        let mut window = StickerWindow::default();
+        let face = (1 << 9) - 1;
+        for ms in [9807, 9840, 9873] {
+            assert_eq!(window.observe(ms, face), None);
+        }
+        assert_eq!(window.observe(9907, face << 5), Some((9840, 2)));
+        assert_eq!(window.observe(9907, face), None); // Repeated timestamps cannot add evidence.
+    }
+
+    #[test]
     fn intermediate_sticker_witness_rejects_wrong_colors_and_duplicate_evidence() {
         let (config, frames) = inputs("");
         let t = Tables::load();
@@ -1207,7 +1310,9 @@ mod tests {
         assert!(!corroborated_stickers(&t, &frame, &chosen, &t.identity, &colors));
         chosen.signature.swap(0, other);
         let saved = frame.geometries[0].observations[0];
+        assert_eq!(exact_stickers(&t, &frame.geometries[0], &t.identity, &colors).count_ones(), 54);
         frame.geometries[0].observations[0].1 = [0.; 6];
+        assert_eq!(exact_stickers(&t, &frame.geometries[0], &t.identity, &colors), 0);
         assert!(!corroborated_stickers(&t, &frame, &chosen, &t.identity, &colors));
         frame.geometries[0].observations[0] = saved;
         chosen.signature.fill(0);

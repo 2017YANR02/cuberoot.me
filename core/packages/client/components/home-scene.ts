@@ -200,7 +200,9 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
     cancelPress();
     sound?.dispose();
     if (worker) {
-      worker.onmessage = worker.onerror = null;
+      worker.onmessage = null;
+      // A pending importScripts failure can arrive after unmount.
+      worker.onerror = event => event.preventDefault();
       worker.terminate();
     } else send?.({ type: 'pause' });
     resize.disconnect();

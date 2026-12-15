@@ -147,8 +147,8 @@ describe('三维魔方等滚到跟前再建', () => {
   const src = read(PLAYBACK);
 
   it('SimCubeView 挂在可见性门后面,不是无条件渲染', () => {
-    // `cubeNear ? <SimCubeView` —— 中间允许换行/空白。
-    expect(src).toMatch(/cubeNear\s*\?\s*\(\s*\n\s*<Suspense[^\n]*><SimCubeView/);
+    // `cubeNear ? <ReplayCube` —— 中间允许换行/空白。
+    expect(src).toMatch(/cubeNear\s*\?\s*\(\s*\n\s*<Suspense[^\n]*><ReplayCube/);
   });
 
   it('门是 IntersectionObserver,且带提前量', () => {

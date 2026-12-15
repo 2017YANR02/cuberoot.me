@@ -4267,6 +4267,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       });
       if (path) openToolsRoute(path);
     } : undefined,
+    cubeSettings: store?.settings,
     recordGyro: store?.settings.recordGyro ?? true,
     onEnableGyro: () => updateSettings({ recordGyro: true }),
   };

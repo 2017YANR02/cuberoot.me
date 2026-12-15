@@ -14,7 +14,7 @@ import { publicPageSharePath, type PageShareMessage } from '@cuberoot/shared/pag
 import { nativeWebDestination } from './native-web-destination';
 
 type DiscoveryRouteKey = Exclude<SiteDirectoryEntryId, 'algdb' | 'alg' | 'github'> | 'alg';
-export type WebRouteKey = DiscoveryRouteKey | 'search' | 'home' | 'training' | 'account' | 'account-link' | 'privacy' | 'renewal-terms' | 'logout' | 'wca-records';
+export type WebRouteKey = DiscoveryRouteKey | 'search' | 'home' | 'training' | 'account' | 'account-link' | 'privacy' | 'renewal-terms' | 'logout' | 'wca-records' | 'achievements' | 'creator' | 'logo' | 'paper-odyssey' | 'gallery' | 'live-scripts';
 
 interface WebRouteDefinition {
   title: string;
@@ -116,6 +116,43 @@ function createWebRoutes(): Record<WebRouteKey, WebRouteDefinition> {
     'wca-records': {
       ...discoveryRoutes['wca-results'],
       path: localizedWebsitePath('/wca/results?tab=records'),
+      publicEntry: false,
+    },
+    // Retain links shared before milestones and creator moved under About.
+    achievements: {
+      title: tr(SITE_DIRECTORY_TEXTS.achievements),
+      description: tr({ en: 'CubeRoot milestones', zh: 'CubeRoot 项目成果' }),
+      path: localizedWebsitePath('/achievements'),
+      publicEntry: false,
+    },
+    creator: {
+      title: tr(SITE_DIRECTORY_TEXTS.creator),
+      description: tr({ en: 'CubeRoot founder profile', zh: 'CubeRoot 创始人简介' }),
+      path: localizedWebsitePath('/ruimin-yan'),
+      publicEntry: false,
+    },
+    logo: {
+      title: tr({ en: 'CubeRoot Logo', zh: '魔方根 Logo' }),
+      description: tr({ en: 'CubeRoot brand logo and story', zh: '魔方根品牌标志与来历' }),
+      path: localizedWebsitePath('/logo'),
+      publicEntry: false,
+    },
+    'paper-odyssey': {
+      title: tr(SITE_DIRECTORY_TEXTS.paperOdyssey),
+      description: tr({ en: 'Interactive changelog game', zh: '更新日志互动滑行模式' }),
+      path: localizedWebsitePath('/dev/changelog?mode=play'),
+      publicEntry: false,
+    },
+    gallery: {
+      title: tr(SITE_DIRECTORY_TEXTS.gallery),
+      description: tr({ en: 'CubeRoot gallery', zh: '魔方根图库' }),
+      path: localizedWebsitePath('/gallery'),
+      publicEntry: false,
+    },
+    'live-scripts': {
+      title: tr(SITE_DIRECTORY_TEXTS.liveScripts),
+      description: tr({ en: 'Livestream script library', zh: '直播话术库' }),
+      path: localizedWebsitePath('/teachers/scripts'),
       publicEntry: false,
     },
     search: {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import './video-recon-progress.css';
 
 export function VideoFrameProgressRing({ progress, label, runner }: {
@@ -44,4 +44,106 @@ export function VideoFrameProgressRing({ progress, label, runner }: {
     <span aria-hidden="true" ref={end} className="video-ring-end" />
     {runner && <span aria-hidden="true" className="video-analysis-runner">{runner}</span>}
   </span>;
+}
+
+// Frame analysis is measurable. Move search and notation have no continuous
+// progress signal, so reserve time for them instead of chasing their callbacks.
+const SEARCH_SECONDS = 8;
+const MAX_RATE_CHANGE_PER_SECOND = 0.1;
+
+// Keep a visible gap even if the search runs far beyond its estimate.
+const PENDING_LIMIT = 90;
+const TICK_MS = 50;
+const FINISH_MS = 250;
+const FADE_MS = 500; // video-frame-progress-fade in video-recon-progress.css
+
+type ReviewLap = { reviewId?: number; shown: number; speed: number };
+
+type ReviewProgressProps = {
+  readFrameFraction: () => number; duration: number; label: string; runnerSrc: string;
+};
+
+// The web player swaps from the detector to the original movie while the
+// notation is being generated. Carry the lap across that change of player.
+export function useReviewProgress({ running, complete, reviewId, ...props }: ReviewProgressProps & {
+  running: boolean; complete: boolean; reviewId?: number;
+}) {
+  const lapRef = useRef<ReviewLap>({ reviewId, shown: 0, speed: 0 });
+  const [active, setActive] = useState(false);
+  useLayoutEffect(() => {
+    if (running) setActive(true);
+    else if (!complete) {
+      lapRef.current = { reviewId, shown: 0, speed: 0 };
+      setActive(false);
+    }
+  }, [running, complete, reviewId]);
+  const dismiss = useCallback(() => setActive(false), []);
+  if (!running && !(complete && active)) return null;
+  return <TimerReviewProgress key={reviewId} {...props} lapRef={lapRef} reviewId={reviewId} complete={!running} dismiss={dismiss} />;
+}
+
+function TimerReviewProgress({ readFrameFraction, duration, label, runnerSrc, lapRef, reviewId, complete, dismiss }: ReviewProgressProps & {
+  lapRef: RefObject<ReviewLap>; reviewId?: number; complete: boolean; dismiss: () => void;
+}) {
+  const [percent, setPercent] = useState(0);
+  const readFrames = useEffectEvent(readFrameFraction);
+  useLayoutEffect(() => {
+    if (lapRef.current.reviewId !== reviewId) lapRef.current = { reviewId, shown: 0, speed: 0 };
+    const lap = lapRef.current;
+    const show = (value: number) => setPercent(Math.round(value * 100) / 100);
+    show(lap.shown);
+    if (complete) {
+      // Finish alongside the actual result, never on a frame or search callback.
+      const start = lap.shown;
+      const started = performance.now();
+      const finish = window.setInterval(() => {
+        const elapsed = performance.now() - started;
+        show(start + (100 - start) * Math.min(1, elapsed / FINISH_MS));
+        if (elapsed >= FINISH_MS + FADE_MS) {
+          window.clearInterval(finish);
+          dismiss();
+        }
+      }, TICK_MS);
+      return () => window.clearInterval(finish);
+    }
+    let last = performance.now();
+    let elapsed = 0;
+    let shown = lap.shown;
+    let measured = 0;
+    let desired = PENDING_LIMIT / (Math.max(7, duration * 1.5) + SEARCH_SECONDS);
+    let speed = lap.speed;
+    const timer = window.setInterval(() => {
+      const now = performance.now();
+      // Use elapsed time on busy devices, but never jump across a background pause.
+      const dt = Math.min(0.15, (now - last) / 1000);
+      last = now;
+      elapsed += dt;
+
+      // Calibrate only during the first half. Keep the current pace once
+      // decoding ends, even if the native bridge immediately reports 100%.
+      if (shown < 50 && measured < 1) {
+        const frames = readFrames();
+        if (frames >= 0.05 && frames > measured) {
+          measured = frames;
+          const remainingSeconds = elapsed * (1 - frames) / frames + SEARCH_SECONDS;
+          desired = (PENDING_LIMIT - shown) / remainingSeconds;
+        }
+        // Reused frames can already be complete on the first tick.
+        if (!speed) speed = desired;
+        if (measured < 1) {
+          const limit = speed * MAX_RATE_CHANGE_PER_SECOND * dt;
+          speed += Math.max(-limit, Math.min(limit, desired - speed));
+        }
+      }
+      shown = Math.min(PENDING_LIMIT, shown + speed * dt);
+      lap.speed = speed;
+      lap.shown = shown;
+      show(shown);
+      if (shown >= PENDING_LIMIT) window.clearInterval(timer);
+    }, TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [duration, complete, lapRef, reviewId, dismiss]);
+
+  return <VideoFrameProgressRing label={label} progress={percent}
+    runner={<img src={runnerSrc} width="48" height="48" alt="" draggable={false} />} />;
 }

@@ -8,6 +8,17 @@ import type { LessonSensor } from './LessonContinuity';
 export interface SoloSession {
   solves: Solve[];
   initialScramble?: string;
+  /** The competition host owns the sequence, including cutoff and time-limit decisions. */
+  competition?: {
+    event: EventId;
+    scramble: string;
+    attempt: number;
+    sourceLabel: string;
+    scrambleSizing: ReactNode;
+    onCommentLast(): void;
+    voice: boolean;
+    onActiveChange(active: boolean): void;
+  };
   ao5Label?: string;
   onScramble?(scramble: string): void;
   onSolve(solve: Solve): void;

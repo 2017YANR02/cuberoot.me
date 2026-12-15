@@ -162,19 +162,6 @@ html[data-theme='dark'] .stsv {
 .stsv-stage-control .pp-item:hover:not(.pp-item--active) { background: transparent; }
 .stsv-control { display: flex; flex-direction: column; gap: 4px; }
 .stsv-control > span { font-size: 12px; color: var(--sv-text-sub); }
-/* 直接子 select 才套工具栏外观;嵌套的「底色」picker(孙级 .subset-picker-mode)保留自带样式。 */
-.stsv-control > .stsv-control-select {
-  font: inherit;
-  font-size: 13px;
-  padding: 6px 8px;
-  width: fit-content;
-  max-width: 100%;
-  align-self: flex-start;
-  background: var(--sv-surface);
-  color: var(--sv-text);
-  border: 1px solid var(--sv-border-strong);
-  border-radius: 6px;
-}
 /* 底色 picker 嵌进工具栏:高度与相邻 select 对齐;菜单浮层用工具栏自己的 surface(本组件默认取全局 --popover) */
 .stsv-control-subset .subset-picker { min-height: var(--stsv-control-size); --sp-surface: var(--sv-surface); }
 .stsv-method-controls :is(.subset-picker-mode, .pp-trigger) {
@@ -212,14 +199,13 @@ html[data-theme='dark'] .stsv {
 .stsv-slot-fallback { font-size: 10px; font-weight: 600; letter-spacing: 0.02em; color: var(--sv-text-mute); }
 .stsv-slot-fallback.is-struck { text-decoration: line-through; }
 
-.stsv-slotsel { position: relative; align-self: flex-start; }
 .stsv-slotsel-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font: inherit;
   font-size: 13px;
-  min-height: 33px;                 /* 与相邻 .stsv-control-select 等高 */
+  min-height: 33px;
   padding: 5px 8px;
   background: var(--sv-surface);
   color: var(--sv-text);
@@ -228,42 +214,6 @@ html[data-theme='dark'] .stsv {
   cursor: pointer;
   width: fit-content;
 }
-.stsv-slotsel-btn.is-open { outline: none; border-color: var(--sv-accent); }
-.stsv-slotsel-caret { color: var(--sv-text-mute); flex: 0 0 auto; }
-.stsv-slotsel-auto { white-space: nowrap; }
-/* anchored-panel: clamped(组件挂 usePanelClamp,触发钮靠右时面板右缘越界 → 实测左移) */
-.stsv-slotsel-panel {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 100%;
-  padding: 4px;
-  background: var(--sv-surface);
-  border: 1px solid var(--sv-border-strong);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
-}
-.stsv-slotsel-opt {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 8px;
-  background: none;
-  border: none;
-  border-radius: 5px;
-  cursor: pointer;
-  color: var(--sv-text);
-  text-align: left;
-  white-space: nowrap;
-  font: inherit;
-  font-size: 13px;                  /* 与触发钮 .stsv-slotsel-btn 同号,不继承页面默认字号 */
-}
-.stsv-slotsel-opt:hover { background: var(--sv-accent-soft); }
-.stsv-slotsel-opt.is-active { background: var(--sv-accent-soft); color: var(--sv-accent); }
 .stsv-diag {
   margin-left: auto;
   align-self: center;

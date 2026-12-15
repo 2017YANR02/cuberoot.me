@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SimCubeViewProps } from './SimCubeView';
 import { mountTwistyPlayer, type MountedTwistyPlayer } from './mount-twisty-player';
 import type { LiveSmartCubeDisplayEvent } from '@cuberoot/shared/smart-cube/anchor';
-import { LiveTurnCadence, planLiveSimUpdate } from '@cuberoot/shared/timer/sim-log';
+import { LiveTurnCadence, planLiveSimUpdate, planSimUpdate } from '@cuberoot/shared/timer/sim-log';
 import { normalizeWcaScramble } from '@cuberoot/shared/normalize-wca-scramble';
 import { invertAlg } from '@cuberoot/shared/alg-transform';
 import {
@@ -72,17 +72,30 @@ export default function TwizzleCubeView(props: SimCubeViewProps) {
         cadence.reset();
       });
       const append = (exp: string, timestamp?: number) => {
-        const durationMs = cadence.durationMs(timestamp, performance.now());
+        const { realtime, moveDurationTicks } = latest.current;
+        const durationMs = !realtime && moveDurationTicks ? moveDurationTicks * 1000 / 60
+          : cadence.durationMs(timestamp, performance.now());
         enqueue(() => {
           // cubing.js uses a 500 ms catch-up turn at tempoScale=1.
           player.tempoScale = 500 / durationMs;
           for (const move of exp.trim().split(/\s+/).filter(Boolean)) player.experimentalAddMove(move);
         });
       };
+      let replay = { turns: '', pose: '' };
       let shown: string | null = null;
       let rebaseOnNextAppend: string | null = null;
       updateMoves.current = (moves) => {
         const turns = moves.join(' ');
+        const { realtime, animate, pose = '' } = latest.current;
+        if (!realtime) {
+          if (replay.turns === turns && replay.pose === pose) return;
+          const next = { turns, pose };
+          const plan = planSimUpdate(replay, next, !!animate);
+          if (plan.mode === 'push') append(plan.exp);
+          else reset(plan.exp);
+          replay = next;
+          return;
+        }
         if (shown === turns) return;
         const plan = planLiveSimUpdate({ turns: shown ?? '', pose: '' }, { turns, pose: '' }, true, 0, shown !== null);
         if (plan.mode === 'push') {
@@ -126,6 +139,7 @@ export default function TwizzleCubeView(props: SimCubeViewProps) {
       let applied: Quat | null = null;
       let raw: Quat | null = null;
       let hasGyro = false;
+      let sceneRot: SimCubeViewProps['sceneRot'];
       let lastMs = performance.now();
       const grip = (props.gyroOrientation ?? '').trim().split(/\s+/).reduce((q, move) => {
         const rotation = rotationQuaternionForToken(move);
@@ -134,6 +148,11 @@ export default function TwizzleCubeView(props: SimCubeViewProps) {
       const frame = (now: number) => {
         if (abort.signal.aborted) return;
         const current = latest.current;
+        if (!current.realtime && sceneRot !== current.sceneRot) {
+          sceneRot = current.sceneRot;
+          player.cameraLatitude = sceneRot ? sceneRot.x * 180 / Math.PI : 30;
+          player.cameraLongitude = sceneRot ? -sceneRot.y * 180 / Math.PI : 30;
+        }
         raw = current.quatRef?.current ?? current.quat ?? raw;
         if (token !== current.calibrateToken) {
           token = current.calibrateToken;
@@ -143,7 +162,7 @@ export default function TwizzleCubeView(props: SimCubeViewProps) {
         }
         if (raw && [raw.w, raw.x, raw.y, raw.z].every(Number.isFinite)
           && Math.hypot(raw.w, raw.x, raw.y, raw.z) > 1e-6) {
-          if (!hasGyro) { player.cameraLongitude = 0; hasGyro = true; }
+          if (current.realtime && !hasGyro) { player.cameraLongitude = 0; hasGyro = true; }
           if (pendingCalibration) { reference = calibrate(raw); pendingCalibration = false; }
           const measured = applyOrientation(raw, reference, {
             basis: current.sensorBasis ?? sensorBasisForBrand(null),
@@ -174,7 +193,7 @@ export default function TwizzleCubeView(props: SimCubeViewProps) {
 
   useEffect(() => {
     if (!props.liveSource) updateMoves.current?.(props.moves);
-  }, [props.moves, props.liveSource]);
+  }, [props.moves, props.pose, props.liveSource]);
 
   return <div className={props.className ?? 'timer-live-cube-3d'}
     role={failed ? undefined : 'img'} aria-label={props.ariaLabel} data-cube-engine="twizzle">

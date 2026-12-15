@@ -1,0 +1,680 @@
+/* ==========================================================================
+ * Category Overview Bento Grids (Train / Comp / Tool / Learn / Community)
+ * Scoped strictly to clicked overview sections; hover flyouts and homepage
+ * hero tiles keep their existing styles untouched.
+ * ========================================================================== */
+
+.landing-page--navigation .cards-sections .landing-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: auto;
+  gap: 14px;
+  width: 100%;
+}
+
+.landing-page--navigation .cards-sections .landing-bento-utility-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.landing-page--navigation .landing-bento-slot {
+  min-width: 0;
+}
+
+.landing-page--navigation .landing-bento-slot.bento-span-2 { grid-column: span 2; }
+.landing-page--navigation .landing-bento-slot.bento-span-3 { grid-column: span 3; }
+.landing-page--navigation .landing-bento-slot.bento-span-4 { grid-column: span 4; }
+.landing-page--navigation .landing-bento-slot.bento-span-5 { grid-column: span 5; }
+.landing-page--navigation .landing-bento-slot.bento-span-6 { grid-column: span 6; }
+.landing-page--navigation .landing-bento-slot.bento-span-7 { grid-column: span 7; }
+.landing-page--navigation .landing-bento-slot.bento-span-12 { grid-column: span 12; }
+.landing-page--navigation .landing-bento-slot.bento-row-2 { grid-row: span 2; }
+
+/* ── Bento Card Shell (inherits Liquid Glass surface from .af-glass-surface) ── */
+.landing-page--navigation .cards-sections .landing-card.landing-bento-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px 22px;
+  border-radius: 20px;
+  text-align: start;
+}
+
+.landing-page--navigation .cards-sections .landing-card.landing-bento-card.landing-bento-card--hero {
+  min-height: 268px;
+  padding: 24px 26px;
+  --landing-card-tint: color-mix(in srgb, var(--accent) 4%, var(--home-glass-tint, var(--glass-surface-bg)));
+}
+
+.landing-page--navigation .cards-sections .landing-card.landing-bento-card.landing-bento-card--hero:hover {
+  --landing-card-tint: color-mix(in srgb, var(--accent) 7%, var(--home-glass-tint, var(--glass-surface-bg)));
+}
+
+.landing-page--navigation .cards-sections .landing-card.landing-bento-card.landing-bento-card--wide {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 126px;
+  padding: 20px 22px;
+}
+
+.landing-page--navigation .cards-sections .landing-card.landing-bento-card.landing-bento-card--medium {
+  min-height: 126px;
+  padding: 18px 20px;
+}
+
+.landing-page--navigation .cards-sections .landing-card.landing-bento-card.landing-bento-card--tall {
+  min-height: 156px;
+  padding: 20px 22px;
+}
+
+.landing-page--navigation .cards-sections .landing-card.landing-bento-card.landing-bento-card--compact {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 88px;
+  padding: 16px 20px;
+  border-radius: 16px;
+}
+
+.landing-page--navigation .cards-sections .landing-card.landing-bento-card.landing-bento-card--utility {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 54px;
+  padding: 10px 14px;
+  border-radius: 14px;
+}
+
+/* Edit mode breathing room so top-left drag handle and top-right lock stay clear. */
+.landing-page--navigation .landing-bento-grid.is-editing .landing-card.landing-bento-card {
+  padding-top: 32px;
+}
+.landing-page--navigation .landing-bento-utility-grid.is-editing .landing-card.landing-bento-card--utility {
+  padding-inline: 28px 34px;
+}
+
+/* ── Header Typography & Icons ── */
+.landing-bento-head {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.landing-bento-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.landing-page--navigation .landing-bento-card .landing-card-icon {
+  flex: 0 0 auto;
+  width: auto;
+  height: 22px;
+  color: var(--accent);
+}
+
+.landing-page--navigation .landing-bento-card .landing-card-icon > svg {
+  width: 19px;
+  height: 19px;
+}
+
+/* Wide timer outline icon preserves its aspect ratio. */
+.landing-page--navigation .landing-bento-card .landing-card-icon > svg.lucide-StackmatG5,
+.landing-page--navigation .landing-bento-card .landing-card-icon > svg[viewBox*="44"] {
+  width: auto;
+  height: 22px;
+  max-width: 44px;
+}
+
+.landing-page--navigation .landing-bento-card .landing-card-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+.landing-page--navigation .landing-bento-card .landing-card-name {
+  justify-content: flex-start;
+  text-align: start;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--foreground);
+}
+
+.landing-page--navigation .landing-bento-card--hero .landing-card-name {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+.landing-page--navigation .landing-bento-card--utility .landing-card-name {
+  font-size: 14.5px;
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+.landing-bento-sub {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+.landing-bento-card--hero .landing-bento-sub {
+  font-size: 13.5px;
+}
+
+/* ── Visual Motif Container & Shared Tokens ── */
+.landing-bento-visual {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.landing-bento-card--hero .landing-bento-visual,
+.landing-bento-card--medium .landing-bento-visual,
+.landing-bento-card--tall .landing-bento-visual {
+  width: 100%;
+  justify-content: flex-start;
+  margin-top: auto;
+}
+
+.landing-bento-hero-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+}
+
+.landing-bento-caption-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.landing-bento-cube {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.landing-bento-cube .puzzle-art > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.landing-bento-visual .mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.landing-bento-alg {
+  font-size: 13px;
+  letter-spacing: 0.03em;
+  color: var(--muted-foreground);
+}
+
+.landing-bento-alg strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.landing-bento-alg--lg {
+  font-size: 15px;
+}
+
+.landing-bento-meta {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--muted-foreground);
+}
+
+.landing-bento-accent-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* SVG semantic fills & strokes (theme-aware via color-mix) */
+.landing-bento-svg {
+  display: block;
+  flex-shrink: 0;
+  max-width: 100%;
+  height: auto;
+}
+
+.landing-bento-svg--bars {
+  width: 100%;
+  max-width: 180px;
+  height: 28px;
+}
+
+.landing-bento-svg--wide {
+  width: 100%;
+  height: auto;
+}
+
+.landing-bento-svg--mosaic {
+  width: 100%;
+  max-width: 196px;
+  height: auto;
+}
+
+.landing-bento-svg .bento-fill-muted {
+  fill: color-mix(in srgb, var(--foreground) 9%, transparent);
+}
+
+.landing-bento-svg .bento-fill-ink-soft {
+  fill: color-mix(in srgb, var(--foreground) 46%, transparent);
+}
+
+.landing-bento-svg .bento-fill-accent {
+  fill: color-mix(in srgb, var(--accent) 88%, transparent);
+}
+
+.landing-bento-svg .bento-fill-accent-mid {
+  fill: color-mix(in srgb, var(--accent) 52%, transparent);
+}
+
+.landing-bento-svg .bento-fill-accent-soft {
+  fill: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.landing-bento-svg .bento-stroke-muted {
+  stroke: color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+
+.landing-bento-svg .bento-stroke-ink {
+  stroke: color-mix(in srgb, var(--foreground) 46%, transparent);
+}
+
+.landing-bento-svg .bento-stroke-accent {
+  stroke: var(--accent);
+}
+
+.landing-bento-svg .bento-stroke-accent-mid {
+  stroke: color-mix(in srgb, var(--accent) 52%, transparent);
+}
+
+.landing-bento-svg .bento-node-open {
+  fill: var(--card);
+  stroke: var(--accent);
+}
+
+.landing-bento-svg .bento-svg-label {
+  fill: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.landing-bento-svg .bento-svg-label.is-accent {
+  fill: var(--accent);
+  font-weight: 600;
+}
+
+/* Mosaic desaturated palette derived from site semantic tokens */
+.landing-bento-svg .bento-tile-b { fill: color-mix(in srgb, var(--signal-info) 74%, var(--muted-foreground)); }
+.landing-bento-svg .bento-tile-g { fill: color-mix(in srgb, var(--signal-success) 78%, var(--muted-foreground)); }
+.landing-bento-svg .bento-tile-y { fill: color-mix(in srgb, var(--signal-warning) 84%, var(--muted-foreground)); }
+.landing-bento-svg .bento-tile-r { fill: color-mix(in srgb, var(--destructive) 78%, var(--muted-foreground)); }
+.landing-bento-svg .bento-tile-o { fill: color-mix(in srgb, var(--accent) 86%, transparent); }
+
+/* ── Structured Micro Motifs ── */
+.landing-bento-stat-right {
+  text-align: end;
+  flex-shrink: 0;
+}
+
+.landing-bento-stat-num {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--foreground);
+  line-height: 1.1;
+}
+
+.landing-bento-stat-unit {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.landing-bento-big-num {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+.landing-bento-segments {
+  display: flex;
+  gap: 3px;
+  margin-top: 6px;
+  justify-content: flex-end;
+}
+
+.landing-bento-segments > span {
+  width: 12px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+
+.landing-bento-segments > span.is-strong { background: var(--accent); }
+.landing-bento-segments > span.is-mid { background: color-mix(in srgb, var(--accent) 68%, transparent); }
+.landing-bento-segments > span.is-soft { background: color-mix(in srgb, var(--accent) 38%, transparent); }
+
+.landing-bento-pairs {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  flex-shrink: 0;
+}
+
+.landing-bento-pairs .is-hi { color: var(--accent); }
+.landing-bento-pairs .is-mid { color: color-mix(in srgb, var(--foreground) 72%, transparent); }
+.landing-bento-pairs .is-dim { color: var(--faint-foreground); }
+
+/* Minimalist WCA schedule calendar motif (timeless, zero fake dates) */
+.landing-bento-calendar {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.landing-bento-calendar-head {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+.landing-bento-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.landing-bento-calendar-day {
+  height: 18px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+
+.landing-bento-calendar-day.is-mark {
+  background: color-mix(in srgb, var(--accent) 64%, transparent);
+}
+
+/* Minimalist WR / CR / NR ranking strip */
+.landing-bento-ranks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 132px;
+  flex-shrink: 0;
+}
+
+.landing-bento-rank-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.landing-bento-rank-tag {
+  width: 24px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.landing-bento-rank-tag.is-wr { color: var(--accent); }
+
+.landing-bento-rank-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+
+.landing-bento-rank-bar.is-wr { width: 92px; background: var(--accent); }
+.landing-bento-rank-bar.is-cr { width: 68px; background: color-mix(in srgb, var(--accent) 46%, transparent); }
+.landing-bento-rank-bar.is-nr { width: 46px; }
+
+/* Podium bars */
+.landing-bento-podium {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 26px;
+}
+
+.landing-bento-podium > span {
+  width: 24px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+
+.landing-bento-podium > span.is-1 { height: 24px; background: color-mix(in srgb, var(--accent) 84%, transparent); }
+.landing-bento-podium > span.is-2 { height: 15px; }
+.landing-bento-podium > span.is-3 { height: 11px; }
+
+.landing-bento-inline-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.landing-bento-wb-code {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.landing-bento-ao5 {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--foreground);
+}
+
+.landing-bento-ao5 .is-drop { color: var(--faint-foreground); }
+.landing-bento-ao5 .is-arrow { color: var(--muted-foreground); }
+.landing-bento-ao5 .is-res { font-size: 15px; font-weight: 600; color: var(--accent); }
+
+/* Video scrubber */
+.landing-bento-scrubber {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.landing-bento-scrubber-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.landing-bento-scrubber-meta .is-time {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Hairline list inside hero cards (Regulation articles) */
+.landing-bento-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.landing-bento-list-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+  font-size: 13px;
+}
+
+.landing-bento-list-code {
+  font-size: 12px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.landing-bento-list-text {
+  color: var(--foreground);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.landing-bento-glyph {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+}
+
+.landing-bento-glyph.is-accent { color: var(--accent); }
+
+.landing-bento-chevron {
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+}
+
+.landing-bento-commits {
+  display: flex;
+  gap: 4px;
+}
+
+.landing-bento-commits > span {
+  width: 10px;
+  height: 10px;
+  border-radius: 2.5px;
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+
+.landing-bento-commits > span.is-soft { background: color-mix(in srgb, var(--accent) 34%, transparent); }
+.landing-bento-commits > span.is-mid { background: color-mix(in srgb, var(--accent) 64%, transparent); }
+.landing-bento-commits > span.is-strong { background: var(--accent); }
+
+/* ── Tablet & Mobile Responsive Collapse (zero orphans, zero overflow) ── */
+@media (max-width: 900px) {
+  .landing-page--navigation .cards-sections .landing-bento-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .landing-page--navigation .landing-bento-slot.bento-mobile-1 {
+    grid-column: span 1;
+    grid-row: auto;
+  }
+
+  .landing-page--navigation .landing-bento-slot.bento-mobile-2 {
+    grid-column: span 2;
+    grid-row: auto;
+  }
+
+  .landing-page--navigation .cards-sections .landing-bento-utility-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .landing-page--navigation .cards-sections .landing-card.landing-bento-card {
+    border-radius: 16px;
+    padding: 16px;
+    gap: 10px;
+  }
+
+  .landing-page--navigation .cards-sections .landing-card.landing-bento-card.landing-bento-card--hero {
+    min-height: 200px;
+    padding: 18px;
+  }
+
+  .landing-page--navigation .cards-sections .landing-card.landing-bento-card.landing-bento-card--wide {
+    flex-direction: column;
+    align-items: flex-start;
+    min-height: 112px;
+  }
+
+  .landing-page--navigation .landing-bento-slot.bento-mobile-2 .landing-bento-card--wide {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .landing-page--navigation .cards-sections .landing-card.landing-bento-card.landing-bento-card--medium,
+  .landing-page--navigation .cards-sections .landing-card.landing-bento-card.landing-bento-card--tall {
+    min-height: 118px;
+  }
+
+  .landing-page--navigation .cards-sections .landing-card.landing-bento-card.landing-bento-card--compact {
+    min-height: 76px;
+    padding: 14px 16px;
+  }
+
+  .landing-page--navigation .landing-bento-card .landing-card-name {
+    font-size: 15px;
+  }
+
+  .landing-page--navigation .landing-bento-card--hero .landing-card-name {
+    font-size: 18px;
+  }
+
+  .landing-bento-pairs {
+    font-size: 15px;
+    gap: 8px;
+  }
+
+  .landing-bento-ranks {
+    width: 108px;
+  }
+
+  .landing-bento-rank-bar.is-wr { width: 72px; }
+  .landing-bento-rank-bar.is-cr { width: 52px; }
+  .landing-bento-rank-bar.is-nr { width: 34px; }
+
+  .landing-page--navigation .landing-bento-slot.bento-mobile-1 .landing-bento-hero-bottom {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 520px) {
+  .landing-page--navigation .landing-bento-slot.bento-mobile-2 .landing-bento-card--wide,
+  .landing-page--navigation .cards-sections .landing-card.landing-bento-card.landing-bento-card--compact {
+    flex-wrap: wrap;
+  }
+}

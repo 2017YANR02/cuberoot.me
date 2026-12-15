@@ -505,6 +505,10 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     // leaves the page usable. Keep both as evidence if startup later stalls.
     if (/^Minified React error #418;/.test(item.message)) return false;
     if (item.name === 'InvalidStateError' && /^Transition was aborted because of invalid state[.]/.test(item.message)) return false;
+    // Background rendering has a canvas fallback. A worker import can still
+    // report to window during teardown while the page is starting.
+    if (item.url && item.url.indexOf('/turbopack-worker-') !== -1 &&
+        /importScripts.*packages_client_components_home-scene_worker_ts_/.test(item.message)) return false;
     var combined = item.name + ' ' + item.message + ' ' + (item.url || '');
     if (/_next\\/static\\/chunks/i.test(combined)) return true;
     return /ChunkLoadError|Loading chunk|dynamically imported module|module script|CSS_CHUNK_LOAD_FAILED/i.test(combined);

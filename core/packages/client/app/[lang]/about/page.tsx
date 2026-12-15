@@ -33,7 +33,8 @@ const FOUNDERS = [
 ] as const;
 
 const RELATED_LINKS = [
-  { href: '/achievements', label: { zh: '原创工作', en: 'Original work' } },
+  { href: '/achievements', label: { zh: '项目成果', en: 'Milestones' } },
+  { href: '/logo', label: { zh: '魔方根 Logo', en: 'CubeRoot Logo' } },
   { href: '/credits', label: { zh: '致谢', en: 'Credits' } },
   { href: '/contact', label: { zh: '联系', en: 'Contact' } },
 ] as const;

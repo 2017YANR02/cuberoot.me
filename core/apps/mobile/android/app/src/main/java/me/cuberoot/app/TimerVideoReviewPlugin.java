@@ -504,6 +504,8 @@ public class TimerVideoReviewPlugin extends Plugin {
                 synchronized (this) {
                     if (clips.get(id) == clip) call.resolve(result); else call.reject("Cancelled");
                 }
+            } catch (ReviewEngine.Failure e) {
+                call.reject(e.getMessage(), e.getMessage(), e.diagnostic);
             } catch (Exception e) { call.reject(e.getMessage(), e.getMessage(), e); }
             finally { synchronized (this) { clip.job = null; if (clips.get(id) != clip) clip.file.delete(); } }
         });

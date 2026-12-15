@@ -6,14 +6,23 @@ import CompetitionTripDialog from '@/components/CompetitionTripDialog';
 import { changeAppLanguage } from '@/i18n/i18n-client';
 
 it.each(['development', 'production'] as const)('mounts, replans and reopens the sheet in %s without chat', async mode => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-14T03:00:00Z'));
   vi.stubEnv('NODE_ENV', mode);
   vi.stubEnv('NEXT_PUBLIC_CUBEROOT_LOCAL_DB', undefined);
   changeAppLanguage('zh');
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
   const id = 'DongguanDecade2026';
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   const requests: AbortSignal[] = [];
+  const flightRequests: string[] = [];
+  let finishFlight: (response: Response) => void;
   const fetcher = vi.fn(async (path: string, options: RequestInit) => {
+    const flight = new URL(path, 'https://cuberoot.me').searchParams.get('flight');
+    if (flight) {
+      flightRequests.push(flight);
+      return new Promise<Response>(resolve => { finishFlight = resolve; });
+    }
     if (requests.length >= 3) throw new Error('Repeated trip request');
     requests.push(options.signal!);
     const url = new URL(path, 'https://cuberoot.me');
@@ -46,7 +55,9 @@ it.each(['development', 'production'] as const)('mounts, replans and reopens the
     expect(document.querySelector('.ct-origin button[type=submit]')).toBeNull();
     expect(document.querySelector('.ct-cities')?.textContent).toContain('上海到东莞');
     expect(document.querySelector('.ct-meta')?.textContent).toContain('2026-12-20');
-    expect(document.querySelector('.ct-leg')).toBeNull();
+    expect(document.querySelectorAll('.ct-skeleton-leg')).toHaveLength(2);
+    expect(document.querySelector('.ct-skeleton-leg:first-child > .ct-express[role="status"]')).not.toBeNull();
+    expect(flightRequests).toEqual([]);
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '杭州');
       input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -61,7 +72,16 @@ it.each(['development', 'production'] as const)('mounts, replans and reopens the
     const current = document.querySelector<HTMLInputElement>('.ct-cities input')!;
     expect(current.value).toBe('杭州');
     await act(async () => current.form!.requestSubmit());
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(flightRequests).toEqual(['previous']);
+    expect(document.querySelector('.ct-flight-slot .ct-plane')).not.toBeNull();
+    await act(async () => finishFlight(Response.json({
+      date: '2026-12-19', checkedAt: Date.now(), bookingUrl: 'https://flights.ctrip.com/',
+      flights: [{ code: 'AB1234', airline: 'Example', from: 'HGH', to: 'SZX',
+        departure: '2026-12-19 17:00', arrival: '2026-12-19 19:00', durationMinutes: 120 }],
+    })));
+    expect(document.querySelector('.ct-flight-slot .ct-plane')).toBeNull();
+    expect(document.querySelector('.ct-flight-slot .ct-code')?.textContent).toBe('AB1234');
+    expect(fetcher).toHaveBeenCalledTimes(3);
     await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="关闭"]')!.click());
     expect(document.querySelector('[role=dialog]')).toBeNull();
     expect(document.body.style.overflow).toBe('');
@@ -70,7 +90,7 @@ it.each(['development', 'production'] as const)('mounts, replans and reopens the
     await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
     expect(document.querySelector('[role=dialog]')).toBeNull();
     expect(requests[2].aborted).toBe(true);
-    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(fetcher).toHaveBeenCalledTimes(4);
     for (const [path, init] of fetcher.mock.calls) {
       if (mode === 'development') {
         expect(path).toMatch(/^\/api\/local\/competition-trip\?/);
@@ -84,6 +104,7 @@ it.each(['development', 'production'] as const)('mounts, replans and reopens the
     host.remove();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   }
 });
 
@@ -285,4 +306,21 @@ it('switches between same-day and night-before plans, swaps individual trains in
     host.remove();
     vi.unstubAllGlobals();
   }
+});
+
+it('prefers evening arrivals, handles midnight and only estimates margins with verified transfers', async () => {
+  const { planFlights } = await import('@/lib/competition-trip');
+  const trip = { id: 'HangzhouWinter2026', origin: '广州', destination: '杭州', name: 'Hangzhou', address: '',
+    startDate: '2026-12-19', endDate: '2026-12-19', mode: 'both' as const,
+    schedule: { arriveBy: '2026-12-19 07:30', leaveAt: '2026-12-19 17:40', finish: 'day' as const } };
+  const flight = { code: 'GJ8996', airline: '长龙航空', from: 'CAN', to: 'HGH', durationMinutes: 115,
+    departure: '2026-12-18 22:50', arrival: '2026-12-19 00:45' };
+  const table = { checkedAt: 0, date: '2026-12-18', bookingUrl: '', transferMinutes: 70, flights: [
+    flight, { ...flight, code: 'AB1234', departure: '2026-12-18 19:00', arrival: '2026-12-18 20:55' },
+  ] };
+  expect(planFlights(table, trip, false, 0).map(f => f.margin)).toEqual([535, 305]);
+  expect(planFlights({ ...table, transferMinutes: undefined }, trip, false, 0)[0].margin).toBeUndefined();
+  const back = { ...table, date: trip.endDate, flights: [{ ...flight, departure: '2026-12-19 21:25', arrival: '2026-12-19 23:45' }] };
+  expect(planFlights(back, trip, true, 0)[0].margin).toBe(35);
+  expect(planFlights(back, trip, true, Date.parse('2026-12-19T21:25:00+08:00'))).toEqual([]);
 });

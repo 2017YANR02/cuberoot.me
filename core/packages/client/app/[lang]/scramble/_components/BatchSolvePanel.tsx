@@ -19,7 +19,9 @@ import { trackFeatureUse } from '@/lib/analytics-signal';
  */
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
-import { Trash2, Copy, Download } from '@app-foundation/icons/lucide';
+import NumberCommitInput from '@/components/NumberCommitInput';
+import { ClearButton } from '@/components/ClearButton';
+import { Copy, Download } from '@app-foundation/icons/lucide';
 import { tr } from '@/i18n/tr';
 import './batch_solve.css';
 
@@ -231,16 +233,15 @@ export function SolvePanel({
 
       <div className="bsp-toolbar">
         <div className="bsp-gen">
-          <button type="button" className="bsp-btn bsp-btn-primary" onClick={() => void genRandom()} disabled={generating || running}>
+          <button type="button" className="btn-primary solve-action" onClick={() => void genRandom()} disabled={generating || running}>
             {tr({ zh: '打乱', en: 'Scramble' })}
           </button>
-          <input
+          <NumberCommitInput
             className="bsp-gen-n"
-            type="number"
             min={1}
             max={MAX_GEN}
             value={genN}
-            onChange={(e) => setGenN(Number(e.target.value))}
+            onCommit={setGenN}
             aria-label={tr({ zh: '随机条数', en: 'count' })}
           />
           <span className="bsp-gen-unit">{tr({ zh: '条', en: '' })}</span>
@@ -248,27 +249,24 @@ export function SolvePanel({
 
         {isBatch && (
           running ? (
-            <button type="button" className="bsp-btn" onClick={cancel}>
+            <button type="button" className="btn-secondary solve-action" onClick={cancel}>
               {tr({ zh: `停止 (${progress.done}/${progress.total})`, en: `Stop (${progress.done}/${progress.total})` })}
             </button>
           ) : (
-            <button type="button" className="bsp-btn" onClick={() => void runAll()} disabled={lineCount === 0}>
+            <button type="button" className="btn-secondary solve-action" onClick={() => void runAll()} disabled={lineCount === 0}>
               {tr({ zh: '求解', en: 'Solve' })}
             </button>
           )
         )}
 
         {(scramble || rows.length > 0) && (
-          <button type="button" className="bsp-btn bsp-btn-ghost" onClick={clearAll} aria-label={tr({ zh: '清空', en: 'Clear' })}>
-            <Trash2 size={15} aria-hidden />
-          </button>
+          <ClearButton variant="standalone" onClick={clearAll} ariaLabel={tr({ zh: '清空', en: 'Clear' })} />
         )}
       </div>
 
       {isBatch && running && (
-        <div className="bsp-progress" aria-hidden>
-          <div className="bsp-progress-bar" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
-        </div>
+        <progress className="solve-progress" value={progress.done} max={progress.total || 1}
+          aria-label={tr({ zh: '进度', en: 'Progress' })} />
       )}
 
       {!isBatch && renderSingle(lines[0] ?? '')}
@@ -309,11 +307,11 @@ export function SolvePanel({
           )}
 
           <div className="bsp-export">
-            <button type="button" className="bsp-btn bsp-btn-ghost" onClick={() => void copyCsv()}>
+            <button type="button" className="btn-secondary solve-action" onClick={() => void copyCsv()}>
               {copied ? <CopySuccessIcon size={15} /> : <Copy size={15} aria-hidden />}
               {copied ? tr({ zh: '已复制', en: 'Copied' }) : tr({ zh: '复制 CSV', en: 'Copy CSV' })}
             </button>
-            <button type="button" className="bsp-btn bsp-btn-ghost" onClick={downloadCsv}>
+            <button type="button" className="btn-secondary solve-action" onClick={downloadCsv}>
               <Download size={15} aria-hidden />
               {tr({ zh: '下载 CSV', en: 'Download CSV' })}
             </button>

@@ -3935,7 +3935,9 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
               p.setData({ recapCanvas: false, recapCanvasReady: false });
               showRecapFrame(p, report.seek(p.recapIndex ?? 0));
             };
-            void mountNativeTimerCubeView({ createSelectorQuery: p.createSelectorQuery!.bind(p) }, '#nt-recap-canvas', unavailable)
+            void mountNativeTimerCubeView({ createSelectorQuery: p.createSelectorQuery!.bind(p) }, '#nt-recap-canvas', unavailable, {
+              finish: t?.settings.liveCubeView === '3d' ? t.settings.liveCubeFinish : 'original',
+            })
               .then(view => {
                 if (!current()) { view?.dispose(); return; }
                 if (!view) { unavailable(); return; }

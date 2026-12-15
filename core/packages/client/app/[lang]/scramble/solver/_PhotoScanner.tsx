@@ -202,7 +202,7 @@ export default function PhotoScanner({ spec, onApply, resultActions, pixelSize }
           {camError ? (
             <div className="ps-camerr">
               <span>{camError}</span>
-              <button type="button" className="ps-btn" onClick={() => { setImageError(null); retryCamera(); }}>
+              <button type="button" className="btn-secondary solve-action" onClick={() => { setImageError(null); retryCamera(); }}>
                 <RefreshCw size={14} />{t('重试', 'Retry')}
               </button>
             </div>
@@ -234,10 +234,10 @@ export default function PhotoScanner({ spec, onApply, resultActions, pixelSize }
         </div>
 
         <div className="ps-actions">
-          <button type="button" className="ps-btn ps-btn-primary" onClick={shoot} disabled={!!camError}>
+          <button type="button" className="btn-primary solve-action" onClick={shoot} disabled={!!camError}>
             <Camera size={15} />{t('拍摄', 'Capture')}
           </button>
-          <button type="button" className="ps-btn" onClick={() => fileRef.current?.click()}>
+          <button type="button" className="btn-secondary solve-action" onClick={() => fileRef.current?.click()}>
             <Images size={15} />{t('从相册选', 'From photos')}
           </button>
           {/* 不加 capture:那会在手机上直接拉起相机、跳过相册,而这条路子正是给
@@ -267,10 +267,10 @@ export default function PhotoScanner({ spec, onApply, resultActions, pixelSize }
             </p>
           )}
           <div className="ps-actions">
-            <button type="button" className="ps-btn ps-btn-primary" onClick={() => result && onApply(result.facelet)} disabled={!result}>
+            <button type="button" className="btn-primary solve-action" onClick={() => result && onApply(result.facelet)} disabled={!result}>
               {t('用这个状态', 'Use this state')}
             </button>
-            <button type="button" className="ps-btn" onClick={reset}>{t('全部重拍', 'Start over')}</button>
+            <button type="button" className="btn-secondary solve-action" onClick={reset}>{t('全部重拍', 'Start over')}</button>
           </div>
           {result && resultActions?.(result.facelet)}
         </div>
@@ -374,21 +374,6 @@ const INLINE_CSS = `
 .ps-guide-left { left: 14%; top: 50%; transform: translateY(-50%); width: 5px; height: 22%; }
 
 .ps-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; }
-/* 与画板工具栏(_PaintToolbar 的 .vc-paint-btn)同一套,但自带一份 —— 二阶那页没有三阶
-   cubeopt 页的 .btn,靠外部类会秃成一行裸文字。 */
-.ps-btn {
-  display: inline-flex; align-items: center; gap: 0.3rem;
-  background: var(--muted);
-  border: 1px solid var(--border-default);
-  color: var(--foreground); padding: 0.35rem 0.6rem;
-  border-radius: 5px; font-size: 0.8rem; cursor: pointer;
-}
-.ps-btn:hover:not(:disabled) { border-color: var(--accent); }
-.ps-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.ps-btn-primary {
-  background: var(--accent); color: var(--accent-foreground);
-  border-color: var(--accent); font-weight: 600;
-}
 .ps-file { display: none; }
 
 .ps-result { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }

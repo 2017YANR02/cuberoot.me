@@ -452,9 +452,9 @@ export default function ColpiClient() {
             <span className="colpi-logo-dot" />
           </div>
           <div className="colpi-brand-text">
-            <span className="colpi-brand-title">coLPI</span>
+            <h1 className="colpi-brand-title">{tr({ zh: '盲拧编码词典', en: 'BLD Letter Pairs' })}</h1>
             <span className="colpi-brand-sub">
-              {tr({ zh: '盲拧字母对图像协作数据库', en: 'collective letter-pair images database for BLD.'
+              {tr({ zh: 'coLPI 盲拧字母对图像协作数据库', en: 'coLPI collective letter-pair images database'
             })}
             </span>
           </div>
@@ -506,8 +506,8 @@ export default function ColpiClient() {
       {welcomeOpen && (
         <section className="colpi-welcome">
           <div className="colpi-welcome-body">
-            <h1>{tr({ zh: '欢迎!', en: 'Welcome!'
-            })}</h1>
+            <h2>{tr({ zh: '关于 coLPI', en: 'About coLPI'
+            })}</h2>
             <p>
               {tr({ zh: 'CoLPI 是一个盲拧字母对图像的公共数据库。你可以浏览、投票或提交自己的关联词。注意,部分词汇可能令人不适。', en: 'CoLPI is a public collection of letter-pair images for blindfolded cubing. Browse, vote, and submit your own associations. Some words may be considered offensive.'
             })}

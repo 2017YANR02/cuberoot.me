@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { requestVideoCamera } from '@/lib/video-recon/engine/camera-source';
 import { Camera, CircleX, Download, RefreshCw, Square, Video } from '@app-foundation/icons/lucide';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
@@ -93,9 +93,10 @@ function waitForShutter(button: HTMLButtonElement) {
   });
 }
 
-export function CameraRecordingAction({ connected, view, workspace, viewfinder = false, changingQuality = false, onRecord, nativeRecording }: {
+export function CameraRecordingAction({ connected, view, workspace, viewfinder = false, changingQuality = false, onRecord, nativeRecording, modelLoadingLabel }: {
   onRecord?: () => void;
   nativeRecording?: boolean;
+  modelLoadingLabel?: string;
   changingQuality?: boolean;
   connected: boolean;
   viewfinder?: boolean;
@@ -105,6 +106,12 @@ export function CameraRecordingAction({ connected, view, workspace, viewfinder =
   const t = useT();
   const phase = view?.cameraRecordingPhase;
   const working = !!view?.timerBusy || !!view?.recordingReview;
+  const statusId = useId();
+  const waiting = !connected || (!nativeRecording && !view?.timerReady);
+  const waitLabel = !connected && viewfinder ? t('正在连接摄像头', 'Connecting to camera')
+    : waiting && view && !view.mediaError && !view.poseError && view.status !== 'error'
+      ? modelLoadingLabel ?? t('正在等待相机首帧', 'Waiting for the first camera frame')
+      : undefined;
   return <div className="video-recon-actions">
     {view?.recordingReview
       ? <button type="button" className="btn-secondary" onClick={workspace?.cancelRecordingReview}>
@@ -119,10 +126,15 @@ export function CameraRecordingAction({ connected, view, workspace, viewfinder =
           aria-label={t('正在保存录像', 'Saving recording')}>{t('正在保存录像', 'Saving recording')}</button>
       : phase === 'finalizing'
       ? <LoadingIndicator>{t('生成复盘...', 'Generating reconstruction...')}</LoadingIndicator>
-      : connected
-      ? <button type="button" className="btn-primary" data-shutter="start" title={t('开始录制', 'Start recording')} disabled={(!nativeRecording && !view?.timerReady) || working || changingQuality} onClick={onRecord ?? (() => workspace?.recordCamera())}>
-          <Video size={16} aria-hidden />{t('开始录制', 'Start recording')}
-        </button>
+      : connected || viewfinder
+      ? <>
+          <button type="button" className="btn-primary" data-shutter="start" title={t('开始录制', 'Start recording')}
+            disabled={waiting || working || changingQuality} aria-busy={waitLabel ? true : undefined}
+            aria-describedby={waitLabel ? statusId : undefined} onClick={onRecord ?? (() => workspace?.recordCamera())}>
+            <Video size={16} aria-hidden />{t('开始录制', 'Start recording')}
+          </button>
+          {waitLabel && <span id={statusId} className="camera-start-status"><LoadingIndicator>{waitLabel}</LoadingIndicator></span>}
+        </>
       : <button type="button" className="btn-primary" disabled={!workspace || view?.cameraConnecting || working}
           onClick={() => void workspace?.camera()}>
           <Camera size={16} aria-hidden />{view?.cameraConnecting ? t('正在连接…', 'Connecting…') : t('连接摄像头', 'Connect camera')}

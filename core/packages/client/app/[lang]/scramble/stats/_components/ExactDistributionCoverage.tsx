@@ -3,7 +3,8 @@
 import MoreToggle from '@/components/MoreToggle';
 import { useMemo, useState } from 'react';
 import Link from '@/components/AppLink';
-import { ClearButton } from '@/components/ClearButton';
+import { SearchInput } from '@/components/SearchInput';
+import { CompactSelect } from '@/components/CompactSelect';
 import { CubingIcon } from '@/components/EventIcon/EventIcon';
 import { PUZZLE_DISTRIBUTION_COVERAGE, PUZZLE_DISTRIBUTION_COVERAGE_SCOPE } from '@/lib/puzzle-distribution-coverage';
 import { tr } from '@/i18n/tr';
@@ -44,17 +45,16 @@ export default function ExactDistributionCoverage() {
           })}</p>
           <p>{tr(PUZZLE_DISTRIBUTION_COVERAGE_SCOPE)}</p>
           <div className="exact-distribution-coverage-controls">
-            <div className="exact-distribution-coverage-search">
-              <input autoComplete="off" className="exact-distribution-coverage-query" value={query} onChange={event => setQuery(event.currentTarget.value)}
-                placeholder={tr({ zh: '搜索项目', en: 'Search puzzles' })}
-                aria-label={tr({ zh: '搜索覆盖项目', en: 'Search coverage entries' })} />
-              {query && <ClearButton onClick={() => setQuery('')} />}
-            </div>
-            <select className="scramble-stats-select" value={status} onChange={event => setStatus(event.currentTarget.value as Status | '')}
-              aria-label={tr({ zh: '结果状态', en: 'Result status' })}>
-              <option value="">{tr({ zh: '全部进度', en: 'All statuses' })}</option>
-              {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{tr(label)}</option>)}
-            </select>
+            <SearchInput className="exact-distribution-coverage-search" value={query} onChange={setQuery}
+              placeholder={tr({ zh: '搜索项目', en: 'Search puzzles' })}
+              ariaLabel={tr({ zh: '搜索覆盖项目', en: 'Search coverage entries' })} />
+            <CompactSelect<Status | ''> ariaLabel={tr({ zh: '结果状态', en: 'Result status' })}
+              value={status} onChange={setStatus}
+              label={status ? tr(STATUS_LABELS[status]) : tr({ zh: '全部进度', en: 'All statuses' })}
+              items={[
+                { value: '', label: tr({ zh: '全部进度', en: 'All statuses' }) },
+                ...(Object.keys(STATUS_LABELS) as Status[]).map(value => ({ value, label: tr(STATUS_LABELS[value]) })),
+              ]} />
           </div>
           <ul className="exact-distribution-coverage-list">
             {entries.map(item => {

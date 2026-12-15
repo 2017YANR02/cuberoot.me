@@ -10,8 +10,7 @@
  * 关键:5 个项目共用一个路由 /scramble/solver?event=<id>(按 event 分发求解器),但只有
  * 3×3(event=333,cubeopt 要 SharedArrayBuffer)是发 COOP/COEP 的文档;其余 event 是普通
  * 文档(rust-cross worker/跨域表在 COEP 下会被拦死,绝不能套)。Next 软导航不换响应头,
- * 所以**只有跨 333 边界**(进/出 event=333)才用原生 <a> 硬导航,非 333 之间一律 AppLink
- * 软导航(秒切、不刷新)。两者都带真实 href,中键/Ctrl 新开正常。
+ * 所以**只有跨 333 边界**(进/出 event=333)才整页导航，其他切换使用软导航。
  *
  * active 状态完全由各页以 props 传入(本组件不读 useSearchParams,避免 Suspense/SSG
  * 退化、秒渲染)。
@@ -22,7 +21,9 @@
  */
 
 import PageHeading from '@/components/PageHeading';
-import AppLink from '@/components/AppLink';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
+import { useEntryRouter } from '@/hooks/useEntryRouter';
+import { currentEntryHref } from '@/lib/entry-navigation';
 import { EVENT_ID, NATIVE_SOLVER_IDS, PUZZLE_BY_EVENT, type SolvePuzzle } from '@/lib/solver-routes';
 import { useParams } from 'next/navigation';
 import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
@@ -88,6 +89,7 @@ const is333Href = (href: string) => {
 };
 
 export default function SolveTabs({ puzzle, mode, sub, scramble }: SolveTabsProps) {
+  const router = useEntryRouter();
   const params = useParams();
   const lang = params?.lang;
   const prefix = lang === 'zh' ? '/zh' : '';
@@ -98,22 +100,15 @@ export default function SolveTabs({ puzzle, mode, sub, scramble }: SolveTabsProp
     && puzzle === '3x3'
     && (sub === 'optimal' || sub === 'distribution');
 
-  // 跨 solver 边界 → 硬导航(原生 a),否则软导航(AppLink)
-  const tab = (key: string, href: string, active: boolean, content: React.ReactNode, extraClass = '') => {
-    const cls = `solve-tab${active ? ' is-active' : ''}${extraClass ? ` ${extraClass}` : ''}`;
-    const hard = currentIsSolver !== is333Href(href);
-    if (hard) {
-      return (
-        <a key={key} href={`${prefix}${href}`} className={cls} aria-current={active ? 'page' : undefined}>
-          {content}
-        </a>
-      );
+  const selectSub = (next: SolveSub) => {
+    if (next === sub) return;
+    const href = withSolveTabScramble(SUB_ROUTE[next], scramble);
+    const target = prefix + href;
+    if (currentIsSolver !== is333Href(href)) {
+      window.location.assign(currentEntryHref(target));
+    } else {
+      router.push(target);
     }
-    return (
-      <AppLink key={key} href={href} className={cls} aria-current={active ? 'page' : undefined}>
-        {content}
-      </AppLink>
-    );
   };
 
   return (
@@ -150,13 +145,18 @@ export default function SolveTabs({ puzzle, mode, sub, scramble }: SolveTabsProp
 
       {/* 子标签(仅 3×3):最优解 / 分布 / 阶段 / CFOP / DR */}
       {puzzle === '3x3' && (
-        <div className="solve-tab-row solve-tab-subs">
-          {tab('optimal', withSolveTabScramble(SUB_ROUTE.optimal, scramble), sub === 'optimal', t('最优解', 'Optimal'), 'solve-tab-sub')}
-          {tab('distribution', withSolveTabScramble(SUB_ROUTE.distribution, scramble), sub === 'distribution', t('分布', 'Distribution'), 'solve-tab-sub')}
-          {tab('stage', withSolveTabScramble(SUB_ROUTE.stage, scramble), sub === 'stage', t('阶段', 'Stage'), 'solve-tab-sub')}
-          {tab('cfop', withSolveTabScramble(SUB_ROUTE.cfop, scramble), sub === 'cfop', 'CFOP', 'solve-tab-sub')}
-          {tab('fmc', withSolveTabScramble(SUB_ROUTE.fmc, scramble), sub === 'fmc', 'DR', 'solve-tab-sub')}
-        </div>
+        <LiquidGlassChips<SolveSub>
+          ariaLabel={t('求解中心导航', 'Solve center navigation')}
+          value={sub}
+          onChange={selectSub}
+          items={[
+            { value: 'optimal', label: t('最优解', 'Optimal') },
+            { value: 'distribution', label: t('分布', 'Distribution') },
+            { value: 'stage', label: t('阶段', 'Stage') },
+            { value: 'cfop', label: 'CFOP' },
+            { value: 'fmc', label: 'DR' },
+          ]}
+        />
       )}
     </nav>
     </>
