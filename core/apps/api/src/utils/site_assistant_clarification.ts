@@ -86,6 +86,13 @@ function draftChoices(items: [string,string][]): Choice[] {
 /** Requests with no referent have no safe default. Leave established conversation references alone. */
 export function unresolvedRequest(question: string, lang: 'zh' | 'en', history: AssistantMessage[]): AssistantAnswer | undefined {
   const text=question.trim().replace(/[。？?!！]+$/, '');
+  if (!history.length && /^(?:有对应的规则吗|有什么相关规则|有相关的规则吗)$/.test(text)) {
+    const options=[
+      {zh:'WCA 比赛规则',en:'WCA Regulations'}, {zh:'计时器判罚',en:'Timer penalties'}, {zh:'某个项目的规则',en:'Event-specific rules'},
+    ];
+    return {answer:{zh:'你指哪方面的规则？也可以直接描述要判断的情况。',en:'Which rules do you mean? You can also describe the situation.'}[lang],
+      sources:[],clarificationOptions:draftChoices(options.map(option=>[option[lang],option[lang]+' ']))};
+  }
   if (!history.length && /^(?:(?:我想|帮我|麻烦)?(?:查查|查一下|看看|看一下|查询|查|看)?(?:成绩|排名)(?:呢)?|(?:(?:check|show)(?: me)? (?:the )?)?(?:results|rankings))$/i.test(text)) {
     const zh=lang==='zh';
     return {

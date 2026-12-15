@@ -40,7 +40,7 @@ import {
 import { publishedFactAnswer, publishedFactIntent, guideForQuestion, guideEvidence, derivedGuideFact, guideLookupRequested, previousGuideTurns, rankedGuideContinuation, guideReplyInstructions, guideScenarioInstructions, guideQuestionParts, multipartGuideInstructions, readMultipartGuideReply, readGuideReply } from './site_assistant_page_facts.js';
 import type { WatchCheckpoint } from './site_assistant_feature_scenarios.js';
 import { featureHelp } from './site_assistant_feature_help.js';
-import { trainingMenuScope, resolveTrainingLinks, learningLinksAnswer, assistantNavigationRequest } from './site_assistant_navigation.js';
+import { trainingMenuScope, resolveTrainingLinks, learningLinksAnswer, assistantNavigationRequest, assistantFeatureAvailability } from './site_assistant_navigation.js';
 import { attendanceLocationFollowUp, attendanceCountryPrompt, personalCountriesRequest } from './site_assistant_locations.js';
 import { personalCityRequest, personalCityAnswer } from './site_assistant_city.js';
 import { medalComparison, compareRoundAttempt, standingsAnswer, standingsRequest, latestCompletedWorlds, validateWorldsFile, worldsDirectoryUrl, type RoundCall } from './site_assistant_round.js';
@@ -817,6 +817,13 @@ export async function answerSiteQuestion(
         return intentJson(result.answer);
       });
       if (trip) return withContext(trip);
+    }
+    if(!presentation.sentences && requestedEvidence!=='statistics_metadata'){
+      if(!config && /^(?:你是(?:什么|哪个)模型|你用的是什么模型|what model are you)[?？。!！]*$/i.test(question.trim())){
+        return withContext({answer:{zh:'我是 CubeRoot 助手。这条回复没有调用模型，你可以在输入框旁查看所选模型。',en:'I’m the CubeRoot assistant. This reply did not call a model. Check the model selector beside the message box.'}[lang],sources:[]});
+      }
+      const feature=assistantFeatureAvailability(question,lang);
+      if(feature)return withContext(feature);
     }
     if(lang==='zh' && ['auto','navigation','pages'].includes(requestedEvidence) && !presentation.sentences){
       const comp=await clarifiedCompetition(question,timeContext.today,boundedScheduleRead,history).catch(()=>{signal.throwIfAborted();return undefined;});
