@@ -63,7 +63,7 @@
 .colpi-logo-dot:nth-child(4) { background: #27ae60; }
 
 .colpi-brand-text { display: flex; flex-direction: column; min-width: 0; }
-.colpi-brand-title { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }
+.colpi-brand-title { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.2; }
 .colpi-brand-sub { font-size: 12px; color: var(--c-muted); }
 
 .colpi-search {
@@ -218,7 +218,7 @@
   align-items: flex-start;
 }
 .colpi-welcome-body { flex: 1; }
-.colpi-welcome h1 { font-size: 18px; margin: 0 0 6px; }
+.colpi-welcome h2 { font-size: 16px; margin: 0 0 6px; }
 .colpi-welcome p { margin: 4px 0; }
 .colpi-welcome-disclaimer { color: var(--c-muted); font-size: 12px; }
 .colpi-welcome-close {

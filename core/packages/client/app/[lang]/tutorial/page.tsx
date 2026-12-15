@@ -6,9 +6,8 @@ import BackHome from '@/components/BackHome';
 import AlgCard from '@/components/AlgCard';
 import { VisualCube } from '@/components/VisualCube';
 import { renderFtoEifSvg } from '@/lib/fto-eif-image';
-import AlgPuzzlePicker, {
-  TUTORIAL_PUZZLE_PICKER_IDS,
-} from '@/components/AlgPuzzlePicker';
+import AlgPuzzlePicker from '@/components/AlgPuzzlePicker';
+import { useIsAdmin } from '@/lib/auth-store';
 import dynamic from 'next/dynamic';
 import Link from '@/components/AppLink';
 import { T, tr } from '@/i18n/tr';
@@ -281,8 +280,11 @@ function IvyTutorial() {
   );
 }
 
+const AVAILABLE_TUTORIAL_PUZZLES = ['2x2', '3x3', '4x4', 'fto', 'ivy'] as const;
+
 function TutorialHeader({ puzzle }: { puzzle?: string }) {
   const isZh = useParams()?.lang === 'zh';
+  const isAdmin = useIsAdmin();
   return (
     <header className="alg-cat-header alg-cat-header--puzzle tutorial-catalog-header">
       <div className="alg-puzzle-back-row"><BackHome /></div>
@@ -291,18 +293,21 @@ function TutorialHeader({ puzzle }: { puzzle?: string }) {
         current={puzzle}
         isZh={isZh}
         includeIvy
+        allowedIds={AVAILABLE_TUTORIAL_PUZZLES}
         groupLabel={tr({ zh: '教程项目', en: 'Tutorial puzzles' })}
         linkFor={(id) => ({ href: `/tutorial?puzzle=${id}` })}
       />}
-      <Link href="/tutorial-legacy" prefetch={false} className="alg-back">
-        <T zh="旧版教程" en="Legacy tutorials" /> <ArrowRight size={14} aria-hidden="true" />
-      </Link>
+      {isAdmin && (
+        <Link href="/tutorial-legacy" prefetch={false} className="alg-back">
+          <T zh="旧版教程" en="Legacy tutorials" /> <ArrowRight size={14} aria-hidden="true" />
+        </Link>
+      )}
     </header>
   );
 }
 
 function TutorialContent() {
-  const [puzzle] = useQueryState('puzzle', parseAsStringEnum([...TUTORIAL_PUZZLE_PICKER_IDS]).withDefault('3x3'));
+  const [puzzle] = useQueryState('puzzle', parseAsStringEnum([...AVAILABLE_TUTORIAL_PUZZLES]).withDefault('3x3'));
   return (
     <>
       <TutorialHeader puzzle={puzzle} />

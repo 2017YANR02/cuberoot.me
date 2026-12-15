@@ -412,12 +412,8 @@ img.recon-inline-flag {
   gap: 0;
 }
 
-.recon-page-header h1 > .compact-select { align-self: center; }
-.recon-page-header .recon-title-trigger {
-  min-height: 44px;
-  padding: 0;
-  font: inherit;
-  color: inherit;
+.recon-page-header .recon-filter-trigger {
+  min-height: 36px;
 }
 
 .recon-toolbar-event .pp-trigger { min-height: 44px; font-weight: 600; }
