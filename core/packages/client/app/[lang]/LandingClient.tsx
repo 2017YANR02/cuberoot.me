@@ -21,8 +21,8 @@ import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { parseAsBoolean, useQueryState } from 'nuqs';
 import { ArrowRight, BookOpen, Building2, Crown, Folder, Heart, LayoutDashboard, Lock, LockOpen, User, type LucideIcon } from '@app-foundation/icons/lucide';
-import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { arrayMove, rectSortingStrategy, SortableContext } from '@dnd-kit/sortable';
+import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core';
+import { arrayMove, rectSortingStrategy, SortableContext, type SortingStrategy } from '@dnd-kit/sortable';
 import Link from '@/components/AppLink';
 import { SHOP_ROOT } from '@/lib/shop';
 import SortableCard from '@/components/SortableCard';
@@ -76,6 +76,17 @@ const ForumFeedPreview = dynamic(() => import('@/components/forum/ForumFeedPrevi
 });
 const ContactDetails = dynamic(() => import('@/components/ContactDetails'), { ssr: false });
 import '../landing.css';
+import '@/components/landing-bento.css';
+import { LandingBentoVisual } from '@/components/LandingBentoVisual';
+import {
+  BENTO_CARD_SUBTITLES,
+  buildBentoSectionPlan,
+  isBentoSection,
+  reorderWithinBentoTier,
+  type BentoSectionId,
+  type BentoSlot,
+  type BentoVariant,
+} from '@/lib/landing-bento';
 import { tr } from '@/i18n/tr';
 import { isAdminWcaId } from '@cuberoot/shared/admin';
 import { fetchPageNotices, type PageNotice } from '@/lib/page-notices-api';
@@ -108,6 +119,52 @@ const HISTORY_HOME_FEATURE: PageNotice = {
   href: '/dev/changelog', enabled: true, dismissible: false,
   endsAt: '2026-09-17T00:00:00+08:00', updatedAt: '2026-09-09T00:00:00+08:00',
 };
+
+function createSameTierCollision(tierById: ReadonlyMap<string, string>): CollisionDetection {
+  return (args) => {
+    const activeTier = tierById.get(String(args.active.id));
+    if (!activeTier) return closestCenter(args);
+    const droppableContainers = args.droppableContainers.filter(
+      (container) => tierById.get(String(container.id)) === activeTier,
+    );
+    return closestCenter({ ...args, droppableContainers });
+  };
+}
+
+function createSameTierSortingStrategy(
+  items: readonly string[],
+  tierById: ReadonlyMap<string, string>,
+): SortingStrategy {
+  return (args) => {
+    const { activeIndex, overIndex, index, rects } = args;
+    if (activeIndex < 0 || overIndex < 0) return null;
+    const activeTier = tierById.get(items[activeIndex] ?? '');
+    const overTier = tierById.get(items[overIndex] ?? '');
+    const thisTier = tierById.get(items[index] ?? '');
+    if (!activeTier || activeTier !== overTier || thisTier !== activeTier) return null;
+
+    const subRects: typeof rects = [];
+    let subActive = -1;
+    let subOver = -1;
+    let subIndex = -1;
+    for (let i = 0; i < items.length; i++) {
+      if (tierById.get(items[i]) !== activeTier) continue;
+      const mapped = subRects.length;
+      subRects.push(rects[i]);
+      if (i === activeIndex) subActive = mapped;
+      if (i === overIndex) subOver = mapped;
+      if (i === index) subIndex = mapped;
+    }
+    if (subActive < 0 || subOver < 0 || subIndex < 0) return null;
+    return rectSortingStrategy({
+      ...args,
+      rects: subRects,
+      activeIndex: subActive,
+      overIndex: subOver,
+      index: subIndex,
+    });
+  };
+}
 
 interface LandingCardContentProps {
   label: string;
@@ -470,31 +527,50 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
   const isCardLocked = (card: CardConfig) => Boolean(card.adminOnly)
     || (cardLocks[card.id] ?? Boolean(card.lockedForNonAdmin || card.comingSoon));
 
-  const renderCard = (card: CardConfig, editable: boolean, shortcut: boolean, idPrefix = 'card-') => {
+  const renderCard = (
+    card: CardConfig,
+    editable: boolean,
+    shortcut: boolean,
+    idPrefix = 'card-',
+    bento?: { sectionId: BentoSectionId; variant: BentoVariant; draggable: boolean; slotClassName: string },
+  ) => {
     const locked = isCardLocked(card);
     const isLocked = locked && !isAdmin;
     const isDevelopment = locked && !card.adminOnly;
     const developmentLabel = locked
       ? tr({ zh: '开发中', en: 'In development' })
       : t('comingSoon');
-    const content = (
+    const cardContent = (
+      <LandingCardContent
+        label={t(card.nameKey)}
+        Icon={card.Icon}
+        toolbarCalendar={card.id === 'calendar'}
+        iconImg={card.iconImg}
+        record={card.record}
+        iconText={card.iconText}
+        puzzleIcon={card.puzzleIcon}
+      />
+    );
+    const subtitle = bento && bento.variant !== 'utility' ? BENTO_CARD_SUBTITLES[card.id] : undefined;
+    const content = bento && bento.variant !== 'utility' ? (
+      <>
+        <div className="landing-bento-head">
+          <div className="landing-bento-title-row">{cardContent}</div>
+          {subtitle && <p className="landing-bento-sub">{tr(subtitle)}</p>}
+        </div>
+        <LandingBentoVisual cardId={card.id} sectionId={bento.sectionId} />
+      </>
+    ) : (
       <>
         {shortcut && <span className="home-turn-mask" aria-hidden="true"><span /></span>}
-        <LandingCardContent
-          label={t(card.nameKey)}
-          Icon={card.Icon}
-          toolbarCalendar={card.id === 'calendar'}
-          iconImg={card.iconImg}
-          record={card.record}
-          iconText={card.iconText}
-          puzzleIcon={card.puzzleIcon}
-        />
+        {cardContent}
       </>
     );
     const isDisabled = isLocked;
     const isCalendar = card.id === 'calendar';
     const useGlass = !isDisabled && !isCalendar;
-    const className = `landing-card tier-${card.tier}${useGlass ? ' af-glass-surface' : ''}${isDevelopment && !isAdmin ? ' is-disabled' : ''}`;
+    const bentoCardClass = bento ? ` landing-bento-card landing-bento-card--${bento.variant}` : '';
+    const className = `landing-card tier-${card.tier}${useGlass ? ' af-glass-surface' : ''}${isDevelopment && !isAdmin ? ' is-disabled' : ''}${bentoCardClass}`;
     const domId = `${idPrefix}${card.id}`;
     let cardElement;
     if (isDisabled) {
@@ -523,14 +599,18 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
         </a>
       );
     }
+    const slotClassName = bento?.slotClassName ?? '';
     if (idPrefix !== 'card-') {
-      return <div key={domId} className="sortable-card">{cardElement}</div>;
+      return <div key={domId} className={`sortable-card${slotClassName ? ` ${slotClassName}` : ''}`}>{cardElement}</div>;
     }
+    const cardDraggable = bento ? (editable && bento.draggable) : editable;
     return (
       <SortableCard
         key={card.id}
         id={card.id}
-        draggable={editable}
+        draggable={cardDraggable}
+        disabled={!cardDraggable}
+        className={slotClassName}
       >
         {editable && renderLock(card.id, locked, card.adminOnly)}
         {cardElement}
@@ -600,14 +680,19 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
     const extraSecondaryCards = options?.extraSecondaryCards ?? [];
     if (leadingCards.length === 0 && visibleCards.length === 0 && extraSecondaryCards.length === 0) return null;
     const shortcut = !adminArea && !douyin && !canEditCards && (groupId === 'main' || groupId === 'wca');
+    const bentoOverview = Boolean(options?.splitSecondary && !adminArea && isBentoSection(groupId));
     const handleDragEnd = (event: DragEndEvent) => {
       const { active, over } = event;
       if (!canEditCards || !over || active.id === over.id) return;
       const current = orderedCards.map((card) => card.id);
-      const oldIndex = current.indexOf(String(active.id));
-      const newIndex = current.indexOf(String(over.id));
-      if (oldIndex < 0 || newIndex < 0) return;
-      const next = arrayMove(current, oldIndex, newIndex);
+      const next = bentoOverview
+        ? reorderWithinBentoTier(groupId, current, String(active.id), String(over.id))
+        : (() => {
+            const oldIndex = current.indexOf(String(active.id));
+            const newIndex = current.indexOf(String(over.id));
+            return oldIndex < 0 || newIndex < 0 ? null : arrayMove(current, oldIndex, newIndex);
+          })();
+      if (!next) return;
       setHomeLayout(current => current && { ...current, orders: { ...current.orders, [groupId]: next } });
       reorderHomeCards(groupId, next).catch((error) => {
         console.error('homepage card reorder failed', error);
@@ -618,6 +703,72 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
     const editable = canEditCards && groupId !== 'calendar';
     const placement = groupId === 'calendar' ? 'header' : groupId;
     const analyticsDisabled = adminArea || canEditCards ? 'true' : undefined;
+    if (bentoOverview && isBentoSection(groupId)) {
+      const primaryCards = visibleCards.filter(card => !card.secondary);
+      const secondaryCards = visibleCards.filter(card => card.secondary);
+      const secondaryGroups = groupSecondaryCards(
+        secondaryCards,
+        options?.secondaryLabel,
+        options?.secondaryGroups,
+        extraSecondaryCards,
+      );
+      const plan = buildBentoSectionPlan({
+        sectionId: groupId,
+        leadingCards,
+        primaryCards,
+        secondaryGroups,
+        editable,
+      });
+      const sortableIds = [
+        ...plan.primarySlots,
+        ...plan.secondaryGroups.flatMap(group => group.slots),
+      ]
+        .filter(slot => slot.idPrefix === 'card-' && plan.draggableIds.has(slot.card.id))
+        .map(slot => slot.card.id);
+      const renderSlot = (slot: BentoSlot<CardConfig>, layout: 'bento' | 'utility') => {
+        const slotClassName = layout === 'utility'
+          ? 'landing-bento-slot'
+          : `landing-bento-slot bento-span-${slot.span}${slot.rowSpan ? ` bento-row-${slot.rowSpan}` : ''} bento-mobile-${slot.mobileSpan}`;
+        return renderCard(slot.card, slot.editable, false, slot.idPrefix, {
+          sectionId: groupId,
+          variant: slot.variant,
+          draggable: plan.draggableIds.has(slot.card.id),
+          slotClassName,
+        });
+      };
+      return (
+        <DndContext
+          key={groupId}
+          sensors={sensors}
+          collisionDetection={createSameTierCollision(plan.tierById)}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext items={sortableIds} strategy={createSameTierSortingStrategy(sortableIds, plan.tierById)}>
+            {plan.primarySlots.length > 0 && (
+              <div
+                className={`landing-bento-grid${editable ? ' is-editing' : ''}`}
+                data-analytics-placement={placement}
+                data-analytics-disabled={analyticsDisabled}
+              >
+                {plan.primarySlots.map(slot => renderSlot(slot, 'bento'))}
+              </div>
+            )}
+            {plan.secondaryGroups.map(group => (
+              <div key={group.id} className="cards-secondary-group">
+                {group.label && <h3 className="cards-secondary-label">{tr(group.label)}</h3>}
+                <div
+                  className={`${group.layout === 'utility' ? 'landing-bento-utility-grid' : 'landing-bento-grid'}${editable ? ' is-editing' : ''}`}
+                  data-analytics-placement={placement}
+                  data-analytics-disabled={analyticsDisabled}
+                >
+                  {group.slots.map(slot => renderSlot(slot, group.layout))}
+                </div>
+              </div>
+            ))}
+          </SortableContext>
+        </DndContext>
+      );
+    }
     if (options?.splitSecondary) {
       const primaryCards = visibleCards.filter(card => !card.secondary);
       const secondaryCards = visibleCards.filter(card => card.secondary);
