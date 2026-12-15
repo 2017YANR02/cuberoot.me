@@ -67,6 +67,9 @@ fn main() {
         build_windows_push();
     }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        // ThinLTO leaves Objective-C availability checks to the Clang runtime.
+        let runtime = xcrun(&["--sdk", "macosx", "clang", "-print-resource-dir"]);
+        println!("cargo:rustc-link-arg-bin=cuberoot-desktop={runtime}/lib/darwin/libclang_rt.osx.a");
         cc::Build::new()
             .file("src/ble_address.m")
             .file("src/native_print.m")
