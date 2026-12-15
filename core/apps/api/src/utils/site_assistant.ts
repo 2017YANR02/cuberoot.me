@@ -804,6 +804,11 @@ export async function answerSiteQuestion(
       return answer;
     }
   };
+  const calculateLocalAverage = !hasImages && !skipDirectAnswers && (requestedEvidence==='auto' ||
+    requestedEvidence==='pages' && !/链接|出处|条款|原文|引用|sources?|citations?|links?/i.test(question));
+  const suppliedAverage = calculateLocalAverage ? correctedAo5(question,history,lang) ??
+    (requestedEvidence==='auto' ? suppliedAverageAnswer(question,lang) : undefined) : undefined;
+  if(suppliedAverage)return withContext({answer:suppliedAverage,sources:[],artifacts:[]});
   if(!skipDirectAnswers && !hasImages && !presentation.json && !presentation.localTail && !references.length){
     if (!presentation.sentences && !quoteTask) {
       const trip = await competitionTrip(question, history, lang, boundedScheduleRead, fetcher, signal, async (system, context) => {
@@ -2345,11 +2350,6 @@ export async function answerSiteQuestion(
       ? `按我能看到的对话消息计，你在这条之前问了 ${count} 次，算上这条是 ${count+1} 次。`
       : `In the conversation I can see, you sent ${count} user messages before this one, or ${count+1} including it.`,sources:[]});
   }
-  const calculateLocalAverage = !hasImages && !skipDirectAnswers && (requestedEvidence==='auto' ||
-    requestedEvidence==='pages' && !/链接|出处|条款|原文|引用|sources?|citations?|links?/i.test(question));
-  const suppliedAverage = calculateLocalAverage ? correctedAo5(question,history,lang) ??
-    (requestedEvidence==='auto' ? suppliedAverageAnswer(question,lang) : undefined) : undefined;
-  if(suppliedAverage)return withContext({answer:suppliedAverage,sources:[],artifacts:[]});
   const noFormulaCards=excludesFormulaCards(question);
   const algorithmDisplay=requestedAlgorithmDisplay(question);
   const overviewSets = !noFormulaCards && !algorithmDisplay && !hasImages && !skipDirectAnswers &&

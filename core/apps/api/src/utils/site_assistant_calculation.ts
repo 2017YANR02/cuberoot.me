@@ -33,21 +33,27 @@ export function correctedAo5(question:string,history:{role:string;content:string
   for(const message of [...history,{role:'user',content:question}]) {
     if(message.role!=='user')continue;
     const q=message.content.trim();
-    const seed=/^(?:我(?:的)?)?(?:三阶五(?:把|次)|五(?:把|次)三阶)(?:成绩|用时)?(?:依次)?(?:是|为)?\s*((?:\d+(?:\.\d{1,2})?|DNF)(?:\s*[、，,]\s*(?:\d+(?:\.\d{1,2})?|DNF)){4})\s*秒?[，,。]\s*(?:(?:请算|求)(?:正式)?\s*ao5|平均多少秒|按正式规则平均多少|帮我取比赛平均)[。？?]?$/i.exec(q);
+    const seed=/^(?:我(?:的)?)?(?:三阶|3x3)?(?:一轮)?[五5](?:把|次)(?:三阶)?(?:成绩|用时)?(?:依次)?(?:是|为|[:：])?\s*((?:\d+(?:\.\d{1,2})?|DN[FS])(?:\s*[、，,]\s*(?:\d+(?:\.\d{1,2})?|DN[FS])){4})\s*秒?[，,。]\s*(?:按\s*(?:WCA|正式)\s*规则\s*)?(?:(?:请算|求)(?:正式)?\s*ao5|(?:五次)?平均(?:是)?多少秒?|帮我取比赛平均)(?:[。？?，,]\s*(?:请)?(?:列出|写出|说明)(?:被)?(?:去掉|剔除)的(?:两把|成绩))?[。？?]?$/i.exec(q);
     if(seed){times=seed[1].split(/[、，,]/).map(s=>s.trim());previous=undefined;continue;}
     if(!times)continue;
     previous=suppliedAverage(times,5);
     let edited=false, valid=true;
     // An instruction to leave a specified solve unchanged must agree with the stored value.
-    const edits=q.replace(/撤销刚才对(第[一二三四五1-5]把)的修改[,，]恢复/g,'$1恢复为').replace(/最后一把的\s*(DNF|\d+(?:\.\d{1,2})?)\s*留着/i,(_,value:string)=>{
+    // Resolve a value-only correction only when it identifies exactly one solve.
+    const byValue = q.replace(/^(?:那)?(?:我)?把\s*(\d+(?:\.\d{1,2})?|DN[FS])\s*秒?\s*(改成|改为|改记为)/i,(_,old:string,verb:string)=>{
+      const matches=times!.flatMap((v,i)=>v.toUpperCase()===old.toUpperCase() || Number(v)===Number(old)?[i]:[]);
+      if(matches.length!==1){valid=false;return '';}
+      return '第'+(matches[0]+1)+'把'+verb;
+    });
+    const edits=byValue.replace(/撤销刚才对(第[一二三四五1-5]把)的修改[,，]恢复/g,'$1恢复为').replace(/最后一把的\s*(DN[FS]|\d+(?:\.\d{1,2})?)\s*留着/i,(_,value:string)=>{
       if(times![4].toUpperCase()!==value.toUpperCase())valid=false;
       return '';
     });
-    const remainder=edits.replace(/(?:第([一二三四五1-5])把|最[后末](?:那|一)?把?)(?:\s*(\d+(?:\.\d+)?)\s*)?\s*(?:其实是|(?:超时)?也?(?:改为|改成|改记为|改(?=\s*DNF)|更正[成为]|记[作成]|判作|判)|被改判|(?:申诉(?:成功[,，]?|后))?恢复[为成到]|保持|保留|仍[为是]?|是)\s*(DNF|\d+(?:\.\d{1,2})?)/gi,(_,ordinal:string,old:string,value:string)=>{
+    const remainder=edits.replace(/(?:第([一二三四五1-5])把|最[后末](?:那|一)?把?)(?:\s*(\d+(?:\.\d+)?)\s*)?\s*(?:其实是|(?:超时)?也?(?:改为|改成|改记为|改(?=\s*DN[FS])|更正[成为]|记[作成]|判作|判)|被改判|(?:申诉(?:成功[,，]?|后))?恢复[为成到]|保持|保留|仍[为是]?|是)\s*(DN[FS]|\d+(?:\.\d{1,2})?)/gi,(_,ordinal:string,old:string,value:string)=>{
       const i=ordinal ? ('一二三四五'.includes(ordinal)?'一二三四五'.indexOf(ordinal):Number(ordinal)-1) : 4;
       if(old && Number(old)!==Number(times![i]))valid=false;
       times![i]=value;edited=true;return '';
-    }).replace(/另外四把不变|平均变多少|差多少|这组还有平均吗|请重算|如果|这样|裁判|新的\s*Ao5\s*和原先相差几秒|那最终平均呢|平均还能报秒数吗|秒|[；;]|平均和原来差几秒|这组现在有有效平均吗|平均会变成多少|其余不变|再只|刚才|新的平均跟原来差多少|这时还能报一个秒数吗|重算|现在|其他一样|重新算|给我最终平均|还能有平均吗|五次平均还成立吗|平均有变化吗|平均是多少|把|[\s，,。？?]/g,'');
+    }).replace(/(?:其他|其余|另外)四(?:把|次)不变|这次的|平均变多少|差多少|这组还有平均吗|请重算|如果|这样|裁判|新的\s*Ao5\s*和原先相差几秒|那最终平均呢|平均还能报秒数吗|秒|[；;]|平均和原来差几秒|这组现在有有效平均吗|平均会变成多少|其余不变|再只|刚才|新的平均跟原来差多少|这时还能报一个秒数吗|重算|现在|其他一样|重新算|给我最终平均|还能有平均吗|五次平均还成立吗|平均有变化吗|平均是多少|把|[\s，,。？?]/g,'');
     if(!edited || !valid || remainder)times=undefined;
   }
   if(!times)return;
@@ -55,7 +61,12 @@ export function correctedAo5(question:string,history:{role:string;content:string
   if(value==null)return;
   const result=Number.isFinite(value)?(value/1000).toFixed(2)+(lang==='zh'?' 秒':' s'):'DNF';
   const comparison=previous==null?'':previous===value?(lang==='zh'?'平均不变。':'Unchanged. '):(lang==='zh'?'平均改变。':'The average changes. ');
-  const method=lang==='zh'?'各去掉一个最好和最差成绩，剩余三把计入平均。':'Discard one fastest and one worst result and average the middle three. ';
+  const score=(v:string)=>/^DN[FS]$/i.test(v)?Infinity:Number(v);
+  const sorted=[...times].sort((a,b)=>score(a)-score(b));
+  const method={
+    zh:'去掉 '+sorted[0]+' 和 '+sorted[4]+'，计入 '+sorted.slice(1,4).join('、')+'。'+(Number.isFinite(value)?'':'计入的三把中仍有 DNF 或 DNS。'),
+    en:'Drop '+sorted[0]+' and '+sorted[4]+'. Count '+sorted.slice(1,4).join(', ')+'.'+(Number.isFinite(value)?'':' A DNF or DNS remains.'),
+  }[lang];
   const change=previous!=null && Number.isFinite(previous) && Number.isFinite(value) && /差多少|差几秒|相差/.test(question)
     ? (lang==='zh'?'相差 ':'Difference: ')+(Math.abs(value-previous)/1000).toFixed(2)+(lang==='zh'?' 秒。':' s. ') : '';
   return comparison+times.join(', ')+' → Ao5 = '+result+(lang==='zh'?'。':'. ')+change+method;
