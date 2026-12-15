@@ -127,7 +127,7 @@ function GenPageInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawMode, mode]);
 
-  // 比赛 chip 激活时,header 右上腾出一个槽给 TNoodleMode 的 CompPicker 用 portal 注入
+  // 比赛 chip 激活时,header 第二行腾出一个槽给 TNoodleMode 的 CompPicker 用 portal 注入
   // (state 仍在 TNoodleMode,只是 DOM 出现在 header)。chip 不在 comp → slot 不渲染。
   const [compHeaderSlot, setCompHeaderSlot] = useState<HTMLDivElement | null>(null);
 
@@ -148,15 +148,15 @@ function GenPageInner() {
             </Link>
           </PageHeading>
         </div>
-        {mode === 'comp' && (
-          <div ref={setCompHeaderSlot} className="gen-comp-header-slot" />
-        )}
         <LiquidGlassChips<Mode>
           items={MODE_ORDER}
           value={mode}
           onChange={setMode}
           getLabel={(m) => t(MODE_LABELS[m].zh, MODE_LABELS[m].en)}
         />
+        {mode === 'comp' && (
+          <div ref={setCompHeaderSlot} className="gen-comp-header-slot" />
+        )}
       </header>
 
       <main className="gen-main">
