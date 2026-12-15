@@ -75,6 +75,7 @@ export async function main(args: string[], env: NodeJS.ProcessEnv = process.env)
     if (manifest('/manifest/@package') !== 'me.cuberoot.app'
       || manifest('/manifest/@android:versionCode') !== String(identity.versionCode)
       || manifest('/manifest/@android:versionName') !== identity.versionName) throw new Error('AAB manifest identity mismatch');
+    if (statSync(aab).size >= 50_000_000) throw new Error('Play AAB must stay below 50 MB');
     const bytes = readFileSync(aab);
     const metadata = parsePlayArtifact({ schemaVersion: 1, applicationId: 'me.cuberoot.app', ...identity, commit,
       sha256: createHash('sha256').update(bytes).digest('hex'), size: statSync(aab).size,
@@ -88,6 +89,18 @@ export async function main(args: string[], env: NodeJS.ProcessEnv = process.env)
     const metadata = parsePlayArtifact(JSON.parse(readFileSync(join(input, 'play.json'), 'utf8')), Number(env.GITHUB_RUN_NUMBER), commit, notes);
     const aab = join(input, 'app-release.aab');
     verifyPlayBytes(readFileSync(aab), metadata);
+    // Play-only runs can reuse published weights, but must never ship missing models.
+    const models = JSON.parse(command('unzip', ['-p', aab, 'base/assets/review/models.json']));
+    for (const name of ['bbox', 'pose']) {
+      const spec = models[name];
+      if (!/^[a-f0-9]{64}$/.test(spec?.sha256)) throw new Error('Invalid Play model manifest');
+      const response = await fetch(`https://static.cuberoot.me/downloads/android/review-${spec.sha256}.bin`,
+        { redirect: 'error', signal: AbortSignal.timeout(120_000) });
+      if (!response.ok) throw new Error('Play review model unavailable');
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length !== spec.size || createHash('sha256').update(bytes).digest('hex') !== spec.sha256)
+        throw new Error('Play review model verification failed');
+    }
     verifySignature(aab);
     if (!env.PLAY_SERVICE_ACCOUNT_FILE) throw new Error('Protected Play service-account file required');
     const play = await playClient(env.PLAY_SERVICE_ACCOUNT_FILE);

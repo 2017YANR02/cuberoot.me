@@ -48,9 +48,18 @@ if (mode === 'prepare') {
   if (manifest('application-id') !== 'me.cuberoot.app' || manifest('debuggable') !== 'false'
     || manifest('version-name') !== identity.versionName || Number(manifest('version-code')) !== identity.versionCode) throw new Error('APK identity mismatch');
   const file = artifact(apk, `CubeRoot-${identity.versionName}-${identity.versionCode}.apk`, 'android');
+  if (file.size >= 50_000_000) throw new Error('Direct APK must stay below 50 MB');
+  const specs = JSON.parse(run('unzip', ['-p', apk, 'assets/review/models.json']));
+  const reviewModels = ['bbox', 'pose'].map(name => {
+    const spec = specs[name];
+    if (!/^[a-f0-9]{64}$/.test(spec?.sha256)) throw new Error('Invalid review model digest');
+    const model = artifact(join(root, 'unsigned-staging', name + '.bin'), 'review-' + spec.sha256 + '.bin', 'android');
+    if (model.size !== spec.size || model.sha256 !== spec.sha256) throw new Error('Review model differs from signed APK');
+    return model;
+  });
   const metadata = parseAndroidRelease({ schemaVersion: 1, applicationId: 'me.cuberoot.app', channel: 'direct', ...identity, ...file,
     certificateSha256: ANDROID_RELEASE_CERTIFICATE, minSdk: Number(manifest('min-sdk')), commit, publishedAt: new Date().toISOString() });
-  writeFileSync(join(output, 'latest.json'), JSON.stringify({ ...metadata, notes }, null, 2));
+  writeFileSync(join(output, 'latest.json'), JSON.stringify({ ...metadata, notes, reviewModels }, null, 2));
 } else if (mode === 'windows') {
   if (process.platform !== 'win32') throw new Error('Windows packaging requires Windows');
   const release = join(root, 'core/apps/desktop/src-tauri/target/release');

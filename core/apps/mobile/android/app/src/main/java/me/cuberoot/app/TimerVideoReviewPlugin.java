@@ -2,6 +2,7 @@ package me.cuberoot.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -51,14 +52,22 @@ public class TimerVideoReviewPlugin extends Plugin {
     private final ExecutorService reviews = Executors.newSingleThreadExecutor();
     private final ExecutorService media = Executors.newSingleThreadExecutor();
     private final Map<String, Clip> clips = new HashMap<>();
-    private PluginCall picking;
+    private volatile PluginCall picking;
+    private String modelDirectory = ReviewModels.EXTERNAL ? null : "";
+    private AlertDialog modelDialog;
     private ReviewEngine.Preparation preparing;
     private String warmSession;
     private ReviewEngine.Preparation warmModels;
     private ReviewCaptureCamera camera;
     private MediaActionSound shutterSounds;
     private ReviewCaptureFits cameraFits;
+    private void dismissModels() {
+        AlertDialog dialog = modelDialog;
+        modelDialog = null;
+        if (dialog != null) getActivity().runOnUiThread(dialog::dismiss);
+    }
     private void endPicker() {
+        dismissModels();
         if (camera != null) { camera.cancel(); camera = null; }
         if (cameraFits != null) { cameraFits.close(reviews); cameraFits = null; }
         picking = null;
@@ -111,10 +120,10 @@ public class TimerVideoReviewPlugin extends Plugin {
     @PluginMethod public synchronized void prepare(PluginCall call) {
         String session = call.getString("session");
         if (session == null) { call.reject("Missing review session"); return; }
-        if (picking == null && !session.equals(warmSession)) {
+        if (modelDirectory != null && picking == null && !session.equals(warmSession)) {
             discardWarmModels();
             warmSession = session;
-            ReviewEngine.Preparation models = new ReviewEngine.Preparation();
+            ReviewEngine.Preparation models = new ReviewEngine.Preparation(modelDirectory);
             warmModels = models;
             reviews.execute(() -> models.load(getContext().getAssets()));
         }
@@ -123,6 +132,80 @@ public class TimerVideoReviewPlugin extends Plugin {
     @PluginMethod public synchronized void pick(PluginCall call) {
         if (picking != null || call.getString("session") == null) { call.reject("Video picker unavailable"); return; }
         picking = call;
+        if (modelDirectory == null) checkModels(call, false);
+        else openPicker(call);
+    }
+
+    private synchronized void cancelModels(PluginCall call) {
+        if (picking != call) return;
+        endPicker();
+        call.resolve(new JSObject().put("cancelled", true));
+    }
+
+    private synchronized void checkModels(PluginCall call, boolean download) {
+        if (picking != call) return;
+        reviews.execute(() -> {
+            try {
+                ReviewModels models = new ReviewModels(getContext());
+                if (models.remaining > 0 && !download) {
+                    getActivity().runOnUiThread(() -> promptModels(call, models.remaining));
+                    return;
+                }
+                if (models.remaining > 0) {
+                    getActivity().runOnUiThread(() -> showProgress(call));
+                    models.download(() -> picking != call, new java.util.function.IntConsumer() {
+                        long received;
+                        int last;
+                        public void accept(int bytes) {
+                            received += bytes;
+                            int percent = (int) (100 * received / models.remaining);
+                            if (percent == last) return;
+                            last = percent;
+                            getActivity().runOnUiThread(() -> {
+                                if (picking == call && modelDialog != null)
+                                    modelDialog.setMessage(getContext().getString(R.string.review_model_progress, percent));
+                            });
+                        }
+                    });
+                }
+                getActivity().runOnUiThread(() -> modelsReady(call, models.path()));
+            } catch (Exception error) {
+                if (picking != call) return;
+                Log.w("CubeReview", "Could not prepare models", error);
+                getActivity().runOnUiThread(() -> promptModels(call, 0));
+            }
+        });
+    }
+
+    private AlertDialog.Builder modelPrompt(PluginCall call) {
+        dismissModels();
+        return new AlertDialog.Builder(getActivity())
+            .setNegativeButton(android.R.string.cancel, (d, w) -> cancelModels(call))
+            .setOnCancelListener(d -> cancelModels(call));
+    }
+
+    private synchronized void promptModels(PluginCall call, long bytes) {
+        if (picking != call) return;
+        modelDialog = modelPrompt(call).setTitle(R.string.review_model_title)
+            .setMessage(bytes == 0 ? getContext().getString(R.string.review_model_error)
+                : getContext().getString(R.string.review_model_message, bytes / 1e6))
+            .setPositiveButton(bytes == 0 ? R.string.review_model_retry : R.string.review_model_download,
+                (d, w) -> checkModels(call, bytes > 0)).show();
+    }
+
+    private synchronized void showProgress(PluginCall call) {
+        if (picking != call) return;
+        modelDialog = modelPrompt(call).setMessage(getContext().getString(R.string.review_model_progress, 0)).show();
+    }
+
+    private synchronized void modelsReady(PluginCall call, String directory) {
+        if (picking != call) return;
+        dismissModels();
+        modelDirectory = directory;
+        openPicker(call);
+    }
+
+    private void openPicker(PluginCall call) {
         if ("camera".equals(call.getString("source"))) {
             boolean legacy = Build.VERSION.SDK_INT < 29;
             if (getPermissionState("camera") != PermissionState.GRANTED || getPermissionState("microphone") == PermissionState.PROMPT ||
@@ -146,7 +229,7 @@ public class TimerVideoReviewPlugin extends Plugin {
                 warmModels = null; warmSession = null;
             } else {
                 discardWarmModels();
-                models = new ReviewEngine.Preparation();
+                models = new ReviewEngine.Preparation(modelDirectory);
                 reviews.execute(() -> models.load(getContext().getAssets()));
             }
             preparing = models;

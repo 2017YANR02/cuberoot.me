@@ -5,4 +5,10 @@
     <string name="review_camera_record">录制</string>
     <string name="review_camera_stop">停止录制</string>
     <string name="review_gallery_failed">视频未存入系统相册。</string>
+    <string name="review_model_title">下载视频复盘模型？</string>
+    <string name="review_model_message">需下载 %1$.1f MB。下载后即可在本机离线复盘。</string>
+    <string name="review_model_download">下载</string>
+    <string name="review_model_progress">正在下载模型… %1$d%%</string>
+    <string name="review_model_error">下载失败，请检查网络和剩余存储空间后重试。</string>
+    <string name="review_model_retry">重试</string>
 </resources>

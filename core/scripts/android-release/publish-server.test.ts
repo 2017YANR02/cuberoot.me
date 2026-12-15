@@ -17,15 +17,28 @@ test('Android promotion and retry keep both APK addresses on one inode', async t
   await writeFile(alias, 'previous version');
   const name = 'CubeRoot-1.0.2-2.apk', data = Buffer.from('new APK');
   await writeFile(join(source, name), data);
+  const reviewModels = await Promise.all(['bbox', 'pose'].map(async content => {
+    const sha256 = createHash('sha256').update(content).digest('hex');
+    const filename = `review-${sha256}.bin`;
+    await writeFile(join(source, filename), content);
+    return { sha256, size: content.length, url: 'https://static.cuberoot.me/downloads/android/' + filename };
+  }));
   await writeFile(join(source, 'latest.json'), JSON.stringify({
-    versionName: '1.0.2', versionCode: 2, commit: 'a'.repeat(40), size: data.length,
+    reviewModels, versionName: '1.0.2', versionCode: 2, commit: 'a'.repeat(40), size: data.length,
     sha256: createHash('sha256').update(data).digest('hex'), url: 'https://static.cuberoot.me/downloads/android/' + name,
   }));
   let requests = 0;
-  t.mock.method(globalThis, 'fetch', async () => {
+  let corrupt = true;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url === reviewModels[0]!.url) return new Response('bbox');
+    if (url === reviewModels[1]!.url) return new Response(corrupt ? 'bad' : 'pose');
     if (++requests === 1) throw new TypeError('fetch failed', { cause: { code: 'EAI_AGAIN' } });
     return new Response(data);
   });
+  await assert.rejects(publish(source, 'android', base), /Public artifact/);
+  assert.equal(await readFile(alias, 'utf8'), 'previous version');
+  await assert.rejects(stat(join(output, 'latest.json')), { code: 'ENOENT' });
+  corrupt = false;
   for (let attempt = 0; attempt < 2; attempt++) {
     await publish(source, 'android', base);
     const stored = await stat(join(output, name));

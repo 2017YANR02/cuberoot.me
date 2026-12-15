@@ -31,7 +31,8 @@ if (hmsPush) {
 }
 
 def mobilePackage = new JsonSlurper().parse(file('../../package.json'))
-def versionParts = mobilePackage.version.toString().tokenize('.')
+def releaseName = huaweiApk ? (System.getenv('MOBILE_HUAWEI_VERSION') ?: mobilePackage.version.toString()) : mobilePackage.version.toString()
+def versionParts = releaseName.tokenize('.')
 if (versionParts.size() != 3 || !versionParts.every { part -> part ==~ /\d+/ }) {
     throw new GradleException("apps/mobile/package.json must use numeric major.minor.patch versioning")
 }
@@ -69,7 +70,10 @@ android {
     externalNativeBuild {
         cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.22.1' }
     }
-    sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/reviewAssets')
+    // All release channels use the same content-addressed models hosted with the direct APK.
+    sourceSets.debug.assets.srcDir layout.buildDirectory.dir('generated/reviewAssets')
+    sourceSets.release.assets.srcDir layout.buildDirectory.dir('generated/releaseReviewAssets')
+    packaging { jniLibs { useLegacyPackaging = true } }
     sourceSets.main.java.srcDir(hmsPush ? 'src/hms/java' : 'src/noHms/java')
     if (hmsPush) sourceSets.release.manifest.srcFile 'src/hms/AndroidManifest.xml'
     androidResources { noCompress += ['bin'] }
@@ -84,7 +88,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode mobileVersionCode
-        versionName mobilePackage.version.toString()
+        versionName releaseName
         externalNativeBuild {
             cmake { arguments '-DANDROID_STL=c++_shared', "-DREVIEW_SDK=${layout.buildDirectory.get()}/reviewSdk/20261020" }
         }
@@ -114,6 +118,7 @@ android {
             versionNameSuffix "-debug"
         }
         release {
+            ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
             if (huaweiApk) applicationIdSuffix ".huawei"
             if (hmsPush) manifestPlaceholders.HUAWEI_APP_ID = rootProject.ext.hmsPushAppId
             def pushAppId = System.getenv(releasePushPrefix + 'APP_ID') ?: ''
@@ -220,3 +225,23 @@ def reviewAssets = tasks.register('prepareReviewAssets', Exec) {
     outputs.dir(output)
 }
 tasks.named('preBuild') { dependsOn reviewAssets }
+
+def releaseReviewAssets = tasks.register('prepareReleaseReviewAssets', Sync) {
+    dependsOn reviewAssets
+    // These weights are excluded from the copy but determine the embedded hashes.
+    inputs.files(['bbox', 'pose'].collect { layout.buildDirectory.file("generated/reviewAssets/review/${it}.bin") })
+    from(layout.buildDirectory.dir('generated/reviewAssets')) {
+        exclude 'review/pose.bin', 'review/bbox.bin'
+    }
+    into layout.buildDirectory.dir('generated/releaseReviewAssets')
+    doLast {
+        def models = ['bbox', 'pose'].collectEntries { name ->
+            def bin = layout.buildDirectory.file("generated/reviewAssets/review/${name}.bin").get().asFile
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            bin.eachByte(65536) { bytes, length -> digest.update(bytes, 0, length) }
+            [(name): [size: bin.length(), sha256: digest.digest().encodeHex().toString()]]
+        }
+        new File(destinationDir, 'review/models.json').text = groovy.json.JsonOutput.toJson(models)
+    }
+}
+tasks.configureEach { if (name == 'preReleaseBuild') dependsOn releaseReviewAssets }

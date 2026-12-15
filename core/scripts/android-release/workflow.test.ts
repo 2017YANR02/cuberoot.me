@@ -40,7 +40,8 @@ test('publication is opt-in and failed platform artifacts cannot silently publis
   for (const name of ['publish', 'publish-play']) assert.match(jobs[name], /inputs\.build_only != true/);
   assert.match(jobs.publish, /inputs\.only_play != true/);
   assert.match(jobs['publish-play'], /inputs\.play_track != '' && inputs\.play_track != 'none'/);
-  assert.match(jobs['publish-play'], /needs: sign-android/);
+  assert.match(jobs['publish-play'], /needs: \[sign-android, publish\]/);
+  assert.match(jobs['publish-play'], /inputs.only_play == true \|\| needs.publish.result == 'success'/);
   assert.match(jobs.publish, /needs: \[build, sign-android\]/);
   assert.match(jobs.publish, /actions\/download-artifact/);
   assert.doesNotMatch(jobs.publish, /continue-on-error/);

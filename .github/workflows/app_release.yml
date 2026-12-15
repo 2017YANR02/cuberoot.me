@@ -151,6 +151,7 @@ jobs:
           if [[ "$ONLY_PLAY" != true ]]; then
             node apps/mobile/scripts/build-android.ts direct --unsigned-ci
             cp apps/mobile/android/app/build/direct/outputs/apk/release/app-release-unsigned.apk ../unsigned-staging/direct.apk
+            cp apps/mobile/android/app/build/direct/generated/reviewAssets/review/{bbox,pose}.bin ../unsigned-staging/
           fi
           if [[ -n "$PLAY_TRACK" && "$PLAY_TRACK" != none ]]; then
             node apps/mobile/scripts/build-android.ts play --unsigned-ci --bundle
@@ -302,8 +303,11 @@ jobs:
           ssh -i ~/.ssh/app_release -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST" "rm -r -- '$stage'"
 
   publish-play:
-    needs: sign-android
-    if: github.ref == 'refs/heads/main' && inputs.build_only != true && inputs.play_track != '' && inputs.play_track != 'none'
+    needs: [sign-android, publish]
+    if: >-
+      always() && !cancelled() && needs.sign-android.result == 'success' &&
+      (inputs.only_play == true || needs.publish.result == 'success') &&
+      github.ref == 'refs/heads/main' && inputs.build_only != true && inputs.play_track != '' && inputs.play_track != 'none'
     environment: app-release-publish
     runs-on: ubuntu-latest
     timeout-minutes: 15

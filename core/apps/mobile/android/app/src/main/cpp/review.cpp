@@ -76,10 +76,10 @@ struct Model {
     std::vector<float> input;
     ncnn::Net net;
     AAssetManager *assets;
-    std::string name;
+    std::string name, directory;
 
-    Model(AAssetManager *assets, const std::string &name, int size, bool gpu)
-        : size(size), input(3 * size * size), assets(assets), name(name) {
+    Model(AAssetManager *assets, const std::string &name, int size, bool gpu, const std::string &directory)
+        : size(size), input(3 * size * size), assets(assets), name(name), directory(directory) {
         load(gpu);
     }
 
@@ -91,7 +91,8 @@ struct Model {
         net.opt.num_threads = 4;
         const auto path = "review/" + name;
         if (net.load_param(assets, (path + ".param").c_str()) != 0 ||
-            net.load_model(assets, (path + ".bin").c_str()) != 0)
+            (directory.empty() ? net.load_model(assets, (path + ".bin").c_str())
+                               : net.load_model((directory + "/" + name + ".bin").c_str())) != 0)
             throw std::runtime_error("Could not load " + name + " model");
     }
 
@@ -174,18 +175,18 @@ struct YuvImage {
 };
 struct Detectors {
     std::unique_ptr<Model> bbox, pose;
-    explicit Detectors(AAssetManager *assets) {
+    Detectors(AAssetManager *assets, const std::string &directory) {
         const bool gpu = ncnn::get_gpu_count() > 0;
         try {
-            bbox = std::make_unique<Model>(assets, "bbox", 640, gpu);
-            pose = std::make_unique<Model>(assets, "pose", 256, gpu);
+            bbox = std::make_unique<Model>(assets, "bbox", 640, gpu, directory);
+            pose = std::make_unique<Model>(assets, "pose", 256, gpu, directory);
         } catch (const std::exception &) {
             if (!gpu)
                 throw;
             bbox.reset();
             pose.reset();
-            bbox = std::make_unique<Model>(assets, "bbox", 640, false);
-            pose = std::make_unique<Model>(assets, "pose", 256, false);
+            bbox = std::make_unique<Model>(assets, "bbox", 640, false, directory);
+            pose = std::make_unique<Model>(assets, "pose", 256, false, directory);
         }
         __android_log_print(ANDROID_LOG_INFO, "CubeReview", "Native detector: %s",
                             pose->net.opt.use_vulkan_compute ? ncnn::get_gpu_info().device_name() : "CPU");
@@ -232,7 +233,7 @@ struct Engine {
     bool closed = false;
     std::atomic<bool> cancelled{false};
     YuvImage *image = nullptr;
-    std::string scramble, language;
+    std::string scramble, language, modelDirectory;
     double fps, start, end;
     InferenceProfile bboxProfile, poseProfile;
     double modelLoadMs = 0, preprocessMs = 0, observeMs = 0, submitMs = 0;
@@ -459,9 +460,9 @@ extern "C" size_t review_android_headroom() {
 }
 
 #define JNI_REVIEW(name) Java_me_cuberoot_app_ReviewEngine_##name
-extern "C" JNIEXPORT jlong JNICALL JNI_REVIEW(prepare)(JNIEnv *env, jclass, jobject assets) {
+extern "C" JNIEXPORT jlong JNICALL JNI_REVIEW(prepare)(JNIEnv *env, jclass, jobject assets, jstring directory) {
     try {
-        return reinterpret_cast<jlong>(new Detectors(AAssetManager_fromJava(env, assets)));
+        return reinterpret_cast<jlong>(new Detectors(AAssetManager_fromJava(env, assets), fromJava(env, directory)));
     } catch (const std::exception &ex) {
         throwJava(env, ex);
         return 0;
@@ -479,12 +480,13 @@ extern "C" JNIEXPORT void JNICALL JNI_REVIEW(discard)(JNIEnv *, jclass, jlong pr
 }
 extern "C" JNIEXPORT jlong JNICALL JNI_REVIEW(create)(JNIEnv *env, jclass, jobject assets, jlong prepared,
                                                       jstring scramble, jstring language, jdouble fps,
-                                                      jdouble start, jdouble end, jboolean preview) {
+                                                      jdouble start, jdouble end, jboolean preview, jstring directory) {
     try {
         std::unique_ptr<Detectors> models(reinterpret_cast<Detectors *>(prepared));
         auto engine = std::make_unique<Engine>(AAssetManager_fromJava(env, assets), fromJava(env, scramble),
                                                fromJava(env, language), fps, start, end);
         engine->detectors = std::move(models);
+        engine->modelDirectory = fromJava(env, directory);
         engine->initialize(preview);
         return reinterpret_cast<jlong>(engine.release());
     } catch (const std::exception &ex) {
@@ -521,7 +523,7 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_REVIEW(frame)(JNIEnv *env, jclass, jlo
         YuvImage image{Y, U, V, width, height, left, top, rotation, colorStandard, colorRange, {cx, cy, cw, ch}};
         if (!e.detectors) {
             auto started = Clock::now();
-            e.detectors = std::make_unique<Detectors>(e.assets);
+            e.detectors = std::make_unique<Detectors>(e.assets, e.modelDirectory);
             e.modelLoadMs += elapsedMs(started);
         }
         e.image = &image;

@@ -24,7 +24,10 @@ export async function publish(directory, platform, base = '/www/wwwroot/toolkit/
   const metadata = JSON.parse(await readFile(join(source, 'latest.json'), 'utf8'));
   if (!Number.isSafeInteger(metadata.versionCode) || metadata.versionCode < 1
     || !/^\d+\.\d+\.\d+$/.test(metadata.versionName) || !/^[a-f0-9]{40}$/.test(metadata.commit)) throw new Error('Invalid identity');
-  const files = platform === 'android' ? [metadata] : [metadata.files?.installer, metadata.files?.portable];
+  const models = metadata.reviewModels ?? [];
+  if (platform === 'android' && metadata.reviewModels !== undefined && (!Array.isArray(models) || models.length !== 2))
+    throw new Error('Expected both review models');
+  const files = platform === 'android' ? [...models, metadata] : [metadata.files?.installer, metadata.files?.portable];
   const target = join(base, platform);
   await mkdir(target, { recursive: true });
   const manifestPath = join(target, 'latest.json');
@@ -35,7 +38,9 @@ export async function publish(directory, platform, base = '/www/wwwroot/toolkit/
   for (const file of files) {
     if (!file || !/^[a-f0-9]{64}$/.test(file.sha256) || !Number.isSafeInteger(file.size) || file.size < 1) throw new Error('Invalid artifact');
     const name = basename(file.url);
-    const expected = platform === 'android' ? `CubeRoot-${metadata.versionName}-${metadata.versionCode}.apk` : `CubeRoot-${metadata.versionName}-x64-${file === files[0] ? 'installer' : 'portable'}.exe`;
+    const expected = platform === 'android'
+      ? (file === metadata ? `CubeRoot-${metadata.versionName}-${metadata.versionCode}.apk` : `review-${file.sha256}.bin`)
+      : `CubeRoot-${metadata.versionName}-x64-${file === files[0] ? 'installer' : 'portable'}.exe`;
     if (name !== expected || file.url !== `https://static.cuberoot.me/downloads/${platform}/${expected}`) throw new Error('Invalid artifact URL');
     const data = await readFile(join(source, name));
     if (data.length !== file.size || createHash('sha256').update(data).digest('hex') !== file.sha256) throw new Error('Artifact checksum mismatch');

@@ -21,10 +21,10 @@ import java.util.function.DoubleConsumer;
 
 final class ReviewEngine {
     static { System.loadLibrary("cube_review"); }
-    private static native long prepare(AssetManager assets);
+    private static native long prepare(AssetManager assets, String directory);
     private static native void discard(long prepared);
     private static native long detachModelsForRetry(long handle);
-    private static native long create(AssetManager assets, long prepared, String scramble, String language, double fps, double start, double end, boolean preview);
+    private static native long create(AssetManager assets, long prepared, String scramble, String language, double fps, double start, double end, boolean preview, String directory);
     private static native boolean frame(long handle, ByteBuffer y, int yr, int yp, ByteBuffer u, int ur, int up,
         ByteBuffer v, int vr, int vp, int width, int height, int left, int top, int rotation, int standard, int range,
         int x, int cropY, int w, int h, int tick);
@@ -41,11 +41,14 @@ final class ReviewEngine {
 
     // Native models are owned exclusively by the review executor, including disposal.
     static final class Preparation {
+        private final String directory;
+        Preparation() { this(""); }
+        Preparation(String directory) { this.directory = directory; }
         private long models;
         private volatile boolean cancelled;
         void load(AssetManager assets) {
             if (cancelled) return;
-            try { models = prepare(assets); }
+            try { models = prepare(assets, directory); }
             catch (RuntimeException e) { Log.w("CubeReview", "Model preparation will retry on reconstruction", e); }
         }
         long take() { long result = models; models = 0; return result; }
@@ -179,7 +182,7 @@ final class ReviewEngine {
     }
 
     String beginCapture(AssetManager assets, Preparation preparation) {
-        handle = create(assets, preparation.take(), "", "en", 30, 0, 1, false);
+        handle = create(assets, preparation.take(), "", "en", 30, 0, 1, false, preparation.directory);
         return centerKey(handle, "");
     }
 
@@ -216,7 +219,7 @@ final class ReviewEngine {
             int rotation = number(format, MediaFormat.KEY_ROTATION, 0);
             format.setInteger(MediaFormat.KEY_ROTATION, 0);
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
-            long created = create(assets, preparation == null ? 0 : preparation.take(), scramble, language, fps, start, end, true);
+            long created = create(assets, preparation.take(), scramble, language, fps, start, end, true, preparation.directory);
             synchronized (this) { handle = created; checkActive(); }
             long ready = SystemClock.elapsedRealtime();
             int width = format.getInteger(rotation % 180 == 0 ? MediaFormat.KEY_WIDTH : MediaFormat.KEY_HEIGHT);

@@ -7,4 +7,10 @@
     <string name="review_camera_record">Record</string>
     <string name="review_camera_stop">Stop recording</string>
     <string name="review_gallery_failed">Could not save this video to your gallery.</string>
+    <string name="review_model_title">Download video review models?</string>
+    <string name="review_model_message">Download %1$.1f MB to analyze videos offline on this device.</string>
+    <string name="review_model_download">Download</string>
+    <string name="review_model_progress">Downloading models… %1$d%%</string>
+    <string name="review_model_error">Download failed. Check your connection and free space, then try again.</string>
+    <string name="review_model_retry">Retry</string>
 </resources>
