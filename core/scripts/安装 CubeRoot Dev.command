@@ -42,7 +42,11 @@ device_images=(
   core/packages/client/public/images/dev/infrastructure/studio-display-xdr-height-stand.webp
 )
 marks=( core/packages/client/public/icons/CubeRoot-mark{,-dark}.svg )
-if [[ "$automatic" != --deskpet-server ]]; then inputs+=( core/scripts/video-fps-finder.swift core/scripts/video-fps.swift core/scripts/video-fps-panel.swift core/scripts/window-drag-assist.swift core/scripts/mini-desktop/WindowDrag.swift core/scripts/obs-clipboard.swift "$workspace_panel" core/scripts/workbench-staff-login.swift core/scripts/workbench-scrolling.swift core/scripts/mini-desktop/StudioCasting.swift core/scripts/desktop-devices.swift core/scripts/desktop-device-map.swift core/scripts/file-transfers.swift core/scripts/windows-projection.swift core/scripts/mini-desktop/Protocol.swift core/scripts/mini-desktop/Sound.swift core/scripts/mini-desktop/Viewer.swift core/scripts/mini-desktop/SharedPointer.swift core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css "${marks[@]}" "${device_images[@]}" ); fi
+# Pinned npm distributions. Keep the launcher installable before pnpm install.
+xterm=core/vendor/xterm-xterm-6.0.0.tgz
+fit=core/vendor/xterm-addon-fit-0.11.0.tgz
+graphemes=core/vendor/xterm-addon-unicode-graphemes-0.4.0.tgz
+if [[ "$automatic" != --deskpet-server ]]; then inputs+=( "$xterm" "$fit" "$graphemes" core/scripts/workbench-terminal.html core/scripts/video-fps-finder.swift core/scripts/video-fps.swift core/scripts/video-fps-panel.swift core/scripts/video-upload.swift core/scripts/workbench-terminal.swift core/scripts/scramble-stats-panel.swift core/scripts/window-drag-assist.swift core/scripts/mini-desktop/WindowDrag.swift core/scripts/obs-clipboard.swift "$workspace_panel" core/scripts/workbench-staff-login.swift core/scripts/workbench-scrolling.swift core/scripts/mini-desktop/StudioCasting.swift core/scripts/desktop-devices.swift core/scripts/desktop-device-map.swift core/scripts/file-transfers.swift core/scripts/windows-projection.swift core/scripts/mini-desktop/Protocol.swift core/scripts/mini-desktop/Sound.swift core/scripts/mini-desktop/Viewer.swift core/scripts/mini-desktop/SharedPointer.swift core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css "${marks[@]}" "${device_images[@]}" ); fi
 function revision() { /usr/bin/shasum -a 256 "${inputs[@]}" | /usr/bin/shasum -a 256 | /usr/bin/cut -d ' ' -f 1; }
 expected=$(revision)
 if [[ -e "$app" || -L "$app" ]]; then
@@ -74,9 +78,19 @@ else
   cp "$source_file" "$stage/main.swift"
   node core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css "$stage/WebsiteThemeMotion.swift"
   tar -xOf "$workspace_panel" EmployeeWorkspacePanel.swift > "$stage/EmployeeWorkspacePanel.swift"
-  xcrun swiftc -O "$stage/EmployeeWorkspacePanel.swift" "$stage/WebsiteThemeMotion.swift" "$stage/main.swift" core/scripts/video-fps.swift core/scripts/video-fps-panel.swift core/scripts/start-local-server.swift core/scripts/workbench-staff-login.swift core/scripts/workbench-scrolling.swift core/scripts/window-drag-assist.swift core/scripts/mini-desktop/WindowDrag.swift core/scripts/mini-desktop/StudioCasting.swift core/scripts/desktop-devices.swift core/scripts/desktop-device-map.swift core/scripts/file-transfers.swift core/scripts/windows-projection.swift core/scripts/mini-desktop/Protocol.swift core/scripts/mini-desktop/Sound.swift core/scripts/mini-desktop/Viewer.swift core/scripts/mini-desktop/SharedPointer.swift -o "$contents/MacOS/Launch"
+  xcrun swiftc -O "$stage/EmployeeWorkspacePanel.swift" "$stage/WebsiteThemeMotion.swift" "$stage/main.swift" core/scripts/video-fps.swift core/scripts/video-fps-panel.swift core/scripts/video-upload.swift core/scripts/workbench-terminal.swift core/scripts/scramble-stats-panel.swift core/scripts/start-local-server.swift core/scripts/workbench-staff-login.swift core/scripts/workbench-scrolling.swift core/scripts/window-drag-assist.swift core/scripts/mini-desktop/WindowDrag.swift core/scripts/mini-desktop/StudioCasting.swift core/scripts/desktop-devices.swift core/scripts/desktop-device-map.swift core/scripts/file-transfers.swift core/scripts/windows-projection.swift core/scripts/mini-desktop/Protocol.swift core/scripts/mini-desktop/Sound.swift core/scripts/mini-desktop/Viewer.swift core/scripts/mini-desktop/SharedPointer.swift -o "$contents/MacOS/Launch"
   xcrun swiftc -O -parse-as-library -D FPS_HELPER core/scripts/video-fps.swift core/scripts/video-fps-finder.swift -o "$contents/MacOS/VideoFPS"
   xcrun swiftc -O core/scripts/obs-clipboard.swift -o "$contents/MacOS/OBSClipboard"
+  terminal="$contents/Resources/Terminal"
+  mkdir -p "$terminal"
+  cp core/scripts/workbench-terminal.html "$terminal/"
+  tar -xOf "$xterm" package/lib/xterm.js > "$terminal/xterm.js"
+  tar -xOf "$xterm" package/css/xterm.css > "$terminal/xterm.css"
+  tar -xOf "$xterm" package/LICENSE > "$terminal/xterm-LICENSE"
+  tar -xOf "$fit" package/lib/addon-fit.js > "$terminal/addon-fit.js"
+  tar -xOf "$fit" package/LICENSE > "$terminal/addon-fit-LICENSE"
+  tar -xOf "$graphemes" package/lib/addon-unicode-graphemes.js > "$terminal/addon-unicode-graphemes.js"
+  tar -xOf "$graphemes" package/LICENSE > "$terminal/addon-unicode-graphemes-LICENSE"
   cp "${marks[@]}" "${device_images[@]}" "$contents/Resources/"
 fi
 cp "$icon" "$contents/Resources/${icon:t}"

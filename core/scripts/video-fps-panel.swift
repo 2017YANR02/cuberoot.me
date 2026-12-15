@@ -4,6 +4,8 @@ import SwiftUI
 
 struct VideoFPSPanel: View {
     private typealias Settings = VideoFPSSettings
+    @ObservedObject var upload: VideoUpload
+    @State private var confirmStop = false
     @State private var settings = Settings()
     @State private var busy = false
     @State private var needsExtension = false
@@ -52,15 +54,68 @@ struct VideoFPSPanel: View {
         .help(localized("关闭后停止自动添加，保留已有标签。", "Turning this off keeps existing tags."))
     }
 
+    @ViewBuilder
     var body: some View {
+        if upload.expanded, let terminal = upload.terminal {
+            VStack(spacing: 12) {
+                HStack {
+                    Button { upload.expanded = false } label: {
+                        Label(localized("视频工具", "Video Tools"), systemImage: "chevron.left")
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                    Text(localized("上传视频", "Upload Video")).font(.headline)
+                    Spacer()
+                    if upload.running {
+                        Button(localized("停止", "Stop")) { confirmStop = true }
+                            .confirmationDialog(localized("停止本次上传？", "Stop this upload?"),
+                                                isPresented: $confirmStop, titleVisibility: .visible) {
+                                Button(localized("停止", "Stop"), role: .destructive) { upload.stop() }
+                            } message: {
+                                Text(localized("已提交的投稿不会撤回。", "This will not undo submitted posts."))
+                            }
+                    } else {
+                        Button(localized("重新开始", "Start Again")) { upload.start() }
+                    }
+                }
+                if !upload.error.isEmpty { Text(upload.error).textSelection(.enabled) }
+                WorkbenchTerminalView(view: terminal)
+                    .id(ObjectIdentifier(terminal))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .padding(16)
+        } else {
+            settingsPanel
+        }
+    }
+
+    private var settingsPanel: some View {
         VStack(alignment: .leading, spacing: 20) {
             Text(localized("视频工具", "Video Tools")).font(.largeTitle.bold())
+            HStack(spacing: 12) {
+                Button { upload.start() } label: {
+                    Label(upload.running ? localized("返回上传终端", "Resume Upload Terminal") :
+                            localized("上传视频", "Upload Video"), systemImage: "square.and.arrow.up")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                if !upload.running {
+                    Text(localized("或拖入本地视频", "or drop a local video here")).foregroundStyle(.secondary)
+                    if upload.terminal != nil {
+                        Button(localized("查看上次输出", "Last Output")) { upload.expanded = true }
+                    }
+                }
+            }
+            if !upload.error.isEmpty {
+                Text(upload.error).textSelection(.enabled)
+            }
             VStack(alignment: .leading, spacing: 14) {
                 Text(localized("访达自动标签", "Automatic Finder Tags")).font(.headline)
                 option(localized("视频帧率", "Video frame rate"), \.fps)
                 option(localized("视频分辨率", "Video resolution"), \.videoSize)
                 option(localized("图片分辨率", "Image resolution"), \.imageSize)
             }
+            .disabled(busy)
             if !errorText.isEmpty {
                 Text(errorText).font(.callout).textSelection(.enabled)
             } else if needsExtension && !busy {
@@ -69,10 +124,15 @@ struct VideoFPSPanel: View {
                 }
             }
         }
-        .disabled(busy)
         .frame(maxWidth: 680, alignment: .leading)
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .contentShape(Rectangle())
+        .dropDestination(for: URL.self) { urls, _ in
+            guard !upload.running, urls.count == 1, let file = urls.first, file.isFileURL else { return false }
+            upload.start(file: file)
+            return true
+        }
         .onAppear { refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if !busy { refresh() }

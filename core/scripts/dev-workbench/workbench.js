@@ -306,6 +306,8 @@ const statsLabels = {
   idle: t('就绪', 'Ready'), running: t('运行中', 'Running'), complete: t('已完成', 'Completed'),
   failed: t('上次运行失败', 'Last run failed'), ended: t('上次运行已结束', 'Last run ended'),
 };
+const statsTerminal = document.documentElement.hasAttribute('data-stats-terminal') && window.webkit?.messageHandlers.workbenchPage;
+if (statsTerminal) byId('stats-start').textContent = t('打开统计终端', 'Open statistics terminal');
 let readingStats = false, statsAction = false, statsAvailable = true;
 async function readStats() {
   if (readingStats || statsAction || !statsAvailable) return;
@@ -316,9 +318,9 @@ async function readStats() {
     statsAvailable = data.available;
     byId('scramble-stats').hidden = !data.available;
     if (!data.available) return;
-    byId('stats-start').disabled = data.state === 'running';
+    byId('stats-start').disabled = !statsTerminal && data.state === 'running';
     byId('stats-log').disabled = !data.log;
-    byId('stats-state').textContent = [statsLabels[data.state], data.progress].filter(Boolean).join(' · ');
+    byId('stats-state').textContent = [statsLabels[data.state], data.progress].filter(Boolean).join('  ');
     byId('stats-details').hidden = !data.lines;
     if (byId('stats-output').textContent !== data.lines) byId('stats-output').textContent = data.lines;
   } catch (error) {
@@ -336,6 +338,7 @@ statsToggle.onclick = () => {
 };
 for (const action of ['start', 'log']) byId('stats-' + action).onclick = async () => {
   if (statsAction) return;
+  if (action === 'start' && statsTerminal) return statsTerminal.postMessage('scrambleStats');
   statsAction = true;
   byId('stats-start').disabled = true;
   try { await request('/scramble-stats/' + action, 'POST'); }

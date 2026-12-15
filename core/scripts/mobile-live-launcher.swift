@@ -48,13 +48,14 @@ private let prefersChinese = (Locale.preferredLanguages.first ?? "en").hasPrefix
 func localized(_ zh: String, _ en: String) -> String { prefersChinese ? zh : en }
 
 private enum WorkbenchPage: String, CaseIterable, Identifiable {
-    case dashboard, workspace, communication, overview, desktopDevices, videoTools, ci, links
+    case dashboard, workspace, communication, overview, desktopDevices, videoTools, scrambleStats, ci, links
     var id: Self { self }
     var name: String {
         switch self {
         case .dashboard: localized("仪表盘", "Dashboard")
         case .workspace: localized("控制台", "Console")
         case .communication: localized("协作", "Collaboration")
+        case .scrambleStats: localized("打乱统计", "Scramble Statistics")
         case .videoTools: localized("视频工具", "Video Tools")
         case .desktopDevices: localized("屏幕共享", "Screen Sharing")
         case .overview: localized("设备", "Devices")
@@ -67,6 +68,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
         case .dashboard: "rectangle.3.group"
         case .workspace: "square.grid.2x2"
         case .communication: "text.bubble"
+        case .scrambleStats: "chart.bar.xaxis"
         case .videoTools: "film"
         case .desktopDevices: "display.2"
         case .overview: "iphone"
@@ -284,7 +286,7 @@ private struct WorkbenchSidebar: View {
                 open(page)
             }
         )) {
-            ForEach(WorkbenchPage.allCases) { page in
+            ForEach(WorkbenchPage.allCases.filter { $0 != .scrambleStats || ScrambleStatsPanel.available }) { page in
                 let emphasized = selection.page == page && selection.emphasized
                 Label {
                     Text(page.name)
@@ -339,6 +341,8 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
     private var appearanceRequest = 0
     private var appearanceOverlay: NSImageView?
     private var nativePanel: NSView?
+    private let videoUpload = VideoUpload()
+    private let statsTerminal = WorkbenchTerminal()
     private var workbenchView: WKWebView?
     private static let employeeWorkspacePath = (prefersChinese ? "/zh" : "") + "/admin/team?section=hub"
     private static let workspaceProductionKey = "CubeRootEmployeeWorkspaceUsesProduction"
@@ -475,6 +479,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             bridge.add(self, name: "workbenchDashboardCache")
             bridge.addUserScript(WKUserScript(source: """
               document.documentElement.dataset.nativeSidebar = '';
+              document.documentElement.dataset.statsTerminal = '';
               """, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
             let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 920, height: 780), configuration: configuration)
             workbenchView = view
@@ -1164,10 +1169,15 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                 if communicationReady { communicationView.isHidden = true }
             }
             clearCommunicationStatus()
-            if page == .desktopDevices || page == .videoTools {
-                let panel: NSView = page == .videoTools
-                    ? NSHostingView(rootView: VideoFPSPanel())
-                    : NSHostingView(rootView: DesktopDevices())
+            if page == .desktopDevices || page == .videoTools || page == .scrambleStats {
+                let panel: NSView
+                if page == .scrambleStats, let origin {
+                    panel = NSHostingView(rootView: ScrambleStatsPanel(session: statsTerminal, origin: origin))
+                } else if page == .videoTools {
+                    panel = NSHostingView(rootView: VideoFPSPanel(upload: videoUpload))
+                } else {
+                    panel = NSHostingView(rootView: DesktopDevices())
+                }
                 panel.frame = container.bounds
                 panel.autoresizingMask = [.width, .height]
                 if panel.superview == nil { container.addSubview(panel, positioned: .above, relativeTo: nil) }
@@ -1480,6 +1490,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                 if selection.page != .communication, selection.page != .workspace, nativePanel == nil,
                    let page = WorkbenchPage(rawValue: raw), page != .desktopDevices, page != .videoTools {
                     selection.page = page
+                    if page == .scrambleStats { open(page) }
                 }
             } else if message.name == "workbenchHoursRequest",
                       let body = message.body as? [String: Any], let days = body["days"] as? Int,
@@ -1706,7 +1717,18 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard statsTerminal.running else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = localized("退出会中断打乱统计", "Quitting will interrupt scramble statistics")
+        alert.addButton(withTitle: localized("继续运行", "Keep Running"))
+        alert.addButton(withTitle: localized("停止并退出", "Stop and Quit"))
+        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        statsTerminal.stop()
+        videoUpload.stop()
         communicationView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")
         cachedCommunication?.view.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")
         employeeWorkspaceView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")
@@ -1734,6 +1756,8 @@ do {
     menu.addItem(withTitle: windowMenu.title, action: nil, keyEquivalent: "").submenu = windowMenu
 
     let editMenu = NSMenu(title: localized("编辑", "Edit"))
+    editMenu.addItem(withTitle: localized("复制", "Copy"),
+                     action: #selector(NSText.copy(_:)), keyEquivalent: "c")
     editMenu.addItem(withTitle: localized("粘贴", "Paste"),
                      action: #selector(NSText.paste(_:)), keyEquivalent: "v")
     menu.addItem(withTitle: editMenu.title, action: nil, keyEquivalent: "").submenu = editMenu
