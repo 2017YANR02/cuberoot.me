@@ -558,7 +558,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
           <div className="landing-bento-title-row">{cardContent}</div>
           {subtitle && <p className="landing-bento-sub">{tr(subtitle)}</p>}
         </div>
-        <LandingBentoVisual cardId={card.id} sectionId={bento.sectionId} />
+        {activeSection === bento.sectionId && <LandingBentoVisual cardId={card.id} />}
       </>
     ) : (
       <>
