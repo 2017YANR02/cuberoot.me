@@ -90,7 +90,7 @@ jobs:
 
       - name: Install dependencies
         working-directory: core
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --prefer-offline
 
       - name: Cache Next build
         uses: actions/cache@v4
@@ -110,7 +110,23 @@ jobs:
         env:
           NODE_ENV: production
           NODE_OPTIONS: --max-old-space-size=8192
-        run: pnpm --filter @cuberoot/client build:profile
+        run: |
+          # Sample the entire hosted runner, including native compilers and
+          # workers. Exclude reclaimable memory via Linux MemAvailable.
+          (
+            while true; do
+              awk '/^MemTotal:/ {total=$2} /^MemAvailable:/ {print int((total-$2)/1024)}' /proc/meminfo
+              sleep 2
+            done
+          ) > "$RUNNER_TEMP/next-memory-mib" &
+          sampler=$!
+          report_memory() {
+            kill "$sampler" 2>/dev/null || true
+            wait "$sampler" || true
+            awk 'NR==1 {start=$1} $1>peak {peak=$1} END {if(NR) print "Runner memory during standalone build (2s samples): start " start " MiB, peak " peak " MiB"}' "$RUNNER_TEMP/next-memory-mib" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          trap report_memory EXIT
+          pnpm --filter @cuberoot/client build:profile
 
       # standalone output layout follows the current workspace root under core/.
       #   .next/standalone/node_modules/... (hoisted shared deps)
