@@ -118,7 +118,7 @@
   </section>
 </div>
 <section id="all-workspace" tabindex="-1" role="tabpanel" aria-labelledby="tab-all" hidden>
-<div class="all-heading"><div><p class="all-eyebrow">YUBI GUI · ACTION ATLAS</p><h2>全指使いの使用指と拘束</h2><p>開始ホールドごとの合法配置を、指レーンで見比べる。</p></div><strong id="all-count" aria-live="polite">読み込み前</strong></div>
+<div class="all-heading"><div><p class="all-eyebrow">YUBI GUI ACTION ATLAS</p><h2>全指使いの使用指と拘束</h2><p>開始ホールドごとの合法配置を、指レーンで見比べる。</p></div><strong id="all-count" aria-live="polite">読み込み前</strong></div>
 <div class="all-toolbar">
 <label>検索<input id="all-query" type="search" placeholder="action_id・技術名で検索"></label>
 <label>手<select id="all-hand"><option value="">すべての手</option><option value="R">右手</option><option value="L">左手</option><option value="BOTH">両手</option></select></label>
@@ -146,41 +146,13 @@
   <span id="queue-status"></span><button id="queue-next" hidden>次へ <kbd>n</kbd></button>
   <span class="spacer"></span>
   <button id="export">譜面を書き出す</button>
-  <span class="muted keys">Space 再生 · → 次の手を再生 · ← 前の手へ · P 一覧 · Enter 保存・共有 · Esc 解除</span>
+  <span class="muted keys">Space 再生 → 次の手を再生 ← 前の手へ P 一覧 Enter 保存・共有 Esc 解除</span>
 </footer>
 <dialog id="dialog" aria-labelledby="dialog-title"><div class="dialog-heading"><h2 id="dialog-title"></h2><button id="dialog-close" aria-label="閉じる">×</button></div><div id="dialog-content"></div></dialog>
 <input type="file" id="file-input" accept=".json,.txt" hidden>
-<script>
-(function () {
-  var done = false;
-  // Keep startup failures readable even when the module graph fails to load.
-  var startupLocale = null;
-  try { startupLocale = localStorage.getItem('yubi-gui.locale.v1'); } catch (_) {}
-  if (startupLocale !== 'ja' && startupLocale !== 'en') {
-    startupLocale = (navigator.languages || [navigator.language]).map(function (v) { return String(v).toLowerCase().split('-')[0]; }).find(function (v) { return v === 'ja' || v === 'en'; }) || 'ja';
-  }
-  document.documentElement.lang = startupLocale;
-  function startupText(ja, en) { return document.documentElement.lang === 'en' ? en : ja; }
-  function report(text) {
-    var box = document.getElementById('startup-error');
-    if (!box) {
-      box = document.createElement('div'); box.id = 'startup-error';
-      box.setAttribute('role', 'alert');
-      box.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#fff0e8;color:#702510;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere';
-      document.body.appendChild(box);
-    }
-    box.textContent = text;
-  }
-  var timer = setTimeout(function () {
-    if (!done) report(startupText('起動用JavaScriptの読み込みが20秒以上続いています。探索はまだ開始していません。', 'Startup scripts have been loading for over 20 seconds. Search has not started yet.'));
-  }, 20000);
-  import('/app.js').then(function () {
-    done = true; clearTimeout(timer);
-    var box = document.getElementById('startup-error'); if (box) box.remove();
-  }).catch(function (error) {
-    done = true; clearTimeout(timer);
-    report(startupText('アプリの起動に失敗しました（3D素材の読み込み前）。', 'The app failed to start before loading 3D assets.') + '\n' + (error.stack || error.message || String(error)));
-  });
-}());
-</script><script type="module" src="/accessibility.js"></script><script type="module" src="/all_actions.js"></script><script type="module" src="/saved_paths.js"></script><script type="module" src="/label_tasks.js"></script>
+<script type="module" src="/startup.js"></script>
+<script type="module" src="/accessibility.js"></script>
+<script type="module" src="/all_actions.js"></script>
+<script type="module" src="/saved_paths.js"></script>
+<script type="module" src="/label_tasks.js"></script>
 </body></html>

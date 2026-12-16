@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "moduleDetection": "force",
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "erasableSyntaxOnly": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noEmit": true,
+    "types": ["node"],
+    "typeRoots": ["../../core/packages/client/node_modules/@types"],
+    "paths": {
+      "three": ["../../core/packages/client/node_modules/@types/three/index.d.ts"],
+      "three/addons/*": ["../../core/packages/client/node_modules/@types/three/examples/jsm/*"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.mts", "../sync-yubi.mts"],
+  "exclude": ["node_modules", "engine-src/target"]
+}

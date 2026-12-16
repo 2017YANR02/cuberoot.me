@@ -1,0 +1,6 @@
+{
+  "name": "yubi-gui",
+  "private": true,
+  "type": "module",
+  "license": "MIT"
+}

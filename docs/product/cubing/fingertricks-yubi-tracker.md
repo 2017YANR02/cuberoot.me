@@ -1,6 +1,6 @@
 # YUBI GUI 指法功能迁移与验收
 
-**2026-12-16　当前本地开发版**。以藤原正人（Masato Fujiwara，[@ms3bf](https://github.com/ms3bf)）的 [YUBI GUI 快照](../../../vendor/YUBI-GUI.md) `fa88b5cea35965212f2115658e3fb3b9014fbe90` 为准。CubeRoot 基线为 `8eb282ab38` 和本地修改。本页记录公开网站的功能，未发布。原仓库全部 379 个文件逐一核对，包含源码、测试、训练后的模型、动作、原作者的说明及许可。公开版关闭的开发工具和实验开关保留在原快照中。
+**2026-12-16　当前本地开发版**。以藤原正人（Masato Fujiwara，[@ms3bf](https://github.com/ms3bf)）的 [YUBI GUI 快照](../../../vendor/YUBI-GUI.md) `fa88b5cea35965212f2115658e3fb3b9014fbe90` 为准。CubeRoot 基线为 `8eb282ab38`，本地合入提交为 `28c1d354b4`。本页记录公开网站的功能，未发布。原仓库全部 379 个文件逐一核对，包含源码、测试、训练后的模型、动作、原作者的说明及许可。公开版关闭的开发工具和实验开关保留在原快照中。
 
 ## 先找到这三个入口
 
@@ -40,13 +40,15 @@
 
 ## 源码范围和没有原样移入的内容
 
-[原版目录](../../../vendor/yubi-gui/)完整保留藤原正人的源码、许可证与第三方声明。原仓库 379 个文件按固定提交逐个做了字节校验。运行目录里 332 项相同，10 项调整资源引用。其余 15 项由本站接入、提取或替代，17 个 Rust 与 Cargo 文件、3 个测试文件及 2 份文档留在开发目录。生成脚本另建运行入口和公共函数。文件在目录中不代表浏览器会一次性全部下载。
+本地提交 `28c1d354b4` 的 `vendor/yubi-gui` 与原仓库 379 个文件的目录树一致，第二父提交连接藤原正人原来的 10 次提交。用 `git show 28c1d354b4:vendor/yubi-gui/app.js` 可以查看转换前的版本。当前[开发目录](../../../vendor/yubi-gui/)是 TypeScript 版。许可证、声明、模型、动作、Rust 和 Cargo 等 345 个文件与原始版本逐字节相同。
+
+上游 35 个脚本里，31 个自写脚本全部改为 TypeScript，包括 3 个测试。另将 HTML 内嵌启动逻辑移入 `startup.ts`。Three.js 的 3 个库文件和 wasm-bindgen 生成的 1 个加载器原样保留。除脚本和 HTML 外，更新了日文使用说明与引擎接入文档。原版本的文件名、行号和统计留在历史验收记录中。
 
 在本机证据目录打开 `source-coverage.html`，可搜索原文件、行号、控件、事件和本站去向。检查包含 35 个 JavaScript 文件、1 段内嵌脚本、4 份 CSS、15 个 Rust 源文件，以及 HTML、模型和压缩数据。索引覆盖 185 个静态元素位置、41 个动态元素和 1 个启动错误提示，172 处事件绑定含第三方事件。按模块列出 1,029 个非 Three.js 函数和回调、119 个 Rust 函数。逐文件解析、按交互流程读代码、浏览器操作和全量回放各自回答不同的问题。没有人工逐行审读第三方库，也没有点遍所有菜单的排列组合。
 
 | 主题 | 处理方式和差异 |
 | --- | --- |
-| 编程语言 | 本站组件、交互、状态、引擎接口和新增测试用 TypeScript / TSX。保留原作者的 JavaScript 播放与动作计算，以及用 Rust 编写并编译为 WASM 的搜索引擎。同步脚本为 Node.js 模块，生成的 JS 由该脚本维护 |
+| 编程语言 | 本站使用 TypeScript / TSX，原站的界面、指法与姿态计算、浏览器引擎适配、测试及构建脚本均已迁至严格 TypeScript。浏览器加载编译产物，Rust 搜索引擎仍使用原 WASM |
 | 布局和语言 | 没有加载原站整页 HTML、独立暗色样式、全局事件和遍历页面改字的脚本。使用本站主题、Glisse 和中英日翻译。底栏信息分到设置与播放器，例子和导出在「文件与示例」。窄屏用共用播放器和列表跳转，未照搬固定底栏、抽屉和全页双指缩放限制 |
 | 练习与收藏 | 原站的浏览器存档不会自动跨域搬过来，需要原站导出 JSON 再在本站导入。默认链接仍打开 CubeRoot。可在文件夹内继续上次 YUBI 练习，同一练习刷新恢复步号。导入的其他候选和上一条的续接信息在本标签页暂存，分享码仅描述所选路径。原站示例会按当前偏好重新搜索 |
 | 编辑和实录 | 键盘移动换手后按 Enter 确认，Esc 取消。双手动作在时间上重叠时标出所属的公式步号。原站没有 PLL Y 实录，这里提供清楚标注的模型替代。没有补造实录 |
@@ -55,17 +57,23 @@
 
 ## 数据与验证边界
 
-- 运行时由 [同步脚本](../../../vendor/sync-yubi.mjs) 从完整原始快照提取。原始文件逐一比对，校验 CFOP 模型、骨架、三套魔方资源以及 298 份动作片段。286 个配置对应 206 个不同动作 ID，含 40 个换手配置和 12 个双手配置。按配置键逐个送入 WASM 调度和原版播放器，检查动作、握姿与转层。在动作开始、中点、结束和路径结束取左右手 2,288 个姿态样本，通过 286/286。详见 `placement-check.json`。
+- [构建脚本](../../../vendor/sync-yubi.mts) 编译 [runtime.ts](../../../vendor/yubi-gui/runtime.ts) 和 [workbench.ts](../../../vendor/yubi-gui/workbench.ts) 及浏览器依赖，网站运行目录共 353 项。独立构建共 369 项。两种输出都已用 `--check` 核对。内存中模拟移除 `ScheduleStage` 导出后，编译拒绝写出文件。
+- 逐一校验 CFOP 模型、骨架、三套魔方资源以及 298 份动作片段。286 个配置对应 206 个不同动作 ID，含 40 个换手配置和 12 个双手配置。按配置键逐个送入 WASM 调度和原版播放器，检查动作、握姿与转层。在动作开始、中点、结束和路径结束取左右手 2,288 个姿态样本，通过 286/286。详见 `placement-check.json`。
 - 案例包括 F2L 41、OLL 57、PLL 21、棱块 440、角块 378、奇偶 21。957 个案例有实录，其中 6 个有两条，共 963 条。PLL E、F、Gc、H、Ja、Nb、Ra、Ua、Ub 的案例公式和实录文字不同，按 ID 关联并保留各自原文。PLL Y 无本人实录，原版禁止在实录模式选用，本页明确提供模型入口。
 - 963 条实录逐条校验路径、起手和分享码。逐步比较动画转层片段与公式记号对全部 26 个块的位置和旋转结果，9,803 步未发现不符。含起手准备在内共 267 次换手，在起止与每步、每次换手中点检查双手 23,992 个姿态的数值与四元数。实录实际用了 151 种配置，其余由上一项单独覆盖。详见 `motion-check.json`。抽样不能证明每帧没有穿模，也未测 MANO 对原版 286 个配置的逐一拟合。
 - 实际导出的 MP4 为 H.264，960 × 720，101 帧，时长约 3.409 秒。输入成绩 3.45 秒，实录制相差约 0.041 秒。编码格式与计时受浏览器影响。未在其他设备验证视频或剪贴板权限。
-- 2026-12-16 本地手动运行指法测试 4 组 22 项（25 秒）、上游 13 项（2.3 秒）、URL 状态 8 项（3.4 秒）均通过。指法相关 30 个 TS 文件无诊断。全客户端类型检查另有计时器测试 `tests/timer-video-file-handoff.test.ts` 的模拟对象缺少 `thumbnails`。文档全库检查另有 145 个既有路径缺失，均未涉及本次文档。下列命令按仓库根目录运行，MANO 路径指向本地测试数据。最后一条为本机证据脚本，约 3.5 秒，若旁边有原仓库还会比较全部文件。
+- 转换前后的 JavaScript 在同样的模型和动作上比较。286 个配置加 963 条实录，共 1,249 条完整调度结果与 26,280 个左右手姿态样本逐项相同。截图 74–79、87–88 覆盖本站中英日界面、时间轴、插入换手、两种模型、图鉴和原报错链接。80–86、89–90 是从 TypeScript 构建的原站独立界面，核对了语言切换、设置、图鉴、右键菜单、实录、保存及两段复盘。单步和整段播放完成后，独立版按钮都已恢复为播放图标。结果和文件映射见 `ts-parity.json`。
+- 2026-12-16 本机手动执行，YUBI 严格类型检查、上游 13 项（1.7 秒）、本站指法 4 组 22 项（19 秒）通过。之前的 URL 状态回归 8 项通过（3.4 秒）。全客户端类型检查仍有一项计时器测试 `tests/timer-video-file-handoff.test.ts:26` 的模拟对象缺少 `thumbnails`，不在本次改动范围。上次文档全库检查另有 145 个既有路径缺失。本次按范围核对文档链接。
+- 下列命令从仓库根目录执行。MANO 使用本机测试数据，最后一条依赖本机证据目录，会从合入提交读取原始浏览器脚本。截图和审计产物不随网站发布。
 
 ```sh
+node vendor/sync-yubi.mts --check
+node vendor/sync-yubi.mts --standalone
+node vendor/sync-yubi.mts --standalone --check
+node --test --test-concurrency=1 vendor/yubi-gui/test/*.test.ts
 (cd core/packages/client && SIM_MANO_DIR="$PWD/../../../.tmp/scratch/sim-hand/mano" pnpm exec vitest run tests/fingertrick*.test.ts)
 (cd core/packages/client && pnpm exec vitest run tests/url-state-no-raw-history.test.ts)
-node --test --test-concurrency=1 vendor/yubi-gui/test/*.test.mjs
-node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON .local-data/yubi-audit/2026-12-16/check-runtime.mjs
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON .local-data/yubi-audit/2026-12-16/ts-parity.mts
 ```
 
 ## 两种搜索如何选出第一名
@@ -85,10 +93,10 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON .local-data/yubi-audit/2026-
 | YUBI CFOP | 左食指 | 右拇指 |
 | YUBI BLD | 左食指 | 左食指 |
 
-两边都优先较低的代价，分值口径不同，不能横比，也不能当成秒数、准确率或动画质量。案例数和实录数并非训练集规模。依据为 [CubeRoot 规则](../../../core/packages/client/app/%5Blang%5D/sim/fingertricks/search.ts)、[候选生成](../../../vendor/yubi-gui/engine-src/src/candidate.rs)、[模型计算](../../../vendor/yubi-gui/engine-src/src/model.rs)、[路径重排](../../../vendor/yubi-gui/engine-src/src/api.rs)与[偏好切换](../../../vendor/yubi-gui/engine/preference.js)。
+两边都优先较低的代价，分值口径不同，不能横比，也不能当成秒数、准确率或动画质量。案例数和实录数并非训练集规模。依据为 [CubeRoot 规则](../../../core/packages/client/app/%5Blang%5D/sim/fingertricks/search.ts)、[候选生成](../../../vendor/yubi-gui/engine-src/src/candidate.rs)、[模型计算](../../../vendor/yubi-gui/engine-src/src/model.rs)、[路径重排](../../../vendor/yubi-gui/engine-src/src/api.rs)与[偏好切换](../../../vendor/yubi-gui/engine/preference.ts)。
 
 ## 保留的后续方案
 
 2026-12-15 曾讨论将 YUBI 路径交给本站手模。按当前决定暂缓两套搜索和手模的合并，保留旧链接与各自的编辑语义。以后若恢复，应明确传递配置键、双手起落、转层方向、发力手指、支撑和回位，避免[本站回放](../../../core/packages/client/app/%5Blang%5D/sim/fingertricks/sequence.ts)按公式重新选指。先用上述两种 `R` 验证落手，再覆盖镜像、连续拨动、宽转、中层、整体转动和连续换手。不能精确还原时列出步号和原因，保留原方案与实录。只有逐项验证接触、碰撞和编辑重算后再考虑统一入口。
 
-相关资料有[统一指法记号](fingertrick-notation.md)、[手模动作规范](../../../core/packages/client/app/%5Blang%5D/sim/engine/hands/FINGERTRICKS.md)、[工作区](../../../core/packages/client/app/%5Blang%5D/sim/fingertricks/Workspace.tsx)、[适配层](../../../core/packages/client/app/%5Blang%5D/sim/fingertricks/yubi-engine.ts)、[回归用例](../../../core/packages/client/tests/fingertrick_yubi_workbench.test.ts)、[原引擎接口](../../../vendor/yubi-gui/ENGINE_API.md)和[原站交互](../../../vendor/yubi-gui/app.js)。
+相关资料有[统一指法记号](fingertrick-notation.md)、[手模动作规范](../../../core/packages/client/app/%5Blang%5D/sim/engine/hands/FINGERTRICKS.md)、[工作区](../../../core/packages/client/app/%5Blang%5D/sim/fingertricks/Workspace.tsx)、[适配层](../../../core/packages/client/app/%5Blang%5D/sim/fingertricks/yubi-engine.ts)、[回归用例](../../../core/packages/client/tests/fingertrick_yubi_workbench.test.ts)、[原引擎接口](../../../vendor/yubi-gui/ENGINE_API.md)和[原站交互](../../../vendor/yubi-gui/app.ts)。

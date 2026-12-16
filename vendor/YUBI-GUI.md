@@ -1,38 +1,41 @@
 # YUBI GUI in CubeRoot
 
 [Masato Fujiwara (ms3bf)](https://github.com/ms3bf) created [YUBI GUI](https://github.com/ms3bf/yubi-gui).
-The source snapshot in [yubi-gui](./yubi-gui) is the complete tree at
+CubeRoot imported the full tree at
 [fa88b5cea35965212f2115658e3fb3b9014fbe90](https://github.com/ms3bf/yubi-gui/commit/fa88b5cea35965212f2115658e3fb3b9014fbe90).
-Keep its [MIT license](./yubi-gui/LICENSE) and [third-party notices](./yubi-gui/THIRD_PARTY_NOTICES.md).
+The local merge `28c1d354b4` keeps that commit as its second parent, with all ten original commits.
+Use `git show 28c1d354b4:vendor/yubi-gui/app.js` to inspect the original JavaScript.
+Keep the [MIT license](./yubi-gui/LICENSE) and [third-party notices](./yubi-gui/THIRD_PARTY_NOTICES.md).
 
-The original ten commits are preserved under the local Git ref
-`refs/remotes/yubi-gui/main`. A directory copy alone does not attach them
-to the site's branch. When recording the integration, keep the pinned
-commit as a second parent of the import merge. Keep the CubeRoot tree,
-including the scoped vendor directory, as the merge result. Preserve the
-author, dates and IDs of the upstream commits. Do not squash that merge.
+## TypeScript source and build
 
-## Runtime
+Edit [yubi-gui](./yubi-gui) and the [sync script](./sync-yubi.mts). Use the repository's
+Node version and the TypeScript and Three.js types already installed for `core/packages/client`.
+Run these commands from the repository root.
 
-Run `node vendor/sync-yubi.mjs` from the repository root after changing the
-source snapshot. The script copies runtime dependencies to
-`core/packages/client/public/yubi-gui`, scopes the original asset paths and
-resolves the viewer's Three.js imports. Check for obsolete generated files
-when updating releases. The client serves only the runtime, media and notices.
-Model inference runs locally. Clip and model integrity checks remain enabled.
+```sh
+node vendor/sync-yubi.mts
+node vendor/sync-yubi.mts --check
+```
 
-The generator also extracts the non-UI functions for scheduling, notation,
-reconstruction, sharing, saved data, cases and the action atlas from the
-pinned scripts. It checks the boundaries of each extracted section. When
-upgrading, review these sections against the new UI and exercise the real
-WASM tests. Keep feature changes in the CubeRoot adapter. The original HTML
-and its document-level listeners are never mounted by the site.
+The first command checks types, compiles the browser modules in memory, then updates changed
+files under `core/packages/client/public/yubi-gui`. The second checks the same outputs without
+writing. Both report stale files for review. The build checks the exports expected by the
+CubeRoot workspace. The original engine and model integrity checks still run in the browser.
+
+[Runtime](./yubi-gui/runtime.ts) and [workbench](./yubi-gui/workbench.ts) share the original
+player, timing, notation, reconstruction, storage, sharing, case and atlas logic with the
+standalone UI. The site loads the compiled JS modules by URL. It does not load the original
+HTML or its document-level listeners. To inspect that UI separately, run
+`node vendor/sync-yubi.mts --standalone` and serve `.tmp/scratch/yubi-gui-standalone/`
+as the document root. Add `--check` to verify an existing standalone build.
+
+All 31 authored scripts, including the original tests, and the inline startup script are now
+TypeScript. The three bundled Three.js files and the wasm-bindgen loader remain JavaScript.
+Regenerate the loader together with its Rust/WASM binary. Keep the browser-facing filenames,
+model weights, clips and media intact when updating the sources.
 
 ## Integration
-
-New UI components, state, playback and model adapters are written in TypeScript
-and TSX. The source snapshot keeps the author’s JavaScript and Rust. The
-Node.js sync script generates browser modules from this pinned version.
 
 The [React workspace](../core/packages/client/app/%5Blang%5D/sim/fingertricks/Workspace.tsx)
 has one header, file and settings dialogs, a case library, an atlas and
@@ -64,7 +67,7 @@ from the folder or saved items here. Keep the local backup until verified.
 From `core/packages/client`, run
 `pnpm exec vitest run tests/fingertrick_yubi.test.ts tests/fingertrick_yubi_workbench.test.ts`.
 From the repository root run
-`node --test --test-concurrency=1 vendor/yubi-gui/test/*.test.mjs`.
+`node --test --test-concurrency=1 vendor/yubi-gui/test/*.test.ts`.
 These cover the original engines, exact paths for all 963 recordings, 286
 placements, legal colors, edits and reconstruction. Use the
 [acceptance tracker](../docs/product/cubing/fingertricks-yubi-tracker.md)

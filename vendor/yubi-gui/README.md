@@ -3,7 +3,7 @@
 ルービックキューブの手順を入力すると、手・指・ホールドの指遣いを探索し、3D の手のアニメーションとチャートで見せる Web アプリです。
 
 - 公開版: https://yubi-gui.vercel.app
-- このリポジトリのルートから静的ファイルを配信できます。
+- CubeRoot 版では、藤原正人（ms3bf）による原版の画面と再生処理を TypeScript に移植しています。[統合手順](../YUBI-GUI.md)も参照してください。
 
 ## 指遣いの選好
 
@@ -25,10 +25,12 @@
 
 ## 手元で動かす
 
-任意の静的ファイルサーバで、このフォルダをルートにして配信してください。
+CubeRoot のルートで、指定の Node.js とクライアントの依存関係を準備してから実行します。単体版の出力先を静的ファイルサーバのルートにします。
 
 ```sh
-python -m http.server 8000
+node vendor/sync-yubi.mts --standalone
+cd .tmp/scratch/yubi-gui-standalone
+python3 -m http.server 8000 --bind 127.0.0.1
 # → http://localhost:8000/
 ```
 
@@ -42,7 +44,7 @@ python -m http.server 8000
 - `assets/natural_motion.bin.gz` は292配置と連続デモの手首・関節の曲線です。左右共通の曲線をまとめ、前の2点から予測した値との差を保存します。再生時に使う動作だけを展開します。探索で決まった手順と回転順を保ち、隣の動作へ補間します。指腹とキューブの接触は近似です。
 - `assets/hand_model.bin.gz` は頂点座標・UV・インデックスを差分で保存し、`product/dist/skeleton.json` のSHA-256を保持しています。骨格を変更する場合は両ファイルを合わせて更新してください。UVを変更する場合はモデルと `assets/hand_skin.webp` を一緒に更新し、読み込みURLの版も進めてください。
 
-Node.js 22.7以降で `node --test test/hand.test.mjs` を実行すると、データの整合性、圧縮サイズ、表面の閉じ方、爪と肌の区別、左右のM2などを確認できます。
+CubeRoot のルートで `node --test vendor/yubi-gui/test/hand.test.ts` を実行すると、データの整合性、圧縮サイズ、表面の閉じ方、爪と肌の区別、左右のM2などを確認できます。
 
 ## 以前の版を使う
 
