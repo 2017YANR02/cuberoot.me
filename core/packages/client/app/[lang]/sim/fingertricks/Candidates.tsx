@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { Check, LockKeyhole } from '@app-foundation/icons/lucide';
 import BoolToggle from '@/components/BoolToggle';
-import { useT } from '@/hooks/useT';
+import { useFingerT as useT } from './finger-locale';
 import { events, eventPosition } from './events';
 import { grips } from '../grips/catalog';
 import { colorSide, label, gripLabel, strokeInfo, face, regripCode, strokeCode } from './labels';
@@ -24,7 +24,7 @@ export const Candidates = memo(function Candidates({ yubi, activeSide, plans, se
     <div className="ft-compare">
       <BoolToggle value={highlight} onChange={toggle} label={t('突出与首选的差异', 'Highlight differences')}/>
       <span title={t('相对首选，按换手、转腕和手指恢复估算，不代表实测用时', 'Relative to the top pick. Estimated from regrips, wrist rotation and finger recovery.')}>
-        {t(`${plans.length} 套 估算代价 ↓`, `${plans.length} plan${plans.length === 1 ? '' : 's'} Est. cost ↓`)}
+        {t(`${plans.length} 套 估算代价 ↓`, `${plans.length} plan${plans.length === 1 ? '' : 's'} Est. cost ↓`, `候補 ${plans.length} 件 推定コスト ↓`)}
       </span>
     </div>
     <div className="ft-results" ref={list}>
@@ -32,12 +32,12 @@ export const Candidates = memo(function Candidates({ yubi, activeSide, plans, se
         const selectedPlan = selected === n;
         const changes = plan.steps.filter((s, i) => s.code !== first.steps[i].code).length;
         const { start: { L, R } } = plan;
-        const title = t(`方案 ${n + 1}`, `Plan ${n + 1}`);
+        const title = t(`方案 ${n + 1}`, `Plan ${n + 1}`, `候補 ${n + 1}`);
         return <article key={n} data-chosen={selectedPlan || undefined}>
           <button data-ft-button className="ft-rank" aria-pressed={selectedPlan} aria-label={title} onClick={() => choose(n)}>
             <b>{n + 1}</b>
-            <strong>{n === 0 ? t('首选', 'Top pick') : t(`${changes} 步不同`, `${changes} different`)}</strong>
-            <span>{t(`${plan.changes} 次换手`, `${plan.changes} regrip${plan.changes === 1 ? '' : 's'}`)}&ensp;{t(`${plan.pauses} 次停顿`, `${plan.pauses} pause${plan.pauses === 1 ? '' : 's'}`)}</span>
+            <strong>{n === 0 ? t('首选', 'Top pick') : t(`${changes} 步不同`, `${changes} different`, `${changes}手が異なる`)}</strong>
+            <span>{t(`${plan.changes} 次换手`, `${plan.changes} regrip${plan.changes === 1 ? '' : 's'}`, `持ち替え ${plan.changes}回`)}&ensp;{t(`${plan.pauses} 次停顿`, `${plan.pauses} pause${plan.pauses === 1 ? '' : 's'}`, `止まり ${plan.pauses}回`)}</span>
             {selectedPlan && <Check size={15}/>}
             <output>{!n ? t('基准', 'Base') : plan.score === first.score ? t('持平', 'Tie')
               : '+' + ((plan.score / first.score - 1) * 100).toFixed(1) + '%'}</output>

@@ -5,7 +5,7 @@ import { useBackViewMotion, resolveBackViewOptions } from '@/components/Playback
 import { mountSimWorld } from '@/components/sim-embed/mountSimWorld';
 import { attachEmbeddedSimInteraction } from '@/components/sim-embed/attachEmbeddedSimInteraction';
 import { useMembership } from '@/hooks/useMembership';
-import { useT } from '@/hooks/useT';
+import { useFingerT as useT } from './finger-locale';
 import { simSpeedToTps } from '@/lib/sim_timing';
 import { SimAnimationPanel, SimBackViewButton, SimFullscreenButton, SimPlaybackControls, layoutSimOverlay, swapSimView } from '../SimAnimationPanel';
 import { applySettings, DEFAULT_SETTINGS, loadSettings, resetWorldView, Toggle, withCustomLogoAccess, type SimSettings } from '../SettingDrawer';

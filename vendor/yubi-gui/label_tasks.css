@@ -1,0 +1,16 @@
+/* ケース一覧は右パネルの中に行形式で出す。行の見た目は style.css の .row を共有する。 */
+#label-workspace{min-width:0}
+#label-workspace .label-list{display:block;min-width:0}
+#label-workspace .label-list .row .nm{font-size:11.5px}
+#label-workspace .label-list .row[disabled]{opacity:.5;cursor:default}
+#label-workspace .saved-empty{padding:18px 12px;font-size:11px}
+#pfilter-label .massan-option{flex-basis:100%;min-height:30px;color:var(--fg);font-size:12px;cursor:pointer;gap:7px}
+.massan-option input{margin:0}
+#massan-note,#label-status:has(.massan-profile){font-size:12px;color:var(--fg2);line-height:1.6;text-wrap:pretty}
+#massan-note .massan-profile,.massan-profile{color:#a2d2ff;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
+#massan-note .massan-profile:is(:hover,:focus-visible),.massan-profile:is(:hover,:focus-visible){color:#d6ebff}
+#pfilter-label .massan-option:has(:checked){color:#a2d2ff}
+.label-list .massan-tag{white-space:nowrap;font-size:10px;padding:2px 5px;border-radius:4px;color:#a2d2ff;background:#243447}
+.label-list .row:disabled .massan-tag{background:var(--line);color:var(--fg)}
+#massan-badge{position:absolute;top:16px;left:82px;padding:4px 8px;border-radius:5px;background:#203549ed;color:#bbdcff;font-size:12px;font-weight:600;line-height:1.25}
+@media(max-width:700px){#massan-badge{left:58px;top:10px;font-size:11px}}

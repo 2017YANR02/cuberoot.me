@@ -1,5 +1,12 @@
 [
   {
+    "name": "YUBI GUI / Masato Fujiwara (ms3bf)",
+    "url": "https://github.com/ms3bf/yubi-gui",
+    "zh": "指法搜索使用藤原正人开发的 YUBI GUI 搜索引擎、CFOP 与 BLD 模型、手部动作库和三维播放器，采用 MIT 许可。",
+    "en": "Finger Tricks uses Masato Fujiwara's YUBI GUI engine, CFOP and BLD models, hand motion library and 3D player under the MIT license.",
+    "section": "practice"
+  },
+  {
     "name": "Mellow Grid / YuSaZh",
     "url": "https://github.com/YuSaZh/mellow-grid",
     "zh": "讲师主页自由网格移植了 Mellow Grid 的卡片吸附、碰撞避让与紧凑排列算法，采用 MIT 许可。",
