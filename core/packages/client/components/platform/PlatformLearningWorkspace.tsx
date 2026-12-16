@@ -17,7 +17,7 @@ import { PLATFORM_INSTRUCTOR_PAGE_SIZES, platformCourseLessonHref } from '@/lib/
 import { courseCatalogDetails, courseSummary } from '@/lib/platform-course-catalog';
 import { PlatformCourseCover } from './PlatformCourseCatalog';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
-import { Award, Check, ChevronRight, Clock3, LockKeyhole, Medal, NotebookPen, Trash2 } from '@app-foundation/icons/lucide';
+import { Award, BookOpen, CalendarCheck, Check, ChevronRight, Clock3, LockKeyhole, Medal, NotebookPen, Trash2 } from '@app-foundation/icons/lucide';
 import { PlatformEmptyView, PlatformState } from './PlatformState';
 import { InstructorOverview, InstructorEarnings } from './PlatformInstructorStudio';
 import './platform-learning.css';
@@ -29,7 +29,13 @@ const localized=(row:Row,key:string,english:boolean)=>text(row[`${key}${english?
 export { isPlatformLearningWorkspace } from '@/lib/platform-routes';
 
 export function PlatformLearningWorkspace({definition}:{definition:PlatformRouteDefinition;params?:Record<string,string>;entity?:PlatformEntity;entities?:PlatformEntity[]}){
-  const t=useT();const english=t('zh','en')==='en';const owner=useAuthUser()?.uid;const [loaded,setLoaded]=useState<{owner: number|undefined; data:Row}|null>(null);const data=loaded&&loaded.owner===owner?loaded.data:null;const [error,setError]=useState('');const [revision,setRevision]=useState(0);const [busy,setBusy]=useState(false);
+  const t = useT();
+  const english = t('zh', 'en') === 'en';
+  const owner = useAuthUser()?.uid;
+  const [loaded, setLoaded] = useState<{ owner: number | undefined; requestPath: string; data: Row } | null>(null);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [busy, setBusy] = useState(false);
   const id=definition.id;
   const pageSizeOptions=id.startsWith('instructor')?PLATFORM_INSTRUCTOR_PAGE_SIZES:[12,30,60];
   const defaultSize=pageSizeOptions[0];
@@ -41,6 +47,7 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
   const pageQuery=`?page=${Math.max(1,page)}&pageSize=${size}`;
   const accountCourses=['account-courses','progress','account-progress'].includes(id);
   const requestPath=accountCourses?`/me/courses${pageQuery}&v=4`:id==='leaderboard'?`/leaderboard${pageQuery}&metric=${metric}&period=${period}&v=3`:id==='account-notes'?`/me/notes${pageQuery}`:id==='account-badges'?'/me/badges':id==='instructor-students'?`/instructor/students${pageQuery}&v=2`:`/instructor/dashboard?view=${id==='instructor'?'overview':'earnings'}&v=2`;
+  const data = loaded && loaded.owner === owner && loaded.requestPath === requestPath ? loaded.data : null;
   const reload=()=>setRevision(value=>value+1);
   useEffect(()=>{const abort=new AbortController();setLoaded(null);setError('');void(async()=>{
     let result:Row;
@@ -62,13 +69,20 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
       if(courses.status==='fulfilled'&&Array.isArray(courses.value?.courses))result={...result,recentCourses:rows(courses.value.courses).filter(course=>course.status!=='archived').slice(0,4).map(course=>({...course,publishedLessons:Array.isArray(course.lessons)?rows(course.lessons).filter(lesson=>lesson.status==='published').length:undefined}))};
       if(payouts.status==='fulfilled'&&payouts.value?.availableMinor!=null)result={...result,availableMinor:payouts.value.availableMinor,availableCurrency:'CNY'};
     }
-    if(!abort.signal.aborted)setLoaded({owner,data:result});
+    if(!abort.signal.aborted)setLoaded({owner,requestPath,data:result});
   })().catch(reason=>{if(!abort.signal.aborted)setError(String(reason.message??reason));});return()=>abort.abort();},[id,revision,requestPath,accountCourses,owner]);
   const mutate=async(path:string,payload:Row,method='POST')=>{setBusy(true);setError('');try{const result=await platformLearningRequest<Row>(path,payload,method);reload();return result;}catch(reason){setError(String(reason));return null;}finally{setBusy(false);}};
-  if(!data)return error?<PlatformState kind="error" message={error} onRetry={reload}/>:id.startsWith('instructor')?<ContentSkeleton variant={id==='instructor-students'?'list':'cards'} rows={id==='instructor'?4:3} label={t('正在加载讲师数据…','Loading instructor data…')}/>:<PlatformState kind="loading"/>;
-  const items=rows(data.items);
-  const showPager = id === 'instructor-students' || page > 1 || Number(data.total) > size || (data.total == null && items.length === size);
-  const pager = showPager && <Paginator page={Math.max(1,page)} totalPages={Math.max(1,Math.ceil(Number(data.total??items.length)/size))} size={size} pageSizeOptions={pageSizeOptions} isZh={!english} className="platform-pagination" onPageChange={value=>void setPage(value)} onSizeChange={value=>{void setSize(value);void setPage(1);}}/>;
+  const items = rows(data?.items);
+  const learningList = accountCourses || id === 'account-notes' || id === 'leaderboard';
+  const beyondLastPage = learningList && data !== null && page > 1 && !items.length;
+  // Empty pages have no row to carry the total, including after deleting the last note on a page.
+  useEffect(() => { if (beyondLastPage) void setPage(1); }, [beyondLastPage, setPage]);
+  const showPager = data && !beyondLastPage && (id === 'instructor-students' || page > 1 ||
+    (learningList && size !== defaultSize) || Number(data.total) > size || (data.total == null && items.length === size));
+  const pager = showPager && <Paginator page={Math.max(1, page)} totalPages={Math.max(1, Math.ceil(Number(data.total ?? items.length) / size))}
+    size={size} pageSizeOptions={pageSizeOptions} isZh={!english} className="platform-pagination" onPageChange={value => void setPage(value)}
+    onSizeChange={value => { void setSize(value); void setPage(1); }} />;
+  const failure = error && <PlatformState kind="error" message={error} onRetry={reload} />;
   if (id === 'leaderboard') {
     const unit = metric === 'points' ? t('积分', 'Points') : t('已完成课时', 'Lessons completed');
     return <div className="platform-learning-workspace platform-rankings">
@@ -80,7 +94,7 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
           items={[{ value: 'week', label: t('近七天', '7 days') }, { value: 'month', label: t('近三十天', '30 days') }, { value: 'all', label: t('全部时间', 'All time') }]}
           onChange={value => { void setPeriod(value); void setPage(1); }} />
       </div>
-      {items.length > 0 ? <table className="platform-ranking-table">
+      {!data || beyondLastPage ? failure || <ContentSkeleton variant="table" columns={3} rows={8} /> : items.length > 0 ? <table className="platform-ranking-table">
         <thead><tr><th scope="col">{t('名次', 'Rank')}</th><th scope="col">{t('学员', 'Learner')}</th><th scope="col">{unit}</th></tr></thead>
         <tbody>{items.map(item => <tr key={String(item.id)}>
           <td>{Number(item.rank)}</td><th scope="row">{text(item.title)}</th><td>{String(item.value ?? '')}</td>
@@ -90,13 +104,17 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
       {pager}
     </div>;
   }
+  if (!data || beyondLastPage) return failure || (id.startsWith('instructor')
+    ? <ContentSkeleton variant={id === 'instructor-students' ? 'list' : 'cards'} rows={id === 'instructor' ? 4 : 3}
+        label={t('正在加载讲师数据…', 'Loading instructor data…')} />
+    : <ContentSkeleton variant={id === 'account-badges' ? 'cards' : 'list'} rows={6} />);
   if (accountCourses) {
     const showProgress = id !== 'account-courses';
     const checkin = data.checkins as Row | null;
     const certificates = rows(data.certificates);
     const checkinBar = checkin && <section className="platform-study-checkin">
-      <div>
-        <h2>{t('学习打卡', 'Study check-in')}</h2>
+      <div className="platform-checkin-summary">
+        <h2><CalendarCheck size={19} aria-hidden />{t('学习打卡', 'Study check-in')}</h2>
         <p>
           <span>{t(`连续 ${checkin.current} 天`, `Streak ${checkin.current}d`)}</span>
           <span>{t(`最长 ${checkin.longest} 天`, `Best ${checkin.longest}d`)}</span>
@@ -108,14 +126,15 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
           onClick={() => void mutate('/me/checkins', { timezone: checkin.timezone, localDate: checkin.today })}>
           {checkin.checkedToday ? t('今日已签到', 'Checked in today') : t('今日签到 +5', 'Check in today +5')}
         </button>
-        <AppLink className="platform-text-button" href="/platform/account/badges">{t('我的徽章', 'My badges')}</AppLink>
+        <AppLink className="platform-text-button" href="/platform/account/badges" prefetch={false}><Award size={16} aria-hidden />{t('我的徽章', 'My badges')}</AppLink>
       </div>
     </section>;
     return <div className="platform-learning-workspace platform-personal-learning">
       {error && <p role="alert">{error}</p>}
-      {showProgress && checkinBar}
-      {!items.length ? <div className="platform-domain-stack">
-        <p>{t('还没有加入课程。', 'You haven’t enrolled in any courses yet.')}</p>
+      {checkinBar}
+      {!items.length ? <div className="platform-courses-empty">
+        <BookOpen size={32} aria-hidden />
+        <h2>{t('还没有加入课程。', 'You haven’t enrolled in any courses yet.')}</h2>
         <div className="platform-write-actions">
           <AppLink className="platform-button platform-button-primary" href="/platform/courses">{t('浏览课程', 'Browse courses')}</AppLink>
           <AppLink className="platform-button" href="/platform/account/invites">{t('兑换课程', 'Redeem course')}</AppLink>
@@ -144,10 +163,10 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
             : bps > 0 ? t('继续学习', 'Continue learning') : t('开始学习', 'Start learning');
           const progressLabel = bps > 0 && !percent ? t('平均课时进度不足 1%', 'Average lesson progress under 1%')
             : t(`平均课时进度 ${percent}%`, `Average lesson progress ${percent}%`);
-          return <article key={courseId} className="platform-my-course">
+          const overview = <>
             {!showProgress && <PlatformCourseCover {...courseCatalogDetails({ id: courseId, title, data: course })} sizes="(max-width: 600px) 108px, 156px" />}
             <div className="platform-my-course-info">
-              <h2>{unavailable ? title : <AppLink href={href} prefetch={false}>{title}</AppLink>}</h2>
+              <h2>{title}</h2>
               <p>
                 {status && <span>{status}</span>}
                 {total > 0 && <span>{t(`已完成 ${complete} / ${total} 节`, `${complete} of ${total} lessons completed`)}</span>}
@@ -155,10 +174,14 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
               </p>
               {showProgress && total > 0 && <progress max={10000} value={bps} aria-label={progressLabel} />}
             </div>
+          </>;
+          return <article key={courseId} className="platform-my-course">
+            {unavailable ? <div className="platform-my-course-overview">{overview}</div>
+              : <AppLink className="platform-my-course-overview" href={href} prefetch={false}>{overview}</AppLink>}
             <div className="platform-my-course-actions">
-              {!unavailable && <AppLink className={`platform-button${lessonId ? ' platform-button-primary' : ''}`}
+              {!unavailable && <AppLink className="platform-text-button platform-course-open"
                 href={lessonId ? platformCourseLessonHref(courseId, lessonId) : href}
-                aria-label={`${action} ${title}`} prefetch={false}>{action}</AppLink>}
+                aria-label={`${action} ${title}`} prefetch={false}>{action}<ChevronRight size={15} aria-hidden /></AppLink>}
               {certificate?.verificationCode
                 ? <AppLink className="platform-button" href={`/platform/cert/${certificate.verificationCode}`} prefetch={false}>{t('查看结课证书', 'View certificate')}</AppLink>
                 : active && !partial && finished && Array.isArray(data.certificates) && !certificate &&
@@ -169,7 +192,6 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
           </article>;
         })}
       </div>}
-      {!showProgress && checkinBar}
       {(!checkin || !Array.isArray(data.certificates)) && <div className="platform-personal-retry" role="status">
         {!checkin && <span>{t('签到暂时无法加载。', 'Check-in unavailable.')}</span>}
         {!Array.isArray(data.certificates) && <span>{t('证书暂时无法加载。', 'Certificates unavailable.')}</span>}
@@ -189,9 +211,10 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
     return <div className="platform-learning-workspace platform-notebook">
       {error && <p role="alert">{error}</p>}
       {[...groups].map(([courseId, notes]) => <section key={courseId}>
-        <h2><AppLink href={`/platform/courses/${encodeURIComponent(courseId)}`} prefetch={false}>
+        <h2>{courseId ? <AppLink href={`/platform/courses/${encodeURIComponent(courseId)}`} prefetch={false}>
           {platformDisplayText(localized(notes[0] as unknown as Row, 'courseTitle', english)) || t('课程', 'Course')}
-        </AppLink></h2>
+          <ChevronRight size={16} aria-hidden />
+        </AppLink> : t('课堂笔记', 'Class notes')}</h2>
         {notes.map(note => {
           const href = note.lessonId && courseId ? platformCourseLessonHref(courseId, note.lessonId)
             + (note.positionSeconds == null ? '' : `?t=${note.positionSeconds}`) : null;
@@ -199,15 +222,17 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
           return <article key={note.id}>
             <div className="platform-note-meta">
               <h3>{platformDisplayText(note.title || t('课堂笔记', 'Class notes'))}</h3>
-              {href && <AppLink href={href} prefetch={false}>
-                {timed ? <><Clock3 size={15} aria-hidden /><span>{learningTime(note.positionSeconds ?? 0)}</span><span>{t('回到视频', 'Return to video')}</span></>
-                  : <><NotebookPen size={15} aria-hidden />{t('回到课堂', 'Open lesson')}</>}
-              </AppLink>}
+              {note.updatedAt && Number.isFinite(Date.parse(note.updatedAt)) &&
+                <time dateTime={note.updatedAt}>{toLocalIsoDate(new Date(note.updatedAt))}</time>}
             </div>
             <div className="platform-prose">{renderArticleMarkdown(note.body)}</div>
             <div className="platform-note-actions">
+              {href && <AppLink className="platform-text-button platform-note-open" href={href} prefetch={false}>
+                {timed ? <><Clock3 size={15} aria-hidden /><span>{learningTime(note.positionSeconds ?? 0)}</span><span>{t('回到视频', 'Open video')}</span></>
+                  : <><NotebookPen size={15} aria-hidden />{t('回到课堂', 'Open lesson')}</>}
+              </AppLink>}
               {href && <AppLink className="platform-text-button" href={`${href}#edit-note-${encodeURIComponent(note.id)}`} prefetch={false}>
-                <NotebookPen size={15} aria-hidden />{t('在课堂编辑', 'Edit in classroom')}
+                <NotebookPen size={15} aria-hidden />{t('在课堂编辑', 'Edit in class')}
               </AppLink>}
               <button type="button" className="platform-text-button platform-note-delete" disabled={busy} onClick={() => {
                 if (window.confirm(t('删除这条笔记？', 'Delete this note?'))) void mutate(`/me/notes/${encodeURIComponent(note.id)}`, {}, 'DELETE');
@@ -216,7 +241,7 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
           </article>;
         })}
       </section>)}
-      {!items.length && <PlatformEmptyView id={id} filtered={page > 1} />}
+      {!items.length && <PlatformEmptyView id={id} />}
       {pager}
     </div>;
   }
@@ -233,7 +258,7 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
       <div className="platform-badges-overview">
         <h2>{t('已解锁', 'Unlocked')} <strong>{unlocked}</strong> / {items.length}</h2>
         <button className="platform-button" type="button" disabled={busy} onClick={() => void mutate('/me/badges/refresh', {})}>
-          {t('检查新成就', 'Check for new achievements')}
+          {busy ? t('检查中…', 'Checking…') : t('检查新成就', 'Check for new achievements')}
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
@@ -253,7 +278,7 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
                 <span>+{Number(item.pointReward)} {t('积分', 'pts')}</span>
               </small>
               {earned ? <time>{toLocalIsoDate(new Date(String(item.awardedAt)))}</time> :
-                <div className="platform-badge-progress">{progress > 0 && <progress aria-label={title} value={progress} max={threshold} />}
+                <div className="platform-badge-progress"><progress aria-label={title} value={progress} max={threshold} />
                   <span>{progress}/{threshold}</span></div>}
             </div>
           </article>;

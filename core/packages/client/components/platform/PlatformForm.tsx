@@ -1,7 +1,7 @@
 'use client';
 
 import MoreToggle from '@/components/MoreToggle';
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type SetStateAction } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ComponentProps, type FormEvent, type ReactNode, type SetStateAction } from 'react';
 import { ArrowRight, Star } from '@app-foundation/icons/lucide';
 import { normalizePlatformLessonVideoChapters, platformCoursePresentationKey } from '@cuberoot/shared/platform';
 import BoolToggle from '@/components/BoolToggle';
@@ -327,7 +327,7 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
     return next;
   });
 
-  const renderStructuredField = (key: string, label: string, courseCopy?: { title: ReactNode; summary: ReactNode; creating: boolean }) =>
+  const renderStructuredField = (key: string, label: string, courseCopy?: ComponentProps<typeof PlatformStructuredField>['courseCopy']) =>
     <PlatformStructuredField key={`${resourceId ?? entity?.id ?? ''}:${key}`} fieldKey={key} label={label} routeId={definition.id}
       value={String(values[key] ?? '')} courseCopy={courseCopy}
       onChange={next => setValues(current => ({ ...current, [key]: next }))}
@@ -335,6 +335,7 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
 
   const renderCourseBasics = () => renderStructuredField('presentation', t('课程资料', 'Course details'), {
     creating: courseCreate,
+    titleText: String(values[preferredTitleKey] ?? ''),
     title: <label className="platform-create-title">
       <span>{t('课程名称', 'Course name')}</span>
       <input ref={courseTitle} className="platform-field-control" name={preferredTitleKey} maxLength={240}

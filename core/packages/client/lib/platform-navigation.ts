@@ -9,15 +9,21 @@ export const PLATFORM_SECTION_NAV: Record<PlatformPrimary, readonly NavItem[]> =
   discover: [],
   events: [],
   courses: [],
-  community: [item('community-feed', '/platform/community/feed', '动态', 'Feed'), item('community', '/platform/community', '版块', 'Boards'), item('leaderboard', '/platform/leaderboard', '学习榜', 'Learning leaderboard')],
+  community: [
+    item('community-feed', '/platform/community/feed', '动态', 'Feed'),
+    item('community', '/platform/community', '版块', 'Boards'),
+    item('community-search', '/platform/community/search', '搜索讨论', 'Search discussions'),
+    item('community-mine', '/platform/community/mine', '我的讨论', 'My discussions'),
+  ],
   teachers: [],
   organizations: [item('org', '/platform/org', '机构工作台', 'Organization workspace')],
 };
 
-export const PLATFORM_PERSONAL_ROUTES = PLATFORM_ROUTES.filter(item => [
-  'account-courses', 'progress', 'orders', 'account-invites', 'account-favorites', 'account-notes',
-  'account-badges', 'me-membership', 'account-shipping',
-].includes(item.id));
+// Keep the account menu, desktop navigation and compact picker in the same order.
+export const PLATFORM_PERSONAL_ROUTES = [
+  'account-courses', 'skills', 'progress', 'account-notes', 'account-favorites', 'account-badges',
+  'account-invites', 'me-membership', 'orders', 'account-shipping',
+].map(id => PLATFORM_ROUTES.find(route => route.id === id)!);
 
 /** Admin workspaces use the same two-tier navigation as the public Platform. */
 const ADMIN_GROUPS = [
@@ -52,8 +58,7 @@ export function platformWorkspaceRoutes(definition: PlatformRouteDefinition | un
   if (definition?.area === 'admin') return isAdmin
     ? platformAdminNavigationState(definition)?.group.items.map(entry => entry.route) ?? [] : [];
   const personalPage = PLATFORM_PERSONAL_ROUTES.some(item => item.id === definition?.id) || definition?.id === 'order-detail';
-  const ids = ['account-courses', 'progress', 'account-notes', 'account-favorites', 'account-badges', 'account-invites', 'me-membership', 'orders', 'account-shipping'];
-  return personalPage && signedIn ? ids.flatMap(id => PLATFORM_PERSONAL_ROUTES.filter(item => item.id === id)) : [];
+  return personalPage && signedIn ? PLATFORM_PERSONAL_ROUTES : [];
 }
 
 export function platformPathname(pathname: string): string {
@@ -74,15 +79,16 @@ export function platformNavigationState(pathname: string): {
   let secondary: string | null = null;
   if (segments[0] === 'teachers') { primary = 'teachers'; }
   else if (definition?.area === 'organization') { primary = 'organizations'; secondary = 'org'; }
+  else if (definition?.id === 'leaderboard') { primary = 'discover'; }
   else if (definition?.area === 'community') {
     primary = 'community';
-    secondary = definition.id === 'leaderboard' ? 'leaderboard' : definition.id === 'community-feed' ? 'community-feed'
-      : ['community-mine', 'community-search', 'community-review'].includes(definition.id) ? null : 'community';
+    secondary = PLATFORM_SECTION_NAV.community.some(item => item.id === definition.id)
+      ? definition.id : definition.id === 'community-review' ? null : 'community';
   } else if (['courses', 'membership'].includes(segments[0])) {
     primary = 'courses';
   } else if (segments[0] === 'events') {
     primary = 'events';
-  } else if (definition?.id === 'home' || segments[0] === 'paths') {
+  } else if (definition?.id === 'home' || definition?.id === 'skills' || segments[0] === 'paths') {
     primary = 'discover';
   }
   return { primary, secondary, definition };

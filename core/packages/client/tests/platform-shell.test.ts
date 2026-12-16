@@ -53,6 +53,10 @@ describe('Platform shell ownership during shared-page navigation', () => {
         expect(host.querySelectorAll('.platform-shared-footer'), route.id).toHaveLength(focusedOrPrivate ? 0 : 1);
         expect(host.querySelector('.platform-site-search'), route.id).toBeNull();
         expect(host.querySelector('.platform-admin-group-nav'), route.id).toBeNull();
+        if (route.area !== 'community' || route.id === 'leaderboard') {
+          expect(host.querySelector('a[href^="/platform/community"], a[href^="/forum"]'), route.id).toBeNull();
+        }
+        if (route.id === 'leaderboard') expect(host.querySelector('.platform-context-nav')).toBeNull();
         if (!focusedOrPrivate) expect(host.querySelector('.platform-home-header a[aria-label="搜索"]')?.getAttribute('href'), route.id).toBe('/search');
       }
     } finally { pathname.mockReturnValue('/zh/platform/teachers'); }
@@ -65,6 +69,9 @@ describe('Platform shell ownership during shared-page navigation', () => {
         ['/zh/platform/admin/events/new', '/platform/admin/events'],
         ['/zh/platform/org', '/zh'],
         ['/zh/platform/org/sample', '/platform/org'],
+        ['/zh/platform/org/sample/training/assignments/a', '/platform/org/sample/training'],
+        ['/zh/platform/org/sample/training/templates/t', '/platform/org/sample/training'],
+        ['/zh/platform/org/sample/training/assignments/a/students/s', '/platform/org/sample/training/assignments/a'],
       ]) {
         pathname.mockReturnValue(path);
         const host = document.createElement('div');
@@ -84,6 +91,7 @@ describe('Platform shell ownership during shared-page navigation', () => {
         await act(async () => root.render(createElement(PlatformShell, { children: null })));
         expect([...host.querySelectorAll('.platform-home-header .home-navigation-desktop a')].map(link => link.textContent)).toEqual(['学习', '课程', '讲师', '活动']);
         expect(host.querySelector('.platform-home-header .home-navigation-desktop [aria-expanded]')).toBeNull();
+        expect(host.querySelector('.platform-shared-footer a[href="/platform/paths"]')).not.toBeNull();
         expect(host.querySelector('.platform-home-header .home-navigation-flyout')).toBeNull();
         expect(host.querySelector('.platform-home-header.home-navigation .home-navigation-surface')).not.toBeNull();
         expect(host.querySelector('.platform-home-header .home-navigation-toggle')?.getAttribute('aria-label')).toBe('学习导航');
@@ -209,6 +217,28 @@ describe('Platform shell ownership during shared-page navigation', () => {
       await act(async () => root.unmount());
     }
   });
+  it('offers a retry instead of denying an instructor after a failed lookup', async () => {
+    const host = document.createElement('div'), root = createRoot(host);
+    const pathname = vi.mocked(usePathname);
+    pathname.mockReturnValue('/zh/platform/instructor');
+    auth.user = { uid: 1 };
+    auth.loadInstructor.mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ items: [{ data: { instructorStatus: 'active' } }] });
+    try {
+      await act(async () => root.render(createElement(PlatformShell, { children: createElement('article', null, 'studio') })));
+      await act(async () => { await vi.dynamicImportSettled(); });
+      expect(host.querySelector('article, .platform-state-permission')).toBeNull();
+      await act(async () => host.querySelector<HTMLButtonElement>('.platform-state-error button')!.click());
+      await act(async () => { await vi.dynamicImportSettled(); });
+      expect(host.querySelector('article')?.textContent).toBe('studio');
+    } finally {
+      auth.user = null;
+      auth.loadInstructor.mockReset();
+      pathname.mockReturnValue('/zh/platform/teachers');
+      await act(async () => root.unmount());
+    }
+  });
+
   it('shows one persistent publishing entry for active instructors, including admins who teach', async () => {
     const host = document.createElement('div'), root = createRoot(host);
     const pathname = vi.mocked(usePathname);

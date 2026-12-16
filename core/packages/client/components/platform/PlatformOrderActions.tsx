@@ -111,7 +111,16 @@ export function PlatformCommerceActions(props: CommonProps) {
     );
   }
   if (definition.id !== 'order-detail') return null;
-  return <>{entity?.status === 'pending_payment' && <section className="platform-domain-actions"><ActionButton action="cancel-order" resourceId={entity.id} secondary confirm={text('确定取消这笔未支付订单吗？', 'Cancel this unpaid order?')} busy={busy} runAction={runAction} /></section>}<PlatformOrderRefunds key={params.id} entity={entity} orderId={params.id} onSaved={props.onSaved} /></>;
+  return <>
+    {entity?.status === 'pending_payment' && entity.data?.paymentReviewRequired !== true && <section className="platform-domain-actions">
+      <ActionButton action="cancel-order" resourceId={entity.id} secondary disabled={!!busy}
+        confirm={entity.data?.activePayment || entity.data?.paymentAttempted
+          ? text('如果已经付款，请先刷新支付状态。确认尚未付款并取消订单？', 'If you have paid, check payment status first. Cancel this unpaid order?')
+          : text('确定取消这笔未支付订单吗？', 'Cancel this unpaid order?')}
+        busy={busy} runAction={runAction} />
+    </section>}
+    <PlatformOrderRefunds key={params.id} entity={entity} orderId={params.id} onSaved={props.onSaved} />
+  </>;
 }
 
 function fulfillmentProgress(item: Record<string, unknown>) {

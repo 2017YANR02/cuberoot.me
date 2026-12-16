@@ -80,6 +80,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
       CREATE TABLE teacher_directory_entries(id BIGINT PRIMARY KEY);`);
     await db.unsafe(migration('0142_teaching_foundation.sql').split('CREATE TABLE student_profiles')[0]);
     await db.unsafe(migration('0167_platform_core.sql'));
+    await db.unsafe(migration('0219_platform_lesson_grants.sql'));
     await db.unsafe(migration('0224_online_competitions.sql'));
     await db.unsafe(migration('0225_competition_evidence.sql'));
     await db.unsafe(migration('0227_competition_device_reports.sql'));

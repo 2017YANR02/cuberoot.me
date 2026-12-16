@@ -5,6 +5,7 @@ import { BookOpen, Check, GraduationCap } from '@app-foundation/icons/lucide';
 import VideoPlayIcon from '@/components/VideoPlayIcon';
 import { useState, type ReactNode } from 'react';
 import AppLink from '@/components/AppLink';
+import { ClearButton } from '@/components/ClearButton';
 import { CompactSelect } from '@/components/CompactSelect';
 import { EventIcon, eventIconClass } from '@/components/EventIcon/EventIcon';
 import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
@@ -13,11 +14,13 @@ import { useIsMobile } from '@/hooks/useIsMobile';
 import { PlatformSearchFilter } from './PlatformSearchFilter';
 import { useT } from '@/hooks/useT';
 import { tr, useLang } from '@/i18n/tr';
-import { COURSE_LEVELS, COURSE_LEVEL_TAGS, COURSE_TOPICS, courseLevelTag, firstPlatformTrialLessonId, type CourseTopic, type courseCatalogDetails } from '@/lib/platform-course-catalog';
+import { COURSE_LEVELS, COURSE_LEVEL_TAGS, COURSE_TOPICS, courseLevelTag, firstPlatformTrialLessonId, hasCompletedCourse, type CourseTopic, type courseCatalogDetails } from '@/lib/platform-course-catalog';
 import { commerceMoney } from '@/lib/platform-commerce-format';
 import { platformDisplayText, type PlatformEntity, type PlatformRouteDefinition } from '@/lib/platform-types';
 import { eventDisplayName, eventProseName } from '@/lib/wca-events';
 import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
+import { platformPuzzleGroups } from '@/lib/platform-skill-puzzles';
+import { courseSkillId, skillDefinitions } from '@/lib/platform-skills';
 import { platformCourseLessonHref } from '@/lib/platform-routes';
 import { usePlatformSearchBinding, type PlatformFilterGroup, type PlatformSearchFilters } from '@/lib/platform-navigation-context';
 import { catalogInstructorName } from '@/lib/teacher-directory-presentation';
@@ -29,10 +32,10 @@ const courseCoverSizes = '(max-width: 307px) 80px, (max-width: 430px) 26vw, (max
 const courseCatalogCoverSizes = '(max-width: 600px) 144px, (max-width: 796px) 50vw, (max-width: 1048px) 33vw, (max-width: 1232px) 25vw, 288px';
 const catalogCoverSizes = '(max-width: 540px) 100vw, (max-width: 796px) 50vw, (max-width: 1048px) 33vw, (max-width: 1232px) 25vw, 288px';
 
-function CourseCatalogSearch({ query, onQuery }: { query: string; onQuery: (value: string) => void }) {
+function CourseCatalogSearch({ query, onQuery, compact = false }: { query: string; onQuery: (value: string) => void; compact?: boolean }) {
   const t = useT();
   const label = t('搜索课程名称、讲师或关键词', 'Search courses, instructors, keywords');
-  return <SearchInput type="search" withSearchIcon value={query} onChange={onQuery} placeholder={label} ariaLabel={label}
+  return <SearchInput type="search" withSearchIcon value={query} onChange={onQuery} placeholder={compact ? t('搜索课程或讲师', 'Search courses') : label} ariaLabel={label}
     className="platform-search" inputClassName="platform-search-input" />;
 }
 
@@ -85,17 +88,33 @@ export function PlatformCourseToolbar({ query, puzzle, topic, sort, puzzles, top
   const compact = useIsMobile(600);
   const searchInMasthead = usePlatformSearchBinding('courses', query, onQuery, true, { routeId: 'courses', filters });
   if (searchInMasthead && !children) return null;
-  if (compact && !searchInMasthead) return <div className="platform-toolbar platform-course-toolbar platform-catalog-toolbar">
-    <CourseCatalogSearch query={query} onQuery={onQuery} />
-    <PlatformSearchFilter filters={filters} />
-    {children}
-  </div>;
+  if (compact && !searchInMasthead) {
+    const applied = groups.filter(group => group.value !== group.defaultValue);
+    return <div className="platform-toolbar platform-course-toolbar platform-catalog-toolbar">
+      <CourseCatalogSearch compact query={query} onQuery={onQuery} />
+      <PlatformSearchFilter filters={filters} />
+      {applied.length > 0 && <div className="platform-course-applied">
+        {applied.map(group => {
+          const label = group.options.find(option => option.value === group.value)?.label ?? group.value;
+          return <span key={group.id}>{group.id === 'sort' ? t(`按${label}排序`, `By ${label}`) : label}
+            <ClearButton variant="standalone" ariaLabel={t(`清除${group.label}「${label}」`, `Clear ${group.label}: ${label}`)}
+              onClick={() => {
+                if (group.id === 'puzzle') onPuzzle('');
+                else if (group.id === 'topic') onTopic('');
+                else onSort('updated');
+              }} />
+          </span>;
+        })}
+        {[query, puzzle, topic].filter(Boolean).length > 1 && children}
+      </div>}
+    </div>;
+  }
   return <div className="platform-toolbar platform-course-toolbar platform-catalog-toolbar">
     {!searchInMasthead && <>
       <CourseCatalogSearch query={query} onQuery={onQuery} />
       {(puzzles.size > 0 || puzzle) && <PuzzlePicker
-        isZh={isZh} selectedEvent={puzzle} wcaEvents={puzzles} availableEvents={puzzles}
-        leadingGroups={[{ id: 'all', label: '', items: [{ id: '', label: t('全部项目', 'All puzzles') }] }]}
+        isZh={isZh} selectedEvent={puzzle}
+        groups={[{ id: 'all', label: '', items: [{ id: '', label: t('全部项目', 'All puzzles') }] }, ...platformPuzzleGroups(isZh, puzzles)]}
         discovery={{ searchLabel: t('搜索项目', 'Search puzzles'), clearLabel: t('清除搜索', 'Clear search'),
           emptyLabel: t('没有匹配项目', 'No matching puzzles'), resultsLabel: '' }}
         placeholderLabel={t('全部项目', 'All puzzles')} triggerVariant="pill" showTriggerLabel showArrow onSelect={onPuzzle}
@@ -131,14 +150,20 @@ export function PlatformCourseCover({ coverUrl, fallbackCoverUrl, eager = false,
   </div>;
 }
 
+function teachingSkill(details: CourseDetails) {
+  const id = courseSkillId(details.tags);
+  return id && details.puzzles.length === 1 ? skillDefinitions(details.puzzles[0]!).find(item => item.id === id) : undefined;
+}
+
 export function PlatformCourseLabels({ details, limit }: { details: CourseDetails; limit?: number }) {
   const t = useT();
   const isZh = useLang() === 'zh';
   const puzzles = new Set(details.puzzles.map(id => eventDisplayName(id, isZh)));
-  const topics = new Set(details.topics.map(topic => t(COURSE_TOPICS[topic].zh, COURSE_TOPICS[topic].en)));
+  const skill = teachingSkill(details);
+  const topics = new Set(skill ? [t(skill.zh, skill.en)] : details.topics.map(topic => t(COURSE_TOPICS[topic].zh, COURSE_TOPICS[topic].en)));
   const level = COURSE_LEVEL_TAGS.find(tag => details.tags.includes(tag));
   const difficulty = level ? t(COURSE_LEVELS[level].zh, COURSE_LEVELS[level].en) : t(details.audience.zh, details.audience.en);
-  if (difficulty) topics.add(difficulty);
+  if (difficulty && !skill) topics.add(difficulty);
   const labels = [...[...puzzles].map(label => ({ label, puzzle: true })), ...[...topics].filter(label => !puzzles.has(label)).map(label => ({ label, puzzle: false }))].slice(0, limit);
   if (!labels.length) return null;
   return <div className="platform-course-card-labels">
@@ -146,20 +171,21 @@ export function PlatformCourseLabels({ details, limit }: { details: CourseDetail
   </div>;
 }
 
-export function PlatformCourseCards({ courses, definition, ownedCourses, showTrial = false, compact = false }: {
-  courses: { course: PlatformEntity; details: ReturnType<typeof courseCatalogDetails> }[];
+export function PlatformCourseCards({ courses, definition, ownedCourses, showTrial = false, compact = false, feedback }: {
+  courses: { course: PlatformEntity; details: ReturnType<typeof courseCatalogDetails>; reason?: string }[];
   definition: PlatformRouteDefinition;
   ownedCourses: ReadonlyMap<string, PlatformEntity>;
   showTrial?: boolean;
   compact?: boolean;
+  feedback?: (course: PlatformEntity) => ReactNode;
 }) {
   const t = useT();
   const isZh = useLang() === 'zh';
   function catalogCardState(course: PlatformEntity, owned: PlatformEntity | undefined) {
     if (owned) {
       const bps = owned.data?.progressBps;
-      const progress = typeof bps === 'number' && Number.isFinite(bps) ? bps / 100 : 0;
-      if (progress >= 100) return { kind: 'complete', label: t('已完成', 'Completed'), actionLabel: t('复习', 'Review') } as const;
+      const progress = typeof bps === 'number' && Number.isFinite(bps) ? Math.min(99.99, bps / 100) : 0;
+      if (hasCompletedCourse(owned)) return { kind: 'complete', label: t('已完成', 'Completed'), actionLabel: t('复习', 'Review') } as const;
       if (progress >= 1) {
         // Keep the percentage below 100 until the course is complete.
         return { kind: 'progress', label: `${Math.min(99, Math.floor(progress))}%`, progress, actionLabel: t('继续学习', 'Continue learning') } as const;
@@ -185,7 +211,7 @@ export function PlatformCourseCards({ courses, definition, ownedCourses, showTri
 
   return <div className="platform-course-catalog-grid platform-course-catalog-courses"
     aria-label={t('课程', 'Courses')}>
-    {courses.map(({ course, details }) => {
+    {courses.map(({ course, details, reason }, index) => {
       const href = course.href?.startsWith('/') ? course.href : localDetailHref(definition, course);
       if (!href) return null;
       const instructorNames = new Set(tr({ zh: details.instructors, en: details.instructorsEn }).map(name => catalogInstructorName(name)));
@@ -195,7 +221,8 @@ export function PlatformCourseCards({ courses, definition, ownedCourses, showTri
       const puzzle = details.puzzles[0];
       const puzzleName = puzzle && eventDisplayName(puzzle, isZh);
       const lessonCount = details.lessonCount ? t(`${details.lessonCount} 课时`, `${details.lessonCount} ${details.lessonCount === 1 ? 'lesson' : 'lessons'}`) : undefined;
-      const labels = details.topics.map(topic => t(COURSE_TOPICS[topic].zh, COURSE_TOPICS[topic].en));
+      const skill = teachingSkill(details);
+      const labels = skill ? [t(skill.zh, skill.en)] : details.topics.map(topic => t(COURSE_TOPICS[topic].zh, COURSE_TOPICS[topic].en));
       const level = courseLevelTag(details);
       let title = platformDisplayText(course.title);
       if (level) {
@@ -205,7 +232,7 @@ export function PlatformCourseCards({ courses, definition, ownedCourses, showTri
         const duplicate = [zh, en].find(label => originals.some(raw =>
           typeof raw === 'string' && raw.endsWith(` \u00b7 ${label}`) && platformDisplayText(raw) === title)); /* allow-middot: 兼容旧版已存数据的匹配值 */
         if (duplicate) title = title.slice(0, -duplicate.length).trimEnd() || title;
-        labels.push(t(zh, en));
+        if (!skill) labels.push(t(zh, en));
       }
       const owned = ownedCourses.get(course.id);
       const hasTrial = showTrial && Boolean(firstPlatformTrialLessonId(course));
@@ -223,8 +250,8 @@ export function PlatformCourseCards({ courses, definition, ownedCourses, showTri
       const lessonId = owned?.data?.continueLessonId;
       const continueHref = typeof lessonId === 'string' && lessonId
         ? platformCourseLessonHref(course.id, lessonId) : href;
-      return <PlatformCatalogCard key={course.id} href={href} title={title}
-        cover={<PlatformCourseCover {...details} catalog sizes={compact ? '(max-width: 470px) 34vw, (max-width: 1023px) 160px, 192px' : courseCatalogCoverSizes}
+      return <PlatformCatalogCard key={course.id} href={href} title={title} badge={feedback?.(course)}
+        cover={<PlatformCourseCover {...details} catalog eager={!compact && index < 4} sizes={compact ? '(max-width: 470px) 34vw, (max-width: 1023px) 160px, 192px' : courseCatalogCoverSizes}
           artwork={<span className="platform-catalog-course-art" aria-hidden="true">
             {puzzle && eventIconClass(puzzle) ? <EventIcon event={puzzle} /> : <GraduationCap />}
           </span>}
@@ -233,7 +260,10 @@ export function PlatformCourseCards({ courses, definition, ownedCourses, showTri
           {!compact && puzzleName && <span className="platform-course-cover-puzzle">{puzzleName}</span>}
         </PlatformCourseCover>}
         labels={replaceTrial ? meta : labels.map(label => <span className="platform-course-card-label" data-trial={label === trialLabel || undefined} key={label}>{label}</span>)}
-        byline={author && <p className="platform-course-card-byline">{author}</p>}
+        byline={<>
+          {author && <p className="platform-course-card-byline">{author}</p>}
+          {reason && <p className="study-course-reason">{reason}</p>}
+        </>}
         footer={<>
           {!replaceTrial && meta}
           {'actionLabel' in state && <AppLink className="platform-catalog-card-actions"

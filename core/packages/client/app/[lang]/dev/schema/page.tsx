@@ -417,6 +417,9 @@ const TABLES: Table[] = [
   ] },
 
   // ── main-site Platform ─────────────────────────────────
+  { name: 'platform_learning_skills', domain: 'platform', origin: '0419', purpose: { zh: '按账号与项目保存复原方法、技术掌握程度和隐藏的课程', en: 'Solving method, skill levels and dismissed courses by learner and puzzle' }, cols: [
+    { name: 'user_id BIGINT, event_id TEXT (PK)' }, { name: 'version INTEGER, method TEXT, skills JSONB, dismissed UUID[]' },
+  ] },
   { name: 'platform_learning_practice_preferences', domain: 'platform', origin: '0407', purpose: { zh: '按账号保存学习首页的主练项目，独立于三阶定档', en: 'Preferred practice event per learner, independent of 3×3 assessment' }, cols: [
     { name: 'user_id BIGINT (PK, FK app_users), event_id TEXT' },
   ] },
@@ -448,7 +451,7 @@ const TABLES: Table[] = [
     'platform_fulfillment_ledger', 'platform_course_entitlements',
     'platform_entitlement_ledger', 'platform_memberships', 'platform_membership_ledger',
     'platform_lesson_progress', 'platform_lesson_notes', 'platform_favorites', 'platform_quiz_attempts',
-    'platform_learning_practice_preferences', 'platform_timer_assignment_attempts', 'platform_timer_manual_completions',
+    'platform_learning_skills', 'platform_learning_practice_preferences', 'platform_timer_assignment_attempts', 'platform_timer_manual_completions',
     'platform_learning_stage_preferences', 'platform_course_reviews', 'platform_certificates', 'platform_checkins', 'platform_point_ledger',
     'platform_achievements', 'platform_user_achievements', 'platform_instructor_revenue_ledger',
     'platform_instructor_payouts', 'platform_instructor_payout_items', 'platform_invite_codes',
@@ -681,6 +684,7 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 415, slug: 'platform_video_publication', desc: { zh: '视频审核通过后自动发布课程，保留原课时权限和学员权益。', en: 'List courses after video approval while preserving lesson access and learner entitlements.' } },
   { n: 416, slug: 'platform_timer_manual_completions', desc: { zh: '独立保存课时作业的手动完成记录。', en: 'Record manual lesson task completions separately.' } },
   { n: 417, slug: 'platform_course_distribution', desc: { zh: '允许下架课程时保留学习权益，撤回历史待审版本。', en: 'Delist courses without cancelling learner access and withdraw pending submissions.' } },
+  { n: 419, slug: 'platform_learning_skills', desc: { zh: '按账号和项目记录技术掌握程度与课程反馈。', en: 'Track skills and course feedback by learner and puzzle.' } },
   { n: 418, slug: 'workspace_employee_profiles', desc: { zh: '绑定应聘记录、维护员工资料、审核收款变更，项目分配后直接开始', en: 'Link applications, maintain profiles, review payout changes and start projects upon assignment.' } },
   { n: 413, slug: 'platform_continuity_metrics', desc: { zh: '保存慢拧步数、最长停顿和轨迹摘要。', en: 'Store slow-turn move counts, longest gaps and trace digests.' } },
   { n: 412, slug: 'platform_timer_assignments', desc: { zh: '学习首页主练项目和按课时作业版本去重的计时记录。', en: 'Practice preferences and versioned, deduplicated lesson timer results.' } },

@@ -7,6 +7,7 @@ import type { LessonSensor } from './LessonContinuity';
 /** Guided sessions replace free-practice storage and supply the course UI. */
 export interface SoloSession {
   solves: Solve[];
+  assessmentRound?: { event: EventId; count: number };
   initialScramble?: string;
   ao5Label?: string;
   onScramble?(scramble: string): void;

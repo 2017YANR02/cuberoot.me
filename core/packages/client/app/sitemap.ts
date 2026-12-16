@@ -55,7 +55,7 @@ const EXCLUDE = new Set(['timer/watch', 'forum/mine', 'chat', 'chat/share', 'sim
 // under each alg set (interactive tools, not content, and near-duplicates of
 // the set page) and LSLL's degenerate O group (LISTED_CATEGORIES drops it
 // because the site itself does not link it — see LsllCategory.pureLL).
-const PLATFORM_NOINDEX_IDS = new Set(['shop-cart', 'shop-checkout', 'search', 'offline', 'login', 'notifications']);
+const PLATFORM_NOINDEX_IDS = new Set(['shop-cart', 'shop-checkout', 'skills', 'search', 'offline', 'login', 'notifications']);
 
 // Platform and Shop use catch-all routes. List their static public directories
 // at their canonical paths from the same route registry that powers navigation;

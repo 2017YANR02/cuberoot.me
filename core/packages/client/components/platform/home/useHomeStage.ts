@@ -25,7 +25,7 @@ function guestAssessmentForImport() {
   return guest;
 }
 
-export function useHomeStage(owner: string, signedIn: boolean) {
+export function useHomeStage(owner: string, signedIn: boolean, enabled = true) {
   const [data, setData] = useState<{
     owner: string;
     account?: AccountStage;
@@ -37,6 +37,11 @@ export function useHomeStage(owner: string, signedIn: boolean) {
   }>();
   const write = useRef<AbortController | null>(null);
   useEffect(() => {
+    if (!enabled) {
+      // A later return must finish loading the current account before edits.
+      setData(undefined);
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
     const local = readStageAssessment(owner);
@@ -82,8 +87,8 @@ export function useHomeStage(owner: string, signedIn: boolean) {
       write.current?.abort();
       write.current = null;
     };
-  }, [owner, signedIn]);
-  const current = data?.owner === owner ? data : undefined;
+  }, [owner, signedIn, enabled]);
+  const current = enabled && data?.owner === owner ? data : undefined;
   const resolved = resolveStageSource(current?.account, current?.local, current?.reference);
   useEffect(() => {
     if (!current) return;

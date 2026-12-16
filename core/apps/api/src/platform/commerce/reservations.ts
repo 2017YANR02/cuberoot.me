@@ -2,6 +2,44 @@ import { type PlatformActor } from '../auth.js';
 import { type PlatformDb, platformQuery, enqueuePlatformEvent } from '../db.js';
 import { type PricedItem } from './types.js';
 
+// Only whole-course purchases block another payment. Partial lesson grants,
+// reversals and expired purchases must not lock the buyer out.
+export const currentCoursePurchase = `
+  e.status='active' AND e.valid_from<=statement_timestamp() AND (e.valid_until IS NULL OR e.valid_until>statement_timestamp())
+  AND l.entry_type='purchase' AND l.delta_access=1 AND l.lesson_ids IS NULL
+  AND l.valid_from<=statement_timestamp() AND (l.valid_until IS NULL OR l.valid_until>statement_timestamp())
+  AND NOT EXISTS (SELECT 1 FROM platform_entitlement_ledger r WHERE r.reversal_of_ledger_id=l.id)
+`;
+
+export function courseAlreadyPurchased(order: 'o' | 'platform_orders') {
+  return `(${order}.status='pending_payment' AND EXISTS (
+    SELECT 1 FROM platform_order_items item
+    JOIN platform_course_entitlements e ON e.course_id=item.course_id
+    JOIN platform_entitlement_ledger l ON l.entitlement_id=e.id
+    WHERE item.order_id=${order}.id AND e.user_id=${order}.buyer_user_id AND ${currentCoursePurchase}
+  ))`;
+}
+
+// A verified late capture is retained even when the order is cancelled. A
+// cancelled, failed or refunded attempt alone must not block another purchase.
+export function capturedAfterClose(order: 'o' | 'platform_orders' | 'previous') {
+  return `(${order}.status='cancelled' AND EXISTS (
+    SELECT 1 FROM platform_payment_attempts capture WHERE capture.order_id=${order}.id AND capture.status='succeeded'
+  ))`;
+}
+
+export function paymentReviewRequired(order: 'o' | 'platform_orders') {
+  return `((${capturedAfterClose(order)} AND EXISTS (
+    SELECT 1 FROM platform_order_items item WHERE item.order_id=${order}.id AND item.course_id IS NOT NULL
+  )) OR (${order}.status='pending_payment' AND EXISTS (
+    SELECT 1 FROM platform_order_items current_item
+    JOIN platform_order_items prior_item ON prior_item.course_id=current_item.course_id
+    JOIN platform_orders previous ON previous.id=prior_item.order_id
+    WHERE current_item.order_id=${order}.id AND current_item.course_id IS NOT NULL
+      AND previous.buyer_user_id=${order}.buyer_user_id AND ${capturedAfterClose('previous')}
+  )))`;
+}
+
 // The order alias here is platform_orders. A missing registration must also
 // invalidate a competition order, so identify it from the immutable item snapshot.
 export const hasCompetitionItems = `EXISTS (SELECT 1 FROM platform_order_items i
@@ -115,10 +153,15 @@ export async function expireCompetitionHolds(db: PlatformDb, competitionTicketId
         AND r.event_id IN (SELECT event_id FROM platform_event_ticket_types WHERE id=ANY($1::uuid[])))
     ORDER BY o.id FOR UPDATE OF o SKIP LOCKED`,[competitionTicketIds]);
   await lockCompetitionTickets(db, expired.map(order => order.id), competitionTicketIds);
-  for(const stale of expired){
-    await releaseOrder(db,stale.id,null);
-    await platformQuery(db,`UPDATE platform_payment_attempts SET status='cancelled',failure_code='reservation_expired' WHERE order_id=$1::uuid AND status IN ('initiated','pending')`,[stale.id]);
-    await platformQuery(db,`UPDATE platform_orders SET status='cancelled',cancelled_at=NOW() WHERE id=$1::uuid`,[stale.id]);
-    await enqueuePlatformEvent(db,'platform.order.reservation_expired','platform_order',stale.id,`order:${stale.id}:reservation-expired`,{orderId:stale.id});
-  }
+  for (const stale of expired) await expireLockedOrder(db, stale.id);
+}
+
+/** The caller must lock the unpaid order and confirm its reservation expired. */
+export async function expireLockedOrder(db: PlatformDb, orderId: string) {
+  await releaseOrder(db, orderId, null);
+  await platformQuery(db, `UPDATE platform_payment_attempts SET status='cancelled',failure_code='reservation_expired'
+    WHERE order_id=$1::uuid AND status IN ('initiated','pending')`, [orderId]);
+  await platformQuery(db, `UPDATE platform_orders SET status='cancelled',cancelled_at=NOW() WHERE id=$1::uuid`, [orderId]);
+  await enqueuePlatformEvent(db, 'platform.order.reservation_expired', 'platform_order', orderId,
+    `order:${orderId}:reservation-expired`, { orderId });
 }

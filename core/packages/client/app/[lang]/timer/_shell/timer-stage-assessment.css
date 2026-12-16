@@ -25,6 +25,8 @@
   gap: 8px;
 }
 .course-timer-line > strong { font-weight: 600; white-space: nowrap; }
+.stage-test-progress .course-timer-line { flex-wrap: wrap; gap: 4px 10px; }
+.stage-test-progress .course-timer-line > strong { white-space: normal; overflow-wrap: anywhere; }
 .course-timer-line > strong svg, .stage-test-average b { color: var(--accent); }
 .course-timer-line > strong small { color: var(--muted-foreground); font-weight: 500; font-size: .8125rem; }
 .course-timer-line > [role="status"] { margin-inline-start: auto; font-weight: 550; white-space: nowrap; font-size: .875rem; }
@@ -79,7 +81,8 @@
 }
 .stage-test-scores {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: clamp(4px, 1vw, 8px);
   padding: 0;
   margin: 10px 0 0;

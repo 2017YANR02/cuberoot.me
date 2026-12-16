@@ -1,10 +1,41 @@
 import { platformDrills } from './platform-drills';
 export { platformDrills, type PlatformDrill } from './platform-drills';
 import { EVENT_DISPLAY_EN, EVENT_DISPLAY_ZH, EVENT_PROSE_EN, WCA_TIMED_EVENT_ORDER } from './wca_events';
+import { TIMER_SCRAMBLE_CAPABILITIES } from './timer/scramble-capabilities';
 import type { AssessmentSolve } from './timer/stage-assessment';
 
 /** Shared request contracts for the main-site Platform domain. */
 export const PLATFORM_TIMER_EVENTS: readonly string[] = WCA_TIMED_EVENT_ORDER;
+
+// The learning catalog also covers puzzles without a timed assessment.
+// IDs use the course catalog spellings, including its existing csTimer tags.
+export const PLATFORM_COURSE_EVENT_IDS: readonly string[] = [
+  ...Object.keys(EVENT_DISPLAY_ZH).filter(id => id !== 'funny'),
+  'gear', 'dino', 'mpyrso', '223', '133', '15p', '8p', 'heli', 'helicv', 'sq2', 'ssq1', 'bsq', 'giga', 'prcp',
+  '233', '334', '335', '336', '337', 'sfl', 'ufo', 'ctico', 'crz3a', 'cm3', 'cm2', 'bic', 'sia113', 'sia123', 'sia222', 'dmd',
+  'sphere', 'mirror_333', 'pyramorphix', 'mastermorphix', 'fisher_333', 'axis_333', 'windmill_333', 'ghost_333', 'void_333',
+  'pyraminx_duo',
+  ...Object.entries(TIMER_SCRAMBLE_CAPABILITIES)
+    .filter(([, item]) => item.kind === 'shared' && item.provider === 'native-random-move').map(([id]) => id),
+];
+
+export type PlatformSkillStatus = 'unlearned' | 'learning' | 'mastered' | 'fluent';
+
+export interface PlatformSkillProfile {
+  eventId: string;
+  version: number;
+  method: string | null;
+  skills: Record<string, PlatformSkillStatus>;
+  dismissed: string[];
+  evidence?: {
+    courseId: string;
+    tags: string[];
+    progressBps: number;
+    quizPassed: boolean;
+    quizNeedsReview?: boolean;
+    homeworkCompleted: boolean;
+  }[];
+}
 
 export const PLATFORM_MAX_LESSON_TASKS = 20;
 
@@ -199,16 +230,35 @@ export const PLATFORM_COURSE_PUZZLES = Object.entries(EVENT_DISPLAY_ZH).map(([id
 }).sort((a, b) => Number(/^\d+$/.test(a.id)) - Number(/^\d+$/.test(b.id))
   || EVENT_DISPLAY_ZH[b.id].length - EVENT_DISPLAY_ZH[a.id].length);
 
-const techniquePattern = '(^|[^a-z])(cfop|f2l|pll|oll)([^a-z]|$)|层先法|魔方记号';
+const techniquePattern = '(^|[^a-z])(cfop|f2l|(pll|oll)(?![ -]*(parity|特)))([^a-z]|$)|层先法|魔方记号';
 export const PLATFORM_COURSE_TITLE_RULES = [
   ...PLATFORM_COURSE_PUZZLES.map(({ id, pattern }) => ({ id, pattern })),
+  // High-specificity names can identify an otherwise unlabelled title.
+  // Ambiguous terms such as L4E, parity, Yau and centers cannot.
+  { id: 'clock', pattern: '(^|[^a-z0-9])(7[ -]?simul|sheerin)([^a-z]|$)' },
+  { id: '333fm', pattern: '(^|[^a-z])(niss|htr)([^a-z]|$)|多米诺降群' },
+  { id: '555', pattern: '(^|[^a-z])yau[ -]?5([^0-9]|$)' },
+  { id: 'sq1', pattern: '复形奇偶|(^|[^a-z])(vandenbergh|csp|obl)([^a-z]|$)|pll *[+] *1([^0-9]|$)' },
+  { id: 'skewb', pattern: 'sarah.{0,4}(入门|中级|高级|advanced|intermediate|beginner)' },
+  { id: '222', pattern: '(^|[^a-z])(ortega|eg-?[12])([^a-z0-9]|$)|奥尔特加法' },
   { id: '333', pattern: techniquePattern },
 ];
 const titleMatchers = PLATFORM_COURSE_TITLE_RULES.map(({ id, pattern }) => ({ id, regex: new RegExp(pattern) }));
+const puzzleNames = titleMatchers.slice(0, PLATFORM_COURSE_PUZZLES.length);
+const techniqueNames = titleMatchers.slice(PLATFORM_COURSE_PUZZLES.length);
 
-export function inferPlatformCoursePuzzle(title: string): string | undefined {
+export function inferPlatformCoursePuzzle(title: string, summary?: string): string | undefined {
   const normalized = title.toLowerCase().replaceAll('×', 'x');
-  return titleMatchers.find(({ regex }) => regex.test(normalized))?.id;
+  const fromTitle = puzzleNames.find(({ regex }) => regex.test(normalized))?.id;
+  if (fromTitle) return fromTitle;
+  // Keep this order identical to catalogTags in the API. An explicit project
+  // in the summary outranks generic phrases such as F2L in the title.
+  if (summary) {
+    const text = summary.toLowerCase().replaceAll('×', 'x');
+    const matches = puzzleNames.filter(({ regex }) => regex.test(text));
+    if (matches.length) return matches.length === 1 ? matches[0].id : undefined;
+  }
+  return techniqueNames.find(({ regex }) => regex.test(normalized))?.id;
 }
 
 /** Existing introduction lessons keep their distinct section and access policy. */

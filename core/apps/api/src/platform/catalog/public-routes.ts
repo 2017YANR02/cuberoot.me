@@ -1,5 +1,4 @@
 import { presentLessonTasks } from './lesson-tasks.js';
-import { PLATFORM_COURSE_PUZZLES, PLATFORM_COURSE_TITLE_RULES } from '@cuberoot/shared/platform';
 import { requirePlatformActor } from '../auth.js';
 import { requireLessonRead } from '../learning/lesson-access.js';
 import { platformQuery, platformDb, publicCourse, CURRENT_COURSE_GRANT_PREDICATE, courseEntitlementPredicate, findCourseReviewEntitlement, type PlatformDb } from '../db.js';
@@ -7,32 +6,8 @@ import { badRequest, notFound } from '../errors.js';
 import { privateNoStore } from '../http.js';
 import { pagination, resourceId, positiveIntegerParam } from '../validation.js';
 import { courseKey, isCoursePublisher } from './course-access.js';
-import { COURSE_PRESENTATION, COURSE_PROJECTION, LESSON_FIRST_PUBLICATION } from './course-fields.js';
+import { catalogTags, puzzleCatalog, COURSE_PRESENTATION, COURSE_PROJECTION, LESSON_FIRST_PUBLICATION } from './course-fields.js';
 import { type Hono } from 'hono';
-
-const puzzleCatalog = {
-  rules: PLATFORM_COURSE_TITLE_RULES,
-  labels: Object.fromEntries(PLATFORM_COURSE_PUZZLES.map(({ id, names }) => [`puzzle:${id}`, names.join(' ')])),
-};
-
-// Classify only untagged titles from the live revision, before filtering or pagination.
-// The facet query uses the same tags across the full published catalog.
-function catalogTags(parameter: '$1' | '$5') {
-  return `
-    CROSS JOIN LATERAL (
-      SELECT CASE WHEN jsonb_typeof(${COURSE_PRESENTATION}->'tags')='array'
-        THEN ${COURSE_PRESENTATION}->'tags' ELSE '[]'::jsonb END AS tags
-    ) stored
-    CROSS JOIN LATERAL (
-      SELECT CASE WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text(stored.tags) tag WHERE tag LIKE 'puzzle:%')
-        THEN stored.tags ELSE stored.tags || COALESCE((
-          SELECT jsonb_build_array('puzzle:' || (rule->>'id'))
-          FROM jsonb_array_elements(${parameter}::jsonb->'rules') WITH ORDINALITY AS rules(rule, priority)
-          WHERE lower(replace(r.title_zh || ' ' || r.title_en, '×', 'x')) ~ (rule->>'pattern')
-          ORDER BY priority LIMIT 1
-        ), '[]'::jsonb) END AS tags
-    ) catalog_tags`;
-}
 
 const REVIEW_PAGE_SIZE = 10;
 const MAX_REVIEW_PAGE = 10000;

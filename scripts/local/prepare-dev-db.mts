@@ -34,6 +34,7 @@ const upgrades = [
   ['0417_platform_course_distribution.sql', `EXISTS (
     SELECT FROM pg_constraint WHERE conrelid='public.platform_courses'::regclass
     AND conname='platform_courses_listed_only' AND pg_get_constraintdef(oid) NOT LIKE '%is_public%')`],
+  ['0419_platform_learning_skills.sql', relation('platform_learning_skills')],
 ] as const;
 
 export async function prepareDevDatabase(container: string) {

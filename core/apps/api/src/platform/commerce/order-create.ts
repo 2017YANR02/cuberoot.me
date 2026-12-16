@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import type { PlatformActor } from '../auth.js';
 import { enqueuePlatformEvent, platformQuery, type PlatformDb, type PlatformMutationResult } from '../db.js';
 import { decryptPlatformPrivateData, encryptPlatformPrivateData } from '../data_encryption.js';
-import { badRequest, conflict, notFound } from '../errors.js';
+import { badRequest, conflict, notFound, PlatformApiError } from '../errors.js';
+import { orderPaymentChannels } from '../payment.js';
 import { quoteOrder } from './pricing.js';
 import { reserveOrderItem } from './reservations.js';
 import { settlePaidOrder } from './settlement.js';
@@ -12,12 +13,19 @@ function orderNumber(): string {
 }
 
 export async function placePlatformOrder(db: PlatformDb, actor: PlatformActor, rawItems: unknown[], clientOrderKey: string,
-  couponCode?: string, shippingAddressId?: string, expectedTotalAmountMinor?: number): Promise<PlatformMutationResult> {
+  couponCode?: string, shippingAddressId?: string, expectedTotalAmountMinor?: number, expectedCurrency?: string): Promise<PlatformMutationResult> {
   const { items, member, currency, subtotal, discount, total, couponId, couponEligibleSubtotalMinor, competitionFees } =
     await quoteOrder(db, rawItems, couponCode, actor.userId!, 'checkout');
-  if (expectedTotalAmountMinor !== undefined && total !== expectedTotalAmountMinor) {
+  if ((expectedTotalAmountMinor !== undefined && total !== expectedTotalAmountMinor)
+      || (expectedCurrency !== undefined && currency !== expectedCurrency)) {
     conflict(competitionFees ? 'Competition fees changed. Review the total and try again' : 'Order total changed',
       { currency, totalAmountMinor: total });
+  }
+  if (total > 0 && items.some(item => item.courseId)) {
+    const channels = orderPaymentChannels(currency);
+    if (!channels.alipay && !channels.wechatNative && !channels.wechatH5) {
+      throw new PlatformApiError('PAYMENT_NOT_CONFIGURED', 503, 'Course payment is unavailable');
+    }
   }
   let shippingSnapshotEncrypted: Buffer | null = null;
   let shippingKeyVersion: number | null = null;

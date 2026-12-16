@@ -23,6 +23,7 @@ export default function PlatformCourseCheckout({ course, busy, runAction, messag
   const user = useAuthUser();
   const details = courseCatalogDetails(course);
   const instructors = t(details.instructors.join('、'), details.instructorsEn.join(', '));
+  const count = details.lessonCount ?? (Array.isArray(course.data?.lessons) ? course.data.lessons.length : 0);
   const returnTo = `${lang === 'zh' ? '/zh' : ''}${platformCourseCheckoutHref(course.id)}`;
   return <div className="platform-route platform-course-checkout" data-platform-page="course-checkout">
     <header className="page-heading">
@@ -36,7 +37,10 @@ export default function PlatformCourseCheckout({ course, busy, runAction, messag
       <PlatformCourseCover coverUrl={details.coverUrl} fallbackCoverUrl={details.fallbackCoverUrl} sizes="144px" eager />
       <div>
         <h2>{course.title}</h2>
-        {instructors && <p>{instructors}</p>}
+        {(instructors || count > 0) && <p>
+          {instructors && <span>{instructors}</span>}
+          {count > 0 && <span>{t(`${count} 节课`, count === 1 ? '1 lesson' : `${count} lessons`)}</span>}
+        </p>}
         {!user && course.data?.baseAmountMinor != null && <strong>{commerceMoney(course.data.baseAmountMinor, course.data.currency)}</strong>}
       </div>
     </div>
@@ -44,6 +48,6 @@ export default function PlatformCourseCheckout({ course, busy, runAction, messag
       : <AppLink className="platform-button platform-button-primary" href={`/account${nextQuery(returnTo)}`} prefetch={false}>
         {t('登录后继续结算', 'Sign in to continue')}
       </AppLink>}
-    {message && <p className="platform-action-message" role="alert">{message}</p>}
+    {message && <p className="platform-action-message" role="alert">{message} <AppLink href="/platform/orders" prefetch={false}>{t('我的订单', 'My orders')}</AppLink></p>}
   </div>;
 }

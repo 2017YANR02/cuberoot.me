@@ -197,6 +197,7 @@ describe('main-site Platform PostgreSQL schema', () => {
       '0375_product_analytics_reports.sql',
       '0412_platform_timer_assignments.sql',
       '0416_platform_timer_manual_completions.sql',
+      '0419_platform_learning_skills.sql',
     ].map((filename) => read(`../migrations/${filename}`)));
     const laterTables = laterMigrations.flatMap((source) =>
       [...source.matchAll(/^CREATE TABLE (platform_[a-z0-9_]+) \(/gm)].map((match) => match[1]));
@@ -205,8 +206,8 @@ describe('main-site Platform PostgreSQL schema', () => {
     // The snapshot groups related tables; later migration tables need not appear in migration order.
     expect(schemaTables.filter((table) => laterTables.includes(table)).sort()).toEqual([...laterTables].sort());
     expect(new Set(migrationTables).size).toBe(62);
-    expect(laterTables).toHaveLength(21);
-    expect(new Set(schemaTables).size).toBe(83);
+    expect(laterTables).toHaveLength(22);
+    expect(new Set(schemaTables).size).toBe(84);
     expect(schemaTables).toContain('platform_qr_scan_daily');
     expect(schemaTables).toContain('platform_qr_card_designs');
     expect(schema.indexOf('CREATE TABLE app_users')).toBeLessThan(schema.indexOf('CREATE TABLE platform_instructors'));

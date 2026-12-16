@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { Bell, BookOpen, LayoutDashboard, Search, Sparkles, UserRound, UsersRound, Wallet } from '@app-foundation/icons/lucide';
 import { ClearButton } from '@/components/ClearButton';
@@ -74,14 +74,47 @@ function HomeAssistant({ close, lang, cards }: { close: () => void; lang: 'zh' |
   </dialog>;
 }
 
-function PlatformSecondaryNav({ items, active, label, className = '', navRef }: {
-  items: ReadonlyArray<{ id: string; href: string; label: { zh: string; en: string } }>;
-  active?: string | null; label: string; className?: string; navRef?: Ref<HTMLElement>;
+type SectionItem = { id: string; href: string; label: { zh: string; en: string } };
+
+function PlatformSecondaryNav({ items, active, label, className = '', personal = false }: {
+  items: readonly SectionItem[]; active?: string | null; label: string; className?: string; personal?: boolean;
 }) {
   const t = useT();
+  const lang = useLang();
+  const focusCurrent = useCallback((panel: HTMLDivElement | null) => {
+    if (!panel) return;
+    const frame = requestAnimationFrame(() => panel.querySelector<HTMLElement>('[aria-current]')?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const navRef = useRef<HTMLElement>(null);
+  const current = items.find(item => item.id === active);
+  useEffect(() => {
+    const nav = navRef.current;
+    const selected = nav?.querySelector('[aria-current="page"]');
+    if (!nav || !selected) return;
+    const align = () => {
+      if (nav.scrollWidth <= nav.clientWidth) return;
+      const bounds = nav.getBoundingClientRect();
+      const item = selected.getBoundingClientRect();
+      if (item.left < bounds.left) nav.scrollLeft += item.left - bounds.left;
+      else if (item.right > bounds.right) nav.scrollLeft += item.right - bounds.right;
+    };
+    align();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(align);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [active, items.length, lang]);
   if (!items.length) return null;
-  return <nav ref={navRef} className={`platform-context-nav ${className}`} aria-label={label}>
-    {items.map(item => <AppLink key={item.id} href={item.href} prefetch={false} scroll={false} aria-current={item.id === active ? 'page' : undefined}>{t(item.label.zh, item.label.en)}</AppLink>)}
+  const links = (close?: () => void) => items.map(item =>
+    <AppLink key={item.id} href={item.href} prefetch={false} scroll={false}
+      onClick={close} aria-current={item.id === active ? 'page' : undefined}>{t(item.label.zh, item.label.en)}</AppLink>);
+  return <nav ref={navRef} className={personal ? 'platform-workspace-nav' : `platform-context-nav ${className}`} aria-label={label}>
+    {links()}
+    {current && (personal || className) && <CompactSelect className="platform-workspace-switch" variant="plain" showArrow
+      align="start" ariaLabel={personal ? t('切换个人空间栏目', 'Switch personal section') : label} label={t(current.label.zh, current.label.en)}
+      valueText={t(current.label.zh, current.label.en)} items={[]} onChange={() => {}}
+      panelContent={close => <div ref={focusCurrent} className="platform-account-content platform-workspace-links">{links(close)}</div>} />}
   </nav>;
 }
 
@@ -101,7 +134,7 @@ function PlatformShellContent({ children, shared }: { children: ReactNode; share
   const [accountOpen, setAccountOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const aiDisabled = useInstalledGenerativeAiDisabled();
-  const [instructorAccess, setInstructorAccess] = useState<{ owner: string; active: boolean; pending: boolean } | null>(null);
+  const [instructorAccess, setInstructorAccess] = useState<{ owner: string; active: boolean; pending: boolean; failed?: boolean } | null>(null);
   const [instructorRevision, setInstructorRevision] = useState(0);
   const refreshInstructorAccess = useCallback(() => {
     setInstructorAccess(null);
@@ -119,6 +152,7 @@ function PlatformShellContent({ children, shared }: { children: ReactNode; share
   const focusMode = isPlatformCourseClassroom(definition?.id) || instructorCourseEditor
     || definition?.id === 'teacher-apply-start' || definition?.id === 'admin-course';
   const privateWorkspace = definition?.area === 'admin' || organizationWorkspace;
+  const WorkspaceTitle = organizationWorkspace && !user ? 'h1' : 'strong';
   const workspaceParent = privateWorkspace
     ? platformParentHref(platformPathname(pathname).split('/').slice(2).filter(Boolean).map(decodeURIComponent))
     : '/';
@@ -130,7 +164,7 @@ function PlatformShellContent({ children, shared }: { children: ReactNode; share
     setInstructorAccess(null);
     void import('@/lib/platform-gateway').then(({ loadPlatformResource }) => controller.signal.aborted ? undefined : loadPlatformResource('instructor-application', { params: {}, signal: controller.signal }))
       .then(result => { if (result && !controller.signal.aborted) setInstructorAccess({ owner, active: result.items[0]?.data?.instructorStatus === 'active', pending: result.items[0]?.status === 'pending' }); })
-      .catch(() => { if (!controller.signal.aborted) setInstructorAccess({ owner, active: false, pending: false }); });
+      .catch(() => { if (!controller.signal.aborted) setInstructorAccess({ owner, active: false, pending: false, failed: true }); });
     return () => controller.abort();
   }, [owner, checkInstructor, instructorRevision]);
   const isInstructor = checkInstructor && instructorAccess?.owner === owner && instructorAccess.active;
@@ -153,38 +187,43 @@ function PlatformShellContent({ children, shared }: { children: ReactNode; share
   }, [owner, checkRoles]);
   const mine = roles?.owner === owner ? roles : null;
   const organization = Boolean(mine?.organization);
-  const applicationLabel = isInstructor ? t('讲师身份设置', 'Instructor account settings') : instructorAccess?.owner === owner && instructorAccess.pending
+  const instructorFailed = instructorAccess?.owner === owner && instructorAccess.failed;
+  const applicationLabel = instructorFailed ? t('查看讲师身份', 'View instructor status')
+    : isInstructor ? t('讲师身份设置', 'Instructor account settings') : instructorAccess?.owner === owner && instructorAccess.pending
     ? t('查看讲师申请进度', 'Instructor application status') : t('成为讲师', 'Become an instructor');
-  const sections = admin?.group.items ?? (primary === 'organizations' ? [] : primary ? PLATFORM_SECTION_NAV[primary] : []);
-  const activeSecondary = admin?.secondary ?? secondary;
-  const sectionNav = useRef<HTMLElement>(null);
+  const sections = admin?.group.items ?? (primary && primary !== 'organizations'
+    ? PLATFORM_SECTION_NAV[primary].filter(item => user || item.id !== 'community-mine') : []);
   const workspaceRoutes = platformWorkspaceRoutes(definition, Boolean(user), isAdmin);
   const activeWorkspace = definition?.id === 'order-detail' ? 'orders' : definition?.id;
-  useEffect(() => {
-    const nav = sectionNav.current;
-    const active = nav?.querySelector('[aria-current="page"]');
-    if (!nav || !active) return;
-    const bounds = nav.getBoundingClientRect();
-    const item = active.getBoundingClientRect();
-    if (item.left < bounds.left) nav.scrollLeft += item.left - bounds.left;
-    else if (item.right > bounds.right) nav.scrollLeft += item.right - bounds.right;
-  }, [activeSecondary, activeWorkspace, owner]);
-  const workspaceNav = workspaceRoutes.length > 0 && <nav className="platform-workspace-nav" ref={sectionNav} aria-label={t('工作台功能', 'Workspace sections')}>
-    {workspaceRoutes.map(item => <AppLink key={item.id} href={`/platform/${item.pattern}`} scroll={false} prefetch={false}
-      aria-current={activeWorkspace === item.id ? 'page' : undefined}>{t(item.title.zh, item.title.en)}</AppLink>)}
-  </nav>;
-  const contextNav = <PlatformSecondaryNav items={sections} active={activeSecondary} label={t('当前栏目功能', 'Current section navigation')} className={admin ? 'platform-admin-context-nav' : ''} navRef={admin ? sectionNav : undefined} />;
+  const workspaceNav = workspaceRoutes.length > 0 && <PlatformSecondaryNav personal active={activeWorkspace}
+    label={t('工作台功能', 'Workspace sections')}
+    items={workspaceRoutes.map(item => ({ id: item.id, href: `/platform/${item.pattern}`, label: item.title }))} />;
+  const contextNav = <PlatformSecondaryNav items={sections} active={admin?.secondary ?? secondary}
+    label={t('当前栏目功能', 'Current section navigation')} className={admin ? 'platform-admin-context-nav' : ''} />;
   const cards = useMemo(() => SEARCH_CARDS.filter(card => isLandingSearchCardVisible(card, isAdmin)), [isAdmin]);
   const Content = shared ? 'div' : 'main';
 
   const instructorDenied = instructorWorkspace && Boolean(owner) && instructorAccess?.owner === owner && !isInstructor;
   const instructorChecking = instructorWorkspace && Boolean(owner) && instructorAccess?.owner !== owner;
-  const guardedContent = instructorChecking ? <PlatformState kind="loading" /> : instructorDenied ? <PlatformState kind="permission" message={t('当前账号没有有效讲师身份。', 'This account does not have an active instructor role.')} permissionHref="/platform/teachers/apply" permissionLabel={t('查看讲师身份', 'View instructor status')} /> : children;
+  const guardedContent = instructorChecking ? <PlatformState kind="loading" />
+    : instructorWorkspace && instructorFailed ? <PlatformState kind="error" title={t('无法确认讲师身份', 'Could not verify instructor status')} onRetry={refreshInstructorAccess}
+        action={instructorCourseEditor ? { href: '/platform', label: t('学习空间', 'Learning home') } : undefined} />
+    : instructorDenied ? <PlatformState kind="permission" message={t('当前账号没有有效讲师身份。', 'This account does not have an active instructor role.')} permissionHref="/platform/teachers/apply" permissionLabel={t('查看讲师身份', 'View instructor status')} /> : children;
   const pageContent = <PlatformInstructorAccessRefreshContext value={refreshInstructorAccess}>{guardedContent}</PlatformInstructorAccessRefreshContext>;
   const showInstructorApplication = !isInstructor || isAdmin;
+  const brand = <BackHome homeOnly className="platform-masthead-brand" />;
+  const explore = <nav aria-label={t('发现更多', 'Explore more')}>
+    <AppLink href="/platform/paths" prefetch={false}>{t('学习路径', 'Learning paths')}</AppLink>
+    <AppLink href="/platform/leaderboard" prefetch={false}>{t('学习榜', 'Learning leaderboard')}</AppLink>
+    <AppLink href="/platform/news" prefetch={false}>{t('资讯', 'News')}</AppLink>
+  </nav>;
   const header = <HomeNavigation className="platform-home-header" navigationLabel={t('学习导航', 'Learning navigation')}
     navigationKey={pathname} selected={primary} sections={PLATFORM_PUBLIC_NAV.map(({ id, href, label }) => ({ id, href, title: label }))}
-    brand={<BackHome homeOnly className="platform-masthead-brand" />} drawerActions={null}
+    brand={brand} drawerBrand={brand} drawerActions={<div className="platform-drawer-links">
+      {user && <AppLink href="/platform/account/courses" prefetch={false}>{t('我的课程', 'My courses')}</AppLink>}
+      <AppLink href="/platform/skills" prefetch={false}>{t('我的技术', 'My skills')}</AppLink>
+      {explore}
+    </div>}
     actions={<div className="home-navigation-actions platform-home-header-actions">
       <AppLink className="platform-home-icon" href="/search" aria-label={t('搜索', 'Search')} prefetch={false}><Search aria-hidden /></AppLink>
       {!aiDisabled && <button type="button" className="platform-home-icon platform-home-ai" aria-label={t('AI 助手', 'AI assistant')} aria-haspopup="dialog" onClick={() => setAssistantOpen(true)}><Sparkles aria-hidden /><span>{t('AI 助手', 'AI assistant')}</span></button>}
@@ -197,10 +236,13 @@ function PlatformShellContent({ children, shared }: { children: ReactNode; share
           close={() => setAccountOpen(false)} />} />
     </div>} />;
   const footer = <footer className="platform-home-more platform-shared-footer">
-    {showInstructorApplication && <AppLink href="/platform/teachers/apply" prefetch={false}>{applicationLabel}</AppLink>}
-    <AppLink href="/platform/organizations/join" prefetch={false}>{t('机构入驻', 'Register an organization')}</AppLink>
-    <AppLink href="/contact" prefetch={false}>{t('帮助与咨询', 'Help and contact')}</AppLink>
-    <AppLink href="/platform/about" prefetch={false}>{t('关于魔方根', 'About CubeRoot')}</AppLink>
+    {explore}
+    <nav aria-label={t('入驻与帮助', 'Join and support')}>
+      {showInstructorApplication && <AppLink href="/platform/teachers/apply" prefetch={false}>{applicationLabel}</AppLink>}
+      <AppLink href="/platform/organizations/join" prefetch={false}>{t('机构入驻', 'Register an organization')}</AppLink>
+      <AppLink href="/contact" prefetch={false}>{t('帮助与咨询', 'Help and contact')}</AppLink>
+      <AppLink href="/platform/about" prefetch={false}>{t('关于魔方根', 'About CubeRoot')}</AppLink>
+    </nav>
   </footer>;
   if (instructorStudio) {
     const studioItems = [
@@ -223,10 +265,16 @@ function PlatformShellContent({ children, shared }: { children: ReactNode; share
 
   return <PlatformNavigationContext value={true}>
     <div className={`platform-shell${shared ? ' platform-shell--shared' : ''}${home ? ' platform-home-shell' : ''}`}>
-      {focusMode ? null : privateWorkspace ? <header className="platform-private-header" data-site-surface="heading"><PageBackLink fallback={workspaceFallback} /><strong>{definition?.area === 'admin' ? t('平台管理', 'Platform administration') : t('机构工作台', 'Organization workspace')}</strong></header> : header}
+      {!focusMode && (privateWorkspace ? <header className="platform-private-header" data-site-surface="heading">
+        <PageBackLink fallback={workspaceFallback} />
+        <WorkspaceTitle>{definition?.area === 'admin' ? t('平台管理', 'Platform administration') : t('机构工作台', 'Organization workspace')}</WorkspaceTitle>
+      </header> : header)}
       {!focusMode && !privateWorkspace && assistantOpen && <HomeAssistant close={() => setAssistantOpen(false)} lang={lang} cards={cards} />}
-      {!home && !focusMode && admin && <PlatformSecondaryNav items={PLATFORM_ADMIN_NAV.map(group => ({ ...group, href: group.items[0].href }))} active={admin.group.id} label={t('管理功能区', 'Administration sections')} className="platform-admin-group-nav" />}
-      {!home && !focusMode && contextNav}
+      {!home && !focusMode && (admin ? <div className="platform-admin-sections">
+        <PlatformSecondaryNav items={PLATFORM_ADMIN_NAV.map(group => ({ ...group, href: group.items[0].href }))}
+          active={admin.group.id} label={t('管理功能区', 'Administration sections')} className="platform-admin-group-nav" />
+        {contextNav}
+      </div> : contextNav)}
       {!admin && !focusMode && workspaceNav}
       <Content className="platform-main" role={shared && definition?.kind !== 'canonical' ? 'main' : undefined}>
         {pageContent}

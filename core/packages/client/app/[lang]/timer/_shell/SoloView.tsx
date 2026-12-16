@@ -436,8 +436,6 @@ type PanelTab = 'times' | 'stats';
 
 interface SoloViewProps {
   assessment?: SoloSession;
-  /** Other platform events use ordinary solve history, without 3×3 stage scoring. */
-  practiceAssessment?: boolean;
   /** The players select node, injected by the shell into settings. */
   playersControl?: React.ReactNode;
   presenceControl?: React.ReactNode;
@@ -471,7 +469,7 @@ function submitTimerTrainingEvidence(
   });
 }
 
-export default function SoloView({ playersControl, presenceControl, onPresenceChange, assessment, practiceAssessment = false }: SoloViewProps) {
+export default function SoloView({ playersControl, presenceControl, onPresenceChange, assessment }: SoloViewProps) {
   const communityDisabled = useInstalledCommunityDisabled();
   const { i18n } = useTranslation();
   const isZh = i18n.language === 'zh';
@@ -481,7 +479,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   const preferences = useSettings();
   const lesson = assessment?.lesson;
   const testing = assessment !== undefined;
-  const guided = testing || practiceAssessment;
+  const guided = testing;
   const settings = useMemo(() => guided ? assessmentSettings(preferences) : preferences, [guided, preferences]);
   const padMode = usesStackmatPads(settings);
   const assessmentRef = useRef(assessment);
@@ -585,7 +583,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
       .withDefault('333')
       .withOptions({ history: 'replace', clearOnDefault: false }),
   );
-  const event: EventId = lesson?.event ?? (testing ? '333' : queryEvent);
+  const event: EventId = lesson?.event ?? assessment?.assessmentRound?.event ?? queryEvent;
   const isPllChain = event === 'pll-chain';
   const pllChain = usePllChain(isPllChain);
   const pllChainRef = useRef(pllChain); pllChainRef.current = pllChain;
@@ -1625,9 +1623,10 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
         else if (!cubeStartedRef.current && !abortingSmartCubeRef.current) test.onSolve(solve);
         return;
       }
-      if (test.solves.length >= 5 || ev !== '333') return;
+      const count = test.assessmentRound?.count ?? 5;
+      if (test.solves.length >= count || ev !== (test.assessmentRound?.event ?? '333')) return;
       test.onSolve(solve);
-      if (test.solves.length < 4) nextScramble();
+      if (test.solves.length + 1 < count) nextScramble();
       return;
     }
     if (ev === 'pll-chain') pllChainRef.current.finish(solve);

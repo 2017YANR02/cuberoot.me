@@ -1172,6 +1172,38 @@ it('drops queued progress writes when the authenticated owner changes',async()=>
  }finally{release();await act(async()=>root.unmount());}
 });
 
+it('keeps a cleared quiz answer empty while accepting the first option and false', async () => {
+  access.user = { id: 1 };
+  lessonData.mockReturnValue({ mediaId: null, quizId: 'quiz', questions: [
+    { id: 'one', type: 'single_choice', promptZh: '单选', choices: ['甲', '乙'] },
+    { id: 'two', type: 'boolean', promptZh: '判断' },
+  ] });
+  const host = document.createElement('div'), root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(PlatformDomainContent, {
+      definition: { id: 'course-lesson' } as PlatformRouteDefinition,
+      params: { id: 'course', lessonId: 'quiz' },
+      entity: { id: 'course', title: 'Course', data: { lessons: [{ id: 'quiz', titleZh: '测验' }] } },
+    })));
+    const [choice, judgment] = host.querySelectorAll<HTMLSelectElement>('fieldset select');
+    const submit = host.querySelector<HTMLButtonElement>('form .platform-button-primary')!;
+    const select = (control: HTMLSelectElement, value: string) => act(async () => {
+      control.value = value;
+      control.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await select(choice, '0');
+    await select(judgment, 'false');
+    expect(submit.disabled).toBe(false);
+    for (const input of [choice, judgment]) {
+      await select(input, '');
+      expect(input.value).toBe('');
+      expect(submit.disabled).toBe(true);
+      await select(input, input === choice ? '0' : 'false');
+      expect(submit.disabled).toBe(false);
+    }
+  } finally { await act(async () => root.unmount()); }
+});
+
 it('completes a text-only lesson without requesting media and updates its directory status', async () => {
   access.user = { id: 1 };
   lessonData.mockReturnValue({ mediaId: null, bodyZh: { markdown: '## 图文讲义' } });

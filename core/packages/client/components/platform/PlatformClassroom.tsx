@@ -47,7 +47,7 @@ export function PlatformClassroom(props: Props) {
   // Keep unfinished notes only while this learner has this course open.
   const drafts = useMemo(() => new Map<string, NoteDraft>(), [courseId, user]);
   const directoryId = useId();
-  const directoryHeadingId = useId();
+  const directoryLabel = t('课程目录', 'Course lessons');
   const directoryListId = useId();
   const mobile = useIsMobile(760);
   const [directoryPreference, setDirectoryPreference] = useState<boolean>();
@@ -74,14 +74,27 @@ export function PlatformClassroom(props: Props) {
     const completedLessonIds = lessons.filter(lesson => readGuestLessonProgress(lesson.id)?.completed).map(lesson => lesson.id);
     if (completedLessonIds.length) updateDirectory({ completedLessonIds });
   }, [lessons, user, updateDirectory]);
+  // Lesson switches update the query without a page navigation. Return to the
+  // lesson when the learner has scrolled down to a long article's controls.
+  const selectLesson = (id: string, play?: boolean) => {
+    const stage = classroom.current;
+    if (stage && stage.getBoundingClientRect().top < 0 && !document.fullscreenElement) {
+      stage.scrollIntoView({ block: 'start' });
+    }
+    onSelectLesson?.(id, play);
+  };
   function selectFromDirectory(item: LearningLesson) {
+    if (mobile) {
+      if (playlist.current?.contains(document.activeElement)) directory.current?.querySelector('button')?.focus({ preventScroll: true });
+      setDirectoryPreference(undefined);
+    }
     const play = item.hasVideo !== false;
     const currentPlayer = play && item.id === lessonId ? classroom.current?.querySelector<HTMLVideoElement>('.lesson-video-player video') : null;
     if (currentPlayer) {
       if (currentPlayer.paused) void currentPlayer.play().catch(() => {});
       return;
     }
-    onSelectLesson?.(item.id, play);
+    selectLesson(item.id, play);
   }
   useEffect(() => {
     const list = playlist.current;
@@ -94,7 +107,7 @@ export function PlatformClassroom(props: Props) {
     }
   }, [lessonId, index, directoryOpen]);
   return <div className="platform-learning-classroom" data-directory-open={directoryOpen} ref={classroom}>
-    <ClassroomLessonSession key={lessonId} {...props} drafts={drafts} lessons={lessons} classroom={classroom}
+    <ClassroomLessonSession key={lessonId} {...props} onSelectLesson={onSelectLesson ? selectLesson : undefined} drafts={drafts} lessons={lessons} classroom={classroom}
       hasCourseDirectory={initialLessons.length > 0} updateDirectory={updateDirectory} />
     <ResizeDivider className="platform-learning-directory-divider" aria-controls={directoryId} direction={-1}
       label={t('调整课程目录宽度', 'Resize lesson directory')}
@@ -103,12 +116,15 @@ export function PlatformClassroom(props: Props) {
         classroom.current?.style.setProperty('--platform-learning-directory-width', `${Math.round(width)}px`);
         return directory.current?.offsetWidth;
       }} />
-    <nav className="platform-learning-directory" id={directoryId} aria-labelledby={directoryHeadingId} ref={directory}>
+    <nav className="platform-learning-directory" id={directoryId} aria-label={directoryLabel} ref={directory}>
       <header className="platform-learning-directory-heading">
-        <h2 id={directoryHeadingId}>{t('课程目录', 'Course lessons')}</h2>
-        <MoreToggle animate={false} expanded={directoryOpen} aria-controls={directoryListId}
-          aria-label={directoryOpen ? t('收起课程目录', 'Collapse course lessons') : t('展开课程目录', 'Expand course lessons')}
-          onToggle={() => setDirectoryPreference(!directoryOpen)} />
+        <h2>
+          <MoreToggle animate={false} expanded={directoryOpen} aria-controls={directoryListId}
+            aria-label={directoryOpen ? t('收起课程目录', 'Collapse course lessons') : t('展开课程目录', 'Expand course lessons')}
+            onToggle={() => setDirectoryPreference(!directoryOpen)}>
+            {directoryLabel}
+          </MoreToggle>
+        </h2>
         {index >= 0 && <div className="platform-learning-directory-progress" aria-live="polite">
           <span>{t(`第 ${index + 1} / ${lessons.length} 节`, `Lesson ${index + 1} of ${lessons.length}`)}</span>
           <span>{t(`已完成 ${completed.size} / ${lessons.length} 节`, `${completed.size} of ${lessons.length} completed`)}</span>
@@ -402,7 +418,7 @@ function ClassroomLessonSession({ courseId, lessonId, title, locked = false, sta
           {readingDone && <Check size={16} aria-hidden />}
           {readingDone ? t('本节已完成', 'Lesson completed') : t('完成本节学习', 'Mark lesson complete')}
         </button>}
-        {onNext && <button type="button" className={readingDone ? 'platform-button platform-button-primary' : 'platform-text-button'}
+        {onNext && <button type="button" className={readingDone ? 'platform-button platform-button-primary platform-reading-next' : 'platform-text-button platform-reading-next'}
           onClick={onNext}>{t('下一节', 'Next lesson')}<ChevronRight size={16} aria-hidden /></button>}
       </div>}
       {denied ? null : !user ? <AppLink className="platform-action-link" prefetch={false}
@@ -448,12 +464,43 @@ function ClassroomQuiz({data,lessonId,attempts,onSaved}:{data:Record<string,unkn
       {result.awardedPoints ? <span>+5</span> : null}
     </span></p>}
     <form onSubmit={event=>{event.preventDefault();setBusy(true);setError('');void platformLearningRequest<LearningAttempt>(`/learning/lessons/${lessonId}/quiz`,{quizId:data.quizId,answers}).then(async next=>{setResult(next);await onSaved();}).catch(reason=>setError(String(reason))).finally(()=>setBusy(false));}}>
-      {questions.map((question,index)=>{const id=String(question.id);const choices=Array.isArray(question.choices)?question.choices:[];const feedback=result?.feedback?.find(row=>row.questionId===id);return <fieldset key={id} disabled={busy||!!result||exhausted}><legend>{index+1}. {String(question[english?'promptEn':'promptZh']||question.promptZh||question.promptEn||'')}</legend>
-      {question.type==='multiple_choice'?<div className="platform-write-actions">{choices.map((choice,i)=>{const selected=Array.isArray(answers[id])&&(answers[id] as number[]).includes(i);return <button key={i} className="platform-answer-option" type="button" aria-pressed={selected} onClick={()=>setAnswers(previous=>({...previous,[id]:selected?(previous[id] as number[]).filter(value=>value!==i):[...(Array.isArray(previous[id])?previous[id] as number[]:[]),i]}))}>{String(choice)}</button>;})}</div>:question.type==='single_choice'?<select className="platform-field-control" value={String(answers[id]??'')} onChange={event=>setAnswers(previous=>({...previous,[id]:Number(event.target.value)}))} required><option value="">{t('请选择','Choose an answer')}</option>{choices.map((choice,i)=><option key={i} value={i}>{String(choice)}</option>)}</select>:question.type==='boolean'?<select className="platform-field-control" value={String(answers[id]??'')} onChange={event=>setAnswers(previous=>({...previous,[id]:event.target.value==='true'}))} required><option value="">{t('请选择','Choose an answer')}</option><option value="true">{t('正确','True')}</option><option value="false">{t('错误','False')}</option></select>:<input autoComplete="off" className="platform-field-control" required value={String(answers[id]??'')} onChange={event=>setAnswers(previous=>({...previous,[id]:event.target.value}))}/>}
-      {feedback && <>
-        <p>{feedback.correct ? t('答对了', 'Correct') : t('答错了，正确答案：', 'Incorrect. Correct answer: ') + describe(question, feedback.expected)}</p>
-        {feedback.explanation && <p>{feedback.explanation}</p>}
-      </>}</fieldset>;})}
+      {questions.map((question, index) => {
+        const id = String(question.id);
+        const choices = Array.isArray(question.choices) ? question.choices : [];
+        const feedback = result?.feedback?.find(row => row.questionId === id);
+        const prompt = String(question[english ? 'promptEn' : 'promptZh'] || question.promptZh || question.promptEn || '');
+        const setAnswer = (answer: unknown) => setAnswers(previous => ({ ...previous, [id]: answer }));
+        return <fieldset key={id} disabled={busy || !!result || exhausted}>
+          <legend>{index + 1}. {prompt}</legend>
+          {question.type === 'multiple_choice' ? <div className="platform-write-actions">
+            {choices.map((choice, i) => {
+              const selected = Array.isArray(answers[id]) && (answers[id] as number[]).includes(i);
+              return <button key={i} className="platform-answer-option" type="button" aria-pressed={selected}
+                onClick={() => setAnswers(previous => {
+                  const checked = Array.isArray(previous[id]) ? previous[id] as number[] : [];
+                  return { ...previous, [id]: checked.includes(i) ? checked.filter(value => value !== i) : [...checked, i] };
+                })}>{String(choice)}</button>;
+            })}
+          </div> : question.type === 'single_choice' || question.type === 'boolean' ?
+            <select className="platform-field-control" aria-label={prompt} value={String(answers[id] ?? '')} required
+              onChange={event => {
+                const value = event.currentTarget.value;
+                setAnswer(value === '' ? '' : question.type === 'boolean' ? value === 'true' : Number(value));
+              }}>
+              <option value="">{t('请选择', 'Choose an answer')}</option>
+              {question.type === 'boolean' ? <>
+                <option value="true">{t('正确', 'True')}</option>
+                <option value="false">{t('错误', 'False')}</option>
+              </> : choices.map((choice, i) => <option key={i} value={i}>{String(choice)}</option>)}
+            </select>
+            : <input autoComplete="off" className="platform-field-control" aria-label={prompt} required
+              value={String(answers[id] ?? '')} onChange={event => setAnswer(event.currentTarget.value)} />}
+          {feedback && <>
+            <p>{feedback.correct ? t('答对了', 'Correct') : t('答错了，正确答案：', 'Incorrect. Correct answer: ') + describe(question, feedback.expected)}</p>
+            {feedback.explanation && <p>{feedback.explanation}</p>}
+          </>}
+        </fieldset>;
+      })}
       {error?<p role="alert">{error}</p>:null}<div className="platform-write-actions platform-form-actions">{result?<button type="button" className="platform-button" disabled={exhausted} onClick={()=>{setResult(null);setAnswers({});}}>{t('重新作答','Try again')}</button>:<button className="platform-button platform-button-primary" disabled={busy||!complete||exhausted}>{busy?t('提交中…','Submitting…'):exhausted?t('已用完作答次数','No attempts remaining'):t('提交答案','Submit answers')}</button>}</div>
     </form>
     {attempts.length > 0 && <details>

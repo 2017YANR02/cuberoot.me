@@ -32,6 +32,7 @@ import dynamic from 'next/dynamic';
 import type { OrderAttempt } from './PlatformPurchaseForm';
 import { instructorApplicationStatus, titleFor } from './PlatformRouteHelpers';
 import { PlatformAboutView, PlatformOrganizationAdmission, PlatformOfflineView, PlatformAccountView, PlatformCanonicalView } from './PlatformInfoViews';
+import { singleCourseItem } from '@/lib/platform-commerce-format';
 import { COURSE_TOPIC_IDS, canCheckoutCourse, courseCatalogDetails, courseSummary, isCourseCatalogTag, loadLegacyCourseLessonAccess } from '@/lib/platform-course-catalog';
 import { PlatformCourseCards, PlatformCourseToolbar } from './PlatformCourseCatalog';
 import { EventCards, PlatformEntityList, useEventCatalog } from './PlatformEntityList';
@@ -47,6 +48,8 @@ const PlatformCourseReviewButton = dynamic(() => import('./PlatformLearningActio
   { ssr: false });
 const PlatformDomainContent = dynamic(() => import('./PlatformDomainContent').then(module => module.PlatformDomainContent),
   { ssr: false });
+const PlatformCourseOrder = dynamic(() => import('./PlatformOrderPayment').then(module => module.PlatformCourseOrder),
+  { ssr: false, loading: () => <PlatformState kind="loading" /> });
 const PlatformOrderPayment = dynamic(() => import('./PlatformOrderPayment').then(module => module.PlatformOrderPayment),
   { ssr: false, loading: () => <PlatformState kind="loading" /> });
 const PlatformPrivacySettings = dynamic(() => import('./PlatformPrivacySettings').then(module => module.PlatformPrivacySettings),
@@ -309,8 +312,8 @@ export function PlatformResourceRouteView({
       && (eventFormat === 'all' || (eventFormat === 'online') === online)
       && (!eventQuery || [item.title, item.data?.titleZh, item.data?.titleEn, location]
         .some(value => typeof value === 'string' && value.toLocaleLowerCase(lang).includes(eventQuery))));
-    const sorted = sort === 'title' ? matches.toSorted((a, b) => a.item.title.localeCompare(b.item.title, lang)) : matches;
-    return eventStatus === 'all' ? sorted.toSorted((a, b) => Number(a.state === 'ended') - Number(b.state === 'ended')) : sorted;
+    const sorted = sort === 'title' ? matches.sort((a, b) => a.item.title.localeCompare(b.item.title, lang)) : matches;
+    return eventStatus === 'all' ? sorted.sort((a, b) => Number(a.state === 'ended') - Number(b.state === 'ended')) : sorted;
   }, [allEvents, eventStatus, eventFormat, eventQuery, sort, lang]);
   const eventTotal = matchingEvents.length;
   const eventPages = Math.max(1, Math.ceil(eventTotal / pageSize));
@@ -330,7 +333,7 @@ export function PlatformResourceRouteView({
   }));
   const courseTopics = COURSE_TOPIC_IDS.filter(topic =>
     topic === category || (puzzle ? courseTopicPuzzles.get(topic)?.includes(puzzle) : courseTopicPuzzles.has(topic)));
-  const visibleCourses = courseEntries.toSorted((a, b) => Number(ownedCourses.has(b.course.id)) - Number(ownedCourses.has(a.course.id)));
+  const visibleCourses = [...courseEntries].sort((a, b) => Number(ownedCourses.has(b.course.id)) - Number(ownedCourses.has(a.course.id)));
   const courseTotal = result?.total ?? visibleCourses.length;
   const coursePages = Math.max(1, Math.ceil(courseTotal / (result?.pageSize ?? pageSize)));
 
@@ -340,30 +343,40 @@ export function PlatformResourceRouteView({
   }, [definition.id, redeemedCourseIds, sortedItems]);
 
   // Keep the entire order current after native checkout, QR payment, or a provider return.
+  const pollOrder = useRef<(() => Promise<boolean>) | null>(null);
+  const [orderStale, setOrderStale] = useState(false);
   const orderStatus = definition.id === 'order-detail' ? result?.items[0]?.data?.status : undefined;
   useEffect(() => {
-    if (definition.id !== 'order-detail' || !mounted || !allowed || orderStatus !== 'pending_payment') return;
+    if (actionBusy || definition.id !== 'order-detail' || !mounted || !allowed || orderStatus !== 'pending_payment') return;
     const controller = new AbortController();
-    let loading = false;
+    let request: Promise<boolean> | null = null;
     const refreshOrder = async () => {
-      if (loading || document.visibilityState === 'hidden' || controller.signal.aborted) return;
-      loading = true;
+      if (document.visibilityState === 'hidden' || controller.signal.aborted) return false;
       try {
         const next = await loadPlatformResource('orders', { routeId: 'order-detail', params, signal: controller.signal });
-        if (!controller.signal.aborted) setResult(next);
-      } catch { /* Preserve the last confirmed order; subsequent polls can recover. */ }
-      finally { loading = false; }
+        if (controller.signal.aborted) return false;
+        if (!next.items[0]) throw new Error('Order missing');
+        setOrderStale(false);
+        setResult(next);
+        return true;
+      } catch {
+        if (!controller.signal.aborted) setOrderStale(true);
+        return false;
+      }
     };
-    const timer = window.setInterval(() => { void refreshOrder(); }, 3000);
-    const onReturn = () => { void refreshOrder(); };
+    const check = () => request ??= refreshOrder().finally(() => { request = null; });
+    pollOrder.current = check;
+    const onReturn = () => { void check(); };
+    const timer = window.setInterval(onReturn, 3000);
     window.addEventListener('focus', onReturn);
     document.addEventListener('visibilitychange', onReturn);
     return () => {
+      pollOrder.current = null;
       controller.abort(); window.clearInterval(timer);
       window.removeEventListener('focus', onReturn);
       document.removeEventListener('visibilitychange', onReturn);
     };
-  }, [definition.id, mounted, allowed, orderStatus, params]);
+  }, [definition.id, mounted, allowed, orderStatus, params, actionBusy]);
 
   const runAction = async (action: PlatformActionId, id?: string, payload: Record<string, unknown> = {}): Promise<PlatformActionResult | undefined> => {
     const epoch = actionScope.current.epoch;
@@ -392,6 +405,10 @@ export function PlatformResourceRouteView({
       const response = await executePlatformAction(definition, { action, resourceId: id, payload });
       if (action === 'enroll' || action === 'redeem-invite') notifyHomework();
       if (action === 'archive-instructor' || action === 'withdraw-instructor-application') refreshInstructorAccess();
+      if (action === 'create-order' && courseCheckout && (response.id || response.orderId) && courseOrder.current && courseOrder.current.key === payload.requestKey) {
+        // A known order ends the creation attempt, even if opening its provider fails.
+        courseOrder.current.confirmed = true;
+      }
       if (!isCurrent()) return undefined;
       // Pending orders are already polled above. A full reload would discard the
       // payment form's agreement and hide the QR code we just issued.
@@ -399,8 +416,29 @@ export function PlatformResourceRouteView({
       if (action === 'create-order') {
         // Continue from the confirmed order, without remounting the purchase form.
         const orderId = response.orderId ?? response.id;
-        if (orderId) startOrderNavigation(() => router.push(`${lang === 'zh' ? '/zh' : ''}/platform/orders/${encodeURIComponent(orderId)}`));
-        else setActionMessage(t('暂时无法确认订单，请先查看我的订单。', 'Could not confirm the order. Check your orders before trying again.'));
+        if (orderId) {
+          const href = `${lang === 'zh' ? '/zh' : ''}/platform/orders/${encodeURIComponent(orderId)}`;
+          // Only the explicit course payment click can initiate a charge. A restored
+          // order, shared link or browser refresh must never initiate a new one.
+          if (courseCheckout && response.status === 'pending_payment' && response.currency === payload.expectedCurrency
+            && response.totalAmountMinor === payload.expectedTotalAmountMinor && Number(response.totalAmountMinor) > 0
+            && (payload.provider === 'wechat' || payload.provider === 'alipay') && (payload.clientType === 'pc' || payload.clientType === 'wap')) {
+            try {
+              const payment = await executePlatformAction(definition, { action: 'start-payment', resourceId: orderId,
+                payload: { provider: payload.provider, clientType: payload.clientType, lang } });
+              if (!isCurrent()) return undefined;
+              if (isPlatformPaymentAttemptResult(payment) && payment.checkoutUrl) {
+                window.location.assign(payment.checkoutUrl);
+                return response;
+              }
+            } catch {
+              if (!isCurrent()) return undefined;
+              setActionMessage(t('订单已保留，未能打开支付。请从原订单继续。', 'Your order was saved. Open it to retry payment.'));
+              return { status: 'requote' };
+            }
+          }
+          startOrderNavigation(() => courseCheckout ? router.replace(href) : router.push(href));
+        } else setActionMessage(t('暂时无法确认订单，请先查看我的订单。', 'Could not confirm the order. Check your orders before trying again.'));
         return response;
       }
       if (activityManagementHref && definition.id === 'admin-event-new' && action === 'admin-save' && response.event?.id) {
@@ -475,6 +513,17 @@ export function PlatformResourceRouteView({
               ? t('申请状态已变化，请刷新页面查看最新结果。', 'The application status changed. Refresh to see the latest result.')
               : applicationStart ? t('提交未完成，已填内容已保留，请稍后重试。', 'Submission failed. Your entries are preserved — please try again.')
               : t('操作未完成，已保留输入内容，请稍后重试。', 'The action did not complete. Your input is preserved; try again shortly.'));
+        } else if (action === 'create-order' && courseCheckout) {
+          const reasonText = reason instanceof Error ? reason.message : '';
+          setActionMessage(reasonText === 'Order total changed'
+            ? t('价格已变动，请重新确认。', 'The price has changed. Please review the new total.')
+            : ['A pending order already exists for this course', 'Course already purchased', 'Course payment is unavailable', 'Course payment requires review'].includes(reasonText)
+              ? null : t('未能确认下单结果，请先查看订单。', 'Could not confirm your purchase. Check your orders first.'));
+          return { status: 'requote' };
+        } else if (definition.id === 'order-detail' && action === 'cancel-order') {
+          setActionMessage(t('未能取消，请刷新订单查看当前状态。', 'Could not cancel the order. Refresh to check its status.'));
+        } else if (definition.id === 'order-detail' && action === 'start-payment') {
+          setActionMessage(t('未能打开支付，请刷新订单状态后重试。', 'Could not open checkout. Check the order status and try again.'));
         } else if (action === 'enroll') {
           setActionMessage(t('报名未完成，请重试。', 'Enrollment could not be completed. Try again.'));
         } else if (reason instanceof PlatformCourseEditConflict) {
@@ -570,6 +619,7 @@ export function PlatformResourceRouteView({
   const heading = <h1 className={headingInNavigation ? 'sr-only' : undefined}>{pageTitle}</h1>;
   const showHeader = !headingInNavigation || showAreaTitle || showDescription;
   const catalogLayout = courseCatalog || eventCatalog;
+  const catalogHeading = catalogLayout || definition.id === 'paths' || definition.id === 'news' || definition.id === 'search';
   const courseCountEn = `${courseTotal}${hasCourseFilters ? ' matching' : ''} ${courseTotal === 1 ? 'course' : 'courses'}`;
   const eventCountEn = `${eventTotal}${hasEventFilters ? ' matching' : ''} ${eventTotal === 1 ? 'event' : 'events'}`;
   const emptyCatalog = result && !error && !sortedItems.length && page === 1 && !query && !category;
@@ -581,6 +631,13 @@ export function PlatformResourceRouteView({
     : definition.id === 'news' ? t('搜索资讯', 'Search news')
     : definition.id === 'search' ? t('搜索学习内容', 'Search learning content')
     : orderPage ? t('搜索订单', 'Search orders') : t('搜索当前内容', 'Search this view');
+  const clearFilters = <button type="button" className="platform-text-button platform-clear-filters" onClick={() => {
+    void setPage(null);
+    void setQuery(null);
+    void setCategory(null);
+    if (courseCatalog) void setPuzzle(null);
+    if (eventCatalog) { void setEventStatus(null); void setEventFormat(null); }
+  }}>{t('清除筛选', 'Clear filters')}</button>;
   const eventSearchLabel = t('搜索活动名称或地点', 'Search events by title or venue');
   const eventStatusItems = [
     { value: 'all', label: t('全部状态', 'All statuses') },
@@ -596,6 +653,17 @@ export function PlatformResourceRouteView({
     { value: 'updated', label: t('最近更新', 'Recently updated') },
     { value: 'title', label: t('标题', 'Title') },
   ] as const;
+
+  const order = definition.id === 'order-detail' && allowed && !orderUnavailable ? sortedItems[0] : undefined;
+  const courseItem = singleCourseItem(order?.data?.items);
+  if (order && courseItem) {
+    return <div className="platform-route platform-course-order" data-platform-page="order-detail">
+      <PlatformCourseOrder key={order.id} entity={order} item={courseItem} busy={actionBusy} runAction={runAction}
+        message={actionMessage} stale={orderStale} refresh={() => pollOrder.current?.() ?? Promise.resolve(false)} />
+      {order.status === 'pending_payment' &&
+        <PlatformDomainActions definition={definition} params={params} entity={order} busy={actionBusy} runAction={runAction} />}
+    </div>;
+  }
 
   if (course && courseCheckout) {
     return <PlatformCourseCheckout key={course.id} course={course} orderRequest={courseOrder}
@@ -620,7 +688,7 @@ export function PlatformResourceRouteView({
       </header> : courseDetail ? !course && <div className="page-heading">
         {courseBack}
         <h1 className="page-heading-title">{pageTitle}</h1>
-      </div> : definition.id === 'qr' && sortedItems[0] && !error ? null : (showHeader ? <header className={`platform-route-header${catalogLayout ? ' platform-catalog-header' : ''}`}>
+      </div> : definition.id === 'qr' && sortedItems[0] && !error ? null : (showHeader ? <header className={`platform-route-header${catalogHeading ? ' platform-catalog-header' : ''}`}>
         <div className="platform-route-heading">
           {showAreaTitle && <div className="platform-route-labels"><span className="platform-route-area">{areaTitle}</span></div>}
           {heading}
@@ -664,7 +732,7 @@ export function PlatformResourceRouteView({
           {t('添加第一节课', 'Add the first lesson')}<ArrowRight size={16} aria-hidden />
         </AppLink>
       </div>}
-      {newRoute && <div className="platform-route-actions">
+      {newRoute && mounted && allowed && !permissionDenied && <div className="platform-route-actions">
         <AppLink className="platform-button platform-button-primary" href={activityManagementHref ? `${activityManagementHref}/new` : `/platform/${newRoute.pattern}`} prefetch={false}>{titleFor(t, newRoute)}{activityManagementHref && <Plus aria-hidden />}</AppLink>
       </div>}
       {['admin', 'admin-event-analytics'].includes(definition.id) && allowed ? <CompactSelect label={t(`最近 ${days} 天`, `Last ${days} days`)} showArrow ariaLabel={t('统计范围', 'Period')} value={String(days)} items={[{ value: '7', label: t('最近 7 天', 'Last 7 days') }, { value: '30', label: t('最近 30 天', 'Last 30 days') }, { value: '90', label: t('最近 90 天', 'Last 90 days') }]} onChange={value => { void setDays(Number(value)); }} /> : null}
@@ -719,9 +787,7 @@ export function PlatformResourceRouteView({
                 void setPage(null); void setPuzzle(nextPuzzle || null); void setCategory(nextTopic || null); void setSort(nextSort);
               }}
             >
-              {hasCourseFilters && <button type="button" className="platform-button" onClick={() => {
-                void setPage(null); void setQuery(null); void setPuzzle(null); void setCategory(null);
-              }}>{t('清除筛选', 'Clear filters')}</button>}
+              {hasCourseFilters && clearFilters}
             </PlatformCourseToolbar>
           : eventCatalog ? <div className="platform-toolbar platform-catalog-toolbar platform-event-toolbar">
             <SearchInput type="search" withSearchIcon value={query} onChange={updateQuery} placeholder={eventSearchLabel} ariaLabel={eventSearchLabel}
@@ -732,6 +798,7 @@ export function PlatformResourceRouteView({
               value={eventFormat} items={eventFormatItems} showArrow onChange={value => { void setPage(null); void setEventFormat(value); }} />
             <CompactSelect label={eventSortItems.find(item => item.value === sort)?.label} ariaLabel={t('活动排序', 'Sort events')}
               value={sort} items={eventSortItems} showArrow onChange={value => { void setPage(null); void setSort(value); }} />
+            {hasEventFilters && clearFilters}
           </div> : (definition.kind === 'collection' || definition.kind === 'dashboard')
             && definition.id !== 'membership'
             && definition.id !== 'me-membership'
@@ -753,6 +820,7 @@ export function PlatformResourceRouteView({
                 onChange={value => { void setPage(null); void setCategory(value); }} /> : result?.categories?.length ? <CompactSelect label={category || t('全部分类', 'All categories')} showArrow ariaLabel={t('分类', 'Category')} value={category}
                 items={[{ value: '', label: t('全部', 'All') }, ...result.categories.map(value => ({ value, label: value }))]}
                 onChange={value => { void setPage(null); void setCategory(value || null); }} /> : null}
+              {collectionSearchScope && (query || category) && clearFilters}
             </div>
           ) : null}
 
@@ -857,14 +925,14 @@ export function PlatformResourceRouteView({
                   onClick={() => void setPage(page + 1)}>{t('下一页评价', 'More reviews')}</button>}
             </div>}
           {!instructorApplication && !courseDetail && !(instructorCourseList && showCourseCreate) && actionMessage && (definition.id !== 'order-detail' || sortedItems[0]?.status !== 'pending_payment') ? <p className={instructorApplicationFlow ? 'platform-action-message platform-form-error' : 'platform-action-message'} role={instructorApplicationFlow ? 'alert' : 'status'}>{actionMessage}</p> : null}
-          {courseCatalog && !courseCatalogLoading && !error && coursePages > 1 && <Paginator page={page} totalPages={coursePages}
+          {courseCatalog && !courseCatalogLoading && !error && (coursePages > 1 || pageSize !== defaultPageSize) && <Paginator page={page} totalPages={coursePages}
             size={pageSize} pageSizeOptions={pageSizeOptions} isZh={lang === 'zh'} className="platform-pagination"
             onPageChange={value => { void setPage(value); }} onSizeChange={value => { void setPage(null); void setPageSize(value); }} />}
-          {eventCatalog && eventPages > 1 && <Paginator page={eventPage} totalPages={eventPages}
+          {eventCatalog && result && !error && (eventPages > 1 || pageSize !== defaultPageSize) && <Paginator page={eventPage} totalPages={eventPages}
             size={pageSize} pageSizeOptions={pageSizeOptions} isZh={lang === 'zh'} className="platform-pagination"
             onPageChange={value => { void setPage(value); }} onSizeChange={value => { void setPage(null); void setPageSize(value); }} />}
           {result?.page && !catalogLayout && definition.kind === 'collection' && !isQrCardStudio && !inviteManager &&
-            (instructorCourseList || page > 1 || (pageTotal !== undefined ? pageTotal > effectivePageSize : result.items.length >= effectivePageSize)) ? (
+            (instructorCourseList || pageSize !== defaultPageSize || page > 1 || (pageTotal !== undefined ? pageTotal > effectivePageSize : result.items.length >= effectivePageSize)) ? (
             pageTotal !== undefined ? <Paginator page={page} totalPages={Math.max(1, Math.ceil(pageTotal / effectivePageSize))}
               size={effectivePageSize} pageSizeOptions={pageSizeOptions} isZh={lang === 'zh'} className="platform-pagination"
               onPageChange={value => { void setPage(value); }} onSizeChange={value => { void setPage(null); void setPageSize(value); }} />

@@ -163,7 +163,8 @@ export default function TimerShell() {
     <p>{tr({ zh: '抖音小程序提供基础计时，此训练模式暂不提供。', en: 'Douyin offers basic timing; this training mode is unavailable.' })}</p>
     <AppLink href="/timer">{tr({ zh: '基础计时', en: 'Basic timer' })}</AppLink>
   </main>;
-  if (practiceAssessment) return <SoloView key="practice-assessment" practiceAssessment />;
+  if (practiceAssessment) return <StageAssessmentView eventId={search.get('event') ?? ''}
+    returnTo={tr({ zh: '/zh/platform', en: '/platform' })} />;
   const linkedScramble = search.get('scramble')?.trim();
   if (search.get('hints') === 'true' && linkedScramble) {
     const stage = search.get('stage');

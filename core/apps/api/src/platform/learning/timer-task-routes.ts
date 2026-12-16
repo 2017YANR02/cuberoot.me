@@ -2,7 +2,7 @@ import { withContinuityScramble, readContinuityTrace, verifyContinuity } from '.
 import type { Hono } from 'hono';
 import { z } from 'zod';
 import {
-  PLATFORM_TIMER_EVENTS, isPlatformTimerTask, platformTaskQualifies, platformTaskRequiresTrace, type PlatformTimerAssignment,
+  PLATFORM_COURSE_EVENT_IDS, isPlatformTimerTask, platformTaskQualifies, platformTaskRequiresTrace, type PlatformTimerAssignment,
 } from '@cuberoot/shared/platform';
 import { isAssessmentSolve } from '@cuberoot/shared/timer/stage-assessment';
 import { requirePlatformActor, type PlatformActor } from '../auth.js';
@@ -30,7 +30,7 @@ type AssignmentRow = {
 
 // Enrollment discovers the lessons. The per-lesson access check below still
 // applies to each one, including grants restricted to part of the course.
-async function readAssignments(db: PlatformDb, actor: PlatformActor,
+export async function readAssignments(db: PlatformDb, actor: PlatformActor,
   { lessonId, taskVersion, lock }: { lessonId?: string; taskVersion?: string; lock?: boolean } = {}) {
   const rows = await platformQuery<AssignmentRow>(db, `
     SELECT lesson.id::text AS "lessonId", lesson.course_id::text AS "courseId",
@@ -119,7 +119,7 @@ export function registerTimerTaskRoutes(platformLearningRoutes: Hono) {
     privateNoStore(c);
     const actor = await requirePlatformActor(c);
     const body = await readJsonObject(c);
-    const eventId = body.eventId === null ? null : enumField(body, 'eventId', PLATFORM_TIMER_EVENTS, { required: true });
+    const eventId = body.eventId === null ? null : enumField(body, 'eventId', PLATFORM_COURSE_EVENT_IDS, { required: true });
     if (eventId === null) {
       await platformQuery(platformDb(), 'DELETE FROM platform_learning_practice_preferences WHERE user_id=$1', [actor.userId]);
     } else {

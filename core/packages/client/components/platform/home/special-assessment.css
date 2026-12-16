@@ -1,0 +1,30 @@
+.study-special-entry { display: grid; gap: 12px; width: min(100%, 32rem); min-width: 0; }
+.study-special-fields {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.study-special-fields label, .study-special-fields legend {
+  color: var(--platform-home-secondary-text);
+  font-size: .875rem;
+}
+.study-special-fields > label { display: grid; gap: 4px; width: 6.5rem; }
+.study-special-fields input.platform-field-control {
+  box-sizing: border-box;
+  min-height: 44px;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.study-special-fields input:focus-visible { border-color: var(--accent); }
+.study-special-fields fieldset { padding: 0; border: 0; margin: 0; min-inline-size: 0; }
+.study-special-fields legend { margin-bottom: 4px; padding: 0; }
+.study-special-fields fieldset > div, .study-special-fields fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.study-special-fields fieldset > div { gap: 12px; }
+.study-special-fields fieldset input { width: 4rem; }
+.study-special .study-intro-actions { margin-block-start: 12px; }
+.study-special .study-stage-details .study-intro-actions { margin-block-start: 6px; }

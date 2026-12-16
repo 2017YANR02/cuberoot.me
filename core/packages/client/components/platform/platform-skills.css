@@ -1,0 +1,72 @@
+.platform-skills {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.platform-skills :is(h1, h2, p) { margin: 0; }
+.platform-skills h1 { font-size: clamp(1.4rem, 2.2vw, 1.875rem); font-weight: 650; margin-inline-end: auto; }
+.platform-skills h2 { font-size: 1.125rem; font-weight: 600; margin-bottom: 8px; }
+.platform-skills header, .platform-skill-method, .platform-skill-row, .platform-skills-actions, .platform-skills-overview {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+}
+.platform-skills header, .platform-skills-actions, .platform-skills-overview, .platform-skill-method { flex-wrap: wrap; }
+.platform-skills header { column-gap: 28px; }
+.platform-skill-method { gap: 6px; min-width: 0; max-width: 100%; }
+.platform-skill-method .compact-select, .platform-skill-method .compact-select-trigger { min-width: 0; max-width: 100%; }
+.platform-skill-method .compact-select { align-self: center; }
+.platform-skill-groups > section { min-width: 0; }
+.platform-skills header .compact-select-trigger, .platform-skills .platform-text-button { min-height: 44px; }
+.platform-skills-overview, .platform-skills small, .platform-skills-actions [role="status"],
+.platform-skill-method > span, .platform-skills-hint {
+  font-size: .875rem;
+  color: var(--muted-foreground);
+}
+.platform-skills .platform-skills-hint { margin-top: 6px; }
+.platform-skills header:has(h1:not(.sr-only)) + .platform-skills-hint { text-align: end; }
+.platform-skills-overview {
+  column-gap: 24px;
+  margin-block: 20px;
+  padding-block: 14px;
+  border-block: 1px solid var(--border-default);
+}
+.platform-skills-overview strong { color: var(--foreground); font-size: 1.25rem; font-weight: 600; margin-inline-start: 4px; }
+.platform-skills-overview span:nth-child(2) strong { color: var(--accent); }
+.platform-skills-overview p { flex: 1 1 26rem; text-align: end; }
+.platform-skill-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px clamp(40px, 6vw, 88px);
+  margin-block-end: 18px;
+}
+.platform-skill-row { min-height: 48px; padding-block: 2px; justify-content: space-between; scroll-margin-bottom: 100px; }
+.platform-skill-row + .platform-skill-row { border-block-start: 1px solid color-mix(in srgb, var(--border-default) 60%, transparent); }
+.platform-skill-row > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.platform-skill-row[data-changed] > div:first-child > span { font-weight: 650; }
+.platform-skill-row small { display: block; margin-block: 4px; }
+.platform-skill-trigger { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0; background: transparent; border: 0; cursor: pointer; color: var(--muted-foreground); }
+.platform-skill-rating { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.platform-skill-row:is([data-rating="mastered"],[data-rating="fluent"]) .platform-skill-rating { color: var(--signal-success); }
+.platform-skill-row[data-rating="learning"] .platform-skill-rating, .platform-skill-trigger:is(:hover,:focus-visible) { color: var(--accent); }
+.platform-skills .platform-skill-trigger:focus-visible { outline: none; }
+.platform-skills .platform-skill-row .platform-skill-trigger:focus-visible .platform-skill-rating { color: var(--accent); }
+.platform-skills-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  padding: 10px 14px max(10px, env(safe-area-inset-bottom));
+  min-height: 64px;
+  border-radius: 16px;
+  justify-content: flex-end;
+}
+.platform-skills-actions [role="status"] { margin-inline-end: auto; flex: 1 1 7rem; }
+.platform-skills-actions .platform-button { min-width: 84px; min-height: 44px; }
+.platform-skills .platform-skill-row > div:last-child { flex-shrink: 0; }
+@media (max-width: 760px) {
+  .platform-skill-groups { grid-template-columns: minmax(0, 1fr); }
+  .platform-skills header { justify-content: space-between; column-gap: 12px; }
+  .platform-skills h1 { flex-basis: 100%; }
+  .platform-skills header:has(h1:not(.sr-only)) + .platform-skills-hint, .platform-skills-overview p { text-align: start; }
+  .platform-skills-overview { margin-block: 12px 18px; padding-block: 10px; gap: 4px 20px; }
+  .platform-skills-actions { padding-inline: 8px; gap: 4px 8px; }
+}

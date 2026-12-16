@@ -16,12 +16,13 @@ import './home-navigation.css';
 // Keep this complementary to the mobile breakpoint in home-navigation.css.
 const DESKTOP_NAV_QUERY = '(width > 900px)';
 
-export default function HomeNavigation({ selected, onSelect, isAdmin = false, sections, brand, actions, drawerActions = actions, flyouts, className, navigationLabel, navigationKey }: {
+export default function HomeNavigation({ selected, onSelect, isAdmin = false, sections, brand, drawerBrand, actions, drawerActions = actions, flyouts, className, navigationLabel, navigationKey }: {
   selected: string | null;
   onSelect?: (section: string) => void;
   isAdmin?: boolean;
   sections: readonly { id: string; title: { zh: string; en: string }; href?: string }[];
   brand: ReactNode;
+  drawerBrand?: ReactNode;
   actions: ReactNode;
   drawerActions?: ReactNode;
   flyouts?: Record<string, ReactNode>;
@@ -305,7 +306,7 @@ export default function HomeNavigation({ selected, onSelect, isAdmin = false, se
     </>}
     {open && <SettingsDialog ref={drawerDialogRef} curtain motionDuration={650} portalContainer={headerRef.current?.parentElement}
       backdropStyle={{ '--home-drawer-top': `${drawerTop}px` } as CSSProperties}
-      label={label} heading={<CubeRootLogoImage />}
+      label={label} heading={drawerBrand ?? <CubeRootLogoImage />}
       renderCloseButton={(close, closing) => <button type="button"
         className="home-navigation-toggle home-navigation-drawer-toggle menu-toggle-icon"
         aria-label={tr({ zh: '关闭', en: 'Close' })} aria-expanded={!closing}

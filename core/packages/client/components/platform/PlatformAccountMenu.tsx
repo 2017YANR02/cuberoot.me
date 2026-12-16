@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { BookOpen, Building2, CalendarCheck, GraduationCap, KeyRound, LayoutDashboard, LogIn, ShieldCheck, Ticket, UserRound } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import LangToggle from '@/components/LangToggle';
 import MoreToggle from '@/components/MoreToggle';
@@ -25,20 +26,21 @@ export function PlatformAccountMenu({ name, signedIn, admin, instructor, organiz
     const frame = requestAnimationFrame(() => panel.current?.querySelector('a')?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
   }, []);
-  const link = (href: string, label: string) => <AppLink key={href} href={href} prefetch={false} onClick={close}>{label}</AppLink>;
+  const link = (href: string, label: string, Icon?: typeof BookOpen) =>
+    <AppLink key={href} href={href} prefetch={false} onClick={close}>{Icon && <Icon size={17} aria-hidden />}{label}</AppLink>;
   const workspaces = [
-    instructor && link('/platform/instructor', t('讲师工作台', 'Instructor workspace')),
-    organization && link('/platform/org', t('机构工作台', 'Organization workspace')),
+    instructor && link('/platform/instructor', t('讲师工作台', 'Instructor workspace'), LayoutDashboard),
+    organization && link('/platform/org', t('机构工作台', 'Organization workspace'), Building2),
   ].filter(Boolean);
 
   return <div className="platform-account-content" ref={panel}>
     {name && <strong className="platform-home-account-name">{name}</strong>}
     <div className="platform-account-primary">
-      {admin && link('/platform/admin', t('平台管理', 'Platform admin'))}
-      {signedIn ? link('/platform/account/courses', t('我的学习', 'My learning')) : link('/account', t('登录 / 注册', 'Sign in / register'))}
-      {learner && link('/learn', t('学习档案', 'Learning records'))}
-      {link('/platform/membership', t('课程会员', 'Course membership'))}
-      {link('/platform/account/invites', t('兑换码', 'Redemption codes'))}
+      {admin && link('/platform/admin', t('平台管理', 'Platform admin'), ShieldCheck)}
+      {signedIn ? link('/platform/account/courses', t('我的学习', 'My learning'), BookOpen) : link('/account', t('登录 / 注册', 'Sign in / register'), LogIn)}
+      {learner && link('/learn', t('学习档案', 'Learning records'), CalendarCheck)}
+      {link('/platform/membership', t('课程会员', 'Course membership'), Ticket)}
+      {link('/platform/account/invites', t('兑换码', 'Redemption codes'), KeyRound)}
     </div>
     <div className="platform-account-sections">
       {workspaces.length === 1 ? workspaces : workspaces.length > 1 && <details name="platform-account-section">
@@ -50,10 +52,10 @@ export function PlatformAccountMenu({ name, signedIn, admin, instructor, organiz
         {PLATFORM_PERSONAL_ROUTES.filter(item => !['account-courses', 'account-invites', 'me-membership'].includes(item.id))
           .map(item => link(`/platform/${item.pattern}`, t(item.title.zh, item.title.en)))}
       </details>}
-      {link('/platform/teachers/apply', applicationLabel)}
+      {link('/platform/teachers/apply', applicationLabel, GraduationCap)}
     </div>
     <div className="platform-account-preferences">
-      {signedIn && link('/account', t('账号设置', 'Account settings'))}
+      {signedIn && link('/account', t('账号设置', 'Account settings'), UserRound)}
       <LangToggle variant="row" showLabel />
     </div>
   </div>;

@@ -1,3 +1,4 @@
+import { PlatformSkills } from '@/components/platform/PlatformSkills';
 import { notFound } from 'next/navigation';
 import { PlatformRouteView } from '@/components/platform/PlatformRouteView';
 import { teacherProfileJsonLd } from '@/lib/platform-metadata';
@@ -12,6 +13,7 @@ export async function renderPlatformSubpage(lang: string, segments: string[]) {
   const match = matchPlatformRoute(segments);
   if (!match) notFound();
   // Mount inside the native Platform layout on both SSR and hydration.
+  if (match.definition.id === 'skills') return <PlatformSkills />;
   if (match.definition.id === 'teachers') return <TeacherDirectory platform />;
   if (match.definition.id === 'teacher-detail') {
     const profile = await getTeacherProfile(match.params.id);

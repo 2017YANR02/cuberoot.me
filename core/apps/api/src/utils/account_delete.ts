@@ -152,6 +152,7 @@ export const PLATFORM_ACCOUNT_DELETE_TABLES = [
 export const NOT_USER_OWNED: Readonly<Record<string, string>> = {
   weekly_arena_entries: '周赛报名与榜单行随账号外键级联删除，单把成绩和设备记录继续随报名级联删除（0372）',
   platform_learning_stage_preferences: '私人推荐阶段通过 user_id 外键随 app_users 级联删除（0350），不保留账号偏好',
+  platform_learning_skills: '按项目保存的技术档案和忽略的课程随账号外键级联删除（0419）',
   platform_learning_practice_preferences: '主练项目偏好随账号外键级联删除（0412）',
   platform_timer_assignment_attempts: '学员的逐把作业成绩随账号外键级联删除（0412）',
   platform_timer_manual_completions: '手动作业完成记录随账号外键级联删除（0416）',

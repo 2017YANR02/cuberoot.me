@@ -5,11 +5,7 @@ import { editableCopyKey, updatedCopyPair } from '@/lib/localized-form-copy';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ImagePlus } from '@app-foundation/icons/lucide';
 import { prepareImageUpload, uploadImageBlob } from '@/lib/image-upload';
-import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
-import { ALL_EVENT_IDS } from '@/lib/event-constants';
-import { CSTIMER_SOLVABLE_IDS } from '@/lib/cstimer-scramble';
-import { COURSE_LEVELS, COURSE_LEVEL_TAGS, COURSE_TOPICS, COURSE_TOPIC_IDS, isCourseCatalogTag } from '@/lib/platform-course-catalog';
-import { eventDisplayName } from '@/lib/wca-events';
+import { PlatformCourseSkillPicker } from './PlatformCourseSkillPicker';
 import { PlatformReferenceField } from './PlatformReferenceField';
 import BoolToggle from '@/components/BoolToggle';
 import { useT } from '@/hooks/useT';
@@ -25,7 +21,6 @@ const variantFields:Column[]=[{key:'sku',zh:'规格编号',en:'SKU',required:tru
 const ticketFields:Column[]=[{key:'code',zh:'票种编号',en:'Ticket code',required:true},{key:'titleZh',zh:'名称',en:'Name',required:true},{key:'titleEn',zh:'名称',en:'Name'},{key:'amountMinor',zh:'票价（元）',en:'Price (major units)',kind:'money',required:true},{key:'currency',zh:'币种',en:'Currency',required:true},{key:'capacity',zh:'名额',en:'Capacity',kind:'number',required:true},{key:'salesStartAt',zh:'开售时间（本地时间）',en:'Sales open (local time)',kind:'datetime-local'},{key:'salesEndAt',zh:'截止时间（本地时间）',en:'Sales close (local time)',kind:'datetime-local'}];
 const venueFields:Column[]=[{key:'name',zh:'场地名称',en:'Venue name'},{key:'city',zh:'城市',en:'City'},{key:'address',zh:'地址',en:'Address'},{key:'url',zh:'场地网址',en:'Venue URL',kind:'url'}];
 const productPresentation:Column[]=[{key:'brand',zh:'品牌',en:'Brand'},{key:'imageUrl',zh:'主图网址或站内路径',en:'Main image URL or site path'},{key:'imageUrls',zh:'其他图片（每行一个网址或路径）',en:'Additional images (one URL or path per line)',kind:'lines'},{key:'subtitleZh',zh:'简述',en:'Subtitle'},{key:'subtitleEn',zh:'简述',en:'Subtitle'},{key:'shippingZh',zh:'配送说明',en:'Delivery details',kind:'textarea'},{key:'shippingEn',zh:'配送说明',en:'Delivery details',kind:'textarea'},{key:'originalAmountMinor',zh:'原价（元，可空）',en:'Original price (optional)',kind:'money'},{key:'featuresZh',zh:'特性（每行一项）',en:'Features (one per line)',kind:'lines'},{key:'featuresEn',zh:'特性（每行一项）',en:'Features (one per line)',kind:'lines'}];
-const courseWcaEvents = new Set(ALL_EVENT_IDS);
 
 function CourseCoverUpload({ label, value, onChange, onPending }: {
   label: string; value: unknown; onChange: (value: string) => void; onPending?: (pending: boolean) => void;
@@ -72,24 +67,6 @@ function CourseCoverUpload({ label, value, onChange, onPending }: {
     {url || value ? <div className="platform-cover-actions"><button type="button" className="platform-text-button" disabled={uploading} onClick={() => input.current?.click()}>{t('更换', 'Replace')}</button><button type="button" className="platform-text-button" disabled={uploading} onClick={() => { setError(''); onChange(''); }}>{t('移除', 'Remove')}</button></div> : null}
     {uploading && url ? <small role="status">{t('正在上传新封面…', 'Uploading new cover…')}</small> : null}
     {error ? <small className="platform-form-error" role="alert">{error}</small> : value && !url ? <small className="platform-form-error" role="alert">{t('原封面地址无效，请更换或移除。', 'The previous cover address is invalid. Replace or remove it.')}</small> : null}
-  </div>;
-}
-
-function CourseTags({ value, onChange, inDialog }: { value: unknown; onChange: (tags: string[]) => void; inDialog: boolean }) {
-  const t = useT(); const isZh = t('zh', 'en') === 'zh';
-  const tags = Array.isArray(value) ? value.filter((tag): tag is string => typeof tag === 'string') : [];
-  const puzzles = new Set(tags.filter(tag => tag.startsWith('puzzle:') && isCourseCatalogTag(tag)).map(tag => tag.slice(7)));
-  const toggle = (tag: string) => onChange(tags.includes(tag) ? tags.filter(value => value !== tag) : [...tags, tag]);
-  return <div className="platform-course-tag-editor">
-    <div><span>{t('课程项目', 'Course puzzles')}</span><div className="platform-course-tag-options"><PuzzlePicker inDialog={inDialog} isZh={isZh} wcaEvents={courseWcaEvents} availableEvents={CSTIMER_SOLVABLE_IDS} selectedEvents={puzzles} onToggle={id => toggle(`puzzle:${id}`)} placeholderLabel={t('选择项目', 'Choose puzzles')} showTriggerLabel showArrow triggerVariant="pill" />
-      {[...puzzles].map(id => <button key={id} type="button" className="platform-filter-option" aria-pressed="true" onClick={() => toggle(`puzzle:${id}`)}>{eventDisplayName(id, isZh)} ×</button>)}</div></div>
-    <div><span>{t('学习方向', 'Learning topics')}</span><div className="platform-filter-chips platform-course-tag-options">{COURSE_TOPIC_IDS.map(id => <button type="button" key={id} className="platform-filter-option" aria-pressed={tags.includes(`topic:${id}`)} onClick={() => toggle(`topic:${id}`)}>{t(COURSE_TOPICS[id].zh, COURSE_TOPICS[id].en)}</button>)}</div></div>
-    <div><span>{t('难度标签', 'Difficulty tag')}</span><div className="platform-filter-chips platform-course-tag-options">
-      {COURSE_LEVEL_TAGS.map(tag => <button type="button" key={tag} className="platform-filter-option" aria-pressed={tags.includes(tag)} onClick={() => {
-        const otherTags = tags.filter(value => !COURSE_LEVEL_TAGS.some(level => level === value));
-        onChange(tags.includes(tag) ? otherTags : [...otherTags, tag]);
-      }}>{t(COURSE_LEVELS[tag].zh, COURSE_LEVELS[tag].en)}</button>)}
-    </div></div>
   </div>;
 }
 
@@ -144,7 +121,7 @@ export function PlatformStructuredField({ fieldKey, label, value, onChange, rout
   onChange: (value: string) => void;
   routeId: string;
   onUploadPending?: (key: string, pending: boolean) => void;
-  courseCopy?: { title: ReactNode; summary: ReactNode; creating: boolean };
+  courseCopy?: { title: ReactNode; titleText: string; summary: ReactNode; creating: boolean };
 }) {
   const t=useT();let parsed:unknown;try{parsed=JSON.parse(value||(['venue','presentation','eligibility'].includes(fieldKey)?'{}':'[]'));}catch{parsed={};}
   const rows=Array.isArray(parsed)?parsed.map(commerceRecord):[];const object=commerceRecord(parsed);
@@ -174,8 +151,8 @@ export function PlatformStructuredField({ fieldKey, label, value, onChange, rout
         {cover}
       </div>
       <section className="platform-course-field-group platform-course-classification">
-        <h3>{courseCopy.creating ? t('课程分类（选填）', 'Course classification (optional)') : t('课程分类', 'Course classification')}</h3>
-        <CourseTags inDialog={courseCopy.creating} value={object.tags} onChange={next => updateCourseField('tags', next)} />
+        <h3>{courseCopy.creating ? t('教学标签（选填）', 'Teaching tag (optional)') : t('教学标签', 'Teaching tag')}</h3>
+        <PlatformCourseSkillPicker title={courseCopy.titleText} value={object.tags} onChange={next => updateCourseField('tags', next)} />
       </section>
     </>;
     return <fieldset className="platform-structured-editor"><legend>{label}</legend>{cover}</fieldset>;

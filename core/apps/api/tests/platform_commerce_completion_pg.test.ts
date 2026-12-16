@@ -9,7 +9,7 @@ vi.mock('../src/platform/auth.js',()=>({requirePlatformActor:async()=>({userId:s
 vi.mock('../src/platform/payment.js',async(importOriginal)=>({
  ...await importOriginal<typeof import('../src/platform/payment.js')>(),
  createProviderPayment:state.create,verifyProviderNotification:state.notify,queryProviderPayment:state.query,
- orderPaymentChannels:()=>({alipay:true,wechatNative:true,wechatH5:true,wechatMiniProgram:false}),
+ orderPaymentChannels:(currency:string)=>({alipay:currency==='CNY',wechatNative:currency==='CNY',wechatH5:currency==='CNY',wechatMiniProgram:false}),
 }));
 import {platformCommerceRoutes} from '../src/routes/platform_commerce.js';
 import {platformContentRoutes} from '../src/routes/platform_content.js';
@@ -184,6 +184,142 @@ describe.skipIf(!url)('commerce completion against PostgreSQL',()=>{
   expect((await db.unsafe('SELECT status FROM platform_payment_attempts WHERE id=$1', [f.attempt.id]))[0].status).toBe('pending');
   state.notify.mockResolvedValue(f.event); expect((await f.notify()).status).toBe(200);
   expect(await f.inventory()).toMatchObject({ inventory_on_hand: 1, inventory_reserved: 0 });
+ });
+
+ it('resumes a single course order across tabs and blocks unavailable or changed checkout before reserving a coupon', async () => {
+  state.userId = 1;
+  const courseId = randomUUID(), lessonId = randomUUID();
+  await db.begin(async tx => {
+   await tx`INSERT INTO app_users(id) VALUES(5011) ON CONFLICT DO NOTHING`;
+   await tx`INSERT INTO platform_instructors(user_id,display_name_snapshot) VALUES(5011,'Author')`;
+   await tx`INSERT INTO platform_courses(id,slug,status,current_revision,base_amount_minor,currency,published_at)
+     VALUES(${courseId},${'checkout-'+courseId},'published',1,1000,'USD',NOW())`;
+   await tx`INSERT INTO platform_course_revisions(course_id,revision,title_zh,title_en,status,content_hash,published_at)
+     VALUES(${courseId},1,'课程','Course','published',decode(repeat('ab',32),'hex'),NOW())`;
+   await tx`INSERT INTO platform_course_owners(course_id,instructor_id,role) SELECT ${courseId},id,'owner' FROM platform_instructors WHERE user_id=5011`;
+   await tx`INSERT INTO platform_lessons(id,course_id,slug,ordinal,status,current_revision)
+     VALUES(${lessonId},${courseId},'first',1,'published',1)`;
+   await tx`INSERT INTO platform_lesson_revisions(lesson_id,revision,title_en,status,content_hash,published_at)
+     VALUES(${lessonId},1,'First','published',decode(repeat('cd',32),'hex'),NOW())`;
+  });
+  const orders = '/v1/platform/orders';
+  const payload = { items: [{courseId}], couponCode:'COURSE50', expectedTotalAmountMinor:500, expectedCurrency:'CNY' };
+  const quote = async () => (await write(orders+'/quote',payload)).json();
+  expect((await write('/v1/platform/admin/coupons', { code:'COURSE50', status:'active', discountType:'percent', discountBps:5000, perUserLimit:1 })).status).toBe(201);
+  expect(await quote()).toMatchObject({ paymentChannels:{ alipay:false, wechatNative:false }, pendingOrder:null });
+  expect((await write(orders,payload)).status).toBe(409);
+  expect((await write(orders,{ ...payload, expectedCurrency:'USD' })).status).toBe(503);
+  const [plan] = await db`INSERT INTO platform_membership_plans(slug,name_en,status,period_unit,period_count,amount_minor,currency)
+    VALUES('checkout-usd','Checkout','active','month',1,100,'USD') RETURNING id`;
+  expect((await write(orders,{items:[{membershipPlanId:plan.id},{courseId}]})).status).toBe(503);
+  await db`UPDATE platform_courses SET currency='CNY' WHERE id=${courseId}`;
+  await db`UPDATE platform_membership_plans SET currency='CNY' WHERE id=${plan.id}`;
+  const mixed = await (await write(orders,{items:[{membershipPlanId:plan.id},{courseId}]})).json();
+  expect(mixed.status).toBe('pending_payment');
+  await db`UPDATE platform_orders SET created_at=NOW()-INTERVAL '31 minutes' WHERE id=${mixed.id}`;
+  await db.begin(async tx => {
+   await tx`SELECT id FROM platform_orders WHERE id=${mixed.id} FOR UPDATE`;
+   expect((await write(orders,payload)).status).toBe(409);
+  });
+  expect((await write(orders,{ ...payload, expectedTotalAmountMinor:499 })).status).toBe(409);
+  const responses = await Promise.all([write(orders,payload), write(orders,payload)]);
+  expect(responses.map(response => response.status).sort()).toEqual([201,409]);
+  expect(await db`SELECT status FROM platform_orders WHERE id=${mixed.id}`).toMatchObject([{status:'pending_payment'}]);
+  expect(await db`SELECT id FROM platform_fulfillment_ledger WHERE order_id=${mixed.id} AND entry_type='release'`).toHaveLength(0);
+  const order = await responses.find(response => response.status===201)!.json();
+  expect(await responses.find(response => response.status===409)!.json()).toMatchObject({
+   error:{ message:'A pending order already exists for this course', details:{ pendingOrder:{ id:order.id } } },
+  });
+  expect(await quote()).toMatchObject({ paymentChannels:{ alipay:true }, pendingOrder:{ id:order.id, currency:'CNY', totalAmountMinor:500 } });
+  const detail = await (await app.request(orders+'/'+order.id)).json();
+  expect(Date.parse(detail.paymentExpiresAt)-Date.parse(detail.createdAt)).toBe(30*60*1000);
+  const list = await (await app.request(orders+'?q='+order.orderNumber)).json();
+  expect(list.items).toMatchObject([{ id:order.id, courseTitleZh:'课程', courseTitleEn:'Course', paymentExpiresAt:detail.paymentExpiresAt }]);
+  expect(detail).toMatchObject({paymentAttempted:false, paymentReviewRequired:false});
+  state.userId = 5011;
+  expect(await quote()).toMatchObject({ pendingOrder:null });
+  state.userId = 1;
+  await db`UPDATE platform_orders SET created_at=NOW()-INTERVAL '31 minutes' WHERE id=${order.id}`;
+  expect(await quote()).toMatchObject({ pendingOrder:null, totalAmountMinor:500 });
+  await db.begin(async tx => {
+   const [original] = await tx`SELECT status FROM platform_orders WHERE id=${order.id} FOR UPDATE`;
+   expect(original.status).toBe('pending_payment');
+   // Simulate a notification already settling when this tab starts another checkout.
+   expect((await write(orders,payload)).status).toBe(409);
+  });
+  const replacement = await (await write(orders,payload)).json();
+  expect(replacement.status).toBe('pending_payment');
+  expect(await (await app.request(orders+'/'+order.id)).json()).toMatchObject({ status:'cancelled' });
+  expect((await write(orders+'/'+replacement.id+'/cancel',{})).status).toBe(200);
+  expect(await quote()).toMatchObject({ pendingOrder:null, totalAmountMinor:500 });
+  expect((await write(orders,{items:[{courseId},{courseId:courseId.toUpperCase()}]})).status).toBe(400);
+
+  // The first order can settle while the second order is still awaiting the provider.
+  await db`INSERT INTO app_users(id) VALUES(5012),(5013),(5014)`;
+  state.userId = 5012;
+  vi.stubEnv('WECHAT_MCHID','fixture-merchant');
+  state.create.mockReset().mockResolvedValue({qrCodeDataUrl:'data:image/png;base64,fixture'});
+  const first = await pendingOrderPayment(payload.items);
+  expect((await write(orders+'/'+first.order.id+'/cancel',{})).status).toBe(200);
+  const second = await (await write(orders,payload)).json();
+  const pay = (key:string, id = second.id) => app.request(orders+'/'+id+'/payment-attempts', {
+   method:'POST', headers:{'Content-Type':'application/json','Idempotency-Key':key},
+   body:JSON.stringify({provider:'wechat',clientType:'pc'}),
+  });
+  const paymentKey = randomUUID();
+  let release!: () => void;
+  const delayed = new Promise<void>(resolve => { release = resolve; });
+  state.create.mockImplementationOnce(async () => {
+   await delayed;
+   return {qrCodeDataUrl:'data:image/png;base64,second'};
+  });
+  const opening = pay(paymentKey);
+  state.notify.mockResolvedValue(first.event);
+  try {
+   await vi.waitFor(() => expect(state.create).toHaveBeenCalledTimes(2));
+   expect((await write('/v1/platform/payments/wechat/notify',{})).status).toBe(200);
+  } finally { release(); }
+  const blockedAttempt = await opening;
+  expect(blockedAttempt.status).toBe(409);
+  expect(await blockedAttempt.json()).toEqual({error:{code:'CONFLICT',message:'Course payment requires review'}});
+  for (const id of [first.order.id, second.id]) {
+   expect(await (await app.request(orders+'/'+id)).json()).toMatchObject({
+    paymentReviewRequired:true, paymentAttempted:true, activePayment:null,
+   });
+  }
+  for (const path of [orders, orders+'/quote']) {
+   const blocked = await write(path,payload);
+   expect(blocked.status).toBe(409);
+   expect(await blocked.json()).toMatchObject({error:{message:'Course payment requires review', details:{orderId:first.order.id}}});
+  }
+  expect((await pay(paymentKey)).status).toBe(409);
+  expect((await pay(randomUUID())).status).toBe(409);
+  expect(state.create).toHaveBeenCalledTimes(2);
+  // Reconstruct two pre-existing orders for the same buyer. Normal settlement
+  // on one must invalidate the other, including its cached payment attempt.
+  state.userId = 5013;
+  const legacy = await pendingOrderPayment(payload.items);
+  state.userId = 5014;
+  const other = await (await write(orders,payload)).json();
+  await db`UPDATE platform_orders SET buyer_user_id=5013 WHERE id=${other.id}`;
+  state.userId = 5013;
+  const legacyKey = randomUUID();
+  expect((await pay(legacyKey,other.id)).status).toBe(201);
+  state.notify.mockResolvedValue(legacy.event);
+  expect((await write('/v1/platform/payments/wechat/notify',{})).status).toBe(200);
+  expect(await (await app.request(orders+'/'+other.id)).json()).toMatchObject({
+   courseAlreadyPurchased:true, paymentReviewRequired:false, activePayment:null,
+  });
+  for (const key of [legacyKey, randomUUID()]) {
+   expect(await (await pay(key,other.id)).json()).toMatchObject({error:{message:'Course already purchased'}});
+  }
+  state.userId = 1;
+  await db`UPDATE platform_courses SET currency='USD', base_amount_minor=0 WHERE id=${courseId}`;
+  const free = {items:payload.items, expectedTotalAmountMinor:0, expectedCurrency:'USD'};
+  const granted = await (await write(orders,free)).json();
+  expect(granted.status).toBe('fulfilled');
+  expect(await (await app.request(orders+'/'+granted.id)).json()).toMatchObject({ items:[{learningLessonId:lessonId}] });
+  expect(await (await write(orders,free)).json()).toMatchObject({error:{message:'Course already purchased'}});
  });
 
  it.each(['published', 'unlisted'])('enforces %s course enrollment mode before quoting or granting access', async status => {

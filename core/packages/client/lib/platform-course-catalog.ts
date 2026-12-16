@@ -1,6 +1,5 @@
 import type { useT } from '@/hooks/useT';
-import { ALL_EVENT_IDS } from './event-constants';
-import { CSTIMER_SOLVABLE_IDS } from './cstimer-scramble';
+import { platformSkillEvents as PUZZLE_IDS } from './platform-skills';
 import { commerceRecord } from './platform-commerce-format';
 import { loadPlatformResource } from './platform-gateway';
 import { platformDisplayText, type PlatformEntity, type PlatformResourceResult } from './platform-types';
@@ -22,7 +21,6 @@ export const COURSE_LEVELS = {
   'level:advanced': { zh: '高级', en: 'Advanced' },
 } as const;
 export const COURSE_LEVEL_TAGS = Object.keys(COURSE_LEVELS) as (keyof typeof COURSE_LEVELS)[];
-const PUZZLE_IDS = new Set([...ALL_EVENT_IDS, ...CSTIMER_SOLVABLE_IDS]);
 
 export function isCourseCatalogTag(tag: string): boolean {
   const value = tag.trim();
@@ -55,7 +53,8 @@ export function courseCatalogDetails(course: PlatformEntity, { inferPuzzle = fal
   const puzzles = tags.filter(tag => tag.startsWith('puzzle:')).map(tag => tag.slice(7)).filter(id => PUZZLE_IDS.has(id));
   // Only discovery uses guessed labels. Do not turn them into instructor edits.
   if (inferPuzzle && !tags.some(tag => tag.startsWith('puzzle:'))) {
-    const inferred = inferPlatformCoursePuzzle(courseTitleText(course));
+    const summary = [data.summaryZh, data.summaryEn].filter(Boolean).join(' ') || course.summary;
+    const inferred = inferPlatformCoursePuzzle(courseTitleText(course), summary ?? undefined);
     if (inferred) puzzles.push(inferred);
   }
   const topics = COURSE_TOPIC_IDS.filter(topic => tags.includes(`topic:${topic}`));
@@ -85,8 +84,17 @@ export function courseCatalogDetails(course: PlatformEntity, { inferPuzzle = fal
   };
 }
 
+/** Count completed lessons first. Enrollment averages can round to 100% early. */
+export function hasCompletedCourse(course: PlatformEntity, evidenceBps?: number): boolean {
+  const data = course.data;
+  const total = Number(data?.totalLessons);
+  if (total > 0 && data?.completedLessons != null) return Number(data.completedLessons) >= total;
+  return Number(evidenceBps ?? data?.progressBps) >= 10000;
+}
+
 export function courseLevelTag(details: ReturnType<typeof courseCatalogDetails>) {
   return COURSE_LEVEL_TAGS.find(tag => details.tags.includes(tag))
+    ?? COURSE_LEVEL_TAGS.find(tag => tag === 'level:' + details.level)
     ?? COURSE_LEVEL_TAGS.find(tag => details.audience.zh === COURSE_LEVELS[tag].zh || details.audience.en === COURSE_LEVELS[tag].en);
 }
 

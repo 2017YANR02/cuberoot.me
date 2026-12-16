@@ -103,6 +103,8 @@ const canonical = (
  */
 export const PLATFORM_ROUTES: readonly PlatformRouteDefinition[] = [
   route({ id: 'home', pattern: '', area: 'discover', access: 'public', kind: 'landing', title: PAGE_META.platform!.title, description: PAGE_META.platform!.description }),
+  route({ id: 'skills', pattern: 'skills', area: 'learning', access: 'public', kind: 'dashboard', title: text('我的技术', 'My skills'),
+    description: text('按主练项目记录掌握的技术和正在学习的内容。', 'Track the skills you know and what you are learning for each puzzle.') }),
   route({ id: 'about', pattern: 'about', area: 'discover', access: 'public', kind: 'landing', title: text('关于魔方根', 'About CubeRoot'), description: text('了解魔方根的课程、学习与服务。', 'Explore CubeRoot courses, learning and services.') }),
   route({ id: 'offline', pattern: 'offline', area: 'discover', access: 'public', kind: 'landing', title: text('离线说明', 'Offline access'), description: text('网络中断时仍可确认已缓存内容和重新连接方式。', 'Review cached-content and reconnection guidance while offline.') }),
   canonical('login', 'login', 'account', 'public', text('登录', 'Sign in'), '/account'),
@@ -263,6 +265,10 @@ export function platformParentHref(segments: readonly string[]): string {
   if (segments.length === 0) return '/';
   for (let length = segments.length - 1; length > 0; length--) {
     const parent = segments.slice(0, length);
+    // The organization catch-all also matches grouping segments without pages.
+    if (parent[0] === 'org' && parent[2] === 'training'
+      && ((parent.length === 4 && ['assignments', 'templates'].includes(parent[3]))
+        || (parent.length === 6 && parent[3] === 'assignments' && parent[5] === 'students'))) continue;
     if (matchPlatformRoute(parent)) return '/platform/' + parent.map(encodeURIComponent).join('/');
   }
   return '/platform';

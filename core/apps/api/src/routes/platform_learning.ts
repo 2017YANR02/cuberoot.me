@@ -3,6 +3,7 @@ import { registerIntegrationRoutes } from '../platform/learning/integration-rout
 import { registerQuizRoutes } from '../platform/learning/quiz-routes.js';
 import { registerPrivacyRoutes } from '../platform/learning/privacy-routes.js';
 import { registerEnrollmentRoutes } from '../platform/learning/enrollment-routes.js';
+import { registerSkillRoutes } from '../platform/learning/skill-routes.js';
 import { registerStageRoutes } from '../platform/learning/stage-routes.js';
 import { registerTimerTaskRoutes } from '../platform/learning/timer-task-routes.js';
 import { registerProgressRoutes } from '../platform/learning/progress-routes.js';
@@ -24,6 +25,7 @@ registerPrivacyRoutes(platformLearningRoutes);
 registerEnrollmentRoutes(platformLearningRoutes);
 registerProgressRoutes(platformLearningRoutes);
 registerStageRoutes(platformLearningRoutes);
+registerSkillRoutes(platformLearningRoutes);
 registerTimerTaskRoutes(platformLearningRoutes);
 registerNoteRoutes(platformLearningRoutes);
 registerFavoriteRoutes(platformLearningRoutes);

@@ -1,3 +1,4 @@
+import { PLATFORM_COURSE_PUZZLES, PLATFORM_COURSE_TITLE_RULES } from '@cuberoot/shared/platform';
 import { badRequest } from '../errors.js';
 import { isObject, stringField, type JsonObject, enumField, integerField } from '../validation.js';
 import { createHash } from 'node:crypto';
@@ -85,14 +86,53 @@ export function effectiveCoursePresentation(column: 'r.presentation' | 'live.pre
 
 export const COURSE_PRESENTATION = effectiveCoursePresentation('r.presentation');
 
+const summaryZh = "COALESCE(NULLIF(r.summary_zh,''), c.presentation_defaults->>'summaryZh', r.summary_zh)";
+const summaryEn = "COALESCE(NULLIF(r.summary_en,''), c.presentation_defaults->>'summaryEn', r.summary_en)";
+
+export const puzzleCatalog = {
+  rules: PLATFORM_COURSE_TITLE_RULES,
+  explicitCount: PLATFORM_COURSE_PUZZLES.length,
+  labels: Object.fromEntries(PLATFORM_COURSE_PUZZLES.map(({ id, names }) => [`puzzle:${id}`, names.join(' ')])),
+};
+
+// Course lists, facets and private learning signals must classify legacy courses
+// identically. An explicit title wins, then a single puzzle in the summary,
+// then a method named in the title. Multiple puzzles in the summary stop inference.
+export function catalogTags(parameter: '$1' | '$4' | '$5') {
+  const rules = `jsonb_array_elements(${parameter}::jsonb->'rules') WITH ORDINALITY AS rules(rule, priority)`;
+  const explicitCount = `(${parameter}::jsonb->>'explicitCount')::int`;
+  const fromTitle = (mode: 'puzzle' | 'method') => `(
+    SELECT jsonb_build_array('puzzle:' || (rule->>'id'))
+    FROM ${rules}
+    WHERE priority ${mode === 'puzzle' ? '<=' : '>'} ${explicitCount}
+      AND lower(replace(r.title_zh || ' ' || r.title_en, '×', 'x')) ~ (rule->>'pattern')
+    ORDER BY priority LIMIT 1
+  )`;
+  return `
+    CROSS JOIN LATERAL (
+      SELECT CASE WHEN jsonb_typeof(${COURSE_PRESENTATION}->'tags')='array'
+        THEN ${COURSE_PRESENTATION}->'tags' ELSE '[]'::jsonb END AS tags
+    ) stored
+    CROSS JOIN LATERAL (
+      SELECT CASE WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text(stored.tags) tag WHERE tag LIKE 'puzzle:%')
+        THEN stored.tags ELSE stored.tags || COALESCE(${fromTitle('puzzle')}, (
+          SELECT CASE WHEN COUNT(*) = 1 THEN jsonb_build_array('puzzle:' || MIN(rule->>'id'))
+                      ELSE '[]'::jsonb END
+          FROM ${rules}
+          WHERE priority <= ${explicitCount}
+            AND lower(replace(concat_ws(' ', ${summaryZh}, ${summaryEn}), '×', 'x')) ~ (rule->>'pattern')
+          HAVING COUNT(*) > 0
+        ), ${fromTitle('method')}, '[]'::jsonb) END AS tags
+    ) catalog_tags`;
+}
+
 export function courseProjection(presentation = `(${COURSE_PRESENTATION} - 'trialLessonIds')`) {
   return `
   c.id::text AS id, c.slug, c.status, c.base_amount_minor AS "baseAmountMinor",
   c.member_amount_minor AS "memberAmountMinor", c.currency,
   c.enrollment_mode AS "enrollmentMode", c.current_revision AS "currentRevision",
   r.title_zh AS "titleZh", r.title_en AS "titleEn",
-  COALESCE(NULLIF(r.summary_zh,''), c.presentation_defaults->>'summaryZh', r.summary_zh) AS "summaryZh",
-  COALESCE(NULLIF(r.summary_en,''), c.presentation_defaults->>'summaryEn', r.summary_en) AS "summaryEn", r.description_zh AS "descriptionZh",
+  ${summaryZh} AS "summaryZh", ${summaryEn} AS "summaryEn", r.description_zh AS "descriptionZh",
   r.description_en AS "descriptionEn", ${presentation} AS presentation, c.published_at AS "publishedAt",
   c.created_at AS "createdAt", c.updated_at AS "updatedAt"`;
 }

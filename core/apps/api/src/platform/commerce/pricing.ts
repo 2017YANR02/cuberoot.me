@@ -1,5 +1,5 @@
 import { competitionBaseFee, lockCompetitionCart } from './competition-fees.js';
-import { expireCompetitionHolds, lockCompetitionTickets } from './reservations.js';
+import { capturedAfterClose, currentCoursePurchase, expireCompetitionHolds, expireLockedOrder, lockCompetitionTickets } from './reservations.js';
 import { competitionOrderContext } from '../competitions.js';
 import { type PlatformDb, platformQuery, publicCourse, lockUserMemberships } from '../db.js';
 import { badRequest, notFound, conflict } from '../errors.js';
@@ -143,6 +143,34 @@ async function priceItem(db: PlatformDb, raw: unknown, member: boolean, userId: 
   };
 }
 
+// The caller holds the same buyer lock used for settlement. Read after acquiring
+// it so two tabs with different idempotency keys cannot reserve a second order.
+async function courseCheckoutOrders(db: PlatformDb, userId: number, courseIds: string[]) {
+  if (new Set(courseIds).size !== courseIds.length) badRequest('A course can only appear once per order');
+  const [purchase] = await platformQuery(db, `
+    SELECT 1 FROM platform_course_entitlements e
+    JOIN platform_entitlement_ledger l ON l.entitlement_id=e.id
+    WHERE e.user_id=$1 AND e.course_id=ANY($2::uuid[]) AND ${currentCoursePurchase}
+    LIMIT 1
+  `, [userId, courseIds]);
+  if (purchase) conflict('Course already purchased');
+  const orders = await platformQuery<{ id: string; status: string; currency: string; total: string | number; expired: boolean; single: boolean }>(db, `
+    SELECT o.id::text, o.status, o.currency, o.total_amount_minor AS total,
+      o.created_at+INTERVAL '30 minutes'<=clock_timestamp() AS expired,
+      (SELECT COUNT(*)=1 FROM platform_order_items item WHERE item.order_id=o.id) AS single
+    FROM platform_orders o
+    WHERE o.buyer_user_id=$1 AND (o.status='pending_payment' OR ${capturedAfterClose('o')})
+      AND EXISTS (SELECT 1 FROM platform_order_items i WHERE i.order_id=o.id AND i.course_id=ANY($2::uuid[]))
+    ORDER BY o.created_at DESC, o.id DESC
+  `, [userId, courseIds]);
+  const captured = orders.find(row => row.status === 'cancelled');
+  if (captured) conflict('Course payment requires review', { orderId: captured.id });
+  const order = orders.find(row => !row.expired);
+  if (order && !order.single) conflict('A pending order already exists for this course', { orderId: order.id });
+  const pendingOrder = order ? { id: order.id, currency: order.currency, totalAmountMinor: safeMoney(order.total) } : null;
+  return { pendingOrder, expired: orders.filter(row => row.expired) };
+}
+
 // Both preview and creation use the same authoritative pricing and eligibility rules.
 // Preview never reserves inventory, consumes a coupon, or creates an order.
 export async function quoteOrder(db: PlatformDb, rawItems: unknown[], couponCode: string | undefined, userId: number, purpose: 'preview' | 'checkout' = 'preview') {
@@ -176,7 +204,26 @@ export async function quoteOrder(db: PlatformDb, rawItems: unknown[], couponCode
     let discount = 0;
     let couponId: string | null = null;
     let couponEligibleSubtotalMinor: number | null = null;
-    if (couponCode) {
+    const courseIds = items.flatMap(item => item.courseId ? [item.courseId] : []);
+    const { pendingOrder, expired } = courseIds.length
+      ? await courseCheckoutOrders(db, userId, courseIds) : { pendingOrder: null, expired: [] };
+    if (pendingOrder && (purpose === 'checkout' || items.length > 1)) {
+      conflict('A pending order already exists for this course', { pendingOrder });
+    }
+    // Lock all overlapping orders, but never release unrelated mixed-cart reservations.
+    const expiredIds = expired.filter(row => row.single).map(row => row.id);
+    if (expired.length && purpose === 'checkout') {
+      // A notification can hold the order lock while waiting for this buyer lock.
+      // Retry instead of waiting on it or creating another order during settlement.
+      const locked = await platformQuery(db, `
+        SELECT id FROM platform_orders WHERE id=ANY($1::uuid[]) AND status='pending_payment'
+          AND created_at+INTERVAL '30 minutes'<=clock_timestamp() ORDER BY id FOR UPDATE SKIP LOCKED
+      `, [expired.map(row => row.id)]);
+      if (locked.length !== expired.length) conflict('A pending order already exists for this course');
+      for (const id of expiredIds) await expireLockedOrder(db, id);
+    }
+    // Reopening checkout must work even when the previous order holds the last use of the coupon.
+    if (couponCode && !pendingOrder) {
       const coupons = await platformQuery<{
         id: string; discount_type: 'fixed' | 'percent'; discount_amount_minor: number | string | null;
         discount_bps: number | null; currency: string | null; minimum_order_amount_minor: number | string;
@@ -197,7 +244,8 @@ export async function quoteOrder(db: PlatformDb, rawItems: unknown[], couponCode
         SELECT COUNT(*) FILTER (WHERE status IN ('reserved','applied')) AS total,
                COUNT(*) FILTER (WHERE user_id = $2 AND status IN ('reserved','applied')) AS own
         FROM platform_coupon_redemptions WHERE coupon_id = $1::uuid
-      `, [coupon.id, userId]);
+          AND NOT (status='reserved' AND order_id=ANY($3::uuid[]))
+      `, [coupon.id, userId, expiredIds]);
       if (coupon.max_redemptions != null && Number(counts[0].total) >= coupon.max_redemptions) conflict('Coupon redemption limit reached');
       if (Number(counts[0].own) >= coupon.per_user_limit) conflict('Coupon per-user limit reached');
       discount = coupon.discount_type === 'fixed'
@@ -210,5 +258,5 @@ export async function quoteOrder(db: PlatformDb, rawItems: unknown[], couponCode
       baseFeeMinor, projectFeeMinor: subtotal - baseFeeMinor,
       competitionSessionIds: items.map(item => item.snapshot.competition!.sessionId),
     } : undefined;
-    return { items, member, currency, subtotal, discount, total, couponId, couponEligibleSubtotalMinor, competitionFees };
+    return { items, member, currency, subtotal, discount, total, couponId, couponEligibleSubtotalMinor, competitionFees, pendingOrder };
 }

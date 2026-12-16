@@ -55,7 +55,7 @@ describe.skipIf(!databaseUrl)('paid competition refund with real PostgreSQL fulf
       CREATE TABLE app_users(id BIGINT PRIMARY KEY);
       CREATE TABLE teacher_directory_entries(id BIGINT PRIMARY KEY);`);
     await db.unsafe(migration('0142_teaching_foundation.sql').split('CREATE TABLE student_profiles')[0]);
-    for (const name of ['0167_platform_core.sql', '0224_online_competitions.sql', '0226_competition_settlement_ledger.sql', '0228_platform_provider_refunds.sql', '0354_competition_draft_setup.sql', '0355_competition_draft_project_fee.sql']) await db.unsafe(migration(name));
+    for (const name of ['0167_platform_core.sql', '0219_platform_lesson_grants.sql', '0224_online_competitions.sql', '0226_competition_settlement_ledger.sql', '0228_platform_provider_refunds.sql', '0354_competition_draft_setup.sql', '0355_competition_draft_project_fee.sql']) await db.unsafe(migration(name));
     for (const name of ['0229_organizer_applications.sql','0356_competition_unified_workflow.sql','0365_competition_test_mode.sql','0357_competition_double_elimination.sql','0378_competition_completion.sql','0383_competition_supervisor_pool.sql','0414_competition_base_fee.sql']) {
       await db.unsafe(migration(name));
     }

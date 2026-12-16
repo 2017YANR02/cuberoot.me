@@ -113,6 +113,21 @@ const renderInShell = async (id: string, routeParams = params) => act(async () =
 beforeEach(() => { vi.clearAllMocks(); state.locale = 'zh'; state.mobile = false; state.execute.mockReset(); state.user = { uid: 1 }; state.admin = false; state.action = null; state.competitions.mockReset().mockResolvedValue({ competitions: [] }); state.load.mockResolvedValue({ items: [] }); localStorage.removeItem('cuberoot:platform:instructor-apply:v1:u1'); for (const uid of [1, 2]) localStorage.removeItem(`cuberoot:platform:course-create:v1:${uid}`); host = document.createElement('div'); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); });
 
+it('does not offer administrative creation actions to visitors or ordinary learners', async () => {
+  for (const id of ['admin-events', 'admin-news', 'admin-products']) {
+    for (const user of [null, { uid: 1 }]) {
+      state.user = user;
+      await render(id);
+      expect(host.querySelector('.platform-state-permission')).not.toBeNull();
+      expect(host.querySelector('a[href$="/new"]')).toBeNull();
+    }
+  }
+  expect(state.load).not.toHaveBeenCalled();
+  state.admin = true;
+  await render('admin-events');
+  expect(host.querySelector('a[href="/platform/admin/events/new"]')).not.toBeNull();
+});
+
 it('keeps learner actions usable if check-in or certificates fail, and separates current access from history', async () => {
   const course = { id: 'new', titleZh: '未开始', courseStatus: 'published', status: 'active',
     completedLessons: 0, totalLessons: 4, progressBps: 0, continueLessonId: 'first' };
@@ -311,6 +326,22 @@ const openCourseCreate = async (selector = '.platform-instructor-course-create-a
   HTMLDialogElement.prototype.close ??= function () { this.open = false; };
   await act(async () => host.querySelector<HTMLButtonElement>(selector)!.click());
   await act(async () => { await vi.dynamicImportSettled(); });
+};
+const teachingTagTrigger = (index = 0) =>
+  host.querySelectorAll<HTMLButtonElement>('.platform-course-tag-editor .compact-select-trigger')[index]!;
+const selectTagOption = async (label: string) => {
+  const button = [...host.querySelectorAll<HTMLButtonElement>('.platform-course-tag-editor [role="menuitem"]')]
+    .find(item => item.querySelector('.pp-item-label')?.firstChild?.textContent === label);
+  expect(button, label).toBeDefined();
+  await act(async () => button!.click());
+};
+const chooseTeachingTag = async (event: string, skill: string) => {
+  await act(async () => teachingTagTrigger().click());
+  await selectTagOption(event);
+  expect(teachingTagTrigger().getAttribute('aria-label')).toBe(event);
+  await act(async () => teachingTagTrigger(1).click());
+  await selectTagOption(skill);
+  expect(teachingTagTrigger(1).getAttribute('aria-label')).toBe(skill);
 };
 const submitCourse = async () => act(async () => host.querySelector('form.platform-course-create')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
 const signPledge = () => act(async () => host.querySelector<HTMLInputElement>('[data-application-field="pledge"]')!.click());
@@ -512,7 +543,7 @@ it('creates a course draft in the list dialog and stays on the course list', asy
   const form = host.querySelector<HTMLFormElement>('.platform-course-create')!;
   expect(form.querySelectorAll('details, select')).toHaveLength(0);
   expect([...form.querySelectorAll('.platform-course-field-group > h3')].map(heading => heading.textContent))
-    .toEqual(['课程分类（选填）', '报名与定价']);
+    .toEqual(['教学标签（选填）', '报名与定价']);
   expect([...form.querySelectorAll('.platform-course-basics > * > span')].map(label => label.textContent))
     .toEqual(['课程名称', '课程摘要', '课程封面']);
   await submitCourse();
@@ -546,16 +577,16 @@ it('keeps the course draft open when Escape dismisses the puzzle menu above the 
   try {
     await render('instructor-courses');
     await openCourseCreate();
-    await fillCourseField('课程名称', '入门课');
+    await fillCourseField('课程名称', '四阶入门课');
     const dialog = host.querySelector<HTMLDialogElement>('.platform-course-create-dialog')!;
-    const trigger = dialog.querySelector<HTMLButtonElement>('.platform-course-tag-editor .pp-trigger')!;
+    const trigger = teachingTagTrigger();
     await act(async () => trigger.click());
     const menu = dialog.querySelector<HTMLElement>('[role="menu"]')!;
     expect(menu.getAttribute('popover')).toBe('manual');
     expect(menu.style.visibility).toBe('visible');
-    const option = menu.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!;
-    await act(async () => option.click());
-    expect(option.getAttribute('aria-checked')).toBe('true');
+    const option = menu.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
+    expect(option.querySelector('.pp-item-label')?.textContent).toBe('四阶');
+    expect(menu.querySelector('[aria-haspopup="menu"]')).toBeNull();
     const escape = async (target: HTMLElement) => act(async () => {
       // jsdom does not send the native dialog cancel event for unhandled Escape.
       if (target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))) {
@@ -567,13 +598,80 @@ it('keeps the course draft open when Escape dismisses the puzzle menu above the 
     expect(dialog.open).toBe(true);
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(trigger);
-    expect(dialog.querySelector<HTMLInputElement>('input[name="titleZh"]')?.value).toBe('入门课');
-    expect(dialog.querySelector('.platform-course-tag-options [aria-pressed="true"]')).not.toBeNull();
-    await escape(trigger);
+    expect(dialog.querySelector<HTMLInputElement>('input[name="titleZh"]')?.value).toBe('四阶入门课');
+    expect(trigger.textContent).toBe('选择项目');
+    await act(async () => trigger.click());
+    await selectTagOption('四阶');
+    const skillTrigger = teachingTagTrigger(1);
+    await act(async () => skillTrigger.click());
+    await escape(dialog.querySelector<HTMLInputElement>('.platform-course-tag-editor input')!);
+    expect(dialog.open).toBe(true);
+    expect(skillTrigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(skillTrigger);
+    expect(trigger.textContent).toBe('四阶');
+    expect(skillTrigger.textContent).toBe('选择技术');
+    await escape(skillTrigger);
     expect(host.querySelector('dialog')).toBeNull();
   } finally {
     host.remove();
   }
+});
+
+it('lets the instructor find, clear and replace the teaching tag before creating a course', async () => {
+  state.execute.mockResolvedValue({ course: { id: 'new-course' } });
+  await render('instructor-courses');
+  await openCourseCreate();
+  await fillCourseField('课程名称', '专项课程');
+  await act(async () => teachingTagTrigger().click());
+  const field = host.querySelector('.platform-course-tag-editor')!;
+  const searchTag = async (placeholder: string, query: string) => {
+    const search = field.querySelector<HTMLInputElement>('input')!;
+    expect(search.placeholder).toBe(placeholder);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, query);
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true }))).toBe(false);
+  };
+  expect(field.querySelectorAll('.compact-select-trigger')).toHaveLength(1);
+  await searchTag('搜索项目', '333');
+  expect(field.textContent).not.toContain('基础 F2L');
+  await selectTagOption('三阶');
+  expect(teachingTagTrigger(1).textContent).toBe('选择技术');
+  await act(async () => teachingTagTrigger(1).click());
+  expect(field.textContent).not.toContain('复形');
+  await searchTag('搜索技术', 'F2L');
+  await selectTagOption('基础 F2L');
+  expect(teachingTagTrigger().textContent).toBe('三阶');
+  expect(teachingTagTrigger(1).textContent).toBe('基础 F2L');
+  await act(async () => teachingTagTrigger().click());
+  await selectTagOption('三阶');
+  expect(teachingTagTrigger(1).textContent).toBe('基础 F2L');
+  await act(async () => teachingTagTrigger().click());
+  await selectTagOption('SQ1');
+  expect(teachingTagTrigger(1).textContent).toBe('选择技术');
+  await act(async () => teachingTagTrigger(1).click());
+  expect(field.textContent).not.toContain('F2L');
+  await selectTagOption('复形');
+  await act(async () => field.querySelector<HTMLButtonElement>('[aria-label="清除教学标签"]')!.click());
+  expect(teachingTagTrigger().textContent).toBe('选择项目');
+  expect(field.querySelectorAll('.compact-select-trigger')).toHaveLength(1);
+  await chooseTeachingTag('SQ1', '复形');
+  await submitCourse();
+  expect(state.execute.mock.calls[0][1].payload.presentation.tags)
+    .toEqual(['puzzle:sq1', 'skill:shape', 'topic:practice', 'level:beginner']);
+});
+
+it('drops the previous skill, topic and level when saving a different puzzle on its own', async () => {
+  state.execute.mockResolvedValue({ course: { id: 'new-course' } });
+  await render('instructor-courses');
+  await openCourseCreate();
+  await fillCourseField('课程名称', '三阶专项课');
+  await chooseTeachingTag('三阶', '基础 F2L');
+  await act(async () => teachingTagTrigger().click());
+  await selectTagOption('二阶');
+  await submitCourse();
+  expect(state.execute.mock.calls[0][1].payload.presentation.tags).toEqual(['puzzle:222']);
 });
 
 it('waits for the single course cover upload without dropping the name or summary', async () => {
@@ -893,7 +991,7 @@ it('publishes a course with the default public target without a separate visibil
   const form = host.querySelector<HTMLFormElement>('.platform-course-fields')!;
   expect(form.querySelectorAll('details')).toHaveLength(0);
   expect([...form.querySelectorAll('section.platform-course-field-group > h3')].map(heading => heading.textContent))
-    .toEqual(['课程分类', '报名与定价']);
+    .toEqual(['教学标签', '报名与定价']);
   expect(form.querySelectorAll('input[type=file]')).toHaveLength(1);
   expect(form.querySelector('[role="radiogroup"][aria-label="币种"]')).toBeNull();
   expect(form.querySelectorAll('input[type="number"]')).toHaveLength(0);
@@ -917,6 +1015,7 @@ it('publishes a course with the default public target without a separate visibil
 it('edits a single summary in the interface language without rewriting legacy copy', async () => {
   state.locale = 'en';
   state.load.mockResolvedValue({ items: [{ id: 'legacy-course', title: 'Course', status: 'draft', data: {
+    presentation: { tags: ['puzzle:333', 'puzzle:sq1', 'level:beginner', 'topic:practice', 'custom'] },
     slug: 'legacy-course', titleZh: '中文课名', titleEn: 'Course', descriptionEn: 'Older English description',
     descriptionZh: '旧中文说明', summaryZh: '', summaryEn: '', enrollmentMode: 'free', currency: 'CNY', lessons: [],
   } }] });
@@ -934,6 +1033,7 @@ it('edits a single summary in the interface language without rewriting legacy co
     form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter }));
   });
   const payload = state.execute.mock.calls[0][1].payload;
+  expect(payload.presentation.tags).toEqual(['puzzle:333', 'puzzle:sq1', 'level:beginner', 'topic:practice', 'custom']);
   expect(payload).toMatchObject({ titleZh: '中文课名', titleEn: 'Course', summaryEn: 'One updated summary' });
   expect(payload).not.toHaveProperty('summaryZh');
   expect(payload).not.toHaveProperty('descriptionZh');
@@ -1029,8 +1129,8 @@ it('manages course listing and learner reviews without approval actions', async 
   } finally { confirm.mockRestore(); }
 });
 
-it('assigns course difficulty with tags and leaves viewing access in the lesson forms', async () => {
-  state.load.mockResolvedValue({ items: [{ id: 'trial-course', title: '课程', data: { titleZh: '课程', titleEn: 'Course', slug: 'trial-course', status: 'published', baseAmountMinor: 100, currency: 'CNY', enrollmentMode: 'purchase', presentation: { level: 'beginner' }, lessons: [
+it('derives all course filters from one teaching tag and leaves access in the lesson forms', async () => {
+  state.load.mockResolvedValue({ items: [{ id: 'trial-course', title: '课程', data: { titleZh: '课程', titleEn: 'Course', slug: 'trial-course', status: 'published', baseAmountMinor: 100, currency: 'CNY', enrollmentMode: 'purchase', presentation: { level: 'beginner', tags: ['puzzle:444', 'topic:beginner', 'level:beginner', 'custom'] }, lessons: [
     { id: 'intro', slug: 'intro-1', titleZh: '引言', accessScope: 'public', status: 'published' },
     { id: 'first', slug: 'lesson-1', titleZh: '第一课', accessScope: 'entitled', status: 'published' },
     { id: 'second', slug: 'lesson-2', titleZh: '第二课', accessScope: 'public', status: 'published' },
@@ -1041,12 +1141,15 @@ it('assigns course difficulty with tags and leaves viewing access in the lesson 
   await act(async () => { await vi.dynamicImportSettled(); });
   await chooseEditorTab('课程资料');
   expect(host.querySelector('.platform-course-trial-settings')).toBeNull();
-  const level = [...host.querySelectorAll<HTMLButtonElement>('.platform-course-tag-editor button')].find(button => button.textContent === '进阶')!;
-  await act(async () => level.click());
-  expect(level.getAttribute('aria-pressed')).toBe('true');
+  expect(teachingTagTrigger().textContent).toContain('四阶');
+  await chooseTeachingTag('三阶', '基础 F2L');
   expect(state.execute).not.toHaveBeenCalled();
   await act(async () => host.querySelector('.platform-instructor-course-info form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-  expect(state.execute).toHaveBeenCalledWith(expect.objectContaining({ id: 'instructor-course' }), expect.objectContaining({ action: 'save-instructor-course', resourceId: 'trial-course', payload: expect.objectContaining({ presentation: expect.objectContaining({ level: 'beginner', tags: ['level:intermediate'] }) }) }));
+  expect(state.execute.mock.calls[0][1]).toMatchObject({
+    action: 'save-instructor-course', resourceId: 'trial-course', payload: { presentation: { level: 'beginner' } },
+  });
+  expect([...state.execute.mock.calls[0][1].payload.presentation.tags].sort())
+    .toEqual(['custom', 'level:intermediate', 'puzzle:333', 'skill:f2l', 'topic:practice']);
 });
 
 it('keeps the staged video while creating a course in the shared dialog', async () => {
@@ -1074,14 +1177,14 @@ it('keeps the staged video while creating a course in the shared dialog', async 
   await openCourseCreate('.platform-video-course button[aria-haspopup="dialog"]');
   expect(host.querySelector('dialog.platform-course-create-dialog[open] h2')?.textContent).toBe('创建课程');
   await fillCourseField('课程名称', '魔方入门');
-  await click('初级');
+  await chooseTeachingTag('三阶', '独立复原');
   await click('购买');
   await fillCourseField('基础价格（元）', '20');
   expect(host.querySelector('.platform-course-create button[type=submit]')?.textContent).toBe('创建并选中课程');
   await submitCourse();
   expect(state.replace).not.toHaveBeenCalled();
   expect(state.execute.mock.calls[0][1]).toMatchObject({ action: 'save-instructor-course', payload: {
-    titleZh: '魔方入门', presentation: { tags: ['level:beginner'] }, enrollmentMode: 'purchase', baseAmountMinor: 2000, status: 'draft',
+    titleZh: '魔方入门', presentation: { tags: ['puzzle:333', 'skill:solve', 'topic:beginner', 'level:beginner'] }, enrollmentMode: 'purchase', baseAmountMinor: 2000, status: 'draft',
   } });
   expect(state.createUpload).toHaveBeenCalledOnce();
   expect(host.querySelector('dialog.platform-course-create-dialog')).toBeNull();
@@ -1355,7 +1458,7 @@ it('groups events, enriches competitions and applies inline filters across API p
 
 it.each(['events', 'news', 'paths', 'membership', 'leaderboard', 'teacher-apply'])('shows the page heading when there is no secondary navigation on %s', async id => {
   await renderInShell(id);
-  expect(host.querySelector('h1')?.classList.contains('sr-only')).toBe(id === 'leaderboard');
+  expect(host.querySelector('h1')?.classList.contains('sr-only')).toBe(false);
   expect(host.querySelector('.platform-route-labels')).toBeNull();
   if (id === 'events') expect(host.querySelector('a[href="/competitions"]')).not.toBeNull();
   if (id === 'membership') expect(host.querySelector('.platform-route-header p')?.textContent).toContain('课程会员用于解锁课程');
@@ -2329,10 +2432,6 @@ it('edits course classification and retains the old audience while dropping reti
   await act(async () => { await vi.dynamicImportSettled(); });
   await chooseEditorTab('课程资料');
   expect(host.querySelector('.platform-course-trial-settings')).toBeNull();
-  const puzzleTrigger = host.querySelector<HTMLButtonElement>('.platform-course-tag-editor .pp-trigger')!;
-  await act(async () => puzzleTrigger.click());
-  expect(host.querySelector('.platform-course-tag-editor [role="menu"]:not([popover])')).not.toBeNull();
-  await act(async () => puzzleTrigger.click());
   const input = (label: string) => [...host.querySelectorAll('label')].find(item => item.querySelector('span')?.textContent === label)?.querySelector('input');
   expect(input('适合人群')).toBeUndefined();
   expect(input('英文适合人群')).toBeUndefined();
@@ -2340,10 +2439,7 @@ it('edits course classification and retains the old audience while dropping reti
   expect(input('英文目标水平')).toBeUndefined();
   expect(input('适合水平')).toBeUndefined();
   expect(input('目标水平')).toBeUndefined();
-  const difficulty = [...host.querySelectorAll<HTMLButtonElement>('.platform-course-tag-editor button')]
-    .find(button => button.textContent === '初级')!;
-  await act(async () => difficulty.click());
-  expect(difficulty.getAttribute('aria-pressed')).toBe('true');
+  await chooseTeachingTag('三阶', '独立复原');
   const form = host.querySelector('.platform-instructor-course-info form')!;
   await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
   const action = state.execute.mock.calls.find(([, input]) => input.action === 'save-instructor-course');

@@ -24,11 +24,8 @@
 .platform-cover-preview > img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
 .platform-cover-preview > span { display: grid; place-items: center; gap: 6px; padding: 8px; text-align: center; }
 .platform-cover-preview small { color: var(--muted-foreground); }
-.platform-cover-actions, .platform-course-tag-options { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.platform-course-tag-editor { display: grid; gap: 14px; }
-.platform-course-tag-editor > div, .platform-course-tag-editor > label { display: grid; gap: 8px; min-width: 0; font-size: .875rem; }
-.platform-course-tag-options .platform-filter-option { padding: 6px 10px; border: 1px solid var(--border-default); border-radius: 8px; }
-.platform-course-tag-options .platform-filter-option[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.platform-cover-actions, .platform-course-tag-editor { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.platform-course-tag-editor .pp, .platform-course-tag-editor .compact-select-trigger { min-width: 0; max-width: 100%; }
 .platform-quote { display: grid; gap: .5rem; margin-block: 18px; color: var(--muted-foreground); font-size: .9rem; font-variant-numeric: tabular-nums; }
 .platform-quote strong { color: var(--foreground); font-size: 1.18rem; }
 .platform-domain-actions.platform-refunds, .platform-refunds > .platform-domain-stack { display: grid; gap: 14px; min-width: 0; max-width: 860px; }
@@ -174,7 +171,8 @@
 }
 .platform-checkout-course .platform-course-card-cover { width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; }
 .platform-checkout-course h2 { font-size: 1rem; margin: 0; }
-.platform-checkout-course p { font-size: .875rem; color: var(--muted-foreground); margin: 5px 0 0; }
+.platform-checkout-course p { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .875rem; color: var(--muted-foreground); margin: 5px 0 0; }
+.platform-checkout-course p span { overflow-wrap: anywhere; }
 .platform-course-checkout .platform-domain-form { margin: 0; display: grid; gap: 20px; }
 .platform-course-checkout .platform-form-grid { grid-template-columns: minmax(0, 1fr); }
 .platform-coupon-field { position: relative; }

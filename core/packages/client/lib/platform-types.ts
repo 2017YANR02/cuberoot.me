@@ -209,6 +209,8 @@ export interface PlatformActionResult {
   code?: string;
   status?: string;
   orderId?: string;
+  totalAmountMinor?: number;
+  currency?: string;
   itemId?: string;
   type?: 'ship' | 'deliver' | 'return';
   quantity?: number;

@@ -2,7 +2,7 @@ import { decryptPlatformPrivateData } from '../data_encryption.js';
 import { type PlatformDb, platformQuery, publicCourse } from '../db.js';
 import { orderPaymentChannels } from '../payment.js';
 import { isObject } from '../validation.js';
-import { activePaymentAttempt, competitionOrderPayable, hasCompetitionItems } from './reservations.js';
+import { activePaymentAttempt, competitionOrderPayable, courseAlreadyPurchased, hasCompetitionItems, paymentReviewRequired } from './reservations.js';
 import { type ShipmentEventType } from './types.js';
 
 export function orderIdentityPredicate(id: string, parameter: 1 | 2): string {
@@ -16,6 +16,10 @@ export async function orderDetails(db: PlatformDb, predicate: string, parameters
            o.currency, o.subtotal_amount_minor AS "subtotalAmountMinor", o.discount_amount_minor AS "discountAmountMinor",
            o.shipping_amount_minor AS "shippingAmountMinor", o.total_amount_minor AS "totalAmountMinor",
            o.paid_at AS "paidAt", o.cancelled_at AS "cancelledAt", o.fulfilled_at AS "fulfilledAt", o.created_at AS "createdAt",
+           o.created_at + INTERVAL '30 minutes' AS "paymentExpiresAt",
+           EXISTS (SELECT 1 FROM platform_payment_attempts p WHERE p.order_id=o.id) AS "paymentAttempted",
+           ${paymentReviewRequired('o')} AS "paymentReviewRequired",
+           ${courseAlreadyPurchased('o')} AS "courseAlreadyPurchased",
            COALESCE(jsonb_agg(jsonb_build_object(
              'id', i.id::text, 'sellableType', i.sellable_type, 'fulfillmentType', i.fulfillment_type,
              'quantity', i.quantity, 'courseId', i.course_id::text,
@@ -37,10 +41,11 @@ export async function orderDetails(db: PlatformDb, predicate: string, parameters
   const order = rows[0];
   if (!order) return undefined;
   order.paymentChannels = orderPaymentChannels(String(order.currency));
-  const [active] = order.status === 'pending_payment' ? await platformQuery(db, `
+  const [active] = order.status === 'pending_payment' && !order.paymentReviewRequired && !order.courseAlreadyPurchased ? await platformQuery(db, `
     SELECT p.id::text, p.provider, p.expires_at AS "expiresAt", p.checkout_payload, ${hasCompetitionItems} AS competition_order
     FROM platform_payment_attempts p JOIN platform_orders ON platform_orders.id=p.order_id
     WHERE p.order_id=$1::uuid AND ${activePaymentAttempt}
+      AND NOT ${paymentReviewRequired('platform_orders')} AND NOT ${courseAlreadyPurchased('platform_orders')}
     ORDER BY p.attempt_number DESC LIMIT 1
   `, [order.id]) : [];
   order.activePayment = active && (!active.competition_order || await competitionOrderPayable(db, String(order.id)))

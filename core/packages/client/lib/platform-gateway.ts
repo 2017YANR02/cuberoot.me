@@ -122,8 +122,9 @@ function readPath(resource: PlatformResource, options: PlatformLoadOptions): str
     : resource === 'instructor-courses' ? 4
     : resource === 'account-courses' ? 4
     : resource === 'account-progress' && options.includeTrialHistory ? 3
-    : id && (resource === 'orders' || resource === 'admin-orders') ? 4
-    : ['orders', 'admin-orders', 'admin-applications', 'instructor-students', 'instructor-earnings'].includes(resource) ? 2 : null;
+    : id && (resource === 'orders' || resource === 'admin-orders') ? 5
+    : resource === 'orders' ? 3
+    : ['admin-orders', 'admin-applications', 'instructor-students', 'instructor-earnings'].includes(resource) ? 2 : null;
   const query = version ? rawQuery + (rawQuery ? '&' : '?') + 'v=' + version : rawQuery;
   switch (resource) {
     case 'search': return `/v1/platform/search${query}`;
@@ -589,6 +590,9 @@ function orderPayload(payload: Record<string, unknown>): Record<string, unknown>
       ...(line.sellableType === 'platform_membership' ? { membershipPlanId: line.sellableId } : {}),
       quantity: line.quantity,
     })),
+    ...(sellableType === 'course' && payload.expectedTotalAmountMinor != null ? {
+      expectedTotalAmountMinor: payload.expectedTotalAmountMinor, expectedCurrency: payload.expectedCurrency,
+    } : {}),
     ...(intent.couponCode ? { couponCode: intent.couponCode } : {}),
     ...(intent.shippingAddressId ? { shippingAddressId: intent.shippingAddressId } : {}),
   };

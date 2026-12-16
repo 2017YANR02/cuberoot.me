@@ -21,3 +21,71 @@
 .platform-pay-policy p { margin-block: 5px 0; white-space: pre-line; }
 .platform-pay-policy label { display: flex; align-items: flex-start; gap: 8px; margin-block-start: 12px; cursor: pointer; }
 .platform-pay-policy .platform-pay-policy-checkbox { flex: none; inline-size: 16px; block-size: 16px; margin: 2px 0 0; accent-color: var(--accent); }
+
+.platform-route.platform-course-order {
+  width: min(100%, 560px);
+  margin-inline: auto;
+  padding-block: 12px 24px;
+  display: grid;
+  gap: 22px;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.platform-course-receipt { display: grid; gap: 12px; }
+.platform-order-course-name, .platform-order-balance, .platform-order-balance h1,
+.platform-payment-help, .platform-payment-check { display: flex; align-items: center; gap: 10px; }
+.platform-order-course-name { font-weight: 550; }
+.platform-order-course-name svg { flex: none; color: var(--muted-foreground); }
+.platform-order-course-name a { color: inherit; text-decoration: none; }
+.platform-order-course-name a:is(:hover, :focus-visible) { color: var(--accent); }
+.platform-order-balance { justify-content: space-between; flex-wrap: wrap; }
+.platform-order-balance h1 { margin: 0; font-size: 1.35rem; font-weight: 600; }
+.platform-order-balance h1 svg { color: var(--signal-success); }
+.platform-order-balance strong, .platform-course-checkout .platform-checkout-total strong {
+  font-size: clamp(1.5rem, 5vw, 1.9rem);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.platform-course-receipt p, .platform-payment-check p, .platform-existing-order p,
+.platform-payment-help p, .platform-pay-controls .platform-payment-help p {
+  margin: 0; color: var(--muted-foreground); font-size: .9rem; line-height: 1.6;
+}
+.platform-course-order .platform-order-payment {
+  margin: 0; padding: 0; display: block; border-radius: 0;
+}
+.platform-course-order .platform-pay-qr { margin: 0; }
+.platform-course-order .platform-pay-qr img { width: min(220px, 100%); }
+.platform-course-order .platform-pay-submit, .platform-course-order .platform-button-primary,
+.platform-course-checkout .platform-button-primary {
+  min-height: 48px;
+  border-radius: 10px;
+  font-size: 1rem;
+  font-weight: 600;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.platform-course-order .platform-pay-submit:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 88%, var(--background));
+}
+.platform-course-order .platform-payment-check { flex-wrap: wrap; justify-content: center; text-align: center; }
+.platform-course-order:has(.platform-pay-controls .platform-payment-help) .platform-payment-check { justify-content: start; text-align: start; }
+.platform-course-order .platform-pay-error { margin: 0; font-size: .9rem; }
+.platform-payment-help { flex-wrap: wrap; gap: 12px 18px; }
+.platform-payment-help p { flex-basis: 100%; }
+.platform-payment-help a { color: var(--accent); font-size: .9rem; }
+.platform-course-checkout .platform-pay-methods { margin: 0; }
+.platform-existing-order { display: grid; gap: 18px; }
+.platform-course-order-meta {
+  margin: 0; padding-block-start: 18px; border-block-start: 1px solid var(--border-default);
+  display: grid; gap: 10px; font-size: .85rem; font-variant-numeric: tabular-nums;
+}
+.platform-course-order-meta > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.platform-course-order-meta dt { color: var(--muted-foreground); flex: none; }
+.platform-course-order-meta dd { min-width: 0; margin: 0; text-align: end; }
+.platform-course-order-meta .platform-text-button {
+  display: inline-flex; align-items: center; gap: 6px; color: inherit; font: inherit; overflow-wrap: anywhere;
+}
+.platform-course-order-meta .platform-text-button svg { flex: none; }
+.platform-course-order-meta .platform-text-button:is(:hover, :focus-visible) { color: var(--accent); }
+.platform-course-order > .platform-domain-actions { margin: 0; }
+.platform-course-order > .platform-domain-actions .platform-button { color: var(--muted-foreground); }

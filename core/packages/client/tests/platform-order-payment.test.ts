@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlatformEntity } from '@/lib/platform-types';
 const mocks = vi.hoisted(() => ({ embedded: false, wechat: false, copy: vi.fn(), pay: vi.fn(), quote: vi.fn() }));
 vi.mock('@/i18n/tr', () => ({ useLang: () => 'zh', tr: ({ zh }: { zh: string }) => zh }));
-vi.mock('@/lib/miniprogram-bridge', () => ({ isMiniProgramCommerceRestricted: async () => mocks.embedded, openMiniProgramOrderPayment: vi.fn() }));
+vi.mock('@/lib/miniprogram-bridge', () => ({ isDouyinWebViewCandidate: () => false, isMiniProgramCommerceRestricted: async () => mocks.embedded, openMiniProgramOrderPayment: vi.fn() }));
 vi.mock('@/lib/wechat-share', () => ({ isInWeChat: () => mocks.wechat }));
 vi.mock('@/lib/clipboard', () => ({ writeClipboardText: mocks.copy }));
 vi.mock('@/lib/auth-store', async importOriginal => ({
@@ -18,7 +18,7 @@ vi.mock('@/lib/platform-checkout', async importOriginal => ({
 }));
 import { canCheckoutCourse } from '@/lib/platform-course-catalog';
 import { PlatformPurchaseForm } from '@/components/platform/PlatformPurchaseForm';
-import { PlatformOrderPayment } from '@/components/platform/PlatformOrderPayment';
+import { PlatformCourseOrder, PlatformOrderPayment } from '@/components/platform/PlatformOrderPayment';
 
 describe('order checkout controls', () => {
   let host: HTMLDivElement, root: Root, entity: PlatformEntity;
@@ -149,6 +149,66 @@ describe('order checkout controls', () => {
     expect(mocks.copy).toHaveBeenCalledWith(`${window.location.origin}/zh/platform/orders/order`);
     expect(host.textContent).toContain('链接已复制');
   });
+  it('blocks checkout without a usable channel, supports retry and allows zero-cost enrollment', async () => {
+    vi.useFakeTimers();
+    const quote = { currency: 'CNY', subtotalAmountMinor: 500, discountAmountMinor: 0, totalAmountMinor: 500, paymentChannels: {} };
+    mocks.quote.mockReset().mockResolvedValueOnce(quote).mockResolvedValueOnce({ ...quote, totalAmountMinor: 0, discountAmountMinor: 500 });
+    try {
+      await act(async () => root.render(createElement(PlatformPurchaseForm, {
+        kind: 'course', entity: { id: 'course', title: 'Course' }, busy: null, runAction: mocks.pay,
+      })));
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      expect(host.querySelector('[type=submit]')).toBeNull();
+      expect(host.querySelector('a[href="/contact"]')).not.toBeNull();
+      await act(async () => host.querySelector('form')!.requestSubmit());
+      expect(mocks.pay).not.toHaveBeenCalled();
+      await act(async () => host.querySelector<HTMLButtonElement>('.platform-payment-help button')!.click());
+      await act(async () => host.querySelector<HTMLButtonElement>('[type=submit]')!.click());
+      const payload = mocks.pay.mock.calls[0][2];
+      expect(payload).toMatchObject({ expectedCurrency: 'CNY', expectedTotalAmountMinor: 0 });
+      expect(payload).not.toHaveProperty('provider');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('resumes a previously reserved course instead of submitting another order', async () => {
+    vi.useFakeTimers();
+    mocks.quote.mockReset().mockResolvedValueOnce({ currency: 'CNY', totalAmountMinor: 1000,
+      pendingOrder: { id: 'original', totalAmountMinor: 500, currency: 'CNY' } });
+    try {
+      await act(async () => root.render(createElement(PlatformPurchaseForm, {
+        kind: 'course', entity: { id: 'course', title: 'Course' }, busy: null, runAction: mocks.pay,
+      })));
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      expect(host.querySelector('form')).toBeNull();
+      expect(host.querySelector('a[href="/platform/orders/original"]')?.textContent).toContain('5.00');
+      expect(mocks.pay).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('keeps a mobile attempt on mobile, suppresses checkout under review and opens only a confirmed lesson', async () => {
+    const item = { sellableType: 'course', courseId: 'course', snapshot: { titleZh: '进阶课' }, learningLessonId: 'first' };
+    const renderOrder = async () => act(async () => root.render(createElement(PlatformCourseOrder, {
+      entity, item, busy: null, runAction: mocks.pay, stale: false, refresh: async () => true,
+    })));
+    entity.data = { ...entity.data, items: [item], activePayment: { ...attempt, clientType: 'wap', qrCodeDataUrl: undefined } };
+    await renderOrder();
+    expect(host.textContent).toContain('手机浏览器');
+    expect(host.querySelector('.platform-pay-submit')).toBeNull();
+    expect(host.querySelector('a[href*="/learn/"]')).toBeNull();
+    entity.data = { ...entity.data, status: 'cancelled', paymentReviewRequired: true, activePayment: attempt };
+    await renderOrder();
+    expect(host.textContent).toContain('请勿再次付款');
+    expect(host.querySelector('a[href*="checkout"], .platform-pay-qr, .platform-pay-submit')).toBeNull();
+    entity.data = { ...entity.data, status: 'pending_payment', paymentReviewRequired: false, courseAlreadyPurchased: true };
+    await renderOrder();
+    expect(host.textContent).toContain('已通过其他订单购买');
+    expect(host.querySelector('.platform-pay-qr, .platform-pay-submit, a[href*="/learn/"]')).toBeNull();
+    entity.data = { ...entity.data, status: 'fulfilled', courseAlreadyPurchased: false };
+    await renderOrder();
+    expect(host.querySelector('a[href="/platform/courses/course/learn/first"]')).not.toBeNull();
+    expect(mocks.pay).not.toHaveBeenCalled();
+  });
+
   it('does not offer unconfigured channels or charge an already paid order', async () => {
     entity.data = { ...entity.data, paymentChannels: {} }; await render(); expect(host.querySelector('button')).toBeNull();
     entity.data = { ...entity.data, status: 'paid' }; await render(); expect(host.textContent).toBe('');
@@ -158,7 +218,7 @@ describe('order checkout controls', () => {
 it('automatically quotes a single course, reprices a coupon, and keeps the retry on one order key', async () => {
   vi.useFakeTimers();
   const host = document.createElement('div'), root = createRoot(host);
-  const quote = { currency: 'CNY', subtotalAmountMinor: 2000, discountAmountMinor: 0, totalAmountMinor: 2000, member: false };
+  const quote = { currency: 'CNY', paymentChannels: { wechatNative: true }, subtotalAmountMinor: 2000, discountAmountMinor: 0, totalAmountMinor: 2000, member: false };
   mocks.quote.mockReset().mockResolvedValueOnce(quote).mockResolvedValueOnce({ ...quote, discountAmountMinor: 500, totalAmountMinor: 1500 });
   const pending = Promise.withResolvers<undefined>();
   const order = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValueOnce(undefined);
@@ -193,7 +253,8 @@ it('automatically quotes a single course, reprices a coupon, and keeps the retry
     expect(order).toHaveBeenCalledTimes(2);
     expect(order.mock.calls[1]).toEqual(order.mock.calls[0]);
     expect(order).toHaveBeenLastCalledWith('create-order', undefined, {
-      sellableType: 'course', sellableId: 'course-1', quantity: 1, couponCode: 'CUT5', requestKey: expect.any(String),
+      sellableType: 'course', sellableId: 'course-1', quantity: 1, couponCode: 'CUT5',
+      provider: 'wechat', clientType: 'pc', expectedCurrency: 'CNY', expectedTotalAmountMinor: 1500, requestKey: expect.any(String),
     });
   } finally { await act(async () => root.unmount()); vi.useRealTimers(); }
 });

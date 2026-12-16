@@ -18,7 +18,7 @@ import { courseCatalogDetails } from '@/lib/platform-course-catalog';
 import type { PlatformActionId, PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
 import { instructorApplicationStatus, instructorRevocation, localDetailHref } from './PlatformRouteHelpers';
 import { PlatformCourseCover, PlatformCourseLabels } from './PlatformCourseCatalog';
-import { commerceMoney, commerceRecord } from '@/lib/platform-commerce-format';
+import { commerceDateTime, commerceMoney, commerceRecord, commerceText } from '@/lib/platform-commerce-format';
 
 type EventState = 'active' | 'upcoming' | 'ended';
 type CatalogCompetition = OnlineCompetitionSummary & { offlineVenue?: Pick<CompetitionVenue, 'city' | 'address'> | null };
@@ -221,6 +221,21 @@ export function PlatformEntityList({
   const learnerCourses = ['courses', 'account-courses'].includes(definition.id);
   // Course API fields and publication statuses are not learner-facing content.
   const learnerContent = learnerCourses || definition.id === 'course-lesson';
+  const [orderTime, setOrderTime] = useState(0);
+  useEffect(() => {
+    if (definition.id !== 'orders') return;
+    const deadlines = items.filter(item => item.status === 'pending_payment')
+      .map(item => Date.parse(String(item.data?.paymentExpiresAt)));
+    let timer: number | undefined;
+    function update() {
+      const now = Date.now();
+      setOrderTime(now);
+      const next = Math.min(...deadlines.filter(time => time > now));
+      if (Number.isFinite(next)) timer = window.setTimeout(update, Math.min(next - now, 2_147_483_647));
+    }
+    update();
+    return () => window.clearTimeout(timer);
+  }, [definition.id, items]);
   const orderContent = definition.resource === 'orders' || definition.resource === 'admin-orders';
   if (definition.id === 'admin-applications') return <div className="platform-entity-list platform-application-list">
     {items.map(item => {
@@ -238,6 +253,8 @@ export function PlatformEntityList({
     })}
   </div>;
   const orderStatuses: Record<string, string> = {
+    purchased: t('课程已购买', 'Course purchased'),
+    review: t('付款核对中', 'Payment under review'),
     pending_payment: t('待付款', 'Awaiting payment'), paid: t('已付款', 'Paid'),
     partially_fulfilled: t('部分完成', 'Partially fulfilled'), fulfilled: t('已完成', 'Completed'),
     cancelled: t('已取消', 'Cancelled'), expired: t('已过期', 'Expired'), refunded: t('已退款', 'Refunded'),
@@ -276,12 +293,17 @@ export function PlatformEntityList({
       {items.map((item) => {
         const href = detailBaseHref ? `${detailBaseHref}/${encodeURIComponent(item.id)}`
           : !instructorCourses && item.href?.startsWith('/') ? item.href : localDetailHref(definition, item);
-        const title = orderContent ? String(item.data?.orderNumber ?? item.title) : item.title;
+        const courseTitle = definition.id === 'orders' ? commerceText(item.data ?? {}, 'courseTitle', t) : '';
+        const orderState = item.data?.paymentReviewRequired === true ? 'review'
+          : item.data?.courseAlreadyPurchased === true ? 'purchased'
+          : courseTitle && item.status === 'pending_payment' && Date.parse(String(item.data?.paymentExpiresAt)) <= orderTime ? 'expired' : item.status;
+        const title = orderContent ? courseTitle || String(item.data?.orderNumber ?? item.title) : item.title;
         const amount = Number(item.data?.totalAmountMinor);
         const currency = typeof item.data?.currency === 'string' ? item.data.currency : '';
         const fields = orderContent ? [
-          ...(Number.isFinite(amount) && /^[A-Z]{3}$/.test(currency) ? [{ label: t('订单金额', 'Order total'), value: amount === 0 ? t('免费', 'Free') : new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount / 100) }] : []),
-          ...(typeof item.data?.createdAt === 'string' ? [{ label: t('下单时间', 'Created'), value: new Date(item.data.createdAt).toLocaleString(t('zh-CN', 'en-US')) }] : []),
+          ...(courseTitle && item.data?.orderNumber ? [{ label: t('订单号', 'Order number'), value: String(item.data.orderNumber) }] : []),
+          ...(Number.isFinite(amount) && /^[A-Z]{3}$/.test(currency) ? [{ label: t('订单金额', 'Order total'), value: amount === 0 ? t('免费', 'Free') : commerceMoney(amount, currency) }] : []),
+          ...(typeof item.data?.createdAt === 'string' ? [{ label: t('下单时间', 'Created'), value: commerceDateTime(item.data.createdAt) }] : []),
         ] : entityDisplayFields(item, t);
         if (href && (definition.id === 'news' || definition.id === 'paths')) {
           const rawDate = String(item.data?.publishedAt ?? item.updatedAt ?? '');
@@ -349,7 +371,7 @@ export function PlatformEntityList({
                 <h2>{href ? <AppLink href={href} prefetch={false}>{title}</AppLink> : title}</h2>
               </div>
               {learnerCourses && redeemedCourseIds.has(item.id) ? <span className="platform-course-redeemed">{t('已兑换', 'Redeemed')}</span> : null}
-              {!learnerContent && item.status ? <span className="platform-status">{orderContent ? orderStatuses[item.status] ?? t('等待确认', 'Awaiting confirmation') : platformStatusLabel(item.status, t)}</span> : null}
+              {!learnerContent && item.status ? <span className="platform-status">{orderContent ? orderStatuses[orderState ?? ''] ?? t('等待确认', 'Awaiting confirmation') : platformStatusLabel(item.status, t)}</span> : null}
             </div>
             {item.summary ? <p>{item.summary}</p> : null}
             {fields?.length ? (
@@ -359,6 +381,7 @@ export function PlatformEntityList({
                 ))}
               </dl>
             ) : null}
+            {courseTitle && href && orderState === 'pending_payment' && <AppLink className="platform-button" href={href} prefetch={false}>{t('继续付款', 'Continue to payment')}<ArrowRight aria-hidden /></AppLink>}
             {learnerCourses && href ? <AppLink className="platform-button" href={href} prefetch={false}>{t('查看课程', 'View course')}<ArrowRight aria-hidden /></AppLink> : null}
             {renderActions(item)}
           </article>

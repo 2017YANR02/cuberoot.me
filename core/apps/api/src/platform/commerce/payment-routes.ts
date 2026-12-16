@@ -1,6 +1,6 @@
 import { getIp } from '../../utils/analytics_helpers.js';
 import { requirePlatformActor } from '../auth.js';
-import { withIdempotency, platformQuery, enqueuePlatformEvent, sendMutation } from '../db.js';
+import { withIdempotency, platformDb, platformQuery, enqueuePlatformEvent, sendMutation } from '../db.js';
 import { PlatformApiError, badRequest, notFound, conflict } from '../errors.js';
 import {
   PLATFORM_PAYMENT_PROVIDERS,
@@ -11,10 +11,21 @@ import {
 import { resourceId, readJsonObject, enumField, stringField } from '../validation.js';
 import { safeMoney } from './amounts.js';
 import { merchantAccount, applyVerifiedPayment } from './payment-service.js';
-import { activePaymentAttempt, competitionOrderPayable, hasCompetitionItems, releaseOrder } from './reservations.js';
+import { activePaymentAttempt, competitionOrderPayable, courseAlreadyPurchased, hasCompetitionItems, paymentReviewRequired, releaseOrder } from './reservations.js';
 import { type OrderRow } from './types.js';
 import { type Hono } from 'hono';
 import { createHash } from 'node:crypto';
+
+type CourseChecks = { course_order: boolean; review: boolean; purchased: boolean };
+const courseChecks = `EXISTS (SELECT 1 FROM platform_order_items item WHERE item.order_id=platform_orders.id
+  AND item.course_id IS NOT NULL) AS course_order, ${paymentReviewRequired('platform_orders')} AS review,
+  ${courseAlreadyPurchased('platform_orders')} AS purchased`;
+
+function checkCoursePayment(order: CourseChecks) {
+  if (order.review) conflict('Course payment requires review');
+  if (order.purchased) conflict('Course already purchased');
+  return order.course_order;
+}
 
 export function registerPaymentRoutes(platformCommerceRoutes: Hono): void {
   platformCommerceRoutes.post('/orders/:id/payment-attempts', async (c) => {
@@ -29,16 +40,18 @@ export function registerPaymentRoutes(platformCommerceRoutes: Hono): void {
     }
     const miniProgramCode = clientType === 'miniprogram' ? stringField(body, 'code', { required: true, max: 512 }) : undefined;
     if (clientType === 'miniprogram' && provider !== 'wechat') badRequest('Mini Program checkout requires WeChat Pay');
+    let courseOrder = false;
     const result = await withIdempotency(c, actor, `commerce.payment.create:${id}`, body, async (db) => {
-      const rows = await platformQuery<OrderRow & { reservation_expires_at: string; reservation_expired: boolean; competition_order: boolean }>(db, `
+      const rows = await platformQuery<OrderRow & CourseChecks & { reservation_expires_at: string; reservation_expired: boolean; competition_order: boolean }>(db, `
         SELECT id::text, order_number, buyer_user_id, status, currency, total_amount_minor,
                created_at + INTERVAL '30 minutes' AS reservation_expires_at,
                created_at + INTERVAL '30 minutes' <= clock_timestamp() AS reservation_expired,
-               ${hasCompetitionItems} AS competition_order
+               ${hasCompetitionItems} AS competition_order, ${courseChecks}
         FROM platform_orders WHERE id = $1::uuid AND buyer_user_id = $2 FOR UPDATE
       `, [id, actor.userId]);
       const order = rows[0];
       if (!order) notFound('Order');
+      courseOrder = checkCoursePayment(order);
       if (order.status !== 'pending_payment') throw new PlatformApiError('INVALID_STATE', 409, 'Order is not pending payment');
       if (order.reservation_expired || (order.competition_order && !await competitionOrderPayable(db, order.id))) {
         await releaseOrder(db, order.id, actor.userId);
@@ -113,11 +126,12 @@ export function registerPaymentRoutes(platformCommerceRoutes: Hono): void {
       return { status: 201, body: { id: attemptRows[0].id, provider, status: 'pending', expiresAt: order.reservation_expires_at, clientType, ...payment }, resourceType: 'platform_payment_attempt', resourceId: attemptRows[0].id };
     }, async (db, attemptId) => {
       // A cached checkout URL must not revive a cancelled or superseded attempt.
-      const [order] = await platformQuery<{ status: string; competition_order: boolean }>(db, `
-        SELECT status, ${hasCompetitionItems} AS competition_order FROM platform_orders
+      const [order] = await platformQuery<CourseChecks & { status: string; competition_order: boolean }>(db, `
+        SELECT status, ${hasCompetitionItems} AS competition_order, ${courseChecks} FROM platform_orders
         WHERE id=$1::uuid AND buyer_user_id=$2 FOR UPDATE
       `, [id, actor.userId]);
       if (!order) notFound('Order');
+      courseOrder = checkCoursePayment(order);
       if (attemptId === id && order.status === 'cancelled') return; // Cached expiry notice, no checkout payload.
       if (order.status !== 'pending_payment' || !attemptId) conflict('Order is not pending payment');
       const [active] = await platformQuery(db, `
@@ -129,6 +143,18 @@ export function registerPaymentRoutes(platformCommerceRoutes: Hono): void {
         conflict('The payment attempt is no longer active');
       }
     });
+    if (courseOrder && result.resourceType === 'platform_payment_attempt') {
+      // Another order can settle while the provider creates this URL. Keep this
+      // attempt committed for reconciliation, but withhold a stale URL or QR.
+      const [latest] = await platformQuery<CourseChecks & { active: boolean }>(platformDb(), `
+        SELECT ${courseChecks}, (${activePaymentAttempt}) AS active
+        FROM platform_orders JOIN platform_payment_attempts p ON p.order_id=platform_orders.id
+        WHERE platform_orders.id=$1::uuid AND platform_orders.buyer_user_id=$2 AND p.id=$3::uuid AND p.provider=$4
+      `, [id, actor.userId, result.resourceId, provider]);
+      if (!latest) notFound('Order');
+      checkCoursePayment(latest);
+      if (!latest.active) conflict('The payment attempt is no longer active');
+    }
     return sendMutation(c, result);
   });
 

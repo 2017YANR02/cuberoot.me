@@ -4,10 +4,11 @@ import { loadPlatformResource } from '@/lib/platform-gateway';
 import { listTeachingLearningContexts } from '@/lib/teaching-saas-api';
 import type { TeachingLearningContext } from '@cuberoot/shared/teaching';
 import type { PlatformEntity } from '@/lib/platform-types';
-import { courseLessonAccess, matchesPracticeEvent } from '@/lib/platform-course-catalog';
+import { courseLessonAccess, hasCompletedCourse, matchesPracticeEvent } from '@/lib/platform-course-catalog';
 import { commerceRecord } from '@/lib/platform-commerce-format';
 
 export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, eventId: string) {
+  const [revision, setRevision] = useState(0);
   const [personal, setPersonal] = useState<{ owner: typeof user; courses: PlatformEntity[]; ownedCourses: Map<string, PlatformEntity>; accountCourseIds: Set<string>; progress: PlatformEntity[]; failed: boolean; trialHistory?: boolean } | null>(null);
   const [contexts, setContexts] = useState<{ owner: typeof user; items: TeachingLearningContext[] }>();
   const [currentDetail, setCurrentDetail] = useState<PlatformEntity>();
@@ -69,7 +70,7 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, e
       setContexts({ owner: user, items: [] });
     }
     return () => controller.abort();
-  }, [user]);
+  }, [user, revision]);
 
   const current = personal?.owner === user ? personal : null;
   const studiedCourseIds = useMemo(() => {
@@ -90,7 +91,7 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, e
     return current.progress.filter(item => typeof item.data?.courseId === 'string' && accessibleIds.has(item.data.courseId));
   }, [current]);
   const next = progress.find(item => item.data?.status === 'in_progress' && accessible.some(course => course.id === item.data?.courseId));
-  const course = accessible.find(item => item.id === next?.data?.courseId) ?? accessible.find(item => item.data?.progressBps !== 10000);
+  const course = accessible.find(item => item.id === next?.data?.courseId) ?? accessible.find(item => !hasCompletedCourse(item));
   const courseId = course?.id;
   const resumeProgress = next ?? (courseId && current && !current.accountCourseIds.has(courseId) ? progress.find(item => item.data?.courseId === courseId && item.data?.status === 'completed') : undefined);
   const [trialHint, setTrialHint] = useState<{ personal: NonNullable<typeof personal>; courseId: string } | null>(null);
@@ -137,6 +138,7 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, e
 
   return {
     loading: Boolean(user && (!current || contexts?.owner !== user)),
+    retry: () => setRevision(value => value + 1),
     failed: current?.failed ?? false,
     course,
     detail: currentDetail?.id === courseId ? currentDetail : undefined,

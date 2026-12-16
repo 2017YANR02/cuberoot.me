@@ -193,7 +193,7 @@ describe('Platform capabilities stay in canonical main-site entrypoints', () => 
         && route.pattern !== ''
         && !route.pattern.includes(':')
         && route.kind !== 'canonical'
-        && !['shop-cart', 'shop-checkout', 'search', 'offline', 'login', 'notifications'].includes(route.id))
+        && !['shop-cart', 'shop-checkout', 'skills', 'search', 'offline', 'login', 'notifications'].includes(route.id))
       .map((route) => route.canonicalHref?.slice(1) ?? `platform/${route.pattern}`)
       .sort();
 
