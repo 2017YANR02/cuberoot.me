@@ -262,6 +262,7 @@ export const ASSISTANT_FEATURE_LINKS: ReadonlyArray<readonly [string, string, st
   ["/scramble/solver?event=sia123","联体 123求解器","Siamese 123 Solver"],
   ["/scramble/solver?event=sia222","联体 222求解器","Siamese 222 Solver"],
   ["/scramble/solver?event=baby_fto","二阶 FTO求解器","Baby FTO Solver"],
+  ["/platform/skills","我的技术","My skills"],
   ["/platform/about","关于魔方根","About CubeRoot"],
   ["/platform/offline","离线说明","Offline access"],
   ["/platform/membership","课程权益套餐","Course entitlement plans"],
