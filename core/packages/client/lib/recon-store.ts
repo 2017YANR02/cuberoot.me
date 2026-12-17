@@ -8,7 +8,7 @@ import type { ReconSolve } from '@cuberoot/shared';
 import { listRecons } from './recon-api';
 import { loadCachedSolves, saveCachedSolves } from './recon-cache';
 import {
-  formatTime, formatAvg, formatAoXR, formatResult, formatRound, truncateCs,
+  formatTime, formatReconSingle, formatAvg, formatAoXR, formatResult, formatRound, truncateCs,
 } from './recon-utils';
 
 const RECON_EVENT_TAIL_ORDER: Record<string, number> = {
@@ -314,17 +314,33 @@ export const useReconStore = create<ReconStoreState & ReconStoreActions>()((set,
       const max = filters.idMax;
       result = result.filter(s => s.id <= max);
     }
-    if (filters.search.trim()) {
-      const q = filters.search.trim().toLowerCase();
+    const q = filters.search.trim().toLowerCase();
+    if (q) {
       result = result.filter(s => matchesSearch(s, q));
     }
     if (filters.unsolvedOnly) {
       result = result.filter(s => s.completionStatus === 'unsolved');
     }
 
+    // 成绩搜索优先匹配卡片上的单次，再匹配平均。同级沿用用户选择的排序。
+    const ranks = new Map<ReconSolve, number>();
+    if (/^(?:\d+:)?\d+\.\d+$/.test(q)) {
+      const exact = /\.\d$/.test(q) ? q + '0' : q;
+      for (const solve of result) {
+        const single = formatReconSingle(solve.event, solve.value, solve.rawTime);
+        const avg = formatAvg(solve.average);
+        ranks.set(solve, single === exact ? 0 : single.startsWith(q) ? 1
+          : avg === exact ? 2 : avg.startsWith(q) ? 3 : 4);
+      }
+    }
+
     // NOTE: 排序——'result' 实际排 rawTime
     const actualKey = sortKey === 'result' ? 'rawTime' : sortKey;
     result.sort((a, b) => {
+      if (ranks.size) {
+        const rankDiff = ranks.get(a)! - ranks.get(b)!;
+        if (rankDiff) return rankDiff;
+      }
       const aVal = (a as unknown as Record<string, unknown>)[actualKey] ?? '';
       const bVal = (b as unknown as Record<string, unknown>)[actualKey] ?? '';
       // NOTE: null/空值排到最后

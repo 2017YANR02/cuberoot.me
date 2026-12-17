@@ -71,7 +71,7 @@ import { RecordBadge } from '@/components/RecordBadge';
 import ReconPlayerCanvas from '@/components/recon/ReconPlayerCanvas';
 import { getPuzzleId } from '@/lib/recon-utils';
 import { ReconNotationBlock } from '@/components/ReconNotationBlock';
-import { ReconNotationToolbar, ReconSourceText, ReconStageSolver, type NotationView } from '@/components/recon/ReconNotationToolbar';
+import { ReconNotationToolbar, ReconSourceText } from '@/components/recon/ReconNotationToolbar';
 import { expandReconCancellation } from '@/lib/recon-f2l-links';
 import { canonicalSq1Alg, formatScrambleForEvent, compactSq1Solution } from '@cuberoot/shared/sq1-notation';
 import {
@@ -320,9 +320,8 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
   const [crossNormalized, setCrossNormalized] = useState(false);
   const [wasteRemoved, setWasteRemoved] = useState(false);
   const [expandedCancellation, setExpandedCancellation] = useState<{ text: string; line: number } | null>(null);
-  const [selectedView, setSelectedView] = useState<{ id: number; view: NotationView } | null>(null);
-  const notationView = selectedView?.id === solve.id ? selectedView.view : 'recon';
-  const sourceView = notationView === 'source';
+  const [sourceViewId, setSourceViewId] = useState<number | null>(null);
+  const sourceView = sourceViewId === solve.id;
   const sourceText = [scramble, solutionText].filter(Boolean).join('\n');
   const imageRef = useRef<HTMLDivElement>(null);
   const [alts, setAlts] = useState<ReconAlternative[]>(solve.alternatives ?? []);
@@ -339,7 +338,6 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
   const puzzleId = getPuzzleId(solve.event);
   const scrambleCubeOrder = /^[2-7]x[2-7]x[2-7]$/.test(puzzleId) ? parseInt(puzzleId, 10) : null;
   const orientedText = crossNormalized && normalizedText ? normalizedText : solutionText;
-  const canSolveScramble = scrambleCubeOrder === 3 && Boolean(scramble.trim());
   const wasteFreeText = useMemo(() => scrambleCubeOrder === 3
     ? removeReconWaste(orientedText, scramble) : null, [scrambleCubeOrder, orientedText, scramble]);
   const baseDisplayText = wasteRemoved && wasteFreeText !== null ? wasteFreeText : orientedText;
@@ -408,8 +406,8 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
     <>
     <div className="detail-header-block">
       {children}
-      {solve.recordType !== 'timing' && (solutionText || canSolveScramble) &&
-        <ReconNotationToolbar view={notationView} canSolve={canSolveScramble}
+      {solve.recordType !== 'timing' && (solutionText || (scrambleCubeOrder === 3 && Boolean(scramble.trim()))) &&
+        <ReconNotationToolbar view={sourceView ? 'source' : 'recon'} canSolve={false}
           detailActions={{
             renderShare: solutionText && !communityDisabled ? onOpenChange => (
               <ExternalLinks event={solve.event} scramble={playerScramble} alg={sourceView ? solutionText : rawDisplayText}
@@ -417,12 +415,12 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
             ) : undefined,
             editHref: !communityDisabled || solve.visibility === 'private' ? `/recon/submit/${solve.id}` : undefined
           }}
-          onChange={view => setSelectedView({ id: solve.id, view })}
+          onChange={view => setSourceViewId(view === 'source' ? solve.id : null)}
           formattedText={fullCopyText} sourceText={sourceText} copyKey={String(solve.id)}
           imageRef={imageRef} imageName={`recon-${solve.id}`} />}
     </div>
     <div className="detail-layout">
-      {solve.recordType !== 'timing' && notationView !== 'solver' && <div className="detail-player-pane" data-player-fullscreen-surface>
+      {solve.recordType !== 'timing' && <div className="detail-player-pane" data-player-fullscreen-surface>
         {/* 有解法 → 播放复盘;无解法(只录了 WCA 成绩 + 打乱)→ alg 为空,
             player 停在 setup(打乱)后的 3D 状态,至少能看到这个打乱。 */}
         <ReconPlayerCanvas
@@ -441,9 +439,8 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
       <div className="detail-content-pane">
         {solve.recordType !== 'timing' && (scramble || solutionText) && (
           <div className="detail-section">
-            {notationView === 'solver' && <ReconStageSolver scramble={scramble} lang={isZh ? 'zh' : 'en'} />}
             {sourceView && <ReconSourceText text={sourceText} />}
-            <div className="detail-scramble-solution" ref={imageRef} hidden={notationView !== 'recon'}>
+            <div className="detail-scramble-solution" ref={imageRef} hidden={sourceView}>
             <ReconNotationBlock captionHeader={captionHeader} scramble={scramble} scrambleCubeOrder={scrambleCubeOrder}
               cancellationLines={cancellationLines} expandedCancellationLine={expandedCancellationLine}
               onToggleCancellation={line => setExpandedCancellation(expandedCancellationLine === line ? null : { text: baseDisplayText, line })}

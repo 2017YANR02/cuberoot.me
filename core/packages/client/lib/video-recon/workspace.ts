@@ -911,17 +911,15 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   async function makeThumbnails(token: number) {
     const source = fileSource; if (!source) return;
     const visible = () => token === generation && (!onReviewFile || state.trimming && state.fileReviewId === undefined);
-    for (let index = 0; index < 10 && visible(); index++) {
+    if (!visible()) return;
+    for await (const { index, canvas } of source.thumbnails(10)) {
+      if (!visible()) return;
       try {
-        const frame = await source.preview(state.duration * (index + 0.5) / 10, true); if (!frame) continue;
-        let url = "";
-        try {
-          if (!visible()) return;
-          const canvas = new OffscreenCanvas(frame.bitmap.width, frame.bitmap.height);
-          canvas.getContext("2d")!.drawImage(frame.bitmap, 0, 0);
-          url = URL.createObjectURL(await canvas.convertToBlob({ type: "image/jpeg", quality: 0.75 }));
-        } finally { frame.bitmap.close(); }
-        if (!visible()) { URL.revokeObjectURL(url); return; }
+        const image = new OffscreenCanvas(canvas.width, canvas.height);
+        image.getContext("2d")!.drawImage(canvas, 0, 0);
+        const blob = await image.convertToBlob({ type: "image/jpeg", quality: 0.75 });
+        if (!visible()) return;
+        const url = URL.createObjectURL(blob);
         state.thumbnails = Object.assign(state.thumbnails.slice(), { [index]: url });
       } catch { /* The range remains usable if an optional thumbnail cannot decode. */ }
     }

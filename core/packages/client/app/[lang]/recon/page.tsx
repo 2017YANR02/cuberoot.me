@@ -1062,7 +1062,7 @@ export default function ReconListPage() {
         />
       </div>
 
-      {!favoritesOnly && (isAdmin || !!featuredRecons?.length) && (
+      {!favoritesOnly && !filters.search.trim() && (isAdmin || !!featuredRecons?.length) && (
         <section className="recon-featured" aria-label={tr({ zh: '复盘', en: 'Reconstructions' })}>
           <div className="recon-grid">
             {featuredRecons?.map(solve => <CuratedReconCard key={solve.id} solve={solve} isZh={isZh}

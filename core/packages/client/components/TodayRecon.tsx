@@ -9,7 +9,7 @@ import { useRetainedState } from '@/hooks/useRetainedState';
 import { useContentRefreshKey } from '@/hooks/useContentRefreshKey';
 import { getTodayRecons } from '@/lib/recon-api';
 import { reconPathSeg } from '@/lib/recon-seo';
-import { tr } from '@/i18n/tr';
+import { trFor } from '@/i18n/tr';
 import './scroll_panel.css';
 import './today_recon.css';
 
@@ -25,6 +25,7 @@ interface Props {
 }
 
 export default function TodayRecon({ lang, pinnedRecons, savingPin, isAdmin, canEditPins, pinError, emptyPin, onPin }: Props) {
+  const tr = trFor(lang);
   const refreshKey = useContentRefreshKey();
   const [recons, setRecons] = useRetainedState<ReconSolve[] | null>('home:todayRecons', null);
 

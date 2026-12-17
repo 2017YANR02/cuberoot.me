@@ -7,6 +7,10 @@ model and search tables unchanged.
 
 The engine is imported from Magic Stew at
 [04cf401](https://github.com/joongpa/magic-stew/tree/04cf40174a9f8c7f5dc26e5785b48cb883ab9f1d).
+The trim strip also uses the ordered timestamp decoding approach from
+[2db987e](https://github.com/joongpa/magic-stew/blob/2db987e97769464327a7f714dc49737f99e686ae/web/src/lib/trim-preview.worker.ts).
+It requests ten midpoint thumbnails in one pass. Frame stepping and cropping
+still use full-resolution source frames. The detector and search pins are unchanged.
 `engine/` contains the browser workers, media pipeline, pose and search adapters,
 and replay math from upstream `web/src/lib/`. `pose-fitter/` contains the matching
 Rust crate, WASM host, OpenCV wrapper and notices. The CubeRoot credits live at
@@ -98,6 +102,10 @@ fitting queue set the processing rate. Review playback uses the media clock.
 
 Use the five MP4s in `~/Sync/test/video-recon/L连允之/` in numerical order
 (1 4.11, 2 3.61, 3 4.55, 4 4.63, 5 4.00). Keep the videos outside Git.
+Use only these five attempts. Match them by attempt number to round 2 on
+[the Deqing Winter 2026 reconstruction page](/zh/recon/3078-yunzhi-lian-3-3-deqing-winter-2026-2)
+(3078, 3081, 3080, 3082, 3083). Use the published scrambles and solutions
+only for scoring after inference.
 Use one ready detector page, full clips, blank scramble, hand skeleton on
 and Skip problem frames on. Start immediately after selection. Replace each
 file only after the previous result appears. Record the device, browser,

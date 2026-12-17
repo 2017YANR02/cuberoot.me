@@ -13,8 +13,8 @@
 }
 .tr-primary,
 .tr-recent { min-width: 0; }
-.tr-primary > .skeleton-block.landing-widget-skeleton,
-.tr-recent-loading.skeleton-block { min-height: 13rem; }
+.tr-primary > .skeleton-block.landing-widget-skeleton { min-height: var(--home-recon-card, 13rem); }
+.tr-recent-loading.skeleton-block { min-height: 12rem; }
 .tr-recent {
   position: relative;
   padding: 0.25rem 0.65rem;

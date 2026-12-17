@@ -73,11 +73,12 @@ it.each([[7, false], [8, false], [8, true]] as const)('keeps the edit entry avai
   fixture.user = { uid, wcaId: '' }; fixture.isAdmin = isAdmin;
   await render();
   expect(host.querySelector('a[href$="/recon/submit/2795"]')).not.toBeNull();
-  expect([...host.querySelectorAll('.detail-notation-toolbar [role="radio"]')].map(tab => tab.textContent)).toEqual(['Recon', 'Raw', 'Solve']);
+  expect([...host.querySelectorAll('.detail-notation-toolbar [role="radio"]')].map(tab => tab.textContent)).toEqual(['Recon', 'Raw']);
   expect(host.querySelector('a[href*="hints=true"]')).toBeNull();
-  await choose(2);
-  expect(host.querySelector('.detail-scramble-solution')?.hasAttribute('hidden')).toBe(true);
-  expect(host.querySelector('[data-player-solution]')).toBeNull();
+  const share = host.querySelector('.recon-more-share button');
+  expect(share?.closest('[inert]')).toBeTruthy();
+  await act(async () => host.querySelector<HTMLButtonElement>('.recon-more-trigger')!.click());
+  expect(share?.closest('[inert]')).toBeNull();
   await choose(1);
   expect(host.querySelector('[data-player-solution]')?.getAttribute('data-player-solution')).toBe(fixture.source);
   await choose(0);

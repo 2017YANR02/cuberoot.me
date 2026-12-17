@@ -88,6 +88,7 @@ type DownloadImage = (style: ReconImageStyle, font: ReconImageFont) => Promise<v
 
 function ReconMoreActions({ copyButton, editHref, renderShare, onDownload }: DetailActions & { copyButton: ReactElement; onDownload: DownloadImage }) {
   const { open, popupOpen, close, onPopupOpenChange, groupProps, triggerProps } = useHoverDisclosure();
+  const preview = useRef(false);
   const root = groupProps.ref;
   const id = useId();
   const outline = useRef<SVGPathElement>(null);
@@ -126,6 +127,16 @@ function ReconMoreActions({ copyButton, editHref, renderShare, onDownload }: Det
       <use href={`#${pathId}`} fill="none" stroke={`url(#${lightId})`} strokeWidth=".85" />
     </svg>
     <button type="button" {...triggerProps} className="detail-source-copy recon-more-trigger"
+      onPointerEnter={event => {
+        preview.current = event.pointerType === 'mouse' && !open;
+        triggerProps.onPointerEnter(event);
+      }}
+      onClick={event => {
+        // A mouse click also enters the button. Keep the actions it just revealed.
+        const justOpened = preview.current && event.detail > 0;
+        preview.current = false;
+        if (!justOpened) triggerProps.onClick();
+      }}
       aria-controls={id} aria-label={tr({ zh: '更多操作', en: 'More actions' })}>
       <Ellipsis size={18} aria-hidden />
     </button>

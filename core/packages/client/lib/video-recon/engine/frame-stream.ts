@@ -217,11 +217,33 @@ export async function openVideoFile(file: File) {
       videoSize: { width, height },
       sourceFps: metrics.averageFrameRate,
       next: () => prefetch.next(),
-      async preview(timestamp: number, thumbnail = false) {
-        const selectedSink = thumbnail ? thumbnailSink : previewSink;
-        const value = await selectedSink.getCanvas(Math.max(timestamp, firstTimestamp));
+      async preview(timestamp: number) {
+        const value = await previewSink.getCanvas(Math.max(timestamp, firstTimestamp));
         if (!value || closed) return null;
         return { bitmap: await createImageBitmap(value.canvas), timestamp: value.timestamp };
+      },
+      // Magic Stew's trim preview batches ordered timestamps so the decoder
+      // can reuse packets. Keep our strip's midpoint samples and full-size seeks.
+      async *thumbnails(count: number) {
+        const times = Array.from({ length: count }, (_, i) =>
+          Math.max(firstTimestamp, duration * (i + 0.5) / count));
+        let index = 0;
+        try {
+          for await (const frame of thumbnailSink.canvasesAtTimestamps(times)) {
+            if (closed) return;
+            // The sink reuses this canvas on the next iteration.
+            if (frame) yield { index, ...frame };
+            index++;
+          }
+        } catch {
+          // A bad packet can stop the iterator. Try the remaining slots independently.
+          for (; index < times.length && !closed; index++) {
+            try {
+              const frame = await thumbnailSink.getCanvas(times[index]);
+              if (frame && !closed) yield { index, ...frame };
+            } catch { /* Keep the other slots usable. */ }
+          }
+        }
       },
       async previewAdjacent(timestamp: number, direction: -1 | 1) {
         const boundary = timestamp + direction / 1_000_000;
