@@ -76,7 +76,8 @@ vi.mock('@/components/persons/sections/PersonUpcomingComps', () => ({
 vi.mock('@/lib/theme', () => ({ useEffectiveTheme: () => 'dark' }));
 
 import LandingPage from '@/app/[lang]/LandingClient';
-import { changeAppLanguage } from '@/i18n/i18n-client';
+import { I18nextProvider } from 'react-i18next';
+import i18n, { changeAppLanguage } from '@/i18n/i18n-client';
 import { PRIMARY_CARDS, WCA_CARDS, SECTIONS } from '@/lib/landing-sections';
 
 const renderLanding = (initialLayout?: HomeLayoutSnapshot) => createElement(NuqsTestingAdapter, {
@@ -97,6 +98,26 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('homepage development cards', () => {
+  it.each([
+    ['zh', 'en', '首页', '登录', 'ZBLL 训练'],
+    ['en', 'zh', 'Home', 'Log in', 'ZBLL Training'],
+  ] as const)('uses the %s request locale when a different page renders during streaming', (lang, other, home, login, training) => {
+    auth.user = null;
+    const previous = i18n.language;
+    const instance = i18n.cloneInstance({ lng: lang });
+    try {
+      changeAppLanguage(other);
+      const host = document.createElement('div');
+      host.innerHTML = renderToString(createElement(I18nextProvider, { i18n: instance },
+        renderLanding({ locks: {}, orders: {} })));
+      expect(host.querySelector('.home-navigation-brand')?.getAttribute('aria-label')).toBe(home);
+      expect(host.querySelector('.landing-auth-btn')?.textContent).toBe(login);
+      expect(host.querySelector('.landing-training-links')?.textContent).toContain(training);
+    } finally {
+      changeAppLanguage(previous);
+    }
+  });
+
   it.each([null, { wcaId: '2024TEST01' }])('targets the native account tab from the homepage account entry (%j)', (user) => {
     auth.user = user;
     const host = document.createElement('div');
@@ -135,14 +156,18 @@ describe('homepage development cards', () => {
     optionalApi.getHomeCardOrders.mockImplementationOnce(() => new Promise(() => {}));
     optionalApi.fetchPageNotices.mockImplementationOnce(() => new Promise(() => {}));
     memberApi.listPublicMembers.mockImplementationOnce(() => new Promise(() => {}));
+    const bootDone = vi.fn();
+    window.addEventListener('app-boot-stop', bootDone);
     const host = document.createElement('div');
     const root = createRoot(host);
     try {
       await act(async () => root.render(renderLanding({ locks: {}, orders: {} })));
+      expect(bootDone).toHaveBeenCalled();
       expect(host.querySelector('#card-timer')).not.toBeNull();
       expect(host.querySelector<HTMLElement>('.landing-page')?.style.display).not.toBe('none');
       expect(host.querySelector('.app-startup-page')).toBeNull();
     } finally {
+      window.removeEventListener('app-boot-stop', bootDone);
       await act(async () => root.unmount());
     }
   });

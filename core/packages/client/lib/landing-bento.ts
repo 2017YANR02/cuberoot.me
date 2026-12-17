@@ -88,7 +88,7 @@ export const BENTO_CARD_SUBTITLES: Readonly<Record<string, BentoText>> = {
 
   // Learn
   regulation: { zh: '中英对照查阅 WCA 比赛规则与图解', en: 'Read WCA rules with bilingual text and diagrams' },
-  'cube-history': { zh: '沿时间线看三阶演变，查型号、价格和参数差异', en: 'Explore the 3×3 timeline and compare models, prices and specs' },
+  'cube-history': { zh: '看 WCA 各项目的演变，比较旗舰型号和原厂版本', en: 'Explore WCA event history and compare flagship puzzles and versions' },
   'math-hub': { zh: '群论、图论、三阶上帝之数、数学证明与互动演示', en: 'Group and graph theory, 3×3 God\'s Number, proofs and interactive demos' },
   notation: { zh: '对照图解和动画，查比赛记号、扩展写法与异形转法', en: 'Diagrams and animations for WCA, extended and non-WCA notation' },
   wiki: { zh: '中英对照查术语、缩写和释义', en: 'Look up cubing terms and abbreviations in Chinese and English' },

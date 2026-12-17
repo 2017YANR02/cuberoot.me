@@ -216,6 +216,22 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
     max-width: var(--landing-content-max);
     margin-bottom: 1.25rem;
 }
+/* Keep the shortcut grid in place while the dynamic reconstruction slot
+   swaps its server HTML for the module fallback, then the live card. */
+@media (width < 640px) {
+    .landing-page .landing-home-hero {
+        --home-recon-cover: 116px;
+        --home-recon-card: calc(var(--home-recon-cover) + 4.875rem);
+    }
+    .landing-page .landing-home-hero > .landing-widget-skeleton {
+        height: calc(var(--home-recon-card) + 0.75rem + 12rem);
+        width: min(100%, 22.25rem);
+        justify-self: center;
+    }
+}
+@media (max-width: 480px) {
+    .landing-page .landing-home-hero { --home-recon-cover: 96px; }
+}
 @media (min-width: 640px) {
     .landing-page .landing-home-hero {
         --landing-hero-column-gap: clamp(1rem, calc(5vw - 1.5rem), 1.75rem);
@@ -233,7 +249,7 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
     /* The complete shortcut grid sets the column height, and the recent
        list scrolls in the space left below the pinned card. */
     .landing-home-hero:has(> .hero-grids .primary-hero-grid > :nth-child(6)):has(> .hero-grids .wca-hero-grid > :nth-child(3))
-        > .today-recon:has(.tr-content--pinned .tr-recent) {
+        > .today-recon:has(.tr-content--pinned :is(.tr-recent, .tr-recent-loading)) {
         align-self: stretch;
         contain: size;
         display: flex;
@@ -250,6 +266,7 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
             flex-direction: column;
             min-height: 0;
         }
+        .tr-recent-loading { min-height: 0; height: 100%; }
         .tr-recent > .tr-recent-scroll {
             min-height: 0;
             max-height: none;
@@ -257,6 +274,9 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
     }
 }
 .landing-page .landing-home-hero > .hero-grids { margin-bottom: 0; }
+.landing-page .landing-home-hero .landing-card {
+    scroll-margin-block: calc(60px + var(--sat, 0px)) calc(7rem + max(var(--sab, 0px), var(--installed-chrome-bottom, 0px)));
+}
 .landing-page .landing-home-hero > .hero-grids .landing-card-icon-text {
     font-size: clamp(0.8rem, 3.5vw, 1.05rem);
 }
@@ -362,6 +382,12 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
 .landing-page .landing-featured-notices:has(> .landing-history-feature) { flex-basis: 100%; }
 .landing-page .landing-featured-notices > .landing-history-feature { grid-column: 1 / -1; }
 .landing-page .landing-featured-notices:empty { display: none; }
+/* Allow one row while both notice slots share the initial request. A user
+   who dismissed every notice should not be left with empty space. */
+.landing-page .landing-notice-skeleton { height: 1.875rem; }
+@media (max-width: 800px) {
+    .landing-page .landing-notice-skeleton { height: 3rem; }
+}
 .landing-page .landing-featured-notices > .landing-featured-news {
     min-width: 0;
     max-width: none;
@@ -1398,6 +1424,9 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
     margin: 0 auto 1.25rem;
 }
 .landing-page .landing-widget--comps { --home-widget-placeholder-height: 240px; }
+@media (min-width: 900px) {
+    .landing-page .landing-widget--scrambles { --home-widget-placeholder-height: 8.5rem; }
+}
 .landing-page .landing-widget--forum { --home-widget-placeholder-height: 160px; }
 .landing-page .landing-widget:empty {
     height: var(--home-widget-placeholder-height);
@@ -1422,6 +1451,13 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
     /* Leave room for the hover lift inside the scroller. */
     padding: 6px;
     overflow-x: auto;
+}
+/* Match the typical highlight strip without pushing training links outside
+   the viewport while records are still unavailable. */
+.landing-page .landing-records-skeleton {
+    flex: 0 1 39.5rem;
+    height: 3.5rem;
+    border-radius: 10px;
 }
 .landing-page .landing-shortcuts-and-notices { row-gap: 0; }
 .landing-page .landing-personal-comps { margin-bottom: 0; }
@@ -1454,6 +1490,7 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
     font-size: var(--home-shortcut-detail-size, 0.7rem);
 }
 @media (max-width: 560px) {
+    .landing-page .landing-records-skeleton { height: 3rem; }
     .landing-page :is(.landing-shortcuts-and-notices, .landing-personal-comps) {
         --home-shortcut-font-size: 0.75rem;
         --home-shortcut-detail-size: 0.6rem;

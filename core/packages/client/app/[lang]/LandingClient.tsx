@@ -38,7 +38,6 @@ import { ClearButton } from '@/components/ClearButton';
 import OnboardingGuideModal from '@/components/OnboardingGuideModal';
 import { isOnboardingGuided, markOnboardingGuided } from '@/lib/onboarding';
 import './home-background.css';
-import { useTranslation } from 'react-i18next';
 import { useAuthUser, nextQuery, authActions } from '@/lib/auth-store';
 import { fmtVipId } from '@/lib/membership-format';
 import LandingSearch from '@/components/LandingSearch';
@@ -87,7 +86,7 @@ import {
   type BentoSlot,
   type BentoVariant,
 } from '@/lib/landing-bento';
-import { tr } from '@/i18n/tr';
+import { trFor, useLang } from '@/i18n/tr';
 import { isAdminWcaId } from '@cuberoot/shared/admin';
 import { fetchPageNotices, type PageNotice } from '@/lib/page-notices-api';
 import { colorFor, homepageNoticeTitle, iconFor } from '@/lib/page-notice-visuals';
@@ -111,6 +110,8 @@ const ADMIN_HUB_LINKS: readonly { id: string; href: string; Icon: LucideIcon; la
   { id: 'admin-content', href: '/admin?section=content', Icon: BookOpen, label: { zh: '内容与业务', en: 'Content & Commerce' } },
   { id: 'admin-work', href: '/admin?section=system&view=workspace', Icon: Folder, label: { zh: '工作资料', en: 'Work Resources' } },
 ];
+
+const EMPTY_NOTICES: PageNotice[] = [];
 
 // Temporary homepage feature; restore the managed notice on 2026-09-17 (UTC+8).
 const HISTORY_HOME_FEATURE: PageNotice = {
@@ -332,12 +333,16 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
   // Title is owned by page.tsx's generateMetadata (lib/page-meta.ts, key '').
   // The useDocumentTitle('', '') call that used to live here forced the tab back
   // to the bare brand after hydration, which would now overwrite that title.
-  const { i18n } = useTranslation();
+  const lang = useLang();
+  const tr = trFor(lang);
   // Browser-only onboarding and hostname-based registration display wait for hydration.
   const [mounted, setMounted] = useState(false);
   const [showBeian, setShowBeian] = useState(false);
 
   useEffect(() => {
+    // Navigation is interactive. Firefox may cancel optional widget imports
+    // during a reload, before pagehide fires. They cannot fail this boot.
+    window.dispatchEvent(new Event('app-boot-stop'));
     setMounted(true);
     const h = window.location.hostname;
     setShowBeian(/(^|\.)cuberoot\.me$/i.test(h) || h === 'localhost' || h === '127.0.0.1');
@@ -351,8 +356,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
   const inInstalledApp = mounted && isInstalledWebsiteSurface();
   const warmLearningRoutes = inInstalledApp && navigator.onLine
     && !network?.saveData && !['slow-2g', '2g'].includes(network?.effectiveType ?? '');
-  const lang: 'zh' | 'en' = (i18n.language.startsWith('zh') ? 'zh' : 'en');
-  const { filled: recentRecords } = useRecentRecords(lang === 'zh');
+  const { records, filled: recentRecords } = useRecentRecords(lang === 'zh');
   const user = useAuthUser();
   const compFollows = useCompFollows();
   const personalKey = user ? `${user.uid ?? ''}:${user.wcaId}` : null;
@@ -370,8 +374,8 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
     if (section === 'admin' && !isAdmin) return;
     setSelectedSection(section);
   };
-  const [featuredNotices, setFeaturedNotices] = useRetainedState<PageNotice[]>('home:featuredNotices', []);
-  const { dismissed, dismiss } = usePageNoticeDismissals(featuredNotices);
+  const [featuredNotices, setFeaturedNotices] = useRetainedState<PageNotice[] | null>('home:featuredNotices', null);
+  const { dismissed, dismiss } = usePageNoticeDismissals(featuredNotices ?? EMPTY_NOTICES);
   const [publicMembers, setPublicMembers] = useRetainedState<PublicMember[] | null>('home:publicMembers', null);
   const [visibleWidgets, setVisibleWidgets] = useRetainedState<Record<string, boolean>>('home:visibleWidgets', {});
   const rememberWidget = (key: string) => setVisibleWidgets(previous => previous[key] ? previous : { ...previous, [key]: true });
@@ -400,7 +404,9 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
         managedNotices = rows.filter((row) => row.placement === 'home_featured' && row.path === '/');
         refresh();
       })
-      .catch(() => { /* 焦点新闻不可阻断首页 */ });
+      .catch(() => {
+        if (active) setFeaturedNotices(previous => previous ?? EMPTY_NOTICES);
+      });
     return () => { active = false; window.clearTimeout(expiryTimer); };
   }, [contentRefreshKey, setFeaturedNotices]);
 
@@ -431,7 +437,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
       if (active && pinRevision.current === revision) setPinError(tr({ zh: '置顶复盘加载失败，请刷新重试。', en: 'Could not load pinned recons. Please refresh to retry.' }));
     });
     return () => { active = false; };
-  }, [setPinnedRecons]);
+  }, [setPinnedRecons, tr]);
   const onPin = async (solve: ReconSolve, pinned: boolean) => {
     if (!canEditCards || pendingPin.current) return;
     pendingPin.current = true;
@@ -1013,7 +1019,8 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
       {activeSection === 'home' && <div className="landing-notice-row">
         <PageNoticeBar />
         <div className="landing-featured-notices">
-        {featuredNotices.map((featuredNotice) => {
+        {featuredNotices === null && <SkeletonBlock className="landing-notice-skeleton" />}
+        {featuredNotices?.map((featuredNotice) => {
           const { href } = featuredNotice;
           if (!href || dismissed.has(featuredNotice.id)) return null;
           const body = tr(homepageNoticeTitle(featuredNotice));
@@ -1057,7 +1064,9 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
       <div className="landing-shortcuts-and-notices">
         <div className="scroll-panel-edges">
           <div className="landing-records-training-row">
-            <RecentWorldRecords records={recentRecords} isZh={lang === 'zh'} />
+            {records === null
+              ? <SkeletonBlock className="landing-records-skeleton" />
+              : <RecentWorldRecords records={recentRecords} isZh={lang === 'zh'} />}
             <div className="landing-training-links">
               <Link href="/alg/3x3/zbll/run" className="landing-card af-glass-surface" prefetch={false}>
                 <LandingCardContent label={tr({ zh: 'ZBLL 训练', en: 'ZBLL Training' })} />
@@ -1083,13 +1092,21 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
         <TodayRecon lang={lang} pinnedRecons={pinnedRecons} isAdmin={isAdmin} canEditPins={canEditCards} savingPin={savingPin}
           pinError={pinError} onPin={onPin} emptyPin={<RecentScrambles lang={lang} />} />
         <div className="hero-grids" ref={shortcutGridRef} onPointerOver={turnShortcutLayers}
+          onFocus={event => {
+            // Firefox can treat a shortcut behind the fixed search bar as already in view.
+            if (event.target.matches('.landing-card:focus-visible')) {
+              event.target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+            }
+          }}
           onPointerLeave={fadeShortcutLayers}>
           {renderCardGrid('main', PRIMARY_CARDS, 'primary-hero-grid')}
           {renderCardGrid('wca', WCA_CARDS, 'wca-hero-grid')}
         </div>
       </div>
 
-      {!!pinnedRecons?.length && (
+      {pinnedRecons === null && !pinError ? (
+        <div className="landing-widget landing-widget--scrambles"><SkeletonBlock className="landing-widget-skeleton" /></div>
+      ) : !!pinnedRecons?.length && (
         <LazyVisible className="landing-widget landing-widget--scrambles" minHeight={0} rootMargin="120px 0px" initiallyVisible={visibleWidgets.scrambles} onVisible={() => rememberWidget('scrambles')}>
           <RecentScrambles lang={lang} />
         </LazyVisible>

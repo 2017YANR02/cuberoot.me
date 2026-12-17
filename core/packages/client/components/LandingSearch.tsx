@@ -61,7 +61,7 @@ import './landing_search.css';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { ensureAssistantConversation, useAssistantWorkspace } from '@/hooks/useAssistantWorkspace';
 import { assistantConversations, assistantOwner, type AssistantConversation } from '@/lib/assistant-conversations';
-import { tr } from '@/i18n/tr';
+import { trFor } from '@/i18n/tr';
 import { useAuthUser, authActions } from '@/lib/auth-store';
 import SiteAssistantDialog, { SiteAssistantAnswerText, type AssistantTurn } from '@/components/SiteAssistantDialog';
 import { isAssistantNavigationTarget, assistantOpenTarget, assistantTrainingLinkMode, SITE_ASSISTANT_QUESTION_MAX_LENGTH, type AssistantStatus, type AssistantAnswer, type AssistantErrorCode, type AssistantImage } from '@cuberoot/shared/site-assistant';
@@ -224,6 +224,7 @@ export default function LandingSearch({
   workspaceEntry: usesAssistantWorkspace = false,
   showChatLink = false,
 }: Props) {
+  const tr = trFor(lang);
   const isZh = lang === 'zh';
   const searchOnly = useInstalledGenerativeAiDisabled();
   const workspaceEntry = usesAssistantWorkspace && !searchOnly;

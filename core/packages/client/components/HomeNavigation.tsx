@@ -8,7 +8,7 @@ import AppLink from '@/components/AppLink';
 import { CubeRootLogoImage } from '@/components/CubeRootLogo';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import SettingsDialog from '@/components/SettingsDialog';
-import { tr } from '@/i18n/tr';
+import { trFor, useLang } from '@/i18n/tr';
 import '@app-foundation/navigation-ui/navigation.css';
 import '@/components/menu-toggle-icon.css';
 import './home-navigation.css';
@@ -30,6 +30,7 @@ export default function HomeNavigation({ selected, onSelect, isAdmin = false, se
   navigationLabel?: string;
   navigationKey?: string;
 }) {
+  const tr = trFor(useLang());
   const navId = useId();
   const flyoutId = `${navId}-flyout`;
   const hasFlyouts = Boolean(flyouts);
