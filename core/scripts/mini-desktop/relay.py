@@ -15,7 +15,7 @@ WINDOWS_SSH = [
     "/usr/bin/ssh", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
     "-oBindAddress=192.168.247.2", "-oHostName=192.168.247.1", "-oConnectTimeout=4",
     "-oProxyCommand=none", "-oClearAllForwardings=yes", "-oControlPath=none",
-    "-oServerAliveInterval=2", "-oServerAliveCountMax=2", "cross-windows",
+    "-oServerAliveInterval=2", "-oServerAliveCountMax=2", "win",
 ]
 
 

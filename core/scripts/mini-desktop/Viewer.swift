@@ -275,10 +275,15 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
     @Published var playSound = UserDefaults.standard.object(forKey: "miniDesktopPlaySound") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(playSound, forKey: "miniDesktopPlaySound")
-            soundWarning = ""
-            playback?.setEnabled(playSound)
-            link?.send(MiniInput(action: .ping, wantsSound: playSound))
+            updateSound()
         }
+    }
+    var soundRouted = false { didSet { if soundRouted != oldValue { updateSound() } } }
+    private var viewerSound: Bool { playSound && !soundRouted }
+    private func updateSound() {
+        soundWarning = ""
+        playback?.setEnabled(viewerSound)
+        link?.send(MiniInput(action: .ping, wantsSound: viewerSound))
     }
     private var playback: MiniSoundPlayer?
     private var link: MiniLink?
@@ -299,6 +304,9 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
     private var caption = ""
     private var lastStart = Date()
     private var pendingSize: CGSize?
+    private var fullScreenOnStudio = true
+    private var changingFullScreen = false
+    private var moveAfterExit: Bool?
     private var observer: NSObjectProtocol?
 
     override init() {
@@ -311,15 +319,16 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
         playback?.setEnabled(false)
         link?.close()
     }
-    func connect(_ quality: String) {
+    func connect(_ quality: String, fullScreenOnStudio: Bool = true) {
         guard !active else { show(); return }
         let connection = MiniLink()
         do { try connection.run(quality) } catch { message = error.localizedDescription; return }
         link = connection
+        self.fullScreenOnStudio = fullScreenOnStudio
         soundWarning = ""
         let sound = MiniSoundPlayer { [weak self, weak connection] available in
             DispatchQueue.main.async { [weak self, weak connection] in
-                guard let self, let connection, self.link === connection, self.playSound else { return }
+                guard let self, let connection, self.link === connection, self.viewerSound else { return }
                 self.soundWarning = available ? "" : localized("本机音频输出暂不可用，正在重试。", "Local audio output unavailable. Retrying…")
             }
         }
@@ -399,7 +408,7 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
                                 self.pendingSize = CGSize(width:width,height:height)
                                 self.rate = rate
                                 self.control = fields[3] == "1"
-                                if self.playSound {
+                                if self.viewerSound {
                                     sound.setEnabled(true)
                                     connection.send(MiniInput(action: .ping, wantsSound: true))
                                 }
@@ -408,7 +417,7 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
                             sound.receive(packet)
                         } else if packet == MiniAudioWire.unavailable {
                             DispatchQueue.main.async { [weak self] in
-                                guard let self, self.link === connection, self.playSound else { return }
+                                guard let self, self.link === connection, self.viewerSound else { return }
                                 self.soundWarning = localized("Mini 无法共享系统声音，请检查录屏与系统录音权限后重新开启声音。", "Check Screen & System Audio Recording on the Mini, then toggle sound back on.")
                             }
                         } else if packet.starts(with:MiniCursor.tag) {
@@ -453,10 +462,48 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
         visible = true
         message = panel.subtitle + "  ·  " + (control ? localized("Esc 断开", "Esc to disconnect") : localized("请在 Mini 上开启辅助功能后重连。", "Allow Accessibility on the Mini, then reconnect."))
         show()
+        // Only the first frame of a new Studio session requests full screen.
+        // Wait for AppKit to place this specific window on its display. A
+        // manual exit, or a saved windowed scene, must remain windowed.
+        if fullScreenOnStudio, screen == WindowsProjection.studioDisplay {
+            DispatchQueue.main.async { [weak self, weak panel] in
+                guard let self, let panel, self.window === panel, self.onStudio,
+                      panel.isVisible, !self.fullScreen, !self.changingFullScreen else { return }
+                panel.toggleFullScreen(nil)
+            }
+        }
     }
     var onStudio: Bool {
         guard let window, let screen = WindowsProjection.studioDisplay else { return false }
         return window.screen == screen && !window.isMiniaturized
+    }
+    var fullScreen: Bool { window?.styleMask.contains(.fullScreen) == true }
+    func presentOnStudio(fullScreen requested: Bool) {
+        guard let window, WindowsProjection.studioDisplay != nil, !changingFullScreen else { return }
+        if !onStudio && fullScreen {
+            moveAfterExit = requested
+            window.toggleFullScreen(nil)
+            return
+        }
+        showOnStudio()
+        if onStudio && requested != fullScreen { window.toggleFullScreen(nil) }
+    }
+    func windowWillEnterFullScreen(_ notification: Notification) { changingFullScreen = true }
+    func windowWillExitFullScreen(_ notification: Notification) { changingFullScreen = true }
+    func windowDidEnterFullScreen(_ notification: Notification) { changingFullScreen = false }
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) { changingFullScreen = false }
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        changingFullScreen = false
+        moveAfterExit = nil
+    }
+    func windowDidExitFullScreen(_ notification: Notification) {
+        changingFullScreen = false
+        guard let requested = moveAfterExit, let panel = window else { return }
+        moveAfterExit = nil
+        DispatchQueue.main.async { [weak self, weak panel] in
+            guard let self, let panel, self.window === panel else { return }
+            self.presentOnStudio(fullScreen:requested)
+        }
     }
     func windowDidChangeScreen(_ notification: Notification) { objectWillChange.send() }
     func windowDidMiniaturize(_ notification: Notification) { objectWillChange.send() }
@@ -500,6 +547,8 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
         surface = nil
         control = false
         pendingSize = nil
+        changingFullScreen = false
+        moveAfterExit = nil
         visible = false
         active = false
         message = reason

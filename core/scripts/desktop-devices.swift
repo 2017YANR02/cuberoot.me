@@ -33,11 +33,16 @@ struct DesktopDevices: View {
         FileManager.default.fileExists(atPath: displayRoot.appendingPathComponent("agent.py").path)
     }
     @ObservedObject private var miniDesktop = MiniDesktop.shared
+    @ObservedObject private var router = WorkspaceRouter.shared
     @ObservedObject private var miniCast = MiniWindowsCast.shared
     @AppStorage("miniDesktopQuality") private var quality = "native"
     @StateObject private var projection = WindowsProjection()
-    private enum Section { case screens, files, audio, recording }
+    private enum Section { case screens, files, audio, inputs, recording }
     @State private var section: Section = .screens
+    @State private var scene: DeviceScene?
+    @State private var sceneStarted = Date.distantPast
+    @State private var stage = 0
+    @State private var stageDate = Date.distantPast
     @State private var moreSettings = false
     @State private var builtIn = false
     @State private var lastChange: Change?
@@ -53,6 +58,7 @@ struct DesktopDevices: View {
     @State private var capture = false
     @State private var accessible = false
     @State private var phase = ""
+    @State private var windowsRequest: (source: DesktopComputer, until: Date)?
     @State private var pointer = ""
     @State private var transfer = ""
     @State private var sharing = true
@@ -108,6 +114,10 @@ struct DesktopDevices: View {
             phase = report.phase
             fps = report.fps
         } else { phase = "" }
+        if let request = windowsRequest,
+           windowsSource == request.source || phase == "permission" || Date() >= request.until {
+            windowsRequest = nil
+        }
         if let data = try? Data(contentsOf: soundRoot.appendingPathComponent("status.json")),
            var report = try? JSONDecoder().decode(AudioReport.self, from: data) {
             if let data = try? Data(contentsOf: soundRoot.appendingPathComponent("rules.json")),
@@ -451,23 +461,41 @@ struct DesktopDevices: View {
         if phase == "live" { return .book }
         return nil
     }
+    private var pendingSources: [DesktopScreen: DesktopComputer] {
+        var pending = [DesktopScreen: DesktopComputer]()
+        if studio {
+            if projection.active && !projection.presenting { pending[.studio] = .windows }
+            else if miniDesktop.active && !miniDesktop.visible { pending[.studio] = .mini }
+        }
+        if !projection.active {
+            if miniCast.active && [.connecting, .parking, .waiting].contains(miniCast.phase) {
+                pending[.windows] = .mini
+            } else if miniCast.phase == .returning {
+                pending[.windows] = .book
+            } else if let request = windowsRequest, windowsSource != request.source {
+                pending[.windows] = request.source
+            } else if !miniCast.active && mode != "off" && (phase == "starting" || phase == "connecting") {
+                pending[.windows] = .book
+            }
+        }
+        return pending
+    }
     private var sources: [DesktopScreen:DesktopComputer] {
         var result = [DesktopScreen:DesktopComputer]()
         if builtIn { result[.builtIn] = .book }
         result[.windows] = windowsSource
         if directStudio { result[.studio] = .mini }
         if studio {
-            if projection.active {
-                if projection.presenting { result[.studio] = .windows }
-            } else if miniDesktop.visible && miniDesktop.onStudio { result[.studio] = .mini }
-            else if !miniDesktop.active || miniDesktop.visible { result[.studio] = .book }
+            // The Mac desktop stays attached even while the viewer connects.
+            result[.studio] = .book
+            if projection.presenting { result[.studio] = .windows }
+            else if miniDesktop.visible && miniDesktop.onStudio { result[.studio] = .mini }
         }
         return result
     }
     private func routeDetail(_ screen: DesktopScreen) -> String {
         guard let pc = sources[screen] else {
             if screen == .windows { return status }
-            if screen == .studio && studio { return localized("正在连接…", "Connecting…") }
             return localized("未连接", "Disconnected")
         }
         let kind: String
@@ -477,6 +505,10 @@ struct DesktopDevices: View {
         case (.studio,.mini): kind = directStudio ? localized("直连", "Direct") : localized("远程窗口", "Remote window")
         case (.studio,.windows): kind = localized("投屏", "Mirror")
         default: kind = localized("扩展", "Extend")
+        }
+        if screen == .studio && studio && pc != .book {
+            return localized("MacBook Pro 扩展桌面，\(pc.routeName) \(kind)",
+                             "MacBook Pro extended desktop, \(pc.routeName) \(kind)")
         }
         return pc.routeName + " · " + kind
     }
@@ -518,10 +550,13 @@ struct DesktopDevices: View {
 
     private func chooseWindows(_ choice: String) {
         guard !castControlsDisabled, !transferring else { return }
-        if choice == "mini" { miniCast.start(); return }
+        if choice == "mini" { windowsRequest = nil; miniCast.start(); return }
         guard ["auto", "on", "off"].contains(choice) else { return }
         if choice != mode { set("mode", choice) }
         guard mode == choice else { return }
+        // Bridge the agent's reporting interval. Only a real report can confirm a route.
+        let target: DesktopComputer = choice == "off" ? .windows : .book
+        windowsRequest = choice == "auto" || windowsSource == target ? nil : (target, Date().addingTimeInterval(3))
         if choice == "on" { miniCast.extend() }
         else { miniCast.stop() }
     }
@@ -534,6 +569,7 @@ struct DesktopDevices: View {
     }
 
     private func applyRoute(_ route: DisplayRoute) {
+        scene = nil
         guard blocked(route) == nil else { return }
         if sources[route.screen] == route.source {
             if route.screen == .studio && route.source == .mini && !directStudio { miniDesktop.show() }
@@ -549,7 +585,7 @@ struct DesktopDevices: View {
         case .builtIn: break
         }
     }
-    private func showStudio(_ source: DesktopComputer) {
+    private func showStudio(_ source: DesktopComputer, fullScreen: Bool = true) {
         switch source {
         case .book:
             if projection.active { projection.stop() }
@@ -558,14 +594,24 @@ struct DesktopDevices: View {
             miniCast.stop()
             projection.start(in: displayRoot)
         case .mini:
-            if miniDesktop.visible { miniDesktop.showOnStudio() }
-            else { miniDesktop.connect(quality) }
+            if miniDesktop.visible { miniDesktop.presentOnStudio(fullScreen:fullScreen) }
+            else { miniDesktop.connect(quality,fullScreenOnStudio:fullScreen) }
         }
     }
     // Disconnect the session on just this screen. Local and physical display
     // links are status indicators, not sessions that can be dismissed.
     private func disconnectAction(_ route: DisplayRoute) -> DesktopDeviceMap.Disconnect? {
         if route.screen == .studio && directStudio { return nil }
+        if pendingSources[route.screen] == route.source {
+            if route.screen == .windows && route.source != .mini { return nil }
+            let fallback = DisplayRoute(source: route.screen == .studio ? .book : (mode == "off" ? .windows : .book),
+                                        screen: route.screen)
+            return .init(fallback: fallback, label: localized("取消连接", "Cancel connection")) {
+                if route.screen == .studio { showStudio(.book) }
+                else { miniCast.stop() }
+                return nil
+            }
+        }
         let target: DesktopComputer
         let resumeCastPreference = route.screen == .windows && route.source == .mini
         switch (route.screen, route.source) {
@@ -609,6 +655,7 @@ struct DesktopDevices: View {
         }
     }
     private var routeSummary: String {
+        if !pendingSources.isEmpty { return "" }
         if projection.active { return projection.message }
         if miniCast.active { return miniCast.phase == .live ? miniCast.pointerNotice : miniCast.message }
         if miniDesktop.active && !miniDesktop.visible { return miniDesktop.message }
@@ -620,17 +667,19 @@ struct DesktopDevices: View {
     }
     private var screens: some View {
         let displayed = sources
+        let pending = pendingSources
         return VStack(alignment: .leading, spacing: 14) {
             DesktopDeviceMap(disconnect: disconnectAction, sources: displayed, detail: routeDetail, blocked: blocked,
-                             connect: applyRoute, undo: undoRoute, summary: routeSummary)
-            // Keep an exit while connecting or when a viewer has moved off the map.
-            if projection.active && displayed[.studio] != .windows {
+                             connect: applyRoute, undo: undoRoute, summary: routeSummary, studioOnBook: studio,
+                             pending: pending)
+            // Pending cables have the same × control as live sessions.
+            if projection.active && displayed[.studio] != .windows && pending[.studio] != .windows {
                 Button(localized("停止 Windows 投屏", "Stop Windows projection")) { projection.stop() }
             }
-            if miniCast.active && displayed[.windows] != .mini && miniCast.phase != .stopping {
+            if miniCast.active && displayed[.windows] != .mini && pending[.windows] != .mini && miniCast.phase != .stopping {
                 Button(localized("停止投屏", "Stop casting")) { miniCast.stop() }
             }
-            if miniDesktop.active && (directStudio || displayed[.studio] != .mini) {
+            if miniDesktop.active && pending[.studio] != .mini && (directStudio || displayed[.studio] != .mini) {
                 HStack {
                     Label(localized("Mac Mini 远程桌面", "Mac Mini remote desktop"), systemImage: "macmini")
                     Spacer()
@@ -681,6 +730,7 @@ struct DesktopDevices: View {
             Text(localized("屏幕", "Screens")).tag(Section.screens)
             Text(localized("文件传输", "Files")).tag(Section.files)
             Text(localized("音频", "Audio")).tag(Section.audio)
+            Text(localized("键鼠", "Input")).tag(Section.inputs)
             Text(localized("OBS 录屏", "OBS")).tag(Section.recording)
         }.labelsHidden().pickerStyle(.segmented).fixedSize()
     }
@@ -707,10 +757,17 @@ struct DesktopDevices: View {
                     if hasScreens {
                         switch section {
                         case .screens:
+                            SceneBar(router:router,applying:scene != nil,presets:presets,capture:snapshot,
+                                     apply:useScene,cancel:{ scene = nil })
                             if book { screens }
                             else { MiniStudioPanel(showsMap: true, studio: studio) }
+                            if !router.message.isEmpty { Text(router.message).foregroundStyle(.secondary) }
                         case .files: FileTransfersView()
-                        case .audio: sound
+                        case .audio:
+                            DevicePatchView(router:router,audio:true)
+                            Divider()
+                            DisclosureGroup(localized("音频设置","Audio settings")) { sound.padding(.top,12) }
+                        case .inputs: DevicePatchView(router:router,audio:false)
                         case .recording: ClipboardSettings()
                         }
                     } else {
@@ -734,7 +791,184 @@ struct DesktopDevices: View {
             if !projection.active && mode == "on" && phase == "live" { miniCast.prepare() }
         }.onReceive(timer) { _ in
             update()
+            advanceScene()
             if mode != "on" && miniCast.background { miniCast.stop() }
+        }
+    }
+}
+
+private extension DesktopDevices {
+    var studioHost: DesktopComputer? {
+        if studio { return Self.hasDisplay ? .book : .mini }
+        return directStudio || router.graph[.mini]?.studio == true ? .mini : nil
+    }
+    var presets: [DeviceScene] {
+        let wire = studioHost
+        var mini = DeviceScene(name:localized("Mini 工作站","Mini workstation"), windows:.mini,
+                               studio:wire == nil ? nil : .mini, studioCable:wire, mode:mode)
+        mini.fullScreen = wire == .book
+        var options = [DeviceScene(name:localized("各自独立","Independent"), windows:.windows, studio:wire,
+                                   studioCable:wire, mode:"off")]
+        if Self.hasDisplay {
+            options.insert(DeviceScene(name:localized("MacBook 扩展","Extend MacBook"), windows:.book, studio:wire,
+                                       studioCable:wire, mode:"on"),at:0)
+        }
+        if Self.hasDisplay || wire == .mini { options.append(mini) }
+        return options
+    }
+
+    func snapshot() -> DeviceScene? {
+        let book = Self.hasDisplay
+        let mini = router.graph[.mini]
+        let fromMini = mini?.miniPhase == "live"
+        let keepDisplays = !book && ["display","book","occupied"].contains(mini?.miniPhase ?? "")
+        let localWindows: DesktopComputer? = fromMini ? .mini : keepDisplays ? .book :
+            (["disabled","paused"].contains(mini?.miniPhase ?? "") ? .windows : nil)
+        guard scene == nil, pendingSources.isEmpty,
+              !router.graph.sessions.values.contains(where:{ !$0.ready }),
+              let win = book ? windowsSource : localWindows else { return nil }
+        var saved = DeviceScene(name:"",windows:win,studio:book ? sources[.studio] : studioHost,
+                                studioCable:studioHost,mode:mode,layout:SceneLayout.capture())
+        if book {
+            saved.fullScreen = miniDesktop.fullScreen
+            saved.quality = quality
+            saved.preferFast = miniCast.fast
+            saved.windowsInput = keys
+            saved.pointer = sharing
+            saved.useViewerAudio = miniDesktop.playSound
+            saved.miniInput = miniCast.receiverInput
+            saved.miniPointer = miniCast.sharePointer
+            saved.mirror = miniCast.mirrorStudio
+        } else {
+            saved.keepDisplays = keepDisplays
+            saved.miniAuto = mini?.automatic
+            saved.miniPaused = mini?.paused
+            saved.miniInput = mini?.windowsInput
+            saved.allowWithBook = mini?.allowWithBook
+            saved.mirror = mini?.mirror == true
+        }
+        saved.saveRoutes(router.graph)
+        return saved
+    }
+
+    func useScene(_ selected: DeviceScene) {
+        update()
+        guard !transferring else { router.message = transferHint; return }
+        guard scene == nil, pendingSources.isEmpty else {
+            router.message = localized("请等当前切换完成。","Wait for the current switch to finish.")
+            return
+        }
+        guard selected.keepDisplays == true || selected.studioCable == studioHost else {
+            router.message = localized("Studio Display 的接线已变化，请先恢复场景中的接线。",
+                                       "Reconnect Studio Display to the original computer first.")
+            return
+        }
+        if !Self.hasDisplay && selected.windows == .mini && !studio {
+            router.message = localized("请先将 Studio Display 连接到 Mini。","Connect Studio Display to the Mini first.")
+            return
+        }
+        router.message = ""
+        lastChange = nil
+        scene = selected
+        sceneStarted = Date()
+        nextStage(0)
+        advanceScene()
+    }
+    func nextStage(_ number: Int) { stage = number; stageDate = Date() }
+
+    // Serialize screen ownership, then wait for a real frame before restoring
+    // positions or input. Never replay a saved stream during a file transfer.
+    func advanceScene() {
+        guard let plan = scene else { return }
+        if transferring || Date().timeIntervalSince(sceneStarted) > 28 {
+            scene = nil
+            router.message = transferring ? transferHint : localized("部分设备未就绪，已停止切换。","Some devices are unavailable. Stopped switching.")
+            return
+        }
+        if !Self.hasDisplay {
+            if plan.keepDisplays == true {
+                // The other Mac owns the video path. It may have changed since
+                // this scene was saved, so don't take over either screen.
+                scene = nil
+                plan.restoreRoutes(router)
+                return
+            }
+            if stage == 0 {
+                if plan.windows == .mini && router.graph[.mini]?.miniPhase == "book" &&
+                    plan.allowWithBook != true && router.graph[.mini]?.allowWithBook != true {
+                    scene = nil
+                    router.message = localized("请先在「自动切换」中允许两台 Mac 连接时投屏。",
+                                               "Allow casting with both Macs connected in Auto switch first.")
+                    return
+                }
+                if let allow = plan.allowWithBook { router.policy("allow-with-book",allow) }
+                if let enable = plan.miniInput { router.policy("windows-input",enable) }
+                router.policy("mirror",plan.mirror)
+                router.policy("paused",plan.miniPaused ?? (plan.windows != .mini))
+                router.policy("disabled",plan.miniAuto == false && plan.windows != .mini)
+                nextStage(1)
+            }
+            let state = router.graph[.mini]?.miniPhase ?? ""
+            guard plan.windows == .mini ? state == "live" : ["disabled","paused","display","book"].contains(state) else { return }
+            nextStage(5)
+        }
+        if stage == 0 {
+            if projection.active && plan.studio != .windows { projection.stop() }
+            if miniDesktop.active && plan.studio != .mini { miniDesktop.disconnect() }
+            if let input = plan.windowsInput, keys != input { set("input",input ? "1" : "0") }
+            if let pointer = plan.pointer, sharing != pointer { set("share-pointer",pointer ? "1" : "0") }
+            if let quality = plan.quality { self.quality = quality }
+            if let audio = plan.useViewerAudio { miniDesktop.playSound = audio }
+            if let enabled = plan.miniInput { miniCast.receiverInput = enabled }
+            if let enabled = plan.miniPointer { miniCast.sharePointer = enabled }
+            if let fast = plan.preferFast, fast != miniCast.fast { miniCast.setFast(fast,extend:false) }
+            if plan.windows == .mini { miniCast.setMirror(plan.mirror) }
+            nextStage(1)
+        }
+        if stage == 1 {
+            if projection.active && plan.studio == .windows { nextStage(5) }
+            else {
+                guard !castControlsDisabled else { return }
+                if plan.windows == .mini {
+                    if mode != plan.mode { set("mode",plan.mode) }
+                    if windowsSource != .mini { chooseWindows("mini") }
+                } else if windowsSource != plan.windows || plan.mode != mode || miniCast.active {
+                    chooseWindows(plan.windows == .windows ? "off" : plan.mode == "auto" ? "auto" : "on")
+                }
+                nextStage(2)
+                return
+            }
+        }
+        if stage == 2 {
+            guard windowsSource == plan.windows else { return }
+            if studio && plan.studio == .mini { showStudio(.mini,fullScreen:plan.fullScreen) }
+            if studio && plan.studio == .windows { showStudio(.windows) }
+            nextStage(3)
+        }
+        if stage == 3 {
+            if studio && plan.studio == .mini {
+                guard miniDesktop.visible else { return }
+                miniDesktop.presentOnStudio(fullScreen:plan.fullScreen)
+            }
+            nextStage(4)
+            return
+        }
+        if stage == 4 {
+            if studio && plan.studio == .mini {
+                guard miniDesktop.onStudio && miniDesktop.fullScreen == plan.fullScreen else {
+                    if Date().timeIntervalSince(stageDate)>2 { nextStage(3) }
+                    return
+                }
+            }
+            if plan.studio == .windows && !projection.presenting { return }
+            nextStage(5)
+        }
+        if stage == 5 {
+            scene = nil
+            plan.restoreRoutes(router)
+            if let layout = plan.layout, !layout.restore() {
+                router.message = localized("屏幕组合已变化，已保留当前排列。","Displays changed. Kept the current layout.")
+            }
         }
     }
 }

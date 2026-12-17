@@ -2,7 +2,7 @@ import AVFoundation
 import Foundation
 
 // A single connection owns its playback graph. The mixer follows the Mac's
-// default output, including USB/Bluetooth route changes. No input node or tap.
+// default output unless the user chose a specific speaker. No input node or tap.
 final class MiniSoundPlayer {
     private let queue = DispatchQueue(label: "me.cuberoot.dev.mini-playback", qos: .userInteractive)
     private let format = AVAudioFormat(standardFormatWithSampleRate: Double(MiniAudioWire.rate), channels: 2)
@@ -15,7 +15,19 @@ final class MiniSoundPlayer {
     private var failed = false
     private let status: (Bool) -> Void
 
-    init(status: @escaping (Bool) -> Void) { self.status = status }
+    private let device: AudioDeviceID?
+    init(device: AudioDeviceID? = nil, status: @escaping (Bool) -> Void) {
+        self.device = device
+        self.status = status
+    }
+
+    func prepare() {
+        queue.async { [self] in
+            guard let format else { status(false); return }
+            enabled = true
+            do { try start(format); status(true) } catch { status(false) }
+        }
+    }
 
     func setEnabled(_ value: Bool) {
         queue.async { [self] in
@@ -40,6 +52,12 @@ final class MiniSoundPlayer {
         tearDown()
         let graph = AVAudioEngine()
         let node = AVAudioPlayerNode()
+        if var device {
+            guard let unit = graph.outputNode.audioUnit,
+                  AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global,
+                                       0, &device, UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr
+            else { throw CocoaError(.featureUnsupported) }
+        }
         let output = graph.outputNode.outputFormat(forBus: 0)
         guard output.channelCount > 0, output.sampleRate > 0 else { throw CocoaError(.featureUnsupported) }
         graph.attach(node)

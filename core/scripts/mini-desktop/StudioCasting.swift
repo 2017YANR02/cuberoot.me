@@ -101,6 +101,7 @@ struct MiniStudioPanel: View {
         if route.screen == .studio {
             return studio && route.source == .mini ? nil : localized("请通过雷雳线连接 Studio Display", "Connect Studio Display via Thunderbolt")
         }
+        if route.source == .windows && connecting { return nil }
         if sources[.windows] == route.source { return nil }
         guard studio else { return localized("请先连接 Studio Display", "Connect Studio Display first") }
         guard let phase = report?.phase, ["live", "disabled", "paused", "ready", "connecting", "retry"].contains(phase) else { return status }
@@ -108,7 +109,8 @@ struct MiniStudioPanel: View {
     }
 
     private func request(_ route: DisplayRoute) {
-        guard route.screen == .windows, blocked(route) == nil, sources[.windows] != route.source else { return }
+        guard route.screen == .windows, blocked(route) == nil,
+              (connecting ? .mini : sources[.windows]) != route.source else { return }
         previous = (enabled, paused)
         if route.source == .mini {
             mark("paused", false)
@@ -144,11 +146,19 @@ struct MiniStudioPanel: View {
         }
     }
 
+    private var connecting: Bool {
+        enabled && !paused && studio &&
+            (["ready", "connecting", "disabled", "paused"].contains(report?.phase ?? "") ||
+             (report?.phase == "book" && allowWithBook))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if showsMap {
                 DesktopDeviceMap(disconnect: disconnect, sources: sources, detail: detail, blocked: blocked,
-                                 connect: request, undo: undo, summary: !expanded && sources[.windows] == nil ? status : "")
+                                 connect: request, undo: undo,
+                                 summary: !expanded && !connecting && sources[.windows] == nil ? status : "",
+                                 pending: connecting ? [.windows: .mini] : [:])
                     .id(allowWithBook)
                 Divider()
                 DisclosureGroup(isExpanded: $expanded) {

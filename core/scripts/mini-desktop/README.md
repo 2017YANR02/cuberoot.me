@@ -27,7 +27,7 @@
 - Pro 的 CubeRoot Display 和 Mini 的 CubeRoot Mini 都需有设备控制权限。Windows 回执确认首帧后，Pro 才通过现有雷雳连接请求键鼠控制。更新时同步安装 Pro 的工作台和 desktop-bridge 里的 agent.py、Pointer，以及 Mini 的签名程序。若未收到 Mini 的有效确认，鼠标留在本机。
 - 也可以直接点 Alienware 的「Windows 屏幕 → Mac Mini」。手动和自动投屏都按原比例把完整桌面放入 1920 × 1080。5120 × 2880 的主屏恰好填满，其他比例居中留黑边。动态画面只更新有变化的区域，小块直接无损传输，大块先发高质量 JPEG，画面稳定后用 PNG 补清。
 - 验收时要对照 Mini 和 Windows 的四角，包括菜单栏最右端及桌面底边。至少在一轮持续动画中检查显示回执。静止桌面上的数字不能代表动态帧率。
-- 两台 Mac 保持雷雳连接，Mini 和 Windows 保持网线连接，Windows 上的 CubeRootCross 接收程序须在登录桌面运行。Pro 只发送控制消息及心跳。Mini 使用已有的 cross-windows SSH 配对，限定有线地址并核验主机密钥。只有在第三屏及独立 Windows 的共享指针暂停、Pro 的第三屏虚拟显示器消失后才建立视频连接。与「Windows 投到 Studio Display」共用独占锁，避免互相回投。
+- 两台 Mac 保持雷雳连接，Mini 和 Windows 保持网线连接，Windows 上的 CubeRootCross 接收程序须在登录桌面运行。Pro 只发送控制消息及心跳。Mini 使用已有的 win SSH 配对，限定有线地址并核验主机密钥。只有在第三屏及独立 Windows 的共享指针暂停、Pro 的第三屏虚拟显示器消失后才建立视频连接。与「Windows 投到 Studio Display」共用独占锁，避免互相回投。
 - 点「停止投屏」或从 Mini 菜单栏停止，恢复原连接偏好。Windows 上主动按 Ctrl + Alt + F12 则选择独立 Windows。退出工作台、断线、锁定 Mini 或失去心跳会停止投屏，不自动重新共享。关闭 Pro 的 5K 预览只结束该预览，Windows 投屏仍可单独使用。
 - 更新后验证独立投屏、首帧回执、反向投屏按钮禁用，以及停止后的第三屏恢复。检查 5K 同时连接时停止 Windows 会话不会断开 Pro 预览。
 

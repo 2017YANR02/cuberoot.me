@@ -2,7 +2,7 @@ import AppKit
 import CoreImage
 import SwiftUI
 
-enum DesktopComputer: CaseIterable {
+enum DesktopComputer: String, CaseIterable, Codable {
     case windows, book, mini
 
     var name: String {
@@ -17,8 +17,9 @@ enum DesktopComputer: CaseIterable {
 // The workbench uses the same transparent product photos as the hardware page.
 struct ComputerPhoto: View {
     let computer: DesktopComputer
+    var inputOnly = false
 
-    private static func photo(_ name: String, fallback: String) -> Image {
+    static func photo(_ name: String, fallback: String) -> Image {
         if let url = Bundle.main.url(forResource: name, withExtension: nil),
            let image = NSImage(contentsOf: url) { return Image(nsImage: image) }
         return Image(systemName: fallback)
@@ -26,6 +27,8 @@ struct ComputerPhoto: View {
     private static let book = photo("macbook-pro-16-proled-xdr-m5-max-space-black.png", fallback: "laptopcomputer")
     private static let mini = photo("mac-mini-m5-pro.webp", fallback: "macmini")
     private static let windows = photo("alienware-m17-r4.webp", fallback: "laptopcomputer")
+    private static let alienwareInput = photo("alienware-input.webp", fallback: "keyboard")
+    private static let bookInput = photo("macbook-input.webp", fallback: "keyboard")
 
     private func picture(_ image: Image, _ width: CGFloat, x: CGFloat = 0, y: CGFloat = 0) -> some View {
         image.resizable().interpolation(.high).scaledToFit().frame(width: width).offset(x: x, y: y)
@@ -36,6 +39,8 @@ struct ComputerPhoto: View {
             // Account for the transparent margins in each photograph.
             ZStack {
                 switch computer {
+                case .windows where inputOnly: picture(Self.alienwareInput, 164)
+                case .book where inputOnly: picture(Self.bookInput, 164)
                 case .windows: picture(Self.windows, 130, y: -4)
                 case .book: picture(Self.book, 238)
                 case .mini: picture(Self.mini, 176, y: 9)
@@ -146,9 +151,53 @@ private struct PanelPhoto: View {
     }
 }
 
-struct DisplayRoute: Equatable {
+struct DisplayRoute: Hashable {
     let source: DesktopComputer
     let screen: DesktopScreen
+}
+
+// A remote window changes the foreground source without replacing the cable.
+// Derive current and proposed connections the same way for both gestures and ×.
+struct DisplayWiring {
+    let sources: [DesktopScreen: DesktopComputer]
+    let studioOnBook: Bool
+    // A display picks one source. A keyboard or a sound stream instead picks
+    // one destination. The gesture and preview code is shared by both.
+    var destinations: [DesktopComputer:DesktopScreen]?
+
+    func routes(preview: DisplayRoute? = nil) -> [DisplayRoute] {
+        if var destinations {
+            if let preview { destinations[preview.source] = preview.screen }
+            return [DesktopComputer.windows,.mini,.book].compactMap { source in
+                destinations[source].map { DisplayRoute(source:source, screen:$0) }
+            }
+        }
+        var result = [DisplayRoute]()
+        for screen in DesktopScreen.allCases {
+            let source = preview?.screen == screen ? preview?.source : sources[screen]
+            if studioOnBook && screen == .studio && source != .book {
+                result.append(DisplayRoute(source: .book, screen: .studio))
+            }
+            if let source { result.append(DisplayRoute(source: source, screen: screen)) }
+        }
+        return result
+    }
+}
+
+// Only the unconfirmed path needs a clock. Its origin is always the input,
+// independent of which end the user dragged.
+private struct ConnectingCable: View {
+    let path: Path
+    let color: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { tick in
+            let cycle = tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.5)
+            path.stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round,
+                                                  dash: [7, 6], dashPhase: reduceMotion ? 0 : -26 * cycle))
+        }
+    }
 }
 
 struct DesktopDeviceMap: View {
@@ -190,6 +239,16 @@ struct DesktopDeviceMap: View {
     let connect: (DisplayRoute) -> Void
     let undo: (() -> Void)?
     let summary: String
+    var studioOnBook = false
+    var pending: [DesktopScreen: DesktopComputer] = [:]
+    var devices: DevicePatch?
+    private var wiring: DisplayWiring {
+        DisplayWiring(sources: sources.merging(pending) { _, requested in requested }, studioOnBook: studioOnBook,
+                      destinations: devices?.destinations)
+    }
+    private func waiting(_ route: DisplayRoute) -> Bool {
+        devices?.waiting(route) ?? (pending[route.screen] == route.source)
+    }
     @State private var hover: DisplayRoute?
     @State private var overClose = false
     @State private var selection: Node?
@@ -226,6 +285,32 @@ struct DesktopDeviceMap: View {
     private func port(_ node: Node, _ width: CGFloat) -> CGPoint {
         let box = rect(node, width)
         return CGPoint(x: box.midX, y: node.source ? box.minY : box.maxY)
+    }
+
+    // Give the physical cable its own blue socket while a second source is
+    // present. Keep the socket in place until a disconnect actually commits.
+    private func splitStudio(_ preview: DisplayRoute?) -> Bool {
+        studioOnBook && (wiring.sources[.studio].map { $0 != .book } == true ||
+                         (preview?.screen == .studio && preview?.source != .book))
+    }
+    private let socketGap: CGFloat = 30
+    private func screenPort(_ route: DisplayRoute, _ width: CGFloat, preview: DisplayRoute? = nil) -> CGPoint {
+        var point = port(.screen(route.screen), width)
+        if devices != nil {
+            let ports = sharedPorts(route.screen, preview)
+            if let index = ports.firstIndex(of:route.source) {
+                point.x += (CGFloat(index) - CGFloat(ports.count - 1) / 2) * socketGap
+            }
+        }
+        if route.screen == .studio && route.source == .book && splitStudio(preview) {
+            point.x += socketGap
+        }
+        return point
+    }
+    private func sharedPorts(_ screen: DesktopScreen,_ preview: DisplayRoute?) -> [DesktopComputer] {
+        Self.computers.filter { column in
+            devices?.destinations[column] == screen || (preview?.source == column && preview?.screen == screen)
+        }
     }
 
     private func hit(_ from: Node, _ point: CGPoint, _ width: CGFloat) -> Node? {
@@ -276,20 +361,24 @@ struct DesktopDeviceMap: View {
         }
     }
 
-    private func cable(_ a: CGPoint, _ b: CGPoint, _ color: Color, preview: Bool = false) -> some View {
+    private func cable(_ a: CGPoint, _ b: CGPoint, _ color: Color, preview: Bool = false, connecting: Bool = false) -> some View {
         let path = cablePath(a, b)
         return ZStack {
             path.stroke(surface, lineWidth: 7)
-            path.stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: preview ? [5,6] : []))
+            if connecting {
+                ConnectingCable(path: path, color: color)
+            } else {
+                path.stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: preview ? [5,6] : []))
+            }
         }.allowsHitTesting(false).accessibilityHidden(true)
     }
 
     // Keep the control close to its screen, before two paths can cross.
     // The anchor follows the same cubic Bézier as the cable, measured from the top.
     private func cableAnchor(_ route: DisplayRoute, _ width: CGFloat) -> CGPoint {
-        let top = port(.screen(route.screen), width)
+        let top = screenPort(route, width)
         let bottom = port(.computer(route.source), width)
-        let t: CGFloat = 0.25
+        let t: CGFloat = devices == nil ? 0.25 : 0.75
         let u = 1 - t
         let x = t * t * (3 - 2 * t)
         let y = x + 3 * bend * t * u * (u - t)
@@ -313,10 +402,8 @@ struct DesktopDeviceMap: View {
             }
         }
         if overClose { overClose = false }
-        for screen in DesktopScreen.allCases.reversed() {
-            guard let source = sources[screen] else { continue }
-            let route = DisplayRoute(source: source, screen: screen)
-            let path = cablePath(port(.computer(source), width), port(.screen(screen), width))
+        for route in wiring.routes().reversed() {
+            let path = cablePath(port(.computer(route.source), width), screenPort(route, width))
             guard path.strokedPath(.init(lineWidth: 24)).contains(point), disconnect(route) != nil else { continue }
             if hover != route {
                 hover = route
@@ -346,7 +433,7 @@ struct DesktopDeviceMap: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(blocked(action.fallback) ?? action.label)
+        .accessibilityLabel(pending[route.screen] == route.source ? action.label : blocked(action.fallback) ?? action.label)
         .position(cableAnchor(route, width))
     }
 
@@ -361,6 +448,12 @@ struct DesktopDeviceMap: View {
             .allowsHitTesting(false).accessibilityHidden(true)
     }
 
+    private func socket(_ tint: Color, connected: Bool) -> some View {
+        Circle().fill(connected ? tint : surface).frame(width: 11, height: 11)
+            .overlay(Circle().strokeBorder(tint, lineWidth: 2))
+            .background(Circle().fill(surface).padding(-3))
+    }
+
     private func tile(_ node: Node, _ width: CGFloat, preview: DisplayRoute?) -> some View {
         let frame = rect(node, width)
         let origin = dragging ?? selection
@@ -373,20 +466,30 @@ struct DesktopDeviceMap: View {
             highlighted = node == origin
         }
         let outline = preview?.source.routeColor ?? origin?.computerColor ?? Color.accentColor
-        let dimmed = preview == nil && (reason != nil || (origin != nil && node != origin && origin?.source == node.source))
+        let offline: Bool
+        let title: String
+        switch node {
+        case .computer(let pc):
+            offline = devices?.online(pc) == false
+            title = devices?.slots[pc]?.name ?? node.label
+        case .screen(let screen):
+            offline = devices?.available(screen) == false
+            title = devices?.label(screen) ?? node.label
+        }
+        let dimmed = offline || (preview == nil && (reason != nil || (origin != nil && node != origin && origin?.source == node.source)))
         let tint: Color
         let caption: String
         let connected: Bool
         switch node {
         case .computer(let pc):
-            let count = sources.values.filter { $0 == pc }.count
-            connected = preview?.source == pc || sources.contains { $0.key != preview?.screen && $0.value == pc }
-            caption = count > 0 ? localized("使用 \(count) 块屏幕", count == 1 ? "1 display" : "\(count) displays") : localized("未使用屏幕", "No displays")
+            let count = DisplayWiring(sources: sources, studioOnBook: studioOnBook).routes().filter { $0.source == pc }.count
+            connected = wiring.routes(preview: preview).contains { $0.source == pc && !waiting($0) }
+            caption = devices?.caption(pc) ?? (count > 0 ? localized("使用 \(count) 块屏幕", count == 1 ? "1 display" : "\(count) displays") : localized("未使用屏幕", "No displays"))
             tint = pc.routeColor
         case .screen(let screen):
-            let source = preview?.screen == screen ? preview?.source : sources[screen]
-            connected = source != nil
-            caption = detail(screen)
+            let source = preview?.screen == screen ? preview?.source : wiring.sources[screen]
+            connected = source != nil && pending[screen] == nil
+            caption = pending[screen].map { localized("正在连接 \($0.routeName)", "Connecting to \($0.routeName)") } ?? detail(screen)
             tint = source?.routeColor ?? .secondary
         }
         let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
@@ -395,22 +498,37 @@ struct DesktopDeviceMap: View {
                 Group {
                     switch node {
                     case .computer(let pc):
-                        ComputerPhoto(computer: pc).frame(width: 94, height: 62)
+                        if let slot = devices?.slots[pc] { DevicePatchPhoto(slot:slot) }
+                        else { ComputerPhoto(computer: pc, inputOnly: true).frame(width: 94, height: 62) }
                     case .screen(let screen):
-                        PanelPhoto(screen: screen).scaleEffect(1.12)
+                        if let devices { devices.picture(screen) }
+                        else { PanelPhoto(screen: screen).scaleEffect(1.12) }
                     }
                 }.frame(height: 60)
-                Text(node.label).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
             }
             .padding(.horizontal, 8)
             .frame(width: frame.width, height: frame.height)
             .background(shape.fill(Color.primary.opacity(scheme == .dark ? 0.055 : 0.035)))
             .overlay(shape.strokeBorder(highlighted ? outline : Color.primary.opacity(0.1), lineWidth: highlighted ? 2 : 1))
             .overlay(alignment: node.source ? .top : .bottom) {
-                Circle().fill(connected ? tint : surface).frame(width: 11, height: 11)
-                    .overlay(Circle().strokeBorder(tint, lineWidth: 2))
-                    .background(Circle().fill(surface).padding(-3))
-                    .offset(y: node.source ? -5.5 : 5.5)
+                if devices != nil, case .screen(let screen) = node {
+                    let ports = sharedPorts(screen,preview)
+                    if ports.isEmpty { socket(.secondary, connected:false).offset(y:5.5) }
+                    ForEach(ports,id:\.self) { pc in
+                        let route = DisplayRoute(source:pc,screen:screen)
+                        socket(pc.routeColor, connected: !waiting(route))
+                            .opacity(wiring.routes(preview:preview).contains(route) ? 1 : 0.3)
+                            .offset(x:screenPort(route,width,preview:preview).x - frame.midX,y:5.5)
+                    }
+                } else if node == .screen(.studio) && splitStudio(preview) {
+                    let removing = preview?.screen == .studio && preview?.source == .book
+                    socket(removing ? wiring.sources[.studio]?.routeColor ?? tint : tint, connected: connected)
+                        .opacity(removing ? 0.3 : 1).offset(y: 5.5)
+                    socket(DesktopComputer.book.routeColor, connected: true).offset(x: socketGap, y: 5.5)
+                } else {
+                    socket(tint, connected: connected).offset(y: node.source ? -5.5 : 5.5)
+                }
             }
             .opacity(dimmed ? 0.42 : 1)
             .padding(.vertical, 10) // Include the entire port in the drag target.
@@ -422,21 +540,28 @@ struct DesktopDeviceMap: View {
             if inside { hoveredNode = node }
             else if hoveredNode == node { hoveredNode = nil }
         }
-        .help(reason ?? (highlighted ? "" : caption))
-        .accessibilityLabel(node.label + ", " + caption)
+        .help(reason ?? (highlighted ? "" : helpText(node, caption)))
+        .accessibilityLabel(title + ", " + caption)
         .accessibilityAddTraits(highlighted ? .isSelected : [])
         .position(x: frame.midX, y: frame.midY)
+    }
+
+    private func helpText(_ node: Node, _ caption: String) -> String {
+        if case .screen(let screen) = node, pending[screen] != nil { return "" }
+        return caption
     }
 
     private func hint(_ candidate: DisplayRoute?) -> String {
         if let route = candidate {
             if let reason = blocked(route) { return reason }
+            if devices != nil { return "" }
             if sources[route.screen] == route.source {
                 return localized("\(route.screen.name) 已连接 \(route.source.routeName)", "\(route.screen.name) already shows \(route.source.routeName)")
             }
             return ""
         }
         if let start = dragging ?? selection {
+            if devices != nil { return start.source ? localized("选择输出","Select output") : localized("选择输入","Select input") }
             return start.source ? localized("选择屏幕", "Choose a display") : localized("选择电脑", "Choose a computer")
         }
         return note.isEmpty ? summary : note
@@ -448,24 +573,25 @@ struct DesktopDeviceMap: View {
             let connecting = candidate(width)
             let close = dragging == nil && connecting == nil ? hover.flatMap(disconnect) : nil
             let target = overClose ? close?.fallback ?? connecting : connecting
-            let preview = target.flatMap { blocked($0) == nil ? $0 : nil }
+            let cancelling = overClose && hover.map(waiting) == true
+            let preview = target.flatMap { cancelling || blocked($0) == nil ? $0 : nil }
             ZStack(alignment: .topLeading) {
-                Text(localized("屏幕", "Displays")).offset(x: 3)
-                Text(localized("电脑", "Computers")).offset(x: 3, y: computerTop - heading)
-                ForEach(DesktopScreen.allCases, id: \.self) { screen in
-                    if let source = sources[screen] {
-                        let replaced = preview?.screen == screen && preview?.source != source
-                        cable(port(.computer(source),width), port(.screen(screen),width), source.routeColor)
-                            .opacity(replaced ? 0.3 : 1)
+                Text(localized("输出", "Output")).offset(x: 3)
+                Text(localized("输入", "Input")).offset(x: 3, y: computerTop - heading)
+                let current = wiring.routes()
+                let proposed = wiring.routes(preview: preview)
+                ForEach(current, id: \.self) { route in
+                    let removed = !proposed.contains(route)
+                    cable(port(.computer(route.source), width), screenPort(route, width, preview: preview),
+                          route.source.routeColor, connecting: waiting(route))
+                        .opacity(removed ? 0.3 : 1)
+                    if removed && close == nil {
+                        changeBadge(route, adding: false, width: width)
                     }
                 }
-                if let route = preview, sources[route.screen] != route.source {
-                    cable(port(.computer(route.source), width), port(.screen(route.screen), width),
+                if let route = preview, !current.contains(route) {
+                    cable(port(.computer(route.source), width), screenPort(route, width, preview: preview),
                           route.source.routeColor, preview: true)
-                    // The close control already marks the outgoing cable.
-                    if close == nil, let old = sources[route.screen] {
-                        changeBadge(DisplayRoute(source: old, screen: route.screen), adding: false, width: width)
-                    }
                     changeBadge(route, adding: true, width: width)
                 } else if let dragging, target == nil {
                     cable(port(dragging, width), location, dragging.computerColor ?? .accentColor, preview: true)
@@ -477,7 +603,7 @@ struct DesktopDeviceMap: View {
                 ForEach(DesktopScreen.allCases, id: \.self) { tile(.screen($0), width, preview: preview) }
                 ForEach(Self.computers, id: \.self) { tile(.computer($0), width, preview: preview) }
                 HStack {
-                    Text(hint(target)).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.85)
+                    Text(cancelling ? "" : hint(target)).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.85)
                     Spacer(minLength: 6)
                     if selection != nil || !note.isEmpty {
                         Button(localized("取消", "Cancel")) { selection = nil; note = "" }
@@ -495,7 +621,7 @@ struct DesktopDeviceMap: View {
             .onChange(of: inDrag) { _, active in
                 if !active { dragging = nil; ignoreClick = false }
             }
-            .onChange(of: sources) { _, _ in hover = nil; overClose = false; note = "" }
+            .onChange(of: wiring.routes()) { _, _ in hover = nil; overClose = false; note = "" }
         }.frame(height: footerTop + 36)
     }
 }
