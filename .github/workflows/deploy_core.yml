@@ -136,8 +136,18 @@ jobs:
           active_release="$(basename "$(dirname "$active_dist")")"
           active_sha="${active_release##*-}"
           disk_only=false
+          tests_only=false
           if [[ "$active_sha" =~ ^[0-9a-f]{40}$ ]] && git fetch --no-tags --depth=1 origin "$active_sha"; then
             changed="$(git diff --name-only "$active_sha" HEAD)"
+            # A test fix may unblock an earlier failed deployment. Compare both
+            # sides of moves against the live tree, never just the last push.
+            if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && -n "$changed" ]] &&
+              git diff --quiet --no-renames "$active_sha" HEAD -- . \
+                ':(exclude,glob)core/apps/api/tests/**/*.test.ts' \
+                ':(exclude,glob)core/packages/client/tests/**/*.test.ts'; then
+              tests_only=true
+              echo "Only tests changed since active release $active_sha. Keeping the running API." >> "$GITHUB_STEP_SUMMARY"
+            fi
             allowed=true
             disk_changed=false
             while IFS= read -r path; do
@@ -153,6 +163,7 @@ jobs:
             test "$disk_only" = true || { echo "ERROR: disk-only release includes other changes; refusing production computation"; exit 1; }
           fi
           echo "disk_only=$disk_only" >> "$GITHUB_OUTPUT"
+          echo "tests_only=$tests_only" >> "$GITHUB_OUTPUT"
 
       - name: Install rsync
         # runner 镜像里 sources.list.d/azure-cli.list、mssql-release.list 签名过期,
@@ -196,6 +207,7 @@ jobs:
              test "$CORE_SECRET" = "$PLATFORM_SECRET" || { echo "ERROR: teaching bridge secrets do not match"; exit 1; }'
 
       - name: Sync Platform private-data secrets
+        if: steps.scope.outputs.tests_only != 'true'
         env:
           API_DIR: core/${{ steps.workspace.outputs.api }}
           PLATFORM_DATA_ENCRYPTION_KEY_V1: ${{ secrets.PLATFORM_DATA_ENCRYPTION_KEY_V1 }}
@@ -215,6 +227,7 @@ jobs:
               'sh /root/core-api/.sync-platform-private-secrets.sh /root/core-api/.env'
 
       - name: Sync optional independent assistant speech credentials
+        if: steps.scope.outputs.tests_only != 'true'
         env:
           API_DIR: core/${{ steps.workspace.outputs.api }}
           ASSISTANT_SPEECH_CONFIG: ${{ secrets.SITE_ASSISTANT_TTS_CONFIG }}
@@ -238,6 +251,7 @@ jobs:
       # Production read-aloud is enabled once when existing Bailian credentials
       # are reusable. An explicit runtime opt-out always survives later deploys.
       - name: Initialize assistant speech runtime configuration
+        if: steps.scope.outputs.tests_only != 'true'
         run: |
           ssh -T -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
             -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
@@ -272,6 +286,7 @@ jobs:
           SPEECH_ENV
 
       - name: Deploy server
+        if: steps.scope.outputs.tests_only != 'true'
         env:
           API_DIR: core/${{ steps.workspace.outputs.api }}
         run: |
@@ -593,6 +608,7 @@ jobs:
           fi
 
       - name: Install public knowledge refresh timer
+        if: steps.scope.outputs.tests_only != 'true'
         run: |
           scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
             ops/systemd/cuberoot-assistant-knowledge.service ops/systemd/cuberoot-assistant-knowledge.timer \
