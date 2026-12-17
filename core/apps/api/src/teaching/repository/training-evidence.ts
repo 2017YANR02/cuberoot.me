@@ -1,5 +1,6 @@
+import { speedCoverage } from '../training/speed-coverage.js';
 import { sql, transactionQuery, query } from '../../db/connection.js';
-import { TRAINING_EVIDENCE_FUTURE_TOLERANCE_MS } from '@cuberoot/shared/teaching';
+import { acceptsSpeedAttempt, readSpeedAttempt, TRAINING_EVIDENCE_FUTURE_TOLERANCE_MS } from '@cuberoot/shared/teaching';
 import { withDeniedAccessAudit } from '../access/audit.js';
 import { boundSelfStudentForUpdate } from '../access/learner.js';
 import { accessForWrite, requirePermission } from '../access/organization.js';
@@ -146,7 +147,7 @@ export const trainingEvidenceRepository: Pick<TeachingSaasRepository,
                  target.id AS target_id, target.source_group_id, target.student_id,
                  target.student_display_name_snapshot, target.student_external_ref_snapshot,
                  target.evidence_count, target.first_evidence_at, target.last_evidence_at,
-                 target.latest_review_revision, target.latest_review_status,
+                 target.latest_review_revision, target.latest_review_status, review.feedback AS speed_feedback,
                  template.id AS template_id, template.name AS template_name,
                  version.version_number, version.title AS version_title,
                  version.instructions AS version_instructions, version.source, version.activity,
@@ -172,14 +173,22 @@ export const trainingEvidenceRepository: Pick<TeachingSaasRepository,
           JOIN training_templates template
             ON template.organization_id = version.organization_id
            AND template.id = version.template_id
+          LEFT JOIN training_submission_reviews review
+            ON review.organization_id = target.organization_id
+           AND review.assignment_id = target.assignment_id
+           AND review.student_id = target.student_id
+           AND review.revision = target.latest_review_revision
+           AND version.tool_config->>'speedTrack' IS NOT NULL
           WHERE target.organization_id = ${student.organizationId}
             AND target.student_id = ${student.studentId}
             AND target.target_kind = 'student'
             AND assignment.status IN ('published', 'closed')
           ORDER BY assignment.starts_at DESC, assignment.id DESC
           LIMIT ${pagination.pageSize} OFFSET ${pagination.offset}`;
+        const coverage = await speedCoverage(tx, student.organizationId,
+          rows.filter(row => row.tool_config?.speedTrack && Number(row.evidence_count)).map(row => String(row.target_id)));
         return {
-          items: rows.map((row) => selfTrainingAssignmentToJson(row as Record<string, unknown>)),
+          items: rows.map(row => selfTrainingAssignmentToJson({ ...row, speed_coverage: coverage.get(String(row.target_id)) })),
           total: Number(totals[0]?.total ?? 0),
           page: pagination.page,
           pageSize: pagination.pageSize,
@@ -278,9 +287,20 @@ export const trainingEvidenceRepository: Pick<TeachingSaasRepository,
               },
             };
           }
+          // Replay a new classroom submission once, even when linking multiple
+          // assignments. Receipts already stored above must remain idempotent.
+          const attempt = input.source === 'predict' && readSpeedAttempt(input.payload);
+          if (attempt) {
+            const { matchesClassroomResult } = await import('@cuberoot/shared/speed-training');
+            if (!matchesClassroomResult(attempt)) {
+              throw new TeachingApiException('EVIDENCE_INVALID', 400, 'Result does not match the recorded turns');
+            }
+          }
+          // Classroom and general prediction exercises share an activity. Never
+          // credit an unrelated exercise to a student's assigned lesson.
           for (const assignmentId of assignmentIds) {
             const targets = await tx`
-              SELECT target.id
+              SELECT target.id, version.tool_config
               FROM training_assignment_targets target
               JOIN training_assignments assignment
                 ON assignment.organization_id = target.organization_id
@@ -298,7 +318,7 @@ export const trainingEvidenceRepository: Pick<TeachingSaasRepository,
                 AND assignment.starts_at <= ${input.occurredAt}
                 AND (assignment.ends_at IS NULL OR assignment.ends_at > ${input.occurredAt})
               FOR UPDATE OF assignment, target`;
-            if (!targets.length) {
+            if (!targets.length || !acceptsSpeedAttempt(targets[0].tool_config, input.payload)) {
               throw new ConcealedTeachingPermissionDeniedException('Training assignment not found');
             }
           }

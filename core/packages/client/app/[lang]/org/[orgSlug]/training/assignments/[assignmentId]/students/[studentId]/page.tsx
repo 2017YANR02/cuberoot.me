@@ -11,6 +11,7 @@ import {
   type TrainingReviewStatus,
 } from '@cuberoot/shared/teaching';
 import AppLink from '@/components/AppLink';
+import dynamic from 'next/dynamic';
 import { useT } from '@/hooks/useT';
 import {
   createTeachingTrainingTargetReview,
@@ -22,6 +23,7 @@ import OrgWorkspace from '../../../../../../_components/OrgWorkspace';
 import { entityStatusLabel, MutationMessage, TeachingPagination, teachingErrorMessage, useOperationKey, useTeachingPage } from '../../../../../../_components/OrgUi';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
+const ClassReview = dynamic(() => import('@/app/[lang]/speed-training/ClassReview'));
 const PAGE_SIZE = 25;
 
 export default function TrainingStudentReviewPage() {
@@ -64,6 +66,8 @@ function ReviewContent({ orgSlug, assignmentId, studentId, page, role }: {
   const evidence = useTeachingPage(evidenceLoader);
   const reviews = useTeachingPage(reviewLoader);
   const canReview = hasTeachingPermission(role, 'training:review');
+  const isLesson = Boolean(detail && 'speedTrack' in detail.templateVersion.toolConfig)
+    || Boolean(evidence.result?.items.some(item => item.speedAttempt));
 
   useEffect(() => {
     let cancelled = false;
@@ -75,6 +79,10 @@ function ReviewContent({ orgSlug, assignmentId, studentId, page, role }: {
     return () => { cancelled = true; };
   }, [assignmentId, orgSlug, t]);
 
+  const summary = !evidence.loading && !evidence.error ? evidence.result?.speedSummary : undefined;
+  const pagination = evidence.result && <TeachingPagination page={evidence.result.page} pageSize={evidence.result.pageSize}
+    total={evidence.result.total} baseHref={`/org/${orgSlug}/training/assignments/${assignmentId}/students/${studentId}`} />;
+  const classroom = !!evidence.result?.items.length && evidence.result.items.every(item => item.speedAttempt);
   return (
     <>
       <AppLink href={`/org/${orgSlug}/training/assignments/${assignmentId}`} prefetch={false}>{t('任务详情', 'Assignment details')}</AppLink>
@@ -82,9 +90,15 @@ function ReviewContent({ orgSlug, assignmentId, studentId, page, role }: {
       {detailError && <MutationMessage message={detailError} error />}
 
       <section className="org-section">
-        <h2>{t('训练证据', 'Training evidence')}</h2>
+        <h2>{summary ? t(`${summary.studentName}的练习记录`, `Practice log for ${summary.studentName}`)
+          : isLesson ? t('学生练习记录', 'Student practice log') : t('训练证据', 'Training evidence')}</h2>
         {evidence.loading ? <p aria-busy="true"><LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator></p> : evidence.error ? <MutationMessage message={evidence.error} error /> : !evidence.result?.items.length ? (
-          <p className="org-empty">{t('该学员尚未提交与此任务关联的训练证据。', 'This student has not submitted evidence linked to this assignment.')}</p>
+          <p className="org-empty">{isLesson ? t('这位学生还没有交过这份练习。', 'This student has not sent an attempt yet.')
+            : t('该学员尚未提交与此任务关联的训练证据。', 'This student has not submitted evidence linked to this assignment.')}</p>
+        ) : classroom ? (
+          <ClassReview items={evidence.result.items} key={page} total={evidence.result.total} summary={summary}
+            config={detail && 'speedTrack' in detail.templateVersion.toolConfig ? detail.templateVersion.toolConfig : undefined}
+            pagination={pagination} />
         ) : (
           <div className="org-list">
             {evidence.result.items.map((item) => (
@@ -102,7 +116,7 @@ function ReviewContent({ orgSlug, assignmentId, studentId, page, role }: {
             ))}
           </div>
         )}
-        {evidence.result && <TeachingPagination page={evidence.result.page} pageSize={evidence.result.pageSize} total={evidence.result.total} baseHref={`/org/${orgSlug}/training/assignments/${assignmentId}/students/${studentId}`} />}
+        {!classroom && pagination}
       </section>
 
       <section className="org-section">
@@ -123,6 +137,7 @@ function ReviewContent({ orgSlug, assignmentId, studentId, page, role }: {
             ))}
           </div>
         )}
+        {canReview && isLesson && <p className="org-help">{t('保存后，学生会在自己的任务页看到最新一条点评。', 'Once saved, your latest feedback appears on the student’s assignment page.')}</p>}
         {canReview && <ReviewForm orgSlug={orgSlug} assignmentId={assignmentId} studentId={studentId} onCreated={reviews.reload} />}
       </section>
     </>

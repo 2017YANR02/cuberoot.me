@@ -34,6 +34,16 @@
 :is(.teaching-rich-text, .org-rich-text) { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .training-daily-board .training-goals { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.training-daily-board[data-speed] { line-height: 1.6; margin-bottom: 2rem; }
+.training-daily-board[data-speed] .org-form-actions { flex-wrap: wrap; margin: .8rem 0; }
+.training-daily-board[data-speed] .org-form-actions .date-input { width: min(100%, 12rem); }
+.training-daily-board[data-speed] .org-help { margin: .3rem 0 .8rem; }
+.training-daily-board[data-speed] .org-primary-link { display: inline-flex; }
+.training-daily-board[data-speed] .org-table-wrap { margin-top: .7rem; }
+.training-daily-board[data-speed] .org-table { font-variant-numeric: tabular-nums; }
+.training-daily-board[data-speed] .org-table th { color: var(--muted-foreground); font-size: .87rem; font-weight: 550; }
+.training-daily-board[data-speed] .org-table td:last-child { font-weight: 650; }
+.training-daily-board[data-speed] .org-table a { color: var(--accent); }
 
 :is(.teaching-summary, .org-summary) {
   display: grid;

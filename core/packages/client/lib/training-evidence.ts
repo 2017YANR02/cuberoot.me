@@ -9,6 +9,7 @@ import {
   type TrainingEvidenceV1,
 } from '@cuberoot/shared/teaching';
 
+import { getOwnerKey } from './auth-store';
 import { authHeaders } from './admin-api';
 import { apiUrl } from './api-base';
 import { persistItem } from './safe-storage';
@@ -44,6 +45,8 @@ export interface TrainingEvidenceOutboxError {
 }
 
 export interface TrainingEvidenceOutboxItem {
+  /** Local scope only. Never send an account key as part of a student's evidence. */
+  ownerKey?: string;
   destination: TrainingEvidenceDestination;
   evidence: TrainingEvidenceV1;
   queuedAt: number;
@@ -71,6 +74,7 @@ export interface TrainingEvidenceFlushSummary {
 
 interface EnqueueOptions {
   now?: number;
+  ownerKey?: string;
 }
 
 interface FlushOptions {
@@ -225,7 +229,11 @@ function parseOutboxItem(value: unknown): TrainingEvidenceOutboxItem {
     throw new Error('invalid outbox retry metadata');
   }
   const lastError = parseOutboxError(value.lastError);
+  if (value.ownerKey !== undefined && (typeof value.ownerKey !== 'string' || !value.ownerKey)) {
+    throw new Error('invalid local account');
+  }
   return {
+    ...(value.ownerKey ? { ownerKey: value.ownerKey } : {}),
     destination,
     evidence,
     queuedAt: queuedAt as number,
@@ -306,7 +314,8 @@ export function enqueueTrainingEvidence(
   const storageKey = outboxStorageKey(destination, evidence);
   const existing = outbox.items.find((entry) => entry.storageKey === storageKey)?.item;
   if (existing) {
-    if (canonicalJson(existing.destination) !== canonicalJson(destination)
+    if (existing.ownerKey !== (options.ownerKey || undefined)
+        || canonicalJson(existing.destination) !== canonicalJson(destination)
         || canonicalJson(existing.evidence) !== canonicalJson(evidence)) {
       throw new TrainingEvidenceOutboxConflictError();
     }
@@ -315,6 +324,7 @@ export function enqueueTrainingEvidence(
   if (outbox.items.length >= TRAINING_EVIDENCE_OUTBOX_CAPACITY) return { status: 'full' };
 
   const item: TrainingEvidenceOutboxItem = {
+    ...(options.ownerKey ? { ownerKey: options.ownerKey } : {}),
     destination,
     evidence,
     queuedAt: now,
@@ -420,6 +430,20 @@ function summaryFromRead(read: ReadOutboxResult): TrainingEvidenceFlushSummary {
   };
 }
 
+type DeliveryListener = (item: TrainingEvidenceOutboxItem, outcome: 'sent' | 'failed') => void;
+const deliveryListeners = new Set<DeliveryListener>();
+export function subscribeTrainingDelivery(listener: DeliveryListener): () => void {
+  deliveryListeners.add(listener);
+  return () => { deliveryListeners.delete(listener); };
+}
+
+// An observer cannot turn a valid receipt into a retry or block the next item.
+function reportDelivery(item: TrainingEvidenceOutboxItem, outcome: 'sent' | 'failed') {
+  for (const listener of deliveryListeners) {
+    try { listener(item, outcome); } catch { /* Delivery has already finished. */ }
+  }
+}
+
 let activeFlush: Promise<TrainingEvidenceFlushSummary> | null = null;
 
 async function performFlush(options: FlushOptions): Promise<TrainingEvidenceFlushSummary> {
@@ -434,7 +458,8 @@ async function performFlush(options: FlushOptions): Promise<TrainingEvidenceFlus
     throw new Error('maxBatchSize must be a positive integer');
   }
   const due = read.items
-    .filter(({ item }) => item.state === 'pending' && item.nextAttemptAt <= now)
+    .filter(({ item }) => item.state === 'pending' && item.nextAttemptAt <= now
+      && (!item.ownerKey || item.ownerKey === getOwnerKey()))
     .slice(0, Math.min(requestedBatchSize, TRAINING_EVIDENCE_OUTBOX_CAPACITY));
   const headers = authHeaders();
   if (!hasAuthorization(headers)) {
@@ -444,6 +469,12 @@ async function performFlush(options: FlushOptions): Promise<TrainingEvidenceFlus
 
   const fetcher = options.fetch ?? sessionFetch;
   for (const { storageKey, item } of due) {
+    // A preceding network request may have taken long enough for a shared
+    // classroom device to have switched to the next student.
+    if (item.ownerKey && item.ownerKey !== getOwnerKey()) {
+      summary.deferred += 1;
+      continue;
+    }
     let response: Response | undefined;
     let error: TrainingEvidenceOutboxError;
     try {
@@ -458,6 +489,7 @@ async function performFlush(options: FlushOptions): Promise<TrainingEvidenceFlus
         removeStorageItem(storage, storageKey);
         summary.sent += 1;
         if (receipt.replayed) summary.replayed += 1;
+        reportDelivery(item, 'sent');
         continue;
       }
       error = await responseError(response);
@@ -481,6 +513,7 @@ async function performFlush(options: FlushOptions): Promise<TrainingEvidenceFlus
     } else {
       removeStorageItem(storage, storageKey);
       summary.permanentFailed += 1;
+      reportDelivery(item, 'failed');
     }
   }
   return summary;

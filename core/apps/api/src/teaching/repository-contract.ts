@@ -445,7 +445,7 @@ export interface TeachingSaasRepository {
   listTrainingTargetEvidence(
     actor: TeachingActor, slug: string, assignmentId: string, studentId: string,
     pagination: PageInput, requestId: string,
-  ): Promise<PageResult>;
+  ): Promise<PageResult & { speedSummary?: JsonObject }>;
   listTrainingTargetReviews(
     actor: TeachingActor, slug: string, assignmentId: string, studentId: string,
     pagination: PageInput, requestId: string,

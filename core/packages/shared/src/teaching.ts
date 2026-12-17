@@ -363,6 +363,82 @@ type TrainingEvidenceMetricKey = 'success' | 'resultMs';
 type TrainingGoalDefinition = Partial<
   Record<TrainingGoalMetricKey, readonly TrainingGoalOperator[]>
 >;
+/** A fixed classroom exercise is a specialised prediction, with the same assignment goals. */
+export const SPEED_TRACKS = ['cross', 'slot', 'recon', 'pairs', 'oll'] as const;
+export type SpeedTrack = typeof SPEED_TRACKS[number];
+
+/** Stable exercise IDs shared by links, teaching templates and the API.
+ * The lesson test checks them against the actual playable examples in sequence. */
+export const SPEED_QUESTION_IDS: Record<SpeedTrack, readonly string[]> = {
+  cross: ['down', 'side', 'sides', 'chain', 'return', 'home', 'space', 'blind'],
+  slot: ['zero', 'borrow-corner', 'borrow-edge', 'one-half', 'two-halves', 'three-half', 'block', 'double'],
+  recon: ['two-at-once', 'green', 'save-edge', 'split', 'offset', 'keyhole', 'influence', 'last-pair'],
+  pairs: [
+    ...[0, 1, 2, 3].flatMap(view => ['r-ui-r', 'fi-u-f', 'r-u-r', 'fi-ui-f'].map(id => `pair-${id}-${view}`)),
+    'adjacent', 'hide', 'far',
+  ],
+  oll: [21, 22, 23, 24, 25, 27, 26, 45, 33].map(id => 'oll-' + id),
+};
+
+export type SpeedAssignment = {
+  readonly schemaVersion: 1;
+  readonly speedTrack: SpeedTrack;
+  readonly speedMode?: 'plan' | 'turn';
+  readonly questionIds?: string[];
+};
+
+export function isSpeedTrack(value: unknown): value is SpeedTrack {
+  return SPEED_TRACKS.some((track) => track === value);
+}
+
+export type SpeedAttempt = {
+  speedTrack: SpeedTrack;
+  questionId: string;
+  hinted: boolean;
+  correct: boolean;
+  /** Stable answer index, independent of the order of the shuffled buttons. */
+  choice: number | null;
+  moves: string;
+  /** Foreground milliseconds at each on-screen input, omitted after edits. */
+  moveTimes?: number[];
+  /** Every input was made with the puzzle hidden. */
+  blind?: boolean;
+};
+
+/** Only these fields can appear in a teacher's review. Never return the raw client payload. */
+export function readSpeedAttempt(value: unknown): SpeedAttempt | null {
+  if (!isRecord(value)) return null;
+  const { speedTrack, questionId, hinted, correct, choice, moves, moveTimes, blind } = value;
+  if (!isSpeedTrack(speedTrack) || typeof questionId !== 'string'
+      || !SPEED_QUESTION_IDS[speedTrack].includes(questionId)
+      || typeof hinted !== 'boolean' || typeof correct !== 'boolean'
+      || typeof moves !== 'string') return null;
+  if (choice === null) {
+    if (moves.length > 255 || !/^[URFDLBr]2?'?( [URFDLBr]2?'?){0,59}$/.test(moves)
+        || (speedTrack !== 'oll' && moves.includes('r'))) return null;
+    if (moveTimes !== undefined && (!Array.isArray(moveTimes) || moveTimes.length !== moves.split(' ').length
+      || moveTimes.some((ms, index) => !Number.isInteger(ms) || ms < 0 || ms > 86_400_000
+        || (index > 0 && ms < moveTimes[index - 1])))) return null;
+    if (blind !== undefined && typeof blind !== 'boolean') return null;
+  } else if (typeof choice !== 'number' || !Number.isInteger(choice) || choice < 0 || choice > 2
+      || moves !== '' || correct !== (choice === 0) || moveTimes !== undefined || blind !== undefined) {
+    return null;
+  }
+  return { speedTrack, questionId, hinted, correct, choice, moves,
+    ...(Array.isArray(moveTimes) ? { moveTimes: [...moveTimes] } : {}), ...(blind ? { blind } : {}) };
+}
+
+/** A generic prediction task and a classroom task must never credit each other.
+ * Compare against the stored template, since the launch URL is editable. */
+export function acceptsSpeedAttempt(config: unknown, payload: unknown): boolean {
+  const attempt = readSpeedAttempt(payload);
+  if (!isRecord(config) || !('speedTrack' in config)) return !attempt;
+  if (!attempt || config.speedTrack !== attempt.speedTrack) return false;
+  if (config.speedMode && config.speedMode !== (attempt.choice === null ? 'turn' : 'plan')) return false;
+  return config.questionIds === undefined
+    || (Array.isArray(config.questionIds) && config.questionIds.includes(attempt.questionId));
+}
+
 interface TrainingActivityDefinition {
   metrics: readonly TrainingEvidenceMetricKey[];
   goals: TrainingGoalDefinition;
@@ -394,7 +470,7 @@ export const TRAINING_ACTIVITY_REGISTRY = {
         duration_ms: ['gte'],
         success_count: ['gte'],
       },
-      toolConfig: { schemaVersion: 1 },
+      toolConfig: { schemaVersion: 1 } as { readonly schemaVersion: 1 } | SpeedAssignment,
     },
   },
   'alg-trainer': {
@@ -584,7 +660,15 @@ export interface TeachingTrainingAssignment {
   updatedAt: string;
 }
 
+export type SpeedCoverage = {
+  tried: number;
+  retry: number;
+  next?: string;
+  nextMode?: 'plan' | 'turn';
+};
+
 interface TeachingTrainingAssignmentTargetBase {
+  speedCoverage?: SpeedCoverage;
   id: string;
   organizationId: string;
   assignmentId: string;
@@ -683,6 +767,7 @@ export interface TeachingTrainingEvidence {
   durationMs: number | null;
   resultMs: number | null;
   success: boolean | null;
+  speedAttempt?: SpeedAttempt;
   payloadVersion: number;
   createdAt: string;
 }
@@ -1263,6 +1348,8 @@ export interface TeachingLearnerWeeklyReport {
 }
 
 export interface TeachingSelfTrainingAssignment {
+  /** Only the latest feedback written for this student on a speed lesson. */
+  speedFeedback?: string;
   assignment: TeachingTrainingAssignment;
   target: Extract<TeachingTrainingAssignmentTarget, { targetKind: 'student' }>;
   template: Pick<TeachingTrainingTemplate, 'id' | 'name'>;
@@ -1429,6 +1516,20 @@ export function parseTrainingToolConfigForActivity(
   if (!definition) {
     throw new TrainingEvidenceValidationError(`activity is not registered for ${source}`);
   }
+  if (source === 'predict' && activity === 'prediction' && isRecord(value)
+      && value.schemaVersion === 1 && isSpeedTrack(value.speedTrack)) {
+    const { speedTrack, speedMode, questionIds } = value;
+    const ids = SPEED_QUESTION_IDS[speedTrack];
+    if (Object.keys(value).some(k => !['schemaVersion', 'speedTrack', 'speedMode', 'questionIds'].includes(k))
+        || (speedMode !== undefined && speedMode !== 'plan' && speedMode !== 'turn')
+        || (questionIds !== undefined && (!Array.isArray(questionIds) || !questionIds.length
+          || questionIds.length > ids.length || new Set(questionIds).size !== questionIds.length
+          || questionIds.some(id => typeof id !== 'string' || !ids.includes(id))))) {
+      throw new TrainingEvidenceValidationError('invalid classroom assignment');
+    }
+    return { schemaVersion: 1, speedTrack, ...(speedMode ? { speedMode } : {}),
+      ...(questionIds ? { questionIds: ids.filter(id => questionIds.includes(id)) } : {}) };
+  }
   if (!isRecord(value)
       || Object.keys(value).length !== 1
       || value.schemaVersion !== definition.toolConfig.schemaVersion) {
@@ -1513,6 +1614,16 @@ export function parseTrainingEvidenceV1(value: unknown): TrainingEvidenceV1 {
 
   const metrics = requireEvidenceRecord(value, 'metrics');
   validateEvidenceMetricRegistry(source, activity, metrics);
+  let payload = value.payload === undefined ? undefined : requireEvidenceRecord(value, 'payload');
+  if (payload && 'speedTrack' in payload) {
+    const attempt = readSpeedAttempt(payload);
+    if (source !== 'predict' || activity !== 'prediction' || !attempt
+        || (attempt.moveTimes && (typeof value.durationMs !== 'number' || attempt.moveTimes[attempt.moveTimes.length - 1] > value.durationMs))
+        || metrics.success !== (attempt.correct && !attempt.hinted)) {
+      throw new TrainingEvidenceValidationError('invalid classroom attempt');
+    }
+    payload = attempt;
+  }
 
   return {
     schemaVersion: 1,
@@ -1523,7 +1634,7 @@ export function parseTrainingEvidenceV1(value: unknown): TrainingEvidenceV1 {
     durationMs: value.durationMs as number | null | undefined,
     metrics,
     payloadVersion: value.payloadVersion as number,
-    payload: value.payload === undefined ? undefined : requireEvidenceRecord(value, 'payload'),
+    payload,
     assignmentIds: requireAssignmentIds(value.assignmentIds),
   } as TrainingEvidenceV1;
 }

@@ -66,7 +66,7 @@ function TrainingContent({ orgSlug, page, role }: { orgSlug: string; page: numbe
   return (
     <>
       <OrgSectionTitle>{t('训练任务', 'Training assignments')}</OrgSectionTitle>
-      <p className="org-lead">{t('训练工具继续使用主站已有的计时器、预判训练和公式训练；这里仅安排任务、查看证据和批改。', 'Existing main-site timer, prediction, and algorithm tools remain canonical. This workspace only assigns work, reviews evidence, and gives feedback.')}</p>
+      <p className="org-lead">{t('从训练模板选择魔方提速课、计时器、预判训练或公式训练。发布任务后，在学员记录里看进度、写点评。', 'Choose Speedcubing Class, the timer, prediction or algorithm training in a template. Publish an assignment to track student progress and give feedback.')}</p>
       {assignments.loading ? <p aria-busy="true"><LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator></p> : assignments.error ? <MutationMessage message={assignments.error} error /> : !assignments.result?.items.length ? (
         <p className="org-empty">{t('还没有可见训练任务。', 'No training assignments are visible yet.')}</p>
       ) : (

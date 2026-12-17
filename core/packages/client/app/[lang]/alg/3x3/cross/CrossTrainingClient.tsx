@@ -1,6 +1,7 @@
 'use client';
 
 import PageHeading from '@/components/PageHeading';
+import AppLink from '@/components/AppLink';
 import TrainingStatsPanel, { TrainingSelfCheck } from '@/components/TrainingStatsPanel';
 import { useTrainingStats } from '@/hooks/useTrainingStats';
 
@@ -382,7 +383,7 @@ export default function CrossTrainingClient() {
         en: `${colorName(gripColors.top)} top, ${colorName(gripColors.front)} front`,
       });
   const isVirtualSmart = mode === 'smart' && smartMode === 'virtual';
-  const needsFullySolved = !isSingleColor || (mode === 'smart' && smartMode === 'physical');
+  const needsFullySolved = stage !== 'cross' || !isSingleColor || (mode === 'smart' && smartMode === 'physical');
   const preparationNote = isVirtualSmart
     ? tr({
         zh: `以${gripSummary}拿好魔方，直接还原屏幕状态。`,
@@ -390,12 +391,12 @@ export default function CrossTrainingClient() {
       })
     : needsFullySolved
       ? tr({
-          zh: `打乱前请完整还原魔方；以${gripSummary}拿好魔方后执行打乱。`,
+          zh: `打乱前请完整还原魔方。以${gripSummary}拿好魔方后执行打乱。`,
           en: `Fully solve the cube first. Hold it ${gripSummary}, then apply the scramble.`,
         })
       : tr({
-          zh: `打乱前只需还原所选底色；以${gripSummary}拿好魔方后执行打乱。`,
-          en: `Only the selected base needs to be solved first. Hold the cube ${gripSummary}, then apply the scramble.`,
+          zh: `打乱前先做好所选底色的十字，四条棱的侧色都要对齐中心。以${gripSummary}拿好魔方后执行打乱。`,
+          en: `Solve the selected cross first, matching all four side centres. Hold the cube ${gripSummary}, then apply the scramble.`,
         });
 
   return (
@@ -403,6 +404,9 @@ export default function CrossTrainingClient() {
       <div className="cross-training-main">
         <div className="stage-training-head">
           <PageHeading backHref="/alg/3x3">{tr({ zh: '阶段最优训练', en: 'Optimal stage training' })}</PageHeading>
+          <AppLink href={stage === 'cross' ? '/speed-training' : '/speed-training?track=slot'}>
+            {tr({ zh: '学怎么想', en: 'Learn to plan' })}
+          </AppLink>
         </div>
 
         <div className="stage-training-controls" data-no-timer>

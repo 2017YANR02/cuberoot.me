@@ -8,7 +8,7 @@ import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { getSessionToken, nextQuery, useAuthUser } from '@/lib/auth-store';
 import { listSelfTeachingTrainingAssignments } from '@/lib/teaching-saas-api';
-import { formatTrainingGoal, trainingSourceLabel, trainingToolHref } from '@/lib/teaching-training';
+import { formatTrainingGoal, speedCoverageLabel, trainingSourceLabel, trainingToolHref } from '@/lib/teaching-training';
 import { entityStatusLabel, MutationMessage, TeachingPagination, useTeachingPage } from '@/components/teaching/TeachingUi';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
@@ -42,15 +42,32 @@ export default function LearnerTrainingPage() {
             <section className="org-row" key={item.assignment.id}>
               <div className="org-row-main">
                 <div className="org-row-title">{item.assignment.title}</div>
-                <div className="org-row-meta">{item.template.name} / {trainingSourceLabel(item.templateVersion.source, language)} / {entityStatusLabel(item.target.latestReviewStatus ?? 'pending', t)}</div>
+                <div className="org-row-meta">{item.template.name} / {trainingSourceLabel(item.templateVersion.source, language, item.templateVersion.toolConfig)} / {!item.target.latestReviewStatus && 'speedTrack' in item.templateVersion.toolConfig
+                  ? Number(item.target.evidenceCount) > 0 ? t('等待老师点评', 'Awaiting feedback') : t('还没开始', 'Not started')
+                  : entityStatusLabel(item.target.latestReviewStatus ?? 'pending', t)}</div>
                 <p>{item.assignment.instructions}</p>
-                {!!item.goals.length && <div className="org-compact-list">{item.goals.map((goal) => <span key={goal.id}>{formatTrainingGoal(goal, language)}</span>)}</div>}
-                <p className="org-help">{t(`已回传 ${item.target.evidenceCount} 条证据`, `${item.target.evidenceCount} evidence records submitted`)}</p>
+                {item.target.speedCoverage && 'speedTrack' in item.templateVersion.toolConfig && <p>
+                  {speedCoverageLabel(item.target.speedCoverage, item.templateVersion.toolConfig, language)}
+                </p>}
+                {item.speedFeedback && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                  <strong>{t('老师点评', 'Teacher feedback')}</strong>　{item.speedFeedback}
+                </p>}
+                {!!item.goals.length && <div className="org-compact-list">{item.goals.map((goal) => <span key={goal.id}>{formatTrainingGoal(goal, language, item.templateVersion.toolConfig)}</span>)}</div>}
+                <p className="org-help">{'speedTrack' in item.templateVersion.toolConfig
+                  ? item.assignment.scheduleKind === 'daily'
+                    ? t(`累计练习 ${item.target.evidenceCount} 次，每天目标 ${item.assignment.expectedCount} 次`,
+                      `${item.target.evidenceCount} attempts in total, daily target ${item.assignment.expectedCount}`)
+                    : t(`已交 ${item.target.evidenceCount} 次练习，目标 ${item.assignment.expectedCount} 次`, `${item.target.evidenceCount} attempts sent, target ${item.assignment.expectedCount}`)
+                  : t(`已回传 ${item.target.evidenceCount} 条证据`, `${item.target.evidenceCount} evidence records submitted`)}</p>
               </div>
               {(item.assignment.scheduleKind === 'daily' || item.assignment.status === 'published') && (
                 <div className="org-row-action">
                   {item.assignment.scheduleKind === 'daily' && <button type="button" className="org-secondary-button" onClick={() => void setAssignmentId(item.assignment.id)}>{t('每日打卡与排名', 'Daily check-in and ranking')}</button>}
-                  {item.assignment.status === 'published' && <AppLink className="org-primary-link" href={trainingToolHref(item.templateVersion.source, params.orgSlug, item.assignment.id)} prefetch={false}>{t('开始训练', 'Start training')}</AppLink>}
+                  {item.assignment.status === 'published' && <AppLink className="org-primary-link" href={trainingToolHref(item.templateVersion.source, params.orgSlug, item.assignment.id, item.templateVersion.toolConfig, item.target.speedCoverage)} prefetch={false}>
+                    {item.target.speedCoverage && Number(item.target.evidenceCount) > 0
+                      ? item.target.speedCoverage.next ? t('接着练', 'Continue') : t('再练一轮', 'Practise again')
+                      : t('开始训练', 'Start training')}
+                  </AppLink>}
                 </div>
               )}
             </section>

@@ -9,6 +9,7 @@
  */
 
 import { faceletToCubie, type CubieCube } from '@/lib/cube-facelet';
+import { solvedCorner, solvedEdge } from '@cuberoot/shared/cross-progress';
 import { CUBE_COLOR_LETTER_FOR_FACE, type CubeColorLetter } from '@/lib/cube-colors';
 import { orientedFaceColors } from '@/lib/cube-orientation';
 import { orientationXform } from '@/app/[lang]/sim/engine/nxn/stickering';
@@ -340,9 +341,6 @@ export function stageTrainingMasks(
     combo: combo.map((slot) => STAGE_SLOT_LABELS[slot]).join(' '),
   }, stage)));
 }
-
-const solvedEdge = (cube: CubieCube, edge: number) => cube.ep[edge] === edge && cube.eo[edge] === 0;
-const solvedCorner = (cube: CubieCube, corner: number) => cube.cp[corner] === corner && cube.co[corner] === 0;
 
 function frameSolved(cube: CubieCube, solverFace: number, config: StageTrainingConfig): boolean {
   const physicalFace = SOLVER_FACE_TO_PHYSICAL[solverFace];

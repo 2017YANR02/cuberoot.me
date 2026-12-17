@@ -38,9 +38,9 @@ export function teachingErrorMessage(error: unknown, t: ReturnType<typeof useT>)
   return t('请求失败，请稍后重试。', 'Request failed. Please try again.');
 }
 
-export function useTeachingPage<T>(loader: () => Promise<TeachingPage<T>>) {
+export function useTeachingPage<P extends TeachingPage<unknown>>(loader: () => Promise<P>) {
   const t = useT();
-  const [result, setResult] = useState<TeachingPage<T> | null>(null);
+  const [result, setResult] = useState<P | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadToken, setReloadToken] = useState(0);

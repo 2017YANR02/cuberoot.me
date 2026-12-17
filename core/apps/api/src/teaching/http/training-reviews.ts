@@ -18,7 +18,8 @@ export function registerTrainingReviewsRoutes({ routes, repository, withActor }:
       actor, c.req.param('orgSlug'), uuidParam(c.req.param('assignmentId'), 'assignmentId'),
       uuidParam(c.req.param('studentId'), 'studentId'), trainingPaginationOf(c), requestId,
     );
-    return c.json({ evidence: page.items, total: page.total, page: page.page, pageSize: page.pageSize });
+    return c.json({ evidence: page.items, total: page.total, page: page.page, pageSize: page.pageSize,
+      ...(page.speedSummary ? { speedSummary: page.speedSummary } : {}) });
   }));
 
   routes.get('/teaching/organizations/:orgSlug/training/assignments/:assignmentId/targets/:studentId/reviews', (c) => withActor(c, async (actor, requestId) => {

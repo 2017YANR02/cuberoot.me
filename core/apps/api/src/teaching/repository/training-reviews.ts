@@ -1,3 +1,5 @@
+import { isSpeedTrack } from '@cuberoot/shared/teaching';
+import { speedCoverage } from '../training/speed-coverage.js';
 import { sql } from '../../db/connection.js';
 import { withDeniedAccessAudit } from '../access/audit.js';
 import { accessForWrite, requirePermission, requireWritable } from '../access/organization.js';
@@ -18,14 +20,21 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
         const access = await accessForWrite(tx, actor.userId, slug);
         requirePermission(access, 'training:assignment:read');
         const assignments = await tx`
-          SELECT * FROM training_assignments
-          WHERE organization_id = ${access.id} AND id = ${assignmentId}`;
+          SELECT a.*, v.tool_config->>'speedTrack' AS speed_track FROM training_assignments a
+          JOIN training_template_versions v ON v.organization_id = a.organization_id AND v.id = a.template_version_id
+          WHERE a.organization_id = ${access.id} AND a.id = ${assignmentId}`;
         if (!assignments.length) {
           await trainingResourceMissing(tx, 'training_assignments', assignmentId, 'Training assignment not found');
         }
         await assertTrainingAssignmentScope(
           tx, access, actor, assignments[0] as Record<string, unknown>, 'read',
         );
+        const renderTargets = async (rows: Record<string, unknown>[]) => {
+          const ids = isSpeedTrack(assignments[0].speed_track)
+            ? rows.filter(row => row.target_kind === 'student' && Number(row.evidence_count)).map(row => String(row.id)) : [];
+          const coverage = await speedCoverage(tx, access.id, ids);
+          return rows.map(row => trainingTargetToJson({ ...row, speed_coverage: coverage.get(String(row.id)) }));
+        };
         const kind = filter.targetKind;
         if (hasOrganizationTrainingScope(access.role)) {
           const totals = await tx`
@@ -39,7 +48,7 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
             ORDER BY target.target_kind, COALESCE(target.group_name_snapshot, target.student_display_name_snapshot), target.id
             LIMIT ${pagination.pageSize} OFFSET ${pagination.offset}`;
           return {
-            items: rows.map(trainingTargetToJson), total: Number(totals[0]?.total ?? 0),
+            items: await renderTargets(rows), total: Number(totals[0]?.total ?? 0),
             page: pagination.page, pageSize: pagination.pageSize,
           };
         }
@@ -148,7 +157,7 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
           ORDER BY target.target_kind, COALESCE(target.group_name_snapshot, target.student_display_name_snapshot), target.id
           LIMIT ${pagination.pageSize} OFFSET ${pagination.offset}`;
         return {
-          items: rows.map(trainingTargetToJson), total: Number(totals[0]?.total ?? 0),
+          items: await renderTargets(rows), total: Number(totals[0]?.total ?? 0),
           page: pagination.page, pageSize: pagination.pageSize,
         };
       }) as PageResult;
@@ -168,15 +177,33 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
         }
         await assertTrainingAssignmentScope(tx, access, actor, assignments[0] as Record<string, unknown>, 'read');
         const targets = await tx`
-          SELECT 1 FROM training_assignment_targets
-          WHERE organization_id = ${access.id} AND assignment_id = ${assignmentId}
-            AND target_kind = 'student' AND student_id = ${studentId}`;
+          SELECT target.student_display_name_snapshot, version.tool_config->>'speedTrack' AS speed_track
+          FROM training_assignment_targets target
+          JOIN training_template_versions version
+            ON version.organization_id = target.organization_id AND version.id = ${assignments[0].template_version_id}
+          WHERE target.organization_id = ${access.id} AND target.assignment_id = ${assignmentId}
+            AND target.target_kind = 'student' AND target.student_id = ${studentId}`;
         if (!targets.length) throw new TeachingApiException('RESOURCE_NOT_FOUND', 404, 'Training assignment target not found');
         if (!hasOrganizationTrainingScope(access.role)
             && !await actorHasActiveStudentScope(tx, access.id, actor.userId, studentId)) {
           throw new ConcealedTeachingPermissionDeniedException('Training assignment target not found');
         }
-        const totals = await tx`
+        // The log is paged. Take only the latest attempt per question and
+        // practice mode across the assignment (at most two per exercise).
+        const track = targets[0].speed_track;
+        const latest = isSpeedTrack(track) ? await tx`
+          SELECT DISTINCT ON (e.payload->>'questionId', (e.payload->>'choice' IS NULL))
+            e.*, COUNT(*) OVER () AS total,
+            COUNT(*) FILTER (WHERE e.success) OVER () AS independent,
+            COUNT(*) FILTER (WHERE e.payload->>'hinted' = 'true') OVER () AS hints,
+            COUNT(*) FILTER (WHERE e.success AND e.payload->>'blind' = 'true') OVER () AS blind
+          FROM training_evidence_assignments link
+          JOIN training_evidence e ON e.organization_id = link.organization_id
+            AND e.student_id = link.student_id AND e.id = link.evidence_id
+          WHERE link.organization_id = ${access.id} AND link.assignment_id = ${assignmentId}
+            AND link.student_id = ${studentId} AND e.payload->>'speedTrack' = ${track}
+          ORDER BY e.payload->>'questionId', (e.payload->>'choice' IS NULL), e.occurred_at DESC, e.id DESC` : null;
+        const totals = latest ?? await tx<{ total: number }[]>`
           SELECT COUNT(*)::int AS total
           FROM training_evidence_assignments link
           WHERE link.organization_id = ${access.id} AND link.assignment_id = ${assignmentId}
@@ -195,6 +222,13 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
           throw new ConcealedTeachingPermissionDeniedException('Training assignment target not found');
         }
         return {
+          ...(latest ? { speedSummary: {
+            studentName: String(targets[0].student_display_name_snapshot),
+            independent: Number(latest[0]?.independent ?? 0),
+            hints: Number(latest[0]?.hints ?? 0),
+            blind: Number(latest[0]?.blind ?? 0),
+            latest: latest.map(trainingEvidenceToJson),
+          } } : {}),
           items: rows.map(trainingEvidenceToJson), total: Number(totals[0]?.total ?? 0),
           page: pagination.page, pageSize: pagination.pageSize,
         };

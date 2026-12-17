@@ -1,4 +1,5 @@
 import { persistItem } from './safe-storage';
+import type { SpeedAttempt } from '@cuberoot/shared/teaching';
 
 // Keep the existing Cross storage and group names: old totals remain authoritative.
 export const TRAINING_STATS_KEY = 'cuberoot-timer.stage-training.stats.v1';
@@ -7,6 +8,7 @@ export interface TrainingAttempt {
   at: number;
   correct: boolean | null;
   durationMs?: number;
+  speedAttempt?: SpeedAttempt;
 }
 export interface TrainingStats {
   total: number;

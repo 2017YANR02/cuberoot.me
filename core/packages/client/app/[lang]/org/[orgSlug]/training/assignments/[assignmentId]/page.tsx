@@ -22,7 +22,7 @@ import {
   publishTeachingTrainingAssignment,
   type TeachingStudent,
 } from '@/lib/teaching-saas-api';
-import { formatTrainingGoal, trainingSourceLabel } from '@/lib/teaching-training';
+import { formatTrainingGoal, speedCoverageLabel, trainingSourceLabel } from '@/lib/teaching-training';
 import TrainingAssignmentForm from '../../../../_components/TrainingAssignmentForm';
 import OrgWorkspace from '../../../../_components/OrgWorkspace';
 import { entityStatusLabel, MutationMessage, TeachingPagination, teachingErrorMessage, useOperationKey, useTeachingPage } from '../../../../_components/OrgUi';
@@ -130,6 +130,7 @@ function AssignmentContent({ orgSlug, assignmentId, page, role, language }: {
   if (!detail) return <p aria-busy="true"><LoadingIndicator>{t('正在加载训练任务…', 'Loading training assignment…')}</LoadingIndicator></p>;
 
   const assignment = detail.assignment;
+  const lesson = 'speedTrack' in detail.templateVersion.toolConfig ? detail.templateVersion.toolConfig : null;
   const initialGroupIds = draftTargets.flatMap((target) => target.targetKind === 'group' ? [target.groupId] : []);
   const initialStudentIds = draftTargets.flatMap((target) => target.targetKind === 'student' && target.sourceGroupId === null ? [target.studentId] : []);
 
@@ -139,14 +140,15 @@ function AssignmentContent({ orgSlug, assignmentId, page, role, language }: {
       <div className="org-heading-row"><h2>{assignment.title}</h2><span className="org-status">{entityStatusLabel(assignment.status, t)}</span></div>
       <p className="org-lead">{assignment.instructions}</p>
       <dl className="org-summary">
-        <div><dt>{t('主站工具', 'Main-site tool')}</dt><dd>{trainingSourceLabel(detail.templateVersion.source, language)}</dd></div>
+        <div><dt>{t('主站工具', 'Main-site tool')}</dt><dd>{trainingSourceLabel(detail.templateVersion.source, language, detail.templateVersion.toolConfig)}</dd></div>
         <div><dt>{t('开始', 'Starts')}</dt><dd>{new Date(assignment.startsAt).toLocaleString()}</dd></div>
         <div><dt>{t('结束', 'Ends')}</dt><dd>{assignment.endsAt ? new Date(assignment.endsAt).toLocaleString() : t('不限制', 'No limit')}</dd></div>
-        <div><dt>{t('期望次数', 'Expected count')}</dt><dd>{assignment.expectedCount}</dd></div>
+        <div><dt>{assignment.scheduleKind === 'daily' && 'speedTrack' in detail.templateVersion.toolConfig
+          ? t('每天目标', 'Daily goal') : t('期望次数', 'Expected count')}</dt><dd>{assignment.expectedCount}</dd></div>
       </dl>
       {detail.goals.length > 0 && (
         <div className="org-compact-list">
-          {detail.goals.map((goal) => <span key={goal.id}>{formatTrainingGoal(goal, language)}</span>)}
+          {detail.goals.map((goal) => <span key={goal.id}>{formatTrainingGoal(goal, language, detail.templateVersion.toolConfig)}</span>)}
         </div>
       )}
 
@@ -184,7 +186,7 @@ function AssignmentContent({ orgSlug, assignmentId, page, role, language }: {
       {assignment.status !== 'draft' && assignment.scheduleKind === 'daily' && <TrainingDailyBoard orgSlug={orgSlug} assignmentId={assignmentId} />}
 
       <section className="org-section">
-        <h2>{t('任务目标', 'Assignment targets')}</h2>
+        <h2>{lesson ? t('练习进度', 'Practice progress') : t('任务目标', 'Assignment targets')}</h2>
         {targets.loading ? <p aria-busy="true"><LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator></p> : targets.error ? <MutationMessage message={targets.error} error /> : !targets.result?.items.length ? (
           <p className="org-empty">{t('草稿还没有目标；发布后会展开班级中的有效学员。', 'The draft has no targets. Publishing expands active students in selected classes.')}</p>
         ) : (
@@ -198,7 +200,10 @@ function AssignmentContent({ orgSlug, assignmentId, page, role, language }: {
               >
                 <div className="org-row-main">
                   <div className="org-row-title">{target.studentDisplayNameSnapshot}</div>
-                  <div className="org-row-meta">{t(`证据 ${target.evidenceCount} 条，批改 ${target.latestReviewRevision} 次`, `${target.evidenceCount} evidence items, ${target.latestReviewRevision} reviews`)}</div>
+                  {lesson && target.speedCoverage && <p>{speedCoverageLabel(target.speedCoverage, lesson, language)}</p>}
+                  <div className="org-row-meta">{lesson
+                    ? t(`提交 ${target.evidenceCount} 次，批改 ${target.latestReviewRevision} 次`, `${target.evidenceCount} attempts, ${target.latestReviewRevision} reviews`)
+                    : t(`证据 ${target.evidenceCount} 条，批改 ${target.latestReviewRevision} 次`, `${target.evidenceCount} evidence items, ${target.latestReviewRevision} reviews`)}</div>
                 </div>
                 {target.latestReviewStatus && <span className="org-status">{entityStatusLabel(target.latestReviewStatus, t)}</span>}
               </AppLink>

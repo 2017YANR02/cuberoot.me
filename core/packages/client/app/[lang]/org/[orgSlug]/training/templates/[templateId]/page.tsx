@@ -1,10 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
 import {
   TRAINING_EVIDENCE_SOURCES,
   TRAINING_SOURCE_ACTIVITIES,
+  SPEED_TRACKS,
+  SPEED_QUESTION_IDS,
+  type SpeedTrack,
+  isSpeedTrack,
   hasTeachingPermission,
   type TeachingOrganizationRole,
   type TeachingTrainingTemplate,
@@ -20,6 +25,7 @@ import {
   listTeachingTrainingTemplateVersions,
 } from '@/lib/teaching-saas-api';
 import { trainingSourceLabel } from '@/lib/teaching-training';
+import { TRACKS } from '@/lib/speed-training/tracks';
 import OrgWorkspace from '../../../../_components/OrgWorkspace';
 import { entityStatusLabel, MutationMessage, teachingErrorMessage, useOperationKey, useTeachingPage } from '../../../../_components/OrgUi';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
@@ -74,7 +80,7 @@ function TemplateContent({ orgSlug, templateId, role, language }: { orgSlug: str
               <div className="org-row" key={version.id}>
                 <div className="org-row-main">
                   <div className="org-row-title">v{version.versionNumber} {version.title}</div>
-                  <div className="org-row-meta">{trainingSourceLabel(version.source, language)} / {version.activity} / {new Date(version.publishedAt).toLocaleString()}</div>
+                  <div className="org-row-meta">{trainingSourceLabel(version.source, language, version.toolConfig)}{!('speedTrack' in version.toolConfig) && ` / ${version.activity}`} / {new Date(version.publishedAt).toLocaleString()}</div>
                   <p>{version.instructions}</p>
                 </div>
               </div>
@@ -94,10 +100,16 @@ function TemplateContent({ orgSlug, templateId, role, language }: { orgSlug: str
   );
 }
 
+const QuestionPicker = dynamic(() => import('@/app/[lang]/speed-training/QuestionPicker'));
+
 function CreateVersionForm({ orgSlug, templateId, language, onCreated }: { orgSlug: string; templateId: string; language: 'zh' | 'en'; onCreated: () => void }) {
   const t = useT();
   const operationKey = useOperationKey();
-  const [source, setSource] = useState<TrainingEvidenceSource>('timer');
+  const [tool, setTool] = useState<TrainingEvidenceSource | 'classroom'>('timer');
+  const [track, setTrack] = useState<SpeedTrack>('cross');
+  const [selected, setSelected] = useState<readonly string[]>(SPEED_QUESTION_IDS.cross);
+  const all = SPEED_QUESTION_IDS[track];
+  const source = tool === 'classroom' ? 'predict' : tool;
   const activities = useMemo(() => TRAINING_SOURCE_ACTIVITIES[source] as readonly TrainingEvidenceActivity[], [source]);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
@@ -109,8 +121,15 @@ function CreateVersionForm({ orgSlug, templateId, language, onCreated }: { orgSl
     const data = new FormData(form);
     const title = String(data.get('title') ?? '').trim();
     const instructions = String(data.get('instructions') ?? '').trim();
-    const activity = String(data.get('activity') ?? '') as TrainingEvidenceActivity;
-    if (!title || !instructions || !activities.includes(activity)) {
+    const activity = tool === 'classroom' ? 'prediction' : String(data.get('activity') ?? '') as TrainingEvidenceActivity;
+    const speedTrack = data.get('speedTrack');
+    const mode = data.get('speedMode');
+    const speedMode = mode === 'turn' || mode === 'plan' ? mode : undefined;
+    if (tool === 'classroom' && !selected.length) {
+      setError(t('请至少选一道题。', 'Choose at least one question.'));
+      return;
+    }
+    if (!title || !instructions || !activities.includes(activity) || (tool === 'classroom' && !isSpeedTrack(speedTrack))) {
       setError(t('请完整填写版本信息。', 'Complete the version details.'));
       return;
     }
@@ -121,7 +140,10 @@ function CreateVersionForm({ orgSlug, templateId, language, onCreated }: { orgSl
         instructions,
         source,
         activity,
-        toolConfig: { schemaVersion: 1 },
+        toolConfig: tool === 'classroom' && isSpeedTrack(speedTrack) ? {
+          schemaVersion: 1, speedTrack, ...(speedMode ? { speedMode } : {}),
+          ...(selected.length === all.length ? {} : { questionIds: all.filter(id => selected.includes(id)) }),
+        } : { schemaVersion: 1 },
       }, operationKey.get());
       form.reset(); operationKey.reset(); onCreated(); setMessage(t('新版本已发布。', 'New version published.'));
     } catch (reason) {
@@ -136,15 +158,39 @@ function CreateVersionForm({ orgSlug, templateId, language, onCreated }: { orgSl
       <fieldset disabled={submitting}>
         <label>{t('版本标题', 'Version title')}<input autoComplete="off" className="org-form-control" name="title" required maxLength={160} /></label>
         <label>{t('主站工具', 'Main-site tool')}
-          <select className="org-form-control" name="source" value={source} onChange={(event) => { setSource(event.target.value as TrainingEvidenceSource); operationKey.reset(); }}>
+          <select className="org-form-control" name="source" value={tool} onChange={(event) => { setTool(event.target.value as typeof tool); operationKey.reset(); }}>
             {TRAINING_EVIDENCE_SOURCES.map((item) => <option value={item} key={item}>{trainingSourceLabel(item, language)}</option>)}
+            <option value="classroom">{t('魔方提速课', 'Speedcubing class')}</option>
           </select>
         </label>
-        <label>{t('训练活动', 'Activity')}
+        {tool === 'classroom' ? <>
+          <label>{t('练习主题', 'Practice topic')}
+            <select className="org-form-control" name="speedTrack" value={track} onChange={event => {
+              const next = event.target.value;
+              if (isSpeedTrack(next)) { setTrack(next); setSelected(SPEED_QUESTION_IDS[next]); }
+            }}>
+              {SPEED_TRACKS.map(item => <option value={item} key={item}>{TRACKS[item].title[language]}</option>)}
+            </select>
+          </label>
+          <label>{t('练习方式', 'Practice mode')}
+            <select className="org-form-control" name="speedMode" defaultValue="">
+              <option value="">{t('学生自选', 'Student choice')}</option>
+              <option value="plan">{t('看图选', 'Choose')}</option>
+              <option value="turn">{t('自己拧', 'Turn')}</option>
+            </select>
+          </label>
+          <div className="org-field-wide">
+            <QuestionPicker track={track} selected={selected} onChange={ids => {
+              setSelected(ids); operationKey.reset(); setMessage(''); setError('');
+            }} />
+          </div>
+        </> : <label>{t('训练活动', 'Activity')}
           <select className="org-form-control" name="activity" key={source}>{activities.map((activity) => <option value={activity} key={activity}>{activity}</option>)}</select>
-        </label>
+        </label>}
         <label className="org-field-wide">{t('训练说明', 'Instructions')}<textarea autoComplete="off" className="org-form-control org-form-textarea" name="instructions" required maxLength={8_000} /></label>
-        <p className="org-help org-field-wide">{t('这里仅保存教学说明和主站工具类型，不复制计时器或训练器。', 'This stores teaching instructions and the canonical tool type; it does not duplicate a timer or trainer.')}</p>
+        <p className="org-help org-field-wide">{tool === 'classroom'
+          ? t('不用提示独立做对才算成功。打开学员记录可查看题目、答案和提示使用情况。', 'Only correct attempts without a hint count as successes. Review each question, response and hint in the student record.')
+          : t('在主站工具中完成练习，记录会关联到这项任务。', 'Attempts from the linked practice tool are attached to this assignment.')}</p>
         <div className="org-form-actions"><button className="org-form-button" type="submit">{submitting ? t('发布中…', 'Publishing…') : t('发布版本', 'Publish version')}</button></div>
       </fieldset>
       <MutationMessage message={error || message} error={!!error} />

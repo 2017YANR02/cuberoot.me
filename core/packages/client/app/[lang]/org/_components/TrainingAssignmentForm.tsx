@@ -1,12 +1,15 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import type {
   TeachingGroup,
   TeachingTrainingAssignmentDetail,
   TeachingTrainingAssignmentGoalInput,
   TeachingTrainingTemplateVersion,
 } from '@cuberoot/shared/teaching';
+import { SPEED_QUESTION_IDS } from '@cuberoot/shared/teaching';
+import { useLang } from '@/i18n/tr';
+import { trainingSourceLabel } from '@/lib/teaching-training';
 import { useT } from '@/hooks/useT';
 import {
   createTeachingTrainingAssignment,
@@ -52,10 +55,15 @@ export default function TrainingAssignmentForm({
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const selectedVersion = useMemo(
-    () => versions.find((version) => version.id === initial?.assignment.templateVersionId) ?? versions[0],
-    [initial, versions],
-  );
+  const language = useLang();
+  const [versionId, setVersionId] = useState<string>();
+  // Only fill untouched fields. Switching versions should not erase the
+  // teacher's changes or rewrite a previously saved draft.
+  const [edits, setEdits] = useState<{ title?: string; instructions?: string; expectedCount?: string }>({});
+  const selectedVersion = versions.find(v => v.id === (versionId ?? initial?.assignment.templateVersionId)) ?? versions[0];
+  const config = selectedVersion?.toolConfig;
+  const classroom = config && 'speedTrack' in config ? config : null;
+  const count = classroom ? classroom.questionIds?.length ?? SPEED_QUESTION_IDS[classroom.speedTrack].length : 5;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -115,7 +123,11 @@ export default function TrainingAssignmentForm({
       operationKey.reset();
       setMessage(initial ? t('草稿已更新。', 'Draft updated.') : t('训练任务已创建。', 'Training assignment created.'));
       onSaved?.(detail);
-      if (!initial) form.reset();
+      if (!initial) {
+        form.reset();
+        setEdits({});
+        setVersionId(undefined);
+      }
     } catch (reason) {
       setError(teachingErrorMessage(reason, t));
     } finally {
@@ -129,19 +141,29 @@ export default function TrainingAssignmentForm({
     <form className="org-form" onSubmit={submit} onChange={() => { operationKey.reset(); setMessage(''); }}>
       <fieldset disabled={submitting || versions.length === 0}>
         <label>{t('模板版本', 'Template version')}
-          <select className="org-form-control" name="templateVersionId" defaultValue={selectedVersion?.id ?? ''} required>
+          <select className="org-form-control" name="templateVersionId" value={selectedVersion?.id ?? ''}
+            onChange={event => setVersionId(event.target.value)} required>
             {versions.map((version) => <option key={version.id} value={version.id}>v{version.versionNumber} {version.title}</option>)}
           </select>
         </label>
-        <label>{t('任务标题', 'Assignment title')}<input autoComplete="off" className="org-form-control" name="title" required maxLength={160} defaultValue={initial?.assignment.title ?? ''} /></label>
-        <label className="org-field-wide">{t('任务说明', 'Instructions')}<textarea autoComplete="off" className="org-form-control org-form-textarea" name="instructions" required maxLength={8_000} defaultValue={initial?.assignment.instructions ?? ''} /></label>
+        <label>{t('任务标题', 'Assignment title')}<input autoComplete="off" className="org-form-control" name="title" required maxLength={160} value={edits.title ?? initial?.assignment.title ?? (classroom ? selectedVersion.title : '')}
+          onChange={event => setEdits({ ...edits, title: event.target.value })} /></label>
+        <label className="org-field-wide">{t('任务说明', 'Instructions')}<textarea autoComplete="off" className="org-form-control org-form-textarea" name="instructions" required maxLength={8_000} value={edits.instructions ?? initial?.assignment.instructions ?? (classroom ? selectedVersion.instructions : '')}
+          onChange={event => setEdits({ ...edits, instructions: event.target.value })} /></label>
         <label>{t('频率', 'Schedule')}
           <select className="org-form-control" name="scheduleKind" defaultValue={initial?.assignment.scheduleKind ?? 'daily'}>
             <option value="once">{t('一次性', 'Once')}</option>
             <option value="daily">{t('每天', 'Daily')}</option>
           </select>
         </label>
-        <label>{t('期望次数', 'Expected count')}<input className="org-form-control" name="expectedCount" type="number" min={1} max={1_000} step={1} required defaultValue={initial?.assignment.expectedCount ?? 5} /></label>
+        <label>{t('期望次数', 'Expected count')}<input className="org-form-control" name="expectedCount" type="number" min={1} max={1_000} step={1} required value={edits.expectedCount ?? initial?.assignment.expectedCount ?? count}
+          onChange={event => setEdits({ ...edits, expectedCount: event.target.value })} /></label>
+        {classroom && <p className="org-help org-field-wide">
+          <strong>{trainingSourceLabel(selectedVersion.source, language, classroom)}</strong>　{t(
+            '同一题重练也会增加次数。请在进度里分别查看练过几题、还有几题要复练。',
+            'Repeating a question counts as another attempt. Check progress for distinct questions tried and remaining retries.',
+          )}
+        </p>}
         <p className="org-help org-field-wide">{t('每日任务可长期保留：结束时间留空，发布后复制固定打卡入口给学生。学生需先由老师关联学员账号；每天从任务进入训练，记录自动回传。', 'Keep a daily assignment open by leaving its end time empty. After publishing, share its persistent check-in link. Teachers must first link learner accounts; training started from the assignment reports records automatically.')}</p>
         <label>{t('开始时间', 'Starts at')}<input className="org-form-control" name="startsAt" type="datetime-local" required defaultValue={localDateTime(initial?.assignment.startsAt)} /></label>
         <label>{t('结束时间（可留空）', 'Ends at (optional)')}<input className="org-form-control" name="endsAt" type="datetime-local" defaultValue={localDateTime(initial?.assignment.endsAt)} /></label>
@@ -156,10 +178,10 @@ export default function TrainingAssignmentForm({
           </select>
         </label>
         <p className="org-help org-field-wide">{t('Windows 按 Ctrl、多选设备按系统手势选择多个目标。班级发布时会按当时有效学员生成快照。', 'Use Ctrl on Windows or the system multi-select gesture. Publishing snapshots the active students in each class.')}</p>
-        <label>{t('证据条数目标（可留空）', 'Evidence goal (optional)')}<input className="org-form-control" name="evidenceCount" type="number" min={1} step={1} defaultValue={goal('evidence_count') ?? ''} /></label>
+        <label>{classroom ? t('练习次数目标（可留空）', 'Attempt goal (optional)') : t('证据条数目标（可留空）', 'Evidence goal (optional)')}<input className="org-form-control" name="evidenceCount" type="number" min={1} step={1} defaultValue={goal('evidence_count') ?? ''} /></label>
         <label>{t('训练分钟目标（可留空）', 'Minutes goal (optional)')}<input className="org-form-control" name="durationMinutes" type="number" min={1} step={1} defaultValue={goal('duration_ms') ? Math.round(goal('duration_ms')! / 60_000) : ''} /></label>
-        <label>{t('成功次数目标（可留空）', 'Success goal (optional)')}<input className="org-form-control" name="successCount" type="number" min={1} step={1} defaultValue={goal('success_count') ?? ''} /></label>
-        <label>{t('最佳成绩秒数（仅计时器）', 'Best seconds (timer only)')}<input className="org-form-control" name="bestResultSeconds" type="number" min="0.001" step="0.001" defaultValue={goal('best_result_ms') ? goal('best_result_ms')! / 1_000 : ''} /></label>
+        <label>{classroom ? t('独立做对次数（可留空）', 'Independent solves (optional)') : t('成功次数目标（可留空）', 'Success goal (optional)')}<input className="org-form-control" name="successCount" type="number" min={1} step={1} defaultValue={goal('success_count') ?? ''} /></label>
+        <label hidden={!!classroom}>{t('最佳成绩秒数（仅计时器）', 'Best seconds (timer only)')}<input className="org-form-control" name="bestResultSeconds" disabled={!!classroom} type="number" min="0.001" step="0.001" defaultValue={goal('best_result_ms') ? goal('best_result_ms')! / 1_000 : ''} /></label>
         <div className="org-form-actions"><button className="org-form-button" type="submit">{submitting ? t('保存中…', 'Saving…') : initial ? t('保存草稿', 'Save draft') : t('创建任务', 'Create assignment')}</button></div>
       </fieldset>
       {!versions.length && <p className="org-help org-field-wide">{t('请先创建模板版本。', 'Create a template version first.')}</p>}

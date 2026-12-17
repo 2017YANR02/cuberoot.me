@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { trainingEvidenceToJson, selfTrainingEvidenceReceipt } from '../src/teaching/serialization/training.js';
 import {
+  acceptsSpeedAttempt,
   hasTeachingPermission,
   isTrainingEvidenceSource,
   isTrainingGoalMetricKey,
@@ -261,5 +263,43 @@ describe('Stage 3 training shared contract', () => {
         () => ASSIGNMENT_A,
       ),
     }))).toThrow(/at most/);
+  });
+});
+
+describe('speed classroom assignment scope', () => {
+  const payload = { speedTrack: 'cross' as const, questionId: 'down', choice: null, moves: 'R2',
+    hinted: false, correct: true, moveTimes: [540], blind: true };
+  const config = { schemaVersion: 1, speedTrack: 'cross', speedMode: 'turn', questionIds: ['down', 'chain'] };
+
+  it('checks the saved question, task and mode before linking evidence', () => {
+    expect(parseTrainingToolConfigForActivity('predict', 'prediction', config)).toEqual(config);
+    for (const questionIds of [[], ['down', 'down'], ['two-halves'], ['other']]) {
+      expect(() => parseTrainingToolConfigForActivity('predict', 'prediction', { ...config, questionIds })).toThrow();
+    }
+    expect(acceptsSpeedAttempt(config, payload)).toBe(true);
+    expect(acceptsSpeedAttempt({ ...config, speedMode: 'plan' }, payload)).toBe(false);
+    expect(acceptsSpeedAttempt(config, { ...payload, questionId: 'side' })).toBe(false);
+    expect(acceptsSpeedAttempt(config, { ...payload, speedTrack: 'slot', questionId: 'zero' })).toBe(false);
+    expect(acceptsSpeedAttempt(config, {})).toBe(false);
+    expect(acceptsSpeedAttempt({ schemaVersion: 1 }, payload)).toBe(false);
+    expect(acceptsSpeedAttempt({ schemaVersion: 1 }, { guess: 'A' })).toBe(true);
+  });
+
+  it('replays the recorded turns before crediting a claimed result', async () => {
+    const { matchesClassroomResult } = await import('@cuberoot/shared/speed-training');
+    expect(matchesClassroomResult(payload)).toBe(true);
+    expect(matchesClassroomResult({ ...payload, moves: 'R R', moveTimes: [300, 540] })).toBe(true);
+    expect(matchesClassroomResult({ ...payload, moves: 'R' })).toBe(false);
+    expect(matchesClassroomResult({ ...payload, moves: 'R', correct: false })).toBe(true);
+    expect(matchesClassroomResult({ ...payload, moves: 'R2 D', moveTimes: [300, 540] })).toBe(false);
+  });
+
+  it('discloses only the graded fields to the reviewer and no attempt in the standard student receipt', () => {
+    const row = { source: 'predict', activity: 'prediction', occurred_at: new Date(), created_at: new Date(),
+      payload: { ...payload, unrelated: 'private' } };
+    expect(trainingEvidenceToJson(row).speedAttempt).toEqual(payload);
+    expect(trainingEvidenceToJson(row)).not.toHaveProperty('payload');
+    expect(selfTrainingEvidenceReceipt(row)).not.toHaveProperty('speedAttempt');
+    expect(trainingEvidenceToJson({ ...row, source: 'timer' })).not.toHaveProperty('speedAttempt');
   });
 });

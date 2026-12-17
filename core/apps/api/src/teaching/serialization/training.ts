@@ -1,3 +1,4 @@
+import { readSpeedAttempt } from '@cuberoot/shared/teaching';
 import { type JsonObject } from '../types.js';
 import { iso } from './common.js';
 
@@ -65,6 +66,7 @@ export function trainingTargetToJson(row: Record<string, unknown>): JsonObject {
     studentExternalRefSnapshot: row.student_external_ref_snapshot == null
       ? null
       : String(row.student_external_ref_snapshot),
+    ...(row.speed_coverage ? { speedCoverage: row.speed_coverage as JsonObject } : {}),
     evidenceCount: String(row.evidence_count),
     firstEvidenceAt: row.first_evidence_at == null ? null : iso(row.first_evidence_at),
     lastEvidenceAt: row.last_evidence_at == null ? null : iso(row.last_evidence_at),
@@ -104,6 +106,7 @@ export function trainingReviewToJson(row: Record<string, unknown>): JsonObject {
 
 export function selfTrainingAssignmentToJson(row: Record<string, unknown>): JsonObject {
   return {
+    ...(typeof row.speed_feedback === 'string' ? { speedFeedback: row.speed_feedback } : {}),
     assignment: {
       id: String(row.assignment_id),
       organizationId: String(row.organization_id),
@@ -134,6 +137,7 @@ export function selfTrainingAssignmentToJson(row: Record<string, unknown>): Json
       studentExternalRefSnapshot: row.student_external_ref_snapshot == null
         ? null
         : String(row.student_external_ref_snapshot),
+      ...(row.speed_coverage ? { speedCoverage: row.speed_coverage as JsonObject } : {}),
       evidenceCount: String(row.evidence_count),
       firstEvidenceAt: row.first_evidence_at == null ? null : iso(row.first_evidence_at),
       lastEvidenceAt: row.last_evidence_at == null ? null : iso(row.last_evidence_at),
@@ -168,7 +172,10 @@ export function selfTrainingAssignmentToJson(row: Record<string, unknown>): Json
 }
 
 export function trainingEvidenceToJson(row: Record<string, unknown>): JsonObject {
+  const speedAttempt = row.source === 'predict' && row.activity === 'prediction'
+    ? readSpeedAttempt(row.payload) : null;
   return {
+    ...(speedAttempt ? { speedAttempt } : {}),
     id: String(row.id),
     organizationId: String(row.organization_id),
     studentId: String(row.student_id),

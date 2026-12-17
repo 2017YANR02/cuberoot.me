@@ -4,6 +4,9 @@ import {
   type TeachingTrainingTemplateVersion,
   TRAINING_EVIDENCE_SOURCES,
   isTrainingSourceActivity,
+  parseTrainingToolConfigForActivity,
+  readSpeedAttempt,
+  type SpeedCoverage,
   type TeachingTrainingAssignment,
   TRAINING_ASSIGNMENT_STATUSES,
   TRAINING_SCHEDULE_KINDS,
@@ -50,12 +53,12 @@ function trainingTemplate(value: unknown): TeachingTrainingTemplate {
   };
 }
 
-function trainingToolConfig(value: unknown): { schemaVersion: 1 } {
-  const item = record(value, 'trainingTemplateVersion.toolConfig');
-  if (item.schemaVersion !== 1 || Object.keys(item).some((key) => key !== 'schemaVersion')) {
+function trainingToolConfig(source: TeachingTrainingTemplateVersion['source'], activity: string, value: unknown) {
+  try {
+    return parseTrainingToolConfigForActivity(source, activity, value);
+  } catch {
     throw new TeachingApiError('INVALID_RESPONSE', 502, 'trainingTemplateVersion.toolConfig is invalid');
   }
-  return { schemaVersion: 1 };
 }
 
 function trainingTemplateVersion(value: unknown): TeachingTrainingTemplateVersion {
@@ -74,7 +77,7 @@ function trainingTemplateVersion(value: unknown): TeachingTrainingTemplateVersio
     instructions: string(item.instructions, 'trainingTemplateVersion.instructions'),
     source,
     activity,
-    toolConfig: trainingToolConfig(item.toolConfig),
+    toolConfig: trainingToolConfig(source, activity, item.toolConfig),
     publishedAt: string(item.publishedAt, 'trainingTemplateVersion.publishedAt'),
   };
 }
@@ -122,6 +125,16 @@ function trainingAssignmentDetail(value: unknown): TeachingTrainingAssignmentDet
   };
 }
 
+function trainingCoverage(value: unknown): SpeedCoverage {
+  const data = record(value, 'speedCoverage');
+  return {
+    tried: integer(data.tried, 'speedCoverage.tried'),
+    retry: integer(data.retry, 'speedCoverage.retry'),
+    ...(data.next === undefined ? {} : { next: string(data.next, 'speedCoverage.next') }),
+    ...(data.nextMode === undefined ? {} : { nextMode: enumValue(data.nextMode, ['turn', 'plan'] as const, 'speedCoverage.nextMode') }),
+  };
+}
+
 function trainingTarget(value: unknown): TeachingTrainingAssignmentTarget {
   const item = record(value, 'trainingTarget');
   const base = {
@@ -129,6 +142,7 @@ function trainingTarget(value: unknown): TeachingTrainingAssignmentTarget {
     organizationId: string(item.organizationId, 'trainingTarget.organizationId'),
     assignmentId: string(item.assignmentId, 'trainingTarget.assignmentId'),
     evidenceCount: string(item.evidenceCount, 'trainingTarget.evidenceCount'),
+    ...(item.speedCoverage ? { speedCoverage: trainingCoverage(item.speedCoverage) } : {}),
     firstEvidenceAt: nullableString(item.firstEvidenceAt, 'trainingTarget.firstEvidenceAt'),
     lastEvidenceAt: nullableString(item.lastEvidenceAt, 'trainingTarget.lastEvidenceAt'),
     latestReviewRevision: integer(item.latestReviewRevision, 'trainingTarget.latestReviewRevision'),
@@ -168,7 +182,9 @@ function trainingEvidence(value: unknown): TeachingTrainingEvidence {
   if (!isTrainingSourceActivity(source, activity)) {
     throw new TeachingApiError('INVALID_RESPONSE', 502, 'trainingEvidence.activity is invalid');
   }
+  const speedAttempt = source === 'predict' ? readSpeedAttempt(item.speedAttempt) : null;
   return {
+    ...(speedAttempt ? { speedAttempt } : {}),
     id: string(item.id, 'trainingEvidence.id'),
     organizationId: string(item.organizationId, 'trainingEvidence.organizationId'),
     studentId: string(item.studentId, 'trainingEvidence.studentId'),
@@ -219,6 +235,7 @@ function selfTrainingAssignment(value: unknown): TeachingSelfTrainingAssignment 
   return {
     assignment: trainingAssignment(item.assignment),
     target,
+    ...(typeof item.speedFeedback === 'string' ? { speedFeedback: item.speedFeedback } : {}),
     template: {
       id: string(templateItem.id, 'selfTrainingAssignment.template.id'),
       name: string(templateItem.name, 'selfTrainingAssignment.template.name'),
@@ -419,21 +436,36 @@ export async function listTeachingTrainingAssignmentTargets(
   );
 }
 
+export type SpeedSummary = {
+  studentName: string;
+  independent: number;
+  hints: number;
+  blind: number;
+  latest: TeachingTrainingEvidence[];
+};
+
 export async function listTeachingTrainingTargetEvidence(
   orgSlug: string,
   assignmentId: string,
   studentId: string,
   pageNumber = 1,
   pageSize = 25,
-): Promise<TeachingPage<TeachingTrainingEvidence>> {
-  return page(
-    await request(orgPath(
-      orgSlug,
-      `/training/assignments/${encodeURIComponent(assignmentId)}/targets/${encodeURIComponent(studentId)}/evidence${pageQuery(pageNumber, pageSize)}`,
-    )),
-    'evidence',
-    trainingEvidence,
-  );
+): Promise<TeachingPage<TeachingTrainingEvidence> & { speedSummary?: SpeedSummary }> {
+  const response = record(await request(orgPath(
+    orgSlug,
+    `/training/assignments/${encodeURIComponent(assignmentId)}/targets/${encodeURIComponent(studentId)}/evidence${pageQuery(pageNumber, pageSize)}`,
+  )), 'evidence');
+  const result = page(response, 'evidence', trainingEvidence);
+  if (!response.speedSummary) return result;
+  const summary = record(response.speedSummary, 'speedSummary');
+  if (!Array.isArray(summary.latest)) throw new TeachingApiError('INVALID_RESPONSE', 502, 'Invalid classroom summary');
+  return { ...result, speedSummary: {
+    studentName: string(summary.studentName, 'speedSummary.studentName'),
+    independent: integer(summary.independent, 'speedSummary.independent'),
+    hints: integer(summary.hints, 'speedSummary.hints'),
+    blind: integer(summary.blind, 'speedSummary.blind'),
+    latest: summary.latest.map(trainingEvidence).sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt)),
+  } };
 }
 
 export async function listTeachingTrainingTargetReviews(

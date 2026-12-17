@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import * as auth from '@/lib/auth-store';
 import type { TeachingSelfTrainingEvidenceResult } from '@cuberoot/shared/teaching';
 import {
   TRAINING_EVIDENCE_OUTBOX_CAPACITY,
@@ -12,6 +13,7 @@ import {
   parseTrainingAssignmentDestination,
   parseTrainingEvidenceDestination,
   startTrainingEvidenceOutbox,
+  subscribeTrainingDelivery,
   type TrainingEvidenceDraft,
 } from '@/lib/training-evidence';
 
@@ -164,6 +166,42 @@ describe('training evidence outbox', () => {
       metrics: { success: true, resultMs: 20_000 },
     }, { now: 2_000 })).toThrow(TrainingEvidenceOutboxConflictError);
     expect(getTrainingEvidenceOutbox(2_000)).toHaveLength(1);
+  });
+
+  it('keeps offline submissions with their owner and reports only confirmed outcomes', async () => {
+    localStorage.setItem('cuberoot_web_session_marker', 'web-session:training-owner');
+    const owner = vi.spyOn(auth, 'getOwnerKey').mockReturnValue('student-2');
+    const draft = timerDraft('timer:first');
+    const scope = { now: 1_000, ownerKey: 'student-1' };
+    const notices = vi.fn();
+    const detachFaulty = subscribeTrainingDelivery(() => { throw new Error('component already unmounted'); });
+    const detach = subscribeTrainingDelivery(notices);
+    try {
+      enqueueTrainingEvidence(DESTINATION, draft, scope);
+      enqueueTrainingEvidence(DESTINATION, timerDraft('timer:second'), { ...scope, now: 1_001 });
+      expect(() => enqueueTrainingEvidence(DESTINATION, draft, { ...scope, ownerKey: 'student-2' }))
+        .toThrow(TrainingEvidenceOutboxConflictError);
+      const fetcher = vi.fn<typeof fetch>().mockImplementationOnce(async (_, init) => {
+        expect(JSON.parse(String(init?.body))).not.toHaveProperty('ownerKey');
+        owner.mockReturnValue('student-2');
+        return Response.json(successBody('timer:first', true));
+      }).mockResolvedValueOnce(new Response('', { status: 422 }));
+      const flush = () => flushTrainingEvidenceOutbox({ now: 2_000, fetch: fetcher });
+      await flush();
+      expect(fetcher).not.toHaveBeenCalled();
+      owner.mockReturnValue('student-1');
+      expect(await flush()).toMatchObject({ replayed: 1, sent: 1, retryScheduled: 0, deferred: 1 });
+      expect(getTrainingEvidenceOutbox(2_000)).toHaveLength(1);
+      owner.mockReturnValue('student-1');
+      expect(await flush()).toMatchObject({ permanentFailed: 1 });
+      expect(notices.mock.calls.map(([item, outcome]) => [item.evidence.sourceEventId, outcome]))
+        .toEqual([['timer:first', 'sent'], ['timer:second', 'failed']]);
+      expect(getTrainingEvidenceOutbox(2_000)).toHaveLength(0);
+    } finally {
+      detach();
+      detachFaulty();
+      owner.mockRestore();
+    }
   });
 
   it('is capacity bounded without evicting live evidence', () => {
