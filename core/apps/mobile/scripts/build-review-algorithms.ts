@@ -16,6 +16,7 @@ export async function buildReviewAlgorithms(outDir: string) {
     const target = resolve(directory, set + '.json');
     let cached: string | undefined;
     if (process.env.WATCH_REFRESH_ALGORITHMS !== '1') try { cached = await readFile(target, 'utf8'); } catch {}
+    const needsWrite = !cached;
     if (!cached) {
       const url = source + '/3x3/' + set;
       let response = await fetch(url);
@@ -31,7 +32,7 @@ export async function buildReviewAlgorithms(outDir: string) {
     }
     const file = JSON.parse(cached);
     if (file.puzzle !== '3x3' || file.set !== set || !file.cases?.length) throw new Error('Invalid Watch algorithm set: ' + set);
-    await writeFile(target, cached);
+    if (needsWrite) await writeFile(target, cached);
     files['3x3/' + set] = file;
   }
   const builder = resolve(outDir, 'watch-lookup-build.mjs');

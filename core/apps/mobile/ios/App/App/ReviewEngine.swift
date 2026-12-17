@@ -39,7 +39,10 @@ enum ReviewWeights {
     private static let relative = "weights/weight.bin"
 
     private static func digest(_ url: URL) throws -> String {
-        SHA256.hash(data: try Data(contentsOf: url, options: .mappedIfSafe))
+        digest(try Data(contentsOf: url, options: .mappedIfSafe))
+    }
+    private static func digest(_ bytes: Data) -> String {
+        SHA256.hash(data: bytes)
             .map { String(format: "%02x", $0) }.joined()
     }
     private static func expected(_ name: String) throws -> String {
@@ -48,12 +51,59 @@ enum ReviewWeights {
     }
     private static func source(_ name: String) -> URL { root.appendingPathComponent(name + ".mlmodelc") }
 
+    // A live Debug install can reuse verified weights across app updates. Keep
+    // these names separate from the release download cache.
+    private static func stored(_ name: String, hash: String) -> URL {
+        #if DEBUG && !targetEnvironment(simulator)
+        return cache.appendingPathComponent("Preview-\(name)-\(hash).bin")
+        #else
+        return cache.appendingPathComponent(name)
+        #endif
+    }
+
+    #if DEBUG && !targetEnvironment(simulator)
+    static func cachePreviewWeights() {
+        DispatchQueue.global(qos: .utility).async {
+            for name in names {
+                do {
+                    let file = source(name).appendingPathComponent(relative)
+                    let hash = try expected(name)
+                    let target = stored(name, hash: hash)
+                    guard FileManager.default.fileExists(atPath: file.path),
+                          (try? digest(target)) != hash else { continue }
+                    let bytes = try Data(contentsOf: file, options: .mappedIfSafe)
+                    guard digest(bytes) == hash else { continue }
+                    try prepareCache()
+                    // The launcher only sees the final name once the write completes.
+                    try bytes.write(to: target, options: .atomic)
+                    let fm = FileManager.default
+                    for old in try fm.contentsOfDirectory(at: cache, includingPropertiesForKeys: nil)
+                        where old.lastPathComponent.hasPrefix("Preview-\(name)-") && old.lastPathComponent != target.lastPathComponent {
+                        try? fm.removeItem(at: old)
+                    }
+                } catch {
+                    // This build still has its signed assets. A cache miss sends them again.
+                    continue
+                }
+            }
+        }
+    }
+    #endif
+
     static func missing() -> [String] {
         names.filter { name in
             if FileManager.default.fileExists(atPath: source(name).appendingPathComponent(relative).path) { return false }
             guard let hash = try? expected(name) else { return true }
-            return (try? digest(cache.appendingPathComponent(name))) != hash
+            return (try? digest(stored(name, hash: hash))) != hash
         }
+    }
+
+    private static func prepareCache() throws {
+        var directory = cache
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try directory.setResourceValues(values)
     }
 
     static func download(_ name: String) async throws {
@@ -66,12 +116,8 @@ enum ReviewWeights {
         guard (response as? HTTPURLResponse)?.statusCode == 200, try digest(file) == hash else {
             throw URLError(.cannotDecodeContentData)
         }
-        var directory = cache
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try directory.setResourceValues(values)
-        let target = directory.appendingPathComponent(name)
+        try prepareCache()
+        let target = stored(name, hash: hash)
         if FileManager.default.fileExists(atPath: target.path) {
             _ = try FileManager.default.replaceItemAt(target, withItemAt: file)
         } else {
@@ -91,7 +137,7 @@ enum ReviewWeights {
             if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
             try fm.copyItem(at: graph, to: target)
             try fm.createDirectory(at: target.appendingPathComponent("weights"), withIntermediateDirectories: true)
-            try fm.linkItem(at: cache.appendingPathComponent(name), to: target.appendingPathComponent(relative))
+            try fm.linkItem(at: stored(name, hash: expected(name)), to: target.appendingPathComponent(relative))
             ready.insert(name)
         }
         return target

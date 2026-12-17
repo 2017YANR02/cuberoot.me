@@ -151,7 +151,10 @@ final class CubeRootBridgeViewController: CAPBridgeViewController {
            launchedURL != nil || proxy.hasLiveApp() {
             previewProxy = proxy
             descriptor.serverURL = PairedPreviewProxy.localURL
-            if launchedURL != nil { UserDefaults.standard.set(value, forKey: key) }
+            if launchedURL != nil {
+                UserDefaults.standard.set(value, forKey: key)
+                ReviewWeights.cachePreviewWeights()
+            }
         }
         return descriptor
     }

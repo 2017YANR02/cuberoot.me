@@ -2,6 +2,7 @@ import { androidJava, prepareAndroidAvd } from './mobile-android-setup.mjs';
 import { previewStage } from './mobile-preview-setup.mjs';
 import { launchedPreviewPid } from './mobile-preview-watch.mjs';
 import { ensurePreviewInstalled } from './mobile-preview-install.mjs';
+import { syncPreviewWeb } from './mobile-preview-assets.mjs';
 import { focusEmulatorWindow } from './mobile-emulator-window.mjs';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -136,13 +137,31 @@ async function bootEmulator({ adb, emulator }, avd, { run, startDetached, log })
   throw new Error(`安卓模拟器未能启动。日志位于 ${log}`);
 }
 
-function installDebugApp(adb, { run, mobile, sdk }) {
-  const windows = process.platform === 'win32';
-  const java = androidJava() ?? (windows ? undefined : run('/usr/libexec/java_home', ['-v', '21']));
-  run('pnpm', ['android:apk:debug'], {
-    cwd: mobile, shell: windows, env: { ...process.env, CUBEROOT_LIVE_PREVIEW: '1', ...(java && { JAVA_HOME: java }), ANDROID_HOME: sdk }, stdio: 'inherit',
+function cachedModels(adb) {
+  try {
+    const names = ['bbox', 'pose'].map(name => 'no_backup/review-models/' + name + '.bin');
+    const rows = adb('shell', 'run-as', packageId, 'sha256sum', ...names).split(/\r?\n/);
+    const hashes = names.map((name, i) => {
+      const [digest, file] = rows[i]?.trim().split(/\s+/) ?? [];
+      return file === name && /^[a-f0-9]{64}$/.test(digest) ? digest : null;
+    });
+    if (hashes.every(Boolean)) return hashes.join(',');
+  } catch { /* First install, or run-as unavailable: include both models. */ }
+  return '';
+}
+
+function installDebugApp(adb, { run, mobile, cache, sdk }) {
+  const java = androidJava() ?? (process.platform === 'darwin' ? run('/usr/libexec/java_home', ['-v', '21']) : undefined);
+  previewStage('sync');
+  syncPreviewWeb({ mobile, cache, platform: 'android', run });
+  previewStage('compile');
+  run(process.execPath, ['scripts/build-android.ts', 'debug'], {
+    cwd: mobile, env: { ...process.env, CUBEROOT_LIVE_PREVIEW: '1', ...(java && { JAVA_HOME: java }), ANDROID_HOME: sdk,
+      CUBEROOT_PREVIEW_ABI: adb('shell', 'getprop', 'ro.product.cpu.abi'), CUBEROOT_PREVIEW_WEIGHTS: cachedModels(adb) },
+    stdio: 'inherit',
   });
   const apk = join(mobile, 'android/app/build/outputs/apk/debug/app-debug.apk');
+  previewStage('install');
   console.log(adb('install', '-r', apk));
 }
 
@@ -158,13 +177,13 @@ export async function launchAndroid(target, context) {
   const id = target?.slice(target.indexOf(':') + 1);
   let serial;
   if (id && target.startsWith('avd:')) {
-    serial = await bootEmulator(tools, id, context);
+    [serial] = await Promise.all([bootEmulator(tools, id, context), startServer()]);
   } else if (id && target.startsWith('phone:')) {
     serial = connectedAndroids(tools.adb, run).find(device => !device.emulator && device.serial === id)?.serial;
+    if (serial) await startServer();
   }
   if (!serial) throw new Error('请解锁安卓手机，并通过无线调试配对或用数据线连接后允许 USB 调试。');
   const adb = (...args) => run(tools.adb, ['-s', serial, ...args]);
-  await startServer();
   const endpoint = `tcp:${port}`;
   const forwards = adb('reverse', '--list').split(/\r?\n/).map(line => line.trim().split(/\s+/));
   const existing = forwards.find(([, devicePort]) => devicePort === endpoint);
@@ -183,7 +202,7 @@ export async function launchAndroid(target, context) {
       const apk = line.slice('package:'.length, -suffix.length);
       return adb('shell', 'sha256sum', apk).split(/\s+/)[0];
     },
-    install: () => installDebugApp(adb, { run, mobile, sdk: tools.sdk }),
+    install: () => installDebugApp(adb, { run, mobile, cache: context.cache, sdk: tools.sdk }),
   });
   previewStage('launch');
   const result = adb('shell', 'am', 'start', '-W', '-S', '-a', liveAction, '-n', `${packageId}/${liveActivity}`);

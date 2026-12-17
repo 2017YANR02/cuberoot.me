@@ -22,8 +22,15 @@ if (unsignedCi && process.env.GITHUB_ACTIONS !== 'true') throw new Error('Unsign
 if (debug && unsignedCi) throw new Error('Debug does not use unsigned release staging');
 const pushEnv = loadPushEnv(values['push-env-file'], process.env);
 if (!reportPushConfig(pushEnv, debug ? 'debug' : channel === 'huawei' ? 'huawei' : 'release')) process.exit(1);
+const live = debug && process.env.CUBEROOT_LIVE_PREVIEW === '1';
+const abi = process.env.CUBEROOT_PREVIEW_ABI ?? '';
+const weights = process.env.CUBEROOT_PREVIEW_WEIGHTS ?? '';
 const result = spawnSync(process.platform === 'win32' ? '.\\gradlew.bat' : './gradlew', [
-  debug ? 'assembleDebug' : bundle ? 'bundleRelease' : 'assembleRelease', `-PmobileDistribution=${debug ? 'play' : channel}`, '--no-daemon', '--max-workers=2',
+  live ? ':app:assembleDebug' : debug ? 'assembleDebug' : bundle ? 'bundleRelease' : 'assembleRelease',
+  `-PmobileDistribution=${debug ? 'play' : channel}`,
+  ...(live ? ['--daemon', '--build-cache', '--parallel', '--max-workers=4'] : ['--no-daemon', '--max-workers=2']),
+  ...(live && /^(arm64-v8a|armeabi-v7a|x86_64|x86)$/.test(abi) ? ['-PpreviewAbi=' + abi] : []),
+  ...(live && /^[a-f0-9]{64},[a-f0-9]{64}$/.test(weights) ? ['-PpreviewWeights=' + weights] : []),
 ], {
   cwd: fileURLToPath(new URL('../android', import.meta.url)),
   stdio: 'inherit',

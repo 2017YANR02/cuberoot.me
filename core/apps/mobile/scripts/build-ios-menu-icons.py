@@ -8,15 +8,22 @@ source = Path(__file__).resolve().parents[3] / "packages/event-icon/svg"
 catalog = Path(sys.argv[1])
 catalog.mkdir(parents=True, exist_ok=True)
 info = {"version": 1, "author": "xcode"}
-(catalog / "Contents.json").write_text(json.dumps({"info": info}))
+
+def write_if_changed(path, text):
+    # Preserve mtimes so actool can reuse the compiled catalog.
+    if not path.exists() or path.read_text() != text:
+        path.write_text(text)
+
+
+write_if_changed(catalog / "Contents.json", json.dumps({"info": info}))
 seen = set()
 
 def add_icon(name, artwork):
     asset = catalog / f"{name}.imageset"
     seen.add(asset)
     asset.mkdir(exist_ok=True)
-    (asset / "icon.svg").write_text(artwork)
-    (asset / "Contents.json").write_text(json.dumps({
+    write_if_changed(asset / "icon.svg", artwork)
+    write_if_changed(asset / "Contents.json", json.dumps({
         "info": info, "images": [{"idiom": "universal", "filename": "icon.svg"}],
         "properties": {"preserves-vector-representation": True, "template-rendering-intent": "template"},
     }))

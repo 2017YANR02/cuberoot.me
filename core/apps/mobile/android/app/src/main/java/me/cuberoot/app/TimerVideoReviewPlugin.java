@@ -53,7 +53,11 @@ public class TimerVideoReviewPlugin extends Plugin {
     private final ExecutorService media = Executors.newSingleThreadExecutor();
     private final Map<String, Clip> clips = new HashMap<>();
     private volatile PluginCall picking;
-    private String modelDirectory = ReviewModels.EXTERNAL ? null : "";
+    private String modelDirectory;
+    @Override public void load() {
+        super.load();
+        modelDirectory = ReviewModels.external(getContext()) ? null : "";
+    }
     private AlertDialog modelDialog;
     private ReviewEngine.Preparation preparing;
     private String warmSession;

@@ -2,8 +2,40 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
+import { previewRevisionReader } from './mobile-preview-install.mjs';
+import { buildSimulatorProduct, previewDigest } from './mobile-preview-assets.mjs';
 
 const originFile = '.cuberoot-preview-origin';
+
+export { previewDigest };
+
+export function appleBuildEnvironment() {
+  // SwiftPM includes the environment in its manifest cache key.
+  const env = { ...process.env };
+  delete env.CUBEROOT_PREVIEW_NAME;
+  delete env.CODEX_TOOL_CALL_ID;
+  return env;
+}
+
+// Both simulator schemes build for a generic destination. Include workspace
+// runtimes and Capacitor's actual offline assets in addition to native inputs.
+export function buildAppleSimulator({ platform, product, mobile, ...context }) {
+  const { core, cache, run, force } = context;
+  const watch = platform === 'watchOS';
+  const readRevision = previewRevisionReader({ ...context, platform });
+  const revision = () => {
+    const files = run('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--',
+      'apps/mobile/src/watch-*', 'packages/*/src/*', 'packages/shared/data', 'packages/stack-kernel/pkg',
+      ...(!watch ? ['packages/client/lib', 'packages/client/public/vendor/video-recon/models/detector.json'] : []),
+    ], { cwd: core, maxBuffer: 8 * 1024 * 1024 }).split('\0').filter(Boolean);
+    const inputs = [import.meta.filename, ...(!watch ? [join(mobile, 'ios/App/App/public'),
+      join(mobile, 'ios/App/App/capacitor.config.json'), join(mobile, 'ios/App/App/config.xml')] : [])];
+    return previewDigest(inputs, [readRevision(files), process.version, process.env.DEVELOPER_DIR]);
+  };
+  buildSimulatorProduct({ cache, platform, product, revision, force: force || process.env.WATCH_REFRESH_ALGORITHMS === '1',
+    build: () => run(process.execPath, [join(core, 'scripts/mobile-ios-toolchain.mjs'), watch ? 'watch-build' : 'build'],
+      { cwd: mobile, stdio: 'inherit', env: appleBuildEnvironment() }) });
+}
 
 function readIfPresent(path) {
   try {

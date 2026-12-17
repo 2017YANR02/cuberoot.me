@@ -340,6 +340,20 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
     private var appearanceRequest = 0
     private var appearanceOverlay: NSImageView?
     private var nativePanel: NSView?
+    private let localPages = NativeWorkbench()
+    private lazy var localPageView = localPages.host()
+    private func showLocalPage(_ page: WorkbenchPage) {
+        guard let web = workbenchView, let container = web.superview else { return }
+        localPages.page = page.rawValue
+        guard localPages.isReady else { web.isHidden = false; return }
+        if localPageView.superview == nil {
+            localPageView.frame = container.bounds
+            localPageView.autoresizingMask = [.width, .height]
+            container.addSubview(localPageView, positioned: .above, relativeTo: web)
+        }
+        localPageView.isHidden = false
+        web.isHidden = true
+    }
     private let videoUpload = VideoUpload(environment: launcherEnvironment())
     private let statsTerminal = WorkbenchTerminal(environment: launcherEnvironment())
     private let serverTerminal = LocalServerSession(environment: launcherEnvironment())
@@ -558,6 +572,8 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         let bridge = configuration.userContentController
         bridge.addUserScript(WorkbenchScrollIndicator.webScript)
         bridge.add(self, name: "workbenchPage")
+        bridge.add(self, name: "workbenchPanels")
+        if #available(macOS 14, *) { configuration.preferences.inactiveSchedulingPolicy = .none }
         bridge.add(self, name: "workbenchHoursRequest")
         bridge.add(self, name: "workbenchDashboardCache")
         bridge.addUserScript(WKUserScript(source: """
@@ -567,6 +583,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
           """, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 920, height: 780), configuration: configuration)
         workbenchView = view
+        localPages.controller = view
         view.navigationDelegate = self
         let split = NSSplitViewController()
         let sidebarController = NSHostingController(rootView:
@@ -643,7 +660,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             }
             if communicationPreviewURL == nil, let root = launcherEnvironment()["CUBEROOT_REPO"] {
                 let files = ["index.html", "workbench.css", "dashboard.css", "workbench.js", "dashboard.js",
-                             "links.js", "charts.js", "insights.js"].map { "core/scripts/dev-workbench/" + $0 }
+                             "links.js", "charts.js", "insights.js", "manual-builds.js", "native-panels.js"].map { "core/scripts/dev-workbench/" + $0 }
                 DevLiveUpdate.watch(window: panel, checkout: root, installer: "core/scripts/安装 CubeRoot Dev.command",
                     environment: launcherEnvironment(), webFiles: files + ["core/packages/shared/src/timer/classic-appearance.css"],
                     refreshWeb: { [weak self] in
@@ -656,7 +673,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                     }) { [weak self] in
                         guard let self, [.dashboard, .localServer, .workspace].contains(self.selection.page),
                               !self.serverTerminal.running, !self.serverTerminal.busy, !self.statsTerminal.running,
-                              !self.videoUpload.running, self.staffLogin == nil, !self.gitSyncInFlight,
+                              !self.videoUpload.running, !self.localPages.editing, self.staffLogin == nil, !self.gitSyncInFlight,
                               self.employeeWorkspace.idleForUpdate, !MiniWindowsCast.shared.running,
                               WorkspaceRouter.shared.graph.sessions.isEmpty else { return nil }
                         return self.selection.page?.rawValue
@@ -1262,6 +1279,12 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             clearAppearanceTransition(applyPending: true)
         }
         updateCommunicationToolbar()
+        if localPages.isReady {
+            localPageView.isHidden = true
+            workbenchView.callAsyncJavaScript("window.cubeRootPanelVisible = visible",
+                arguments:["visible":[WorkbenchPage.dashboard, .overview, .ci, .links].contains(page)],
+                in:nil, in:.page,completionHandler:nil)
+        }
         nativePanel?.removeFromSuperview()
         nativePanel = nil
         if page != .workspace {
@@ -1275,15 +1298,22 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             }
             clearCommunicationStatus()
             if page == .desktopDevices || page == .videoTools || page == .scrambleStats || page == .localServer {
+                // A preloading WebKit document can still be visible behind a transparent hosting view.
+                func nativePage<Content: View>(_ content: Content) -> NSView {
+                    NSHostingView(rootView: ZStack {
+                        Color(nsColor: .windowBackgroundColor)
+                        content
+                    })
+                }
                 let panel: NSView
                 if page == .localServer, let origin {
-                    panel = NSHostingView(rootView: LocalServerPanel(session: serverTerminal, config: localServerConfiguration(origin), startOnOpen: startServer))
+                    panel = nativePage(LocalServerPanel(session: serverTerminal, config: localServerConfiguration(origin), startOnOpen: startServer))
                 } else if page == .scrambleStats, let origin {
-                    panel = NSHostingView(rootView: ScrambleStatsPanel(session: statsTerminal, origin: origin))
+                    panel = nativePage(ScrambleStatsPanel(session: statsTerminal, origin: origin))
                 } else if page == .videoTools {
-                    panel = NSHostingView(rootView: VideoFPSPanel(upload: videoUpload))
+                    panel = nativePage(VideoFPSPanel(upload: videoUpload))
                 } else {
-                    panel = NSHostingView(rootView: DesktopDevices())
+                    panel = nativePage(DesktopDevices())
                 }
                 panel.frame = container.bounds
                 panel.autoresizingMask = [.width, .height]
@@ -1309,7 +1339,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                 }
                 return
             }
-            workbenchView.isHidden = false
+            showLocalPage(page)
             workbenchView.callAsyncJavaScript("window.cubeRootOpenPage(page)",
                 arguments: ["page": page.rawValue], in: nil, in: .page, completionHandler: nil)
             return
@@ -1598,8 +1628,19 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                 if selection.page != .communication, selection.page != .workspace, nativePanel == nil,
                    let page = WorkbenchPage(rawValue: raw), page != .desktopDevices, page != .videoTools {
                     selection.page = page
+                    if [.dashboard, .overview, .ci, .links].contains(page) { showLocalPage(page) }
+                    updateCommunicationToolbar()
                     if page == .scrambleStats { open(page) }
                     if page == .localServer { open(page, startServer: true) }
+                }
+            } else if message.name == "workbenchPanels", let json = message.body as? String {
+                let loaded = localPages.receive(json)
+                if let page = selection.page, [.dashboard, .overview, .ci, .links].contains(page) {
+                    if loaded { showLocalPage(page) }
+                    else {
+                        localPageView.isHidden = true
+                        workbenchView?.isHidden = false
+                    }
                 }
             } else if message.name == "workbenchHoursRequest",
                       let body = message.body as? [String: Any], let days = body["days"] as? Int,
@@ -1843,6 +1884,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         cachedCommunication?.view.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")
         employeeWorkspaceView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")
         workbenchView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchPage")
+        workbenchView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchPanels")
         workbenchView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchHoursRequest")
         workbenchView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchDashboardCache")
         hoursView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchHours")

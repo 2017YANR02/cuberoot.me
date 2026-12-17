@@ -49,21 +49,34 @@ export function devicePreviewHandler(core, { reuseRunning = false } = {}) {
   const controlling = new Set();
 
   function startJob(key, target) {
-    const job = { id: randomUUID(), key, stage: 'prepare', state: 'opening' };
+    const job = { id: randomUUID(), key, started: Date.now(), stage: 'prepare', state: 'opening' };
     const child = spawn(process.execPath, [script, ...target.arguments], {
-      cwd: core, windowsHide: true, env: { ...process.env, CUBEROOT_PREVIEW_NAME: target.name },
+      cwd: core, windowsHide: true, env: { ...process.env, CUBEROOT_PREVIEW_NAME: target.name,
+        ...(reuseRunning && { CUBEROOT_PREVIEW_CONTROL: job.id }) },
       stdio: ['ignore', 2, 2, 'ipc'],
     });
+    if (reuseRunning) {
+      job.controlId = job.id;
+      job.cancel = () => {
+        if (!child.connected || job.stopping) return;
+        job.stopping = true;
+        child.send({ cancel: job.id }, error => { if (error) job.stopping = false; });
+      };
+    }
     opening.set(key, job);
     jobs.set(job.id, job);
     child.on('message', message => {
+      if (message?.cancelled) job.state = 'cancelled';
+      if (message?.cancelFailed) { job.stopping = false; job.cancelFailed = true; }
+      if (Number.isFinite(message?.estimatedEnd)) job.estimatedEnd = message.estimatedEnd;
       if (typeof message?.stage === 'string') job.stage = message.stage;
       if (typeof message?.reason === 'string') job.reason = message.reason;
     });
     const done = new Promise(resolve => {
       child.once('error', error => { console.error('[设备预览]', error.message); });
       child.once('close', code => {
-        job.state = code === 0 ? 'opened' : 'failed';
+        delete job.cancel;
+        if (job.state !== 'cancelled') job.state = code === 0 ? 'opened' : 'failed';
         opening.delete(key);
         // Keep finished jobs addressable while clients poll, including after a retry.
         setTimeout(() => jobs.delete(job.id), 10 * 60_000).unref();
@@ -94,6 +107,13 @@ export function devicePreviewHandler(core, { reuseRunning = false } = {}) {
   return async (req, res) => {
     if (req.headers['x-cuberoot-device-preview'] !== '1') { res.writeHead(403).end(); return; }
     try {
+      const cancel = /^\/devices\/cancel\/([a-f0-9-]{36})$/.exec(req.url);
+      if (reuseRunning && req.method === 'POST' && cancel) {
+        const job = jobs.get(cancel[1]);
+        if (!job) { res.writeHead(404).end(); return; }
+        if (job.state === 'opening') job.cancel?.();
+        res.writeHead(204).end(); return;
+      }
       const progress = /^\/devices\/progress(?:\?job=([a-f0-9-]+))?$/.exec(req.url);
       if (req.method === 'GET' && progress) {
         const job = progress[1] ? jobs.get(progress[1]) : opening.values().next().value;

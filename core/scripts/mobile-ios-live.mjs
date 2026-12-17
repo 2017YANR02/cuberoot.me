@@ -1,18 +1,20 @@
 import { createHash } from 'node:crypto';
-import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { promisify } from 'node:util';
+import { execFile, spawn, spawnSync } from 'node:child_process';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { BlockList, createConnection, createServer, isIPv6 } from 'node:net';
 import { homedir, networkInterfaces, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { ensurePreviewInstalled } from './mobile-preview-install.mjs';
+import { ensurePreviewInstalled, previewReceiptPath } from './mobile-preview-install.mjs';
 import { lockPreviewResource } from './mobile-preview-resource.mjs';
 import { startNativeWatch, watchNativePreview } from './mobile-preview-watch.mjs';
 import { previewStage } from './mobile-preview-setup.mjs';
 import { harmonySdkVersion, harmonyPreviewPid, controlHarmonySimulator, launchHarmony, listHarmonyTargets } from './mobile-harmony-live.mjs';
 import { androidSdkVersion, androidPreviewPid, controlAndroidSimulator, launchAndroid, listAndroidTargets } from './mobile-android-live.mjs';
-import { devicePreviewDerivedData } from './mobile-ios-preview-cache.mjs';
+import { appleBuildEnvironment, buildAppleSimulator, devicePreviewDerivedData } from './mobile-ios-preview-cache.mjs';
+import { syncPreviewWeb } from './mobile-preview-assets.mjs';
 
 const mobile = realpathSync(fileURLToPath(new URL('../apps/mobile/', import.meta.url)));
 const cache = fileURLToPath(new URL('../../.tmp/cache/ios-live/', import.meta.url));
@@ -49,6 +51,7 @@ function run(command, args, options = {}) {
   return result.stdout?.trim();
 }
 
+const exec = promisify(execFile);
 const sim = (...args) => run('xcrun', ['simctl', ...args]);
 const device = (...args) => run('xcrun', ['devicectl', ...args]);
 const listDeviceHub = () => JSON.parse(device('list', 'devices', '--quiet', '--json-output', '-')).result.devices;
@@ -208,6 +211,12 @@ async function startServer(directory = mobile, listenPort = port, serverLog = lo
 async function ensureServerReady(directory, listenPort, serverLog) {
   const windows = process.platform === 'win32';
   const previewId = createHash('sha256').update(realpathSync(directory)).digest('hex');
+  // A running preview identifies its checkout. Keep the process checks for older servers.
+  if (!windows) {
+    const response = await fetch('http://127.0.0.1:' + listenPort, { signal: AbortSignal.timeout(700), redirect: 'error' }).catch(() => null);
+    if (response?.ok && response.headers.get('X-CubeRoot-Preview') === previewId &&
+        (await response.text()).includes('/src/main.tsx')) return;
+  }
   async function running() {
     if (!windows) return hasMobileServer(directory, listenPort);
     let response;
@@ -253,9 +262,27 @@ function simulatorInstallIdentity(udid, id) {
   return signature.stderr.match(/^CDHash=(.+)$/m)?.[1];
 }
 
-function installLiveApp(udid) {
-  run('pnpm', ['ios:build'], { cwd: mobile, env: { ...process.env, CUBEROOT_LIVE_PREVIEW: '1' }, stdio: 'inherit' });
+function prepareReviewRust(triple) {
+  // Start the optimized Rust build alongside asset sync and Xcode preparation.
+  // Cargo serializes access to the target. The Xcode phase still verifies the
+  // same inputs and handles missing targets or a failed speculative build.
+  spawn('/bin/sh', ['../../scripts/build-ios-review.sh', '--prepare-rust', triple], {
+    cwd: join(mobile, 'ios/App'), stdio: 'inherit',
+    env: { ...process.env, SRCROOT: join(mobile, 'ios/App'), CONFIGURATION: 'Debug' },
+  }).on('error', error => console.warn(error.message));
+}
+
+function prepareIosPreview(triple) {
+  previewStage('sync');
+  prepareReviewRust(triple);
+  syncPreviewWeb({ mobile, cache, platform: 'ios', run });
+}
+
+function installLiveApp(udid, waitForBoot) {
+  prepareIosPreview('aarch64-apple-ios-sim');
+  previewStage('compile');
   const builtApp = join(simulatorProducts, 'Debug-iphonesimulator/App.app');
+  buildAppleSimulator({ ...installContext, platform: 'iOS', product: builtApp, mobile });
   const stage = mkdtempSync(join(cache, 'install-'));
   try {
     const app = join(stage, 'App.app');
@@ -266,27 +293,32 @@ function installLiveApp(udid) {
     writeFileSync(path, JSON.stringify(config, null, 2));
     // Only the staged simulator package sees this URL. Refresh its ad-hoc resource seal.
     run('/usr/bin/codesign', ['--force', '--sign', '-', '--preserve-metadata=entitlements', app]);
+    waitForBoot();
+    previewStage('install');
     sim('install', udid, app);
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
 }
 
-function pairedAppleDevices() {
-  return listDeviceHub().filter(({ hardwareProperties, connectionProperties }) =>
+function pairedAppleDevices(devices = listDeviceHub()) {
+  return devices.filter(({ hardwareProperties, connectionProperties }) =>
     hardwareProperties.reality === 'physical' && /^(iPhone|iPad|Watch)/.test(hardwareProperties.productType)
     && connectionProperties.pairingState === 'paired')
     .map(({ hardwareProperties, deviceProperties, connectionProperties }) => ({
       id: hardwareProperties.udid,
       name: deviceProperties.name,
       family: hardwareProperties.productType.startsWith('Watch') ? 'Apple Watch' : hardwareProperties.productType.split(/\d/)[0],
+      peer: connectionProperties.tunnelIPAddress,
       connected: connectionProperties.tunnelState === 'connected',
     }));
 }
 
-function pairedTunnel(udid) {
-  const { result } = JSON.parse(device('device', 'info', 'details', '--device', udid, '--timeout', '15', '--quiet', '--json-output', '-'));
-  const peer = result.connectionProperties.tunnelIPAddress;
+const tunnelQuery = udid => ['device', 'info', 'details', '--device', udid, '--timeout', '15', '--quiet', '--json-output', '-'];
+const tunnelAddress = output => JSON.parse(output).result.connectionProperties.tunnelIPAddress;
+const pairedTunnel = udid => tunnelRoute(tunnelAddress(device(...tunnelQuery(udid))));
+
+function tunnelRoute(peer) {
   if (!isIPv6(peer) || !peer.startsWith('fd')) throw new Error('请解锁设备并确认它已连接到 Mac。');
   const route = run('/sbin/route', ['-n', 'get', '-inet6', peer]);
   const iface = route.match(/interface:\s+(utun\d+)\b/)?.[1];
@@ -342,65 +374,136 @@ async function startPairedProxy({ host, peer }, listenPort = port) {
   const args = [script, '--paired-proxy', host, peer];
   // Older launchers already forward 1420 with these same arguments.
   if (listenPort !== port) args.push(listenPort);
-  if (!listeners(host, listenPort).length) await startDetached(process.execPath, args, join(cache, 'duo-device.log'));
+  let spawned = false;
   for (let attempt = 0; attempt < 30; attempt++) {
-    const [pid] = listeners(host, listenPort);
+    const { stdout } = await exec('/usr/sbin/lsof', ['-nP', `-i6TCP@[${host}]:${listenPort}`, '-sTCP:LISTEN', '-t'])
+      .catch(error => {
+        if (error.code === 1 && !error.stderr && !error.stdout) return { stdout: '' };
+        throw error;
+      });
+    const pid = stdout.trim();
     if (pid) {
       const command = run('/bin/ps', ['-p', pid, '-o', 'command=']);
       if (command.endsWith(args.join(' '))) return;
       break;
+    }
+    if (!spawned) {
+      await startDetached(process.execPath, args, join(cache, 'duo-device.log'));
+      spawned = true;
     }
     await delay(200);
   }
   throw new Error(`设备的 ${listenPort} 端口转发未能启动。`);
 }
 
-function physicalInstallIdentity(udid, id = bundleId) {
-  const { result } = JSON.parse(device('device', 'info', 'apps', '--device', udid, '--timeout', '15',
-    '--filter', `bundleIdentifier == '${id}'`, '--quiet', '--json-output', '-'));
+function appQuery(udid, id) {
+  return ['device', 'info', 'apps', '--device', udid, '--timeout', '15',
+    '--filter', `bundleIdentifier == '${id}'`, '--quiet', '--json-output', '-'];
+}
+
+function physicalInstallIdentity(output) {
+  const { result } = JSON.parse(output);
   const installed = result.apps[0];
   // CoreDevice assigns a fresh bundle container to each installed build.
   if (installed?.builtByDeveloper && installed.url) return JSON.stringify([installed.url, installed.bundleVersion]);
 }
 
+// Look only in the preview app's own model cache. An absent or inaccessible
+// container (including first install) always gets the complete signed package.
+function cachedPreviewWeights(udid) {
+  try {
+    const { result } = JSON.parse(device('device', 'info', 'files', '--device', udid,
+      '--domain-type', 'appDataContainer', '--domain-identifier', bundleId, '--no-recurse',
+      '--subdirectory', 'Library/Application Support/ReviewWeights', '--quiet', '--timeout', '5', '--json-output', '-'));
+    return result.files.filter(file => /^Preview-Review(?:BBox|Pose)-[a-f0-9]{64}\.bin$/.test(file.name)
+      && file.resources?.isReadable && !file.resources.isSymbolicLink && !file.resources.isDirectory
+      && Number.isSafeInteger(file.metadata?.size)).map(file => file.name + ':' + file.metadata.size).sort().join(',') || 'none';
+  } catch { return 'none'; }
+}
+
 function installOnAppleDevice(udid, watch) {
-  if (!watch) run('pnpm', ['cap:sync:ios'], { cwd: mobile, env: { ...process.env, CUBEROOT_LIVE_PREVIEW: '1' }, stdio: 'inherit' });
+  if (!watch) prepareIosPreview('aarch64-apple-ios');
+  previewStage('compile');
   const derivedData = devicePreviewDerivedData(mobile);
-  run('xcrun', ['xcodebuild', '-project', 'ios/App/App.xcodeproj', '-scheme', watch ? 'CubeRootWatch' : 'App', '-configuration', 'Debug', '-allowProvisioningUpdates',
-    '-destination', `platform=${watch ? 'watchOS' : 'iOS'},id=${udid}`, '-derivedDataPath', derivedData, 'build'],
-    { cwd: mobile, stdio: 'inherit' });
+  run('xcrun', ['xcodebuild', '-project', 'ios/App/App.xcodeproj', '-scheme', watch ? 'CubeRootWatch' : 'App', '-configuration', 'Debug', '-skipPackageUpdates', '-allowProvisioningUpdates',
+    '-destination', `platform=${watch ? 'watchOS' : 'iOS'},id=${udid}`, '-derivedDataPath', derivedData,
+    ...(watch ? [] : ['CUBEROOT_PREVIEW_WEIGHTS=' + cachedPreviewWeights(udid)]), 'build'],
+    { cwd: mobile, stdio: 'inherit', env: appleBuildEnvironment() });
   const app = join(derivedData, 'Build/Products', watch ? 'Debug-watchos/CubeRootWatch.app' : 'Debug-iphoneos/App.app');
+  previewStage('install');
   console.log(device('device', 'install', 'app', '--device', udid, '--timeout', '90', app));
 }
 
+// Resume only the preview we launched on this device and tunnel. A stale PID,
+// a replaced app or a new transport requires a fresh launch with the new URL.
+function livePreview(path, key, udid) {
+  try {
+    const live = JSON.parse(readFileSync(path, 'utf8'));
+    if (live.key !== key || !Number.isSafeInteger(live.pid)) return;
+    const command = run('/bin/ps', ['-p', String(live.pid), '-o', 'command=']);
+    if (command.endsWith(`/devicectl device process awaitTermination --device ${udid} --pid ${live.appPid} --quiet`)) return live;
+  } catch { /* Missing or expired session. */ }
+}
+
 async function launchPairedDevice(selected) {
-  const devices = pairedAppleDevices();
+  const listing = exec('xcrun', ['devicectl', 'list', 'devices', '--quiet', '--json-output', '-']);
+  // Query the correct bundle in parallel with discovery for returning watches
+  // too. Discovery is authoritative if the cached platform hint was wrong.
+  const probeId = selected && existsSync(previewReceiptPath(cache, 'watchOS', selected)) ? watchBundleId : bundleId;
+  const probe = selected && !installContext.force
+    ? exec('xcrun', ['devicectl', ...appQuery(selected, probeId)]).then(({ stdout }) => physicalInstallIdentity(stdout)).catch(() => undefined)
+    : undefined;
+  previewStage('check');
+  const devices = pairedAppleDevices(JSON.parse((await listing).stdout).result.devices);
   const connected = devices.filter(device => device.connected);
   const defaultDevice = devices.length === 1 ? devices[0] : connected.length === 1 ? connected[0] : undefined;
   const target = selected ? devices.find(({ id }) => id === selected) : defaultDevice;
   if (!target) throw new Error('请选择一台已配对的 Apple 设备。首次连接请先在 Device Hub 中配对。');
-  previewStage('boot');
   const udid = target.id;
   const watch = target.family === 'Apple Watch';
   const platform = watch ? 'watchOS' : 'iOS';
   const id = watch ? watchBundleId : bundleId;
   if (!watch) await startServer();
+  let installed = false;
+  let identity = id === probeId ? await probe : undefined;
+  let newPeer;
   ensurePreviewInstalled({ ...installContext, platform, target: udid,
-    installedIdentity: () => physicalInstallIdentity(udid, id), install: () => installOnAppleDevice(udid, watch) });
-  const args = ['device', 'process', 'launch', '--device', udid, '--terminate-existing',
-    '--timeout', '20', '--quiet', '--json-output', '-'];
+    installedIdentity: () => identity ??= physicalInstallIdentity(device(...appQuery(udid, id))),
+    install() {
+      installOnAppleDevice(udid, watch);
+      installed = true;
+      identity = undefined;
+      // Read the post-install route while the new app identity is verified.
+      if (!watch) newPeer = exec('xcrun', ['devicectl', ...tunnelQuery(udid)])
+        .then(({ stdout }) => tunnelAddress(stdout)).catch(() => undefined);
+    } });
+  const args = ['device', 'process', 'launch', '--device', udid, '--timeout', '20', '--quiet', '--json-output', '-'];
+  const path = previewReceiptPath(cache, platform, udid) + '.live';
+  let key, live;
   if (!watch) {
-    // Installation can change the pairing transport. Resolve it just before launch.
-    const tunnel = pairedTunnel(udid);
-    await startPairedProxy(tunnel);
-    await startPairedProxy(tunnel, '3000');
+    previewStage('connect');
+    // Installation can change the transport. Only reuse a connected route on a cache hit.
+    let tunnel;
+    const peer = installed ? await newPeer : target.connected && target.peer;
+    if (peer) {
+      try { tunnel = tunnelRoute(peer); } catch { /* Re-query after a transport change. */ }
+    }
+    tunnel ??= pairedTunnel(udid);
+    await Promise.all([startPairedProxy(tunnel), startPairedProxy(tunnel, '3000')]);
     args.push('--environment-variables', JSON.stringify({ CUBEROOT_IOS_LIVE_URL: `http://[${tunnel.host}]:${port}` }));
+    key = createHash('sha256').update(JSON.stringify([identity, tunnel])).digest('hex');
+    if (!installed) live = livePreview(path, key, udid);
   }
+  if (!live) args.push('--terminate-existing');
+  previewStage(live ? 'resume' : 'launch');
   const { result } = JSON.parse(device(...args, id));
+  const appPid = result.process.processIdentifier;
+  if (live && live.appPid === appPid) return { mode: '--device', platform, target: udid, pid: live.pid };
   // Keep a CoreDevice session for this app's lifetime. Otherwise the idle
   // pairing tunnel can disappear while WebKit still uses its forwarded ports.
   const lifetime = await startDetached('xcrun', ['devicectl', 'device', 'process', 'awaitTermination',
     '--device', udid, '--pid', String(result.process.processIdentifier), '--quiet'], join(cache, 'duo-device.log'));
+  if (key) writeFileSync(path, JSON.stringify({ key, pid: lifetime.pid, appPid }));
   console.log('CubeRoot Dev 已在 ' + target.name + ' 上打开。');
   return { mode: '--device', platform, target: udid, pid: lifetime.pid };
 }
@@ -425,16 +528,31 @@ async function launchSimulator(selected) {
   if (selected?.startsWith(setupPrefix)) previewStage('prepare');
   const { id: udid, state, platform } = findSimulator(selected);
   previewStage('boot');
-  if (platform === 'iOS') await startServer();
   if (state === 'Shutdown') sim('boot', udid);
-  sim('bootstatus', udid, '-b');
+  if (platform === 'iOS') await startServer();
+  // Let CoreSimulator finish booting while Xcode builds. Only operations
+  // that use the simulated OS must wait for it to be ready.
+  let ready = false;
+  function waitForBoot() {
+    if (ready) return;
+    previewStage('waitForSimulator');
+    sim('bootstatus', udid, '-b');
+    ready = true;
+  }
   const id = platform === 'watchOS' ? watchBundleId : bundleId;
   ensurePreviewInstalled({ ...installContext, platform, target: udid,
-    installedIdentity: () => simulatorInstallIdentity(udid, id),
+    installedIdentity() {
+      waitForBoot();
+      return simulatorInstallIdentity(udid, id);
+    },
     install() {
-      if (platform === 'iOS') return installLiveApp(udid);
-      run('pnpm', ['watch:build'], { cwd: mobile, stdio: 'inherit' });
-      sim('install', udid, join(simulatorProducts, 'Debug-watchsimulator/CubeRootWatch.app'));
+      if (platform === 'iOS') return installLiveApp(udid, waitForBoot);
+      previewStage('compile');
+      const product = join(simulatorProducts, 'Debug-watchsimulator/CubeRootWatch.app');
+      buildAppleSimulator({ ...installContext, platform, product, mobile });
+      waitForBoot();
+      previewStage('install');
+      sim('install', udid, product);
     },
   });
   previewStage('launch');
@@ -508,7 +626,12 @@ try {
     delete process.env.CUBEROOT_PREVIEW_EXECUTION;
     mkdirSync(cache, { recursive: true });
     previewStage('prepare');
-    run('pnpm', ['install', '--prefer-offline'], { cwd: installContext.core, shell: process.platform === 'win32', stdio: 'inherit' });
+    const { prepareWebStartupDependencies } = await import('./check-web-startup-dependencies.mjs');
+    const harmony = mode === '--harmony';
+    const project = harmony ? join(installContext.core, 'apps/harmony') : mobile;
+    const tools = harmony ? ['vite'] : ['vite', 'cap'];
+    prepareWebStartupDependencies(installContext.core, tools.map(name =>
+      join(project, 'node_modules/.bin', name + (process.platform === 'win32' ? '.cmd' : ''))), 'inherit');
     let session;
     if (mode === '--device') session = await launchPairedDevice(host);
     else if (mode === '--harmony') session = await launchHarmony(host, { ...installContext, startServer, startDetached });

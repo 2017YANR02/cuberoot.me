@@ -4,15 +4,15 @@ import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { resolve, dirname } from 'node:path';
 import { buildReviewAlgorithms } from './build-review-algorithms.ts';
-import { buildWatchScramble } from './build-watch-scramble.ts';
+import { buildWatchBundle, buildWatchScramble } from './build-watch-scramble.ts';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const outfile = process.argv[2];
 if (!outfile) throw new Error('A derived output path is required');
 await buildWatchScramble(resolve(dirname(outfile), 'WatchScramble.js'));
-await build({ entryPoints: [resolve(root, 'src/watch-cube-runtime.ts')], outfile,
+await buildWatchBundle({ entryPoints: [resolve(root, 'src/watch-cube-runtime.ts')], outfile,
   bundle: true, format: 'iife', platform: 'neutral', target: 'es2020', minify: true,
   conditions: ['import'], mainFields: ['module', 'main'], legalComments: 'inline' });
-await build({ entryPoints: [resolve(root, 'src/watch-scene-runtime.ts')],
+await buildWatchBundle({ entryPoints: [resolve(root, 'src/watch-scene-runtime.ts')],
   outfile: resolve(dirname(outfile), 'WatchScene.js'), bundle: true, format: 'iife',
   platform: 'neutral', target: 'es2020', minify: true, conditions: ['import'],
   mainFields: ['module', 'main'], legalComments: 'inline' });
@@ -21,7 +21,7 @@ await build({ entryPoints: [resolve(root, 'src/watch-scene-runtime.ts')],
 // cubing.js analysis graphs and exceeded the bounded renderer memory budget.
 // Use dependency-provided browser resolution for the HTML parser's optional
 // Node I/O. The bundle still runs in QuickJS without a DOM or browser globals.
-await build({ entryPoints: [resolve(root, 'src/watch-replay-runtime.ts')],
+await buildWatchBundle({ entryPoints: [resolve(root, 'src/watch-replay-runtime.ts')],
   outfile: resolve(dirname(outfile), 'WatchReplay.js'), bundle: true, format: 'iife',
   platform: 'browser', target: 'es2022', minify: true, conditions: ['import'],
   mainFields: ['browser', 'module', 'main'], legalComments: 'inline' });

@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { openOfficialPage, previewStage, setupError, waitForTool } from './mobile-preview-setup.mjs';
 import { launchedPreviewPid } from './mobile-preview-watch.mjs';
 import { ensurePreviewInstalled } from './mobile-preview-install.mjs';
+import { buildSimulatorProduct, previewDigest } from './mobile-preview-assets.mjs';
 import { focusEmulatorWindow } from './mobile-emulator-window.mjs';
 
 const bundle = 'me.cuberoot.app.dev';
@@ -141,6 +142,49 @@ export function harmonyPreviewPid(serial, run) {
   return run(hdc, ['-t', serial, 'shell', 'pidof', bundle], { timeout: 5000 }).trim();
 }
 
+// The live host currently has no OHPM dependencies. Defer to OHPM as soon
+// as either manifest adds one or uses syntax we cannot verify here.
+function needsOhpm(directory) {
+  try {
+    return ['oh-package.json5', 'entry/oh-package.json5'].some(file => {
+      const manifest = JSON.parse(readFileSync(join(directory, file), 'utf8'));
+      return Object.entries(manifest).some(([key, value]) =>
+        /dependencies$/i.test(key) ? Object.keys(value).length > 0 : key === 'scripts');
+    });
+  } catch { return true; }
+}
+
+export function buildHarmonyPreview({ directory, physical, cache, run, force }) {
+  const hap = join(directory, 'entry/build/live/outputs/default', physical ? 'entry-default-signed.hap' : 'entry-default-unsigned.hap');
+  const dependencies = needsOhpm(directory);
+  const build = () => {
+    if (dependencies) {
+      previewStage('sync');
+      run(join(studio, windows ? 'tools/node/node.exe' : 'tools/node/bin/node'),
+        [join(studio, 'tools/ohpm/bin/pm-cli.js'), 'install', '--all'], { cwd: directory, stdio: 'inherit' });
+    }
+    previewStage('compile');
+    const hvigor = join(studio, 'tools/hvigor/bin/hvigorw');
+    const nodeDir = join(studio, 'tools/node' + (windows ? '' : '/bin'));
+    run(windows ? join(nodeDir, 'node.exe') : hvigor, [
+      ...(windows ? [hvigor + '.js'] : []), '--mode', 'module', '-p', 'product=live', '-p', 'module=entry@default',
+      '-p', 'buildMode=debug', 'assembleHap',
+    ], { cwd: directory, stdio: 'inherit', env: {
+      ...process.env, DEVECO_SDK_HOME: sdk, JAVA_HOME: join(studio, windows ? 'jbr' : 'jbr/Contents/Home'),
+      PATH: nodeDir + delimiter + process.env.PATH,
+    } });
+  };
+  if (physical || dependencies) build();
+  else {
+    const inputs = ['AppScope', 'hvigor', 'hvigorfile.ts', 'build-profile.json5', 'oh-package.json5',
+      'oh-package-lock.json5', 'entry/oh-package.json5', 'entry/src', 'entry/hvigorfile.ts',
+      'entry/build-profile.json5', 'entry/obfuscation-rules.txt'].map(path => join(directory, path));
+    buildSimulatorProduct({ cache, platform: 'harmony', product: hap, force, build,
+      revision: () => previewDigest([import.meta.filename, ...inputs], [harmonySdkVersion(), studio]) });
+  }
+  return hap;
+}
+
 export async function launchHarmony(target, context) {
   const { core, cache, run, startServer } = context;
   const directory = resolve(core, 'apps/harmony');
@@ -203,9 +247,10 @@ export async function launchHarmony(target, context) {
   const connection = physical ? {
     serial: target.slice(6),
     command: (...args) => run(hdc, ['-t', target.slice(6), ...args], { timeout: 30_000 }),
-  } : await connect(device, context);
-  const { serial, command } = connection;
-  await startServer(directory, port, join(cache, 'harmony-vite.log'));
+  } : connect(device, context);
+  const [{ serial, command }] = await Promise.all([
+    connection, startServer(directory, port, join(cache, 'harmony-vite.log')),
+  ]);
   const source = `tcp:${devicePort}`;
   const destination = `tcp:${port}`;
   const hasForward = () => command('fport', 'ls').split('\n').some(line => {
@@ -217,20 +262,10 @@ export async function launchHarmony(target, context) {
     if (!hasForward()) throw new Error(`鸿蒙开发端口转发失败。 ${result}`);
   }
 
-  run(join(studio, windows ? 'tools/node/node.exe' : 'tools/node/bin/node'),
-    [join(studio, 'tools/ohpm/bin/pm-cli.js'), 'install', '--all'], { cwd: directory, stdio: 'inherit' });
   ensurePreviewInstalled({ ...context, platform: 'harmony', target,
     installedIdentity: () => installedIdentity(command),
     install: () => {
-      const hvigor = join(studio, 'tools/hvigor/bin/hvigorw');
-      const nodeDir = join(studio, windows ? 'tools/node' : 'tools/node/bin');
-      const commandArgs = windows ? [hvigor + '.js'] : [];
-      run(windows ? join(nodeDir, 'node.exe') : hvigor, [...commandArgs, '--mode', 'module', '-p', 'product=live', '-p', 'module=entry@default', '-p',
-        'buildMode=debug', 'assembleHap', '--no-daemon'], { cwd: directory, stdio: 'inherit', env: {
-        ...process.env, DEVECO_SDK_HOME: sdk, JAVA_HOME: join(studio, windows ? 'jbr' : 'jbr/Contents/Home'),
-        PATH: nodeDir + delimiter + process.env.PATH,
-      } });
-      const hap = join(directory, 'entry/build/live/outputs/default', physical ? 'entry-default-signed.hap' : 'entry-default-unsigned.hap');
+      const hap = buildHarmonyPreview({ directory, physical, cache, run, force: context.force });
       if (physical) {
         const signed = statSync(hap, { throwIfNoEntry: false });
         const unsigned = statSync(join(dirname(hap), 'entry-default-unsigned.hap'), { throwIfNoEntry: false });
@@ -238,6 +273,7 @@ export async function launchHarmony(target, context) {
           throw new Error('鸿蒙真机需要为 live 产品配置设备调试签名后再安装。');
         }
       }
+      previewStage('install');
       const output = command('install', '-r', hap);
       if (!/success/i.test(output)) throw new Error(output || '鸿蒙开发包安装失败。');
     },

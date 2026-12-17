@@ -3,8 +3,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 
-export function lockPreviewResource(cache, resource) {
-  const db = new DatabaseSync(join(cache, resource + '.sqlite'), { timeout: 30 * 60_000 });
+export function lockPreviewResource(cache, resource, timeout = 30 * 60_000) {
+  const db = new DatabaseSync(join(cache, resource + '.sqlite'), { timeout });
   try {
     db.exec('BEGIN IMMEDIATE');
     return db;

@@ -15,7 +15,16 @@ import org.json.JSONObject;
 
 /** Accessed on the serial review executor. Only the signed APK defines model hashes. */
 final class ReviewModels {
-    static final boolean EXTERNAL = !BuildConfig.DEBUG;
+    static boolean external(Context context) {
+        if (!BuildConfig.DEBUG) return true;
+        try (InputStream ignored = context.getAssets().open("review/models.json")) {
+            return true;
+        } catch (java.io.FileNotFoundException bundled) {
+            return false;
+        } catch (IOException unreadable) {
+            return true; // Require normal manifest verification on read errors.
+        }
+    }
     private static final String BASE = "https://static.cuberoot.me/downloads/android/review-";
     private final File directory;
     private final JSONObject manifest;

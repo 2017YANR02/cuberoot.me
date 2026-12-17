@@ -52,7 +52,7 @@ function buildSimulator(watch = false) {
     'xcodebuild',
     '-project', XCODE_PROJECT,
     '-scheme', watch ? 'CubeRootWatch' : 'App',
-    '-configuration', 'Debug',
+    '-configuration', 'Debug', '-skipPackageUpdates',
     // Destination selects each target's SDK. A global -sdk iphonesimulator
     // makes the embedded Watch target look for WatchJS.o in the iPhone folder.
     '-destination', watch ? 'generic/platform=watchOS Simulator' : 'generic/platform=iOS Simulator',

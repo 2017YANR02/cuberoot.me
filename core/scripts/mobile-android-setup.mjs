@@ -1,17 +1,22 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openOfficialPage, previewStage, setupError, waitForTool } from './mobile-preview-setup.mjs';
 
 const windows = process.platform === 'win32';
 const javaExe = windows ? 'bin/java.exe' : 'bin/java';
 export function androidJava() {
-  return [process.env.JAVA_HOME, windows
+  const candidates = [process.env.JAVA_HOME, windows
     ? join(process.env.ProgramFiles || 'C:/Program Files', 'Android/Android Studio/jbr')
     : '/Applications/Android Studio.app/Contents/jbr/Contents/Home',
     '/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home',
-  ].find(path => path && existsSync(join(path, javaExe)));
+  ].filter(path => path && existsSync(join(path, javaExe)));
+  // Gradle 8.14 cannot run on the JBR 25 bundled with newer Android Studio.
+  return candidates.find(path => {
+    try { return /^JAVA_VERSION="21[."]/m.test(readFileSync(join(path, 'release'), 'utf8')); }
+    catch { return false; }
+  }) ?? candidates[0];
 }
 
 function managerBin(root) {

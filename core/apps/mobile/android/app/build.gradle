@@ -64,6 +64,11 @@ if (System.getenv('MOBILE_REQUIRE_RELEASE_SIGNING') == 'true' && !hasUploadSigni
     throw new GradleException('Release signing is required but MOBILE_UPLOAD_* variables are missing')
 }
 
+// Only the device preview launcher supplies these properties. A normal Debug
+// build is still a universal, self-contained APK.
+def previewAbi = providers.gradleProperty('previewAbi').orNull
+def previewWeights = providers.gradleProperty('previewWeights').orNull
+
 android {
     buildFeatures { buildConfig true; prefab true }
     ndkVersion '28.2.13676358'
@@ -71,7 +76,7 @@ android {
         cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.22.1' }
     }
     // All release channels use the same content-addressed models hosted with the direct APK.
-    sourceSets.debug.assets.srcDir layout.buildDirectory.dir('generated/reviewAssets')
+    sourceSets.debug.assets.srcDir layout.buildDirectory.dir(previewWeights ? 'generated/previewReviewAssets' : 'generated/reviewAssets')
     sourceSets.release.assets.srcDir layout.buildDirectory.dir('generated/releaseReviewAssets')
     packaging { jniLibs { useLegacyPackaging = true } }
     sourceSets.main.java.srcDir(hmsPush ? 'src/hms/java' : 'src/noHms/java')
@@ -111,6 +116,7 @@ android {
     }
     buildTypes {
         debug {
+            if (previewAbi) ndk { abiFilters previewAbi }
             def pushAppId = System.getenv('GETUI_DEBUG_APP_ID') ?: ''
             manifestPlaceholders.GETUI_APPID = pushAppId
             buildConfigField 'String', 'GETUI_APP_ID', groovy.json.JsonOutput.toJson(pushAppId)
@@ -197,6 +203,9 @@ def reviewSdk = tasks.register('prepareReviewSdk', Exec) {
 }
 tasks.configureEach {
     if (name.startsWith('configureCMake') || name.startsWith('buildCMake')) dependsOn reviewSdk
+    // Force a fresh ZIP when moving between full and cached previews. The
+    // incremental packager otherwise leaves the removed models as padding.
+    if (name == 'packageDebug') inputs.property('previewWeights', previewWeights ?: 'bundled')
 }
 
 def reviewModels = layout.buildDirectory.dir('reviewBuild/models')
@@ -226,6 +235,39 @@ def reviewAssets = tasks.register('prepareReviewAssets', Exec) {
 }
 tasks.named('preBuild') { dependsOn reviewAssets }
 
+def modelManifest = {
+    ['bbox', 'pose'].collectEntries { name ->
+        def bin = layout.buildDirectory.file("generated/reviewAssets/review/${name}.bin").get().asFile
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        bin.eachByte(65536) { bytes, length -> digest.update(bytes, 0, length) }
+        [(name): [size: bin.length(), sha256: digest.digest().encodeHex().toString()]]
+    }
+}
+
+if (previewWeights) {
+    def previewAssets = tasks.register('preparePreviewReviewAssets') {
+        dependsOn reviewAssets
+        def assets = layout.buildDirectory.dir('generated/reviewAssets')
+        def output = layout.buildDirectory.dir('generated/previewReviewAssets')
+        inputs.dir(assets)
+        inputs.property('deviceWeights', previewWeights)
+        outputs.dir(output)
+        doLast {
+            // Compare with the just-built models, never a previous Gradle output.
+            def models = modelManifest()
+            def cached = previewWeights == [models.bbox.sha256, models.pose.sha256].join(',')
+            project.sync {
+                from(assets) {
+                    if (cached) exclude 'review/pose.bin', 'review/bbox.bin'
+                }
+                into output
+            }
+            if (cached) output.get().file('review/models.json').asFile.text = groovy.json.JsonOutput.toJson(models)
+        }
+    }
+    tasks.configureEach { if (name == 'preDebugBuild') dependsOn previewAssets }
+}
+
 def releaseReviewAssets = tasks.register('prepareReleaseReviewAssets', Sync) {
     dependsOn reviewAssets
     // These weights are excluded from the copy but determine the embedded hashes.
@@ -235,13 +277,7 @@ def releaseReviewAssets = tasks.register('prepareReleaseReviewAssets', Sync) {
     }
     into layout.buildDirectory.dir('generated/releaseReviewAssets')
     doLast {
-        def models = ['bbox', 'pose'].collectEntries { name ->
-            def bin = layout.buildDirectory.file("generated/reviewAssets/review/${name}.bin").get().asFile
-            def digest = java.security.MessageDigest.getInstance('SHA-256')
-            bin.eachByte(65536) { bytes, length -> digest.update(bytes, 0, length) }
-            [(name): [size: bin.length(), sha256: digest.digest().encodeHex().toString()]]
-        }
-        new File(destinationDir, 'review/models.json').text = groovy.json.JsonOutput.toJson(models)
+        new File(destinationDir, 'review/models.json').text = groovy.json.JsonOutput.toJson(modelManifest())
     }
 }
 tasks.configureEach { if (name == 'preReleaseBuild') dependsOn releaseReviewAssets }

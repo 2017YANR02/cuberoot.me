@@ -96,6 +96,13 @@ export default function DevicePreviewDialog({ onClose }: { onClose: () => void }
     download: t('正在准备 SDK 和系统镜像，首次下载可能需要数 GB。', 'Preparing the SDK and system image. The first download may be several GB.'),
     create: t('正在创建模拟器…', 'Creating the simulator…'),
     boot: t('正在连接或启动设备…', 'Connecting to or starting the device…'),
+    check: t('正在核对开发版…', 'Checking installed app…'),
+    sync: t('正在同步应用资源…', 'Syncing app assets…'),
+    compile: t('正在编译应用…', 'Compiling app…'),
+    waitForSimulator: t('正在等待模拟器就绪…', 'Waiting for the simulator…'),
+    install: t('正在安装开发版…', 'Installing app…'),
+    connect: t('正在连接预览服务…', 'Connecting to preview…'),
+    resume: t('正在切回应用…', 'Resuming app…'),
     build: t('正在构建并安装 CubeRoot 开发版…', 'Building and installing the CubeRoot development app…'),
     launch: t('正在打开 CubeRoot…', 'Opening CubeRoot…'),
   };
