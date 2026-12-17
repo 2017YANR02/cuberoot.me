@@ -9,6 +9,7 @@
 // 短语级 OpenCC 对纯简体文本是恒等变换,只有真繁体才被改写。
 // guard-registry: tracked at /dev/guards (app/[lang]/dev/guards/_guards.ts)
 import { describe, it, expect } from 'vitest';
+import ts from 'typescript';
 import * as OpenCC from 'opencc-js';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -34,6 +35,34 @@ const EXCLUDE = [
 ];
 const HAN_RUN = /[㐀-䶿一-鿿豈-﫿]+/g;
 
+// Preserve original titles, packaging art and the official NeZha spelling.
+// In YUBI only the Japanese argument / dictionary values are outside zh-Hans.
+function checkedText(fp: string) {
+  const path = rel(fp);
+  const text = readFileSync(fp, 'utf8');
+  if (path.endsWith('/cube-history/_data/archive-review.ts')) return text.replace('不思議ブログ', '');
+  if (path.endsWith('/sim/experience/pack/shapeArt.ts')) return text.replace("line(c, '電',", '');
+  if (path.startsWith('lib/wca-hardware/')) return text.replaceAll('哪吒', '');
+  if (!path.includes('/sim/fingertricks/')) return text;
+  const file = ts.createSourceFile(fp, text, ts.ScriptTarget.Latest, true);
+  const ranges: [number, number][] = [];
+  function visit(node: ts.Node) {
+    if (ts.isCallExpression(node) && node.expression.getText(file) === 't' && node.arguments.length === 3) {
+      const ja = node.arguments[2];
+      ranges.push([ja.getStart(file), ja.end]);
+      return;
+    }
+    if (ts.isPropertyAssignment(node) && (node.name.getText(file) === 'ja'
+      || (ts.isVariableDeclaration(node.parent.parent) && node.parent.parent.name.getText(file) === 'japanese'))) {
+      ranges.push([node.initializer.getStart(file), node.initializer.end]);
+      return;
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  return ranges.reverse().reduce((s, [start, end]) => s.slice(0, start) + ' ' + s.slice(end), text);
+}
+
 function walk(dir: string, out: string[] = []): string[] {
   let names: string[];
   try { names = readdirSync(dir); } catch { return out; }
@@ -51,7 +80,7 @@ describe('i18n: Traditional Chinese fully removed', () => {
     const offenders: string[] = [];
     for (const fp of files) {
       const bad = new Set<string>();
-      for (const run of readFileSync(fp, 'utf8').match(HAN_RUN) ?? []) {
+      for (const run of checkedText(fp).match(HAN_RUN) ?? []) {
         if (hasTrad(run)) bad.add(run);
       }
       if (bad.size) offenders.push(`${rel(fp)}  ${[...bad].slice(0, 8).join(' / ')}`);

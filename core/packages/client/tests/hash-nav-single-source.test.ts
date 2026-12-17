@@ -20,6 +20,7 @@ const SCAN_DIRS = ['app', 'components', 'lib', 'hooks'];
 
 // 相对 client 根的 posix 路径 → 豁免。
 const ALLOWLIST = new Set([
+  'app/[lang]/sim/fingertricks/Workspace.tsx', // Decode YUBI #y= share payloads into router state, without anchor scrolling.
   'hooks/useHashHighlight.ts', // 唯一合法处:全站 hash 锚点滚动+高亮的单一实现
   'components/WeChatShareSync.tsx', // 全局分享元数据同步，不滚动也不高亮
   'lib/miniprogram-tab-session.ts', // 接收原生小程序的会话票据，不执行锚点导航
