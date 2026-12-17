@@ -42,7 +42,7 @@ const Result = memo(function Result({ sample, mode, field, name, seek }: {
         : <span>{response.rangeDegrees > 0 ? t('回正 ±', 'Pull ±') + degrees(response.rangeDegrees * rad)
           : t('该层无磁', 'Non-magnetic layer')}</span>}
     {target != null && !train && mode !== 'spin' && (peak / rad >= .05 ? <Tooltip content={peakHint}>
-      {tip => <button {...tip} className={styles.peak} type="button" onClick={() => seek(frame)}
+      {tip => <button data-hardware-control {...tip} className={styles.peak} type="button" onClick={() => seek(frame)}
         aria-label={name + ' ' + peakHint + ' ' + degrees(peak)}>{overshoot}</button>}
     </Tooltip> : <span>{overshoot}</span>)}
     {field && !installed(sample.choice, field) && <span>{field === 'edges'
@@ -121,10 +121,10 @@ export default function Lab({ stock, sound, onApply }: Props) {
       <LiquidGlassChips<Mode> items={modes} getLabel={value => modeLabel[value]}
         ariaLabel={t('对比实验', 'Experiment')} value={mode} onChange={mode => select({ mode })} />
       <div className={styles.options}>
-        {cut ? <select value={path} aria-label={t('交叉层', 'Crossing layers')}
+        {cut ? <select data-hardware-control value={path} aria-label={t('交叉层', 'Crossing layers')}
           onChange={e => select({ path: e.target.value as Stroke['path'] })}>
           {paths.map(value => <option key={value} value={value}>{value.replace(' ', ' → ')}</option>)}
-        </select> : <select value={layer} aria-label={t('转动层', 'Layer')}
+        </select> : <select data-hardware-control value={layer} aria-label={t('转动层', 'Layer')}
           onChange={e => select({ layer: e.target.value as Stroke['layer'] })}>
           {layers.map(value => <option key={value} value={value}>{value === 'U' && event !== 'clock' && event !== 'skewb'
             ? t('U 顶层', 'U top') : value === 'M' ? t('M 中层', 'M middle')
@@ -133,7 +133,7 @@ export default function Lab({ stock, sound, onApply }: Props) {
         </select>}
         {event === 'clock' && <BoolToggle label={t('查看齿轮', 'Show gears')} value={gears} onChange={setGears}/>}
         <BoolToggle label={circuits.length > 1 ? t('磁路', 'Magnets') : circuitLabel.range} value={showField} onChange={setShowField}/>
-        {field && circuits.length > 1 && <select value={field} aria-label={t('磁路示意', 'Magnetic interactions')}
+        {field && circuits.length > 1 && <select data-hardware-control value={field} aria-label={t('磁路示意', 'Magnetic interactions')}
           onChange={e => setCircuit(e.target.value as Circuit)}>
           {circuits.map(value => <option key={value} value={value}>{circuitLabel[value]}</option>)}
         </select>}
@@ -164,25 +164,25 @@ export default function Lab({ stock, sound, onApply }: Props) {
     <div className={styles.controls}>
       <label className={styles.amount}>
         {amountLabel}
-        <input type="range" min={min} max={max} step={mode === 'gears' ? 1 : .1} value={amount} aria-valuetext={display}
+        <input data-hardware-control type="range" min={min} max={max} step={mode === 'gears' ? 1 : .1} value={amount} aria-valuetext={display}
           onChange={e => change(e.target.valueAsNumber)} />
         <span>{display}</span>
       </label>
       <div className={styles.transport}>
-        <Tooltip content={prev}>{tip => <button {...tip} type="button" className={styles.step}
+        <Tooltip content={prev}>{tip => <button data-hardware-control {...tip} type="button" className={styles.step}
           aria-label={prev} disabled={!clock.frame} onClick={() => clock.seek(clock.frame - 1)}><SkipBack size={16}/></button>}</Tooltip>
-        <button type="button" className={styles.play} disabled={!clock.last}
+        <button data-hardware-control type="button" className={styles.play} disabled={!clock.last}
           onClick={() => clock.playing ? clock.seek(clock.frame) : clock.play()}>
           {clock.playing ? <Pause size={15}/> : <Play size={15}/>}
           {clock.playing ? t('暂停', 'Pause') : !clock.last ? t('静止', 'At rest')
             : clock.frame === clock.last ? t('重播', 'Replay') : clock.frame ? t('继续', 'Resume') : t('测试', 'Run')}
         </button>
-        <Tooltip content={next}>{tip => <button {...tip} type="button" className={styles.step}
+        <Tooltip content={next}>{tip => <button data-hardware-control {...tip} type="button" className={styles.step}
           aria-label={next} disabled={clock.frame >= clock.last} onClick={() => clock.seek(clock.frame + 1)}><SkipForward size={16}/></button>}</Tooltip>
-        <select aria-label={t('播放速度', 'Playback speed')} value={rate} onChange={e => setRate(Number(e.target.value))}>
+        <select data-hardware-control aria-label={t('播放速度', 'Playback speed')} value={rate} onChange={e => setRate(Number(e.target.value))}>
           {[.1, .25, .5, 1].map(speed => <option key={speed} value={speed}>{speed}×</option>)}
         </select>
-        {sound && <select aria-label={t('试听配置', 'Audio source')} value={listen}
+        {sound && <select data-hardware-control aria-label={t('试听配置', 'Audio source')} value={listen}
           onChange={e => {
             const index = Number(e.target.value);
             if (clock.playing) clock.monitor(index);
@@ -210,11 +210,11 @@ export default function Lab({ stock, sound, onApply }: Props) {
         {circuits.length > 1 && <p>{t('磁路按模型内磁铁的位置绘制，颜色只区分同极和异极。', 'Magnetic diagrams follow the model inserts. Colors distinguish like and unlike poles only.')}</p>}
         {event === 'clock' && <p>{t('联动测试在正面拨轮，背面对应角盘反向等量转动。', 'A front wheel also drives the matching back corner dials in reverse.')}</p>}
       </details>
-      <button type="button" className={styles.reset} onClick={() => {
+      <button data-hardware-control type="button" className={styles.reset} onClick={() => {
         clock.seek(0);
         setChoices([choices[0], choices[0]]);
       }}>{t('复制 A 到 B', 'Copy A to B')}</button>
-      <button type="button" className={styles.reset} onClick={() => {
+      <button data-hardware-control type="button" className={styles.reset} onClick={() => {
         clock.seek(0);
         const pair = comparison(stock.selected, options);
         setGears(false);

@@ -93,7 +93,7 @@ function Gan16Profile({ stock, inspect }: Props) {
         <h3>{t('随盒配件', 'In the box')}</h3>
         <p>{t(...profile.contents)}</p>
         <div className={styles.packing}>
-          <button type="button" onClick={inspect}><PackageOpen size={16} aria-hidden />
+          <button data-hardware-control type="button" onClick={inspect}><PackageOpen size={16} aria-hidden />
             {t('逐件查看', 'Inspect all items')}
           </button>
           <Reference href={profile.packingSource}>{profile.packingSource === profile.maker
@@ -178,7 +178,7 @@ function RetailProfile({ stock, inspect, spec }: Props & { spec: BoxSpec }) {
         <p className={styles.note}>{t(...basis)}</p>
         {!!spec.mm && <p className={styles.note}>{t('包装尺寸 ', 'Package size ')}{spec.mm.join(' × ')} mm</p>}
         <div className={styles.packing}>
-          <button type="button" onClick={inspect}><PackageOpen size={16} aria-hidden />{t('逐件查看', 'Inspect all items')}</button>
+          <button data-hardware-control type="button" onClick={inspect}><PackageOpen size={16} aria-hidden />{t('逐件查看', 'Inspect all items')}</button>
           <Reference href={packingSource}>{t('包装资料', 'Package reference')}</Reference>
         </div>
       </section>

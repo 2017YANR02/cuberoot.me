@@ -76,7 +76,7 @@ function ProductYears({ id, onOpen }: { id: EventId; onOpen: (id: string) => voi
         const brand = g.representative.brand;
         const maker = BRANDS[brand] ? tr(BRANDS[brand]) : brand;
         const name = tr(g.name);
-        return <button type="button" className="ch-text-button" key={g.id} onClick={() => onOpen(g.representative.id)}>
+        return <button data-ch-control type="button" className="ch-text-button" key={g.id} onClick={() => onOpen(g.representative.id)}>
           {name.toLowerCase().startsWith(maker.toLowerCase()) ? name : maker + ' ' + name}
         </button>;
       })}</div>
@@ -89,7 +89,7 @@ function ChapterIndex({ onEvent }: { onEvent: (id: ChapterId) => void }) {
     <h3>{title}</h3>
     {ids.map(id => {
       const { summary, entries } = chapters[id];
-      return <button key={id} type="button" onClick={() => onEvent(id)}>
+      return <button data-ch-control key={id} type="button" onClick={() => onEvent(id)}>
         <EventName id={id} />
         <span>{tr(localized(summary))}</span>
         <span>{dateLabel(entries[0].date).slice(0, entries[0].date.startsWith('~') ? 12 : 4)}</span>
@@ -126,8 +126,8 @@ export default function EventTimeline({ id, onEvent, onOpen, onBrowse, classic }
       <h2><EventName id={id} /></h2>
       <p>{tr(localized(summary))}</p>
       {edition && <div className="ch-chapter-actions">
-        <button type="button" className="ch-text-button" onClick={() => onBrowse(false)}>{tr({ zh: '历代型号', en: 'All generations' })}</button>
-        <button type="button" className="ch-text-button" onClick={() => onBrowse(true)}>{tr({ zh: '现役旗舰', en: 'Current flagships' })}</button>
+        <button data-ch-control type="button" className="ch-text-button" onClick={() => onBrowse(false)}>{tr({ zh: '历代型号', en: 'All generations' })}</button>
+        <button data-ch-control type="button" className="ch-text-button" onClick={() => onBrowse(true)}>{tr({ zh: '现役旗舰', en: 'Current flagships' })}</button>
         <AppLink href={simulatorHref(edition)} prefetch={false}>{tr({ zh: '打开模拟器', en: 'Open simulator' })}<ArrowUpRight size={15} /></AppLink>
       </div>}
     </div>

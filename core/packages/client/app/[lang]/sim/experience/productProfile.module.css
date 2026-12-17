@@ -56,7 +56,7 @@
   margin-bottom: 9px;
 }
 .packing { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 16px; margin-top: 8px; font-size: 13px; }
-.packing button {
+.packing button[data-hardware-control] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -70,7 +70,7 @@
   color: inherit;
   cursor: pointer;
 }
-.packing button:is(:hover, :focus-visible) { color: var(--accent); }
+.packing button[data-hardware-control]:is(:hover, :focus-visible) { color: var(--accent); }
 .sections .note { margin-top: 6px; }
 .rows > div {
   display: flex;

@@ -111,7 +111,7 @@ export default function Unbox({ choice, opening, sound, plainCaps = false, closi
     {item && <nav className={styles.shelf} aria-label={t('装箱清单', 'Box contents')}>
       {inventory.map(({ title, items }) => <div key={title}>
         <h3>{title}</h3>
-        {items.map(({ id, name, count }) => <button key={id} type="button"
+        {items.map(({ id, name, count }) => <button data-hardware-control key={id} type="button"
           aria-current={id === focus ? 'true' : undefined} onClick={() => { if (id !== focus) player?.detail(id); }}>
           {name}{count && <small>×{count}</small>}
         </button>)}
@@ -128,18 +128,18 @@ export default function Unbox({ choice, opening, sound, plainCaps = false, closi
       <div className={styles.view}>
         {item ? <>
           <span className={styles.picker}>
-            <select aria-label={t('装箱清单', 'Box contents')} value={focus} onChange={e => player?.detail(e.target.value)}>
+            <select data-hardware-control aria-label={t('装箱清单', 'Box contents')} value={focus} onChange={e => player?.detail(e.target.value)}>
               {inventory.map(({ title, items }) => <optgroup key={title} label={title}>
                 {items.map(({ id, name, count }) => <option key={id} value={id}>{name}{count ? ' ×' + count : ''}</option>)}
               </optgroup>)}
             </select>
             <ChevronDown size={14} aria-hidden />
           </span>
-          <button type="button" onClick={() => player?.detail('')}>{t('返回开箱', 'Back')}</button>
-        </> : <button type="button" disabled={!player} onClick={() => player?.detail('kit')}>
+          <button data-hardware-control type="button" onClick={() => player?.detail('')}>{t('返回开箱', 'Back')}</button>
+        </> : <button data-hardware-control type="button" disabled={!player} onClick={() => player?.detail('kit')}>
           {program.retail?.spec.evidence === 'partial' ? t('查看清单', 'Contents') : t('全套物品', 'All items')}
         </button>}
-        <button type="button" onClick={() => player?.center()} aria-label={t('复位视角', 'Reset view')}><Focus size={18}/></button>
+        <button data-hardware-control type="button" onClick={() => player?.center()} aria-label={t('复位视角', 'Reset view')}><Focus size={18}/></button>
       </div>
     </div>
     {item && player ? <ItemLegend player={player} item={item} key={focus} page={page} onLab={onLab}
@@ -148,26 +148,26 @@ export default function Unbox({ choice, opening, sound, plainCaps = false, closi
         if (focus !== 'cube') player.detail('cube');
       }}/> : <footer className={styles.controls}>
       <nav className={styles.chapters} aria-label={t('开箱步骤', 'Unboxing steps')}>
-        {chapters.map(([, to, name], i) => <button type="button" key={name}
+        {chapters.map(([, to, name], i) => <button data-hardware-control type="button" key={name}
           aria-current={i === active && !focus ? 'step' : undefined}
           disabled={!player} onClick={() => player?.jump(to)}>{name}</button>)}
       </nav>
-      <input aria-label={t('开箱进度', 'Unboxing position')} className={styles.seek} type="range" min={0} max={duration}
+      <input data-hardware-control aria-label={t('开箱进度', 'Unboxing position')} className={styles.seek} type="range" min={0} max={duration}
         step={.01} value={time.toFixed(2)} disabled={!player} onChange={e => player?.jump(e.target.valueAsNumber)}
         aria-valuetext={time.toFixed(1) + t(' 秒', ' s')} />
       <div className={styles.transport}>
-        <button type="button" className={styles.play} disabled={!player} aria-label={playText}
+        <button data-hardware-control type="button" className={styles.play} disabled={!player} aria-label={playText}
           onClick={() => playing ? player?.pause() : player?.play()}>
           {playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}
         </button>
-        <button type="button" disabled={!player} aria-label={t('从头重播', 'Play from start')}
+        <button data-hardware-control type="button" disabled={!player} aria-label={t('从头重播', 'Play from start')}
           onClick={() => player?.play(true)}><RotateCcw size={17}/></button>
         <time>{clock(time)} / {clock(duration)}</time>
-        <select aria-label={t('开箱速度', 'Playback speed')} disabled={!player} value={rate}
+        <select data-hardware-control aria-label={t('开箱速度', 'Playback speed')} disabled={!player} value={rate}
           onChange={e => { setRate(Number(e.target.value)); player?.rate(Number(e.target.value)); }}>
           {[.25, .5, 1, 1.5, 2].map(v => <option key={v} value={v}>{v}×</option>)}
         </select>
-        <button type="button" className={styles.skip} onClick={() => {
+        <button data-hardware-control type="button" className={styles.skip} onClick={() => {
           player?.pause();
           if (fromShelf) onUse(choice);
           else onDone();

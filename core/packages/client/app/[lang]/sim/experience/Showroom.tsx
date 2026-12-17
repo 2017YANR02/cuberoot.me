@@ -39,7 +39,7 @@ export function ShowroomActions({ onOpen }: { onOpen: (view: View) => void }) {
   const t = useT();
   return <div className={styles.actions}>
     {views().map(({ value, Icon, label }) =>
-      <button type="button" key={value} onClick={() => onOpen(value)} aria-haspopup="dialog">
+      <button data-hardware-control type="button" key={value} onClick={() => onOpen(value)} aria-haspopup="dialog">
         <Icon size={16} aria-hidden />
         {value === 'unbox' ? t('一键开箱', 'Unbox') : value === 'profile' ? t('产品档案', 'Details') : label}
       </button>)}
@@ -105,9 +105,9 @@ export default function Showroom({ stock, initial, onClose, sound, onSound }: {
                 if (value === 'cabinet') setPreview(undefined);
               }} />
             <div className={styles.tools}>
-              <Tooltip content={toggleSound}>{tip => <button {...tip} type="button" aria-label={toggleSound}
+              <Tooltip content={toggleSound}>{tip => <button data-hardware-control {...tip} type="button" aria-label={toggleSound}
                 onClick={() => onSound(!sound)}>{sound ? <Volume2 size={19}/> : <VolumeX size={19}/>}</button>}</Tooltip>
-              <button type="button" onClick={close} aria-label={t('关闭', 'Close')}><X size={21}/></button>
+              <button data-hardware-control type="button" onClick={close} aria-label={t('关闭', 'Close')}><X size={21}/></button>
             </div>
           </header>
           <div className={styles.content} data-view={view} key={view}>

@@ -10,7 +10,7 @@
 .gauges, .notice, .empty { color: var(--muted-foreground); font-size: 13px; }
 .gauges { margin-block-start: 4px; font-variant-numeric: tabular-nums; }
 .notice { margin-block: 12px 24px; }
-.cabinet button {
+.cabinet button[data-hardware-control] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -23,7 +23,7 @@
   cursor: pointer;
   color: var(--accent);
 }
-.cabinet button:is(:focus-visible,:hover) { color: var(--foreground); }
+.cabinet button[data-hardware-control]:is(:focus-visible,:hover) { color: var(--foreground); }
 .cabinet .save {
   min-height: 38px;
   padding-inline: 16px;
@@ -52,10 +52,10 @@
 .empty img { width: min(65vw, 300px); }
 @media (prefers-reduced-motion: no-preference) {
   .cabinet img { transition: transform 220ms; }
-  .cabinet button:is(:hover,:focus-visible) img { transform: translateY(-4px) rotate(-3deg); }
+  .cabinet button[data-hardware-control]:is(:hover,:focus-visible) img { transform: translateY(-4px) rotate(-3deg); }
 }
 .row { padding-top: 8px; margin-top: auto; font-size: 13px; }
-.row button { min-height: 36px; }
-.row button:last-child { color: var(--muted-foreground); margin-left: auto; min-width: 36px; }
-.row button:last-child:is(:focus-visible,:hover) { color: var(--destructive); }
+.row button[data-hardware-control] { min-height: 36px; }
+.row button[data-hardware-control]:last-child { color: var(--muted-foreground); margin-left: auto; min-width: 36px; }
+.row button[data-hardware-control]:last-child:is(:focus-visible,:hover) { color: var(--destructive); }
 .empty { display: grid; justify-items: center; align-content: center; min-height: min(400px,52dvh); gap: 16px; text-align: center; }

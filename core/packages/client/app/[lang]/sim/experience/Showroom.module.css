@@ -5,7 +5,7 @@
   flex-wrap: wrap;
   margin: 10px 0 6px;
 }
-.actions button, .tools button {
+.actions button[data-hardware-control], .tools button[data-hardware-control] {
   appearance: none;
   background: none;
   padding: 0;
@@ -20,24 +20,24 @@
   white-space: nowrap;
   min-height: 34px;
 }
-.actions button { font-size: 13px; font-weight: 550; }
-.actions button:first-child {
+.actions button[data-hardware-control] { font-size: 13px; font-weight: 550; }
+.actions button[data-hardware-control]:first-child {
   background: var(--accent);
   color: var(--accent-foreground);
   padding-inline: 12px;
   border-radius: 10px;
 }
-.actions button:hover, .tools button:hover, .actions button:focus-visible, .tools button:focus-visible {
+.actions button[data-hardware-control]:hover, .tools button[data-hardware-control]:hover, .actions button[data-hardware-control]:focus-visible, .tools button[data-hardware-control]:focus-visible {
   color: var(--accent);
 }
-.actions button:first-child:is(:hover, :focus-visible) {
+.actions button[data-hardware-control]:first-child:is(:hover, :focus-visible) {
   background: var(--primary);
   color: var(--primary-foreground);
 }
 @container (max-width: 392px) {
   .actions { gap: 4px 10px; justify-content: space-between; }
-  .actions button { font-size: 12px; gap: 4px; }
-  .actions button:not(:first-child) svg { display: none; }
+  .actions button[data-hardware-control] { font-size: 12px; gap: 4px; }
+  .actions button[data-hardware-control]:not(:first-child) svg { display: none; }
 }
 .layer {
   margin: 0;
@@ -89,7 +89,7 @@
   text-wrap: balance;
 }
 .tools { display: flex; justify-content: flex-end; gap: 6px; }
-.tools button { width: 34px; height: 34px; }
+.tools button[data-hardware-control] { width: 34px; height: 34px; }
 .content {
   min-width: 0;
   overflow: auto;

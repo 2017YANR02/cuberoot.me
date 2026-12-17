@@ -4,7 +4,7 @@
   --trace-b: color-mix(in srgb, var(--accent) 80%, var(--foreground));
   font-variant-numeric: tabular-nums;
 }
-.lab select {
+.lab select[data-hardware-control] {
   font: inherit;
   font-size: 13px;
   font-weight: 560;
@@ -19,7 +19,7 @@
   max-width: 100%;
   text-align: center;
 }
-.lab select:hover, .step:hover:enabled { background: color-mix(in srgb, var(--foreground) 12%, transparent); }
+.lab select[data-hardware-control]:hover, .step:hover:enabled { background: color-mix(in srgb, var(--foreground) 12%, transparent); }
 .toolbar, .options, .controls, .transport, .fieldInfo, .foot, .legend, .result, .setupHeader, .knobs {
   display: flex;
   align-items: center;
@@ -43,12 +43,12 @@
   gap: 6px 8px;
   padding-inline: 14px;
 }
-.legend select, .legend small { width: 100%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.legend select[data-hardware-control], .legend small { width: 100%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .legend small { text-align: center; color: var(--muted-foreground); }
 .legend strong { grid-column: 1; }
 .legend span { grid-column: 4; }
 .screw { grid-column: 1 / -1; max-width: 100%; width: 100%; }
-.screw input { flex: 1; min-width: 46px; width: 46px; accent-color: var(--accent); cursor: pointer; }
+.screw input[data-hardware-control] { flex: 1; min-width: 46px; width: 46px; accent-color: var(--accent); cursor: pointer; }
 .screw span { text-align: end; min-width: 4em; color: var(--foreground); }
 .legend span { min-width: 6.5em; font-size: 14px; font-weight: 600; text-align: end; }
 .a { color: var(--trace-a); }
@@ -121,10 +121,10 @@
 .fieldInfo strong { color: var(--foreground); }
 .controls { padding-top: 14px; }
 .amount { flex: 1 1 250px; display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
-.amount input { min-width: 0; flex: 1; accent-color: var(--accent); height: 28px; cursor: pointer; }
+.amount input[data-hardware-control] { min-width: 0; flex: 1; accent-color: var(--accent); height: 28px; cursor: pointer; }
 .amount span { text-align: end; min-width: 4.5em; font-weight: 600; }
 .transport { gap: 4px; }
-.transport select { margin-inline-start: 4px; }
+.transport select[data-hardware-control] { margin-inline-start: 4px; }
 .play, .step, .apply, .reset {
   appearance: none;
   display: inline-flex;
@@ -161,10 +161,10 @@
 .clock strong { color: var(--foreground); font-weight: 620; font-size: 14px; }
 .plot { position: relative; height: 54px; }
 .plot:focus-within { outline: 2px solid var(--ring); outline-offset: 3px; }
-.plot svg, .plot input { position: absolute; inset: 0; width: 100%; height: 100%; }
+.plot svg, .plot input[data-hardware-control] { position: absolute; inset: 0; width: 100%; height: 100%; }
 .plot svg { overflow: hidden; }
-.plot input { opacity: 0; cursor: ew-resize; }
-.plot input:disabled { cursor: default; }
+.plot input[data-hardware-control] { opacity: 0; cursor: ew-resize; }
+.plot input[data-hardware-control]:disabled { cursor: default; }
 .cursor { position: absolute; top: 0; height: 100%; width: 1.5px; background: var(--foreground); }
 .setup { padding-inline: 14px; }
 .setupHeader { gap: 0 12px; }
@@ -172,7 +172,7 @@
 .apply:hover, .reset:hover { color: var(--foreground); }
 .knobs { gap: 10px 12px; margin-top: 6px; }
 .knobs label { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 6px; }
-.knobs select { min-width: 32px; text-overflow: ellipsis; }
+.knobs select[data-hardware-control] { min-width: 32px; text-overflow: ellipsis; }
 .foot { align-items: start; margin-top: 14px; padding-inline: 14px; }
 .foot details { flex: 1 1 200px; }
 .foot summary { line-height: 34px; }
@@ -180,7 +180,7 @@
 @container (max-width: 890px) {
   .legend { grid-template-columns: auto minmax(0, 1fr); padding-inline: 10px; }
   .legend span { grid-column: 2; grid-row: 1; }
-  .legend select, .legend small { grid-column: 1 / -1; min-height: 33px; }
+  .legend select[data-hardware-control], .legend small { grid-column: 1 / -1; min-height: 33px; }
   .legend small { line-height: 33px; }
 }
 @container (max-width: 880px) {
@@ -204,9 +204,9 @@
   .chart { grid-template-columns: auto 35px minmax(0, 1fr) auto; gap: 8px; }
 }
 @container (max-width: 506px) {
-  .lab select { font-size: 12px; padding-inline: 7px; }
+  .lab select[data-hardware-control] { font-size: 12px; padding-inline: 7px; }
   .transport { gap: 3px; }
-  .transport select { margin-inline-start: 0; }
+  .transport select[data-hardware-control] { margin-inline-start: 0; }
   .play { min-width: 76px; padding-inline: 6px; font-size: 13px; }
   .knobs { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .knobs label { gap: 3px 6px; }
@@ -216,7 +216,7 @@
   .result { align-content: start; font-size: 12px; gap: 2px 8px; }
   .legend { padding-inline: 5px; }
   .legend span { font-size: 13px; min-width: 0; text-align: end; }
-  .knobs label.screw input { flex-basis: 100%; }
+  .knobs label.screw input[data-hardware-control] { flex-basis: 100%; }
   .clock { min-width: 5em; }
   .clock strong { font-size: 13px; }
   .key span::after { width: 14px; }

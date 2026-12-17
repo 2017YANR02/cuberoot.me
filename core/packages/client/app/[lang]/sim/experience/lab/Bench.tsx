@@ -99,7 +99,7 @@ export default function Bench({ trials, field, plainCaps, gears, stroke, change,
       </div>}
       {unsupported ? <div className={styles.unavailable}>
         {t('当前无法显示三维模型，仍可查看模拟曲线。', '3D unavailable. You can still inspect the simulated traces.')}
-      </div> : <button type="button" className={styles.drag} data-vertical={vertical} aria-label={gesture}
+      </div> : <button data-hardware-control type="button" className={styles.drag} data-vertical={vertical} aria-label={gesture}
         onPointerDown={down} onPointerMove={move} onPointerUp={up}
         onLostPointerCapture={() => { drag.current = null; }}
         onClick={e => {

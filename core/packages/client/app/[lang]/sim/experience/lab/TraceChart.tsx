@@ -40,7 +40,7 @@ export default function TraceChart({ trials, last, frame, seek, zoom }: Props) {
           strokeWidth="2" strokeDasharray={i ? '5 4' : undefined} vectorEffect="non-scaling-stroke" strokeLinejoin="round"/>)}
       </svg>
       <span className={styles.cursor} style={{ left: pct + '%' }} aria-hidden />
-      <input aria-label={t('拖动查看角度曲线', 'Scrub the angle graph')} aria-valuetext={ms + ' ms, ' + t('帧 ', 'frame ') + frame}
+      <input data-hardware-control aria-label={t('拖动查看角度曲线', 'Scrub the angle graph')} aria-valuetext={ms + ' ms, ' + t('帧 ', 'frame ') + frame}
         type="range" max={last} min={0} step={1} value={frame} disabled={!last} onChange={e => seek(e.target.valueAsNumber)} />
     </div>
     <div className={styles.clock} aria-hidden>

@@ -117,7 +117,7 @@ export default function Cabinet({ current, discipline, onApply, onUnbox }: {
         <strong>{t('当前调校', 'Current setup')}</strong>
         <Tuning choice={current}/>
       </div>
-      <button type="button" className={styles.save} disabled={saved} onClick={() => save(current)}>
+      <button data-hardware-control type="button" className={styles.save} disabled={saved} onClick={() => save(current)}>
         {saved ? <Check size={16}/> : <Bookmark size={16}/>}
         {saved ? t('已收藏', 'Saved') : t('收藏当前调校', 'Save setup')}
       </button>
@@ -125,31 +125,31 @@ export default function Cabinet({ current, discipline, onApply, onUnbox }: {
     <div className={styles.notice} role="status">
       {error ? t('浏览器存储不可用，未能保存更改。', 'Storage unavailable. Changes were not saved.')
         : removed ? <>{t('已移出收藏柜', 'Removed from shelf')}
-          <button type="button" onClick={() => save(removed)}>{t('撤销', 'Undo')}</button></>
+          <button data-hardware-control type="button" onClick={() => save(removed)}>{t('撤销', 'Undo')}</button></>
         : t('按型号保存在本机。分享只包含项目、型号、版本和调校。', 'Saved per model in this browser. Links include only the event, model, edition and setup.')}
     </div>
     <div className={styles.grid}>
       {items.map(choice => {
         const id = setupKey(captureSetup(choice)), edition = tr(localized(choice.edition.name));
         return <article key={id} className={styles.item}>
-          <button className={styles.box} type="button" onClick={() => onUnbox(choice)}
+          <button data-hardware-control className={styles.box} type="button" onClick={() => onUnbox(choice)}
             aria-label={t('开箱 ', 'Unbox ') + edition}>
             {covers[choice.edition.id] ? <img alt="" width="210" height="155" src={covers[choice.edition.id]}/> : <PackageOpen size={42}/>}
           </button>
           <strong>{edition}</strong>
           <Tuning choice={choice}/>
           <div className={styles.row}>
-            <button type="button" onClick={() => onApply(choice)}>{t('应用调校', 'Apply')}</button>
-            <button type="button" onClick={() => void copy(setupLink(choice, discipline), id)}>
+            <button data-hardware-control type="button" onClick={() => onApply(choice)}>{t('应用调校', 'Apply')}</button>
+            <button data-hardware-control type="button" onClick={() => void copy(setupLink(choice, discipline), id)}>
               <Link2 size={14}/>{feedback?.target === id ? (feedback.copied ? t('已复制', 'Copied') : t('复制失败', 'Copy failed')) : t('分享', 'Share')}
             </button>
-            <button type="button" aria-label={t('移出收藏柜 ', 'Remove ') + edition} onClick={() => save(choice, true)}><Trash2 size={15}/></button>
+            <button data-hardware-control type="button" aria-label={t('移出收藏柜 ', 'Remove ') + edition} onClick={() => save(choice, true)}><Trash2 size={15}/></button>
           </div>
         </article>;
       })}
     </div>
     {!items.length && <div className={styles.empty}>
-      <button type="button" onClick={() => onUnbox(current)} aria-label={t('打开当前版本', 'Unbox current edition')}>
+      <button data-hardware-control type="button" onClick={() => onUnbox(current)} aria-label={t('打开当前版本', 'Unbox current edition')}>
         {covers[current.edition.id] ? <img alt="" width="300" height="221" src={covers[current.edition.id]}/> : <PackageOpen strokeWidth={1.2} size={46}/>}
       </button>
       {t('点包装盒可开箱。收藏后，可随时恢复这套调校。', 'Select the box to unbox it. Save this setup to restore it later.')}

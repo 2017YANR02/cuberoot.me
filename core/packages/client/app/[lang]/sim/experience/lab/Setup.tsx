@@ -32,11 +32,11 @@ export function EditionPicker({ name, choice, options, choose }: Pick<Props, 'na
   const family = options.filter(item => item.product.id === choice.product.id);
   const models = [...new Map(options.map(item => [item.product.id, item])).values()];
   return <>
-    <select value={choice.product.id} aria-label={name + ' ' + t('型号', 'model')}
+    <select data-hardware-control value={choice.product.id} aria-label={name + ' ' + t('型号', 'model')}
       onChange={e => choose(options.find(item => item.product.id === e.target.value)!)}>
       {models.map(item => <option key={item.product.id} value={item.product.id}>{title(item)}</option>)}
     </select>
-    {family.length > 1 ? <select value={choice.edition.id} aria-label={name + ' ' + t('版本', 'edition')}
+    {family.length > 1 ? <select data-hardware-control value={choice.edition.id} aria-label={name + ' ' + t('版本', 'edition')}
       onChange={e => choose(family.find(item => item.edition.id === e.target.value)!)}>
       {family.map(({ edition }) => <option key={edition.id} value={edition.id}>{tr(localized(edition.name))}</option>)}
     </select> : <small>{tr(localized(choice.edition.name))}</small>}
@@ -55,7 +55,7 @@ export default function Setup({ name, choice, change, onApply }: Props) {
   function stops(key: StopKey, label: string, value: number, count?: number, labels?: string[]) {
     if (!count || count < 2) return null;
     return <label>{label}
-      <select value={value} aria-label={name + ' ' + label} onChange={e => change({ [key]: Number(e.target.value) })}>
+      <select data-hardware-control value={value} aria-label={name + ' ' + label} onChange={e => change({ [key]: Number(e.target.value) })}>
         {Array.from({ length: count }, (_, i) => <option key={i} value={i + 1}>{labels?.[i] ?? i + 1}</option>)}
       </select>
     </label>;
@@ -66,7 +66,7 @@ export default function Setup({ name, choice, change, onApply }: Props) {
       {hw.mm != null && <span>{hw.mm} mm</span>}
       {hw.grams != null && <span>{hw.grams} g</span>}
       {hw.magnets != null && <span>{hw.magnets} {t('颗磁铁', 'magnets')}</span>}
-      {onApply && <button type="button" className={styles.apply} onClick={() => onApply(choice)}
+      {onApply && <button data-hardware-control type="button" className={styles.apply} onClick={() => onApply(choice)}
         aria-label={apply + ' ' + name}>{apply}</button>}
     </div>
     <div className={styles.knobs}>
@@ -79,7 +79,7 @@ export default function Setup({ name, choice, change, onApply }: Props) {
       {stops('capMagnet', cap, hw.cap, c.cap, carriers)}
       {c.screw && <label className={styles.screw}>
         {t('螺丝松紧', 'Screw tension')}
-        <input type="range" min={-8} max={8} value={Math.round(turns * 8)}
+        <input data-hardware-control type="range" min={-8} max={8} value={Math.round(turns * 8)}
           aria-label={name + ' ' + t('螺丝松紧', 'Screw tension')} onChange={e => change({ screw: e.target.valueAsNumber })}/>
         <span>{turns > 0 ? '+' : ''}{turns}{t(' 圈', ' turns')}</span>
       </label>}
@@ -87,7 +87,7 @@ export default function Setup({ name, choice, change, onApply }: Props) {
         value={!!choice.legacy?.repulsion} onChange={repulsion => change({ repulsion })}/>}
       {model === 'super-aolong-ai' && hw.edition === '19th' && <label>
         {t('弹力结构', 'Suspension')}
-        <select value={choice.legacy?.spring ? 'spring' : 'maglev'} aria-label={name + ' ' + t('弹力结构', 'Suspension')}
+        <select data-hardware-control value={choice.legacy?.spring ? 'spring' : 'maglev'} aria-label={name + ' ' + t('弹力结构', 'Suspension')}
           onChange={e => change({ spring: e.target.value === 'spring' })}>
           <option value="maglev">{t('磁悬浮', 'MagLev')}</option>
           <option value="spring">{t('弹簧', 'Spring')}</option>
