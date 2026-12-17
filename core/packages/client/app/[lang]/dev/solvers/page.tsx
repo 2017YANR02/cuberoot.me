@@ -705,7 +705,7 @@ export default function SolversPage() {
               {tr({ zh: '三阶最优求解器对比：CubeRoot / Egg', en: '3×3 optimal solver comparison: CubeRoot / Egg' })}
             </Link>
             <Link href="/dev/solvers/xcross-ranking" prefetch={false}>
-              {tr({ zh: '实验：XC / XXC 结构排序', en: 'Experiment: XC / XXC structural ranking' })}
+              {tr({ zh: '十字课堂（十字、XCross、XXCross）', en: 'Cross Lab (Cross, XCross, XXCross)' })}
             </Link>
           </div>
           <div className="solv-herostats">

@@ -1,173 +1,392 @@
 'use client';
 
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
+import { parseAsInteger, parseAsString, parseAsStringEnum, useQueryStates } from 'nuqs';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, CircleHelp, Pencil, Play, ScanSearch, Shuffle, Star } from '@app-foundation/icons/lucide';
 import DevTopbar from '../../_shared/DevTopbar';
-
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import AlgInput, { type AlgInputHandle } from '@/components/AlgInput';
-import AlgPlayer from '@/components/AlgPlayer';
-import { ClearButton } from '@/components/ClearButton';
-import Link from '@/components/AppLink';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
+import { MoreTogglePanel } from '@/components/MoreToggle';
+import { Tooltip } from '@/components/Tooltip';
 import { useT } from '@/hooks/useT';
-import { normalizeWcaScramble } from '@cuberoot/shared/normalize-wca-scramble';
-import { createRustCrossPool, type RustCrossPool, type SolItem } from '@cuberoot/timer-ui/stage-solver/rust-cross-client';
-import { inspectXCrossSolution, rankXCrossSolutions, xcrossEffort, XCROSS_EFFORT_WEIGHTS } from '@cuberoot/timer-ui/stage-solver/xcross-ranking';
+import { formatMoves } from '@cuberoot/puzzle-solvers/kociemba/cube';
+import { PlanChallenge } from './PlanChallenge';
+import { buildOn, changeToStudy, simplerPlan, type Proposal } from './bridge';
+import { Diagram, targets } from './Diagram';
+import { DeqingLesson, DeqingNotation } from './DeqingLesson';
+import { deqing } from './deqing';
+import { Guided } from './Guided';
+import { LetterSettings } from './FaceLetters';
+import { EdgeWalk } from './EdgeWalk';
+import { Practice } from './Practice';
+import { Spot } from './Spot';
+import { opportunities } from './opportunities';
+import { Reference } from './Reference';
+import { Review } from './Review';
+import { MethodInfo, ScrambleEditor, ScrambleInfo } from './ScrambleTools';
+import { annotate, drills, readDrill, type Drill } from './drills';
+import { decisions } from './decisions';
+import { hold, turnPlan, turnSlots } from './holding';
+import { bottoms, filled, fixedSlots, slotCombo, slotsHome, stages, trace, type Stage } from './geometry';
+import { methodTitle, side } from './explain';
+import { inspect, type Lesson, type Plan } from './planner';
+import { useLesson, type Contents } from './useLesson';
 import examples from './examples.json';
 import './ranking.css';
 
-type Result = { scramble: string; stage: number; min: number; candidates: number; old: SolItem; current: SolItem; live?: boolean };
-type Metric = keyof typeof XCROSS_EFFORT_WEIGHTS;
-const METRICS: { key: Metric; zh: string; en: string; detailZh: string; detailEn: string }[] = [
-  { key: 'moves', zh: '步数', en: 'Moves', detailZh: 'HTM：半转算一步，前导转体不计。', detailEn: 'HTM: a half turn counts once; leading rotations are excluded.' },
-  { key: 'anchorDelay', zh: '首次结构延迟', en: 'First-structure delay', detailZh: '每个目标槽首次出现可用结构的步数减 1，下限为 0，再相加；初始和一步成形都不加罚。', detailEn: 'Sum max(0, first structure step − 1) across target slots. Existing and one-move structures receive no penalty.' },
-  { key: 'anchorRework', zh: '起手结构丢失', en: 'Loss of an anchor', detailZh: '某个目标槽原本有可用结构，随后所有可用结构都消失时计入。', detailEn: 'Charged when a target slot loses all of its previously available anchors.' },
-  { key: 'pairRework', zh: '棱角对拆组', en: 'Pair disruption', detailZh: '已连接的目标棱角对被拆开；初始就有的非目标棱角对按一半计入。', detailEn: 'Breaking a connected target pair; an initially connected non-target pair contributes at half weight.' },
-  { key: 'blockRework', zh: '组块拆开', en: 'Block disruption', detailZh: '目标角与相邻目标十字棱的正确连接被拆开。', detailEn: 'Breaking a correct bond between a target corner and an adjacent target cross edge.' },
-  { key: 'tracking', zh: '追踪负担', en: 'Tracking load', detailZh: '每步将前后都保持连接的目标块视为一组，累计 max(0, 当步移动组数 − 2)²。XXC 两个槽一起计算。', detailEn: 'For each move, keep continuously bonded target pieces in one group and sum max(0, moving groups − 2)². XXC is evaluated jointly.' },
-  { key: 'crossRework', zh: '十字棱移出', en: 'Cross-edge displacement', detailZh: '已经归位的十字棱再次离开原位。', detailEn: 'A solved cross edge moves out of its home position.' },
-  { key: 'execution', zh: '转动附加项', en: 'Turn tie-breaker', detailZh: '0.1 × 额外四分之一转数 + 0.08 × 转动轴切换次数。它不是实际指法耗时。', detailEn: '0.1 × extra quarter turns + 0.08 × axis changes. This is not a finger-trick time estimate.' },
-];
-const number = (n: number) => Number(n.toFixed(2)).toString();
+const progressKey = 'cuberoot.cross-classroom.progress.v1';
+const starKey = (id: string) => id + '/solo';
+const validProgress = new Set(drills.flatMap(d => [d.id, starKey(d.id)]));
+const queries = {
+  stage: parseAsStringEnum([...stages]).withDefault('cross'),
+  lesson: parseAsString.withDefault(''),
+  turn: parseAsInteger.withDefault(0),
+  slot: parseAsString.withDefault(''),
+  via: parseAsString.withDefault(''),
+  keep: parseAsString.withDefault(''),
+  scramble: parseAsString.withDefault(''),
+  bottom: parseAsStringEnum(bottoms).withDefault('W'),
+};
 
-export default function XCrossRankingExperiment() {
-  const t = useT();
-  const [draft, setDraft] = useState(examples[0].scramble);
-  const [stage, setStage] = useState(1);
-  const [result, setResult] = useState<Result | null>(examples[0]);
-  const [version, setVersion] = useState<'old' | 'current'>('current');
-  const [step, setStep] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const input = useRef<AlgInputHandle>(null);
-  const pool = useRef<RustCrossPool | null>(null);
-  const request = useRef(0);
-  useEffect(() => () => { request.current++; pool.current?.terminate(); }, []);
-  const onStep = useCallback((n: number) => setStep(n), []);
-  const selected = result?.[version];
-  const analysis = useMemo(() => result && selected ? inspectXCrossSolution(result.scramble, selected) : null, [result, selected]);
-  const scores = useMemo(() => result ? { old: xcrossEffort(result.scramble, result.old), current: xcrossEffort(result.scramble, result.current) } : null, [result]);
-  const frame = analysis?.frames[Math.min(step, analysis.frames.length - 1)];
-  const sampleIndex = examples.findIndex(x => x.scramble === draft && x.stage === stage);
-
-  function loadExample(index: number, nextStage = stage) {
-    const example = examples.find(x => x.index === index && x.stage === nextStage)!;
-    input.current?.setText(example.scramble);
-    setDraft(example.scramble); setStage(nextStage); setResult(example); setError(''); setVersion('current'); setStep(0);
-  }
-  function cancel() {
-    request.current++; pool.current?.terminate(); pool.current = null; setBusy(false);
-  }
-  async function compare() {
-    const scramble = normalizeWcaScramble(draft)?.trim() ?? '';
-    const tokens = scramble.split(/\s+/);
-    if (!scramble || tokens.length > 60 || tokens.some(m => !/^[URFDLB](?:2|')?$/.test(m))) {
-      setError(t('请输入 1–60 步三阶外层打乱（U R F D L B，可带 2 或撇号）。', 'Enter 1–60 outer-layer moves: U R F D L B, optionally followed by 2 or a prime.')); return;
-    }
-    const id = ++request.current;
-    setBusy(true); setError(''); setResult(null);
+function useProgress() {
+  const [done, setDone] = useState<string[]>([]);
+  useEffect(() => {
     try {
-      const engine = pool.current ?? (pool.current = createRustCrossPool(1));
-      await engine.ready;
-      await engine.ensureXCross();
-      if (id !== request.current) return;
-      const baseline = await engine.solveMoves(scramble, stage, 0, { extra: 2, cap: 10 });
-      if (id !== request.current) return;
-      const expanded = await engine.solveMoves(scramble, stage, 0, { extra: 2, cap: 10, practical: true });
-      if (id !== request.current) return;
-      const old = baseline.sols.map(sol => ({ sol, effort: xcrossEffort(scramble, sol) }))
-        .filter(x => x.effort.valid).sort((a, b) => a.effort.moves - b.effort.moves || a.effort.qtm - b.effort.qtm)[0]?.sol;
-      const current = rankXCrossSolutions(scramble, expanded.sols, 1)[0];
-      if (!old || !current || baseline.len !== expanded.len) throw new Error('No verified comparison');
-      setResult({ scramble, stage, min: baseline.len, candidates: expanded.sols.length, old, current, live: true });
-      setVersion('current'); setStep(0);
-    } catch {
-      if (id === request.current) {
-        pool.current?.terminate(); pool.current = null;
-        setError(t('未能完成对照，请重试。', 'The comparison could not be completed. Please retry.'));
-      }
-    } finally { if (id === request.current) setBusy(false); }
+      const ids: unknown = JSON.parse(localStorage.getItem(progressKey) ?? '[]');
+      if (Array.isArray(ids)) setDone(ids.filter(id => validProgress.has(id)));
+    } catch { /* Private browsing can block local storage. */ }
+  }, []);
+  function mark(id?: string, independent = false) {
+    if (!id || done.includes(independent ? starKey(id) : id)) return;
+    const updated = [...new Set([...done, id, ...(independent ? [starKey(id)] : [])])];
+    setDone(updated);
+    try { localStorage.setItem(progressKey, JSON.stringify(updated)); } catch { /* Session only. */ }
   }
+  return { done, mark };
+}
 
-  return <main className="xcr-exp dev-width">
-    <DevTopbar fallback="/dev/solvers" />
-    <header className="xcr-hero">
-      <div className="xcr-top"><span className="xcr-badge">{t('实验 v0.1', 'Experiment v0.1')}</span></div>
-      <h1 className="dev-page-title">{t('XC / XXC 结构排序', 'XC / XXC structural ranking')}</h1>
-      <p>{t('目标是让容易观察、结构连续的解法排在前面。本页用于比较实验算法；普通计时器仍使用原排序。', 'The aim is to prioritize solutions with visible starting structures and continuous piece relationships. This page compares the experiment; the regular timer retains its original ranking.')}</p>
-    </header>
+function LessonList({ stage, current, done, choose, shuffle, busy }: {
+  stage: Stage; current?: Drill; done: string[]; choose: (exercise: Drill) => void; shuffle: () => void; busy: boolean;
+}) {
+  const t = useT();
+  const entries = useMemo(() => drills.filter(d => d.stage === stage).map(drill => ({
+    drill, lesson: readDrill(drill).lesson,
+  })), [stage]);
+  const finished = entries.filter(e => done.includes(e.drill.id)).length;
+  const solo = entries.filter(e => done.includes(starKey(e.drill.id))).length;
+  const randomLabel = busy ? t('正在打乱', 'Shuffling') : t('随机练一把', 'Random scramble');
+  return <section className="xc-lessons" aria-labelledby="xc-list-title">
+    <div className="xc-row">
+      <h2 id="xc-list-title">{t('练习路线', 'Lessons')}</h2>
+      <span className="xc-small">{t(`已完成 ${finished} / ${entries.length}`, `${finished} of ${entries.length} complete`)}</span>
+      {solo > 0 && <span className="xc-star" aria-label={t(`独立完成 ${solo} 题`, `${solo} solved on your own`)}><Star size={15} fill="currentColor" />{solo}</span>}
+      <button type="button" className="xc-quiet" onClick={shuffle} disabled={busy} aria-label={randomLabel}>
+        <Shuffle size={16} /><span className="xc-long">{randomLabel}</span><span className="xc-short">{busy ? randomLabel : t('随机', 'Random')}</span>
+      </button>
+    </div>
+    <ol className="xc-route">
+      {entries.map(({ drill, lesson: { pos, guide } }, i) => <li key={drill.id}>
+        <button type="button" className="xc-exercise" aria-current={current === drill ? 'step' : undefined} onClick={() => choose(drill)}>
+          <Diagram pos={pos} state={pos.start} pieces={targets(guide)} focus={drill.find} />
+          <span className="xc-exercise-label">
+            <span className="xc-number">{done.includes(starKey(drill.id))
+              ? <Star className="xc-star" size={15} fill="currentColor" aria-label={t('独立完成', 'Solved on your own')} />
+              : done.includes(drill.id) ? <Check size={15} strokeWidth={2.8} aria-label={t('已完成', 'Completed')} /> : i + 1}</span>
+            {t(drill.title.zh, drill.title.en)}
+          </span>
+        </button>
+      </li>)}
+    </ol>
+  </section>;
+}
 
-    <section aria-labelledby="xcr-compare">
-      <h2 id="xcr-compare">{t('同一打乱，比较首条推荐', 'Compare the first recommendation')}</h2>
-      <div className="xcr-controls">
-        <label>{t('示例', 'Example')}<select className="xcr-select" aria-label={t('示例', 'Example')} disabled={busy} value={sampleIndex < 0 ? '' : examples[sampleIndex].index} onChange={e => loadExample(Number(e.target.value))}>
-          <option value="" disabled>{t('自定义', 'Custom')}</option>
-          {[0, 1, 2].map(n => <option key={n} value={n}>{t('测试打乱', 'Test scramble')} {n + 1}</option>)}
-        </select></label>
-        <label>{t('阶段', 'Stage')}<select className="xcr-select" aria-label={t('阶段', 'Stage')} disabled={busy} value={stage} onChange={e => {
-          const value = Number(e.target.value); setStage(value); setStep(0);
-          if (sampleIndex >= 0) loadExample(examples[sampleIndex].index, value); else setResult(null);
-        }}><option value={1}>XCross</option><option value={2}>XXCross</option></select></label>
-        <span className="xcr-muted">{t('D 底，外层转动，最短 + 2 步', 'D cross, outer turns, optimum + 2 moves')}</span>
+function Session({ contents, original, onYaw, current, done, mark, choose, custom, shuffle, turn, build }: {
+  contents: Contents; current?: Drill; done: string[]; mark: (independent?: boolean) => void;
+  original: Lesson; onYaw: (n: number) => void;
+  build: (base: Plan) => void;
+  choose: (exercise: Drill, turn?: number) => void; custom: (scramble: string, goal?: Stage, slot?: string) => void; shuffle: () => void;
+  turn: number;
+}) {
+  const t = useT();
+  const { lesson } = contents;
+  const [view, setView] = useState<'guide' | 'review' | 'practice' | 'edges'>(turn ? 'practice' : 'guide');
+  const [firstEdge, setFirstEdge] = useState<number>();
+  const [prefix, setPrefix] = useState<number[]>([]);
+  const [cursor, setCursor] = useState<{ index: number; offset?: number }>({ index: -1 });
+  function go(index: number, offset?: number) { setCursor({ index, offset }); }
+  const [finished, setFinished] = useState(false);
+  const [preview, setPreview] = useState(!!lesson.bridge);
+  const [spot, setSpot] = useState(false);
+  const [help, setHelp] = useState(false);
+  const helpButton = useRef<HTMLButtonElement>(null);
+  const helpLabel = t('目标与转动记号', 'Goals and notation');
+  // Keep recorded turns in the scramble's default frame. The same solve can
+  // then be replayed with any front colour, even after repeated changes.
+  const [own, setOwn] = useState<Plan>();
+  const { yaw } = lesson.pos;
+  const mine = useMemo(() => own && yaw ? turnPlan(own, lesson.pos, yaw) : own, [own, lesson.pos, yaw]);
+  const [showMine, setShowMine] = useState(false);
+  const [studyingKey, setStudyingKey] = useState<'guide' | 'shortest' | 'alternative'>('guide');
+  const studying = lesson[studyingKey] ?? lesson.guide;
+  const challenges = useMemo(() => opportunities(studying), [studying]);
+  const base = useMemo(() => simplerPlan(lesson), [lesson]);
+  const change = useMemo(() => changeToStudy(lesson, base), [lesson, base]);
+  const adapted = useMemo(() => {
+    if (lesson.bridge) return contents;
+    if (change && base) return annotate({ ...lesson, bridge: { base, result: 'edit' } });
+  }, [lesson, change, base, contents]);
+  const [usingBase, setUsingBase] = useState(false);
+  const active = useMemo(() => studying !== lesson.guide ? annotate({ ...lesson, guide: studying, bridge: undefined })
+    : usingBase && adapted ? adapted : contents, [studying, lesson, usingBase, adapted, contents]);
+  function improve() {
+    setStudyingKey('guide');
+    go(-1);
+    setUsingBase(true);
+    setPreview(true);
+    setFinished(false);
+    setShowMine(false);
+    setView('guide');
+  }
+  function study(plan: Plan) {
+    const alternate = annotate({ ...lesson, guide: plan, bridge: undefined }).notes;
+    if (current && alternate && current !== alternate) { choose(alternate); return; }
+    go(-1);
+    setPreview(false);
+    setUsingBase(false);
+    setShowMine(false);
+    setFinished(false);
+    setStudyingKey(plan === lesson.guide ? 'guide' : plan === lesson.shortest ? 'shortest' : 'alternative');
+    setView('guide');
+  }
+  const empty = !lesson.guide.moves.length;
+  const review = view === 'review' || empty;
+  const switchLabel = review ? finished ? t('重新学一遍', 'Start over') : t('回到引导', 'Back to lesson') : t('解法对照', 'Compare solutions');
+  const i = current ? drills.indexOf(current) : -1;
+  const prev = i > 0 ? drills[i - 1] : null;
+  const next = current ? drills[i + 1] ?? drills.find(d => !done.includes(d.id) && d !== current) : undefined;
+  const upgrade = !current && lesson.stage < 2 ? (lesson.stage + 1) as Stage : undefined;
+  const advance = () => next ? choose(next) : upgrade ? custom(lesson.pos.scramble, upgrade) : shuffle();
+  const back = () => {
+    setView('guide');
+    setShowMine(false);
+    if (finished) {
+      go(-1);
+      setPreview((!!lesson.bridge || usingBase) && studying === lesson.guide);
+      setFinished(false);
+    }
+  };
+  function upgradePlan(plan: Plan) {
+    build(yaw ? turnPlan(plan, original.pos, 4 - yaw) : plan);
+  }
+  const practice = (moves: number[] = []) => { setSpot(false); setPrefix(moves); setShowMine(false); setView('practice'); };
+  function record(moves: number[], independent: boolean) {
+    const start = lesson.pos.start;
+    const placed = lesson.fixed?.slice() ?? slotsHome(trace(start, moves).at(-1)!);
+    placed.sort((a, b) => Number(filled(start, a)) - Number(filled(start, b)));
+    const plan = inspect(start, moves, placed.slice(0, lesson.stage));
+    if (plan) {
+      setOwn(yaw ? turnPlan(plan, original.pos, 4 - yaw) : plan);
+      mark(independent);
+    }
+  }
+  function trySlot(slot: string) {
+    const chosen = fixedSlots(slot, 1);
+    custom(lesson.pos.scramble, 1, chosen && yaw ? slotCombo(turnSlots(chosen, 4 - yaw)) : slot);
+  }
+  const fixed = lesson.fixed?.map(s => side(s.name, t)).join(t('、', ', '));
+  const title = view === 'edges' ? t('一条条做十字', 'Cross edge by edge') : fixed ? t(fixed + '槽', fixed)
+    : !review && studying !== lesson.guide ? methodTitle(studying, t)
+    : current ? t(current.title.zh, current.title.en) : lesson.bridge ? t('多做一对', 'Add a pair')
+    : view === 'guide' && !empty ? methodTitle(studying, t) : t('我的打乱', 'My scramble');
+  const vary = current && turn < 3 ? () => choose(current, turn + 1) : undefined;
+  const nextLabel = upgrade ? t(`这把做 ${upgrade === 1 ? 'XCross' : 'XXCross'}`, `Try ${upgrade === 1 ? 'XCross' : 'XXCross'}`)
+    : !next ? t('随机练一把', 'Try another scramble') : next.stage !== lesson.stage ? t(`挑战 ${stages[next.stage] === 'xcross' ? 'XCross' : next.stage === 2 ? 'XXCross' : '十字'}`,
+    `Try ${next.stage === 1 ? 'XCross' : next.stage === 2 ? 'XXCross' : 'Cross'}`) : t('下一题', 'Next lesson');
+  return <>
+    <div className="xc-lesson-head">
+      <div className="xc-lesson-nav">
+        {prev && <Tooltip content={t('上一题', 'Previous lesson')}>{tip => <button type="button" className="xc-icon" {...tip} aria-label={t('上一题', 'Previous lesson')} onClick={() => choose(prev)}><ChevronLeft size={19} /></button>}</Tooltip>}
+        <strong>{turn ? t(`变式 ${turn} / 3`, `Variation ${turn} / 3`) : title}</strong>
+        <Tooltip content={nextLabel}>{tip => <button type="button" className="xc-icon" {...tip} aria-label={nextLabel} onClick={advance}><ChevronRight size={19} /></button>}</Tooltip>
       </div>
-      <label htmlFor="xcr-scramble">{t('打乱', 'Scramble')}</label>
-      <div className="xcr-input">
-        <AlgInput ref={input} id="xcr-scramble" className="xcr-scramble-field" initialText={examples[0].scramble} rows={2} inputMode="text" autoResize
-          onChange={text => { if (busy) cancel(); setDraft(text); setResult(null); }} />
-        {draft && <ClearButton onClick={() => { if (busy) cancel(); input.current?.setText(''); setDraft(''); setResult(null); }} />}
-      </div>
-      <div className="xcr-actions">
-        <button className="xcr-button" type="button" disabled={busy} onClick={() => void compare()}>{t('现场计算对照', 'Compute comparison')}</button>
-        {busy && <><span role="status">{t('加载求解器并计算…', 'Loading solver and computing…')}</span><button className="xcr-button" type="button" onClick={cancel}>{t('取消', 'Cancel')}</button></>}
-      </div>
-      {error && <p className="xcr-error" role="alert">{error}</p>}
-      {result && scores && <>
-        <p className="xcr-muted">{result.live ? t('现场计算', 'Live result') : t('2026-10-24 结果快照', '2026-10-24 result snapshot')}&ensp;{t('最短', 'Optimum')} {result.min} HTM {t('实验候选', 'Experimental candidates')} {result.candidates}</p>
-        <div className="xcr-solutions">
-          {(['old', 'current'] as const).map(v => <button className="xcr-button xcr-solution" type="button" key={v} aria-pressed={version === v} onClick={() => { setVersion(v); setStep(0); }}>
-            <span>{v === 'old' ? t('原排序首选', 'Baseline first') : t('实验排序首选', 'Experimental first')}</span>
-            <code>{result[v].m || t('无需转动', 'No moves')}</code>
-            <span className="xcr-muted">{scores[v].moves} HTM {result[v].c}&ensp;{t('结构代价', 'Cost')} {number(scores[v].score)}</span>
-          </button>)}
+      <span className="xc-objective">{spot ? t('先选块，再试一转', 'Pick a piece and try one turn')
+        : lesson.stage === 0 || view === 'edges' ? t('四条底棱对上侧面中心', 'Match four edges to their centres') : lesson.stage === 1
+        ? t('十字和一组角棱对', 'Cross and one F2L pair') : t('十字和两组角棱对', 'Cross and two F2L pairs')}</span>
+      <Tooltip content={helpLabel}>{tip => <button {...tip} type="button" ref={helpButton}
+        className="xc-quiet xc-reference" aria-label={helpLabel} aria-expanded={help} aria-controls="xc-reference"
+        onClick={() => setHelp(v => !v)}>
+        <CircleHelp size={17} /><span>{t('目标与记号', 'Help')}</span>
+      </button>}</Tooltip>
+      {view === 'guide' && challenges.length > 0 && <button type="button" className="xc-quiet xc-spot-start"
+        aria-pressed={spot} onClick={() => { setHelp(false); setSpot(v => !v); }}>
+        <ScanSearch size={16} />{t('练眼力', 'Spot it')}
+      </button>}
+      {!empty && !spot && <button className="xc-quiet" type="button" aria-label={switchLabel} onClick={() => {
+        setHelp(false);
+        if (review) back();
+        else setView('review');
+      }}>
+        <span className="xc-long">{switchLabel}</span>
+        <span className="xc-short">{review ? finished ? t('重新学', 'Restart') : t('回到引导', 'Back') : t('解法对照', 'Compare')}</span>
+        <ArrowRight size={15} />
+      </button>}
+    </div>
+    <div id="xc-reference" hidden={!help}>
+      {help && <Reference lesson={active.lesson} close={() => {
+        setHelp(false);
+        helpButton.current?.focus({ preventScroll: true });
+      }} />}
+    </div>
+    <div hidden={help}>
+    {spot ? <Spot pos={lesson.pos} plan={studying} rounds={challenges} fixed={lesson.fixed} close={() => setSpot(false)} practice={practice} />
+      : review ? <Review contents={contents} finished={finished} mine={mine} showMine={showMine} studying={studying} study={study}
+        practice={() => practice()} next={advance} nextLabel={nextLabel} build={upgradePlan}
+        preferBuild={!current || current.id === 'carry' || current.id === 'leave'}
+        base={base} improve={change ? improve : undefined}
+        vary={vary} onYaw={n => { go(-1); onYaw(n); }} />
+      : view === 'edges' ? <EdgeWalk lesson={lesson} first={firstEdge} close={back} practice={practice} solved={mark}
+          compare={moves => { record(moves, false); setShowMine(true); setView('review'); }}
+          build={moves => upgradePlan(inspect(lesson.pos.start, moves, [])!)} />
+      : view === 'practice' ? <Practice lesson={lesson} resume={back} startFromHere={scr => custom(scr, lesson.stage, slotCombo(original.fixed))} solved={record} next={advance} prefix={prefix}
+          inCourse={!!current} vary={vary}
+          compare={() => { setShowMine(true); setView('review'); }} />
+      : preview && adapted ? <PlanChallenge contents={adapted} start={(part, offset) => { go(part, offset); setPreview(false); }} />
+      : <Guided contents={active} {...cursor} go={go} practice={practice} solved={mark}
+          improve={change && studying === lesson.guide ? { slot: change.extra, show: improve } : undefined}
+          trySlot={trySlot} edges={id => { setFirstEdge(id); setView('edges'); }}
+          finish={() => { setFinished(true); setView('review'); }} />}
+    </div>
+  </>;
+}
+
+function Classroom() {
+  const t = useT();
+  const [nav, setNav] = useQueryStates(queries, { history: 'replace', shallow: true });
+  const match = !nav.scramble && nav.lesson === 'deqing';
+  const stage = match ? 1 : stages.indexOf(nav.stage) as Stage;
+  const turn = !nav.scramble && nav.turn > 0 && nav.turn <= 3 ? nav.turn : 0;
+  const { done, mark } = useProgress();
+  const [editor, setEditor] = useState<'new' | 'edit'>();
+  const [retry, setRetry] = useState(0);
+  const [yaw, setYaw] = useState(0);
+  const [shuffling, setShuffling] = useState(false);
+  const generation = useRef(0);
+  const top = useRef<HTMLDivElement>(null);
+  const current = nav.scramble || match ? undefined : drills.find(d => d.id === nav.lesson && d.stage === stage) ?? drills.find(d => d.stage === stage)!;
+  const { contents: prepared, invalid, error, progress } = useLesson(current, nav.scramble, nav.bottom, stage, retry, turn, nav.slot);
+  const contents = useMemo(() => {
+    if (!prepared || current || !nav.via) return prepared;
+    return annotate(buildOn(prepared.lesson, nav.via, nav.keep));
+  }, [prepared, current, nav.via, nav.keep]);
+  const held = useMemo<Contents | undefined>(() => {
+    if (!contents || !yaw) return contents;
+    const lesson = hold(contents.lesson, yaw);
+    return { lesson, beats: decisions(lesson.guide, contents.beats.map(b => b.to)) };
+  }, [contents, yaw]);
+  useEffect(() => () => { generation.current++; }, []);
+  function reset(keepFront = false) {
+    generation.current++;
+    setShuffling(false);
+    if (!keepFront) setYaw(0);
+    setEditor(undefined);
+    setRetry(n => n + 1);
+    if ((top.current?.getBoundingClientRect().top ?? 0) < 0) top.current?.scrollIntoView({ block: 'start' });
+  }
+  function custom(scramble: string, bottom = nav.bottom, goal = stage, combo = '', proposed?: Proposal) {
+    reset();
+    void setNav({ stage: stages[goal], scramble, bottom, slot: slotCombo(fixedSlots(combo, goal)) || null,
+      lesson: null, turn: null, via: proposed?.via || null, keep: proposed?.keep || null });
+  }
+  function build(base: Plan) {
+    if (!contents || base.targets.length > 1) return;
+    const { pos } = contents.lesson;
+    reset(true);
+    const keepGoal = contents.lesson.stage === base.targets.length + 1;
+    void setNav({ stage: stages[base.targets.length + 1], scramble: pos.scramble, bottom: pos.bottom,
+      slot: keepGoal ? slotCombo(contents.lesson.fixed) || null : null,
+      lesson: null, turn: null, via: formatMoves(base.moves), keep: slotCombo(base.targets) || null });
+  }
+  function choose(drill: Pick<Drill, 'stage' | 'id'>, rotation = 0) {
+    reset();
+    void setNav({ stage: stages[drill.stage], lesson: drill.id, turn: rotation, slot: null, bottom: null, scramble: null,
+      via: null, keep: null });
+  }
+  function selectStage(index: Stage) {
+    if (stage === index) return;
+    if (nav.scramble) custom(nav.scramble, nav.bottom, index);
+    else choose(drills.find(d => d.stage === index && !done.includes(d.id)) ?? drills.find(d => d.stage === index)!);
+  }
+  const activePosition = match ? deqing.pos : contents?.lesson.pos;
+  async function shuffle(bottom = activePosition?.bottom ?? nav.bottom, target = stage, slot = nav.slot) {
+    const id = ++generation.current;
+    setShuffling(true);
+    try {
+      const { randomScrambleForEvent } = await import('cubing/scramble');
+      const scramble = (await randomScrambleForEvent('333')).toString();
+      if (id === generation.current) custom(scramble, bottom, target, slot);
+    } catch {
+      const other = examples.filter(x => x.scramble !== nav.scramble);
+      if (id === generation.current) custom(other[Math.floor(Math.random() * other.length)].scramble, bottom, target, slot);
+    }
+  }
+  const showEditor = (mode: 'new' | 'edit') => {
+    setEditor(mode);
+    if ((top.current?.getBoundingClientRect().top ?? 0) < 0) top.current?.scrollIntoView({ block: 'start' });
+  };
+  const waiting = progress === 'table' ? t('正在加载配对求解器…', 'Loading the pair solver…')
+    : progress === 'cross' ? t('正在找十字路线…', 'Finding a cross plan…')
+    : progress === 'xcross' ? t('正在找能一起拼好的块…', 'Looking for pieces to connect…')
+    : t('正在比较两对的先后顺序…', 'Comparing pair orders…');
+  return <main className="xc-class dev-width">
+    <div ref={top} className="xc-top">
+      <DevTopbar fallback="/tutorial">
+        <h1>{t('十字课堂', 'Cross Lab')}</h1>
+        <div className="xc-stage">
+          <LiquidGlassChips<Stage> value={stage} items={[0, 1, 2]} onChange={selectStage} ariaLabel={t('选择学习阶段', 'Choose a stage')}
+            getLabel={i => i === 0 ? t('十字', 'Cross') : i === 1 ? 'XCross' : 'XXCross'} />
         </div>
-        <div className="xcr-player"><AlgPlayer key={`${result.scramble}|${selected?.m}|${selected?.c}`} puzzle="3x3" set="" setup={result.scramble} alg={selected?.m ?? ''}
-          size={300} engine="sim" onStepChange={onStep} /></div>
-        {frame && <p className="xcr-frame" aria-live="polite">{t('第', 'Step')} {frame.step}&ensp;{frame.slots.map(s => {
-          const facts = [s.pair && t('棱角成对', 'paired'), s.blockLinks > 0 && t('连接十字棱', 'bonded to cross edge'), s.edgeHome && t('棱归位', 'edge home'), s.cornerHome && t('角归位', 'corner home')].filter(Boolean);
-          return `${s.name}: ${facts.join(' / ') || t('暂无可用结构', 'no anchor')}`;
-        }).join('；')}&ensp;{t('十字', 'Cross')} {frame.crossSolved}/4</p>}
-        <div className="xcr-table"><table><caption>{t('原始指标 → 加权代价', 'Raw feature → weighted cost')}</caption><thead><tr><th>{t('代价分解', 'Cost breakdown')}</th><th>{t('权重', 'Weight')}</th><th>{t('原排序首选', 'Baseline first')}</th><th>{t('实验排序首选', 'Experimental first')}</th></tr></thead><tbody>
-          {METRICS.map(m => <tr key={m.key}><th scope="row">{t(m.zh, m.en)}</th><td>× {XCROSS_EFFORT_WEIGHTS[m.key]}</td>{(['old', 'current'] as const).map(v => <td key={v}>{number(scores[v][m.key])} → {number(scores[v][m.key] * XCROSS_EFFORT_WEIGHTS[m.key])}</td>)}</tr>)}
-          <tr><th>{t('合计（越低越优先）', 'Total (lower ranks first)')}</th><td></td><td>{number(scores.old.score)}</td><td>{number(scores.current.score)}</td></tr>
-        </tbody></table></div>
-      </>}
-    </section>
-
-    <section>
-      <h2>{t('具体改了什么', 'What changed')}</h2>
-      <p>{t('原流程在全局最短的槽位组合里枚举，收够显示条数就停止，再按 HTM、QTM 排列。这样即使允许多两步，更易理解的其他槽位路线也可能根本没进入候选。', 'The baseline enumerates globally shortest slot combinations, stops when the display cap is reached, then orders by HTM and QTM. Even with two extra moves allowed, easier routes through other slots may never enter the candidate pool.')}</p>
-      <ol>
-        <li>{t('保留原来的精确最短距离 d。已有枚举先取最多 32 条，再增加有界候选搜索。', 'Keep the exact minimum distance d. Retain up to 32 baseline candidates, then add a bounded candidate search.')}</li>
-        <li>{t('本页搜索 d 到 d+2：XC 覆盖 4 个槽，XXC 覆盖 6 个双槽组合；每个深度、槽组合和首步分别分配预算。每桶最多取 4 条，最多尝试 8,000 次转动扩展。', 'This page searches d through d+2: all four XC slots or all six XXC slot pairs. Each depth, slot combination and first move gets a separate budget: at most four solutions and 8,000 attempted move expansions per bucket.')}</li>
-        <li>{t('合并去重后，使用独立的块状态模型重放每条候选。只有确实完成十字和目标槽的解法才进入排序。', 'Merge and deduplicate candidates, then replay them using a separate cubie-state model. Only solutions that actually solve the cross and target slots are ranked.')}</li>
-        <li>{t('按下表的固定结构代价排序；同分再按 HTM、QTM 和稳定的文本顺序排列。权重不会根据当前打乱或用户评分调整。', 'Rank by the fixed structural cost below, then break ties by HTM, QTM and stable text order. Weights do not adapt to the current scramble or user ratings.')}</li>
-      </ol>
-      <p>{t('“可用结构”在这一版中的精确定义：目标棱归位、目标角归位、目标棱角已正确配对，或目标角与相邻目标十字棱形成正确连接。它是几何关系检测，还不是完整的 F2L 基态识别。', 'In this version, an anchor means a home target edge, a home target corner, a correctly connected target pair, or a correct bond between the target corner and an adjacent target cross edge. These are geometric checks, not a complete F2L case recognizer.')}</p>
-      <div className="xcr-table"><table><thead><tr><th>{t('指标 / 权重', 'Metric / weight')}</th><th>{t('计算方式', 'Definition')}</th></tr></thead><tbody>
-        {METRICS.map(m => <tr key={m.key}><th scope="row">{t(m.zh, m.en)} × {XCROSS_EFFORT_WEIGHTS[m.key]}</th><td>{t(m.detailZh, m.detailEn)}</td></tr>)}
-      </tbody></table></div>
-      <p>{t('拆组类指标按每次丢失计 1 + 0.5 × 连续丢失状态数。若恰好由“侧面转动 → U/D → 同侧逆转”三步恢复该关系，本次只计 0.25，避免把常见暂时拆开一律重罚。多个指标可能同时命中，代价会相加。', 'Each disruption costs 1 + 0.5 × consecutive missing states. If a side turn → U/D → inverse side turn restores that relationship in exactly three moves, it costs only 0.25. Features can overlap and their costs add together.')}</p>
-    </section>
-
-    <section>
-      <h2>{t('实验结论与边界', 'Evidence and limitations')}</h2>
-      <p>{t('已经实现：候选跨槽覆盖、逐步结构检测、固定代价排序、独立验解。已有自动检查覆盖连接关系、24 种整体朝向、六个底面，以及 XC/XXC 候选的目标正确性。这里的三个示例取自仓库测试语料的前三条打乱，各展示两个阶段，不是成功率统计。', 'Implemented: candidates across slots, stepwise structure detection, fixed-cost ranking and independent solution replay. Automated checks cover piece bonds, all 24 cube orientations, six cross faces and XC/XXC goal correctness. The three examples are the first three scrambles in the repository fixture, each shown for two stages; they are not a success-rate study.')}</p>
-      <ul>
-        <li>{t('优化目标是观察与规划的结构代价；没有证明实际观察时间、执行时间或顶尖选手接受率改善。分数不是秒数，也不是质量概率。', 'The objective is a structural proxy for inspection and planning. Improvements in actual inspection time, execution time or elite acceptance have not been demonstrated. Scores are neither seconds nor quality probabilities.')}</li>
-        <li>{t('这是人工设计的固定启发式，没有训练模型，没有向用户收集评分。使用通用特征不能自动保证泛化；尚未完成独立大样本评估或权重敏感性分析。', 'This is a manually designed fixed heuristic, with no trained model or user ratings. General features do not guarantee generalization; an independent large-sample evaluation and weight-sensitivity analysis remain unfinished.')}</li>
-        <li>{t('候选搜索受预算限制，并非把 d+2 内所有解都找全；仍可能漏掉更自然的路线。低分也可能来自几何关系巧合，不一定真能一眼看出。', 'Candidate search is budget-limited, not exhaustive through d+2, and can miss more natural routes. A low score may reflect incidental geometric relationships that are not obvious to a human.')}</li>
-        <li>{t('目前没有完整基态目录、遮挡与可见性模型、真实指法与换手模型，也没有准确模拟选手如何把多步合成一个思考单元。XXC 的同时追踪成本只是近似。', 'There is no complete F2L case catalog, visibility model, real finger-trick/regrip model or accurate model of mental move chunks. Simultaneous XXC tracking cost is only an approximation.')}</li>
-      </ul>
-      <p className="xcr-muted">{t('实现与复现入口', 'Implementation and reproduction')}: <a href="https://github.com/2017YANR02/cuberoot.me/blob/main/core/packages/timer-ui/src/stage-solver/xcross-ranking.ts" target="_blank" rel="noreferrer">{t('排序与诊断', 'Ranking and diagnostics')}</a>&ensp;<a href="https://github.com/2017YANR02/cuberoot.me/blob/main/solver/src/xcross_solver.rs" target="_blank" rel="noreferrer">{t('候选搜索', 'Candidate search')}</a>&ensp;<a href="https://github.com/2017YANR02/cuberoot.me/blob/main/core/packages/client/tests/xcross-ranking.test.ts" target="_blank" rel="noreferrer">{t('回归检查', 'Regression checks')}</a></p>
-      <Link href="/dev/solvers" prefetch={false}>{t('求解器总览', 'Solver overview')}</Link>
-    </section>
+        <button type="button" className="xc-custom" aria-expanded={!!editor} aria-controls="xc-editor"
+          onClick={() => editor ? setEditor(undefined) : showEditor(current || match ? 'new' : 'edit')}>
+          <Pencil size={16} />{t('输入打乱', 'My scramble')}
+        </button>
+      </DevTopbar>
+    </div>
+    <MoreTogglePanel expanded={!!editor} id="xc-editor">
+      <ScrambleEditor key={`${editor}-${nav.scramble}-${nav.lesson}-${stage}-${nav.slot}-${nav.via}`} slot={nav.slot}
+        baseline={editor === 'edit' ? nav.via : ''}
+        initial={editor === 'edit' ? (activePosition?.scramble ?? nav.scramble) : ''}
+        bottom={activePosition?.bottom ?? nav.bottom} stage={stage}
+        random={shuffle} shuffling={shuffling} apply={custom} dismiss={() => setEditor(undefined)} />
+    </MoreTogglePanel>
+    {match ? <DeqingLesson blueLesson={() => choose({ stage: 1, id: 'split' })} />
+      : contents && held ? <Session key={`${current?.id}-${turn}-${nav.scramble}-${nav.bottom}-${stage}-${nav.slot}-${nav.via}-${nav.keep}-${retry}`} turn={turn}
+      contents={held} original={contents.lesson} onYaw={setYaw} build={build} current={current} done={done}
+      mark={solo => mark(current?.id ?? contents.notes?.id, solo)}
+      choose={choose} custom={(scramble, goal, slot) => custom(scramble, contents.lesson.pos.bottom, goal, slot)} shuffle={() => void shuffle()} />
+      : <div className="xc-loading" role={invalid || error ? 'alert' : 'status'}>
+        <Image unoptimized loading="eager" alt="" src="/deskpet/rootbeast/07-thinking.svg" width={106} height={106} />
+        <h2>{invalid ? t('这条打乱没读懂', 'Could not read this scramble') : error ? t('求解器暂时没能完成', 'The solver could not finish') : waiting}</h2>
+        <div className="xc-inline">
+          {invalid || error ? <button className="xc-quiet" type="button" onClick={() => showEditor('edit')}>{t('修改打乱', 'Edit scramble')}</button> : null}
+          {error && <button className="xc-quiet" type="button" onClick={() => setRetry(n => n + 1)}>{t('重试', 'Retry')}</button>}
+          <button className="xc-quiet" type="button" onClick={() => choose(drills.find(d => d.stage === stage)!)}>{t('回到例题', 'Back to lessons')}</button>
+        </div>
+      </div>}
+    <LessonList stage={stage} current={current ?? contents?.notes} done={done} choose={choose} busy={shuffling} shuffle={() => void shuffle()} />
+    {!match && (stage === 1 || activePosition?.scramble === deqing.pos.scramble) &&
+      <button className="xc-quiet xc-bonus" type="button" onClick={() => choose({ stage: 1, id: 'deqing' })}>
+        <Play size={16} />{t('实战加练', 'From a solve')}<strong>{t('4.11 秒里的第 9 步', 'Move 9 in a 4.11 s solve')}</strong><ArrowRight size={16} />
+      </button>}
+    {match ? <footer className="xc-footer">
+      <ScrambleInfo lesson={deqing} edit={() => showEditor('edit')} />
+      <DeqingNotation />
+    </footer> : held && <footer className="xc-footer">
+      <ScrambleInfo lesson={held.lesson} edit={() => showEditor('edit')} />
+      <MethodInfo lesson={held.lesson} />
+    </footer>}
   </main>;
+}
+
+export default function CrossClassPage() {
+  return <Suspense><LetterSettings><Classroom /></LetterSettings></Suspense>;
 }
