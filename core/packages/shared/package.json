@@ -158,6 +158,9 @@
       "./pr-streak": "runtime-neutral",
       "./pb": "runtime-neutral",
       "./payment": "runtime-neutral",
+      "./speed-training": "runtime-neutral",
+      "./f2l-basics": "runtime-neutral",
+      "./cross-progress": "runtime-neutral",
       "./teaching": "runtime-neutral",
       "./quiz": "runtime-neutral",
       "./forum": "runtime-neutral",
@@ -857,6 +860,18 @@
     "./payment": {
       "node": "./dist/payment.js",
       "default": "./src/payment.ts"
+    },
+    "./speed-training": {
+      "node": "./dist/speed-training/index.js",
+      "default": "./src/speed-training/index.ts"
+    },
+    "./f2l-basics": {
+      "node": "./dist/speed-training/f2l-basics.js",
+      "default": "./src/speed-training/f2l-basics.ts"
+    },
+    "./cross-progress": {
+      "node": "./dist/speed-training/cross-progress.js",
+      "default": "./src/speed-training/cross-progress.ts"
     },
     "./teaching": {
       "node": "./dist/teaching.js",

@@ -1,0 +1,14 @@
+.sc-review-copy, .sc-review-links, .sc-outcomes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem 1.25rem;
+}
+.sc-explanation { flex: 1 1 21rem; min-width: 0; }
+.sc-explanation p { margin: .2rem 0; }
+.sc-review-links { margin-top: .45rem; font-weight: 580; }
+.sc-row .sc-review-links :is(a, button), .sc-row .sc-outcomes a { color: var(--sc-warm); }
+.sc-outcomes { justify-content: center; margin-inline: auto; }
+.sc-outcomes a { display: grid; place-items: center; gap: .42rem; font-size: .86rem; font-weight: 560; }
+.sc-outcomes .puzzle-art { max-width: min(27vw, 6.5rem); }
+.sc-outcomes svg { max-width: 100%; height: auto; }

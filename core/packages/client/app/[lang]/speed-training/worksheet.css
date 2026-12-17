@@ -1,0 +1,119 @@
+.sc-paper { scroll-margin-top: .75rem; }
+.sc-paper .sc-book-head { max-width: 48rem; margin-inline: auto; }
+.sc-paper-tip { color: var(--sc-label); font-size: .9rem; text-align: center; }
+.sc-paper-pages { max-width: 50rem; margin: 1.2rem auto; }
+.sc-paper-page {
+  box-sizing: border-box;
+  background: var(--card);
+  margin: 1.4rem auto;
+  padding: clamp(1rem, 4vw, 3rem);
+  border-radius: 1.2rem;
+  font-size: .95rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.sc-paper-page header > div, .sc-paper-page .sc-paper-write, .sc-paper-page h3,
+.sc-paper-options, .sc-paper-options span, .sc-paper-art > div {
+  display: flex;
+  align-items: center;
+  gap: .75em;
+}
+.sc-paper-page header > div { flex-wrap: wrap; margin-bottom: .55em; }
+.sc-paper-page header > div > span:last-child { margin-left: auto; }
+.sc-paper-page :is(h2, h3) { line-height: 1.25; font-weight: 700; color: inherit; }
+.sc-paper-page :is(header, footer, .sc-paper-note) { font-size: .93em; color: var(--sc-ink); }
+.sc-paper-page header { padding-bottom: 1.25em; }
+.sc-paper-page h2 { color: var(--foreground); font-size: 1.8em; }
+.sc-paper-page h3 { font-size: 1.15em; margin-bottom: .5em; }
+.sc-paper-page :is(strong, b) { color: var(--sc-warm); font-weight: 670; }
+.sc-paper-page h3 b { font-size: .93em; font-variant-numeric: tabular-nums; }
+.sc-paper-item, .sc-paper-page footer { border-top: 1px solid var(--border-strong); }
+.sc-paper-item {
+  box-sizing: border-box;
+  padding: 1.5em 0;
+  display: grid;
+  align-items: center;
+  gap: 1.5em;
+  grid-template-columns: 15em minmax(0, 1fr);
+}
+.sc-paper-page .sc-paper-art > div { justify-content: center; width: 100%; gap: .4em; }
+.sc-paper-art { text-align: center; }
+.sc-paper-art .sc-grip { font-size: .95em; margin-bottom: .7em; }
+.sc-paper-art .sc-grip i { width: .9em; height: .9em; }
+.sc-paper-art figure { margin: 0; min-width: 0; }
+.sc-paper-art .puzzle-art { max-width: 100%; }
+.sc-paper-art .puzzle-art svg { max-width: 100%; height: auto; }
+.sc-paper-art figcaption { color: var(--sc-ink); font-weight: 520; font-size: .83em; margin-top: .25em; }
+.sc-paper-prompt p + p { margin-top: .42em; }
+.sc-paper-prompt code { font-size: .96em; font-weight: 620; color: inherit; white-space: normal; }
+.sc-paper-options { flex-wrap: wrap; margin: .8em 0; gap: .35em 1.4em; }
+.sc-paper-options span { font-weight: 570; gap: .55em; }
+.sc-paper-page .sc-paper-write { align-items: baseline; }
+.sc-paper-prompt .sc-paper-write { margin-block: 1.15em .75em; }
+.sc-paper-write i { min-width: 3em; flex: 1; border-bottom: 1px solid var(--sc-label); }
+.sc-paper-page header i { min-width: 6em; }
+.sc-paper-page footer { padding-top: 1.2em; }
+.sc-paper-page footer .sc-legend { margin-top: .9em; font-size: .92em; line-height: 1.54; }
+@media screen and (max-width: 720px) {
+  .sc-paper .sc-book-head { justify-content: center; gap: .85rem; }
+  .sc-paper-item { grid-template-columns: minmax(0, 1fr); gap: 1em; }
+  .sc-paper-page header > div:nth-child(2) { display: grid; }
+  .sc-paper-page header > div:nth-child(2) > span { margin: .25em 0; }
+  .sc-paper-page header i { min-width: 3.5em; }
+  .sc-paper-prompt code { overflow-wrap: anywhere; }
+}
+@page speed-class-sheet {
+  size: A4 portrait;
+  margin: 12mm 13mm;
+}
+@media print {
+  /* Keep only this preview and its ancestors. No navigation, other assignments
+     or teacher data should travel with a sheet printed for a student. */
+  :is(html, body, body *):has(.sc-paper-pages):not(html) > :not(.sc-paper-pages, :has(.sc-paper-pages)) {
+    display: none !important;
+  }
+  :is(html, body, body *):has(.sc-paper-pages) {
+    page: speed-class-sheet;
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+  .sc-paper .sc-paper-pages {
+    page: speed-class-sheet;
+    color-scheme: light;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    --foreground: #181c1e;
+    --sc-ink: #353938;
+    --sc-warm: #99421f;
+    --sc-label: #787f7c;
+    --border-strong: #b9c1bf;
+    --card: white;
+    color: var(--foreground);
+    margin: 0;
+    max-width: none;
+  }
+  .sc-paper-page {
+    page: speed-class-sheet;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    font-size: 11.2pt;
+    line-height: 1.55;
+    break-after: page;
+  }
+  .sc-paper-page:last-child { break-after: auto; }
+  .sc-paper-page .sc-paper-item {
+    break-inside: avoid;
+    min-height: 68mm;
+    padding-block: 4mm;
+  }
+}
