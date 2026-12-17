@@ -13,14 +13,17 @@ import { core, failureReport, gitStatus, localSite, probeSite, serverMemoryBytes
 import { codeActivity } from './code-activity.mjs';
 import { repositoryActivity, repositorySyncSnapshot, ciRuns, installGitHubCLI, gitIdentity, switchGitIdentity } from './repository.mjs';
 import { ensureDeskPetServer } from '../ensure-deskpet-server.mjs';
+import { handleBuilds } from './manual-builds.mjs';
 import { handleLinks } from './links-store.mjs';
 import { openStatsLog, startStats, statsStatus } from './scramble-stats.mjs';
 const devices = devicePreviewHandler(core, { reuseRunning: true });
 const execute = promisify(execFile);
 const files = new Map([
   ['/', ['index.html', 'text/html']],
+  ['/native-panels.js', ['native-panels.js', 'text/javascript']],
   ['/workbench.js', ['workbench.js', 'text/javascript']],
   ['/links.js', ['links.js', 'text/javascript']],
+  ['/manual-builds.js', ['manual-builds.js', 'text/javascript']],
   ['/dashboard.js', ['dashboard.js', 'text/javascript']],
   ['/dashboard.css', ['dashboard.css', 'text/css']],
   ['/icon.png', ['icon.png', 'image/png']],
@@ -65,6 +68,9 @@ const server = createServer(async (req, res) => {
     }
     if (req.headers['x-cuberoot-device-preview'] !== '1' || (req.method === 'POST' && requestOrigin !== origin)) {
       res.writeHead(403).end(); return;
+    }
+    if (req.url === '/builds' || req.url.startsWith('/builds/')) {
+      await handleBuilds(req, res); return;
     }
     if (req.url === '/links' && ['GET', 'POST'].includes(req.method)) {
       await handleLinks(core, req, res); return;

@@ -1,3 +1,4 @@
+import { checkoutStatus } from '../../vendor/app-foundation/repository-activity-0.9.1.mjs';
 import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -53,30 +54,7 @@ export async function serverMemoryBytes() {
   } catch { return null; } // A missing sample must not disable server controls.
 }
 
-export async function gitStatus() {
-  const { stdout } = await exec('git', ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal'],
-    { cwd: core, timeout: 10000, maxBuffer: 8 * 1024 * 1024, windowsHide: true });
-  const git = { branch: null, head: null, upstream: null, ahead: null, behind: null, staged: 0, modified: 0, untracked: 0, conflicts: 0 };
-  const entries = stdout.split('\0');
-  for (let i = 0; i < entries.length; i++) {
-    const line = entries[i];
-    if (line.startsWith('# branch.')) {
-      const [key, value, behind] = line.slice(9).split(' ');
-      if (key === 'head') git.branch = value;
-      if (key === 'oid') git.head = value;
-      if (key === 'upstream') git.upstream = value;
-      if (key === 'ab') { git.ahead = Number(value); git.behind = Math.abs(Number(behind)); }
-    } else if (line.startsWith('? ')) git.untracked++;
-    else if (line.startsWith('u ')) git.conflicts++;
-    else if (/^[12] /.test(line)) {
-      const xy = line.split(' ', 3)[1];
-      if (xy[0] !== '.') git.staged++;
-      if (xy[1] !== '.') git.modified++;
-      if (line[0] === '2') i++; // Original path follows a rename or copy.
-    }
-  }
-  return git;
-}
+export const gitStatus = () => checkoutStatus(core);
 
 // Separate the observed tool error from suggested checks. No external model or network request.
 export function failureReport(job) {

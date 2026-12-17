@@ -30,7 +30,7 @@ setting CFBundleShortVersionString 1.2
 setting CFBundleIconFile CubeRoot-Dev.icns
 setting LSMinimumSystemVersion 14.0
 setting NSLocalNetworkUsageDescription "连接你选择的共享文件夹，用于在设备之间传输文件。"
-codesign --force --sign - "$app/Contents/MacOS/TransferProgress"
+/bin/zsh package-transfer-progress.zsh "$app/Contents" me.cuberoot.dev.transfers -
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 mv "$app" "$out/"

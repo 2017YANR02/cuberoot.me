@@ -42,7 +42,9 @@ export function initLinks({ byId, t, request }) {
     dialog.showModal();
     form.elements.name.focus();
   }
+  let entries = [];
   function render(rows) {
+    entries = rows;
     byId('link-list').replaceChildren(...rows.map(row => {
       const item = document.createElement('li');
       const content = document.createElement('div');
@@ -81,14 +83,17 @@ export function initLinks({ byId, t, request }) {
   form.onsubmit = async event => {
     event.preventDefault();
     const entry = Object.fromEntries(Array.from(new FormData(form), ([key, value]) => [key, value.trim()]));
-    const error = byId('link-error');
+    const message = await saveLink(previous, entry);
+    if (message) byId('link-error').textContent = message;
+    else dialog.close();
+  };
+  async function saveLink(previous, entry) {
     const url = URL.canParse(entry.url) ? new URL(entry.url) : null;
     if (!entry.name || !url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
-      error.textContent = t('请填写名称和无账号密码的 HTTP 或 HTTPS 网址。', 'Enter a name and an HTTP or HTTPS URL without credentials.');
-      return;
+      return t('请填写名称和无账号密码的 HTTP 或 HTTPS 网址。', 'Enter a name and an HTTP or HTTPS URL without credentials.');
     }
     const save = form.querySelector('[type=submit]');
-    if (save.disabled) return;
+    if (save.disabled) return t('正在保存…', 'Saving…');
     save.disabled = true;
     try {
       const response = await fetch('/links', { method: 'POST',
@@ -96,14 +101,17 @@ export function initLinks({ byId, t, request }) {
         body: JSON.stringify({ previous, entry }) });
       if (response.status === 409) {
         await load();
-        error.textContent = t('此条已更新，请取消后重新编辑。', 'This link changed. Cancel and reopen it to edit.');
-        return;
+        return t('此条已更新，请取消后重新编辑。', 'This link changed. Cancel and reopen it to edit.');
       }
       if (!response.ok) throw Error();
       render(await response.json());
-      dialog.close();
-    } catch { error.textContent = t('保存失败，请重试。', 'Could not save. Try again.'); }
+      return '';
+    } catch { return t('保存失败，请重试。', 'Could not save. Try again.'); }
     finally { save.disabled = false; }
-  };
+  }
+  if (window.webkit?.messageHandlers.workbenchPanels) {
+    window.cubeRootLinks = () => entries;
+    window.cubeRootSaveLink = saveLink;
+  }
   return load;
 }

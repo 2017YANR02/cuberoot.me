@@ -282,6 +282,7 @@ const TEST_PATHS = [
   repoPath('.github', 'workflows', 'stats.yml'),
   repoPath('.github', 'workflows', 'test.yml'),
   repoPath('.github', 'workflows', 'app_release.yml'),
+  repoPath('.github', 'workflows', 'manual_app_build.yml'),
   repoPath('.github', 'workflows', 'update_upcoming.yml'),
 ] as const;
 
@@ -871,7 +872,7 @@ describe('deployment workflow path contracts', () => {
       'Verify Clock analyzer runtime': 'scramble_stats',
       'Verify SQ2 sampled builder runtime': 'scramble_stats',
       'Verify Mini Program': 'miniprogram',
-      'Compile Android APK and signed release AAB': 'mobile_native',
+      'Build and sync Android and iOS Capacitor assets': 'mobile_native',
     };
     for (const [step, domain] of Object.entries(gatedSteps)) {
       expect(readStepLines('test.yml', step).lines.join('\n'), step)
@@ -1008,7 +1009,7 @@ describe('deployment workflow path contracts', () => {
         ...STAGE_SOLVER_ASSETS.map(asset => `/tools/solver/rust-cross/${asset}`),
       ]) expect(block, `${job}: ${asset}`).toContain(asset);
     }
-    for (const name of ['app_release.yml']) {
+    for (const name of ['app_release.yml', 'manual_app_build.yml']) {
       const buildJob = readWorkflow(name).split('\n  build:\n')[1]?.split('\n  publish:\n')[0];
       expect(buildJob, name).toBeDefined();
       // Release jobs use cone mode and select the complete vendored directories.
@@ -1036,9 +1037,22 @@ describe('deployment workflow path contracts', () => {
     }
   });
 
-  it('includes all downstream jobs for full manual and scheduled runs', () => {
+  it('keeps native packaging manual and separate from publishing', () => {
+    for (const step of ['Create ephemeral CI upload key', 'Compile Android APK and signed release AAB', 'Build native desktop host']) {
+      expect(readStepLines('test.yml', step).lines.join('\n'), step)
+        .toContain("if: ${{ github.event_name == 'workflow_dispatch' && inputs.scope == 'all' }}");
+    }
+    expect(readStepLines('test.yml', 'Check desktop host and test sources').lines.join(' ')).toContain('cargo check --tests --locked');
+    const manual = readWorkflow('manual_app_build.yml');
+    expect(manual).toContain('workflow_dispatch:');
+    expect(manual).not.toMatch(/^  (push|pull_request|schedule|workflow_run):|secrets\.|distribute\.ts|contents: write/m);
+    expect(manual).toContain('assembleDebug');
+    expect(manual).toContain('--no-sign --bundles nsis');
+  });
+
+  it('includes shared downstream jobs for full manual and scheduled runs', () => {
     const workflow = readWorkflow('test.yml');
-    for (const job of ['test', 'client-tests', 'mobile', 'desktop-ui', 'desktop', 'analyzer-worker']) {
+    for (const job of ['test', 'client-tests', 'mobile', 'desktop-ui', 'analyzer-worker']) {
       const start = workflow.indexOf(`\n  ${job}:\n`);
       expect(start).toBeGreaterThan(-1);
       const next = workflow.slice(start + 1).search(/\n  [a-z][a-z-]*:\n/);

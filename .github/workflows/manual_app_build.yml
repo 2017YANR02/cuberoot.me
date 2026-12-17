@@ -1,0 +1,73 @@
+name: Manual app build
+run-name: Dev ${{ inputs.platform }} ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Test package
+        type: choice
+        required: true
+        options: [android, windows]
+      request_id:
+        description: Optional CubeRoot Dev tracking ID
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && (inputs.platform == 'android' || inputs.platform == 'windows')
+    runs-on: ${{ inputs.platform == 'android' && 'ubuntu-latest' || 'windows-latest' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout: |
+            core
+            tools/cstimer-scramble
+            tools/solver/rust-cross
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: core/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.node-version'
+          cache: pnpm
+          cache-dependency-path: core/pnpm-lock.yaml
+      - uses: actions/setup-java@v5
+        if: inputs.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Install dependencies
+        working-directory: core
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Android debug APK
+        if: inputs.platform == 'android'
+        working-directory: core
+        run: |
+          pnpm --filter @cuberoot/desktop build:deps
+          pnpm --filter @cuberoot/mobile cap:sync:android
+          cd apps/mobile/android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Build Windows test installer
+        if: inputs.platform == 'windows'
+        working-directory: core
+        run: pnpm --filter @cuberoot/desktop tauri:build --no-sign --bundles nsis
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CubeRoot-${{ inputs.platform }}-test
+          path: ${{ inputs.platform == 'android' && 'core/apps/mobile/android/app/build/outputs/apk/debug/*.apk' || 'core/apps/desktop/src-tauri/target/release/bundle/nsis/*.exe' }}
+          if-no-files-found: error
+          retention-days: 7

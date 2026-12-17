@@ -163,3 +163,111 @@ nav .platform-link:hover {color:var(--accent);}
 @media (prefers-reduced-motion:reduce) {
   .stats-toggle, .stats-chevron, .stats-panel { transition:none; }
 }
+
+#release-panel {margin-bottom:26px;}
+#release-heading, #ci > .section-head h2 {font-size:17px;letter-spacing:-.02em;}
+#release-heading {margin-bottom:12px;}
+.release-links {display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));}
+.release-links a {
+  display:flex;align-items:center;gap:12px;padding:16px;background:var(--panel);
+  color:var(--foreground);text-decoration:none;border-radius:15px;
+}
+.release-links a:hover {background:color-mix(in srgb,var(--foreground) 5%,var(--panel));}
+.release-links a::after {content:"↗";font-size:17px;margin-left:auto;color:var(--muted);}
+.release-links svg {
+  width:36px;height:36px;flex:none;box-sizing:border-box;padding:3px;border-radius:10px;
+  color:var(--classic-light-background);background:var(--classic-signal-info);stroke:currentColor;
+  fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;
+}
+.release-links a:first-child svg {stroke-width:3;}
+.release-links a:last-child svg {background:var(--classic-signal-success);}
+.release-links strong, .release-links small {display:block;}
+.release-links strong {font-size:14px;font-weight:600;}
+.release-links small {margin-top:2px;font-size:12px;}
+.device-extras {
+  display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:22px;padding-top:10px;
+  border-top:1px solid color-mix(in srgb,var(--rule) 55%,transparent);
+}
+.device-extras > details {min-width:0;}
+.device-extras > details[open] {flex-basis:100%;container-type:inline-size;}
+.device-extras > details > summary {
+  display:flex;align-items:center;gap:6px;width:fit-content;list-style:none;cursor:pointer;
+  color:var(--muted);font-size:13px;font-weight:550;padding:6px 0;
+}
+.device-extras > details > summary:hover, .device-extras > details[open] > summary {color:var(--foreground);}
+.device-extras > details > summary::-webkit-details-marker {display:none;}
+.device-extras > details > summary svg {width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.device-extras > details > summary .export-chevron {width:13px;transform:rotate(-90deg);}
+.device-extras > details[open] > summary .export-chevron {transform:none;}
+#export-status:empty {display:none;}
+#build-panel > p:not(#build-error) {color:var(--muted);font-size:13px;margin:0 0 12px;}
+#build-panel #build-results summary {font-size:13px;}
+#build-cards {display:flex;flex-wrap:wrap;gap:12px;}
+.build-tile {flex:1 1 114px;min-width:0;position:relative;display:flex;}
+.build-stop {
+  position:absolute;right:7px;top:9px;display:flex;align-items:center;gap:4px;
+  min-height:30px;padding:0 7px;border-radius:10px;font-size:12px;
+  color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);
+}
+.build-stop::before {content:"";width:9px;height:9px;background:currentColor;border-radius:2px;}
+.build-stop:enabled:hover {background:color-mix(in srgb,var(--accent) 20%,transparent);}
+#build-cards button[value] {
+  --tint:var(--classic-signal-info);
+  flex:1;width:100%;min-width:0;position:relative;display:flex;flex-direction:column;
+  align-items:flex-start;padding:15px 14px 13px;border-radius:16px;text-align:left;
+  font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  background:var(--panel);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--foreground) 5%,transparent),
+    0 2px 6px color-mix(in srgb,var(--classic-dark-background) 6%,transparent);
+}
+#build-cards button[value="android"] {--tint:var(--classic-signal-success);}
+#build-cards button[value="harmony"] {--tint:var(--accent);}
+#build-cards button[value="macos"] {--tint:var(--foreground);}
+#build-cards svg {
+  width:30px;height:30px;margin-bottom:15px;color:var(--tint);fill:none;
+  stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;
+}
+#build-cards strong {font-size:14px;letter-spacing:-.02em;font-weight:600;}
+#build-cards small {margin-top:2px;font-size:12px;color:var(--muted);font-weight:400;}
+#build-cards button[value]:enabled::after {
+  content:"";position:absolute;right:15px;top:18px;width:10px;height:12px;
+  background:var(--muted);clip-path:polygon(0 0,100% 50%,0 100%);
+}
+#build-cards button[value]:enabled:hover {background:color-mix(in srgb,var(--tint) 9%,var(--panel));}
+#build-cards button[value]:enabled:hover::after {background:var(--tint);}
+#build-cards button[value]:enabled:active {transform:scale(.97);}
+#build-cards button[value]:disabled {opacity:1;}
+#build-cards button[value][data-state="offline"] :is(strong,svg) {opacity:.48;}
+#build-cards button[value][data-state="active"] {cursor:progress;}
+#build-cards button[value][data-state="active"] small {color:var(--classic-signal-info);}
+#build-cards button[value][data-state="success"] small {color:var(--classic-signal-success);}
+#build-cards button[value][data-state="failed"] {color:var(--foreground);}
+#build-cards button[value][data-state="failed"] small, #build-error {color:var(--accent);}
+#build-cards button[data-state="active"] time:not(:empty) {
+  position:static;color:var(--muted);font-size:12px;margin-top:2px;
+}
+#build-cards time {position:absolute;right:12px;top:16px;font-variant-numeric:tabular-nums;font-size:12px;}
+#build-cards button[value]:has(time:not(:empty))::after {display:none;}
+@media (prefers-reduced-motion:no-preference) {
+  #build-cards button[value] {transition:background-color .16s ease, transform .12s ease;}
+}
+@container (max-width:660px) {
+  #build-cards {gap:8px;}
+  .build-tile {flex-basis:106px;}
+  #build-cards button[value] {padding:13px 10px 12px;}
+}
+@container (min-width:340px) and (max-width:561px) {
+  .build-tile {flex-basis:30%;}
+}
+#build-error, #build-results {font-size:13px;}
+#build-results > div {margin-top:12px;}
+#build-results .ci-controls {gap:12px;}
+#build-results a, #build-results button, #build-results summary {
+  color:var(--classic-signal-info);font:inherit;text-decoration:none;background:none;padding:0;cursor:pointer;
+}
+#build-results details + .ci-controls {margin-top:4px;}
+#ci-github {color:inherit;text-decoration:none;}
+#ci-github svg, #ci-refresh svg {width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;}
+#ci-github svg {margin-left:6px;width:13px;height:13px;color:var(--muted);}
+#ci-github:hover svg {color:var(--foreground);}
+#ci-refresh {display:grid;place-items:center;padding:0;width:32px;}

@@ -76,15 +76,25 @@
 <div class="actions"><button type="button" id="link-cancel" data-en="Cancel">取消</button>
 <button type="submit" data-en="Save">保存</button></div></form></dialog>
 </section>
-<div id="ci" hidden><div class="section-head">
-<h2><span class="heading-loading-anchor"><span>GitHub Actions</span><span id="ci-loading" class="heading-loading" role="status" hidden><span></span></span></span></h2>
+<div id="ci" hidden>
+<section id="release-panel" aria-labelledby="release-heading">
+<h2 id="release-heading" data-en="Manage releases">发布管理</h2>
+<div class="release-links">
+<a href="https://appstoreconnect.apple.com/apps/6816632957/distribution" target="_blank" rel="noopener">
+<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 21h10M11 24l-1.5 2.5M10 21l8.5-15M13.5 6l2.5 4.5M18 14l7 12.5M22 21h5"/></svg>
+<span><strong>App Store Connect</strong><small>iOS / iPadOS / macOS</small></span></a>
+<a href="https://cuberoot.me/zh/admin/releases" target="_blank" rel="noopener">
+<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 22V5M9.5 11.5 16 5l6.5 6.5M5 20v4a3 3 0 0 0 3 3h16a3 3 0 0 0 3-3v-4"/></svg>
+<span><strong data-en="Website releases">官网版本管理</strong><small>Android / Windows</small></span></a>
+</div></section>
+<div class="section-head">
+<h2><span class="heading-loading-anchor"><a id="ci-github" href="https://github.com/2017YANR02/cuberoot.me/actions" target="_blank" rel="noopener">GitHub Actions<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></a><span id="ci-loading" class="heading-loading" role="status" hidden><span></span></span></span></h2>
 <div class="ci-controls">
 <span class="workbench-select">
 <select id="ci-filter" aria-label="CI"><option value="all" data-en="All runs">全部运行</option><option value="failed" data-en="Problems">异常</option><option value="active" data-en="In progress">进行中</option><option value="success" data-en="Successful">成功</option></select>
 <svg width="14" height="14" aria-hidden="true"><use href="#workbench-chevron-down"/></svg>
 </span>
-<button class="workbench-action" id="ci-refresh" data-en="Refresh">刷新</button>
-<a class="workbench-action" href="https://github.com/2017YANR02/cuberoot.me/actions" target="_blank" rel="noopener" data-en="View on GitHub">在 GitHub 查看</a>
+<button class="workbench-action" id="ci-refresh"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.7 8A7 7 0 1 0 17 12M17 3v5h-5"/></svg></button>
 </div></div>
 <p id="ci-info" role="status"></p>
 <button class="workbench-action" id="ci-install" hidden data-en="Install GitHub CLI">安装 GitHub CLI</button>
@@ -93,21 +103,54 @@
 
 <div id="overview" hidden>
 <section class="devices">
-<div class="device-tools"><input id="search" type="search" aria-label="搜索设备" placeholder="搜索设备">
+<div class="device-tools">
+<label class="device-search"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+<input id="search" type="search" aria-label="搜索设备" placeholder="搜索设备"></label>
 <span class="workbench-select">
 <select id="kind" aria-label="设备类型"><option value="" data-en="All devices">全部设备</option><option value="simulator" data-en="Simulators">模拟器</option><option value="physical" data-en="Physical devices">真机</option><option value="setup" data-en="Needs setup">待配置</option></select>
 <svg width="14" height="14" aria-hidden="true"><use href="#workbench-chevron-down"/></svg>
 </span>
-<span class="heading-loading-anchor"><button class="workbench-action" id="refresh" data-en="Refresh" aria-label="刷新设备">刷新</button><span id="devices-loading" class="heading-loading" role="status" hidden><span></span></span></span></div>
-<p id="notice" role="status"></p><p id="no-match" hidden data-en="No matching devices">没有匹配的设备</p><ul id="devices"></ul>
+<span class="heading-loading-anchor"><button class="workbench-action" id="refresh" aria-label="刷新设备">
+<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6m2-13v7h-7"/></svg></button><span id="devices-loading" class="heading-loading" role="status" hidden><span></span></span></span></div>
+<div class="device-bar"><div class="range" id="device-platforms" role="group"></div><span id="device-count"></span></div>
+<div id="device-families" role="group"></div>
+<p id="notice" role="status"></p><p id="no-match" hidden data-en="No matching devices">没有匹配的设备</p><div id="devices"></div>
 </section>
-<section id="launch-history" aria-labelledby="launch-history-heading">
+<div class="device-extras">
+<details id="build-panel">
+<summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+<span data-en="Export test package">导出测试包</span><small id="export-status"></small>
+<svg class="export-chevron" viewBox="0 0 24 24" aria-hidden="true"><use href="#workbench-chevron-down"/></svg></summary>
+<p data-en="For standalone files only. To preview on a device, press Play next to its name.">仅在需要单独的文件时导出。日常预览直接点设备旁的启动按钮。</p>
+<div id="build-cards">
+<button value="ios" disabled>
+<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M18 27H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v4M11 24h4"/><rect x="18" y="10" width="11" height="19" rx="2.5"/><path d="M22 26.5h3"/></svg>
+<strong>iOS / iPadOS</strong><small data-en="Simulator only">仅限模拟器</small></button>
+<button value="macos" disabled>
+<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="5" width="24" height="18" rx="2.5"/><path d="M1.5 25.5h29M14 7h4"/></svg>
+<strong>macOS</strong><small data-en="Local app">本机 App</small></button>
+<button value="harmony" disabled>
+<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="13" r="10" stroke-width="3.4"/><path d="M10 28h12" stroke-width="2.8"/></svg>
+<strong data-en="HarmonyOS">鸿蒙</strong><small data-en="Unsigned HAP">本机未签名 HAP</small></button>
+<button value="android" data-cloud disabled>
+<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9.5 12 6 6m16.5 6L26 6"/><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M1 24a15 15 0 0 1 30 0ZM9 18.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0m11 0a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0"/></svg>
+<strong>Android</strong><small data-en="Cloud APK">云端 APK</small></button>
+<button value="windows" data-cloud disabled>
+<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3 3h12v12H3zm14 0h12v12H17zM3 17h12v12H3zm14 0h12v12H17z"/></svg>
+<strong>Windows</strong><small data-en="Cloud EXE">云端 EXE</small></button>
+</div>
+<p id="build-error" role="alert" hidden></p>
+<div id="build-results"></div>
+</details>
+<details id="launch-history">
+<summary><span data-en="Launch history">启动记录</span><svg class="export-chevron" viewBox="0 0 24 24" aria-hidden="true"><use href="#workbench-chevron-down"/></svg></summary>
 <div class="section-head"><h2 id="launch-history-heading" tabindex="-1"><span class="heading-loading-anchor"><span data-en="Device launches on this Mac">本机设备启动记录</span><span id="insights-loading" class="heading-loading" role="status" hidden><span></span></span></span></h2><button class="workbench-action" id="sync" data-en="Refresh">刷新</button></div>
 <p id="insights-note" role="status"></p>
 <div class="launch-history-tools"><span id="week-summary" data-en="Last 7 days">最近 7 天</span><label><input type="checkbox" id="failures"> <span data-en="Problems only">只看异常</span></label></div>
 <ul id="history"></ul>
 <p id="history-empty" hidden></p>
-</section>
+</details>
+</div>
 </div></main>
 <dialog id="export"><h2 id="export-title"></h2><p id="export-info"></p><textarea readonly id="payload" spellcheck="false"></textarea>
 <div class="actions"><button class="workbench-action" id="copy" data-en="Copy">复制</button><button class="workbench-action" id="close-export" data-en="Close">关闭</button></div></dialog></body></html>

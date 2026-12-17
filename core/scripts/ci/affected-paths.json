@@ -1,6 +1,7 @@
 {
   "workflow_contract": [
     ".github/workflows/test.yml",
+    ".github/workflows/manual_app_build.yml",
     "core/packages/client/tests/workflow-path-contract.test.ts",
     "core/packages/client/vercel.json",
     "core/scripts/vercel-ignore-build.ts"

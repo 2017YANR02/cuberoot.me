@@ -3,12 +3,13 @@ import { execFile } from 'node:child_process';
 import { access } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
-import { startCodeActivity } from './code-activity.mjs';
-import { core, gitStatus } from './context.mjs';
+import { activity } from './code-activity.mjs';
+import { checkoutIdentity } from '../../vendor/app-foundation/repository-activity-0.9.1.mjs';
+import { core } from './context.mjs';
 
 const run = promisify(execFile);
 const options = { cwd: core, windowsHide: true, timeout: 15000, maxBuffer: 12 * 1024 * 1024 };
-export const project = '2017YANR02/cuberoot.me';
+export { project } from './code-activity.mjs';
 
 const identityProfiles = ['yuan', 'huizhi', 'ruimin'];
 const identityScript = '.local-data/git-identity/switch';
@@ -38,15 +39,7 @@ async function configuredIdentityProfiles() {
 export async function gitIdentity() {
   const [profiles, { author, canonicalAuthor }, globalAuthor] = await Promise.all([
     configuredIdentityProfiles(),
-    run('git', ['var', 'GIT_AUTHOR_IDENT'], options).then(async ({ stdout }) => {
-      const identity = /^((.+) <[^<>]*>) \d+ [+-]\d{4}\s*$/.exec(stdout);
-      if (!identity) return { author: '', canonicalAuthor: '' };
-      const [, contact, author] = identity;
-      // Match git log's mailmapped author names without exposing email addresses.
-      const { stdout: mapped } = await run('git', ['check-mailmap', '--', contact], options).catch(() => ({ stdout: contact }));
-      const canonicalAuthor = mapped.slice(0, mapped.lastIndexOf(' <')) || author;
-      return { author, canonicalAuthor };
-    }).catch(() => ({ author: '', canonicalAuthor: '' })),
+    checkoutIdentity(core),
     run('git', ['config', '--global', '--includes', '--get', 'user.name'], options)
       .then(({ stdout }) => stdout.trim()).catch(() => ''),
   ]);
@@ -66,46 +59,8 @@ export async function switchGitIdentity(profile) {
   }
 }
 
-export async function repositoryActivity(days) {
-  if (![7, 30, 90].includes(days)) throw Error('Unsupported range');
-  const now = new Date();
-  const first = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days + 1);
-  const [status, result] = await Promise.all([
-    gitStatus(),
-    run('git', ['log', '--no-show-signature', '--no-decorate', '--since-as-filter=' + first.toISOString(),
-      '--until=' + now.toISOString(), '-z', '--format=%H%x00%ct%x00%aN%x00%s', 'HEAD'], options)
-      .catch(error => {
-        if (/bad revision 'HEAD'|does not have any commits yet|unknown revision/i.test(error.stderr || '')) return { stdout: '' };
-        throw error;
-      }),
-  ]);
-  const fields = result.stdout.split('\0'), commits = [];
-  const daily = Array.from({ length: days }, (_, index) => {
-    const day = new Date(first);
-    day.setDate(day.getDate() + index);
-    return { start: day.getTime(), count: 0 };
-  });
-  const types = {}, contributors = new Map();
-  for (let index = 0; index + 3 < fields.length; index += 4) {
-    const [hash, seconds, author, title] = fields.slice(index, index + 4);
-    const timestamp = Number(seconds) * 1000;
-    const day = daily.findLast(item => item.start <= timestamp);
-    if (!day || timestamp > now.getTime()) continue;
-    const prefix = /^(\w+)(?:\([^)]*\))?!?:/.exec(title)?.[1]?.toLowerCase();
-    const type = prefix === 'feat' ? 'feature' : prefix === 'fix' ? 'fix' : prefix === 'docs' ? 'docs' : 'other';
-    types[type] = (types[type] || 0) + 1;
-    contributors.set(author, (contributors.get(author) || 0) + 1);
-    day.count++;
-    commits.push({ hash, at: timestamp, author, title, type, day: day.start });
-  }
-  commits.sort((a, b) => b.at - a.at);
-  const authorCounts = Array.from(contributors, ([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  const code = commits.length ? startCodeActivity(days, status.head, first, now, cliEnvironment()) : {state:'ready', rows:[]};
-  return { status, daily, types, authorCounts, code, total: commits.length, authors: contributors.size, recent: commits.slice(0, 12),
-    // Each chart point can show the most recent five changes that day.
-    highlights: Object.fromEntries(daily.map(day => [day.start, commits.filter(c => c.day === day.start).slice(0, 5)])),
-    asOf: now.getTime() };
+export function repositoryActivity(days) {
+  return activity.repositoryActivity(days, cliEnvironment());
 }
 
 function localIsoDate(date) {
@@ -169,7 +124,7 @@ export async function repositorySyncSnapshot() {
 }
 
 // Finder and already-running Windows apps may have a shorter or older PATH than a terminal.
-function cliEnvironment() {
+export function cliEnvironment() {
   const env = { ...process.env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' };
   const pathKey = process.platform === 'win32'
     ? Object.keys(env).find(key => key.toUpperCase() === 'PATH') || 'PATH'
@@ -224,17 +179,6 @@ async function ensureCLI() {
   }
 }
 
-let ciRequest, cachedCI;
-export async function ciRuns() {
-  if (cachedCI && Date.now() - cachedCI.at < 60000) return cachedCI;
-  ciRequest ??= run('gh', ['run', 'list', '--repo', project, '--limit', '20', '--json',
-    'databaseId,workflowName,displayTitle,status,conclusion,headBranch,createdAt,updatedAt,url'], {
-    ...options, env: cliEnvironment(),
-  }).then(({ stdout }) => {
-    cachedCI = { runs: JSON.parse(stdout), at: Date.now() };
-    return cachedCI;
-  }).catch(error => ({
-    unavailable: error.code === 'ENOENT' ? 'missing' : error.code === 4 || /gh auth login|not logged|HTTP 401/i.test(error.stderr || '') ? 'auth' : 'network',
-  })).finally(() => { ciRequest = null; });
-  return ciRequest;
+export function ciRuns() {
+  return activity.ciRuns(cliEnvironment());
 }

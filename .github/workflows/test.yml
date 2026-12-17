@@ -10,7 +10,7 @@ on:
         type: choice
         default: all
         options: [all, core]
-  # Weekly full run catches runner/toolchain drift that path filters cannot see.
+  # Weekly checks cover all domains without packaging native apps.
   schedule:
     - cron: '17 9 * * 1'
   # Required PR checks must exist even for documentation-only changes.
@@ -56,6 +56,7 @@ on:
       - '.github/workflows/stats.yml'
       - '.github/workflows/test.yml'
       - '.github/workflows/app_release.yml'
+      - '.github/workflows/manual_app_build.yml'
       - '.github/workflows/update_upcoming.yml'
 
 concurrency:
@@ -743,7 +744,7 @@ jobs:
         run: pnpm --filter @cuberoot/client test:alg-layout
 
   # Installed App 共用 React 产品层；这里锁住共享层、Harmony Web bundle 与
-  # Capacitor/Gradle 链。Tauri 的双桌面 native backend 由独立矩阵编译。
+  # Capacitor 同步。完整 Gradle 和 Tauri 发布模式编译只在手动全量验证时执行。
   mobile:
     needs: changes
     if: ${{ inputs.scope != 'core' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.mobile == 'true') }}
@@ -776,7 +777,7 @@ jobs:
           cache-dependency-path: core/pnpm-lock.yaml
 
       - name: Setup Java 21
-        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.mobile_native == 'true' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.scope == 'all' }}
         uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -847,12 +848,12 @@ jobs:
           pnpm --filter @cuberoot/mobile cap:sync:ios
 
       - name: Create ephemeral CI upload key
-        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.mobile_native == 'true' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.scope == 'all' }}
         run: |
           keytool -genkeypair -v -keystore "$RUNNER_TEMP/mobile-ci.jks" -storepass ci-mobile-store -keypass ci-mobile-store -alias ci-upload -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI, OU=Mobile, O=CubeRoot, L=CI, ST=CI, C=US"
 
       - name: Compile Android APK and signed release AAB
-        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.mobile_native == 'true' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.scope == 'all' }}
         working-directory: core/${{ steps.workspace.outputs.mobile }}/android
         env:
           MOBILE_REQUIRE_RELEASE_SIGNING: 'true'
@@ -973,7 +974,7 @@ jobs:
   desktop:
     name: Desktop (${{ matrix.os }})
     needs: changes
-    if: ${{ inputs.scope != 'core' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.desktop_native == 'true') }}
+    if: ${{ inputs.scope != 'core' && (github.event_name == 'workflow_dispatch' || (github.event_name != 'schedule' && needs.changes.outputs.desktop_native == 'true')) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -1026,7 +1027,13 @@ jobs:
         working-directory: core
         run: pnpm install --frozen-lockfile
 
+      - name: Check desktop host and test sources
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        working-directory: core/apps/desktop/src-tauri
+        run: cargo check --tests --locked
+
       - name: Build native desktop host
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.scope == 'all' }}
         working-directory: core
         run: |
           pnpm --filter @cuberoot/desktop exec tauri build --no-bundle

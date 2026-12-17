@@ -1,6 +1,7 @@
 // Both desktop entry points ultimately invoke the same mobile CLI. Keep the last
 // device launches per checkout even if the frontend or the workbench is restarted.
-import { spawn } from 'node:child_process';
+import { stopGroup, estimatedDuration } from './build-control.mjs';
+import { spawn, execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -90,10 +91,25 @@ export function deviceLaunchStates(core) {
       ) WHERE position = 1
     `).all() || [];
     return Object.fromEntries(rows.map(row => {
-      const { target, id, state } = readJob(row);
-      return [target, { id, state }];
+      const { target, id, state, stage, started, controlId, estimatedEnd, stopping } = readJob(row);
+      return [target, state === 'opening' ? { id, state, stage, started, controlId, estimatedEnd, stopping } : { id, state }];
     }));
   } finally { db?.close(); }
+}
+
+// Only compare actual rebuilds of this device. Fast resumes skip the build stage.
+function previewDuration(db, job) {
+  const rows = db.prepare(`
+    SELECT data FROM launches
+    WHERE json_extract(data, '$.target') = ? AND json_extract(data, '$.state') = 'opened'
+      AND EXISTS (SELECT 1 FROM json_each(data, '$.stages') WHERE json_extract(value, '$.name') = 'build')
+    ORDER BY started DESC LIMIT 5
+  `).all(job.target);
+  const durations = rows.map(row => {
+    const previous = JSON.parse(row.data);
+    return previous.finished - previous.stages.find(s => s.name === 'build').at;
+  }).filter(ms => ms > 0);
+  return estimatedDuration(durations, { android: 180, harmony: 120, simulator: 180, device: 180 }[job.platform] || 180);
 }
 
 function diagnosticText(value) {
@@ -105,6 +121,8 @@ function diagnosticText(value) {
 export async function runRecordedPreview(core, name) {
   const db = openStore(core);
   const job = { id: randomUUID(), pid: process.pid, name, platform: process.argv[2]?.replace(/^--/, ''), started: Date.now(), state: 'opening', stage: 'prepare' };
+  if (process.connected) job.controlId = process.env.CUBEROOT_PREVIEW_CONTROL;
+  delete process.env.CUBEROOT_PREVIEW_CONTROL;
   job.target = previewTargetId(process.argv[2], process.argv[3]);
   job.stages = [{ name: 'prepare', at: job.started }];
   const save = () => db.prepare('INSERT OR REPLACE INTO launches VALUES(?, ?, ?)').run(job.id, job.started, JSON.stringify(job));
@@ -123,8 +141,29 @@ export async function runRecordedPreview(core, name) {
     try {
       const child = spawn(process.execPath, process.argv.slice(1), {
         env: { ...process.env, CUBEROOT_PREVIEW_EXECUTION: '1' },
+        detached: Boolean(job.controlId) && process.platform !== 'win32',
         windowsHide: true, stdio: ['inherit', 'pipe', 'pipe', 'ipc'],
       });
+      let stopping;
+      // Only this launcher's direct worker can be cancelled. Long-lived Vite,
+      // simulator and connection helpers have independent process groups.
+      const cancel = message => {
+        if (!job.controlId || message?.cancel !== job.controlId || stopping || !child.pid
+          || child.exitCode !== null || child.signalCode !== null) return;
+        job.stopping = true;
+        save();
+        const stop = process.platform === 'win32'
+          ? new Promise((resolve, reject) => execFile('taskkill.exe', ['/T', '/F', '/PID', String(child.pid)],
+              { windowsHide: true }, error => error ? reject(error) : resolve()))
+          : stopGroup(child.pid);
+        stopping = stop.catch(() => {
+          stopping = undefined;
+          delete job.stopping;
+          save();
+          if (process.connected) process.send({ cancelFailed: true }, () => {});
+        });
+      };
+      if (job.controlId) process.on('message', cancel);
       for (const [stream, output] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) {
         stream.setEncoding('utf8');
         stream.on('data', chunk => {
@@ -140,12 +179,23 @@ export async function runRecordedPreview(core, name) {
         if (typeof message?.stage === 'string' && message.stage !== job.stage) {
           job.stage = message.stage;
           job.stages.push({ name: job.stage, at: Date.now() });
+          if (job.stage === 'build') {
+            job.estimatedEnd = Date.now() + previewDuration(db, job);
+            message.estimatedEnd = job.estimatedEnd;
+          }
           save();
         }
         if (typeof message?.reason === 'string') job.reason = message.reason;
         if (process.connected) process.send(message, () => {});
       });
-      const code = await new Promise((ok, fail) => { child.once('error', fail); child.once('close', ok); });
+      const code = await new Promise((ok, fail) => { child.once('error', fail); child.once('close', ok); })
+        .finally(() => process.off('message', cancel));
+      await stopping;
+      if (job.stopping && code !== 0) {
+        job.state = 'cancelled';
+        if (process.connected) process.send({ cancelled: true }, () => {});
+        return;
+      }
       if (code !== 0) throw Error(tail.trim() || '设备启动进程已退出。');
       job.state = 'opened';
     } catch (error) {
@@ -154,6 +204,7 @@ export async function runRecordedPreview(core, name) {
       job.detail = diagnosticText(output);
       throw error;
     } finally {
+      delete job.stopping;
       job.finished = Date.now();
       save();
     }

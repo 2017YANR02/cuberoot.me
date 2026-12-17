@@ -75,6 +75,11 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
       : (code?.rows ? preview : '') + (code?.state === 'missing' ? t('未找到 cloc，安装后刷新。','Install cloc and refresh.')
         : code?.state === 'failed' ? t('代码统计失败，请刷新重试。','Line count failed. Refresh to retry.')
         : t('正在统计有效代码行数','Counting code lines')+progress);
+    // Pass numeric observations to SwiftUI, independent of localized table formatting.
+    byId('team-code').development = {
+      daily: repository.daily, authorCounts: repository.authorCounts,
+      active: rankingAuthor, code, areaNames,
+    };
     const rows = teamRows(repository);
     const key = JSON.stringify([rankingAuthor, rows, !!code?.rows, ready, sortBy, descending]);
     if (key === teamKey) return;
@@ -289,6 +294,7 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
   byId('dash-devices').onclick = () => open('overview');
   byId('dash-result').onclick = () => {
     open('overview');
+    byId('launch-history').open = true;
     byId('launch-history-heading').focus();
     byId('launch-history').scrollIntoView({ block: 'start' });
   };
@@ -351,7 +357,7 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
     repositoryKey = key;
     byId('branch-label').textContent = '⑂  '+(data.status.branch || 'HEAD')+'  ·  '+(data.status.head || '').slice(0,8);
     byId('commit-total').textContent = data.total.toLocaleString(document.documentElement.lang, { useGrouping: false });
-    byId('authors').textContent = number(data.authors) + t(' 个作者', data.authors === 1 ? ' author' : ' authors');
+    byId('authors').textContent = number(data.authors) + t(' 个 Git 署名', data.authors === 1 ? ' Git identity' : ' Git identities');
     byId('brief').disabled = false;
     byId('brief').textContent = t('复制开发简报','Copy dev brief');
     const peak = Math.max(...data.daily.map(d => d.count));
@@ -362,6 +368,7 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
     const hadFocus = chart.contains(document.activeElement);
     chart.replaceChildren(...data.daily.map((day,i) => {
       const point = element('button'), bar = element('i');
+      point.dataset.count = String(day.count);
       point.title = date(day.start)+' · '+number(day.count);
       point.setAttribute('aria-label', point.title);
       bar.style.height = day.count / (peak || 1) * 100+'%';
@@ -441,6 +448,7 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
     for (const run of runs) {
       const title = run.displayTitle || run.workflowName;
       const row = element('div', null, 'run-row');
+      row.dataset.status = group(run);
       const link = element('a', title, 'run-title');
       link.href = runURL(run); link.target = '_blank'; link.rel = 'noopener';
 
@@ -479,7 +487,7 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
       const errors = { missing:t('需要 GitHub CLI 才能在这里显示运行记录。','Install GitHub CLI to see workflow runs here.'),
         auth:t('已找到 GitHub CLI。请在终端运行 gh auth login 登录，再刷新运行记录。','GitHub CLI is installed. Run gh auth login in a terminal, then refresh the runs.'),
         network:t('暂时无法连接 GitHub 或读取该仓库。','GitHub or the repository is unavailable.') };
-      info.textContent = ci.unavailable ? errors[ci.unavailable] : t('最近 ','Latest ')+ci.runs.length+t(' 次运行 · 更新于 ',' runs · Updated ')+time(ci.at);
+      info.textContent = ci.unavailable ? errors[ci.unavailable] : t('更新于 ', 'Updated ')+time(ci.at);
       paintCI();
     } catch (error) { info.textContent = error.message; }
     finally {
@@ -528,9 +536,12 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
     if (!byId('dashboard').hidden) void loadIdentity();
   });
   byId('ci-filter').append(new Option(groups.other,'other'));
+  byId('ci-refresh').title = t('刷新', 'Refresh');
+  byId('ci-refresh').setAttribute('aria-label', byId('ci-refresh').title);
+  byId('ci-github').title = t('在 GitHub 查看', 'View on GitHub');
   byId('ci-filter').onchange = paintCI; byId('ci-refresh').onclick = loadCI;
   byId('selected-day').disabled = true;
-  byId('brief').onclick = async () => {
+  function buildBrief() {
     if (!repository) return;
     const runs = ci?.runs;
     const failures = (runs || []).filter(run => group(run) === 'failed');
@@ -555,6 +566,11 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
       ...failures.slice(0,3).map(run => '- '+run.workflowName+' · '+run.displayTitle+' '+runURL(run)),
       '', t('最近改动','Recent changes'), ...r.recent.slice(0,5).map(c => '- '+c.hash.slice(0,8)+' '+c.title),
     ].join('\n');
+    return text;
+  }
+  byId('brief').onclick = async () => {
+    const text = buildBrief();
+    if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
       byId('brief').textContent = t('已复制','Copied');
@@ -568,6 +584,7 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
   };
   return {
     open,
+    buildBrief,
     updateServerState(server) {
       if (server === 'online' && hoursState === 'offline' && !byId('dashboard').hidden) void loadHours();
     },
