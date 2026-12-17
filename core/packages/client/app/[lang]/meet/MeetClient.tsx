@@ -8,7 +8,7 @@ import { DisconnectReason } from 'livekit-client';
 import { Copy, QrCode, Share, VolumeX } from '@app-foundation/icons/lucide';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { RoomQrModal } from '@/components/RoomQrModal';
-import { LIVEKIT_ROOM_OPTIONS, denyMessage, disconnectMessage } from '@/components/video/video-call';
+import { denyMessage, disconnectMessage } from '@/components/video/video-call';
 import { useCopy } from '@/hooks/useCopy';
 import { useT } from '@/hooks/useT';
 import type { WcaUser } from '@/lib/auth-store';
@@ -17,6 +17,7 @@ import {
   type VideoConfig, type VideoToken,
 } from '@/lib/video-room-api';
 import { MeetPreJoin, type MeetingInputs } from './MeetDevices';
+import { meetingRoomOptions } from './meetingVideo';
 import MeetStage from './MeetStage';
 import MeetLobby from './MeetLobby';
 import '@livekit/components-styles';
@@ -116,12 +117,7 @@ export default function MeetClient({ user, cfg, roomCode, setRoomParam }: {
   // Keep callbacks stable: LiveKit uses onError as a connection-effect dependency.
   const connectFail = useCallback(() => setErr(current => current ?? denyMessage('connect', 0)), []);
   const mediaFail = useCallback(() => setErr(denyMessage('media', 0)), []);
-  const roomOptions = useMemo(() => ({
-    ...LIVEKIT_ROOM_OPTIONS,
-    adaptiveStream: { pixelDensity: 'screen' as const },
-    videoCaptureDefaults: { ...LIVEKIT_ROOM_OPTIONS.videoCaptureDefaults, deviceId: choices?.videoDeviceId || undefined },
-    audioCaptureDefaults: { ...LIVEKIT_ROOM_OPTIONS.audioCaptureDefaults, deviceId: choices?.audioDeviceId || undefined },
-  }), [choices]);
+  const roomOptions = useMemo(() => token && choices ? meetingRoomOptions(token, choices) : undefined, [token, choices]);
 
   if (!token && !isMeetCode(code)) {
     return <MeetLobby maxParticipants={maxParticipants} busy={busy} error={err}
@@ -149,7 +145,7 @@ export default function MeetClient({ user, cfg, roomCode, setRoomParam }: {
           aria-label={t('分享邀请链接', 'Share invitation')}><Share size={19} /></button>}
       </div>
     </header>
-    {token ? <>
+    {token && choices ? <>
       {err && <div className="meet-notice" role="alert">{err}
         <ClearButton variant="standalone" className="meet-icon-button" onClick={() => setErr(null)} ariaLabel={t('关闭', 'Dismiss')} />
       </div>}
@@ -157,7 +153,7 @@ export default function MeetClient({ user, cfg, roomCode, setRoomParam }: {
         video={choices?.videoEnabled ?? false} audio={choices?.audioEnabled ?? false}
         options={roomOptions} onConnected={() => setConnected(true)} onDisconnected={leave}
         onError={connectFail} onMediaDeviceFailure={mediaFail} className="meet-room">
-        <MeetStage speakerEnabled={speakerEnabled} onToggleSpeaker={() => setSpeakerEnabled(value => !value)} onError={setErr}
+        <MeetStage grant={token} inputs={choices} speakerEnabled={speakerEnabled} onToggleSpeaker={() => setSpeakerEnabled(value => !value)} onError={setErr}
           onCancel={() => leave(DisconnectReason.CLIENT_INITIATED)} />
       </LiveKitRoom>
     </> : <MeetPreJoin key={code} name={user.name} busy={busy} error={err} speaker={speakerEnabled} onSpeaker={setSpeakerEnabled}

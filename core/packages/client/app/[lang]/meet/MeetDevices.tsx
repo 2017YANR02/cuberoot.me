@@ -9,9 +9,49 @@ import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
 import { clientEnvironmentLabel, detectClientEnvironment } from '@/lib/bluetooth/env';
 
+export type VideoMode = 'motion' | 'detail' | 'economy' | 'maximum';
+
+function defaultCameraMode(): VideoMode {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  return connection?.saveData || ['slow-2g', '2g', '3g'].includes(connection?.effectiveType ?? '') ? 'economy' : 'motion';
+}
+
 export type MeetingInputs = {
   audioEnabled: boolean; videoEnabled: boolean; audioDeviceId: string; videoDeviceId: string;
+  cameraMode: VideoMode;
+  screenMode: VideoMode;
+  cameraMax?: { width: number; height: number; frameRate: number };
 };
+
+// These are preferences. The device may not support every maximum at the same time.
+export function cameraMaximum(track?: MediaStreamTrack) {
+  const caps = track?.getCapabilities?.();
+  return {
+    width: caps?.width?.max || 7680,
+    height: caps?.height?.max || 4320,
+    frameRate: caps?.frameRate?.max || 120,
+  };
+}
+
+export function QualityPicker({ screen, value, onChange, disabled }: {
+  screen?: boolean; value: VideoMode; onChange: (value: VideoMode) => void; disabled: boolean;
+}) {
+  const t = useT();
+  const label = screen ? t('屏幕共享画质', 'Screen share quality') : t('摄像头发送画质', 'Outgoing camera quality');
+  return <select className="meet-device-picker" aria-label={label} disabled={disabled}
+    value={value} onChange={event => onChange(event.target.value as VideoMode)}>
+    <option value="maximum">{screen ? t('设备最高，原始尺寸', 'Maximum, native size') : t('设备最高', 'Device maximum')}</option>
+    <option value="motion">{t('流畅优先，最高 1080p 60 帧', 'Smooth, up to 1080p 60 fps')}</option>
+    <option value="detail">{t('细节优先，最高 1440p 30 帧', 'Detail, up to 1440p 30 fps')}</option>
+    <option value="economy">{screen ? t('节省流量，最高 720p 15 帧', 'Save data, up to 720p 15 fps')
+      : t('节省流量，最高 720p 30 帧', 'Save data, up to 720p 30 fps')}</option>
+  </select>;
+}
+
+export function QualityNote() {
+  const t = useT();
+  return <p className="meet-sub">{t('实际画质和帧率取决于设备、浏览器和可用带宽。', 'Actual quality and frame rate depend on your device, browser and available bandwidth.')}</p>;
+}
 
 export function deviceLabel() {
   const env = detectClientEnvironment();
@@ -169,8 +209,11 @@ export function MeetPreJoin({ name, busy, error, speaker, onSpeaker, onJoin, onC
   const t = useT();
   const mic = usePreviewInput(() => createLocalAudioTrack());
   const camera = usePreviewInput(() => createLocalVideoTrack());
+  const [cameraMode, setCameraMode] = useState(defaultCameraMode);
+  const [screenMode, setScreenMode] = useState<VideoMode>(cameraMode === 'economy' ? 'economy' : 'detail');
   const supported = isBrowserSupported();
   const capture = !!navigator.mediaDevices?.getUserMedia;
+  const share = typeof navigator.mediaDevices?.getDisplayMedia === 'function';
   const pending = mic.pending || camera.pending;
   const micLabel = t('麦克风', 'Microphone');
   const cameraLabel = t('摄像头', 'Camera');
@@ -198,8 +241,14 @@ export function MeetPreJoin({ name, busy, error, speaker, onSpeaker, onJoin, onC
         <BoolToggle label={<>{camera.track ? <Video /> : <VideoOff />}{cameraLabel}</>} ariaLabel={cameraLabel}
           value={!!camera.track || camera.pending} disabled={busy || !capture || !supported} onChange={camera.toggle} />
         {camera.track && <DevicePicker kind="videoinput" current={camera.deviceId} disabled={camera.pending || busy} onChange={camera.switchDevice} />}
+        {capture && supported && <QualityPicker value={cameraMode} onChange={setCameraMode} disabled={busy} />}
         {camera.error && <p role="alert" className="vc-err">{camera.error}</p>}
       </div>
+      {share && supported && <label className="meet-device">
+        {t('屏幕共享画质', 'Screen share quality')}
+        <QualityPicker screen value={screenMode} onChange={setScreenMode} disabled={busy} />
+      </label>}
+      {(cameraMode === 'maximum' || screenMode === 'maximum') && <QualityNote />}
       <div className="meet-device">
         <BoolToggle label={<>{speaker ? <Volume2 /> : <VolumeX />}{speakerLabel}</>} ariaLabel={speakerLabel}
           value={speaker} disabled={busy} onChange={onSpeaker} />
@@ -209,7 +258,8 @@ export function MeetPreJoin({ name, busy, error, speaker, onSpeaker, onJoin, onC
       {error && <p className="vc-err" role="alert">{error}</p>}
       <div className="meet-check-actions">
         <button className="meet-go" type="button" disabled={busy || !supported || pending}
-          onClick={() => onJoin({ audioEnabled: !!mic.track, videoEnabled: !!camera.track, videoDeviceId: camera.deviceId, audioDeviceId: mic.deviceId })}>
+          onClick={() => onJoin({ cameraMode, screenMode, cameraMax: cameraMode === 'maximum' ? cameraMaximum(camera.track?.mediaStreamTrack) : undefined,
+            audioEnabled: !!mic.track, videoEnabled: !!camera.track, videoDeviceId: camera.deviceId, audioDeviceId: mic.deviceId })}>
           {busy ? t('接入中…', 'Joining…') : t('进入会议', 'Join meeting')}
         </button>
         <button type="button" className="meet-join" onClick={onCancel}>{t('取消入会', 'Cancel')}</button>

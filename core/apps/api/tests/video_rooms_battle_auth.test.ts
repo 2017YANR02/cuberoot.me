@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   deleteRoom: vi.fn(),
   toJwt: vi.fn(),
   actor: vi.fn(),
+  user: vi.fn(),
 }));
 
 vi.mock('../src/db/connection.js', () => ({ query: mocks.query, withTransaction: mocks.withTransaction }));
@@ -19,7 +20,7 @@ vi.mock('../src/platform/auth.js', () => ({ requirePlatformActor: mocks.actor })
 vi.mock('../src/utils/analytics_helpers.js', () => ({ getIp: vi.fn(() => '127.0.0.1') }));
 vi.mock('../src/utils/recon_helpers.js', () => ({
   checkRateLimit: vi.fn(),
-  requireAuth: vi.fn(),
+  requireAuth: mocks.user,
 }));
 vi.mock('livekit-server-sdk', () => ({
   AccessToken: class {
@@ -54,6 +55,32 @@ beforeAll(async () => {
   retireBattleVideoGeneration = routes.retireBattleVideoGeneration;
   competitionSupervisionReady = routes.competitionSupervisionReady;
   app = new Hono().route('/v1', videoRoomsRoutes);
+});
+
+describe('meeting video admission', () => {
+  it('fits six HD participants with one share, and charges that capacity to other rooms', async () => {
+    mocks.user.mockResolvedValue({ wcaId: 'u6', name: 'Guest' });
+    mocks.query.mockResolvedValue([]);
+    mocks.withTransaction.mockImplementation(async run => run(mocks.query));
+    mocks.toJwt.mockResolvedValue('signed-jwt');
+    const room = { name: 'meet-0359', numParticipants: 5 };
+    mocks.listRooms.mockResolvedValue([room]);
+    mocks.listParticipants.mockResolvedValue(Array.from({ length: 5 }, (_, i) => ({ identity: 'u' + i, tracks: [] })));
+    const join = (code: string) => app.request('/v1/video/meet/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
+    });
+    const config = await (await app.request('/v1/video/config')).json();
+    expect(config).toMatchObject({ maxBitrateMbps: 3, meetMaxBitrateMbps: 4 });
+    const sixth = await join('0359');
+    expect(sixth.status).toBe(200);
+    expect(await sixth.json()).toMatchObject({ maxParticipants: 6, maxBitrateMbps: 4, maxScreenShareBitrateMbps: 3.5 });
+
+    mocks.listRooms.mockResolvedValue([{ ...room, numParticipants: 6 }, { name: 'meet-0400', numParticipants: 1 }]);
+    mocks.listParticipants.mockResolvedValue([{ identity: 'u1', tracks: [] }]);
+    const over = await join('0400');
+    expect(over.status).toBe(429);
+    expect(await over.json()).toEqual({ error: 'bandwidth' });
+  });
 });
 
 describe('competition video admission', () => {

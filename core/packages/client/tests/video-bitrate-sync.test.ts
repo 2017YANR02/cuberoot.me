@@ -16,6 +16,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { workspaceFixturePath } from './workspace-fixture-path';
+import { meetingRoomOptions, shareCaptureOptions } from '@/app/[lang]/meet/meetingVideo';
+import type { MeetingInputs } from '@/app/[lang]/meet/MeetDevices';
 
 const SERVER_ROUTE = workspaceFixturePath('@cuberoot/server', 'src', 'routes', 'video_rooms.ts');
 const CLIENT_API = workspaceFixturePath('@cuberoot/shared', 'src', 'video.ts');
@@ -68,5 +70,49 @@ describe('video bitrate — server budget and client publish must agree', () => 
       `LIVEKIT_ROOM_OPTIONS 的 maxBitrate 必须写 VIDEO_MAX_BITRATE,不能就地写数字 —— ` +
         `写死了改常量不生效,而服务端仍按常量算预算。实际:${enc}`,
     ).toContain('VIDEO_MAX_BITRATE');
+  });
+});
+
+describe('meeting camera and screen sharing', () => {
+  const inputs: MeetingInputs = { audioEnabled: false, videoEnabled: true, audioDeviceId: '', videoDeviceId: 'cam', cameraMode: 'motion', screenMode: 'detail' };
+  const grant = { maxBitrateMbps: 4, maxScreenShareBitrateMbps: 3.5 };
+  it.each([
+    ['motion', 1920, 1080, 60, 4_000_000],
+    ['detail', 2560, 1440, 30, 4_000_000],
+    ['economy', 1280, 720, 30, 1_700_000],
+  ] as const)('keeps capture and encoding aligned in %s mode', (cameraMode, width, height, frameRate, maxBitrate) => {
+    const options = meetingRoomOptions(grant, { ...inputs, cameraMode });
+    expect(options.videoCaptureDefaults).toMatchObject({ deviceId: 'cam', resolution: { width, height, frameRate } });
+    expect(options.publishDefaults).toMatchObject({
+      simulcast: true, videoEncoding: { maxBitrate, maxFramerate: frameRate },
+      screenShareEncoding: { maxBitrate: 3_500_000, maxFramerate: 30 },
+    });
+    expect(options.publishDefaults?.videoSimulcastLayers?.map(layer => layer.height))
+      .toEqual([180, cameraMode === 'economy' ? 360 : 720]);
+    expect(options.dynacast).toBe(true);
+    expect(options.adaptiveStream).toBeTruthy();
+  });
+
+  it('uses camera capabilities and leaves shared surfaces at their native size', () => {
+    const cameraMax = { width: 3840, height: 2160, frameRate: 60 };
+    const options = meetingRoomOptions(grant, { ...inputs, cameraMode: 'maximum', screenMode: 'maximum', cameraMax });
+    expect(options.videoCaptureDefaults?.resolution).toEqual(cameraMax);
+    expect(options.publishDefaults?.videoEncoding).toEqual({ maxBitrate: 4_000_000, maxFramerate: 60 });
+    expect(options.publishDefaults?.screenShareEncoding?.maxFramerate).toBeUndefined();
+    expect(shareCaptureOptions(options).resolution).toEqual({ width: 0, height: 0 });
+  });
+
+  it.each([['motion', 60, 3_500_000], ['economy', 15, 1_500_000]] as const)('shares in %s mode independently of camera', (screenMode, maxFramerate, maxBitrate) => {
+    const options = meetingRoomOptions(grant, { ...inputs, screenMode });
+    expect(options.publishDefaults?.screenShareEncoding).toEqual({ maxBitrate, maxFramerate });
+    expect(shareCaptureOptions(options).resolution?.frameRate).toBe(maxFramerate);
+    expect(options.publishDefaults?.videoEncoding?.maxBitrate).toBe(4_000_000);
+  });
+
+  it('allows quality choices within a legacy grant’s bitrate budget', () => {
+    const options = meetingRoomOptions({ maxBitrateMbps: 3 }, { ...inputs, cameraMode: 'detail' });
+    expect(options.videoCaptureDefaults?.resolution).toMatchObject({ height: 1440, frameRate: 30 });
+    expect(options.publishDefaults?.videoEncoding).toEqual({ maxBitrate: 3_000_000, maxFramerate: 30 });
+    expect(options.publishDefaults?.screenShareEncoding).toEqual({ maxBitrate: 1_500_000, maxFramerate: 30 });
   });
 });

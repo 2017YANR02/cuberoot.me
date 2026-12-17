@@ -1,6 +1,6 @@
 // 视频通话里与「哪种房」无关的那部分:连接参数和失败文案。
 // /timer 对战房(app/[lang]/timer/_battle/VideoStrip.tsx)和 /meet 会议室共用 ——
-// 两边只有授权方式不同,连上之后的行为必须一致,所以这些常量只能有一份。
+// 会议室根据服务端签发的摄像头和共享码率覆盖发布参数。
 
 import { DisconnectReason, VideoPresets, type RoomOptions } from 'livekit-client';
 
@@ -108,8 +108,7 @@ export const LIVEKIT_ROOM_OPTIONS: RoomOptions = {
     videoEncoding: { maxBitrate: VIDEO_MAX_BITRATE, maxFramerate: 30 },
     // 只列两条附加层:宫格小窗吃 180p,半屏吃 540p,点开大图才用主层 1080p。
     videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h540],
-    // 屏幕共享(只有 /meet 有)。15 帧足够看幻灯片和代码,而它是摄像头之外额外的一路,
-    // 帧率给高了直接吃掉给别人摄像头留的带宽。
+    // /meet selects the actual screen frame rate and bitrate from its grant.
     screenShareEncoding: { maxBitrate: SCREEN_SHARE_MAX_BITRATE, maxFramerate: 15 },
   },
 };

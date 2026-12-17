@@ -86,13 +86,13 @@ LIVEKIT_API_SECRET=<secret>
 
 ## 带宽
 
-单房出向 ≈ `n*(n-1)*3` Mbps(n 人,1080p 单路 3 Mbps):二人 6、三人 18、四人 36。
-`routes/video_rooms.ts` 的 `BANDWIDTH_BUDGET_MBPS = 140`(实例峰值 200,留 30% 给站点
-自身流量),签 token 前查一遍在线房间累加,超预算直接拒发。
+签发凭证前，[视频路由](../../core/apps/api/src/routes/video_rooms.ts) 按各房间的最高出向码率累计，超过 140 Mbps 就拒绝新申请。实例峰值为 200 Mbps，另留 30% 给网站。每个订阅者只接收同一视频的一层。
 
-**改带宽预算或单路码率时,`video_rooms.ts` 的 `PER_STREAM_MBPS` 与 client
-`lib/video-room-api.ts` 的 `VIDEO_MAX_BITRATE` 必须同时改** —— 有 CI 守卫
-`tests/video-bitrate-sync.test.ts` 卡着,漏改会红。
+- 对战房按每路 3 Mbps 计算，四人满员预留 36 Mbps。比赛视频另用比赛上限。
+- 会议按每路摄像头 4 Mbps 和至少一路屏幕共享 3.5 Mbps 计算。六人和一路共享预留 `6 × 5 × 4 + 5 × 3.5 = 137.5` Mbps，无法同时容纳满员的四人对战房。选择省流量会降低实际用量，不降低准入预留。
+- 旧凭证没有共享码率字段时，网页沿用 1.5 Mbps 的上限。摄像头按凭证限速。选择设备最高画质不会绕过这两个限制。更新 API 后重新入会才能使用新码率。
+
+会议摄像头上限来自 [共享视频契约](../../core/packages/shared/src/video.ts) 的 `MEET_VIDEO_MAX_BITRATE`。更改对战或共享上限时，保持 `PER_STREAM_MBPS` 与 `VIDEO_MAX_BITRATE`、`SCREEN_SHARE_MBPS` 与 `SCREEN_SHARE_MAX_BITRATE` 各自一致。回归见 [码率测试](../../core/packages/client/tests/video-bitrate-sync.test.ts) 和 [房间准入测试](../../core/apps/api/tests/video_rooms_battle_auth.test.ts)。
 
 ## 排障
 

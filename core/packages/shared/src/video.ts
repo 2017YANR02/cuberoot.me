@@ -1,12 +1,14 @@
 import { NET_BATTLE_TOKEN_HEADER } from "./timer/net-battle";
 
 export const VIDEO_MAX_BITRATE = 3_000_000;
+/** Meeting cameras have a separate SFU budget from timer and competition rooms. */
+export const MEET_VIDEO_MAX_BITRATE = 4_000_000;
 
 /**
  * 屏幕共享的码率上限(bps)。**与 server 的 SCREEN_SHARE_MBPS 同口径,改一处必须改两处** ——
  * 屏幕共享是摄像头之外**额外**的一路,不在 n*(n-1) 那个模型里,两处不一致就是悄悄超发。
  */
-export const SCREEN_SHARE_MAX_BITRATE = 1_500_000;
+export const SCREEN_SHARE_MAX_BITRATE = 3_500_000;
 
 export interface VideoConfig {
   /** 站点是否配了 LiveKit。false 时客户端应完全隐藏视频入口,而不是点了才报错。 */
@@ -15,6 +17,7 @@ export interface VideoConfig {
   maxParticipants: number;
   /** 会议室上限。老服务端没有这个字段,故 optional —— 前后端不是同一次部署上线的。 */
   meetMaxParticipants?: number;
+  meetMaxBitrateMbps?: number;
   maxBitrateMbps: number;
 }
 
@@ -55,6 +58,8 @@ export interface VideoToken {
   room: string;
   maxParticipants: number;
   maxBitrateMbps: number;
+  /** Only present on meeting grants issued by servers budgeting for HD sharing. */
+  maxScreenShareBitrateMbps?: number;
 }
 
 /** 服务端拒发 token 的原因(客户端据此给出可操作的提示,而不是笼统的「失败」)。 */

@@ -56,7 +56,7 @@ it('keeps the join path visible at every breakpoint and joins without capturing 
   }
   expect(button().textContent).toBe('Join meeting');
   await act(async () => button().click());
-  expect(join).toHaveBeenCalledWith({ audioEnabled: false, videoEnabled: false, audioDeviceId: '', videoDeviceId: '' });
+  expect(join).toHaveBeenCalledWith({ cameraMode: 'motion', screenMode: 'detail', audioEnabled: false, videoEnabled: false, audioDeviceId: '', videoDeviceId: '' });
   expect(media.mic).not.toHaveBeenCalled();
   expect(media.camera).not.toHaveBeenCalled();
 });
@@ -69,7 +69,7 @@ it('keeps a working mic after camera denial and releases it on exit', async () =
   await act(async () => toggle('Camera').click());
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('Allow access');
   await act(async () => button().click());
-  expect(join).toHaveBeenCalledWith({ audioEnabled: true, audioDeviceId: 'usb', videoEnabled: false, videoDeviceId: '' });
+  expect(join).toHaveBeenCalledWith({ cameraMode: 'motion', screenMode: 'detail', audioEnabled: true, audioDeviceId: 'usb', videoEnabled: false, videoDeviceId: '' });
   expect(stop).not.toHaveBeenCalled();
   await act(async () => root.render(null));
   expect(stop).toHaveBeenCalledOnce();

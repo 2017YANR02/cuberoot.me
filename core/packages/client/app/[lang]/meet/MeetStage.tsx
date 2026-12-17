@@ -6,7 +6,7 @@ import {
   CarouselLayout,
   VideoTrack, ParticipantName, TrackMutedIndicator, ConnectionQualityIndicator, useTrackRefContext,
   FocusLayoutContainer,
-  TrackLoop, useVisualStableUpdate,
+  TrackLoop,
   LayoutContextProvider,
   FocusToggle, useParticipantTile, ParticipantContext,
   RoomAudioRenderer,
@@ -25,7 +25,9 @@ import { Hand, LoaderCircle, ScreenShare } from '@app-foundation/icons/lucide';
 import { tr } from '@/i18n/tr';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import MeetChat from './MeetChat';
-import MeetControlBar, { MeetDevicePanel, type Panel } from './MeetControlBar';
+import MeetControlBar, { MeetDevicePanel, useMeetingQuality, type Panel } from './MeetControlBar';
+import type { MeetingInputs } from './MeetDevices';
+import type { VideoToken } from '@/lib/video-room-api';
 import { useRaisedHands } from './useRaisedHands';
 import MeetRoster from './MeetRoster';
 
@@ -106,7 +108,8 @@ function Tile({ track, hands, focused }: {
   </div></ParticipantContext.Provider>;
 }
 
-export default function MeetStage({ speakerEnabled, onToggleSpeaker, onError, onCancel }: {
+export default function MeetStage({ grant, inputs, speakerEnabled, onToggleSpeaker, onError, onCancel }: {
+  grant: VideoToken; inputs: MeetingInputs;
   speakerEnabled: boolean; onToggleSpeaker: () => void; onError: (message: string) => void; onCancel: () => void;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -114,6 +117,7 @@ export default function MeetStage({ speakerEnabled, onToggleSpeaker, onError, on
   const [unread, setUnread] = useState(0);
   const overlay = useIsMobile(900);
   const hands = useRaisedHands(onError);
+  const quality = useMeetingQuality(grant, inputs, onError);
   const togglePanel = (next: Panel) => setPanel(old => old === next ? null : next);
   const close = () => setPanel(null);
 
@@ -134,9 +138,8 @@ export default function MeetStage({ speakerEnabled, onToggleSpeaker, onError, on
     { updateOnlyOn: [RoomEvent.ActiveSpeakersChanged], onlySubscribed: false },
   );
 
-  // At the room limit all participants still fit. The stock grid can paginate
-  // even a two-person call when the chat sidebar is open.
-  const grid = useVisualStableUpdate(tracks, Math.max(tracks.length, 1));
+  // All participants fit on one page. A pagination cache would hold stale
+  // placeholders while a camera is republished with different encodings.
   const layoutContext = useCreateLayoutContext();
 
   const screenShareTracks = useMemo(
@@ -150,6 +153,7 @@ export default function MeetStage({ speakerEnabled, onToggleSpeaker, onError, on
   const focusTrack = pinned && tracks.find(t =>
     t.participant.identity === pinned.participant.identity && t.source === pinned.source);
   const carouselTracks = tracks.filter(t => !sameTrackRef(t, focusTrack));
+  const carouselKey = carouselTracks.map(t => t.publication?.trackSid ?? t.participant.identity).join(',');
   const autoFocused = useRef<string | undefined>(undefined);
   const share = screenShareTracks.find(t => t.participant.isLocal || t.publication.isSubscribed);
   const dispatch = layoutContext.pin.dispatch;
@@ -200,14 +204,15 @@ export default function MeetStage({ speakerEnabled, onToggleSpeaker, onError, on
         <div className="lk-video-conference-inner" inert={overlay && panel !== null}>
           {!focusTrack ? (
             <div className="lk-grid-layout-wrapper">
-              <div className="lk-grid-layout" data-size={grid.length}>
-                <TrackLoop tracks={grid}><MeetTile hands={hands} /></TrackLoop>
+              <div className="lk-grid-layout" data-size={tracks.length}>
+                <TrackLoop tracks={tracks}><MeetTile hands={hands} /></TrackLoop>
               </div>
             </div>
           ) : (
             <div className="lk-focus-layout-wrapper">
               <FocusLayoutContainer>
-                {carouselTracks.length > 0 && <CarouselLayout tracks={carouselTracks}><MeetTile hands={hands} /></CarouselLayout>}
+                {carouselTracks.length > 0 && <CarouselLayout key={carouselKey}
+                  tracks={carouselTracks}><MeetTile hands={hands} /></CarouselLayout>}
                 <Tile track={focusTrack} hands={hands} focused />
               </FocusLayoutContainer>
             </div>
@@ -226,9 +231,9 @@ export default function MeetStage({ speakerEnabled, onToggleSpeaker, onError, on
         <div className="meet-side" hidden={!panel} data-active-panel={panel || undefined}>
           <MeetChat open={panel === 'chat'} onClose={close} onUnread={setUnread} />
           {panel === 'people' && <MeetRoster onClose={close} raised={hands.raised} remote={hands.remote} />}
-          {panel === 'devices' && <MeetDevicePanel speakerEnabled={speakerEnabled} onToggleSpeaker={onToggleSpeaker} onClose={close} />}
+          {panel === 'devices' && <MeetDevicePanel quality={quality} speakerEnabled={speakerEnabled} onToggleSpeaker={onToggleSpeaker} onClose={close} />}
         </div>
-        <MeetControlBar panel={panel} togglePanel={togglePanel} hands={hands} unread={unread} onError={onError} onCancel={onCancel}
+        <MeetControlBar quality={quality} panel={panel} togglePanel={togglePanel} hands={hands} unread={unread} onError={onError} onCancel={onCancel}
           remoteScreenShare={screenShareTracks.some(t => !t.participant.isLocal)} />
       </LayoutContextProvider>
       <RoomAudioRenderer muted={!speakerEnabled} />

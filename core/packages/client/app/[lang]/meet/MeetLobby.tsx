@@ -67,7 +67,7 @@ export default function MeetLobby({ maxParticipants, busy, error, onCreate, onJo
   return <main className="meet-page meet-lobby">
     <header className="meet-lobby-heading">
       <PageHeading titleClassName="meet-title">{t('会议', 'Meetings')}</PageHeading>
-      {!!maxParticipants && <span className="meet-capacity"><Users size={16} />{t(`最多 ${maxParticipants} 人`, `Up to ${maxParticipants} people`)}<Video size={16} />1080p</span>}
+      {!!maxParticipants && <span className="meet-capacity"><Users size={16} />{t(`最多 ${maxParticipants} 人`, `Up to ${maxParticipants} people`)}<Video size={16} />{t('画质可选', 'Video quality options')}</span>}
     </header>
     {view === 'schedule' ? <MeetScheduleEditor plan={editing} onClose={closeEditor} onSaved={() => { closeEditor(); void refresh(); }} /> :
       <section className="meet-start" aria-label={t('发起或加入会议', 'Start or join a meeting')}>

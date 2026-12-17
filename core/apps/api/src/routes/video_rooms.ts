@@ -3,6 +3,7 @@ import { pooledMatchJudge } from '../platform/competition_supervisor_pool.js';
 import { competitionCheckInWindow } from '../platform/competition_checkin.js';
 import { Hono, type Context } from 'hono';
 import { COMPETITION_STREAM_MBPS, NET_BATTLE_TOKEN_HEADER } from '@cuberoot/shared/timer';
+import { MEET_VIDEO_MAX_BITRATE } from '@cuberoot/shared/video';
 import { ParticipantInfo_State, RoomConfiguration } from '@livekit/protocol';
 import { AccessToken, RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 import { getIp } from '../utils/analytics_helpers.js';
@@ -39,8 +40,8 @@ import { platformErrorHandler } from '../platform/errors.js';
  *                           所以会议里不可能出现顶着别人名字的画面。
  *
  * 带宽:实例峰值 200 Mbps,预算按 140 留出站点自身 HTTP 流量。SFU 要把每人的流转发给其余
- * n-1 人,故单房出向 ≈ n*(n-1)*单路码率 —— 二人 6、四人 36、六人 90 Mbps,会议室再加一路
- * 屏幕共享的 (n-1)*1.5。签 token 前先向 LiveKit 查一遍在线房间算总占用,超预算直接拒发
+ * n-1 人，故单房出向 ≈ n*(n-1)*该房单路码率，会议室另预留屏幕共享。
+ * 签 token 前先向 LiveKit 查一遍在线房间算总占用,超预算直接拒发
  * (而不是放进去把所有人一起拖卡)。房间数不写死:二人房便宜、六人房贵,按预算算出来的
  * 并发数自然随人数浮动。
  *
@@ -61,24 +62,20 @@ const lanOrigin = process.env.NODE_ENV === 'development' && process.env.CUBEROOT
   && process.env.NEXT_PUBLIC_CUBEROOT_LAN_ORIGIN ? new URL(process.env.NEXT_PUBLIC_CUBEROOT_LAN_ORIGIN) : undefined;
 
 /**
- * 单路视频码率(Mbps)。1080p30 取 LiveKit h1080 预设的 3 Mbps。
+ * 对战房单路视频码率(Mbps)。1080p30 取 LiveKit h1080 预设的 3 Mbps。
  * **与客户端 lib/video-room-api.ts 的 VIDEO_MAX_BITRATE 同口径,改一处必须改两处** ——
  * 这里估低了会超卖带宽,估高了会白白拒掉本可以开的房间。
  */
 const PER_STREAM_MBPS = 3;
 
-/**
- * 口径提醒:这个数以及整个预算算的是**出向**(SFU 转发给订阅者的那一侧),而 SFU 对每个
- * 订阅者只转一层,所以每路出向确实 ≤ 3 Mbps。入向是另一回事:simulcast 会额外推 180p 和
- * 540p 两层,每个发布者的上行约 3 + 0.8 + 0.16 ≈ 3.96 Mbps —— 六人满员时入向约 24 Mbps。
- * 两个方向各走各的,别把入向加进 BANDWIDTH_BUDGET_MBPS 里重复计算。
- */
+// Each subscriber receives one layer. Simulcast uploads do not count as SFU egress.
+const MEET_STREAM_MBPS = MEET_VIDEO_MAX_BITRATE / 1_000_000;
 
 /**
  * 屏幕共享的码率上限(Mbps)。只有会议室有这个功能,而且同一时刻通常只有一个人在共享 ——
  * 但它是**额外**的一路,不在 n*(n-1) 那个模型里,漏算就等于把预算悄悄超发。
  */
-const SCREEN_SHARE_MBPS = 1.5;
+const SCREEN_SHARE_MBPS = 3.5;
 
 /** 服务端出向带宽预算(Mbps):实例峰值 200,留 30% 给站点自身 HTTP 流量。 */
 const BANDWIDTH_BUDGET_MBPS = 140;
@@ -86,12 +83,7 @@ const BANDWIDTH_BUDGET_MBPS = 140;
 /** 对战房视频人数上限(对战房本身允许 8 人,但视频只做小房间)。最坏 4*3*3 = 36 Mbps。 */
 const MAX_VIDEO_PARTICIPANTS = 4;
 
-/**
- * 会议室人数上限。最坏 6*5*3 + 5*1.5 = 97.5 Mbps(摄像头 + 一路屏幕共享),140 的预算里
- * 还剩得下一间四人对战房(36)。再放一档到 8 人光摄像头就是 8*7*3 = 168 —— 一间房吃穿
- * 整个预算。人数要再往上,只能同时降码率(PER_STREAM_MBPS 是二次项的系数),这两个数
- * 不能各调各的。
- */
+/** 六人满员和一路共享的出向上限为 6*5*4 + 5*3.5 = 137.5 Mbps。 */
 const MAX_MEET_PARTICIPANTS = 6;
 
 /**
@@ -292,7 +284,7 @@ if (videoEnabled()) setInterval(() => {
 /**
  * 房间出向带宽估算(Mbps)。n 人各发一路,服务端把每路转发给其余 n-1 人 ⟹ n*(n-1) 路。
  *
- * 这是**最坏情况**:所有人都在全屏看别人的 1080p。开了 simulcast + adaptiveStream 之后,
+ * 这是**最坏情况**:所有人都在全屏看别人的最高画质。开了 simulcast + adaptiveStream 之后,
  * 宫格里的小窗会自动订阅低分辨率层,实际占用通常只有三分之一到一半。故意按最坏算 ——
  * 少开一个房只是少一个房,超卖带宽是所有房间一起卡。
  */
@@ -307,6 +299,7 @@ function roomEgressMbps(room: string, n: number, screenShares: number): number {
 
 /** 房名前缀决定这间房有没有屏幕共享 —— 对战房没有这个功能,不该替它多留带宽。 */
 function streamMbps(room: string) {
+  if (isMeetRoom(room)) return MEET_STREAM_MBPS;
   return room.startsWith('competition-') ? COMPETITION_STREAM_MBPS : PER_STREAM_MBPS;
 }
 
@@ -377,6 +370,7 @@ videoRoomsRoutes.get('/video/config', (c) => {
     // 免得某天两者不同还得靠调用方记住哪个是哪个。
     maxParticipants: MAX_VIDEO_PARTICIPANTS,
     meetMaxParticipants: MAX_MEET_PARTICIPANTS,
+    meetMaxBitrateMbps: MEET_STREAM_MBPS,
     maxBitrateMbps: PER_STREAM_MBPS,
   });
 });
@@ -405,7 +399,7 @@ async function mintToken(c: Context, room: string, identity: string, name: strin
     canSubscribe: true,
     // 能发哪几路必须和 roomEgressMbps 的模型一致 —— 不写 canPublishSources 等于「什么都能发」,
     // 于是对战房里任何人在控制台敲一行就能推屏幕共享,而带宽闸压根没给对战房留这笔钱
-    // (isMeetRoom 为假时不加那 (n-1)*1.5)。权限和模型分叉就是悄悄超发。
+    // (isMeetRoom 为假时不预留共享带宽)。权限和模型分叉就是悄悄超发。
     canPublishSources: microphoneOnly ? [TrackSource.MICROPHONE] : isMeetRoom(room)
       ? [TrackSource.CAMERA, TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO]
       : [TrackSource.CAMERA, TrackSource.MICROPHONE],
@@ -422,6 +416,7 @@ async function mintToken(c: Context, room: string, identity: string, name: strin
     room,
     maxParticipants,
     maxBitrateMbps: streamMbps(room),
+    ...(isMeetRoom(room) ? { maxScreenShareBitrateMbps: SCREEN_SHARE_MBPS } : {}),
   };
 }
 
