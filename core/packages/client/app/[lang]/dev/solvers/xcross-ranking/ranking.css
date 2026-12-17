@@ -14,7 +14,7 @@ body:has(.xc-class) :is(.clawd-deskpet, .deskpet-compact) { display: none; }
 }
 
 .xc-class :is(h1, h2, p, ol) { margin: 0; padding: 0; }
-.xc-class :is(code, .xc-move, .xc-input, .xc-chosen strong, .xc-sequence button, .xc-playing) {
+.xc-class :is(code, .xc-move, .xc-input, .xc-chosen strong, .xc-sequence button[data-xc-control], .xc-playing) {
   font-family: var(--font-mono, monospace);
   font-variant-numeric: tabular-nums;
 }
@@ -54,7 +54,7 @@ body:has(.xc-class) :is(.clawd-deskpet, .deskpet-compact) { display: none; }
 }
 .xc-class :is(.xc-primary, .xc-move, .xc-exercise, .xc-custom):active:not(:disabled) { transform: scale(.97); }
 .xc-class :is(.xc-quiet, .xc-icon, .xc-note summary, .xc-exercise, a):focus-visible { color: var(--xc-link); }
-.xc-class :is(.xc-primary, .xc-custom, .xc-move, .xc-sequence button):focus-visible {
+.xc-class :is(.xc-primary, .xc-custom, .xc-move, .xc-sequence button[data-xc-control]):focus-visible {
   background: var(--xc-link);
   color: var(--background);
 }
@@ -180,7 +180,7 @@ body:has(.xc-class) :is(.clawd-deskpet, .deskpet-compact) { display: none; }
 .xc-instruction-top .xc-locate { gap: 5px; }
 .xc-scout-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 20px; }
 .xc-scout-options[data-size="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.xc-spot .xc-scout-options button { min-width: 0; }
+.xc-spot .xc-scout-options button[data-xc-control] { min-width: 0; }
 .xc-spot .xc-moments { margin-top: 14px; }
 .xc-spot .xc-moments b { font: 650 18px/1.2 var(--font-mono, monospace); }
 .xc-spot + .xc-keypad { margin-top: 4px; }
@@ -195,7 +195,7 @@ body:has(.xc-class) :is(.clawd-deskpet, .deskpet-compact) { display: none; }
 .xc-edge-fold code { color: var(--foreground); }
 .xc-edge-pick .xc-edge-name { display: inline-flex; align-items: center; gap: 5px; justify-content: center; }
 .xc-edge-pick .xc-sequence .ccc-chip, .xc-edge-pick .xc-edge-name .ccc-chip { width: 29px; height: 17px; }
-.xc-edge-pick .xc-sequence button { padding-block: 10px; gap: 7px; }
+.xc-edge-pick .xc-sequence button[data-xc-control] { padding-block: 10px; gap: 7px; }
 .xc-class .xc-edge-pick + .xc-actions .xc-trial { margin-inline-start: 0; color: var(--xc-link); }
 .xc-class .xc-drops { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .xc-class .xc-drops .xc-quiet { flex-direction: row; }
@@ -320,17 +320,17 @@ body:has(.xc-class) :is(.clawd-deskpet, .deskpet-compact) { display: none; }
 .xc-class .xc-moments .xc-quiet:hover:not([aria-pressed="true"]) { background: var(--xc-soft); }
 .xc-class .xc-moments .xc-quiet:focus-visible { outline: 2px solid var(--xc-link); }
 .xc-sequence { gap: 6px; flex-wrap: wrap; }
-.xc-class .xc-sequence button { flex-direction: column; gap: 3px; font-size: 16px; border-radius: 12px; padding: 5px 8px 9px; }
+.xc-class .xc-sequence button[data-xc-control] { flex-direction: column; gap: 3px; font-size: 16px; border-radius: 12px; padding: 5px 8px 9px; }
 .xc-class .xc-sequence code { white-space: nowrap; font-size: 1em; }
-.xc-class .xc-sequence button[aria-current] { background: var(--background); color: var(--xc-link); box-shadow: 0 1px 5px var(--xc-soft); }
+.xc-class .xc-sequence button[data-xc-control][aria-current] { background: var(--background); color: var(--xc-link); box-shadow: 0 1px 5px var(--xc-soft); }
 .xc-review .xc-sequence .puzzle-art { max-width: clamp(42px, 14cqi, 61px); max-height: clamp(42px, 14cqi, 61px); }
-.xc-class .xc-sequence button:hover:not([aria-current]) { background: var(--xc-soft); }
-.xc-class .xc-sequence button:focus-visible { outline: 2px solid var(--xc-link); }
+.xc-class .xc-sequence button[data-xc-control]:hover:not([aria-current]) { background: var(--xc-soft); }
+.xc-class .xc-sequence button[data-xc-control]:focus-visible { outline: 2px solid var(--xc-link); }
 .xc-class .xc-spaces .xc-move { font-family: inherit; font-size: clamp(14px, 4.4cqi, 18px); white-space: normal; text-wrap: balance; }
 .xc-forecast .xc-sequence { align-items: start; margin-top: 16px; flex-wrap: nowrap; }
-.xc-forecast .xc-sequence button { min-width: 0; flex: 0 1 23%; }
+.xc-forecast .xc-sequence button[data-xc-control] { min-width: 0; flex: 0 1 23%; }
 .xc-forecast .xc-sequence .puzzle-art { max-width: 16cqi; max-height: 16cqi; }
-.xc-forecast .xc-sequence button > span:not(.puzzle-art) { font-size: clamp(11px, 3.2cqi, 14px); text-wrap: balance; }
+.xc-forecast .xc-sequence button[data-xc-control] > span:not(.puzzle-art) { font-size: clamp(11px, 3.2cqi, 14px); text-wrap: balance; }
 .xc-class .xc-review { padding-bottom: 12px; }
 .xc-review-tools { flex-wrap: wrap; gap: 6px 20px; }
 .xc-review-tools .compact-select { width: auto; }
@@ -387,7 +387,7 @@ body:has(.xc-class) :is(.clawd-deskpet, .deskpet-compact) { display: none; }
 }
 .xc-edit-actions { flex-wrap: wrap; gap: 12px 22px; }
 .xc-edit-actions label { display: flex; align-items: center; gap: 8px; }
-.xc-edit-actions select { font: inherit; border-radius: 9px; border: none; padding: 7px; background: var(--xc-soft); color: var(--foreground); }
+.xc-edit-actions select[data-xc-control] { font: inherit; border-radius: 9px; border: none; padding: 7px; background: var(--xc-soft); color: var(--foreground); }
 .xc-error { color: color-mix(in srgb, var(--destructive) 68%, var(--foreground)); }
 .xc-loading { display: flex; flex-direction: column; gap: 16px; align-items: center; justify-content: center; padding: 30px; margin-top: 40px; }
 .xc-loading h2 { font-size: 23px; text-align: center; }
@@ -425,7 +425,7 @@ body:has(.xc-class) :is(.clawd-deskpet, .deskpet-compact) { display: none; }
   .xc-foot .xc-progress { gap: 9px; font-size: 13px; }
   .xc-visual .xc-foot { font-size: 11px; }
   .xc-class .xc-sequence { gap: 3px; }
-  .xc-class .xc-sequence button { font-size: 14px; padding-inline: 5px; }
+  .xc-class .xc-sequence button[data-xc-control] { font-size: 14px; padding-inline: 5px; }
 }
 @container (max-width: 435px) {
   .xc-visual .xc-bottom { left: 6px; bottom: 40px; }

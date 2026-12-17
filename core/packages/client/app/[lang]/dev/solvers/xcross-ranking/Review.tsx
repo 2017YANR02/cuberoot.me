@@ -218,7 +218,7 @@ export function Review({ contents, finished, mine, showMine, practice, next, nex
         }}>{showLinks ? t('看步骤', 'Steps') : t('差在哪？', 'What changes?')}</MoreToggle>}
       </div>
       {comparing ? <div className="xc-moments" id="xc-plan-diagrams">
-        {points.map(({ key, plan: route, point, name }) => <button type="button" key={key} className="xc-quiet"
+        {points.map(({ key, plan: route, point, name }) => <button data-xc-control type="button" key={key} className="xc-quiet"
           disabled={!ready} aria-pressed={selected === key && frame === point.at && !!jump}
           onClick={() => { setSelected(key); setPeek(n => n + 1); setJump({ ...point }); }}>
           <Diagram pos={pos} state={route.states[point.at]} pieces={point.ids} focus={point.ids[0]} size={75} />
@@ -231,7 +231,7 @@ export function Review({ contents, finished, mine, showMine, practice, next, nex
           const ids = watch(plan, b, notes?.steps[i]?.watch);
           const focus = (b.aim === 'slot' || b.aim === 'restore') ? ids.find(isCorner) ?? ids[0] : ids[0];
           const moves = formatMoves(b.moves);
-          return <button key={i} type="button" aria-current={active === i ? 'step' : undefined} disabled={!ready}
+          return <button data-xc-control key={i} type="button" aria-current={active === i ? 'step' : undefined} disabled={!ready}
             aria-label={t(`查看第 ${i + 1} 段 ${moves}`, `Show part ${i + 1}, ${moves}`)}
             onClick={() => {
               setPeek(n => n + 1);
@@ -245,16 +245,16 @@ export function Review({ contents, finished, mine, showMine, practice, next, nex
       </div>}
     </div>
     {!empty && <div className="xc-review-tools">
-      <button type="button" className="xc-quiet" onClick={() => {
+      <button data-xc-control type="button" className="xc-quiet" onClick={() => {
         setJump(undefined);
         setShowLinks(false);
         lookAt(handle.current, pos.start, beats[0].focus[0]);
         setRequest(n => n + 1);
       }} disabled={!ready}><Play size={16} />{t('完整回放', 'Play all')}</button>
-      {!!rounds.length && <button type="button" className="xc-quiet xc-think" onClick={() => { setJump(undefined); setShowLinks(false); setTracking(true); }}>
+      {!!rounds.length && <button data-xc-control type="button" className="xc-quiet xc-think" onClick={() => { setJump(undefined); setShowLinks(false); setTracking(true); }}>
         <ScanSearch size={16} />{t('猜落点', 'Predict')}
       </button>}
-      <button type="button" className="xc-quiet" onClick={() => void copy(copiedAlg)}>
+      <button data-xc-control type="button" className="xc-quiet" onClick={() => void copy(copiedAlg)}>
         {copied ? <Check size={16} /> : <Copy size={16} />}{copied ? t('已复制', 'Copied') : feedback ? t('复制失败', 'Copy failed') : t('复制解法', 'Copy solution')}
       </button>
       <FrontChoice pos={pos} alg={alg} onYaw={n => {
@@ -269,17 +269,17 @@ export function Review({ contents, finished, mine, showMine, practice, next, nex
     </div>}
     <div className="xc-actions">
       {plan === base && improve
-        ? <button type="button" className="xc-primary" onClick={improve}>
+        ? <button data-xc-control type="button" className="xc-primary" onClick={improve}>
           {base.targets.length ? t('从 XCross 改起', 'Build on XCross') : t('从十字改起', 'Build on this cross')}<ArrowRight size={17} />
         </button>
         : learn
-        ? <button type="button" className="xc-primary" onClick={() => study(plan)}>{t('跟练这条', 'Learn this plan')}<ArrowRight size={17} /></button>
-        : buildFirst ? <button type="button" className="xc-primary" onClick={() => build(plan)}>{buildLabel}<ArrowRight size={17} /></button>
-        : <button type="button" className="xc-primary" onClick={next}>{nextLabel}<ArrowRight size={17} /></button>}
-      {!empty && <button type="button" className="xc-quiet" onClick={practice}>{t('自己拧一次', 'Free solve')}</button>}
+        ? <button data-xc-control type="button" className="xc-primary" onClick={() => study(plan)}>{t('跟练这条', 'Learn this plan')}<ArrowRight size={17} /></button>
+        : buildFirst ? <button data-xc-control type="button" className="xc-primary" onClick={() => build(plan)}>{buildLabel}<ArrowRight size={17} /></button>
+        : <button data-xc-control type="button" className="xc-primary" onClick={next}>{nextLabel}<ArrowRight size={17} /></button>}
+      {!empty && <button data-xc-control type="button" className="xc-quiet" onClick={practice}>{t('自己拧一次', 'Free solve')}</button>}
       {canBuild && !buildFirst
-        ? <button type="button" className="xc-quiet" onClick={() => build(plan)}>{buildLabel}</button>
-        : vary && <button type="button" className="xc-quiet" onClick={vary}>{t('换个方向练', 'Try a variation')}</button>}
+        ? <button data-xc-control type="button" className="xc-quiet" onClick={() => build(plan)}>{buildLabel}</button>
+        : vary && <button data-xc-control type="button" className="xc-quiet" onClick={vary}>{t('换个方向练', 'Try a variation')}</button>}
     </div>
   </Board>;
 }

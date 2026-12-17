@@ -26,7 +26,7 @@ export function Reference({ lesson, close }: { lesson: Lesson; close: () => void
       value={section} onChange={setSection} ariaLabel={t('课堂帮助', 'Lesson help')} />
   </div>;
   const back = <div className="xc-actions">
-    <button type="button" className="xc-primary" onClick={close}><ArrowLeft size={18} />{t('回到题目', 'Back to lesson')}</button>
+    <button data-xc-control type="button" className="xc-primary" onClick={close}><ArrowLeft size={18} />{t('回到题目', 'Back to lesson')}</button>
   </div>;
   return section === 'goal' ? <Goal lesson={lesson} tabs={tabs} back={back} />
     : <Notation pos={lesson.pos} tabs={tabs} back={back} />;
@@ -77,7 +77,7 @@ function Goal({ lesson, tabs, back }: Parts & { lesson: Lesson }) {
       <h2>{heading}</h2>
       <p aria-live="polite">{message}</p>
       <div className="xc-scout-options xc-levels">
-        {options.map(o => <button key={o.n} type="button" className="xc-quiet" aria-pressed={o.n === level} onClick={() => {
+        {options.map(o => <button data-xc-control key={o.n} type="button" className="xc-quiet" aria-pressed={o.n === level} onClick={() => {
           setLevel(o.n);
           if (o.pair) lookAt(player.current, solved, o.pair.corner);
           else player.current?.setSceneRotation?.(angle);
@@ -123,13 +123,13 @@ function Notation({ pos, tabs, back }: Parts & { pos: Position }) {
     <div className="xc-body xc-bridge">
       <h2>{face} {t(`是${name[i]}面，中心是${colorName(pos, face, t)}色`, `is the ${name[i].toLowerCase()} face, ${colorName(pos, face, t)} here`)}</h2>
       <div className="xc-keypad xc-notation" role="group" aria-label={t('选择转哪一面', 'Choose a face')}>
-        {FACE_NAMES.map((f, j) => <button className="xc-move" type="button" key={f}
+        {FACE_NAMES.map((f, j) => <button data-xc-control className="xc-move" type="button" key={f}
           aria-pressed={i === j} aria-label={f + ' ' + name[j]} onClick={() => show(j * 3 + move % 3)}>
           <CubeColorChip colors={CUBE_COLOR_LETTER_FOR_FACE[pos.colors[f]]} title="" />{f}
         </button>)}
       </div>
       <div className="xc-choices" role="group" aria-label={t('转动方向和角度', 'Direction and angle')}>
-        {[0, 2, 1].map(n => <button key={n} type="button" className="xc-move" aria-pressed={move % 3 === n}
+        {[0, 2, 1].map(n => <button data-xc-control key={n} type="button" className="xc-move" aria-pressed={move % 3 === n}
           onClick={() => show(i * 3 + n)}>{MOVE_NAMES[i * 3 + n]}</button>)}
       </div>
       <p aria-live="polite"><code>{m}</code> {describeMove(move, t)}{t('。', '.')}</p>

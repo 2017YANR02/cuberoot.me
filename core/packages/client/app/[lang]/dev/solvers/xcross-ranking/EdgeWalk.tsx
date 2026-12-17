@@ -105,21 +105,21 @@ function ChooseEdge({ lesson, close, compare, practice, build, path, start, pick
     footer={<span>{t('十字', 'Cross')} {count}/4</span>}>
     <div className="xc-instruction-top">
       <span>{retry ? t('换个顺序', 'A new order') : t('一条条做', 'Edge by edge')}</span>
-      <button type="button" className="xc-quiet xc-trial" onClick={close}><ArrowLeft size={16} />{t('回到题目', 'Back to lesson')}</button>
+      <button data-xc-control type="button" className="xc-quiet xc-trial" onClick={close}><ArrowLeft size={16} />{t('回到题目', 'Back to lesson')}</button>
     </div>
     <div className="xc-body xc-investigation xc-bridge xc-edge-pick">
       {done && <Image className="xc-pet" alt="" src="/deskpet/rootbeast/18-happy.svg" unoptimized width={64} height={64} />}
       <h2>{title}</h2>
       <p aria-live="polite">{why}</p>
       {done ? <div className="xc-sequence">
-        {path.map(l => <button key={l.edge} type="button" onClick={() => lookAt(player.current, start, l.edge)}>
+        {path.map(l => <button data-xc-control key={l.edge} type="button" onClick={() => lookAt(player.current, start, l.edge)}>
           <CubeColorChip colors={pieceColors(pos, l.edge)} title={pieceName(pos, l.edge, t)} />
           <code>{formatMoves(l.moves)}</code>
         </button>)}
       </div> : <div className="xc-scout-options">
         {choices.map(({ edge, moves }) => {
           const label = !moves.length ? t('已归位', 'Home') : t(`${moves.length} 步`, `${moves.length} ${moves.length === 1 ? 'turn' : 'turns'}`);
-          return <button type="button" className="xc-quiet" key={edge} onClick={() => pick(edge)}
+          return <button data-xc-control type="button" className="xc-quiet" key={edge} onClick={() => pick(edge)}
             aria-current={edge === follow ? 'step' : undefined} aria-label={pieceName(pos, edge, t) + ' ' + label} disabled={!moves.length}>
             <Diagram pos={pos} state={start} pieces={[edge]} focus={edge} size={70} />
             <span className="xc-edge-name"><CubeColorChip colors={pieceColors(pos, edge)} title="" />{colorName(pos, faces(edge)[1], t)}</span>
@@ -134,17 +134,17 @@ function ChooseEdge({ lesson, close, compare, practice, build, path, start, pick
       {change && <p className="xc-tip">{swapClue(pos, change, t)}</p>}
     </div>
     <div className="xc-actions">
-      {goal && <button type="button" className="xc-primary" onClick={() => compare(compact)}>
+      {goal && <button data-xc-control type="button" className="xc-primary" onClick={() => compare(compact)}>
         {t('对照短解', 'Compare routes')}<ArrowRight size={17} />
       </button>}
-      {done && !goal && <button type="button" className="xc-primary" onClick={() => build(compact)}>
+      {done && !goal && <button data-xc-control type="button" className="xc-primary" onClick={() => build(compact)}>
         {t('用它做 XCross', 'Build an XCross')}<ArrowRight size={17} />
       </button>}
-      {change && <button type="button" className="xc-quiet xc-trial" onClick={() => swap(change)}>
+      {change && <button data-xc-control type="button" className="xc-quiet xc-trial" onClick={() => swap(change)}>
         <RotateCcw size={16} />{t(`换序少 ${change.saved} 步`, `Try saving ${change.saved} ${change.saved === 1 ? 'move' : 'moves'}`)}
       </button>}
-      {!!path.length && !goal && <button type="button" className="xc-quiet" onClick={() => practice(moves)}>{t('自己接着拧', 'Take over')}</button>}
-      {!!path.length && <button type="button" className="xc-quiet" onClick={undo}><Undo2 size={16} />{t('退回上一条', 'Undo last edge')}</button>}
+      {!!path.length && !goal && <button data-xc-control type="button" className="xc-quiet" onClick={() => practice(moves)}>{t('自己接着拧', 'Take over')}</button>}
+      {!!path.length && <button data-xc-control type="button" className="xc-quiet" onClick={undo}><Undo2 size={16} />{t('退回上一条', 'Undo last edge')}</button>}
     </div>
   </Board>;
 }
@@ -207,7 +207,7 @@ function TeachTurn({ pos, leg, prefix, step, back, cancel, advance }: {
     <div className="xc-instruction-top">
       <CubeColorChip className="xc-piece" colors={pieceColors(pos, id)} title={name} />
       <span>{step + 1} / {leg.moves.length}</span>
-      <button type="button" className="xc-quiet xc-trial" onClick={cancel} disabled={playing}><ArrowLeft size={16} />{t('重新选棱', 'Pick another')}</button>
+      <button data-xc-control type="button" className="xc-quiet xc-trial" onClick={cancel} disabled={playing}><ArrowLeft size={16} />{t('重新选棱', 'Pick another')}</button>
     </div>
     <div className="xc-body xc-bridge">
       <h2>{show ? correct ? nextEdge ? t('这条好了！', 'Edge solved!') : t('这一步对了', 'That works')
@@ -227,11 +227,11 @@ function TeachTurn({ pos, leg, prefix, step, back, cancel, advance }: {
     <div className="xc-answer-space">
       {show ? <div className="xc-chosen">
         <strong data-good={correct}>{correct && <Check size={21} />}{MOVE_NAMES[chosen]}</strong>
-        <button type="button" className="xc-quiet" onClick={() => tryMove(chosen)}><Play size={15} />{t('再看一遍', 'Replay')}</button>
+        <button data-xc-control type="button" className="xc-quiet" onClick={() => tryMove(chosen)}><Play size={15} />{t('再看一遍', 'Replay')}</button>
       </div> : <div className="xc-choices" role="group" aria-label={t('选一个方向', 'Choose a turn')}>
         {[0, 1, 2].map(i => {
           const n = move - move % 3 + i;
-          return <button type="button" key={n} className="xc-move" aria-pressed={chosen === n}
+          return <button data-xc-control type="button" key={n} className="xc-move" aria-pressed={chosen === n}
             disabled={playing || !ready} onClick={() => tryMove(n)} aria-description={describeMove(n, t)}>
             {path && <TurnArc cell={cell} move={n} />}{MOVE_NAMES[n]}
           </button>;
@@ -239,15 +239,15 @@ function TeachTurn({ pos, leg, prefix, step, back, cancel, advance }: {
       </div>}
     </div>
     <div className="xc-actions">
-      {show ? <button className="xc-primary" type="button" onClick={correct ? advance : () => tryMove()}>
+      {show ? <button data-xc-control className="xc-primary" type="button" onClick={correct ? advance : () => tryMove()}>
         {correct ? <>{next}<ArrowRight size={17} /></> : <><Undo2 size={16} />{t('退回去再试', 'Undo and retry')}</>}
       </button> : <>
-        {!!step && <button type="button" className="xc-quiet" disabled={playing} onClick={back}><Undo2 size={16} />{t('上一转', 'Previous turn')}</button>}
-        {!hint && <button type="button" className="xc-quiet" disabled={!ready || playing}
+        {!!step && <button data-xc-control type="button" className="xc-quiet" disabled={playing} onClick={back}><Undo2 size={16} />{t('上一转', 'Previous turn')}</button>}
+        {!hint && <button data-xc-control type="button" className="xc-quiet" disabled={!ready || playing}
           onClick={() => { lookAt(player.current, start, id); setHint(true); }}><Lightbulb size={16} />{t('给个提示', 'Hint')}</button>}
-        <button type="button" className="xc-quiet" disabled={!ready || playing} onClick={() => tryMove(move)}><Play size={16} />{t('看示范', 'Show the move')}</button>
+        <button data-xc-control type="button" className="xc-quiet" disabled={!ready || playing} onClick={() => tryMove(move)}><Play size={16} />{t('看示范', 'Show the move')}</button>
       </>}
-      {correct && <button type="button" className="xc-quiet" onClick={() => tryMove()}><RotateCcw size={15} />{t('重试', 'Retry')}</button>}
+      {correct && <button data-xc-control type="button" className="xc-quiet" onClick={() => tryMove()}><RotateCcw size={15} />{t('重试', 'Retry')}</button>}
     </div>
   </Board>;
 }

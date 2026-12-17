@@ -77,7 +77,7 @@ function Round({ plan, pos, rounds, index, score, next, close, restart }: Props 
     <div className="xc-instruction-top">
       <CubeColorChip className="xc-piece" title="" colors={pieceColors(pos, piece)} />
       <span>{t('猜落点', 'Predict')} {index + 1} / {rounds.length}</span>
-      <button type="button" className="xc-quiet xc-trial" onClick={close}><ArrowLeft size={16} />{t('解法对照', 'Compare')}</button>
+      <button data-xc-control type="button" className="xc-quiet xc-trial" onClick={close}><ArrowLeft size={16} />{t('解法对照', 'Compare')}</button>
     </div>
     <div className="xc-body xc-bridge xc-forecast" aria-live="polite">
       {last && revealed && hit && <Image className="xc-pet" alt="" unoptimized src="/deskpet/rootbeast/18-happy.svg" width={64} height={64} />}
@@ -86,7 +86,7 @@ function Round({ plan, pos, rounds, index, score, next, close, restart }: Props 
       {revealed ? <>
         <p>{!hit && t(`你猜的是${spaceName(choice!, t)}。`, `You chose the ${spaceName(choice!, t)}. `)}{forecastWhy(pos, plan, round, t)}</p>
         <div className="xc-sequence" role="group" aria-label={t('按顺序观察这块', 'Trace the piece')}>
-          {states.map((s, i) => <button type="button" key={i} onClick={() => select(i)} aria-current={i === frame ? 'step' : undefined}>
+          {states.map((s, i) => <button data-xc-control type="button" key={i} onClick={() => select(i)} aria-current={i === frame ? 'step' : undefined}>
             <Diagram pos={pos} state={s} pieces={visible} focus={piece} size={60} />
             <code>{!i ? t('起点', 'Start') : MOVE_NAMES[moves[i - 1]]}</code>
             <span>{place(s, piece, t)}</span>
@@ -103,19 +103,19 @@ function Round({ plan, pos, rounds, index, score, next, close, restart }: Props 
           : t('找两个角中间的棱位。', 'Look for an edge space between two corners.')}</p>}
       </>}
     </div>
-    {!revealed && <div className="xc-choices xc-spaces">{options.map(spot => <button type="button" className="xc-move"
+    {!revealed && <div className="xc-choices xc-spaces">{options.map(spot => <button data-xc-control type="button" className="xc-move"
       key={spot} disabled={!ready || !picking} aria-pressed={choice === spot} onClick={() => guess(spot)}>{spaceName(spot, t)}</button>)}</div>}
     <div className="xc-actions">
       {revealed ? <>
-        {last ? <button type="button" className="xc-primary" onClick={close}><Check size={17} />{t('完成', 'Done')}</button>
-          : <button type="button" className="xc-primary" onClick={() => next(hit)}>{t('下一块', 'Next piece')}<ArrowRight size={17} /></button>}
-        <button type="button" className="xc-quiet" onClick={() => {
+        {last ? <button data-xc-control type="button" className="xc-primary" onClick={close}><Check size={17} />{t('完成', 'Done')}</button>
+          : <button data-xc-control type="button" className="xc-primary" onClick={() => next(hit)}>{t('下一块', 'Next piece')}<ArrowRight size={17} /></button>}
+        <button data-xc-control type="button" className="xc-quiet" onClick={() => {
           setRevealed(false);
           lookAt(player.current, start, piece);
           setRequest(n => n + 1);
         }}><Play size={16} />{t('再看一遍', 'Replay')}</button>
-        {last && <button type="button" className="xc-quiet" onClick={restart}><RotateCcw size={16} />{t('再来一轮', 'Again')}</button>}
-      </> : <button type="button" className="xc-quiet" disabled={!ready || !picking}
+        {last && <button data-xc-control type="button" className="xc-quiet" onClick={restart}><RotateCcw size={16} />{t('再来一轮', 'Again')}</button>}
+      </> : <button data-xc-control type="button" className="xc-quiet" disabled={!ready || !picking}
         onClick={() => { setHint(true); lookAt(player.current, start, piece); }}>
         <Lightbulb size={16} />{hint ? t('看起点', 'Show start') : t('给个提示', 'Hint')}
       </button>}

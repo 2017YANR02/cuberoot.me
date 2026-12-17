@@ -1,5 +1,6 @@
 'use client';
 
+import { persistItem } from '@/lib/safe-storage';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Type } from '@app-foundation/icons/lucide';
 import { CUBE_ON_FILL, type CubeFace } from '@cuberoot/puzzle-render-core/support/cube-colors';
@@ -20,7 +21,7 @@ export function LetterSettings({ children }: { children: ReactNode }) {
   }, []);
   function toggle() {
     setVisible(!visible);
-    try { localStorage.setItem(key, visible ? 'off' : 'on'); } catch { /* Session only */ }
+    persistItem(key, visible ? 'off' : 'on');
   }
   return <LetterContext.Provider value={{ visible, toggle }}>{children}</LetterContext.Provider>;
 }

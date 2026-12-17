@@ -126,7 +126,7 @@ export function ScrambleEditor({ initial, baseline, bottom, stage, slot, apply, 
     <div className="xc-edit-actions">
       <label>{t('底色', 'Bottom')}
         <CubeColorChip colors={face} title="" />
-        <select value={face} onChange={e => { setFace(e.target.value as Bottom); setReason(''); }}>
+        <select data-xc-control value={face} onChange={e => { setFace(e.target.value as Bottom); setReason(''); }}>
           {bottoms.map(b => {
             const color = CUBE_COLOR_NAMES[CUBE_FACE_FOR_COLOR_LETTER[b]];
             return <option key={b} value={b}>{t(color.zh, color.en)}</option>;
@@ -134,23 +134,23 @@ export function ScrambleEditor({ initial, baseline, bottom, stage, slot, apply, 
         </select>
       </label>
       <label>{t('目标', 'Goal')}
-        <select value={goal} onChange={e => { setGoal(Number(e.target.value) as Stage); setCombo(''); setReason(''); }}>
+        <select data-xc-control value={goal} onChange={e => { setGoal(Number(e.target.value) as Stage); setCombo(''); setReason(''); }}>
           <option value={0}>{t('十字', 'Cross')}</option><option value={1}>XCross</option><option value={2}>XXCross</option>
         </select>
       </label>
       {goal > 0 && <label>{t('槽位', 'Slots')}
-        <select value={combo} onChange={e => { setCombo(e.target.value); setReason(''); }}>
+        <select data-xc-control value={combo} onChange={e => { setCombo(e.target.value); setReason(''); }}>
           <option value="">{t('任选', 'Any')}</option>
           {stageSolverSlotCombinations(goal).map(ids => <option key={ids.join(',')} value={ids.join(',')}>
             {ids.map(i => side(STAGE_SOLVER_SLOT_LABELS[i], t)).join(t('、', ', '))}
           </option>)}
         </select>
       </label>}
-      <button type="button" className="xc-quiet" onClick={example}>{t('试试蓝底实例', 'Try the blue example')}</button>
-      <button type="button" className="xc-quiet" disabled={shuffling} onClick={() => random(face, goal, combo)}><Shuffle size={16} />{t('随机', 'Random')}</button>
+      <button data-xc-control type="button" className="xc-quiet" onClick={example}>{t('试试蓝底实例', 'Try the blue example')}</button>
+      <button data-xc-control type="button" className="xc-quiet" disabled={shuffling} onClick={() => random(face, goal, combo)}><Shuffle size={16} />{t('随机', 'Random')}</button>
       <div className="xc-submit">
-        <button type="button" className="xc-quiet" onClick={dismiss}>{t('取消', 'Cancel')}</button>
-        <button type="submit" className="xc-primary">{addingLine && line.trim() ? t('多做一对', 'Add a pair') : t('开始练习', 'Start lesson')}</button>
+        <button data-xc-control type="button" className="xc-quiet" onClick={dismiss}>{t('取消', 'Cancel')}</button>
+        <button data-xc-control type="submit" className="xc-primary">{addingLine && line.trim() ? t('多做一对', 'Add a pair') : t('开始练习', 'Start lesson')}</button>
       </div>
     </div>
   </form>;
@@ -168,10 +168,10 @@ export function ScrambleInfo({ lesson, edit }: { lesson: Pick<Lesson, 'pos' | 's
       <code>{pos.scramble}</code>
       {pos.orientation && <p>{t(`打乱后转体 ${pos.orientation}，再按课堂中的方向拧。`, `After scrambling, rotate ${pos.orientation} to match the lesson.`)}</p>}
       <div className="xc-inline">
-        <button type="button" className="xc-quiet" onClick={() => void copy(pos.scramble)}>
+        <button data-xc-control type="button" className="xc-quiet" onClick={() => void copy(pos.scramble)}>
           {copied ? <Check size={15} /> : <Copy size={15} />}{copied ? t('已复制', 'Copied') : feedback ? t('复制失败', 'Copy failed') : t('复制打乱', 'Copy scramble')}
         </button>
-        <button type="button" className="xc-quiet" onClick={edit}>{t('编辑打乱', 'Edit scramble')}</button>
+        <button data-xc-control type="button" className="xc-quiet" onClick={edit}>{t('编辑打乱', 'Edit scramble')}</button>
         <Link href={`/timer?${query}`} prefetch={false} className="xc-quiet">{t('在计时器中打开', 'Open in timer')}<ExternalLink size={14} /></Link>
         {pos.scramble === blueScramble && <Link href="/recon/3078" prefetch={false} className="xc-quiet">{t('看选手复盘', 'View reconstruction')}<ExternalLink size={14} /></Link>}
       </div>

@@ -99,12 +99,12 @@ function Investigation({ pos, plan, close, tabs, active, focus, view, picks, dro
     <div className="xc-body xc-investigation">
       <h2>{title}</h2>
       {drop ? drops.length > 1 && <div className="xc-scout-options xc-drops">
-        {drops.map((d, i) => <button type="button" className="xc-quiet" key={d.slot!.name} onClick={() => changeSlot(i)} aria-pressed={i === which}>
+        {drops.map((d, i) => <button data-xc-control type="button" className="xc-quiet" key={d.slot!.name} onClick={() => changeSlot(i)} aria-pressed={i === which}>
           <Diagram pos={pos} state={plan.states[d.at]} pieces={d.show} focus={d.slot!.corner} size={58} />
           {side(d.slot!.name, t)}
         </button>)}
       </div> : <div className="xc-scout-options">
-        {picks.map((pick, i) => <button type="button" className="xc-quiet" key={i} aria-pressed={i === active}
+        {picks.map((pick, i) => <button data-xc-control type="button" className="xc-quiet" key={i} aria-pressed={i === active}
           aria-label={(view === 'slots' ? side(slots[i].name, t) : pieceName(pos, pick.piece, t)) + ' ' + pick.tag}
           onClick={() => {
             player.current?.seekStep?.(0);
@@ -128,27 +128,27 @@ function Investigation({ pos, plan, close, tabs, active, focus, view, picks, dro
         : t('这是另一种起点。可以单独试试这个槽。', 'This is another starting point. Try this slot on its own.')}</p>}
     </div>
     <div className="xc-actions">
-      {drop && <button className="xc-primary" disabled={!ready} type="button"
+      {drop && <button data-xc-control className="xc-primary" disabled={!ready} type="button"
         onClick={previewMove}>
         {reversed ? <><Redo2 size={17} />{t('顺着拧', 'Forward')} {MOVE_NAMES[move]}</>
           : <><Undo2 size={17} />{t('倒着拧', 'Undo')} {MOVE_NAMES[drop.undo]}</>}
       </button>}
-      {trial !== undefined && <button className="xc-primary" type="button" disabled={!ready} onClick={previewMove}>
+      {trial !== undefined && <button data-xc-control className="xc-primary" type="button" disabled={!ready} onClick={previewMove}>
         {tried ? <><Undo2 size={17} />{t('拧回', 'Reverse with')} {MOVE_NAMES[move]}</>
           : <><Redo2 size={17} />{t('试试', 'Try')} {MOVE_NAMES[trial]}</>}
       </button>}
-      {canContinue && <button type="button" className="xc-quiet" onClick={() => practice([trial])}>
+      {canContinue && <button data-xc-control type="button" className="xc-quiet" onClick={() => practice([trial])}>
         {t('接着拧', 'Take over')}
       </button>}
-      {!tried && view === 'edges' && !atHome(pos.start, current.piece) && <button type="button" className="xc-quiet"
+      {!tried && view === 'edges' && !atHome(pos.start, current.piece) && <button data-xc-control type="button" className="xc-quiet"
         onClick={() => edges(current.piece)}>{t('先做这条', 'Start with this edge')}</button>}
-      <button type="button" className={alg ? 'xc-quiet' : 'xc-primary'} onClick={close}>
+      <button data-xc-control type="button" className={alg ? 'xc-quiet' : 'xc-primary'} onClick={close}>
         <ArrowLeft size={17} />{t('回到题目', 'Back to lesson')}
       </button>
-      {!tried && view === 'slots' && <button type="button" className="xc-quiet" onClick={() => trySlot(unlock ? '' : slotCombo([chosen]))}>
+      {!tried && view === 'slots' && <button data-xc-control type="button" className="xc-quiet" onClick={() => trySlot(unlock ? '' : slotCombo([chosen]))}>
         {unlock ? t('改为任选槽', 'Any slot') : t('单练这个槽', 'Train this slot')}
       </button>}
-      {!tried && view === 'slots' && improve?.slot === chosen && <button type="button" className="xc-quiet" onClick={improve.show}>
+      {!tried && view === 'slots' && improve?.slot === chosen && <button data-xc-control type="button" className="xc-quiet" onClick={improve.show}>
         {plan.targets.length === 2 ? t('从 XCross 改起', 'Build on XCross') : t('从十字改起', 'Build on this cross')}
       </button>}
     </div>

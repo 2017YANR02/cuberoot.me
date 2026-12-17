@@ -149,7 +149,7 @@ function Round({ pos, plan, fixed, rounds, index, stars, close, practice, next, 
     <div className="xc-instruction-top">
       <span>{t('练眼力', 'Spot it')} {index + 1} / {rounds.length}</span>
       {score > 0 && <span className="xc-star"><Star size={16} fill="currentColor" />{t(`一次成功 ${score}`, `First try ${score}`)}</span>}
-      <button type="button" className="xc-quiet xc-trial" onClick={close}><ArrowLeft size={16} />{t('回到原题', 'Back')}</button>
+      <button data-xc-control type="button" className="xc-quiet xc-trial" onClick={close}><ArrowLeft size={16} />{t('回到原题', 'Back')}</button>
     </div>
     <div className="xc-body xc-investigation xc-spot" aria-live="polite">
       {last && won && <Image className="xc-pet" unoptimized src="/deskpet/rootbeast/39-catch-star.svg" width={70} height={70} alt="" />}
@@ -157,7 +157,7 @@ function Round({ pos, plan, fixed, rounds, index, stars, close, practice, next, 
       <p>{settled ? reason : picked ? question + (guard ? t('原来那一组也要保持相连。', ' Keep the first connection.') : '') : ask + protect}</p>
       {!picked && <>
         <div className="xc-scout-options" data-size={picks.length}>
-          {picks.map(p => <button className="xc-quiet" type="button" key={p.piece} disabled={!ready} onClick={() => pick(p)}
+          {picks.map(p => <button data-xc-control className="xc-quiet" type="button" key={p.piece} disabled={!ready} onClick={() => pick(p)}
             aria-pressed={p === selected} aria-label={name(p.piece)}>
             <Diagram pos={pos} state={start} pieces={[p.piece, ...p.partners]} focus={p.piece} size={74} />
             {name(p.piece)}
@@ -170,7 +170,7 @@ function Round({ pos, plan, fixed, rounds, index, stars, close, practice, next, 
         : t(`看看${place(start, piece, t)}的${name(piece)}，它有机会。`, `Look at the ${name(piece)} at the ${place(start, piece, t)}.`)}</p>}
       {won && comparison && <>
         <div className="xc-moments" role="group" aria-label={t('比较两种都正确的转法', 'Compare two valid turns')}>
-          {comparison.map(o => <button type="button" className="xc-quiet" key={o.turn} aria-pressed={turn === o.turn}
+          {comparison.map(o => <button data-xc-control type="button" className="xc-quiet" key={o.turn} aria-pressed={turn === o.turn}
             onClick={() => { if (turn !== o.turn) tryMove(o.turn, o.pick); }}>
             <VisualCube local view="plan" faceletAlg="x2" size={62} faceletColors={diagramFacelets(pos, o.state, cross)} alt="" />
             <span><b>{MOVE_NAMES[o.turn]}</b>{t(`十字 ${o.home}/4`, `Cross ${o.home}/4`)}</span>
@@ -188,18 +188,18 @@ function Round({ pos, plan, fixed, rounds, index, stars, close, practice, next, 
     {picked && turn === undefined && <MovePad ready={ready} turn={m => tryMove(MOVE_NAMES.indexOf(m))} />}
     <div className="xc-actions">
       {moving ? <code>{MOVE_NAMES[turn]}</code> : won ? <>
-        <button type="button" className="xc-primary" onClick={last ? close : () => next(fresh)}>
+        <button data-xc-control type="button" className="xc-primary" onClick={last ? close : () => next(fresh)}>
           {last ? t('完成练习', 'Finish') : t('下一关', 'Next')}<ArrowRight size={17} />
         </button>
-        {!complete(after, plan.targets.length as Stage, fixed) && <button type="button" className="xc-quiet"
+        {!complete(after, plan.targets.length as Stage, fixed) && <button data-xc-control type="button" className="xc-quiet"
           onClick={() => practice([...prefix, turn!])}>{t('接着拧', 'Take over')}</button>}
-        {last && <button type="button" className="xc-quiet" onClick={retry}><RotateCcw size={16} />{t('再来一轮', 'Play again')}</button>}
-      </> : settled ? <button type="button" className="xc-primary" onClick={undo}><Undo2 size={17} />{t('退回去再试', 'Undo and retry')}</button>
+        {last && <button data-xc-control type="button" className="xc-quiet" onClick={retry}><RotateCcw size={16} />{t('再来一轮', 'Play again')}</button>}
+      </> : settled ? <button data-xc-control type="button" className="xc-primary" onClick={undo}><Undo2 size={17} />{t('退回去再试', 'Undo and retry')}</button>
         : <>
-          {!hint && <button className="xc-quiet" type="button" onClick={help} disabled={!ready}><Lightbulb size={16} />{t('给个提示', 'Hint')}</button>}
-          {hint && <button className="xc-quiet" type="button" onClick={() => picked ? tryMove(picked.moves[0].turn) : pick(sample)}>
+          {!hint && <button data-xc-control className="xc-quiet" type="button" onClick={help} disabled={!ready}><Lightbulb size={16} />{t('给个提示', 'Hint')}</button>}
+          {hint && <button data-xc-control className="xc-quiet" type="button" onClick={() => picked ? tryMove(picked.moves[0].turn) : pick(sample)}>
             <Play size={16} />{picked ? t('看示范', 'Show the move') : t('就选这块', 'Choose it')}</button>}
-          {picked && <button type="button" className="xc-quiet" onClick={() => { select(undefined); setHint(false); }}>
+          {picked && <button data-xc-control type="button" className="xc-quiet" onClick={() => { select(undefined); setHint(false); }}>
             <Undo2 size={16} />{t('换一块', 'Change piece')}</button>}
         </>}
     </div>

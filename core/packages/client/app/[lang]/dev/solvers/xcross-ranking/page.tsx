@@ -1,5 +1,6 @@
 'use client';
 
+import { persistItem } from '@/lib/safe-storage';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { parseAsInteger, parseAsString, parseAsStringEnum, useQueryStates } from 'nuqs';
@@ -60,7 +61,7 @@ function useProgress() {
     if (!id || done.includes(independent ? starKey(id) : id)) return;
     const updated = [...new Set([...done, id, ...(independent ? [starKey(id)] : [])])];
     setDone(updated);
-    try { localStorage.setItem(progressKey, JSON.stringify(updated)); } catch { /* Session only. */ }
+    persistItem(progressKey, JSON.stringify(updated));
   }
   return { done, mark };
 }
