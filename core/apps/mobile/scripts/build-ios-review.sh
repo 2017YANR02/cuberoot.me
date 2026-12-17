@@ -30,7 +30,7 @@ if [ "${1:-}" != --native ]; then
   if [ "$CONFIGURATION:$PLATFORM_NAME:$ARCHS" = Debug:iphoneos:arm64 ] && [ -n "${CUBEROOT_PREVIEW_WEIGHTS:-}" ]; then
     rustup target add aarch64-apple-ios
     build_rust aarch64-apple-ios
-    exec node "$mobile/scripts/build-ios-review-cache.mjs"
+    exec node "$mobile/scripts/build-ios-review-cache.mjs" "$fitter"
   fi
 fi
 for arch in $ARCHS; do

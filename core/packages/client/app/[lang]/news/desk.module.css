@@ -12,7 +12,7 @@
   overflow-wrap: anywhere;
 }
 .desk :where(h1,h2,h3,p) { margin: 0; line-height: inherit; color: inherit; }
-.desk :where(.icon,.story h3 button,.moreRanks,.result,.remove) {
+.desk :where(.icon,.storyTitle,.moreRanks,.result,.remove) {
   appearance: none;
   padding: 0;
   border: none;
@@ -22,7 +22,7 @@
   text-align: start;
   cursor: pointer;
 }
-.desk :is(.icon,.moreRanks,.result,.story h3 button,.web a,.source a):is(:hover,:focus-visible),
+.desk :is(.icon,.moreRanks,.result,.storyTitle,.web a,.source a):is(:hover,:focus-visible),
 .desk .icon[aria-pressed="true"] { color: var(--accent); }
 .desk :is(:global(.btn-primary),:global(.btn-secondary)) {
   display: inline-flex;
@@ -32,7 +32,7 @@
   padding: 9px 18px;
   line-height: 1.4;
 }
-.desk button:disabled { cursor: default; color: var(--faint-foreground); }
+.desk :is(:global(.btn-primary),:global(.btn-secondary),.icon,.storyTitle,.moreRanks,.result,.remove):disabled { cursor: default; color: var(--faint-foreground); }
 .bar, .toolbar, .topics, .between, .sectionTitle, .meta, .selection, .tools, .pick {
   display: flex;
   align-items: center;
@@ -45,7 +45,7 @@
 }
 .bar h1 { font-size: 22px; font-weight: 500; letter-spacing: -.025em; margin: 0 auto 0 5px; }
 .bar .search { border-radius: 999px; width: min(260px, 30%); margin-right: 12px; }
-.bar .search input { border: 0; min-height: 36px; font-size: 14px; }
+.bar .search .searchField { border: 0; min-height: 36px; font-size: 14px; }
 .desk .icon {
   display: inline-grid;
   place-items: center;
@@ -95,7 +95,7 @@
 .story + .story { border-top: 1px solid var(--line); }
 .meta { gap: 6px 14px; flex-wrap: wrap; }
 .meta span:first-of-type { color: var(--accent); }
-.meta input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+.meta .check { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
 .meta .icon { margin: -7px 0 -7px auto; }
 .meta svg { width: 16px; height: 16px; }
 .story h3 {
@@ -144,7 +144,7 @@
 .desk .remove { color: var(--destructive); flex: none; }
 .editor { margin-top: 28px; }
 .editor p { margin: 8px 0 16px; }
-.editor textarea {
+.editor .draftArea {
   display: block;
   width: 100%;
   min-height: 36vh;

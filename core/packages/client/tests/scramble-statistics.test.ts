@@ -69,13 +69,30 @@ describe('precomputed scramble statistics', () => {
   });
 });
 
+it('treats all-404 shards as pending unpublished competition and allows immediate recovery', async () => {
+  let published = false;
+  const fetcher = vi.fn(async () => published
+    ? new Response(JSON.stringify({ 'R U': Array(30).fill(3) }))
+    : new Response('', { status: 404 }));
+  vi.stubGlobal('fetch', fetcher);
+  const pending = await fetchScrambleStatistics('StatsPendingPublish2026', 'R U', false);
+  expect(pending.pending).toBe(true);
+  expect(pending.failed).toBe(false);
+  published = true;
+  const recovered = await fetchScrambleStatistics('StatsPendingPublish2026', 'R U', false);
+  expect(recovered.pending).toBe(false);
+  expect(recovered.failed).toBe(false);
+  expect(recovered.steps.daisy).toEqual(Array(30).fill(3));
+});
+
 it('reports a missing published shard as a load failure and allows immediate recovery', async () => {
   let repaired = false;
-  const fetcher = vi.fn(async () => repaired
+  const fetcher = vi.fn(async (url: string) => repaired || !url.includes('/comp_steps_daisy/')
     ? new Response(JSON.stringify({ 'R U': Array(30).fill(3) }))
     : new Response('', { status: 404 }));
   vi.stubGlobal('fetch', fetcher);
   const missing = await fetchScrambleStatistics('StatsMissingRepair2026', 'R U', false);
+  expect(missing.pending).toBe(false);
   expect(missing.failed).toBe(true);
   repaired = true;
   const recovered = await fetchScrambleStatistics('StatsMissingRepair2026', 'R U', false);

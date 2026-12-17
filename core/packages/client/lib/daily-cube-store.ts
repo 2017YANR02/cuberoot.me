@@ -3,6 +3,7 @@
  * zero-spoiler text sharing, and Canvas PNG share poster renderer for Daily Cube.
  */
 import { useSyncExternalStore } from 'react';
+import { persistItem } from './safe-storage';
 import {
   FACE_COLORS,
   formatElapsed,
@@ -85,11 +86,7 @@ function ensureLoaded(): DailyCubeStoreData {
 function writeToStorage(next: DailyCubeStoreData): void {
   snapshot = next;
   loaded = true;
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch { /* ignore quota errors */ }
-  }
+  persistItem(STORAGE_KEY, JSON.stringify(next));
   notify();
 }
 

@@ -63,13 +63,13 @@
   justify-content: space-between;
   gap: 8px;
 }
-.choice select {
+.choice .select {
   min-width: 0;
   flex: 1;
   text-overflow: ellipsis;
 }
 .numeric { width: 100%; }
-.rail > input { min-width: 0; }
+.rail > .range { min-width: 0; }
 .rail { min-height: 28px; }
 .rail > button[data-hardware-control] {
   background: var(--muted);

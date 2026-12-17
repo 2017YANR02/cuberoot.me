@@ -3,14 +3,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ResizeDivider } from "@app-foundation/navigation-ui/resize-divider";
 import "@app-foundation/navigation-ui/resize-divider.css";
-import { ArrowUpRight, Bookmark, Check, ChevronLeft, ChevronRight, Copy, PenLine, X } from "@app-foundation/icons/lucide";
+import { ArrowUpRight, Bookmark, Check, ChevronLeft, ChevronRight, Copy, PenLine } from "@app-foundation/icons/lucide";
 import BoolToggle from "@/components/BoolToggle";
+import { ClearButton } from "@/components/ClearButton";
 import { CompactSelect } from "@/components/CompactSelect";
 import HeaderToggles from "@/components/HeaderToggles";
 import LiquidGlassChips from "@/components/LiquidGlassChips";
 import SearchInput from "@/components/SearchInput";
 import { Tooltip } from "@/components/Tooltip";
 import { WcaPersonIdentity } from "@/components/WcaPersonIdentity";
+import { persistItem } from "@/lib/safe-storage";
 import styles from "./desk.module.css";
 
 export type Source = { id: string; name: string; title: string; url: string; date?: string };
@@ -55,8 +57,9 @@ export function Desk({ brand, headline, channels, items, pending, warning,
   }, [storageKey]);
 
   function remember(key: string, value: unknown) {
-    try { localStorage.setItem(key, JSON.stringify(value)); }
-    catch { setMessage(t("仅本页生效，浏览器已禁用存储", "Storage unavailable. Changes last for this visit.")); }
+    if (!persistItem(key, JSON.stringify(value))) {
+      setMessage(t("仅本页生效，浏览器已禁用存储", "Storage unavailable. Changes last for this visit."));
+    }
   }
   function favorite(id: string) {
     const next = saved.includes(id) ? saved.filter(x => x !== id) : [id, ...saved].slice(0, 500);
@@ -141,7 +144,7 @@ export function Desk({ brand, headline, channels, items, pending, warning,
     <header className={styles.bar}>
       {brand}
       <h1>{t("魔方资讯","Cubing news")}</h1>
-      <SearchInput className={styles.search} withSearchIcon type="search" value={query} ariaLabel={headline}
+      <SearchInput className={styles.search} inputClassName={styles.searchField} withSearchIcon type="search" value={query} ariaLabel={headline}
         placeholder={headline} onChange={value => {
           if (studio || (view === "today" && !filter && value.trim())) setView("all");
           setQuery(value); setLimit(12); setMessage("");
@@ -190,14 +193,14 @@ export function Desk({ brand, headline, channels, items, pending, warning,
           {visible.slice(0, limit).map(item => <article className={styles.story} key={item.id}>
             <div className={styles.meta}>
               {/* allow-checkbox: 多选素材合并成稿 */}
-              {view === "all" && <input type="checkbox" aria-label={item.title} checked={ids.includes(item.id)}
+              {view === "all" && <input className={styles.check} type="checkbox" aria-label={item.title} checked={ids.includes(item.id)}
                 disabled={picked.length >= 5 && !ids.includes(item.id)} onChange={() => select(item.id)} />}
               <span>{view === "rank" ? item.tag : label(item.category)}</span>
               <span>{item.sources[0].name}{item.sources.length > 1 && " +" + (item.sources.length - 1)}</span>
               {item.date && <time dateTime={item.date}>{stamp(item.date)}</time>}
               {bookmark(item)}
             </div>
-            <h3><button onClick={() => show(item)}>{title(item)}</button></h3>
+            <h3><button className={styles.storyTitle} onClick={() => show(item)}>{title(item)}</button></h3>
             {(!compact || view === "daily") && item.summary && <p>{item.summary}</p>}
           </article>)}
           {visible.length > limit && <button className="btn-secondary" onClick={() => setLimit(n => n + 12)}>{t("加载更多","Show more")}</button>}
@@ -236,7 +239,7 @@ export function Desk({ brand, headline, channels, items, pending, warning,
       {detail && <div className={styles.paper}>
         <div className={styles.between}>
           <span>{label(detail.category)} {detail.rank && detail.tag}</span>
-          <button className={styles.icon} aria-label={t("关闭","Close")} onClick={() => modal.current?.close()}><X /></button>
+          <ClearButton variant="standalone" className={styles.icon} ariaLabel={t("关闭","Close")} onClick={() => modal.current?.close()} />
         </div>
         <h2>{title(detail)}</h2>
         {detail.summary && <p>{detail.summary}</p>}
@@ -262,7 +265,7 @@ function Draft({ picks, t }: { picks: Story[]; t: Props["t"] }) {
   return <div className={styles.editor}>
     <h3>{t("素材草稿", "Source draft")}</h3>
     <p>{t("按所选标题、摘要和来源自动整理，未调用写作模型。更换素材前请先下载或复制。","Compiled from headlines, summaries and sources without a writing model. Download or copy before changing your selection.")}</p>
-    <textarea value={draft} aria-label={t("编辑草稿", "Edit draft")} onChange={e => {setNotice(""); setDraft(e.target.value);}} />
+    <textarea className={styles.draftArea} value={draft} aria-label={t("编辑草稿", "Edit draft")} onChange={e => {setNotice(""); setDraft(e.target.value);}} />
     <div className={styles.tools}>
       <button className="btn-secondary" disabled={!draft.trim()} onClick={() => {
         const a = document.createElement("a");

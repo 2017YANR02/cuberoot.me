@@ -16,7 +16,7 @@ export function Choice<K extends string>({ label, value, items, change }: {
   label: string; value: K; items: Record<K, string>; change: (value: K) => void;
 }) {
   return <label className={styles.choice}>{label}
-    <select className="sim-puzzle-select" aria-label={label} value={value} onChange={e => change(e.target.value as K)}>
+    <select className={`sim-puzzle-select ${styles.select}`} aria-label={label} value={value} onChange={e => change(e.target.value as K)}>
       {(Object.keys(items) as K[]).map(k => <option key={k} value={k}>{items[k]}</option>)}
     </select>
   </label>;
@@ -39,7 +39,7 @@ function Stop({ label, value, change, min = 0, max = 100, suffix = '%', stepper 
     <div className={styles.rail}>
       {stepper && <button type="button" data-hardware-control aria-label={t('减一颗磁铁', 'Remove one magnet')}
         disabled={value <= min} onClick={() => stepper(-1)}><Minus size={14}/></button>}
-      <input type="range" aria-label={label} aria-valuetext={value + suffix} min={min} max={max} step={1} value={value}
+      <input className={styles.range} type="range" aria-label={label} aria-valuetext={value + suffix} min={min} max={max} step={1} value={value}
         onChange={e => change(e.currentTarget.valueAsNumber)}/>
       {stepper && <button type="button" data-hardware-control aria-label={t('加一颗磁铁', 'Add one magnet')}
         disabled={value >= max} onClick={() => stepper(1)}><Plus size={14}/></button>}

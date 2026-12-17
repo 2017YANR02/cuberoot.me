@@ -3,6 +3,7 @@
  * and solved prism chord. Pure synthesis, zero external audio assets.
  */
 import type { FaceChar } from './daily-cube-engine';
+import { persistItem } from './safe-storage';
 
 const SOUND_PREF_KEY = 'cuberoot:daily-cube:sound';
 
@@ -34,11 +35,7 @@ class DailyCubeSoundEngine {
 
   setEnabled(on: boolean): void {
     this.enabled = on;
-    if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(SOUND_PREF_KEY, on ? '1' : '0');
-      } catch { /* ignore */ }
-    }
+    persistItem(SOUND_PREF_KEY, on ? '1' : '0');
   }
 
   private ensureContext(): AudioContext | null {

@@ -476,13 +476,30 @@
       ],
       "evidence": [
         {"file":"core/apps/mobile/scripts/build-android.ts","contains":"if (positionals.length !== 1) throw new Error('Expected one build target');\nconst channel = positionals[0];\nif (channel !== 'huawei' && channel !== 'direct' && channel !== 'play' && channel !== 'debug') throw new Error('Expected direct, huawei, play or debug');"},
-        {"file":"core/apps/mobile/scripts/build-android.ts","contains":"const result = spawnSync(process.platform === 'win32' ? '.\\\\gradlew.bat' : './gradlew', [\n  debug ? 'assembleDebug' : bundle ? 'bundleRelease' : 'assembleRelease', `-PmobileDistribution=${debug ? 'play' : channel}`, '--no-daemon', '--max-workers=2',\n], {\n  cwd: fileURLToPath(new URL('../android', import.meta.url)),\n  stdio: 'inherit',\n  shell: process.platform === 'win32',\n  env: { ...pushEnv, MOBILE_REQUIRE_RELEASE_SIGNING: unsignedCi || debug ? 'false' : 'true' },\n});"},
+        {"file":"core/apps/mobile/scripts/build-android.ts","contains":"const result = spawnSync(process.platform === 'win32' ? '.\\\\gradlew.bat' : './gradlew', [\n  live ? ':app:assembleDebug' : debug ? 'assembleDebug' : bundle ? 'bundleRelease' : 'assembleRelease',\n  `-PmobileDistribution=${debug ? 'play' : channel}`,\n  ...(live ? ['--daemon', '--build-cache', '--parallel', '--max-workers=4'] : ['--no-daemon', '--max-workers=2']),\n  ...(live && /^(arm64-v8a|armeabi-v7a|x86_64|x86)$/.test(abi) ? ['-PpreviewAbi=' + abi] : []),\n  ...(live && /^[a-f0-9]{64},[a-f0-9]{64}$/.test(weights) ? ['-PpreviewWeights=' + weights] : []),\n], {\n  cwd: fileURLToPath(new URL('../android', import.meta.url)),\n  stdio: 'inherit',\n  shell: process.platform === 'win32',\n  env: { ...pushEnv, MOBILE_REQUIRE_RELEASE_SIGNING: unsignedCi || debug ? 'false' : 'true' },\n});"},
         {"file":"core/apps/mobile/scripts/build-android.ts","contains":"if (unsignedCi && process.env.GITHUB_ACTIONS !== 'true') throw new Error('Unsigned staging is restricted to CI');"},
         {"file":"core/apps/mobile/scripts/build-android.ts","contains":"if (bundle && channel !== 'play') throw new Error('Only Play supports AAB bundles');"},
         {"file":"core/apps/mobile/scripts/build-android.ts","contains":"if (!debug && (process.env.CUBEROOT_PUSH_ACCEPTANCE === '1'\n  || existsSync(new URL('../android/app/src/main/assets/public/push-acceptance.json', import.meta.url)))) {\n  throw new Error('Push acceptance assets cannot be released; restore the normal Capacitor sync first');\n}"},
         {"file":"core/apps/mobile/package.json","contains":"node scripts/build-android.ts direct"},
         {"file":"core/apps/mobile/package.json","contains":"node scripts/build-android.ts huawei"},
         {"file":"core/apps/mobile/package.json","contains":"node scripts/build-android.ts play"}
+      ]
+    },
+    {
+      "id": "mobile-ios-review-live-preview-cache",
+      "from": "apps/mobile/scripts/build-ios-review-cache.mjs",
+      "to": "apps/mobile/scripts/build-ios-review.sh via /bin/sh",
+      "phase": "subprocess-native",
+      "mechanism": "During physical iOS debug live previews only, verifies a SHA-256 digest of native review inputs and outputs before invoking build-ios-review.sh --native via shell-free execFileSync('/bin/sh', ...).",
+      "owner": "mobile build",
+      "rationale": "Skips redundant CoreML and OpenCV kernel compilation during physical-device live previews while keeping standalone Xcode and release builds on the normal build phase.",
+      "replacement": "Keep the fixed script path and --native argument allowlist; never invoke from app runtime.",
+      "subprocessCalls": [
+        {"file":"apps/mobile/scripts/build-ios-review-cache.mjs","mechanism":"execFileSync","target":"/bin/sh","count":1}
+      ],
+      "evidence": [
+        {"file":"core/apps/mobile/scripts/build-ios-review-cache.mjs","contains":"else execFileSync('/bin/sh', [script, '--native'], { stdio: 'inherit' });"},
+        {"file":"core/apps/mobile/scripts/build-ios-review.sh","contains":"exec node \"$mobile/scripts/build-ios-review-cache.mjs\" \"$fitter\""}
       ]
     },
     {

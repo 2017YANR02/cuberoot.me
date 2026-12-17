@@ -1,5 +1,5 @@
 import { discoveries } from '../utils/cubing_news_store.js';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { parseHTML } from 'linkedom';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { limitedText } from '../utils/site_assistant_execution.js';
@@ -16,8 +16,8 @@ async function readSource(url: string, accept: string, maxBytes: number) {
   return limitedText(response, maxBytes);
 }
 
-function registerFeed<T>(path: string, url: string, parse: (xml: string) => T[], maxBytes = 500_000) {
-  registerSource(path, async () => {
+function createFeedHandler<T>(url: string, parse: (xml: string) => T[], maxBytes = 500_000) {
+  return createSourceHandler(async () => {
     const xml = await readSource(url, 'application/rss+xml, application/atom+xml, application/xml', maxBytes);
     const items = parse(xml);
     if (!items.length) throw new Error('Empty feed');
@@ -25,7 +25,7 @@ function registerFeed<T>(path: string, url: string, parse: (xml: string) => T[],
   });
 }
 
-function registerSource<T>(path: string, load: () => Promise<T[]>, interval = 300_000) {
+function createSourceHandler<T>(load: () => Promise<T[]>, interval = 300_000) {
   let cached: { items: T[]; fetchedAt: number } | undefined;
   let pending: Promise<void> | undefined;
   let retryAfter = 0;
@@ -39,7 +39,7 @@ function registerSource<T>(path: string, load: () => Promise<T[]>, interval = 30
       pending = undefined;
     }
   }
-  cubingNewsRoutes.get(path, async c => {
+  return async (c: Context) => {
     const now = Date.now();
     if ((!cached || now - cached.fetchedAt >= interval) && now >= retryAfter) {
       await (pending ??= refresh());
@@ -50,7 +50,7 @@ function registerSource<T>(path: string, load: () => Promise<T[]>, interval = 30
     const stale = Date.now() - cached.fetchedAt >= interval;
     c.header('Cache-Control', stale ? 'public, max-age=60' : 'public, max-age=300');
     return c.json({ ...cached, stale });
-  });
+  };
 }
 
 const forumSections = new Map([
@@ -90,9 +90,9 @@ function headlines(xml: string, forum: boolean) {
   return news.sort((a,b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 20);
 }
 
-registerFeed('/news/wca', WCA_NEWS_URL, xml => parseAssistantNews(xml).slice(0, 12));
-registerFeed('/news/speedsolving', 'https://www.speedsolving.com/forums/-/index.rss', xml => headlines(xml, true));
-registerFeed('/news/speedcubing', 'https://speedcubing.org/blogs/news.atom', xml => headlines(xml, false), 1_500_000);
+cubingNewsRoutes.get('/news/wca', createFeedHandler(WCA_NEWS_URL, xml => parseAssistantNews(xml).slice(0, 12)));
+cubingNewsRoutes.get('/news/speedsolving', createFeedHandler('https://www.speedsolving.com/forums/-/index.rss', xml => headlines(xml, true)));
+cubingNewsRoutes.get('/news/speedcubing', createFeedHandler('https://speedcubing.org/blogs/news.atom', xml => headlines(xml, false), 1_500_000));
 
 // The sports news archive is numbered oldest first. Only inspect the rolling index
 // and the two newest archive pages. Confirm the full publication date on each article.
@@ -128,7 +128,7 @@ async function domesticNews() {
   }
   return [...recent.values()].sort((a,b) => b.publishedAt.localeCompare(a.publishedAt));
 }
-registerSource('/news/china', domesticNews, 3_600_000);
+cubingNewsRoutes.get('/news/china', createSourceHandler(domesticNews, 3_600_000));
 
 cubingNewsRoutes.get('/news/discoveries', c => {
   try {

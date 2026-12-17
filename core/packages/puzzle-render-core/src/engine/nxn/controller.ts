@@ -330,7 +330,7 @@ export default class Controller {
   // Picking and the six drag planes use the standard three-pitch cube.
   // Undo the workshop's uniform size change before testing either of them.
   private get sizeScale() {
-    return this.world.puzzleKind === 3 ? this.world.cube.scale.x : 1;
+    return this.world.puzzleKind === 3 ? (this.world.cube?.scale?.x ?? 1) : 1;
   }
 
   private updatePointerRay(point: THREE.Vector2): boolean {

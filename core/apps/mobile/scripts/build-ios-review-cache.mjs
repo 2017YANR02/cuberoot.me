@@ -8,7 +8,7 @@ import { previewDigest } from '../../../scripts/mobile-ios-preview-cache.mjs';
 const { SRCROOT, DERIVED_FILE_DIR, SDKROOT, SDK_PRODUCT_BUILD_VERSION, XCODE_PRODUCT_BUILD_VERSION,
   CUBEROOT_PREVIEW_WEIGHTS } = process.env;
 const mobile = resolve(SRCROOT, '../..');
-const fitter = resolve(mobile, '../../packages/client/lib/video-recon/pose-fitter');
+const fitter = resolve(process.argv[2]);
 const native = join(DERIVED_FILE_DIR, 'review-native');
 const models = join(DERIVED_FILE_DIR, 'ReviewModels');
 const stamp = join(native, 'live.sha256');
