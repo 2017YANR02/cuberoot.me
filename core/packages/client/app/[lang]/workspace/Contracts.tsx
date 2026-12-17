@@ -7,7 +7,7 @@ import { useT } from '@/hooks/useT';
 import AppLink from '@/components/AppLink';
 import { CONTRACT_READER_PATH } from '@/lib/contract-reader-route';
 import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
-import { asContractError, requestContract, type Contract } from './contract-api';
+import { asContractError, uploadContract, type Contract } from './contract-api';
 
 const ContractDrafts = dynamic(() => import('./ContractDrafts'));
 
@@ -26,7 +26,10 @@ export default function Contracts() {
     <div className="staff-feed">{resource.data?.contracts.map(contract => <article className="workspace-member-row" key={contract.id}>
       <div><h2>{contract.title}</h2><p className="staff-muted">{contract.name}&ensp;{new Date(contract.createdAt * 1000).toISOString().slice(0,10)}</p></div>
       <div className="staff-actions"><AppLink href={`${CONTRACT_READER_PATH}?id=${encodeURIComponent(contract.id)}`} prefetch={false} className="btn btn-secondary workspace-action" data-emphasis="quiet">{t('查看合同', 'View contract')}</AppLink>
-        {resource.data?.canManage && <Button action="edit" onClick={() => setEditing(contract)}>{t('上传新版本', 'Upload revision')}</Button>}</div>
+        {resource.data?.canManage && contract.mime !== 'application/pdf' && <AppLink
+          href={`${CONTRACT_READER_PATH}?id=${encodeURIComponent(contract.id)}&edit=1`} prefetch={false}
+          className="btn btn-primary workspace-action">{t('编辑正文', 'Edit body')}</AppLink>}
+        {resource.data?.canManage && <Button variant="secondary" onClick={() => setEditing(contract)}>{t('上传新版本', 'Upload revision')}</Button>}</div>
     </article>)}</div>
     {editing && <WorkspaceDialog title={editing === 'new' ? t('上传合同', 'Upload contract') : t('上传新版本', 'Upload revision')} onClose={() => setEditing(null)}>
       <Upload contract={editing === 'new' ? undefined : editing} members={resource.data!.members} onSaved={() => { setEditing(null); resource.reload(); }} />
@@ -44,8 +47,7 @@ function Upload({contract, members, onSaved}: {contract?: Contract; members: Mem
     if (!file.size || file.size > 5 * 1024 * 1024) { setError(new RequestError(t('文件不能为空或超过 5 MB', 'File must be nonempty and at most 5 MB'), 400)); return; }
     setBusy(true); setError(null);
     try {
-      const base64 = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
-      await requestContract('contract-upload', {method: 'POST', body: JSON.stringify({id: contract?.id, version: contract?.version ?? 0, userId: Number(data.get('userId')), title: data.get('title'), filename: file.name, base64})});
+      await uploadContract({id: contract?.id, version: contract?.version ?? 0, userId: Number(data.get('userId')), title: String(data.get('title'))}, file);
       onSaved();
     } catch (failure) { setError(asContractError(failure)); } finally { setBusy(false); }
   }}>

@@ -15,6 +15,7 @@ import { asContractError, requestContract, type Contract, type Revision } from '
 import './contract-reader.css';
 
 const ContractDraftPage = dynamic(() => import('./ContractDraftPage'));
+const ContractRevisionEditor = dynamic(() => import('./ContractRevisionEditor'));
 const revisionDate = ({createdAt}: Revision) => new Date(createdAt * 1000).toISOString().slice(0, 10);
 
 export default function ContractDetail() {
@@ -35,9 +36,8 @@ export default function ContractDetail() {
 
 function ContractScreen() {
   const [draftId] = useQueryState('draft', parseAsString);
-  return draftId ? <ContractDraftPage key={draftId} id={draftId} /> : <main className="staff-workspace contract-reader">
-    <SelectedContract />
-  </main>;
+  const [edit] = useQueryState('edit', parseAsString);
+  return draftId ? <ContractDraftPage key={draftId} id={draftId} /> : <SelectedContract key={edit ?? 'view'} editing={edit === '1'} />;
 }
 
 function ContractReaderToolbar({title, children}: {title: string; children?: ReactNode}) {
@@ -51,14 +51,17 @@ function ContractReaderToolbar({title, children}: {title: string; children?: Rea
   </header>;
 }
 
-function SelectedContract() {
+function SelectedContract({editing}: {editing: boolean}) {
   const t = useT();
   const [id] = useQueryState('id', parseAsString.withDefault(''));
-  const resource = useResource<{ contracts: Contract[] }>('contracts');
+  const resource = useResource<{ contracts: Contract[]; canManage: boolean }>('contracts');
   const contract = resource.error ? undefined : resource.data?.contracts.find(item => item.id === id);
 
-  if (contract) return <ContractViewer key={contract.id} contract={contract} />;
-  return <>
+  if (contract && resource.data?.canManage && editing && contract.mime !== 'application/pdf') {
+    return <ContractRevisionEditor key={contract.id} contract={contract} />;
+  }
+  if (contract) return <main className="staff-workspace contract-reader"><ContractViewer key={contract.id} contract={contract} /></main>;
+  return <main className="staff-workspace contract-reader">
     <ContractReaderToolbar title={t('合同详情', 'Contract details')} />
     <div className="contract-reader-status">
       <ErrorNotice error={resource.error} retry={resource.reload} />
@@ -66,7 +69,7 @@ function SelectedContract() {
       {resource.error?.status === 401 && <Button onClick={() => authActions.login()}>{t('重新登录', 'Sign in again')}</Button>}
       {!resource.loading && !resource.error && <p role="alert">{t('合同不存在或无权访问', 'Contract unavailable')}</p>}
     </div>
-  </>;
+  </main>;
 }
 
 function ContractViewer({contract}: {contract: Contract}) {
@@ -104,7 +107,7 @@ function ContractViewer({contract}: {contract: Contract}) {
     <ContractReaderToolbar title={contract.title}>
       <div className="contract-reader-actions">
         {versions.length > 1 ? <select className="staff-input contract-reader-version" aria-label={t('版本', 'Version')} value={version} onChange={event => setVersion(Number(event.target.value))} disabled={busy}>
-          {versions.map(item => <option key={item.version} value={item.version}>{revisionDate(item)}</option>)}
+          {versions.map(item => <option key={item.version} value={item.version}>V{item.version} {revisionDate(item)}</option>)}
         </select> : revision && <time dateTime={revisionDate(revision)}>{revisionDate(revision)}</time>}
         <Button className="contract-reader-download" variant="secondary" aria-label={downloadLabel} disabled={busy || !revision} onClick={async () => {
           setBusy(true); setError(null);

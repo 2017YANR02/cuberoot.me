@@ -255,6 +255,8 @@ it('uses project amounts for remote contracts and pays both calculation modes mo
     await act(async () => preview.render(h(EditorContent, {editor})));
     const locked = editor.view.dom.querySelector('[contenteditable="false"]');
     expect(locked?.textContent).toContain('模拟器');
+    expect(editor.view.dom.textContent?.match(/项目明细：模拟器/g)).toHaveLength(1);
+    expect(editor.view.dom.textContent?.match(/验收标准：功能完善/g)).toHaveLength(1);
     editor.commands.selectAll();
     editor.commands.insertContent('replacement');
     expect(editor.getText()).toContain('模拟器');

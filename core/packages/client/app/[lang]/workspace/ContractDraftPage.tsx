@@ -56,7 +56,22 @@ export const ContractProjects = Node.create({
   isolating: true,
   selectable: false,
   addAttributes: () => ({groups: {default: [], rendered: false}}),
-  addNodeView: () => ReactNodeViewRenderer(ProjectCards),
+  addNodeView() {
+    const render = ReactNodeViewRenderer(ProjectCards);
+    return props => {
+      const view = render(props);
+      // Keep paragraphs in the document for Word export. Only the cards should
+      // render them in the editor, so ProseMirror gets no editable content DOM.
+      return {
+        dom: view.dom,
+        contentDOM: null,
+        update: view.update?.bind(view),
+        destroy: view.destroy?.bind(view),
+        stopEvent: view.stopEvent?.bind(view),
+        ignoreMutation: () => true,
+      };
+    };
+  },
   renderHTML({node}) {
     const rows: ['p', string][] = [];
     node.forEach(child => rows.push(['p', child.textContent]));
@@ -75,7 +90,7 @@ export const ContractProjects = Node.create({
   },
 });
 
-const extensions = [
+export const contractExtensions = [
   ContractProjects,
   StarterKit.configure({link: {openOnClick: false, autolink: false}}),
   Highlight, Subscript, Superscript, TextAlign.configure({types: ['heading', 'paragraph']}), TextStyleKit,
@@ -123,7 +138,7 @@ function DraftEditor({draft, employee}: {draft: Draft; employee?: Member}) {
   const internship = Boolean(initialFields);
   const label = t('合同正文', 'Contract body');
   const editor = useEditor({
-    extensions,
+    extensions: contractExtensions,
     content: initialContent,
     immediatelyRender: false,
     shouldRerenderOnTransaction: true,

@@ -16,3 +16,14 @@ export async function requestContract(action: string, init?: RequestInit) {
   return response;
 }
 export const asContractError = (error: unknown) => error instanceof RequestError ? error : new RequestError('操作失败，请重试 / Request failed; try again', 0);
+
+export async function uploadContract(contract: Pick<Contract, 'version' | 'userId' | 'title'> & {id?: string}, file: File) {
+  const base64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+  const {id, version, userId, title} = contract;
+  return requestContract('contract-upload', {method: 'POST', body: JSON.stringify({id, version, userId, title, filename: file.name, base64})});
+}
