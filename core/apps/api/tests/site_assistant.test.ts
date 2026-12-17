@@ -1061,7 +1061,7 @@ describe('site assistant grounding', () => {
     expect(fetcher.mock.calls[2][1]?.headers).not.toHaveProperty('Authorization');
     const grounding=JSON.parse(JSON.parse(String(fetcher.mock.calls[3][1]?.body)).messages[1].content);
     expect(JSON.stringify(grounding.evidence)).not.toContain('hidden instruction');
-    expect(result.sources).toEqual([{id:'frame-count',href:'/frame-count',title:'数帧',read:true}]);
+    expect(result.sources).toEqual([{id:'frame-count',href:'/frame-count',title:'视频工具',read:true}]);
     expect(JSON.stringify(result)).not.toContain(config.key);
   });
 

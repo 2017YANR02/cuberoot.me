@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ usePathname: vi.fn(() => '/zh/platform/teachers') }));
 vi.mock('@/hooks/useT', () => ({ useT: () => (zh: string) => zh }));
-vi.mock('@/i18n/tr', () => ({ useLang: () => 'zh', tr: ({ zh }: { zh: string }) => zh, T: ({ zh }: { zh: string }) => zh }));
+vi.mock('@/i18n/tr', () => ({ useLang: () => 'zh', trFor: () => ({ zh }: { zh: string }) => zh, tr: ({ zh }: { zh: string }) => zh, T: ({ zh }: { zh: string }) => zh }));
 const auth = vi.hoisted(() => ({ admin: false, user: null as null | { uid: number; name?: string; avatar?: string }, loadInstructor: vi.fn() }));
 const access = vi.hoisted(() => ({ organization: false, learner: false }));
 vi.mock('@/lib/teaching-saas-api', () => ({
