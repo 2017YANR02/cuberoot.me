@@ -1,9 +1,13 @@
 /** Keep SQ1's shape-aware drag path intact while sharing the UI flow with SQ2/SQ4. */
+import { speedTurnResponse } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import type * as THREE from 'three';
 import Sq1Cube from './sq1/Sq1Cube';
 import SquareFamilyCube from './squareFamily/SquareFamilyCube';
 import {
+  finishSq1Cap,
   sq1DragApply,
+  sq1Track,
+  sq1SliceRelease,
   sq1DragCommit,
   sq1DragDelta,
   sq1DragSnapBack,
@@ -50,8 +54,20 @@ export function squareDragStart(
     : squareFamilyDragStart(cube, scene, camera, x, y, width, height);
 }
 
+export { endSquareMotion } from './sq1/sq1Drag';
 export const squareDragDelta = sq1DragDelta;
-export const squareDragApply = sq1DragApply;
+export function squareTrack(cube: object, drag: SquareTurnDrag, raw: number, exact: boolean) {
+  if (cube instanceof Sq1Cube) sq1Track(cube, drag, raw, exact);
+  else sq1DragApply(drag, raw);
+}
+
+export function squareHasSliceTrack(cube: SquarePuzzleCube) {
+  return cube instanceof Sq1Cube && !!speedTurnResponse(cube, 'slice');
+}
+
+export function squareSliceRelease(cube: object, live: SquareSliceLive) {
+  return cube instanceof Sq1Cube && sq1SliceRelease(cube, live);
+}
 export const squareDragSnapBack = sq1DragSnapBack;
 export const squareSliceLiveApply = sq1SliceLiveApply;
 export const squareSliceLiveSnapBack = sq1SliceLiveSnapBack;
@@ -83,12 +99,11 @@ export function squareSlashValid(cube: SquarePuzzleCube): boolean {
   return cube instanceof Sq1Cube ? isSlashValid(cube.state) : true;
 }
 
-export function squareTwistSlice(cube: SquarePuzzleCube, dir: 1 | -1): boolean {
-  if (cube instanceof SquareFamilyCube) {
-    // A tap is a new user move. Settle animated setup/playback first so the
-    // inherited force path cannot orphan the next queued tween.
-    cube.twister.finish();
-    return cube.twister.twist({ kind: 'slice' }, false, false, dir);
-  }
-  return cube.twister.twist({ kind: 'slice' }, false, true, dir);
+export function squareTwistSlice(cube: SquarePuzzleCube, dir: 1 | -1, clearFreeze?: () => void): boolean {
+  // A tap can arrive during seating or after an uncommitted partial
+  // turn. Restore the real state before testing and selecting the cut.
+  cube.twister.finish();
+  if (cube instanceof Sq1Cube) finishSq1Cap(cube);
+  clearFreeze?.();
+  return cube.twister.twist({ kind: 'slice' }, false, false, dir);
 }

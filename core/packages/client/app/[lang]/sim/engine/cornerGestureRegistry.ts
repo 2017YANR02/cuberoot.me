@@ -11,8 +11,8 @@ import FtoCube from './fto/FtoCube';
 import GhostCube from '@cuberoot/puzzle-render-core/engine/ghost/GhostCube';
 import { ghostMoveToString, type GhostMove } from '@cuberoot/puzzle-render-core/engine/ghost/ghostState';
 import { ghostPickHit, ghostResolveLive, ghostResolveMove, type GhostPickHit } from './ghost/ghostDrag';
-import { ftoPickHit, ftoResolveLive, ftoResolveMove, type FtoPickHit } from './fto/ftoDrag';
-import { ftoAnimationMoveToString, type FtoAnimationMove } from '@cuberoot/puzzle-render-core/engine/fto/ftoAnimation';
+import { ftoPickHit, ftoResolveLive, ftoResolveMove, reverseFtoDrag, type FtoLivePlan, type FtoPickHit } from './fto/ftoDrag';
+import { ftoAnimationMoveToString } from '@cuberoot/puzzle-render-core/engine/fto/ftoAnimation';
 import GearCube from './gear/GearCube';
 import { gearPickHit, gearResolveLive, gearResolveMove, type GearPickHit } from './gear/gearDrag';
 import { gearMoveToString, type GearMove } from './gear/gearState';
@@ -124,6 +124,7 @@ export function createCornerGestureResolver(
     pickHit: skewbPickHit,
     resolveLive: skewbResolveLive,
     resolveMove: skewbResolveMove,
+    reverseMove: move => ({ ...move, dir: move.dir === 1 ? -1 : 1 }),
     beginMove: (cube, move) => cube.beginMove(move),
     moveToString: skewbMoveToString,
     fullPx: 150,
@@ -134,6 +135,7 @@ export function createCornerGestureResolver(
     pickHit: pyraPickHit,
     resolveLive: pyraResolveLive,
     resolveMove: pyraResolveMove,
+    reverseMove: move => ({ ...move, dir: move.dir === 1 ? -1 : 1 }),
     beginMove: (cube, move) => cube.beginMove(move),
     moveToString: pyraMoveToString,
     fullPx: 150,
@@ -144,16 +146,18 @@ export function createCornerGestureResolver(
     pickHit: megaPickHit,
     resolveLive: options.megaminxWcaNotation ? megaResolveWcaLive : megaResolveLive,
     resolveMove: options.megaminxWcaNotation ? megaResolveWcaMove : megaResolveMove,
+    reverseMove: move => ({ ...move, dir: move.dir === 1 ? -1 : 1 }),
     beginMove: (cube, move) => cube.beginMove(move),
     moveToString: megaMoveToString,
     fullPx: 130,
     threshold: 6,
   };
-  const ftoAdapter: CornerTurnAdapter<FtoCube, FtoAnimationMove, FtoPickHit> = {
+  const ftoAdapter: CornerTurnAdapter<FtoCube, FtoLivePlan['move'], FtoPickHit> = {
     match: (cube): cube is FtoCube => cube instanceof FtoCube,
     pickHit: ftoPickHit,
     resolveLive: ftoResolveLive,
     resolveMove: ftoResolveMove,
+    reverseMove: reverseFtoDrag,
     beginMove: (cube, move) => cube.beginMove(move),
     moveToString: ftoAnimationMoveToString,
     fullPx: 140,

@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import { ArrowLeftRight, Maximize2, Minimize2, X } from '@app-foundation/icons/lucide';
 import { useMediaQuery } from '@/hooks/useIsMobile';
-import { useT } from '@/hooks/useT';
+import { useSimText as useT } from './useSimText';
 import PlaybackBar, { PlaybackBackViewButton, resolveBackViewOptions } from '@/components/PlaybackBar';
 import { CompactSelect } from '@/components/CompactSelect';
 import { SettingsPopover } from '@/components/TrainingSettings';

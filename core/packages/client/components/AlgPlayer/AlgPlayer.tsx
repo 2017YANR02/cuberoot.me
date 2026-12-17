@@ -46,8 +46,8 @@ export interface AlgPlayerHandle {
   setSceneRotation?: (angles: { x: number; y: number; z: number }) => void;
   /** Read the current camera orientation without touching puzzle layers. */
   getSceneRotation?: () => { x: number; y: number; z: number } | undefined;
-  /** Screen coordinates of the most visible target sticker on a simulated NxN. */
-  getStickerAnchor?: (stickers: readonly string[]) => { x: number; y: number; sticker: string } | null;
+  /** Projected sticker centre. Facing is the cosine toward the eye, from edge-on (0) to head-on (1). */
+  getStickerAnchor?: (stickers: readonly string[]) => { x: number; y: number; sticker: string; facing: number } | null;
   /** Settled puzzle coordinates for a simulated NxN sticker, independent of the camera. */
   getStickerPlacement?: (homeIndex: number, homeFace: CubeFace) => AlgStickerPlacement | null;
   subscribeRenderedView?: (callback: () => void) => () => void;

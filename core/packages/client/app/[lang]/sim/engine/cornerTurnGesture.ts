@@ -3,8 +3,8 @@
  * puzzles (Ivy, Dino, Redi, Rex, Heli, Gear, Skewb, Pyraminx, Megaminx, and FTO). Their
  * pointer flow is byte-identical: pointerdown grabs the cube (or misses → orbit the
  * view), the first pointermove past a threshold raycasts from the down point, scores the
- * drag against the candidate axes, and either fires the whole discrete move or — in the
- * "hold partial turn" debug mode — begins a live-tracked turn that freezes on release.
+ * drag against the candidate axes, then either fires a discrete move or
+ * tracks a layer continuously for magnetic seating and partial holds.
  *
  * Only the per-puzzle specifics differ (which cube class, which pick/resolve functions,
  * the full-turn pixel span, and whether beginMove takes a sweep direction). Those are
@@ -17,14 +17,17 @@
  */
 import type * as THREE from 'three';
 import type World from './world';
-import type { PieceAnim } from './pieceAnim';
+import { applyHandTurn, type PieceAnim } from './pieceAnim';
+import type TweenTwister from './TweenTwister';
+import { speedTurnResponse, type TurnResponse } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import { applyPartial, snapBack } from './cuberDrag';
 import { snapViewToQuadrant } from './viewControls';
 import tweener from './tweener';
 
 /** Minimal cube surface the controller drives (every engine cube satisfies this). */
 interface TwistableCube<M> {
-  twister: { finish(): void; twist(move: M, fast: boolean, force: boolean): boolean };
+  twister: Pick<TweenTwister<M>, 'finish' | 'twist'> & Partial<Pick<TweenTwister<M>, 'seat' | 'onMotion'>>;
+  finishMove?(anims: PieceAnim[], move: M): void;
 }
 
 /** A resolved live plan: the move to fire + the drag-aligned screen tangent (project
@@ -49,6 +52,8 @@ export interface CornerTurnAdapter<C extends TwistableCube<M>, M, H> {
   resolveMove(cube: C, hit: H, scene: THREE.Scene, camera: THREE.Camera, dx: number, dy: number, w: number, h: number): M | null;
   /** Begin the move's per-piece animation (Heli passes `dir`; corner turns ignore it). */
   beginMove(cube: C, move: M, dir: 1 | -1): PieceAnim[];
+  /** Reverse the locked layer without picking another axis under the pointer. */
+  reverseMove?(move: M): M;
   /** Canonical token recorded into the move history / input box. */
   moveToString(move: M): string;
   /** Drag px along the tangent for a full turn (120°≈150, Heli 180°≈200). */
@@ -88,14 +93,19 @@ export interface CornerGestureHandle {
   isOrbiting(): boolean;
 }
 
-type Live = { anims: PieceAnim[]; tx: number; ty: number; downX: number; downY: number };
+type Live<C, M> = {
+  anims: PieceAnim[]; tx: number; ty: number;
+  cube: C; move: M; arc: number; response?: TurnResponse;
+  raw: number; shown: number; velocity: number; sampledAt: number;
+};
 
 export class CornerTurnGesture<C extends TwistableCube<M>, M, H> implements CornerGestureHandle {
   private pending = false;
   private fired = false;
   private rotating = false;
   private hit: H | null = null;
-  private live: Live | null = null;
+  private live: Live<C, M> | null = null;
+  private started = 0;
   private downX = 0;
   private downY = 0;
   private lastX = 0;
@@ -114,6 +124,7 @@ export class CornerTurnGesture<C extends TwistableCube<M>, M, H> implements Corn
 
   begin(e: PointerEvent): void {
     const { x, y } = this.localXY(e);
+    this.started = e.timeStamp;
     this.downX = x;
     this.downY = y;
     this.pending = true;
@@ -128,6 +139,7 @@ export class CornerTurnGesture<C extends TwistableCube<M>, M, H> implements Corn
   cancel(): void {
     if (this.live) {
       snapBack(this.live.anims);
+      this.live.cube.twister.onMotion?.(this.live.shown, undefined, undefined, true);
       this.ctx.world.dirty = true;
       this.live = null;
     }
@@ -145,14 +157,75 @@ export class CornerTurnGesture<C extends TwistableCube<M>, M, H> implements Corn
     return this.rotating;
   }
 
+  private track(live: Live<C, M>, e: PointerEvent) {
+    const { x, y } = this.localXY(e);
+    let progress = ((x - this.downX) * live.tx + (y - this.downY) * live.ty) / this.adapter.fullPx;
+    if (!Number.isFinite(progress)) return;
+    if (progress < 0 && this.adapter.reverseMove) {
+      // beginMove reads the live pivots. Cross zero in the original pose
+      // so the inverse starts on the same layer, even on pointerup.
+      snapBack(live.anims);
+      live.cube.twister.onMotion?.(0);
+      live.move = this.adapter.reverseMove(live.move);
+      live.anims = this.adapter.beginMove(live.cube, live.move, 1);
+      live.tx = -live.tx;
+      live.ty = -live.ty;
+      live.raw = 0;
+      live.velocity = 0;
+      progress = -progress;
+    }
+    if (live.response && live.arc > 0) {
+      // One plan represents exactly one canonical move, including R++.
+      // Show the opposite side of its last detent without starting another.
+      const raw = Math.max(0, Math.min(1.24, progress)) * live.arc;
+      const dt = e.timeStamp - live.sampledAt;
+      if (dt > 0 && (e.type !== 'pointerup' || live.raw !== raw)) {
+        live.velocity = (raw - live.raw) * 1000 / Math.max(dt, 6);
+        live.sampledAt = e.timeStamp;
+      }
+      live.raw = raw;
+      const hold = this.ctx.settings().holdPartialTurn === true;
+      live.shown = hold && e.shiftKey ? raw : live.response.drag(raw, 0, hold);
+      applyHandTurn(live.anims, live.shown / live.arc);
+      live.cube.twister.onMotion?.(live.shown);
+    } else applyPartial(live.anims, progress);
+    this.ctx.world.dirty = true;
+  }
+
+  private settle(live: Live<C, M>, e: PointerEvent) {
+    const { cube, response, anims, arc, raw, move } = live;
+    const { world } = this.ctx;
+    if (e.type === 'pointercancel' || this.ctx.settings().pointerTurns === false || !Object.is(world.cube, cube)) {
+      cube.twister.onMotion?.(live.shown, undefined, undefined, true);
+      snapBack(anims);
+      world.dirty = true;
+      return;
+    }
+    const hold = this.ctx.settings().holdPartialTurn;
+    const captured = response?.capture(raw);
+    const atStart = captured === 0;
+    const atEnd = captured != null && Math.abs(captured - arc) < 1e-6;
+    if (!response || !arc || !cube.finishMove || !cube.twister.seat || (hold && (e.shiftKey || (!atStart && !atEnd)))) {
+      cube.twister.onMotion?.(live.shown, undefined, undefined, true);
+      this.ctx.setPartialSnapBack(() => snapBack(anims));
+      return;
+    }
+    const velocity = e.timeStamp - live.sampledAt > 75 ? 0 : live.velocity;
+    const commit = !atStart && (atEnd || response.release(raw, velocity) > arc / 2);
+    const started = cube.twister.seat(live.shown, commit ? arc : 0, response,
+      angle => applyHandTurn(anims, angle / arc), () => {
+        if (commit) cube.finishMove!(anims, move);
+        else snapBack(anims);
+        world.dirty = true;
+      });
+    if (!started) snapBack(anims);
+    else if (commit) this.ctx.emitMove(this.adapter.moveToString(move));
+  }
+
   onMove(e: PointerEvent): boolean {
     const { world } = this.ctx;
-    // Live partial-turn tracking (hold-partial debug): map drag along the tangent → t.
     if (this.live) {
-      const { x, y } = this.localXY(e);
-      const proj = (x - this.live.downX) * this.live.tx + (y - this.live.downY) * this.live.ty;
-      applyPartial(this.live.anims, proj / this.adapter.fullPx);
-      world.dirty = true;
+      this.track(this.live, e);
       return true;
     }
     if (this.rotating) {
@@ -189,9 +262,8 @@ export class CornerTurnGesture<C extends TwistableCube<M>, M, H> implements Corn
         // pick from the original pointerdown location (before the drag moved)
         this.hit = this.adapter.pickHit(cube, world.scene, world.camera, this.downX, this.downY, world.width, world.height);
         if (this.hit) {
-          if (this.ctx.settings().holdPartialTurn) {
-            // Live partial turn: resolve axis + drag tangent, begin (pivots tracked
-            // live, NOT committed) — frozen on pointerup.
+          const response = speedTurnResponse(cube);
+          if (response || this.ctx.settings().holdPartialTurn) {
             const plan = this.adapter.resolveLive(cube, this.hit, world.scene, world.camera, dx, dy, world.width, world.height);
             if (
               plan &&
@@ -201,10 +273,13 @@ export class CornerTurnGesture<C extends TwistableCube<M>, M, H> implements Corn
               this.adapter.fullPx > 0
             ) {
               const anims = this.adapter.beginMove(cube, plan.move, plan.dir ?? 1);
-              this.live = { anims, tx: plan.tangentX, ty: plan.tangentY, downX: this.downX, downY: this.downY };
-              const proj = (localX - this.downX) * plan.tangentX + (localY - this.downY) * plan.tangentY;
-              applyPartial(anims, proj / this.adapter.fullPx);
-              world.dirty = true;
+              const tip = typeof plan.move === 'object' && plan.move != null && 'part' in plan.move && plan.move.part === 'tip';
+              this.live = {
+                anims, tx: plan.tangentX, ty: plan.tangentY, cube, move: plan.move,
+                response: tip ? speedTurnResponse(cube, 'tip') : response,
+                arc: Math.abs(anims[0]?.angle ?? 0), raw: 0, shown: 0, velocity: 0, sampledAt: this.started,
+              };
+              this.track(this.live, e);
               this.pending = false;
               return true;
             }
@@ -231,12 +306,16 @@ export class CornerTurnGesture<C extends TwistableCube<M>, M, H> implements Corn
   }
 
   onUp(e: PointerEvent): void {
+    // A fast flick may never dispatch a separate move. Reuse the start hit,
+    // threshold and direction test before deciding whether this was a tap.
+    if (e.type === 'pointerup') {
+      if (this.pending && !this.fired) this.onMove(e);
+      else if (this.live && Object.is(this.ctx.world.cube, this.live.cube)) this.track(this.live, e);
+    }
     if (this.live) {
-      // Hold-partial: freeze where released — keep the live pivots, register a snap-back
-      // (next turn / toggle-off restores them), do NOT commit.
-      const frozen = this.live.anims;
-      this.ctx.setPartialSnapBack(() => snapBack(frozen));
+      const live = this.live;
       this.live = null;
+      this.settle(live, e);
       this.release(e);
     }
     // The move (if any) already fired on pointermove. Clear state + snap the view if we

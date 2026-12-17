@@ -20,21 +20,27 @@ export type SimRenderer = typeof SIM_RENDERERS[number];
 
 /** URL and controls use a percentage. The renderer takes a fraction. */
 export interface SpeedCubeView {
-  finish: 'uv' | 'matte';
+  finish: SpeedCubeOptions['finish'];
   spread: number;
   maglev?: MaglevSettings;
+  factory?: SpeedCubeOptions['factory'];
+  light?: SpeedCubeOptions['light'];
   uncap?: boolean;
+  bare?: boolean;
   part?: SpeedCubeOptions['part'];
 }
 export interface SpeedCubeControls extends SpeedCubeView {
   dials?: MaglevDials;
+  stock?: import('./factorySelection').FactoryControls;
+  onLightChange?: (light: NonNullable<SpeedCubeOptions['light']>) => void;
   onPartChange?: (part: SpeedCubeOptions['part']) => void;
+  onBareChange?: (bare: boolean) => void;
   onMaglevChange?: (settings: MaglevSettings, uncap?: boolean, spread?: number) => void;
   onSpreadChange: (spread: number) => void;
 }
 
-/** Only the two engines are selectable. The physical model is a cuberoot.js finish. */
-export type SimRendererChange = (engine: 'group' | 'cubing', finish?: SpeedCubeView['finish']) => void;
+/** Models and their editions are available inside cuberoot.js. */
+export type SimRendererChange = (engine: 'group' | 'cubing', model?: string, edition?: string) => void;
 
 /** Which element a puzzle turns — sets the debug "carve" toggle's label/semantics. */
 export type CarveElement = 'corner' | 'face' | 'edge';
@@ -225,7 +231,7 @@ export interface ResolvedCaps {
    *  isn't built yet (a forward placeholder; selecting an unimplemented renderer is a safe
    *  no-op, the rendering pipeline keeps the puzzle's only working path). */
   hasRendererChoice: boolean;
-  hasFinishChoice: boolean;
+  hasModelChoice: boolean;
   /** Per-control support — false → gray the control out (see ControlSupport). */
   supports: ControlSupport;
 }
@@ -256,7 +262,7 @@ export function resolveCaps(kind: SimPuzzle, renderer: SimRenderer, separated = 
     carve,
     isolate,
     hasRendererChoice: !flat || hasModel,
-    hasFinishChoice: hasModel && renderer !== 'cubing',
+    hasModelChoice: hasModel && renderer !== 'cubing',
     supports: {
       sensitivity: engineActive,
       perspective: engineActive,
@@ -273,7 +279,7 @@ export function resolveCaps(kind: SimPuzzle, renderer: SimRenderer, separated = 
       thickness: engineActive,
       hollow: engineActive,
       holdPartialTurn: engineActive,
-      turnSound: engineActive && isNxN && kind > 1,
+      turnSound: engineActive && (speedCube || (isNxN && kind > 1)),
       structureColor: engineActive,
       // 内核色 / 原核: NxN sets frame材质, engine-body puzzles paint raw bodies — both need
       // the in-house engine; cubing.js has no equivalent. Mirror (engine='always') 走 grooves.

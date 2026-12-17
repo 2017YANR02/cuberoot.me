@@ -1,0 +1,61 @@
+.cabinet { padding-block: 8px; }
+.current, .row, .notice, .gauges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.current { justify-content: space-between; gap: 12px; }
+.current strong { font-weight: 650; font-size: 17px; }
+.gauges, .notice, .empty { color: var(--muted-foreground); font-size: 13px; }
+.gauges { margin-block-start: 4px; font-variant-numeric: tabular-nums; }
+.notice { margin-block: 12px 24px; }
+.cabinet button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  color: var(--accent);
+}
+.cabinet button:is(:focus-visible,:hover) { color: var(--foreground); }
+.cabinet .save {
+  min-height: 38px;
+  padding-inline: 16px;
+  border-radius: 12px;
+  font-weight: 600;
+  color: var(--accent-foreground);
+  background: var(--accent);
+}
+.cabinet .save:is(:focus-visible,:hover) { color: var(--primary-foreground); background: var(--primary); }
+.cabinet .save:disabled { color: var(--muted-foreground); background: var(--muted); cursor: default; }
+.grid { display: grid; gap: 22px; grid-template-columns: repeat(auto-fill, minmax(min(238px, 100%),1fr)); }
+.item { display: flex; flex-direction: column; }
+.item strong { font-size: 15px; margin-top: 14px; }
+.cabinet .box {
+  width: 100%;
+  height: 180px;
+  background: linear-gradient(160deg, var(--muted), color-mix(in srgb,var(--foreground) 12%,var(--card)));
+  border-radius: 14px;
+  color: var(--muted-foreground);
+}
+.box img, .empty img {
+  width: min(100%, 210px);
+  height: auto;
+  filter: drop-shadow(0 10px 8px color-mix(in srgb,black 16%,transparent));
+}
+.empty img { width: min(65vw, 300px); }
+@media (prefers-reduced-motion: no-preference) {
+  .cabinet img { transition: transform 220ms; }
+  .cabinet button:is(:hover,:focus-visible) img { transform: translateY(-4px) rotate(-3deg); }
+}
+.row { padding-top: 8px; margin-top: auto; font-size: 13px; }
+.row button { min-height: 36px; }
+.row button:last-child { color: var(--muted-foreground); margin-left: auto; min-width: 36px; }
+.row button:last-child:is(:focus-visible,:hover) { color: var(--destructive); }
+.empty { display: grid; justify-items: center; align-content: center; min-height: min(400px,52dvh); gap: 16px; text-align: center; }

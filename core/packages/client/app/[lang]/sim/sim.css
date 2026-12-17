@@ -446,6 +446,24 @@
   display: block;
 }
 
+.sim-turn-readout {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 3;
+  padding: 5px 10px;
+  border-radius: 8px;
+  color: var(--foreground);
+  background: var(--popover);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  pointer-events: none;
+  user-select: none;
+}
+.sim-turn-readout:empty { display: none; }
+
 .sim-spread-tools {
   display: flex;
   align-items: center;
@@ -1034,13 +1052,11 @@ body:has(.sim-page:not([hidden])) {
 .sim-ges > summary { font-weight: 600; cursor: pointer; padding-block: 5px; }
 .sim-ges-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(124px, 1.25fr);
-  align-items: center;
-  column-gap: 16px;
+  justify-items: center;
   margin-block: 8px 12px;
 }
 .sim-ges-dial {
-  width: min(100%, 176px);
+  width: min(100%, 208px);
   justify-self: center;
   cursor: grab;
   touch-action: none;
@@ -1048,11 +1064,9 @@ body:has(.sim-page:not([hidden])) {
   font-family: system-ui, sans-serif;
 }
 .sim-ges-dial:active { cursor: grabbing; }
-.sim-ges-scales { display: grid; gap: 14px; min-width: 0; }
-.sim-ges-scales .sim-slider { gap: 3px; min-width: 0; }
-.sim-ges-scales .sim-slider-row { align-items: baseline; flex-wrap: wrap; gap: 4px; }
-.sim-ges-scales strong { font-variant-numeric: tabular-nums; }
-.sim-ges .sim-slider input[type=range] { margin: 0; }
+.sim-ges-dial [role="slider"]:focus-visible { stroke: var(--accent); stroke-width: 1.5; }
+.sim-ges-row :is(label, select) { min-width: 0; max-width: 100%; }
+.sim-ges-row .sim-puzzle-select { text-overflow: ellipsis; }
 .sim-ges small { color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
 .sim-ges-row, .sim-ges-row label {
   display: flex;
@@ -1065,5 +1079,56 @@ body:has(.sim-page:not([hidden])) {
 .sim-ges-row .sim-toggle > .bool-toggle { gap: 10px; }
 @container (max-width: 315px) {
   .sim-ges-row > :is(label, .sim-toggle), .sim-ges-row .bool-toggle { width: 100%; justify-content: space-between; }
-  .sim-ges-grid { gap: 8px; }
 }
+
+/* Factory identification and calibration share the existing appearance drawer. */
+.sim-ges-row.sim-stock-choice label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  width: 100%;
+}
+.sim-stock-choice select { width: 100%; }
+.sim-stock-summary, .sim-stock-alignment, .sim-screw-range {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px;
+  margin-block: 8px; color: var(--muted-foreground); font-size: 12px; line-height: 1.5;
+}
+.sim-ges .sim-stock-summary a, .sim-ges .sim-stock-alignment a {
+  display: inline-flex; align-items: center; gap: 3px; color: var(--accent); text-underline-offset: 2px;
+}
+.sim-ges .sim-stock-summary a { margin-inline-start: auto; }
+.sim-screw-range input { flex: 1; min-width: 60px; accent-color: var(--accent); }
+.sim-screw-range span:last-child { font-variant-numeric: tabular-nums; min-width: 7ch; }
+.sim-ges-row:empty { display: none; }
+
+.sim-actions.sim-discipline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-end: 12px;
+  font-size: 13px;
+}
+.sim-discipline :is(button, select) { gap: 5px; }
+.sim-discipline output { font-variant-numeric: tabular-nums; }
+.sim-discipline small { color: var(--muted-foreground); flex-basis: 100%; }
+.sim-discipline button[aria-pressed="true"] { color: var(--accent); border-color: currentColor; }
+.sim-animation-controls[data-blind] :is(.sim-field-label[for$="sim-setup"], .sim-player-row--top, .sim-setup-preview) {
+  display: none;
+}
+.sim-thumb-pad {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  width: min(100%, 284px);
+  gap: 4px;
+}
+.sim-thumb-pad[data-side="right"] { margin-inline-start: auto; }
+.sim-actions .sim-thumb-pad button {
+  touch-action: manipulation;
+  min-width: 0;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 600;
+  height: 42px;
+}
+.sim-actions .sim-thumb-pad button:active { color: var(--accent); border-color: currentColor; }

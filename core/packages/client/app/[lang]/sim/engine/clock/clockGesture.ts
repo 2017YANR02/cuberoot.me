@@ -1,5 +1,5 @@
 import { Matrix4, Raycaster, Vector2, Vector3 } from 'three';
-import { CLOCK_FACE_Z, CLOCK_PITCH, speedClockRotor } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
+import { CLOCK_FACE_Z, CLOCK_PITCH, speedClockRotor, speedTurnResponse } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import ClockBoard, { clockStepToken } from './clockBoard';
 import type { CornerGestureCtx, CornerGestureHandle } from '../cornerTurnGesture';
 
@@ -82,7 +82,10 @@ export class ClockGesture implements CornerGestureHandle {
 
   cancel() {
     const a = this.active;
-    if (a?.target.kind === 'wheel' && !a.board.animating) a.board.previewWheel(a.target.corner, 0);
+    if (a?.target.kind === 'wheel' && !a.board.animating) {
+      a.board.previewWheel(a.target.corner, 0);
+      a.board.twister.onMotion?.(0, undefined, STEP, true);
+    }
     this.release();
   }
 
@@ -113,7 +116,11 @@ export class ClockGesture implements CornerGestureHandle {
         t.ticks += Math.atan2(Math.sin(delta), Math.cos(delta)) / STEP;
         t.angle = angle;
       }
-      a.board.previewWheel(t.corner, t.ticks);
+      const response = speedTurnResponse(a.board);
+      const angle = t.ticks * STEP;
+      const shown = response?.drag(angle) ?? angle;
+      a.board.previewWheel(t.corner, shown / STEP);
+      a.board.twister.onMotion?.(shown, undefined, STEP);
     }
     a.x = e.clientX;
     a.y = e.clientY;
@@ -123,17 +130,32 @@ export class ClockGesture implements CornerGestureHandle {
   onUp(e: PointerEvent) {
     const a = this.active;
     if (!a || a.id !== e.pointerId) return;
-    const { board, target } = a;
+    const { board } = a;
     if (e.type === 'pointercancel' || this.ctx.world.cube !== board || !speedClockRotor(board)
       || this.ctx.settings().pointerTurns === false || board.animating) return this.cancel();
+    // A final wheel sample or a swipe away from a pin can arrive on up.
+    if (a.target.kind !== 'orbit' && (e.clientX !== a.x || e.clientY !== a.y)
+      && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) this.onMove(e);
+    const { target } = a;
     this.release();
-    if (target.kind === 'pin') board.setPins(board.pinMask ^ (1 << target.corner));
+    if (target.kind === 'pin') {
+      board.setPins(board.pinMask ^ (1 << target.corner));
+      board.onPinPress?.();
+    }
     if (target.kind !== 'wheel') return;
-    const move = board.wheelMove(target.corner, target.ticks);
-    if (!move.amount) return board.previewWheel(target.corner, 0);
+    // Keep ticks signed and continuous across twelve. A backward motion
+    // must never animate the other eleven notches to reach the same value.
+    const response = speedTurnResponse(board);
+    const ticks = Math.round(target.ticks);
+    const move = board.wheelMove(target.corner, ticks);
     const step = { kind: 'move' as const, move };
-    const token = clockStepToken(step, board.state.rightSideUp ? 0 : 1);
-    board.applyMoveInstant(step);
-    this.ctx.emitMove(token);
+    const token = move.amount ? clockStepToken(step, board.state.rightSideUp ? 0 : 1) : '';
+    const finish = () => {
+      if (move.amount) board.applyMoveInstant(step);
+      else board.previewWheel(target.corner, 0);
+    };
+    if (!response || !board.twister.seat(response.drag(target.ticks * STEP), ticks * STEP, response,
+      angle => board.previewWheel(target.corner, angle / STEP), finish)) finish();
+    if (token) this.ctx.emitMove(token);
   }
 }

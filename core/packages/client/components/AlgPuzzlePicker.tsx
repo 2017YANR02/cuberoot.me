@@ -16,12 +16,12 @@ import { useTrainingHost } from '@/lib/training-host';
 
 export const ALG_PUZZLE_PICKER_IDS = [...ALG_PUZZLES, '3bld', 'commutator'] as const;
 export type AlgPuzzlePickerId = (typeof ALG_PUZZLE_PICKER_IDS)[number];
-export const TUTORIAL_PUZZLE_PICKER_IDS = [...ALG_PUZZLE_PICKER_IDS, 'ivy'] as const;
+export const TUTORIAL_PUZZLE_PICKER_IDS = [...ALG_PUZZLE_PICKER_IDS, 'ivy', 'mirror'] as const;
 
 function algPuzzleGroups(
   isZh: boolean,
   groupLabel?: string,
-  includeIvy = false,
+  includeTutorialPuzzles = false,
   allowedIds?: readonly string[],
 ): readonly PuzzlePickerGroup[] {
   const allowed = allowedIds ? new Set(allowedIds) : null;
@@ -31,7 +31,10 @@ function algPuzzleGroups(
       label: eventDisplayName(p, isZh),
       iconClass: p === 'fto' ? 'unofficial-fto' : `event-${toWcaEventId(p)}`,
     })),
-    ...(includeIvy ? [{ id: 'ivy', label: eventDisplayName('ivy', isZh), iconClass: 'unofficial-ivy' }] : []),
+    ...(includeTutorialPuzzles ? [
+      { id: 'mirror', label: tr({ zh: '镜面', en: 'Mirror Cube' }), iconClass: 'unofficial-333_mirror_blocks' },
+      { id: 'ivy', label: eventDisplayName('ivy', isZh), iconClass: 'unofficial-ivy' },
+    ] : []),
     { id: '3bld', label: tr({ zh: '三盲', en: '3BLD' }), iconClass: 'event-333bf' },
     { id: 'commutator', label: tr({ zh: '换位子', en: 'Commutator' }), textLabel: '[,]' },
   ];
@@ -46,19 +49,19 @@ interface Props {
   current: string;
   isZh: boolean;
   groupLabel?: string;
-  includeIvy?: boolean;
+  includeTutorialPuzzles?: boolean;
   allowedIds?: readonly string[];
   linkFor: (id: string) => { href: string };
 }
 
-export default function AlgPuzzlePicker({ current, isZh, groupLabel, includeIvy, allowedIds, linkFor }: Props) {
+export default function AlgPuzzlePicker({ current, isZh, groupLabel, includeTutorialPuzzles, allowedIds, linkFor }: Props) {
   const host = useTrainingHost();
   if (host) return null;
   return (
     <PuzzlePicker
       isZh={isZh}
       selectedEvent={current}
-      groups={algPuzzleGroups(isZh, groupLabel, includeIvy, allowedIds)}
+      groups={algPuzzleGroups(isZh, groupLabel, includeTutorialPuzzles, allowedIds)}
       linkFor={linkFor}
     />
   );

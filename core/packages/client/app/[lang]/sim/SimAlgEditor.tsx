@@ -12,6 +12,7 @@ export type { SimAlgHighlightSpan } from '@/components/AlgorithmInputRow';
 type Props = {
   idPrefix?: string;
   setup: {
+    endAnchor: boolean;
     text: string;
     elementRef: RefObject<HTMLTextAreaElement | null>;
     spans: readonly SimAlgHighlightSpan[] | null | undefined;
@@ -55,7 +56,9 @@ export default function SimAlgEditor({
         <span>{t('正在预览打乱', 'Previewing scramble')}</span>
         <Tooltip content={t('返回公式', 'Return to algorithm')}>{tip => <button {...tip} type="button" onClick={scramble.onRestore}>{t('返回公式', 'Return to algorithm')}</button>}</Tooltip>
       </div>}
-      <label className="sim-field-label" htmlFor={`${idPrefix}sim-setup`}>{t('初始状态', 'Initial state')}</label>
+      <label className="sim-field-label" htmlFor={`${idPrefix}sim-setup`}>
+        {setup.endAnchor ? t('终点状态', 'End state') : t('初始状态', 'Initial state')}
+      </label>
       <div className="sim-player-row sim-player-row--top">
         <div className="sim-player-hlwrap">
           {setup.spans && (

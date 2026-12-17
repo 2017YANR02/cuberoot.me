@@ -79,7 +79,7 @@ describe('sim playback across active cube changes', () => {
     vi.unstubAllGlobals();
   });
 
-  async function mount(initial: SimPuzzle = 3, cold = false, onAlgChange: () => void | Promise<void> = () => {}, hands = DEFAULT_SETTINGS.hands, holdPartialTurn = false) {
+  async function mount(initial: SimPuzzle = 3, cold = false, onAlgChange: (text: string) => void | Promise<void> = () => {}, hands = DEFAULT_SETTINGS.hands, holdPartialTurn = false, playbackMode = DEFAULT_SETTINGS.playbackMode) {
     world.controller.holdPartial = holdPartialTurn;
     function Harness() {
       const [active, changeActive] = useState(true);
@@ -87,7 +87,7 @@ describe('sim playback across active cube changes', () => {
       const [kind, changeKind] = useState(initial);
       const [readyWorld, setReadyWorld] = useState<World | null>(cold ? null : world);
       const [activeCube, setActiveCube] = useState<World['cube'] | null>(null);
-      const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS, animatePlayback: false, hands, holdPartialTurn });
+      const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS, animatePlayback: false, hands, holdPartialTurn, playbackMode });
       const [alg, changeAlg] = useState('U F');
       const [setup, changeSetup] = useState('R');
       const [formulaSelection, changeSelection] = useState(0);
@@ -146,6 +146,22 @@ describe('sim playback across active cube changes', () => {
     });
     expect(input.valueAsNumber).toBeCloseTo(value);
   }
+
+  it('keeps a seated hand turn after the deferred formula write, including end-anchored playback', async () => {
+    vi.useFakeTimers();
+    await mount(3, false, text => publishAlg(text), false, true, 'algorithm');
+    await act(async () => pickFormula('', ''));
+    const cube = world.cube as Cube;
+    await act(async () => {
+      cube.twister.setup("U'");
+      userMoveRef.current!("U'");
+    });
+    expectState("U'");
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(host.querySelector<HTMLTextAreaElement>('#sim-alg')?.value.trim()).toBe("U'");
+    expectState("U'");
+    expect(cube.busy).toBe(false);
+  });
 
   it('holds a fractional frame without recording a move and releases every layer when seeking or resuming', async () => {
     await mount(3, false, undefined, false, true);

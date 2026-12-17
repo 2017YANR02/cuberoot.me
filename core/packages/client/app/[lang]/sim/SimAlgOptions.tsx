@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { AlgCase, AlgEntry, AlgFile, AlgPuzzle } from '@cuberoot/shared/alg';
-import { useT } from '@/hooks/useT';
+import { useSimText as useT } from './useSimText';
 import { algLibraryKey, loadLibrarySource, subscribeAlgLibrary } from '@/lib/alg-library-cache';
 import { alignAlgFile, alignAlgSelection, loadTrainingAlg, caseAlgIssue, caseCoepEntry } from '@/lib/alg_case_alignment';
 import { displayCaseAlg, displayCaseAlgHtml, orderedAlgOrientations, shortOriName } from '@/lib/alg_display';
@@ -83,7 +83,7 @@ export function CaseAlgOptions({ puzzle, set, c, selected, onPick, frontRightOnl
   return <div className="sim-alg-options">{caseAlgRows(puzzle, set, c, frontRightOnly).map(row => {
     const orientation = c.oriNames?.[row.orientation];
     const label = row.kind === 'standard' ? t('标准公式', 'Standard algorithm') : row.kind === 'coep' ? 'COEP'
-      : [orientation && shortOriName(orientation), t(`变体 ${row.number}`, `Variant ${row.number}`)].filter(Boolean).join(' ');
+      : [orientation && shortOriName(orientation), t(`变体 ${row.number}`, `Variant ${row.number}`, `バリエーション ${row.number}`)].filter(Boolean).join(' ');
     return <button type="button" key={row.ref} aria-pressed={row.ref === selected} disabled={!!caseAlgIssue(row.entry)}
       onClick={() => onPick(row)}>
       <span>{row.ref === selected && '✓ '}{label}</span>

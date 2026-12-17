@@ -16,6 +16,8 @@
  */
 
 import dynamic from 'next/dynamic';
+import { redirect, useParams, useSearchParams } from 'next/navigation';
+import { MIRROR_CROSS_HREF } from '@cuberoot/shared/site-directory';
 import { Suspense } from 'react';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 
@@ -24,12 +26,21 @@ const SimPage = dynamic(() => import('./SimPage'), {
   loading: () => <ClientLoadStatus label={{ zh: '正在加载 3D 魔方引擎…', en: 'Loading 3D cube engine…' }} />,
 });
 
+function SimulatorEntry() {
+  const params = useSearchParams();
+  const { lang } = useParams<{ lang: string }>();
+  if (params?.get('training') === 'mirror-cross' && params.get('puzzle') === 'mirror') {
+    redirect(`/${lang}${MIRROR_CROSS_HREF}`);
+  }
+  return <SimPage />;
+}
+
 export default function Page() {
   return (
     <Suspense
       fallback={<ClientLoadStatus />}
     >
-      <SimPage />
+      <SimulatorEntry />
     </Suspense>
   );
 }

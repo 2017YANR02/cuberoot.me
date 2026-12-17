@@ -43,8 +43,13 @@ import HandsRig from './engine/hands/handsRig';
 import { loadSmplxFullBody } from './engine/hands/handModelMano';
 import { bspSceneAudit, exportSimSvgBsp } from './sim_svg_export_bsp';
 import { exportSimSvg, simSceneSignature, type SimSvgView } from './sim_svg_export';
+import { capMark, loadLogoTexture } from './engine/nxn/logo';
 import { MaglevDials } from './maglevDials';
-import { setSpeedCube, previewMaglevDials, AOLONG_DEFAULT, MAGLEV_DEFAULT, maglevSettings, type SpeedPuzzle } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
+import { useFactorySelection, resetFactory } from './factorySelection';
+import { captureSetup, setupQuery } from './experience/config';
+import { hasKit } from '@/lib/wca-hardware/kits';
+import { asSize, historyHref, puzzleForSize, requiresPlainCaps, sizeForPuzzle, specialEvents, type Discipline } from '@/lib/wca-hardware/events';
+import { setSpeedCube, previewMaglevDials, inspectableParts, inspectionParts, factoryPose, WEILONG_LIGHTS, type WeiLongLight, MAGLEV_DEFAULT, tuningProfile, type SpeedPuzzle } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import { RoomCube } from './room-cube';
 import { lightRoomCube } from './room-lighting';
 import { ROOM_THEMES, normalizeRoomTheme, roomCubeActive } from './room-themes';
@@ -64,9 +69,12 @@ import CubeGroup from './engine/nxn/group';
 import Sq1Cube from './engine/sq1/Sq1Cube';
 import tweener, { type Tween } from './engine/tweener';
 import {
+  endSquareMotion,
   isSquarePuzzleCube,
   isSquarePuzzleKind,
-  squareDragApply,
+  squareTrack,
+  squareHasSliceTrack,
+  squareSliceRelease,
   squareDragCommit,
   squareDragDelta,
   squareDragSnapBack,
@@ -100,9 +108,11 @@ import {
 } from './SettingDrawer';
 import { resolveBackViewOptions, useBackViewMotion } from '@/components/PlaybackBar';
 import { SimAnimationPanel, SimBackViewButton, SimFullscreenButton, layoutSimOverlay, swapSimView } from './SimAnimationPanel';
+import { MIRROR_CROSS_HREF } from '@cuberoot/shared/site-directory';
 import PlayerControls, { stripHandMarks, type SimPuzzle } from './PlayerControls';
 import AppLink from '@/components/AppLink';
 import { toCubingFtoFaceAliases } from './engine/fto/ftoState';
+import { wcaToReconEvent } from '@/lib/wca-events';
 import { reconEventForSim, buildReconSubmitQuery } from '@/lib/sim-recon-link';
 import { DEFAULT_CUSTOM_CUTS, PG_DEF_BY_ID, isPgPuzzleId } from './pgCatalog';
 import { isPgInteractionPuzzleId } from '@cuberoot/puzzle-solvers/native-puzzles';
@@ -274,6 +284,7 @@ const SIM_QUERY_PARSERS = {
     .withDefault('sim')
     .withOptions({ history: 'push' }),
   puzzle: parseAsString.withDefault('3').withOptions({ clearOnDefault: false }),
+  event: parseAsStringEnum(specialEvents),
   // Custom-cut PuzzleGeometry description for the Puzzle Cuts editor (e.g. "c f 0.255").
   cuts: parseAsString,
   drawPuzzle: parseAsString,
@@ -297,7 +308,15 @@ const SIM_QUERY_PARSERS = {
   // links degrade to the engine view (treated as 'group' everywhere), no longer in the UI.
   // 'speed' changes the physical model and keeps the active puzzle engine.
   renderer: parseAsStringEnum([...SIM_RENDERERS]).withDefault('group'),
-  hardware: parseAsStringEnum(['aolong-v6'] as const),
+  // Exact IDs are validated against the active puzzle's own catalog.
+  hardware: parseAsString,
+  edition: parseAsString,
+  film: parseAsStringEnum(['1', 'theme'] as const),
+  capMagnet: parseAsInteger,
+  screw: parseAsInteger,
+  light: parseAsStringEnum([...WEILONG_LIGHTS]),
+  edgeMagnet: parseAsInteger,
+  spring: parseAsStringEnum(['1'] as const),
   finish: parseAsStringEnum(['uv', 'matte'] as const),
   spread: parseAsInteger,
   travel: parseAsInteger,
@@ -305,7 +324,8 @@ const SIM_QUERY_PARSERS = {
   magnet: parseAsInteger,
   repulsion: parseAsStringEnum(['0'] as const),
   uncap: parseAsStringEnum(['1'] as const),
-  part: parseAsStringEnum(['corner', 'edge', 'center', 'core'] as const),
+  bare: parseAsStringEnum(['1'] as const),
+  part: parseAsStringEnum([...inspectionParts]),
   // 按阶段展示色块(twizzle edit 的 Stickering,issue #27)。默认 'full' 省略;
   // 值 = cubing.js 阶段名(OLL/Cross/CMLL…),NxN 走引擎遮罩,megaminx/fto 走
   // cubing.js 原生。不支持的拼图忽略(下拉也隐藏)。
@@ -436,31 +456,46 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     return n;
   }, [query.puzzle]);
 
+  const discipline = animationMode && query.event && puzzleForSize[asSize(query.event)] === puzzleParam
+    ? query.event : undefined;
+  const [maskedEvent, setMaskedEvent] = useState<Discipline | null>(null);
+  const blind = !!discipline && maskedEvent === discipline;
   // Keep finish and spread in the URL when visiting a puzzle without a
   // physical model. Return to them automatically on a supported order.
   const selectedRenderer = (query.renderer === 'speed' && !supportsSpeedCube(puzzleParam))
     || (puzzleParam === 'clock' && query.renderer === 'cubing') ? 'group' : query.renderer;
   const speedActive = selectedRenderer === 'speed';
-  const speedCube = useMemo<SpeedCubeView | null>(() => speedActive ? {
-    finish: query.finish ?? 'uv',
+  // Only old links without a hardware ID can still specify a surface.
+  const customFinish = query.hardware === 'cuberoot'
+    ? (query.edition === 'matte' ? 'matte' : 'uv')
+    : !query.hardware ? query.finish : null;
+  const stockActive = speedActive && !customFinish && !!sizeForPuzzle(puzzleParam);
+  const { choice, lines } = useFactorySelection(stockActive, puzzleParam, query);
+  const factory = choice?.hardware;
+  const legacy = choice?.legacy;
+  const speedCube = useMemo<SpeedCubeView | null>(() => speedActive && (!stockActive || factory) ? {
+    finish: factory ? 'stock' : customFinish ?? 'uv',
     spread: Math.max(0, Math.min(100, query.spread ?? 0)),
+    factory,
+    bare: !!factory && query.bare === '1',
+    part: factory && query.part && inspectableParts(typeof puzzleParam === 'number' ? puzzleParam : 0, factory).includes(query.part)
+      ? query.part : undefined,
     ...(puzzleParam === 3 && {
-      maglev: maglevSettings({
-        model: query.hardware ?? undefined,
-        travel: query.travel ?? undefined, tension: query.tension ?? undefined,
-        magnet: query.magnet ?? undefined, repulsion: query.repulsion !== '0',
-      }),
-      uncap: query.uncap === '1',
-      part: query.part ?? undefined,
+      maglev: legacy,
+      light: legacy?.version === 'ai-guided' ? query.light ?? 'guide' : undefined,
+      uncap: !!factory && query.uncap === '1',
     }),
-  } : null, [speedActive, puzzleParam, query.hardware, query.finish, query.spread, query.travel, query.tension, query.magnet, query.repulsion, query.uncap, query.part]);
-  // Independent unwrapped angles keep a model switch from turning one
-  // manufacturer's gear through the other manufacturer's detents.
-  const [controllers] = useState(() => ({
-    gan: new MaglevDials(query.hardware ? MAGLEV_DEFAULT : speedCube?.maglev ?? MAGLEV_DEFAULT),
-    moyu: new MaglevDials(query.hardware ? speedCube?.maglev ?? AOLONG_DEFAULT : AOLONG_DEFAULT),
-  }));
-  const dials = query.hardware ? controllers.moyu : controllers.gan;
+  } : null, [speedActive, stockActive, puzzleParam, factory, legacy, query.light, customFinish, query.spread, query.uncap, query.bare, query.part]);
+  const setCubeLight = useCallback((light: WeiLongLight) => {
+    void setQuery({ light: light === 'guide' ? null : light });
+  }, [setQuery]);
+  // Recreate the dial only for a different drive. Restoring a link must
+  // never spin or sound the previous model's ratchet.
+  const dials = useMemo(() => new MaglevDials(legacy ?? (factory ? factoryPose(factory) : MAGLEV_DEFAULT),
+    legacy ? undefined : factory),
+    // All subsequent changes on the same drive are synchronised below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [legacy?.model, legacy?.version, factory?.id, factory?.edition]);
   const exploded = !!(speedCube?.spread || speedCube?.part);
   const inspecting = exploded || !!speedCube?.uncap;
   const lidVisible = puzzleParam === 3 && !speedCube?.part && !speedCube?.uncap;
@@ -531,13 +566,14 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   // 引擎版 skewb/pyra/mega 的自有记号尚未贯通 /recon；FTO 在交接时换算模拟器与 EIF 的面名。
   // 解法先剥手部记号(FTN / 换手 / 推法),否则 recon 的 alg 解析会被这些注解噎住。
   const reconHref = useMemo(() => {
-    const ev = useEngine && puzzleParam !== 'fto' ? null : reconEventForSim(puzzleParam);
+    const ev = discipline ? wcaToReconEvent(discipline) : useEngine && puzzleParam !== 'fto' ? null : reconEventForSim(puzzleParam);
     if (!ev) return null;
     const solution = ev === 'fto' ? algParam : stripHandMarks(algParam);
     return `/recon/submit?${buildReconSubmitQuery(ev, setupParam, solution, { fromSimulator: true })}`;
-  }, [useEngine, puzzleParam, setupParam, algParam]);
+  }, [useEngine, puzzleParam, setupParam, algParam, discipline]);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const turnReadout = useRef<HTMLOutputElement>(null);
   // Slot below the cube canvas that PlayerControls portals its playback bar into
   // (twizzle-style controls directly under the puzzle). state (not ref) so the
   // portal re-renders once the node mounts.
@@ -677,10 +713,10 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     return { ...saved, playbackMode: query.anchor === 'end' ? 'algorithm' : 'moves' };
   });
   const roomsActive = !twisty && !speedActive && roomCubeActive(puzzleParam, settings.roomTheme);
-  const netMode = !showLesson && !roomsActive && !speedActive && settings.viewMode === 'net' && typeof puzzleParam === 'number';
+  const netMode = !blind && !showLesson && !roomsActive && !speedActive && settings.viewMode === 'net' && typeof puzzleParam === 'number';
   const clockMode = puzzleParam === 'clock' && !speedActive;
   const flatMode = netMode || clockMode;
-  const showBackViewFrame = animationMode && !twisty && !flatMode;
+  const showBackViewFrame = animationMode && !blind && !twisty && !flatMode;
   const backViewAnimation = useBackViewMotion(
     backFrameRef, backViewButtonRef, settings.backView, showBackViewFrame && active && worldTick > 0 && !settings.hint,
     playbackSettingsButtonRef,
@@ -824,22 +860,33 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   // 持久化的 settings 一个字节不动(saveSettings 存的仍是 settings),切回别的视图立刻恢复;
   // 外观区那两行同步锁死(PlayerControls 的 transCore),不给出「滑块 100% 而图是 50%」的假读数。
   const transCore = !speedActive && typeof puzzleParam === 'number' && imgSpec.cubeView === 'trans';
+  const plainCaps = requiresPlainCaps(discipline);
+  const centerMark = useMemo(() => !plainCaps && settings.logo === 'factory'
+    ? capMark(speedCube?.maglev, speedCube?.factory) : undefined,
+  [plainCaps, settings.logo, speedCube?.maglev, speedCube?.factory]);
   const renderSettings = useMemo(() => {
     // Suppress incompatible layers only in the live view. User preferences,
     // including uploaded pictures, stay intact for the classic renderer.
     const current = withCustomLogoAccess({ ...settings, backView: animationMode && settings.backView }, isMember);
+    const neutral = '#aeb2b5'; // The neutral practice shell is a physical, theme-independent material.
     return {
       ...withTransCore(current, transCore),
       // Dragging the slider should only update the physical model. The shared
       // settings and gesture bindings change only when crossing zero.
-      speedCube: speedActive, exploded,
+      speedCube: speedActive, exploded, capMark: centerMark,
       ...(speedActive && {
         coreStyle: 'normal' as const, roomTheme: 'off' as const, pictureCube: false, pictureBaseColors: false,
       }),
       ...(inspecting && { faceLabels: false, hands: false, handsSkeleton: false, showSmplxBody: false, hint: false, logo: lidVisible ? current.logo : 'none' as const }),
       ...(exploded && { dragEmpty: 'view' as const, pointerTurns: false }),
+      ...(plainCaps && { logo: 'none' as const }),
+      ...(blind && {
+        faceColors: { U: neutral, D: neutral, L: neutral, R: neutral, F: neutral, B: neutral },
+        pictureCube: false, pictureBaseColors: false, roomTheme: 'off' as const,
+        backView: false, faceLabels: false, hint: false, logo: 'none' as const, capMark: undefined,
+      }),
     };
-  }, [settings, isMember, transCore, animationMode, speedActive, exploded, inspecting, lidVisible]);
+  }, [settings, isMember, transCore, animationMode, speedActive, exploded, inspecting, lidVisible, centerMark, plainCaps, blind]);
   const renderSettingsRef = useRef(renderSettings);
   useEffect(() => { renderSettingsRef.current = renderSettings; }, [renderSettings]);
 
@@ -901,7 +948,28 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         ? await import('./engine/hands/uContactRecorder') : null;
       if (listeners.signal.aborted) return;
 
+      // A recently released GPU can briefly refuse a new stencil buffer.
+      // Hand Three an existing context so a failed attempt leaves no half-
+      // constructed renderer listening for a later context restoration.
+      const canvas = document.createElement('canvas');
+      const attributes = { antialias: true, alpha: true, stencil: true, preserveDrawingBuffer: true };
+      const openContext = () => {
+        const context = canvas.getContext('webgl2', attributes);
+        return context && 'texStorage2D' in context && !context.isContextLost() ? context : null;
+      };
+      let gl = openContext();
+      for (const delay of [90, 270, 810]) {
+        if (gl) break;
+        await new Promise(resolve => window.setTimeout(resolve, delay));
+        if (listeners.signal.aborted) return;
+        gl = openContext();
+      }
+      if (!gl) throw new Error('WebGL 2 context unavailable');
+      const renderer = new THREE.WebGLRenderer({ ...attributes, canvas, context: gl });
+      cleanups.push(() => renderer.forceContextLoss(), () => renderer.dispose());
+
     const world = new World();
+    canvas.addEventListener('webglcontextrestored', () => { world.dirty = true; }, { signal: listeners.signal });
     const drawScene = (renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera) =>
       world.renderScene(renderer, camera, renderSettingsRef.current.roomTheme === 'off');
     cleanups.push(
@@ -957,10 +1025,6 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     // controller / PlayerControls before such ops.
     world.callbacks.push(() => { partialSnapBackRef.current = null; });
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true, alpha: true, stencil: true, preserveDrawingBuffer: true,
-    });
-    cleanups.push(() => renderer.forceContextLoss(), () => renderer.dispose());
     renderer.autoClear = false;
     // cuber bf18e8d: explicit display colour pipeline (room themes restore it on exit).
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -985,6 +1049,13 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     cleanups.push(() => { toucherRef.current = null; toucher.destroy(); });
     toucher.init(renderer.domElement, world.controller.touch);
     toucherRef.current = toucher;
+    const onTurnShift = (event: KeyboardEvent) => {
+      if (event.key === 'Shift' && !event.repeat && toucher.target === renderer.domElement) {
+        world.controller.setTurnShift(event.shiftKey);
+      }
+    };
+    canvas.addEventListener('keydown', onTurnShift, { signal: listeners.signal });
+    canvas.addEventListener('keyup', onTurnShift, { signal: listeners.signal });
 
     const Q = Math.PI / 2;
 
@@ -1206,9 +1277,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     let sq1LastY = 0;
     let sq1Drag: SquareDragStart | null = null;
     let sq1DragLastDelta = 0;
-    // Debug hold-partial: live-tracked SQ1 slice flip. While set, pointermove maps
-    // vertical drag → v∈[0,1] and flips the east half live; pointerup freezes it
-    // (no commit). Only the slice needs this — turns ride sq1Drag (sq1DragApply).
+    // SQ1 tracks both the live slash and the shape-dependent U/D rails.
     let sq1Slice: SquareSliceLive | null = null;
     const SQ1_DRAG_THRESHOLD_PX = 4;
     let sq1Pending = false;
@@ -1264,6 +1333,8 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
           activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
           if (activePointers.size === 2) {
             if (sq1Slice) { squareSliceLiveSnapBack(sq1Slice); sq1Slice = null; } // pinch cancels a live slice
+            if (sq1Drag?.kind === 'turn') squareDragSnapBack(sq1Drag);
+            world.dirty = true;
             sq1Drag = null;
             sq1Rotating = false;
             sq1Pending = false;
@@ -1311,8 +1382,9 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         const rmove = renderer.domElement.getBoundingClientRect();
         const localX = e.clientX - rmove.left;
         const localY = e.clientY - rmove.top;
+        const exact = settingsRef.current.holdPartialTurn && e.shiftKey;
         if (sq1Slice) {
-          squareSliceLiveApply(sq1Slice, localY);
+          squareSliceLiveApply(sq1Slice, localY, exact);
           worldRef.current.dirty = true;
           return;
         }
@@ -1322,7 +1394,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
           if (d != null) {
             const scaled = d * mapTurnDragFactor(settingsRef.current.sensitivity);
             sq1DragLastDelta = scaled;
-            squareDragApply(sq1Drag, scaled);
+            squareTrack(w.cube, sq1Drag, scaled, exact);
             w.dirty = true;
           }
           return;
@@ -1361,9 +1433,11 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
               const c2 = w.cube;
               if (!isSquarePuzzleCube(c2)) return;
               const sliceDir: 1 | -1 = (localY < sq1DownY) ? -1 : 1;
-              if (settingsRef.current.holdPartialTurn && squareSlashValid(c2)) {
+              if ((settingsRef.current.holdPartialTurn || squareHasSliceTrack(c2)) && squareSlashValid(c2)) {
                 clearPartialFreeze();
                 sq1Slice = squareSliceLiveStart(c2, sliceDir, sq1DownY);
+                squareSliceLiveApply(sq1Slice, localY, exact);
+                w.dirty = true;
               } else {
                 const ok = squareTwistSlice(c2, sliceDir);
                 if (ok) userMoveRef.current?.('/');
@@ -1374,10 +1448,12 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
                 const c2 = w.cube;
                 if (!isSquarePuzzleCube(c2)) return;
                 const sliceDir: 1 | -1 = (dy < 0) ? -1 : 1;
-                if (settingsRef.current.holdPartialTurn && squareSlashValid(c2)) {
+                if ((settingsRef.current.holdPartialTurn || squareHasSliceTrack(c2)) && squareSlashValid(c2)) {
                   squareDragSnapBack(sq1Drag); // undo the small cap rotation before flipping
                   clearPartialFreeze();
                   sq1Slice = squareSliceLiveStart(c2, sliceDir, sq1DownY);
+                  squareSliceLiveApply(sq1Slice, localY, exact);
+                  w.dirty = true;
                 } else {
                   const ok = squareTwistSlice(c2, sliceDir);
                   if (ok) userMoveRef.current?.('/');
@@ -1389,7 +1465,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
               if (d != null) {
                 const scaled = d * mapTurnDragFactor(settingsRef.current.sensitivity);
                 sq1DragLastDelta = scaled;
-                squareDragApply(sq1Drag, scaled);
+                squareTrack(w.cube, sq1Drag, scaled, exact);
                 w.dirty = true;
               }
             } else {
@@ -1431,15 +1507,22 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         try { renderer.domElement.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
         return;
       }
+      // Keep the final pointer position subject to the same cut test as the preview.
+      if (e.type === 'pointerup' && (sq1Slice || sq1Drag?.kind === 'turn'
+        || (sq1Pending && !sq1MovedPastThreshold && !pinching))) onPointerMove(e);
       if (sq1Drag && sq1Drag.kind === 'turn') {
         const w = worldRef.current;
         if (w) {
           const c = w.cube;
           if (isSquarePuzzleCube(c)) {
-            if (settingsRef.current.holdPartialTurn) {
+            if (e.type === 'pointercancel' || renderSettingsRef.current.pointerTurns === false) {
+              squareDragSnapBack(sq1Drag);
+              w.dirty = true;
+            } else if (settingsRef.current.holdPartialTurn && (e.shiftKey || !sq1Drag.captured)) {
               // Hold-partial: freeze where released (pivots already live-dragged),
               // register snap-back, do NOT commit.
               const frozen: SquareTurnDrag = sq1Drag;
+              endSquareMotion(frozen);
               partialSnapBackRef.current = () => squareDragSnapBack(frozen);
             } else {
               const move = squareDragCommit(c, sq1Drag, sq1DragLastDelta);
@@ -1454,10 +1537,18 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         try { renderer.domElement.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
       }
       if (sq1Slice) {
-        // Hold-partial: freeze the flip where released — keep the live pivots,
-        // register a snap-back (next gesture / toggle-off restores them), no commit.
-        const frozen = sq1Slice;
-        partialSnapBackRef.current = () => squareSliceLiveSnapBack(frozen);
+        const captured = sq1Slice.response?.capture(sq1Slice.raw ?? 0);
+        const aligned = captured === 0 || captured === Math.PI;
+        if (e.type === 'pointercancel' || renderSettingsRef.current.pointerTurns === false) {
+          squareSliceLiveSnapBack(sq1Slice);
+          world.dirty = true;
+        } else if (!sq1Slice.response || (settingsRef.current.holdPartialTurn && (e.shiftKey || !aligned))) {
+          const frozen = sq1Slice;
+          endSquareMotion(frozen);
+          partialSnapBackRef.current = () => squareSliceLiveSnapBack(frozen);
+        } else if (squareSliceRelease(world.cube, sq1Slice)) {
+          userMoveRef.current?.('/');
+        }
         sq1Slice = null;
         sq1MovedPastThreshold = false;
         sq1Pending = false;
@@ -1470,13 +1561,13 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         if (renderSettingsRef.current.dragEmpty === 'rotate') snapViewToQuadrant(world);
         try { renderer.domElement.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
       }
-      if (sq1Pending && !sq1MovedPastThreshold && isSquarePuzzleKind(worldRef.current?.puzzleKind)
+      if (e.type !== 'pointercancel' && sq1Pending && !sq1MovedPastThreshold && isSquarePuzzleKind(worldRef.current?.puzzleKind)
         && renderSettingsRef.current.pointerTurns !== false) {
         const w = worldRef.current;
         if (isSquarePuzzleCube(w.cube)) {
           const hit = squareDragStart(w.cube, w.scene, w.camera, sq1DownX, sq1DownY, w.width, w.height);
           if (hit?.kind === 'slice') {
-            const ok = squareTwistSlice(w.cube, 1);
+            const ok = squareTwistSlice(w.cube, 1, clearPartialFreeze);
             if (ok) userMoveRef.current?.('/');
           }
         }
@@ -1577,6 +1668,20 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
         world.dirty = true;
       }
       if (world.dirty || world.cube.dirty) {
+        // Keep pointer-rate updates out of the React editor and playback tree.
+        const readout = turnReadout.current;
+        if (readout) {
+          const turn = world.controller.partialTurn;
+          let text = '';
+          if (turn) {
+            const degrees = (a: number) => Math.round(Math.abs(a) * 180 / Math.PI) + '°';
+            const hint = turn.held ? t('已停住', 'Held')
+              : turn.target == null ? t('松手停住', 'Release to hold')
+              : t('松手回到', 'Release to snap to') + ' ' + degrees(turn.target);
+            text = degrees(turn.angle) + '  ' + hint;
+          }
+          if (readout.textContent !== text) readout.textContent = text;
+        }
         // 让 U 面中心 logo 贴片跟住它所贴的实体中心块(转层动画 + 整方旋转都跟手)。
         // 仅 NxN/镜面 Cube 有此方法,duck-type 调用,其它拼图自动跳过。
         (world.cube as { updateLogoTransform?: () => void }).updateLogoTransform?.();
@@ -1628,14 +1733,19 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
 
   // The speedcube reuses the active World and playback. Only a change of the
   // twisty path above needs to create or release the WebGL scene.
-  const handleRendererChange = useCallback<SimRendererChange>((engine, finish) => {
-    // Keep 'speed' as the serialized form for existing links and drawings.
-    // Apply both fields together so choosing matte never flashes a UV frame.
-    const surface = engine === 'group' ? finish : undefined;
+  const handleRendererChange = useCallback<SimRendererChange>((engine, model, edition) => {
+    const stock = !!model && model !== 'cuberoot';
+    const physical = stock || (model === 'cuberoot' && (edition === 'uv' || edition === 'matte'));
+    // Commit the model and edition together. Only real models have parts,
+    // tuning stops and sticker kits. Keep cutaways for factory comparisons.
     void setQuery({
-      renderer: engine === 'cubing' ? 'cubing' : surface ? 'speed' : null,
-      finish: surface ?? null,
-      ...(!surface && { spread: null }),
+      ...resetFactory,
+      renderer: engine === 'cubing' ? 'cubing' : physical ? 'speed' : null,
+      hardware: physical ? model : null,
+      edition: physical ? edition ?? null : null,
+      finish: null, film: null, bare: null,
+      ...(!stock && { uncap: null, part: null }),
+      ...(!physical && { spread: null }),
     });
   }, [setQuery]);
 
@@ -1800,13 +1910,20 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     const world = worldRef.current;
     if (!speedCube || !world || world.puzzleKind !== puzzleParam) return;
     const cube = world.cube as SpeedPuzzle;
-    setSpeedCube(cube, { ...speedCube, spread: speedCube.spread / 100 });
+    const artwork = !blind && !plainCaps && speedCube.factory?.surface?.artwork;
+    const mark = !blind && (puzzleParam !== 3 || !speedCube.part || speedCube.part === 'center') && centerMark;
+    const redraw = () => {
+      if (worldRef.current) worldRef.current.dirty = true;
+    };
+    const print = artwork ? loadLogoTexture('/images/brands/gan-' + artwork + '-film.svg', redraw) : undefined;
+    const decal = mark ? { ...mark, texture: loadLogoTexture(mark.src, redraw) } : undefined;
+    setSpeedCube(cube, { ...speedCube, print, decal, spread: speedCube.spread / 100 });
     world.dirty = true;
-    const { maglev } = speedCube;
+    const maglev = speedCube.maglev ?? (speedCube.factory && factoryPose(speedCube.factory));
     if (!maglev) return;
     dials.sync(maglev);
     return dials.bind('model', pose => previewMaglevDials(cube, { ...maglev, ...pose }));
-  }, [speedCube, puzzleParam, worldTick, dials]);
+  }, [speedCube, puzzleParam, worldTick, dials, blind, plainCaps, centerMark]);
   useEffect(() => () => dials.dispose(), [dials]);
 
   // Re-layout the back-view window and force a
@@ -2568,12 +2685,26 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   }, [imgSwapActive, speedActive, active]);
 
   const selectedPuzzle = drawMode ? drawPuzzle : puzzleParam;
-  const selectPuzzle = (puzzle: SimPuzzle) => {
-    if (puzzle === selectedPuzzle) return;
+  const archiveHref = historyHref(selectedPuzzle, discipline, choice?.archived ? undefined : choice);
+  const selectPuzzle = (puzzle: SimPuzzle, event?: Discipline) => {
+    if (puzzle === selectedPuzzle && discipline === event) return;
+    if (animationMode && puzzle === selectedPuzzle) {
+      setMaskedEvent(null);
+      void setQuery({ event: event ?? null, ...(event && { renderer: 'speed' as const }) });
+      return;
+    }
     if (animationMode) {
       // Start a new simulator document. The old URL still owns its formula and setup.
       const destination = new URL(window.location.pathname, window.location.origin);
       destination.searchParams.set('puzzle', String(puzzle));
+      if (event) destination.searchParams.set('event', event);
+      if ((speedActive || event) && supportsSpeedCube(puzzle)) {
+        destination.searchParams.set('renderer', 'speed');
+        if (speedActive && customFinish) {
+          destination.searchParams.set('hardware', 'cuberoot');
+          destination.searchParams.set('edition', customFinish);
+        }
+      }
       saveSettings({ ...settingsRef.current, scale: DEFAULT_SETTINGS.scale });
       window.location.assign(destination.href);
     } else if (drawMode) {
@@ -2622,6 +2753,8 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             minOrder={drawMode ? 2 : NXN_ORDER_MIN}
             maxOrder={drawMode ? 20 : NXN_ORDER_MAX}
             onChange={selectPuzzle}
+            discipline={discipline}
+            onDiscipline={animationMode ? event => selectPuzzle(puzzleForSize[asSize(event)], event) : undefined}
           />
         </div>
         {active && <SimMenuSelect
@@ -2641,6 +2774,8 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             {panelExpanded ? t('收起面板', 'Collapse panel') : t('展开面板', 'Expand panel')}
           </MoreToggle>
         )}
+        {animationMode && puzzleParam === 'mirror' && <AppLink className="sim-open-recon" prefetch={false}
+          href={MIRROR_CROSS_HREF}>{t('镜面训练', 'Mirror Cube Practice')}</AppLink>}
         {animationMode && puzzleKind === 3 && <AppLink className="sim-open-recon" prefetch={false}
           href={algParam ? '/sim/fingertricks?' + new URLSearchParams({ alg: algParam, ...(query.algHtml && { algHtml: query.algHtml }) }) : '/sim/fingertricks'}>
           {t('指法搜索', 'Finger tricks')}
@@ -2654,6 +2789,10 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
           </AppLink>
         )}
         <div className="sim-spacer" />
+        <AppLink className="sim-open-recon" href={archiveHref + '#overview'} prefetch={false}>
+          {t('魔方发展史', 'Puzzle history')}
+          <ArrowRight className="sim-open-recon-arrow" size={16} aria-hidden="true" />
+        </AppLink>
         {reconLink}
       </header>
 
@@ -2707,6 +2846,9 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
           </>}
         >
           <div className="sim-finger-lesson-slot" ref={setLessonSlot} />
+          {speedActive && typeof puzzleParam === 'number' && settings.holdPartialTurn && !showLesson && !blind && (
+            <output className="sim-turn-readout" ref={turnReadout} aria-live="off" />
+          )}
           {engineFailed && !twisty && !drawMode && <AppFailure onRetry={() => setEngineAttempt(attempt => attempt + 1)} />}
           {netMode && (
             <SimCubeNet
@@ -2804,6 +2946,9 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             </div>
           )}
           <PlayerControls
+            discipline={discipline}
+            blind={blind}
+            onBlindChange={hide => setMaskedEvent(hide && discipline ? discipline : null)}
             idPrefix={scope}
             active={active && animationMode}
             world={worldRef.current}
@@ -2839,19 +2984,34 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             onCopyLink={copySimLink}
             renderer={selectedRenderer}
             speedCube={speedCube && {
-              ...speedCube, dials,
+              ...speedCube, dials, onLightChange: setCubeLight,
+              stock: choice && {
+                selected: choice, lines, archiveHref, discipline, plainCaps,
+                applySetup: hasKit(choice) ? sample => {
+                  if (sample.product.event !== choice.product.event || !hasKit(sample)) return;
+                  void setQuery({ ...setupQuery(captureSetup(sample)), finish: null, bare: null });
+                } : undefined,
+                adjust: patch => { void setQuery(patch === 'reset' ? resetFactory : patch); },
+                applyFilm: film => { void setQuery({ film, bare: null }); },
+                reveal: (open, reassemble) => {
+                  void setQuery({ uncap: open ? '1' : null, ...(reassemble && { spread: null, part: null, bare: null }) });
+                },
+              },
               onSpreadChange: spread => { void setQuery({ spread }); },
-              onPartChange: part => { void setQuery({ part: part ?? null }); },
+              onPartChange: part => { void setQuery({ part: part ?? null, bare: null }); },
+              onBareChange: bare => { void setQuery({ bare: bare ? '1' : null }); },
               onMaglevChange: (settings, uncap, spread) => {
-                const defaults = settings.model === 'aolong-v6' ? AOLONG_DEFAULT : MAGLEV_DEFAULT;
+                const defaults = tuningProfile(settings.model, settings.version).defaults;
                 void setQuery({
-                  hardware: settings.model ?? null,
+                  // Keep the exact stock edition while tuning.
                   travel: settings.travel === defaults.travel ? null : settings.travel,
                   tension: settings.tension === defaults.tension ? null : settings.tension,
-                  magnet: settings.magnet === MAGLEV_DEFAULT.magnet ? null : settings.magnet,
-                  repulsion: settings.repulsion ? null : '0',
+                  magnet: settings.magnet === defaults.magnet ? null : settings.magnet,
+                  edgeMagnet: settings.edgeMagnet === defaults.edgeMagnet ? null : settings.edgeMagnet ?? null,
+                  spring: settings.spring && !defaults.spring ? '1' : null,
+                  repulsion: settings.repulsion === defaults.repulsion ? null : '0',
                   ...(uncap !== undefined && { uncap: uncap ? '1' as const : null }),
-                  ...(spread !== undefined && { spread: spread || null, part: null }),
+                  ...(spread !== undefined && { spread: spread || null, part: null, bare: null }),
                 });
               },
             }}

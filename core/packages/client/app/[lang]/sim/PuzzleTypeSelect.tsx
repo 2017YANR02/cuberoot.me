@@ -3,15 +3,18 @@
 import { NxNOrderInputRow } from '@/components/NxNOrderInput';
 import { eventIconClass } from '@/components/EventIcon/EventIcon';
 import { eventDisplayName } from '@/lib/wca-events';
+import { specialEvents, type Discipline } from '@/lib/wca-hardware/events';
 import { tr } from '@/i18n/tr';
 import PuzzlePicker, { type PuzzlePickerGroup, type PuzzlePickerItem } from '@/components/PuzzlePicker/PuzzlePicker';
 import { groupSimPuzzleOptions, type SimPuzzle, type SimPuzzleTypeOption } from './puzzleOptions';
 
 const presets = [2, 3, 4, 5, 6, 7];
 
-export function PuzzleTypeSelect({ value, onChange, isZh, allowedValues, minOrder, maxOrder, showName = false }: {
+export function PuzzleTypeSelect({ value, onChange, isZh, allowedValues, minOrder, maxOrder, showName = false, discipline, onDiscipline }: {
   value: SimPuzzle;
   onChange: (v: SimPuzzle) => void;
+  discipline?: Discipline;
+  onDiscipline?: (event: Discipline) => void;
   isZh: boolean;
   allowedValues?: readonly string[];
   minOrder: number;
@@ -49,9 +52,19 @@ export function PuzzleTypeSelect({ value, onChange, isZh, allowedValues, minOrde
     const pinned = shortcut ? [...wca.options, fto] : wca.options;
     const label = shortcut ? tr({ zh: 'WCA 项目与 FTO', en: 'WCA events & FTO' })
       : [wca.labelEn, wca.labelZh][Number(isZh)];
-    groups.push({ id: wca.id, label, items: pinned.map(option => option.value === 'nxn'
+    const items: PuzzlePickerItem[] = pinned.map(option => option.value === 'nxn'
       ? { ...toItem(option), children: presets.map(orderItem) }
-      : toItem(option)) });
+      : toItem(option));
+    if (onDiscipline) items.push({
+      id: 'wca-disciplines', label: tr({ zh: '盲拧、单手与最少步', en: 'Blindfolded, one-handed & FMC' }),
+      iconClass: eventIconClass('333bf'),
+      children: specialEvents.map(id => ({
+        id, label: eventDisplayName(id, isZh), iconClass: eventIconClass(id),
+        searchText: [id, eventDisplayName(id, true), eventDisplayName(id, false),
+          id === '333fm' ? 'FMC' : id === '333oh' ? 'OH' : id === '333mbf' ? 'MBLD 多盲' : 'BLD'].join(' '),
+      })),
+    });
+    groups.push({ id: wca.id, label, items });
   }
   const families = catalog.filter(group => group.submenu
     && !(wca && group.options.length === 1 && group.options[0] === fto));
@@ -83,7 +96,7 @@ export function PuzzleTypeSelect({ value, onChange, isZh, allowedValues, minOrde
         unfavoriteLabel: tr({ zh: '取消收藏当前项目', en: 'Unfavorite current puzzle' }),
       }}
       isZh={isZh}
-      selectedEvent={String(value)}
+      selectedEvent={discipline ?? String(value)}
       groups={groups}
       openSubmenuOnHover
       showSubmenuHeading={false}
@@ -91,9 +104,11 @@ export function PuzzleTypeSelect({ value, onChange, isZh, allowedValues, minOrde
         <NxNOrderInputRow language={isZh ? 'zh' : 'en'} initial={typeof value === 'number' && !presets.includes(value) ? value : 8}
           min={minOrder} max={maxOrder} choose={choose} />
       )}
-      onSelect={id => onChange(/^\d+$/.test(id) ? Number(id) : id as SimPuzzle)}
+      onSelect={id => {
+        if (onDiscipline && specialEvents.some(event => id === event)) onDiscipline(id as Discipline);
+        else onChange(/^\d+$/.test(id) ? Number(id) : id as SimPuzzle);
+      }}
       showTriggerIcon={!showName}
     />
   );
 }
-

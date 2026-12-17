@@ -11,6 +11,7 @@
  * 必须带 y2,别拿干净算法自证)。
  */
 import { describe, expect, it } from 'vitest';
+import { factoryResponse } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import ClockBoard, {
   clockGestureToken, clockSignedDelta, clockStepToken, clockStepsToString, clockSweep,
   parseClockSteps,
@@ -212,6 +213,22 @@ describe('魔表算法算子(消步 / 取逆 / 打乱)', () => {
 });
 
 describe('ClockBoard —— 引擎契约', () => {
+  it('keeps queued moves on the visible side during wheel seating after y2', () => {
+    const board = new ClockBoard();
+    const response = factoryResponse({
+      id: 'clock-qiyi', edition: 'black', brand: 'QiYi', mechanism: 'magnetic',
+      travel: 1, tension: 1, magnet: 1, edge: 1, cap: 1, controls: {},
+    }, 30);
+    board.twister.push('y2');
+    board.twister.finish();
+    expect(board.twister.seat(.1, 0, response,
+      angle => board.previewWheel(0, angle / response.step), () => board.previewWheel(0, 0))).toBe(true);
+    board.twister.push('UR2+');
+    board.twister.finish();
+    expect(board.state).toEqual(stepThrough('y2 UR2+'));
+    expect(board.history.moves).toEqual(['y2', 'UR2+']);
+  });
+
   it('reset 回还原态、complete 为真', () => {
     const board = new ClockBoard();
     board.applyMoveInstant({ kind: 'move', move: parseClockMoves('UR5+')[0] });

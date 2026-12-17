@@ -1,6 +1,9 @@
 'use client';
 
 import MaglevControls from './MaglevControls';
+import Showroom, { ShowroomActions, type View } from './experience/Showroom';
+import { hasKit } from '@/lib/wca-hardware/kits';
+import FactoryControls, { ModelPicker, PartialTurnHint } from './FactoryControls';
 import SimMenuSelect from './SimMenuSelect';
 import { Tooltip } from '@/components/Tooltip';
 import MoreToggle from '@/components/MoreToggle';
@@ -11,7 +14,7 @@ import PictureCubeEditor, { PictureFaceMiniNet } from './PictureCubeEditor';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type World from './engine/world';
-import { speedCubeExtent, type SpeedPuzzle } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
+import { canSpreadPart, defaultTurnResponse, speedCubeExtent, type SpeedPuzzle } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import type HandsRig from './engine/hands/handsRig';
 import type { HandsLoadState } from './engine/hands/handsRig';
 import { SKIN_TONES, type SkinTone } from './engine/hands/skinTone';
@@ -21,7 +24,7 @@ import { CUBER_APPEARANCE } from './engine/define';
 import { useRequireMembership } from '@/hooks/useRequireMembership';
 import { useAuthUser } from '@/lib/auth-store';
 import { defaultPlatonicColorSchemes } from '@/lib/puzzle-geometry/colors';
-import { fileToLogoDataUrl } from './engine/nxn/logo';
+import { capMark, fileToLogoDataUrl } from './engine/nxn/logo';
 import { countPictureFaces, fileToPictureFaceDataUrl, type PictureFaces } from './engine/nxn/pictureCube';
 import { resolveCaps, type SimRenderer, type SimRendererChange, type SpeedCubeControls } from './simCaps';
 import SwatchCell, { SimBackground, SwatchPopup } from './SwatchCell';
@@ -323,9 +326,9 @@ export default function SimAppearancePanel({
   open = true, onToggle,
   world, handLoad,
   order, puzzleKind,
-  renderer, onRendererChange, speedCube,
+  renderer, onRendererChange, speedCube, onExperienceOpen,
   settings, onSettingsChange, transCore, bgSlot, t,
-  canUseCustomLogo,
+  canUseCustomLogo, plainCaps = false,
 }: {
   open?: boolean;
   onToggle?: () => void;
@@ -335,10 +338,12 @@ export default function SimAppearancePanel({
   puzzleKind: SimPuzzle;
   renderer: SimRenderer;
   onRendererChange?: SimRendererChange;
+  onExperienceOpen?: () => void;
   speedCube?: SpeedCubeControls | null;
   settings: SimSettings;
   onSettingsChange: (s: SimSettings) => void;
   canUseCustomLogo: boolean;
+  plainCaps?: boolean;
   /** 非 null = trans 视图接管了内核色 / 内核不透明度(见 Props.transCore)。 */
   transCore?: { coreColor: string; coreOpacity: number } | null;
   /** 画布左下角浮层槽(SimPage 的 .sim-bg-overlay);背景选择器 portal 到这里,
@@ -350,6 +355,16 @@ export default function SimAppearancePanel({
   // by the current puzzle and renderer; unsupported controls stay out of the UI.
   const exploded = !!(speedCube?.spread || speedCube?.part);
   const caps = resolveCaps(puzzleKind, renderer, exploded, speedCube?.uncap);
+  const showroom = speedCube?.stock && hasKit(speedCube.stock.selected) ? speedCube.stock : undefined;
+  const kitKey = showroom && showroom.selected.product.id + '/' + showroom.selected.edition.id;
+  const [experience, setExperience] = useState<{ view: View; kit: string } | null>(null);
+  const launch = (view: View, kit = kitKey) => {
+    if (!kit) return;
+    onExperienceOpen?.();
+    setExperience({ view, kit });
+  };
+  const untunedOrder = caps.supports.holdPartialTurn && speedCube && !speedCube.maglev && !speedCube.stock
+    && typeof puzzleKind === 'number' ? puzzleKind : undefined;
   const handsEnabled = caps.supports.hands && settings.hands === true;
   const skeletonVisible = caps.supports.handsSkeleton && settings.handsSkeleton === true;
   const nailsVisible = !skeletonVisible && settings.showNails !== false;
@@ -385,6 +400,7 @@ export default function SimAppearancePanel({
     onSettingsChange({ ...settings, [key]: value });
   };
 
+  const factoryMark = capMark(speedCube?.maglev, speedCube?.factory);
   const fitMechanism = () => {
     if (!world || world.puzzleKind !== puzzleKind) return;
     world.panX = world.panY = 0;
@@ -547,39 +563,55 @@ export default function SimAppearancePanel({
                   <option value="group">{CUBEROOT_RENDERER_NAME}</option>
                   {puzzleKind !== 'clock' && <option value="cubing">cubing.js</option>}
                 </select>
-                {caps.hasFinishChoice && (
-                  <select
-                    className="sim-puzzle-select"
-                    aria-label={t('表面工艺', 'Finish')}
-                    value={speedCube?.finish ?? 'original'}
-                    onChange={e => {
-                      const finish = e.target.value;
-                      onRendererChange('group', finish === 'uv' || finish === 'matte' ? finish : undefined);
-                    }}
-                  >
-                    <option value="original">{t('原版', 'Original')}</option>
-                    <option value="uv">{speedCube?.maglev?.model === 'aolong-v6'
-                      ? t('魔衣 UV', 'Magic Coat UV') : t('亮面 UV', 'Glossy UV')}</option>
-                    <option value="matte">{speedCube?.maglev?.model === 'aolong-v6'
-                      ? t('纳米肤感', 'Nano Skin') : t('磨砂（雾面）', 'Matte')}</option>
-                  </select>
-                )}
               </div>
             )}
-            {caps.supports.turnSound && !speedCube?.part && (
+            {caps.supports.turnSound && (
               <Toggle label={t('转动声', 'Turn sounds')} value={settings.turnSound}
                 onChange={enabled => set('turnSound', enabled)}
-                tooltip={t('手拧、按键或播放公式时发出转动声', 'Play sounds when dragging a layer, using the keyboard or playing an algorithm')} />
+                tooltip={showroom ? t('转动魔方、调节齿盘和开箱时发声', 'Play turns, dial clicks and unboxing sounds') : speedCube?.factory
+                  ? t('转动魔方和调节齿盘时发声', 'Play layer turns and dial clicks')
+                  : t('手拧、按键或播放公式时发出转动声', 'Play sounds when dragging a layer, using the keyboard or playing an algorithm')} />
             )}
+            {showroom && <Toggle label={t('自动开箱', 'Auto unbox')} value={!!settings.autoUnbox}
+              tooltip={t('切换到支持开箱的型号或版本时自动播放', 'Play when switching to a model or edition with unboxing')}
+              onChange={enabled => {
+                set('autoUnbox', enabled);
+                if (enabled && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) launch('unbox');
+              }} />}
           </div>
 
-          {speedCube?.maglev && <MaglevControls controls={speedCube}
-            holdPartial={settings.holdPartialTurn} onHoldChange={enabled => set('holdPartialTurn', enabled)}
-            pointerTurns={settings.pointerTurns !== false} onEnableTurns={() => set('pointerTurns', true)}
-          />}
+          {caps.hasModelChoice && onRendererChange && (renderer !== 'speed' || speedCube) && (
+            <details className="sim-ges" open>
+              <MoreToggle as="summary">{t('魔方调校', 'Puzzle tuning')}</MoreToggle>
+              <ModelPicker puzzle={puzzleKind} active={open} stock={speedCube?.stock} finish={speedCube?.finish}
+                choose={(model, edition, target) => {
+                  onRendererChange('group', model, edition);
+                  if (target && settings.autoUnbox && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                    launch('unbox', target);
+                  } else setExperience(null);
+                }} />
+              {showroom && <ShowroomActions onOpen={launch} />}
+              {showroom && experience?.kit === kitKey && experience &&
+                <Showroom key={kitKey} stock={showroom} initial={experience.view} onClose={() => setExperience(null)}
+                  sound={settings.turnSound} onSound={enabled => set('turnSound', enabled)} />}
+              {speedCube?.maglev ? <MaglevControls controls={speedCube}
+                holdPartial={settings.holdPartialTurn} onHoldChange={enabled => set('holdPartialTurn', enabled)}
+                pointerTurns={settings.pointerTurns !== false} onEnableTurns={() => set('pointerTurns', true)}
+              /> : speedCube?.stock && <FactoryControls controls={speedCube}
+                holdPartial={caps.supports.holdPartialTurn ? settings.holdPartialTurn : undefined} onHoldChange={enabled => set('holdPartialTurn', enabled)}
+                pointerTurns={settings.pointerTurns !== false} onEnableTurns={() => set('pointerTurns', true)}
+              />}
+            </details>
+          )}
+          {untunedOrder && !exploded && settings.pointerTurns !== false && <>
+            <Toggle label={t('半转停', 'Hold partial turn')} value={settings.holdPartialTurn}
+              onChange={v => set('holdPartialTurn', v)} />
+            {settings.holdPartialTurn && <PartialTurnHint response={defaultTurnResponse(90, untunedOrder)}
+              inner={untunedOrder > 2 ? defaultTurnResponse(90, untunedOrder, true) : undefined} />}
+          </>}
           <div className="sim-view-settings" data-speed-cube={speedCube ? true : undefined}>
           <div className="sim-puzzle-sliders">
-            {speedCube && speedCube.part !== 'core' && <Slider label={t('拆解程度', 'Spread')} value={speedCube.spread}
+            {speedCube && canSpreadPart(speedCube.factory, speedCube.part, speedCube.bare) && <Slider label={t('拆解程度', 'Spread')} value={speedCube.spread}
               onChange={speedCube.onSpreadChange} unit={UNIT_SPREAD}
               title={t('拆开查看内部结构', 'Separate the pieces to inspect the mechanism')} />}
             {caps.supports.sensitivity && (<Slider label={t('灵敏度', 'Sensitivity')} value={settings.sensitivity} onChange={(v) => set('sensitivity', v)} disabled={!caps.supports.sensitivity} unit={UNIT_SENS}
@@ -608,13 +640,13 @@ export default function SimAppearancePanel({
           {speedCube && puzzleKind === 'clock' && !exploded && settings.pointerTurns !== false && (
             <small>{t('点按针脚，拖动四角拨轮。', 'Tap a pin and drag a corner wheel.')}</small>
           )}
-          {exploded && <div className="sim-spread-tools">
-            <small role="status">{speedCube?.part
+          {speedCube && <div className="sim-spread-tools">
+            {exploded && <small role="status">{speedCube.part
               ? t('拖动可旋转零件。', 'Drag to rotate the part.')
               : puzzleKind === 'clock'
               ? t('拖动可转动视角，播放公式可查看齿轮联动。', 'Drag to orbit. Play an algorithm to see the gears move.')
               : t('拆解时拖动只转视角，仍可用键盘和公式转动魔方。', 'Drag to orbit. Use the keyboard or play an algorithm to turn the cube.')}
-            </small>
+            </small>}
             <button type="button" onClick={fitMechanism}>{t('完整显示', 'Fit to view')}</button>
           </div>}
           <div className="sim-puzzle-toggles">
@@ -654,9 +686,22 @@ export default function SimAppearancePanel({
                   ? t('三阶逻辑面的辅助方位提示', 'Auxiliary labels for the logical 3×3 faces') : undefined)}
             />)}
 
-            {/* 顶面 U 中心 logo:无 / 网站 / GAN / 自定义上传。仅 NxN 奇数阶有正中心块时实际显示
-                (偶数阶 / 非 NxN 引擎里 setLogo 自动隐藏)。选「自定义」开文件选择器。 */}
-            {caps.supports.logo && !speedCube?.part && (<div className="sim-logo-setting">
+            {/* 原厂印记可在任意块上。自定义贴图仍使用正中心块。 */}
+            {plainCaps && !speedCube?.part && <div className="sim-toggle">
+              <span>logo</span>
+              <span>{t('此项目使用无标魔方', 'This event requires a logo-free puzzle')}</span>
+            </div>}
+            {!plainCaps && !caps.supports.logo && factoryMark && !speedCube?.part && <div className="sim-logo-setting">
+              <div className="sim-toggle">
+                <span>logo</span>
+                <SimMenuSelect ariaLabel="logo" items={[
+                  { value: 'none', label: t('无', 'None') },
+                  { value: 'factory', label: t('跟随型号', 'Match model') },
+                ]} value={settings.logo === 'factory' ? 'factory' : 'none'}
+                  onChange={v => set('logo', v)}/>
+              </div>
+            </div>}
+            {!plainCaps && caps.supports.logo && !speedCube?.part && (<div className="sim-logo-setting">
               <div className="sim-toggle">
                 <span>logo</span>
                 <SimMenuSelect
@@ -665,9 +710,11 @@ export default function SimAppearancePanel({
                     { value: 'none', label: t('无', 'None') },
                     { value: 'site', label: t('魔方根', 'CubeRoot') },
                     { value: 'gan', label: 'GAN' },
+                    ...(factoryMark ? [{ value: 'factory' as const, label: t('跟随型号', 'Match model') }] : []),
                     { value: 'custom', label: canUseCustomLogo ? t('自定义', 'Custom') : t('自定义（会员）', 'Custom (members)') },
                   ]}
-                  value={settings.logo === 'custom' && !canUseCustomLogo ? 'none' : settings.logo}
+                  value={(settings.logo === 'custom' && !canUseCustomLogo) || (settings.logo === 'factory' && !factoryMark)
+                    ? 'none' : settings.logo}
                   disabled={logoBusy}
                   onChange={v => {
                     setLogoError('');
@@ -784,7 +831,8 @@ export default function SimAppearancePanel({
           <details className="sim-puzzle-debug">
             <MoreToggle as="summary">{t('结构与调试', 'Structure & diagnostics')}</MoreToggle>
             <div className="sim-puzzle-debug-toggles">
-              {caps.supports.holdPartialTurn && !speedCube?.maglev && (<Toggle label={t('半转停', 'Hold partial turn')} value={settings.holdPartialTurn} onChange={(v) => set('holdPartialTurn', v)} disabled={!caps.supports.holdPartialTurn} title={hint(caps.supports.holdPartialTurn)} />)}
+              {caps.supports.holdPartialTurn && !untunedOrder && !speedCube?.maglev && !speedCube?.stock &&
+                <Toggle label={t('半转停', 'Hold partial turn')} value={settings.holdPartialTurn} onChange={v => set('holdPartialTurn', v)} />}
               {caps.supports.structureColor && (<Toggle label={t('结构着色', 'Structure colors')} value={settings.debugStructureColor} onChange={(v) => set('debugStructureColor', v)} disabled={!caps.supports.structureColor} title={hint(caps.supports.structureColor)} />)}
               {/* SMPL-X 全身:藏拼图与手,只看原版 SMPL-X neutral T-pose 人体(手/臂比例上游真值)。
                   资产逐机转换(convert-mano.py),缺失时开了也无效果 —— 不灰,调试自担。

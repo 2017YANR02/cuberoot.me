@@ -259,7 +259,9 @@ function Preview({ actionSlot, hands, startPose, method, playRequest, order, ent
   </div>;
 }
 
-export default function FingerNotationGuide({ order, onOpen, selectedPush, ...stageProps }: StageProps & { order: AtlasOrder; onOpen: () => void; selectedPush?: string }) {
+export default function FingerNotationGuide({ ready, order, onOpen, selectedPush, ...stageProps }: StageProps & {
+  ready: boolean; order: AtlasOrder; onOpen: () => void; selectedPush?: string;
+}) {
   const t = useT();
   const id = useId();
   const [actionSlot, setActionSlot] = useState<HTMLDivElement | null>(null);
@@ -361,7 +363,7 @@ export default function FingerNotationGuide({ order, onOpen, selectedPush, ...st
     cells: columns.map(({ items }) => items.filter(c => !group || group.bases.includes(c.move.replace(/p$/, '').replace(/2'?$|'$/, '')))),
   })).filter(row => row.cells.some(cell => cell.length));
   return <div className="skewb-guide finger-guide">
-    <MoreToggle className="skewb-guide-toggle" expanded={open} aria-controls={id} onToggle={() => {
+    <MoreToggle className="skewb-guide-toggle" disabled={!ready} expanded={open} aria-controls={id} onToggle={() => {
       stop();
       if (!open) {
         if (!hands) setHands(new HandsRig());

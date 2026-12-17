@@ -15,15 +15,24 @@
  */
 import * as THREE from 'three';
 import { HALF_MID, LAYER_HEIGHT, W, WEDGE_HALF_CHORD } from './sq1Geometry';
-import { applySq1Move, moveToString, snapValidLayerTurn, type Sq1Move } from './sq1State';
+import { applySq1Move, isSlashValid, moveToString, snapValidLayerTurn, type Sq1Move } from './sq1State';
 import type Sq1Cube from './Sq1Cube';
-import tweener from '../tweener';
+import tweener, { type Tween } from '../tweener';
 import { tweenDuration } from '../tweenTiming';
-import { applyAnimFrame, type PieceAnim } from '../pieceAnim';
+import { speedTurnResponse, type TurnResponse } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
+import { applyHandTurn, applyAnimFrame, type PieceAnim } from '../pieceAnim';
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const TOP_Y = HALF_MID + LAYER_HEIGHT;
 const BOT_Y = -HALF_MID - LAYER_HEIGHT;
+
+// The plain renderer eases its cap directly, outside the magnetic twister.
+// Finish only this board's cap before an equator tap captures its pivots.
+const capTweens = new WeakMap<Sq1Cube, Tween>();
+export function finishSq1Cap(cube: Sq1Cube): void {
+  const tween = capTweens.get(cube);
+  if (tween) tweener.finish(tween);
+}
 
 function finiteVector3(v: THREE.Vector3): boolean {
   return Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
@@ -39,12 +48,17 @@ export interface Sq1TurnDrag {
   kind: 'turn';
   layer: 'top' | 'bot';
   startAngle: number;
+  /** Continuous polar displacement before applying the sensitivity setting. */
+  lastAngle?: number;
   /** x2/z2 invert the local layer and its positive axis. */
   flipped?: boolean;
   starts: { pivot: THREE.Object3D; quat: THREE.Quaternion; pos: THREE.Vector3 }[];
   /** Hit point lay east of the slice chord (即 slice 那侧)。SimPage 用这个 +
    *  threshold-cross 时 dx/dy 主分量来决定是否把 turn-drag 升级成 slash。 */
   startEastHalf: boolean;
+  shown?: number;
+  captured?: boolean;
+  onMotion?: Sq1Cube['twister']['onMotion'];
 }
 
 /** Mid-slab hit. Carries no state — SimPage fires a one-shot slice animation
@@ -94,6 +108,7 @@ export function sq1DragStart(
 ): Sq1DragStart | null {
   if (!finiteScreenInput(screenX, screenY, width, height)) return null;
   _ndc.set((screenX / width) * 2 - 1, -(screenY / height) * 2 + 1);
+  scene.updateMatrixWorld(true);
   _raycaster.setFromCamera(_ndc, camera);
   const hits = _raycaster.intersectObject(cube, true);
   if (hits.length === 0) return null;
@@ -145,8 +160,8 @@ export function sq1DragStart(
   return { kind: 'turn', layer, flipped, startAngle: Math.atan2(refZ, refX), starts, startEastHalf };
 }
 
-/** Re-raycast onto the same plane and return the Δθ since start (radians,
- *  unwrapped to (-π, π]). Null if the ray misses (rare — only when scene
+/** Re-raycast onto the same plane and return the continuous angle since
+ *  the grab, in radians. Null if the ray misses (rare — only when scene
  *  is rotated past vertical so the plane is behind / parallel). */
 export function sq1DragDelta(
   start: Sq1TurnDrag,
@@ -168,7 +183,11 @@ export function sq1DragDelta(
   // R_y(+θ) decreases cube-local atan2 by θ, while the finger's atan2 increases
   // by Δfinger. So apply -Δfinger around +Y to keep sticker under finger. Both
   // layers; apply + commit consume this value so the chain stays consistent.
-  return -d;
+  // Unwrap before scaling. Multiplying a 2π discontinuity by a noninteger
+  // sensitivity otherwise jumps to an unrelated slot at the antipode.
+  const angle = -d + (start.lastAngle == null ? 0 : tau * Math.round((start.lastAngle + d) / tau));
+  start.lastAngle = angle;
+  return angle;
 }
 
 /** Apply live rotation to all tracked pivots: quat = q(Δ) · startQuat,
@@ -182,9 +201,37 @@ export function sq1DragApply(start: Sq1TurnDrag, delta: number): void {
   }
 }
 
+const unit = Math.PI / 6;
+const tau = Math.PI * 2;
+const signedUnits = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle)) / unit;
+
+/** A corner straddling the slice is not a detent. Test only the nearest
+ * candidate while dragging. The release path still searches all legal ones. */
+export function sq1Track(cube: Sq1Cube, start: Sq1TurnDrag, raw: number, exact: boolean) {
+  const response = speedTurnResponse(cube);
+  start.captured = false;
+  start.shown = raw;
+  if (response && !exact && Number.isFinite(raw)) {
+    const pole = Math.round(raw / unit);
+    const count = Math.round(signedUnits(pole * unit));
+    const top = start.layer === 'top';
+    const next = applySq1Move(cube.state, { kind: 'turn', top: top ? -count : 0, bot: top ? 0 : count });
+    if (isSlashValid(next)) {
+      // Follow the raw angle outside the valid detent. Adjacent nominal
+      // slots may be blocked by a corner. A slash-only Volt has no U/D pull.
+      start.shown = response.drag(raw, 0, true);
+      start.captured = response.capture(raw) !== undefined;
+    }
+  }
+  sq1DragApply(start, start.shown);
+  start.onMotion = cube.twister.onMotion;
+  start.onMotion?.(start.shown, undefined, unit);
+}
+
 /** Snap the dragged pivots back to their pre-drag pose (cancel a frozen partial
  *  turn — debug "hold partial" mode). No state change; state was never committed. */
 export function sq1DragSnapBack(start: Sq1TurnDrag): void {
+  endSquareMotion(start);
   for (const s of start.starts) {
     s.pivot.quaternion.copy(s.quat);
     s.pivot.position.copy(s.pos);
@@ -213,13 +260,36 @@ export function sq1DragCommit(
   }
   // Raw drag in 30°-units, sign = drag direction (R_y(+delta) is applied).
   // Map to the layer's state-U: top R_y(δ) ↔ move.top = -δ/(π/6); bot ↔ +δ/(π/6).
-  const rawUnits = delta / (Math.PI / 6);
+  const response = speedTurnResponse(cube);
+  const rawUnits = signedUnits(delta);
   const targetU = start.layer === 'top' ? -rawUnits : rawUnits;
   const validU = snapValidLayerTurn(cube.state, start.layer, targetU);
   // visualUnits is what gets rotated around +Y in pivot space (matches the
   // direction the user's finger went). Inverse of the layer→state mapping.
   const visualUnits = start.layer === 'top' ? -validU : validU;
   const snapAngle = visualUnits * (Math.PI / 6);
+  const move: Sq1Move = start.layer === 'top'
+    ? { kind: 'turn', top: validU, bot: 0 }
+    : { kind: 'turn', top: 0, bot: validU };
+  const finish = () => {
+    if (!validU) {
+      sq1DragSnapBack(start);
+      cube.dirty = true;
+      return;
+    }
+    cube.state = applySq1Move(cube.state, move);
+    cube.history.record(moveToString(move));
+    cube.dirty = true;
+    for (const cb of cube.callbacks) cb();
+  };
+  if (response) {
+    const target = snapAngle + tau * Math.round((delta - snapAngle) / tau);
+    if (!cube.twister.seat(start.shown ?? delta, target, response, angle => sq1DragApply(start, angle), finish)) {
+      sq1DragSnapBack(start);
+      return null;
+    }
+    return validU ? move : null;
+  }
   const qSnap = new THREE.Quaternion().setFromAxisAngle(Y_AXIS, start.flipped ? -snapAngle : snapAngle);
   // Capture current pivot state (drag rotation already applied).
   const curQuats = start.starts.map((s) => s.pivot.quaternion.clone());
@@ -229,40 +299,23 @@ export function sq1DragCommit(
   const endPoss = start.starts.map((s) => s.pos.clone().applyQuaternion(qSnap));
 
   const frames = Math.max(2, Math.round(tweenDuration(Math.max(0.5, Math.abs(visualUnits) / 3))));
-  tweener.tween(0, 1, frames, (v) => {
+  const capTween = tweener.tween(0, 1, frames, (v) => {
     for (let i = 0; i < start.starts.length; i++) {
       start.starts[i].pivot.quaternion.slerpQuaternions(curQuats[i], endQuats[i], v);
       start.starts[i].pivot.position.lerpVectors(curPoss[i], endPoss[i], v);
     }
     cube.dirty = true;
+    if (v >= 1) capTweens.delete(cube);
     return v >= 1;
   });
+  capTweens.set(cube, capTween);
 
-  if (validU === 0) return null;
-  const move: Sq1Move = start.layer === 'top'
-    ? { kind: 'turn', top: validU, bot: 0 }
-    : { kind: 'turn', top: 0, bot: validU };
-  cube.state = applySq1Move(cube.state, move);
-  cube.history.record(moveToString(move));
-  cube.dirty = true;
-  for (const cb of cube.callbacks) cb();
+  if (!validU) return null;
+  finish();
   return move;
 }
 
-// ─── live slice drag (debug "hold partial turn") ──────────────────────────────
-//
-// Unlike a layer turn (a continuous Y-rotation), the slice is a 180° flip of the
-// east half. To freeze it mid-flip (inspect the internal vertical cut, e.g. for
-// raw-core dev) we drive the same `beginMove({kind:'slice'})` anim plan directly
-// off the finger instead of running it as a one-shot tween: vertical drag maps to
-// flip progress v∈[0,1] via `applyAnimFrame`. Only used when holdPartialTurn is
-// on; normal mode keeps the snappy one-shot slice. State is never committed — the
-// frozen pivots are restored by sq1SliceLiveSnapBack on release/clear.
-
-/** px of vertical finger travel for a full 180° flip. Fixed (not sensitivity-
- *  scaled): this is a debug inspect gesture, so predictable travel beats coupling
- *  to the turn slider — and the turn slider scales an *angle*, not pixels. ~240px
- *  ≈ a third of the canvas → a half-drag (~120px) lands near 90° (cut fully open). */
+// The slash uses a separate half-turn track and a separate magnet path.
 const SLICE_FLIP_PX = 240;
 
 export interface Sq1SliceLive {
@@ -272,21 +325,62 @@ export interface Sq1SliceLive {
   downY: number;
   /** +1 = drag down, -1 = drag up; baked into the anim arc + the v sign. */
   dir: 1 | -1;
+  response?: TurnResponse;
+  onMotion?: Sq1Cube['twister']['onMotion'];
+  raw?: number;
+  shown?: number;
 }
 
 /** Capture the flip anim plan for the current state; v starts at 0. */
 export function sq1SliceLiveStart(cube: Sq1Cube, dir: 1 | -1, downY: number): Sq1SliceLive {
-  return { kind: 'sliceLive', anims: cube.beginMove({ kind: 'slice' }, dir), downY, dir };
+  return { kind: 'sliceLive', anims: cube.beginMove({ kind: 'slice' }, dir), downY, dir, response: speedTurnResponse(cube, 'slice'), onMotion: cube.twister.onMotion };
 }
 
 /** Map vertical finger travel → flip progress and apply it live. */
-export function sq1SliceLiveApply(live: Sq1SliceLive, localY: number): void {
-  const v = (localY - live.downY) * live.dir / SLICE_FLIP_PX;
-  applyAnimFrame(live.anims, v);
+export function sq1SliceLiveApply(live: Sq1SliceLive, localY: number, exact = false): void {
+  let v = (localY - live.downY) * live.dir / SLICE_FLIP_PX;
+  if (!Number.isFinite(v)) return;
+  if (v < 0) {
+    // The two half-turns share the same end pose. Reverse only the arc,
+    // leaving its original pivots and the slash token intact.
+    live.dir = live.dir === 1 ? -1 : 1;
+    for (const anim of live.anims) anim.angle = -anim.angle;
+    live.onMotion?.(0, undefined, Math.PI);
+    v = -v;
+  }
+  if (!live.response) return applyAnimFrame(live.anims, v);
+  live.raw = Math.min(1.22, v) * Math.PI;
+  live.shown = exact ? live.raw : live.response.drag(live.raw);
+  applyHandTurn(live.anims, live.shown / Math.PI);
+  live.onMotion?.(live.shown, undefined, Math.PI);
+}
+
+export function sq1SliceRelease(cube: Sq1Cube, live: Sq1SliceLive) {
+  const { response, raw = 0, shown = 0, anims } = live;
+  if (!response || !isSlashValid(cube.state)) {
+    sq1SliceLiveSnapBack(live);
+    return false;
+  }
+  const commit = response.release(raw, 0) === Math.PI;
+  const started = cube.twister.seat(shown, commit ? Math.PI : 0, response,
+    angle => applyHandTurn(anims, angle / Math.PI), () => {
+      if (commit) cube.finishMove(anims, { kind: 'slice' });
+      else sq1SliceLiveSnapBack(live);
+    });
+  if (!started) sq1SliceLiveSnapBack(live);
+  return started && commit;
 }
 
 /** Cancel a frozen partial slice: snap the flipped pivots back to v=0 (no state
  *  change; state was never committed). */
 export function sq1SliceLiveSnapBack(live: Sq1SliceLive): void {
+  endSquareMotion(live);
   applyAnimFrame(live.anims, 0);
+}
+
+/** A frozen or cancelled turn must not carry its travelled distance into
+ * the next stroke. Releasing the same frozen pivots later is silent. */
+export function endSquareMotion(drag: Sq1TurnDrag | Sq1SliceLive) {
+  drag.onMotion?.(0, undefined, undefined, true);
+  drag.onMotion = undefined;
 }

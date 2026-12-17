@@ -67,6 +67,16 @@ export interface FtoLivePlan {
   tangentY: number;
 }
 
+function sliceMove(face: number, dir: 1 | -1): FtoLayerMove {
+  const token = FACE_TOKEN[face] + 's' + (dir === 1 ? "'" : '');
+  return { kind: 'layer', layer: 'slice', face, dir, token };
+}
+
+export function reverseFtoDrag(move: FtoLivePlan['move']): FtoLivePlan['move'] {
+  const dir = move.dir === 1 ? -1 : 1;
+  return 'kind' in move ? sliceMove(move.face, dir) : { face: move.face, dir };
+}
+
 /** Resolve the swipe in the touched face plane, so perspective does not distort edge selection. */
 export function ftoResolveLive(
   cube: FtoCube,
@@ -107,8 +117,7 @@ export function ftoResolveLive(
   } else if (hit.capFaces.includes(best.back)) {
     move = { face: best.back, dir: dir === 1 ? -1 : 1 };
   } else {
-    const token = FACE_TOKEN[best.face] + 's' + (dir === 1 ? "'" : '');
-    move = { kind: 'layer', layer: 'slice', face: best.face, dir, token };
+    move = sliceMove(best.face, dir);
   }
   return {
     move,

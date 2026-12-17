@@ -29,7 +29,7 @@ import { applyDebugStructureColors, applyEngineBodyOverlay } from './engine/debu
 import { applyCoreOpacity } from './engine/coreOpacity';
 import { applyStickerThickness } from './engine/stickerThickness';
 import { applyHintFacelets } from './engine/hintFacelets';
-import { loadLogoTexture, SITE_LOGO_SRC, GAN_LOGO_SRC } from './engine/nxn/logo';
+import { capMark, loadLogoTexture, SITE_LOGO_SRC, GAN_LOGO_SRC } from './engine/nxn/logo';
 import {
   countPictureFaces,
   emptyPictureFaces,
@@ -68,6 +68,8 @@ export interface SimSettings {
    *  仅影响连续「播放」;单步前进/后退/光标定位本就瞬切。 */
   animatePlayback: boolean;
   turnSound: boolean;
+  /** Play the unboxing when the user picks a supported model or edition. */
+  autoUnbox?: boolean;
   /** 鼠标 / 手势能否拧动魔方:true=默认(点贴纸转层、拖贴纸转层);false=只看不动,
    *  指针落在拼图上也只转视角,不产生任何 move。缩放 / 平移 / 视角旋转 / 键盘 / 播放
    *  一律不受影响(锁的是"手拧",不是整个画面)。三条手势路径都接:NxN controller、
@@ -149,10 +151,11 @@ export interface SimSettings {
   /** 顶面 U 中心 logo:
    *  - 'none'   = 无(默认)
    *  - 'site'   = 本站 logo(public/favicon.svg)
+   *  - 'factory' = 按拟真三阶型号显示中心盖标志
    *  - 'gan'    = GAN 蓝色标志
    *  - 'custom' = 用户上传(见 customLogo)
    *  仅 NxN 奇数阶有正中心块时显示;偶数阶 / 非 NxN 无中心 → 不显示。 */
-  logo: 'none' | 'site' | 'gan' | 'custom';
+  logo: 'none' | 'site' | 'gan' | 'factory' | 'custom';
   /** logo='custom' 时用户上传图的 data URL(已降采样压缩,空串=未上传)。 */
   customLogo: string;
   /** NxN 图案魔方总开关。图片按 HOME 面切成贴纸碎片,转层后随物理块移动。 */
@@ -227,6 +230,7 @@ export const DEFAULT_SETTINGS: SimSettings = {
   animateScramble: false,
   animatePlayback: true,
   turnSound: false,
+  autoUnbox: false,
   pointerTurns: true,
   faceLabels: true,
   boardBg: 'auto',
@@ -248,7 +252,7 @@ export const DEFAULT_SETTINGS: SimSettings = {
   coreStyle: 'normal',
   mirrorColorMode: 'single',
   mirrorColor: MIRROR_DEFAULT_COLOR,
-  logo: 'none',
+  logo: 'factory',
   customLogo: '',
   pictureCube: false,
   roomTheme: 'off',
@@ -343,13 +347,14 @@ export function loadSettings(): SimSettings {
     if (typeof merged.debugIsolateIndex !== 'number' || !Number.isInteger(merged.debugIsolateIndex)) merged.debugIsolateIndex = -1;
     // 原核 / logo: 旧版本无此键 → spread 已给默认值;非法值兜回默认。
     if (merged.coreStyle !== 'raw' && merged.coreStyle !== 'normal') merged.coreStyle = 'normal';
-    if (merged.logo !== 'site' && merged.logo !== 'gan' && merged.logo !== 'custom' && merged.logo !== 'none') merged.logo = 'none';
+    if (merged.logo !== 'site' && merged.logo !== 'gan' && merged.logo !== 'factory' && merged.logo !== 'custom' && merged.logo !== 'none') merged.logo = 'none';
     if (typeof merged.customLogo !== 'string') merged.customLogo = '';
     if (typeof merged.pictureCube !== 'boolean') merged.pictureCube = false;
     merged.roomTheme = normalizeRoomTheme(merged.roomTheme);
     if (merged.roomTheme !== 'off') merged.pictureCube = false;
     if (typeof merged.pictureBaseColors !== 'boolean') merged.pictureBaseColors = false;
     merged.turnSound = parsed.turnSound === true;
+    merged.autoUnbox = parsed.autoUnbox === true;
     if (typeof merged.pointerTurns !== 'boolean') merged.pointerTurns = true;
     if (typeof merged.hands !== 'boolean') merged.hands = false;
     for (const key of ['bodyAvatarX', 'bodyAvatarY', 'bodyAvatarZoom'] as const) {
@@ -433,7 +438,11 @@ export function cuberLightingActive(puzzle: string | number, coreStyle: SimSetti
   return typeof puzzle === 'number' && puzzle < __PERF_FLAGS.superOrderThreshold && coreStyle === 'normal';
 }
 
-type RenderSettings = SimSettings & { speedCube?: boolean; exploded?: boolean };
+type RenderSettings = SimSettings & {
+  speedCube?: boolean;
+  exploded?: boolean;
+  capMark?: ReturnType<typeof capMark>;
+};
 
 export function applySettings(world: World, s: RenderSettings, prev?: RenderSettings): void {
   const supports = resolveCaps(world.puzzleKind, s.speedCube ? 'speed' : 'engine', s.exploded).supports;
@@ -576,9 +585,9 @@ export function applySettings(world: World, s: RenderSettings, prev?: RenderSett
       );
     }
     const logoSrc = s.logo === 'site' ? SITE_LOGO_SRC : s.logo === 'gan' ? GAN_LOGO_SRC
-      : s.logo === 'custom' ? s.customLogo : '';
+      : s.logo === 'factory' && !s.speedCube ? s.capMark?.src : s.logo === 'custom' ? s.customLogo : '';
     cube.setLogo(supports.logo && !pictureActive && !roomsActive && logoSrc
-      ? loadLogoTexture(logoSrc, () => { world.dirty = true; }) : null);
+      ? loadLogoTexture(logoSrc, () => { world.dirty = true; }) : null, s.logo === 'factory' ? s.capMark?.tint : undefined);
   } else {
     if (world.cube instanceof GhostCube) {
       world.cube.setFaceColors(s.ghostFaceColors ?? GHOST_DEFAULT_FACE_COLORS);

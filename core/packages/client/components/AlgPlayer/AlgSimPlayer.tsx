@@ -355,7 +355,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       const towardCamera = new Vector3();
       const eye = camera.getWorldPosition(new Vector3());
       let bestFacing = 0.02;
-      let anchor: { x: number; y: number; sticker: string } | null = null;
+      let anchor: { x: number; y: number; sticker: string; facing: number } | null = null;
       const canvas = mount.renderer.domElement.getBoundingClientRect();
       for (const slot of renderer.stickerSlots) {
         const sticker = engineHomeSid(slot.cubeletInitial, slot.face, puzzleKind);
@@ -369,7 +369,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
         point.project(camera);
         if (Math.abs(point.x) > 1 || Math.abs(point.y) > 1 || Math.abs(point.z) > 1) continue;
         bestFacing = facing;
-        anchor = { x: canvas.left + (point.x + 1) * canvas.width / 2, y: canvas.top + (1 - point.y) * canvas.height / 2, sticker };
+        anchor = { x: canvas.left + (point.x + 1) * canvas.width / 2, y: canvas.top + (1 - point.y) * canvas.height / 2, sticker, facing };
       }
       return anchor;
     },

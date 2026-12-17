@@ -57,11 +57,12 @@ export default class Toucher {
 
   touch = (event: TouchEvent): boolean => {
     const first = event.changedTouches[0];
+    if (!first) return false;
     if (event.type === "touchstart") {
       this.target = event.target;
       if (this.last) {
         const action = new TouchAction(
-          "touchend",
+          "touchcancel",
           this.last.clientX - this.dom.getBoundingClientRect().left,
           this.last.clientY - this.dom.getBoundingClientRect().top
         );
@@ -77,11 +78,13 @@ export default class Toucher {
     const action = new TouchAction(
       event.type,
       first.clientX - this.dom.getBoundingClientRect().left,
-      first.clientY - this.dom.getBoundingClientRect().top
+      first.clientY - this.dom.getBoundingClientRect().top,
+      event.shiftKey,
     );
     this.callback(action);
     if (event.cancelable) event.preventDefault();
     if (event.type === "touchend" || event.type === "touchcancel") {
+      this.last = null;
       this.target = null;
     }
     return true;
