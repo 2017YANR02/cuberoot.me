@@ -8,8 +8,7 @@ extern "C" {
 }
 mod screen_awake;
 mod secure_storage;
-#[cfg(target_os = "windows")]
-mod windows_credentials;
+
 use tauri::{Emitter, Manager};
 
 mod ble_notifications;

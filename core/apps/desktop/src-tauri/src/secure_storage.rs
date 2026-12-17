@@ -1,6 +1,9 @@
 use super::SERVICE;
-#[cfg(target_os = "windows")]
-use super::windows_credentials;
+// Also compile the WinCred adapter in host tests so module moves fail on macOS too.
+#[cfg(any(target_os = "windows", test))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[path = "windows_credentials.rs"]
+mod windows_credentials;
 use keyring::Entry;
 #[cfg(not(target_os = "windows"))]
 use keyring::Error as KeyringError;
