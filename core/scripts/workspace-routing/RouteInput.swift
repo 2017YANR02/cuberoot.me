@@ -40,7 +40,10 @@ struct RouteHardware {
         RoutingSlot.allCases.filter { devices.values.contains($0) || (!internalIDs.isEmpty && ($0 == .bookPad || $0 == .bookKeys)) }
     }
     init() {
-        for kind in ["IOHIDEventService", "IOHIDDevice"] {
+        // macOS delivers touch motion with the multitouch child's registry
+        // ID, distinct from its parent event service. Match the actual
+        // sender on each refresh, including after sleep or reconnection.
+        for kind in ["IOHIDEventService", "IOHIDDevice", "AppleMultitouchDevice"] {
             var iterator: io_iterator_t = 0
             guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(kind), &iterator) == KERN_SUCCESS else { continue }
             defer { IOObjectRelease(iterator) }
@@ -52,7 +55,10 @@ struct RouteHardware {
                 guard IORegistryEntryGetRegistryEntryID(entry, &id) == KERN_SUCCESS,
                       let name = IORegistryEntryCreateCFProperty(entry, "Product" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String else { continue }
                 let vendor = IORegistryEntryCreateCFProperty(entry, "VendorID" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Int
-                if name == "Apple Internal Keyboard / Trackpad" { internalIDs.insert(id) }
+                if name == "Apple Internal Keyboard / Trackpad" {
+                    if kind == "AppleMultitouchDevice" {devices[id] = .bookPad}
+                    else {internalIDs.insert(id)}
+                }
                 if name == "MX Master 4", vendor == 0x46D { devices[id] = .mxMouse }
                 guard vendor == 0x4C || vendor == 0x5AC else { continue }
                 if name.contains("Magic Keyboard") { devices[id] = .magicKeys }
@@ -80,8 +86,27 @@ struct RouteHardware {
     }
 }
 
+// Private per-event tag shared with desktop-bridge/pointer.m. Untagged
+// input retains the ordinary desktop behaviour, including the escape key.
+enum PointerScope {
+    static let tag:Int64 = 0x4352505400
+    static func marker(_ screens: Set<DesktopComputer>) -> Int64 {
+        tag | (screens.contains(.windows) ? 1 : 0) | (screens.contains(.mini) ? 2 : 0)
+    }
+    static func allowsMini(_ event: NSEvent) -> Bool {
+        guard let value=event.cgEvent?.getIntegerValueField(.eventSourceUserData) else {return true}
+        return value & ~3 != tag || value & 2 != 0
+    }
+    static func roamsToMini(_ event: NSEvent) -> Bool {
+        guard let value=event.cgEvent?.getIntegerValueField(.eventSourceUserData) else {return false}
+        return value & ~3 == tag && value & 2 != 0
+    }
+}
+
 final class RouteInputSource {
     var hardware = RouteHardware()
+    var clicked: ((RoutingSlot,CGPoint) -> Void)?
+    private var bookClickedWindows = false
     var send: ((RoutingSlot, String) -> Void)?
     var release: (() -> Void)?
     private var tap: CFMachPort?
@@ -90,7 +115,9 @@ final class RouteInputSource {
     private var held: [RoutingSlot: Set<Int64>] = [:]
     private var buttons: [RoutingSlot: Set<Int64>] = [:]
 
-    func begin(_ slot: RoutingSlot) -> Bool {
+    private var localScreens = [RoutingSlot:Set<DesktopComputer>]()
+    func begin(_ slot: RoutingSlot, screens: Set<DesktopComputer>? = nil) -> Bool {
+        guard !slot.builtIn || screens?.contains(.book) == true else { return false }
         guard AXIsProcessTrusted(), hardware.available.contains(slot) else { return false }
         if tap == nil {
             let events: [CGEventType] = [.keyDown, .keyUp, .flagsChanged, .mouseMoved, .leftMouseDragged, .rightMouseDragged,
@@ -108,11 +135,14 @@ final class RouteInputSource {
             CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
             CGEvent.tapEnable(tap: port, enable: true)
         }
+        localScreens[slot] = screens
         active.insert(slot)
         return true
     }
 
     func end(_ slot: RoutingSlot) {
+        if slot.builtIn { bookClickedWindows=false }
+        localScreens[slot] = nil
         active.remove(slot)
         held[slot] = nil
         buttons[slot] = nil
@@ -134,7 +164,39 @@ final class RouteInputSource {
             return true
         }
         let key = type == .keyDown || type == .keyUp || type == .flagsChanged
-        guard let slot = hardware.slot(event, keyboard: key), active.contains(slot) else { return false }
+        guard let slot = hardware.slot(event, keyboard:key) else {return false}
+        guard active.contains(slot) else {
+            // A different local device must not inherit the active mouse's destinations.
+            if !key, slot.canRoam, localScreens.keys.contains(where: { $0.canRoam }) {
+                event.setIntegerValueField(.eventSourceUserData,value:PointerScope.marker([.book]))
+            }
+            return false
+        }
+        if let screens=localScreens[slot],slot.canRoam,type == .leftMouseDown || type == .rightMouseDown {
+            if slot == .bookPad {
+                bookClickedWindows = screens.contains(.windows) &&
+                    DesktopPointerStatus.current?.ownsKeyboard(at:Date().timeIntervalSince1970) == true
+            }
+            clicked?(slot,event.location)
+        }
+        if slot == .bookKeys {
+            // Never make the built-in keyboard an exclusive remote input.
+            // A missing or stale pointer heartbeat returns it to macOS.
+            guard bookClickedWindows,localScreens[slot]?.contains(.windows) == true,
+                  DesktopPointerStatus.current?.ownsKeyboard(at:Date().timeIntervalSince1970) == true else {
+                bookClickedWindows=false
+                if held[slot]?.isEmpty == false {
+                    held[slot] = nil
+                    send?(slot,"r")
+                }
+                return false
+            }
+        } else if let screens=localScreens[slot] {
+            // Keep the native event. The window under the pointer or the
+            // physical screen boundary is the only consumer of this input.
+            event.setIntegerValueField(.eventSourceUserData,value:PointerScope.marker(screens))
+            return false
+        }
         if IsSecureEventInputEnabled() { bailOut(); return false }
         if key {
             let k = event.getIntegerValueField(.keyboardEventKeycode)
@@ -171,8 +233,13 @@ final class RouteInputSource {
 // Relative motion can cross any of the target's physical or virtual displays.
 // Reuse the viewer's native drag, keyboard mapping, and paired button release.
 final class RouteInputSink {
+    var clicked: ((RoutingSlot,CGPoint) -> Void)?
     private var windows = MiniReceiverEvents()
     private let sink = MiniInputSink(.zero)
+    private let marker:Int64?
+    init(screens:Set<DesktopComputer>? = nil) {
+        marker=screens.map(PointerScope.marker)
+    }
     private var lastPoint: CGPoint?
     private var lastMotion: TimeInterval = 0
     private var held = Set<Int>()
@@ -192,7 +259,7 @@ final class RouteInputSink {
         guard fields.count >= 3, fields.count <= 5 else { return }
         if slot.keyboard {
             if slot == .winKeys {
-                if fields[0] == "k", let message = windows.decode(text) {
+                if fields[0] == "k", let message = windows.decode(text, includeModifiers:true) {
                     flags = message.flags
                     sink.accept(message)
                 }
@@ -238,7 +305,11 @@ final class RouteInputSink {
         lastMotion = now
         input.x = (point.x-area.minX) / max(1,area.width-1)
         input.y = (point.y-area.minY) / max(1,area.height-1)
-        sink.accept(input)
+        // The shared cursor can travel far past the local desktop boundary.
+        // Preserve the real delta even when macOS clamps the local point.
+        let delta = marker != nil && input.action == .move ? CGPoint(x:Int(a),y:Int(b)) : nil
+        if marker != nil && input.action == .down && input.button < 2 { clicked?(slot,point) }
+        sink.accept(input, pointerTag:marker, delta:delta)
     }
 }
 

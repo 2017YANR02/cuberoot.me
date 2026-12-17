@@ -68,9 +68,10 @@ struct DeviceScene: Codable, Identifiable {
     var miniPaused: Bool?
 
     mutating func saveRoutes(_ graph: RoutingGraph) {
-        routes = graph.sessions.values.filter(\.ready).map(\.choice)
+        let transient:RoutingSlot? = graph.followPointer == nil ? nil : .magicKeys
+        routes = graph.sessions.values.filter { $0.ready && $0.choice.slot != transient }.map(\.choice)
         localRoutes = RoutingSlot.allCases.compactMap { slot in
-            guard let source = graph.source(slot), graph[slot] == nil else { return nil }
+            guard let source = graph.source(slot), graph[slot] == nil || slot == transient else { return nil }
             return RouteSelection(slot:slot,source:source,target:source)
         }
         localSpeakers = DesktopComputer.allCases.compactMap { host in
@@ -82,14 +83,19 @@ struct DeviceScene: Codable, Identifiable {
         guard let routes else { return }
         // Only reset devices present in the snapshot and still attached to
         // that same source. Leave newly connected devices alone.
-        for local in localRoutes ?? [] where router.graph.source(local.slot) == local.source &&
+        if router.graph.followPointer != nil {router.followClicks(nil)}
+        for slot in [RoutingSlot.bookPad,.winPad] {
+            let pair=router.graph.scenePair(slot,records:(localRoutes ?? []) + routes)
+            if pair.contains(where:{router.graph.snapshot($0.slot) != $0}) {router.routeGroup(pair)}
+        }
+        for local in localRoutes ?? [] where local.slot.pair == nil && router.graph.source(local.slot) == local.source &&
             router.graph[local.slot] != nil {
             router.route(local)
         }
         for speaker in localSpeakers ?? [] where router.graph[speaker.source]?.standard != speaker.speaker {
             router.route(speaker)
         }
-        for choice in routes where router.graph[choice.slot]?.choice != choice { router.route(choice) }
+        for choice in routes where choice.slot.pair == nil && router.graph[choice.slot]?.choice != choice { router.route(choice) }
     }
 }
 

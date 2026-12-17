@@ -8,14 +8,27 @@
 #include <dlfcn.h>
 
 static CFMachPortRef tap, miniKeys;
-static int side,buttons;
+static int buttons;
+// One physical display can meet one side of the Windows rectangle. The
+// short axis of bounds is clipped to the segment the two screens share.
+typedef struct { CGDirectDisplayID display; int side; CGRect bounds; } Passage;
+static Passage passages[32],current;
+static int passageCount,preferred;
+static const Passage *passageFor(CGDirectDisplayID id){
+    for(int i=0;i<passageCount;i++)if(passages[i].display==id)return &passages[i];
+    return NULL;
+}
 static bool mini;
 static int clickCount=1;
 static const char *names[]={"left","right","top","bottom"};
-static CGRect origin;
+
 static CGPoint pos;
 static bool remote;
 static double pulse,cooldown;
+// Reassert local ownership on the first live heartbeat and after local motion.
+// Never send local coordinates or keep reclaiming an idle Windows desktop.
+static bool localActivity=true;
+static double nextLocal;
 static double now(void){return NSProcessInfo.processInfo.systemUptime;}
 // A separate process owns exactly one hide/show pair. The pointer tap never hides
 // the cursor itself. No focus switch, no input interception in this child.
@@ -85,7 +98,7 @@ static void sendLine(const char *line){
 }
 static void state(void){
     char line[64];
-    snprintf(line,sizeof line,"%s\n",remote?"remote":names[side]);sendLine(line);
+    snprintf(line,sizeof line,"%s\n",remote?"remote":names[passages[preferred].side]);sendLine(line);
 }
 static void move(int v,int h){
     char line[96];
@@ -94,6 +107,8 @@ static void move(int v,int h){
     }else snprintf(line,sizeof line,"m %d %d %d %d %d\n",(int)pos.x,(int)pos.y,buttons,v,h);sendLine(line);
 }
 static CGPoint landingPoint(void){
+    CGRect origin=current.bounds;
+    int side=current.side;
     double x=origin.origin.x+pos.x/1919*(origin.size.width-1);
     double y=origin.origin.y+pos.y/1079*(origin.size.height-1);
     if(side<2)x=side==0?CGRectGetMinX(origin)+18:CGRectGetMaxX(origin)-19;
@@ -104,7 +119,13 @@ static void releasePointer(void){
     if(!remote)return;
     remote=false;
     if(miniKeys)CGEventTapEnable(miniKeys,false);
-    CGWarpMouseCursorPosition(landingPoint());
+    CGPoint target=landingPoint();
+    CGDirectDisplayID id;uint32_t count=0;
+    if(CGGetDisplaysWithPoint(target,1,&id,&count)!=kCGErrorSuccess||!count){
+        CGRect main=CGDisplayBounds(CGMainDisplayID());
+        target=CGPointMake(CGRectGetMidX(main),CGRectGetMidY(main));
+    }
+    CGWarpMouseCursorPosition(target);
     cursorLease(false);
     cooldown=now()+.35;
     buttons=0;
@@ -139,7 +160,10 @@ static CGEventRef miniKey(CGEventTapProxy proxy,CGEventType type,CGEventRef even
 static bool enter(CGPoint p,int dx,int dy){
     CGDirectDisplayID id;uint32_t count;
     if(CGGetDisplaysWithPoint(p,1,&id,&count)!=kCGErrorSuccess || count!=1)return false;
-    CGRect r=CGDisplayBounds(id);
+    const Passage *route=passageFor(id);
+    if(!route)return false;
+    int side=route->side;
+    CGRect r=route->bounds;
     double x=p.x-r.origin.x,y=p.y-r.origin.y,w=r.size.width,h=r.size.height;
     CGPoint outside=p;
     if(side<2){
@@ -159,8 +183,9 @@ static bool enter(CGPoint p,int dx,int dy){
             sendLine("keyboard\n");cooldown=now()+1;return false;
         }
     }
-    origin=r;
+    current=*route;
     pos=CGPointMake(side==0?1908:side==1?11:x*1919/(w-1),side==2?1068:side==3?11:y*1079/(h-1));
+    localActivity=false;
     remote=true;state();move(0,0);
     cursorLease(true);
     return true;
@@ -175,6 +200,16 @@ static CGEventRef handle(CGEventTapProxy proxy,CGEventType t,CGEventRef e,void *
     if(time-pulse>1.15||control()){if(inbound)finishIncoming(NO);leave();return e;}
     int dx=(int)CGEventGetIntegerValueField(e,kCGMouseEventDeltaX);
     int dy=(int)CGEventGetIntegerValueField(e,kCGMouseEventDeltaY);
+    // Even Mac-only motion must retire a cursor woken by physical PC input.
+    if(!mini&&!remote&&!inbound&&t==kCGEventMouseMoved&&(dx||dy))localActivity=true;
+    // A Mac-only pointer must never inject into a Windows session opened
+    // by another device. Finish a held gesture before changing ownership.
+    int64_t scope=CGEventGetIntegerValueField(e,kCGEventSourceUserData);
+    bool excluded=(scope&~3LL)==0x4352505400LL && !(scope&(mini?2:1));
+    if(excluded&&!buttons&&!inbound&&!outbound){
+        if(remote){leave();return NULL;}
+        return e;
+    }
     if(inbound){
         if(t==kCGEventLeftMouseUp){
             if(remote)finishIncoming(NO);
@@ -230,7 +265,17 @@ static CGEventRef handle(CGEventTapProxy proxy,CGEventType t,CGEventRef e,void *
     }
     default:{
         double x=pos.x+dx,y=pos.y+dy;
-        BOOL crossing=side==0?x>=1920:side==1?x<0:side==2?y>=1080:y<0;
+        // A different exit can lead to a different screen than the entry.
+        // At a corner keep the entry edge if both would match.
+        int exitSide=-1;
+        for(int i=0;i<passageCount;i++){
+            int edge=passages[i].side;
+            if(!(edge==0?x>=1920:edge==1?x<0:edge==2?y>=1080:y<0))continue;
+            if(exitSide<0||i==preferred)exitSide=i;
+            if(current.display==passages[i].display){exitSide=i;break;}
+        }
+        BOOL crossing=exitSide>=0;
+        if(crossing&&(!buttons||(!mini&&buttons==1)))current=passages[exitSide];
         if(!buttons && crossing){
             if(inbound){resumeIncoming();return NULL;}
             if(outbound&&trackingLeft){
@@ -247,48 +292,85 @@ static CGEventRef handle(CGEventTapProxy proxy,CGEventType t,CGEventRef e,void *
         pos=CGPointMake(clamp(x,1919),clamp(y,1079));
         if(!mini&&buttons==1&&crossing&&time-edgeSent>.18){
             edgeSent=time;move(0,0);
-            dragSend([NSString stringWithFormat:@"edge %d",side]);return NULL;
+            dragSend([NSString stringWithFormat:@"edge %d",current.side]);return NULL;
         }
     }}
     move(MAX(-1200,MIN(1200,v)),MAX(-1200,MIN(1200,h)));return NULL;
 }
+// Profiles use saved positions, but the Mac desktop may have a different
+// origin while Windows is independent. Map each seam back to live coordinates.
+static void loadPassages(const CGDirectDisplayID *ids,uint32_t count){
+    NSMutableArray *keys=[NSMutableArray arrayWithObject:@"CROSS-1920x1080"];
+    NSMutableArray *physical=[keys mutableCopy];
+    for(int i=0;i<count;i++){
+        CGDirectDisplayID d=ids[i];CGRect r=CGDisplayBounds(d);
+        uint32_t vendor=CGDisplayVendorNumber(d),model=CGDisplayModelNumber(d);
+        [keys addObject:[NSString stringWithFormat:@"%u-%u-%u-%dx%d",vendor,model,CGDisplaySerialNumber(d),(int)r.size.width,(int)r.size.height]];
+        // Sidecar ('aapl' / 'iPad') may abut Windows on the opposite side.
+        if(vendor!=0x6161706c||model!=0x69506164)[physical addObject:keys.lastObject];
+    }
+    NSData *data=[NSData dataWithContentsOfFile:@"arrangements.json"];
+    NSDictionary *profiles=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:nil]:nil;
+    NSDictionary *layout=profiles[[[keys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@"|"]];
+    if(!layout&&physical.count<keys.count)
+        layout=profiles[[[physical sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@"|"]];
+    NSArray *p=layout[keys[0]];
+    passageCount=preferred=0;
+    CGFloat best=0;
+    for(int i=0;p.count==2&&i<count;i++){
+        if(![physical containsObject:keys[i+1]])continue;
+        NSArray *q=layout[keys[i+1]];if(q.count!=2)continue;
+        CGRect r=CGDisplayBounds(ids[i]);
+        CGFloat x=[p[0] doubleValue]-[q[0] doubleValue],y=[p[1] doubleValue]-[q[1] doubleValue];
+        CGFloat start,length;int edge;
+        if(x+1920==0||x==r.size.width){
+            edge=x<0?0:1;
+            start=MAX(0,y);length=MIN(r.size.height,y+1080)-start;
+            r.origin.y+=start;r.size.height=length;
+        }else if(y+1080==0||y==r.size.height){
+            edge=y<0?2:3;
+            start=MAX(0,x);length=MIN(r.size.width,x+1920)-start;
+            r.origin.x+=start;r.size.width=length;
+        }else continue;
+        if(length<=24)continue;
+        // Only the status protocol needs a single direction.
+        if(length>best){preferred=passageCount;best=length;}
+        passages[passageCount++]=(Passage){ids[i],edge,r};
+    }
+    if(!passageCount){
+        for(int i=0;i<count;i++)if([physical containsObject:keys[i+1]]||physical.count==1)
+            passages[passageCount++]=(Passage){ids[i],0,CGDisplayBounds(ids[i])};
+    }
+}
 static bool safe(void){
+    static CGDirectDisplayID previous[32];
+    static CGRect bounds[32];
+    static uint32_t previousCount;
     CGDirectDisplayID ids[32];uint32_t count;
     if(CGGetActiveDisplayList(32,ids,&count)!=0||!count||count>=32)return false;
+    bool changed=count!=previousCount;
     for(int i=0;i<count;i++){
         CGDirectDisplayID id=ids[i];
         if(CGDisplayIsAsleep(id)||CGDisplayIsInMirrorSet(id)||
            (CGDisplayVendorNumber(id)==0x4567&&CGDisplayModelNumber(id)==877&&CGDisplaySerialNumber(id)==121207))return false;
+        CGRect r=CGDisplayBounds(id);
+        if(id!=previous[i]||!CGRectEqualToRect(r,bounds[i]))changed=true;
+        previous[i]=id;bounds[i]=r;
     }
     NSDictionary *s=CFBridgingRelease(CGSessionCopyCurrentDictionary());
-    return s && [s[@"kCGSSessionOnConsoleKey"] boolValue] && ![s[@"CGSSessionScreenIsLocked"] boolValue];
-}
-// Use the saved side for this exact group of Mac displays, independent of display IDs.
-static int savedSide(void){
-    CGDirectDisplayID ids[32];uint32_t count;
-    if(CGGetActiveDisplayList(32,ids,&count)!=0||!count||count>=32)return 0;
-    NSMutableArray *keys=[NSMutableArray arrayWithObject:@"CROSS-1920x1080"];
-    for(int i=0;i<count;i++){
-        CGDirectDisplayID d=ids[i];CGRect r=CGDisplayBounds(d);
-        [keys addObject:[NSString stringWithFormat:@"%u-%u-%u-%dx%d",CGDisplayVendorNumber(d),CGDisplayModelNumber(d),CGDisplaySerialNumber(d),(int)r.size.width,(int)r.size.height]];
+    if(!s||![s[@"kCGSSessionOnConsoleKey"] boolValue]||[s[@"CGSSessionScreenIsLocked"] boolValue])return false;
+    if(changed){
+        // The old crossing edge and landing coordinates belong to the old layout.
+        if(previousCount){
+            if(inbound)finishIncoming(NO);
+            leave();trackingLeft=NO;edgesOff();
+            cooldown=now()+.35;
+        }
+        loadPassages(ids,count);
+        if(previousCount)state();
+        previousCount=count;
     }
-    NSString *key=[[keys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@"|"];
-    NSData *data=[NSData dataWithContentsOfFile:@"arrangements.json"];
-    if(!data)return 0;
-    NSDictionary *layout=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil][key];
-    NSArray *p=layout[keys[0]];
-    if(p.count!=2)return 0;
-    CGFloat x=[p[0] doubleValue],y=[p[1] doubleValue];
-    CGFloat best=0;int edge=0;
-    for(int i=0;i<count;i++){
-        NSArray *q=layout[keys[i+1]];if(q.count!=2)continue;
-        CGRect r=CGDisplayBounds(ids[i]);double left=[q[0] doubleValue],top=[q[1] doubleValue];
-        double right=left+r.size.width,bottom=top+r.size.height;
-        double height=MIN(y+1080,bottom)-MAX(y,top),width=MIN(x+1920,right)-MAX(x,left);
-        if(height>best&&(x+1920==left||x==right)){best=height;edge=x==right?1:0;}
-        if(width>best&&(y+1080==top||y==bottom)){best=width;edge=y==bottom?3:2;}
-    }
-    return edge;
+    return true;
 }
 int main(int argc,char **argv){@autoreleasepool{
     if(argc==2&&!strcmp(argv[1],"--cursor-guard"))return cursorGuard();
@@ -298,7 +380,6 @@ int main(int argc,char **argv){@autoreleasepool{
     [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
     copies=[NSOperationQueue new];copies.maxConcurrentOperationCount=12; // Register a full drag. transfer.py limits active copies.
     pending=[NSMutableDictionary dictionary];
-    side=savedSide();
     signal(SIGPIPE,SIG_IGN);atexit(releasePointer);
     fcntl(0,F_SETFL,O_NONBLOCK);fcntl(1,F_SETFL,O_NONBLOCK);
     CGEventMask mask=CGEventMaskBit(kCGEventScrollWheel)|CGEventMaskBit(kCGEventOtherMouseDown)|CGEventMaskBit(kCGEventOtherMouseUp)|CGEventMaskBit(kCGEventOtherMouseDragged);
@@ -345,6 +426,11 @@ int main(int argc,char **argv){@autoreleasepool{
         if(time>=nextCheck){if(!safe())exit(0);nextCheck=time+.4;}
         if(remote&&(control()||(miniKeys&&!CGEventTapIsEnabled(miniKeys))||!CGEventTapIsEnabled(tap)||time-pulse>1.15))leave();
         if(remote&&time>=renewAt)cursorLease(true);
+        if(!mini&&!remote&&!inbound&&!outbound&&localActivity&&pulse>0&&
+           time-pulse<1.15&&time>=nextLocal&&CGEventTapIsEnabled(tap)){
+            sendLine("release\n");
+            localActivity=false;nextLocal=time+.35;
+        }
         if(inbound){
             if(control()||time-pulse>1.15||time-acceptedAt>120)finishIncoming(NO);
             else if(!remote)followIncoming();

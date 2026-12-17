@@ -500,17 +500,18 @@ struct DesktopDevices: View {
         }
         let kind: String
         switch (screen,pc) {
-        case (.windows,.windows), (.builtIn,_): kind = localized("本机", "Local")
-        case (.windows,.mini): kind = miniCast.extendedDesktop ? localized("扩展", "Extend") : localized("镜像", "Mirror")
+        case (.windows,.windows), (.builtIn,_): kind = localized("本机画面", "local display")
+        case (.windows,.mini): kind = miniCast.extendedDesktop ? localized("扩展桌面", "extended desktop") : localized("镜像", "mirror")
         case (.studio,.mini): kind = directStudio ? localized("直连", "Direct") : localized("远程窗口", "Remote window")
         case (.studio,.windows): kind = localized("投屏", "Mirror")
-        default: kind = localized("扩展", "Extend")
+        default: kind = localized("扩展桌面", "extended desktop")
         }
         if screen == .studio && studio && pc != .book {
-            return localized("MacBook Pro 扩展桌面，\(pc.routeName) \(kind)",
-                             "MacBook Pro extended desktop, \(pc.routeName) \(kind)")
+            return pc == .mini
+                ? localized("MacBook Pro 扩展桌面，Mini 远程窗口","MacBook Pro desktop with Mini window")
+                : localized("MacBook Pro 扩展桌面，Windows 投屏","MacBook Pro desktop with Windows mirror")
         }
-        return pc.routeName + " · " + kind
+        return pc.routeName + " " + kind
     }
 
     private var transferring: Bool { ["toMac","toPC","pending","copy"].contains(transfer) }
@@ -767,7 +768,10 @@ struct DesktopDevices: View {
                             DevicePatchView(router:router,audio:true)
                             Divider()
                             DisclosureGroup(localized("音频设置","Audio settings")) { sound.padding(.top,12) }
-                        case .inputs: DevicePatchView(router:router,audio:false)
+                        case .inputs:
+                            DevicePatchView(router:router,audio:false) { enabled in
+                                if book && sharing != enabled {set("share-pointer",enabled ? "1" : "0")}
+                            }
                         case .recording: ClipboardSettings()
                         }
                     } else {

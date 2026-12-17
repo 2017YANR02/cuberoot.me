@@ -790,17 +790,22 @@ partial class Cross : Form {
         };
         box.Controls.Add(name);box.Controls.Add(dismiss);box.Show();
     }
-    static bool IsFileApp(Point point){
+    static bool IsFileApp(Point point,out bool codex){
+        codex=false;
         try{
             uint pid=0; GetWindowThreadProcessId(GetAncestor(WindowFromPoint(point),2),out pid);
             using(var proc=Process.GetProcessById((int)pid)){
                 string exe=proc.ProcessName.ToLowerInvariant();
-                return exe=="chrome"||exe=="wechat"||exe=="weixin";
+                if(exe=="codex"||exe=="chatgpt"){
+                    string package=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"WindowsApps","OpenAI.Codex_");
+                    codex=proc.MainModule.FileName.StartsWith(package,StringComparison.OrdinalIgnoreCase);
+                }
+                return codex||exe=="chrome"||exe=="wechat"||exe=="weixin";
             }
         }catch{return false;}
     }
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
-    async void ReceiveFile(string id,string folder,string name,bool app=false){
+    async void ReceiveFile(string id,string folder,string name,bool app,Func<string,bool> paste){
         string stem=Path.Combine(transferDir,id);
         try{
             string src=await Task.Run(()=>{
@@ -824,7 +829,9 @@ partial class Cross : Form {
                 File.WriteAllText(stem+".ok","");
                 try{File.Delete(src);File.Delete(stem+".target");}catch{}
             }
-            if(app)OfferFile(saved);
+            if(app){
+                if(paste==null||!paste(saved))OfferFile(saved);
+            }
             else NotifyCopy("已复制到 Windows · "+Path.GetFileName(saved));
         }catch{
             try{File.WriteAllText(stem+".error","");}catch{}
@@ -871,8 +878,12 @@ partial class Cross : Form {
             if(incoming.Count!=0&&msg=="drop "+incoming[0].Item1){
                 if(badge.returning){CancelDrag();return;}
                 badge.Hide();
-                string dir=Destination(Cursor.Position);
-                bool app=dir==null&&IsFileApp(Cursor.Position);
+                Point point=Cursor.Position;
+                string dir=Destination(point);
+                bool codex=false;
+                bool app=dir==null&&IsFileApp(point,out codex);
+                var paste=codex&&incoming.Count==1&&incoming[0].Item2.EndsWith(".png",StringComparison.OrdinalIgnoreCase)
+                    ?TypedText.ScreenshotTarget(point):null;
                 if(app){
                     dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads","CubeRoot");
                     Directory.CreateDirectory(dir);
@@ -886,7 +897,7 @@ partial class Cross : Form {
                         w.WriteLine(dir);w.WriteLine(file.Item2);
                     }
                     Send("take "+file.Item1);
-                    ReceiveFile(file.Item1,dir,file.Item2,app);
+                    ReceiveFile(file.Item1,dir,file.Item2,app,paste);
                 }
                 CancelDrag();
             }
@@ -908,10 +919,15 @@ partial class Cross : Form {
         bool parked;
         public CursorSpot(){
             watch.Interval=40;
-            watch.Tick+=(s,e)=>{if(!OwnsPixel())Restore();};
+            watch.Tick+=(s,e)=>{
+                if(!OwnsPixel()){Restore();return;}
+                var info=new CursorInfo{size=Marshal.SizeOf(typeof(CursorInfo))};
+                if(GetCursorInfo(ref info)&&(info.flags&1)!=0)SetCursor(IntPtr.Zero);
+            };
         }
         bool OwnsPixel(){return parked&&Cursor.Position==pixel&&WindowFromPoint(pixel)==Handle;}
         public void Park(Point last){
+            if(OwnsPixel())return;
             Restore();
             if(Cursor.Position!=last||Control.MouseButtons!=MouseButtons.None)return;
             if(Handle==IntPtr.Zero){
@@ -956,7 +972,7 @@ partial class Cross : Form {
     }
     readonly CursorSpot spot=new CursorSpot();
     Point lastShared;
-    bool driving;
+    volatile bool driving;
     readonly object pointerLock=new object();
     volatile bool pointerEnabled;
     volatile int pressed;
@@ -981,13 +997,14 @@ partial class Cross : Form {
             if(!pointerEnabled||state!=3||projecting||!connected)return;
             if(Number(packet,0)==-1){
                 Buttons(0);
-                if(driving){
-                    driving=false;
-                    Point last=lastShared;
-                    BeginInvoke((Action)(()=>{
-                        if(pointerEnabled&&state==3&&!projecting&&connected&&!quitting)spot.Park(last);
-                    }));
-                }
+                // On reconnect there is no last shared position. Park only if
+                // Windows is still at the sampled pixel when the UI catches up.
+                Point last=driving?lastShared:Cursor.Position;
+                driving=false;
+                BeginInvoke((Action)(()=>{
+                    if(pointerEnabled&&!driving&&state==3&&!projecting&&connected&&!quitting&&
+                       !shown&&routePad==null)spot.Park(last);
+                }));
                 return;
             }
             restore=!driving;
@@ -1033,13 +1050,13 @@ partial class Cross : Form {
     [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CursorInfo info);
     bool Foreground { get { return GetForegroundWindow()==Handle; } }
     bool OverViewer { get { return WindowFromPoint(Cursor.Position)==Handle; } }
-    bool MiniPointer { get { return shown&&!switching&&connected&&MiniVisible; } }
+    bool ViewerVisible { get { return shown&&!switching&&connected; } }
     void RefreshCursor(){
-        // A composited Mini pointer is present even in view-only mode. Only
-        // set the cursor over our client area. Do not hide a foreground app's cursor.
-        bool here=shown&&!switching&&connected&&OverViewer;
+        // Both video sources composite the Mac cursor. Focus gates input,
+        // but even a view-only or inactive viewer must not draw a second cursor.
+        bool here=ViewerVisible&&OverViewer;
         CursorMode(here&&!MiniVisible&&InputEnabled&&Foreground);
-        if(here&&MiniVisible)SetCursor(IntPtr.Zero);
+        if(here)SetCursor(IntPtr.Zero);
     }
     void FocusViewer(){
         if(!Foreground)SetForegroundWindow(Handle);
@@ -1323,6 +1340,8 @@ partial class Cross : Form {
     }
     bool ActiveInput {get{return shown&&!switching&&InputEnabled&&connected&&Foreground;}}
     int Mods {get{return (ModifierKeys.HasFlag(Keys.Shift)?1:0)|(ModifierKeys.HasFlag(Keys.Control)?2:0)|(ModifierKeys.HasFlag(Keys.Alt)?4:0);}}
+    // A keyboard explicitly routed elsewhere must not modify clicks here.
+    int ViewerPointerMods {get{return routeKeys==null?Mods:0;}}
     Point? lastViewerPoint;
     void RememberViewerPoint(){
         if(IsHandleCreated)lastViewerPoint=PointToClient(Cursor.Position);
@@ -1341,12 +1360,12 @@ partial class Cross : Form {
         if(dest.IsEmpty||((type==1||type==3)&&!dest.Contains(e.Location)))return;
         int x=Math.Min(back.Width-1,Math.Max(0,(e.X-dest.Left)*back.Width/dest.Width));
         int y=Math.Min(back.Height-1,Math.Max(0,(e.Y-dest.Top)*back.Height/dest.Height));
-        Forward("m "+x+" "+y+" "+type+" "+Mods+" "+clickCount);
+        Forward("m "+x+" "+y+" "+type+" "+ViewerPointerMods+" "+clickCount);
     }
     protected override void OnMouseMove(MouseEventArgs e){MouseEvent(e,0);}
-    protected override void OnMouseDown(MouseEventArgs e){if(MiniPointer&&InputEnabled)FocusViewer();clickCount=e.Clicks;MouseEvent(e,e.Button==MouseButtons.Right?3:1);}
+    protected override void OnMouseDown(MouseEventArgs e){if(ViewerVisible&&MiniVisible&&InputEnabled)FocusViewer();clickCount=e.Clicks;MouseEvent(e,e.Button==MouseButtons.Right?3:1);}
     protected override void OnMouseUp(MouseEventArgs e){MouseEvent(e,e.Button==MouseButtons.Right?4:2);}
-    protected override void OnMouseWheel(MouseEventArgs e){if(shown&&Foreground&&RouteScroll(0,e.Delta))return;if(ActiveInput&&Fit(ClientSize,back.Size).Contains(e.Location)){MouseEvent(e,0);Forward("w "+e.Delta+" 0 "+Mods);}}
+    protected override void OnMouseWheel(MouseEventArgs e){if(shown&&Foreground&&RouteScroll(0,e.Delta))return;if(ActiveInput&&Fit(ClientSize,back.Size).Contains(e.Location)){MouseEvent(e,0);Forward("w "+e.Delta+" 0 "+ViewerPointerMods);}}
     internal static bool StationaryMove(Point? previous,Point current,int type){
         return type==0&&(!previous.HasValue||previous.Value==current);
     }
@@ -1366,11 +1385,11 @@ partial class Cross : Form {
         if(msg.Msg==0xff&&shown&&Foreground)RouteDelta(msg.LParam);
         if(msg.Msg==0x20e&&shown&&Foreground&&RouteScroll(-(short)(msg.WParam.ToInt64()>>16),0))return;
         // WM_SETCURSOR, HTCLIENT. The next window supplies its own cursor.
-        if(msg.Msg==0x20&&(msg.LParam.ToInt64()&65535)==1&&MiniPointer){
+        if(msg.Msg==0x20&&(msg.LParam.ToInt64()&65535)==1&&ViewerVisible){
             SetCursor(IntPtr.Zero);msg.Result=new IntPtr(1);return;
         }
         if(msg.Msg==0x312&&msg.WParam.ToInt32()==1){Toggle();return;}
-        if(msg.Msg==0x20e&&ActiveInput&&Fit(ClientSize,back.Size).Contains(PointToClient(Cursor.Position))){Forward("w 0 "+(-(short)(msg.WParam.ToInt64()>>16))+" "+Mods);return;}
+        if(msg.Msg==0x20e&&ActiveInput&&Fit(ClientSize,back.Size).Contains(PointToClient(Cursor.Position))){Forward("w 0 "+(-(short)(msg.WParam.ToInt64()>>16))+" "+ViewerPointerMods);return;}
         base.WndProc(ref msg);
     }
 }

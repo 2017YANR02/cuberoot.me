@@ -143,7 +143,10 @@ partial class Cross {
         if(outputs==null||unchecked(Environment.TickCount-lastOutputs)>5000){
             outputs=RoutePlayer.Speakers();lastOutputs=Environment.TickCount;
         }
-        ch.Send("pc 1 "+(shown?"1 ":"0 ")+outputs);
+        // Old hubs ignore unrecognised non-speaker fields. Report the actual
+        // foreground fallback even while one of the two devices is overridden.
+        string fallback=ActiveInput?(MiniVisible?" view=mini":" view=book"):"";
+        ch.Send("pc 1 "+(shown?"1 ":"0 ")+outputs+fallback);
     }
     void StopRoutes(){
         var previous=routes;
@@ -166,6 +169,7 @@ partial class Cross {
         if(routeKeys==id)routeKeys=null;
         if(routePad==id){routePad=null;RawMouse(false);RememberViewerPoint();}
         if(!controls&&surface!=null){var panel=surface;surface=null;panel.Dispose();}
+        else if(surface!=null)surface.Invalidate();
         RemoteInput sink;
         if(receiving.TryGetValue(id,out sink)){receiving.Remove(id);sink.Reset();}
         if(captureId==id&&capture!=null){captureId=null;capture.Dispose();capture=null;}
@@ -197,7 +201,10 @@ partial class Cross {
                         var reply=routes;
                         if(reply!=null)reply.Send("typed "+id+" "+text[1]+" "+result);
                     }
-                }else if(f[2].Length<100)inputSink.Deliver(f[2]);
+                }else if(f[2].Length<100){
+                    if(!inputSink.Keyboard&&f[2]!="r")spot.Restore();
+                    inputSink.Deliver(f[2]);
+                }
             }else if(playback.TryGetValue(id,out audio)){
                 try{audio.Play(f[2]);}catch{RouteError(id,"speaker");}
             }
@@ -227,13 +234,15 @@ partial class Cross {
                 if(playback.Count>=2){RouteError(id,"speaker");return;}
                 playback.Add(id,new RoutePlayer(c[3]));
             }else if(fromPC&&(c[0]=="winKeys"||c[0]=="winPad")){
-                if(receiving.Count>0){RouteError(id,"loop");return;}
+                if(receiving.Count>0){RouteError(id,"input-loop");return;}
                 if(shown){Forward("r");FocusViewer();}
                 else if(surface==null){surface=new RouteSurface(this);surface.Show();surface.Activate();}
-                if(c[0]=="winKeys")routeKeys=id;else{routePad=id;RememberViewerPoint();RawMouse(true);}
+                if(c[0]=="winKeys")routeKeys=id;else{spot.Restore();routePad=id;RememberViewerPoint();RawMouse(true);}
+                if(surface!=null)surface.Invalidate();
                 if(shown?!Foreground:!surface.ContainsFocus){RouteError(id,"focus");return;}
             }else if(toPC){
-                if(shown||controls||receiving.Count>=10){RouteError(id,"viewer");return;}
+                if(controls){RouteError(id,"input-loop");return;}
+                if(shown||receiving.Count>=10){RouteError(id,"viewer");return;}
                 bool keyboard=c[0]=="bookKeys"||c[0]=="magicKeys";
                 if(!keyboard&&Array.IndexOf(new[]{"mxMouse","bookPad","magicMouse","magicPad","phone"},c[0])<0)return;
                 receiving.Add(id,new RemoteInput(keyboard,c[0]=="phone"));
@@ -307,12 +316,13 @@ partial class Cross {
             MouseWheel+=(s,e)=>form.RouteScroll(0,e.Delta);
             KeyDown+=(s,e)=>e.Handled=form.RouteKey(e.KeyData,true);
             KeyUp+=(s,e)=>e.Handled=form.RouteKey(e.KeyData,false);
-            Deactivate+=(s,e)=>{if(!IsDisposed&&!Disposing)BeginInvoke((Action)form.EndRouteControl);};
+            Deactivate+=(s,e)=>{if(!IsDisposed&&!Disposing)BeginInvoke((Action)(()=>{if(form.surface==this&&!ContainsFocus)form.EndRouteControl();}));};
             FormClosed+=(s,e)=>{if(form.surface==this){form.surface=null;form.EndRouteControl();}};
         }
         void MouseAt(MouseEventArgs e,int type){owner.RouteMouse(e,type,last);last=e.Location;}
         protected override void OnPaint(PaintEventArgs e){
-            TextRenderer.DrawText(e.Graphics,"移动或轻点   /   键盘输入   /   Esc 返回",SystemFonts.MessageBoxFont,ClientRectangle,
+            string active=owner.routeKeys==null?"触控板":owner.routePad==null?"键盘":"键盘和触控板";
+            TextRenderer.DrawText(e.Graphics,active+"   /   Esc 返回",SystemFonts.MessageBoxFont,ClientRectangle,
                 SystemColors.GrayText,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
         }
         protected override bool ProcessCmdKey(ref Message message,Keys data){
@@ -425,6 +435,58 @@ partial class Cross {
             Input e=new Input();e.type=1;e.payload.kb.key=(ushort)key;e.payload.kb.flags=up?2u:0u;
             return e;
         }
+        static bool ReadyToPaste(IntPtr foreground,uint version){
+            return foreground==GetForegroundWindow()&&version==GetClipboardSequenceNumber()&&
+                Control.ModifierKeys==Keys.None&&GetAsyncKeyState((int)Keys.LWin)>=0&&GetAsyncKeyState((int)Keys.RWin)>=0&&
+                DesktopAvailable();
+        }
+        static bool Paste(IntPtr foreground,uint version){
+            if(!ReadyToPaste(foreground,version))return false;
+            Input[] chord={Key(Keys.ControlKey,false),Key(Keys.V,false),Key(Keys.V,true),Key(Keys.ControlKey,true)};
+            uint count=SendInput((uint)chord.Length,chord,Marshal.SizeOf(typeof(Input)));
+            if(count>0 && count<chord.Length){
+                SendInput(2,new[]{Key(Keys.V,true),Key(Keys.ControlKey,true)},Marshal.SizeOf(typeof(Input)));
+            }
+            return count==chord.Length;
+        }
+        // Resolve only the focused editor underneath the drop. Never read its content.
+        static bool Composer(IntPtr window,UIA.AutomationElement field,Point pt){
+            if(field==null||!Editable(window)||UIA.AutomationElement.FocusedElement!=field||
+               !field.Current.BoundingRectangle.Contains(pt.X,pt.Y))return false;
+            string classes=field.Current.ClassName??"";
+            if(Array.IndexOf(classes.Split(' '),"ProseMirror")<0)return false;
+            object pattern;
+            if(!field.TryGetCurrentPattern(UIA.TextPattern.Pattern,out pattern))return false;
+            var ranges=((UIA.TextPattern)pattern).GetSelection();
+            return ranges.Length==1&&ranges[0].CompareEndpoints(UIA.Text.TextPatternRangeEndpoint.Start,
+                ranges[0],UIA.Text.TextPatternRangeEndpoint.End)==0;
+        }
+        public static Func<string,bool> ScreenshotTarget(Point point){
+            try{
+                IntPtr window=GetAncestor(WindowFromPoint(point),2);
+                uint version=GetClipboardSequenceNumber();
+                long start=Stopwatch.GetTimestamp();
+                if(!ReadyToPaste(window,version))return null;
+                var field=UIA.AutomationElement.FocusedElement;
+                if(!Composer(window,field,point))return null;
+                return saved=>{
+                    try{
+                        if(!saved.EndsWith(".png",StringComparison.OrdinalIgnoreCase)||new FileInfo(saved).Length>64*1024*1024)return false;
+                        byte[] png=File.ReadAllBytes(saved);
+                        if(png.Length<8||BitConverter.ToUInt64(png,0)!=0x0A1A0A0D474E5089UL)return false;
+                        if(Stopwatch.GetTimestamp()-start>60L*Stopwatch.Frequency||
+                           !Composer(window,field,point)||!ReadyToPaste(window,version))return false;
+                        var data=new DataObject();
+                        using(var bytes=new MemoryStream(png)){
+                            data.SetData("PNG",false,bytes);
+                            Clipboard.SetDataObject(data,true,3,20);
+                        }
+                        uint written=GetClipboardSequenceNumber();
+                        return Composer(window,field,point)&&Paste(window,written);
+                    }catch{return false;}
+                };
+            }catch{return null;}
+        }
         // 0 failed, 1 paste dispatched, 2 clipboard only. Never send Enter.
         public static int Insert(string raw){
             int status=0;
@@ -435,21 +497,14 @@ partial class Cross {
                 Clipboard.SetDataObject(new DataObject(DataFormats.UnicodeText,value),true,3,20);
                 status=2;
                 uint version=GetClipboardSequenceNumber();
-                if(!Editable(foreground)||foreground!=GetForegroundWindow()||version!=GetClipboardSequenceNumber()||
-                   Control.ModifierKeys!=Keys.None||GetAsyncKeyState((int)Keys.LWin)<0||GetAsyncKeyState((int)Keys.RWin)<0||
-                   !DesktopAvailable())return status;
-                Input[] chord={Key(Keys.ControlKey,false),Key(Keys.V,false),Key(Keys.V,true),Key(Keys.ControlKey,true)};
-                uint count=SendInput((uint)chord.Length,chord,Marshal.SizeOf(typeof(Input)));
-                if(count>0 && count<chord.Length){
-                    SendInput(2,new[]{Key(Keys.V,true),Key(Keys.ControlKey,true)},Marshal.SizeOf(typeof(Input)));
-                }
-                return count==chord.Length?1:status;
+                return Editable(foreground)&&Paste(foreground,version)?1:status;
             }catch(Exception){return status;}
         }
     }
     sealed class RemoteInput {
         [DllImport("user32.dll")]static extern void keybd_event(byte vk,byte scan,uint flags,UIntPtr extra);
         readonly bool keyboard;
+        public bool Keyboard {get{return keyboard;}}
         readonly HashSet<byte> held=new HashSet<byte>();
         int buttons;
         public readonly bool Phone;

@@ -67,7 +67,7 @@ final class MiniInputSink {
         scrollX = 0
         scrollY = 0
     }
-    func accept(_ message: MiniInput) {
+    func accept(_ message: MiniInput, pointerTag:Int64? = nil, delta:CGPoint? = nil) {
         let flags = CGEventFlags(rawValue: message.flags).intersection(masks)
         let point = MiniWire.point(message, in: bounds)
         let event: CGEvent?
@@ -126,8 +126,8 @@ final class MiniInputSink {
             checkedEdge = false
             hover = nil
             if message.action == .move {
-                event?.setIntegerValueField(.mouseEventDeltaX, value: Int64((point.x-last.x).rounded()))
-                event?.setIntegerValueField(.mouseEventDeltaY, value: Int64((point.y-last.y).rounded()))
+                event?.setIntegerValueField(.mouseEventDeltaX, value: Int64((delta?.x ?? (point.x-last.x)).rounded()))
+                event?.setIntegerValueField(.mouseEventDeltaY, value: Int64((delta?.y ?? (point.y-last.y)).rounded()))
             }
             last = point
         case .scroll:
@@ -150,6 +150,7 @@ final class MiniInputSink {
         case .reset: clear(); return
         default: return
         }
+        if let pointerTag { event?.setIntegerValueField(.eventSourceUserData,value:pointerTag) }
         event?.flags = flags
         event?.post(tap: .cghidEventTap)
         if message.action == .move && message.button == 0 {
@@ -200,7 +201,7 @@ struct MiniReceiverEvents {
     private var x: Double?
     private var y = 0.0
 
-    mutating func decode(_ line: String) -> MiniInput? {
+    mutating func decode(_ line: String, includeModifiers: Bool = false) -> MiniInput? {
         if line == "r" { self = Self(); return MiniInput(action: .reset) }
         let fields = line.split(separator: " ")
         guard fields.count == 4 || fields.count == 6,
@@ -212,8 +213,17 @@ struct MiniReceiverEvents {
         if mods & 4 != 0 { flags.insert(.maskAlternate) }
         switch fields[0] {
         case "k" where fields.count == 4:
-            guard (0...255).contains(a), b == 0 || b == 1,
-                  let code = UInt16(exactly: crossMacKeyCode(a)) else { return nil }
+            guard (0...255).contains(a), b == 0 || b == 1 else { return nil }
+            // The routed trackpad can be separate from this keyboard. Publish
+            // modifier transitions even when there is no letter (e.g. Shift-click).
+            if includeModifiers, (16...18).contains(a) {
+                let code: UInt16 = [56,55,58][Int(a)-16] // Shift, Control → Command, Alt
+                let down = (mods & (1 << (Int(a)-16))) != 0
+                guard down != keys.contains(code) else { return nil }
+                if down { keys.insert(code) } else { keys.remove(code) }
+                return MiniInput(action:.flags,key:code,flags:flags.rawValue)
+            }
+            guard let code = UInt16(exactly: crossMacKeyCode(a)) else { return nil }
             if b == 0 && keys.remove(code) == nil { return nil }
             let repeated = b == 1 && !keys.insert(code).inserted
             return MiniInput(action: b == 1 ? .press : .release, key: code, flags: flags.rawValue, repeated: repeated)

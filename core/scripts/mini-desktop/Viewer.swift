@@ -101,7 +101,7 @@ private final class MiniSurface: NSView {
     }
     required init?(coder: NSCoder) { nil }
 
-    private var picture: CGRect { AVMakeRect(aspectRatio: size, insideRect: bounds) }
+    var picture: CGRect { AVMakeRect(aspectRatio: size, insideRect: bounds) }
     override func layout() {
         super.layout()
         CATransaction.begin()
@@ -112,7 +112,7 @@ private final class MiniSurface: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(rect: picture, options: [.activeInKeyWindow, .mouseMoved], owner: self, userInfo: nil)
+        let area = NSTrackingArea(rect: picture, options: [.activeAlways, .mouseMoved], owner: self, userInfo: nil)
         addTrackingArea(area)
         tracking = area
     }
@@ -123,6 +123,7 @@ private final class MiniSurface: NSView {
     }
 
     private func mouse(_ event: NSEvent, _ action: MiniInput.Action, _ button: Int = 0) {
+        if !PointerScope.allowsMini(event) && !buttons.contains(button) { return }
         // The first press can arrive before the accessory app becomes key.
         // Only a real press in the picture may focus it, never a hover.
         if action == .down, interactive, let window, !window.isKeyWindow,
@@ -130,12 +131,21 @@ private final class MiniSurface: NSView {
             NSApp.activate(ignoringOtherApps:true)
             window.makeKeyAndOrderFront(nil)
         }
-        guard interactive, window?.isKeyWindow == true, (0...2).contains(button) else { return }
+        guard interactive, let window, (0...2).contains(button) else { return }
+        if !window.isKeyWindow {
+            // A shared pointer may cross a visible picture without taking keyboard
+            // focus. Never move through another app, an overlay or a hidden Space.
+            guard event.type == .mouseMoved, PointerScope.roamsToMini(event),
+                  WorkspaceRouter.shared.graph.usesMiniSurface,
+                  window.isVisible, window.isOnActiveSpace, !window.isMiniaturized,
+                  NSWindow.windowNumber(at: window.convertPoint(toScreen: event.locationInWindow),
+                                        belowWindowWithWindowNumber: 0) == window.windowNumber else { return }
+        }
         let pos = convert(event.locationInWindow, from: nil)
         let rect = picture
         guard rect.width > 1, rect.height > 1, rect.contains(pos) || buttons.contains(button) else { return }
         if action == .down {
-            window?.makeFirstResponder(self)
+            window.makeFirstResponder(self)
             buttons.insert(button)
         }
         if action == .up && buttons.remove(button) == nil { return }
@@ -299,6 +309,13 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
     private var window: NSWindow?
     private var surface: MiniSurface?
     private var timer: Timer?
+    var controlsPicture: Bool { visible && control && window?.isMiniaturized == false }
+    func containsPicture(_ point:CGPoint) -> Bool {
+        guard controlsPicture,let window,let surface,window.isVisible,window.isOnActiveSpace else {return false}
+        let screenPoint=CGPoint(x:point.x,y:CGDisplayBounds(CGMainDisplayID()).height-point.y)
+        guard NSWindow.windowNumber(at:screenPoint,belowWindowWithWindowNumber:0)==window.windowNumber else {return false}
+        return surface.picture.contains(surface.convert(window.convertPoint(fromScreen:screenPoint),from:nil))
+    }
     private var control = false
     private var rate = 60
     private var caption = ""

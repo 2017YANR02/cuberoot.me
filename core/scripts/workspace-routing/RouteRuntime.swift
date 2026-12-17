@@ -15,6 +15,8 @@ final class RouteRuntime {
     private var outputs = ([RouteSpeaker](), "-")
     var reply: ((String) -> Void)?
     var release: (() -> Void)?
+    var resetAll: (() -> Void)?
+    var clicked: ((RoutingSlot,CGPoint) -> Void)?
     var phonePresent = false
     private let phone = RouteInputSink()
     private var lastInputTime = Date.distantPast
@@ -23,6 +25,7 @@ final class RouteRuntime {
         self.local = local
         input.send = { [weak self] slot, data in self?.send(slot, data) }
         input.release = { [weak self] in self?.release?() }
+        input.clicked = { [weak self] slot,point in self?.clicked?(slot,point) }
     }
     static var usable: Bool { TrackpadSession.unlocked }
 
@@ -41,6 +44,10 @@ final class RouteRuntime {
         var node = RouteInventory(inputs: inputs, speakers: outputs.0, standard: outputs.1,
                                   unlocked: live, accessible: AXIsProcessTrusted())
         node.studio = WindowsProjection.studioDisplay != nil
+        if local == .book {
+            node.miniSurface = MiniDesktop.shared.controlsPicture
+            node.windowsSurface = DesktopPointerStatus.current?.available == true
+        }
         if local == .mini { StudioPolicy.read(into:&node) }
         return node
     }
@@ -74,10 +81,14 @@ final class RouteRuntime {
 
     func start(_ session: RouteSession) {
         let c = session.choice, token = session.token
+        guard !c.slot.builtIn || (c.source == .book && c == c.preservingBook && c.screens != nil)
+        else { reply?("err \(token) input"); return }
         guard Self.usable else { reply?("err \(token) locked"); return }
         sessions[token] = session
         indicator()
-        if c.target == local {
+        if let screens=c.screens, c.source==local && c.target==local {
+            guard input.begin(c.slot,screens:screens) else {reply?("err \(token) input");return}
+        } else if c.target == local {
             if c.slot.audio {
                 let id = RouteAudio.outputs().first { $0.1.id == c.speaker }?.0
                 guard c.speaker == "-" || id != nil else { reply?("err \(token) speaker"); return }
@@ -92,7 +103,8 @@ final class RouteRuntime {
                 return
             }
             guard AXIsProcessTrusted() else { reply?("err \(token) access-\(local.rawValue)"); return }
-            pointers[token] = RouteInputSink()
+            pointers[token] = RouteInputSink(screens:c.screens)
+            pointers[token]?.clicked = clicked
         } else if c.source == local {
             if c.slot.audio {
                 let source = RoutedSoundSource()
@@ -112,7 +124,7 @@ final class RouteRuntime {
             } else if c.slot == .phone {
                 phone.clear()
                 guard phonePresent else { reply?("err \(token) offline"); return }
-            } else if !input.begin(c.slot) {
+            } else if !input.begin(c.slot,screens:c.slot.builtIn ? c.screens : nil) {
                 reply?("err \(token) input")
                 return
             }
@@ -156,6 +168,10 @@ final class RouteRuntime {
         pointers.removeValue(forKey:token)?.clear()
         indicator()
     }
+    func stopInputs() {
+        for entry in Array(sessions.values) where !entry.choice.slot.audio { stop(entry.token) }
+        phone.clear()
+    }
     func stopAll() {
         for key in Array(sessions.keys) { stop(key) }
         phone.clear()
@@ -175,13 +191,15 @@ final class RouteRuntime {
         for session in sessions.values {
             let c = session.choice
             let title = c.slot.audio ? c.source.routeName + localized(" 音频"," audio") : c.slot.name
-            menu.addItem(withTitle:title + " → " + c.target.routeName,action:nil,keyEquivalent:"")
+            for host in DesktopComputer.allCases where c.destinations.contains(host) {
+                menu.addItem(withTitle:title + " → " + host.routeName,action:nil,keyEquivalent:"")
+            }
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: localized("全部恢复本机","Return all to local"), action:#selector(reset), keyEquivalent:"").target = self
         displayItem?.menu = menu
     }
-    @objc private func reset() { release?() }
+    @objc private func reset() { resetAll?() }
 }
 
 // The existing Mini login agent owns unplug/replug and manual-pause semantics,

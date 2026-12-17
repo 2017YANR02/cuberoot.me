@@ -33,7 +33,9 @@ final class WorkspaceRouter: ObservableObject {
             if self.hub { self.process(line,from:self.local) }
             else { self.links[.mini]?.send(line) }
         }
-        engine.release = { [weak self] in self?.releaseAll() }
+        engine.resetAll = { [weak self] in self?.releaseAll() }
+        engine.release = { [weak self] in self?.releaseInputs() }
+        engine.clicked = { [weak self] slot,point in self?.clicked(slot,at:point) }
         if hub {
             listener.start { [weak self] link in self?.attach(link,to:.book) }
         }
@@ -140,30 +142,86 @@ final class WorkspaceRouter: ObservableObject {
         current[machine] = inventory
         publish(current)
         guard hub else { return }
+        if let pointer=current.followPointer, !current.canFollow(pointer) { followClicks(nil) }
         for session in Array(current.sessions.values) {
             if let reason = current.problem(session.choice) { fail(session.token,reason) }
         }
     }
 
+    func showMiniSurface() {
+        guard local == .book,graph.usesMiniSurface else {return}
+        MiniDesktop.shared.connect("native",fullScreenOnStudio:false)
+    }
+
     private func publish(_ value: RoutingGraph) {
+        let openMini = !hub && !graph.hasMiniPointer && value.hasMiniPointer
         if graph != value {
             graph = value
             trackpad.changed()
         }
         if hub { links[.book]?.send("graph " + RouteWire.encode(value)) }
-        else { MiniDesktop.shared.soundRouted = value[.miniAudio]?.ready == true }
+        else {
+            MiniDesktop.shared.soundRouted = value[.miniAudio]?.ready == true
+            if openMini && !MiniDesktop.shared.active {showMiniSurface()}
+        }
     }
 
-    func route(_ choice: RouteSelection) {
+    func route(_ requested:RouteSelection) { routeGroup([requested]) }
+
+    func routeGroup(_ requests:[RouteSelection]) {
+        let choices=graph.plan(requests)
+        guard !choices.isEmpty else {return}
         message = ""
-        if let reason = graph.problem(choice) { message = RouteWire.error(reason); return }
-        if hub { change(choice) }
-        else if graph[.mini] != nil, let link = links[.mini] {
-            link.send("change " + RouteWire.encode(choice))
-        } else if choice.target == local && choice.source == local {
-            setLocal(choice)
-        } else { message = RouteWire.error("offline") }
+        if let reason=graph.groupProblem(choices) {message=RouteWire.error(reason);return}
+        if hub { changeGroup(choices) }
+        else if graph[.mini] != nil, let link=links[.mini] {
+            link.send("group " + RouteWire.encode(choices))
+        } else if choices.allSatisfy({$0.source == local && $0.target == local && $0.screens == nil}) {
+            choices.forEach(setLocal)
+        } else {message=RouteWire.error("offline")}
     }
+
+    func releaseInputs() {
+        message=""
+        if hub {
+            var current=graph
+            current.followPointer=nil
+            publish(current)
+            for session in Array(graph.sessions.values) where !session.choice.slot.audio {end(session)}
+        } else {
+            runtime?.stopInputs()
+            links[.mini]?.send("inputs home")
+        }
+    }
+
+    func followClicks(_ slot:RoutingSlot?) {
+        message=""
+        if !hub {
+            links[.mini]?.send("follow " + (slot?.rawValue ?? "off"))
+            return
+        }
+        if let slot,!graph.canFollow(slot) {warn("offline");return}
+        if let old=graph[.magicKeys] {end(old)}
+        var current=graph
+        current.followPointer=slot
+        publish(current)
+    }
+
+    // Only the owner of a live shared pointer can change the typing target.
+    // Neither motion, scrolling nor keyboard events call this path.
+    private func clicked(_ slot:RoutingSlot,at point:CGPoint) {
+        guard !hub,graph.followPointer == slot,graph.canFollow(slot),
+              let session=graph[slot] else {return}
+        let target:DesktopComputer
+        if DesktopPointerStatus.current?.ownsKeyboard(at:Date().timeIntervalSince1970) == true {
+            target = .windows
+        } else {
+            target = MiniDesktop.shared.containsPicture(point) ? .mini : .book
+        }
+        guard session.choice.destinations.contains(target) else {return}
+        links[.mini]?.send("focus " + session.token + " " + target.rawValue)
+    }
+
     func reset(_ slot: RoutingSlot) {
         guard let source = graph.source(slot) else { return }
         route(RouteSelection(slot:slot,source:source,target:source))
@@ -171,7 +229,10 @@ final class WorkspaceRouter: ObservableObject {
     func releaseAll() {
         trackpad.pause()
         runtime?.stopAll()
-        if hub { for s in Array(graph.sessions.values) { end(s) } }
+        if hub {
+            releaseInputs()
+            for s in Array(graph.sessions.values) { end(s) }
+        }
         else {
             links[.mini]?.send("release")
             if graph[.mini] == nil { MiniDesktop.shared.soundRouted = false }
@@ -202,18 +263,34 @@ final class WorkspaceRouter: ObservableObject {
             refresh(true)
         } else { links[c.source]?.send("speaker " + c.speaker) }
     }
-    private func change(_ choice: RouteSelection) {
-        if let code = graph.problem(choice) { warn(code); return }
-        if let previous = graph[choice.slot] {
-            if previous.choice == choice { publish(graph); return }
-            end(previous)
+    private func changeGroup(_ requested:[RouteSelection], following:Bool=false) {
+        let choices=graph.plan(requested)
+        guard !choices.isEmpty else {return}
+        if let code=graph.groupProblem(choices) {warn(code);return}
+        if !following,let pointer=graph.followPointer,
+           choices.contains(where:{$0.slot == pointer || $0.slot == .magicKeys}) {
+            followClicks(nil)
         }
-        if choice.source == choice.target { setLocal(choice); publish(graph); return }
-        let session = RouteSession(choice:choice,token:UUID().uuidString)
-        var current = graph
-        current[choice.slot] = session
+        // Stop old destinations before opening any new one. Publish every
+        // member before preparing the first, even for synchronous local replies.
+        for choice in choices {
+            if let previous=graph[choice.slot] {end(previous)}
+        }
+        let batch=choices.count>1 ? UUID().uuidString : nil
+        var current=graph
+        var opening=[RouteSession]()
+        for choice in choices {
+            if choice.source == choice.target && choice.screens == nil {
+                setLocal(choice)
+            } else {
+                let session=RouteSession(choice:choice,token:UUID().uuidString,batch:batch)
+                current[choice.slot]=session
+                pending[session.token]=(choice.target,now)
+                opening.append(session)
+            }
+        }
         publish(current)
-        prepare(session,on:choice.target)
+        for s in opening where find(s.token) != nil { prepare(s,on:s.choice.target) }
     }
 
     private func prepare(_ session: RouteSession,on machine: DesktopComputer) {
@@ -227,7 +304,13 @@ final class WorkspaceRouter: ObservableObject {
     }
     private func fail(_ token: String, _ code: String) {
         guard let session = find(token) else { return }
-        end(session)
+        if graph.followPointer == session.choice.slot || session.choice.slot == .magicKeys && graph.followPointer != nil {
+            followClicks(nil)
+        }
+        for member in Array(graph.sessions.values) where member.token == token ||
+            (session.batch != nil && member.batch == session.batch) {
+            end(member)
+        }
         warn(code)
     }
     private func end(_ session: RouteSession) {
@@ -236,7 +319,7 @@ final class WorkspaceRouter: ObservableObject {
         pending[session.token] = nil
         var current = graph
         current[c.slot] = nil
-        for host in [c.source,c.target] {
+        for host in Set([c.source,c.target]) {
             if host == local { runtime?.stop(session.token) }
             else { links[host]?.send("off " + session.token) }
         }
@@ -295,7 +378,7 @@ final class WorkspaceRouter: ObservableObject {
         case "node" where machine == .book:
             guard let node: RouteInventory = RouteWire.decode(id) else { return }
             update(.book,node)
-        case "pc" where machine == .windows && fields.count >= 4:
+        case "pc" where machine == .windows && fields.count >= 3:
             let speakers = fields.dropFirst(3).compactMap { text -> RouteSpeaker? in
                 let split = text.split(separator:":",maxSplits:1)
                 guard split.count == 2, let data = Data(base64Encoded:String(split[1])),
@@ -305,9 +388,26 @@ final class WorkspaceRouter: ObservableObject {
             var node = RouteInventory(inputs:[.winKeys,.winPad,.winAudio],speakers:speakers,standard:"-",
                                       unlocked:id == "1",accessible:true)
             node.viewer = fields[2] == "1"
+            if node.viewer {
+                if fields.contains("view=book") { node.viewerInput = .book }
+                if fields.contains("view=mini") { node.viewerInput = .mini }
+            }
             update(.windows,node)
         case "change" where machine == .book:
-            if let selection: RouteSelection = RouteWire.decode(id) { change(selection) }
+            if let selection: RouteSelection = RouteWire.decode(id) { changeGroup([selection]) }
+        case "group" where machine == .book:
+            if let choices:[RouteSelection]=RouteWire.decode(id),choices.count <= RoutingSlot.allCases.count {
+                changeGroup(choices)
+            }
+        case "inputs" where machine == .book && id == "home": releaseInputs()
+        case "follow" where machine == .book:
+            if id == "off" {followClicks(nil)}
+            else if let slot=RoutingSlot(rawValue:id) {followClicks(slot)}
+        case "focus" where machine == .book && fields.count == 3:
+            if let host=DesktopComputer(rawValue:fields[2]),
+               let choice=graph.followChoice(token:id,host:host) {
+                changeGroup([choice],following:true)
+            }
         case "auto" where machine == .book && fields.count == 3:
             policy(id,fields[2] == "1")
         case "warning" where machine == .book: warn(id)
@@ -320,11 +420,14 @@ final class WorkspaceRouter: ObservableObject {
             guard let session = find(id), machine == session.choice.source || machine == session.choice.target else { return }
             if fields[0] == "err" { fail(id,fields.count == 3 ? fields[2] : "offline"); return }
             guard pending[id]?.waitingFor == machine else { return }
-            if machine == session.choice.target { prepare(session,on:session.choice.source) }
+            if machine == session.choice.target && machine != session.choice.source { prepare(session,on:session.choice.source) }
             else {
                 pending[id] = nil
                 var current = graph
-                current[session.choice.slot]?.ready = true
+                let members=current.sessions.values.filter { $0.token == id ||
+                    (session.batch != nil && $0.batch == session.batch) }
+                guard members.allSatisfy({pending[$0.token] == nil}) else {return}
+                for member in members { current[member.choice.slot]?.ready = true }
                 publish(current)
             }
         default: break

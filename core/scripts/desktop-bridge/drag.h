@@ -120,7 +120,11 @@ static NSError *copyFile(NSString *cmd,NSString *token,NSURL *file,NSString *gro
     NSPoint pt=[self.window convertPointToScreen:info.draggingLocation];
     NSScreen *screen=self.window.screen;
     if(!screen)return NSDragOperationNone;
-    CGRect r=CGDisplayBounds([screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue]);
+    CGDirectDisplayID id=[screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
+    const Passage *route=passageFor(id);
+    if(!route)return NSDragOperationNone;
+    int side=route->side;
+    CGRect r=CGDisplayBounds(id);
     CGPoint p=CGPointMake(r.origin.x+pt.x-screen.frame.origin.x,r.origin.y+NSMaxY(screen.frame)-pt.y);
     if(side==0)p.x=CGRectGetMinX(r);
     if(side==1)p.x=CGRectGetMaxX(r)-1;
@@ -189,7 +193,14 @@ static void edgesOn(void){
     if(gates||remote||inbound||!trackingLeft)return;
     NSMutableArray *all=[NSMutableArray array];
     for(NSScreen *s in NSScreen.screens){
-        NSRect f=s.frame;
+        CGDirectDisplayID id=[s.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
+        const Passage *route=passageFor(id);
+        if(!route)continue;
+        int side=route->side;
+        CGRect display=CGDisplayBounds(id);
+        NSRect f=route->bounds;
+        f.origin.x=NSMinX(s.frame)+CGRectGetMinX(route->bounds)-CGRectGetMinX(display);
+        f.origin.y=NSMaxY(s.frame)-(CGRectGetMaxY(route->bounds)-CGRectGetMinY(display));
         if(side<2){if(side==1)f.origin.x=NSMaxX(f)-5;f.size.width=5;f=NSInsetRect(f,0,12);}
         else {if(side==2)f.origin.y=NSMaxY(f)-5;f.size.height=5;f=NSInsetRect(f,12,0);}
         NSPanel *w=clearPanel(f);
@@ -274,12 +285,13 @@ static void offerLocal(NSArray<NSURL *> *files,NSPoint p){
     [panel orderFrontRegardless];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,180*NSEC_PER_SEC),dispatch_get_main_queue(),^{[panel close];});
 }
-// Only a completed local user drop can request the WeChat Paste shortcut.
+// Only a completed local user drop can request Paste in a supported chat.
 // Store no conversation text, contact, keyboard input, or clipboard contents.
 static id chatAttr(id el,CFStringRef key){return el?attribute((__bridge AXUIElementRef)el,key):nil;}
 static BOOL isWeChat(NSString *name){
     return [name isEqual:@"com.tencent.xinWeChat"]||[name isEqual:@"com.tencent.WeChat"];
 }
+static BOOL isCodex(NSString *name){return [name isEqual:@"com.openai.codex"];}
 static BOOL chatRole(id element,NSString *role){
     return [chatAttr(element,kAXRoleAttribute) isEqual:role];
 }
@@ -289,6 +301,24 @@ static BOOL elementRect(id el,CGRect *out){
         CFGetTypeID((__bridge CFTypeRef)size)==AXValueGetTypeID()&&
         AXValueGetValue((__bridge AXValueRef)pos,kAXValueCGPointType,&out->origin)&&
         AXValueGetValue((__bridge AXValueRef)size,kAXValueCGSizeType,&out->size);
+}
+// Electron also exposes address bars, embedded browser editors and search
+// fields. Require the actual ProseMirror editor inside the Codex composer.
+static BOOL composerBody(id element){
+    for(NSString *cls in chatAttr(element,CFSTR("AXDOMClassList"))){
+        if([cls hasPrefix:@"ComposerLayoutBody-"]||[cls hasPrefix:@"ComposerSurface-"])return YES;
+    }
+    return NO;
+}
+static BOOL codexComposer(id editor,CGRect *frame){
+    if(!chatRole(editor,@"AXTextArea")||
+       ![chatAttr(editor,CFSTR("AXDOMClassList")) containsObject:@"ProseMirror"])return NO;
+    id parent=chatAttr(editor,kAXParentAttribute);
+    for(int i=0;i<4&&parent&&!chatRole(parent,@"AXWebArea");i++){
+        if(composerBody(parent))return !frame||elementRect(parent,frame);
+        parent=chatAttr(parent,kAXParentAttribute);
+    }
+    return NO;
 }
 static NSArray *chatActivity(void){
     // A change in any counter invalidates this user's earlier drop.
@@ -308,7 +338,8 @@ static NSDictionary *chatTarget(NSPoint point){
     if(!raw)return nil;
     pid_t pid=0;AXUIElementGetPid(raw,&pid);
     NSRunningApplication *running=[NSRunningApplication runningApplicationWithProcessIdentifier:pid];
-    if(!isWeChat(running.bundleIdentifier)){CFRelease(raw);return nil;}
+    BOOL codex=isCodex(running.bundleIdentifier);
+    if(!codex&&!isWeChat(running.bundleIdentifier)){CFRelease(raw);return nil;}
     AXUIElementSetMessagingTimeout(raw,.08);
     id hit=CFBridgingRelease(raw);
     id app=CFBridgingRelease(AXUIElementCreateApplication(pid));
@@ -318,31 +349,48 @@ static NSDictionary *chatTarget(NSPoint point){
     CGRect frame=CGRectZero;
     if(!win&&elementRect(focusedWindow,&frame)&&CGRectContainsPoint(frame,p))win=focusedWindow;
     id editor=nil;
+    BOOL blocked=NO;
     id cur=hit;
     for(int i=0;i<6&&cur&&![cur isEqual:win];i++){
         NSString *role=chatAttr(cur,kAXRoleAttribute);
         if([role isEqual:@"AXTextArea"]){editor=cur;break;}
         if([role isEqual:@"AXTextField"]||[role isEqual:@"AXButton"]||[role isEqual:@"AXLink"]||[role isEqual:@"AXMenuItem"]||
            [role isEqual:@"AXRow"]||[role isEqual:@"AXToolbar"]||[role isEqual:@"AXTable"]||
-           [role isEqual:@"AXList"])break;
+           [role isEqual:@"AXList"]||[role isEqual:@"AXComboBox"]){blocked=YES;break;}
+        if(codex&&composerBody(cur)){
+            for(id child in chatAttr(cur,kAXChildrenAttribute)){
+                if(codexComposer(child,NULL)){editor=child;break;}
+            }
+            break;
+        }
         id parent=chatAttr(cur,kAXParentAttribute);
         if(!parent||[parent isEqual:cur]||chatRole(parent,@"AXApplication"))break;
         cur=parent;
     }
     id focus=chatAttr(app,kAXFocusedUIElementAttribute);
-    // This client exposes a real AXTextArea. Never infer a composer from
-    // window geometry alone, or paste into a search field or history list.
+    // Electron can hit a transparent overlay or the padding around the editor.
+    // In that case only use a verified composer in this window at this point.
     CGRect bounds;
-    BOOL valid=editor&&win&&[win isEqual:focusedWindow]&&
-        (!elementRect(editor,&bounds)||CGRectContainsPoint(bounds,p))&&
+    BOOL inside=NO;
+    if(codex){
+        if(!editor&&!blocked)editor=focus;
+        inside=editor&&codexComposer(editor,&bounds)&&CGRectContainsPoint(bounds,p)&&
+            [chatAttr(editor,kAXWindowAttribute) isEqual:win];
+    }else if(editor){
+        inside=!elementRect(editor,&bounds)||CGRectContainsPoint(bounds,p);
+    }
+    BOOL valid=inside&&win&&(codex||[win isEqual:focusedWindow])&&
         ![chatAttr(win,kAXModalAttribute) boolValue]&&![chatAttr(win,CFSTR("AXSheets")) count]&&
         [activity isEqual:chatActivity()];
+    if(valid&&codex&&![win isEqual:focusedWindow]){
+        AXUIElementPerformAction((__bridge AXUIElementRef)win,kAXRaiseAction);
+    }
     if(valid&&![focus isEqual:editor]){
         AXUIElementSetAttributeValue((__bridge AXUIElementRef)editor,kAXFocusedAttribute,kCFBooleanTrue);
     }
     if(valid&&!running.active)[running activateWithOptions:0];
     return @{@"pid":@(pid),@"window":win?:NSNull.null,@"editor":editor?:NSNull.null,
-             @"valid":@(valid),@"activity":activity};
+             @"valid":@(valid),@"activity":activity,@"codex":@(codex)};
 }
 static BOOL checkChatSelection(id element){
     id value=chatAttr(element,kAXSelectedTextRangeAttribute);
@@ -351,11 +399,12 @@ static BOOL checkChatSelection(id element){
     return CFGetTypeID((__bridge CFTypeRef)value)==AXValueGetTypeID()&&
         AXValueGetValue((__bridge AXValueRef)value,kAXValueTypeCFRange,&range)&&range.length==0;
 }
-static NSString *pasteInEditor(NSDictionary *target,NSInteger revision,double start){
+static NSString *chatBlockReason(NSDictionary *target,NSInteger revision,double start){
     if(![target[@"valid"] boolValue])return @"target";
     pid_t pid=[target[@"pid"] intValue];
     NSRunningApplication *front=NSWorkspace.sharedWorkspace.frontmostApplication;
-    if(front.processIdentifier!=pid||!isWeChat(front.bundleIdentifier))return @"background";
+    BOOL codex=[target[@"codex"] boolValue];
+    if(front.processIdentifier!=pid||!(codex?isCodex(front.bundleIdentifier):isWeChat(front.bundleIdentifier)))return @"background";
     id app=CFBridgingRelease(AXUIElementCreateApplication(pid));
     AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)app,.08);
     id win=chatAttr(app,kAXFocusedWindowAttribute)?:chatAttr(app,kAXMainWindowAttribute);
@@ -363,12 +412,19 @@ static NSString *pasteInEditor(NSDictionary *target,NSInteger revision,double st
        [chatAttr(win,CFSTR("AXSheets")) count])return @"window";
     id focus=chatAttr(app,kAXFocusedUIElementAttribute);
     if(!focus||![focus isEqual:target[@"editor"]]||!chatRole(focus,@"AXTextArea"))return @"focus";
+    if(codex&&!codexComposer(focus,NULL))return @"editor";
     if(!checkChatSelection(focus))return @"selection";
     if(CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState)&
        (kCGEventFlagMaskControl|kCGEventFlagMaskAlternate|kCGEventFlagMaskCommand|kCGEventFlagMaskShift))return @"modifier";
     if(now()-start>60||remote||inbound||outbound||!front.active||
        ![target[@"activity"] isEqual:chatActivity()]||
        NSPasteboard.generalPasteboard.changeCount!=revision)return @"activity";
+    return nil;
+}
+static NSString *pasteInEditor(NSDictionary *target,NSInteger revision,double start){
+    NSString *reason=chatBlockReason(target,revision,start);
+    if(reason)return reason;
+    pid_t pid=[target[@"pid"] intValue];
     // Process-directed Cmd+V only, with no global event, click or Return.
     CGEventRef down=CGEventCreateKeyboardEvent(NULL,9,true),up=CGEventCreateKeyboardEvent(NULL,9,false);
     if(!down||!up){if(down)CFRelease(down);if(up)CFRelease(up);return @"unavailable";}
@@ -380,8 +436,19 @@ static NSString *pasteInEditor(NSDictionary *target,NSInteger revision,double st
 static void deliverChat(NSArray<NSURL *> *urls,NSDictionary *target,NSInteger previous,double start,NSPoint point){
     NSPasteboard *pb=NSPasteboard.generalPasteboard;
     if(pb.changeCount!=previous){offerLocal(urls,point);return;}
+    // A screenshot pasted into Chromium needs image bytes. A bare file URL
+    // can paste the path as text. Preserve the file-list path for WeChat.
+    BOOL codex=[target[@"codex"] boolValue];
+    NSData *png=nil;
+    if(codex){
+        if(urls.count!=1||![urls.firstObject.pathExtension.lowercaseString isEqual:@"png"]||
+           chatBlockReason(target,previous,start)){offerLocal(urls,point);return;}
+        png=[NSData dataWithContentsOfURL:urls.firstObject options:NSDataReadingMappedIfSafe error:nil];
+        if(png.length<8||memcmp(png.bytes,"\x89PNG\r\n\x1a\n",8)){offerLocal(urls,point);return;}
+    }
+    if(pb.changeCount!=previous){offerLocal(urls,point);return;}
     [pb clearContents];
-    if(![pb writeObjects:urls]){offerLocal(urls,point);return;}
+    if(!(png?[pb setData:png forType:NSPasteboardTypePNG]:[pb writeObjects:urls])){offerLocal(urls,point);return;}
     NSString *reason=pasteInEditor(target,pb.changeCount,start);
     [(reason?:@"requested") writeToFile:@"chat-drop-state" atomically:YES encoding:NSUTF8StringEncoding error:nil];
     note(reason?@"clipboard":@"paste-requested");
@@ -405,7 +472,7 @@ static NSURL *folderAt(NSPoint point){
     if(!element)return desktop;
     pid_t pid=0;AXUIElementGetPid(element,&pid);
     NSString *app=[NSRunningApplication runningApplicationWithProcessIdentifier:pid].bundleIdentifier;
-    if(app&&[@[@"com.apple.Safari",@"com.google.Chrome",@"com.tencent.xinWeChat",@"com.tencent.WeChat",@"com.apple.WebKit.WebContent"] containsObject:app]){
+    if(app&&(isCodex(app)||isWeChat(app)||[@[@"com.apple.Safari",@"com.google.Chrome",@"com.apple.WebKit.WebContent"] containsObject:app])){
         CFRelease(element);return appInbox();
     }
     if(![app isEqual:@"com.apple.finder"]){
