@@ -504,6 +504,7 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     // React retries hydration on the client. A cancelled view transition also
     // leaves the page usable. Keep both as evidence if startup later stalls.
     if (/^Minified React error #418;/.test(item.message)) return false;
+    if (/^Hydration failed because the server rendered (?:text|HTML) didn't match the client[.]/.test(item.message)) return false;
     if (item.name === 'InvalidStateError' && /^Transition was aborted because of invalid state[.]/.test(item.message)) return false;
     // Background rendering has a canvas fallback. A worker import can still
     // report to window during teardown while the page is starting.
