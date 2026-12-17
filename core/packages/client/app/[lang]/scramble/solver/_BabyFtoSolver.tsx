@@ -12,6 +12,7 @@ import { Copy } from '@app-foundation/icons/lucide';
 import {
   BABY_FTO_GODS_NUMBER, BABY_FTO_TOTAL_STATES, classifyBabyFtoTokens, solveBabyFto,
 } from '@cuberoot/puzzle-solvers/baby-fto';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import AlgPlayer from '@/components/AlgPlayer/AlgPlayer';
 import { useCopy } from '@/hooks/useCopy';
 import { pooledScramble } from '@/lib/cubing-scramble';
@@ -46,17 +47,19 @@ function BabyFtoPlayback({ result, scramble }: { result: BabyFtoSolution; scramb
     <div className="baby-fto-solution">
       <div className="ivy-solbox">{result.solution}</div>
       <div className="baby-fto-solution-tools">
-        <button type="button" className="bsp-btn" onClick={() => copy(result.solution)}>
+        <button type="button" className="btn-secondary solve-action" onClick={() => copy(result.solution)}>
           {copied ? <CopySuccessIcon size={15} /> : <Copy size={15} aria-hidden />}
           {tr(copied ? { zh: '已复制', en: 'Copied' } : { zh: '复制解法', en: 'Copy solution' })}
         </button>
         {view && (
-          <select className="native-select" value={view}
-            aria-label={tr({ zh: '解法播放视图', en: 'Solution playback view' })}
-            onChange={event => setView(event.currentTarget.value === '2D' ? '2D' : '3D')}>
-            <option value="3D" disabled={!supports3D}>{tr({ zh: '立体', en: '3D' })}</option>
-            <option value="2D">{tr({ zh: '平面', en: '2D' })}</option>
-          </select>
+          <LiquidGlassChips<'3D' | '2D'>
+            ariaLabel={tr({ zh: '解法播放视图', en: 'Solution playback view' })}
+            value={view} onChange={setView}
+            items={[
+              { value: '3D', disabled: !supports3D, label: tr({ zh: '立体', en: '3D' }) },
+              { value: '2D', label: tr({ zh: '平面', en: '2D' }) },
+            ]}
+          />
         )}
       </div>
       {view && (

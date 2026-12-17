@@ -69,21 +69,6 @@
   color: var(--text-sub);
 }
 
-.scramble-stats-select {
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.4rem 0.6rem;
-  font-size: 0.85rem;
-  font-family: inherit;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-.scramble-stats-select:hover {
-  border-color: var(--border-strong);
-}
-
 .scramble-stats-puzzle-meta {
   display: inline-flex;
   flex-wrap: wrap;
@@ -235,11 +220,6 @@
   .scramble-stats-controls label > span {
     flex-shrink: 0;
   }
-  .scramble-stats-controls .scramble-stats-select {
-    flex: 1;
-    min-width: 0;
-    width: 100%;
-  }
   .scramble-stats-color-control {
     grid-column: 1 / -1;
   }
@@ -273,29 +253,6 @@
 }
 .scramble-stats-examples-header .scramble-stats-panel-title {
   margin-bottom: 0;
-  flex-shrink: 0;
-}
-
-/* 单一下载按钮 — 跟着 selectedBin 走 */
-.scramble-stats-download-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.4rem 0.55rem;
-  background: var(--surface);
-  color: var(--text-sub);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  text-decoration: none;
-  cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
-}
-.scramble-stats-download-btn:hover {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.scramble-stats-download-btn svg {
   flex-shrink: 0;
 }
 
@@ -853,23 +810,6 @@ a.scramble-timeline-scramble:hover {
 .scramble-stats-fulllist-bar .scramble-stats-fulllist-close {
   margin-left: auto;
 }
-.scramble-stats-fulllist-close,
-.scramble-stats-fulllist-more {
-  padding: 0.3rem 0.85rem;
-  background: transparent;
-  color: var(--text-sub);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font: inherit;
-  font-size: 0.78rem;
-  cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease;
-}
-.scramble-stats-fulllist-close:hover,
-.scramble-stats-fulllist-more:hover {
-  color: var(--accent);
-  border-color: var(--accent);
-}
 /* 列表底部:加载更多 + 收起(长列表也能就近折叠) */
 .scramble-stats-fulllist-foot {
   display: flex;
@@ -898,7 +838,7 @@ a.scramble-timeline-scramble:hover {
  * ========================================================================== */
 /* 嵌入区自身是一条居中列(求解区也是居中列,二者上下堆叠都居中 → 视觉连贯);
    求解区与分布区之间一条上分隔线点明分段。 */
-.scramble-dist-embed {
+.scramble-dist-embed:not(.scramble-dist-tab) {
   max-width: 1100px;
   margin: 2rem auto 0;
   padding: 0 1rem;
@@ -918,16 +858,11 @@ a.scramble-timeline-scramble:hover {
 .scramble-dist-embed .scramble-stats-header {
   margin-bottom: 1rem;
 }
-.scramble-dist-tab {
-  margin-top: 0;
-  border-top: 0;
-}
 .scramble-dist-tab .scramble-stats-page {
   padding-top: 0;
 }
 @media (max-width: 480px) {
-  .scramble-dist-embed { padding: 0 0.75rem; margin-top: 1.5rem; }
-  .scramble-dist-tab { margin-top: 0; }
+  .scramble-dist-embed:not(.scramble-dist-tab) { padding: 0 0.75rem; margin-top: 1.5rem; }
 }
 /* 「分布」小标题:点明下半区是分布,克制不抢眼。 */
 .scramble-stats-embed-title {

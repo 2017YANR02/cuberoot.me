@@ -258,7 +258,11 @@
 .admin-section-switch a { padding: 8px 0; color: var(--muted-foreground); text-decoration: none; border-bottom: 2px solid transparent; }
 .admin-section-switch a[aria-current="page"] { color: var(--foreground); border-bottom-color: var(--accent); }
 .admin-section-switch a:hover { color: var(--foreground); }
-.admin-section-toolbar > a { color: var(--muted-foreground); font-size: .875rem; }
+.admin-section-links { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+.admin-section-links a,
+.admin-section-toolbar > a { color: var(--muted-foreground); font-size: .875rem; text-decoration: none; }
+.admin-section-links a:hover,
+.admin-section-toolbar > a:hover { color: var(--foreground); }
 
 .admin-chat-dialog {
   width: min(48rem, calc(100% - 2rem));

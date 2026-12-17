@@ -33,7 +33,8 @@ const FOUNDERS = [
 ] as const;
 
 const RELATED_LINKS = [
-  { href: '/achievements', label: { zh: '原创工作', en: 'Original work' } },
+  { href: '/achievements', label: { zh: '项目成果', en: 'Milestones' } },
+  { href: '/logo', label: { zh: '魔方根 Logo', en: 'CubeRoot Logo' } },
   { href: '/credits', label: { zh: '致谢', en: 'Credits' } },
   { href: '/contact', label: { zh: '联系', en: 'Contact' } },
 ] as const;
@@ -72,6 +73,21 @@ export default function AboutPage() {
                 </article>
               ))}
             </div>
+          </section>
+
+          <section className="about-founders" aria-labelledby="about-developers-heading">
+            <h2 id="about-developers-heading">{tr({ zh: '合作开发者', en: 'Collaborators' })}</h2>
+            <article className="about-founder">
+              <h3><a href="https://github.com/ms3bf">{tr({ zh: '藤原正人', en: 'Masato Fujiwara' })}</a></h3>
+              <p className="about-founder-role">
+                {tr({ zh: 'YUBI GUI 作者', en: 'Creator of YUBI GUI' })}{' '}
+                <a href="https://www.worldcubeassociation.org/persons/2019FUJI07">2019FUJI07</a>
+              </p>
+              <p className="about-body-text">{tr({
+                zh: '与魔方根共同开发指法系统。他为 YUBI GUI 设计了指法搜索算法、握姿转换模型和三维手部动画。',
+                en: 'Masato collaborates on CubeRoot’s finger trick system. He developed the search algorithm, grip transitions and 3D hand animations for YUBI GUI.',
+              })}</p>
+            </article>
           </section>
 
           <nav className="about-related" aria-label={tr({ zh: '相关页面', en: 'Related pages' })}>

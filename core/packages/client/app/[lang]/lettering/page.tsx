@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from 'react';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { Copy } from '@app-foundation/icons/lucide';
 import BackHome from '@/components/BackHome';
+import CreativeToolNav from '@/components/CreativeToolNav';
 import AlgPlayer from '@/components/AlgPlayer';
 import { ClearButton } from '@/components/ClearButton';
 import { createCharacterPlan, fitsCharacterInput, type CharacterPlan, type CharacterError } from './_lib/character-pattern';
@@ -119,6 +120,7 @@ export default function LetteringPage() {
             <h1>{tr({ zh: '魔方拼字', en: 'Cube Lettering' })}</h1>
           </div>
         </div>
+        <CreativeToolNav current="lettering" />
       </header>
 
       <main className="lettering-shell lettering-main">

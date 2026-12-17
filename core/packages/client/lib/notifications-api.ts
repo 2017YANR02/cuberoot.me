@@ -28,7 +28,7 @@ export type NotificationKind =
   | 'competition_organizer_rejected'
   | 'competition_rejected'
   | 'wca_record' | 'wca_result_change'
-  | 'membership_payment' | 'career_application'
+  | 'membership_payment' | 'career_application' | 'trail_film_ready'
   | 'document_change'
   | 'cal_reminder' | 'cal_invite' | 'cal_rsvp'
   | 'teaching_message'

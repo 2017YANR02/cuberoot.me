@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SITE_DIRECTORY_GROUPS } from '@cuberoot/shared/site-directory';
 import { PLATFORM_ROUTES } from '@/lib/platform-routes';
 import { PLATFORM_SITEMAP_PATHS } from '@/app/sitemap';
+import { CONTENT_BUSINESS_HREFS } from '@/app/[lang]/admin/ContentBusinessHub';
 
 const read = (relativePath: string) => readFileSync(new URL(`../${relativePath}`, import.meta.url), 'utf8');
 
@@ -109,15 +110,13 @@ describe('Platform capabilities stay in canonical main-site entrypoints', () => 
     const account = read('components/account/AccountSettings.tsx');
     const learnEntries = SITE_DIRECTORY_GROUPS.find((group) => group.id === 'learn')?.entries ?? [];
     const platformEntry = learnEntries.find((entry) => entry.id === 'platform');
-    const teachingEntry = learnEntries.find((entry) => entry.id === 'teaching');
 
     expect(landing).not.toMatch(/<Link\s+href="\/search"/);
     expect(landing.match(/<LandingSearch\b/g)).toHaveLength(1);
     expect(landing).toMatch(/<LandingSearch\b[^>]*\bworkspaceEntry\b/);
     expect(platformEntry).toMatchObject({ href: '/platform', internal: true });
     expect(platformEntry).not.toHaveProperty('adminOnly');
-    expect(teachingEntry).toMatchObject({ href: '/courses', internal: true });
-    expect(teachingEntry).not.toHaveProperty('adminOnly');
+    expect(CONTENT_BUSINESS_HREFS).toContain('/courses');
     expect(account).toMatch(/<AppLink href="\/membership" className="account-subscribe" prefetch=\{false\}>/);
     expect(account).toContain("key: 'notifications'");
     expect(account).toContain("href: '/notifications'");

@@ -153,11 +153,6 @@
   0%, 100% { opacity: 0; }
   4%, 94% { opacity: 1; }
 }
-@media (max-width: 600px) {
-  /* Use the inside face of the rim when there is no room in the page gutter. */
-  .video-analysis-runner { offset-rotate: reverse; }
-  .video-analysis-runner img { transform: translate(-50%, -87%); }
-}
 @media (prefers-reduced-motion: reduce) {
   .video-analysis-runner, .video-recon-result-pet { display: none; }
 }

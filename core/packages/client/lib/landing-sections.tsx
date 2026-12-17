@@ -2,18 +2,20 @@
 // website and Mini Program. Destinations, order and copy stay in one catalog.
 
 import {
-  Film, BookOpen, Library, BookA,
+  Film, BookOpen, Library, BookA, Binary, Calculator, TrendingDown, EyeOff,
+  Blocks, Box, GitBranch, Grid3X3, Layers, ScanSearch, Timer,
   Compass, Grid2x2, Trophy, MonitorPlay, Ticket, Code as CodeIcon,
   Brain, Sigma, Scale, Sprout, Brush, MessageCircle, MessagesSquare, Shapes, Eye, Palette,
-  CircleQuestionMark, Globe2, CalendarDays, Video, GraduationCap, School, Building2,
-  FileText, Award, Radio, PanelsTopLeft, UserRound, UsersRound, HardDrive,
-  Images, Music2, Gamepad2, History, Type as TypeIcon,
+  CircleQuestionMark, Globe2, CalendarDays, Video, School, Building2,
+  FileText, Radio, PanelsTopLeft, UsersRound, HardDrive,
+  Music2, History, Type as TypeIcon,
   type LucideIcon,
 } from '@app-foundation/icons/lucide';
 import {
   SITE_DIRECTORY_GROUPS,
   SITE_DIRECTORY_TEXTS,
   type SiteDirectoryEntry,
+  type SiteDirectorySecondaryGroup,
 } from '@cuberoot/shared/site-directory';
 import { type LandingSearchCard } from '@/components/LandingSearch';
 import StackmatIcon from '@/components/StackmatIcon';
@@ -36,6 +38,8 @@ export interface CardConfig {
   href: string;
   internal: boolean;
   tier: Tier;
+  secondary?: boolean;
+  secondaryGroup?: string;
   Icon?: LucideIcon;
   iconImg?: string;
   record?: string;
@@ -53,6 +57,8 @@ export interface Section {
   eyebrow: I18n;
   title: I18n;
   sub: I18n;
+  secondaryLabel?: I18n;
+  secondaryGroups?: readonly SiteDirectorySecondaryGroup[];
   cards: CardConfig[];
 }
 
@@ -71,12 +77,17 @@ const CARD_VISUALS: Partial<Record<SiteDirectoryEntry['id'], CardVisual>> = {
   algdb: { iconText: "R' F R F'" },
   sim: { puzzleIcon: 'puzzle-333-outline' },
   space: { Icon: Shapes },
-  'paper-odyssey': { Icon: Gamepad2 },
   recon: { iconText: '// xcross' },
   scramble: { iconText: "S' U' M'" },
   competitions: { Icon: CheckeredFlagIcon },
   'wca-results': { Icon: SpeedStacksOutlineIcon },
   'wca-stats': { iconImg: '/icons/wca.svg' },
+  'alg-training': { Icon: Blocks },
+  'cross-training': { Icon: Layers },
+  recognize: { Icon: ScanSearch },
+  'lsll-training': { Icon: GitBranch },
+  'time-attack': { Icon: Timer },
+  'roux-training': { Icon: Box },
   memo: { Icon: Brain },
   predict: { Icon: Eye },
   'color-test': { Icon: Palette },
@@ -86,11 +97,16 @@ const CARD_VISUALS: Partial<Record<SiteDirectoryEntry['id'], CardVisual>> = {
   contests: { Icon: Trophy },
   'online-competitions': { Icon: MonitorPlay },
   'comp-sim': { Icon: Radio },
+  'bld-training': { Icon: EyeOff },
+  calc: { Icon: Calculator },
+  prediction: { Icon: TrendingDown },
   draw: { Icon: Ticket },
   'frame-count': { Icon: Film },
+  'puzzle-solver': { Icon: Binary },
   solver: { iconImg: '/icons/upstream/solver.png' },
   mosaic: { Icon: Grid2x2 },
   lettering: { Icon: TypeIcon },
+  pattern: { Icon: Grid3X3 },
   paint: { Icon: Brush },
   icon: { Icon: Shapes },
   timezone: { Icon: Globe2 },
@@ -98,13 +114,9 @@ const CARD_VISUALS: Partial<Record<SiteDirectoryEntry['id'], CardVisual>> = {
   platform: { Icon: PanelsTopLeft },
   'teaching-management': { Icon: Building2 },
   'learning-center': { Icon: BookOpen },
-  teaching: { Icon: GraduationCap },
   teachers: { Icon: School },
-  'live-scripts': { Icon: Radio },
   meet: { Icon: Video },
   documents: { Icon: FileText },
-  interview: { Icon: MessagesSquare },
-  partnership: { Icon: Sprout },
   alg: { Icon: Library },
   quiz: { Icon: CircleQuestionMark },
   wiki: { Icon: BookA },
@@ -113,7 +125,6 @@ const CARD_VISUALS: Partial<Record<SiteDirectoryEntry['id'], CardVisual>> = {
   notation: { Icon: FileText },
   'math-hub': { Icon: Sigma },
   'why-cube': { Icon: Sprout },
-  gallery: { Icon: Images },
   forum: { Icon: MessagesSquare },
   music: { Icon: Music2 },
   drive: { Icon: HardDrive },
@@ -123,8 +134,6 @@ const CARD_VISUALS: Partial<Record<SiteDirectoryEntry['id'], CardVisual>> = {
   blog: { Icon: BookOpen },
   site: { Icon: Compass },
   wb: { Icon: Trophy },
-  achievements: { Icon: Award },
-  creator: { Icon: UserRound },
 };
 
 function toCardConfig(entry: SiteDirectoryEntry): CardConfig {
@@ -135,6 +144,8 @@ function toCardConfig(entry: SiteDirectoryEntry): CardConfig {
     tier: entry.tier,
     nameKey: entry.nameKey,
     ...CARD_VISUALS[entry.id],
+    ...('secondary' in entry && entry.secondary ? { secondary: true } : {}),
+    ...('secondaryGroup' in entry && entry.secondaryGroup ? { secondaryGroup: entry.secondaryGroup } : {}),
     ...('adminOnly' in entry && entry.adminOnly ? { adminOnly: true } : {}),
     ...('lockedForNonAdmin' in entry && typeof entry.lockedForNonAdmin === 'boolean'
       ? { lockedForNonAdmin: entry.lockedForNonAdmin }
@@ -159,6 +170,8 @@ export const SECTIONS: Section[] = SITE_DIRECTORY_GROUPS
     eyebrow: group.eyebrow,
     title: group.title,
     sub: group.sub,
+    ...('secondaryLabel' in group && group.secondaryLabel ? { secondaryLabel: group.secondaryLabel } : {}),
+    ...('secondaryGroups' in group && group.secondaryGroups ? { secondaryGroups: group.secondaryGroups } : {}),
     cards: group.entries.map(toCardConfig),
   }));
 
@@ -192,6 +205,8 @@ const DIRECTORY_SEARCH_CARDS: LandingSearchCard[] = [
         nameZh: TEXTS[c.nameKey].zh,
         sectionTitleEn: sec.eyebrow.en,
         sectionTitleZh: sec.eyebrow.zh,
+        ...(c.id === 'memo' ? { keywords: '记忆\nMemo\nCOLPI\ncoLPI' } : {}),
+        ...(c.id === 'wiki' ? { keywords: 'Wiki\n速拧术语表\nCubing Glossary' } : {}),
       })),
   ),
   // 颜色测试的三个子项收在入口页里，这里保留直达搜索。
@@ -210,7 +225,7 @@ const DIRECTORY_SEARCH_CARDS: LandingSearchCard[] = [
 // rather than independently browsable content. Dynamic [param] keys are also
 // excluded below; real dynamic content is enumerated from its own catalog.
 const SEARCH_EXCLUDED_ROUTES = new Set([
-  '', 'search', 'partnership', 'partnership/talking-points', 'bp', 'bp/talking-points', 'vault',
+  '', 'search', 'partnership', 'partnership/talking-points', 'bp', 'bp/talking-points', 'courses', 'vault',
   'teachers-edit', 'wca/persons/students', 'alg/lsll/case', 'alg/lsll/route',
   'recon/ground-truth', 'recon/submit', 'recon/submit-sketch',
 ]);

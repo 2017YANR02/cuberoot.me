@@ -306,6 +306,12 @@ impl Engine {
         }
         Ok(())
     }
+    #[cfg(any(feature = "native-review", all(test, feature = "cpu-pipeline")))]
+    pub(crate) fn verifying_inferred_moves(&self) -> bool {
+        // Only the full replay of a temporal candidate switches from an
+        // unknown opening to a bidirectional search with a known scramble.
+        self.temporal.is_some() && self.config.bidirectional
+    }
     pub fn advance(&mut self, budget: usize) {
         if let Some(mut temporal) = self.temporal.take() {
             temporal.advance(self, budget);

@@ -515,7 +515,7 @@ function ReconstructReportBody({
               slotReference={analysis?.slotReference ?? null}
               currentIdx={idx} currentGesture={gesture}
               onSeek={playFrom}
-              notice={<ReportContent node={extras.notice} dispatch={()=>host.onEnableGyro?.()}/>}
+              notice={extras.notice && <ReportContent node={extras.notice} dispatch={()=>host.onEnableGyro?.()}/>}
               feedback={<>
                 <ReportContent node={extras.feedback} dispatch={action=>onReconFeedback?.(reduceReportUI(initialReportUI(solve.reconOk),action).feedback??undefined)}/>
                 {assistantAction}
@@ -595,7 +595,7 @@ function TrainingReportBody({ solve, isZh, history, onUseScramble, onReconFeedba
       gyro={solve.gyro ?? null} deviceModel={solve.device?.model ?? null}
       side={({ idx, gesture, playFrom }) => <StepMoveList method="training" recon={recon} reference={null} slotReference={null}
         currentIdx={idx} currentGesture={gesture} onSeek={playFrom}
-        notice={<ReportContent node={extras.notice} dispatch={() => host.onEnableGyro?.()} />}
+        notice={extras.notice && <ReportContent node={extras.notice} dispatch={() => host.onEnableGyro?.()} />}
         feedback={<ReportContent node={extras.feedback} dispatch={action => onReconFeedback?.(
           reduceReportUI(initialReportUI(solve.reconOk), action).feedback ?? undefined)} />} />} />,
   }} />;

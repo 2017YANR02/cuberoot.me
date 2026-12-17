@@ -50,25 +50,6 @@
   color: var(--muted-foreground);
 }
 .ess-filter > span { white-space: nowrap; }
-/* scramble_stats.css only styles .scramble-stats-select inside .scramble-stats-controls,
-   so the ess-* control rows carry their own copy. Matches .ess-search-input's tokens. */
-.ess-filter .scramble-stats-select {
-  background: var(--background);
-  border: 1px solid var(--input);
-  border-radius: 7px;
-  color: var(--foreground);
-  font: inherit;
-  font-size: 13px;
-  padding: 5px 8px;
-  cursor: pointer;
-}
-.ess-filter .scramble-stats-select:hover { border-color: var(--border-strong); }
-/* 控件行里的下拉高度对齐 PillToggle 的 switch(22px),否则两个带框控件明显不等高。 */
-.ess-stat-controls .ess-filter .scramble-stats-select {
-  height: 22px;
-  padding: 0 8px;
-}
-
 /* ── 联合热力表 ── */
 .ess-joint-scroll {
   overflow-x: auto;
@@ -168,19 +149,7 @@
 .ess-cube a { display: inline-flex; }
 
 /* 搜索框 */
-.ess-search { position: relative; display: inline-flex; align-items: center; }
-.ess-search-input {
-  appearance: none;
-  background: var(--background);
-  border: 1px solid var(--input);
-  border-radius: 7px;
-  color: var(--foreground);
-  font: inherit;
-  font-size: 13px;
-  padding: 5px 26px 5px 10px;
-  width: 190px;
-  max-width: 46vw;
-}
+.search-input.ess-search { width: min(190px, 46vw); }
 .ess-cases-count {
   font-size: 13px;
   color: var(--muted-foreground);
@@ -195,19 +164,7 @@
   gap: 6px;
   margin-top: 10px;
 }
-.ess-pager-btn {
-  appearance: none;
-  background: var(--muted);
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  color: var(--foreground);
-  font: inherit;
-  min-width: 30px;
-  height: 28px;
-  cursor: pointer;
-}
-.ess-pager-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 10%, transparent); }
-.ess-pager-btn:disabled { opacity: 0.4; cursor: default; }
+.ess-pager .solve-action { padding: 0.35rem; }
 .ess-pager-info {
   font-size: 13px;
   color: var(--muted-foreground);
@@ -217,20 +174,6 @@
 
 /* 状态表懒加载入口 */
 .ess-load { margin-top: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.ess-load-btn {
-  appearance: none;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  border: none;
-  border-radius: 8px;
-  font: inherit;
-  font-size: 13px;
-  padding: 8px 16px;
-  cursor: pointer;
-}
-.ess-load-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 88%, black); }
-.ess-load-btn:disabled { opacity: 0.6; cursor: default; }
-
 /* 致谢 */
 .ess-credits { flex-direction: column; gap: 4px; }
 .ess-credits a { color: var(--accent); text-decoration: none; }
@@ -362,6 +305,6 @@
 }
 
 @media (max-width: 767px) {
-  .ess-search-input { width: 150px; }
+  .search-input.ess-search { width: min(150px, 46vw); }
   .ess-cases-count { margin-left: 0; }
 }

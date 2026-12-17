@@ -6,9 +6,8 @@ import BackHome from '@/components/BackHome';
 import AlgCard from '@/components/AlgCard';
 import { VisualCube } from '@/components/VisualCube';
 import { renderFtoEifSvg } from '@/lib/fto-eif-image';
-import AlgPuzzlePicker, {
-  TUTORIAL_PUZZLE_PICKER_IDS,
-} from '@/components/AlgPuzzlePicker';
+import AlgPuzzlePicker from '@/components/AlgPuzzlePicker';
+import { useIsAdmin } from '@/lib/auth-store';
 import dynamic from 'next/dynamic';
 import Link from '@/components/AppLink';
 import { T, tr } from '@/i18n/tr';
@@ -29,6 +28,8 @@ const Ivy3YGuide = lazy(() => import('./_Ivy3YGuide'));
 const Ivy63Guide = lazy(() => import('./_Ivy63Guide'));
 
 const FOUR_CENTER_SETUP = "D' B' D B L' R' L R";
+// Highlight only the top edge sticker on the front face (F2).
+const PREDICT_COVER_FACELETS = 'd'.repeat(18) + 'dgddddddd' + 'd'.repeat(27);
 // Solved, white up and green front. Show the centers, bottom cross and FR pair.
 const F2L_COVER_FACELETS = [
   'ddddwdddd', // U
@@ -281,8 +282,11 @@ function IvyTutorial() {
   );
 }
 
+const AVAILABLE_TUTORIAL_PUZZLES = ['2x2', '3x3', '4x4', 'fto', 'ivy'] as const;
+
 function TutorialHeader({ puzzle }: { puzzle?: string }) {
   const isZh = useParams()?.lang === 'zh';
+  const isAdmin = useIsAdmin();
   return (
     <header className="alg-cat-header alg-cat-header--puzzle tutorial-catalog-header">
       <div className="alg-puzzle-back-row"><BackHome /></div>
@@ -291,18 +295,21 @@ function TutorialHeader({ puzzle }: { puzzle?: string }) {
         current={puzzle}
         isZh={isZh}
         includeIvy
+        allowedIds={AVAILABLE_TUTORIAL_PUZZLES}
         groupLabel={tr({ zh: '教程项目', en: 'Tutorial puzzles' })}
         linkFor={(id) => ({ href: `/tutorial?puzzle=${id}` })}
       />}
-      <Link href="/tutorial-legacy" prefetch={false} className="alg-back">
-        <T zh="旧版教程" en="Legacy tutorials" /> <ArrowRight size={14} aria-hidden="true" />
-      </Link>
+      {isAdmin && (
+        <Link href="/tutorial-legacy" prefetch={false} className="alg-back">
+          <T zh="旧版教程" en="Legacy tutorials" /> <ArrowRight size={14} aria-hidden="true" />
+        </Link>
+      )}
     </header>
   );
 }
 
 function TutorialContent() {
-  const [puzzle] = useQueryState('puzzle', parseAsStringEnum([...TUTORIAL_PUZZLE_PICKER_IDS]).withDefault('3x3'));
+  const [puzzle] = useQueryState('puzzle', parseAsStringEnum([...AVAILABLE_TUTORIAL_PUZZLES]).withDefault('3x3'));
   return (
     <>
       <TutorialHeader puzzle={puzzle} />
@@ -340,6 +347,11 @@ function TutorialContent() {
             alt={tr({ zh: '底十字和右前角棱对', en: 'Bottom cross and front-right pair' })} />}
           title={<T zh="F2L" en="F2L" />}
           sub={<T zh="从四种三步基态开始" en="Start with four three-move cases" />} />
+        <AlgCard href="/predict" prefetch={false}
+          thumb={<VisualCube view="iso" faceletColors={PREDICT_COVER_FACELETS} size={112} local
+            alt={tr({ zh: '正面上方的绿色目标贴纸', en: 'Green target sticker at the top of the front face' })} />}
+          title={<T zh="预判训练" en="Lookahead Challenge" />}
+          sub={<T zh="在脑中做完公式，找出贴纸的落点" en="Follow the moves in your head and find where the sticker lands" />} />
       </div>}
       {puzzle === 'fto' && <div className="tutorial-methods">
         <AlgCard href="/tutorial/fto-beginner" prefetch={false}

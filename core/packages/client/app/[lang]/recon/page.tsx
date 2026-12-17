@@ -739,11 +739,18 @@ export default function ReconListPage() {
   const selectedRecordKinds = recordKind === 'all'
     ? recordKindItems.map(item => item.value)
     : [recordKind];
-  const filterLabel = [
-    filters.official ? officialItems.find(item => item.value === filters.official)?.label : '',
-    recordKind !== 'all' ? recordKindItems.find(item => item.value === recordKind)?.label : '',
-    unsolvedOnly ? tr({ zh: '未还原', en: 'Unsolved' }) : '',
-  ].filter(Boolean).join(' ') || tr({ zh: '所有', en: 'All' });
+  const isDefaultFilter = !filters.official && recordKind === 'reconstruction' && !unsolvedOnly;
+  const filterLabel = isDefaultFilter
+    ? tr({ zh: '筛选', en: 'Filter' })
+    : [
+      filters.official ? officialItems.find(item => item.value === filters.official)?.label : '',
+      recordKind === 'all'
+        ? tr({ zh: '全部内容', en: 'All types' })
+        : recordKind !== 'reconstruction'
+          ? recordKindItems.find(item => item.value === recordKind)?.label
+          : '',
+      unsolvedOnly ? tr({ zh: '未还原', en: 'Unsolved' }) : '',
+    ].filter(Boolean).join(' ');
   const filterGroups = [
     {
       label: tr({ zh: '比赛类型', en: 'Competition type' }),
@@ -923,40 +930,7 @@ export default function ReconListPage() {
       <div className="recon-page-header">
         <div>
           <PageHeading>
-            <CompactSelect
-              unstyledTrigger
-              triggerClassName="pp-trigger recon-title-trigger"
-              showArrow
-              popupClassName="recon-filter-popup"
-              label={filterLabel}
-              items={[]}
-              onChange={() => {}}
-              ariaLabel={tr({ zh: '筛选', en: 'Filters' })}
-              valueText={filterLabel}
-              panelContent={<div className="recon-filter-groups">
-                {filterGroups.map(group => (
-                  <div key={group.label} role="group" aria-label={group.label}>
-                    <div className="recon-filter-heading">{group.label}</div>
-                    <div className="compact-select-options">
-                      {group.items.map(item => (
-                        <button
-                          key={item.value}
-                          type="button"
-                          className={'compact-select-option' + (item.selected ? ' active' : '')}
-                          aria-pressed={item.selected}
-                          onClick={item.toggle}
-                        >
-                          <span className="recon-filter-option">
-                            {item.label}
-                            {item.selected && <Check size={16} aria-hidden="true" />}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>}
-            />
+            <span>{tr({ zh: '复盘', en: 'Reconstructions' })}</span>
             <Link
               href="/recon-about"
               className="recon-title-help"
@@ -970,6 +944,39 @@ export default function ReconListPage() {
             <Link href="/frame-count?mode=detector">{tr({ zh: '视频复盘', en: 'Video reconstruction' })}</Link>
           </PageHeading>
         </div>
+        <CompactSelect
+          triggerClassName="recon-filter-trigger"
+          showArrow
+          popupClassName="recon-filter-popup"
+          label={filterLabel}
+          items={[]}
+          onChange={() => {}}
+          ariaLabel={tr({ zh: '筛选', en: 'Filters' })}
+          valueText={filterLabel}
+          panelContent={<div className="recon-filter-groups">
+            {filterGroups.map(group => (
+              <div key={group.label} role="group" aria-label={group.label}>
+                <div className="recon-filter-heading">{group.label}</div>
+                <div className="compact-select-options">
+                  {group.items.map(item => (
+                    <button
+                      key={item.value}
+                      type="button"
+                      className={'compact-select-option' + (item.selected ? ' active' : '')}
+                      aria-pressed={item.selected}
+                      onClick={item.toggle}
+                    >
+                      <span className="recon-filter-option">
+                        {item.label}
+                        {item.selected && <Check size={16} aria-hidden="true" />}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>}
+        />
         <LiquidGlassChips
           ariaLabel={tr({ zh: '复盘视图', en: 'Reconstruction view' })}
           items={[

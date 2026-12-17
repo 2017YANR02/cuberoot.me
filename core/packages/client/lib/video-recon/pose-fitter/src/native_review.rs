@@ -30,13 +30,13 @@ fn available_memory() -> usize {
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 fn available_memory() -> usize { usize::MAX }
 
-struct MemoryBudget { remaining_floor: usize, exhausted: std::cell::Cell<bool> }
+struct MemoryBudget { remaining_floor: usize, allowance: usize, exhausted: std::cell::Cell<bool> }
 impl MemoryBudget {
     fn new() -> Self {
         let available = available_memory();
         // Leave room for the decoder, UI and allocation bursts inside one search batch.
         let remaining_floor = available.saturating_sub((available / 2).min(512 << 20)).max(192 << 20);
-        Self { remaining_floor, exhausted: std::cell::Cell::new(false) }
+        Self { remaining_floor, allowance: available.saturating_sub(remaining_floor), exhausted: std::cell::Cell::new(false) }
     }
     fn check(&self) -> Result<(), String> {
         if self.exhausted.get() || available_memory() <= self.remaining_floor {
@@ -222,12 +222,17 @@ fn search_frames(config: move_search::Config, frames: impl Iterator<Item=move_se
     #[cfg(feature = "review-profile")]
     move_search::profile::reset();
     let mut search = move_search::Engine::new(config)?;
+    // A budget stop must not serialize the pose bank or take a new search snapshot.
+    let stopped = |prepared: usize, verifying: bool| json!({
+        "error": "review_memory_budget",
+        "search_memory": { "prepared": prepared, "verifying": verifying, "budget_mib": memory.allowance >> 20 }
+    });
     #[cfg(feature = "review-profile")]
     let push = Instant::now();
     let mut poses = Vec::new();
     for (sequence, mut fit) in frames.enumerate() {
         if !active() { return Err("Cancelled".into()); }
-        memory.check()?;
+        if memory.check().is_err() { return Ok(stopped(poses.len(), false)); }
         let bank: Vec<_> = fit.bank.iter().map(|f| json!({
             "axis": f.axis, "params": f.params, "angles": f.angles, "flat_fallback": f.flat_fallback
         })).collect();
@@ -236,7 +241,7 @@ fn search_frames(config: move_search::Config, frames: impl Iterator<Item=move_se
         fit.sequence = sequence;
         search.push(fit)?;
     }
-    memory.check()?;
+    if memory.check().is_err() { return Ok(stopped(poses.len(), false)); }
     #[cfg(feature = "review-profile")]
     let anchor = Instant::now();
     search.end()?;
@@ -244,7 +249,9 @@ fn search_frames(config: move_search::Config, frames: impl Iterator<Item=move_se
     #[cfg(feature = "review-profile")]
     let (mut snapshots, mut batches) = (Duration::ZERO, 0usize);
     loop {
-        memory.check()?;
+        if memory.check().is_err() {
+            return Ok(stopped(poses.len(), search.verifying_inferred_moves()));
+        }
         if started.elapsed() >= Duration::from_secs(30) { return Err("review_search_limit".into()); }
         if !active() { return Err("Cancelled".into()); }
         search.advance(128);

@@ -46,7 +46,7 @@ export type NotificationKind =
   | 'comp_reg'
   | 'comp_announcement' | CompetitionMilestone
   | 'wca_record' | 'wca_result_change'
-  | 'membership_payment' | 'career_application'
+  | 'membership_payment' | 'career_application' | 'trail_film_ready'
   | 'document_change'
   | 'quiz_report' | 'quiz_hidden'
   | 'cal_reminder' | 'cal_invite' | 'cal_rsvp'
@@ -106,6 +106,7 @@ const KIND_TEXT: Record<NotificationKind, Record<MailLang, string>> = {
   wca_result_change: { zh: '往期成绩变更', en: 'Past result change' },
   wca_record: { zh: '纪录快讯', en: 'Record news' },
   career_application: { zh: '新招聘申请', en: 'New job application' },
+  trail_film_ready: { zh: '参赛轨迹影片已生成', en: 'Your competition film is ready' },
   membership_payment: { zh: '会员收款成功', en: 'Membership payment received' },
   document_change: { zh: '修改了你关注的协作文件', en: 'updated a collaborative file you follow' },
   quiz_report: { zh: '举报了一道社区题', en: 'reported a community quiz question' },

@@ -5,7 +5,7 @@
   font-style: normal;
   font-weight: 300;
   font-display: swap;
-  src: url('./assets/sf-pro-text_light.woff2') format('woff2');
+  src: local('SFProText-Light'), url('./assets/sf-pro-text_regular.woff2') format('woff2');
 }
 
 @font-face {
@@ -13,7 +13,7 @@
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('./assets/sf-pro-text_regular.woff2') format('woff2');
+  src: local('SFProText-Regular'), url('./assets/sf-pro-text_regular.woff2') format('woff2');
 }
 
 @font-face {
@@ -21,7 +21,7 @@
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url('./assets/sf-pro-text_medium.woff2') format('woff2');
+  src: local('SFProText-Medium'), url('./assets/sf-pro-text_medium.woff2') format('woff2');
 }
 
 @font-face {
@@ -29,7 +29,7 @@
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url('./assets/sf-pro-text_semibold.woff2') format('woff2');
+  src: local('SFProText-Semibold'), url('./assets/sf-pro-text_semibold.woff2') format('woff2');
 }
 
 @font-face {
@@ -37,7 +37,7 @@
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url('./assets/sf-pro-text_bold.woff2') format('woff2');
+  src: local('SFProText-Bold'), url('./assets/sf-pro-text_semibold.woff2') format('woff2');
 }
 
 @font-face {
@@ -45,7 +45,7 @@
   font-style: normal;
   font-weight: 300;
   font-display: swap;
-  src: url('./assets/PingFangSC-Light.woff2') format('woff2');
+  src: local('PingFangSC-Light'), url('./assets/PingFangSC-Regular.woff2') format('woff2');
 }
 
 @font-face {
@@ -53,7 +53,7 @@
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('./assets/PingFangSC-Regular.woff2') format('woff2');
+  src: local('PingFangSC-Regular'), url('./assets/PingFangSC-Regular.woff2') format('woff2');
 }
 
 @font-face {
@@ -61,7 +61,7 @@
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url('./assets/PingFangSC-Medium.woff2') format('woff2');
+  src: local('PingFangSC-Medium'), url('./assets/PingFangSC-Semibold.woff2') format('woff2');
 }
 
 @font-face {
@@ -69,7 +69,7 @@
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url('./assets/PingFangSC-Semibold.woff2') format('woff2');
+  src: local('PingFangSC-Semibold'), url('./assets/PingFangSC-Semibold.woff2') format('woff2');
 }
 
 :root {

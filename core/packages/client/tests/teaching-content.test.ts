@@ -11,7 +11,8 @@ import {
 import { OLL_ORDER, PLL_LABELS, ZBLL_CASE_COUNTS } from '../app/[lang]/courses/_data/cfop-micro';
 import { ADVANCED_COURSE_FALLBACK } from '../app/[lang]/courses/_data/advanced-course-fallback';
 import { mergeTrialLessonOverrides } from '../app/[lang]/courses/_data/trial-overrides';
-import { SECTIONS, TEXTS } from '../lib/landing-sections';
+import { SECTIONS } from '../lib/landing-sections';
+import { CONTENT_BUSINESS_HREFS } from '../app/[lang]/admin/ContentBusinessHub';
 import { workspaceFixturePath } from './workspace-fixture-path';
 
 describe('teaching course plan', () => {
@@ -174,17 +175,13 @@ describe('teaching course plan', () => {
     })));
   });
 
-  it('publishes the canonical courses entry on the homepage', () => {
+  it('keeps the internal course script page in the admin hub instead of public homepage sections', () => {
     const teachingCard = SECTIONS
       .flatMap((section) => section.cards)
-      .find((card) => card.id === 'teaching');
+      .find((card) => card.id === 'teaching' || card.href === '/courses');
 
-    expect(teachingCard).toMatchObject({
-      href: '/courses',
-      internal: true,
-    });
-    expect(teachingCard?.adminOnly).toBeUndefined();
-    expect(TEXTS.teaching).toEqual({ zh: '课程', en: 'Courses' });
+    expect(teachingCard).toBeUndefined();
+    expect(CONTENT_BUSINESS_HREFS).toContain('/courses');
   });
 
   it('keeps the administrator-only page out of the sitemap', () => {

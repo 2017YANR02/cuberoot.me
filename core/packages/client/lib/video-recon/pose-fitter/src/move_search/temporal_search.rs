@@ -13,6 +13,7 @@ pub(super) struct TemporalSearch {
     next: usize,
     evaluated: usize,
     verifications_failed: usize,
+    verification_work: usize,
     failure: Option<Value>,
     candidate: Option<Value>,
     pub(super) report: Option<Value>,
@@ -30,6 +31,7 @@ impl TemporalSearch {
             next: 0,
             evaluated: 0,
             verifications_failed: 0,
+            verification_work: 0,
             failure: None,
             candidate: None,
             report: None,
@@ -64,16 +66,31 @@ impl TemporalSearch {
                 }
             }
             self.next = end;
-            if self.next == self.replay.len() && engine.end().is_err() {
-                self.finish(None);
+            if self.next == self.replay.len() {
+                if engine.end().is_err() {
+                    self.finish(None);
+                } else if self.candidate.is_none() && self.replay.len() == self.frames.len() {
+                    // Full-density evidence retry only. It must pass the same
+                    // independent, unmodified bidirectional replay as other retries.
+                    if let Some(search) = engine.bidirectional.as_mut() {
+                        search.multi_frame_evidence = true;
+                    }
+                }
             }
             return;
         }
 
         engine.advance_pass(budget);
         if self.candidate.is_some() {
-            // Both verification frontiers revisit fitted poses. Keep the scored
-            // transitions but release the intermediate cubie motion matrices.
+            // Drop only recomputable rows for frames neither direction has
+            // visited recently. Search nodes and their priorities stay intact.
+            self.verification_work += budget.min(128);
+            if self.verification_work >= 1024 {
+                if let Some(search) = engine.bidirectional.as_mut() {
+                    search.trim_verification_cache(&mut engine.frames);
+                }
+                self.verification_work = 0;
+            }
             for frame in &mut engine.frames {
                 frame.mechanical_cache.get_mut().clear();
             }
@@ -95,8 +112,13 @@ impl TemporalSearch {
                 return;
             }
             self.frames.sort_unstable_by_key(|f| f.sequence);
-            self.plans = sample_plans(&self.frames).into_iter();
             let failure = engine.snapshot();
+            let mut plans = sample_plans(&self.frames);
+            if failure["opening_diagnostic"]["rejections"].as_array().is_some_and(|rows|
+                rows.iter().any(|row| row["reason"] == "support_gap")) {
+                plans.insert(0, (0..self.frames.len()).collect());
+            }
+            self.plans = plans.into_iter();
             self.report = Some(failure.clone());
             self.failure = Some(failure);
         }
@@ -141,6 +163,7 @@ impl TemporalSearch {
             config.bidirectional = true;
             // The two directional frontiers each enforce their own node limit.
             config.state_limit /= 2;
+            self.verification_work = 0;
             self.candidate = Some(result.take());
         }
 

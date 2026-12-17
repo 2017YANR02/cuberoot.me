@@ -26,6 +26,8 @@ export interface ICubeOptions {
   stickerColors?: string[]
   facelets?: string[] | FaceletDefinition[]
   viewportRotations?: [Axis, number][]
+  /** Intermediate pose on an opaque 3×3. Layers run left to right, top to bottom, or front to back. */
+  layerTurn?: { axis: Axis; layer: 0 | 1 | 2; degrees: number }
   view?: string
   width?: number
   height?: number

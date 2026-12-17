@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from '@/components/AppLink';
 import DiscreteHistogram, { type HistSeries } from './DiscreteHistogram';
 import { SortArrow } from '@/components/SortArrow';
-import { ClearButton } from '@/components/ClearButton';
+import { EssentialCaseFilters, EssentialCasePager } from './EssentialCaseControls';
 import { ScramblePreview2D } from '@/components/ScramblePreview2D';
 import {
   fetchPyramEssential, fetchPyramEssentialCases, invertPyramAlg,
@@ -202,7 +202,7 @@ export default function PyraminxEssentialView({ isZh, pop }: { isZh: boolean; po
           <PyramCaseTable isZh={isZh} rows={cases} />
         ) : (
           <div className="ess-load">
-            <button type="button" className="ess-load-btn" onClick={loadCases} disabled={casesLoading}>
+            <button type="button" className="btn-primary solve-action" onClick={loadCases} disabled={casesLoading}>
               {casesLoading
                 ? <LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator>
                 : tr({ zh: '浏览全部 {n} 个状态', en: 'Browse all {n} states' }).replace('{n}', meta.essential_count.toLocaleString())}
@@ -288,7 +288,6 @@ function PyramCaseTable({ isZh, rows }: { isZh: boolean; rows: PyramCaseRow[] })
     if (k === sortKey) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
     else { setSortKey(k); setSortDir(k === 'idx' ? 'asc' : 'desc'); }
   };
-  const onFilterChange = (fn: () => void) => { fn(); setPage(0); };
 
   const th = (k: SortKey, label: string, title?: string) => (
     <th className="ess-th-sort" aria-sort={sortKey === k ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'} title={title}>
@@ -301,41 +300,12 @@ function PyramCaseTable({ isZh, rows }: { isZh: boolean; rows: PyramCaseRow[] })
 
   return (
     <div className="ess-cases">
-      <div className="ess-cases-controls">
-        <div className="ess-search">
-          <input
-            autoComplete="off"
-            className="ess-search-input"
-            type="text"
-            value={query}
-            onChange={(e) => { setQuery(e.target.value); setPage(0); }}
-            placeholder={tr({ zh: '搜公式 / 序号', en: 'Search alg / index' })}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-          />
-          {query && <ClearButton onClick={() => { setQuery(''); setPage(0); }} isZh={isZh} />}
-        </div>
-        <label className="ess-filter">
-          <span>V</span>
-          <select className="scramble-stats-select" value={String(fV)}
-            onChange={(e) => onFilterChange(() => setFV(e.target.value === 'all' ? 'all' : Number(e.target.value)))}>
-            <option value="all">{tr({ zh: '全部', en: 'All' })}</option>
-            {vOpts.map((v) => <option key={v} value={v}>{v}</option>)}
-          </select>
-        </label>
-        <label className="ess-filter">
-          <span>H</span>
-          <select className="scramble-stats-select" value={String(fH)}
-            onChange={(e) => onFilterChange(() => setFH(e.target.value === 'all' ? 'all' : Number(e.target.value)))}>
-            <option value="all">{tr({ zh: '全部', en: 'All' })}</option>
-            {hOpts.map((v) => <option key={v} value={v}>{v}</option>)}
-          </select>
-        </label>
-        <span className="ess-cases-count">
-          {tr({ zh: '{n} 个状态', en: '{n} states' }).replace('{n}', sorted.length.toLocaleString())}
-        </span>
-      </div>
+      <EssentialCaseFilters isZh={isZh} query={query} onQuery={setQuery}
+        count={sorted.length} onResetPage={() => setPage(0)}
+        filters={[
+          { label: 'V', options: vOpts, value: fV, onChange: setFV },
+          { label: 'H', options: hOpts, value: fH, onChange: setFH },
+        ]} />
 
       <div className="ess-table-scroll sticky-scroll">
         <table className="ess-table sticky-thead">
@@ -374,15 +344,7 @@ function PyramCaseTable({ isZh, rows }: { isZh: boolean; rows: PyramCaseRow[] })
         </table>
       </div>
 
-      <div className="ess-pager">
-        <button type="button" className="ess-pager-btn" disabled={curPage === 0} onClick={() => setPage(0)}>«</button>
-        <button type="button" className="ess-pager-btn" disabled={curPage === 0} onClick={() => setPage(curPage - 1)}>‹</button>
-        <span className="ess-pager-info">
-          {tr({ zh: '第 {a} / {b} 页', en: 'Page {a} / {b}' }).replace('{a}', String(curPage + 1)).replace('{b}', String(pageCount))}
-        </span>
-        <button type="button" className="ess-pager-btn" disabled={curPage >= pageCount - 1} onClick={() => setPage(curPage + 1)}>›</button>
-        <button type="button" className="ess-pager-btn" disabled={curPage >= pageCount - 1} onClick={() => setPage(pageCount - 1)}>»</button>
-      </div>
+      <EssentialCasePager page={curPage} pageCount={pageCount} onChange={setPage} />
     </div>
   );
 }

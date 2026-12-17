@@ -69,8 +69,9 @@ export function useTimer(
   onSolve?: (result: SolveResult) => void,
   onStart?: (startedAtMs: number, cubeStart?: TimerMachineState['cubeStart']) => void,
   configOverride?: () => Partial<TimerMachineConfig> & { holdMs?: number },
+  sound: Parameters<typeof useTimerSoundFeedback>[0] = timerSound,
 ): TimerHandle {
-  const onSoundTransition = useTimerSoundFeedback(timerSound);
+  const onSoundTransition = useTimerSoundFeedback(sound);
   const initial = useRef<TimerMachineState>(initialTimerMachineState());
   const machineRef = useRef<TimerMachineState>(initial.current);
   const [phase, setPhase] = useState<TimerPhase>(initial.current.phase);

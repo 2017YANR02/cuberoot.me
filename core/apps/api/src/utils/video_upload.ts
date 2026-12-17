@@ -94,14 +94,19 @@ export async function receiveVideoUpload(
 }
 
 /** Build a byte-range aware response for a validated video file. */
-export function storedVideoResponse(input: {
-  filePath: string;
-  mime: string;
-  size: number;
-  rangeHeader?: string;
-  headOnly: boolean;
+type VideoOptions = { mime: string; size: number; rangeHeader?: string; headOnly: boolean };
+
+export function storedVideoResponse(input: VideoOptions & { filePath: string }): Response {
+  return streamVideoResponse({
+    ...input,
+    readRange: (start, end) => Readable.toWeb(createReadStream(input.filePath, { start, end })) as ReadableStream<Uint8Array>,
+  });
+}
+
+export function streamVideoResponse(input: VideoOptions & {
+  readRange: (start: number, end: number) => ReadableStream<Uint8Array> | null;
 }): Response {
-  const { filePath, mime, size, rangeHeader, headOnly } = input;
+  const { mime, size, rangeHeader, headOnly } = input;
   const range = parseVideoByteRange(rangeHeader, size);
   if (rangeHeader && !range) {
     return new Response(null, {
@@ -121,7 +126,8 @@ export function storedVideoResponse(input: {
   if (range) headers.set('Content-Range', `bytes ${start}-${end}/${size}`);
   if (headOnly) return new Response(null, { status: range ? 206 : 200, headers });
 
-  const body = Readable.toWeb(createReadStream(filePath, { start, end })) as ReadableStream<Uint8Array>;
+  const body = input.readRange(start, end);
+  if (!body) return new Response(null, { status: 503, headers: { 'Retry-After': '3' } });
   return new Response(body, { status: range ? 206 : 200, headers });
 }
 

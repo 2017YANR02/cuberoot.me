@@ -256,3 +256,24 @@ it('reports the expected 15-day 12306 sale date when a competition is outside th
   expect(res.answer).toContain('2026-12-06');
   expect(rail).not.toHaveBeenCalled();
 });
+
+it('keeps only timetable fields, collapses codeshares and rejects stops or wrong airports', async () => {
+  const { parseFlights } = await import('../src/utils/competition_flights.js');
+  const segment = {
+    airline: '春秋航空', flight_number: '9C 8955',
+    departure_airport: { id: 'SHA', time: '2026-12-19 21:30' },
+    arrival_airport: { id: 'SZX', time: '2026-12-20 00:20' },
+  };
+  const rows = parseFlights({
+    search_metadata: { status: 'Success' },
+    best_flights: [{ flights: [segment], price: 470, booking_token: 'private' }],
+    other_flights: [
+      { flights: [{ ...segment, flight_number: 'AB1234' }] },
+      { flights: [segment, segment] },
+      { flights: [{ ...segment, arrival_airport: { id: 'CAN', time: '2026-12-20 00:20' } }] },
+      { flights: [{ ...segment, extensions: ['经停'], departure_airport: { id: 'PVG', time: '2026-12-19 17:20' } }] },
+    ],
+  }, 'SHA,PVG', 'SZX', '2026-12-19');
+  expect(rows).toEqual([{ airline: '春秋航空', code: '9C8955', from: 'SHA', to: 'SZX',
+    departure: '2026-12-19 21:30', arrival: '2026-12-20 00:20', durationMinutes: 170 }]);
+});

@@ -23,7 +23,10 @@ export default function AccountCardGrid({ cards, editing }: { cards: { id: strin
     let active = true;
     getHomeCardOrders(true).then(orders => {
       if (!active) return;
-      setSavedIds(orders[ACCOUNT_CARD_GROUP_ID] ?? []);
+      const ids = [...(orders[ACCOUNT_CARD_GROUP_ID] ?? [])];
+      // Preserve any explicit placement. Older layouts predate the film entry.
+      if (ids.includes('recon') && !ids.includes('trail-film')) ids.splice(ids.indexOf('recon') + 1, 0, 'trail-film');
+      setSavedIds(ids);
       setLoaded(true);
     }).catch(() => { if (active) setLoadFailed(true); });
     return () => { active = false; };

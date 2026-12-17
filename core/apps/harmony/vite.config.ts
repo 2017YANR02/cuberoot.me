@@ -1,9 +1,15 @@
+import { createRequire } from 'node:module';
 import { watchStageSolverAssets } from '../../scripts/copy-stage-solver-assets.mjs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 export default defineConfig(({ command, isPreview }) => ({
   base: command === 'serve' && !isPreview ? '/' : '/app/',
+  resolve: {
+    alias: { '@cuberoot/timer-ui/typography.css': createRequire(import.meta.url).resolve(
+      '@cuberoot/timer-ui/typography-compact.css',
+    ) },
+  },
   clearScreen: false,
   plugins: [react(), {
     name: 'stage-solver-assets',

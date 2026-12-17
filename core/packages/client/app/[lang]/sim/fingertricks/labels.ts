@@ -1,4 +1,4 @@
-import type { useT } from '@/hooks/useT';
+import type { useFingerT as useT } from './finger-locale';
 import type { Stroke } from './search';
 import { grips } from '../grips/catalog';
 import type { GripName } from '../engine/hands/handsRig';
@@ -14,7 +14,7 @@ function digit(letter: string, t: T, compact: boolean) {
     W: t('转腕', 'wrist'), I: t('食指', 'index'), T: t('拇指', 'thumb'),
     M: t('中指', 'middle'), R: t('无名指', 'ring'), P: t('小指', 'pinky'),
   }[letter]!;
-  return compact ? t(name[letter === 'W' ? 1 : 0], letter) : name;
+  return compact ? t(name[letter === 'W' ? 1 : 0], letter, letter === 'W' ? '腕' : name[0]) : name;
 }
 
 export function laneLabel(lane: string, t: T) {
@@ -30,7 +30,7 @@ export function label(stroke: Stroke, t: T, compact = false) {
   const detail = push ? t('推', 'push') : technique === 'nail' ? t('甲', 'nail')
     : technique === 'under' ? t('下拨', 'down') : '';
   const name = lanes.map(lane => digit(lane[1], t, compact)).join(compact ? '' : ' + ');
-  if (compact) return hand + name + (detail ? t(detail[0], push ? 'p' : technique === 'nail' ? 'n' : '↓') : '');
+  if (compact) return hand + name + (detail ? t(detail[0], push ? 'p' : technique === 'nail' ? 'n' : '↓', detail[0]) : '');
   return hand + name + (detail ? ' ' + (technique === 'nail' ? t('指甲', 'nail') : detail) : '');
 }
 

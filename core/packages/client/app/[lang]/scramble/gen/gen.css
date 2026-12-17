@@ -21,6 +21,8 @@
 }
 
 .gen-page {
+    --gen-indent: 42px;
+    --gen-gutter: clamp(12px, 3vw, 24px);
     --gen-bg: #fafafa;
     --gen-surface: #FFFFFF;
     --gen-text: #171717;
@@ -41,13 +43,11 @@
 .gen-header {
     display: flex;
     align-items: center;
-    gap: 1rem;
-    /* sticky bar 背景拉满视口宽度,但内容用动态 padding 锁在 ≤980px 中央。
-       padding-top + 左右 inset 让位 iOS PWA 刘海/灵动岛,--sat/--sar/--sal 见 index.css。 */
-    padding: calc(1.25rem + var(--sat))
-        max(2rem, calc((100vw - 980px) / 2 + var(--sar)))
-        1rem
-        max(2rem, calc((100vw - 980px) / 2 + var(--sal)));
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    --gen-edge: calc(max(0px, (100% - 980px) / 2) + var(--gen-gutter));
+    padding: calc(12px + var(--sat)) max(var(--gen-edge), var(--sar))
+        6px max(var(--gen-edge), var(--sal));
     isolation: isolate;
     position: sticky;
     top: 0;
@@ -78,11 +78,11 @@
 }
 .gen-title-help:hover { opacity: 1; color: var(--gen-accent); }
 
-/* 比赛 chip 激活时,GenPage header 弹出的 slot,TNoodleMode 通过 portal 注入
-   CompPicker / 已加载 comp chip / 已 generated readonly 标题。flex: 1 把它推开
-   占用 title 跟 chip 之间的中间空间。 */
+/* 比赛选择器独占第二行，切换模式时首行宽度不变。 */
 .gen-comp-header-slot {
-    flex: 1 1 280px;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    padding-inline-start: var(--gen-indent);
     min-width: 0;
     display: flex;
     align-items: center;
@@ -95,6 +95,7 @@
 /* 操作图标组(打乱图 / 下载 PDF)贴在比赛名右侧,按内容收窄,不与输入抢宽。 */
 .gen-comp-header-slot .gen-control-group.gen-control-actions {
     flex: 0 0 auto;
+    max-width: 100%;
 }
 .gen-comp-header-slot .gen-control-actions .gen-btn {
     height: 38px;
@@ -104,7 +105,8 @@
 }
 .gen-comp-header-slot .gen-control-actions .gen-btn:hover:not(:disabled) {
     background: var(--gen-accent-soft);
-}.gen-comp-header-slot .gen-tn-comp-picker,
+}
+.gen-comp-header-slot .gen-tn-comp-picker,
 .gen-comp-header-slot .gen-tn-comp-display {
     width: 100%;
 }
@@ -112,7 +114,7 @@
 .gen-main {
     max-width: 980px;
     margin: 0 auto;
-    padding: 0.25rem 1.5rem 3rem;
+    padding: 0 max(var(--gen-gutter), var(--sar)) 3rem max(var(--gen-gutter), var(--sal));
 }
 
 .gen-control-group {
@@ -444,21 +446,21 @@
 
 /* mode chips: 视觉走 LiquidGlassChips 组件;这里只管布局/响应式。 */
 
-/* 中等宽度起:比赛名 + 操作图标塞不进标题行,给 slot(比赛搜索框 / 已加载比赛名)单独整行,
-   标题行只留 标题 + tab。避免比赛名压到标题上或在标题行里换行(>1000px 桌面才同行)。 */
-@media (max-width: 1000px) {
-    .gen-header { flex-wrap: wrap; }
-    .gen-comp-header-slot {
-        order: 100;
-        flex: 1 0 100%;
-    }
+.gen-main .gen-view-picker.gen-cx-switchrow {
+    margin: 0 0 12px;
+    padding-inline-start: var(--gen-indent);
+    column-gap: 8px;
+}
+.gen-main .gen-view-picker.gen-cx-switchrow .pp-trigger {
+    width: 32px;
+    margin-inline: -6px;
+    justify-content: center;
+}
+.gen-comp-header-slot > .gen-control-group:has(.gen-tn-comp-display) {
+    flex-basis: min(18rem, 100%);
 }
 
 @media (max-width: 700px) {
-    .gen-header {
-        gap: 6px 8px;
-        padding: calc(0.9rem + var(--sat)) max(0.8rem, var(--sar)) 0.75rem max(0.8rem, var(--sal));
-    }
     .gen-title { flex: 0 1 auto; gap: 4px; }
     .gen-title h1 { font-size: 0.95rem; }
     .gen-header .lang-toggle { margin-left: auto; }
@@ -499,9 +501,12 @@
     background: var(--gen-accent-soft);
 }
 /* CompPicker + 随机按钮 一行,picker 撑满剩余宽,按钮等高 38。 */
+.gen-comp-header-slot .gen-tn-comp-picker-row {
+    margin-block: 8px;
+}
 .gen-tn-comp-picker-row {
     display: flex;
-    gap: 6px;
+    gap: 10px;
     align-items: stretch;
     min-width: 0;
 }
@@ -540,18 +545,26 @@
     height: 38px;
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 8px;
-    font-size: 1.05rem;
+    font-size: 1rem;
     font-weight: 600;
     color: var(--gen-text);
 }
 .gen-tn-comp-display .comp-cell {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 8px;
 }
+.gen-tn-comp-display .country-flag { flex-shrink: 0; margin-right: 0; }
+.gen-tn-comp-display .comp-cell > span:last-child,
+.gen-tn-comp-display > span:first-child {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 .gen-tn-comp-link {
+    min-width: 0;
     color: inherit;
     text-decoration: none;
 }
@@ -1168,8 +1181,10 @@ html[data-theme=dark] .gen-page {
 .gen-tn-cx-na { font-weight: 700; color: var(--gen-text-mute); }
 
 /* competition distribution panel */
+.gen-main .gen-analysis-panel { padding-inline-start: var(--gen-indent); }
+.gen-analysis-panel + .gen-tn-sheets { margin-top: 12px; }
 .gen-cx-panel {
-    margin: 0 0 1.5rem;
+    margin: 0;
     display: flex;
     flex-direction: column;
     gap: 0.9rem;

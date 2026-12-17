@@ -18,9 +18,9 @@
 
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import BoolToggle from '@/components/BoolToggle';
-import '@cuberoot/timer-ui/compact-select.css';
+import { CompactSelect } from '@/components/CompactSelect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Ban, X, Play, ChevronDown, Plus } from '@app-foundation/icons/lucide';
+import { Ban, X, Play, Plus } from '@app-foundation/icons/lucide';
 import { Spinner } from '@/components/Spinner/Spinner';
 import { RangeSlider } from '@/components/RangeSlider/RangeSlider';
 import TwistySection from '@/components/TwistySection';
@@ -149,7 +149,6 @@ export default function ChainExplorer({ scramble, lang }: Props) {
   const [htrBreaking, setHtrBreaking] = useState(false);
   const [activeTab, setActiveTab] = useState<StageKey>('eo');
   const [excludeTab, setExcludeTab] = useState<StageKey>('eo');
-  const [axisMenu, setAxisMenu] = useState<ConfStage | null>(null);
   const [excluded, setExcluded] = useState<Record<StageKey, string[]>>({
     eo: [], rzp: [], dr: [], htr: [], fr: [], fin: [],
   });
@@ -369,7 +368,6 @@ export default function ChainExplorer({ scramble, lang }: Props) {
       const next = AXES.filter((x) => x === a || prev[k].axes.includes(x));
       return { ...prev, [k]: { ...prev[k], axes: next } };
     });
-    setAxisMenu(null);
   }, []);
 
   const addTrigger = useCallback(() => {
@@ -487,24 +485,12 @@ export default function ChainExplorer({ scramble, lang }: Props) {
           </span>
         ))}
         {addable.length > 0 && (
-          <div className="chx-axis-add">
-            <button
-              className="chx-chip-add"
-              disabled={disabled}
-              aria-label={t('添加轴', 'add axis')}
-              onClick={() => setAxisMenu(axisMenu === key ? null : key)}
-            >
-              <Plus size={12} />
-              <ChevronDown size={12} />
-            </button>
-            {axisMenu === key && (
-              <div className="chx-axis-menu">
-                {addable.map((a) => (
-                  <button key={a} className="chx-axis-menu-btn" onClick={() => addAxis(key, a)}>{AXIS_LABEL[a]}</button>
-                ))}
-              </div>
-            )}
-          </div>
+          <CompactSelect<Axis>
+            ariaLabel={t('添加轴', 'add axis')}
+            label={<Plus size={12} />} disabled={disabled}
+            items={addable.map(value => ({ value, label: AXIS_LABEL[value] }))}
+            onChange={axis => addAxis(key, axis)}
+          />
         )}
       </div>
     );
@@ -636,7 +622,7 @@ export default function ChainExplorer({ scramble, lang }: Props) {
   };
 
   return (
-    <section className="chx" onClick={() => axisMenu && setAxisMenu(null)}>
+    <section className="chx">
       {/* ── Steps ── */}
       <div className="chx-block">
         <h3 className="chx-h">{t('分步', 'Steps')}</h3>
@@ -650,7 +636,7 @@ export default function ChainExplorer({ scramble, lang }: Props) {
       </div>
 
       <div className="chx-run">
-        <button className="chx-compute" onClick={compute} disabled={busy}>
+        <button className="btn-primary solve-action" onClick={compute} disabled={busy}>
           {busy ? <Spinner size={14} /> : null}
           {ranRef.current ? t('重新计算', 'Recompute') : t('计算', 'Compute')}
         </button>
@@ -664,7 +650,7 @@ export default function ChainExplorer({ scramble, lang }: Props) {
           </span>
         )}
         {streaming && (
-          <button className="chx-stop" onClick={stopStream}>{t('停止深化', 'Stop')}</button>
+          <button className="btn-secondary solve-action" onClick={stopStream}>{t('停止深化', 'Stop')}</button>
         )}
         {!streaming && doneInfo && (
           <span className="chx-status">

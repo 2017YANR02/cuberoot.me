@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronRight, LockKeyhole, LockKeyholeOpen, RotateCcw } from '@app-foundation/icons/lucide';
-import { useT } from '@/hooks/useT';
+import { useFingerT as useT } from './finger-locale';
 import { gripNames, grips } from '../grips/catalog';
 import { optionsFor, type Locks, type Move, type Step } from './search';
 import { describe, face, gripLabel, label, regripCode, strokeCode } from './labels';
@@ -13,20 +13,16 @@ export type Editor = {
   edits: Regrips;
   update(locks: Locks, edits: Regrips, index: number, side?: 'L' | 'R'): void;
 };
-type Page = 'trick' | 'insert' | 'L' | 'R';
+type Page = 'trick' | 'insert' | 'L' | 'R' | 'boundary';
 type Props = Editor & { anchor: MenuAnchor; step: Step; close(): void; yubi: boolean };
 
 export function StepMenu({ anchor, step, close, moves, locks, edits, update, yubi }: Props) {
   const t = useT();
-  const { index: i, x, y, trigger } = anchor;
-  const root = useRef<HTMLDivElement>(null);
-  const [page, setPage] = useState<Page>();
-  const [keyboard, setKeyboard] = useState(true);
+  const i = anchor.index;
   const options = optionsFor({ ...moves[i], grips: step.entry }, step.entry);
   const edit = edits[i];
   const hand = (side: 'L' | 'R') => side === 'R' ? t('右手', 'Right hand') : t('左手', 'Left hand');
   const lock = !!locks[i];
-  const sub = page === 'R' || page === 'L' ? page : undefined;
   function choose(code?: string) {
     const next = { ...locks };
     if (code) next[i] = code;
@@ -38,63 +34,7 @@ export function StepMenu({ anchor, step, close, moves, locks, edits, update, yub
     update(locks, next, i, side);
     close();
   }
-  function open(p?: Page, focus = true) {
-    setPage(p);
-    setKeyboard(focus);
-  }
-  useLayoutEffect(() => {
-    const node = root.current!;
-    const fit = () => {
-      // Reserve the flyout space so the hovered row stays under the pointer.
-      const desktop = window.innerWidth > 640;
-      const flip = desktop && x > window.innerWidth / 2;
-      node.dataset.flip = String(flip);
-      const width = desktop ? Math.max(600, node.offsetWidth) : node.offsetWidth;
-      const left = flip ? Math.max(width + 8, Math.min(x + node.firstElementChild!.clientWidth, window.innerWidth - 8)) - node.offsetWidth
-        : Math.min(x, window.innerWidth - width - 8);
-      node.style.left = Math.max(8, left) + 'px';
-      node.style.top = Math.max(8, Math.min(y, window.innerHeight - Math.max(260, node.offsetHeight) - 8)) + 'px';
-    };
-    fit();
-    if (keyboard) {
-      const first = node.lastElementChild?.querySelector<HTMLButtonElement>('button:enabled');
-      first?.focus({ preventScroll: true });
-      if (node.scrollHeight > node.clientHeight) first?.scrollIntoView({ block: 'nearest' });
-    }
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, [x, y, page, keyboard]);
-  useEffect(() => {
-    const outside = (event: Event) => {
-      if (!root.current?.contains(event.target as Node)) close();
-    };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('focusin', outside);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('focusin', outside);
-    };
-  }, [close]);
-
-  function branch(p: Page, text: string) {
-    return <button data-ft-button aria-expanded={page === p || p === 'insert' && !!sub}
-      onPointerEnter={e => { if (e.pointerType === 'mouse' && window.innerWidth > 640) open(p, false); }}
-      onClick={() => open(p)}>{text}<ChevronRight size={15}/></button>;
-  }
-  return <div className="ft-step-menu" role="dialog" data-site-surface="popover" data-af-glass-optics="frosted"
-    ref={root} aria-label={t('编辑指法', 'Edit finger trick')} onContextMenu={e => e.preventDefault()}
-    onKeyDown={event => {
-      const { key } = event;
-      if (key === 'Escape') { close(); trigger.focus({ preventScroll: true }); }
-      else if (key === 'ArrowLeft' && page) open(sub ? 'insert' : undefined);
-      else if (key === 'ArrowRight') (event.target as HTMLElement).closest<HTMLButtonElement>('button[aria-expanded]')?.click();
-      else if (key === 'ArrowDown' || key === 'ArrowUp') {
-        const buttons = [...root.current!.querySelectorAll<HTMLButtonElement>('button:enabled')];
-        const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-        buttons[(index + (key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus();
-      } else return;
-      event.preventDefault();
-    }}>
+  return <StepFlyout anchor={anchor} close={close}>{({ page, branch, sub }) => <>
     <div>
       {branch('trick', t('更换指法', 'Change finger trick'))}
       {branch('insert', t('在此步前插入换手', 'Insert regrip before move'))}
@@ -129,5 +69,99 @@ export function StepMenu({ anchor, step, close, moves, locks, edits, update, yub
         {step.entry[sub] === grip && <Check size={14}/>}
       </button>)}
     </div>}
+  </>}</StepFlyout>;
+}
+
+type MenuContent = { page?: Page; sub?: 'L' | 'R'; branch(page: Page, text: string): ReactNode };
+export function StepFlyout({ anchor, close, children }: {
+  anchor: MenuAnchor; close(): void; children(context: MenuContent): ReactNode;
+}) {
+  const t = useT();
+  const { x, y, trigger } = anchor;
+  const root = useRef<HTMLDivElement>(null);
+  const backTo = useRef<Page | undefined>(undefined);
+  const [page, setPage] = useState<Page>();
+  const [keyboard, setKeyboard] = useState(true);
+  const sub = page === 'R' || page === 'L' ? page : undefined;
+  function open(p?: Page, focus = true) {
+    setPage(p);
+    setKeyboard(focus);
+  }
+  useLayoutEffect(() => {
+    const node = root.current!;
+    const fit = () => {
+      // Reserve the flyout space so the hovered row stays under the pointer.
+      const desktop = window.innerWidth > 640;
+      const flip = desktop && x > window.innerWidth / 2;
+      node.dataset.flip = String(flip);
+      const width = desktop ? Math.max(600, node.offsetWidth) : node.offsetWidth;
+      const left = flip ? Math.max(width + 8, Math.min(x + node.firstElementChild!.clientWidth, window.innerWidth - 8)) - node.offsetWidth
+        : Math.min(x, window.innerWidth - width - 8);
+      node.style.left = Math.max(8, left) + 'px';
+      // Keep the first column under the pointer even if a long destination
+      // list opens on hover. Only the new column needs to scroll.
+      const height = desktop ? Math.max(270, node.firstElementChild!.scrollHeight + 10) : node.offsetHeight;
+      const top = Math.max(8, Math.min(y, window.innerHeight - height - 8));
+      node.style.top = top + 'px';
+      node.style.setProperty('--ft-menu-room', Math.max(80, window.innerHeight - top - 18) + 'px');
+    };
+    fit();
+    if (keyboard) {
+      const first = (backTo.current && node.querySelector<HTMLButtonElement>('[data-branch="' + backTo.current + '"]'))
+        || node.lastElementChild?.querySelector<HTMLButtonElement>('button:enabled');
+      backTo.current = undefined;
+      first?.focus({ preventScroll: true });
+      if (node.scrollHeight > node.clientHeight) first?.scrollIntoView({ block: 'nearest' });
+    }
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [x, y, page, keyboard]);
+  useEffect(() => {
+    const outside = (event: Event) => {
+      if (!root.current?.contains(event.target as Node)) close();
+    };
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      close();
+      trigger.focus({ preventScroll: true });
+    };
+    document.addEventListener('keydown', dismiss);
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      document.removeEventListener('keydown', dismiss);
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
+  }, [close, trigger]);
+
+  function branch(p: Page, text: string) {
+    return <button data-ft-button data-branch={p} aria-expanded={page === p || p === 'insert' && !!sub}
+      onPointerEnter={e => { if (e.pointerType === 'mouse' && window.innerWidth > 640) open(p, false); }}
+      onClick={() => open(p)}>{text}<ChevronRight size={15}/></button>;
+  }
+  return <div className="ft-step-menu" role="dialog" data-site-surface="popover" data-af-glass-optics="frosted"
+    ref={root} aria-label={t('编辑指法', 'Edit finger trick')} onContextMenu={e => e.preventDefault()}
+    onKeyDown={event => {
+      const { key } = event;
+      if (key === 'Escape') { close(); trigger.focus({ preventScroll: true }); }
+      else if (key === 'ArrowLeft' && page) {
+        backTo.current = page;
+        open(sub ? 'insert' : undefined);
+      }
+      else if (key === 'ArrowRight') (event.target as HTMLElement).closest<HTMLButtonElement>('button[aria-expanded]')?.click();
+      else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) {
+        const group = (event.target as Element).closest('.ft-step-menu > div') ?? event.currentTarget;
+        const buttons = [...group.querySelectorAll<HTMLButtonElement>('button:enabled')];
+        const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        const next = key === 'Home' ? 0 : key === 'End' ? buttons.length - 1
+          : (index + (key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+        buttons[next]?.focus();
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+    }}>
+    {children({ page, sub, branch })}
   </div>;
 }

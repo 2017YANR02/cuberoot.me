@@ -42,7 +42,11 @@ export function playbackMoveDurationTicks(moves: PlaybackMove[], index: number, 
   const move = moves[index - 1];
   if (!move) return undefined;
   const interval = move.endTs > move.ts ? move.endTs - move.ts : Infinity;
-  return Math.max(1, Math.min(500, interval, (moves[index]?.ts ?? totalMs) - move.ts) * 60 / (1000 * speed));
+  // Encoder timestamps can coincide, especially at the stop. A one-tick
+  // tween can finish before the first paint. Keep a visible transition at 1x.
+  const gap = (moves[index]?.ts ?? totalMs) - move.ts;
+  const duration = Math.max(50, Math.min(500, interval, gap));
+  return Math.max(1, duration * 60 / (1000 * speed));
 }
 
 /** The notation ranges are authoritative; display-only manual overrides have no timing map. */

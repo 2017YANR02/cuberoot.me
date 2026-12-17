@@ -8,6 +8,7 @@ import {
   type RoundFormat,
   type RoundResult,
   type Solve,
+  type SolveResult,
 } from '@cuberoot/shared/timer';
 import { roundChronologicalOrder } from '@cuberoot/shared';
 import type { CompWcifRound, RoundFormat as WcaRoundFormat } from './comp-wcif';
@@ -114,6 +115,7 @@ export interface PracticeSession {
   targetMs: number | null;
   voice: boolean;
   stage: 'ready' | 'inspection' | 'entry' | 'results';
+  measured?: SolveResult;
   inspectionAt: number | null;
   entry: string;
   plusTwo: boolean;
@@ -175,6 +177,10 @@ export function isPracticeSession(value: unknown): value is PracticeSession {
     (value.roundIndex as number) < 0 ||
     (value.roundIndex as number) >= value.rounds.length ||
     !['ready', 'inspection', 'entry', 'results'].includes(String(value.stage)) ||
+    (value.measured !== undefined && (!isRecord(value.measured) ||
+      !isFiniteNumber(value.measured.timeMs) || value.measured.timeMs < 0 ||
+      !isFiniteNumber(value.measured.inspectionMs) || value.measured.inspectionMs < 0 ||
+      !['ok', '+2', 'DNF'].includes(String(value.measured.autoPenalty)))) ||
     !isNullableFiniteNumber(value.inspectionAt) ||
     typeof value.entry !== 'string' ||
     value.entry.length > 16 ||

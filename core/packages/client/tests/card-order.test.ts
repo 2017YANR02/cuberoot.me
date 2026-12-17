@@ -7,7 +7,9 @@ describe('shared card order', () => {
   it('keeps visible account cards in the saved order contract, including legacy IDs', () => {
     const source = readFileSync(new URL('../components/account/AccountSettings.tsx', import.meta.url), 'utf8');
     const keys = [...source.matchAll(/key: '([^']+)'/g)].map(match => match[1]);
-    const active = ['pet', ...keys];
+    const custom = [...source.matchAll(/\bid: '([^']+)',\s*content:/g)].map(match => match[1]);
+    expect(custom).toEqual(['pet', 'trail-film']);
+    const active = [...custom, ...keys];
     expect(ACCOUNT_CARD_IDS.filter(id => active.includes(id)).sort()).toEqual(active.sort());
     expect(ACCOUNT_CARD_IDS.filter(id => !active.includes(id))).toEqual(['onboarding', 'team', 'enterprise', 'mcp', 'submissions']);
   });

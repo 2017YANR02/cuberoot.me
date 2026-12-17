@@ -3,7 +3,8 @@
 import {
   ArrowRight, ArrowUpRight, MapPin, PlaneTakeoff, RefreshCw,
 } from '@app-foundation/icons/lucide';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { FlightSkeleton } from './CompetitionTripLoader';
 import { CompactSelect } from './CompactSelect';
 import LiquidGlassChips from './LiquidGlassChips';
 import MoreToggle, { MoreTogglePanel } from './MoreToggle';
@@ -11,12 +12,13 @@ import { isValidIsoDate } from '@cuberoot/shared/iso-date';
 import { RAILWAY_APP_FRAGMENT, RAILWAY_SEARCH_URL } from '@cuberoot/shared/mobile-embed';
 import {
   isAssistantSourceHref, type AssistantSource, type CompetitionRailQuery, type CompetitionTransfer,
-  type CompetitionTrip, type CompetitionTripPlanKind, type CompetitionTripTrain, type TripTimes,
+  type CompetitionTrip, type FlightLeg, type FlightTimetable, type TripFlight, type CompetitionTripPlanKind, type CompetitionTripTrain, type TripTimes,
 } from '@cuberoot/shared/site-assistant';
 import { useT } from '@/hooks/useT';
 import { T, useLang } from '@/i18n/tr';
 import { localizeCompName } from '@/lib/comp-localize';
 import { isInstalledWebsiteSurface } from '@/lib/installed-content';
+import { loadFlights, planFlights } from '@/lib/competition-trip';
 import { formatDateRangeIso } from '@/lib/wca-date';
 import './competition-trip.css';
 
@@ -281,7 +283,7 @@ function Leg({ rail, back, date, href, selected, options, hidePlanTag, onSelect 
       {!!status && <span className="ct-badge">{status}</span>}
     </div>
     {train ? <>
-      <TrainTimes train={train}/>
+      <JourneyTimes trip={train}/>
       <div className="ct-verdict">
         <strong>
           {isNightBefore
@@ -338,17 +340,136 @@ function Leg({ rail, back, date, href, selected, options, hidePlanTag, onSelect 
   </section>;
 }
 
-function TrainTimes({ train }: { train: CompetitionTripTrain }) {
+function JourneyTimes({ trip }: { trip: CompetitionTripTrain | TripFlight }) {
   const t = useT();
-  const hours = Math.floor(train.durationMinutes / 60), minutes = train.durationMinutes % 60;
+  const hours = Math.floor(trip.durationMinutes / 60), minutes = trip.durationMinutes % 60;
   const duration = [hours && t(`${hours}时`, `${hours}h`), minutes && t(`${minutes}分`, `${minutes}m`)].filter(Boolean).join(' ');
-  const days = Math.round((Date.parse(day(train.arrival)) - Date.parse(day(train.departure))) / 86400000);
+  const days = Math.round((Date.parse(day(trip.arrival)) - Date.parse(day(trip.departure))) / 86400000);
   return <div className="ct-train">
-    <div><time dateTime={train.departure.replace(' ', 'T')+'+08:00'}>{hm(train.departure)}</time><span>{train.from}</span></div>
+    <div><time dateTime={trip.departure.replace(' ', 'T')+'+08:00'}>{hm(trip.departure)}</time><span>{trip.from}</span></div>
     <div className="ct-journey"><span>{duration}</span><i aria-hidden="true"/></div>
-    <div><time dateTime={train.arrival.replace(' ', 'T')+'+08:00'}>{hm(train.arrival)}
-      {days > 0 && <sup aria-label={t(`${days} 天后`, days === 1 ? 'Next day' : `${days} days later`)}>+{days}</sup>}</time><span>{train.to}</span></div>
+    <div><time dateTime={trip.arrival.replace(' ', 'T')+'+08:00'}>{hm(trip.arrival)}
+      {days > 0 && <sup aria-label={t(`${days} 天后`, days === 1 ? 'Next day' : `${days} days later`)}>+{days}</sup>}</time><span>{trip.to}</span></div>
   </div>;
+}
+
+function FlightOptions({ trip, auto }: { trip: CompetitionTrip; auto: boolean }) {
+  const t = useT();
+  const lang = useLang();
+  const [leg, setLeg] = useState<FlightLeg>();
+  const arriveBy = trip.schedule?.arriveBy;
+  useEffect(() => {
+    if (!auto || leg) return;
+    const timestamp = Date.now();
+    const today = new Date(timestamp + 8 * 3600000).toISOString().slice(0, 10);
+    if (trip.startDate > today) setLeg('previous');
+    else if (trip.startDate === today && (!arriveBy || Date.parse(arriveBy.replace(' ', 'T') + ':00+08:00') > timestamp)) setLeg('same');
+    else setLeg('return');
+  }, [auto, leg, trip.startDate, arriveBy]);
+  const [tables, setTables] = useState<Partial<Record<FlightLeg, FlightTimetable | { error: string }>>>({});
+  const [picked, setPicked] = useState('');
+  const [open, setOpen] = useState(false);
+  const [now, setNow] = useState(0);
+  function search(next: FlightLeg) {
+    setLeg(next);
+    setPicked('');
+    setOpen(false);
+    setNow(Date.now());
+    setTables(prev => {
+      const cached = prev[next];
+      return cached && !('error' in cached) && Date.now() - cached.checkedAt < 6 * 3600000
+        ? prev : { ...prev, [next]: undefined };
+    });
+  }
+  const result = leg && tables[leg];
+  const { id, origin } = trip;
+  useEffect(() => {
+    if (!leg || result) return;
+    let active = true;
+    void loadFlights({ id, origin }, lang, leg).then(data => {
+      if (!active) return;
+      setTables(prev => ({ ...prev, [leg]: data }));
+      setNow(Date.now());
+    });
+    return () => { active = false; };
+  }, [id, origin, lang, leg, result]);
+  const back = leg === 'return';
+  const table = result && !('error' in result) ? result : undefined;
+  const options = table ? planFlights(table, trip, back, now) : [];
+  const flight = options.find(f => f.code === picked) ?? options[0];
+  const marginText = (m: number) => m < 0 ? t(`差 ${formatMargin(m,t)}`, `${formatMargin(m,t)} short`)
+    : t(`余 ${formatMargin(m,t)}`, `${formatMargin(m,t)} spare`);
+  const margin = flight?.margin;
+  const mins = table?.transferMinutes;
+  const risk = margin == null ? 'unknown' : margin < 0 ? 'miss' : margin < 30 ? 'tight' : 'ok';
+  const label = t('航班时刻', 'Flight times');
+  return <>
+    <div className="ct-status ct-plan-heading ct-flight-heading">
+      <h3 className="ct-section-title"><PlaneTakeoff size={15} aria-hidden="true"/> {label}</h3>
+      <LiquidGlassChips<FlightLeg> className="ct-plan-chips" ariaLabel={label} value={leg} onChange={search}
+        items={[
+          { value: 'previous', label: t('前一天去', 'Day before') },
+          { value: 'same', label: t('当天去', 'Same day') },
+          { value: 'return', label: t('返程', 'Return') },
+        ]}/>
+    </div>
+    {(auto || leg) && !result && <FlightSkeleton label={t('正在查询航班时刻', 'Checking flights')}/>}
+    {leg && result && 'error' in result && <div className="ct-status ct-flight-slot ct-flight-empty">
+      <p className="ct-note" role="status">{result.error === 'unsupported_airport'
+        ? t('暂未匹配到这条路线的机场。', 'No matching airports for this route.')
+        : result.error === 'past_date' ? t('出发日期已过。', 'Departure date has passed.')
+        : t('暂时查不到航班时刻。', 'Flight times unavailable.')}</p>
+      {!['unsupported_airport','past_date'].includes(result.error) &&
+        <button data-ct-button type="button" onClick={() => search(leg)}>{t('重试','Retry')}</button>}
+    </div>}
+    {table && <>
+      {flight ? <section className="ct-leg ct-flight-slot" data-risk={risk}>
+        <div className="ct-leg-top">
+          <div className="ct-leg-id">
+            <span className="ct-direction">{flight.airline}</span>
+            <span className="ct-code">{flight.code}</span>
+            <span className="ct-train-date">{table.date}</span>
+          </div>
+          {margin != null && <span className="ct-badge">{marginText(margin)}</span>}
+        </div>
+        <JourneyTimes trip={flight}/>
+        <div className="ct-verdict">
+          <strong>{margin == null ? t('请核对接驳和赛程', 'Check transfers and schedule')
+            : margin < 0 ? t('时间不足', 'Not enough time') : margin < 30 ? t('时间较紧', 'Tight connection')
+            : back ? t('预计可赶上航班', 'Enough time to board')
+            : day(flight.arrival) < trip.startDate ? t('提前一晚抵达', 'Arrives the night before')
+            : t('预计可按时到场', 'On track to arrive on time')}</strong>
+          {leg === 'previous' && day(flight.arrival) !== table.date &&
+            <p>{t('次日落地，请确认夜间接驳。', 'Arrives the next day. Check overnight transport.')}</p>}
+          {mins && <p className="ct-formula">{back
+            ? t(`按接驳 ${mins} 分钟、提前 2 小时到机场估算。`, `Allow ${mins} min for the transfer and 2 hours at the airport.`)
+            : t(`按出机场 30 分钟、接驳 ${mins} 分钟估算。`, `Allow 30 min to exit and ${mins} min for the transfer.`)}</p>}
+        </div>
+        <div className="ct-ticket-sub">
+          {options.length > 1 && <MoreToggle expanded={open} onClick={() => setOpen(!open)}>
+            {t(`切换航班（${options.length}）`, `Flights (${options.length})`)}
+          </MoreToggle>}
+          <div className="ct-rail-links"><a target="_blank" rel="noopener noreferrer" href={table.bookingUrl}>
+            {t('携程查票','Check Ctrip')}<ArrowUpRight size={14} aria-hidden="true"/>
+          </a></div>
+        </div>
+        <MoreTogglePanel expanded={open}>
+          <div className="ct-pick-list">
+            {options.map(f => <button key={f.code} type="button" data-ct-button className="ct-pick-row"
+              data-selected={flight.code === f.code || undefined} aria-pressed={flight.code === f.code}
+              onClick={() => { setPicked(f.code); setOpen(false); }}>
+              <div className="ct-pick-main">
+                <strong>{f.code}</strong><span className="ct-pick-clock">{hm(f.departure)} → {at(f.arrival,table.date)}</span>
+                {f.margin != null && <span className="ct-pick-margin" data-tight={f.margin < 30 || undefined}>{marginText(f.margin)}</span>}
+              </div>
+              <div className="ct-pick-sub">{f.airline} {f.from} → {f.to}</div>
+            </button>)}
+          </div>
+        </MoreTogglePanel>
+      </section> : <p role="status" className="ct-note ct-flight-slot ct-flight-empty">{t(`${table.date} 未查到尚未起飞的航班。`, `No remaining flights found on ${table.date}.`)}</p>}
+    </>}
+    {leg && <p className="ct-note">{t('Google Flights 时刻参考，请在购票前核对经停和起降时间。','Google Flights timetable. Confirm stops and times before booking.')}</p>}
+  </>;
 }
 
 function Directions({ text }: { text: string }) {
@@ -477,7 +598,7 @@ export function CompetitionTripCard({ trip, sources, onPlan, onRefresh, refreshi
   return <article className="ct-trip" aria-label={t('路线', 'Routes')}>
     <TripHeader trip={trip} name={name} onPlan={onPlan} originEditor={originEditor} hideMeta={hideMeta}/>
     <section className="ct-section">
-      {hasRailLegs && <div className="ct-status">
+      {hasRailLegs && <div className="ct-status ct-plan-heading">
         <h3 className="ct-section-title">{t('铁路往返方案', 'Rail options')}</h3>
         {hasPlanChoice && <LiquidGlassChips
           className="ct-plan-chips"
@@ -504,7 +625,7 @@ export function CompetitionTripCard({ trip, sources, onPlan, onRefresh, refreshi
       {activeTransfers.length ? activeTransfers.map((connecting, index) => (
         <details key={connecting.name} className="ct-option ct-option-card" open={index === 0 && (local || !!rail && trip.origin === rail.hub)}>
           <MoreToggle as="summary">
-            <span className="ct-symbol" aria-hidden="true"><MapPin size={15} strokeWidth={1.75}/></span>
+            <span className="ct-symbol" aria-hidden="true"><MapPin size={17} strokeWidth={1.75}/></span>
             <span><b>{t(`${connecting.name} → 赛场`, `${connecting.name} → venue`)}</b>
               {venue && <small className="ct-address">{venue}</small>}</span>
             {connecting.mins && <strong>{t(`约 ${connecting.mins} 分钟`, `~${connecting.mins} min`)}</strong>}
@@ -518,7 +639,7 @@ export function CompetitionTripCard({ trip, sources, onPlan, onRefresh, refreshi
       )) : (
         <details className="ct-option ct-option-card" open={local || !!rail && trip.origin === rail.hub}>
           <MoreToggle as="summary">
-            <span className="ct-symbol" aria-hidden="true"><MapPin size={15} strokeWidth={1.75}/></span>
+            <span className="ct-symbol" aria-hidden="true"><MapPin size={17} strokeWidth={1.75}/></span>
             <span><b>{t('赛场位置', 'Venue')}</b>
               {venue && <small className="ct-address">{venue}</small>}</span>
           </MoreToggle>
@@ -531,10 +652,10 @@ export function CompetitionTripCard({ trip, sources, onPlan, onRefresh, refreshi
       )}
     </section>
     {hasOtherOptions && <section className="ct-section">
-      <h3 className="ct-section-title">{t('其他出行参考', 'Other options')}</h3>
+      <FlightOptions auto={!!onPlan} key={[trip.id,trip.origin,trip.startDate,trip.endDate].join('|')} trip={trip}/>
       {airport && <details className="ct-option ct-option-card">
         <MoreToggle as="summary">
-          <span className="ct-symbol" aria-hidden="true"><PlaneTakeoff size={15} strokeWidth={1.75}/></span>
+          <span className="ct-symbol" aria-hidden="true"><PlaneTakeoff size={17} strokeWidth={1.75}/></span>
           <span><b>{airport.name}</b><small>{airport.mins ? t(`接驳约 ${airport.mins} 分钟`, `~${airport.mins} min transfer`) : t('接驳时间待确认','Check transfer time')}</small></span>
           {airport.departAfter && <strong>{t('返程 ', 'Return ')}{at(airport.departAfter, trip.endDate)}{t(' 后起飞', ' or later')}</strong>}
         </MoreToggle>
@@ -543,7 +664,7 @@ export function CompetitionTripCard({ trip, sources, onPlan, onRefresh, refreshi
           {airport.via && <Directions text={airport.via}/>}
         </div>
       </details>}
-      {!local && !airport && trip.mode !== 'rail' && <p className="ct-note">{t('机场接驳尚未核实，暂不推荐航班时段。','Airport transfer unverified. No flight window available.')}</p>}
+      {!local && !airport && trip.mode !== 'rail' && <p className="ct-note">{t('机场接驳用时未知，仅列出航班时刻。','Transfer time unknown. Timetable only.')}</p>}
     </section>}
     <details className="ct-option ct-basis">
       <MoreToggle as="summary">

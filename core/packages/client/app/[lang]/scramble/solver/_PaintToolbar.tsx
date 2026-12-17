@@ -121,7 +121,7 @@ export function PaintActions({
       <div className="vc-paint-actions">
         <button
           type="button"
-          className="vc-paint-btn"
+          className="btn-secondary solve-action"
           onClick={() => onChange(spec.empty)}
           title={spec.fixedCenters
             ? t('全部置灰(保留中心)', 'Clear all stickers (centers preserved)')
@@ -129,24 +129,26 @@ export function PaintActions({
         >
           <span>{t('清空', 'Empty')}</span>
         </button>
-        <button type="button" className="vc-paint-btn" onClick={() => onChange(spec.solved)} title={t('还原到 solved', 'Reset to solved')}>
+        <button type="button" className="btn-secondary solve-action" onClick={() => onChange(spec.solved)} title={t('还原到 solved', 'Reset to solved')}>
           <span>{t('还原', 'Clean')}</span>
         </button>
-        <button type="button" className="vc-paint-btn" onClick={() => onChange(spec.randomLegal())} title={t('随机合法状态', 'Random legal state')}>
+        <button type="button" className="btn-secondary solve-action" onClick={() => onChange(spec.randomLegal())} title={t('随机合法状态', 'Random legal state')}>
           <span>{t('随机', 'Random')}</span>
         </button>
-        {optimalToggle && (<>
-          <BoolToggle
-            value={optimalToggle.value}
-            onChange={optimalToggle.onChange}
-            label={t('最优', 'Optimal')}
-          />
-          {optimalToggle.trailing}
-        </>)}
+        {optimalToggle && (
+          <div className="solve-settings">
+            <BoolToggle
+              value={optimalToggle.value}
+              onChange={optimalToggle.onChange}
+              label={t('最优', 'Optimal')}
+            />
+            {optimalToggle.trailing}
+          </div>
+        )}
         {!hideSolve && (
           <button
             type="button"
-            className={`vc-paint-btn${plainSolve ? '' : ' vc-paint-btn-primary'}`}
+            className={plainSolve ? 'btn-secondary solve-action' : 'btn-primary solve-action'}
             disabled={solveBlocked || facelet === spec.solved}
             onClick={goSolve}
             title={validErr
@@ -159,7 +161,7 @@ export function PaintActions({
         {onSecondaryAction && (
           <button
             type="button"
-            className="vc-paint-btn"
+            className="btn-secondary solve-action"
             disabled={solveBlocked || secondaryBusy}
             onClick={() => onSecondaryAction(facelet)}
             title={validErr
@@ -217,21 +219,6 @@ const ACTIONS_CSS = `
 }
 .vc-paint-actions {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.4rem;
-}
-/* 色值全走 globals.css 的 token(原来写的 --panel-sub / --border / --text 是不存在的 legacy
-   token,浅色主题下落到深色 fallback、配上浅色 --text ≈ 黑字压深灰底,几乎看不见)。 */
-.vc-paint-btn {
-  display: inline-flex; align-items: center; gap: 0.3rem;
-  background: var(--muted);
-  border: 1px solid var(--border-default);
-  color: var(--foreground); padding: 0.35rem 0.6rem;
-  border-radius: 5px; font-size: 0.8rem; cursor: pointer;
-}
-.vc-paint-btn:hover:not(:disabled) { border-color: var(--accent); }
-.vc-paint-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.vc-paint-btn-primary {
-  background: var(--accent); color: var(--accent-foreground);
-  border-color: var(--accent); font-weight: 600;
 }
 .vc-paint-err {
   font-size: 0.85rem; color: var(--destructive);

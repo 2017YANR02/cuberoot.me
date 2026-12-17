@@ -15,7 +15,9 @@ import './timer-video-review.css';
 
 function LoadingWorkspace() {
   const t = useT();
-  return <LoadingIndicator>{t('正在载入视频工具', 'Loading video tools')}</LoadingIndicator>;
+  return <section className="video-recon-page timer-camera-loading" data-viewfinder="">
+    <LoadingIndicator>{t('正在载入视频工具', 'Loading video tools')}</LoadingIndicator>
+  </section>;
 }
 
 const Workspace = dynamic(() => import('../../video-recon/VideoReconClient').then(module => module.VideoReconWorkspace),

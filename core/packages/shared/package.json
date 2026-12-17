@@ -108,6 +108,7 @@
       "./wca-events": "runtime-neutral",
       "./record-notifications": "runtime-neutral",
       "./competition-notifications": "runtime-neutral",
+      "./trail-film": "runtime-neutral",
       "./scramble-length": "runtime-neutral",
       "./comp-schedule": "runtime-neutral",
       "./comp-localize": "runtime-neutral",
@@ -689,6 +690,10 @@
     "./record-notifications": {
       "node": "./dist/record_notifications.js",
       "default": "./src/record_notifications.ts"
+    },
+    "./trail-film": {
+      "node": "./dist/trail_film.js",
+      "default": "./src/trail_film.ts"
     },
     "./competition-notifications": {
       "node": "./dist/competition_notifications.js",

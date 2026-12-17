@@ -52,7 +52,7 @@ const LOOKUP_ITEMS: { path: string; zh: string; en: string; Icon: LucideIcon; ex
   // 首页直达卡(比赛 / 排名(含纪录))同时并入查询区,方便从 /wca 直接进
   { path: '/wca/comp',            zh: '比赛',         en: 'Competitions',    Icon: Radio
 },
-  { path: '/wca/results',         zh: '排名',         en: 'Rankings',        Icon: ListOrdered
+  { path: '/wca/results',         zh: '排名与纪录',   en: 'Rankings & Records', Icon: ListOrdered
 },
   { path: '/wca/kinch',           zh: 'Kinch 综合分', en: 'Kinch Ranks',     Icon: Gauge
 },

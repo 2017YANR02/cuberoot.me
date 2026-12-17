@@ -56,7 +56,17 @@ const Loading = () => <ClientLoadStatus />;
 // 也不在首屏跑分布的现场求解。
 const ScrambleStatsPage = dynamic(() => import('../stats/page'), { ssr: false, loading: Loading });
 
-const Cube3Solver = dynamic(() => import('./_Cube3Solver'), { ssr: false, loading: Loading });
+function Cube3Loading() {
+  const scramble = useSearchParams().get('scramble')?.replace(/_/g, ' ').trim() || undefined;
+  return (
+    <div className="cubeopt-page">
+      <SolveTabs puzzle="3x3" mode="solve" sub="optimal" scramble={scramble} />
+      <Loading />
+    </div>
+  );
+}
+
+const Cube3Solver = dynamic(() => import('./_Cube3Solver'), { ssr: false, loading: Cube3Loading });
 const Cube2Solver = dynamic(() => import('./_Cube2Solver'), { ssr: false, loading: Loading });
 const Sq1Solver = dynamic(() => import('./_Sq1Solver'), { ssr: false, loading: Loading });
 const Sq2Solver = dynamic(() => import('./_Sq2Solver'), { ssr: false, loading: Loading });

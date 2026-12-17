@@ -31,7 +31,7 @@ export interface VisualCubeProps {
   /** Semantic diagrams may show another camera angle; rendered locally. */
   viewportRotations?: ICubeOptions['viewportRotations'];
   /** Local rendering options for diagrams that need a different perspective or translucent shell. */
-  projection?: Pick<ICubeOptions, 'dist' | 'cubeOpacity' | 'cubeColor' | 'highlightHiddenFaces'>;
+  projection?: Pick<ICubeOptions, 'dist' | 'cubeOpacity' | 'cubeColor' | 'highlightHiddenFaces' | 'layerTurn'>;
   /** Highlight masked top stickers with the prediction trainer's inset outline. */
   outlineMaskedTop?: boolean;
   /** Final-state sticker indices in U R F D L B order to highlight in any view. */

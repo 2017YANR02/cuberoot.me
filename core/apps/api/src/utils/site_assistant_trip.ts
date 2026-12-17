@@ -336,12 +336,12 @@ export async function competitionTrip(question: string, history: AssistantMessag
 
 // Installed clients supply only structured input. No model, chat session or free-text fallback.
 export function standardCompetitionTrip(id: string, origin: string, lang: 'zh' | 'en',
-  read: JsonReader, fetcher: typeof fetch, signal: AbortSignal, refresh = false, times?: TripTimes) {
-  return buildTrip({ id }, lang, read, fetcher, signal, origin, [], undefined, refresh, times);
+  read: JsonReader, fetcher: typeof fetch, signal: AbortSignal, refresh = false, times?: TripTimes, flightsOnly = false) {
+  return buildTrip({ id }, lang, read, fetcher, signal, origin, [], undefined, refresh, times, flightsOnly);
 }
 
 async function buildTrip({ id, nameZh: catalogName }: TripCompetition, lang: 'zh'|'en', read: JsonReader, fetcher: typeof fetch,
-  signal: AbortSignal, preset: string | undefined, messages: string[], decide?: ReadAssistantIntent, refresh = false, times?: TripTimes): Promise<AssistantAnswer> {
+  signal: AbortSignal, preset: string | undefined, messages: string[], decide?: ReadAssistantIntent, refresh = false, times?: TripTimes, flightsOnly = false): Promise<AssistantAnswer> {
   const t = (zh: string, en: string) => lang === 'zh' ? zh : en;
   const text = messages.join('\n');
   const question = messages.at(-1) ?? '';
@@ -368,7 +368,9 @@ async function buildTrip({ id, nameZh: catalogName }: TripCompetition, lang: 'zh
   const context = { requests: messages.map(q => q.slice(0,600)), city, address, today,
     start: record.start_date, end: record.end_date, guide };
   const missing = /(?:我从这里出发|departing from)[:：]\s*$/i.test(question);
-  const direct = missing ? { origin: '' } : preset && menuPlan(preset, guide);
+  const direct = missing ? { origin: '' } : preset && {
+    ...menuPlan(preset, guide), ...(flightsOnly && { mode: 'air' }),
+  };
   const result = planSchema.safeParse(direct ?? await decide?.(instructions, context).catch(error => {
     if (error instanceof AssistantSteered) throw error;
     signal.throwIfAborted();

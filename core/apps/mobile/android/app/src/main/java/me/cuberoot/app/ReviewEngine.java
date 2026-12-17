@@ -21,6 +21,13 @@ import java.util.function.DoubleConsumer;
 
 final class ReviewEngine {
     static { System.loadLibrary("cube_review"); }
+    static final class Failure extends IllegalStateException {
+        final JSObject diagnostic;
+        Failure(String message, JSObject diagnostic) {
+            super(message);
+            this.diagnostic = diagnostic;
+        }
+    }
     private static native long prepare(AssetManager assets, String directory);
     private static native void discard(long prepared);
     private static native long detachModelsForRetry(long handle);
@@ -273,7 +280,7 @@ final class ReviewEngine {
             JSObject result = new JSObject(new String(finish(handle, cached, ticks, area.width(), area.height(), frames > 0), StandardCharsets.UTF_8));
             checkActive();
             String error = result.optString("error");
-            if (!error.isEmpty()) throw new IllegalStateException(error.equals("state_limit") ? "review_search_limit" : error);
+            if (!error.isEmpty()) throw new Failure(error.equals("state_limit") ? "review_search_limit" : error, result.getJSObject("diagnostic"));
             result.remove("error");
             long done = SystemClock.elapsedRealtime();
             Log.i("CubeReview", "Native result: frames=" + frames + " totalMs=" + (done-began) + " setupMs=" + (ready-began)

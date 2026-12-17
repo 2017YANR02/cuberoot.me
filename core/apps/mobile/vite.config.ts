@@ -30,7 +30,7 @@ export default defineConfig({
   resolve: {
     alias: process.env.CUBEROOT_IOS_BUILD === '1'
       ? { '@cuberoot/timer-ui/typography.css': resolve('@cuberoot/timer-ui/typography-system.css') }
-      : {},
+      : { '@cuberoot/timer-ui/typography.css': resolve('@cuberoot/timer-ui/typography-compact.css') },
   },
   build: {
     // iOS is a separate CSS target from desktop Safari (e.g. -webkit-text-size-adjust).

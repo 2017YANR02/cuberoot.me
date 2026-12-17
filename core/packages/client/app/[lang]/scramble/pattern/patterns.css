@@ -22,7 +22,8 @@
 .pat-header {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
     padding: 1.25rem 2rem 1rem;
     border-bottom: 1px solid var(--pat-border);
     background: color-mix(in srgb, var(--pat-bg) 88%, transparent);

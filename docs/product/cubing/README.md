@@ -18,6 +18,7 @@
 - [拍照查公式](cube-photo-lookup.md)
 - [二阶层先法教程需求与模板验收](../../../core/packages/client/app/%5Blang%5D/tutorial/2x2-lbl-tutorial.md)
 - [统一指法记号契约](fingertrick-notation.md)
+- [YUBI GUI 指法功能迁移与验收](fingertricks-yubi-tracker.md)
 - [CubeRoot 线上赛事规划与跟踪](online-competition-tracker.md)
 - [/sim 拼图浏览器验收记录](sim-puzzle-acceptance.md)
 - [/sim 拟真魔方的参考资料与资源来源](../../design/sim-realistic-puzzle-sources.md)

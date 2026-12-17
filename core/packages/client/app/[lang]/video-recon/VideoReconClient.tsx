@@ -38,7 +38,8 @@ import { LiveVideoNotation } from './LiveVideoNotation';
 import { replayTimelines, TimerReplay } from './TimerReplay';
 import dynamic from 'next/dynamic';
 import { TimerMoviePlayer } from './TimerMoviePlayer';
-import { VideoFrameProgressRing, VideoReconAnalysisProgress, videoFileFrameProgress } from './VideoReconProgress';
+import { useReviewProgress } from '@cuberoot/timer-ui/video/review-progress';
+import { VideoFrameProgressRing, videoFileFrameProgress } from './VideoReconProgress';
 import { VideoReconResultPet, videoReconReaction } from './VideoReconResultPet';
 import type { VerifiedVideoDraft, VideoSolveAnalysisProps } from './VideoSolveAnalysis';
 import './video-recon.css';
@@ -334,16 +335,20 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const modelDownload = view?.modelDownload;
   const downloadProgress = modelDownload && modelDownload.totalBytes > 0
     ? Math.floor(modelDownload.receivedBytes / modelDownload.totalBytes * 100) : undefined;
-  const frameProgress = reconstructing || view?.recordingReview === 'running' ? videoFileFrameProgress(view ?? undefined) : undefined;
   const cameraConnected = !detector && view?.sourceKind === 'camera' && !!view.stream;
   const mediaError = view?.mediaError || view?.poseError;
   const recordingPhase = view?.cameraRecordingPhase;
   useEffect(() => {
     if (recordingPhase === 'recording' && stream) recordedStream.current = stream;
   }, [recordingPhase, stream]);
-  const viewfinder = !!timerSource && filming && !!view && (switchingLens || nativeCapturing || recordingPhase === 'recording' || recordingPhase === 'finalizing' || cameraConnected && !mediaError &&
+  // The timer opens the camera automatically. Keep the same viewfinder while
+  // the workspace mounts, the permission prompt is open and capture connects.
+  const openingCamera = !!timerSource && mode === 'record' && !mediaError && view?.status !== 'error' &&
+    (!view || view.cameraConnecting || (view.sourceKind === 'none' && !view.cameraRecordingFile && !view.cameraRecordingError));
+  const viewfinder = openingCamera || (!!timerSource && filming && !!view && (switchingLens || nativeCapturing ||
+    recordingPhase === 'recording' || recordingPhase === 'finalizing' || cameraConnected && !mediaError &&
     view.status !== 'error' && !view.recordingReview &&
-    (!view.cameraRecordingFile || recordedStream.current !== stream));
+    (!view.cameraRecordingFile || recordedStream.current !== stream)));
   const liveCapture = viewfinder && (recordingPhase === 'recording' || recordingPhase === 'finalizing');
   const cameraTrack = stream?.getVideoTracks()[0];
   const hardwareZoom = cameraTrack && cameraZoomRange(cameraTrack);
@@ -417,8 +422,12 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     if (timerSource?.onSelectFile) timerSource.onSelectFile(file);
     else void workspace?.openFile(file);
   }
-  const loadingModel = view?.status === 'loading';
-  const analyzing = (pendingResult && fileReviewId !== undefined) || view?.recordingReview === 'running';
+  const modelLoadingLabel = view?.status !== 'loading' ? undefined
+    : downloadProgress !== undefined && downloadProgress < 100
+      ? t('正在下载识别模型', 'Downloading detector models')
+      : t('正在初始化识别模型', 'Initializing detector models');
+  const analyzing = !!view && !mediaError && view.status !== 'error' &&
+    ((pendingResult && fileReviewId !== undefined) || view.recordingReview === 'running');
   const analysis = reviewing && workspace && view.reconstructedScramble && measured && hasMoves && (!submissionFile || view.cubeSolved)
     ? { scramble: view.reconstructedScramble, steps: searchSteps, measured,
       fps: view.sourceFps, clockFps: view.clockFps, start: view.solveStart, end: view.solveEnd, position: view.presentedTimestamp,
@@ -428,12 +437,13 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
       inferredScramble: !!view.searchResult?.inferred_scramble }
     : undefined;
   const verified = notationVerdict?.id === fileReviewId ? notationVerdict?.verified : undefined;
+  const awaitingNotation = !!(fileReviewId !== undefined && reviewing && view.cubeSolved && analysis && verified === undefined);
   const loggedReview = useRef<number | undefined>(undefined);
   const [elapsed, setElapsed] = useState<ReviewTiming & { id: number }>();
   useEffect(() => {
     if (!reviewing || !view || fileReviewId === undefined || loggedReview.current === fileReviewId) return;
     // The search can finish well before the notation and stage breakdown render.
-    if (view.cubeSolved && hasMoves && analysis && verified === undefined) return;
+    if (awaitingNotation) return;
     const shownAt = performance.now();
     const timing = {
       totalMs: Math.round(shownAt - view.fileSelectedAt),
@@ -445,13 +455,18 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     const detail = reviewDiagnostic(view, timing);
     console.info('[video-recon]', JSON.stringify(detail));
     window.dispatchEvent(new CustomEvent('cuberoot:video-recon-result', { detail }));
-  }, [reviewing, view, fileReviewId, hasMoves, analysis, verified]);
+  }, [reviewing, view, fileReviewId, awaitingNotation, verified]);
   const reaction = videoReconReaction(view, hasMoves, analysis ? verified : !submissionFile);
-  const frameDecoration = loadingModel && !submissionFile
-    ? <VideoFrameProgressRing progress={downloadProgress ?? 0} label={downloadProgress === undefined
-      ? t('正在准备识别模型', 'Preparing detector models') : downloadProgress < 100
-        ? t('正在下载识别模型', 'Downloading detector models') : t('正在初始化识别模型', 'Initializing detector models')} />
-    : analyzing && <VideoReconAnalysisProgress onFrame value={frameProgress ?? (view?.videoInputComplete ? undefined : 0)} />;
+  const frameProgress = useReviewProgress({
+    reviewId: fileReviewId, running: analyzing || awaitingNotation,
+    complete: !!(reviewing && verified && view.cubeSolved),
+    duration: view ? view.solveEnd - view.solveStart : 0,
+    label: view?.videoInputComplete ? t('生成复盘...', 'Generating reconstruction...') : t('分析视频...', 'Analyzing video...'),
+    runnerSrc: '/deskpet/rootbeast-run.svg?v=5',
+    readFrameFraction: () => view?.videoInputComplete ? 1 : (videoFileFrameProgress(view ?? undefined) ?? 0) / 100,
+  });
+  const frameDecoration = frameProgress ??
+    (modelLoadingLabel && !submissionFile && <VideoFrameProgressRing progress={downloadProgress ?? 0} label={modelLoadingLabel} />);
   const previewSize = view?.videoSize;
   const liveAspect = cameraSize?.stream === stream ? cameraSize?.aspect : undefined;
   // Recording hands the picture from <video> to the detector canvas. During
@@ -510,7 +525,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
           start={(keepLiveTake ? saved?.config?.requested_start_seconds : view?.solveStart) ?? 0} />
       </>;
     }
-  } else if (viewfinder && view) {
+  } else if (viewfinder && view && (liveCapture || view.timerReady || nativeFormat)) {
     recordingNotation = <LiveVideoNotation key={view.cameraRecordingAttempt} scramble={liveTake?.config?.scramble ?? timerScramble ?? ''}
       recording={{ fileOnly: view.cameraRecordFileOnly, error: view.cameraRecordingError }} steps={liveTake?.result?.steps ?? NO_MOVES}
       frame={Infinity} fps={liveTake?.config?.fps ?? view.clockFps} start={liveTake?.config?.requested_start_seconds ?? 0} />;
@@ -545,7 +560,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     style={viewfinder ? { '--camera-aspect': frameAspect } as CSSProperties : undefined}
     onKeyDown={submissionFile && !finishedTake ? event => workspace?.reviewKeydown(event.nativeEvent) : undefined}>
     {finishedTake && takeWindow && (timerSource?.cubeComparison || notifyWindow) && <h3>{t('视频复盘结果', 'Video reconstruction')}</h3>}
-    {finishedTake && <ReviewResultPanels movie={moviePlayer} actions={<>
+    {finishedTake && <ReviewResultPanels movie={moviePlayer} frameProgress={frameProgress} movieAspect={frameAspect} actions={<>
       {handToggle}
       {(timerSource?.recorded || liveMovie) && <SaveRecordingButton file={finishedTake} />}
       {reviewing && <>
@@ -571,7 +586,8 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
         {detector && view?.sourceKind === 'image' && <span className="video-recon-file-name" dir="auto">{view.sourceName}</span>}
         {!finishedTake && moviePlayer}
         <VideoStatsStage hidden={!!originalFile || !!timerSource && filming && view?.sourceKind === 'none' && !!(mediaError || view.cameraRecordingFile)}
-          frameDecoration={viewfinder ? undefined : frameDecoration} frameAspect={submissionFile && !timerSource ? undefined : frameAspect} quarterTurn={quarterTurn}
+          reviewRunning={!!frameProgress && !finishedTake} frameDecoration={viewfinder || finishedTake ? undefined : frameDecoration}
+          frameAspect={submitReview && !frameProgress ? undefined : frameAspect} quarterTurn={quarterTurn}
           className="video-recon-stage" settingsAvailable={reviewing} settingsSlotRef={captions ? setPlayerMenu : undefined}
           fileName={detector ? submissionFile?.name ?? (view?.sourceKind === 'video' ? view.sourceName : undefined) : undefined}
           playback={!finishedTake && reviewing && workspace ? {
@@ -617,7 +633,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
           {submissionFile && !fileSelected && !mediaError && <div className="video-recon-empty">
             <LoadingIndicator>{t('正在读取视频', 'Reading video')}</LoadingIndicator>
           </div>}
-          {!submitReview && (!timerFile || mediaError) && (!view || view.sourceKind === 'none' || view.sourceKind === 'camera' && !cameraConnected) && <div className="video-recon-empty">
+          {!viewfinder && !submitReview && (!timerFile || mediaError) && (!view || view.sourceKind === 'none' || view.sourceKind === 'camera' && !cameraConnected) && <div className="video-recon-empty">
             {detector ? <>
               <Film size={34} strokeWidth={1.5} aria-hidden />
               <strong>
@@ -639,7 +655,8 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
           </div>}
         </VideoStatsStage>
         {!finishedTake && !nativeCapturing && !detector && (filming || cameraConnected || onModeChange) && <div className="video-recon-actions">
-          {filming ? <CameraRecordingAction onRecord={nativeFormat ? startNativeRecording : recordCamera} nativeRecording={!!nativeFormat} changingQuality={changingQuality} viewfinder={viewfinder} connected={cameraConnected} view={view} workspace={workspace} />
+          {filming ? <CameraRecordingAction onRecord={nativeFormat ? startNativeRecording : recordCamera} nativeRecording={!!nativeFormat}
+            modelLoadingLabel={modelLoadingLabel} changingQuality={changingQuality} viewfinder={viewfinder} connected={cameraConnected} view={view} workspace={workspace} />
             : cameraConnected && workspace && <CameraDisconnectButton
               textOnly={activeMode === 'timer'} disabled={timerBusy || view.cameraSwitchLocked || timedCameraControls?.locked || !!view.recordingReview}
               onDisconnect={simulatedCamera?.disconnect ?? timedCameraControls?.close ?? workspace.stopSource} />}
@@ -662,11 +679,11 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
             <button type="button" className="btn-secondary video-recon-system-camera" onClick={() => nativeRecorder.current?.click()}>
               <Video size={16} aria-hidden />{t('用系统相机录制', 'Record with device camera')}
             </button>}
-          {viewfinder && view.cameraRecordingFile && recordingPhase !== 'recording' && workspace &&
+          {viewfinder && view?.cameraRecordingFile && recordingPhase !== 'recording' && workspace &&
             <CameraDisconnectButton disabled={timerBusy} onDisconnect={workspace.stopSource} />}
           {!liveCapture && timerSource?.captureOptions}
           {!viewfinder && switchSourceActions}
-          {viewfinder && view.cameraRecordingPhase === 'recording' && <CameraRecordingClock />}
+          {viewfinder && recordingPhase === 'recording' && <CameraRecordingClock />}
         </div>}
         {!finishedTake && !processingFile && detector && workspace && view && view.sourceKind !== 'none' &&
           (!submitReview || showImageTools || viewport.zoomed || (!captions && restartButton) || switchSourceActions) && <div className="video-recon-actions">

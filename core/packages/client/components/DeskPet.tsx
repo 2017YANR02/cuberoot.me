@@ -1,6 +1,6 @@
 'use client';
 import { assistantAuthContinuation, assistantReturnPath, canUseAssistant } from '@/lib/assistant-auth-continuation';
-import { currentEntryHref } from '@/lib/entry-navigation';
+import { currentEntryHref, readEntryNavigationBack } from '@/lib/entry-navigation';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { installedGenerativeAiDisabled, installedPetAvailable, useInstalledGenerativeAiDisabled } from '@/lib/installed-content';
 
@@ -361,7 +361,7 @@ export default function DeskPet() {
     } else {
       setPageOverlay(null);
       assistantConversations.setOpen(owner, false);
-      if (chatRoute) router.push(prefix || '/');
+      if (chatRoute) router.push(readEntryNavigationBack() ?? (prefix || '/'));
       if (pageOverlay?.trigger?.isConnected) requestAnimationFrame(() => pageOverlay.trigger?.focus());
     }
   }, [owner, pathname, router, searchOpen, homeRoute, chatRoute, pageOverlay]);

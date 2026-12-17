@@ -163,6 +163,7 @@ async function buildProject() {
     platform: 'browser',
     sourcemap: watch,
     target: 'chrome91',
+    charset: 'utf8',
     define: {
       __MINI_PROGRAM_TARGET__: JSON.stringify(target),
       __DOUYIN_MINI_PROGRAM_APP_ID__: JSON.stringify(douyin && config.appid !== 'testAppId' ? config.appid : ''),

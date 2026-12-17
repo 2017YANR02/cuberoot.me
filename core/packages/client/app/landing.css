@@ -837,6 +837,61 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
     grid-auto-rows: auto;
     gap: 1rem;
 }
+.landing-page .cards-secondary-group {
+    margin-top: 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+.landing-page .cards-secondary-group + .cards-secondary-group {
+    margin-top: 1.5rem;
+}
+.landing-page .cards-secondary-label {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.4;
+    color: color-mix(in srgb, var(--foreground) 78%, var(--muted-foreground));
+}
+.landing-page .cards-section .cards-container.cards-container--secondary {
+    gap: 0.8rem;
+}
+.landing-page .cards-container--secondary .landing-card {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 0.75rem;
+    min-height: 60px;
+    padding: 0.85rem 1.05rem;
+    border-radius: 14px;
+    color: var(--foreground);
+}
+.landing-page .cards-container--secondary.is-editing .landing-card {
+    padding-right: 2.35rem;
+}
+.landing-page .cards-container--secondary .landing-card-icon {
+    flex: 0 0 22px;
+    width: 22px;
+    height: 22px;
+    color: var(--accent);
+    font-size: 1.15rem;
+}
+.landing-page .cards-container--secondary .landing-card-icon svg {
+    width: 20px;
+    height: 20px;
+}
+.landing-page .cards-container--secondary .landing-card-logo {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    box-shadow: none;
+}
+.landing-page .cards-container--secondary .landing-card-name {
+    font-size: 0.9375rem;
+    font-weight: 400;
+    line-height: 1.35;
+    text-align: start;
+}
 
 /* Tier 分配 */
 .landing-page .card.tier-medium {
@@ -1001,6 +1056,13 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
 @media (max-width: 767px) {
     .landing-page .cards-section .cards-container {
         grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .landing-page .cards-section .cards-container.cards-container--secondary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .landing-page .cards-container--secondary .landing-card {
+        min-height: 52px;
+        padding: 0.75rem 0.85rem;
     }
 }
 

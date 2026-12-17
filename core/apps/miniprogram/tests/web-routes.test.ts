@@ -128,25 +128,30 @@ describe('mini program web routes', () => {
     }
   });
 
-  it('derives all 62 homepage destinations from the shared ordered catalog', () => {
-    expect(SITE_DIRECTORY_GROUPS.map((group) => group.entries.length)).toEqual([6, 3, 7, 11, 17, 14, 4]);
-    expect(listWebToolGroups().map((group) => group.tools.length)).toEqual([6, 3, 7, 11, 17, 14, 4]);
-    expect(listWebTools()).toHaveLength(62);
-    expect(listWebTools()).toContainEqual(expect.objectContaining({ id: 'gallery', href: '/gallery' }));
+  it('derives all 65 homepage destinations from the shared ordered catalog', () => {
+    expect(SITE_DIRECTORY_GROUPS.map((group) => group.entries.length)).toEqual([6, 3, 14, 4, 16, 11, 6, 5]);
+    expect(listWebToolGroups().map((group) => group.tools.length)).toEqual([6, 3, 14, 4, 16, 11, 6, 5]);
+    expect(listWebTools()).toHaveLength(65);
+    expect(listWebTools()).toContainEqual(expect.objectContaining({ id: 'pattern', href: '/scramble/pattern' }));
     expect(resolveWebTool('lettering')).toMatchObject({ id: 'lettering', key: 'lettering', href: '/lettering', action: 'web' });
-    expect(new Set(listWebTools().map((tool) => tool.id))).toHaveProperty('size', 62);
-    expect(Object.values(WEB_ROUTES).filter((route) => route.publicEntry)).toHaveLength(59);
+    expect(new Set(listWebTools().map((tool) => tool.id))).toHaveProperty('size', 65);
+    expect(Object.values(WEB_ROUTES).filter((route) => route.publicEntry)).toHaveLength(64);
     expect(resolveWebTool('documents')).toMatchObject({ id: 'documents', href: '/docs', title: '协作文档' });
     expect(resolveWebTool('spreadsheets')).toBeNull();
     expect(resolveWebRoute('paper-odyssey')).toMatchObject({
       path: '/zh/dev/changelog?mode=play',
       url: 'https://cuberoot.me/zh/dev/changelog?mode=play#wechat_redirect',
     });
+    expect(resolveWebRoute('achievements')?.path).toBe('/zh/achievements');
+    expect(resolveWebRoute('creator')?.path).toBe('/zh/ruimin-yan');
+    expect(resolveWebRoute('logo')?.path).toBe('/zh/logo');
+    expect(resolveWebRoute('gallery')?.path).toBe('/zh/gallery');
+    expect(resolveWebRoute('live-scripts')?.path).toBe('/zh/teachers/scripts');
     expect(resolveWebTool('algdb')).toMatchObject({ id: 'algdb', key: 'alg', action: 'web' });
     expect(resolveWebTool('timer')).toMatchObject({ id: 'timer', key: 'timer', action: 'native' });
     expect(resolveWebTool('alg')).toMatchObject({ id: 'alg', key: 'alg', action: 'web' });
     expect(resolveWebTool('github')).toMatchObject({ id: 'github', key: null, action: 'copy' });
-    expect(resolveWebTool('partnership')).toMatchObject({ id: 'partnership', action: 'disabled' });
+    expect(resolveWebTool('partnership')).toBeNull();
     expect(resolveWebRoute('partnership')).toBeNull();
     expect(resolveWebTool('__proto__')).toBeNull();
   });
@@ -156,24 +161,23 @@ describe('mini program web routes', () => {
       expect(trackingSource, tool.id).toContain(`| \`${tool.id}\` |`);
     }
     expect(trackingSource).toContain(
-      '共 62 项：网站首页直接渲染它们，工具 tab 通过一个固定白名单路由复用整个首页',
+      '共 65 项：网站首页直接渲染它们，工具 tab 通过一个固定白名单路由复用整个首页',
     );
   });
 
   it('searches Chinese, English, ids and paths while preserving groups', () => {
     expect(listWebToolGroups('纪录').map((group) => group.tools.map((tool) => tool.id))).toEqual([
       ['wca-results'],
-      ['wb'],
+      ['wb', 'prediction'],
     ]);
     expect(listWebToolGroups('Records').flatMap(group => group.tools.map(tool => tool.id))).toContain('wca-results');
     expect(resolveWebRoute('wca-records')?.path).toBe('/zh/wca/results?tab=records');
     expect(resolveWebRouteShare('wca-records')?.path).toBe('/pages/web/index?key=home&path=%2Fzh%2Fwca%2Fresults%3Ftab%3Drecords');
-    expect(listWebToolGroups('Ruimin').map((group) => group.tools.map((tool) => tool.id))).toEqual([
-      ['creator'],
+    expect(listWebToolGroups('Contact').map((group) => group.tools.map((tool) => tool.id))).toEqual([
+      ['contact'],
     ]);
     expect(listWebToolGroups('/teachers').flatMap((group) => group.tools.map((tool) => tool.id))).toEqual([
       'teachers',
-      'live-scripts',
     ]);
     expect(listWebToolGroups('not-a-cuberoot-entry')).toEqual([]);
   });
@@ -200,7 +204,7 @@ describe('mini program web routes', () => {
       path: '/pages/web/index?key=alg',
     });
     const routeBackedTools = listWebTools().filter((tool) => tool.key !== null);
-    expect(routeBackedTools).toHaveLength(59);
+    expect(routeBackedTools).toHaveLength(64);
     expect(routeBackedTools.every((tool) => resolveWebRouteShare(tool.key) !== null)).toBe(true);
     expect(resolveWebRouteShare('credits')?.path).toBe('/pages/web/index?key=credits');
     expect(resolveWebRouteShare('account')?.path).toBe('/pages/web/index?key=home&path=%2Fzh%2Faccount');

@@ -17,7 +17,7 @@ export const SYSTEM_VIEW_LABELS: Record<SystemView, [string, string]> = {
 };
 export const SYSTEM_DESTINATION_VIEWS: Record<string, SystemView> = {
   '/admin/disk': 'tools', '/admin/releases': 'tools', '/dev/ops': 'tools',
-  '/admin/careers': 'workspace', '/admin/interview': 'workspace', '/docs': 'workspace',
+  '/admin/careers': 'workspace', '/admin/interview': 'workspace', '/bp': 'workspace', '/docs': 'workspace',
 };
 
 export const ADMIN_SECTION_LABELS: Record<AdminSection, [string, string]> = {
@@ -43,8 +43,8 @@ export const DESTINATION_SECTIONS: Record<string, Exclude<AdminSection, 'overvie
   '/music/manage': 'content', '/recon/ground-truth': 'content', '/wca/result-watch': 'content',
   '/membership': 'users', '/site': 'content', '/scramble/pattern/search': 'content',
   '/sim': 'content', '/alg': 'content', '/account': 'content', '/recon': 'content',
-  '/teachers': 'commerce', '/wiki': 'content', '/ruimin-yan': 'content',
-  '/org#enterprise-admin': 'commerce', '/docs': 'system',
+  '/teachers': 'commerce', '/teachers/scripts': 'commerce', '/gallery': 'content', '/wiki': 'content', '/ruimin-yan': 'content',
+  '/org#enterprise-admin': 'commerce', '/bp': 'system', '/docs': 'system',
   ...Object.fromEntries(COMPETITION_ADMIN_DESTINATIONS.map(({ href }) => [href, 'commerce' as const])),
   '/courses': 'commerce', '/regulation/post': 'content',
 };

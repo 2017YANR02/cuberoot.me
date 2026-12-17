@@ -13,6 +13,7 @@ import { buildCubeReplayTimelines } from '@/lib/video-recon/engine/projected-cub
 import { observeVideoSolve, analyzeVideoSolve, videoNotationTimeline, videoGripOptions } from '@/lib/video-recon/solve-analysis';
 import { createSearchConfig } from '@/lib/video-recon/pose-fitter/runtime/reconstruction-policy.mjs';
 import type { FittedPose } from '@/lib/video-recon/engine/pose-types';
+import { reviewDiagnostic as buildReviewDiagnostic } from './engine/review-diagnostic';
 import type { MoveSearchResult } from '@/lib/video-recon/engine/move-search-types';
 
 import { videoCubeProjection } from '@/lib/video-recon/engine/cube-projection';
@@ -75,14 +76,19 @@ export function configuration(scramble: string, fps: number, start: number, end:
 }
 export async function notation(raw: string, current: string, fps: number, start: number, end: number, language: 'zh'|'en') {
   let stage = 'decode_result';
+  let search: MoveSearchResult | undefined;
+  let missingTick: number | undefined;
+  let memory: { prepared: number; verifying: boolean; budget_mib: number } | undefined;
   try {
-    const data: {search:MoveSearchResult; poses:FittedPose[]; error?:string; missing_tick?:number; location?:'first'|'last'|'interior'} = JSON.parse(raw);
+    const data: {search:MoveSearchResult; poses:FittedPose[]; error?:string; search_memory?:typeof memory; missing_tick?:number; location?:'first'|'last'|'interior'} = JSON.parse(raw);
     if (data.error) {
+      if (data.error === 'review_memory_budget') memory = data.search_memory;
+      missingTick = data.missing_tick;
       stage = data.missing_tick !== undefined ? 'cache_merge' : 'native';
       if (data.missing_tick !== undefined) diagnostic(stage, 'missing_pose_' + data.location, data.missing_tick);
       throw Error(data.error);
     }
-    const {search} = data;
+    search = data.search;
     stage = 'move_search';
     if (search.bidirectional_fallback || search.inference_failure === 'no_solved_end') diagnostic('end_anchor', 'missing');
     if (!['solved','already_solved'].includes(search.status)) {
@@ -117,8 +123,8 @@ export async function notation(raw: string, current: string, fps: number, start:
     mark('formula');
     if (value && !value.solved) {
       // The replay outcome was already recorded before formatting started.
-      reviewComplete('', 'unverified');
-      return;
+      stage = 'verify_moves';
+      throw Error('unverified');
     }
     if (!value?.result.text) throw Error('unverified');
     stage = 'presentation';
@@ -157,6 +163,16 @@ export async function notation(raw: string, current: string, fps: number, start:
     if (stage !== 'move_search' && stage !== 'cache_merge') {
       diagnostic(stage, stage === 'native' && ['review_memory_budget', 'review_search_limit'].includes(reason)
         ? reason : 'failed');
+    }
+    // Send only the same allowlisted diagnostic as the web player. Never bridge raw poses or errors as UI text.
+    if (typeof reviewPresentation === 'function') {
+      const report = buildReviewDiagnostic({ searchResult: search, searchError: '', sourceFps: fps,
+        initialScramble: current, solveStart: start, solveEnd: end });
+      const outcome = stage === 'move_search' ? report.outcome
+        : reason === 'review_memory_budget' ? 'memory_limit'
+        : reason === 'review_search_limit' ? 'timeout' : stage;
+      reviewPresentation({ diagnostic: { ...report, outcome, missingTick, prepared: memory?.prepared ?? report.prepared,
+        searchBudgetMiB: memory?.budget_mib, verifyingMoves: memory?.verifying } });
     }
     reviewComplete('', reason);
   }

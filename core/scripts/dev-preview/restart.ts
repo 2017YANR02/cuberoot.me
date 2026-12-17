@@ -26,6 +26,12 @@ export function discardPreBootRecord(file: string) {
 export function alive(pid: number) {
   try { process.kill(pid, 0); return true; } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false; throw error; }
 }
+export function managedSessionPid(workspace: string): number | undefined {
+  const file = stateFile(workspace);
+  if (!existsSync(file)) return;
+  const { pid } = JSON.parse(readFileSync(file, 'utf8'));
+  return Number.isSafeInteger(pid) && pid > 0 ? pid : undefined;
+}
 export async function restartManaged(workspace: string, { keepActive = false } = {}) {
   const file = stateFile(workspace);
   discardPreBootRecord(file);

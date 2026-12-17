@@ -1,0 +1,19 @@
+{
+  "name": "@cuberoot/trail-film",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { "./test-fixture": "./test-fixture.mts" },
+  "cuberoot": { "kind": "job" },
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "worker": "node worker.mts",
+    "setup:service": "node install-service.mts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test resources.test.mts"
+  },
+  "devDependencies": {
+    "@types/node": "^25.5.0",
+    "typescript": "^5.8.0"
+  }
+}

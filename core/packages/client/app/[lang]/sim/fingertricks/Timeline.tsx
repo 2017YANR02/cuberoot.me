@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { ChevronDown, ChevronUp, Eraser, LockKeyhole, Minus, Pencil, Plus, Redo2, Undo2 } from '@app-foundation/icons/lucide';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
-import { useT } from '@/hooks/useT';
+import { useFingerT as useT } from './finger-locale';
 import { grips } from '../grips/catalog';
 import { at } from './sequence';
 import { events, eventPosition } from './events';

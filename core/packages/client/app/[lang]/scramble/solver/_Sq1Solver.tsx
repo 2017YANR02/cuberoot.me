@@ -26,7 +26,7 @@ import { useQueryState, parseAsString, parseAsStringEnum } from 'nuqs';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
-import { ListSelect } from '@/components/ListSelect';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { Spinner } from '@/components/Spinner/Spinner';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useT } from '@/hooks/useT';
@@ -164,11 +164,9 @@ export default function Sq1SolverPage() {
             </p>
 
             <div className="sq1s-view">
-              <ListSelect
-                clearable={false}
-                value={view}
-                onChange={(v) => void setView(v as View)}
-                allLabel=""
+              <LiquidGlassChips<View>
+                ariaLabel={t('输入方式', 'Input mode')}
+                value={view} onChange={next => void setView(next)}
                 items={[
                   { value: 'board', label: t('立体', '3D') },
                   { value: 'flat', label: t('平面', '2D') },

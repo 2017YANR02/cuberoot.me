@@ -41,3 +41,29 @@ done
 set --
 for arch in $ARCHS; do set -- "$@" "$output/$arch.a"; done
 xcrun lipo -create "$@" -output "$output/libReview.a"
+
+# Keep the graph compiled for the target SDK. The signed app pins the exact
+# weights and graph together. Debug builds remain self-contained.
+models="$DERIVED_FILE_DIR/ReviewModels"
+mkdir -p "$models"
+for name in ReviewPose ReviewBBox; do
+  package="$SRCROOT/App/$name.mlpackage"
+  xcrun coremlcompiler compile "$package" "$models"
+  graph="$models/$name.mlmodelc"
+  weights="$graph/weights/weight.bin"
+  cmp "$weights" "$package/Data/com.apple.CoreML/weights/weight.bin"
+  shasum -a 256 "$weights" | cut -d' ' -f1 > "$models/$name.sha256"
+  if [ "$CONFIGURATION" = Release ]; then
+    # Publish and verify /tools/video-review/ios/review-<sha256>.bin on static.cuberoot.me
+    # before updating these pins. Keep earlier files available for installed versions.
+    case "$name" in
+      ReviewBBox) hash=329d14708c844bc99545f013cde3040960b23938a0b5c380997977a3f6b61029 ;;
+      ReviewPose) hash=08168cbb875955b76c32212c22f112034c6d168f6976f81c7f63ba5e372fc120 ;;
+    esac
+    if [ "$(cat "$models/$name.sha256")" != "$hash" ]; then
+      echo "error: $name weights differ from the pinned download"
+      exit 1
+    fi
+    rm "$weights"
+  fi
+done
