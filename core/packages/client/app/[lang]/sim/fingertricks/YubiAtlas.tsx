@@ -103,7 +103,7 @@ export default function YubiAtlas({ api, filter, set, model, scroll }: { scroll:
     return () => { scroll.current = panel.scrollTop; };
   }, [data, scroll]);
   if (error) return <div className="ft-blank" role="alert">{t('无法加载指法图鉴', 'Unable to load atlas', '一覧を読み込めませんでした')}
-    <button data-ft-button onClick={retry}>{t('重试', 'Retry')}</button></div>;
+    <button data-finger-control data-ft-button onClick={retry}>{t('重试', 'Retry')}</button></div>;
   if (!data) return <div className="ft-blank" role="status">{t('加载中…', 'Loading…')}</div>;
   const { atlas, lib, examples } = data;
   const variants: Record<string, string> = {
@@ -140,8 +140,8 @@ export default function YubiAtlas({ api, filter, set, model, scroll }: { scroll:
       {selector('hold', t('起手', 'Starting hold', '開始ホールド'), ['B_CW', 'U', 'F', 'D', 'B_CCW'])}
       <CompactSelect ariaLabel={t('时间比例', 'Time scale', '時間軸')} value={shared ? 'shared' : 'fit'} label={shared ? whole : fit}
         items={[{ value: 'fit', label: fit }, { value: 'shared', label: whole }]} onChange={v => set({ ...filter, shared: v === 'shared' })}/>
-      <button data-ft-button onClick={() => set({ ...blank, shared })}><RotateCcw size={15}/>{t('清空筛选', 'Clear filters', '絞り込み解除')}</button>
-      <button data-ft-button disabled={!rows.length} onClick={() => download('yubi-gui-action-lanes.json', { ...atlas, rows, count: rows.length })}>
+      <button data-finger-control data-ft-button onClick={() => set({ ...blank, shared })}><RotateCcw size={15}/>{t('清空筛选', 'Clear filters', '絞り込み解除')}</button>
+      <button data-finger-control data-ft-button disabled={!rows.length} onClick={() => download('yubi-gui-action-lanes.json', { ...atlas, rows, count: rows.length })}>
         <Download size={15}/>{t('导出结果', 'Export results', '表示中のデータを書き出す')}</button>
     </div>
     <div className="yf-legend">{['driving', 'supporting', 'repositioning', 'anchor', 'wrist_motion', 'regrip', 'recovery', 'free'].map(k =>

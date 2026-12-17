@@ -35,14 +35,14 @@ export function YubiMenu({ anchor, ctl, close }: { anchor: Anchor; ctl: Ready; c
     return <StepFlyout anchor={anchor} close={close}>{({ page, branch }) => <>
       <div>
         <small className="yf-boundary">{regripLabel(rg, t)}</small>
-        {rg.initial_setup ? <button data-ft-button onClick={close}>{t('这是起手准备，请调整起手', 'Adjust the starting hold instead', '開始ホールドで変更してください')}</button> : <>
-          <button data-ft-button disabled={at <= offset} onClick={() => change(at - 1)}>{t('前移一步', 'Move one step earlier', '1手前へ移動')}</button>
-          <button data-ft-button disabled={at >= offset + count} onClick={() => change(at + 1)}>{t('后移一步', 'Move one step later', '1手後へ移動')}</button>
+        {rg.initial_setup ? <button data-finger-control data-ft-button onClick={close}>{t('这是起手准备，请调整起手', 'Adjust the starting hold instead', '開始ホールドで変更してください')}</button> : <>
+          <button data-finger-control data-ft-button disabled={at <= offset} onClick={() => change(at - 1)}>{t('前移一步', 'Move one step earlier', '1手前へ移動')}</button>
+          <button data-finger-control data-ft-button disabled={at >= offset + count} onClick={() => change(at + 1)}>{t('后移一步', 'Move one step later', '1手後へ移動')}</button>
           {branch('boundary', t('移到指定位置', 'Choose destination', '移動先の境界を選ぶ'))}
-          <button data-ft-button onClick={() => apply({ kind: 'remove', rg })}>{t('移除换手', 'Remove regrip')}</button>
+          <button data-finger-control data-ft-button onClick={() => apply({ kind: 'remove', rg })}>{t('移除换手', 'Remove regrip')}</button>
         </>}
       </div>
-      {page === 'boundary' && <div>{Array.from({ length: count + 1 }, (_, i) => <button data-ft-button key={i}
+      {page === 'boundary' && <div>{Array.from({ length: count + 1 }, (_, i) => <button data-finger-control data-ft-button key={i}
         disabled={at === i + offset} onClick={() => change(i + offset)}>{i + offset === doc.route.moves.length
           ? t('末尾', 'End', '末尾') : boundaryLabel(i + offset, t)}</button>)}</div>}
     </>}</StepFlyout>;
@@ -51,23 +51,23 @@ export function YubiMenu({ anchor, ctl, close }: { anchor: Anchor; ctl: Ready; c
     <div>
       {branch('trick', t('更换指法', 'Change finger trick'))}
       {branch('insert', t('在此步前插入换手', 'Insert regrip before move'))}
-      {inserted && <button data-ft-button onClick={() => apply({ kind: 'auto' })}>
+      {inserted && <button data-finger-control data-ft-button onClick={() => apply({ kind: 'auto' })}>
         {t('取消指定换手', 'Remove required regrip', '持ち替えの挿入指定を解除')} {handName(inserted.hand, t)} → {inserted.to_hold}
       </button>}
-      {manual ? <button data-ft-button onClick={() => apply({ kind: 'auto' })}>
+      {manual ? <button data-finger-control data-ft-button onClick={() => apply({ kind: 'auto' })}>
         {t('恢复本步自动规划', 'Reset grip edits')}<RotateCcw size={14}/></button> :
         part.route.regrips.filter(r => r.after_pos === local - 1 && !r.initial_setup).map(r =>
-          <button data-ft-button key={r.path_index} onClick={() => {
+          <button data-finger-control data-ft-button key={r.path_index} onClick={() => {
             const full = doc.route.regrips.find(x => x.after_pos === index - 1 && x.hand === r.hand);
             if (full) apply({ kind: 'remove', rg: full });
           }}>{t('移除换手', 'Remove regrip')} {r.hand} → {r.hold_to}</button>)}
-      <button data-ft-button onClick={() => apply(locked ? { kind: 'unpin' } : { kind: 'pin', key: move.row.engine_key })}>
+      <button data-finger-control data-ft-button onClick={() => apply(locked ? { kind: 'unpin' } : { kind: 'pin', key: move.row.engine_key })}>
         {locked ? t('解锁指法', 'Unpin finger trick') : t('锁定指法', 'Pin finger trick')}
         {locked ? <LockKeyholeOpen size={14}/> : <LockKeyhole size={14}/>}
       </button>
     </div>
     {page === 'trick' && <div>
-      {optionsHere.map(row => <button data-ft-button key={row.engine_key} onClick={() => apply({ kind: 'pin', key: row.engine_key })}
+      {optionsHere.map(row => <button data-finger-control data-ft-button key={row.engine_key} onClick={() => apply({ kind: 'pin', key: row.engine_key })}
         aria-pressed={move.row.engine_key === row.engine_key} title={row.action_id}>
         <b>{trick({ hand: row.hand, row }, t, true)}</b>{trick({ hand: row.hand, row }, t)}
         {row.hand !== 'BOTH' && <span>{row.hold_before} → {row.hold_after}</span>}
@@ -77,7 +77,7 @@ export function YubiMenu({ anchor, ctl, close }: { anchor: Anchor; ctl: Ready; c
     {(page === 'insert' || sub) && <div className="ft-menu-hands">
       {(['R', 'L'] as const).map(side => <div key={side}>{branch(side, handName(side, t))}</div>)}
     </div>}
-    {sub && <div>{gripNames.map(grip => <button data-ft-button key={grip}
+    {sub && <div>{gripNames.map(grip => <button data-finger-control data-ft-button key={grip}
       disabled={before[sub] === holds[grip]} aria-pressed={move.holds_before[sub] === holds[grip]}
       onClick={() => apply({ kind: 'insert', hand: sub, hold: holds[grip] })}>
       <b>{before[sub]} → {face[grip]}</b>{gripLabel(grip, t)}

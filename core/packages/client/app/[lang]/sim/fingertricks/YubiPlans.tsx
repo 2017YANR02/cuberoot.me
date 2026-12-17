@@ -51,7 +51,7 @@ export function YubiPlans({ ctl, settings, configure, reveal }: {
           onDragStart={e => { drag.current = n; e.dataTransfer.setData('text/plain', route.alg); }}
           onDragEnd={() => { drag.current = null; }} onDragOver={e => { if (drag.current != null) e.preventDefault(); }}
           onDrop={e => { if (drag.current != null) { e.preventDefault(); reorder(drag.current, n); drag.current = null; } }}>
-          <button data-ft-button className="ft-rank" aria-pressed={active} onClick={() => { choose(route, local); reveal(); }}>
+          <button data-finger-control data-ft-button className="ft-rank" aria-pressed={active} onClick={() => { choose(route, local); reveal(); }}>
             <b>{n + 1}</b>
             <strong>{route.massanId ? t('指法记录', 'Recorded path') : n ? comparison : t('首选', 'Top pick')}</strong>
             <span>{t(route.regrips.length + ' 次换手', route.regrips.length + (route.regrips.length === 1 ? ' regrip' : ' regrips'), '持ち替え ' + route.regrips.length + '回')}</span>
@@ -63,7 +63,7 @@ export function YubiPlans({ ctl, settings, configure, reveal }: {
             {cells.map(({ rg, index: i }, k) => {
               const r = rg === undefined ? null : route.regrips[rg];
               const m = route.moves[i];
-              return <button data-ft-button key={k} data-side={r?.hand ?? side(m)}
+              return <button data-finger-control data-ft-button key={k} data-side={r?.hand ?? side(m)}
                 title={r ? regripLabel(r, t) : [trick(m, t), gripChange(m), pauseText(m, t), m.action_id].filter(Boolean).join('\n')}
                 data-diff={settings.diff && diff[k] || undefined} data-dim={settings.diff && n > 0 && !diff[k] || undefined}
                 aria-current={active && !r && local === i ? 'step' : undefined}
@@ -77,8 +77,8 @@ export function YubiPlans({ ctl, settings, configure, reveal }: {
           <div className="yf-plan-bottom">
             <span className="ft-start">{t('起手', 'Start')}　L {route.initial_holds.L}　R {route.initial_holds.R}</span>
             {part.routes.length > 1 && <>
-              <button data-ft-button disabled={!n} onClick={() => reorder(n, n - 1)} title={t('上移', 'Move up', '上へ')}><ArrowUp size={14}/></button>
-              <button data-ft-button disabled={n + 1 === part.routes.length} onClick={() => reorder(n, n + 1)} title={t('下移', 'Move down', '下へ')}><ArrowDown size={14}/></button>
+              <button data-finger-control data-ft-button disabled={!n} onClick={() => reorder(n, n - 1)} title={t('上移', 'Move up', '上へ')}><ArrowUp size={14}/></button>
+              <button data-finger-control data-ft-button disabled={n + 1 === part.routes.length} onClick={() => reorder(n, n + 1)} title={t('下移', 'Move down', '下へ')}><ArrowDown size={14}/></button>
             </>}
           </div>
         </article>;

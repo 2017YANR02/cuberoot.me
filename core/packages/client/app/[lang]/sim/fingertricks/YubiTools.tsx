@@ -46,7 +46,7 @@ function Dialog({ title, onClose, children }: { title: string; onClose: Close; c
         if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }}>
       <SiteGlassLayer kind="modal"/>
-      <header><h2>{title}</h2><button data-ft-button onClick={close} aria-label={t('关闭', 'Close', '閉じる')}><X size={19}/></button></header>
+      <header><h2>{title}</h2><button data-finger-control data-ft-button onClick={close} aria-label={t('关闭', 'Close', '閉じる')}><X size={19}/></button></header>
       <div className="yf-dialog-body">{children(close)}</div>
     </div>
   </div>;
@@ -62,7 +62,7 @@ function useLibrary() {
     void runtime().then(r => { if (current) set(r); }, () => { if (current) fail(true); });
     return () => { current = false; };
   }, [attempt]);
-  return { lib, placeholder: error ? <button data-ft-button onClick={() => retry(x => x + 1)}>{t('重试', 'Retry')}</button> : <p>{t('加载中…', 'Loading…')}</p> };
+  return { lib, placeholder: error ? <button data-finger-control data-ft-button onClick={() => retry(x => x + 1)}>{t('重试', 'Retry')}</button> : <p>{t('加载中…', 'Loading…')}</p> };
 }
 
 export function RecordingNote() {
@@ -106,7 +106,7 @@ function Display({ model, lang, setLang, switchModel, startRecon, toggleRecon, s
       <strong>{face}</strong>
       {Object.entries(names).map(([color, name]) => {
         const selected = (face === 'U' ? cubeU : cubeF) === color;
-        return <button data-ft-button data-color={color} key={color} title={name} aria-label={face + ' ' + name}
+        return <button data-finger-control data-ft-button data-color={color} key={color} title={name} aria-label={face + ' ' + name}
           aria-pressed={selected} disabled={face === 'F' && !fronts.includes(color)}
           onClick={() => {
             const next = lib.validFronts(color);
@@ -119,12 +119,12 @@ function Display({ model, lang, setLang, switchModel, startRecon, toggleRecon, s
       items={cubeStyles(t, settings.compare)}/>
     <div className="yf-between">
       <BoolToggle value={settings.recon || !!ctl.doc?.draft} label={t('复盘模式', 'Recon mode', '復元モード')} onChange={toggleRecon}/>
-      <button data-ft-button onClick={startRecon}>{t('输入打乱和解法', 'Enter scramble and solution', 'スクランブルと解法を入力')}</button>
+      <button data-finger-control data-ft-button onClick={startRecon}>{t('输入打乱和解法', 'Enter scramble and solution', 'スクランブルと解法を入力')}</button>
     </div>
     <p>{t('输入多行解法和成绩，按实际用时回放。搜索在本机浏览器中完成。', 'Enter a solution line by line and replay at your solve time. Inference runs in this browser.',
       '解法を1行ずつ入力し、実際のタイムで再生できます。推論はこの端末で行います。')}</p>
     {!!(settings.width || settings.height || settings.hidden || settings.collapsed || settings.zoom !== 1 || settings.list) &&
-      <button data-ft-button onClick={() => configure({ width: 0, height: 0, hidden: false, collapsed: false, zoom: 1, list: false })}>
+      <button data-finger-control data-ft-button onClick={() => configure({ width: 0, height: 0, hidden: false, collapsed: false, zoom: 1, list: false })}>
         {t('恢复默认布局', 'Reset layout', 'レイアウトをリセット')}
       </button>}
     {ctl.engine && <p className="yf-engine-status">
@@ -181,15 +181,15 @@ function Recon({ initial, submit, ctl, close }: {
     setRunning(false);
   }}>
     <label>{t('打乱', 'Scramble', 'スクランブル')}
-      <textarea rows={2} value={draft.scramble} spellCheck={false} onChange={e => set({ ...draft, scramble: e.target.value })} placeholder="U R U' R'"/></label>
+      <textarea data-finger-control rows={2} value={draft.scramble} spellCheck={false} onChange={e => set({ ...draft, scramble: e.target.value })} placeholder="U R U' R'"/></label>
     <label>{t('解法', 'Solution', '解法')}
-      <textarea rows={7} value={draft.solution} spellCheck={false} required onChange={e => set({ ...draft, solution: e.target.value })}
+      <textarea data-finger-control rows={7} value={draft.solution} spellCheck={false} required onChange={e => set({ ...draft, solution: e.target.value })}
         placeholder={"R U // " + t('第一段', 'First section', '区間1') + "\nR' U' # " + t('第二段', 'Second section', '区間2')}/></label>
     <p>{t('每行一个公式，可用 // 或 # 写注释。', 'One algorithm per line. Add comments with // or #.', '1行に1手順。// または # の後ろは説明です。')}</p>
     <label>{t('成绩（可选）', 'Solve time (optional)', 'タイム（任意）')}
-      <input value={draft.time} onChange={e => set({ ...draft, time: e.target.value })} placeholder="12.34 / 1:02.34"/></label>
+      <input data-finger-control value={draft.time} onChange={e => set({ ...draft, time: e.target.value })} placeholder="12.34 / 1:02.34"/></label>
     {(error || ctl.error) && <p role="alert">{error || ctl.error}</p>}
-    <button data-ft-button className="yf-primary" type="submit" disabled={running || ctl.busy}>
+    <button data-finger-control data-ft-button className="yf-primary" type="submit" disabled={running || ctl.busy}>
       {running ? t('正在搜索指法…', 'Finding finger tricks…') + ' ' + ctl.progress : t('搜索', 'Search')}</button>
   </form>;
 }
@@ -236,29 +236,29 @@ function Save({ ctl, stage, url, close, saved, caseName }: {
       try { engine.lib.addRoutes([entry()]); saved(); close(); }
       catch { setError(t('本机保存失败，请复制链接。', 'Local storage unavailable. Copy the link instead.')); }
     }}>
-      <label>{t('名称', 'Name', '名前')}<input maxLength={120} value={name} onChange={e => setName(e.target.value)}/></label>
+      <label>{t('名称', 'Name', '名前')}<input data-finger-control maxLength={120} value={name} onChange={e => setName(e.target.value)}/></label>
       <div className="yf-buttons">
-        <button data-ft-button className="yf-primary" disabled={progress != null} type="submit">{t('保存到本机', 'Save on this device', 'この端末に保存')}</button>
-        <button data-ft-button type="button" onClick={() => download('yubi-gui.json', entry())}><Download size={15}/>JSON</button>
+        <button data-finger-control data-ft-button className="yf-primary" disabled={progress != null} type="submit">{t('保存到本机', 'Save on this device', 'この端末に保存')}</button>
+        <button data-finger-control data-ft-button type="button" onClick={() => download('yubi-gui.json', entry())}><Download size={15}/>JSON</button>
       </div>
     </form>
     <p>{t('链接会保留起手、动作顺序和换手。', 'The link preserves starting holds, actions and regrips.', '共有リンクは開始ホールド、動作順、持ち替えを保持します。')}</p>
     {url ? <>
-      <textarea rows={3} readOnly value={message} onFocus={e => e.target.select()} aria-label={t('分享文字', 'Share text', '共有する文')}/>
+      <textarea data-finger-control rows={3} readOnly value={message} onFocus={e => e.target.select()} aria-label={t('分享文字', 'Share text', '共有する文')}/>
       <div className="yf-buttons">
-        <button data-ft-button onClick={() => void copy(message, 'text')}>{copiedKey === 'text' ? <Check size={15}/> : <Copy size={15}/>}{t('复制文字和链接', 'Copy text and link', '文とリンクをコピー')}</button>
-        <button data-ft-button onClick={() => void copy(url, 'link')}>{copiedKey === 'link' && <Check size={15}/>}{t('复制链接', 'Copy link')}</button>
-        {typeof navigator.share === 'function' && <button data-ft-button onClick={() => void navigator.share({ title: name, text: content, url }).catch(e => {
+        <button data-finger-control data-ft-button onClick={() => void copy(message, 'text')}>{copiedKey === 'text' ? <Check size={15}/> : <Copy size={15}/>}{t('复制文字和链接', 'Copy text and link', '文とリンクをコピー')}</button>
+        <button data-finger-control data-ft-button onClick={() => void copy(url, 'link')}>{copiedKey === 'link' && <Check size={15}/>}{t('复制链接', 'Copy link')}</button>
+        {typeof navigator.share === 'function' && <button data-finger-control data-ft-button onClick={() => void navigator.share({ title: name, text: content, url }).catch(e => {
           if (e.name !== 'AbortError') setError(t('分享失败，请复制链接。', 'Copy the link to share it.', 'リンクをコピーして共有してください。'));
         })}>{t('分享', 'Share', '共有')}</button>}
       </div>
     </> : <p>{t('此路径请用 JSON 分享。', 'Share this path as JSON.', 'この経路は JSON で共有してください。')}</p>}
     {feedback && !feedback.copied && <p role="alert">{t('复制失败', 'Copy failed')}</p>}
     <div className="yf-buttons">
-      {progress == null ? <button data-ft-button disabled={ctl.playable !== doc.route} onClick={() => void video()}>
+      {progress == null ? <button data-finger-control data-ft-button disabled={ctl.playable !== doc.route} onClick={() => void video()}>
         {t('录制 4:3 动画', 'Record 4:3 video', '4:3 動画を記録')}</button> :
-        <button data-ft-button onClick={() => recording.current?.abort()}>{t('取消录制', 'Cancel recording', '録画を取り消す')} {progress}%</button>}
-      {clip && <button data-ft-button className="yf-primary" onClick={() => download(clip.name, clip.file)}>
+        <button data-finger-control data-ft-button onClick={() => recording.current?.abort()}>{t('取消录制', 'Cancel recording', '録画を取り消す')} {progress}%</button>}
+      {clip && <button data-finger-control data-ft-button className="yf-primary" onClick={() => download(clip.name, clip.file)}>
         <Download size={15}/>{t('下载视频', 'Download video', '動画を保存')}</button>}
     </div>
     {clip && <video src={clip.url} aria-label={t('录制预览', 'Recording preview', '動画のプレビュー')} controls playsInline/>}
@@ -303,37 +303,37 @@ function Files({ ctl, openText, openFile, close, clearQueue, resume }: FilesProp
       'Choose YUBI JSON or TXT with one algorithm per line.', 'YUBI の JSON または1行1手順の TXT を選んでください。')); }
   }
   return <>
-    <input type="file" ref={picker} accept=".txt,.json" hidden onChange={e => {
+    <input data-finger-control type="file" ref={picker} accept=".txt,.json" hidden onChange={e => {
       const f = e.target.files?.[0];
       if (f) { setError(''); void read(f); }
       e.target.value = '';
     }}/>
     {last && !ctl.busy && (last.query.engine !== ctl.engine?.model || last.query.alg !== doc?.route.alg
       || last.step !== ctl.active) && <div className="yf-buttons">
-      <button data-ft-button title={last.query.alg} onClick={() => { resume(last); close(); }}>
+      <button data-finger-control data-ft-button title={last.query.alg} onClick={() => { resume(last); close(); }}>
         {t('继续上次练习', 'Resume practice', '前回の続き')}　{last.query.engine.toUpperCase()}　{t('第 ' + (last.step + 1) + ' 步', 'Move ' + (last.step + 1), (last.step + 1) + '手目')}
       </button>
     </div>}
     <p>{t('可直接打开 YUBI 的 JSON 文件，也可以导入每行一条公式的 TXT，按 N 查看下一条。',
       'Open YUBI JSON or load a TXT queue, one algorithm per line. Press N for the next one.',
       'YUBI の JSON または1行1手順の TXT を読み込みます。N で次へ進みます。')}</p>
-    <div className="yf-buttons"><button data-ft-button className="yf-primary" onClick={() => picker.current?.click()}>{t('选择文件', 'Choose file', 'ファイルを選ぶ')}</button>
-      {clearQueue && <button data-ft-button onClick={clearQueue}>{t('清空队列', 'Clear queue', 'リストを消去')}</button>}
+    <div className="yf-buttons"><button data-finger-control data-ft-button className="yf-primary" onClick={() => picker.current?.click()}>{t('选择文件', 'Choose file', 'ファイルを選ぶ')}</button>
+      {clearQueue && <button data-finger-control data-ft-button onClick={clearQueue}>{t('清空队列', 'Clear queue', 'リストを消去')}</button>}
     </div>
     <form onSubmit={async e => { e.preventDefault(); setError(''); if (await openText(text)) close(); }}>
       <label>{t('粘贴 YUBI 分享链接或公式', 'Paste a YUBI link or algorithm', '共有リンクまたは手順を貼り付け')}
-        <input value={text} required onChange={e => setText(e.target.value)} placeholder="https://yubi-gui.vercel.app/#y=…"/></label>
-      <button data-ft-button type="submit" disabled={ctl.busy}>{t('打开', 'Open', '開く')}</button>
+        <input data-finger-control value={text} required onChange={e => setText(e.target.value)} placeholder="https://yubi-gui.vercel.app/#y=…"/></label>
+      <button data-finger-control data-ft-button type="submit" disabled={ctl.busy}>{t('打开', 'Open', '開く')}</button>
     </form>
     {(error || ctl.error) && <p role="alert">{error || ctl.error}</p>}
     {doc && <div className="yf-buttons">
-      <button data-ft-button onClick={() => download('finger-score.txt', formatFingerScore(lib, doc.route))}>
+      <button data-finger-control data-ft-button onClick={() => download('finger-score.txt', formatFingerScore(lib, doc.route))}>
         <Download size={15}/>{t('指法谱（日文与 ASCII）', 'Score (Japanese and ASCII)', '譜面（日本語とASCII）')}</button>
-      <button data-ft-button onClick={() => download('search-request.json', doc.draft ? { ...doc.draft, requests: doc.parts.map(p => p.request) } : doc.parts[0].request)}>
+      <button data-finger-control data-ft-button onClick={() => download('search-request.json', doc.draft ? { ...doc.draft, requests: doc.parts.map(p => p.request) } : doc.parts[0].request)}>
         <Download size={15}/>{t('搜索请求 JSON', 'Search request JSON', '探索への要求 JSON')}</button>
     </div>}
     <details><MoreToggle as="summary">{t('示例', 'Examples', '例')}</MoreToggle>
-      <div className="yf-examples">{lib.examples.map((alg, i) => <button data-ft-button key={i} onClick={async () => {
+      <div className="yf-examples">{lib.examples.map((alg, i) => <button data-finger-control data-ft-button key={i} onClick={async () => {
         if (await openText(alg)) close();
       }}>{alg}</button>)}</div>
     </details>
@@ -407,7 +407,7 @@ export function YubiSaved({ openFile, children }: Pick<FilesProps, 'openFile'> &
     <div className="yf-search">
       <SearchInput value={search} onChange={setSearch} placeholder={t('搜索已保存的指法', 'Find saved paths', '保存済みを検索')}
         ariaLabel={t('搜索已保存的指法', 'Find saved paths', '保存済みを検索')}/>
-      <input type="file" ref={file} accept=".json" hidden onChange={async e => {
+      <input data-finger-control type="file" ref={file} accept=".json" hidden onChange={async e => {
         const f = e.target.files?.[0];
         e.target.value = '';
         if (!f) return;
@@ -419,8 +419,8 @@ export function YubiSaved({ openFile, children }: Pick<FilesProps, 'openFile'> &
           commit(() => lib.addRoutes(rows), t('已导入 ' + rows.length + ' 条指法。', 'Imported ' + rows.length + (rows.length === 1 ? ' path.' : ' paths.'), rows.length + ' 件を読み込みました。'));
         } catch { setError(t('无法读取保存文件，请检查 JSON。', 'Invalid saved JSON file.', '保存した JSON を確認してください。')); }
       }}/>
-      <button data-ft-button onClick={() => file.current?.click()}>{t('导入 JSON', 'Import JSON', 'JSON 読込')}</button>
-      <button data-ft-button disabled={!shown.length} onClick={() => download('yubi-gui-saved.json', shown)} title={t('导出结果', 'Export results', '表示中のデータを書き出す')}><Download size={15}/></button>
+      <button data-finger-control data-ft-button onClick={() => file.current?.click()}>{t('导入 JSON', 'Import JSON', 'JSON 読込')}</button>
+      <button data-finger-control data-ft-button disabled={!shown.length} onClick={() => download('yubi-gui-saved.json', shown)} title={t('导出结果', 'Export results', '表示中のデータを書き出す')}><Download size={15}/></button>
     </div>
     <div className="ft-compare">
       <span>{t('保存在此浏览器，换设备可导出 JSON。', 'Saved in this browser. Export JSON to transfer.', 'このブラウザに保存します。移行には JSON を使います。')}</span>
@@ -433,24 +433,24 @@ export function YubiSaved({ openFile, children }: Pick<FilesProps, 'openFile'> &
         const date = new Date(entry.at);
         return <div className="yf-entry" key={entry.id}>
           <div className="ft-saved">
-            <button data-ft-button onClick={() => void openFile([entry.route], entry.preference)}>
+            <button data-finger-control data-ft-button onClick={() => void openFile([entry.route], entry.preference)}>
               <strong>{entry.name || entry.alg}</strong><b>{entry.alg}</b>
               <span>{Number.isFinite(+date) && <time dateTime={entry.at}>{toLocalIsoDate(date)}</time>}　{entry.route.moves?.length} {t('步', 'moves', '手')}　{entry.route.regrips?.length ?? 0} {t('换手', 'Regrip')}</span>
             </button>
-            <button data-ft-button title={t('管理', 'Manage', '編集')} onClick={() => {
+            <button data-finger-control data-ft-button title={t('管理', 'Manage', '編集')} onClick={() => {
               setNotice(''); setSelected(selected === entry.id ? '' : entry.id); setName(entry.name); setRemove(false);
             }}><Pencil size={15}/></button>
-            <button data-ft-button title={t('导出 JSON', 'Export JSON', 'JSON 書出')} onClick={() => download('yubi-gui.json', entry)}><Download size={15}/></button>
+            <button data-finger-control data-ft-button title={t('导出 JSON', 'Export JSON', 'JSON 書出')} onClick={() => download('yubi-gui.json', entry)}><Download size={15}/></button>
           </div>
           {selected === entry.id && <div className="yf-search">
             {remove ? <>
               <strong>{t('删除这条指法？', 'Delete this path?', 'この保存を削除しますか？')}</strong>
-              <button data-ft-button onClick={() => setRemove(false)}>{t('取消', 'Cancel', 'キャンセル')}</button>
-              <button data-ft-button onClick={() => commit(() => lib.deleteRoute(entry.id))}>{t('确认删除', 'Delete', '削除する')}</button>
+              <button data-finger-control data-ft-button onClick={() => setRemove(false)}>{t('取消', 'Cancel', 'キャンセル')}</button>
+              <button data-finger-control data-ft-button onClick={() => commit(() => lib.deleteRoute(entry.id))}>{t('确认删除', 'Delete', '削除する')}</button>
             </> : <>
-              <input value={name} maxLength={120} aria-label={t('名称', 'Name', '名前')} onChange={e => setName(e.target.value)}/>
-              <button data-ft-button disabled={!name.trim()} onClick={() => commit(() => lib.renameRoute(entry.id, name.trim()))}>{t('改名', 'Rename', '名前を保存')}</button>
-              <button data-ft-button title={t('删除', 'Delete', '削除')} onClick={() => setRemove(true)}><Trash2 size={15}/></button>
+              <input data-finger-control value={name} maxLength={120} aria-label={t('名称', 'Name', '名前')} onChange={e => setName(e.target.value)}/>
+              <button data-finger-control data-ft-button disabled={!name.trim()} onClick={() => commit(() => lib.renameRoute(entry.id, name.trim()))}>{t('改名', 'Rename', '名前を保存')}</button>
+              <button data-finger-control data-ft-button title={t('删除', 'Delete', '削除')} onClick={() => setRemove(true)}><Trash2 size={15}/></button>
             </>}
           </div>}
         </div>;

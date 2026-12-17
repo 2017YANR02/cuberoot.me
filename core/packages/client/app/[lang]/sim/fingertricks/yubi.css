@@ -2,10 +2,10 @@
 body:has(.ft-app) :is(.clawd-deskpet, .deskpet-compact, .admin-tools) { display: none; }
 /* The native and YUBI workspaces share the header, split view and player controls. */
 .ft-app .ft-header form { margin-inline: clamp(0px, 1vw, 18px); }
-.ft-header .yf-atlas-button, .ft-header .yf-recon > button:first-child {
+.ft-header .yf-atlas-button, .ft-header .yf-recon > button[data-finger-control]:first-child {
   color: var(--accent); background: var(--accent-soft); border-radius: 11px;
 }
-.ft-header .yf-atlas-button:hover, .ft-header .yf-recon > button:first-child:hover { color: var(--foreground); }
+.ft-header .yf-atlas-button:hover, .ft-header .yf-recon > button[data-finger-control]:first-child:hover { color: var(--foreground); }
 .ft-header .yf-paste { padding-inline: 5px; }
 .ft-header .yf-paste:hover { color: var(--accent); }
 .yf-space, .yf-recon { flex: 1; min-width: 0; }
@@ -15,7 +15,7 @@ body:has(.ft-app) :is(.clawd-deskpet, .deskpet-compact, .admin-tools) { display:
 }
 .yf-between, .yf-plan-bottom, .ft-atlas > header, .yf-dialog > header { justify-content: space-between; }
 .yf-between, .yf-buttons, .yf-scheme, .yf-legend, .yf-plans .ft-rank, .ft-atlas > header, .ya-filters { flex-wrap: wrap; }
-.yf-recon > button:first-child { flex: 1; }
+.yf-recon > button[data-finger-control]:first-child { flex: 1; }
 .ft-app .ft-main {
   grid-template-columns: minmax(0, 1fr) clamp(350px, var(--yf-width, min(40vw, 620px)), 64%);
   grid-template-rows: minmax(0, 1fr) auto;
@@ -43,15 +43,15 @@ body:has(.ft-app) :is(.clawd-deskpet, .deskpet-compact, .admin-tools) { display:
 }
 .yf-keys dt { font: 500 .8rem var(--mono); color: var(--foreground); }
 .yf-search { padding: 2px 18px 8px; }
-.yf-search > :first-child:has(input), .yf-search > :nth-child(2):has(input), .yf-search > input:not([hidden]) { flex: 1; min-width: 0; }
-.ft-book .yf-entry .ft-saved button { width: auto; }
-.ft-book .yf-entry .ft-saved > button:first-child { min-width: 0; }
+.yf-search > :first-child:has(input), .yf-search > :nth-child(2):has(input), .yf-search > input[data-finger-control]:not([hidden]) { flex: 1; min-width: 0; }
+.ft-book .yf-entry .ft-saved button[data-finger-control] { width: auto; }
+.ft-book .yf-entry .ft-saved > button[data-finger-control]:first-child { min-width: 0; }
 .yf-entry .yf-search { margin-top: 6px; }
-.yf-entry [data-ft-button], .yf-plan-bottom button { padding: 5px; border-radius: 8px; }
+.yf-entry [data-ft-button], .yf-plan-bottom button[data-finger-control] { padding: 5px; border-radius: 8px; }
 .yf-plan-bottom, .yf-plan-bottom div { display: flex; align-items: center; }
 .yf-plan-bottom .ft-start { margin-right: auto; }
 .yf-plan-bottom { color: var(--muted-foreground); }
-.yf-plan-bottom button:enabled:hover, .yf-entry button:enabled:hover { color: var(--accent); background: var(--accent-soft); }
+.yf-plan-bottom button[data-finger-control]:enabled:hover, .yf-entry button[data-finger-control]:enabled:hover { color: var(--accent); background: var(--accent-soft); }
 .ft-app :is(.yf-plan-bottom, .yf-search, .yf-dialog, .yf-plans, .ya-filters, .ft-actions) [data-ft-button]:disabled { opacity: .35; }
 .ft-app .yf-plans [data-wait], .yf-column strong[data-wait] { position: relative; }
 .ft-app [data-wait]::before {
@@ -59,7 +59,7 @@ body:has(.ft-app) :is(.clawd-deskpet, .deskpet-compact, .admin-tools) { display:
   width: 5px; height: 5px; border-radius: 50%; background: var(--signal-danger);
 }
 .ft-yubi .ft-inspect { gap: 4px; padding-inline: 8px; }
-.ft-yubi .ft-inspect > button { padding-inline: 7px; }
+.ft-yubi .ft-inspect > button[data-finger-control] { padding-inline: 7px; }
 .ft-yubi .ft-inspect .yf-clock { font-size: .73rem; }
 .ft-yubi .ft-readout { max-width: calc(100% - 228px); flex-wrap: wrap; }
 .ft-yubi .ft-readout small[title] { pointer-events: auto; cursor: help; }
@@ -211,8 +211,8 @@ body:has(.ft-app) :is(.clawd-deskpet, .deskpet-compact, .admin-tools) { display:
   box-shadow: 0 12px 52px color-mix(in srgb, var(--foreground) 15%, transparent);
 }
 .yf-dialog > header { padding: 18px 24px 12px; border-bottom: 1px solid var(--line); }
-.yf-dialog > header button { display: grid; place-items: center; background: var(--line); border-radius: 50%; width: 30px; height: 30px; }
-.yf-dialog > header button:hover { color: var(--accent); }
+.yf-dialog > header button[data-finger-control] { display: grid; place-items: center; background: var(--line); border-radius: 50%; width: 30px; height: 30px; }
+.yf-dialog > header button[data-finger-control]:hover { color: var(--accent); }
 .yf-dialog-body { padding: 16px 24px 24px; overflow-y: auto; overscroll-behavior: contain; }
 .yf-dialog-body, .yf-dialog form, .yf-dialog label:has(input, textarea), .yf-examples { display: flex; flex-direction: column; gap: 12px; }
 .yf-dialog-body > * { flex-shrink: 0; }
@@ -225,11 +225,11 @@ body:has(.ft-app) :is(.clawd-deskpet, .deskpet-compact, .admin-tools) { display:
 .yf-dialog [role=alert], .yf-entry [role=alert] { color: var(--signal-danger); }
 .yf-dialog details[open] > p { margin-block: 10px; }
 .yf-dialog label:has(input, textarea) { gap: 6px; }
-.yf-dialog textarea, .yf-dialog input:not([type=file]), .yf-entry input:not([type=file]) {
+.yf-dialog textarea[data-finger-control], .yf-dialog input[data-finger-control]:not([type=file]), .yf-entry input[data-finger-control]:not([type=file]) {
   display: block; border-radius: 10px; padding: 10px 12px; color: var(--foreground);
   background: var(--card); box-shadow: inset 0 0 0 1px var(--line); min-width: 0; width: 100%;
 }
-.yf-dialog textarea { resize: vertical; font: 500 .9rem/1.55 var(--mono); }
+.yf-dialog textarea[data-finger-control] { resize: vertical; font: 500 .9rem/1.55 var(--mono); }
 .yf-dialog-body [data-ft-button]:not([data-color]), .ya-filters [data-ft-button], .yf-search [data-ft-button] {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 10px; min-height: 34px;
   padding: 6px 11px; color: var(--foreground); background: color-mix(in srgb, var(--foreground) 6%, transparent);
@@ -240,14 +240,14 @@ body:has(.ft-app) :is(.clawd-deskpet, .deskpet-compact, .admin-tools) { display:
 .ya-filters [data-ft-button]:enabled:hover, .yf-search [data-ft-button]:enabled:hover { color: var(--accent); background: var(--accent-soft); }
 .yf-dialog-body .yf-examples button[data-ft-button] { font: 500 .83rem var(--mono); text-align: start; justify-content: flex-start; }
 .yf-colors { display: grid; grid-template-columns: 22px repeat(6, minmax(0, 34px)); gap: 10px; align-items: center; }
-.yf-colors button { display: grid; place-items: center; border-radius: 9px; aspect-ratio: 1; box-shadow: inset 0 0 0 1px var(--line); color: white; }
-.yf-colors button[aria-pressed=true] { outline: 2px solid var(--foreground); outline-offset: 2px; }
-.yf-colors button[data-color=white] { background: white; color: black; }
-.yf-colors button[data-color=yellow] { background: #ffab00; color: black; }
-.yf-colors button[data-color=red] { background: #a00; }
-.yf-colors button[data-color=orange] { background: #ff2700; }
-.yf-colors button[data-color=green] { background: #20b802; color: black; }
-.yf-colors button[data-color=blue] { background: #061fff; }
+.yf-colors button[data-finger-control] { display: grid; place-items: center; border-radius: 9px; aspect-ratio: 1; box-shadow: inset 0 0 0 1px var(--line); color: white; }
+.yf-colors button[data-finger-control][aria-pressed=true] { outline: 2px solid var(--foreground); outline-offset: 2px; }
+.yf-colors button[data-finger-control][data-color=white] { background: white; color: black; }
+.yf-colors button[data-finger-control][data-color=yellow] { background: #ffab00; color: black; }
+.yf-colors button[data-finger-control][data-color=red] { background: #a00; }
+.yf-colors button[data-finger-control][data-color=orange] { background: #ff2700; }
+.yf-colors button[data-finger-control][data-color=green] { background: #20b802; color: black; }
+.yf-colors button[data-finger-control][data-color=blue] { background: #061fff; }
 .yf-scheme { gap: 5px 14px; }
 
 @media (max-width: 1230px) {

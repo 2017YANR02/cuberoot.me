@@ -306,17 +306,17 @@
 .ft-yubi .ft-yubi-scrub { width: calc(100% - 2 * var(--pad)); align-self: center; }
 .ft-yubi .ft-view .compact-select-trigger { max-width: none; }
 .ft-book { display: flex; flex-direction: column; min-height: 0; gap: 8px; }
-.ft-book > input { background: var(--card); color: var(--foreground); border-radius: 10px; padding: 9px 12px; margin-inline: 18px; }
-.ft-book .ft-saved button { width: 100%; text-align: start; }
+.ft-book > input[data-finger-control] { background: var(--card); color: var(--foreground); border-radius: 10px; padding: 9px 12px; margin-inline: 18px; }
+.ft-book .ft-saved button[data-finger-control] { width: 100%; text-align: start; }
 .ft-record-summary { padding: 10px 18px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.ft-record-summary button { color: var(--accent); font-weight: 550; }
+.ft-record-summary button[data-finger-control] { color: var(--accent); font-weight: 550; }
 @media (max-width: 480px) {
   .ft-panel .ft-steps.ft-model-steps { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .ft-app[lang=ja] .ft-header h1 { font-size: .95rem; }
   .ft-app .ft-actions .compact-select-trigger { padding: 5px 8px; }
 }
 .ft-credit { width: 100%; display: flex; align-items: center; justify-content: space-between; font-size: .76rem; color: var(--muted-foreground); }
-.ft-credit a:hover, .ft-credit button, .ft-blank button { color: var(--accent); }
+.ft-credit a:hover, .ft-credit button[data-finger-control], .ft-blank button[data-finger-control] { color: var(--accent); }
 .ft-credit span a { font-weight: 600; color: var(--foreground); }
 .ft-engine + .ft-grips { padding-top: 10px; }
 .ft-blank.ft-player { align-items: center; justify-content: center; padding: 20px; }

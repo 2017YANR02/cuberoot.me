@@ -120,20 +120,20 @@ export function Timeline(props: Props) {
   }
   return <section className="ft-time">
     <div className="ft-time-head">
-      <button data-ft-button onClick={() => setOpen(!open)} aria-expanded={open}>
+      <button data-finger-control data-ft-button onClick={() => setOpen(!open)} aria-expanded={open}>
         {open ? <ChevronDown size={16}/> : <ChevronUp size={16}/>}
         {t('指法时间轴', 'Finger timeline')}
       </button>
-      <button data-ft-button disabled={!undo} onClick={undo} title={t('撤销', 'Undo')}><Undo2 size={16}/></button>
-      <button data-ft-button disabled={!redo} onClick={redo} title={t('重做', 'Redo')}><Redo2 size={16}/></button>
-      <button data-ft-button aria-label={editLabel} title={editLabel} onClick={e => edit(current, e.currentTarget)}><Pencil size={15}/></button>
-      {count > 0 && <button data-ft-button className="ft-clear" title={clearLabel} aria-label={clearLabel} onClick={clear}>
+      <button data-finger-control data-ft-button disabled={!undo} onClick={undo} title={t('撤销', 'Undo')}><Undo2 size={16}/></button>
+      <button data-finger-control data-ft-button disabled={!redo} onClick={redo} title={t('重做', 'Redo')}><Redo2 size={16}/></button>
+      <button data-finger-control data-ft-button aria-label={editLabel} title={editLabel} onClick={e => edit(current, e.currentTarget)}><Pencil size={15}/></button>
+      {count > 0 && <button data-finger-control data-ft-button className="ft-clear" title={clearLabel} aria-label={clearLabel} onClick={clear}>
         <Eraser size={15}/><span>{clearLabel}</span>
       </button>}
-      <button data-ft-button aria-pressed={list} onClick={() => { setList(!list); setOpen(true); }}>{t('列表', 'List')}</button>
+      <button data-finger-control data-ft-button aria-pressed={list} onClick={() => { setList(!list); setOpen(true); }}>{t('列表', 'List')}</button>
       {open && !list && <>
-        <button data-ft-button title={t('缩小时间轴', 'Zoom out')} disabled={zoom <= .75} onClick={() => setZoom(zoom - .25)}><Minus size={15}/></button>
-        <button data-ft-button title={t('放大时间轴', 'Zoom in')} disabled={zoom >= 3} onClick={() => setZoom(zoom + .25)}><Plus size={15}/></button>
+        <button data-finger-control data-ft-button title={t('缩小时间轴', 'Zoom out')} disabled={zoom <= .75} onClick={() => setZoom(zoom - .25)}><Minus size={15}/></button>
+        <button data-finger-control data-ft-button title={t('放大时间轴', 'Zoom in')} disabled={zoom >= 3} onClick={() => setZoom(zoom + .25)}><Plus size={15}/></button>
       </>}
       <div className="ft-time-tools">
         <LiquidGlassChips ariaLabel={t('指法记号', 'Notation')} value={yubi ? 'yubi' : 'site'}
@@ -154,7 +154,7 @@ export function Timeline(props: Props) {
         {columns.map((column, k) => {
           const { side, step, from, to, index: i } = column;
           const pose = (hand: 'L' | 'R') => from[hand] === to[hand] ? face[to[hand]] : face[from[hand]] + ' → ' + face[to[hand]];
-          return <button data-ft-button key={i + (side ?? 'move')} aria-current={k === current ? 'step' : undefined}
+          return <button data-finger-control data-ft-button key={i + (side ?? 'move')} aria-current={k === current ? 'step' : undefined}
             data-side={side ?? colorSide(step)} onClick={() => seek(eventPosition(column))}
             aria-haspopup="dialog" onContextMenu={e => { e.preventDefault(); edit(k, e.currentTarget, e.clientX, e.clientY); }}>
             <small>{!side && i + 1}</small>
@@ -184,7 +184,7 @@ export function Timeline(props: Props) {
             const code = !yubi ? name : side ? regripCode(side) : strokeCode(step);
             const info = side ? name + ' ' + face[step.before[side]] + ' → ' + face[step.entry[side]]
               : strokeInfo(step, t);
-            return <button data-ft-button key={i + (side ?? 'move')} className="ft-column" aria-current={k === current ? 'step' : undefined}
+            return <button data-finger-control data-ft-button key={i + (side ?? 'move')} className="ft-column" aria-current={k === current ? 'step' : undefined}
               data-side={side ?? colorSide(step)} data-change={side} aria-haspopup="dialog"
               title={info + '　' + t('右键编辑', 'Right-click to edit')} onClick={() => seek(eventPosition(column))}
               onContextMenu={e => { e.preventDefault(); edit(k, e.currentTarget, e.clientX, e.clientY); }}

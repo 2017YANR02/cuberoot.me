@@ -70,7 +70,7 @@ function Player({ yubi, change, plan, moves, position, playing, setPlaying, seek
       <CompactSelect value={step.code} ariaLabel={t('更换并锁定指法', 'Choose and pin finger trick')} label={name}
         disabled={options.length < 2} items={options.map(value => ({ value: value.code, label: label(value, t) }))}
         onChange={code => pin({ ...locks, [index]: code })} />
-      <button data-ft-button aria-pressed={locked} onClick={() => {
+      <button data-finger-control data-ft-button aria-pressed={locked} onClick={() => {
         const next = { ...locks };
         if (locked) delete next[index];
         else next[index] = step.code;
@@ -479,7 +479,7 @@ function FingerWorkspace({ lang, setLang }: { lang: FingerLang; setLang(lang: Fi
   }
   const startRecon = () => { setPlaying(false); setTool('recon'); };
   return <SimTextContext.Provider value={t}><main lang={lang === 'zh' ? 'zh-Hans' : lang} className="ft-app" ref={workspace}>
-    {!atlas && (usingModel ? ready : valid && plan) && <button className="yf-skip" onClick={() => {
+    {!atlas && (usingModel ? ready : valid && plan) && <button data-finger-control className="yf-skip" onClick={() => {
       const toggle = workspace.current?.querySelector<HTMLButtonElement>('.ft-time-head button[aria-expanded]');
       toggle?.focus({ preventScroll: true });
       toggle?.scrollIntoView({ block: 'nearest' });
@@ -487,13 +487,13 @@ function FingerWorkspace({ lang, setLang }: { lang: FingerLang; setLang(lang: Fi
     <header className="ft-header">
       <PageBackLink fallback="/sim" label={t('返回', 'Back')} />
       <h1><Fingerprint size={25}/>{t('指法搜索', 'Finger tricks')}</h1>
-      <button data-ft-button className="yf-atlas-button" aria-pressed={atlas} title={atlasLabel} onClick={() => {
+      <button data-finger-control data-ft-button className="yf-atlas-button" aria-pressed={atlas} title={atlasLabel} onClick={() => {
         if (!atlas && ready && stage.current?.route) ready.position(ready.active, stage.current.time);
         setPlaying(false); void setAtlas(!atlas);
       }}><BookOpen size={17}/>{atlasLabel}</button>
       {atlas ? <div className="yf-space"/> : showRecon ? <div className="yf-recon">
-        <button data-ft-button onClick={startRecon}>{t('输入打乱和解法', 'Enter scramble and solution', 'スクランブルと解法を入力')}</button>
-        <button data-ft-button title={t('退出复盘', 'Exit recon', '復元を終了')} onClick={() => {
+        <button data-finger-control data-ft-button onClick={startRecon}>{t('输入打乱和解法', 'Enter scramble and solution', 'スクランブルと解法を入力')}</button>
+        <button data-finger-control data-ft-button title={t('退出复盘', 'Exit recon', '復元を終了')} onClick={() => {
           toggleRecon(false);
         }}>{t('退出复盘', 'Exit recon', '復元を終了')}</button>
       </div> : <form onSubmit={event => { event.preventDefault(); search(input.current?.getText() ?? ''); }}>
@@ -510,31 +510,31 @@ function FingerWorkspace({ lang, setLang }: { lang: FingerLang; setLang(lang: Fi
           setHasInput(false);
           setError('');
         }}/>}
-        <button data-ft-button type="button" className="yf-paste" title={t('粘贴并搜索', 'Paste and search', '貼り付けて探索')} onClick={() => void paste()}><ClipboardPaste size={16}/></button>
-        <button data-ft-button type="submit" className="ft-submit"><Search size={16}/>{t('搜索', 'Search')}</button>
+        <button data-finger-control data-ft-button type="button" className="yf-paste" title={t('粘贴并搜索', 'Paste and search', '貼り付けて探索')} onClick={() => void paste()}><ClipboardPaste size={16}/></button>
+        <button data-finger-control data-ft-button type="submit" className="ft-submit"><Search size={16}/>{t('搜索', 'Search')}</button>
       </form>}
       <div className="ft-actions">
         <CompactSelect ariaLabel={t('指法语言', 'Finger trick language', '指遣いの言語')} value={lang} label={languages[lang]}
           items={(Object.keys(languages) as FingerLang[]).map(value => ({ value, label: languages[value] }))} onChange={setLang}/>
         {!atlas && <>
-        <button data-ft-button title={t('文件与示例', 'Files and examples', 'ファイルと例')} onClick={() => { setPlaying(false); setTool('files'); }}><FolderOpen size={17}/></button>
-        {queue.lines.length > 0 && <button data-ft-button title={t('下一条', 'Next algorithm', '次の手順')} disabled={ctl.busy || queue.index + 1 >= queue.lines.length} onClick={() => void nextQueue()}><ListEnd size={17}/>{queue.index + 1}/{queue.lines.length}</button>}
-        <button data-ft-button title={t('显示设置', 'Display settings', '表示設定')} onClick={() => { setPlaying(false); setTool('settings'); }}><Settings2 size={17}/></button>
-        <button data-ft-button title={saveLabel} aria-label={saveLabel} aria-pressed={isSaved} disabled={!canSave} onClick={() => {
+        <button data-finger-control data-ft-button title={t('文件与示例', 'Files and examples', 'ファイルと例')} onClick={() => { setPlaying(false); setTool('files'); }}><FolderOpen size={17}/></button>
+        {queue.lines.length > 0 && <button data-finger-control data-ft-button title={t('下一条', 'Next algorithm', '次の手順')} disabled={ctl.busy || queue.index + 1 >= queue.lines.length} onClick={() => void nextQueue()}><ListEnd size={17}/>{queue.index + 1}/{queue.lines.length}</button>}
+        <button data-finger-control data-ft-button title={t('显示设置', 'Display settings', '表示設定')} onClick={() => { setPlaying(false); setTool('settings'); }}><Settings2 size={17}/></button>
+        <button data-finger-control data-ft-button title={saveLabel} aria-label={saveLabel} aria-pressed={isSaved} disabled={!canSave} onClick={() => {
           if (isSaved) revealPanel(true);
           else if (usingModel) setTool('save');
           else save([snapshot, ...saved]);
         }}>{!isSaved ? <Bookmark size={17}/> : <BookmarkCheck size={17}/>}<span>{saveLabel}</span></button>
-        <button data-ft-button title={shareLabel} aria-label={shareLabel} disabled={!canSave} onClick={() => {
+        <button data-finger-control data-ft-button title={shareLabel} aria-label={shareLabel} disabled={!canSave} onClick={() => {
           const url = shareUrl();
           if (url) void copy(url);
           else setTool('save');
         }}>
           {copied ? <Check size={17}/> : <Link2 size={17}/>}<span>{shareLabel}</span>
         </button>
-        <button data-ft-button className="yf-jump" aria-controls="ft-panel" onClick={() => revealPanel()}>
+        <button data-finger-control data-ft-button className="yf-jump" aria-controls="ft-panel" onClick={() => revealPanel()}>
           {t('方案', 'Plans', '候補')}</button>
-        <button data-ft-button className="yf-panel-toggle" title={panelLabel} aria-label={panelLabel}
+        <button data-finger-control data-ft-button className="yf-panel-toggle" title={panelLabel} aria-label={panelLabel}
           onClick={() => configure({ hidden: !settings.hidden })}>{settings.hidden ? <PanelRightOpen size={17}/> : <PanelRightClose size={17}/>}</button>
         </>}
       </div>
@@ -542,8 +542,8 @@ function FingerWorkspace({ lang, setLang }: { lang: FingerLang; setLang(lang: Fi
     {atlas && <YubiAtlas scroll={atlasScroll} model={usingModel ? engine : settings.preference} api={ctl.engine?.api} filter={atlasFilter} set={setAtlasFilter}/>}
     {!atlas && <>
     {message && <div className="ft-message" role="alert">{message}
-      {usingModel ? <button data-ft-button onClick={() => { ctl.setIssue(''); setError(''); }}>{t('关闭', 'Close', '閉じる')}</button> : result === 'marks' ? <button data-ft-button onClick={() => void setQuery({ algHtml: null })}>
-        {t('只导入转动', 'Import moves only')}</button> : !valid && <button data-ft-button onClick={() => result === 'pins' ? pin({}, {}) : search(sampleAlg)}>
+      {usingModel ? <button data-finger-control data-ft-button onClick={() => { ctl.setIssue(''); setError(''); }}>{t('关闭', 'Close', '閉じる')}</button> : result === 'marks' ? <button data-finger-control data-ft-button onClick={() => void setQuery({ algHtml: null })}>
+        {t('只导入转动', 'Import moves only')}</button> : !valid && <button data-finger-control data-ft-button onClick={() => result === 'pins' ? pin({}, {}) : search(sampleAlg)}>
         {result === 'pins' ? t('清除约束', 'Clear edits') : t('示例', 'Example')}</button>}
     </div>}
     <div className="ft-main" data-panel={!settings.hidden} data-model={usingModel} style={{
@@ -555,10 +555,10 @@ function FingerWorkspace({ lang, setLang }: { lang: FingerLang; setLang(lang: Fi
           {ctl.busy && ctl.slow ? <>
             {t('指法引擎已加载超过 20 秒。可以继续等待或重试。', 'The engine has been loading for over 20 seconds. Wait or retry.',
               'エンジンの読み込みに20秒以上かかっています。そのまま待つか、再試行してください。')}
-            <button data-ft-button onClick={ctl.retry}>{t('重试', 'Retry')}</button>
+            <button data-finger-control data-ft-button onClick={ctl.retry}>{t('重试', 'Retry')}</button>
           </> : ctl.busy ? t('正在搜索指法…', 'Finding finger tricks…') + ' ' + ctl.progress
-            : <><button data-ft-button onClick={ctl.retry}>{t('重试', 'Retry')}</button>
-              <button data-ft-button onClick={() => void modelOpen({ alg: sampleAlg, left: 'auto', right: 'auto' })}>{t('示例', 'Example')}</button></>}
+            : <><button data-finger-control data-ft-button onClick={ctl.retry}>{t('重试', 'Retry')}</button>
+              <button data-finger-control data-ft-button onClick={() => void modelOpen({ alg: sampleAlg, left: 'auto', right: 'auto' })}>{t('示例', 'Example')}</button></>}
         </div> : valid && plan ? <Player yubi={yubi} change={activeSide} plan={plan} moves={result.moves} locks={pins} pin={pin} position={pos}
         playing={playing} setPlaying={setPlaying} seek={seek} /> : <div className="ft-blank"><Fingerprint size={60}/></div>}
       <aside id="ft-panel" className="ft-panel">
@@ -572,7 +572,7 @@ function FingerWorkspace({ lang, setLang }: { lang: FingerLang; setLang(lang: Fi
             items={[{ value: 'cube', label: 'CubeRoot' }, { value: 'cfop', label: 'YUBI CFOP' }, { value: 'bld', label: 'YUBI BLD' }] as const}
             onChange={switchModel}/>
           <div className="ft-credit">
-            <button data-ft-button className="yf-jump" onClick={revealPlayer}>{t('返回动画', 'Back to player', '再生に戻る')}</button>
+            <button data-finger-control data-ft-button className="yf-jump" onClick={revealPlayer}>{t('返回动画', 'Back to player', '再生に戻る')}</button>
             <span>{t('YUBI GUI 作者', 'YUBI GUI by')} <a href="https://github.com/ms3bf" target="_blank" rel="noreferrer">
               {t('藤原正人', 'Masato Fujiwara')}</a></span>
             {ctl.busy && usingModel ? <span role="status">{t('正在搜索指法…', 'Finding finger tricks…')} {ctl.progress}</span>
@@ -583,7 +583,7 @@ function FingerWorkspace({ lang, setLang }: { lang: FingerLang; setLang(lang: Fi
         </div>
         {usingModel && yc ? <div className="ft-record-summary">
           <strong>{caseLabel(yc, t)}</strong>
-          <button data-ft-button onClick={() => void modelOpen({ alg })}>{t('用模型搜索', 'Find alternatives', 'モデルで探索')}</button>
+          <button data-finger-control data-ft-button onClick={() => void modelOpen({ alg })}>{t('用模型搜索', 'Find alternatives', 'モデルで探索')}</button>
         </div> : <><div className="ft-grips">
           {sides.map(side => {
             const value = side === 'L' ? left : right;
@@ -604,7 +604,7 @@ function FingerWorkspace({ lang, setLang }: { lang: FingerLang; setLang(lang: Fi
             { value: 'recorded', label: t('案例库', 'Cases', 'ケース') }, { value: 'saved', label: t('已保存', 'Saved') }] as const} />
         {tab === 'plans' && caseName && !yc && <div className="ft-record-summary">
           <strong>{caseName}</strong>
-          <button data-ft-button onClick={() => setTab('recorded')}>{t('返回案例库', 'Back to cases', 'ケース一覧に戻る')}</button>
+          <button data-finger-control data-ft-button onClick={() => setTab('recorded')}>{t('返回案例库', 'Back to cases', 'ケース一覧に戻る')}</button>
         </div>}
         {tab === 'plans' && ready && <YubiPlans ctl={ready} settings={settings} configure={configure} reveal={revealPlayer}/>}
         {tab === 'plans' && !usingModel && <Candidates yubi={yubi} activeSide={activeSide} plans={plans} selected={rank} locks={pins} index={index} choose={choose} />}
@@ -615,7 +615,7 @@ function FingerWorkspace({ lang, setLang }: { lang: FingerLang; setLang(lang: Fi
         </Suspense>}
         {tab === 'saved' && <YubiSaved openFile={openFile}>{empty => <>
           {bookmarks.map((item, i) => <div className="ft-saved" key={yubiLink(item)}>
-            <button data-ft-button onClick={() => {
+            <button data-finger-control data-ft-button onClick={() => {
               setPlaying(false);
               resetHistory();
               setTab('plans');
@@ -625,15 +625,15 @@ function FingerWorkspace({ lang, setLang }: { lang: FingerLang; setLang(lang: Fi
               void setQuery({ ...cleanQuery, ...item, pins: {}, rg: {}, step: 0, pick: 1, algHtml: null });
               revealPlayer();
             }}><b>{item.alg}</b><span>YUBI {item.yc ? caseLabel(item.yc, t) : item.engine.toUpperCase()}　{t(`方案 ${item.yp}`, `Plan ${item.yp}`, `候補 ${item.yp}`)}</span></button>
-            <button data-ft-button onClick={() => saveModel(bookmarks.filter((_, n) => n !== i))} title={t('移除', 'Remove')}><Trash2 size={15}/></button>
+            <button data-finger-control data-ft-button onClick={() => saveModel(bookmarks.filter((_, n) => n !== i))} title={t('移除', 'Remove')}><Trash2 size={15}/></button>
           </div>)}
           {empty && !bookmarks.length && !saved.length && <p>{t('点击顶部的保存，就能在本机找回这套指法。', 'Save a plan to keep it on this device.')}</p>}
           {saved.map((record, i) => <div className="ft-saved" key={i}>
-            <button data-ft-button onClick={() => restore(record)}>
+            <button data-finger-control data-ft-button onClick={() => restore(record)}>
               <b>{canonicalize3x3WideMoves(record.alg)}</b><span>{t(`方案 ${record.pick}`, `Plan ${record.pick}`, `候補 ${record.pick}`)}&ensp;{t('锁定', 'Pinned')} {Object.keys(record.pins).length}
               {Object.keys(record.rg).length > 0 && <>&ensp;{t('换手编辑', 'Grip edits')} {Object.keys(record.rg).length}</>}</span>
             </button>
-            <button data-ft-button onClick={() => save(saved.filter((_, n) => n !== i))} title={t('移除', 'Remove')}><Trash2 size={15}/></button>
+            <button data-finger-control data-ft-button onClick={() => save(saved.filter((_, n) => n !== i))} title={t('移除', 'Remove')}><Trash2 size={15}/></button>
           </div>)}
         </>}</YubiSaved>}
       </aside>

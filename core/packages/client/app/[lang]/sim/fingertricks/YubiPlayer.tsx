@@ -214,7 +214,7 @@ export function YubiPlayer({ ctl, settings, configure, stage, yubi, notation, pa
         <div ref={mount} className="ft-scene" role="img" aria-label={t('双手指法演示', '3D finger trick demonstration')}/>
         {(!loaded || failed) && <div className="ft-loading" role="status">{failed ? <>
           {t('手部动画加载失败', 'Could not load the hand animation')}
-          <button data-ft-button onClick={() => retry(n => n + 1)}>{t('重试', 'Retry')}</button>
+          <button data-finger-control data-ft-button onClick={() => retry(n => n + 1)}>{t('重试', 'Retry')}</button>
         </> : t('正在加载手部动作…', 'Loading hand movements…')}</div>}
         <div className="ft-readout" data-side={side(move)}>
           <strong>{move.input_move || move.move}</strong><span>{trick(move, t)}</span>
@@ -237,22 +237,22 @@ export function YubiPlayer({ ctl, settings, configure, stage, yubi, notation, pa
         </div>
       </div>
       <div className="ft-inspect">
-        <button data-ft-button disabled={!loaded} aria-label={t('回到开头', 'Restart')} onClick={() => skip('first')}><SkipBack size={16}/></button>
-        <button data-ft-button disabled={!loaded} aria-label={t('上一步', 'Previous move')} onClick={() => skip('prev')}><ChevronLeft size={19}/></button>
-        <button data-ft-button disabled={!loaded} aria-label={running ? t('暂停', 'Pause') : t('播放', 'Play')} onClick={toggle}>
+        <button data-finger-control data-ft-button disabled={!loaded} aria-label={t('回到开头', 'Restart')} onClick={() => skip('first')}><SkipBack size={16}/></button>
+        <button data-finger-control data-ft-button disabled={!loaded} aria-label={t('上一步', 'Previous move')} onClick={() => skip('prev')}><ChevronLeft size={19}/></button>
+        <button data-finger-control data-ft-button disabled={!loaded} aria-label={running ? t('暂停', 'Pause') : t('播放', 'Play')} onClick={toggle}>
           {running ? <Pause size={19}/> : <Play size={19}/>}
         </button>
-        <button data-ft-button disabled={!loaded} aria-label={t('下一步', 'Next move')} onClick={() => skip('next')}><ChevronRight size={19}/></button>
-        <button data-ft-button disabled={!loaded} aria-label={t('跳到末尾', 'End')} onClick={() => skip('last')}><SkipForward size={16}/></button>
+        <button data-finger-control data-ft-button disabled={!loaded} aria-label={t('下一步', 'Next move')} onClick={() => skip('next')}><ChevronRight size={19}/></button>
+        <button data-finger-control data-ft-button disabled={!loaded} aria-label={t('跳到末尾', 'End')} onClick={() => skip('last')}><SkipForward size={16}/></button>
         <span>{index + 1} / {route.moves.length}</span>
         <span className="yf-clock">{(real ? Math.max(0, frame.time - start) / Math.max(.001, frame.duration - start) * seconds : frame.time).toFixed(2)} / {seconds.toFixed(2)} {real ? 's' : t('相对时间', 'Relative time', '相対時間')}</span>
         <CompactSelect ariaLabel={t('速度', 'Speed')} label={speeds.find(s => s.value === speed)?.label ?? '1×'} value={speed}
           items={speeds} onChange={speed => configure({ speed })}/>
-        <button data-ft-button aria-pressed={locked} disabled={ctl.busy}
+        <button data-finger-control data-ft-button aria-pressed={locked} disabled={ctl.busy}
           onClick={() => void ctl.edit(index, locked ? { kind: 'unpin' } : { kind: 'pin', key: move.row.engine_key })}>
           {locked ? <LockKeyhole size={15}/> : <LockKeyholeOpen size={15}/>}{locked ? t('已锁定', 'Pinned') : t('锁定', 'Pin')}</button>
       </div>
-      <input className="ft-yubi-scrub" type="range" min={0} max={frame.duration} value={frame.time} step="any" disabled={!loaded}
+      <input data-finger-control className="ft-yubi-scrub" type="range" min={0} max={frame.duration} value={frame.time} step="any" disabled={!loaded}
         aria-label={t('动画进度', 'Animation progress')} onChange={e => jump(e.currentTarget.valueAsNumber)}/>
     </div>
     <YubiTimeline ctl={ctl} settings={settings} configure={configure} view={schedule}

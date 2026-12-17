@@ -40,7 +40,7 @@ export default function YubiBook({ select, recorded, setRecorded, api, filter, s
     if (panel && selected) panel.scrollTop += selected.getBoundingClientRect().top - panel.getBoundingClientRect().top;
   }, [active, data]);
   if (error) return <p role="alert">{t('指法记录加载失败', 'Could not load recorded paths', '記録を読み込めませんでした')}
-    <button data-ft-button onClick={retry}>{t('重试', 'Retry')}</button></p>;
+    <button data-finger-control data-ft-button onClick={retry}>{t('重试', 'Retry')}</button></p>;
   if (!data) return <p role="status">{t('加载公式库…', 'Loading algorithms…')}</p>;
   const { lib, book, tasks, source } = data;
   const rows = lib.filterTasks(tasks.map(row => ({ ...row, name: [row.name, caseLabel(row.id, t), book?.cases[row.id]?.alg, source.get(row.id)].join(' ') })), family, filter);
@@ -61,14 +61,14 @@ export default function YubiBook({ select, recorded, setRecorded, api, filter, s
     </div>
     <div className="ft-results" ref={list} key={family + filter}>
       {!book && <p role="alert">{t('实录加载失败，仍可用模型搜索。', 'Recordings could not load. Model search is still available.', '記録を読み込めませんでした。モデル探索は利用できます。')}
-        <button data-ft-button onClick={retry}>{t('重试', 'Retry')}</button></p>}
+        <button data-finger-control data-ft-button onClick={retry}>{t('重试', 'Retry')}</button></p>}
       {recorded && book && <RecordingNote/>}
       {!rows.length && <p>{t('没有匹配的记录', 'No matching records', '該当する記録はありません')}</p>}
       {rows.map(({ id, alg, support, family, verified }) => {
         const entry = book?.cases[id];
         const useRecord = recorded && entry;
         return <div key={id} className="ft-saved">
-          <button data-ft-button disabled={recorded && !book} aria-current={active === id || undefined} title={[id, ['f2l', 'oll', 'pll'].includes(family)
+          <button data-finger-control data-ft-button disabled={recorded && !book} aria-current={active === id || undefined} title={[id, ['f2l', 'oll', 'pll'].includes(family)
             ? 'SpeedCubeDB ' + (support ?? '') + t(' 票', ' votes', '票')
             : 'Manmade Top1 ' + (support ?? '') + t(' 人', ' cubers', '人'),
             verified && t('已验证', 'Verified', '検証済み')].filter(Boolean).join('  ')} onClick={() => select(id, useRecord ? entry.alg : alg, !!useRecord)}>

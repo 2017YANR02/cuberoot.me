@@ -198,7 +198,7 @@ export function YubiTimeline({ ctl, view, frame, jump, settings, configure, yubi
         const col = j >= 0 ? j : Math.max(0, items.findLastIndex(c => c.start <= event.start + 1e-6));
         const wait = event.cause ?? (i != null ? view.moves[i]?.wait_cause : undefined);
         const tooltip = [laneLabel(code, t), names[role] ?? names.preserve, title(event), causeLabel(wait, t)].filter(Boolean).join(' ');
-        return <button data-ft-button key={k} className="yf-span" data-role={role} style={where(event)}
+        return <button data-finger-control data-ft-button key={k} className="yf-span" data-role={role} style={where(event)}
           data-lane-step={col} title={tooltip} aria-label={tooltip} aria-haspopup="dialog"/>;
       })}
     </div>;
@@ -224,10 +224,10 @@ export function YubiTimeline({ ctl, view, frame, jump, settings, configure, yubi
     if (list) {
       const pose = (h: 'L' | 'R') => rg ? (h === rg.hand ? rg.hold_from + ' → ' + rg.hold_to : '')
         : m.holds_before[h] === m.holds_after[h] ? m.holds_after[h] : m.holds_before[h] + ' → ' + m.holds_after[h];
-      return <button key={i} data-ft-button {...props}><small>{!rg && j + 1}</small><strong>{sym}</strong>
+      return <button data-finger-control key={i} data-ft-button {...props}><small>{!rg && j + 1}</small><strong>{sym}</strong>
         <b>{label}</b><span>{title(rg ?? m)}</span><span>{pose('L')}</span><span>{pose('R')}</span>{locked && <LockKeyhole size={11}/>}</button>;
     }
-    return <button key={i} data-ft-button {...props} className="yf-column" style={place(c, i)}
+    return <button data-finger-control key={i} data-ft-button {...props} className="yf-column" style={place(c, i)}
       data-changed={!rg && doc.route.moves[j]?.changed || undefined} data-regrip={rg ? c.rg : undefined} data-move={rg ? undefined : j}
       onPointerDown={e => { if (rg) startDrag(e, c.rg); }} {...handlers}
       onKeyDown={e => {
@@ -255,16 +255,16 @@ export function YubiTimeline({ ctl, view, frame, jump, settings, configure, yubi
         configure({ height }); return height;
       }}/>}
     <div className="ft-time-head">
-      <button data-ft-button onClick={() => configure({ collapsed: open })} aria-expanded={open}>
+      <button data-finger-control data-ft-button onClick={() => configure({ collapsed: open })} aria-expanded={open}>
         {open ? <ChevronDown size={16}/> : <ChevronUp size={16}/>}{t('指法时间轴', 'Finger timeline')}</button>
-      <button data-ft-button title={t('撤销', 'Undo')} onClick={undo} disabled={!undo || busy}><Undo2 size={16}/></button>
-      <button data-ft-button title={t('重做', 'Redo')} onClick={redo} disabled={!redo || busy}><Redo2 size={16}/></button>
-      <button data-ft-button aria-label={editLabel} title={editLabel} disabled={busy} onClick={e => edit(items[current], e.currentTarget)}><Pencil size={15}/></button>
-      {(pins.size > 0 || doc.parts.some(p => p.request.prefix)) && <button data-ft-button title={t('清除约束', 'Clear edits')} aria-label={t('清除约束', 'Clear edits')} disabled={busy} onClick={() => void ctl.edit(index, { kind: 'clear' })}><Eraser size={15}/>{pins.size || null}</button>}
-      <button data-ft-button aria-pressed={list} onClick={() => configure({ list: !list, collapsed: false })}>{t('列表', 'List')}</button>
+      <button data-finger-control data-ft-button title={t('撤销', 'Undo')} onClick={undo} disabled={!undo || busy}><Undo2 size={16}/></button>
+      <button data-finger-control data-ft-button title={t('重做', 'Redo')} onClick={redo} disabled={!redo || busy}><Redo2 size={16}/></button>
+      <button data-finger-control data-ft-button aria-label={editLabel} title={editLabel} disabled={busy} onClick={e => edit(items[current], e.currentTarget)}><Pencil size={15}/></button>
+      {(pins.size > 0 || doc.parts.some(p => p.request.prefix)) && <button data-finger-control data-ft-button title={t('清除约束', 'Clear edits')} aria-label={t('清除约束', 'Clear edits')} disabled={busy} onClick={() => void ctl.edit(index, { kind: 'clear' })}><Eraser size={15}/>{pins.size || null}</button>}
+      <button data-finger-control data-ft-button aria-pressed={list} onClick={() => configure({ list: !list, collapsed: false })}>{t('列表', 'List')}</button>
       {open && !list && <div className="yf-zoom">
-        <button data-ft-button title={t('缩小时间轴', 'Zoom out')} disabled={zoom <= .51} onClick={() => configure({ zoom: Math.max(.5, zoom / 1.25) })}><Minus size={15}/></button>
-        <button data-ft-button title={t('放大时间轴', 'Zoom in')} disabled={zoom >= 5} onClick={() => configure({ zoom: Math.min(5, zoom * 1.25) })}><Plus size={15}/></button>
+        <button data-finger-control data-ft-button title={t('缩小时间轴', 'Zoom out')} disabled={zoom <= .51} onClick={() => configure({ zoom: Math.max(.5, zoom / 1.25) })}><Minus size={15}/></button>
+        <button data-finger-control data-ft-button title={t('放大时间轴', 'Zoom in')} disabled={zoom >= 5} onClick={() => configure({ zoom: Math.min(5, zoom * 1.25) })}><Plus size={15}/></button>
       </div>}
       <div className="ft-time-tools">
         <LiquidGlassChips ariaLabel={t('指法记号', 'Notation')} value={yubi ? 'yubi' : 'site'}
@@ -289,7 +289,7 @@ export function YubiTimeline({ ctl, view, frame, jump, settings, configure, yubi
     </div> : <div className="yf-chart">
       <div className="yf-scroll" ref={viewport}>
         <div className="yf-grid" onClick={inspectLane} onContextMenu={inspectLane} ref={inner} style={{ width: 'max(' + zoom * 100 + '%, ' + (Math.max(1, items.length) * zoom) + ' * var(--yf-slot))' }}>
-          {view.segments?.map((s, k) => <button data-ft-button className="yf-segment" key={k} title={s.alg}
+          {view.segments?.map((s, k) => <button data-finger-control data-ft-button className="yf-segment" key={k} title={s.alg}
             onClick={() => jump(view.moves[s.move_start].start, s.move_start)}
             style={{ left: boundaryX(s.move_start) + '%', width: (boundaryX(s.move_start + s.move_count) - boundaryX(s.move_start)) + '%' }}>
             {k + 1}. {s.comment || s.alg}</button>)}
@@ -303,7 +303,7 @@ export function YubiTimeline({ ctl, view, frame, jump, settings, configure, yubi
             {view.moves.map((m, i) => <span key={i}>
               {m.cube_segments.map((s, k) => <span key={k} className="yf-span" data-role={s.layers.length === 3 ? 'whole' : 'turn'}
                 title={(m.input_move || m.move) + ' ' + s.axis + ' ' + title(s)} style={where(s)}/>)}
-              {m.wait > 1e-9 && <button data-ft-button className="yf-span" data-role="wait" style={where({ start: m.start - m.wait, end: m.start })}
+              {m.wait > 1e-9 && <button data-finger-control data-ft-button className="yf-span" data-role="wait" style={where({ start: m.start - m.wait, end: m.start })}
                 title={names.wait + ' +' + m.wait.toFixed(2) + ' ' + (causeLabel(m.wait_cause, t) ?? '')} onClick={e => { jump(m.start - m.wait, i); setDetail(e.currentTarget.title); }}/>}
             </span>)}
           </div>
