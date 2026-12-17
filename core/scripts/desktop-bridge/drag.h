@@ -1,12 +1,13 @@
 // Finder file URLs leave through a narrow drop target. Incoming files are
 // copied only after the user releases over the destination.
 #import <AppKit/AppKit.h>
+#import <QuickLookThumbnailing/QuickLookThumbnailing.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 static BOOL outbound,inbound,trackingLeft;
 static CGPoint dropPoint;
 static double edgeSent;
-static NSMutableDictionary<NSString *,NSURL *> *pending;
+static NSMutableDictionary<NSString *,NSArray *> *pending;
 static NSArray<NSPanel *> *gates;
 static NSArray<NSPanel *> *returnPanels;
 static NSPanel *startWindow;
@@ -19,6 +20,52 @@ static void dragSend(NSString *s){
     NSData *data=[[s stringByAppendingString:@"\n"] dataUsingEncoding:NSASCIIStringEncoding];
     if(data.length&&data.length<=16001)sendLine([[s stringByAppendingString:@"\n"] UTF8String]);
 }
+// The preview channel is limited to 16 KB. One small premultiplied BGRA
+// thumbnail fits in a single message without decoding an untrusted image file.
+enum { CRSide = 52, CRBytes = CRSide * CRSide * 4 };
+static QLThumbnailGenerationRequest *thumbnailRequest;
+static NSImageView *incomingIcon;
+
+static void stopThumbnail(void){
+    if(!thumbnailRequest)return;
+    [QLThumbnailGenerator.sharedGenerator cancelRequest:thumbnailRequest];
+    thumbnailRequest=nil;
+}
+static void sendThumbnail(NSURL *url,NSString *key){
+    stopThumbnail();
+    UTType *type=[UTType typeWithFilenameExtension:url.pathExtension];
+    if(![type conformsToType:UTTypeImage]&&![type conformsToType:UTTypeMovie])return;
+    QLThumbnailGenerationRequest *request=[[QLThumbnailGenerationRequest alloc]
+        initWithFileAtURL:url size:CGSizeMake(CRSide,CRSide) scale:1
+        representationTypes:QLThumbnailGenerationRequestRepresentationTypeThumbnail];
+    thumbnailRequest=request;
+    [QLThumbnailGenerator.sharedGenerator generateBestRepresentationForRequest:request
+        completionHandler:^(QLThumbnailRepresentation *rep,NSError *error){
+        CGImageRef image=rep.CGImage;
+        if(!image||rep.type!=QLThumbnailRepresentationTypeThumbnail)return;
+        NSMutableData *data=[NSMutableData dataWithLength:CRBytes];
+        CGColorSpaceRef cs=CGColorSpaceCreateDeviceRGB();
+        CGContextRef ctx=CGBitmapContextCreate(data.mutableBytes,CRSide,CRSide,8,4*CRSide,cs,
+            kCGImageAlphaPremultipliedFirst|kCGBitmapByteOrder32Little);
+        CGColorSpaceRelease(cs);
+        if(!ctx)return;
+        CGFloat w=CGImageGetWidth(image),h=CGImageGetHeight(image),scale=CRSide/MAX(w,h);
+        CGContextDrawImage(ctx,CGRectMake((CRSide-w*scale)/2,(CRSide-h*scale)/2,w*scale,h*scale),image);
+        CGContextRelease(ctx);
+        NSString *payload=[data base64EncodedStringWithOptions:0];
+        dispatch_async(dispatch_get_main_queue(),^{
+            if(request!=thumbnailRequest||!outbound)return;
+            thumbnailRequest=nil;
+            // Pointer stdout is nonblocking. Each optional preview chunk must fit
+            // PIPE_BUF atomically. Drop the thumbnail on backpressure, never the drag.
+            for(NSUInteger i=0;i<payload.length;i+=448){
+                NSString *part=[payload substringWithRange:NSMakeRange(i,MIN(448,payload.length-i))];
+                NSString *line=[NSString stringWithFormat:@"preview icon:%@:%lu:%@\n",key,i,part];
+                if(write(1,line.UTF8String,line.length)!=(ssize_t)line.length)break;
+            }
+        });
+    }];
+}
 static void edgesOff(void){
     for(NSPanel *w in returnPanels)[w orderOut:nil];
     returnPanels=nil;
@@ -27,7 +74,7 @@ static void edgesOff(void){
 }
 static void cancelOutbound(void){
     if(!outbound)return;
-    outbound=NO;
+    stopThumbnail();outbound=NO;
     dragSend(@"cancel");
     dispatch_async(dispatch_get_main_queue(),^{note(@"cancel");});
 }
@@ -36,10 +83,10 @@ static BOOL hexID(NSString *s){
     if(!bad)bad=[[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"] invertedSet];
     return s.length==32&&[s rangeOfCharacterFromSet:bad].location==NSNotFound;
 }
-static NSError *copyFile(NSString *cmd,NSString *token,NSURL *file){
+static NSError *copyFile(NSString *cmd,NSString *token,NSURL *file,NSString *group){
     NSTask *t=[NSTask new];
     t.executableURL=[NSURL fileURLWithPath:@"/usr/bin/python3"];
-    t.arguments=@[@"transfer.py",cmd,token,file.path];
+    t.arguments=@[@"transfer.py",cmd,token,file.path,group];
     t.standardInput=NSFileHandle.fileHandleWithNullDevice;
     t.standardOutput=NSFileHandle.fileHandleWithNullDevice;
     NSError *err=nil;
@@ -68,7 +115,7 @@ static NSError *copyFile(NSString *cmd,NSString *token,NSURL *file){
         NSString *name=[[url.lastPathComponent dataUsingEncoding:NSUTF8StringEncoding] base64EncodedStringWithOptions:0];
         if(!fields.count)self.first=key;
         batch[key]=url;
-        [fields addObject:[NSString stringWithFormat:@"%@:%@",key,name]];
+        [fields addObject:[NSString stringWithFormat:@"%@:%@:%@",key,name,dir.boolValue?@"D":@"F"]];
     }
     NSPoint pt=[self.window convertPointToScreen:info.draggingLocation];
     NSScreen *screen=self.window.screen;
@@ -84,6 +131,7 @@ static NSError *copyFile(NSString *cmd,NSString *token,NSURL *file){
     outbound=YES;
     self.batch=batch;note(@"toPC");
     dragSend([@"preview " stringByAppendingString:[fields componentsJoinedByString:@" "]]);
+    if([fields.firstObject hasSuffix:@":F"])sendThumbnail(items.firstObject,self.first);
     return NSDragOperationCopy;
 }
 -(NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)info {
@@ -94,10 +142,10 @@ static NSError *copyFile(NSString *cmd,NSString *token,NSURL *file){
     if(!outbound||!remote||!self.first||control()||now()-pulse>1.1)return NO;
     note(@"pending");
     NSArray *tokens=self.batch.allKeys;
-    [pending addEntriesFromDictionary:self.batch];
+    for(NSString *key in tokens)pending[key]=@[self.batch[key],self.first];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,20*NSEC_PER_SEC),dispatch_get_main_queue(),^{[pending removeObjectsForKeys:tokens];});
     dragSend([@"drop " stringByAppendingString:self.first]);
-    outbound=NO;trackingLeft=NO;
+    stopThumbnail();outbound=NO;trackingLeft=NO;
     dispatch_async(dispatch_get_main_queue(),^{edgesOff();});
     return YES;
 }
@@ -380,13 +428,50 @@ static void followIncoming(void){
     for(NSScreen *s in NSScreen.screens)if(NSPointInRect(point,s.frame)){screen=s;break;}
     NSRect r=screen.frame;
     CGFloat w=startWindow.frame.size.width,h=startWindow.frame.size.height;
-    CGFloat x=point.x+w+20<NSMaxX(r)?point.x+16:point.x-w-16;
-    CGFloat y=point.y-h-12>NSMinY(r)?point.y-h-12:point.y+12;
+    CGFloat x=MAX(NSMinX(r),MIN(point.x-w/2+10,NSMaxX(r)-w));
+    CGFloat y=MAX(NSMinY(r),MIN(point.y-h+16,NSMaxY(r)-h));
     [startWindow setFrameOrigin:NSMakePoint(x,y)];
     if(now()>=nextFolder){
         nextFolder=now()+.13;
         destination=folderAt(point);
     }
+}
+// Queue each top-level item separately. Only delivery to a chat needs the
+// whole batch to finish, in selection order, regardless of completion order.
+static void startCopies(NSArray *batch,NSURL *folder,BOOL inApp,NSDictionary *chat,
+                        NSInteger previous,double start,NSPoint landing){
+    note(@"copy");
+    NSMutableSet *saved=[NSMutableSet set];
+    NSBlockOperation *finish=[NSBlockOperation blockOperationWithBlock:^{
+        BOOL failed=saved.count!=batch.count;
+        NSMutableArray *locals=[NSMutableArray array];
+        if(inApp)for(NSArray *file in batch){
+            if(![saved containsObject:file[0]])continue;
+            NSString *record=[NSString stringWithFormat:@"Transfers/%@.json",file[0]];
+            NSData *data=[NSData dataWithContentsOfFile:record];
+            NSDictionary *meta=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:nil]:nil;
+            NSString *path=meta[@"result"];
+            if(path.length)[locals addObject:[NSURL fileURLWithPath:path]];
+        }
+        note(failed?@"failed":@"saved");
+        if(locals.count)dispatch_async(dispatch_get_main_queue(),^{
+            if(chat&&locals.count==batch.count)deliverChat(locals,chat,previous,start,landing);
+            else offerLocal(locals,landing);
+        });
+        if(failed)dispatch_async(dispatch_get_main_queue(),^{NSBeep();});
+    }];
+    for(NSArray *file in batch){
+        dragSend([@"pull " stringByAppendingString:file[0]]);
+        NSBlockOperation *copy=[NSBlockOperation blockOperationWithBlock:^{
+            NSURL *url=[folder URLByAppendingPathComponent:file[1] isDirectory:NO];
+            if(!copyFile(@"pull",file[0],url,batch.firstObject[0])){
+                @synchronized(saved){[saved addObject:file[0]];}
+            }
+        }];
+        [finish addDependency:copy];
+        [copies addOperation:copy];
+    }
+    [copies addOperation:finish];
 }
 static void finishIncoming(BOOL commit){
     if(!inbound)return;
@@ -394,7 +479,7 @@ static void finishIncoming(BOOL commit){
     originalOffer=nil;
     inbound=NO;cooldown=now()+.4;trackingLeft=NO;
     NSArray *batch=offeredFiles;offeredFiles=nil;
-    [startWindow orderOut:nil];startWindow=nil;
+    [startWindow orderOut:nil];startWindow=nil;incomingIcon=nil;
     if(!commit||!travelled||control()||now()-pulse>1.1){
         note(@"cancel");return;
     }
@@ -408,29 +493,7 @@ static void finishIncoming(BOOL commit){
     if(inApp&&![NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil]){
         note(@"failed");NSBeep();return;
     }
-    note(@"copy");
-    for(NSArray *file in batch)dragSend([@"pull " stringByAppendingString:file[0]]);
-    [copies addOperationWithBlock:^{
-        BOOL failed=NO;
-        NSMutableArray *locals=[NSMutableArray array];
-        for(NSArray *file in batch){
-            NSURL *url=[folder URLByAppendingPathComponent:file[1] isDirectory:NO];
-            if(copyFile(@"pull",file[0],url))failed=YES;
-            else if(inApp){
-                NSString *record=[NSString stringWithFormat:@"Transfers/%@.json",file[0]];
-                NSData *data=[NSData dataWithContentsOfFile:record];
-                NSDictionary *meta=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:nil]:nil;
-                NSString *path=meta[@"result"];
-                if(path.length)[locals addObject:[NSURL fileURLWithPath:path]];
-            }
-        }
-        note(failed?@"failed":@"saved");
-        if(locals.count)dispatch_async(dispatch_get_main_queue(),^{
-            if(chat&&locals.count==batch.count)deliverChat(locals,chat,previous,start,landing);
-            else offerLocal(locals,landing);
-        });
-        if(failed)dispatch_async(dispatch_get_main_queue(),^{NSBeep();});
-    }];
+    startCopies(batch,folder,inApp,chat,previous,start,landing);
 }
 // While back on Windows we send pointer motion and a preview only. Explorer
 // has released its original drag, so never synthesize another button-down.
@@ -448,41 +511,106 @@ static void resumeIncoming(void){
     followIncoming();[startWindow orderFrontRegardless];
     note(@"toMac");
 }
+static NSDictionary *desktopStyle(void){
+    return [NSUserDefaults.standardUserDefaults persistentDomainForName:@"com.apple.finder"][@"DesktopViewSettings"][@"IconViewSettings"];
+}
+static void receiveThumbnail(NSString *offer){
+    if(!inbound||!incomingIcon||!startWindow)return;
+    NSArray *parts=[offer componentsSeparatedByString:@":"];
+    if(parts.count!=3||![parts[1] isEqual:offeredFiles.firstObject[0]]||
+       [offeredFiles.firstObject[2] boolValue]||[desktopStyle()[@"showIconPreview"] isEqual:@NO])return;
+    NSData *bytes=[[NSData alloc]initWithBase64EncodedString:parts[2] options:0];
+    if(bytes.length!=CRBytes)return;
+    CGDataProviderRef provider=CGDataProviderCreateWithCFData((__bridge CFDataRef)bytes);
+    CGColorSpaceRef cs=CGColorSpaceCreateDeviceRGB();
+    CGImageRef image=CGImageCreate(CRSide,CRSide,8,32,CRSide*4,cs,
+        kCGImageAlphaPremultipliedFirst|kCGBitmapByteOrder32Little,provider,NULL,true,kCGRenderingIntentDefault);
+    CGColorSpaceRelease(cs);CGDataProviderRelease(provider);
+    if(!image)return;
+    incomingIcon.image=[[NSImage alloc]initWithCGImage:image size:NSMakeSize(CRSide,CRSide)];
+    CGImageRelease(image);
+}
+static NSView *previewItem(NSString *name,BOOL folder,NSUInteger count){
+    NSDictionary *style=desktopStyle();
+    CGFloat size=MIN(128,MAX(16,[(style[@"iconSize"]?:@64) doubleValue]));
+    CGFloat fontSize=MIN(20,MAX(10,[(style[@"textSize"]?:@12) doubleValue]));
+    BOOL below=![style[@"labelOnBottom"] isEqual:@NO];
+    NSTextField *title=[NSTextField labelWithString:name];
+    title.font=[NSFont systemFontOfSize:fontSize weight:NSFontWeightMedium];
+    title.textColor=NSColor.whiteColor;
+    title.alignment=below?NSTextAlignmentCenter:NSTextAlignmentLeft;
+    CGFloat width=ceil(MIN(below?MAX(size+56,114):210,title.fittingSize.width+6));
+    CGFloat height=ceil(title.fittingSize.height);
+    if(below&&title.fittingSize.width>width){
+        title.maximumNumberOfLines=2;title.cell.wraps=YES;height*=2;
+    }
+    title.lineBreakMode=NSLineBreakByTruncatingMiddle;
+    CGFloat w=(below?MAX(width,size):size+6+width)+12;
+    CGFloat h=(below?size+3+height:MAX(height,size))+12;
+    NSView *view=[[NSView alloc]initWithFrame:NSMakeRect(0,0,w,h)];
+    NSRect imageRect=NSMakeRect(below?floor((w-size)/2):6,h-size-6,size,size);
+    NSImageView *icon=[[NSImageView alloc]initWithFrame:imageRect];
+    UTType *type=folder?UTTypeFolder:([UTType typeWithFilenameExtension:name.pathExtension]?:UTTypeData);
+    icon.image=[NSWorkspace.sharedWorkspace iconForContentType:type];
+    icon.imageScaling=NSImageScaleProportionallyUpOrDown;
+    [view addSubview:icon];
+    if(count)incomingIcon=icon;
+    title.frame=NSMakeRect(below?floor((w-width)/2):size+12,below?6:floor((h-height)/2),width,height);
+    NSShadow *shadow=[NSShadow new];
+    shadow.shadowColor=[NSColor.blackColor colorWithAlphaComponent:.95];
+    shadow.shadowBlurRadius=3;shadow.shadowOffset=NSMakeSize(0,-1);
+    title.shadow=shadow;
+    [view addSubview:title];
+    if(count>1){
+        NSTextField *badge=[NSTextField labelWithString:[NSString stringWithFormat:@"%lu",count]];
+        badge.font=[NSFont boldSystemFontOfSize:11];badge.textColor=NSColor.whiteColor;
+        badge.alignment=NSTextAlignmentCenter;
+        badge.frame=NSMakeRect(MIN(w-22,NSMaxX(imageRect)-14),h-21,21,17);
+        badge.wantsLayer=YES;badge.layer.cornerRadius=8.5;
+        badge.layer.backgroundColor=NSColor.systemRedColor.CGColor;
+        [view addSubview:badge];
+    }
+    return view;
+}
+static NSPanel *incomingPreview(NSArray *items){
+    NSMutableArray<NSView *> *tiles=[NSMutableArray array];
+    CGFloat w=0,h=0;
+    for(NSArray *file in items){
+        NSView *tile=previewItem(file[1],[file[2] boolValue],tiles.count?0:items.count);
+        w=MAX(w,tile.frame.size.width);h=MAX(h,tile.frame.size.height);
+        [tiles addObject:tile];
+    }
+    NSUInteger columns=MIN(3,tiles.count),rows=(tiles.count+columns-1)/columns;
+    NSPanel *panel=clearPanel(NSMakeRect(0,0,w*columns,h*rows));
+    panel.ignoresMouseEvents=YES;
+    panel.backgroundColor=NSColor.clearColor;
+    for(NSUInteger i=0;i<tiles.count;i++){
+        NSView *tile=tiles[i];
+        [tile setFrameOrigin:NSMakePoint(i%columns*w+floor((w-tile.frame.size.width)/2),
+                                         (rows-i/columns)*h-tile.frame.size.height)];
+        [panel.contentView addSubview:tile];
+    }
+    return panel;
+}
 static void acceptWindows(NSString *offer){
+    if([offer hasPrefix:@"icon:"]){receiveThumbnail(offer);return;}
     if(!remote||outbound||inbound||buttons!=1||now()-edgeSent>1.5||control())return;
     NSMutableArray *items=[NSMutableArray array];
     for(NSString *item in [offer componentsSeparatedByString:@" "]){
         NSArray *pair=[item componentsSeparatedByString:@":"];
-        if(pair.count!=2||!hexID(pair[0])||items.count>=12)return;
+        if((pair.count!=2&&pair.count!=3)||(pair.count==3&&![@[@"D",@"F"] containsObject:pair[2]])||!hexID(pair[0])||items.count>=12)return;
         NSData *data=[[NSData alloc]initWithBase64EncodedString:pair[1] options:0];
         if(!data)return;
         NSString *name=[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding];
         if(!name.length||![name.lastPathComponent isEqual:name]||[name isEqual:@"."]||[name isEqual:@".."]||
            [name rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location!=NSNotFound)return;
-        [items addObject:@[pair[0],name]];
+        [items addObject:@[pair[0],name,@(pair.count==3&&[pair[2] isEqual:@"D"])]];
     }
     if(!items.count)return;
     leave();edgesOff();
     note(@"toMac");inbound=YES;trackingLeft=NO;offeredFiles=items;originalOffer=[offer copy];
     firstPoint=NSEvent.mouseLocation;acceptedAt=now();nextFolder=0;travelled=NO;
-    startWindow=clearPanel(NSMakeRect(0,0,268,42));
-    startWindow.ignoresMouseEvents=YES;
-    startWindow.backgroundColor=NSColor.clearColor;
-    NSView *v=startWindow.contentView;
-    v.wantsLayer=YES;v.layer.cornerRadius=10;
-    v.layer.backgroundColor=[NSColor colorWithWhite:.09 alpha:.94].CGColor;
-    NSString *name=items.firstObject[1];
-    NSImageView *iv=[[NSImageView alloc]initWithFrame:NSMakeRect(7,5,32,32)];
-    UTType *type=[UTType typeWithFilenameExtension:name.pathExtension]?:UTTypeData;
-    iv.image=[NSWorkspace.sharedWorkspace iconForContentType:type];
-    iv.imageScaling=NSImageScaleProportionallyUpOrDown;
-    [v addSubview:iv];
-    NSTextField *title=[NSTextField labelWithString:items.count>1?[NSString stringWithFormat:@"%@  +%lu",name,(unsigned long)items.count-1]:name];
-    title.textColor=NSColor.whiteColor;title.font=[NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
-    CGFloat width=MIN(212,ceil(title.fittingSize.width)+3);
-    [startWindow setContentSize:NSMakeSize(45+width+12,42)];
-    title.frame=NSMakeRect(45,12,width,18);title.lineBreakMode=NSLineBreakByTruncatingMiddle;
-    [v addSubview:title];
+    startWindow=incomingPreview(items);
     followIncoming();[startWindow orderFrontRegardless];
 }
 static void command(NSString *s){
@@ -490,11 +618,11 @@ static void command(NSString *s){
     if([s hasPrefix:@"offer "])acceptWindows([s substringFromIndex:6]);
     if([s hasPrefix:@"take "]){
         NSString *key=[s substringFromIndex:5];
-        NSURL *url=pending[key];if(!url||!hexID(key))return;
+        NSArray *item=pending[key];if(!item||!hexID(key))return;
         [pending removeObjectForKey:key];
         [copies addOperationWithBlock:^{
             note(@"copy");
-            NSError *error=copyFile(@"push",key,url);
+            NSError *error=copyFile(@"push",key,item[0],item[1]);
             note(error?@"failed":@"sent");
             if(error)dispatch_async(dispatch_get_main_queue(),^{NSBeep();});
         }];

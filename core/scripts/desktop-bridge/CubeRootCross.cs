@@ -16,7 +16,7 @@ using System.Windows.Forms;
 using System.Text;
 using System.Threading.Tasks;
 
-class Cross : Form {
+partial class Cross : Form {
     const string DisplayName="Alienware M17 R4";
     const string PipeName="CubeRoot.Cross.Display.3";
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint mods,uint key);
@@ -45,7 +45,14 @@ class Cross : Form {
         return 0;
     }
     [STAThread] static int Main(string[] args){
+        if(args.Length==1&&args[0]=="route")return RouteBridge();
         if(args.Length==1 && (args[0]=="bridge"||args[0]=="warm")){try{return Bridge(PipeName+(args[0]=="warm"?".Mini":""));}catch{return 1;}}
+        if(args.Length==2 && (args[0]=="receive"||args[0]=="discard")){
+            try{return ReceiveStream(args[1],args[0]=="discard");}catch{return 1;}
+        }
+        if(args.Length==2 && args[0]=="fetch"){
+            try{return Fetch(args[1]);}catch{return 1;}
+        }
         bool created;
         using(var mutex=new Mutex(true,"Local\\CubeRoot.Cross.3",out created)){
             if(!created)return 0;
@@ -202,13 +209,13 @@ class Cross : Form {
         }
     }
     // Only an Explorer FileDrop that reaches our edge can create a readable offer.
-    // Paths stay on this computer. The peer sees only the names and one-use IDs.
+    // Paths stay local. The peer sees names, kinds, IDs and an optional thumbnail.
     static readonly string transferDir=Path.Combine(Path.GetDirectoryName(Application.ExecutablePath),"Transfers");
     class Offered {
         public string path; public DateTime until;
     }
     readonly Dictionary<string,Offered> offers=new Dictionary<string,Offered>();
-    readonly List<Tuple<string,string>> incoming=new List<Tuple<string,string>>();
+    readonly List<Tuple<string,string,bool>> incoming=new List<Tuple<string,string,bool>>();
     class Hover : Form {
         public Hover(){
             FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;
@@ -219,10 +226,47 @@ class Cross : Form {
             var p=base.CreateParams;p.ExStyle|=0x08000080;return p;
         }}
     }
+    // A single bounded 52x52 BGRA preview, never a source path. Use the shell's
+    // thumbnail provider away from the pointer thread. The fallback is the
+    // receiving system's own icon, including for folders with file-like names.
+    const int ThumbSide=52,ThumbBytes=ThumbSide*ThumbSide*4;
+    [ComImport,Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IThumbnail {
+        [PreserveSig] int GetImage(Size size,uint flags,out IntPtr bitmap);
+    }
+    [DllImport("shell32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+    static extern int SHCreateItemFromParsingName(string path,IntPtr context,ref Guid iid,out IThumbnail item);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
+    static byte[] ShellThumbnail(string path){
+        var iid=typeof(IThumbnail).GUID;
+        IThumbnail item;
+        if(SHCreateItemFromParsingName(path,IntPtr.Zero,ref iid,out item)!=0)return null;
+        IntPtr handle=IntPtr.Zero;
+        try{
+            // SIIGBF_THUMBNAILONLY: a Windows document icon must not replace a Mac icon.
+            if(item.GetImage(new Size(128,128),8,out handle)!=0||handle==IntPtr.Zero)return null;
+            using(var src=Image.FromHbitmap(handle))
+            using(var dst=new Bitmap(ThumbSide,ThumbSide,PixelFormat.Format32bppPArgb)){
+                using(var g=Graphics.FromImage(dst))DrawPixels(g,src,Fit(dst.Size,src.Size));
+                var data=dst.LockBits(new Rectangle(Point.Empty,dst.Size),ImageLockMode.ReadOnly,dst.PixelFormat);
+                try{var bytes=new byte[ThumbBytes];Marshal.Copy(data.Scan0,bytes,0,bytes.Length);return bytes;}
+                finally{dst.UnlockBits(data);}
+            }
+        }finally{
+            if(handle!=IntPtr.Zero)DeleteObject(handle);
+            Marshal.ReleaseComObject(item);
+        }
+    }
+    async void OfferThumbnail(string id,string path){
+        if(!System.Text.RegularExpressions.Regex.IsMatch(path,@"\.(jpe?g|png|webp|gif|heic|heif|tiff?|bmp|mov|mp4|m4v|avi|mkv|webm)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase))return;
+        try{
+            byte[] bytes=await Task.Run(()=>ShellThumbnail(path));
+            if(bytes!=null&&offers.ContainsKey(id)&&pointerEnabled&&state==3)Send("offer icon:"+id+":"+Convert.ToBase64String(bytes));
+        }catch{ /* A missing codec or thumbnail must not interrupt the drag. */ }
+    }
     class Badge : Hover {
-        public string title="";
+        Tuple<string,string,bool>[] items;
         public bool returning;
-        public Icon image;
         [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
         struct Info {
             public IntPtr icon;public int index;public uint flags;
@@ -231,30 +275,88 @@ class Cross : Form {
         }
         [DllImport("shell32.dll",CharSet=CharSet.Unicode)] static extern IntPtr SHGetFileInfo(string path,uint attrs,out Info info,uint size,uint flags);
         [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc,IntPtr obj);
+        [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr hwnd,IntPtr dst,ref Point pt,ref Size size,IntPtr src,ref Point origin,uint key,ref uint blend,uint flags);
+        int side,columns,cellWidth,cellHeight;
+        readonly StringBuilder thumb=new StringBuilder();
         public Badge(){
-            DoubleBuffered=true;BackColor=Color.FromArgb(38,39,43);Opacity=.96;
-            Size=new Size(266,42);Font=new Font("Microsoft YaHei UI",10);
+            Font=SystemFonts.IconTitleFont;
+            side=48;
+            try{
+                object n=Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\Shell\Bags\1\Desktop","IconSize",48);
+                side=Math.Max(24,Math.Min(128,Convert.ToInt32(n)));
+            }catch{}
+            cellHeight=side+Font.Height*2+16;
         }
-        protected override CreateParams CreateParams{get{var p=base.CreateParams;p.ExStyle|=0x20;return p;}}
-        public void Preview(string file,int count){
-            title=count==1?file:file+"  +"+(count-1);
-            Width=57+Math.Min(212,TextRenderer.MeasureText(title,Font,Size.Empty,TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine).Width);
-            if(image!=null){image.Dispose();image=null;}
+        protected override CreateParams CreateParams{get{var p=base.CreateParams;p.ExStyle|=0x80020;return p;}}
+        public void Preview(List<Tuple<string,string,bool>> files){
+            items=files.ToArray();thumb.Clear();
+            columns=Math.Min(3,items.Length);
+            cellWidth=Math.Max(side+22,items.Length>1?152:112);
+            Size=new Size(cellWidth*columns,cellHeight*((items.Length+columns-1)/columns));
+            Render(null);
+        }
+        static Bitmap IconFor(string file,bool folder){
             Info info;
-            if(SHGetFileInfo(file,128,out info,(uint)Marshal.SizeOf(typeof(Info)),0x110)!=IntPtr.Zero&&info.icon!=IntPtr.Zero){
-                image=(Icon)Icon.FromHandle(info.icon).Clone();DestroyIcon(info.icon);
+            if(SHGetFileInfo(file,folder?16u:128u,out info,(uint)Marshal.SizeOf(typeof(Info)),0x110)!=IntPtr.Zero&&info.icon!=IntPtr.Zero){
+                try{return Icon.FromHandle(info.icon).ToBitmap();}
+                finally{DestroyIcon(info.icon);}
+            }
+            return (folder?SystemIcons.WinLogo:SystemIcons.Application).ToBitmap();
+        }
+        public void Chunk(string position,string part){
+            int start;
+            if(items==null||items[0].Item3||!int.TryParse(position,out start)||start!=thumb.Length||part.Length>448)return;
+            thumb.Append(part);
+            if(thumb.Length==((ThumbBytes+2)/3)*4)Thumbnail(Convert.FromBase64String(thumb.ToString()));
+        }
+        void Thumbnail(byte[] pixels){
+            if(pixels.Length!=ThumbBytes)return;
+            using(var bitmap=new Bitmap(ThumbSide,ThumbSide,PixelFormat.Format32bppPArgb)){
+                var data=bitmap.LockBits(new Rectangle(Point.Empty,bitmap.Size),ImageLockMode.WriteOnly,bitmap.PixelFormat);
+                try{Marshal.Copy(pixels,0,data.Scan0,pixels.Length);}
+                finally{bitmap.UnlockBits(data);}
+                Render(bitmap);
             }
         }
-        protected override void OnPaint(PaintEventArgs e){
-            var g=e.Graphics;
-            g.DrawIcon(image??SystemIcons.Application,new Rectangle(7,5,32,32));
-            var flags=TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine;
-            TextRenderer.DrawText(g,title,Font,new Rectangle(45,0,Width-53,Height),Color.White,flags);
+        void Render(Bitmap image){
+            using(var surface=new Bitmap(Width,Height,PixelFormat.Format32bppPArgb)){
+                using(var g=Graphics.FromImage(surface))
+                using(var text=new StringFormat{Alignment=StringAlignment.Center,Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.LineLimit}){
+                    g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                    using(var shadow=new SolidBrush(Color.FromArgb(170,0,0,0))){
+                        for(int i=0;i<items.Length;i++){
+                            int x=i%columns*cellWidth,y=i/columns*cellHeight;
+                            var rect=new Rectangle(x+(cellWidth-side)/2,y+4,side,side);
+                            if(i==0&&image!=null)DrawPixels(g,image,rect);
+                            else using(var icon=IconFor(items[i].Item2,items[i].Item3))DrawPixels(g,icon,rect);
+                            g.CompositingMode=CompositingMode.SourceOver;
+                            var r=new RectangleF(x+2,y+side+8,cellWidth-4,cellHeight-side-8);
+                            for(int k=-1;k<=1;k++)g.DrawString(items[i].Item2,Font,shadow,new RectangleF(r.X+k,r.Y+1,r.Width,r.Height),text);
+                            g.DrawString(items[i].Item2,Font,Brushes.White,r,text);
+                        }
+                    }
+                    if(items.Length>1){
+                        int x=(cellWidth+side)/2-11;
+                        g.FillEllipse(SystemBrushes.Highlight,x,0,22,22);
+                        text.LineAlignment=StringAlignment.Center;
+                        g.DrawString(items.Length.ToString(),Font,SystemBrushes.HighlightText,new RectangleF(x,0,22,22),text);
+                    }
+                }
+                IntPtr dc=CreateCompatibleDC(IntPtr.Zero),bitmap=surface.GetHbitmap(Color.FromArgb(0)),old=SelectObject(dc,bitmap);
+                try{
+                    Point pt=Location,origin=Point.Empty;Size size=Size;
+                    uint blend=0x01ff0000; // AC_SRC_ALPHA, fully opaque foreground
+                    UpdateLayeredWindow(Handle,IntPtr.Zero,ref pt,ref size,dc,ref origin,0,ref blend,2);
+                }finally{SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);}
+            }
         }
         public void Follow(Point p){
             Rectangle r=Screen.PrimaryScreen.Bounds;
-            int x=p.X+16+Width<r.Right?p.X+16:p.X-Width-16;
-            int y=Math.Max(r.Top,Math.Min(p.Y+12,r.Bottom-Height));
+            int x=Math.Max(r.Left,Math.Min(p.X-Width/2+10,r.Right-Width));
+            int y=Math.Max(r.Top,Math.Min(p.Y-14,r.Bottom-Height));
             Location=new Point(x,y);
             if(!Visible)Show();
         }
@@ -306,6 +408,7 @@ class Cross : Form {
                 if(paths==null||paths.Length==0)return;
                 if(paths.Length>12){NotifyCopy("一次最多拖放 12 个文件");return;}
                 var reply=new StringBuilder("offer");
+                string thumbnailId=null;
                 foreach(string path in paths){
                     if(!Path.IsPathRooted(path)||path.StartsWith(@"\\")||(!File.Exists(path)&&!Directory.Exists(path))||
                         (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0){
@@ -313,9 +416,12 @@ class Cross : Form {
                     }
                     string id=Guid.NewGuid().ToString("N");
                     offers[id]=new Offered{path=path,until=DateTime.UtcNow.AddMinutes(5)};
-                    reply.Append(" "+id+":"+Convert.ToBase64String(Encoding.UTF8.GetBytes(Path.GetFileName(path))));
+                    bool folder=Directory.Exists(path);
+                    if(reply.Length==5&&!folder)thumbnailId=id;
+                    reply.Append(" "+id+":"+Convert.ToBase64String(Encoding.UTF8.GetBytes(Path.GetFileName(path)))+(folder?":D":":F"));
                 }
                 offered=true;Send(reply.ToString());
+                if(thumbnailId!=null)OfferThumbnail(thumbnailId,paths[0]);
             }catch(Exception){NotifyCopy("无法读取所拖文件");}
         };
         // Never report Move to Explorer, even when the drop is cancelled.
@@ -336,7 +442,7 @@ class Cross : Form {
         try{
             Directory.CreateDirectory(transferDir);
             foreach(string path in Directory.GetFiles(transferDir)){
-                if(System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(path),@"^[a-f0-9]{32}\.(partial|out|in|treein|treeout|ok|stop|error|writing)$")
+                if(System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(path),@"^[a-f0-9]{32}\.(partial|out|in|treein|treeout|ok|stop|error|writing|source|received|reserved|owned|plan|target|ready)$")
                    &&File.GetLastWriteTimeUtc(path)<DateTime.UtcNow.AddDays(-1))File.Delete(path);
             }
         }catch{}
@@ -366,36 +472,265 @@ class Cross : Form {
             dst.Write(block,0,read);
         }
     }
-    static void AddTree(ZipArchive archive,string folder,string prefix,string stem){
-        if((File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)throw new IOException();
-        foreach(var path in Directory.EnumerateFileSystemEntries(folder)){
-            if(File.Exists(stem+".stop"))throw new OperationCanceledException();
-            var attr=File.GetAttributes(path);
-            if((attr&FileAttributes.ReparsePoint)!=0)throw new IOException();
-            string name=prefix+Path.GetFileName(path);
-            if((attr&FileAttributes.Directory)!=0){
-                archive.CreateEntry(name+"/");
-                AddTree(archive,path,name+"/",stem);
-            }else{
-                using(var f=File.OpenRead(path))
-                using(var output=archive.CreateEntry(name,CompressionLevel.NoCompression).Open())Pump(f,output,stem);
-            }
-        }
-    }
+    // Only a confirmed Explorer drop creates a ticket. SSH receives its random ID,
+    // never a path to read. The original stays on its volume throughout the copy.
     static void Stage(string path,string id){
         string tmp=Path.Combine(transferDir,id);
         try{
             Directory.CreateDirectory(transferDir);
-            if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new IOException();
-            bool tree=Directory.Exists(path);
-            using(var output=new FileStream(tmp+".writing",FileMode.CreateNew,FileAccess.Write)){
-                if(tree){
-                    using(var zip=new ZipArchive(output,ZipArchiveMode.Create,false,Encoding.UTF8))AddTree(zip,path,"",tmp);
-                }else using(var input=File.OpenRead(path))Pump(input,output,tmp);
-            }
+            using(var f=new FileStream(tmp+".writing",FileMode.CreateNew,FileAccess.Write))
+            using(var writer=new StreamWriter(f,new UTF8Encoding(false)))writer.Write(path);
             if(File.Exists(tmp+".stop"))throw new OperationCanceledException();
-            File.Move(tmp+".writing",tmp+(tree?".treeout":".out"));
+            File.Move(tmp+".writing",tmp+".source");
         }catch{try{File.Delete(tmp+".writing");File.WriteAllText(tmp+".error","");}catch{}}
+    }
+    sealed class SourceEntry {
+        public string path;
+        public long size,modified;
+    }
+    static void ListSource(string path,string relative,List<SourceEntry> entries,StreamWriter output){
+        var attr=File.GetAttributes(path);
+        if((attr&FileAttributes.ReparsePoint)!=0||entries.Count>=200000)throw new IOException();
+        bool folder=(attr&FileAttributes.Directory)!=0;
+        var entry=new SourceEntry{path=path,size=folder?-1:new FileInfo(path).Length,
+                                  modified=File.GetLastWriteTimeUtc(path).Ticks};
+        entries.Add(entry);
+        string name=Convert.ToBase64String(Encoding.UTF8.GetBytes(relative));
+        output.WriteLine("{0} {1} {2}",entry.size,entry.modified,name);
+        if(!folder)return;
+        var children=Directory.GetFileSystemEntries(path);
+        Array.Sort(children,StringComparer.Ordinal);
+        foreach(string child in children)
+            ListSource(child,relative.Length==0?Path.GetFileName(child):relative+"/"+Path.GetFileName(child),entries,output);
+    }
+    static int Fetch(string id){
+        if(!System.Text.RegularExpressions.Regex.IsMatch(id,@"\A[a-f0-9]{32}\z"))return 2;
+        string stem=Path.Combine(transferDir,id),ticket=stem+".source";
+        using(var data=Console.OpenStandardOutput())
+        using(var output=new StreamWriter(data,new UTF8Encoding(false),65536,true))
+        using(var input=new FileStream(new Microsoft.Win32.SafeHandles.SafeFileHandle(GetStdHandle(-10),false),FileAccess.Read,1,false))
+        using(var control=new StreamReader(input,Encoding.ASCII)){
+            for(int i=0;!File.Exists(ticket);i++){
+                if(i>=100||File.Exists(stem+".stop")||File.Exists(stem+".error")){
+                    output.WriteLine("EXPIRED");return 3;
+                }
+                Thread.Sleep(50);
+            }
+            if(File.GetLastWriteTimeUtc(ticket)<DateTime.UtcNow.AddDays(-1)){
+                output.WriteLine("EXPIRED");return 3;
+            }
+            string path=File.ReadAllText(ticket);
+            if(!System.Text.RegularExpressions.Regex.IsMatch(path,@"^[A-Za-z]:\\")||
+               (File.GetAttributes(ticket)&FileAttributes.ReparsePoint)!=0)return 4;
+            var entries=new List<SourceEntry>();
+            output.WriteLine("STREAM1");output.Flush();
+            ListSource(path,"",entries,output);
+            output.WriteLine("END");output.Flush();
+            long skip;
+            if(!long.TryParse(control.ReadLine(),out skip)||skip<0)return 5;
+            byte[] block=new byte[1024*1024];
+            foreach(var e in entries){
+                if(e.size<0)continue;
+                var info=new FileInfo(e.path);
+                if((info.Attributes&FileAttributes.ReparsePoint)!=0||info.Length!=e.size||
+                   info.LastWriteTimeUtc.Ticks!=e.modified)return 6;
+                if(skip>=e.size){skip-=e.size;continue;}
+                using(var f=new FileStream(e.path,FileMode.Open,FileAccess.Read,FileShare.Read,
+                                           65536,FileOptions.SequentialScan)){
+                    if(f.Length!=e.size||File.GetLastWriteTimeUtc(e.path).Ticks!=e.modified)return 6;
+                    f.Position=skip;skip=0;
+                    for(int n;(n=f.Read(block,0,block.Length))>0;)data.Write(block,0,n);
+                }
+            }
+            if(skip!=0)return 5;
+            output.WriteLine("DONE");output.Flush();
+            if(control.ReadLine()=="SAVED")File.Delete(ticket);
+            return 0;
+        }
+    }
+    // Only the interactive drop handler chooses the parent and the top-level name.
+    // The stream supplies relative names, sizes and timestamps, never a target path.
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern bool CreateDirectoryW(string path,IntPtr security);
+    sealed class IncomingEntry {
+        public string relative,path,stamp;
+        public long size,offset;
+    }
+    static byte[] ReadBytes(Stream input,int length){
+        byte[] bytes=new byte[length];
+        for(int i=0,n;i<length;i+=n){
+            n=input.Read(bytes,i,length-i);
+            if(n==0)throw new EndOfStreamException();
+        }
+        return bytes;
+    }
+    static List<IncomingEntry> ParsePlan(byte[] data){
+        var rows=new List<IncomingEntry>();
+        var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var folders=new HashSet<string>(StringComparer.Ordinal);
+        var utf8=new UTF8Encoding(false,true);
+        using(var lines=new StringReader(utf8.GetString(data))){
+            string line;
+            while((line=lines.ReadLine())!=null){
+                string[] fields=line.Split(' ');
+                long size;
+                if(rows.Count>=200000||fields.Length!=3||!long.TryParse(fields[0],out size)||size< -1)throw new IOException();
+                string name=utf8.GetString(Convert.FromBase64String(fields[2]));
+                if(!names.Add(name)||(rows.Count==0)!=(name==""))throw new IOException();
+                if(name!=""){
+                    foreach(string part in name.Split('/'))if(!validName(part))throw new IOException();
+                    if(!folders.Contains(name.Substring(0,Math.Max(0,name.LastIndexOf('/')))))throw new IOException();
+                }
+                if(size<0)folders.Add(name);
+                rows.Add(new IncomingEntry{relative=name.Replace('/','\\'),size=size});
+            }
+        }
+        if(rows.Count==0)throw new IOException();
+        return rows;
+    }
+    static void NoLinks(string path){
+        for(var d=new DirectoryInfo(path);d!=null;d=d.Parent)
+            if(!d.Exists||(d.Attributes&FileAttributes.ReparsePoint)!=0)throw new IOException();
+    }
+    static string Identity(IncomingEntry row){
+        var info=new FileInfo(row.path);
+        var attr=File.GetAttributes(row.path);
+        if((attr&FileAttributes.ReparsePoint)!=0||((attr&FileAttributes.Directory)!=0)!=(row.size<0))throw new IOException();
+        if(row.size<0)return Directory.GetCreationTimeUtc(row.path).Ticks.ToString();
+        return info.CreationTimeUtc.Ticks+":"+info.Length+":"+info.LastWriteTimeUtc.Ticks;
+    }
+    static void Remember(string stem,IncomingEntry row,int index){
+        row.stamp=Identity(row);
+        File.AppendAllText(stem+".owned",index+" "+row.stamp+"\n");
+    }
+    static string Reserve(string folder,string name,bool tree){
+        NoLinks(folder);
+        for(int i=1;i<1000;i++){
+            string suffix=" ("+i+")";
+            string leaf=i==1?name:tree?name+suffix:Path.GetFileNameWithoutExtension(name)+suffix+Path.GetExtension(name);
+            string dest=Path.Combine(folder,leaf);
+            if(tree){
+                if(CreateDirectoryW(dest,IntPtr.Zero))return leaf;
+                if(Marshal.GetLastWin32Error()!=183)throw new IOException();
+            }else{
+                try{using(File.Open(dest,FileMode.CreateNew,FileAccess.Write)){}return leaf;}
+                catch(IOException){if(!File.Exists(dest)&&!Directory.Exists(dest))throw;}
+            }
+        }
+        throw new IOException();
+    }
+    static void Attach(string stem,string folder,string leaf,List<IncomingEntry> rows){
+        if(!validName(leaf))throw new IOException();
+        string root=Path.Combine(folder,leaf);
+        foreach(var e in rows)e.path=e.relative==""?root:Path.Combine(root,e.relative);
+        if(File.Exists(stem+".owned"))foreach(string item in File.ReadLines(stem+".owned")){
+            string[] fields=item.Split(' ');
+            rows[int.Parse(fields[0])].stamp=fields[1];
+        }
+    }
+    static void DiscardCopy(string stem,string folder){
+        // Cancellation must not recursively delete a folder the user can edit.
+        if(File.Exists(stem+".reserved")&&File.Exists(stem+".plan")){
+            var rows=ParsePlan(File.ReadAllBytes(stem+".plan"));
+            Attach(stem,folder,File.ReadAllText(stem+".reserved"),rows);
+            rows.Reverse();
+            foreach(var e in rows)if(e.stamp!=null){
+                try{
+                    NoLinks(Path.GetDirectoryName(e.path));
+                    if(Identity(e)!=e.stamp)continue;
+                    if(e.size<0)Directory.Delete(e.path,false);else File.Delete(e.path);
+                }catch(IOException){}
+            }
+        }
+        File.WriteAllText(stem+".stop","");
+        ClearCopy(stem);
+    }
+    static void ClearCopy(string stem){
+        foreach(string ext in new[]{".owned",".reserved",".plan",".target"})File.Delete(stem+ext);
+    }
+    static int ReceiveStream(string id,bool cancel){
+        if(!System.Text.RegularExpressions.Regex.IsMatch(id,@"\A[a-f0-9]{32}\z"))return 2;
+        string stem=Path.Combine(transferDir,id);
+        using(var output=new StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false)){AutoFlush=true}){
+            if(File.Exists(stem+".received")){output.WriteLine("OK");return 0;}
+            if(!File.Exists(stem+".target")||File.GetLastWriteTimeUtc(stem+".target")<DateTime.UtcNow.AddDays(-1)){
+                output.WriteLine("EXPIRED");return 3;
+            }
+            using(var ticket=new FileStream(stem+".target",FileMode.Open,FileAccess.Read,FileShare.Delete))
+            using(var reader=new StreamReader(ticket,Encoding.UTF8)){
+                string folder=reader.ReadLine(),name=reader.ReadLine();
+                if(!validName(name)||!Path.IsPathRooted(folder))throw new IOException();
+                if(cancel){DiscardCopy(stem,folder);output.WriteLine("STOPPED");return 0;}
+                NoLinks(folder);
+                using(var input=new FileStream(new Microsoft.Win32.SafeHandles.SafeFileHandle(GetStdHandle(-10),false),FileAccess.Read,1,false)){
+                    output.WriteLine("STREAM1");
+                    int length=BitConverter.ToInt32(ReadBytes(input,4),0);
+                    if(length<1||length>64*1024*1024)throw new IOException();
+                    var data=ReadBytes(input,length);
+                    var rows=ParsePlan(data);
+                    if(File.Exists(stem+".plan")){
+                        if(!System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(stem+".plan"),data)){
+                            output.WriteLine("CHANGED");return 4;
+                        }
+                    }else File.WriteAllBytes(stem+".plan",data);
+                    bool fresh=!File.Exists(stem+".reserved");
+                    string leaf=fresh?Reserve(folder,name,rows[0].size<0):File.ReadAllText(stem+".reserved");
+                    Attach(stem,folder,leaf,rows);
+                    if(fresh){
+                        File.WriteAllText(stem+".reserved",leaf);
+                        Remember(stem,rows[0],0);
+                    }
+                    long start=0,total=0;
+                    bool partial=false;
+                    for(int i=0;i<rows.Count;i++){
+                        var e=rows[i];
+                        if(e.stamp!=null&&Identity(e)!=e.stamp){output.WriteLine("DESTINATION");return 5;}
+                        if(e.size<0){
+                            if(e.stamp==null){
+                                NoLinks(Path.GetDirectoryName(e.path));
+                                if(!CreateDirectoryW(e.path,IntPtr.Zero))throw new IOException();
+                                Remember(stem,e,i);
+                            }
+                            continue;
+                        }
+                        if(e.stamp!=null)e.offset=new FileInfo(e.path).Length;
+                        if(e.offset>e.size||(partial&&e.offset>0))throw new IOException();
+                        if(e.offset<e.size)partial=true;
+                        checked{total+=e.size;start+=e.offset;}
+                    }
+                    if(total-start>new DriveInfo(Path.GetPathRoot(folder)).AvailableFreeSpace){
+                        output.WriteLine("SPACE");return 6;
+                    }
+                    output.WriteLine("OFFSET "+start);
+                    var block=new byte[1024*1024];
+                    for(int i=0;i<rows.Count;i++){
+                        var e=rows[i];
+                        if(e.size<0||(e.offset==e.size&&e.stamp!=null))continue;
+                        NoLinks(Path.GetDirectoryName(e.path));
+                        if(e.stamp!=null&&Identity(e)!=e.stamp)throw new IOException();
+                        var file=new FileStream(e.path,e.stamp==null?FileMode.CreateNew:FileMode.Open,FileAccess.Write,FileShare.Read,65536,FileOptions.SequentialScan);
+                        try{
+                            using(file){
+                                if(file.Length!=e.offset)throw new IOException();
+                                file.Position=e.offset;
+                                for(long left=e.size-e.offset;left>0;){
+                                    int n=input.Read(block,0,(int)Math.Min(block.Length,left));
+                                    if(n==0)throw new EndOfStreamException();
+                                    file.Write(block,0,n);left-=n;
+                                }
+                            }
+                        }finally{Remember(stem,e,i);}
+                    }
+                    if(Encoding.ASCII.GetString(ReadBytes(input,7))!="COMMIT\n")throw new IOException();
+                    foreach(var e in rows)if(Identity(e)!=e.stamp)throw new IOException();
+                    File.WriteAllText(stem+".ready",leaf);
+                    File.Move(stem+".ready",stem+".received");
+                    output.WriteLine("OK");
+                    ClearCopy(stem);
+                    return 0;
+                }
+            }
+        }
     }
     static void ExtractTree(string staged,string part,string stem){
         Directory.CreateDirectory(part);
@@ -471,6 +806,7 @@ class Cross : Form {
             string src=await Task.Run(()=>{
                 for(int i=0;i<86400;i++){
                     if(File.Exists(stem+".stop"))return null;
+                    if(File.Exists(stem+".received"))return stem+".received";
                     if(File.Exists(stem+".in"))return stem+".in";
                     if(File.Exists(stem+".treein"))return stem+".treein";
                     Thread.Sleep(i<20?100:1000);
@@ -478,9 +814,16 @@ class Cross : Form {
                 throw new IOException();
             });
             if(src==null)return;
-            string saved=await Task.Run(()=>FinishCopy(src,folder,name));
-            File.WriteAllText(stem+".ok","");
-            try{File.Delete(src);}catch{}
+            string saved;
+            if(src==stem+".received"){
+                string leaf=File.ReadAllText(src);
+                if(!validName(leaf))throw new IOException();
+                saved=Path.Combine(folder,leaf);
+            }else{
+                saved=await Task.Run(()=>FinishCopy(src,folder,name));
+                File.WriteAllText(stem+".ok","");
+                try{File.Delete(src);File.Delete(stem+".target");}catch{}
+            }
             if(app)OfferFile(saved);
             else NotifyCopy("已复制到 Windows · "+Path.GetFileName(saved));
         }catch{
@@ -502,24 +845,32 @@ class Cross : Form {
                 }
                 return;
             }
+            if(msg.StartsWith("preview icon:")){
+                var image=msg.Split(':');
+                if(image.Length==4&&incoming.Count>0&&image[1]==incoming[0].Item1){
+                    try{badge.Chunk(image[2],image[3]);}catch{}
+                }
+                return;
+            }
             if(msg.StartsWith("preview ")){
                 CancelDrag();
                 string[] entries=msg.Substring(8).Split(' ');
                 if(entries.Length>12)return;
                 foreach(string entry in entries){
                     var parts=entry.Split(':');
-                    if(parts.Length!=2||!System.Text.RegularExpressions.Regex.IsMatch(parts[0],"^[0-9a-f]{32}$"))throw new FormatException();
+                    if((parts.Length!=2&&parts.Length!=3)||(parts.Length==3&&parts[2]!="D"&&parts[2]!="F")||!System.Text.RegularExpressions.Regex.IsMatch(parts[0],"^[0-9a-f]{32}$"))throw new FormatException();
                     string name=Encoding.UTF8.GetString(Convert.FromBase64String(parts[1]));
                     if(!validName(name))throw new FormatException();
-                    incoming.Add(Tuple.Create(parts[0],name));
+                    incoming.Add(Tuple.Create(parts[0],name,parts.Length==3&&parts[2]=="D"));
                 }
                 // A preview carrying our own Explorer offer is travelling back
                 // home. Never treat it as permission to copy a second file.
                 badge.returning=incoming.Exists(file=>offers.ContainsKey(file.Item1));
-                badge.Preview(incoming[0].Item2,incoming.Count);dragTimer.Start();return;
+                badge.Preview(incoming);dragTimer.Start();return;
             }
             if(incoming.Count!=0&&msg=="drop "+incoming[0].Item1){
                 if(badge.returning){CancelDrag();return;}
+                badge.Hide();
                 string dir=Destination(Cursor.Position);
                 bool app=dir==null&&IsFileApp(Cursor.Position);
                 if(app){
@@ -527,7 +878,13 @@ class Cross : Form {
                     Directory.CreateDirectory(dir);
                 }
                 if(dir==null||!Directory.Exists(dir)){NotifyCopy("请放到桌面或已打开的文件夹");CancelDrag();return;}
+                Directory.CreateDirectory(transferDir);
                 foreach(var file in incoming){
+                    string ticket=Path.Combine(transferDir,file.Item1+".target");
+                    using(var f=new FileStream(ticket,FileMode.CreateNew,FileAccess.Write))
+                    using(var w=new StreamWriter(f,new UTF8Encoding(false))){
+                        w.WriteLine(dir);w.WriteLine(file.Item2);
+                    }
                     Send("take "+file.Item1);
                     ReceiveFile(file.Item1,dir,file.Item2,app);
                 }
@@ -708,6 +1065,7 @@ class Cross : Form {
                 switching=true;
                 switchedAt=Environment.TickCount;
                 state=next;
+                RememberViewerPoint();
             }));
             WarmSend(next==12?"go":"pause");
         }
@@ -844,7 +1202,7 @@ class Cross : Form {
         geometry=null;
         MarkFullscreen(true);
         TopMost=true;
-        if(MiniVisible)FocusViewer();
+        if(MiniVisible||InputEnabled)FocusViewer();
     }
     void CheckFullscreen(){
         if(!shown||switching||!Visible||WindowState==FormWindowState.Minimized)return;
@@ -883,12 +1241,14 @@ class Cross : Form {
         MarkFullscreen(false);
     }
     void Dismiss(){
+        if(shown)EndRouteControl();
         if(shown&&OverViewer)SetCursor(Cursors.Default.Handle);
         if(shown){shown=false;ReleaseFullscreen();Hide();using(var g=Graphics.FromImage(back))g.Clear(Color.Black);}
         CursorMode(false);
     }
     void CursorMode(bool hide){
         if(hideCursor==hide)return;
+        RememberViewerPoint();
         if(hide)Cursor.Hide();else Cursor.Show();
         hideCursor=hide;
     }
@@ -916,6 +1276,7 @@ class Cross : Form {
         icon.Icon=SystemIcons.Application;icon.ContextMenuStrip=menu;icon.DoubleClick+=(s,e)=>Toggle();icon.Visible=true;
         hotkey=RegisterHotKey(Handle,1,0x4003,123);
         timer.Interval=700;timer.Tick+=(s,e)=>{
+            RouteTick();
             foreach(var key in new List<string>(offers.Keys))if(offers[key].until<DateTime.UtcNow)offers.Remove(key);
             if(pointerEnabled&&unchecked(Environment.TickCount-lastBeat)>1700)EndPointer();
             if(connected&&unchecked(Environment.TickCount-lastBeat)>6500){
@@ -941,15 +1302,17 @@ class Cross : Form {
             if(connected&&!projecting)Send("p");
         };
         timer.Start();
-        Activated+=(s,e)=>{if(shown&&!quitting){MarkFullscreen(true);TopMost=true;RefreshCursor();}};
+        Activated+=(s,e)=>{RememberViewerPoint();if(shown&&!quitting){MarkFullscreen(true);TopMost=true;RefreshCursor();}};
         MouseEnter+=(s,e)=>RefreshCursor();MouseLeave+=(s,e)=>CursorMode(false);
-        Deactivate+=(s,e)=>{Forward("r");CursorMode(false);if(shown)ReleaseFullscreen();};
+        Deactivate+=(s,e)=>{EndRouteControl();Forward("r");CursorMode(false);if(shown)ReleaseFullscreen();};
         FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing&&!quitting){e.Cancel=true;SelectMode("off");}};
         InitDrag();
         new Thread(ListenMini){IsBackground=true}.Start();
+        new Thread(ListenRoutes){IsBackground=true}.Start();
         var listener=new Thread(Listen){IsBackground=true};listener.Start();
     }
     protected override void Dispose(bool disposing){
+        if(disposing)StopRoutes();
         quitting=true;
         if(disposing){if(shown)ReleaseFullscreen();EndPointer();spot.Dispose();dragTimer.Dispose();edge.Dispose();badge.Dispose();StopProject();if(hotkey)UnregisterHotKey(Handle,1);CursorMode(false);icon.Dispose();timer.Dispose();back.Dispose();}
         base.Dispose(disposing);
@@ -960,7 +1323,18 @@ class Cross : Form {
     }
     bool ActiveInput {get{return shown&&!switching&&InputEnabled&&connected&&Foreground;}}
     int Mods {get{return (ModifierKeys.HasFlag(Keys.Shift)?1:0)|(ModifierKeys.HasFlag(Keys.Control)?2:0)|(ModifierKeys.HasFlag(Keys.Alt)?4:0);}}
+    Point? lastViewerPoint;
+    void RememberViewerPoint(){
+        if(IsHandleCreated)lastViewerPoint=PointToClient(Cursor.Position);
+    }
     void MouseEvent(MouseEventArgs e,int type){
+        // Windows can reissue WM_MOUSEMOVE at a stationary cursor on focus,
+        // cursor visibility or window changes. That isn't a request to take
+        // the pointer back from another display. Never suppress clicks or ups.
+        Point? previous=lastViewerPoint;
+        lastViewerPoint=e.Location;
+        if(StationaryMove(previous,e.Location,type))return;
+        if(shown&&Foreground&&RouteMouse(e,type,previous))return;
         if(!ActiveInput)return;
         var dest=Fit(ClientSize,back.Size);
         // Don't initiate a click in a letterbox. Always deliver button-up for drags.
@@ -972,9 +1346,13 @@ class Cross : Form {
     protected override void OnMouseMove(MouseEventArgs e){MouseEvent(e,0);}
     protected override void OnMouseDown(MouseEventArgs e){if(MiniPointer&&InputEnabled)FocusViewer();clickCount=e.Clicks;MouseEvent(e,e.Button==MouseButtons.Right?3:1);}
     protected override void OnMouseUp(MouseEventArgs e){MouseEvent(e,e.Button==MouseButtons.Right?4:2);}
-    protected override void OnMouseWheel(MouseEventArgs e){if(ActiveInput&&Fit(ClientSize,back.Size).Contains(e.Location)){MouseEvent(e,0);Forward("w "+e.Delta+" 0 "+Mods);}}
+    protected override void OnMouseWheel(MouseEventArgs e){if(shown&&Foreground&&RouteScroll(0,e.Delta))return;if(ActiveInput&&Fit(ClientSize,back.Size).Contains(e.Location)){MouseEvent(e,0);Forward("w "+e.Delta+" 0 "+Mods);}}
+    internal static bool StationaryMove(Point? previous,Point current,int type){
+        return type==0&&(!previous.HasValue||previous.Value==current);
+    }
     protected override bool ProcessCmdKey(ref Message msg,Keys data){
         if(data==(Keys.Alt|Keys.F4)){SelectMode("off");return true;}
+        if(shown&&Foreground&&RouteKey(data,true))return true;
         if(ActiveInput&&data!=(Keys.Alt|Keys.Tab)){
             int key=(int)(data&Keys.KeyCode);
             if(key!=123||Mods!=6)Forward("k "+key+" 1 "+Mods);
@@ -982,9 +1360,11 @@ class Cross : Form {
         }
         return base.ProcessCmdKey(ref msg,data);
     }
-    protected override void OnKeyDown(KeyEventArgs e){if(ActiveInput){Forward("k "+e.KeyValue+" 1 "+Mods);e.Handled=true;}}
-    protected override void OnKeyUp(KeyEventArgs e){if(ActiveInput){Forward("k "+e.KeyValue+" 0 "+Mods);e.Handled=true;}}
+    protected override void OnKeyDown(KeyEventArgs e){if(shown&&Foreground&&RouteKey(e.KeyData,true)){e.Handled=true;return;}if(ActiveInput){Forward("k "+e.KeyValue+" 1 "+Mods);e.Handled=true;}}
+    protected override void OnKeyUp(KeyEventArgs e){if(shown&&Foreground&&RouteKey(e.KeyData,false)){e.Handled=true;return;}if(ActiveInput){Forward("k "+e.KeyValue+" 0 "+Mods);e.Handled=true;}}
     protected override void WndProc(ref Message msg){
+        if(msg.Msg==0xff&&shown&&Foreground)RouteDelta(msg.LParam);
+        if(msg.Msg==0x20e&&shown&&Foreground&&RouteScroll(-(short)(msg.WParam.ToInt64()>>16),0))return;
         // WM_SETCURSOR, HTCLIENT. The next window supplies its own cursor.
         if(msg.Msg==0x20&&(msg.LParam.ToInt64()&65535)==1&&MiniPointer){
             SetCursor(IntPtr.Zero);msg.Result=new IntPtr(1);return;

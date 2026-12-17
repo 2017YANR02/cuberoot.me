@@ -11,7 +11,7 @@ capture=base/'FastDisplay.next'
 subprocess.run(['zsh','build-display.sh',capture],check=True)
 capture.replace(base/'FastDisplay')
 mouse=base/'Pointer.next'
-subprocess.run(['xcrun','clang','-O2','-Wall','-fobjc-arc','pointer.m','-framework','AppKit','-framework','UniformTypeIdentifiers','-framework','ApplicationServices','-o',mouse],check=True)
+subprocess.run(['xcrun','clang','-O2','-Wall','-fobjc-arc','pointer.m','-framework','AppKit','-framework','UniformTypeIdentifiers','-framework','QuickLookThumbnailing','-framework','ApplicationServices','-o',mouse],check=True)
 mouse.replace(base/'Pointer')
 staged=base/'DisplayLayout.next'
 subprocess.run(['xcrun','swiftc','-O','display-layout.swift','-o',staged],check=True)

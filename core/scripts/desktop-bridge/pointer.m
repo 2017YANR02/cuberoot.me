@@ -296,7 +296,7 @@ int main(int argc,char **argv){@autoreleasepool{
     if(argc!=1&&!mini)return 1;
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
-    copies=[NSOperationQueue new];copies.maxConcurrentOperationCount=3;
+    copies=[NSOperationQueue new];copies.maxConcurrentOperationCount=12; // Register a full drag. transfer.py limits active copies.
     pending=[NSMutableDictionary dictionary];
     side=savedSide();
     signal(SIGPIPE,SIG_IGN);atexit(releasePointer);

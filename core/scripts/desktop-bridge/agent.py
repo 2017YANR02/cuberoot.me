@@ -116,7 +116,7 @@ def connect():
     # Force the physical Thunderbolt interface even when the normal mini alias falls back.
     proxy='exec /usr/bin/ssh -T -oBatchMode=yes -oHostname=192.168.248.2 -oBindInterface=bridge0 -oConnectTimeout=3 -W 192.168.247.1:22 mini'
     cmd=['/usr/bin/ssh','-T','-oProxyCommand='+proxy,'-oServerAliveInterval=3','-oServerAliveCountMax=2',
-         '-oLogLevel=ERROR','cross-windows',r'%LOCALAPPDATA%\CubeRootCross\CubeRootCross.exe bridge']
+         '-oLogLevel=ERROR','win',r'%LOCALAPPDATA%\CubeRootCross\CubeRootCross.exe bridge']
     return sp.Popen(cmd,stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.DEVNULL)
 def pointerReader(p,events):
     for line in p.stdout:
