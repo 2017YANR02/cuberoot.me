@@ -196,7 +196,9 @@ describe('main-site teaching architecture', () => {
     expect(workspace).toContain("permission: 'training:assignment:read'");
     expect(overview).toContain('<TrainingAssignmentForm');
     expect(template).toContain('TRAINING_SOURCE_ACTIVITIES');
-    expect(template).toContain('toolConfig: { schemaVersion: 1 }');
+    expect(template).toContain("toolConfig: tool === 'classroom' && isSpeedTrack(speedTrack) ? {");
+    expect(template).toContain('schemaVersion: 1, speedTrack');
+    expect(template).toContain('} : { schemaVersion: 1 }');
     expect(assignment).toContain('publishTeachingTrainingAssignment');
     expect(assignment).toContain('closeTeachingTrainingAssignment');
     expect(review).toContain('listTeachingTrainingTargetEvidence');

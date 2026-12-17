@@ -66,7 +66,7 @@ export default function QuestionPicker({ track, questions = LESSONS[track], sele
   return <fieldset className="sc-select-questions" disabled={!ready}>
     <div className="sc-pick-tools">
       <strong aria-live="polite">{t(`已选 ${selected.length} / ${questions.length} 题`, `${selected.length} of ${questions.length} selected`)}</strong>
-      {questions.length === LESSONS[track].length && <select value={group} aria-label={t('按知识点选题', 'Select by skill')}
+      {questions.length === LESSONS[track].length && <select data-sc-control value={group} aria-label={t('按知识点选题', 'Select by skill')}
         onChange={event => {
           const option = options[Number(event.currentTarget.value)];
           if (option) onChange([...option[1]]);
@@ -74,17 +74,17 @@ export default function QuestionPicker({ track, questions = LESSONS[track], sele
         <option value={-1} disabled>{t('按知识点选题', 'Select by skill')}</option>
         {options.map(([label], index) => <option key={label.en} value={index}>{tr(label)}</option>)}
       </select>}
-      <button type="button" onClick={() => onChange(all ? [] : questions.map(q => q.id))}>
+      <button data-sc-control type="button" onClick={() => onChange(all ? [] : questions.map(q => q.id))}>
         {all ? t('取消全选', 'Clear selection') : t('全选', 'Select all')}
       </button>
-      {!!retry?.length && <button type="button" onClick={() => onChange(retry)}>
+      {!!retry?.length && <button data-sc-control type="button" onClick={() => onChange(retry)}>
         {t('只选本机待复练题', 'Select local retries')}
       </button>}
     </div>
     <div className="sc-picks" role="group" aria-label={t('选择题目', 'Choose questions')}>
       {questions.map((q, i) => {
         const chosen = selected.includes(q.id);
-        return <button type="button" key={q.id} aria-pressed={chosen}
+        return <button data-sc-control type="button" key={q.id} aria-pressed={chosen}
           onClick={() => onChange(chosen ? selected.filter(id => id !== q.id) : [...selected, q.id])}>
           <QuestionDiagram q={q} size={57} />
           <span><small>{t(`第 ${i + 1} 题`, `Question ${i + 1}`)}</small>{tr(q.teacherTitle ?? q.title)}</span>

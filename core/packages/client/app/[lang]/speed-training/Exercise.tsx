@@ -82,7 +82,7 @@ function MovePad({ wide, disabled, preview, onSelect }: {
   return <div className="sc-keys" style={{ gridTemplateColumns: `repeat(${faces.length}, 1fr)` }}>
     {['', "'", '2'].flatMap(suffix => faces.map(face => {
       const move = face + suffix;
-      return <button type="button" key={move} title={formatCubeMoveDescription(move, lang)} disabled={disabled}
+      return <button data-sc-control type="button" key={move} title={formatCubeMoveDescription(move, lang)} disabled={disabled}
         aria-pressed={preview ? preview === move : undefined} onClick={() => onSelect(move)}>{move}</button>;
     }))}
   </div>;
@@ -96,7 +96,7 @@ function PhysicalCube({ q, answered }: { q: Question; answered: boolean }) {
     <p>{t('从还原状态开始，白顶绿前。按顺序做完所有动作，转体也要做。', 'Start solved with white up and green in front. Follow all moves, including rotations.')}</p>
     <div className="sc-scramble">
       <code>{q.setup}</code>
-      <button className="sc-link" onClick={() => void copy(q.setup)} aria-label={t('复制打乱', 'Copy setup')}>
+      <button data-sc-control className="sc-link" onClick={() => void copy(q.setup)} aria-label={t('复制打乱', 'Copy setup')}>
         {copied ? <CopySuccessIcon size={18} /> : <Copy size={18} />}
       </button>
     </div>
@@ -110,18 +110,18 @@ function PhysicalCube({ q, answered }: { q: Question; answered: boolean }) {
 function Progress({ items, index, recent, jump }: Pick<Props, 'items' | 'index' | 'recent' | 'jump'>) {
   const t = useT();
   return <div className="sc-progress">
-    <button onClick={() => jump(index - 1)} disabled={!index} aria-label={t('上一题', 'Previous question')}><ChevronLeft size={17} /></button>
+    <button data-sc-control onClick={() => jump(index - 1)} disabled={!index} aria-label={t('上一题', 'Previous question')}><ChevronLeft size={17} /></button>
     <span>{t(`第 ${index + 1} 题`, `Question ${index + 1}`)} <small>/ {items.length}</small></span>
     <div className="sc-rail">
       {items.map(({ question: q, byHand }, i) => {
         const entry = recent.findLast(row => row.speedAttempt.questionId === q.id && (row.speedAttempt.choice === null) === byHand);
         const status = !entry ? '' : independent(entry.speedAttempt) ? 'done' : 'review';
-        return <Tooltip key={q.id + String(byHand)} content={tr(q.title) + (byHand ? t('，自己拧', ', Turn') : t('，看图选', ', Choose'))}>{tip => <button {...tip} aria-label={t(`第 ${i + 1} 题`, `Question ${i + 1}`)}
+        return <Tooltip key={q.id + String(byHand)} content={tr(q.title) + (byHand ? t('，自己拧', ', Turn') : t('，看图选', ', Choose'))}>{tip => <button data-sc-control {...tip} aria-label={t(`第 ${i + 1} 题`, `Question ${i + 1}`)}
           data-state={status} aria-current={i === index ? 'step' : undefined}
           onClick={() => { if (i !== index) jump(i); }} />}</Tooltip>;
       })}
     </div>
-    <button onClick={() => jump(index + 1)} disabled={index === items.length - 1}
+    <button data-sc-control onClick={() => jump(index + 1)} disabled={index === items.length - 1}
       aria-label={t('跳到下一题', 'Skip to next question')}><ChevronRight size={17} /></button>
   </div>;
 }
@@ -260,17 +260,17 @@ export default function Exercise({ question: q, track, byHand, fixedMode, onMode
         <div className="sc-stage-head">
           <Grip setup={q.setup} />
           <div className="sc-angles">
-            <button className="sc-link" disabled={blind || !ready} onClick={() => {
+            <button data-sc-control className="sc-link" disabled={blind || !ready} onClick={() => {
               setFlat(false);
               player.current?.setSceneRotation?.({
                 x: Math.PI / 6, y: fromBehind ? -Math.PI / 6 : (frame.angle === 'left' ? 5 : -5) * Math.PI / 6, z: 0,
               });
             }}>{fromBehind ? t('看正面', 'See front') : t('看背面', 'See back')}</button>
             {frame.goal === 'oll' && !active && !answer && !notation ?
-              <button className="sc-link" aria-pressed={flat} onClick={() => setFlat(!flat)}>
+              <button data-sc-control className="sc-link" aria-pressed={flat} onClick={() => setFlat(!flat)}>
                 {flat ? t('看立体图', '3D view') : t('看展开图', 'Flat view')}
               </button> :
-              <button className="sc-link" disabled={blind || !ready} onClick={() => player.current?.setSceneRotation?.({
+              <button data-sc-control className="sc-link" disabled={blind || !ready} onClick={() => player.current?.setSceneRotation?.({
                 x: frame.goal === 'oll' && !frame.focus ? Math.PI / 3 : -Math.PI / 3, y: -Math.PI / 7, z: 0,
               })}>{frame.goal === 'oll' && !frame.focus ? t('看顶面', 'See top') : t('看底面', 'See bottom')}</button>}
           </div>
@@ -312,7 +312,7 @@ export default function Exercise({ question: q, track, byHand, fixedMode, onMode
               setBlind(value);
             }} />
             : <span><Move3D size={17} />{flat ? t('四边是侧面最上排', 'Outer strips show the sides') : answer ? t('拖进度条，慢慢看', 'Scrub to see each move') : diagram ? t('灰色先不看，点上方换角度', 'Ignore grey. Use the view buttons.') : t('灰色先不看，拖动换角度', 'Ignore grey pieces. Drag to rotate')}</span>}
-          <button className="sc-link" onClick={() => { setFlat(false); void player.current?.resetView?.(); }}>
+          <button data-sc-control className="sc-link" onClick={() => { setFlat(false); void player.current?.resetView?.(); }}>
             <RotateCcw size={15} />{t('摆正', 'Reset view')}
           </button>
         </div>
@@ -331,7 +331,7 @@ export default function Exercise({ question: q, track, byHand, fixedMode, onMode
           <p className="sc-ask">{diagram ? t('点字母读方向。想象自己正对着要转的那一面。', 'Choose a move to read its direction. Imagine facing that side.') : t('点字母看箭头，魔方不会转。想象自己正对着要转的那一面。', 'Tap a move to see its arrows. The cube stays put. Look straight at the face you want to turn.')}</p>
           <div role="status" className="sc-direction"><code>{notation}</code>{formatCubeMoveDescription(notation, lang)}</div>
           <MovePad wide={q.goal === 'oll'} preview={notation} onSelect={setNotation} disabled={!ready} />
-          <button className="sc-primary" onClick={() => setNotation('')}><ChevronLeft size={16} />{t('回到题目', 'Back to question')}</button>
+          <button data-sc-control className="sc-primary" onClick={() => setNotation('')}><ChevronLeft size={16} />{t('回到题目', 'Back to question')}</button>
           <p className="sc-rhythm">{t("带 ' 就反过来转，带 2 就转半圈。查字母时暂停计时。", "A ' reverses the turn. A 2 means halfway. Time pauses while you look up moves.")}</p>
         </div> : answer ? <div className="sc-feedback">
           <p className={'sc-verdict ' + (answer.correct ? 'is-good' : 'is-wrong')} role="status">
@@ -354,16 +354,16 @@ export default function Exercise({ question: q, track, byHand, fixedMode, onMode
             <code className="sc-route">{alt}</code>
           </> :
             <ol className="sc-steps">{q.steps.map((item, i) => <li key={i}>
-              <button onClick={() => player.current?.seekStep?.(markers[i])}
+              <button data-sc-control onClick={() => player.current?.seekStep?.(markers[i])}
                 aria-current={step <= markers[i] && (!i || step > markers[i - 1]) ? 'step' : undefined}>
                 <code>{item.moves}</code><span>{tr(item.label)}</span>
               </button>
             </li>)}</ol>}
           <div className="sc-actions">
-            <button className="sc-primary" onClick={() => end ? finish() : jump(index + 1)}>
+            <button data-sc-control className="sc-primary" onClick={() => end ? finish() : jump(index + 1)}>
               {end ? t('看练习记录', 'See results') : t('下一题', 'Next')}<ArrowRight size={17} />
             </button>
-            <button className="sc-secondary" onClick={() => onMode(fixedMode ? byHand : true)}>
+            <button data-sc-control className="sc-secondary" onClick={() => onMode(fixedMode ? byHand : true)}>
               {byHand ? t('再拧一次', 'Try again') : fixedMode ? t('再选一次', 'Try again') : t('自己拧一遍', 'Try it on the cube')}
             </button>
           </div>
@@ -372,7 +372,7 @@ export default function Exercise({ question: q, track, byHand, fixedMode, onMode
           {active ? <div className="sc-turns">
             <div className="sc-history-line" aria-live="polite">
               {moves ? <code>{moves}</code> : <span>{diagram ? t('点字母转动，看图检查每一步', 'Tap a move and check the diagram') : t('滑动色块，或点字母转动', 'Swipe a sticker or tap a move')}</span>}
-              <button className="sc-link" disabled={!stroke.length} onClick={() => restoreMoves(stroke.slice(0, -1))}
+              <button data-sc-control className="sc-link" disabled={!stroke.length} onClick={() => restoreMoves(stroke.slice(0, -1))}
                 aria-label={t('撤销一步', 'Undo move')}><Undo2 size={18} /></button>
             </div>
             <MovePad wide={q.goal === 'oll'} disabled={!ready || stroke.length >= MAX_MOVES}
@@ -380,11 +380,11 @@ export default function Exercise({ question: q, track, byHand, fixedMode, onMode
             {warning && <small role="status">{t('请转最外层，或直接点字母。', 'Turn an outer layer or tap a move key.')}</small>}
             {stroke.length >= MAX_MOVES && <small role="status">{t('这一轮已满 60 步，请检查或重来。', '60 moves reached. Check the result or restart.')}</small>}
             <div className="sc-actions">
-              <button className="sc-primary" disabled={!moves} onClick={() => submit(null)}>{t('检查', 'Check')}<Check size={17} /></button>
-              <button className="sc-secondary" disabled={!moves} onClick={() => restoreMoves([])}>{t('重来', 'Restart')}</button>
+              <button data-sc-control className="sc-primary" disabled={!moves} onClick={() => submit(null)}>{t('检查', 'Check')}<Check size={17} /></button>
+              <button data-sc-control className="sc-secondary" disabled={!moves} onClick={() => restoreMoves([])}>{t('重来', 'Restart')}</button>
             </div>
           </div> : <div className="sc-options">
-            {order.map((choice, i) => <button key={choice} onClick={() => submit(choice)}>
+            {order.map((choice, i) => <button data-sc-control key={choice} onClick={() => submit(choice)}>
               <span className="sc-letter">{'ABC'[i]}</span>
               <span>{tr(q.answers[choice].label)}</span>
               <ChevronRight size={18} />
@@ -392,10 +392,10 @@ export default function Exercise({ question: q, track, byHand, fixedMode, onMode
           </div>}
           <div className="sc-tools">
             <div className="sc-help">
-              <button type="button" className="sc-hint" onClick={() => setHint(true)} disabled={hint}>
+              <button data-sc-control type="button" className="sc-hint" onClick={() => setHint(true)} disabled={hint}>
                 <Lightbulb size={18} />{byHand ? t('提示第一步', 'First move') : t('给点提示', 'Hint')}
               </button>
-              {!moves && !blind && <button type="button" className="sc-link" onClick={showNotation}>
+              {!moves && !blind && <button data-sc-control type="button" className="sc-link" onClick={showNotation}>
                 <CircleHelp size={16} />{t('认字母', 'Notation')}
               </button>}
             </div>

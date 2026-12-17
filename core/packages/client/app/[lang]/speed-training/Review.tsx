@@ -32,11 +32,11 @@ function CopyButton({ prepare, label, scope }: { prepare: () => string; label: s
   const t = useT();
   const { copy, feedback, copied } = useCopy({ scope, persist: 'failure' });
   return <>
-    <button className="sc-primary" onClick={() => void copy(prepare())}>
+    <button data-sc-control className="sc-primary" onClick={() => void copy(prepare())}>
       {copied ? <CopySuccessIcon size={17} /> : <Copy size={17} />}
       {copied ? t('已复制', 'Copied') : label}
     </button>
-    {feedback && !copied && <textarea readOnly rows={4} onFocus={event => event.target.select()}
+    {feedback && !copied && <textarea data-sc-control readOnly rows={4} onFocus={event => event.target.select()}
       aria-label={t('手动复制', 'Copy manually')} value={prepare()} />}
   </>;
 }
@@ -64,7 +64,7 @@ function EntryList({ rows, bank, start }: { rows: Entry[]; bank: Question[]; sta
           </MoreToggle>
           <AttemptReview attempt={item.speedAttempt} onOpen={() => start(q.id, choice === null)} />
         </details>
-        <button className="sc-link" onClick={() => start(q.id, choice === null)}>
+        <button data-sc-control className="sc-link" onClick={() => start(q.id, choice === null)}>
           <RotateCcw size={15} />{t('重练', 'Retry')}
         </button>
       </div>;
@@ -136,12 +136,12 @@ export function Records({ track, recent, start, questions, assign, beginRound }:
   return <section className="sc-notebook">
     <div className="sc-book-head">
       <h2>{t('我的练习记录', 'My practice log')}</h2>
-      {assign && <button className="sc-link" onClick={assign}>{t('老师检查', 'Teacher review')}<ArrowRight size={16} /></button>}
+      {assign && <button data-sc-control className="sc-link" onClick={assign}>{t('老师检查', 'Teacher review')}<ArrowRight size={16} /></button>}
     </div>
     {!rows.length ? <div className="sc-empty">
       <ClipboardList size={36} />
       <h3>{t('练完第一题，就能在这里看到记录', 'Your first result will appear here')}</h3>
-      <button className="sc-primary" onClick={() => start(questions[0].id)}>{t('开始练习', 'Start practice')}<ArrowRight size={17} /></button>
+      <button data-sc-control className="sc-primary" onClick={() => start(questions[0].id)}>{t('开始练习', 'Start practice')}<ArrowRight size={17} /></button>
     </div> : <>
       <div className="sc-figures">
         <div><strong>{first.size}<small> / {questions.length}</small></strong>{t('练过的题', 'Questions tried')}</div>
@@ -150,11 +150,11 @@ export function Records({ track, recent, start, questions, assign, beginRound }:
         <div><strong>{duration}</strong>{t('练习用时', 'Practice time')}</div>
       </div>
       <div className="sc-actions">
-        {retry.length ? <button className="sc-secondary" onClick={() => beginRound(retry)}>
+        {retry.length ? <button data-sc-control className="sc-secondary" onClick={() => beginRound(retry)}>
           <RotateCcw size={16} />{t(`复练 ${retry.length} 项`, `Retry ${retry.length}`)}
-        </button> : <button className="sc-secondary" onClick={() => toTurn ? start(toTurn.id, true) : start((untouched ?? questions[0]).id)}>
+        </button> : <button data-sc-control className="sc-secondary" onClick={() => toTurn ? start(toTurn.id, true) : start((untouched ?? questions[0]).id)}>
           {toTurn ? t('换成自己拧', 'Try turning') : untouched ? t('继续练习', 'Continue') : t('再练一轮', 'Another round')}<ArrowRight size={16} /></button>}
-        {questions.length >= 5 && <button className="sc-secondary" onClick={() => beginRound()}>
+        {questions.length >= 5 && <button data-sc-control className="sc-secondary" onClick={() => beginRound()}>
           {t('随机抽 5 题', 'Pick 5 at random')}
         </button>}
         <CopyButton prepare={report} label={t('复制给老师', 'Copy for teacher')} scope={track + rows[0].id} />
@@ -214,7 +214,7 @@ export function Teacher({ track, recent, start, questions, initialMode }: Review
     <div className="sc-actions">
       {selected.length ? <CopyButton prepare={prepare} scope={selected.join(',') + mode}
         label={t(`复制 ${selected.length} 题练习链接`, `Copy link for ${selected.length} ${selected.length === 1 ? 'exercise' : 'exercises'}`)} /> : <p>{t('请先选一道题。', 'Choose at least one exercise.')}</p>}
-      {selected.length > 0 && <button type="button" className="sc-secondary" onClick={() => setPaper(true)}>
+      {selected.length > 0 && <button data-sc-control type="button" className="sc-secondary" onClick={() => setPaper(true)}>
         <Printer size={16} />{t('做成练习纸', 'Make worksheet')}
       </button>}
       <span>{t('学生练完，在「记录」里复制结果给你。', 'Students can copy their results from History.')}</span>
