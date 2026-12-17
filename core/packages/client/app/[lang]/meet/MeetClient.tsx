@@ -1,10 +1,11 @@
 'use client';
 
+import { ClearButton } from '@/components/ClearButton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { LiveKitRoom } from '@livekit/components-react';
 import { DisconnectReason } from 'livekit-client';
-import { Copy, QrCode, Share, VolumeX, X } from '@app-foundation/icons/lucide';
+import { Copy, QrCode, Share, VolumeX } from '@app-foundation/icons/lucide';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { RoomQrModal } from '@/components/RoomQrModal';
 import { LIVEKIT_ROOM_OPTIONS, denyMessage, disconnectMessage } from '@/components/video/video-call';
@@ -150,7 +151,7 @@ export default function MeetClient({ user, cfg, roomCode, setRoomParam }: {
     </header>
     {token ? <>
       {err && <div className="meet-notice" role="alert">{err}
-        <button type="button" className="meet-icon-button" onClick={() => setErr(null)} aria-label={t('关闭', 'Dismiss')}><X size={18} /></button>
+        <ClearButton variant="standalone" className="meet-icon-button" onClick={() => setErr(null)} ariaLabel={t('关闭', 'Dismiss')} />
       </div>}
       <LiveKitRoom serverUrl={token.url} token={token.token} connect
         video={choices?.videoEnabled ?? false} audio={choices?.audioEnabled ?? false}

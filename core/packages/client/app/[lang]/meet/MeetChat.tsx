@@ -9,10 +9,11 @@
  * 也不需要清理 —— 与本站不存会议记录是同一个决定。
  */
 
+import { ClearButton } from '@/components/ClearButton';
 import { useEffect, useRef, useState } from 'react';
 import { ChatEntry, useChat } from '@livekit/components-react';
 
-import { MessageSquare, X } from '@app-foundation/icons/lucide';
+import { MessageSquare } from '@app-foundation/icons/lucide';
 import { tr } from '@/i18n/tr';
 
 export interface MeetChatProps {
@@ -48,14 +49,9 @@ export default function MeetChat({ open, onClose, onUnread }: MeetChatProps) {
     <div className="lk-chat" data-site-surface="panel" style={{ display: open ? 'grid' : 'none' }}>
       <div className="lk-chat-header">
         {tr({ zh: '聊天', en: 'Chat' })}
-        <button
-          type="button"
-          className="lk-button lk-close-button"
-          aria-label={tr({ zh: '关闭聊天', en: 'Close chat' })}
-          onClick={onClose}
-        >
-          <X size={18} />
-        </button>
+        <ClearButton variant="standalone" className="lk-button lk-close-button"
+          ariaLabel={tr({ zh: '关闭聊天', en: 'Close chat' })}
+          onClick={onClose} />
       </div>
 
       <ul className="lk-list lk-chat-messages" ref={listRef} role="log" aria-live="polite"

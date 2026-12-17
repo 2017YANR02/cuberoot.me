@@ -197,14 +197,14 @@ body:has(.meet-live) .clawd-deskpet {
 }
 .meet-go, .meet-join { background: var(--muted); }
 .meet-go { background: var(--accent); color: var(--accent-foreground); }
-.meet-actions > button { min-height: 56px; font-size: 16px; font-weight: 600; }
+.meet-actions > :is(.meet-go, .meet-join) { min-height: 56px; font-size: 16px; font-weight: 600; }
 .meet-actions .meet-join { color: var(--accent); background: var(--accent-soft); }
 .meet-go:is(:hover,:focus-visible):enabled { background: color-mix(in srgb, var(--accent) 88%, black); }
 .meet-icon-button { width: 44px; padding: 0; flex: none; border-radius: 50%; }
 .meet-join:is(:hover,:focus-visible):enabled, .meet-icon-button:is(:hover,:focus-visible):enabled, .meet-copy:is(:hover,:focus-visible) {
   background: color-mix(in srgb, var(--foreground) 9%, transparent);
 }
-.meet-page button:disabled { opacity: .55; cursor: default; }
+.meet-page :is(.meet-go, .meet-join, .meet-icon-button, .meet-copy):disabled { opacity: .55; cursor: default; }
 .meet-code-field {
   position: relative;
   min-width: 0;
@@ -337,7 +337,7 @@ body:has(.meet-live) .clawd-deskpet {
 .meet-device-picker { border: 0; border-radius: 10px; background: var(--muted); color: var(--foreground); max-width: 100%; width: 100%; min-height: 44px; padding: 6px 10px; font-size: 16px; }
 .meet-meter { width: 100%; height: 10px; accent-color: var(--signal-success); }
 .meet-check-actions { margin-top: 16px; grid-template-columns: 1fr auto; }
-.meet-check-actions button { min-height: 48px; }
+.meet-check-actions :is(.meet-go, .meet-join) { min-height: 48px; }
 .meet-device-list { align-content: start; gap: 16px; padding: 8px 20px 20px; overflow: auto; }
 
 /* The stage, panels and controls share the visual viewport. The last grid
@@ -408,7 +408,7 @@ body:has(.meet-live) .clawd-deskpet {
   gap: 8px;
   border: 0;
 }
-.meet-stage .lk-control-bar > button {
+.meet-stage .lk-control-bar > :is(.lk-button, .lk-disconnect-button) {
   flex-direction: column;
   gap: 4px;
   min-width: 60px;
@@ -419,7 +419,7 @@ body:has(.meet-live) .clawd-deskpet {
   font-weight: 500;
   line-height: 1.3;
 }
-.meet-stage .lk-control-bar > button > svg { height: 20px; width: 20px; }
+.meet-stage .lk-control-bar > :is(.lk-button, .lk-disconnect-button) > svg { height: 20px; width: 20px; }
 .meet-stage .lk-control-bar .lk-button[aria-pressed=true] { color: var(--accent); }
 .meet-stage .lk-control-bar .lk-button[data-lk-enabled=false] { color: var(--destructive); background: var(--lk-danger4); }
 .meet-stage .lk-control-bar .lk-button[data-lk-source='screen_share']:not([data-lk-enabled=true]) { color: var(--foreground); background: var(--lk-bg2); }
@@ -461,13 +461,13 @@ body:has(.meet-live) .clawd-deskpet {
   .meet-stage .meet-side { grid-area: 1 / 1; width: 100%; z-index: 4; background: var(--background); }
   .meet-stage .meet-divider { display: none; }
   .meet-stage .lk-control-bar { gap: 5px; padding-inline: 4px; }
-  .meet-stage .lk-control-bar > button { min-width: 44px; padding-inline: 7px; }
+  .meet-stage .lk-control-bar > :is(.lk-button, .lk-disconnect-button) { min-width: 44px; padding-inline: 7px; }
 }
 @media (max-width: 760px) {
   .meet-start { grid-template-columns: minmax(0, 1fr); max-width: 520px; margin: auto; }
   .meet-clock { grid-row: 1; min-height: 130px; }
   .meet-clock time { padding-bottom: 12px; }
-  .meet-actions > button { min-height: 48px; font-size: 15px; padding-inline: 8px; }
+  .meet-actions > :is(.meet-go, .meet-join) { min-height: 48px; font-size: 15px; padding-inline: 8px; }
   .meet-check { grid-template-columns: minmax(0, 1fr); max-width: 480px; margin: 0 auto; gap: 22px; }
   .meet-preview { aspect-ratio: 16 / 10; }
   .meet-check .meet-title { font-size: 21px; }
@@ -494,14 +494,14 @@ body:has(.meet-live) .clawd-deskpet {
   .meet-code-input { padding-left: 7px; }
   .meet-code-input::placeholder { font-size: 13px; }
   .meet-stage .lk-control-bar { gap: 2px; padding-inline: 0; }
-  .meet-stage .lk-control-bar > button { min-width: min(44px, (100% - 14px) / 8); padding-inline: 5px; }
+  .meet-stage .lk-control-bar > :is(.lk-button, .lk-disconnect-button) { min-width: min(44px, (100% - 14px) / 8); padding-inline: 5px; }
   .meet-stage .lk-participant-tile .lk-participant-media-video { object-fit: contain; }
 }
 @media (max-width: 379px) {
   .meet-code-field > svg, .meet-enter button[type=submit] > svg, .meet-live .meet-code > span { display: none; }
-  .meet-actions button { font-size: 14px; gap: 6px; }
+  .meet-actions :is(.meet-go, .meet-join) { font-size: 14px; gap: 6px; }
   .meet-clock { min-height: 108px; }
-  .meet-check-actions button { padding-inline: 10px; }
+  .meet-check-actions :is(.meet-go, .meet-join) { padding-inline: 10px; }
 }
 @media (orientation: landscape) and (max-height: 580px) {
   .meet-page { padding-block: 8px calc(14px + var(--sab)); gap: 8px; }
@@ -513,7 +513,7 @@ body:has(.meet-live) .clawd-deskpet {
   .meet-check .meet-title { font-size: 19px; }
   .meet-check-actions { margin-top: 4px; }
   .meet-stage .lk-control-bar { padding-block: 3px; min-height: 50px; }
-  .meet-stage .lk-control-bar > button { min-height: 44px; }
+  .meet-stage .lk-control-bar > :is(.lk-button, .lk-disconnect-button) { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .meet-page *, .meet-live * { transition: none; }
@@ -562,4 +562,4 @@ body:has(.meet-live) .clawd-deskpet {
 .meet-live[data-short] .lk-chat-header { height: 40px; }
 .meet-live[data-short] .lk-chat-form { padding: 3px 10px; }
 .meet-live[data-short] .lk-control-bar { min-height: 44px; padding-block: 0; }
-.meet-live[data-short] .lk-control-bar > button { min-height: 44px; padding-block: 4px; }
+.meet-live[data-short] .lk-control-bar > :is(.lk-button, .lk-disconnect-button) { min-height: 44px; padding-block: 4px; }

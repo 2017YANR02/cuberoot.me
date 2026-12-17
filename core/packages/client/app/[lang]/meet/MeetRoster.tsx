@@ -1,6 +1,7 @@
 'use client';
 
-import { Hand, X, Mic, MicOff, Video, VideoOff } from '@app-foundation/icons/lucide';
+import { ClearButton } from '@/components/ClearButton';
+import { Hand, Mic, MicOff, Video, VideoOff } from '@app-foundation/icons/lucide';
 import { ConnectionQualityIndicator, useParticipants } from '@livekit/components-react';
 
 import { tr } from '@/i18n/tr';
@@ -18,14 +19,9 @@ export default function MeetRoster({ raised, remote, onClose }: MeetRosterProps)
     <div className="meet-roster" data-site-surface="panel">
       <div className="lk-chat-header">
         {tr({ zh: `参与者 ${participants.length}`, en: `People (${participants.length})` })}
-        <button
-          type="button"
-          className="lk-button lk-close-button"
-          aria-label={tr({ zh: '关闭参与者列表', en: 'Close people panel' })}
-          onClick={onClose}
-        >
-          <X size={18} />
-        </button>
+        <ClearButton variant="standalone" className="lk-button lk-close-button"
+          ariaLabel={tr({ zh: '关闭参与者列表', en: 'Close people panel' })}
+          onClick={onClose} />
       </div>
 
       <ul className="lk-list meet-roster-list">

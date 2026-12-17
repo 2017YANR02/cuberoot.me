@@ -1,12 +1,13 @@
 'use client';
 
+import { ClearButton } from '@/components/ClearButton';
 import { useState } from 'react';
 import { ConnectionState, supportsAudioOutputSelection, Track } from 'livekit-client';
 import {
   DisconnectButton, StartMediaButton, TrackToggle, useConnectionState, useLocalParticipant,
   useLocalParticipantPermissions, useRoomContext,
 } from '@livekit/components-react';
-import { Hand, MessageSquare, PhoneOff, ScreenShare, Settings2, Users, Volume2, VolumeX, X } from '@app-foundation/icons/lucide';
+import { Hand, MessageSquare, PhoneOff, ScreenShare, Settings2, Users, Volume2, VolumeX } from '@app-foundation/icons/lucide';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useT } from '@/hooks/useT';
 import { Tooltip } from '@/components/Tooltip';
@@ -107,7 +108,7 @@ export function MeetDevicePanel({ speakerEnabled, onToggleSpeaker, onClose }: {
     }} />;
   return <section className="meet-devices" data-site-surface="panel">
     <div className="lk-chat-header">{t('设备设置', 'Devices')}
-      <button type="button" className="lk-button lk-close-button" aria-label={t('关闭设备设置', 'Close devices')} onClick={onClose}><X size={18} /></button>
+      <ClearButton variant="standalone" className="lk-button lk-close-button" ariaLabel={t('关闭设备设置', 'Close devices')} onClick={onClose} />
     </div>
     <div className="meet-device-list">
       <p className="meet-sub">{deviceLabel()}</p>
