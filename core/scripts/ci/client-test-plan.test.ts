@@ -4,7 +4,7 @@ import { comparePlan, compatiblePlans, parseGitChanges, planClientTests } from '
 
 const client = 'core/packages/client/';
 const tests = ['alg-row-tags', 'timer-scramble-history-shared', 'recon-edit-readonly', 'wca_identity_callback', 'comp-series', 'teaching-main-site', 'workflow-path-contract'].map(name => `${client}tests/${name}.test.ts`);
-const plan = (path: string, status = 'M') => planClientTests({ changes: [{ path, status }], tests });
+const plan = (path: string, status = 'M') => planClientTests({ changes: [{ path, status }], tests, readTest: () => '' });
 
 test('a compact formula CSS edit selects the whole business group and common guards', () => {
   const result = plan(`${client}components/alg-formula-row.css`);
@@ -38,6 +38,33 @@ test('shared, global CSS, configs and unknown paths fail closed', () => {
 test('unknown file-reading guard tests stay in the common group', () => {
   assert.equal(plan(`${client}components/AlgCategoryView.tsx`).groups.common.tests.includes(tests[6]), true);
   assert.equal(plan(tests[6]).full, true);
+});
+
+test('timer code can affect a competition suite through source reads and imports', () => {
+  const pool = `${client}tests/wca_pool_comp_persistence.test.ts`;
+  for (const [file, source] of [
+    ['_shell/SoloView.tsx', "new URL('../app/[lang]/timer/_shell/SoloView.tsx', import.meta.url)"],
+    ['_lib/scramble/wca_pool.ts', "import('@/app/[lang]/timer/_lib/scramble/wca_pool')"],
+  ]) {
+    const result = planClientTests({
+      changes: [{ path: `${client}app/[lang]/timer/${file}`, status: 'M' }],
+      tests: [...tests, pool], readTest: path => path === pool ? source : '',
+    });
+    assert.equal(result.full, false);
+    assert.ok(result.selectedTests.includes(pool));
+    assert.equal(result.groups.stats.selected, true);
+    assert.equal(result.groups.timer.selected, true);
+    assert.equal(result.groups.account.selected, false);
+  }
+});
+
+test('an unreadable test inventory falls back to the complete suite', () => {
+  const result = planClientTests({
+    changes: [{ path: `${client}components/AlgRow.tsx`, status: 'M' }],
+    tests, readTest: () => { throw new Error('missing source'); },
+  });
+  assert.equal(result.full, true);
+  assert.deepEqual(result.deferredTests, []);
 });
 
 test('shadow comparison exposes missed failures instead of hiding them', () => {

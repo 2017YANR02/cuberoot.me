@@ -2,8 +2,26 @@ const paths = require('./affected-paths.json');
 
 const desktopOS = ['windows-latest', 'macos-15-intel'];
 const coreDomains = ['client', 'workflow_contract', 'server', 'stats', 'solvers', 'scramble_stats', 'miniprogram', 'upstream'];
-const shards = [1, 2];
-const shardName = shard => 'Client tests (' + shard + '/2)';
+// Keep the denominator stable on partial retries. Five shards separate the
+// geometry, hook adapter and cross trainer suites in the measured inventory.
+const shards = [1, 2, 3, 4, 5];
+const shardName = shard => 'Client tests (' + shard + '/' + shards.length + ')';
+// Closed list of CPU-heavy checks for solver geometry, tooling and cross tables.
+// Never derive CLI options from filenames in a push.
+const pageIndependent = [
+  'native-mixed-puzzles-geometry', 'codex_hook_adapters', 'cross_trainer_multi',
+  'cross_trainer_frames', 'cross_trainer_eo', 'cross_trainer_scramble',
+].map(name => 'tests/' + name + '.test.ts');
+
+function onlyPageEdits(diff) {
+  const fields = diff.split('\0');
+  if (fields.pop() !== '' || !fields.length || fields.length % 2) return false;
+  const page = /^core\/packages\/client\/app\/\[lang\]\/(?:alg|tutorial|comp|wca|recon|timer|sim|predict)\/(?:[\w[\].-]+\/)*(?:page\.tsx|[\w.-]+\.css|_components\/[\w-]+\.tsx)$/;
+  for (let i = 0; i < fields.length; i += 2) {
+    if (fields[i] !== 'M' || !page.test(fields[i + 1])) return false;
+  }
+  return true;
+}
 const jobNames = ['Web checks', ...coreDomains, ...shards.map(shardName), 'analyzer-worker', 'formula_layout',
   'mobile', 'Desktop UI', ...desktopOS.map(os => 'Desktop (' + os + ')')];
 
@@ -32,6 +50,11 @@ function webOutcomes(jobs) {
     for (const name of [...shards.map(shardName), 'formula_layout', 'analyzer-worker']) {
       outcomes.set(name, { conclusion: 'success' });
     }
+  } else if (jobs.some(job => job.steps?.some(step =>
+    step.name === 'Select page-only checks' && step.conclusion === 'success'))) {
+    // Vitest excludes files before sharding. A full retry must not mix the two
+    // partitions, even if four of five incremental shards had already passed.
+    for (const name of shards.map(shardName)) outcomes.set(name, { conclusion: 'failure' });
   }
   return outcomes;
 }
@@ -122,16 +145,32 @@ async function selectAffectedJobs({ github, context, core, exec }) {
     }
   }
   core.setOutput('client_tests', selectedShards.length > 0);
+  core.setOutput('client_shard_count', shards.length);
+  core.setOutput('client_all_shards', selectedShards.length === shards.length);
   core.setOutput('client_shards', selectedShards.length ? selectedShards : shards);
   const analyzerBase = await usableBase('analyzer-worker');
   core.setOutput('analyzer_base', analyzerBase);
   core.setOutput('analyzer', await affected('analyzer-worker', paths.analyzer));
   core.setOutput('analyzer_manifest', await changed(analyzerBase, paths.analyzer_manifest));
 
-  // Only the experimental selection report uses the aggregate comparison base.
   const web = await usableBase('Web checks');
   core.setOutput('sha', web);
   core.setOutput('full', !web);
+  // Use one decision for the whole matrix. Only trust the immediately preceding
+  // green main revision, never a PR, a partial retry or a scheduled audit.
+  let pageOnly = false;
+  if (context.eventName === 'push' && context.ref === 'refs/heads/main' && web &&
+      context.payload.before === web && !states['Web checks'].retry &&
+      selectedShards.length === shards.length &&
+      shards.every(i => states[shardName(i)].sha === web && !states[shardName(i)].retry)) {
+    try {
+      const diff = await exec.getExecOutput('git', ['diff', '--name-status', '-z', '--no-renames', web, 'HEAD', '--'], { silent: true });
+      pageOnly = diff.exitCode === 0 && onlyPageEdits(diff.stdout);
+    } catch {
+      core.warning('Page-only comparison unavailable. Keeping all client checks.');
+    }
+  }
+  core.setOutput('client_page_excludes', pageOnly ? pageIndependent.join(' ') : '');
 
   const mobile = await usableBase('mobile');
   const native = Boolean(states.mobile?.retryNative) || await changed(mobile, paths.mobile_native);
@@ -149,4 +188,4 @@ async function selectAffectedJobs({ github, context, core, exec }) {
   core.setOutput('desktop_oses', oses.length ? oses : desktopOS);
 }
 
-module.exports = { selectAffectedJobs };
+module.exports = { selectAffectedJobs, onlyPageEdits };

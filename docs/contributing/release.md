@@ -31,6 +31,10 @@
 
 ### 生产域名与直连线路
 
+自 2026-12-16 起，CubeRoot 和 MiraFans 各自使用独立主机。维护者的 `mira-server` 只用于 MiraFans。CubeRoot 的旧入口转发及兼容域名仍需保留到各自的下线决定。不得从旧机启动 MiraFans 的生产写入进程。
+
+证书按实际服务域名维护。主域、www 和博客由 acme.sh 续期，不能同时启用同名 Certbot 配置。Certbot 的 `dev-machines` 只覆盖 Mac mini 和 Alienware 当前使用的四个别名。MacBook Pro 使用独立证书。调整开发域名时同时核对 DNS、Nginx、证书域名列表和续期演练，已撤销解析的别名不能继续留在证书申请中。
+
 日常访问和分享使用 `cuberoot.me`。主域通过 DNS 分流到阿里云自有服务器或 Vercel，两条生产线路独立构建和缓存。`next.cuberoot.me` 直连阿里云，与主域的阿里云线路共用 `cuberoot-next`（Nginx → `127.0.0.1:3002`）。它承载生产请求，不能当作闲置预览域名删除或整站跳转到主域。图解见站内 `/dev/dns-routing#origins`。
 
 变更前核对三处依赖。若要下线直连域名，先迁移并验证这些请求。

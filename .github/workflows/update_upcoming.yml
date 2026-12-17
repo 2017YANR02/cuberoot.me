@@ -91,3 +91,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/wca-data/snapshot-cli.ts submit upcoming stats
+
+      # Report new venues as soon as the catalog changes. The weekly Test
+      # workflow still enforces full coverage, independently of publication.
+      - name: Check city translations after publishing
+        working-directory: core
+        env:
+          CHECK_CITY_TRANSLATION_COVERAGE: '1'
+        run: pnpm --filter @cuberoot/client exec vitest run tests/city-localize-cn-coverage.test.ts

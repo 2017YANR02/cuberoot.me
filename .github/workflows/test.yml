@@ -103,6 +103,9 @@ jobs:
       client: ${{ steps.filter.outputs.client }}
       client_tests: ${{ steps.filter.outputs.client_tests }}
       client_shards: ${{ steps.filter.outputs.client_shards }}
+      client_shard_count: ${{ steps.filter.outputs.client_shard_count }}
+      client_all_shards: ${{ steps.filter.outputs.client_all_shards }}
+      client_page_excludes: ${{ steps.filter.outputs.client_page_excludes }}
       formula_layout: ${{ steps.filter.outputs.formula_layout }}
       workflow_contract: ${{ steps.filter.outputs.workflow_contract }}
       mobile: ${{ steps.filter.outputs.mobile }}
@@ -354,7 +357,7 @@ jobs:
           pnpm --filter @cuberoot/client build:deps
 
       - name: Verify CI scheduling contract (workflow_contract)
-        if: ${{ needs.changes.outputs.workflow_contract == 'true' && (needs.changes.outputs.client_tests != 'true' || needs.changes.outputs.client_shards != '[1,2]') && github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' }}
+        if: ${{ needs.changes.outputs.workflow_contract == 'true' && needs.changes.outputs.client_all_shards != 'true' && github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' }}
         working-directory: core
         run: pnpm --filter @cuberoot/client exec vitest run tests/workflow-path-contract.test.ts
 
@@ -519,11 +522,13 @@ jobs:
         working-directory: core
         run: pnpm exec knip --include files,dependencies,unlisted,binaries --no-config-hints
 
-  # Vitest 原生按文件分片；两片并集等于原快测全集且互不重叠。
+  # Vitest 按文件分片。单独重试某一片时仍用完整分片数，避免改变文件分组。
   # cross_trainer 单独只跑一次，保持 package.json 中的串行隔离契约。
   client-tests:
-    name: Client tests (${{ matrix.shard }}/2)
+    name: Client tests (${{ matrix.shard }}/${{ needs.changes.outputs.client_shard_count }})
     needs: changes
+    env:
+      PAGE_EXCLUDES: ${{ needs.changes.outputs.client_page_excludes }}
     if: ${{ inputs.scope != 'core' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.client_tests == 'true') }}
     # Keep the runner explicit: Playwright >= 1.61 supports Ubuntu 26.04.
     # Upgrade this image together with Playwright's supported browser platform.
@@ -666,7 +671,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
 
-      # Shadow mode: observe selection, but keep executing the complete shard.
+      # This step also identifies incremental attempts in the per-shard history.
+      - name: Select page-only checks
+        if: ${{ env.PAGE_EXCLUDES != '' }}
+        run: |
+          echo "Page-only update. Reusing previously verified checks from ${{ needs.changes.outputs.comparison_base }} for $PAGE_EXCLUDES" >> "$GITHUB_STEP_SUMMARY"
+
+      # Business-group selection remains advisory. List and run the same inventory.
       - name: Plan affected client tests
         continue-on-error: true
         working-directory: core
@@ -679,7 +690,10 @@ jobs:
           if [ -n "$BASE_SHA" ]; then
             git fetch --no-tags --depth=1 origin "$BASE_SHA" || true
           fi
-          pnpm --filter @cuberoot/client exec vitest list --filesOnly --json="$GITHUB_WORKSPACE/.local-data/ci/client-inventory-$SHARD.json" --exclude tests/cross_trainer_reach.test.ts
+          read -ra files <<< "$PAGE_EXCLUDES"
+          excludes=()
+          for file in "${files[@]}"; do excludes+=(--exclude "$file"); done
+          pnpm --filter @cuberoot/client exec vitest list --filesOnly --json="$GITHUB_WORKSPACE/.local-data/ci/client-inventory-$SHARD.json" --exclude tests/cross_trainer_reach.test.ts "${excludes[@]}"
           args=()
           if [ "$FULL_CHECK" = true ]; then args+=(--full); fi
           node scripts/ci/client-test-plan.ts plan --base "$BASE_SHA" --head "$GITHUB_SHA" --tests "$GITHUB_WORKSPACE/.local-data/ci/client-inventory-$SHARD.json" --output "$GITHUB_WORKSPACE/.local-data/ci/client-plan-$SHARD.json" "${args[@]}"
@@ -691,7 +705,10 @@ jobs:
           CHECK_CITY_TRANSLATION_COVERAGE: ${{ github.event_name == 'schedule' && '1' || '0' }}
         run: |
           mkdir -p "$GITHUB_WORKSPACE/.local-data/ci"
-          pnpm exec turbo run test:ci --filter=@cuberoot/client -- --shard=${{ matrix.shard }}/2 --reporter=default --reporter=json --outputFile.json="$GITHUB_WORKSPACE/.local-data/ci/client-results-${{ matrix.shard }}.json"
+          read -ra files <<< "$PAGE_EXCLUDES"
+          excludes=()
+          for file in "${files[@]}"; do excludes+=(--exclude "$file"); done
+          pnpm exec turbo run test:ci --filter=@cuberoot/client -- --shard=${{ matrix.shard }}/${{ needs.changes.outputs.client_shard_count }} "${excludes[@]}" --reporter=default --reporter=json --outputFile.json="$GITHUB_WORKSPACE/.local-data/ci/client-results-${{ matrix.shard }}.json"
 
       - name: Compare shadow selection with actual results
         continue-on-error: true
@@ -1053,7 +1070,7 @@ jobs:
     name: Audit client selection coverage
     needs: [changes, client-tests]
     continue-on-error: true
-    if: ${{ !cancelled() && needs.client-tests.result != 'skipped' && needs.changes.outputs.client_shards == '[1,2]' }}
+    if: ${{ !cancelled() && needs.client-tests.result != 'skipped' && needs.changes.outputs.client_all_shards == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1076,7 +1093,14 @@ jobs:
           merge-multiple: true
           path: .local-data/ci
       - name: Verify complete shadow evidence
-        run: node core/scripts/ci/client-test-plan.ts compare --head "$GITHUB_SHA" --plan .local-data/ci/client-plan-1.json --plan .local-data/ci/client-plan-2.json --results .local-data/ci/client-results-1.json --results .local-data/ci/client-results-2.json --output .local-data/ci/client-comparison.json
+        env:
+          SHARD_COUNT: ${{ needs.changes.outputs.client_shard_count }}
+        run: |
+          args=()
+          for ((i = 1; i <= SHARD_COUNT; i++)); do
+            args+=(--plan ".local-data/ci/client-plan-$i.json" --results ".local-data/ci/client-results-$i.json")
+          done
+          node core/scripts/ci/client-test-plan.ts compare --head "$GITHUB_SHA" "${args[@]}" --output .local-data/ci/client-comparison.json
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:

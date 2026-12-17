@@ -779,7 +779,10 @@ describe('deployment workflow path contracts', () => {
     }
     expect(execute({ ...pass, 'client-tests': { result: 'skipped' } })).toBe(1);
     expect(execute({ ...pass, 'client-selection-audit': { result: 'failure' } })).toBe(0);
-    expect(readStepLines('test.yml', 'Verify complete shadow evidence').lines.join('\n')).toContain('--results .local-data/ci/client-results-2.json');
+    const audit = readStepRun('test.yml', 'Verify complete shadow evidence');
+    expect(audit).toContain('i <= SHARD_COUNT');
+    expect(audit).toContain('--plan ".local-data/ci/client-plan-$i.json" --results ".local-data/ci/client-results-$i.json"');
+    expect(audit).toContain('"${args[@]}"');
     expect(readStepLines('test.yml', 'Compare shadow selection with actual results').lines.join('\n')).toContain('--partial');
     const deploy = readWorkflow('deploy_next.yml');
     expect(deploy.indexOf('Require successful Web checks for this commit')).toBeGreaterThan(0);
@@ -911,10 +914,26 @@ describe('deployment workflow path contracts', () => {
     expect(expectedPaths).not.toContain('.');
   });
 
-  it('shards the complete client suite without duplicating the isolated cross trainer test', () => {
+  it('uses the same page-only filters for the Vitest inventory and every shard', () => {
+    const workflow = readWorkflow('test.yml');
+    expect(workflow).toContain('client_page_excludes: ${{ steps.filter.outputs.client_page_excludes }}');
+    expect(workflow).toContain('PAGE_EXCLUDES: ${{ needs.changes.outputs.client_page_excludes }}');
+    expect(readStepLines('test.yml', 'Select page-only checks').lines.join('\n')).toContain("env.PAGE_EXCLUDES != ''");
+    for (const step of ['Plan affected client tests', 'Test client shard']) {
+      const run = readStepRun('test.yml', step);
+      expect(run).toContain('read -ra files <<< "$PAGE_EXCLUDES"');
+      expect(run).toContain('excludes+=(--exclude "$file")');
+      expect(run).toMatch(/pnpm .*"\$\{excludes\[@\]\}"/);
+    }
+  });
+
+  it('shards the scheduled client suite without duplicating the isolated cross trainer test', () => {
     const workflow = readWorkflow('test.yml');
     const shardRun = readStepRun('test.yml', 'Test client shard');
-    expect(shardRun).toContain('turbo run test:ci --filter=@cuberoot/client -- --shard=${{ matrix.shard }}/2');
+    const shard = '${{ matrix.shard }}/${{ needs.changes.outputs.client_shard_count }}';
+    expect(workflow).toContain(`name: Client tests (${shard})`);
+    expect(workflow).toContain('shard: ${{ fromJSON(needs.changes.outputs.client_shards) }}');
+    expect(shardRun).toContain(`turbo run test:ci --filter=@cuberoot/client -- --shard=${shard}`);
     expect(shardRun).toContain('--reporter=json');
     expect(readWorkspacePackage('@cuberoot/client').manifest.scripts?.['test:ci']).toBe('vitest run --exclude tests/cross_trainer_reach.test.ts');
     expect(readStepRun('test.yml', 'Test cross trainer reachability')).toBe(

@@ -1,6 +1,12 @@
 # Affected CI and web release checks
 
-The workflow remains in **shadow mode**: each selected shard runs its complete inventory. The first shard also runs the isolated Cross tests. Formula geometry runs in Chromium for relevant inputs and during full checks. A candidate selection is evidence, not permission to skip tests. Do not enable narrowed execution until real CI reports cover the business groups and shared/structural changes without missed failures or missing results.
+Five Vitest shards run in parallel. The first also runs the isolated Cross tests. Formula geometry runs in Chromium for relevant inputs and during full checks. The shard count and retry names come from `affected-jobs.cjs`.
+
+On a main push, the page-only shortcut requires the immediately preceding commit to have passed Web checks and all shard baselines to agree. Only edits to existing page entries, local component views and styles in the listed routes qualify. The selector supplies a fixed list of six unrelated geometry, hook and cross training tests to omit. The job summary names these files and the baseline. Shared code, configuration, structural changes, unrecognized inputs, PRs, weekly and manual full runs keep the complete fast suite when scheduled. The weekly run also checks live data.
+
+Vitest filters before assigning shards. If an incremental run fails, the next push repeats all five without exclusions. A partial retry of a regular full run keeps the original denominator. Keep the step name `Select page-only checks` synchronized with the history reader.
+
+Broader business-group selection remains in shadow mode. Collect evidence across groups and structural changes before allowing it to skip tests.
 
 ## Local push checks
 
@@ -8,7 +14,7 @@ Run `pnpm check:push --dry-run` from `core/` to inspect the plan. With the exist
 
 A successful clean check can be reused for 15 minutes for the same two commits, Node version, OS, architecture and dependency installation timestamp. Changed inputs or partial CLI flags cannot create a reusable receipt. Uncommitted changes overlapping outgoing files block verification. Unrelated edits remain in place and disable reuse. Normal type checks and tests read the current checkout, so CI still has to verify a clean checkout. Temporary receipts live in `.tmp/cache/check-push/`.
 
-The planner shares Web, API and mini program patterns with CI. It adds file-reading contracts to import tracing, checks top-level Next directives, rebuilds changed workspace dependencies before consumers and runs Knip on script moves. A changed test file is itself a target. Filename matches intentionally over-select in ambiguous cases. Dynamically constructed paths and runtime-only dependencies can still escape detection. Keep full CI shards and separate slow and browser jobs.
+The planner shares Web, API and mini program patterns with CI. It adds file-reading contracts to import tracing, checks top-level Next directives, rebuilds changed workspace dependencies before consumers and runs Knip on script moves. A changed test file is itself a target. Filename matches intentionally over-select in ambiguous cases. Dynamically constructed paths and runtime-only dependencies can still escape detection. Keep the CI checks independent of local receipts, including the slow and browser jobs.
 
 After cheap checks pass, changes to build configuration, dependency pins, top-level layouts or shared source structure also run the production build from a Git archive of the commit. The archive has its own offline frozen install in `.tmp/scratch/` and is discarded after the check. The running dev server and its build outputs are untouched. A missing offline dependency requires restoring the pinned dependencies in the normal checkout.
 
@@ -19,7 +25,7 @@ On Vercel, compile and generate run in separate processes. Keep production serve
 ## Single sources
 
 - Workspace dependencies come from existing package manifests and `resolve-workspace-path.mjs`.
-- `client-test-plan.ts` owns business grouping and conservative fallbacks. Vitest `list --filesOnly --json` supplies the actual test inventory; there is no second test discovery engine. Unknown tests stay in the common group; shared, unknown, new, removed and renamed inputs select everything.
+- `client-test-plan.ts` owns business grouping and conservative fallbacks. Vitest `list --filesOnly --json` supplies the actual test inventory; there is no second test discovery engine. A literal relative or `@/` reference to a changed file adds the referencing test group, even for direct source reads. This cannot detect every indirect dependency or constructed path. Unknown tests stay in the common group. Shared, unknown, new, removed and renamed inputs or unreadable test sources select everything.
 - Main pushes compare each core domain, client shard, analyzer, mobile, desktop UI and desktop compiler with its own verified revision. Conditional integration steps carry their domain in parentheses in their Actions step names. A failed mobile run can reuse the Web result from the same push. Missing history runs the affected platform in full. PRs compare against their base, and scheduled/manual runs keep their existing scope. Input paths live in `affected-paths.json`.
 - `build:ci` in `core/turbo.json` reuses the five existing library build scripts and caches `dist` plus TypeScript build info. `build:deps` selects the client's dependency closure. No native WASM build is added. Root TypeScript settings, Node version and generated stack-kernel inputs participate in hashing. GitHub caches the local Turbo cache; a remote cache service is not required.
 - Client tests run through Turbo with caching disabled: fixtures read outside package boundaries, live-data checks and environment dependencies are not yet modeled as deterministic cache inputs.
@@ -33,17 +39,17 @@ node --test scripts/ci/*.test.ts
 pnpm --filter @cuberoot/client exec vitest run tests/workflow-path-contract.test.ts
 ```
 
-CI saves each inventory, candidate plan and actual JSON result in `.local-data/ci/`, uploaded as `client-selection-1` and `client-selection-2`. Each shard compares with `--partial`; the audit job merges both results and checks complete coverage. Vitest 4's `list` does not narrow its inventory with `--shard`, so a partial comparison alone must never count as full coverage. Aggregation rejects mismatched plans/SHAs, unknown result files, missing results and failures the candidate selection would have missed. The candidate selection does not suppress existing test failures.
+CI saves each inventory, candidate plan and actual JSON result in `.local-data/ci/`, uploaded as `client-selection-<shard>`. Each shard compares with `--partial`; the audit job merges all shard results and checks coverage of the scheduled inventory. Vitest 4's `list` does not narrow its inventory with `--shard`, so a partial comparison alone must never count as full coverage. Aggregation rejects mismatched plans/SHAs, unknown result files, missing results and failures the candidate selection would have missed. The candidate selection does not suppress existing test failures.
 
 Reconstruction regressions still block on a failed test. If publishing their history fails, CI keeps a retry copy for up to 90 days. A separate daily job resends pending reports and removes each retry copy after acknowledgement. The API deduplicates reports by ID. The full Knip scan runs weekly.
 
-Before enforcing selection, review representative CI artifacts for each group, exercise shared/config/new/deleted paths and compare the union of full shards. Keep weekly full execution, conservative fallbacks and explicit run/skip reasons after enforcement. A successful small local fixture is not evidence that the entire library is safe to narrow.
+Before enforcing business-group selection, review representative CI artifacts for each group, exercise shared/config/new/deleted paths and compare the union of full shards. Keep weekly full execution, conservative fallbacks and explicit run/skip reasons after enforcement. A successful small local fixture is not evidence that the entire library is safe to narrow.
 
 ## Production release boundary
 
 Each main push gets an independent Test run. A later push may only affect an Apple script and have no replacement Web deployment. PR checks on the same ref still supersede each other. Deploy Next keeps its serial queue and never interrupts a running server swap. GitHub API timeouts and transient HTTP failures get up to two retries within the existing deadline. Failed checks are final for that attempt. The deploy log links to the failed prerequisite and client shard summaries include focused Vitest commands.
 
-`Web checks` aggregates core integration, the selected client shards and the affected analyzer. The shadow comparison is advisory and runs when both shards are available. Mobile and desktop jobs are outside this gate. Only a push to `main` publishes this check name. PR, scheduled and manual runs use `Web audit`: Vercel keys GitHub checks by name, so a later live-data audit must neither block nor approve the same commit's release. The audit still reports its real result; a manual `scope: core` run still skips this incomplete web verification.
+`Web checks` aggregates core integration, the selected client shards and the affected analyzer. The shadow comparison is advisory and runs when all shards are scheduled. Mobile and desktop jobs are outside this gate. Only a push to `main` publishes this check name. PR, scheduled and manual runs use `Web audit`: Vercel keys GitHub checks by name, so a later live-data audit must neither block nor approve the same commit's release. The audit still reports its real result; a manual `scope: core` run still skips this incomplete web verification.
 
 `deploy_next.yml` builds in parallel, then invokes `wait-web-checks.ts` before SSH/upload. It accepts only the current attempt of the latest `test.yml` push/main run for the exact deployment SHA. Missing, failed, cancelled or ambiguous checks and API errors fail closed. A rerun of the failed check may require rerunning the deployment; manual deployment does not bypass verification.
 

@@ -1,5 +1,5 @@
 /** Advisory only: consume Vitest's own inventory; never discover or execute tests here.
- * Keep full CI execution until shadow reports establish that selection is safe.
+ * Business groups never suppress tests in the scheduled CI inventory.
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -65,6 +65,7 @@ function sourceGroup(path: string): BusinessGroup | null {
 export function planClientTests(options: {
   changes: ChangedFile[] | null;
   tests: string[];
+  readTest?: (path: string) => string;
   base?: string | null;
   head?: string;
   fullReason?: string;
@@ -87,10 +88,43 @@ export function planClientTests(options: {
       reasons.push(`${path}: ${group}.`);
     }
   }
+  const tests = [...new Set(options.tests.map(repoPath))].sort();
+  // Some suites import another feature or read its source with new URL().
+  // Only expand the candidate set. Literal paths cannot prove isolation.
+  if (!full) {
+    const changed = new Set((options.changes ?? []).flatMap(({ path }) => {
+      const file = repoPath(path);
+      const stem = file.replace(/\.[cm]?[jt]sx?$/, '');
+      return [file, stem, stem.replace(/\/index$/, '')];
+    }));
+    const read = options.readTest ?? (path => readFileSync(resolve(REPO_ROOT, path), 'utf8'));
+    for (const test of tests) {
+      const group = testGroup(test);
+      if (selected.has(group)) continue;
+      if (!repoPath(resolve(REPO_ROOT, test)).startsWith(CLIENT)) {
+        full = true;
+        reasons.push('Unexpected test path outside client workspace: select all.');
+        break;
+      }
+      let source: string;
+      try { source = read(test); }
+      catch {
+        full = true;
+        reasons.push(`Cannot read ${test}: select all.`);
+        break;
+      }
+      for (const [, spec] of source.matchAll(/['"`]((?:@|\.{1,2})\/[^'"`\n]+)['"`]/g)) {
+        const path = spec.startsWith('@/') ? CLIENT + spec.slice(2) : repoPath(resolve(REPO_ROOT, dirname(test), spec));
+        if (!changed.has(path)) continue;
+        selected.add(group);
+        reasons.push(`${test} references ${path}: include ${group}.`);
+        break;
+      }
+    }
+  }
   const groups = Object.fromEntries([...Object.keys(GROUPS), 'common'].map(group => [
     group, { selected: full || selected.has(group as TestGroup), tests: [] as string[] },
   ])) as TestPlan['groups'];
-  const tests = [...new Set(options.tests.map(repoPath))].sort();
   for (const test of tests) groups[testGroup(test)].tests.push(test);
   return {
     version: 1, mode: 'shadow', full, base: options.base ?? null, head: options.head ?? 'HEAD', reasons, groups,
@@ -172,7 +206,7 @@ function main() {
     }
     const plan = planClientTests({ changes, tests: inventory.map(entry => entry.file), base: values.base, head: values.head, fullReason });
     save(values.output, plan);
-    summary(`### Client test selection (shadow only)\n\nActual CI still runs the complete suite. Would select **${plan.selectedTests.length}** / **${inventory.length}** files.\n\n| Group | Would run | Files |\n| --- | --- | --- |\n${Object.entries(plan.groups).map(([group, data]) => `| ${group} | ${data.selected ? 'yes' : 'no'} | ${data.tests.length} |`).join('\n')}\n\n${plan.reasons.map(reason => `- ${reason.replaceAll('|', '\\|')}`).join('\n')}`);
+    summary(`### Client test selection (shadow only)\n\nCI runs the scheduled inventory. Business groups would select **${plan.selectedTests.length}** / **${inventory.length}** files.\n\n| Group | Would run | Files |\n| --- | --- | --- |\n${Object.entries(plan.groups).map(([group, data]) => `| ${group} | ${data.selected ? 'yes' : 'no'} | ${data.tests.length} |`).join('\n')}\n\n${plan.reasons.map(reason => `- ${reason.replaceAll('|', '\\|')}`).join('\n')}`);
   } else if (positionals[0] === 'compare') {
     if (!values.plan?.length || !values.results?.length) throw new Error('compare requires --plan <plan JSON> --results <Vitest JSON report> (repeat both for shards)');
     const reports = values.results.map(path => JSON.parse(readFileSync(path, 'utf8')) as VitestReport);
