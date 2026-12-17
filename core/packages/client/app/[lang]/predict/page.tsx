@@ -1,5 +1,6 @@
 'use client';
 
+import { layerPracticeMoves, MIRROR_TARGETS, type MirrorMode } from './_lib/mirror';
 import TrainingStatsPanel from '@/components/TrainingStatsPanel';
 import { useTrainingStats } from '@/hooks/useTrainingStats';
 
@@ -55,7 +56,7 @@ import {
   type PredictColor,
 } from './_lib/colors';
 import {
-  generateChallenge, parseMoveInput,
+  generateChallenge, parseMoveInput, randomMoves,
   MOVE_COUNT_MIN, CROSS_EDGES_MIN, CROSS_EDGES_MAX, CUSTOM_MOVES_MAX,
   type PredictMode, type PieceKind, type ScrambleSource, type MoveInputError,
 } from './_lib/challenge';
@@ -173,6 +174,137 @@ const clock = (seconds: number): string => {
   const s = Math.floor(seconds % 60).toString().padStart(2, '0');
   return `${m}:${s}`;
 };
+
+function PracticeStage({ elapsed, feedback, children }: {
+  elapsed: number;
+  feedback: 'correct' | 'wrong' | null;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="predict-stage">
+      {children}
+      <div className="predict-clock" aria-live="off">{clock(elapsed)}</div>
+      <TrainingFeedbackOverlay
+        kind={feedback}
+        correctLabel={tr({ zh: '点对了', en: 'Correct square' })}
+        wrongLabel={tr({ zh: '点错了', en: 'Wrong square' })}
+      />
+    </div>
+  );
+}
+
+const MIRROR_LABELS: readonly string[] = [];
+const MIRROR_MODES: MirrorMode[] = ['cross', 'corners', 'middle'];
+const MIRROR_NAMES = {
+  cross: { zh: '十字', en: 'Cross' },
+  corners: { zh: '第一层角块', en: 'First-layer corners' },
+  middle: { zh: '第二层棱块', en: 'Middle edges' },
+};
+const MIRROR_PROMPTS = {
+  cross: { zh: '拖动观察，点选最薄层的中心块和四个棱块。', en: 'Drag to look around. Tap the center and four edges of the thinnest layer.' },
+  corners: { zh: '十字已拼好，点选属于最薄层的四个角块。', en: 'The cross is solved. Tap the four corners of the thinnest layer.' },
+  middle: { zh: '最薄的一层已拼好，点选属于第二层的四个棱块。', en: 'The thinnest layer is solved. Tap the four edges that belong in the middle layer.' },
+};
+
+function MirrorPractice() {
+  const [mode, setMode] = useQueryState('stage', parseAsStringEnum(MIRROR_MODES).withDefault('cross'));
+  return <MirrorQuestion key={mode} mode={mode} onChange={value => void setMode(value)} />;
+}
+
+function MirrorQuestion({ mode, onChange }: { mode: MirrorMode; onChange: (value: MirrorMode) => void }) {
+  const targets: readonly number[] = MIRROR_TARGETS[mode];
+  const statsGroup = `predict:mirror:${mode}`;
+  const [moves, setMoves] = useState<string[]>([]);
+  const [found, setFound] = useState<number[]>([]);
+  const [revealed, setRevealed] = useState(false);
+  const [feedback, setFeedback] = useState<{ kind: 'correct' | 'wrong' } | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const startedAt = useRef(0);
+  const assisted = useRef(false);
+  const [round, setRound] = useState(0);
+  const { record } = useTrainingStats(statsGroup);
+  const solved = found.length === targets.length;
+  const mirror = useMemo(() => ({
+    pieces: revealed || solved ? targets : found,
+    reveal: revealed || solved,
+  }), [found, revealed, solved, targets]);
+
+  const next = useCallback(() => {
+    setMoves(mode === 'cross' ? randomMoves(24, Math.random) : layerPracticeMoves(mode));
+    setFound([]);
+    setRevealed(false);
+    setFeedback(null);
+    setElapsed(0);
+    assisted.current = false;
+    setRound(value => value + 1);
+    startedAt.current = Date.now();
+  }, [mode]);
+  useEffect(() => { next(); }, [next]);
+  useEffect(() => {
+    if (solved) return;
+    const id = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt.current) / 1000)), 250);
+    return () => clearInterval(id);
+  }, [moves, solved]);
+  useEffect(() => {
+    if (!feedback) return;
+    const id = setTimeout(() => setFeedback(null), 450);
+    return () => clearTimeout(id);
+  }, [feedback]);
+
+  function pick(piece: number) {
+    if (revealed || solved || found.includes(piece)) return;
+    const correct = targets.includes(piece);
+    setFeedback({ kind: correct ? 'correct' : 'wrong' });
+    if (!correct) { assisted.current = true; return; }
+    setFound([...found, piece]);
+    if (found.length + 1 === targets.length) {
+      setElapsed(Math.floor((Date.now() - startedAt.current) / 1000));
+      record(!assisted.current, Date.now() - startedAt.current);
+    }
+  }
+
+  return (
+    <div className="predict-page">
+      <div className="predict-topbar"><BackHome /></div>
+      <header className="predict-header">
+        <h1>{tr({ zh: '镜面魔方训练', en: 'Mirror Cube Practice' })}</h1>
+      </header>
+      <div className="predict-controls">
+        <LiquidGlassChips<MirrorMode> items={MIRROR_MODES} value={mode} onChange={onChange}
+          getLabel={item => tr(MIRROR_NAMES[item])} ariaLabel={tr({ zh: '训练阶段', en: 'Practice stage' })} />
+      </div>
+      <div className="predict-boardcol">
+        <PracticeStage elapsed={elapsed} feedback={feedback?.kind ?? null}>
+          <PredictBoard puzzle={getPuzzle('3')} mirror={mirror} labels={MIRROR_LABELS}
+            moves={moves} step={moves.length} viewResetSeq={round}
+            transparent={false} onSticker={pick} />
+        </PracticeStage>
+      </div>
+      <div className="predict-prompt" aria-live="polite">
+        <p>{tr(MIRROR_PROMPTS[mode])}</p>
+        <p className={solved ? 'predict-done' : undefined}>{solved
+          ? tr({ zh: '已全部找到！', en: 'All pieces found!' })
+          : revealed ? tr({ zh: '答案已用青色标出。', en: 'The answers are highlighted in teal.' })
+          : tr({ zh: `已找到 ${found.length}/${targets.length}`, en: `Found ${found.length}/${targets.length}` })}</p>
+      </div>
+      <div className="predict-actions">
+        {!solved && <button type="button" className="predict-reveal" aria-pressed={revealed}
+          onClick={() => { if (!revealed) assisted.current = true; setRevealed(!revealed); }}>
+          {revealed ? tr({ zh: '隐藏答案', en: 'Hide answer' }) : tr({ zh: '揭晓答案', en: 'Reveal answer' })}
+        </button>}
+        <TrainingNavButton direction="next" onClick={next}>
+          {tr({ zh: '下一题', en: 'Next challenge' })}
+        </TrainingNavButton>
+      </div>
+      <TrainingStatsPanel group={statsGroup} />
+    </div>
+  );
+}
+
+function PracticeEntry() {
+  const params = useTrainingSearchParams();
+  return params?.get('puzzle') === 'mirror' ? <MirrorPractice /> : <PredictPageInner />;
+}
 
 function PredictPageInner() {
   const trainingSearch = useTrainingSearchParams();
@@ -667,7 +799,7 @@ function PredictPageInner() {
       </div>
 
       <div className="predict-boardcol">
-        <div className="predict-stage">
+        <PracticeStage elapsed={elapsed} feedback={feedback?.kind ?? null}>
           <PredictBoard
             key={puzzleId}
             puzzle={puzzle}
@@ -680,13 +812,7 @@ function PredictPageInner() {
             transparent={transparent}
             viewResetSeq={viewResetSeq}
           />
-          <div className="predict-clock" aria-live="off">{clock(elapsed)}</div>
-          <TrainingFeedbackOverlay
-            kind={feedback?.kind ?? null}
-            correctLabel={tr({ zh: '点对了', en: 'Correct square' })}
-            wrongLabel={tr({ zh: '点错了', en: 'Wrong square' })}
-          />
-        </div>
+        </PracticeStage>
 
         <div className="predict-replay">
           <PlaybackBar
@@ -795,7 +921,7 @@ function PredictPageInner() {
 export default function PredictPage() {
   return (
     <Suspense fallback={<div className="predict-page"><LoadingIndicator /></div>}>
-      <PredictPageInner />
+      <PracticeEntry />
     </Suspense>
   );
 }

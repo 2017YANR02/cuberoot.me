@@ -43,7 +43,8 @@ import { Spinner } from '@/components/Spinner/Spinner';
 import { tr } from '@/i18n/tr';
 import { engineHomeSid } from '@/app/[lang]/sim/engine/nxn/netIndex';
 import { applyPuzzleTransparency } from '@/app/[lang]/sim/engine/coreOpacity';
-import { FM_OUTLINE, FM_DIM, FM_IGNORED, FM_FIXED_COLOR, dimFaceletColor } from '@/app/[lang]/sim/engine/nxn/stickering';
+import { mirrorFaces } from '@/components/puzzle-models/mirror/mirrorGeometry';
+import { FM_OUTLINE, FM_REGULAR, FM_ORIENTED, FM_DIM, FM_IGNORED, FM_FIXED_COLOR, dimFaceletColor } from '@/app/[lang]/sim/engine/nxn/stickering';
 import { PREDICT_FILL, type PredictColor } from '../_lib/colors';
 import type { PredictPuzzle } from '../_lib/puzzles';
 
@@ -102,6 +103,8 @@ interface Painter {
 
 export interface PredictBoardProps {
   puzzle: PredictPuzzle;
+  /** Mirror practice receives whole home-piece IDs rather than destination facelets. */
+  mirror?: { pieces: readonly number[]; reveal: boolean };
   /** 每一格的颜色字母(本位格序)—— 整盘真实颜色,空串 = 用块自己的色。 */
   labels: readonly string[];
   /** 满色的格:题面点名的那枚贴纸(+ 已答对的落点记号)。空 = 整盘原色不加遮罩。 */
@@ -120,7 +123,7 @@ export interface PredictBoardProps {
 }
 
 export default function PredictBoard({
-  puzzle, labels, bright = NO_FACELETS, dim = NO_FACELETS, onSticker,
+  puzzle, mirror, labels, bright = NO_FACELETS, dim = NO_FACELETS, onSticker,
   moves = NO_MOVES, step = 0, transparent = true, viewResetSeq = 0,
 }: PredictBoardProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -176,10 +179,10 @@ export default function PredictBoard({
       const frameTicks: ((dt: number) => boolean)[] = [];
       const mount = mountSimWorld({
         host,
-        puzzle: puzzle.sim,
+        puzzle: mirror ? 'mirror' : puzzle.sim,
         interactive: order > 0,
         perspective: 5.6,
-        faceHints: puzzle.cubeLike,
+        faceHints: !mirror && puzzle.cubeLike,
         onFrame: (_w: World, dt: number) => {
           let dirty = false;
           for (const tick of frameTicks) if (tick(dt)) dirty = true;
@@ -209,6 +212,11 @@ export default function PredictBoard({
       world.faceHints.setCameraOverlay(true);
       // World 的构造函数只知道立方体那个姿势(它还没被 setPuzzle 过),开局要摆的是**这个
       // 拼图**的姿态 —— 五魔方在立方体角度下是一条棱正对镜头,12 个面全是斜的。
+      if (mirror) {
+        // The offset shell extends beyond the solved cube when scrambled.
+        world.scale = 0.78;
+        world.resize();
+      }
       resetSceneView(world);
 
       // Toucher 是 NxN controller 的输入口(它把指针事件翻成 controller 的 TouchAction)。
@@ -283,9 +291,15 @@ export default function PredictBoard({
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount || !painterRef.current || !ready) return;
-    painterRef.current.tiers(bright, dim);
+    if (mirror) {
+      const cube = mount.world.cube as Cube;
+      cube.instancedRenderer.setStickering(initial => mirror.pieces.includes(initial)
+        ? FM_ORIENTED : mirror.reveal ? FM_IGNORED : FM_REGULAR);
+    } else {
+      painterRef.current.tiers(bright, dim);
+    }
     mount.invalidate();
-  }, [bright, dim, ready]);
+  }, [bright, dim, ready, mirror]);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -293,7 +307,8 @@ export default function PredictBoard({
     applyPuzzleTransparency(mount.world.cube, transparent);
     if (order > 0) {
       const cube = mount.world.cube as Cube;
-      if (!transparent) cube.instancedRenderer.setHintBackdrop(pageBackdrop());
+      if (mount.world.puzzleKind === 'mirror') cube.instancedRenderer.hint = false;
+      else if (!transparent) cube.instancedRenderer.setHintBackdrop(pageBackdrop());
     }
     mount.invalidate();
   }, [transparent, ready, order]);
@@ -351,6 +366,11 @@ async function mountNxnPainter(
   world.controller.onOrbit = (dx, dy) => orbitSceneFree(world, dx, dy, ORBIT_K);
   world.controller.taps.push((index, face) => {
     if (index < 0 || face === null) return;
+    if (world.puzzleKind === 'mirror') {
+      const piece = cube.cubelets.get(index);
+      if (piece) onStickerRef.current(piece.initial);
+      return;
+    }
     const fi = reverseMap.get(`${index}_${face}`);
     if (fi !== undefined) onStickerRef.current(fi);
   });
@@ -377,6 +397,10 @@ async function mountNxnPainter(
 
   return {
     colors(labels) {
+      if (world.puzzleKind === 'mirror') {
+        cube.instancedRenderer.setFaceColorOverride(mirrorFaces());
+        return;
+      }
       for (let i = 0; i < faceletMap.length; i++) {
         cube.stick(faceletMap[i].cube, faceletMap[i].face, labels[i] ?? '');
       }

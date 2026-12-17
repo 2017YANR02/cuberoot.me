@@ -37,7 +37,16 @@
   .predict-controls { grid-area: controls; margin-top: 0.75rem; }
   .predict-boardcol { grid-area: board; position: sticky; top: 0.75rem; }
   .predict-prompt { grid-area: prompt; }
-  .predict-actions { grid-area: actions; }
+  .predict-reveal {
+  background: transparent;
+  border: 0;
+  color: var(--foreground);
+  padding: 0.55rem 0.5rem;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.predict-actions { grid-area: actions; }
   .predict-moves { grid-area: moves; }
   .predict-page > .training-stats { grid-area: stats; }
   /* 左列自己就有一整列的宽度,别再被 46rem 正文宽的那条 62vh 卡住。宽度收在整列上,
