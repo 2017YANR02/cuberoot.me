@@ -7,7 +7,7 @@ import { EventIcon } from '@/components/EventIcon';
 import { SortArrow } from '@/components/SortArrow';
 import { tr } from '@/i18n/tr';
 import { useAuthUser } from '@/lib/auth-store';
-import { fetchCubingRegistrations, isBeforeRegistrationOpen, type CubingRegistrations } from '@/lib/comp-registration';
+import { isBeforeRegistrationOpen, type CubingRegistrations } from '@/lib/comp-registration';
 import { competitionCalendarHref, loadCalendarManifest } from '@/lib/competition-calendar';
 import { competitionCountryOptions, defaultCancelledCutoffIso, loadComps, searchComps, type Comp } from '@/lib/comp-search';
 import { expandCountrySelection } from '@/lib/continent';
@@ -99,16 +99,6 @@ export function HomeCountryCompetitions({ comps, followedIds, isZh }: {
   const countsBeforeOpening = useMemo(() => now === null ? [] : rows.filter(comp =>
     comp.competitors == null && (comp.registered ?? 0) > 0 && isBeforeRegistrationOpen(comp.registration_open, now),
   ), [rows, now]);
-  const needsCubingSource = countsBeforeOpening.some(comp => comp.country === 'CN');
-
-  useEffect(() => {
-    if (!needsCubingSource || cubingRegistrations !== null) return;
-    const controller = new AbortController();
-    void fetchCubingRegistrations(controller.signal).then(registrations => {
-      if (!controller.signal.aborted) setCubingRegistrations(registrations);
-    }).catch(() => {});
-    return () => controller.abort();
-  }, [needsCubingSource, cubingRegistrations]);
 
   const registrationCountNotes = useMemo(() => {
     const notes = new Map<string, string>();
@@ -301,6 +291,7 @@ export function HomeCountryCompetitions({ comps, followedIds, isZh }: {
               hideCity
               ratioAsPie
               registrationCountNotes={registrationCountNotes}
+              onCubingRegistrations={setCubingRegistrations}
             />
           </div>
         </div>

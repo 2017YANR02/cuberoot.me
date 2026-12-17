@@ -83,6 +83,42 @@ const CITY_ZH: Record<string, string> = {
   'Bolesławiec': '博莱斯瓦维茨',
 };
 
+// Newly announced venues not yet in the generated tables. Keep the same
+// ISO2 + normalized segment keys so a namesake in another country is unaffected.
+const EXTRA_CITY_ZH: Record<string, string> = {
+  'CH:schanf': '什钱夫',
+  'CH:steffisburg': '施特菲斯堡',
+  'CM:yaounde': '雅温得',
+  'CZ:ostrava': '俄斯特拉发',
+  'DK:frederiks': '弗雷德里克斯',
+  'EE:otepaa': '奥泰佩',
+  'ES:canamares': '卡尼亚马雷斯',
+  'FI:hyvinkaa': '许温凯',
+  'FR:chateauthebaud': '泰博堡',
+  'FR:fontainessursaone': '索恩河畔方丹',
+  'FR:lesigny': '莱西尼',
+  'FR:menton': '芒通',
+  'GB:flitwick': '弗利特威克',
+  'HU:godollo': '格德勒',
+  'HU:szekesfehervar': '塞克什白堡',
+  'IE:newbridge': '纽布里奇',
+  'KE:kiambu': '基安布',
+  'LK:sapugaskanda': '萨普加斯坎达',
+  'NO:sveio': '斯韦奥',
+  'NZ:onewhero': '奥内费罗',
+  'PK:lahore': '拉合尔',
+  'PT:idanhaanova': '新伊达尼亚',
+  'SA:riyadh': '利雅得',
+  'SV:nuevocuscatlan': '新库斯卡特兰',
+  'TZ:arusha': '阿鲁沙',
+  'UY:fraybentos': '弗赖本托斯',
+  'VC:kingstown': '金斯敦',
+};
+const EXTRA_ADMIN_ZH: Record<string, string> = {
+  'GB:bedfordshire': '贝德福德郡',
+  'UY:departamentoderionegro': '内格罗河省',
+};
+
 const GREATER_CN = new Set(['CN', 'HK', 'MO', 'TW']);
 
 // 段归一化(去音标 + 小写 + 去非字母数字),必须与 gen-place-zh.mjs 的 norm 完全一致。
@@ -140,9 +176,10 @@ function translateSeg(seg: string, idx: number, I: string): string {
   // 做第二次查找,不碰 `(Vicenza)` 这类真正参与地名消歧的括号内容。
   const bare = seg.trimEnd().replace(/\([A-Z]{2,3}\)$/, '').trim();
   const bareKey = `${I}:${normSeg(bare)}`;
-  const lookup = (key: string) => idx === 0
-    ? PLACE_CITY_ZH[key]
-    : (PLACE_ADMIN_ZH[key] ?? PLACE_CITY_ZH[key]);
+  const lookup = (key: string) => {
+    const city = PLACE_CITY_ZH[key] ?? EXTRA_CITY_ZH[key];
+    return idx === 0 ? city : PLACE_ADMIN_ZH[key] ?? EXTRA_ADMIN_ZH[key] ?? city;
+  };
   const gen = lookup(k) ?? (bareKey !== k ? lookup(bareKey) : undefined);
   return gen ?? CITY_ZH[seg] ?? CITY_ZH[normalizeCityKey(seg)] ?? seg;
 }
@@ -197,6 +234,7 @@ export function isKnownCompetitionCity(value: string): boolean {
   if (!cityNames) {
     const names = Object.entries(CITY_ZH).flat();
     for (const [key, zh] of Object.entries(PLACE_CITY_ZH)) names.push(key.slice(3), zh);
+    for (const [key, zh] of Object.entries(EXTRA_CITY_ZH)) names.push(key.slice(3), zh);
     for (const [key, zh] of Object.entries(CN_PLACE_ZH)) {
       if (CN_PLACE_PROVINCE[key]?.zh !== zh) names.push(key, zh);
     }

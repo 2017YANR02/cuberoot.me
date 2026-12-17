@@ -13,6 +13,7 @@
 .home-country-competitions-heading a { color: var(--muted-foreground); font-size: var(--competition-type-secondary); text-underline-offset: 3px; }
 .home-country-competitions-heading a:hover { color: var(--foreground); }
 .home-country-competitions .home-competition-search { margin-bottom: var(--competition-space-3); }
+.home-country-competitions .home-competition-views { min-width: 0; max-width: 100%; }
 @media (width < 560px) {
   .home-country-competitions .home-competition-search { flex-wrap: wrap; }
   .home-country-competitions .home-competition-views { flex-basis: 100%; }

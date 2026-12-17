@@ -12,6 +12,7 @@ import { tr } from '@/i18n/tr';
 import { localizeCity } from '@/lib/city-localize';
 import { compLinkProps } from '@/lib/comp-link';
 import { localizeCompName } from '@/lib/comp-localize';
+import { fetchCubingRegistrations, type CubingRegistrations } from '@/lib/comp-registration';
 import { isCancelledComp } from '@/lib/comp-search';
 import { fetchCompRounds, fetchCompWcif, fetchCubingZh } from '@/lib/comp-wcif';
 import { countryName } from '@/lib/country-name';
@@ -290,8 +291,9 @@ function fillRate(c: { competitors?: number; registered?: number; competitor_lim
     ? Math.min(1, p / c.competitor_limit) : null;
 }
 
-/** cubing.com 退赛/重开是北京时间(UTC+8)墙钟串(如 "2026-07-24 21:00:00") → epoch ms。 */
-function parseBeijingMs(s: string): number {
+/** 批量接口带时区，单场接口返回北京时间墙钟串。不能给 UTC 再加一次 +08:00。 */
+function parseCubingTime(s: string): number {
+  if (/(?:Z|[+-]\d{2}:\d{2})$/i.test(s.trim())) return Date.parse(s.trim());
   const m = s.trim().match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)/);
   if (m) return Date.parse(`${m[1]}T${m[2]}+08:00`);
   if (/^\d{4}-\d{2}-\d{2}$/.test(s.trim())) return Date.parse(`${s.trim()}T00:00:00+08:00`);
@@ -299,9 +301,23 @@ function parseBeijingMs(s: string): number {
 }
 
 type CnReg = { withdrawDeadline: string | null; reopenAt: string | null } | null | undefined;
+type CnDeadlines = Record<string, NonNullable<CnReg>>;
+
+function registrationDeadlines(registrations: CubingRegistrations): CnDeadlines {
+  const deadlines: CnDeadlines = {};
+  for (const [id, entry] of Object.entries(registrations)) {
+    const withdrawDeadline = entry?.cancellationEndTime;
+    const reopenAt = entry?.registrationReopenTime;
+    // Explicit null means no such deadline. An incomplete row needs the single-competition fallback.
+    if (withdrawDeadline !== null && (typeof withdrawDeadline !== 'string' || !Number.isFinite(parseCubingTime(withdrawDeadline)))) continue;
+    if (reopenAt !== null && (typeof reopenAt !== 'string' || !Number.isFinite(parseCubingTime(reopenAt)))) continue;
+    deadlines[id] = { withdrawDeadline, reopenAt };
+  }
+  return deadlines;
+}
 
 /** 比赛全部报名相关时间点(epoch ms + 标签 + 是否「开放类」)。
- *  开放/截止/修改截止来自 baked ISO(UTC);退赛/重开来自 cubing.com 北京时间串(CN 行懒拉)。 */
+ *  开放/截止/修改截止来自 baked ISO(UTC)，退赛/重开来自粗饼报名数据。 */
 function regMilestones(
   open: string | null | undefined,
   close: string | null | undefined,
@@ -314,15 +330,15 @@ function regMilestones(
     const t = new Date(iso).getTime();
     if (Number.isFinite(t)) out.push({ t, word, opening });
   };
-  const pushBeijing = (s: string | null | undefined, word: string, opening: boolean) => {
+  const pushCubing = (s: string | null | undefined, word: string, opening: boolean) => {
     if (!s) return;
-    const t = parseBeijingMs(s);
+    const t = parseCubingTime(s);
     if (Number.isFinite(t)) out.push({ t, word, opening });
   };
   pushIso(open, tr({ zh: '开放', en: 'Opens' }), true);
   pushIso(close, tr({ zh: '截止', en: 'Closes' }), false);
-  pushBeijing(cn?.withdrawDeadline, tr({ zh: '退赛截止', en: 'Withdraw' }), false);
-  pushBeijing(cn?.reopenAt, tr({ zh: '重开报名', en: 'Reopens' }), true);
+  pushCubing(cn?.withdrawDeadline, tr({ zh: '退赛截止', en: 'Withdraw' }), false);
+  pushCubing(cn?.reopenAt, tr({ zh: '重开报名', en: 'Reopens' }), true);
   pushIso(change, tr({ zh: '修改截止', en: 'Edit by' }), false);
   return out;
 }
@@ -385,14 +401,20 @@ export function regState(
   return Number.isFinite(o) ? 'open' : 'closed';          // 无 close:open 已过→报名中;全无字段→已截止
 }
 
-/** 列表「报名」列排序键:离现在最近的「将来」报名节点 epoch ms。已全过 / 无字段 → null(沉底)。
- *  退赛/重开是 CN-only 懒拉(排序时未必加载),故排序只用 baked 的 开放/截止/修改截止。 */
-function regSortMs(c: { registration_open?: string | null; registration_close?: string | null; event_change_deadline?: string | null }): number | null {
-  const now = Date.now();
-  const ts = [c.registration_open, c.registration_close, c.event_change_deadline]
-    .map((x) => (x ? new Date(x).getTime() : NaN))
-    .filter((t) => Number.isFinite(t) && t > now);
-  return ts.length ? Math.min(...ts) : null;
+/** 报名排序也包含已取得的退赛和重开时刻。整次排序用同一个 now。 */
+function regSortMs(c: Competition, cn: CnReg, now: number): number | null {
+  let next = Infinity;
+  for (const iso of [c.registration_open, c.registration_close, c.event_change_deadline]) {
+    if (!iso) continue;
+    const t = Date.parse(iso);
+    if (t > now && t < next) next = t;
+  }
+  if (cn) for (const value of [cn.withdrawDeadline, cn.reopenAt]) {
+    if (!value) continue;
+    const t = parseCubingTime(value);
+    if (t > now && t < next) next = t;
+  }
+  return next === Infinity ? null : next;
 }
 
 /** 列表「报名」列 hover:全部报名节点完整时刻(显示时区,按时间升序,每个一行)。
@@ -452,7 +474,7 @@ function measureLocationCols(comps: Competition[], isZh: boolean): { cityPx: num
 
 interface RowItem { comp: Competition; key: string }
 
-export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef, cancelledCutoffIso, pageRef, compMetric, listSort, eventMetric, eventColumns = EVENT_ORDER, pastMeta, followedIds, debutEventsByComp, hideDateYear, followMarkBeforeFlag, hideCountry, hideCity, ratioAsPie, registrationCountNotes, viewportRef, todayForComp }: {
+export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef, cancelledCutoffIso, pageRef, compMetric, listSort, eventMetric, eventColumns = EVENT_ORDER, pastMeta, followedIds, debutEventsByComp, hideDateYear, followMarkBeforeFlag, hideCountry, hideCity, ratioAsPie, registrationCountNotes, onCubingRegistrations, viewportRef, todayForComp }: {
   comps: Competition[];
   isZh: boolean;
   onSelect?: (c: Competition) => void;
@@ -462,6 +484,7 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
   hideCity?: boolean;
   ratioAsPie?: boolean;
   registrationCountNotes?: ReadonlyMap<string, string>;
+  onCubingRegistrations?: (snapshot: CubingRegistrations) => void;
   viewportRef?: RefObject<HTMLDivElement | null>;
   todayForComp?: (comp: Competition) => string;
   /** 已关注比赛 id 集合 — 命中则在行内比赛名前显示关注标记(切换关注在 CompModal 里) */
@@ -496,6 +519,8 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
             : null, [compMetric, isZh]);
   const [wcifVersion, forceUpdate] = useReducer((x: number) => x + 1, 0);
   const roundSortVersion = listSort?.col === 'event' ? wcifVersion : 0;
+  const [cnDeadlines, setCnDeadlines] = useState<CnDeadlines | null>(null);
+  const sortDeadlines = listSort?.col === 'reg' ? cnDeadlines : null;
   // 缺值恒沉底，同值再按比赛日期倒序。占比与有符号指标的 0 是有效数值。
   const items = useMemo<RowItem[]>(() => {
     const sorted = [...comps];
@@ -520,8 +545,12 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
       const eventKey = event ? WCA_EVENT_ID_TO_SHORT[event] ?? event : undefined;
       const canBeZero = col === 'comp' && (compMetric === 'ratio' || SIGNED_METRICS.has(compMetric));
       const direction = dir === 'asc' ? 1 : -1;
+      const now = Date.now();
+      const regTimes = col === 'reg'
+        ? new Map(comps.map(c => [c.id, regSortMs(c, sortDeadlines?.[c.id], now)]))
+        : null;
       const numericValue = (c: Competition): number | null | undefined => {
-        if (col === 'reg') return regSortMs(c);
+        if (regTimes) return regTimes.get(c.id);
         if (col === 'days') return competitionDays(c);
         if (col === 'event') return eventKey ? (c.rounds ?? c.planned_rounds)?.[eventKey] : undefined;
         if (compMetric === 'latlng') return coord === 'lat' || coord === 'lng' ? compCoord(c, coord) : null;
@@ -541,7 +570,7 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
       sorted.sort(byDateDesc);
     }
     return sorted.map((c) => ({ comp: c, key: c.id }));
-  }, [comps, listSort, compMetric, isZh, compVal, roundSortVersion]);
+  }, [comps, listSort, compMetric, isZh, compVal, roundSortVersion, sortDeadlines]);
   const yearCounts = useMemo(() => {
     const m = new Map<string, number>();
     for (const c of comps) {
@@ -554,12 +583,11 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
   const totalH = items.length * LIST_ROW_H;
   const containerRef = useRef<HTMLDivElement>(null);
   // start/end = 渲染窗口（含 LIST_BUFFER 上下缓冲）；top = 真实最顶可见行（不含 buffer），sticky 年份用它
-  const [range, setRange] = useState({ start: 0, end: viewportRef ? 0 : 60, top: 0 });
+  const [range, setRange] = useState({ start: 0, end: 0, top: 0 });
   const rafRef = useRef<number | null>(null);
-  // 中国大陆比赛:懒拉 cubing.com 退赛截止 / 重开报名(server PG 已日更预热,命中即毫秒),
-  // 仅对当前可见 CN 行拉(全程 ≤23 场),localStorage 7 天缓存,补进「报名」列 hover。
-  const [cnZh, setCnZh] = useState<Record<string, { withdrawDeadline: string | null; reopenAt: string | null }>>({});
+  const requestedFallbacks = useRef(new Set<string>());
 
+  // The parent scroll container's ref is attached after child layout effects.
   useEffect(() => {
     const viewport = viewportRef?.current;
     const scrollTarget = viewport ?? window;
@@ -571,9 +599,10 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
       const height = viewport?.clientHeight ?? window.innerHeight;
       const yTop = Math.max(0, -offset) - LIST_BUFFER * LIST_ROW_H;
       const yBot = -offset + height + LIST_BUFFER * LIST_ROW_H;
-      const start = Math.max(0, Math.floor(yTop / LIST_ROW_H));
-      const end = Math.min(items.length, Math.ceil(yBot / LIST_ROW_H));
-      const top = Math.max(0, Math.floor(Math.max(0, -offset) / LIST_ROW_H));
+      // A negative slice end indexes from the end and can render nearly the entire archive.
+      const start = Math.min(items.length, Math.max(0, Math.floor(yTop / LIST_ROW_H)));
+      const end = Math.max(start, Math.min(items.length, Math.ceil(yBot / LIST_ROW_H)));
+      const top = Math.min(items.length, Math.floor(Math.max(0, -offset) / LIST_ROW_H));
       setRange((prev) =>
         prev.start === start && prev.end === end && prev.top === top
           ? prev
@@ -585,9 +614,12 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
       rafRef.current = requestAnimationFrame(compute);
     };
     compute();
+    const observer = viewport && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onScroll) : null;
+    if (viewport) observer?.observe(viewport);
     scrollTarget.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
     return () => {
+      observer?.disconnect();
       scrollTarget.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
       if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
@@ -684,16 +716,40 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
     };
   }, [range.start, range.end, items, isZh, compMetric, eventMetric, eventColumns, pageRef, followedIds]);
 
-  // 可见 CN 行 → 懒拉 cubing.com 退赛/重开(补进报名 hover)。命中 cnZh 即跳过,只增不重拉,自然收敛。
+  const todayIso = toIsoDate(new Date());
+  const needsRegistration = useCallback((c: Competition) =>
+    c.country === 'CN' && (c.end_date || c.start_date) >= (todayForComp?.(c) ?? todayIso)
+      && !isCancelledComp(c, cancelledCutoffIso), [todayForComp, todayIso, cancelledCutoffIso]);
+  const visibleCnIds = useMemo(() => items.slice(range.start, range.end)
+    .filter(({ comp }) => needsRegistration(comp)).map(({ comp }) => comp.id),
+  [items, range.start, range.end, needsRegistration]);
+  // When sorting by registration, a deadline outside the current window can change the first row.
+  const needsBatch = cnDeadlines === null && (visibleCnIds.length > 0
+    || (range.end > range.start && listSort?.col === 'reg' && comps.some(needsRegistration)));
   useEffect(() => {
-    for (const it of items.slice(range.start, range.end)) {
-      const c = it.comp;
-      if (c.country !== 'CN' || cnZh[c.id]) continue;
-      fetchCubingZh(c.id)
-        .then((m) => setCnZh((prev) => (prev[c.id] ? prev : { ...prev, [c.id]: { withdrawDeadline: m.withdrawDeadline, reopenAt: m.reopenAt } })))
-        .catch(() => {});
+    if (!needsBatch) return;
+    const controller = new AbortController();
+    void fetchCubingRegistrations(controller.signal).then(snapshot => {
+      if (controller.signal.aborted) return;
+      setCnDeadlines(registrationDeadlines(snapshot));
+      onCubingRegistrations?.(snapshot);
+    }).catch(() => {
+      if (!controller.signal.aborted) setCnDeadlines({});
+    });
+    return () => controller.abort();
+  }, [needsBatch, onCubingRegistrations]);
+
+  useEffect(() => {
+    if (!cnDeadlines) return;
+    for (const id of visibleCnIds) {
+      if (cnDeadlines[id] || requestedFallbacks.current.has(id)) continue;
+      requestedFallbacks.current.add(id);
+      void fetchCubingZh(id).then(({ withdrawDeadline, reopenAt }) => {
+        if (!withdrawDeadline && !reopenAt) return;
+        setCnDeadlines(prev => ({ ...prev, [id]: { withdrawDeadline, reopenAt } }));
+      }).catch(() => requestedFallbacks.current.delete(id));
     }
-  }, [items, range.start, range.end, cnZh]);
+  }, [visibleCnIds, cnDeadlines]);
 
   // 卸载时清理 — 切回日历模式不留 stale 列宽变量
   useEffect(() => () => {
@@ -709,7 +765,6 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
   }
 
   const visible = items.slice(range.start, range.end);
-  const todayIso = toIsoDate(new Date()); // 列表行判定「比赛已结束」用(本地日)
 
   return (
     <div className="comp-list" ref={outerRef}>
@@ -756,7 +811,7 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
                   );
                 }
                 // 报名列 = 全部时间点(开放/截止/退赛/重开/修改截止)里离现在最近的「将来」那个,按时间自动选。
-                const cn = cnZh[c.id];
+                const cn = cnDeadlines?.[c.id];
                 const r = regMilestone(c.registration_open, c.registration_close, c.event_change_deadline, cn, zone);
                 const title = regFullTitle(c.registration_open, c.registration_close, cn, c.event_change_deadline, zone);
                 if (!r) return <span className="cl-reg-cell" title={title} aria-hidden={!title} />;

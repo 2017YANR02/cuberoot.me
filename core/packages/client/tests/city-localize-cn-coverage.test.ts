@@ -3,19 +3,17 @@
 // 其余走 shared 中生成的全球字典)。
 //
 // 触发场景:WCA 新办了一场比赛,落在某个生成字典还没收录的城市(以前没办过比赛)。
-// 完整性检查仅在每周 CI 定时任务运行；本地可用 CHECK_CITY_TRANSLATION_COVERAGE=1 主动检查。
-// upcoming 管道刷新 all_upcoming_comps.json 后可能发现遗漏 —— 重跑 scripts/gen-place-zh.mjs
-// + packages/shared/scripts/merge-place-zh.mjs(新城市进 shared LLM 兜底)即可。
+// 每日赛历刷新后预警，每周 CI 严格检查。本地可指定 CITY_TRANSLATION_DATA 来复现同一份快照。
 //
 // 判定:中文化后整串含 CJK 即视为已覆盖(逐段译,城市段译出即够;纯数字邮编段例外)。
 import { describe, it, expect } from 'vitest';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { localizeCity } from '@/lib/city-localize';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'); // packages/client
-const DATA = join(ROOT, '..', '..', '..', 'stats', 'all_upcoming_comps.json'); // 仓库根 stats/
+const DATA = process.env.CITY_TRANSLATION_DATA || join(ROOT, '..', '..', '..', 'stats', 'all_upcoming_comps.json');
 
 describe('city-localize administrative suffixes', () => {
   it('preserves already translated city names and distinguishes states from their capitals', () => {
@@ -25,6 +23,15 @@ describe('city-localize administrative suffixes', () => {
   });
   it('reuses the base city translation when a Swiss canton code is appended', () => {
     expect(localizeCity('La Tour-de-Peilz (VD)', true, 'CH')).toBe('拉图尔德佩勒');
+  });
+  it('covers new venues by country without changing English or namesakes elsewhere', () => {
+    expect(localizeCity('Lahore', true, 'PK')).toBe('拉合尔');
+    expect(localizeCity('Gödöllő', true, 'HU')).toBe('格德勒');
+    expect(localizeCity('S-chanf (GR)', true, 'CH')).toBe('什钱夫');
+    expect(localizeCity('Flitwick, Bedfordshire', true, 'GB')).toBe('弗利特威克，贝德福德郡');
+    expect(localizeCity('Flitwick, Bedfordshire', false, 'GB')).toBe('Flitwick, Bedfordshire');
+    expect(localizeCity('Kingstown', true, 'VC')).toBe('金斯敦');
+    expect(localizeCity('Kingstown', true, 'ZZ')).toBe('Kingstown');
   });
 });
 
@@ -36,11 +43,8 @@ interface RawComp { id: string; city?: string; country?: string }
 
 describe.runIf(process.env.CHECK_CITY_TRANSLATION_COVERAGE === '1')('city-localize coverage (all countries)', () => {
   it('每个 upcoming 比赛城市在中文下都有中文译名', () => {
-    if (!existsSync(DATA)) {
-      console.warn(`[city-localize] 跳过:${DATA} 不存在`);
-      return;
-    }
     const comps = JSON.parse(readFileSync(DATA, 'utf8')) as RawComp[];
+    expect(comps.some(c => c.city && c.country), '赛历快照中没有可检查的城市').toBe(true);
 
     const missing = new Map<string, { raw: string; country: string; id: string }>();
     for (const c of comps) {
@@ -60,8 +64,7 @@ describe.runIf(process.env.CHECK_CITY_TRANSLATION_COVERAGE === '1')('city-locali
       missing.size,
       missing.size === 0
         ? ''
-        : `以下 upcoming 比赛城市缺中文译名。重跑 scripts/gen-place-zh.mjs + merge-place-zh.mjs`
-          + `(必要时往 shared scripts 的 place-tail-zh.json 补译):\n${hint}`,
+        : `以下比赛城市缺中文译名，请在 packages/shared/src/city_localize.ts 按国家补充地名。\n${hint}`,
     ).toBe(0);
   });
 });
