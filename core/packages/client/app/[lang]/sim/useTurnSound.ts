@@ -17,7 +17,7 @@ export function useTurnSound(cube: SpeedPuzzle | null, tuning?: MaglevSettings, 
     factoryRef.current = factory;
     if (voice.current) {
       voice.current.tuning = tuning;
-      voice.current.factory = factory;
+      voice.current.retune(factory);
     }
   }, [tuning, factory]);
 

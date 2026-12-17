@@ -1,5 +1,5 @@
 import { Matrix4, Vector3, type Camera, type InstancedMesh, type Object3D } from 'three';
-import { gan16Surfaces as GES, weiLongVersion } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
+import { gan16Surfaces as GES, suspensionSurfaces, weiLongVersion, workshop } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import type { FactoryChoice } from '../../factorySelection';
 import { blue, drawScope, red } from './scope';
 
@@ -15,8 +15,21 @@ type Pole = {
   screen: Vector3;
 };
 
+export function designCircuit(circuit: Circuit) {
+  switch (circuit) {
+    case 'shell': return 'side';
+    case 'corners': return 'corner';
+    case 'edges': return 'edge';
+  }
+}
+
 export function installed(choice: FactoryChoice, circuit: Circuit) {
   if (circuit === 'range') return true;
+  const d = choice.hardware.design;
+  if (d) {
+    const key = designCircuit(circuit);
+    return key ? workshop.installed(d, key) >= 2 : circuit === 'rings' && d.suspension === 'maglev';
+  }
   if (choice.hardware.id === '333-weilong-v11') {
     const v = weiLongVersion(choice.legacy?.version);
     return circuit === 'shell' || circuit === 'corners' && v.core > 0
@@ -28,6 +41,9 @@ export function installed(choice: FactoryChoice, circuit: Circuit) {
 }
 
 export function available(choices: FactoryChoice[]): Circuit[] {
+  if (choices.every(choice => choice.hardware.design)) {
+    return [...circuits.filter(c => choices.some(choice => installed(choice, c))), 'range'];
+  }
   const physical = choices.every(choice => installed(choice, 'shell'));
   if (!physical) return ['range'];
   const rods = choices.some(choice => choice.hardware.id === '333-gan16');
@@ -86,9 +102,33 @@ function weilong(circuit: Physical, part: string, id: number, x: number, y: numb
   return index(x) + 3 * index(y) + 9 * index(z);
 }
 
-export function magnetSites(root: Object3D, circuit: Physical, choice: FactoryChoice) {
-  const slot = choice.hardware.id === '333-weilong-v11' ? weilong : pocket;
+function suspension(circuit: Physical, part: string, id: number) {
+  if (circuit === 'rings' && part === 'center') {
+    if (id === suspensionSurfaces.lower) return 0;
+    if (id === suspensionSurfaces.upper) return -1;
+  }
+}
+
+type Sites = { fixed: Pole[]; moving: Pole[]; bank?: workshop.Bank };
+export function magnetSites(root: Object3D, circuit: Physical, choice: FactoryChoice): Sites {
   const fixed: Pole[] = [], moving: Pole[] = [];
+  const d = choice.hardware.design;
+  const key = designCircuit(circuit);
+  if (d && key) {
+    // The design draws one instance per physical magnet. Follow those very
+    // instances during a turn and never invent a pair for the last odd seat.
+    const mesh = root.getObjectByName(workshop.magnetMeshName) as InstancedMesh | undefined;
+    if (!mesh?.isInstancedMesh) return { fixed, moving };
+    const start = workshop.firstSocket(d, key);
+    const count = workshop.installed(d, key);
+    for (let i = 0; i < count - count % 2; i++) {
+      (i % 2 ? moving : fixed).push({
+        mesh, instance: start + i, local: new Vector3(0, 0, .24), world: new Vector3(), screen: new Vector3(),
+      });
+    }
+    return { fixed, moving, bank: d[key] };
+  }
+  const slot = d ? suspension : choice.hardware.id === '333-weilong-v11' ? weilong : pocket;
   root.traverse(mesh => {
     if (!isBatch(mesh)) return;
     const part = mesh.name.slice('SpeedCube/'.length);
@@ -130,8 +170,10 @@ export function drawField(ctx: CanvasRenderingContext2D, camera: Camera, width: 
                           specimenWidth: number, specimenHeight: number) {
   const { fixed, moving } = sites;
   if (!fixed.length || !moving.length) return;
-  const repels = isRepelling(circuit);
-  const second = repels ? red : blue;
+  const { bank } = sites;
+  const repels = bank ? workshop.repels(bank.poles) : isRepelling(circuit);
+  const first = bank?.poles[0] === 'S' ? blue : red;
+  const second = repels ? first : first === red ? blue : red;
   const unit = Math.max(.7, Math.min(specimenWidth, specimenHeight) / 250);
   viewAxis.copy(camera.position).normalize();
   // Project after WebGL updates the instance transforms. Slice turns carry
@@ -160,7 +202,8 @@ export function drawField(ctx: CanvasRenderingContext2D, camera: Camera, width: 
     const q = fixed.reduce((best, other) =>
       p.world.distanceToSquared(other.world) < p.world.distanceToSquared(best.world) ? other : best);
     const gap = p.world.distanceTo(q.world) / distanceScale[circuit];
-    const power = Math.min(1, (circuit === 'corners' ? .38 + .30 * strength : 1) / (1 + gap * gap));
+    const gain = bank ? bank.power / 100 : circuit === 'corners' ? .38 + .30 * strength : 1;
+    const power = Math.min(1, gain / (1 + gap * gap));
     const depth = (p.world.dot(viewAxis) + q.world.dot(viewAxis)) * .5;
     return { p, q, depth, gap, power };
   }).sort((a, b) => a.depth - b.depth);
@@ -172,15 +215,15 @@ export function drawField(ctx: CanvasRenderingContext2D, camera: Camera, width: 
     const a = q.screen, b = p.screen;
     ctx.globalAlpha = (.35 + .65 * power) * (depth < 0 ? .56 : 1);
     const color = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-    color.addColorStop(0, red);
+    color.addColorStop(0, first);
     color.addColorStop(1, second);
     ctx.strokeStyle = color;
     ctx.lineWidth = unit * (.85 + power * 1.3);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
-    ctx.stroke();
-    point(q, red, 2.8);
+    if (power) ctx.stroke();
+    point(q, first, 2.8);
     point(p, second, 2.8);
   }
 
@@ -209,10 +252,10 @@ export function drawField(ctx: CanvasRenderingContext2D, camera: Camera, width: 
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.globalAlpha = 1;
-  point(focus.q, red, 3.4);
+  point(focus.q, first, 3.4);
   point(focus.p, second, 3.4);
   ctx.translate(x, y);
   ctx.scale(scale, scale);
-  drawScope(ctx, Math.min(1, focus.gap * .5), focus.power, repels, circuit === 'rings');
+  drawScope(ctx, Math.min(1, focus.gap * .5), focus.power, repels, circuit === 'rings', first);
   ctx.restore();
 }

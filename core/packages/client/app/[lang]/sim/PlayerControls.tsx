@@ -1,4 +1,5 @@
 'use client';
+import HumanoitControls from './HumanoitControls';
 import { Tooltip } from '@/components/Tooltip';
 import { useCopy } from '@/hooks/useCopy';
 import { SimFormulaMatch, useSimFormulaMatch } from './SimFormulaMatch';
@@ -3660,13 +3661,16 @@ export default function PlayerControls({
               <Toggle label={t('指甲', 'Nails')} value={nailsVisible} disabled={skeletonVisible} onChange={(v) => onSettingsChange({ ...settings, showNails: v })} />
               {nailsVisible && <NailColorSelect color={settings.nailColor} t={t}
                 onChange={nailColor => onSettingsChange({ ...settings, nailColor })} />}
+              {puzzleKind === 3 && <Toggle label="Humanoit" value={settings.humanoit === true} onChange={v => onSettingsChange({ ...settings, humanoit: v })} />}
               {puzzleKind === 3 && <Toggle label={t('人物', 'Full body')} value={settings.fullBody === true} onChange={(v) => onSettingsChange({ ...settings, fullBody: v })} />}
               {caps.supports.handsSkeleton && <Toggle label={t('骨架', 'Skeleton overlay')} value={settings.handsSkeleton} onChange={(v) => onSettingsChange({ ...settings, handsSkeleton: v })} />}
             </>}
           </>}
         </div>
+        {caps.supports.hands && settings.hands && settings.humanoit && puzzleKind === 3 &&
+          <HumanoitControls world={world} fullBody={settings.fullBody} t={t} />}
         {caps.supports.hands && settings.hands && (
-          <HandModelStatus handLoad={handLoad} fullBody={puzzleKind === 3 && settings.fullBody === true}
+          <HandModelStatus handLoad={handLoad} fullBody={puzzleKind === 3 && (settings.fullBody || settings.humanoit)}
             onRetry={() => world?.hands?.retryLoad()} t={t} />
         )}
         {!isTwistyMode && kbVariant === 'alg' && onLibraryPick && <>

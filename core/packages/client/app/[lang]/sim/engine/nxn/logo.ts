@@ -22,6 +22,7 @@ export type CapMark = Placement & { src: string; tint?: number; patch?: number; 
 export function capMark(tuning?: Pick<MaglevSettings, 'model' | 'version'>,
                         factory?: Pick<FactoryHardware, 'id' | 'edition' | 'brand' | 'surface'>): CapMark | undefined {
   const brand = '/images/brands/';
+  if (factory?.id === '333-cuberoot') return { src: SITE_LOGO_SRC, width: .68 };
   if (factory && !factory.id.startsWith('333-')) return layerMark(factory.id, factory.edition) ?? shapeMark(factory.id, factory.edition);
   if (factory?.id === '333-tornado-v4-ai' && factory.edition === 'zephyr') return;
   if (factory?.id === '333-gan-i4' && factory.edition === 'minions') {

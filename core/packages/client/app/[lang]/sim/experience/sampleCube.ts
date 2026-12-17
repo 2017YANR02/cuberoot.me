@@ -100,7 +100,9 @@ export function createSampleCube(choice: FactoryChoice, invalidate: () => void, 
     }
     const mark = !plainCaps && capMark(legacy, hardware);
     const artwork = !plainCaps && hardware.surface?.artwork;
-    const outfit = hardware.id + '/' + hardware.edition + '/' + hardware.surface?.form;
+    // A/B scales by physical width after measuring. Refit resized designs
+    // even if they have the same finish, or that scale would be applied twice.
+    const outfit = hardware.id + '/' + hardware.edition + '/' + hardware.surface?.form + '/' + hardware.design?.size;
     const options = {
       factory: hardware, maglev: legacy, finish: 'stock' as const,
       decal: mark ? { ...mark, texture: texture(mark.src) } : undefined,

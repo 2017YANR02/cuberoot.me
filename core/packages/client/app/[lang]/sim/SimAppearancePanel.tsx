@@ -1,6 +1,7 @@
 'use client';
 
 import MaglevControls from './MaglevControls';
+import Workshop from './workshop/Workshop';
 import Showroom, { ShowroomActions, type View } from './experience/Showroom';
 import { hasKit } from '@/lib/wca-hardware/kits';
 import FactoryControls, { ModelPicker, PartialTurnHint } from './FactoryControls';
@@ -363,12 +364,14 @@ export default function SimAppearancePanel({
     onExperienceOpen?.();
     setExperience({ view, kit });
   };
-  const untunedOrder = caps.supports.holdPartialTurn && speedCube && !speedCube.maglev && !speedCube.stock
+  const design = speedCube?.factory?.design;
+  const untunedOrder = caps.supports.holdPartialTurn && speedCube && !speedCube.maglev && !speedCube.stock && !design
     && typeof puzzleKind === 'number' ? puzzleKind : undefined;
   const handsEnabled = caps.supports.hands && settings.hands === true;
   const skeletonVisible = caps.supports.handsSkeleton && settings.handsSkeleton === true;
   const nailsVisible = !skeletonVisible && settings.showNails !== false;
   const fullBody = puzzleKind === 3 && settings.fullBody;
+  const usePhoto = fullBody && !world?.hands?.studioCharacter;
   const roomsActive = caps.supports.roomCube && roomCubeActive(puzzleKind, settings.roomTheme) && caps.engineActive;
   // Rooms replace only the visible surface; keep the user's ordinary cube settings.
   if (roomsActive) Object.assign(caps.supports, {
@@ -442,7 +445,7 @@ export default function SimAppearancePanel({
   const [avatarPreview, setAvatarPreview] = useState(false);
   useEffect(() => {
     if (!world || !avatarPreview) return;
-    if (!settings.hands || !fullBody || !caps.supports.hands) {
+    if (!settings.hands || !usePhoto || !caps.supports.hands) {
       setAvatarPreview(false);
       resetWorldView(world, settings);
       return;
@@ -466,7 +469,7 @@ export default function SimAppearancePanel({
     frame = requestAnimationFrame(focus);
     window.addEventListener('resize', focus);
     return () => { cancelAnimationFrame(frame); window.removeEventListener('resize', focus); };
-  }, [avatarPreview, world, settings, fullBody, caps.supports.hands]);
+  }, [avatarPreview, world, settings, usePhoto, caps.supports.hands]);
   const [avatarError, setAvatarError] = useState('');
   const avatarVersion = useRef(0);
   const latestSettings = useRef({ settings, onSettingsChange });
@@ -583,13 +586,18 @@ export default function SimAppearancePanel({
           {caps.hasModelChoice && onRendererChange && (renderer !== 'speed' || speedCube) && (
             <details className="sim-ges" open>
               <MoreToggle as="summary">{t('魔方调校', 'Puzzle tuning')}</MoreToggle>
-              <ModelPicker puzzle={puzzleKind} active={open} stock={speedCube?.stock} finish={speedCube?.finish}
+              <ModelPicker puzzle={puzzleKind} active={open} stock={speedCube?.stock}
+                finish={design?.edition === 'original' ? undefined : design?.edition ?? speedCube?.finish}
                 choose={(model, edition, target) => {
                   onRendererChange('group', model, edition);
                   if (target && settings.autoUnbox && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                     launch('unbox', target);
                   } else setExperience(null);
                 }} />
+              {puzzleKind === 3 && !speedCube?.stock && <Workshop controls={speedCube} change={onRendererChange}
+                sound={settings.turnSound} onSound={enabled => set('turnSound', enabled)} plainCaps={plainCaps}
+                hold={settings.holdPartialTurn} setHold={enabled => set('holdPartialTurn', enabled)}
+                turns={settings.pointerTurns !== false} enableTurns={() => set('pointerTurns', true)} onOpen={onExperienceOpen}/>}
               {showroom && <ShowroomActions onOpen={launch} />}
               {showroom && experience?.kit === kitKey && experience &&
                 <Showroom key={kitKey} stock={showroom} initial={experience.view} onClose={() => setExperience(null)}
@@ -797,7 +805,7 @@ export default function SimAppearancePanel({
                     />
                   </label>
                 </ColorRow>)}
-                {fullBody && (
+                {usePhoto && (
                   <div className="sim-person-avatar">
                     <span>{t('人物头像', 'Character face')}</span>
                     {settings.bodyAvatar && <img src={settings.bodyAvatar} alt={t('当前人物头像', 'Current character face')} width={40} height={40} />}
@@ -831,7 +839,7 @@ export default function SimAppearancePanel({
           <details className="sim-puzzle-debug">
             <MoreToggle as="summary">{t('结构与调试', 'Structure & diagnostics')}</MoreToggle>
             <div className="sim-puzzle-debug-toggles">
-              {caps.supports.holdPartialTurn && !untunedOrder && !speedCube?.maglev && !speedCube?.stock &&
+              {caps.supports.holdPartialTurn && !untunedOrder && !design && !speedCube?.maglev && !speedCube?.stock &&
                 <Toggle label={t('半转停', 'Hold partial turn')} value={settings.holdPartialTurn} onChange={v => set('holdPartialTurn', v)} />}
               {caps.supports.structureColor && (<Toggle label={t('结构着色', 'Structure colors')} value={settings.debugStructureColor} onChange={(v) => set('debugStructureColor', v)} disabled={!caps.supports.structureColor} title={hint(caps.supports.structureColor)} />)}
               {/* SMPL-X 全身:藏拼图与手,只看原版 SMPL-X neutral T-pose 人体(手/臂比例上游真值)。

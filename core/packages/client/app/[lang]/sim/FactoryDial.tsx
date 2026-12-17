@@ -4,9 +4,11 @@ import { useId, useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent }
 import { factoryPlastics, hasMetaHousing, innerTravel, usesStarDial } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import { useT } from '@/hooks/useT';
 import { HuangLongBand, HuangLongKey, Ms3rBand, SolarSeat, StarBand, TgBand, TgKey, WaveBand, WaveKey, YjAxle, YjBand, resin } from './FactoryDialFaces';
+import { WorkshopBand, WorkshopBolt } from './workshop/Dial';
 import type { Dial, MaglevDials } from './maglevDials';
 
 const face = {
+  CubeRoot: ['#087c83', '#f1ac43', '#192533'],
   MoYu: ['#fe8930', '#7ce7c3', '#773710'],
   GAN: ['#d8d7ce', '#faefe3', '#453b34'],
   DaYan: ['#88d1d8', '#e5f5f6', '#24545c'],
@@ -26,8 +28,9 @@ const track = (e: PointerEvent<SVGSVGElement>) => {
 
 /** Only render numbered rings for documented detents. A continuously
  * variable screw and interchangeable springs have separate controls. */
-export default function FactoryDial({ dials, onStop }: {
+export default function FactoryDial({ dials, onStop, values }: {
   dials: MaglevDials;
+  values?: Record<Dial, number>;
   onStop: (patch: Partial<Record<Dial | 'screw', number>>) => void;
 }) {
   const t = useT();
@@ -139,7 +142,7 @@ export default function FactoryDial({ dials, onStop }: {
     const windowed = wingy && key === 'tension';
     return <g>
       <g ref={key === 'travel' ? travel : tension}>
-        {huang ? <HuangLongBand band={key} vt={hw?.edition === 'vt'} id={id}/>
+        {hw?.design ? <WorkshopBand band={key} step={step} id={id}/> : huang ? <HuangLongBand band={key} vt={hw?.edition === 'vt'} id={id}/>
           : wave ? <WaveBand band={key}/> : star ? <StarBand band={key} dark={hw?.edition === 'pioneer-black'} ivory={hw?.id === '333-tornado-v5'} smart={hw?.smart} ink="#201927" />
           : tg ? <TgBand id={id} band={key} anniversary={anniversary}/>
           : yj ? <YjBand band={key} tint={betaTint} aero={aero} meta={meta}/>
@@ -171,7 +174,7 @@ export default function FactoryDial({ dials, onStop }: {
       </>}
       {!gh && !huang && !ms && !star && !yj && !tg && (!wave || key === outer) && !windowed && (!coupled || key === outer) && <path d={'M-6 ' + (-depth - 8) + 'h12l-6 9Z'} fill={ink}/>}
       <circle tabIndex={0} role="slider" aria-label={label(key)} aria-valuemin={1} aria-valuemax={detents[key]}
-        aria-valuenow={dials.value(key)} fill="none" r={depth - 1} onKeyDown={e => keyDown(e, key)} />
+        aria-valuenow={values?.[key] ?? dials.value(key)} fill="none" r={depth - 1} onKeyDown={e => keyDown(e, key)} />
     </g>;
   };
   return <div className="sim-ges-grid">
@@ -217,9 +220,9 @@ export default function FactoryDial({ dials, onStop }: {
       {both && ring(outer === 'travel' ? 'tension' : 'travel')}
       {star && [0,180].map(angle => <path key={angle} transform={'rotate('+angle+')'}
         d="M-8-97V-86L0-82 8-86V-97" stroke="#fff" strokeWidth="1.5" fill="#544f4b"/>)}
-      {!star && !ms && !yj && !tg && !wave && !huang && <circle r={both ? 32 : yufeng ? 50 : 59} fill={ges || gh || yufeng ? b : 'url(#'+id+'rim)'} stroke={ink} strokeWidth="1.5" />}
+      {!hw?.design && !star && !ms && !yj && !tg && !wave && !huang && <circle r={both ? 32 : yufeng ? 50 : 59} fill={ges || gh || yufeng ? b : 'url(#'+id+'rim)'} stroke={ink} strokeWidth="1.5" />}
       <circle r="86" fill={'url(#'+id+'shade)'}/>
-      {ms || star ? null : huang ? <HuangLongKey/> : wave ? <WaveKey/> : tg ? <TgKey anniversary={anniversary}/> : yj ? <YjAxle id={id} tint={betaTint} aero={aero} meta={meta} screw={screw}/> : gh ? <>
+      {hw?.design ? <WorkshopBolt id={id}/> : ms || star ? null : huang ? <HuangLongKey/> : wave ? <WaveKey/> : tg ? <TgKey anniversary={anniversary}/> : yj ? <YjAxle id={id} tint={betaTint} aero={aero} meta={meta} screw={screw}/> : gh ? <>
         <circle r="23" fill="#f77c2f" stroke="#be491c"/>
         <circle r="21.4" fill="none" stroke="#ffcf87"/>
         <path d="M-7 0l3.5-6.06H3.5L7 0 3.5 6.06H-3.5Z" fill="#ba3f24" stroke="#de551d" strokeWidth="1.3" />
@@ -246,7 +249,8 @@ export default function FactoryDial({ dials, onStop }: {
       </g>
       </>}
     </svg>
-    <small>{solar ? t('逆时针转蓝环调高弹力，转中间的螺丝调轴距。', 'Turn the blue ring counterclockwise to increase compression. Turn the centre screw to adjust travel.')
+    <small>{hw?.design ? t('外圈调轴距，内圈调弹力。轻点进一档，也可双向拖动。', 'Outer ring for travel, inner ring for tension. Tap to advance or drag either way.')
+      : solar ? t('逆时针转蓝环调高弹力，转中间的螺丝调轴距。', 'Turn the blue ring counterclockwise to increase compression. Turn the centre screw to adjust travel.')
       : star ? t('逆时针调轴距，读圆孔。顺时针调弹力，读缺口。',
       'Turn counterclockwise for travel at the round window. Turn clockwise for tension at the notch.')
       : yj && screwRadius ? t('转外圈调弹力，转中央螺丝调轴距。', 'Turn the outer ring for compression and the center screw for travel.')

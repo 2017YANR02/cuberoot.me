@@ -143,7 +143,7 @@ export class MaglevDials {
   }
 
   get twoWay() {
-    return !!this.factory && (this.factory.brand === 'DaYan');
+    return !!this.factory && (this.factory.brand === 'DaYan' || !!this.factory.design);
   }
 
   // Continue the next drag from the selected screw depth, including

@@ -327,6 +327,12 @@ export default class Controller {
     return null;
   }
 
+  // Picking and the six drag planes use the standard three-pitch cube.
+  // Undo the workshop's uniform size change before testing either of them.
+  private get sizeScale() {
+    return this.world.puzzleKind === 3 ? this.world.cube.scale.x : 1;
+  }
+
   private updatePointerRay(point: THREE.Vector2): boolean {
     if (
       !Number.isFinite(point.x) ||
@@ -345,6 +351,7 @@ export default class Controller {
     this.matrix.copy(this.world.scene.matrix);
     this.matrix.invert();
     this.ray.applyMatrix4(this.matrix);
+    if (this.sizeScale !== 1) this.ray.origin.divideScalar(this.sizeScale);
     return true;
   }
 
@@ -623,11 +630,12 @@ export default class Controller {
           this.axis = "y";
         } else {
           const half = this.world.width / 2;
-          const lf = new THREE.Vector3(-(Cubelet.SIZE * 3) / 2, 0, (Cubelet.SIZE * 3) / 2);
+          const edge = Cubelet.SIZE * 1.5 * this.sizeScale;
+          const lf = new THREE.Vector3(-edge, 0, edge);
           lf.applyMatrix4(this.world.scene.matrix).project(this.world.camera);
           const lx = Math.round(lf.x * half + half);
 
-          const rf = new THREE.Vector3((Cubelet.SIZE * 3) / 2, 0, (Cubelet.SIZE * 3) / 2);
+          const rf = new THREE.Vector3(edge, 0, edge);
           rf.applyMatrix4(this.world.scene.matrix).project(this.world.camera);
           const rx = Math.round(rf.x * half + half);
           if (lf.z < rf.z) {

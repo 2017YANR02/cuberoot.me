@@ -46,11 +46,11 @@ function magnet(ctx: CanvasRenderingContext2D, side: number, gap: number, tint: 
   ctx.restore();
 }
 
-export function drawScope(ctx: CanvasRenderingContext2D, gapRatio: number, power: number, repel: boolean, ring: boolean) {
-  const other = repel ? red : blue;
+export function drawScope(ctx: CanvasRenderingContext2D, gapRatio: number, power: number, repel: boolean, ring: boolean, first = red) {
+  const other = repel ? first : first === red ? blue : red;
   const span = 32 + 26 * gapRatio;
   const ink = ctx.createLinearGradient(-span, 0, span, 0);
-  ink.addColorStop(0, red);
+  ink.addColorStop(0, first);
   ink.addColorStop(1, other);
 
   ctx.save();
@@ -58,10 +58,10 @@ export function drawScope(ctx: CanvasRenderingContext2D, gapRatio: number, power
   glow.addColorStop(0, repel ? '#ff426241' : '#5689ff3d');
   glow.addColorStop(1, '#ffffff00');
   ctx.fillStyle = glow;
-  ctx.globalAlpha = .25 + power * .75;
+  ctx.globalAlpha = power ? .25 + power * .75 : 0;
   ctx.fillRect(-80, -80, 160, 160);
   ctx.strokeStyle = ink;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; power > 0 && i < 4; i++) {
     ctx.globalAlpha = (.23 + .77 * power) * (1 - i * .18);
     ctx.lineWidth = .85 + power * 1.65;
     for (const v of [-1, 1]) {
@@ -83,8 +83,9 @@ export function drawScope(ctx: CanvasRenderingContext2D, gapRatio: number, power
 
   ctx.globalAlpha = 1;
   for (const side of [-1, 1]) {
-    const tint = side < 0 ? red : other;
+    const tint = side < 0 ? first : other;
     magnet(ctx, side, span, tint, ring);
+    if (!power) continue;
     ctx.strokeStyle = tint;
     ctx.lineWidth = 2.4 + 2.3 * power;
     const tail = side * (repel ? 4 : span - 13);

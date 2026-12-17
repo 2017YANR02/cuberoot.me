@@ -333,7 +333,7 @@ export class TurnSound {
   private lastHit = -Infinity;
   private lastTooth?: number;
   private force = 1;
-  private readonly factoryTone?: Timbre;
+  private factoryTone?: Timbre;
   private lastMotionTime = 0;
 
   constructor(private readonly ctx: BaseAudioContext, private readonly order: number, public tuning?: MaglevSettings,
@@ -344,6 +344,22 @@ export class TurnSound {
     const mechanism = factory?.brand === 'MoYu' ? 'weilong-v11'
       : factory?.brand === 'QiYi' || factory?.brand === 'X-Man Design' ? 'mfg-large' : undefined;
     this.dial = new DetentSound(this.output, tuning ? tuning.model : mechanism, tuning ? undefined : factory);
+  }
+
+  // A design can change hardware without switching models. Continuous
+  // parameters already affect gain and pitch in play(), so only invalidate
+  // the synthesized grains when the physical parts have changed.
+  retune(factory?: FactoryHardware) {
+    const oldLoad = this.factory?.alignment;
+    const before = this.factory?.design;
+    this.factory = factory;
+    const d = factory?.design;
+    if (!d) return;
+    if (!before || oldLoad !== factory.alignment || d.suspension !== before.suspension || d.hub !== before.hub ||
+        d.foot !== before.foot || d.skin !== before.skin) {
+      this.factoryTone = factoryTimbre(factory, this.order);
+    }
+    this.dial.retuneDesign(factory);
   }
 
   /** The travelling pin loads the same plate as the wheels. It has only
@@ -390,7 +406,8 @@ export class TurnSound {
     const quietRails = hw?.id === '333-gan17' && hw.edition === 'new-black';
     const balance = hit ? tone.impact * (1.04 - contactMs * .008)
       : tone.slide * slideGain * (fast ? 1 : .51) * (1 + (forces?.friction ?? 0) * 1.28);
-    const load = pin ? 1 : (.29 + .98 * this.speed * this.speed);
+    const landing = hw?.design && hit ? .68 + Math.min(.43, (hw.alignment ?? 0) / 88) : 1;
+    const load = pin ? 1 : (.29 + .98 * this.speed * this.speed) * landing;
     gain.gain.value = level * (pin ? 1 : this.force) * balance * load * (quietRails ? hit ? .82 : .62 : 1) * (hit ? random(.78, 1.08) * (1 + pull + loose * .07)
       : random(.47, .89) * (1 + loose * .24));
     src.connect(gain).connect(this.output);

@@ -851,8 +851,8 @@
   padding: 6px 9px;
   color: var(--foreground);
   background: none;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
+  border: 0;
+  border-radius: 999px;
   font: inherit;
   cursor: pointer;
 }
@@ -897,13 +897,12 @@
   cursor: wait;
 }
 .sim-picture-crop-actions .sim-picture-crop-apply {
-  color: var(--accent-foreground);
-  background: var(--accent);
-  border-color: var(--accent);
+  color: var(--primary-foreground);
+  background: var(--primary);
+  font-weight: 600;
 }
 .sim-picture-crop-actions .sim-picture-crop-apply:hover {
-  background: color-mix(in srgb, var(--accent) 88%, var(--foreground));
-  border-color: color-mix(in srgb, var(--accent) 88%, var(--foreground));
+  opacity: .84;
 }
 .sim-picture-notes {
   display: flex;

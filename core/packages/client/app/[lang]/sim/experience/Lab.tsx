@@ -7,18 +7,18 @@ import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle from '@/components/MoreToggle';
 import { Tooltip } from '@/components/Tooltip';
 import { useT } from '@/hooks/useT';
-import type { FactoryChoice, FactoryControls } from '../factorySelection';
+import type { FactoryChoice } from '../factorySelection';
 import Bench from './lab/Bench';
 import Setup, { EditionPicker, SampleName } from './lab/Setup';
 import TraceChart from './lab/TraceChart';
-import { available, installed, type Circuit } from './lab/field';
-import { comparison, fresh, optionsFor, tune, type Tuning } from './lab/choices';
+import { available, designCircuit, installed, type Circuit } from './lab/field';
+import { comparison, fresh, optionsFor, tune, type LabSource, type Tuning } from './lab/choices';
 import { degrees, frameMs, limits, pitch, preset, rad, rebound, trial, type Pair, type Trial } from './lab/protocol';
 import { gearTrain, isCut, tracks, type Mode, type Stroke } from './lab/tracks';
 import { usePlayback } from './lab/usePlayback';
 import styles from './lab/Lab.module.css';
 
-type Props = { stock: FactoryControls; sound: boolean; onApply?: (choice: FactoryChoice) => void };
+type Props = { stock: LabSource; sound: boolean; onApply?: (choice: FactoryChoice) => void };
 const names = ['A', 'B'] as const;
 
 const Result = memo(function Result({ sample, mode, field, name, seek }: {
@@ -26,6 +26,9 @@ const Result = memo(function Result({ sample, mode, field, name, seek }: {
 }) {
   const t = useT();
   const { contact, target, response } = sample;
+  const design = sample.choice.hardware.design;
+  const key = field && designCircuit(field);
+  const bank = design && field && key && installed(sample.choice, field) ? design[key] : undefined;
   const { peak, frame, arrival } = rebound(sample);
   const peakHint = t('查看回弹峰值', 'Show peak overshoot');
   const overshoot = t('回弹 ', 'Overshoot ') + degrees(peak);
@@ -40,20 +43,25 @@ const Result = memo(function Result({ sample, mode, field, name, seek }: {
     {contact ? <span>{t('极限 ', 'Limit ')}{degrees(contact.limit)}</span>
       : train || mode === 'spin' || mode === 'rebound' ? <span>{t('稳定 ', 'Settled ')}{Math.round(sample.time)} ms</span>
         : <span>{response.rangeDegrees > 0 ? t('回正 ±', 'Pull ±') + degrees(response.rangeDegrees * rad)
+          : sample.choice.hardware.design ? t('无磁力回正', 'No magnetic pull')
           : t('该层无磁', 'Non-magnetic layer')}</span>}
     {target != null && !train && mode !== 'spin' && (peak / rad >= .05 ? <Tooltip content={peakHint}>
       {tip => <button data-hardware-control {...tip} className={styles.peak} type="button" onClick={() => seek(frame)}
         aria-label={name + ' ' + peakHint + ' ' + degrees(peak)}>{overshoot}</button>}
     </Tooltip> : <span>{overshoot}</span>)}
-    {field && !installed(sample.choice, field) && <span>{field === 'edges'
+    {bank && <span>{bank.poles} {bank.power}%</span>}
+    {field && !design && !installed(sample.choice, field) && <span>{field === 'edges'
       ? t('未安装棱脚斥磁', 'No repelling edge magnets') : t('无独立中层磁铁', 'No middle track')}</span>}
   </div>;
 });
 
 export default function Lab({ stock, sound, onApply }: Props) {
   const t = useT();
-  const options = useMemo(() => optionsFor(stock), [stock]);
-  const [choices, setChoices] = useState(() => comparison(stock.selected, options));
+  const samples = 'samples' in stock ? stock.samples : undefined;
+  const options = useMemo(() => 'samples' in stock ? [] : optionsFor(stock), [stock]);
+  const initial = (): Pair<FactoryChoice> => samples ? [stock.selected, samples[1] ?? stock.selected]
+    : comparison(stock.selected, options);
+  const [choices, setChoices] = useState(initial);
   const event = choices[0].product.event;
   const { modes, layers, paths } = tracks(event);
   const circuits = available(choices);
@@ -76,7 +84,8 @@ export default function Lab({ stock, sound, onApply }: Props) {
   };
   const circuitLabel = {
     shell: t('角棱定位', 'Corner to edge'), middle: t('中层定位', 'Middle track'),
-    corners: t('角轴吸引', 'Corner to core'), edges: t('棱轴排斥', 'Edge to core'),
+    corners: samples ? t('角轴', 'Corner to core') : t('角轴吸引', 'Corner to core'),
+    edges: samples ? t('棱轴', 'Edge to core') : t('棱轴排斥', 'Edge to core'),
     range: t('归位区间', 'Capture window'), rings: t('悬浮磁环', 'MagLev rings'),
   };
   const amountLabel = mode === 'gears' ? t('拨轮', 'Wheel') : spin ? t('初速度', 'Speed') : cut ? path.split(' ')[0] + t(' 偏角', ' offset')
@@ -144,19 +153,23 @@ export default function Lab({ stock, sound, onApply }: Props) {
       <div className={styles.pair}>
         {trials.map((sample, i) => <div key={i} className={styles.legend}>
           <SampleName name={names[i]}/>
-          <EditionPicker name={names[i]} choice={sample.choice} options={options} choose={item => choose(i, fresh(item))}/>
+          {samples ? <select data-hardware-control className={styles.designChoice} aria-label={names[i] + ' ' + t('设计方案', 'design')}
+            value={sample.choice.edition.id} onChange={e => choose(i, samples.find(s => s.edition.id === e.target.value)!)}>
+            {samples.map(({ edition }) => <option key={edition.id} value={edition.id}>{t(...edition.name)}</option>)}
+          </select> : <EditionPicker name={names[i]} choice={sample.choice} options={options} choose={item => choose(i, fresh(item))}/>}
           <span>{sample.layer} {degrees(sample.at(clock.ms))}</span>
         </div>)}
       </div>
       <Bench gears={event === 'clock' && gears} plainCaps={stock.plainCaps} trials={trials} field={activeField} stroke={stroke} change={change} clock={clock} />
       <div className={styles.pair}>
         {trials.map((sample, i) => <Result key={i} name={names[i]} sample={sample} mode={mode}
-          field={activeField ? undefined : field} seek={clock.seek}/>)}
+          field={activeField && !samples ? undefined : field} seek={clock.seek}/>)}
       </div>
       {activeField === 'range' ? <div className={styles.fieldInfo}>
         <span>{t('蓝色扇区表示模拟磁吸范围，红针指向当前角度。表心显示偏角和回正范围。', 'Blue sectors show simulated capture zones. The red hand marks the current angle. The center reads offset and range.')}</span>
       </div> : activeField && <div className={styles.fieldInfo}>
-        <strong>{field === 'edges' || field === 'rings' ? t('同色相斥', 'Like poles repel') : t('异色相吸', 'Unlike poles attract')}</strong>
+        <strong>{samples && field !== 'rings' ? t('红色为 N 极，蓝色为 S 极', 'Red N, blue S')
+          : field === 'edges' || field === 'rings' ? t('同色相斥', 'Like poles repel') : t('异色相吸', 'Unlike poles attract')}</strong>
         <span>{t('圈内磁铁放大示意。箭头表示方向，线越粗表示作用越强。', 'The inset magnifies the circled pair. Arrows show direction. Thicker lines indicate stronger interaction.')}</span>
       </div>}
     </div>
@@ -207,7 +220,9 @@ export default function Lab({ stock, sound, onApply }: Props) {
         {paths.length > 0 && <p>{t('容错测试将第一层固定在目标前或后，把下一层推向 65° 再松手。曲线显示后一层的驱动角，卡住时只有前一层轻微移动。',
           'For cuts, the first layer starts short of or past its seat. We drive the next layer toward 65° and release. The graph shows its drive angle. When blocked, only the first layer yields.')}</p>}
         {modes.includes('spin') && <p>{t('空转先估算减速，再用转动引擎计算落位。', 'Free spin uses estimated drag before the turn engine seats the layer.')}</p>}
-        {circuits.length > 1 && <p>{t('磁路按模型内磁铁的位置绘制，颜色只区分同极和异极。', 'Magnetic diagrams follow the model inserts. Colors distinguish like and unlike poles only.')}</p>}
+        {circuits.length > 1 && <p>{samples
+          ? t('磁路跟随磁铁位置。定位磁铁的红色端为 N 极，蓝色端为 S 极。箭头表示相吸或相斥。', 'The diagram tracks the magnets. Red marks north and blue marks south on alignment magnets. Arrows show attraction or repulsion.')
+          : t('磁路按模型内磁铁的位置绘制，颜色只区分同极和异极。', 'Magnetic diagrams follow the model inserts. Colors distinguish like and unlike poles only.')}</p>}
         {event === 'clock' && <p>{t('联动测试在正面拨轮，背面对应角盘反向等量转动。', 'A front wheel also drives the matching back corner dials in reverse.')}</p>}
       </details>
       <button data-hardware-control type="button" className={styles.reset} onClick={() => {
@@ -216,7 +231,7 @@ export default function Lab({ stock, sound, onApply }: Props) {
       }}>{t('复制 A 到 B', 'Copy A to B')}</button>
       <button data-hardware-control type="button" className={styles.reset} onClick={() => {
         clock.seek(0);
-        const pair = comparison(stock.selected, options);
+        const pair = initial();
         setGears(false);
         setChoices(pair);
         setStroke(preset(pair, stroke));

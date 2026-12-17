@@ -46,6 +46,7 @@
 .legend select[data-hardware-control], .legend small { width: 100%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .legend small { text-align: center; color: var(--muted-foreground); }
 .legend strong { grid-column: 1; }
+.legend .designChoice { grid-column: 2 / 4; }
 .legend span { grid-column: 4; }
 .screw { grid-column: 1 / -1; max-width: 100%; width: 100%; }
 .screw input[data-hardware-control] { flex: 1; min-width: 46px; width: 46px; accent-color: var(--accent); cursor: pointer; }

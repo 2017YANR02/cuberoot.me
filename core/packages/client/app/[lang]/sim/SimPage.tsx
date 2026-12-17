@@ -49,7 +49,7 @@ import { useFactorySelection, resetFactory } from './factorySelection';
 import { captureSetup, setupQuery } from './experience/config';
 import { hasKit } from '@/lib/wca-hardware/kits';
 import { asSize, historyHref, puzzleForSize, requiresPlainCaps, sizeForPuzzle, specialEvents, type Discipline } from '@/lib/wca-hardware/events';
-import { setSpeedCube, previewMaglevDials, inspectableParts, inspectionParts, factoryPose, WEILONG_LIGHTS, type WeiLongLight, MAGLEV_DEFAULT, tuningProfile, type SpeedPuzzle } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
+import { workshop, setSpeedCube, previewMaglevDials, inspectableParts, inspectionParts, factoryPose, WEILONG_LIGHTS, type WeiLongLight, MAGLEV_DEFAULT, tuningProfile, type SpeedPuzzle } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import { RoomCube } from './room-cube';
 import { lightRoomCube } from './room-lighting';
 import { ROOM_THEMES, normalizeRoomTheme, roomCubeActive } from './room-themes';
@@ -310,6 +310,7 @@ const SIM_QUERY_PARSERS = {
   renderer: parseAsStringEnum([...SIM_RENDERERS]).withDefault('group'),
   // Exact IDs are validated against the active puzzle's own catalog.
   hardware: parseAsString,
+  design: parseAsString,
   edition: parseAsString,
   film: parseAsStringEnum(['1', 'theme'] as const),
   capMagnet: parseAsInteger,
@@ -471,10 +472,25 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     : !query.hardware ? query.finish : null;
   const stockActive = speedActive && !customFinish && !!sizeForPuzzle(puzzleParam);
   const { choice, lines } = useFactorySelection(stockActive, puzzleParam, query);
-  const factory = choice?.hardware;
+  // Never apply workshop data to a real product, another order, or a different renderer.
+  const custom = useMemo(() => {
+    if (puzzleParam !== 3 || !speedActive || query.hardware !== 'cuberoot' || !query.design) return;
+    const d = query.design === '1' ? workshop.createDesign(query.edition === 'matte' || query.edition === 'uv'
+      ? query.edition : 'original') : workshop.decodeDesign(query.design, query.edition);
+    return d && workshop.designHardware(d);
+  }, [puzzleParam, speedActive, query.hardware, query.design, query.edition]);
+  // Keep the draft for this page only. A stock link cannot load it, and
+  // named saves are the only designs written to persistent storage.
+  const draftDesign = useRef<workshop.Design | undefined>(undefined);
+  useEffect(() => {
+    if (custom?.design) draftDesign.current = custom.design;
+  }, [custom]);
+  const [magnetView, setMagnetView] = useState<workshop.Circuit>();
+  const factory = choice?.hardware ?? custom;
   const legacy = choice?.legacy;
   const speedCube = useMemo<SpeedCubeView | null>(() => speedActive && (!stockActive || factory) ? {
     finish: factory ? 'stock' : customFinish ?? 'uv',
+    magnetView: factory?.design && !query.part ? magnetView : undefined,
     spread: Math.max(0, Math.min(100, query.spread ?? 0)),
     factory,
     bare: !!factory && query.bare === '1',
@@ -485,7 +501,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       light: legacy?.version === 'ai-guided' ? query.light ?? 'guide' : undefined,
       uncap: !!factory && query.uncap === '1',
     }),
-  } : null, [speedActive, stockActive, puzzleParam, factory, legacy, query.light, customFinish, query.spread, query.uncap, query.bare, query.part]);
+  } : null, [speedActive, stockActive, puzzleParam, factory, magnetView, legacy, query.light, customFinish, query.spread, query.uncap, query.bare, query.part]);
   const setCubeLight = useCallback((light: WeiLongLight) => {
     void setQuery({ light: light === 'guide' ? null : light });
   }, [setQuery]);
@@ -1733,21 +1749,45 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
 
   // The speedcube reuses the active World and playback. Only a change of the
   // twisty path above needs to create or release the WebGL scene.
-  const handleRendererChange = useCallback<SimRendererChange>((engine, model, edition) => {
+  const handleRendererChange = useCallback<SimRendererChange>((engine, model, edition, next) => {
+    if (engine === 'group' && model === 'cuberoot' && puzzleParam === 3) {
+      // A select, a dial and a slider can all move before the URL has
+      // flushed. Patch the latest draft without rewriting the edition.
+      const draft = draftDesign.current ?? custom?.design;
+      if (typeof next === 'function') {
+        if (!draft || !custom) return;
+        const updated = draftDesign.current = next(draft);
+        void setQuery({ design: workshop.encodeDesign(updated), ...(draft.skin !== updated.skin && { bare: null }) });
+        return;
+      }
+      const design = next === 'resume' ? draft ?? workshop.createDesign()
+        : next === undefined && custom ? draft : next;
+      if (design) {
+        const variant = edition === 'matte' || edition === 'uv' || edition === 'original' ? edition : design.edition;
+        draftDesign.current = { ...design, edition: variant };
+        void setQuery({
+          ...resetFactory,
+          hardware: 'cuberoot', renderer: 'speed', edition: variant, design: workshop.encodeDesign(design),
+          film: null, finish: null,
+          ...(!custom || custom.design?.skin !== design.skin ? { bare: null } : {}),
+        });
+        return;
+      }
+    }
     const stock = !!model && model !== 'cuberoot';
     const physical = stock || (model === 'cuberoot' && (edition === 'uv' || edition === 'matte'));
-    // Commit the model and edition together. Only real models have parts,
-    // tuning stops and sticker kits. Keep cutaways for factory comparisons.
+    // Keep cutaways for factory comparisons. Never carry virtual parameters into a product.
     void setQuery({
       ...resetFactory,
       renderer: engine === 'cubing' ? 'cubing' : physical ? 'speed' : null,
-      hardware: physical ? model : null,
+      hardware: physical ? model : null, design: null,
       edition: physical ? edition ?? null : null,
       finish: null, film: null, bare: null,
       ...(!stock && { uncap: null, part: null }),
       ...(!physical && { spread: null }),
+      ...(custom && { uncap: null, part: null, spread: null }),
     });
-  }, [setQuery]);
+  }, [setQuery, puzzleParam, custom]);
 
   // Controls read the URL puzzle directly. Always sync engine puzzles, even when
   // a newly created World already has the requested default cube: applyPuzzle
@@ -2700,7 +2740,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       if (event) destination.searchParams.set('event', event);
       if ((speedActive || event) && supportsSpeedCube(puzzle)) {
         destination.searchParams.set('renderer', 'speed');
-        if (speedActive && customFinish) {
+        if (speedActive && customFinish && custom?.design?.edition !== 'original') {
           destination.searchParams.set('hardware', 'cuberoot');
           destination.searchParams.set('edition', customFinish);
         }
@@ -2998,6 +3038,10 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
                 },
               },
               onSpreadChange: spread => { void setQuery({ spread }); },
+              onMagnetView: custom ? setMagnetView : undefined,
+              onInspectDesign: custom ? (uncap, reassemble) => {
+                void setQuery({ uncap: uncap ? '1' : null, ...(reassemble && { spread: null, part: null, bare: null }) });
+              } : undefined,
               onPartChange: part => { void setQuery({ part: part ?? null, bare: null }); },
               onBareChange: bare => { void setQuery({ bare: bare ? '1' : null }); },
               onMaglevChange: (settings, uncap, spread) => {

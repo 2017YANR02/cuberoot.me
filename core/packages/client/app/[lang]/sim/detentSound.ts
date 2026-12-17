@@ -63,7 +63,7 @@ function clickBuffer(ctx: BaseAudioContext, key: Detent, model?: HardwareModel, 
   const scale = factory
     ? Math.min(1.23, Math.max(.89, Math.pow((factory.mm ?? 56) / 56, .36)
       * Math.pow((factory.grams ?? 74) / 74, .12))) : 1;
-  const tone = frequency / scale;
+  const tone = frequency / scale * (factory?.design ? key === 'travel' ? .86 : 1.055 : 1);
   const body = resonance * scale * (factory?.smart ? .86 : 1);
   const latch = key === 'magnet' || key === 'edgeMagnet';
   const mfg = model === 'mfg-large' || model === 'mfg-compact';
@@ -150,7 +150,12 @@ export class DetentSound {
   private next = 0;
 
   constructor(private readonly bus: GainNode, private readonly model?: HardwareModel,
-              private readonly factory?: FactoryHardware) {}
+              private factory?: FactoryHardware) {}
+
+  retuneDesign(factory: FactoryHardware) {
+    if (factory.mm !== this.factory?.mm || factory.grams !== this.factory?.grams) this.banks.clear();
+    this.factory = factory;
+  }
 
   play(key: Detent, steps: number) {
     const ctx = this.bus.context;

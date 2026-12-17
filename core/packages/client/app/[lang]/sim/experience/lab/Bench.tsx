@@ -91,7 +91,8 @@ export default function Bench({ trials, field, plainCaps, gears, stroke, change,
       <div className={styles.stage} data-field={field} ref={host} aria-hidden />
       {field && !unsupported && <div className={styles.scopeNotes}>
         {trials.map(({ choice }, i) => <div key={i}>{!installed(choice, field) && <span>
-          {field === 'edges' ? t('未安装棱脚斥磁', 'No repelling edge magnets')
+          {choice.hardware.design && field !== 'rings' ? t('这组没有成对的磁铁', 'No pairs fitted here')
+            : field === 'edges' ? t('未安装棱脚斥磁', 'No repelling edge magnets')
             : field === 'corners' ? t('无角轴磁铁', 'No corner-to-core magnets')
             : field === 'rings' ? t('弹簧版无悬浮磁环', 'Spring version, no rings')
             : t('无独立中层磁铁', 'No middle track')}

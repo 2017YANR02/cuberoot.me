@@ -9,7 +9,7 @@
  * reduce) for corner-turn puzzles; together they keep the shared sim files free of
  * per-puzzle wiring.
  */
-import type { MaglevSettings, SpeedCubeOptions } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
+import type { MaglevSettings, SpeedCubeOptions, workshop } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import type { MaglevDials } from './maglevDials';
 import type { SimPuzzle } from './PlayerControls';
 import { supportsSpeedCube } from './engine/define';
@@ -24,6 +24,7 @@ export interface SpeedCubeView {
   spread: number;
   maglev?: MaglevSettings;
   factory?: SpeedCubeOptions['factory'];
+  magnetView?: SpeedCubeOptions['magnetView'];
   light?: SpeedCubeOptions['light'];
   uncap?: boolean;
   bare?: boolean;
@@ -33,6 +34,8 @@ export interface SpeedCubeControls extends SpeedCubeView {
   dials?: MaglevDials;
   stock?: import('./factorySelection').FactoryControls;
   onLightChange?: (light: NonNullable<SpeedCubeOptions['light']>) => void;
+  onMagnetView?: (circuit?: workshop.Circuit) => void;
+  onInspectDesign?: (uncap: boolean, reassemble?: boolean) => void;
   onPartChange?: (part: SpeedCubeOptions['part']) => void;
   onBareChange?: (bare: boolean) => void;
   onMaglevChange?: (settings: MaglevSettings, uncap?: boolean, spread?: number) => void;
@@ -40,7 +43,10 @@ export interface SpeedCubeControls extends SpeedCubeView {
 }
 
 /** Models and their editions are available inside cuberoot.js. */
-export type SimRendererChange = (engine: 'group' | 'cubing', model?: string, edition?: string) => void;
+export type UpdateDesign = (current: workshop.Design) => workshop.Design;
+export type SimRendererChange = (
+  engine: 'group' | 'cubing', model?: string, edition?: string, design?: workshop.Design | UpdateDesign | 'resume' | null,
+) => void;
 
 /** Which element a puzzle turns — sets the debug "carve" toggle's label/semantics. */
 export type CarveElement = 'corner' | 'face' | 'edge';

@@ -10,6 +10,8 @@ export { previewCornerCut } from './cornerCut';
 import { FACE, SIZE, supportsSpeedOrder, type SpeedOrder } from '../define';
 import { SpeedAssemblyGroup } from '../speedAssembly';
 import { factoryResponse, hasSpareFeet, increasingTravel, tipResponse, turnResponse, type FactoryHardware, type TurnResponse } from '../turnFeel';
+export * as workshop from '../workshop';
+export { suspensionSurfaces } from './workshopMold';
 export { factoryPlastics, factoryScaleColors } from './factoryThreeMaterials';
 export { innerTravel, usesStarDial } from './factoryThreeCenter';
 export { factoryDegrees, fourDiscSeat, hasMetaHousing, hasSpareFeet, increasingTravel, factoryForces, factoryResponse, tipResponse, type FactorySurface, type FactoryHardware, type TurnResponse } from '../turnFeel';
@@ -32,6 +34,9 @@ import {
 } from './speedCubeGeometry';
 import { yjHousing } from './factoryThreeYJ';
 import { factoryThree, factoryPorts } from './factoryThree';
+import { sameMold, type Circuit } from '../workshop';
+import { hubSurface, workshopMold, workshopPaint } from './workshopMold';
+import { WorkshopMagnets } from './workshopMagnets';
 import { chargingPorts, hardwareFor } from './speedHardware';
 import type { HardwareMold } from './hardwareMold';
 import { moyuTravel } from './moyuCam';
@@ -70,6 +75,8 @@ export interface SpeedCubeOptions {
   spread: number;
   maglev?: MaglevSettings;
   factory?: FactoryHardware;
+  /** Transient view of a single bank of magnets in the CubeRoot workshop. */
+  magnetView?: Circuit;
   /** One face of the included transparent sticker sheet. Owned by the caller. */
   print?: Texture;
   /** Print directly on the moving part. NxN indices start at the back left of U. */
@@ -194,6 +201,8 @@ class SpeedCube extends Group {
   private readonly printSlots = new Map<number, { id: number; width: number }>();
   private readonly hardware?: HardwareMold;
   private readonly guide?: WeiLongGuide;
+  private readonly magnets?: WorkshopMagnets;
+  private readonly originalScale?: Vector3;
   private magnetPosition?: number;
   private edgePosition?: number;
   private capPosition?: number;
@@ -227,7 +236,9 @@ class SpeedCube extends Group {
     this.filmHeight = stickerHeight(order, appearance);
     if (skin?.colors && !(skin.stickerKit && skin.form === 'sticker')) this.stockColors = facePigments(skin.colors);
     else if (skin?.mirrored) this.stockColors = mirroredAbs;
-    const hardware = this.hardware = factory && order === 3 ? factoryThree(factory)
+    const design = order === 3 ? factory?.design : undefined;
+    const hardware = this.hardware = design ? workshopMold(design)
+      : factory && order === 3 ? factoryThree(factory)
       : factory && order <= 7 ? layerHardware(factory) : hardwareFor(model, spring, version, appearance?.edition);
     const ports = factory && order === 3 ? factoryPorts(factory) : chargingPorts(model, version);
     const aolong = order === 3 && (!!hardware?.moyu || factory?.brand === 'MoYu'
@@ -244,6 +255,14 @@ class SpeedCube extends Group {
     if (order > 4) this.nearby = new BodyTexture(surface.length);
     if (hardware?.guided) this.guide = new WeiLongGuide();
     this.material = speedMaterial(this.neighbors, order, this.nearby, aolong, hardware, model, this.guide, dimensions);
+    if (design) {
+      this.originalScale = cube.scale.clone();
+      cube.scale.multiplyScalar(design.size / 56);
+      cube.updateMatrix();
+      this.material.defines.WORKSHOP_HUB = hubSurface.toFixed(1);
+      this.material.uniforms.hubTransmission = { value: design.transparency / 100 };
+      this.material.uniforms.revealMagnets = { value: false };
+    }
     const tenYears = appearance?.id === '222-gan251-m' && !!skin?.faceClear;
     const blackTracks = appearance?.id === '333-gan17' && appearance.edition === 'new-black';
     const doublePrint = tenYears || blackTracks;
@@ -412,6 +431,10 @@ class SpeedCube extends Group {
       const inspection = inspectionKind(order, kind, key, p.x, p.y);
       return { kind, mesh, bindings, colors, adjust, layerAdjust, inspection };
     });
+    if (design) {
+      this.magnets = new WorkshopMagnets(this.batches);
+      this.add(this.magnets.mesh);
+    }
     const r = cube.instancedRenderer;
     r.turnOutline = dimensions;
     const { flags, color } = r.getStickerOutline();
@@ -445,6 +468,12 @@ class SpeedCube extends Group {
   configure(options: SpeedCubeOptions) {
     this.spread = Math.max(0, Math.min(1, options.spread || 0));
     configureSurface(this.material, options);
+    if (options.factory?.design && this.magnets) {
+      workshopPaint(this.material, options.factory.design);
+      this.magnets.configure(options.factory.design, options.magnetView);
+      this.material.uniforms.revealMagnets.value = !!options.magnetView;
+      this.material.transparent = !!options.magnetView;
+    }
     if (this.material.uniforms.stampPlacement) {
       const { decal } = options;
       const n = this.order, mid = Math.floor((n - 1) / 2);
@@ -820,6 +849,7 @@ class SpeedCube extends Group {
         moved = true;
       }
     }
+    this.magnets?.update(moved);
     this.guide?.update(this.cube, this.corePose, !!this.part, moved || recolor);
     if (moved) this.nearby?.refresh(this.neighbors);
     this.colorVersion = colorVersion;
@@ -836,6 +866,11 @@ class SpeedCube extends Group {
     r.turnResponse = r.innerTurnResponse = undefined;
     if (this.order === 3) {
       r.centerCapOffset = undefined;
+    }
+    this.magnets?.dispose();
+    if (this.originalScale) {
+      this.cube.scale.copy(this.originalScale);
+      this.cube.updateMatrix();
     }
     this.guide?.dispose();
     this.nearby?.dispose();
@@ -978,6 +1013,7 @@ export function setSpeedCube(cube: SpeedPuzzle, options: SpeedCubeOptions | null
   const factory = options.maglev && !standard && !linked ? undefined : options.factory;
   const current = installedHardware.get(cube);
   const replace = current?.id !== options.factory?.id || current?.edition !== options.factory?.edition
+    || !sameMold(current?.design, options.factory?.design)
     || current?.surface?.form !== options.factory?.surface?.form
     || current?.surface?.artwork !== options.factory?.surface?.artwork;
   if (model && (replace || (model instanceof SpeedCube &&

@@ -1,3 +1,4 @@
+import { workshop } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import { hasKit, GAN16 } from '@/lib/wca-hardware/kits';
 import { resetFactory, type FactoryChoice, type FactoryControls, type StopKey } from '../../factorySelection';
 import { captureSetup, setupChoice } from '../config';
@@ -5,6 +6,14 @@ import type { Pair } from './protocol';
 import { response } from './tracks';
 
 export type Tuning = Partial<Record<StopKey, number> & { repulsion: boolean; spring: boolean }>;
+/** A private, in-memory comparison list. Never added to the factory catalog or shelf. */
+export type LabSource = FactoryControls | {
+  selected: FactoryChoice;
+  samples: FactoryChoice[];
+  plainCaps?: boolean;
+  discipline?: undefined;
+  applySetup: (choice: FactoryChoice) => void;
+};
 export type Retail = Pick<FactoryChoice, 'product' | 'edition'>;
 export const keyOf = ({ product, edition }: Retail) => product.id + '/' + edition.id;
 
@@ -20,6 +29,11 @@ export function fresh({ product, edition }: Retail) {
 }
 
 export function tune(base: FactoryChoice, patch: Tuning) {
+  if (base.hardware.design) {
+    const d = base.hardware.design;
+    return { ...base, hardware: workshop.designHardware({ ...d,
+      travel: patch.travel ?? d.travel, tension: patch.tension ?? d.tension }) };
+  }
   const setup = captureSetup(base);
   const { repulsion, spring, ...stops } = patch;
   return setupChoice(base.product, { ...setup, ...stops,

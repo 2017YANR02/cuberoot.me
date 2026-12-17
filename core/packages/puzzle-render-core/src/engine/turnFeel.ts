@@ -1,4 +1,5 @@
 import { SIM_TICKS_PER_SECOND } from '../support/sim-timing';
+import { designPhysics, type Design } from './workshop';
 
 export interface FactorySurface {
   /** True adhesive film, fitted faceplates, interlocking coloured shells,
@@ -41,6 +42,8 @@ export interface FactorySurface {
 
 /** Only physical attributes cross into the renderer. No catalog, language, URL or source data. */
 export interface FactoryHardware {
+  /** Only supplied by the virtual CubeRoot 3x3. No factory entry can be overridden. */
+  design?: Design;
   id: string;
   edition: string;
   brand: string;
@@ -74,6 +77,8 @@ export type TurnForces = {
   friction: number;
   /** Extra effort to unseat an indexed layer, separate from its free return angle. */
   breakaway?: number;
+  rebound?: number;
+  repel?: number;
 };
 type Limits = { forward: number; reverse: number };
 const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
@@ -86,7 +91,7 @@ const adjust = (value: number, stops?: number) =>
   stops && stops > 1 ? (value - Math.ceil(stops / 2)) / (stops - 1) : 0;
 
 export function increasingTravel(hw: FactoryHardware) {
-  return hw.brand === 'GAN' || hw.brand === 'DaYan';
+  return !!hw.design || hw.brand === 'GAN' || hw.brand === 'DaYan';
 }
 
 /** Signed degrees per step as viewed from outside the cap. Counts are from
@@ -99,6 +104,7 @@ export function factoryDegrees(hw: FactoryHardware) {
     travel: pitch(c.travel, 2), tension: -pitch(c.tension, 2),
     magnet: pitch(c.magnet, 2), edge: pitch(c.edge, 2), cap: pitch(c.cap),
   };
+  if (hw.design) return { ...step, travel: 30, tension: -30 };
   if (id === '222-tengyun-plus') return { ...step, magnet: 45 };
   if (id === '222-gan251-ui') return { ...step, travel: 40, tension: 45, magnet: 20 };
   if (id === 'pyram-gan') return { ...step, travel: 120, tension: 0 };
@@ -162,6 +168,7 @@ function installedDrive(hw: FactoryHardware): FactoryHardware['mechanism'] {
 }
 
 export function factoryForces(hw: FactoryHardware): TurnForces {
+  if (hw.design) return designPhysics(hw.design).forces;
   const mechanism = installedDrive(hw);
   const { controls } = hw;
   const spring = !mechanism.startsWith('maglev') && mechanism !== 'magdrive';
@@ -249,7 +256,8 @@ export function turnResponse(
   // outside that zone, without ever accumulating error over a double turn.
   const seat = Math.min(.128 * step, field * .53, (5.1 + range * .24) * radians);
   const reach = Math.min(.46 * step, Math.max(seat * 2.35, field * 1.07));
-  const damping = clamp(.697 + .10 * preload - .095 * loose - .053 * strength + friction * .55 + sensor, .48, .95);
+  const damping = clamp(.697 + .10 * preload - .095 * loose - .053 * strength + friction * .55 + sensor
+    - .23 * (forces.rebound ?? 0), .48, .95);
   const w = Math.sqrt(1 - damping * damping);
   const flick = 3.4 * resistance * (1 + .17 * strength + range / degrees * .46) / inertia;
   const settle = clamp((1.02 - .12 * strength - .12 * preload + .13 * loose
@@ -278,7 +286,10 @@ export function turnResponse(
     const extent = center === 0 ? Math.min(reach, step * .169) : reach;
     const edge = inspecting ? Math.min(window, extent) : extent;
     const capture = field ? smooth((offset - lock) / (edge - lock)) : 1;
-    return center + (error - drag) * capture;
+    // Repulsion works against the moving finger alongside friction. It never
+    // counts as positive alignment. Inspection still allows an exact offset.
+    const repulsion = forces.repel ? Math.sin(phase) * step * .09 * forces.repel : 0;
+    return center + (error - drag + repulsion) * capture;
   }
   return {
     flick, settle, step, rangeDegrees: range, seatDegrees: seat / radians, assistDegrees: Math.round(tolerance / radians * 10) / 10,
@@ -413,6 +424,10 @@ function strongestGain(hw: FactoryHardware) {
 }
 
 export function factoryResponse(hw: FactoryHardware, degrees = 90, order = 0, inside = false, pitchScale = 1) {
+  if (hw.design) {
+    const { forces, alignment, inertia, limits, field } = designPhysics(hw.design, inside);
+    return turnResponse(degrees, forces, alignment, inertia, 0, limits, field > 0);
+  }
   const forces = factoryForces(hw);
   if (order >= 4) forces.breakaway = layerBreakaway(hw, inside);
   const [length, weight] = shapeScale[hw.id.split('-')[0]] ?? [normalEdge[order] ?? 60, normalMass[order] ?? 87];

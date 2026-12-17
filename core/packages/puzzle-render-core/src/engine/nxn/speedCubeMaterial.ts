@@ -331,6 +331,10 @@ const fragmentShader = /* glsl */ `
   uniform vec3 baseColor;
   #ifdef PART_COUNT
     uniform vec4 partPaint[PART_COUNT];
+    #ifdef WORKSHOP_HUB
+      uniform float hubTransmission;
+      uniform bool revealMagnets;
+    #endif
   #endif
   #if ORDER == 3 || defined(CLEAR_GAN_PLATE)
     uniform float magnet;
@@ -567,6 +571,9 @@ const fragmentShader = /* glsl */ `
     vec3 v = normalize(vEye);
     vec3 r = reflect(-v,n);
     bool shell = id < 2.5;
+    #ifdef WORKSHOP_HUB
+      if (revealMagnets && !shell && id != WORKSHOP_HUB) discard;
+    #endif
     float vRim = vRimSample;
     #ifdef PERFORATED_LID
       // Around ports and vents the lid is triangulated between several
@@ -1874,6 +1881,16 @@ const fragmentShader = /* glsl */ `
       } else if (finish == 2.) {
         col += led * (.72*beam + .76*spot + .33*exp(-.32*distanceToAxis*distanceToAxis)
           + flood*(.072 + .38*base));
+      }
+    #endif
+    #ifdef WORKSHOP_HUB
+      if (id == WORKSHOP_HUB) {
+        // Tint stays visible at grazing angles, even with the shield fully clear.
+        alpha = mix(1., .045 + .42*grazing + .27*specular.g, hubTransmission);
+      }
+      if (revealMagnets) {
+        col = mix(vec3(.39, .47, .55), col, .54);
+        alpha = .15 + .43 * grazing + .16 * specular.g;
       }
     #endif
     vec3 excess = max(col - .73, 0.);

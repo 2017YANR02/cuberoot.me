@@ -1,4 +1,4 @@
-import { weiLongVersion, type FactoryHardware, type MaglevSettings, type HardwareModel } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
+import { weiLongVersion, type workshop, type FactoryHardware, type MaglevSettings, type HardwareModel } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
 import { stockTones } from './stockTones';
 
 // Centre frequency and bandwidth are in Hz, tails in ms. The optional
@@ -328,9 +328,37 @@ export function turnTimbre(settings?: MaglevSettings) {
   return v.core === 0 ? magnetic : v.core === 8 ? eight : weilong;
 }
 
+// An original, synthetic set of body modes for the virtual cube. A wound
+// spring adds two narrow ringing modes. Foot geometry changes the number
+// and spacing of lighter contacts before each impact.
+function workshopTone(d: workshop.Design, alignment: number): Timbre {
+  // A strong detent loads the whole shell at once. A weak or reversed
+  // field leaves a longer rub with only the stops on the feet audible.
+  const catchLoad = Math.min(1, alignment / 48);
+  const coil = d.suspension === 'spring';
+  const twin = d.foot === 'double';
+  const rounded = d.foot === 'round';
+  const modes: Timbre['modes'] = [
+    [1040, 250, .24 + .39 * catchLoad, .13], [1560, 295, .31 + .37 * catchLoad, .23], [2120, 340, .29, .2],
+    [2770, 335, .25, .2], [3680, 430, .29, .21], [4600, 460, .22, .24],
+    [5260, 380, .47, .38], [5830, 520, .54, .43], [6520, 560, .52, .37],
+    [7320, 735, .27, .25], [8620, 980, .24, .23], [10410, 1470, .16, .15],
+  ];
+  return {
+    modes: coil ? [...modes, [2420, 108, .08, .092], [4920, 152, .142, .076]] : modes,
+    contact: (rounded ? 14 : twin ? 12 : 10) - 4 * catchLoad, stop: (twin ? 19 : 17) - 6 * catchLoad,
+    slide: coil ? 1.41 : 1.13, impact: d.hub === 'spider' ? .79 : .97,
+    tail: coil ? 17 : 12, aftershock: (twin ? .51 : .32) + .22 * catchLoad,
+    body: (d.skin === 'tile' ? .82 : .56) + .95 * catchLoad, knock: .13 + .51 * catchLoad ** 2,
+    cutoff: d.skin === 'sticker' ? 1130 : 1240, texture: rounded ? .47 : twin ? .78 : .93,
+    glide: rounded ? .8 : .42, settle: coil ? .72 : .49, roll: twin ? .36 : .14, flex: .46 - .24 * catchLoad,
+  };
+}
+
 // Model recordings take priority. Where only the mechanism can be
 // recognised, share its resonances and adapt the load to the actual build.
 export function factoryTimbre(hw: FactoryHardware, order: number): Timbre {
+  if (hw.design) return workshopTone(hw.design, hw.alignment ?? 0);
   const path = hw.id.split('-')[0];
   const indexed: Partial<Record<string, Timbre>> = stockTones;
   const sample = indexed[hw.id] ?? indexed[path];

@@ -10,7 +10,8 @@ import { useDialogMotion, useModalDismiss } from '@/hooks/useModalDismiss';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
 import { historyHref, localized, puzzleForSize } from '@/lib/wca-hardware/events';
-import type { FactoryChoice, FactoryControls } from '../factorySelection';
+import type { FactoryChoice } from '../factorySelection';
+import type { LabSource } from './lab/choices';
 import styles from './Showroom.module.css';
 
 // Local next dev compiles dynamic imports on their first interaction. Keep
@@ -58,7 +59,7 @@ class PreviewBoundary extends Component<{ children: ReactNode }, { failed: boole
 }
 
 export default function Showroom({ stock, initial, onClose, sound, onSound }: {
-  stock: FactoryControls;
+  stock: LabSource;
   initial: View;
   onClose: () => void;
   sound: boolean;
@@ -89,21 +90,22 @@ export default function Showroom({ stock, initial, onClose, sound, onSound }: {
     close();
   };
   const toggleSound = sound ? t('静音', 'Mute') : t('开启声音', 'Enable sound');
-  const name = tr(localized(product.name));
+  const custom = 'samples' in stock;
+  const name = custom ? t('魔方根设计对比', 'Compare CubeRoot designs') : tr(localized(product.name));
   return createPortal(
     <dialog className={styles.layer} ref={dialog} role="dialog" aria-label={name}
       onCancel={event => { event.preventDefault(); close(); }}>
       <div className={styles.scrim} ref={motionRef} {...backdrop}>
         <div className={styles.panel}>
           <header className={styles.head}>
-            <div className={styles.title}><strong>{name}</strong><span>{tr(localized(edition.name))}</span></div>
-            <LiquidGlassChips<View> ariaLabel={t('体验项目', 'Explore')} items={views()} value={view}
+            <div className={styles.title}><strong>{name}</strong>{!custom && <span>{tr(localized(edition.name))}</span>}</div>
+            {custom ? <span /> : <LiquidGlassChips<View> ariaLabel={t('体验项目', 'Explore')} items={views()} value={view}
               className={styles.tabs} onChange={value => {
                 if (value === view) return;
                 setOpening('box');
                 setView(value);
                 if (value === 'cabinet') setPreview(undefined);
-              }} />
+              }} />}
             <div className={styles.tools}>
               <Tooltip content={toggleSound}>{tip => <button data-hardware-control {...tip} type="button" aria-label={toggleSound}
                 onClick={() => onSound(!sound)}>{sound ? <Volume2 size={19}/> : <VolumeX size={19}/>}</button>}</Tooltip>
@@ -117,7 +119,7 @@ export default function Showroom({ stock, initial, onClose, sound, onSound }: {
                   opening={opening} closing={isClosing} onDone={close} fromShelf={!!preview}
                   onUse={apply} onLab={() => setView('lab')} />}
                 {view === 'lab' && <Lab stock={active} sound={!isClosing && sound} onApply={apply}/>}
-                {view === 'profile' && <ProductProfile stock={active} inspect={() => {
+                {view === 'profile' && !('samples' in active) && <ProductProfile stock={active} inspect={() => {
                   setOpening('kit');
                   setView('unbox');
                 }}/>}

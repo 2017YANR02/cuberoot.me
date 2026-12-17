@@ -346,9 +346,9 @@
   align-self: flex-end;
   padding: 6px 18px;
   font-size: 13px;
-  border: 1px solid #3a3a3a;
-  border-radius: 6px;
-  background: #1f1f1f;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
   color: #ddd;
   cursor: pointer;
 }
