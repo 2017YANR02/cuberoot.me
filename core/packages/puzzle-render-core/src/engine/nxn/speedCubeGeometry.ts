@@ -1,12 +1,18 @@
-import { type BufferGeometry, Matrix4, Vector3 } from 'three';
+import { type BufferGeometry, Matrix4, ShapeUtils, Vector2, Vector3 } from 'three';
 import type { SpeedOrder } from '../define';
+import { isLabel } from '../speedSurface';
+import type { FactoryHardware } from '../turnFeel';
 import {
-  type Profile, Mold, turn, X, Y, axes, POM, GRAPHITE, STEEL, PAD,
+  type Profile, Mold, turn, X, Y, axes, POM, LABEL_BASE, LATCH, GRAPHITE, STEEL, PAD,
   speedDimensions,
 } from './speedMold';
-import { centerMechanism, cornerRod, edgeRod, GES, maglevPole, sideMagnet } from './gan16';
-import { aolongCenter, aolongCore } from './aolong';
-import { aolongCornerFoot, aolongEdgeFoot, aolongPad } from './aolongFeet';
+import { centerMechanism, ganCornerFoot, ganEdgeFoot, GES } from './gan16';
+import type { HardwareMold } from './hardwareMold';
+import { faceOutline, type FaceOutline } from './faceOutline';
+import { yjCapSkirt, yjHousing } from './factoryThreeYJ';
+import { block, cornerAxis } from './smartCore';
+import { LayerMold, layerPalette } from './layerMold';
+export { layerMechanism } from './layerMold';
 import { bigBody, bigCore, bigGuide } from './speedBig';
 import { pocketCorner, pocketCore, pocketGuide } from './speedCube2';
 import { revengeBody, revengeCore, revengeGuide } from './speedCube4';
@@ -17,6 +23,7 @@ export type SpeedMold = SpeedPart | 'guide';
 // Keep the original one-argument 3x3 API and width for the film exporter.
 const { half: H, cut: split } = speedDimensions[3];
 export const SPEED_WIDTH = H * 2;
+export const CAP_CROWN = .065;
 
 // Indices and positions follow the engine's X-fastest, Z-slowest layout.
 // Half-integral coordinates distinguish the two wings on each 4x4 edge.
@@ -63,9 +70,9 @@ type OutlinePoint = { u: number; v: number; nx: number; ny: number; join: number
 
 // The inboard corners are circular cutaways. At a two-colour seam the two
 // mouldings instead meet at a 45° mitre under a continuous outside radius.
-function outline(order: SpeedOrder, uOuter: boolean, vOuter: boolean, depth: number,
-                 inset: number, radius: number, uMid: number, vMid: number): OutlinePoint[] {
-  const { half, cut, gap, shoulder } = speedDimensions[order];
+function outline(order: SpeedOrder, dimensions: FaceOutline, uOuter: boolean, vOuter: boolean, depth: number,
+                 inset: number, radius: number, uMid: number, vMid: number, prySlots = false): OutlinePoint[] {
+  const { half, cut, gap, shoulder } = dimensions;
   const innerHalf = cut / Math.max(1, order - 2);
   const u0 = (uOuter ? cut : uMid - innerHalf) + gap / 2 + inset;
   const v0 = (vOuter ? cut : vMid - innerHalf) + gap / 2 + inset;
@@ -101,6 +108,22 @@ function outline(order: SpeedOrder, uOuter: boolean, vOuter: boolean, depth: num
     const common = a.join & b.join;
     const len = Math.hypot(a.u - b.u, a.v - b.v);
     const start = (a.join & ~common) !== 0, end = (b.join & ~common) !== 0;
+    if (prySlots) {
+      // Both Mini lids have four flat screwdriver notches under the
+      // vinyl border. Ease each shoulder and fade the cut before the label.
+      const dx = (b.u - a.u) / len, dy = (b.v - a.v) / len;
+      const strength = Math.min(1, Math.max(0, 1.1 - inset) / .8);
+      const nx = dy, ny = -dx;
+      for (const [s, recess, slope] of [
+        [-2.29, 0, 0], [-2.16, .065, 1.27], [-2.04, .49, 1.27], [-1.91, .56, 0],
+        [0, .56, 0], [1.91, .56, 0], [2.04, .49, -1.27], [2.16, .065, -1.27], [2.29, 0, 0],
+      ]) {
+        const d = strength * recess, k = strength * slope, r = Math.hypot(1, k);
+        pts.push({ u: (a.u + b.u) / 2 + s * dx - d * nx, v: (a.v + b.v) / 2 + s * dy - d * ny,
+          nx: (nx + k * dx) / r, ny: (ny + k * dy) / r, join: 0 });
+      }
+      continue;
+    }
     const stops = order === 3 && !uOuter && !vOuter ? [.2, .35, .5, .65, .8] : [.5];
     for (let k = 1; k <= 5; k++) {
       const t = Math.min(0.42, shoulder / len) * k / 5;
@@ -115,8 +138,252 @@ function outline(order: SpeedOrder, uOuter: boolean, vOuter: boolean, depth: num
   return pts;
 }
 
-function face(m: Mold, id: number, active: number[], order: SpeedOrder, localCenter: Vector3): void {
-  const { half: H, cut, cap, rim, shoulder, corner, wing, center } = speedDimensions[order];
+type Ports = { offset: number; radius: number; all?: boolean; axis?: number; blind?: boolean };
+
+// The sockets stay with the centre when the cap lifts. The i4 also has
+// four shallow, colour-matched recesses on its non-charging covers.
+// Distinguish the closed floors from the through holes on its yellow lid.
+function perforate(m: Mold, rim: OutlinePoint[], row: number[], ports: Ports, front: boolean) {
+  const { offset, radius, axis = 2 } = ports;
+  const corner = ports.axis !== undefined;
+  const { half: top, cap } = speedDimensions[corner ? 2 : 3];
+  const bottom = top - (m instanceof LayerMold ? m.plateDepth ?? cap : cap);
+  const U = axes[(axis + 1) % 3], V = axes[(axis + 2) % 3], W = axes[axis];
+  const orient = (p: Vector3) => U.clone().multiplyScalar(p.x).addScaledVector(V,p.y).addScaledVector(W,p.z);
+  const count = 24;
+  const indices = [...row];
+  const signs = corner ? [1] : [-1, 1];
+  const holes = signs.flatMap(x => signs.map(y => {
+    const center = new Vector3(x * offset, y * offset, 0);
+    const bevel = ports.all ? .21 : .12;
+    const lip = Array.from({ length: count }, (_, i) => {
+      const angle = i * 2 * Math.PI / count;
+      const point = new Vector3(Math.cos(angle), Math.sin(angle), 0)
+        .multiplyScalar(radius + bevel).add(center).setZ(front ? top : bottom);
+      indices.push(m.vertex(orient(point), W.clone().multiplyScalar(front ? 1 : -1), axis, front ? 1 : .44, 1.6));
+      return new Vector2(point.x, point.y);
+    });
+    if (front) {
+      const profile = ports.blind
+        ? [[top, radius+.12, 1, 0], [top-.04, radius, .84, .39],
+          [top-.25, radius-.16, .74, 1.07], [top-.39, radius-.32, .79, .52],
+          [top-.44, radius-.49, .81, .19], [top-.45, 0, .79, 0]]
+        // The 16 ui has a small countersink on all six lids. The rolled
+        // lip and taper catch the colour of the lid above the pale seat.
+        : ports.all
+        ? [[top, radius+bevel, .99, 0], [top-.05, radius+.05, .97, .47],
+          [top-.21, radius-.09, .95, 1.11], [top-.62, radius-.19, .85, 1.43],
+          [bottom+.13, radius-.2, .67, 1.57], [bottom, radius+.12, .56, 2.19]]
+        : [[top, radius+.12, .94, .78], [top-.12, radius, .72, Math.PI/2],
+          [bottom+.09, radius, .28, Math.PI/2], [bottom, radius+.12, .39, 2.36]];
+      let prev: number[] = [];
+      for (const [z, r, light, angle] of profile) {
+        const wall = lip.map(point => {
+          const d = new Vector3(point.x, point.y, 0).sub(center).normalize();
+          const normal = d.clone().multiplyScalar(-Math.sin(angle)).setZ(Math.cos(angle));
+          return m.vertex(orient(d.multiplyScalar(r).add(center).setZ(z)), orient(normal.normalize()), axis, light, 1.2);
+        });
+        if (prev.length) m.link(prev, wall);
+        prev = wall;
+      }
+    }
+    return lip;
+  }));
+  const points = rim.map(p => new Vector2(p.u, p.v));
+  for (const [a, b, c] of ShapeUtils.triangulateShape(points, holes)) {
+    m.triangle(indices[a], indices[b], indices[c]);
+  }
+}
+
+export function stickerHeight(order: SpeedOrder, appearance?: FactoryHardware) {
+  if (!isLabel(appearance)) return 0;
+  const width = 2 * speedDimensions[order].half;
+  const film = appearance?.surface?.filmMm;
+  return film == null ? .126 : film * width / (appearance?.mm ?? width);
+}
+
+// Each corner of the META and MGC Beta cap has two through slots. They
+// follow the outside fillet and leave a thin web across the diagonal.
+// Curvature and width are fitted to the front and inverted lid photos.
+function slottedCap(m: Mold, rim: OutlinePoint[], row: number[], dimensions: FaceOutline, front: boolean) {
+  const { half, cap, cut, center, gap } = dimensions;
+  const base = cut - gap / 2 - center, radius = center - 1.11;
+  const indices = row.slice(), holes: Vector2[][] = [];
+  for (let quadrant = 0; quadrant < 4; quadrant++) for (const side of [-1, 1]) {
+    const rotation = Math.PI * quadrant / 2;
+    const origin = new Vector2(base, base).rotateAround(new Vector2(), rotation);
+    const mid = rotation + Math.PI / 4 + side * 1.35 / radius;
+    // Unroll each slot onto its own arc. The short sides and corners
+    // are rounded in arc length, so the two halves retain equal width.
+    const ring = (inset: number) => {
+      const loop = [];
+      for (let c = 0; c < 4; c++) for (let i = 0; i <= 4; i++) {
+        const theta = (c + i/4) * Math.PI / 2;
+        const u = Math.cos(theta), v = Math.sin(theta);
+        const r = radius + (c === 0 || c === 3 ? .13 : -.13) + (.24-inset)*u;
+        const a = mid + ((c < 2 ? .65 : -.65) + (.24-inset)*v) / radius;
+        const x = Math.cos(a), y = Math.sin(a);
+        loop.push({ x: origin.x+r*x, y: origin.y+r*y, nx: -u*x+v*y, ny: -u*y-v*x });
+      }
+      return loop;
+    };
+    const lip = ring(0);
+    holes.push(lip.map(({ x, y }) => {
+      indices.push(m.vertex(new Vector3(x,y,front ? half : half-cap),new Vector3(0,0,front ? 1 : -1),
+        2,front ? .96 : .43,1.2));
+      return new Vector2(x,y);
+    }));
+    if (!front) continue;
+    let prev: number[] = [];
+    for (const [depth, inset, nz, shade] of [[0,0,1,.93],[.055,.077,.48,.8],[.13,.107,0,.56],
+      [cap-.1,.107,0,.33],[cap,0,-.74,.39]]) {
+      const rad = Math.sqrt(1-nz*nz);
+      const wall = ring(inset).map(p => m.vertex(new Vector3(p.x,p.y,half-depth),
+        new Vector3(p.nx*rad,p.ny*rad,nz),2,shade,1.2));
+      if (prev.length) m.link(prev,wall);
+      prev = wall;
+    }
+  }
+  for (const [a,b,c] of ShapeUtils.triangulateShape(rim.map(p => new Vector2(p.u,p.v)),holes)) {
+    m.triangle(indices[a],indices[b],indices[c]);
+  }
+}
+
+/** A die-cut vinyl face sits above the full plastic moulding. Its radius near
+ * the core follows the cut-away, while outer corners stop short of the mitre.
+ * Lip height and margins are visual estimates in the nominal mould frame. */
+function label(m: Mold, id: number, order: SpeedOrder, midU: number, midV: number, halfU: number, halfV: number,
+               uOuter: boolean, vOuter: boolean, radius: number, appearance?: FactoryHardware) {
+  const { half: H, shoulder, gap } = faceOutline(order, appearance);
+  const U = axes[(id + 1) % 3], V = axes[(id + 2) % 3], W = axes[id];
+  const scale = 2 * H / (appearance?.mm || 2 * H);
+  const skin = appearance?.surface;
+  const thickness = stickerHeight(order, appearance);
+  const margin = skin?.marginMm != null ? skin.marginMm * scale : Math.min(1.03, .138 * Math.min(halfU, halfV));
+  const outsideMargin = skin?.outsideMarginMm == null ? margin : skin.outsideMarginMm * scale;
+  const center = W.clone().multiplyScalar(H + CAP_CROWN + thickness).addScaledVector(U, midU).addScaledVector(V, midV);
+  const apex = m.vertex(center, W, id, 1, Math.min(halfU, halfV) - margin);
+  let prev: number[] = [];
+  // Keep a small rolled highlight and a dark adhesive edge. The backing
+  // continues below the film even when the puzzle is pulled apart.
+  for (const [shrink, z, tilt, ao] of [[.07,.119,0,1],[.022,.099,.56,.98],[0,.056,1.33,.82],[.008,-.12,1.63,.56]]) {
+    const inset = margin + shrink + gap * .5;
+    const border = Math.max(shoulder, outsideMargin + shrink + gap * .5);
+    const row: number[] = [];
+    for (let corner = 0; corner < 4; corner++) {
+      const du = corner === 0 || corner === 3 ? 1 : -1;
+      const dv = corner < 2 ? 1 : -1;
+      const outside = (uOuter && du > 0) || (vOuter && dv > 0);
+      const width = halfU - (du > 0 && uOuter ? border : inset);
+      const height = halfV - (dv > 0 && vOuter ? border : inset);
+      const small = Math.min(width,height);
+      const radiusMm = outside ? skin?.outsideRadiusMm ?? skin?.radiusMm : skin?.radiusMm;
+      const cornerRadius = radiusMm != null ? radiusMm * scale
+        : outside ? Math.max(.51, small*.15) : Math.max(.56, radius - margin);
+      const fillet = Math.min(small*.95, cornerRadius) - shrink;
+      for (let i = 0; i <= 6; i++) {
+        const a = Math.PI * (corner + i/6) / 2;
+        const x = Math.cos(a), y = Math.sin(a);
+        const u = du*(width-fillet) + fillet*x;
+        const v = dv*(height-fillet) + fillet*y;
+        const lift = CAP_CROWN*(1-(u/halfU)**2)*(1-(v/halfV)**2);
+        const p = W.clone().multiplyScalar(H + (z > 0 ? z * thickness / .126 : z) + lift).addScaledVector(U, midU+u).addScaledVector(V, midV+v);
+        const n = W.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(U,x*Math.sin(tilt))
+          .addScaledVector(V,y*Math.sin(tilt));
+        row.push(m.vertex(p,n,id,ao,shrink));
+      }
+    }
+    if (!prev.length) row.forEach((a,i) => m.triangle(apex,a,row[(i+1)%row.length]));
+    else m.link(prev,row);
+    prev = row;
+  }
+}
+
+// Clear V-shaped junction in the GAN16 ui mould. The small circular
+// collar is under the outside tip. Three bridging ribs join each pair of
+// hook rails on the wing. All belong to the lifted tile, not to the shoe.
+function uiLatches(m: Mold, id: number, u: number, v: number, depth: number) {
+  const x = axes[(id+1)%3], y = axes[(id+2)%3], z = axes[id];
+  const resin = LATCH + id, lip = H - depth;
+  if (u && v) {
+    const offset = x.clone().add(y).multiplyScalar(H - 3.88);
+    turn(m, z, resin, [[lip+.15,1.87],[lip-.33,1.85],[lip-.44,1.75],
+      [lip-.44,1.53],[lip-.33,1.45],[lip+.15,1.45]], 32, offset, .9);
+  } else if (u || v) {
+    const along = u ? x : y, across = u ? y : x;
+    for (const sign of [-1, 1]) {
+      const side = across.clone().multiplyScalar(sign);
+      const center = along.clone().multiplyScalar((u || v)+2.3)
+        .addScaledVector(side, 7.51).addScaledVector(z, lip-.18);
+      for (const edge of [-.98, .98]) {
+        block(m, resin, center.clone().addScaledVector(side, edge), z, along, 3.74, .24, .52);
+      }
+      for (const shift of [-1.74, 0, 1.74]) {
+        block(m, resin, center.clone().addScaledVector(along, shift), z, along, .25, 1.74, .52);
+      }
+    }
+  }
+}
+
+// Small moulded clips visible through the clear GAN caps. Their positions
+// follow the paired catches in the Umbra product closeups. The setback
+// and the undercut are estimated. Keep the catches separate from the
+// contact plastic and attached to the lid when the centre is lifted.
+function coverClips(m: Mold, id: number, u: number, v: number, depth: number, ports?: Ports) {
+  const x = axes[(id+1)%3], y = axes[(id+2)%3], z = axes[id];
+  const center = x.clone().multiplyScalar(u).addScaledVector(y, v).addScaledVector(z, H);
+  const surface = LATCH + id;
+  for (let i = 0; i < 4; i++) {
+    const along = [x,y][i%2], across = [y,x][i%2];
+    const sign = i >= 2 ? -1 : 1;
+    const join = sign === 1 && (i%2 ? u : v) > 0;
+    const outward = across.clone().multiplyScalar(sign);
+    const origin = center.clone().addScaledVector(outward, join ? 7.35 : 7.97);
+    // Paired shoulders abut the mitre. The narrower, single spring clip
+    // on a centre cover clears the four charging holes of a smart cube.
+    const mid = !u && !v;
+    const slots = mid ? [0] : ports ? [-2.46, 2.46] : join ? [-4.65, 4.65] : [-4.1, 4.1];
+    for (const location of slots) {
+      const hook = origin.clone().addScaledVector(along,location);
+      const span = mid ? 1.58 : join ? 1.13 : .58;
+      let prev: number[] = [];
+      for (const [d, width, out, r] of [
+        [depth+.44, span-.1, .24, -.08],
+        [depth+.23, span, .36, 0],
+        [depth+.04, span, .36, 0],
+        [depth-.03, span, .29, -.05],
+        [.61, span, .29, -.05],
+        [.49, span-.12, .19, -.05],
+      ]) {
+        const top = d < .6;
+        const row = [[1,1], [-1,1], [-1,-1], [1,-1]].map(([a,b]) => {
+          const p = hook.clone().addScaledVector(z,-d).addScaledVector(along,a*width).addScaledVector(outward,b*out+r);
+          const n = along.clone().multiplyScalar(.41*a).addScaledVector(outward,b).addScaledVector(z,top?2.6:.13);
+          return m.vertex(p,n.normalize(),surface, top ? .99 : .79);
+        });
+        if (prev.length) m.link(prev,row);
+        if (top) {
+          m.triangle(row[0],row[1],row[2]);
+          m.triangle(row[0],row[2],row[3]);
+        }
+        prev = row;
+      }
+    }
+  }
+}
+
+/** In the original white Haiyan kit only one side covers the weight bores. */
+export function hasWeightCover(hw?: FactoryHardware) {
+  return hw?.id === '333-alpha-haiyan' && hw.edition === 'original';
+}
+
+function face(m: Mold, id: number, active: number[], order: SpeedOrder, localCenter: Vector3, ports?: Ports,
+              lining = POM, appearance?: FactoryHardware): void {
+  const dimensions = faceOutline(order, appearance);
+  const { half: H, cut, cap: depth, rim: fillet, corner, wing, center, shoulder, gap } = dimensions;
+  const classic = order === 3 && (appearance?.id.startsWith('333-alpha-') || appearance?.id === '333-diansheng-type-e');
+  const cap = m instanceof LayerMold ? m.plateDepth ?? depth : depth;
+  const rim = Math.min(fillet, cap * .54);
   const ui = (id + 1) % 3, vi = (id + 2) % 3;
   const uOuter = active.includes(ui), vOuter = active.includes(vi);
   const innerHalf = cut / Math.max(1, order - 2);
@@ -128,12 +395,36 @@ function face(m: Mold, id: number, active: number[], order: SpeedOrder, localCen
   const U = axes[ui], V = axes[vi], W = axes[id];
   // The fixed centre on odd cubes is rounder than the satellites on its rails.
   const hub = order >= 5 && uMid === 0 && vMid === 0;
-  const radius = hub ? innerHalf * .77 : active.length === 1 ? center : active.length === 2 ? wing : corner;
+  const form = active.length === 2 && appearance?.surface?.splitEdges ? 'split' : appearance?.surface?.form;
+  const film = !ports && isLabel(appearance);
+  const closeSkirt = appearance?.id === '777-xiaosheng';
+  const continuous = order >= 3 && order <= 7 && active.length > 1
+    && (form === 'split' || form === 'molded' || appearance?.surface?.splitFrame);
+  const slots = active.length === 1 && appearance && yjHousing(appearance);
+  const prySlots = film && active.length === 1 && appearance?.id === '333-alpha-mini';
+  const detachable = id === 2 && active.length > 1 && hasWeightCover(appearance);
+  // Keep the sticker, substrate and inside lip together on the removable side.
+  const capSurface = detachable ? LATCH + id : film ? LABEL_BASE : id;
+  if (detachable) lining = capSurface;
+  const radius = hub ? dimensions.hub ?? innerHalf * .77 : active.length === 1 ? center : active.length === 2 ? wing : corner;
+  if (order === 3 && appearance?.brand === 'GAN' && appearance.surface?.faceClear) {
+    coverClips(m, id, uMid, vMid, cap, ports);
+    if (appearance.id === '333-gan16-ui') uiLatches(m, id, uMid, vMid, cap);
+  }
+  if (film) label(m, id, order, uMid, vMid, halfU, halfV, uOuter, vOuter, radius, appearance);
   let prev: number[] = [];
-  function ring(d: number, inset: number, angle: number, ao: number, top = 0, surface = id) {
+  function ring(d: number, inset: number, angle: number, ao: number, top = 0, surface = capSurface) {
     const side = Math.sin(angle), front = Math.cos(angle);
-    const contour = outline(order, uOuter, vOuter, d + top, inset + top, radius, uMid, vMid);
-    const row = contour.map(({ u, v, nx, ny }) => {
+    // Split shells turn the outside bevel directly into a sliding wall.
+    // Allow no exposed underside or recessed adhesive line along this joint.
+    // A split shell narrows below the lip to meet the rubbing wall.
+    // Keep the crest close to its neighbour even on a wide sliding pad.
+    const taper = continuous ? (.31 - gap / 2) * Math.min(1, Math.max(0, (d - rim) / (cap - rim))) : 0;
+    // The 55 mm XiaoSheng has a broad coloured shoulder beneath each
+    // rounded corner. It closes the sight line into the neighbouring layer.
+    const innerRadius = closeSkirt ? Math.max(.36, radius - Math.max(0, d - rim) * 1.22) : radius;
+    const contour = outline(order, dimensions, uOuter, vOuter, d + top, inset + top + taper, innerRadius, uMid, vMid, prySlots);
+    const row = contour.map(({ u, v, nx, ny, join }) => {
       // Project the silhouette onto a rounded box shared by the adjacent faces.
       const p = W.clone().multiplyScalar(H - d).addScaledVector(U, u).addScaledVector(V, v);
       const q = p.clone().min(new Vector3(H - shoulder, H - shoulder, H - shoulder));
@@ -144,7 +435,12 @@ function face(m: Mold, id: number, active: number[], order: SpeedOrder, localCen
           p.copy(q).addScaledVector(n, shoulder - d);
         }
       } else n.copy(W);
-      if (order === 3 && active.length === 1) {
+      // Separate tiles meet at a lightly recessed edge. A continuous split
+      // housing carries the parting line all the way down the riding faces.
+      if (form === 'tile' && join && d < shoulder) {
+        p.addScaledVector(n, -.067 * (1 - d / shoulder));
+      }
+      if (!classic && order === 3 && active.length === 1) {
         // A small thumb scallop in the middle of each of the four cover edges.
         const t = Math.max(0, 1 - Math.min(u * u, v * v) / 10);
         p.z -= .53 * t * t * (d / cap) ** 2;
@@ -154,57 +450,89 @@ function face(m: Mold, id: number, active: number[], order: SpeedOrder, localCen
       if (d === 0) {
         const edgeU = (u - uMid) / halfU, edgeV = (v - vMid) / halfV;
         const fade = Math.min(1, Math.max(0, top / shoulder));
-        p.addScaledVector(W, fade * 0.065 * (1 - edgeU ** 2) * (1 - edgeV ** 2));
+        p.addScaledVector(W, fade * CAP_CROWN * (1 - edgeU ** 2) * (1 - edgeV ** 2));
         n.addScaledVector(U, fade * 0.014 * edgeU).addScaledVector(V, fade * 0.014 * edgeV);
       }
-      return m.vertex(p, n.normalize(), surface, ao, top + inset);
+      return m.vertex(p, n.normalize(), surface, ao, continuous && d > rim ? 1.72 : top + inset);
     });
     if (prev.length) {
       m.link(prev, row, d > 0 ? contour.map((p, j) =>
         !!(p.join & contour[(j + 1) % contour.length].join)) : undefined);
+    } else if (slots) {
+      slottedCap(m, contour, row, dimensions, true);
+    } else if (ports) {
+      perforate(m, contour, row, ports, true);
     } else if (d === 0) {
-      const mid = m.vertex(W.clone().multiplyScalar(H + 0.065).addScaledVector(U, uMid)
-        .addScaledVector(V, vMid), W, id, 1, Math.min(halfU, halfV));
+      const mid = m.vertex(W.clone().multiplyScalar(H + CAP_CROWN).addScaledVector(U, uMid)
+        .addScaledVector(V, vMid), W, capSurface, 1, Math.min(halfU, halfV));
       row.forEach((a, i) => m.triangle(mid, a, row[(i + 1) % row.length]));
     }
     prev = row;
   }
   // Small caps still need the moulded lip but less tessellation in the crown.
-  const stops = order >= 5 ? [2.4, 1.62, 0.91, 0.38, 0] : [3.2, 1.62, 1.28, 0.91, 0.59, 0.29, 0];
+  // Keep the rounded shoulder out of the triangles spanning the charging
+  // bores. The 2×2 aperture is far enough from the edge for a full lip.
+  const stops = ports?.axis !== undefined ? [1.48, .86, .42, 0]
+    : ports || slots ? [0] : order >= 5 ? [2.4, 1.62, 0.91, 0.38, 0] : [3.2, 1.62, 1.28, 0.91, 0.59, 0.29, 0];
   for (const offset of stops) ring(0, rim, 0, 1, offset * (shoulder / 1.62));
   const segments = order >= 5 ? 4 : 6;
   for (let i = 1; i <= segments; i++) {
     const a = i * Math.PI / (2 * segments);
     ring(rim * (1 - Math.cos(a)), rim * (1 - Math.sin(a)), a, 1 - 0.32 * Math.sin(a) ** 4);
   }
-  ring(rim + 0.41, 0.012, Math.PI / 2, 0.5);
+  if (closeSkirt) {
+    ring(rim + .14, 0, Math.PI / 2, .81);
+    ring(rim + .97, .022, Math.PI * .44, .8);
+  }
+  if (continuous) {
+    if (!closeSkirt) ring(rim + .18, 0, Math.PI / 2, .86);
+    ring(cap + .17, .042, Math.PI / 2, .90);
+    ring(cap + .35, .16, Math.PI * .75, .84);
+    const back = m.vertex(W.clone().multiplyScalar(H - cap - .36).addScaledVector(U, uMid)
+      .addScaledVector(V, vMid), W.clone().negate(), capSurface, .74, 1.7);
+    prev.forEach((a, i) => m.triangle(back, a, prev[(i + 1) % prev.length]));
+    return;
+  }
+  ring(Math.min(rim + .41, cap - .32), .012, Math.PI / 2, .5);
   ring(cap - 0.25, 0.075, Math.PI / 2, 0.38);
   ring(cap - 0.08, 0.14, 2.14, 0.32);
   ring(cap, 0.27, Math.PI, 0.28);
+  if (slots) {
+    slottedCap(m, outline(order, dimensions, false, false, cap, .27, radius, 0, 0), prev, dimensions, false);
+    yjCapSkirt(m, capSurface, H - cap);
+    return;
+  }
+  if (ports && !ports.blind) {
+    perforate(m, outline(order, dimensions, uOuter, vOuter, cap, .27, radius, uMid, vMid), prev, ports, false);
+    return;
+  }
   // The exposed back of each thin 3×3 plate is lined with natural plastic.
   // Duplicate the seam so the material ID stays constant on every triangle.
-  const liner = order === 3 && active.length > 1;
+  const liner = order === 3 && active.length > 1 && (!appearance?.surface?.faceClear || appearance.edition === 'ai-guided');
   if (liner) {
     prev = [];
-    ring(cap, .27, Math.PI / 2, .58, 0, POM);
-    ring(cap + .23, .32, 1.89, .62, 0, POM);
-    ring(cap + .39, .49, 2.52, .6, 0, POM);
-    ring(cap + .46, .72, Math.PI, .55, 0, POM);
+    ring(cap, .27, Math.PI / 2, .58, 0, lining);
+    ring(cap + .23, .32, 1.89, .62, 0, lining);
+    ring(cap + .39, .49, 2.52, .6, 0, lining);
+    ring(cap + .46, .72, Math.PI, .55, 0, lining);
   }
   const mid = m.vertex(W.clone().multiplyScalar(H - cap - (liner ? .46 : 0)).addScaledVector(U, uMid)
-    .addScaledVector(V, vMid), W.clone().negate(), liner ? POM : id, 0.35, Math.min(halfU, halfV));
+    .addScaledVector(V, vMid), W.clone().negate(), liner ? lining : capSurface, 0.35, Math.min(halfU, halfV));
   prev.forEach((a, i) => m.triangle(mid, a, prev[(i + 1) % prev.length]));
 }
 
 // The unloaded contact blocks fit inside the caps. Give the rubbing faces a
 // different finish from the ABS and round the inner corners for slice clearance.
-function carriage(m: Mold, active: number[], radius: number, aolong: boolean): void {
+function carriage(m: Mold, active: number[], radius: number, hardware?: HardwareMold, lens = false): void {
   const edge = active.length === 2;
-  const relief = edge ? (aolong ? 22.1 : 17.66) : 24.12;
+  const relief = edge ? hardware?.edgeRelief ?? 17.66 : hardware?.cornerRelief ?? 24.12;
   const lo = axes.map((_, i) => active.includes(i) ? split + 0.31 : -split + 0.34);
   // The broad internal radius runs up under the cap, where it terminates
   // in a narrow mating bevel. A fully rounded box would leave a visible void.
-  const seat = H - speedDimensions[3].cap - .31;
+  // A clear folded insert sits over a recessed black or tinted block.
+  // Leave the bond line visible through the mitre without exposing the
+  // magnet pocket at 24.96 mm.
+  const seat = H - speedDimensions[3].cap - (lens ? 1.59 : .31);
   const hi = axes.map((_, i) => active.includes(i) ? seat + radius : split - 0.34);
   const low = new Vector3(...lo).addScalar(radius), high = new Vector3(...hi).subScalar(radius);
   function grid(i: number) {
@@ -217,17 +545,19 @@ function carriage(m: Mold, active: number[], radius: number, aolong: boolean): v
   }
   for (let w = 0; w < 3; w++) for (const plane of [lo[w], hi[w]]) {
     const u = (w + 1) % 3, v = (w + 2) % 3;
-    const texture = active.includes(w) && plane === hi[w] ? POM : PAD;
+    const texture = active.includes(w) && plane === hi[w]
+      ? hardware?.bodySurface ?? POM : hardware?.padSurface ?? PAD;
     // Replace only the flat part of a facing pair of pads. The rolling
     // shoulders stay continuous with the neighbouring faces.
-    const seatPad = aolong && (edge ? w === 1 : plane === lo[w]);
+    const seatPad = hardware?.pad && (edge ? w === 1 : plane === lo[w]);
+    const bore = !edge && plane === lo[w] ? hardware?.cornerBore : undefined;
     const xs = grid(u), ys = grid(v);
     const start = seatPad ? xs.findIndex(x => x >= (edge ? low.x : 19.5)) : -1;
     const end = xs.length - 4;
-    if (seatPad) aolongPad(m, w, plane, xs[start], xs[end], edge);
+    if (seatPad) hardware.pad!(m, w, plane, xs[start], xs[end], edge);
     let prev: number[] = [];
     for (const [col, x] of xs.entries()) {
-      const row = ys.map(y => {
+      const row = ys.map((y, j) => {
         const p = axes[w].clone().multiplyScalar(plane).addScaledVector(axes[u], x).addScaledVector(axes[v], y);
         const q = p.clone().clamp(low, high);
         const n = p.sub(q).normalize();
@@ -282,9 +612,16 @@ function carriage(m: Mold, active: number[], radius: number, aolong: boolean): v
           } else q.setLength(relief);
           n.lerp(q.clone().normalize().negate(), Math.min(1, depth));
         }
+        // The three rounded panels meet on the diagonal. Cut away an
+        // equal sector of each where the moving magnet enters the shell.
+        if (bore && col <= 3 && j <= 3 && (col === 3 || j === 3)) {
+          q.projectOnPlane(cornerAxis).setLength(bore)
+            .addScaledVector(cornerAxis, Math.sqrt(relief * relief - bore * bore));
+        }
         return m.vertex(q, n.normalize(), texture, 0.47);
       });
       if (prev.length) for (let i = 1; i < row.length; i++) {
+        if (bore && col <= 3 && i <= 3) continue;
         if (seatPad && col > start && col <= end && i > start && i <= end) continue;
         m.triangle(prev[i - 1], row[i - 1], prev[i]);
         m.triangle(prev[i], row[i - 1], row[i]);
@@ -294,157 +631,10 @@ function carriage(m: Mold, active: number[], radius: number, aolong: boolean): v
   }
 }
 
-// The corner locks behind all three neighbours. Each side of its spherical
-// triangle follows a slice plane. The tips reach between adjacent edge stems.
-// Visual proportions after the GAN16 booklet, pp. 6–9 (not measured parts).
-function cornerFoot(m: Mold, aolong: boolean) {
-  if (aolong) return aolongCornerFoot(m);
-  const axis = new Vector3(1, 1, 1).normalize();
-  const ring = (radius: number, inset: number) => {
-    const points: Vector3[] = [];
-    // The corners roll into the side arcs well before the slot. The seam
-    // between consecutive arcs stays tangent to the spherical contact face.
-    const fillet = (radius / Math.sqrt(3) - inset) * .82;
-    const side = Math.sqrt(radius ** 2 - inset ** 2);
-    const start = Math.asin((inset + fillet) / side);
-    for (let i = 0; i < 3; i++) {
-      const u = axes[i], v = axes[(i + 1) % 3], w = axes[(i + 2) % 3];
-      // Blend the two cut planes with a quarter-round, then follow the
-      // small circle on the sphere to the start of the next tip.
-      for (let j = 0; j <= 6; j++) {
-        const t = j * Math.PI / 12;
-        const y = inset + fillet * (1 - Math.cos(t));
-        const z = inset + fillet * (1 - Math.sin(t));
-        const x = Math.sqrt(radius ** 2 - y ** 2 - z ** 2);
-        points.push(u.clone().multiplyScalar(x).addScaledVector(v, y).addScaledVector(w, z));
-      }
-      for (let j = 1; j < 8; j++) {
-        const t = start + (Math.PI / 2 - 2 * start) * j / 8;
-        points.push(u.clone().multiplyScalar(side * Math.cos(t))
-          .addScaledVector(v, side * Math.sin(t)).addScaledVector(w, inset));
-      }
-    }
-    return points;
-  };
-
-  // Spherical radius and clearance from each slice plane. The lip curls
-  // back towards the core, with one open window in each of its three tips.
-  const profile: Profile = [
-    [13.44, 6.54], [13.45, 5.45], [13.34, 4.61], [13.19, 3.72],
-    [13.12, 3.43], [13.06, 3.14], [12.95, 2.13], [13.01, 1.94],
-    [13.25, 1.91], [13.51, 2.05], [13.72, 2.53], [13.77, 3.21],
-    [13.84, 3.5], [13.91, 3.79], [14.08, 4.73], [14.27, 5.37],
-    [14.49, 5.89], [14.69, 6.21], [14.92, 6.57], [15.09, 7.35],
-  ];
-  const rings = profile.map(([r, inset]) => ring(r, inset));
-  // Round the ends of each punched slot on both sides of the shell.
-  for (const j of [1, 5, 15, 19, 29, 33]) {
-    for (const i of [3, 5, 11, 13]) rings[i][j].lerp(rings[i < 8 ? 4 : 12][j], .52);
-  }
-  let previous: number[] = [];
-  rings.forEach((points, i) => {
-    const before = rings[i - 1] ?? points, after = rings[i + 1] ?? points;
-    const count = points.length;
-    const row = points.map((p, j) => {
-      const tangent = points[(j + 1) % count].clone().sub(points[(j + count - 1) % count]);
-      const slope = after[j].clone().sub(p).normalize().add(p.clone().sub(before[j]).normalize());
-      return m.vertex(p, tangent.cross(slope).normalize(), POM, .56);
-    });
-    const window = (i > 3 && i <= 5) || (i > 11 && i <= 13);
-    if (previous.length) m.link(previous, row, window
-      ? row.map((_, j) => j % 14 >= 1 && j % 14 < 5) : undefined);
-    previous = row;
-  });
-  // Close the two skins around each opening, including the short end walls.
-  for (const tip of [0, 14, 28]) {
-    const loop = [[3,1],[3,2],[3,3],[3,4],[3,5],[4,5],[5,5],[5,4],[5,3],[5,2],[5,1],[4,1]];
-    const center = rings[4][tip + 3];
-    const wall = (outer: boolean) => loop.map(([i, j]) => {
-      const p = rings[outer ? 16 - i : i][tip + j];
-      const n = center.clone().sub(rings[i][tip + j]).projectOnPlane(axis).normalize();
-      return m.vertex(p, n, POM, .35);
-    });
-    m.link(wall(false), wall(true));
-  }
-
-  cornerRod(m, axis);
-  turn(m, axis, POM, [[14.04, 0], [14.04, 3.38], [14.52, 2.82], [14.94, 2.47],
-    [15.51, 2.24], [16.2, 2.17], [21.58, 2.17], [22.32, 2.18], [22.91, 2.2],
-    [23.31, 2.28], [23.62, 2.69], [23.87, 3.49], [24.29, 4.46], [24.56, 0]], 36);
-  for (let i = 0; i < 3; i++) {
-    const offset = new Vector3().setScalar(sideMagnet.center).setComponent(i, 0);
-    maglevPole(m, axes[i].clone().negate(), offset, -split - sideMagnet.recess, sideMagnet.radius, true);
-  }
-}
-
-function edgeFoot(m: Mold, aolong: boolean) {
-  if (aolong) return aolongEdgeFoot(m);
-  const axis = new Vector3(1, 0, 1).normalize();
-  const across = new Vector3(1, 0, -1).normalize();
-  // Successively wider lands leave the short inner rail room to pass
-  // the next edge at 45° without hooking the ends up into the carriage.
-  // Each section gives height along the stem and the two semi-axes.
-  const sections: [number, number, number][] = [
-    [13.56, 1.34, 1.34], [13.56, 1.58, 1.58], [13.62, 1.76, 1.8],
-    [13.91, 1.93, 2.03], [14.1, 2.12, 2.28], [14.29, 2.43, 2.76],
-    [14.36, 2.96, 3.75], [14.42, 3.88, 5.14], [14.45, 4.6, 6.18],
-    [14.52, 5.09, 6.46], [14.64, 5.22, 6.69],
-  ];
-  // Three rounded bearing lands with narrow valleys, including the ends
-  // and inner walls. Keeping a continuous surface avoids floating rings.
-  for (let i = 0; i < 3; i++) {
-    const h = 15.08 + i * .75, r = 5.31 + i * .216, w = 7.72 + i * .37;
-    sections.push([h, r - .22, w - .35], [h + .05, r - .08, w - .12],
-      [h + .16, r, w], [h + .26, r, w], [h + .38, r - .08, w - .09],
-      [h + .43, r - .39, w - .38], [h + .51, r - .63, w - .68],
-      [h + .59, r - .57, w - .61]);
-  }
-  sections.push([17.54, 5.47, 8.05], [17.96, 5.18, 7.46], [18.32, 4.68, 6.55], [18.32, 0, 0]);
-  const count = 72;
-  const rings = sections.map(([h, r, w]) => Array.from({ length: count }, (_, j) => {
-    const t = j * 2 * Math.PI / count, y = w * Math.sin(t);
-    const x = r * Math.cos(t) * (1 - .39 * Math.max(0, (Math.abs(y) - 5.7) / 3) ** 2);
-    // The arch rises in the middle of each track (booklet p. 6). Blend
-    // it out below the first land to keep the two magnet seats flat.
-    const shoulder = Math.min(1, Math.max(0, (h - 14.52) / .56));
-    const lift = 1.54 * shoulder * (1 - y * y / 64);
-    return axis.clone().multiplyScalar(h + lift).addScaledVector(across, x).addScaledVector(Y, y);
-  }));
-  let previous: number[] = [];
-  rings.forEach((points, i) => {
-    const before = rings[i - 1] ?? points, after = rings[i + 1] ?? points;
-    // Bake the two sheltered grooves into the curved profile instead of
-    // reconstructing the arch per fragment.
-    const h = sections[i][0];
-    const groove = Math.min(Math.abs(h - 15.62), Math.abs(h - 16.37));
-    const light = .65 - .24 * Math.max(0, 1 - groove / .23);
-    const row = points.map((p, j) => {
-      const tangent = points[(j + 1) % count].clone().sub(points[(j + count - 1) % count]);
-      const slope = after[j].clone().sub(p).normalize().add(p.clone().sub(before[j]).normalize());
-      const n = i === rings.length - 1 ? axis : tangent.cross(slope).normalize();
-      return m.vertex(p, n, POM, light);
-    });
-    if (previous.length) m.link(previous, row);
-    previous = row;
-  });
-  for (const sign of [-1, 1]) {
-    const offset = new Vector3(sideMagnet.center, 0, sideMagnet.center);
-    maglevPole(m, Y.clone().multiplyScalar(sign), offset, split - sideMagnet.recess, sideMagnet.radius, true);
-  }
-  // The MAX carries two silver discs on the underside of the edge foot.
-  for (const sign of [-1, 1]) {
-    maglevPole(m, axis.clone().negate(), across.clone().multiplyScalar(sign * 4.19), -14.32, 1.04);
-    // Low, uncoloured mould bosses at the two ends of the long axis.
-    const center = axis.clone().multiplyScalar(14.51).addScaledVector(Y, sign * 5.12);
-    const out = axis.clone().negate().addScaledVector(Y, sign * .11).normalize();
-    turn(m, out, POM, [[-.4, 1.03], [.09, .94], [.18, .83], [.18, .74],
-      [.12, .66], [.12, 0]], 24, center);
-  }
-  edgeRod(m, axis);
-}
-
 // GAN16 booklet p. 3 and CN217724543U figs. 1–3. The six arms share
 // an injection with eight diagonal cups and three webs per cup.
+export { core as gan16Core };
+
 function core(m: Mold) {
   const resin = GES.polycarbonate;
   // Write the opaque inserts before their clear sockets so the embedded
@@ -542,35 +732,64 @@ function core(m: Mold) {
   }
 }
 
-export function makeSpeedGeometry(kind: SpeedMold, order: SpeedOrder = 3, localCenter?: Vector3, aolong = false): BufferGeometry {
-  const m = new Mold();
+function layerCore(m: Mold, order: LayerMold['order']) {
+  if (order === 2) pocketCore(m);
+  else if (order === 4) revengeCore(m);
+  else bigCore(m, order);
+}
+
+export function layerHardware(hw: FactoryHardware): HardwareMold {
+  return { palette: layerPalette(hw), core(m) {
+    if (m instanceof LayerMold) layerCore(m, m.order);
+  } };
+}
+
+export function makeSpeedGeometry(kind: SpeedMold, order: SpeedOrder = 3, localCenter?: Vector3, hardware?: HardwareMold,
+                                  ports?: Ports, factory?: FactoryHardware, anchor = false, appearance = factory): BufferGeometry {
+  const m = factory && order !== 3 && order !== 8 && order !== 9
+    ? new LayerMold(factory, order, kind, anchor) : new Mold();
+  if (m instanceof LayerMold) m.chargeAxis = ports?.axis;
+  let faceStart = 0, faceEnd = 0;
   if (kind === 'core') {
-    if (order === 2) pocketCore(m);
-    else if (order === 4) revengeCore(m);
-    else if (order === 3 && aolong) aolongCore(m);
-    else if (order === 3) core(m);
-    else bigCore(m, order);
+    if (order === 3) (hardware?.core ?? core)(m);
+    else if (order === 8 || order === 9) bigCore(m, order);
+    else layerCore(m, order);
   } else if (kind === 'guide') {
     if (order === 4) revengeGuide(m);
     else if (order === 6 || order === 8) bigGuide(m, order);
     else pocketGuide(m);
   } else {
     const active = kind === 'center' ? [2] : kind === 'edge' ? [0, 2] : [0, 1, 2];
-    const { half, cut } = speedDimensions[order];
+    const { half, cut } = faceOutline(order, appearance);
     const outer = (half + cut) / 2;
     const inner = order > 2 && order % 2 === 0 ? cut / (order - 2) : 0;
     const local = localCenter ?? new Vector3(kind === 'center' ? inner : outer, kind === 'corner' ? outer : inner, outer);
-    for (const axis of active) face(m, axis, active, order, local);
+    if (order === 3 && kind !== 'center') hardware?.preform?.(m, kind === 'corner');
+    faceStart = m.vertexCount;
+    for (const axis of active) {
+      const opening = !ports && kind === 'center' && appearance?.id === '333-gan-i4'
+        ? { offset: 5.95, radius: 1.025, blind: true }
+        : ports?.axis === undefined || ports.axis === axis ? ports : undefined;
+      face(m, axis, active, order, local, opening, hardware?.lining, appearance);
+    }
+    faceEnd = m.vertexCount;
     if (order === 2) pocketCorner(m);
     else if (order === 4) revengeBody(m, kind);
     else if (order !== 3) bigBody(m, order, kind, local.x, local.y);
-    else if (kind === 'center' && aolong) aolongCenter(m);
-    else if (kind === 'center') centerMechanism(m);
-    else {
-      carriage(m, active, kind === 'edge' ? 4.68 : 2.18, aolong);
-      if (kind === 'corner') cornerFoot(m, aolong);
-      else edgeFoot(m, aolong);
+    else if (kind === 'center') {
+      if (hardware?.center) hardware.center(m, !!ports);
+      else centerMechanism(m);
+      if (ports) hardware?.chargingSeat?.(m);
+    } else {
+      if (hardware?.carriage) hardware.carriage(m, kind === 'edge');
+      else carriage(m, active, kind === 'edge' ? 4.68 : 2.18, hardware, appearance?.surface?.faceClear && !hardware?.guided);
+      if (kind === 'corner') (hardware?.cornerFoot ?? ganCornerFoot)(m);
+      else (hardware?.edgeFoot ?? ganEdgeFoot)(m);
     }
   }
-  return m.build();
+  const geometry = m.build();
+  // Face vertices are emitted consecutively. Glass sorting only reorders
+  // triangles. Pigment IDs alone would also hide matching magnet covers.
+  if (faceEnd > faceStart) geometry.userData.faceRange = [faceStart, faceEnd];
+  return geometry;
 }

@@ -21,6 +21,9 @@
 - [CubeRoot 连续圆角接入跟踪](continuous-corners.md)
 - [设备图片来源](equipment-images.md)
 - [模拟器拟真魔方的参考资料与资源来源](sim-realistic-puzzle-sources.md)
+- [魔方体验馆开发跟踪](sim-hardware-experience.md)
+- [模拟器硬件接手指南](sim-hardware-handoff.md)
+- [魔方发展史与旗舰模拟器跟踪](wca-history-and-flagships.md)
 - [StackMat 矢量图与虚拟感应区](stackmat-artwork.md)
 - [Web UI typography](ui-typography.md)
 

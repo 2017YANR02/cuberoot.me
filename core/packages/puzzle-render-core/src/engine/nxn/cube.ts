@@ -163,7 +163,7 @@ export default class Cube extends THREE.Group {
   /** 顶面 U 中心 logo。texture=null 或偶数阶(无正中心块)→ 隐藏;否则贴在 U 面正中心块上。
    *  贴片牢牢跟随它所在的实体中心块:整方旋转、转层动画里该块的自旋都跟手(每帧由
    *  updateLogoTransform 用块的实时渲染矩阵复合定位)。 */
-  setLogo(texture: THREE.Texture | null): void {
+  setLogo(texture: THREE.Texture | null, tint = 0xffffff): void {
     const odd = this.order % 2 === 1;
     if (!texture || !odd || this.isSphere) {
       if (this.logoMesh) this.logoMesh.visible = false;
@@ -191,6 +191,7 @@ export default class Cube extends THREE.Group {
       ONE,
     );
     const mat = this.logoMesh.material as THREE.MeshBasicMaterial;
+    mat.color.setHex(tint);
     if (mat.map !== texture) { mat.map = texture; mat.needsUpdate = true; }
     this.logoMesh.visible = true;
     this.updateLogoTransform();

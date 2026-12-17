@@ -97,6 +97,8 @@ export default class InstancedRenderer extends THREE.Group {
    * surface pieces, so a hidden assembly must also see settled turns. */
   sliceModel?: {
     layerAt: (position: number) => number;
+    boundary: (layer: number) => number;
+    coreLayer?: (axis: string) => number;
     settle: (group: CubeGroup) => void;
     reset: () => void;
   };
@@ -105,7 +107,10 @@ export default class InstancedRenderer extends THREE.Group {
   centerCapOffset?: number;
 
   /** Optional response model for layer dragging and release only. */
-  turnResponse?: ReturnType<typeof import('./maglev').maglevResponse>;
+  turnResponse?: import('../turnFeel').TurnResponse;
+  innerTurnResponse?: import('../turnFeel').TurnResponse;
+  turnOutline?: import('./faceOutline').FaceOutline;
+  cornerCut?: import('./cornerCut').CornerCut;
 
   cube: Cube;
 
@@ -915,6 +920,7 @@ export default class InstancedRenderer extends THREE.Group {
   setSliceAngle(group: CubeGroup, angle: number): void {
     const state = this.activeSlices.get(group);
     if (!state) return;
+    if (this.cornerCut?.next === group) this.cornerCut.update();
     const axisVec = CubeGroup.AXIS_VECTOR[group.axis];
     if (!axisVec) return;
     this.tmpQuat.setFromAxisAngle(axisVec, angle);
@@ -960,6 +966,7 @@ export default class InstancedRenderer extends THREE.Group {
 
   /** group.drop 时调。cubelet.matrix 已被 group.rotate() 改成新位置,写回 static。 */
   endSlice(group: CubeGroup): void {
+    if (this.cornerCut?.next === group && !this.cornerCut.detached) this.cornerCut.dispose();
     const state = this.activeSlices.get(group);
     if (!state) return;
     this.sliceModel?.settle(group);
@@ -1028,7 +1035,7 @@ export default class InstancedRenderer extends THREE.Group {
   /** 取「原始槽位 = initialIdx 的那块实体 cubie」当前的渲染矩阵(cube 本地坐标系):
    *  转层动画进行中(该块在 moving 切片里)返回带瞬时旋转的矩阵,否则返回 static 矩阵。
    *  给 U 面中心 logo 贴片用,使其牢牢贴在它所在的中心块上随转动。返回 `out`(块未渲染则 null)。 */
-  getCubeletRenderMatrix(initialIdx: number, out: THREE.Matrix4): THREE.Matrix4 | null {
+  getCubeletRenderMatrix(initialIdx: number, out: THREE.Matrix4, applyCut = true): THREE.Matrix4 | null {
     const cubelet = this.cube.initials.get(initialIdx);
     if (!cubelet || cubelet._instIdx < 0) return null;
     const instIdx = cubelet._instIdx;
@@ -1043,11 +1050,13 @@ export default class InstancedRenderer extends THREE.Group {
       this.movingFrame.getMatrixAt(instIdx, this._logoInstMat);
       out.multiplyMatrices(this.movingFrame.matrix, this._logoInstMat);
     }
+    if (applyCut) this.cornerCut?.apply(initialIdx, out);
     return out;
   }
 
   /** cube.reset() 后调:全部 cubelet 在初始位置,重建所有 static 矩阵。 */
   rebuildAll(): void {
+    this.cornerCut?.dispose();
     this.sliceModel?.reset();
     this.activeSlices.clear();
     this.singleSliceGroup = null;
@@ -1607,6 +1616,7 @@ export default class InstancedRenderer extends THREE.Group {
   }
 
   dispose(): void {
+    this.cornerCut?.dispose();
     if (this.coreMaterial !== Cubelet.CORE) this.coreMaterial.dispose();
     this.staticFrame.dispose();
     this.movingFrame.dispose();

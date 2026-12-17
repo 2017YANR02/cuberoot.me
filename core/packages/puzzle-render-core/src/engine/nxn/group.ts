@@ -58,7 +58,42 @@ export default class CubeGroup extends THREE.Group {
   layer: number;
   private holding = false;
   private magneticSnap = false;
+  /** Layers of one wide hand turn share a return curve and have no internal seams. */
+  private wideRelease?: readonly number[];
+  get settlingBand() {
+    if (!this.wideRelease) return;
+    // Grabbing part of a returning band splits it into independent slices.
+    const peers = this.cube.table.groups[this.axis];
+    return this.wideRelease.every(i => peers[i].isSettling && peers[i].wideRelease === this.wideRelease
+      && peers[i].angle === this.angle) ? this.wideRelease : undefined;
+  }
+  get outerLayer(): boolean { return this.layer === 0 || this.layer === this.cube.order - 1; }
+  get turnResponse() {
+    const r = this.cube.instancedRenderer;
+    return this.outerLayer ? r.turnResponse : r.innerTurnResponse ?? r.turnResponse;
+  }
   get isSettling(): boolean { return this.magneticSnap && !!this.tween; }
+
+  // The pointer can cross a whole face between two rendered frames.
+  // For a perpendicular turn measure the remaining physical error, without
+  // counting the frames the drawing still needs to catch up to the finger.
+  private releaseAngle?: number;
+  get settlingOffset(): number {
+    const tween = this.tween;
+    if (!tween) return 0;
+    const visual = this.angle - tween.end;
+    if (this.releaseAngle == null) return visual;
+    const start = tween.begin - tween.end;
+    const contact = this.releaseAngle - tween.end;
+    return Math.abs(contact) < Math.abs(start) ? contact * (visual / start) : visual;
+  }
+
+  releaseFromHand(target: number, fast: boolean, angle: number, wide?: readonly number[], start?: number): void {
+    const cut = this.cube.instancedRenderer.cornerCut;
+    if (!fast && cut?.next === this) cut.release(target);
+    this.wideRelease = wide;
+    if (this.twist(target, fast, false, undefined, undefined, start) && this.isSettling) this.releaseAngle = angle;
+  }
   private tween: Tween | undefined = undefined;
   private panel: THREE.Mesh | undefined = undefined;
   /** 原核专用的扇形彩色横截面几何(惰性建,每层一份);非原核走 Cubelet._PANEL 深色盒。 */
@@ -244,11 +279,16 @@ export default class CubeGroup extends THREE.Group {
         this.drop();
       }
     }
-    return this.hold();
+    const success = this.hold();
+    // finish() restores the logical seat before beginSlice allocates its
+    // new moving slots. Put the visible remainder back on those slots.
+    if (success && this.angle) this.cube.instancedRenderer.setSliceAngle(this, this.angle);
+    return success;
   }
 
   drop(): void {
     this.previewTarget = undefined;
+    this.wideRelease = undefined;
     this.holding = false;
     this.writtenDirection = undefined;
     this.tween = undefined;
@@ -316,6 +356,7 @@ export default class CubeGroup extends THREE.Group {
     }
 
     this.writtenDirection = writtenDirection;
+    this.releaseAngle = undefined;
     angle = Math.round(angle / (Math.PI / 2)) * (Math.PI / 2);
     if (fast) {
       this.angle = angle;
@@ -328,7 +369,8 @@ export default class CubeGroup extends THREE.Group {
       // Pointer release has its own short physical timescale. Never derive
       // that from playback TPS or apply spring overshoot to a written move.
       const whole = this.cube.locks.get(this.axis)?.size === this.cube.order;
-      const response = formulaStep || whole ? undefined : this.cube.instancedRenderer.turnResponse;
+      const response = formulaStep || whole ? undefined
+        : this.wideRelease ? this.cube.instancedRenderer.turnResponse : this.turnResponse;
       this.magneticSnap = !!response;
       const duration = formulaStep ? formulaDurationTicks : response?.duration(d) ?? tweenDuration(d);
       this.tween = tweener.tween(this.angle, angle, duration, (value: number) => {

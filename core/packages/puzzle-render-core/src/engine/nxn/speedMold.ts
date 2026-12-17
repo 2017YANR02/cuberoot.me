@@ -24,6 +24,10 @@ export const axes = [X, Y, Z];
 // surface.x is X/Y/Z ABS (0–2), POM, graphite, steel, anodised core, magnet,
 // textured contact pad or a split line. surface.y is baked cavity occlusion.
 export const POM = 3, GRAPHITE = 4, STEEL = 5, TEAL = 6, MAGNET = 7, PAD = 8, SEAM = 9;
+/** Undecorated plastic under an adhesive face. Distinct from all hardware IDs. */
+export const LABEL_BASE = 512;
+// Latches underneath an optically clear tile, in X/Y/Z pigment order.
+export const LATCH = 513;
 export const BRUSHED = 10, RESIN = 11, BLACK_PAD = 12, VIOLET_RESIN = 13;
 
 // Positive IDs from 3 upwards are hardware. A fourth ABS injection (FTO
@@ -38,6 +42,7 @@ export class Mold {
   private surface: number[] = [];
   private rimDistance: number[] = [];
   private triangles: number[] = [];
+  get vertexCount() { return this.surface.length / 2; }
   private a = new Vector3();
   private b = new Vector3();
   private n = new Vector3();

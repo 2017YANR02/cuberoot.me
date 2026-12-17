@@ -68,11 +68,11 @@ function loft(m: Mold, rings: Vector3[][], skip?: (row: number, col: number) => 
   });
 }
 
-export function aolongCornerFoot(m: Mold) {
+export function aolongCornerFoot(m: Mold, linked = false) {
   const axis = new Vector3(1, 1, 1).normalize();
   const u = X.clone().projectOnPlane(axis).normalize(), v = axis.clone().cross(u);
   // From the bore towards the rim and back again. The four shallow ridges
-  // on the back taper off to leave the three round oil ports unobstructed.
+  // on the back (three in the linked mould) taper off at the oil ports.
   const stations = [.30, .45, .58, .66, .74, .82, .90, .965, 1, 1, .965, .90, .82, .74, .66, .58, .5, .42, .30];
   const rings = stations.map((t, i) => Array.from({ length: 72 }, (_, j) => {
     const a = j * Math.PI / 36;
@@ -89,7 +89,8 @@ export function aolongCornerFoot(m: Mold) {
         .addScaledVector(v, (5 + d.x) * Math.sin(angle) + d.y * Math.cos(angle));
     }
     const side = i < 8 ? 0 : i === 8 ? .17 : i === 9 ? .76 : 1;
-    const groove = i >= 11 && i <= 17 && i % 2 === 1 ? .12 * (1 - lobe) : 0;
+    const groove = i >= 11 && i <= (linked ? 15 : 17) && i % 2 === 1
+      ? (linked ? .19 : .12) * (1 - lobe) : 0;
     return p.addScaledVector(axis, 13.5 + 1.3 * side - (.055 + .008 * side) * p.lengthSq() - groove);
   }));
   loft(m, rings, (i, j) => (i > 2 && i <= 6 || i > 11 && i <= 15) && (j + 2) % 24 < 4);
@@ -111,8 +112,11 @@ export function aolongCornerFoot(m: Mold) {
   turn(m, axis, AOF.magnet, [[11.88, 0], [11.88, 1.25], [11.94, 1.37], [12.16, 1.37]], 36);
   turn(m, axis, POM, [[12.12, 1.37], [11.89, 1.39], [11.84, 1.48], [11.84, 1.7],
     [11.96, 1.82], [13.14, 1.82], [13.291, 1.95]], 72);
+  const collar: [number, number][] = linked
+    ? [[23.78, 3.62], [23.84, 3.62], [23.84, 1.46], [23.78, 1.42], [12.12, 1.37]]
+    : [[23.88, 3.62], [24.32, 3.93], [24.36, 0]];
   turn(m, axis, POM, [[14.56, 1.95], [14.95, 1.89], [15.28, 1.85], [21.96, 1.85],
-    [22.75, 1.93], [23.28, 2.11], [23.58, 2.65], [23.88, 3.62], [24.32, 3.93], [24.36, 0]], 72);
+    [22.75, 1.93], [23.28, 2.11], [23.58, 2.65], ...collar], 72);
 }
 
 // The buckle visible at 2:51–2:55 in the teardown wraps over the V. A pocket
@@ -147,7 +151,49 @@ function edgeBuckle(m: Mold, axis: Vector3, across: Vector3) {
     [13.52, 1.18], [14.8, 1.18], [15.1, 0]], 32);
 }
 
-export function aolongEdgeFoot(m: Mold) {
+// Super AoLong detail plate 29 and loose pieces 33228 and 33749.
+// Cut three rows of blind wells in each flank. Each lip shares the
+// boundary of a 4 by 3 patch on the curved neck, down to the vertex.
+function oilWells(m: Mold, axis: Vector3, across: Vector3, rings: Vector3[][]) {
+  for (const side of [16, 48]) for (let row = 13; row < 22; row += 3) {
+    for (let col = side - 6; col < side + 6; col += 4) {
+      const rim: number[] = [], surface: Vector3[] = [];
+      const trace = (i: number, j: number) => {
+        const p = rings[i][j];
+        const tangent = rings[i][j + 1].clone().sub(rings[i][j - 1]);
+        const rise = rings[i + 1][j].clone().sub(rings[i - 1][j]);
+        rim.push(m.vertex(p, tangent.cross(rise).normalize(), POM, .62));
+        surface.push(p);
+      };
+      for (let j = 0; j < 4; j++) trace(row, col + j);
+      for (let i = 0; i < 3; i++) trace(row + i, col + 4);
+      for (let j = 4; j > 0; j--) trace(row + 3, col + j);
+      for (let i = 3; i > 0; i--) trace(row + i, col);
+      const a = (col + 2) * Math.PI / 32;
+      const n = across.clone().multiplyScalar(Math.cos(a) / 4.4).addScaledVector(Y, Math.sin(a) / 5.22).normalize();
+      const t = axis.clone().cross(n);
+      const origin = rings[row+1][col+2].clone().lerp(rings[row+2][col+2], .5);
+      const directions = surface.map(p => p.clone().sub(origin).projectOnPlane(n).normalize());
+      let previous = rim;
+      for (const [width, depth, slope, shade] of [
+        [.61, .024, 0, .61], [.55, .056, .72, .47], [.485, .14, 1.42, .39],
+        [.445, .68, 1.59, .24], [.375, .8, 2.7, .21],
+      ]) {
+        const next = directions.map(d => {
+          const delta = d.dot(t) * width;
+          const p = origin.clone().addScaledVector(d, width).addScaledVector(n, -depth - .13*delta*delta);
+          return m.vertex(p, n.clone().multiplyScalar(Math.cos(slope)).addScaledVector(d, -Math.sin(slope)), POM, shade, depth);
+        });
+        m.link(previous, next);
+        previous = next;
+      }
+      const floor = m.vertex(origin.addScaledVector(n, -.814), n, POM, .19, .814);
+      previous.forEach((v,i) => m.triangle(floor, v, previous[(i+1)%previous.length]));
+    }
+  }
+}
+
+export function aolongEdgeFoot(m: Mold, linked = false) {
   const axis = new Vector3(1, 0, 1).normalize(), across = new Vector3(1, 0, -1).normalize();
   edgeBuckle(m, axis, across);
 
@@ -169,10 +215,12 @@ export function aolongEdgeFoot(m: Mold) {
     const t = j * Math.PI / 32;
     const shoulder = Math.min(1, i / 4);
     // Two rows of small lubricant dimples on the narrow waist.
-    const dimple = (h === 18.8 || h === 20.4) && [10, 16, 22].includes(j % 32);
+    const dimple = !linked && (h === 18.8 || h === 20.4) && [10, 16, 22].includes(j % 32);
     const x = width * Math.cos(t), y = (length - (dimple ? .28 : 0)) * Math.sin(t);
     const lift = shoulder * (.225 * (Math.hypot(.87, x) - .87) - .018 * y * y);
     return axis.clone().multiplyScalar(h + lift).addScaledVector(across, x).addScaledVector(Y, y);
   }));
-  loft(m, rings);
+  if (!linked) return loft(m, rings);
+  loft(m, rings, (i, j) => i > 13 && i <= 22 && j % 32 >= 10 && j % 32 < 22);
+  oilWells(m, axis, across, rings);
 }

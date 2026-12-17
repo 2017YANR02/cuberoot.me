@@ -5,6 +5,8 @@ description: "用户说造魔方模拟器、给 /sim 加魔方、新魔方类型
 
 # sim-add-puzzle
 
+给已有项目接入实体型号、原厂版本、开箱或调校时，先看 [模拟器硬件接手指南](../../../docs/design/sim-hardware-handoff.md) 和 `cube-mechanics`。同一项目下的硬件版本共用打乱与项目 ID。
+
 给 `/sim` 加新魔方类型(站内渲染 + 转角动画 + 拖拽转动)时，同一任务同步完成 `/timer` 的项目与打乱，以及 `/scramble/gen` 的比赛、批量、输入模式和图示；只有用户本次明确限定范围时才缩减。写真「引擎类型」，复用项目页面与共享能力。
 新求解器算法走 skill `new-substep-solver`；本 skill 负责渲染、交互、跨页面消费与验收，不因已有求解器就自动扩张产品页面。
 

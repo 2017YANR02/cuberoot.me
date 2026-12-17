@@ -1,5 +1,6 @@
-import { Vector3 } from 'three';
-import { Mold, turn, Z, POM, SEAM, PAD, speedDimensions, type Profile } from './speedMold';
+import { ShapeUtils, Vector2, Vector3 } from 'three';
+import { loft } from './smartCore';
+import { Mold, turn, Y, Z, axes, POM, SEAM, PAD, speedDimensions, type Profile } from './speedMold';
 
 // Surface groups are also the rigid parts of the exploded view. A single
 // template is shared by all six centres, eight corners or twelve edges.
@@ -8,7 +9,7 @@ export const GES = {
   travel: 19, innerInk: 20, screw: 21, cross: 22, cornerRod: 23, rodTip: 24,
   edgeRod: 25, edgeTip: 26, clear: 27, pole: 28, cavity: 29, ramp: 30, polycarbonate: 31,
   tabs: 32, disc: 33, rodMagnet: 34,
-  shaftX: 35, shaftY: 36, shaftZ: 37, socket: 38,
+  shaftX: 35, shaftY: 36, shaftZ: 37, socket: 38, sleeve: 39,
 } as const;
 
 // Centres of the recessed corner–edge magnets in the two adjacent pads.
@@ -37,6 +38,18 @@ export function relief(m: Mold, id: number, curve: Vector3[], bands: [number, nu
     prev = row;
   }
   return prev;
+}
+
+// Close both sides of a moulded feature. The lower face is visible when
+// lifting the gear or looking under the cross in the exploded stack.
+export function boss(m: Mold, id: number, rim: Vector3[], bands: [number, number, number][]) {
+  const [z, inset] = bands[0];
+  const roof = relief(m, id, rim, bands);
+  const sole = relief(m, id, rim, [[z, inset, -Math.PI / 2]]);
+  for (const [a, b, c] of ShapeUtils.triangulateShape(rim.map(p => new Vector2(p.x, p.y)), [])) {
+    m.triangle(roof[a], roof[b], roof[c]);
+    m.triangle(sole[a], sole[b], sole[c]);
+  }
 }
 
 // The small printed numerals are geometry so that export and live WebGL
@@ -80,7 +93,11 @@ export function printDial(m: Mold, id: number, label: string, a: number, r: numb
   }
 }
 
-function dials(m: Mold) {
+// Later keyed shafts pass directly through the center nut. The smart
+// assembly has four open service bores in its cap in place of blind pins.
+type Shaft = 'cross' | 'keyed' | 'smart';
+
+function dials(m: Mold, shaft: Shaft) {
   // CN219579845U figs. 1, 3–8 and 11 for the independent stepped seats.
   // The production GAN16 scale (manual, GES Pro+) has 12 and 3×6 marks.
   const outline: Vector3[] = [];
@@ -101,7 +118,7 @@ function dials(m: Mold) {
     outline.map(p => m.vertex(p.clone().setLength(r).setZ(z), n, GES.tension, .76));
   m.link(top, ring(5.48, 23.8, Z));
   m.link(ring(5.48, 22.33, Z.clone().negate()),
-    outline.map(p => m.vertex(p.clone().setZ(22.33), Z.clone().negate(), GES.tension, .59)));
+    relief(m, GES.tension, outline, [[22.33, -.09, -Math.PI / 2]]));
   turn(m, Z, GES.tension, [[23.8, 5.48], [19.71, 5.48], [19.71, 5.62], [22.33, 5.62]], 60);
 
   // A three-start stepped cam below the printed travel nut, after
@@ -129,6 +146,9 @@ function dials(m: Mold) {
     join(riser(last), riser(z));
   }
 
+  // The keyed MagDrive nut uses a separate slotted sleeve and printed
+  // insert. Its retaining head passes through a shaped opening.
+  if (shaft === 'keyed') return;
   turn(m, Z, GES.travel, [[23.91, 2.1], [23.91, 5.18], [24.04, 5.36],
     [24.61, 5.36], [24.73, 5.24], [24.73, 4.63], [25.17, 4.63],
     [25.32, 4.5], [25.32, 2.62], [25.21, 2.46], [24.98, 2.46], [24.98, 2.1], [23.91, 2.1]], 72);
@@ -153,6 +173,7 @@ function dials(m: Mold) {
     }
     m.triangle(ink(.15, 4.68), ink(.15, 5.15), ink(.31, 4.92));
   }
+  if (shaft !== 'cross') return;
   // A recessed drive with a tapered floor and four bevelled flanks. Its
   // shadow stays inside the screw when viewed obliquely or pulled apart.
   turn(m, Z, GES.screw, [[23.82, 0], [23.82, 1.55], [24.91, 1.55], [25.02, 1.97],
@@ -183,13 +204,13 @@ export function maglevPole(m: Mold, axis: Vector3, origin: Vector3, depth: numbe
     [depth - .05, r - .1], [depth - .05, 0]], 24, origin);
 }
 
-export function centerSkirt(m: Mold) {
+export function centerSkirt(m: Mold, stem: number = POM, plate: number = PAD, stemBase = 10.1, cornerRadius = 5.91) {
   // Narrow shaft, stepped retaining foot, flared saucer and rounded-square rim.
-  turn(m, Z, POM, [[10.1, 1.68], [10.1, 1.87], [13.61, 1.87], [13.98, 3.24],
+  turn(m, Z, stem, [[stemBase, 1.68], [stemBase, 1.87], [13.61, 1.87], [13.98, 3.24],
     [14.38, 5.37], [14.57, 5.62], [14.76, 5.62], [14.96, 4.75],
     [16.12, 4.75], [16.39, 6.8], [16.55, 7.1], [16.8, 7.1]], 44);
   for (const z of [14.94, 15.56]) {
-    turn(m, Z, POM, [[z, 4.68], [z, 5.28], [z + .14, 5.42],
+    turn(m, Z, stem, [[z, 4.68], [z, 5.28], [z + .14, 5.42],
       [z + .39, 5.42], [z + .53, 5.28], [z + .53, 4.68]], 32);
   }
   // Scalloped skirt. The crest on each flat leaves room for the edge track.
@@ -208,11 +229,15 @@ export function centerSkirt(m: Mold) {
     const [h1, r1] = skirt[Math.min(skirt.length - 1, i + 1)];
     const row = Array.from({length: 80}, (_, j) => {
       const a = j * Math.PI / 40;
-      const rise = (1 + Math.cos(4*a)) * .71;
+      // At the diagonal the edge rides across the low point of the
+      // skirt. Ease its underside over the third bearing land and retain
+      // the same peak and skirt diameter on the four flats.
+      const valley = stem === POM ? .56 : 0;
+      const rise = valley + (1 + Math.cos(4*a)) * (.71 - valley * .5);
       const dz = h1 - h0 + rise * (weight(r1) - weight(r0));
       const n = radial(a, dz, r0 - r1)
         .addScaledVector(radial(a + Math.PI / 2, 1), (r0-r1) * 2.84 * weight(r) * Math.sin(4*a) / r);
-      return m.vertex(radial(a, r, z + rise * weight(r)), n.normalize(), PAD, .73);
+      return m.vertex(radial(a, r, z + rise * weight(r)), n.normalize(), plate, .73);
     });
     if (prev.length) m.link(prev, row);
     prev = row;
@@ -223,15 +248,17 @@ export function centerSkirt(m: Mold) {
     const p = radial(a, 1);
     // Intersect the radial line with a filleted square.
     const s = Math.abs(p.x) + Math.abs(p.y);
-    const r = Math.min(Math.abs(p.x), Math.abs(p.y)) / Math.max(Math.abs(p.x), Math.abs(p.y)) < .33
-      ? 8.81 / Math.max(Math.abs(p.x), Math.abs(p.y))
-      : 2.9 * s + Math.sqrt(5.91 ** 2 - 2.9 ** 2 * (2 - s * s));
+    const offset = cornerRadius === 5.91 ? 2.9 : 8.81 - cornerRadius;
+    const flat = 8.81 / Math.max(Math.abs(p.x), Math.abs(p.y));
+    const r = Math.min(Math.abs(p.x), Math.abs(p.y)) * flat <= offset ? flat
+      : offset * s + Math.sqrt(cornerRadius ** 2 - offset ** 2 * (2 - s * s));
     return p.multiplyScalar(r);
   });
   return { lip, wall };
 }
 
-export function centerMechanism(m: Mold) {
+export function centerMechanism(m: Mold, shaft: Shaft = 'cross', middleMagnets = true) {
+  const smart = shaft === 'smart';
   const { lip, wall } = centerSkirt(m);
   // Thin roll at the opening. Recess the pin sockets into the shelf below
   // it. The wall stays thin at the four corners to clear the lid pegs.
@@ -255,15 +282,20 @@ export function centerMechanism(m: Mold) {
   m.link(rim, bevel);
   const top = ledge(GES.cavity, shelf, .57, .55);
   m.link(ledge(GES.cavity, lip - .13, .56, 1.44), top);
-  const inside = wall.map(p => m.vertex(p.clone().setLength(7.57).setZ(shelf), Z, GES.cavity, .77));
+  // On the smart mould the lid holes are slightly closer to the axis.
+  // Widen the ledge locally to leave a rim all the way around each bore.
+  const ledgeRadius = (j: number) => smart
+    ? 7.57 - .72 * Math.max(0, 1 - Math.abs(j % 20 - 10) / 2)
+    : 7.57;
+  const inside = wall.map((p, j) => m.vertex(p.clone().setLength(ledgeRadius(j)).setZ(shelf), Z, GES.cavity, .77));
   m.link(top, inside, wall.map((_, j) => j % 20 >= 8 && j % 20 < 12));
-  relief(m, GES.cavity, wall.map(p => p.clone().setLength(7.57)),
+  relief(m, GES.cavity, wall.map((p, j) => p.clone().setLength(ledgeRadius(j))),
     [[19.29, 0, Math.PI], [lower, 0, Math.PI], [upper, 0, Math.PI], [shelf, 0, Math.PI]], false, opening);
   turn(m, Z, GES.cavity, [[19.29, 7.57], [19.29, 1.67], [10.1, 1.67]], 80);
   for (let i = 0; i < 4; i++) {
     const a = i * Math.PI / 2;
     const diagonal = a + Math.PI / 4;
-    const pin = radial(diagonal, 8.76);
+    const pin = radial(diagonal, smart ? 5.82 * Math.SQRT2 : 8.76);
     const first = 20 * i + 8, last = first + 4;
     const mid = (j: number) => m.vertex(wall[j].clone().setLength(8.76).setZ(shelf), Z, GES.cavity, .77);
     const frame = [...top.slice(first, last + 1), mid(last),
@@ -273,14 +305,25 @@ export function centerMechanism(m: Mold) {
       const n = dir.clone().multiplyScalar(-Math.sin(tilt)).setZ(Math.cos(tilt));
       return m.vertex(pin.clone().addScaledVector(dir, r).setZ(z), n, id, .55);
     });
-    const socket = bore(.98, shelf, GES.cavity, .3);
+    const socket = bore(smart ? 1.21 : .98, shelf, GES.cavity, .3);
     m.link(frame, socket);
-    const mouth = bore(.86, shelf - .15, GES.cavity, 1.52);
-    m.link(socket, mouth);
-    m.link(mouth, bore(.82, upper + .08, GES.cavity, Math.PI / 2));
-    turn(m, Z, GES.cavity, [[upper + .08, .82], [upper + .08, 0]], 12, pin, .23);
-    turn(m, Z, 2, [[upper + .12, 0], [upper + .12, .57], [upper + .21, .73], [upper + .38, .73],
-      [upper + .54, .6], [lip + .26, .6]], 18, pin);
+    if (smart) {
+      // Keep the short tubes with the lid. The underside of each bore
+      // is in deep shadow even in the assembled, uncapped centre.
+      const throat = bore(1.1, shelf - .19, GES.cavity, 1.52);
+      m.link(socket, throat);
+      m.link(throat, bore(1.1, 24.19, GES.cavity, Math.PI / 2));
+      turn(m, Z, SEAM, [[24.18, 1.1], [24.18, 0]], 24, pin, .42);
+      turn(m, Z, 2, [[shelf, 1.025], [shelf, 1.18], [lip + .18, 1.18],
+        [lip + .18, 1.025], [shelf, 1.025]], 24, pin);
+    } else {
+      const mouth = bore(.86, shelf - .15, GES.cavity, 1.52);
+      m.link(socket, mouth);
+      m.link(mouth, bore(.82, upper + .08, GES.cavity, Math.PI / 2));
+      turn(m, Z, GES.cavity, [[upper + .08, .82], [upper + .08, 0]], 12, pin, .23);
+      turn(m, Z, 2, [[upper + .12, 0], [upper + .12, .57], [upper + .21, .73], [upper + .38, .73],
+        [upper + .54, .6], [lip + .26, .6]], 18, pin);
+    }
     // Join the two cut edges across the thickness of the rounded wall.
     const rimPoint = (j: number, high: boolean, inner: boolean) => {
       const p = wall[j].clone();
@@ -318,10 +361,11 @@ export function centerMechanism(m: Mold) {
       return throat;
     };
     m.link(windowRim(false), windowRim(true));
-    maglevPole(m, radial(a, .69, -.724).normalize(), radial(a, 7.41, 17.44), .34, .98);
+    if (middleMagnets) maglevPole(m, radial(a, .69, -.724).normalize(), radial(a, 7.41, 17.44), .34, .98);
   }
   // Fixed index marks for the two independently rotating scales.
   for (const [a, r, z] of [[0, 2.13, 25.57], [4 * step, 7.82, shelf + .03]]) {
+    if (!a && shaft !== 'cross') continue;
     const point = (t: number, d: number) => m.vertex(radial(a + t, d, z), Z, a ? SEAM : GES.cross, .95);
     if (a) m.triangle(point(0, r - .24), point(-.065, r + .73), point(.065, r + .73));
     else m.triangle(point(0, r + .22), point(-.19, r - .89), point(.19, r - .89));
@@ -368,7 +412,7 @@ export function centerMechanism(m: Mold) {
       [base + .58, 2.4], [base + .15, 2.4], [base + .05, 2.44], [base, 2.54]];
     turn(m, Z, id, band, 60);
   }
-  dials(m);
+  dials(m, shaft);
 }
 
 export function cornerRod(m: Mold, axis: Vector3) {
@@ -389,17 +433,218 @@ export function cornerRod(m: Mold, axis: Vector3) {
     turn(m, along, GES.cornerRod, [[.72, .34], [1.34, .34],
       [1.45, .22], [1.45, 0]], 12, axis.clone().multiplyScalar(17.84));
   }
-  turn(m, axis, POM, [[14.72, 1.45], [13.17, 1.45], [13.11, 1.61], [13.11, 1.95],
-    [13.16, 2.04], [13.34, 2.21], [13.54, 2.26]], 36);
+  // The opposed lugs turn freely in the rear recess. After the 60°
+  // unlock, they line up with two grooves running out to the mouth.
+  // Radii are estimated from the rod and lug envelopes.
+  const release = u.clone().applyAxisAngle(axis, -Math.PI / 3);
+  const bore = (z: number, radius: number, groove = radius) =>
+    Array.from({ length: 36 }, (_, i) => {
+      const d = release.clone().applyAxisAngle(axis, -i * Math.PI / 18);
+      const slot = Math.min(i % 18, 18 - i % 18) <= 2;
+      return d.multiplyScalar(slot ? groove : radius).addScaledVector(axis, z);
+    });
+  loft(m, POM, [bore(13.11, 1.61), bore(13.17, 1.45, 1.55), bore(13.59, 1.4, 1.55),
+    bore(17.32, 1.4, 1.55), bore(17.44, 1.57)], .46);
+  turn(m, axis, GES.cavity, [[19.45, 0], [19.45, 1.1], [19.29, 1.24], [18.46, 1.24],
+    [18.26, 1.57], [17.44, 1.57]], 36);
+  const collar = 2.26;
+  turn(m, axis, POM, [[13.11, 1.61], [13.11, 1.95], [13.16, 2.04], [13.34, 2.21],
+    [13.54, collar], [14.04, collar]], 36);
+  return collar;
 }
 
 export function edgeRod(m: Mold, axis: Vector3) {
-  turn(m, axis, GES.cavity, [[14.31, 0], [14.31, 1.34], [13.55, 1.34]], 24);
-  // Keep the detachable rod last so removal only changes the draw range.
+  // The 0.91-radius spigot reaches 15.0. Leave a smaller pilot bore
+  // through the shoulder and match the first 72-point rail ring.
+  turn(m, axis, GES.cavity, [[15.17, 0], [15.17, .97], [15.11, 1.04], [14.38, 1.04],
+    [14.31, 1.11], [14.31, 1.34], [13.56, 1.34]], 72);
+  // Both parts of this rod detach together without removing the socket.
   turn(m, axis, GES.edgeTip, [[9.01, 0], [9.04, .75], [9.11, 1.24], [9.23, 1.59],
     [9.39, 1.91], [9.61, 2.12], [9.86, 2.23], [10.23, 2.26], [10.84, 2.26],
     [11, 2.2], [11.15, 2.05], [11.24, 1.83], [11.27, 1.38]], 32);
   turn(m, axis, GES.edgeRod, [[11.21, 1.56], [11.46, 1.4], [12.56, 1.4],
     [12.66, 1.32], [12.76, 1.32], [12.84, 1.44], [13.26, 1.46],
     [13.43, 1.36], [13.58, 1.29], [13.65, .91], [15, .91], [15, 0]], 24);
+}
+
+const split = speedDimensions[3].cut;
+
+// The corner locks behind all three neighbours. Each side of its spherical
+// triangle follows a slice plane. The tips reach between adjacent edge stems.
+// Visual proportions after the GAN16 booklet, pp. 6–9 (not measured parts).
+// An open capsule is fitted through the contact pad. It supplies its own
+// magnet and sleeve, so do not put a second, concealed pole behind it.
+type Capsule = 'covered' | 'open';
+
+type CornerInsert = (m: Mold, axis: Vector3) => number | void;
+
+export function ganCornerFoot(m: Mold, insert: CornerInsert = cornerRod, shortSlots = false, capsule: Capsule = 'covered') {
+  const axis = new Vector3(1, 1, 1).normalize();
+  const ring = (radius: number, inset: number) => {
+    const points: Vector3[] = [];
+    // The corners roll into the side arcs well before the slot. The seam
+    // between consecutive arcs stays tangent to the spherical contact face.
+    const fillet = (radius / Math.sqrt(3) - inset) * .82;
+    const side = Math.sqrt(radius ** 2 - inset ** 2);
+    const start = Math.asin((inset + fillet) / side);
+    for (let i = 0; i < 3; i++) {
+      const u = axes[i], v = axes[(i + 1) % 3], w = axes[(i + 2) % 3];
+      // Blend the two cut planes with a quarter-round, then follow the
+      // small circle on the sphere to the start of the next tip.
+      for (let j = 0; j <= 6; j++) {
+        const t = j * Math.PI / 12;
+        const y = inset + fillet * (1 - Math.cos(t));
+        const z = inset + fillet * (1 - Math.sin(t));
+        const x = Math.sqrt(radius ** 2 - y ** 2 - z ** 2);
+        points.push(u.clone().multiplyScalar(x).addScaledVector(v, y).addScaledVector(w, z));
+      }
+      for (let j = 1; j < 8; j++) {
+        const t = start + (Math.PI / 2 - 2 * start) * j / 8;
+        points.push(u.clone().multiplyScalar(side * Math.cos(t))
+          .addScaledVector(v, side * Math.sin(t)).addScaledVector(w, inset));
+      }
+    }
+    return points;
+  };
+
+  // Spherical radius and clearance from each slice plane. The lip curls
+  // back towards the core, with one open window in each of its three tips.
+  const profile: Profile = [
+    [13.44, 6.54], [13.45, 5.45], [13.36, 5.09], [13.21, 4.24],
+    [13.12, 3.76], [13.04, 2.90], [12.95, 2.13], [13.01, 1.94],
+    [13.25, 1.91], [13.51, 2.05], [13.72, 2.53], [13.75, 3.03],
+    [13.84, 3.94], [14.01, 4.60], [14.18, 5.37], [14.29, 5.56],
+    [14.49, 5.89], [14.69, 6.21], [14.92, 6.57], [15.09, 7.35],
+  ];
+  const rings = profile.map(([r, inset]) => ring(r, inset));
+  // The three vents are round in the axial close-up (GAN-16-08.jpg).
+  // Project the rims onto both spherical skins, instead of cutting a slit
+  // along a latitude. Keep the rolling tip and slice clearance unchanged.
+  const loop = [[3,1],[3,2],[3,3],[3,4],[3,5],[4,5],[5,5],[5,4],[5,3],[5,2],[5,1],[4,1]];
+  const vent = shortSlots ? .82 : 1.02;
+  for (const tip of [0, 14, 28]) {
+    const radial = axes[tip / 14].clone().projectOnPlane(axis).normalize();
+    const tangent = rings[4][tip + 5].clone().sub(rings[4][tip + 1]).normalize();
+    for (const back of [false, true]) {
+      loop.forEach(([i, j], index) => {
+        const row = back ? 16 - i : i;
+        const t = (index - 2) * Math.PI / 6;
+        const x = (back ? 5.74 : 5.49) - vent * Math.cos(t);
+        const y = vent * 1.04 * Math.sin(t);
+        const h = Math.sqrt(profile[row][0] ** 2 - x * x - y * y);
+        rings[row][tip + j].copy(axis).multiplyScalar(h).addScaledVector(radial, x).addScaledVector(tangent, y);
+      });
+    }
+  }
+  let previous: number[] = [];
+  rings.forEach((points, i) => {
+    const before = rings[i - 1] ?? points, after = rings[i + 1] ?? points;
+    const count = points.length;
+    const row = points.map((p, j) => {
+      const tangent = points[(j + 1) % count].clone().sub(points[(j + count - 1) % count]);
+      const slope = after[j].clone().sub(p).normalize().add(p.clone().sub(before[j]).normalize());
+      return m.vertex(p, tangent.cross(slope).normalize(), POM, .56);
+    });
+    const window = (i > 3 && i <= 5) || (i > 11 && i <= 13);
+    if (previous.length) m.link(previous, row, window
+      ? row.map((_, j) => j % 14 >= 1 && j % 14 < 5) : undefined);
+    previous = row;
+  });
+  // The narrow bevel catches the light on both sides of each through-hole.
+  for (const tip of [0, 14, 28]) {
+    const wall = (along: number, inset: number, tilt: number) => {
+      const centre = rings[4][tip + 3].clone().lerp(rings[12][tip + 3], along);
+      return loop.map(([i, j]) => {
+        const p = rings[i][tip + j].clone().lerp(rings[16 - i][tip + j], along);
+        const toward = centre.clone().sub(p).projectOnPlane(axis).normalize();
+        const n = toward.clone().addScaledVector(axis, tilt).normalize();
+        return m.vertex(p.addScaledVector(toward, inset), n, POM, inset ? .21 : .56);
+      });
+    };
+    const front = wall(.12, .073, -.13), back = wall(.88, .073, .13);
+    m.link(wall(0, 0, -.86), front);
+    m.link(front, back);
+    m.link(back, wall(1, 0, .86));
+  }
+
+  // Fixed smart inserts retain the solid floor. Removable inserts
+  // provide their own socket down to the shoulder of the collar.
+  const collar = insert(m, axis) ?? 0;
+  turn(m, axis, POM, [[14.04, collar], [14.04, 3.38], [14.52, 2.82], [14.94, 2.47],
+    [15.51, 2.24], [16.2, 2.17], [21.58, 2.17], [22.32, 2.18], [22.91, 2.2],
+    [23.31, 2.28], [23.62, 2.69], [23.87, 3.49], [24.29, 4.46], [24.56, 0]], 36);
+  if (capsule === 'open') return;
+  for (let i = 0; i < 3; i++) {
+    const offset = new Vector3().setScalar(sideMagnet.center).setComponent(i, 0);
+    maglevPole(m, axes[i].clone().negate(), offset, -split - sideMagnet.recess, sideMagnet.radius, true);
+  }
+}
+
+export function ganEdgeFoot(m: Mold, insert = edgeRod, version: 'gan16' | 'gan17' | 'gan16-ui' = 'gan16',
+    middleMagnets = true, capsule: Capsule = 'covered') {
+  const axis = new Vector3(1, 0, 1).normalize();
+  const across = new Vector3(1, 0, -1).normalize();
+  // Successively wider lands leave the short inner rail room to pass
+  // the next edge at 45° without hooking the ends up into the carriage.
+  // Each section gives height along the stem and the two semi-axes.
+  const sections: [number, number, number][] = [
+    [13.56, 1.34, 1.34], [13.56, 1.58, 1.58], [13.62, 1.76, 1.8],
+    [13.91, 1.93, 2.03], [14.1, 2.12, 2.28], [14.29, 2.43, 2.76],
+    [14.36, 2.96, 3.75], [14.42, 3.88, 5.14], [14.45, 4.6, 6.18],
+    [14.52, 5.09, 6.46], [14.64, 5.22, 6.69],
+  ];
+  // Three rounded bearing lands with narrow valleys, including the ends
+  // and inner walls. Keeping a continuous surface avoids floating rings.
+  for (let i = 0; i < 3; i++) {
+    const h = 15.08 + i * .75, r = 5.31 + i * .216, w = 7.72 + i * .37;
+    sections.push([h, r - .22, w - .35], [h + .05, r - .08, w - .12],
+      [h + .16, r, w], [h + .26, r, w], [h + .38, r - .08, w - .09],
+      [h + .43, r - .39, w - .38], [h + .51, r - .63, w - .68],
+      [h + .59, r - .57, w - .61]);
+  }
+  sections.push([17.54, 5.47, 8.05], [17.96, 5.18, 7.46], [18.32, 4.68, 6.55], [18.32, 0, 0]);
+  const count = 72;
+  const rings = sections.map(([h, r, w]) => Array.from({ length: count }, (_, j) => {
+    const t = j * 2 * Math.PI / count, y = w * Math.sin(t);
+    const tail = Math.max(0, (Math.abs(y) - 5.7) / 3);
+    const flare = version === 'gan16' ? 0 : .19 * Math.sin(t) ** 4;
+    const x = r * Math.cos(t) * (1 - .39 * tail ** 2 + flare);
+    // The arch rises in the middle of each track (booklet p. 6). Blend
+    // it out below the first land to keep the two magnet seats flat.
+    const shoulder = Math.min(1, Math.max(0, (h - 14.52) / .56));
+    const lift = 1.54 * shoulder * (1 - y * y / 64);
+    return axis.clone().multiplyScalar(h + lift).addScaledVector(across, x).addScaledVector(Y, y);
+  }));
+  let previous: number[] = [];
+  rings.forEach((points, i) => {
+    const before = rings[i - 1] ?? points, after = rings[i + 1] ?? points;
+    // Bake the two sheltered grooves into the curved profile instead of
+    // reconstructing the arch per fragment.
+    const h = sections[i][0];
+    const groove = Math.min(Math.abs(h - 15.62), Math.abs(h - 16.37));
+    const light = .65 - .24 * Math.max(0, 1 - groove / .23);
+    const row = points.map((p, j) => {
+      const tangent = points[(j + 1) % count].clone().sub(points[(j + count - 1) % count]);
+      const slope = after[j].clone().sub(p).normalize().add(p.clone().sub(before[j]).normalize());
+      const n = i === rings.length - 1 ? axis : tangent.cross(slope).normalize();
+      return m.vertex(p, n, POM, light);
+    });
+    if (previous.length) m.link(previous, row);
+    previous = row;
+  });
+  if (capsule === 'covered') for (const sign of [-1, 1]) {
+    const offset = new Vector3(sideMagnet.center, 0, sideMagnet.center);
+    maglevPole(m, Y.clone().multiplyScalar(sign), offset, split - sideMagnet.recess, sideMagnet.radius, true);
+  }
+  // The MAX carries two silver discs on the underside of the edge foot.
+  for (const sign of [-1, 1]) {
+    if (middleMagnets) maglevPole(m, axis.clone().negate(), across.clone().multiplyScalar(sign * 4.19), -14.32, 1.04, version !== 'gan16');
+    // The two end bosses house the extra wing magnets on the MagDrive.
+    const center = axis.clone().multiplyScalar(14.51).addScaledVector(Y, sign * 5.12);
+    const out = axis.clone().negate().addScaledVector(Y, sign * .11).normalize();
+    if (version === 'gan17') maglevPole(m, out, center, .19, .94, true);
+    else turn(m, out, POM, [[-.4, 1.03], [.09, .94], [.18, .83], [.18, .74],
+      [.12, .66], [.12, 0]], 24, center);
+  }
+  insert(m, axis);
 }

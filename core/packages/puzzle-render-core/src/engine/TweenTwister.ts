@@ -16,6 +16,7 @@
 import tweener, { type Tween } from './tweener';
 import { applyAnimFrame, type PieceAnim } from './pieceAnim';
 import { timing } from './tweenTiming';
+import type { TurnResponse } from './turnFeel';
 import type MoveHistory from './MoveHistory';
 
 /** The cube surface a TweenTwister drives. All four engines conform. */
@@ -39,6 +40,9 @@ export default abstract class TweenTwister<TMove> {
   cube: TweenCube<TMove>;
   queue: TMove[] = [];
   protected activeTween: Tween | null = null;
+  /** One signed physical arc for the whole move, never one event per piece.
+   * Instant setup, silent replay, orbit and timeline inspection skip this. */
+  onMotion?: (angle: number, target?: number, step?: number, done?: boolean) => void;
   /** ms-tracking field read by PlayerControls' perf overlay. */
   lastSetupCpuMs = 0;
 
@@ -85,6 +89,43 @@ export default abstract class TweenTwister<TMove> {
   setupAsync(scramble: string): Promise<void> {
     this.setup(scramble);
     return Promise.resolve();
+  }
+
+  private seating = false;
+
+  /** A second stroke can interrupt the last few degrees of a hand turn.
+   * Do not flush written moves or truncate a playback queue. */
+  finishSeat(): void {
+    if (this.seating && this.activeTween) tweener.finish(this.activeTween);
+  }
+
+  /** Continue from the actual live angle using the same owned tween as
+   * playback, so resetting, undoing or grabbing again cannot leave an
+   * orphaned tween writing to the old piece transforms. */
+  seat(from: number, to: number, response: TurnResponse, frame: (angle: number) => void, end: () => void): boolean {
+    if (!Number.isFinite(from) || !Number.isFinite(to) || this.busy) return false;
+    const distance = Math.abs(to - from) / response.step;
+    if (distance < 1e-5) {
+      frame(to);
+      this.onMotion?.(to, to, response.step, true);
+      end();
+      return true;
+    }
+    this.seating = true;
+    this.activeTween = tweener.tween(0, 1, response.duration(distance), t => {
+      const angle = from + (to - from) * response.spring(t);
+      frame(angle);
+      this.onMotion?.(angle, to, response.step, t === 1);
+      this.cube.dirty = true;
+      if (t < 1) return false;
+      this.activeTween = null;
+      this.seating = false;
+      end();
+      this._kick();
+      return true;
+    }, 'linear');
+    this.cube.onAnimationStart?.();
+    return true;
   }
 
   /** Queue moves for animated playback. */
@@ -144,11 +185,17 @@ export default abstract class TweenTwister<TMove> {
 
   protected _animate(move: TMove): void {
     const anims = this.beginAnims(move);
+    const action = move as { kind?: string; part?: string; rot?: number; layer?: string };
+    const whole = action.rot != null || action.part === 'rot' || action.layer === 'whole'
+      || action.kind === 'rotation' || action.kind === 'flip' || action.kind === 'vertex-rotation';
+    const arc = !whole && this.onMotion ? anims.reduce((a, b) => Math.abs(a) >= Math.abs(b.angle) ? a : b.angle, 0) : 0;
+    const step = action.kind === 'slice' ? Math.PI : undefined;
     // TPS counts notation tokens, not degrees: U2, a 120° corner turn, a clock
     // sweep and a whole-puzzle rotation each consume exactly one beat.
     const frames = Math.max(2, timing.frames);
     this.activeTween = tweener.tween(0, 1, frames, (v) => {
       applyAnimFrame(anims, v);
+      if (arc) this.onMotion?.(arc * v, arc, step, v >= 1);
       this.cube.dirty = true;
       if (v >= 1) {
         this.cube.finishMove(anims, move);

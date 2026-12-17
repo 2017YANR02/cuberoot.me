@@ -1,4 +1,9 @@
 import { Vector3 } from 'three';
+import { hasSolarWeb, LC, LayerMold } from './layerMold';
+import { triangularCornerFoot } from './layerCorner';
+import { hasGroovedContact } from './layerContact';
+import { solarSeat, solarWing } from './layerSolar';
+import { bigHub } from './layerDrive';
 import {
   type Mold, turn, Y, Z, axes, POM, GRAPHITE, STEEL, TEAL, MAGNET, PAD, BRUSHED, RESIN, speedDimensions,
 } from './speedMold';
@@ -7,20 +12,27 @@ type Piece = 'corner' | 'edge' | 'center';
 const diagonal = new Vector3(1, 1, 1).normalize();
 const wing = new Vector3(1, 0, 1).normalize();
 const across = new Vector3(1, 0, -1).normalize();
-const { half, cut: split, cap } = speedDimensions[4];
+const { half, cut: nominalCut, cap } = speedDimensions[4];
+const cutFor = (m: Mold) => m instanceof LayerMold ? m.cut : nominalCut;
 const clearance = 0.26;
+// YJ8108 and YJ8404 keep natural guides and corner plugs even with
+// black side walls. The resin transitions are fitted to the cutaway.
+const naturalGuide = (m: Mold) => m instanceof LayerMold && m.dark
+  && (m.hw.id === '444-mgc4' || m.hw.id === '444-zhilong');
 
-// 60 mm envelope, 15.6 mm outer and 14.4 mm inner layers (GAN460 M V2).
+// The 60 mm reference envelope uses a model-specific inner pitch.
 // Hidden rail and magnet references: TWM394175U and CN218900788U.
 // The internal clearances and bearing profiles are visual approximations.
 // Form each white insert against three, two or one cap seats. The spherical
 // relief on the opposite side leaves room for the carriers to orbit the hub.
 function insert(m: Mold, piece: Piece) {
+  const split = cutFor(m);
   const outer = [piece !== 'center', piece === 'corner', true];
   const radius = piece === 'corner' ? 2.1 : piece === 'edge' ? 2.75 : 1.94;
   const relief = piece === 'corner' ? 29.35 : piece === 'edge' ? 25.15 : 21.7;
   const lo = outer.map(a => (a ? split : 0) + clearance);
-  const hi = outer.map(a => a ? half - cap + .05 : split - clearance);
+  const seat = half - (m instanceof LayerMold ? m.plateDepth : cap);
+  const hi = outer.map(a => a ? seat + .05 : split - clearance);
   if (piece === 'center') lo[2] = 20.42;
   const grid = axes.map((_, i) => {
     const a = lo[i], b = hi[i], r = outer[i] ? .38 : radius;
@@ -77,29 +89,54 @@ function insert(m: Mold, piece: Piece) {
 // Section along a key or stalk: travel, two half-widths, lateral displacement.
 // Keep sharp transitions between retaining shoulders and smooth their perimeters.
 type Section = [number, number, number, number?];
-export function carrier(m: Mold, axis: Vector3, u: Vector3, shape: Section[], lobed = false) {
+export function carrier(m: Mold, axis: Vector3, u: Vector3, shape: Section[], lobed = false, naturalEnd = 0) {
   const v = axis.clone().cross(u);
-  const count = lobed ? 18 : 12;
+  const formed = m instanceof LayerMold;
+  const count = lobed ? formed ? 30 : 18 : 12;
+  if (formed && m.kind !== 'center') {
+    // Each shoulder has a small fillet on entry and an undercut on exit.
+    // Interpolate a quadratic arc without changing either end of the foot.
+    const mix = (a: Section, b: Section, t: number): Section => [
+      a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2]),
+      (a[3] ?? 0) + t * ((b[3] ?? 0) - (a[3] ?? 0)),
+    ];
+    const near = (a: Section, b: Section) => mix(a, b, Math.min(.22, .18 / Math.max(.001, Math.abs(b[0] - a[0]))));
+    shape = shape.flatMap((row, i): Section[] => {
+      if (i === 0 || i === shape.length - 1) return [row];
+      const left = near(row, shape[i - 1]), right = near(row, shape[i + 1]);
+      return [left, mix(row, mix(left, right, .5), .5), right];
+    });
+  }
   const rings = shape.map(([h, a, b, offset = 0]) => {
     const center = axis.clone().multiplyScalar(h).addScaledVector(v, offset);
     return Array.from({ length: count }, (_, i) => {
       const theta = i * Math.PI * 2 / count, x = Math.cos(theta), y = Math.sin(theta);
-      const scale = lobed ? 1 + .115 * Math.cos(3 * theta) : (x ** 4 + y ** 4) ** (-.25);
-      return center.clone().addScaledVector(u, a * x * scale).addScaledVector(v, b * y * scale);
+      const scale = lobed ? formed ? .95 + .174 * Math.sin(3 * theta) - .044 * Math.cos(6 * theta)
+        : 1 + .115 * Math.cos(3 * theta) : (x ** 4 + y ** 4) ** (-.25);
+      const p = center.clone().addScaledVector(u, a * x * scale).addScaledVector(v, b * y * scale);
+      if (formed && !lobed && h > 9) {
+        const breadth = (a * x * scale) ** 2 + (b * y * scale) ** 2;
+        p.addScaledVector(axis, -.56 * breadth / (2 * h));
+      }
+      return p;
     });
   });
+  // The natural plastic insert ends at a shoulder. Keep its cut face
+  // the same colour as the insert, including on a fully concealed key.
+  const resin = (i: number) => shape[i][0] <= naturalEnd ? LC.cap :
+    formed && lobed && m.hw.id === '555-aochuang-v6' && shape[i][0] <= 10.2 ? LC.body : POM;
   for (let i = 1; i < rings.length; i++) {
     const lower = rings[i - 1], upper = rings[i];
     const row = (ring: Vector3[]) => ring.map((p, j) => {
       const tangent = ring[(j + 1) % count].clone().sub(ring[(j + count - 1) % count]);
       const normal = tangent.cross(upper[j].clone().sub(lower[j])).normalize();
-      return m.vertex(p, normal, POM, .55);
+      return m.vertex(p, normal, resin(i), .55);
     });
     m.link(row(lower), row(upper));
   }
   for (const i of [0, rings.length - 1]) {
     const n = axis.clone().multiplyScalar(i === 0 ? -1 : 1);
-    const cap = rings[i].map(p => m.vertex(p, n, POM, .52));
+    const cap = rings[i].map(p => m.vertex(p, n, resin(i), .52));
     for (let j = 2; j < count; j++) m.triangle(cap[0], cap[j - 1], cap[j]);
   }
 }
@@ -107,10 +144,52 @@ export function carrier(m: Mold, axis: Vector3, u: Vector3, shape: Section[], lo
 // The polished rim catches a narrow highlight around the recessed magnet.
 // The small internal seats are normally hidden and use a simpler profile.
 export function capsule(m: Mold, axis: Vector3, seat: Vector3, radius: number, sleeve = RESIN) {
+  if (m instanceof LayerMold) {
+    if (!m.magnetic) return;
+    radius *= m.scale;
+    const outward = axis.x + axis.y + axis.z > 0;
+    // On the 460 V2 the corner has a red seat and the two adjacent
+    // magnets at the middle cut have much clearer windows. On the 562
+    // the central edge has blue seats at both ends, opposite red seats.
+    if (m.hw.id === '444-gan460-v2') sleeve = m.kind === 'corner' ? LC.second : LC.rim;
+    else if (m.gan) sleeve = seat.dot(axis) > 0 ? LC.rim : LC.second;
+    else if (m.hw.id === '777-smc') {
+      // The SMC has brightly coloured magnet seats in the primary sliding
+      // faces. The row grouping is estimated from the staggered-layer photo.
+      const track = Math.abs(seat.dot(axis));
+      sleeve = track > 13 ? outward ? LC.red : LC.blue
+        : track > 7 ? outward ? LC.violet : LC.green
+        : outward ? LC.sleeveYellow : LC.blue;
+      radius *= .79;
+    } else sleeve = m.hw.id === '444-jinghong' ? LC.blue : LC.body;
+    // These rings are inside the injection on the unexposed factory
+    // magnets. A cap leaves the two-sided magnetic contact in place.
+    if (m.painted || m.hw.id.includes('-m-pro')) {
+      const center = seat.clone().addScaledVector(axis, -.45);
+      turn(m, axis, LC.pole, [[-.58, radius * .64], [.08, radius * .64], [.08, 0]], 12, center);
+      // The moulded diagonal lines run uninterrupted over these buried
+      // magnets. There is no separate round button on that sliding face.
+      if (seat.length() > 26 && hasGroovedContact(m.hw.id)) return;
+      const exposed = m.painted && (m.coloredFeet || seat.length() > 26);
+      turn(m, axis, exposed ? PAD : sleeve, [[-.12, radius * .82], [.015, radius * .82],
+        [.055, radius * .74], [.055, 0]], 12, seat);
+      return;
+    }
+  }
   const exposed = radius > 1.8;
   const segments = exposed ? 20 : 12;
-  turn(m, axis, sleeve, [[-.49, radius], [.04, radius], [.13, radius * .91],
-    [.13, radius * .69], [.067, radius * .62]], segments, seat, .74);
+  if (exposed && m instanceof LayerMold && (m.hw.id === '444-gan460-v2' || m.hw.id === '555-gan562-m')) {
+    // A clear bevel wraps the dyed cup. Leave the polished disc visible
+    // inside both annuli without stacking transparent faces on the disc.
+    const bevel = m.hw.id === '555-gan562-m' ? sleeve : LC.glass;
+    turn(m, axis, bevel, [[-.49, radius], [.045, radius], [.13, radius * .92],
+      [.13, radius * .87], [.085, radius * .85]], segments, seat, .69);
+    turn(m, axis, sleeve, [[.085, radius * .85], [.14, radius * .8],
+      [.14, radius * .69], [.067, radius * .62]], segments, seat, .68);
+  } else {
+    turn(m, axis, sleeve, [[-.49, radius], [.04, radius], [.13, radius * .91],
+      [.13, radius * .69], [.067, radius * .62]], segments, seat, .74);
+  }
   if (!exposed) {
     turn(m, axis, STEEL, [[.065, radius * .64], [.088, radius * .48], [.088, 0]], segments, seat, .68);
     return;
@@ -126,35 +205,53 @@ export function capsule(m: Mold, axis: Vector3, seat: Vector3, radius: number, s
   rim.forEach((v, i) => m.triangle(mid, v, rim[(i + 1) % segments]));
 }
 
+function magnetInset(m: Mold) {
+  return m instanceof LayerMold ? (cap - m.plateDepth + m.cut - nominalCut) * .5 : 0;
+}
+
 function corner(m: Mold) {
   // Three outer wing interfaces, and one inward magnet facing the ball core.
   for (let i = 0; i < 3; i++) {
-    const seat = new Vector3(21.64, 21.64, 21.64).setComponent(i, split + clearance);
-    capsule(m, axes[i].clone().negate(), seat, 2.59);
+    const seat = new Vector3().setScalar(21.64 + magnetInset(m)).setComponent(i, cutFor(m) + clearance);
+    if (m instanceof LayerMold && hasSolarWeb(m.hw)) {
+      const c = new Vector3().setScalar(25.26).setComponent(i, cutFor(m) + clearance);
+      solarSeat(m, axes[i].clone().negate(), c, (i + 1) % 3);
+    } else capsule(m, axes[i].clone().negate(), seat, 2.59);
   }
-  turn(m, diagonal, MAGNET, [[7.91, 0], [7.91, 1.12], [8.34, 1.29]], 16);
+  if (m instanceof LayerMold && triangularCornerFoot(m)) return;
+  if (!(m instanceof LayerMold) || m.core) {
+    turn(m, diagonal, m instanceof LayerMold ? LC.pole : MAGNET, [[7.91, 0], [7.91, 1.12], [8.34, 1.29]], 16);
+  }
   carrier(m, diagonal, across, [
-    [8.1, 1.55, 1.55], [9.68, 1.61, 1.61],
+    ...(m instanceof LayerMold ? [[8.1, 2.69, 2.69], [8.47, 3.02, 3.02], [9.46, 1.69, 1.69]] as Section[]
+      : [[8.1, 1.55, 1.55], [9.68, 1.61, 1.61]] as Section[]),
     [10.23, 2.84, 2.84], [10.68, 2.9, 2.9], [12.43, 1.88, 1.88],
     [14.28, 1.88, 1.88], [14.95, 3.03, 3.03], [15.57, 3.03, 3.03],
     [17.49, 2.0, 2.0], [27.35, 1.64, 1.64], [28.93, 2.31, 2.31], [30.33, 3.43, 3.43],
-  ], true);
+  ], true, naturalGuide(m) ? 27.5 : 0);
 }
 
 function edge(m: Mold) {
   // A wing has a single corner contact and a pair of magnets across the middle
   // cut. The hooked stem bends toward its separate hidden edge guide.
-  capsule(m, Y, new Vector3(21.64, split - clearance, 21.64), 2.59);
+  const mid = 21.64 + magnetInset(m);
+  const solar = m instanceof LayerMold && hasSolarWeb(m.hw);
+  if (solar) solarSeat(m, Y, new Vector3(25.26, cutFor(m) - clearance, 25.26), 0);
+  else capsule(m, Y, new Vector3(mid, cutFor(m) - clearance, mid), 2.59);
   for (const sign of [-1, 1]) {
-    capsule(m, Y.clone().negate(), new Vector3(21.58 + sign * 2.34, clearance, 21.58 - sign * 2.34), 2.21);
+    const d = 21.58 + magnetInset(m);
+    capsule(m, Y.clone().negate(), new Vector3(d + sign * 2.34, clearance, d - sign * 2.34), 2.21);
   }
+  if (solar) return;
   carrier(m, wing, across, [
     [13.28, 2.79, .72, 4.46], [13.66, 3.85, .81, 4.55],
     [14.33, 3.85, .96, 4.7], [15.72, 2.61, 1.36, 5.1],
     [19.46, 2.61, 1.36, 5.1], [20.43, 4.94, 2.22, 5.96],
     [21.14, 4.77, 2.52, 6.26], [22.41, 3.81, 2.98, 6.72], [26.12, 4.28, 4.1, 7.2],
-  ]);
-  capsule(m, Y.clone().negate(), wing.clone().multiplyScalar(17.6).addScaledVector(Y, 3.74), 1.37);
+  ], false, naturalGuide(m) ? 15.9 : 0);
+  if (!(m instanceof LayerMold) || m.innerTrack) {
+    capsule(m, Y.clone().negate(), wing.clone().multiplyScalar(17.6).addScaledVector(Y, 3.74), 1.37);
+  }
 }
 
 // Four independent segments slide around each axial adjuster. Terminate the
@@ -201,7 +298,8 @@ function center(m: Mold) {
 }
 
 export function revengeBody(m: Mold, kind: Piece): void {
-  insert(m, kind);
+  if (kind === 'edge' && m instanceof LayerMold && hasSolarWeb(m.hw)) solarWing(m, half - m.plateDepth + .04, clearance);
+  else insert(m, kind);
   if (kind === 'corner') corner(m);
   else if (kind === 'edge') edge(m);
   else center(m);
@@ -210,13 +308,19 @@ export function revengeBody(m: Mold, kind: Piece): void {
 // The two wings on a shared edge ride the two sides of this hidden rail.
 // Instance independently on each of the twelve edge diagonals.
 export function revengeGuide(m: Mold): void {
+  if (m instanceof LayerMold && m.hw.id === '444-jinghong') {
+    turn(m, wing, LC.steel, [[7.71, 0], [7.71, 1.13], [8.08, 1.13]], 16);
+  }
   carrier(m, wing, across, [
     [7.88, 1.5, 1.13], [8.98, 1.77, 1.13],
     [10.63, 4.17, 1.35], [11.22, 4.25, 1.38], [12.4, 2.16, 1.63],
     [13.59, 2.16, 1.95], [15.08, 5.24, 2.6], [15.71, 5.27, 2.61],
     [16.67, 2.72, 3.15], [19.08, 2.72, 3.15], [19.79, 4, 2.7],
     [20.36, 4, 2.7], [20.71, 3.4, 2.31],
-  ]);
+  ], false, naturalGuide(m) ? 20.71 : 0);
+  // CN220495551U, figs. 5–8. The two opposing guide pockets couple to
+  // the wing stems only on models equipped with the extra middle track.
+  if (m instanceof LayerMold && !m.innerTrack) return;
   for (const sign of [-1, 1]) {
     const n = Y.clone().multiplyScalar(sign);
     capsule(m, n, wing.clone().multiplyScalar(17.6).addScaledVector(n, 3.15), 1.37);
@@ -256,6 +360,7 @@ function adjuster(m: Mold, axis: Vector3, u: Vector3) {
 }
 
 export function revengeCore(m: Mold): void {
+  if (m instanceof LayerMold) return bigHub(m);
   const hull: [number, number][] = [];
   for (let i = 0; i <= 16; i++) {
     const theta = i * Math.PI / 16;

@@ -46,7 +46,16 @@ const _scratch = new THREE.Quaternion();
  *  Single-threaded synchronous use makes a module-level scratch quaternion safe. */
 export function applyAnimFrame(anims: PieceAnim[], v: number): void {
   if (!Number.isFinite(v)) return;
-  const progress = Math.max(0, Math.min(1, v));
+  applyRotation(anims, Math.max(0, Math.min(1, v)));
+}
+
+/** The last small fraction beyond a detent is visible during a live hand
+ * turn. Keep normal formula, timeline and inspection frames clamped. */
+export function applyHandTurn(anims: PieceAnim[], v: number): void {
+  if (Number.isFinite(v)) applyRotation(anims, Math.max(-.12, Math.min(1.28, v)));
+}
+
+function applyRotation(anims: PieceAnim[], progress: number) {
   for (const a of anims) {
     _scratch.setFromAxisAngle(a.axis, a.angle * progress);
     a.pivot.quaternion.multiplyQuaternions(_scratch, a.startQuat);

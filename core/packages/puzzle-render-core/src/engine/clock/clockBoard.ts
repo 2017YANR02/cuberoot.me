@@ -96,6 +96,8 @@ export default class ClockBoard extends THREE.Group implements TweenCube<ClockSt
   private readonly flipPivot = new THREE.Object3D();
   /** Bit order is UL, UR, DL, DR as seen from the initial face. */
   pinMask = 15;
+  /** A physical press, separate from restoring a scramble's pin mask. */
+  onPinPress?: () => void;
 
   get flipAngle(): number {
     const q = this.flipPivot.quaternion;
@@ -278,6 +280,13 @@ export class ClockTwister extends TweenTwister<ClockStep> {
   protected override beginAnims(step: ClockStep) {
     this.activeFlip = step.kind === 'flip';
     return super.beginAnims(step);
+  }
+
+  override seat(...args: Parameters<TweenTwister<ClockStep>['seat']>): boolean {
+    // Wheel seating creates its own tween without passing through beginAnims.
+    // A preceding y2 has already been folded into the board's visible face.
+    if (!this.busy) this.activeFlip = false;
+    return super.seat(...args);
   }
 
   override push(alg: string): void {
