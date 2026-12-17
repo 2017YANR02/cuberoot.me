@@ -80,9 +80,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 14px;
-  border-radius: 9px;
+  border-radius: 999px;
   font: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -91,7 +91,7 @@
 }
 
 .wca-self-dialog-secondary {
-  border: 1px solid var(--border-default);
+  border: 0;
   background: transparent;
   color: var(--foreground);
 }

@@ -344,7 +344,7 @@
   gap: 0.4rem;
   min-height: 38px;
   padding: 0.48rem 0.75rem;
-  border-radius: 0.55rem;
+  border-radius: 999px;
   font: inherit;
   font-size: 0.835rem;
   font-weight: 560;
@@ -356,7 +356,7 @@
 }
 
 .staff-workspace .hub-expense-btn--secondary {
-  border: 1px solid var(--border-default);
+  border: 0;
   background: transparent;
   color: var(--foreground);
 }
@@ -367,7 +367,7 @@
 }
 
 .staff-workspace .hub-expense-btn--primary {
-  border: 1px solid var(--accent);
+  border: 0;
   background: var(--accent);
   color: var(--accent-foreground);
 }

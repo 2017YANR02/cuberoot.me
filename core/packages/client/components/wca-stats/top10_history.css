@@ -435,9 +435,9 @@
 .t10h-export-cancel {
   padding: 6px 18px;
   font-size: 13px;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  background: var(--secondary);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
   color: var(--foreground);
   cursor: pointer;
   transition: background 0.15s, color 0.15s;

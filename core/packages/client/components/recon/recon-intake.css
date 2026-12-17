@@ -3,11 +3,20 @@
   appearance: none; font: inherit; color: inherit; background: transparent; border: 1px solid var(--border-default);
   border-radius: .5rem; padding: .4rem .7rem; cursor: pointer;
 }
+.ri-heading > .ri-button {
+  padding: 0 18px;
+  min-height: 40px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  font-weight: 600;
+}
 .rc-actions > .ri-action { margin-block: 0; }
 .rc-actions > .ri-action > .ri-button {
   padding: 5px 12px; font-size: 13px; font-weight: 500; white-space: nowrap;
 }
-.ri-button:hover:not(:disabled) { border-color: var(--accent); }
+.ri-button:hover:not(:disabled) { opacity: .84; }
 .ri-button.ri-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-foreground); font-weight: 600; }
 .ri-button:disabled { opacity: .5; cursor: default; }
 .ri-popover { /* anchored-panel: clamped */

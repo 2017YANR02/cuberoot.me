@@ -247,19 +247,19 @@
 .ops-admin-confirm,
 .ops-admin-cancel {
   padding: 4px 10px;
-  border-radius: 6px;
+  border-radius: 999px;
   font-size: 12px;
   font-weight: 550;
   cursor: pointer;
 }
 .ops-admin-confirm {
-  background: color-mix(in srgb, var(--destructive) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--destructive) 45%, transparent);
+  background: transparent;
+  border: 0;
   color: var(--destructive);
 }
 .ops-admin-cancel {
   background: transparent;
-  border: 1px solid var(--border-default);
+  border: 0;
   color: var(--muted-foreground);
 }
 .ops-admin-confirm:disabled,
@@ -443,16 +443,16 @@
   padding: 7px 16px;
   font-family: var(--ops-mono);
   font-size: 12px;
-  border-radius: 6px;
+  border-radius: 999px;
   cursor: pointer;
   transition: filter .2s, border-color .2s, color .2s;
 }
 .ops-modal-cancel {
   background: transparent;
-  border: 1px solid var(--ops-line-2);
+  border: 0;
   color: var(--ops-text-dim);
 }
-.ops-modal-cancel:hover { border-color: var(--ops-text); color: var(--ops-text); }
+.ops-modal-cancel:hover { color: var(--ops-text); }
 .ops-modal-save {
   background: var(--ops-accent);
   color: var(--accent-foreground);

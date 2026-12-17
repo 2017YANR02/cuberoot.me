@@ -488,10 +488,10 @@ img.recon-inline-flag {
 
 .recon-btn {
   padding: 8px 24px;
-  border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
-  color: var(--muted-foreground);
+  border-radius: 999px;
+  border: 0;
+  background: var(--muted);
+  color: var(--foreground);
   font-size: 0.9rem;
   cursor: pointer;
   transition: all 0.2s;

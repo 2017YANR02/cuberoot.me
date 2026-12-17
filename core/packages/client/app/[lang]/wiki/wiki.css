@@ -462,12 +462,12 @@
 }
 
 .wiki-btn {
-  border: 1px solid var(--border-default);
-  background: var(--card);
+  border: 0;
+  background: var(--muted);
   color: var(--foreground);
   font-size: 0.82rem;
   padding: 6px 12px;
-  border-radius: 6px;
+  border-radius: 999px;
   cursor: pointer;
   font-family: inherit;
   transition: background 0.12s, border-color 0.12s, color 0.12s;
@@ -483,13 +483,13 @@
 }
 
 .wiki-btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
 }
 
 .wiki-btn-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 85%, black);
+  opacity: .84;
 }
 
 .wiki-btn-mini {

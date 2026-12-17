@@ -148,7 +148,7 @@
   align-items: center;
   gap: 5px;
   padding: 6px 12px;
-  border-radius: 7px;
+  border-radius: 999px;
   font-size: 0.85rem;
   cursor: pointer;
   text-decoration: none;
@@ -169,11 +169,10 @@
 
 .forum-btn-ghost {
   color: var(--muted-foreground);
-  border: 1px solid var(--border-default);
+  background: var(--muted);
 }
 .forum-btn-ghost:hover {
   color: var(--foreground);
-  border-color: var(--border-strong);
 }
 
 .forum-loading,

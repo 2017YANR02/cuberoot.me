@@ -475,13 +475,13 @@
 .site-editor-cancel,
 .site-editor-save {
   padding: 6px 14px;
-  border-radius: 5px;
+  border-radius: 999px;
   font-size: 13px;
   cursor: pointer;
 }
 .site-editor-cancel {
-  border: 1px solid var(--sites-border);
-  background: var(--sites-bg);
+  border: 0;
+  background: transparent;
   color: var(--sites-text);
 }
 .site-editor-cancel:hover { background: var(--sites-row-hover); }

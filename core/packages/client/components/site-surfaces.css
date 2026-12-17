@@ -249,6 +249,7 @@ body[data-site-scenery] :is(
   .af-hub-search > input[type='text'],
   .ct-city-input,
   .ct-time .ct-time-input,
+  .timer-statistics-workspace .lg-glass :is(input, select),
   .staff-handbook-main:has(.onboarding-compact) .workspace-toolbar-select
 )) {
   background-color: var(--glass-surface-bg) !important;

@@ -48,8 +48,8 @@
 .sketch-btn-secondary {
   padding: 8px 16px;
   background: transparent;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
+  border: 0;
+  border-radius: 999px;
   color: var(--foreground);
   font: inherit;
   font-size: 14px;
@@ -64,10 +64,10 @@
 
 .sketch-btn-primary {
   padding: 8px 20px;
-  background: var(--accent);
-  border: 1px solid var(--accent);
-  border-radius: 8px;
-  color: var(--accent-foreground);
+  background: var(--primary);
+  border: 0;
+  border-radius: 999px;
+  color: var(--primary-foreground);
   font: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -77,6 +77,7 @@
 
 .sketch-btn-primary:hover {
   filter: brightness(1.06);
+  opacity: .84;
 }
 
 .sketch-split {

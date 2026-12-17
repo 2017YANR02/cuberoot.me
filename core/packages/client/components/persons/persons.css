@@ -539,18 +539,18 @@ html[data-theme=dark] .wp-page {
 .wp-pb-secondary-button {
     min-height: 40px;
     padding: 0 14px;
-    border-radius: 5px;
+    border-radius: 999px;
     font: inherit;
     font-weight: 700;
     cursor: pointer;
 }
 .wp-pb-primary-button {
-    border: 1px solid var(--wp-accent);
+    border: 0;
     color: var(--accent-foreground);
     background: var(--wp-accent);
 }
 .wp-pb-secondary-button {
-    border: 1px solid var(--wp-border-strong);
+    border: 0;
     color: var(--wp-text);
     background: transparent;
 }

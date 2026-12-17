@@ -261,8 +261,8 @@
   gap: 6px;
   padding: 7px 14px;
   font-size: 0.85rem;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
+  border: 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--foreground);
   cursor: pointer;
@@ -274,8 +274,8 @@
 
 .psc-btn-primary {
   background: var(--primary);
-  border-color: var(--primary);
   color: var(--primary-foreground);
+  font-weight: 600;
 }
 
 .psc-btn-primary:hover:not(:disabled) {

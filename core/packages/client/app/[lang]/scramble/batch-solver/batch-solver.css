@@ -164,9 +164,9 @@
   border: 1px solid var(--destructive);
 }
 .bsv-secondary-btn {
-  border: 1px solid var(--border-default);
-  background: none;
-  color: var(--muted-foreground);
+  border: 0;
+  background: var(--muted);
+  color: var(--foreground);
   font: inherit;
   font-size: 0.88rem;
   padding: 0.3rem 0.9rem;

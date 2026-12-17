@@ -320,23 +320,22 @@
   align-items: center;
   gap: 6px;
   padding: 7px 16px;
-  border-radius: 8px;
+  border-radius: 999px;
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
-  border: 1px solid var(--border-default);
-  background: transparent;
+  border: 0;
+  background: var(--muted);
   color: var(--foreground);
 }
 .bld-btn:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
 .bld-btn-primary {
-  background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-  color: color-mix(in srgb, var(--accent) 80%, var(--foreground));
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
 }
 .bld-btn-primary:hover {
-  background: color-mix(in srgb, var(--accent) 24%, transparent);
-  color: var(--foreground);
+  opacity: .84;
 }
 .bld-btn-ghost { color: var(--muted-foreground); }
 .bld-modal-sample {

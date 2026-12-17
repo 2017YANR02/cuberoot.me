@@ -139,10 +139,10 @@
 .wp-rce-form-actions { margin-top: 12px; display: flex; align-items: center; gap: 8px; }
 .wp-rce-btn {
     padding: 7px 16px; font-size: 0.84rem; font-weight: 600; cursor: pointer;
-    background: var(--accent); color: var(--accent-foreground, #fff); border: none; border-radius: 8px;
+    background: var(--accent); color: var(--accent-foreground, #fff); border: none; border-radius: 999px;
 }
 .wp-rce-btn:disabled { opacity: 0.5; cursor: default; }
-.wp-rce-btn-ghost { background: transparent; color: var(--muted-foreground); border: 1px solid var(--border-strong); }
+.wp-rce-btn-ghost { background: transparent; color: var(--muted-foreground); }
 @media (max-width: 480px) {
     .wp-rce-grid { grid-template-columns: 1fr; }
 }

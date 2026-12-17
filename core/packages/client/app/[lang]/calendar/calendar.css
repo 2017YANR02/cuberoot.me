@@ -193,9 +193,9 @@ html:root[data-theme=dark]:has(.cal-page) {
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  background: var(--card);
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
   color: var(--foreground);
   font-size: 16px;
   cursor: pointer;
@@ -207,12 +207,11 @@ html:root[data-theme=dark]:has(.cal-page) {
 .cal-btn.is-primary {
   background: var(--primary);
   color: var(--primary-foreground);
-  border-color: var(--primary);
 }
 
 .cal-btn.is-primary:hover { background: color-mix(in srgb, var(--primary) 88%, black); }
 
-.cal-btn.is-danger { color: var(--destructive); border-color: color-mix(in srgb, var(--destructive) 40%, transparent); }
+.cal-btn.is-danger { color: var(--destructive); background: transparent; }
 
 .cal-undo-move:disabled, .cal-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 

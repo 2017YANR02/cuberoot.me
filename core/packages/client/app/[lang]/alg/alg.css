@@ -1649,21 +1649,21 @@ a.alg-community-author:hover {
 .alg-admin-modal-foot-spacer { flex: 1; }
 .alg-admin-modal-foot .alg-admin-modal-foot-btn {
   display: inline-flex; align-items: center; gap: 4px;
-  background: color-mix(in srgb, var(--foreground) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent);
-  color: inherit; padding: 6px 12px; border-radius: 6px;
+  background: transparent;
+  border: 0;
+  color: var(--foreground); padding: 6px 12px; border-radius: 999px;
   cursor: pointer; font-size: 0.85rem;
 }
-.alg-admin-modal-foot .alg-admin-modal-foot-btn:hover { background: color-mix(in srgb, var(--foreground) 18%, transparent); }
+.alg-admin-modal-foot .alg-admin-modal-foot-btn:hover { opacity: .84; }
 .alg-admin-modal-foot .alg-admin-modal-foot-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.alg-admin-modal-save {
-  background: color-mix(in srgb, var(--accent) 20%, transparent) !important;
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent) !important;
+.alg-admin-modal-foot .alg-admin-modal-save {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
 }
-.alg-admin-modal-delete {
-  background: color-mix(in srgb, var(--destructive) 15%, transparent) !important;
-  border-color: color-mix(in srgb, var(--destructive) 40%, transparent) !important;
-  color: var(--destructive) !important;
+.alg-admin-modal-foot .alg-admin-modal-delete {
+  background: transparent;
+  color: var(--destructive);
 }
 
 /* 删除二次确认(AlgDeleteConfirm)—— 常嵌在 case 编辑器上方,z-index 要压过 -backdrop-top 的 1100 */

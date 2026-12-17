@@ -66,7 +66,7 @@
   gap: 8px;
   min-height: 42px;
   padding: 0 20px;
-  border-radius: var(--radius);
+  border-radius: 999px;
   font: 500 0.92rem/1 inherit;
   text-decoration: none;
   cursor: pointer;
@@ -74,7 +74,7 @@
 }
 
 .collab-state-primary {
-  border: 1px solid transparent;
+  border: 0;
   background: var(--primary);
   color: var(--primary-foreground);
 }
@@ -84,7 +84,7 @@
 }
 
 .collab-state-secondary {
-  border: 1px solid var(--border-default);
+  border: 0;
   background: transparent;
   color: var(--foreground);
 }
@@ -120,5 +120,6 @@
   .collab-state-primary,
   .collab-state-secondary {
     flex: 1 1 auto;
+    border-radius: 999px;
   }
 }

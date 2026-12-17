@@ -893,23 +893,22 @@
 
 .submit-btn {
   padding: 10px 28px;
-  border-radius: 8px;
+  border-radius: 999px;
   font-size: 0.9rem;
   cursor: pointer;
   transition: all 0.2s;
   text-decoration: none;
-  border: none;
+  border: 0;
 }
 
 .submit-btn-primary {
-  background: color-mix(in srgb, var(--accent) 25%, transparent);
-  color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
 }
 
 .submit-btn-primary:hover {
-  background: color-mix(in srgb, var(--accent) 45%, transparent);
-  color: var(--foreground);
+  opacity: .84;
 }
 
 .submit-btn-primary:disabled {
@@ -918,14 +917,12 @@
 }
 
 .submit-btn-cancel {
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
-  color: var(--faint-foreground);
-  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  background: transparent;
+  color: var(--foreground);
 }
 
 .submit-btn-cancel:hover {
-  background: color-mix(in srgb, var(--foreground) 12%, transparent);
-  color: var(--muted-foreground);
+  opacity: .84;
 }
 
 /* --- 选手搜索 — 相对定位容器 --- */
@@ -1037,14 +1034,12 @@
 }
 
 .submit-btn-danger {
-  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+  background: transparent;
   color: var(--destructive);
-  border: 1px solid color-mix(in srgb, var(--destructive) 35%, transparent);
 }
 
 .submit-btn-danger:hover {
-  background: color-mix(in srgb, var(--destructive) 25%, transparent);
-  color: var(--foreground);
+  opacity: .84;
 }
 
 /* ── Danger Zone（GitHub 规范的破坏性操作区）─────────────── */

@@ -83,6 +83,7 @@
 .admin-users-modal > small { display: block; margin-top: 4px; color: var(--faint-foreground); text-align: right; }
 .admin-users-modal .admin-users-error { margin-bottom: 0; color: var(--destructive); }
 .admin-users-modal-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.admin-users-modal-actions .admin-users-page-button { border: 0; border-radius: 999px; }
 .admin-users-modal-submit { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
 .admin-users-modal-submit:not(:disabled):hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 88%, black); color: var(--primary-foreground); }
 @media (max-width: 820px) {

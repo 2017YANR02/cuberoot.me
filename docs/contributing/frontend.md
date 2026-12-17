@@ -58,6 +58,16 @@
 - **项目选择**统一 `components/PuzzlePicker`，禁自写菜单（Hook + CI `component-reuse-guard`）。WCA 选择器、内联例外和比赛表头按下文链接的 wca-event。
 - **共享元素的位置稳定（维护者要求，2026-11-25）**：在相同视口下，同类页面或同一流程各状态共用的主图、导航、操作按钮等元素，应相对各自的容器保持稳定。随步骤出现、消失或改变长度的控件和文案，放在共享元素下方或独立区域。验收时对照切换前后的元素位置，同时检查外框尺寸。
 
+### 苹果风格操作按钮
+
+全站弹窗、表单和操作区按操作后果确定层级，以[计时器成绩详情](../../core/packages/timer-ui/src/solve-detail.css)的「删除 / 关闭」为样例。
+
+- **主操作**。每组突出一个安全的主要动作，如保存、完成或关闭。使用实色胶囊、半粗体文字和主题色对 `--primary`、`--primary-foreground`。
+- **次要操作**。取消、稍后等使用纯文字或以 `--muted` 为底的浅色胶囊。
+- **破坏性操作**。删除、清空等使用 `--destructive` 红色纯文字。确认删除时仍按删除处理，安全退出操作保留清晰的视觉层级。
+- **实现**。优先复用[通用按钮样式](../../core/packages/client/app/globals.css)中的 `.btn-primary` 和 `.btn-secondary`。胶囊采用 `border-radius: 999px`，操作按钮采用 `border: 0`，用留白和间距分组。保留按压反馈、禁用状态和键盘焦点，兼顾深浅主题、中英文窄屏和触控热区。
+- **其他控件**。图标按钮、工具栏、分段选择器和筛选项沿用各自的共享组件与选中态。
+
 ### 密码保存与自动填充
 
 - 网站新增或修改密码入口时，账号登录、设置和重置优先复用现有账号表单。独立口令（如资料库解锁、课程预览）复用 [PasswordInput 模块](../../core/packages/client/components/PasswordInput.tsx)导出的 `PasswordInput`、`CredentialUsername` 和 `rememberBrowserPassword`。页面只负责校验和业务提交，禁止另写密码输入框、显隐按钮或密码存储逻辑。

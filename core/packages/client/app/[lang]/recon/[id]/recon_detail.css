@@ -399,8 +399,8 @@
   font-size: 0.72rem;
   padding: 2px 8px;
   background: color-mix(in srgb, var(--foreground) 5%, transparent);
-  border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
-  border-radius: 4px;
+  border: 0;
+  border-radius: 999px;
   color: var(--accent);
   cursor: pointer;
   transition: background 0.15s;
@@ -410,13 +410,13 @@
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
-.recon-btn-danger-sm {
-  color: var(--destructive) !important;
-  border-color: color-mix(in srgb, var(--destructive) 20%, transparent) !important;
+.recon-btn-danger-sm.recon-btn-sm {
+  color: var(--destructive);
+  background: transparent;
 }
 
 .recon-btn-danger-sm:hover {
-  background: color-mix(in srgb, var(--destructive) 12%, transparent) !important;
+  opacity: .84;
 }
 
 .compact-select-trigger.detail-title-edit {
@@ -641,22 +641,23 @@
   margin: 4px 0 6px;
 }
 
-.recon-btn-edit {
-  color: var(--accent) !important;
-  border-color: color-mix(in srgb, var(--accent) 30%, transparent) !important;
+.recon-btn-edit.recon-btn {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  font-weight: 600;
 }
 
 .recon-btn-edit:hover {
-  background: color-mix(in srgb, var(--accent) 12%, transparent) !important;
+  opacity: .84;
 }
 
-.recon-btn-danger {
-  color: var(--destructive) !important;
-  border-color: color-mix(in srgb, var(--destructive) 30%, transparent) !important;
+.recon-btn-danger.recon-btn {
+  color: var(--destructive);
+  background: transparent;
 }
 
 .recon-btn-danger:hover {
-  background: color-mix(in srgb, var(--destructive) 15%, transparent) !important;
+  opacity: .84;
 }
 
 /* --- 同轮次成绩导航 --- */

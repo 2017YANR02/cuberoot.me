@@ -1533,7 +1533,7 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
   gap: 5px;
   padding: 4px 12px;
   border: none;
-  border-radius: 7px;
+  border-radius: 999px;
   background: color-mix(in srgb, var(--toggle-on) 72%, black);
   color: #fff;
   font-size: 12px;
@@ -1544,8 +1544,9 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
 .trainer-opts-btn:disabled { opacity: 0.5; cursor: default; }
 .trainer-opts-btn.is-ghost {
   background: transparent;
-  border: 1px solid var(--border-default);
+  border: 0;
   color: var(--muted-foreground);
+  border-radius: 999px;
 }
 .trainer-opts-btn.is-ghost:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
 .trainer-opts-help-icon {

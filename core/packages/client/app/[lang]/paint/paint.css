@@ -592,16 +592,21 @@
   gap: 8px;
 }
 .paint-confirm-actions .paint-btn {
-  border-color: var(--border);
   padding: 0 14px;
+  border-radius: 999px;
+  border: 0;
 }
-.paint-btn--danger {
-  background: var(--destructive);
-  border-color: var(--destructive);
-  color: var(--destructive-foreground);
+.paint-confirm-actions .paint-btn:not(.paint-btn--danger) {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
 }
-.paint-btn--danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--destructive) 88%, #000);
+.paint-confirm-actions .paint-btn--danger {
+  background: transparent;
+  color: var(--destructive);
+}
+.paint-confirm-actions .paint-btn--danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--destructive) 10%, transparent);
 }
 @media (max-width: 560px) {
   .paint-sc-body {

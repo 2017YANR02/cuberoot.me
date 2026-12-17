@@ -428,34 +428,36 @@ html[data-discrete-transition="appearance"] body {
 
 .btn-primary {
   padding: 0.5rem 1.5rem;
-  border-radius: 8px;
+  border-radius: 999px;
   border: none;
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--primary);
+  color: var(--primary-foreground);
   cursor: pointer;
   font-size: 1rem;
   font-weight: 600;
-  transition: all 0.15s;
+  transition: opacity .15s;
 }
 
 .btn-primary:hover {
-  background: color-mix(in srgb, var(--accent) 85%, black);
-  box-shadow: 0 0 20px var(--accent-glow);
+  opacity: .84;
 }
 
 .btn-secondary {
   padding: 0.5rem 1.5rem;
-  border-radius: 8px;
-  border: 1px solid var(--border-default);
-  background: var(--card);
+  border-radius: 999px;
+  border: 0;
+  background: var(--muted);
   color: var(--foreground);
   cursor: pointer;
   font-size: 1rem;
-  transition: all 0.15s;
+  transition: opacity .15s;
 }
 
-.btn-secondary:hover {
-  border-color: var(--accent);
+.btn-secondary:hover { opacity: .84; }
+
+.btn-primary:focus-visible, .btn-secondary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 /* 国旗全局规则 — 必须在 globals 而非 page-scoped css,

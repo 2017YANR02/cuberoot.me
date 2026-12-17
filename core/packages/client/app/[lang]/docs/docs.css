@@ -32,9 +32,11 @@
   cursor: pointer;
 }
 
+button.docs-button, a.docs-button { border: 0; border-radius: 999px; }
+
 .docs-button:hover:not(:disabled) { background: var(--muted); }
 .docs-button:disabled { opacity: .55; cursor: wait; }
-.docs-button-primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
+.docs-button-primary { background: var(--primary); color: var(--primary-foreground); }
 .docs-button-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 88%, var(--foreground)); }
 
 .docs-list { display: grid; gap: 2px; }
@@ -68,4 +70,4 @@
 
 .docs-list-item { display: flex; align-items: center; gap: 12px; }
 .docs-list-item .docs-row { flex: 1; min-width: 0; }
-.docs-list-item > .docs-button { flex-shrink: 0; }
+.docs-list-item > .docs-button { flex-shrink: 0; border-radius: 999px; border: 0; background: transparent; color: var(--destructive); }

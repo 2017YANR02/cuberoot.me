@@ -29,13 +29,13 @@
 .fbc-msg-confirm { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
 .fbc-msg-del-yes, .fbc-msg-del-no {
   display: inline-flex; align-items: center; gap: 4px;
-  padding: 3px 9px; border-radius: 6px; cursor: pointer; font-size: 11.5px; font-weight: 600;
-  border: 1px solid transparent;
+  padding: 3px 9px; border-radius: 999px; cursor: pointer; font-size: 11.5px; font-weight: 600;
+  border: 0;
 }
-.fbc-msg-del-yes { background: var(--destructive); color: #fff; }
+.fbc-msg-del-yes { background: transparent; color: var(--destructive); }
 .fbc-msg-del-yes:disabled { opacity: .55; cursor: default; }
-.fbc-msg-del-no { background: transparent; color: var(--muted-foreground); border-color: var(--border-default); }
-.fbc-msg-del-no:hover { color: var(--foreground); }
+.fbc-msg-del-no { background: var(--muted); color: var(--foreground); }
+.fbc-msg-del-no:hover { opacity: .84; }
 
 .fbc-msg-body {
   margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--foreground);

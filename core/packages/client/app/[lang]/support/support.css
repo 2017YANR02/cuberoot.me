@@ -411,14 +411,13 @@
 .sponsor-editor-cancel,
 .sponsor-editor-save {
   padding: 7px 16px;
-  border-radius: 8px;
+  border-radius: 999px;
   font-size: 0.85rem;
   font-weight: 500;
   cursor: pointer;
-  border: 1px solid transparent;
+  border: 0;
 }
 .sponsor-editor-cancel {
-  border-color: var(--border-default);
   background: transparent;
   color: var(--foreground);
 }

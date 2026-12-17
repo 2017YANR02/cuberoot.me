@@ -117,6 +117,10 @@
   color: var(--foreground);
   cursor: pointer;
 }
+.roux-modal-actions .roux-btn {
+  border: 0;
+  border-radius: 999px;
+}
 .roux-btn-outline {
   border-color: var(--accent);
   border-width: 2px;

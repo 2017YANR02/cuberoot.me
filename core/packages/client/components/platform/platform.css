@@ -1451,6 +1451,17 @@ a.platform-course-lesson-row:is(:hover, :focus-visible) .platform-course-lesson-
 }
 .platform-form-actions > .platform-form-action-note { margin-inline-end: auto; }
 .platform-form-actions > :is(.platform-button, .platform-text-button) { min-height: 44px; }
+:is(.platform-form-actions, .platform-write-actions, .platform-lesson-create-footer, .platform-application-form-footer, .platform-review-actions) > .platform-button {
+  border: 0;
+  border-radius: 999px;
+}
+:is(.platform-form-actions, .platform-write-actions, .platform-review-actions) > .platform-button:not(.platform-button-primary) {
+  background: var(--muted);
+}
+:is(.platform-form-actions, .platform-write-actions) > .platform-button[type="submit"]:not(.platform-button-primary) {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
 @media (max-width: 540px) {
   .platform-form-actions {
     display: grid;
@@ -3947,16 +3958,15 @@ body:has(.platform-shell) :is(.clawd-deskpet, .deskpet-compact) { display: none;
 .platform-application-confirm-body ul { padding-inline-start: 1.15em; }
 .platform-application-confirm-body li + li { margin-top: 5px; }
 .platform-application-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
-.platform-application-confirm-actions .platform-button { min-height: 44px; }
+.platform-application-confirm-actions .platform-button { min-height: 44px; border-radius: 999px; border: 0; background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
 .platform-application-confirm-actions .platform-application-destructive {
-  color: var(--foreground);
-  background: color-mix(in srgb, var(--destructive) 14%, var(--popover));
-  border-color: var(--destructive);
+  color: var(--destructive);
+  background: transparent;
+  font-weight: 400;
 }
 .platform-application-confirm-actions .platform-application-destructive:is(:hover, :focus-visible) {
-  color: var(--foreground);
-  background: color-mix(in srgb, var(--destructive) 22%, var(--popover));
-  border-color: var(--foreground);
+  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 10%, transparent);
 }
 @media (max-width: 600px) {
   .platform-application-form-footer { flex-direction: column; align-items: stretch; }

@@ -428,8 +428,8 @@
   font: inherit;
   font-size: 0.75rem;
   padding: 3px 8px;
-  border: 1px solid var(--border-default);
-  border-radius: 4px;
+  border: 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--foreground);
   cursor: pointer;
@@ -437,12 +437,13 @@
 }
 
 .color-stats-reset:hover {
-  border-color: var(--destructive);
-  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 10%, transparent);
 }
 
+.color-stats-reset { color: var(--destructive); }
+
 .color-stats-cancel:hover {
-  border-color: var(--border-strong);
+  background: var(--muted);
 }
 
 .color-stats-history-row td {
