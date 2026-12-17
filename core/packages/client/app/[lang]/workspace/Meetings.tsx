@@ -75,7 +75,8 @@ function Archive({ html, onTitle }: { html: string; onTitle?: (title:string)=>vo
     referrerPolicy="no-referrer" srcDoc={`<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}">${onTitle ? archiveLayout : ''}${html}`} />;
 }
 
-function MeetingEditor({ self, directory, meeting, close, saved, attendance }: Team & {
+function MeetingEditor({ self, directory, meeting, close, saved, attendance, openedAt }: Team & {
+  openedAt: number;
   attendance: Attendance;
   meeting?: Detail; close: () => void; saved: (id: string) => void;
 }) {
@@ -85,7 +86,7 @@ function MeetingEditor({ self, directory, meeting, close, saved, attendance }: T
   const [preview,setPreview] = useState<Preview>();
   const [previewOpen,setPreviewOpen] = useState(false);
   const [title,setTitle] = useState(meeting?.title ?? '');
-  const [initialTime] = useState(() => localTime(meeting?.meetingAt ?? Date.now()));
+  const initialTime = localTime(meeting?.meetingAt ?? openedAt);
   const [date,setDate] = useState(initialTime.slice(0,10));
   const [time,setTime] = useState(initialTime.slice(11));
   const [attendees,setAttendees] = useState(meeting?.attendees ?? [self]);
@@ -103,7 +104,7 @@ function MeetingEditor({ self, directory, meeting, close, saved, attendance }: T
   function checkbox(m: MemberDirectory[number]) {
     return <label key={m.id}>
       {/* allow-checkbox: 会议参会人多选 */}
-      <input type="checkbox" checked={attendees.includes(m.id)}
+      <input className="minutes-attendee-check" type="checkbox" checked={attendees.includes(m.id)}
         onChange={e=>setAttendees(e.target.checked ? [...attendees,m.id] : attendees.filter(n=>n!==m.id))} />
       {formatName(m.name)}
     </label>;
@@ -255,7 +256,8 @@ export default function Meetings(team: Team) {
   };
   const words = q.trim().slice(0,200).split(/\s+/).filter(Boolean).sort((a,b)=>b.length-a.length);
   const pattern = words.length ? new RegExp('(' + words.map(word=>word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|') + ')','iu') : undefined;
-  const [editing,setEditing] = useState(false);
+  const [openedAt,setOpenedAt] = useState<number>();
+  const openEditor = () => setOpenedAt(Date.now());
   const allMembers = t('全部成员','All members');
   const params = new URLSearchParams({page:String(Math.max(1,page))});
   if (person) params.set('member',person);
@@ -285,7 +287,7 @@ export default function Meetings(team: Team) {
         </Button>
         {detail && <div className="minutes-row">
           <a href={detail.url} target="_blank" rel="noreferrer">{t('打开微信原版','Open in WeType')}<ExternalLink size={16} aria-hidden /></a>
-          <Button variant="secondary" action="edit" iconOnly={false} onClick={()=>setEditing(true)}>{t('编辑纪要','Edit minutes')}</Button>
+          <Button variant="secondary" action="edit" iconOnly={false} onClick={openEditor}>{t('编辑纪要','Edit minutes')}</Button>
         </div>}
       </div>
       {detail && <MeetingArticle key={detail.id+':'+detail.version} detail={detail} directory={team.directory}/>}
@@ -300,7 +302,7 @@ export default function Meetings(team: Team) {
           onChange={value => void setFilters({person:value,page:null})} />
         <DateRangeInput presets={{today,allowAll:true}} size="compact" showPlaceholders clearable={false}
           from={from} to={to} onChange={(from,to)=>void setFilters({from,to,page:null})} />
-        <Button className="minutes-new" action="add" iconOnly={false} disabled={!data} onClick={()=>setEditing(true)}>{t('新建纪要','New minutes')}</Button>
+        <Button className="minutes-new" action="add" iconOnly={false} disabled={!data} onClick={openEditor}>{t('新建纪要','New minutes')}</Button>
       </div>
       <div>{data?.meetings?.map(row=><button type="button" className="minutes-item" key={row.id} onClick={()=>void setId(row.id)}>
         <MeetingHeading row={row} directory={team.directory} pattern={pattern}/>
@@ -316,8 +318,8 @@ export default function Meetings(team: Team) {
     </>}
     {loading && <p role="status">{t('加载中…','Loading…')}</p>}
     <ErrorNotice error={error} retry={reload}/>
-    {editing && (!id || detail) && <MeetingEditor key={id ?? "new"} {...team} attendance={data?.attendance ?? []} meeting={detail} close={()=>setEditing(false)} saved={key=>{
-      setEditing(false);
+    {openedAt !== undefined && (!id || detail) && <MeetingEditor key={id ?? "new"} openedAt={openedAt} {...team} attendance={data?.attendance ?? []} meeting={detail} close={()=>setOpenedAt(undefined)} saved={key=>{
+      setOpenedAt(undefined);
       if (key===id) reload(); else void setId(key);
     }}/>}
   </section>;

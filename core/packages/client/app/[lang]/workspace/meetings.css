@@ -41,7 +41,7 @@
 .minutes-row.minutes-save { justify-content: flex-end; }
 .minutes-people:not(:empty) { padding-block-start: .625rem; }
 .minutes-people label { gap: .375rem; cursor: pointer; }
-.minutes-people input { accent-color: var(--accent); }
+.minutes-attendee-check { accent-color: var(--accent); }
 .minutes-actions .workspace-text-action.btn { color: var(--foreground); margin-inline-start: -8px; }
 .minutes-actions a, .minutes-heading time {
   display: inline-flex;
