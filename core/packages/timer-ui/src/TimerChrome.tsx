@@ -1,8 +1,9 @@
 'use client';
 
-import { toggleTimerResultsPanel } from '@cuberoot/shared/timer/history';
+import { TIMER_RESULTS_TABS_COPY, toggleTimerResultsPanel } from '@cuberoot/shared/timer/history';
 import { TIMER_SOLO_STAT_RAIL_KEYS, timerSoloStatRailRows } from '@cuberoot/shared/timer/solo-layout';
-import { Bluetooth, Mic } from 'lucide-react';
+import { Button } from 'glisse';
+import { Bluetooth, ChartColumn, Mic } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { ViewportRect } from './host-viewport';
 
@@ -148,7 +149,7 @@ export interface TimerStatRailProps {
     ao12: string;
   };
   trainingSummaries?: TimerStatRailProps['summary'][];
-  panelActions?: { openTimes(): void; close(): void };
+  panelActions?: { openTimes(): void; openStats?(): void; statsOpen?: boolean; close(): void };
 }
 
 const STAT_RAIL_COPY = {
@@ -169,14 +170,15 @@ export function TimerStatRail({
   const copy = STAT_RAIL_COPY[language];
   const items = timerSoloStatRailRows(summary);
   const trimmedSession = sessionName?.trim() || '';
-  return (
+  const timesOpen = ariaExpanded && !panelActions?.statsOpen;
+  const rail = (
     <button
-      aria-expanded={ariaExpanded}
+      aria-expanded={timesOpen}
       className={`shell-stat-rail surface-chrome${className ? ` ${className}` : ''}`}
       data-no-timer
       disabled={disabled}
-      onClick={panelActions && (() => toggleTimerResultsPanel(!!ariaExpanded, panelActions.openTimes, panelActions.close))}
-      title={copy.title}
+      onClick={panelActions && (() => toggleTimerResultsPanel(!!timesOpen, panelActions.openTimes, panelActions.close))}
+      title={panelActions?.openStats ? TIMER_RESULTS_TABS_COPY.times[language] : copy.title}
       type="button"
     >
       {trimmedSession && <span className="shell-stat-session">{trimmedSession}</span>}
@@ -191,12 +193,24 @@ export function TimerStatRail({
               <span className="shell-stat-val" key={key}>{trainingSummaries[index]?.[key]}</span>)}
           </span>)}
       </span> : items.map(({ label, value }, index) => (
-        <span className="shell-stat" key={`${label ?? 'value'}-${index}`}>
+        <span className="shell-stat" data-count={index === 0 || undefined} key={`${label ?? 'value'}-${index}`}>
           <span className="shell-stat-lbl">{label}</span>
           <span className="shell-stat-val">{value}</span>
         </span>
       ))}
     </button>
+  );
+  if (!panelActions?.openStats) return rail;
+  const label = TIMER_RESULTS_TABS_COPY.stats[language];
+  return (
+    <div className="timer-results-entry" data-no-timer>
+      {rail}
+      <Button type="button" size="md" icon={<ChartColumn size={16} aria-hidden />}
+        disabled={disabled} aria-label={label} aria-expanded={!!panelActions.statsOpen}
+        onClick={panelActions.statsOpen ? panelActions.close : panelActions.openStats}>
+        <span className="timer-results-entry-label">{label}</span>
+      </Button>
+    </div>
   );
 }
 

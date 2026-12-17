@@ -201,6 +201,10 @@
   padding: 10px 0;
   font-size: inherit;
 }
+.settings-modal .settings-row[data-setting-id="settings.timer.enabled"] {
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 8px;
+}
 .settings-modal .settings-row-boolean { align-items: center; }
 .settings-modal .settings-row-boolean .settings-row-control { justify-content: flex-end; }
 .settings-modal .settings-row-hint { grid-column: 1 / -1; margin: 0; color: var(--muted-foreground); font-size: 14px; line-height: 1.5; }
@@ -249,8 +253,8 @@
   padding: 5px 10px;
   white-space: nowrap;
   gap: 6px;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
+  border: 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--foreground);
   font: inherit;
@@ -388,7 +392,7 @@
   .settings-modal .settings-global-reset + .settings-header-actions { margin-left: 0; }
   .settings-modal .settings-export-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 }
-.settings-modal .hint-btn.timer-settings-action-danger { width: auto; }
+.settings-modal .hint-btn.timer-settings-action-danger { width: auto; background: transparent; color: var(--destructive); }
 .settings-modal .settings-row-control.timer-sync-seed-controls {
   flex-wrap: nowrap;
   min-width: 0;

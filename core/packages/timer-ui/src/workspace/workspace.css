@@ -106,19 +106,33 @@
 }
 
 .timer-statistics-workspace { min-width: 0; }
-.timer-statistics-workspace select { max-width: 100%; padding: 6px; background: var(--background); color: var(--foreground); border: 1px solid var(--border-default); border-radius: 4px; }
 .timer-statistics-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
-.timer-statistics-actions--report { justify-content: flex-end; }
-.timer-statistics-actions .timer-statistics-report {
-  display: inline-flex;
+.timer-stats-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 8px 12px;
-  background: var(--card);
-  font: inherit;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-.timer-statistics-actions button { background: var(--background); color: var(--foreground); border: 1px solid var(--border-default); padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+.timer-stats-tools h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.timer-statistics-empty { grid-column: 1 / -1; max-width: 22em; padding-block: 36px; line-height: 1.6; }
+.timer-statistics-empty p { margin: 6px 0 0; color: var(--muted-foreground); font-size: 14px; }
+.timer-statistics-workspace--compact .stats-table-head { font-size: 12px; text-transform: none; }
+.timer-statistics-workspace--compact .stats-row { padding-block: 5px; border-bottom: 0; }
+.timer-statistics-workspace--compact .st-best { font-weight: 550; }
+.timer-statistics-workspace--compact .stats-row .st-label { font-size: 14px; }
+.timer-statistics-workspace--compact .tc-chart {
+  --tc-series: var(--signal-info);
+  --tc-series-hover: color-mix(in srgb, var(--signal-info) 80%, var(--foreground));
+}
+@container (min-width: 260px) and (max-width: 288px) {
+  .timer-stats-report-icon { display: none; }
+}
+@container (max-width: 259px) {
+  .timer-stats-report-label { display: none; }
+}
+.timer-statistics-actions button { background: var(--background); color: var(--foreground); border: 0; padding: 6px 10px; border-radius: 999px; cursor: pointer; }
 .timer-statistics-chart { overflow-x: auto; max-width: 100%; }
 .timer-statistics-chart svg { max-width: 100%; height: auto; }
 
@@ -129,7 +143,7 @@
 .timer-statistics-workspace--compact .timer-statistics-chart {
   width: 100%;
   max-width: 420px;
-  margin-inline: auto;
+  margin: 6px auto 14px;
 }
 
 @container (min-width: 600px) {
@@ -148,15 +162,12 @@
     overflow: visible;
   }
 
-  .timer-statistics-workspace--compact .timer-statistics-actions--report {
-    grid-column: 2;
-    padding: 0;
-  }
 }
 .timer-room-dialog.stats-modal { width: min(600px, calc(100vw - 24px)); box-sizing: border-box; }
 .stats-modal .modal-section { min-width: 0; margin-block: 12px; overflow-x: auto; }
 .stats-modal .modal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.stats-modal .modal-action-btn { padding: 6px 10px; background: var(--background); color: var(--foreground); border: 1px solid var(--border-default); border-radius: 4px; cursor: pointer; }
+.stats-modal .modal-action-btn { padding: 6px 10px; background: var(--muted); color: var(--foreground); border: 0; border-radius: 999px; cursor: pointer; }
+.stats-modal .modal-action-btn.primary { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
 .stats-modal .stats-tab-bar { position: relative; top: auto; }
 .stats-modal :is(button, select, input) { font-family: inherit; }
 .stats-modal .stats-modal-grid { margin-top: 8px; }

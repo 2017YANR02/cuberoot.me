@@ -11,6 +11,9 @@ import {
   TIMER_SMART_CUBE_SECTION_COPY,
   normalizeSmartCubeCorrectionLimit,
   normalizeTimerHoldMs,
+  TIMER_INPUT_MODES,
+  TIMER_INPUT_MODE_COPY,
+  timerInputMode,
   timerInputModePatch,
   timerSettingFieldContract,
   timerSettingFieldStates,
@@ -74,7 +77,7 @@ export interface NativeTimerSettingsContext {
 // Every key here already has a consumer in the native timer. Visibility, copy,
 // effects and bounds are owned by the shared field contract.
 const controlKeys = new Set<string>([
-  'timingEnabled', 'manualInput', 'inspectionSec', 'holdMs', 'hideTime', 'runningPrecision', 'precision',
+  'timingEnabled', 'inspectionSec', 'holdMs', 'hideTime', 'runningPrecision', 'precision',
   'autoSessionForEvent', 'autoEventForSession', 'wcaUseOptimal',
   'timerFont', 'timerFontScale', 'scrambleFont', 'scrambleFontScale', 'compactScramble', 'showCubePreview',
   'scrambleClickAction', 'hideAllUiWhileRunning', 'autoBackupEvery', 'bluetoothAutoReady', 'autoRecap', 'smartCubeCorrectionLimit',
@@ -201,6 +204,10 @@ function settingsControl(
     ...(key === 'smartCubeCorrectionLimit' ? { hint: tr(TIMER_SMART_CUBE_CORRECTION_HINT, language) } : {}),
     ...(key === 'autoCalibrateGyro' ? { hint: tr(TIMER_SMART_CUBE_AUTO_CALIBRATE_HINT, language) } : {}),
   };
+  if (key === 'timingEnabled') {
+    return { ...base, kind: 'segments' as const, selected: timerInputMode(timer.settings),
+      choices: TIMER_INPUT_MODES.map(value => ({ value, label: tr(TIMER_INPUT_MODE_COPY[value], language) })) };
+  }
   if (key === 'liveCubeView') {
     const labels = NATIVE_TIMER_LIVE_VIEWS.map(view => tr(TIMER_SMART_CUBE_LIVE_VIEW_COPY[view], language));
     const index = NATIVE_TIMER_LIVE_VIEWS.indexOf(nativeTimerLiveView(timer.settings.liveCubeView));
@@ -313,7 +320,7 @@ const categoryIcons = { timer: 'timer', 'smart-cube': 'bluetooth', scramble: 'di
 
 const soloSettingsSections = {
   timer: [
-    { id: 'timing', title: { en: 'Timing', zh: '计时' }, keys: ['timingEnabled', 'manualInput', 'inspectionSec', 'holdMs'] },
+    { id: 'timing', title: { en: 'Timing', zh: '计时' }, keys: ['timingEnabled', 'inspectionSec', 'holdMs'] },
     { id: 'display', title: { en: 'Display', zh: '显示' }, keys: ['hideTime', 'runningPrecision', 'precision'] },
     { id: 'events-sessions', title: { en: 'Events and sessions', zh: '项目与分组' }, keys: ['autoSessionForEvent', 'autoEventForSession'] },
   ],
@@ -578,8 +585,9 @@ export function nativeTimerSettingPatch(
   if (key === 'smartCubeCorrectionLimit') {
     return typeof selection === 'string' ? { smartCubeCorrectionLimit: normalizeSmartCubeCorrectionLimit(selection.trim() ? Number(selection) : undefined) } : undefined;
   }
-  if (key === 'timingEnabled' || key === 'manualInput') {
-    return typeof selection === 'boolean' ? timerInputModePatch(key, selection) : undefined;
+  if (key === 'timingEnabled') {
+    const mode = TIMER_INPUT_MODES.find(value => value === selection);
+    return mode && timerInputModePatch(mode);
   }
   if (field.value.kind === 'boolean') return typeof selection === 'boolean' ? { [key]: selection } : undefined;
   if (key === 'inspectionSec') {

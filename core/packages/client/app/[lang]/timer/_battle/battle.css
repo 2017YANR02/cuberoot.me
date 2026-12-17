@@ -166,9 +166,9 @@
 .settings-action-btn {
     width: 100%;
     padding: 10px;
-    border-radius: 8px;
-    border: 1px solid var(--border-default);
-    background: transparent;
+    border-radius: 999px;
+    border: 0;
+    background: var(--muted);
     color: var(--foreground);
     font-size: 0.9rem;
     cursor: pointer;
@@ -187,7 +187,7 @@
 
 .settings-action-btn.danger {
     color: var(--destructive);
-    border-color: color-mix(in srgb, var(--destructive) 35%, transparent);
+    background: transparent;
 }
 
 .settings-action-btn.danger:hover {

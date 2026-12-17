@@ -27,6 +27,13 @@ export function toLocalIsoDate(date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
+export function toLocalIsoDateTime(timestamp: number): string {
+  const date = new Date(timestamp);
+  const time = [date.getHours(), date.getMinutes(), date.getSeconds()]
+    .map(value => String(value).padStart(2, '0')).join(':');
+  return `${toLocalIsoDate(date)} ${time}`;
+}
+
 export function normalizeIsoDate(value: string | null | undefined): string {
   const trimmed = value?.trim();
   if (!trimmed) return '';

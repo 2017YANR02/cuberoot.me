@@ -109,6 +109,7 @@ export default function TimingSurface({
     const preventDefault = (event: Event) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
+      if (target.closest('.timer-quick-keys, .timer-manual-trigger')) return;
       if (!target.closest('.timer-display')) {
         if (!stage || shouldIgnoreTimerTarget(target) || stage.closest('[data-layout-editing]')) return;
         if (event.type === 'touchstart') {

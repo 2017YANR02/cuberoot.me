@@ -50,25 +50,18 @@ function trimCount(n: number): number {
   return Math.max(1, Math.ceil(n / 20));
 }
 
-/**
- * Per WCA Regulations 9f9: average is invalid (DNF) if more than ONE solve in
- * the window is DNF for ao5/ao12. For larger windows we use a more lenient
- * "trim count" cap consistent with most timers (cstimer / DCTimer behavior).
- */
-function maxDnfsAllowed(n: number): number {
-  return n <= 12 ? 1 : trimCount(n);
-}
-
 /** Trimmed mean over an array of effective-ms numbers (Infinity = DNF). */
 export function trimmedMean(times: number[]): number {
-  const n = times.length;
-  if (n < 3) return mean(times);
-  const trim = trimCount(n);
-  const sorted = [...times].sort((a, b) => a - b);
-  const dnfCount = sorted.filter(t => t === Infinity).length;
-  if (dnfCount > maxDnfsAllowed(n)) return Infinity;
-  const middle = sorted.slice(trim, n - trim);
-  return mean(middle);
+  if (times.length < 3) return mean(times);
+  return sortedAverage([...times].sort((a, b) => a - b), trimCount(times.length));
+}
+
+/** Infinity survives the trim exactly when there are too many DNFs. */
+function sortedAverage(sorted: number[], trim: number): number {
+  const end = sorted.length - trim;
+  let sum = 0;
+  for (let i = trim; i < end; i++) sum += sorted[i];
+  return sum / (end - trim);
 }
 
 function mean(times: number[]): number {
@@ -97,7 +90,7 @@ export function averageOfN(solves: Solve[], n: number): number | null {
  * aoN window, returns the trimmed mean assuming that final solve = 0 ms.
  *
  * Returns null when not "live" (solves.length !== n - 1) or n < 3.
- * Returns Infinity when even the best-case substitution yields > maxDnfsAllowed
+ * Returns Infinity when even the best-case substitution leaves too many DNFs
  * (i.e. existing DNFs already exceed the cap, since a 0 ms substitute can't
  * reduce the DNF count).
  */
@@ -112,7 +105,7 @@ export function bpa(solves: Solve[], n: number): number | null {
 /**
  * Worst Possible Average — same "live" contract as `bpa`, but assumes the
  * final solve = DNF (Infinity). Returns Infinity when the resulting DNF count
- * exceeds maxDnfsAllowed for n.
+ * exceeds the number of dropped results.
  */
 export function wpa(solves: Solve[], n: number): number | null {
   if (n < 3) return null;
@@ -122,18 +115,45 @@ export function wpa(solves: Solve[], n: number): number | null {
   return roundMeanFor(solves, trimmedMean(window));
 }
 
+function lowerBound(sorted: number[], value: number) {
+  let lo = 0, hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (sorted[mid] < value) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Sort the first window once. Each subsequent window replaces just one time.
+ * Compare raw averages so ties and the window chosen for σ stay unchanged. */
+export function scanTimerAverages(solves: readonly Solve[], n: number, visit?: (end: number, value: number) => void) {
+  if (solves.length < n || !Number.isInteger(n) || n < 1) return null;
+  const sorted = solves.slice(0, n).map(effectiveMs).sort((a, b) => a - b);
+  const trim = trimCount(n);
+  let fmcCount = 0;
+  if (visit) for (let i = 0; i < n; i++) if (solves[i].event === '333fm') fmcCount++;
+  let best = Infinity, start = -1;
+  for (let end = n - 1; end < solves.length; end++) {
+    if (end >= n) {
+      const out = solves[end - n], next = solves[end];
+      const previous = effectiveMs(out), current = effectiveMs(next);
+      if (previous !== current) {
+        sorted.splice(lowerBound(sorted, previous), 1);
+        sorted.splice(lowerBound(sorted, current), 0, current);
+      }
+      if (visit) fmcCount += Number(next.event === '333fm') - Number(out.event === '333fm');
+    }
+    const raw = sortedAverage(sorted, trim);
+    if (raw < best) { best = raw; start = end + 1 - n; }
+    if (visit) visit(end, n === 1 ? raw : roundAverage(raw, fmcCount === n));
+  }
+  return { start, value: n === 1 || start < 0 ? best : roundMeanFor(solves.slice(start, start + n), best) };
+}
+
 /** Best avg of N across the entire solve history. */
 export function bestAverageOfN(solves: Solve[], n: number): number | null {
-  if (solves.length < n) return null;
-  let best = Infinity;
-  let bestWindow: Solve[] = [];
-  for (let i = 0; i + n <= solves.length; i++) {
-    const slice = solves.slice(i, i + n);
-    const window = slice.map(effectiveMs);
-    const avg = n === 1 ? window[0] : trimmedMean(window);
-    if (avg < best) { best = avg; bestWindow = slice; }
-  }
-  return n === 1 ? best : roundMeanFor(bestWindow, best);
+  return scanTimerAverages(solves, n)?.value ?? null;
 }
 
 /**
@@ -142,13 +162,31 @@ export function bestAverageOfN(solves: Solve[], n: number): number | null {
  * Applied only when the whole window is
  * FMC; a mixed window is nonsense and falls back to the time rule.
  */
-function isFmcWindow(window: Solve[]): boolean {
+function isFmcWindow(window: readonly Solve[]): boolean {
   return window.length > 0 && window.every(s => s.event === '333fm');
 }
 
-function roundMeanFor(window: Solve[], raw: number): number {
+function roundMeanFor(window: readonly Solve[], raw: number): number {
+  return roundAverage(raw, isFmcWindow(window));
+}
+
+function roundAverage(raw: number, fmc: boolean): number {
   if (!Number.isFinite(raw)) return raw;
-  return isFmcWindow(window) ? Math.round(raw / 10) * 10 : roundTimedAverageMs(raw);
+  return fmc ? Math.round(raw / 10) * 10 : roundTimedAverageMs(raw);
+}
+
+/** Prepare the last n-1 attempts once. When the next time lies outside the
+ * retained interval, a boundary time takes its place in the trimmed sum. */
+export function nextAverageCalculator(previous: readonly Solve[], kind: 'average' | 'mean') {
+  const times = previous.map(effectiveMs);
+  const n = times.length + 1;
+  const trim = kind === 'average' ? trimCount(n) : 0;
+  if (trim) times.sort((a, b) => a - b);
+  const low = trim ? times[trim - 1] : 0;
+  const high = trim ? times[times.length - trim] : Infinity;
+  const sum = times.slice(trim, times.length - trim).reduce((total, ms) => total + ms, 0);
+  const fmc = isFmcWindow(previous);
+  return (ms: number) => roundAverage((sum + Math.min(high, Math.max(low, ms))) / (n - 2 * trim), fmc);
 }
 
 /**
@@ -551,14 +589,7 @@ export function sdOfLastN(solves: Solve[], n: number): number | null {
 
 /** σ (ms) of the window that yields the best aoN (the same window bestAverageOfN picks). */
 export function sdOfBestAoN(solves: Solve[], n: number): number | null {
-  if (solves.length < n) return null;
-  let best = Infinity;
-  let bestStart = -1;
-  for (let i = 0; i + n <= solves.length; i++) {
-    const window = solves.slice(i, i + n).map(effectiveMs);
-    const avg = n === 1 ? window[0] : trimmedMean(window);
-    if (avg < best) { best = avg; bestStart = i; }
-  }
+  const bestStart = scanTimerAverages(solves, n)?.start ?? -1;
   if (bestStart < 0) return null;
   return sdOfTimes(solves.slice(bestStart, bestStart + n).map(effectiveMs));
 }
@@ -708,7 +739,7 @@ export function timerStatsCfopCases(solves: readonly Solve[], stage: 'oll' | 'pl
  *   (FMC renders move counts instead of times). Omitted = plain time strings,
  *   which is what non-event-scoped callers want.
  */
-export function summarize(solves: Solve[], event?: EventId): StatsSummary {
+export function timerSessionSummary(solves: Solve[], event?: EventId) {
   const f = (ms: number | null) => (event ? formatEventMs(event, ms) : formatMs(ms));
   // MBLD's best is ranked on points, not time, and prints as a result string.
   // Every other row below is a time statistic and stays event-agnostic.
@@ -720,14 +751,23 @@ export function summarize(solves: Solve[], event?: EventId): StatsSummary {
     count: solves.length,
     solved: solves.reduce((n, s) => n + (s.penalty === 'DNF' || s.penalty === 'DNS' ? 0 : 1), 0),
     best: bestStr,
-    worst: f(worstSingle(solves)),
     mean: f(meanOfAll(solves)),
     ao5: f(averageOfN(solves, 5)),
     ao12: f(averageOfN(solves, 12)),
+    mo3: f(meanOfN(solves, 3)),
+  };
+}
+
+/** Historical best windows are needed only in the detailed report. */
+export function summarize(solves: Solve[], event?: EventId): StatsSummary {
+  const f = (ms: number | null) => (event ? formatEventMs(event, ms) : formatMs(ms));
+  const sd = stdDev(solves);
+  return {
+    ...timerSessionSummary(solves, event),
+    worst: f(worstSingle(solves)),
     ao50: f(averageOfN(solves, 50)),
     ao100: f(averageOfN(solves, 100)),
     ao1000: f(averageOfN(solves, 1000)),
-    mo3: f(meanOfN(solves, 3)),
     bo3: f(bestOfN(solves, 3)),
     bestAo5: f(bestAverageOfN(solves, 5)),
     bestAo12: f(bestAverageOfN(solves, 12)),
@@ -736,7 +776,7 @@ export function summarize(solves: Solve[], event?: EventId): StatsSummary {
     bestAo1000: f(bestAverageOfN(solves, 1000)),
     bestMo3: f(bestMeanOfN(solves, 3)),
     bestBo3: f(bestBestOfN(solves, 3)),
-    sd: stdDev(solves) === null ? '—' : f(Math.round(stdDev(solves)!)),
+    sd: sd === null ? '—' : f(Math.round(sd)),
     cv: formatPct(coefficientOfVariation(solves)),
     bpa5: f(bpa(solves, 5)),
     wpa5: f(wpa(solves, 5)),

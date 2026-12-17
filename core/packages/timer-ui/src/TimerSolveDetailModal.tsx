@@ -1,7 +1,7 @@
 'use client';
 
+import { toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 import {
-  formatEventMs,
   formatMs,
   formatSolveResult,
   isMbldDnf,
@@ -34,6 +34,7 @@ import { modalFocusableElements } from './modal-focus';
 import { TIMER_USE_SCRAMBLE_COPY } from './scramble/action-copy';
 import { TimerHistoryCommentEditor } from './TimerHistoryRow';
 import { TimerReconstructMetrics } from './TimerReconstructMetrics';
+import { useDialogMotion } from './useDialogMotion';
 import { useModalBackdrop } from './useModalDismiss';
 
 const COPY = {
@@ -41,9 +42,7 @@ const COPY = {
   chooseSession: { en: 'Choose…', zh: '选择分组…' },
   close: { en: 'Close', zh: '关闭' },
   comment: { en: 'Comment', zh: '注释' },
-  commentPlaceholder: { en: 'Notes for this solve…', zh: '记录此次成绩的备注…' },
   cross: { en: 'Cross', zh: '十字' },
-  date: { en: 'Date', zh: '日期' },
   delete: { en: 'Delete', zh: '删除' },
   execution: { en: 'Execution', zh: '执行' },
   memo: { en: 'Memo', zh: '记忆' },
@@ -57,7 +56,6 @@ const COPY = {
     en: 'DNS = did not start — scored like a DNF in every average',
     zh: 'DNS = 未开始，和 DNF 一样计入平均',
   },
-  rawTime: { en: 'Raw time', zh: '原始时间' },
   rule9f12c: {
     en: 'Scored DNF by Regulation 9f12c: net score below 0, or only 1 puzzle solved.',
     zh: '按规则 9f12c 记 DNF：净得分小于 0，或只还原了 1 个魔方。',
@@ -154,7 +152,7 @@ function SplitTable({
 export function TimerSolveDetailModal({
   autoFocusComment = false,
   closeRequested = false,
-  formatDate = (timestamp) => new Date(timestamp).toLocaleString(),
+  formatDate = toLocalIsoDateTime,
   fullHeaderActions,
   index,
   title,
@@ -214,9 +212,10 @@ export function TimerSolveDetailModal({
     onCloseRef.current();
   }, []);
 
+  const { motionRef, close: closeCompact, isClosing } = useDialogMotion(onClose, { enabled: !full });
   const requestClose = useCallback(() => {
     if (!full) {
-      onCloseRef.current();
+      closeCompact();
       return;
     }
     if (closeStartedRef.current) return;
@@ -226,8 +225,8 @@ export function TimerSolveDetailModal({
       finishClose,
       reducedMotionRequested() ? 0 : FULL_DETAIL_EXIT_MS,
     );
-  }, [finishClose, full]);
-  const backdrop = useModalBackdrop(requestClose, closing);
+  }, [closeCompact, finishClose, full]);
+  const backdrop = useModalBackdrop(requestClose, closing || isClosing);
 
   const markEnteredIfReady = useCallback(() => {
     if (enteredRef.current || closeStartedRef.current) return;
@@ -419,13 +418,12 @@ export function TimerSolveDetailModal({
   const comment = (
     <section className="timer-solve-detail-section">
       <label className="timer-solve-detail-comment">
-        <span>{localize(COPY.comment)}</span>
         <TimerHistoryCommentEditor
           ariaLabel={localize(COPY.comment)}
           disabled={action('solve.detail.comment').disabled}
           onBlurSave={(value) => onChangeComment?.(value)}
           onEditingChange={setEditing}
-          placeholder={localize(COPY.commentPlaceholder)}
+          placeholder={localize(COPY.comment)}
           ref={commentRef}
           value={solve.comment}
         />
@@ -466,6 +464,7 @@ export function TimerSolveDetailModal({
   return createPortal(
     <div
       {...backdrop}
+      ref={motionRef}
       className={`timer-solve-detail-overlay timer-no-selection${full ? ' timer-solve-detail-overlay--full' : ''}${replayWindow ? ' timer-solve-detail-overlay--bounded' : ''}${closing ? ' timer-solve-detail-overlay--closing' : ''}`}
       data-no-timer
       onAnimationEnd={onOverlayAnimationEnd}
@@ -517,15 +516,16 @@ export function TimerSolveDetailModal({
           </>
         ) : (
           <>
-            <h2 id={titleId}>
-              {title ?? `#${index + 1}`} {formatSolveResult(solve)}
-              {solve.penalty === '+2' && ' (+2)'}
-            </h2>
-            <section className="timer-solve-detail-section">
-              <div>{localize(COPY.rawTime)}: {formatEventMs(solve.event, solve.timeMs)}</div>
-              <div>{localize(COPY.date)}: {formatDate(solve.ts)}</div>
-            </section>
-            <section className="timer-solve-detail-section">{penalty}</section>
+            <div className="timer-solve-detail-result">
+              <h2 id={titleId}>
+                {title ?? `#${index + 1}`} {formatSolveResult(solve)}
+                {solve.penalty === '+2' && ' (+2)'}
+              </h2>
+              {penalty}
+            </div>
+            <time className="timer-solve-detail-section timer-solve-detail-date" dateTime={new Date(solve.ts).toISOString()}>
+              {formatDate(solve.ts)}
+            </time>
             {solve.scramble && <section className="timer-solve-detail-section">
               <div className="timer-solve-detail-header-actions">
                 <span>{localize(COPY.scramble)}</span>

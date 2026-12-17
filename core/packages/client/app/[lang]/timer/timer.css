@@ -254,10 +254,10 @@
 
 
 .cstimer-import-actions .hint-btn {
-  background: transparent;
-  border: 1px solid var(--border-default);
-  color: var(--muted-foreground);
-  border-radius: 4px;
+  background: var(--muted);
+  border: 0;
+  color: var(--foreground);
+  border-radius: 999px;
   padding: 2px 8px;
   cursor: pointer;
 }

@@ -1202,7 +1202,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
         <div className={`stsv-control${inlineSolutions ? ' stsv-stage-control' : ''}`} data-no-swipe>
           <MethodStagePicker
             isZh={lang === 'zh'} method={method} stage={stages[stage] ?? stages[0]}
-            openOnHover={!inlineSolutions}
+            openOnHover={false}
             methods={METHOD_KEYS} stagesOf={key => VARIANT_STAGES[key as Method]}
             onSelect={(nextMethod, nextStage) => {
               setMethod(nextMethod as Method);

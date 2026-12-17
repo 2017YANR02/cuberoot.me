@@ -210,7 +210,7 @@
     <view wx:if="{{manualEditing && !layoutEditing}}">
       <textarea class="nt-draft" focus="{{manualInputFocused}}" selection-start="{{manualInputFocused ? 0 : -1}}" selection-end="{{manualSelectionEnd}}" value="{{manualText}}" bindinput="inputManualScrambles" bindblur="finishManualScrambles" maxlength="-1" placeholder="{{copy.queuePlaceholder}}" aria-label="{{copy.manualScrambles}}" />
     </view>
-    <button wx:else hover-class="press-feedback" class="nt-scramble nt-scramble-font--{{soloScrambleFont}} {{compactScramble ? 'nt-scramble--compact' : ''}}" style="--nt-scramble-scale: {{soloScrambleScale}}; --nt-scramble-length: {{soloScrambleLengthScale}}" bindtap="scrambleTap" data-timer-surface="scramble" disabled="{{generating || (phase === 'running' && settings.scrambleClickAction !== 'start')}}" aria-label="{{scramble}}">{{generating ? copy.loading : event === 'custom' && !scramble ? '—' : scramble}}</button>
+    <button wx:else hover-class="{{manualInput ? 'none' : 'press-feedback'}}" class="nt-scramble nt-scramble-font--{{soloScrambleFont}} {{compactScramble ? 'nt-scramble--compact' : ''}}" style="--nt-scramble-scale: {{soloScrambleScale}}; --nt-scramble-length: {{soloScrambleLengthScale}}" bindtap="scrambleTap" data-timer-surface="scramble" disabled="{{generating || (phase === 'running' && settings.scrambleClickAction !== 'start')}}" aria-label="{{scramble}}">{{generating ? copy.loading : event === 'custom' && !scramble ? '—' : scramble}}</button>
     <button wx:if="{{source === 'manual' && !manualEditing && !layoutEditing}}" class="nt-control {{busy ? 'nt-solo-chrome-hidden' : ''}}" aria-hidden="{{busy}}" bindtap="editManualScrambles" hover-class="press-feedback">{{copy.manualScrambles}}</button>
     <template wx:if="{{layoutEditing}}" is="nt-layout-handles" data="{{region: 'scrambleGap', copy: copy}}" />
   </view>
@@ -241,10 +241,10 @@
     <block wx:elif="{{manualInput && entryKind === 'time'}}">
       <button class="nt-manual-input {{inlineKeysOpen ? 'nt-manual-focused' : ''}}" aria-label="{{copy.manualEntry}} {{inlineTime}}" disabled="{{generating || layoutEditing || !canUseCurrentScramble}}" catchtap="toggleInlineKeys" hover-class="press-feedback">{{inlineTime}}</button>
       <view class="nt-quick-keys" wx:if="{{inlineKeysOpen}}">
-        <button wx:for="{{inlineKeys}}" wx:key="*this" data-key="{{item}}" catchtap="pressInlineKey" aria-label="{{item === '✓' ? copy.save : item === '⌫' ? copy.entry.backspace : item}}" disabled="{{!inlineTime && (item === '✓' || item === '⌫')}}" hover-class="press-feedback">{{item}}</button>
+        <button wx:for="{{inlineKeys}}" wx:key="*this" data-key="{{item}}" catchtap="pressInlineKey" aria-label="{{item === '✓' ? copy.save : item === '⌫' ? copy.entry.backspace : item}}" disabled="{{generating || !canUseCurrentScramble || (!inlineTime && (item === '✓' || item === '⌫'))}}" hover-class="press-feedback">{{item}}</button>
       </view>
     </block>
-    <button wx:else class="nt-clock nt-manual-entry" bindtap="openSheet" data-sheet="manual" disabled="{{generating || layoutEditing || !canUseCurrentScramble}}" hover-class="press-feedback">{{copy.manualEntry}}</button>
+    <button wx:elif="{{entryKind !== 'time'}}" class="nt-clock nt-manual-entry" bindtap="openSheet" data-sheet="manual" disabled="{{generating || layoutEditing || !canUseCurrentScramble}}" hover-class="press-feedback">{{copy.manualEntry}}</button>
   </view>
   <view data-timer-surface="stage" class="nt-solo-below">
       <view wx:if="{{hasTrainingTarget}}" aria-hidden="{{!trainingTarget}}" class="{{trainingTarget ? '' : 'nt-solo-chrome-hidden'}} nt-training-target nt-training-pill {{trainingTarget.overshot ? 'nt-training-pill--over' : 'nt-training-pill--info'}}">
@@ -419,11 +419,13 @@
     <text wx:if="{{netBattle.error}}" class="nt-error nt-room-label" aria-role="alert">{{netBattle.error}}</text>
   </block>
   <template wx:if="{{sheet === 'device-management' && deviceManagement.kind === 'smart-cube'}}" is="nt-smart-cube-device" data="{{device: deviceManagement, error: deviceError || deviceManagement.error}}" />
-  <view wx:elif="{{sheet}}" id="nt-backdrop" class="nt-backdrop {{toolbarMenu ? 'nt-backdrop--popover' : ''}} {{sheet === 'statistics' && !resultsWorkspace ? 'nt-statistics-backdrop' : ''}} {{resultsWorkspace && (sheet === 'history' || sheet === 'statistics') ? 'nt-results-backdrop' : ''}} {{sheet === 'settings' ? 'nt-settings-backdrop' : ''}} {{sheet === 'bulk' ? 'nt-bulk-backdrop' : ''}} {{sheet === 'solver' ? 'nt-solver-screen-backdrop' : ''}} {{sheet === 'device-management' ? 'nt-device-backdrop nt-smart-timer-backdrop' : ''}} {{sheet === 'device-management' && deviceManagement.kind === 'stackmat' ? 'nt-stackmat-backdrop' : ''}}" bindtap="closeSheet">
+  <view wx:elif="{{sheet}}" id="nt-backdrop" class="nt-backdrop {{sheet === 'detail' ? 'nt-detail-backdrop' : ''}} {{toolbarMenu ? 'nt-backdrop--popover' : ''}} {{sheet === 'statistics' && !resultsWorkspace ? 'nt-statistics-backdrop' : ''}} {{resultsWorkspace && (sheet === 'history' || sheet === 'statistics') ? 'nt-results-backdrop' : ''}} {{sheet === 'settings' ? 'nt-settings-backdrop' : ''}} {{sheet === 'bulk' ? 'nt-bulk-backdrop' : ''}} {{sheet === 'solver' ? 'nt-solver-screen-backdrop' : ''}} {{sheet === 'device-management' ? 'nt-device-backdrop nt-smart-timer-backdrop' : ''}} {{sheet === 'device-management' && deviceManagement.kind === 'stackmat' ? 'nt-stackmat-backdrop' : ''}}" bindtap="closeSheet">
     <view class="nt-sheet {{toolbarMenuLeaving ? 'nt-sheet--leaving' : ''}} {{toolbarMenu ? 'nt-sheet--popover nt-sheet--' + sheet : ''}} {{sheet === 'statistics' && !resultsWorkspace ? 'nt-statistics-dialog' : ''}} {{resultsWorkspace && (sheet === 'history' || sheet === 'statistics') ? 'nt-results-panel' : ''}} {{sheet === 'settings' ? 'nt-settings' : ''}} {{sheet === 'bulk' ? 'nt-bulk-dialog' : ''}} {{sheet === 'solver' ? 'nt-solver-screen' : ''}} {{sheet === 'device-management' ? 'nt-device-dialog' : ''}}" style="{{toolbarMenuStyle}}">
       <view wx:if="{{resultsWorkspace && (sheet === 'history' || sheet === 'statistics')}}" class="shell-panel-tabs">
-        <button class="shell-panel-tab {{sheet === 'history' ? 'active' : ''}}" data-sheet="history" bindtap="switchResultsTab" aria-pressed="{{sheet === 'history'}}" hover-class="press-feedback">{{copy.resultsPanel.times}}</button>
-        <button class="shell-panel-tab {{sheet === 'statistics' ? 'active' : ''}}" data-sheet="statistics" bindtap="switchResultsTab" aria-pressed="{{sheet === 'statistics'}}" hover-class="press-feedback">{{copy.resultsPanel.stats}}</button>
+        <view class="shell-panel-modes nt-setting-segments">
+          <button class="shell-panel-tab {{sheet === 'history' ? 'is-selected' : ''}}" data-sheet="history" bindtap="switchResultsTab" aria-pressed="{{sheet === 'history'}}" hover-class="press-feedback">{{copy.resultsPanel.times}}</button>
+          <button class="shell-panel-tab {{sheet === 'statistics' ? 'is-selected' : ''}}" data-sheet="statistics" bindtap="switchResultsTab" aria-pressed="{{sheet === 'statistics'}}" hover-class="press-feedback">{{copy.resultsPanel.stats}}</button>
+        </view>
         <button class="shell-panel-close" bindtap="closeSheet" aria-label="{{copy.resultsPanel.close}}" hover-class="press-feedback"><template is="nt-settings-icon" data="{{icon: 'x'}}" /></button>
       </view>
       <view wx:elif="{{sheet === 'statistics'}}" class="nt-statistics-dialog-head">
@@ -450,7 +452,7 @@
         <template is="nt-solver-icon" data="{{icon: deviceManagement.kind === 'stackmat' ? 'mic' : 'bluetooth'}}" />
         <text>{{deviceManagement.title}}</text>
       </view>
-      <view wx:elif="{{!toolbarMenu && sheet !== 'solver'}}" class="nt-sheet-header"><text>{{sheet === 'puzzle-hints' ? puzzleHintTitle : copy.sheetTitles[sheet] || copy.results}}</text><button hover-class="press-feedback" class="nt-control" bindtap="closeSheet">{{copy.close}}</button></view>
+      <view wx:elif="{{!toolbarMenu && sheet !== 'solver'}}" class="nt-sheet-header"><text>{{sheet === 'comment' ? '' : sheet === 'puzzle-hints' ? puzzleHintTitle : copy.sheetTitles[sheet] || copy.results}}</text><button hover-class="press-feedback" class="nt-control" bindtap="closeSheet">{{copy.close}}</button></view>
       <view wx:if="{{sheet === 'solver'}}" class="nt-solver-screen-header">
         <view class="nt-solver-header-start">
           <view class="nt-solver-view-menu">
@@ -665,7 +667,10 @@
           <text wx:if="{{section.id === 'metronome'}}" class="nt-hint">{{metronome.description}}</text>
           <view wx:for="{{section.rows}}" wx:key="key" class="nt-setting">
             <view><text>{{item.label}}</text><text wx:if="{{item.hint}}" class="nt-hint">{{item.hint}}</text></view>
-            <button wx:if="{{item.kind === 'switch'}}" class="nt-settings-switch {{item.checked ? 'is-checked' : ''}}" disabled="{{item.disabled}}" aria-role="switch" aria-label="{{item.label}}" aria-checked="{{item.checked}}" data-setting="{{item.key}}" data-checked="{{item.checked}}" bindtap="toggleTimerSetting" hover-class="press-feedback"><view class="nt-settings-switch-thumb"></view></button>
+            <view wx:if="{{item.kind === 'segments'}}" class="nt-setting-segments" aria-role="radiogroup" aria-label="{{item.label}}">
+              <button wx:for="{{item.choices}}" wx:for-item="choice" wx:key="value" class="{{item.selected === choice.value ? 'is-selected' : ''}}" aria-role="radio" aria-checked="{{item.selected === choice.value}}" disabled="{{item.disabled}}" data-setting="{{item.key}}" data-kind="{{item.kind}}" data-mode="{{choice.value}}" bindtap="changeSetting" hover-class="press-feedback">{{choice.label}}</button>
+            </view>
+            <button wx:elif="{{item.kind === 'switch'}}" class="nt-settings-switch {{item.checked ? 'is-checked' : ''}}" disabled="{{item.disabled}}" aria-role="switch" aria-label="{{item.label}}" aria-checked="{{item.checked}}" data-setting="{{item.key}}" data-checked="{{item.checked}}" bindtap="toggleTimerSetting" hover-class="press-feedback"><view class="nt-settings-switch-thumb"></view></button>
             <picker wx:elif="{{item.kind === 'picker'}}" range="{{item.labels}}" value="{{item.index}}" disabled="{{item.disabled}}" data-setting="{{item.key}}" data-kind="{{item.kind}}" bindchange="changeSetting" aria-label="{{item.ariaLabel || item.label}}"><view class="nt-control nt-settings-value {{item.key === 'voiceInspection' ? 'nt-settings-voice' : ''}} {{item.disabled ? 'is-disabled' : ''}}">{{item.value}}</view></picker>
             <button wx:elif="{{item.kind === 'orientation'}}" id="nt-orientation-trigger" class="nt-control nt-settings-value nt-orientation-trigger" disabled="{{item.disabled}}" bindtap="openScrambleOrientation" aria-label="{{item.label + ' ' + item.orientation.colors}}" aria-expanded="{{!!orientationMenu}}" hover-class="press-feedback">
               <view class="nt-orientation-chip" aria-hidden="true"><view style="background:{{item.orientation.top}}" /><view style="background:{{item.orientation.front}}" /></view>
@@ -1201,10 +1206,12 @@
         </view>
       </block>
       <block wx:elif="{{sheet === 'detail'}}">
-        <text class="nt-detail-time" selectable="{{true}}">{{detail.result}}</text><text class="nt-hint">{{detail.date}}</text>
+        <view class="nt-detail-result">
+          <text class="nt-detail-time" selectable="{{true}}">{{detail.result}}</text>
+          <picker aria-label="{{copy.penalty}}" range="{{penaltyLabels}}" value="{{penaltyIndex}}" bindchange="changeDetailPenalty"><view class="nt-control">{{penaltyLabels[penaltyIndex]}}</view></picker>
+        </view>
+        <text class="nt-hint">{{detail.date}}</text>
         <view class="nt-setting"><text>{{copy.event}}</text><text>{{detail.eventName}}</text></view>
-        <view class="nt-setting"><text>{{copy.rawTime}}</text><text>{{detail.rawTime}}</text></view>
-        <view class="nt-setting"><picker aria-label="{{copy.penalty}}" range="{{penaltyLabels}}" value="{{penaltyIndex}}" bindchange="changeDetailPenalty"><view class="nt-control">{{penaltyLabels[penaltyIndex]}}</view></picker></view>
         <view wx:if="{{detail.inspection}}" class="nt-setting"><text>{{copy.inspectionTime}}</text><text>{{detail.inspection}}</text></view>
         <view wx:if="{{detail.deviceName}}" class="nt-setting"><text>{{copy.device}}</text><text>{{detail.deviceName}}</text></view>
         <view wx:if="{{detail.source}}" class="nt-setting"><text>{{copy.source}}</text><text>{{detail.source}}</text></view>
@@ -1221,7 +1228,7 @@
           <view class="nt-setting"><text>{{copy.execution}}</text><text>{{detail.execution}}</text></view>
         </block>
         <button wx:if="{{detail.canRecap}}" class="nt-control" bindtap="openSheet" data-sheet="recap" hover-class="press-feedback">{{copy.recap}}</button>
-        <view class="nt-actions"><button hover-class="press-feedback" wx:for="{{resultActions}}" wx:key="id" class="nt-control" bindtap="resultAction" data-action="{{item.id}}">{{item.title}}</button></view>
+        <view class="nt-actions"><button hover-class="press-feedback" wx:for="{{resultActions}}" wx:key="id" class="nt-control {{item.id === 'history.quick.delete' ? 'nt-detail-delete' : ''}}" bindtap="resultAction" data-action="{{item.id}}">{{item.title}}</button></view>
         <picker wx:if="{{moveTargets.length}}" range="{{moveTargets}}" range-key="name" bindchange="moveResult"><view class="nt-control">{{copy.moveSession}}</view></picker>
       </block>
       <block wx:elif="{{sheet === 'replay'}}">
@@ -1318,7 +1325,7 @@
         <view class="nt-actions"><button class="nt-control" bindtap="closeSheet" hover-class="press-feedback">{{copy.entry.cancel}}</button><button class="nt-control" bindtap="saveDraft" hover-class="press-feedback">{{copy.entry.save}}</button></view>
       </block>
       <block wx:else>
-        <textarea class="nt-draft" value="{{draft}}" bindinput="draftInput" maxlength="-1" placeholder="{{copy.session}}" />
+        <textarea class="nt-draft" value="{{draft}}" bindinput="draftInput" maxlength="-1" placeholder="{{sheet === 'comment' ? copy.commentPlaceholder : copy.session}}" />
         <text wx:if="{{formError}}" class="nt-error">{{formError}}</text>
         <view class="nt-actions"><button hover-class="press-feedback" class="nt-control" bindtap="clearDraft">{{copy.clear}}</button><button hover-class="press-feedback" class="nt-control" bindtap="saveDraft">{{copy.save}}</button></view>
       </block>

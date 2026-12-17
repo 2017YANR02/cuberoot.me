@@ -588,8 +588,4 @@ body:has(.battle-container .penalty-dropdown.open) .clawd-deskpet {
   body[data-site-scenery] .timer-shell {
     background: transparent;
   }
-
-  body[data-site-scenery] .shell-panel {
-    @apply site-glass-panel;
-  }
 }

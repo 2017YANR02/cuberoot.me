@@ -157,6 +157,14 @@ export interface TimerSettingFieldContract {
   effect: string;
 }
 
+export const TIMER_INPUT_MODES = ['timed', 'untimed', 'manual'] as const;
+export type TimerInputMode = typeof TIMER_INPUT_MODES[number];
+export const TIMER_INPUT_MODE_COPY = {
+  timed: { zh: '计时', en: 'Timed' },
+  untimed: { zh: '不计时', en: 'Untimed' },
+  manual: { zh: '手动', en: 'Manual' },
+} satisfies Record<TimerInputMode, TimerSettingCopy>;
+
 const bool = { kind: 'boolean' } as const;
 const action = { kind: 'action' } as const;
 
@@ -321,8 +329,8 @@ export function timerScrambleClickEffect(
   manualInput = false,
 ): TimerScrambleClickEffect {
   if (retryable) return 'retry';
-  if (!ready) return 'none';
-  if (action === 'start') return manualInput ? 'next' : 'start';
+  if (manualInput || !ready) return 'none';
+  if (action === 'start') return 'start';
   if (action === 'next') return 'next';
   return action === 'copy' && hasScramble ? 'copy' : 'none';
 }
@@ -330,8 +338,7 @@ export function timerScrambleClickEffect(
 /** Exact SettingsPanel order within each of the eight categories. */
 export const TIMER_SETTING_FIELD_CONTRACTS = [
   // Timing
-  { id: 'settings.timer.enabled', category: 'timer', copy: { en: 'Timing mode', zh: '计时模式' }, storagePath: 'timingEnabled', value: bool, visibility: 'always', disabledWhen: 'never', effect: 'persist-timing-enabled' },
-  { id: 'settings.timer.manual-input', category: 'timer', copy: { en: 'Manual input', zh: '手动输入' }, storagePath: 'manualInput', value: bool, visibility: 'always', disabledWhen: 'never', effect: 'persist-manual-input' },
+  { id: 'settings.timer.enabled', category: 'timer', copy: { en: 'Mode', zh: '计时模式' }, storagePath: 'timingEnabled', value: { kind: 'enum', values: TIMER_INPUT_MODES }, visibility: 'always', disabledWhen: 'never', effect: 'persist-timing-mode' },
   { id: 'settings.timer.inspection', category: 'timer', copy: { en: 'WCA inspection', zh: 'WCA 观察' }, storagePath: 'inspectionSec', value: { kind: 'enum', values: [0, 15] }, visibility: 'always', disabledWhen: 'never', effect: 'persist-inspection-seconds' },
   { id: 'settings.timer.hold-threshold', category: 'timer', copy: { en: 'Hold threshold (ms)', zh: '按住阈值（毫秒）' }, storagePath: 'holdMs', value: { kind: 'integer', min: 0, max: 2000, step: 50 }, visibility: 'always', disabledWhen: 'never', effect: 'persist-hold-threshold' },
   { id: 'settings.timer.hide-running-time', category: 'timer', copy: { en: 'Hide time while running', zh: '隐藏运行中的时间' }, storagePath: 'hideTime', value: bool, visibility: 'always', disabledWhen: 'never', effect: 'persist-hide-running-time' },
@@ -555,10 +562,16 @@ export const DEFAULT_TIMER_TIMING_SETTINGS: TimerTimingSettings = {
   precision: 3,
 };
 
-// Both off keeps the existing scramble-only practice mode.
-export function timerInputModePatch(key: 'manualInput' | 'timingEnabled', enabled: boolean): Partial<TimerTimingSettings> {
-  if (key === 'manualInput') return { manualInput: enabled, timingEnabled: !enabled };
-  return enabled ? { timingEnabled: true, manualInput: false } : { timingEnabled: false };
+// Retain both stored flags so existing untimed and manual preferences survive.
+type InputPreferences = Pick<TimerTimingSettings, 'timingEnabled' | 'manualInput'>;
+
+export function timerInputMode(settings: InputPreferences): TimerInputMode {
+  if (settings.manualInput) return 'manual';
+  return settings.timingEnabled ? 'timed' : 'untimed';
+}
+
+export function timerInputModePatch(mode: TimerInputMode): InputPreferences {
+  return { timingEnabled: mode === 'timed', manualInput: mode === 'manual' };
 }
 
 export function normalizeTimerInspectionSec(value: unknown): number {

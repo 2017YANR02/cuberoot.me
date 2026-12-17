@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { act, createElement } from 'react';
+import { act, createElement, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,6 +18,7 @@ import {
   type TimerManualEntryError,
 } from '@cuberoot/shared/timer';
 import {
+  TimingSurface,
   TimerManualInput,
   TimerManualEntryModal,
   type TimerManualEntryLabels,
@@ -223,22 +224,37 @@ describe('shared timer manual-entry modal', () => {
 
   it('opens the numeric keypad on touch and saves the same time as physical keys', async () => {
     const onSubmit = vi.fn().mockResolvedValue(true);
-    await act(async () => root.render(createElement(TimerManualInput, {
-      currentScramble: 'R U', event: '333', labels, disabled: false, onOpen: vi.fn(), onSubmit,
+    const surfaceRef = createRef<HTMLDivElement>();
+    const renderEntry = (entryId: number) => act(async () => root.render(createElement(TimingSurface, {
+      layout: 'solo', phase: 'idle', colorClass: '', surfaceRef,
+      digits: createElement(TimerManualInput, {
+        currentScramble: entryId === 1 ? 'R U' : 'F R', event: '333', entryId,
+        labels, disabled: false, onOpen: vi.fn(), onSubmit,
+      }),
     })));
+    await renderEntry(1);
     const input = host.querySelector('input')!;
     await act(async () => {
       input.dispatchEvent(Object.assign(new Event('pointerdown', { bubbles: true, cancelable: true }), { pointerType: 'touch' }));
     });
     const keys = [...host.querySelectorAll('button')];
     expect(keys.map(k => k.textContent).join('')).toBe('123456789⌫0✓');
+    expect(keys[0].dispatchEvent(new Event('touchstart', { bubbles: true, cancelable: true }))).toBe(true);
     for (const key of '125⌫34') await act(async () => keys.find(k => k.textContent === key)!.click());
     expect(input.value).toBe('12.34');
     await act(async () => keys[11].click());
+    await renderEntry(2);
+    expect(input.value).toBe('');
+    expect(input.inputMode).toBe('none');
+    expect(document.activeElement).toBe(input);
+    expect(host.querySelector('button')).toBe(keys[0]);
+    for (const key of '1234✓') await act(async () => keys.find(k => k.textContent === key)!.click());
+    await act(async () => input.blur());
     expect(host.querySelector('button')).toBeNull();
     await act(async () => setValue(input, '1234'));
     await act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' })); });
-    expect(onSubmit).toHaveBeenCalledTimes(2);
+    expect(onSubmit).toHaveBeenCalledTimes(3);
+    expect(onSubmit.mock.calls[1][0].scramble).toBe('F R');
     for (const [value] of onSubmit.mock.calls) expect(value.timeMs).toBe(12340);
   });
 

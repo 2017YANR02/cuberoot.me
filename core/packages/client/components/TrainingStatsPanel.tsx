@@ -40,7 +40,7 @@ export default function TrainingStatsPanel({ group, description }: { group: stri
       {stats.total > 0 && <div className="training-stats-actions">
         {confirmGroup === group ? <>
           <span>{tr({ zh: '清空当前分组的统计？', en: 'Clear statistics for this group?' })}</span>
-          <button className="training-stats-action" type="button" onClick={() => { reset(); setConfirmGroup(null); }}>{tr({ zh: '确认清空', en: 'Confirm reset' })}</button>
+          <button className="training-stats-action is-destructive" type="button" onClick={() => { reset(); setConfirmGroup(null); }}>{tr({ zh: '确认清空', en: 'Confirm reset' })}</button>
           <button className="training-stats-action" type="button" onClick={() => setConfirmGroup(null)}>{tr({ zh: '取消', en: 'Cancel' })}</button>
         </> : <button className="training-stats-action" type="button" onClick={() => setConfirmGroup(group)}>{tr({ zh: '重置本组', en: 'Reset group' })}</button>}
       </div>}

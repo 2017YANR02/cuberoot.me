@@ -52,19 +52,21 @@
   flex-wrap: wrap;
 }
 .timer-modal .modal-actions .modal-action-btn {
-  background: var(--shell-chip);
+  background: transparent;
   color: var(--foreground);
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
+  border: 0;
+  border-radius: 999px;
   padding: 7px 14px;
   font-size: 13px;
   cursor: pointer;
+  min-height: 44px;
 }
 .timer-modal .modal-actions .modal-action-btn:hover { background: var(--shell-hover); }
-.timer-modal .modal-actions .modal-action-btn.danger { color: var(--destructive); border-color: color-mix(in srgb, var(--destructive) 45%, transparent); }
+.timer-modal .modal-actions .modal-action-btn.danger { color: var(--destructive); background: transparent; }
 .timer-modal .modal-actions .modal-action-btn.danger:hover { background: color-mix(in srgb, var(--destructive) 14%, transparent); }
-.timer-modal .modal-actions .modal-action-btn.primary { background: color-mix(in srgb, var(--signal-info) 14%, transparent); border-color: color-mix(in srgb, var(--signal-info) 45%, transparent); color: var(--foreground); }
-.timer-modal .modal-actions .modal-action-btn.primary:hover { background: color-mix(in srgb, var(--signal-info) 22%, transparent); }
+.timer-modal .modal-actions .danger + .modal-action-btn:last-child,
+.timer-modal .modal-actions .modal-action-btn.primary { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+.timer-modal .modal-actions .modal-action-btn.primary:hover { background: var(--primary); opacity: .84; }
 
 /* --- Bluetooth modal --- */
 .bluetooth-modal { position: relative; max-width: 520px; }
@@ -103,11 +105,11 @@
   align-items: center;
   gap: 6px;
   margin-top: 10px;
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
-  border: 1px solid color-mix(in srgb, var(--foreground) 22%, transparent);
+  background: var(--muted);
+  border: 0;
   color: var(--foreground);
   padding: 7px 12px;
-  border-radius: 6px;
+  border-radius: 999px;
   cursor: pointer;
   font-size: 13px;
 }
@@ -183,17 +185,18 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: color-mix(in srgb, var(--signal-info) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--signal-info) 45%, transparent);
-  color: var(--foreground);
+  background: var(--primary);
+  border: 0;
+  color: var(--primary-foreground);
   padding: 8px 14px;
-  border-radius: 6px;
+  border-radius: 999px;
   cursor: pointer;
   font-size: 13px;
   text-decoration: none;
+  font-weight: 600;
 }
 .bluetooth-modal .bt-install-btn:hover,
-.bluetooth-modal .bt-connect-btn:hover { background: color-mix(in srgb, var(--signal-info) 22%, transparent); }
+.bluetooth-modal .bt-connect-btn:hover { opacity: .84; }
 @media (max-width: 480px) {
   .timer-modal.bluetooth-modal .bt-connected-actions .timer-smart-cube-device__action {
     flex: 1 1 auto;

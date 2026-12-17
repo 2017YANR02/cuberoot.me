@@ -108,7 +108,7 @@ export default function HistogramChart({
             y={y}
             width={Math.max(1, barW - Math.min(4, barW * 0.24))}
             height={h}
-            rx={2}
+            rx={Math.min(4, barW / 4)}
           >
             <title>
               {`${formatMs(b.lo)} – ${formatMs(b.hi)}: ${b.count}`}
@@ -125,7 +125,7 @@ export default function HistogramChart({
           y={padT - 2}
           textAnchor="end"
         >
-          {`max ${peakCount}`}
+          {tr({ zh: `最多 ${peakCount} 把`, en: `Peak ${peakCount}` })}
         </text>
       )}
 

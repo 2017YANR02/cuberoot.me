@@ -8,8 +8,11 @@
 .timer-tool-dialog textarea { width: 100%; resize: vertical; padding-right: 30px; font-family: var(--font-mono); }
 .timer-tool-dialog input[type='number'] { width: 80px; }
 .timer-tool-dialog .timer-tool-actions, .timer-tool-dialog .modal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.solver-modal .timer-tool-actions > button:first-child,
+.bulk-scramble-modal .timer-tool-actions > button:last-child,
+.timer-tool-dialog .modal-actions > button[type="submit"] { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
 .timer-tool-dialog button { cursor: pointer; }
-.timer-tool-dialog .timer-tool-actions button, .timer-tool-dialog .modal-actions button, .timer-tool-dialog .timer-tool-controls > button { background: var(--muted); color: var(--foreground); border: 1px solid var(--border-default); border-radius: 6px; padding: 8px 12px; }
+.timer-tool-dialog .timer-tool-actions button, .timer-tool-dialog .modal-actions button, .timer-tool-dialog .timer-tool-controls > button { background: var(--muted); color: var(--foreground); border: 0; border-radius: 999px; padding: 8px 12px; }
 .timer-tool-dialog button:disabled { opacity: .5; cursor: not-allowed; }
 .timer-tool-list { max-height: 50vh; overflow: auto; min-width: 0; font-family: var(--font-mono); }
 .timer-tool-row { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--border-default); overflow-wrap: anywhere; }

@@ -60,7 +60,6 @@ describe('native timer settings adapters', () => {
     );
     expect(model.rows.filter(row => row.category === 'timer').map(row => row.id)).toEqual([
       'settings.timer.enabled',
-      'settings.timer.manual-input',
       'settings.timer.inspection',
       'settings.timer.hold-threshold',
       'settings.timer.hide-running-time',
@@ -92,8 +91,9 @@ describe('native timer settings adapters', () => {
 
   it('normalizes the editable controls and blocks mismatched or stale input', () => {
     const timer = fixture();
-    expect(nativeTimerSettingPatch(timer, 'timer', 'manualInput', true)).toEqual({ manualInput: true, timingEnabled: false });
-    expect(nativeTimerSettingPatch(timer, 'timer', 'manualInput', false)).toEqual({ manualInput: false, timingEnabled: true });
+    expect(nativeTimerSettingPatch(timer, 'timer', 'timingEnabled', 'manual')).toEqual({ manualInput: true, timingEnabled: false });
+    expect(nativeTimerSettingPatch(timer, 'timer', 'timingEnabled', 'timed')).toEqual({ manualInput: false, timingEnabled: true });
+    expect(nativeTimerSettingPatch(timer, 'timer', 'timingEnabled', 'untimed')).toEqual({ manualInput: false, timingEnabled: false });
     expect(nativeTimerSettingPatch(timer, 'timer', 'inspectionSec', true)).toEqual({ inspectionSec: 15 });
     expect(nativeTimerSettingPatch(timer, 'timer', 'inspectionSec', false)).toEqual({ inspectionSec: 0 });
     expect(nativeTimerSettingPatch(timer, 'timer', 'holdMs', '125')).toEqual({ holdMs: normalizeTimerHoldMs(125) });

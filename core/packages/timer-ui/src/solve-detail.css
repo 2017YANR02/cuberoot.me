@@ -39,11 +39,18 @@
   justify-content: center;
   padding: max(20px, var(--sat, env(safe-area-inset-top))) max(20px, env(safe-area-inset-right))
     max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
-  background: var(--modal-overlay, var(--foreground));
+  background: var(--modal-overlay, rgb(0 0 0 / 32%));
+  background: color-mix(in srgb, var(--classic-light-foreground, black) 32%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 
-@supports (color: color-mix(in srgb, black, white)) {
-  .timer-solve-detail-overlay { background: color-mix(in srgb, var(--foreground) 70%, transparent); }
+@media (prefers-reduced-transparency: reduce) {
+  .timer-solve-detail-overlay {
+    background: var(--modal-overlay, rgb(0 0 0 / 60%));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 .timer-solve-detail-modal {
@@ -84,13 +91,28 @@
   font-size: 14px;
 }
 
+.timer-solve-detail-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.timer-solve-detail-result h2 { margin: 0; }
+
+.timer-solve-detail-result .timer-solve-detail-penalty select {
+  background: none;
+  border: 0;
+}
+
+.timer-solve-detail-date {
+  display: block;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
 .timer-solve-detail-scramble {
-  margin-top: 4px;
-  padding: 8px 10px;
+  margin-top: 8px;
   overflow-wrap: anywhere;
-  border: 1px solid var(--shell-divider);
-  border-radius: 4px;
-  background: var(--background);
   font-family: var(--font-mono, ui-monospace, monospace);
   white-space: pre-wrap;
   word-spacing: 0.25em;
@@ -245,8 +267,6 @@
   gap: 8px;
 }
 
-.timer-solve-detail-actions--start { justify-content: flex-start; }
-
 .timer-solve-detail-manage {
   display: flex;
   align-items: flex-end;
@@ -269,8 +289,8 @@
   min-height: 36px;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
+  border: 0;
+  border-radius: 999px;
   background: var(--shell-chip);
   color: var(--foreground);
   cursor: pointer;
@@ -287,15 +307,11 @@
 .timer-solve-detail-action:disabled,
 .timer-solve-detail-close:disabled { cursor: not-allowed; opacity: 0.55; }
 .timer-solve-detail-danger {
-  border-color: var(--destructive);
   color: var(--destructive);
+  background: transparent;
 }
 .timer-solve-detail-danger:hover {
   background: var(--shell-hover, var(--muted));
-}
-@supports (color: color-mix(in srgb, black, white)) {
-  .timer-solve-detail-danger { border-color: color-mix(in srgb, var(--destructive) 45%, transparent); }
-  .timer-solve-detail-danger:hover { background: color-mix(in srgb, var(--destructive) 14%, transparent); }
 }
 
 .timer-solve-detail-close {
@@ -305,6 +321,29 @@
   border: 0;
   background: transparent;
   color: var(--muted-foreground);
+}
+
+.timer-solve-detail-actions > .timer-solve-detail-action {
+  min-height: 44px;
+  min-width: 84px;
+  padding: 0 20px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.timer-solve-detail-actions > .timer-solve-detail-danger {
+  min-width: 0;
+  padding: 0 12px;
+  font-weight: 400;
+}
+
+.timer-solve-detail-actions > button:enabled:hover { opacity: .85; }
+.timer-solve-detail-actions > button:enabled:active { opacity: .6; }
+.timer-solve-detail-actions > button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .timer-solve-detail-overlay--full {

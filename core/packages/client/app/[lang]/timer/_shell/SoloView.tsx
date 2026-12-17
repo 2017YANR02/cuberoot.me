@@ -20,7 +20,7 @@ import { trackFeatureUse } from '@/lib/analytics-signal';
 import { TimerManualInput, TimerResultsTabs } from '@cuberoot/timer-ui';
 import { useLiveSmartCubeAttempt, TimerLiveMoveMetrics, TimerLiveSolutionPanel, TimerTrainingTimingStatus } from '@cuberoot/timer-ui';
 
-import { timerTrainingSummaries } from '@cuberoot/timer-ui';
+import { timerTrainingSummaries, useTimerPracticeChoices } from '@cuberoot/timer-ui';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { TimerSoloPage, timerSoloModalState, useTimerSoloCompactLayout } from '@cuberoot/timer-ui/TimerSoloPage';
 import SoloLayoutEditor from '../_components/SoloLayoutEditor';
@@ -63,7 +63,7 @@ import { TimerWorkspace, useTimerWideLayout } from '@cuberoot/timer-ui';
  * The engine itself (_shared/useTimer + _lib/scramble + _lib/storage) is untouched.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from 'react';
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from 'react';
 import dynamic from 'next/dynamic';
 import { isMiniProgramWebView } from '@/lib/miniprogram-bridge';
 import { useTranslation } from 'react-i18next';
@@ -206,7 +206,7 @@ import {
 import { getLastPickedCase, type TrainerKind } from '../_lib/scramble/training';
 import { useTimer, type TimerPhase } from '../_shared/useTimer';
 import { inspectionPenalty } from '../_shared/inspection';
-import { formatMs, bestSingle, bestAverageOfN, bestMbldSolve, compareMbld, summarize } from '../_lib/stats';
+import { formatMs, bestSingle, bestAverageOfN, bestMbldSolve, compareMbld, timerSessionSummary } from '../_lib/stats';
 import type { EventId, Penalty, Solve } from '../_lib/types';
 import { eventInfo, isBldEvent, isTimerCustomCube, isTimerEventId } from '../_lib/types';
 import {
@@ -326,7 +326,9 @@ const SolveModal = dynamic(() => import('../_components/SolveModal'), { ssr: fal
 // video SDK, charts or configuration UI. Their existing render gates own loading.
 const SettingsPanel = dynamic(() => import('../_components/SettingsPanel'), { ssr: false });
 const TimerReplayImportModal = dynamic(() => import('@cuberoot/timer-ui').then(m => m.TimerReplayImportModal), { ssr: false });
-const TimerStatisticsWorkspace = dynamic(() => import('@cuberoot/timer-ui').then(m => m.TimerStatisticsWorkspace), { ssr: false });
+// Keep the existing timer visible until the statistics chunk is ready. A fresh
+// Suspense fallback inside the panel otherwise leaves it empty on first open.
+const TimerStatisticsWorkspace = dynamic(() => import('@cuberoot/timer-ui/statistics-workspace').then(m => m.TimerStatisticsWorkspace));
 const ReconstructModal = dynamic(() => import('../_components/ReconstructModal'), { ssr: false });
 const BluetoothModal = dynamic(() => import('@/components/BluetoothModal'), { ssr: false });
 const BluetoothTimerModal = dynamic(() => import('../_components/BluetoothTimerModal'), { ssr: false });
@@ -545,6 +547,10 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   }, []);
   const [sessionSwitcherOpen, setSessionSwitcherOpen] = useState(false);
   const closeResultsPanel = useCallback(() => setPanelTab(null), []);
+  const openResultsTab = useCallback((tab: PanelTab) => {
+    if (tab === 'stats') startTransition(() => setPanelTab(tab));
+    else setPanelTab(tab);
+  }, []);
   useEffect(() => {
     if (panelTab !== 'times') setSessionSwitcherOpen(false);
   }, [panelTab]);
@@ -626,9 +632,9 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   const practiceSolves = useMemo(() => byEvent[event] ?? [], [byEvent, event]);
   const solves = assessment?.solves ?? practiceSolves;
   const activePrintSessionName = sessionSnapshot.sessions.find(session => session.id === activeSessionId)?.name;
-  const statisticsSessions = useMemo(() => visiblePanelTab === 'stats'
-    ? loadAllSessionData().map(item => item.session.id === activeSessionId ? { ...item, byEvent } : item)
-    : [], [visiblePanelTab, activeSessionId, byEvent]);
+  const statisticsSessions = useMemo(() => !assessment && sessionSnapshot.sessions.length > 1
+    ? () => loadAllSessionData().map(item => item.session.id === activeSessionId ? { ...item, byEvent } : item)
+    : [], [assessment, sessionSnapshot, activeSessionId, byEvent]);
 
   const [ordinaryRandom] = useState(createRandomScrambleClient);
   useEffect(() => () => ordinaryRandom.reset(), [ordinaryRandom]);
@@ -2625,6 +2631,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   // Radial press-and-drag dial (idle/stopped) — shared with the /alg trainer run page via the
   // useGestureWheel hook. A plain hold still times; only a drag fires a slot.
   const { wheelRef: gestureWheelRef } = useGestureWheel({
+    manualInput: settings.manualInput,
     surfaceRef,
     canGesture: () => {
       if (assessmentRef.current?.blocked || layoutEditingRef.current || padMode) return false;
@@ -2734,6 +2741,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
   }, [settings.targetMsByEvent, event]);
   const targetFeedbackClass = useTimerTargetFeedback(timer.phase, timer.displayMs, targetMs);
+  const practiceChoices = useTimerPracticeChoices(activeSessionId, event, targetMs);
 
   // ── Modals ──────────────────────────────────────────────────────
   const [modalSolve, setModalSolve] = useState<{
@@ -3242,7 +3250,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   }, [byEvent]);
 
   // ── Derived display (digits text + color class) ─────────────────
-  const stats = useMemo(() => summarize(solves, event), [solves, event]);
+  const stats = useMemo(() => timerSessionSummary(solves, event), [solves, event]);
   const trainingStatistics = useMemo(() => timerTrainingSummaries(solves, event, settings.trainingStartMode),
     [solves, event, settings.trainingStartMode]);
   const inspectionLimit = guided ? timer.snapshot().inspectionSec ?? guidedInspection() : settings.inspectionSec;
@@ -3416,7 +3424,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
       return <TimerStatisticsWorkspace compact view={tab} language={isZh ? 'zh' : 'en'} event={event} solves={solves}
         labels={timerStatsPanelLabels(isZh ? 'zh' : 'en')} rollingColumns={settings.statsRollingColumns}
         onRollingColumnsChange={statsRollingColumns => updateSettings({statsRollingColumns})}
-        sessionData={statisticsSessions} activeSessionId={activeSessionId}
+        targetMs={targetMs} practiceChoices={practiceChoices} sessionData={statisticsSessions} activeSessionId={activeSessionId}
         onOpenFull={() => setStatsModalOpen(true)} />;
     }
     return null;
@@ -3825,7 +3833,8 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
             sessionName={activePrintSessionName}
             summary={stats}
             trainingSummaries={trainingStatistics}
-            panelActions={{ openTimes: () => setPanelTab('times'), close: closeResultsPanel }}
+            panelActions={{ openTimes: () => setPanelTab('times'), openStats: () => openResultsTab('stats'),
+              statsOpen: panelTab === 'stats', close: closeResultsPanel }}
           />,
         }}
         solver={solverHintPanel}
@@ -3834,7 +3843,9 @@ phase: timer.phase,
 colorClass: `${colorClass} tf-${settings.timerFont}`.trim(),
 fontScale: settings.timerFontScale,
 digits: settings.manualInput ? <TimerManualInput
-              key={JSON.stringify([activeSessionId, event, currentScrambleEntryId])}
+              key={JSON.stringify([activeSessionId, event])}
+              entryId={currentScrambleEntryId}
+              active={!anyModalOpen && !manualEditing}
               event={event}
               currentScramble={displayScramble}
               labels={timerManualEntryCopy(timerLanguage)}
@@ -4082,7 +4093,7 @@ children: <>
         history={visiblePanelTab && !liveSolutionPanel && (
         <aside ref={resultsRailRef} inert={!panelTab} data-results-open={Boolean(panelTab)}
           className={`timer-workspace-panel shell-panel${isDesktop ? ' shell-panel--rail' : ' shell-panel--sheet'}`}>
-          <TimerResultsTabs value={visiblePanelTab} onChange={setPanelTab}
+          <TimerResultsTabs value={visiblePanelTab} onChange={openResultsTab}
             onClose={() => setPanelTab(null)} language={isZh ? 'zh' : 'en'} />
           <div className="shell-panel-body timer-workspace-panel-body timer-results-panel-body">{renderPanelBody(visiblePanelTab)}</div>
         </aside>

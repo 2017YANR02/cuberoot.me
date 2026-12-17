@@ -5,6 +5,7 @@ export type LoadStatisticsScrambles = (compId: string) => Promise<readonly Stati
 export interface ScrambleStatisticsData {
   steps: Partial<Record<CompStepsVariant, number[]>>;
   optimalScramble?: string;
+  pending?: boolean;
   failed: boolean;
 }
 
@@ -35,9 +36,13 @@ export async function loadScrambleStatistics(compId: string, scramble: string, l
       }
     }
   });
+  // Only a full set of 404s suggests an unpublished competition. Keep partial outages retryable.
+  const pending = official !== null && tables.every(result => result.status === 'fulfilled' && result.value === null);
   return {
     steps,
+    pending,
     optimalScramble: match?.optimal_scramble ?? undefined,
-    failed: tables.some((result, i) => result.status === 'rejected' || (result.value === null && variants[i] !== 'half_xcross')) || (official === null),
+    failed: official === null || (!pending && tables.some((result, i) =>
+      result.status === 'rejected' || (result.value === null && variants[i] !== 'half_xcross'))),
   };
 }

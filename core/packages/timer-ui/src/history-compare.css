@@ -22,24 +22,22 @@
   align-items: center;
   justify-content: center;
   padding: 6px 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border: 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--foreground);
   cursor: pointer;
 }
 
-.timer-history-compare-action--primary {
-  border-color: var(--signal-info, var(--accent));
-  background: color-mix(in srgb, var(--signal-info, var(--accent)) 16%, transparent);
-  color: var(--signal-info, var(--accent));
+.timer-history-compare-action--primary, .timer-history-compare-action:only-child {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
 }
 
 .timer-history-compare-action:disabled {
-  border-color: var(--border-default);
-  background: transparent;
-  color: var(--faint-foreground, var(--muted-foreground));
   cursor: not-allowed;
+  opacity: .5;
 }
 
 .timer-history-compare-backdrop {

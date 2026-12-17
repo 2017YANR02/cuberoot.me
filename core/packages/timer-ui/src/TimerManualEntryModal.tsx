@@ -41,7 +41,9 @@ export interface TimerManualEntryModalProps {
 
 type FmcLiveStatus = 'idle' | 'checking' | TimerFmcSolvedness;
 
-export function TimerManualInput({ event, currentScramble, labels, disabled, onOpen, onSubmit }: {
+export function TimerManualInput({ event, currentScramble, entryId, labels, disabled, active = true, onOpen, onSubmit }: {
+  entryId?: number | string;
+  active?: boolean;
   event: EventId;
   currentScramble: string;
   labels: TimerManualEntryLabels;
@@ -53,6 +55,22 @@ export function TimerManualInput({ event, currentScramble, labels, disabled, onO
   const [raw, setRaw] = useState('');
   const [keypad, setKeypad] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  // A new scramble clears the draft without replacing the focused input or keypad.
+  useEffect(() => {
+    setRaw('');
+    inputRef.current?.setCustomValidity('');
+  }, [entryId]);
+
+  useEffect(() => {
+    if (!active || !window.matchMedia?.('(pointer: fine)').matches) return;
+    const frame = requestAnimationFrame(() => {
+      const focused = document.activeElement;
+      if (focused?.matches('input, textarea, select, [contenteditable="true"]')) return;
+      inputRef.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active]);
+
   if (timerManualEntryKind(event) !== 'time') {
     return <button type="button" className="timer-manual-trigger" data-no-timer
       disabled={disabled} onClick={onOpen}>{labels.title}</button>;
@@ -76,8 +94,6 @@ export function TimerManualInput({ event, currentScramble, labels, disabled, onO
     try {
       if (await onSubmit({ event, scramble: currentScramble, timeMs: time.ms, penalty: time.penalty })) {
         change('');
-        setKeypad(false);
-        input.blur();
       }
     } finally {
       setSaving(false);
@@ -93,13 +109,16 @@ export function TimerManualInput({ event, currentScramble, labels, disabled, onO
       autoComplete="off"
       spellCheck={false}
       enterKeyHint="done"
-      inputMode={keypad ? 'none' : 'numeric'}
+      inputMode="none"
       value={keypad ? timerQuickTimeText(raw) : raw}
       readOnly={disabled || saving || keypad}
       onPointerDown={e => {
         if (disabled || saving || e.pointerType === 'mouse') return;
         e.preventDefault();
-        e.currentTarget.inputMode = 'none';
+        if (keypad) {
+          e.currentTarget.blur();
+          return;
+        }
         e.currentTarget.focus({ preventScroll: true });
         setKeypad(true);
       }}
@@ -119,11 +138,11 @@ export function TimerManualInput({ event, currentScramble, labels, disabled, onO
       }}
       onKeyUp={e => e.stopPropagation()}
     />
-    {keypad && !disabled && <div className="timer-quick-keys" data-no-timer
+    {keypad && <div className="timer-quick-keys" data-no-timer
       onPointerDown={e => e.preventDefault()}>
       {TIMER_QUICK_KEYS.map(key => <button type="button" key={key}
         aria-label={key === '✓' ? labels.save : key === '⌫' ? labels.backspace : key}
-        disabled={saving || (!raw && (key === '✓' || key === '⌫'))}
+        disabled={disabled || saving || (!raw && (key === '✓' || key === '⌫'))}
         onClick={() => {
           if (key === '✓') void submit();
           else change(key === '⌫' ? raw.slice(0, -1) : raw + key);

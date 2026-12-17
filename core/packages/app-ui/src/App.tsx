@@ -12,7 +12,7 @@ import { buildSmartCubeReconSubmitPath } from '@cuberoot/timer-ui/reconstruct/re
 import { useTimerLiveShare, TimerLiveShareSettings, TimerLiveShareStatus } from '@cuberoot/timer-ui/live-share';
 import { captureTimerLiveAttempt, timerLiveHistory, timerLiveCompletedAttempt, timerLiveSolveDetail, type TimerLiveCompletion } from '@cuberoot/shared/timer/live-share';
 import { applyOrientation } from '@cuberoot/shared/smart-cube/orientation';
-import { timerTrainingSummaries } from '@cuberoot/timer-ui';
+import { timerTrainingSummaries, useTimerPracticeChoices } from '@cuberoot/timer-ui';
 import { createPortal } from 'react-dom';
 import { useTimerWcaCompetitionFilters, TimerPracticeContentPicker, TimerPracticeMethodPicker, TimerResultsTabs, TimerSoloLayoutEditor } from '@cuberoot/timer-ui';
 import { timerBattleTrainingQuery, timerPracticeContents, selectedTimerPracticeContent, type TimerPracticeContent } from '@cuberoot/shared/timer';
@@ -153,7 +153,7 @@ import {
   resolveKeymap,
   retryOptimal333,
   shouldUseRandomOptimal333,
-  summarize,
+  timerSessionSummary,
   takeManualScramble,
   timerEventIdFromSelector,
   timerEventPickerName,
@@ -1008,6 +1008,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const solves = store ? activeTimerSolves(store, activeEvent) : [];
   const trainingSettings = store?.settings ?? normalizeTimerTrainingSettings();
   const targetMs = trainingSettings.targetMsByEvent[activeEvent] ?? null;
+  const practiceChoices = useTimerPracticeChoices(store?.database.activeSessionId ?? '', activeEvent, targetMs);
+  const statisticsSessions = useMemo(() => store && store.database.sessions.length > 1
+    ? () => store.database.sessions.map(session => ({ session, byEvent: store.database.dataBySession[session.id] ?? {} }))
+    : [], [store?.database]);
   const trainingRound = useTimerRound(solves, trainingSettings.round, `${store?.database.activeSessionId ?? ''}|${activeEvent}`);
   const allSessionSolves = useMemo(() => store ? Object.values(store.database.dataBySession[store.database.activeSessionId] ?? {}).flatMap(list => list ?? []) : [], [store?.database]);
   const netHistoryReplays = useMemo(() => timerMode === 'net' && store?.database
@@ -1025,7 +1029,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   )?.name, [store]);
   const solvesRef = useRef(solves);
   solvesRef.current = solves;
-  const stats = useMemo(() => summarize(solves, activeEvent), [activeEvent, solves]);
+  const stats = useMemo(() => timerSessionSummary(solves, activeEvent), [activeEvent, solves]);
   const trainingStatistics = useMemo(() => timerTrainingSummaries(solves, activeEvent, trainingSettings.trainingStartMode),
     [solves, activeEvent, trainingSettings.trainingStartMode]);
   const historyMoveTargets = useMemo(() => store
@@ -4792,6 +4796,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   };
 
   const { wheelRef: gestureWheelRef } = useGestureWheel({
+    manualInput: store?.settings.manualInput,
     active: storeLoaded
       && view !== 'settings'
       && timerVisible
@@ -5607,6 +5612,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                   trainingSummaries={trainingStatistics}
                   ariaExpanded={showHistoryPanel}
                   panelActions={{
+                    statsOpen: showHistoryPanel && historyTab === 'stats',
+                    openStats: () => {
+                      historyWorkspaceRef.current?.dismiss();
+                      setHistoryTab('stats');
+                      if (foldPaneVisible) selectFoldSolver(false, 'history');
+                      else setView('history');
+                    },
                     openTimes: () => {
                       setHistoryTab('history');
                       if (foldPaneVisible) selectFoldSolver(false, 'history');
@@ -5652,7 +5664,9 @@ cornerSlot: smartCube.phase === 'connected' || smartCubeAttemptDeviceRef.current
                   />
                 ) : undefined,
 digits: store!.settings.manualInput ? <TimerManualInput
-                  key={JSON.stringify([store!.database.activeSessionId, activeEvent, currentScrambleEntry?.id])}
+                  key={JSON.stringify([store!.database.activeSessionId, activeEvent])}
+                  entryId={currentScrambleEntry?.id}
+                  active={timerVisible && view !== 'settings' && !timerOverlayBlocking && !manualEntryOpen && !layoutEditing}
                   event={activeEvent}
                   currentScramble={scramble}
                   labels={manualEntryLabels}
@@ -6160,7 +6174,7 @@ children: <>
             {historyTab !== 'history' && <TimerStatisticsWorkspace compact view={historyTab} language={language} event={activeEvent} solves={solves}
               labels={timerStatsPanelLabels(language)} rollingColumns={store!.settings.statsRollingColumns}
               onRollingColumnsChange={statsRollingColumns => updateSettings({statsRollingColumns})}
-              sessionData={store!.database.sessions.map(session => ({session,byEvent:store!.database.dataBySession[session.id] ?? {}}))}
+              targetMs={targetMs} practiceChoices={practiceChoices} sessionData={statisticsSessions}
               activeSessionId={store!.database.activeSessionId} onOpenFull={() => setStatsOpen(true)} viewportBottomInset={primaryNavBottomInset} />}
             <div hidden={historyTab !== 'history'}>
             <TimerHistoryWorkspace desktopCommands={Boolean(host.listenDesktopNavigation)} minimal searchQuery={historyQuery} onSearchQueryChange={setHistoryQuery} onBlockingChange={setHistoryModalOpen} quickMenuOpen={openOverlay === TIMER_OVERLAY_IDS.historyQuickMenu} onQuickMenuOpenChange={handleTimerOverlayOpenChange} ref={historyWorkspaceRef} historyContextKey={historyContext} solves={solves} isZh={language === 'zh'}

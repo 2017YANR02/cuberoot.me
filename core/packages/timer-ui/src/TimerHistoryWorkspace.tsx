@@ -3,7 +3,8 @@ import { browserClipboardTransport } from './browser-clipboard';
 import MoreToggle from './MoreToggle';
 import type { TimerOverlayControlProps } from './timer-overlay-control';
 
-import { Fragment, useEffect, useMemo, useRef, useState, useLayoutEffect, useImperativeHandle, type Ref } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useLayoutEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
+import LazyVisible from './recon/LazyVisible';
 import { X, CheckSquare, Trash2, MoreVertical } from 'lucide-react';
 import { eventInfo, type Solve, type Penalty } from '@cuberoot/shared/timer';
 import {
@@ -79,6 +80,23 @@ export interface TimerHistoryWorkspaceProps {
 }
 
 const MOBILE_QUERY = '(max-width: 480px)';
+const HISTORY_BATCH = 40;
+const HIDDEN_ROW_TAGS = new Set<TimerHistoryTagId>(['pb-single', 'pb-ao5', 'pb-ao12']);
+
+/** Defer creating the actual row components, not just their paint. The full
+ * filtered list stays searchable and its original indices drive every action. */
+function HistoryRows({ solves, minimal, children }: {
+  solves: Solve[]; minimal: boolean; children: (solve: Solve) => ReactNode;
+}) {
+  if (!minimal || solves.length <= HISTORY_BATCH) return solves.map(children);
+  return Array.from({ length: Math.ceil(solves.length / HISTORY_BATCH) }, (_, index) => {
+    const start = index * HISTORY_BATCH;
+    const batch = solves.slice(start, start + HISTORY_BATCH);
+    return <LazyVisible key={index} initiallyVisible={index === 0} minHeight={batch.length * 44}>
+      <HistoryRows solves={batch} minimal={false}>{children}</HistoryRows>
+    </LazyVisible>;
+  });
+}
 
 export function TimerHistoryWorkspace({
   minimal = false, searchQuery, onSearchQueryChange,
@@ -242,11 +260,10 @@ export function TimerHistoryWorkspace({
   // Empty set => no tag filter applied.
   const [tagSet, setTagSet] = useState<Set<TimerHistoryTagId>>(new Set());
 
-  const reversed = [...solves].reverse(); // newest at top
-
-  // Auto-tags computed once per history change.
-  const tagsById = useMemo(() => computeTimerHistoryTags(solves), [solves]);
   const tagLanguage = tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh';
+  const timestamp = useMemo(() => new Intl.DateTimeFormat(tagLanguage === 'zh' ? 'zh-CN' : 'en', {
+    dateStyle: 'long', timeStyle: 'short',
+  }), [tagLanguage]);
 
   // Map each solve's id back to its index in the original (un-reversed) solves
   // array, so PB highlight indices stay correct after filtering.
@@ -270,6 +287,7 @@ export function TimerHistoryWorkspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [solves, statColumnKey],
   );
+  const tagsById = useMemo(() => computeTimerHistoryTags(solves, rollingProjection), [solves, rollingProjection]);
 
   const historyFilterResult = useMemo(() => filterTimerHistorySolves(solves, {
     query,
@@ -291,8 +309,8 @@ export function TimerHistoryWorkspace({
   const hasAnyFilter = historyFilterResult.hasAnyFilter;
 
   const historyDayGroups = useMemo(
-    () => groupSolvesByLocalDay(filteredReversed),
-    [filteredReversed],
+    () => minimal ? [{day: '', solves: filteredReversed}] : groupSolvesByLocalDay(filteredReversed),
+    [filteredReversed, minimal],
   );
 
   const clearAllFilters = () => {
@@ -844,13 +862,13 @@ export function TimerHistoryWorkspace({
         </div>
       )}
       <div className="history-list">
-        {reversed.length === 0 && (
+        {solves.length === 0 && (
           <div className="history-empty">
             {tr({ zh: '还没有成绩。按住空格开始计时。', en: 'No solves yet. Hold space to start.'
             })}
           </div>
         )}
-        {reversed.length > 0 && filteredReversed.length === 0 && (
+        {solves.length > 0 && filteredReversed.length === 0 && (
           <div className="history-empty">
             <div>{tr({ zh: '没有匹配的成绩。', en: 'No solves match these filters'
             })}</div>
@@ -891,7 +909,7 @@ export function TimerHistoryWorkspace({
               countLabel={tr({ zh: `${group.solves.length} 次`, en: `${group.solves.length}` })}
               day={group.day}
             />}
-            {group.solves.map((s) => {
+            <HistoryRows solves={group.solves} minimal={minimal}>{s => {
           const realIdx = idToRealIdx.get(s.id) ?? -1;
           const isSelected = visibleCompareMode && visibleSelectedIds.includes(s.id);
           const isBulkSelected = selectMode && bulkSelected.has(s.id);
@@ -909,7 +927,7 @@ export function TimerHistoryWorkspace({
           // PBs use the result/rolling-column accent; keep only other badges.
           const rowTags = (
             <TimerHistoryTagBadges
-              hiddenTagIds={new Set(['pb-single', 'pb-ao5', 'pb-ao12'])}
+              hiddenTagIds={HIDDEN_ROW_TAGS}
               language={tagLanguage}
               rollingColumns={visibleStatColumns}
               tagIds={tagsById.get(s.id) ?? []}
@@ -918,10 +936,7 @@ export function TimerHistoryWorkspace({
 
               return <TimerHistoryRow
               className={tagsById.get(s.id)?.includes('pb-single') ? 'is-pb' : undefined}
-              accessibleTimestamp={new Intl.DateTimeFormat(tagLanguage === 'zh' ? 'zh-CN' : 'en', {
-                dateStyle: 'long',
-                timeStyle: 'short',
-              }).format(s.ts)}
+              accessibleTimestamp={timestamp.format(s.ts)}
               index={realIdx}
               onActivate={handleRowClick}
               quickMenu={rowQuickMenu}
@@ -939,7 +954,7 @@ export function TimerHistoryWorkspace({
               ) : undefined}
               key={s.id}
             />;
-            })}
+            }}</HistoryRows>
           </Fragment>
         ))}
       </div>

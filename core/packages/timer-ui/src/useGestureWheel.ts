@@ -48,6 +48,8 @@ export interface UseGestureWheelOptions {
   surfaceRef: RefObject<HTMLElement | null>;
   /** Re-attach trigger for conditionally mounted timing surfaces. */
   active?: boolean;
+  /** In manual mode the stage keeps the entry focused and has no press actions. */
+  manualInput?: boolean;
   canGesture: () => boolean;
   enabledFor: () => boolean[];
   fireAction: (direction: number) => void;
@@ -126,6 +128,12 @@ export function useGestureWheel(options: UseGestureWheelOptions): {
 
     const handlePointerDown = (event: PointerEvent) => {
       const current = optionsRef.current;
+      if (current.manualInput) {
+        if (event.target instanceof Element && !event.target.closest(
+          'button, a, input, textarea, select, [contenteditable="true"], [tabindex], [role="button"]',
+        )) event.preventDefault();
+        return;
+      }
       if (current.ignoreTarget?.(event.target)) return;
       if (event.pointerType === 'mouse' && event.button !== 0) return;
       if (activePointerId !== null) return;

@@ -93,7 +93,7 @@ import { nativeTimerLiveCubeImage, nativeTimerLiveView, nativeTimerPreview, nati
 import { createTimerBackupClient } from '@cuberoot/shared/timer/backup-client';
 import { getStoredSessionSnapshot, requestJson } from './auth';
 import { nativeTimerFetch } from './native-timer-network';
-import { formatSolveResult, formatEventMs, formatMs } from '@cuberoot/shared/timer/stats';
+import { formatSolveResult, formatMs } from '@cuberoot/shared/timer/stats';
 import { createTimerRankClient, toWcaEventForRank } from '@cuberoot/shared/timer/rank-client';
 import { timerRankPills, timerPersonalOfficialRank, type TimerRankOfficialRow } from '@cuberoot/shared/timer/rank-presentation';
 import { WCA_ID_REGEX } from '@cuberoot/shared/wca-person';
@@ -101,7 +101,7 @@ import { TIMER_RANK_SCOPES } from '@cuberoot/shared/timer/settings-contract';
 import { searchCountries } from '@cuberoot/shared/country-search';
 import { countryName } from '@cuberoot/shared/country-name';
 import { countryFlagIdentity } from '@cuberoot/shared/country-flag';
-import { formatDateRangeIso, toLocalIsoDate } from '@cuberoot/shared/iso-date';
+import { formatDateRangeIso, toLocalIsoDate, toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 
 const ranks = createTimerRankClient({ apiUrl: path => path, fetcher: nativeTimerFetch });
 const rankCountries = ['', ...searchCountries('', { limit: 250 }).map(row => row.iso2.toUpperCase())];
@@ -342,6 +342,7 @@ function buildCopy(language: MiniProgramLocale) {
   dataInvalid: tr({ en: 'Invalid or unsupported backup file.', zh: '备份文件无效或格式不受支持。' }),
   cloudUpload: tr({ en: 'Back up results to account', zh: '备份成绩到账户' }), cloudDownload: tr({ en: 'Restore account backup', zh: '恢复账户备份' }),
   comment: tr(TIMER_HISTORY_QUICK_ACTION_COPY['history.quick.comment']),
+  commentPlaceholder: tr({ en: 'Comment', zh: '注释' }),
   calibrate: tr({ en: 'Calibrate cube state', zh: '校准魔方状态' }),
   statistics: tr({ en: 'Statistics', zh: '统计' }), current: tr({ en: 'Current', zh: '当前' }), more: tr({ en: 'Load more', zh: '加载更多' }),
   mean: tr({ en: 'Mean', zh: '平均' }), worst: tr({ en: 'Worst', zh: '最差' }),
@@ -357,7 +358,7 @@ function buildCopy(language: MiniProgramLocale) {
   recapTurns: tr({ en: 'Moves', zh: '步数' }),
   recapGyro: tr(timerSettingFieldContract('settings.smart-cube.gyro').copy),
   recapFluency: tr({ en: 'Fluency', zh: '流畅度' }), event: tr({ en: 'Event', zh: '项目' }),
-  rawTime: tr({ en: 'Raw time', zh: '原始时间' }), penalty: tr({ en: 'Penalty', zh: '罚时' }),
+  penalty: tr({ en: 'Penalty', zh: '罚时' }),
   inspectionTime: tr({ en: 'Inspection', zh: '观察用时' }), device: tr({ en: 'Device', zh: '设备' }),
   stageSplits: tr({ en: 'Stage splits', zh: '分阶段成绩' }), memo: tr({ en: 'Memo', zh: '记忆' }), execution: tr({ en: 'Execution', zh: '执行' }),
   duration: tr({ en: 'Duration', zh: '耗时' }), cumulative: tr({ en: 'Cumulative', zh: '累计' }),
@@ -441,6 +442,7 @@ interface NativePage {
   detailPreviewController?: AbortController;
   draft?: string;
   inlineTimeContext?: string;
+  inlineScramble?: string;
   inlineDigits?: string;
   manualDraft?: TimerManualEntryDraft;
   manualCheck?: ReturnType<typeof setTimeout>;
@@ -1392,11 +1394,16 @@ function refresh(page: NativePage, history = false) {
     Object.assign(images, nativeLivePreviewData(page, liveFacelets, liveMode));
   } catch { images.previewError = tr({ en: 'Unable to draw this state', zh: '无法绘制当前状态' }); }
   const display = t.display(), sourceDetails = t.sourceDetails;
-  const inlineContext = t.settings.manualInput ? JSON.stringify([t.activeSessionId, t.event, t.scramble]) : undefined;
+  const inlineContext = t.settings.manualInput ? JSON.stringify([t.activeSessionId, t.event]) : undefined;
   if (page.inlineTimeContext !== inlineContext) {
     page.inlineTimeContext = inlineContext;
+    page.inlineScramble = undefined;
+    page.setData({ inlineKeysOpen: false });
+  }
+  if (inlineContext && page.inlineScramble !== t.scramble) {
+    page.inlineScramble = t.scramble;
     page.inlineDigits = '';
-    page.setData({ inlineTime: '', inlineKeysOpen: false });
+    page.setData({ inlineTime: '' });
   }
   refreshCompetitionSourceFlag(page, sourceDetails?.competitionId ?? '', t.settings);
   page.setData({ phase: t.state.phase, display, scramble: t.scramble, error: t.error, busy: t.busy, canUseCurrentScramble: t.canUseCurrentScramble, generating: t.loading, sourceLine: t.sourceLine, sourceDetails, canPrevious: t.canPrevious,
@@ -1462,8 +1469,7 @@ function showDetail(p: NativePage): boolean {
   t.setAutoReadyBlocked(true);
   p.setData({ sheet: 'detail', formError: '', detailPreview: preview, detailPreviewError: previewError,
     detail: { id: solve.id, scramble: solve.scramble, comment: solve.comment ?? '', penalty: solve.penalty, result: formatSolveResult(solve, t.settings.precision),
-      rawTime: formatEventMs(solve.event, solve.timeMs, t.settings.precision),
-      date: new Date(solve.ts).toLocaleString(getMiniProgramLocale() === 'zh' ? 'zh-CN' : 'en-US'),
+      date: toLocalIsoDateTime(solve.ts),
       eventName: nativeTimerProject(solve.event, nativeTimerEvents())?.name ?? solve.event,
       inspection: solve.inspectionMs === undefined ? '' : formatMs(solve.inspectionMs, t.settings.precision),
       source: solve.scrambleSource ? ({ random: labels.sourceLabels.random, manual: labels.manualScrambles, wca: labels.wca })[solve.scrambleSource.kind] : '',
@@ -1769,7 +1775,8 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     scrambleTap() {
       const p = this as unknown as NativePage, t = p.nativeTimer;
       if (!t || p.layoutEditing || this.data.generating || t.state.phase === 'running') return;
-      const effect = timerScrambleClickEffect(t.settings.scrambleClickAction, Boolean(t.scramble), !this.data.generating, false, t.settings.manualInput);
+      const action = !t.settings.timingEnabled && t.settings.scrambleClickAction === 'start' ? 'next' : t.settings.scrambleClickAction;
+      const effect = timerScrambleClickEffect(action, Boolean(t.scramble), !this.data.generating, false, t.settings.manualInput);
       if (effect === 'copy') miniProgramApi().setClipboardData({ data: t.scramble });
       else if (effect === 'next') generate(p);
     },
@@ -3046,7 +3053,8 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const p = this as unknown as NativePage, t = p.nativeTimer;
       if (!t || t.busy) return;
       const { setting, kind } = e.currentTarget.dataset;
-      const value = kind === 'picker' ? Number(e.detail.value) : kind === 'number-range' && setting !== 'metronomeBpm' ? Number(e.detail.value) / 100 : e.detail.value;
+      const value = kind === 'segments' ? e.currentTarget.dataset.mode
+        : kind === 'picker' ? Number(e.detail.value) : kind === 'number-range' && setting !== 'metronomeBpm' ? Number(e.detail.value) / 100 : e.detail.value;
       const category = TIMER_SETTING_CATEGORY_CONTRACTS.find(entry => entry.id === this.data.settingsCategory);
       if (!category) return;
       const patch = nativeTimerSettingPatch(t, category.id, setting, value, nativeSettingsContext(p));
@@ -3571,8 +3579,8 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         return;
       }
       p.inlineDigits = '';
-      this.setData({ inlineTime: '', inlineKeysOpen: false });
       refresh(p, true);
+      this.setData({ inlineTime: '', inlineKeysOpen: true });
     },
     saveDraft() {
       const p = this as unknown as NativePage, t = p.nativeTimer;

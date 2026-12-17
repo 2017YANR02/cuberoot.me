@@ -3,6 +3,7 @@ import {
   bestAverageOfN,
   bestMeanOfN,
   meanOfN,
+  scanTimerAverages,
 } from './stats';
 import type { EventId, Solve } from './types';
 
@@ -134,12 +135,18 @@ export function rollingStatSeries(
   if (!definition) return points;
 
   let best = Infinity;
-  for (let index = definition.size - 1; index < solves.length; index += 1) {
-    const window = solves.slice(index - definition.size + 1, index + 1);
-    const value = rollingStatCurrent(window, key);
-    const isPb = value !== null && Number.isFinite(value) && value < best;
+  const record = (index: number, value: number) => {
+    const isPb = Number.isFinite(value) && value < best;
     points[index] = { isPb, value };
     if (isPb) best = value;
+  };
+  if (definition.kind === 'average') {
+    scanTimerAverages(solves, definition.size, record);
+  } else {
+    for (let index = definition.size - 1; index < solves.length; index++) {
+      const window = solves.slice(index - definition.size + 1, index + 1);
+      record(index, meanOfN(window, definition.size)!);
+    }
   }
   return points;
 }

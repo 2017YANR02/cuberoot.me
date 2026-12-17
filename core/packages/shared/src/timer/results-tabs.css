@@ -5,18 +5,32 @@
   padding: 10px 12px;
   border-bottom: 1px solid var(--border-default);
 }
+.shell-panel-modes {
+  display: flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--muted);
+}
 .shell-panel-tab {
-  padding: 6px 14px;
+  flex: 1;
+  min-width: 72px;
+  height: 30px;
+  padding: 0 14px;
   border: 0;
   border-radius: 999px;
-  background: transparent;
+  background: var(--muted);
   color: var(--muted-foreground);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
 }
 .shell-panel-tab:hover { background: var(--muted); color: var(--foreground); }
-.shell-panel-tab.active { background: var(--accent-soft); color: var(--accent); }
+.shell-panel-tab.active {
+  background: var(--card);
+  background: light-dark(var(--card), color-mix(in srgb, var(--foreground) 18%, var(--muted)));
+  color: var(--foreground);
+  font-weight: 600;
+}
 .shell-panel-close {
   margin-left: auto;
   display: inline-flex;

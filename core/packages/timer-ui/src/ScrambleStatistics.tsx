@@ -132,7 +132,9 @@ function StatisticsBody({ compId, scramble, optimalScramble, solutionScramble = 
         </dl>
       </>}
       {!hideWhenEmpty && data && !data.failed && !hasStages && <p className="scramble-statistics-status">
-        {tr({ zh: '此打乱暂无阶段统计', en: 'Stage statistics are not yet available for this scramble' })}
+        {data.pending
+          ? tr({ zh: '等站长跑完这场比赛的打乱统计，这里就会显示结果。', en: 'Results will appear here once the site admin runs the scramble statistics for this competition.' })
+          : tr({ zh: '此打乱暂无阶段统计', en: 'Stage statistics are not yet available for this scramble' })}
       </p>}
       {missing && !data?.failed && <p className="scramble-statistics-status">{tr({ zh: '— 暂无统计数据', en: '— Statistics unavailable' })}</p>}
       {data?.failed && (!hideWhenEmpty || hasStages) && <p className="scramble-statistics-status" role="status">

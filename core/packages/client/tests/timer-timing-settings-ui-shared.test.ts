@@ -74,7 +74,7 @@ describe('shared Timer Timing settings UI', () => {
     await render({ timingRequired: true });
     expect(host.querySelector('[data-setting-id="settings.timer.enabled"]')).toBeNull();
     expect([...host.querySelectorAll<HTMLElement>('[data-setting-id]')].map(row => row.dataset.settingId))
-      .toEqual(TIMER_TIMING_SETTING_FIELD_IDS.filter(id => id !== 'settings.timer.enabled' && id !== 'settings.timer.manual-input'));
+      .toEqual(TIMER_TIMING_SETTING_FIELD_IDS.filter(id => id !== 'settings.timer.enabled'));
   });
 
   it.each([
@@ -102,7 +102,6 @@ describe('shared Timer Timing settings UI', () => {
 
     expect(TIMER_TIMING_SETTING_FIELD_IDS).toEqual([
       'settings.timer.enabled',
-      'settings.timer.manual-input',
       'settings.timer.inspection',
       'settings.timer.hold-threshold',
       'settings.timer.hide-running-time',
@@ -122,15 +121,13 @@ describe('shared Timer Timing settings UI', () => {
       ]);
 
     const enabled = host.querySelector<HTMLElement>('[data-setting-id="settings.timer.enabled"]')!;
-    expect(enabled.matches('.settings-row-boolean')).toBe(true);
-    expect(enabled.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('true');
+    expect([...enabled.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Timed', 'Untimed', 'Manual']);
+    expect(enabled.querySelector('button[data-selected]')?.textContent).toBe('Timed');
     expect(host.querySelector('.settings-section-note')).toBeNull();
     expect(enabled.parentElement?.className).toBe('settings-section');
-    expect(enabled.querySelector('.bool-toggle > .pill-toggle.pill-toggle--switch')).not.toBeNull();
+    expect(enabled.querySelector('[role="switch"]')).toBeNull();
 
     const expectedBooleanRows = [
-      'settings.timer.enabled',
-      'settings.timer.manual-input',
       'settings.timer.inspection',
       'settings.timer.hide-running-time',
       'settings.timer.auto-session-for-event',
@@ -190,8 +187,9 @@ describe('shared Timer Timing settings UI', () => {
         `[data-setting-id="${id}"] [role="switch"]`,
       )!.click());
     };
-    await clickSwitch('settings.timer.enabled');
-    await clickSwitch('settings.timer.manual-input');
+    const modes = host.querySelectorAll<HTMLButtonElement>('[data-setting-id="settings.timer.enabled"] button');
+    await act(async () => modes[1].click());
+    await act(async () => modes[2].click());
     await clickSwitch('settings.timer.inspection');
     await clickSwitch('settings.timer.auto-session-for-event');
     await clickSwitch('settings.timer.auto-event-for-session');
@@ -223,7 +221,7 @@ describe('shared Timer Timing settings UI', () => {
     });
 
     expect(onChange.mock.calls.map(([patch]) => patch)).toEqual([
-      { timingEnabled: false },
+      { timingEnabled: false, manualInput: false },
       { manualInput: true, timingEnabled: false },
       { inspectionSec: 15 },
       { autoSessionForEvent: true },
@@ -241,11 +239,11 @@ describe('shared Timer Timing settings UI', () => {
     expect(host.querySelector('[data-setting-id]')).toBeNull();
   });
 
-  it('shows timing mode as off when timing is disabled and can restore timing', async () => {
-    const onChange = await render({ value: { ...DEFAULT_TIMER_TIMING_SETTINGS, timingEnabled: false } });
-    const control = host.querySelector<HTMLButtonElement>('[aria-label="Timing mode"][role="switch"]')!;
-    expect(control.getAttribute('aria-checked')).toBe('false');
-    await act(async () => control.click());
+  it.each([[false, '不计时'], [true, '手动']] as const)('restores manualInput=%s and can switch back to timed', async (manualInput, selected) => {
+    const onChange = await render({ localize: localizeZh, value: { ...DEFAULT_TIMER_TIMING_SETTINGS, timingEnabled: false, manualInput } });
+    const row = host.querySelector('[data-setting-id="settings.timer.enabled"]')!;
+    expect(row.querySelector('button[data-selected]')?.textContent).toBe(selected);
+    await act(async () => row.querySelector('button')!.click());
     expect(onChange).toHaveBeenCalledWith({ timingEnabled: true, manualInput: false });
   });
 });

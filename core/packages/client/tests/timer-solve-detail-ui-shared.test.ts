@@ -43,7 +43,6 @@ describe('shared timer solve detail UI', () => {
     const onDelete = vi.fn();
     const onMoveToSession = vi.fn();
     await act(async () => root.render(createElement(TimerSolveDetailModal, {
-      formatDate: () => 'Nov 14, 2023, 10:13 PM',
       index: 2,
       localize,
       moveTargets: [{ id: 'session-2', name: 'OH practice' }],
@@ -61,8 +60,10 @@ describe('shared timer solve detail UI', () => {
 
     expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
     expect(document.body.textContent).toContain('#3 10.00');
-    expect(document.body.textContent).toContain('Raw time: 10.00');
-    expect(document.body.textContent).toContain('Nov 14, 2023, 10:13 PM');
+    expect(document.body.textContent).not.toContain('Raw time');
+    expect(document.querySelector('time')?.textContent).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+    expect(document.querySelector('h2 + .timer-solve-detail-penalty select')).not.toBeNull();
+    expect(document.querySelector('textarea')?.placeholder).toBe('Comment');
     expect(document.body.textContent).toContain("R U R'");
     expect(document.body.textContent).toContain('Stage splits');
     expect(document.body.textContent).toContain('Memo / Execution');

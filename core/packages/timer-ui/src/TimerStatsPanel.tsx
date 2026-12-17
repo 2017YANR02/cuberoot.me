@@ -130,9 +130,10 @@ export function TimerStatsPanel({
     return rows;
   }, [columns, event, labels.single, solves]);
 
-  const sd = stdDev(solves);
-  const subX = useMemo(() => subXBreakdown(solves), [solves]);
+  const sd = useMemo(() => summaryOnly ? null : stdDev(solves), [solves, summaryOnly]);
+  const subX = useMemo(() => summaryOnly ? [] : subXBreakdown(solves), [solves, summaryOnly]);
   const extras = useMemo(() => {
+    if (summaryOnly || !expanded) return [];
     const format = (ms: number | null) => (event ? formatEventMs(event, ms) : formatMs(ms));
     const rows: Array<{ label: string; value: string }> = [
       { label: labels.mean, value: format(meanOfAll(solves)) },
@@ -152,7 +153,7 @@ export function TimerStatsPanel({
       }
     }
     return rows;
-  }, [columns, event, labels.bestBo3, labels.bestMo3, labels.mean, labels.worst, solves]);
+  }, [columns, event, labels.bestBo3, labels.bestMo3, labels.mean, labels.worst, solves, expanded, summaryOnly]);
 
   return (
     <div className={['stats-panel', className].filter(Boolean).join(' ')}>

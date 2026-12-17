@@ -450,7 +450,7 @@ export function roundProjection(
         ms: targetMs,
         achieved,
         impossible: !achieved && impossible,
-        needMs: achieved || impossible ? null : needForTarget(resultWith, targetMs, times.length + remaining),
+        needMs: achieved || impossible ? null : slowestTimeForTarget(resultWith, targetMs, times.length + remaining),
       };
     }
   }
@@ -466,7 +466,7 @@ export function roundProjection(
  * `windowSize * targetMs` is a safe upper bound: any mean over `windowSize`
  * non-negative values that includes x is at least x / windowSize.
  */
-function needForTarget(
+export function slowestTimeForTarget(
   resultWith: (x: number) => number,
   targetMs: number,
   windowSize: number,

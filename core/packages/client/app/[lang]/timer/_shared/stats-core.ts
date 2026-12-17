@@ -23,7 +23,7 @@
 export * from '../_lib/stats';
 
 import type { SolveEntry } from '@/app/[lang]/timer/_battle/engine/types';
-import { summarizeNumericValues } from '@cuberoot/shared/timer';
+import { summarizeNumericValues, timerTimeStreak } from '@cuberoot/shared/timer';
 
 /**
  * Effective time (ms, Infinity for DNF) from a battle history entry.
@@ -73,17 +73,8 @@ export function computeStreak(
   times: number[],
   threshold: number
 ): { current: number; best: number } {
-  let best = 0;
-  let streak = 0;
-  for (let i = 0; i < times.length; i++) {
-    if (times[i] !== Infinity && times[i] < threshold) {
-      streak++;
-      if (streak > best) best = streak;
-    } else {
-      streak = 0;
-    }
-  }
-  return { current: streak, best };
+  const { current, best } = timerTimeStreak(times, threshold);
+  return { current, best };
 }
 
 /** Battle PB-single marker: is entry[index] the best single up to that point. */

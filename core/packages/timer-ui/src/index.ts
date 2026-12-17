@@ -389,5 +389,5 @@ export { useNetBattleLiveView, type NetPkLock } from './net-battle-live-view';
 export { TimerNetPkArena } from './TimerNetPkArena';
 export { TimerRemoteLiveCube } from './TimerRemoteLiveCube';
 
-export { timerTrainingSummaries } from './training-statistics';
+export { timerTrainingSummaries, useTimerPracticeChoices } from './training-statistics';
 export { getUsableViewport, setHostViewportLayout, useHostViewportLayout, type HostViewportLayout, type ViewportRect } from './host-viewport';

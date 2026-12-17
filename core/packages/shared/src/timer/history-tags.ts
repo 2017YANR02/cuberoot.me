@@ -1,5 +1,5 @@
 import { bestMbldSolve, compareMbld } from './stats';
-import { rollingStatSeries } from './rolling-stats';
+import { rollingStatSeries, type RollingStatProjection } from './rolling-stats';
 import { effectiveMs, type Solve } from './types';
 
 export type TimerHistoryTagId =
@@ -48,10 +48,11 @@ export function toggleTimerHistoryTag(
 /** Derived tags for one chronologically ordered event history. Never persist this map. */
 export function computeTimerHistoryTags(
   history: readonly Solve[],
+  projection?: RollingStatProjection,
 ): Map<string, readonly TimerHistoryTagId[]> {
   const tagsBySolveId = new Map<string, readonly TimerHistoryTagId[]>();
-  const ao5 = rollingStatSeries(history, 'ao5');
-  const ao12 = rollingStatSeries(history, 'ao12');
+  const ao5 = projection?.get('ao5') ?? rollingStatSeries(history, 'ao5');
+  const ao12 = projection?.get('ao12') ?? rollingStatSeries(history, 'ao12');
   let bestSingle = Infinity;
   let bestMbld: Solve | null = null;
 

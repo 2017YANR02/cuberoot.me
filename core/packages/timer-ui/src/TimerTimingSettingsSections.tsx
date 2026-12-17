@@ -1,6 +1,9 @@
 import {
   TIMER_SETTING_FIELD_CONTRACTS,
   normalizeTimerHoldMs,
+  TIMER_INPUT_MODES,
+  TIMER_INPUT_MODE_COPY,
+  timerInputMode,
   timerInputModePatch,
   normalizeTimerResultPrecision,
   normalizeTimerRunningPrecision,
@@ -10,6 +13,7 @@ import {
   type TimerSettingFieldId,
   type TimerTimingSettings,
 } from '@cuberoot/shared/timer';
+import LiquidGlassChips from './LiquidGlassChips';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 
 export interface TimerBooleanControlProps {
@@ -43,7 +47,7 @@ const TIMER_TIMING_SECTION_COPY = {
   timingDisplay: { en: 'Display', zh: '显示' },
 } as const satisfies Record<string, TimerSettingCopy>;
 
-type TimingStoragePath = keyof TimerTimingSettings;
+type TimingStoragePath = Exclude<keyof TimerTimingSettings, 'manualInput'>;
 
 function timingField(storagePath: TimingStoragePath): TimerSettingFieldContract {
   const field = TIMER_SETTING_FIELD_CONTRACTS.find((candidate) => (
@@ -55,7 +59,6 @@ function timingField(storagePath: TimingStoragePath): TimerSettingFieldContract 
 
 const TIMING_FIELDS = {
   timingEnabled: timingField('timingEnabled'),
-  manualInput: timingField('manualInput'),
   inspectionSec: timingField('inspectionSec'),
   holdMs: timingField('holdMs'),
   autoSessionForEvent: timingField('autoSessionForEvent'),
@@ -218,20 +221,17 @@ export function TimerTimingSettingsSections({
     <>
       {liveShare}
       <TimerSettingsSection title={basicOnly ? undefined : localize(TIMER_TIMING_SECTION_COPY.timing)}>
-        {!timingRequired && !basicOnly && <TimerBooleanSettingRow
-          field={TIMING_FIELDS.timingEnabled}
-          label={label(TIMING_FIELDS.timingEnabled)}
-          onChange={(timingEnabled) => onChange(timerInputModePatch('timingEnabled', timingEnabled))}
-          renderBooleanControl={renderBooleanControl}
-          value={settings.timingEnabled}
-        />}
-        {!timingRequired && !basicOnly && <TimerBooleanSettingRow
-          field={TIMING_FIELDS.manualInput}
-          label={label(TIMING_FIELDS.manualInput)}
-          onChange={(enabled) => onChange(timerInputModePatch('manualInput', enabled))}
-          renderBooleanControl={renderBooleanControl}
-          value={settings.manualInput}
-        />}
+        {!timingRequired && !basicOnly && (
+          <TimerSettingRow field={TIMING_FIELDS.timingEnabled} label={label(TIMING_FIELDS.timingEnabled)}>
+            <LiquidGlassChips
+              ariaLabel={label(TIMING_FIELDS.timingEnabled)}
+              items={TIMER_INPUT_MODES}
+              getLabel={mode => localize(TIMER_INPUT_MODE_COPY[mode])}
+              value={timerInputMode(settings)}
+              onChange={mode => onChange(timerInputModePatch(mode))}
+            />
+          </TimerSettingRow>
+        )}
         <TimerBooleanSettingRow
           field={TIMING_FIELDS.inspectionSec}
           label={label(TIMING_FIELDS.inspectionSec)}

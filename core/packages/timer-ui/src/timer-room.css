@@ -48,9 +48,9 @@
 .timer-room-toolbar, .timer-room-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .timer-room-toolbar { flex: 0 0 auto; padding: 4px 8px; font-size: 12px; }
 .timer-room-actions { margin-inline-start: auto; }
-.timer-room-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 6px 8px; border: 1px solid var(--border-default); border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.timer-room-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 999px; background: var(--muted); color: inherit; font: inherit; cursor: pointer; }
 .timer-room-actions button:disabled { opacity: 0.5; cursor: default; }
-.timer-room-actions .timer-room-warning-action { color: var(--signal-warning); border-color: currentColor; }
+.timer-room-actions .timer-room-warning-action { color: var(--signal-warning); background: transparent; }
 .timer-room-copy-status:empty { display: none; }
 .timer-room-device-notice { color: var(--signal-warning); margin: 0; text-align: center; }
 .timer-room-overlay { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: max(12px, var(--sat, env(safe-area-inset-top))) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: var(--modal-overlay, color-mix(in srgb, var(--foreground) 70%, transparent)); }
@@ -105,7 +105,7 @@
 .timer-room-lobby-options .timer-room-lobby-actions { margin: 0; }
 .timer-room-lobby-create > button { font-weight: 600; }
 .timer-room-lobby-join { padding-top: 16px; border-top: 1px solid var(--border-default); }
-.timer-room-lobby-actions button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--background); color: var(--foreground); font: inherit; cursor: pointer; }
+.timer-room-lobby-actions button { min-height: 44px; padding: 8px 16px; border: 0; border-radius: 999px; background: var(--muted); color: var(--foreground); font: inherit; cursor: pointer; }
 .timer-room-lobby-actions input { width: 120px; min-height: 44px; box-sizing: border-box; border: 1px solid var(--border-default); border-radius: 6px; background: var(--background); color: var(--foreground); font: inherit; padding: 8px; }
 .timer-room-recent { display: flex; flex-basis: 100%; align-items: center; flex-wrap: wrap; gap: 8px; }
 .timer-room-recent > span, .timer-room-recent small { color: var(--muted-foreground); }

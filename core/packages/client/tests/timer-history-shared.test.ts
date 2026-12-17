@@ -303,6 +303,8 @@ describe('shared derived timer history tags', () => {
       query: 'keep',
     }, tags);
     const projection = projectRollingStats(history, ['ao5']);
+    expect(computeTimerHistoryTags(history, projection)).toEqual(tags);
+    expect(computeTimerHistoryTags(history, projectRollingStats(history, ['ao25']))).toEqual(tags);
 
     expect(filtered.solves.map(solve => solve.id)).toEqual(['window-4']);
     expect(projection.get('ao5')?.[4]).toEqual({ isPb: true, value: 12_000 });
@@ -368,7 +370,7 @@ describe('shared timer history mutations and Web consumers', () => {
     expect(readFileSync(new URL('../app/[lang]/timer/_components/HistoryPanel.tsx', import.meta.url), 'utf8')).toContain('<TimerHistoryWorkspace');
     expect(historySource).toContain('<TimerHistoryRow');
     expect(historySource).toContain('filterTimerHistorySolves(solves');
-    expect(historySource).toContain('computeTimerHistoryTags(solves)');
+    expect(historySource).toContain('computeTimerHistoryTags(solves, rollingProjection)');
     expect(historySource).toContain('projectRollingStats(solves, visibleStatColumns)');
     expect(historySource).toContain('groupSolvesByLocalDay(filteredReversed)');
     expect(historySource).toContain('panelEvent && visibleStatColumns.length > 0 ? (');

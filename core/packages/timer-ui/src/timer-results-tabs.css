@@ -1,1 +1,10 @@
 @import '@cuberoot/shared/timer/results-tabs.css';
+
+.history-view.timer-workspace-panel { background: var(--card); }
+
+/* Site scenery also frosts individual form controls. */
+.timer-workspace-panel :is(input[type="search"], .timer-statistics-chart-select, .timer-statistics-report) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: var(--card) !important;
+}

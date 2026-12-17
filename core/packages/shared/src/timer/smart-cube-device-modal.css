@@ -177,9 +177,9 @@
   justify-content: center;
   gap: 6px;
   padding: 7px 14px;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  background: var(--shell-chip, var(--popover));
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
   color: var(--foreground);
   cursor: pointer;
   font: inherit;
@@ -187,13 +187,14 @@
 }
 
 .timer-smart-cube-device__connect {
-  border-color: color-mix(in srgb, var(--signal-info, var(--accent)) 45%, transparent);
-  background: color-mix(in srgb, var(--signal-info, var(--accent)) 14%, transparent);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
 }
 
 .timer-smart-cube-device__connect:hover:not(:disabled),
 .timer-smart-cube-device__connect:active:not(:disabled) {
-  background: color-mix(in srgb, var(--signal-info, var(--accent)) 22%, transparent);
+  opacity: .84;
 }
 
 .timer-smart-cube-device__picker {
@@ -313,8 +314,8 @@
 }
 
 .timer-smart-cube-device__action--danger {
-  border-color: color-mix(in srgb, var(--destructive) 45%, transparent);
   color: var(--destructive);
+  background: transparent;
 }
 
 .timer-smart-cube-device__action--danger:hover:not(:disabled),

@@ -32,6 +32,7 @@ export * from './random-difficulty';
 export * from './random-difficulty-pool';
 export * from './round';
 export * from './rolling-stats';
+export * from './practice-stats';
 export * from './scramble';
 export * from './scramble-222';
 export * from './scramble-history';

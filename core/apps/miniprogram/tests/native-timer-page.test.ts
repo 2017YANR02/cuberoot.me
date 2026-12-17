@@ -55,6 +55,7 @@ function fixture(useWca = false, now?: () => number, solutionHints = true) {
   timer.settings.wcaComp = 'Test2026';
   const options = createNativeTimerPageOptions({ solutionHints }) as {
     data: Record<string, unknown>;
+    scrambleTap(): void;
     toggleInlineKeys(): void;
     pressInlineKey(event: WechatMiniprogram.TouchEvent): void;
     onShow(): void;
@@ -187,16 +188,24 @@ describe('native timer source sheet lifecycle', () => {
     expect(timer.scramble).toBe('R2 F2');
   });
 
-  it('saves the digits from the inline keypad as hundredths and closes the keypad', () => {
+  it('keeps the manual keypad open across solves and ignores scramble taps', () => {
     const { page, timer } = fixture();
     timer.settings.manualInput = true;
     timer.settings.timingEnabled = false;
-    timer.setManualScrambles('R U');
+    timer.setManualScrambles('R U\nR2 F2');
+    page.scrambleTap();
+    expect(timer.scramble).toBe('R U');
     page.toggleInlineKeys();
     for (const key of '125⌫34') page.pressInlineKey(event({ key }));
     expect(page.data.inlineTime).toBe('12.34');
     page.pressInlineKey(event({ key: '✓' }));
     expect(timer.records[0]).toMatchObject({ timeMs: 12340, scramble: 'R U' });
+    expect(page.data.inlineKeysOpen).toBe(true);
+    expect(page.data.inlineTime).toBe('');
+    for (const key of '987✓') page.pressInlineKey(event({ key }));
+    expect(timer.records).toHaveLength(2);
+    expect(timer.records).toContainEqual(expect.objectContaining({ timeMs: 9870, scramble: 'R2 F2' }));
+    page.toggleInlineKeys();
     expect(page.data.inlineKeysOpen).toBe(false);
   });
 
@@ -663,10 +672,10 @@ describe('native timer source sheet lifecycle', () => {
     page.editResult(event({ id: original.id }));
     page.changeDetailPenalty({ detail: { value: '1' } } as WechatMiniprogram.PickerChange);
     expect(page.data.sheet).toBe('detail');
-    expect(page.data.detail).toMatchObject({ result: '14.34', rawTime: '12.34', scramble: 'R U' });
+    expect(page.data.detail).toMatchObject({ result: '14.34', scramble: 'R U' });
     expect(timer.records[0]).toEqual({ ...original, penalty: '+2' });
     page.changeDetailPenalty({ detail: { value: '3' } } as WechatMiniprogram.PickerChange);
-    expect(page.data.detail).toMatchObject({ result: 'DNS', rawTime: '12.34' });
+    expect(page.data.detail).toMatchObject({ result: 'DNS' });
     page.closeSheet();
     expect(page.data.sheet).toBe('history');
   });
@@ -699,7 +708,7 @@ describe('native timer source sheet lifecycle', () => {
     const original = structuredClone(solve);
     page.editResult(event({ id: solve.id }));
     expect(page.data.detail).toMatchObject({
-      rawTime: '12.00', inspection: '9.00', deviceName: 'GAN16',
+      inspection: '9.00', deviceName: 'GAN16',
       stages: [
         { id: 'cross', duration: '2.00', cumulative: '2.00' },
         { id: 'f2l', duration: '5.00', cumulative: '7.00' },

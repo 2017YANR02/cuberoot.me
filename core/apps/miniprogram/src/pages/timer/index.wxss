@@ -79,7 +79,8 @@
 .nt-bulk-count { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
 .nt-bulk-count input { width: 80px; min-height: 36px; padding: 8px; box-sizing: border-box; border: 1px solid var(--cr-line); border-radius: 6px; background: var(--cr-surface); color: var(--cr-text); }
 .nt-bulk-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.nt-bulk-button { margin: 0; padding: 8px 12px; border: 1px solid var(--cr-line); border-radius: 6px; background: var(--cr-surface); color: var(--cr-text); font-size: inherit; line-height: 1.4; }
+.nt-bulk-button { margin: 0; padding: 8px 12px; border: 0; border-radius: 999px; background: var(--cr-line); color: var(--cr-text); font-size: inherit; line-height: 1.4; }
+.nt-bulk-actions > .nt-bulk-button:last-child { background: var(--cr-text); color: var(--cr-bg); font-weight: 600; }
 .nt-bulk-button.is-disabled { opacity: .5; }
 .nt-bulk-row { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--cr-line); font-family: 'LiberationMono', monospace; overflow-wrap: anywhere; white-space: pre-wrap; }
 .nt-bulk-project-menu { position: absolute; box-sizing: border-box; padding: 6px; border: 1px solid var(--cr-line); border-radius: 10px; background: var(--cr-surface); }
@@ -201,6 +202,9 @@
 .nt-settings .nt-setting { min-height: 44px; gap: 8px; padding: 0; border-bottom: 0; }
 .nt-settings .nt-setting > view:first-child { flex: 1; min-width: 0; }
 .nt-settings .nt-setting > view:first-child .nt-hint { font-size: 13px; }
+.nt-setting-segments { display: flex; padding: 3px; border-radius: 99px; background: var(--cr-line); }
+.nt-setting-segments button { flex: 1 0 auto; margin: 0; padding: 0 8px; line-height: 32px; font-size: 13px; border-radius: 99px; background: transparent; color: var(--cr-text); }
+.nt-setting-segments button.is-selected { background: var(--cr-surface); font-weight: 600; }
 .nt-settings .nt-setting switch { transform: scale(.72); transform-origin: right center; }
 .nt-settings .nt-control { min-height: 44px; min-width: 0; padding: 0 8px; }
 .nt-settings .nt-settings-value, .nt-settings .nt-setting-number {
@@ -289,7 +293,19 @@
 .nt-recap-metrics { display: grid; grid-template-columns: minmax(max-content, 1fr) repeat(3, minmax(0, 1fr)); gap: 6px; }
 .nt-recap-metrics > view { display: flex; flex-direction: column; white-space: nowrap; }
 .nt-recap-metrics > view > text:first-child { color: var(--cr-muted); font-size: 12px; }
-.nt-detail-time { display: block; font-size: 64rpx; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.nt-detail-backdrop .nt-sheet-header .nt-control {
+  min-width: 84px;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--cr-text);
+  color: var(--cr-bg);
+  font-size: 16px;
+  font-weight: 600;
+}
+.nt-detail-backdrop .nt-detail-delete { color: var(--cr-danger); font-weight: 400; }
+.nt-detail-result { display: flex; align-items: center; gap: 8px; }
+.nt-detail-time { min-width: 0; display: block; font-size: 64rpx; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .nt-comment { display: block; white-space: pre-wrap; overflow-wrap: anywhere; padding: 16rpx 0; }
 .nt-manual-input { width: 64vw; max-width: 320px; height: clamp(48px, 14vw, 68px); margin: 0 auto; padding: 0; border-radius: 0; background: transparent; text-align: center; font-size: clamp(32px, 7vw, 52px); color: var(--cr-text); border-bottom: 1px solid var(--cr-line); }
 .nt-manual-input.nt-manual-focused { border-bottom-color: var(--cr-faint); }
@@ -368,7 +384,7 @@
 .nt-statistics-tab.is-selected { color: var(--cr-text); background: color-mix(in srgb, var(--cr-text) 8%, transparent); border-color: var(--cr-line); }
 .nt-statistics-range { color: var(--cr-muted); }
 .nt-statistics-range.is-selected { color: var(--cr-accent); background: var(--cr-accent-soft); border-color: var(--cr-accent); }
-.nt-statistics-action { border-radius: 4px; color: var(--cr-text); background: var(--cr-bg); }
+.nt-statistics-action { border-radius: 999px; color: var(--cr-text); background: var(--cr-line); border: 0; }
 .nt-statistics-expand { gap: 4px; margin-top: 6px; }
 .nt-statistics-sheet .nt-category { min-height: 0; margin: 12px 0 8px; font-size: 14px; }
 .nt-statistics-table-head { color: var(--cr-muted); font-size: 24rpx; border-bottom: 1rpx solid var(--cr-line); }
@@ -613,6 +629,27 @@
 .nt-solo-stat > text:last-child { font-variant-numeric: tabular-nums; text-align: right; }
 .nt-solo-docked-preview { width: clamp(120px, 25vw, 220px); max-width: 50%; margin-left: auto; }
 .nt-solo-docked-preview image { display: block; width: 100%; }
+/* Match useDialogMotion's compact panel entry on native mini-program sheets. */
+@keyframes nt-detail-enter {
+  from { transform: translateY(8px) scale(.985); }
+  to { transform: none; }
+}
+.nt-detail-backdrop > .nt-sheet { animation: nt-detail-enter 180ms cubic-bezier(.2,.8,.2,1); }
+@media (prefers-reduced-motion: reduce) {
+  .nt-detail-backdrop > .nt-sheet { animation: none; }
+}
+.nt-backdrop.nt-detail-backdrop {
+  background: color-mix(in srgb, var(--cr-light-text) 32%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .nt-backdrop.nt-detail-backdrop {
+    background: color-mix(in srgb, var(--cr-light-text) 60%, transparent);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 .nt-backdrop.nt-results-backdrop { align-items: stretch; background: var(--cr-bg); }
 .nt-sheet.nt-results-panel {
   display: flex;
@@ -628,7 +665,9 @@
   --accent-soft: var(--cr-accent-soft);
   --accent: var(--cr-accent);
 }
-.nt-results-panel .shell-panel-tabs { flex: none; }
+.nt-results-panel .shell-panel-tabs { flex: none; display: flex; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--cr-line); }
+.nt-results-panel .shell-panel-tab { min-width: 72px; }
+.nt-results-panel .shell-panel-close { margin: 0 0 0 auto; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; }
 .nt-results-panel .nt-sheet-content { flex: 1; min-height: 0; height: 0; }
 .nt-results-panel .nt-statistics-sheet { padding: 12px 14px 18px; }
 .nt-results-toolbar { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
@@ -888,6 +927,9 @@
   --signal-success: var(--cr-ready);
   --destructive: var(--cr-danger);
   box-sizing: border-box;
+  --muted: var(--cr-line);
+  --primary: var(--cr-text);
+  --primary-foreground: var(--cr-bg);
 }
 .nt-cube-panel .timer-smart-cube-device__modal { max-height: 85vh; }
 .nt-cube-panel .timer-smart-cube-device__empty { box-sizing: border-box; }
@@ -922,13 +964,13 @@
 .nt-cube-failure-title { display: block; font-weight: 650; }
 .nt-smart-timer-backdrop .nt-device-intro { margin-bottom: 13px; line-height: 1.4; }
 .nt-device-timer-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.nt-device-close { width: 100%; min-height: 34px; padding: 7px 14px; border: 1px solid var(--cr-line); border-radius: 6px; color: var(--cr-text); background: color-mix(in srgb, var(--cr-text) 5%, transparent); }
+.nt-device-close { width: 100%; min-height: 34px; padding: 7px 14px; border: 0; border-radius: 999px; color: var(--cr-text); background: color-mix(in srgb, var(--cr-text) 5%, transparent); }
 .nt-device-connect, .nt-device-primary {
   gap: 6px;
-  border: 1px solid color-mix(in srgb, var(--classic-signal-info) 45%, transparent);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--classic-signal-info) 14%, transparent);
-  color: var(--cr-text);
+  border: 0;
+  border-radius: 999px;
+  background: var(--cr-text);
+  color: var(--cr-bg);
 }
 .nt-device-connect { display: inline-flex; min-width: 0; min-height: 36px; width: auto; padding: 8px 14px; }
 .nt-device-connect .nt-icon { width: 14px; height: 14px; }
@@ -941,7 +983,8 @@
 }
 .nt-timer-picker { margin-top: 13px; }
 .nt-timer-picker .nt-device-connect { margin-bottom: 6px; }
-.nt-device-danger { color: var(--cr-danger); border-color: color-mix(in srgb, var(--cr-danger) 45%, transparent); }
+.nt-device-danger { color: var(--cr-danger); background: transparent; }
+.nt-device-danger + .nt-device-close { background: var(--cr-text); color: var(--cr-bg); font-weight: 600; }
 .nt-device-mac { display: flex; gap: 6px; margin-bottom: 8px; }
 .nt-device-mac input { min-width: 0; padding: 6px 10px; border: 1px solid var(--cr-line); border-radius: 6px; }
 .nt-device-mac .nt-control { min-width: 32px; min-height: 32px; padding: 0; }
