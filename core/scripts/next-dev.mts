@@ -57,7 +57,11 @@ export function watchStructure(getRoots: () => string[], changed: () => void, fa
         // Read after the batch settles, so atomic saves do not look like removals.
         const nextRoots = getRoots(), next = structureSnapshot(nextRoots);
         if (next === snapshot) return;
-        roots = nextRoots; snapshot = next; attach(); changed();
+        roots = nextRoots; snapshot = next; attach();
+        // A save during watcher replacement can precede the first native event.
+        // Reconcile once after reattaching. An unchanged snapshot stops the loop.
+        schedule();
+        changed();
       } catch (error) {
         // A package.json can be briefly incomplete during an editor save.
         if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT') schedule();
