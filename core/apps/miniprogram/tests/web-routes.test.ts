@@ -128,14 +128,14 @@ describe('mini program web routes', () => {
     }
   });
 
-  it('derives all 65 homepage destinations from the shared ordered catalog', () => {
-    expect(SITE_DIRECTORY_GROUPS.map((group) => group.entries.length)).toEqual([6, 3, 14, 4, 16, 11, 6, 5]);
-    expect(listWebToolGroups().map((group) => group.tools.length)).toEqual([6, 3, 14, 4, 16, 11, 6, 5]);
-    expect(listWebTools()).toHaveLength(65);
+  it('derives all 66 homepage destinations from the shared ordered catalog', () => {
+    expect(SITE_DIRECTORY_GROUPS.map((group) => group.entries.length)).toEqual([6, 3, 15, 4, 16, 11, 6, 5]);
+    expect(listWebToolGroups().map((group) => group.tools.length)).toEqual([6, 3, 15, 4, 16, 11, 6, 5]);
+    expect(listWebTools()).toHaveLength(66);
     expect(listWebTools()).toContainEqual(expect.objectContaining({ id: 'pattern', href: '/scramble/pattern' }));
     expect(resolveWebTool('lettering')).toMatchObject({ id: 'lettering', key: 'lettering', href: '/lettering', action: 'web' });
-    expect(new Set(listWebTools().map((tool) => tool.id))).toHaveProperty('size', 65);
-    expect(Object.values(WEB_ROUTES).filter((route) => route.publicEntry)).toHaveLength(64);
+    expect(new Set(listWebTools().map((tool) => tool.id))).toHaveProperty('size', 66);
+    expect(Object.values(WEB_ROUTES).filter((route) => route.publicEntry)).toHaveLength(65);
     expect(resolveWebTool('documents')).toMatchObject({ id: 'documents', href: '/docs', title: '协作文档' });
     expect(resolveWebTool('spreadsheets')).toBeNull();
     expect(resolveWebRoute('paper-odyssey')).toMatchObject({
@@ -161,7 +161,7 @@ describe('mini program web routes', () => {
       expect(trackingSource, tool.id).toContain(`| \`${tool.id}\` |`);
     }
     expect(trackingSource).toContain(
-      '共 65 项：网站首页直接渲染它们，工具 tab 通过一个固定白名单路由复用整个首页',
+      '共 66 项：网站首页直接渲染它们，工具 tab 通过一个固定白名单路由复用整个首页',
     );
   });
 
@@ -204,7 +204,7 @@ describe('mini program web routes', () => {
       path: '/pages/web/index?key=alg',
     });
     const routeBackedTools = listWebTools().filter((tool) => tool.key !== null);
-    expect(routeBackedTools).toHaveLength(64);
+    expect(routeBackedTools).toHaveLength(65);
     expect(routeBackedTools.every((tool) => resolveWebRouteShare(tool.key) !== null)).toBe(true);
     expect(resolveWebRouteShare('credits')?.path).toBe('/pages/web/index?key=credits');
     expect(resolveWebRouteShare('account')?.path).toBe('/pages/web/index?key=home&path=%2Fzh%2Faccount');

@@ -109,6 +109,7 @@ describe('homepage card order', () => {
       'time-attack',
       'bld-training',
       'memo',
+      'mirror-cross',
       'roux-training',
     ]);
     expect(trainingCards?.filter((card) => card.secondary).map(({ id }) => id)).toEqual([
