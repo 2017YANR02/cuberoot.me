@@ -31,9 +31,10 @@ const ProjectTasks = dynamic(() => import('./ProjectTasks'));
 const PendingReviews = dynamic(() => import('./PendingReviews'));
 const Contracts = dynamic(() => import('./Contracts'));
 const WorkCalendar = dynamic(() => import('./WorkCalendar'));
+const Meetings = dynamic(() => import('./Meetings'));
 const Communication = dynamic(() => import('./Communication'));
 
-const sections=['hub','tasks','reviews','mine','communication','checklists','schedule','work-calendar','members','detail','contracts','sop'] as const;
+const sections=['hub','tasks','reviews','mine','meetings','communication','checklists','schedule','work-calendar','members','detail','contracts','sop'] as const;
 const subscribeHydrated = () => () => {};
 function WorkspaceContent() {
   const t=useT();const user=useAuthUser();
@@ -76,7 +77,7 @@ function SignedInWorkspace() {
   const userId = actor?.kind === 'admin' ? actor.id : user?.uid;
   if (!(sections as readonly string[]).includes(section)) notFound();
   if (section === 'members' && actor && !isSuperAdmin) notFound();
-  const items=[{key:'contracts',label:t('合同','Contracts')},{key:'sop',label:t('开发规范','Development standards')},{key:'hub',label:t('控制台','Console')},{key:'tasks',label:t('项目任务','Project tasks')},{key:'reviews',label:t('待办审核','Pending reviews')},{key:'mine',label:t('我的','Mine')},{key:'communication',label:t('协作','Collaboration')},{key:'checklists',label:t('清单','Checklists')},{key:'schedule',label:t('总排期','Schedule')},...(actor?.kind==='admin'?[{key:'work-calendar',label:t('日历','Calendar')}]:[]),...(isSuperAdmin?[{key:'members',label:t('成员','Members')}]:[])];
+  const items=[{key:'contracts',label:t('合同','Contracts')},{key:'sop',label:t('开发规范','Development standards')},{key:'hub',label:t('控制台','Console')},{key:'tasks',label:t('项目任务','Project tasks')},{key:'reviews',label:t('待办审核','Pending reviews')},{key:'mine',label:t('我的','Mine')},{key:'meetings',label:t('会议纪要','Meeting minutes')},{key:'communication',label:t('协作','Collaboration')},{key:'checklists',label:t('清单','Checklists')},{key:'schedule',label:t('总排期','Schedule')},...(actor?.kind==='admin'?[{key:'work-calendar',label:t('日历','Calendar')}]:[]),...(isSuperAdmin?[{key:'members',label:t('成员','Members')}]:[])];
   const handbook = section === 'sop';
   useEffect(() => {
     if (!employeeDesktop) return;
@@ -111,6 +112,7 @@ function SignedInWorkspace() {
         userId={userId}
         wcaId={user?.wcaId}
       />}
+      {section==='meetings'&&employee&&<Meetings self={employee.id} directory={session.data!.directory} />}
       {section==='communication'&&employee&&<Communication administrator={actor.kind==='admin'} actor={employee} directory={session.data!.directory} onReady={nativeCommunication ? reportDevCommunicationReady : undefined} />}
       {section === 'contracts' && <Contracts />}
       {section==='checklists'&&<Checklists />}

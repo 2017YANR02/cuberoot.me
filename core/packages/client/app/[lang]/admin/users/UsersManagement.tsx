@@ -11,7 +11,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { parseAsInteger, parseAsString, parseAsStringEnum, useQueryState, useQueryStates } from 'nuqs';
 import { ChevronLeft, ChevronRight, Monitor, Search, Smartphone, Tablet } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
-import { CompactSelect } from '@/components/CompactSelect';
 import { DailyActivityChart, type DailyActivityPoint } from '@/components/DailyActivityChart';
 import { DateRangeInput } from '@/components/DateRangeInput';
 import { Flag } from '@/components/Flag';
@@ -35,13 +34,7 @@ type ProviderFilter = typeof PROVIDERS[number];
 type SortKey = 'created' | 'name' | 'id';
 type SortDirection = 'asc' | 'desc';
 const PAGE_SIZE = 25;
-const RANGE_PRESETS = [7, 30, 90, 365] as const;
 type AdminUsersError = 'load' | 'both_dates' | 'invalid_date' | 'date_order' | 'future_date' | 'range_too_long';
-
-function rangeFromDays(days: number, to: string): string {
-  const end = Date.parse(`${to}T00:00:00.000Z`);
-  return new Date(end - (days - 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
 
 function activityRangeError(from: string, to: string, today: string): AdminUsersError | null {
   if (!from && !to) return null;
@@ -284,7 +277,6 @@ export default function UsersManagement() {
   const legacyTo = data?.daily.at(-1)?.date ?? '';
   const effectiveFrom = from || data?.activity?.from || legacyFrom;
   const effectiveTo = to || data?.activity?.to || legacyTo;
-  const activePreset = RANGE_PRESETS.find((days) => effectiveTo === today && effectiveFrom === rangeFromDays(days, today));
 
   const changeSort = (next: SortKey) => {
     if (sort === next) void setDirection(direction === 'asc' ? 'desc' : 'asc');
@@ -294,7 +286,6 @@ export default function UsersManagement() {
   const changeRange = (nextFrom: string, nextTo: string) => {
     void setRange({ from: nextFrom || null, to: nextTo || null });
   };
-  const selectPreset = (days: number) => changeRange(rangeFromDays(days, today), today);
   const changeAdminRole = async (record: AdminUserRecord, nextIsAdmin: boolean) => {
     const name = record.displayName || `UID ${record.id}`;
     const confirmed = window.confirm(nextIsAdmin
@@ -414,15 +405,8 @@ export default function UsersManagement() {
               </p>
             )}
             <div className="admin-users-range-toolbar">
-              <CompactSelect<number>
-                items={RANGE_PRESETS.map((days) => ({ value: days, label: t(`${days} 天`, `${days} days`) }))}
-                value={activePreset}
-                onChange={selectPreset}
-                label={activePreset ? t(`${activePreset} 天`, `${activePreset} days`) : t('自定义', 'Custom')}
-                valueText={activePreset ? t(`${activePreset} 天`, `${activePreset} days`) : t('自定义', 'Custom')}
-                ariaLabel={t('快捷日期范围', 'Quick date ranges')}
-              />
               <DateRangeInput
+                presets={{today}}
                 from={effectiveFrom}
                 to={effectiveTo}
                 onChange={changeRange}

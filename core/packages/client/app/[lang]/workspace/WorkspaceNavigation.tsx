@@ -51,6 +51,7 @@ function Navigation({ children }: { children: ReactNode }) {
     { id: 'hub', label: t('控制台', 'Console'), Icon: LayoutDashboard },
     { id: 'sop', label: t('开发规范', 'Development standards'), Icon: Workflow },
     { id: 'mine', label: t('我的', 'Mine'), Icon: UserRound },
+    { id: 'meetings', label: t('会议纪要', 'Meeting minutes'), Icon: BookOpen },
     { id: 'communication', label: t('协作', 'Collaboration'), Icon: MessagesSquare },
     { id: 'contracts', label: t('合同', 'Contracts'), Icon: FileText },
   ].map(({ id, label, Icon }) => ({ id, label, href: `/admin/team?section=${id}`, icon: <Icon size={18} aria-hidden />, active: !inAdmin && teamSection === id }));

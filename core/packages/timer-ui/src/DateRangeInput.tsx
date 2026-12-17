@@ -25,6 +25,7 @@ export interface DateRangeInputProps {
   size?: 'default' | 'compact';
   clearable?: boolean;
   showSeparator?: boolean;
+  showPlaceholders?: boolean;
   disabled?: boolean;
 }
 
@@ -42,6 +43,7 @@ export function DateRangeInput({
   size = 'default',
   clearable = true,
   showSeparator = true,
+  showPlaceholders = false,
   disabled,
 }: DateRangeInputProps) {
   const fromAriaLabel = fromLabel ?? labels.startDate;
@@ -50,6 +52,7 @@ export function DateRangeInput({
     <DateInput
       labels={labels.dateInput}
       value={from}
+      placeholder={showPlaceholders ? fromAriaLabel : undefined}
       onChange={(nextFrom) => onChange(nextFrom, to)}
       min={min}
       max={to || max}
@@ -63,6 +66,7 @@ export function DateRangeInput({
     <DateInput
       labels={labels.dateInput}
       value={to}
+      placeholder={showPlaceholders ? toAriaLabel : undefined}
       onChange={(nextTo) => onChange(from, nextTo)}
       min={from || min}
       max={max}

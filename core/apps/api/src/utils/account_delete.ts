@@ -174,6 +174,7 @@ export const NOT_USER_OWNED: Readonly<Record<string, string>> = {
   workspace_room_members: '员工注销时，群成员资格通过 user_id 外键级联删除（0403）',
   workspace_room_messages: '项目群内已发送消息保留，作者 user_id 外键置空（0403）',
   workspace_weekly_reports: '本人周报通过 user_id 外键随账号级联删除（0403）',
+  workspace_meetings: '团队纪要随工作记录保留，仅引用由注销触发器匿名化的工作台成员编号（0421）',
   workspace_shared_html: '员工发布的 HTML 通过 owner 外键随账号级联删除，分享链接同时失效（0405）',
   workspace_members: '0282/0332 数据库注销守卫清理私人草稿与修订、匿名化成员和评论；保留已提交团队记录，账号外键置空',
   remote_access_requests: '远程接入申请通过 user_id 外键随账号级联删除，申请事件随申请删除；已授权设备仍须由负责人独立撤销',

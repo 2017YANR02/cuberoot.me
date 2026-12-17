@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { ADMIN_WCA_IDS } from '@cuberoot/shared/admin';
 import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
-import { beforeAll, afterAll, describe, expect, it } from 'vitest';
+import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 import { createWorkspaceService, type Identity } from '../src/workspace/service';
 import type { QueryRunner } from '../src/db/connection';
 
@@ -34,11 +34,34 @@ suite('independent CubeRoot workspace',()=>{
     await sql.unsafe(readFileSync(new URL('../migrations/0281_workspace.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0282_workspace_account_deletion.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0284_workspace_admin_access.sql',import.meta.url),'utf8'));
-    for (const file of ['0291_workspace_checklists','0292_workspace_schedules','0293_workspace_remove_checklist_categories','0332_workspace_remove_projects','0337_workspace_checklist_sections','0338_workspace_announcement', '0340_workspace_member_requests', '0389_workspace_communication', '0390_workspace_announcement_pins', '0392_workspace_message_images', '0393_workspace_employee_role', '0394_workspace_daily_goals', '0396_workspace_git_activity', '0405_workspace_shared_html','0407_workspace_admin_grants','0249_friend_chat','0344_workspace_project_tasks','0403_workspace_team_rooms','0404_workspace_expense_settings','0295_career_applications','0418_workspace_employee_profiles']) await sql.unsafe(readFileSync(new URL('../migrations/'+file+'.sql',import.meta.url),'utf8'));
+    for (const file of ['0291_workspace_checklists','0292_workspace_schedules','0293_workspace_remove_checklist_categories','0332_workspace_remove_projects','0337_workspace_checklist_sections','0338_workspace_announcement', '0340_workspace_member_requests', '0389_workspace_communication', '0390_workspace_announcement_pins', '0392_workspace_message_images', '0393_workspace_employee_role', '0394_workspace_daily_goals', '0396_workspace_git_activity', '0405_workspace_shared_html','0407_workspace_admin_grants','0249_friend_chat','0344_workspace_project_tasks','0403_workspace_team_rooms','0404_workspace_expense_settings','0295_career_applications','0418_workspace_employee_profiles','0421_workspace_meetings']) await sql.unsafe(readFileSync(new URL('../migrations/'+file+'.sql',import.meta.url),'utf8'));
     // A separate application's account record is not in CubeRoot app_users.
     await q('CREATE SCHEMA other_application');await q('CREATE TABLE other_application.employees(id INT PRIMARY KEY,name TEXT)');await q("INSERT INTO other_application.employees VALUES (99,'External employee')");
     aliceId=(await service.post(root,'member',{userId:2,name:'Alice',role:'member',active:true})).id as number;
     bobId=(await service.post(root,'member',{userId:3,name:'Bob',role:'member',active:true})).id as number;
+  });
+  it('shares meetings with non-attending staff and preserves archives during offline edits', async () => {
+    const url = 'https://r.qq.com/wetype/voicerecorder?share_token=shr-0123456789abcdef';
+    const html = '<html><body><h1>Review</h1><p>Searchable diagram</p></body></html>';
+    const request = vi.fn(async () => new Response(html,{headers:{'content-type':'text/html'}}));
+    vi.stubGlobal('fetch',request);
+    try {
+      await expect(service.post(unassigned,'meeting-preview',{url})).rejects.toMatchObject({status:403});
+      expect(request).not.toHaveBeenCalled();
+      const {digest} = await service.post(alice,'meeting-preview',{url}) as {digest:string};
+      const id = randomUUID();
+      const data = {id,title:'Review',attendees:[aliceId],meetingAt:1700000000000,notes:'',version:0};
+      await service.post(alice,'meetings',{...data,import:{url,digest}});
+      const detail = new URLSearchParams({id});
+      await expect(service.get(unassigned,'meetings',detail)).rejects.toMatchObject({status:403});
+      await expect(service.get(bob,'meetings',new URLSearchParams({q:'diagram',member:String(aliceId)}))).resolves.toMatchObject({meetings:[{id}]});
+      await expect(service.get(bob,'meetings',new URLSearchParams({member:String(bobId)}))).resolves.toMatchObject({meetings:[]});
+      const edit = {...data,version:1,notes:'Updated'};
+      await service.post(bob,'meetings',edit);
+      await expect(service.post(alice,'meetings',edit)).rejects.toMatchObject({status:409});
+      await expect(service.get(alice,'meetings',detail)).resolves.toMatchObject({meeting:{html,notes:'Updated',updatedBy:bobId}});
+      expect(request).toHaveBeenCalledTimes(2);
+    } finally { vi.unstubAllGlobals(); }
   });
   it('delegates only selected actions and clears access on disable', async () => {
     const read = (action:string) => service.get(alice,action,new URLSearchParams());

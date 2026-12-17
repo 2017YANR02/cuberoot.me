@@ -16,6 +16,7 @@ import { communicationService, messageImages, reportPostId } from './communicati
 import { teamRooms, searchRoomContent } from './team-rooms.js';
 import { getExpense, saveExpense } from './expense-settings.js';
 import { searchHub } from './hub-search.js';
+import { importMeeting, meetingInput, readMeetings, saveMeeting } from './meetings.js';
 import { sharePages } from './share-pages.js';
 import { myOverviewService } from './my-overview.js';
 
@@ -23,6 +24,7 @@ export type Actor = WorkspaceActor & Delegation & { name: string; memberId?: num
 export type Identity = { uid: number; isAdmin: boolean; name: string };
 export type Transaction = <T>(run: (q: QueryRunner) => Promise<T>) => Promise<T>;
 export class WorkspaceError extends Error { constructor(message: string, public status = 400) { super(message); } }
+function meetingError(message: string, status = 400): never { throw new WorkspaceError(message, status); }
 const uuid = z.string().uuid();
 const positive = z.number().int().positive().safe();
 const version = z.number().int().nonnegative();
@@ -159,7 +161,7 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
     return {report:reportPermissions(a,report),comments,revisions};
   }
   async function directory(q: QueryRunner) {
-    return q(`SELECT m.id,m.name,(m.active OR m.admin_access) AS active
+    return q<{id:number;name:string;active:boolean}>(`SELECT m.id,m.name,(m.active OR m.admin_access) AS active
       FROM ${memberSource} m JOIN app_users u ON u.id=m.user_id WHERE ${eligibleRecipient} ORDER BY m.id`);
   }
   function planning(q: QueryRunner, a: Actor) {
@@ -255,6 +257,7 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
           const rows = await searchHub(query, term, { uid: identity.uid, manageTasks: !!a.canManageReports || granted(a, 'tasks'), reports: readFilter(a) });
           return [...rows, ...await searchRoomContent(query, identity.uid, a, term)];
         }
+        case 'meetings': return readMeetings(query, search, meetingError);
         case 'share-pages': return sharePages(query, identity.uid).list();
         case 'my-overview': return myOverview(query, a, identity).overview(search);
         case 'employee-profile': return profiles(query,identity).mine();
@@ -314,6 +317,23 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
       });
     },
     async post(identity: Identity, action: string, input: unknown) {
+      // Fetch outside the membership write lock. Recheck access inside write before committing.
+      if (action === 'meeting-preview' || action === 'meetings') {
+        await actor(query, identity);
+        if (action === 'meeting-preview') {
+          const { title, html, digest } = await importMeeting(input, meetingError);
+          return { title, html, digest };
+        }
+        const data = meetingInput.parse(input);
+        const archive = data.import ? await importMeeting(data.import, meetingError) : undefined;
+        if (archive && archive.digest !== data.import?.digest) meetingError('原版已变化，请重新导入 / Summary changed. Import again.',409);
+        return write(identity, async (q,a) => {
+          const members = (await directory(q)).filter(m => m.active).map(m => m.id);
+          const result = await saveMeeting(q,data,archive,employee(a).id,members,meetingError);
+          await audit(q,a,data.version ? 'meeting.update' : 'meeting.create',data.id);
+          return result;
+        });
+      }
       if (action === 'member-request') {
         return transact(async q => {
           await q('SELECT pg_advisory_xact_lock(2812026)');

@@ -1,5 +1,10 @@
 [
   {
+    "path": "app/[lang]/workspace/Meetings.tsx",
+    "call": "useQueryState('meeting') history='push'",
+    "reason": "打开会议纪要详情，返回时保留列表筛选"
+  },
+  {
     "path": "app/[lang]/workspace/Communication.tsx",
     "call": "useQueryState('post') history='push'",
     "reason": "打开可分享的员工消息详情，并支持返回团队消息流"
