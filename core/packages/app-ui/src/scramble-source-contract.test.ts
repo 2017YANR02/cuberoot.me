@@ -365,7 +365,7 @@ describe('mobile scramble-source parity contract', () => {
     expect(app).toContain('timerManualEntryCopy(language)');
     expect(app).toContain('<TimerManualEntryModal');
     expect(app).toContain('onSubmit={addManualSolve}');
-    expect(app).toContain('repository.addSolve(value)');
+    expect(app).toMatch(/repository\.addSolve\(inline \? \{\s*\.\.\.value,\s*scrambleSource: currentScrambleEntry\?\.sourceSnapshot \?\? undefined,\s*caseId: scrambleCaseId \?\? undefined,\s*\} : value\)/);
     expect(app).toContain('setManualEntryOpen(true)');
     expect(app).not.toContain('function parseManualEntry');
     expect(app).not.toContain('function ManualEntryModal');
