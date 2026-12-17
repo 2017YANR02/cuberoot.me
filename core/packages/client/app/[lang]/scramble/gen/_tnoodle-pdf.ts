@@ -83,6 +83,7 @@ export interface AttemptInput {
 export interface RoundSheetInput {
   event: string;
   roundIdx: number;
+  isFinal?: boolean;
   groupIdx: number;
   format: WcaFormat;
   /** MBLD/FMC — 0-based attempt index. Adds " Attempt N+1" / "Scramble X of Y" to the title. */
@@ -271,8 +272,7 @@ function splitToFixedSizeLines(
 function roundDetailString(sheet: RoundSheetInput, isZh: boolean): string {
   void isZh;
   const evName = tnoodleEventTitle(sheet.event) ?? eventDisplayName(sheet.event, false);
-  // WCA round_type_id 'f'/'h' → roundIdx=3 = Final regardless of total rounds.
-  const round = sheet.roundIdx === 3 ? 'Final' : `Round ${sheet.roundIdx + 1}`;
+  const round = (sheet.isFinal ?? (sheet.roundIdx === 3)) ? 'Final' : `Round ${sheet.roundIdx + 1}`;
   const grp = (sheet.totalGroups ?? 1) > 1 ? ` Scramble Set ${groupLetter(sheet.groupIdx)}` : '';
   const att = sheet.attemptNumber !== undefined ? ` Attempt ${sheet.attemptNumber + 1}` : '';
   return `${evName} ${round}${grp}${att}`;

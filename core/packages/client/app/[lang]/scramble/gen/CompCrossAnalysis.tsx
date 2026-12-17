@@ -75,8 +75,8 @@ interface Props {
   t: (zh: string, en: string) => string;
 }
 
-function roundLabel(idx: number, t: (zh: string, en: string) => string): string {
-  if (idx === 3) return t('决赛', 'Final');
+function roundLabel(idx: number, isFinal: boolean, t: (zh: string, en: string) => string): string {
+  if (isFinal) return t('决赛', 'Final');
   return `${t('第', 'R')}${idx + 1}${t('轮', '')}`;
 }
 
@@ -131,7 +131,7 @@ export default function CompCrossAnalysis({ sheets333, crossMap, ready, pre, ste
   }, [pre.map, metric, crossMap, step.map, step.done, letters]);
 
   const data = useMemo(() => {
-    const byRound = new Map<number, { values: number[]; groups: Set<string> }>();
+    const byRound = new Map<number, { isFinal: boolean; values: number[]; groups: Set<string> }>();
     const all: number[] = [];
     const allGroups = new Set<string>();
     for (const sh of sheets333) {
@@ -143,14 +143,14 @@ export default function CompCrossAnalysis({ sheets333, crossMap, ready, pre, ste
         all.push(v);
         allGroups.add(gkey);
         let r = byRound.get(sh.roundIdx);
-        if (!r) { r = { values: [], groups: new Set() }; byRound.set(sh.roundIdx, r); }
+        if (!r) { r = { isFinal: sh.isFinal ?? (sh.roundIdx === 3), values: [], groups: new Set() }; byRound.set(sh.roundIdx, r); }
         r.values.push(v);
         r.groups.add(gkey);
       }
     }
     const rounds = [...byRound.entries()]
       .sort((a, b) => a[0] - b[0])
-      .map(([idx, r]) => ({ idx, groups: r.groups.size, hist: histogram(r.values) }));
+      .map(([idx, r]) => ({ idx, isFinal: r.isFinal, groups: r.groups.size, hist: histogram(r.values) }));
     return { rounds, totalGroups: allGroups.size, totalHist: histogram(all) };
   }, [sheets333, valFor, includeExtras]);
 
@@ -196,7 +196,7 @@ export default function CompCrossAnalysis({ sheets333, crossMap, ready, pre, ste
   const dataRows = [
     { key: 'total', name: t('总计', 'Total'), groups: data.totalGroups, hist: data.totalHist },
     ...(data.rounds.length > 1
-      ? data.rounds.map((r) => ({ key: `r${r.idx}`, name: roundLabel(r.idx, t), groups: r.groups, hist: r.hist }))
+      ? data.rounds.map((r) => ({ key: `r${r.idx}`, name: roundLabel(r.idx, r.isFinal, t), groups: r.groups, hist: r.hist }))
       : []),
   ];
 

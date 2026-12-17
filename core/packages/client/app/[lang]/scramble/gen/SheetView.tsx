@@ -97,6 +97,8 @@ export interface AttemptScramble {
 export interface RoundSheet {
   event: string;
   roundIdx: number;     // 0-based
+  roundTypeId?: string;
+  isFinal?: boolean;
   groupIdx: number;     // 0-based (for scrambleSets > 1)
   format: WcaFormat;
   /** MBLD/FMC — 0-based attempt index. Adds "Attempt N+1" / "Scramble X of Y" to the title. */
@@ -159,9 +161,7 @@ export default function SheetView({ sheet, compId, isZh, t, clockColors, sq1Colo
   const attemptSuffix = attemptNumber !== undefined
     ? ` ${t('第', 'Attempt')} ${attemptNumber + 1}${t('次', '')}`
     : '';
-  // WCA round_type_id 'f'/'h' (final/combined final) 都映射到 roundIdx=3,
-  // 与轮数无关 —— 2 轮赛的 final 也是 idx=3,不能写"第 4 轮"。
-  const roundLabel = roundIdx === 3
+  const roundLabel = sheet.isFinal ?? (roundIdx === 3)
     ? t('决赛', 'Final')
     : `${t('第', 'Round')} ${roundIdx + 1}${t('轮', '')}`;
   const { copiedKey, copy } = useCopy({ scope: JSON.stringify([compId, event, roundIdx, groupIdx, attemptNumber]) });

@@ -17,6 +17,8 @@ import { MoreTogglePanel } from '@/components/MoreToggle';
 import { RefreshCw, Download, X, Edit3, Image as ImageIcon, ImageOff, Dices } from '@app-foundation/icons/lucide';
 import { Spinner } from '@/components/Spinner/Spinner';
 import { EventIcon } from '@/components/EventIcon';
+import { roundChronologicalOrder } from '@cuberoot/shared/wca-round';
+import WcaEventSelector from '@/components/WcaEventSelector';
 import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
 import EventScrambleOptions from './EventScrambleOptions';
 import NumberCommitInput from '@/components/NumberCommitInput';
@@ -175,13 +177,6 @@ const NO_SCRAMBLES: string[] = [];
 const FAMILY_333 = new Set(['333', '333oh', '333ft', '333fm', '333bf', '333mbf', '333mbo']);
 
 // ── WCA load helpers (was ImportMode.tsx) ─────────────────────────────────
-const ROUND_INDEX: Record<string, number> = {
-  '1': 0, 'b': 0, 'd': 0,
-  '2': 1, 'c': 1, 'e': 1,
-  '3': 2, 'g': 2,
-  'f': 3, 'h': 3,
-};
-function roundIdxOf(rt: string): number { return ROUND_INDEX[rt] ?? 0; }
 function inferFormat(event: string, nonExtraCount: number): WcaFormat {
   const allowed = allowedFormats(event);
   const COUNT: Record<WcaFormat, number> = { 'a': 5, 'm': 3, '5': 5, '3': 3, '2': 2, '1': 1 };
@@ -227,12 +222,19 @@ async function streamFetchScrambles(
 function buildSheetsFromWca(rows: WcaScrambleRow[]): RoundSheet[] {
   type Key = string;
   const groups = new Map<Key, WcaScrambleRow[]>();
+  const roundTypes = new Map<string, Set<string>>();
   for (const r of rows) {
-    const k = `${r.event_id}|${roundIdxOf(r.round_type_id)}|${r.group_id}`;
+    let types = roundTypes.get(r.event_id);
+    if (!types) { types = new Set(); roundTypes.set(r.event_id, types); }
+    types.add(r.round_type_id);
+    const k = `${r.event_id}|${r.round_type_id}|${r.group_id}`;
     let arr = groups.get(k);
     if (!arr) { arr = []; groups.set(k, arr); }
     arr.push(r);
   }
+  // 按项目实际公布的轮次编号。组合制决赛 c 与复赛 2 必须分组后再排序。
+  const roundsByEvent = new Map([...roundTypes].map(([ev, types]) =>
+    [ev, [...types].sort((a, b) => roundChronologicalOrder(a) - roundChronologicalOrder(b))] as const));
   const groupCountByER = new Map<string, number>();
   for (const k of groups.keys()) {
     const [ev, ri] = k.split('|');
@@ -241,11 +243,12 @@ function buildSheetsFromWca(rows: WcaScrambleRow[]): RoundSheet[] {
   }
   const sheets: RoundSheet[] = [];
   for (const [k, arr] of groups) {
-    const [event, riStr, groupId] = k.split('|');
-    const roundIdx = Number(riStr);
+    const [event, roundTypeId, groupId] = k.split('|');
+    const roundIdx = roundsByEvent.get(event)!.indexOf(roundTypeId);
+    const isFinal = roundTypeId === 'c' || roundTypeId === 'f';
     const main = arr.filter((r) => !r.is_extra).sort((a, b) => a.scramble_num - b.scramble_num);
     const extras = arr.filter((r) => r.is_extra).sort((a, b) => a.scramble_num - b.scramble_num);
-    const totalGroups = groupCountByER.get(`${event}|${roundIdx}`) ?? 1;
+    const totalGroups = groupCountByER.get(`${event}|${roundTypeId}`) ?? 1;
     // MBLD:每个 row(scramble_num)= 一把,其 scramble 字段是多行,逐行 = 一个魔方。
     // 拆成一把一张 sheet,每个魔方独占一行(各自出图),与本地生成路径同构。
     if (event === '333mbf' || event === '333mbo') {
@@ -257,7 +260,7 @@ function buildSheetsFromWca(rows: WcaScrambleRow[]): RoundSheet[] {
           .map((s, ci) => ({ label: String(ci + 1), scramble: s, isExtra: r.is_extra }));
         sheets.push({
           event,
-          roundIdx,
+          roundIdx, roundTypeId, isFinal,
           groupIdx: groupIdxOf(groupId),
           format: inferFormat(event, main.length || 1),
           attemptNumber: ai,
@@ -273,7 +276,7 @@ function buildSheetsFromWca(rows: WcaScrambleRow[]): RoundSheet[] {
     ];
     sheets.push({
       event,
-      roundIdx,
+      roundIdx, roundTypeId, isFinal,
       groupIdx: groupIdxOf(groupId),
       format: inferFormat(event, main.length || 1),
       attempts,
@@ -784,6 +787,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
       const sheetInputs: RoundSheetInput[] = sheets.map((s) => ({
         event: s.event,
         roundIdx: s.roundIdx,
+        isFinal: s.isFinal,
         groupIdx: s.groupIdx,
         format: s.format,
         attemptNumber: s.attemptNumber,
@@ -836,25 +840,13 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
     () => scrambleEventPickerGroups(eventsInSheets, TN_APPEND_EVENTS, isZh),
     [eventsInSheets, isZh],
   );
-  // 某事件在 sheets 中的有序 roundIdx 列表(升序;roundIdx=ROUND_TYPE_INDEX 槽位,与轮次先后单调)。
-  const roundIdxsForEvent = useCallback(
-    (ev: string): number[] =>
-      Array.from(new Set((sheets ?? []).filter((s) => s.event === ev).map((s) => s.roundIdx))).sort((a, b) => a - b),
-    [sheets],
-  );
-  // URL 的 ?round= 统一用「第几轮」(1-based 位置,2 轮赛就 1/2),不是 round_type_id 槽位 —— 与
-  // 比赛页 ?round= 同口径。下面两个函数在「位置」与内部 roundIdx 槽位之间互转。
-  const roundNumOf = useCallback(
-    (ev: string, roundIdx: number): number => {
-      const i = roundIdxsForEvent(ev).indexOf(roundIdx);
-      return i >= 0 ? i + 1 : 1;
-    },
-    [roundIdxsForEvent],
-  );
-  const roundIdxForNum = useCallback(
-    (ev: string, num: number): number | null => roundIdxsForEvent(ev)[num - 1] ?? null,
-    [roundIdxsForEvent],
-  );
+  const roundCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const sheet of sheets ?? []) {
+      counts[sheet.event] = Math.max(counts[sheet.event] ?? 0, sheet.roundIdx + 1);
+    }
+    return counts;
+  }, [sheets]);
 
   // 深链套用:comp 加载完(sheets 就绪)后,把 URL 的 ?event/round/group/n 套到视图状态,
   // 每个 comp 只做一次。先 setViewedEvent,round/选中把交给下方「补 pending」effect 在
@@ -869,18 +861,14 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
     const groupP = urlQuery.group ?? '';
     const nP = urlQuery.attempt ?? '';
     const gIdx = /^[A-Za-z]+$/.test(groupP) ? groupIdxOf(groupP) : null;
-    // ?round= 两种写法都认:① 数字 = 第几轮(1-based 位置,纯位置直链);② 字母 round_type_id
-    // (f/c/d/e/g/h/b,决赛 / 组合制等)→ 用同一 roundIdx 映射折进本场已加载轮次,算出它的位置。
-    // 否则决赛('f')这类字母轮次会被当成 NaN 退回第一轮(旧行为)。
+    // URL 使用从 1 开始的轮次，也接受 WCA 字母轮次代码。
     const roundP = Number(rawRound);
-    let roundPos: number | null = Number.isFinite(roundP) && roundP > 0 ? roundP : null;
-    if (roundPos === null && rawRound && rawRound in ROUND_INDEX) {
-      const pos = roundIdxsForEvent(ev).indexOf(roundIdxOf(rawRound));
-      if (pos >= 0) roundPos = pos + 1;
-    }
+    const match = sheets.find(sh => sh.event === ev && (
+      roundP > 0 ? sh.roundIdx + 1 === roundP : sh.roundTypeId === rawRound
+    ));
     pendingDeepLinkRef.current = {
       event: ev,
-      round: roundPos, // 1-based 位置(第几轮)
+      round: match?.roundIdx ?? null,
       group: gIdx,
       label: nP || null,
     };
@@ -893,10 +881,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
     const p = pendingDeepLinkRef.current;
     if (!p || p.event !== viewedEvent) return;
     pendingDeepLinkRef.current = null;
-    if (p.round !== null) {
-      const slot = roundIdxForNum(p.event, p.round); // 第几轮 → 内部 roundIdx 槽位
-      if (slot !== null) setViewedRoundIdx(slot);
-    }
+    if (p.round !== null) setViewedRoundIdx(p.round);
     if (p.group !== null && p.label) setSelected({ groupIdx: p.group, label: p.label });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewedEvent]);
@@ -1144,7 +1129,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
   const cycleRound = (nextIdx: number) => {
     setViewedRoundIdx(nextIdx);
     setSelected(null);
-    if (loadedCompId) writeDeepLink({ event: activeView, round: roundNumOf(activeView ?? '', nextIdx), group: null, attempt: null });
+    if (loadedCompId) writeDeepLink({ event: activeView, round: nextIdx + 1, group: null, attempt: null });
   };
   // 选中/取消某一把(来自 SheetView 行点击)。label=null 取消;否则写全套深链 event+round+group+attempt,
   // 保证即便用户没动事件选择器(停在默认事件/轮次)直接点把,URL 也是可复现的完整深链。
@@ -1159,13 +1144,13 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
       if (loadedCompId) {
         writeDeepLink({
           event: activeView,
-          round: activeRoundIdx !== null ? roundNumOf(activeView ?? '', activeRoundIdx) : 1,
+          round: activeRoundIdx !== null ? activeRoundIdx + 1 : 1,
           group: groupLetter(groupIdx),
           attempt: label,
         });
       }
     },
-    [writeDeepLink, loadedCompId, activeView, activeRoundIdx, roundNumOf],
+    [writeDeepLink, loadedCompId, activeView, activeRoundIdx],
   );
   // 单击 event icon:不同 event → 切到该 event (轮次重置成第一);同一 event 再点 → 循环到下一轮。
   const onEventIconClick = (ev: string) => {
@@ -1367,9 +1352,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
   // 比赛已加载:操作图标(打乱图开关 / 下载 PDF)挪到 header 输入框右侧,与比赛名同一行;
   // 配置态仍把操作(生成按钮等)留在正文 controls 行。无 header slot 时整体回落正文。
   // 内嵌模式(forcedCompId):没有比赛选择器 / 生成按钮,只在已加载后留打乱图开关 + 下载 PDF。
-  const controlsNode = forcedCompId ? (
-    loaded && !showAnalysisRow ? <div className="gen-tn-controls is-loaded">{actionsNode}</div> : null
-  ) : !compHeaderSlot ? (
+  const controlsNode = forcedCompId ? null : !compHeaderSlot ? (
     <div className={`gen-tn-controls${loaded ? ' is-loaded' : ''}`}>
       {compPickerNode}
       {actionsNode}
@@ -1390,27 +1373,42 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
       {error && <div className="gen-tn-empty" style={{ color: 'var(--gen-accent)' }}>{error}</div>}
 
       {loaded ? (
-        // ── 视图模式:已生成/加载,复用首页项目下拉切换当前 sheet ──
         <div className="gen-view-picker gen-cx-switchrow">
-          <PuzzlePicker
-            groups={viewPickerGroups}
-            itemAction={(item) => (
-              <EventScrambleOptions
-                event={item.id}
+          {forcedCompId ? (
+            <div className="comp-event-bar">
+              <WcaEventSelector
+                presentation="inline"
+                availableEvents={new Set(eventsInSheets)}
+                onlyAvailable
+                selectedEvent={activeView ?? undefined}
+                onSelect={onEventIconClick}
                 isZh={isZh}
-                sq1Compact={sq1Compact}
-                onSq1CompactChange={onSq1CompactChange}
+                topBadges={roundCounts}
+                badges={activeView && activeRoundIdx !== null ? { [activeView]: activeRoundIdx + 1 } : {}}
               />
-            )}
-            selectedEvent={activeView ?? undefined}
-            onSelect={onEventIconClick}
-            isZh={isZh}
-          />
+              {activeView === 'sq1' && (
+                <EventScrambleOptions event={activeView} isZh={isZh} sq1Compact={sq1Compact} onSq1CompactChange={onSq1CompactChange} />
+              )}
+            </div>
+          ) : (
+            <PuzzlePicker
+              groups={viewPickerGroups}
+              itemAction={(item) => (
+                <EventScrambleOptions
+                  event={item.id}
+                  isZh={isZh}
+                  sq1Compact={sq1Compact}
+                  onSq1CompactChange={onSq1CompactChange}
+                />
+              )}
+              selectedEvent={activeView ?? undefined}
+              onSelect={onEventIconClick}
+              isZh={isZh}
+            />
+          )}
+          {forcedCompId && <div className="gen-cx-actions-inline">{actionsNode}</div>}
           {showAnalysisRow && (
-            <>
-              {forcedCompId && <div className="gen-cx-actions-inline">{actionsNode}</div>}
-              <BoolToggle label={t('分析', 'Analysis')} value={showCross} onChange={setShowCross} ariaLabel={t('显示十字步数分析', 'Show cross analysis')} />
-            </>
+            <BoolToggle label={t('分析', 'Analysis')} value={showCross} onChange={setShowCross} ariaLabel={t('显示十字步数分析', 'Show cross analysis')} />
           )}
         </div>
       ) : forcedCompId ? (
@@ -1585,6 +1583,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
                   />
                 )}
                 <MethodStagePicker
+                  openOnHover={false}
                   isZh={isZh} method={variant} stage={safeMetric} methods={VARIANTS.map(v => v.key)}
                   stagesOf={v => VARIANT_SPEC[v as VariantKey].stages}
                   onSelect={(v, s) => { setVariant(v as VariantKey); setMetric(s as Metric); }}
@@ -1594,7 +1593,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
                 </div>
               </div>
               {/* 面板收起后仍挂载，切换时重置步数筛选。 */}
-              <CompCrossAnalysis key={String(showCross)} sheets333={analysisSheets} crossMap={cxCrossMap} ready={cxReady} pre={compSteps} step={cxStep} stepUncoveredCount={cxStepUncovered} engineless={variantEngine === 'none'} includeExtras={includeExtras} metric={safeMetric} letters={cxLetters} onFilterChange={setCrossFilter} t={t} />
+              <CompCrossAnalysis key={`${showCross}:${activeView}:${activeRoundIdx}`} sheets333={analysisSheets} crossMap={cxCrossMap} ready={cxReady} pre={compSteps} step={cxStep} stepUncoveredCount={cxStepUncovered} engineless={variantEngine === 'none'} includeExtras={includeExtras} metric={safeMetric} letters={cxLetters} onFilterChange={setCrossFilter} t={t} />
             </MoreTogglePanel>
           )}
           <div className="gen-tn-sheets">
