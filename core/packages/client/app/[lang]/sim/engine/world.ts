@@ -14,6 +14,48 @@ const maxSolverTicks = elapsedMsToSimTicks(100);
 export default class World extends SharedWorld<HandsRig> {
   private handLighting?: Group;
 
+  private characterDetail = false;
+
+  setCharacterDetail(on: boolean) {
+    if (this.characterDetail === on) return;
+    this.characterDetail = on;
+    this.resize();
+    this.dirty = true;
+  }
+
+  override resize(): void {
+    super.resize();
+    const height = this.hands?.isEnabled && this.hands.humanoitHeight;
+    if (!height) return;
+    // Face the player without rotating the puzzle or changing saved view angles.
+    // At the default zoom leave enough room for the feet below the cube.
+    const camera = this.camera;
+    if (this.characterDetail && this.hands) {
+      // Frame the eyes and grip together. Preserve scene rotation, the user's
+      // zoom level and the solver's world-space cube centre.
+      this.scene.updateMatrixWorld(true);
+      const center = camera.position.clone();
+      if (this.hands.getHeadView(center, center.clone())) {
+        center.multiplyScalar(.46);
+        const distance = height * .55 / Math.min(1, camera.aspect);
+        camera.position.set(0, Math.sin(.58), -Math.cos(.58)).multiplyScalar(distance).add(center);
+        camera.fov = 35;
+        camera.lookAt(center);
+        camera.near = 1;
+        camera.far = distance + height * 2;
+        camera.updateProjectionMatrix();
+        return;
+      }
+    }
+    const distance = camera.position.z;
+    const target = camera.position.clone().set(this.panX - height * .055, this.panY - height * .265 / Math.max(1, this.scale), 0);
+    camera.position.set(0, Math.sin(.58), -Math.cos(.58)).multiplyScalar(distance * 1.08).add(target);
+    camera.lookAt(target);
+    camera.near = Math.max(1, distance - height);
+    camera.far = distance + height;
+    camera.updateProjectionMatrix();
+  }
+
   renderScene(renderer: WebGLRenderer, camera: Camera, useHandLighting: boolean): void {
     if (useHandLighting && this.hands?.visible && !this.hands.fullBodyOn) {
       this.handLighting ??= createHandLighting();

@@ -6,8 +6,9 @@ type Region = keyof typeof PALETTE | 'skin';
 
 /** Signed masks in bind-pose metres. Interpolating their zero crossing gives
  * smooth necklines / cuffs instead of selecting whole triangles along a jagged edge. */
-function regionDistance(region: Exclude<Region, 'skin'>, x: number, y: number, z: number): number {
-  const shirt = Math.min(y + 0.37, 0.14 - y, 0.315 - Math.abs(x));
+function regionDistance(region: Exclude<Region, 'skin'>, x: number, y: number, z: number, mhr: boolean): number {
+  const collar = mhr ? 0.173 + 0.034 * THREE.MathUtils.smoothstep(Math.abs(x), .04, .1) : .14;
+  const shirt = Math.min(y + 0.37, collar - y, 0.315 - Math.abs(x));
   if (region === 'shirt') return shirt;
   if (region === 'pants') return Math.min(-0.37 - y, y + 1.20);
   if (region === 'shoes') return -1.20 - y;
@@ -16,15 +17,15 @@ function regionDistance(region: Exclude<Region, 'skin'>, x: number, y: number, z
   return Math.min(y - hairline, Math.max(0.063 - Math.abs(x), y - 0.335));
 }
 
-export function bodyAppearanceRegion(x: number, y: number, z: number): Region {
+export function bodyAppearanceRegion(x: number, y: number, z: number, mhr = false): Region {
   for (const region of Object.keys(PALETTE) as Exclude<Region, 'skin'>[]) {
-    if (regionDistance(region, x, y, z) >= 0) return region;
+    if (regionDistance(region, x, y, z, mhr) >= 0) return region;
   }
   return 'skin';
 }
 
 /** Clip a source triangle, interpolating all attributes including skinning weights. */
-function garmentGeometry(source: THREE.BufferGeometry, region: Exclude<Region, 'skin'>): THREE.BufferGeometry {
+function garmentGeometry(source: THREE.BufferGeometry, region: Exclude<Region, 'skin'>, mhr: boolean): THREE.BufferGeometry {
   const pos = source.getAttribute('position'), normal = source.getAttribute('normal');
   const weights = source.getAttribute('skinWeight'), bones = source.getAttribute('skinIndex');
   const index = source.getIndex()!;
@@ -34,7 +35,7 @@ function garmentGeometry(source: THREE.BufferGeometry, region: Exclude<Region, '
     const p = new THREE.Vector3().fromBufferAttribute(pos, i);
     const w = new Map<number, number>();
     for (let k = 0; k < 4; k++) w.set(bones.getComponent(i, k), (w.get(bones.getComponent(i, k)) ?? 0) + weights.getComponent(i, k));
-    return { p, n: new THREE.Vector3().fromBufferAttribute(normal, i), weights: w, d: regionDistance(region, p.x, p.y, p.z) };
+    return { p, n: new THREE.Vector3().fromBufferAttribute(normal, i), weights: w, d: regionDistance(region, p.x, p.y, p.z, mhr) };
   };
   const intersect = (a: Vertex, b: Vertex): Vertex => {
     const t = a.d / (a.d - b.d), w = new Map<number, number>();
@@ -44,7 +45,8 @@ function garmentGeometry(source: THREE.BufferGeometry, region: Exclude<Region, '
   };
   const emit = (v: Vertex) => {
     const lift = region === 'hair' ? 0.009 : 0.014;
-    vertices.push(...v.p.clone().addScaledVector(v.n, lift).toArray()); normals.push(...v.n.toArray());
+    const seam = mhr && region === 'shirt' && v.p.y > -.3 ? THREE.MathUtils.smoothstep(v.d, 0, .018) : 1;
+    vertices.push(...v.p.clone().addScaledVector(v.n, lift * seam).toArray()); normals.push(...v.n.toArray());
     const sorted = [...v.weights].sort((a, b) => b[1] - a[1]).slice(0, 4);
     const total = sorted.reduce((sum, entry) => sum + entry[1], 0);
     for (let k = 0; k < 4; k++) { si.push(sorted[k]?.[0] ?? 0); sw.push((sorted[k]?.[1] ?? 0) / total); }
@@ -89,7 +91,7 @@ export class BodyAppearance {
   private generation = 0;
   private disposed = false;
 
-  constructor(body: THREE.SkinnedMesh, head: THREE.Bone, headOrigin: THREE.Vector3) {
+  constructor(body: THREE.SkinnedMesh, head: THREE.Bone, headOrigin: THREE.Vector3, mhr = false) {
     const source = body.geometry;
     const pos = source.getAttribute('position');
     const index = source.getIndex()!;
@@ -100,7 +102,7 @@ export class BodyAppearance {
       const x = ids.reduce((s, j) => s + pos.getX(j), 0) / 3;
       const y = ids.reduce((s, j) => s + pos.getY(j), 0) / 3;
       const z = ids.reduce((s, j) => s + pos.getZ(j), 0) / 3;
-      const region = bodyAppearanceRegion(x, y, z);
+      const region = bodyAppearanceRegion(x, y, z, mhr);
       if (!regions.has(region)) regions.set(region, []);
       regions.get(region)!.push(...ids);
       if (region === 'skin' && y > 0.195 && y < 0.355 && z > 0.035 && Math.abs(x) < 0.072) faceIndices.push(...ids);
@@ -118,7 +120,7 @@ export class BodyAppearance {
     };
     for (const region of regions.keys()) {
       if (region === 'skin') continue;
-      const geo = garmentGeometry(source, region);
+      const geo = garmentGeometry(source, region, mhr);
       const material = new THREE.MeshStandardMaterial({ color: PALETTE[region], roughness: region === 'hair' ? 0.85 : 1, side: THREE.DoubleSide });
       if (region === 'hair') {
         material.onBeforeCompile = shader => {
@@ -140,7 +142,7 @@ export class BodyAppearance {
     for (let i = 0; i < index.count; i += 3) {
       const ids = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
       const covered = (Object.keys(PALETTE) as Exclude<Region, 'skin'>[]).some(region =>
-        ids.every(j => regionDistance(region, pos.getX(j), pos.getY(j), pos.getZ(j)) > 0.002));
+        ids.every(j => regionDistance(region, pos.getX(j), pos.getY(j), pos.getZ(j), mhr) > 0.002));
       if (!covered) skinIndices.push(...ids);
     }
     source.setIndex(skinIndices);
@@ -171,6 +173,15 @@ export class BodyAppearance {
       mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz);
       mesh.layers.enable(1); mesh.raycast = () => {}; this.features.add(mesh);
     };
+    if (mhr) {
+      // MHR includes sculpted eyelids, lips and the eyeballs in the head mesh.
+      for (const side of [-1, 1]) {
+        ellipsoid(side * .032, .310, .087, .012, .004, .004, white);
+        ellipsoid(side * .030, .308, .090, .0045, .0036, .002, dark);
+        ellipsoid(side * .031, .328, .095, .015, .002, .0025, dark);
+      }
+      return;
+    }
     for (const side of [-1, 1]) {
       ellipsoid(side * 0.031, 0.310, 0.074, 0.012, 0.0045, 0.006, white);
       ellipsoid(side * 0.031, 0.310, 0.079, 0.004, 0.004, 0.0015, dark);
@@ -181,6 +192,13 @@ export class BodyAppearance {
     mouth.layers.enable(1); mouth.raycast = () => {}; this.features.add(mouth);
   }
 
+  private visible = true;
+  setVisible(visible: boolean): void {
+    this.visible = visible;
+    for (const mesh of this.meshes) mesh.visible = visible && (mesh !== this.face || !!this.texture);
+    this.features.visible = visible && !this.texture;
+  }
+
   setAvatar(src: string, x = 0, y = 0, scale = 1): void {
     if (this.disposed) return;
     this.placement = { x, y, scale };
@@ -189,7 +207,7 @@ export class BodyAppearance {
     this.src = src;
     const generation = ++this.generation;
     this.face.visible = false;
-    this.features.visible = true;
+    this.features.visible = this.visible;
     this.texture?.dispose();
     this.texture = null;
     this.faceMaterial.map = null;
@@ -202,7 +220,7 @@ export class BodyAppearance {
       this.alignTexture();
       this.faceMaterial.map = texture;
       this.faceMaterial.needsUpdate = true;
-      this.face.visible = true;
+      this.face.visible = this.visible;
       this.features.visible = false;
     }, undefined, () => { /* Keep the default face if decoding fails. */ });
   }

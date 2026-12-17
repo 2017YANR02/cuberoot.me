@@ -25,6 +25,7 @@ dev server 运行时不要同时执行 `next build`，两者共用 `.next/`。Vi
 
 ## 目录
 
+- 模拟器手模、Humanoit 导入与皮肤渲染见[手模与人物接手指南](app/[lang]/sim/engine/hands/README.md)。
 - `app/[lang]/`：App Router 页面与布局
 - `components/`：跨页共享组件
 - `hooks/`：共享 React hooks

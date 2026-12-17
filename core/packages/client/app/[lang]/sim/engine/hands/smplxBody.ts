@@ -41,8 +41,9 @@ import { HAND_SCALE, WRIST_LOCAL, type HandModel } from "./handModel";
 import { MANO_JOINT_BONES, createPoseNormalUpdater, manoPoseCoeffs } from "./handModelMano";
 import { blendWristSurface } from './wristSurface';
 import { palmBrightness } from "./handModelGltf";
-import { applyBakedSkinMaps, bakeBodyTextures, type HandBakedMaps, type WrinkleJoint } from "./bakeHandTexture";
+import { applyBakedSkinMaps, bakeBodyTextures, projectHandRelief, type HandBakedMaps, type WrinkleJoint } from "./bakeHandTexture";
 
+import { fitHumanoit, handDigitMap, type HumanoitData } from './humanoit';
 import { BodyAppearance } from "./bodyAppearance";
 
 const U = (SIZE / 64) * HAND_SCALE;
@@ -55,11 +56,11 @@ interface OnePieceHandMeta {
    *  ([腕, index1..3, middle1..3, pinky1..3, ring1..3, thumb1..3])。 */
   jointIdx: number[];
   /** 稀疏姿态修正:idx = 非零行(uv 复制后顶点域),q int8 (m,3,135),scale 逐系数。 */
-  posedirs: { idx: string; q: string; scale: string; count: number };
+  posedirs?: { idx: string; q: string; scale: string; count: number };
 }
 
 export interface SmplxOnePieceData {
-  format: string;
+  format: "cuberoot-smplx-onepiece@1";
   counts: { verts: number; faces: number; joints: number };
   position: string;   // b64 float32 (n,3) 米(体空间)
   normal: string;
@@ -144,6 +145,7 @@ export class SmplxBody extends THREE.Group {
   readonly mesh: THREE.SkinnedMesh;
   private readonly bones: THREE.Bone[] = [];
   private readonly named: Record<string, number>;
+  readonly humanoitHeight: number;
   private readonly k: number;                // 米 → rig(= 手资产 unitScale)
   /** 每侧臂绑定量(米/体局部),语义同 bodyrig 时代(见 updateArm)。 */
   private readonly arm: Record<"R" | "L", {
@@ -178,10 +180,17 @@ export class SmplxBody extends THREE.Group {
   private baked: HandBakedMaps | null = null;
   private baking = false;
   private disposed = false;
-  private readonly appearance: BodyAppearance;
+  private readonly appearance: BodyAppearance | NonNullable<HumanoitData['studio']>;
+  readonly studio: boolean;
   private readonly updatePoseNormals: () => void;
 
-  setAvatar(src: string, x = 0, y = 0, scale = 1): void { this.appearance.setAvatar(src, x, y, scale); }
+  setStudioNails(on: boolean) {
+    if (this.appearance instanceof BodyAppearance || !this.appearance.hasNails) return false;
+    this.appearance.setNailsVisible(on);
+    return true;
+  }
+
+  setAvatar(src: string, x = 0, y = 0, scale = 1): void { if (this.appearance instanceof BodyAppearance) this.appearance.setAvatar(src, x, y, scale); }
   getHeadView(position: THREE.Vector3, direction: THREE.Vector3): boolean {
     const head = this.bones[this.named.head];
     head.getWorldPosition(position);
@@ -189,18 +198,21 @@ export class SmplxBody extends THREE.Group {
     return true;
   }
 
-  constructor(data: SmplxOnePieceData, hands: { R: HandModel; L: HandModel }, skin?: THREE.Material) {
+  constructor(data: SmplxOnePieceData | HumanoitData, hands: { R: HandModel; L: HandModel }, skin?: THREE.Material) {
     super();
     this.k = hands.R.unitScale;
+    this.humanoitHeight = data.format === 'cuberoot-humanoit@1' ? data.heightM * this.k : 0;
+    const studio = data.format === 'cuberoot-humanoit@1' ? data.studio : undefined;
+    this.studio = !!studio;
     this.named = data.named;
     const n = data.counts.verts;
-    const pos = new Float32Array(b64ToArrayBuffer(data.position));
-    const nrm = new Float32Array(b64ToArrayBuffer(data.normal));
-    const uv = new Float32Array(b64ToArrayBuffer(data.uv));
-    const idx = new Uint32Array(b64ToArrayBuffer(data.index));
-    const si = new Uint8Array(b64ToArrayBuffer(data.skinIndex));
-    const sw = new Float32Array(b64ToArrayBuffer(data.skinWeight));
-    const J = new Float32Array(b64ToArrayBuffer(data.joints));
+    const pos = new Float32Array(typeof data.position === 'string' ? b64ToArrayBuffer(data.position) : data.position);
+    const nrm = new Float32Array(typeof data.normal === 'string' ? b64ToArrayBuffer(data.normal) : data.normal);
+    const uv = new Float32Array(typeof data.uv === 'string' ? b64ToArrayBuffer(data.uv) : data.uv);
+    const idx = new Uint32Array(typeof data.index === 'string' ? b64ToArrayBuffer(data.index) : data.index);
+    const si = new Uint8Array(typeof data.skinIndex === 'string' ? b64ToArrayBuffer(data.skinIndex) : data.skinIndex);
+    const sw = new Float32Array(typeof data.skinWeight === 'string' ? b64ToArrayBuffer(data.skinWeight) : data.skinWeight);
+    const J = new Float32Array(typeof data.joints === 'string' ? b64ToArrayBuffer(data.joints) : data.joints);
     if (pos.length !== n * 3 || uv.length !== n * 2 || si.length !== n * 4 || sw.length !== n * 4) {
       throw new Error("smplx onepiece: buffer size mismatch");
     }
@@ -208,7 +220,9 @@ export class SmplxBody extends THREE.Group {
     // 骨架:体骨 = 层级链(局部位 = J[i]−J[parent],绑定旋转恒等 —— tick 的
     // 姿态代数依赖这一点);手骨 = identity holder 平铺 + matrixAutoUpdate
     // 关闭,bone.matrix 即「mesh 局部系世界矩阵」,syncHands 直写免分解。
-    const metaBySide = { R: data.hands.right, L: data.hands.left };
+    const metaBySide: Record<"R" | "L", OnePieceHandMeta> = data.format === 'cuberoot-humanoit@1'
+      ? fitHumanoit(data, hands, J, pos, si, sw)
+      : { R: data.hands.right, L: data.hands.left };
     const handSet = new Set<number>([...metaBySide.R.jointIdx, ...metaBySide.L.jointIdx]);
     const holder = new THREE.Group();
     holder.name = "onepiece-hand-bones";
@@ -252,7 +266,10 @@ export class SmplxBody extends THREE.Group {
     // 材质:克隆手部平色皮肤材质(肤色/反射参数同源)。onepiece 带 UV 图集
     // 与顶点色(下方烘),vertexColors 保留;贴图先剥(噪声细节图纹素密度对
     // 不上图集),bakeTextures() 烘完全身三图后热替换。
-    if (skin) {
+    if (studio) {
+      this.mat = studio.material.clone();
+      this.mat.vertexColors = true;
+    } else if (skin) {
       const m = skin.clone() as THREE.MeshStandardMaterial;
       m.map = m.bumpMap = m.roughnessMap = m.normalMap = null;
       m.vertexColors = true;
@@ -300,7 +317,7 @@ export class SmplxBody extends THREE.Group {
       const z0 = side === "R" ? I.clone().cross(P) : P.clone().cross(I);
       z0.addScaledVector(x0, -z0.dot(x0)).normalize();
       const y0 = z0.clone().cross(x0);
-      blendWristSurface(pos, idx, W, x0, z0, metaBySide[side].map.k);
+      if (data.format !== 'cuberoot-humanoit@1') blendWristSurface(pos, idx, W, x0, z0, metaBySide[side].map.k);
       const qXInv = new THREE.Quaternion()
         .setFromRotationMatrix(_m1.makeBasis(x0, y0, z0))
         .invert();
@@ -342,7 +359,7 @@ export class SmplxBody extends THREE.Group {
 
     // 颈/头:低头看魔方的常量(体局部系;+ 才是低头,− 是仰头实测)。
     this.bones[N.neck]?.quaternion.setFromAxisAngle(_v1.set(1, 0, 0), 0.3);
-    this.bones[N.head]?.quaternion.setFromAxisAngle(_v1.set(1, 0, 0), 0.15);
+    this.bones[N.head]?.quaternion.setFromAxisAngle(_v1.set(1, 0, 0), data.format === 'cuberoot-humanoit@1' ? .34 : .15);
 
     // ---- 傀儡同步预算(每侧 16 骨常量 K_j + 稀疏 posedirs 解码) ----
     const padOffsets: Partial<Record<"R" | "L", Int32Array>> = {};
@@ -388,10 +405,11 @@ export class SmplxBody extends THREE.Group {
         liveToBody.set(bi, jointIndices[j]);
       }
       // 稀疏 posedirs(体空间位移场;系数由活手骨局部旋转驱动,与活手同源)
-      const pdIdx = new Uint32Array(b64ToArrayBuffer(meta.posedirs.idx));
-      const q8 = new Int8Array(b64ToArrayBuffer(meta.posedirs.q));
-      const scale = new Float32Array(b64ToArrayBuffer(meta.posedirs.scale));
-      const m = meta.posedirs.count;
+      const pd = meta.posedirs;
+      const pdIdx = pd ? new Uint32Array(b64ToArrayBuffer(pd.idx)) : new Uint32Array();
+      const q8 = pd ? new Int8Array(b64ToArrayBuffer(pd.q)) : new Int8Array();
+      const scale = pd ? new Float32Array(b64ToArrayBuffer(pd.scale)) : new Float32Array(135);
+      const m = pd?.count ?? 0;
       if (pdIdx.length !== m || q8.length !== m * 3 * 135 || scale.length !== 135) {
         throw new Error("smplx onepiece: posedirs buffer mismatch");
       }
@@ -482,6 +500,12 @@ export class SmplxBody extends THREE.Group {
       const pad = new THREE.BufferAttribute(new Float32Array(n * 4), 4);
       const flow = new THREE.BufferAttribute(new Float32Array(n * 4), 4);
       for (const side of ['R', 'L'] as const) {
+        if (data.format === 'cuberoot-humanoit@1') {
+          // Humanoit has no SMPL-X posedirs. Its sparse index list would be empty.
+          const hand = data.hands[side === 'R' ? 'right' : 'left'];
+          projectHandRelief(hands[side], geo, this.toFrame[side], handDigitMap(hand), rest, pad, flow);
+          continue;
+        }
         const { liveMesh, pdIdx, liveOffsets } = this.sync[side];
         const offsets = padOffsets[side] ?? liveOffsets;
         const coords = liveMesh.geometry.getAttribute('fingerPad');
@@ -520,7 +544,30 @@ export class SmplxBody extends THREE.Group {
       }
       geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     }
-    this.appearance = new BodyAppearance(mesh, this.bones[N.head], new THREE.Vector3().fromArray(J, N.head * 3));
+    studio?.attach(mesh);
+    this.appearance = studio ?? new BodyAppearance(mesh, this.bones[N.head], new THREE.Vector3().fromArray(J, N.head * 3), data.format === 'cuberoot-humanoit@1');
+  }
+
+  private armIndexCount?: number;
+
+  /** Keep the same wrist and finger palette when switching to the close-up.
+   * Partition once in the T-pose, before the arms cross in front of the chest. */
+  setHandsOnly(only: boolean): void {
+    const geometry = this.mesh.geometry;
+    if (only && this.armIndexCount === undefined) {
+      const index = geometry.getIndex()!;
+      const position = geometry.getAttribute('position');
+      const arms: number[] = [], torso: number[] = [];
+      for (let i = 0; i < index.count; i += 3) {
+        const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2);
+        const x = (position.getX(a) + position.getX(b) + position.getX(c)) / 3;
+        (Math.abs(x) > 0.45 ? arms : torso).push(a, b, c);
+      }
+      this.armIndexCount = arms.length;
+      geometry.setIndex(arms.concat(torso));
+    }
+    geometry.setDrawRange(0, only ? this.armIndexCount! : Infinity);
+    this.appearance.setVisible(!only);
   }
 
   /** Locate the cube in front of the chest, with flexed elbows and reserve
@@ -531,8 +578,10 @@ export class SmplxBody extends THREE.Group {
     for (const side of ["R", "L"] as const) {
       const arm = this.arm[side], reach = (arm.l1 + arm.l2) * this.k;
       const shoulder = _v1.copy(side === "R" ? right : left);
-      shoulder.y += .17 * reach;
-      shoulder.z += .38 * reach;
+      // MHR has wider shoulders. Leave space for the leading elbow when
+      // the solving hand rolls up, without moving either wrist off the cube.
+      shoulder.y += (this.humanoitHeight ? .29 : .17) * reach;
+      shoulder.z += (this.humanoitHeight ? .49 : .38) * reach;
       shoulder.addScaledVector(_v2.copy(arm.Js).applyQuaternion(_RY_PI), -this.k);
       this.restPlacement.addScaledVector(shoulder, .5);
     }
@@ -547,6 +596,21 @@ export class SmplxBody extends THREE.Group {
       arm.roll.reset();
       arm.collar.quaternion.identity();
     }
+  }
+
+  /** A paused player may never tick after the body arrives. Recover the
+   * forearm rotation from the displayed pose without advancing the gesture. */
+  syncFromLivePose(): void {
+    for (const side of ["R", "L"] as const) {
+      const { group, forearm } = this.sync[side].live;
+      if (!forearm?.frameQuat) continue;
+      const wrist = _v1.copy(WRIST_LOCAL).applyQuaternion(group.quaternion).add(group.position);
+      // applyHand stores dq * bindQuat on the forearm bone.
+      const geo = _q1.copy(group.quaternion).multiply(forearm.bone.quaternion)
+        .multiply(_q2.copy(forearm.bindQuat).invert()).multiply(forearm.frameQuat);
+      this.updateArm(side, wrist, geo, 0);
+    }
+    this.syncHands(0);
   }
 
   /** Collect both wrists before solving so a forward reach moves the torso
@@ -956,6 +1020,7 @@ export class SmplxBody extends THREE.Group {
         b.matrixWorldNeedsUpdate = true;
       }
       // 姿态修正(对掌鱼际 / 关节鼓包):系数不变时零开销早退(待机呼吸只动手根)
+      if (!s.pdIdx.length) continue;
       manoPoseCoeffs(s.liveBones, s.c);
       let dirty = false;
       for (let c = 0; c < 135; c++) {
@@ -998,7 +1063,7 @@ export class SmplxBody extends THREE.Group {
    *  求值(全网格连续),双手皱纹各在其手系域(bind 缓存列表);烘完热替换为
    *  与手部共用 applyBakedSkinMaps(roughnessMap 画物理值)。 */
   async bakeTextures(signal?: AbortSignal): Promise<void> {
-    if (this.baked || this.baking) return;
+    if (this.studio || this.baked || this.baking) return;
     this.baking = true;
     try {
       const geo = this.mesh.geometry;

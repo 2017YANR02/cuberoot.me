@@ -170,6 +170,79 @@ export interface HandMapsData {
   coverage: number;
 }
 
+function dominantBone({ skinIndex, skinWeight }: THREE.BufferGeometry['attributes'], i: number) {
+  let best = 0;
+  let weight = skinWeight.getX(i);
+  for (let k = 1; k < 4; k++) {
+    const w = skinWeight.getComponent(i, k);
+    if (w > weight) { best = k; weight = w; }
+  }
+  return skinIndex.getComponent(i, best);
+}
+
+function fingerPadFrame(base: THREE.Vector3, p3: THREE.Vector3, p4: THREE.Vector3, back: THREE.Vector3, radius: number) {
+  const along = p4.clone().sub(p3);
+  const length = along.length();
+  along.normalize();
+  const across = new THREE.Vector3().crossVectors(along, back).normalize();
+  const normal = new THREE.Vector3().crossVectors(along, across);
+  const shaft = p3.clone().sub(base);
+  const span = shaft.length();
+  shaft.normalize();
+  const lateral = new THREE.Vector3().crossVectors(shaft, back).normalize();
+  const inside = new THREE.Vector3().crossVectors(shaft, lateral);
+  return { p3, radius, along, length, across, normal, shaft, span, lateral, inside };
+}
+export type FingerPadFrame = ReturnType<typeof fingerPadFrame>;
+
+function writePalm(point: THREE.Vector3, nz: number, flow: THREE.BufferAttribute, k: number, mm: number, side: number) {
+  const { smoothstep } = THREE.MathUtils;
+  const x = (point.x - WRIST_LOCAL.x) / mm, z = (point.z - WRIST_LOCAL.z) / mm;
+  const palm = smoothstep(nz, -.34, .54) * smoothstep(z, -4, 5)
+    * smoothstep(x, 1, 17) * (1 - smoothstep(x, 92, 104));
+  flow.setXYZW(k, x, (point.y - WRIST_LOCAL.y) / mm * side, 0, palm);
+}
+
+function writeFinger(frame: FingerPadFrame, point: THREE.Vector3, pad: THREE.BufferAttribute,
+  flow: THREE.BufferAttribute, k: number, mm: number, id: number) {
+  const { smoothstep, lerp } = THREE.MathUtils;
+  const { p3, radius, along, length, across, normal, shaft, span, lateral, inside } = frame;
+  point.sub(p3);
+  const u = point.dot(shaft);
+  const distal = smoothstep(u / length, -.28, .11);
+  const x = lerp(u, point.dot(along), distal);
+  const y = lerp(point.dot(lateral), point.dot(across), distal);
+  const facing = lerp(point.dot(inside), point.dot(normal), distal) / radius;
+  const skin = smoothstep(facing, -.19, .57);
+  const fingerWeight = smoothstep((u + span) / mm, -3, 10);
+  const tip = smoothstep(x / length, .04, .31);
+  pad.setXYZW(k, (x - .66*length) / mm, y / mm, skin * tip, id);
+  flow.setZ(k, skin * fingerWeight * (1 - tip));
+  flow.setW(k, flow.getW(k) * (1 - fingerWeight));
+}
+
+// A different topology cannot borrow MANO vertex IDs. Evaluate the same fields
+// on the fitted bind surface, before live skinning. Only wrist/digit bones
+// own hand detail, so adjacent sleeve, face and torso vertices stay untagged.
+export function projectHandRelief(model: HandModel, geo: THREE.BufferGeometry, toFrame: THREE.Matrix4,
+  digitByBone: ReadonlyMap<number, number>, rest: THREE.BufferAttribute, pad: THREE.BufferAttribute,
+  flow: THREE.BufferAttribute) {
+  const { position, normal } = geo.attributes;
+  const mm = model.unitScale / 1000;
+  const point = new THREE.Vector3(), outward = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    const digit = digitByBone.get(dominantBone(geo.attributes, i));
+    if (digit === undefined) continue;
+    point.fromBufferAttribute(position, i).applyMatrix4(toFrame);
+    outward.fromBufferAttribute(normal, i).transformDirection(toFrame);
+    // The shader selects R then L with +1/-1. Pattern seeds use model.side (R = -1).
+    rest.setXYZW(i, point.x, point.y, point.z, -model.side);
+    writePalm(point, outward.z, flow, i, mm, model.side);
+    const frame = model.fingerPadFrames?.[digit];
+    if (frame) writeFinger(frame, point, pad, flow, i, mm, (digit + 1) * model.side);
+  }
+}
+
 /** 皱纹环带列表(bind 手系;契约同 computeHandMaps:group 无父级、骨骼绑定
  *  姿态)。从烘焙核抽出:onepiece 全身烘焙在手入场景之后才跑,届时关节已摆
  *  姿,只能用此处 bind 时缓存的列表(model.bakeWrinkles)。 */
@@ -178,8 +251,6 @@ export function buildHandWrinkles(model: HandModel): WrinkleJoint[] {
   model.group.updateMatrixWorld(true);
   const geo = mesh.geometry;
   const posA = geo.getAttribute("position");
-  const skinIndex = geo.getAttribute("skinIndex");
-  const skinWeight = geo.getAttribute("skinWeight");
   const nVert = posA.count;
   const toHand = mesh.matrixWorld;
   const P = new Float32Array(nVert * 3);
@@ -194,14 +265,7 @@ export function buildHandWrinkles(model: HandModel): WrinkleJoint[] {
   geo.setAttribute('bindHand', new THREE.BufferAttribute(P, 3));
   const boneNames = mesh.skeleton.bones.map((b) => b.name);
   const domBone = new Int32Array(nVert);
-  for (let i = 0; i < nVert; i++) {
-    let best = 0, bw = -1;
-    for (let k = 0; k < 4; k++) {
-      const w = skinWeight.getComponent(i, k);
-      if (w > bw) { bw = w; best = skinIndex.getComponent(i, k); }
-    }
-    domBone[i] = best;
-  }
+  for (let i = 0; i < nVert; i++) domBone[i] = dominantBone(geo.attributes, i);
   const domName = (i: number): string => boneNames[domBone[i]] ?? "";
 
   const jointPos = (name: string): THREE.Vector3 => {
@@ -237,13 +301,11 @@ export function buildHandWrinkles(model: HandModel): WrinkleJoint[] {
   const point = new THREE.Vector3();
   const normals = geo.getAttribute('normal');
   const outward = new THREE.Vector3();
-  const { smoothstep, lerp } = THREE.MathUtils;
+  const frames: FingerPadFrame[] = [];
   for (let k = 0; k < nVert; k++) {
-    point.fromArray(P, k * 3).sub(WRIST_LOCAL).divideScalar(mm);
+    point.fromArray(P, k * 3);
     outward.fromBufferAttribute(normals, k).transformDirection(toHand);
-    const palm = smoothstep(outward.z, -.34, .54) * smoothstep(point.z, -4, 5)
-      * smoothstep(point.x, 1, 17) * (1 - smoothstep(point.x, 92, 104));
-    flow.setXYZW(k, point.x, point.y * model.side, 0, palm);
+    writePalm(point, outward.z, flow, k, mm, model.side);
   }
   const wrinkles: WrinkleJoint[] = [];
   for (const [i, name] of HAND_DIGITS.entries()) {
@@ -267,34 +329,15 @@ export function buildHandWrinkles(model: HandModel): WrinkleJoint[] {
     addJoint(p2, p3.clone().sub(p1), 'middle', boneRadius(chain.drive[1], p2, p3));
     const radius = boneRadius(chain.drive[2], p3, p4);
     addJoint(p3, p4.clone().sub(p2), 'distal', radius);
-    const along = p4.clone().sub(p3);
-    const length = along.length();
-    along.normalize();
-    const across = new THREE.Vector3().crossVectors(along, back).normalize();
-    const normal = new THREE.Vector3().crossVectors(along, across);
-    const base = name === 'thumb' ? p2 : p1;
-    const shaft = p3.clone().sub(base);
-    const span = shaft.length();
-    shaft.normalize();
-    const lateral = new THREE.Vector3().crossVectors(shaft, back).normalize();
-    const inside = new THREE.Vector3().crossVectors(shaft, lateral);
+    const frame = fingerPadFrame(name === 'thumb' ? p2 : p1, p3, p4, back, radius);
+    frames.push(frame);
     for (let k = 0; k < nVert; k++) {
       const bone = domName(k);
       if (bone !== chain.drive[0] && bone !== chain.drive[1] && bone !== chain.drive[2] && bone !== chain.end) continue;
-      point.fromArray(P, k*3).sub(p3);
-      const u = point.dot(shaft);
-      const distal = smoothstep(u / length, -.28, .11);
-      const x = lerp(u, point.dot(along), distal);
-      const y = lerp(point.dot(lateral), point.dot(across), distal);
-      const facing = lerp(point.dot(inside), point.dot(normal), distal) / radius;
-      const skin = smoothstep(facing, -.19, .57);
-      const fingerWeight = smoothstep((u + span) / mm, -3, 10);
-      const tip = smoothstep(x / length, .04, .31);
-      pad.setXYZW(k, (x - .66*length) / mm, y / mm, skin * tip, (i+1)*model.side);
-      flow.setZ(k, skin * fingerWeight * (1 - tip));
-      flow.setW(k, flow.getW(k) * (1 - fingerWeight));
+      writeFinger(frame, point.fromArray(P, k * 3), pad, flow, k, mm, (i + 1) * model.side);
     }
   }
+  model.fingerPadFrames = frames;
 
   geo.setAttribute('fingerPad', pad);
   geo.setAttribute('ridgeFlow', flow);
@@ -615,10 +658,14 @@ export async function computeBodyMaps(input: BodyBakeInput, size: number, yieldE
   const lerp3 = (A: Float32Array, ia: number, ib: number, ic: number, w0: number, w1: number, w2: number, o: number): number =>
     A[ia * 3 + o] * w0 + A[ib * 3 + o] * w1 + A[ic * 3 + o] * w2;
 
+  // Dense character meshes have many subpixel triangles. Yield on elapsed
+  // work instead of adding a timer delay to every small triangle batch.
+  let sliceStart = performance.now();
   for (let t = 0; t < triCount; t++) {
-    if (yieldEveryTris > 0 && t > 0 && t % yieldEveryTris === 0) {
+    if (yieldEveryTris > 0 && t > 0 && t % yieldEveryTris === 0 && performance.now() - sliceStart >= 6) {
       await new Promise((r) => setTimeout(r, 0));
       signal?.throwIfAborted();
+      sliceStart = performance.now();
     }
     const ia = index[t * 3], ib = index[t * 3 + 1], ic = index[t * 3 + 2];
     const xa = uv[ia * 2] * S, ya = uv[ia * 2 + 1] * S;
@@ -671,7 +718,7 @@ export async function computeBodyMaps(input: BodyBakeInput, size: number, yieldE
 }
 
 /** onepiece 全身浏览器包装(默认 2048²:体表 ~10× 手表面积,纹素密度略低于
- *  手单烘可接受;120 tris/片让出事件循环,~83k tris 总耗时秒级、不卡长任务)。 */
+ *  手单烘可接受;每批按实际耗时让出事件循环)。 */
 export async function bakeBodyTextures(input: BodyBakeInput, size = 2048, signal?: AbortSignal): Promise<HandBakedMaps> {
   const data = await computeBodyMaps(input, size, 120, signal);
   signal?.throwIfAborted();

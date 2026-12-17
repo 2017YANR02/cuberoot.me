@@ -1,5 +1,7 @@
 # /sim 手部指法规格(FINGERTRICKS)
 
+手指消失、只剩甲片、皮肤纹理差异和 Humanoit 人物切换，先查[手模与人物接手指南](README.md)及其操作记录。
+
 跨 `/alg`、教程与模拟器的记号含义、富文本/纯文本转换和 AI 编辑规则，统一见 [指法记号契约](../../../../../../../../docs/product/cubing/fingertrick-notation.md)。本文是 `/sim` 动作编排、握姿和几何标定的权威来源；下文 §2 / §7 分别记录模拟器现有写法与完整 FTN 设计，不能视为全部已实现。
 改指法 → 先改这里 → 再改 `handsRig.ts` 的 `classifyHandGesture`(映射)与 `applyHand`(编排)→ 同步 `tests/hands_gestures.test.ts`。
 穿模禁令 / oracle / 标定方法见 memory `project_sim_hands_rig`(不在本文档重复)。

@@ -16,6 +16,7 @@ import GhostCube from '@cuberoot/puzzle-render-core/engine/ghost/GhostCube';
 import { GHOST_DEFAULT_FACE_COLORS, GHOST_FACE_LABELS } from '@cuberoot/puzzle-render-core/engine/ghost/ghostGeometry';
 import { persistItem } from '@/lib/safe-storage';
 import World from './engine/world';
+import { studioPreview } from './engine/hands/humanoit';
 import { DEFAULT_SKIN_TONE, isSkinTone, type SkinTone } from './engine/hands/skinTone';
 import { puzzleCaps, resolveCaps, type IsolateKind } from './simCaps';
 import { timing } from './engine/tweenTiming';
@@ -176,6 +177,7 @@ export interface SimSettings {
    *  追手;拉远 Scale 可见全身)。依赖手指开启;资产逐机转换,缺失静默降级。
    *  默认关。 */
   fullBody: boolean;
+  humanoit: boolean;
   /** Local face photo, never included in shared URLs. */
   bodyAvatar: string;
   bodyAvatarX: number;
@@ -261,6 +263,7 @@ export const DEFAULT_SETTINGS: SimSettings = {
   liveReduce: true,
   hands: false,
   fullBody: false,
+  humanoit: false,
   bodyAvatar: '',
   bodyAvatarX: 50,
   bodyAvatarY: 50,
@@ -291,6 +294,7 @@ export function withTransCore(s: SimSettings, on: boolean): SimSettings {
 }
 
 const STORAGE_KEY = 'sim.settings';
+const STUDIO_STORAGE_KEY = 'sim.studio.settings';
 const PICTURE_STORAGE_KEY = 'sim.pictureFaces';
 let lastSavedPictureFaces: PictureFaces | null = null;
 
@@ -316,8 +320,13 @@ export function loadSettings(): SimSettings {
   try {
     const pictureFaces = loadPictureFaces();
     lastSavedPictureFaces = pictureFaces;
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS, pictureFaces };
+    // The local preview starts with the user's preferences, then keeps its
+    // own settings. Its forced switches must not carry over to other players.
+    const studio = studioPreview();
+    const raw = (studio ? window.localStorage.getItem(STUDIO_STORAGE_KEY) : null)
+      ?? window.localStorage.getItem(STORAGE_KEY);
+    const preview = studio ? { hands: true, humanoit: true, fullBody: true, faceLabels: false } : {};
+    if (!raw) return { ...DEFAULT_SETTINGS, pictureFaces, ...preview };
     const parsed = JSON.parse(raw) as Partial<SimSettings> & { checkeredBg?: boolean };
     const merged = { ...DEFAULT_SETTINGS, ...parsed, pictureFaces };
     // Upgrade the old core appearance once without changing saved face colours.
@@ -361,6 +370,7 @@ export function loadSettings(): SimSettings {
       if (!Number.isFinite(merged[key])) merged[key] = 50;
       merged[key] = Math.max(0, Math.min(100, merged[key]));
     }
+    merged.humanoit = merged.humanoit === true;
     if (typeof merged.fullBody !== 'boolean') merged.fullBody = false;
     if (typeof merged.bodyAvatar !== 'string' || !/^data:image\/(png|jpeg|webp);base64,/.test(merged.bodyAvatar) || merged.bodyAvatar.length > 600000) merged.bodyAvatar = '';
     if (!isSkinTone(merged.skinTone)) merged.skinTone = DEFAULT_SKIN_TONE;
@@ -381,7 +391,7 @@ export function loadSettings(): SimSettings {
       const legacy = Number(window.localStorage.getItem('sim.img.outline'));
       if (Number.isFinite(legacy) && legacy > 0) merged.stickerGap = legacy;
     }
-    return merged;
+    return { ...merged, ...preview };
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -390,7 +400,7 @@ export function loadSettings(): SimSettings {
 export function saveSettings(s: SimSettings): boolean {
   if (typeof window === 'undefined') return false;
   const { pictureFaces, ...compactSettings } = s;
-  const saved = persistItem(STORAGE_KEY, JSON.stringify(compactSettings));
+  const saved = persistItem(studioPreview() ? STUDIO_STORAGE_KEY : STORAGE_KEY, JSON.stringify(compactSettings));
   // Image payloads are large. Slider / camera updates create a new settings object but
   // preserve this nested reference, so only a real upload/remove rewrites the payload.
   if (pictureFaces !== lastSavedPictureFaces) {
@@ -457,7 +467,10 @@ export function applySettings(world: World, s: RenderSettings, prev?: RenderSett
   // (标准二、三阶);内部已含 resize,所以放最前,后面的 resize 拿到的取景已是最终值。
   // 手模资产先于开关:切资产要销毁重建 rig,先设好再 syncHands 免得建完又拆。
   world.setHandsWanted(supports.hands && s.hands === true);
-  world.setHandsFullBody(world.puzzleKind === 3 && supports.hands && s.hands === true && s.fullBody === true);
+  const characterAvailable = world.puzzleKind === 3 && supports.hands && s.hands === true;
+  const fullBody = characterAvailable && s.fullBody === true;
+  world.hands?.setHumanoit(characterAvailable && s.humanoit === true, fullBody);
+  world.setHandsFullBody(fullBody);
   world.setHandsAvatar(s.bodyAvatar, (s.bodyAvatarX - 50) / 100, (s.bodyAvatarY - 50) / 100, 2 ** ((s.bodyAvatarZoom - 50) / 50));
   const skeletonVisible = supports.handsSkeleton && s.handsSkeleton === true;
   world.hands?.setSkeletonVisible(skeletonVisible);

@@ -227,7 +227,7 @@ export function lightHandMaterial(mat: THREE.MeshStandardMaterial, model?: HandM
       }
     };
   }
-  mat.customProgramCacheKey = () => skin ? 'mano-skin-v5-' + count : 'hand-studio-v2';
+  mat.customProgramCacheKey = () => skin ? 'mano-skin-v6-' + count : 'hand-studio-v2';
   mat.onBeforeCompile = shader => {
     if (skin) {
       shader.uniforms.rigPerMm = { value: rigPerMm };

@@ -12,21 +12,62 @@
 import { describe, expect, it, beforeAll } from 'vitest';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { buildManoHand, type ManoHandData } from '@/app/[lang]/sim/engine/hands/handModelMano';
-import { computeHandMaps, type HandMapsData } from '@/app/[lang]/sim/engine/hands/bakeHandTexture';
+import { buildHandWrinkles, computeHandMaps, type HandMapsData } from '@/app/[lang]/sim/engine/hands/bakeHandTexture';
 import { subdivideHand } from '@/app/[lang]/sim/engine/hands/handSubdivision';
 import type { HandModel } from '@/app/[lang]/sim/engine/hands/handModel';
+import { SmplxBody } from '@/app/[lang]/sim/engine/hands/smplxBody';
+import type { HumanoitData } from '@/app/[lang]/sim/engine/hands/humanoit';
 
 const S = 192;
 
-const RIGHT = fileURLToPath(new URL('../public/sim/hands/mano/right.mano.json', import.meta.url));
+const dir = process.env.SIM_MANO_DIR ?? fileURLToPath(new URL('../public/sim/hands/mano', import.meta.url));
+const RIGHT = join(dir, 'right.mano.json');
+const LEFT = join(dir, 'left.mano.json');
 
 async function loadRight(): Promise<HandModel> {
   const data = JSON.parse(await readFile(RIGHT, 'utf8')) as ManoHandData;
   return buildManoHand(data, -1, new THREE.MeshStandardMaterial(), 'right.mano.json');
 }
+
+it.skipIf(!existsSync(RIGHT) || !existsSync(LEFT))('projects relief onto both Humanoit hands without SMPL-X posedirs', async () => {
+  const R = await loadRight();
+  const L = buildManoHand(JSON.parse(await readFile(LEFT, 'utf8')), 1, new THREE.MeshStandardMaterial());
+  for (const hand of [R, L]) hand.bakeWrinkles = buildHandWrinkles(hand);
+  const file = new URL('../public/sim/hands/humanoit/neutral.v1.gz', import.meta.url);
+  const data: HumanoitData = JSON.parse(gunzipSync(await readFile(file)).toString());
+  const body = new SmplxBody(data, { R, L });
+  try {
+    const { bindHand, fingerPad, ridgeFlow, skinIndex, skinWeight } = body.mesh.geometry.attributes;
+    const tips = new Set<number>(), shafts = new Set<number>(), palms = new Set<number>();
+    // Kinematic order is index, middle, pinky, ring, thumb. Shader IDs differ.
+    const ids = [2, 3, 5, 4, 1];
+    for (let i = 0; i < bindHand.count; i++) {
+      const side = bindHand.getW(i), digit = fingerPad.getW(i);
+      if (!side) continue;
+      let best = 0;
+      for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, best)) best = k;
+      const hand = side === 1 ? data.hands.right : data.hands.left;
+      const bone = hand.jointIdx.indexOf(skinIndex.getComponent(i, best));
+      if (bone < 0 || digit !== (bone === 0 ? 0 : -side * ids[Math.floor((bone - 1) / 3)])) {
+        throw Error(`Unexpected relief at vertex ${i}, side ${side}, bone ${bone}, digit ${digit}`);
+      }
+      if (fingerPad.getZ(i) > .5) tips.add(digit);
+      if (ridgeFlow.getZ(i) > .5) shafts.add(digit);
+      if (ridgeFlow.getW(i) > .5) palms.add(side);
+    }
+    const all = new Set([-5, -4, -3, -2, -1, 1, 2, 3, 4, 5]);
+    expect(tips).toEqual(all);
+    expect(shafts).toEqual(all);
+    expect(palms).toEqual(new Set([-1, 1]));
+  } finally {
+    body.dispose();
+  }
+});
 
 describe.skipIf(!existsSync(RIGHT))('computeHandMaps 皮肤贴图烘焙', () => {
   let model: HandModel;

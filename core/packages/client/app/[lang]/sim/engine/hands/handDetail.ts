@@ -250,7 +250,11 @@ export const skinField = /* glsl */`
 `;
 
 export const skinNormals = /* glsl */`
-  #ifdef USE_BUMPMAP
+  #ifndef USE_BUMPMAP
+    // Studio supplies a tangent-space normal map instead of a baked height map.
+    #include <normal_fragment_maps>
+  #endif
+  #if defined(USE_BUMPMAP) || HAND_COUNT == 2
     vec3 rest = vRestPosition.xyz / rigPerMm;
     vec3 point = -vViewPosition / rigPerMm;
     float restArea = length(cross(dFdx(rest), dFdy(rest)));
@@ -258,27 +262,37 @@ export const skinNormals = /* glsl */`
     float compression = clamp(1. - area / max(restArea, 1.e-8), -.65, .65);
     float px = dot(pixelSize, vec2(vViewPosition.z, 1.));
     vec4 sculpt = vec4(0.);
-    if (abs(vRestPosition.w) > .98) sculpt = skinRelief(rest, px);
+    bool onHand = abs(vRestPosition.w) > .98;
+    if (onHand) sculpt = skinRelief(rest, px);
     float tension = 1. + .58*compression;
     float trough = min(1., sculpt.y * tension);
     float shoulder = sculpt.z;
-    // Palmar skin retains a lighter, slightly warmer value at darker tones.
-    float palmar = smoothstep(.0, 1., vPad.z + vFlow.z + vFlow.w);
-    diffuseColor.rgb *= 1. + vec3(.88,.75,.68)*palmar*max(0., 1. - diffuse.r);
-    #ifdef HAND_INSPECTION
-      float flush = smoothstep(.01, 1., vPad.z) * padWarmth
-        * (.89 + .11*sin(vPad.w*3.7) + .19*tissue(rest*.37));
-      diffuseColor.rgb *= 1. + vec3(.15, -.52, -.32) * flush;
-      roughnessFactor -= .09 * flush + .046 * palmar;
+    bool applyRelief = onHand;
+    float reliefHeight = sculpt.x;
+    #ifdef USE_BUMPMAP
+      applyRelief = true; // Baked height covers all exposed skin.
+      float base = texture2D(bumpMap, vBumpMapUv).x - .5;
+      reliefHeight += .21*bumpScale*base;
     #endif
-    diffuseColor.rgb *= 1. - .236*trough + .052*shoulder + .091*sculpt.w;
-    roughnessFactor = clamp(roughnessFactor + .107*trough - .037*shoulder - .107*sculpt.w, .4, .82);
-    float base = texture2D(bumpMap, vBumpMapUv).x - .5;
+    // Keep derivatives outside the hand mask. Preserve the authored normal
+    // and roughness elsewhere on a Studio character.
     vec2 thumbSlope = vec2(dFdx(vThumbHeight), dFdy(vThumbHeight));
-    normal = embossed(normal, point, sculpt.x + .21*bumpScale*base, tension,
+    vec3 detailNormal = embossed(normal, point, reliefHeight, tension,
       ridgeGradient(rest, px, trough) + thumbSlope);
-  #else
-    #include <normal_fragment_maps>
+    if (applyRelief) {
+      // Palmar skin retains a lighter, slightly warmer value at darker tones.
+      float palmar = smoothstep(.0, 1., vPad.z + vFlow.z + vFlow.w);
+      diffuseColor.rgb *= 1. + vec3(.88,.75,.68)*palmar*max(0., 1. - diffuse.r);
+      #ifdef HAND_INSPECTION
+        float flush = smoothstep(.01, 1., vPad.z) * padWarmth
+          * (.89 + .11*sin(vPad.w*3.7) + .19*tissue(rest*.37));
+        diffuseColor.rgb *= 1. + vec3(.15, -.52, -.32) * flush;
+        roughnessFactor -= .09 * flush + .046 * palmar;
+      #endif
+      diffuseColor.rgb *= 1. - .236*trough + .052*shoulder + .091*sculpt.w;
+      roughnessFactor = clamp(roughnessFactor + .107*trough - .037*shoulder - .107*sculpt.w, .4, .82);
+      normal = detailNormal;
+    }
   #endif
 `;
 

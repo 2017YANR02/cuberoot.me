@@ -70,6 +70,7 @@ import { ForearmRotation, WRIST_BEND_MAX, WRIST_RADIAL_SIN, WRIST_ULNAR_SIN } fr
 import { buildForearm, makeSkinDetailTexture, segmentAxialRotation, HAND_SCALE, WRIST_LOCAL, type HandModel, type FingerName } from "./handModel";
 import { loadManoHand } from "./handModelMano";
 import { paintNailPolish, type NailPolishSpec } from "./handModelGltf";
+import { loadHumanoit } from "./humanoit";
 import { SmplxBody, loadSmplxOnePiece } from "./smplxBody";
 import { applyBakedSkinMaps, bakeHandTextures, buildHandWrinkles } from "./bakeHandTexture";
 import { DEFAULT_SKIN_TONE, SKIN_TONES, type SkinTone } from "./skinTone";
@@ -3333,7 +3334,22 @@ export default class HandsRig extends THREE.Group {
   /** SMPL-X 全身(设置「全身人物」;懒加载,onepiece 单网格傀儡 —— 肘臂腕手
    *  同一块皮,手区逐骨同步活手,见 smplxBody.ts)。 */
   private body: SmplxBody | null = null;
-  private bodyWanted = false;
+  private fullBodyWanted = false;
+  private humanoit = false;
+  private get bodyWanted(): boolean { return this.fullBodyWanted || this.humanoit; }
+
+  setHumanoit(enabled: boolean, fullBody: boolean, reload = false): void {
+    if (this.loadedHands !== 'both' || (!reload && enabled === this.humanoit)) return;
+    this.humanoit = enabled;
+    this.bodyRequest?.abort();
+    this.bodyRequest = null;
+    this.body?.removeFromParent();
+    this.body?.dispose();
+    this.body = null;
+    this.syncLiveSkin();
+    this.updateLoadState('body', 'idle');
+    this.setFullBody(fullBody);
+  }
   private avatarSrc = "";
   private avatarPlacement: [number, number, number] = [0, 0, 1];
   setAvatar(src: string, x = 0, y = 0, scale = 1): void {
@@ -3344,7 +3360,7 @@ export default class HandsRig extends THREE.Group {
   getHeadView(position: THREE.Vector3, direction: THREE.Vector3): boolean {
     return this.body?.getHeadView(position, direction) ?? false;
   }
-  private bodyLoading = false;
+  private bodyRequest: AbortController | null = null;
 
   private enabled = false;
   private fade = 0; // 0 隐 → 1 显
@@ -3568,7 +3584,8 @@ export default class HandsRig extends THREE.Group {
    *  2026-07-16 用户规格:全身开关开着任何缩放都必须显示。) */
   private syncLiveSkin(): void {
     if (!this.hands) return;
-    const puppet = this.fullBodyOn;
+    this.setNailsVisible(this.nailsVisible);
+    const puppet = this.body?.visible === true;
     const showRight = !this.leftHandedA || puppet;
     this.hands.R.model.group.visible = showRight;
     if (this.hands.R.forearm) this.hands.R.forearm.visible = showRight;
@@ -3584,47 +3601,74 @@ export default class HandsRig extends THREE.Group {
    *  home 放置),手未加载完时由 initAsync 尾部回放。 */
   setFullBody(want: boolean): void {
     if (this.loadedHands !== 'both') return;
-    if (this.bodyWanted !== want && this.hands) {
+    const changed = this.fullBodyWanted !== want;
+    if (changed && this.hands) {
       for (const hand of Object.values(this.hands)) hand.forearmRotation.reset();
       this.body?.resetPlacement();
     }
-    this.bodyWanted = want;
-    if (want) this.ensureBody();
-    if (this.body) this.body.visible = want;
+    this.fullBodyWanted = want;
+    if (this.bodyWanted) this.ensureBody();
+    if (this.body) {
+      if (this.humanoit) this.body.setHandsOnly(!want);
+      if (this.bodyWanted && (changed || !this.body.visible)) this.body.syncFromLivePose();
+      this.body.visible = this.bodyWanted;
+    }
     this.syncLiveSkin();
   }
 
+  get studioCharacter(): boolean { return this.body?.studio === true; }
+
+  get humanoitHeight(): number {
+    return this.fullBodyOn ? this.body?.humanoitHeight ?? 0 : 0;
+  }
+
   get fullBodyOn(): boolean {
-    return this.bodyWanted && this.body != null;
+    return this.fullBodyWanted && this.body != null;
   }
 
   private ensureBody(): void {
-    if (this.disposed || this.body || this.bodyLoading || !this.hands) return;
-    this.bodyLoading = true;
+    if (this.disposed || this.body || this.bodyRequest || !this.hands) return;
+    const request = this.bodyRequest = new AbortController();
     this.updateLoadState('body', 'loading');
-    void loadSmplxOnePiece(this.abort.signal)
+    const load = this.humanoit ? loadHumanoit : loadSmplxOnePiece;
+    void load(request.signal)
       .then((data) => {
         const hands = this.hands;
-        if (this.disposed || !hands) { this.bodyLoading = false; return; }
-        const body = new SmplxBody(data, { R: hands.R.model, L: hands.L.model }, this.skinMat);
+        if (request.signal.aborted || this.disposed || !hands) {
+          if ('studio' in data) data.studio?.dispose();
+          return;
+        }
+        let body: SmplxBody;
+        try { body = new SmplxBody(data, { R: hands.R.model, L: hands.L.model }, this.skinMat); }
+        catch (error) {
+          if ('studio' in data) data.studio?.dispose();
+          throw error;
+        }
         lightHandMaterial(body.mat, hands.R.model, this, this.shadowSlabs, hands.L.model);
         const homeWrist = (side: HandSide) => WRIST_LOCAL.clone()
           .applyQuaternion(hands[side].home.quat).add(hands[side].home.pos);
         body.placeFromWrists(homeWrist("R"), homeWrist("L"));
         body.mesh.layers.enable(1);
         body.visible = this.bodyWanted;
+        if (this.humanoit) body.setHandsOnly(!this.fullBodyWanted);
         this.add(body);
-        this.body = body;
         body.mat.opacity = this.fade * this.fade * (3 - 2 * this.fade);
         body.mat.transparent = this.fade < 1;
-        body.setAvatar(this.avatarSrc, ...this.avatarPlacement);
-        this.bodyLoading = false;
+        try {
+          body.setAvatar(this.avatarSrc, ...this.avatarPlacement);
+          if (body.visible) body.syncFromLivePose();
+        } catch (error) {
+          body.removeFromParent();
+          body.dispose();
+          throw error;
+        }
+        this.body = body;
         this.syncLiveSkin();                     // 傀儡接管手区,活手皮肤退场
         this.lastActivityAt = performance.now();
         this.updateLoadState('body', 'texturing');
         // 全身贴图异步烘焙(基肤 + 双手皱纹;烘完热替换,失败留平色可用)
-        void body.bakeTextures(this.abort.signal)
-          .catch((e: unknown) => { if (!this.disposed) console.warn("[sim hands] body texture bake failed:", e); })
+        void body.bakeTextures(request.signal)
+          .catch((e: unknown) => { if (!request.signal.aborted) console.warn("[sim hands] body texture bake failed:", e); })
           .finally(() => {
             if (this.body !== body) return;
             this.applySkinTone();
@@ -3633,7 +3677,8 @@ export default class HandsRig extends THREE.Group {
           });
       })
       .catch((e: unknown) => {
-        this.bodyLoading = false;
+        if (request.signal.aborted) return;
+        this.bodyRequest = null;
         if (!this.disposed) {
           this.updateLoadState('body', 'error');
           console.warn('[sim hands] Full body load failed:', e);
@@ -3657,8 +3702,11 @@ export default class HandsRig extends THREE.Group {
   setNailsVisible(v: boolean): void {
     this.nailsVisible = v;
     if (!this.hands) return;
+    // The original nail plates belong to the exported identity. Custom
+    // two-tone polish uses the simulator's paintable replacement plates.
+    const native = this.body?.visible && this.body.setStudioNails(v && !this.nailPolish);
     for (const s of ["R", "L"] as const) {
-      for (const m of this.hands[s].model.nailMeshes ?? []) m.visible = v;
+      for (const m of this.hands[s].model.nailMeshes ?? []) m.visible = v && (!native || !!this.nailPolish);
     }
   }
 
@@ -3691,6 +3739,7 @@ export default class HandsRig extends THREE.Group {
   private nailPolish: NailPolishSpec | null = null;
   setNailPolish(p: NailPolishSpec | null): void {
     this.nailPolish = p;
+    this.setNailsVisible(this.nailsVisible);
     if (!this.hands) return;
     for (const s of ["R", "L"] as const) paintNailPolish(this.hands[s].model, p);
   }
@@ -3804,6 +3853,8 @@ export default class HandsRig extends THREE.Group {
     }
     if (!rebound.length) return rebound;
     if (this.body) {
+      this.bodyRequest?.abort();
+      this.bodyRequest = null;
       this.body.removeFromParent();
       this.body.dispose();
       this.body = null;
@@ -9823,6 +9874,7 @@ export default class HandsRig extends THREE.Group {
     this.tableCorner?.material.dispose();
     this.preview?.dispose();
     this.abort.abort();
+    this.bodyRequest?.abort();
     this.loadListeners.clear();
     this.enabled = false;
     this.visible = false;

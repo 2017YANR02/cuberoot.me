@@ -1,5 +1,19 @@
 [
   {
+    "name": "Humanoit / Avetis Zakharyan",
+    "url": "https://github.com/azakhary/humanoit",
+    "zh": "模拟器可导入 Humanoit 的带骨骼人物，保留皮肤、毛发、五官与服装，并支持在本机编辑人物。编辑器代码采用 MIT 许可，人物素材遵循各自的授权。",
+    "en": "The simulator imports rigged Humanoit characters with skin, hair, facial features and clothing, and supports local editing. The editor uses the MIT license. Character assets have separate terms.",
+    "section": "practice"
+  },
+  {
+    "name": "Momentum Human Rig / Meta",
+    "url": "https://github.com/facebookresearch/MHR",
+    "zh": "内置的中性人物使用按模拟器骨骼适配的 Momentum Human Rig v1.2.2，采用 Apache 2.0 许可。",
+    "en": "The bundled neutral character uses Momentum Human Rig v1.2.2, adapted for the simulator under Apache 2.0.",
+    "section": "practice"
+  },
+  {
     "name": "YUBI GUI / Masato Fujiwara (ms3bf)",
     "url": "https://github.com/ms3bf/yubi-gui",
     "zh": "指法搜索使用藤原正人开发的 YUBI GUI 搜索引擎、CFOP 与 BLD 模型、手部动作库和三维播放器，采用 MIT 许可。",

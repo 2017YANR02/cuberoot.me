@@ -128,7 +128,15 @@ export function PlanAnimation({ plan, position, playing, seek, setPlaying, child
     const rig = new HandsRig();
     world.handsFactory = () => rig;
     world.faceHints.setCameraOverlay(true);
-    const unsubscribe = rig.subscribeLoadState(() => setPhase(rig.getLoadState().hands));
+    let handsPhase = rig.getLoadState().hands;
+    const unsubscribe = rig.subscribeLoadState(() => {
+      // A late body or texture swap needs a redraw even on a paused frame.
+      world.dirty = true;
+      const { hands } = rig.getLoadState();
+      if (hands === handsPhase) return;
+      handsPhase = hands;
+      setPhase(hands);
+    });
     const detach = attachEmbeddedSimInteraction({ dom: renderer.domElement, world, mode: 'view' });
     const unzoom = bindWorldZoom(renderer.domElement, world);
     return () => {
