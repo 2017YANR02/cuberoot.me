@@ -23,6 +23,9 @@ const DEV_WORKBENCH_LINK_LOGO = /^core\/scripts\/dev-workbench\/link-logos\/[^/]
 
 // 整路径豁免(跨端品牌图标的生成源,由 core/scripts/gen-brand-assets.mjs 统一维护)。
 const ALLOWLIST = new Set<string>([
+  // Shipped with the CubeRoot Dev native device map by 安装 CubeRoot Dev.command.
+  'core/assets/dev/alienware-input.webp',
+  'core/assets/dev/macbook-input.webp',
   'core/assets/brand/apple-touch-icon.png',
   'core/assets/brand/icon-192.png',
   'core/assets/brand/icon-512.png',
