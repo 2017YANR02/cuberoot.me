@@ -31,6 +31,7 @@ vi.mock('@/lib/auth-store', () => ({
 }));
 vi.mock('@/lib/web-session-handoff', () => ({ exchangeWebSessionTicket: mocks.exchange }));
 vi.mock('@/i18n/tr', () => ({ tr: ({ en }: { en: string }) => en }));
+import { EMBEDDED_ACCOUNT_UNAUTHORIZED } from '@/lib/mobile-embed-auth';
 import MobileEmbedBridge from '@/components/MobileEmbedBridge';
 
 let root: Root;
@@ -131,6 +132,19 @@ describe('session ticket lifecycle under Apple bridge reuse', () => {
     expect(mocks.post).toHaveBeenCalledExactlyOnceWith({
       type: 'cuberoot:mobile:web-session-result', surface: 'account', requestId: 'request-A', ok: true, keepsDocument: true,
     }, origin);
+  });
+
+  it('requests one recovery for unauthorized reads without signing out the native account', () => {
+    const rejectRead = () => window.dispatchEvent(new Event(EMBEDDED_ACCOUNT_UNAUTHORIZED));
+    mocks.post.mockClear();
+    rejectRead();
+    expect(mocks.post).not.toHaveBeenCalled();
+    send(mobileEmbedInitMessage('account'));
+    mocks.post.mockClear();
+    rejectRead();
+    rejectRead();
+    expect(mocks.post).toHaveBeenCalledExactlyOnceWith(mobileEmbedAuthClearMessage(), origin);
+    expect(mocks.logout).not.toHaveBeenCalled();
   });
 
   it('notifies the App when the account UI explicitly signs out', () => {

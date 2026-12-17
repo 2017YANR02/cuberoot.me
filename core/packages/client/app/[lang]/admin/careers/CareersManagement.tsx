@@ -10,7 +10,9 @@ import { apiUrl } from '@/lib/api-base';
 import { authHeaders, handleApi } from '@/lib/admin-api';
 import { renderDocxPreview } from '@/lib/docx-preview';
 import { sessionFetch } from '@/lib/session-fetch';
-import { useIsAdmin } from '@/lib/auth-store';
+import { getSessionToken, useIsAdmin } from '@/lib/auth-store';
+import { subscribeWebSession } from '@/lib/web-session';
+import { EMBEDDED_ACCOUNT_UNAUTHORIZED } from '@/lib/mobile-embed-auth';
 import { careerPositions } from '../../careers/positions';
 import '../admin.css';
 import './careers-admin.css';
@@ -82,12 +84,25 @@ export default function CareersManagement() {
   useEffect(() => {
     if (!admin) return;
     const controller = new AbortController();
+    // A replacement ticket can keep both the document and the same admin profile.
+    const marker = getSessionToken();
+    const unsubscribe = subscribeWebSession(user => {
+      if (user && marker !== getSessionToken()) {
+        controller.abort();
+        setRevision(value => value + 1);
+      }
+    });
     setStatus('loading');
     void sessionFetch(apiUrl(`/v1/career-applications?offset=${offset}`), { headers: authHeaders(false), cache: 'no-store', signal: controller.signal })
-      .then(response => handleApi<{ applications: Application[]; hasMore: boolean }>(response))
+      .then(response => {
+        if (response.status === 401 && !controller.signal.aborted && marker === getSessionToken()) {
+          window.dispatchEvent(new Event(EMBEDDED_ACCOUNT_UNAUTHORIZED));
+        }
+        return handleApi<{ applications: Application[]; hasMore: boolean }>(response);
+      })
       .then(data => { if (!controller.signal.aborted) { setApplications(data.applications); setHasMore(data.hasMore); setStatus('ready'); } })
       .catch(() => { if (!controller.signal.aborted) setStatus('error'); });
-    return () => controller.abort();
+    return () => { unsubscribe(); controller.abort(); };
   }, [admin, offset, revision]);
   const download = async (id: string, kind: 'resume' | 'photo', filename: string) => {
     setDownloadError(false);

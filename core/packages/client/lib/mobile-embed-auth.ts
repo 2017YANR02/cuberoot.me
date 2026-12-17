@@ -7,6 +7,9 @@ import {
   type MobileEmbedAuthRequestMessage,
 } from '@cuberoot/shared/mobile-embed';
 
+// Document-local signal. Only the initialized bridge knows the trusted parent origin.
+export const EMBEDDED_ACCOUNT_UNAUTHORIZED = 'cuberoot:embedded-account-unauthorized';
+
 export function mobileEmbedSupportsApple(init: MobileEmbedInitMessage | null, managingAccount = false): boolean {
   return init?.authProviders?.includes('apple') === true
     && (!managingAccount || init.accountManagement === true);

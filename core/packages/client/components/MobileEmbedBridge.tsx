@@ -29,7 +29,7 @@ import {
   type MobileEmbedNavigationMessage,
 } from '@cuberoot/shared/mobile-embed';
 import { applySession, clearInstalledFrameSession, getRolePreview, getSessionToken, authActions, getAuthUser, subscribeAuthUser, subscribeExplicitAuthLogout } from '@/lib/auth-store';
-import { blurMobileEmbedAuthEntry, isMobileEmbedAppleLink, mobileEmbedAccountAuthRequest, mobileEmbedSupportsApple } from '@/lib/mobile-embed-auth';
+import { EMBEDDED_ACCOUNT_UNAUTHORIZED, blurMobileEmbedAuthEntry, isMobileEmbedAppleLink, mobileEmbedAccountAuthRequest, mobileEmbedSupportsApple } from '@/lib/mobile-embed-auth';
 import { activateToolsWebSession } from '@/lib/web-session';
 import { exchangeWebSessionTicket } from '@/lib/web-session-handoff';
 import { tr } from '@/i18n/tr';
@@ -466,6 +466,16 @@ export default function MobileEmbedBridge() {
         if (surface === 'account' && previous && !getAuthUser()) postToParent(mobileEmbedAuthClearMessage());
       });
     });
+    // A protected read can return 401 while the cached profile still exists.
+    // Use the host's bounded recovery, never the explicit sign-out message.
+    let recoveryRequested = false;
+    const recoverAccount = () => {
+      if (surface !== 'account' || !parentOrigin || pendingWebTicket || clearingFromHost
+        || recoveryRequested || getRolePreview() || !getAuthUser()) return;
+      recoveryRequested = true;
+      postToParent(mobileEmbedAuthClearMessage());
+    };
+    window.addEventListener(EMBEDDED_ACCOUNT_UNAUTHORIZED, recoverAccount);
     const unsubscribeAuth = subscribeExplicitAuthLogout(() => {
       if (clearingFromHost) return;
       invalidateWebSession();
@@ -511,6 +521,7 @@ export default function MobileEmbedBridge() {
       window.removeEventListener('theme-change', commitAppearance);
       window.removeEventListener('home-background-change', commitAppearance);
       window.removeEventListener('storage', restoreHostAppearance);
+      window.removeEventListener(EMBEDDED_ACCOUNT_UNAUTHORIZED, recoverAccount);
       unsubscribeAuth();
       unsubscribeUser();
     };
