@@ -11,6 +11,7 @@ import { authHeaders, handleApi } from '@/lib/admin-api';
 import { renderDocxPreview } from '@/lib/docx-preview';
 import { sessionFetch } from '@/lib/session-fetch';
 import { useIsAdmin } from '@/lib/auth-store';
+import { careerPositions } from '../../careers/positions';
 import '../admin.css';
 import './careers-admin.css';
 
@@ -123,7 +124,7 @@ export default function CareersManagement() {
         {deleteError && <p role="alert">{t('删除失败，请重试。', 'Could not delete the application. Please try again.')}</p>}
         {!applications.length && <p>{t('暂无申请。', 'No applications yet.')}</p>}
         {applications.map(item => <article key={item.id} className="careers-admin-item" data-site-surface="panel">
-          <h2>{item.applicant_name}</h2><p>{item.position_id === 'engineering' ? t('全栈工程师', 'Full-stack engineer') : item.position_id === 'content-operations' ? t('内容运营与视频剪辑', 'Content operations and video editor') : t('其他岗位', 'Other position')}&ensp;{Object.hasOwn(CAREER_WORK_ARRANGEMENTS, item.city) ? tr(CAREER_WORK_ARRANGEMENTS[item.city as CareerWorkArrangementId]) : item.city}&ensp;<time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString()}</time></p>
+          <h2>{item.applicant_name}</h2><p>{tr(careerPositions.find(position => position.id === item.position_id)?.title ?? { zh: '其他岗位', en: 'Other position' })}&ensp;{item.city === 'remote-internship' ? t('远程实习（历史）', 'Remote internship (legacy)') : Object.hasOwn(CAREER_WORK_ARRANGEMENTS, item.city) ? tr(CAREER_WORK_ARRANGEMENTS[item.city as CareerWorkArrangementId]) : item.city}&ensp;<time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString()}</time></p>
           <dl>
             <dt>{t('手机号码', 'Phone')}</dt><dd>{item.phone}</dd>
             <dt>{t('邮箱', 'Email')}</dt><dd>{item.email}</dd>

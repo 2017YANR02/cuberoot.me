@@ -11,17 +11,17 @@ export type CareerPosition = {
   advantages: CareerText[];
 };
 
-export const careerLocation = { zh: '上海线下 / 线上实习', en: 'Shanghai on-site / Remote internship' };
+export const careerLocation = { zh: '上海到岗 / 全职或实习', en: 'Shanghai on-site / Full-time or internship' };
 export const careerWorkDescription = {
-  zh: '线下办公地点在上海阿里巴巴徐汇滨江园区；同时招募线上实习生，可远程参与全栈开发、内容运营或视频剪辑，不限所在城市。',
-  en: 'Our office is at Alibaba Xuhui Riverside Campus, Shanghai. Remote internships in full-stack development, content operations or video editing are also open to applicants in any city.',
+  zh: '全职和实习均须在上海阿里巴巴徐汇滨江园区现场办公。申请时请选择全职或实习。',
+  en: 'All roles are on-site at Alibaba Xuhui Riverside Campus in Shanghai. Choose full-time employment or an internship when you apply.',
 };
 export const careerPositions: CareerPosition[] = [
   {
     id: 'engineering',
     title: { zh: '全栈工程师', en: 'Full-stack engineer' },
     category: { zh: '技术研发', en: 'Engineering' },
-    summary: { zh: '与团队一起建设魔方根的网站、工具和产品，支持线上实习。', en: 'Build CubeRoot’s website, tools and products with the team. Remote internships are welcome.' },
+    summary: { zh: '为魔友开发计时器、训练工具和比赛数据查询功能，改善网站和移动端体验。实习生从一个具体功能入手，跟进开发、测试和用户反馈。', en: 'Build timers, training tools and competition data features for cubers on the web and mobile. Interns take a feature through development, testing and user feedback.' },
     responsibilities: [
       { zh: '参与产品需求拆解、方案设计与全栈开发，持续改进已有功能。', en: 'Turn product needs into designs and full-stack implementations, and improve existing features.' },
       { zh: '使用 AI 编程工具推进开发，同时审查、测试和维护生成的代码。', en: 'Use AI coding tools to move work forward while reviewing, testing and maintaining the resulting code.' },
@@ -41,22 +41,42 @@ export const careerPositions: CareerPosition[] = [
     id: 'content-operations',
     title: { zh: '内容运营与视频剪辑', en: 'Content operations and video editor' },
     category: { zh: '运营与内容', en: 'Operations and content' },
-    summary: { zh: '持续运营魔方根的各平台内容，把选手素材制作成视频；线上实习可侧重内容运营或视频剪辑方向。', en: 'Grow CubeRoot’s content across platforms and turn footage of cubers into videos. Remote interns can focus on content operations or video editing.' },
+    summary: { zh: '把选手的比赛和训练素材做成魔友看得懂、愿意跟着练的视频，负责从选题到发布后的数据分析。实习生可侧重账号运营或视频剪辑。', en: 'Turn competition and practice footage into videos cubers can learn from. Own each story from the first idea to the review of audience feedback. Interns can focus on channel management or video editing.' },
     responsibilities: [
-      { zh: '整理选手及比赛素材，完成选题、剪辑、字幕、封面和成片交付。', en: 'Organize footage of cubers and competitions, develop ideas, edit videos, and deliver captions and covers.' },
-      { zh: '根据平台特点制作和发布内容，维护小红书、快手、微博、YouTube、TikTok、B 站等账号。', en: 'Adapt and publish content for Xiaohongshu, Kuaishou, Weibo, YouTube, TikTok, Bilibili and other channels.' },
-      { zh: '跟进内容表现与评论反馈，复盘选题并持续改进；配合其他内容和运营工作。', en: 'Review content performance and audience feedback, improve future ideas, and support other content and operations work.' },
-      { zh: '运用 AI 工具和 Vibe Coding，制作或改进内容生产、发布与运营所需的小工具。', en: 'Use AI tools and Vibe Coding to create or improve small tools for content production, publishing and operations.' },
+      { zh: '从比赛成绩、选手复盘和魔友留言中找选题，核实成绩、选手信息和素材使用权限。', en: 'Find stories in competition results, solve breakdowns and community comments. Verify results, competitor details and footage permissions.' },
+      { zh: '独立完成脚本、剪辑、字幕和封面。例如，用慢放和指法标注讲清一次精彩还原，再演示如何用魔方根计时器练习。', en: 'Write scripts, edit footage and create captions and covers. For example, use slow motion to explain the finger tricks in a solve, then show how to practise with the CubeRoot timer.' },
+      { zh: '安排 B 站、小红书、YouTube 等平台的更新，回复评论，结合完播率、收藏和用户提问调整下期内容。', en: 'Schedule posts on Bilibili, Xiaohongshu and YouTube, respond to comments and use completion rates, saves and questions to plan the next video.' },
+      { zh: '用 AI 工具和 Vibe Coding 改进字幕校对、素材整理和发布流程。', en: 'Use AI tools and Vibe Coding to improve caption review, footage management and publishing.' },
     ],
     requirements: [
-      { zh: '女性；希望寻找愿意长期合作的伙伴。', en: 'Women applicants; seeking someone interested in a long-term collaboration.' },
-      { zh: '会 Vibe Coding，能借助 AI 将工作需求转化为可用的小工具，并验证和迭代结果。', en: 'Able to use Vibe Coding and AI to turn work needs into useful small tools, then verify and iterate on them.' },
-      { zh: '具备视频剪辑能力，能独立完成素材整理、剪辑、字幕和封面。', en: 'Able to independently organize footage, edit videos, and create captions and covers.' },
-      { zh: '理解不同内容平台的发布方式，沟通主动、做事细致，尊重选手和素材授权。', en: 'Understand publishing across content platforms, communicate proactively, work carefully and respect participants and footage permissions.' },
+      { zh: '能独立剪辑视频，能用简洁的文案向新手讲清魔方技巧。', en: 'Edit videos independently and explain cubing techniques to beginners in plain language.' },
+      { zh: '能按平台和受众调整节奏与标题，按时更新，尊重选手意愿和素材授权范围。', en: 'Adapt pacing and titles to each audience, meet deadlines and respect competitors’ wishes and usage rights.' },
+      { zh: '会用 Vibe Coding 制作运营小工具，并能检查和改进结果。', en: 'Build small editorial tools with Vibe Coding and verify and improve their output.' },
     ],
     advantages: [
-      { zh: '熟悉魔方或速拧文化，有账号运营或赛事内容制作经验。', en: 'Familiarity with cubing or speedcubing, or experience running accounts or producing event content.' },
-      { zh: '能根据中英文平台受众调整标题、文案和视频形式。', en: 'Ability to adapt titles, copy and video formats for Chinese- and English-speaking audiences.' },
+      { zh: '熟悉速拧文化，有赛事报道、账号运营或中英文视频制作经验。', en: 'Familiarity with speedcubing, competition coverage, channel management or bilingual video production.' },
+      { zh: '能结合一部作品说明自己负责的环节，以及观众反馈如何影响了下一次创作。', en: 'A work sample showing your contribution and how viewer feedback shaped your next piece.' },
+    ],
+  },
+  {
+    id: 'partnerships',
+    title: { zh: '商务拓展与品牌合作', en: 'Business development and brand partnerships' },
+    category: { zh: '商业化', en: 'Commercial partnerships' },
+    summary: { zh: '为魔方根拓展魔方品牌、赛事主办方和俱乐部合作，负责从首次接洽到签约、交付和续约的全过程。实习生从调研品牌、协助提案和执行活动做起。', en: 'Build partnerships with cube brands, competition organizers and clubs, from first contact through negotiation, delivery and renewal. Interns start by researching brands, helping with proposals and supporting events.' },
+    responsibilities: [
+      { zh: '主动联系潜在合作方，了解对方想触达哪些魔友、希望达成什么目标，以及预算和时间安排。', en: 'Reach out to potential partners and clarify their audience, goals, budget and timeline.' },
+      { zh: '围绕新品体验、赛事赞助或线上训练挑战设计方案，向客户演示魔方根的工具，讲清合作权益、报价和衡量方式。', en: 'Pitch product trials, competition sponsorships or online training challenges. Demonstrate CubeRoot tools and explain deliverables, pricing and measures of success.' },
+      { zh: '跟进谈判、合同和回款，与运营和技术团队确认排期、素材授权及验收标准，协调现场执行。', en: 'Manage negotiations, contracts and payments. Coordinate schedules, usage rights, acceptance criteria and on-site delivery with content and engineering teams.' },
+      { zh: '用参与人数、产品试用和后续使用数据向合作方汇报效果，提出下一次合作建议。', en: 'Report participation, product trials and repeat usage to partners and recommend follow-up projects.' },
+    ],
+    requirements: [
+      { zh: '能清晰演示产品，回答客户关于执行细节的问题。全职需能独立准备提案和报价。', en: 'Demonstrate products clearly and answer questions about delivery. Full-time applicants should be able to prepare proposals and quotes independently.' },
+      { zh: '能把口头需求整理成书面约定，跟进关键日期，遇到变更及时协调各方。', en: 'Translate discussions into written commitments, track deadlines and keep everyone informed when plans change.' },
+      { zh: '愿意深入了解魔友的训练和参赛需求，能判断合作内容对用户的实际价值。', en: 'Learn how cubers train and compete and assess what a partnership offers them.' },
+    ],
+    advantages: [
+      { zh: '有品牌合作、赛事招商、社团赞助或线下活动经验，能说明自己如何促成一次合作。', en: 'Experience securing brand deals, event or student club sponsorships, or running in-person events. Tell us how you helped land a partnership.' },
+      { zh: '熟悉魔方器材、速拧社区，或能用英语与海外品牌沟通。', en: 'Knowledge of cubing hardware or the speedcubing community, or the ability to work with international brands in English.' },
     ],
   },
 ];

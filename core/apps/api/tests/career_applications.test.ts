@@ -69,15 +69,15 @@ describe('career applications', () => {
     expect((await careerApplicationRoutes.request('/career-applications', { method: 'POST', body: application() })).status).toBe(409);
     expect(mocks.query.mock.calls.some(([sql]) => sql.includes('INSERT INTO notifications'))).toBe(false);
   });
-  it.each(['engineering', 'content-operations'])('saves remote internship applications for %s', async position => {
+  it.each(['engineering', 'content-operations', 'partnerships'])('saves Shanghai internship applications for %s', async position => {
     mocks.query.mockResolvedValue([{ id }]);
-    const form = application(); form.set('position', position); form.set('city', 'remote-internship');
+    const form = application(); form.set('position', position); form.set('city', 'shanghai-internship');
     form.set('computer', 'macOS · MacBook Air M3 13-inch'); form.set('mobile', 'iOS · iPhone 16');
     form.set('aiTools', 'Claude、Codex\nChatGPT'); form.set('aiSubscriptionCost', '40 美元/月');
     form.set('github', 'https://github.com/example/project'); form.set('website', 'https://example.com');
     const response = await careerApplicationRoutes.request('/career-applications', { method: 'POST', body: form });
     expect(response.status).toBe(201);
-    expect(mocks.query.mock.calls[0][1].slice(2, 4)).toEqual([position, 'remote-internship']);
+    expect(mocks.query.mock.calls[0][1].slice(2, 4)).toEqual([position, 'shanghai-internship']);
     expect(mocks.query.mock.calls[0][1].slice(16)).toEqual(['macOS · MacBook Air M3 13-inch', 'iOS · iPhone 16', 'Claude、Codex\r\nChatGPT', '40 美元/月', 'https://github.com/example/project', 'https://example.com', '2017YANR02', null]);
   });
   it('accepts a self-reported average when the applicant has no WCA ID', async () => {
@@ -110,8 +110,8 @@ describe('career applications', () => {
     expect((await careerApplicationRoutes.request('/career-applications', { method: 'POST', body: form })).status).toBe(400);
     expect(mocks.query).not.toHaveBeenCalled();
   });
-  it('rejects unsupported work arrangements before saving', async () => {
-    const form = application(); form.set('city', 'invalid');
+  it.each(['invalid', 'remote-internship'])('rejects %s before saving', async city => {
+    const form = application(); form.set('city', city);
     expect((await careerApplicationRoutes.request('/career-applications', { method: 'POST', body: form })).status).toBe(400);
     expect(mocks.query).not.toHaveBeenCalled();
   });
