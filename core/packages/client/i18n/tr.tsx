@@ -38,6 +38,14 @@ export function tr<T>(m: { en: T; zh: T }, lang?: Lang): T {
   return m[lang === 'zh' || lang === 'en' ? lang : normalizeLang(i18n.language)];
 }
 
+// Pin all translations in a render to its provider. Another request can
+// change the legacy singleton while React streams a suspended subtree.
+const bindLang = (lang: Lang) => <T,>(message: Record<Lang, T>) => tr(message, lang);
+const byLang = { zh: bindLang('zh'), en: bindLang('en') };
+export function trFor(lang: Lang) {
+  return byLang[lang];
+}
+
 // Hook form: subscribes to language changes (re-renders on toggle) and returns
 // the current normalized locale. Use when a component needs the lang value.
 export function useLang(): Lang {

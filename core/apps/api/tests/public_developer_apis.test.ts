@@ -1,5 +1,6 @@
+import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiCors } from '../src/api_cors.js';
 import { publicToolsRoutes } from '../src/routes/public_tools.js';
 import { publicDataRoutes } from '../src/routes/public_data.js';
@@ -134,6 +135,16 @@ describe('public developer tool APIs', () => {
 });
 
 describe('public developer data APIs', () => {
+  // CI hydrates stats before testing. Exercise the same local snapshots even
+  // when the public site is reachable, including the upcoming directory fallback.
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Offline data API test')));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
   it('queries Unofficial World Records (UWR) with filters', async () => {
     const res = await app.request('/v1/wca/world-bests?tab=standard&event=3x3x3-stackmat&format=single', {
       headers: { origin: EXTERNAL },
@@ -146,6 +157,9 @@ describe('public developer data APIs', () => {
   });
 
   it('searches bilingual WCA Regulation clauses by clause ID and keyword', async () => {
+    vi.stubEnv('WCA_REGULATIONS_FILE', fileURLToPath(new URL(
+      '../../../packages/client/public/regulation/wca-regulations-bilingual.md', import.meta.url,
+    )));
     const byId = await app.request('/v1/wca/regulations?clause=1c', {
       headers: { origin: EXTERNAL },
     });
@@ -162,6 +176,7 @@ describe('public developer data APIs', () => {
     const textData = await byText.json() as { clauses: unknown[] };
     expect(textData.clauses.length).toBeGreaterThan(0);
     expect(textData.clauses.length).toBeLessThanOrEqual(5);
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('paginates upcoming WCA competitions with country filtering and localized names', async () => {

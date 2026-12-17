@@ -41,10 +41,10 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     },
   },
   'cube-history': {
-    title: { zh: '三阶魔方发展史与型号图鉴', en: '3×3 Cube History and Model Archive' },
+    title: { zh: '魔方发展史与型号图鉴', en: 'Speedcubing History and Puzzle Archive' },
     description: {
-      zh: '以中国品牌为主的三阶魔方图鉴。查阅型号、版本差异、发布日期、首发价与当前参考价、性能参数及评价。',
-      en: 'Browse 3×3 cube models, variants, release dates, launch and current prices, specifications and reviews, with a focus on Chinese brands.',
+      zh: '查阅 WCA 各项目的发明、比赛和器材演变，比较各品牌旗舰、原厂版本、规格与价格，并在模拟器中体验。',
+      en: 'Trace the origins, competitions and hardware of every WCA event. Compare flagship puzzles, factory versions, specs and prices, then try them in the simulator.',
     },
   },
   'wca/wc-2027': { title: WC_2027_ANNOUNCEMENT.title, description: WC_2027_ANNOUNCEMENT.summary },
@@ -446,8 +446,8 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
   'dev/schema': { title: { zh: '数据库 Schema', en: 'Database schema' } },
   'dev/solvers': { title: { zh: '求解器', en: 'Solvers' } },
   'dev/solvers/xcross-ranking': {
-    title: { zh: 'XC / XXC 结构排序实验', en: 'XC / XXC Structural Ranking Experiment' },
-    description: { zh: '比较原排序与实验排序，逐步查看解法、结构代价和候选搜索方法。包含可输入打乱的现场对照及算法局限。', en: 'Compare baseline and experimental rankings with solution playback, structural costs and bounded candidate search. Includes live scramble comparison and explicit limitations.' },
+    title: { zh: '十字课堂：十字、XCross 与 XXCross', en: 'Cross Lab: Cross, XCross and XXCross' },
+    description: { zh: '在三阶魔方上找棱、拼柱块、练钥匙孔。按提示预测下一步，自己拧一遍，也能输入任意打乱，比较容易观察的走法和最短解。', en: 'Learn to plan a cross, build blocks and use keyholes on an interactive 3×3. Predict the next move, try your own solve or compare a guided route with the shortest solution for your scramble.' },
   },
   'dev/solvers/compare': {
     title: { zh: '三阶最优求解器 Benchmark', en: 'Optimal 3×3 Solver Benchmark' },
@@ -719,6 +719,13 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     },
   },
   'pairing_trainer': { title: { zh: '配对训练', en: 'Pairing Trainer' } },
+  'speed-training': {
+    title: { zh: '魔方提速课', en: 'Speedcubing Class' },
+    description: {
+      zh: '用会转的魔方练十字、半槽、F2L 和基础 OLL。先猜再拧，逐步复盘 2.93 秒解法，老师可布置练习、检查错题。',
+      en: 'Plan a cross, save a slot, practise F2L and recognise OLL on an interactive cube. Explore a 2.93-second solve and review practice with a teacher.',
+    },
+  },
   'predict': {
     title: { zh: '预判训练', en: 'Lookahead Challenge' },
     description: {

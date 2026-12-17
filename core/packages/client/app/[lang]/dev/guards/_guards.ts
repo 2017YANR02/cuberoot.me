@@ -459,8 +459,8 @@ export const CI_GUARDS_API: CiGuard[] = [
   {
     id: 'meet-prejoin-join-button',
     test: 'meet-prejoin-join-button.test.ts',
-    zh: { title: '进会议的按钮不能被自家 CSS 藏掉', desc: '/meet 入会前那一屏用的是 @livekit/components-react 的 PreJoin,而它把「进入会议」这个 submit 按钮和用户名输入框放在**同一个 <form> 里**。meet.css 想藏掉输入框(名字取自账号,改了不算数),写成了藏这个 form —— 于是按钮跟着一起没了。后果不是难看:join() 全站只有 PreJoin 的 onSubmit 一个调用方,按钮没了等于任何人在任何设备上都进不了会议,而 typecheck / eslint / vitest / knip 全绿,功能照常「部署成功」,只有真去点一次才发现。守卫从库的产物里认出按钮的父容器类名,再扫 meet.css 里所有 display:none 的选择器,落在祖先链任何一环上就红;库升级换了结构也会一起红。' },
-    en: { title: 'Our CSS must not hide the button that enters a meeting', desc: '/meet’s pre-join screen is @livekit/components-react’s PreJoin, which puts the “Join” submit button and the username input inside the *same* <form>. meet.css meant to hide the input (the display name comes from the account, so editing it changes nothing) but targeted that form instead — taking the button with it. The consequence is not cosmetic: join() has exactly one caller, PreJoin’s onSubmit, so with no button nobody can enter a meeting on any device, while typecheck, eslint, vitest and knip all stay green and the feature still “deploys fine”. Only clicking it once reveals anything. The guard reads the button’s parent container class out of the library’s shipped bundle, then scans every display:none selector in meet.css and fails if one lands on any link of that ancestor chain — so a library restructure trips it too.' },
+    zh: { title: '入会按钮可用，会前设备由用户开启', desc: '渲染会议准备页，检查所有屏宽下的隐藏样式都不会命中入会按钮或其祖先。默认可旁听，拒绝摄像头权限时保留麦克风，取消后才授权的设备也必须立即关闭。' },
+    en: { title: 'Join stays available and preview devices are opt-in', desc: 'Render the meeting preview and check all responsive hiding rules against the join button and its ancestors. Verify listen-only entry, microphone use after camera denial, and immediate release of late grants after cancellation.' },
   },
   {
     id: 'meet-production-guards',

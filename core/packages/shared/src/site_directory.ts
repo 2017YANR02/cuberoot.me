@@ -1,6 +1,8 @@
 export type SiteDirectoryPlacement = 'primary' | 'wca' | 'section' | 'footer';
 export type SiteDirectoryTier = 'medium' | 'standard' | 'utility';
 
+export const MIRROR_CROSS_HREF = '/predict?puzzle=mirror';
+
 export const HOME_MEMBER_SECTION_IDS = { enterprise: 'enterprise-members', individual: 'individual-members' } as const;
 // Internal pages managed from /admin rather than the public homepage directory.
 export const ADMIN_INTERNAL_ROUTES = ['/bp', '/partnership', '/courses'] as const;
@@ -35,6 +37,7 @@ export const SITE_DIRECTORY_TEXTS = {
   onlineCompetitions: { en: 'Online competitions', zh: '线上比赛' },
   timer: { en: 'Timer', zh: '计时' },
   predict: { en: 'Lookahead Drill', zh: '预判训练' },
+  mirrorCross: { en: 'Mirror Cube Practice', zh: '镜面训练' },
   colorTest: { en: 'Colour Tests', zh: '颜色测试' },
   draw: {en:'Lucky Draw',zh:'抽奖'},
   frameCount: { en: 'Video Tools', zh: '视频工具' },
@@ -60,7 +63,7 @@ export const SITE_DIRECTORY_TEXTS = {
   partnership: { en: 'Business plan', zh: '商业计划书' },
   algdb: { en: 'Algorithms', zh: '公式' },
   wiki: { en: 'Cubing Wiki', zh: '魔方百科' },
-  cubeHistory: { en: '3×3 Cube History', zh: '三阶魔方发展史' },
+  cubeHistory: { en: 'Speedcubing History', zh: '魔方发展史' },
   notation: { en: 'Notation', zh: '记号' },
   quiz: { en: 'Quiz', zh: '问答' },
   sitesDirectory: { en: 'Web Directory', zh: '网站导航' },
@@ -196,6 +199,7 @@ export const SITE_DIRECTORY_GROUPS = [
       { id: 'time-attack', href: '/timer?training=%2Falg%2Ftime-attack', internal: true, tier: 'standard', nameKey: 'timeAttack' },
       { id: 'bld-training', href: '/alg/3bld', internal: true, tier: 'standard', nameKey: 'bldTraining' },
       { id: 'memo', href: '/memo/colpi', internal: true, tier: 'standard', nameKey: 'memo' },
+      { id: 'mirror-cross', href: MIRROR_CROSS_HREF, internal: true, tier: 'standard', nameKey: 'mirrorCross' },
       { id: 'roux-training', href: '/timer?training=%2Falg%2Froux', internal: true, tier: 'standard', nameKey: 'rouxTraining' },
       { id: 'color-test', href: '/color-test', internal: true, tier: 'standard', nameKey: 'colorTest', secondary: true },
       { id: 'blddb', href: '/blddb', internal: true, tier: 'standard', nameKey: 'blddb', secondary: true },

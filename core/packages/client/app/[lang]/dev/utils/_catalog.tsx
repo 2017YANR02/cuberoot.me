@@ -616,12 +616,21 @@ export const CATALOG: UtilEntry[] = [
   // ── i18n ──────────────────────────────────
   {
     name: 'tr',
-    sig: "tr(m: { en: string; zh: string }): string",
+    sig: "tr(m: { en: string; zh: string }, lang?: Lang): string",
     imp: "import { tr } from '@/i18n/tr';",
-    usage: "tr({ zh: '复原', en: 'Solve' })",
+    usage: "tr({ zh: '复原', en: 'Solve' }, lang)",
     category: 'i18n',
     zh: '取当前语言的纯字符串文案(props / aria-label / 计算值)。别写 isZh 三元。',
     en: 'Resolve bilingual text to a plain string (props, aria-label). No isZh ternaries.',
+  },
+  {
+    name: 'trFor',
+    sig: "trFor(lang: Lang): <T>(message: Record<Lang, T>) => T",
+    imp: "import { trFor, useLang } from '@/i18n/tr';",
+    usage: "const tr = trFor(useLang()); tr({ zh: '复原', en: 'Solve' })",
+    category: 'i18n',
+    zh: '服务端渲染时用 trFor(useLang()) 或传入 lang，避免并发请求串用语言。',
+    en: 'Use trFor(useLang()) or pass lang explicitly to isolate concurrent server renders.',
   },
   {
     name: 'T',

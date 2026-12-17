@@ -396,6 +396,7 @@ const guideTopics:Array<[RegExp,string]>=[
   [/卡脑壳|karnaukh/i,'/alg/sq1/karnaukh-notation'],
   [/PLL.{0,6}(?:简化图|识别页)|指南.{0,30}(?:相邻双面|PLL)/i,'/recognize/pll/guide'],
   [/浮动训练|(?:盲拧|三盲).{0,12}精准生成/,'/alg/3bld/readme'],
+  [/(?:商业化|商务拓展|品牌合作).{0,10}(?:岗|实习|招聘)/,'/careers/partnerships'],
   [/内容运营.{0,10}(?:岗|实习|招聘)/,'/careers/content-operations'],
   [/直播卖课|魔方老师.{0,8}开播/,'/teachers/live-guide'],
   [/结构排序|实验页.{0,22}(?:XC|XXC)/i,'/dev/solvers/xcross-ranking'],
@@ -474,7 +475,7 @@ const guideTopics:Array<[RegExp,string]>=[
   [/魔方拼字|自动字形/,'/lettering'],
   [/宿敌|假设模式.{0,15}世界排名/,'/nemesizer-about'],
   [/Stroop|色词干扰|颜色练习|颜色位置关系/i,'/color-test'],
-  [/线上实习|招聘|实习生|线下办公/,'/careers'],
+  [/实习|招聘|线下办公/,'/careers'],
   [/FTO.{0,12}(?:记号|组合动作)|(?:Uo|Rt).{0,14}转整个|FTO.{0,20}(?:U2|Ft2|Bl、Br)/i,'/alg/fto/notation'],
   [/盲拧训练.{0,18}(?:编组|训练列表|分类)|(?:编组训练|翻角和翻棱)/,'/alg/3bld'],
   [/赛前(?:模拟|训练)/,'/comp-sim'],
@@ -605,7 +606,7 @@ export function guideForQuestion(question:string,pages:KnowledgeIndex['pages']):
   // A role-specific guide takes precedence over the general vacancies page.
   if(destinations.has('/alg/3bld/timer') && /暂无打乱/.test(q))destinations.delete('/alg/3bld/readme');
   if(destinations.has('/color-test') && /颜色位置关系/.test(q))destinations.delete('/color-test/relations');
-  if(destinations.has('/careers/content-operations'))destinations.delete('/careers');
+  if(destinations.has('/careers/content-operations') || destinations.has('/careers/partnerships'))destinations.delete('/careers');
   if(destinations.has('/dev/algorithms/webcodecs'))destinations.delete('/frame-count-about');
   // Published badge names are section headings. Statistics methodology
   // titles use the displayed table name before the colon. Neither is inferred
