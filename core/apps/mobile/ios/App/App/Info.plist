@@ -9,7 +9,11 @@
   <key>NSPhotoLibraryAddUsageDescription</key>
   <string>Save videos you record in CubeRoot to Photos.</string>
   <key>NSCameraUsageDescription</key>
-  <string>CubeRoot uses your camera to record solves for video review and when you enable video in an online battle.</string>
+  <string>Record solves, enable video in online battles, or scan a trackpad pairing code.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Find your Mac and use this iPhone or iPad as its trackpad and keyboard after pairing.</string>
+  <key>NSBonjourServices</key>
+  <array><string>_cuberoot-pad._tcp</string></array>
   <key>NSMicrophoneUsageDescription</key>
   <string>CubeRoot uses your microphone for online battle audio and to read Stackmat timer signals.</string>
   <key>CubeRootAPNSEnvironment</key>

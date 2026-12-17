@@ -1,3 +1,4 @@
+import { desktopSecureStorage } from './secure-storage';
 import { printDesktopDocument } from './native-print';
 import { openDesktopExternal } from './native-external';
 import { createStackmatMicSource } from '@cuberoot/timer-ui/external';
@@ -28,12 +29,6 @@ import { TauriBleTransport } from './tauri-ble-transport';
 import { withDesktopDistribution } from './distribution';
 import { withDesktopInboxPush } from './inbox-push';
 import { withMacAppleMembership } from './apple-membership';
-
-const desktopSecureStorage = {
-  getItem: (key: string) => invoke<string | null>('secure_get', { key }),
-  setItem: (key: string, value: string) => invoke<void>('secure_set', { key, value }),
-  removeItem: (key: string) => invoke<void>('secure_remove', { key }),
-};
 
 const desktopAuth = new InstalledAuthClient({
   storage: desktopSecureStorage,

@@ -1,9 +1,13 @@
 mod inbox_push;
 mod navigation_menu;
+
+#[cfg(all(target_os = "macos", not(feature = "mac-app-store")))]
+extern "C" {
+    fn cuberoot_trackpad_available() -> bool;
+    fn cuberoot_trackpad_action(action: i32);
+}
 mod screen_awake;
-use keyring::Entry;
-#[cfg(not(target_os = "windows"))]
-use keyring::Error as KeyringError;
+mod secure_storage;
 #[cfg(target_os = "windows")]
 mod windows_credentials;
 use tauri::{Emitter, Manager};
@@ -105,44 +109,6 @@ async fn open_web_link(window: tauri::WebviewWindow, href: String) -> Result<(),
     }
 }
 
-fn entry(key: &str) -> Result<Entry, String> {
-    if !matches!(key, "session" | "pending_auth" | "net_battle_session" | "record_push_device") {
-        return Err("unsupported secure-storage key".into());
-    }
-    Entry::new(SERVICE, key).map_err(|error| error.to_string())
-}
-
-#[tauri::command]
-fn secure_get(key: String) -> Result<Option<String>, String> {
-    #[cfg(target_os = "windows")]
-    return windows_credentials::read(&key);
-    #[cfg(not(target_os = "windows"))]
-    match entry(&key)?.get_password() {
-        Ok(value) => Ok(Some(value)),
-        Err(KeyringError::NoEntry) => Ok(None),
-        Err(error) => Err(error.to_string()),
-    }
-}
-
-#[tauri::command]
-fn secure_set(key: String, value: String) -> Result<(), String> {
-    #[cfg(target_os = "windows")]
-    return windows_credentials::write(&key, &value);
-    #[cfg(not(target_os = "windows"))]
-    entry(&key)?.set_password(&value).map_err(|error| error.to_string())
-}
-
-#[tauri::command]
-fn secure_remove(key: String) -> Result<(), String> {
-    #[cfg(target_os = "windows")]
-    return windows_credentials::remove(&key);
-    #[cfg(not(target_os = "windows"))]
-    match entry(&key)?.delete_credential() {
-        Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
-        Err(error) => Err(error.to_string()),
-    }
-}
-
 pub fn run() {
     #[cfg(target_os = "macos")]
     inbox_push::install_taps();
@@ -175,6 +141,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|_app| {
             browser_ble_bridge::start();
+            #[cfg(all(target_os = "macos", not(feature = "mac-app-store")))]
+            unsafe { cuberoot_trackpad_action(0) }
             #[cfg(target_os = "macos")]
             inbox_push::attach(_app.handle());
             #[cfg(all(target_os = "macos", feature = "mac-app-store"))]
@@ -207,17 +175,25 @@ pub fn run() {
             Ok(())
         })
         .on_menu_event(|app, event| {
+            #[cfg(all(target_os = "macos", not(feature = "mac-app-store")))]
+            if event.id().as_ref() == "trackpad" {
+                unsafe { cuberoot_trackpad_action(1) }
+            }
             if let Some(command) = event.id().as_ref().strip_prefix("nav-") {
                 let _ = app.emit_to("main", "desktop-navigation", command);
             }
         })
-        .on_window_event(|_, event| {
+        .on_window_event(|_window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 let _ = screen_awake::apply(false);
                 browser_ble_bridge::shutdown();
+                #[cfg(all(target_os = "macos", not(feature = "mac-app-store")))]
+                if _window.label() == "main" {
+                    unsafe { cuberoot_trackpad_action(-1) }
+                }
             }
         })
-        .invoke_handler(tauri::generate_handler![inbox_push::desktop_push, inbox_push::pending_push_open, copy_text, navigation_menu::configure_navigation_menu, primary_navigation::render_primary_navigation, desktop_distribution, open_auth_session, open_web_link, screen_awake::set_keep_awake, native_print::print_document, file_export::export_file, secure_get, secure_set, secure_remove, ble_transport::ble_initialize, ble_transport::ble_start_scan, ble_transport::ble_stop_scan, ble_transport::ble_connect, ble_transport::ble_disconnect, ble_transport::ble_services, ble_transport::ble_mtu, ble_transport::ble_read, ble_transport::ble_write, ble_transport::ble_subscribe, ble_transport::ble_unsubscribe, ble_address::ble_device_mac, browser_ble_bridge::ble_bridge_status, browser_ble_bridge::ble_bridge_trust_safari_cert, browser_ble_bridge::ble_bridge_revoke_safari_cert, apple_membership::apple_store, apple_membership::apple_membership, apple_membership::apple_membership_mode])
+        .invoke_handler(tauri::generate_handler![inbox_push::desktop_push, inbox_push::pending_push_open, copy_text, navigation_menu::configure_navigation_menu, primary_navigation::render_primary_navigation, desktop_distribution, open_auth_session, open_web_link, screen_awake::set_keep_awake, native_print::print_document, file_export::export_file, secure_storage::secure_get, secure_storage::secure_set, secure_storage::secure_remove, ble_transport::ble_initialize, ble_transport::ble_start_scan, ble_transport::ble_stop_scan, ble_transport::ble_connect, ble_transport::ble_disconnect, ble_transport::ble_services, ble_transport::ble_mtu, ble_transport::ble_read, ble_transport::ble_write, ble_transport::ble_subscribe, ble_transport::ble_unsubscribe, ble_address::ble_device_mac, browser_ble_bridge::ble_bridge_status, browser_ble_bridge::ble_bridge_trust_safari_cert, browser_ble_bridge::ble_bridge_revoke_safari_cert, apple_membership::apple_store, apple_membership::apple_membership, apple_membership::apple_membership_mode])
         .run(context)
         .expect("error while running CubeRoot");
 }

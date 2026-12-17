@@ -8,6 +8,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         PhoneWatchTimer.shared.start()
+        let shortcuts = TrackpadPresenter.shortcuts
+        application.shortcutItems = (application.shortcutItems ?? []).filter { item in
+            !shortcuts.contains { $0.type == item.type }
+        } + shortcuts
         return true
     }
 

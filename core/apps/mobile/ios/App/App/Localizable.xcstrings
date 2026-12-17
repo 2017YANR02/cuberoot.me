@@ -100,6 +100,516 @@
           }
         }
       }
+    },
+    "Trackpad": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "触控板"
+          }
+        }
+      }
+    },
+    "Check Local Network access for CubeRoot in Settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在系统设置中允许魔方根访问本地网络。"
+          }
+        }
+      }
+    },
+    "Scan the trackpad pairing code on your Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请扫描 Mac 上的触控板配对码。"
+          }
+        }
+      }
+    },
+    "Pairing expired. Try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对已过期，请重试。"
+          }
+        }
+      }
+    },
+    "Disconnected. Pair again to continue.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已断开，请重新配对。"
+          }
+        }
+      }
+    },
+    "Couldn’t connect. Check Wi-Fi and reopen pairing on the Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接失败。请检查 Wi-Fi，在 Mac 上重新打开配对。"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        }
+      }
+    },
+    "Select computer": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择电脑"
+          }
+        }
+      }
+    },
+    "Disconnect": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "断开连接"
+          }
+        }
+      }
+    },
+    "Trackpad settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "触控板设置"
+          }
+        }
+      }
+    },
+    "Match this code on the Mac, then choose Allow.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Mac 上核对配对码，确认相同后点「允许连接」。"
+          }
+        }
+      }
+    },
+    "Camera unavailable. Choose a nearby Mac instead.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机不可用，请选择附近的 Mac。"
+          }
+        }
+      }
+    },
+    "Scan code": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫码连接"
+          }
+        }
+      }
+    },
+    "Pointer speed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指针速度"
+          }
+        }
+      }
+    },
+    "Natural scrolling": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自然滚动"
+          }
+        }
+      }
+    },
+    "Tap to click, tap twice to double-click": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单指轻点，连点两次可双击"
+          }
+        }
+      }
+    },
+    "Hold, then slide to drag": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单指长按后滑动可拖拽"
+          }
+        }
+      }
+    },
+    "Slide two fingers to scroll": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双指滑动可滚动"
+          }
+        }
+      }
+    },
+    "Tap with two fingers to right-click": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双指轻点可右击"
+          }
+        }
+      }
+    },
+    "Gestures": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手势"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成"
+          }
+        }
+      }
+    },
+    "Connect to a Mac": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接 Mac"
+          }
+        }
+      }
+    },
+    "Connect to the same Wi-Fi. In CubeRoot for Mac from our website, choose View → Trackpad. Select your Mac below.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接同一 Wi-Fi，在官网下载的 Mac 版魔方根中打开「显示 → 触控板」，再从下方选择电脑。"
+          }
+        }
+      }
+    },
+    "Try again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试"
+          }
+        }
+      }
+    },
+    "Allow the receiving app in Accessibility on your Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 Mac 的「辅助功能」中允许接收端控制电脑。"
+          }
+        }
+      }
+    },
+    "Choose a computer above.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在上方选择要控制的电脑。"
+          }
+        }
+      }
+    },
+    "Left click": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左键"
+          }
+        }
+      }
+    },
+    "Right click": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右键"
+          }
+        }
+      }
+    },
+    "USB connection failed. Unlock this device and reconnect the cable.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USB 连接失败。请解锁设备并重新连接数据线。"
+          }
+        }
+      }
+    },
+    "Scan the new code shown on the Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对码已失效，请扫描 Mac 上的新码。"
+          }
+        }
+      }
+    },
+    "Voice input": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音输入"
+          }
+        }
+      }
+    },
+    "Insert text": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入"
+          }
+        }
+      }
+    },
+    "Use the voice key on WeType. Hold the globe key to switch keyboards.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用微信输入法的语音键说话。长按地球键可切换输入法。"
+          }
+        }
+      }
+    },
+    "The connection changed. Reopen voice input to confirm the computer.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接已变化。请重新打开语音输入，确认目标电脑。"
+          }
+        }
+      }
+    },
+    "Input not confirmed. Check the computer before trying again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未确认输入结果，请先查看电脑，避免重复输入。"
+          }
+        }
+      }
+    },
+    "Text too long. Insert a shorter passage.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容过长，请分段输入。"
+          }
+        }
+      }
+    },
+    "Forget Mac": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忘记这台 Mac"
+          }
+        }
+      }
+    },
+    "Pair again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新配对"
+          }
+        }
+      }
+    },
+    "Couldn’t remove this pairing. Unlock this device and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能移除配对，请解锁设备后重试。"
+          }
+        }
+      }
+    },
+    "Mac unavailable. Your pairing is saved.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时连不上 Mac，配对已保留。"
+          }
+        }
+      }
+    },
+    "Show keyboard": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示键盘"
+          }
+        }
+      }
+    },
+    "Hide keyboard": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起键盘"
+          }
+        }
+      }
+    },
+    "Keyboard and voice input": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "键盘和语音输入"
+          }
+        }
+      }
+    },
+    "Type or use WeType voice input": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入文字或用微信输入法说话"
+          }
+        }
+      }
+    },
+    "The connection changed. Reopen the keyboard to confirm the computer.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑已切换，请重新打开键盘确认。"
+          }
+        }
+      }
+    },
+    "Copied to the computer. Paste when ready.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制到电脑，可手动粘贴"
+          }
+        }
+      }
+    },
+    "Copied and pasted on the computer": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制并粘贴到电脑"
+          }
+        }
+      }
+    },
+    "Type or dictate to copy and paste automatically": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打字或语音输入，自动复制并粘贴到电脑"
+          }
+        }
+      }
+    },
+    "Dismiss": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忽略"
+          }
+        }
+      }
+    },
+    "Remote keyboard": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远程键盘"
+          }
+        }
+      }
+    },
+    "Clear local transcript": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除本机已输入的文字"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

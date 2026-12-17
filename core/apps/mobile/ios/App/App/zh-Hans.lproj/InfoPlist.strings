@@ -1,3 +1,5 @@
 "CFBundleDisplayName" = "魔方根";
 "CFBundleName" = "魔方根";
 "NSPhotoLibraryAddUsageDescription" = "将你在魔方根拍摄的视频自动保存到系统相册。";
+"NSLocalNetworkUsageDescription" = "查找附近的 Mac，配对后将 iPhone 或 iPad 用作触控板和键盘。";
+"NSCameraUsageDescription" = "用于录制复盘视频、线上对战视频或扫描触控板配对码。";

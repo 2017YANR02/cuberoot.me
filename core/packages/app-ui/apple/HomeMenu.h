@@ -8,6 +8,7 @@ typedef NSColor CRColor;
 #import <UIKit/UIKit.h>
 typedef UIImage CRImage;
 typedef UIColor CRColor;
+UIAction *CRHomeMenuAction(WKWebView *view);
 #endif
 
 static inline CRColor *CRHomeTint(NSArray *rgb) {

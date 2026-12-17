@@ -8,6 +8,12 @@
 
 Windows 商店采用 MSIX，入口为 `pnpm --filter @cuberoot/desktop store:check` / `build:store`；需要 Partner Center 真实包身份。配置、独立 Windows CI、未签名产物及会员支付边界见[上架基础](../../../docs/compliance/windows-store-submission.md)。官网 EXE 继续使用原发布流程。
 
+## iPhone 和 iPad 触控板
+
+官网下载的 Mac 版在 macOS 12 及以上提供「显示 → 触控板」。首次使用时允许「辅助功能」和局域网访问。在同一局域网内，打开魔方根的「工具 → 触控板」，选择电脑并核对两端配对码，或扫描 Mac 窗口中的限时二维码。用户可以在菜单栏或同一窗口暂停连接或忘记设备。Mac 最多记住八台设备，同一时间只允许一台控制。已配对的设备只在 Mac 端运行、未暂停且已解锁时恢复输入。
+
+此版本只控制本机。原生接收器和工作台共用配对、重连与文字协议，网页无法发起配对或模拟输入。Mac App Store 的沙盒目标不编译接收器，也不显示该菜单。手机和平板使用同一个 iOS App 目标。确认输入的文字保留在移动端，新输入的内容复制到电脑剪贴板。仅当当前窗口含有获得焦点、可编辑且非密码的输入框时自动请求粘贴。
+
 ## Mac App Store
 
 Mac App Store 与 iOS 使用同一 App Store Connect 记录。商店构建走 `pnpm --filter @cuberoot/desktop build:mac-app-store`，使用 `me.cuberoot.app` 和 App Sandbox。本机需安装两个 macOS Rust 目标，`aarch64-apple-darwin` 和 `x86_64-apple-darwin`。官网桌面构建继续使用 `me.cuberoot.desktop`。商店首版沿用 iOS 已有的 AI 与在线内容限制，会员页使用 Apple 渠道视图。

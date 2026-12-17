@@ -6,33 +6,56 @@ fn xcrun(args: &[&str]) -> String {
     String::from_utf8(result.stdout).expect("xcrun output").trim().to_owned()
 }
 
-fn build_apple_membership() {
+fn build_mac_swift(name: &str, module: &str, files: &[&str], flags: &[&str]) {
     let swiftc = PathBuf::from(xcrun(&["--find", "swiftc"]));
     let sdk = xcrun(&["--sdk", "macosx", "--show-sdk-path"]);
     let arch = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
         Ok("aarch64") => "arm64",
         Ok("x86_64") => "x86_64",
-        _ => panic!("Unsupported Mac StoreKit architecture"),
+        _ => panic!("Unsupported macOS architecture"),
     };
     let minimum = env::var("MACOSX_DEPLOYMENT_TARGET").unwrap_or_else(|_| "10.13".into());
-    let object = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("apple_membership.o");
+    let object = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join(format!("{name}.o"));
     let status = Command::new(&swiftc)
         .args(["-sdk", &sdk, "-target", &format!("{arch}-apple-macos{minimum}"),
-            "-parse-as-library", "-emit-object", "-O", "-module-name", "CubeRootAppleMembership",
-            "src/apple_membership.swift", "-o"])
+            "-parse-as-library", "-emit-object", "-O", "-whole-module-optimization",
+            "-module-name", module])
+        .args(flags)
+        .args(files)
+        .arg("-o")
         .arg(&object)
         .status().expect("Swift compiler is required");
-    assert!(status.success(), "StoreKit Swift bridge did not compile");
+    assert!(status.success(), "{name} Swift bridge did not compile");
 
-    cc::Build::new().object(object).compile("cuberoot_apple_membership");
+    cc::Build::new().object(object).compile(&format!("cuberoot_{name}"));
     let swift_runtime = swiftc.parent().unwrap().join("../lib/swift/macosx");
     println!("cargo:rustc-link-search=native={}", swift_runtime.display());
-    println!("cargo:rustc-link-lib=framework=StoreKit");
     println!("cargo:rustc-link-lib=framework=Security");
     println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
     println!("cargo:rustc-link-arg=-Wl,-weak-lswiftCore,-weak-lswiftFoundation");
     println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
-    println!("cargo:rerun-if-changed=src/apple_membership.swift");
+    for file in files {
+        println!("cargo:rerun-if-changed={file}");
+    }
+}
+
+fn build_trackpad() {
+    // Only include the paired local receiver. The Dev multi-host router and
+    // its USB launcher never ship with the consumer desktop build.
+    build_mac_swift("trackpad", "CubeRootTrackpad", &[
+        "src/trackpad_receiver.swift",
+        "../../../scripts/workspace-routing/TrackpadChannel.swift",
+        "../../../scripts/workspace-routing/TrackpadPairing.swift",
+        "../../../scripts/workspace-routing/TrackpadResumer.swift",
+        "../../../scripts/workspace-routing/TrackpadHost.swift",
+        "../../../scripts/workspace-routing/RouteText.swift",
+    ], &["-D", "CUBEROOT_RECEIVER"]);
+    println!("cargo:rustc-link-lib=framework=Carbon");
+    println!("cargo:rustc-link-lib=framework=CoreImage");
+    println!("cargo:rustc-link-lib=framework=ApplicationServices");
+    for framework in ["CryptoKit", "SwiftUI", "Combine", "Network"] {
+        println!("cargo:rustc-link-arg=-Wl,-weak_framework,{framework}");
+    }
 }
 
 // Generate matching Windows and App SDK projections. MSIX declares the
@@ -101,7 +124,10 @@ fn main() {
         println!("cargo:rerun-if-changed=src/tools_search.m");
         println!("cargo:rerun-if-changed=src/ble_address.m");
         if env::var_os("CARGO_FEATURE_MAC_APP_STORE").is_some() {
-            build_apple_membership();
+            build_mac_swift("apple_membership", "CubeRootAppleMembership", &["src/apple_membership.swift"], &[]);
+            println!("cargo:rustc-link-lib=framework=StoreKit");
+        } else {
+            build_trackpad();
         }
     }
     tauri_build::build()

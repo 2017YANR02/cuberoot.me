@@ -64,6 +64,12 @@ fn install(app: &AppHandle, chinese: bool) -> tauri::Result<()> {
         )?;
         view.append(&item)?;
     }
+    #[cfg(all(target_os = "macos", not(feature = "mac-app-store")))]
+    if unsafe { crate::cuberoot_trackpad_available() } {
+        view.append(&PredefinedMenuItem::separator(app)?)?;
+        let title = if chinese { "触控板…" } else { "Trackpad…" };
+        view.append(&MenuItem::with_id(app, "trackpad", title, true, None::<&str>)?)?;
+    }
     app.set_menu(menu)?;
     // Windows retains the command accelerators while the menu bar is hidden.
     #[cfg(target_os = "windows")]

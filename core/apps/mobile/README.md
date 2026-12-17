@@ -134,13 +134,15 @@ On macOS, run `ios:doctor` first, use `ios:build` for a repeatable unsigned Simu
 
 ### iPad layout checks and App Store screenshots
 
+For web and app device tests, follow the [device selection and launch rules](../../../AGENTS.md#设备测试入口). Start with the current **CubeRoot Dev → 设备** list. Use Device Hub to inspect the selected Apple simulator and adjust its display or orientation.
+
 Run routine iPad layout checks on all four Device Hub models: iPad mini (A20 Pro), iPad (A16), iPad Pro 11-inch (M5), and iPad Pro 13-inch (M5). For App Store artwork, capture the 13-inch Pro in portrait and landscape. Dismiss onboarding before capturing the full Tools page.
 
 ### Xcode 27 / iPhone Duo simulator
 
 Xcode 27 uses **Device Hub** for the simulator UI. Open **Xcode → Open Developer Tool → Device Hub**, select **iPhone Duo**, and use **Closed / Partially Open / Open** below the device to check its different screen sizes. See Apple's [Device Hub guide](https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub). Do not assume the older `Simulator.app` path exists.
 
-From `core/`, run `pnpm --filter @cuberoot/mobile ios:build`, then find the intended device with `xcrun simctl list devices available`. Use its actual UDID for the following commands; boot it only if it is shut down:
+For a manual native build, run `pnpm --filter @cuberoot/mobile ios:build` from `core/`, then use `xcrun simctl list devices available` to match the simulator selected in CubeRoot Dev. Use its actual UDID below. Skip the boot command if it is running. Safari website checks do not require a native build.
 
 ```bash
 xcrun simctl boot "$IOS_SIMULATOR_UDID"
@@ -153,6 +155,12 @@ xcrun simctl launch "$IOS_SIMULATOR_UDID" me.cuberoot.app
 The app path follows the existing `ios:build` script. Install updates without erasing the simulator; do not uninstall to refresh a build. For Duo screenshots, `simctl io <UDID> enumerate` identifies its displays; select the active display explicitly when capturing. Simulator startup and visible layouts do not validate physical BLE, haptics, APNs delivery or store signing.
 
 For this Mac's real-iPhone screenshot and UI automation setup, see [iOS device automation](docs/mobile-ios-automation.md). It uses Appium/XCUITest against the installed app without resetting its data; it is separate from production dependencies and native release builds.
+
+## Trackpad and remote keyboard on iOS and iPadOS
+
+Open **Tools → Trackpad** or long-press the CubeRoot app icon and choose **Trackpad** or **Remote keyboard**. The same native entry works on iPhone, unfolded devices and iPad independently of account status. On the same local network, open **View → Trackpad** in the [direct-download Mac app](../desktop/README.md) and match the codes, or scan the short-lived QR code. The workbench also supports its existing multi-computer routing.
+
+The system keyboard can switch to WeType using the globe key. The receiver previews marked pinyin near the focused editor without changing its contents or clipboard. WeType's U+2006 syllable spaces are removed only from this preview. Only committed text is copied and pasted. Audio stays with the input method. After a 180 ms pause it keeps the confirmed text visible on the mobile device, copies the new batch to the computer and requests a paste only into an editable focused control. Preserve word boundaries between batches. No Return key is sent. Test both the paste and clipboard-only cases. Verify that a UIKit-hosted keyboard can send after an app switch. Never assume the environment scene phase is accurate inside a standalone UIHostingController. Backgrounding releases held buttons. Returning uses the saved pairing and target without replaying unacknowledged text. Pairing an iPad must preserve a previously paired iPhone. Disconnect the active controller before switching devices.
 
 ## UU Remote
 

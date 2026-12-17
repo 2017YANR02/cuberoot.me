@@ -164,7 +164,12 @@ final class CubeRootBridgeViewController: CAPBridgeViewController {
         if let webView = bridge?.webView,
            let url = Bundle.main.url(forResource: "home-toolbar", withExtension: "js", subdirectory: "public"),
            let script = try? String(contentsOf: url, encoding: .utf8) {
-            CubeRootInstallHomeToolbar(webView, script)
+            CubeRootInstallHomeToolbar(webView, "globalThis.cubeRootTrackpadEnabled = true;\n" + script)
+            let action = UIAction(title: TrackpadPresenter.title) { [weak self] _ in
+                guard let self else { return }
+                TrackpadPresenter.show(in: self.view.window)
+            }
+            CubeRootSetHomeMenuAction(webView, action)
         }
         bridge?.registerPluginInstance(backPreview)
         bridge?.registerPluginInstance(viewportPlugin)
@@ -353,9 +358,31 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             RecordPushState.shared.recordTap(response.notification.request.content.userInfo)
         }
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+        let trackpadURL = connectionOptions.urlContexts.first(where: { TrackpadPresenter.handles($0.url) })?.url
+            ?? TrackpadPresenter.entry(connectionOptions.shortcutItem)
+        let restorePad = session.stateRestorationActivity?.activityType == TrackpadPresenter.activity &&
+            connectionOptions.urlContexts.isEmpty && connectionOptions.userActivities.isEmpty &&
+            connectionOptions.shortcutItem == nil && connectionOptions.notificationResponse == nil
+        if trackpadURL != nil || restorePad {
+            DispatchQueue.main.async { [weak self] in TrackpadPresenter.show(in: self?.window,from:trackpadURL) }
+        }
+    }
+
+    func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? {
+        TrackpadPresenter.restoreActivity(in:window)
+    }
+
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+                     completionHandler: @escaping (Bool) -> Void) {
+        guard let url = TrackpadPresenter.entry(shortcutItem) else { completionHandler(false); return }
+        completionHandler(TrackpadPresenter.show(in:window,from:url))
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        if let trackpad = URLContexts.first(where: { TrackpadPresenter.handles($0.url) }) {
+            TrackpadPresenter.show(in: window,from:trackpad.url)
+            if URLContexts.allSatisfy({ TrackpadPresenter.handles($0.url) }) { return }
+        }
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
     }
 

@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Pair your iPhone or iPad as a trackpad for this Mac and receive text over your local network.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_cuberoot-pad._tcp</string>
+  </array>
   <key>NSCameraUsageDescription</key>
   <string>CubeRoot uses your camera when you enable video in an online battle.</string>
   <key>NSMicrophoneUsageDescription</key>

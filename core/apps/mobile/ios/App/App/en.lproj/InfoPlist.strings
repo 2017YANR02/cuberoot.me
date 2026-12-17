@@ -1,3 +1,5 @@
 "CFBundleDisplayName" = "CubeRoot";
 "CFBundleName" = "CubeRoot";
 "NSPhotoLibraryAddUsageDescription" = "Save videos you record in CubeRoot to Photos.";
+"NSLocalNetworkUsageDescription" = "Find your Mac and use this iPhone or iPad as its trackpad and keyboard after pairing.";
+"NSCameraUsageDescription" = "Record solves, enable video in online battles, or scan a trackpad pairing code.";

@@ -9,9 +9,18 @@
 @property(nonatomic, strong) NSButton *closeButton;
 #else
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
+static char homeMenuActionKey;
+UIAction *CRHomeMenuAction(WKWebView *view) {
+    return objc_getAssociatedObject(view, &homeMenuActionKey);
+}
+void CubeRootSetHomeMenuAction(WKWebView *view, UIAction *action) {
+    objc_setAssociatedObject(view, &homeMenuActionKey, action, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 @interface CRHomeMenu () <UITableViewDataSource, UITableViewDelegate, UIAdaptivePresentationControllerDelegate>
 @property(nonatomic, strong) UINavigationController *navigation;
 @property(nonatomic, strong) UITableView *table;
+@property(nonatomic, strong) UIAction *trackpad;
 #endif
 @property(nonatomic, copy) NSDictionary *menu;
 @property(nonatomic, copy) CRImage *(^image)(NSDictionary *);
@@ -101,7 +110,7 @@
     UIListContentConfiguration *content = cell.defaultContentConfiguration;
     content.text = row[@"label"];
     content.textProperties.numberOfLines = 0;
-    content.image = self.image(row);
+    content.image = [row[@"trackpad"] boolValue] ? [UIImage systemImageNamed:@"rectangle.and.hand.point.up.left"] : self.image(row);
     content.imageProperties.tintColor = CRHomeTint(row[@"tint"]);
     BOOL disabled = [row[@"disabled"] boolValue];
     if (disabled) content.textProperties.color = UIColor.tertiaryLabelColor;
@@ -118,7 +127,17 @@
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
-    self.select(self.menu[@"rows"][path.row][@"id"]);
+    NSDictionary *row = self.menu[@"rows"][path.row];
+    if (self.trackpad && [row[@"trackpad"] boolValue]) {
+        UIAction *action = self.trackpad;
+        [self.navigation dismissViewControllerAnimated:YES completion:^{
+            [[UIControl new] sendAction:action];
+        }];
+        self.navigation = nil;
+        [self close];
+        return;
+    }
+    self.select(row[@"id"]);
 }
 
 - (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController {
@@ -138,6 +157,7 @@
         [self.table registerClass:UITableViewCell.class forCellReuseIdentifier:@"item"];
         page.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
             target:self action:@selector(close)];
+        self.trackpad = CRHomeMenuAction(webView);
         self.navigation = [[UINavigationController alloc] initWithRootViewController:page];
         self.navigation.modalPresentationStyle = UIModalPresentationPageSheet;
         self.navigation.presentationController.delegate = self;

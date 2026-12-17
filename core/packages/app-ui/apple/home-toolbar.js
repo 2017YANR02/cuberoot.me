@@ -116,6 +116,52 @@
       selected: el.hasAttribute('aria-current'), disabled: el.matches(':disabled,[aria-disabled=true]'),
       tint: color?.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/)?.slice(1).map(Number) };
   }
+  // "light dark" advertises support for both. It does not mean dark is active.
+  function usesDarkAppearance(style) {
+    const theme = document.documentElement.dataset.theme;
+    if (theme === 'light' || theme === 'dark') return theme === 'dark';
+    const supported = style.colorScheme.split(/\s+/);
+    if (supported.includes('dark') !== supported.includes('light')) return supported.includes('dark');
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+  }
+  // The mobile app opts in from WebKit's isolated world. The Mac and
+  // browser versions share the same navigation without this device action.
+  const trackpad = globalThis.cubeRootTrackpadEnabled;
+  const trackpadLabel = () => document.documentElement.lang.startsWith('zh') ? '触控板' : 'Trackpad';
+  function isTools(element) {
+    return ['tool','tools'].includes(element?.dataset?.homeSection) ||
+      /^(工具|Tools)$/i.test(element?.getAttribute('aria-label') || element?.textContent.trim() || '');
+  }
+  function toolsOpen(header) {
+    return ['tool','tools'].includes(header.dataset.flyoutSection) ||
+      isTools(header.querySelector('.home-navigation-desktop [aria-expanded="true"]'));
+  }
+  function updateTrackpad(header) {
+    if (!trackpad || !header) return;
+    const page = header.closest('.landing-page');
+    const section = page?.querySelector('#section-tool, #section-tools, .cards-section[aria-label="工具"], .cards-section[aria-label="Tools"]');
+    const cards = section?.querySelector('.cards-container');
+    if (cards) mountTrackpad(cards, header, false);
+    const grid = header.querySelector('.home-navigation-flyout-grid') ?? header.querySelector('.home-navigation-flyout .home-navigation-card')?.parentElement;
+    if (!grid) return;
+    if (toolsOpen(header)) mountTrackpad(grid, header, true);
+    else grid.querySelector('[data-trackpad]')?.remove();
+  }
+  function mountTrackpad(grid, header, flyout) {
+    if (grid.querySelector('[data-trackpad]')) return;
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.dataset.trackpad = '';
+    item.className = flyout ? 'home-navigation-card af-glass-surface' : 'landing-card tier-medium af-glass-surface';
+    item.innerHTML = '<div class="landing-card-icon"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 15h20M12 15v5"/></svg></div><div class="landing-card-name"></div>';
+    item.lastElementChild.textContent = trackpadLabel();
+    item.addEventListener('click', event => {
+      if (!event.isTrusted || !session || item.closest('[inert],[hidden]')) return;
+      if (flyout) header.querySelector('.home-navigation-curtain')?.click();
+      native.postMessage({ openTrackpad: true, session, epoch }).catch(() => {});
+    });
+    grid.prepend(item);
+  }
   function describeDrawer(panel) {
     const close = describe(panel.querySelector('.home-navigation-drawer-toggle'));
     if (!close) return null;
@@ -127,6 +173,9 @@
       if (el.hasAttribute('aria-expanded')) row.expanded = el.getAttribute('aria-expanded') === 'true';
       row.child = Boolean(el.closest('.home-navigation-submenu-links'));
       rows.push(row);
+      if (trackpad && row.expanded && isTools(el)) {
+        rows.push({ id:'cuberoot.home.trackpad', trackpad:true, child:true, label:trackpadLabel() });
+      }
     }
     return { title: panel.closest('[role=dialog]').getAttribute('aria-label'), close, rows };
   }
@@ -142,6 +191,7 @@
     const next = document.querySelector('.landing-page > .home-navigation');
     if (header !== next) { showNative(false); header = next; }
     const home = /^\/(?:en\/?|zh\/?)?$/.test(location.pathname);
+    if (home) updateTrackpad(header);
     const drawer = document.querySelector('.landing-page > .settings-dialog-backdrop .home-navigation-drawer');
     const dialog = drawer?.closest('[role=dialog]');
     const otherModal = Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]:not([hidden])'))
@@ -160,7 +210,7 @@
       const menu = describeDrawer(drawer);
       if (menu) {
         activeDrawer = drawer;
-        state = { menu, dark: getComputedStyle(drawer).colorScheme.includes('dark') || document.documentElement.dataset.theme === 'dark' };
+        state = { menu, dark: usesDarkAppearance(getComputedStyle(drawer)) };
       }
     } else if (home && viewport && !document.hidden && !blocked && rect?.width && rect.height && Number.isFinite(top)) {
       const items = [];
@@ -170,7 +220,7 @@
           leading: el.classList.contains('home-navigation-brand') });
       }
       if (items.length) state = { items, floating: header.hasAttribute('data-floating'),
-        dark: headerStyle.colorScheme.includes('dark') || document.documentElement.dataset.theme === 'dark',
+        dark: usesDarkAppearance(headerStyle),
         x: viewport.x + rect.x, y: viewport.y + top, width: rect.width, height: rect.height, viewportHeight: viewport.height };
     }
     const key = JSON.stringify(state);
@@ -199,7 +249,7 @@
     } else el.click();
   };
   const schedule = observe(update, ['class', 'style', 'inert', 'open', 'aria-modal', 'hidden', 'disabled',
-    'aria-label', 'aria-expanded', 'aria-current', 'aria-disabled', 'data-drawer-closing', 'src', 'data-floating', 'data-theme']);
+    'aria-label', 'aria-expanded', 'aria-current', 'aria-disabled', 'data-drawer-closing', 'data-flyout-section', 'src', 'data-floating', 'data-theme']);
   window.addEventListener('message', event => {
     if (event.source !== window.parent || event.data?.type !== geometry) return;
     if (epoch !== event.data.epoch || session !== event.data.session) {

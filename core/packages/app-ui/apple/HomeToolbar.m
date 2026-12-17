@@ -193,7 +193,9 @@ API_AVAILABLE(macos(11.0), ios(15.0))
         item.accessibilityLabel = label;
         if (@available(iOS 26.0, *)) item.hidesSharedBackground = YES;
         [buttons addObject:item];
-        if ([spec[@"leading"] boolValue]) [buttons addObject:[UIBarButtonItem flexibleSpaceItem]];
+        if ([spec[@"leading"] boolValue]) {
+            [buttons addObject:[UIBarButtonItem flexibleSpaceItem]];
+        }
 #endif
         item.enabled = ![spec[@"disabled"] boolValue];
         CRColor *color = CRHomeTint(spec[@"tint"]);
@@ -239,6 +241,14 @@ API_AVAILABLE(macos(11.0), ios(15.0))
         return;
     }
     if (!site || !self.toolsVisible || ![self.session isEqualToString:session] || epoch.integerValue != self.epoch) { reply(@NO, nil); return; }
+#if !TARGET_OS_OSX
+    if ([state[@"openTrackpad"] boolValue]) {
+        UIAction *action = CRHomeMenuAction(message.webView);
+        if (action && !self.bar.hidden && !self.menu) [[UIControl new] sendAction:action];
+        reply(@(action != nil), nil);
+        return;
+    }
+#endif
     if ([state[@"menu"] isKindOfClass:NSDictionary.class]) {
         self.source = frame;
         self.canRestoreToolbar = NO;
