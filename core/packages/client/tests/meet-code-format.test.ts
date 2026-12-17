@@ -11,6 +11,7 @@ import {
   isMeetCode,
   normalizeMeetCode,
 } from '@/lib/video-room-api';
+import { meetingCode } from '@/app/[lang]/meet/meetingCode';
 import { workspaceFixturePath } from './workspace-fixture-path';
 
 const SERVER_ROUTE = workspaceFixturePath('@cuberoot/server', 'src', 'routes', 'video_rooms.ts');
@@ -84,4 +85,16 @@ describe('normalizeMeetCode — 用户会粘进来什么', () => {
     expect(isMeetCode(code.slice(0, -1))).toBe(false);
     expect(isMeetCode('042A')).toBe(false);
   });
+});
+
+describe('meeting invitation input', () => {
+  it('preserves leading zeros for fullwidth input and pasted links', () => {
+    expect(meetingCode('０４ ２-７')).toBe('0427');
+    expect(meetingCode('https://cuberoot.me/zh/meet?room=００２１&other=3')).toBe('0021');
+  });
+
+  it.each([null, '123', '00123', '12A34', 'https://example.test/2026', '?room=01345'])(
+    'rejects invalid input without truncating to a different room %s',
+    raw => expect(meetingCode(raw)).toBe(''),
+  );
 });

@@ -3,14 +3,17 @@ import { copyClipboardText } from '@/lib/clipboard';
 import PageHeading from '@/components/PageHeading';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
-import { CalendarClock, CalendarDays, CalendarX, Copy, Pencil, Plus, RefreshCw, Video } from '@app-foundation/icons/lucide';
+import { ArrowRight, CalendarClock, CalendarDays, CalendarX, ChevronLeft, ChevronRight, Copy, Keyboard, Pencil, RefreshCw, Users, Video } from '@app-foundation/icons/lucide';
 import { meetingOccurrences, type MeetingPlan } from '@cuberoot/shared/meeting';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { ClearButton } from '@/components/ClearButton';
-import { ListSelect } from '@/components/ListSelect';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
+import MeetClock, { useMeetingTime } from './MeetClock';
+import { meetingCode } from './meetingCode';
+import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
 import { cancelMeetingPlan, fetchMeetingPlans } from '@/lib/meeting-api';
-import { isMeetCode, normalizeMeetCode } from '@/lib/video-room-api';
+import { isMeetCode } from '@/lib/video-room-api';
 import MeetScheduleEditor from './MeetScheduleEditor';
 import { describeRule } from '../calendar/_components/RepeatEditor';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
@@ -19,9 +22,13 @@ export default function MeetLobby({ maxParticipants, busy, error, onCreate, onJo
   maxParticipants: number; busy: boolean; error: string | null;
   onCreate: () => void; onJoin: (code: string) => void;
 }) {
+  const t = useT();
   const [view, setView] = useQueryState('view', parseAsStringEnum(['upcoming', 'past', 'join', 'schedule'])
     .withDefault('upcoming').withOptions({ history: 'push' }));
-  const [code, setCode] = useState('');
+  const [input, setInput] = useState('');
+  const code = meetingCode(input);
+  const codeField = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (view === 'join') codeField.current?.focus(); }, [view]);
   const [plans, setPlans] = useState<MeetingPlan[]>([]);
   const [editing, setEditing] = useState<MeetingPlan | null>(null);
   const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
@@ -29,7 +36,7 @@ export default function MeetLobby({ maxParticipants, busy, error, onCreate, onJo
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [actionMessage, setActionMessage] = useState('');
-  const [now, setNow] = useState(0);
+  const now = useMeetingTime();
   const [offset, setOffset] = useState(0);
   const generation = useRef(0);
   const refresh = useCallback(async () => {
@@ -40,74 +47,91 @@ export default function MeetLobby({ maxParticipants, busy, error, onCreate, onJo
     finally { if (request === generation.current) setLoading(false); }
   }, []);
   useEffect(() => {
-    void refresh(); setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => { generation.current++; clearInterval(timer); };
+    void refresh();
+    return () => { generation.current++; };
   }, [refresh]);
-  const closeEditor = useCallback(() => { void setView('upcoming'); setEditing(null); }, [setView]);
+  const closeEditor = useCallback(() => { void setView('upcoming', { history: 'replace' }); setEditing(null); setOffset(0); }, [setView]);
   const past = view === 'past';
-  const windowStart = past ? now - (offset + 1) * 30 * 86_400_000 : now + offset * 30 * 86_400_000;
-  const windowEnd = windowStart + 30 * 86_400_000;
+  const range = past ? -offset - 1 : offset;
+  const windowStart = now + range * 30 * 86_400_000;
+  const windowEnd = now + (range + 1) * 30 * 86_400_000;
   const entries = useMemo(() => plans.flatMap(plan => meetingOccurrences(plan, windowStart, windowEnd))
-    .filter(entry => !past || entry.end <= now)
-    .sort((a, b) => past ? b.start - a.start : a.start - b.start), [plans, windowStart, windowEnd, past, now]);
+    .filter(entry => past ? entry.end <= windowEnd : !offset || entry.start >= windowStart)
+    .sort((a, b) => past ? b.start - a.start : a.start - b.start), [plans, windowStart, windowEnd, past, offset]);
   const groups = new Map<string, typeof entries>();
   for (const entry of entries) {
     const date = toLocalIsoDate(new Date(entry.start));
     const group = groups.get(date) ?? []; group.push(entry); groups.set(date, group);
   }
-  const clock = (value: number) => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  const clock = (value: number) => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   return <main className="meet-page meet-lobby">
-    <header className="meet-lobby-heading"><PageHeading titleClassName="meet-title">{tr({ zh: '会议', en: 'Meetings' })}</PageHeading>
-      {!!maxParticipants && <p className="meet-sub">{tr({ zh: `最多 ${maxParticipants} 人，最高 1080p。`, en: `Up to ${maxParticipants} people and up to 1080p.` })}</p>}
+    <header className="meet-lobby-heading">
+      <PageHeading titleClassName="meet-title">{t('会议', 'Meetings')}</PageHeading>
+      {!!maxParticipants && <span className="meet-capacity"><Users size={16} />{t(`最多 ${maxParticipants} 人`, `Up to ${maxParticipants} people`)}<Video size={16} />1080p</span>}
     </header>
-    {view !== 'schedule' && <div className="meet-actions">
-      <button type="button" className="meet-action" onClick={() => { void setView('join'); }}><span><Plus /></span>{tr({ zh: '加入会议', en: 'Join meeting' })}</button>
-      <button type="button" className="meet-action" disabled={busy} onClick={onCreate}><span><Video /></span>{busy ? tr({ zh: '创建中…', en: 'Creating…' }) : tr({ zh: '快速会议', en: 'Quick meeting' })}</button>
-      <button type="button" className="meet-action" onClick={() => { setEditing(null); void setView('schedule'); }}><span><CalendarClock /></span>{tr({ zh: '预约会议', en: 'Schedule' })}</button>
-    </div>}
-    {error && <p className="vc-err" role="alert">{error}</p>}
-    {view === 'schedule' && <MeetScheduleEditor plan={editing} onClose={closeEditor} onSaved={() => { closeEditor(); void refresh(); }} />}
-    {view === 'join' && <section className="meet-join-panel" data-site-surface="panel" aria-labelledby="meet-join-title">
-      <header className="meet-section-heading"><h2 id="meet-join-title">{tr({ zh: '加入会议', en: 'Join meeting' })}</h2>
-        <ClearButton variant="standalone" onClick={() => { void setView('upcoming'); }} ariaLabel={tr({ zh: '关闭', en: 'Close' })} />
-      </header>
-      <form className="meet-row" onSubmit={event => { event.preventDefault(); if (isMeetCode(code)) onJoin(code); }}>
-        <div className="meet-code-field"><input autoFocus className="meet-code-input" inputMode="numeric" autoComplete="off"
-          aria-label={tr({ zh: '会议码或邀请链接', en: 'Meeting code or invite link' })}
-          placeholder={tr({ zh: '4 位会议码或邀请链接', en: '4-digit code or invite link' })}
-          value={code} onChange={event => setCode(normalizeMeetCode(event.target.value))} />
-          {code && <ClearButton onClick={() => setCode('')} />}
+    {view === 'schedule' ? <MeetScheduleEditor plan={editing} onClose={closeEditor} onSaved={() => { closeEditor(); void refresh(); }} /> :
+      <section className="meet-start" aria-label={t('发起或加入会议', 'Start or join a meeting')}>
+        <div className="meet-launch">
+          <div className="meet-actions">
+            <button type="button" className="meet-go" disabled={busy} onClick={onCreate}><Video size={20} />{busy ? t('创建中…', 'Creating…') : t('快速会议', 'New meeting')}</button>
+            <button type="button" className="meet-join" disabled={busy} onClick={() => { setEditing(null); void setView('schedule'); }}><CalendarClock size={20} />{t('预约会议', 'Schedule')}</button>
+          </div>
+          <form className="meet-enter" onSubmit={event => { event.preventDefault(); if (!busy && isMeetCode(code)) onJoin(code); }}>
+            <div className="meet-code-field">
+              <Keyboard size={19} aria-hidden="true" />
+              <input ref={codeField} className="meet-code-input" inputMode="numeric" autoComplete="off" enterKeyHint="go"
+                aria-label={t('会议码或邀请链接', 'Meeting code or invite link')}
+                placeholder={t('4 位会议码或邀请链接', 'Code or invite link')}
+                value={input} onChange={event => {
+                  const value = event.target.value;
+                  const normalized = meetingCode(value);
+                  setInput(isMeetCode(normalized) ? normalized : value);
+                }} />
+              {input && <ClearButton onClick={() => { setInput(''); codeField.current?.focus(); }} />}
+            </div>
+            <button className="meet-join" type="submit" disabled={busy || !isMeetCode(code)}>{t('加入会议', 'Join')}<ArrowRight size={16} /></button>
+          </form>
+          {input && !isMeetCode(code) && <p role="status" className="meet-sub">{t('请输入 4 位会议码或粘贴完整邀请链接', 'Enter a 4-digit code or paste the full invitation link.')}</p>}
+          {error && <p className="vc-err" role="alert">{error}</p>}
         </div>
-        <button className="meet-go" type="submit" disabled={!isMeetCode(code)}>{tr({ zh: '下一步', en: 'Next' })}</button>
-      </form>
-    </section>}
-    {view !== 'schedule' && <section className="meet-agenda" aria-label={tr({ zh: '我的预约', en: 'My scheduled meetings' })}>
-      <header className="meet-section-heading"><h2>{tr({ zh: '我的预约', en: 'My scheduled meetings' })}</h2>
+        <MeetClock now={now} />
+      </section>}
+    {view !== 'schedule' && <section className="meet-agenda" aria-label={t('我的预约', 'My meetings')}>
+      <header className="meet-section-heading">
+        <h2>{t('我的预约', 'My meetings')}</h2>
         <div className="meet-row">
-          <ListSelect value={past ? 'past' : 'upcoming'} clearable={false} allLabel={tr({ zh: '即将开始', en: 'Upcoming' })}
-            items={[{ value: 'upcoming', label: tr({ zh: '即将开始', en: 'Upcoming' }) }, { value: 'past', label: tr({ zh: '过去的预约', en: 'Past schedules' }) }]}
-            onChange={value => { setOffset(0); void setView(value as 'past' | 'upcoming'); }} />
-          <button className="meet-icon-button" type="button" disabled={loading} onClick={() => { void refresh(); }} aria-label={tr({ zh: '刷新预约', en: 'Refresh meetings' })}><RefreshCw size={18} /></button>
+          <LiquidGlassChips value={past ? 'past' : 'upcoming'} ariaLabel={t('预约时间', 'Meeting period')}
+            items={[{ value: 'upcoming', label: t('即将开始', 'Upcoming') }, { value: 'past', label: t('已结束', 'Past') }]}
+            onChange={value => { setOffset(0); setConfirmCancel(null); void setView(value as 'past' | 'upcoming', { history: 'replace' }); }} />
+          <button className="meet-icon-button" type="button" disabled={loading} onClick={() => { void refresh(); }} aria-label={t('刷新预约', 'Refresh meetings')}><RefreshCw size={17} /></button>
         </div>
       </header>
-      {now > 0 && <p className="meet-sub">{toLocalIsoDate(new Date(windowStart))} ~ {toLocalIsoDate(new Date(windowEnd))}&ensp;{Intl.DateTimeFormat().resolvedOptions().timeZone}</p>}
+      {now > 0 && <div className="meet-range">
+        <div className="meet-row">
+          <button type="button" className="meet-icon-button" aria-label={t('前 30 天', 'Previous 30 days')} disabled={!past && !offset}
+            onClick={() => setOffset(n => past ? n + 1 : n - 1)}><ChevronLeft size={18} /></button>
+          <span>{toLocalIsoDate(new Date(windowStart))} – {toLocalIsoDate(new Date(windowEnd))}</span>
+          <button type="button" className="meet-icon-button" aria-label={t('后 30 天', 'Next 30 days')} disabled={past && !offset}
+            onClick={() => setOffset(n => past ? n - 1 : n + 1)}><ChevronRight size={18} /></button>
+        </div>
+        <span>{Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll('_', ' ')}</span>
+      </div>}
       {loading && <p className="meet-sub" role="status"><LoadingIndicator>{tr({ zh: '加载预约中…', en: 'Loading meetings…' })}</LoadingIndicator></p>}
       {loadError && <p className="vc-err" role="alert">{tr({ zh: '无法加载预约，请刷新重试。', en: 'Could not load meetings. Please refresh.' })}</p>}
       {!loading && !loadError && entries.length === 0 && <div className="meet-empty"><CalendarDays size={32} /><p>{tr({ zh: '这段时间没有预约会议', en: 'No meetings scheduled in this period' })}</p></div>}
-      {!loadError && [...groups].map(([date, items]) => <section key={date} className="meet-agenda-day">
+      {!loading && !loadError && [...groups].map(([date, items]) => <section key={date} className="meet-agenda-day">
         <h3><CalendarDays size={16} />{date}</h3>
         {items.map(({ plan, start, end }) => <article className="meet-agenda-item" key={`${plan.id}:${start}`}>
-          <div className="meet-agenda-summary"><h4>{plan.title}</h4><p>{clock(start)}–{toLocalIsoDate(new Date(end)) !== date && `${toLocalIsoDate(new Date(end))} `}{clock(end)}&ensp;{plan.code}{plan.rrule && ` ${describeRule(plan.rrule)}`}</p></div>
+          <div className="meet-agenda-summary"><h4>{plan.title}{start <= now && end > now && <span className="meet-now">{t('进行中', 'In progress')}</span>}</h4><p>{clock(start)}–{toLocalIsoDate(new Date(end)) !== date && `${toLocalIsoDate(new Date(end))} `}{clock(end)}&ensp;{plan.code}{plan.rrule && ` ${describeRule(plan.rrule)}`}</p></div>
           <div className="meet-row">
-            {!past && <button type="button" className="meet-go" onClick={() => onJoin(plan.code)}>{tr({ zh: '进入', en: 'Join' })}</button>}
+            {!past && <button type="button" className="meet-go" disabled={busy} onClick={() => onJoin(plan.code)}>{tr({ zh: '进入', en: 'Join' })}</button>}
             <button type="button" className="meet-icon-button" aria-label={tr({ zh: `复制邀请：${plan.title}`, en: `Copy invite: ${plan.title}` })} onClick={async () => {
               const invite = new URL(window.location.href); invite.search = ''; invite.searchParams.set('room', plan.code);
-              const copied = await copyClipboardText(`${plan.title}\n${new Date(start).toLocaleString()} (${Intl.DateTimeFormat().resolvedOptions().timeZone})\n${invite}`);
+              const copied = await copyClipboardText(`${plan.title}\n${date} ${clock(start)}–${clock(end)} (${Intl.DateTimeFormat().resolvedOptions().timeZone})\n${invite}`);
               setActionMessage(tr(copied ? { zh: '邀请已复制', en: 'Invite copied' }
                 : { zh: '复制失败，请重试。', en: 'Could not copy. Please retry.' }));
             }}><Copy size={17} /></button>
-            <button type="button" className="meet-icon-button" aria-label={tr({ zh: `编辑预约：${plan.title}`, en: `Edit meeting: ${plan.title}` })} onClick={() => { setEditing(plan); void setView('schedule'); }}><Pencil size={17} /></button>
+            <button type="button" className="meet-icon-button" aria-label={tr({ zh: `编辑预约：${plan.title}`, en: `Edit meeting: ${plan.title}` })} disabled={busy} onClick={() => { setEditing(plan); void setView('schedule'); }}><Pencil size={17} /></button>
             <button type="button" className="meet-icon-button" aria-label={tr({ zh: `取消预约：${plan.title}`, en: `Cancel meeting: ${plan.title}` })} onClick={() => setConfirmCancel(`${plan.id}:${start}`)}><CalendarX size={17} /></button>
           </div>
           {confirmCancel === `${plan.id}:${start}` && <div className="meet-cancel-confirm" role="group" aria-label={tr({ zh: '确认取消预约', en: 'Confirm cancellation' })}>
@@ -122,10 +146,6 @@ export default function MeetLobby({ maxParticipants, busy, error, onCreate, onJo
           </div>}
         </article>)}
       </section>)}
-      <div className="meet-row meet-agenda-pagination">
-        {offset > 0 && <button className="meet-join" type="button" onClick={() => setOffset(value => value - 1)}>{tr({ zh: '上一段时间', en: 'Previous period' })}</button>}
-        <button className="meet-join" type="button" onClick={() => setOffset(value => value + 1)}>{tr({ zh: '再看 30 天', en: 'Next 30 days' })}</button>
-      </div>
     </section>}
     {actionMessage && <p className="meet-sub" role="status">{actionMessage}</p>}
   </main>;

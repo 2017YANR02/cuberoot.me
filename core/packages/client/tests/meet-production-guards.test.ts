@@ -28,14 +28,24 @@ describe('/meet production invariants', () => {
   });
 
   it('anchors mobile chat and roster panels to the visual-viewport-sized meeting stage', () => {
-    const mobile = css.slice(css.indexOf('@media (max-width: 600px)'));
-    expect(mobile).toMatch(/\.lk-chat,\s*\.meet-roster\s*\{[\s\S]*?position:\s*absolute/);
-    expect(mobile).toMatch(/inset:\s*0 0 var\(--lk-control-bar-height, 69px\)/);
-    expect(mobile).not.toMatch(/\.meet-roster\s*\{[\s\S]*?position:\s*fixed/);
+    const mobile = css.slice(css.indexOf('@media (max-width: 900px)'));
+    expect(stage).toContain('window.visualViewport');
+    expect(stage).toContain('vv.height');
+    expect(stage).toContain('vv.offsetTop');
+    expect(css).toContain('height: calc(var(--meet-vvh');
+    expect(css).toContain('grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto');
+    expect(css).toMatch(/\.meet-stage \.lk-control-bar\s*\{\s*grid-area: 2 \/ 1 \/ 3 \/ -1/);
+    expect(mobile).toMatch(/\.meet-stage \.meet-side\s*\{\s*grid-area: 1 \/ 1; width: 100%/);
+    expect(css).toMatch(/\.meet-side \.lk-chat\s*\{\s*position: relative; inset: auto/);
+    expect(css).not.toMatch(/\.(?:lk-chat|meet-roster|meet-side)\s*\{[^}]*position:\s*fixed/);
+    for (const panel of ['MeetChat', 'MeetRoster', 'MeetDevicePanel']) {
+      const body = stage.slice(stage.indexOf('className="meet-side"')).split('</div>')[0];
+      expect(body).toContain('<' + panel);
+    }
   });
 
   it('switches the control bar to compact mode earlier while a side panel is open', () => {
-    expect(controls).toContain('useIsMobile(showChat || showRoster ? 1000 : 760)');
+    expect(controls).toContain('useIsMobile(panel ? 1000 : 760)');
   });
 
   it('owns the connection-state toast so every visible state is bilingual', () => {

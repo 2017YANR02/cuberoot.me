@@ -1,221 +1,127 @@
 'use client';
 
-/**
- * 会议底部控制条。库里 <ControlBar/> 的中文版,外加参与者面板和屏幕共享互斥。
- *
- * 沿用库的 .lk-control-bar / .lk-button-group 等类名 —— 样式是现成的,而且升级时跟着变;
- * 这里只负责「说人话」和「什么时候该灰掉」。
- *
- * 按钮的显隐照库的规矩走 useLocalParticipantPermissions:服务端签 token 时把
- * canPublishSources 钉死了(对战房只有摄像头和麦克风),没有的权限就不该画出一个按了没反应
- * 的按钮。
- */
-
-import { useCallback, useState } from 'react';
-import { Track } from 'livekit-client';
+import { useState } from 'react';
+import { ConnectionState, supportsAudioOutputSelection, Track } from 'livekit-client';
 import {
-  DisconnectButton,
-  MediaDeviceMenu,
-  StartMediaButton,
-  TrackToggle,
-  useLocalParticipantPermissions,
-  usePersistentUserChoices,
+  DisconnectButton, StartMediaButton, TrackToggle, useConnectionState, useLocalParticipant,
+  useLocalParticipantPermissions, useRoomContext,
 } from '@livekit/components-react';
-import { MessageSquare, PhoneOff, ScreenShare, Users, Volume2, VolumeX } from '@app-foundation/icons/lucide';
-
-import { tr } from '@/i18n/tr';
+import { Hand, MessageSquare, PhoneOff, ScreenShare, Settings2, Users, Volume2, VolumeX, X } from '@app-foundation/icons/lucide';
 import { useIsMobile } from '@/hooks/useIsMobile';
+import { useT } from '@/hooks/useT';
+import { Tooltip } from '@/components/Tooltip';
+import BoolToggle from '@/components/BoolToggle';
+import { DevicePicker, deviceLabel, mediaError } from './MeetDevices';
+import type { useRaisedHands } from './useRaisedHands';
 
-/** 与库的 ControlBar 同一张表(protocol 的 TrackSource 数值),免得为它多装一个包。 */
-const SOURCE_TO_PROTOCOL: Partial<Record<Track.Source, number>> = {
-  [Track.Source.Camera]: 1,
-  [Track.Source.Microphone]: 2,
-  [Track.Source.ScreenShare]: 3,
-};
-
-export interface MeetControlBarProps {
-  speakerEnabled: boolean;
-  onToggleSpeaker: () => void;
-  showChat: boolean;
+export type Panel = 'chat' | 'people' | 'devices';
+interface MeetControlBarProps {
+  panel: Panel | null;
+  togglePanel: (next: Panel) => void;
+  hands: ReturnType<typeof useRaisedHands>;
   unread: number;
-  onToggleChat: () => void;
-  showRoster: boolean;
-  onToggleRoster: () => void;
-  /** 别人正在共享屏幕。带宽闸只按同时一路算钱,所以此时本人的共享按钮要灰掉。 */
   remoteScreenShare: boolean;
+  onError: (message: string) => void;
+  onCancel: () => void;
 }
 
-export default function MeetControlBar({
-  speakerEnabled,
-  onToggleSpeaker,
-  showChat,
-  unread,
-  onToggleChat,
-  showRoster,
-  onToggleRoster,
-  remoteScreenShare,
-}: MeetControlBarProps) {
-  // 侧边面板会再吃掉 200~480px,所以面板打开时提前收成图标档,别等控制条已经被挤扁才切。
-  const compact = useIsMobile(showChat || showRoster ? 1000 : 760);
-  const [sharing, setSharing] = useState(false);
+export default function MeetControlBar({ panel, togglePanel, hands, unread, remoteScreenShare, onError, onCancel }: MeetControlBarProps) {
+  const t = useT();
+  const compact = useIsMobile(panel ? 1000 : 760);
   const permissions = useLocalParticipantPermissions();
+  const state = useConnectionState();
+  const { isScreenShareEnabled: sharing, isMicrophoneEnabled, isCameraEnabled } = useLocalParticipant();
+  const can = (source: Track.Source) => permissions?.canPublish &&
+    (!permissions.canPublishSources.length || permissions.canPublishSources.includes(Track.sourceToProto(source)));
+  const capture = !!navigator.mediaDevices?.getUserMedia;
+  const micLabel = isMicrophoneEnabled ? t('静音', 'Mute') : t('解除静音', 'Unmute');
+  const camLabel = isCameraEnabled ? t('关闭摄像头', 'Stop video') : t('开启摄像头', 'Start video');
+  const shareLabel = sharing ? t('停止共享', 'Stop sharing') : t('共享屏幕', 'Share screen');
+  const handLabel = hands.raised ? t('放下手', 'Lower hand') : t('举手', 'Raise hand');
+  const leaveLabel = t('离开会议', 'Leave');
+  const error = (e: Error) => onError(mediaError(e));
+  const icons = [
+    { key: 'people', label: t('参与者', 'People'), Icon: Users, count: hands.remote.size },
+    { key: 'chat', label: t('聊天', 'Chat'), Icon: MessageSquare, count: unread },
+    { key: 'devices', label: t('设备设置', 'Devices'), Icon: Settings2, count: 0 },
+  ] as const;
 
-  const {
-    saveAudioInputEnabled,
-    saveVideoInputEnabled,
-    saveAudioInputDeviceId,
-    saveVideoInputDeviceId,
-  } = usePersistentUserChoices({});
-
-  // useTrackToggle 会把 onChange 放进 effect 依赖;稳定引用避免每次渲染都重跑一次持久化回调。
-  const onMicChange = useCallback((enabled: boolean, userInitiated: boolean) => {
-    if (userInitiated) saveAudioInputEnabled(enabled);
-  }, [saveAudioInputEnabled]);
-  const onCameraChange = useCallback((enabled: boolean, userInitiated: boolean) => {
-    if (userInitiated) saveVideoInputEnabled(enabled);
-  }, [saveVideoInputEnabled]);
-
-  const can = useCallback(
-    (source: Track.Source) => {
-      if (!permissions?.canPublish) return false;
-      const wanted = SOURCE_TO_PROTOCOL[source];
-      return (
-        permissions.canPublishSources.length === 0 ||
-        (wanted !== undefined && permissions.canPublishSources.includes(wanted))
-      );
-    },
-    [permissions],
-  );
-
-  // 浏览器不支持就别画:iOS Safari 至今没有 getDisplayMedia。
-  const canShareScreen =
-    can(Track.Source.ScreenShare) &&
-    typeof navigator !== 'undefined' &&
-    typeof navigator.mediaDevices?.getDisplayMedia === 'function';
-
-  const micLabel = tr({ zh: '麦克风', en: 'Microphone' });
-  const camLabel = tr({ zh: '摄像头', en: 'Camera' });
-  const shareLabel = sharing
-    ? tr({ zh: '停止共享', en: 'Stop share' })
-    : tr({ zh: '共享屏幕', en: 'Share screen' });
-  const chatLabel = tr({ zh: '聊天', en: 'Chat' });
-  const rosterLabel = tr({ zh: '参与者', en: 'People' });
-  const leaveLabel = tr({ zh: '离开会议', en: 'Leave' });
-
-  // 已经有人在共享:换成一个真 disabled 的按钮,而不是给 TrackToggle 传 disabled ——
-  // useTrackToggle 的 buttonProps 里 `disabled: pending` 排在展开之后,会把它盖掉。
-  const shareBlocked = remoteScreenShare && !sharing;
-
-  return (
+  return <>
     <div className="lk-control-bar">
-      {can(Track.Source.Microphone) && (
-        <div className="lk-button-group">
-          <TrackToggle
-            source={Track.Source.Microphone}
-            aria-label={micLabel}
-            title={micLabel}
-            showIcon
-            onChange={onMicChange}
-          >
-            {!compact && micLabel}
-          </TrackToggle>
-          <div className="lk-button-group-menu">
-            <MediaDeviceMenu
-              kind="audioinput"
-              aria-label={tr({ zh: '选择麦克风', en: 'Select microphone' })}
-              onActiveDeviceChange={(_kind, deviceId) => saveAudioInputDeviceId(deviceId ?? 'default')}
-            />
-          </div>
-        </div>
-      )}
-
-      {can(Track.Source.Camera) && (
-        <div className="lk-button-group">
-          <TrackToggle
-            source={Track.Source.Camera}
-            aria-label={camLabel}
-            title={camLabel}
-            showIcon
-            onChange={onCameraChange}
-          >
-            {!compact && camLabel}
-          </TrackToggle>
-          <div className="lk-button-group-menu">
-            <MediaDeviceMenu
-              kind="videoinput"
-              aria-label={tr({ zh: '选择摄像头', en: 'Select camera' })}
-              onActiveDeviceChange={(_kind, deviceId) => saveVideoInputDeviceId(deviceId ?? 'default')}
-            />
-          </div>
-        </div>
-      )}
-
-      {canShareScreen && (shareBlocked ? (
-        <button
-          type="button"
-          className="lk-button"
-          disabled
-          aria-label={shareLabel}
-          title={tr({ zh: '已经有人在共享屏幕了', en: 'Someone else is already sharing' })}
-        >
-          <ScreenShare size={16} />
-          {!compact && shareLabel}
-        </button>
-      ) : (
-        <TrackToggle
-          source={Track.Source.ScreenShare}
-          // Preserve fine detail at the existing bandwidth cap. Leave resolution to the SDK,
-          // which also handles Safari's screen-capture resolution workaround.
-          captureOptions={{ audio: true, selfBrowserSurface: 'exclude', contentHint: 'detail' }}
-          showIcon={false}
-          aria-label={shareLabel}
-          title={shareLabel}
-          onChange={setSharing}
-        >
-          <ScreenShare size={16} />
-          {!compact && shareLabel}
-        </TrackToggle>
-      ))}
-
-      <button type="button" className="lk-button" aria-pressed={speakerEnabled}
-        aria-label={tr({ zh: '扬声器', en: 'Speaker' })}
-        title={tr({ zh: '扬声器', en: 'Speaker' })} onClick={onToggleSpeaker}>
-        {speakerEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
-        {!compact && tr({ zh: '扬声器', en: 'Speaker' })}
-      </button>
-
-      <button
-        type="button"
-        className="lk-button meet-widget-toggle"
-        aria-pressed={showRoster}
-        aria-label={rosterLabel}
-        title={rosterLabel}
-        onClick={onToggleRoster}
-      >
-        <Users size={16} />
-        {!compact && rosterLabel}
-      </button>
-
-      <button
-        type="button"
-        className="lk-button meet-widget-toggle"
-        aria-pressed={showChat}
-        aria-label={chatLabel}
-        title={chatLabel}
-        onClick={onToggleChat}
-      >
-        <MessageSquare size={16} />
-        {!compact && chatLabel}
-        {unread > 0 && !showChat && <span className="meet-unread">{unread}</span>}
-      </button>
-
-      <DisconnectButton aria-label={leaveLabel} title={leaveLabel}>
-        <PhoneOff size={16} />
-        {!compact && leaveLabel}
-      </DisconnectButton>
-
-      {/* 浏览器的自动播放策略把声音拦下来时才出现的那个按钮。 */}
-      <StartMediaButton label={tr({ zh: '点击播放声音', en: 'Click to allow audio' })} />
+      {capture && can(Track.Source.Microphone) && <Tooltip content={micLabel}>{tip =>
+        <TrackToggle {...tip} onChange={undefined} source={Track.Source.Microphone} aria-label={micLabel} onDeviceError={error}>
+          {!compact && micLabel}
+        </TrackToggle>}</Tooltip>}
+      {capture && can(Track.Source.Camera) && <Tooltip content={camLabel}>{tip =>
+        <TrackToggle {...tip} onChange={undefined} source={Track.Source.Camera} aria-label={camLabel} onDeviceError={error}>
+          {!compact && camLabel}
+        </TrackToggle>}</Tooltip>}
+      {can(Track.Source.ScreenShare) && typeof navigator.mediaDevices?.getDisplayMedia === 'function' && (
+        remoteScreenShare && !sharing ?
+          <button className="lk-button" type="button" disabled aria-label={t('已有参与者在共享屏幕', 'Someone is already sharing')}>
+            <ScreenShare size={19} />{!compact && shareLabel}
+          </button> :
+          <Tooltip content={shareLabel}>{tip =>
+            <TrackToggle {...tip} onChange={undefined} source={Track.Source.ScreenShare} showIcon={false} aria-label={shareLabel}
+              captureOptions={{ audio: true, selfBrowserSurface: 'exclude', contentHint: 'detail' }}
+              onDeviceError={e => { if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') onError(t('无法共享屏幕，请检查浏览器权限。', 'Check your browser’s screen sharing permission.')); }}>
+              <ScreenShare size={19} />{!compact && shareLabel}
+            </TrackToggle>}</Tooltip>)}
+      {permissions?.canPublishData && <Tooltip content={handLabel}>{tip =>
+        <button {...tip} className="lk-button" type="button" aria-pressed={hands.raised} aria-label={handLabel}
+          onClick={hands.toggle} disabled={hands.pending || state !== ConnectionState.Connected}>
+          <Hand size={19} />{!compact && handLabel}
+        </button>}</Tooltip>}
+      {icons.map(({ key, label, Icon, count }) => <Tooltip key={key} content={label}>{tip =>
+        <button {...tip} type="button" className="lk-button meet-widget-toggle" aria-pressed={panel === key}
+          aria-label={label} onClick={() => togglePanel(key)}>
+          <Icon size={19} />{!compact && label}
+          {count > 0 && panel !== key && <span className="meet-unread">{count > 99 ? '99+' : count}</span>}
+        </button>}</Tooltip>)}
+      {state === ConnectionState.Disconnected ?
+        <button type="button" className="lk-disconnect-button" aria-label={leaveLabel} onClick={onCancel}><PhoneOff size={19} />{!compact && leaveLabel}</button> :
+        <Tooltip content={leaveLabel}>{tip => <DisconnectButton {...tip} aria-label={leaveLabel}>
+          <PhoneOff size={19} />{!compact && leaveLabel}
+        </DisconnectButton>}</Tooltip>}
     </div>
-  );
+    <StartMediaButton label={t('点按播放音视频', 'Tap to play audio and video')} />
+  </>;
+}
+
+export function MeetDevicePanel({ speakerEnabled, onToggleSpeaker, onClose }: {
+  speakerEnabled: boolean; onToggleSpeaker: () => void; onClose: () => void;
+}) {
+  const t = useT();
+  const room = useRoomContext();
+  const { isMicrophoneEnabled, isCameraEnabled } = useLocalParticipant();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const speakerLabel = t('扬声器', 'Speaker');
+  const picker = (kind: MediaDeviceKind) => <DevicePicker kind={kind} current={room.getActiveDevice(kind)} disabled={busy}
+    onChange={async id => {
+      setBusy(true);
+      setError('');
+      try { if (!await room.switchActiveDevice(kind, id)) throw new Error('Device unavailable'); }
+      catch (cause) { setError(mediaError(cause)); }
+      finally { setBusy(false); }
+    }} />;
+  return <section className="meet-devices" data-site-surface="panel">
+    <div className="lk-chat-header">{t('设备设置', 'Devices')}
+      <button type="button" className="lk-button lk-close-button" aria-label={t('关闭设备设置', 'Close devices')} onClick={onClose}><X size={18} /></button>
+    </div>
+    <div className="meet-device-list">
+      <p className="meet-sub">{deviceLabel()}</p>
+      <div className="meet-device">
+        <BoolToggle label={<>{speakerEnabled ? <Volume2 /> : <VolumeX />}{speakerLabel}</>} ariaLabel={speakerLabel}
+          value={speakerEnabled} onChange={onToggleSpeaker} />
+        {speakerEnabled && supportsAudioOutputSelection() && picker('audiooutput')}
+      </div>
+      {isMicrophoneEnabled && <div className="meet-device">{t('麦克风', 'Microphone')}{picker('audioinput')}</div>}
+      {isCameraEnabled && <div className="meet-device">{t('摄像头', 'Camera')}{picker('videoinput')}</div>}
+      {(!isCameraEnabled || !isMicrophoneEnabled) && <p className="meet-sub">{typeof navigator.mediaDevices?.getUserMedia === 'function'
+        ? t('开启麦克风或摄像头后，可在这里切换设备。', 'Turn on your microphone or camera to switch devices here.')
+        : t('此页面无法访问麦克风和摄像头，请用 HTTPS 打开。', 'Use HTTPS to access the microphone and camera.')}</p>}
+      {error && <p role="alert" className="vc-err">{error}</p>}
+    </div>
+  </section>;
 }

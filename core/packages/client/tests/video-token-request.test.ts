@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getMeetToken, VideoDeniedError } from '@/lib/video-room-api';
+import { createMeetCode, getMeetToken, VideoDeniedError } from '@/lib/video-room-api';
 
 vi.mock('@/lib/auth-store', () => ({ getSessionToken: () => 'test-session' }));
 
@@ -31,6 +31,23 @@ describe('meeting token request lifecycle', () => {
     expect(timeout).toHaveBeenCalledWith(20_000);
     deadline.abort(new DOMException('Timed out', 'TimeoutError'));
     await assertion;
+  });
+
+  it('supports older browsers without AbortSignal.any or AbortSignal.timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('AbortSignal', {});
+      pendingRequest();
+      const cancel = new AbortController();
+      const cancelled = expect(createMeetCode(cancel.signal)).rejects.toMatchObject({ name: 'AbortError' });
+      cancel.abort();
+      await cancelled;
+      const stalled = expect(getMeetToken('7576')).rejects.toMatchObject({ name: 'TimeoutError' });
+      await vi.advanceTimersByTimeAsync(20_000);
+      await stalled;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('can retry after cancellation without reusing the aborted signal', async () => {

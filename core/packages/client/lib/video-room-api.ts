@@ -45,13 +45,11 @@ export async function getCompetitionVideoToken(seat: { registrationId: string } 
  * 分配一个当前未被活跃会议或待入会创建流程占用的四位数字码。
  * 由服务端分配，客户端本地随机无法看见其他活跃房间。
  */
-export async function createMeetCode(): Promise<string> {
-  const res = await sessionFetch(apiUrl('/v1/video/meet/code'), {
+export async function createMeetCode(signal?: AbortSignal): Promise<string> {
+  const data = await requestVideo<{ code?: unknown }>('/v1/video/meet/code', {
     method: 'POST',
     headers: { Authorization: `Bearer ${getSessionToken()}` },
-  });
-  if (!res.ok) return throwVideoDenied(res);
-  const data = (await res.json()) as { code?: unknown };
+  }, signal);
   if (typeof data.code !== 'string' || !isMeetCode(data.code)) throw new VideoDeniedError('invalid');
   return data.code;
 }
@@ -65,13 +63,31 @@ async function postToken(
 ): Promise<VideoToken> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...extraHeaders };
   if (authed) headers.Authorization = `Bearer ${getSessionToken()}`;
-  const deadline = AbortSignal.timeout(20_000);
-  const res = await sessionFetch(apiUrl(path), {
-    method: 'POST', headers, body: JSON.stringify(body),
-    signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
-  });
-  if (!res.ok) return throwVideoDenied(res);
-  return res.json();
+  return requestVideo<VideoToken>(path, { method: 'POST', headers, body: JSON.stringify(body) }, signal);
+}
+
+// Older WebKit has AbortController but no AbortSignal.any. Keep both the
+// timeout and the user's cancellation effective in that case.
+async function requestVideo<T>(path: string, options: RequestInit, signal?: AbortSignal): Promise<T> {
+  const local = new AbortController();
+  const cancel = () => local.abort(signal?.reason);
+  const nativeTimeout = typeof AbortSignal.timeout === 'function';
+  const timer = nativeTimeout ? undefined : setTimeout(() =>
+    local.abort(new DOMException('Timed out', 'TimeoutError')), 20_000);
+  const deadline = nativeTimeout ? AbortSignal.timeout(20_000) : local.signal;
+  const expire = () => local.abort(deadline.reason);
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener('abort', cancel, { once: true });
+  if (nativeTimeout) deadline.addEventListener('abort', expire, { once: true });
+  try {
+    const res = await sessionFetch(apiUrl(path), { ...options, signal: local.signal });
+    if (!res.ok) return await throwVideoDenied(res);
+    return await res.json() as T;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
+    deadline.removeEventListener('abort', expire);
+  }
 }
 
 async function throwVideoDenied(res: Response): Promise<never> {

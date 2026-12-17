@@ -1,30 +1,14 @@
 'use client';
 
-/**
- * 会议中那一屏。
- *
- * 为什么不直接用 @livekit/components-react 的 <VideoConference/>:它把 ControlBar 和 Chat
- * 里的每一句话都写死成英文,而且不给 label 参数(「Microphone」「Share screen」「Send」…)。
- * 本站只有 en + zh-Hans 两种语言,/zh 下大厅和入会前都是中文、一进会议全变英文,是能一眼
- * 看见的断层。所以这里照抄它的**编排**(布局切换、屏幕共享自动聚焦、pin 上下文),把两个
- * 写死文案的成品件换成走 tr() 的自己人;宫格 / 焦点 / 轮播 / 参与者格这些没有文案的
- * 照旧直接用库的,别重写。
- *
- * 顺带补上成品件没有的两件会议软件标配:
- *   参与者面板 —— 谁在会里、谁静音了、谁网络差,宫格翻页之后这是唯一的答案;
- *   屏幕共享互斥 —— 已经有人在共享时按钮变灰。带宽闸只按「同时一路共享」算钱
- *                   (server 的 roomEgressMbps),真有三个人一起共享就是悄悄超发。
- */
-
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ConnectionState, RoomEvent, Track } from 'livekit-client';
 import {
   CarouselLayout,
-  FocusLayout,
+  VideoTrack, ParticipantName, TrackMutedIndicator, ConnectionQualityIndicator, useTrackRefContext,
   FocusLayoutContainer,
-  GridLayout,
+  TrackLoop, useVisualStableUpdate,
   LayoutContextProvider,
-  ParticipantTile,
+  FocusToggle, useParticipantTile, ParticipantContext,
   RoomAudioRenderer,
   Toast,
   isTrackReference,
@@ -34,11 +18,15 @@ import {
   useTracks,
   type TrackReferenceOrPlaceholder,
 } from '@livekit/components-react';
-import { LoaderCircle } from '@app-foundation/icons/lucide';
+import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
+import '@app-foundation/navigation-ui/resize-divider.css';
+import { Hand, LoaderCircle, ScreenShare } from '@app-foundation/icons/lucide';
 
 import { tr } from '@/i18n/tr';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import MeetChat from './MeetChat';
-import MeetControlBar from './MeetControlBar';
+import MeetControlBar, { MeetDevicePanel, type Panel } from './MeetControlBar';
+import { useRaisedHands } from './useRaisedHands';
 import MeetRoster from './MeetRoster';
 
 /**
@@ -67,6 +55,7 @@ function MeetConnectionToast() {
       message = tr({ zh: '连接中…', en: 'Connecting…' });
       spinning = true;
       break;
+    case ConnectionState.SignalReconnecting:
     case ConnectionState.Reconnecting:
       message = tr({ zh: '正在重新连接…', en: 'Reconnecting…' });
       spinning = true;
@@ -87,25 +76,55 @@ function MeetConnectionToast() {
   );
 }
 
-export default function MeetStage({ speakerEnabled, onToggleSpeaker }: {
-  speakerEnabled: boolean; onToggleSpeaker: () => void;
+function MeetTile({ hands }: { hands: ReturnType<typeof useRaisedHands> }) {
+  const gridTrack = useTrackRefContext();
+  return <Tile track={gridTrack} hands={hands} />;
+}
+
+function Tile({ track, hands, focused }: {
+  track: TrackReferenceOrPlaceholder; hands: ReturnType<typeof useRaisedHands>; focused?: boolean;
+}) {
+  const { elementProps } = useParticipantTile({ trackRef: track, htmlProps: {} });
+  const participant = track.participant;
+  const shared = track.source === Track.Source.ScreenShare;
+  const raised = participant.isLocal ? hands.raised : hands.remote.has(participant.identity);
+  const name = participant.name || participant.identity;
+  const focusLabel = focused ? tr({ zh: '返回宫格', en: 'Back to grid' })
+    : tr({ zh: `放大 ${name}`, en: `Focus on ${name}` });
+  return <ParticipantContext.Provider value={participant}><div {...elementProps} data-focused={focused || undefined}>
+    {isTrackReference(track) && <VideoTrack trackRef={track} playsInline />}
+    {!shared && <div className="lk-participant-placeholder"><span>{Array.from(name)[0]?.toUpperCase()}</span></div>}
+    {!shared && raised && <span className="meet-raised" role="status"><Hand size={18} />{tr({ zh: '已举手', en: 'Hand raised' })}</span>}
+    <div className="lk-participant-metadata">
+      <div className="lk-participant-metadata-item">
+        {shared ? <ScreenShare size={16} /> : <TrackMutedIndicator trackRef={{ participant, source: Track.Source.Microphone }} show="muted" />}
+        <ParticipantName />
+      </div>
+      <ConnectionQualityIndicator className="lk-participant-metadata-item" />
+    </div>
+    <FocusToggle trackRef={track} aria-label={focusLabel} />
+  </div></ParticipantContext.Provider>;
+}
+
+export default function MeetStage({ speakerEnabled, onToggleSpeaker, onError, onCancel }: {
+  speakerEnabled: boolean; onToggleSpeaker: () => void; onError: (message: string) => void; onCancel: () => void;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
-  const [showChat, setShowChat] = useState(false);
-  const [showRoster, setShowRoster] = useState(false);
+  const [panel, setPanel] = useState<Panel | null>(null);
   const [unread, setUnread] = useState(0);
+  const overlay = useIsMobile(900);
+  const hands = useRaisedHands(onError);
+  const togglePanel = (next: Panel) => setPanel(old => old === next ? null : next);
+  const close = () => setPanel(null);
 
-  // Wrapped touch controls and the audio-unlock prompt can exceed the SDK's fixed 69px.
   useEffect(() => {
-    const stage = stageRef.current;
-    const bar = stage?.querySelector<HTMLElement>('.lk-control-bar');
-    if (!stage || !bar) return;
-    const update = () => stage.style.setProperty('--meet-controls-height', `${bar.getBoundingClientRect().height}px`);
-    const observer = new ResizeObserver(update);
-    observer.observe(bar);
-    update();
-    return () => observer.disconnect();
-  }, []);
+    if (!panel) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.isComposing && !document.querySelector('[aria-modal="true"]')) setPanel(null);
+    };
+    window.addEventListener('keydown', escape, true);
+    return () => window.removeEventListener('keydown', escape, true);
+  }, [panel]);
 
   const tracks = useTracks(
     [
@@ -115,6 +134,9 @@ export default function MeetStage({ speakerEnabled, onToggleSpeaker }: {
     { updateOnlyOn: [RoomEvent.ActiveSpeakersChanged], onlySubscribed: false },
   );
 
+  // At the room limit all participants still fit. The stock grid can paginate
+  // even a two-person call when the chat sidebar is open.
+  const grid = useVisualStableUpdate(tracks, Math.max(tracks.length, 1));
   const layoutContext = useCreateLayoutContext();
 
   const screenShareTracks = useMemo(
@@ -122,35 +144,27 @@ export default function MeetStage({ speakerEnabled, onToggleSpeaker }: {
     [tracks],
   );
 
-  const focusTrack = usePinnedTracks(layoutContext)?.[0];
-  const carouselTracks = tracks.filter((t) => !sameTrackRef(t, focusTrack));
-
-  // 有人开始共享屏幕就自动切到焦点布局,他停了再切回宫格 —— 与 <VideoConference/> 同款,
-  // 也是所有会议软件的默认行为(共享的内容才是这一刻的主角)。
-  const lastAutoFocused = useRef<TrackReferenceOrPlaceholder | null>(null);
-  const shareKey = screenShareTracks.map((r) => `${r.publication.trackSid}_${r.publication.isSubscribed}`).join();
+  const pinned = usePinnedTracks(layoutContext)?.[0];
+  // Resolve by participant and source on every update. A republished camera
+  // has a new SID, and a participant who has left no longer has a tile.
+  const focusTrack = pinned && tracks.find(t =>
+    t.participant.identity === pinned.participant.identity && t.source === pinned.source);
+  const carouselTracks = tracks.filter(t => !sameTrackRef(t, focusTrack));
+  const autoFocused = useRef<string | undefined>(undefined);
+  const share = screenShareTracks.find(t => t.participant.isLocal || t.publication.isSubscribed);
+  const dispatch = layoutContext.pin.dispatch;
   useEffect(() => {
-    if (screenShareTracks.some((t) => t.publication.isSubscribed) && lastAutoFocused.current === null) {
-      layoutContext.pin.dispatch?.({ msg: 'set_pin', trackReference: screenShareTracks[0]! });
-      lastAutoFocused.current = screenShareTracks[0]!;
-    } else if (
-      lastAutoFocused.current &&
-      !screenShareTracks.some((t) => t.publication.trackSid === lastAutoFocused.current?.publication?.trackSid)
-    ) {
-      layoutContext.pin.dispatch?.({ msg: 'clear_pin' });
-      lastAutoFocused.current = null;
+    if (share && autoFocused.current !== share.publication.trackSid) {
+      autoFocused.current = share.publication.trackSid;
+      dispatch?.({ msg: 'set_pin', trackReference: share });
+      return;
     }
-    // 被 pin 的那一路从占位变成真轨道(对方刚开摄像头)时要换成新的引用,否则焦点框是空的。
-    if (focusTrack && !isTrackReference(focusTrack)) {
-      const updated = tracks.find(
-        (t) => t.participant.identity === focusTrack.participant.identity && t.source === focusTrack.source,
-      );
-      if (updated !== focusTrack && updated && isTrackReference(updated)) {
-        layoutContext.pin.dispatch?.({ msg: 'set_pin', trackReference: updated });
-      }
+    if (!share) autoFocused.current = undefined;
+    if (pinned && !focusTrack) dispatch?.({ msg: 'clear_pin' });
+    else if (focusTrack && pinned?.publication?.trackSid !== focusTrack.publication?.trackSid) {
+      dispatch?.({ msg: 'set_pin', trackReference: focusTrack });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shareKey, focusTrack?.publication?.trackSid, tracks]);
+  }, [dispatch, focusTrack, pinned, share]);
 
   /**
    * 手机上弹出软键盘时,布局视口**不缩** —— 而会议台是 position:fixed 钉在布局视口上的,
@@ -160,8 +174,11 @@ export default function MeetStage({ speakerEnabled, onToggleSpeaker }: {
   useEffect(() => {
     const vv = typeof window === 'undefined' ? null : window.visualViewport;
     if (!vv) return;
-    const root = document.documentElement.style;
+    const live = stageRef.current?.closest<HTMLElement>('.meet-live');
+    if (!live) return;
+    const root = live.style;
     const apply = () => {
+      live.toggleAttribute('data-short', vv.height < 260);
       root.setProperty('--meet-vvh', `${vv.height}px`);
       root.setProperty('--meet-vvt', `${vv.offsetTop}px`);
     };
@@ -171,59 +188,50 @@ export default function MeetStage({ speakerEnabled, onToggleSpeaker }: {
     return () => {
       vv.removeEventListener('resize', apply);
       vv.removeEventListener('scroll', apply);
+      live.removeAttribute('data-short');
       root.removeProperty('--meet-vvh');
       root.removeProperty('--meet-vvt');
     };
   }, []);
 
-  const toggleChat = useCallback(() => {
-    setShowChat((v) => {
-      if (!v) setUnread(0);
-      return !v;
-    });
-    setShowRoster(false);
-  }, []);
-
-  const toggleRoster = useCallback(() => {
-    setShowRoster((v) => !v);
-    setShowChat(false);
-  }, []);
-
   return (
-    <div ref={stageRef} className="lk-video-conference meet-stage">
+    <div ref={stageRef} className="lk-video-conference meet-stage" data-panel={panel ?? undefined}>
       <LayoutContextProvider value={layoutContext}>
-        <div className="lk-video-conference-inner">
+        <div className="lk-video-conference-inner" inert={overlay && panel !== null}>
           {!focusTrack ? (
             <div className="lk-grid-layout-wrapper">
-              <GridLayout tracks={tracks}>
-                <ParticipantTile />
-              </GridLayout>
+              <div className="lk-grid-layout" data-size={grid.length}>
+                <TrackLoop tracks={grid}><MeetTile hands={hands} /></TrackLoop>
+              </div>
             </div>
           ) : (
             <div className="lk-focus-layout-wrapper">
               <FocusLayoutContainer>
-                <CarouselLayout tracks={carouselTracks}>
-                  <ParticipantTile />
-                </CarouselLayout>
-                <FocusLayout trackRef={focusTrack} />
+                {carouselTracks.length > 0 && <CarouselLayout tracks={carouselTracks}><MeetTile hands={hands} /></CarouselLayout>}
+                <Tile track={focusTrack} hands={hands} focused />
               </FocusLayoutContainer>
             </div>
           )}
-          <MeetControlBar
-            speakerEnabled={speakerEnabled}
-            onToggleSpeaker={onToggleSpeaker}
-            showChat={showChat}
-            unread={unread}
-            onToggleChat={toggleChat}
-            showRoster={showRoster}
-            onToggleRoster={toggleRoster}
-            remoteScreenShare={screenShareTracks.some((t) => !t.participant.isLocal)}
-          />
         </div>
-        <MeetChat open={showChat} onClose={toggleChat} onUnread={setUnread} />
-        <MeetRoster open={showRoster} onClose={toggleRoster} />
+        {panel && <ResizeDivider direction={-1} className="meet-divider"
+          label={tr({ zh: '调整侧栏宽度', en: 'Resize sidebar' })}
+          getSize={() => stageRef.current?.querySelector('[data-active-panel]')?.getBoundingClientRect().width ?? 0}
+          onResize={(_, requested) => {
+            const stage = stageRef.current;
+            if (!stage) return;
+            const width = Math.round(Math.max(280, Math.min(requested, 500, stage.clientWidth * 0.46)));
+            stage.style.setProperty('--meet-panel-width', width + 'px');
+            return width;
+          }} />}
+        <div className="meet-side" hidden={!panel} data-active-panel={panel || undefined}>
+          <MeetChat open={panel === 'chat'} onClose={close} onUnread={setUnread} />
+          {panel === 'people' && <MeetRoster onClose={close} raised={hands.raised} remote={hands.remote} />}
+          {panel === 'devices' && <MeetDevicePanel speakerEnabled={speakerEnabled} onToggleSpeaker={onToggleSpeaker} onClose={close} />}
+        </div>
+        <MeetControlBar panel={panel} togglePanel={togglePanel} hands={hands} unread={unread} onError={onError} onCancel={onCancel}
+          remoteScreenShare={screenShareTracks.some(t => !t.participant.isLocal)} />
       </LayoutContextProvider>
-      <RoomAudioRenderer volume={speakerEnabled ? 1 : 0} />
+      <RoomAudioRenderer muted={!speakerEnabled} />
       <MeetConnectionToast />
     </div>
   );
