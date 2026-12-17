@@ -1,3 +1,4 @@
+import { crossAdvanced, crossBasics, crossPractice } from './practice';
 import { edgePairs } from './edge-pairs';
 import { edgePositionGallery } from './edge-position-gallery';
 import { PAGE_META } from '@/lib/page-meta';
@@ -56,8 +57,8 @@ const feliksTurns = [
 
 const yihengOpening = [
   phase("R' F R", t('暂时让开，再放回', 'Move it away and bring it back'),
-    t('白红已经归位。R′ 暂时将它转到右后，同时把白蓝移到右前。F 放入白蓝，R 将白红送回右下。',
-      'White–red starts solved. R′ takes it to back right while moving white–blue to front right. F inserts white–blue, then R restores white–red.')),
+    t("白红已经归位。R' 暂时将它转到右后，同时把白蓝移到右前。F 放入白蓝，R 将白红送回右下。",
+      'White–red starts solved. R\' takes it to back right while moving white–blue to front right. F inserts white–blue, then R restores white–red.')),
   phase('D2', t('给剩下两棱留位置', 'Make room for the last two edges'),
     t('底层整体转半圈。白蓝和白红的相对关系保留。先判断白绿与白橙接下来分别会进哪个底层棱位。',
       'Turn the bottom a half turn. White–blue and white–red keep their relative positions. Predict the slots where white–green and white–orange will go.')),
@@ -66,8 +67,8 @@ const yihengOpening = [
 const yihengTurns = [
   ...yihengOpening,
   phase("y' R D' R", t('转体后，用右面和底面收尾', 'Rotate, then finish with R and D'),
-    t('转体把原来的前面移到右边。第一次 R 放入白绿，D′ 给白橙腾出位置，最后一次 R 放入白橙。共 7 步，转体单独记。',
-      'The rotation brings the old front face to the right. The first R inserts white–green, D′ opens a slot, and the final R inserts white–orange. That is 7 face turns plus a rotation.')),
+    t('转体把原来的前面移到右边。第一次 R 放入白绿，D\' 给白橙腾出位置，最后一次 R 放入白橙。共 7 步，转体单独记。',
+      'The rotation brings the old front face to the right. The first R inserts white–green, D\' opens a slot, and the final R inserts white–orange. That is 7 face turns plus a rotation.')),
 ];
 
 function outline(id: string, zh: string, en: string) {
@@ -448,11 +449,7 @@ export const crossDocument: StudioDocument = {
   version: 1,
   title: PAGE_META['tutorial/3x3-cross'].title,
   chapters: [
-    { id: 'basics', title: t('十字基础', 'Cross basics'), sections: [
-      outline('cross', '十字', 'Cross'),
-      outline('white-down', '白心朝下', 'White center down'),
-      outline('find', '找到十字', 'Find the cross edges'),
-    ] },
+    { id: 'basics', title: t('十字基础', 'Cross basics'), sections: crossBasics },
     { id: 'edge-types', title: t('好块与坏块', 'Good and bad edges'), sections: [
       { ...edgePositionGallery('good-bad', t('好块、坏块、底面块', 'Good, bad and bottom edges')), dialogParentId: edgeTurns.id },
       edgeTurns,
@@ -482,16 +479,8 @@ export const crossDocument: StudioDocument = {
       outline('incorrect', '错误十字', 'Incorrect crosses'),
       outline('two-gen', '二流十字', '2-gen cross'),
     ] },
-    { id: 'practice', title: t('实例与训练', 'Examples and practice'), sections: [
-      outline('examples', '十字实例', 'Cross examples'),
-      outline('training', '十字训练', 'Cross training'),
-      outline('blind', '十字盲拧', 'Blindfolded cross'),
-    ] },
-    { id: 'advanced', title: t('进阶拓展', 'Advanced topics'), sections: [
-      outline('cross-plus-one', 'Cross+1', 'Cross+1'),
-      outline('xcross', 'XCross', 'XCross'),
-      outline('multi-cross', 'Cross+2 至 Cross+4', 'Cross+2 to Cross+4'),
-    ] },
+    { id: 'practice', title: t('实例与训练', 'Examples and practice'), sections: crossPractice },
+    { id: 'advanced', title: t('进阶拓展', 'Advanced topics'), sections: crossAdvanced },
     { id: 'collection', title: t('新版内容合集', 'Collected lessons'), sections: [
       sectionFromDemo('intro', {
         title: t('进阶底十字', 'Advanced Bottom Cross'),
@@ -565,7 +554,7 @@ export const crossDocument: StudioDocument = {
         phase("U' R2", t('插入蓝白，带动蓝红', 'Insert blue–white and move blue–red'),
           t('先把蓝白送到右上。R2 把蓝白送到底面，同时把右后的蓝红送到右前，准备下一次插入。', 'Bring blue–white to upper right. R2 drops it to the bottom while moving blue–red from back right to front right, ready for its insertion.')),
         phase("D R'", t('借底层腾出下一个插入口', 'Use a bottom turn to open the next slot'),
-          t('跟踪蓝白与蓝橙在底层的位置变化，再用 R′ 将蓝红放进右下。', 'Track blue–white and blue–orange on the bottom, then insert blue–red at lower right with R′.')),
+          t('跟踪蓝白与蓝橙在底层的位置变化，再用 R\' 将蓝红放进右下。', 'Track blue–white and blue–orange on the bottom, then insert blue–red at lower right with R\'.')),
         phase('D2', t('一次对齐四条棱', 'Align all four edges together'),
           t('这是 Feliks 的 5.04 秒比赛复盘。底色是蓝，共 5 步。重播时预判第一段和第二段之间的状态。', 'This is Feliks’s 5.04-second competition solve. It is a five-move blue cross. Replay it and predict the state between the first two stages.')),
       ]),
@@ -578,8 +567,8 @@ export const crossDocument: StudioDocument = {
             t('把比赛解里转体后的 R 换回原来朝向的 F。两条都是 7 个面转动。选你能连贯做完的一条。', 'Those R turns after the rotation are F turns in the original grip. Both versions use 7 face turns. Choose the one you can execute continuously.')),
         ]),
       observe('untimed', t('先 2+2，再 3+1', 'Start with 2+2, then 3+1'),
-        t('白上绿前打乱，再做 x2 y′。不限时先想好两棱，闭眼做完这一段，再睁眼规划剩下两棱。重摆同题，改成先想三棱。最后一次想完四棱，包括最后的底层对齐。',
-          'Scramble with white on top and green in front, then do x2 y′. Take your time to plan two edges, close your eyes to execute that part, then open them to plan the remaining two. Reset and try three plus one, then plan all four including final alignment.'),
+        t('白上绿前打乱，再做 x2 y\'。不限时先想好两棱，闭眼做完这一段，再睁眼规划剩下两棱。重摆同题，改成先想三棱。最后一次想完四棱，包括最后的底层对齐。',
+          'Scramble with white on top and green in front, then do x2 y\'. Take your time to plan two edges, close your eyes to execute that part, then open them to plan the remaining two. Reset and try three plus one, then plan all four including final alignment.'),
         whiteSetup, white, whiteScramble),
       observe('timed', t('15 秒内想好五步蓝十字', 'Plan a five-move blue cross in 15 seconds'),
         t('用白上绿前打乱，再做 x y2。找齐四条蓝棱，确认起手和最后一次底层转动，再放下魔方。用实体魔方和计时器练习，起拧后一次做完。',

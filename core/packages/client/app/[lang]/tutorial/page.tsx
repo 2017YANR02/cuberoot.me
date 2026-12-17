@@ -1,5 +1,6 @@
 'use client';
 
+import { MIRROR_CROSS_HREF } from '@cuberoot/shared/site-directory';
 import MoreToggle from '@/components/MoreToggle';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import BackHome from '@/components/BackHome';
@@ -12,8 +13,10 @@ import dynamic from 'next/dynamic';
 import Link from '@/components/AppLink';
 import { T, tr } from '@/i18n/tr';
 import { ArrowRight, Check, Play } from '@app-foundation/icons/lucide';
+import { MIRROR_DEFAULT_COLOR, layerThickness } from '@/components/puzzle-models/mirror/mirrorGeometry';
 import { Axis, buildSimpleOptions } from '@cuberoot/visualcube';
 import { FM_FIXED_COLOR, FM_IGNORED } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
+import { resolveStageMaskFn, stageStickerColors } from '@cuberoot/puzzle-render-core/engine/nxn/vcStageMask';
 import { useParams } from 'next/navigation';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
 import { lazy, Suspense, useState } from 'react';
@@ -282,7 +285,7 @@ function IvyTutorial() {
   );
 }
 
-const AVAILABLE_TUTORIAL_PUZZLES = ['2x2', '3x3', '4x4', 'fto', 'ivy'] as const;
+const AVAILABLE_TUTORIAL_PUZZLES = ['2x2', '3x3', '4x4', 'fto', 'ivy', 'mirror'] as const;
 
 function TutorialHeader({ puzzle }: { puzzle?: string }) {
   const isZh = useParams()?.lang === 'zh';
@@ -294,7 +297,7 @@ function TutorialHeader({ puzzle }: { puzzle?: string }) {
       {puzzle && <AlgPuzzlePicker
         current={puzzle}
         isZh={isZh}
-        includeIvy
+        includeTutorialPuzzles
         allowedIds={AVAILABLE_TUTORIAL_PUZZLES}
         groupLabel={tr({ zh: '教程项目', en: 'Tutorial puzzles' })}
         linkFor={(id) => ({ href: `/tutorial?puzzle=${id}` })}
@@ -308,11 +311,36 @@ function TutorialHeader({ puzzle }: { puzzle?: string }) {
   );
 }
 
+function MirrorCrossCover() {
+  // Draw the solved top face using the simulator's actual cut positions.
+  const widths = layerThickness(3, 0);
+  const depths = layerThickness(3, 2);
+  return (
+    <svg width="112" height="112" viewBox="0 0 3 3" aria-hidden="true">
+      {depths.map((height, row) => widths.map((width, col) => (
+        <rect key={row * 3 + col} x={widths.slice(0, col).reduce((a, b) => a + b, 0)}
+          y={depths.slice(0, row).reduce((a, b) => a + b, 0)}
+          width={width} height={height} rx={0.07} stroke="var(--background)" strokeWidth={0.045}
+          fill={row === 1 || col === 1 ? MIRROR_DEFAULT_COLOR : FM_FIXED_COLOR[FM_IGNORED]} />
+      )))}
+    </svg>
+  );
+}
+
 function TutorialContent() {
   const [puzzle] = useQueryState('puzzle', parseAsStringEnum([...AVAILABLE_TUTORIAL_PUZZLES]).withDefault('3x3'));
   return (
     <>
       <TutorialHeader puzzle={puzzle} />
+      {puzzle === 'mirror' && <section>
+        <h2><T zh="镜面魔方教程" en="Mirror Cube tutorials" /></h2>
+        <div className="tutorial-methods">
+          <AlgCard href={MIRROR_CROSS_HREF}
+            prefetch={false} thumb={<MirrorCrossCover />}
+            title={<T zh="镜面训练" en="Mirror Cube Practice" />}
+            sub={<T zh="找十字、第一层角块和第二层棱块" en="Find the cross, first-layer corners and middle edges." />} />
+        </div>
+      </section>}
       {puzzle === 'ivy' ? <IvyTutorial /> : null}
       {puzzle === '2x2' && <div className="tutorial-methods">
         <AlgCard href="/tutorial/2x2-lbl" prefetch={false}
@@ -342,11 +370,23 @@ function TutorialContent() {
             alt={tr({ zh: '白色底十字', en: 'White cross on the bottom' })} />}
           title={<T zh="进阶十字" en="Advanced Cross" />}
           sub={<T zh="用更短、更顺手的解法，在观察时想完整个十字" en="Plan a short, smooth cross during inspection" />} />
+        <AlgCard href="/dev/solvers/xcross-ranking" prefetch={false}
+          thumb={<VisualCube view="iso" faceletColors={['ddddwdddd', 'dddrrdrrd', 'dddgggggg', 'yyyyyydyd', 'ddddoodoo', 'ddddbddbd'].join('')}
+            viewportRotations={[[Axis.Y, 32], [Axis.X, 32]]} size={112} local
+            alt={tr({ zh: '底十字和前面两组角棱对', en: 'A cross and both front pairs' })} />}
+          title={<T zh="十字课堂" en="Cross Lab" />}
+          sub={<T zh="从十字练到 XCross 和 XXCross，试试自己的打乱" en="Learn Cross, XCross and XXCross with your own scramble" />} />
         <AlgCard href="/tutorial/f2l" prefetch={false}
           thumb={<VisualCube view="iso" faceletColors={F2L_COVER_FACELETS} size={112} local
             alt={tr({ zh: '底十字和右前角棱对', en: 'Bottom cross and front-right pair' })} />}
           title={<T zh="F2L" en="F2L" />}
           sub={<T zh="从四种三步基态开始" en="Start with four three-move cases" />} />
+        <AlgCard href="/speed-training" prefetch={false}
+          thumb={<VisualCube setup="z2 R U' R'" view="iso"
+            stickerColors={stageStickerColors(3, resolveStageMaskFn(3, 'F2LPair', 'z2'))} size={112} local
+            alt={tr({ zh: '十字完成后寻找下一对', en: 'Find the next pair after the cross' })} />}
+          title={<T zh="魔方提速课" en="Speedcubing Class" />}
+          sub={<T zh="看图选路线，动手练十字、半槽、F2L 和 OLL" en="Plan and practise crosses, half slots, F2L and OLL" />} />
         <AlgCard href="/predict" prefetch={false}
           thumb={<VisualCube view="iso" faceletColors={PREDICT_COVER_FACELETS} size={112} local
             alt={tr({ zh: '正面上方的绿色目标贴纸', en: 'Green target sticker at the top of the front face' })} />}
