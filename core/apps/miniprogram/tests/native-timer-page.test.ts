@@ -55,6 +55,8 @@ function fixture(useWca = false, now?: () => number, solutionHints = true) {
   timer.settings.wcaComp = 'Test2026';
   const options = createNativeTimerPageOptions({ solutionHints }) as {
     data: Record<string, unknown>;
+    toggleInlineKeys(): void;
+    pressInlineKey(event: WechatMiniprogram.TouchEvent): void;
     onShow(): void;
     markAttemptSplit(event: WechatMiniprogram.TouchEvent): void;
     openSheet(event: WechatMiniprogram.TouchEvent): void;
@@ -183,6 +185,19 @@ describe('native timer source sheet lifecycle', () => {
     expect(page.data.manualEditing).toBe(false);
     timer.nextScramble();
     expect(timer.scramble).toBe('R2 F2');
+  });
+
+  it('saves the digits from the inline keypad as hundredths and closes the keypad', () => {
+    const { page, timer } = fixture();
+    timer.settings.manualInput = true;
+    timer.settings.timingEnabled = false;
+    timer.setManualScrambles('R U');
+    page.toggleInlineKeys();
+    for (const key of '125⌫34') page.pressInlineKey(event({ key }));
+    expect(page.data.inlineTime).toBe('12.34');
+    page.pressInlineKey(event({ key: '✓' }));
+    expect(timer.records[0]).toMatchObject({ timeMs: 12340, scramble: 'R U' });
+    expect(page.data.inlineKeysOpen).toBe(false);
   });
 
   it('uses the canonical special project score formats during native entry', () => {

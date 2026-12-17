@@ -1,5 +1,9 @@
 import {
   checkTimerFmcSolvedness,
+  parseTimerEntry,
+  TIMER_QUICK_KEYS,
+  timerQuickTimeText,
+  timerManualEntryKind,
   createTimerManualEntryDraft,
   validateTimerManualEntry,
   type EventId,
@@ -36,6 +40,97 @@ export interface TimerManualEntryModalProps {
 }
 
 type FmcLiveStatus = 'idle' | 'checking' | TimerFmcSolvedness;
+
+export function TimerManualInput({ event, currentScramble, labels, disabled, onOpen, onSubmit }: {
+  event: EventId;
+  currentScramble: string;
+  labels: TimerManualEntryLabels;
+  disabled: boolean;
+  onOpen: () => void;
+  onSubmit: (value: TimerManualEntryValue) => boolean | Promise<boolean>;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [raw, setRaw] = useState('');
+  const [keypad, setKeypad] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  if (timerManualEntryKind(event) !== 'time') {
+    return <button type="button" className="timer-manual-trigger" data-no-timer
+      disabled={disabled} onClick={onOpen}>{labels.title}</button>;
+  }
+
+  function change(value: string) {
+    inputRef.current?.setCustomValidity('');
+    setRaw(value);
+  }
+
+  async function submit() {
+    const input = inputRef.current;
+    if (!input || disabled || saving || !raw.trim()) return;
+    const time = parseTimerEntry(timerQuickTimeText(raw));
+    if (!time) {
+      input.setCustomValidity(labels.error('time-invalid'));
+      input.reportValidity();
+      return;
+    }
+    setSaving(true);
+    try {
+      if (await onSubmit({ event, scramble: currentScramble, timeMs: time.ms, penalty: time.penalty })) {
+        change('');
+        setKeypad(false);
+        input.blur();
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <>
+    <input
+      ref={inputRef}
+      className="timer-manual-input"
+      data-no-timer
+      aria-label={labels.title}
+      autoComplete="off"
+      spellCheck={false}
+      enterKeyHint="done"
+      inputMode={keypad ? 'none' : 'numeric'}
+      value={keypad ? timerQuickTimeText(raw) : raw}
+      readOnly={disabled || saving || keypad}
+      onPointerDown={e => {
+        if (disabled || saving || e.pointerType === 'mouse') return;
+        e.preventDefault();
+        e.currentTarget.inputMode = 'none';
+        e.currentTarget.focus({ preventScroll: true });
+        setKeypad(true);
+      }}
+      onBlur={() => setKeypad(false)}
+      onChange={e => change(e.currentTarget.value)}
+      onKeyDown={e => {
+        e.stopPropagation();
+        if (e.nativeEvent.isComposing || saving || disabled) return;
+        if (e.key === 'Escape') {
+          change('');
+          e.currentTarget.blur();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (!e.repeat) void submit();
+        } else if (keypad && /^\d$/.test(e.key)) change(raw + e.key);
+        else if (keypad && e.key === 'Backspace') change(raw.slice(0, -1));
+      }}
+      onKeyUp={e => e.stopPropagation()}
+    />
+    {keypad && !disabled && <div className="timer-quick-keys" data-no-timer
+      onPointerDown={e => e.preventDefault()}>
+      {TIMER_QUICK_KEYS.map(key => <button type="button" key={key}
+        aria-label={key === '✓' ? labels.save : key === '⌫' ? labels.backspace : key}
+        disabled={saving || (!raw && (key === '✓' || key === '⌫'))}
+        onClick={() => {
+          if (key === '✓') void submit();
+          else change(key === '⌫' ? raw.slice(0, -1) : raw + key);
+        }}>{key}</button>)}
+    </div>}
+  </>;
+}
 
 export function TimerManualEntryModal({
   currentScramble,
@@ -266,6 +361,11 @@ export function TimerManualEntryModal({
                 className="timer-manual-entry__input"
                 data-autofocus
                 onChange={(inputEvent) => patchDraft({ time: inputEvent.target.value })}
+                onKeyDown={event => {
+                  if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  if (!event.repeat && validation.value) onSubmit(validation.value);
+                }}
                 placeholder={labels.timePlaceholder}
                 type="text"
                 value={draft.time}

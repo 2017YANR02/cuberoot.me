@@ -589,10 +589,11 @@ describe('mobile timer repository contract', () => {
     expect((await repository(driver).repo.load()).settings.scrambleClickAction).toBe('copy');
   });
 
-  it('persists all eight shared timing settings without a Mobile-only schema', async () => {
+  it('persists all shared timing settings without a Mobile-only schema', async () => {
     const { repo } = repository();
     const data = await repo.updateSettings({
       timingEnabled: false,
+      manualInput: true,
       inspectionSec: 15,
       holdMs: 650,
       autoSessionForEvent: true,
@@ -603,6 +604,7 @@ describe('mobile timer repository contract', () => {
     });
     expect(data.settings).toMatchObject({
       timingEnabled: false,
+      manualInput: true,
       inspectionSec: 15,
       holdMs: 650,
       autoSessionForEvent: true,

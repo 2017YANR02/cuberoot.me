@@ -3,7 +3,7 @@ import type { TimerSettings } from '../_lib/settings';
 // Keep the Solo display and scramble preview preferences. Only the test's
 // input, scramble source and solution aids need overrides.
 const overrides = {
-  timingEnabled: true, hideTime: false, stackmatInputMode: 'normal',
+  timingEnabled: true, manualInput: false, hideTime: false, stackmatInputMode: 'normal',
   scrambleSource: 'random', wcaUseOptimal: false, syncSeed: null,
   autoOpenSolution: false, autoRecap: false, liveSolutionAnalysis: false,
 } satisfies Partial<TimerSettings>;

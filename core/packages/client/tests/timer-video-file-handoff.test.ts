@@ -18,6 +18,7 @@ it('retains a stopped timer movie when the detector tab effect runs during decod
   const source = {
     duration: 4.7, sourceFps: 50, videoSize: { width: 1920, height: 1080 },
     next: vi.fn(), preview: vi.fn().mockResolvedValue(null), previewAdjacent: vi.fn(),
+    async *thumbnails() { /* No decoded frames in this handoff fixture. */ },
     seek: vi.fn(), close: vi.fn(),
   };
   try {

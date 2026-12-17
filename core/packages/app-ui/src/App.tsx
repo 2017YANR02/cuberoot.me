@@ -246,6 +246,7 @@ import {
   TimerCubePreview,
   timerCubePreviewAspect,
   TimerDrillPicker,
+  TimerManualInput,
   TimerManualEntryModal,
   TimerPillToggle,
   TimerPlayersSelect,
@@ -4330,16 +4331,22 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const addManualSolve = useCallback(async (value: TimerManualEntryValue) => {
     const revision = storeSnapshotGateRef.current.beginMutation();
     try {
-      const data = await repository.addSolve(value);
-      storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot);
+      const inline = storeRef.current?.settings.manualInput && value.scramble === scramble;
+      const data = await repository.addSolve(inline ? {
+        ...value,
+        scrambleSource: currentScrambleEntry?.sourceSnapshot ?? undefined,
+        caseId: scrambleCaseId ?? undefined,
+      } : value);
+      const current = storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot);
       setManualEntryOpen(false);
+      if (current && data.settings.manualInput && value.scramble === scramble) advanceDisplayedScramble();
       return true;
     } catch {
       void recoverLatestStoreSnapshot(revision).catch(() => undefined);
       announce(copy.actionFailed);
       return false;
     }
-  }, [announce, applyStoreSnapshot, copy.actionFailed, recoverLatestStoreSnapshot]);
+  }, [advanceDisplayedScramble, announce, applyStoreSnapshot, copy.actionFailed, currentScrambleEntry, recoverLatestStoreSnapshot, scramble, scrambleCaseId]);
 
   const deleteSolveNow = useCallback(async (solve: Solve): Promise<boolean> => {
     const revision = storeSnapshotGateRef.current.beginMutation();
@@ -5064,6 +5071,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     scramble.length > 0,
     scrambleReady,
     scrambleStatus?.retryable === true && currentScrambleEntry !== undefined,
+    store?.settings.manualInput,
   );
   const connectExternalTimer = async () => {
     const token = ++externalOperationRef.current;
@@ -5643,8 +5651,16 @@ cornerSlot: smartCube.phase === 'connected' || smartCubeAttemptDeviceRef.current
                     visualization={store!.settings.prefer3D ? '3D' : '2D'}
                   />
                 ) : undefined,
-digits: <SegmentTime text={timerText} />,
-interactive: scrambleReady,
+digits: store!.settings.manualInput ? <TimerManualInput
+                  key={JSON.stringify([store!.database.activeSessionId, activeEvent, currentScrambleEntry?.id])}
+                  event={activeEvent}
+                  currentScramble={scramble}
+                  labels={manualEntryLabels}
+                  disabled={layoutEditing || !scrambleReady}
+                  onOpen={openManualEntry}
+                  onSubmit={addManualSolve}
+                /> : <SegmentTime text={timerText} />,
+interactive: scrambleReady && !store!.settings.manualInput,
 onContextMenu: (event) => event.preventDefault(),
 phase: timer.machine.phase,
 // The manual editor shows the queue, while the strip carries live cube guidance.

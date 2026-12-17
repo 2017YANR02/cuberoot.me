@@ -33,6 +33,7 @@ import { useQueryState, createParser, parseAsString } from 'nuqs';
 import ScrambleStatistics from '@/components/ScrambleStatistics';
 import SoloView from './SoloView';
 import TimerSolverPanel, { SolverTargetContext } from '@cuberoot/timer-ui/TimerSolverPanel';
+import { renderStudyLink } from '../_components/SolverHintPanel';
 import { timerBattleTrainingQuery, type EventId, type TimerPracticeContent } from '@cuberoot/shared/timer';
 import { updateSettings } from '../_lib/settings';
 import { set222Type } from '@/lib/scramble-222-mode';
@@ -171,7 +172,7 @@ export default function TimerShell() {
     const target = stage ? { stage, subset: search.get('subset') ?? undefined,
       bottom: search.get('bottom') ?? undefined, optimal: search.get('optimal') ?? undefined } : null;
     return <SolverTargetContext.Provider value={target}>
-      <TimerSolverPanel key={search.toString()} scramble={linkedScramble} suppressRail sheetOpen
+      <TimerSolverPanel key={search.toString()} scramble={linkedScramble} suppressRail sheetOpen renderStudyLink={renderStudyLink}
       solutionsFooter={<ScrambleStatistics panel compId={search.get('compId')} event="333"
         scramble={search.get('statisticsScramble') || linkedScramble} solutionScramble={linkedScramble}
         optimalScramble={search.get('optimal') ?? undefined} resolveOriginal emptyContent={null} />}

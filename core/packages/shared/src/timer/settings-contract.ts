@@ -318,10 +318,11 @@ export function timerScrambleClickEffect(
   hasScramble: boolean,
   ready: boolean,
   retryable: boolean,
+  manualInput = false,
 ): TimerScrambleClickEffect {
   if (retryable) return 'retry';
   if (!ready) return 'none';
-  if (action === 'start') return 'start';
+  if (action === 'start') return manualInput ? 'next' : 'start';
   if (action === 'next') return 'next';
   return action === 'copy' && hasScramble ? 'copy' : 'none';
 }
@@ -330,6 +331,7 @@ export function timerScrambleClickEffect(
 export const TIMER_SETTING_FIELD_CONTRACTS = [
   // Timing
   { id: 'settings.timer.enabled', category: 'timer', copy: { en: 'Timing mode', zh: '计时模式' }, storagePath: 'timingEnabled', value: bool, visibility: 'always', disabledWhen: 'never', effect: 'persist-timing-enabled' },
+  { id: 'settings.timer.manual-input', category: 'timer', copy: { en: 'Manual input', zh: '手动输入' }, storagePath: 'manualInput', value: bool, visibility: 'always', disabledWhen: 'never', effect: 'persist-manual-input' },
   { id: 'settings.timer.inspection', category: 'timer', copy: { en: 'WCA inspection', zh: 'WCA 观察' }, storagePath: 'inspectionSec', value: { kind: 'enum', values: [0, 15] }, visibility: 'always', disabledWhen: 'never', effect: 'persist-inspection-seconds' },
   { id: 'settings.timer.hold-threshold', category: 'timer', copy: { en: 'Hold threshold (ms)', zh: '按住阈值（毫秒）' }, storagePath: 'holdMs', value: { kind: 'integer', min: 0, max: 2000, step: 50 }, visibility: 'always', disabledWhen: 'never', effect: 'persist-hold-threshold' },
   { id: 'settings.timer.hide-running-time', category: 'timer', copy: { en: 'Hide time while running', zh: '隐藏运行中的时间' }, storagePath: 'hideTime', value: bool, visibility: 'always', disabledWhen: 'never', effect: 'persist-hide-running-time' },
@@ -531,6 +533,7 @@ export function timerSettingFieldStates(
  */
 export interface TimerTimingSettings {
   timingEnabled: boolean;
+  manualInput: boolean;
   inspectionSec: number;
   holdMs: number;
   autoSessionForEvent: boolean;
@@ -542,6 +545,7 @@ export interface TimerTimingSettings {
 
 export const DEFAULT_TIMER_TIMING_SETTINGS: TimerTimingSettings = {
   timingEnabled: true,
+  manualInput: false,
   inspectionSec: 0,
   holdMs: 300,
   autoSessionForEvent: false,
@@ -550,6 +554,12 @@ export const DEFAULT_TIMER_TIMING_SETTINGS: TimerTimingSettings = {
   runningPrecision: 3,
   precision: 3,
 };
+
+// Both off keeps the existing scramble-only practice mode.
+export function timerInputModePatch(key: 'manualInput' | 'timingEnabled', enabled: boolean): Partial<TimerTimingSettings> {
+  if (key === 'manualInput') return { manualInput: enabled, timingEnabled: !enabled };
+  return enabled ? { timingEnabled: true, manualInput: false } : { timingEnabled: false };
+}
 
 export function normalizeTimerInspectionSec(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? 15 : 0;
@@ -576,7 +586,8 @@ export function normalizeTimerTimingSettings(
   value: Partial<Record<keyof TimerTimingSettings, unknown>>,
 ): TimerTimingSettings {
   return {
-    timingEnabled: normalizedBoolean(value.timingEnabled, DEFAULT_TIMER_TIMING_SETTINGS.timingEnabled),
+    timingEnabled: value.manualInput !== true && normalizedBoolean(value.timingEnabled, DEFAULT_TIMER_TIMING_SETTINGS.timingEnabled),
+    manualInput: value.manualInput === true,
     inspectionSec: normalizeTimerInspectionSec(value.inspectionSec),
     holdMs: normalizeTimerHoldMs(value.holdMs),
     autoSessionForEvent: normalizedBoolean(

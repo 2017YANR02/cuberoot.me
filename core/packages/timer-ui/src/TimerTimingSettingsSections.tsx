@@ -1,6 +1,7 @@
 import {
   TIMER_SETTING_FIELD_CONTRACTS,
   normalizeTimerHoldMs,
+  timerInputModePatch,
   normalizeTimerResultPrecision,
   normalizeTimerRunningPrecision,
   normalizeTimerTimingSettings,
@@ -54,6 +55,7 @@ function timingField(storagePath: TimingStoragePath): TimerSettingFieldContract 
 
 const TIMING_FIELDS = {
   timingEnabled: timingField('timingEnabled'),
+  manualInput: timingField('manualInput'),
   inspectionSec: timingField('inspectionSec'),
   holdMs: timingField('holdMs'),
   autoSessionForEvent: timingField('autoSessionForEvent'),
@@ -219,9 +221,16 @@ export function TimerTimingSettingsSections({
         {!timingRequired && !basicOnly && <TimerBooleanSettingRow
           field={TIMING_FIELDS.timingEnabled}
           label={label(TIMING_FIELDS.timingEnabled)}
-          onChange={(timingEnabled) => onChange({ timingEnabled })}
+          onChange={(timingEnabled) => onChange(timerInputModePatch('timingEnabled', timingEnabled))}
           renderBooleanControl={renderBooleanControl}
           value={settings.timingEnabled}
+        />}
+        {!timingRequired && !basicOnly && <TimerBooleanSettingRow
+          field={TIMING_FIELDS.manualInput}
+          label={label(TIMING_FIELDS.manualInput)}
+          onChange={(enabled) => onChange(timerInputModePatch('manualInput', enabled))}
+          renderBooleanControl={renderBooleanControl}
+          value={settings.manualInput}
         />}
         <TimerBooleanSettingRow
           field={TIMING_FIELDS.inspectionSec}

@@ -625,6 +625,8 @@ describe('app bootstrap early guard', () => {
 
   it.each([
     new Error('Minified React error #418; visit https://react.dev/errors/418'),
+    new Error("Hydration failed because the server rendered text didn't match the client. As a result this tree will be regenerated on the client."),
+    new Error("Hydration failed because the server rendered HTML didn't match the client. As a result this tree will be regenerated on the client."),
     new DOMException('Transition was aborted because of invalid state. Document hidden', 'InvalidStateError'),
   ])('keeps the page usable after recoverable $message but still catches a broken chunk', error => {
     window.history.replaceState({}, '', '/zh');

@@ -74,7 +74,7 @@ describe('shared Timer Timing settings UI', () => {
     await render({ timingRequired: true });
     expect(host.querySelector('[data-setting-id="settings.timer.enabled"]')).toBeNull();
     expect([...host.querySelectorAll<HTMLElement>('[data-setting-id]')].map(row => row.dataset.settingId))
-      .toEqual(TIMER_TIMING_SETTING_FIELD_IDS.filter(id => id !== 'settings.timer.enabled'));
+      .toEqual(TIMER_TIMING_SETTING_FIELD_IDS.filter(id => id !== 'settings.timer.enabled' && id !== 'settings.timer.manual-input'));
   });
 
   it.each([
@@ -97,11 +97,12 @@ describe('shared Timer Timing settings UI', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it('renders the exact eight contract fields, Web DOM classes, labels, and value policies', async () => {
+  it('renders the exact timing contract fields, Web DOM classes, labels, and value policies', async () => {
     await render();
 
     expect(TIMER_TIMING_SETTING_FIELD_IDS).toEqual([
       'settings.timer.enabled',
+      'settings.timer.manual-input',
       'settings.timer.inspection',
       'settings.timer.hold-threshold',
       'settings.timer.hide-running-time',
@@ -129,6 +130,7 @@ describe('shared Timer Timing settings UI', () => {
 
     const expectedBooleanRows = [
       'settings.timer.enabled',
+      'settings.timer.manual-input',
       'settings.timer.inspection',
       'settings.timer.hide-running-time',
       'settings.timer.auto-session-for-event',
@@ -189,6 +191,7 @@ describe('shared Timer Timing settings UI', () => {
       )!.click());
     };
     await clickSwitch('settings.timer.enabled');
+    await clickSwitch('settings.timer.manual-input');
     await clickSwitch('settings.timer.inspection');
     await clickSwitch('settings.timer.auto-session-for-event');
     await clickSwitch('settings.timer.auto-event-for-session');
@@ -221,6 +224,7 @@ describe('shared Timer Timing settings UI', () => {
 
     expect(onChange.mock.calls.map(([patch]) => patch)).toEqual([
       { timingEnabled: false },
+      { manualInput: true, timingEnabled: false },
       { inspectionSec: 15 },
       { autoSessionForEvent: true },
       { autoEventForSession: true },
@@ -242,6 +246,6 @@ describe('shared Timer Timing settings UI', () => {
     const control = host.querySelector<HTMLButtonElement>('[aria-label="Timing mode"][role="switch"]')!;
     expect(control.getAttribute('aria-checked')).toBe('false');
     await act(async () => control.click());
-    expect(onChange).toHaveBeenCalledWith({ timingEnabled: true });
+    expect(onChange).toHaveBeenCalledWith({ timingEnabled: true, manualInput: false });
   });
 });

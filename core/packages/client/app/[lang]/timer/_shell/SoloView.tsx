@@ -1,6 +1,6 @@
 'use client';
 import { canRequestPageFullscreen, fullscreenElement, observeFullscreen, togglePageFullscreen } from '@/lib/page-fullscreen';
-import { timerEventNxnSize } from '@cuberoot/shared/timer';
+import { timerEventNxnSize, timerManualEntryCopy } from '@cuberoot/shared/timer';
 import { useTimerLiveShare, TimerLiveShareSettings, TimerLiveShareStatus } from '@cuberoot/timer-ui/live-share';
 import { useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { captureTimerLiveAttempt, timerLiveHistory, timerLiveCompletedAttempt, timerLiveSolveDetail, type TimerLiveCompletion } from '@cuberoot/shared/timer/live-share';
@@ -17,7 +17,7 @@ import { PllChainProgress } from '../_components/PllChainProgress';
 import { usePllChain } from '../_shared/usePllChain';
 import { pllChainBeforeMove } from '@/lib/pll-chain';
 import { trackFeatureUse } from '@/lib/analytics-signal';
-import { TimerResultsTabs } from '@cuberoot/timer-ui';
+import { TimerManualInput, TimerResultsTabs } from '@cuberoot/timer-ui';
 import { useLiveSmartCubeAttempt, TimerLiveMoveMetrics, TimerLiveSolutionPanel, TimerTrainingTimingStatus } from '@cuberoot/timer-ui';
 
 import { timerTrainingSummaries } from '@cuberoot/timer-ui';
@@ -3566,6 +3566,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     displayScramble.length > 0,
     attemptCanStart,
     scrambleStatus?.retryable === true,
+    settings.manualInput,
   );
   // Only submitting a lesson attempt advances its assigned scramble.
   const scrambleClickEffect = lesson && requestedScrambleAction === 'next' ? 'none' : requestedScrambleAction;
@@ -3832,7 +3833,27 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
 phase: timer.phase,
 colorClass: `${colorClass} tf-${settings.timerFont}`.trim(),
 fontScale: settings.timerFontScale,
-digits: <TimerReadout text={digitsText} padHost={guided ? undefined : {
+digits: settings.manualInput ? <TimerManualInput
+              key={JSON.stringify([activeSessionId, event, currentScrambleEntryId])}
+              event={event}
+              currentScramble={displayScramble}
+              labels={timerManualEntryCopy(timerLanguage)}
+              disabled={layoutEditing || !attemptCanStart}
+              onOpen={() => setManualEntryOpen(true)}
+              onSubmit={value => {
+                const solve = makeSolve(value);
+                if (currentScrambleEntry.wca?.slot) {
+                  solve.scrambleSource = { kind: 'wca', identity: currentScrambleEntry.wca.slot };
+                } else if (currentScrambleEntry.scrambleSource) {
+                  solve.scrambleSource = currentScrambleEntry.scrambleSource;
+                }
+                if (currentScrambleEntry.caseId) solve.caseId = currentScrambleEntry.caseId;
+                setByEvent(prev => ({ ...prev, [event]: [...(prev[event] ?? []), solve] }));
+                setLastPenalty(solve.penalty);
+                nextScramble();
+                return true;
+              }}
+            /> : <TimerReadout text={digitsText} padHost={guided ? undefined : {
               down: () => onPressDown(true), up: onPressUp, cancel: timer.cancelPress,
               running: () => phaseSnapshotRef.current === 'running', indicator: timer.phase === 'ready' ? 'ready' : timer.phase === 'holding' ? 'holding' : 'idle',
               enabled: !anyModalOpen && !layoutEditing && settings.timingEnabled && !smartCubeInputBlocked() && !stackmat.status.listening && !bluetoothTimer.status.connected,
@@ -4236,6 +4257,7 @@ children: <>
             setByEvent(prev => ({ ...prev, [solve.event]: [...(prev[solve.event] ?? []), solve] }));
             setLastPenalty(solve.penalty);
             setManualEntryOpen(false);
+            if (settings.manualInput && solve.scramble === displayScramble) nextScramble();
           }}
         />
       )}

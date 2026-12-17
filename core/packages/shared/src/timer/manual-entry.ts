@@ -2,6 +2,7 @@ import { moveCost, renderMove, tokenizeMoves } from '../alg_notation';
 import {
   checkMbldEntry,
   formatMbldResult,
+  formatMs,
   isMbldDnf,
   mbldPoints,
   type MbldEntryCheck,
@@ -68,6 +69,21 @@ export function parseTimerEntry(input: string): ParsedTimerEntry | null {
   return { ms: displayedMs, penalty };
 }
 
+// csTimer's default integer input groups digits from the right as HH MM SS cc.
+// Keep explicit times and the separate detailed-entry form in seconds.
+export function timerQuickTimeText(raw: string): string {
+  const digits = raw.trim();
+  if (!/^\d+$/.test(digits)) return raw;
+  const hours = Number(digits.slice(0, -6));
+  const minutes = Number(digits.slice(-6, -4));
+  const seconds = Number(digits.slice(-4, -2));
+  const hundredths = Number(digits.slice(-2));
+  const ms = hours * 3600000 + minutes * 60000 + seconds * 1000 + hundredths * 10;
+  return Number.isSafeInteger(ms) ? formatMs(ms, 2) : raw;
+}
+
+export const TIMER_QUICK_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '✓'] as const;
+
 export type TimerManualEntryKind = 'time' | 'fmc' | 'mbld';
 
 export interface TimerManualEntryDraft {
@@ -103,6 +119,7 @@ export type TimerManualEntryError =
 
 /** Host-independent bilingual copy consumed by the shared React form. */
 export interface TimerManualEntryCopy {
+  backspace: string;
   attempted: string;
   attemptedPlaceholder: string;
   cancel: string;
@@ -165,6 +182,7 @@ function chineseError(error: TimerManualEntryError): string {
 
 const TIMER_MANUAL_ENTRY_COPY: Record<'en' | 'zh', TimerManualEntryCopy> = {
   en: {
+    backspace: 'Backspace',
     attempted: 'Attempted',
     attemptedPlaceholder: 'e.g. 13',
     cancel: 'Cancel',
@@ -195,6 +213,7 @@ const TIMER_MANUAL_ENTRY_COPY: Record<'en' | 'zh', TimerManualEntryCopy> = {
     title: 'Manual entry',
   },
   zh: {
+    backspace: '退格',
     attempted: '已尝试',
     attemptedPlaceholder: '例如：13',
     cancel: '取消',

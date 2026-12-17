@@ -154,6 +154,19 @@ html[data-theme='dark'] .stsv {
   margin: 4px 0 12px;
 }
 .stsv-method-controls { display: flex; align-items: center; gap: 2px; }
+.stsv-study a {
+  display: inline-flex;
+  gap: 6px;
+  min-height: var(--stsv-control-size);
+  align-items: center;
+  color: var(--sv-text);
+  text-decoration: none;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+.stsv-study a:is(:hover, :focus-visible) { color: var(--sv-accent); }
+.stsv-compact .stsv-controls:has(.stsv-study) .stsv-angles { order: 1; }
 .stsv-stage-control .pp-trigger { color: var(--foreground); }
 .stsv-stage-control .pp-item:is(:hover, .pp-item--active) {
   color: var(--foreground);

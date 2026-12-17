@@ -291,6 +291,10 @@
 .nt-recap-metrics > view > text:first-child { color: var(--cr-muted); font-size: 12px; }
 .nt-detail-time { display: block; font-size: 64rpx; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .nt-comment { display: block; white-space: pre-wrap; overflow-wrap: anywhere; padding: 16rpx 0; }
+.nt-manual-input { width: 64vw; max-width: 320px; height: clamp(48px, 14vw, 68px); margin: 0 auto; padding: 0; border-radius: 0; background: transparent; text-align: center; font-size: clamp(32px, 7vw, 52px); color: var(--cr-text); border-bottom: 1px solid var(--cr-line); }
+.nt-manual-input.nt-manual-focused { border-bottom-color: var(--cr-faint); }
+.nt-quick-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 78vw; max-width: 320px; margin: 12px auto 0; }
+.nt-quick-keys button { height: 44px; width: 100%; margin: 0; padding: 0; border-radius: 12px; color: var(--cr-text); background: var(--cr-surface); font-size: 23px; }
 .nt-manual-entry { font-size: 40rpx; color: var(--cr-accent); }
 
 .nt-scramble { white-space: pre-wrap; }

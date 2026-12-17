@@ -395,6 +395,7 @@ function decodeSettings(value: unknown): TimerStoreSettings | null {
   // value remains corrupt so restore/import can never silently change intent.
   for (const key of [
     'timingEnabled',
+    'manualInput',
     'autoSessionForEvent',
     'autoEventForSession',
     'hideTime',
@@ -521,6 +522,7 @@ function decodeSettings(value: unknown): TimerStoreSettings | null {
   });
   const timing = normalizeTimerTimingSettings({
     timingEnabled: value.timingEnabled,
+    manualInput: value.manualInput,
     inspectionSec: value.inspectionSec,
     holdMs: value.holdMs,
     autoSessionForEvent: value.autoSessionForEvent,

@@ -17,6 +17,6 @@ export default function StageSolverDialog({ official, renderLink, ...props }: Ti
   official?: { competitionId: string; eventId: string } | null;
   onPrevScramble(): void; onNextScramble(): void;
 }) {
-  return <TimerSolverPanel {...props} solutionsFooter={official && <ScrambleStatistics panel compId={official.competitionId}
+  return <TimerSolverPanel {...props} renderStudyLink={renderLink} solutionsFooter={official && <ScrambleStatistics panel compId={official.competitionId}
     event={official.eventId} scramble={props.scramble} language={props.language} loadOfficial={loadOfficial} renderLink={renderLink} />} />;
 }

@@ -3,7 +3,7 @@ import { confirmNativeTimerLink, type NativeTimerLink } from './native-timer-lin
 import { exportTimerCstimerJson } from '@cuberoot/shared/timer/export-cstimer';
 import { exportSpeedstacks } from '@cuberoot/shared/timer/export-speedstacks';
 import { TIMER_SESSION_UI_COPY, timerSessionDeleteConfirmation, timerSessionClearConfirmation } from '@cuberoot/shared/timer/session';
-import { checkTimerFmcSolvedness, createTimerManualEntryDraft, timerManualEntryCopy, timerManualEntryKind, validateTimerManualEntry, type TimerManualEntryDraft } from '@cuberoot/shared/timer/manual-entry';
+import { TIMER_QUICK_KEYS, timerQuickTimeText, checkTimerFmcSolvedness, createTimerManualEntryDraft, timerManualEntryCopy, timerManualEntryKind, validateTimerManualEntry, type TimerManualEntryDraft } from '@cuberoot/shared/timer/manual-entry';
 import { TIMER_MORE_ACTION_COPY } from '@cuberoot/shared/timer/more-actions';
 import { normalizeSolverScrambleDraft, TIMER_MANUAL_SCRAMBLE_EMPTY_COPY, TIMER_SOLVER_SCRAMBLE_EDITOR_COPY } from '@cuberoot/shared/timer/manual-scramble-queue';
 import { toggleTimerResultsPanel, TIMER_RESULTS_TABS_COPY, TIMER_HISTORY_QUICK_ACTION_IDS, TIMER_HISTORY_QUICK_ACTION_COPY, TIMER_HISTORY_PENALTIES, timerHistoryQuickActionPenalty, timerHistoryMoveTargets, timerSolveDetailStageRows, timerSolveDetailBldTimes } from '@cuberoot/shared/timer/history';
@@ -440,6 +440,8 @@ interface NativePage {
   previewController?: AbortController;
   detailPreviewController?: AbortController;
   draft?: string;
+  inlineTimeContext?: string;
+  inlineDigits?: string;
   manualDraft?: TimerManualEntryDraft;
   manualCheck?: ReturnType<typeof setTimeout>;
   manualEditing?: boolean;
@@ -1390,6 +1392,12 @@ function refresh(page: NativePage, history = false) {
     Object.assign(images, nativeLivePreviewData(page, liveFacelets, liveMode));
   } catch { images.previewError = tr({ en: 'Unable to draw this state', zh: '无法绘制当前状态' }); }
   const display = t.display(), sourceDetails = t.sourceDetails;
+  const inlineContext = t.settings.manualInput ? JSON.stringify([t.activeSessionId, t.event, t.scramble]) : undefined;
+  if (page.inlineTimeContext !== inlineContext) {
+    page.inlineTimeContext = inlineContext;
+    page.inlineDigits = '';
+    page.setData({ inlineTime: '', inlineKeysOpen: false });
+  }
   refreshCompetitionSourceFlag(page, sourceDetails?.competitionId ?? '', t.settings);
   page.setData({ phase: t.state.phase, display, scramble: t.scramble, error: t.error, busy: t.busy, canUseCurrentScramble: t.canUseCurrentScramble, generating: t.loading, sourceLine: t.sourceLine, sourceDetails, canPrevious: t.canPrevious,
     ...soloRealtimeData(t, tr),
@@ -1408,7 +1416,7 @@ function refresh(page: NativePage, history = false) {
     puzzleHintTitle: timerSupportsSmallPuzzleHints(t.event) ? timerSmallPuzzleHintCopy(t.event, language).title
       : t.event === 'sq1' ? labels.sq1Hint : t.event === 'mega' ? labels.megaHint : '',
     source: t.currentSource, officialAvailable: t.officialAvailable, randomDifficultyStatus: t.randomDifficultyStatus,
-    entryPenalties: TIMER_HISTORY_PENALTIES.map(value => value === 'ok' ? 'OK' : value), timingEnabled: t.timingEnabled, entryKind: timerManualEntryKind(t.event),
+    entryPenalties: TIMER_HISTORY_PENALTIES.map(value => value === 'ok' ? 'OK' : value), timingEnabled: t.timingEnabled, manualInput: t.settings.manualInput, entryKind: timerManualEntryKind(t.event),
     manualSelectionEnd: page.manualEditing ? page.manualSelectionEnd ?? 0 : -1,
     manualInputFocused: t.currentSource === 'manual' && !!page.manualEditing,
     manualEditing: t.currentSource === 'manual' && (Boolean(page.manualEditing) || !t.scramble),
@@ -1495,7 +1503,7 @@ function generate(page: NativePage, event?: string) {
 }
 export function createNativeTimerPageOptions({ solutionHints = true } = {}): WechatMiniprogram.Page.Options<Record<string, unknown>, WechatMiniprogram.Page.CustomOption> {
   return {
-    data: { nativeTimerPage: true, solutionHints, appearanceStyle: '', appearanceScheme: 'light', copy: copy(), display: '0.000', phase: 'idle', scramble: '', generating: true, sheet: '', settingsCategory: 'timer', settingsCategoryIndex: 0, playerCountIndex: 0, netCode: '', summary: { rows: [] } },
+    data: { inlineKeys: TIMER_QUICK_KEYS, inlineKeysOpen: false, inlineTime: '', nativeTimerPage: true, solutionHints, appearanceStyle: '', appearanceScheme: 'light', copy: copy(), display: '0.000', phase: 'idle', scramble: '', generating: true, sheet: '', settingsCategory: 'timer', settingsCategoryIndex: 0, playerCountIndex: 0, netCode: '', summary: { rows: [] } },
     onLoad() {
       const p = this as unknown as NativePage;
       p.nativeTimer = new NativeTimer(miniProgramApi(), undefined, createNativeWcaPool());
@@ -1761,7 +1769,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     scrambleTap() {
       const p = this as unknown as NativePage, t = p.nativeTimer;
       if (!t || p.layoutEditing || this.data.generating || t.state.phase === 'running') return;
-      const effect = timerScrambleClickEffect(t.settings.scrambleClickAction, Boolean(t.scramble), !this.data.generating, false);
+      const effect = timerScrambleClickEffect(t.settings.scrambleClickAction, Boolean(t.scramble), !this.data.generating, false, t.settings.manualInput);
       if (effect === 'copy') miniProgramApi().setClipboardData({ data: t.scramble });
       else if (effect === 'next') generate(p);
     },
@@ -3544,6 +3552,28 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       this.setData({ entryPenaltyIndex: index, formError: '' });
     },
     clearDraft() { (this as unknown as NativePage).draft = ''; this.setData({ draft: '' }); },
+    toggleInlineKeys() {
+      this.setData({ inlineKeysOpen: !this.data.inlineKeysOpen });
+    },
+    pressInlineKey(e: WechatMiniprogram.TouchEvent) {
+      const p = this as unknown as NativePage, t = p.nativeTimer;
+      if (!this.data.inlineKeysOpen || !t?.settings.manualInput || t.busy || t.loading || !t.canUseCurrentScramble) return;
+      const key = e.currentTarget.dataset.key;
+      const digits = p.inlineDigits ?? '';
+      if (key !== '✓') {
+        p.inlineDigits = key === '⌫' ? digits.slice(0, -1) : digits + key;
+        this.setData({ inlineTime: timerQuickTimeText(p.inlineDigits) });
+        return;
+      }
+      if (!digits) return;
+      if (!t.manualEntry(timerQuickTimeText(digits))) {
+        miniProgramApi().showToast({ title: timerManualEntryCopy(getMiniProgramLocale()).error('time-invalid'), icon: 'none' });
+        return;
+      }
+      p.inlineDigits = '';
+      this.setData({ inlineTime: '', inlineKeysOpen: false });
+      refresh(p, true);
+    },
     saveDraft() {
       const p = this as unknown as NativePage, t = p.nativeTimer;
       if (!t || t.busy) return;

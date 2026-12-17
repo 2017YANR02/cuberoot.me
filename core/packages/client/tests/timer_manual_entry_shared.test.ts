@@ -12,11 +12,13 @@ import {
   createTimerManualEntryDraft,
   parseTimerFmcSolution,
   timerManualEntryCopy,
+  timerQuickTimeText,
   validateTimerManualEntry,
   type TimerManualEntryDraft,
   type TimerManualEntryError,
 } from '@cuberoot/shared/timer';
 import {
+  TimerManualInput,
   TimerManualEntryModal,
   type TimerManualEntryLabels,
 } from '@cuberoot/timer-ui';
@@ -26,6 +28,7 @@ function draft(patch: Partial<TimerManualEntryDraft> = {}): TimerManualEntryDraf
 }
 
 const labels: TimerManualEntryLabels = {
+  backspace: 'Backspace',
   attempted: 'Attempted',
   attemptedPlaceholder: 'e.g. 13',
   cancel: 'Cancel',
@@ -210,6 +213,59 @@ describe('shared timer manual-entry modal', () => {
     host.remove();
   });
 
+  it.each([
+    ['1', '0.01'], ['12', '0.12'], ['1234', '12.34'], ['12345', '1:23.45'],
+    ['123456', '12:34.56'], ['1020304', '1:02:03.04'], ['6000', '1:00.00'],
+    ['12.345', '12.345'], ['1:23.45', '1:23.45'], ['DNF', 'DNF'],
+  ])('reads quick entry %s as %s', (raw, expected) => {
+    expect(timerQuickTimeText(raw)).toBe(expected);
+  });
+
+  it('opens the numeric keypad on touch and saves the same time as physical keys', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(true);
+    await act(async () => root.render(createElement(TimerManualInput, {
+      currentScramble: 'R U', event: '333', labels, disabled: false, onOpen: vi.fn(), onSubmit,
+    })));
+    const input = host.querySelector('input')!;
+    await act(async () => {
+      input.dispatchEvent(Object.assign(new Event('pointerdown', { bubbles: true, cancelable: true }), { pointerType: 'touch' }));
+    });
+    const keys = [...host.querySelectorAll('button')];
+    expect(keys.map(k => k.textContent).join('')).toBe('123456789⌫0✓');
+    for (const key of '125⌫34') await act(async () => keys.find(k => k.textContent === key)!.click());
+    expect(input.value).toBe('12.34');
+    await act(async () => keys[11].click());
+    expect(host.querySelector('button')).toBeNull();
+    await act(async () => setValue(input, '1234'));
+    await act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' })); });
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+    for (const [value] of onSubmit.mock.calls) expect(value.timeMs).toBe(12340);
+  });
+
+  it('accepts a time directly without a dialog and clears only after a successful save', async () => {
+    const onSubmit = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const onOpen = vi.fn();
+    await act(async () => root.render(createElement(TimerManualInput, {
+      currentScramble: 'R U', event: '333', labels, disabled: false, onOpen, onSubmit,
+    })));
+    const input = host.querySelector('input')!;
+    const enter = async (text: string) => {
+      await act(async () => setValue(input, text));
+      await act(async () => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+      });
+    };
+    await enter('1:75');
+    expect(input.validity.valid).toBe(false);
+    expect(onSubmit).not.toHaveBeenCalled();
+    await enter('12.34');
+    expect(input.value).toBe('12.34');
+    await enter('12.34+2');
+    expect(onSubmit).toHaveBeenLastCalledWith({ event: '333', scramble: 'R U', timeMs: 12340, penalty: '+2' });
+    expect(input.value).toBe('');
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
   it('submits normal DNS with the displayed scramble and returns focus on close', async () => {
     const onClose = vi.fn();
     const onSubmit = vi.fn();
@@ -384,8 +440,12 @@ describe('shared timer manual-entry modal', () => {
         }));
         setValue(time, '9.87');
       });
+      await act(async () => {
+        time.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter', isComposing: true }));
+        time.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+      });
       expect(leakedShortcut).not.toHaveBeenCalled();
-      await act(async () => host.querySelector<HTMLButtonElement>('.timer-manual-entry__action--primary')!.click());
+      expect(onSubmit).toHaveBeenCalledTimes(1);
       expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
         comment: '中文备注',
         timeMs: 9_870,

@@ -23,7 +23,8 @@ import MoreToggle from './MoreToggle';
 import BoolToggle from './BoolToggle';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Info, X, SlidersHorizontal, ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
+import { Info, X, SlidersHorizontal, ArrowLeft, ArrowRight, ChevronDown, GraduationCap } from 'lucide-react';
+import { SolverStudyLinkContext } from './solver-trigger-context';
 import { CompactSelect } from './CompactSelect';
 import { MethodStagePicker, StageSolverNativeMenuContext } from './TimerPuzzlePicker';
 import { Spinner } from './Spinner';
@@ -1102,6 +1103,18 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
     ? selSolParts.body || selSolAlg : null;
   const selectedCandidate = moves?.sols[selectedSolIndex];
   const stageKey = stages[stage];
+  const renderStudyLink = useContext(SolverStudyLinkContext);
+  // Preserve the selected slot combination in the same bottom-relative frame.
+  // The classroom accepts outer turns without a custom move restriction.
+  const studySlots: Record<string, string> = selSlot && comboArity(selSlot) === slotCount(method, stage) ? { slot: selSlot } : {};
+  const studyLink = renderStudyLink && method === 'std' && ['cross', 'xcross', 'xxcross'].includes(stageKey)
+    && selFace !== null && faceVisible(selFace) && !moveRestriction.restricted
+    && normScramble && normScramble.split(/\s+/).length <= 60
+    ? renderStudyLink('/dev/solvers/xcross-ranking?' + new URLSearchParams({
+        stage: stageKey, bottom: FACE_LETTER[FACES[selFace].face], scramble: normScramble, ...studySlots,
+      }), t('跟练这把打乱，打开十字课堂', 'Cross Lab, practice this scramble'),
+      <><GraduationCap size={18} aria-hidden />{t('跟练这把', 'Cross Lab')}</>)
+    : null;
   const mask = useMemo(() => inlineSolutions && !showFullCube && selectedCandidate && selFace !== null
     ? solverStageMask(stageKey, selectedCandidate, normScramble, FACES[selFace].face, half) : null,
   [inlineSolutions, showFullCube, selectedCandidate, selFace, stageKey, normScramble, half]);
@@ -1270,6 +1283,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
             })}
           </div>
         )}
+        {studyLink && <span className="stsv-study" data-no-swipe>{studyLink}</span>}
         {/* 求解进度 + 终止:显示在「最大数量」右侧。深阶段动辄几十秒到几分钟,进度 = 已定视角数
             (引擎逐格回报)+ 已用时;单视角枚举没有格子可数,只报用时。 */}
         {solving && (

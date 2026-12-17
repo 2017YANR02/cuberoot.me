@@ -3,9 +3,13 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useQueryState, parseAsBoolean } from 'nuqs';
 import TimerSolverPanel, { type TimerSolverPanelProps } from '@cuberoot/timer-ui/TimerSolverPanel';
+import AppLink from '@/components/AppLink';
 import '@/lib/rust-cross-tables';
 
 export const HINTS_PARAM = 'hints';
+
+export const renderStudyLink: NonNullable<TimerSolverPanelProps['renderStudyLink']> = (href, label, content) =>
+  <AppLink href={href} aria-label={label} prefetch={false}>{content}</AppLink>;
 
 /** Only Web navigation lives here; the responsive solver surface is shared. */
 export default function SolverHintPanel({ isZh, ...props }: Omit<TimerSolverPanelProps, 'language' | 'sheetOpen' | 'onSheetOpenChange'> & {
@@ -19,5 +23,5 @@ export default function SolverHintPanel({ isZh, ...props }: Omit<TimerSolverPane
     else if (pushed.current) { pushed.current = false; window.history.back(); }
     else void setSheetOpen(null, { history: 'replace' });
   }, [setSheetOpen]);
-  return <TimerSolverPanel {...props} language={isZh ? 'zh' : 'en'} sheetOpen={sheetOpen} onSheetOpenChange={changeSheet} />;
+  return <TimerSolverPanel {...props} renderStudyLink={renderStudyLink} language={isZh ? 'zh' : 'en'} sheetOpen={sheetOpen} onSheetOpenChange={changeSheet} />;
 }

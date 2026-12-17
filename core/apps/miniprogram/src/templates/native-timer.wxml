@@ -238,6 +238,12 @@
       </button>
       <template wx:if="{{layoutEditing}}" is="nt-layout-handles" data="{{region: 'timerGap', copy: copy}}" />
     </view>
+    <block wx:elif="{{manualInput && entryKind === 'time'}}">
+      <button class="nt-manual-input {{inlineKeysOpen ? 'nt-manual-focused' : ''}}" aria-label="{{copy.manualEntry}} {{inlineTime}}" disabled="{{generating || layoutEditing || !canUseCurrentScramble}}" catchtap="toggleInlineKeys" hover-class="none">{{inlineTime}}</button>
+      <view class="nt-quick-keys" wx:if="{{inlineKeysOpen}}">
+        <button wx:for="{{inlineKeys}}" wx:key="*this" data-key="{{item}}" catchtap="pressInlineKey" aria-label="{{item === '✓' ? copy.save : item === '⌫' ? copy.entry.backspace : item}}" disabled="{{!inlineTime && (item === '✓' || item === '⌫')}}" hover-class="press-feedback">{{item}}</button>
+      </view>
+    </block>
     <button wx:else class="nt-clock nt-manual-entry" bindtap="openSheet" data-sheet="manual" disabled="{{generating || layoutEditing || !canUseCurrentScramble}}" hover-class="press-feedback">{{copy.manualEntry}}</button>
   </view>
   <view data-timer-surface="stage" class="nt-solo-below">

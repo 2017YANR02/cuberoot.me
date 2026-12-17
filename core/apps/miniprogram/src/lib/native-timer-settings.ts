@@ -11,6 +11,7 @@ import {
   TIMER_SMART_CUBE_SECTION_COPY,
   normalizeSmartCubeCorrectionLimit,
   normalizeTimerHoldMs,
+  timerInputModePatch,
   timerSettingFieldContract,
   timerSettingFieldStates,
   timerSupportsStageSplits,
@@ -73,7 +74,7 @@ export interface NativeTimerSettingsContext {
 // Every key here already has a consumer in the native timer. Visibility, copy,
 // effects and bounds are owned by the shared field contract.
 const controlKeys = new Set<string>([
-  'timingEnabled', 'inspectionSec', 'holdMs', 'hideTime', 'runningPrecision', 'precision',
+  'timingEnabled', 'manualInput', 'inspectionSec', 'holdMs', 'hideTime', 'runningPrecision', 'precision',
   'autoSessionForEvent', 'autoEventForSession', 'wcaUseOptimal',
   'timerFont', 'timerFontScale', 'scrambleFont', 'scrambleFontScale', 'compactScramble', 'showCubePreview',
   'scrambleClickAction', 'hideAllUiWhileRunning', 'autoBackupEvery', 'bluetoothAutoReady', 'autoRecap', 'smartCubeCorrectionLimit',
@@ -312,7 +313,7 @@ const categoryIcons = { timer: 'timer', 'smart-cube': 'bluetooth', scramble: 'di
 
 const soloSettingsSections = {
   timer: [
-    { id: 'timing', title: { en: 'Timing', zh: '计时' }, keys: ['timingEnabled', 'inspectionSec', 'holdMs'] },
+    { id: 'timing', title: { en: 'Timing', zh: '计时' }, keys: ['timingEnabled', 'manualInput', 'inspectionSec', 'holdMs'] },
     { id: 'display', title: { en: 'Display', zh: '显示' }, keys: ['hideTime', 'runningPrecision', 'precision'] },
     { id: 'events-sessions', title: { en: 'Events and sessions', zh: '项目与分组' }, keys: ['autoSessionForEvent', 'autoEventForSession'] },
   ],
@@ -576,6 +577,9 @@ export function nativeTimerSettingPatch(
   if (key === 'inspectionBeepAt') return typeof selection === 'string' ? { inspectionBeepAt: parseInspectionBeepInput(selection) } : undefined;
   if (key === 'smartCubeCorrectionLimit') {
     return typeof selection === 'string' ? { smartCubeCorrectionLimit: normalizeSmartCubeCorrectionLimit(selection.trim() ? Number(selection) : undefined) } : undefined;
+  }
+  if (key === 'timingEnabled' || key === 'manualInput') {
+    return typeof selection === 'boolean' ? timerInputModePatch(key, selection) : undefined;
   }
   if (field.value.kind === 'boolean') return typeof selection === 'boolean' ? { [key]: selection } : undefined;
   if (key === 'inspectionSec') {

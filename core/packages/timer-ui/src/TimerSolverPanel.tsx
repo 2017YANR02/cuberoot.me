@@ -2,7 +2,8 @@
 
 import MoreToggle from './MoreToggle';
 import { type ReactNode, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { SolverTriggerContext } from './solver-trigger-context';
+import { SolverStudyLinkContext, SolverTriggerContext } from './solver-trigger-context';
+import type { ScrambleStatisticsProps } from './ScrambleStatistics';
 import { createPortal } from 'react-dom';
 import { BarChart3, Lightbulb, Maximize2, X } from 'lucide-react';
 import { Spinner } from './Spinner';
@@ -46,6 +47,7 @@ function SolverViewSelect({ view, onViewChange, language }: ViewProps & { langua
 
 export interface TimerSolverPanelProps {
   solutionsFooter?: ReactNode;
+  renderStudyLink?: ScrambleStatisticsProps['renderLink'];
   suppressRail?: boolean;
   scramble: string;
   onScrambleChange?(scramble: string): void;
@@ -196,6 +198,7 @@ function SolverSheet({ solutionsFooter, view, onViewChange, scramble, onScramble
 
 export default function TimerSolverPanel({
   solutionsFooter,
+  renderStudyLink,
   scramble,
   onScrambleChange,
   language,
@@ -338,7 +341,7 @@ export default function TimerSolverPanel({
     : tr({ zh: '全屏查看解法', en: 'View solutions fullscreen' });
 
   return (
-    <>
+    <SolverStudyLinkContext.Provider value={renderStudyLink}>
       {triggerSlot && createPortal(
         <button type="button" className="solver-panel-head solver-light-trigger" data-no-timer
           aria-label={title} aria-expanded={open || sheetOpen}
@@ -413,6 +416,6 @@ export default function TimerSolverPanel({
         />,
         document.body,
       )}
-    </>
+    </SolverStudyLinkContext.Provider>
   );
 }

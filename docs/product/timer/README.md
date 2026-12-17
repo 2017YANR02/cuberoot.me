@@ -24,6 +24,7 @@
 
 ## 文档与登记
 
+- [十字课堂与人类可发现的 XCross 解法](cross-classroom.md)
 - [随机状态来源的「难度」(cross-trainer) — 跟踪](cross-trainer-difficulty.md)
 - [双底 ZBLL](double-zbll-trainer.md)
 - [多智能魔方训练](multi-smart-cube-training.md)

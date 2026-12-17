@@ -76,7 +76,7 @@ export { DateInput } from './DateInput';
 export type { DateInputLabels, DateInputProps } from './DateInput';
 export { DateRangeInput } from './DateRangeInput';
 export type { DateRangeInputLabels, DateRangeInputProps } from './DateRangeInput';
-export { TimerManualEntryModal } from './TimerManualEntryModal';
+export { TimerManualInput, TimerManualEntryModal } from './TimerManualEntryModal';
 export type {
   TimerManualEntryLabels,
   TimerManualEntryModalProps,
