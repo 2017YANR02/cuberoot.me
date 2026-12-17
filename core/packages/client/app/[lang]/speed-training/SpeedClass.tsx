@@ -8,7 +8,7 @@ import AppLink from '@/components/AppLink';
 import PageHeading from '@/components/PageHeading';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { QuestionDiagram } from './QuestionDiagram';
-import { useAuthStore } from '@/lib/auth-store';
+import { authActions } from '@/lib/auth-store';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
 import { shuffle } from '@/lib/pll-helpers';
@@ -39,7 +39,6 @@ export default function SpeedClass() {
   const view = log.destination && requestedPanel === 'teacher' ? 'history' : requestedPanel;
   const lockedMode = log.destination ? trainingMode : null;
   const mode = lockedMode ?? requestedMode;
-  const login = useAuthStore(state => state.login);
   const [round, setRound] = useState(0);
   const bank = LESSONS[track];
   const questions = useMemo(() => {
@@ -108,7 +107,7 @@ export default function SpeedClass() {
       <strong>{t('班级任务', 'Class assignment')}　{tr(topic.title)}
         {lockedMode && (lockedMode === 'turn' ? t('，自己拧', ', Turn') : t('，看图选', ', Choose'))}
         {t(`，共 ${questions.length} 题`, `, ${questions.length} questions`)}</strong>
-      {!log.owner && <button className="sc-link" onClick={login}>{t('登录后交作业', 'Sign in to submit')}</button>}
+      {!log.owner && <button className="sc-link" onClick={authActions.login}>{t('登录后交作业', 'Sign in to submit')}</button>}
       <span role="status">{!log.owner ? t('未登录，练习只记在本机。登录后重新练习才能交给老师。', 'Signed out. Sign in and try again to send new attempts to your teacher.')
         : log.delivery === 'failed' ? t('有记录未提交，请返回任务核对，或复制记录给老师。', 'Some attempts were not sent. Check the task or copy your log for your teacher.')
         : log.delivery === 'queued' ? t('记录等待同步', 'Waiting to sync')

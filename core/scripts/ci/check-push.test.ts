@@ -20,13 +20,13 @@ test('discoverStaticGuardTests finds static guards and excludes architecture-bou
 
 test('buildPushCheckPlan selects client typecheck, guards, and related tests for client edits', () => {
   const plan = buildPushCheckPlan(
-    ['core/packages/client/components/AuthPanel.tsx'],
+    ['core/packages/client/app/[lang]/speed-training/SpeedClass.tsx'],
     [],
     {},
     ['tests/no-raw-checkbox.test.ts'],
   );
   const ids = plan.tasks.map((t) => t.id);
-  assert.deepEqual(ids, ['client-typecheck', 'client-guards', 'client-related']);
+  assert.deepEqual(ids, ['client-auth', 'client-typecheck', 'client-guards', 'client-related']);
   assert.equal(plan.notes.length, 0);
 });
 

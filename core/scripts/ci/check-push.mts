@@ -187,6 +187,18 @@ export function buildPushCheckPlan(
       args: ['--filter', '@cuberoot/client', 'build:deps'], cwd: CORE_ROOT });
   }
 
+  if (touchesClient) {
+    const authFiles = files.filter(f => /^core\/packages\/client\/(?:(?:app|components|hooks)\/.*\.tsx?|lib\/.*\.tsx)$/.test(f)
+      && existsSync(resolve(REPO_ROOT, f))).map(f => f.slice('core/packages/client/'.length));
+    const full = all || files.includes('core/packages/client/eslint.auth.config.mjs') || authFiles.length > 100;
+    if (full || authFiles.length) tasks.push({
+      id: 'client-auth', label: 'Client auth rendering boundary', command: pnpm,
+      args: ['--filter', '@cuberoot/client', ...(full ? ['lint:auth'] :
+        ['exec', 'eslint', '--config', 'eslint.auth.config.mjs', '--quiet', ...authFiles])],
+      cwd: CORE_ROOT,
+    });
+  }
+
   if (!options.noTypecheck && touchesClient) {
     tasks.push({
       id: 'client-typecheck',
