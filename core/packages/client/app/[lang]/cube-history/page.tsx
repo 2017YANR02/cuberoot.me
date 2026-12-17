@@ -1,10 +1,10 @@
 'use client';
 
 import MoreToggle from '@/components/MoreToggle';
-import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useQueryState, useQueryStates, parseAsString, parseAsStringEnum, parseAsArrayOf, parseAsBoolean } from 'nuqs';
+import { createContext, useContext, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createParser, useQueryState, useQueryStates, parseAsString, parseAsStringEnum, parseAsArrayOf, parseAsBoolean } from 'nuqs';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
-import { ArrowUpRight, BookOpen, Check, ChevronDown, Columns3, Crown, Download, History, ImageOff, Link2, Plus, Search, SlidersHorizontal, X } from '@app-foundation/icons/lucide';
+import { ArrowRight, ArrowUpRight, BookOpen, Check, ChevronDown, Columns3, Crown, Download, History, ImageOff, Link2, Plus, Search, SlidersHorizontal, X } from '@app-foundation/icons/lucide';
 import HomeLink from '@/components/HomeLink';
 import BackHome from '@/components/BackHome';
 import AppLink from '@/components/AppLink';
@@ -14,7 +14,17 @@ import { CompactSelect } from '@/components/CompactSelect';
 import BoolToggle from '@/components/BoolToggle';
 import { useCopy } from '@/hooks/useCopy';
 import { tr, useLang } from '@/i18n/tr';
-import { CUBES, SOURCES, SOURCE_BY_ID, resolveCubeId } from './_data/catalog';
+import { CUBES, SOURCES, SOURCE_BY_ID, resolveCubeId } from './_data/archive';
+import EventPicker from '@/lib/wca-hardware/EventPicker';
+import { asSize, events, eventsAvailable, localized, provenanceDate, retired, simulatorHref, type EventId } from '@/lib/wca-hardware/events';
+import { gan16Profile } from '@/lib/wca-hardware/gan16Profile';
+import { retailBox } from '@/lib/wca-hardware/kits';
+import { boxContents } from '@/lib/wca-hardware/kits/contents';
+import { MaterialColors } from '@/lib/wca-hardware/MaterialColors';
+import { stockVersions } from '@/lib/wca-hardware/catalog';
+import { EventIcon } from '@/components/EventIcon/EventIcon';
+import type { ChapterId } from './_data/event-history';
+import EventTimeline, { EventName } from './EventTimeline';
 import { BRANDS, CATEGORIES, EVIDENCE_LABELS, MECHANISMS, METHODOLOGY, PERIODS, PRICE_SNAPSHOT_DATE, RELEASE_LABELS, SNAPSHOT_DATE, SORT_LABELS, SOURCE_LABELS, STATUS_LABELS, TECHNOLOGIES, TIERS } from './_data/labels';
 import { MILESTONES } from './_data/milestones';
 import { EMPTY_FILTERS, PRIORITY_BRANDS, getCubeModelId, getCubeModelName, getCubeVersionLabel, groupCubesByModel, matchesCube, selectedCubes, sortBrandKeys, sortCubes, sortModelGroups, sourceIdsForCube, sourceIdsForModelGroup, type CubeModelGroup } from './_data/query';
@@ -24,22 +34,32 @@ import '@/components/sticky-table.css';
 import './cube-history.css';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
-type View = 'timeline' | 'catalog' | 'compare' | 'sources';
+const HistoryContext = createContext<{ event: EventId | null; currentOnly: boolean }>({ event: null, currentOnly: false });
+const currentModels = CUBES.filter(c => stockVersions.get(c.id)?.product.role === 'flagship');
+const currentBrands = sortBrandKeys(currentModels.map(c => c.brand));
+type View = 'timeline' | 'flagships' | 'catalog' | 'compare' | 'sources';
 const VIEW_OPTIONS: { id: View; label: LocalizedText; Icon: typeof History }[] = [
   { id: 'catalog', label: { zh: '型号', en: 'Models' }, Icon: BookOpen },
+  { id: 'flagships', label: { zh: '现役旗舰', en: 'Current flagships' }, Icon: Crown },
   { id: 'timeline', label: { zh: '时间线', en: 'Timeline' }, Icon: History },
   { id: 'compare', label: { zh: '参数', en: 'Parameters' }, Icon: Columns3 },
   { id: 'sources', label: { zh: '来源与口径', en: 'Sources & method' }, Icon: Link2 },
 ];
 const brandKeys = sortBrandKeys(CUBES.map(cube => cube.brand));
-const modelCount = groupCubesByModel(CUBES).length;
-const BRAND_FEATURES: Record<string, { model: string; label: LocalizedText; related: string[] }> = {
-  GAN: { model: 'gan17', label: { zh: 'GAN 17，历代旗舰与入门型号', en: 'GAN 17, Flagships & entry models' }, related: ['Monster Go', 'Swift Block'] },
-  MoYu: { model: 'moyu-weilong-v11', label: { zh: '威龙，傲龙，RS3 M', en: 'WeiLong, AoLong, RS3 M' }, related: ['MoFangJiaoShi', 'GuoGuan', 'HuaMeng'] },
-  QiYi: { model: 'qiyi-m-pro-v2', label: { zh: 'M Pro，Valk，奇航', en: 'M Pro, Valk, QiHang' }, related: ['X-Man Design'] },
-  YJ: { model: 'yj-mgc3-beta', label: { zh: 'MGC，御龙，冠龙', en: 'MGC, YuLong, GuanLong' }, related: [] },
+const parseBrand = createParser<string>({
+  parse(value) {
+    // Older shares used HaiYan as a brand before the two records were linked to Alpha.
+    const brand = value === 'HaiYan' || value === 'GuoJia' ? 'Alpha' : value;
+    return brandKeys.includes(brand) ? brand : null;
+  },
+  serialize: value => value,
+}).withDefault('all');
+const modelCount = groupCubesByModel(CUBES, CUBES).length;
+const RELATED_BRANDS: Record<string, string[]> = {
+  GAN: ['Monster Go', 'Swift Block'],
+  MoYu: ['MoFangJiaoShi', 'GuoGuan', 'HuaMeng'],
+  QiYi: ['X-Man Design'],
 };
-const FEATURED_MODELS = new Map(CUBES.filter(cube => Object.values(BRAND_FEATURES).some(feature => feature.model === cube.id)).map(cube => [cube.id, cube]));
 const ADVANCED_FILTERS = ['period', 'family', 'technology', 'evidence'] as const;
 const snapshotYear = Number(SNAPSHOT_DATE.slice(0, 4));
 const earliestYear = Math.min(...CUBES.flatMap(cube => cube.year === null ? [] : [cube.year]));
@@ -67,30 +87,22 @@ function ReferenceLinks({ ids }: { ids: readonly string[] }) {
   })}</span>;
 }
 
-function CubeGlyph() {
-  return <svg className="ch-glyph" viewBox="0 0 240 250" aria-hidden="true" focusable="false">
-    <path d="M120 18 222 77 222 179 120 238 18 179 18 77Z" className="ch-glyph-outline" />
-    <g className="ch-glyph-top"><path d="m120 18 102 59-102 59L18 77Z" /></g>
-    <g className="ch-glyph-left"><path d="m18 77 102 59v102L18 179Z" /></g>
-    <g className="ch-glyph-right"><path d="m120 136 102-59v102l-102 59Z" /></g>
-    <g className="ch-glyph-lines">
-      <path d="m52 57 102 59M86 37l102 59M52 97l102-59M86 116l102-59M52 97v102M86 116v102M18 111l102 59M18 145l102 59M154 116v102M188 97v102M120 170l102-59M120 204l102-59" />
-    </g>
-  </svg>;
-}
+const withImages = CUBES.filter(cube => cube.image).length;
 
-function Hero() {
+function Hero({ simHref = simulatorHref('333') }: { simHref?: string }) {
   useLang();
-  const withImages = CUBES.filter(cube => cube.image).length;
   return <>
-    <header className="ch-header">
+    <header className="ch-header" id="overview">
       <div className="page-back-row"><BackHome /></div>
       <HomeLink className="ch-wordmark">CubeRoot<span>{tr({ zh: '硬件档案', en: 'Hardware archive' })}</span></HomeLink>
+      <AppLink className="ch-simulator-link" href={simHref} prefetch={false}>
+        {tr({ zh: '魔方模拟器', en: 'Simulator' })}<ArrowRight size={16} aria-hidden="true" />
+      </AppLink>
     </header>
     <div className="ch-intro"><section className="ch-hero" aria-labelledby="ch-title">
       <div className="ch-hero-copy">
-        <p className="ch-eyebrow">1974 — 2026 <span> / </span>{tr({ zh: '三阶，中国品牌为主', en: '3×3, A focus on Chinese brands' })}</p>
-        <h1 id="ch-title">{tr({ zh: '三阶魔方发展史', en: 'A history of the 3×3 cube' })}</h1>
+        <p className="ch-eyebrow">1969 — 2026 <span> / </span>{tr({ zh: '中国品牌与世界赛场', en: 'Chinese brands and international competition' })}</p>
+        <h1 id="ch-title">{tr({ zh: '魔方发展史', en: 'A history of speedcubing' })}</h1>
       </div>
     </section>
     <dl className="ch-metrics ch-hero-metrics">
@@ -103,19 +115,11 @@ function Hero() {
 }
 
 function BrandShortcut({ brand, selected, onSelect }: { brand: string; selected: boolean; onSelect: (brand: string) => void }) {
-  const feature = BRAND_FEATURES[brand];
-  const cube = FEATURED_MODELS.get(feature.model);
-  const [failed, setFailed] = useState(false);
-  const photo = cube?.image;
-  const source = photo ? SOURCE_BY_ID.get(photo.sourceId) : undefined;
-  return <div className={`ch-brand-card${selected ? ' is-active' : ''}`} data-site-surface="panel">
-    <button type="button" className="ch-brand-button" aria-pressed={selected} onClick={() => onSelect(selected ? 'all' : brand)} aria-label={tr({ zh: `按 ${brandName(brand)} 筛选`, en: `Filter by ${brandName(brand)}` })}>
-      <span className="ch-brand-copy"><strong>{brandName(brand)}</strong><span>{tr(feature.label)}</span></span>
-      <span className="ch-brand-image" aria-hidden="true">{photo && !failed ? <img src={photo.assetPath ?? photo.url} alt="" width={96} height={96} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : <CubeGlyph />}</span>
-      <span className="ch-brand-indicator" aria-hidden="true">{selected ? <Check size={16} /> : <ArrowUpRight size={16} />}</span>
-    </button>
-    {source && cube && <a className="ch-brand-credit" href={source.url} target="_blank" rel="noopener noreferrer" title={tr(cube.name)}>{tr({ zh: `图：${cube.name.zh}`, en: `Photo: ${cube.name.en}` })}<ArrowUpRight size={10} /></a>}
-  </div>;
+  return <button type="button" className="ch-brand-button" aria-pressed={selected}
+    onClick={() => onSelect(selected ? 'all' : brand)}
+    aria-label={tr({ zh: `按 ${brandName(brand)} 筛选`, en: `Filter by ${brandName(brand)}` })}>
+    {brandName(brand)}
+  </button>;
 }
 
 function CubePhoto({ cube, compact = false, onOpen }: { cube: Cube; compact?: boolean; onOpen?: (id: string) => void }) {
@@ -125,7 +129,7 @@ function CubePhoto({ cube, compact = false, onOpen }: { cube: Cube; compact?: bo
   const imageUrl = photo?.assetPath ?? photo?.url;
   const missing = !photo || failedUrl === imageUrl;
   const content = missing
-    ? <span className="ch-photo-missing"><ImageOff size={compact ? 20 : 32} /><span>{tr(photo ? { zh: '图片暂未载入', en: 'Photo unavailable' } : { zh: '原始图片待核', en: 'Original photo unverified' })}</span></span>
+    ? <span className="ch-photo-missing">{cube.event ? <EventIcon event={cube.event} /> : <ImageOff size={compact ? 20 : 32} />}<span>{tr(photo ? { zh: '图片暂未载入', en: 'Photo unavailable' } : { zh: '原始图片待核', en: 'Original photo unverified' })}</span></span>
     : <img className="ch-product-image" src={imageUrl} alt={tr(photo.alt)} width={600} height={450} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailedUrl(imageUrl ?? null)} />;
   return <figure className={`ch-photo${compact ? ' ch-photo--compact' : ''}`}>
     {onOpen ? <button type="button" className="ch-photo-button" onClick={() => onOpen(cube.id)} aria-label={tr({ zh: `查看 ${cube.name.zh} 的图片与资料`, en: `View photos and record for ${cube.name.en}` })}>{content}</button> : <div className="ch-photo-frame">{content}</div>}
@@ -190,10 +194,28 @@ function ModelDates({ group, cube }: SelectedModelGroup) {
   const versionDiffers = cube.release.date !== first?.date || cube.release.basis !== first?.basis;
   return <div className="ch-model-dates">
     <p className="ch-model-date"><span>{tr({ zh: '型号最早记录', en: 'Model first documented' })}</span><time dateTime={first?.date ?? undefined}>{first?.date ?? '—'}</time>
-      {first && <><span className="ch-badge">{tr(RELEASE_LABELS[first.basis])}</span><ReferenceLinks ids={first.sourceIds} /></>}
+      {first && <><span className="ch-badge">{tr(RELEASE_LABELS[first.basis])}</span><ReferenceLinks ids={first.sourceIds.slice(0, 2)} /></>}
     </p>
-    {versionDiffers && <p className="ch-model-date ch-version-date"><span>{tr({ zh: '所选版本', en: 'Selected version' })}</span><time dateTime={cube.release.date ?? undefined}>{cube.release.date ?? '—'}</time><span className="ch-badge">{tr(RELEASE_LABELS[cube.release.basis])}</span><ReferenceLinks ids={cube.release.sourceIds} /></p>}
+    {versionDiffers && <p className="ch-model-date ch-version-date"><span>{tr({ zh: '所选版本', en: 'Selected version' })}</span><time dateTime={cube.release.date ?? undefined}>{cube.release.date ?? '—'}</time><span className="ch-badge">{tr(RELEASE_LABELS[cube.release.basis])}</span><ReferenceLinks ids={cube.release.sourceIds.slice(0, 2)} /></p>}
   </div>;
+}
+
+function stockHref(cube: Cube, event: EventId | null) {
+  const stock = stockVersions.get(cube.id);
+  if (!stock) return null;
+  const { product, edition } = stock;
+  const id = event && asSize(event) === product.event ? event : product.event;
+  return simulatorHref(id, product, edition);
+}
+
+function TryStock({ cube }: { cube: Cube }) {
+  const { event } = useContext(HistoryContext);
+  const href = stockHref(cube, event);
+  if (!href) return null;
+  return <AppLink className="ch-try" href={href} prefetch={false}
+    aria-label={tr({ zh: `在模拟器中试拧${cube.name.zh}`, en: `Try ${cube.name.en} in the simulator` })}>
+    {tr({ zh: '试拧此版本', en: 'Try this edition' })}<ArrowUpRight size={15} />
+  </AppLink>;
 }
 
 function ModelCard({ group, cube, selected, full, onToggle, onOpen, onSelectVariant }: SelectedModelGroup & {
@@ -206,7 +228,7 @@ function ModelCard({ group, cube, selected, full, onToggle, onOpen, onSelectVari
     .slice(0, 3);
   return <article className="ch-model" data-site-surface="panel">
     <CubePhoto cube={cube} onOpen={onOpen} />
-    <div className="ch-model-kicker"><span>{brandName(cube.brand)}</span><span className={`ch-status ch-status--${cube.status}`}>{tr(STATUS_LABELS[cube.status])}</span></div>
+    <div className="ch-model-kicker"><span>{brandName(cube.brand)}</span><EventName id={cube.event ?? '333'} /><span className={`ch-status ch-status--${cube.status}`}>{tr(STATUS_LABELS[cube.status])}</span></div>
     <h3><button type="button" className="ch-model-title-button" onClick={() => onOpen(cube.id)}>{tr(group.name)}<ArrowUpRight size={18} /></button></h3>
     <ModelVersionSelect group={group} cube={cube} onSelect={onSelectVariant} />
     <ModelDates group={group} cube={cube} />
@@ -214,7 +236,8 @@ function ModelCard({ group, cube, selected, full, onToggle, onOpen, onSelectVari
     {!!mechanisms.length && <div className="ch-mechanism-tags">{mechanisms.map(key => <span key={key}>{tr(MECHANISMS[key])}</span>)}</div>}
     {highlight && <p className="ch-model-summary">{tr(highlight)}</p>}
     <dl className="ch-model-specs"><div><dt>{tr({ zh: '尺寸', en: 'Size' })}</dt><dd>{cube.specs.size ? specText(cube.specs.size) : '—'}</dd></div><div><dt>{tr({ zh: '净重', en: 'Net weight' })}</dt><dd>{cube.specs.weight ? specText(cube.specs.weight) : '—'}</dd></div></dl>
-    <PrimaryPrice cube={cube} />
+    {(!cube.series || !!cube.prices.length) && <PrimaryPrice cube={cube} />}
+    <TryStock cube={cube} />
     <div className="ch-model-bottom"><button type="button" className="ch-text-button" onClick={() => onOpen(cube.id)}>{tr({ zh: '查看完整资料', en: 'View full record' })}<ArrowUpRight size={15} /></button><AddToCompare cube={cube} selected={selected} full={full} onToggle={onToggle} /></div>
   </article>;
 }
@@ -224,25 +247,39 @@ function focusDetailHeading(title: HTMLElement | null) {
   title?.closest('article')?.scrollIntoView({ block: 'start', behavior: 'instant' });
 }
 
+function materialDetail(cube: Cube) {
+  const stock = stockVersions.get(cube.id);
+  const s = stock?.edition.surface ?? stock?.product.surface;
+  if (!s || (s.core == null && !s.coreClear && s.frame == null && !s.frameClear && !s.filmMm)) return null;
+  return <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px 12px', flexWrap: 'wrap' }}>
+    <MaterialColors surface={s} />
+    {s.filmMm != null && <span>{tr({ zh: '贴纸厚度', en: 'Film' })} {s.filmMm} mm</span>}
+  </span>;
+}
+
 function CubeDetails({ cube, selected, full, onToggle, onClose, onOpen }: {
   cube: Cube; selected: boolean; full: boolean; onToggle: (id: string) => void; onClose: () => void; onOpen: (id: string) => void;
 }) {
   const { copied, copy } = useCopy();
-  const heading = useRef<HTMLHeadingElement>(null);
-  const related = CUBES.filter(item => getCubeModelId(item) === getCubeModelId(cube));
+  const { currentOnly } = useContext(HistoryContext);
+  const materials = materialDetail(cube);
+  const stock = stockVersions.get(cube.id);
+  const spec = stock && retailBox(stock);
+  const retail = spec && boxContents(spec);
+  const kit = retail ?? gan16Profile(stock);
+  const related = (currentOnly ? currentModels : CUBES).filter(item => getCubeModelId(item) === getCubeModelId(cube));
   const modelName = tr(getCubeModelName(cube));
   const versionLabel = tr(getCubeVersionLabel(cube));
-  useEffect(() => {
-    focusDetailHeading(heading.current);
-  }, [cube.id]);
   return <article className="ch-detail" data-site-surface="panel" aria-labelledby="ch-detail-title">
     <div className="ch-detail-heading">
-      <div><p className="ch-eyebrow">{brandName(cube.brand)}&ensp;{tr(CATEGORIES[cube.category])}</p><h2 id="ch-detail-title" ref={heading} tabIndex={-1}>{tr(cube.name)}</h2></div>
+      <div><p className="ch-eyebrow"><EventName id={cube.event ?? '333'} />&ensp;{brandName(cube.brand)}&ensp;{tr(CATEGORIES[cube.category])}</p><h2 id="ch-detail-title" tabIndex={-1}>{tr(cube.name)}</h2></div>
       <ClearButton variant="standalone" onClick={onClose} ariaLabel={tr({ zh: '关闭型号资料', en: 'Close model record' })} />
     </div>
-    <div className="ch-detail-actions"><span className={`ch-status ch-status--${cube.status}`}>{tr(STATUS_LABELS[cube.status])}</span>
+    <div className="ch-detail-actions"><TryStock cube={cube} /><span className={`ch-status ch-status--${cube.status}`}>{tr(STATUS_LABELS[cube.status])}</span>
       <AddToCompare cube={cube} selected={selected} full={full} onToggle={onToggle} />
-      <button type="button" className="ch-button" onClick={() => copy(window.location.href)}>{copied ? <CopySuccessIcon size={15} /> : <Link2 size={15} />}{tr(copied ? { zh: '已复制', en: 'Copied' } : { zh: '复制型号链接', en: 'Copy model link' })}</button>
+      <button type="button" className="ch-button" onClick={() => copy(window.location.href.replace(/#overview$/, ''))}>
+        {copied ? <CopySuccessIcon size={15} /> : <Link2 size={15} />}{tr(copied ? { zh: '已复制', en: 'Copied' } : { zh: '复制型号链接', en: 'Copy model link' })}
+      </button>
     </div>
     <div className="ch-detail-photo-row">
       <CubePhoto key={cube.id} cube={cube} />
@@ -253,19 +290,27 @@ function CubeDetails({ cube, selected, full, onToggle, onClose, onOpen }: {
     </div>
     <div className="ch-detail-grid">
       <section><h3>{tr({ zh: '发布时间', en: 'Release evidence' })}</h3><p className="ch-detail-date">{dateText(cube)} <span className="ch-badge">{tr(RELEASE_LABELS[cube.release.basis])}</span><ReferenceLinks ids={cube.release.sourceIds} /></p><p>{tr(cube.release.note)}</p></section>
-      <section><h3>{tr({ zh: '价格', en: 'Prices' })}</h3>{cube.prices.length ? sortedPrices(cube.prices).map((price, index) => <PriceQuote key={index} price={price} />) : <p className="ch-muted">{tr({ zh: '暂未核到对应版本的国内首发价或当前参考价。', en: 'No verified mainland-China launch or current quote for this version yet.' })}</p>}
-      </section>
+      {(!cube.series || !!cube.prices.length) && <section><h3>{tr({ zh: '价格', en: 'Prices' })}</h3>{cube.prices.length ? sortedPrices(cube.prices).map((price, index) => <PriceQuote key={index} price={price} />) : <p className="ch-muted">{tr({ zh: '暂未核到对应版本的国内首发价或当前参考价。', en: 'No verified mainland-China launch or current quote for this version yet.' })}</p>}
+      </section>}
       <section><h3>{tr({ zh: '结构与性能参数', en: 'Mechanism and specifications' })}</h3>
         <dl className="ch-spec-list">
           <div><dt>{tr({ zh: '尺寸', en: 'Size' })}</dt><dd>{specText(cube.specs.size)}</dd></div>
           <div><dt>{tr({ zh: '本体净重', en: 'Item weight' })}</dt><dd>{specText(cube.specs.weight)}</dd></div>
+          {materials && <div><dt>{tr({ zh: '用料参考', en: 'Materials' })}</dt><dd>{materials}</dd></div>}
           <div><dt>{tr({ zh: '机制', en: 'Mechanism' })}</dt><dd>{cube.specs.mechanism.length ? cube.specs.mechanism.map(value => tr(MECHANISMS[value] ?? { zh: value, en: value })).join(' ') : tr(UNKNOWN)}</dd></div>
           <div><dt>{tr({ zh: '调节', en: 'Adjustment' })}</dt><dd>{cube.specs.adjustment ? tr(cube.specs.adjustment) : tr(UNKNOWN)}</dd></div>
         </dl><ReferenceLinks ids={cube.sourceIds} />
       </section>
       <section><h3>{tr({ zh: '亮点与变化', en: 'Highlights and changes' })}</h3><ul>{cube.highlights.map((item, index) => <li key={index}>{tr(item)}</li>)}</ul><ReferenceLinks ids={cube.sourceIds} /></section>
-      <section className="ch-assessment"><h3>{tr({ zh: '评价', en: 'Assessment' })}<span className="ch-badge">{tr(cube.assessment.basis === 'review' ? { zh: '亲历评价摘要', en: 'First-hand review summary' } : { zh: '编辑分析', en: 'Editorial analysis' })}</span></h3><p>{tr(cube.assessment.summary)}</p><h4>{tr({ zh: '局限与待核项', en: 'Limitations and open questions' })}</h4><p>{tr(cube.assessment.tradeoffs)}</p><ReferenceLinks ids={cube.assessment.sourceIds} /></section>
-      <section><h3>{tr({ zh: '商家页用户评分', en: 'Merchant-page user rating' })}</h3><MerchantRating cube={cube} /></section>
+      {kit && <section><h3>{tr({ zh: '随盒配件', en: 'In the box' })}</h3>
+        <p>{tr(localized(kit.contents))}</p>
+        {retail && <p className="ch-muted">{tr(localized(retail.basis))}</p>}
+        <a className="ch-text-button" href={kit.packingSource} target="_blank" rel="noopener noreferrer">
+          {tr({ zh: '包装资料', en: 'Package reference' })}<ArrowUpRight size={14} aria-hidden />
+        </a>
+      </section>}
+      {(!cube.series || cube.assessment.basis === 'review') && <section className="ch-assessment"><h3>{tr({ zh: '评价', en: 'Assessment' })}<span className="ch-badge">{tr(cube.assessment.basis === 'review' ? { zh: '亲历评价摘要', en: 'First-hand review summary' } : { zh: '编辑分析', en: 'Editorial analysis' })}</span></h3><p>{tr(cube.assessment.summary)}</p><h4>{tr({ zh: '局限与待核项', en: 'Limitations and open questions' })}</h4><p>{tr(cube.assessment.tradeoffs)}</p><ReferenceLinks ids={cube.assessment.sourceIds} /></section>}
+      {(!cube.series || cube.rating) && <section><h3>{tr({ zh: '商家页用户评分', en: 'Merchant-page user rating' })}</h3><MerchantRating cube={cube} /></section>}
       <section><h3>{tr({ zh: '版本', en: 'Version' })}</h3><p>{tr(getCubeVersionLabel(cube))}</p></section>
     </div>
     <footer className="ch-detail-foot">{tr({ zh: '原始来源', en: 'Original sources' })}<ReferenceLinks ids={sourceIdsForCube(cube)} /></footer>
@@ -273,10 +318,10 @@ function CubeDetails({ cube, selected, full, onToggle, onClose, onOpen }: {
 }
 
 function CatalogTable({ models, ids, full, onOpen, onToggle, onSelectVariant }: { models: SelectedModelGroup[]; ids: string[]; full: boolean; onOpen: (id: string) => void; onToggle: (id: string) => void; onSelectVariant: SelectModelVariant }) {
-  return <div className="sticky-scroll ch-table-wrap"><table className="sticky-thead ch-table"><caption>{tr({ zh: '三阶魔方型号及可核查参数', en: '3×3 models and sourced specifications' })}</caption><thead><tr>
+  return <div className="sticky-scroll ch-table-wrap"><table className="sticky-thead ch-table"><caption>{tr({ zh: '魔方型号及可核查参数', en: 'Puzzle models and sourced specifications' })}</caption><thead><tr>
     {[{ zh: '型号', en: 'Model' }, { zh: '型号与版本时间', en: 'Model & version dates' }, { zh: '尺寸 / 净重', en: 'Size / item weight' }, { zh: '价格', en: 'Price' }, { zh: '对比', en: 'Compare' }].map(label => <th key={label.en} scope="col">{tr(label)}</th>)}
   </tr></thead><tbody>{models.map(({ group, cube }) => <tr key={group.id}>
-    <th scope="row"><CubePhoto cube={cube} compact onOpen={onOpen} /><span className="ch-muted">{brandName(cube.brand)}</span><button type="button" className="ch-text-button" onClick={() => onOpen(cube.id)}>{tr(group.name)}</button><ModelVersionSelect group={group} cube={cube} onSelect={onSelectVariant} /></th>
+    <th scope="row"><CubePhoto cube={cube} compact onOpen={onOpen} /><span className="ch-muted">{brandName(cube.brand)} <EventName id={cube.event ?? '333'} /></span><button type="button" className="ch-text-button" onClick={() => onOpen(cube.id)}>{tr(group.name)}</button><ModelVersionSelect group={group} cube={cube} onSelect={onSelectVariant} /><TryStock cube={cube} /></th>
     <td><ModelDates group={group} cube={cube} /><small>{tr(STATUS_LABELS[cube.status])}</small></td>
     <td>{specText(cube.specs.size)}<small>{specText(cube.specs.weight)}</small></td>
     <td><PrimaryPrice cube={cube} /></td>
@@ -288,6 +333,8 @@ function Comparison({ cubes, onToggle, onBrowse }: { cubes: Cube[]; onToggle: (i
   if (!cubes.length) return <div className="ch-empty" data-site-surface="panel"><Columns3 size={35} /><h2>{tr({ zh: '把想了解的魔方放在一起', en: 'Bring the cubes you want to understand together' })}</h2><p>{tr({ zh: '在型号图鉴中选择最多四款，比较发布时间、版本、售价、结构与评价。', en: 'Choose up to four models from the catalog to compare dates, variants, prices, mechanisms and assessments.' })}</p><button type="button" className="ch-button ch-button--primary" onClick={onBrowse}>{tr({ zh: '选择型号', en: 'Choose models' })}</button></div>;
   const rows: { label: LocalizedText; render: (cube: Cube) => ReactNode }[] = [
     { label: { zh: '产品图片', en: 'Product photo' }, render: cube => <CubePhoto cube={cube} compact /> },
+    { label: { zh: '项目', en: 'Event' }, render: cube => <EventName id={cube.event ?? '333'} /> },
+    { label: { zh: '模拟器', en: 'Simulator' }, render: cube => stockVersions.has(cube.id) ? <TryStock cube={cube} /> : '—' },
     { label: { zh: '品牌', en: 'Brand' }, render: cube => brandName(cube.brand) },
     { label: { zh: '定位', en: 'Positioning' }, render: cube => tr(TIERS[cube.tier ?? 'unknown']) },
     { label: { zh: '时间', en: 'Date' }, render: cube => <>{dateText(cube)}<small>{tr(RELEASE_LABELS[cube.release.basis])}</small><p>{tr(cube.release.note)}</p><ReferenceLinks ids={cube.release.sourceIds} /></> },
@@ -295,6 +342,7 @@ function Comparison({ cubes, onToggle, onBrowse }: { cubes: Cube[]; onToggle: (i
     { label: { zh: '中国首发价', en: 'China launch price' }, render: cube => cube.prices.some(price => price.kind === 'launch') ? sortedPrices(cube.prices).filter(price => price.kind === 'launch').map((price, index) => <PriceQuote key={index} price={price} compact />) : '—' },
     { label: { zh: '当前参考价', en: 'Current reference price' }, render: cube => cube.prices.some(price => price.kind === 'current') ? sortedPrices(cube.prices).filter(price => price.kind === 'current').map((price, index) => <PriceQuote key={index} price={price} compact />) : '—' },
     { label: { zh: '尺寸 / 净重', en: 'Size / item weight' }, render: cube => <>{specText(cube.specs.size)}<small>{specText(cube.specs.weight)}</small></> },
+    { label: { zh: '用料参考', en: 'Materials' }, render: cube => materialDetail(cube) ?? '—' },
     { label: { zh: '机制', en: 'Mechanism' }, render: cube => cube.specs.mechanism.length ? cube.specs.mechanism.map(value => tr(MECHANISMS[value] ?? { zh: value, en: value })).join(' ') : tr(UNKNOWN) },
     { label: { zh: '调节', en: 'Adjustment' }, render: cube => cube.specs.adjustment ? tr(cube.specs.adjustment) : tr(UNKNOWN) },
     { label: { zh: '亮点', en: 'Highlights' }, render: cube => <ul>{cube.highlights.map((item, index) => <li key={index}>{tr(item)}</li>)}</ul> },
@@ -310,11 +358,11 @@ function Comparison({ cubes, onToggle, onBrowse }: { cubes: Cube[]; onToggle: (i
 
 function Timeline({ onOpen, onPeriod }: { onOpen: (id: string) => void; onPeriod: (period: string) => void }) {
   return <section className="ch-history-section" aria-labelledby="ch-history-heading">
-    <div className="ch-section-heading"><h2 id="ch-history-heading">{tr({ zh: '发展时间线', en: 'Development timeline' })}</h2></div>
+    <div className="ch-section-heading"><h2 id="ch-history-heading">{tr({ zh: '三阶硬件演变', en: '3×3 hardware milestones' })}</h2></div>
     <div className="ch-history">{MILESTONES.map(milestone => <article className="ch-milestone" key={milestone.id}>
       <div className="ch-year"><strong>{milestone.year}</strong><span>{tr(milestone.period)}</span></div>
       <div className="ch-milestone-body" data-site-surface="panel"><h3>{tr(milestone.title)}</h3><p>{tr(milestone.description)} <ReferenceLinks ids={milestone.sourceIds} /></p>
-        <div className="ch-milestone-models">{milestone.cubeIds.map(id => {
+        <div className="ch-milestone-models">{milestone.cubeIds.map(resolveCubeId).map(id => {
           const cube = CUBES.find(item => item.id === id);
           if (!cube) return null;
           const name = tr(getCubeModelName(cube));
@@ -328,7 +376,8 @@ function Timeline({ onOpen, onPeriod }: { onOpen: (id: string) => void; onPeriod
 }
 
 function AnnualLineup({ brand, onYear, onOpen }: { brand: string; onYear: (year: string) => void; onOpen: (id: string) => void }) {
-  const models = brand === 'all' ? [] : CUBES.filter(cube => cube.brand === brand);
+  const { event } = useContext(HistoryContext);
+  const models = brand === 'all' ? [] : CUBES.filter(cube => cube.brand === brand && (!event || (cube.event ?? '333') === asSize(event)));
   const knownYears = models.flatMap(cube => cube.year === null ? [] : [cube.year]);
   const years = knownYears.length ? Array.from({ length: snapshotYear - Math.min(...knownYears) + 1 }, (_, index) => snapshotYear - index) : [];
   const modelList = (items: Cube[]) => items.length ? <ul className="ch-lineup-models">{sortCubes(items, 'name').map(cube => <li key={cube.id}><button type="button" className="ch-text-button" onClick={() => onOpen(cube.id)}>{tr(cube.name)}</button></li>)}</ul> : <span className="ch-muted">{tr({ zh: '暂未核到记录', en: 'No verified record yet' })}</span>;
@@ -344,6 +393,15 @@ function AnnualLineup({ brand, onYear, onOpen }: { brand: string; onYear: (year:
   </details>;
 }
 
+// Timeline citations use the local bilingual reader. For original documents,
+// WCA still serves hyphenated announcement slugs on its classic site.
+function originalSourceHref(url: string) {
+  const posts = 'https://www.worldcubeassociation.org/posts/';
+  return url.startsWith(posts) && url.slice(posts.length).includes('-')
+    ? url.replace(posts, 'https://classic.worldcubeassociation.org/posts/')
+    : url;
+}
+
 function SourcesView() {
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState('all');
@@ -357,14 +415,14 @@ function SourcesView() {
     { label: { zh: '暂无明确净重', en: 'Without item weight' }, value: CUBES.filter(cube => !cube.specs.weight).length },
     { label: { zh: '预告 / 预售型号', en: 'Announced / preorder entries' }, value: CUBES.filter(cube => cube.status === 'announced').length },
   ];
-  return <section><h2>{tr({ zh: '来源与口径', en: 'Sources & method' })}</h2><p className="ch-snapshot">{tr({ zh: '型号资料', en: 'Model research' })} <time dateTime={SNAPSHOT_DATE}>{SNAPSHOT_DATE}</time>&ensp;{tr({ zh: '价格采集', en: 'Price observations' })} <time dateTime={PRICE_SNAPSHOT_DATE}>{PRICE_SNAPSHOT_DATE}</time></p><dl className="ch-metrics ch-quality">{missing.map(item => <div key={item.label.en}><dt>{tr(item.label)}</dt><dd>{item.value}</dd></div>)}</dl><div className="ch-method-grid">{METHODOLOGY.map(item => <article key={item.title.en} data-site-surface="panel"><h3>{tr(item.title)}</h3><p>{tr(item.text)}</p></article>)}</div>
+  return <section><h2>{tr({ zh: '来源与口径', en: 'Sources & method' })}</h2><p className="ch-snapshot">{tr({ zh: '项目与旗舰核对', en: 'Events and flagships reviewed' })} <time dateTime={provenanceDate}>{provenanceDate}</time>&ensp;{tr({ zh: '三阶原始档案', en: '3×3 snapshot' })} <time dateTime={SNAPSHOT_DATE}>{SNAPSHOT_DATE}</time>&ensp;{tr({ zh: '价格采集', en: 'Price observations' })} <time dateTime={PRICE_SNAPSHOT_DATE}>{PRICE_SNAPSHOT_DATE}</time></p><dl className="ch-metrics ch-quality">{missing.map(item => <div key={item.label.en}><dt>{tr(item.label)}</dt><dd>{item.value}</dd></div>)}</dl><div className="ch-method-grid">{METHODOLOGY.map(item => <article key={item.title.en} data-site-surface="panel"><h3>{tr(item.title)}</h3><p>{tr(item.text)}</p></article>)}</div>
     <details className="ch-annual" data-site-surface="panel"><MoreToggle as="summary" className="ch-annual-summary">{tr({ zh: '各品牌的图片与日期覆盖', en: 'Photo and date coverage by brand' })}</MoreToggle><p className="ch-muted">{tr({ zh: '统计只反映当前收录记录的资料情况，不作为全球产品已收齐的证明。', en: 'These counts describe evidence in the current archive; they do not prove that every worldwide product has been recovered.' })}</p><div className="sticky-scroll ch-table-wrap"><table className="sticky-thead ch-table"><thead><tr>{[{ zh: '品牌', en: 'Brand' }, { zh: '记录', en: 'Entries' }, { zh: '附图片', en: 'With photos' }, { zh: '其中共用图', en: 'Shared photos' }, { zh: '官方日期', en: 'Official dates' }, { zh: '年份待核', en: 'Unknown years' }].map(label => <th scope="col" key={label.en}>{tr(label)}</th>)}</tr></thead><tbody>{brandKeys.map(brand => { const entries = CUBES.filter(cube => cube.brand === brand); return <tr key={brand}><th scope="row">{brandName(brand)}</th><td>{entries.length}</td><td>{entries.filter(cube => cube.image).length}</td><td>{entries.filter(cube => cube.image?.match === 'family').length}</td><td>{entries.filter(cube => cube.release.basis === 'official').length}</td><td>{entries.filter(cube => cube.year === null).length}</td></tr>; })}</tbody></table></div></details>
     <div className="ch-section-heading"><h3>{tr({ zh: '原始资料索引', en: 'Source index' })}</h3><span>{sources.length} / {SOURCES.length}</span></div>
     <div className="ch-source-controls"><SearchInput value={query} onChange={setQuery} placeholder={tr({ zh: '查来源、品牌或网站', en: 'Find a source, brand or website' })} className="ch-search" />
       <CompactSelect label={kind === 'all' ? tr({ zh: '全部来源', en: 'All sources' }) : tr(SOURCE_LABELS[kind])} valueText={kind === 'all' ? tr({ zh: '全部来源', en: 'All sources' }) : tr(SOURCE_LABELS[kind])} value={kind} onChange={setKind} ariaLabel={tr({ zh: '来源类型', en: 'Source type' })} items={[{ value: 'all', label: tr({ zh: '全部来源', en: 'All sources' }) }, ...Object.entries(SOURCE_LABELS).map(([value, label]) => ({ value, label: tr(label) }))]} />
     </div>
     <ol className="ch-source-list">{sources.map(source => <li key={source.id} value={SOURCE_BY_ID.get(source.id)?.number}>
-      <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}<ArrowUpRight size={14} /></a><small>{source.publisher}&ensp;{tr(SOURCE_LABELS[source.kind])}</small>
+      <a href={originalSourceHref(source.url)} target="_blank" rel="noopener noreferrer">{source.title}<ArrowUpRight size={14} /></a><small>{source.publisher}&ensp;{tr(SOURCE_LABELS[source.kind])}</small>
     </li>)}</ol>
     {!sources.length && <p className="ch-empty">{tr({ zh: '没有匹配的来源。', en: 'No matching sources.' })}</p>}
   </section>;
@@ -372,10 +430,14 @@ function SourcesView() {
 
 function Explorer() {
   useLang();
-  const [view, setView] = useQueryState('view', parseAsStringEnum<View>(['timeline', 'catalog', 'compare', 'sources']).withDefault('catalog').withOptions({ history: 'push' }));
+  const [view, setView] = useQueryState('view', parseAsStringEnum<View>(['timeline', 'catalog', 'flagships', 'compare', 'sources']).withDefault('catalog').withOptions({ history: 'push' }));
+  const [chapter, setChapter] = useQueryState('event', parseAsStringEnum<ChapterId>([...events, ...retired]));
+  const event = chapter && eventsAvailable.has(chapter) ? chapter as EventId : null;
+  const currentOnly = view === 'flagships';
+  const isCatalog = view === 'catalog' || currentOnly;
   const [filters, setFilters] = useQueryStates({
     q: parseAsString.withDefault(''),
-    brand: parseAsStringEnum(['all', ...brandKeys]).withDefault('all'),
+    brand: parseBrand,
     period: parseAsStringEnum(PERIODS.map(item => item.id)).withDefault('all'),
     category: parseAsStringEnum(['all', ...Object.keys(CATEGORIES)]).withDefault('all'),
     evidence: parseAsStringEnum(Object.keys(EVIDENCE_LABELS)).withDefault('all'),
@@ -399,12 +461,26 @@ function Explorer() {
     if (!activeCube) return;
     const groupId = getCubeModelId(activeCube);
     setVariantSelections(current => current[groupId] === activeCube.id ? current : { ...current, [groupId]: activeCube.id });
+    // A link to the overview keeps the version selected without bypassing the event picker.
+    if (openTrigger.current || window.location.hash !== '#overview') {
+      focusDetailHeading(document.getElementById('ch-detail-title'));
+    }
   }, [activeCube]);
   const chosen = useMemo(() => selectedCubes(CUBES, compareIds.map(resolveCubeId)), [compareIds]);
   const chosenIds = chosen.map(cube => cube.id);
-  const filtered = useMemo(() => sortCubes(CUBES.filter(cube => matchesCube(cube, filters)), order, filters.q), [filters, order]);
-  const groups = useMemo(() => sortModelGroups(groupCubesByModel(filtered, CUBES, filters.q), order, filters.q), [filtered, filters.q, order]);
-  const queryKey = JSON.stringify([filters, order]);
+  const collection = currentOnly ? currentModels : CUBES;
+  const filtered = useMemo(() => {
+    const size = event ? asSize(event) : null;
+    return sortCubes(collection.filter(cube => {
+      if (size && (cube.event ?? '333') !== size) return false;
+      if (currentOnly && RELATED_BRANDS[filters.brand]?.includes(cube.brand)) {
+        return matchesCube(cube, { ...filters, brand: 'all' });
+      }
+      return matchesCube(cube, filters);
+    }), order, filters.q);
+  }, [collection, currentOnly, event, filters, order]);
+  const groups = useMemo(() => sortModelGroups(groupCubesByModel(filtered, collection, filters.q), order, filters.q), [filtered, collection, filters.q, order]);
+  const queryKey = JSON.stringify([chapter, currentOnly, filters, order]);
   const visibleCount = pageSize.key === queryKey ? pageSize.count : 24;
   const visible = groups.slice(0, visibleCount).map(group => ({
     group,
@@ -412,9 +488,9 @@ function Explorer() {
   }));
   const full = chosen.length >= 4;
   const activeEntries = (Object.entries(filters) as [keyof typeof EMPTY_FILTERS, string][]).filter(([key, value]) => value !== EMPTY_FILTERS[key]);
-  const hasFacetFilters = activeEntries.some(([key]) => key !== 'q');
+  const hasFacetFilters = !!event || activeEntries.some(([key]) => key !== 'q');
   const unrestrictedCount = useMemo(() => !filtered.length && filters.q.trim() && hasFacetFilters
-    ? CUBES.filter(cube => matchesCube(cube, { ...EMPTY_FILTERS, q: filters.q })).length : 0, [filtered.length, filters.q, hasFacetFilters]);
+    ? collection.filter(cube => matchesCube(cube, { ...EMPTY_FILTERS, q: filters.q })).length : 0, [collection, filtered.length, filters.q, hasFacetFilters]);
   const { copied, copy } = useCopy();
 
   const toggleCompare = (id: string) => {
@@ -446,7 +522,23 @@ function Explorer() {
   const navigateView = (next: View) => {
     // Switching the major view preserves filters and comparison choices.
     if (model) void setModel(null, { history: 'replace' });
+    if (next === 'catalog' || next === 'flagships') {
+      if (chapter && !event) void setChapter(null);
+      if (next === 'flagships' && filters.tier !== 'all') void setFilters({ tier: 'all' });
+    }
     void setView(next);
+  };
+  const selectEvent = (next: ChapterId | null) => {
+    if (model) void setModel(null, { history: 'replace' });
+    if (filters.family !== 'all') void setFilters({ family: 'all' });
+    void setChapter(next);
+    if (view === 'timeline') {
+      requestAnimationFrame(() => document.getElementById('ch-explorer')?.scrollIntoView({ block: 'start' }));
+    }
+  };
+  const browseEvent = (current: boolean) => {
+    void setFilters(EMPTY_FILTERS);
+    navigateView(current ? 'flagships' : 'catalog');
   };
   const selectPeriod = (period: string) => {
     void setFilters({ ...EMPTY_FILTERS, period });
@@ -454,11 +546,11 @@ function Explorer() {
   };
   const download = () => {
     const usedSources = new Set(groups.flatMap(sourceIdsForModelGroup));
-    const data = JSON.stringify({ snapshotDate: SNAPSHOT_DATE, priceSnapshotDate: PRICE_SNAPSHOT_DATE, filters, cubes: filtered, models: groups.map(group => ({ id: group.id, name: group.name, firstRelease: group.firstRelease, variantIds: group.variants.map(cube => cube.id) })), sources: SOURCES.filter(source => usedSources.has(source.id)) }, null, 2);
+    const data = JSON.stringify({ snapshotDate: provenanceDate, original3x3Snapshot: SNAPSHOT_DATE, priceSnapshotDate: PRICE_SNAPSHOT_DATE, view, event, filters, cubes: filtered, models: groups.map(group => ({ id: group.id, name: group.name, firstRelease: group.firstRelease, variantIds: group.variants.map(cube => cube.id) })), sources: SOURCES.filter(source => usedSources.has(source.id)) }, null, 2);
     const url = URL.createObjectURL(new Blob([data], { type: 'application/json;charset=utf-8' }));
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `cuberoot-3x3-history-${PRICE_SNAPSHOT_DATE}.json`;
+    anchor.download = `cuberoot-${event ?? "all"}-${view}-${provenanceDate}.json`;
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -486,36 +578,50 @@ function Explorer() {
       case 'evidence': return tr(EVIDENCE_LABELS[value]);
     }
   };
-  const relatedBrands = Object.entries(BRAND_FEATURES).find(([brand, feature]) => brand === filters.brand || feature.related.includes(filters.brand));
+  const relatedBrands = Object.entries(RELATED_BRANDS).find(([brand, related]) => brand === filters.brand || related.includes(filters.brand));
   const relevanceLabel = tr(filters.q.trim() ? SORT_LABELS.relevance : { zh: '默认排序（型号年代）', en: 'Default (model chronology)' });
   const sortLabel = order === 'relevance' ? relevanceLabel : tr(SORT_LABELS[order]);
 
-  return <div id="ch-explorer" className="ch-explorer">
+  const simHref = (activeCube && stockHref(activeCube, event)) ?? simulatorHref(chapter ?? activeCube?.event ?? '333');
+  return <HistoryContext.Provider value={{ event, currentOnly }}>
+    <Hero simHref={simHref} />
+    <div id="ch-explorer" className="ch-explorer">
     <nav className="ch-tabs" aria-label={tr({ zh: '档案视图', en: 'Archive view' })}>{VIEW_OPTIONS.map(({ id, label, Icon }) => <button type="button" key={id} aria-pressed={view === id} className={`ch-tab-button${view === id ? ' is-active' : ''}`} onClick={() => navigateView(id)}><Icon size={17} />{tr(label)}</button>)}</nav>
+    {(isCatalog || view === 'timeline') && <div className="ch-event-picker">
+      <EventPicker current={view === 'timeline' ? chapter : event} all former={view === 'timeline'} onChange={selectEvent} />
+      {view === 'timeline' && chapter && <button type="button" className="ch-text-button" onClick={() => selectEvent(null)}>
+        {tr({ zh: '项目总览', en: 'All histories' })}
+      </button>}
+      {isCatalog && event && <button type="button" className="ch-text-button" onClick={() => navigateView('timeline')}>
+        <History size={15} />{tr({ zh: '查看项目历史', en: 'Event history' })}
+      </button>}
+      {currentOnly && <span className="ch-event-note">{tr({ zh: '只列有原厂版本资料的现役系列。', en: 'Current lines with documented factory editions.' })}</span>}
+    </div>}
     {activeCube && <CubeDetails cube={activeCube} selected={chosenIds.includes(activeCube.id)} full={full} onToggle={toggleCompare} onClose={closeModel} onOpen={openModel} />}
     {model && !activeCube && <div role="status" className="ch-empty" data-site-surface="panel"><p>{tr({ zh: '该型号链接未匹配到当前资料。', en: 'This model link does not match the current archive.' })}</p><button type="button" className="ch-button" onClick={closeModel}>{tr({ zh: '关闭', en: 'Close' })}</button></div>}
-    {view === 'timeline' && <Timeline onOpen={openModel} onPeriod={selectPeriod} />}
-    {view === 'catalog' && <section aria-labelledby="ch-catalog-heading">
+    {view === 'timeline' && <EventTimeline id={chapter} onEvent={selectEvent} onOpen={openModel} onBrowse={browseEvent}
+      classic={<Timeline onOpen={openModel} onPeriod={selectPeriod} />} />}
+    {isCatalog && <section aria-labelledby="ch-catalog-heading">
       <div className="ch-section-heading"><h2 id="ch-catalog-heading">{tr({ zh: '型号图鉴', en: 'Model catalog' })}</h2><div className="ch-catalog-actions"><button type="button" className="ch-button" onClick={download}><Download size={15} />{tr({ zh: '下载当前资料', en: 'Export results' })}</button><button type="button" className="ch-button" onClick={() => copy(window.location.href)}>{copied ? <CopySuccessIcon size={15} /> : <Link2 size={15} />}{tr(copied ? { zh: '已复制', en: 'Copied' } : { zh: '分享筛选', en: 'Share filters' })}</button></div></div>
       <div className="ch-filter-panel" data-site-surface="panel" ref={searchArea}>
         <div className="ch-search-heading"><strong>{tr({ zh: '找到你想了解的那一款', en: 'Find the model you have in mind' })}</strong><span>{tr({ zh: '中文，英文，型号别名', en: 'Chinese, English, Model aliases' })}</span></div>
         <div className="ch-search-field"><Search size={21} aria-hidden="true" /><SearchInput value={filters.q} onChange={value => setFilter('q', value)} debounceMs={150} maxLength={160} type="search" ariaLabel={tr({ zh: '搜索魔方型号、品牌或别名', en: 'Search cube models, brands or aliases' })} placeholder={tr({ zh: '搜索型号、品牌或别名', en: 'Search a model, brand or alias' })} className="ch-search" inputClassName="ch-model-search-input" autoComplete="off" spellCheck={false} /></div>
         <div className="ch-search-examples"><span>{tr({ zh: '试试', en: 'Try' })}</span>{[{ zh: 'GAN 12 UV', en: 'GAN 12 UV' }, { zh: '威龙 V11', en: 'WeiLong V11' }, { zh: '风四代', en: 'Tornado V4' }].map(example => <button type="button" key={example.en} className="ch-text-button" onClick={() => { void setFilters({ ...EMPTY_FILTERS, q: tr(example) }); void setOrder('relevance'); }}>{tr(example)}<ArrowUpRight size={11} /></button>)}</div>
-        <BoolToggle
+        {!currentOnly && <BoolToggle
           className={`ch-flagship-filter${filters.tier === 'flagship' ? ' is-active' : ''}`}
           value={filters.tier === 'flagship'}
           onChange={enabled => setFilter('tier', enabled ? 'flagship' : 'all')}
           label={<><span className="ch-flagship-label"><Crown size={17} aria-hidden="true" /><strong>{tr({ zh: '仅看旗舰款', en: 'Flagships only' })}</strong></span><span className="ch-flagship-hint">{tr({ zh: '按档案中的产品定位，包含历代旗舰', en: 'Uses catalog positioning, including past flagships.' })}</span></>}
           ariaLabel={tr({ zh: '仅看旗舰款，包含历代旗舰', en: 'Flagships only, including past flagships' })}
-        />
+        />}
         <div className="ch-brand-shortcuts" role="group" aria-label={tr({ zh: '重点品牌快捷筛选', en: 'Featured brand filters' })}>{PRIORITY_BRANDS.map(brand => <BrandShortcut key={brand} brand={brand} selected={filters.brand === brand} onSelect={value => setFilter('brand', value)} />)}</div>
         <div className="ch-filter-row ch-primary-filters">
-          <CompactSelect className="ch-filter-select" label={filters.brand === 'all' ? tr({ zh: '所有品牌', en: 'All brands' }) : brandName(filters.brand)} valueText={filters.brand === 'all' ? tr({ zh: '所有品牌', en: 'All brands' }) : brandName(filters.brand)} ariaLabel={tr({ zh: '按品牌筛选', en: 'Filter by brand' })} value={filters.brand} onChange={value => setFilter('brand', value)} items={[{ value: 'all', label: tr({ zh: '所有品牌', en: 'All brands' }) }, ...brandKeys.map(value => ({ value, label: brandName(value) }))]} />
+          <CompactSelect className="ch-filter-select" label={filters.brand === 'all' ? tr({ zh: '所有品牌', en: 'All brands' }) : brandName(filters.brand)} valueText={filters.brand === 'all' ? tr({ zh: '所有品牌', en: 'All brands' }) : brandName(filters.brand)} ariaLabel={tr({ zh: '按品牌筛选', en: 'Filter by brand' })} value={filters.brand} onChange={value => setFilter('brand', value)} items={[{ value: 'all', label: tr({ zh: '所有品牌', en: 'All brands' }) }, ...(currentOnly ? sortBrandKeys([...currentBrands, ...PRIORITY_BRANDS, ...(filters.brand === 'all' ? [] : [filters.brand])]) : brandKeys).map(value => ({ value, label: brandName(value) }))]} />
           <CompactSelect className="ch-filter-select" label={filters.category === 'all' ? tr({ zh: '所有类型', en: 'All categories' }) : tr(CATEGORIES[filters.category])} valueText={filters.category === 'all' ? tr({ zh: '所有类型', en: 'All categories' }) : tr(CATEGORIES[filters.category])} ariaLabel={tr({ zh: '按类型筛选', en: 'Filter by category' })} value={filters.category} onChange={value => setFilter('category', value)} items={[{ value: 'all', label: tr({ zh: '所有类型', en: 'All categories' }) }, ...Object.entries(CATEGORIES).map(([value, label]) => ({ value, label: tr(label) }))]} />
           <CompactSelect className="ch-filter-select" label={yearLabel} valueText={yearLabel} ariaLabel={tr({ zh: '按版本年份筛选', en: 'Filter by version year' })} value={filters.year} onChange={value => setFilter('year', value)} items={[{ value: 'all', label: tr({ zh: '所有年份', en: 'All years' }) }, ...yearKeys.map(value => ({ value, label: value })), { value: 'unknown', label: tr({ zh: '年份待核', en: 'Year unknown' }) }]} />
-          <CompactSelect className="ch-filter-select" label={tr(TIERS[filters.tier])} valueText={tr(TIERS[filters.tier])} ariaLabel={tr({ zh: '按产品定位筛选', en: 'Filter by positioning' })} value={filters.tier} onChange={value => setFilter('tier', value)} items={Object.entries(TIERS).map(([value, label]) => ({ value, label: tr(label) }))} />
+          {!currentOnly && <CompactSelect className="ch-filter-select" label={tr(TIERS[filters.tier])} valueText={tr(TIERS[filters.tier])} ariaLabel={tr({ zh: '按产品定位筛选', en: 'Filter by positioning' })} value={filters.tier} onChange={value => setFilter('tier', value)} items={Object.entries(TIERS).map(([value, label]) => ({ value, label: tr(label) }))} />}
         </div>
-        {relatedBrands && relatedBrands[1].related.length > 0 && <div className="ch-related-brands"><span>{tr({ zh: '相关品牌与系列', en: 'Related brands & lines' })}</span>{[relatedBrands[0], ...relatedBrands[1].related].filter(brand => brand !== filters.brand).map(brand => <button type="button" key={brand} className="ch-text-button" onClick={() => setFilter('brand', brand)}>{brandName(brand)}<ArrowUpRight size={11} /></button>)}</div>}
+        {relatedBrands && relatedBrands[1].length > 0 && <div className="ch-related-brands"><span>{tr({ zh: '相关品牌与系列', en: 'Related brands & lines' })}</span>{[relatedBrands[0], ...relatedBrands[1]].filter(brand => brand !== filters.brand).map(brand => <button type="button" key={brand} className="ch-text-button" onClick={() => setFilter('brand', brand)}>{brandName(brand)}<ArrowUpRight size={11} /></button>)}</div>}
         <details className="ch-advanced-filters" open={moreFiltersOpen} onToggle={event => setMoreFiltersOpen(event.currentTarget.open)}>
           <MoreToggle as="summary" className="ch-advanced-summary"><SlidersHorizontal size={15} /><span>{tr({ zh: '更多筛选', en: 'More filters' })}</span>{advancedActive && <span className="ch-advanced-applied">{tr({ zh: '已应用', en: 'Applied' })}</span>}</MoreToggle>
           <div className="ch-filter-row ch-advanced-row">
@@ -525,13 +631,19 @@ function Explorer() {
           <CompactSelect label={tr(EVIDENCE_LABELS[filters.evidence])} valueText={tr(EVIDENCE_LABELS[filters.evidence])} ariaLabel={tr({ zh: '按资料完整性筛选', en: 'Filter by evidence' })} value={filters.evidence} onChange={value => setFilter('evidence', value)} items={Object.entries(EVIDENCE_LABELS).map(([value, label]) => ({ value, label: tr(label) }))} />
           </div>
         </details>
-        {activeEntries.length > 0 && <div className="ch-active-filters" aria-label={tr({ zh: '正在使用的筛选', en: 'Active filters' })}>{activeEntries.map(([key, value]) => <span className="ch-active-filter" key={key}><span title={filterLabel(key, value)}>{filterLabel(key, value)}</span><ClearButton variant="standalone" onClick={() => setFilter(key, EMPTY_FILTERS[key])} ariaLabel={tr({ zh: `移除筛选：${filterLabel(key, value)}`, en: `Remove filter: ${filterLabel(key, value)}` })} /></span>)}<span className="ch-clear-all"><span>{tr({ zh: '清除全部', en: 'Clear all' })}</span><ClearButton variant="standalone" onClick={() => { void setFilters(EMPTY_FILTERS); }} ariaLabel={tr({ zh: '清除全部筛选', en: 'Clear all filters' })} /></span></div>}
+        {activeEntries.length > 0 && <div className="ch-active-filters" aria-label={tr({ zh: '正在使用的筛选', en: 'Active filters' })}>{activeEntries.map(([key, value]) => <span className="ch-active-filter" key={key}><span title={filterLabel(key, value)}>{filterLabel(key, value)}</span><ClearButton variant="standalone" onClick={() => setFilter(key, EMPTY_FILTERS[key])} ariaLabel={tr({ zh: `移除筛选：${filterLabel(key, value)}`, en: `Remove filter: ${filterLabel(key, value)}` })} /></span>)}<span className="ch-clear-all"><span>{tr({ zh: '清除全部', en: 'Clear all' })}</span><ClearButton variant="standalone" onClick={() => { void setFilters(EMPTY_FILTERS); void setChapter(null); }} ariaLabel={tr({ zh: '清除全部筛选', en: 'Clear all filters' })} /></span></div>}
       </div>
-      <AnnualLineup brand={filters.brand} onYear={year => setFilter('year', year)} onOpen={openModel} />
+      {!currentOnly && <AnnualLineup brand={filters.brand} onYear={year => setFilter('year', year)} onOpen={openModel} />}
       <div className="ch-result-bar"><p role="status" aria-live="polite"><strong>{groups.length}</strong> {tr({ zh: '个型号', en: 'models' })}<span>{tr({ zh: `${filtered.length} 个匹配版本 已显示 ${visible.length} 个型号`, en: `${filtered.length} matching versions ${visible.length} models shown` })}</span></p><div><CompactSelect label={sortLabel} valueText={sortLabel} value={order} onChange={value => { void setOrder(value as typeof order); }} ariaLabel={tr({ zh: '排序方式', en: 'Sort order' })} items={[
         { value: 'relevance', label: relevanceLabel }, { value: 'newest', label: tr(SORT_LABELS.newest) }, { value: 'oldest', label: tr(SORT_LABELS.oldest) }, { value: 'latest-version', label: tr(SORT_LABELS['latest-version']) }, { value: 'name', label: tr(SORT_LABELS.name) },
       ]} /><select className="ch-filter-select" value={table ? 'table' : 'cards'} onChange={event => { void setTable(event.target.value === 'table'); }} aria-label={tr({ zh: '图鉴布局', en: 'Catalog layout' })}><option value="cards">{tr({ zh: '卡片', en: 'Cards' })}</option><option value="table">{tr({ zh: '表格', en: 'Table' })}</option></select></div></div>
-      {!filtered.length ? <div className="ch-empty" data-site-surface="panel"><Search size={32} /><h3>{tr({ zh: '没有找到匹配型号', en: 'No matching models' })}</h3><p>{tr(unrestrictedCount > 0 ? { zh: `全部档案中有 ${unrestrictedCount} 条符合这个关键词的记录，可移除其他筛选继续查看。`, en: `${unrestrictedCount} records across the archive match this search. Remove the other filters to see them.` } : { zh: '试试更短的型号名称、中英文别名，或减少筛选条件。', en: 'Try a shorter model name, a Chinese or English alias, or fewer filters.' })}</p><div className="ch-empty-actions">{hasFacetFilters && <button type="button" className="ch-button ch-button--primary" onClick={() => { void setFilters({ ...EMPTY_FILTERS, q: filters.q }); }}>{tr({ zh: '移除其他筛选', en: 'Remove other filters' })}</button>}<button type="button" className="ch-button" onClick={focusSearch}>{tr({ zh: '修改搜索词', en: 'Edit search' })}</button></div></div>
+      {!filtered.length && currentOnly && filters.brand === 'Alpha' ? <div className="ch-empty" data-site-surface="panel">
+        <h3>{tr({ zh: '国甲的近期旗舰仍待核实', en: 'No recent Alpha flagship verified' })}</h3>
+        <p>{tr({ zh: '目前资料能确认国甲的早期型号。可以从第一批 DIY 魔方开始看。', en: 'Sources document the early DIY models. Explore the Alpha archive.' })}</p>
+        <button type="button" className="ch-button" onClick={() => { void setChapter('333'); void setFilters({ ...EMPTY_FILTERS, brand: 'Alpha' }); navigateView('catalog'); }}>
+          {tr({ zh: '查看国甲历代三阶', en: 'Browse Alpha 3×3 models' })}
+        </button>
+      </div> : !filtered.length ? <div className="ch-empty" data-site-surface="panel"><Search size={32} /><h3>{tr({ zh: '没有找到匹配型号', en: 'No matching models' })}</h3><p>{tr(unrestrictedCount > 0 ? { zh: `全部档案中有 ${unrestrictedCount} 条符合这个关键词的记录，可移除其他筛选继续查看。`, en: `${unrestrictedCount} records across the archive match this search. Remove the other filters to see them.` } : { zh: '试试更短的型号名称、中英文别名，或减少筛选条件。', en: 'Try a shorter model name, a Chinese or English alias, or fewer filters.' })}</p><div className="ch-empty-actions">{hasFacetFilters && <button type="button" className="ch-button ch-button--primary" onClick={() => { void setFilters({ ...EMPTY_FILTERS, q: filters.q }); void setChapter(null); }}>{tr({ zh: '移除其他筛选', en: 'Remove other filters' })}</button>}<button type="button" className="ch-button" onClick={focusSearch}>{tr({ zh: '修改搜索词', en: 'Edit search' })}</button></div></div>
         : table ? <CatalogTable models={visible} ids={chosenIds} full={full} onOpen={openModel} onToggle={toggleCompare} onSelectVariant={selectVariant} />
           : <div className="ch-model-grid">{visible.map(({ group, cube }) => <ModelCard key={group.id} group={group} cube={cube} selected={chosenIds.includes(cube.id)} full={full} onOpen={openModel} onToggle={toggleCompare} onSelectVariant={selectVariant} />)}</div>}
       {visible.length < groups.length && <div className="ch-load-more"><button type="button" className="ch-button" onClick={() => setPageSize({ key: queryKey, count: visibleCount + 24 })}>{tr({ zh: '继续查看型号', en: 'Show more models' })}<ChevronDown size={16} /></button><button type="button" className="ch-text-button" onClick={() => setPageSize({ key: queryKey, count: groups.length })}>{tr({ zh: '展开全部', en: 'Show all' })}</button><span>{visible.length} / {groups.length}</span><button type="button" className="ch-text-button" onClick={focusSearch}><Search size={14} />{tr({ zh: '回到搜索', en: 'Back to search' })}</button></div>}
@@ -541,12 +653,18 @@ function Explorer() {
     {chosen.length > 0 && view !== 'compare' && <aside className="ch-comparison-bar" data-site-surface="popover" aria-label={tr({ zh: '已选对比型号', en: 'Selected comparison models' })}>
       <div><strong>{tr({ zh: `已选 ${chosen.length} / 4`, en: `Selected ${chosen.length} / 4` })}</strong><span>{chosen.map(cube => tr(cube.name)).join(' ')}</span></div><button type="button" className="ch-button ch-button--primary" onClick={() => navigateView('compare')}><Columns3 size={16} />{tr({ zh: '开始对比', en: 'Compare' })}</button><ClearButton variant="standalone" onClick={() => { void setCompareIds([]); }} ariaLabel={tr({ zh: '清空对比', en: 'Clear comparison' })} />
     </aside>}
-  </div>;
+  </div></HistoryContext.Provider>;
 }
 
 export default function CubeHistoryPage() {
   useLang();
-  return <main className="ch-page"><Hero /><Suspense fallback={<p className="ch-loading" role="status"><LoadingIndicator>{tr({ zh: '正在加载交互图鉴…', en: 'Loading the interactive archive…' })}</LoadingIndicator></p>}><Explorer /></Suspense>
-    <footer className="ch-footer"><p>CubeRoot {tr({ zh: '三阶魔方硬件档案', en: '3×3 hardware archive' })}</p><p>{tr({ zh: '发现缺失型号或更好的原始资料？欢迎带着来源补充。', en: 'Found a missing model or a better original source? Contributions with evidence are welcome.' })}</p><div><AppLink href="/wiki" prefetch={false}>{tr({ zh: '速拧术语表', en: 'Cubing glossary' })}</AppLink><AppLink href="/forum" prefetch={false}>{tr({ zh: '交流与补充', en: 'Discuss and contribute' })}</AppLink></div></footer>
+  return <main className="ch-page">
+    <Suspense fallback={<>
+      <Hero />
+      <p className="ch-loading" role="status"><LoadingIndicator>{tr({ zh: '正在加载交互图鉴…', en: 'Loading the interactive archive…' })}</LoadingIndicator></p>
+    </>}>
+      <Explorer />
+    </Suspense>
+    <footer className="ch-footer"><p>CubeRoot {tr({ zh: '魔方发展史与型号图鉴', en: 'Puzzle history and model archive' })}</p><p>{tr({ zh: '发现缺失型号或更好的原始资料？欢迎带着来源补充。', en: 'Found a missing model or a better original source? Contributions with evidence are welcome.' })}</p><div><AppLink href="/wiki" prefetch={false}>{tr({ zh: '速拧术语表', en: 'Cubing glossary' })}</AppLink><AppLink href="/forum" prefetch={false}>{tr({ zh: '交流与补充', en: 'Discuss and contribute' })}</AppLink></div></footer>
   </main>;
 }

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1536" viewBox="0 0 300 300" fill="#fff">
+  <title>AMYTH crystal sticker print mask</title>
+  <defs>
+    <!-- Die-cut corner motif. The openings between the facets are clear film. -->
+    <g id="corner">
+      <path d="M13 12Q14 9 19 9H32L71 65 47 76 16 23 10 53Z
+        M35 9H51L86 39 72 40 86 54 87 86 56 77 65 70 82 79 72 59Z
+        M55 9H71L70 16 91 36 73 33 64 25 77 26 67 20Z
+        M76 10H82Q90 10 91 19L91 30 83 16 86 16Z
+        M11 54L28 44 48 73 33 92 12 74 16 77Z
+        M21 27L36 61 30 58 16 33Z M52 88L63 92 51 84Z M90 45L99 68 93 57Z"
+        fill-rule="evenodd"/>
+      <path d="M22 13L49 49 58 66 48 71 42 55 50 56Z M45 11L67 28 60 27Z
+        M11 55L19 40 21 63 14 69Z M23 69L34 60 34 86 31 72Z M62 70L72 66 84 83Z
+        M74 18L89 30 79 28Z M17 17L16 23 31 51 26 33Z M52 79L62 84 70 88Z" fill="#777"/>
+      <path d="M19 14L47 46 41 43 45 56Z M50 45L72 64 59 66Z M17 55L26 44 17 64Z
+        M31 72L34 63 34 86Z M67 71L74 68 84 81Z M76 20L87 29 81 29Z"
+        fill="#fff"/>
+    </g>
+    <g id="edge">
+      <path d="M150 19L168 46 150 76 132 46Z M150 26L138 46 144 49 150 69 163 46Z"
+        fill-rule="evenodd"/>
+      <path d="M150 26V42L138 46 144 49 150 69 153 49 163 46Z
+        M151 44L161 46 154 50Z M149 78L151 88 152 78Z"/>
+      <path d="M150 43L152 54 158 49 153 62 150 67Z M135 46L150 43 144 50Z" fill="#777"/>
+      <path id="side" fill-rule="evenodd" d="M109 13Q109 9 115 9H145L127 38 108 49Z
+        M113 42L130 22 136 21 134 16 125 24 116 21 118 29Z
+        M113 18L126 13 122 16Z M122 31L124 25 127 25Z M117 58L129 74 121 58Z"/>
+      <use href="#side" transform="translate(300) scale(-1 1)"/>
+    </g>
+    <g id="sector"><use href="#corner"/><use href="#edge"/></g>
+    <g id="tip">
+      <path d="M140 119L144 109H156L160 119Q150 116 140 119ZM163 121L182 117 178 136Q173 126 163 121Z"/>
+    </g>
+  </defs>
+  <use href="#sector"/>
+  <use href="#sector" transform="rotate(90 150 150)"/>
+  <use href="#sector" transform="rotate(180 150 150)"/>
+  <use href="#sector" transform="rotate(270 150 150)"/>
+  <g transform="translate(150 150) scale(1.08) translate(-150 -150)">
+    <use href="#tip"/><use href="#tip" transform="rotate(90 150 150)"/>
+    <use href="#tip" transform="rotate(180 150 150)"/><use href="#tip" transform="rotate(270 150 150)"/>
+    <circle cx="150" cy="150" r="31.1" stroke="#fff" stroke-width="4" fill="none"/>
+    <!-- The center carries the existing GAN brand mark. -->
+    <g transform="translate(132.025 129.68) scale(1.27)">
+      <path fill-rule="evenodd" clip-rule="evenodd" d="M3.53875 15.2387V18.2876L9.72972 21.8433V18.7945L3.53875 15.2387ZM13.2722 16.7631V32.0019L9.7334 29.9705V25.9097L3.53875 22.354V26.4185L0 24.3834V9.141L13.2666 16.7613H13.2703L13.2722 16.7631ZM15.036 16.7669L17.6919 15.2424L24.7676 19.307V11.1742L28.3063 9.14286V24.3816L26.5351 25.3972L18.5766 20.8314V29.9724L15.0415 32.0019L15.0305 16.7669H15.0342H15.036ZM0.881001 7.62029L14.1476 15.2406L22.1098 10.6673L14.1476 6.094L11.5101 7.60729L15.9225 10.1437L14.1476 11.1742L7.95666 7.61843L14.1476 4.06267L23.8718 9.65162L27.4106 7.62029L14.1532 0L0.881001 7.62029Z" fill="#fff"/>
+    </g>
+  </g>
+</svg>

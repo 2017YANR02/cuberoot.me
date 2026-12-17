@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-9 -64 172 172">
+  <title>MGC cap ink</title>
+  <g fill="#fff" fill-rule="evenodd">
+    <path d="M0 42V1H12Q25 20 38 1H50V42L39 32V19Q25 27 11 19V32Z"/>
+    <path d="M103 1 92 13H73C61 13 60 30 73 30H92V27H71L81 16H103V42H72C45 42 45 1 72 1Z"/>
+    <path d="M154 1 143 13H126C114 13 114 30 126 30H154L143 42H125C98 42 98 1 125 1Z"/>
+  </g>
+</svg>

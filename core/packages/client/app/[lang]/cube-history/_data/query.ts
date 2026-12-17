@@ -1,3 +1,4 @@
+import { EVENT_DISPLAY_ZH, EVENT_DISPLAY_EN, EVENT_PROSE_EN } from '@cuberoot/shared/wca-events';
 import type { Cube, LocalizedText } from './types';
 import { CUBES } from './catalog';
 import { BRANDS, CATEGORIES, MECHANISMS, PERIODS, TECHNOLOGIES, TIERS } from './labels';
@@ -5,7 +6,7 @@ import { getCubeModelId, getCubeModelName, getCubeVersionPreference } from './mo
 
 export { getCubeModelId, getCubeModelName, getCubeVersionLabel } from './models';
 
-export const PRIORITY_BRANDS = ['GAN', 'MoYu', 'QiYi', 'YJ'] as const;
+export const PRIORITY_BRANDS = ['GAN', 'MoYu', 'QiYi', 'YJ', 'Alpha', 'DaYan', 'DianSheng', 'ShengShou'] as const;
 
 export function sortBrandKeys(brands: readonly string[]): string[] {
   const priority = new Map<string, number>(PRIORITY_BRANDS.map((brand, index) => [brand, index]));
@@ -76,11 +77,13 @@ function fieldsFor(cube: Cube): SearchFields {
   const brand = BRANDS[cube.brand];
   const chineseBrand = brand?.zh.replace(/[^\u4e00-\u9fff]/g, '') ?? '';
   const names = [cube.name.zh, cube.name.en, chineseBrand + cube.name.zh, cube.brand + cube.name.en];
-  const identity = [...names, cube.id, cube.brand, brand?.zh ?? '', brand?.en ?? '', ...cube.variants, ...cube.tags];
+  const identity = [...names, cube.id, cube.brand, cube.brand === 'DianSheng' ? '点圣' : '', brand?.zh ?? '', brand?.en ?? '', ...cube.variants, ...cube.tags];
+  const event = cube.event ?? '333';
   const terms = [...cube.specs.mechanism.flatMap(key => [key, MECHANISMS[key]?.zh ?? '', MECHANISMS[key]?.en ?? '']),
     CATEGORIES[cube.category]?.zh ?? '', CATEGORIES[cube.category]?.en ?? '',
     TIERS[cube.tier ?? 'unknown']?.zh ?? '', TIERS[cube.tier ?? 'unknown']?.en ?? '',
-    '3x3', '三阶', ...cube.highlights.flatMap(item => [item.zh, item.en]),
+    EVENT_DISPLAY_ZH[event] ?? event, EVENT_DISPLAY_EN[event] ?? event, EVENT_PROSE_EN[event] ?? event,
+    ...cube.highlights.flatMap(item => [item.zh, item.en]),
     cube.assessment.summary.zh, cube.assessment.summary.en];
   const result = { names: names.map(name => textFor([name])), identity: textFor(identity), all: textFor([...identity, ...terms]) };
   searchFields.set(cube, result);

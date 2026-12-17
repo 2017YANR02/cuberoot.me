@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384" viewBox="-64 -64 128 128">
+  <title>MoYu 19th anniversary center cap</title>
+  <g stroke="#de2629" fill="none">
+    <path stroke-width="1.7" d="M-14-35 0-49 14-35M-8-35 0-43 8-35M-35-14-49 0-35 14M-35-8-43 0-35 8M35-14 49 0 35 14M35-8 43 0 35 8M-14 35 0 49 14 35M-8 35 0 43 8 35"/>
+    <rect x="-35" y="-35" width="70" height="70" rx="4" stroke-width="1.7"/>
+    <rect x="-31.5" y="-31.5" width="63" height="63" rx="2" stroke-width="1.6"/>
+  </g>
+  <g fill="#de2629">
+    <path d="M-28-28h12v17h-12zM-28-8h12V8h-12zM-28 11h12v17h-12z"/>
+    <path d="M-7-28H9v17H-7zM-7-8H9V6l-2 2H-7zM13-28h15v17H13v-9h4v-4h-4zM13-8h15V8H10V2h3zM13 11h15v17H10v-5h3zM-7 22H7v6H-7z"/>
+  </g>
+</svg>

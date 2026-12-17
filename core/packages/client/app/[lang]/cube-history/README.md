@@ -1,8 +1,18 @@
-# 三阶魔方发展史 / 3×3 Cube History
+# 魔方发展史与型号图鉴 / Puzzle history and models
 
-Native CubeRoot route: `/cube-history` (English), `/zh/cube-history` (Simplified Chinese).
+Open `/cube-history` in English or `/zh/cube-history` in Simplified Chinese. The December 2026 update links all 17 current WCA events to 11 physical puzzle families. The four retired events have historical chapters. FTO has its own upcoming chapter and model selector. See the [coverage tracker](../../../../../docs/design/wca-history-and-flagships.md) and the [WCA schedule change](https://www.worldcubeassociation.org/posts/6a759f13ee271725f767823b).
 
-## Research snapshot
+## Finding an event or a factory model
+
+- Open `?view=timeline&event=444bf` for 4×4 blindfolded. The event-specific narrative and world-record series are independent of the shared 4×4 hardware.
+- Open `?view=flagships&event=clock` for Clock. For brands, existing links such as `?brand=MoYu` continue to work. Missing feature photos fall back to a text shortcut.
+- [Event history](_data/event-history.ts) includes the references for each dated entry. [Archive assembly](_data/archive.ts) combines the original 3×3 catalog, supplementary historical research and the [shared product records](../../../lib/wca-hardware/catalog.ts). Keep the base datasets intact when adding a new edition or correcting provenance.
+- Use evidence for each kind of piece. The HuangLong V2 has tiled corners and split-colour edges. Its entry should be searchable under both construction types. The simulator allows removing the corner tile but keeps both halves of the edge intact.
+- The simulator and history use the same product and edition IDs. Keep old IDs resolvable. A shared product page can describe multiple sizes or surface treatments. Check the edition-level source before reusing a physical specification. Separately track face construction, finish, shell color, hub color, magnetic alignment and available adjustments.
+- Keep published self-alignment angles separate from corner cutting and input assistance. The simulator uses a 12° release tolerance on square layers, including on nonmagnetic puzzles. Only the physical reference belongs in a product record. The local comparison gallery at `.local-data/cube-mechanics/wca/validation/alignment/index.html` includes model-specific paths and the actual release screenshots.
+- Local evidence and component comparisons live under `.local-data/cube-mechanics/wca/` in the project checkout. The site does not read that archive at runtime.
+
+## Original 3×3 research snapshot
 
 Model evidence cutoff: **2026-10-07**. Current prices were individually re-observed on **2026-10-09**, when the user approved current-price fallback where launch prices cannot be verified. Existing merchant-rating pools retain their original snapshot dates; 13 targeted experience summaries were separately added from cited reviews.
 

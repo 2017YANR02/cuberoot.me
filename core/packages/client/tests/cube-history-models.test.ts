@@ -14,8 +14,8 @@ const groupsFor = (ids: string[], query = '') => groupCubesByModel(ids.map(byId)
 describe('cube history model identities and chronology', () => {
   it('keeps every catalog record independently addressable and all reviewed memberships unambiguous', () => {
     const reviewedIds = CUBE_MODEL_DEFINITIONS.flatMap(model => model.variants.map(([id]) => id));
-    expect(reviewedIds.length).toBe(490);
-    expect(new Set(reviewedIds).size).toBe(490);
+    expect(reviewedIds.length).toBe(491);
+    expect(new Set(reviewedIds).size).toBe(491);
     for (const id of reviewedIds) expect(CUBES.some(cube => cube.id === id), id).toBe(true);
     const groups = groupCubesByModel(CUBES);
     expect(groups.length).toBe(648);
@@ -25,6 +25,17 @@ describe('cube history model identities and chronology', () => {
       expect(group.variants).toContain(group.representative);
       for (const cube of group.variants) expect(CUBES).toContain(cube);
     }
+  });
+
+  it('keeps the two Tornado V4 AI charging kits distinct under the original model', () => {
+    const power = byId('xman-tornado-v4-ai');
+    const dock = byId('xman-tornado-v4-ai-3x3-uv-with-charging-base');
+    expect(getCubeModelId(dock)).toBe(power.id);
+    expect(power.image?.url).toContain('Charging_Case');
+    expect(dock.image?.url).toContain('Charging_Base');
+    expect(dock.rating?.sourceId).toBe(dock.image?.sourceId);
+    expect(power.rating).toBeUndefined();
+    expect([power.specs.weight, dock.specs.weight]).toEqual(['76.5 g', '76.5 g']);
   });
 
   it.each([

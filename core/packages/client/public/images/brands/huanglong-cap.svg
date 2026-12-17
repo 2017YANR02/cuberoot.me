@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -12 168 168">
+  <title>YuXin HuangLong</title>
+  <g fill="#fff" fill-rule="evenodd">
+    <g transform="translate(-3 3) scale(.98)"><g stroke-width="1" stroke-linejoin="round">
+    <path fill="#17171b" d="M70 4 82 36H46L74 57 69 63 26 31H59Z"/>
+    <path fill="#ce1912" d="M102 32H137L110 52H96L86 19 73 51H66L86 2Z"/>
+    <path fill="#f2d506" d="M98 83 126 107 115 72 139 54H78L81 61H121L98 76Z"/>
+    <path fill="#02954b" d="M61 94 40 117 70 103 103 127 85 70 78 72 91 111 65 91Z"/>
+    <path fill="#342698" d="M37 72 15 56 49 56 55 61 40 102 72 79 76 85 28 120 39 75Z"/>
+    </g>
+    <g color="#161216"><circle cx="133" cy="17" r="10.5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M129 23V11H134C139 11 139 18 134 18H129M133 18L137 23" fill="none" stroke="currentColor" stroke-width="2"/></g></g>
+  </g>
+</svg>

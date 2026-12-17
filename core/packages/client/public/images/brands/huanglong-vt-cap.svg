@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-7 -3 173 173">
+  <title>YuXin HuangLong VT</title>
+  <g fill="#fff" fill-rule="evenodd">
+    <g transform="translate(21 3) scale(.74)"><g stroke-width="1" stroke-linejoin="round">
+    <path fill="#17171b" d="M70 4 82 36H46L74 57 69 63 26 31H59Z"/>
+    <path fill="#ce1912" d="M102 32H137L110 52H96L86 19 73 51H66L86 2Z"/>
+    <path fill="#f2d506" d="M98 83 126 107 115 72 139 54H78L81 61H121L98 76Z"/>
+    <path fill="#02954b" d="M61 94 40 117 70 103 103 127 85 70 78 72 91 111 65 91Z"/>
+    <path fill="#342698" d="M37 72 15 56 49 56 55 61 40 102 72 79 76 85 28 120 39 75Z"/>
+    </g>
+    <g color="#161216"><circle cx="133" cy="17" r="10.5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M129 23V11H134C139 11 139 18 134 18H129M133 18L137 23" fill="none" stroke="currentColor" stroke-width="2"/></g></g><g transform="translate(23 109) scale(1.15)"><g fill="none" stroke="#121219" stroke-width="2.15" stroke-linejoin="round">
+    <path d="M2 5H10L2 15M5 1 7 4M6 11V22M7 11 11 15M11 8 8 11M15 2 11 7M18 2 22 7M10 14Q15 11 16 6Q19 11 23 13M12 21V14H21V21M12 20H21"/>
+    <path d="M26 5 36 1 46 5M29 5H43M26 8H46M36 5V11M28 8 30 11M43 8 41 11M26 11H46M25 15 30 12 34 15M27 15H33M25 18H35M30 15V22M25 22H35M24 19 26 21M33 21 35 19M37 15 41 12 47 15M38 15H46M37 18H47M42 15V22M37 22H47M36 19 38 21M45 21 47 19"/>
+    <path d="M50 4 60 2M50 9H60M55 3V22M55 10 50 18M56 11 60 15M61 3 65 7M61 9 65 13M59 17 71 15M68 2V22"/>
+    <path d="M74 5H84M75 1V11M73 9H85M84 1 74 13M76 13H83L79 16V21L76 20M73 18 85 15M87 1Q86 9 83 11M86 6H95M87 7Q87 17 95 22M93 6Q92 17 83 22"/>
+    </g>
+    <g transform="translate(6 30)" stroke="#17161b" stroke-width="2.8" fill="none">
+    <path d="M0 0 7 10 14 0M7 10V18M19 0V11C19 20 33 20 33 11V0M38 0 52 18M52 0 38 18M58 0V18M66 18V0L80 18V0"/>
+    </g></g>
+  </g>
+</svg>

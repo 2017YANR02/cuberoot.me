@@ -320,16 +320,16 @@ export const MILESTONES: Milestone[] = [
     "id": "latest",
     "year": 2026,
     "period": {
-      "zh": "截至 10 月 7 日",
-      "en": "Through October 7"
+      "zh": "轴磁与表面工艺",
+      "en": "Core magnets and finishes"
     },
     "title": {
-      "zh": "GAN17、风 V5、PB WR，以及仍在预告中的新品",
-      "en": "GAN17, Tornado V5, PB WR and products still at the teaser stage"
+      "zh": "GAN17、风五代、PB WR 和傲龙 V6",
+      "en": "GAN17, Tornado V5, PB WR and AoLong V6"
     },
     "description": {
-      "zh": "GAN17、风五代与 PB WR 推进轴磁定位与多档调节。GAN17 于 8 月 10 日开售，中国首发价 439 元；截至 10 月 7 日，傲龙 V6 仍处于官方预告阶段。",
-      "en": "GAN17, Tornado V5 and PB WR continued developing core magnets and adjustment options. GAN17 launched on August 10 at CNY 439 in China; AoLong V6 remained at the teaser stage on October 7."
+      "zh": "GAN17、风五代与 PB WR 都采用轴磁定位，调节机构各有不同。GAN17 于 8 月 10 日开售，中国首发价 439 元。10 月 2 日，魔域公布了傲龙 V6 纳米肤感版的表面材料和碳纤维轴心。",
+      "en": "GAN17, Tornado V5 and PB WR pair core magnets with different adjustment systems. GAN17 went on sale in China on August 10 at CNY 439. On October 2, MoYu showed the textured surface and carbon fiber core of the AoLong V6 Nano Skin edition."
     },
     "sourceIds": [
       "gan-17-sina",

@@ -1,0 +1,831 @@
+{
+  "updated": "2026-12-08",
+  "records": {
+    "222": [
+      {
+        "d": "2004-11-27",
+        "v": 844,
+        "p": "2004HELL01",
+        "pn": "Micael Hellberg",
+        "c": "Sweden2004"
+      },
+      {
+        "d": "2005-04-16",
+        "v": 492,
+        "p": "2003MAKI01",
+        "pn": "Shotaro Makisumi (牧角章太郎)",
+        "c": "CaltechSpring2005"
+      },
+      {
+        "d": "2008-11-08",
+        "v": 96,
+        "p": "2005AKKE01",
+        "pn": "Erik Akkersdijk",
+        "c": "GenevaOpen2008"
+      },
+      {
+        "d": "2016-03-19",
+        "v": 49,
+        "p": "2014CZAP01",
+        "pn": "Maciej Czapiewski",
+        "c": "GrudziadzOpen2016"
+      },
+      {
+        "d": "2025-10-25",
+        "v": 39,
+        "p": "2021YEZI01",
+        "pn": "Ziyu Ye (叶梓渝)",
+        "c": "HefeiOpen2025"
+      }
+    ],
+    "333": [
+      {
+        "d": "1982-06-05",
+        "v": 2295,
+        "p": "1982THAI01",
+        "pn": "Minh Thai",
+        "c": "WC1982"
+      },
+      {
+        "d": "2007-05-05",
+        "v": 986,
+        "p": "2006JACQ01",
+        "pn": "Thibaut Jacquinot",
+        "c": "SpanishOpen2007"
+      },
+      {
+        "d": "2015-11-21",
+        "v": 490,
+        "p": "2011ETTE01",
+        "pn": "Lucas Etter",
+        "c": "RiverHillFall2015"
+      },
+      {
+        "d": "2018-11-24",
+        "v": 347,
+        "p": "2015DUYU01",
+        "pn": "Yusheng Du (杜宇生)",
+        "c": "WuhuOpen2018"
+      },
+      {
+        "d": "2026-02-07",
+        "v": 276,
+        "p": "2021ZAJD03",
+        "pn": "Teodor Zajder",
+        "c": "GLSBigCubesGdansk2026"
+      },
+      {
+        "d": "2026-10-05",
+        "v": 251,
+        "p": "2023GENG02",
+        "pn": "Xuanyi Geng (耿暄一)",
+        "c": "GuangzhouGrandOpen2026"
+      }
+    ],
+    "444": [
+      {
+        "d": "2003-08-23",
+        "v": 8016,
+        "p": "2003AKIM01",
+        "pn": "Masayuki Akimoto (秋元正行)",
+        "c": "WC2003"
+      },
+      {
+        "d": "2005-08-13",
+        "v": 5538,
+        "p": "2003HARD01",
+        "pn": "Chris Hardwick",
+        "c": "CaltechDallas2005"
+      },
+      {
+        "d": "2012-04-14",
+        "v": 2677,
+        "p": "2007VALK01",
+        "pn": "Mats Valk",
+        "c": "GermanOpen2012"
+      },
+      {
+        "d": "2017-06-10",
+        "v": 1941,
+        "p": "2010WEYE02",
+        "pn": "Sebastian Weyer",
+        "c": "BerlinSummerDays2017"
+      },
+      {
+        "d": "2025-12-06",
+        "v": 1518,
+        "p": "2016KOLA02",
+        "pn": "Tymon Kolasiński",
+        "c": "SpanishChampionship2025"
+      }
+    ],
+    "555": [
+      {
+        "d": "2003-08-23",
+        "v": 13969,
+        "p": "2003WESL01",
+        "pn": "David Wesley",
+        "c": "WC2003"
+      },
+      {
+        "d": "2005-08-13",
+        "v": 11141,
+        "p": "2003MORR01",
+        "pn": "Frank Morris",
+        "c": "CaltechDallas2005"
+      },
+      {
+        "d": "2011-10-14",
+        "v": 5927,
+        "p": "2009ZEMD01",
+        "pn": "Feliks Zemdegs",
+        "c": "WC2011"
+      },
+      {
+        "d": "2017-07-13",
+        "v": 3852,
+        "p": "2009ZEMD01",
+        "pn": "Feliks Zemdegs",
+        "c": "WC2017"
+      },
+      {
+        "d": "2026-05-01",
+        "v": 2949,
+        "p": "2016KOLA02",
+        "pn": "Tymon Kolasiński",
+        "c": "AllRoundersKatowiceI2026"
+      }
+    ],
+    "666": [
+      {
+        "d": "2009-02-07",
+        "v": 22484,
+        "p": "2009HEDI01",
+        "pn": "Claes Hedin",
+        "c": "NorrkopingOpen2009"
+      },
+      {
+        "d": "2009-02-07",
+        "v": 17634,
+        "p": "2007COHE01",
+        "pn": "Dan Cohen",
+        "c": "NewarkWinter2009"
+      },
+      {
+        "d": "2011-08-27",
+        "v": 11696,
+        "p": "2009ZEMD01",
+        "pn": "Feliks Zemdegs",
+        "c": "AustralianNationals2011"
+      },
+      {
+        "d": "2017-01-21",
+        "v": 8785,
+        "p": "2009ZEMD01",
+        "pn": "Feliks Zemdegs",
+        "c": "AdelaideSummer2017"
+      },
+      {
+        "d": "2022-07-29",
+        "v": 5974,
+        "p": "2012PARK03",
+        "pn": "Max Park",
+        "c": "SoutheastChampionship2022"
+      },
+      {
+        "d": "2025-04-26",
+        "v": 5769,
+        "p": "2012PARK03",
+        "pn": "Max Park",
+        "c": "BurbankBigCubes2025"
+      }
+    ],
+    "777": [
+      {
+        "d": "2009-02-07",
+        "v": 36700,
+        "p": "2009HEDI01",
+        "pn": "Claes Hedin",
+        "c": "NorrkopingOpen2009"
+      },
+      {
+        "d": "2009-02-08",
+        "v": 28913,
+        "p": "2008CHAN09",
+        "pn": "Hsuan Chang (張璿)",
+        "c": "TaiwanWinterOpen2009"
+      },
+      {
+        "d": "2012-09-22",
+        "v": 17456,
+        "p": "2010CHEN20",
+        "pn": "Lin Chen (陈霖)",
+        "c": "HangzhouOpen2012"
+      },
+      {
+        "d": "2018-03-09",
+        "v": 11995,
+        "p": "2009HAYS01",
+        "pn": "Kevin Hays",
+        "c": "HeartlandChampionships2018"
+      },
+      {
+        "d": "2026-10-01",
+        "v": 8747,
+        "p": "2019TARA09",
+        "pn": "Timofei Tarasenko",
+        "c": "BeijingAutumnRivalry2026"
+      }
+    ],
+    "minx": [
+      {
+        "d": "2003-08-23",
+        "v": 13282,
+        "p": "2003TREG02",
+        "pn": "Grant Tregay",
+        "c": "WC2003"
+      },
+      {
+        "d": "2009-01-12",
+        "v": 5933,
+        "p": "2007YOSH01",
+        "pn": "Takumi Yoshida (吉田匠)",
+        "c": "AmagasakiOpen2009"
+      },
+      {
+        "d": "2014-08-08",
+        "v": 3957,
+        "p": "2010CORM02",
+        "pn": "Louis Cormier",
+        "c": "Euro2014"
+      },
+      {
+        "d": "2017-06-10",
+        "v": 2993,
+        "p": "2013HUAN30",
+        "pn": "Juan Pablo Huanqui",
+        "c": "LatAmTourSantiago2017"
+      },
+      {
+        "d": "2026-05-30",
+        "v": 2104,
+        "p": "2016WUZI04",
+        "pn": "Ziyu Wu (吴子钰)",
+        "c": "QuanzhouSummer2026"
+      }
+    ],
+    "clock": [
+      {
+        "d": "2003-08-23",
+        "v": 3897,
+        "p": "2003SCHE01",
+        "pn": "Jaap Scherphuis",
+        "c": "WC2003"
+      },
+      {
+        "d": "2004-04-24",
+        "v": 954,
+        "p": "2003POCH01",
+        "pn": "Stefan Pochmann",
+        "c": "GermanOpen2004"
+      },
+      {
+        "d": "2015-04-04",
+        "v": 480,
+        "p": "2009LIUE01",
+        "pn": "Evan Liu",
+        "c": "XianCherryBlossom2015"
+      },
+      {
+        "d": "2021-05-01",
+        "v": 287,
+        "p": "2017LOUY01",
+        "pn": "Yunhao Lou (娄云皓)",
+        "c": "GuangdongOpen2021"
+      },
+      {
+        "d": "2024-08-31",
+        "v": 197,
+        "p": "2021DUNA01",
+        "pn": "Brendyn Dunagan",
+        "c": "LaLaLand2024"
+      },
+      {
+        "d": "2025-09-27",
+        "v": 153,
+        "p": "2022GIBS04",
+        "pn": "Lachlan Gibson",
+        "c": "HastyHastings2025"
+      }
+    ],
+    "pyram": [
+      {
+        "d": "2003-08-23",
+        "v": 1409,
+        "p": "2003BELL01",
+        "pn": "Andy Bellenir",
+        "c": "WC2003"
+      },
+      {
+        "d": "2006-09-16",
+        "v": 418,
+        "p": "2005KOZK01",
+        "pn": "Piotr Kózka",
+        "c": "PolishOpen2006"
+      },
+      {
+        "d": "2008-02-24",
+        "v": 283,
+        "p": "2006KIED01",
+        "pn": "Tomasz Kiedrowicz",
+        "c": "GdanskOpen2008"
+      },
+      {
+        "d": "2011-07-30",
+        "v": 193,
+        "p": "2006OKAY01",
+        "pn": "Yohei Oka (岡要平)",
+        "c": "JapanOpen2011"
+      },
+      {
+        "d": "2018-06-23",
+        "v": 91,
+        "p": "2015GORN01",
+        "pn": "Dominik Górny",
+        "c": "ByczyCubeRace2018"
+      },
+      {
+        "d": "2026-11-12",
+        "v": 70,
+        "p": "2022TUCK09",
+        "pn": "Clem Tucker",
+        "c": "DobbsFerryDecathlon2026"
+      }
+    ],
+    "skewb": [
+      {
+        "d": "2014-01-01",
+        "v": 921,
+        "p": "2013TANT02",
+        "pn": "Santosh Tantravahi",
+        "c": "TelesisOpen2014"
+      },
+      {
+        "d": "2014-01-04",
+        "v": 463,
+        "p": "2011WELC01",
+        "pn": "Walker Welch",
+        "c": "HoustonWinterOpen2014"
+      },
+      {
+        "d": "2014-12-06",
+        "v": 181,
+        "p": "2013KOSK01",
+        "pn": "Jonatan Kłosko",
+        "c": "SantaClausRace2014"
+      },
+      {
+        "d": "2019-07-11",
+        "v": 93,
+        "p": "2016HUAN43",
+        "pn": "Andrew Huang",
+        "c": "WC2019"
+      },
+      {
+        "d": "2026-03-07",
+        "v": 73,
+        "p": "2021GROH01",
+        "pn": "Vojtěch Grohmann",
+        "c": "GluszycaOpen2026"
+      }
+    ],
+    "sq1": [
+      {
+        "d": "2003-08-23",
+        "v": 4180,
+        "p": "2003VAND01",
+        "pn": "Lars Vandenbergh",
+        "c": "WC2003"
+      },
+      {
+        "d": "2007-02-24",
+        "v": 1946,
+        "p": "2003VAND01",
+        "pn": "Lars Vandenbergh",
+        "c": "BelgianOpen2007"
+      },
+      {
+        "d": "2010-08-28",
+        "v": 993,
+        "p": "2008PADL01",
+        "pn": "Piotr Michał Padlewski",
+        "c": "PolishNationals2010"
+      },
+      {
+        "d": "2019-05-03",
+        "v": 498,
+        "p": "2016REET01",
+        "pn": "Tijmen van der Ree",
+        "c": "MentalBreakdownCapelle2019"
+      },
+      {
+        "d": "2026-05-17",
+        "v": 285,
+        "p": "2013JOHN10",
+        "pn": "Brian Johnson",
+        "c": "EvanstonQualifier2026"
+      }
+    ],
+    "333bf": [
+      {
+        "d": "2003-08-23",
+        "v": 23600,
+        "p": "2003VOMB01",
+        "pn": "Dror Vomberg",
+        "c": "WC2003"
+      },
+      {
+        "d": "2008-06-07",
+        "v": 5422,
+        "p": "2006GUZE01",
+        "pn": "Rafał Guzewicz",
+        "c": "PolishOpen2008"
+      },
+      {
+        "d": "2012-02-25",
+        "v": 2880,
+        "p": "2007ENDR01",
+        "pn": "Marcell Endrey",
+        "c": "ZonhovenOpen2012"
+      },
+      {
+        "d": "2016-11-05",
+        "v": 1850,
+        "p": "2013LINK01",
+        "pn": "Kaijun Lin (林恺俊)",
+        "c": "ShanghaiWinterisComing2016"
+      },
+      {
+        "d": "2021-12-11",
+        "v": 1467,
+        "p": "2015CHER07",
+        "pn": "Tommy Cherry",
+        "c": "FloridaFall2021"
+      },
+      {
+        "d": "2026-06-27",
+        "v": 1156,
+        "p": "2015CHER07",
+        "pn": "Tommy Cherry",
+        "c": "MidAtlanticQuietChampionship2026"
+      }
+    ],
+    "444bf": [
+      {
+        "d": "2003-08-23",
+        "v": 135500,
+        "p": "2003VOMB01",
+        "pn": "Dror Vomberg",
+        "c": "WC2003"
+      },
+      {
+        "d": "2006-10-21",
+        "v": 48490,
+        "p": "2003HARD01",
+        "pn": "Chris Hardwick",
+        "c": "GWiz2006"
+      },
+      {
+        "d": "2009-03-21",
+        "v": 28619,
+        "p": "2003HARD01",
+        "pn": "Chris Hardwick",
+        "c": "ChattahoocheeSpring2009"
+      },
+      {
+        "d": "2012-07-13",
+        "v": 16888,
+        "p": "2007ENDR01",
+        "pn": "Marcell Endrey",
+        "c": "CzechOpen2012"
+      },
+      {
+        "d": "2016-12-11",
+        "v": 10190,
+        "p": "2013LINK01",
+        "pn": "Kaijun Lin (林恺俊)",
+        "c": "BignBlind2016"
+      },
+      {
+        "d": "2021-11-26",
+        "v": 5787,
+        "p": "2016CHAP04",
+        "pn": "Stanley Chapel",
+        "c": "CubingUSAWesternChampionship2021"
+      },
+      {
+        "d": "2023-01-28",
+        "v": 5196,
+        "p": "2016CHAP04",
+        "pn": "Stanley Chapel",
+        "c": "4BLDinaMadisonHall2023"
+      }
+    ],
+    "555bf": [
+      {
+        "d": "2004-08-07",
+        "v": 927600,
+        "p": "2003POCH01",
+        "pn": "Stefan Pochmann",
+        "c": "Euro2004"
+      },
+      {
+        "d": "2006-03-11",
+        "v": 332100,
+        "p": "2003HARD01",
+        "pn": "Chris Hardwick",
+        "c": "Chattahoochee2006"
+      },
+      {
+        "d": "2011-05-21",
+        "v": 58858,
+        "p": "2008SEPP01",
+        "pn": "Ville Seppänen",
+        "c": "KirkkonummiOpen2011"
+      },
+      {
+        "d": "2016-09-03",
+        "v": 29563,
+        "p": "2012STRA02",
+        "pn": "Roman Strakhov",
+        "c": "SPBChampionship2016"
+      },
+      {
+        "d": "2019-03-08",
+        "v": 16942,
+        "p": "2016CHAP04",
+        "pn": "Stanley Chapel",
+        "c": "OregonChampionship2019"
+      },
+      {
+        "d": "2026-01-02",
+        "v": 11859,
+        "p": "2016CHAP04",
+        "pn": "Stanley Chapel",
+        "c": "MultiMayhemVA2026"
+      }
+    ],
+    "333fm": [
+      {
+        "d": "2003-08-23",
+        "v": 29,
+        "p": "2003GOLJ01",
+        "pn": "Mirek Goljan",
+        "c": "WC2003"
+      },
+      {
+        "d": "2009-04-24",
+        "v": 22,
+        "p": "2006COLL01",
+        "pn": "Jimmy Coll",
+        "c": "BarcelonaOpen2009"
+      },
+      {
+        "d": "2012-07-13",
+        "v": 20,
+        "p": "2009OKAY01",
+        "pn": "Tomoaki Okayama (岡山友昭)",
+        "c": "CzechOpen2012"
+      },
+      {
+        "d": "2015-10-11",
+        "v": 19,
+        "p": "2007WONG02",
+        "pn": "Tim Wong",
+        "c": "IrvineFall2015"
+      },
+      {
+        "d": "2019-01-19",
+        "v": 17,
+        "p": "2013SAVA01",
+        "pn": "Harry Savage",
+        "c": "TGBBO2019"
+      },
+      {
+        "d": "2019-06-15",
+        "v": 16,
+        "p": "2011TRON02",
+        "pn": "Sebastiano Tronto",
+        "c": "FMC2019"
+      },
+      {
+        "d": "2026-11-21",
+        "v": 16,
+        "p": "2016RACI03",
+        "pn": "Riccardo Raciti",
+        "c": "FMCItaly2026"
+      }
+    ],
+    "333oh": [
+      {
+        "d": "2003-08-23",
+        "v": 4498,
+        "p": "2003HARD01",
+        "pn": "Chris Hardwick",
+        "c": "WC2003"
+      },
+      {
+        "d": "2004-07-10",
+        "v": 2595,
+        "p": "2003HARD01",
+        "pn": "Chris Hardwick",
+        "c": "US2004"
+      },
+      {
+        "d": "2007-01-07",
+        "v": 1934,
+        "p": "2007JEON01",
+        "pn": "JeongMin Yu (유정민)",
+        "c": "KCRC2007"
+      },
+      {
+        "d": "2011-12-17",
+        "v": 953,
+        "p": "2009PLES01",
+        "pn": "Michał Pleskowicz",
+        "c": "KociewieOpen2011"
+      },
+      {
+        "d": "2024-10-04",
+        "v": 566,
+        "p": "2021MERU01",
+        "pn": "Dhruva Sai Meruva",
+        "c": "SwissNationals2024"
+      },
+      {
+        "d": "2026-08-14",
+        "v": 562,
+        "p": "2012PONC02",
+        "pn": "Patrick Ponce",
+        "c": "MidAtlanticChampionship2026"
+      }
+    ],
+    "333mbf": [
+      {
+        "d": "2007-02-24",
+        "v": 960290501,
+        "p": "2004GALL02",
+        "pn": "Clément Gallet",
+        "c": "BelgianOpen2007"
+      },
+      {
+        "d": "2008-10-11",
+        "v": 890264900,
+        "p": "2007STRE01",
+        "pn": "Dennis Strehlau",
+        "c": "DanishCubeDay2008"
+      },
+      {
+        "d": "2011-11-26",
+        "v": 780346802,
+        "p": "2010CARN01",
+        "pn": "Zane Carney",
+        "c": "MelbourneCubeDay2011"
+      },
+      {
+        "d": "2013-11-16",
+        "v": 580325400,
+        "p": "2011KOWA01",
+        "pn": "Marcin Kowalczyk",
+        "c": "SLSSwierklany2013"
+      },
+      {
+        "d": "2019-11-08",
+        "v": 410358601,
+        "p": "2016SIGG01",
+        "pn": "Graham Siggins",
+        "c": "OSUBlindWeekend2019"
+      },
+      {
+        "d": "2025-04-04",
+        "v": 390359003,
+        "p": "2007HESS01",
+        "pn": "Rowe Hessler",
+        "c": "NewYorkMultimatePBQ2025"
+      },
+      {
+        "d": "2025-10-18",
+        "v": 380350302,
+        "p": "2016SIGG01",
+        "pn": "Graham Siggins",
+        "c": "PleaseBeQuietReno2025"
+      }
+    ],
+    "333mbo": [
+      {
+        "d": "2006-09-23",
+        "v": 940403500,
+        "p": "2003POCH01",
+        "pn": "Stefan Pochmann",
+        "c": "Euro2006"
+      },
+      {
+        "d": "2008-04-19",
+        "v": 750815700,
+        "p": "2007HABE01",
+        "pn": "Tim Habermaas",
+        "c": "GermanOpen2008"
+      }
+    ],
+    "magic": [
+      {
+        "d": "2003-08-23",
+        "v": 306,
+        "p": "2003SCHE01",
+        "pn": "Jaap Scherphuis",
+        "c": "WC2003"
+      },
+      {
+        "d": "2007-02-24",
+        "v": 86,
+        "p": "2006KUTI01",
+        "pn": "Mátyás Kuti",
+        "c": "BelgianOpen2007"
+      },
+      {
+        "d": "2011-04-23",
+        "v": 69,
+        "p": "2009WANG13",
+        "pn": "Yuxuan Wang (王宇轩)",
+        "c": "BeijingSpring2011"
+      }
+    ],
+    "mmagic": [
+      {
+        "d": "2003-08-23",
+        "v": 822,
+        "p": "2003SCHE01",
+        "pn": "Jaap Scherphuis",
+        "c": "WC2003"
+      },
+      {
+        "d": "2005-11-05",
+        "v": 279,
+        "p": "2003POCH01",
+        "pn": "Stefan Pochmann",
+        "c": "WC2005"
+      },
+      {
+        "d": "2007-04-28",
+        "v": 194,
+        "p": "2007HORV01",
+        "pn": "Máté Horváth",
+        "c": "GermanOpen2007"
+      },
+      {
+        "d": "2012-12-23",
+        "v": 166,
+        "p": "2009WANG13",
+        "pn": "Yuxuan Wang (王宇轩)",
+        "c": "TianjinWinter2012"
+      }
+    ],
+    "333ft": [
+      {
+        "d": "2004-08-07",
+        "v": 34432,
+        "p": "2004KRIG02",
+        "pn": "Kåre Krig",
+        "c": "Euro2004"
+      },
+      {
+        "d": "2007-01-13",
+        "v": 5113,
+        "p": "2005VANH01",
+        "pn": "Anssi Vanhala",
+        "c": "HelsinkiOpen2007"
+      },
+      {
+        "d": "2012-05-26",
+        "v": 2977,
+        "p": "2006BUUS01",
+        "pn": "Henrik Buus Aagaard",
+        "c": "BallerupOpen2012"
+      },
+      {
+        "d": "2018-03-09",
+        "v": 1696,
+        "p": "2015ROSE01",
+        "pn": "Daniel Rose-Levine",
+        "c": "HeartlandChampionships2018"
+      },
+      {
+        "d": "2019-12-27",
+        "v": 1556,
+        "p": "2017KOLI01",
+        "pn": "Mohammed Aiman Koli",
+        "c": "VJTIMumbaiCubeOpen2019"
+      }
+    ]
+  }
+}

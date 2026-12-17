@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1536" viewBox="0 0 300 300">
+  <title>Ocean sticker sheet for the translucent GAN16</title>
+  <defs>
+    <path id="flicker" d="M0-5 Q0 0 4 0 Q0 0 0 5 Q0 0-4 0 Q0 0 0-5" fill="#fff" stroke-width="1.2"/>
+    <path id="bead" d="M0-1.7a1.7 1.7 0 1 0 .01 0" fill="none" stroke-width="1.2"/>
+    <path id="shell" d="M0-32 Q7-34 10-28 L5-20 0-19-5-20-10-28Q-7-34 0-32Z"/>
+    <g id="claw">
+      <path d="M0 0Q-11-7-11-15C-5-14-5-23-12-27L-11-22-15-24-17-29Q-24-20-15-16Q-15-5-7 2"/>
+      <path d="M-7 5Q-17 3-21-4L-25-2M-6 10Q-18 10-21 5L-25 6M-5 16Q-18 18-20 14L-23 16"/>
+    </g>
+  </defs>
+  <g fill="none" stroke="#fff" stroke-width="2.15" stroke-linejoin="round" stroke-linecap="round">
+    <g id="starfish" transform="translate(49 49) rotate(-17)">
+      <path d="M0-33Q6-18 7-11L33-10Q32-8 13 5Q21 28 20 30L0 15-20 30Q-21 28-12 5L-33-10Q-29-11-7-10Q-2-31 0-33Z"/>
+      <path d="M0-14 3-4 13-4 5 2 8 12 0 6-8 12-5 2-13-4-3-4Z" fill="#ddd" stroke="none"/>
+      <path d="M-34 14 Q-26 11-21 15 M-35 18Q-28 16-24 19 M17-22Q24-24 30-21 M20-18Q24-20 31-17" stroke-width="1.5"/>
+      <use href="#bead" x="35" y="8"/><use href="#bead" x="-17" y="-23"/>
+    </g>
+    <g id="coral" transform="translate(151 49)">
+      <path d="M-10 27C-13 5-18 1-28-5C-34-9-29-15-24-12L-15-6Q-13-12-18-19C-22-26-14-29-11-23Q-5-13-6-1Q-4 6-1 7Q3 2 0-9L-4-21C-6-27 1-29 4-23L8-13Q14-16 16-23C18-30 26-28 24-20Q22-10 12-6Q10-4 10 3L21-3C30-9 35 0 25 4Q11 11 9 25Z"/>
+      <path d="M-17 29Q-5 21 15 27Q4 29-17 29Z" fill="#ddd"/>
+      <use href="#bead" x="26" y="16"/><use href="#bead" x="30" y="11"/><use href="#flicker" x="-27" y="16"/>
+    </g>
+    <g id="seahorse" transform="translate(246 51)">
+      <path d="M-22-18L-13-21C-6-35 4-33 9-29L15-30 13-25 20-23 16-19 22-14 17-9 21-3 14-1 15 6Q8 9 6 15Q6 27 15 24C22 20 11 15 12 20Q7 13 15 13C30 13 27 33 11 32C-2 31-8 18-7 7Q-8 1-3-5L0-10Q-1-16-8-16L-21-13Z"/>
+      <path d="M-11-14Q-18-7-8-7M-3 3Q4 2 7 7M-4 10Q1 9 3 13M-2 18L4 17M1 24L6 22M9-14Q7-4 2-2" stroke-width="1.4"/>
+      <circle cx="-4" cy="-23" r="1.9" fill="#fff" stroke="none"/>
+      <use href="#bead" x="-26" y="-23"/><use href="#bead" x="-30" y="-29"/><use href="#flicker" x="-21" y="20"/>
+    </g>
+    <g id="fan" transform="translate(49 150) rotate(-12)">
+      <path d="M-8 27-30-6Q-33-13-24-14Q-22-22-15-20Q-10-26-4-23Q3-29 8-23Q19-26 20-17Q29-17 27-9L13 26Z"/>
+      <path d="M-5 23-24-14M-2 24-15-20M2 24-4-23M6 24 8-23M10 24 20-17M-14 26Q0 22 18 27L17 31H-13Z" stroke-width="1.45"/>
+      <use href="#bead" x="23" y="-25"/><use href="#flicker" x="24" y="15"/>
+    </g>
+    <g id="nautilus" transform="translate(150 150)" stroke-width="1.38">
+      <g opacity=".95"><use href="#shell" transform="rotate(0)"/><use href="#shell" transform="rotate(30)"/><use href="#shell" transform="rotate(60)"/><use href="#shell" transform="rotate(90)"/><use href="#shell" transform="rotate(120)"/><use href="#shell" transform="rotate(150)"/><use href="#shell" transform="rotate(180)"/><use href="#shell" transform="rotate(210)"/><use href="#shell" transform="rotate(240)"/><use href="#shell" transform="rotate(270)"/><use href="#shell" transform="rotate(300)"/><use href="#shell" transform="rotate(330)"/></g>
+      <circle r="31.8" stroke-width="1.6"/><circle r="19.8" stroke-width="1.3"/>
+      <path fill="#fff" stroke="none" transform="scale(.75) translate(-14.155 -16)" fill-rule="evenodd" d="M14.155 -9.33a25.33 25.33 0 1 0 0 50.66a25.33 25.33 0 1 0 0-50.66Z M3.53875 15.2387V18.2876L9.72972 21.8433V18.7945L3.53875 15.2387ZM13.2722 16.7631V32.0019L9.7334 29.9705V25.9097L3.53875 22.354V26.4185L0 24.3834V9.141L13.2666 16.7613H13.2703L13.2722 16.7631ZM15.036 16.7669L17.6919 15.2424L24.7676 19.307V11.1742L28.3063 9.14286V24.3816L26.5351 25.3972L18.5766 20.8314V29.9724L15.0415 32.0019L15.0305 16.7669H15.0342H15.036ZM0.881001 7.62029L14.1476 15.2406L22.1098 10.6673L14.1476 6.094L11.5101 7.60729L15.9225 10.1437L14.1476 11.1742L7.95666 7.61843L14.1476 4.06267L23.8718 9.65162L27.4106 7.62029L14.1532 0L0.881001 7.62029Z"/>
+    </g>
+    <g id="reef" transform="translate(251 149)">
+      <path d="M-28 18Q-21 8-21 2L-28-9Q-30-13-25-13L-16-6-12-9-9-23Q-8-28-4-24L-3-17Q1-18 1-28Q6-34 8-27L6-16 14-23Q22-26 20-16L14-9Q14-3 19 1L24-8Q32-11 30-4L24 7Q29 14 23 20Q18 24 16 16Q12 11 10 18L6 29Q1 35-3 28L-8 15Q-9 11-14 17L-21 23Q-28 24-28 18Z"/>
+      <path d="M-7 7L5 3 9-9 3-1-5-3M0 3L1 19M-14 7L-9 2M13 5L20 9" stroke-width="1.6"/>
+      <use href="#flicker" x="-27" y="-26"/><use href="#bead" x="28" y="26"/>
+    </g>
+    <g id="crab" transform="translate(50 249)">
+      <ellipse rx="15.4" ry="13" cy="6"/>
+      <path d="M-6-5-6-10M6-5 6-10"/>
+      <circle cx="-6" cy="-12" r="2"/><circle cx="6" cy="-12" r="2"/>
+      <use href="#claw" x="-10"/><use href="#claw" x="-10" transform="scale(-1 1)"/>
+      <path d="M-5 6Q0 10 5 6" stroke-width="1.4"/>
+      <use href="#flicker" x="-26" y="26"/><use href="#bead" x="29" y="21"/><use href="#bead" x="24" y="27"/>
+    </g>
+    <g id="spiral" transform="translate(150 249) rotate(-10)">
+      <path d="M-31 26-28 9C-32-10-22-27-3-29C18-32 32-20 32-4C32 10 22 19 10 20L-16 23Z"/>
+      <path d="M7 19Q-15 19-15 1C-15-16 9-19 12-5C16 6 1 10-3 3Q-5-5 2-2M-28 6-16 5M-27-9-15-4M-18-21-11-10M-5-28-4-13M11-28 6-13M25-20 12-8M32-5 13-3M26 9 12 4" stroke-width="1.7"/>
+      <use href="#bead" x="27" y="-27"/><use href="#flicker" x="28" y="24"/>
+    </g>
+    <g id="whelk" transform="translate(250 250) rotate(27)">
+      <path d="M0-32 6-21 4-18 12-13 8-10 19-6 16-2 25 4 14 6Q8 20 4 33L-1 33Q-4 19-16 11L-22 2-14-3-17-6-10-11-12-14-5-18-6-21Z"/>
+      <path d="M-6-21 6-21M-10-12 9-14M-16-5 18-7M-21 3 22 1M-10 5Q-6 9-2 8L2 22M-1-2 0-6M8-7 7-3M-10-5-9-1" stroke-width="1.6"/>
+      <use href="#flicker" x="24" y="-20"/><use href="#bead" x="-20" y="20"/><use href="#bead" x="-23" y="26"/>
+    </g>
+  </g>
+</svg>

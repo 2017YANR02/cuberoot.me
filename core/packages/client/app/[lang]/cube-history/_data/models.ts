@@ -34,11 +34,11 @@ export const CUBE_MODEL_DEFINITIONS: readonly CubeModelDefinition[] = [
   { id: "archive-newisland-lightning", name: { zh: "Newisland 闪电", en: "Newisland Lightning" }, variants: [
     ["archive-newisland-lightning", "原版", "Original"],
   ] },
-  { id: "archive-alpha-cc3", name: { zh: "Alpha CC3", en: "Alpha CC3" }, variants: [
-    ["archive-alpha-cc3", "原版", "Original"],
+  { id: "archive-alpha-cc3", name: { zh: "国甲天下 CC3", en: "Alpha CC3" }, variants: [
+    ["archive-alpha-cc3", "黑底贴纸版", "Black / Stickered"],
   ] },
-  { id: "archive-alpha-cc1", name: { zh: "Alpha CC1", en: "Alpha CC1" }, variants: [
-    ["archive-alpha-cc1", "原版", "Original"],
+  { id: "archive-alpha-cc1", name: { zh: "国甲天下 CC1", en: "Alpha CC1" }, variants: [
+    ["archive-alpha-cc1", "黑底贴纸版", "Black / Stickered"],
   ] },
   { id: "cube4you-tile-matte", name: { zh: "Cube4You 色片三阶", en: "Cube4You Tile Cube" }, variants: [
     ["cube4you-tile-matte", "哑光色片", "Matte tiles"],
@@ -216,8 +216,8 @@ export const CUBE_MODEL_DEFINITIONS: readonly CubeModelDefinition[] = [
     ["gan11-m-pro-zenith", "M Pro Zenith 夏日限定", "M Pro Zenith Summer Edition"],
     ["gan11-air", "Air 无磁", "Air Non-magnetic"],
     ["gan11-m", "M", "M"],
-    ["gan11-m-pro-frosted-black", "M Pro 雾面黑色内核", "M Pro Frosted / Black Internals"],
-    ["gan11-m-pro-stickered-black", "M Pro 黑色贴纸版", "M Pro Black / Stickered"],
+    ["gan11-m-pro-frosted-black", "M Pro 雾面黑色内件", "M Pro Frosted / Black Internals"],
+    ["gan11-m-pro-stickered-black", "M Pro 黑底贴纸版", "M Pro Black / Stickered"],
   ] },
   { id: "gan-mini-m-pro", name: { zh: "GAN Mini M Pro", en: "GAN Mini M Pro" }, variants: [
     ["gan-mini-m-pro", "雾面", "Frosted"],
@@ -231,7 +231,7 @@ export const CUBE_MODEL_DEFINITIONS: readonly CubeModelDefinition[] = [
     ["gan12-chan-green", "MagLev CHAN 绿", "MagLev CHAN Green"],
     ["gan12-chan-red", "MagLev CHAN 红", "MagLev CHAN Red"],
     ["gan12-greninja", "MagLev 宝可梦 甲贺忍蛙", "MagLev Pokémon Greninja"],
-    ["gan12-maglev-stickered-black", "MagLev 黑色贴纸版", "MagLev Black / Stickered"],
+    ["gan12-maglev-stickered-black", "MagLev 黑底贴纸版", "MagLev Black / Stickered"],
   ] },
   { id: "gan13", name: { zh: "GAN13", en: "GAN13" }, variants: [
     ["gan13", "MagLev 雾面", "MagLev Matte"],
@@ -734,7 +734,7 @@ export const CUBE_MODEL_DEFINITIONS: readonly CubeModelDefinition[] = [
     ["yuxin-little-magic-3x3-v2-m-uv", "UV", "UV"],
   ] },
   { id: "yuxin-huanglong-v2-m", name: { zh: "裕鑫黄龙 V2 M", en: "HuangLong V2 M" }, variants: [
-    ["yuxin-huanglong-v2-m", "磁力版", "Magnetic"],
+    ["yuxin-huanglong-v2-m", "绒面 VT", "Velvet VT"],
     ["yuxin-huanglong-3x3-v2-m-uv-coated", "UV", "UV Coated"],
   ] },
   { id: "diansheng-mscube-ms3-v1", name: { zh: "MSCube MS3-V1 M", en: "MSCube MS3-V1 M" }, variants: [
@@ -756,7 +756,8 @@ export const CUBE_MODEL_DEFINITIONS: readonly CubeModelDefinition[] = [
     ["xman-tornado-v3-3x3-premium-flagship-uv-20-m-ball-core-saocube-se", "Premium (旗舰版 UV + 20 磁球轴 SAOCube 特别版)", "Premium (Flagship UV + 20-M Ball-Core SAOCube SE)"],
   ] },
   { id: "xman-tornado-v4-ai", name: { zh: "风四代 AI / Tornado V4 AI", en: "Tornado V4 AI" }, variants: [
-    ["xman-tornado-v4-ai", "UV", "UV"],
+    ["xman-tornado-v4-ai", "先锋 UV 蓄电盒版", "Pioneer UV with power case"],
+    ["xman-tornado-v4-ai-3x3-uv-with-charging-base", "旗舰 UV 充电座版", "Flagship UV with charging dock"],
     ["xman-tornado-v4-ai-3x3-uv-zephyr-le", "UV (Zephyr LE)", "UV (Zephyr LE)"],
   ] },
   { id: "qiyi-m-pro-v3", name: { zh: "奇艺 M Pro V3", en: "M Pro V3" }, variants: [
@@ -844,8 +845,8 @@ export const CUBE_MODEL_DEFINITIONS: readonly CubeModelDefinition[] = [
 const definitionsByVersion = new Map(CUBE_MODEL_DEFINITIONS.flatMap(model =>
   model.variants.map(([id, zh, en], preference) => [id, { model, label: { zh, en }, preference }] as const)));
 
-export const getCubeModelId = (cube: Cube): string => definitionsByVersion.get(cube.id)?.model.id ?? cube.id;
-export const getCubeModelName = (cube: Cube): LocalizedText => definitionsByVersion.get(cube.id)?.model.name ?? cube.name;
-export const getCubeVersionLabel = (cube: Cube): LocalizedText => definitionsByVersion.get(cube.id)?.label ?? cube.name;
+export const getCubeModelId = (cube: Cube): string => definitionsByVersion.get(cube.id)?.model.id ?? cube.series?.id ?? cube.id;
+export const getCubeModelName = (cube: Cube): LocalizedText => definitionsByVersion.get(cube.id)?.model.name ?? cube.series?.name ?? cube.name;
+export const getCubeVersionLabel = (cube: Cube): LocalizedText => definitionsByVersion.get(cube.id)?.label ?? cube.series?.version ?? cube.name;
 /** Lower values prefer a reviewed base version. Never use this as a date. */
-export const getCubeVersionPreference = (cube: Cube): number => definitionsByVersion.get(cube.id)?.preference ?? 0;
+export const getCubeVersionPreference = (cube: Cube): number => definitionsByVersion.get(cube.id)?.preference ?? cube.series?.preference ?? 0;

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-10 -4 132 132">
+  <title>CC seal, Yang Chun design</title>
+  <g fill="none" stroke="#a42e42" stroke-linejoin="miter" stroke-linecap="square">
+    <rect x="2" y="2" width="108" height="108" stroke-width="1.6"/>
+    <g stroke-width="4">
+      <path d="M6 16H23M13 7V50M13 17 5 36M15 18 23 29M29 7H50L29 25H46L51 30 36 46M38 25 22 41M45 28 28 45"/>
+      <path d="m57 7 10 9m-10 6 9 8m1 5-10 10M89 6v3M73 10h33M79 16h23v8H79ZM78 30h23l-9 7v11h-4M76 38h30"/>
+    </g>
+    <g stroke-width="2.45">
+      <path d="m7 57 8 8M5 74h10v31l8-9M24 64l9-9h9l5 5M26 72h18L24 105M26 82l23 23M59 74h9v31l9-9M75 74h31M90 54v51"/>
+      <path d="m43 54 12-12 12 12-12 12Z"/>
+    </g>
+    <path d="M10 118h11m4 0h6m4 0h19m4 0h5m5 0h5m4 0h13m3 0h8" stroke-width="2.8" opacity=".73"/>
+  </g>
+  <path d="m48 54 7-7 7 7-7 7Z" fill="#a42e42"/>
+</svg>

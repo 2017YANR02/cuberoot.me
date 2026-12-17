@@ -1,3 +1,5 @@
+import type { Size } from '@/lib/wca-hardware/wca-types';
+
 /** Research snapshot. Unknown is a value: never replace missing facts with estimates. */
 export interface LocalizedText { zh: string; en: string }
 export type ReleaseBasis = 'official' | 'retailer' | 'documented' | 'approximate' | 'unknown';
@@ -48,6 +50,9 @@ export interface CubeRating {
   note: LocalizedText;
 }
 export interface Cube {
+  /** The frozen 3×3 snapshot predates event filtering. */
+  event?: Size;
+  series?: { id: string; name: LocalizedText; version: LocalizedText; preference: number };
   id: string;
   brand: string;
   name: LocalizedText;

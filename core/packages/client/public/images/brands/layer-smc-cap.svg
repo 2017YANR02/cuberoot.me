@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="32 -12 300 300">
+  <title>DianSheng Super Mini Cube face mark</title>
+  <g stroke="#191716" stroke-width="12" stroke-linecap="square" stroke-linejoin="bevel" fill="none">
+    <path d="M103 106V58L55 80V144L104 162V228L55 210V182M317 103V78L267 56V230L317 208V187"/>
+    <path d="M121 233V43L186 12L251 43V232M186 137V266"/>
+    <path d="M121 43L186 12L251 43L186 76Z" fill="#ffdb0a"/>
+    <path d="M121 43L186 76V141L121 109Z" fill="#238dd6"/>
+    <path d="M251 43L186 76V141L251 109Z" fill="#d5241e"/>
+  </g>
+</svg>

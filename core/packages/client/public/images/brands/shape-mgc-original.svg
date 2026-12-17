@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384" viewBox="0 0 144 144">
+  <title>Original MGC stacked lettermark</title>
+  <g fill="none" stroke="#fff" stroke-width="6.6" stroke-linejoin="round">
+    <path d="M19 77V50C19 38 39 38 39 50V74M39 50C39 38 59 38 59 50V77M9 85H47"/>
+    <path d="M91 77C91 60 65 60 65 77V93C65 110 91 110 91 93V86H78M129 77C129 60 104 60 104 77V93C104 110 129 110 129 93"/>
+  </g>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-70 -70 140 140">
+  <title>X-Man Design cap butterfly</title>
+  <g fill="#d61221" fill-rule="evenodd">
+    <path id="wing" d="M-47-46Q-47-54-40-50L-5-26Q-2-24-2-20V14L-43-12Q-47-15-47-20ZM-44-46V-19Q-44-16-40-14L-33-8-6-23-40-47Q-44-50-44-46ZM-40-7-3 18-40 50Q-47 54-47 47V3Q-47-4-40-7Z"/>
+    <use href="#wing" transform="scale(-1 1)"/>
+  </g>
+</svg>

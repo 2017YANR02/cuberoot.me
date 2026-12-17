@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-10 -9 169 169">
+  <title>MoreTry TianMa</title>
+  <g fill="#fff" fill-rule="evenodd">
+    <path fill="#02c8c2" d="M12 48 72 14 133 48V72L112 84 92 72 111 61 91 50 72 61 53 50 34 61 53 72 33 84 12 72Z"/>
+    <path fill="#1941d1" d="M12 96 53 119V95L72 84 92 95V119L133 96V120L72 156 12 120Z"/>
+    <g color="#02c8c2" transform="translate(-9 2) scale(1.02)"><circle cx="133" cy="17" r="10.5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M129 23V11H134C139 11 139 18 134 18H129M133 18L137 23" fill="none" stroke="currentColor" stroke-width="2"/></g>
+  </g>
+</svg>

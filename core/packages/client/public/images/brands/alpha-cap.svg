@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-6 -8 136 136">
+  <title>Type A red and black sticker mark</title>
+  <g fill="#1e1b23" fill-rule="evenodd">
+    <path d="M2 35 11 24 30 12 43 8 67 36 86 66 56 92 2 78Z" fill="#faf9f6" stroke="#9d9796" stroke-width="1.2"/>
+    <path d="M2 35 13 25 18 37 2 46ZM14 23 31 12 37 28 21 37ZM33 11 46 6 51 21 39 27Z"/>
+    <path d="M2 49 18 40 19 51 2 62ZM2 65 19 54 19 67 2 79ZM21 41 42 30 53 48 35 59ZM37 62 56 51 68 68 51 75Z"/>
+    <path d="M2 78 19 69 39 75 24 84 31 86 49 75 66 69 74 75 56 92Z" fill="#f5f1ef" stroke="#908d8a" stroke-width="1.5"/>
+    <path d="M37 86 51 74 43 72 30 85Z" fill="#938988"/>
+    <g transform="rotate(-13 53 20)">
+    <rect x="37" y="3" width="32" height="32" rx="6" stroke="#262328" stroke-width="2.6" fill="#fff"/>
+    <path d="M43 9H63V29H43ZM45 11V27H61V11ZM47 12H59V15H54V17H58V19H54V23H57L55 21 57 20 59 22V25H47V23H51V19H48V17H51V15H47Z"/>
+    </g>
+    <path d="M59 40Q56 44 63 54L68 61M72 39Q84 31 110 29Q122 28 117 41L112 55Q107 64 96 64L69 66Q64 66 59 70M62 53Q77 47 114 46M94 32Q87 39 84 59L80 79 75 111" fill="none" stroke="#fff" stroke-width="10.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M59 40Q56 44 63 54L68 61M72 39Q84 31 110 29Q122 28 117 41L112 55Q107 64 96 64L69 66Q64 66 59 70M62 53Q77 47 114 46M94 32Q87 39 84 59L80 79 75 111" fill="none" stroke="#e8001d" stroke-width="6.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+</svg>

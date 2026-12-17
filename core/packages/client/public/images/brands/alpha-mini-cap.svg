@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-26 -10 137 137">
+  <title>Alpha Mini 52 mm narrow sticker mark</title>
+  <g fill="#231d23" fill-rule="evenodd">
+    <g transform="translate(6) scale(.865 1)">
+    <path d="M1 35 24 14 42 11 70 54 52 94 2 77Z" fill="#faf6f3" stroke="#8d8381" stroke-width="1"/>
+    <path d="M2 34 12 25 18 37 2 49ZM14 24 30 13Q30 25 36 35L21 44ZM2 52 18 40V53L2 65ZM2 68 18 56 19 67 3 78ZM23 46 39 37 49 58 32 68ZM34 71 52 60 61 75 46 84Z"/>
+    <path d="M3 78 19 67 34 76 21 88ZM22 89 36 78 39 79 26 90ZM27 91 40 81 46 85 57 79 60 87 48 101Z" stroke="#524e50" stroke-width="1.4" fill="#fbf6f0"/>
+    <path d="M33 8Q32 20 39 34L58 35Q62 17 52 1L34 4M38 10 48 10M40 19 50 18M44 27 53 27M44 10 47 27M50 22 52 25" fill="none" stroke="#241d25" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M46 39 52 40M46 44Q49 55 55 60M59 39Q66 38 75 35Q84 32 83 41L82 63Q81 71 73 71L54 73M57 50 80 55M65 39 66 111" fill="none" stroke="#fff6ef" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M46 39 52 40M46 44Q49 55 55 60M59 39Q66 38 75 35Q84 32 83 41L82 63Q81 71 73 71L54 73M57 50 80 55" fill="none" stroke="#de0417" stroke-width="6.3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M61 36 69 36 68 111Q66 115 64 111L62 72Z" fill="#de0417"/>
+    </g>
+  </g>
+</svg>

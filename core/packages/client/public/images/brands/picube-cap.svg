@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384" viewBox="-54 -54 108 108">
+  <title>PiCube center cap</title>
+  <g fill="none" stroke="white" stroke-width="3.5">
+    <circle r="44"/>
+    <path d="M-41.5-14h83M-14-14v55.5M14-14v55.5"/>
+  </g>
+</svg>

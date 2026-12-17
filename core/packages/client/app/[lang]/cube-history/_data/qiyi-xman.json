@@ -338,7 +338,7 @@
     },
     {
       "id": "xman-tornado-v4-ai-retail",
-      "title": "Tornado V4 AI",
+      "title": "X-Man Tornado V4 AI 3x3 UV (with Power Bank)",
       "url": "https://www.thecubicle.com/products/x-man-tornado-v4-ai-3x3-uv-with-charging-case",
       "publisher": "TheCubicle",
       "kind": "retailer"
@@ -408,7 +408,7 @@
     },
     {
       "id": "qo-product-x-man-tornado-v4-ai-3x3-uv-with-charging-base",
-      "title": "X-Man Tornado V4 AI 3x3 UV — version-specific product record and image",
+      "title": "X-Man Tornado V4 AI 3x3 UV (with Charging Base)",
       "url": "https://www.thecubicle.com/products/x-man-tornado-v4-ai-3x3-uv-with-charging-base",
       "publisher": "TheCubicle",
       "kind": "retailer"
@@ -1375,8 +1375,8 @@
       "id": "xman-tornado-v4-ai",
       "brand": "X-Man Design",
       "name": {
-        "en": "X-Man Tornado V4 AI 3x3 UV",
-        "zh": "X-Man Tornado V4 AI 三阶 UV"
+        "en": "X-Man Tornado V4 AI 3x3 UV (Power Case)",
+        "zh": "X-Man 飓风 V4 AI 三阶 UV 蓄电盒版"
       },
       "year": 2025,
       "release": {
@@ -1384,8 +1384,8 @@
         "precision": "day",
         "basis": "retailer",
         "note": {
-          "zh": "商家页面的上架/发行日期；不等同于全球统一首发日。",
-          "en": "Retailer listing/release date; not necessarily the worldwide launch."
+          "zh": "日期取自 TheCubicle 的上架记录。",
+          "en": "Listing date on TheCubicle."
         },
         "sourceIds": [
           "xman-tornado-v4-ai-retail"
@@ -1394,7 +1394,7 @@
       "prices": [],
       "specs": {
         "size": "55.5 mm",
-        "weight": null,
+        "weight": "76.5 g",
         "mechanism": [
           "magnet",
           "bluetooth",
@@ -1405,8 +1405,8 @@
       },
       "highlights": [
         {
-          "zh": "陀螺仪、转动追踪和 Smart Player Pro 连接；为智能三阶。",
-          "en": "Gyroscope, move tracking and Smart Player Pro connectivity distinguish the smart 3x3."
+          "zh": "QY31005 先锋版配备带电池的蓄电盒，外出也能给魔方充电。",
+          "en": "QY31005 The Pioneer power case has a built-in battery for charging on the go."
         }
       ],
       "assessment": {
@@ -1415,23 +1415,23 @@
           "en": "Electronic tracking supports review, training and online matches; it does not directly imply faster mechanical performance."
         },
         "tradeoffs": {
-          "zh": "依赖电池及兼容的软件连接；充电盒版本是套装差异，魔方本体净重不能使用整盒重量。",
-          "en": "Depends on battery and compatible software; charging-case packages do not define the cube’s net weight."
+          "zh": "魔方净重为 76.5 g，另需携带对应的充电配件。",
+          "en": "The cube weighs 76.5 g. Its charging accessory adds to the weight you carry."
         },
         "basis": "editorial",
         "sourceIds": [
-          "qo-product-x-man-tornado-v4-ai-3x3-uv-with-charging-base"
+          "xman-tornado-v4-ai-retail",
+          "xman-tornado-ai-official"
         ]
       },
       "variants": [
         "Stickerless",
+        "QY31005",
         "X-Man Tornado V4 AI 3x3 UV (with Power Bank)"
       ],
       "sourceIds": [
         "xman-tornado-v4-ai-retail",
-        "xman-tornado-ai-official",
-        "qo-product-x-man-tornado-v4-ai-3x3-uv-with-charging-base",
-        "xman-tornado-v4-official"
+        "xman-tornado-ai-official"
       ],
       "tags": [
         "magnet",
@@ -1440,7 +1440,97 @@
         "uv",
         "风三阶四代",
         "风四代",
-        "Tornado V4"
+        "Tornado V4",
+        "QY31005"
+      ],
+      "status": "released",
+      "category": "smart",
+      "tier": "specialty",
+      "image": {
+        "url": "https://www.thecubicle.com/cdn/shop/files/XMD_Tornado_V4_AI_Charging_Case_3.png?v=1756574198&width=800",
+        "sourceId": "xman-tornado-v4-ai-retail",
+        "alt": {
+          "zh": "X-Man 飓风 V4 AI 三阶 UV 蓄电盒版与原厂包装",
+          "en": "X-Man Tornado V4 AI 3x3 UV (Power Case) and retail box"
+        },
+        "match": "exact",
+        "note": {
+          "zh": "图片来自对应套装的商品页。",
+          "en": "Product photo from the listing for this bundle."
+        }
+      }
+    },
+    {
+      "id": "xman-tornado-v4-ai-3x3-uv-with-charging-base",
+      "brand": "X-Man Design",
+      "name": {
+        "en": "X-Man Tornado V4 AI 3x3 UV (Charging Dock)",
+        "zh": "X-Man 飓风 V4 AI 三阶 UV 充电座版"
+      },
+      "year": 2025,
+      "release": {
+        "date": "2025-08-30",
+        "precision": "day",
+        "basis": "retailer",
+        "note": {
+          "zh": "日期取自 TheCubicle 的上架记录。",
+          "en": "Listing date on TheCubicle."
+        },
+        "sourceIds": [
+          "qo-product-x-man-tornado-v4-ai-3x3-uv-with-charging-base"
+        ]
+      },
+      "prices": [],
+      "specs": {
+        "size": "55.5 mm",
+        "weight": "76.5 g",
+        "mechanism": [
+          "magnet",
+          "bluetooth",
+          "gyroscope",
+          "uv"
+        ],
+        "adjustment": null
+      },
+      "highlights": [
+        {
+          "zh": "QY31004 旗舰版配备充电座，接上 USB 电源后即可为魔方充电。",
+          "en": "QY31004 The Flagship dock charges the cube while connected to USB power."
+        }
+      ],
+      "assessment": {
+        "summary": {
+          "zh": "为复盘、训练与在线对战加入电子追踪；电子功能不能直接换算为更快的机械性能。",
+          "en": "Electronic tracking supports review, training and online matches; it does not directly imply faster mechanical performance."
+        },
+        "tradeoffs": {
+          "zh": "魔方净重为 76.5 g，另需携带对应的充电配件。",
+          "en": "The cube weighs 76.5 g. Its charging accessory adds to the weight you carry."
+        },
+        "basis": "editorial",
+        "sourceIds": [
+          "qo-product-x-man-tornado-v4-ai-3x3-uv-with-charging-base",
+          "xman-tornado-ai-official"
+        ]
+      },
+      "variants": [
+        "Stickerless",
+        "QY31004",
+        "X-Man Tornado V4 AI 3x3 UV (with Charging Base)"
+      ],
+      "sourceIds": [
+        "qo-product-x-man-tornado-v4-ai-3x3-uv-with-charging-base",
+        "xman-tornado-ai-official"
+      ],
+      "tags": [
+        "magnet",
+        "bluetooth",
+        "gyroscope",
+        "uv",
+        "风三阶四代",
+        "风四代",
+        "Tornado V4",
+        "QY31004"
       ],
       "status": "released",
       "category": "smart",
@@ -1449,13 +1539,13 @@
         "url": "https://www.thecubicle.com/cdn/shop/files/XMD_Tornado_V4_AI_Charging_Base_1.png?v=1756573834&width=800",
         "sourceId": "qo-product-x-man-tornado-v4-ai-3x3-uv-with-charging-base",
         "alt": {
-          "zh": "X-Man Tornado V4 AI 三阶 UV商品图",
-          "en": "X-Man Tornado V4 AI 3x3 UV product photograph"
+          "zh": "X-Man 飓风 V4 AI 三阶 UV 充电座版与原厂包装",
+          "en": "X-Man Tornado V4 AI 3x3 UV (Charging Dock) and retail box"
         },
         "match": "exact",
         "note": {
-          "zh": "来自对应型号/版本的原始商品页；图中的配色与随附配件以来源页为准。",
-          "en": "Image published on the matching model/version product page; pictured colors and included accessories follow that source."
+          "zh": "图片来自对应套装的商品页。",
+          "en": "Product photo from the listing for this bundle."
         }
       },
       "rating": {
@@ -1469,7 +1559,8 @@
           "zh": "TheCubicle 此商品页的用户评分与评论数；页面可能合并配色或配置的评价，未进行独立样本审计，也不代表本档案的性能打分。",
           "en": "TheCubicle’s product-page rating and review count; the page may pool colorways or configurations. The sample is not independently audited and this is not an archive performance score."
         }
-      }
+      },
+      "familyId": "xman-tornado-v4-ai"
     },
     {
       "id": "xman-tornado-v3",

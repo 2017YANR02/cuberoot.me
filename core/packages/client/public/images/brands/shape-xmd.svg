@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384" viewBox="-68 -68 136 136">
+  <title>X-Man Design cube monogram</title>
+  <g fill="#fff" fill-rule="evenodd">
+    <g transform="matrix(.523 .284 -.523 .284 0 -59)">
+      <path d="M0 0H100V100H0ZM10 10V90H90V10Z"/>
+      <path d="M14 10H36L51 34L67 10H87L61 49L88 90H66L50 64L33 90H13L39 49Z"/>
+    </g>
+    <path transform="matrix(.524 .286 0 .574 -54 -26)"
+      d="M2 0H100V100H0V2ZM10 10V90H90V10ZM17 10H36L50 42L64 10H83V74H69V37L56 69H44L31 37V74H17Z"/>
+    <path transform="matrix(.524 -.286 0 .574 1.6 2.6)"
+      d="M0 0H78Q100 0 100 22V79Q100 100 78 100H0ZM11 11V89H74Q88 89 88 74V26Q88 11 74 11ZM20 21H68Q78 21 78 33V68Q78 79 68 79H20ZM31 32V68H62Q67 68 67 63V37Q67 32 62 32Z"/>
+  </g>
+</svg>

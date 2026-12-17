@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384" viewBox="-35 -49 166 166">
+  <title>WeiLong Ferrocore V2</title>
+  <g fill="none" stroke="#bd151d" stroke-width="5" stroke-linejoin="round">
+    <path d="M3 58V11H49M3 33H41"/>
+    <path d="M93 56H60Q55 56 55 51V26Q55 20 61 20H88Q93 20 93 26V37H55"/>
+    <path stroke-width="3.7" d="M62-6H72Q75-6 75-3Q75 0 72 0H65Q62 0 62 3V6H76M92-6H83Q80-6 80-2V3Q80 6 83 6H89Q92 6 92 3V2Q92-1 89-1H80"/>
+  </g>
+</svg>
