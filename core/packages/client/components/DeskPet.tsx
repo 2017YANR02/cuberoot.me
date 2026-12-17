@@ -168,6 +168,7 @@ const MINI_KEYS: Record<string, keyof MiniTheme['files']> = {
 // Only CubeRoot popovers should hide the pet. Browser extensions can keep a
 // native popover open even while their overlay is invisible.
 const blockingOverlays = `[aria-modal="true"], dialog[open], .pp-popup, .alg-mix-bar,
+  .landing-page[data-home-section="home"] :is(.landing-search-results-surface, .landing-search-plus-menu, .hero-grids .landing-card:focus-visible),
   :is([data-site-surface="popover"], .settings-popover-layer, .contact-qr-popover):popover-open`;
 
 const CSS = `
@@ -293,8 +294,25 @@ const CSS = `
 .deskpet-compact-divider{height:24px;width:1px;background:var(--border-default);}
 .deskpet-compact .appearance-menu{top:auto;right:0;bottom:calc(100% + 10px);left:auto;}
 .deskpet-compact-status{position:absolute;right:0;bottom:calc(100% + 10px);width:min(280px,calc(100vw - 40px));padding:12px;border-radius:12px;background:var(--popover);font-size:13px;color:var(--foreground);}
-/* The homepage's fixed search occupies the bottom 2.5rem + 54px on narrow screens. */
-@media (max-width:1024px){body:has(.landing-page) .deskpet-compact{bottom:calc(7rem + var(--sab,0px));}}
+/* Match the home footer's reserved space. Keep the user's anchor intact when
+   the bar disappears, and allow a real drag all the way to the viewport edge. */
+@media (max-width:1024px){
+  html:not([data-mini-search-toggle],[data-native-search-input]) body:has(.landing-page[data-home-section="home"] > .landing-search)
+    :is(.clawd-deskpet:not(.dragging,[data-bottom-peek-phase]),.deskpet-compact){
+      --deskpet-min-bottom:calc(7rem + max(var(--sab,0px),var(--installed-chrome-bottom,0px)));
+  }
+  .deskpet-compact{bottom:var(--deskpet-min-bottom,max(20px,var(--sab,0px)));}
+}
+/* Short landscape screens put the shortcut grid directly behind the pet.
+   Keep its transparent SVG margin at the edge, without moving a saved anchor. */
+@media (min-width:640px) and (max-width:1024px) and (max-height:640px){
+  .clawd-deskpet[data-home-pet=expanded][data-char=rootbeast]{
+    right:calc(var(--sar,0px) - 10px);
+    --pet-base:144px;
+  }
+  .clawd-deskpet[data-home-pet=expanded][data-char=rootbeast][data-size=s]{--pet-base:116px;}
+  .clawd-deskpet[data-home-pet=expanded][data-char=rootbeast][data-size=l]{--pet-base:180px;}
+}
 /* Open modal/menu surfaces take precedence over either pet presentation. */
 body:has(${blockingOverlays}) :is(.clawd-deskpet,.deskpet-compact){visibility:hidden;}
 body:has(${blockingOverlays}) :is(.clawd-deskpet,.deskpet-compact) *{pointer-events:none;}
@@ -549,10 +567,13 @@ export default function DeskPet() {
       // 动画(随机播放)默认关闭:仅显式存为 'random' 才开,空/未设(新用户)→ 关。
       if (localStorage.getItem('clawd-deskpet-mode') === 'random') setRandomMode(true);
     } catch {}
+  }, []);
+
+  useEffect(() => {
     // Touch devices still need the warmed overlay so the first tap can focus
     // its input in the gesture. Desktop users warm it on pointer/focus intent
     // instead of downloading the Agent workspace on every page's first load.
-    if (installedGenerativeAiDisabled()) return;
+    if (!mounted || douyin || !visible || !(compact || petAvailable) || petOnly || installedGenerativeAiDisabled()) return;
     if (typeof window.matchMedia === 'function' && !window.matchMedia('(any-pointer: coarse)').matches) return;
     let active = true;
     const warm = () => { if (active) warmDeskPetSearch(); };
@@ -565,7 +586,7 @@ export default function DeskPet() {
       if (idle !== undefined && typeof cancelIdleCallback === 'function') cancelIdleCallback(idle);
       clearTimeout(timer);
     };
-  }, []);
+  }, [mounted, douyin, visible, compact, petAvailable, petOnly]);
 
   // Re-render menu text live when language changes (DeskPet is outside I18nProvider).
   useEffect(() => {
@@ -704,7 +725,7 @@ export default function DeskPet() {
   }, [size, character]);
 
   useEffect(() => {
-    if (!mounted || !visible || !petAvailable || compact) return;
+    if (!mounted || douyin || !visible || !petAvailable || compact) return;
     const root = rootRef.current, svg = svgRef.current, img = imgRef.current, hit = hitRef.current;
     if (!root || !svg || !img || !hit) return;
     const eyes = svg.querySelector<SVGGElement>('#clawddp-eyes');
@@ -951,8 +972,8 @@ export default function DeskPet() {
         .catch(fail);
     };
 
-    // Prewarm the poses the pet reaches on its own (idle → yawn → doze → sleep,
-    // plus the two most common reactions) so the first swap paints from cache.
+    // The rootbeast uses its sleep rig instead of the legacy idle sequence.
+    // User-triggered poses already decode before replacing the current frame.
     const prewarm = () => {
       if (disposed) return;
       for (const k of ['working', 'happy', 'yawning', 'dozing', 'sleeping', 'idle']) {
@@ -962,8 +983,10 @@ export default function DeskPet() {
     };
     let prewarmIdle: number | undefined;
     let prewarmTimer: ReturnType<typeof setTimeout> | undefined;
-    if (typeof requestIdleCallback === 'function') prewarmIdle = requestIdleCallback(prewarm);
-    else prewarmTimer = setTimeout(prewarm, 2000);
+    if (character !== 'rootbeast') {
+      if (typeof requestIdleCallback === 'function') prewarmIdle = requestIdleCallback(prewarm);
+      else prewarmTimer = setTimeout(prewarm, 2000);
+    }
 
     const setState = (s: string, force = false, ready?: () => void) => {
       if (disposed || leaving) return;
@@ -1105,9 +1128,15 @@ export default function DeskPet() {
           || searchOpenRef.current || reducedMotion() || mayUseMiniProgramBridge() ? 'soft' : null,
     });
 
+    const loadPlayingMusic = () => {
+      if (rootMusic && getMusicPlayerState().playing && rootMusic.getAttribute('data') !== ROOTBEAST_MUSIC.rig.src) {
+        rootMusic.data = ROOTBEAST_MUSIC.rig.src;
+      }
+    };
     if (rootMusic) musicRenderer = createMusicRenderer({
       object: rootMusic, read: getMusicPlayerState,
       subscribe: listener => subscribeMusicPlayer(() => {
+        loadPlayingMusic();
         if (getMusicPlayerState().playing && natural?.mode === 'drowsy') { natural.stop(); setState('idle', true); }
         if (getMusicPlayerState().playing && !hunt?.emerging) dismissBottom();
         listener();
@@ -1217,7 +1246,7 @@ export default function DeskPet() {
       || musicRenderer?.active || musicRenderer?.visible || getMusicPlayerState().playing
       || performance.now() - lastDragEnded < 1200);
     if (rootHunt) hunt = createDeskPetHunt({
-      object: rootHunt,
+      object: rootHunt, src: ROOTBEAST_HUNT.src,
       box: () => { const r = root.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width }; },
       travel: box => {
         const margin = box.width * MINI_SNAP_FRAC + 12, center = box.left + box.width * VC[character][0];
@@ -1617,18 +1646,22 @@ export default function DeskPet() {
       }, 280);
     };
 
-    let sx = 0, sy = 0, baseR = 0, baseB = 0, baseW = 0, baseH = 0, baseAnchorHeight = vpH(), moved = false;
+    let sx = 0, sy = 0, baseR = 0, baseB = 0, baseW = 0, baseH = 0, moved = false;
+    let baseAnchorWidth = vpW(), baseAnchorHeight = vpH();
     let lastPointerX = 0, lastPointerY = 0, dragGripY = 0, baseBottomAssist = 0, assistBottomDrag = false;
     let lastDragBox = { left: 0, top: 0, width: 0, height: 0 };
     const dragBottomEdge = () => bottomViewportNow().bottom;
     const reach = (y: number) => assistBottomDrag
       ? bottomDragReach(y, dragGripY, baseH, dragBottomEdge(), VC[character][1] - PEEK) : 0;
-    const rebaseDrag = () => {
+    const rebaseDrag = (r = root.getBoundingClientRect()) => {
       if (!dragging) return;
-      const r = root.getBoundingClientRect();
       sx = lastPointerX; sy = lastPointerY;
+      // Chromium includes a stable scrollbar gutter in clientWidth but
+      // excludes it from the fixed containing block. Measure that block once.
+      baseR = readDeskPetAnchor(root, vpW(), vpH()).right;
+      baseAnchorWidth = r.right + baseR;
       baseAnchorHeight = bottomAnchorHeight(r);
-      baseR = vpW() - r.right; baseB = baseAnchorHeight - r.bottom;
+      baseB = baseAnchorHeight - r.bottom;
       baseW = r.width; baseH = r.height; dragGripY = sy - r.top;
       lastDragBox = { left: r.left, top: r.top, width: r.width, height: r.height };
       baseBottomAssist = reach(sy);
@@ -1636,8 +1669,7 @@ export default function DeskPet() {
     let suppressClick = false;
     let lastTouch = false;
     const onDown = (e: PointerEvent) => {
-      if (leaving) return;
-      if (e.button === 2) return; // ignore right mouse button (no context menu)
+      if (leaving || dragging || e.button !== 0) return;
       hangPlay?.stop('drag');
       hunt?.grab();
       lastBottomDrop = undefined; lastBottomCancel = undefined; lastBottomPresentation = undefined;
@@ -1647,22 +1679,14 @@ export default function DeskPet() {
       lastTouch = e.pointerType !== 'mouse';
       suppressClick = false;
       dragging = true; moved = false;
-      root.classList.add('dragging');
       root.style.transition = ''; // a leftover mini slide would fight the 1:1 drag
       hit.setPointerCapture(e.pointerId);
       capturedPointer = e.pointerId;
-      sx = e.clientX; sy = e.clientY;
-      lastPointerX = sx; lastPointerY = sy;
+      lastPointerX = e.clientX; lastPointerY = e.clientY;
       const r = root.getBoundingClientRect();
-      baseR = vpW() - r.right;
-      baseAnchorHeight = bottomAnchorHeight(r);
-      baseB = baseAnchorHeight - r.bottom;
-      baseW = r.width; baseH = r.height;
-      lastDragBox = { left: r.left, top: r.top, width: r.width, height: r.height };
-      dragGripY = sy - r.top;
       assistBottomDrag = character === 'rootbeast' && !dnd && !getMusicPlayerState().playing
         && shake.snapshot().phase === 'idle' && !mayUseMiniProgramBridge();
-      baseBottomAssist = reach(sy);
+      rebaseDrag(r);
       if (e.pointerType === 'mouse' && e.button === 0 && !dnd && !natural?.active) {
         shake.begin(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() }, r.width);
       }
@@ -1685,12 +1709,19 @@ export default function DeskPet() {
         shake.move(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
       }
       const dist = Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy);
-      if (dist > 4 && !moved) {
+      // A tap or long press must not commit the temporary search clearance
+      // to the user's anchor. Only release that clearance on a real drag.
+      if (!moved && dist <= 4) return;
+      if (!moved) {
+        if (e.pointerType === 'mouse' && !dnd && rootDizzy && rootDizzy.getAttribute('data') !== ROOTBEAST_DIZZY.loop.src) {
+          rootDizzy.data = ROOTBEAST_DIZZY.loop.src;
+        }
         if (natural?.mode === 'drowsy') natural.stop();
         clearTimeout(longPressTimer);
         moved = true;
         if (mini) liftFromMini(dnd ? 'sleeping' : 'reactDrag'); // pull out of cling
         else if (!dnd) setState('reactDrag', true); // first real move (covers touch)
+        root.classList.add('dragging');
       }
       const c = clampAnchor(baseR - (e.clientX - sx), baseB - (e.clientY - sy) - (reach(e.clientY) - baseBottomAssist),
         baseW, baseH, VC[character][0], VC[character][1], character === 'rootbeast');
@@ -1702,31 +1733,33 @@ export default function DeskPet() {
       }
       root.style.right = c.right + 'px';
       root.style.setProperty(ANCHOR_BOTTOM, c.bottom + 'px');
-      lastDragBox = { left: vpW() - c.right - baseW, top: baseAnchorHeight - c.bottom - baseH, width: baseW, height: baseH };
+      lastDragBox = { left: baseAnchorWidth - c.right - baseW, top: baseAnchorHeight - c.bottom - baseH, width: baseW, height: baseH };
     };
     const onUp = (event?: PointerEvent) => {
-      clearTimeout(longPressTimer);
       if (!dragging) return;
       if (event && event.pointerId !== capturedPointer) return;
+      clearTimeout(longPressTimer);
       // Fullscreen/low-rate input can coalesce the last move; consume the real release sample.
       if (event) onDragMove(event);
       if (capturedPointer !== undefined) shake.end(capturedPointer);
       dragging = false;
       lastDragEnded = performance.now();
+      // Sample the SVG and its host together, before the search clearance
+      // can move the object away from the release point.
+      const released = moved ? root.getBoundingClientRect() : null;
+      const line = released ? peekLineNow(released) : undefined;
       root.classList.remove('dragging');
       releasePointer();
       if (natural?.active) {
         suppressClick = moved;
-        persistItem(POS_KEY, JSON.stringify({ right: parseFloat(root.style.right) || 0, bottom: parseFloat(root.style.getPropertyValue(ANCHOR_BOTTOM)) || 0 }));
+        if (moved) persistItem(POS_KEY, JSON.stringify({ right: parseFloat(root.style.right) || 0, bottom: parseFloat(root.style.getPropertyValue(ANCHOR_BOTTOM)) || 0 }));
         return;
       }
       // A very short grab may release before the 280ms joint handoff ends.
       // Commit that handoff before evaluating this same real release sample.
       if (hunt?.emerging) hunt.stop('hard');
-      if (moved) {
+      if (released) {
         suppressClick = true; // a real drag fires a trailing click — don't open search
-        const released = root.getBoundingClientRect();
-        const line = peekLineNow(released);
         const viewportBottom = dragBottomEdge();
         lastBottomDrop = { reason: 'not-entered', line: line ?? null,
           rawLine: (viewportBottom - released.top) * 640 / released.height, viewportBottom,
@@ -1736,7 +1769,7 @@ export default function DeskPet() {
         if (character === 'rootbeast' && !dnd && !mini && !miniTransitioning
           && shake.snapshot().phase === 'idle' && hangRenderer?.ready
           && nearTopHang(released.top, released.height, topLine())) {
-          persistItem(POS_KEY, JSON.stringify({ right: vpW() - released.right, bottom: vpH() - released.bottom }));
+          persistItem(POS_KEY, JSON.stringify({ right: baseAnchorWidth - released.right, bottom: baseAnchorHeight - released.bottom }));
           lastBottomDrop.reason = 'top-hang'; pinHang(); hangRenderer.enter(); return;
         }
         const edge = snapEdge();
@@ -1775,8 +1808,12 @@ export default function DeskPet() {
       if ((wasHanging || wasPeeking || wasHunting) && !disposed && !leaving) setState(dnd ? 'sleeping' : 'idle', true);
       if (dragging) { moved = false; onUp(); }
     };
-    const onPointerCancel = () => { lastBottomCancel = 'pointercancel'; onShakeCancel(); onUp(); if (natural?.active) suppressClick = true; };
-    const onLostCapture = () => { if (dragging) { lastBottomCancel = 'lostpointercapture'; onShakeCancel(); onUp(); if (natural?.active) suppressClick = true; } };
+    const onPointerCancel = (event: PointerEvent) => {
+      if (!dragging || event.pointerId !== capturedPointer) return;
+      lastBottomCancel = event.type;
+      onShakeCancel();
+      if (natural?.active) suppressClick = true;
+    };
     const onShakeVisibility = () => {
       if (document.hidden) { clearTimeout(routineTimer); natural?.pause(); lastBottomCancel = 'visibilitychange'; suspendMusic(); onShakeCancel(); }
       else { natural?.resume(); checkRoutine(); musicRenderer?.sync(); }
@@ -1845,7 +1882,7 @@ export default function DeskPet() {
     hit.addEventListener('pointermove', onDragMove);
     hit.addEventListener('pointerup', onUp);
     hit.addEventListener('pointercancel', onPointerCancel);
-    hit.addEventListener('lostpointercapture', onLostCapture);
+    hit.addEventListener('lostpointercapture', onPointerCancel);
     window.addEventListener('blur', onShakeCancel);
     document.addEventListener('visibilitychange', onShakeVisibility);
     hit.addEventListener('pointerenter', onEnter);
@@ -1960,12 +1997,13 @@ export default function DeskPet() {
     const keepInViewport = () => {
       if (leaving) return;
       if (deferHunt(keepInViewport)) return;
-      if (dragging && lastDragBox.width > 0 && lastDragBox.height > 0) {
+      if (dragging && moved && lastDragBox.width > 0 && lastDragBox.height > 0) {
         const r = root.getBoundingClientRect();
         const gx = (lastPointerX - lastDragBox.left) / lastDragBox.width;
         const gy = (lastPointerY - lastDragBox.top) / lastDragBox.height;
         const anchorHeight = bottomAnchorHeight(r);
-        const c = clampAnchor(vpW() - lastPointerX - r.width * (1 - gx),
+        const anchorWidth = r.right + readDeskPetAnchor(root, vpW(), vpH()).right;
+        const c = clampAnchor(anchorWidth - lastPointerX - r.width * (1 - gx),
           anchorHeight - lastPointerY - r.height * (1 - gy), r.width, r.height, ...VC[character], character === 'rootbeast');
         if (character === 'rootbeast' && !mayUseMiniProgramBridge()) {
           c.bottom = Math.max(c.bottom, anchorHeight - dragBottomEdge() - r.height * (1 - VC[character][1] + PEEK));
@@ -2005,11 +2043,13 @@ export default function DeskPet() {
       const c = clampAnchor(anchor.right, bottom, r.width, r.height, ...VC[character], character === 'rootbeast');
       const rightStyle = (mini ? miniRight(false) : c.right) + 'px';
       const nextBottom = c.bottom + 'px';
-      if (root.style.right !== rightStyle) root.style.right = rightStyle;
+      // Don't freeze the responsive CSS right inset on the first resize.
+      if ((root.style.right || mini || c.right !== anchor.right) && root.style.right !== rightStyle) {
+        root.style.right = rightStyle;
+      }
       if ((!reservedBottom || bottomStyle || box) && bottomStyle !== nextBottom) {
         root.style.setProperty(ANCHOR_BOTTOM, nextBottom);
       }
-      rebaseDrag();
     };
     keepInViewport();
     window.addEventListener('resize', keepInViewport);
@@ -2045,6 +2085,7 @@ export default function DeskPet() {
       requestState(pending);
     }
     musicReadyToShow = true;
+    loadPlayingMusic();
     musicRenderer?.sync();
 
     let routineTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2120,7 +2161,7 @@ export default function DeskPet() {
       hit.removeEventListener('pointermove', onDragMove);
       hit.removeEventListener('pointerup', onUp);
       hit.removeEventListener('pointercancel', onPointerCancel);
-      hit.removeEventListener('lostpointercapture', onLostCapture);
+      hit.removeEventListener('lostpointercapture', onPointerCancel);
       window.removeEventListener('blur', onShakeCancel);
       document.removeEventListener('visibilitychange', onShakeVisibility);
       hit.removeEventListener('pointerenter', onEnter);
@@ -2128,7 +2169,7 @@ export default function DeskPet() {
       ctrlRef.current = null;
       delete (window as unknown as { clawdPet?: object }).clawdPet;
     };
-  }, [mounted, visible, character, randomMode, user, petAvailable, visibleKey, compact]);
+  }, [mounted, douyin, visible, character, randomMode, user, petAvailable, visibleKey, compact]);
 
   if (douyin || !mounted) return null;
 
@@ -2232,8 +2273,10 @@ export default function DeskPet() {
         {showRootbeast && !randomMode && (
           <object ref={rootIdleRef} data={`${ROOTBEAST_BASE}${ROOTBEAST_FILES.idle}?v=${ROOTBEAST_VERSION}`} type="image/svg+xml" aria-hidden tabIndex={-1} style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
         )}
+        {/* Firefox dispatches a resource error for every object without data.
+            Use a local blank document until an interaction requests its SVG. */}
         {showRootbeast && (
-          <object ref={rootDizzyRef} data={ROOTBEAST_DIZZY.loop.src} type="image/svg+xml" aria-hidden tabIndex={-1}
+          <object ref={rootDizzyRef} data="about:blank" type="image/svg+xml" aria-hidden tabIndex={-1}
             style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
         )}
         {showRootbeast && (
@@ -2241,17 +2284,17 @@ export default function DeskPet() {
             style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
         )}
         {showRootbeast && (
-          <object ref={rootMusicRef} data={ROOTBEAST_MUSIC.rig.src} type="image/svg+xml" aria-hidden tabIndex={-1}
+          <object ref={rootMusicRef} data="about:blank" type="image/svg+xml" aria-hidden tabIndex={-1}
             style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
         )}
         {showRootbeast && (
           <object ref={rootBottomPeekRef} data={ROOTBEAST_BOTTOM_PEEK.src} type="image/svg+xml" aria-hidden tabIndex={-1}
             style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
         )}
-          {showRootbeast && (
-            <object ref={rootHuntRef} data={ROOTBEAST_HUNT.src} type="image/svg+xml" aria-hidden tabIndex={-1}
-              style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
-          )}
+        {showRootbeast && (
+          <object ref={rootHuntRef} data="about:blank" type="image/svg+xml" aria-hidden tabIndex={-1}
+            style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
+        )}
         {showRootbeast && (
           <object ref={rootSleepRef} data={ROOTBEAST_SLEEP.src} type="image/svg+xml" aria-hidden tabIndex={-1}
             style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />

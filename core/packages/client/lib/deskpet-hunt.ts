@@ -4,6 +4,7 @@ import { createBottomEmergeController, type EmergeFrame, type PeekLoopState } fr
 /** Host adapter for Claude's unchanged controller/rig. No input capture or focus. */
 export function createDeskPetHunt(options: {
   object: HTMLObjectElement;
+  src?: string;
   box: () => HuntEnv['box'];
   travel: (box: HuntEnv['box']) => HuntEnv['travel'];
   canStart: () => boolean;
@@ -188,6 +189,8 @@ export function createDeskPetHunt(options: {
       renderer = createHuntRenderer(svg); hide();
     } catch { renderer = undefined; hide(); }
     if (wasActive) options.onRest();
+    // The pointer may already be at rest when the delayed SVG becomes ready.
+    else if (renderer && mouse && near(options.box())) tick();
   };
   const error = () => { stop('hard'); renderer = undefined; hide(); options.onRest(); };
   options.object.style.visibility = 'hidden';
@@ -210,7 +213,13 @@ export function createDeskPetHunt(options: {
       if (disposed || !Number.isFinite(x + y)) return;
       mouse = { x, y }; brain.pointer(x, y); emerge.pointer(x, y);
       const now = performance.now();
-      if (!active() && (!renderer || (!options.canStart() && !(options.bottom?.peek() && options.bottom.canStart())))) { clear(); last = now; return; }
+      if (!active()) {
+        const allowed = options.canStart() || (options.bottom?.peek() && options.bottom.canStart());
+        if (!renderer && allowed && options.src && options.object.getAttribute('data') !== options.src && near(options.box())) {
+          options.object.data = options.src;
+        }
+        if (!renderer || !allowed) { clear(); last = now; return; }
+      }
       if (!active() && now - lastPointerStep >= 16) { lastPointerStep = now; tick(); }
     },
     busy() { brain.busy(); emerge.busy(); if (active()) tick(); else clear(); },

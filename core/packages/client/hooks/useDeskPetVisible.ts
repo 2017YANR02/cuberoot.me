@@ -17,7 +17,8 @@ export function deskPetQuietPage(pathname: string): string | null {
     || path === '/sim/hand'
     || /^\/wca\/(results|records|comp)(\/|$)/.test(path)
     || /^\/scramble\/(solver|analyzer)(\/|$)/.test(path)
-    || /^\/tutorial\/(lbl|f2l)(\/|$)/.test(path)
+    || /^\/tutorial\/(lbl|f2l|3x3-cross)(\/|$)/.test(path)
+    || path === '/speed-training'
     || /^\/recognize\/[^/]+$/.test(path)
     || /^\/alg\/3bld\/lookup(\/|$)/.test(path)
     || /^\/(timer|alg-trainers|algTrainer)(\/|$)/.test(path)
