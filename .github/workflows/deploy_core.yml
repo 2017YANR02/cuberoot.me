@@ -57,6 +57,7 @@ jobs:
           sparse-checkout: |
             .node-version
             core
+            scripts/wca-data
             docs/product/assistant/benchmarks
             ops/nginx
             ops/systemd
@@ -81,6 +82,12 @@ jobs:
         run: |
           api="$(node scripts/resolve-workspace-path.mjs @cuberoot/server)"
           echo "api=$api" >> "$GITHUB_OUTPUT"
+
+      - name: Hydrate verified published statistics fixtures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/wca-data/snapshot-cli.ts hydrate-ci stats
 
       # 安装依赖
       - name: Install dependencies

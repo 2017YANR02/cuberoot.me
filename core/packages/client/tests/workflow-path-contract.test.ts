@@ -953,6 +953,14 @@ describe('deployment workflow path contracts', () => {
     expect(workflowTriggers(patterns, [packagePath('client', 'public', 'server-owned', 'manifest.json')])).toBe(true);
   });
 
+  it('hydrates published offline data before the API deployment test suite', () => {
+    const workflow = readWorkflow('deploy_core.yml');
+    expect(workflow).toMatch(/sparse-checkout: \|[\s\S]*?\n +scripts\/wca-data\n/);
+    const hydrate = 'Hydrate verified published statistics fixtures';
+    expect(readStepRun('deploy_core.yml', hydrate)).toBe('node scripts/wca-data/snapshot-cli.ts hydrate-ci stats');
+    expect(workflow.indexOf(hydrate)).toBeLessThan(workflow.indexOf('- name: Test server'));
+  });
+
   it('builds every workspace package consumed through Node exports in clean CI', () => {
     const renderBuild = 'pnpm --filter @cuberoot/puzzle-render-core build';
     const solverBuild = 'pnpm --filter @cuberoot/puzzle-solvers build';
