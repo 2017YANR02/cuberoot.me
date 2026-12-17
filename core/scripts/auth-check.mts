@@ -33,12 +33,13 @@ const targets = {
   wechat: '微信小程序与手机号授权模拟',
   douyin: '抖音小程序与平台授权模拟',
   chromium: 'Chromium', webkit: 'WebKit', firefox: 'Firefox',
+  safari: 'macOS Safari 共享登录表单',
+  'mac-app': 'macOS Tauri 测试窗口与系统钥匙串',
 };
-const ai = process.argv.includes('--ai');
-const args = process.argv.slice(2).filter(arg => arg !== '--ai');
-const options = ['quick', 'web', 'native', ...Object.keys(targets)];
+const args = process.argv.slice(2);
+const options = ['quick', 'web', 'native', 'mac', ...Object.keys(targets)];
 if (args.includes('--help') || args.length > 1 || (args.length && !options.includes(args[0]))) {
-  console.log('pnpm test:auth [' + options.join('|') + '] [--ai]\n默认运行所有自动化组，真机仅用 device 单独启动。quick 只跑 Vitest。集成测试依赖 initdb 和 pg_ctl。网页依赖本地 Next 3000 端口和 Playwright 浏览器。');
+  console.log('pnpm test:auth [' + options.join('|') + ']\n默认运行跨平台回归。mac 单独启动 Safari 和桌面测试窗口，device 单独启动局域网测试。quick 只跑 Vitest。集成测试依赖 initdb 和 pg_ctl。网页依赖本地 Next 3000 端口和 Playwright 浏览器。');
   process.exit(args.includes('--help') ? 0 : 2);
 }
 const mode = args[0];
@@ -53,8 +54,9 @@ mkdirSync(scratch, { recursive: true });
 const report = mkdtempSync(join(root, new Date().toISOString().replaceAll(':', '-') + '-'));
 const temp = mkdtempSync(join(scratch, 'auth-check-'));
 const unverified = [
-  ...(mode === 'device' ? ['设备型号和真实硬件身份需现场确认'] : ['实体设备上的浏览器和原生客户端']),
-  'iOS、iPadOS、Android、鸿蒙、Windows 和 macOS 的系统凭据库、自动填充和深链',
+  mode === 'device' ? '局域网设备型号需现场确认' : '手机、平板及其他电脑上的实际运行',
+  '已安装的发行版 App、系统密码保存提示与自动填充、深链',
+  'iOS、iPadOS、Android、鸿蒙和 Windows 的系统凭据库',
   '微信和抖音客户端内真实授权、外部 OAuth、真实邮件和短信送达',
   '生产环境性能和线上账号',
 ];
@@ -92,6 +94,21 @@ function unit(name: string, cwd: string, files: string[]) {
 
 function journey(target: string, name: string) {
   const start = Date.now();
+  if (target === 'mac-app' || target === 'safari') {
+    if (process.platform !== 'darwin' || process.env.CI) {
+      record({ name, passed: false, durationMs: 0, detail: '仅支持本地 macOS 图形会话' });
+      return;
+    }
+    if (target === 'mac-app') {
+      const build = spawnSync('cargo', ['build', '--locked', '--offline', '--example', 'auth-check'], {
+        cwd: 'apps/desktop/src-tauri', env, stdio: 'inherit', timeout: 600000,
+      });
+      if (build.status !== 0) {
+        record({ name, passed: false, durationMs: Date.now() - start, detail: '桌面测试窗口构建失败，请检查 Rust 和本地依赖' });
+        return;
+      }
+    }
+  }
   const run = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/auth-journey.mts', target], {
     stdio: ['ignore', 'pipe', target === 'device' ? 'inherit' : 'pipe'],
     env: { ...env, AUTH_DEVICE_IP: process.env.AUTH_DEVICE_IP, TSX_TSCONFIG_PATH: resolve('packages/client/tsconfig.json'), AUTH_REPORT: report }, encoding: 'utf8', timeout: 150000,
@@ -111,7 +128,7 @@ function journey(target: string, name: string) {
     : /ECONNREFUSED|502 !== 200/.test(run.stderr) ? '请检查本地 Next 服务'
     : steps.at(-1) ?? '请检查测试依赖和隔离数据库';
   const detail = passed ? (metrics.desktopReadyMs ? '桌面表单 ' + metrics.desktopReadyMs + ' ms，窄屏表单 ' + metrics.phoneReadyMs + ' ms'
-    : '注册、恢复会话、退出、再次登录') : reason + '，重跑 pnpm test:auth ' + target;
+    : metrics.passwordLogins ? '注册、恢复、退出、模拟填入密码后登录' : '注册、恢复会话、退出、再次登录') : reason + '，重跑 pnpm test:auth ' + target;
   record({ name, passed, durationMs: Date.now() - start, detail, steps, metrics, issues });
   if (!passed) {
     // Avoid printing Playwright call logs, which can include field values.
@@ -148,8 +165,8 @@ try {
   if (!mode || mode === 'quick') for (const [name, [cwd, files]] of Object.entries(suites)) unit(name, cwd, files);
   for (const [target, name] of Object.entries(targets)) {
     const web = ['chromium', 'webkit', 'firefox'].includes(target);
-    const group = target.startsWith('device') ? target : web ? 'web' : 'native';
-    if (mode ? mode !== target && mode !== group : target === 'device') continue;
+    const group = target === 'safari' || target === 'mac-app' ? 'mac' : target.startsWith('device') ? target : web ? 'web' : 'native';
+    if (mode ? mode !== target && mode !== group : group === 'mac' || target === 'device') continue;
     if (web) {
       status ??= await prepareWeb();
       if (status !== 200) {
@@ -163,13 +180,15 @@ try {
   next?.kill();
   rmSync(temp, { recursive: true, force: true });
 }
-const data = { mode: mode ?? 'all', passed: rows.every(r => r.passed), rows, unverified };
+if (!rows.some(r => r.name === targets['mac-app'] && r.passed)) unverified.push('macOS 钥匙串中的桌面会话读写');
+const data = { mode: mode ?? 'all', passed: rows.length > 0 && rows.every(r => r.passed), rows, unverified };
+if (!data.passed) process.exitCode = 1;
 writeFileSync(join(report, 'report.json'), JSON.stringify(data, null, 2) + '\n');
 const md = [
   '# 注册登录自动化测试', '', '本轮范围 ' + data.mode + '，' + rows.filter(r => r.passed).length + '/' + rows.length + ' 组通过。',
   '', '| 测试范围 | 结果 | 说明 |', '|---|---|---|',
   ...rows.map(r => '| ' + r.name + ' | ' + (r.passed ? '通过' : '失败') + ' | ' + r.detail.replaceAll('|', '\\|') + ' |'),
-  '', '网页耗时来自本地开发站，包含加载与切换表单的时间。小程序平台接口及 App 系统存储由测试替身提供。',
+  '', '网页耗时来自本地开发站。小程序使用模拟授权。仅 mac-app 组使用独立的系统钥匙串条目，其余组不读写系统凭据。',
   ...rows.filter(r => r.steps?.length).map(r => '\n**' + r.name + '** ' + r.steps!.join(' → ')
     + (r.issues?.length ? '。' + r.issues.join('，') : '')),
   '', '## 未验证', '', ...unverified.map(item => '- ' + item),
@@ -179,8 +198,3 @@ const md = [
 writeFileSync(join(report, 'report.md'), md.join('\n') + '\n');
 console.log(join(report, 'report.md'));
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'directory=' + report + '\n');
-if (ai) {
-  const { analyze } = await import('./auth-ai.mts');
-  await analyze(report);
-  console.log(join(report, 'analysis.md'));
-}

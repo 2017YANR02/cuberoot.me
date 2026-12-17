@@ -5,6 +5,8 @@ import { InstalledAuthClient } from '../../packages/app-ui/src/auth/installed-au
 import type { InstalledAppAuth } from '../../packages/app-ui/src/platform';
 import '../../packages/app-ui/src/auth/credential-forms.css';
 
+declare const __TEST_KEYCHAIN__: boolean;
+declare const __TEST_PASSWORD__: boolean;
 const secret = location.hash.slice(1);
 history.replaceState(null, '', '/');
 const original = window.fetch.bind(window);
@@ -15,20 +17,22 @@ const endpoint = (path: string, init: RequestInit = {}) => {
 };
 window.fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+  if (__TEST_KEYCHAIN__ && url.protocol === 'ipc:') return original(input, init);
   if (url.origin !== location.origin || !url.pathname.startsWith('/v1/auth/')) throw Error('offline only');
   return endpoint(url.pathname, init);
 };
 const info = document.querySelector('output')!;
 const container = document.querySelector('main')!;
 const values = new Map<string, string>();
+const storage = __TEST_KEYCHAIN__ ? (await import('../../apps/desktop/src/secure-storage')).desktopSecureStorage : {
+  async getItem(k: string) { return values.get(k) ?? null; },
+  async setItem(k: string, v: string) { values.set(k, v); },
+  async removeItem(k: string) { values.delete(k); },
+};
 const unsupported = async (): Promise<never> => { throw Error('unsupported'); };
 function client() {
   return new InstalledAuthClient({
-    storage: {
-      async getItem(k) { return values.get(k) ?? null; },
-      async setItem(k, v) { values.set(k, v); },
-      async removeItem(k) { values.delete(k); },
-    },
+    storage,
     now: Date.now, fetcher: window.fetch, getAppId: async () => 'me.cuberoot.app',
     digestSha256: unsupported, randomBytes: () => { throw Error('unexpected redirect'); },
     openBrowser: unsupported, closeBrowser: unsupported,
@@ -52,7 +56,8 @@ async function click(label: string) {
     .find(b => b.textContent?.trim() === label && !b.disabled));
   button.click();
 }
-async function signIn(first: boolean) {
+const email = 'device@example.com';
+async function signIn(first: boolean, password?: string) {
   info.textContent = first ? 'Register' : 'Sign in';
   const root = createRoot(container);
   const session = client();
@@ -69,10 +74,21 @@ async function signIn(first: boolean) {
   };
   root.render(<InstalledSignIn auth={auth} language="zh" onClose={() => { closed = true; }}
     openPolicy={() => {}} recovering={false} onRecoveryChange={() => {}} />);
-  await fill('input[type=email]', 'device@example.com');
-  await click('发送验证码');
-  await wait(() => container.querySelector('[autocomplete=one-time-code]'));
-  await fill('[autocomplete=one-time-code]', await (await endpoint('/delivery')).text());
+  if (!first && password) {
+    await click('用密码登录');
+    const user = await wait(() => container.querySelector<HTMLInputElement>('input[name=username][autocomplete=username]'));
+    const field = await wait(() => container.querySelector<HTMLInputElement>('input[name=password][autocomplete=current-password]'));
+    if (!field.form || field.form !== user.form || field.type !== 'password') throw Error('credential form');
+    // Simulate a password manager updating the native form without React change events.
+    user.value = email;
+    field.value = password;
+    field.form.requestSubmit();
+  } else {
+    await fill('input[type=email]', email);
+    await click('发送验证码');
+    await wait(() => container.querySelector('[autocomplete=one-time-code]'));
+    await fill('[autocomplete=one-time-code]', await (await endpoint('/delivery')).text());
+  }
   if (first) {
     const consent = await wait(() => container.querySelector<HTMLInputElement>('.auth-agreement input'));
     consent.click();
@@ -81,15 +97,26 @@ async function signIn(first: boolean) {
   await wait(() => closed);
   root.unmount();
   const next = client();
-  if (!uid || (await next.restore())?.user.uid !== uid) throw Error('restore');
+  const restored = await next.restore();
+  if (!uid || !restored || restored.user.uid !== uid) throw Error('restore');
+  if (first && password) {
+    const result = await endpoint('/v1/auth/password/set', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + restored.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+    if (!result.ok) throw Error('password setup');
+  }
   await next.logout();
-  if (await client().restore()) throw Error('logout');
+  if (await storage.getItem('session') !== null || await client().restore()) throw Error('logout');
   return uid;
 }
 async function run() {
   if (!secret) throw Error('expired');
-  const id = await signIn(true);
-  if (await signIn(false) !== id) throw Error('identity');
+  const password = __TEST_PASSWORD__ ? 'Test-' + crypto.randomUUID() : undefined;
+  const id = await signIn(true, password);
+  if (password) localStorage.removeItem('cuberoot_login_email');
+  if (await signIn(false, password) !== id) throw Error('identity');
+  if (password) localStorage.removeItem('cuberoot_login_email');
   const result = await endpoint('/complete', { method: 'POST', body: String(id) });
   if (!result.ok) throw Error('failed');
   info.textContent = 'PASS';

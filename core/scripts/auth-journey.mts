@@ -31,9 +31,9 @@ const localFetch = globalThis.fetch;
 const fixture = await startFixture();
 try {
   const target = process.argv[2];
-  if (target === 'device' || target === 'device-check') {
+  if (target === 'device' || target === 'device-check' || target === 'safari' || target === 'mac-app') {
     const { deviceRun } = await import('./auth-device/run.mts');
-    await deviceRun(fixture, target === 'device-check');
+    await deviceRun(fixture, target);
   } else if (target === 'installed' || target === 'wechat' || target === 'douyin') {
     const { nativeJourney } = await import('./auth-native.mts');
     await nativeJourney(target, fixture);

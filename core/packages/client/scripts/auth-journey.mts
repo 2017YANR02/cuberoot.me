@@ -81,7 +81,10 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch) {
       res.setHeader('set-cookie', response.headers.getSetCookie());
       res.end(Buffer.from(await response.arrayBuffer()));
     } catch (error) {
-      errors.push(error instanceof Error ? error.name : 'unknown');
+      // Distinguish a restarted dev server from form failures without logging request data.
+      const code = (error as { cause?: { code?: string } })?.cause?.code;
+      const kind = req.url?.startsWith('/_next/static/') ? '静态资源' : req.url?.startsWith('/api/') ? '会话接口' : '页面或认证接口';
+      errors.push(kind + ' ' + (code && /^[A-Z_]{2,32}$/.test(code) ? code : error instanceof Error ? error.name : 'unknown'));
       res.writeHead(502).end();
     }
   });
@@ -188,11 +191,23 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch) {
       await page.locator('.auth-pwform button[type=submit]').click();
       await page.locator('.account-id-row').first().waitFor();
       await logout();
-      step('密码登录原账号');
+      step(runner === webkit ? '模拟密码管理器填入后登录原账号' : '密码登录原账号');
       await button('Sign in with a password').click();
-      await page.locator('input[autocomplete=username]').fill(email);
-      await page.locator('input[autocomplete=current-password]').fill(password);
-      await page.locator('form.auth-flow button[type=submit]').click();
+      if (runner === webkit) {
+        // Native autofill can change the form without notifying React.
+        await page.locator('form.auth-flow input[autocomplete=current-password]').evaluate((input, credentials) => {
+          const field = input as HTMLInputElement;
+          const user = field.form?.querySelector<HTMLInputElement>('input[name=username][autocomplete=username]');
+          if (!user || !field.form || field.type !== 'password') throw Error('credential form');
+          user.value = credentials.email;
+          field.value = credentials.password;
+          field.form.requestSubmit();
+        }, { email, password });
+      } else {
+        await page.locator('input[autocomplete=username]').fill(email);
+        await page.locator('input[autocomplete=current-password]').fill(password);
+        await page.locator('form.auth-flow button[type=submit]').click();
+      }
       await page.locator('.account-id-row').first().waitFor();
       assert.equal(await uid(), id);
       await logout();
