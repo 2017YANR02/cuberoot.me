@@ -31,7 +31,18 @@
 <div class="team-development team-columns">
 <section aria-labelledby="team-heading">
 <h2 id="team-heading" data-en="Team development">团队开发</h2>
-<ol id="team-commits" class="team-ranking" aria-labelledby="team-heading"></ol></section>
+<div class="team-scroll"><table id="team-code" aria-labelledby="team-heading" aria-describedby="code-status">
+<thead><tr><th scope="col" data-en="Author / top areas">作者与主要板块</th>
+<th scope="col"><button data-metric="count" data-en="Commits">提交</button></th>
+<th scope="col"><button data-metric="lines" data-en="Lines">改动行数</button></th>
+<th scope="col"><button data-metric="added" data-en="Added">新增</button></th>
+<th scope="col"><button data-metric="modified" data-en="Edited">修改</button></th>
+<th scope="col"><button data-metric="removed" data-en="Deleted">删除</button></th>
+</tr></thead><tbody id="team-commits"></tbody><tfoot id="team-total"></tfoot></table></div>
+<p id="code-status" role="status"></p>
+<details class="code-method"><summary data-en="How lines are counted">统计口径</summary>
+<p data-en="Local branch, grouped by Git author. Line counts exclude merge commits, pure renames, data files, and known generated and third-party paths. Tests are included. The two busiest areas are inferred from paths and commit scopes.">按当前分支的 Git 署名汇总。行数跳过合并提交、纯改名、数据文件及已识别的生成和第三方目录，包含测试。根据路径和提交范围推断板块，列出改动行数最多的两项。</p>
+<p data-en="cloc strips comments and blank lines. Replacements in each Git diff block count once as edits. Repeat edits count each time. The Git preview includes comments and blanks and counts replacements as deletions and additions.">cloc 去掉注释和空行。每段差异中替换的行只计一次修改，多次提交会重复计入。Git 预览包含注释和空行，替换会分别计入新增和删除。</p></details></section>
 <section aria-labelledby="work-hours-heading"><h2 id="work-hours-heading" data-en="Work hours">工时</h2><p id="work-hours-status" role="status"></p>
 <ol id="work-hours" class="team-ranking" aria-labelledby="work-hours-heading"></ol><button class="workbench-action" id="work-hours-login" hidden data-en="View hours">查看工时</button>
 <a id="work-hours-link" href="https://cuberoot.me/zh/admin/team?section=communication" data-en="Open team work records">查看团队工作记录</a></section>

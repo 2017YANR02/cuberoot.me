@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import { access } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
+import { startCodeActivity } from './code-activity.mjs';
 import { core, gitStatus } from './context.mjs';
 
 const run = promisify(execFile);
@@ -100,7 +101,8 @@ export async function repositoryActivity(days) {
   commits.sort((a, b) => b.at - a.at);
   const authorCounts = Array.from(contributors, ([name, count]) => ({ name, count }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  return { status, daily, types, authorCounts, total: commits.length, authors: contributors.size, recent: commits.slice(0, 12),
+  const code = commits.length ? startCodeActivity(days, status.head, first, now, cliEnvironment()) : {state:'ready', rows:[]};
+  return { status, daily, types, authorCounts, code, total: commits.length, authors: contributors.size, recent: commits.slice(0, 12),
     // Each chart point can show the most recent five changes that day.
     highlights: Object.fromEntries(daily.map(day => [day.start, commits.filter(c => c.day === day.start).slice(0, 5)])),
     asOf: now.getTime() };
@@ -174,6 +176,7 @@ function cliEnvironment() {
     : 'PATH';
   const paths = (env[pathKey] || '').split(delimiter).filter(Boolean);
   if (process.platform === 'darwin') {
+    if (env.HOME) paths.push(join(env.HOME, '.local', 'bin'));
     if (env.HOMEBREW_PREFIX) paths.push(join(env.HOMEBREW_PREFIX, 'bin'));
     paths.push('/opt/homebrew/bin', '/usr/local/bin');
   } else if (process.platform === 'win32') {

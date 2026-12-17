@@ -44,7 +44,10 @@ export async function restartManaged(workspace: string, { keepActive = false } =
     try {
       const response = await fetch(`http://127.0.0.1:${record.port}/stop`, { method: 'POST', headers: { Authorization: `Bearer ${record.token}` }, signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw Error('Session did not acknowledge restart');
-    } catch { throw Error(`Cannot verify the existing development session (${record.pid}). Stop its original terminal, then run cuberoot again.`); }
+    } catch {
+      // A terminal interrupt can finish between reading the record and POST.
+      if (alive(record.pid)) throw Error(`Cannot verify the existing development session (${record.pid}). Stop its original terminal, then run cuberoot again.`);
+    }
     for (let i = 0; i < 100 && alive(record.pid); i++) await pause(100);
     if (alive(record.pid)) throw Error('Previous development session has not exited. Cache was not cleared.');
   }
@@ -87,7 +90,7 @@ function sameProcess(a: Process, b: Process) {
   return a.pid === b.pid && a.uid === b.uid && a.started === b.started && a.command === b.command;
 }
 
-async function stopTree(root: Process, rows: Process[]) {
+async function stopTree(root: Process, rows: Process[], quick = false) {
   const selected = new Set([root.pid]);
   for (let changed = true; changed;) { changed = false; for (const row of rows) if (selected.has(row.parent) && !selected.has(row.pid)) { selected.add(row.pid); changed = true; } }
   if (selected.has(process.pid)) throw Error('Refusing to stop the current launcher.');
@@ -101,9 +104,10 @@ async function stopTree(root: Process, rows: Process[]) {
     }
   };
   signal('SIGTERM');
-  for (let i = 0; i < 30 && owned.some(p => alive(p.pid)); i++) await pause(100);
-  if (owned.some(p => alive(p.pid))) signal('SIGKILL');
-  await pause(200);
+  for (let i = 0; i < (quick ? 20 : 30) && owned.some(p => alive(p.pid)); i++) await pause(quick ? 25 : 100);
+  const force = owned.some(p => alive(p.pid));
+  if (force) signal('SIGKILL');
+  if (!quick || force) await pause(quick ? 25 : 200);
 }
 export async function stopLegacyRunner(pid: number, scripts: string[], id: string) {
   const rows = processes(), row = rows.find(p => p.pid === pid);
@@ -179,7 +183,7 @@ async function stopPortOwner(owner: Process) {
 const clientWatch = /^(?:(?:\S*\/)?node\s+)?(?:\S*\/)?turbo watch dev:serve\s+.*--filter(?:=|\s+)@cuberoot\/client(?:\s|$)/;
 const defaultNextWatch = /^(?:\S*\/)?node\s+(?:\S*\/)?next-dev\.mts$/;
 
-async function stopPreviousDev(workspace: string, client: string, reclaimPort: boolean) {
+async function stopPreviousDev(workspace: string, client: string, reclaimPort: boolean, listenerOnly = false) {
   const pids = listeningPids();
   if (process.platform === 'win32' && !pids.length) return;
   const rows = processes();
@@ -212,7 +216,9 @@ async function stopPreviousDev(workspace: string, client: string, reclaimPort: b
     if (isNext && !listenerDir && !alive(pid)) continue;
     // Next can inherit the listening socket before it sets its process title.
     // A verified watcher in its ancestry also identifies this checkout's child.
-    const root = listener && findRoot(listener);
+    const root = listener && (findRoot(listener) ??
+      (listenerOnly && listener.parent === 1 && listenerDir === client &&
+       /^next-server \(v[\w.-]+\)\s*$/.test(listener.command) ? listener : undefined));
     const verifiedParent = root && root.pid !== pid && directory(pid) === client && (
       checkoutWatch(root) || /^(?:\S*\/)?node\s+\S*\/next\s+dev(?:\s|$)/.test(root.command)
     );
@@ -225,14 +231,30 @@ async function stopPreviousDev(workspace: string, client: string, reclaimPort: b
     }
     roots.set(root.pid, root);
   }
-  // A watcher can be rebuilding while its Next child isn't listening yet.
-  for (const row of rows) {
-    if (!checkoutWatch(row)) continue;
-    const root = findRoot(row) ?? row;
-    roots.set(root.pid, root);
+  if (!listenerOnly) {
+    // A watcher can be rebuilding while its Next child isn't listening yet.
+    for (const row of rows) {
+      if (!checkoutWatch(row)) continue;
+      const root = findRoot(row) ?? row;
+      roots.set(root.pid, root);
+    }
+  } else if (managedSessionPid(workspace)) {
+    throw Error('A new development session started during shutdown.');
   }
-  for (const root of roots.values()) await stopTree(root, rows);
+  for (const root of roots.values()) await stopTree(root, rows, listenerOnly);
   for (const owner of foreignOwners) await stopPortOwner(owner);
+}
+
+// The managed runner can exit before its detached Turbo / Next descendants.
+// Only follow this checkout's verified listener. Do not reclaim other ports,
+// stop unrelated watchers, or remove the development cache on a stop request.
+export async function stopLocalSite(workspace: string, client: string) {
+  await restartManaged(workspace);
+  if (process.platform !== 'win32' && await webPortOccupied()) {
+    const conflict = await stopPreviousDev(realpathSync(workspace), realpathSync(client), false, true);
+    if (conflict && await webPortOccupied()) throw conflict;
+  }
+  if (await webPortOccupied()) throw Error('Port 3000 is still in use. Check the local server log.');
 }
 
 export async function clearPreviousDev(workspace: string, client: string, { reclaimPort = false } = {}) {

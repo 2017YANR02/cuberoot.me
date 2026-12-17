@@ -101,11 +101,12 @@ function updateButtons() {
 }
 
 let lastHistoryRevision;
+const siteCanStop = state => state === 'online' || state === 'unavailable' || state === 'starting';
 function renderDashboardStatus(server, launchState, launchName) {
-  const action = server === 'online' ? t('停止本地服务', 'Stop local server') : t('启动本地服务', 'Start local server');
+  const action = siteCanStop(server) ? t('停止本地服务', 'Stop local server') : t('启动本地服务', 'Start local server');
   siteLabel.textContent = labels[server];
   site.dataset.state = server;
-  site.disabled = siteBusy || server === 'starting' || server === 'stopping';
+  site.disabled = siteBusy || server === 'stopping';
   site.setAttribute('aria-label', site.disabled ? labels[server] : labels[server] + ', ' + action);
   siteAddress.disabled = siteBusy || server !== 'online';
   siteAddress.setAttribute('aria-label', siteAddress.disabled ? siteAddress.textContent : t('打开网站', 'Open website') + ' ' + siteAddress.textContent);
@@ -317,7 +318,12 @@ async function controlSite(path) {
   finally { siteBusy = false; await readStatus(); }
 }
 siteAddress.onclick = () => controlSite('/site/open');
-site.onclick = () => controlSite(site.dataset.state === 'online' ? '/site/stop' : '/site/open');
+site.onclick = () => {
+  const terminal = document.documentElement.hasAttribute('data-server-terminal') && window.webkit?.messageHandlers.workbenchPage;
+  if (siteCanStop(site.dataset.state)) return controlSite('/site/stop');
+  if (terminal && !statusUnavailable) return terminal.postMessage('localServer');
+  return controlSite('/site/open');
+};
 async function poll() {
   try { await readStatus(); }
   finally { setTimeout(poll, pending.size ? 650 : 2500); }
@@ -327,8 +333,8 @@ const statsLabels = {
   idle: t('就绪', 'Ready'), running: t('运行中', 'Running'), complete: t('已完成', 'Completed'),
   failed: t('上次运行失败', 'Last run failed'), ended: t('上次运行已结束', 'Last run ended'),
 };
-const statsTerminal = document.documentElement.hasAttribute('data-stats-terminal') && window.webkit?.messageHandlers.workbenchPage;
-if (statsTerminal) byId('stats-start').textContent = t('打开统计终端', 'Open statistics terminal');
+// WKWebView can inject the terminal flags after this module has evaluated.
+const statsTerminal = () => document.documentElement.hasAttribute('data-stats-terminal') && window.webkit?.messageHandlers.workbenchPage;
 let readingStats = false, statsAction = false, statsAvailable = true;
 async function readStats() {
   if (readingStats || statsAction || !statsAvailable) return;
@@ -339,7 +345,9 @@ async function readStats() {
     statsAvailable = data.available;
     byId('scramble-stats').hidden = !data.available;
     if (!data.available) return;
-    byId('stats-start').disabled = !statsTerminal && data.state === 'running';
+    const terminal = statsTerminal();
+    if (terminal) byId('stats-start').textContent = t('打开统计终端', 'Open statistics terminal');
+    byId('stats-start').disabled = !terminal && data.state === 'running';
     byId('stats-log').disabled = !data.log;
     byId('stats-state').textContent = [statsLabels[data.state], data.progress].filter(Boolean).join('  ');
     byId('stats-details').hidden = !data.lines;
@@ -359,7 +367,8 @@ statsToggle.onclick = () => {
 };
 for (const action of ['start', 'log']) byId('stats-' + action).onclick = async () => {
   if (statsAction) return;
-  if (action === 'start' && statsTerminal) return statsTerminal.postMessage('scrambleStats');
+  const terminal = statsTerminal();
+  if (action === 'start' && terminal) return terminal.postMessage('scrambleStats');
   statsAction = true;
   byId('stats-start').disabled = true;
   try { await request('/scramble-stats/' + action, 'POST'); }

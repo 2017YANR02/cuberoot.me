@@ -16,7 +16,7 @@ func launcherEnvironment() -> [String: String] {
 }
 
 // The installer owns the list of build inputs and reports "updated" only after a signed swap.
-func refreshLauncher() throws {
+private func refreshLauncher() throws -> URL? {
     let environment = launcherEnvironment()
     guard let checkout = environment["CUBEROOT_REPO"],
           let executable = Bundle.main.executableURL else {
@@ -37,23 +37,20 @@ func refreshLauncher() throws {
     guard process.terminationStatus == 0 else {
         throw CommandError(message: lines.suffix(6).joined(separator: "\n"))
     }
-    if lines.last == "updated" {
-        // Keep this Finder launch (and its PID), but run the replacement executable.
-        execv(executable.path, CommandLine.unsafeArgv)
-        throw CommandError(message: String(cString: strerror(errno)))
-    }
+    return lines.last == "updated" ? executable : nil
 }
 
 private let prefersChinese = (Locale.preferredLanguages.first ?? "en").hasPrefix("zh")
 func localized(_ zh: String, _ en: String) -> String { prefersChinese ? zh : en }
 
 private enum WorkbenchPage: String, CaseIterable, Identifiable {
-    case dashboard, workspace, communication, overview, desktopDevices, videoTools, scrambleStats, ci, links
+    case dashboard, workspace, localServer, communication, overview, desktopDevices, videoTools, scrambleStats, ci, links
     var id: Self { self }
     var name: String {
         switch self {
         case .dashboard: localized("仪表盘", "Dashboard")
         case .workspace: localized("控制台", "Console")
+        case .localServer: localized("本地服务器", "Local Server")
         case .communication: localized("协作", "Collaboration")
         case .scrambleStats: localized("打乱统计", "Scramble Statistics")
         case .videoTools: localized("视频工具", "Video Tools")
@@ -67,6 +64,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
         switch self {
         case .dashboard: "rectangle.3.group"
         case .workspace: "square.grid.2x2"
+        case .localServer: "server.rack"
         case .communication: "text.bubble"
         case .scrambleStats: "chart.bar.xaxis"
         case .videoTools: "film"
@@ -308,6 +306,7 @@ private struct WorkbenchSidebar: View {
                     .foregroundStyle(Color(nsColor: .secondaryLabelColor))
                     .accessibilityAddTraits(.isHeader)
                     .padding(.bottom, 5)
+                TeamAccessButton(project: "cuberoot")
                 resource("管理后台", "Admin Dashboard", "/zh/admin")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -341,8 +340,9 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
     private var appearanceRequest = 0
     private var appearanceOverlay: NSImageView?
     private var nativePanel: NSView?
-    private let videoUpload = VideoUpload()
-    private let statsTerminal = WorkbenchTerminal()
+    private let videoUpload = VideoUpload(environment: launcherEnvironment())
+    private let statsTerminal = WorkbenchTerminal(environment: launcherEnvironment())
+    private let serverTerminal = LocalServerSession(environment: launcherEnvironment())
     private var workbenchView: WKWebView?
     private static let employeeWorkspacePath = (prefersChinese ? "/zh" : "") + "/admin/team?section=hub"
     private static let workspaceProductionKey = "CubeRootEmployeeWorkspaceUsesProduction"
@@ -437,16 +437,72 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
     private var responderObservation: NSKeyValueObservation?
     private let selection = SidebarSelection()
 
+    private var launchPanel: NSWindow?
+    private var starting = true
+
+    private func showLaunchProgress() {
+        guard starting, window == nil, launchPanel == nil else { return }
+        let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 94),
+                             styleMask: [.titled], backing: .buffered, defer: false)
+        panel.title = "CubeRoot Dev"
+        let spinner = NSProgressIndicator()
+        spinner.style = .spinning
+        spinner.startAnimation(nil)
+        let label = NSTextField(labelWithString: localized("正在检查更新并启动工作台…", "Checking for updates and starting…"))
+        let stack = NSStackView(views: [spinner, label])
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        if let content = panel.contentView {
+            content.addSubview(stack)
+            NSLayoutConstraint.activate([stack.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+                                         stack.centerYAnchor.constraint(equalTo: content.centerYAnchor)])
+        }
+        panel.center()
+        launchPanel = panel
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    private func endLaunchProgress() {
+        starting = false
+        launchPanel?.orderOut(nil)
+        launchPanel = nil
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let saved = UserDefaults.standard.string(forKey: WorkbenchAppearance.preferenceKey) {
             WorkbenchAppearance(rawValue: saved)?.apply()
         }
+        // Finder must receive its launch acknowledgement before an installer lock or swiftc can block.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.showLaunchProgress() }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { try refreshLauncher() }
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let executable?):
+                    // Only replace this process after the installer verified and swapped the signed bundle.
+                    execv(executable.path, CommandLine.unsafeArgv)
+                    self.endLaunchProgress()
+                    NSAlert(error: CommandError(message: String(cString: strerror(errno)))).runModal()
+                    NSApp.terminate(nil)
+                    return
+                case .failure(let error):
+                    // A build failure (including concurrent source edits) leaves the installed app usable.
+                    NSLog("CubeRoot Dev update deferred: %@", error.localizedDescription)
+                case .success(nil): break
+                }
+                self.startWorkbench()
+            }
+        }
+    }
+
+    private func startWorkbench() {
         do {
             let environment = launcherEnvironment()
             guard let checkout = environment["CUBEROOT_REPO"] else {
                 throw CommandError(message: "请重新安装 CubeRoot Dev，以关联项目目录。")
             }
             workbenchCheckout = checkout
+            WorkspaceRouter.shared.start()
             let script = URL(fileURLWithPath: checkout).appendingPathComponent("core/scripts/dev-workbench/serve.mjs")
             let endpoint = Pipe()
             host.executableURL = URL(fileURLWithPath: "/usr/bin/env")
@@ -465,66 +521,90 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             host.standardError = log
             try host.run()
             try? log.close()
-            let address = String(decoding: endpoint.fileHandleForReading.availableData, as: UTF8.self)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let url = URL(string: address), url.scheme == "http", url.host == "localhost", url.port != nil else {
-                throw CommandError(message: "工作台未能启动。请查看 " + logURL.path)
+            // Node can be slow or fail before reporting its port. Never wait for its pipe on the UI thread.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
+                guard self.starting else { return }
+                if self.host.isRunning { self.host.terminate() }
+                self.failLaunch(CommandError(message: localized("工作台启动超时，请查看 ", "Startup timed out. See ") + logURL.path))
             }
-            origin = url
-            let configuration = WKWebViewConfiguration()
-            let bridge = configuration.userContentController
-            bridge.addUserScript(WorkbenchScrollIndicator.webScript)
-            bridge.add(self, name: "workbenchPage")
-            bridge.add(self, name: "workbenchHoursRequest")
-            bridge.add(self, name: "workbenchDashboardCache")
-            bridge.addUserScript(WKUserScript(source: """
-              document.documentElement.dataset.nativeSidebar = '';
-              document.documentElement.dataset.statsTerminal = '';
-              """, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-            let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 920, height: 780), configuration: configuration)
-            workbenchView = view
-            view.navigationDelegate = self
-            let split = NSSplitViewController()
-            let sidebarController = NSHostingController(rootView:
-                WorkbenchSidebar(selection: selection) { [weak self] page in
-                    self?.open(page)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let address = String(decoding: endpoint.fileHandleForReading.availableData, as: UTF8.self)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                DispatchQueue.main.async {
+                    guard self.starting else { return }
+                    guard let url = URL(string: address), url.scheme == "http", url.host == "localhost", url.port != nil else {
+                        self.failLaunch(CommandError(message: localized("工作台未能启动。请查看 ", "Startup failed. See ") + logURL.path))
+                        return
+                    }
+                    self.endLaunchProgress()
+                    self.presentWorkbench(at: url)
                 }
-            )
-            sidebarView = sidebarController.view
-            let sidebar = NSSplitViewItem(sidebarWithViewController: sidebarController)
-            sidebar.minimumThickness = 160
-            sidebar.maximumThickness = 260
-            let content = NSViewController()
-            let detail = NSView(frame: view.frame)
-            view.autoresizingMask = [.width, .height]
-            detail.addSubview(view)
-            content.view = detail
-            split.addSplitViewItem(sidebar)
-            split.addSplitViewItem(NSSplitViewItem(viewController: content))
-            let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 780),
-                                 styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-            panel.title = communicationPreviewURL == nil ? "CubeRoot Dev" :
-                localized("CubeRoot Dev · 本机演示", "CubeRoot Dev · Local Demo")
-            let toolbar = NSToolbar(identifier: "CubeRootDevToolbar")
-            toolbar.delegate = self
-            panel.toolbarStyle = .unifiedCompact
-            panel.toolbar = toolbar
-            panel.minSize = NSSize(width: 540, height: 420)
-            panel.contentViewController = split
-            panel.setContentSize(NSSize(width: 1120, height: 780))
-            panel.center()
-            panel.setFrameAutosaveName("CubeRootDevSplitWorkspace")
-            panel.isReleasedWhenClosed = false
-            panel.delegate = self
-            responderObservation = panel.observe(\.firstResponder, options: [.initial, .new]) { [weak self] _, _ in
-                DispatchQueue.main.async { self?.updateSidebarEmphasis() }
             }
-            window = panel
-            loadWorkbench(view, at: url, in: panel)
         } catch {
-            NSAlert(error: error).runModal()
-            NSApp.terminate(nil)
+            failLaunch(error)
         }
+    }
+
+    private func failLaunch(_ error: Error) {
+        endLaunchProgress()
+        NSAlert(error: error).runModal()
+        NSApp.terminate(nil)
+    }
+
+    private func presentWorkbench(at url: URL) {
+        origin = url
+        let configuration = WKWebViewConfiguration()
+        DevLiveUpdate.trackEdits(configuration)
+        let bridge = configuration.userContentController
+        bridge.addUserScript(WorkbenchScrollIndicator.webScript)
+        bridge.add(self, name: "workbenchPage")
+        bridge.add(self, name: "workbenchHoursRequest")
+        bridge.add(self, name: "workbenchDashboardCache")
+        bridge.addUserScript(WKUserScript(source: """
+          document.documentElement.dataset.nativeSidebar = '';
+          document.documentElement.dataset.statsTerminal = '';
+          document.documentElement.dataset.serverTerminal = '';
+          """, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 920, height: 780), configuration: configuration)
+        workbenchView = view
+        view.navigationDelegate = self
+        let split = NSSplitViewController()
+        let sidebarController = NSHostingController(rootView:
+            WorkbenchSidebar(selection: selection) { [weak self] page in
+                self?.open(page)
+            }
+        )
+        sidebarView = sidebarController.view
+        let sidebar = NSSplitViewItem(sidebarWithViewController: sidebarController)
+        sidebar.minimumThickness = 160
+        sidebar.maximumThickness = 260
+        let content = NSViewController()
+        let detail = NSView(frame: view.frame)
+        view.autoresizingMask = [.width, .height]
+        detail.addSubview(view)
+        content.view = detail
+        split.addSplitViewItem(sidebar)
+        split.addSplitViewItem(NSSplitViewItem(viewController: content))
+        let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 780),
+                             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        panel.title = communicationPreviewURL == nil ? "CubeRoot Dev" :
+            localized("CubeRoot Dev · 本机演示", "CubeRoot Dev · Local Demo")
+        let toolbar = NSToolbar(identifier: "CubeRootDevToolbar")
+        toolbar.delegate = self
+        panel.toolbarStyle = .unifiedCompact
+        panel.toolbar = toolbar
+        panel.minSize = NSSize(width: 540, height: 420)
+        panel.contentViewController = split
+        panel.setContentSize(NSSize(width: 1120, height: 780))
+        panel.center()
+        panel.setFrameAutosaveName("CubeRootDevSplitWorkspace")
+        panel.isReleasedWhenClosed = false
+        panel.delegate = self
+        responderObservation = panel.observe(\.firstResponder, options: [.initial, .new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.updateSidebarEmphasis() }
+        }
+        window = panel
+        loadWorkbench(view, at: url, in: panel)
     }
 
     private func loadWorkbench(_ view: WKWebView, at url: URL, in panel: NSWindow) {
@@ -545,6 +625,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             view.load(URLRequest(url: url))
             panel.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
+            let restored = DevLiveUpdate.takePage().flatMap(WorkbenchPage.init(rawValue:))
             if communicationPreviewURL != nil {
                 selection.page = .communication
                 open(.communication)
@@ -554,8 +635,32 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             } else if CommandLine.arguments.contains("--employee-workspace") {
                 selection.page = .workspace
                 open(.workspace)
+            } else if let restored, restored != .dashboard {
+                selection.page = restored
+                open(restored)
             } else if let container = view.superview {
                 prepareCommunication(in: container)
+            }
+            if communicationPreviewURL == nil, let root = launcherEnvironment()["CUBEROOT_REPO"] {
+                let files = ["index.html", "workbench.css", "dashboard.css", "workbench.js", "dashboard.js",
+                             "links.js", "charts.js", "insights.js"].map { "core/scripts/dev-workbench/" + $0 }
+                DevLiveUpdate.watch(window: panel, checkout: root, installer: "core/scripts/安装 CubeRoot Dev.command",
+                    environment: launcherEnvironment(), webFiles: files + ["core/packages/shared/src/timer/classic-appearance.css"],
+                    refreshWeb: { [weak self] in
+                        guard let self, self.selection.page == .dashboard, let web = self.workbenchView else { return false }
+                        return web.reloadFromOrigin() != nil
+                    }, views: { [weak self] in
+                        guard let self else { return [] }
+                        return [self.workbenchView, self.employeeWorkspaceView, self.communicationView,
+                                self.cachedCommunication?.view, self.hoursView]
+                    }) { [weak self] in
+                        guard let self, [.dashboard, .localServer, .workspace].contains(self.selection.page),
+                              !self.serverTerminal.running, !self.serverTerminal.busy, !self.statsTerminal.running,
+                              !self.videoUpload.running, self.staffLogin == nil, !self.gitSyncInFlight,
+                              self.employeeWorkspace.idleForUpdate, !MiniWindowsCast.shared.running,
+                              WorkspaceRouter.shared.graph.sessions.isEmpty else { return nil }
+                        return self.selection.page?.rawValue
+                    }
             }
         }
         guard let snapshot = UserDefaults.standard.dictionary(forKey: Self.hoursCacheKey),
@@ -1149,7 +1254,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         }
     }
 
-    private func open(_ page: WorkbenchPage) {
+    private func open(_ page: WorkbenchPage, startServer: Bool = false) {
         guard let workbenchView, let container = workbenchView.superview else { return }
         communicationRevealID += 1
         workspaceRevealID += 1
@@ -1169,9 +1274,11 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                 if communicationReady { communicationView.isHidden = true }
             }
             clearCommunicationStatus()
-            if page == .desktopDevices || page == .videoTools || page == .scrambleStats {
+            if page == .desktopDevices || page == .videoTools || page == .scrambleStats || page == .localServer {
                 let panel: NSView
-                if page == .scrambleStats, let origin {
+                if page == .localServer, let origin {
+                    panel = NSHostingView(rootView: LocalServerPanel(session: serverTerminal, config: localServerConfiguration(origin), startOnOpen: startServer))
+                } else if page == .scrambleStats, let origin {
                     panel = NSHostingView(rootView: ScrambleStatsPanel(session: statsTerminal, origin: origin))
                 } else if page == .videoTools {
                     panel = NSHostingView(rootView: VideoFPSPanel(upload: videoUpload))
@@ -1220,6 +1327,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         guard communicationView == nil else { return }
         // The authenticated website surface receives no local developer-tool bridge.
         let configuration = WKWebViewConfiguration()
+        DevLiveUpdate.trackEdits(configuration)
         configuration.userContentController.add(self, name: "workbenchStaffSession")
         configuration.userContentController.addUserScript(WorkbenchScrollIndicator.webScript)
         configuration.userContentController.addUserScript(disableSiteChrome)
@@ -1491,6 +1599,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                    let page = WorkbenchPage(rawValue: raw), page != .desktopDevices, page != .videoTools {
                     selection.page = page
                     if page == .scrambleStats { open(page) }
+                    if page == .localServer { open(page, startServer: true) }
                 }
             } else if message.name == "workbenchHoursRequest",
                       let body = message.body as? [String: Any], let days = body["days"] as? Int,
@@ -1584,6 +1693,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         hoursRequest = request
         hoursDays = days
         let configuration = WKWebViewConfiguration()
+        DevLiveUpdate.trackEdits(configuration)
         configuration.userContentController.add(self, name: "workbenchHours")
         configuration.userContentController.addUserScript(WorkbenchScrollIndicator.webScript)
         configuration.userContentController.addUserScript(disableSiteChrome)
@@ -1718,16 +1828,16 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard statsTerminal.running else { return .terminateNow }
-        let alert = NSAlert()
-        alert.messageText = localized("退出会中断打乱统计", "Quitting will interrupt scramble statistics")
-        alert.addButton(withTitle: localized("继续运行", "Keep Running"))
-        alert.addButton(withTitle: localized("停止并退出", "Stop and Quit"))
-        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+        confirmWorkbenchTermination([
+            serverTerminal.running ? WorkbenchPage.localServer.name : nil,
+            statsTerminal.running ? WorkbenchPage.scrambleStats.name : nil
+        ].compactMap { $0 })
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        WorkspaceRouter.shared.stop()
         statsTerminal.stop()
+        serverTerminal.stop()
         videoUpload.stop()
         communicationView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")
         cachedCommunication?.view.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")
@@ -1740,14 +1850,25 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
     }
 }
 
+// Register from the main executable without restarting a running workstation.
+if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "--enable-finder" {
+    do { try FinderTransferService.enable() }
+    catch { fputs(error.localizedDescription+"\n", stderr); exit(1) }
+    let status = FinderTransferService.service.status
+    print("Finder transfer service status: \(status.rawValue)")
+    exit(status == .enabled ? 0 : 2)
+}
+
+if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "--route-bridge" { exit(RouteSocket.bridge()) }
+
 do {
-    try refreshLauncher()
     let app = NSApplication.shared
     app.setActivationPolicy(.regular)
     let menu = NSMenu()
     let parent = NSMenuItem()
     menu.addItem(parent)
     let applicationMenu = NSMenu()
+    MainActor.assumeIsolated { DevRestart.shared.add(to: applicationMenu) }
     applicationMenu.addItem(withTitle: localized("退出 CubeRoot Dev", "Quit CubeRoot Dev"),
                             action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     parent.submenu = applicationMenu
@@ -1765,7 +1886,4 @@ do {
     let workbench = Workbench()
     app.delegate = workbench
     withExtendedLifetime(workbench) { app.run() }
-} catch {
-    NSApplication.shared.activate(ignoringOtherApps: true)
-    NSAlert(error: error).runModal()
 }

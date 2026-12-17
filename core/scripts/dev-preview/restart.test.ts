@@ -69,7 +69,9 @@ test('an unrelated port owner is neither killed nor allowed to lose its cache', 
   } finally {rmSync(root,{recursive:true,force:true});}
 });
 
-for (const scenario of ['watcher', 'late', 'replaced', 'foreign']) test(
+for (const scenario of ['watcher', 'late', 'replaced', 'foreign', 'orphan', 'reparented']) test(
+  scenario === 'reparented' ? 'workbench stops the checkout Next listener even after its launcher has exited' :
+  scenario === 'orphan' ? 'workbench stop removes the orphaned listener tree but preserves cache and other watchers' :
   scenario === 'foreign' ? 'reclaims the foreign port owner while preserving its child and the device proxy' :
   scenario === 'replaced' ? 'rescans a replaced listener and recognizes a Next child before its title changes' :
   scenario === 'late' ? 'rechecks ownership when Next starts listening after the first scan' : 'stops only this checkout’s watcher before Next listens',
@@ -87,10 +89,16 @@ for (const scenario of ['watcher', 'late', 'replaced', 'foreign']) test(
         const root = fs.realpathSync(${JSON.stringify(root)}), client = fs.realpathSync(${JSON.stringify(client)});
         const uid = process.getuid();
         const foreign = ${scenario === 'foreign'};
+        const orphan = ${scenario === 'orphan' || scenario === 'reparented'};
+        const reparented = ${scenario === 'reparented'};
         const late = ${['late', 'replaced'].includes(scenario)}, replaced = ${scenario === 'replaced'}, stopped = [];
         const watch = '/bin/turbo watch dev:serve --filter=@cuberoot/client';
         const rows = new Map([[54321, [1, watch, root]], [54322, [1, watch, '/other/checkout']]]);
         rows.set(54326, [1, 'node mobile-ios-live.mjs --paired-proxy', root]);
+        if (orphan) {
+          rows.set(54323, [reparented ? 1 : 54321, 'next-server (v16.4.6)', client]);
+          rows.set(54329, [1, watch, root]);
+        }
         if (foreign) {
           rows.set(54327, [1, 'python server.py', '/another/project']);
           rows.set(54328, [54327, 'python worker.py', '/another/project']);
@@ -112,7 +120,7 @@ for (const scenario of ['watcher', 'late', 'replaced', 'foreign']) test(
           const device = 'p54326\\nn[fd30:a35d:3de5::2]:3000';
           if (rows.has(54327)) return device + '\\np54327\\ntIPv4\\nn*:3000';
           if (replaced && scans === 1) return device + '\\np54325\\nn127.0.0.1:3000';
-          if (scans > 1 && rows.has(54323)) return device + '\\np' + (replaced ? '54324' : '54323') + '\\nn127.0.0.1:3000';
+          if ((orphan || scans > 1) && rows.has(54323)) return device + '\\np' + (replaced ? '54324' : '54323') + '\\nn127.0.0.1:3000';
           return device;
         };
         net.createConnection = () => {
@@ -125,13 +133,16 @@ for (const scenario of ['watcher', 'late', 'replaced', 'foreign']) test(
           assert.equal(signal, 'SIGTERM'); stopped.push(pid); rows.delete(pid);
         };
         syncBuiltinESMExports();
-        const { clearPreviousDev } = await import(${JSON.stringify(moduleUrl)});
-        await clearPreviousDev(root, client, { reclaimPort: foreign });
+        const { clearPreviousDev, stopLocalSite } = await import(${JSON.stringify(moduleUrl)});
+        if (orphan) {
+          await stopLocalSite(root, client);
+          assert.equal(rows.has(54329), true);
+        } else await clearPreviousDev(root, client, { reclaimPort: foreign });
         if (foreign) assert.equal(rows.has(54328), true);
-        assert.deepEqual(stopped, foreign ? [54321, 54327] : replaced ? [54323, 54324, 54321] : late ? [54323, 54321] : [54321]);
+        assert.deepEqual(stopped, reparented ? [54323] : orphan ? [54321, 54323] : foreign ? [54321, 54327] : replaced ? [54323, 54324, 54321] : late ? [54323, 54321] : [54321]);
         assert.equal(rows.has(54322), true);
         assert.equal(rows.has(54326), true);
-        assert.equal(fs.existsSync(client + '/.next'), false);
+        assert.equal(fs.existsSync(client + '/.next'), orphan);
       `;
       const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
         encoding: 'utf8', env: { ...process.env, LC_ALL: 'zh_CN.UTF-8' }, timeout: 5000,

@@ -4,11 +4,13 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { restartManaged } from '../dev-preview/restart.ts';
+import { stopLocalSite } from '../dev-preview/restart.ts';
+import { resolveWorkspacePath } from '../resolve-workspace-path.mjs';
 import { devicePreviewHandler } from '../device-preview-server.mjs';
 import { latestLaunch, launchActivity, deviceLaunchStates } from './launch-record.mjs';
 
 import { core, failureReport, gitStatus, localSite, probeSite, serverMemoryBytes, workspaceSnapshot } from './context.mjs';
+import { codeActivity } from './code-activity.mjs';
 import { repositoryActivity, repositorySyncSnapshot, ciRuns, installGitHubCLI, gitIdentity, switchGitIdentity } from './repository.mjs';
 import { ensureDeskPetServer } from '../ensure-deskpet-server.mjs';
 import { handleLinks } from './links-store.mjs';
@@ -87,6 +89,10 @@ const server = createServer(async (req, res) => {
       }
       return;
     }
+    const lines = /^\/code-activity\?days=(7|30|90)$/.exec(req.url);
+    if (req.method === 'GET' && lines) {
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(codeActivity(Number(lines[1])))); return;
+    }
     const range = /^\/repository\?days=(7|30|90)$/.exec(req.url);
     if (req.method === 'POST' && req.url === '/ci/install') {
       const result = await installGitHubCLI();
@@ -122,9 +128,9 @@ const server = createServer(async (req, res) => {
       if (stopping) { res.writeHead(409).end(); return; }
       stopping = true;
       try {
-        // Only the authenticated session for this checkout can stop its children.
-        if (await probeSite() === 'online') await restartManaged(core);
-        if (await probeSite() !== 'offline') { res.writeHead(409).end(); return; }
+        // Readiness can fail while Next is compiling or shutting down. Verify
+        // the registered session and local listener, not an HTTP response.
+        await stopLocalSite(core, resolve(core, resolveWorkspacePath('@cuberoot/client', core)));
         starting = 0;
         res.writeHead(204).end(); return;
       } finally { stopping = false; }

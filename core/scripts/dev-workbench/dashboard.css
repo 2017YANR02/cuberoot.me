@@ -94,7 +94,26 @@ nav .platform-link:hover {color:var(--accent);}
 
 .team-development { border-top:1px solid var(--rule); padding:16px 0 0; margin:16px 0 0; }
 .team-development h2 { font-size:17px; }
-.team-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; }
+.team-columns { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(220px,1fr); gap:32px; }
+.team-scroll { overflow-x:auto; }
+#team-code { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+#team-code :is(th,td) { text-align:end; padding:6px 0 6px clamp(7px,1vw,16px); white-space:nowrap; }
+#team-code th:first-child { text-align:start; padding-left:0; white-space:normal; overflow-wrap:anywhere; }
+#team-code thead th,#team-code button { font-size:12px; color:var(--muted); font-weight:500; }
+#team-code button { background:none; padding:3px 0; }
+#team-code button:hover,#team-code [aria-sort] button { color:var(--foreground); }
+#team-code [aria-sort=descending] button::after { content:" ↓"; }
+#team-code [aria-sort=ascending] button::after { content:" ↑"; }
+#team-code tbody th { font-weight:550; }
+#team-code tbody td:nth-child(3) { font-weight:680; }
+#team-code tbody tr:hover { background:var(--panel); }
+#team-code tbody tr[aria-current] { color:var(--accent); }
+#team-code tbody small { display:flex; flex-wrap:wrap; gap:0 9px; font-size:11px; font-weight:400; }
+#team-code tfoot { border-top:1px solid var(--rule); font-weight:650; }
+#code-status,.code-method { color:var(--muted); font-size:12px; margin:4px 0; }
+.code-method summary { cursor:pointer; width:fit-content; }
+.code-method p { margin:6px 0; }
+@media (max-width:890px) { .team-columns { grid-template-columns:minmax(0,1fr); gap:16px; } }
 .team-ranking { padding:0; margin:8px 0; list-style:none; }
 .team-ranking:empty { margin:0; }
 .team-ranking li { padding:7px 0; border:0; font-size:13px; }
@@ -115,7 +134,7 @@ nav .platform-link:hover {color:var(--accent);}
 #work-hours-status { font-size:13px; color:var(--muted); margin:4px 0 8px; }
 #work-hours-status:empty { display:none; }
 #work-hours-link { font-size:13px; }
-@media (max-width:650px) { .team-columns { grid-template-columns:1fr; gap:12px; } }
+
 
 #scramble-stats { border-top:1px solid var(--rule); padding:18px 0 0; margin:20px 0 0; }
 #scramble-stats .section-head { border-bottom:0; padding-bottom:4px; }

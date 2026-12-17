@@ -35,19 +35,97 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
   const identityLabels = { yuan: 'cuber_yuan', huizhi: 'huizhiLLL' };
   let identityRequest = 0, currentIdentity = '', rankingAuthor = '', identityKey = '';
 
+  const areaNames = {
+    vision:t('复盘研究','Vision research'), shared:t('共享组件','Shared UI'),
+    assistant:t('智能助手','AI assistant'), recon:t('复盘','Reconstruction'), sim:t('模拟器','Simulator'),
+    timer:t('计时器','Timer'), tutorial:t('教程','Tutorials'), competitions:t('比赛与排名','Competitions'),
+    solver:t('求解与打乱','Solvers'), alg:t('公式','Algorithms'), team:t('团队管理','Team tools'),
+    account:t('账号','Accounts'), mini:t('小程序','Mini apps'), mobile:t('移动端','Mobile'),
+    desktop:t('桌面端','Desktop'), dev:t('开发工具','Dev tools'), home:t('首页','Home'),
+    platform:t('教学平台','Learning platform'), api:t('后端','API'), web:t('网页','Web'), other:t('其他','Other'),
+  };
+  const metrics = [...document.querySelectorAll('#team-code [data-metric]')];
+  let sortBy = 'count', descending = true, codeTimer;
+  for (const button of metrics) button.onclick = () => {
+    descending = sortBy !== button.dataset.metric || !descending;
+    sortBy = button.dataset.metric;
+    renderTeamRanking();
+  };
+
+  function teamRows(data) {
+    const stats = new Map(data.code?.rows?.map(row => [row.name, row]));
+    return data.authorCounts.map(author => {
+      const entry = stats.get(author.name);
+      const areas = Object.entries(entry?.areas ?? {}).sort((a,b) => b[1]-a[1]).slice(0,2);
+      const { added = 0, modified = 0, removed = 0 } = entry ?? {};
+      return { ...author, added, modified, removed, lines:added+modified+removed, areas };
+    });
+  }
+
   function renderTeamRanking(animate = false) {
     if (!repository) return;
-    const rows = repository.authorCounts;
-    const nextKey = JSON.stringify([rankingAuthor, rows.map(({ name, count }) => [name, count])]);
-    if (nextKey === teamKey) return;
-    teamKey = nextKey;
+    const { code } = repository;
+    const ready = code?.state === 'ready';
+    const preview = t('Git 增删行数含注释和空行。','Git counts include comments and blanks. ');
+    const progress = code?.total ? ' '+Math.floor(100*code.done/code.total)+'%' : '';
+    const skipped = code?.skipped ? t(' 跳过 '+code.skipped+' 项文件变更。',' Skipped '+code.skipped+' file changes.') : '';
+    byId('code-status').textContent = !repository.total ? t('此时段没有提交。','No commits in this period.')
+      : !code ? t('请退出并重新打开 CubeRoot Dev 以加载代码统计。','Restart CubeRoot Dev to load line counts.')
+      : ready ? t('cloc 统计，改动行数为新增、修改、删除之和。','cloc counts added, edited and deleted lines once each.')+skipped
+      : (code?.rows ? preview : '') + (code?.state === 'missing' ? t('未找到 cloc，安装后刷新。','Install cloc and refresh.')
+        : code?.state === 'failed' ? t('代码统计失败，请刷新重试。','Line count failed. Refresh to retry.')
+        : t('正在统计有效代码行数','Counting code lines')+progress);
+    const rows = teamRows(repository);
+    const key = JSON.stringify([rankingAuthor, rows, !!code?.rows, ready, sortBy, descending]);
+    if (key === teamKey) return;
+    teamKey = key;
     const team = byId('team-commits');
     teamAnimation?.cancel();
-    renderRanking(team, rows, row => row.count, row => row.name === rankingAuthor);
-    if (!rows.length) team.append(element('li', t('此时段没有提交。','No commits in this period.')));
-    else if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const active = !code?.rows || (!ready && sortBy === 'modified') ? 'count' : sortBy;
+    for (const button of metrics) {
+      const metric = button.dataset.metric;
+      button.disabled = metric !== 'count' && (!code?.rows || (metric === 'modified' && !ready));
+      if (metric === active) button.parentElement.setAttribute('aria-sort', descending ? 'descending' : 'ascending');
+      else button.parentElement.removeAttribute('aria-sort');
+    }
+    function line(entry) {
+      const row = element('tr'), label = element('th',entry.name);
+      label.scope = 'row';
+      if (entry.areas && entry.name === rankingAuthor) row.setAttribute('aria-current','true');
+      if (entry.areas?.length) {
+        const areas = element('small');
+        for (const [key, count] of entry.areas) {
+          const item = element('span',areaNames[key] ?? key);
+          item.title = number(count)+t(' 行',' lines');
+          areas.append(item);
+        }
+        label.append(areas);
+      }
+      row.append(label);
+      for (const button of metrics) row.append(element('td', button.disabled ? '—' : number(entry[button.dataset.metric])));
+      return row;
+    }
+    rows.sort((a,b) => (descending ? b[active]-a[active] : a[active]-b[active]));
+    team.replaceChildren(...rows.map(line));
+    const total = { name:t('合计','Total') };
+    for (const {dataset:{metric}} of metrics) total[metric] = rows.reduce((sum,r) => sum+r[metric],0);
+    byId('team-total').replaceChildren(...(rows.length ? [line(total)] : []));
+    if (rows.length && animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       teamAnimation = team.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
     }
+  }
+
+  function pollCode(data, sequence) {
+    if (data.code?.state !== 'running') return;
+    codeTimer = setTimeout(async () => {
+      if (sequence !== generation) return;
+      const code = await request('/code-activity?days='+data.daily.length).catch(() => ({...data.code,state:'failed'}));
+      if (sequence !== generation) return;
+      data.code = code;
+      renderTeamRanking();
+      if (code.state === 'ready') remember('repository', repositories);
+      pollCode(data, sequence);
+    }, data.code.rows ? 2000 : 650);
   }
 
   function showIdentity({ author, profiles, globalAuthor, canonicalAuthor = author }) {
@@ -181,7 +259,11 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
     if (nextHours === renderedHours) return;
     renderedHours = nextHours;
     hoursAnimation?.cancel();
-    renderRanking(hours, visibleRows, row => row.hours, row => row.isCurrent);
+    const labels = visibleRows.map(row => ({
+      ...row,
+      name: row.name.match(/[（(]\s*([\p{Script=Han}]+)\s*[）)]\s*$/u)?.[1] ?? row.name,
+    }));
+    renderRanking(hours, labels, row => row.hours, row => row.isCurrent);
     if (animate && visibleRows.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       hoursAnimation = hours.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
     }
@@ -264,12 +346,12 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
       data.authorCounts.map(({ name, count }) => [name, count]),
       data.daily.map(({ start, count }) => [start, count, data.highlights[start]?.map(commit => [commit.hash, commit.author])]),
     ]);
+    renderTeamRanking(animate);
     if (key === repositoryKey) return;
     repositoryKey = key;
     byId('branch-label').textContent = '⑂  '+(data.status.branch || 'HEAD')+'  ·  '+(data.status.head || '').slice(0,8);
     byId('commit-total').textContent = data.total.toLocaleString(document.documentElement.lang, { useGrouping: false });
     byId('authors').textContent = number(data.authors) + t(' 个作者', data.authors === 1 ? ' author' : ' authors');
-    renderTeamRanking(animate);
     byId('brief').disabled = false;
     byId('brief').textContent = t('复制开发简报','Copy dev brief');
     const peak = Math.max(...data.daily.map(d => d.count));
@@ -313,6 +395,7 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
     byId('mix-legend').replaceChildren(...rows);
   }
   async function loadRepository() {
+    clearTimeout(codeTimer);
     const sequence = ++generation;
     const range = days;
     const cached = repositories[range];
@@ -328,6 +411,7 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
         repositories[range] = data;
         remember('repository', repositories);
         renderRepository(data, Boolean(cached));
+        pollCode(data, sequence);
       }
     } catch (error) {
       if (sequence === generation && !cached) byId('dash-error').textContent = t('仓库数据未更新。','Repository data was not updated. ')+error.message;
@@ -452,13 +536,21 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
     const failures = (runs || []).filter(run => group(run) === 'failed');
     const ciSummary = runs ? t('最近 '+runs.length+' 次运行，'+failures.length+' 次异常',
       'Last '+runs.length+' runs, '+failures.length+' problems') : byId('ci-info').textContent;
-    const r = repository, text = [
+    const r = repository;
+    const teamSummary = r.code?.rows ? [
+      '', t('团队开发','Team development'), byId('code-status').textContent,
+      ...teamRows(r).map(row => [
+        row.name, number(row.count)+t(' 次提交',' commits'), number(row.lines)+t(' 行改动',' lines changed'),
+        ...row.areas.map(([key]) => areaNames[key] ?? key),
+      ].join('  ')),
+    ] : [];
+    const text = [
       '# CubeRoot Dev · '+date(r.asOf)+' '+time(r.asOf),
       byId('branch-label').textContent, r.daily.length+t(' 天 · ',' days · ')+number(r.total)+t(' 次提交',' commits'),
       t('本地服务器','Local server')+' · '+byId('dash-server').textContent,
       t('设备目标','Device targets')+' · '+byId('dash-devices').textContent+' · '+byId('device-summary').textContent,
       t('最近设备启动','Last launch')+' · '+byId('dash-result').textContent+' '+byId('dash-last').textContent,
-      ...workingCopyNotes(r.status),
+      ...workingCopyNotes(r.status), ...teamSummary,
       '', 'GitHub Actions · '+ciSummary,
       ...failures.slice(0,3).map(run => '- '+run.workflowName+' · '+run.displayTitle+' '+runURL(run)),
       '', t('最近改动','Recent changes'), ...r.recent.slice(0,5).map(c => '- '+c.hash.slice(0,8)+' '+c.title),

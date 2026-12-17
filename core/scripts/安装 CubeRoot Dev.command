@@ -1,7 +1,8 @@
 #!/bin/zsh
 set -eu -o pipefail
 
-repo=${0:A:h:h:h}
+installer=${0:A}
+repo=${installer:h:h:h}
 applications=${1:-"$HOME/Applications"}
 applications=${applications:a}
 automatic=${2:-}
@@ -29,26 +30,58 @@ mkdir -p "$applications"
 zmodload zsh/system
 lock="$applications/.cuberoot-dev-install.lock"
 : >> "$lock"
-zsystem flock -t 120 -f lock_fd "$lock"
+# A running installer must never hold a Finder launch behind a Swift build.
+if [[ "$automatic" == --if-needed && -x "$app/Contents/MacOS/Launch" ]]; then
+  zsystem flock -t 0 -f lock_fd "$lock" || exit 0
+else
+  zsystem flock -t 120 -f lock_fd "$lock"
+fi
 
 cd "$repo"
+dev_library=core/vendor/app-foundation/dev-app-0.1.0.zsh
+(cd "${dev_library:h}" && grep -F "  ${dev_library:t}" SHA256SUMS | /usr/bin/shasum -a 256 -c - >/dev/null)
+source "$dev_library"
 icon=core/assets/brand/CubeRoot-Dev.icns
 inputs=( "core/scripts/${0:t}" "$source_file" core/scripts/start-local-server.swift "$icon" )
-workspace_panel=core/vendor/app-foundation/desktop-workspace-0.1.3.tar.gz
+workspace_panel=core/vendor/app-foundation/desktop-workspace-0.8.4.tar.gz
+routing_files=( core/scripts/workspace-routing/*.swift core/scripts/mini-desktop/Input.swift )
+routing_header=core/scripts/desktop-bridge/windows-keys.h
 device_images=(
+  core/packages/client/public/images/dev/infrastructure/apple-magic-keyboard-touch-id-numeric-black.webp
+  core/packages/client/public/images/dev/infrastructure/apple-magic-mouse-black.webp
+  core/packages/client/public/images/dev/infrastructure/apple-magic-trackpad-black.webp
+  core/packages/client/public/images/dev/infrastructure/iphone-duo-night-sky.png
+  core/assets/dev/alienware-input.webp
+  core/assets/dev/macbook-input.webp
   core/packages/client/public/images/dev/infrastructure/alienware-m17-r4.webp
   core/packages/client/public/images/dev/infrastructure/macbook-pro-16-proled-xdr-m5-max-space-black.png
   core/packages/client/public/images/dev/infrastructure/mac-mini-m5-pro.webp
   core/packages/client/public/images/dev/infrastructure/studio-display-xdr-height-stand.webp
 )
 marks=( core/packages/client/public/icons/CubeRoot-mark{,-dark}.svg )
-# Pinned npm distributions. Keep the launcher installable before pnpm install.
-xterm=core/vendor/xterm-xterm-6.0.0.tgz
-fit=core/vendor/xterm-addon-fit-0.11.0.tgz
-graphemes=core/vendor/xterm-addon-unicode-graphemes-0.4.0.tgz
-if [[ "$automatic" != --deskpet-server ]]; then inputs+=( "$xterm" "$fit" "$graphemes" core/scripts/workbench-terminal.html core/scripts/video-fps-finder.swift core/scripts/video-fps.swift core/scripts/video-fps-panel.swift core/scripts/video-upload.swift core/scripts/workbench-terminal.swift core/scripts/scramble-stats-panel.swift core/scripts/window-drag-assist.swift core/scripts/mini-desktop/WindowDrag.swift core/scripts/obs-clipboard.swift "$workspace_panel" core/scripts/workbench-staff-login.swift core/scripts/workbench-scrolling.swift core/scripts/mini-desktop/StudioCasting.swift core/scripts/desktop-devices.swift core/scripts/desktop-device-map.swift core/scripts/file-transfers.swift core/scripts/windows-projection.swift core/scripts/mini-desktop/Protocol.swift core/scripts/mini-desktop/Sound.swift core/scripts/mini-desktop/Viewer.swift core/scripts/mini-desktop/SharedPointer.swift core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css "${marks[@]}" "${device_images[@]}" ); fi
-function revision() { /usr/bin/shasum -a 256 "${inputs[@]}" | /usr/bin/shasum -a 256 | /usr/bin/cut -d ' ' -f 1; }
+if [[ "$automatic" != --deskpet-server ]]; then inputs+=( "${routing_files[@]}" "$routing_header" core/scripts/video-fps-finder.swift core/scripts/video-fps.swift core/scripts/video-fps-panel.swift core/scripts/video-upload.swift core/scripts/scramble-stats-panel.swift core/scripts/local-server-panel.swift core/scripts/window-drag-assist.swift core/scripts/mini-desktop/WindowDrag.swift core/scripts/obs-clipboard.swift "$workspace_panel" core/scripts/workbench-staff-login.swift core/scripts/workbench-scrolling.swift core/scripts/mini-desktop/StudioCasting.swift core/scripts/desktop-devices.swift core/scripts/desktop-device-map.swift core/scripts/file-transfers.swift core/scripts/finder-transfers.swift core/scripts/me.cuberoot.dev.finder-transfers.plist core/scripts/windows-projection.swift core/scripts/mini-desktop/Protocol.swift core/scripts/mini-desktop/Sound.swift core/scripts/mini-desktop/Viewer.swift core/scripts/mini-desktop/SharedPointer.swift core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css "${marks[@]}" "${device_images[@]}" ); fi
+function revision() { dev_app_revision "$dev_library" "${inputs[@]}"; }
 expected=$(revision)
+function prepare_in_background() {
+  # The native launcher reads a merged stdout/stderr pipe until EOF. Detach both
+  # streams, and release the installation lock before the worker reacquires it.
+  local logs="$HOME/Library/Logs/CubeRoot"
+  mkdir -p "$logs"
+  zsystem flock -u "$lock_fd"
+  /bin/zsh "$installer" "$applications" --prepare </dev/null >>"$logs/launcher-update.log" 2>&1 &!
+}
+# Removing the running executable breaks macOS attribution for its children's
+# Documents access. Only the launcher's own preflight can swap and exec immediately.
+function defer_active_launcher_update() {
+  local executable="$app/Contents/MacOS/Launch" owner
+  [[ "$automatic" != --deskpet-server && -f "$executable" ]] || return 0
+  for owner in ${(f)"$(/usr/sbin/lsof -t -a -d txt "$executable" 2>/dev/null || true)"}; do
+    [[ "$automatic" == --if-needed && "$owner" == "$PPID" ]] && continue
+    if [[ -z "$automatic" ]]; then prepare_in_background; fi
+    print -u2 "CubeRoot Dev 正在运行，退出并重新打开后将自动更新。"
+    exit 0
+  done
+}
 if [[ -e "$app" || -L "$app" ]]; then
   # Another setup process may have installed the app while we waited for the lock.
   [[ "$automatic" == --if-missing ]] && exit 0
@@ -57,19 +90,81 @@ if [[ -e "$app" || -L "$app" ]]; then
     print -u2 "目标位置已有其他文件，请检查 $app"
     exit 1
   fi
-  if [[ ( "$automatic" == --if-needed || "$automatic" == --deskpet-server ) &&
-        "$(/usr/bin/plutil -extract CubeRootLauncherRevision raw -o - "$installed_plist" 2>/dev/null)" == "$expected" &&
-        "$(/usr/bin/plutil -extract CubeRootCheckout raw -o - "$installed_plist" 2>/dev/null)" == "$repo" ]]; then
-    if [[ "$automatic" == --deskpet-server ]]; then "$lsregister" -f "$app"; fi
+fi
+ready="$applications/.cuberoot-dev-ready"
+use_ready=no
+function current_launcher() {
+  [[ ! -L "$1/Contents" && "$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist" 2>/dev/null)" == "$bundle_id" ]] &&
+    dev_app_current "$1" CubeRootLauncherRevision "$expected" CubeRootCheckout "$repo"
+}
+
+# Existing apps can open immediately. Never build the team window or the
+# launcher on this path. Only consume a complete, matching signed update.
+if [[ "$automatic" == --if-needed && -x "$app/Contents/MacOS/Launch" ]]; then
+  if current_launcher "$app"; then
+    if [[ ! -x "$applications/.$bundle_id.team-access.app/Contents/MacOS/TeamAccess" ]]; then
+      prepare_in_background
+    fi
     exit 0
   fi
+  if ! current_launcher "$ready"; then
+    prepare_in_background
+    exit 0
+  fi
+  use_ready=yes
 fi
+
+function activate_launcher() {
+  dev_app_swap "$next" "$app"
+  if [[ "$automatic" != --deskpet-server ]]; then
+    # Prepare XPC before Finder reports its existing windows. Respect the user's
+    # extension preference on subsequent upgrades.
+    fps_job="$HOME/Library/LaunchAgents/me.cuberoot.video-fps.plist"
+    migrate_fps=no
+    if [[ -f "$fps_job" && "$(/usr/bin/plutil -extract ProgramArguments.0 raw -o - "$fps_job" 2>/dev/null)" == "$app/Contents/MacOS/VideoFPS" ]]; then
+      if ! /usr/bin/plutil -extract MachServices xml1 -o - "$fps_job" >/dev/null 2>&1; then migrate_fps=yes; fi
+      "$app/Contents/MacOS/VideoFPS" --refresh-service || print -u2 "VideoFPS refresh failed"
+    fi
+    "$lsregister" -f "$app" || print -u2 "LaunchServices refresh failed"
+    /usr/bin/pluginkit -a "$app/Contents/PlugIns/VideoFPSFinder.appex" || print -u2 "Finder registration failed"
+    if [[ "$migrate_fps" == yes ]]; then /usr/bin/pluginkit -e use -i "$bundle_id.VideoFPSFinder" || print -u2 "Finder activation failed"; fi
+  fi
+  if [[ "$automatic" == --deskpet-server ]]; then
+    "$lsregister" -f "$app"
+  elif [[ "$automatic" == --if-needed ]]; then
+    print updated
+  else
+    print "已安装到 $app"
+    print "开发预览将使用 $repo。打开 CubeRoot Dev，选择设备即可。"
+  fi
+}
 
 # Stage next to the destination so moving Contents keeps the existing app and Dock path.
 stage=$(mktemp -d "$applications/.cuberoot-dev-install.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 next="$stage/$name.app"
 contents="$next/Contents"
+if [[ "$use_ready" == yes ]]; then
+  defer_active_launcher_update
+  mv "$ready" "$next"
+  activate_launcher
+  exit 0
+fi
+
+if [[ "$automatic" != --deskpet-server ]]; then
+  dev_app_team_window "$workspace_panel" "$applications" "$bundle_id" cuberoot cuberoot.me 2017YANR02/cuberoot.me NO "${name% Dev}"
+  [[ "$automatic" != --team-only ]] || exit 0
+fi
+if [[ "$automatic" == --prepare ]]; then
+  if current_launcher "$app"; then exit 0; fi
+  if current_launcher "$ready"; then print prepared; exit 0; fi
+elif [[ "$automatic" == --deskpet-server ]] && current_launcher "$app"; then
+  "$lsregister" -f "$app"
+  exit 0
+else
+  defer_active_launcher_update
+fi
+
 mkdir -p "$contents/MacOS" "$contents/Resources"
 if [[ "$automatic" == --deskpet-server ]]; then
   xcrun swiftc -O "$source_file" core/scripts/start-local-server.swift -o "$contents/MacOS/Launch"
@@ -77,20 +172,18 @@ else
   # Swift uses main.swift for top-level code in a multi-file build.
   cp "$source_file" "$stage/main.swift"
   node core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css "$stage/WebsiteThemeMotion.swift"
-  tar -xOf "$workspace_panel" EmployeeWorkspacePanel.swift > "$stage/EmployeeWorkspacePanel.swift"
-  xcrun swiftc -O "$stage/EmployeeWorkspacePanel.swift" "$stage/WebsiteThemeMotion.swift" "$stage/main.swift" core/scripts/video-fps.swift core/scripts/video-fps-panel.swift core/scripts/video-upload.swift core/scripts/workbench-terminal.swift core/scripts/scramble-stats-panel.swift core/scripts/start-local-server.swift core/scripts/workbench-staff-login.swift core/scripts/workbench-scrolling.swift core/scripts/window-drag-assist.swift core/scripts/mini-desktop/WindowDrag.swift core/scripts/mini-desktop/StudioCasting.swift core/scripts/desktop-devices.swift core/scripts/desktop-device-map.swift core/scripts/file-transfers.swift core/scripts/windows-projection.swift core/scripts/mini-desktop/Protocol.swift core/scripts/mini-desktop/Sound.swift core/scripts/mini-desktop/Viewer.swift core/scripts/mini-desktop/SharedPointer.swift -o "$contents/MacOS/Launch"
+  tar -xzf "$workspace_panel" -C "$stage" EmployeeWorkspacePanel.swift DevWorkspaceHost.swift LocalServerPanel.swift WorkbenchTerminal.swift Terminal
+  mv "$stage/Terminal" "$contents/Resources/Terminal"
+  xcrun swiftc -O -import-objc-header "$routing_header" "${routing_files[@]}" "$stage/EmployeeWorkspacePanel.swift" "$stage/DevWorkspaceHost.swift" "$stage/WorkbenchTerminal.swift" "$stage/LocalServerPanel.swift" "$stage/WebsiteThemeMotion.swift" "$stage/main.swift" core/scripts/video-fps.swift core/scripts/video-fps-panel.swift core/scripts/video-upload.swift core/scripts/scramble-stats-panel.swift core/scripts/local-server-panel.swift core/scripts/start-local-server.swift core/scripts/workbench-staff-login.swift core/scripts/workbench-scrolling.swift core/scripts/window-drag-assist.swift core/scripts/mini-desktop/WindowDrag.swift core/scripts/mini-desktop/StudioCasting.swift core/scripts/desktop-devices.swift core/scripts/desktop-device-map.swift core/scripts/file-transfers.swift core/scripts/finder-transfers.swift core/scripts/windows-projection.swift core/scripts/mini-desktop/Protocol.swift core/scripts/mini-desktop/Sound.swift core/scripts/mini-desktop/Viewer.swift core/scripts/mini-desktop/SharedPointer.swift -o "$contents/MacOS/Launch"
   xcrun swiftc -O -parse-as-library -D FPS_HELPER core/scripts/video-fps.swift core/scripts/video-fps-finder.swift -o "$contents/MacOS/VideoFPS"
+  mkdir -p "$contents/Library/LaunchAgents"
+  # Keep the original definition available to users with a running legacy job.
+  cp core/scripts/me.cuberoot.dev.finder-transfers.plist "$contents/Library/LaunchAgents/"
+  finder_agent="$contents/Library/LaunchAgents/$bundle_id.finder-transfers.plist"
+  cp core/scripts/me.cuberoot.dev.finder-transfers.plist "$finder_agent"
+  /usr/bin/plutil -replace Label -string "$bundle_id.finder-transfers" "$finder_agent"
+  xcrun swiftc -O -parse-as-library -D TRANSFER_PANEL core/scripts/file-transfers.swift core/scripts/finder-transfers.swift -o "$contents/MacOS/TransferProgress"
   xcrun swiftc -O core/scripts/obs-clipboard.swift -o "$contents/MacOS/OBSClipboard"
-  terminal="$contents/Resources/Terminal"
-  mkdir -p "$terminal"
-  cp core/scripts/workbench-terminal.html "$terminal/"
-  tar -xOf "$xterm" package/lib/xterm.js > "$terminal/xterm.js"
-  tar -xOf "$xterm" package/css/xterm.css > "$terminal/xterm.css"
-  tar -xOf "$xterm" package/LICENSE > "$terminal/xterm-LICENSE"
-  tar -xOf "$fit" package/lib/addon-fit.js > "$terminal/addon-fit.js"
-  tar -xOf "$fit" package/LICENSE > "$terminal/addon-fit-LICENSE"
-  tar -xOf "$graphemes" package/lib/addon-unicode-graphemes.js > "$terminal/addon-unicode-graphemes.js"
-  tar -xOf "$graphemes" package/LICENSE > "$terminal/addon-unicode-graphemes-LICENSE"
   cp "${marks[@]}" "${device_images[@]}" "$contents/Resources/"
 fi
 cp "$icon" "$contents/Resources/${icon:t}"
@@ -107,7 +200,15 @@ setting CubeRootLauncherRevision "$expected"
 setting CFBundleExecutable Launch
 setting CFBundleIconFile "${icon:t}"
 setting CubeRootCheckout "$repo"
-setting NSLocalNetworkUsageDescription "连接你选择的共享文件夹，用于在设备之间传输文件。"
+setting DevWatchInputs "$dev_library"$'\n'"${(F)inputs}"
+setting NSLocalNetworkUsageDescription "连接你选择的共享文件夹，或让已配对的 iPhone 作为触控板。"
+if [[ "$automatic" != --deskpet-server ]]; then
+  setting NSAudioCaptureUsageDescription "仅在你连接音频线路时，将这台 Mac 的系统声音播放到指定的扬声器。"
+  /usr/bin/plutil -insert NSBonjourServices -json '["_cuberoot-pad._tcp"]' "$plist"
+fi
+if [[ "$automatic" != --deskpet-server ]]; then
+  setting NSDocumentsFolderUsageDescription "打乱统计需要读取和更新文稿中的历史统计数据。"
+fi
 # Either launcher can start a HarmonyOS emulator that requests Mac media access.
 setting NSCameraUsageDescription "鸿蒙模拟器可使用 Mac 摄像头，供你在 CubeRoot 开发版中测试拍摄。"
 setting NSMicrophoneUsageDescription "鸿蒙模拟器可使用 Mac 麦克风，供你在 CubeRoot 开发版中测试录音。"
@@ -147,6 +248,7 @@ if [[ "$automatic" != --deskpet-server ]]; then
   /usr/bin/plutil -create xml1 "$entitlements"
   /usr/bin/plutil -insert com\\.apple\\.security\\.app-sandbox -bool true "$entitlements"
   /usr/bin/plutil -insert com\\.apple\\.security\\.temporary-exception\\.mach-lookup\\.global-name -json '["me.cuberoot.video-fps"]' "$entitlements"
+  /usr/bin/codesign --force --timestamp=none --sign "${identity:--}" "$contents/MacOS/TransferProgress"
   /usr/bin/codesign --force --timestamp=none --sign "${identity:--}" "$contents/MacOS/VideoFPS"
   helper_hash=$(/usr/bin/codesign -dvvv "$contents/MacOS/VideoFPS" 2>&1 | awk -F= '/^CDHash=/{print $2}')
   [[ ${#helper_hash} == 40 ]] || exit 1
@@ -154,45 +256,21 @@ if [[ "$automatic" != --deskpet-server ]]; then
   /usr/bin/codesign --force --timestamp=none --sign "${identity:--}" --entitlements "$entitlements" "$plugin"
 fi
 /usr/bin/codesign --force --timestamp=none --sign "${identity:--}" "$next"
-/usr/bin/codesign --verify --strict "$next"
 
 if [[ "$(revision)" != "$expected" ]]; then
   print -u2 "构建期间启动器源码发生变化，请重新打开 CubeRoot Dev。"
   exit 1
 fi
-if [[ -d "$app" ]]; then
-  # Atomically exchange Contents on macOS. A failed update leaves the old app launchable.
-  /usr/bin/python3 - "$contents" "$app/Contents" <<'PYTHON'
-import ctypes
-import os
-import sys
-
-libc = ctypes.CDLL(None, use_errno=True)
-if libc.renamex_np(os.fsencode(sys.argv[1]), os.fsencode(sys.argv[2]), 2) != 0:  # RENAME_SWAP
-    raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))
-PYTHON
-  touch "$app"
-else
-  mv "$next" "$app"
-fi
-if [[ "$automatic" != --deskpet-server ]]; then
-  # Prepare XPC before Finder reports its existing windows. Respect the user's
-  # extension preference on subsequent upgrades.
-  fps_job="$HOME/Library/LaunchAgents/me.cuberoot.video-fps.plist"
-  migrate_fps=no
-  if [[ -f "$fps_job" && "$(/usr/bin/plutil -extract ProgramArguments.0 raw -o - "$fps_job" 2>/dev/null)" == "$app/Contents/MacOS/VideoFPS" ]]; then
-    if ! /usr/bin/plutil -extract MachServices xml1 -o - "$fps_job" >/dev/null 2>&1; then migrate_fps=yes; fi
-    "$app/Contents/MacOS/VideoFPS" --refresh-service
+if [[ "$automatic" == --prepare ]]; then
+  # Keep one signed bundle on the destination volume, without a second .app.
+  [[ ! -L "$ready" && ! -L "$ready/Contents" ]] || exit 1
+  if [[ -e "$ready" ]]; then
+    [[ "$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$ready/Contents/Info.plist")" == "$bundle_id" ]] || exit 1
   fi
-  "$lsregister" -f "$app"
-  /usr/bin/pluginkit -a "$app/Contents/PlugIns/VideoFPSFinder.appex"
-  if [[ "$migrate_fps" == yes ]]; then /usr/bin/pluginkit -e use -i "$bundle_id.VideoFPSFinder"; fi
+  chmod 700 "$next"
+  dev_app_swap "$next" "$ready"
+  print prepared
+  exit 0
 fi
-if [[ "$automatic" == --deskpet-server ]]; then
-  "$lsregister" -f "$app"
-elif [[ "$automatic" == --if-needed ]]; then
-  print updated
-else
-  print "已安装到 $app"
-  print "开发预览将使用 $repo。打开 CubeRoot Dev，选择设备即可。"
-fi
+defer_active_launcher_update
+activate_launcher

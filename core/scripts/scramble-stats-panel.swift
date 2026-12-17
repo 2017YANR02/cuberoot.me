@@ -28,6 +28,35 @@ struct ScrambleStatsPanel: View {
     @State private var statusError = ""
     @State private var confirmStop = false
 
+    // Request access as the signed app before the launcher starts the publish pipeline.
+    private func run(plan: Bool = false) {
+        let environment = launcherEnvironment()
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let root = environment["CUBEROOT_DATA_ROOT"] ?? home.appendingPathComponent("Documents/scramble").path
+        let directory = environment["CUBEROOT_WCA_DATA_DIR"] ?? root + "/wca_scramble"
+        for file in ["stats/std.csv", "incremental/pg_publication_mirror.json"] {
+            let path = directory + "/" + file
+            let fd = Darwin.open(path, O_RDONLY | O_CLOEXEC)
+            if fd >= 0 {
+                close(fd)
+                continue
+            }
+            let code = errno
+            // The baseline sync can restore a missing receipt, never an inaccessible one.
+            if code == ENOENT && file.hasPrefix("incremental/") { continue }
+            if code == EPERM || code == EACCES {
+                session.error = localized(
+                    "无法读取统计文件。请退出并重新打开 CubeRoot Dev，在系统设置的「隐私与安全性」中检查「文件与文件夹」权限。",
+                    "Cannot read statistics. Quit and reopen CubeRoot Dev, then check Files and Folders under Privacy & Security."
+                ) + "\n" + path
+            } else {
+                session.error = String(cString: strerror(code)) + "\n" + path
+            }
+            return
+        }
+        session.run([Self.launcher.path] + (plan ? ["--plan"] : []))
+    }
+
     // Use the same activity check and log selection as the dashboard.
     private func refresh() async {
         var request = URLRequest(url: origin.appendingPathComponent("scramble-stats"))
@@ -59,10 +88,10 @@ struct ScrambleStatsPanel: View {
                             Button(localized("停止", "Stop"), role: .destructive) { session.stop() }
                         }
                 } else {
-                    Button(localized("运行并发布", "Run and Publish")) { session.run([Self.launcher.path]) }
+                    Button(localized("运行并发布", "Run and Publish")) { run() }
                         .buttonStyle(.borderedProminent)
                         .disabled(status == nil || status?.state == "running" || !statusError.isEmpty)
-                    Button(localized("查看计划", "View Plan")) { session.run([Self.launcher.path, "--plan"]) }
+                    Button(localized("查看计划", "View Plan")) { run(plan: true) }
                         .help(localized("只查看计划，不计算或发布。", "Show the plan without computing or publishing."))
                 }
                 Spacer()

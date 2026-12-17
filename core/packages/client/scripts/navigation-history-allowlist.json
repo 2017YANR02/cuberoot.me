@@ -135,11 +135,6 @@
     "reason": "进入具体项目的上帝之数详情"
   },
   {
-    "path": "app/[lang]/meet/MeetClient.tsx",
-    "call": "useQueryState('room') history='push'",
-    "reason": "会议大厅功能及进入会议房间"
-  },
-  {
     "path": "app/[lang]/meet/MeetLobby.tsx",
     "call": "useQueryState('view') history='push'",
     "reason": "会议大厅功能及进入会议房间"

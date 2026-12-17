@@ -299,6 +299,24 @@ function pairedTunnel(udid) {
   throw new Error('暂时无法连接设备。请解锁手机后再试一次。');
 }
 
+// Open the installed app without rebuilding it or putting pairing secrets on
+// the command line. The same on-screen code check as Bonjour is still required.
+function openWiredTrackpad(listener) {
+  if (!/^\d+$/.test(listener) || Number(listener) < 1024 || Number(listener) > 65535) {
+    throw new Error('无效的触控板端口。');
+  }
+  const devices = listDeviceHub().filter(({ hardwareProperties: hw, connectionProperties: connection }) =>
+    hw.reality === 'physical' && /^(iPhone|iPad)/.test(hw.productType) &&
+    connection.pairingState === 'paired' && connection.transportType === 'wired');
+  if (devices.length !== 1) throw new Error('请只用数据线连接一台已配对的 iPhone 或 iPad。');
+  const udid = devices[0].hardwareProperties.udid;
+  const url = new URL('me.cuberoot.app://trackpad');
+  url.searchParams.set('host', pairedTunnel(udid).host);
+  url.searchParams.set('port', listener);
+  device('device', 'process', 'launch', '--device', udid, '--payload-url', url.href,
+    '--timeout', '12', '--quiet', '--json-output', '-', bundleId);
+}
+
 function forwardPairedDevice(host, peer, listenPort) {
   if (![port, '3000'].includes(listenPort)) throw new Error('未知的开发预览端口。');
   const server = createServer(client => {
@@ -450,7 +468,9 @@ const deviceSources = [
 try {
   const [mode, host, peer, listenPort = port] = process.argv.slice(2);
   const source = deviceSources.find(source => source.list === mode);
-  if (mode === '--watch-native') {
+  if (mode === '--trackpad-usb') {
+    openWiredTrackpad(host);
+  } else if (mode === '--watch-native') {
     const { latestLaunch } = await import('./dev-workbench/launch-record.mjs');
     await watchNativePreview(JSON.parse(host), { ...installContext, alive: previewAlive,
       busy: () => latestLaunch(installContext.core)?.state === 'opening',
