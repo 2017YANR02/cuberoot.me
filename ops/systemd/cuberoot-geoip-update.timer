@@ -2,7 +2,7 @@
 Description=Update CubeRoot local IP city database monthly
 
 [Timer]
-OnCalendar=monthly
+OnCalendar=*-*-01,04,08,15 00:00:00 UTC
 RandomizedDelaySec=6h
 Persistent=true
 
