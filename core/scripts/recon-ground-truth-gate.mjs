@@ -256,6 +256,10 @@ function installHook() {
   const hook = resolve(REPO_ROOT, '.githooks/pre-commit');
   if (!existsSync(hook)) return 2;
   if (process.platform !== 'win32' && !(statSync(hook).mode & 0o100)) chmodSync(hook, 0o755);
+  if (gitLines(['config', '--local', '--get', 'user.useConfigOnly'])?.[0] !== 'true') {
+    const config = spawnSync('git', ['-C', REPO_ROOT, 'config', '--local', 'user.useConfigOnly', 'true'], { stdio: 'inherit' });
+    if (config.status !== 0) return config.status ?? 2;
+  }
   if (existing?.[0]) return 0;
   const result = spawnSync('git', ['-C', REPO_ROOT, 'config', '--local', 'core.hooksPath', '.githooks'], { stdio: 'inherit' });
   if (result.status !== 0) return result.status ?? 2;

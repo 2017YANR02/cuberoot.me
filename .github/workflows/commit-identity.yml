@@ -1,0 +1,37 @@
+name: Commit identity
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  authors:
+    if: github.event.deleted != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check GitHub author attribution
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { pull_request: pr, before, after, repository } = context.payload;
+            // Newly created branches have an all-zero "before". Exclude inherited main history.
+            const base = pr?.base.sha ?? (/^0+$/.test(before) ? repository.default_branch : before);
+            const head = pr?.head.sha ?? after;
+            let missing = 0;
+            for (let page = 1; ; page++) {
+              const { data } = await github.rest.repos.compareCommitsWithBasehead({
+                ...context.repo, basehead: base + '...' + head, page, per_page: 100
+              });
+              for (const commit of data.commits) {
+                if (commit.author?.login) continue;
+                core.error('GitHub 未关联提交作者 ' + commit.sha);
+                missing++;
+              }
+              if (page * 100 >= data.total_commits) break;
+              if (!data.commits.length) throw new Error('GitHub returned an incomplete comparison');
+            }
+            if (missing) core.setFailed(missing + ' 个提交没有关联 GitHub 账号。请核对 Git 作者邮箱，参见 docs/contributing/local-setup.md。');

@@ -116,7 +116,9 @@ describe('reconstruction ground-truth commit gate', () => {
     const put = (path: string, text: string) => { mkdirSync(dirname(join(temp, path)), { recursive: true }); writeFileSync(join(temp, path), text); };
     try {
       expect(run('git', ['init', '-q']).status).toBe(0);
-      for (const path of ['core/scripts/recon-ground-truth-gate.mjs',
+      expect(run('git', ['config', 'user.name', 'Fixture']).status).toBe(0);
+      expect(run('git', ['config', 'user.email', 'fixture@example.com']).status).toBe(0);
+      for (const path of ['core/scripts/recon-ground-truth-gate.mjs', 'core/scripts/git-identity.mjs',
         'scripts/local-artifacts/check.mjs', 'docs/data/artifacts/local-artifact-policy.json',
         'core/scripts/recon-staged-snapshot.mjs',
         'core/scripts/recon-ground-truth-results.mts',

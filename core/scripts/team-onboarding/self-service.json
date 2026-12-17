@@ -1,0 +1,7 @@
+{
+  "setupDir": "core",
+  "installFirst": true,
+  "appName": "CubeRoot Dev",
+  "website": "https://cuberoot.me/zh/account",
+  "registration": "before"
+}

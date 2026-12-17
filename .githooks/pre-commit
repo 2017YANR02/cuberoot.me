@@ -1,4 +1,5 @@
 #!/usr/bin/env sh
+node core/scripts/git-identity.mjs commit || exit $?
 # Automatically verify changed reconstruction inputs; stop on any regression.
 node scripts/local-artifacts/check.mjs --staged || exit $?
 exec node core/packages/client/scripts/recon-ground-truth-gate.mjs check-staged

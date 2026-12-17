@@ -15,16 +15,16 @@ pnpm setup:local
 
 每一步成功再继续；最后重新打开终端，输入 `cuberoot`。浏览器在页面就绪后打开 `http://127.0.0.1:3000/zh`，终端保留日志，Ctrl+C 停止本次启动的服务。快捷命令从任何目录都能调用。首次安装需网络和仓库访问权限，尚未在新人 Windows 真机验收。
 
-- 已配置开发环境的 Mac 和 Windows 电脑会在运行 `cuberoot`、`pnpm install` 或已启用的拉取钩子时，为桌宠登记本机启动入口。在官网的桌宠上点击电脑图标「切换到本地」，会在当前标签页打开对应的本地页面。若服务尚未就绪，桌宠通过本机入口在后台复用或启动 `cuberoot --reuse`，保留路径、查询参数和锚点。浏览器询问时允许访问本地网络和打开启动器。入口按需运行。Windows 使用当前用户的 URL 处理程序；Mac 的入口存放在 `~/Library/Application Support/CubeRoot/`。Finder 中的 CubeRoot Dev.app 可按需手动安装。
+- 已配置开发环境的 Mac 和 Windows 电脑会在运行 `cuberoot`、`pnpm install` 或已启用的拉取钩子时，为桌宠登记本机启动入口。在官网的桌宠上点击电脑图标「切换到本地」，会在当前标签页打开对应的本地页面。若服务尚未就绪，桌宠通过本机入口在后台复用或启动 `cuberoot --reuse`，保留路径、查询参数和锚点。浏览器询问时允许访问本地网络和打开启动器。入口按需运行。Windows 使用当前用户的 URL 处理程序；Mac 的入口存放在 `~/Library/Application Support/CubeRoot/`。另在具有 Xcode 命令行工具的 Mac 上，首次在 `core/` 执行正常的 `pnpm install`、运行 `pnpm setup:local` 或 `cuberoot` 时检查并安装 `~/Applications/CubeRoot Dev.app`。仓库钩子启用后，有更新的合并或变基也会触发检查。输入未变且签名有效时跳过构建；运行中的主应用会延至重开更新。仅克隆、禁用安装脚本或未启用钩子时不能指望自动安装。应用安装不授予管理权限。
 - `setup:local` 复用 `build:deps` 构建共享模块，随后使用锁定的 `@app-foundation/devsite` 安装并登记终端快捷命令。共享源码由 App Foundation 的 `tools/devsite/` 维护，版本包随 CubeRoot 分发。新员工只需克隆 CubeRoot。
-- 已有 `cuberoot` 登记时保留原配置，包括维护者的 `https://dev.cuberoot.me`；已有 Mac `devsite` 时调用其 `add` 子命令，不替换它。命令同名但未登记、已有 Windows devsite 等情况停止并提示，不覆盖未知文件。
+- 已有 `cuberoot` 登记时保留原配置，包括维护者的 `https://dev.cuberoot.me`；已有 Mac `devsite` 时调用其 `add` 子命令，不替换它。已有 Windows devsite 时复用匹配的启动器登记。遇到未登记的同名命令、其他仓库目录或不匹配的启动器时停止，不覆盖原配置。
 - 配置沿用 `~/.config/devsite/projects.json`；新启动器位于 `~/.local/share/devsite/devsite.ts`。Mac 命令在 `~/.local/bin`，安装器为默认 zsh 追加相应 PATH；其他 shell 自行把此目录加入 PATH。Windows 命令在 `%APPDATA%\npm`，若未在 PATH，按安装输出通过 Windows「环境变量 → 用户变量 → Path」添加并重开终端。安装器不修改系统 PATH 或执行策略。
 - 注册的启动入口为 `node core/scripts/local-dev.mts`（实际绝对路径由安装器记录），默认先停止本 checkout 的旧开发会话、清理 Next 开发缓存，再复用既有资源生成器和 Turbo watch 启动新服务，终端持续显示日志。无法核实归属的端口进程保留并报错。已有独立隧道的设备通过 `--url` 指定预览网址；完成 SSH 接入的设备通过 `--preview 设备标识` 复用同一启动入口。
 - Node 或仓库移动后需维护登记；新增其他项目继续用 `devsite add 名称 目录 网址 -- 启动命令`，启动命令负责打开就绪网页。当前 TS 版支持 `add/list/run`；已有维护者版命令保持原样。
 - 本地前端默认代理线上 API，不是隔离测试库；写入操作按负责人安排执行。无需分发管理员密钥、数据库密码或现有 FRP 令牌。
 - 本轮不配置 DNS、HTTPS、隧道或登录自启；跨设备预览按 [开发预览接入](dev-preview-onboarding.md) 单独办理。
 
-已有 Windows devsite 的人工登记范本：在 `core/` 中，把以下目录和 Node 路径换成目标电脑实际路径，使用现有工具登记；不要覆盖原启动器。
+需要人工核对 Windows devsite 时的登记范本：在 `core/` 中，把以下目录和 Node 路径换成目标电脑实际路径，使用现有工具登记；不要覆盖原启动器。
 
 ```text
 devsite add cuberoot "C:/实际项目目录/core" http://127.0.0.1:3000/zh -- "C:/实际Node目录/node.exe" "C:/实际项目目录/core/scripts/local-dev.mts"
@@ -51,6 +51,22 @@ devsite add cuberoot "C:/实际项目目录/core" http://127.0.0.1:3000/zh -- "C
 同一局域网的设备可用 `cuberoot local --lan` 联调。启动器默认选取本机局域网地址，也可加 `--lan-address 本机IPv4` 指定网卡。终端会显示 HTTPS 地址和两个证书下载链接。网站证书随局域网 IP 变化重新签发，使用同一个本地根证书。
 
 在 iPhone 或 iPad 的 Safari 打开终端显示的 `.mobileconfig` 下载链接，在「设置 → 通用 → VPN 与设备管理」安装配置描述文件，再到「设置 → 通用 → 关于本机 → 证书信任设置」启用 **CubeRoot Local Development CA** 的完全信任。其他设备可下载 `.cer` 并导入受信任的根证书。完成后打开终端显示的 HTTPS 网址。证书下载端口为 3444，HTTPS 端口为 3443，视频媒体使用本机局域网的 TCP 7881 和 UDP 7882。 [Apple 的证书信任说明](https://support.apple.com/zh-cn/102390)
+
+## Git 提交署名
+
+- 新同事先确认 GitHub CLI 当前登录的是本人账号。运行 `pnpm setup:local` 时，若缺少姓名或邮箱无效，脚本会用当前 GitHub 用户名和隐私邮箱补齐。已有姓名和格式正常的邮箱会保留。未使用 GitHub CLI 时可按下方命令手动设置。
+- 老同事更新代码后，已启用 `.githooks` 的仓库立即检查。运行 `cuberoot` 或在 `core/` 运行 `pnpm install` 也会启用钩子和仓库级 `user.useConfigOnly`，防止 Git 猜测身份。已有自定义 hooksPath 时保留并提示，请在自定义钩子中转调仓库的 pre-commit 和 pre-push，传递原参数和标准输入。
+- 在 `core/` 运行 `node scripts/git-identity.mjs setup` 可单独补齐配置。手动设置时把以下示例替换为本人姓名和 [GitHub 邮箱设置](https://github.com/settings/emails) 中的已验证邮箱或完整隐私邮箱。仅影响当前仓库。
+
+```sh
+git config --local user.name "你的姓名"
+git config --local user.email "你的 GitHub 提交邮箱"
+git var GIT_AUTHOR_IDENT
+```
+
+提交时检查实际作者，推送分支时检查待推送提交，拒绝本机 .local 等无效地址。格式正常不代表已绑定账号。[Commit identity](../../.github/workflows/commit-identity.yml) 在分支推送和 PR 时通过 GitHub 检查新增提交的关联结果，失败会标红，不能撤回已推送的提交。
+
+修改配置不会更改历史。如果只有最近一次尚未推送的提交需要修复，确认是本人提交且暂存区为空后运行 `git commit --amend --reset-author --no-edit`。已推送的真实邮箱可以尝试在 GitHub 添加并验证，本机 .local 地址无法绑定。不要强推共享分支。
 
 ## 多电脑同时开发
 
@@ -227,3 +243,44 @@ pnpm upstream:sync --only algtrainers
 AI App 需具备终端和本地文件操作能力；账号登录、系统管理员确认由本人完成，不向 AI 提供密码。普通网页开发不默认安装 Docker、数据库、Rust、完整 Xcode 或 Android Studio；需要原生端/求解器等具体任务时再补。默认开发 API 连接线上。
 
 配置后在新终端输入 `cuberoot`：启动过程和服务日志留在当前终端，服务就绪后打开网址。尚未批准开发域名时使用本地网址；开发网址申请完成后，enroll.ts 自动将同一 checkout 的登记切换为 `local-dev.mts --preview 设备标识`，由前台 runner 管理隧道。日常再次执行 `cuberoot` 会停止旧会话、清理开发缓存并重新启动；浏览器在服务就绪后打开，日志留在当前终端。显式 `cuberoot --reuse` 才只复用已有健康服务。新会话通过本机鉴权控制通道退出旧会话；旧版 Mac/Unix 服务迁移时核对进程树及 checkout。Windows 旧版无控制记录的服务须先手动关闭原终端一次，不凭 PID 强杀。
+
+<a id="team-access"></a>
+## CubeRoot Dev 成员与权限
+
+### 自助入职
+
+1. 维护者在 CubeRoot Dev 的「成员与权限」验证网站身份，在「入职」填工作邮箱，点「保存 ZIP」。文件保存至本机「下载」并在访达中选中，拖到微信私聊发给本人。邮箱用于绑定申请，不发送邮件，不上传入职包。另行核对 SHA-256。48 小时内完成申请和审批，过期重新生成。过期仅使邀请失效，本地文件需自行删除。
+2. 请先在[账号页面](https://cuberoot.me/zh/account)核对个人账号与已验证邮箱，未注册时再注册，姓名须与网站显示名一致。同事核对来源和 SHA-256，解压后在 Mac 双击 `Mac.command`，Windows 在该目录地址栏输入 `powershell` 并回车，只运行 `.\Windows.ps1`。不要复制脚本正文。若系统限制脚本，按包内 `README.txt` 补齐工具后运行 `node ./join.mjs`，不要关闭系统保护。用本人 GitHub 登录，填姓名、确认英文账号，按提示保管本项目密钥。只私发自动复制的 `DEV1.` 申请码，另行核对 GitHub 账号与公钥指纹。
+3. 维护者在生成包的同一台 Mac 打开对应应用，选择权限，点「粘贴申请码并核对」。旁边的问号可查看和复制申请码说明。确认本人身份、仓库、指纹与范围，点「验证并确认」。签名只能证明持有对应密钥。免密 sudo 可控制整机，只给获准管理该主机的人。私下交接一次性信息。
+4. 同事在原窗口回车，关闭过就重新运行并选 2。本人接受本项目 GitHub 邀请后，脚本克隆到 `~/Developer/cuberoot.me` 或复用已有仓库，按仓库锁定版本安装并登记启动命令。Mac 检查 CubeRoot Dev.app，Windows 只安装开发命令。已有仓库有改动、来源或版本不符时保留现场。确认主机指纹后输入 `yes` 可配置并验证个人 SSH。脚本检查 Git 忽略和文件权限后把个人索引追加到仓库根目录 `.password.md`，按 `AGENTS.md` 补齐未登记信息。用完删除入职包。
+5. RAM 首次改密和 MFA 由本人完成。未勾选 GitHub 且本人无仓库权限时，不能自动拉取和安装。
+
+旧版已签发的链接仍由阿里云和 Vercel 的主域下载规则处理，均禁止缓存。新版入职无需该入口。
+
+- 阿里云在 ops/nginx/www.cuberoot.me.conf 内直连 devsite-kits.socket。保留 ops/nginx/next.cuberoot.me.conf 上的直连入口，供 Vercel 回源和旧链接使用。两个入口都关闭下载访问日志。
+- Vercel 项目 cuberoot-me 的 “CubeRoot invitation ZIP downloads” 规则仅将主域匹配的 ZIP 请求内部转发到 next.cuberoot.me 的同一路径。规则独立于 Git 部署，不要重定向或回源到主域。
+- 修改任一路由后，用同一个短期测试包分别指定两条 DNS 线路验证 HTTPS，要求下载内容一致、到期后均返回 404。链接等同下载凭证，请勿转发或粘贴到日志、文档、工单中。
+
+新老同事统一按回车申请，沿用原显示名与 SSH 英文账号。工具逐项识别已有权限和待接受邀请。确认时复核状态，登记可核实的已有身份，只补齐明确缺项。历史 RAM 或 SSH 无法确认归属时跳过，离职另查。已有环境齐全时跳过拉取和安装，不重置本地改动。
+
+### 交接与离职
+
+展开交接信息后，复制图标只复制该项的值。「复制全部交接信息」包含保存说明和本次一次性凭据，仅私发给同事本人，不能整段粘到文件或发给 AI。两分钟内粘贴，返回或关闭前完成交接。AI 只接收单独的操作说明。
+
+**同事离职**。维护者在对应 Dev 应用的「成员与权限」验证网站身份，选择「离职」，填原姓名、英文账号、GitHub 用户名和工作邮箱，无需再次索要公钥。默认核对四项，逐项确认预览后点「验证并回收权限」。系统验证通过后才开始回收。核对失败或预览变化时重新检查，部分完成时仅补办未确认项。取消勾选的服务不会处理，不能视为完成离职。
+
+只处理本机可核对的项目身份。撤销本仓库协作或邀请、停用已登记的专用 RAM 用户控制台登录和活跃 AccessKey、解绑本实例策略、停用个人 SSH 登录和免密 sudo 并尝试结束个人会话，保留主目录。已开始回收的项目权限不能用入职续办直接恢复。旧账号、共享身份、其他云授权、单独分配的第三方权限与残留管理会话须另行复核。交接文件、项目和部署密钥，轮换对方可能掌握的共享凭据；不能靠撤权收回已克隆的代码。
+
+本站仅撤销匹配的普通管理员，保留个人网站账号和 WCA 超级管理员。
+
+「成员与权限」独立运行，窗口空闲时自动载入已安装的新版。编辑或交接期间保留当前窗口。主工作台监测本机仓库的构建输入，后台准备新版，回到前台并空闲时自动重开并恢复页面。工作台托管的服务运行期间推迟切换。也可从应用菜单选择「重新启动」，先核对停止提示。
+
+**同事收到交接信息后**，先核对项目为 `cuberoot.me`。RAM 初始密码只用于首次登录，立即改密并绑定 MFA。邀请码由本人激活，均不要转发给 AI。若自助程序尚未配置 SSH，将交接中的 SSH 配置合并到本人配置文件，确认 `IdentityFile` 指向自己的 `~/.ssh/id_ed25519_cuberoot`。用 `ssh-keygen -lf ~/.ssh/id_ed25519_cuberoot.pub` 查看个人公钥指纹，用 `ssh -G cuberoot` 核对实际主机、用户名和密钥路径。首次连接单独比对服务器指纹，再验证个人账号。请 AI 按仓库根目录 `AGENTS.md` 的「同事首次交接与 AI 查找连接信息」新建或合并本机 `.password.md`。其中只记账号、入口、路径、指纹与已办或待办状态。
+
+「成员与权限」先显示本站管理员验证。登录名按项目自动填入，显示「使用已保存的密码」时直接点「验证并继续」。验证通过后才显示同事资料和权限选项。即使只开通 GitHub 或 SSH，也须先验证。核对和开通时都会重新检查管理员权限。
+
+需要更换本机记录时，保留同一登录名并输入新密码，勾选「网站验证通过后记住密码」。只有本站管理员验证成功才更新，取消勾选仅在本次使用。修改登录名后须手动输入密码，不会覆盖维护者记录。此操作不修改线上密码。
+
+默认包括本站仓库协作、单实例 RAM、个人 SSH 免密 sudo 和网站管理员。sudo 等同整机控制，须按人授权并确认机器及其可读取的凭据只属于本站。保留 WCA 超级管理员。按需取消各项，未办项单独记下。交接初始密码和连接信息后再关闭，确认同事已接受邀请、绑定 MFA、从本人设备登录正确的主机与网站。失败时核对已成功项，使用相同身份仅补办缺项。仅本地记录可识别此前经本工具开通的账号，旧账号另行核实。
+
+本站配置与网站接口在 `core/scripts/team-onboarding/`。共用表单和维护者工具来自 App Foundation 的 `tools/desktop-workspace/` 与 `tools/team-onboarding/README.md`。普通开发机安装应用不会获得维护者配置。

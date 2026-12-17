@@ -6,6 +6,7 @@ zero=0000000000000000000000000000000000000000
 while read -r local_ref head remote_ref base; do
   case "$remote_ref" in refs/heads/*) ;; *) continue ;; esac
   [ "$head" != "$zero" ] || continue
+  node core/scripts/git-identity.mjs push "$base" "$head" "${1:-origin}" </dev/null
   if [ "$remote_ref" = refs/heads/main ] && [ "$base" != "$zero" ] &&
       [ "${GITHUB_ACTIONS:-}" != true ] && [ "${CUBEROOT_SKIP_PUSH_CHECKS:-}" != 1 ]; then
     node core/scripts/ci/push-gate.mts "$base" "$head" </dev/null
