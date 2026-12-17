@@ -1,0 +1,93 @@
+/* Shared 3D Speedcube Viewport & Concentric 54-Sticker Resonance Halo */
+
+.daily-cube-viewport {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  touch-action: none;
+}
+
+.daily-cube-viewport--interactive {
+  width: min(100%, 420px);
+  aspect-ratio: 1 / 1;
+}
+
+.daily-cube-viewport--preview {
+  width: 146px;
+  height: 146px;
+  flex-shrink: 0;
+}
+
+.daily-cube-canvas {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+
+.daily-cube-canvas:active {
+  cursor: grabbing;
+}
+
+.daily-halo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  transition: transform 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.daily-halo.is-solved {
+  transform: scale(1.03);
+}
+
+.daily-halo-track {
+  stroke: color-mix(in srgb, var(--foreground) 12%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+}
+
+.daily-halo-arc {
+  opacity: 0;
+  transition: opacity 320ms ease;
+}
+
+.daily-halo-arc.is-lit {
+  opacity: 0.88;
+}
+
+.daily-halo-arc.is-white.is-lit {
+  stroke: color-mix(in srgb, var(--foreground) 48%, transparent);
+}
+
+.daily-halo-tick {
+  opacity: 0.22;
+  transition: opacity 220ms ease, stroke-width 220ms ease;
+}
+
+.daily-halo-tick.is-white {
+  stroke: color-mix(in srgb, var(--foreground) 56%, transparent);
+  opacity: 0.22;
+}
+
+.daily-halo-tick.is-lit {
+  opacity: 0.96;
+}
+
+.daily-halo-tick.is-white.is-lit {
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .daily-halo,
+  .daily-halo-arc,
+  .daily-halo-tick {
+    transition: none;
+  }
+}

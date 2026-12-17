@@ -70,6 +70,10 @@ const RecentScrambles = dynamic(() => import('@/components/RecentScrambles'), {
 const TodayRecon = dynamic(() => import('@/components/TodayRecon'), {
   loading: () => <SkeletonBlock className="landing-widget-skeleton" />,
 });
+const DailyCubeHomeCard = dynamic(() => import('@/components/DailyCubeHomeCard'), {
+  ssr: false,
+  loading: () => <SkeletonBlock className="landing-widget-skeleton" />,
+});
 const ForumFeedPreview = dynamic(() => import('@/components/forum/ForumFeedPreview'), {
   loading: () => <SkeletonBlock className="landing-widget-skeleton" />,
 });
@@ -1068,6 +1072,9 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
               ? <SkeletonBlock className="landing-records-skeleton" />
               : <RecentWorldRecords records={recentRecords} isZh={lang === 'zh'} />}
             <div className="landing-training-links">
+              <Link href="/news" className="landing-card af-glass-surface" prefetch={false}>
+                <LandingCardContent label={tr({ zh: '魔方资讯', en: 'Cubing News' })} />
+              </Link>
               <Link href="/alg/3x3/zbll/run" className="landing-card af-glass-surface" prefetch={false}>
                 <LandingCardContent label={tr({ zh: 'ZBLL 训练', en: 'ZBLL Training' })} />
               </Link>
@@ -1103,6 +1110,8 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
           {renderCardGrid('wca', WCA_CARDS, 'wca-hero-grid')}
         </div>
       </div>
+
+      <DailyCubeHomeCard lang={lang} />
 
       {pinnedRecons === null && !pinError ? (
         <div className="landing-widget landing-widget--scrambles"><SkeletonBlock className="landing-widget-skeleton" /></div>

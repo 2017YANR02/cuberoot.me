@@ -47,6 +47,13 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
       en: 'Trace the origins, competitions and hardware of every WCA event. Compare flagship puzzles, factory versions, specs and prices, then try them in the simulator.',
     },
   },
+  'daily': {
+    title: { zh: '每日一魔', en: 'Daily Cube' },
+    description: {
+      zh: '每天三关标准杆三阶挑战：拖拽 3D 魔方逆推打乱状态，追踪连胜、对照最优解回放并分享无剧透战绩。',
+      en: 'Three daily Par-move 3x3 cube challenges: turn a live 3D cube to unwind the scramble, build your streak, compare with optimal solutions and share spoiler-free results.',
+    },
+  },
   'wca/wc-2027': { title: WC_2027_ANNOUNCEMENT.title, description: WC_2027_ANNOUNCEMENT.summary },
   'bp': {
     title: { zh: '商业计划书', en: 'Business plan' },
@@ -509,6 +516,13 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     description: {
       zh: '添加魔方根微信，查看 CubeRoot 相关地区群、项目群、方法阶段群和魔方根群。',
       en: 'Add CubeRoot on WeChat and browse regional, event, method-stage and community groups.',
+    },
+  },
+  'news': {
+    title: { zh: '魔方资讯', en: 'Cubing News' },
+    description: {
+      zh: '关注魔方赛事公示、现场纪录、选手复盘、器材与社区动态。',
+      en: 'Follow new competitions, live records, cuber reconstructions, hardware and community news.',
     },
   },
   'forum': {

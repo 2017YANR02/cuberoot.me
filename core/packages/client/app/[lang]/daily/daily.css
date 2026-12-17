@@ -1,0 +1,1032 @@
+/* ==========================================================================
+ * Daily Cube Studio (/daily) — CubeRoot Liquid Glass + Warm Editorial Tokens
+ * ========================================================================== */
+
+.daily-page {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: calc(1.1rem + var(--sat)) max(1.5rem, var(--sar)) calc(4.5rem + var(--sab)) max(1.5rem, var(--sal));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  color: var(--foreground);
+}
+
+/* ── Header ── */
+.daily-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 48px;
+}
+
+.daily-header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.daily-brand {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.daily-brand h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+.daily-edition-badge {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+}
+
+.daily-date-label {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.82rem;
+  color: var(--muted-foreground);
+}
+
+.daily-mode-tabs {
+  justify-self: center;
+}
+
+.daily-header-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+
+.daily-streak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 36px;
+  padding: 0 0.7rem;
+  border-radius: 999px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+}
+
+.daily-streak-pill.is-active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.daily-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.daily-icon-btn:hover,
+.daily-icon-btn:focus-visible {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  color: var(--foreground);
+  outline: none;
+}
+
+/* ── Stage Selector Bar ── */
+.daily-stage-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.daily-archive-banner {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-self: flex-start;
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+
+.daily-stage-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.daily-stage-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.9rem 1.05rem;
+  border-radius: 18px;
+  border: 1px solid var(--border-default);
+  background: var(--card);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 160ms ease, background 160ms ease;
+}
+
+.daily-stage-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+}
+
+.daily-stage-card:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.daily-stage-card.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--card));
+}
+
+.daily-stage-card-top {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.daily-stage-index {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.daily-stage-name {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.daily-stage-par {
+  margin-left: auto;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+}
+
+.daily-stage-card-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 20px;
+}
+
+.daily-stage-pending {
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+}
+
+.daily-stage-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--signal-success);
+}
+
+.daily-stage-score.is-optimal {
+  color: var(--signal-warning);
+}
+
+.daily-mini-mosaic {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.daily-mini-mosaic > i {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2.5px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 16%, transparent);
+}
+
+/* ── Practice Bar ── */
+.daily-practice-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+}
+
+.daily-practice-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.daily-practice-label {
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.daily-new-scramble-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.48rem 1.05rem;
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+/* ── Main Two-Column Studio Grid ── */
+.daily-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
+  gap: 1.15rem;
+  align-items: stretch;
+}
+
+/* ── Left: 3D Cube Theater ── */
+.daily-theater {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 490px;
+  padding: 3.1rem 1.25rem 2.75rem;
+  border-radius: 26px;
+  border: 1px solid var(--border-default);
+  background: radial-gradient(
+    circle at 50% 48%,
+    color-mix(in srgb, var(--accent) 10%, var(--card)) 0%,
+    var(--card) 70%
+  );
+  overflow: hidden;
+}
+
+.daily-theater-hud {
+  position: absolute;
+  left: 1.1rem;
+  right: 1.1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.daily-theater-hud > * {
+  pointer-events: auto;
+}
+
+.daily-theater-hud--top {
+  top: 1rem;
+}
+
+.daily-alignment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.36rem 0.75rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--background) 74%, transparent);
+  border: 1px solid var(--border-default);
+  font-size: 0.8rem;
+  font-weight: 550;
+  color: var(--foreground);
+}
+
+.daily-alignment-count {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+}
+
+.daily-face-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.daily-face-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  opacity: 0.24;
+  transform: scale(0.82);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 20%, transparent);
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.daily-face-dot.is-solved {
+  opacity: 1;
+  transform: scale(1.08);
+}
+
+.daily-theater-tip {
+  position: absolute;
+  bottom: 0.95rem;
+  left: 1.1rem;
+  right: 1.1rem;
+  margin: 0;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.daily-replay-banner {
+  position: absolute;
+  bottom: 0.95rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.42rem 0.9rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--background) 88%, transparent);
+  border: 1px solid var(--accent);
+  color: var(--foreground);
+  font-size: 0.82rem;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+/* ── Right: Controls & Telemetry Panel ── */
+.daily-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+  border-radius: 26px;
+  border: 1px solid var(--border-default);
+  background: var(--card);
+}
+
+.daily-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.daily-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+
+.daily-kpi-label {
+  font-size: 0.76rem;
+  color: var(--muted-foreground);
+}
+
+.daily-kpi-value {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 1.32rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+.daily-kpi-value small {
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.daily-kpi-value.is-par {
+  color: var(--signal-success);
+}
+
+.daily-kpi-value.is-over {
+  color: var(--accent);
+}
+
+.daily-par-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  overflow: hidden;
+}
+
+.daily-par-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--signal-success);
+  transition: width 220ms cubic-bezier(0.2, 0.8, 0.2, 1), background 220ms ease;
+}
+
+.daily-par-bar-fill.is-over {
+  background: var(--accent);
+}
+
+/* ── Move Timeline ── */
+.daily-timeline-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.daily-timeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+}
+
+.daily-countdown {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.78rem;
+}
+
+.daily-timeline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0.55rem 0.7rem;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+
+.daily-timeline-empty {
+  font-size: 0.84rem;
+  color: var(--faint-foreground);
+}
+
+.daily-move-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.24rem 0.58rem;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--border-default);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--foreground);
+  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.daily-move-pill.is-highlight {
+  transform: scale(1.08);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.daily-move-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2.5px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+
+/* ── Smart Hint Box ── */
+.daily-hint-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+.daily-hint-text {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+  font-weight: 550;
+  color: var(--foreground);
+}
+
+.daily-hint-text svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.daily-hint-apply {
+  padding: 0.36rem 0.9rem;
+  font-size: 0.82rem;
+  flex-shrink: 0;
+}
+
+/* ── Tactile WCA Face Move Pad ── */
+.daily-move-pad {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.daily-face-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.45rem;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--foreground) 3.5%, transparent);
+}
+
+.daily-face-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  min-width: 34px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--muted-foreground);
+}
+
+.daily-face-badge > i {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 20%, transparent);
+}
+
+.daily-face-btns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.32rem;
+  flex: 1;
+}
+
+.daily-move-btn {
+  height: 36px;
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--foreground);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 90ms ease, background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.daily-move-btn:hover:not(:disabled) {
+  background: var(--muted);
+  border-color: var(--border-strong);
+}
+
+.daily-move-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.daily-move-btn:focus-visible {
+  outline: none;
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.daily-move-btn.is-hinted {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border-color: var(--accent);
+}
+
+.daily-move-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.daily-controls-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.daily-action-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.48rem 0.95rem;
+  font-size: 0.86rem;
+  font-weight: 550;
+}
+
+.daily-action-pill:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.daily-text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 0.84rem;
+  font-weight: 550;
+  cursor: pointer;
+  padding: 0.36rem 0.55rem;
+  border-radius: 999px;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.daily-text-btn:hover,
+.daily-text-btn:focus-visible {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  outline: none;
+}
+
+.daily-kbd-note {
+  margin: auto 0 0;
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+}
+
+/* ── Victory & Replay Theater ── */
+.daily-victory {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.daily-medal {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--signal-success) 10%, transparent);
+}
+
+.daily-medal--optimal {
+  background: color-mix(in srgb, var(--signal-warning) 13%, transparent);
+}
+
+.daily-medal--optimal > svg {
+  color: var(--signal-warning);
+  flex-shrink: 0;
+}
+
+.daily-medal--great > svg,
+.daily-medal--cleared > svg {
+  color: var(--signal-success);
+  flex-shrink: 0;
+}
+
+.daily-medal strong {
+  display: block;
+  font-size: 1rem;
+  color: var(--foreground);
+}
+
+.daily-medal span {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--muted-foreground);
+}
+
+.daily-par-reveal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+
+.daily-par-reveal-label {
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+}
+
+.daily-par-reveal-alg {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: var(--foreground);
+}
+
+.daily-replay-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.daily-victory-cta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.daily-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.72rem 1.25rem;
+  font-size: 0.95rem;
+}
+
+.daily-share-secondary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.daily-bridge-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--border-default);
+}
+
+.daily-bridge-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  transition: color 140ms ease;
+}
+
+.daily-bridge-link:hover,
+.daily-bridge-link:focus-visible {
+  color: var(--accent);
+  outline: none;
+}
+
+/* ── Archive Calendar & Stats ── */
+.daily-archive {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.daily-stats-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.daily-stat-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1rem 1.15rem;
+  border-radius: 20px;
+  border: 1px solid var(--border-default);
+  background: var(--card);
+}
+
+.daily-stat-label {
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+}
+
+.daily-stat-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 1.65rem;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.daily-stat-flame {
+  color: var(--accent);
+}
+
+.daily-stat-star {
+  color: var(--signal-warning);
+}
+
+.daily-stat-sub {
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+}
+
+.daily-archive-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+  border-radius: 24px;
+  border: 1px solid var(--border-default);
+  background: var(--card);
+}
+
+.daily-archive-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.daily-archive-head h2 {
+  margin: 0 0 0.2rem;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.daily-archive-head p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--muted-foreground);
+}
+
+.daily-archive-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+}
+
+.daily-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.daily-pip {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--foreground) 16%, transparent);
+}
+
+.daily-pip.is-cleared {
+  background: var(--signal-success);
+}
+
+.daily-pip.is-optimal {
+  background: var(--signal-warning);
+}
+
+.daily-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.daily-cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.72rem 0.45rem;
+  border-radius: 16px;
+  border: 1px solid var(--border-default);
+  background: color-mix(in srgb, var(--foreground) 3%, transparent);
+  color: var(--foreground);
+  cursor: pointer;
+  transition: transform 160ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.daily-cal-day:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+}
+
+.daily-cal-day:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.daily-cal-day.is-today {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.daily-cal-day.is-complete {
+  background: color-mix(in srgb, var(--signal-success) 10%, transparent);
+}
+
+.daily-cal-edition {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.7rem;
+  color: var(--muted-foreground);
+}
+
+.daily-cal-date {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.daily-cal-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ── Responsive ── */
+@media (max-width: 900px) {
+  .daily-header {
+    grid-template-columns: 1fr auto;
+    row-gap: 0.75rem;
+  }
+  .daily-mode-tabs {
+    grid-column: 1 / -1;
+    order: 3;
+    justify-self: start;
+  }
+  .daily-workspace {
+    grid-template-columns: 1fr;
+  }
+  .daily-theater {
+    min-height: 390px;
+  }
+  .daily-stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .daily-calendar-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .daily-page {
+    padding: calc(0.85rem + var(--sat)) max(1rem, var(--sar)) calc(4rem + var(--sab)) max(1rem, var(--sal));
+  }
+  .daily-stage-cards {
+    grid-template-columns: 1fr;
+  }
+  .daily-move-pad {
+    grid-template-columns: 1fr;
+  }
+  .daily-theater {
+    min-height: 340px;
+  }
+  .daily-calendar-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .daily-stage-card,
+  .daily-cal-day,
+  .daily-halo,
+  .daily-halo-arc,
+  .daily-halo-tick,
+  .daily-par-bar-fill,
+  .daily-move-pill,
+  .daily-move-btn {
+    transition: none;
+  }
+}
