@@ -190,6 +190,7 @@ private final class ProjectionWindow: NSWindow {
 final class WindowsProjection: ObservableObject {
     @Published private(set) var active = false
     @Published private(set) var message = ""
+    @Published private(set) var mirroring = false
     private var process: Process?
     private var window: ProjectionWindow?
     private var timer: Timer?
@@ -207,16 +208,17 @@ final class WindowsProjection: ObservableObject {
         }
     }
 
-    func start(in directory: URL) {
+    func start(in directory: URL, mirror: Bool = false) {
         guard !active else { return }
         guard let screen = Self.studioDisplay else {
             message = localized("请先连接 Studio Display 并关闭镜像。", "Connect Studio Display and turn off mirroring first.")
             return
         }
+        mirroring = mirror
         let pipe = Pipe(), task = Process()
         task.currentDirectoryURL = directory
         task.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        task.arguments = ["-u", directory.appendingPathComponent("agent.py").path, "--project"]
+        task.arguments = ["-u", directory.appendingPathComponent("agent.py").path, mirror ? "--project" : "--extend"]
         task.standardOutput = pipe
         task.standardInput = FileHandle.nullDevice
         do { try task.run() } catch { message = error.localizedDescription; return }
@@ -272,7 +274,9 @@ final class WindowsProjection: ObservableObject {
             try? source.close()
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.process === task else { return }
-                self.stop(error: self.received == 0 ? localized("投屏未启动，请检查 Windows 登录和有线连接。", "Check the Windows login and wired connection.") : "")
+                let reason = mirror ? localized("请检查 Windows 登录和有线连接。", "Check the Windows login and wired connection.")
+                    : localized("扩展未启动，请检查 Windows 虚拟显示驱动和有线连接。", "Check the Windows virtual display driver and wired connection.")
+                self.stop(error: self.received == 0 ? reason : "")
             }
         }
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
@@ -282,7 +286,7 @@ final class WindowsProjection: ObservableObject {
                 panel.setFrame(target.frame, display: true)
                 panel.makeKeyAndOrderFront(nil)
             }
-            if renderer.status == .failed || (self.received == 0 && Date().timeIntervalSince(self.last) > 12) {
+            if renderer.status == .failed || (self.received == 0 && Date().timeIntervalSince(self.last) > 18) {
                 self.stop(error: localized("未能播放 Windows 画面，请重新连接。", "Could not play the Windows desktop. Reconnect to try again."))
                 return
             }

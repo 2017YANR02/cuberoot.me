@@ -9,7 +9,7 @@ struct MiniPointerEvents {
     mutating func decode(_ line: String) -> [MiniInput] {
         let fields = line.split(separator: " ")
         if fields.count == 5, fields[0] == "k" {
-            guard let key = UInt16(fields[1]), key < 128, key != 59, key != 62,
+            guard let key = UInt16(fields[1]), key < 128,
                   let phase = Int(fields[2]), (0...2).contains(phase),
                   let flags = UInt64(fields[3]), fields[4] == "0" || fields[4] == "1" else { return [] }
             modifiers = flags

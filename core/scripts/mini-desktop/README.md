@@ -1,6 +1,6 @@
 # Mac mini 远程桌面
 
-工作台的「屏幕共享 → 屏幕」使用已配对的雷雳 SSH 连接。远程窗口显示 Mini 主屏，Windows 可使用另一块桌面。投屏会话只临时调整虚拟桌面，退出后由系统恢复，不改变 Studio Display 的显示模式。
+工作台的「屏幕共享 → 屏幕」使用已配对的雷雳 SSH 连接。Mini 只使用 BetterDisplay 16:9 虚拟主屏时，远程窗口默认打开已有的主桌面。Windows 输出默认独立扩展。右键点击对应连线可切换模式。投屏会话只临时调整虚拟桌面，退出后由系统恢复，不改变 Studio Display 的显示模式。
 
 ## 使用
 
@@ -19,10 +19,10 @@
 
 - 已配对的 Studio Display 直连 Mini 时，图上自动显示实体连线，不能用软件断开。Windows 默认使用左侧扩展桌面，布局为 1920 × 1080，60 Hz。通过「更多设置 → 镜像 Studio Display」可改回同屏。Pro 与 Mini 的雷雳桥需保持连接，工作台才能读取直连状态。
 - 优先使用现有的 BetterDisplay 16:9 虚拟屏。只有一块实体主屏且没有该虚拟屏时，投屏会话自行创建扩展屏。无法安全确认扩展目标时停止，不把其他屏幕送到 Windows。验收时核对 Studio 仍是主屏、两块屏幕范围不重叠、Windows 已回报首帧，窗口能从 Studio 左边缘拖过去。
-- Studio Display 接在 Pro 时，Windows 和远程窗口仍可显示同一块 Mini 虚拟桌面。单虚拟屏模式会随使用中的屏幕在 1920 × 1080 和 2560 × 1440 布局间切换。
+- Studio Display 接在 Pro 时，验收 Mini 的远程窗口能看到原有窗口和 Dock。先连 Windows 扩展屏再打开远程窗口也应显示主桌面。Mini 接有实体屏时，远程窗口默认扩展。手动选择扩展时在主屏右侧创建独立副屏，选择镜像时采集主屏。切换远程窗口不改变 Windows 左侧扩展屏。
 
 - 在 MacBook Pro 的「屏幕共享」中将 Mac Mini 连到 Windows 屏幕。无需先点「连接桌面」。Mini 直接通过网线向已配对的 Alienware M17 R4 发送 1920 × 1080 的画面，目标最高 60 帧/秒。界面按 Windows 的显示回执统计更新速率，桌面静止时会降低。MacBook Pro 和 Alienware 均可控制 Mini。需要在 Pro 播放声音时，可同时打开「连接桌面」，不影响 Pro 的 5K 画质。
-- 手动投屏时两路输入独立开关，默认开启。MacBook Pro 的键盘只在鼠标滑入 Mini 后转发，按 Control 或滑回本机立即释放。Alienware 在投屏窗口获得焦点时使用键盘和触控板，Ctrl 对应 Command，Alt 对应 Option。输入法由 Mini 决定。点击输入框后打字，两端共用画面中的 Mini 光标。切出窗口时恢复 Windows 指针。此处不支持跨机文件拖放。
+- 手动投屏时两路输入独立开关，默认开启。MacBook Pro 的键盘只在鼠标滑入 Mini 后转发，按 Control + Esc 或滑回本机立即释放。Alienware 在投屏窗口获得焦点时使用键盘和触控板，Ctrl 对应 Command，Alt 对应 Option。输入法由 Mini 决定。点击输入框后打字，两端共用画面中的 Mini 光标。切出窗口时恢复 Windows 指针。此处不支持跨机文件拖放。
 - 普通和快速切换都要确认首帧、前台焦点、失焦松键、单光标、两路分别关闭和停止投屏。未授权、待命、断线以及 Mini 未开启本机键鼠选项时均不接收 Windows 输入。
 - Pro 的 CubeRoot Display 和 Mini 的 CubeRoot Mini 都需有设备控制权限。Windows 回执确认首帧后，Pro 才通过现有雷雳连接请求键鼠控制。更新时同步安装 Pro 的工作台和 desktop-bridge 里的 agent.py、Pointer，以及 Mini 的签名程序。若未收到 Mini 的有效确认，鼠标留在本机。
 - 也可以直接点 Alienware 的「Windows 屏幕 → Mac Mini」。手动和自动投屏都按原比例把完整桌面放入 1920 × 1080。5120 × 2880 的主屏恰好填满，其他比例居中留黑边。动态画面只更新有变化的区域，小块直接无损传输，大块先发高质量 JPEG，画面稳定后用 PNG 补清。

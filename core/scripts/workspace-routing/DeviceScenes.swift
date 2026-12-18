@@ -6,7 +6,7 @@ import CoreGraphics
 struct SceneLayout: Codable, Equatable {
     let origins: [String:CGPoint]
 
-    private static func screens() -> [String:CGDirectDisplayID] {
+    static func screens() -> [String:CGDirectDisplayID] {
         var map = [String:CGDirectDisplayID]()
         for screen in NSScreen.screens {
             guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32,
@@ -23,7 +23,7 @@ struct SceneLayout: Codable, Equatable {
         guard group.count > 1 else { return nil }
         return SceneLayout(origins:group.mapValues { CGDisplayBounds($0).origin })
     }
-    func restore() -> Bool {
+    func restore(scope: CGConfigureOption = .forSession) -> Bool {
         let ids = Self.screens()
         guard Set(ids.keys) == Set(origins.keys), !ids.isEmpty,
               origins.values.filter({ $0 == .zero }).count == 1,
@@ -38,7 +38,7 @@ struct SceneLayout: Codable, Equatable {
                 return false
             }
         }
-        return CGCompleteDisplayConfiguration(config,.forSession) == .success
+        return CGCompleteDisplayConfiguration(config,scope) == .success
     }
 }
 
@@ -52,6 +52,8 @@ struct DeviceScene: Codable, Identifiable {
     var layout: SceneLayout?
     var fullScreen = false
     var mirror = false
+    var studioMirror: Bool?
+    var bookMirror: Bool?
     var useViewerAudio: Bool?
     var windowsInput: Bool?
     var pointer: Bool?
@@ -106,6 +108,9 @@ struct SceneBar: View {
     var capture: () -> DeviceScene?
     var apply: (DeviceScene) -> Void
     var cancel: () -> Void
+    var independentWindows: Bool
+    var arrangingBlocked: Bool
+    @State private var arranging = false
     @AppStorage("workbench.scenes.v1") private var stored = Data()
     @State private var naming = false
     @State private var name = ""
@@ -144,6 +149,13 @@ struct SceneBar: View {
             } label: {
                 Label(localized("场景","Scenes"),systemImage:"rectangle.3.group")
             }.fixedSize().disabled(applying)
+            Button { arranging = true } label: {
+                Label(localized("排列显示器", "Arrange Displays"), systemImage: "rectangle.3.offgrid")
+            }
+            .disabled(applying || arrangingBlocked)
+            .sheet(isPresented:$arranging) {
+                DisplayArrangement(independentWindows:independentWindows, blocked:applying || arrangingBlocked)
+            }
             if applying {
                 ProgressView().controlSize(.small)
                 Button(action:cancel) { Image(systemName:"xmark.circle.fill") }.buttonStyle(.plain)

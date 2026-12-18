@@ -86,7 +86,7 @@ extension DesktopComputer {
 }
 
 enum DesktopScreen: CaseIterable {
-    case windows, studio, builtIn
+    case windows, builtIn, studio
     var name: String {
         switch self {
         case .windows: return localized("Windows 屏幕", "Windows display")
@@ -99,7 +99,7 @@ enum DesktopScreen: CaseIterable {
 // Render the physical panel independently of the computer sending video.
 // These are the panel corners in the bundled hardware photos, in top-left
 // coordinates. Only the wallpaper and bezel belong on the receiving side.
-private struct PanelPhoto: View {
+struct PanelPhoto: View {
     let screen: DesktopScreen
 
     private static func panel(_ file: String, size: CGSize, corners: [CGPoint]) -> Image {
@@ -133,16 +133,20 @@ private struct PanelPhoto: View {
         corners: [CGPoint(x: 60, y: 168), CGPoint(x: 660, y: 168),
                   CGPoint(x: 660, y: 686), CGPoint(x: 60, y: 686)])
 
-    var body: some View {
-        Group {
-            switch screen {
-            case .windows: Self.alienware.resizable().interpolation(.high).frame(width: 60, height: 37)
-            case .studio: Self.studio.resizable().interpolation(.high).frame(width: 58, height: 50)
-            case .builtIn: Self.macBook.resizable().interpolation(.high).frame(width: 60, height: 40)
-            }
+    var image: Image {
+        switch screen {
+        case .windows: return Self.alienware
+        case .studio: return Self.studio
+        case .builtIn: return Self.macBook
         }
-        .frame(width: 64, height: 52)
-        .accessibilityHidden(true).allowsHitTesting(false)
+    }
+
+    var body: some View {
+        image.resizable().interpolation(.high)
+            .frame(width:screen == .studio ? 58 : 60,
+                   height:screen == .studio ? 50 : screen == .windows ? 37 : 40)
+            .frame(width: 64, height: 52)
+            .accessibilityHidden(true).allowsHitTesting(false)
     }
 }
 
@@ -232,7 +236,7 @@ struct DisplayWiring {
     func routes(preview: DisplayRoute? = nil) -> [DisplayRoute] {
         if var destinations {
             if let preview { destinations[preview.source] = preview.output }
-            return [DesktopComputer.windows,.mini,.book].flatMap { source -> [DisplayRoute] in
+            return DesktopComputer.allCases.flatMap { source -> [DisplayRoute] in
                 var ports=roaming[source] ?? destinations[source].map {[$0]} ?? []
                 if let preview, preview.source==source, !ports.contains(preview.output) {ports.append(preview.output)}
                 return ports.map { DisplayRoute(source:source, output:$0) }
@@ -310,6 +314,12 @@ struct DesktopDeviceMap: View {
     let summary: String
     var studioOnBook = false
     var pending: [DesktopScreen: DesktopComputer] = [:]
+    struct DisplayMode {
+        let mirror: Bool
+        let enabled: Bool
+        let select: (Bool) -> Void
+    }
+    var displayMode: ((DisplayRoute) -> DisplayMode?)?
     var devices: DevicePatch?
     var outputs: [OutputPort] = OutputPort.columns
     private var wiring: DisplayWiring {
@@ -330,7 +340,7 @@ struct DesktopDeviceMap: View {
     @GestureState private var inDrag = false
     @Namespace private var board
     @Environment(\.colorScheme) private var scheme
-    private static let computers: [DesktopComputer] = [.windows, .mini, .book]
+    private static let computers = DesktopComputer.allCases
     private let columnGap: CGFloat = 12
     private let rowHeight: CGFloat = 106
     private let heading: CGFloat = 28
@@ -381,6 +391,14 @@ struct DesktopDeviceMap: View {
                          (preview?.screen == .studio && preview?.source != .book))
     }
     private let socketGap: CGFloat = 30
+    // Keep the physical cable centered on the Studio Display card.
+    private func studioOffset(_ source: DesktopComputer) -> CGFloat {
+        switch source {
+        case .windows: return -socketGap
+        case .book: return 0
+        case .mini: return socketGap
+        }
+    }
     private func screenPort(_ route: DisplayRoute, _ width: CGFloat, preview: DisplayRoute? = nil) -> CGPoint {
         var point = port(.screen(route.output), width)
         if devices != nil {
@@ -390,8 +408,8 @@ struct DesktopDeviceMap: View {
                 point.x += (CGFloat(index) - CGFloat(ports.count - 1) / 2) * gap
             }
         }
-        if route.screen == .studio && route.source == .book && splitStudio(preview) {
-            point.x += socketGap
+        if route.screen == .studio && splitStudio(preview) {
+            point.x += studioOffset(route.source)
         }
         return point
     }
@@ -526,6 +544,13 @@ struct DesktopDeviceMap: View {
         .position(cableAnchor(route, width))
     }
 
+    private func modeMenu(_ mode: DisplayMode) -> some View {
+        let targetMirror = !mode.mirror
+        let title = targetMirror ? localized("镜像模式", "Mirror") : localized("扩展桌面", "Extend Desktop")
+        return Button(title) { mode.select(targetMirror) }
+            .disabled(!mode.enabled)
+    }
+
     private func changeBadge(_ route: DisplayRoute, adding: Bool, width: CGFloat) -> some View {
         Image(systemName: adding ? "plus" : "minus")
             .font(.system(size: 11, weight: .bold))
@@ -626,10 +651,13 @@ struct DesktopDeviceMap: View {
                             .offset(x:screenPort(route,width,preview:preview).x - frame.midX,y:5.5)
                     }
                 } else if node == .screen(OutputPort(.studio)) && splitStudio(preview) {
-                    let removing = preview?.screen == .studio && preview?.source == .book
-                    socket(removing ? wiring.sources[.studio]?.routeColor ?? tint : tint, connected: connected)
-                        .opacity(removing ? 0.3 : 1).offset(y: 5.5)
-                    socket(DesktopComputer.book.routeColor, connected: true).offset(x: socketGap, y: 5.5)
+                    let proposed = preview?.screen == .studio ? preview?.source : nil
+                    let remote = proposed == .book ? wiring.sources[.studio] : proposed ?? wiring.sources[.studio]
+                    if let remote, remote != .book {
+                        socket(remote.routeColor, connected: connected)
+                            .opacity(proposed == .book ? 0.3 : 1).offset(x: studioOffset(remote), y: 5.5)
+                    }
+                    socket(DesktopComputer.book.routeColor, connected: true).offset(y: 5.5)
                 } else {
                     socket(tint, connected: connected).offset(y: node.source ? -5.5 : 5.5)
                 }
@@ -693,6 +721,14 @@ struct DesktopDeviceMap: View {
                     cable(port(.computer(route.source), width), screenPort(route, width, preview: preview),
                           route.source.routeColor, connecting: waiting(route))
                         .opacity(removed || (selection?.touches(route) == false && preview == nil) ? 0.3 : 1)
+                    if !waiting(route), let mode = displayMode?(route), dragging == nil {
+                        let path = cablePath(port(.computer(route.source), width),screenPort(route,width))
+                        Color.clear
+                            .frame(width:width,height:box.size.height)
+                            .contentShape(path.strokedPath(.init(lineWidth:22)))
+                            .contextMenu { modeMenu(mode) }
+                            .accessibilityLabel(route.source.routeName + " → " + route.screen.name)
+                    }
                     if removed && close == nil {
                         changeBadge(route, adding: false, width: width)
                     }
@@ -718,12 +754,15 @@ struct DesktopDeviceMap: View {
                             .overlay(Circle().strokeBorder(route.source.routeColor,lineWidth:1.5))
                             .help(label)
                             .accessibilityLabel(label)
+                            .allowsHitTesting(displayMode?(route) == nil)
                             .position(cableAnchor(route,width,fixed:true,preview:preview))
                     }
                 }
                 // Keep the button mounted and clickable above its own preview.
                 if let hover, let close {
-                    closeButton(hover, close, width)
+                    if let mode = displayMode?(hover), !waiting(hover) {
+                        closeButton(hover,close,width).contextMenu { modeMenu(mode) }
+                    } else { closeButton(hover,close,width) }
                 }
                 ForEach(outputs, id: \.self) { tile(.screen($0), width, preview: preview) }
                 ForEach(Self.computers, id: \.self) { tile(.computer($0), width, preview: preview) }

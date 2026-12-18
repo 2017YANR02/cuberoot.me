@@ -3,11 +3,11 @@
 
 // The same virtual display API as the Pro's third screen. Keep the display
 // alive exactly as long as this Mini session when BetterDisplay is absent.
-static inline CGVirtualDisplay * _Nullable MiniCreateExtension(void) {
+static inline CGVirtualDisplay * _Nullable MiniCreateExtension(BOOL studio) {
     CGVirtualDisplayDescriptor *d = [CGVirtualDisplayDescriptor new];
-    d.name = @"Alienware";
-    d.vendorID = 0x4567; d.productID = 878; d.serialNum = 121208;
-    d.maxPixelsWide = 3840; d.maxPixelsHigh = 2160;
+    d.name = studio ? @"Studio Display" : @"Alienware";
+    d.vendorID = 0x4567; d.productID = studio ? 879 : 878; d.serialNum = studio ? 121209 : 121208;
+    d.maxPixelsWide = studio ? 5120 : 3840; d.maxPixelsHigh = studio ? 2880 : 2160;
     d.sizeInMillimeters = CGSizeMake(382, 215);
     d.whitePoint = CGPointMake(.3127,.329);
     d.redPrimary = CGPointMake(.64,.33);
@@ -17,6 +17,6 @@ static inline CGVirtualDisplay * _Nullable MiniCreateExtension(void) {
     CGVirtualDisplay *screen = [[CGVirtualDisplay alloc] initWithDescriptor:d];
     CGVirtualDisplaySettings *settings = [CGVirtualDisplaySettings new];
     settings.hiDPI = 1;
-    settings.modes = @[[[CGVirtualDisplayMode alloc] initWithWidth:1920 height:1080 refreshRate:60]];
+    settings.modes = @[[[CGVirtualDisplayMode alloc] initWithWidth:(studio ? 2560 : 1920) height:(studio ? 1440 : 1080) refreshRate:60]];
     return [screen applySettings:settings] ? screen : nil;
 }

@@ -79,12 +79,12 @@ struct DevicePatch {
         return info.unlocked && (!audio || speaker(port) != nil)
     }
     var ports: [OutputPort] {
-        guard audio else { return OutputPort.columns }
+        // Computer columns follow the host order, independently of the physical panels.
+        guard audio else { return DesktopComputer.allCases.map { endpoint($0) } }
         // Keep endpoint positions stable as defaults change. Core Audio also
         // publishes temporary tap aggregates which aren't playback choices.
         let active = Set(destinations.values)
-        return OutputPort.columns.flatMap { column -> [OutputPort] in
-            let host = column.screen.workstation
+        return DesktopComputer.allCases.flatMap { host -> [OutputPort] in
             let standard = endpoint(host)
             let outputs = (graph[host]?.speakers ?? []).compactMap { device -> OutputPort? in
                 let port = endpoint(host,speaker:device.id)
@@ -184,11 +184,11 @@ private enum InputGroup: CaseIterable {
         case .pointers: return localized("鼠标与移动端","Mice & Mobile")
         }
     }
-    var slots: [RoutingSlot] {
+    var slots: [DesktopComputer:RoutingSlot] {
         switch self {
-        case .keyboards: return [.winKeys,.magicKeys,.bookKeys]
-        case .trackpads: return [.winPad,.magicPad,.bookPad]
-        case .pointers: return [.mxMouse,.magicMouse,.phone]
+        case .keyboards: return [.windows:.winKeys, .book:.bookKeys, .mini:.magicKeys]
+        case .trackpads: return [.windows:.winPad, .book:.bookPad, .mini:.magicPad]
+        case .pointers: return [.windows:.mxMouse, .book:.phone, .mini:.magicMouse]
         }
     }
 }
@@ -201,10 +201,11 @@ struct DevicePatchView: View {
     @State private var expanded=false
     @State private var pairing = false
     @State private var previous: [RouteSelection]?
-    private let columns: [DesktopComputer] = [.windows,.mini,.book]
+    private let columns = DesktopComputer.allCases
     private var matrix: DevicePatch {
-        let items: [RoutingSlot] = audio ? [.winAudio,.miniAudio,.bookAudio] : (group ?? .keyboards).slots
-        return DevicePatch(graph:router.graph,slots:Dictionary(uniqueKeysWithValues:zip(columns,items)),audio:audio)
+        let slots = audio ? Dictionary(uniqueKeysWithValues: columns.map { ($0, RoutingSlot.sound($0)) })
+                          : (group ?? .keyboards).slots
+        return DevicePatch(graph:router.graph,slots:slots,audio:audio)
     }
     private func apply(_ selection: RouteSelection) {
         let slot = selection.slot

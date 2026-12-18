@@ -234,7 +234,7 @@ final class MiniLink {
         catch { if task.isRunning { task.terminate() } }
     }
     private static func configure(_ task: Process, _ quality: String) throws {
-        guard ["native","4k","1080","windows","warm","windows-mirror","warm-mirror","studio-status"].contains(quality) else { throw CocoaError(.fileReadUnknown) }
+        guard ["native-auto","4k-auto","1080-auto","native-extend","4k-extend","1080-extend","windows-extend","warm-extend","native","4k","1080","windows","warm","windows-mirror","warm-mirror","studio-status"].contains(quality) else { throw CocoaError(.fileReadUnknown) }
         task.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
         task.arguments = ["-T","-o","BatchMode=yes","-o","StrictHostKeyChecking=yes","-o","ConnectTimeout=5",
                           "-o","BindInterface=bridge0","-o","HostName=192.168.248.2","-o","ServerAliveInterval=2",
@@ -336,10 +336,16 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
         playback?.setEnabled(false)
         link?.close()
     }
-    func connect(_ quality: String, fullScreenOnStudio: Bool = true) {
+    @Published private(set) var requestedMirror: Bool?
+    @Published private(set) var usingPrimary = false
+    var mirroring: Bool { requestedMirror ?? usingPrimary }
+    func connect(_ quality: String, fullScreenOnStudio: Bool = true, mirror: Bool? = nil) {
         guard !active else { show(); return }
         let connection = MiniLink()
-        do { try connection.run(quality) } catch { message = error.localizedDescription; return }
+        requestedMirror = mirror
+        usingPrimary = false
+        let suffix = mirror.map { $0 ? "" : "-extend" } ?? "-auto"
+        do { try connection.run(quality + suffix) } catch { message = error.localizedDescription; return }
         link = connection
         self.fullScreenOnStudio = fullScreenOnStudio
         soundWarning = ""
@@ -407,6 +413,10 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
                                 failure = localized("请在 Mini 的隐私与安全性中允许 CubeRoot Mini 录屏。", "Allow screen recording for CubeRoot Mini in Privacy & Security on the Mini.")
                                 return
                             }
+                            if fields.first == "extension-error" {
+                                failure = localized("无法创建 Mini 扩展桌面。", "Could not create an extended desktop on the Mini.")
+                                return
+                            }
                             if fields.first == "busy" {
                                 failure = localized("Mini 已有连接，请先断开。", "Disconnect the existing Mini session first.")
                                 return
@@ -415,13 +425,15 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
                                 failure = localized("请先关闭 Mini 上反向打开的屏幕共享窗口。", "Close the reverse Screen Sharing window on the Mini first.")
                                 return
                             }
-                            guard fields.count == 5 || (fields.count == 6 && fields[5] == "stream"), let rate = Int(fields[4]), (1...120).contains(rate), fields[0] == "ready", let width = Int(fields[1]), let height = Int(fields[2]),
+                            let primary = mirror == nil && fields.count == 6 && fields[5] == "stream-main"
+                            guard fields.count == 5 || primary || (fields.count == 6 && fields[5] == "stream"), let rate = Int(fields[4]), (1...120).contains(rate), fields[0] == "ready", let width = Int(fields[1]), let height = Int(fields[2]),
                                   (1...5120).contains(width), (1...5120).contains(height) else { return }
                             connection.configure(stream: fields.count == 6)
                             header = false
                             decoder.rate = Int32(rate)
                             DispatchQueue.main.async { [weak self] in
                                 guard let self, self.link === connection else { return }
+                                self.usingPrimary = primary
                                 self.pendingSize = CGSize(width:width,height:height)
                                 self.rate = rate
                                 self.control = fields[3] == "1"
@@ -466,7 +478,8 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
         view.interactive = control
         let panel = NSWindow(contentRect: frame, styleMask: [.titled,.closable,.miniaturizable,.resizable], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
-        panel.sharingType = .none
+        // Keep AppKit's default sharing so macOS region screenshots include
+        // the visible Mini desktop in both windowed and full-screen Spaces.
         panel.title = "Mac mini  ·  " + localized("Esc 断开", "Esc to disconnect")
         panel.subtitle = "\(Int(size.width)) × \(Int(size.height))  ·  " + localized("目标 \(rate) 帧/秒", "Target \(rate) fps") + "  ·  " + (control ? localized("可控制", "Control") : localized("仅查看", "View only"))
         caption = panel.subtitle

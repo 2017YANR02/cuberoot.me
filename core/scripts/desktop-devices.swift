@@ -1,5 +1,6 @@
 import Combine
 import AppKit
+import ServiceManagement
 import SwiftUI
 
 private let supportRoot = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
@@ -9,6 +10,7 @@ private let soundRoot = supportRoot.appendingPathComponent("DJIMicRoute")
 private struct DisplayReport: Decodable {
     let phase: String
     let pointer: String?
+    let mirror: Bool?
     let fps: Int
     let time: Double
 }
@@ -47,6 +49,11 @@ struct DesktopDevices: View {
     @State private var builtIn = false
     @State private var lastChange: Change?
     @State private var studio = false
+    @State private var bookMirror = false
+    @State private var liveBookMirror = false
+    @State private var physicalMirror = false
+    @State private var beforeMirror: SceneLayout?
+    @State private var switchingViewer = false
     @State private var remoteStudio = false
     @State private var checkingStudio = false
     @State private var checkedStudio = Date.distantPast
@@ -75,8 +82,10 @@ struct DesktopDevices: View {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
     private func update() {
-        studio = WindowsProjection.studioDisplay != nil
-        builtIn = NSScreen.screens.contains { screen in
+        physicalMirror = Self.panelPair.map { CGDisplayMirrorsDisplay($0.studio) == $0.book || CGDisplayMirrorsDisplay($0.book) == $0.studio } ?? false
+        studio = WindowsProjection.studioDisplay != nil || physicalMirror
+        bookMirror = value("book-mirror") == "1"
+        builtIn = physicalMirror || NSScreen.screens.contains { screen in
             guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 else { return false }
             return CGDisplayIsBuiltin(id) != 0
         }
@@ -111,6 +120,7 @@ struct DesktopDevices: View {
         if let json = value("status.json"), let report = try? JSONDecoder().decode(DisplayReport.self, from: Data(json.utf8)),
            Date().timeIntervalSince1970 - report.time < 10 {
             pointer = report.pointer ?? ""
+            liveBookMirror = report.mirror ?? false
             phase = report.phase
             fps = report.fps
         } else { phase = "" }
@@ -205,11 +215,11 @@ struct DesktopDevices: View {
     }
     private var pointerHint: String {
         switch pointer {
-        case "left": return localized("从 Mac 屏幕左侧滑入 Windows，向右滑回。按 Control 随时返回 Mac。", "Slide left into Windows and right to return. Press Control to return anytime.")
-        case "right": return localized("从 Mac 屏幕右侧滑入 Windows，向左滑回。按 Control 随时返回 Mac。", "Slide right into Windows and left to return. Press Control to return anytime.")
-        case "top": return localized("从 Mac 屏幕上方滑入 Windows，向下滑回。按 Control 随时返回 Mac。", "Slide up into Windows and down to return. Press Control to return anytime.")
-        case "bottom": return localized("从 Mac 屏幕下方滑入 Windows，向上滑回。按 Control 随时返回 Mac。", "Slide down into Windows and up to return. Press Control to return anytime.")
-        case "remote": return localized("鼠标在 Windows 上。按 Control 返回 Mac。", "Pointer on Windows. Press Control to return to Mac.")
+        case "left": return localized("从 Mac 屏幕左侧滑入 Windows，向右滑回。按 Control + Esc 随时返回 Mac。", "Slide left into Windows and right to return. Press Control + Esc to return anytime.")
+        case "right": return localized("从 Mac 屏幕右侧滑入 Windows，向左滑回。按 Control + Esc 随时返回 Mac。", "Slide right into Windows and left to return. Press Control + Esc to return anytime.")
+        case "top": return localized("从 Mac 屏幕上方滑入 Windows，向下滑回。按 Control + Esc 随时返回 Mac。", "Slide up into Windows and down to return. Press Control + Esc to return anytime.")
+        case "bottom": return localized("从 Mac 屏幕下方滑入 Windows，向上滑回。按 Control + Esc 随时返回 Mac。", "Slide down into Windows and up to return. Press Control + Esc to return anytime.")
+        case "remote": return localized("鼠标在 Windows 上。Control + Z 截图，Control + Esc 返回 Mac。", "Pointer on Windows. Control + Z to capture, Control + Esc to return to Mac.")
         case "unavailable": return localized("跨屏鼠标不可用，请检查设备控制权限和有线连接。", "Pointer unavailable. Check Accessibility and the wired connection.")
         default: return localized("正在准备跨屏鼠标…", "Connecting the shared pointer…")
         }
@@ -381,15 +391,6 @@ struct DesktopDevices: View {
         }
     }
 
-    private var arrangement: some View {
-        HStack {
-            Button(localized("显示器排列…", "Arrange Displays…")) { settings("com.apple.Displays-Settings.extension") }
-            if FileManager.default.fileExists(atPath: displayRoot.appendingPathComponent("arrangements.json").path) {
-                Text(localized("重连时自动恢复上次排列", "Restore the last arrangement on reconnect")).font(.callout).foregroundStyle(.secondary)
-            }
-        }
-    }
-
     private var windowsToStudio: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -502,14 +503,12 @@ struct DesktopDevices: View {
         switch (screen,pc) {
         case (.windows,.windows), (.builtIn,_): kind = localized("本机画面", "local display")
         case (.windows,.mini): kind = miniCast.extendedDesktop ? localized("扩展桌面", "extended desktop") : localized("镜像", "mirror")
-        case (.studio,.mini): kind = directStudio ? localized("直连", "Direct") : localized("远程窗口", "Remote window")
-        case (.studio,.windows): kind = localized("投屏", "Mirror")
-        default: kind = localized("扩展桌面", "extended desktop")
-        }
-        if screen == .studio && studio && pc != .book {
-            return pc == .mini
-                ? localized("MacBook Pro 扩展桌面，Mini 远程窗口","MacBook Pro desktop with Mini window")
-                : localized("MacBook Pro 扩展桌面，Windows 投屏","MacBook Pro desktop with Windows mirror")
+        case (.windows,.book): kind = liveBookMirror ? localized("镜像","Mirror") : localized("扩展桌面","Extended desktop")
+        case (.studio,.book): kind = physicalMirror ? localized("镜像","Mirror") : localized("扩展桌面","Extended desktop")
+        case (.studio,.mini): kind = directStudio ? localized("直连", "Direct") :
+            miniDesktop.usingPrimary ? localized("主桌面","Main desktop") :
+            miniDesktop.mirroring ? localized("镜像","Mirror") : localized("扩展桌面","Extended desktop")
+        case (.studio,.windows): kind = projection.mirroring ? localized("镜像","Mirror") : localized("扩展桌面","Extended desktop")
         }
         return pc.routeName + " " + kind
     }
@@ -531,6 +530,7 @@ struct DesktopDevices: View {
             }
             if !studio { return localized("请接入 Studio Display 并关闭屏幕镜像。", "Connect Studio Display and turn off display mirroring.") }
             if link.source == .book { return nil }
+            if physicalMirror { return localized("先右键蓝线切回扩展桌面。","Switch the blue cable to Extend Desktop first.") }
             if link.source == .windows {
                 if windowsSource == .book {
                     return localized("先把 Windows 屏幕接回 Alienware，再投到 Studio Display。", "Reconnect the Windows display to Alienware first.")
@@ -553,8 +553,11 @@ struct DesktopDevices: View {
         guard !castControlsDisabled, !transferring else { return }
         if choice == "mini" { windowsRequest = nil; miniCast.start(); return }
         guard ["auto", "on", "off"].contains(choice) else { return }
+        // End capture before clearing its mirror choice to avoid briefly
+        // attaching a third screen when disconnecting a mirror session.
         if choice != mode { set("mode", choice) }
         guard mode == choice else { return }
+        if choice == "off" && bookMirror { set("book-mirror","0") }
         // Bridge the agent's reporting interval. Only a real report can confirm a route.
         let target: DesktopComputer = choice == "off" ? .windows : .book
         windowsRequest = choice == "auto" || windowsSource == target ? nil : (target, Date().addingTimeInterval(3))
@@ -562,6 +565,77 @@ struct DesktopDevices: View {
         else { miniCast.stop() }
     }
 
+    // NSScreen removes the mirrored sink. Keep the physical cable available
+    // via the online display list so the same menu can undo mirroring.
+    private static var panelPair: (studio:CGDirectDisplayID,book:CGDirectDisplayID)? {
+        var ids = [CGDirectDisplayID](repeating:0,count:16)
+        var count:UInt32 = 0
+        guard CGGetOnlineDisplayList(16,&ids,&count) == .success else { return nil }
+        let online = ids.prefix(Int(count))
+        guard let book = online.first(where:{CGDisplayIsBuiltin($0) != 0}),
+              let studio = online.first(where:{CGDisplayVendorNumber($0)==1552 && CGDisplayModelNumber($0)==44610})
+        else { return nil }
+        return (studio,book)
+    }
+    private func setPhysicalMirror(_ mirror: Bool) {
+        guard let pair = Self.panelPair else { return }
+        var config: CGDisplayConfigRef?
+        guard CGBeginDisplayConfiguration(&config) == .success else { return }
+        let layout = mirror ? SceneLayout.capture() : beforeMirror
+        let sink = !mirror && CGDisplayMirrorsDisplay(pair.book) == pair.studio ? pair.book : pair.studio
+        guard CGConfigureDisplayMirrorOfDisplay(config,sink,mirror ? pair.book : kCGNullDirectDisplay) == .success else {
+            CGCancelDisplayConfiguration(config)
+            failure = localized("无法切换 Studio Display 模式。","Could not switch Studio Display mode.")
+            return
+        }
+        if CGCompleteDisplayConfiguration(config,.forSession) != .success {
+            failure = localized("无法切换 Studio Display 模式。","Could not switch Studio Display mode.")
+            return
+        }
+        failure = ""
+        beforeMirror = mirror ? layout : nil
+        if !mirror, let layout {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                if scene == nil && beforeMirror == nil { _ = layout.restore() }
+            }
+        }
+        update()
+    }
+    private func displayMode(_ link: DisplayRoute) -> DesktopDeviceMap.DisplayMode? {
+        guard sources[link.screen] == link.source, pendingSources[link.screen] == nil else { return nil }
+        let changingBookMode = link.source == .book && link.screen == .windows && liveBookMirror != bookMirror
+        let enabled = !transferring && scene == nil && !switchingViewer && !changingBookMode
+        let mirror: Bool
+        switch (link.source,link.screen) {
+        case (.windows,.studio): mirror = projection.mirroring
+        case (.mini,.studio) where !directStudio: mirror = miniDesktop.mirroring
+        case (.mini,.windows): mirror = miniCast.mirrorStudio
+        case (.book,.windows): mirror = liveBookMirror
+        case (.book,.studio) where builtIn && studio: mirror = physicalMirror
+        default: return nil
+        }
+        return .init(mirror:mirror,enabled:enabled) { choice in
+            guard enabled, !transferring, sources[link.screen] == link.source, mirror != choice else { return }
+            switch (link.source,link.screen) {
+            case (.windows,.studio):
+                projection.stop()
+                projection.start(in:displayRoot,mirror:choice)
+            case (.mini,.windows): miniCast.setMirror(choice)
+            case (.book,.windows): set("book-mirror",choice ? "1" : "0")
+            case (.book,.studio): setPhysicalMirror(choice)
+            case (.mini,.studio):
+                let full = miniDesktop.fullScreen
+                switchingViewer = true
+                miniDesktop.disconnect()
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.5) {
+                    switchingViewer = false
+                    guard !projection.active && !miniDesktop.active && studio && !transferring else { return }
+                    miniDesktop.connect(quality,fullScreenOnStudio:full,mirror:choice)
+                }
+            default: break
+            }
+        }
+    }
     private struct Change {
         let link: DisplayRoute
         let previous: DesktopComputer
@@ -586,17 +660,17 @@ struct DesktopDevices: View {
         case .builtIn: break
         }
     }
-    private func showStudio(_ source: DesktopComputer, fullScreen: Bool = true) {
+    private func showStudio(_ source: DesktopComputer, fullScreen: Bool = true, mirror: Bool? = nil) {
         switch source {
         case .book:
             if projection.active { projection.stop() }
             if miniDesktop.active && (!miniDesktop.visible || miniDesktop.onStudio) { miniDesktop.disconnect() }
         case .windows:
             miniCast.stop()
-            projection.start(in: displayRoot)
+            projection.start(in: displayRoot,mirror:mirror ?? false)
         case .mini:
             if miniDesktop.visible { miniDesktop.presentOnStudio(fullScreen:fullScreen) }
-            else { miniDesktop.connect(quality,fullScreenOnStudio:fullScreen) }
+            else { miniDesktop.connect(quality,fullScreenOnStudio:fullScreen,mirror:mirror) }
         }
     }
     // Disconnect the session on just this screen. Local and physical display
@@ -664,7 +738,7 @@ struct DesktopDevices: View {
         if !miniCast.message.isEmpty && !miniCast.background { return miniCast.message }
         if !miniDesktop.active && !miniDesktop.message.isEmpty { return miniDesktop.message }
         if transferring { return transferHint }
-        return ""
+        return localized("右键点击扩展屏连线，可切换扩展桌面或镜像模式。","Right-click a display cable to extend or mirror.")
     }
     private var screens: some View {
         let displayed = sources
@@ -672,7 +746,7 @@ struct DesktopDevices: View {
         return VStack(alignment: .leading, spacing: 14) {
             DesktopDeviceMap(disconnect: disconnectAction, sources: displayed, detail: routeDetail, blocked: blocked,
                              connect: applyRoute, undo: undoRoute, summary: routeSummary, studioOnBook: studio,
-                             pending: pending)
+                             pending: pending, displayMode: displayMode)
             // Pending cables have the same × control as live sessions.
             if projection.active && displayed[.studio] != .windows && pending[.studio] != .windows {
                 Button(localized("停止 Windows 投屏", "Stop Windows projection")) { projection.stop() }
@@ -702,11 +776,9 @@ struct DesktopDevices: View {
                                 applyRoute(DisplayRoute(source: .mini, screen: .windows))
                             }.disabled(castControlsDisabled || transferring)
                         }
-                        Text(localized("网线直投 Mini 主屏，可从本机滑入控制 Mini。通过「连接桌面」可在本机播放声音。", "Mirror over Ethernet and move your pointer onto the Mini. Connect to its desktop for audio."))
+                        Text(localized("Mini 只用虚拟屏时，默认显示主桌面。右键点击连线可切换模式。通过「连接桌面」可在本机播放声音。", "Show the main desktop by default on a headless Mini. Right-click the cable to switch modes. Connect to its desktop for audio."))
                             .font(.callout).foregroundStyle(.secondary)
                     }
-                    Divider()
-                    arrangement
                     if MiniStudioPanel.installed {
                         Divider()
                         MiniStudioPanel()
@@ -759,7 +831,9 @@ struct DesktopDevices: View {
                         switch section {
                         case .screens:
                             SceneBar(router:router,applying:scene != nil,presets:presets,capture:snapshot,
-                                     apply:useScene,cancel:{ scene = nil })
+                                     apply:useScene,cancel:{ scene = nil },
+                                     independentWindows:book && phase == "off" && sharing && !miniCast.active && !projection.active,
+                                     arrangingBlocked:transferring || !pendingSources.isEmpty)
                             if book { screens }
                             else { MiniStudioPanel(showsMap: true, studio: studio) }
                             if !router.message.isEmpty { Text(router.message).foregroundStyle(.secondary) }
@@ -767,6 +841,7 @@ struct DesktopDevices: View {
                         case .audio:
                             DevicePatchView(router:router,audio:true)
                             Divider()
+                            VoicePauseSettings()
                             DisclosureGroup(localized("音频设置","Audio settings")) { sound.padding(.top,12) }
                         case .inputs:
                             DevicePatchView(router:router,audio:false) { enabled in
@@ -777,6 +852,7 @@ struct DesktopDevices: View {
                     } else {
                         FileTransfersView()
                         Divider()
+                        VoicePauseSettings()
                         ClipboardSettings()
                     }
                     if !failure.isEmpty { Text(failure).foregroundStyle(.secondary) }
@@ -843,6 +919,8 @@ private extension DesktopDevices {
             saved.miniInput = miniCast.receiverInput
             saved.miniPointer = miniCast.sharePointer
             saved.mirror = miniCast.mirrorStudio
+            saved.bookMirror = liveBookMirror
+            saved.studioMirror = projection.active ? projection.mirroring : miniDesktop.active ? miniDesktop.requestedMirror : physicalMirror
         } else {
             saved.keepDisplays = keepDisplays
             saved.miniAuto = mini?.automatic
@@ -917,8 +995,13 @@ private extension DesktopDevices {
             nextStage(5)
         }
         if stage == 0 {
-            if projection.active && plan.studio != .windows { projection.stop() }
-            if miniDesktop.active && plan.studio != .mini { miniDesktop.disconnect() }
+            let mirror = plan.studioMirror == true
+            if projection.active && (plan.studio != .windows || projection.mirroring != mirror) { projection.stop() }
+            if miniDesktop.active && (plan.studio != .mini || miniDesktop.requestedMirror != plan.studioMirror) { miniDesktop.disconnect() }
+            if plan.windows == .book && (plan.bookMirror == true) != bookMirror { set("book-mirror",plan.bookMirror == true ? "1" : "0") }
+            if studio && !projection.active && !miniDesktop.active && physicalMirror != (plan.studio == .book && mirror) {
+                setPhysicalMirror(!physicalMirror)
+            }
             if let input = plan.windowsInput, keys != input { set("input",input ? "1" : "0") }
             if let pointer = plan.pointer, sharing != pointer { set("share-pointer",pointer ? "1" : "0") }
             if let quality = plan.quality { self.quality = quality }
@@ -945,8 +1028,8 @@ private extension DesktopDevices {
         }
         if stage == 2 {
             guard windowsSource == plan.windows else { return }
-            if studio && plan.studio == .mini { showStudio(.mini,fullScreen:plan.fullScreen) }
-            if studio && plan.studio == .windows { showStudio(.windows) }
+            if studio && plan.studio == .mini { showStudio(.mini,fullScreen:plan.fullScreen,mirror:plan.studioMirror) }
+            if studio && plan.studio == .windows { showStudio(.windows,mirror:plan.studioMirror == true) }
             nextStage(3)
         }
         if stage == 3 {
@@ -1048,6 +1131,62 @@ private struct OBSHotkeyAccess: View {
         .help(localized("在 OBS 设置的「快捷键」中指定开始和停止录制的按键。", "Assign Start and Stop Recording under OBS Settings → Hotkeys."))
         .onAppear { refresh() }
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in refresh() }
+    }
+}
+
+struct VoicePauseSettings: View {
+    private static let agent = SMAppService.agent(plistName: "me.cuberoot.mobile-live-launcher.voice-pause.plist")
+    private static let initializedKey = "VoicePauseDefaultApplied"
+    @State private var status = agent.status
+    @State private var issue = ""
+
+    // Apply once per user. Later changes in Dev or macOS Login Items take precedence.
+    static func applyDefault() {
+        guard #available(macOS 14.2, *), !UserDefaults.standard.bool(forKey: initializedKey) else { return }
+        do {
+            switch agent.status {
+            case .notRegistered: try agent.register()
+            case .enabled, .requiresApproval: break
+            default: return
+            }
+            UserDefaults.standard.set(true, forKey: initializedKey)
+        } catch {
+            NSLog("CubeRoot Dev: VoicePause registration failed: %@", error.localizedDescription)
+        }
+    }
+
+    private func change(_ on: Bool) {
+        issue = ""
+        do {
+            if on { try Self.agent.register() }
+            else { try Self.agent.unregister() }
+            UserDefaults.standard.set(true, forKey: Self.initializedKey)
+        } catch { issue = error.localizedDescription }
+        status = Self.agent.status
+    }
+
+    var body: some View {
+        if #available(macOS 14.2, *) {
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle(isOn: Binding(get: { status == .enabled || status == .requiresApproval }, set: change)) {
+                    Label(localized("微信输入法录音时暂停媒体", "Pause media when WeType starts recording"), systemImage: "mic")
+                        .font(.headline)
+                }
+                Text(localized("短按 Fn 或长按 ⌥⌘ 开始录音时，暂停系统可控制的音乐或视频。录音结束后，仅恢复本次自动暂停的内容。退出 Dev 后仍生效。",
+                               "Tap Fn or hold ⌥⌘ to pause media when recording starts. Only media paused by Dev resumes when recording ends. Works even when Dev is closed."))
+                    .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
+                if status == .requiresApproval {
+                    Button(localized("在「登录项与扩展」中允许后台运行", "Allow in Login Items & Extensions")) {
+                        SMAppService.openSystemSettingsLoginItems()
+                    }.buttonStyle(.link)
+                }
+                if !issue.isEmpty { Text(issue).font(.callout).textSelection(.enabled) }
+            }
+            .onAppear { status = Self.agent.status }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                status = Self.agent.status
+            }
+        }
     }
 }
 
@@ -1154,12 +1293,11 @@ final class MiniWindowsCast: ObservableObject {
     var active: Bool { running && !background }
     @Published private(set) var directStudio: Bool?
     @Published private(set) var extendedDesktop = false
-    @Published private(set) var mirrorStudio = UserDefaults.standard.bool(forKey: "miniMirrorStudio")
+    @Published private(set) var mirrorStudio = false
     private var restartForLayout = false
     func setMirror(_ mirror: Bool) {
         guard mirrorStudio != mirror else { return }
         mirrorStudio = mirror
-        UserDefaults.standard.set(mirror, forKey: "miniMirrorStudio")
         if phase == .live {
             restartForLayout = true
             stop()
@@ -1288,16 +1426,16 @@ final class MiniWindowsCast: ObservableObject {
         case "right": edge = localized("右", "right")
         case "top": edge = localized("上", "top")
         case "bottom": edge = localized("下", "bottom")
-        default: return localized("开启后，键盘会跟随鼠标控制 Mac Mini。按 Control 回到 MacBook Pro。", "When enabled, the keyboard follows the pointer to Mac Mini. Press Control to return to MacBook Pro.")
+        default: return localized("开启后，键盘会跟随鼠标控制 Mac Mini。按 Control + Esc 回到 MacBook Pro。", "When enabled, the keyboard follows the pointer to Mac Mini. Press Control + Esc to return to MacBook Pro.")
         }
-        return localized("把鼠标移出屏幕\(edge)边缘，即可控制 Mac Mini。按 Control 回到 MacBook Pro。",
-                         "Move the pointer past the \(edge) edge of the screen to control Mac Mini. Press Control to return to MacBook Pro.")
+        return localized("把鼠标移出屏幕\(edge)边缘，即可控制 Mac Mini。按 Control + Esc 回到 MacBook Pro。",
+                         "Move the pointer past the \(edge) edge of the screen to control Mac Mini. Press Control + Esc to return to MacBook Pro.")
     }
     var pointerNotice: String {
         guard sharePointer else { return "" }
         switch pointerState {
         case "left", "right", "top", "bottom": return ""
-        case "remote": return localized("键鼠正在控制 Mac Mini，按 Control 返回本机。", "Controlling Mac mini. Press Control to return.")
+        case "remote": return localized("键鼠正在控制 Mac Mini，按 Control + Esc 返回本机。", "Controlling Mac mini. Press Control + Esc to return.")
         case "keyboard": return localized("跨屏键盘不可用，键鼠已返回本机。请检查 CubeRoot Display 的设备控制权限。", "Keyboard unavailable. Input returned to this Mac. Check CubeRoot Display’s Accessibility access.")
         case "unavailable": return localized("鼠标留在本机，请检查 CubeRoot Display 的设备控制权限。", "Pointer stays here. Check CubeRoot Display’s Accessibility access.")
         case "mini": return localized("暂时只能看画面，请检查 Mini 的连接和 CubeRoot Mini 的设备控制权限。", "View only. Check the connection and CubeRoot Mini’s Accessibility access.")
@@ -1332,7 +1470,7 @@ final class MiniWindowsCast: ObservableObject {
     private func launch(standby: Bool) {
         warm = fast && extended
         let client = MiniLink()
-        do { try client.run((warm ? "warm" : "windows") + (mirrorStudio ? "-mirror" : "")) }
+        do { try client.run((warm ? "warm" : "windows") + (mirrorStudio ? "-mirror" : "-extend")) }
         catch { message = error.localizedDescription; return }
         link = client
         background = standby
@@ -1372,6 +1510,7 @@ final class MiniWindowsCast: ObservableObject {
     private func receive(_ status: String) {
         guard phase != .stopping else { return }
         switch status {
+        case "extended": extendedDesktop = true
         case "studio-extended", "studio-mirror":
             directStudio = true
             extendedDesktop = status == "studio-extended"
@@ -1529,6 +1668,8 @@ final class MiniWindowsCast: ObservableObject {
         } else if prepareAfterStop {
             prepareAfterStop = false
             prepare()
+        } else {
+            mirrorStudio = false
         }
     }
     private func unlock() {

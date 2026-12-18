@@ -37,7 +37,7 @@ def relay():
         from autocast import paired_display
         print("direct" if paired_display() else "absent")
         return 0
-    if len(sys.argv) != 2 or sys.argv[1] not in ("check", "native", "4k", "1080", "windows", "warm", "windows-mirror", "warm-mirror"):
+    if len(sys.argv) != 2 or sys.argv[1] not in ("check", "native-auto", "4k-auto", "1080-auto", "native", "4k", "1080", "native-extend", "4k-extend", "1080-extend", "windows-extend", "warm-extend", "windows", "warm", "windows-mirror", "warm-mirror"):
         return 2
     app = pathlib.Path(__file__).resolve().parents[2]
     with tempfile.TemporaryDirectory(prefix="cr-mini-", dir="/private/tmp") as folder:
@@ -50,7 +50,7 @@ def relay():
                            check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
             channel, _ = server.accept()
             with channel:
-                if sys.argv[1] not in ("windows", "warm", "windows-mirror", "warm-mirror"):
+                if sys.argv[1] not in ("windows-extend", "warm-extend", "windows", "warm", "windows-mirror", "warm-mirror"):
                     os.unlink(path)
                     server.close()
                     return forward(channel)
@@ -96,7 +96,7 @@ def forward(channel, server=None, path=None):
                             ready.unregister(server)
                             os.unlink(path)
                             server.close()
-                            bridge = windows_bridge(media, sys.argv[1] in ("warm", "warm-mirror"))
+                            bridge = windows_bridge(media, sys.argv[1] in ("warm", "warm-mirror", "warm-extend"))
                     else:
                         buf = channel.recv(1024)
                         if not buf:

@@ -158,7 +158,14 @@ struct MiniStudioPanel: View {
                 DesktopDeviceMap(disconnect: disconnect, sources: sources, detail: detail, blocked: blocked,
                                  connect: request, undo: undo,
                                  summary: !expanded && !connecting && sources[.windows] == nil ? status : "",
-                                 pending: connecting ? [.windows: .mini] : [:])
+                                 pending: connecting ? [.windows: .mini] : [:],
+                                 displayMode: { route in
+                    guard route.source == .mini, route.screen == .windows,
+                          report?.phase == "live", enabled, !paused else { return nil }
+                    return .init(mirror: mirror, enabled: true) { choice in
+                        mark("mirror", choice)
+                    }
+                })
                     .id(allowWithBook)
                 Divider()
                 DisclosureGroup(isExpanded: $expanded) {

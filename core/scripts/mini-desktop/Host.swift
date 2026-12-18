@@ -180,7 +180,7 @@ final class MiniHost: NSObject, NSApplicationDelegate {
         if candidates.count == 1 {
             id = candidates[0]
         } else {
-            guard NSScreen.screens.count == 1, let created = MiniCreateExtension() else {
+            guard NSScreen.screens.count == 1, let created = MiniCreateExtension(false) else {
                 throw CocoaError(.featureUnsupported)
             }
             extensionScreen = created
@@ -209,8 +209,50 @@ final class MiniHost: NSObject, NSApplicationDelegate {
         guard CGCompleteDisplayConfiguration(config, .forAppOnly) == .success else { throw CocoaError(.featureUnsupported) }
         return id
     }
+    // A headless Mini already has a desktop with its Dock and open windows.
+    // The independent Windows output may have been connected first.
+    @MainActor private func headlessPrimary(_ id: CGDirectDisplayID) -> Bool {
+        guard id == CGMainDisplayID(), CGDisplayIsActive(id) != 0,
+              CGDisplayVendorNumber(id) == 0x896, CGDisplayModelNumber(id) == 31821,
+              CGDisplayIsInMirrorSet(id) == 0 else { return false }
+        return NSScreen.screens.allSatisfy { screen in
+            guard let other = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 else { return false }
+            return other == id || (CGDisplayVendorNumber(other) == 0x4567 &&
+                CGDisplayModelNumber(other) == 878 && CGDisplaySerialNumber(other) == 121208 &&
+                CGDisplayIsInMirrorSet(other) == 0)
+        }
+    }
+
+    // Keep separate display identities so two concurrent streams never
+    // reuse each other's canvas or capture the Mini's primary desktop.
+    @MainActor private func createOutput(studio: Bool) async throws -> CGDirectDisplayID {
+        let main = CGMainDisplayID()
+        guard let output = MiniCreateExtension(studio) else { throw CocoaError(.featureUnsupported) }
+        extensionScreen = output
+        let id = output.displayID
+        for _ in 0..<40 {
+            if CGDisplayIsActive(id) != 0, CGDisplayCopyDisplayMode(id) != nil { break }
+            try await Task.sleep(for:.milliseconds(50))
+        }
+        guard !closing, CGMainDisplayID() == main, main != id, CGDisplayIsActive(id) != 0,
+              CGDisplayIsInMirrorSet(id) == 0 else { throw CocoaError(.featureUnsupported) }
+        let bounds = CGDisplayBounds(main)
+        let x = studio ? bounds.maxX : bounds.minX - CGDisplayBounds(id).width
+        var config: CGDisplayConfigRef?
+        guard CGBeginDisplayConfiguration(&config) == .success else { throw CocoaError(.featureUnsupported) }
+        guard CGConfigureDisplayOrigin(config,id,Int32(x),0) == .success else {
+            CGCancelDisplayConfiguration(config)
+            throw CocoaError(.featureUnsupported)
+        }
+        guard CGCompleteDisplayConfiguration(config,.forAppOnly) == .success else { throw CocoaError(.featureUnsupported) }
+        return id
+    }
     private func validExtension() -> Bool {
-        guard let studio = attachedStudio else { return false }
+        guard let studio = attachedStudio else {
+            return extensionScreen?.displayID == display && display != CGMainDisplayID() &&
+                CGDisplayIsActive(display) != 0 && CGDisplayIsInMirrorSet(display) == 0 &&
+                !CGDisplayBounds(display).intersects(CGDisplayBounds(CGMainDisplayID()))
+        }
         return pairedScreen() == studio && CGMainDisplayID() == studio &&
             CGDisplayIsActive(display) != 0 && CGDisplayIsInMirrorSet(display) == 0 &&
             CGDisplayIsInMirrorSet(studio) == 0 && !CGDisplayBounds(studio).intersects(CGDisplayBounds(display))
@@ -247,8 +289,8 @@ final class MiniHost: NSObject, NSApplicationDelegate {
         localStudio = args[2] == "studio" || args[2] == "studio-check"
         guard let client = connectSession(args[1], localStudio: localStudio) else { stop(); return }
         connection = client
-        let warm = args[2] == "warm" || args[2] == "warm-mirror"
-        let windows = localStudio || warm || args[2] == "windows" || args[2] == "windows-mirror"
+        let warm = args[2] == "warm" || args[2] == "warm-mirror" || args[2] == "warm-extend"
+        let windows = localStudio || warm || args[2] == "windows" || args[2] == "windows-mirror" || args[2] == "windows-extend"
         let screen = CGPreflightScreenCaptureAccess()
         canControl = !windows && AXIsProcessTrusted() && CGPreflightPostEventAccess()
         if args[2] == "check" || args[2] == "studio-check" {
@@ -290,6 +332,14 @@ final class MiniHost: NSObject, NSApplicationDelegate {
                         guard validExtension() else { report("extension-error"); stop(); return }
                     }
                 }
+                let automatic = !windows && args[2].hasSuffix("-auto")
+                let usePrimary = automatic && headlessPrimary(display)
+                if attachedStudio == nil && (args[2].hasSuffix("-extend") || (automatic && !usePrimary)) {
+                    do { display = try await createOutput(studio: !windows) }
+                    catch { report("extension-error"); stop(); return }
+                    extended = true
+                    guard validExtension() else { report("extension-error"); stop(); return }
+                }
                 let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
                 guard let source = content.displays.first(where: { $0.displayID == display }),
                       let mode = CGDisplayCopyDisplayMode(display) else { report("display"); stop(); return }
@@ -311,6 +361,7 @@ final class MiniHost: NSObject, NSApplicationDelegate {
                     output.receiverEvent = { [weak self] in self?.acceptReceiver($0) }
                     windowsOutput = output
                     if !localStudio && attachedStudio != nil { report(extended ? "studio-extended" : "studio-mirror") }
+                    if !localStudio && attachedStudio == nil && extended { report("extended") }
                     report("armed")
                     readInput(client)
                     return
@@ -318,7 +369,7 @@ final class MiniHost: NSObject, NSApplicationDelegate {
                 let fps = mode.refreshRate > 0 ? Int(mode.refreshRate.rounded()) :
                     (NSScreen.screens.first?.maximumFramesPerSecond ?? 60)
                 let rate = max(1, min(120, fps))
-                let limit = args[2] == "1080" ? 1920 : args[2] == "4k" ? 3840 : 5120
+                let limit = args[2].hasPrefix("1080") ? 1920 : args[2].hasPrefix("4k") ? 3840 : 5120
                 let canvas = scale?.studio ?? mode
                 let ratio = min(1, Double(limit)/Double(max(canvas.pixelWidth,canvas.pixelHeight)))
                 let width = Int(Double(canvas.pixelWidth)*ratio)/2*2
@@ -326,7 +377,8 @@ final class MiniHost: NSObject, NSApplicationDelegate {
                 sink = MiniInputSink(CGDisplayBounds(display))
                 let video = MiniCapture(client) { [weak self] in DispatchQueue.main.async { self?.stop() } }
                 capture = video
-                report("ready \(width) \(height) \(canControl ? 1 : 0) \(rate) stream")
+                let stream = usePrimary ? "stream-main" : "stream"
+                report("ready \(width) \(height) \(canControl ? 1 : 0) \(rate) \(stream)")
                 readInput(client)
                 try await video.start(source, width: width, height: height, fps: rate, apps: content.applications)
             } catch { stop() }
@@ -384,7 +436,7 @@ final class MiniHost: NSObject, NSApplicationDelegate {
         case .press:
             // Keyboard focus is shared by both displays. Never forward text
             // to the colleague's primary window when using the extension.
-            if localStudio && extended && !MiniWindowDrag.focusedWindowIsOn(receiverSink.bounds) { return }
+            if extended && !MiniWindowDrag.focusedWindowIsOn(receiverSink.bounds) { return }
             receiverSink.accept(event)
         case .release, .reset: receiverSink.accept(event)
         default: break
