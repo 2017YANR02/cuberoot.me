@@ -21,6 +21,7 @@
     "core/turbo.json",
     "core/patches/**",
     "core/vendor/continuous-corners-*.tgz",
+    "core/vendor/xlsx-*.tgz",
     "core/vendor/app-foundation/app-foundation-careers-ui-*.tgz",
     "core/vendor/app-foundation/app-foundation-collaborative-documents-*.tgz",
     "core/vendor/app-foundation/app-foundation-employee-workspace-*.tgz",

@@ -665,7 +665,7 @@ importers:
         version: file:vendor/app-foundation/app-foundation-careers-ui-0.1.0.tgz(react@19.2.4)
       '@app-foundation/collaborative-documents':
         specifier: file:../../vendor/app-foundation/app-foundation-collaborative-documents-0.1.2.tgz
-        version: file:vendor/app-foundation/app-foundation-collaborative-documents-0.1.2.tgz(342a3675186d66dc364da0969974cebb)
+        version: file:vendor/app-foundation/app-foundation-collaborative-documents-0.1.2.tgz(22dd3f649175746e792fc5ef24abc827)
       '@app-foundation/employee-workspace':
         specifier: file:../../vendor/app-foundation/app-foundation-employee-workspace-0.1.6.tgz
         version: file:vendor/app-foundation/app-foundation-employee-workspace-0.1.6.tgz(react@19.2.4)
@@ -991,8 +991,8 @@ importers:
         specifier: ^3.1.3
         version: 3.1.3
       xlsx:
-        specifier: https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
-        version: https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
+        specifier: file:../../vendor/xlsx-0.20.3.tgz
+        version: file:vendor/xlsx-0.20.3.tgz
       y-prosemirror:
         specifier: ^1.3.7
         version: 1.3.7(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.32))(yjs@13.6.32)
@@ -6895,8 +6895,8 @@ packages:
     resolution: {integrity: sha512-sqMMuL1rc0FmMBOzCpd0yuy9trqF2yTTVe+E9ogwCSWQCdDEtQUwrZPT6AxqtsFGRNxycgncbP/xmOOSPw5ZUw==}
     engines: {node: '>= 6.0'}
 
-  xlsx@https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz:
-    resolution: {integrity: sha512-oLDq3jw7AcLqKWH2AhCpVTZl8mf6X2YReP+Neh0SJUzV/BdZYjth94tG5toiMB1PPrYtxOCfaoUCkvtuH+3AJA==, tarball: https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz}
+  xlsx@file:vendor/xlsx-0.20.3.tgz:
+    resolution: {integrity: sha512-oLDq3jw7AcLqKWH2AhCpVTZl8mf6X2YReP+Neh0SJUzV/BdZYjth94tG5toiMB1PPrYtxOCfaoUCkvtuH+3AJA==, tarball: file:vendor/xlsx-0.20.3.tgz}
     version: 0.20.3
     engines: {node: '>=0.8'}
     hasBin: true
@@ -7088,7 +7088,7 @@ snapshots:
     dependencies:
       react: 19.2.4
 
-  '@app-foundation/collaborative-documents@file:vendor/app-foundation/app-foundation-collaborative-documents-0.1.2.tgz(342a3675186d66dc364da0969974cebb)':
+  '@app-foundation/collaborative-documents@file:vendor/app-foundation/app-foundation-collaborative-documents-0.1.2.tgz(22dd3f649175746e792fc5ef24abc827)':
     dependencies:
       '@app-foundation/icons': file:vendor/app-foundation/app-foundation-icons-0.1.0.tgz(lucide-react@1.8.0(react@19.2.4))(react@19.2.4)
       '@tiptap/extension-collaboration': 3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)(@tiptap/y-tiptap@3.0.8(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.32))(yjs@13.6.32))(yjs@13.6.32)
@@ -7107,7 +7107,7 @@ snapshots:
       hyperformula: 3.4.0
       react: 19.2.4
       react-dom: 19.2.4(react@19.2.4)
-      xlsx: https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
+      xlsx: file:vendor/xlsx-0.20.3.tgz
       y-prosemirror: 1.3.7(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.32))(yjs@13.6.32)
       yjs: 13.6.32
 
@@ -12921,7 +12921,7 @@ snapshots:
     dependencies:
       os-paths: 4.4.0
 
-  xlsx@https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz: {}
+  xlsx@file:vendor/xlsx-0.20.3.tgz: {}
 
   xml-js@1.6.11:
     dependencies:
