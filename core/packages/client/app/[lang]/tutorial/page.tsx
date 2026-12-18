@@ -33,14 +33,14 @@ const Ivy63Guide = lazy(() => import('./_Ivy63Guide'));
 const FOUR_CENTER_SETUP = "D' B' D B L' R' L R";
 // Highlight only the top edge sticker on the front face (F2).
 const PREDICT_COVER_FACELETS = 'd'.repeat(18) + 'dgddddddd' + 'd'.repeat(27);
-// Solved, white up and green front. Show the centers, bottom cross and FR pair.
-const F2L_COVER_FACELETS = [
-  'ddddwdddd', // U
-  'dddrrdrrd', // R
-  'ddddggdgg', // F
-  'dyyyyydyd', // D
-  'ddddoddod', // L
-  'ddddbddbd', // B
+// White down, green front. Keep the solved bottom layer and all six centers.
+const LBL_COVER_FACELETS = [
+  'ddddydddd', // U
+  'ddddodooo', // R
+  'ddddgdggg', // F
+  'wwwwwwwww', // D
+  'ddddrdrrr', // L
+  'ddddbdbbb', // B
 ].join('');
 // The Yau lesson's three-edge checkpoint, reoriented with white in front and the gap up.
 const YAU_COVER_FACELETS = [
@@ -361,12 +361,13 @@ function TutorialContent() {
       </div>}
       {puzzle === '3x3' && <div className="tutorial-methods">
         <AlgCard href="/tutorial/lbl" prefetch={false}
-          thumb={<VisualCube view="iso" scheme="yogwrb" size={112} local
-            alt={tr({ zh: '复原的三阶魔方', en: 'Solved 3×3 cube' })} />}
+          thumb={<VisualCube view="iso" faceletColors={LBL_COVER_FACELETS} size={112} local
+            alt={tr({ zh: '三阶魔方底层已复原，上两层仅中心块保留原色', en: '3×3 cube with the bottom layer solved and only the centers in color on the upper two layers' })} />}
           title={<T zh="层先法" en="LBL" />}
           sub={<T zh="从小花到六面复原" en="From daisy to solved cube" />} />
         <AlgCard href="/tutorial/3x3-cross" prefetch={false}
-          thumb={<VisualCube setup="x2" view="iso" mask="cross" scheme="wrgyob" size={112} local
+          thumb={<VisualCube view="iso" faceletColors={['ddddydddd', 'ddddoddod', 'ddddgddgd', 'dwdwwwdwd', 'ddddrddrd', 'ddddbddbd'].join('')}
+            viewportRotations={[[Axis.Y, 32], [Axis.X, 27]]} size={112} local
             alt={tr({ zh: '白色底十字', en: 'White cross on the bottom' })} />}
           title={<T zh="进阶十字" en="Advanced Cross" />}
           sub={<T zh="用更短、更顺手的解法，在观察时想完整个十字" en="Plan a short, smooth cross during inspection" />} />
@@ -377,8 +378,9 @@ function TutorialContent() {
           title={<T zh="十字课堂" en="Cross Lab" />}
           sub={<T zh="从十字练到 XCross 和 XXCross，试试自己的打乱" en="Learn Cross, XCross and XXCross with your own scramble" />} />
         <AlgCard href="/tutorial/f2l" prefetch={false}
-          thumb={<VisualCube view="iso" faceletColors={F2L_COVER_FACELETS} size={112} local
-            alt={tr({ zh: '底十字和右前角棱对', en: 'Bottom cross and front-right pair' })} />}
+          thumb={<VisualCube setup="z2 y' R U R'" view="iso"
+            stickerColors={stageStickerColors(3, resolveStageMaskFn(3, 'F2LPair', "z2 y'"))} size={112} local
+            alt={tr({ zh: 'F2L 三步基态 A+，顶层角棱对等待放入右前槽', en: 'F2L case A+ with a pair on top ready for the front-right slot' })} />}
           title={<T zh="F2L" en="F2L" />}
           sub={<T zh="从四种三步基态开始" en="Start with four three-move cases" />} />
         <AlgCard href="/speed-training" prefetch={false}
