@@ -111,6 +111,26 @@ export function buildStageTimeline<Scene extends Phase & { id: string }>(scenes:
   return { items, positions, spans, segments, duration: elapsed };
 }
 
+// A note next to a move uses the existing hold when possible. New holds
+// are inserted in the same edit as the cue, so one undo removes both.
+export function explanationPause(segments: readonly StageSegment[], index: number, side: 'before' | 'after') {
+  const turn = segments[index];
+  if (turn?.kind !== 'move') return;
+  const after = side === 'after';
+  const adjacent = index + (after ? 1 : -1);
+  const prior = segments[adjacent];
+  if (prior?.sceneId === turn.sceneId && (prior.kind === 'pause' || prior.kind === 'opening')) {
+    return { index: adjacent, part: prior, insert: false };
+  }
+  const offset = after ? 1 : 0;
+  const start = after ? turn.end : turn.start;
+  const part: StageSegment = {
+    sceneId: turn.sceneId, kind: 'pause', move: turn.move + offset, localStep: turn.localStep + offset,
+    start, end: start + 2000,
+  };
+  return { index: index + offset, part, insert: true };
+}
+
 export function timeAtStep(segments: readonly StageSegment[], step: number) {
   return segments[step - 1]?.end ?? 0;
 }
@@ -144,11 +164,40 @@ export function resolveCueTiming(segments: readonly StageSegment[], timing: CueT
   return { start, end: Math.max(start, end) };
 }
 
+export function followingCallout(previous: CueRange, duration: number): CueRange | undefined {
+  const length = previous.end - previous.start;
+  if (length <= 0 || previous.end >= duration) return;
+  return { start: previous.end, end: Math.min(duration, previous.end + length) };
+}
+
+// Measure proximity on screen, but commit the exact target timestamp.
+export function snapCueRange(range: CueRange, edge: 'start' | 'end' | 'move', duration: number,
+  targets: Iterable<number>, pixel: (time: number) => number) {
+  let distance = 8;
+  let guide: number | undefined;
+  let result = range;
+  const sides = edge === 'move' ? (['start', 'end'] as const) : [edge];
+  const positions = { start: pixel(range.start), end: pixel(range.end) };
+  for (const target of targets) {
+    const x = pixel(target);
+    for (const side of sides) {
+      const gap = Math.abs(x - positions[side]);
+      if (gap > distance || (gap === distance && guide !== undefined)) continue;
+      const candidate = shiftCueRange(range, target - range[side], edge, duration);
+      if (candidate[side] !== target) continue;
+      distance = gap;
+      result = candidate;
+      guide = target;
+    }
+  }
+  return { range: result, guide };
+}
+
 export function shiftCueRange(range: CueRange, delta: number, edge: 'start' | 'end' | 'move', duration: number): CueRange {
   const minimum = Math.min(50, duration);
   if (edge === 'start') return { start: Math.max(0, Math.min(range.end - minimum, range.start + delta)), end: range.end };
   if (edge === 'end') return { start: range.start, end: Math.min(duration, Math.max(range.start + minimum, range.end + delta)) };
-  const length = Math.max(minimum, range.end - range.start);
+  const length = range.end - range.start || minimum;
   const start = Math.max(0, Math.min(duration - length, range.start + delta));
   return { start, end: start + length };
 }

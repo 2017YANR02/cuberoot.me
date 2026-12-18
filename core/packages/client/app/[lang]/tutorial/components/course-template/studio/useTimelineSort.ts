@@ -82,6 +82,14 @@ export function useTimelineSort(track: RefObject<HTMLDivElement | null>, scroll:
         cancel();
         if (!drop) return;
         swallow.current = true;
+        // Reordering can replace the button under the pointer before click.
+        const stop = (click: globalThis.MouseEvent) => {
+          if (click.detail && track.current?.contains(click.target as Node)) {
+            click.preventDefault(); click.stopPropagation();
+          }
+        };
+        window.addEventListener('click', stop, true);
+        window.setTimeout(() => window.removeEventListener('click', stop, true), 0);
         if (drop.boundary !== index && drop.boundary !== index + 1) commit(index, drop.boundary);
       },
       onClickCapture(event: MouseEvent) {

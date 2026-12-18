@@ -1,9 +1,10 @@
+import { CalloutText, toggleMark } from '../CalloutText';
 import { useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import type { AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
+import { Tooltip } from '@/components/Tooltip';
 import TutorialCubeCallout from '../../TutorialCubeCallout';
-import { calloutTipOffset } from '../../tutorial-callout-position';
 import { tr } from '@/i18n/tr';
-import type { CalloutPosition, CalloutTail } from '../lesson';
+import type { CalloutCopy, CalloutMark, CalloutPosition, CalloutTail } from '../lesson';
 import { bilingual as t } from './studio-model';
 
 const arrows: Record<string, [number, number]> = {
@@ -29,15 +30,12 @@ function dragOrigin(handle: HTMLElement): DragOrigin | undefined {
   };
 }
 
-// Positions store the tip, so recompute it from the current box when switching sides.
-export function positionWithTail(pane: HTMLElement | null, tail: CalloutTail, fallback?: CalloutPosition): CalloutPosition {
-  const bubble = pane?.querySelector<HTMLElement>('.studio-bubble');
-  const canvas = bubble?.closest('.sim-stage')?.getBoundingClientRect();
-  if (!bubble || !canvas?.width || !canvas.height) return { x: fallback?.x ?? .5, y: fallback?.y ?? .2, tail };
-  const bounds = bubble.getBoundingClientRect();
-  const tip = calloutTipOffset(tail, bounds.width, bounds.height);
-  return offset({ canvas, tail, x: (bounds.left + tip.x - canvas.left) / canvas.width,
-    y: (bounds.top + tip.y - canvas.top) / canvas.height }, 0, 0);
+// Changing the preferred side must leave the actual apex in place.
+export function positionWithTail(pane: HTMLElement | null, tail?: CalloutTail, fallback?: CalloutPosition): CalloutPosition {
+  const bubble = pane?.querySelector<HTMLElement>('.studio-bubble[data-selected]');
+  const origin = bubble && dragOrigin(bubble);
+  const tip = fallback?.tail ? fallback : origin ? offset(origin, 0, 0) : fallback;
+  return { x: tip?.x ?? .5, y: tip?.y ?? .2, tail: tail ?? tip?.tail ?? 'bottom' };
 }
 
 function offset(origin: DragOrigin, dx: number, dy: number): CalloutPosition {
@@ -45,13 +43,23 @@ function offset(origin: DragOrigin, dx: number, dy: number): CalloutPosition {
     y: Math.max(0, Math.min(1, origin.y + dy / origin.canvas.height)) };
 }
 
-export default function StudioCallout({ message, position, targetStickers, player, paneRef, language, selected, onSelect, onMessage, onPosition }: {
+export default function StudioCallout({ message, editOnCreate, tone, position, followSticker, marks, onMarks, onHover, onMore, picking, onPick, targetStickers, player, paneRef, language, selected, onSelect, onMessage, onPosition }: {
+  editOnCreate: boolean;
+  tone?: CalloutCopy['tone']; followSticker?: string; marks?: CalloutMark[];
+  onMarks: (marks: CalloutMark[]) => void;
+  onHover: (sticker?: string) => void;
+  onMore: () => void;
+  picking: boolean;
+  onPick: () => void;
   message: string; position?: CalloutPosition; targetStickers: readonly string[]; language: 'zh' | 'en'; selected: boolean;
   player: RefObject<AlgPlayerHandle | null>; paneRef: RefObject<HTMLDivElement | null>;
-  onSelect: () => void; onMessage: (message: string, editGroup: symbol) => void; onPosition: (position: CalloutPosition) => void;
+  onSelect: () => void; onMessage: (message: string, editGroup: symbol) => void; onPosition: (position?: CalloutPosition, sticker?: string) => void;
 }) {
+  const [snapped, setSnapped] = useState<string>();
+  const [range, setRange] = useState<{ start: number; end: number }>();
   const [pending, setPending] = useState<CalloutPosition>();
-  const [editGroup, setEditGroup] = useState<symbol>();
+  const [editGroup, setEditGroup] = useState<symbol | undefined>(() => editOnCreate ? Symbol() : undefined);
+  const selectPlaceholder = useRef(editOnCreate);
   const editor = useRef<HTMLTextAreaElement>(null);
   const textButton = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
@@ -63,8 +71,17 @@ export default function StudioCallout({ message, position, targetStickers, playe
   useLayoutEffect(() => {
     const input = editor.current;
     if (editGroup && input) {
-      input.focus({ preventScroll: true });
-      input.setSelectionRange(input.value.length, input.value.length);
+      const focusText = () => {
+        input.focus({ preventScroll: true });
+        input.setSelectionRange(selectPlaceholder.current ? 0 : input.value.length, input.value.length);
+        selectPlaceholder.current = false;
+      };
+      // A new callout is invisible until its parent measures and places it.
+      if (selectPlaceholder.current) {
+        const frame = requestAnimationFrame(focusText);
+        return () => cancelAnimationFrame(frame);
+      }
+      focusText();
     } else if (restoreFocus.current) {
       restoreFocus.current = false;
       textButton.current?.focus({ preventScroll: true });
@@ -72,18 +89,21 @@ export default function StudioCallout({ message, position, targetStickers, playe
   }, [editGroup]);
 
   function clearDrag() {
+    setSnapped(undefined); onHover();
     drag.current = null;
     setPending(undefined);
   }
 
   function startDrag(event: PointerEvent<HTMLDivElement>) {
     event.stopPropagation();
-    if (event.button !== 0 || drag.current || event.target === editor.current) return;
+    if (event.button !== 0 || drag.current || event.target === editor.current
+      || (event.target as HTMLElement).closest('.studio-copy-tools')) return;
     const origin = dragOrigin(event.currentTarget);
     if (!origin) return;
+    event.preventDefault();
     suppressClick.current = false;
     // Preserve the text button as the click target when the pointer never turns into a drag.
-    const target = event.target instanceof HTMLButtonElement ? event.target : event.currentTarget;
+    const target = (event.target as HTMLElement).closest('button') ?? event.currentTarget;
     target.setPointerCapture(event.pointerId);
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, origin, moved: false };
   }
@@ -96,27 +116,88 @@ export default function StudioCallout({ message, position, targetStickers, playe
     const dy = event.clientY - active.y;
     active.moved ||= Math.hypot(dx, dy) >= 4;
     if (active.moved) suppressClick.current = true;
+    const point = offset(active.origin, dx, dy);
+    const hit = active.moved && !event.shiftKey ? nearest(active.origin.canvas, point) : undefined;
     if (!commit) {
-      if (active.moved) setPending(offset(active.origin, dx, dy));
+      if (active.moved) {
+        setPending(point); setSnapped(hit); onHover(hit);
+      }
       return;
     }
     clearDrag();
     if (active.moved) {
       onSelect();
-      if (dx || dy) onPosition(offset(active.origin, dx, dy));
+      if (hit) onPosition(undefined, hit);
+      else if (dx || dy) onPosition(point);
     }
   }
 
-  return <TutorialCubeCallout className="studio-bubble" data-dragging={pending ? true : undefined}
+  function nearest(canvas: DOMRect, point: CalloutPosition) {
+    const near = { x: canvas.left + point.x * canvas.width, y: canvas.top + point.y * canvas.height };
+    return player.current?.getStickerAnchor?.([], { near })?.sticker;
+  }
+  const bound = pending ? snapped : followSticker;
+  const styles = [
+    ['bold', t('加粗', 'Bold')], ['formula', t('公式', 'Formula')],
+    ['accent', t('橙色', 'Orange')], ['blue', t('蓝色', 'Blue')], ['green', t('绿色', 'Green')],
+  ] as const;
+  function switchAnchor() {
+    if (picking) { onPick(); return; }
+    const handle = textButton.current ?? editor.current;
+    const origin = handle && dragOrigin(handle);
+    if (!origin) return;
+    const point = offset(origin, 0, 0);
+    if (bound) onPosition(point);
+    else {
+      const hit = nearest(origin.canvas, point);
+      if (hit) onPosition(undefined, hit);
+      else if (targetStickers.length === 1) onPosition(undefined, targetStickers[0]);
+      else onPick();
+    }
+  }
+
+  return <TutorialCubeCallout className="studio-bubble" data-tone={tone} data-dragging={pending ? true : undefined}
     player={player} paneRef={paneRef} targetStickers={targetStickers}
-    fixedPosition={pending ?? position} followRotation={false} preferBelowForLowerTarget keepInsideCanvas
+    data-selected={selected || undefined} followSticker={bound} fixedPosition={bound ? undefined : pending ?? position} followRotation={false} preferBelowForLowerTarget keepInsideCanvas
     onPointerDown={startDrag} onPointerMove={handleMove} onPointerUp={event => handleMove(event, true)}
     onPointerCancel={clearDrag} onLostPointerCapture={clearDrag}>
+    {(selected || pending) && <Tooltip disabled={!!pending}
+      content={tr(t('拖动尖角吸附色块，按住 Shift 自由定位', 'Drag to snap to a sticker. Hold Shift for a fixed tip.'))}>
+      {tip => <span {...tip} className="studio-tip-handle" />}
+    </Tooltip>}
+    {pending && <span className="studio-copy-tools studio-drag-tip">
+      {tr(t('按住 Shift 自由定位', 'Hold Shift to position freely'))}
+    </span>}
+    {selected && !pending && <div className="studio-copy-tools" data-site-surface="popover"
+      onPointerDown={event => { event.stopPropagation(); event.preventDefault(); }}>
+      {editGroup && range ? styles.map(([kind, name]) => <Tooltip key={kind} content={tr(name)}>{tip =>
+        <button {...tip} type="button" aria-label={tr(name)} className={'studio-copy-tool tutorial-copy-' + kind}
+        onClick={() => {
+          const input = editor.current;
+          if (!input || input.selectionStart >= input.selectionEnd) return;
+          onMarks(toggleMark(marks ?? [], { start: input.selectionStart, end: input.selectionEnd, kind }));
+          setEditGroup(undefined); setRange(undefined);
+        }}>{kind === 'bold' ? 'B' : kind === 'formula' ? tr(name) : 'A'}</button>}</Tooltip>)
+        : <Tooltip content={tr(picking ? t('取消选择', 'Cancel picking') : bound
+          ? t('点击固定在当前位置', 'Click to pin here') : t('点击跟随色块', 'Click to follow a sticker'))}>{tip =>
+          <button {...tip} className="studio-copy-tool" type="button" onClick={switchAnchor} aria-pressed={picking}>
+            {tr(picking ? t('请点选色块', 'Pick a sticker') : bound
+              ? t('跟随色块', 'Following sticker') : t('固定位置', 'Fixed position'))}</button>
+        }</Tooltip>}
+      <button className="studio-copy-tool" type="button" onClick={onMore} aria-label={tr(t('更多气泡设置', 'More callout settings'))}>…</button>
+    </div>}
     {editGroup ? <div className="studio-bubble-editor" lang={lang}>
       <span aria-hidden="true">{message || label}{'\u200b'}</span>
       <textarea ref={editor} className="studio-bubble-text studio-bubble-input" aria-label={label}
-        placeholder={label} rows={1} value={message} onChange={event => onMessage(event.target.value, editGroup)}
-        onBlur={() => setEditGroup(undefined)} onKeyDown={event => {
+        placeholder={label} rows={1} value={message} onChange={event => {
+          if (event.currentTarget.selectionStart === event.currentTarget.selectionEnd) setRange(undefined);
+          onMessage(event.target.value, editGroup);
+        }}
+        onSelect={event => {
+          const input = event.currentTarget;
+          setRange(input.selectionEnd > input.selectionStart ? { start: input.selectionStart, end: input.selectionEnd } : undefined);
+        }}
+        onBlur={() => { setEditGroup(undefined); setRange(undefined); }} onKeyDown={event => {
           if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
           event.preventDefault();
           event.stopPropagation();
@@ -139,7 +220,7 @@ export default function StudioCallout({ message, position, targetStickers, playe
         const step = event.shiftKey ? 24 : 6;
         onPosition(offset(origin, direction[0] * step, direction[1] * step));
       }}>
-      {message || label}
+      <CalloutText value={message || label} marks={marks} />
     </button>}
   </TutorialCubeCallout>;
 }

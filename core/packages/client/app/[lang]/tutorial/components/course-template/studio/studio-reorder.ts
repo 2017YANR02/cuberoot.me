@@ -133,6 +133,19 @@ export function reorderStage(scenes: Scene[], from: number, boundary: number) {
   }
   function retime<T extends { timing?: CueTiming }>(cue: T): T {
     if (!cue.timing) return cue;
+    // A moved pause must not detach unrelated annotations from their moves.
+    // Follow both original blocks unless their relative order has reversed.
+    if (dragged.part.kind === 'pause') {
+      const remap = (anchor: CueTiming['start']) => {
+        const original = old.segments.find(s => s.sceneId === anchor.sceneId
+          && s.kind === anchor.kind && s.move === anchor.move);
+        const mapped = original && mapping.get(original);
+        return mapped ? { ...anchor, sceneId: mapped.sceneId, kind: mapped.kind, move: mapped.move } : anchor;
+      };
+      const start = remap(cue.timing.start), end = remap(cue.timing.end);
+      const range = resolveCueTiming(next.segments, { start, end });
+      if (range && range.end > range.start) return { ...cue, timing: { start, end } };
+    }
     const range = resolveCueTiming(old.segments, cue.timing);
     if (!range) return cue;
     const timing = relocate(range);

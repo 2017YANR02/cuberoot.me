@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Box, Camera, CircleDot, Plus, Trash2 } from '@app-foundation/icons/lucide';
 import AlgInput, { type AlgInputHandle } from '@/components/AlgInput';
 import BoolToggle from '@/components/BoolToggle';
@@ -9,7 +9,7 @@ import { Tooltip } from '@/components/Tooltip';
 import { HOME_SCENE_ROT } from '@cuberoot/puzzle-render-core/engine/viewControls';
 import type { CubeFace } from '@/lib/cube-colors';
 import { algOf, type Demo, type Phase, type PieceFocus, type Supplement, type Text } from '../lesson';
-import { allPieces, bilingual as t, dialogParent, makeScene, moveItem, type ComparisonDiagram, normalizeFtoMoves, normalizeMoves, sectionNavigationTitle, validSectionHref, ftoStickerPattern, type CubeSnapshot, type OverviewCard, type Scene, type StudioChapter, type StudioSection } from './studio-model';
+import { allPieces, bilingual as t, dialogParent, makeScene, moveItem, newDiagram, sectionOptions, type ComparisonDiagram, normalizeFtoMoves, normalizeMoves, sectionNavigationTitle, validSectionHref, ftoStickerPattern, type CubeSnapshot, type OverviewCard, type Scene, type StudioChapter, type StudioSection } from './studio-model';
 
 type Language = 'zh' | 'en';
 type Level = 'chapter' | 'section' | 'scene';
@@ -20,11 +20,11 @@ export function InlineCopy({ label, value, language, onChange, multiline, title 
   const props = {
     'aria-label': tr(label),
     className: title ? 'studio-inline studio-inline-title' : 'studio-inline',
-    key: language + ':' + value[language],
-    defaultValue: value[language],
+    key: language,
+    value: value[language],
     lang: language === 'zh' ? 'zh-Hans' : 'en',
     placeholder: tr(label),
-    onBlur: (event: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       if (value[language] !== event.target.value) onChange({ ...value, [language]: event.target.value });
     },
   };
@@ -44,24 +44,55 @@ function Toggle({ label, checked, onChange }: { label: Text; checked: boolean; o
   return <BoolToggle className="studio-check" label={tr(label)} value={checked} onChange={onChange} />;
 }
 
-function AlgField({ label, value, grouped, normalize = normalizeMoves, onChange }: {
+export function AlgField({ label, value, grouped, normalize = normalizeMoves, onChange, autoFocus, onFocus }: {
+  autoFocus?: boolean; onFocus?: () => void;
   label: Text; value: string; grouped?: boolean; normalize?: typeof normalizeMoves; onChange: (value: string | string[]) => void;
 }) {
   const id = useId();
   const input = useRef<AlgInputHandle>(null);
   const [invalid, setInvalid] = useState(false);
-  return <div className="studio-field">
+  // Do not remount the input on every keystroke. The author may be in the
+  // middle of a prime or a new group while the timeline already has valid moves.
+  const focused = useRef(false);
+  const focusOnMount = useRef(autoFocus);
+  useLayoutEffect(() => { if (focusOnMount.current) input.current?.focus(); }, []);
+  useLayoutEffect(() => {
+    if (focused.current) return;
+    if (input.current?.getText() !== value) input.current?.setText(value);
+    setInvalid(false);
+  }, [value]);
+  function update(text: string) {
+    const moves = grouped ? text.split(/\r?\n/).filter(line => line.trim()).map(normalize) : [normalize(text)];
+    const invalid = moves.some(move => move === undefined);
+    setInvalid(invalid);
+    if (invalid || moves.join('\n') === value) return;
+    onChange(grouped ? moves as string[] : moves[0] ?? '');
+  }
+  function revert() {
+    input.current?.setText(value);
+    setInvalid(false);
+    input.current?.focus();
+  }
+  return <div className="studio-field studio-alg-field" onKeyDown={event => {
+    if (invalid && event.key === 'Escape' && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      event.stopPropagation();
+      revert();
+    }
+  }}>
     <label htmlFor={id}>{tr(label)}</label>
-    <AlgInput key={value} id={id} ref={input} className="studio-input" initialText={value} rows={grouped ? 3 : 2}
+    <AlgInput id={id} ref={input} className="studio-input" initialText={value} rows={grouped ? 3 : 2}
       autoResize={false} autoSpace={false} inputMode="text" ariaInvalid={invalid}
+      onFocus={() => { focused.current = true; onFocus?.(); }}
+      onChange={update}
       onBlur={() => {
-        const text = input.current?.getText() ?? value;
-        const moves = grouped ? text.split(/\r?\n/).filter(line => line.trim()).map(normalize) : [normalize(text)];
-        setInvalid(moves.some(move => move === undefined));
-        if (moves.some(move => move === undefined) || text === value) return;
-        onChange(grouped ? moves as string[] : moves[0] ?? '');
+        focused.current = false;
+        if (!invalid && input.current?.getText() !== value) input.current?.setText(value);
       }} />
-    {invalid && <small role="alert">{tr(t('请用空格分隔有效的动作，如 Rw U2。', 'Separate valid moves with spaces, such as Rw U2.'))}</small>}
+    {invalid && <small role="alert">
+      {tr(t('公式未应用。请检查动作，用空格隔开，如 R U2。', 'Changes not applied. Check the moves and separate them with spaces, e.g. R U2.'))}
+      <button type="button" className="studio-revert-alg" onClick={revert}>{tr(t('恢复有效公式', 'Restore last valid moves'))}</button>
+    </small>}
   </div>;
 }
 
@@ -207,18 +238,12 @@ function OrderActions({ level, arrange, remove }: {
   </div>;
 }
 
-const sectionOptions = [
-  ['animation', '动画演示', 'Animation'], ['observation', '静态观察', 'Observation'],
-  ['comparison', '前后状态对照', 'Before and after'], ['cards', '章节入口卡片', 'Chapter cards'],
-  ['gallery', '多图对照', 'Side-by-side diagrams'],
-  ['reading', '图文与链接', 'Text and links'],
-] as const;
-
 export function StudioProperties({ chapter, section, scene, language, editChapter, editSection, editScene, arrange, remove,
-  diagramOrder, onEditDiagram, chapterChoices, effectiveSetup, onCapture, onSaveView, captureActive, isFto }: {
+  diagramOrder, onEditDiagram, onEditCase, chapterChoices, effectiveSetup, onCapture, onSaveView, captureActive, isFto }: {
   isFto: boolean;
   diagramOrder: 3 | 4;
   onEditDiagram: (id: string) => void;
+  onEditCase: (id: string) => void;
   chapter?: StudioChapter;
   section?: StudioSection;
   scene?: Scene;
@@ -234,6 +259,8 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
   onSaveView: (use: 'opening' | 'inspection' | 'ending') => void;
   captureActive: boolean;
 }) {
+  const [diagramId, selectDiagram] = useState<string>();
+  const activeDiagram = section?.diagrams?.find(item => item.id === diagramId) ?? section?.diagrams?.[0];
   const action = { arrange, remove };
   const normalize = isFto ? normalizeFtoMoves : normalizeMoves;
   const setDemo = (delta: Partial<StudioSection['demo']>) => editSection(item => ({ ...item, demo: { ...item.demo, ...delta } }));
@@ -242,10 +269,6 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
     ? { ...item, stageTitle: { ...item.stageTitle, ...delta } } : item);
   const changeCard = (id: string, data: Partial<OverviewCard>) => editSection(item => ({ ...item, cards: item.cards.map(card => card.id === id ? { ...card, ...data } : card) }));
   const setCue = (index: number, cue: Cue) => editScene(item => ({ ...item, beforeTurnCallouts: item.beforeTurnCallouts?.map((value, i) => i === index ? cue : value) }));
-  const newDiagram = (): ComparisonDiagram => ({
-    id: crypto.randomUUID(), title: t('新图', 'New diagram'), note: t('', ''), order: diagramOrder,
-    setup: '', focus: allPieces, opacity: diagramOrder === 3 ? .5 : 1, hideUnselected: diagramOrder === 3,
-  });
   const updateDiagrams = (update: (items: ComparisonDiagram[]) => ComparisonDiagram[]) =>
     editSection(item => ({ ...item, diagrams: update(item.diagrams ?? []) }));
   const moveDiagram = (id: string, to: number) => updateDiagrams(list =>
@@ -382,11 +405,11 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
       <Field label={t('画面类型', 'Screen type')}>
         <select className="studio-input" value={section.kind} onChange={event => {
           const kind = event.target.value as StudioSection['kind'];
-          const initial = kind === 'gallery' && !section.diagrams?.length ? [newDiagram(), newDiagram()] : undefined;
+          const initial = kind === 'gallery' && !section.diagrams?.length ? [newDiagram(diagramOrder), newDiagram(diagramOrder)] : undefined;
           editSection(item => ({ ...item, kind, diagrams: initial ?? item.diagrams,
             scenes: kind === 'animation' && !item.scenes.length ? [makeScene()] : item.scenes }));
         }}>
-          {sectionOptions.filter(([kind]) => isFto || kind !== 'reading' || section.kind === 'reading').map(([value, zh, en]) => <option value={value} key={value}>{tr(t(zh, en))}</option>)}
+          {sectionOptions.map(([value, zh, en]) => <option value={value} key={value}>{tr(t(zh, en))}</option>)}
         </select>
       </Field>
       {chapter && <Field label={t('展示方式', 'Display as')}>
@@ -437,7 +460,15 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
       {section.kind === 'gallery' && <>
         <Toggle label={t('允许旋转和放大图片', 'Allow rotating and enlarging diagrams')} checked={section.interactiveDiagrams ?? false}
           onChange={interactiveDiagrams => editSection(item => ({ ...item, interactiveDiagrams }))} />
+        <Field label={t('选择图片', 'Select diagram')}>
+          <select className="studio-input" value={activeDiagram?.id ?? ''} onChange={event => selectDiagram(event.target.value)}>
+            {section.diagrams?.map((item, index) => <option key={item.id} value={item.id}>
+              {index + 1} {item.groupStart?.title[language] ?? item.title[language]}
+            </option>)}
+          </select>
+        </Field>
         {section.diagrams?.map((diagram, index, items) => {
+          if (diagram !== activeDiagram) return null;
           const patch = (delta: Partial<ComparisonDiagram>) => updateDiagrams(list =>
             list.map(entry => entry.id === diagram.id ? { ...entry, ...delta } : entry));
           return <div key={diagram.id} className="studio-cue">
@@ -474,8 +505,15 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
                 </select>
               </Field>
             </>}
-            <TextField language={language} label={t('图标题', 'Diagram title')} value={diagram.title} onChange={title => patch({ title })} />
-            <TextField language={language} label={t('图注', 'Caption')} value={diagram.note} multiline onChange={note => patch({ note })} />
+            {!diagram.explanation && <>
+              <TextField language={language} label={t('图标题', 'Diagram title')} value={diagram.title} onChange={title => patch({ title })} />
+              <TextField language={language} label={t('图注', 'Caption')} value={diagram.note} multiline onChange={note => patch({ note })} />
+            </>}
+            <Toggle label={t('点击图片播放讲解', 'Play explanation on click')} checked={!!diagram.explanation}
+              onChange={enabled => patch({ explanation: enabled ? { moves: '' } : undefined })} />
+            {diagram.explanation && <button type="button" className="studio-button" onClick={() => onEditCase(diagram.id)}>
+              {tr(t('编辑弹窗讲解', 'Edit case presentation'))}
+            </button>}
             <Field label={t('魔方阶数', 'Cube size')}>
               <select className="studio-input" value={diagram.order} onChange={event => {
                 const order = event.target.value === '3' ? 3 : 4;
@@ -501,7 +539,8 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
           </div>;
         })}
         <button className="studio-button" onClick={() => {
-          const diagram = newDiagram();
+          const diagram = newDiagram(diagramOrder);
+          selectDiagram(diagram.id);
           updateDiagrams(items => [...items, diagram]);
         }}><Plus size={16} />{tr(t('新增图片', 'Add diagram'))}</button>
       </>}
@@ -541,7 +580,7 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
           {section.demo.setupCutFadeFocus && <FocusFields focus={section.demo.setupCutFadeFocus} update={setupCutFadeFocus => setDemo({ setupCutFadeFocus })} />}
         </>}
       </details>}
-      {isFto && ['animation', 'reading'].includes(section.kind) && <details className="studio-details">
+      {(section.kind === 'reading' || (isFto && section.kind === 'animation')) && <details className="studio-details">
         <summary>{tr(t('小节链接', 'Section links'))}</summary>
         {section.links?.map((link, index) => <div className="studio-cue" key={index}>
           <TextField label={t('链接文字', 'Link text')} value={link.label} language={language}

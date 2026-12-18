@@ -2,7 +2,7 @@
 import { act, createElement, useImperativeHandle, useLayoutEffect, type ReactNode, type Ref } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { buildStageTimeline, cueAnchorAt, packCueRows, playbackCues, resolveCueTiming, shiftCueRange, stageRange } from '@/app/[lang]/tutorial/components/course-template/studio/studio-stage-timeline';
+import { buildStageTimeline, cueAnchorAt, followingCallout, snapCueRange, packCueRows, playbackCues, resolveCueTiming, shiftCueRange, stageRange } from '@/app/[lang]/tutorial/components/course-template/studio/studio-stage-timeline';
 import StudioSetupDialog from '@/app/[lang]/tutorial/components/course-template/studio/StudioSetupDialog';
 import { blankDocument, dialogParent, editObservationPause, newSection, previewDemo, readStudioDocument, sceneCheckpoint, sectionFromDemo, withStartingState } from '@/app/[lang]/tutorial/components/course-template/studio/studio-model';
 import { createPieceFocus, paintFill } from '@/app/[lang]/tutorial/components/course-template/piece-focus';
@@ -211,6 +211,24 @@ it('keeps a next-stage pause cue off the previous final frame without losing spa
   expect(playbackCues(cues, first)).toEqual([previous, spanning]);
   expect(playbackCues(cues, second)).toEqual([spanning, next]);
   expect(playbackCues(cues, segments)).toEqual(cues);
+});
+
+it('chains three callouts inside a nine-second pause and snaps either edge without changing duration', () => {
+  const first = { start: 8720, end: 11720 };
+  const second = followingCallout(first, 17720)!;
+  const third = followingCallout(second, 17720)!;
+  expect(second).toEqual({ start: 11720, end: 14720 });
+  expect(third).toEqual({ start: 14720, end: 17720 });
+  expect(followingCallout(third, 17720)).toBeUndefined();
+  expect(followingCallout(second, 16000)).toEqual({ start: 14720, end: 16000 });
+  const pixel = (time: number) => time / 50;
+  const moved = { start: 11767, end: 14767 };
+  expect(snapCueRange(moved, 'move', 20000, [first.end], pixel)).toEqual({ range: second, guide: first.end });
+  expect(snapCueRange(moved, 'move', 20000, [third.start], pixel)).toEqual({ range: second, guide: third.start });
+  expect(snapCueRange(moved, 'end', 20000, [third.start], pixel).range).toEqual({ ...moved, end: third.start });
+  expect(snapCueRange(moved, 'start', 20000, [first.end], pixel).range).toEqual({ ...moved, start: first.end });
+  expect(snapCueRange(moved, 'move', 20000, [], pixel).range).toEqual(moved);
+  expect(snapCueRange(moved, 'move', 20000, [first.end], time => time / 5).guide).toBeUndefined();
 });
 
 it('round trips fractional cue endpoints across scenes and follows the same turn after removing a pause', () => {
