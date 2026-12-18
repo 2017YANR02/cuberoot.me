@@ -6,7 +6,7 @@
 //   3. 设置 MySQL 高性能参数
 //   4. 逐行解析 SQL dump，按表名过滤导入 REQUIRED_TABLES
 //   5. 建覆盖索引 + 存储 export timestamp
-import { createWriteStream, createReadStream, writeFileSync, statSync, mkdirSync, existsSync, copyFileSync, unlinkSync, openSync, writeSync, closeSync } from 'fs';
+import { createWriteStream, createReadStream, fstatSync, statSync, mkdirSync, existsSync, copyFileSync, unlinkSync, openSync, writeSync, closeSync } from 'fs';
 import { resolve, dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { createInterface } from 'readline';
@@ -14,6 +14,7 @@ import { execSync } from 'child_process';
 import { pipeline } from 'stream/promises';
 import { tmpdir } from 'os';
 import { getDbConfig, REQUIRED_TABLES, INDICES } from '../core/database.js';
+import { importDumpTable, type DumpCreate } from '../core/dump_indexes.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -152,28 +153,26 @@ async function importTables(sqlPath: string, workDir: string): Promise<Date> {
     // CREATE TABLE 块很小（~20 行），缓冲在内存安全无 OOM 风险
     let inCreateTable = false;
     let createTableLines: string[] = [];
-    let deferredIndexes: string[] = [];  // NOTE: 从 CREATE TABLE 中剥离的 KEY -> INSERT 后建索引
+    let create: DumpCreate | undefined;
 
     // NOTE: 辅助函数——flush 缓冲 -> 追加延迟索引 -> 关闭 fd -> mysql 导入
     // INDICES (跨表自定义索引) 放在 postImport 里建,不能 append 到每张表,
     // 否则第一张表 (championships) 导完就会试着在还没建的 results 表上建索引
     const flushAndImport = (tableName: string, count: number) => {
       if (fd === null) return;
-      // NOTE: 追加从 CREATE TABLE 剥离的 KEY 索引 (只属于本表)
-      const allIndexes = deferredIndexes.join('\n');
-      bufWrite('\n' + allIndexes + '\n');
       bufFlush();
       closeSync(fd);
       fd = null;
-      deferredIndexes = [];
 
       console.log(`  - Importing table ${tableName} (${count} lines)`);
       const f = join(workDir, `${tableName}.sql`);
       // NOTE: 不加 || true ——以前吞 exit code 导致 charset 错误整张表 0 行还报 "complete"
       // execSync 的 stdio: 'pipe' 会把 stderr 包进 throw 出来,看得见错
-      execSync(`${mysql} ${db} < "${f}"`, {
-        stdio: 'pipe',
-        maxBuffer: 50 * 1024 * 1024,
+      importDumpTable(f, tableName, create, () => {
+        execSync(`${mysql} ${db} < "${f}"`, {
+          stdio: 'pipe',
+          maxBuffer: 50 * 1024 * 1024,
+        });
       });
       // NOTE: 导入后立刻 COUNT(*) 验证——dump 里有 INSERT 但库里 0 行 = charset / quote / KEY-strip 静默 bug
       // 表名都是普通 identifier 无 MySQL 保留字,不 backtick-quote,否则 -e 里的 \` 被当 \ 命令前缀
@@ -207,7 +206,7 @@ async function importTables(sqlPath: string, workDir: string): Promise<Date> {
       writeBuf = '';
       inCreateTable = false;
       createTableLines = [];
-      deferredIndexes = [];
+      create = undefined;
     };
 
     const rl = createInterface({
@@ -259,16 +258,13 @@ async function importTables(sqlPath: string, workDir: string): Promise<Date> {
           // NOTE: CREATE TABLE 闭合行以 ')' 开头（如 `) ENGINE=InnoDB ...;`）
           if (line.startsWith(')')) {
             inCreateTable = false;
-            const createSql = createTableLines.join('\n');
-            // NOTE: 移除 CREATE TABLE 内的 KEY 定义，收集为延迟 CREATE INDEX
-            const processed = createSql.replace(
-              /,\s*KEY (.\w+.) (\([^)]*\))/g,
-              (_match: string, name: string, cols: string) => {
-                deferredIndexes.push(`CREATE INDEX ${name} ON ${currentTable} ${cols};`);
-                return '';
-              },
-            );
-            bufWrite(processed + '\n');
+            bufFlush();
+            create = {
+              lines: createTableLines,
+              offset: fstatSync(fd).size,
+              lineNumber: headerLines.length + lineCount + 1,
+            };
+            bufWrite(createTableLines.join('\n') + '\n');
             createTableLines = [];
           }
         } else {
