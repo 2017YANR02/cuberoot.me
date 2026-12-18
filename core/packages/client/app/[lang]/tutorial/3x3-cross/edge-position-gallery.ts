@@ -19,12 +19,12 @@ export function edgePositionGallery(id: string, navTitle: Text) {
     setup: '', focus: {}, phases: [],
   }, { kind: 'gallery', navTitle, diagrams: [
     positionDiagram('good', t('好块', 'Good edge'),
-      t('白格在顶面、底面或中层，转一步就能朝下。', 'If white is on the top or bottom face or in the middle layer, one move is enough to get it facing down.'),
+      t('白格在顶面、底面或中层，最多转 1 步就能朝下。', 'White is on the top face, bottom face or middle layer. It takes at most one move to face down.'),
       ['U1', 'U3', 'U5', 'U7', ...bottom, ...middleEdgeSlots]),
     positionDiagram('bad', t('坏块', 'Bad edge'),
       t('白格在上层或下层侧面，转两步才能朝下。', 'If white faces sideways in the top or bottom layer, it takes two moves to get it facing down.'),
       sideFaces.flatMap(face => [face + '1', face + '7'])),
     positionDiagram('bottom', t('底面块', 'Bottom edge'),
-      t('白格已经朝下，属于好块。', 'White already faces down, so this is a good edge.'), bottom),
+      t('白格已经朝下，属于好块。侧色对齐中心才算归位。', 'White already faces down, so this is a good edge. It is solved only when its side color matches the center.'), bottom),
   ] });
 }
