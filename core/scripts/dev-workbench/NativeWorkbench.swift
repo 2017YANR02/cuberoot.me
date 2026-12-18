@@ -107,8 +107,7 @@ private struct FilterMenu: View {
     var body: some View {
         Picker(title, selection: model.binding(key)) {
             ForEach(data.rows(key), id: \.key) { row in
-                Text(key == "kind" && row.key.isEmpty ? localized("全部类型","All types") : row.title)
-                    .tag(row.key).disabled(row.disabled == true)
+                Text(row.title).tag(row.key).disabled(row.disabled == true)
             }
         }.labelsHidden().fixedSize().disabled(data.disabled.contains(key)).accessibilityLabel(title)
     }
@@ -131,188 +130,32 @@ private struct Note: View {
         if !value.isEmpty { Text(value).foregroundStyle(.secondary).font(.callout).textSelection(.enabled) }
     }
 }
-private extension View {
-    func groupedSurface() -> some View {
-        background(.background.secondary, in: RoundedRectangle(cornerRadius:16,style:.continuous))
-    }
-}
-private struct DeviceDrawing: View {
-    let kind: String
-    let color: Color
-    var body: some View {
-        if kind == "watch" {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10).fill(.orange.gradient).frame(width:42,height:110)
-                RoundedRectangle(cornerRadius: 16).fill(.black).frame(width:62,height:71)
-                    .overlay(RoundedRectangle(cornerRadius:16).strokeBorder(.gray.gradient,lineWidth:3))
-                Circle().stroke(.orange.gradient, lineWidth:5).frame(width:46,height:46)
-                Text("10:09").font(.system(size:11,weight:.semibold)).foregroundStyle(.white)
-            }.rotationEffect(.degrees(12)).frame(width:72,height:112)
-        } else {
-            let pad = kind == "pad"
-            RoundedRectangle(cornerRadius:pad ? 7 : 10)
-                .fill(LinearGradient(colors:[color,.black,color.opacity(0.8),.white,color,.black],
-                                     startPoint:.topLeading,endPoint:.bottomTrailing))
-                .overlay(RoundedRectangle(cornerRadius:pad ? 7 : 10).strokeBorder(.black,lineWidth:3))
-                .overlay(RoundedRectangle(cornerRadius:pad ? 7 : 10).strokeBorder(.white.opacity(0.6),lineWidth:1))
-                .overlay(alignment:.top) {
-                    if !pad { Capsule().fill(.black).frame(width:14,height:4).padding(.top,5) }
-                }.frame(width:pad ? 71 : 48,height:96)
+private extension Entry {
+    var deviceItem: WorkspaceDeviceItem {
+        let symbol: String? = switch action {
+        case "cancel": "stop.fill"
+        case "shutdown": "power"
+        case "play": "play.fill"
+        default: nil
         }
-    }
-}
-
-private struct FamilyTile: View {
-    let row: Entry
-    let narrow: Bool
-    let choose: () -> Void
-    private var color: Color { row.key == "phone" ? .blue : row.key == "pad" ? .purple : .orange }
-    var body: some View {
-        Button(action: choose) {
-            VStack(alignment:.leading,spacing:4) {
-                Text(row.title).font(narrow ? .headline : .title3.bold()).lineLimit(2).minimumScaleFactor(0.80)
-                Text(row.subtitle).font(.callout).foregroundStyle(.secondary)
-            }.padding(narrow ? 11 : 16)
-                .frame(maxWidth:.infinity, minHeight:narrow ? 130 : 116, alignment:narrow ? .topLeading : .leading)
-                .background(alignment:.bottomTrailing) {
-                    ZStack(alignment:.bottomTrailing) {
-                        DeviceDrawing(kind:row.key,color:row.key == "phone" ? .purple : .orange)
-                        if row.key != "watch" {
-                            DeviceDrawing(kind:row.key,color:color)
-                                .scaleEffect(row.key == "pad" ? 0.77 : 1, anchor:.bottomTrailing)
-                                .offset(x:row.key == "pad" ? -39 : -30,y:12)
-                        }
-                    }.scaleEffect(narrow ? 0.62 : 0.91, anchor:.bottomTrailing)
-                        .padding(.trailing, narrow ? 10 : 16).offset(y:row.key == "watch" ? -6 : 7)
-                        .accessibilityHidden(true)
-                }
-                .background(LinearGradient(colors:[row.selected ? Color.accentColor.opacity(0.16) : .clear,
-                    color.opacity(0.2)], startPoint:.leading,endPoint:.trailing))
-                .groupedSurface().clipShape(RoundedRectangle(cornerRadius:16))
-                .overlay(RoundedRectangle(cornerRadius:16).strokeBorder(row.selected ? Color.accentColor : .clear,lineWidth:2))
-                .contentShape(RoundedRectangle(cornerRadius:16))
-        }.buttonStyle(.plain).accessibilityAddTraits(row.selected ? .isSelected : [])
-    }
-}
-
-private struct DeviceRow: View {
-    let row: Entry
-    let model: NativeWorkbench
-    private var icon: String {
-        switch row.kind {
-        case "watch": "applewatch"
-        case "pad": "ipad"
-        case "Android", "HarmonyOS": "smartphone"
-        default: "iphone"
-        }
-    }
-    var body: some View {
-        HStack(spacing:12) {
-            Image(systemName:icon).font(.system(size:25)).foregroundStyle(Color.accentColor).frame(width:32)
-            VStack(alignment:.leading,spacing:4) {
-                Text(row.title).font(.body.weight(.semibold)).fixedSize(horizontal:false,vertical:true)
-                if let stage = row.stage, !stage.isEmpty {
-                    Text([stage,row.time ?? ""].joined(separator:"  ")).foregroundStyle(Color.accentColor).font(.callout)
-                } else {
-                    HStack {
-                        Text(row.subtitle).foregroundStyle(.secondary)
-                        if row.state == "running" { Text(localized("运行中","Running")).foregroundStyle(.green) }
-                        if ["interrupted","failed"].contains(row.state) { Text(localized("启动失败","Failed")).foregroundStyle(.orange) }
-                    }.font(.callout)
-                }
-            }
-            Spacer(minLength:0)
-            let symbol = row.action == "cancel" ? "stop.fill" : row.action == "shutdown" ? "power" : "play.fill"
-            Button { model.send(row.key) } label: {
-                Image(systemName:symbol).frame(width:16,height:18).foregroundStyle(Color.accentColor)
-            }.devControl().buttonBorderShape(.circle).disabled(row.disabled == true)
-                .overlay {
-                    if let progress = row.progress, progress >= 0 {
-                        Circle().trim(from:0,to:progress).stroke(Color.accentColor,lineWidth:2).rotationEffect(.degrees(-90))
-                            .allowsHitTesting(false)
-                    }
-                }.help(row.hint ?? row.title).accessibilityLabel(row.hint ?? row.title)
-        }.padding(.horizontal,14).frame(minHeight:65)
+        return WorkspaceDeviceItem(key:key, title:title, subtitle:subtitle, selected:selected,
+            disabled:disabled == true, physical:physical == true, kind:kind, state:state,
+            stage:stage, time:time, progress:progress, symbol:symbol, hint:hint)
     }
 }
 
 private struct DevicePage: View {
     let model: NativeWorkbench
     let data: Panel
-    @State private var query = ""
-    @FocusState private var typing: Bool
-    private var tools: some View {
-        HStack {
-            TextField(localized("搜索设备","Find a device"),text:$query)
-                .textFieldStyle(.roundedBorder).focused($typing)
-                .onChange(of:query) { _, text in model.send("query",text) }
-                .onAppear { query = data.values["query"] ?? "" }
-            FilterMenu(model:model,data:data,key:"kind",title:localized("设备类型","Device type"))
-            Reload(model:model,data:data,id:"refresh")
-        }.controlSize(.large)
-    }
-    private var heading: some View {
-        HStack(alignment:.firstTextBaseline) {
-            Text(localized("设备","Devices")).font(.largeTitle.bold())
-            if data.rows("platforms").count < 2 {
-                Text(data["device-count"]).foregroundStyle(.secondary)
-            }
-        }.fixedSize()
-    }
-    @ViewBuilder private func column(_ physical: Bool) -> some View {
-        let rows = data.rows("devices").filter { $0.physical == physical }
-        if !rows.isEmpty {
-            VStack(alignment:.leading,spacing:10) {
-                HStack {
-                    Text(physical ? localized("真机","Physical devices") : localized("模拟器","Simulators")).font(.title3.bold())
-                    Text(String(rows.count)).foregroundStyle(.secondary)
-                }
-                VStack(spacing:0) {
-                    ForEach(rows, id:\.key) { row in
-                        if row.key != rows.first?.key { Divider().padding(.leading,58) }
-                        DeviceRow(row:row,model:model)
-                    }
-                }.groupedSurface()
-            }.frame(maxWidth:.infinity,alignment:.leading)
-        }
-    }
     var body: some View {
-        ViewThatFits(in:.horizontal) {
-            HStack { heading; Spacer(minLength:24); tools.frame(width:360) }
-            VStack(alignment:.leading,spacing:14) { heading; tools }
-        }
-        .background(Button("") { typing = true }.keyboardShortcut("f").hidden())
-        let platforms = data.rows("platforms")
-        if platforms.count > 1 {
-            Picker(localized("设备平台","Device platform"), selection:Binding(
-                get: { platforms.first(where:\.selected)?.key ?? platforms[0].key },
-                set: { model.send($0) })) {
-                ForEach(platforms,id:\.key) { platform in
-                    Text(platform.title).tag(platform.key)
-                }
-            }.pickerStyle(.segmented).labelsHidden().controlSize(.large)
-        }
-        let families = data.rows("families")
-        if !families.isEmpty {
-            ViewThatFits(in:.horizontal) {
-                HStack(spacing:12) {
-                    ForEach(families,id:\.key) { row in
-                        FamilyTile(row:row,narrow:false) { model.send(row.key) }.frame(minWidth:224)
-                    }
-                }
-                HStack(spacing:8) {
-                    ForEach(families,id:\.key) { row in
-                        FamilyTile(row:row,narrow:true) { model.send(row.key) }
-                    }
-                }
-            }
-        }
-        Note(data["notice"])
-        Note(data["no-match"])
-        ViewThatFits(in:.horizontal) {
-            HStack(alignment:.top,spacing:16) { column(true); column(false) }.frame(minWidth:590)
-            VStack(alignment:.leading,spacing:18) { column(true); column(false) }
-        }
+        WorkspaceDevices(count:data["device-count"],
+            platforms:data.rows("platforms").map(\.deviceItem), families:data.rows("families").map(\.deviceItem),
+            filters:data.rows("kind").map(\.deviceItem), devices:data.rows("devices").map(\.deviceItem),
+            initialQuery:data.values["query"] ?? "", filter:model.binding("kind"),
+            loading:data.disabled.contains("refresh"), filterDisabled:data.disabled.contains("kind"),
+            notice:[data["notice"],data["no-match"]].filter { !$0.isEmpty }.joined(separator:"\n"),
+            search:{ model.send("query",$0) }, refresh:{ model.send("refresh") },
+            select:{ model.send($0) }, perform:{ model.send($0) })
         Divider()
         ExportAndHistory(model:model,data:data)
     }

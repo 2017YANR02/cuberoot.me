@@ -6,6 +6,8 @@
 
 维护者要求（2026-12-17）：开发 CubeRoot Dev 和 MiraFans Dev 时，能用苹果原生就优先用 SwiftUI 或 AppKit。窗口、工具栏、分段选择、搜索、菜单、表单、弹窗、列表、图表、按钮和进度等优先用系统控件。玻璃材质交给系统，兼顾旧版 macOS、键盘、辅助功能和深浅外观。不要在 Mac 宿主里用网页或 CSS 仿制已有原生控件。共享网站业务、需要 WebKit 的编辑器、交互终端或非 Mac 回退可保留 Web 实现，宿主导航和操作仍优先原生。沿用已有数据和任务接口，保持授权边界，避免重复入口。共享组件改动同步核对两个宿主。
 
+两个 Dev.app 的设备页统一使用 App Foundation 的 `tools/desktop-workspace/WorkspaceDevices.swift`。搜索、筛选、分类卡片、设备列表和操作按钮只在该组件维护。各宿主提供设备数据和允许的操作。改完在 app-foundation 仓运行 `python3 scripts/sync-workspace-devices.py`，再加 `--check` 核对两边的安装器、版本和校验值。按需重新构建两款 Dev.app，保留正在运行的任务与网站。
+
 ## 通用约束
 
 - **魔方指法术语**统一用「换手」，英文保留 `regrip` / `regrips`。界面、文档、代码注释及回复均遵循本站词典的这一译法。
