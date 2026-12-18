@@ -1,4 +1,5 @@
 import Cocoa
+import IOKit.hidsystem
 import ScreenCaptureKit
 
 struct Failure: Error, CustomStringConvertible {
@@ -168,6 +169,71 @@ struct Check {
         try waitFor("left",seconds:12)
         try await verify("third display to independent", "left",mac:true,win:false)
     }
+    // Absolute Quartz moves can overwrite a stuck cursor. Feed relative motion
+    // through the same system path for the crossing and the samples after it.
+    func returnFromSplitEdge(_ row: Int, step: (Int32) throws -> Void) throws -> CGPoint {
+        let edge:CGFloat=row<650 ? 0 : 373
+        let start=ProcessInfo.processInfo.systemUptime
+        var landed:TimeInterval?
+        for _ in 0..<18 {
+            try checkCancellation()
+            guard NSEvent.pressedMouseButtons==0 else {throw Failure("Mouse button down")}
+            try step(4)
+            usleep(8000)
+            let p=point(), now=ProcessInfo.processInfo.systemUptime
+            guard abs(p.y-CGFloat(790+row))<2, p.x>=edge+17 else {continue}
+            if landed==nil {landed=now}
+            if let landed, p.x>=edge+26, now-landed<0.08, now-start<0.2 {
+                usleep(50000)
+                let end=point()
+                guard abs(end.y-p.y)<2, end.x>=p.x, end.x<edge+110 else {throw Failure("Unexpected landing")}
+                print("PASS continuous return at row \(row), moved 8 more points within \(Int((now-landed)*1000)) ms")
+                return end
+            }
+        }
+        throw Failure("Return stalled or wrong landing at row \(row): \(point())")
+    }
+    mutating func checkSplitEdge() async throws {
+        let service=IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass))
+        guard service != 0 else {throw Failure("No HID service")}
+        defer {IOObjectRelease(service)}
+        var connection: io_connect_t=0
+        guard IOServiceOpen(service,mach_task_self_,UInt32(kIOHIDParamConnectType),&connection)==KERN_SUCCESS
+            else {throw Failure("Cannot test relative motion")}
+        defer {IOServiceClose(connection)}
+        func step(_ dx:Int32) throws {
+            var data=NXEventData()
+            data.mouseMove.dx=dx
+            guard IOHIDPostEvent(connection,UInt32(NX_MOUSEMOVED),IOGPoint(x:Int16(dx),y:0),&data,
+                UInt32(kNXEventDataVersion),0,UInt32(kIOHIDSetRelativeCursorPosition))==KERN_SUCCESS
+                else {throw Failure("Relative motion failed")}
+        }
+        for (book,row) in [(true,1060),(false,20),(true,649),(false,650),
+                           (true,110),(false,850),(true,850),(false,110)] {
+            try idle()
+            guard state()=="left" else {throw Failure("Another pointer is active")}
+            let entry=book ? CGPoint(x:373,y:1640) : CGPoint(x:0,y:900)
+            // Seed relative input inside the display. Otherwise the first HID
+            // delta on return can include the entire warp from the last test.
+            CGWarpMouseCursorPosition(CGPoint(x:entry.x+12,y:entry.y))
+            usleep(300000)
+            try step(-4)
+            usleep(50000)
+            guard point()==CGPoint(x:entry.x+8,y:entry.y),state()=="left"
+                else {throw Failure("Could not establish relative input at the edge")}
+            let offset=row-(book ? 850 : 110)
+            let scope:Int64?=offset==0 ? 3 : nil
+            move(entry,-5,0,scope:scope)
+            try waitFor("remote")
+            if offset != 0 {move(entry,0,Int64(offset))}
+            try await verify(book ? "Pro to Windows" : "Studio to Windows","remote",mac:false,win:true,
+                             target:CGPoint(x:1908,y:row))
+            try idle()
+            let p=try returnFromSplitEdge(row,step:step)
+            try await verify(row<650 ? "Windows to Studio" : "Windows to Pro","left",mac:true,win:false)
+            guard point()==p else {throw Failure("Pointer moved after landing at \(p)")}
+        }
+    }
     mutating func run() async throws {
         try idle()
         guard read(mode)=="off", state()=="left", (read(sharing) ?? "1")=="1", CGPreflightScreenCaptureAccess(), AXIsProcessTrusted(),
@@ -190,11 +256,22 @@ struct Check {
         try await wakeWindows()
         if CommandLine.arguments.contains("--display") {for _ in 0..<2 {try await changeDisplay()}}
         try idle()
-        let edge=CGPoint(x:373,y:1980)
+        let key="CROSS-1920x1080"
+        let screens=NSScreen.screens.compactMap { screen -> String? in
+            guard let id=screen.deviceDescription[.init("NSScreenNumber")] as? UInt32 else {return nil}
+            let size=CGDisplayBounds(id).size
+            return "\(CGDisplayVendorNumber(id))-\(CGDisplayModelNumber(id))-\(CGDisplaySerialNumber(id))-\(Int(size.width))x\(Int(size.height))"
+        }
+        let profiles=try JSONDecoder().decode([String:[String:[Int]]].self,from:Data(contentsOf:dir.appendingPathComponent("arrangements.json")))
+        let windows=profiles[(screens+[key]).sorted().joined(separator:"|")]?[key]
+        let split=windows==[-1920,790]
+        guard split || windows==[-1547,1440] else {throw Failure("Unsupported Windows arrangement")}
+        let edge=CGPoint(x:373,y:split ? 1640 : 1980)
         CGWarpMouseCursorPosition(edge)
         usleep(50000)
         move(edge,-5,0,scope:2)
         try await verify("Mac-only pointer stays on Pro","left",mac:true,win:false)
+        if split {try await checkSplitEdge();return}
         // Relative deltas only. No clicks, selections, keyboard input or drops.
         for (book,right,offset) in [(true,true,-540),(true,true,539),(false,false,-959),(false,false,959),
                                     (true,false,0),(false,true,0),(true,true,0),(false,false,0)] {

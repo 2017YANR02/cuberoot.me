@@ -13,6 +13,9 @@ capture.replace(base/'FastDisplay')
 mouse=base/'Pointer.next'
 subprocess.run(['xcrun','clang','-O2','-Wall','-fobjc-arc','pointer.m','-framework','AppKit','-framework','UniformTypeIdentifiers','-framework','QuickLookThumbnailing','-framework','ApplicationServices','-o',mouse],check=True)
 mouse.replace(base/'Pointer')
+images=base/'ImageClipboard.next'
+subprocess.run(['xcrun','swiftc','-O','ImageClipboard.swift','-o',images],check=True)
+images.replace(base/'ImageClipboard')
 staged=base/'DisplayLayout.next'
 subprocess.run(['xcrun','swiftc','-O','display-layout.swift','-o',staged],check=True)
 staged.replace(base/'DisplayLayout')

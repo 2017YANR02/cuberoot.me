@@ -101,7 +101,7 @@ static NSError *copyFile(NSString *cmd,NSString *token,NSURL *file,NSString *gro
 @end
 @implementation CRGate
 -(NSDragOperation)draggingEntered:(id<NSDraggingInfo>)info {
-    if(remote||inbound||control()||now()-pulse>1.1||!(info.draggingSourceOperationMask&NSDragOperationCopy))return NSDragOperationNone;
+    if(remote||inbound||returnChord()||now()-pulse>1.1||!(info.draggingSourceOperationMask&NSDragOperationCopy))return NSDragOperationNone;
     NSArray<NSURL *> *items=[info.draggingPasteboard readObjectsForClasses:@[NSURL.class] options:@{NSPasteboardURLReadingFileURLsOnlyKey:@YES}];
     if(!items.count||items.count>12)return NSDragOperationNone;
     NSMutableArray *fields=[NSMutableArray array];
@@ -143,7 +143,7 @@ static NSError *copyFile(NSString *cmd,NSString *token,NSURL *file,NSString *gro
 }
 -(BOOL)prepareForDragOperation:(id<NSDraggingInfo>)info{return outbound&&remote;}
 -(BOOL)performDragOperation:(id<NSDraggingInfo>)info {
-    if(!outbound||!remote||!self.first||control()||now()-pulse>1.1)return NO;
+    if(!outbound||!remote||!self.first||returnChord()||now()-pulse>1.1)return NO;
     note(@"pending");
     NSArray *tokens=self.batch.allKeys;
     for(NSString *key in tokens)pending[key]=@[self.batch[key],self.first];
@@ -547,7 +547,7 @@ static void finishIncoming(BOOL commit){
     inbound=NO;cooldown=now()+.4;trackingLeft=NO;
     NSArray *batch=offeredFiles;offeredFiles=nil;
     [startWindow orderOut:nil];startWindow=nil;incomingIcon=nil;
-    if(!commit||!travelled||control()||now()-pulse>1.1){
+    if(!commit||!travelled||returnChord()||now()-pulse>1.1){
         note(@"cancel");return;
     }
     NSPoint landing=NSEvent.mouseLocation;
@@ -661,7 +661,7 @@ static NSPanel *incomingPreview(NSArray *items){
 }
 static void acceptWindows(NSString *offer){
     if([offer hasPrefix:@"icon:"]){receiveThumbnail(offer);return;}
-    if(!remote||outbound||inbound||buttons!=1||now()-edgeSent>1.5||control())return;
+    if(!remote||outbound||inbound||buttons!=1||now()-edgeSent>1.5||returnChord())return;
     NSMutableArray *items=[NSMutableArray array];
     for(NSString *item in [offer componentsSeparatedByString:@" "]){
         NSArray *pair=[item componentsSeparatedByString:@":"];
@@ -682,6 +682,7 @@ static void acceptWindows(NSString *offer){
 }
 static void command(NSString *s){
     if([s isEqual:@"."]){pulse=now();return;}
+    if([s hasPrefix:@"image "]){sharedImage=(uint32_t)[s substringFromIndex:6].longLongValue;return;}
     if([s hasPrefix:@"offer "])acceptWindows([s substringFromIndex:6]);
     if([s hasPrefix:@"take "]){
         NSString *key=[s substringFromIndex:5];

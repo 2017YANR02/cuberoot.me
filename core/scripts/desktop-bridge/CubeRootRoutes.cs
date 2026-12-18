@@ -35,10 +35,10 @@ partial class Cross {
         if(handle==IntPtr.Zero)return false;
         CloseDesktop(handle);return Environment.UserInteractive;
     }
-    static int RouteBridge(){
+    static int RouteBridge(string name){
         string[] endpoint=(Environment.GetEnvironmentVariable("SSH_CONNECTION")??"").Split(' ');
         if(endpoint.Length!=4||endpoint[0]!="192.168.247.2"||endpoint[2]!="192.168.247.1")return 2;
-        try{return Bridge(RouteName);}catch{return 1;}
+        try{return Bridge(name);}catch{return 1;}
     }
     sealed class RouteChannel : IDisposable {
         readonly NamedPipeServerStream pipe,ack;
@@ -245,7 +245,7 @@ partial class Cross {
                 if(shown||receiving.Count>=10){RouteError(id,"viewer");return;}
                 bool keyboard=c[0]=="bookKeys"||c[0]=="magicKeys";
                 if(!keyboard&&Array.IndexOf(new[]{"mxMouse","bookPad","magicMouse","magicPad","phone"},c[0])<0)return;
-                receiving.Add(id,new RemoteInput(keyboard,c[0]=="phone"));
+                receiving.Add(id,new RemoteInput(keyboard,c[0]=="phone",CaptureRegion));
             }else return;
             channel.Send("ready "+id);
         }catch(Exception error){
@@ -440,7 +440,7 @@ partial class Cross {
                 Control.ModifierKeys==Keys.None&&GetAsyncKeyState((int)Keys.LWin)>=0&&GetAsyncKeyState((int)Keys.RWin)>=0&&
                 DesktopAvailable();
         }
-        static bool Paste(IntPtr foreground,uint version){
+        public static bool Paste(IntPtr foreground,uint version){
             if(!ReadyToPaste(foreground,version))return false;
             Input[] chord={Key(Keys.ControlKey,false),Key(Keys.V,false),Key(Keys.V,true),Key(Keys.ControlKey,true)};
             uint count=SendInput((uint)chord.Length,chord,Marshal.SizeOf(typeof(Input)));
@@ -508,13 +508,36 @@ partial class Cross {
         readonly HashSet<byte> held=new HashSet<byte>();
         int buttons;
         public readonly bool Phone;
-        public RemoteInput(bool keys,bool phone){keyboard=keys;Phone=phone;}
+        readonly Action capture;
+        bool pendingWin,capturing,captured;
+        public RemoteInput(bool keys,bool phone,Action capture){keyboard=keys;Phone=phone;this.capture=capture;}
+        // WindowsKey converts Mac Control to Win. Wait for the next key
+        // before sending Win so Ctrl+Z opens neither Snap nor Start.
+        void RoutedKey(byte code,bool down){
+            if(code==(byte)Keys.LWin){
+                if(down&&held.Count==0){pendingWin=true;return;}
+                if(!down&&pendingWin){
+                    pendingWin=false;
+                    if(!captured)Key(code,true);
+                    captured=false;
+                }
+            }else if(code==(byte)Keys.Z&&(capturing||(pendingWin&&down))){
+                if(down&&!capturing){captured=true;capture();}
+                capturing=down;
+                return;
+            }else if(pendingWin&&down){
+                pendingWin=captured=false;
+                Key((byte)Keys.LWin,true);
+            }
+            Key(code,down);
+        }
         void Key(byte code,bool down){
             if(down)held.Add(code);else if(!held.Remove(code))return;
             uint extra=(code>=33&&code<=46)||code==91?1u:0u;
             keybd_event(code,0,extra|(down?0u:2u),UIntPtr.Zero);
         }
         public void Reset(){
+            pendingWin=capturing=captured=false;
             if(Phone)TypedText.ClearPreview();
             foreach(byte key in new List<byte>(held))Key(key,false);
             for(int i=0;i<3;i++)if((buttons&(1<<i))!=0)MouseFlag(4u<<(2*i));
@@ -527,7 +550,7 @@ partial class Cross {
             if(f.Length<3||f.Length>5||!Int32.TryParse(f[1],out a)||!Int32.TryParse(f[2],out b)
                 ||a < -16384||a>16384||b < -16384||b>16384)return;
             if(keyboard){
-                if(f[0]=="k"&&a>0&&a<255&&(b==0||b==1))Key((byte)a,b==1);
+                if(f[0]=="k"&&a>0&&a<255&&(b==0||b==1))RoutedKey((byte)a,b==1);
             }else if(f[0]=="m"){
                 if(a==0&&b==0)return;
                 Point p=Cursor.Position;

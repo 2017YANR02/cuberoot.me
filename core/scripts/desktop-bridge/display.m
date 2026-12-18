@@ -3,6 +3,9 @@
 #import <CoreImage/CoreImage.h>
 #import "virtual-display.h"
 static CGVirtualDisplay *screen;
+static CGDirectDisplayID sourceID;
+static BOOL mirror;
+static CGRect contentRect;
 static SCStream *stream;
 #import <turbojpeg.h>
 #import <libdeflate.h>
@@ -87,7 +90,7 @@ static void sendRect(int x,int y,int w,int h,BOOL lossless){
  }
 }
 static BOOL update(CVPixelBufferRef pix){
- if(CGDisplayIsInMirrorSet(screen.displayID)||!CGDisplayIsActive(screen.displayID))exit(2);
+ if(!CGDisplayIsActive(sourceID)||(!mirror&&CGDisplayIsInMirrorSet(sourceID)))exit(2);
  if(CVPixelBufferGetWidth(pix)!=W||CVPixelBufferGetHeight(pix)!=H||
     CVPixelBufferGetPixelFormatType(pix)!=kCVPixelFormatType_32BGRA) exit(9);
  if(CVPixelBufferLockBaseAddress(pix,kCVPixelBufferLock_ReadOnly))return NO;
@@ -141,13 +144,22 @@ static Sender *sender;
 // The newly published display can take a few refreshes to acquire its mode.
 static void startCapture(int scale,int attempts) {
  [SCShareableContent getShareableContentWithCompletionHandler:^(SCShareableContent *content,NSError *err){
- for(SCDisplay *m in content.displays)if(m.displayID==screen.displayID){
+ for(SCDisplay *m in content.displays)if(m.displayID==sourceID){
  CGDisplayModeRef md=CGDisplayCopyDisplayMode(m.displayID);
- if(!md||CGDisplayModeGetPixelWidth(md)!=W||CGDisplayModeGetPixelHeight(md)!=H||CGDisplayModeGetWidth(md)!=W/scale){if(md)CGDisplayModeRelease(md);break;}
+ if(!md||(!mirror&&(CGDisplayModeGetPixelWidth(md)!=W||CGDisplayModeGetPixelHeight(md)!=H||CGDisplayModeGetWidth(md)!=W/scale))){if(md)CGDisplayModeRelease(md);break;}
  CGDisplayModeRelease(md);
  NSLog(@"%@ %dx%d @%dx %@",@"Alienware M17 R4",W,H,scale,NSStringFromRect(CGDisplayBounds(m.displayID)));
  SCContentFilter *filter=[[SCContentFilter alloc]initWithDisplay:m excludingWindows:@[]];
  SCStreamConfiguration *cfg=[SCStreamConfiguration new];cfg.width=W;cfg.height=H;cfg.showsCursor=YES;cfg.minimumFrameInterval=CMTimeMake(1,60);cfg.queueDepth=4;
+ contentRect=CGRectMake(0,0,W,H);
+ if(mirror){
+    CGRect r=CGDisplayBounds(sourceID);
+    CGFloat fit=MIN(W/r.size.width,H/r.size.height);
+    CGFloat w=round(r.size.width*fit),h=round(r.size.height*fit);
+    contentRect=CGRectMake(floor((W-w)/2),floor((H-h)/2),w,h);
+    cfg.destinationRect=contentRect;
+    cfg.backgroundColor=CGColorGetConstantColor(kCGColorBlack);
+ }
  cfg.pixelFormat=kCVPixelFormatType_32BGRA;cfg.colorSpaceName=kCGColorSpaceSRGB;
  stream=[[SCStream alloc]initWithFilter:filter configuration:cfg delegate:sender];
  NSError *error=nil;
@@ -183,11 +195,20 @@ int main(int argc,char **argv){@autoreleasepool{
     char activation[16];
     if(!fgets(activation,sizeof activation,stdin)||strcmp(activation,"go\n"))return 0;
  }
+ mirror=getenv("CROSS_MIRROR")&&atoi(getenv("CROSS_MIRROR"))==1;
+ if(mirror){
+    CGDirectDisplayID ids[16];uint32_t n=0;
+    if(CGGetActiveDisplayList(16,ids,&n)!=kCGErrorSuccess)return 2;
+    for(int i=0;i<n;i++)if(CGDisplayIsBuiltin(ids[i]))sourceID=ids[i];
+    if(!sourceID)return 2;
+ }else{
  screen=[[CGVirtualDisplay alloc]initWithDescriptor:d];
  CGVirtualDisplaySettings *settings=[CGVirtualDisplaySettings new];
  settings.hiDPI=(scale==2);
  settings.modes=@[[[CGVirtualDisplayMode alloc]initWithWidth:W/scale height:H/scale refreshRate:60]];
  if(!screen||![screen applySettings:settings])return 2;
+ sourceID=screen.displayID;
+ }
  limited=getenv("CROSS_ACK")!=NULL;
  slots=dispatch_semaphore_create(3);
  if(limited)dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{

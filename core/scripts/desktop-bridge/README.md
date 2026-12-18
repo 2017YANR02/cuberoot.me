@@ -4,10 +4,10 @@
 
 本目录的桥接代码仅供原有专用有线工作站维护，依赖已部署的 CubeRoot Display、当前用户的 SSH 别名和已配置的 Mac mini SMB 环境。不要把这里的连接设置和程序打包给客户。安装器会重启本机服务，必须先确认没有传输、投屏或跨屏指针活动。修改前备份两端现有版本。
 
-Windows 接收器沿用 CubeRootCross 登录任务。在已配对的 Windows 上用 .NET Framework 4.x 编译三个源文件，备份并验证后更新原任务使用的程序，保持普通用户交互会话。Mac 端 install-agent.py 只适用于已有 Display.app 的工作站。不要单独升级任一端的传输协议。
+Windows 接收器沿用 CubeRootCross 登录任务。在已配对的 Windows 上用 .NET Framework 4.x 编译五个源文件，备份并验证后更新原任务使用的程序，保持普通用户交互会话。Mac 端 install-agent.py 只适用于已有 Display.app 的工作站。不要单独升级任一端的传输协议。
 
 ```text
-csc.exe /nologo /reference:System.IO.Compression.dll /lib:"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\WPF" /reference:UIAutomationClient.dll,UIAutomationTypes.dll,WindowsBase.dll /target:winexe /optimize+ /codepage:65001 /out:CubeRootCross.exe CubeRootCross.cs CubeRootRoutes.cs CubeRootSound.cs
+csc.exe /nologo /reference:System.IO.Compression.dll /lib:"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\WPF" /reference:UIAutomationClient.dll,UIAutomationTypes.dll,WindowsBase.dll /target:winexe /optimize+ /codepage:65001 /out:CubeRootCross.exe CubeRootCross.cs CubeRootRoutes.cs CubeRootSound.cs CubeRootClipboard.cs CubeRootDisplay.cs
 ```
 
 ### 屏幕共享自动测试
@@ -21,11 +21,19 @@ csc.exe /nologo /reference:System.IO.Compression.dll /lib:"%WINDIR%\Microsoft.NE
 | 加 `--mini` | 先把共享鼠标连到三台，在 Studio 上露出可控制的 Mini 桌面窗口，中间无遮挡，下方至少留 13 点。通过 `ssh mini` 读取指针位置，检查移入画面、排除 Mini 和移出画面。 |
 | 加 `--live --display` | 同时将 Windows 切为第三屏再恢复独立桌面两次。切换会改变桌面范围，macOS 可能调整窗口位置。 |
 
-实机测试使用现有 `ssh win`、辅助功能及屏幕录制权限。开始时使用独立 Windows 并启用跨屏鼠标，Studio 主屏 2560 × 1440，Pro 内屏 1736 × 1133，原点为 (373, 1440)。Windows 在内屏左边、Studio 下方。避开传输、录屏和他人使用，运行期间暂勿移动鼠标。测试发送合成移动，不点击或输入文字。
+实机测试使用现有 `ssh win`、辅助功能及屏幕录制权限。开始时使用独立 Windows 并启用跨屏鼠标，Studio 主屏 2560 × 1440，Pro 内屏 1736 × 1133，原点为 (373, 1440)。支持 Windows 在两屏左侧或内屏左侧、Studio 下方的排列。避开传输、录屏和他人使用，运行期间暂勿移动鼠标。测试发送合成移动，不点击或输入文字。
+
+Windows 位于两屏左侧时，`--live` 会检查分别返回 Studio 和 Pro、跨屏返回以及分界线上下两行。回程用连续相对位移，落屏后须在 80 毫秒内再向右移动至少 8 点。绝对坐标会直接设置指针位置，单看最终落点会漏掉停顿。独立桌面和扩展屏的指针进程都要在首次跳转前关闭跳转后的输入抑制。
 
 Mac 在内存中对比光标附近带光标和不带光标的画面。Windows 在当前登录会话临时运行 [CursorProbe](checks/CursorProbe.cs)，读取系统光标状态与位置，结束后删除临时任务和样本。连接时检查当前控制端是否只有一个光标，关闭共享后两台独立桌面均应正常显示光标。结果是稳定后的抽样，实体鼠标、触控板手势和拖放仍需专项验收。
 
 ### 屏幕共享、键鼠和音频
+
+Control + Esc 释放跨屏控制。独立 Windows 上按 Mac 的 Control + Z 框选截图。只共享鼠标时，Pointer 在跨屏期间拦截该组合，通过现有通道发送单条 capture 指令。共享键盘时，工作台先在 HID 层接收按键，Windows 接收端识别映射后的组合。两条路径都优先调起已运行的 ShareX，未运行时调用系统截图工具。验证时检查单按 Control 留在原屏、长按 Z 只启动一次、滑回 Mac 后由系统处理，以及 Command + C/V 仍可用。
+
+独立 Windows 的跨屏鼠标心跳有效时，agent.py 将 ImageClipboard 的标准输入输出接到独立的 images SSH 会话。Windows 在已登录用户的 STA 线程读写剪贴板，使用同一账户、进程和有线连接检查。两端只交换新图片，断开时丢弃连接状态。每条消息先发三个大端 UInt32（本地版本、上次观察到的对端版本、PNG 字节数），再发送 PNG，首轮只交换版本。接收时再次核对本地版本，写入后记住新版本以避免回传。单图限制为 64 MiB、3200 万像素，单边不超过 16384 像素。Mac 提供 PNG 和 TIFF，Windows 提供 PNG 和位图。
+
+回归时用 Mac 系统截图和 ShareX 各截一张测试图，在另一端的富文本编辑器中粘贴，核对像素尺寸、颜色和单次粘贴。只共享鼠标时，Windows 收到 Mac 图片后回报版本，Mac 的 Command + V 仅在两端仍是该图片且鼠标在 Windows 时转发。共享键盘走原有按键通道。复制文字、文件或重新连接不能覆盖另一端剪贴板。
 
 两台 Mac 的 Dev.app 共用 ../workspace-routing。场景保存当前屏幕排列和已就绪的路由，按设备身份恢复。切换时保留后来接入的设备。自动切换需在 Studio Display 直连 Mini 时验证拔走和重新接入 MacBook，两台 Mac 同时在线时允许 Mini 投屏的选项单独保留。
 
@@ -49,6 +57,10 @@ Mac 在内存中对比光标附近带光标和不带光标的画面。Windows �
 
 回归时在触控板上按住并切到其他 App，确认电脑释放拖动。再切回、等待超时后切回、重启工作台后重连，都应恢复同一目标且不要求重新配对。目标离线时禁止将输入转到其他电脑。验证手动断开不会因切换 App 立即重连。手机折叠和展开时分别检查右侧可滑动、键盘可弹出、地球键可换输入法。中文选字期间和微信输入法跳转期间保留草稿，检查 woaini 预览在选词或取消后消失，不得把候选拼音粘贴进正文或自动按回车。检查已上屏的中文在两台 Mac 和 Windows 各自只复制、粘贴一次。只读区域、密码框和无光标时仅复制。断线时不自动重发未确认的内容。
 
+副屏连线默认扩展。右键可为当前连接选择扩展桌面或镜像模式。MacBook Pro 到 Studio Display 通过 CoreGraphics 切换当前会话的物理显示器配置。MacBook Pro 到 Windows 在扩展时创建虚拟屏，镜像时采集内屏，回传输入按画面有效区域换算。Mac mini 的两路输出见 [Mini 远程桌面](../mini-desktop/README.md)。
+
+Alienware 到 Studio Display 使用 [Parsec VDD](https://support.parsec.app/hc/en-us/articles/32381178803604-VDD-Overview-Prerequisites-and-Installation) 0.45.0.0，仅需安装签名驱动。CubeRootDisplay.cs 使用该版本的设备控制接口，更新驱动后需重新验证。模式 13 创建临时扩展屏，只在内屏和新建屏组成的双屏环境中请求 Windows 扩展。FFmpeg 通过 gfxcapture 绑定独立的 Parsec 显示器句柄，句柄失效即停止。模式 5 使用 ddagrab 镜像原桌面。两种模式共用有线连接和停止流程。验收时从连线图执行扩展、镜像、扩展、断开，检查 Windows 活跃屏数依次为 2、1、2、1，核对 Mac 端首帧和原布局恢复。
+
 从连线图连接 Mac Mini 到 Studio Display，收到首帧后只在该屏上自动进入一次原生全屏。用户退出全屏后不要重新进入。恢复已保存的窗口模式场景时沿用原设置。在 MacBook 内屏打开、直连显示器或移除 Studio Display 时，不应让其他屏幕自动全屏。
 
 ### 第三屏与 Mini 的快速切换
@@ -56,6 +68,8 @@ Mac 在内存中对比光标附近带光标和不带光标的画面。Windows �
 Pro 的安装器通过 build-display.sh 编译 FastDisplay，依赖 Homebrew 的 jpeg-turbo 和 libdeflate。保留原有 CubeRoot Display.app 的签名。按需模式使用单路连接。快速模式配套更新工作台、agent.py、FastDisplay、Windows 接收器和 Mini 的签名程序。Windows 的 .Mini 管道沿用当前用户的访问控制，只在选中 Mini 且获授权时回传前台键鼠。旧接收器仅显示画面。
 
 切到 Mini 时，工作台同时持有 standby.lock 和 project.lock。主通道的模式 12 关闭第三屏输入，并让接收器通知 Mini 发完整帧。收到绘制回执、确认虚拟屏已移除后才能启用 Mini 键鼠。Mini 视频通道经 mini-input 协商后，10 表示只看，11 表示允许前台键鼠。两者都带 Mini 光标。切回时先释放鼠标，再激活预备进程创建的第三屏。仅持有 project.lock 时仍独占投屏，禁止反向共享和第三屏同时运行。检查两次往返，确认待命时能关掉开关、断开后不会保留隐形桌面。last-mini、last-third 和 last-pointer 分别记录最近的画面回执或指针通道就绪耗时，不记录屏幕或按键内容。
+
+Windows 全屏接收的 Mini 镜像及 MacBook Pro 扩展画面已包含远端光标。验收时让后台标准对话框（#32770）置顶遮住画面中央。保持接收器在前台且松开鼠标，检查一个轮询周期内投屏恢复、弹窗留在后方，远端光标能在原遮挡区移入、移出。切换到 Windows 应用或按住鼠标时，接收器不得抢回焦点或遮住正在操作的对话框。
 
 Windows 端解码、拼接、显示都必须指定像素源矩形和目标矩形。DrawImageUnscaled 会依据图像的 DPI 改变实际绘制尺寸。Mini 的 72 DPI JPEG 和无损 PNG 可能带有不同的 DPI。升级后用四角和分块边界带标记的图验证 1080p 及非 16∶9 窗口。连接目录的 display.txt 只记录最近一次首帧的画布、屏幕、窗口、客户区和绘制范围。
 

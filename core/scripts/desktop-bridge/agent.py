@@ -18,8 +18,8 @@ def perms():
     return get('permissions','0 0').split()
 def allowed():
     return perms()==['1','1'] and get('input','1')=='1'
-def status(phase,fps=0,pointer=""):
-    save('status.json',json.dumps(dict(phase=phase,fps=fps,pointer=pointer,time=time.time())))
+def status(phase,fps=0,pointer="",mirror=False):
+    save('status.json',json.dumps(dict(phase=phase,fps=fps,pointer=pointer,time=time.time(),mirror=mirror)))
 def stop(p):
     if p and p.poll() is None:
         p.terminate()
@@ -76,20 +76,23 @@ def forward_stopped():
         time.sleep(.08)
     return False
 
-def project():
+def project(extend):
     # Lock exists only while a viewer is alive. Never change the user's saved mode.
-    lock=cast_lock()
-    if lock is None:return 2
+    for _ in range(30):
+        lock=cast_lock()
+        if lock is not None:break
+        time.sleep(.05)
+    else:return 2
     # Do not even connect the reverse bridge until macOS has removed our third screen.
     if not forward_stopped():return 6
     until=time.monotonic()+8
     while time.monotonic()<until and os.getppid()!=1:
         link=connect()
         try:
-            if not select.select([link.stdout],[],[],5)[0]:continue
+            if not select.select([link.stdout],[],[],7)[0]:continue
             if link.stdout.readline(64)!=b'hello\n':continue
             pulse=struct.pack('!I',5)
-            link.stdin.write(pulse);link.stdin.flush()
+            link.stdin.write(struct.pack('!I',13) if extend else pulse);link.stdin.flush()
             beat=0
             while True:
                 reply=link.stdout.readline(64)
@@ -98,7 +101,7 @@ def project():
             last=time.monotonic()
             while os.getppid()!=1:
                 now=time.monotonic()
-                if now-last>6:return 4
+                if now-last>6 and not extend:return 4
                 if now-beat>0.7:
                     link.stdin.write(pulse);link.stdin.flush()
                     beat=now
@@ -112,11 +115,11 @@ def project():
         return 0
     return 5
 
-def connect():
+def connect(service='bridge'):
     # Force the physical Thunderbolt interface even when the normal mini alias falls back.
     proxy='exec /usr/bin/ssh -T -oBatchMode=yes -oHostname=192.168.248.2 -oBindInterface=bridge0 -oConnectTimeout=3 -W 192.168.247.1:22 mini'
     cmd=['/usr/bin/ssh','-T','-oProxyCommand='+proxy,'-oServerAliveInterval=3','-oServerAliveCountMax=2',
-         '-oLogLevel=ERROR','win',r'%LOCALAPPDATA%\CubeRootCross\CubeRootCross.exe bridge']
+         '-oLogLevel=ERROR','win',r'%LOCALAPPDATA%\CubeRootCross\CubeRootCross.exe '+service]
     return sp.Popen(cmd,stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.DEVNULL)
 def pointerReader(p,events):
     for line in p.stdout:
@@ -128,11 +131,19 @@ def independent(link,events):
     pointer=None
     state=''
     retry=ack=0;lastBeat=-1;enabled=False
+    image_link=images=None
+    retry_images=0
     last=time.monotonic()
     def write(*fields):
         link.stdin.write(struct.pack('!'+'i'*len(fields),*fields))
         link.stdin.flush()
+    def close_images():
+        nonlocal image_link, images
+        stop(images)
+        stop(image_link)
+        image_link=images=None
     def close():
+        close_images()
         if pointer:
             pointer.stdin.close()
             try:pointer.wait(.4)
@@ -160,7 +171,8 @@ def independent(link,events):
                 elif message in (b'left',b'right',b'top',b'bottom',b'remote'):
                     state=message.decode()
                     status('off',pointer=state)
-                elif len(message)<=16000 and re.fullmatch(rb'(?:preview |edge |cancel|drop |pull )[a-zA-Z0-9 /:=+]*',message):
+                elif (state=='remote' and (message==b'capture' or re.fullmatch(rb'paste-image [0-9]{1,10}',message))) or (
+                        len(message)<=16000 and re.fullmatch(rb'(?:preview |edge |cancel|drop |pull )[a-zA-Z0-9 /:=+]*',message)):
                     if enabled and now-ack<1.5:
                         link.stdin.write(struct.pack('!II',8,len(message))+message)
                         link.stdin.flush()
@@ -175,7 +187,7 @@ def independent(link,events):
                 save('mode',line.decode());break
             if line==b'blocked':
                 close();pointer=None;state='unavailable';retry=now+3
-            if pointer and enabled and line.startswith((b'offer ',b'take ')) and len(line)<=16000:
+            if pointer and enabled and line.startswith((b'offer ',b'take ',b'image ')) and len(line)<=16000:
                 try:pointer.stdin.write(line+b'\n');pointer.stdin.flush()
                 except BrokenPipeError:pass
             if line==b'pointer' and enabled:
@@ -186,12 +198,27 @@ def independent(link,events):
                 if pointer:
                     try:pointer.stdin.write(b'.\n');pointer.stdin.flush()
                     except BrokenPipeError:pass
+                # A separate full-duplex SSH stream carries only clipboard
+                # images. Its lifetime follows the paired pointer heartbeat.
+                if pointer and state and now>=retry_images and (not images or
+                        images.poll() is not None or image_link.poll() is not None):
+                    close_images()
+                    retry_images=now+4
+                    try:
+                        image_link=connect('images')
+                        images=sp.Popen([home/'ImageClipboard'],stdin=image_link.stdout,stdout=image_link.stdin)
+                        image_link.stdout.close()
+                        image_link.stdin.close()
+                    except OSError:close_images()
     finally:close()
 
 def warm_lease():
     return casting('standby.lock') and mode()=='on' and not (home/'hold').exists()
 
+def book_mirror():
+    return get('book-mirror','0')=='1'
 def prepare_display():
+    if book_mirror():return None
     capture=home/'FastDisplay'
     if not capture.is_file() or mode()=='off' or perms()[0]!='1' or (home/'hold').exists():return None
     return sp.Popen([capture,'1920','1080','1'],stdin=sp.PIPE,stdout=sp.PIPE,
@@ -206,12 +233,13 @@ def run():
     prepared=None
     paused=threading.Event()
     pump=None
-    layout=None
+    layout=edges=None
     last=time.monotonic()
     lastBeat=-1
     viewer=False
     frames=0
     lastMode=None
+    mirrored=False
     lastAllowed=False
     received=False
     try:
@@ -234,8 +262,9 @@ def run():
                     pump.join(.5)
                     if pump.is_alive():break
                     child=None
+                stop(edges)
                 stop(layout)
-                layout=None
+                layout=edges=None
                 if prepared is None:prepared=prepare_display()
                 if not parked(link,events,viewer):break
                 paused.clear()
@@ -245,12 +274,12 @@ def run():
                 frames=0
                 lastBeat=-1
                 continue
-            if now-lastBeat>=1 or lastMode!=mode():
+            if now-lastBeat>=1 or lastMode!=mode() or (child and mirrored!=book_mirror()):
                 lastBeat=now
                 current=mode()
                 ready=perms()[0]=='1'
                 show=viewer and ready and current!='off' and not (home/'hold').exists()
-                if child and not show:break
+                if child and (not show or mirrored!=book_mirror()):break
                 if viewer and current=='off':
                     stop(prepared);prepared=None
                     independent(link,events)
@@ -264,20 +293,25 @@ def run():
                     link.stdin.write(struct.pack('!I',value+(16 if lastAllowed else 0)))
                     link.stdin.flush()
                 if show and not child:
+                    mirrored=book_mirror()
+                    if mirrored:stop(prepared);prepared=None
                     if prepared and prepared.poll() is None:
                         child,prepared=prepared,None
                         child.stdin.write(b'go\n');child.stdin.flush()
                     else:
-                        child=sp.Popen([sys.argv[1],'1920','1080','1'],stdin=sp.PIPE,stdout=sp.PIPE,env=dict(os.environ,CROSS_ACK='1'))
+                        capture=home/'FastDisplay' if mirrored else sys.argv[1]
+                        child=sp.Popen([capture,'1920','1080','1'],stdin=sp.PIPE,stdout=sp.PIPE,env=dict(os.environ,CROSS_ACK='1',CROSS_MIRROR=str(int(mirrored))))
                     pump=threading.Thread(target=stream,args=(child,link,lock,events,paused),daemon=True)
                     pump.start()
                     try:
-                        layout=sp.Popen([home/'DisplayLayout'],stdin=sp.DEVNULL,stdout=sp.DEVNULL)
+                        if not mirrored:
+                            layout=sp.Popen([home/'DisplayLayout'],stdin=sp.DEVNULL,stdout=sp.DEVNULL)
+                            edges=sp.Popen([home/'Pointer','--extended'],stdin=sp.DEVNULL,stdout=sp.DEVNULL)
                     except OSError as exc:
                         print('Display layout unavailable:',exc,file=sys.stderr)
                 phase=('connecting' if not viewer else 'off' if current=='off' else 'permission' if not ready
                        else 'live' if received else 'starting')
-                status(phase,frames)
+                status(phase,frames,mirror=mirrored)
                 frames=0
             try:line=events.get(timeout=.012)
             except queue.Empty:continue
@@ -288,9 +322,10 @@ def run():
                 viewer=True;lastBeat=-1
             elif line in (b'auto',b'on',b'off'):
                 save('mode',line.decode());lastBeat=-1
+                if line==b'off':save('book-mirror','0')
             elif child and line==b'a':
                 if not received:
-                    status('live',1)
+                    status('live',1,mirror=mirrored)
                     save('first-paint',str(time.time()))
                 frames+=1;received=True
                 child.stdin.write(b'a\n');child.stdin.flush()
@@ -298,6 +333,7 @@ def run():
                 child.stdin.write(line+b'\n');child.stdin.flush()
     finally:
         stop(prepared)
+        stop(edges)
         stop(layout)
         if child:
             try:child.stdin.close();child.wait(.4)
@@ -372,8 +408,8 @@ def parked(link=None,events=None,viewer=False):
     return viewer and sent>0 and link.poll() is None
 
 signal.signal(signal.SIGTERM,lambda *_:sys.exit())
-if sys.argv[1]=='--project':
-    try:sys.exit(project())
+if sys.argv[1] in ('--project','--extend'):
+    try:sys.exit(project(sys.argv[1]=='--extend'))
     except (OSError,ValueError):sys.exit(1)
 while os.getppid()!=1:
     if casting() and not warm_lease():

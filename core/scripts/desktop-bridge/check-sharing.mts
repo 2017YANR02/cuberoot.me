@@ -71,6 +71,7 @@ try {
   run('xcrun', ['clang', '-fobjc-arc', '-Wall', '-I', src, 'edges.m', '-framework', 'AppKit',
     '-framework', 'UniformTypeIdentifiers', '-framework', 'QuickLookThumbnailing', '-framework', 'ApplicationServices', '-o', edges])
   const output = execFileSync(edges, [], { cwd: checks, encoding: 'utf8' })
+  if (output.split('\n').filter(line => line === 'capture').length !== 1) throw Error('Expected a single Windows region capture')
   console.log(output.trim().split('\n').at(-1))
   const routes = join(work, 'routes')
   // Compile the actual sender lookup without starting the desktop's event tap,

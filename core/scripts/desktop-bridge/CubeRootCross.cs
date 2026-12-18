@@ -45,7 +45,8 @@ partial class Cross : Form {
         return 0;
     }
     [STAThread] static int Main(string[] args){
-        if(args.Length==1&&args[0]=="route")return RouteBridge();
+        if(args.Length==1&&args[0]=="route")return RouteBridge(RouteName);
+        if(args.Length==1&&args[0]=="images")return RouteBridge(ImagePipe);
         if(args.Length==1 && (args[0]=="bridge"||args[0]=="warm")){try{return Bridge(PipeName+(args[0]=="warm"?".Mini":""));}catch{return 1;}}
         if(args.Length==2 && (args[0]=="receive"||args[0]=="discard")){
             try{return ReceiveStream(args[1],args[0]=="discard");}catch{return 1;}
@@ -163,7 +164,7 @@ partial class Cross : Form {
     }
     // A single, attended session. The same authenticated bridge carries either
     // Mac pixels or this Windows desktop, never both. No listening TCP port.
-    void Project(NamedPipeServerStream pipe,NamedPipeServerStream replies){
+    void Project(NamedPipeServerStream pipe,NamedPipeServerStream replies,bool extend){
         lock(gate){projecting=true;state=5;input=false;lastBeat=Environment.TickCount;}
         Invoke((Action)(()=>{
             Dismiss();
@@ -177,7 +178,20 @@ partial class Cross : Form {
         if(binaries.Length==0)throw new FileNotFoundException("FFmpeg");
         Array.Sort(binaries,StringComparer.OrdinalIgnoreCase);
         info.FileName=binaries[binaries.Length-1];
-        info.Arguments="-hide_banner -loglevel error -nostdin -f lavfi -i ddagrab=framerate=60:draw_mouse=1:dup_frames=1 "+
+        IntPtr monitor=IntPtr.Zero;
+        string grab="ddagrab=framerate=60:draw_mouse=1:dup_frames=1";
+        if(extend){
+            for(int i=0;i<55 && !quitting;i++){
+                monitor=StudioMonitor();
+                if(monitor!=IntPtr.Zero)break;
+                Thread.Sleep(100);
+            }
+            if(monitor==IntPtr.Zero)throw new IOException("No separate Studio output");
+            // Bind the capture session to a monitor handle. Never reuse a desktop
+            // rectangle that could contain the primary screen after unplugging.
+            grab="gfxcapture=hmonitor="+monitor.ToInt64()+":width=1920:height=1080:resize_mode=scale_aspect:capture_cursor=1:max_framerate=60";
+        }
+        info.Arguments="-hide_banner -loglevel error -nostdin -f lavfi -i "+grab+" "+
             "-an -c:v h264_nvenc -preset p4 -tune ull -rc constqp -qp 13 -g 60 -bf 0 -delay 0 -zerolatency 1 "+
             "-bsf:v h264_metadata=aud=insert -f h264 -flush_packets 1 pipe:1";
         info.UseShellExecute=false;info.CreateNoWindow=true;
@@ -198,7 +212,7 @@ partial class Cross : Form {
                 try {
                     while(!quitting){
                         Read(pipe,pulse,4);
-                        if(Number(pulse,0)!=5)break;
+                        if(Number(pulse,0)!=5 || (extend && StudioMonitor()!=monitor))break;
                         lastBeat=Environment.TickCount;
                     }
                 }finally{
@@ -838,9 +852,33 @@ partial class Cross : Form {
             if(!File.Exists(stem+".stop"))NotifyCopy("复制失败，请检查文件名、链接和磁盘空间");
         }
     }
+    // Both input paths run on the UI thread. Never inject Ctrl+Z into the
+    // foreground application: without a registered hotkey that would undo.
+    DateTime lastCapture;
+    void CaptureRegion(){
+        var now=DateTime.UtcNow;
+        if(quitting||shown||projecting||pressed!=0||(now-lastCapture).TotalMilliseconds<400)return;
+        lastCapture=now;
+        try{
+            string tool=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"ShareX","ShareX.exe");
+            if(File.Exists(tool)){
+                using(var self=Process.GetCurrentProcess()){
+                    foreach(var proc in Process.GetProcessesByName("ShareX"))using(proc){
+                        if(proc.SessionId!=self.SessionId)continue;
+                        using(Process.Start(new ProcessStartInfo(tool,"-RectangleRegion"){UseShellExecute=false})){}
+                        return;
+                    }
+                }
+            }
+        }catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+        try{using(Process.Start(new ProcessStartInfo("ms-screenclip:"){UseShellExecute=true})){}}
+        catch(System.ComponentModel.Win32Exception){System.Media.SystemSounds.Beep.Play();}
+    }
     void DragMessage(string msg){
         if(!pointerEnabled||state!=3||projecting||!connected)return;
         try{
+            if(msg.StartsWith("paste-image ")){PasteSharedImage(msg.Substring(12));return;}
+            if(msg=="capture"){if(driving)CaptureRegion();return;}
             if(msg=="cancel"){CancelDrag();return;}
             if(msg.StartsWith("edge ")&&msg.Length==6&&msg[5]>='0'&&msg[5]<='3'){
                 AtEdge(msg[5]-'0');return;
@@ -1150,7 +1188,10 @@ partial class Cross : Form {
                             lastBeat=Environment.TickCount;
                             ChangeSource(10,n==11);continue;
                         }
-                        if(n==5 && state==0){Project(pipe,replies);break;}
+                        if((n==5||n==13) && state==0){
+                            using(var display=n==13?new ExtensionDisplay():null)Project(pipe,replies,n==13);
+                            break;
+                        }
                         if(n==6){Read(pipe,buffer,20);PointerPacket(buffer);continue;}
                         if(n==8){
                             Read(pipe,h,4);int len=Number(h,0);
@@ -1221,10 +1262,45 @@ partial class Cross : Form {
         TopMost=true;
         if(MiniVisible||InputEnabled)FocusViewer();
     }
+    [StructLayout(LayoutKind.Sequential)]
+    struct WindowRect { public int left,top,right,bottom; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,out WindowRect rect);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd,uint command);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int width,int height,uint flags);
+
+    // The remote cursor is part of the video. A background Windows dialog
+    // above it covers both the desktop and cursor, even when the local mouse
+    // hasn't moved. Raise only our foreground viewer, never the dialog.
+    internal static void KeepVideoVisible(IntPtr viewer,Rectangle bounds){
+        if(GetForegroundWindow()!=viewer||Control.MouseButtons!=MouseButtons.None)return;
+        const uint previous=3; // GW_HWNDPREV
+        uint ownProcess;
+        GetWindowThreadProcessId(viewer,out ownProcess);
+        var cls=new StringBuilder(64);
+        IntPtr h=viewer;
+        for(int i=0;i<64;i++){
+            h=GetWindow(h,previous);
+            if(h==IntPtr.Zero)return;
+            if(!IsWindowVisible(h)||GetClassName(h,cls,cls.Capacity)==0||cls.ToString()!="#32770")continue;
+            uint process;
+            WindowRect rect;
+            if(GetWindowThreadProcessId(h,out process)==0||process==ownProcess||!GetWindowRect(h,out rect))continue;
+            Rectangle area=Rectangle.Intersect(bounds,Rectangle.FromLTRB(rect.left,rect.top,rect.right,rect.bottom));
+            if(area.Width<=0||area.Height<=0)continue;
+            var center=new Point(area.Left+area.Width/2,area.Top+area.Height/2);
+            if(GetAncestor(WindowFromPoint(center),2)!=h)continue;
+            // HWND_TOPMOST, no move, resize, activation or owner reordering.
+            if(GetForegroundWindow()==viewer&&Control.MouseButtons==MouseButtons.None)
+                SetWindowPos(viewer,new IntPtr(-1),0,0,0,0,0x0013|0x0200);
+            return;
+        }
+    }
     void CheckFullscreen(){
         if(!shown||switching||!Visible||WindowState==FormWindowState.Minimized)return;
         var r=Screen.PrimaryScreen.Bounds;
         if(Bounds!=r)Bounds=r;
+        if(TopMost&&ViewerVisible)KeepVideoVisible(Handle,r);
         // Probe actual window coverage, including the taskbar band. No pixels,
         // titles or other application identifiers are stored.
         bool covered=true,taskbar=false;
@@ -1325,6 +1401,8 @@ partial class Cross : Form {
         FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing&&!quitting){e.Cancel=true;SelectMode("off");}};
         InitDrag();
         new Thread(ListenMini){IsBackground=true}.Start();
+        var images=new Thread(ListenImages){IsBackground=true};
+        images.SetApartmentState(ApartmentState.STA);images.Start();
         new Thread(ListenRoutes){IsBackground=true}.Start();
         var listener=new Thread(Listen){IsBackground=true};listener.Start();
     }
