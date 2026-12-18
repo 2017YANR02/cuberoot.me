@@ -17,6 +17,23 @@ const result={answer:'如下',sources:[],artifacts:[{kind:'algorithms',version:1
 const library={puzzle:'3x3',set:'pll',cases:[{id:1,name:'T',setup:'',sticker:{kind:'raw',tag:'',attrs:{}},algs:[[{alg:"R U R'"},{alg:"R U2 R'",setup:"R U2 R'"}]]}]};
 const choose={currentTarget:{dataset:{t:0,g:0,c:0}}};
 describe('native assistant',()=>{
+  it('keeps a late shared answer out of the first private question',async()=>{
+    const p=page();p.shareId='abcdefghijklmnopqrstuvwx';p.onShow();
+    mocks.request.mockResolvedValueOnce({question:'public',answer:'shared'}).mockResolvedValueOnce(result);
+    const loading=p.readShare();
+    p.newChat();await loading;
+    expect(mocks.api.setStorageSync).not.toHaveBeenCalled();
+    await p.ask('private');
+    expect(mocks.request.mock.calls[1][1].body).toMatchObject({question:'private',history:[]});
+  });
+  it('does not carry a private draft or conversation into a different account',async()=>{
+    const p=page();p.onShow();p.records=[{question:'old',result}];p.setData({draft:'private draft'});
+    mocks.session={token:'next',user:{uid:2,wcaId:''}};
+    await p.ask(p.data.draft);
+    expect(mocks.request).not.toHaveBeenCalled();
+    expect(p.data.draft).toBe('');
+    expect(p.records).toHaveLength(0);
+  });
   it('switches in place and saves the same selection for restore, copy, sharing and follow-up',async()=>{
     const p=page();p.onShow();p.records=[{question:'展示 T',requestId:'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',result:structuredClone(result)}];p.render();
     mocks.request.mockResolvedValueOnce(library);

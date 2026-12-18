@@ -54,10 +54,11 @@ function refundPolicy(order: Order): string {
   return notes.join('\n');
 }
 
+const accountMismatch = () => tr({ en: 'Sign in with the WeChat account used for this order, then try again.', zh: '请使用下单时绑定的微信账号登录，再重试。' });
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'PAYMENT_NOT_CONFIGURED') return tr({ en: 'WeChat payment is not yet available for this Mini Program.', zh: '此小程序暂未开通微信支付。' });
-    if (error.status === 401 || error.status === 403) return tr({ en: 'Sign in with the WeChat account used for this order, then try again.', zh: '请使用下单时绑定的微信账号登录，再重试。' });
+    if (error.status === 401 || error.status === 403) return accountMismatch();
     if (error.status === 409) return tr({ en: 'The order has changed. Refresh its status before retrying.', zh: '订单状态已变化，请刷新后再试。' });
     if (error.status === 404) return tr({ en: 'This order is unavailable.', zh: '无法找到此订单。' });
   }
@@ -113,14 +114,23 @@ Page({
     if (state) { state.visible = false; clearRuntimeTimeout(state.timer); state.timer = null; }
   },
   onUnload() { this.onHide(); states.delete(this); },
+  currentOrder(state: PaymentState) {
+    if (states.get(this) !== state || !state.visible) return false;
+    if (getStoredSession()?.token === state.token) return true;
+    clearRuntimeTimeout(state.timer);
+    states.delete(this);
+    this.setData({ hasOrder: false, orderNumber: '', amount: '', canPay: false, agreed: false, refundPolicy: '',
+      busy: false, message: '', error: accountMismatch() });
+    return false;
+  },
   async refresh() {
     const state = states.get(this);
-    if (!state || !state.visible) return;
+    if (!state || !this.currentOrder(state)) return;
     clearRuntimeTimeout(state.timer);
     state.timer = null;
     try {
       const order = await requestJson<Order>(`/platform/orders/${state.orderId}`, { token: state.token });
-      if (states.get(this) !== state || !state.visible) return;
+      if (!this.currentOrder(state)) return;
       if (order.id !== state.orderId || !Number.isSafeInteger(Number(order.totalAmountMinor))) throw new Error('Invalid order');
       const paid = ['paid', 'fulfilled', 'partially_fulfilled'].includes(order.status);
       const pending = order.status === 'pending_payment';
@@ -139,7 +149,12 @@ Page({
       });
       if (pending && state.polls++ < 15) state.timer = scheduleRuntimeTimeout(() => void this.refresh(), 2000);
     } catch (error) {
-      if (states.get(this) === state && state.visible) this.setData({ error: errorMessage(error) });
+      if (!this.currentOrder(state)) return;
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        state.payableOrder = undefined;
+        this.setData({ orderNumber: '', amount: '', message: '', canPay: false, agreed: false, refundPolicy: '' });
+      }
+      this.setData({ error: errorMessage(error) });
     }
   },
   consent(event: WechatMiniprogram.CheckboxGroupChange) {
@@ -150,7 +165,7 @@ Page({
     if (!state || this.data.busy || isDouyinMiniProgram()) return;
     const { amount, refundPolicy: initialPolicy } = this.data;
     const ready = () => {
-      if (states.get(this) !== state || !state.visible || !state.payableOrder || !this.data.canPay) return false;
+      if (!this.currentOrder(state) || !state.payableOrder || !this.data.canPay) return false;
       // The deadline can pass after polling ends or while opening WeChat.
       const currentPolicy = refundPolicy(state.payableOrder);
       if (currentPolicy !== this.data.refundPolicy) {
@@ -177,9 +192,9 @@ Page({
       await new Promise<void>((resolve, reject) => miniProgramApi().requestPayment({
         ...params, success: () => resolve(), fail: (error) => reject(error),
       }));
-      if (states.get(this) === state) this.setData({ message: tr({ en: 'Confirming payment…', zh: '正在确认支付结果…' }) });
+      if (this.currentOrder(state)) this.setData({ message: tr({ en: 'Confirming payment…', zh: '正在确认支付结果…' }) });
     } catch (error) {
-      if (states.get(this) === state) {
+      if (this.currentOrder(state)) {
         const cancelled = error && typeof error === 'object' && 'errMsg' in error && String(error.errMsg).includes('cancel');
         this.setData({ error: cancelled ? tr({ en: 'Payment cancelled. You can retry while the order is open.', zh: '已取消支付，订单有效期内可重试。' }) : errorMessage(error) });
       }

@@ -176,7 +176,7 @@ describe('native smart-cube page', () => {
 
     page.onLoad({ token: 'relay token' });
 
-    expect(switchTab).toHaveBeenCalledWith({ url: '/pages/account/index' });
+    expect(switchTab).toHaveBeenCalledWith({ url: '/pages/account/index', fail: expect.any(Function) });
     expect(session.subscribe).not.toHaveBeenCalled();
     expect(session.start).not.toHaveBeenCalled();
     expect(session.scan).not.toHaveBeenCalled();

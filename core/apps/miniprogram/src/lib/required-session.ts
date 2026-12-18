@@ -9,10 +9,13 @@ let pendingDestination: RequiredSessionDestination | null = null;
 
 export function openRequiredSessionLogin(destination: RequiredSessionDestination): void {
   pendingDestination = destination;
+  const cancel = () => {
+    if (pendingDestination === destination) pendingDestination = null;
+  };
   try {
-    miniProgramApi().switchTab({ url: '/pages/account/index' });
+    miniProgramApi().switchTab({ url: '/pages/account/index', fail: cancel });
   } catch {
-    // The current page keeps its login gate when navigation is unavailable.
+    cancel();
   }
 }
 
@@ -21,25 +24,19 @@ export function resumeRequiredSessionDestination(): boolean {
 
   const destination = pendingDestination;
   pendingDestination = null;
-  const restorePendingDestination = () => {
-    if (!pendingDestination) pendingDestination = destination;
-  };
 
   try {
     if (destination.tab) {
       miniProgramApi().switchTab({
-        fail: restorePendingDestination,
         url: destination.url,
       });
     } else {
       miniProgramApi().navigateTo({
-        fail: restorePendingDestination,
         url: destination.url,
       });
     }
     return true;
   } catch {
-    restorePendingDestination();
     return false;
   }
 }

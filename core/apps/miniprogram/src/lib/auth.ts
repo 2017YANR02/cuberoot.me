@@ -26,6 +26,7 @@ import { tr } from './i18n';
 
 declare const __DOUYIN_MINI_PROGRAM_APP_ID__: string;
 
+const WEB_LOGOUT_KEY = 'cuberoot:pending-web-logout';
 const SESSION_STORAGE_KEY = 'cuberoot:session';
 const MAX_AVATAR_LENGTH = 2048;
 const MAX_DISPLAY_NAME_LENGTH = 200;
@@ -153,12 +154,27 @@ export function refreshNavigationAvatar() {
   } catch { /* Native navigation is unavailable during startup or teardown. */ }
 }
 
+// No credential crosses restarts here. The next hosted page must finish the
+// transition even when sign-out happened before either WebView was mounted.
+export function pendingWebLogout(): number | null {
+  try {
+    const value = miniProgramApi().getStorageSync(WEB_LOGOUT_KEY);
+    return typeof value === 'number' ? value : null;
+  } catch { return null; }
+}
+
+export function finishWebLogout(stamp: number): void {
+  if (pendingWebLogout() !== stamp) return;
+  try { miniProgramApi().removeStorageSync(WEB_LOGOUT_KEY); } catch { /* retry on next open */ }
+}
+
 function removeStoredSessionValue(): boolean {
   try {
     miniProgramApi().removeStorageSync(SESSION_STORAGE_KEY);
   } catch {
     return false;
   }
+  try { miniProgramApi().setStorageSync(WEB_LOGOUT_KEY, Date.now()); } catch { /* mounted tabs still compare tokens */ }
   refreshNavigationAvatar();
   return true;
 }

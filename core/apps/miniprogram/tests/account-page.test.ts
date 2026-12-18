@@ -595,6 +595,24 @@ describe('mini program account page', () => {
     expect(page.data).toMatchObject({ accountLinkPending: false, browserLoginPending: false, loginBusy: false, uidText: '42' });
   });
 
+  it('does not exit or restore a stale account when a browser approval finishes after a switch', async () => {
+    let session = { token: 'a'.repeat(20), user: { uid: 42, name: 'First', wcaId: null } };
+    let finish!: (value: unknown) => void;
+    const exitMiniProgram = vi.fn();
+    const page = await loadPage({
+      getStorageSync: () => session, exitMiniProgram,
+      showModal: ({ success }: any) => success({ confirm: true }),
+      request: ({ success }: any) => { finish = success; },
+    });
+    page.onLoad({ browserLogin: 'a'.repeat(43) });
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    session = { token: 'b'.repeat(20), user: { uid: 99, name: 'Next', wcaId: null } };
+    finish({ statusCode: 200, data: { ok: true } });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(exitMiniProgram).not.toHaveBeenCalled();
+    expect(page.data).toMatchObject({ uidText: '99', loginBusy: false, browserLoginPending: false });
+  });
+
   it('preserves an already signed-in account when the browser approval modal fails on initial entry', async () => {
     const session = { token: 's'.repeat(20), user: { uid: 42, name: 'Existing', wcaId: null, avatar: '' } };
     const request = vi.fn();
@@ -760,6 +778,19 @@ describe('mini program account page', () => {
     page.toggleAgreement(); await page.createAccount();
     expect(request).toHaveBeenCalledOnce();
     expect(page.data.loginError).toBe('请先阅读用户协议和隐私政策，并手动确认同意后再登录');
+  });
+
+  it('drops a Douyin link preview that returns after an account switch', async () => {
+    let finish!: (response: unknown) => void;
+    const { page, getStorageInfoSync, getStorageSync } = await douyinChoiceFixture({ preview: options => { finish = options.success; } });
+    page.linkExistingAccount();
+    page.onLinkCodeInput({ detail: { value: '123456' } });
+    const preview = page.previewLinkCode();
+    getStorageInfoSync.mockReturnValue({ keys: ['cuberoot:session'] });
+    getStorageSync.mockReturnValue({ token: 'b'.repeat(20), user: { uid: 99, name: 'Next', wcaId: null } });
+    finish({ statusCode: 200, data: { user: { id: 42, displayName: 'First' } } });
+    await preview;
+    expect(page.data).toMatchObject({ uidText: '99', loginBusy: false, accountLinkTargetId: null, accountLinkCode: '' });
   });
 
   it('expires pending Douyin identity without registering or persisting a session', async () => {

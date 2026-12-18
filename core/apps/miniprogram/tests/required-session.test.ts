@@ -6,6 +6,13 @@ describe('required Mini Program session navigation', () => {
     vi.unstubAllGlobals();
   });
 
+  it('does not replay a link on an unrelated login after native navigation failed', async () => {
+    vi.stubGlobal('wx', { switchTab: () => { throw new Error('navigation unavailable'); }, navigateTo: vi.fn() });
+    const { openRequiredSessionLogin, resumeRequiredSessionDestination } = await import('../src/lib/required-session');
+    openRequiredSessionLogin({ tab: false, url: '/pages/training/index' });
+    expect(resumeRequiredSessionDestination()).toBe(false);
+  });
+
   it('opens the existing account page and resumes the original tab after sign-in', async () => {
     const switchTab = vi.fn();
     vi.stubGlobal('wx', { switchTab });
@@ -15,11 +22,10 @@ describe('required Mini Program session navigation', () => {
     } = await import('../src/lib/required-session');
 
     openRequiredSessionLogin({ tab: true, url: '/pages/tools/index' });
-    expect(switchTab).toHaveBeenLastCalledWith({ url: '/pages/account/index' });
+    expect(switchTab).toHaveBeenLastCalledWith({ url: '/pages/account/index', fail: expect.any(Function) });
 
     expect(resumeRequiredSessionDestination()).toBe(true);
     expect(switchTab).toHaveBeenLastCalledWith({
-      fail: expect.any(Function),
       url: '/pages/tools/index',
     });
     expect(resumeRequiredSessionDestination()).toBe(false);
@@ -39,7 +45,6 @@ describe('required Mini Program session navigation', () => {
     });
     expect(resumeRequiredSessionDestination()).toBe(true);
     expect(navigateTo).toHaveBeenCalledWith({
-      fail: expect.any(Function),
       url: '/pages/smart-cube/index?token=relay%20token',
     });
   });

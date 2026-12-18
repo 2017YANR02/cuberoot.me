@@ -34,6 +34,21 @@ beforeEach(() => {
 afterEach(() => { vi.clearAllMocks(); vi.resetModules(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('native competition payment', () => {
+  it('clears the previous order and stops checkout if the account changes during login', async () => {
+    const requestPayment = vi.fn((options: { success(): void }) => options.success());
+    const page = await loadPage(requestPayment);
+    page.onLoad({ orderId: id });
+    await page.refresh();
+    auth.miniProgramLoginCode.mockImplementationOnce(async () => {
+      auth.getStoredSession.mockReturnValue({ token: 'new-session' });
+      return 'code';
+    });
+    await page.pay();
+    expect(requestPayment).not.toHaveBeenCalled();
+    expect(auth.requestJson).toHaveBeenCalledTimes(1);
+    expect(page.data).toMatchObject({ canPay: false, amount: '', busy: false });
+  });
+
   it('requires consent to the paid order snapshot, preserves it on polls and resets it when terms change', async () => {
     const requestPayment = vi.fn((options: { success(): void }) => options.success());
     const page = await loadPage(requestPayment);

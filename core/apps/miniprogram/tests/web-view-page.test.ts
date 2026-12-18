@@ -142,6 +142,48 @@ describe('shared web-view page state', () => {
     tools.onUnload();
   });
 
+  it('completes native sign-out on cold start, even after an interrupted WebView load', async () => {
+    const storage = new Map<string, unknown>([['cuberoot:session', { token: 't'.repeat(20), user: { name: 'Member', wcaId: null } }]]);
+    Object.assign(wx, {
+      getStorageSync: (key: string) => storage.get(key),
+      setStorageSync: (key: string, value: unknown) => storage.set(key, value),
+      removeStorageSync: (key: string) => storage.delete(key),
+    });
+    const { clearStoredSession } = await import('../src/lib/auth');
+    expect(clearStoredSession()).toBe(true);
+    const open = () => {
+      const page = { ...createWebViewPageOptions('timer'), ...createContext() } as any;
+      page.onLoad({});
+      return page;
+    };
+    const interrupted = open();
+    expect(interrupted.data.src).toContain('action=logout');
+    interrupted.onUnload();
+    const retry = open();
+    expect(retry.data.src).toContain('action=logout');
+    retry.handleWebViewLoad({ currentTarget: { dataset: { attempt: retry.data.viewAttempt } },
+      detail: { src: 'https://cuberoot.me/zh/timer' } });
+    expect(open().data.src).toBe('https://cuberoot.me/zh/timer#wechat_redirect');
+  });
+
+  it('discards an optional ticket arriving after a public tab was hidden', async () => {
+    let finish!: (response: unknown) => void;
+    const request = vi.fn(({ success }) => { finish = success; });
+    Object.assign(wx, { request, getStorageSync: (key: string) => key === 'cuberoot:session'
+      ? { token: 't'.repeat(20), user: { name: 'Member', wcaId: null } } : null });
+    const page = { ...createWebViewPageOptions('home'), ...createContext() } as any;
+    page.onLoad({});
+    page.onShow();
+    page.onHide();
+    finish({ statusCode: 200, data: { ticket: 'A'.repeat(43), expiresIn: 90 } });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(page.data.src).not.toContain('ticket=');
+    page.onShow();
+    expect(request).toHaveBeenCalledTimes(2);
+    finish({ statusCode: 200, data: { ticket: 'B'.repeat(43), expiresIn: 90 } });
+    await vi.waitFor(() => expect(page.data.src).toContain('ticket=' + 'B'.repeat(43)));
+  });
+
   it('retains a synchronized document until native sign-out, then clears the website session', async () => {
     let session: unknown = { token: 't'.repeat(20), user: { name: 'CubeRoot', wcaId: null } };
     const request = vi.fn((options: { success(value: unknown): void }) => options.success({ statusCode: 200, data: { ticket: 'A'.repeat(43), expiresIn: 90 } }));
@@ -715,7 +757,7 @@ describe('shared web-view page state', () => {
     const page = { ...createWebViewPageOptions('training', { requireMiniProgramSession: true }), ...createContext() } as any;
     page.onLoad({});
     await page.loginWithMiniProgram();
-    expect(switchTab).toHaveBeenCalledWith({ url: '/pages/account/index' });
+    expect(switchTab).toHaveBeenCalledWith({ url: '/pages/account/index', fail: expect.any(Function) });
     const navigateTo = vi.fn();
     Object.assign(wx, { navigateTo });
     const { resumeRequiredSessionDestination } = await import('../src/lib/required-session');

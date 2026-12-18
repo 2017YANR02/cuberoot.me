@@ -44,15 +44,22 @@ Page({
     this.active=true; applyNativeAppearance(); hidePublicShareMenu(); this.setData({copy:labels()});
     miniProgramApi().setNavigationBarTitle({title:labels().title});
     if(this.shareId) return;
+    this.syncOwner();
+    this.observeImages();
+  },
+  syncOwner(restore = true) {
     const user=getStoredSession()?.user, owner=user?.uid ? `${user.uid}:${user.wcaId ?? ''}` : '';
     if(owner!==this.owner) {
       this.stop(); this.owner=owner; this.records=[];
+      this.setData({draft:'',error:'',needsAccount:false});
+      if(!restore) return false;
       try { const saved=owner ? miniProgramApi().getStorageSync(`assistant:${owner}`) : null;
         if(Array.isArray(saved)) this.records=saved.filter(t=>typeof t?.question==='string' && typeof t?.result?.answer==='string' && Array.isArray(t.result.sources) && (!t.result.artifacts || t.result.artifacts.every((a:{kind:string})=>a.kind!=='algorithms' || isAssistantAlgorithms(a)))).slice(-6);
       } catch { /* Keep the conversation usable without local storage. */ }
       this.render();
+      return false;
     }
-    this.observeImages();
+    return true;
   },
   onReady() { this.observeImages(); },
   onHide() { this.active=false; this.stop(); this.observer?.disconnect(); },
@@ -68,7 +75,13 @@ Page({
     })));
     this.setData(patch);
   },
-  newChat() { this.stop(); this.records=[]; this.shareId=''; this.setData({shared:false,draft:'',error:''}); this.persist(); this.render(); },
+  newChat() {
+    const clearSaved = this.syncOwner(false) && !this.shareId;
+    this.stop(); this.records=[];
+    this.shareId=''; this.setData({shared:false,draft:'',error:''});
+    if(clearSaved) this.persist();
+    this.render();
+  },
   persist() { if(this.owner) try { miniProgramApi().setStorageSync(`assistant:${this.owner}`,this.records.slice(-6)); } catch { /* Storage is optional. */ } },
   render() { this.imageJobs.clear(); this.setData({turns:this.records.map(view)},()=>this.observeImages()); },
   observeImages() {
@@ -143,6 +156,7 @@ Page({
   },
   send() { void this.ask(this.data.draft); },
   async pdf(e:WechatMiniprogram.TouchEvent) {
+    if(!this.shareId && !this.syncOwner()) return;
     const turn=this.records[Number(e.currentTarget.dataset.t)],epoch=this.selectionEpoch,owner=this.owner,token=getStoredSession()?.token;
     if(!turn || !this.active || this.data.pdfBusy || this.switchJobs.size) return;
     const current=()=>this.active && this.selectionEpoch===epoch && this.owner===owner && getStoredSession()?.token===token && this.records.some(item=>item===turn);
@@ -158,6 +172,7 @@ Page({
     finally {if(this.selectionEpoch===epoch) this.setData({pdfBusy:false});}
   },
   async ask(raw:string) {
+    if(!this.active || this.shareId || !this.syncOwner()) return;
     const question=raw.trim(); if(this.data.busy || !question || question.length>SITE_ASSISTANT_QUESTION_MAX_LENGTH) return;
     const session=getStoredSession();
     if(!session?.token || !session.user?.uid) { this.setData({error:tr(ASSISTANT_ERROR_TEXT.login_required),needsAccount:true}); return; }
@@ -169,15 +184,17 @@ Page({
       const result=await requestJson<AssistantAnswer>(`/site-assistant?artifactFormat=${SITE_ASSISTANT_ARTIFACT_FORMAT}`,{method:'POST',token,timeoutMs:60000,signal:this.controller.signal,
         onResponseHeaders:headers=>{ const value=Object.entries(headers).find(([key])=>key.toLowerCase()==='x-assistant-request-id')?.[1]; if(typeof value==='string' && /^[0-9a-f-]{36}$/i.test(value)) requestId=value; },
         body:{question,lang:getMiniProgramLocale(),thinking:'auto',history:boundAssistantHistory(history)}});
-      if(job!==this.job || getStoredSession()?.token!==token) return;
+      if(job!==this.job || !this.syncOwner()) return;
+      if(getStoredSession()?.token!==token) { this.setData({busy:false}); return; }
       this.records=[...this.records,{question,result,requestId}].slice(-6); this.persist(); this.setData({draft:'',busy:false}); this.render();
     } catch(error) {
-      if(job!==this.job) return;
+      if(job!==this.job || !this.syncOwner()) return;
       const code=error instanceof ApiError && error.message in ASSISTANT_ERROR_TEXT ? error.message as AssistantErrorCode : 'network';
       this.setData({error:tr(ASSISTANT_ERROR_TEXT[code]),busy:false,needsAccount:code==='login_required'||code==='wca_link_required'});
     }
   },
   async share(e:WechatMiniprogram.TouchEvent) {
+    if(this.shareId || !this.syncOwner()) return;
     const turn=this.records[Number(e.currentTarget.dataset.t)],session=getStoredSession();
     if(!turn?.requestId || !session || !this.active || this.sharing) return;
     const epoch=this.selectionEpoch,owner=this.owner;
@@ -202,9 +219,11 @@ Page({
     finally { if(this.selectionEpoch===epoch) this.sharing=false; }
   },
   async readShare() {
+    const shareId=this.shareId;
     try {
       const saved=await requestJson<{question:string;answer:string;algorithms?:AssistantAlgorithms[]}>(`/site-assistant/shares/${this.shareId}`);
+      if(this.shareId!==shareId) return;
       this.records=[{question:saved.question,result:{answer:saved.answer,sources:[],artifacts:saved.algorithms?.filter(isAssistantAlgorithms)}}]; this.render();
-    } catch { this.setData({error:tr({zh:'分享已失效。',en:'This share is unavailable.'})}); }
+    } catch { if(this.shareId===shareId) this.setData({error:tr({zh:'分享已失效。',en:'This share is unavailable.'})}); }
   },
 });

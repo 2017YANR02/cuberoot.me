@@ -11,7 +11,7 @@ const suites: Record<string, [string, string[]]> = {
     'account-session-render auth-hydration auth-render-imports auth-store-quota auth_request_recovery identity_choice_ui',
     'web-session web-session-server chat-account-settings wca_link_onboarding apple_auth apple_login_ui google_calendar_auth',
     'auth_next_redirect safe_next auth_callback_canonical_session apple_auth_callback account_link_safety_ui wca_identity_callback',
-    'mobile_auth_handoff mobile_embed_auth miniprogram_auth_handoff miniprogram_auth_hydration miniprogram_auth_retry social_auth social_auth_return',
+    'mobile_auth_handoff mobile_embed_auth miniprogram_auth_handoff miniprogram_auth_hydration miniprogram_auth_retry timer-miniprogram-session social_auth social_auth_return',
   ].join(' '))],
   '认证 API 与第三方协议': ['apps/api', tests([
     'browser-access account_password_reset phone_code_auth identity_choice_routes wca_identity_choice_auth apple_auth_routes',
@@ -24,7 +24,10 @@ const suites: Record<string, [string, string[]]> = {
   '移动端存储和外链适配': ['apps/mobile', ['src/native/secure-storage.test.ts', 'src/native-external.test.ts']],
   '桌面端外链适配': ['apps/desktop', ['src/native-external.test.ts']],
   '微信和抖音小程序运行时与账号': ['apps/miniprogram',
-    tests('auth account-page native-account-link native-account-settings native-account-delete platform-runtime')],
+    tests([
+      'auth account-page native-account-link native-account-settings native-account-delete platform-runtime',
+      'required-session web-view-page smart-cube-page assistant-page membership-page payment-page payouts-page',
+    ].join(' '))],
 };
 const targets = {
   'device-check': '设备入口自测（本机 WebKit）',

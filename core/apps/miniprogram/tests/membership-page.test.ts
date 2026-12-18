@@ -58,6 +58,17 @@ it('does not enroll if account changes during login', async () => {
   expect(auth.requestJson.mock.calls.some(([path]) => path.endsWith('mini-enroll'))).toBe(false);
   expect(navigate).not.toHaveBeenCalled();
 });
+it('clears consent on sign-out even if WeChat login fails', async () => {
+  const { page, navigate } = await load();
+  page.data.agreed = true;
+  auth.miniProgramLoginCode.mockImplementationOnce(async () => {
+    auth.getStoredSession.mockReturnValue(null);
+    throw new Error('cancelled');
+  });
+  await page.sign();
+  expect(navigate).not.toHaveBeenCalled();
+  expect(page.data).toMatchObject({ account: '', busy: false, agreed: false, needsLogin: true, error: '' });
+});
 it('does not update an unloaded page or enroll on Douyin', async () => {
   const { page } = await load();
   let reject!: (reason: unknown) => void;
@@ -111,4 +122,15 @@ it('reopens the same authorization with cached content while checking the curren
   expect(navigate).not.toHaveBeenCalled();
   resolve(context);
   await vi.waitFor(() => expect(reopened.data.refreshing).toBe(false));
+});
+
+it('drops stale plan details if sign-out happens during a refresh', async () => {
+  const { page } = await load();
+  auth.requestJson.mockClear().mockImplementationOnce(async () => {
+    auth.getStoredSession.mockReturnValue(null);
+    return context;
+  });
+  await page.refresh();
+  expect(auth.requestJson).toHaveBeenCalledOnce();
+  expect(page.data).toMatchObject({ account: '', refreshing: false, canSign: false, needsLogin: true });
 });

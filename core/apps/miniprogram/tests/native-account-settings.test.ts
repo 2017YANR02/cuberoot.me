@@ -73,3 +73,14 @@ it('clears sensitive inputs on hide and rejects late responses', async () => {
   expect(page.data).toMatchObject({ ready: false, busy: false, code: '', destination: '', message: '' });
   expect(fetchNativeAccountIdentities).toHaveBeenCalledOnce();
 });
+
+it('clears verification details if the account changes while sending the code', async () => {
+  const page = await fixture();
+  Object.assign(page.data, { destination: 'member@example.com', code: '123456', consent: true });
+  vi.mocked(requestJson).mockImplementationOnce(async () => {
+    vi.mocked(getStoredSession).mockReturnValue(null);
+    return { ok: true };
+  });
+  await page.sendCode();
+  expect(page.data).toMatchObject({ busy: false, ready: false, destination: '', code: '', consent: false });
+});

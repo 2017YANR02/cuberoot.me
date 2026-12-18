@@ -32,25 +32,51 @@ function copy() {
   };
 }
 let payoutRequest: { key: string; amountMinor: number; owner: string } | null = null;
-let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-let visible = false;
-let loading = false;
-function stopRefresh() { visible = false; clearTimeout(refreshTimer); }
+interface Visit { token: string; loading: boolean; timer?: ReturnType<typeof setTimeout> }
+const visits = new WeakMap<object, Visit>();
+const emptyAccount = () => ({
+  name: '', agreed: false, busy: false, error: '', loadError: '', configured: false, loaded: false, availableMinor: 0, available: '0.00',
+  payouts: [] as Array<Payout & { label: string; amount: string }>,
+});
 
 Page({
-  data: {
-    appearanceStyle: nativeAppearanceStyle(), copy: copy(), name: '', agreed: false,
-    busy: false, error: '', loadError: '', configured: false, loaded: false, availableMinor: 0, available: '0.00',
-    payouts: [] as Array<Payout & { label: string; amount: string }>,
+  data: { appearanceStyle: nativeAppearanceStyle(), copy: copy(), ...emptyAccount() },
+  visit(token: string) {
+    const previous = visits.get(this);
+    if (previous && previous.token === token) return previous;
+    if (previous) {
+      clearTimeout(previous.timer);
+      this.setData(emptyAccount());
+    }
+    const visit: Visit = { token, loading: false };
+    visits.set(this, visit);
+    return visit;
+  },
+  currentVisit(visit: Visit) {
+    if (visits.get(this) !== visit) return false;
+    const token = getStoredSession()?.token;
+    if (token === visit.token) return true;
+    this.visit(token ?? '');
+    this.setData({ loadError: loginRequired() });
+    return false;
   },
   onShow() {
-    visible = true;
     applyNativeAppearance();
     this.refreshLocale();
     void this.load();
   },
-  onHide: stopRefresh,
-  onUnload: stopRefresh,
+  onHide() {
+    const visit = visits.get(this);
+    if (!visit) return;
+    clearTimeout(visit.timer);
+    // Retire callbacks, but keep the draft if the same account resumes.
+    visits.set(this, { token: visit.token, loading: false });
+    this.setData({ busy: false });
+  },
+  onUnload() {
+    clearTimeout(visits.get(this)?.timer);
+    visits.delete(this);
+  },
   refreshLocale() {
     const content = copy();
     this.setData({ copy: content, appearanceStyle: nativeAppearanceStyle() });
@@ -64,19 +90,21 @@ Page({
     miniProgramApi().showModal({ title: text('未完成操作', 'Action incomplete'), content: message, showCancel: false });
   },
   async load() {
-    if (loading) return;
-    clearTimeout(refreshTimer);
     const session = getStoredSession();
+    const visit = this.visit(session?.token ?? '');
+    if (visit.loading) return;
+    clearTimeout(visit.timer);
     if (!session || isDouyinMiniProgram()) {
       this.setData({ loadError: loginRequired() });
       return;
     }
-    loading = true;
+    visit.loading = true;
     try {
       const [profile, result] = await Promise.all([
         requestJson<{ configured: boolean; method?: string }>('/platform/instructor/payout-profile', { token: session.token }),
         requestJson<{ payouts: Payout[]; availableMinor: number }>('/platform/instructor/payouts', { token: session.token }),
       ]);
+      if (!this.currentVisit(visit)) return;
       const labels: Record<string, string> = {
         draft: text('待审核', 'Awaiting approval'), approved: text('待打款', 'Awaiting transfer'),
         processing: text('微信处理中', 'Processing'), paid: text('已到账', 'Paid'),
@@ -87,15 +115,19 @@ Page({
         payouts: result.payouts.map(p => ({ ...p, amount: (Number(p.amountMinor) / 100).toFixed(2),
           label: p.transferState === 'WAIT_USER_CONFIRM' ? text('待确认收款', 'Confirm receipt') : labels[p.status] || text('待核对', 'Needs reconciliation') })),
       });
-    } catch (error) { this.setData({ loadError: payoutError(error, text('佣金记录暂不可用，请稍后下拉刷新', 'Payout records unavailable. Pull down to refresh later.')) }); }
-    finally {
-      loading = false;
-      if (visible) refreshTimer = setTimeout(() => { void this.load(); }, 30_000);
+    } catch (error) {
+      if (!this.currentVisit(visit)) return;
+      if (error instanceof ApiError && [401, 403].includes(error.status)) this.setData(emptyAccount());
+      this.setData({ loadError: payoutError(error, text('佣金记录暂不可用，请稍后下拉刷新', 'Payout records unavailable. Pull down to refresh later.')) });
+    } finally {
+      visit.loading = false;
+      if (visits.get(this) === visit) visit.timer = setTimeout(() => { void this.load(); }, 30_000);
     }
   },
   async bindWechat() {
     if (this.data.busy) return;
     const session = getStoredSession();
+    const visit = this.visit(session?.token ?? '');
     if (!session || isDouyinMiniProgram()) { this.showError(loginRequired()); return; }
     if (!this.data.name.trim() || !this.data.agreed) {
       this.showError(text('请填写微信实名姓名并确认本人收款', 'Enter your verified name and confirm your receiving account'));
@@ -104,44 +136,51 @@ Page({
     this.setData({ busy: true, error: '' });
     try {
       const code = await miniProgramLoginCode();
+      if (!this.currentVisit(visit)) return;
       const result = await requestJson<{ configured: boolean; method: string }>('/platform/instructor/payout-profile/wechat', {
         method: 'POST', token: session.token, idempotencyKey: `wx-profile-${Date.now()}`,
         body: { code, accountName: this.data.name.trim(), agreed: true },
       });
+      if (!this.currentVisit(visit)) return;
       if (!result.configured || result.method !== 'wechat') throw new Error('Unconfirmed payout profile');
       this.setData({ configured: true, name: '', agreed: false });
       miniProgramApi().showToast({ title: text('微信收款设置成功', 'WeChat payout linked'), icon: 'success' });
       await this.load();
-    } catch (error) { this.showError(payoutError(error, text('绑定结果待核对，请下拉刷新后重试', 'Link result unconfirmed. Pull down to refresh before retrying.'))); }
-    finally { this.setData({ busy: false }); }
+    } catch (error) { if (this.currentVisit(visit)) this.showError(payoutError(error, text('绑定结果待核对，请下拉刷新后重试', 'Link result unconfirmed. Pull down to refresh before retrying.'))); }
+    finally { if (visits.get(this) === visit) this.setData({ busy: false }); }
   },
   async requestPayout() {
     if (this.data.busy) return;
     const session = getStoredSession();
+    const visit = this.visit(session?.token ?? '');
     if (!session || isDouyinMiniProgram()) { this.showError(loginRequired()); return; }
     if (!this.data.configured) { this.showError(text('请先设置本人微信收款', 'Set up your WeChat receiving account first')); return; }
-    const owner = String(session.user.uid ?? session.user.wcaId);
+    const owner = String(session.user.uid ?? session.user.wcaId ?? session.token);
     if (payoutRequest && payoutRequest.owner !== owner) payoutRequest = null;
     if (!payoutRequest && this.data.availableMinor <= 0) { this.showError(text('当前没有可提现佣金', 'No commission is available to withdraw')); return; }
     payoutRequest ??= { key: `wx-payout-${Date.now()}`, amountMinor: this.data.availableMinor, owner };
+    const submitted = payoutRequest;
     this.setData({ busy: true, error: '' });
     try {
       await requestJson('/platform/instructor/payouts', { method: 'POST', token: session.token, idempotencyKey: payoutRequest.key, body: { amountMinor: payoutRequest.amountMinor, method: 'wechat', agreed: true } });
-      payoutRequest = null;
+      if (payoutRequest === submitted) payoutRequest = null;
+      if (!this.currentVisit(visit)) return;
       miniProgramApi().showToast({ title: text('申请已提交', 'Request submitted'), icon: 'success' });
       await this.load();
     } catch (error) {
       if (error instanceof ApiError && [400, 403, 409, 422].includes(error.status)) {
         // A rejected transaction has not created a request; refresh before correcting it.
-        payoutRequest = null;
-        this.showError(payoutError(error, error.message));
-      } else this.showError(payoutError(error, text('申请结果待核对，请重试原申请', 'Request unconfirmed. Retry the original request.')));
-    } finally { this.setData({ busy: false }); }
+        if (payoutRequest === submitted) payoutRequest = null;
+        if (this.currentVisit(visit)) this.showError(payoutError(error, error.message));
+      } else if (this.currentVisit(visit)) this.showError(payoutError(error, text('申请结果待核对，请重试原申请', 'Request unconfirmed. Retry the original request.')));
+    } finally { if (visits.get(this) === visit) this.setData({ busy: false }); }
   },
   async confirmReceipt(e: WechatMiniprogram.TouchEvent) {
     if (this.data.busy) return;
     const api = miniProgramApi(), session = getStoredSession();
+    const visit = this.visit(session?.token ?? '');
     if (!session || isDouyinMiniProgram()) { this.showError(loginRequired()); return; }
+    if (!this.data.payouts.some(row => row.id === e.currentTarget.dataset.id && row.transferState === 'WAIT_USER_CONFIRM')) return;
     if (!api.canIUse('requestMerchantTransfer')) {
       this.showError(text('请更新微信后确认收款', 'Update WeChat to confirm receipt'));
       return;
@@ -149,16 +188,19 @@ Page({
     this.setData({ busy: true, error: '' });
     try {
       const code = await miniProgramLoginCode();
+      if (!this.currentVisit(visit)) return;
       const result = await requestJson<{ state: string; appId?: string; mchId?: string; package?: string }>(
         `/platform/instructor/payouts/${encodeURIComponent(String(e.currentTarget.dataset.id))}/receipt`,
         { method: 'POST', token: session.token, body: { code } },
       );
+      if (!this.currentVisit(visit)) return;
       if (result.state === 'WAIT_USER_CONFIRM' && result.appId === api.getAccountInfoSync().miniProgram.appId && result.mchId && result.package) {
         await new Promise<void>(resolve => api.requestMerchantTransfer({ appId: result.appId!, mchId: result.mchId!, package: result.package!, complete: () => resolve() }));
       }
+      if (!this.currentVisit(visit)) return;
       // The native callback is not proof of payment; read server state only.
       await this.load();
-    } catch (error) { this.showError(payoutError(error, text('微信结果暂未确认，请稍后刷新原申请', 'Transfer unconfirmed. Refresh the original payout later.'))); }
-    finally { this.setData({ busy: false }); }
+    } catch (error) { if (this.currentVisit(visit)) this.showError(payoutError(error, text('微信结果暂未确认，请稍后刷新原申请', 'Transfer unconfirmed. Refresh the original payout later.'))); }
+    finally { if (visits.get(this) === visit) this.setData({ busy: false }); }
   },
 });

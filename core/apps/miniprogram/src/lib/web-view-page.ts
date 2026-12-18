@@ -6,6 +6,8 @@ import {
   clearStoredSession,
   createWebSessionTicket,
   getStoredSessionSnapshot,
+  pendingWebLogout,
+  finishWebLogout,
   loginErrorMessage,
   loginWithMiniProgram,
 } from './auth';
@@ -84,8 +86,10 @@ const sharedDestinations = new WeakMap<WebViewPageContext, string>();
 const shareMetadata = new WeakMap<WebViewPageContext, PageShareMessage>();
 const preferencesAtOpen = new WeakMap<WebViewPageContext, string>();
 const nativeTabs = new WeakMap<WebViewPageContext, 'tools' | 'timer' | 'web'>();
-// Only reuse a web session in the same mounted tab after its destination loaded.
+const logoutTransitions = new WeakMap<WebViewPageContext, number>();
+const publicTicketRequests = new WeakMap<WebViewPageContext, number>();
 const pendingTabHandoffs = new WeakSet<WebViewPageContext>();
+// Only reuse a web session in the same mounted tab after its destination loaded.
 const loadedTabSessions = new WeakMap<WebViewPageContext, string>();
 const sessionsAtOpen = new WeakMap<WebViewPageContext, string | null>();
 const pendingTabPaths: Partial<Record<'home' | 'timer', string>> = {};
@@ -113,6 +117,8 @@ const retrySchedules = new WeakMap<WebViewPageContext, RetrySchedule>();
 
 function beginRouteAttempt(context: WebViewPageContext): number {
   const attempt = (routeAttempts.get(context) ?? 0) + 1;
+  publicTicketRequests.delete(context);
+  logoutTransitions.delete(context);
   routeAttempts.set(context, attempt);
   return attempt;
 }
@@ -402,14 +408,16 @@ export async function openWebRoute(context: WebViewPageContext, key: unknown, pr
     return true;
   }
   const session = stored.session;
-  const signedOut = !session && Boolean(sessionsAtOpen.get(context));
+  const logout = route.sessionHandoff || key === 'account-link' ? pendingWebLogout() : null;
+  if (logout !== null) logoutTransitions.set(context, logout);
+  const signedOut = !session && (Boolean(previousToken) || logout !== null);
   sessionsAtOpen.set(context, session?.token ?? null);
-  const publicSrc = publicTab && session && (!previousToken || previousToken === session.token)
+  const publicSrc = publicTab && logout === null && session && (!previousToken || previousToken === session.token)
     ? withWebPreferences(route.url) : '';
   const logoutUrl = `${SITE_ORIGIN}/auth/miniprogram#action=logout&next=${encodeURIComponent(route.path)}`;
   if (publicSrc) {
     context.setData({ src: publicSrc });
-  } else if (preferencesOnly && session && loadedTabSessions.get(context) === session.token) {
+  } else if (logout === null && preferencesOnly && session && loadedTabSessions.get(context) === session.token) {
     context.setData({ src: withWebPreferences(route.url) });
     return true;
   }
@@ -421,6 +429,7 @@ export async function openWebRoute(context: WebViewPageContext, key: unknown, pr
     return true;
   }
 
+  if (publicSrc) publicTicketRequests.set(context, attempt);
   try {
     const { ticket } = await createWebSessionTicket(session);
     if (!isCurrentAttempt(context, attempt)) return true;
@@ -442,7 +451,13 @@ export async function openWebRoute(context: WebViewPageContext, key: unknown, pr
     if (current.status === 'available' && current.session?.token !== session.token) {
       return openWebRoute(context, key);
     }
-    if (current.status === 'available' && error instanceof ApiError && error.status === 401 && clearStoredSession()) {
+    if (current.status === 'available' && error instanceof ApiError && error.status === 401) {
+      if (!clearStoredSession()) {
+        if (!requireMiniProgramSession(context, true)) showWebSessionHandoffFailure(context);
+        return true;
+      }
+      const stamp = pendingWebLogout();
+      if (stamp !== null) logoutTransitions.set(context, stamp);
       sessionsAtOpen.set(context, null);
       if (!requireMiniProgramSession(context)) context.setData({ src: withWebPreferences(logoutUrl) });
     } else if (publicSrc) {
@@ -450,6 +465,8 @@ export async function openWebRoute(context: WebViewPageContext, key: unknown, pr
     } else if (current.status !== 'unavailable' || !requireMiniProgramSession(context, true)) {
       showWebSessionHandoffFailure(context);
     }
+  } finally {
+    if (publicTicketRequests.get(context) === attempt) publicTicketRequests.delete(context);
   }
   return true;
 }
@@ -694,7 +711,10 @@ export function createWebViewPageOptions(
 
     onHide() {
       visiblePages.delete(this);
-      if (!this.data.loginRequired) pausePendingRoute(this);
+      if (publicTicketRequests.has(this)) {
+        beginRouteAttempt(this);
+        pendingTabHandoffs.add(this);
+      } else if (!this.data.loginRequired) pausePendingRoute(this);
       stopNetworkRecovery(this);
       // Preserve the WebView document, its scroll position and consumed handoff.
       // onShow reopens only when the session or preferences actually changed.
@@ -716,12 +736,17 @@ export function createWebViewPageOptions(
     handleWebViewLoad(event) {
       const tab = nativeTabs.get(this);
       const token = sessionsAtOpen.get(this);
-      if ((tab !== 'tools' && tab !== 'timer') || !token ||
-        !isCurrentAttempt(this, Number(event.currentTarget.dataset.attempt))) return;
+      if (!isCurrentAttempt(this, Number(event.currentTarget.dataset.attempt))) return;
       const src = event.detail?.src;
       const path = src?.startsWith(SITE_ORIGIN + '/') ? src.slice(SITE_ORIGIN.length).split(/[?#]/)[0] : '';
       const expected = resolveWebRoute(this.data.routeKey, sharedDestinations.get(this))?.path.split(/[?#]/)[0];
-      if (path && path === expected && !path.startsWith('/auth/')) loadedTabSessions.set(this, token);
+      if (!path || path !== expected || path.startsWith('/auth/')) return;
+      const logout = logoutTransitions.get(this);
+      if (logout !== undefined) {
+        finishWebLogout(logout);
+        logoutTransitions.delete(this);
+      }
+      if (token && (tab === 'tools' || tab === 'timer')) loadedTabSessions.set(this, token);
     },
     handleWebViewError(event) {
       loadedTabSessions.delete(this);

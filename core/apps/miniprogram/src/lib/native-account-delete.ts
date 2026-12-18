@@ -30,7 +30,11 @@ const sessions = new WeakMap<object, SessionData>();
 const attempts = new WeakMap<object, object>();
 function invalidate(page: DeletePage) {
   attempts.delete(page); sessions.delete(page);
-  page.setData({ confirm: '', password: '', showPassword: false, handle: '', busy: false });
+  page.setData({ confirm: '', password: '', showPassword: false, hasPassword: false, handle: '', busy: false });
+}
+function accountChanged(page: DeletePage) {
+  invalidate(page);
+  page.setData({ error: tr({ zh: '账号已变化，请重新读取。', en: 'The account changed. Reload it.' }) });
 }
 export function createNativeAccountDeletePageOptions() {
   return {
@@ -46,6 +50,7 @@ export function createNativeAccountDeletePageOptions() {
       if (this.data.busy || this.data.done) return;
       const session = getStoredSession();
       if (!session?.user.uid) {
+        invalidate(this);
         this.setData({ error: tr({ zh: '请先在「我的」登录账号。', en: 'Sign in from Me first.' }) }); return;
       }
       const attempt = {}; attempts.set(this, attempt);
@@ -81,7 +86,7 @@ export function createNativeAccountDeletePageOptions() {
           if (handled || attempts.get(this) !== attempt) return;
           handled = true;
           if (!result.confirm) { release(); return; }
-          if (!current()) { invalidate(this); this.setData({ error: tr({ zh: '账号已变化，请重新读取。', en: 'The account changed. Reload it.' }) }); return; }
+          if (!current()) { accountChanged(this); return; }
           try {
             const response = await requestJson<{ ok?: boolean }>('/auth/account/delete', {
               method: 'POST', token: session.token, body: { confirm: this.data.confirm.trim(), ...(this.data.hasPassword ? { password: this.data.password } : {}) },
@@ -89,11 +94,16 @@ export function createNativeAccountDeletePageOptions() {
             if (response?.ok !== true) throw new Error('invalid deletion response');
             // The confirmed account is deleted even if this page was hidden.
             // Never clear a different account that signed in during the request.
-            const cleared = getStoredSession()?.token !== session.token || clearStoredSession();
+            if (getStoredSession()?.token !== session.token) {
+              if (attempts.get(this) === attempt) accountChanged(this);
+              return;
+            }
+            const cleared = clearStoredSession();
             if (attempts.get(this) !== attempt) return;
             this.setData({ done: true, password: '', confirm: '', handle: '', error: cleared ? '' : tr({ zh: '账号已注销，但本机登录缓存清除失败，请在「我的」重试退出。', en: 'Account deleted, but local session cleanup failed. Retry signing out from Me.' }) });
             sessions.delete(this);
           } catch (error) {
+            if (attempts.get(this) === attempt && !current()) { accountChanged(this); return; }
             if (attempts.get(this) === attempt) this.setData({ password: '', error: error instanceof ApiError && error.status === 409
               ? tr({ zh: '账号存在未处理的组织或会员合约，请先完成处理后再注销。', en: 'Resolve outstanding organization ownership or membership contracts before deleting the account.' })
               : tr({ zh: '未能确认注销结果，请核对账号状态和密码；不会自动重试注销。', en: 'Could not confirm deletion. Check account status and password; deletion will not be retried automatically.' }) });

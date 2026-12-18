@@ -16,6 +16,7 @@ interface PayoutPage {
     availableMinor: number; available: string; payouts: typeof payout[] };
   setData(data: Partial<PayoutPage['data']>): void;
   load(): Promise<void>;
+  onHide(): void;
   bindWechat(): Promise<void>;
   requestPayout(): Promise<void>;
   confirmReceipt(event: { currentTarget: { dataset: { id: string } } }): Promise<void>;
@@ -64,6 +65,38 @@ beforeEach(() => {
 afterEach(() => { vi.clearAllMocks(); vi.resetModules(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('commission payout page', () => {
+  it('keeps a paused draft only for the account that entered it', async () => {
+    const page = await loadPage();
+    await page.load();
+    page.onHide();
+    await page.load();
+    expect(page.data).toMatchObject({ name: ' 测试姓名 ', agreed: true });
+    page.onHide();
+    auth.getStoredSession.mockReturnValue({ token: 'next', user: { uid: 88 } });
+    await page.load();
+    expect(page.data).toMatchObject({ name: '', agreed: false });
+  });
+
+  it('discards a previous instructor response and consent on sign-out', async () => {
+    const page = await loadPage();
+    configured = true;
+    const loading = page.load();
+    auth.getStoredSession.mockReturnValue(null);
+    await loading;
+    expect(page.data).toMatchObject({ name: '', agreed: false, configured: false, payouts: [], availableMinor: 0 });
+  });
+
+  it('does not bind a receiving account after switching users during WeChat login', async () => {
+    const page = await loadPage();
+    auth.miniProgramLoginCode.mockImplementationOnce(async () => {
+      auth.getStoredSession.mockReturnValue({ token: 'next', user: { uid: 88 } });
+      return 'code';
+    });
+    await page.bindWechat();
+    expect(request).not.toHaveBeenCalled();
+    expect(page.data).toMatchObject({ name: '', agreed: false, busy: false });
+  });
+
   it('uses the real request helper with exactly one /v1 prefix for reads and binding', async () => {
     const page = await loadPage();
     await page.load();

@@ -47,6 +47,22 @@ it.each(['switch', 'hide'])('does not submit after %s before confirmation', asyn
   expect(requestJson).not.toHaveBeenCalled();
   expect(clearStoredSession).not.toHaveBeenCalled();
 });
+it('erases the account and confirmation fields if a reload observes sign-out', async () => {
+  const page = await fixture();
+  vi.mocked(getStoredSession).mockReturnValue(null);
+  await page.loadAccount();
+  expect(page.data).toMatchObject({ handle: '', password: '', confirm: '', hasPassword: false });
+});
+it('does not report the old account deletion as a deletion of the current account', async () => {
+  const page = await fixture(); page.deleteAccount();
+  vi.mocked(requestJson).mockImplementationOnce(async () => {
+    vi.mocked(getStoredSession).mockReturnValue({ ...session, token: 'next-session-token' });
+    return { ok: true };
+  });
+  await modal.success({ confirm: true });
+  expect(clearStoredSession).not.toHaveBeenCalled();
+  expect(page.data).toMatchObject({ done: false, busy: false, password: '', handle: '' });
+});
 it('does not clear a new session when a confirmed deletion finishes late', async () => {
   const page = await fixture(); page.deleteAccount();
   let resolve!: (value: unknown) => void;

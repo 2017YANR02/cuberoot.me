@@ -271,6 +271,12 @@ function currentPendingIdentity(page: AccountPageInstance): PagePendingIdentity 
     page.setData({ loginError: ACCOUNT_COPY.choiceExpired });
     return null;
   }
+  const snapshot = getStoredSessionSnapshot();
+  if (snapshot.status === 'unavailable' || snapshot.session?.token !== pending.sessionToken) {
+    clearPendingIdentity(page);
+    refreshStoredSession(page);
+    return null;
+  }
   return pending;
 }
 
@@ -284,13 +290,6 @@ async function completePendingIdentity(page: AccountPageInstance, action: 'creat
     page.setData({ loginError: ACCOUNT_COPY.agreementRequired }); return;
   }
   if (action === 'link_with_code' && !page.data.accountLinkTargetId) return;
-  const originalSession = getStoredSessionSnapshot();
-  if (originalSession.status === 'unavailable') { page.setData({ loginError: ACCOUNT_COPY.storageUnavailable }); return; }
-  if (originalSession.session?.token !== pending.sessionToken) {
-    clearPendingIdentity(page);
-    refreshStoredSession(page);
-    return;
-  }
   const linkCode = page.data.accountLinkCode;
   page.setData({ loginBusy: true, loginError: '' });
   try {
@@ -301,12 +300,13 @@ async function completePendingIdentity(page: AccountPageInstance, action: 'creat
         const currentSession = getStoredSessionSnapshot();
         return !disposedPages.has(page) && pendingIdentities.get(page) === pending
           && currentSession.status === 'available'
-          && currentSession.session?.token === originalSession.session?.token;
+          && currentSession.session?.token === pending.sessionToken;
       },
     });
     await finishMiniProgramLogin(page, session);
   } catch (error) {
     if (disposedPages.has(page) || pendingIdentities.get(page) !== pending) return;
+    if (currentPendingIdentity(page) !== pending) return;
     if (error instanceof ApiError && error.code === 'INVALID_IDENTITY_TICKET') clearPendingIdentity(page);
     page.setData({ loginBusy: false, loginError: loginErrorMessage(error),
       ...(!pending.phoneAccount ? { accountLinkTargetId: null, accountLinkTargetName: '' } : {}),
@@ -319,9 +319,12 @@ async function finishMiniProgramLogin(page: AccountPageInstance, session: Sessio
   page.setData({ ...sessionView(session), loginBusy: !!page.browserLoginApproval, loginError: '', loginStorageUnavailable: false });
   try {
     if (await approvePendingBrowserLogin(page, session)) return;
-  } catch {
+  } catch (error) {
     if (!disposedPages.has(page)) {
+      page.browserLoginApproval = undefined;
       refreshStoredSession(page);
+      // An expired browser request and an expired local session can both return 401.
+      if (error instanceof ApiError && error.status === 401) void revalidateAccount(page);
       page.setData({ loginBusy: false, browserLoginPending: false, accountError: ACCOUNT_COPY.browserLoginFailure });
     }
     return;
@@ -387,17 +390,21 @@ async function approvePendingBrowserLogin(
   });
   assertCurrentSession();
   await approveWechatBrowserLogin(session, approval, approved);
+  assertCurrentSession();
   page.browserLoginApproval = undefined;
   if (approved && typeof api.showToast === 'function') {
     api.showToast({ icon: 'none', title: ACCOUNT_COPY.browserLoginSuccess });
   }
   api.exitMiniProgram({
-    fail: () => page.setData({
-      ...sessionView(session),
-      accountError: approved ? ACCOUNT_COPY.browserLoginSuccess : '',
-      browserLoginPending: false,
-      loginBusy: false,
-    }),
+    fail: () => {
+      if (disposedPages.has(page)) return;
+      refreshStoredSession(page);
+      page.setData({
+        accountError: approved && getStoredSessionSnapshot().session?.token === session.token ? ACCOUNT_COPY.browserLoginSuccess : '',
+        browserLoginPending: false,
+        loginBusy: false,
+      });
+    },
   });
   return true;
 }
@@ -812,10 +819,13 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
     this.setData({ loginBusy: true, loginError: '' });
     try {
       const target = await previewIdentityLinkCode(pending.ticket, linkCode);
-      if (disposedPages.has(page) || pendingIdentities.get(page) !== pending || this.data.accountLinkCode !== linkCode) return;
+      if (disposedPages.has(page) || currentPendingIdentity(page) !== pending || this.data.accountLinkCode !== linkCode) return;
       this.setData({ accountLinkTargetId: target.id, accountLinkTargetName: target.displayName || ACCOUNT_COPY.defaultUser, loginBusy: false });
     } catch (error) {
-      if (!disposedPages.has(page) && pendingIdentities.get(page) === pending) this.setData({ loginBusy: false, loginError: loginErrorMessage(error) });
+      if (!disposedPages.has(page) && currentPendingIdentity(page) === pending) {
+        if (error instanceof ApiError && error.code === 'INVALID_IDENTITY_TICKET') clearPendingIdentity(page);
+        this.setData({ loginBusy: false, loginError: loginErrorMessage(error) });
+      }
     }
   },
 

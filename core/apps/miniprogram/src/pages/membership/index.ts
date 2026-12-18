@@ -6,7 +6,8 @@ import { tr } from '../../lib/i18n';
 
 interface Context { ticket?: string; pilot?: boolean; pilotPayment?: boolean; account: string; name: string; planSlug: string; priceCents: number; period: string; termsVersion: string; available: boolean }
 interface Contract { id: string; planSlug: string; state: string; syncStatus: string; cancellationRequested: boolean; billingStatus: string | null }
-const states = new WeakMap<object, { ticket: string; pilotPlan: string; entryKey: string; visible: boolean; revision: number; token?: string }>();
+interface MembershipState { ticket: string; pilotPlan: string; entryKey: string; visible: boolean; revision: number; token?: string }
+const states = new WeakMap<object, MembershipState>();
 let lastMembershipView: { entryKey: string; token: string; view: { context: Context; account: string; amount: string; message: string } } | null = null;
 const labels = () => ({
   title: tr({ zh: 'Pro 自动续费', en: 'Pro auto-renewal' }),
@@ -48,6 +49,12 @@ Page({
   },
   consent(event: WechatMiniprogram.CheckboxGroupChange) { this.setData({ agreed: event.detail.value.includes('agree') }); },
   terms() { miniProgramApi().navigateTo({ url: '/pages/web/index?key=renewal-terms' }); },
+  currentMembership(state: MembershipState, revision: number) {
+    if (!state.visible || state.revision !== revision || states.get(this) !== state) return false;
+    if (getStoredSession()?.token === state.token) return true;
+    void this.refresh();
+    return false;
+  },
   async refresh() {
     const state = states.get(this);
     if (!state?.visible || isDouyinMiniProgram()) return;
@@ -65,10 +72,12 @@ Page({
       }),
     });
     if (!session) return;
+    const current = () => this.currentMembership(state, revision);
     try {
       const context = await requestJson<Context>('/membership/subscriptions/mini-context', { method: 'POST', token: session.token, body: { ticket: state.ticket, pilotPlan: state.pilotPlan } });
+      if (!current()) return;
       const result = await requestJson<{ subscriptions: Contract[] }>('/membership/subscriptions', { token: session.token });
-      if (!state.visible || state.revision !== revision || states.get(this) !== state || getStoredSession()?.token !== session.token) return;
+      if (!current()) return;
       if (context.pilot && context.ticket) state.ticket = context.ticket;
       const contract = result.subscriptions.find(row => row.state !== 'terminated');
       const cancelled = result.subscriptions.some(row => row.state === 'terminated' && row.planSlug === context.planSlug);
@@ -90,22 +99,25 @@ Page({
       this.setData({ ...view, loading: false, refreshing: false, canSign: context.available && (!contract || contract.state === 'pending' && !contract.cancellationRequested && contract.planSlug === context.planSlug),
         canCancel: Boolean(contract && contract.state !== 'terminated'), contractId: contract?.id ?? '' });
     } catch {
-      if (state.visible && state.revision === revision && getStoredSession()?.token === session.token) {
+      if (current()) {
         this.setData({ loading: false, refreshing: false, canSign: false, canCancel: false, error: tr({ zh: '链接已过期、账号不一致或服务暂不可用。请确认小程序与网站登录同一账号，再从网站重新打开。', en: 'The link expired, the account differs, or the service is unavailable. Sign in to the same account as the website and open a new link.' }) });
       }
     }
   },
   async sign() {
     const state = states.get(this); const context = this.data.context; const session = getStoredSession();
-    if (!state?.visible || !session || state.token !== session.token || !context || !this.data.agreed || !this.data.canSign || this.data.busy || this.data.refreshing || isDouyinMiniProgram()) return;
+    if (!state?.visible || isDouyinMiniProgram()) return;
+    if (!session || state.token !== session.token) return this.refresh();
+    if (!context || !this.data.agreed || !this.data.canSign || this.data.busy || this.data.refreshing) return;
+    const revision = state.revision;
     this.setData({ busy: true, error: '' });
     try {
       const code = await miniProgramLoginCode();
-      if (!state.visible || states.get(this) !== state || getStoredSession()?.token !== session.token) return;
+      if (!this.currentMembership(state, revision)) return;
       const result = await requestJson<{ miniProgram: { appId: string; path: string; extraData: Record<string, unknown> } }>('/membership/subscriptions/mini-enroll', {
         method: 'POST', token: session.token, body: { ticket: state.ticket, agreed: true, code, priceCents: context.priceCents, termsVersion: context.termsVersion },
       });
-      if (!state.visible || states.get(this) !== state || getStoredSession()?.token !== session.token) return;
+      if (!this.currentMembership(state, revision)) return;
       const target = result.miniProgram;
       if (target.appId !== 'wxbd687630cd02ce1d' || target.path !== 'pages/index/index') throw new Error('invalid authorization target');
       await new Promise<void>((resolve, reject) => miniProgramApi().navigateToMiniProgram({
@@ -113,19 +125,22 @@ Page({
       }));
       // Navigation and client return values never grant benefits. onShow queries the server.
     } catch {
-      if (states.get(this) === state) this.setData({ error: tr({ zh: '未完成微信签约。请刷新状态后重试。', en: 'WeChat authorization was not completed. Refresh before retrying.' }) });
+      if (this.currentMembership(state, revision)) this.setData({ error: tr({ zh: '未完成微信签约。请刷新状态后重试。', en: 'WeChat authorization was not completed. Refresh before retrying.' }) });
     } finally { if (states.get(this) === state) this.setData({ busy: false }); }
   },
   async cancel() {
     const state = states.get(this); const session = getStoredSession(); const id = this.data.contractId;
-    if (!state?.visible || !session || state.token !== session.token || !id || this.data.busy || this.data.refreshing || !this.data.canCancel) return;
+    if (!state?.visible) return;
+    if (!session || state.token !== session.token) return this.refresh();
+    if (!id || this.data.busy || this.data.refreshing || !this.data.canCancel) return;
+    const revision = state.revision;
     const accepted = await new Promise<boolean>(resolve => miniProgramApi().showModal({ title: this.data.labels.cancel,
       content: tr({ zh: '确认取消？已付会员权益保留到期，取消不会自动退款。', en: 'Cancel renewal? Paid benefits remain until expiry. This does not issue a refund.' }),
       success: r => resolve(r.confirm), fail: () => resolve(false) }));
-    if (!accepted || !state.visible || states.get(this) !== state || getStoredSession()?.token !== session.token) return;
+    if (!this.currentMembership(state, revision) || !accepted || this.data.busy) return;
     this.setData({ busy: true });
     try { await requestJson(`/membership/subscriptions/${id}/cancel`, { method: 'POST', token: session.token, body: { confirm: true } }); await this.refresh(); }
-    catch { this.setData({ error: tr({ zh: '尚未确认解约，请稍后刷新，也可在微信扣费服务中取消。', en: 'Cancellation is not confirmed. Refresh later or cancel in WeChat payment services.' }) }); }
+    catch { if (this.currentMembership(state, revision)) this.setData({ error: tr({ zh: '尚未确认解约，请稍后刷新，也可在微信扣费服务中取消。', en: 'Cancellation is not confirmed. Refresh later or cancel in WeChat payment services.' }) }); }
     finally { if (states.get(this) === state) this.setData({ busy: false }); }
   },
 });

@@ -31,8 +31,13 @@ interface PageInstance { data: SettingsData; setData(value: Partial<SettingsData
 interface State { session: SessionData; providers: Set<string>; attempt: object; sendAt: number }
 const states = new WeakMap<object, State>();
 const SENSITIVE = { code: '', destination: '', currentPassword: '', newPassword: '', repeatPassword: '', showPassword: false, consent: false };
-function current(page: object, state: State, attempt: object) {
-  return states.get(page) === state && state.attempt === attempt && getStoredSession()?.token === state.session.token;
+function current(page: PageInstance, state: State, attempt: object) {
+  if (states.get(page) !== state || state.attempt !== attempt) return false;
+  if (getStoredSession()?.token === state.session.token) return true;
+  states.delete(page);
+  page.setData({ ...SENSITIVE, busy: false, ready: false, bound: false, hasPassword: false, message: '',
+    error: tr({ zh: '账号已变化，请刷新账号状态。', en: 'The account changed. Refresh your account.' }) });
+  return false;
 }
 function errorText(error: unknown) {
   if (error instanceof ApiError && error.status === 429) return tr({ zh: '操作频繁，请稍后重试。', en: 'Too many requests. Try later.' });
@@ -41,9 +46,7 @@ function errorText(error: unknown) {
 }
 async function mutate(page: PageInstance, state: State, path: string, body: Record<string, string>) {
   const attempt = {}; state.attempt = attempt;
-  if (!current(page, state, attempt)) {
-    page.setData({ ...SENSITIVE, ready: false, error: tr({ zh: '账号已变化，请刷新账号状态。', en: 'The account changed. Refresh your account.' }) }); return;
-  }
+  if (!current(page, state, attempt)) return;
   page.setData({ busy: true, error: '', message: '' });
   try {
     const response = await requestJson<{ ok?: boolean }>(path, { method: 'POST', token: state.session.token, body });
@@ -68,12 +71,12 @@ export function createNativeAccountSettingsPageOptions() {
     async loadAccount() {
       if (this.data.busy) return;
       const session = getStoredSession();
-      if (!session?.user.uid) { this.setData({ error: tr({ zh: '请先在「我的」登录。', en: 'Sign in from Me first.' }), ready: false }); return; }
+      if (!session?.user.uid) { states.delete(this); this.setData({ ...SENSITIVE, message: '', error: tr({ zh: '请先在「我的」登录。', en: 'Sign in from Me first.' }), ready: false }); return; }
       const old = states.get(this);
       const state: State = { session, providers: new Set(), attempt: {}, sendAt: old?.session.token === session.token ? old.sendAt : 0 };
       states.set(this, state);
       const attempt = state.attempt;
-      this.setData({ busy: true, ready: false, error: '' });
+      this.setData({ ...(old?.session.token !== session.token ? SENSITIVE : {}), busy: true, ready: false, error: '' });
       try {
         const result = await fetchNativeAccountIdentities(session, () => current(this, state, attempt));
         if (!current(this, state, attempt)) return;
