@@ -1,4 +1,4 @@
-import { createActivity } from '../../vendor/app-foundation/repository-activity-0.9.1.mjs';
+import { createActivity } from '../../vendor/app-foundation/repository-activity-0.10.0.mjs';
 import { resolve } from 'node:path';
 
 function area(path, scope) {

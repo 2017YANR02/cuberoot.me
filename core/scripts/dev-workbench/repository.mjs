@@ -4,7 +4,7 @@ import { access } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
 import { activity } from './code-activity.mjs';
-import { checkoutIdentity } from '../../vendor/app-foundation/repository-activity-0.9.1.mjs';
+import { checkoutIdentity } from '../../vendor/app-foundation/repository-activity-0.10.0.mjs';
 import { core } from './context.mjs';
 
 const run = promisify(execFile);
@@ -71,33 +71,16 @@ function localIsoDate(date) {
 }
 
 export async function repositorySyncSnapshot() {
-  const now = new Date();
+  const { now, commits, activeAuthor } = await activity.history(cliEnvironment());
   const todayDate = localIsoDate(now);
-  const first = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 89);
-  const [identity, result] = await Promise.all([
-    gitIdentity().catch(() => ({ canonicalAuthor: '' })),
-    run('git', ['log', '--no-show-signature', '--no-decorate', '--since-as-filter=' + first.toISOString(),
-      '--until=' + now.toISOString(), '-z', '--format=%H%x00%ct%x00%aN%x00%s', 'HEAD'], options)
-      .catch(error => {
-        if (/bad revision 'HEAD'|does not have any commits yet|unknown revision/i.test(error.stderr || '')) return { stdout: '' };
-        throw error;
-      }),
-  ]);
-  const fields = result.stdout.split('\0');
   const byAuthor = new Map();
-  for (let index = 0; index + 3 < fields.length; index += 4) {
-    const [hash, seconds, author, title] = fields.slice(index, index + 4);
-    const trimmedAuthor = (author || '').trim();
-    if (!trimmedAuthor || /\[bot\]$|^dependabot\b|^github-actions\b/i.test(trimmedAuthor)) continue;
-    const timestamp = Number(seconds) * 1000;
-    if (!Number.isFinite(timestamp) || timestamp > now.getTime()) continue;
+  for (const { hash, at:timestamp, author, title, type, automation } of commits) {
+    if (automation || !author) continue;
     const day = localIsoDate(new Date(timestamp));
-    const prefix = /^(\w+)(?:\([^)]*\))?!?:/.exec(title)?.[1]?.toLowerCase();
-    const type = prefix === 'feat' ? 'feature' : prefix === 'fix' ? 'fix' : prefix === 'docs' ? 'docs' : 'other';
-    let entry = byAuthor.get(trimmedAuthor);
+    let entry = byAuthor.get(author);
     if (!entry) {
       entry = {
-        author: trimmedAuthor.slice(0, 80),
+        author,
         dailyCounts: {},
         typeCounts: { feature: 0, fix: 0, docs: 0, other: 0 },
         todayDate,
@@ -105,7 +88,7 @@ export async function repositorySyncSnapshot() {
         total90d: 0,
         lastCommitAt: null,
       };
-      byAuthor.set(trimmedAuthor, entry);
+      byAuthor.set(author, entry);
     }
     entry.dailyCounts[day] = (entry.dailyCounts[day] || 0) + 1;
     entry.typeCounts[type]++;
@@ -120,7 +103,7 @@ export async function repositorySyncSnapshot() {
     }
   }
   const authors = Array.from(byAuthor.values()).sort((a, b) => b.total90d - a.total90d || a.author.localeCompare(b.author));
-  return { authors, activeAuthor: identity.canonicalAuthor || '' };
+  return { authors, activeAuthor };
 }
 
 // Finder and already-running Windows apps may have a shorter or older PATH than a terminal.

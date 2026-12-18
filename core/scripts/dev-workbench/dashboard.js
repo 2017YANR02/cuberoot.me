@@ -97,7 +97,9 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
       const row = element('tr'), label = element('th',entry.name);
       label.scope = 'row';
       if (entry.areas && entry.name === rankingAuthor) row.setAttribute('aria-current','true');
-      if (entry.areas?.length) {
+      if (entry.automation) {
+        label.append(element('small', t('自动化','Automation')));
+      } else if (entry.areas?.length) {
         const areas = element('small');
         for (const [key, count] of entry.areas) {
           const item = element('span',areaNames[key] ?? key);
@@ -136,8 +138,11 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
   function showIdentity({ author, profiles, globalAuthor, canonicalAuthor = author }) {
     const nextKey = JSON.stringify([author, profiles, globalAuthor, canonicalAuthor]);
     if (nextKey === identityKey) return;
+    const changed = !!identityKey;
     identityKey = nextKey;
-    if (rankingAuthor !== canonicalAuthor) {
+    if (changed && repository && 'activeAuthor' in repository) void loadRepository();
+    // The selected Git name and its resolved dashboard label may differ.
+    if (repository && !('activeAuthor' in repository)) {
       rankingAuthor = canonicalAuthor;
       renderTeamRanking();
     }
@@ -346,10 +351,11 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
   function renderRepository(data, animate = false) {
     const previous = repository;
     repository = data;
+    rankingAuthor = data.activeAuthor ?? snapshot.identity?.canonicalAuthor ?? '';
     const key = JSON.stringify([
       data.status.branch, data.status.head, data.total, data.authors,
       Object.keys(names).map(type => data.types[type] || 0),
-      data.authorCounts.map(({ name, count }) => [name, count]),
+      data.authorCounts.map(({ name, count, automation }) => [name, count, automation]),
       data.daily.map(({ start, count }) => [start, count, data.highlights[start]?.map(commit => [commit.hash, commit.author])]),
     ]);
     renderTeamRanking(animate);
@@ -357,7 +363,12 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
     repositoryKey = key;
     byId('branch-label').textContent = '⑂  '+(data.status.branch || 'HEAD')+'  ·  '+(data.status.head || '').slice(0,8);
     byId('commit-total').textContent = data.total.toLocaleString(document.documentElement.lang, { useGrouping: false });
-    byId('authors').textContent = number(data.authors) + t(' 个 Git 署名', data.authors === 1 ? ' Git identity' : ' Git identities');
+    const bots = data.authorCounts.filter(author => author.automation).length;
+    const people = data.authors - bots;
+    const authorSummary = [];
+    if (people || !bots) authorSummary.push(number(people) + t(' 位作者', people === 1 ? ' author' : ' authors'));
+    if (bots) authorSummary.push(number(bots) + t(' 个自动化账号', bots === 1 ? ' bot' : ' bots'));
+    byId('authors').textContent = authorSummary.join(t('，', ', '));
     byId('brief').disabled = false;
     byId('brief').textContent = t('复制开发简报','Copy dev brief');
     const peak = Math.max(...data.daily.map(d => d.count));

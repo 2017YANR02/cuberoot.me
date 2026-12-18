@@ -43,8 +43,8 @@ dev_library=core/vendor/app-foundation/dev-app-0.1.0.zsh
 source "$dev_library"
 icon=core/assets/brand/CubeRoot-Dev.icns
 inputs=( "core/scripts/${0:t}" "$source_file" core/scripts/start-local-server.swift "$icon" )
-workspace_panel=core/vendor/app-foundation/desktop-workspace-0.9.1.tar.gz
-activity_module="${workspace_panel:h}/repository-activity-0.9.1.mjs"
+workspace_panel=core/vendor/app-foundation/desktop-workspace-0.10.0.tar.gz
+activity_module="${workspace_panel:h}/repository-activity-0.10.0.mjs"
 (cd "${activity_module:h}" && grep -F "  ${activity_module:t}" SHA256SUMS | /usr/bin/shasum -a 256 -c - >/dev/null)
 routing_files=( core/scripts/workspace-routing/*.swift core/scripts/mini-desktop/Input.swift )
 routing_header=core/scripts/desktop-bridge/windows-keys.h

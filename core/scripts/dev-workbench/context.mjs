@@ -1,4 +1,4 @@
-import { checkoutStatus } from '../../vendor/app-foundation/repository-activity-0.9.1.mjs';
+import { checkoutStatus } from '../../vendor/app-foundation/repository-activity-0.10.0.mjs';
 import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
