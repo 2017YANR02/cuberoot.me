@@ -4,8 +4,8 @@ export type SiteDirectoryTier = 'medium' | 'standard' | 'utility';
 export const MIRROR_CROSS_HREF = '/predict?puzzle=mirror';
 
 export const HOME_MEMBER_SECTION_IDS = { enterprise: 'enterprise-members', individual: 'individual-members' } as const;
-// Internal pages managed from /admin rather than the public homepage directory.
-export const ADMIN_INTERNAL_ROUTES = ['/bp', '/partnership', '/courses'] as const;
+// Internal pages excluded from public navigation.
+export const ADMIN_INTERNAL_ROUTES = ['/bp', '/partnership', '/courses', '/daily'] as const;
 
 // Complete account directory, including entries hidden by account permissions.
 export const ACCOUNT_CARD_GROUP_ID = 'account';

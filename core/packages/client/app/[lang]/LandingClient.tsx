@@ -1111,7 +1111,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
         </div>
       </div>
 
-      <DailyCubeHomeCard lang={lang} />
+      {isAdmin && <DailyCubeHomeCard lang={lang} />}
 
       {pinnedRecons === null && !pinError ? (
         <div className="landing-widget landing-widget--scrambles"><SkeletonBlock className="landing-widget-skeleton" /></div>

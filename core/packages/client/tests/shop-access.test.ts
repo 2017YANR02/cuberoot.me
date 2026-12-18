@@ -12,8 +12,8 @@ const request = (path: string, token?: string) => new NextRequest(`https://cuber
 });
 const account = (isAdmin: boolean) => ({ user: { uid: 1, wcaId: null, name: 'Test', avatar: '', avatarSource: 'auto', avatarPreset: null, isAdmin } });
 
-describe('private shop preview', () => {
-  it.each(['/shop', '/zh/shop', '/en/shop/help', '/shop/cart', '/zh/shop/checkout', '/shop/mat.svg', '/zh/%73hop/mat'])('denies anonymous HTML/RSC access to %s without an API call', async path => {
+describe('private previews', () => {
+  it.each(['/shop', '/zh/shop', '/en/shop/help', '/shop/cart', '/zh/shop/checkout', '/shop/mat.svg', '/zh/%73hop/mat', '/daily', '/zh/daily?stage=1', '/en/%64aily'])('denies anonymous HTML/RSC access to %s without an API call', async path => {
     const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
     const response = await proxy(request(path));
     expect(response.status).toBe(404);
@@ -23,19 +23,19 @@ describe('private shop preview', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it('checks the server role on every request and never caches a previous administrator grant', async () => {
+  it.each(['/zh/shop', '/zh/daily'])('checks the server role on every request to %s and never caches a previous administrator grant', async path => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(Response.json(account(true)))
       .mockResolvedValueOnce(Response.json(account(false)))
       .mockResolvedValueOnce(Response.json({ error: 'Unauthorized' }, { status: 401 }));
     vi.stubGlobal('fetch', fetcher);
-    const admin = await proxy(request('/zh/shop', 'valid-session'));
+    const admin = await proxy(request(path, 'valid-session'));
     expect(admin.status).toBe(200);
     expect(admin.headers.get('x-middleware-next')).toBe('1');
     expect(admin.headers.get('Cache-Control')).toBe('private, no-store');
     expect(admin.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
-    expect((await proxy(request('/zh/shop', 'valid-session'))).status).toBe(404);
-    expect((await proxy(request('/zh/shop', 'expired-or-forged'))).status).toBe(404);
+    expect((await proxy(request(path, 'valid-session'))).status).toBe(404);
+    expect((await proxy(request(path, 'expired-or-forged'))).status).toBe(404);
     expect(fetcher).toHaveBeenCalledTimes(3);
     expect(fetcher.mock.calls[0][1]).toMatchObject({ cache: 'no-store', redirect: 'error', headers: { Authorization: 'Bearer valid-session' } });
   });

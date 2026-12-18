@@ -32,7 +32,7 @@ import { competitionWorkspaceHref } from './lib/competition-links';
 import { isRetiredAlgTrainer, retiredAlgTrainerHref } from './lib/timer-training-catalog';
 import { canonicalTimerPracticeSearch } from './lib/timer-practice-url';
 import { isRetiredRoute } from './lib/retired-routes';
-import { isShopPreviewPath, shopAccessDenied, SHOP_PRIVATE_HEADERS } from './lib/shop-access';
+import { isAdminPreviewPath, adminPreviewAccessDenied, ADMIN_PREVIEW_HEADERS } from './lib/admin-preview-access';
 
 const SUPPORTED_LOCALES = ['en', 'zh'] as const;
 type Locale = typeof SUPPORTED_LOCALES[number];
@@ -166,14 +166,14 @@ export async function proxy(req: NextRequest) {
   }
   const challenge = await competitionGate(req);
   if (challenge) return challenge;
-  const privateShop = isShopPreviewPath(req.nextUrl.pathname);
-  if (privateShop) {
-    const denied = await shopAccessDenied(req);
+  const adminPreview = isAdminPreviewPath(req.nextUrl.pathname);
+  if (adminPreview) {
+    const denied = await adminPreviewAccessDenied(req);
     if (denied) return denied;
   }
   const response = routeLanguage(req);
-  if (privateShop) {
-    for (const [key, value] of Object.entries(SHOP_PRIVATE_HEADERS)) response.headers.set(key, value);
+  if (adminPreview) {
+    for (const [key, value] of Object.entries(ADMIN_PREVIEW_HEADERS)) response.headers.set(key, value);
   }
   return response;
 }
