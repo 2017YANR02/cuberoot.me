@@ -38,7 +38,7 @@ else
 fi
 
 cd "$repo"
-dev_library=core/vendor/app-foundation/dev-app-0.1.0.zsh
+dev_library=core/vendor/app-foundation/dev-app-0.1.1.zsh
 (cd "${dev_library:h}" && grep -F "  ${dev_library:t}" SHA256SUMS | /usr/bin/shasum -a 256 -c - >/dev/null)
 source "$dev_library"
 icon=core/assets/brand/CubeRoot-Dev.icns

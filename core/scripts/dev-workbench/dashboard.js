@@ -441,6 +441,9 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
       }
     }
   }
+  window.addEventListener('repository-pulled', () => {
+    if (!byId('dashboard').hidden) void loadRepository();
+  });
   byId('dash-refresh').onclick = () => { loadRepository(); loadCI(); void loadHours(); void loadIdentity(); byId('refresh').click(); };
   function group(run) {
     if (run.status !== 'completed') return 'active';

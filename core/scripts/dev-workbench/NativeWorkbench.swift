@@ -357,6 +357,9 @@ private struct DashboardPage: View {
         DashboardToolbar(days:period,loading:data.disabled.contains("dash-refresh"),
                          canCopy:!data.disabled.contains("brief"),refresh:{ model.send("dash-refresh") },
                          copy:{ await model.copyBrief() })
+            .onReceive(NotificationCenter.default.publisher(for: DevPull.finished)) { _ in
+                model.controller?.evaluateJavaScript("window.dispatchEvent(new Event('repository-pulled'))")
+            }
         HStack {
             Text(data["branch-label"].replacingOccurrences(of:"  ·  ",with:"  ")).font(.callout).textSelection(.enabled)
             Spacer()
