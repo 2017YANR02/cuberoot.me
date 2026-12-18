@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { publicPageSharePath } from '@cuberoot/shared/page-share';
 import { tr } from '@/i18n/tr';
 import { applySession, authActions } from '@/lib/auth-store';
+import { beginMiniProgramSession, waitForWebSessionWrites } from '@/lib/web-session';
 import { miniProgramTab, openMiniProgramTab } from '@/lib/miniprogram-bridge';
 import {
   MINIPROGRAM_HANDOFF_FALLBACK,
@@ -18,6 +19,8 @@ export default function MiniProgramAuthPage() {
   const [next, setNext] = useState(MINIPROGRAM_HANDOFF_FALLBACK);
   const [retryNonce, setRetryNonce] = useState(0);
   const [canRetry, setCanRetry] = useState(false);
+  const commitSession = useRef<ReturnType<typeof beginMiniProgramSession> | null>(null);
+  const signOut = useRef<Promise<unknown> | null>(null);
   const exchangedSession = useRef<Awaited<ReturnType<typeof exchangeMiniProgramWebSession>> | null>(null);
   const [pendingLabel, setPendingLabel] = useState(tr({
     zh: '正在同步登录状态...',
@@ -30,8 +33,11 @@ export default function MiniProgramAuthPage() {
     if (logout) {
       setNext(logout.next);
       setPendingLabel(tr({ zh: '正在退出账号...', en: 'Signing you out...' }));
-      authActions.logout();
-      window.location.replace(logout.next);
+      if (!signOut.current) {
+        authActions.logout();
+        signOut.current = waitForWebSessionWrites();
+      }
+      void signOut.current.then(() => { if (active) window.location.replace(logout.next); });
       return () => { active = false; };
     }
 
@@ -47,13 +53,14 @@ export default function MiniProgramAuthPage() {
 
     setNext(handoff.next);
     setCanRetry(false);
+    const commit = commitSession.current ??= beginMiniProgramSession();
     void (exchangedSession.current
       ? Promise.resolve(exchangedSession.current)
       : exchangeMiniProgramWebSession(handoff.ticket))
       .then(async (session) => {
         if (!active) return;
         exchangedSession.current = session;
-        if (!(await applySession(session.token, session.user, () => active))) {
+        if (!(await commit(session.user.uid, () => active, () => applySession(session.token, session.user, () => active)))) {
           throw new Error('session persistence failed');
         }
         if (active) window.location.replace(handoff.next);

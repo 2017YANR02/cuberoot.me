@@ -13,6 +13,137 @@ beforeEach(async () => {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('HttpOnly web session client', () => {
+  it('keeps a background timer from restoring the tools login before its cookie arrives', async () => {
+    const previous = crypto.randomUUID();
+    localStorage.setItem(session.WEB_SESSION_MARKER_KEY, 'web-session:' + previous);
+    vi.resetModules();
+    const timer = await import('@/lib/web-session');
+    let cookie = previous;
+    const fetcher = vi.fn(async (_: unknown, init: RequestInit): Promise<Response> => {
+      if (init.method === 'POST') {
+        // The tools WebView has sent POST, but the browser still has the previous cookie.
+        const observed = timer.getWebSessionMarker();
+        if (observed) await timer.getWebAccessToken(observed).catch(() => undefined);
+        cookie = body(init).generation;
+        return response(cookie);
+      }
+      return new Headers(init.headers).get('X-Web-Session') === cookie
+        ? response(cookie) : new Response(null, { status: 401 });
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const login = session.establishWebSession('tools-login-credential');
+    // An older mounted WebView can read this key directly.
+    expect(localStorage.getItem(session.WEB_SESSION_MARKER_KEY)).toBe('web-session:' + previous);
+    const joined = session.getWebAccessToken(session.getWebSessionMarker());
+    const marker = await login;
+    expect(await joined).toBe(access);
+    expect(localStorage.getItem(session.WEB_SESSION_MARKER_KEY)).toBe(marker);
+    expect(timer.getWebSessionMarker()).toBe(marker);
+    expect(await timer.getWebAccessToken(marker)).toBe(access);
+    expect(fetcher.mock.calls.map(([, init]) => init.method)).toEqual(['POST', 'GET']);
+  });
+
+  it('does not publish a pending login over a logout in another WebView', async () => {
+    vi.resetModules();
+    const timer = await import('@/lib/web-session');
+    let logout!: Promise<void>;
+    const fetcher = vi.fn(async (_: unknown, init: RequestInit): Promise<Response> => {
+      if (init.method === 'DELETE') return new Response(null, { status: 204 });
+      logout = timer.clearWebSession();
+      return response(body(init).generation);
+    });
+    vi.stubGlobal('fetch', fetcher);
+    await expect(session.establishWebSession('tools-login-credential')).rejects.toThrow('Session changed');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'cuberoot_web_session_pending' }));
+    await logout;
+    expect(session.getWebSessionMarker()).toBe('');
+    expect(new Headers(fetcher.mock.calls[1][1].headers).get('X-Web-Session'))
+      .toBe(body(fetcher.mock.calls[0][1]).generation);
+  });
+
+  it('ignores an interrupted WebView write once the request window closes', async () => {
+    vi.useFakeTimers();
+    const generation = crypto.randomUUID();
+    localStorage.setItem(session.WEB_SESSION_MARKER_KEY, 'web-session:' + generation);
+    localStorage.setItem('cuberoot_web_session_pending', (Date.now() + 40000) + ':web-session:' + crypto.randomUUID());
+    expect(session.getWebSessionMarker()).toBe('');
+    vi.advanceTimersByTime(40001);
+    vi.stubGlobal('fetch', vi.fn(async () => response(generation)));
+    expect(await session.getWebAccessToken(session.getWebSessionMarker())).toBe(access);
+  });
+
+  it('invalidates an unredeemed guest ticket on logout before any cookie exists', async () => {
+    const commit = session.beginMiniProgramSession();
+    vi.resetModules();
+    const other = await import('@/lib/web-session');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })));
+    await other.clearWebSession();
+    const apply = vi.fn(async () => true);
+    expect(await commit(user.uid, () => true, apply)).toBe(false);
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it.each([7, 8])('serializes simultaneous WebViews and verifies identity before reusing uid %s', async uid => {
+    const locks = new Map<string, Promise<unknown>>();
+    vi.stubGlobal('navigator', { locks: {
+      request(name: string, _options: unknown, run: () => Promise<unknown>) {
+        const job = (locks.get(name) ?? Promise.resolve()).then(run);
+        locks.set(name, job.catch(() => undefined));
+        return job;
+      },
+    } });
+    vi.resetModules();
+    const other = await import('@/lib/web-session');
+    let cookie = '';
+    const fetcher = vi.fn(async (_: unknown, init: RequestInit) => {
+      if (init.method === 'POST') cookie = body(init).generation;
+      return response(cookie);
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const first = session.beginMiniProgramSession();
+    const second = other.beginMiniProgramSession();
+    const lateApply = vi.fn(async () => true);
+    const results = await Promise.all([
+      first(user.uid, () => true, async () => !!await session.establishWebSession('first')),
+      second(uid, () => true, lateApply),
+    ]);
+    expect(results).toEqual([true, uid === user.uid]);
+    expect(lateApply).not.toHaveBeenCalled();
+    expect(fetcher.mock.calls.map(([, init]) => init.method)).toEqual(['POST', 'GET']);
+  });
+
+  it('waits for another writer on WebViews without Web Locks', async () => {
+    vi.stubGlobal('navigator', {});
+    const commit = session.beginMiniProgramSession();
+    const generation = crypto.randomUUID();
+    const marker = 'web-session:' + generation;
+    const key = 'cuberoot_web_session_pending';
+    localStorage.setItem(key, (Date.now() + 40000) + ':' + marker);
+    const apply = vi.fn(async () => true);
+    const fetcher = vi.fn(async () => response(generation));
+    vi.stubGlobal('fetch', fetcher);
+    const result = commit(user.uid, () => true, apply);
+    expect(apply).not.toHaveBeenCalled();
+    localStorage.setItem(session.WEB_SESSION_MARKER_KEY, marker);
+    localStorage.removeItem(key);
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+    expect(await result).toBe(true);
+    expect(apply).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith('/api/web-session', expect.objectContaining({ method: 'GET' }));
+  });
+
+  it('uses secure randomness and a bounded request on older WebViews', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    vi.stubGlobal('AbortSignal', {});
+    const fetcher = vi.fn(async (_: unknown, init: RequestInit) => response(body(init).generation));
+    vi.stubGlobal('fetch', fetcher);
+    const marker = await session.establishWebSession('credential');
+    expect(marker).toMatch(/^web-session:[0-9a-f-]{14}4[0-9a-f-]{3}-[89ab][0-9a-f-]{16}$/);
+    vi.advanceTimersByTime(20000);
+    expect(fetcher.mock.calls[0][1].signal?.aborted).toBe(true);
+  });
+
   it('persists only the marker and resolves an in-memory access token', async () => {
     const fetcher = vi.fn(async (_: unknown, init: RequestInit) => response(body(init).generation));
     vi.stubGlobal('fetch', fetcher);
