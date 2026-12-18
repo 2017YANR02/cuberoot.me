@@ -83,6 +83,9 @@ importers:
       '@app-foundation/messaging':
         specifier: https://github.com/2017YANR02/app-foundation/releases/download/v0.2.0/app-foundation-messaging-0.1.0.tgz
         version: https://github.com/2017YANR02/app-foundation/releases/download/v0.2.0/app-foundation-messaging-0.1.0.tgz
+      '@app-foundation/news-discovery':
+        specifier: file:../../vendor/app-foundation/app-foundation-news-discovery-0.1.0.tgz
+        version: file:vendor/app-foundation/app-foundation-news-discovery-0.1.0.tgz
       '@app-foundation/payments':
         specifier: file:../../vendor/app-foundation/app-foundation-payments-0.1.3.tgz
         version: file:vendor/app-foundation/app-foundation-payments-0.1.3.tgz
@@ -1470,6 +1473,11 @@ packages:
     peerDependencies:
       '@2017yanr02/continuous-corners': ^0.3.1
       react: '>=19'
+
+  '@app-foundation/news-discovery@file:vendor/app-foundation/app-foundation-news-discovery-0.1.0.tgz':
+    resolution: {integrity: sha512-Ja4bZJ0HSR1ikuug1OkruDJyyjwtvydni6TMKNmYeIp/kjIOoBiQ6v6/4Aq1sDwWTPGzf/a81bhbzzGzmPrrSQ==, tarball: file:vendor/app-foundation/app-foundation-news-discovery-0.1.0.tgz}
+    version: 0.1.0
+    engines: {node: '>=22'}
 
   '@app-foundation/payments@file:vendor/app-foundation/app-foundation-payments-0.1.3.tgz':
     resolution: {integrity: sha512-wDGjjkRX7jBKImeI4iKkOx07nskYJkXud26DzkREUv64YOGFdbwjVB4jj12Gj19hte/M3Qn3hVQ23rN3kc1Ubg==, tarball: file:vendor/app-foundation/app-foundation-payments-0.1.3.tgz}
@@ -7129,6 +7137,8 @@ snapshots:
     dependencies:
       '@2017yanr02/continuous-corners': file:vendor/continuous-corners-0.3.2.tgz(patch_hash=123f405e83a5685d7449c446a9d4e470cbf9b2daf9448dc1051700cf8cc28ea5)(react@19.2.4)
       react: 19.2.4
+
+  '@app-foundation/news-discovery@file:vendor/app-foundation/app-foundation-news-discovery-0.1.0.tgz': {}
 
   '@app-foundation/payments@file:vendor/app-foundation/app-foundation-payments-0.1.3.tgz': {}
 

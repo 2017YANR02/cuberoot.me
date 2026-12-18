@@ -2,20 +2,12 @@ import { discoveries } from '../utils/cubing_news_store.js';
 import { Hono, type Context } from 'hono';
 import { parseHTML } from 'linkedom';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
-import { limitedText } from '../utils/site_assistant_execution.js';
+import { readSource } from '@app-foundation/news-discovery';
 import { parseAssistantNews, WCA_NEWS_URL } from '../utils/site_assistant_news.js';
 
 export const cubingNewsRoutes = new Hono();
 
 // Cache and retry each publisher separately. Clients cannot supply a feed address.
-async function readSource(url: string, accept: string, maxBytes: number) {
-  const response = await fetch(url, {
-    headers: { Accept: accept }, redirect: 'error', signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) throw new Error('Feed unavailable');
-  return limitedText(response, maxBytes);
-}
-
 function createFeedHandler<T>(url: string, parse: (xml: string) => T[], maxBytes = 500_000) {
   return createSourceHandler(async () => {
     const xml = await readSource(url, 'application/rss+xml, application/atom+xml, application/xml', maxBytes);

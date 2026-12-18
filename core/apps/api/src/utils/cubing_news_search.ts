@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { candidate as validate, clean, searchPages, timeSlot } from '@app-foundation/news-discovery';
+export { timeSlot };
 import type { DatabaseSync } from 'node:sqlite';
 import { limitedText } from './site_assistant_execution.js';
 import { reserve } from './cubing_news_store.js';
@@ -23,31 +24,11 @@ const publishers = [
   'bbc.com', 'bbc.co.uk', 'apnews.com', 'reuters.com', 'cnn.com', 'theguardian.com', 'abc.net.au',
 ];
 
-const clean = (s: unknown) => typeof s === 'string'
-  ? s.replace(/<[^>]*>/g, '').replace(/[\p{C}\s]+/gu, ' ').trim() : '';
-
 export function candidate(item: Record<string, unknown>, now: number) {
-  const original = clean(item?.title);
-  const snippet = clean(item?.snippet).slice(0, 400);
-  const time = Date.parse(clean(item?.publishedTime));
-  if (!original || original.length > 160 || snippet.length < 25 ||
-      !Number.isFinite(time) || time > now || now - time > 30 * 86400000 ||
-      !/魔方|速拧|speedcub|cubing|rubik|cube association/i.test(original + ' ' + snippet)) return;
-  let url: URL;
-  try { url = new URL(clean(item.link)); } catch { return; }
-  if (url.protocol !== 'https:' || url.port || url.username || url.password || url.href.length > 600 ||
-      !publishers.some(domain => url.hostname === domain || url.hostname.endsWith('.' + domain))) return;
-  url.hash = '';
-  for (const key of Array.from(url.searchParams.keys())) {
-    if (/^(utm_|fbclid|gclid|spm)/i.test(key)) url.searchParams.delete(key);
-    else if (/url|redirect|target|token|callback|continue|^next$/i.test(key)) return;
-  }
-  url.searchParams.sort();
-  const href = url.href;
-  const id = createHash('sha256').update(href).digest('hex').slice(0, 20);
-  const fingerprint = original.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  if (fingerprint.length < 5) return;
-  return { id, fingerprint, original, snippet, href, publishedAt: new Date(time).toISOString() };
+  return validate(item, now, {
+    publishers,
+    relevant: (title, snippet) => /魔方|速拧|speedcub|cubing|rubik|cube association/i.test(title + ' ' + snippet),
+  });
 }
 
 // Only record the provider and HTTP status. Headers and response bodies may contain credentials.
@@ -66,16 +47,8 @@ async function post(url: string, auth: Record<string, string>, body: unknown) {
   return JSON.parse(await limitedText(response, 512000));
 }
 
-async function search(key: string, query: string, engineType: string, now: number) {
-  // GlobalAdvanced has no timeRange support. Include the current month in the query
-  // and validate actual publication dates locally for both engines.
-  const month = new Date(now).toLocaleDateString('en-US', { timeZone: 'Asia/Shanghai', month: 'long', year: 'numeric' });
-  const params = engineType === 'CNLiteBasic'
-    ? { query, engineType, timeRange: 'OneMonth', advancedParams: { numResults: '30' } }
-    : { query: query + ' ' + month, engineType };
-  const result = await post('https://cloud-iqs.aliyuncs.com/search/unified', { Authorization: 'Bearer ' + key }, params);
-  if (!Array.isArray(result.pageItems)) throw new Error('Invalid response');
-  const pages: Record<string, unknown>[] = result.pageItems.slice(0, 30);
+async function search(key: string, query: string, engineType: 'CNLiteBasic' | 'GlobalAdvanced', now: number) {
+  const pages = await searchPages(key, query, engineType, now, post);
   const items = pages.map(item => candidate(item, now))
     .filter((item): item is NonNullable<typeof item> => !!item)
     .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
@@ -120,12 +93,6 @@ export async function summarize(original: string, snippet: string, key: string, 
   return { title, summary, section };
 }
 
-export function timeSlot(now: number) {
-  const date = new Date(now + 8 * 3600000);
-  const index = Math.floor(date.getUTCHours() / 4);
-  return { slot: date.toISOString().slice(0, 10) + '-' + index, index };
-}
-
 export async function collect(db: DatabaseSync, keys: { iqs: string; qwen: string; base: string }, now = Date.now()) {
   const { slot, index } = timeSlot(now);
   const sources: Record<string, { received: number; eligible: number } | string> = {};
@@ -134,7 +101,7 @@ export async function collect(db: DatabaseSync, keys: { iqs: string; qwen: strin
   if (!reserve(db, slot, 'run', 0)) return stats;
   db.prepare('DELETE FROM stories WHERE publishedAt < ?').run(new Date(now - 30 * 86400000).toISOString());
   const feeds = [];
-  for (const [i, engine] of ['CNLiteBasic', 'GlobalAdvanced'].entries()) {
+  for (const [i, engine] of (['CNLiteBasic', 'GlobalAdvanced'] as const).entries()) {
     if (!reserve(db, slot, engine, i ? 56000 : 8000)) break;
     stats.searches++;
     try {
