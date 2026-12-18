@@ -524,5 +524,19 @@ const stopRuntimeDiagnostics = startRuntimeDiagnostics(wcaDifficultyMemory);
 void warmWcaDifficultyIndex(true);
 setTimeout(() => void warmWcaDifficultyIndex(), 30_000).unref();
 const stopAssistantWorker = durableAssistantWorker.start();
-server.once('close', () => { void stopRuntimeDiagnostics(); void stopAssistantWorker(); void stopProductAnalyticsReports(); });
+let draining = false;
+server.once('close', async () => {
+  await Promise.allSettled([stopRuntimeDiagnostics(), stopAssistantWorker(), stopProductAnalyticsReports()]);
+  if (draining) process.exit(0);
+});
 injectWebSocket(server);
+
+// PM2 sends SIGINT to the retiring worker after the replacement is listening.
+// Stop accepting new requests and let pending HTTP responses finish. PM2's
+// kill timeout bounds the drain for streams and upgraded connections.
+if (process.env.pm_id !== undefined) {
+  process.once('SIGINT', () => {
+    draining = true;
+    server.close();
+  });
+}

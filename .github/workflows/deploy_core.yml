@@ -444,14 +444,30 @@ jobs:
           cubeopt_during_smoke="$cubeopt_enabled"
           if [ "$disk_only" != true ]; then cubeopt_during_smoke=0; fi
 
+          # In fork mode PM2 implements reload as stop + start. One cluster
+          # worker keeps a single steady-state API and hands off the listener.
+          # Never switch releases if PM2 has drifted back to a disruptive mode.
+          pm2 jlist | node -e '
+            const apps = JSON.parse(require("node:fs").readFileSync(0, "utf8")).filter(p => p.name === "core-api");
+            const env = apps[0]?.pm2_env;
+            if (apps.length && (apps.length !== 1 || env.exec_mode !== "cluster_mode" ||
+                !(env.listen_timeout >= 60000) || !(env.kill_timeout >= 10000))) {
+              throw new Error("Check core-api PM2 mode and timeouts before switching releases");
+            }'
+
+          start_core() {
+            pm2 start dist/server.bundle.js --name core-api -i 1 --merge-logs \
+              --listen-timeout 60000 --kill-timeout 10000 --node-args="--env-file=$root/.env"
+          }
+
           reload_core_with_cubeopt_warm() {
             CUBEOPT_SOLVE_ENABLED="$cubeopt_enabled" CUBEOPT_WARM_ON_BOOT="$cubeopt_warm_on_boot" pm2 reload core-api --update-env 2>/dev/null || \
-              CUBEOPT_SOLVE_ENABLED="$cubeopt_enabled" CUBEOPT_WARM_ON_BOOT="$cubeopt_warm_on_boot" pm2 start dist/server.bundle.js --name core-api --node-args="--env-file=.env"
+              CUBEOPT_SOLVE_ENABLED="$cubeopt_enabled" CUBEOPT_WARM_ON_BOOT="$cubeopt_warm_on_boot" start_core
           }
 
           reload_core_without_cubeopt_warm() {
             CUBEOPT_SOLVE_ENABLED="$cubeopt_during_smoke" CUBEOPT_WARM_ON_BOOT=0 pm2 reload core-api --update-env 2>/dev/null || \
-              CUBEOPT_SOLVE_ENABLED="$cubeopt_during_smoke" CUBEOPT_WARM_ON_BOOT=0 pm2 start dist/server.bundle.js --name core-api --node-args="--env-file=.env"
+              CUBEOPT_SOLVE_ENABLED="$cubeopt_during_smoke" CUBEOPT_WARM_ON_BOOT=0 start_core
           }
 
           rollback() {

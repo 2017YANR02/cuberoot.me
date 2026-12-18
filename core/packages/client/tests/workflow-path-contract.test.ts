@@ -1219,6 +1219,15 @@ describe('deployment workflow path contracts', () => {
     expect(smoked).toBeGreaterThan(healthy);
     expect(residentReloaded).toBeGreaterThan(smoked);
     expect(residentReady).toBeGreaterThan(residentReloaded);
+    // PM2 silently restarts a forked process on reload, leaving Nginx without
+    // a listener. Guard both the existing process and the first-start path.
+    const modeCheck = run.indexOf('env.exec_mode !== "cluster_mode"');
+    expect(modeCheck).toBeGreaterThan(-1);
+    expect(modeCheck).toBeLessThan(switched);
+    expect(run).toContain('pm2 start dist/server.bundle.js --name core-api -i 1 --merge-logs');
+    expect(run).toContain('--listen-timeout 60000 --kill-timeout 10000 --node-args="--env-file=$root/.env"');
+    expect(run).toContain('CUBEOPT_WARM_ON_BOOT=0 start_core');
+    expect(run).toContain('CUBEOPT_WARM_ON_BOOT="$cubeopt_warm_on_boot" start_core');
     expect(run).toContain('CUBEOPT_WARM_ON_BOOT=0 pm2 reload core-api --update-env');
     expect(run).toContain('CUBEOPT_WARM_ON_BOOT="$cubeopt_warm_on_boot" pm2 reload core-api --update-env');
     expect(run).toContain('CUBEOPT_SOLVE_ENABLED="$cubeopt_during_smoke" CUBEOPT_WARM_ON_BOOT=0 pm2 reload');

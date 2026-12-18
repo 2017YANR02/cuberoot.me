@@ -26,6 +26,8 @@
 - Vercel 日志优先使用已授权连接器；使用 `vercel logs https://www.cuberoot.me` 前核对当前机器的 CLI 安装和登录状态，不沿用旧机器的登录结论。控制台要求两步验证时由用户在浏览器完成，不传递验证码或复制令牌。
 - CORS allowlist:server `src/index.ts`,函数式放行 `*.vercel.app` + 主域。
 - 后端 Hono 服 api.cuberoot.me(nginx→127.0.0.1:3001)。
+- `core-api` 用 PM2 cluster 单实例。常规发布只用 `pm2 reload core-api --update-env`，由新进程先监听，旧进程收到 SIGINT 后最多用 10 秒完成在途 HTTP 请求。WebSocket 和长连接需允许重连。保留求解器独立验证及恢复预热两次切换，避免同时加载两份大表。
+- 在 `/root/core-api` 用 `pm2 describe core-api` 核对运行模式。首次启动使用 `deploy_core.yml` 中的 `start_core` 参数，指定单实例、60 秒监听等待、10 秒退出等待和绝对路径的环境文件。已有 fork 实例需先安排一次模式迁移，常规发布在切换版本前会检查配置。核对 `/v1/health`、求解器就绪和 Nginx 错误日志后执行 `pm2 save`。
 - Deploy Core 仍会构建并运行测试。首次自动推送若与线上实际版本相比只改了 API 或客户端测试目录里的 `*.test.ts`，则保留当前 API，不写入生产配置或重启。若有尚未发布的业务改动、线上版本无法确认、手动发布或重跑，仍按原流程发布。
 - DB 迁移随 push 自动跑(`deploy_core.yml` reload 前 `apply_migrations.sh`),禁说要手动 ssh。
 - 主域 `/blog` redirect → blog.cuberoot.me(独立 repo)。
