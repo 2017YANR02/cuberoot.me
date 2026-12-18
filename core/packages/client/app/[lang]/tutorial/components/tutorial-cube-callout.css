@@ -14,9 +14,26 @@
 .tutorial-cube-callout > .chat-bubble:is([data-tail='left'], [data-tail='right']) > .chat-bubble__tail {
   top: var(--tutorial-tip, 50%);
 }
+.tutorial-cube-callout .chat-bubble__tail { overflow: visible; }
+.tutorial-cube-callout .chat-bubble__tail path {
+  transform-origin: 50% 100%;
+  transform: scaleY(var(--tutorial-stretch, 1));
+}
 .tutorial-cube-callout[data-placement='hidden'] { height: 0; overflow: clip; visibility: hidden; }
 .tutorial-cube-callout > .chat-bubble {
   width: max-content;
   max-width: 100%;
   margin: 0;
 }
+
+.tutorial-cube-callout > .chat-bubble[data-tone='blue'] {
+  --chat-bubble-color: color-mix(in srgb, var(--signal-info) 26%, var(--card));
+}
+.tutorial-cube-callout > .chat-bubble[data-tone='green'] {
+  --chat-bubble-color: color-mix(in srgb, var(--signal-success) 26%, var(--card));
+}
+.tutorial-copy-bold { font-weight: 750; }
+.tutorial-copy-accent { color: var(--accent); }
+.tutorial-copy-blue { color: var(--signal-info); }
+.tutorial-copy-green { color: var(--signal-success); }
+.tutorial-copy-formula { font-family: var(--font-mono, monospace); font-weight: 600; background: var(--muted); border-radius: .2em; }

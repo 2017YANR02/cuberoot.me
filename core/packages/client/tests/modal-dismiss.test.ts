@@ -6,8 +6,8 @@ import { useModalDismiss } from '@/hooks/useModalDismiss';
 
 let host: HTMLDivElement;
 let root: Root;
-function Modal({ close, disabled = false }: { close: () => void; disabled?: boolean }) {
-  const props = useModalDismiss(close, disabled);
+function Modal({ close, disabled = false, owner }: { close: () => void; disabled?: boolean; owner?: Document }) {
+  const props = useModalDismiss(close, disabled, owner);
   return createElement('div', { ...props, className: 'backdrop' },
     createElement('section', { role: 'dialog' }, createElement('input')));
 }
@@ -69,4 +69,25 @@ it('blocks outside dismissal and Escape during submission and resumes afterward'
   expect(close).toHaveBeenCalledTimes(1);
   await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
   expect(close).toHaveBeenCalledTimes(2);
+});
+it('handles Escape and scroll locking inside the learner preview only', async () => {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  const owner = frame.contentDocument!;
+  const close = vi.fn();
+  try {
+    owner.body.style.overflow = 'auto';
+    const before = document.body.style.overflow;
+    await act(async () => root.render(createElement(Modal, { close, owner })));
+    expect(document.body.style.overflow).toBe(before);
+    expect(owner.body.style.overflow).toBe('hidden');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(close).not.toHaveBeenCalled();
+    frame.contentWindow!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(close).toHaveBeenCalledOnce();
+    await act(async () => root.render(null));
+    expect(owner.body.style.overflow).toBe('auto');
+  } finally {
+    frame.remove();
+  }
 });

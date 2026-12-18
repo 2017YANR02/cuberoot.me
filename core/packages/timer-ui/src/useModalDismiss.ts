@@ -30,17 +30,20 @@ export function useModalBackdrop(onClose: () => void, disabled = false) {
  * Spread the returned props on the backdrop for outside-click/tap dismissal.
  * Pages with an already-managed modal lifecycle can use useModalBackdrop alone.
  */
-export function useModalDismiss(onClose: () => void, disabled = false) {
+export function useModalDismiss(onClose: () => void, disabled = false, ownerDocument?: Document) {
   const backdropProps = useModalBackdrop(onClose, disabled);
   useEffect(() => {
+    // A dialog rendered into a preview iframe owns that frame's keys and scroll lock.
+    const host = ownerDocument ?? document;
+    const view = host.defaultView ?? window;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !disabled) onClose(); };
-    window.addEventListener('keydown', onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    view.addEventListener('keydown', onKey);
+    const prevOverflow = host.body.style.overflow;
+    host.body.style.overflow = 'hidden';
     return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prevOverflow;
+      view.removeEventListener('keydown', onKey);
+      host.body.style.overflow = prevOverflow;
     };
-  }, [onClose, disabled]);
+  }, [onClose, disabled, ownerDocument]);
   return backdropProps;
 }

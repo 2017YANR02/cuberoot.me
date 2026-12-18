@@ -20,7 +20,7 @@
  */
 
 import { PlaybackSuspended } from './PlaybackSuspended';
-import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Lock } from '@app-foundation/icons/lucide';
 import { invertMoveString } from '@cuberoot/shared/alg-notation';
 import { splitClockSetup } from '@/lib/clock-notation';
@@ -111,6 +111,9 @@ async function preloadEngine() {
 
 export type PlaybackInterval = { step: number; kind: 'move' | 'opening' | 'pause'; durationMs: number; startedAt: number };
 
+/** Optional lesson-specific right thumb position, applied on initial load and every seek. */
+export const OpeningRightGrip = createContext<((setup: string | undefined, alg: string) => 'up' | 'down' | undefined) | null>(null);
+
 const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   alg: string;
   puzzle: AlgPlayerPuzzle;
@@ -193,7 +196,9 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   const puzzleKind = NXN_ORDER[puzzle] !== undefined && puzzleOrder !== undefined
     ? clampNxNOrder(puzzleOrder)
     : canonicalPuzzleKind;
-  const handsEnabled = showHands && (puzzleKind === 2 || puzzleKind === 3);
+  const openingGrip = useContext(OpeningRightGrip)?.(setup, alg);
+  const [gripReady, setGripReady] = useState(false);
+  const handsEnabled = (showHands || !!openingGrip) && (puzzleKind === 2 || puzzleKind === 3);
   const loadedHands = typeof showHands === 'string' ? showHands : 'both';
 
   /**
@@ -229,7 +234,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   const [step, setStep] = useState(0);
   const suspended = useContext(PlaybackSuspended);
   const [playRequested, setPlaying] = useState(false);
-  const playing = playRequested && !suspended;
+  const playing = playRequested && !suspended && (!openingGrip || gripReady || handsUnavailable);
   const [replayRequest, setReplayRequest] = useState(0);
   const [ready, setReady] = useState(false);
   const baseStickerColors = useRef(stickerColorOverrides);
@@ -256,14 +261,23 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   /** 进度条、首尾跳转和外部光标同步都必须瞬时落到完整状态。 */
   const instantStepRef = useRef<number | null>(null);
   const requestedMoveRef = useRef<number | null>(null);
+  const turnAction = useRef<typeof import('@/app/[lang]/sim/engine/nxn/twister').TwistAction | undefined>(undefined);
+  const sampledTurn = useRef<{ index: number; angle: number; preview?: ReturnType<Cube['twister']['previewTurn']> } | null>(null);
+  const releaseSample = useCallback(() => {
+    if (!sampledTurn.current) return;
+    sampledTurn.current.preview?.release();
+    sampledTurn.current = null;
+    mountRef.current?.invalidate();
+  }, []);
   const [moveRequest, setMoveRequest] = useState(0);
   const jumpToStep = useCallback((next: number) => {
+    releaseSample();
     const target = Math.max(0, Math.min(moves.length, next));
     if (target === stepRef.current) return;
     instantStepRef.current = target;
     stepRef.current = target;
     setStep(target);
-  }, [moves.length]);
+  }, [moves.length, releaseSample]);
   const stepBack = useCallback(() => {
     instantStepRef.current = null;
     setStep(current => {
@@ -307,6 +321,27 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   useImperativeHandle(ref, () => ({
     getPlayer: () => seekPlayer,
     seekStep,
+    seekTurn: typeof puzzleKind !== 'number' ? undefined : (index: number, fraction: number) => {
+      if (!ready || !Number.isInteger(index) || index < 0 || index >= moves.length || !Number.isFinite(fraction)) return;
+      // Match the normal turn's ease-out. A stationary cursor holds the pose
+      // until seekStep, a new turn, or teardown releases the preview layers.
+      const angle = 1 - (1 - Math.min(1, Math.max(0, fraction))) ** 2;
+      const current = sampledTurn.current;
+      if (current?.index === index) {
+        current.angle = angle;
+        current.preview?.seek(angle);
+        mountRef.current?.invalidate();
+        return;
+      }
+      releaseSample();
+      sampledTurn.current = { index, angle };
+      requestedMoveRef.current = null;
+      instantStepRef.current = index;
+      stepRef.current = index;
+      setPlaying(false);
+      setStep(index);
+      setMoveRequest(value => value + 1);
+    },
     setAnimationPaused: (paused: boolean) => {
       animationPaused.current = paused;
       const mount = mountRef.current;
@@ -315,6 +350,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
     playMove: (index: number) => {
       if (!ready || !Number.isInteger(index) || index < 0 || index >= moves.length) return;
       setPlaying(false);
+      releaseSample();
       requestedMoveRef.current = index;
       instantStepRef.current = null;
       stepRef.current = index + 1;
@@ -342,7 +378,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       const rotation = mountRef.current?.world.scene.rotation;
       if (rotation) return { x: rotation.x, y: rotation.y, z: rotation.z };
     },
-    getStickerAnchor: (stickers) => {
+    getStickerAnchor: (stickers, options) => {
       const mount = mountRef.current;
       if (!mount || !ready || typeof puzzleKind !== 'number') return null;
       const { camera, cube } = mount.world;
@@ -354,12 +390,14 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       const normal = new Vector3();
       const towardCamera = new Vector3();
       const eye = camera.getWorldPosition(new Vector3());
-      let bestFacing = 0.02;
+      const near = options?.near;
+      let bestFacing = options?.includeBack && !near ? -Infinity : 0.02;
       let anchor: { x: number; y: number; sticker: string; facing: number } | null = null;
       const canvas = mount.renderer.domElement.getBoundingClientRect();
+      let nearest = Math.min(canvas.width, canvas.height) * .42 / puzzleKind;
       for (const slot of renderer.stickerSlots) {
         const sticker = engineHomeSid(slot.cubeletInitial, slot.face, puzzleKind);
-        if (!slot.visible || !stickers.includes(sticker)) continue;
+        if ((!slot.visible && !options?.includeBack) || (!near && !stickers.includes(sticker))) continue;
         if (!renderer.getCubeletRenderMatrix(slot.cubeletInitial, matrix)) continue;
         matrix.multiply(slot.localMat).premultiply(nxn.matrixWorld);
         point.setFromMatrixPosition(matrix);
@@ -368,8 +406,14 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
         if (facing <= bestFacing) continue;
         point.project(camera);
         if (Math.abs(point.x) > 1 || Math.abs(point.y) > 1 || Math.abs(point.z) > 1) continue;
-        bestFacing = facing;
-        anchor = { x: canvas.left + (point.x + 1) * canvas.width / 2, y: canvas.top + (1 - point.y) * canvas.height / 2, sticker, facing };
+        const x = canvas.left + (point.x + 1) * canvas.width / 2;
+        const y = canvas.top + (1 - point.y) * canvas.height / 2;
+        if (near) {
+          const distance = Math.hypot(x - near.x, y - near.y);
+          if (distance > nearest) continue;
+          nearest = distance;
+        } else bestFacing = facing;
+        anchor = { x, y, sticker, facing };
       }
       return anchor;
     },
@@ -447,7 +491,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       mount.invalidate();
       return true;
     },
-  }), [seekPlayer, seekStep, ready, interactionMode, controlMode, puzzle, puzzleKind, moves.length, handsEnabled, handsUnavailable, reportUserMove]);
+  }), [seekPlayer, seekStep, releaseSample, ready, interactionMode, controlMode, puzzle, puzzleKind, moves.length, handsEnabled, handsUnavailable, reportUserMove]);
   const mountRef = useRef<SimMount | null>(null);
   useEffect(() => {
     const mount = mountRef.current;
@@ -518,6 +562,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       mountSimWorld, attachEmbeddedSimInteraction, timing, stickeringMaskFn, mergeStickeringMaskFns, resolveStageMaskFn, resetSceneView,
     } = await preloadEngine();
 
+    if (typeof puzzleKind === 'number') turnAction.current = (await import('@/app/[lang]/sim/engine/nxn/twister')).TwistAction;
     const alignmentModule = highlightDaisyAlignment && puzzleKind === 3
       ? await import('./daisy-alignment') : null;
     let hands: HandsRig | null = null;
@@ -644,6 +689,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
     let disposed = false;
     let unsubscribeHands: (() => void) | undefined;
     if (handsEnabled) {
+      if (openingGrip) setGripReady(false);
       const mountHands = async () => {
         // Let the cube paint before the hand chunk and models start loading.
         await afterFirstPaint();
@@ -662,7 +708,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
         queuedThumbTaps.current = 0;
         const nxn = cube as Cube;
         restoreGripsRef.current = prefix => {
-          const sequence: GripSimStep[] = [];
+          const sequence: GripSimStep[] = openingGrip ? [{ side: 'R', grip: openingGrip }] : [];
           for (const move of prefix) {
             const rotations = nxn.table.convert(new twisterModule.TwistAction(move));
             if (!rotations.length) continue;
@@ -675,7 +721,9 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
         };
         restoreGripsRef.current(movesRef.current.slice(0, stepRef.current));
         const updateHands = () => {
-          const failed = rig.getLoadState().hands === 'error';
+          const phase = rig.getLoadState().hands;
+          if (openingGrip) setGripReady(phase === 'ready');
+          const failed = phase === 'error';
           setHandsUnavailable(failed);
           if (failed) world.setHandsWanted(false);
           m.invalidate();
@@ -692,6 +740,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
     timing.frames = previewTiming.frames;
 
     return () => {
+      releaseSample();
       timing.frames = prevFrames;
       cancelViewReset?.();
       detachInteraction?.();
@@ -712,7 +761,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       lastLivePosition.current = null;
       instantStepRef.current = null;
     };
-  }, [puzzleKind, puzzle, set, additionalStickering, hiddenStickers, outlinedStickers, previewTiming.frames, sceneRot, maxFramingEdge, highlightDaisyAlignment, handsEnabled, loadedHands, reportUserMove, focusXray]);
+  }, [releaseSample, puzzleKind, puzzle, set, additionalStickering, hiddenStickers, outlinedStickers, previewTiming.frames, sceneRot, maxFramingEdge, highlightDaisyAlignment, handsEnabled, loadedHands, openingGrip, reportUserMove, focusXray]);
 
   const resetView = useCallback(() => resetViewRef.current?.(), []);
 
@@ -895,6 +944,21 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
         : baseStickerColors.current ?? null);
       m.invalidate();
     };
+    const sample = sampledTurn.current;
+    const Action = turnAction.current;
+    if (sample && cube && Action && sample.index === targetStep && moves[targetStep]) {
+      sample.preview?.release();
+      if (last?.sequenceKey !== sequenceKey || last.sceneStart !== sceneStart || last.step !== targetStep || cube.busy) {
+        if (cube.busy || cube.twister.backlog) applySetup(targetStep);
+        else cube.twister.setupFromRest([sceneSetup, ...moves.slice(sceneStart, targetStep)].join(' '));
+      }
+      if (stickeringAtStep) cube.instancedRenderer.setStickering(stickeringAtStep(targetStep));
+      sample.preview = cube.twister.previewTurn(new Action(moves[targetStep]));
+      sample.preview?.seek(sample.angle);
+      lastRef.current = { sequenceKey, setupAlg: sceneSetup, sceneStart, step: targetStep };
+      m.invalidate();
+      return;
+    }
     const crossedCut = last?.sceneStart !== sceneStart;
     if (requestedMove === null && setupCutFadeMs && setupCutFadeMs > 0 && cube && renderer && stickeringAtStep
       && last?.sequenceKey === sequenceKey
@@ -1139,7 +1203,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
     <div className={`alg-sim-player${fillPane ? ' is-fill' : ''}`}
       data-canvas-interactive={interactionMode === 'turn' || (interactionMode === 'view' && handlesCubeletTaps) || undefined}
       style={{ '--alg-player-size': `${size}px` } as CSSProperties}>
-      {showHands && handsVisible && handsUnavailable && <small role="status">{t('手部模型加载失败', 'Could not load the hand models')}</small>}
+      {handsEnabled && handsVisible && handsUnavailable && <small role="status">{t('手部模型加载失败', 'Could not load the hand models')}</small>}
       <SimStage square={squareStage}
         size={size}
         mount={mount}

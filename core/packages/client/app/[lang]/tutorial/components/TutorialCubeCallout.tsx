@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import ChatBubble, { type ChatBubbleProps, type ChatBubbleTail } from '@/components/ChatBubble';
 import type { AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
 import type { CalloutPosition, CalloutTail } from './course-template/lesson';
-import { calloutTipOffset, fitCallout } from './tutorial-callout-position';
+import { calloutTipOffset, placeAnchoredCallout, tailReach } from './tutorial-callout-position';
 import './tutorial-cube-callout.css';
 
 type Placement = 'left' | 'right' | 'above' | 'below' | 'hidden';
@@ -18,7 +18,7 @@ const gutter = 8; // Leave room for the bubble's tail at the pane boundary.
 
 export default function TutorialCubeCallout({
   side = 'right', anchorY = .5, cubeRadiusRatio = .39, player, targetStickers, paneRef, requireAnchor,
-  followRotation = true, preferBelowForLowerTarget = false, keepInsideCanvas = false, fixedPosition, ...props
+  followRotation = true, preferBelowForLowerTarget = false, keepInsideCanvas = false, fixedPosition, followSticker, ...props
 }: Omit<ChatBubbleProps, 'tail' | 'ref'> & {
   side?: 'left' | 'right';
   anchorY?: number;
@@ -31,6 +31,7 @@ export default function TutorialCubeCallout({
   preferBelowForLowerTarget?: boolean;
   keepInsideCanvas?: boolean;
   fixedPosition?: CalloutPosition;
+  followSticker?: string;
 }) {
   const overlay = useRef<HTMLDivElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
@@ -53,6 +54,7 @@ export default function TutorialCubeCallout({
     // Keep the first projection in canvas coordinates so a resize can refit the bubble.
     let anchor: { x: number; y: number } | null | undefined;
 
+    let previousBox = '';
     const update = () => {
       frame = 0;
       const origin = layer.offsetParent?.getBoundingClientRect();
@@ -79,6 +81,12 @@ export default function TutorialCubeCallout({
         else if (copy.top > cy) bottom = Math.min(bottom, copy.top - gutter);
       }
 
+      const siblings = keepInsideCanvas ? Array.from(canvas.querySelectorAll<HTMLElement>('.tutorial-cube-callout')) : [];
+      const index = siblings.indexOf(layer);
+      const occupied = siblings.slice(0, Math.max(index, 0)).flatMap(el => {
+        const body = el.querySelector<HTMLElement>('.chat-bubble:not([data-exiting])');
+        return body && el.dataset.placement !== 'hidden' ? [body.getBoundingClientRect()] : [];
+      });
       const measure = (width: number) => {
         layer.style.width = `${Math.max(1, Math.floor(width))}px`;
         return note.getBoundingClientRect();
@@ -86,22 +94,45 @@ export default function TutorialCubeCallout({
       // ChatBubble's SVG extends beyond its border box to draw the tail.
       const fitsWidth = () => note.scrollWidth <= note.clientWidth + gutter + 1;
       const place = (next: Placement, x: number, y: number, width: number) => {
+        if (!fixedPosition && !followSticker && occupied.length) {
+          const height = note.getBoundingClientRect().height;
+          const slots = [y, ...occupied.flatMap(r => [r.bottom + gutter, r.top - height - gutter])];
+          const free = slots.find(row => row >= top && row + height <= bottom && occupied.every(r =>
+            r.bottom <= row || r.top >= row + height || r.left >= x + width || r.right <= x));
+          if (free !== undefined) y = free;
+        }
         layer.style.width = `${Math.ceil(width)}px`;
+        if (note.classList.contains('studio-bubble')) layer.toggleAttribute('data-low-tools', y < cube.top + 52);
         layer.style.left = `${x - origin.left}px`;
         layer.style.top = `${y - origin.top}px`;
         setPlacement(next);
+        const key = [x, y, width, note.offsetHeight, next].join('/');
+        if (key !== previousBox) {
+          previousBox = key;
+          for (const el of siblings.slice(index + 1)) el.dispatchEvent(new Event('tutorial-reflow'));
+        }
       };
 
       layer.style.transform = '';
       layer.style.removeProperty('--tutorial-tip');
-      if (fixedPosition?.tail && keepInsideCanvas) {
+      layer.style.removeProperty('--tutorial-reach');
+      layer.style.removeProperty('--tutorial-stretch');
+      const projected = followSticker && !fixedPosition
+        ? getPlayer()?.getStickerAnchor?.([followSticker], { includeBack: true }) : null;
+      const point = projected ? {
+        x: (projected.x - cube.left) / cube.width, y: (projected.y - cube.top) / cube.height,
+        tail: projected.y > cy ? 'top' as const : 'bottom' as const,
+      } : fixedPosition;
+      if (point?.tail && keepInsideCanvas) {
         // Saved positions are canvas-relative. Scrolling the page or showing
         // browser chrome must not change the anchor or the wrapping budget.
-        const box = fitCallout({ ...fixedPosition, tail: fixedPosition.tail }, cube, measure);
+        const box = placeAnchoredCallout({ ...point, tail: point.tail }, cube, measure, occupied, !!projected);
         layer.style.transformOrigin = 'top left';
         layer.style.transform = `scale(${box.scale})`;
         layer.style.setProperty('--tutorial-tip', `${box.tip}px`);
-        place(placementByTail[fixedPosition.tail], cube.left + box.x, cube.top + box.y, box.width);
+        layer.style.setProperty('--tutorial-reach', `${box.reach}px`);
+        layer.style.setProperty('--tutorial-stretch', String(box.reach / tailReach));
+        place(placementByTail[box.tail], cube.left + box.x, cube.top + box.y, box.width);
         return;
       }
 
@@ -190,7 +221,8 @@ export default function TutorialCubeCallout({
       place('hidden', origin.left, origin.top, 0);
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
-    const unsubscribe = followRotation && stickers.length ? getPlayer()?.subscribeRenderedView?.(schedule) : undefined;
+    layer.addEventListener('tutorial-reflow', schedule);
+    const unsubscribe = (followSticker || (followRotation && stickers.length)) ? getPlayer()?.subscribeRenderedView?.(schedule) : undefined;
     const observer = new ResizeObserver(schedule);
     observer.observe(pane);
     observer.observe(canvas);
@@ -201,6 +233,10 @@ export default function TutorialCubeCallout({
     view?.addEventListener('resize', schedule);
     update();
     return () => {
+      layer.removeEventListener('tutorial-reflow', schedule);
+      for (const el of Array.from(canvas.querySelectorAll('.tutorial-cube-callout'))) {
+        if (el !== layer) el.dispatchEvent(new Event('tutorial-reflow'));
+      }
       unsubscribe?.();
       observer.disconnect();
       viewport?.removeEventListener('resize', schedule);
@@ -208,9 +244,9 @@ export default function TutorialCubeCallout({
       view?.removeEventListener('resize', schedule);
       cancelAnimationFrame(frame);
     };
-  }, [side, anchorY, cubeRadiusRatio, player, targetKey, paneRef, requireAnchor, followRotation, preferBelowForLowerTarget, keepInsideCanvas, fixedPosition]);
+  }, [side, anchorY, cubeRadiusRatio, player, targetKey, paneRef, requireAnchor, followRotation, preferBelowForLowerTarget, keepInsideCanvas, fixedPosition, followSticker]);
 
   return <div className="tutorial-cube-callout" ref={overlay} data-placement={placement}>
-    <ChatBubble {...props} ref={bubble} tail={fixedPosition?.tail ?? tailByPlacement[placement]} />
+    <ChatBubble {...props} ref={bubble} tail={tailByPlacement[placement]} />
   </div>;
 }

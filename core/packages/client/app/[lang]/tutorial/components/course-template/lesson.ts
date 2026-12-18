@@ -11,7 +11,15 @@ export type CalloutTail = 'top' | 'bottom' | 'left' | 'right';
 export type CalloutPosition = { x: number; y: number; tail?: CalloutTail };
 export type CueAnchor = { sceneId: string; kind: 'opening' | 'move' | 'pause' | 'scene'; move: number; fraction: number };
 export type CueTiming = { start: CueAnchor; end: CueAnchor };
-type CalloutCopy = { message: Text; position?: CalloutPosition; timing?: CueTiming };
+export type CalloutMark = { start: number; end: number; kind: 'bold' | 'formula' | 'accent' | 'blue' | 'green' };
+export type CalloutCopy = {
+  message: Text;
+  position?: CalloutPosition;
+  followSticker?: string;
+  tone?: 'blue' | 'green';
+  marks?: Partial<Record<keyof Text, CalloutMark[]>>;
+  timing?: CueTiming;
+};
 type StickerCallout = CalloutCopy & { targetStickers: readonly string[] };
 type PieceSlotCallout = CalloutCopy & { targetPieceSlots: readonly string[] };
 export type PieceFocus = {
@@ -74,12 +82,21 @@ export function lessonTimeline(moves: readonly string[], pauses?: readonly Obser
   return items;
 }
 
+export type DemoPause = { afterMove: number; durationMs: number; message: Text; targetStickers: string[] };
+
 /** Optional alternative from this scene's starting position. */
 export type Supplement = {
   label: Text;
   moves: string;
   note: Text;
-  pause?: { afterMove: number; durationMs: number; message: Text; targetStickers: string[] };
+  beforeTurnCallouts?: Phase['beforeTurnCallouts'];
+  openingCalloutMs?: number;
+  teachingCues?: readonly TeachingCue[];
+  observationPauses?: readonly ObservationPause[];
+  sceneRotBeforeTurn?: SceneRotation;
+  /** Existing single-stop demos keep their original field in saved drafts. */
+  pause?: DemoPause;
+  pauses?: DemoPause[];
 };
 
 export type Phase = {

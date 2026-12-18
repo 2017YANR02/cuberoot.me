@@ -28,15 +28,17 @@ export default function SettingsDialog({ ref, label, heading = false, panelClass
 }) {
   const { motionRef, close: onClose, isClosing } = useDialogMotion(onClosed, { drawer, sheet: mobileSheet, curtain, duration: motionDuration, onCloseStart });
   useImperativeHandle(ref, () => ({ close: onClose }), [onClose]);
-  const backdropProps = useModalDismiss(onClose, dismissDisabled);
+  const owner = portalContainer?.ownerDocument ?? document;
+  const backdropProps = useModalDismiss(onClose, dismissDisabled, owner);
   const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const previousFocus = document.activeElement;
+    const previousFocus = owner.activeElement;
+    const Element = owner.defaultView?.HTMLElement ?? HTMLElement;
     dialogRef.current?.focus();
     return () => {
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+      if (previousFocus instanceof Element && previousFocus.isConnected) previousFocus.focus();
     };
-  }, []);
+  }, [owner]);
   return createPortal(
     <div ref={motionRef} className={`settings-dialog-backdrop${mobileSheet ? ' settings-dialog-backdrop-sheet' : ''}`} style={backdropStyle} {...backdropProps} data-no-timer>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
@@ -46,9 +48,9 @@ export default function SettingsDialog({ ref, label, heading = false, panelClass
             .filter(element => element.tabIndex >= 0 && !element.matches(':disabled') && element.getClientRects().length > 0);
           const first = controls[0];
           const last = controls.at(-1);
-          if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) {
+          if (event.shiftKey && (owner.activeElement === first || owner.activeElement === event.currentTarget)) {
             event.preventDefault(); last?.focus();
-          } else if (!event.shiftKey && document.activeElement === last) {
+          } else if (!event.shiftKey && owner.activeElement === last) {
             event.preventDefault(); first?.focus();
           }
         }}>

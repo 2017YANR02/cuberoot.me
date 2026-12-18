@@ -36,6 +36,8 @@ export type AlgStickerPlacement = { positionIndex: number; face: CubeFace };
 export interface AlgPlayerHandle {
   /** Sim: pause playback and jump directly to a position on the progress bar. */
   seekStep?: (step: number) => void;
+  /** NxN editor: preview the fractional time of one move without committing a turn. */
+  seekTurn?: (index: number, fraction: number) => void;
   /** Sim: restore the preceding state, animate this zero-based move, then pause. */
   playMove?: (index: number) => void;
   /** Sim NxN: freeze/resume this cube at its current turn angle. */
@@ -47,7 +49,12 @@ export interface AlgPlayerHandle {
   /** Read the current camera orientation without touching puzzle layers. */
   getSceneRotation?: () => { x: number; y: number; z: number } | undefined;
   /** Projected sticker centre. Facing is the cosine toward the eye, from edge-on (0) to head-on (1). */
-  getStickerAnchor?: (stickers: readonly string[]) => { x: number; y: number; sticker: string; facing: number } | null;
+  getStickerAnchor?: (stickers: readonly string[], options?: {
+    /** Continue projecting a bound sticker even when it faces away. */
+    includeBack?: boolean;
+    /** Pick the nearest visible centre in client coordinates. */
+    near?: { x: number; y: number };
+  }) => { x: number; y: number; sticker: string; facing: number } | null;
   /** Settled puzzle coordinates for a simulated NxN sticker, independent of the camera. */
   getStickerPlacement?: (homeIndex: number, homeFace: CubeFace) => AlgStickerPlacement | null;
   subscribeRenderedView?: (callback: () => void) => () => void;
