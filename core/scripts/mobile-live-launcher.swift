@@ -44,7 +44,7 @@ private let prefersChinese = (Locale.preferredLanguages.first ?? "en").hasPrefix
 func localized(_ zh: String, _ en: String) -> String { prefersChinese ? zh : en }
 
 private enum WorkbenchPage: String, CaseIterable, Identifiable {
-    case dashboard, workspace, localServer, communication, overview, desktopDevices, videoTools, scrambleStats, ci, links
+    case dashboard, workspace, localServer, communication, overview, desktopDevices, videoTools, shortcuts, scrambleStats, ci, links
     var id: Self { self }
     var name: String {
         switch self {
@@ -53,6 +53,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
         case .localServer: localized("本地服务器", "Local Server")
         case .communication: localized("协作", "Collaboration")
         case .scrambleStats: localized("打乱统计", "Scramble Statistics")
+        case .shortcuts: localized("快捷指令", "Shortcuts")
         case .videoTools: localized("视频工具", "Video Tools")
         case .desktopDevices: localized("屏幕共享", "Screen Sharing")
         case .overview: localized("设备", "Devices")
@@ -67,11 +68,94 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
         case .localServer: "server.rack"
         case .communication: "text.bubble"
         case .scrambleStats: "chart.bar.xaxis"
+        case .shortcuts: "square.2.layers.3d"
         case .videoTools: "film"
         case .desktopDevices: "display.2"
         case .overview: "iphone"
         case .ci: "arrow.triangle.branch"
         case .links: "link"
+        }
+    }
+}
+
+@MainActor
+private final class ShortcutRunner: ObservableObject {
+    @Published private(set) var running = Set<String>()
+    @Published private(set) var completed = Set<String>()
+
+    func run(_ name: String) {
+        guard running.insert(name).inserted else { return }
+        completed.remove(name)
+        Task {
+            defer { running.remove(name) }
+            do {
+                try await Task.detached {
+                    let process = Process()
+                    process.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
+                    process.arguments = ["run", name]
+                    process.standardInput = FileHandle.nullDevice
+                    process.standardOutput = FileHandle.nullDevice
+                    let errors = Pipe()
+                    process.standardError = errors
+                    try process.run()
+                    let data = errors.fileHandleForReading.readDataToEndOfFile()
+                    process.waitUntilExit()
+                    if process.terminationStatus != 0 {
+                        throw CommandError(message: String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+                    }
+                }.value
+                completed.insert(name)
+            } catch {
+                let alert = NSAlert()
+                alert.messageText = localized("未能运行「\(name)」", "Couldn’t run “\(name)”")
+                alert.informativeText = error.localizedDescription
+                alert.runModal()
+            }
+        }
+    }
+}
+
+private struct ShortcutsPanel: View {
+    @ObservedObject var runner: ShortcutRunner
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                Text(WorkbenchPage.shortcuts.name).font(.largeTitle.bold())
+                shortcut("退出 Siri AI", "Quit Siri AI", icon: "power",
+                         detail: localized("结束当前的 Siri AI 进程。", "Quit the current Siri AI process."))
+                shortcut("清除浮层", "Clear Overlays", icon: "eraser",
+                         detail: localized("清除剪映和 Shadowrocket 残留的浮层。", "Dismiss lingering overlays from Jianying and Shadowrocket."))
+                shortcut("恢复 Mac 睡眠", "Restore Mac Sleep", icon: "moon",
+                         detail: localized("允许 Mac 再次进入睡眠，需要管理员授权。", "Allow this Mac to sleep again. Requires administrator approval."))
+            }
+            .frame(maxWidth: 640, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(24)
+        }
+        .modifier(WorkbenchScrollIndicator())
+    }
+
+    private func shortcut(_ name: String, _ english: String, icon: String, detail: String) -> some View {
+        let title = localized(name, english)
+        let running = runner.running.contains(name)
+        return HStack(spacing: 14) {
+            Image(systemName: icon).font(.title).foregroundStyle(Color.accentColor)
+                .frame(width: 30).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline)
+                Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            if running {
+                ProgressView().controlSize(.small)
+            } else if runner.completed.contains(name) {
+                Label(localized("已完成", "Completed"), systemImage: "checkmark").foregroundStyle(.secondary)
+            }
+            Button(localized("运行", "Run")) { runner.run(name) }
+                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                .disabled(running)
+                .accessibilityLabel(localized("运行", "Run ") + title)
         }
     }
 }
@@ -354,6 +438,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         localPageView.isHidden = false
         web.isHidden = true
     }
+    private let shortcuts = ShortcutRunner()
     private let videoUpload = VideoUpload(environment: launcherEnvironment())
     private let statsTerminal = WorkbenchTerminal(environment: launcherEnvironment())
     private let serverTerminal = LocalServerSession(environment: launcherEnvironment())
@@ -516,6 +601,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                 throw CommandError(message: "请重新安装 CubeRoot Dev，以关联项目目录。")
             }
             workbenchCheckout = checkout
+            VoicePauseSettings.applyDefault()
             WorkspaceRouter.shared.start()
             let script = URL(fileURLWithPath: checkout).appendingPathComponent("core/scripts/dev-workbench/serve.mjs")
             let endpoint = Pipe()
@@ -673,7 +759,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                     }) { [weak self] in
                         guard let self, [.dashboard, .localServer, .workspace].contains(self.selection.page),
                               !self.serverTerminal.running, !self.serverTerminal.busy, !self.statsTerminal.running,
-                              !self.videoUpload.running, !self.localPages.editing, self.staffLogin == nil, !self.gitSyncInFlight,
+                              !self.videoUpload.running, self.shortcuts.running.isEmpty, !self.localPages.editing, self.staffLogin == nil, !self.gitSyncInFlight,
                               self.employeeWorkspace.idleForUpdate, !MiniWindowsCast.shared.running,
                               WorkspaceRouter.shared.graph.sessions.isEmpty else { return nil }
                         return self.selection.page?.rawValue
@@ -1297,7 +1383,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                 if communicationReady { communicationView.isHidden = true }
             }
             clearCommunicationStatus()
-            if page == .desktopDevices || page == .videoTools || page == .scrambleStats || page == .localServer {
+            if [.desktopDevices, .videoTools, .shortcuts, .scrambleStats, .localServer].contains(page) {
                 // A preloading WebKit document can still be visible behind a transparent hosting view.
                 func nativePage<Content: View>(_ content: Content) -> NSView {
                     NSHostingView(rootView: ZStack {
@@ -1310,6 +1396,8 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                     panel = nativePage(LocalServerPanel(session: serverTerminal, config: localServerConfiguration(origin), startOnOpen: startServer))
                 } else if page == .scrambleStats, let origin {
                     panel = nativePage(ScrambleStatsPanel(session: statsTerminal, origin: origin))
+                } else if page == .shortcuts {
+                    panel = nativePage(ShortcutsPanel(runner: shortcuts))
                 } else if page == .videoTools {
                     panel = nativePage(VideoFPSPanel(upload: videoUpload))
                 } else {
@@ -1626,7 +1714,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         } else if message.webView === workbenchView, let origin, sameOrigin(url, origin) {
             if message.name == "workbenchPage", let raw = message.body as? String {
                 if selection.page != .communication, selection.page != .workspace, nativePanel == nil,
-                   let page = WorkbenchPage(rawValue: raw), page != .desktopDevices, page != .videoTools {
+                   let page = WorkbenchPage(rawValue: raw), page != .desktopDevices, page != .videoTools, page != .shortcuts {
                     selection.page = page
                     if [.dashboard, .overview, .ci, .links].contains(page) { showLocalPage(page) }
                     updateCommunicationToolbar()

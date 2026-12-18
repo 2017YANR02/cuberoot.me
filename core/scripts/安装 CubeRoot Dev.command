@@ -62,6 +62,9 @@ device_images=(
 )
 marks=( core/packages/client/public/icons/CubeRoot-mark{,-dark}.svg )
 if [[ "$automatic" != --deskpet-server ]]; then inputs+=( core/scripts/dev-workbench/NativeWorkbench.swift "${routing_files[@]}" "$routing_header" core/scripts/video-fps-finder.swift core/scripts/video-fps.swift core/scripts/video-fps-panel.swift core/scripts/video-upload.swift core/scripts/scramble-stats-panel.swift core/scripts/local-server-panel.swift core/scripts/window-drag-assist.swift core/scripts/mini-desktop/WindowDrag.swift core/scripts/obs-clipboard.swift "$workspace_panel" "$activity_module" core/scripts/dev-workbench/{code-activity,repository,context}.mjs core/scripts/workbench-staff-login.swift core/scripts/workbench-scrolling.swift core/scripts/mini-desktop/StudioCasting.swift core/scripts/desktop-devices.swift core/scripts/desktop-device-map.swift core/scripts/file-transfers.swift core/scripts/finder-transfers.swift core/scripts/package-transfer-progress.zsh core/scripts/me.cuberoot.dev.finder-transfers.plist core/scripts/windows-projection.swift core/scripts/mini-desktop/Protocol.swift core/scripts/mini-desktop/Sound.swift core/scripts/mini-desktop/Viewer.swift core/scripts/mini-desktop/SharedPointer.swift core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css "${marks[@]}" "${device_images[@]}" ); fi
+if [[ "$automatic" != --deskpet-server ]]; then
+  inputs+=( core/scripts/voice-pause.swift "core/scripts/$bundle_id.voice-pause.plist" )
+fi
 function revision() { dev_app_revision "$dev_library" "${inputs[@]}"; }
 expected=$(revision)
 function prepare_in_background() {
@@ -179,6 +182,10 @@ else
   xcrun swiftc -O -import-objc-header "$routing_header" "${routing_files[@]}" "$stage/EmployeeWorkspacePanel.swift" "$stage/DevWorkspaceHost.swift" "$stage/WorkbenchTerminal.swift" "$stage/LocalServerPanel.swift" "$stage/"{TeamDevelopment.swift,WorkspaceDashboard.swift,WorkspaceDevices.swift} "$stage/WebsiteThemeMotion.swift" "$stage/main.swift" core/scripts/dev-workbench/NativeWorkbench.swift core/scripts/video-fps.swift core/scripts/video-fps-panel.swift core/scripts/video-upload.swift core/scripts/scramble-stats-panel.swift core/scripts/local-server-panel.swift core/scripts/start-local-server.swift core/scripts/workbench-staff-login.swift core/scripts/workbench-scrolling.swift core/scripts/window-drag-assist.swift core/scripts/mini-desktop/WindowDrag.swift core/scripts/mini-desktop/StudioCasting.swift core/scripts/desktop-devices.swift core/scripts/desktop-device-map.swift core/scripts/file-transfers.swift core/scripts/finder-transfers.swift core/scripts/windows-projection.swift core/scripts/mini-desktop/Protocol.swift core/scripts/mini-desktop/Sound.swift core/scripts/mini-desktop/Viewer.swift core/scripts/mini-desktop/SharedPointer.swift -o "$contents/MacOS/Launch"
   xcrun swiftc -O -parse-as-library -D FPS_HELPER core/scripts/video-fps.swift core/scripts/video-fps-finder.swift -o "$contents/MacOS/VideoFPS"
   mkdir -p "$contents/Library/LaunchAgents"
+  xcrun swiftc -typecheck core/scripts/voice-pause.swift
+  xcrun swiftc -O -D VOICE_PAUSE_LAUNCHER core/scripts/voice-pause.swift -o "$contents/MacOS/VoicePause"
+  cp core/scripts/voice-pause.swift "$contents/Resources/"
+  cp "core/scripts/$bundle_id.voice-pause.plist" "$contents/Library/LaunchAgents/"
   # Keep the original definition available to users with a running legacy job.
   cp core/scripts/me.cuberoot.dev.finder-transfers.plist "$contents/Library/LaunchAgents/"
   finder_agent="$contents/Library/LaunchAgents/$bundle_id.finder-transfers.plist"
@@ -252,6 +259,7 @@ if [[ "$automatic" != --deskpet-server ]]; then
   /usr/bin/plutil -insert com\\.apple\\.security\\.temporary-exception\\.mach-lookup\\.global-name -json '["me.cuberoot.video-fps"]' "$entitlements"
   /bin/zsh core/scripts/package-transfer-progress.zsh "$contents" "$bundle_id" "${identity:--}"
   /usr/bin/codesign --force --timestamp=none --sign "${identity:--}" "$contents/MacOS/VideoFPS"
+  /usr/bin/codesign --force --timestamp=none --sign "${identity:--}" "$contents/MacOS/VoicePause"
   helper_hash=$(/usr/bin/codesign -dvvv "$contents/MacOS/VideoFPS" 2>&1 | awk -F= '/^CDHash=/{print $2}')
   [[ ${#helper_hash} == 40 ]] || exit 1
   setting VideoFPSHelperHash "$helper_hash"
