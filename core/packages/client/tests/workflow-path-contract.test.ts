@@ -226,6 +226,7 @@ const NEXT_PATHS = [
   corePath('turbo.json'),
   corePath('patches', '**'),
   corePath('vendor', 'continuous-corners-*.tgz'),
+  corePath('vendor', 'xlsx-*.tgz'),
   ...['careers-ui', 'collaborative-documents', 'employee-workspace', 'icons', 'navigation-ui', 'registration-ui', 'ui-controls']
     .map(name => corePath('vendor', 'app-foundation', `app-foundation-${name}-*.tgz`)),
   corePath('scripts', 'resolve-workspace-path.mjs'),
@@ -567,6 +568,7 @@ describe('deployment workflow path contracts', () => {
       [corePath('pnpm-workspace.yaml'), true],
       [corePath('tsconfig.base.json'), true],
       [corePath('patches', 'cubing@0.63.3.patch'), true],
+      [corePath('vendor', 'xlsx-0.20.3.tgz'), true],
       [corePath('scripts', 'resolve-workspace-path.mjs'), true],
       [corePath('scripts', 'build-cubing-worker.mjs'), true],
       [repoPath('ops', 'systemd', 'cuberoot-next.service'), true],
