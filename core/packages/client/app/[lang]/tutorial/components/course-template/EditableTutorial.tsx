@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { CourseExtrasContext, type CourseRenderers } from './CourseExtras';
 import { useMemo } from 'react';
 import { parseAsBoolean, useQueryState } from 'nuqs';
 import { Pencil } from '@app-foundation/icons/lucide';
@@ -16,8 +17,8 @@ import { useLessonLocation } from './useLessonLocation';
 
 const TutorialStudio = dynamic(() => import('./studio/TutorialStudio'), { ssr: false, loading: () => <ClientLoadStatus /> });
 
-export default function EditableTutorial({ course, source, defaultChapterIndex = 0 }: {
-  course: StudioCourse; source: StudioDocument; defaultChapterIndex?: number;
+export default function EditableTutorial({ course, source, defaultChapterIndex = 0, renderers }: {
+  course: StudioCourse; source: StudioDocument; defaultChapterIndex?: number; renderers?: CourseRenderers;
 }) {
   const { context, puzzle, orientation } = tutorialCubeConfig(course);
   const chapters = useMemo(() => courseDocumentChapters(source, undefined, course), [source, course]);
@@ -26,16 +27,16 @@ export default function EditableTutorial({ course, source, defaultChapterIndex =
   const isAdmin = useIsAdmin();
   const canEdit = isAdmin || (course !== 'template' && process.env.NODE_ENV === 'development');
 
-  return canEdit && editing
+  return <CourseExtrasContext.Provider value={renderers ?? {}}>{canEdit && editing
       ? <TutorialStudio key={course} course={course} source={source}
           initialSelection={{ chapterId: chapters[location.chapterIndex].id, sectionId: location.sectionId }}
           onExit={() => void setEditing(null)} />
       : <CourseCubeProvider value={context}>
-          <InteractiveTutorial title={source.title} puzzle={puzzle} orientation={orientation}
+          <InteractiveTutorial key={chapters.length} title={source.title} puzzle={puzzle} orientation={orientation}
             chapters={chapters} location={location} onNavigate={navigate}
             headerAction={canEdit ? <button type="button" className="course-header-edit" onClick={() => void setEditing(true)}>
               <Pencil size={14} aria-hidden="true" /><T zh="编辑教程" en="Edit tutorial" />
             </button> : undefined}
             catalogHref={`/tutorial?puzzle=${puzzle}`} practiceEnabled={false} compactLandscapeHeader />
-        </CourseCubeProvider>;
+        </CourseCubeProvider>}</CourseExtrasContext.Provider>;
 }

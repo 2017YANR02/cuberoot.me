@@ -9,11 +9,13 @@ import useTeachingFollow from '../useTeachingFollow';
 import { groupPhaseMoves, MoveGroups } from './CourseSections';
 import { algOf, type Demo } from './lesson';
 import { SectionDialogLinks } from './SectionDialogs';
+import CourseExtras from './CourseExtras';
 import SectionLinks from './SectionLinks';
 import type { StageNavigation } from './IndependentPlayback';
 import type { StudioSection } from './studio/studio-model';
 
-export default function PuzzlePlayback({ puzzle, demo, navigation, captionMode, showPhaseMarkers, links }: {
+export default function PuzzlePlayback({ puzzle, demo, section, navigation, captionMode, showPhaseMarkers, links }: {
+  section?: StudioSection;
   puzzle: 'fto' | 'ivy';
   demo: Demo;
   navigation?: StageNavigation;
@@ -111,6 +113,7 @@ export default function PuzzlePlayback({ puzzle, demo, navigation, captionMode, 
         <p data-course-narration aria-live="polite"><T {...active.note} /></p>
       </>}
       {captionMode === 'steps' && demo.result && <p className="four-reduction-note"><T {...demo.result} /></p>}
+      {section?.customContent && <CourseExtras section={section} sceneId={active.id} step={Math.max(0, position - active.start)} />}
       <SectionLinks links={links} />
     </div>
   </LessonPane>;

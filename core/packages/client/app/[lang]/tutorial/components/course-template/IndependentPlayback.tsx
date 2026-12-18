@@ -64,6 +64,6 @@ export default function IndependentPlayback({ section, course = 'template', from
   };
   const props = { demo, navigation, captionMode: section.captionMode, showPhaseMarkers: section.showPhaseMarkers };
   return course === 'fto-beginner'
-    ? <PuzzlePlayback puzzle="fto" key={first.id} {...props} links={section.links} />
+    ? <PuzzlePlayback puzzle="fto" section={section} key={first.id} {...props} links={section.links} />
     : <Playback key={first.id} section={section} {...props} />;
 }

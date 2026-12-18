@@ -1,3 +1,4 @@
+import { seesaw } from '../3x3-cross/pair-demos';
 import { edgePositionGallery } from '../3x3-cross/edge-position-gallery';
 import { PAGE_META } from '@/lib/page-meta';
 import { HOME_SCENE_ROT } from '@cuberoot/puzzle-render-core/engine/viewControls';
@@ -134,6 +135,8 @@ export const templateDocument: StudioDocument = {
         intro: t('概览正文，用一句话说明从起始状态到本章目标。', 'Overview text that explains the chapter goal in one sentence.'),
       }, { kind: 'comparison', navTitle: comparisonTitle, after: sampleWhiteFinish }),
       edgePositionGallery('gallery', t('多图对照', 'Side-by-side diagrams')),
+      { ...seesaw, id: 'gallery-cases', navTitle: t('可播放的多图对照', 'Playable diagrams'),
+        diagrams: seesaw.diagrams!.slice(0, 6) },
       sectionFromDemo('observation', {
         ...samples[2], intro: t('这里放一条观察提示', 'One short observation prompt goes here.'), phases: [],
       }, { kind: 'observation' }),

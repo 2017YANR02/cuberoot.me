@@ -19,7 +19,7 @@ import { persistItem } from '@/lib/safe-storage';
 import { useModalBackdrop } from '@/hooks/useModalDismiss';
 import { useT } from '@/hooks/useT';
 import { invertMoveString } from '@cuberoot/shared/alg-notation';
-import { tr } from '@/i18n/tr';
+import { tr, trFor, useLang } from '@/i18n/tr';
 import { sideTurn } from '../lbl/alg-cues';
 import ChapterNavigation, { keepMouseNavigationUnfocused } from './ChapterNavigation';
 import CourseHeader from './CourseHeader';
@@ -1272,6 +1272,7 @@ function UnfinishedQuizDialog({ onDismiss, onSkip }: { onDismiss: () => void; on
 }
 
 export default function InteractiveTutorial({ title, centerContent, compactLandscapeHeader, headerAction, puzzle, orientation, chapters, basicsHref, catalogHref, practiceEnabled = true, location, onNavigate }: InteractiveTutorialProps) {
+  const tr = trFor(useLang());
   const t = useT();
   const courseRoot = useRef<HTMLElement>(null);
   const { chapterIndex: linkedChapter, sectionId: linkedSection } = location;

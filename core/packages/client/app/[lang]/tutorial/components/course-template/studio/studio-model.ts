@@ -8,6 +8,7 @@ export type SectionKind = 'animation' | 'observation' | 'comparison' | 'cards' |
 export type DiagramGroup = { title: Text; tone: 'neutral' | 'positive' | 'negative' };
 export type ComparisonDiagram = Pick<CubeSnapshot, 'setup' | 'focus' | 'stickerPaint'> & {
   groupStart?: DiagramGroup;
+  explanation?: Omit<NonNullable<Phase['supplement']>, 'note' | 'label'> & { supplement?: Phase['supplement'] };
   id: string; title: Text; note: Text; order: 3 | 4; opacity: number; hideUnselected: boolean;
 };
 export type SectionLink = { label: Text; href: string };
@@ -15,6 +16,8 @@ export type OverviewCard = CubeSnapshot & { id: string; chapterId: string; secti
 export type StudioSection = {
   id: string;
   kind: SectionKind;
+  /** Opaque JSON owned by a course-specific renderer inside the shared section layout. */
+  customContent?: readonly { id: string; type: string; data: unknown }[];
   /** Open this section from another standalone section in the same chapter. */
   dialogParentId?: string;
   demo: Omit<Demo, 'phases'>;
@@ -25,6 +28,7 @@ export type StudioSection = {
   cards: OverviewCard[];
   diagrams?: ComparisonDiagram[];
   interactiveDiagrams?: boolean;
+  introAccent?: Text;
   captionMode: 'steps' | 'narration';
   showPhaseMarkers: boolean;
   independentStages?: boolean;
@@ -50,14 +54,39 @@ export function sectionNavigationTitle(section: StudioSection): Text {
 }
 export const allPieces: PieceFocus = { centers: 'all', wings: 'all', corners: 'all' };
 export const makeScene = (): Scene => ({
-  id: crypto.randomUUID(), title: bilingual('新镜头', 'New scene'), note: bilingual('', ''), moves: '',
+  id: crypto.randomUUID(), title: bilingual('新镜头', 'New scene'), note: bilingual('', ''), moves: '', showAlg: true,
 });
+export function duplicateScene(source: Scene): Scene {
+  const scene = structuredClone(source);
+  scene.id = crypto.randomUUID();
+  const cues = [scene.callout, scene.centerPreview?.result,
+    ...scene.beforeTurnCallouts ?? [], ...scene.teachingCues ?? []];
+  for (const cue of cues) {
+    if (!cue?.timing) continue;
+    for (const anchor of [cue.timing.start, cue.timing.end]) {
+      if (anchor.sceneId === source.id) anchor.sceneId = scene.id;
+    }
+  }
+  return scene;
+}
 export const blankDocument = (): StudioDocument => ({
   version: 1, title: bilingual('未命名教程', 'Untitled tutorial'), chapters: [],
 });
-export const newSection = (): StudioSection => ({
+export const sectionOptions = [
+  ['animation', '动画演示', 'Animation'], ['observation', '静态观察', 'Observation'],
+  ['comparison', '前后状态对照', 'Before and after'], ['cards', '章节入口卡片', 'Chapter cards'],
+  ['gallery', '多图对照', 'Side-by-side diagrams'], ['reading', '图文与链接', 'Text and links'],
+] as const;
+
+export const newDiagram = (order: 3 | 4): ComparisonDiagram => ({
+  id: crypto.randomUUID(), title: bilingual('新图', 'New diagram'), note: bilingual('', ''), order,
+  setup: '', focus: allPieces, opacity: order === 3 ? .5 : 1, hideUnselected: order === 3,
+});
+
+export const newSection = (kind: SectionKind = 'animation', order: 3 | 4 = 3): StudioSection => ({
   id: crypto.randomUUID(),
-  kind: 'animation',
+  kind,
+  ...(kind === 'gallery' && { diagrams: [newDiagram(order), newDiagram(order)] }),
   demo: { title: bilingual('新小节', 'New section'), intro: bilingual('', ''), setup: '', focus: allPieces },
   scenes: [makeScene()],
   after: { setup: '', focus: allPieces },
@@ -65,6 +94,27 @@ export const newSection = (): StudioSection => ({
   captionMode: 'narration',
   showPhaseMarkers: false,
 });
+
+// Rename the label the author sees. An explicit navigation label or scene
+// name stays separate from the heading printed inside the lesson.
+export function renameOutlineItem(document: StudioDocument, target: StudioSelection, language: keyof Text, value: string): StudioDocument {
+  const rename = (copy: Text) => ({ ...copy, [language]: value });
+  return { ...document, chapters: document.chapters.map(chapter => {
+    if (chapter.id !== target.chapterId) return chapter;
+    if (!target.sectionId) return { ...chapter, title: rename(chapter.title) };
+    return { ...chapter, sections: chapter.sections.map(section => {
+      if (section.id !== target.sectionId) return section;
+      if (target.sceneId) return { ...section, scenes: section.scenes.map(scene => {
+        if (scene.id !== target.sceneId) return scene;
+        return scene.name ? { ...scene, name: rename(scene.name) } : { ...scene, title: rename(scene.title) };
+      }) };
+      if (section.navTitle || section.kind === 'comparison') {
+        return { ...section, navTitle: rename(section.navTitle ?? bilingual('', '')) };
+      }
+      return { ...section, demo: { ...section.demo, title: rename(section.demo.title) } };
+    }) };
+  }) };
+}
 
 export function sectionFromDemo(id: string, demo: Demo, extras: Partial<Omit<StudioSection, 'id' | 'demo' | 'scenes'>> = {}): StudioSection {
   const { phases, ...base } = demo;
@@ -177,7 +227,12 @@ const cueStep = (value: unknown): value is number => typeof value === 'number' &
 const cueAnchor = (value: unknown) => object(value) && string(value.sceneId)
   && ['opening', 'move', 'pause', 'scene'].includes(String(value.kind)) && cueStep(value.move) && unit(value.fraction);
 const cueTiming = (value: unknown) => object(value) && cueAnchor(value.start) && cueAnchor(value.end);
+const validMarks = (value: unknown) => list(value, mark => object(mark) && cueStep(mark.start) && cueStep(mark.end)
+  && mark.end > mark.start && ['bold', 'formula', 'accent', 'blue', 'green'].includes(String(mark.kind)));
 const cue = (value: unknown) => object(value) && text(value.message)
+  && optional(value.followSticker, faces)
+  && optional(value.tone, tone => tone === 'blue' || tone === 'green')
+  && optional(value.marks, marks => object(marks) && optional(marks.zh, validMarks) && optional(marks.en, validMarks))
   && optional(value.timing, cueTiming)
   && optional(value.position, point => object(point) && unit(point.x) && unit(point.y)
     && optional(point.tail, tail => tail === 'top' || tail === 'bottom' || tail === 'left' || tail === 'right'))
@@ -194,20 +249,13 @@ const ftoFocusStickers = (input: unknown) => list(input, item => string(item) &&
 const snap = (value: unknown, alg: (input: unknown) => boolean) => object(value) && alg(value.setup) && focus(value.focus) && optional(value.stickerPaint, stickerPaint) && optional(value.ftoFocusStickers, ftoFocusStickers) && optional(value.sceneRot, rotation);
 const scene = (value: unknown, alg: (input: unknown) => boolean) => object(value) && string(value.id) && text(value.title) && text(value.note)
   && (alg(value.moves) || list(value.moves, alg)) && optional(value.setup, alg)
-  && optional(value.supplement, item => object(item) && text(item.label) && text(item.note) && alg(item.moves)
-    && optional(item.pause, pause => object(pause) && cueStep(pause.afterMove) && pause.afterMove > 0
-      && typeof pause.durationMs === 'number' && Number.isSafeInteger(pause.durationMs)
-      && pause.durationMs >= 100 && pause.durationMs <= 60000 && text(pause.message) && list(pause.targetStickers, faces)))
+  && validSupplement(value.supplement, alg)
   && optional(value.ftoFocusStickers, ftoFocusStickers)
   && optional(value.ftoPieceFocus, focus => focus === 'corners' || focus === 'edges' || focus === 'centers')
   && optional(value.stickerPaint, stickerPaint) && optional(value.name, text) && optional(value.focus, focus)
   && optional(value.sceneRotBeforeTurn, rotation) && optional(value.sceneRotAfterTurn, rotation)
   && optional(value.callout, item => object(item) && item.targetStickers !== undefined && cue(item))
-  && optional(value.beforeTurnCallouts, item => list(item, cue))
-  && optional(value.openingCalloutMs, ms => typeof ms === 'number' && Number.isFinite(ms) && (ms === 0 || ms >= 100 && ms <= 60000))
-  && optional(value.teachingCues, items => list(items, teachingCue))
-  && optional(value.observationPauses, items => list(items, pause => object(pause) && cueStep(pause.beforeMove)
-    && typeof pause.durationMs === 'number' && Number.isSafeInteger(pause.durationMs) && pause.durationMs >= 100 && pause.durationMs <= 60000))
+  && validTimeline(value)
   && optional(value.inspection, item => object(item) && rotation(item.from) && text(item.note))
   && optional(value.stageTitle, item => object(item) && text(item.label) && optional(item.summary, text)
     && optional(item.showOnCube, value => typeof value === 'boolean')
@@ -218,9 +266,13 @@ const scene = (value: unknown, alg: (input: unknown) => boolean) => object(value
 const section = (value: unknown, alg: (input: unknown) => boolean) => object(value) && string(value.id)
   && ['animation', 'observation', 'comparison', 'cards', 'reading', 'gallery'].includes(String(value.kind))
   && (value.kind !== 'gallery' || (Array.isArray(value.diagrams) && value.diagrams.length >= 2))
+  && optional(value.customContent, entries => unique(entries, entry => object(entry)
+    && string(entry.id) && string(entry.type) && Object.hasOwn(entry, 'data')))
+  && optional(value.introAccent, text)
   && optional(value.interactiveDiagrams, enabled => typeof enabled === 'boolean')
   && optional(value.diagrams, diagrams => unique(diagrams, item => object(item) && string(item.id)
     && text(item.title) && text(item.note) && snap(item, alg) && (item.order === 3 || item.order === 4)
+    && optional(item.explanation, demo => object(demo) && alg(demo.moves) && validGuidance(demo) && validSupplement(demo.supplement, alg))
     && optional(item.groupStart, group => object(group) && text(group.title)
       && ['neutral', 'positive', 'negative'].includes(String(group.tone)))
     && typeof item.hideUnselected === 'boolean' && unit(item.opacity)))
@@ -245,4 +297,30 @@ export function readStudioDocument(value: unknown, course?: StudioCourse): Studi
     : alg;
   return object(value) && value.version === 1 && text(value.title) && unique(value.chapters, chapter => object(chapter)
     && string(chapter.id) && text(chapter.title) && unique(chapter.sections, item => section(item, validateAlg))) ? value as StudioDocument : null;
+}
+
+function validSupplement(value: unknown, alg: (input: unknown) => boolean) {
+  return optional(value, item => object(item) && text(item.label) && text(item.note) && alg(item.moves)
+    && validGuidance(item));
+}
+
+function validTimeline(value: Obj) {
+  return optional(value.beforeTurnCallouts, item => list(item, cue))
+  && optional(value.openingCalloutMs, ms => typeof ms === 'number' && Number.isFinite(ms) && (ms === 0 || ms >= 100 && ms <= 60000))
+  && optional(value.teachingCues, items => list(items, teachingCue))
+  && optional(value.observationPauses, items => list(items, pause => object(pause) && cueStep(pause.beforeMove)
+    && typeof pause.durationMs === 'number' && Number.isSafeInteger(pause.durationMs) && pause.durationMs >= 100 && pause.durationMs <= 60000));
+}
+
+function validGuidance(value: Obj) {
+  return validTimeline(value) && optional(value.sceneRotBeforeTurn, rotation)
+    && optional(value.pause, validPause)
+    && optional(value.pauses, items => value.pause === undefined && list(items, validPause)
+      && Array.isArray(items) && new Set(items.map(item => item.afterMove)).size === items.length);
+}
+
+function validPause(pause: unknown) {
+  return object(pause) && cueStep(pause.afterMove) && pause.afterMove > 0
+      && typeof pause.durationMs === 'number' && Number.isSafeInteger(pause.durationMs)
+      && pause.durationMs >= 100 && pause.durationMs <= 60000 && text(pause.message) && list(pause.targetStickers, faces);
 }
