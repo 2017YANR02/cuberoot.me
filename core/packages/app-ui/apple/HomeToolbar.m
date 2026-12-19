@@ -9,6 +9,7 @@ typedef NSButton CRItem;
 #else
 #import <UIKit/UIKit.h>
 typedef UIBarButtonItem CRItem;
+@class CRCompetitionRow;
 #endif
 
 API_AVAILABLE(macos(11.0), ios(15.0))
@@ -29,6 +30,12 @@ API_AVAILABLE(macos(11.0), ios(15.0))
 #else
 @property(nonatomic, strong) UIVisualEffectView *surface;
 @property(nonatomic, strong) UIToolbar *bar;
+#if TARGET_OS_IOS
+@property(nonatomic, copy) NSDictionary<NSString *, CRCompetitionRow *> *competitionRows;
+@property(nonatomic, weak) UIScrollView *competitionScroll;
+@property(nonatomic, strong) UIView *competitionClip;
+- (void)changeCompetition:(UISegmentedControl *)sender;
+#endif
 #endif
 @end
 
@@ -49,7 +56,196 @@ API_AVAILABLE(macos(11.0), ios(15.0))
 @end
 #endif
 
+#if TARGET_OS_IOS
+// A long row (e.g. English results tabs on a phone) scrolls independently.
+@interface CRCompetitionRow : UIScrollView
+@property(nonatomic, strong) UISegmentedControl *control;
+@property(nonatomic, strong) UITapGestureRecognizer *overflowTap;
+@property(nonatomic, copy) NSArray<NSDictionary *> *items;
+@property(nonatomic) CGRect documentBox;
+@property(nonatomic) BOOL fixed;
+@end
+@implementation CRCompetitionRow
+// UISegmentedControl tracks horizontal drags to change the selection. In
+// overflow mode reserve dragging for scrolling and select on a completed tap.
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    return hit && self.scrollEnabled ? self : hit;
+}
+
+- (void)tapSegment:(UITapGestureRecognizer *)tap {
+    CGFloat slot = self.control.bounds.size.width / self.items.count;
+    NSInteger index = floor([tap locationInView:self.control].x / slot);
+    if (index < 0 || index >= self.items.count || ![self.control isEnabledForSegmentAtIndex:index]) return;
+    self.control.selectedSegmentIndex = index;
+    [self scrollRectToVisible:CGRectMake(slot * index, 0, slot, self.bounds.size.height) animated:YES];
+    [self.control sendActionsForControlEvents:UIControlEventValueChanged];
+}
+
+- (void)configure:(NSDictionary *)group target:(id)target {
+    NSArray *items = group[@"items"];
+    BOOL rebuild = ![self.items isEqual:items];
+    if (rebuild) {
+        [self.control removeFromSuperview];
+        self.items = items;
+        self.showsHorizontalScrollIndicator = NO;
+        self.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+        self.control = [UISegmentedControl new];
+        self.control.accessibilityIdentifier = group[@"id"];
+        [self.control addTarget:target action:@selector(changeCompetition:) forControlEvents:UIControlEventValueChanged];
+        [self addSubview:self.control];
+        for (NSUInteger i = 0; i < items.count; i++) {
+            NSDictionary *item = items[i];
+            NSString *symbol = item[@"symbol"];
+            UIImage *image = symbol.length ? [UIImage systemImageNamed:symbol] : nil;
+            if (image) {
+                image.accessibilityLabel = item[@"label"];
+                [self.control insertSegmentWithImage:image atIndex:i animated:NO];
+            } else [self.control insertSegmentWithTitle:item[@"label"] atIndex:i animated:NO];
+            [self.control setEnabled:![item[@"disabled"] boolValue] forSegmentAtIndex:i];
+        }
+    }
+    self.control.accessibilityLabel = group[@"name"];
+    self.fixed = [group[@"fixed"] boolValue];
+    CGRect box = CGRectMake([group[@"x"] doubleValue], [group[@"y"] doubleValue],
+                            [group[@"width"] doubleValue], [group[@"height"] doubleValue]);
+    CGFloat width = MAX(box.size.width, [group[@"contentWidth"] doubleValue]);
+    // Let short titles give space to long ones before resorting to scrolling.
+    self.control.apportionsSegmentWidthsByContent = width > box.size.width + 1;
+    if (self.control.apportionsSegmentWidthsByContent) {
+        if (self.control.intrinsicContentSize.width <= box.size.width) width = box.size.width;
+        else self.control.apportionsSegmentWidthsByContent = NO;
+    }
+    NSInteger index = [group[@"selected"] integerValue];
+    BOOL reveal = rebuild || self.control.selectedSegmentIndex != index ||
+        self.contentSize.width != width || self.bounds.size.width != box.size.width;
+    self.documentBox = box;
+    self.frame = box;
+    self.contentSize = CGSizeMake(width, box.size.height);
+    self.scrollEnabled = width > box.size.width + 1;
+    if (self.scrollEnabled && !self.overflowTap) {
+        self.overflowTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapSegment:)];
+        [self addGestureRecognizer:self.overflowTap];
+    }
+    self.overflowTap.enabled = self.scrollEnabled;
+    if (!self.scrollEnabled) self.contentOffset = CGPointZero;
+    self.control.frame = CGRectMake(0, 0, width, box.size.height);
+    self.control.selectedSegmentIndex = index;
+    if (reveal && self.scrollEnabled) {
+        CGFloat slot = width / items.count;
+        [self scrollRectToVisible:CGRectMake(slot * index, 0, slot, box.size.height) animated:NO];
+    }
+}
+@end
+
+// Clip to the Tools viewport without intercepting touches on the results.
+@interface CRSegmentClip : UIView
+@end
+@implementation CRSegmentClip
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    return hit == self ? nil : hit;
+}
+@end
+#endif
+
 @implementation CRHomeToolbar
+#if TARGET_OS_IOS
+static char CRScrollContext;
+- (void)hideCompetition {
+    [self.competitionScroll removeObserver:self forKeyPath:@"contentOffset" context:&CRScrollContext];
+    self.competitionScroll = nil;
+    self.competitionRows = nil;
+    [self.competitionClip removeFromSuperview];
+    self.competitionClip = nil;
+}
+
+- (void)positionCompetition {
+    UIScrollView *scroll = self.competitionScroll;
+    for (CRCompetitionRow *row in self.competitionRows.allValues) {
+        row.hidden = !row.fixed && (!scroll.window || scroll.hidden);
+        if (!row.hidden) row.frame = row.fixed ? row.documentBox : [scroll convertRect:row.documentBox toView:self.competitionClip];
+    }
+}
+
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if (context == &CRScrollContext) [self positionCompetition];
+    else [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+}
+
+// Match the Tools iframe by viewport, without depending on WebKit class names.
+- (UIScrollView *)competitionScroller:(CGRect)viewport {
+    NSMutableArray<UIView *> *pending = [self.webView.scrollView.subviews mutableCopy];
+    UIScrollView *match = nil;
+    while (pending.count) {
+        UIView *view = pending.lastObject;
+        [pending removeLastObject];
+        if (view.hidden || !view.alpha) continue;
+        [pending addObjectsFromArray:view.subviews];
+        if (![view isKindOfClass:UIScrollView.class]) continue;
+        CGRect box = [view convertRect:view.bounds toView:self.webView];
+        if (fabs(box.origin.x - viewport.origin.x) > 2 || fabs(box.origin.y - viewport.origin.y) > 2 ||
+            fabs(box.size.width - viewport.size.width) > 2 || fabs(box.size.height - viewport.size.height) > 2) continue;
+        if (match) return nil;
+        match = (UIScrollView *)view;
+    }
+    return match;
+}
+
+- (BOOL)showCompetition:(NSDictionary *)state inFrame:(WKFrameInfo *)frame {
+    if (UIAccessibilityIsVoiceOverRunning()) return NO;
+    NSArray *groups = state[@"segments"];
+    CGRect viewport = CGRectMake([state[@"frameX"] doubleValue], [state[@"frameY"] doubleValue],
+                                 [state[@"frameWidth"] doubleValue], [state[@"frameHeight"] doubleValue]);
+    BOOL needsScroll = NO;
+    for (NSDictionary *group in groups) {
+        NSArray *items = group[@"items"];
+        NSInteger selected = [group[@"selected"] integerValue];
+        if (items.count < 2 || selected < 0 || selected >= items.count) return NO;
+        if (![group[@"fixed"] boolValue]) needsScroll = YES;
+    }
+    UIScrollView *scroll = needsScroll ? [self competitionScroller:viewport] : nil;
+    if (needsScroll && !scroll) return NO;
+    if (scroll != self.competitionScroll) {
+        [self hideCompetition];
+        self.competitionScroll = scroll;
+        [scroll addObserver:self forKeyPath:@"contentOffset" options:0 context:&CRScrollContext];
+    }
+    self.source = frame;
+    if (!self.competitionClip) {
+        self.competitionClip = [CRSegmentClip new];
+        self.competitionClip.clipsToBounds = YES;
+    }
+    self.competitionClip.frame = viewport;
+    self.competitionClip.overrideUserInterfaceStyle = [state[@"dark"] boolValue] ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
+    if (!self.competitionClip.superview) [self.webView addSubview:self.competitionClip];
+    NSMutableDictionary *rows = [NSMutableDictionary dictionary];
+    for (NSDictionary *group in groups) {
+        NSString *key = group[@"id"];
+        CRCompetitionRow *row = self.competitionRows[key] ?: [CRCompetitionRow new];
+        [row configure:group target:self];
+        if (!row.superview) [self.competitionClip addSubview:row];
+        rows[key] = row;
+    }
+    for (NSString *key in self.competitionRows) {
+        if (!rows[key]) [self.competitionRows[key] removeFromSuperview];
+    }
+    self.competitionRows = rows;
+    [self positionCompetition];
+    return YES;
+}
+
+- (void)changeCompetition:(UISegmentedControl *)sender {
+    NSInteger index = sender.selectedSegmentIndex;
+    NSString *key = sender.accessibilityIdentifier;
+    CRCompetitionRow *row = self.competitionRows[key];
+    if (row.control != sender || !self.source || index < 0 || index >= row.items.count) return;
+    [self.webView callAsyncJavaScript:@"globalThis.cubeRootSelectCompetition?.(key,index,label)"
+                            arguments:@{@"key": key, @"index": @(index), @"label": row.items[index][@"label"]}
+                              inFrame:self.source inContentWorld:WKContentWorld.defaultClientWorld completionHandler:nil];
+}
+
+#endif
 - (void)select:(CRItem *)sender {
 #if TARGET_OS_OSX
     NSString *key = sender.identifier;
@@ -232,6 +428,9 @@ API_AVAILABLE(macos(11.0), ios(15.0))
         }
         self.epoch = epoch.integerValue;
         self.toolsVisible = [state[@"visible"] boolValue];
+#if TARGET_OS_IOS
+        [self hideCompetition];
+#endif
         if (!self.toolsVisible) {
             [self.menu dismiss];
             self.menu = nil;
@@ -241,6 +440,19 @@ API_AVAILABLE(macos(11.0), ios(15.0))
         return;
     }
     if (!site || !self.toolsVisible || ![self.session isEqualToString:session] || epoch.integerValue != self.epoch) { reply(@NO, nil); return; }
+#if TARGET_OS_IOS
+    if ([state[@"segments"] isKindOfClass:NSArray.class]) {
+        [self.menu dismiss];
+        self.menu = nil;
+        self.canRestoreToolbar = NO;
+        self.bar.hidden = self.surface.hidden = YES;
+        BOOL mounted = [self showCompetition:state inFrame:frame];
+        if (!mounted) [self hideCompetition];
+        reply(@(mounted), nil);
+        return;
+    }
+    [self hideCompetition];
+#endif
 #if !TARGET_OS_OSX
     if ([state[@"openTrackpad"] boolValue]) {
         UIAction *action = CRHomeMenuAction(message.webView);
@@ -312,6 +524,9 @@ API_AVAILABLE(macos(11.0), ios(15.0))
 @end
 
 static CRHomeToolbar *CRInstallHomeToolbar(WKWebView *view, NSString *script) API_AVAILABLE(macos(11.0), ios(15.0)) {
+#if TARGET_OS_IOS
+    script = [@"globalThis.cubeRootCompetitionSegments = true;\n" stringByAppendingString:script];
+#endif
     WKContentWorld *world = WKContentWorld.defaultClientWorld;
     CRHomeToolbar *handler = [CRHomeToolbar new];
     handler.webView = view;
