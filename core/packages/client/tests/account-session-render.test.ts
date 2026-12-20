@@ -12,6 +12,7 @@ import { WEB_SESSION_MARKER_KEY } from '@/lib/web-session';
 vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => ({ replace: vi.fn() }) }));
 vi.mock('@/components/AppLink', () => ({ default: () => null }));
 vi.mock('@/components/account/useAccountCardAccess', () => ({ useAccountCardAccess: () => ({}) }));
+vi.mock('@/hooks/useMembership', () => ({ useMembership: () => ({ membership: null }) }));
 vi.mock('next/dynamic', () => ({ default: () => () => null }));
 vi.mock('@/components/StartupStatus', () => ({ ClientLoadStatus: () => 'Loading' }));
 vi.mock('@/components/AuthPanel', () => ({ LoginForm: () => 'Login', WcaLinkPrompt: () => 'Onboard' }));
