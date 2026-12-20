@@ -20,12 +20,14 @@ import { useEffect, useState, useSyncExternalStore, type CSSProperties, type Ref
 import { installedBleAvailable, subscribeInstalledBleBridge } from '@/lib/installed-ble-bridge';
 import {
   localBleBridgeAvailable,
+  localBlePickerOpen,
   probeLocalBleBridge,
   shouldAutoProbeLocalBleBridge,
   subscribeLocalBleBridge,
 } from '@/lib/local-ble-bridge';
 import {
   BluetoothConnectError,
+  CONNECT_STAGE_LABEL,
   clientEnvironmentLabel,
   describeError,
   detectBluetoothEnv,
@@ -35,6 +37,7 @@ import {
 } from '@/lib/bluetooth';
 import type { BluetoothCubeHandle, ConnectStage, ConnectPickOptions } from '@/lib/bluetooth';
 import { BadgeCheck, Check, ExternalLink, LoaderCircle, Plus } from '@app-foundation/icons/lucide';
+import { bluetoothConnectionLog } from '@/lib/bluetooth/connection-log';
 import { copyClipboardText } from '@/lib/clipboard';
 import { tr } from '@/i18n/tr';
 import '@cuberoot/timer-ui/external';
@@ -125,11 +128,26 @@ const WEB_TIMER_DEVICE_REGISTRY = createTimerDeviceRegistry({
   registrations: SMART_CUBE_TIMER_DEVICE_REGISTRATIONS,
 });
 
-function ConnectFailure({ detail }: { detail: string }) {
+function CopyConnectionLog() {
+  const [copied, setCopied] = useState<boolean | null>(null);
+  if (!bluetoothConnectionLog()) return null;
+  return <button type="button" className="modal-action-btn" onClick={async () => {
+    setCopied(await copyClipboardText(bluetoothConnectionLog()));
+  }}>
+    {copied === true ? tr({ zh: '已复制连接日志', en: 'Connection log copied' })
+      : copied === false ? tr({ zh: '复制失败，点击重试', en: 'Copy failed, try again' })
+      : tr({ zh: '复制连接日志', en: 'Copy connection log' })}
+  </button>;
+}
+
+function ConnectFailure({ detail, stage }: { detail: string; stage: ConnectStage | null }) {
   return (
     <div className="modal-section bt-warn" role="alert">
       <h3 className="bt-warn-title">{tr({ zh: '连接失败', en: 'Connection failed' })}</h3>
-      <p>{detail}</p>
+      {stage && <p>{tr(CONNECT_STAGE_LABEL[stage])}</p>}
+      <p>{detail.startsWith('TimeoutError:') ? tr({
+        zh: '连接超时，请转动魔方唤醒后重试。', en: 'Connection timed out. Turn the cube to wake it up and try again.',
+      }) : detail}</p>
       <p>{tr({ zh: '暂只支持智能三阶魔方，二阶和异形智能魔方暂不支持', en: 'Only smart 3x3 cubes are supported. Smart 2x2 and shape-mod cubes are not currently supported.' })}</p>
       {SUPPORTED_CUBE_GROUPS.map(group => (
         <div key={group.en}>
@@ -151,6 +169,7 @@ function ConnectFailure({ detail }: { detail: string }) {
 export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cube, onClose, closeOnDisconnect, onConnect, connectAttempt, onSkipRememberedReconnect, fallbackPicker, macPrompt, onSubmitMac, onCancelMac, onResetGyro, allowDeviceCalibration = true, connections, selectedConnectionId, onSelectConnection, onConnectNext, connectingNext }: Props) {
   useSyncExternalStore(subscribeInstalledBleBridge, installedBleAvailable, () => false);
   useSyncExternalStore(subscribeLocalBleBridge, localBleBridgeAvailable, () => false);
+  const pickingLocally = useSyncExternalStore(subscribeLocalBleBridge, localBlePickerOpen, () => false);
   useEffect(() => {
     if (shouldAutoProbeLocalBleBridge() && (typeof navigator === 'undefined' || !navigator.bluetooth)) {
       void probeLocalBleBridge();
@@ -200,6 +219,9 @@ export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cu
     return () => { active = false; };
   }, [connectAttempt]);
 
+  // Keep the connection attempt alive without stacking two device dialogs.
+  if (pickingLocally) return null;
+
   const clientEnvironment = detectClientEnvironment();
   const env = detectBluetoothEnv();
   const advice = envAdvice(env);
@@ -221,10 +243,10 @@ export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cu
           })}
         </p>
       )}
-      <p>
-        {tr({ zh: '未能自动获取魔方的蓝牙 MAC 地址（不是电脑地址）。部分 App 内置浏览器未开放读取蓝牙广播的接口。', en: 'The cube’s Bluetooth MAC address (not your computer’s address) could not be obtained automatically. Some in-app browsers do not expose the Bluetooth advertisement API.' })}
-      </p>
-      <p>{tr({ zh: '可继续用已能连接的 Chrome，或在这里填写一次；成功读取转动后会记住。记录不跨浏览器或网站地址共享。', en: 'Keep using Chrome where the connection works, or enter the address here once; it will be remembered after a turn is decoded. Saved addresses are separate for each browser and site address.' })}</p>
+      <p>{tr({
+        zh: '没有自动读到魔方的 MAC 地址。可以取消后转动魔方再连接，也可以手动输入一次。读到魔方状态或转动后会记住地址。',
+        en: 'Could not read the cube’s MAC address. Cancel, turn the cube and reconnect, or enter it once below. The address is saved after a valid state or turn.',
+      })}</p>
       <p>{tr({ zh: '在 Chrome 或 Edge 的新标签页地址栏粘贴并打开对应地址：', en: 'Paste the matching address into a new Chrome or Edge tab and open it:' })}</p>
       <ul style={{ paddingLeft: 20, overflowWrap: 'anywhere' }}>
         {[
@@ -240,7 +262,7 @@ export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cu
       </ul>
       {macAddressCopied && <p role="status">{tr({ zh: '已复制，请粘贴到新标签页的地址栏。', en: 'Copied. Paste it into the address bar of a new tab.' })}</p>}
       <p>{tr({ zh: '在 Name 列找到自己的智能魔方，复制同一行的 Address，粘贴到下方。', en: 'Find your cube in the Name column, copy the Address from that row, and paste it below.' })}</p>
-
+      <CopyConnectionLog />
     </div>
   ) : undefined;
 
@@ -323,7 +345,7 @@ export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cu
           </button>
         </li>)}
       </ol> : undefined}
-      connectionFailure={connectError ? <ConnectFailure detail={connectError.detail} /> : undefined}
+      connectionFailure={connectError ? <ConnectFailure {...connectError} /> : undefined}
       intro={onSkipRememberedReconnect ? (
         <p className="bt-connected-help bt-reconnect-help">
           <span>{tr({ zh: '自动连接上一次使用的智能魔方，请保持唤醒', en: 'Reconnecting to your last smart cube. Keep it awake.' })}</span>
@@ -344,7 +366,9 @@ export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cu
           {connectingNext ? tr({ zh: '连接中…', en: 'Connecting…' })
             : tr({ zh: '连接下一个', en: 'Connect next' })}
         </button> : undefined}
-      footer={nextError ? <p className="bt-cube-error" role="alert">{nextError}</p> : undefined}
+      footer={nextError ? <><p className="bt-cube-error" role="alert">{nextError}</p><CopyConnectionLog /></>
+        : !connecting && canConnect && (!connected || process.env.NODE_ENV === 'development')
+          ? <CopyConnectionLog /> : undefined}
       language={isZh ? 'zh' : 'en'}
       onClose={onClose}
       onConnect={!macPrompt && canConnect && !onConnectNext

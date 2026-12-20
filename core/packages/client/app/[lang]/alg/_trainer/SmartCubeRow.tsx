@@ -14,7 +14,7 @@
  * clock will stop. "Stops when OLL is done" has to be on screen.
  */
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, X } from '@app-foundation/icons/lucide';
 
@@ -72,10 +72,13 @@ export default function SmartCubeRow({ enabled, onEnabledChange, state, supporte
     if (supported && cube.status.connected && !enabled) onEnabledChange(true);
   }, [supported, cube.status.connected, enabled, onEnabledChange]);
 
-  if (!supported) return null;
+  // The local device picker needs the foreground until selection is complete.
+  const showPrompt = useEffectEvent(() => onSettingsRequested?.());
+  useEffect(() => {
+    if (supported && macPrompt) showPrompt();
+  }, [supported, macPrompt]);
 
   const doConnect = async () => {
-    onSettingsRequested?.();
     setError(null);
     setBusy(true);
     try {
@@ -85,6 +88,7 @@ export default function SmartCubeRow({ enabled, onEnabledChange, state, supporte
       // The hook's error already names the reason (no Web Bluetooth, user
       // cancelled the picker, unsupported device), so pass it through.
       setError((e as Error).message);
+      onSettingsRequested?.();
     } finally {
       setBusy(false);
     }
@@ -92,30 +96,35 @@ export default function SmartCubeRow({ enabled, onEnabledChange, state, supporte
 
   useSyncExternalStore(subscribeLocalBleBridge, localBleBridgeAvailable, () => false);
   useEffect(() => {
-    if (shouldAutoProbeLocalBleBridge() && (typeof navigator === 'undefined' || !navigator.bluetooth)) {
+    if (supported && shouldAutoProbeLocalBleBridge() && (typeof navigator === 'undefined' || !navigator.bluetooth)) {
       void probeLocalBleBridge();
     }
-  }, []);
+  }, [supported]);
+
+  if (!supported) return null;
 
   const env = detectBluetoothEnv();
   const advice = env === 'available' ? null : envAdvice(env);
 
+  // connect() stays pending while the settings dialog waits for a MAC.
+  // Closing the dialog must leave a way back to that same request.
+  const deviceLabel = macPrompt ? tr({ zh: '输入 MAC 地址', en: 'Enter MAC address' })
+    : cube.status.connected ? tr({ zh: '断开智能魔方', en: 'Disconnect smart cube' })
+    : busy ? tr({ zh: '连接中', en: 'Connecting' })
+    : tr({ zh: '智能魔方', en: 'Smart cube' });
   const device = <TimerDeviceCenter
           ariaLabel={tr({ zh: '计时设备', en: 'Timer devices' })}
           className="trainer-device-center"
           directSingleItem
           items={[{
             active: cube.status.connected,
-            disabled: busy || !!advice,
+            disabled: !macPrompt && !cube.status.connected && (busy || !!advice),
             id: 'smart-cube',
             kind: 'smart-cube',
-            label: cube.status.connected
-              ? tr({ zh: '断开智能魔方', en: 'Disconnect smart cube' })
-              : busy
-                ? tr({ zh: '连接中', en: 'Connecting' })
-                : tr({ zh: '智能魔方', en: 'Smart cube' }),
+            label: deviceLabel,
             onSelect: () => {
-              if (cube.status.connected) void cube.disconnect();
+              if (macPrompt) onSettingsRequested?.();
+              else if (cube.status.connected) void cube.disconnect();
               else void doConnect();
             },
           }]}
@@ -150,6 +159,7 @@ export default function SmartCubeRow({ enabled, onEnabledChange, state, supporte
               : tr({ zh: `${macPrompt.deviceName} 的 MAC`, en: `MAC for ${macPrompt.deviceName}` })}
           </span>
           <input
+            autoFocus
             className="trainer-coop-code"
             type="text"
             value={mac}

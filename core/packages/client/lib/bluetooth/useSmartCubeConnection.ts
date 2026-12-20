@@ -13,7 +13,10 @@ export function useSmartCubeConnection(cube: BluetoothCubeHandle, cancelMac: () 
   const [connecting, setConnecting] = useState(false);
   const request = useRef(0);
   const pending = useRef(false);
-  useLayoutEffect(() => () => { request.current++; }, []);
+  useLayoutEffect(() => () => {
+    request.current++;
+    pending.current = false;
+  }, []);
 
   const runConnection = useCallback(async (connect: Connect) => {
     if (pending.current) return;

@@ -14,13 +14,14 @@ it('keeps one Bluetooth trigger available before settings open and retains the M
   const settings = document.createElement('div');
   document.body.append(host, toolbar, settings);
   const root = createRoot(host);
-  const connect = vi.fn(async () => {});
+  let finishConnection!: () => void;
+  const connect = vi.fn(() => new Promise<void>(resolve => { finishConnection = resolve; }));
   const onSettingsRequested = vi.fn();
-  const submitMac = vi.fn();
+  const submitMac = vi.fn(() => finishConnection());
   const state = {
     cube: { status: { connected: false, battery: null } },
     connect, submitMac, cancelMac: vi.fn(), practiceMode: 'virtual', setPracticeMode: vi.fn(),
-    reason: 'no-case', macPrompt: { deviceName: 'GAN', isWrongKey: false },
+    reason: 'no-case', macPrompt: null,
   } as unknown as TrainerCubeState;
   const render = (settingsPortal: HTMLElement | null) => root.render(createElement(SmartCubeRow, {
     enabled: false, onEnabledChange: vi.fn(), supported: true, state,
@@ -32,6 +33,10 @@ it('keeps one Bluetooth trigger available before settings open and retains the M
     expect(settings.querySelector('input')).toBeNull();
     await act(async () => toolbar.querySelector('button')!.click());
     expect(connect).toHaveBeenCalledOnce();
+    expect(onSettingsRequested).not.toHaveBeenCalled();
+    expect(toolbar.querySelector('button')!.disabled).toBe(true);
+    state.macPrompt = { deviceName: 'GAN', isWrongKey: false };
+    await act(async () => render(null));
     expect(onSettingsRequested).toHaveBeenCalledOnce();
     await act(async () => render(settings));
     const input = settings.querySelector<HTMLInputElement>('input')!;
@@ -42,8 +47,15 @@ it('keeps one Bluetooth trigger available before settings open and retains the M
     });
     await act(async () => render(null));
     expect(toolbar.querySelectorAll('button')).toHaveLength(1);
+    const resume = toolbar.querySelector('button')!;
+    expect(resume.disabled).toBe(false);
+    expect(resume.title).toBe('Enter MAC address');
+    await act(async () => resume.click());
+    expect(onSettingsRequested).toHaveBeenCalledTimes(2);
+    expect(connect).toHaveBeenCalledOnce();
     await act(async () => render(settings));
     const restored = settings.querySelector<HTMLInputElement>('input')!;
+    expect(document.activeElement).toBe(restored);
     expect(restored.value).toBe('AB:CD:EF:12:34:56');
     await act(async () => restored.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     expect(submitMac).toHaveBeenCalledWith('AB:CD:EF:12:34:56');

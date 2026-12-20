@@ -71,7 +71,7 @@ import { watchAdvertisementsMac, savedMac, saveMac, clearMac, parseMacFromName, 
 import { installedBleAvailable, installedBleDeviceMac, requestInstalledBleDevice } from '@/lib/installed-ble-bridge';
 import {
   isLocalBleBridgeEnabled,
-  markNativeBluetoothPickerUnavailable,
+  lookupLocalCubeMac,
   probeLocalBleBridge,
   requestLocalBleDevice,
   shouldAutoProbeLocalBleBridge,
@@ -86,7 +86,8 @@ import {
 
 export type { BluetoothCubeStatus, CubeBrand } from './types';
 export type { CubeDriver, CubeMoveMetadata, CubeDriverStartResult, GyroSink, GyroQuaternion, GyroVelocity } from './driver';
-import { isBluefy } from './env';
+import { detectClientEnvironment, isBluefy } from './env';
+import { startConnectionTrace, type ConnectionTrace } from './connection-log';
 export {
   clientEnvironmentLabel,
   detectBluetoothEnv,
@@ -413,6 +414,10 @@ export function pickerOptions(acceptAllDevices: boolean, nameOnly = false): Requ
   };
 }
 
+// The unified timer picker and additional cube slots hand off the selected
+// device to connectDevice separately. Keep that hand-off in the same trace.
+const selections = new WeakMap<BluetoothDevice, ConnectionTrace>();
+
 /**
  * Open one Web Bluetooth chooser while preserving the adapter-wake and Bluefy
  * compatibility path used by smart cubes. `optionsForEnvironment` lets a
@@ -421,13 +426,39 @@ export function pickerOptions(acceptAllDevices: boolean, nameOnly = false): Requ
  */
 export async function requestBluetoothDevice(
   optionsForEnvironment: (nameOnly: boolean) => RequestDeviceOptions,
+  attempt?: ConnectionTrace,
 ): Promise<BluetoothDevice | null> {
-  if (installedBleAvailable()) return requestInstalledBleDevice(optionsForEnvironment(false));
-  const bluetooth = typeof navigator === 'undefined' ? undefined : navigator.bluetooth;
-  if (isLocalBleBridgeEnabled() && ((!bluetooth && shouldAutoProbeLocalBleBridge()) || shouldPreferLocalBleBridge()) && await probeLocalBleBridge()) {
-    return requestLocalBleDevice(optionsForEnvironment(false));
+  const trace = attempt ?? startConnectionTrace();
+  trace('picker.start', { ...detectClientEnvironment() });
+  try {
+    const device = await chooseDevice(optionsForEnvironment, trace);
+    if (device) {
+      trace('picker.selected', { name: device.name, deviceId: device.id, driver: pickDriver(device)?.brand });
+      if (!attempt) selections.set(device, trace);
+    } else trace('picker.empty');
+    return device;
+  } catch (error) {
+    trace('picker.failed', {}, error);
+    throw error;
   }
-  if (!bluetooth) {
+}
+
+async function chooseDevice(
+  optionsForEnvironment: (nameOnly: boolean) => RequestDeviceOptions,
+  trace: ConnectionTrace,
+): Promise<BluetoothDevice | null> {
+  const options = optionsForEnvironment(false);
+  if (installedBleAvailable()) {
+    trace('picker.installed');
+    return requestInstalledBleDevice(options);
+  }
+  const bluetooth = typeof navigator === 'undefined' ? undefined : navigator.bluetooth;
+  const hasChooser = typeof bluetooth?.requestDevice === 'function';
+  if ((shouldPreferLocalBleBridge() || (!hasChooser && shouldAutoProbeLocalBleBridge())) && await probeLocalBleBridge()) {
+    trace('picker.local');
+    return requestLocalBleDevice(options);
+  }
+  if (!hasChooser) {
     const err = new Error('NO_WEB_BLUETOOTH') as Error & { kind?: string };
     err.kind = 'no-web-bluetooth';
     throw err;
@@ -437,25 +468,24 @@ export async function requestBluetoothDevice(
   const budget = readyBudget(inBluefy);
   const readiness = await bluetoothReady(budget.maxMs, budget.callMs);
 
-  const startedAt = Date.now();
   try {
+    trace('picker.browser', { readiness });
     return await requestDeviceWaking(
       bluetooth,
-      optionsForEnvironment(inBluefy),
+      inBluefy ? optionsForEnvironment(true) : options,
       readiness,
       inBluefy,
     );
   } catch (err) {
-    const elapsedMs = Date.now() - startedAt;
-    const errName = errorName(err);
-    const chooserUnavailable = (isNoDeviceSelected(err) && elapsedMs < 350)
-      || errName === 'NotSupportedError'
-      || errName === 'SecurityError';
-    if (isLocalBleBridgeEnabled() && chooserUnavailable && await probeLocalBleBridge()) {
-      markNativeBluetoothPickerUnavailable();
-      return requestLocalBleDevice(optionsForEnvironment(false));
+    // A quick cancellation is still a cancellation, not a reason to ask twice.
+    if (isNoDeviceSelected(err)) {
+      trace('picker.no-selection', {}, err);
+      return null;
     }
-    if (isNoDeviceSelected(err)) return null;
+    if (isLocalBleBridgeEnabled() && errorName(err) === 'NotSupportedError' && await probeLocalBleBridge()) {
+      trace('picker.local', {}, err);
+      return requestLocalBleDevice(options);
+    }
     if (readiness !== 'ready') throw new BluetoothConnectError('adapter-asleep', err);
     throw atStage('picker', err);
   }
@@ -644,7 +674,8 @@ function createBluetoothCubeConnection(shared: boolean) {
   let changingConsumer = false;
   let simulated = false;
   let established = false;
-  let pendingConnection: { owner: symbol } | undefined;
+  let pendingConnection: { owner: symbol; trace: ConnectionTrace } | undefined;
+  let opening: { device: BluetoothDevice; cancel: () => void } | undefined;
   let cancelMacPrompt: (() => void) | undefined;
   let cancelRememberedReconnect: (() => void) | undefined;
   const options = () => (activeConsumer && consumers.get(activeConsumer)?.()) || {};
@@ -688,6 +719,7 @@ function createBluetoothCubeConnection(shared: boolean) {
   };
   let gyroSeen = false;
   let activeDevice: BluetoothDevice | null = null;
+  let activeTrace: ConnectionTrace | undefined;
   let activeMac: string | null = null;
   // MAC pending persistence — only written once a real move or a validated
   // state decodes, so a wrong MAC the user typed never poisons storage.
@@ -768,6 +800,8 @@ function createBluetoothCubeConnection(shared: boolean) {
   };
 
   const attemptReconnect = async (attempt: number): Promise<void> => {
+    const trace = activeTrace;
+    trace?.('reconnect.start', { retry: attempt + 1, deviceId: activeDevice?.id, mac: activeMac });
     reconnectInFlight = true;
     const generation = connectionGeneration;
     const device = activeDevice;
@@ -786,10 +820,12 @@ function createBluetoothCubeConnection(shared: boolean) {
     }
     if (!device.gatt) {
       // Browser revoked GATT access entirely; we can't recover.
+      trace?.('reconnect.unavailable');
       options().onConnectionEvent?.({ kind: 'reconnect-failed', attempts: attempt });
       reconnectInFlight = false;
       // Fall through to a hard reset so the user can re-pair.
       activeDevice = null;
+      activeTrace = undefined;
       activeDriver = null;
       established = false;
       cleanup = null;
@@ -840,6 +876,7 @@ function createBluetoothCubeConnection(shared: boolean) {
         if (intentionalDisconnect) return;
         if (!session.isCurrent()) return;
         sessionController.close();
+        trace?.('gatt.dropped', { established: !reconnectInFlight });
         if (reconnectInFlight) return;
         cleanup?.();
         cleanup = null;
@@ -901,8 +938,10 @@ function createBluetoothCubeConnection(shared: boolean) {
       }).catch(() => {});
 
       reconnectInFlight = false;
+      trace?.('reconnect.ready', { retry: attempt + 1 });
       options().onConnectionEvent?.({ kind: 'reconnected' });
-    } catch {
+    } catch (error) {
+      trace?.('reconnect.failed', { retry: attempt + 1, current: isCurrentSession() }, error);
       discardAttempt();
       if (!isCurrentSession()) return;
       if (reconnectSession?.isCurrent()) sessionController.close();
@@ -914,6 +953,7 @@ function createBluetoothCubeConnection(shared: boolean) {
         options().onConnectionEvent?.({ kind: 'reconnect-failed', attempts: next });
         // Hard reset — caller can call connect() again to re-pair.
         activeDevice = null;
+        activeTrace = undefined;
         activeDriver = null;
         established = false;
         cleanup = null;
@@ -935,6 +975,7 @@ function createBluetoothCubeConnection(shared: boolean) {
     if (intentionalDisconnect) return;
     if (reconnectTimer != null) return; // already armed
     const delay = RECONNECT_BACKOFF_MS[attempt] ?? RECONNECT_BACKOFF_MS[RECONNECT_BACKOFF_MS.length - 1];
+    activeTrace?.('reconnect.scheduled', { retry: attempt + 1, delay });
     options().onConnectionEvent?.({
       kind: 'reconnecting',
       attempt: attempt + 1,
@@ -950,6 +991,7 @@ function createBluetoothCubeConnection(shared: boolean) {
   };
 
   const internalDisconnect = (reason: 'manual' | 'gatt-lost') => {
+    activeTrace?.('disconnect', { reason, connected: snapshot.status.connected });
     cancelPendingReconnect();
     cleanup?.();
     cleanup = null;
@@ -968,6 +1010,7 @@ function createBluetoothCubeConnection(shared: boolean) {
       }
     }
     activeDevice = null;
+    activeTrace = undefined;
     activeDriver = null;
     activeMac = null;
     pendingSaveMac = null;
@@ -983,6 +1026,12 @@ function createBluetoothCubeConnection(shared: boolean) {
   };
 
   const disconnect = (cancelReconnect = true) => {
+    if (cancelReconnect) {
+      pendingConnection?.trace('cancel', { consumerChanged: !activeConsumer, opening: !!opening });
+      pendingConnection = undefined;
+    }
+    opening?.cancel();
+    opening = undefined;
     connectionGeneration += 1;
     intentionalDisconnect = true;
     if (cancelReconnect) cancelRememberedReconnect?.();
@@ -1059,6 +1108,7 @@ function createBluetoothCubeConnection(shared: boolean) {
     device: BluetoothDevice,
     advMac: string | null,
     generation: number,
+    trace: ConnectionTrace,
     onPhase?: (
       phase: 'discovery' | 'handshake' | 'connected',
       completedPhaseMs: number,
@@ -1069,35 +1119,61 @@ function createBluetoothCubeConnection(shared: boolean) {
     if (!device.gatt) {
       throw new BluetoothConnectError('gatt', 'Selected device does not expose a GATT server.');
     }
+    // Chrome can still own the peripheral before activeDevice is published.
+    // Cancel and bound this part too, even when a native promise never settles.
     let server: BluetoothRemoteGATTServer;
-    let phaseStartedAt = performance.now();
-    try {
-      server = await device.gatt.connect();
-    } catch (err) {
-      throw atStage('gatt', err);
-    }
-    if (!isCurrentSession()) {
-      try { server.disconnect(); } catch { /* ignore */ }
-      return;
-    }
-    onPhase?.('discovery', Math.max(0, Math.round(performance.now() - phaseStartedAt)));
-
-    // Pick the driver by which GATT service the cube actually exposes (GAN
-    // v2/v3/v4 share no service, so this is unambiguous); fall back to name.
     let driver: CubeDriver | null = null;
     let uuids: Set<string> | null = null;
-    phaseStartedAt = performance.now();
+    let phaseStartedAt = performance.now();
+    const gatt = device.gatt;
+    let interrupt!: (reason: DOMException) => void;
+    const cancelled = new Promise<never>((_, reject) => { interrupt = reject; });
+    const attempt = {
+      device,
+      cancel: () => interrupt(new DOMException('Connection cancelled', 'AbortError')),
+    };
+    opening = attempt;
+    let stage: 'gatt' | 'discover' = 'gatt';
+    const timeout = setTimeout(() => {
+      trace('timeout', { phase: stage });
+      interrupt(new DOMException('Bluetooth connection timed out', 'TimeoutError'));
+    }, 10_000);
     try {
-      const services = await server.getPrimaryServices();
-      const discoveredUuids = new Set(services.map(s => s.uuid.toLowerCase()));
-      uuids = discoveredUuids;
-      driver = DRIVERS.find(d => discoveredUuids.has(d.service.toLowerCase())) ?? null;
-    } catch {
-      // getPrimaryServices unsupported / failed — fall through to name match.
-    }
-    if (!isCurrentSession()) {
-      try { server.disconnect(); } catch { /* ignore */ }
-      return;
+      trace('gatt.start');
+      const connecting = gatt.connect();
+      void connecting.then(late => {
+        if (opening !== attempt && opening?.device !== device && activeDevice !== device && late.connected) {
+          try { late.disconnect(); } catch { /* already disconnected */ }
+        }
+      }, () => {});
+      server = await Promise.race([connecting, cancelled]);
+      if (!isCurrentSession()) return;
+      stage = 'discover';
+      trace('services.start', { connected: server.connected });
+      onPhase?.('discovery', Math.max(0, Math.round(performance.now() - phaseStartedAt)));
+      phaseStartedAt = performance.now();
+      // Prefer advertised services. Some bridges only support lookup by name.
+      try {
+        const services = await Promise.race([server.getPrimaryServices(), cancelled]);
+        const discoveredUuids = new Set(services.map(s => s.uuid.toLowerCase()));
+        uuids = discoveredUuids;
+        driver = DRIVERS.find(d => discoveredUuids.has(d.service.toLowerCase())) ?? null;
+        trace('services.result', { services: [...uuids].join(','), driver: driver?.brand });
+      } catch (error) {
+        if (!isCurrentSession() || errorName(error) === 'TimeoutError' || isTransientGattDisconnect(error)) throw error;
+        trace('services.fallback', {}, error);
+      }
+      if (!isCurrentSession()) return;
+    } catch (error) {
+      if (!isCurrentSession()) return;
+      try { gatt.disconnect(); } catch { /* already disconnected */ }
+      throw atStage(stage, error);
+    } finally {
+      clearTimeout(timeout);
+      if (opening === attempt) opening = undefined;
+      if (!isCurrentSession() && opening?.device !== device && activeDevice !== device && gatt.connected) {
+        try { gatt.disconnect(); } catch { /* already disconnected */ }
+      }
     }
     if (uuids?.has(GAN_V1_SHARED_SERVICE)
       && uuids.has(GAN_V1_DEVICE_INFORMATION_SERVICE)) {
@@ -1113,6 +1189,7 @@ function createBluetoothCubeConnection(shared: boolean) {
       throw new BluetoothConnectError('discover', `Unrecognised smart cube: ${device.name ?? '(no name)'}`);
     }
 
+    trace('driver', { driver: driver.brand, needsMac: driver.needsMac });
     // MY32 and QiYi verify candidates inside their handshake before prompting.
     const verifiesMacInDriver = driver.brand === 'moyu32' || driver.brand === 'qiyi';
     let mac: string | null = null;
@@ -1123,13 +1200,23 @@ function createBluetoothCubeConnection(shared: boolean) {
         ?? (driver.brand === 'moyu32' ? null : parseMacFromName(device.name))
         ?? (verifiesMacInDriver ? null : driver.defaultMac?.(device))
         ?? null;
-      if (!mac && !verifiesMacInDriver) {
-        try { mac = normalizeMac(await requestMac(device.name ?? '')); }
-        catch { mac = null; }
+      if (!mac && driver.brand.startsWith('gan-') && server.connected && !installedBleAvailable()) {
+        // Chrome on macOS can expose a chooser without watchAdvertisements.
+        // Once GATT is open, macOS has a second, authoritative address source.
+        mac = await lookupLocalCubeMac(device, trace);
       }
+      if (!mac && !verifiesMacInDriver && isCurrentSession()) {
+        trace('mac.prompt', { available: !!options().onNeedMac, automatic: !!cancelRememberedReconnect });
+        try { mac = normalizeMac(await requestMac(device.name ?? '')); }
+        catch (error) { trace('mac.prompt.failed', {}, error); }
+      }
+      const suffix = device.name?.match(/[_-]([0-9a-f]{4,12})$/i)?.[1].toUpperCase();
+      trace('mac.result', { mac, matches: mac && suffix ? mac.replaceAll(':', '').endsWith(suffix) : undefined });
     }
     if (!isCurrentSession()) {
-      try { server.disconnect(); } catch { /* ignore */ }
+      if (opening?.device !== device && activeDevice !== device && server.connected) {
+        try { server.disconnect(); } catch { /* ignore */ }
+      }
       return;
     }
     activeMac = mac;
@@ -1138,6 +1225,7 @@ function createBluetoothCubeConnection(shared: boolean) {
     // detected) can't decode anything — abort cleanly instead of showing a
     // dead "connected" state.
     if (driver.needsMac && !verifiesMacInDriver && !mac) {
+      trace('mac.unavailable');
       try { server.disconnect(); } catch { /* ignore */ }
       return;
     }
@@ -1150,6 +1238,7 @@ function createBluetoothCubeConnection(shared: boolean) {
     const onDisc = (): void => {
       if (!isCurrentSession()) return;
       if (intentionalDisconnect) return;
+      trace('gatt.dropped', { established: readyForReconnect });
       if (activeSession?.isCurrent()) sessionController.close();
       // During the initial handshake, the owning connectDevice() call must
       // handle failure. Scheduling an independent reconnect here would race a
@@ -1170,6 +1259,7 @@ function createBluetoothCubeConnection(shared: boolean) {
     disconnectListener = onDisc;
 
     activeDevice = device;
+    activeTrace = trace;
     activeDriver = driver;
 
     // `activate` (re)subscribes the driver with a given MAC. Factored out so a
@@ -1178,7 +1268,7 @@ function createBluetoothCubeConnection(shared: boolean) {
       try { started?.cleanup(); } catch { /* ignore */ }
       try { device.removeEventListener('gattserverdisconnected', onDisc); } catch { /* ignore */ }
       if (disconnectListener === onDisc) disconnectListener = null;
-      if (server.connected) {
+      if (server.connected && (isCurrentSession() || (opening?.device !== device && activeDevice !== device))) {
         try { server.disconnect(); } catch { /* ignore */ }
       }
     };
@@ -1204,8 +1294,17 @@ function createBluetoothCubeConnection(shared: boolean) {
 
       let started: Awaited<ReturnType<CubeDriver['start']>>;
       let notifiedBattery: number | null = null;
+      const received = new Set<string>();
+      const firstData = (kind: 'state' | 'move' | 'battery', level?: number) => {
+        if (!received.has(kind) && isCurrentSession() && session.isCurrent()) {
+          received.add(kind);
+          trace('data.first', { kind, level });
+        }
+      };
+      trace('handshake.start', { mac: macToUse });
       try {
         started = await driver!.start(server, (move, deviceTs, metadata) => {
+          firstData('move');
           if (isCurrentSession()) session.move(move, deviceTs, metadata);
         }, {
           mac: macToUse,
@@ -1216,10 +1315,14 @@ function createBluetoothCubeConnection(shared: boolean) {
             if (savedMac(device.name ?? device.id) === rejected) clearMac(device.name ?? device.id);
           },
           onVerifiedMac: verified => {
-            if (isCurrentSession() && session.isCurrent()) rememberVerifiedMac(device, verified);
+            if (isCurrentSession() && session.isCurrent()) {
+              trace('mac.verified', { mac: verified });
+              rememberVerifiedMac(device, verified);
+            }
           },
           onBattery: (level) => {
             if (!isCurrentSession() || !session.isCurrent()) return;
+            firstData('battery', level);
             notifiedBattery = level;
             setStatus(s => ({ ...s, battery: level }));
           },
@@ -1227,6 +1330,7 @@ function createBluetoothCubeConnection(shared: boolean) {
             if (isCurrentSession() && session.isCurrent()) handleKeyError();
           },
           onState: (nextFacelets) => {
+            firstData('state');
             if (isCurrentSession()) adoptCubeState(session, nextFacelets);
           },
           // A shared connection can gain a gyro consumer after the handshake.
@@ -1243,8 +1347,10 @@ function createBluetoothCubeConnection(shared: boolean) {
       }
       if (!isCurrentSession() || !session.isCurrent()) {
         discardAttachedAttempt(started);
+        if (isCurrentSession()) throw new Error('GATT Server is disconnected during handshake');
         return;
       }
+      trace('handshake.ready', { receivedData: received.size > 0 });
       readyForReconnect = true;
       established = true;
       cleanup = started.cleanup;
@@ -1263,6 +1369,7 @@ function createBluetoothCubeConnection(shared: boolean) {
       // Read battery in the background; failures fall back to null silently.
       void started.battery().then(b => {
         if (isCurrentSession() && session.isCurrent() && activeDevice === device) {
+          if (b !== null) firstData('battery', b);
           setStatus(s => ({ ...s, battery: notifiedBattery ?? b }));
         }
       }).catch(() => {});
@@ -1274,6 +1381,7 @@ function createBluetoothCubeConnection(shared: boolean) {
     let keyErrorBusy = false;
     function handleKeyError(): void {
       if (!driver!.needsMac || keyErrorBusy) return;
+      trace('mac.rejected');
       keyErrorBusy = true;
       void (async () => {
         if (!isCurrentSession()) return;
@@ -1306,10 +1414,13 @@ function createBluetoothCubeConnection(shared: boolean) {
       if (!isCurrentSession()) return;
       throw atStage('handshake', err);
     }
-    onPhase?.('connected', Math.max(0, Math.round(performance.now() - phaseStartedAt)));
+    if (isCurrentSession() && snapshot.status.connected) {
+      onPhase?.('connected', Math.max(0, Math.round(performance.now() - phaseStartedAt)));
+    }
   };
 
-  const connectDevice = async (device: BluetoothDevice, onDeviceConnected?: (id: string) => void): Promise<void> => {
+  const connectDevice = async (device: BluetoothDevice, trace: ConnectionTrace, onDeviceConnected?: (id: string) => void): Promise<void> => {
+    trace('device', { name: device.name, deviceId: device.id, alreadyOpen: device.gatt?.connected, watch: typeof device.watchAdvertisements === 'function' });
     const recordSelection = () => {
       if (!onDeviceConnected || installedBleAvailable()) return;
       lastBrowserCube = device;
@@ -1334,6 +1445,7 @@ function createBluetoothCubeConnection(shared: boolean) {
 
     // Read BLE advertisements before opening GATT when there is no reusable
     // address. For QiYi, a guessed name prefix must not skip this lookup.
+    trace('mac.sync');
     await syncAccountMacs();
     if (generation !== connectionGeneration) return;
     const legacyMac = savedMac(device.id);
@@ -1365,10 +1477,14 @@ function createBluetoothCubeConnection(shared: boolean) {
           handshakeMs: null,
         }
       : null);
-    const advMac = nativeMac ?? (shouldWatchMac
+    trace('mac.lookup', { driver: nameDriver?.brand, nativeMac, reusableMac, watch: shouldWatchMac });
+    let advertisements = 0;
+    let advMac = nativeMac ?? (shouldWatchMac
       ? await watchAdvertisementsMac(device, {
           timeoutMs: isQiyi ? 2_500 : undefined,
+          onFailure: (reason, error) => trace('mac.watch.' + reason, {}, error),
           onAdvertisement: (observation) => {
+            advertisements = observation.eventNumber;
             if (connectionGeneration === generation) {
               setAdvertisementDiagnostic((current) => current
                 ? {
@@ -1381,6 +1497,11 @@ function createBluetoothCubeConnection(shared: boolean) {
           },
         }).catch((err: unknown) => { throw atStage('advertisement', err); })
       : null);
+    if (connectionGeneration !== generation) return;
+    if (shouldWatchMac) trace('mac.advertisement', { count: advertisements, mac: advMac });
+    if (shouldWatchMac && !advMac && nameDriver?.needsMac && !installedBleAvailable() && !device.gatt?.connected) {
+      advMac = await lookupLocalCubeMac(device, trace);
+    }
     if (connectionGeneration !== generation) return;
     const advertisementMs = Math.max(0, Math.round(performance.now() - connectionStartedAt));
     setAdvertisementDiagnostic((current) => current
@@ -1404,7 +1525,7 @@ function createBluetoothCubeConnection(shared: boolean) {
       });
     };
     try {
-      await attachToDevice(device, advMac, generation, reportPhase);
+      await attachToDevice(device, advMac, generation, trace, reportPhase);
     } catch (error) {
       if (connectionGeneration !== generation || !isTransientGattDisconnect(error)) {
         throw error;
@@ -1414,14 +1535,15 @@ function createBluetoothCubeConnection(shared: boolean) {
       // transient once on the same authorised device; never reopen the picker
       // or repeat advertisement/MAC recovery, and never loop indefinitely.
       cancelPendingReconnect();
-      await attachToDevice(device, advMac, generation, reportPhase);
+      trace('retry', {}, error);
+      await attachToDevice(device, advMac, generation, trace, reportPhase);
     }
     if (connectionGeneration === generation && snapshot.status.connected && activeDevice === device) {
       recordSelection();
     }
   };
 
-  const connect = async (pick?: ConnectPickOptions): Promise<void> => {
+  const connect = async (trace: ConnectionTrace, pick?: ConnectPickOptions): Promise<void> => {
     const owner = activeConsumer;
     // Dev escape hatch: `__cuberootFakeCube.arm()` in the console stands up a
     // fake GAN v4 peripheral so the whole smart-cube experience can be driven
@@ -1436,7 +1558,8 @@ function createBluetoothCubeConnection(shared: boolean) {
       connectionGeneration = generation;
       intentionalDisconnect = false;
       cancelPendingReconnect();
-      await attachToDevice(fake.device, fake.mac, generation);
+      trace('simulated');
+      await attachToDevice(fake.device, fake.mac, generation, trace);
       return;
     }
 
@@ -1520,13 +1643,17 @@ function createBluetoothCubeConnection(shared: boolean) {
       cancelPendingReconnect();
     }
     const device = await requestBluetoothDevice((nameOnly) =>
-      pickerOptions(pick?.acceptAllDevices === true, nameOnly));
-    if (connectionGeneration !== pickerGeneration || (shared && activeConsumer !== owner)) return;
+      pickerOptions(pick?.acceptAllDevices === true, nameOnly), trace);
+    if (connectionGeneration !== pickerGeneration || (shared && activeConsumer !== owner)) {
+      trace('picker.expired', { consumerChanged: activeConsumer !== owner, generationChanged: connectionGeneration !== pickerGeneration });
+      return;
+    }
     if (!device) return;
-    await connectDevice(device, pick?.onDeviceConnected);
+    await connectDevice(device, trace, pick?.onDeviceConnected);
   };
 
-  const preconnectGrantedDevice = async (deviceId?: string): Promise<boolean> => {
+  const preconnectGrantedDevice = async (trace: ConnectionTrace, deviceId?: string): Promise<boolean> => {
+    trace('remembered.start', { deviceId });
     if (shared && snapshot.status.connected) return true;
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false;
     if (mayUseMiniProgramBridge() || installedBleAvailable() || shouldPreferLocalBleBridge()) return false;
@@ -1538,20 +1665,17 @@ function createBluetoothCubeConnection(shared: boolean) {
       if (generation !== connectionGeneration || (shared && activeConsumer !== owner)) return false;
       device = deviceId ? devices.find(candidate => candidate.id === deviceId) ?? null : grantedCubeForPreconnect(devices);
       if (!device) return false;
-      await connectDevice(device);
+      await connectDevice(device, trace);
       return snapshot.status.connected;
     };
     if (!deviceId) return attempt();
 
     // Release the chooser immediately on a skip, even if the browser is
     // still retrieving its grants or trying to open the GATT connection.
-    const pending = pendingConnection;
     let cancel: () => void = () => {};
     const cancelled = new Promise<false>(resolve => {
       cancel = () => {
         cancelRememberedReconnect = undefined;
-        if (pendingConnection === pending) pendingConnection = undefined;
-        try { device?.gatt?.disconnect(); } catch { /* already disconnected */ }
         resolve(false);
       };
     });
@@ -1559,9 +1683,15 @@ function createBluetoothCubeConnection(shared: boolean) {
     // Leave time for the click to open a chooser when an offline cube never
     // answers. Once GATT is up, give protocol/MAC negotiation the full budget.
     const discoveryTimer = setTimeout(() => {
-      if (!device?.gatt?.connected) disconnect();
+      if (!device?.gatt?.connected) {
+        trace('remembered.timeout', { connected: false });
+        disconnect();
+      }
     }, 2000);
-    const timer = setTimeout(() => disconnect(), 10_000);
+    const timer = setTimeout(() => {
+      trace('remembered.timeout', { connected: device?.gatt?.connected });
+      disconnect();
+    }, 10_000);
     try {
       return await Promise.race([attempt(), cancelled]);
     } finally {
@@ -1624,7 +1754,14 @@ function createBluetoothCubeConnection(shared: boolean) {
   function bind(owner: symbol, getOptions: () => UseBluetoothCubeOpts) {
     consumers.set(owner, getOptions);
     changeConsumer(owner);
+    const onPageHide = (event: PageTransitionEvent) => {
+      if (activeConsumer === owner) {
+        (pendingConnection?.trace ?? activeTrace)?.('page.hide', { persisted: event.persisted, connected: snapshot.status.connected });
+      }
+    };
+    window.addEventListener('pagehide', onPageHide);
     return () => {
+      window.removeEventListener('pagehide', onPageHide);
       consumers.delete(owner);
       if (activeConsumer !== owner) return;
       changeConsumer([...consumers.keys()].at(-1));
@@ -1632,25 +1769,38 @@ function createBluetoothCubeConnection(shared: boolean) {
     };
   }
 
-  async function connectFor<T>(owner: symbol, start: () => Promise<T>, inactive: T): Promise<T> {
-    if (activeConsumer !== owner) return inactive;
-    if (!shared) return start();
-    if (pendingConnection) return inactive;
+  async function connectFor<T>(
+    owner: symbol, start: (trace: ConnectionTrace) => Promise<T>, inactive: T, selected?: BluetoothDevice,
+  ): Promise<T> {
+    const trace = (selected && selections.get(selected)) ?? startConnectionTrace();
+    if (selected) selections.delete(selected);
+    if (activeConsumer !== owner || (shared && pendingConnection)) {
+      trace('ignored', { inactive: activeConsumer !== owner, busy: !!pendingConnection });
+      return inactive;
+    }
     // Register ownership before calling into the browser to retain the user gesture.
-    const pending = { owner };
+    const pending = { owner, trace };
     pendingConnection = pending;
-    try { return await start(); }
-    finally { if (pendingConnection === pending) pendingConnection = undefined; }
+    try {
+      const result = await start(trace);
+      trace('settled', { current: pendingConnection === pending, connected: snapshot.status.connected });
+      return result;
+    } catch (error) {
+      trace('failed', { current: pendingConnection === pending }, error);
+      throw error;
+    } finally {
+      if (pendingConnection === pending) pendingConnection = undefined;
+    }
   }
 
   function commands(owner: symbol) {
     const canControl = () => activeConsumer === owner;
     return {
-      connect: (pick?: ConnectPickOptions) => connectFor(owner, () => connect(pick), undefined),
+      connect: (pick?: ConnectPickOptions) => connectFor(owner, trace => connect(trace, pick), undefined),
       connectDevice: (device: BluetoothDevice, onDeviceConnected?: (id: string) => void) =>
-        connectFor(owner, () => connectDevice(device, onDeviceConnected), undefined),
+        connectFor(owner, trace => connectDevice(device, trace, onDeviceConnected), undefined, device),
       preconnectGrantedDevice: (deviceId?: string) =>
-        connectFor(owner, () => preconnectGrantedDevice(deviceId), false),
+        connectFor(owner, trace => preconnectGrantedDevice(trace, deviceId), false),
       disconnect: () => { if (canControl()) disconnect(); },
       resetState: () => { if (canControl()) resetState(); },
       resetDeviceState: async () => { if (canControl()) await resetDeviceState(); },

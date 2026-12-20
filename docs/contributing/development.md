@@ -91,6 +91,41 @@ pnpm --filter @cuberoot/client lint
 - CI `.github/workflows/test.yml`(PR + push main:typecheck + test)。
 - 前端业务筛选先以影子模式对照完整测试；Turbo 依赖构建缓存、筛选证据与网页发布门槛以 [CI 实现说明](../../core/scripts/ci/README.md) 为准。未完成真实 CI 对照前，不把候选清单直接用于跳过测试。
 
+### 智能魔方连接与日志
+
+维护者要求（2026-12-19），智能魔方网页联调使用 Google Chrome。真机配对用 Chrome 原生设备选择器。浏览器不支持直接选择时才显示本机蓝牙桥选择器，显式指定 `?ble=local` 可单独验证桥接。选择器只出现一次，用户取消后结束本次尝试。自动读取 MAC 优先使用已验证的记录或设备广播，localhost 的本机服务可在浏览器无法读到地址时辅助读取同名设备的广播，连接仍由 Chrome 建立。macOS 上的 GAN 魔方在连接后可能停止广播。若还没有地址，[本机蓝牙服务](../../core/scripts/local-ble-bridge.mts) 的 `connectedCubeMac` 从系统当前已连接的设备中查找同名魔方，只接受唯一且与后缀相符的完整地址。短后缀仅供比对，不能据此补全 MAC。
+
+- 连接日志及排查回复完整保留目标设备名、浏览器设备 ID、本机桥接设备 ID 和 MAC，不截断、不打码。未取得的字段如实标明。日志限于本次连接排查，示例和回归测试用模拟设备。无需把实际标识写进仓库。
+- 从智能魔方面板选择「复制连接日志」。当前标签页在 `sessionStorage` 的 `cuberoot.bluetooth.connectionLog` 中保留最近 120 条事件，刷新后可查。开发环境还可在 Chrome 控制台筛选 `[smart-cube]`，或在仓库根目录运行 `rg -F '[smart-cube]' core/packages/client/.next/dev/logs/next-development.log` 查看本次开发服务收到的记录。
+- 用同一个 `attempt` 与相对毫秒数 `ms` 顺序核对设备选择、MAC 来源与结果、GATT、服务列表、驱动、握手、首条有效数据、取消、超时、重试和结束状态。排查遗漏阶段时在 [连接模块](../../core/packages/client/lib/bluetooth/index.ts) 和 [日志模块](../../core/packages/client/lib/bluetooth/connection-log.ts) 补齐事件与错误详情，避免逐帧记录。
+- Chrome 的「已配对」表示设备已授权。真机验收还需计时器显示已连接并收到真实魔方状态或转动，再核对断开与重连。模拟测试、浏览器配对和真实魔方验证分别记录。
+
+### 模拟器后台验收
+
+维护者要求（2026-12-18），在 Mac 上检查 iOS / iPadOS 模拟器时保留用户当前的鼠标、键盘和前台窗口。Device Hub 可以继续显示画面。测试会改变目标模拟器内的界面，先确认目标没有被他人操作。真机另按[根 AGENTS 的设备测试入口](../../AGENTS.md#设备测试入口)使用 iPhone Use。
+
+1. 从 CubeRoot Dev 的设备清单核对机型、系统、模拟器标记和 UDID。在 `core/` 可用 `node scripts/mobile-ios-live.mjs --list-preview-targets` 读取清单。复用已启动的目标，以下命令均指定该 UDID。
+2. 优先用 XCTest 的元素查询、`tap()` 和 `swipeUp()`。已有 WebDriverAgent（WDA）时，确认 runner 对应目标模拟器，控制端口限本机，关闭不需要的画面流并检查监听地址。没有可复用的 runner 时，可用匹配当前 Xcode 和模拟器 SDK 的测试产物启动。不要写死其他电脑的路径、端口或设备号。
+
+   ```sh
+   xcodebuild test-without-building -xctestrun "$WDA_XCTESTRUN" \
+     -destination "platform=iOS Simulator,id=$UDID" \
+     -only-testing:WebDriverAgentRunner/UITestingUITests/testRunner
+   ```
+
+3. 在 WDA 的 `POST /session` 指定目标 App 的 `bundleId`，复用运行中的 App 时设 `forceAppLaunch` 和 `shouldTerminateApp` 为 `false`。用 `GET /session/<sid>/source` 和 `GET /session/<sid>/window/size` 核对应用和尺寸。若读到 SpringBoard 或折叠设备的另一块屏幕，先核对模拟器前台 App，再通过 `POST /session/<sid>/appium/settings` 设置 `{"settings":{"defaultActiveApplication":"me.cuberoot.app"}}`。其他 App 换成其实际标识。
+4. 下表路径均相对 `/session/<sid>`。每次切页后重新查元素，同名时按容器、可见性和位置确认。键盘输入只发给模拟器内已聚焦的目标输入框。
+
+   | 操作 | WDA 请求 | 请求体示例 |
+   | --- | --- | --- |
+   | 查找按钮 | `POST /element` | `{"using":"accessibility id","value":"纪录和领奖台"}` |
+   | 点击返回的元素 | `POST /element/<id>/click` | `{}` |
+   | 查找网页容器 | `POST /element` | `{"using":"class name","value":"XCUIElementTypeWebView"}` |
+   | 在可见容器上滑 | `POST /wda/element/<id>/swipe` | `{"direction":"up","velocity":780}` |
+
+5. 用 `xcrun simctl io "$UDID" enumerate` 核对屏幕，再用 `xcrun simctl io "$UDID" screenshot --display="$DISPLAY_ID" "$PNG_PATH"` 截取对应画面。用前后截图、选中值、滚动位置或内容变化确认结果。iPhone Duo 的展开屏实测中，绝对坐标拖动曾返回成功但页面未动，按 WebView 元素滑动有效。不要仅凭接口成功判定通过，也不要以滑动正文代替从特定控件起手的测试。
+6. 只结束自己创建的测试会话和 runner。禁止用 `CGEvent.post`、`CGWarpMouseCursorPosition`、系统级键盘模拟或激活窗口补点。若目标姿态或手势无法在后台完成，保留现场并说明未验证项，待用户明确同意再使用宿主桌面。
+
 ## Skill 路由
 
 Skill 路径按 catalog 的 root alias 展开,禁猜路径。

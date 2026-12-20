@@ -4,6 +4,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { startConnectionTrace } from '@/lib/bluetooth/connection-log';
 import BluetoothModal from '@/components/BluetoothModal';
 import { BluetoothConnectError, type BluetoothCubeHandle } from '@/app/[lang]/timer/_lib/bluetooth';
 
@@ -331,6 +332,30 @@ describe('BluetoothModal direct connection attempt', () => {
     expect(mobileActionRule).toContain('min-width: max-content;');
     expect(mobileActionRule).toContain('padding: 7px 8px;');
     expect(mobileActionRule).toContain('white-space: nowrap;');
+  });
+
+  it('copies full identifiers and the error from the current attempt', async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const trace = startConnectionTrace();
+      trace('device', { name: 'GAN16ui_1234', deviceId: 'the-full-browser-device-id' });
+      trace('mac.result', { mac: 'AA:BB:CC:DD:12:34' });
+      await act(async () => root.render(createElement(BluetoothModal, {
+        isZh: false, cube: disconnectedCube, onClose: vi.fn(), onConnect: vi.fn(async () => {}),
+      })));
+      trace('failed', {}, new BluetoothConnectError('discover', new DOMException('Timeout', 'TimeoutError')));
+      const copy = Array.from(modal().querySelectorAll('button')).find(button => button.textContent === 'Copy connection log')!;
+      await act(async () => copy.click());
+      const entries = writeText.mock.calls[0][0].split('\n').slice(-3).map(line => JSON.parse(line));
+      expect(entries[0]).toMatchObject({ name: 'GAN16ui_1234', deviceId: 'the-full-browser-device-id' });
+      expect(entries[1]).toMatchObject({ mac: 'AA:BB:CC:DD:12:34', attempt: entries[0].attempt });
+      expect(entries[2]).toMatchObject({ stage: 'discover', error: expect.stringContaining('TimeoutError'), attempt: entries[0].attempt });
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 
   it('keeps an idle status dialog compact and offers reconnection without a model list', async () => {
