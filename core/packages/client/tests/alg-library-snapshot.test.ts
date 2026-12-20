@@ -13,8 +13,21 @@ describe('public algorithm snapshots', () => {
     const response = await GET(new Request('http://localhost/api/alg/snapshot/3x3/1lll'), { params: Promise.resolve({ puzzle: '3x3', set: '1lll' }) });
     expect(response.headers.has('Content-Encoding')).toBe(false);
     expect(await response.json()).toEqual(data);
-    expect(generateStaticParams()).toContainEqual({ puzzle: '3x3', set: '1lll' });
+    expect(await generateStaticParams()).toContainEqual({ puzzle: '3x3', set: '1lll' });
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it('defers missing FTO snapshots and the combined index during deployment', async () => {
+    const { generateStaticParams: groups } = await import('@/app/api/alg/search-index/[group]/route');
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      vi.stubGlobal('fetch', async () => Response.json({ sets: [{ slug: 'tcp' }] }));
+      const params = await generateStaticParams();
+      expect(params).toContainEqual({ puzzle: 'fto', set: 'tcp' });
+      expect(params).not.toContainEqual({ puzzle: 'fto', set: 'l2c' });
+      expect(await groups()).toEqual([{ group: 'cfop' }]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
   it.each(['pll', 'oll'])('loads %s from the snapshot when the live API fails', async set => {
     const data = { puzzle: '3x3', set, cases: [], source: 'snapshot', scrapedAt: '' };
