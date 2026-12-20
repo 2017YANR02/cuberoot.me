@@ -1,0 +1,49 @@
+import { expect, it } from 'vitest';
+import { buildVideoTimeline } from '@/lib/video-tools/video-timeline';
+import { parseSplits, serializeSplits } from '@/app/[lang]/frame-count/splits-file';
+
+const edit = (media_time: number, segment_duration: number) =>
+  ({ media_time, segment_duration, media_rate_integer: 1, media_rate_fraction: 0 });
+const sample = (cts: number) => ({ cts, duration: 10 });
+
+it('keeps a pre-roll reference decodable while excluding both ends and indexing by CTS', () => {
+  const t = buildVideoTimeline([0, 30, 10, 20, 40].map(sample), 100, 1000, [edit(10, 300)])!;
+  expect([...t.frameToDecode]).toEqual([2, 3, 1]);
+  expect([...t.decodeToFrame]).toEqual([-1, 2, 0, 1, -1]);
+  expect(t.movieTime(-0.1)).toBeNull();
+  expect(t.movieTime(0.3)).toBeNull();
+  expect(t.frameAt(0.199)).toBe(1);
+  expect(t.frameAt(0.2)).toBe(2);
+  expect(t.fps).toBeCloseTo(10);
+});
+
+it('skips internal cuts, respects leading empty edits and round-trips decoder time', () => {
+  const t = buildVideoTimeline([0, 10, 20, 30, 40, 50].map(sample), 100, 1000,
+    [edit(-1, 300), edit(0, 200), edit(40, 200)])!;
+  expect([...t.frameToDecode]).toEqual([0, 1, 4, 5]);
+  expect(t.timeAt(0)).toBe(0.3);
+  expect(t.timeAt(2)).toBe(0.5);
+  expect(t.decoderTime(0.5)).toBeCloseTo(0.7);
+  expect(t.movieTime(0.7)).toBe(0.5);
+  expect(t.movieTime(0.6)).toBeNull();
+  expect(t.duration).toBe(0.7);
+  expect(t.fps).toBeCloseTo(10);
+});
+
+it('preserves the sub-frame offset and migrates old marks exactly once', () => {
+  const samples = Array.from({length: 334}, (_, i) => sample(i < 8 ? i * 20 : 150 + (i - 8) * 10));
+  const t = buildVideoTimeline(samples, 600, 600, [edit(147, 3263)])!;
+  expect(t.count).toBe(326);
+  expect(t.pts[0]).toBe(0.005);
+  expect(t.legacyFrame(7, 58.77)).toBeNull();
+  expect(t.legacyFrame(245, 58.77)).toBe(237);
+  expect(t.frameAt(t.pts[237] - 3.239)).toBe(42);
+  const saves = [{ name: 'Solve 1', time: '3.23', marks: [{frame: 237}] }];
+  expect(parseSplits(serializeSplits(saves, t.fps, 'timestamp', true))).toMatchObject({visibleFrames: true, solves: saves});
+});
+
+it('does not discard frames just because a video is VFR, and declines unsupported edit rates', () => {
+  const frames = [0, 12, 35, 92].map(sample);
+  expect(buildVideoTimeline(frames, 100, 100)?.count).toBe(4);
+  expect(buildVideoTimeline(frames, 100, 100, [{...edit(0, 50), media_rate_integer: 2}])).toBeNull();
+});

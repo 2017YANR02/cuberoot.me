@@ -16,11 +16,12 @@ interface Props {
   currentTime: string;
   playButton: ReactNode;
   filmstrip?: ReactNode;
+  renderSeekPreview?: (position: number) => ReactNode;
   children?: ReactNode;
   onSeek: (position: number) => void;
 }
 
-export function VideoSeekBar({ position, total, buffered, step, time, currentTime, playButton, filmstrip, onSeek, children }: Props) {
+export function VideoSeekBar({ position, total, buffered, step, time, currentTime, playButton, filmstrip, renderSeekPreview, onSeek, children }: Props) {
   const t = useT();
   const range = useRef<HTMLInputElement>(null);
   const toolbarClip = useRef<HTMLDivElement>(null);
@@ -44,12 +45,18 @@ export function VideoSeekBar({ position, total, buffered, step, time, currentTim
   const [visited, setVisited] = useState(false);
   const value = Math.max(0, Math.min(total, position));
 
+  const [hoverPosition, setHoverPosition] = useState<number | null>(null);
+  function positionAt(fraction: number) {
+    return fraction === 1 ? total : Math.min(total, Math.round(fraction * total / step) * step);
+  }
+
   function updateHover(event: PointerEvent<HTMLDivElement>) {
     if (event.pointerType !== 'mouse' || !total) return;
     const rail = event.currentTarget;
     const { left, width } = rail.getBoundingClientRect();
     if (width > 0) {
       const fraction = Math.max(0, Math.min(1, (event.clientX - left) / width));
+      if (renderSeekPreview) setHoverPosition(positionAt(fraction));
       rail.style.setProperty('--hover-position', `${fraction * 100}%`);
     }
   }
@@ -60,7 +67,7 @@ export function VideoSeekBar({ position, total, buffered, step, time, currentTim
     const bounds = range.current!.getBoundingClientRect();
     if (bounds.width > 0) {
       const fraction = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
-      const next = fraction === 1 ? total : Math.min(total, Math.round(fraction * total / step) * step);
+      const next = positionAt(fraction);
       if (next !== active.last) {
         active.last = next;
         onSeek(next);
@@ -118,7 +125,8 @@ export function VideoSeekBar({ position, total, buffered, step, time, currentTim
           aria-label={t('收起缩略图', 'Collapse thumbnails')} onClick={close}><X aria-hidden /></button>
       </div>}
       <div className="lesson-video-progress"
-        onPointerEnter={updateHover} onPointerMove={updateHover}>
+        onPointerEnter={updateHover} onPointerMove={updateHover} onPointerLeave={() => setHoverPosition(null)}>
+        {reveal === 0 && hoverPosition !== null && renderSeekPreview?.(hoverPosition)}
         <span className="video-progress-preview" aria-hidden />
         {reveal > 0 && <span className="video-scrubber-time lesson-video-time" aria-hidden
           style={{ '--time-width': `${currentTime.length}ch` } as CSSProperties}>{currentTime}</span>}

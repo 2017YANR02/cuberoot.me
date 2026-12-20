@@ -1,0 +1,147 @@
+import type { Sample, Track } from 'mp4box';
+
+type Timing = Pick<Sample, 'cts' | 'duration'>;
+type Edit = NonNullable<Track['edits']>[number];
+
+function floorIndex(times: Float64Array, seconds: number) {
+  let lo = 0, hi = times.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (times[mid] <= seconds + 1e-9) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo - 1;
+}
+
+/** Keep decode order intact. Only presentation timestamps inside the half-open
+ * edit intervals get a frame number. Empty edits advance the movie clock. */
+export function buildVideoTimeline(samples: readonly Timing[], scale: number, movieScale: number, edits: readonly Edit[] = []) {
+  if (!samples.length || !(scale > 0 && movieScale > 0)) return null;
+  const sampleCount = samples.length;
+  const order = Int32Array.from({ length: sampleCount }, (_, i) => i).sort((a, b) => samples[a].cts - samples[b].cts);
+  const last = samples[order[order.length - 1]];
+  const rawEnd = last.cts + last.duration;
+  if (!(rawEnd > 0)) return null;
+  const spans: { start: number; end: number; movie: number }[] = [];
+  let movieTicks = 0;
+  for (const edit of edits) {
+    const { media_time: start, segment_duration: length } = edit;
+    if (length <= 0) return null;
+    if (start !== -1) {
+      // Reverse, repeated, dwell and non-unit-rate edits need a different decoder.
+      if (start < 0 || edit.media_rate_integer !== 1 || edit.media_rate_fraction !== 0 ||
+          (spans.length && start < spans[spans.length - 1].end)) return null;
+      spans.push({ start, end: start + length * scale / movieScale, movie: movieTicks / movieScale });
+    }
+    movieTicks += length;
+  }
+  if (!edits.length) spans.push({ start: 0, end: rawEnd, movie: 0 });
+  if (!spans.length) return null;
+  const decodeToFrame = new Int32Array(samples.length).fill(-1);
+  const visible: number[] = [];
+  const times: number[] = [];
+  const ends: number[] = [];
+  const decoderTimes: number[] = [];
+  // Mediabunny applies the first media edit's offset to every decoded sample.
+  const offset = spans[0].start - Math.round(spans[0].movie * scale);
+  let cursor = 0;
+  let mediaDuration = 0;
+  for (const span of spans) {
+    const before = visible.length;
+    for (; cursor < order.length; cursor++) {
+      const index = order[cursor];
+      const { cts, duration } = samples[index];
+      if (cts >= span.end) break;
+      if (cts < span.start) continue;
+      decodeToFrame[index] = visible.length;
+      visible.push(index);
+      times.push(span.movie + (cts - span.start) / scale);
+      ends.push(span.movie + (Math.min(span.end, cts + duration) - span.start) / scale);
+      decoderTimes.push((cts - offset) / scale);
+    }
+    if (visible.length > before) mediaDuration += ends[ends.length - 1] - times[before];
+  }
+  if (!visible.length || !(mediaDuration > 0)) return null;
+  const pts = Float64Array.from(times);
+  const source = Float64Array.from(decoderTimes);
+  const count = pts.length;
+  const legacyRate = sampleCount * scale / rawEnd;
+  const duration = edits.length ? movieTicks / movieScale : rawEnd / scale;
+  const frameAt = (time: number) => Math.max(0, floorIndex(pts, time));
+  return {
+    count, duration, fps: count / mediaDuration, pts, decodeToFrame,
+    frameToDecode: Int32Array.from(visible),
+    frameAt,
+    timeAt: (frame: number) => frame >= count ? duration : pts[Math.max(0, frame)],
+    midpoint: (frame: number) => {
+      const i = Math.min(count - 1, Math.max(0, frame));
+      return (pts[i] + Math.min(ends[i], pts[i + 1] ?? duration)) / 2;
+    },
+    // Preserve old sidecars' physical picture, even with reordered B frames.
+    legacyFrame(frame: number, fps: number) {
+      const oldIndex = Math.min(order.length - 1, Math.round(frame * legacyRate / fps));
+      const mapped = decodeToFrame[order[oldIndex]];
+      return mapped >= 0 ? mapped : null;
+    },
+    decoderTime: (time: number) => source[frameAt(time)],
+    movieTime(time: number) {
+      // WebCodecs timestamps may be truncated to integer microseconds.
+      const i = floorIndex(source, time + 0.000001);
+      return i >= 0 && Math.abs(source[i] - time) <= 0.0000011 ? pts[i] : null;
+    },
+  };
+}
+
+export type VideoTimeline = NonNullable<ReturnType<typeof buildVideoTimeline>>;
+const cache = new WeakMap<File, Promise<VideoTimeline | null>>();
+
+// mp4box 对 QuickTime/.MOV 里的私有 / 元数据 atom 会用 console.error 抛 "Invalid box type"。
+// 这对抽帧无害 (视频轨样本照常解析,真失败时我们用 parseFailed 兜底切 <video>),
+// 但 console.error 会在 Next dev 弹红色 Console Error 浮层吓人。把这一条降级到 debug,
+// 其余 mp4box 错误原样透传。模块级只打一次补丁。
+function configureParser(Log: typeof import('mp4box').Log) {
+  const orig = Log.error.bind(Log);
+  const patched = Log as typeof Log & { __fcPatched?: boolean };
+  if (!patched.__fcPatched) {
+    patched.__fcPatched = true;
+    Log.error = (module, msg, isofile) => {
+      if (typeof msg === 'string' && msg.includes('Invalid box type')) {
+        Log.debug(module, msg);
+        return;
+      }
+      orig(module, msg, isofile);
+    };
+  }
+}
+
+/** Read sample tables only. appendBuffer returns the next byte needed, skipping mdat. */
+async function readTables(file: File, trackNumber: number): Promise<VideoTimeline | null> {
+  if (!/\.(mov|mp4|m4v)$/i.test(file.name) && !/^video\/(mp4|quicktime)$/.test(file.type)) return null;
+  const { createFile, Log } = await import('mp4box');
+  configureParser(Log);
+  const parser = createFile();
+  let ready = false;
+  let result: VideoTimeline | null = null;
+  parser.onReady = info => {
+    ready = true;
+    const track = info.videoTracks[trackNumber - 1];
+    if (!track || info.isFragmented) return;
+    result = buildVideoTimeline(parser.getTrackSamplesInfo(track.id), track.timescale, info.timescale, track.edits);
+  };
+  let pos = 0;
+  while (!ready && pos < file.size) {
+    const chunk = Object.assign(await file.slice(pos, pos + 256 * 1024).arrayBuffer(), { fileStart: pos });
+    const next = parser.appendBuffer(chunk);
+    if (!(next > pos)) break;
+    pos = next;
+  }
+  return result;
+}
+
+export function readVideoTimeline(file: File, trackNumber = 1): Promise<VideoTimeline | null> {
+  const cached = trackNumber === 1 && cache.get(file);
+  if (cached) return cached;
+  const pending = readTables(file, trackNumber).catch(() => null);
+  if (trackNumber === 1) cache.set(file, pending);
+  return pending;
+}
