@@ -65,14 +65,14 @@ function phiParts(id: number): Phi {
 }
 
 /** pre-AUF 转 a 步:顶层位 p 上的东西挪到位 (p+a)&3(与 model.transformedPack 同向)。 */
-function rotPhi(id: number, a: number): number {
+export function rotPhi(id: number, a: number): number {
   const { cpos, cori, epos, eo } = phiParts(id);
   let eo2 = eo & 16; // 位 4(FR 槽位)不动
   for (let p = 0; p < 4; p++) if ((eo >> ((p - a + 4) & 3)) & 1) eo2 |= 1 << p;
   return phiId(cpos < 4 ? (cpos + a) & 3 : 4, cori, epos < 4 ? (epos + a) & 3 : 4, eo2);
 }
 
-function canonPhi(id: number): number {
+export function canonPhi(id: number): number {
   let min = id;
   for (let a = 1; a < 4; a++) { const k = rotPhi(id, a); if (k < min) min = k; }
   return min;
@@ -80,10 +80,14 @@ function canonPhi(id: number): number {
 
 /** 局面 → 它的 ZBLS 构型(canonical,对 16 个 AUF 像不变)。 */
 export function phiOfState(s: LsllState): number {
+  return canonPhi(rawPhi(s));
+}
+
+export function rawPhi(s: LsllState): number {
   const cpos = s.cp.indexOf(4), epos = s.ep.indexOf(4);
   let eoBits = 0;
   for (let p = 0; p < 5; p++) if (s.eo[p]) eoBits |= 1 << p;
-  return canonPhi(phiId(cpos, s.co[cpos], epos, eoBits));
+  return phiId(cpos, s.co[cpos], epos, eoBits);
 }
 
 const CAT_BY_CONFIG = new Map<string, LsllCategory>(
@@ -276,11 +280,13 @@ export function zbllFullLabel(r?: ZbllRef | null): string | null {
  * ZBLS 构型图:槽对画实色,顶层棱只画朝向(黄贴纸在哪面),其余全灰。
  * 出图前先摆正对子相位(与 LSLL case 图同一条 `pairDisplayTurn` 规则),编号仍是 canonical φ。
  */
-export function zblsCardFacelets(id: number): string {
+export function displayPhi(id: number): number {
   const c0 = phiParts(id);
-  const { cpos, cori, epos, eo } = phiParts(
-    rotPhi(id, pairDisplayTurn(c0.cpos, c0.epos, (c0.eo >> c0.epos) & 1)),
-  );
+  return rotPhi(id, pairDisplayTurn(c0.cpos, c0.epos, (c0.eo >> c0.epos) & 1));
+}
+
+export function zblsCardFacelets(id: number, align = true): string {
+  const { cpos, cori, epos, eo } = phiParts(align ? displayPhi(id) : id);
   const f = toFacelets(solvedCube()).split('');
   for (const p of LSLL_CORNER_POS) for (const idx of cornerFaceletIdx(p)) f[idx] = 'o';
   for (const p of LSLL_EDGE_POS) for (const idx of edgeFaceletIdx(p)) f[idx] = 'o';
