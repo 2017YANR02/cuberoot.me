@@ -401,6 +401,15 @@ export const CATALOG: UtilEntry[] = [
     en: 'Sets the page-only document title (landing page falls back to CubeRoot), SSR-safe.',
   },
   {
+    name: 'usePracticeTime',
+    sig: 'usePracticeTime(paused: boolean, question?: string): () => number',
+    imp: "import { usePracticeTime } from '@/hooks/usePracticeTime';",
+    usage: "const elapsed = usePracticeTime(paused, questionId);",
+    category: 'hook',
+    zh: '返回读取本题练习毫秒数的函数，扣除暂停和标签页隐藏的时间。',
+    en: 'Read elapsed practice time in milliseconds for the current question, excluding pauses and hidden tabs.',
+  },
+  {
     name: 'useHashHighlight',
     sig: 'useHashHighlight(opts: { highlightClass?, resolve?, reveal?, onScroll?, block?, linger?, deps? }): { hash, setHash }',
     imp: "import { useHashHighlight } from '@/hooks/useHashHighlight';",

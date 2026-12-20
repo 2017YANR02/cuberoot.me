@@ -690,6 +690,8 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 420, slug: 'trail_films', desc: { zh: '为已绑定 WCA ID 的会员生成本人的参赛轨迹影片', en: 'Produce personal competition films for members with a linked WCA ID.' } },
   { n: 421, slug: 'workspace_meetings', desc: { zh: '归档微信输入法会议纪要，支持团队检索和共同编辑。', en: 'Archive WeType summaries for team search and editing.' } },
   { n: 422, slug: 'membership_lifetime_free', desc: { zh: '将个人永久会员方案设为永久免费且仅限管理员手动开通。', en: 'Configure the personal lifetime membership plan as permanently free and admin-granted only.' } },
+  { n: 423, slug: 'restore_pro_benefits', desc: { zh: '恢复独立的 Pro 权益条目，保留管理员的自定义内容。', en: 'Restore individual Pro benefits and preserve admin edits.' } },
+  { n: 424, slug: 'verified_fto_stages', desc: { zh: '更新已校验的 FTO 分阶段公式。', en: 'Update verified algorithms for FTO stages.' } },
   { n: 418, slug: 'workspace_employee_profiles', desc: { zh: '绑定应聘记录、维护员工资料、审核收款变更，项目分配后直接开始', en: 'Link applications, maintain profiles, review payout changes and start projects upon assignment.' } },
   { n: 413, slug: 'platform_continuity_metrics', desc: { zh: '保存慢拧步数、最长停顿和轨迹摘要。', en: 'Store slow-turn move counts, longest gaps and trace digests.' } },
   { n: 412, slug: 'platform_timer_assignments', desc: { zh: '学习首页主练项目和按课时作业版本去重的计时记录。', en: 'Practice preferences and versioned, deduplicated lesson timer results.' } },
