@@ -41,7 +41,7 @@ function Trace({ replay, slot }: { replay: Replay; slot: Slot }) {
       <div className="la-trace-key">
         <b>{t('走法', 'Move')}</b><span>{t('角块', 'Corner')}</span><span>{t('棱块', 'Edge')}</span>
       </div>
-      {states.map((s, i) => <button type="button" key={i} aria-current={i === replay.step ? 'step' : undefined}
+      {states.map((s, i) => <button className="la-trace-row" type="button" key={i} aria-current={i === replay.step ? 'step' : undefined}
         onClick={() => replay.go(i)}>
         <b>{i ? MOVE_NAMES[moves[i - 1]] : t('起点', 'Start')}</b>
         {pieces(slot).map((id, j) => <span key={id} data-moved={marks[j].includes(i - 1) || undefined}>{readingOrder(id).map(face => location(s, id)[faces(id).indexOf(face)]).join('')}</span>)}

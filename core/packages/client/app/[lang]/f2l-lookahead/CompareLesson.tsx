@@ -144,7 +144,7 @@ function Duel({ exercise, left, right }: { exercise: Exercise; left: Plan; right
     </div>}
     {right && !vote ? <div className="la-vote">
       {xc && <label>{t(`路线 ${rating} 的顺手度`, `How smooth is ${rating}?`)}
-        <input type="range" min={0} max={100} value={feel ?? 50} step={1}
+        <input className="la-feel" type="range" min={0} max={100} value={feel ?? 50} step={1}
           onPointerUp={e => setFeel(Number(e.currentTarget.value))} onChange={e => setFeel(Number(e.target.value))} />
         <output>{feel === undefined ? t('选填', 'Optional') : `${feel} / 100`}</output>
       </label>}

@@ -70,7 +70,7 @@ export default function SlotComparison() {
         </tr></thead>
         <tbody>{summaries.slice(0, expanded ? summaries.length : 5).map(s =>
           <tr key={s.mask} data-active={mask === s.mask}>
-            <th scope="row"><button aria-pressed={s.mask === mask} onClick={() => select(s.mask)}>
+            <th scope="row"><button className="slot-mask" aria-pressed={s.mask === mask} onClick={() => select(s.mask)}>
               {method(s.mask)} {label(s.mask)}</button></th>
             <td><strong>{s.avg.toFixed(3)}</strong></td>
             <td>{s.mask === 1 ? '—' : (summaries[0].avg - s.avg).toFixed(3)}</td>
@@ -87,7 +87,7 @@ export default function SlotComparison() {
 
       <h2>{method(mask)} {label(mask)} {t('步数分布', 'distribution')}</h2>
       <div className="slot-bars">
-        {active.bins.map(([n, count]) => <button key={n} disabled={!count} aria-pressed={depth === n && !query.trim()}
+        {active.bins.map(([n, count]) => <button className="slot-bin" key={n} disabled={!count} aria-pressed={depth === n && !query.trim()}
           aria-label={n + ' HTM, ' + count + ' / ' + active.total}
           onClick={() => { select(mask, n === depth ? null : n); setQuery(''); }}>
           <span>{count}</span>

@@ -129,7 +129,7 @@
 .la-hint { font-size: 14px; }
 .la-hint .la-copy { font-size: 14px; padding-top: 8px; }
 .la-steps { min-width: 0; flex-wrap: wrap; gap: 4px; }
-.la-steps button, .la-gap strong {
+.la-steps .la-step, .la-gap strong {
   border-radius: 9px;
   min-width: 34px;
   padding: 6px 7px;
@@ -137,16 +137,16 @@
   font-variant-numeric: tabular-nums;
   color: var(--xc-ink);
 }
-.la-class .la-steps button:disabled { opacity: 1; }
-.la-steps button[data-accent] { background-color: var(--xc-tint); color: var(--xc-link); }
-.la-steps button[data-mark] { text-decoration: underline; text-underline-offset: 6px; }
-.la-steps button[aria-current] { background: var(--primary); color: var(--primary-foreground); }
+.la-class .la-steps .la-step:disabled { opacity: 1; }
+.la-steps .la-step[data-accent] { background-color: var(--xc-tint); color: var(--xc-link); }
+.la-steps .la-step[data-mark] { text-decoration: underline; text-underline-offset: 6px; }
+.la-steps .la-step[aria-current] { background: var(--primary); color: var(--primary-foreground); }
 .la-sections { display: grid; gap: 10px; }
 .la-sections > div { display: grid; grid-template-columns: minmax(82px, max-content) minmax(0, 1fr); align-items: start; gap: 10px; }
 .la-sections .xc-quiet { min-height: 34px; justify-content: start; gap: 6px; color: var(--xc-link); }
 .la-sections .xc-quiet > span { display: grid; gap: 5px; }
 .la-sections .la-pair { color: inherit; }
-.la-sections .la-steps button { min-width: 28px; font-size: 15px; }
+.la-sections .la-steps .la-step { min-width: 28px; font-size: 15px; }
 .la-gap { gap: 9px; flex-wrap: wrap; padding-block: 1px; }
 .la-gap-at { color: var(--xc-muted); font-size: 14px; min-height: 36px; margin-inline-end: 4px; }
 .la-gap strong {
@@ -214,13 +214,13 @@
   font-variant-numeric: tabular-nums;
 }
 .la-trace-key { position: sticky; left: 0; flex: 0 0 65px; text-align: start; background-color: var(--background); }
-.la-trace-table button { font-family: var(--font-mono, monospace); color: var(--xc-muted); }
-.la-trace-table button b { color: var(--foreground); }
+.la-trace-table .la-trace-row { font-family: var(--font-mono, monospace); color: var(--xc-muted); }
+.la-trace-table .la-trace-row b { color: var(--foreground); }
 .la-trace-table [data-moved] { color: var(--xc-link); font-weight: 700; }
 .la-trace-table [aria-current] { background-color: var(--xc-tint); }
 .la-relay-tools { gap: 2px 20px; flex-wrap: wrap; margin: -3px 0 12px; }
 .la-relay-tools label { display: inline-flex; gap: 7px; align-items: center; font-size: 14px; color: var(--xc-muted); }
-.la-relay-tools select { padding: 6px; background: var(--xc-soft); color: var(--foreground); border: 0; border-radius: 9px; }
+.la-relay-tools .la-relay-select { padding: 6px; background: var(--xc-soft); color: var(--foreground); border: 0; border-radius: 9px; }
 .la-relay-tools .xc-quiet { margin-inline-start: auto; font-size: 14px; }
 .la-relay-tools .la-swap-pairs { margin-inline-start: 0; color: var(--xc-link); }
 .la-class .la-relay-tools .xc-quiet { min-height: 34px; }
@@ -261,7 +261,7 @@
 .la-xc-cue .xc-quiet { color: var(--xc-link); }
 .la-vote { flex-wrap: wrap; gap: 16px 28px; justify-content: center; margin-block: 12px; }
 .la-vote label, .la-preference { display: flex; align-items: center; gap: 12px; font-size: 15px; }
-.la-vote input { width: clamp(110px, 16vw, 210px); accent-color: var(--primary); cursor: pointer; }
+.la-vote .la-feel { width: clamp(110px, 16vw, 210px); accent-color: var(--primary); cursor: pointer; }
 .la-vote output { font-variant-numeric: tabular-nums; min-width: 68px; color: var(--xc-link); }
 .la-vote .xc-custom { min-width: 100px; color: var(--xc-link); background: var(--xc-tint); }
 .la-vote .la-copy { font-size: 14px; color: var(--xc-muted); }
@@ -272,7 +272,7 @@
 .la-related a { color: var(--xc-link); font-size: 14px; text-decoration: none; }
 @media (hover: hover) {
   .la-option:not(:disabled):hover { box-shadow: inset 0 0 0 2px var(--xc-link); }
-  .la-steps button:not(:disabled):not([aria-current]):hover, .la-trace-table button:hover { background: var(--xc-tint); }
+  .la-steps .la-step:not(:disabled):not([aria-current]):hover, .la-trace-table .la-trace-row:hover { background: var(--xc-tint); }
   .la-related a:hover, .la-gap-at:hover { text-decoration: underline; }
 }
 @container (max-width: 448px) {
@@ -286,7 +286,7 @@
   .la-paths .la-option code { font-size: 14px; }
   .la-solution-name { flex-wrap: wrap; justify-content: center; gap: 0 10px; }
   .la-solution-name strong { font-size: 15px; }
-  .la-solution .la-steps button { font-size: 14px; padding-inline: 5px; min-width: 26px; }
+  .la-solution .la-steps .la-step { font-size: 14px; padding-inline: 5px; min-width: 26px; }
 }
 @container (max-width: 382px) {
   .la-class .xc-orientation { gap: 4px; font-size: 13px; }

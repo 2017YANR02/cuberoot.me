@@ -63,7 +63,7 @@ export default function PairOptions({ quiz, orientation, selected, onSelect }: {
           const wrong = !correct && selected === i;
           return (
             <button key={i} type="button" disabled={selected !== null} aria-pressed={selected === i}
-              className={correct ? 'is-correct' : wrong ? 'is-wrong' : undefined}
+              className={correct ? 'predict-option is-correct' : wrong ? 'predict-option is-wrong' : 'predict-option'}
               onClick={() => onSelect(i)}>
               <span>{letters[i]}{correct && <Check size={18} />}{wrong && <X size={18} />}</span>
               <VisualCube local loading="lazy" view="iso" stickerColors={painted} size={126} alt={description} />

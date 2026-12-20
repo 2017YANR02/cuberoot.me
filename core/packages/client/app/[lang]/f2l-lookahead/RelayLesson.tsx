@@ -103,7 +103,7 @@ export default function RelayLesson({ exercise, allowance, changeBudget }: { exe
   return <>
     <div className="la-relay-tools">
       <label>{t('当前组', 'Insert')}<Pair pos={course.pos} slot={current} showName={false} />
-        <select aria-label={t('当前组', 'Insert')} value={current.name} onChange={e => {
+        <select className="la-relay-select" aria-label={t('当前组', 'Insert')} value={current.name} onChange={e => {
           const slot = open.find(s => s.name === e.target.value)!;
           update(slot, slot === next ? current : next);
         }}>
@@ -111,13 +111,13 @@ export default function RelayLesson({ exercise, allowance, changeBudget }: { exe
         </select>
       </label>
       {next && <label>{t('预控下一组', 'Watch')}<Pair pos={course.pos} slot={next} showName={false} />
-        <select aria-label={t('预控下一组', 'Watch')} value={next.name}
+        <select className="la-relay-select" aria-label={t('预控下一组', 'Watch')} value={next.name}
           onChange={e => update(current, open.find(s => s.name === e.target.value))}>
           {open.filter(x => x !== current).map(x => <option key={x.name} value={x.name}>{side(x.name, t)}</option>)}
         </select>
       </label>}
       <label>{t('最多多走', 'Extra moves')}
-        <select aria-label={t('最多多走', 'Extra moves')} value={allowance} onChange={e => changeBudget(Number(e.target.value))}>
+        <select className="la-relay-select" aria-label={t('最多多走', 'Extra moves')} value={allowance} onChange={e => changeBudget(Number(e.target.value))}>
           {[0, 1, 2, 3].map(n => <option key={n} value={n}>{t(`${n} 步`, String(n))}</option>)}
         </select>
       </label>

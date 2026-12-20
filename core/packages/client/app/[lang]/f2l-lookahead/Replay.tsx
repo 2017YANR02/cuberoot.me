@@ -106,7 +106,7 @@ export function Steps({ moves, replay, stop, offset = 0, mark, label, accent }: 
       const n = i + offset + 1;
       const active = replay.clock.running ? replay.step + 1 : replay.step;
       const current = replay.other ? Math.min(active, moves.length + offset) : active;
-      return <button type="button" key={i} aria-current={current === n ? 'step' : undefined}
+      return <button className="la-step" type="button" key={i} aria-current={current === n ? 'step' : undefined}
         aria-label={t(`第 ${n} 步 ${MOVE_NAMES[m]}`, `Move ${n} ${MOVE_NAMES[m]}`)}
         disabled={n > (stop ?? replay.count)} data-mark={n === mark || undefined} data-accent={accent?.includes(i) || undefined}
         onClick={() => replay.go(n)}>{MOVE_NAMES[m]}</button>;
