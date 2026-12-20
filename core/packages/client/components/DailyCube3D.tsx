@@ -6,6 +6,7 @@ import {
   useImperativeHandle,
   useMemo,
   useRef,
+  useState,
 } from 'react';
 import * as THREE from 'three';
 import {
@@ -269,6 +270,7 @@ const DailyCube3D = forwardRef<DailyCube3DHandle, DailyCube3DProps>(function Dai
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [diagram, setDiagram] = useState(false);
 
   const onUserMoveRef = useRef(onUserMove);
   onUserMoveRef.current = onUserMove;
@@ -317,12 +319,13 @@ const DailyCube3D = forwardRef<DailyCube3DHandle, DailyCube3DProps>(function Dai
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({
-        canvas,
-        antialias: true,
-        alpha: true,
-        powerPreference: 'high-performance',
-      });
+      const attributes = { antialias: true, alpha: true, powerPreference: 'high-performance' } as const;
+      const context = canvas.getContext('webgl2', attributes);
+      if (!context) {
+        setDiagram(true);
+        return;
+      }
+      renderer = new THREE.WebGLRenderer({ canvas, context, ...attributes });
     } catch {
       return;
     }
@@ -933,12 +936,23 @@ const DailyCube3D = forwardRef<DailyCube3DHandle, DailyCube3DProps>(function Dai
       className={`daily-cube-viewport daily-cube-viewport--${mode}${className ? ` ${className}` : ''}`}
     >
       {showHalo && <ResonanceHalo cubeState={cubeState} compact={mode === 'preview'} />}
-      <canvas
+      {diagram ? (
+        <svg viewBox="-1 -2 14 13" role="img" aria-label={ariaLabel} className="daily-cube-canvas" style={{ cursor: 'default' }}>
+          {/* Face order follows the daily engine's URFDLB state. */}
+          {[[3, 0], [6, 3], [3, 3], [3, 6], [0, 3], [9, 3]].map(([x, y], i) => (
+            <g key={FACES[i]} transform={`translate(${x} ${y})`}>
+              {Array.from(cubeState.slice(i * 9, i * 9 + 9), (face, j) => (
+                <rect key={j} x={j % 3} y={Math.floor(j / 3)} width=".94" height=".94" rx=".12" fill={FACE_COLORS[face as FaceChar]} />
+              ))}
+            </g>
+          ))}
+        </svg>
+      ) : <canvas
         ref={canvasRef}
         className="daily-cube-canvas"
         role="img"
         aria-label={ariaLabel}
-      />
+      />}
     </div>
   );
 });
