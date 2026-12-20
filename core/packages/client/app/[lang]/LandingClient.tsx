@@ -996,8 +996,8 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
         </>}
 
         <Link href="/membership" className="landing-auth-icon landing-membership-icon"
-          aria-label="Pro" prefetch={false}>
-          <Crown size={20} strokeWidth={1.75} aria-hidden="true" />
+          prefetch={false}>
+          Pro
         </Link>
         {renderCardGrid('calendar', SECTIONS.flatMap((section) => section.cards).filter((card) => card.id === 'calendar'), 'landing-calendar-link')}
         {!user ? (

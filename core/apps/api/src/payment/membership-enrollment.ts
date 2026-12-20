@@ -25,6 +25,13 @@ export async function reserveMembershipContract(tx: QueryRunner, owner: string, 
   const [account] = await tx(`SELECT id FROM app_users WHERE (wca_id = ? OR 'u' || id::text = ?)
     AND merged_into_user_id IS NULL FOR UPDATE`, [owner, owner]);
   if (!account) throw new Error('account unavailable');
+  const [currentMembership] = await tx<{ expires_at: Date | null }>(
+    'SELECT expires_at FROM memberships WHERE wca_id = ?',
+    [owner],
+  );
+  if (currentMembership && currentMembership.expires_at == null) {
+    throw new Error('already lifetime member');
+  }
   if (slug.startsWith('enterprise_') && !await canPurchaseEnterpriseMembership(owner, tx)) {
     throw new Error('verified enterprise management access required');
   }

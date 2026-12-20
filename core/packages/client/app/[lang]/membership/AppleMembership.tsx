@@ -7,7 +7,8 @@ import { useAuthUser, authActions, getAuthUser } from '@/lib/auth-store';
 import { tr } from '@/i18n/tr';
 import AppLink from '@/components/AppLink';
 import PageBackLink from '@/components/PageBackLink';
-import { annualStoreSavings } from '@/lib/membership-format';
+import { annualStoreSavings, fmtVipId } from '@/lib/membership-format';
+import type { Membership } from '@/lib/membership-api';
 import { useInstalledAccountDetailNavigation } from '@/lib/installed-shell-navigation';
 import MembershipSkeleton from './MembershipSkeleton';
 import PlanPicker from './PlanPicker';
@@ -18,16 +19,18 @@ export const storeSubscriptionUrls = {
   google: 'https://play.google.com/store/account/subscriptions?package=me.cuberoot.app',
 };
 
-export default function StoreMembership({ store, refresh, benefits, manageOnly = false }: {
+export default function StoreMembership({ store, refresh, benefits, membership = null, manageOnly = false }: {
   store: MembershipStore;
   refresh?: () => void;
   benefits?: ReactNode;
+  membership?: Membership | null;
   manageOnly?: boolean;
 }) {
   const user = useAuthUser();
   const hasAppBack = useInstalledAccountDetailNavigation() && !manageOnly;
   const available = useStoreMembershipAvailable(store);
   const storeName = store === 'apple' ? 'App Store' : 'Google Play';
+  const isLifetime = Boolean(membership?.lifetime && membership.active);
   const [catalog, setCatalog] = useState<{ uid: number; attempt: number; products: AppleMembershipProduct[] }>();
   const [action, setAction] = useState<AppleMembershipRequest['action']>();
   const [selectedId, setSelectedId] = useState<AppleMembershipProductId>();
@@ -36,7 +39,7 @@ export default function StoreMembership({ store, refresh, benefits, manageOnly =
   const uid = user?.uid;
 
   useEffect(() => {
-    if (manageOnly || !available || !uid) return;
+    if (manageOnly || isLifetime || !available || !uid) return;
     let current = true;
     async function loadProducts(userId: number) {
       let products: AppleMembershipProduct[] = [];
@@ -48,7 +51,7 @@ export default function StoreMembership({ store, refresh, benefits, manageOnly =
     }
     void loadProducts(uid);
     return () => { current = false; };
-  }, [available, uid, attempt, store, manageOnly]);
+  }, [available, uid, attempt, store, manageOnly, isLifetime]);
 
   async function run(nextAction: AppleMembershipRequest['action'], productId?: AppleMembershipProductId) {
     if (action || !uid) return;
@@ -93,7 +96,17 @@ export default function StoreMembership({ store, refresh, benefits, manageOnly =
             : 'CubeRoot Pro'}</h1>
         </div>
       </header>
-      {!manageOnly && uid && available && (products === undefined
+      {!manageOnly && isLifetime && membership && (
+        <div className="mem-status">
+          <span className="mem-status-text">
+            {membership.vipId && <><strong>{fmtVipId(membership.vipId)}</strong>{' '}</>}
+            {membership.source === 'manual'
+              ? tr({ zh: '你是 Pro 个人永久会员（永久免费），已解锁全部个人版权益，无需购买或订阅。', en: 'You have complimentary Pro Personal Lifetime membership with full personal Pro benefits — no purchase or subscription needed.' })
+              : tr({ zh: '你是 Pro 个人永久会员，无需再次购买或订阅。', en: 'You have Pro Personal Lifetime membership — no purchase or subscription needed.' })}
+          </span>
+        </div>
+      )}
+      {!manageOnly && !isLifetime && uid && available && (products === undefined
         ? <MembershipSkeleton store />
         : products.length === 0
           ? <div className="mem-store-catalog-status">

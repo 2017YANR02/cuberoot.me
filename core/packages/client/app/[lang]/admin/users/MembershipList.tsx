@@ -77,7 +77,7 @@ export default function MembershipList({ onChanged }: { onChanged: () => void })
         </tr></thead>
         <tbody>{data.members.map(member => {
           const plan = data.plans?.find(item => item.slug === member.planSlug);
-          const accountId = /^u([1-9]\d*)$/.exec(member.wcaId)?.[1];
+          const accountId = member.userId ?? (/^u([1-9]\d*)$/.exec(member.wcaId)?.[1] ? Number(/^u([1-9]\d*)$/.exec(member.wcaId)![1]) : undefined);
           const profileHref = WCA_ID_REGEX.test(member.wcaId)
             ? `/wca/persons/${member.wcaId}`
             : accountId ? `/account?view=user&user=${accountId}` : null;
@@ -95,7 +95,7 @@ export default function MembershipList({ onChanged }: { onChanged: () => void })
               {profileHref
                 ? <AppLink href={profileHref} prefetch={false} className="admin-users-name">{displayCuberName(member.name, isZh)}</AppLink>
                 : <strong>{displayCuberName(member.name, isZh)}</strong>}
-              <span className="admin-users-id">{[member.vipId && fmtVipId(member.vipId), WCA_ID_REGEX.test(member.wcaId) && member.wcaId].filter(Boolean).join(' / ')}</span>
+              <span className="admin-users-id">{[member.vipId && fmtVipId(member.vipId), member.userId != null && `CubeRoot ID ${member.userId}`, WCA_ID_REGEX.test(member.wcaId) && member.wcaId].filter(Boolean).join(' / ')}</span>
             </td>
             <td>{plan ? t(plan.nameZh, plan.nameEn) : member.lifetime ? t('永久会员', 'Lifetime membership') : t('未知套餐', 'Unknown plan')}</td>
             <td>{manual ? t('手动开通', 'Manual grant') : channel ? methods[channel] || t('其他支付方式', 'Other payment method') : t('未记录', 'Not recorded')}</td>

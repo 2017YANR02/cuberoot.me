@@ -68,6 +68,7 @@ import { useInstalledAccountDetailNavigation, useInstalledShellSurface } from '@
 import { tr, useLang } from '@/i18n/tr';
 import PetAccountCard from '@/components/PetAccountCard';
 import { useAccountCardAccess } from './useAccountCardAccess';
+import { useMembership } from '@/hooks/useMembership';
 import './account.css';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
@@ -763,6 +764,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
   const uiLang: 'zh' | 'en' = useLang() === 'en' ? 'en' : 'zh';
 
   const user = useAuthUser();
+  const { membership } = useMembership();
   const logout = authActions.logout;
 
   // 齿轮切「登录方式」视图,再往里一层是「注销账号」。切换全靠真 <a>(中键可新开),页面只
@@ -1039,7 +1041,11 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
                 {view !== 'signin' && !commerceRestricted && (
                   <AppLink href="/membership" className="account-subscribe" prefetch={false}>
                     <Crown size={20} aria-hidden="true" />
-                    <span>{t('订阅 Pro', 'Subscribe to Pro')}</span>
+                    <span>{membership?.lifetime && membership.active
+                      ? t('永久会员', 'Lifetime Member')
+                      : membership?.active
+                        ? t('Pro 会员', 'Pro Member')
+                        : t('订阅 Pro', 'Subscribe to Pro')}</span>
                   </AppLink>
                 )}
                 {isAdmin && view !== 'signin' && (

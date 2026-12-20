@@ -28,7 +28,7 @@ export default function PlanPicker<T extends string>({ options, selected, onSele
       {options.map(option => <label key={option.id} className="mem-store-period" data-selected={option.id === selected}>
         <span className="mem-store-period-heading">
           <input className="mem-store-period-radio" type="radio" name={name} checked={option.id === selected} onChange={() => onSelect(option.id)} />
-          {!!option.savings && <small className="mem-store-saving">{tr({ zh: '怒省 {percent}%', en: 'Save ~{percent}%' }).replace('{percent}', String(option.savings))}</small>}
+          {!!option.savings && <small className="mem-store-saving">{tr({ zh: '节省 {percent}%', en: 'Save ~{percent}%' }).replace('{percent}', String(option.savings))}</small>}
         </span>
         <strong className="mem-plan-amount">{option.price}</strong>
         <span className="mem-period-caption">{option.caption}</span>

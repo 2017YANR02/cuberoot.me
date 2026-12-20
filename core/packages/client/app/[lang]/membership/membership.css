@@ -12,11 +12,11 @@
 .mem-donate {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 44px; padding: 10px 16px;
-  border: 1px solid var(--accent); border-radius: 10px;
-  background: var(--accent-soft); color: var(--accent);
+  border: 0; border-radius: 999px;
+  background: var(--muted); color: var(--foreground);
   font: inherit; font-weight: 600; cursor: pointer;
 }
-.mem-donate:hover { background: var(--accent); color: var(--accent-foreground); }
+.mem-donate:hover { background: color-mix(in srgb, var(--foreground) 8%, var(--muted)); }
 .mem-title {
   display: flex;
   align-items: center;
@@ -52,7 +52,7 @@
   margin-bottom: 20px;
   padding: 10px 14px;
   border-radius: 10px;
-  background: var(--accent-soft);
+  background: var(--muted);
 }
 .mem-status-text { color: var(--foreground); font-size: 14px; }
 .mem-status-refresh {
@@ -76,16 +76,16 @@
   align-items: center;
   margin-left: auto;
   padding: 6px 14px;
-  border-radius: 8px;
+  border-radius: 999px;
   border: none;
   font-size: 13px;
   font-weight: 600;
-  color: var(--accent-foreground);
-  background: var(--accent);
+  color: var(--primary-foreground);
+  background: var(--primary);
   cursor: pointer;
   transition: background 0.15s;
 }
-.mem-status-renew:hover { background: color-mix(in srgb, var(--accent) 88%, black); }
+.mem-status-renew:hover { background: color-mix(in srgb, var(--primary) 88%, var(--background)); }
 .mem-status-renew + .mem-status-refresh { margin-left: 4px; }
 
 .mem-paid-banner {
@@ -108,6 +108,18 @@
   padding: 32px 0;
   font-size: 15px;
 }
+.mem-lifetime-benefits {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border-default);
+  border-radius: 16px;
+  background: var(--card);
+}
+.mem-lifetime-benefits .mem-plan-section-title { margin: 0; }
+.mem-lifetime-benefits .mem-plan-perks { margin: 4px 0 0; }
 
 /* ── plans ── */
 .mem-plan-sections {
@@ -119,7 +131,7 @@
 .mem-plan-section-title {
   margin: 0 0 12px;
   color: var(--foreground);
-  font-size: 18px;
+  font-size: 22px;
   font-weight: 700;
 }
 .mem-plans {
@@ -166,24 +178,25 @@
 .mem-plan-unit { font-size: 13px; color: var(--muted-foreground); }
 .mem-plan-perks {
   list-style: none;
-  margin: 0 0 18px;
+  margin: 12px 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   flex: 1;
 }
 .mem-plan-perks li {
   display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  color: var(--muted-foreground);
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--foreground) 80%, var(--background));
 }
-.mem-plan-perks svg { color: var(--accent); flex-shrink: 0; }
+.mem-plan-perks svg { margin-top: 0.32em; color: var(--muted-foreground); stroke-width: 2.5; flex-shrink: 0; }
 .mem-plan-cta {
   padding: 10px 16px;
-  border-radius: 10px;
+  border-radius: 999px;
   border: none;
   font-size: 14px;
   font-weight: 600;
@@ -192,7 +205,7 @@
   background: var(--primary);
   transition: background 0.15s;
 }
-.mem-plan-cta:hover { background: color-mix(in srgb, var(--primary) 88%, black); }
+.mem-plan-cta:hover:enabled { background: color-mix(in srgb, var(--primary) 88%, var(--background)); }
 .mem-plan .mem-plan-cta:disabled {
   background: var(--muted);
   color: var(--muted-foreground);
@@ -213,7 +226,8 @@
 /* Shared App Store / Google Play surface; no store-specific payment styling. */
 .mem-page .page-back-heading > .back-home { min-width: 44px; min-height: 44px; justify-content: center; }
 .mem-store { overflow-wrap: anywhere; }
-.mem-store-benefits { margin-top: 20px; }
+.mem-store-benefits { margin-top: 24px; }
+.mem-benefits-title { margin: 0; font-size: 16px; font-weight: 600; }
 .mem-store-catalog-status {
   display: flex;
   flex-wrap: wrap;
@@ -236,14 +250,36 @@
   gap: 6px;
   padding: 14px;
   border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border-radius: 16px;
   cursor: pointer;
 }
-.mem-store-period[data-selected="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.mem-store-period:has(:focus-visible) { outline: 2px solid var(--signal-info); outline-offset: 3px; }
+.mem-store-period[data-selected="true"] { border-color: var(--signal-info); }
+@media (width < 900px) {
+  .mem-plan-section:not(.mem-free-tier) + .mem-plan-section { border-top: 1px solid var(--border-default); padding-top: 28px; }
+  .mem-tier-picker .mem-store-period { background: var(--card); gap: 4px; }
+  .mem-tier-picker .mem-store-period[data-selected="true"] { box-shadow: inset 0 0 0 1px var(--signal-info); }
+  .mem-tier-picker .mem-store-period-heading { flex-direction: row-reverse; justify-content: space-between; }
+  .mem-tier-picker .mem-store-period strong { font-size: 24px; }
+  .mem-tier-picker .mem-period-caption { font-size: 14px; }
+  .mem-tier-picker .mem-store-period:only-of-type {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    cursor: default;
+  }
+  .mem-tier-picker .mem-store-period:only-of-type .mem-store-period-radio,
+  .mem-tier-picker .mem-store-period:only-of-type .mem-store-period-heading:not(:has(small)) { display: none; }
+}
 .mem-store-period:only-of-type { grid-column: 1 / -1; }
 .mem-store-period-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 24px; }
-.mem-store-period-radio { margin: 0; accent-color: var(--accent); }
-.mem-store-saving { padding: 2px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--foreground); font-size: 0.75rem; font-weight: 600; }
+.mem-store-period-radio { margin: 0; width: 18px; height: 18px; accent-color: var(--signal-info); }
+.mem-store-saving { padding: 2px 6px; border-radius: 999px; background: color-mix(in srgb, var(--signal-info) 12%, transparent); color: var(--article-blue); font-size: 0.75rem; font-weight: 600; }
 .mem-store-period strong { font-size: 1.2rem; }
 .mem-store-period span { color: var(--muted-foreground); }
 .mem-picker .mem-plan-cta { min-height: 44px; width: 100%; }
@@ -271,7 +307,7 @@
 .mem-store-actions .mem-store-secondary { min-width: 0; padding-inline: 8px; overflow-wrap: anywhere; }
 .mem-store-actions a.mem-store-secondary { box-sizing: border-box; text-align: center; text-decoration: none; }
 .mem-store-secondary:hover:not(:disabled) { background: var(--muted); }
-.mem-picker .mem-plan-cta:disabled,
+.mem-picker .mem-plan-cta:disabled { background: var(--muted); color: var(--muted-foreground); cursor: not-allowed; }
 .mem-store .mem-store-secondary:disabled { opacity: 0.55; cursor: not-allowed; }
 .mem-store-message {
   margin: 16px 0 0;
@@ -497,7 +533,9 @@
 }
 
 .mem-service-links { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; margin: 18px 0 24px; }
-.mem-service-links a, .mem-service-document a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.mem-service-links a { color: var(--article-blue); font-size: 14px; }
+.mem-service-links a:hover { text-decoration: underline; }
+.mem-service-document a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .mem-service-links.mem-service-links--main a { text-decoration: none; }
 .mem-service-document { max-width: 760px; line-height: 1.8; overflow-wrap: anywhere; }
 .mem-service-document h1 { font-size: 26px; line-height: 1.4; margin: 0 0 20px; }
@@ -555,8 +593,26 @@
 .mem-admin-setup-tools { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
 .mem-admin-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 20px; padding: 0; list-style: none; font-size: 13px; }
 .mem-admin .mem-service-links { margin: 10px 0; gap: 6px 16px; font-size: 13px; }
+.mem-admin-grant-mode { margin-bottom: 10px; }
 .mem-admin-grant { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .mem-admin-picker { flex: 1; min-width: 200px; }
+.mem-admin-uid-input {
+  flex: 1;
+  min-width: 200px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--input);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.mem-admin-uid-preview {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.mem-admin-uid-preview strong { color: var(--foreground); }
 .mem-admin-plansel, .mem-admin-priceinput {
   padding: 8px 10px;
   border-radius: 8px;
@@ -646,7 +702,7 @@
     min-width: 0;
     padding: clamp(18px, 2vw, 30px);
     border: 1px solid var(--border-default);
-    border-radius: 16px;
+    border-radius: 22px;
     background: var(--card);
   }
   /* All three tiers share tracks for the header, price, action, note and benefits. */
@@ -665,9 +721,9 @@
   .mem-plan-section .mem-tier-price { grid-area: 2 / 1 / 3 / -1; }
   .mem-plan-section :is(.mem-plan-cta, .mem-free-link) { grid-area: 3 / 1 / 4 / -1; align-self: stretch; font-size: 14px; }
   .mem-plan-section > :is(.mem-payment-note, [role="status"]) { grid-area: 4 / 1 / 5 / -1; }
+  .mem-plan-section .mem-benefits-title { display: none; }
   .mem-plan-section .mem-store-benefits { grid-area: 5 / 1 / 6 / -1; }
-  .mem-plan-section .mem-plan-perks { gap: 12px; margin: 12px 0 0; }
-  .mem-plan-section .mem-plan-perks li { align-items: baseline; line-height: 1.65; }
+  .mem-plan-section .mem-plan-perks { margin: 0; }
   .mem-plan-section .mem-benefits-inline { flex-direction: row-reverse; }
 
   .mem-plan-section-title { font-size: 24px; margin: 0; }
@@ -725,8 +781,8 @@
   .mem-tier-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
   .mem-tier-price strong { font-size: 32px; line-height: 1.2; color: var(--foreground); }
   .mem-tier-price span { color: var(--muted-foreground); font-size: 14px; }
-  .mem-free-link { display: grid; place-items: center; min-height: 44px; background: var(--muted); color: var(--foreground); border-radius: 10px; font-weight: 600; }
-  .mem-plan-section .mem-store-benefits { border-top: 1px solid var(--border-default); padding-top: 16px; }
+  .mem-free-link { display: grid; place-items: center; min-height: 44px; background: var(--muted); color: var(--foreground); border-radius: 999px; font-weight: 600; }
+  .mem-plan-section .mem-store-benefits { border-top: 1px solid var(--border-default); padding-top: 22px; }
 }
 
 @keyframes mem-price-in {

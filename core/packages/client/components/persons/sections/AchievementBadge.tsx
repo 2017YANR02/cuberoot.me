@@ -17,8 +17,8 @@ const FEMALE_TITLES: Partial<Record<AchievementKind, { zh: string; en: string }>
   historicalNR: { zh: '曾获女子国家纪录', en: "Historical women's national record" },
 };
 
-export function AchievementBadge({ kind, event, name, description, children, recordCount, achievement, female = false, record }: {
-  kind: AchievementKind; event?: string; name?: string; description?: string; children?: ReactNode; recordCount?: number; achievement?: DisplayExplorerAchievement; female?: boolean; record?: string;
+export function AchievementBadge({ kind, event, name, titleOverride, description, children, recordCount, achievement, female = false, record }: {
+  kind: AchievementKind; event?: string; name?: string; titleOverride?: { zh: string; en: string }; description?: string; children?: ReactNode; recordCount?: number; achievement?: DisplayExplorerAchievement; female?: boolean; record?: string;
 }) {
   const t = useT();
   const id = useId();
@@ -32,9 +32,10 @@ export function AchievementBadge({ kind, event, name, description, children, rec
   const close = () => { cancelClose(); pinned.current = false; setOpen(false); };
   const leave = () => { cancelClose(); if (!pinned.current) timer.current = setTimeout(close, 180); };
   const continent = (Object.keys(CONTINENT_RECORD_ABBR) as ContinentCode[]).find(c => record === `F${CONTINENT_RECORD_ABBR[c]}`);
-  const title = female && kind === 'historicalCR' && continent
-    ? { zh: `曾获女子${CONTINENT_NAMES[continent].zh}纪录`, en: `Historical women's record for ${CONTINENT_NAMES[continent].en}` }
-    : female && FEMALE_TITLES[kind] || ACHIEVEMENT_TITLES[kind];
+  const title = titleOverride
+    ?? (female && kind === 'historicalCR' && continent
+      ? { zh: `曾获女子${CONTINENT_NAMES[continent].zh}纪录`, en: `Historical women's record for ${CONTINENT_NAMES[continent].en}` }
+      : female && FEMALE_TITLES[kind] || ACHIEVEMENT_TITLES[kind]);
   const label = t(title.zh, title.en);
   const tier = kind === 'wr' || kind.startsWith('historical') ? recordAchievementTier(recordCount) : undefined;
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);

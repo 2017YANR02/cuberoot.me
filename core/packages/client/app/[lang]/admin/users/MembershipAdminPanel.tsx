@@ -12,12 +12,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { Plus, Check } from '@app-foundation/icons/lucide';
 import { tr } from '@/i18n/tr';
 import { WcaPersonPicker } from '@/components/WcaPersonPicker';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import BoolToggle from '@/components/BoolToggle';
 import AppLink from '@/components/AppLink';
+import { fetchAdminUser, type SessionUser } from '@/lib/account-api';
+import { displayCuberName } from '@/lib/cuber-name-display';
 import { fetchPersonCard, type WcaPersonLite } from '@/lib/wca-api';
 import {
   adminGrant, adminUpdatePlan, adminRenewalReadiness,
-  isAutoRenewPlanSlug,
+  isAutoRenewPlanSlug, isLifetimePlan,
   type MembershipPlan,
   type RenewalReadiness,
 } from '@/lib/membership-api';
@@ -32,11 +35,19 @@ interface Props {
 
 export default function AdminPanel({ plans, isZh, onPlanUpdated, onGranted, onViewRenewal }: Props) {
   const grantablePlans = useMemo(
-    () => plans.filter((plan) => plan.active !== false && !isAutoRenewPlanSlug(plan.slug)),
+    () => plans.filter((plan) => (plan.active !== false || isLifetimePlan(plan)) && !isAutoRenewPlanSlug(plan.slug)),
     [plans],
   );
+  const salePlans = useMemo(
+    () => plans.filter((plan) => !isLifetimePlan(plan)),
+    [plans],
+  );
+  const [grantMode, setGrantMode] = useState<'wca' | 'uid'>('wca');
   const [picked, setPicked] = useState<WcaPersonLite | null>(null);
   const [avatar, setAvatar] = useState<string | null>(null);
+  const [uidInput, setUidInput] = useState('');
+  const [resolvedUser, setResolvedUser] = useState<SessionUser | null>(null);
+  const [uidLookupState, setUidLookupState] = useState<'idle' | 'loading' | 'found' | 'not_found'>('idle');
   const [grantPlan, setGrantPlan] = useState(grantablePlans[0]?.slug ?? '');
   const [granting, setGranting] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -67,6 +78,42 @@ export default function AdminPanel({ plans, isZh, onPlanUpdated, onGranted, onVi
   useEffect(() => {
     if (!grantablePlans.some((plan) => plan.slug === grantPlan)) setGrantPlan(grantablePlans[0]?.slug ?? '');
   }, [grantablePlans, grantPlan]);
+
+  useEffect(() => {
+    if (grantMode !== 'uid') return;
+    const trimmed = uidInput.trim();
+    if (!/^[1-9]\d*$/.test(trimmed)) {
+      setResolvedUser(null);
+      setUidLookupState('idle');
+      return;
+    }
+    const uid = Number(trimmed);
+    if (!Number.isSafeInteger(uid) || uid <= 0) {
+      setResolvedUser(null);
+      setUidLookupState('idle');
+      return;
+    }
+    let cancelled = false;
+    setUidLookupState('loading');
+    const timer = window.setTimeout(() => {
+      void fetchAdminUser(uid)
+        .then((user) => {
+          if (cancelled) return;
+          setResolvedUser(user);
+          setUidLookupState('found');
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setResolvedUser(null);
+          setUidLookupState('not_found');
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [grantMode, uidInput]);
+
   function applyPlanUpdate(updatedPlan: MembershipPlan) {
     setPriceDraft((current) => ({ ...current, [updatedPlan.slug]: String(updatedPlan.priceCents / 100) }));
     onPlanUpdated(updatedPlan);
@@ -81,12 +128,23 @@ export default function AdminPanel({ plans, isZh, onPlanUpdated, onGranted, onVi
     }
   }
 
+  const canGrant = grantMode === 'wca'
+    ? Boolean(picked?.id && grantPlan)
+    : Boolean(resolvedUser?.uid && grantPlan);
+
   async function grant() {
-    if (!picked?.id || !grantPlan) return;
+    if (!canGrant || !grantPlan) return;
     setGranting(true); setErr(null);
     try {
-      await adminGrant({ wcaId: picked.id, plan: grantPlan, name: picked.name, avatarUrl: avatar });
-      setPicked(null); setAvatar(null);
+      if (grantMode === 'uid' && resolvedUser?.uid) {
+        await adminGrant({ userId: resolvedUser.uid, plan: grantPlan });
+        setUidInput('');
+        setResolvedUser(null);
+        setUidLookupState('idle');
+      } else if (picked?.id) {
+        await adminGrant({ wcaId: picked.id, plan: grantPlan, name: picked.name, avatarUrl: avatar });
+        setPicked(null); setAvatar(null);
+      }
       onGranted();
     } catch {
       setErr(tr({ zh: '开通未确认，请刷新会员列表核对状态。', en: 'Membership activation was not confirmed. Refresh the member list to check.' }));
@@ -128,29 +186,67 @@ export default function AdminPanel({ plans, isZh, onPlanUpdated, onGranted, onVi
     <section className="mem-admin">
       <div className="mem-admin-heading">
         <h2 className="mem-admin-title">{tr({ zh: '会员管理', en: 'Membership admin' })}
-          <InfoTooltip iconSize={15} ariaLabel={tr({ zh: '会员管理说明', en: 'About membership administration' })} content={tr({ zh: '手动开通用于已收款用户。价格修改需逐项保存；公开开关即时生效。', en: 'Grant membership for payments already received. Save each price change; visibility switches apply immediately.' })} />
+          <InfoTooltip iconSize={15} ariaLabel={tr({ zh: '会员管理说明', en: 'About membership administration' })} content={tr({ zh: '手动开通支持按 WCA 选手或 CubeRoot ID 开通（含个人永久免费会员）。价格修改需逐项保存；公开开关即时生效。', en: 'Grant membership by WCA cuber or CubeRoot ID, including complimentary personal lifetime Pro. Save each price change; visibility switches apply immediately.' })} />
         </h2>
         <AppLink href="/membership" prefetch={false}>{tr({ zh: '会员方案与权益', en: 'Membership plans and benefits' })}</AppLink>
       </div>
       {/* 手动开通 */}
       <div className="mem-admin-block">
-        <div className="mem-admin-grant">
-          <WcaPersonPicker
-            value={picked}
-            onChange={(c) => void handlePick(c)}
-            isZh={isZh}
-            className="mem-admin-picker"
-            placeholder={tr({ zh: '搜索 WCA 选手开通', en: 'Search a WCA cuber to grant'
-            })}
+        <div className="mem-admin-grant-mode">
+          <LiquidGlassChips
+            ariaLabel={tr({ zh: '开通对象类型', en: 'Grant target type' })}
+            value={grantMode}
+            items={[
+              { value: 'wca', label: tr({ zh: 'WCA 选手', en: 'WCA cuber' }) },
+              { value: 'uid', label: 'CubeRoot ID' },
+            ]}
+            onChange={(value) => {
+              setGrantMode(value);
+              setErr(null);
+            }}
           />
+        </div>
+        <div className="mem-admin-grant">
+          {grantMode === 'wca' ? (
+            <WcaPersonPicker
+              value={picked}
+              onChange={(c) => void handlePick(c)}
+              isZh={isZh}
+              className="mem-admin-picker"
+              placeholder={tr({ zh: '搜索 WCA 选手开通', en: 'Search a WCA cuber to grant' })}
+            />
+          ) : (
+            <input
+              type="text"
+              inputMode="numeric"
+              className="mem-admin-uid-input"
+              value={uidInput}
+              onChange={(e) => setUidInput(e.target.value.replace(/[^\d]/g, ''))}
+              placeholder={tr({ zh: '输入 CubeRoot ID（如 214）', en: 'Enter CubeRoot ID (e.g. 214)' })}
+              aria-label={tr({ zh: 'CubeRoot ID', en: 'CubeRoot ID' })}
+            />
+          )}
           <select value={grantPlan} onChange={(e) => setGrantPlan(e.target.value)} className="mem-admin-plansel">
-            {grantablePlans.map((p) => <option key={p.slug} value={p.slug}>{isZh ? p.nameZh : p.nameEn}</option>)}
+            {grantablePlans.map((p) => <option key={p.slug} value={p.slug}>{tr({ zh: p.nameZh, en: p.nameEn })}</option>)}
           </select>
-          <button className="mem-admin-grant-btn" onClick={() => void grant()} disabled={!picked?.id || !grantPlan || granting}>
-            <Plus size={14} /> {granting ? '…' : tr({ zh: '开通', en: 'Grant'
-            })}
+          <button className="mem-admin-grant-btn" onClick={() => void grant()} disabled={!canGrant || granting}>
+            <Plus size={14} /> {granting ? '…' : tr({ zh: '开通', en: 'Grant' })}
           </button>
         </div>
+        {grantMode === 'uid' && uidLookupState === 'loading' && (
+          <p className="mem-admin-uid-preview" role="status">{tr({ zh: '正在查找账号…', en: 'Looking up account…' })}</p>
+        )}
+        {grantMode === 'uid' && uidLookupState === 'found' && resolvedUser && (
+          <p className="mem-admin-uid-preview" role="status">
+            {tr({ zh: '将开通给：', en: 'Will grant to: ' })}
+            <strong>{resolvedUser.wcaId ? displayCuberName(resolvedUser.name, isZh) : (resolvedUser.name || `CubeRoot ID ${resolvedUser.uid}`)}</strong>
+            {' '}
+            <span>{[resolvedUser.uid ? `CubeRoot ID ${resolvedUser.uid}` : null, resolvedUser.wcaId].filter(Boolean).join(' / ')}</span>
+          </p>
+        )}
+        {grantMode === 'uid' && uidLookupState === 'not_found' && (
+          <p className="mem-pay-err" role="alert">{tr({ zh: '未找到该 CubeRoot ID 对应的账号。', en: 'No account found for this CubeRoot ID.' })}</p>
+        )}
         {err && <div className="mem-pay-err">{err}</div>}
       </div>
 
@@ -158,9 +254,9 @@ export default function AdminPanel({ plans, isZh, onPlanUpdated, onGranted, onVi
       <div className="mem-admin-block">
         <h4 className="mem-admin-subtitle">{tr({ zh: '套餐价格（元）', en: 'Plan prices (yuan)' })}</h4>
         <div className="mem-admin-planrows">
-          {plans.map((p) => (
+          {salePlans.map((p) => (
             <div key={p.slug} className="mem-admin-planrow">
-              <span className="mem-admin-planname">{isZh ? p.nameZh : p.nameEn}</span>
+              <span className="mem-admin-planname">{tr({ zh: p.nameZh, en: p.nameEn })}</span>
               <input
                 type="number" min="0" step="0.01"
                 className="mem-admin-priceinput"

@@ -74,16 +74,6 @@ export default function MembershipPage() {
   const login = authActions.login;
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  const [desktopLayout, setDesktopLayout] = useState(false);
-  useEffect(() => {
-    const desktop = window.matchMedia?.('(min-width: 900px)');
-    if (!desktop) return;
-    const syncLayout = () => setDesktopLayout(desktop.matches);
-    syncLayout();
-    desktop.addEventListener('change', syncLayout);
-    return () => desktop.removeEventListener('change', syncLayout);
-  }, []);
-  const BenefitsContainer = desktopLayout ? 'div' : 'details';
   const appleAvailable = useAppleMembershipAvailable();
   const appleSurface = mounted && (appleAvailable || isIosMembershipSurface());
   const googleAvailable = useStoreMembershipAvailable('google');
@@ -246,7 +236,7 @@ export default function MembershipPage() {
   const selectedPersonal = visiblePersonal.find(plan => plan.period === personalPeriod) ?? visiblePersonal[0];
   const selectedEnterprise = visibleEnterprise.find(plan => plan.period === enterprisePeriod) ?? visibleEnterprise[0];
 
-  if (store) return <main className="mem-page"><AppleMembership key={`${store}:${user?.uid ?? ''}`} store={store} refresh={refreshMembership} benefits={renderPerks([...new Set([...universalPerks, ...intersectPerks(personalPlans)])].filter(perk => perk !== 'lifetime'))} /></main>;
+  if (store) return <main className="mem-page"><AppleMembership key={`${store}:${user?.uid ?? ''}`} store={store} membership={membership} refresh={refreshMembership} benefits={renderPerks([...new Set([...universalPerks, ...intersectPerks(personalPlans)])].filter(perk => perk !== 'lifetime'))} /></main>;
 
   if (commerceRestricted === null) return (
     <div className="mem-page mem-comparison"><MembershipSkeleton header /></div>
@@ -329,7 +319,7 @@ export default function MembershipPage() {
     <>
       <MemberProfileEditor profile={membership}
         onSaved={(profileIntro, profileImageIds) => setMembership({ ...membership, profileIntro, profileImageIds })} />
-      <MemberContact membership={membership} onSaved={setMembership} isZh={isZh} />
+      {!membership.lifetime && <MemberContact membership={membership} onSaved={setMembership} isZh={isZh} />}
     </>
   );
 
@@ -367,8 +357,9 @@ export default function MembershipPage() {
           <span className="mem-status-text">
             {membership.vipId && <><strong>{fmtVipId(membership.vipId)}</strong>{' '}</>}
             {membership.lifetime
-              ? tr({ zh: '你是永久会员,感谢长期的支持 ♡', en: "You're a lifetime member — thank you for the support ♡"
-            })
+              ? (membership.source === 'manual'
+                ? tr({ zh: '你是 Pro 个人永久会员（永久免费），已解锁全部个人版权益。', en: 'You have complimentary Pro Personal Lifetime membership with full personal Pro benefits.' })
+                : tr({ zh: '你是 Pro 个人永久会员，感谢长期的支持 ♡', en: "You're a Pro Personal Lifetime member — thank you for the support ♡" }))
               : expiry?.expired
               ? tr({ zh: '会员已于 {d} 到期', en: 'Membership expired on {d}'
             }).replace('{d}', fmtDate(membership.expiresAt))
@@ -406,8 +397,17 @@ export default function MembershipPage() {
       ) : !plans ? (
         <MembershipSkeleton />
       ) : isLifetime ? (
-        <div className="mem-empty">{tr({ zh: '你已经是永久会员,无需再次购买。', en: 'You already have lifetime membership — nothing to buy.'
-        })}</div>
+        <section className="mem-lifetime-benefits" aria-labelledby="lifetime-perks-title">
+          <h2 id="lifetime-perks-title" className="mem-plan-section-title">
+            {tr({ zh: 'Pro 个人永久权益', en: 'Pro Personal Lifetime benefits' })}
+          </h2>
+          <p className="mem-sub">
+            {membership?.source === 'manual'
+              ? tr({ zh: '你的账号已开通永久免费个人版 Pro，无需付费或续费。', en: 'Your account has complimentary personal Pro lifetime access — no payment or renewal needed.' })
+              : tr({ zh: '你已经是永久会员，无需再次购买。', en: 'You already have lifetime membership — nothing to buy.' })}
+          </p>
+          {renderPerks(universalPerks, 'common')}
+        </section>
       ) : (
         <div className="mem-plan-sections">
           {!directApp && <div className="mem-payment-choice">
@@ -418,8 +418,8 @@ export default function MembershipPage() {
             <h2 id="free-plan-title" className="mem-plan-section-title">Free</h2>
             <div className="mem-tier-price"><strong>{fmtPrice(0, 'CNY')}</strong></div>
             <AppLink href="/" className="mem-free-link">{tr({ zh: '免费使用 CubeRoot', en: 'Use CubeRoot for free' })}</AppLink>
-            <BenefitsContainer className="mem-store-benefits">
-              {!desktopLayout && <MoreToggle as="summary">{tr({ zh: 'Free 权益', en: 'Free benefits' })}</MoreToggle>}
+            <div className="mem-store-benefits">
+              <h3 className="mem-benefits-title">{tr({ zh: 'Free 权益', en: 'Free benefits' })}</h3>
               <ul className="mem-plan-perks">
                 {[
                   { zh: '用计时器记录成绩，查看个人平均成绩', en: 'Time solves and track your averages' },
@@ -432,23 +432,23 @@ export default function MembershipPage() {
                   { zh: '查询 WCA 比赛成绩、排名和纪录', en: 'Look up WCA results, rankings and records' },
                 ].map(perk => <li key={perk.en}><Check size={13} />{tr(perk)}</li>)}
               </ul>
-            </BenefitsContainer>
+            </div>
           </section>
           <section id="personal-plans-title" className="mem-plan-section" aria-labelledby="universal-perks-title">
             <h2 id="universal-perks-title" className="mem-plan-section-title">Pro</h2>
             {renderPlans(visiblePersonal, selectedPersonal)}
-            <BenefitsContainer className="mem-store-benefits">
-              {!desktopLayout && <MoreToggle as="summary">{tr({ zh: 'Pro 权益', en: 'Pro benefits' })}</MoreToggle>}
+            <div className="mem-store-benefits">
+              <h3 className="mem-benefits-title">{tr({ zh: 'Pro 权益', en: 'Pro benefits' })}</h3>
               {renderPerks([...universalPerks, ...(selectedPersonal?.perks ?? [])], 'common')}
-            </BenefitsContainer>
+            </div>
           </section>
           <section id="enterprise-plans-title" className="mem-plan-section" aria-labelledby="enterprise-perks-title">
             <h2 id="enterprise-perks-title" className="mem-plan-section-title">{tr({ zh: '企业 Pro', en: 'Enterprise Pro' })}</h2>
             {renderPlans(visibleEnterprise, selectedEnterprise, true)}
-            <BenefitsContainer className="mem-store-benefits">
-              {!desktopLayout && <MoreToggle as="summary">{tr({ zh: '企业 Pro 权益', en: 'Enterprise Pro benefits' })}</MoreToggle>}
+            <div className="mem-store-benefits">
+              <h3 className="mem-benefits-title">{tr({ zh: '企业 Pro 权益', en: 'Enterprise Pro benefits' })}</h3>
               {renderPerks([...enterpriseSharedPerks, ...(selectedEnterprise?.perks ?? []).filter(id => !universalPerks.includes(id))], 'enterprise')}
-            </BenefitsContainer>
+            </div>
           </section>
         </div>
       )}

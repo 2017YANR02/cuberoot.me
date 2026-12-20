@@ -24,7 +24,7 @@ interface Achievement {
 
 const EMPTY: never[] = [];
 
-export const GrandSlamBadges = memo(function GrandSlamBadges({ rows, wcaId, isZh, records = {}, podiums = EMPTY, results = EMPTY, comps = EMPTY, countryIso2 = '', extraAchievements = EMPTY, memberKind = null, femaleRecords = EMPTY, femaleNationalComplete = false }: {
+export const GrandSlamBadges = memo(function GrandSlamBadges({ rows, wcaId, isZh, records = {}, podiums = EMPTY, results = EMPTY, comps = EMPTY, countryIso2 = '', extraAchievements = EMPTY, memberKind = null, memberLifetime = false, femaleRecords = EMPTY, femaleNationalComplete = false }: {
   rows: Achievement[]; wcaId: string; isZh: boolean;
   records?: WcaPersonProfile['personal_records'];
   podiums?: (Pick<ChampionshipPodiumRow, 'level' | 'place' | 'eventId'> & Partial<ChampionshipPodiumRow>)[];
@@ -33,6 +33,7 @@ export const GrandSlamBadges = memo(function GrandSlamBadges({ rows, wcaId, isZh
   countryIso2?: string;
   extraAchievements?: ExplorerAchievement[];
   memberKind?: ReturnType<typeof publicMemberBadgeKind>;
+  memberLifetime?: boolean;
   femaleRecords?: FemalePersonRecord[];
   femaleNationalComplete?: boolean;
 }) {
@@ -84,9 +85,14 @@ export const GrandSlamBadges = memo(function GrandSlamBadges({ rows, wcaId, isZh
   return (
     <section className="wp-achievements" aria-label={t('成就', 'Achievements')}>
       <div className="wp-achievements-list">
-        {memberKind && <AchievementBadge kind={memberKind} description={memberKind === 'enterpriseMember'
-          ? t('CubeRoot 有效企业会员。感谢你对 CubeRoot 的支持。', 'An active CubeRoot enterprise member. Thank you for supporting CubeRoot.')
-          : t('CubeRoot 有效个人会员。感谢你对 CubeRoot 的支持。', 'An active CubeRoot individual member. Thank you for supporting CubeRoot.')}>
+        {memberKind && <AchievementBadge
+          kind={memberKind}
+          titleOverride={memberKind === 'personalMember' && memberLifetime ? { zh: '永久会员', en: 'Lifetime member' } : undefined}
+          description={memberKind === 'enterpriseMember'
+            ? t('CubeRoot 有效企业会员。感谢你对 CubeRoot 的支持。', 'An active CubeRoot enterprise member. Thank you for supporting CubeRoot.')
+            : memberLifetime
+              ? t('CubeRoot 永久个人会员。感谢你对 CubeRoot 的支持。', 'A CubeRoot lifetime personal member. Thank you for supporting CubeRoot.')
+              : t('CubeRoot 有效个人会员。感谢你对 CubeRoot 的支持。', 'An active CubeRoot individual member. Thank you for supporting CubeRoot.')}>
           <AppLink href="/membership" prefetch={false}>{t('了解会员权益', 'Explore membership benefits')}</AppLink>
         </AchievementBadge>}
         {explorer.map(a => <AchievementBadge key={`${a.kind}:${a.event}:${a.record}`} kind={a.kind} event={a.event} achievement={a}
@@ -156,7 +162,7 @@ export const GrandSlamBadges = memo(function GrandSlamBadges({ rows, wcaId, isZh
 });
 
 const PersonAchievements = memo(function PersonAchievements({ wcaId, isZh, records, results, comps, countryIso2, femaleRecords, femaleNationalComplete }: { wcaId: string; isZh: boolean; records: WcaPersonProfile['personal_records']; results: WcaResultRow[] | null; comps: WcaCompetition[] | null; countryIso2?: string; femaleRecords?: FemalePersonRecord[]; femaleNationalComplete?: boolean }) {
-  const [member, setMember] = useState<{ wcaId: string; kind: ReturnType<typeof publicMemberBadgeKind> } | null>(null);
+  const [member, setMember] = useState<{ wcaId: string; kind: ReturnType<typeof publicMemberBadgeKind>; lifetime: boolean } | null>(null);
   useEffect(() => {
     let controller: AbortController | undefined;
     const refresh = () => {
@@ -165,9 +171,10 @@ const PersonAchievements = memo(function PersonAchievements({ wcaId, isZh, recor
       const request = new AbortController();
       controller = request;
       listPublicMembers(request.signal).then(members => {
-        if (!request.signal.aborted) setMember({ wcaId, kind: publicMemberBadgeKind(members.find(m => m.wcaId === wcaId)) });
+        const matched = members.find(m => m.wcaId === wcaId);
+        if (!request.signal.aborted) setMember({ wcaId, kind: publicMemberBadgeKind(matched), lifetime: matched?.planSlug === 'lifetime' });
       }).catch(() => {
-        if (!request.signal.aborted) setMember({ wcaId, kind: null });
+        if (!request.signal.aborted) setMember({ wcaId, kind: null, lifetime: false });
       });
     };
     refresh();
@@ -201,7 +208,7 @@ const PersonAchievements = memo(function PersonAchievements({ wcaId, isZh, recor
       .catch(() => { /* An unavailable achievement feed must not block the person profile. */ });
     return () => controller.abort();
   }, []);
-  return <GrandSlamBadges rows={rows} wcaId={wcaId} isZh={isZh} records={records} results={results ?? EMPTY} comps={comps ?? EMPTY} countryIso2={countryIso2} femaleRecords={femaleRecords} femaleNationalComplete={femaleNationalComplete} memberKind={member?.wcaId === wcaId ? member.kind : null} extraAchievements={extra?.wcaId === wcaId ? extra.rows : EMPTY} podiums={podiums?.wcaId === wcaId ? podiums.rows : EMPTY} />;
+  return <GrandSlamBadges rows={rows} wcaId={wcaId} isZh={isZh} records={records} results={results ?? EMPTY} comps={comps ?? EMPTY} countryIso2={countryIso2} femaleRecords={femaleRecords} femaleNationalComplete={femaleNationalComplete} memberKind={member?.wcaId === wcaId ? member.kind : null} memberLifetime={member?.wcaId === wcaId ? member.lifetime : false} extraAchievements={extra?.wcaId === wcaId ? extra.rows : EMPTY} podiums={podiums?.wcaId === wcaId ? podiums.rows : EMPTY} />;
 });
 
 export default PersonAchievements;
