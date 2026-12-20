@@ -153,7 +153,7 @@ for (const [host, url] of [['Android', process.env.TIMER_APP_URL], ['Harmony', p
           const labels = page.locator('.timer-results-entry .shell-stat-lbl:visible');
           await labels.first().waitFor();
           expect(await labels.evaluateAll(items => items.every(el => el.scrollWidth <= el.clientWidth + 1))).toBe(true);
-          await large.evaluate(el => el.remove());
+          await large.evaluate(el => el.parentNode?.removeChild(el));
         }
         if (start === 410) {
           await settings.click();

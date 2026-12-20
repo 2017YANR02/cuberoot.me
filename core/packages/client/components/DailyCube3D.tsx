@@ -320,7 +320,7 @@ const DailyCube3D = forwardRef<DailyCube3DHandle, DailyCube3DProps>(function Dai
     let renderer: THREE.WebGLRenderer;
     try {
       const attributes = { antialias: true, alpha: true, powerPreference: 'high-performance' } as const;
-      const context = canvas.getContext('webgl2', attributes);
+      const context = canvas.getContext('webgl2', attributes) as WebGL2RenderingContext | null;
       if (!context) {
         setDiagram(true);
         return;
