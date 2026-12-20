@@ -1,14 +1,16 @@
 import { ALG_CATALOG, ALG_PUZZLES, CFOP_SET_SLUGS, type AlgFile, type AlgPuzzle } from '@cuberoot/shared/alg';
 import { buildCaseSlugMap } from '@cuberoot/shared/recon/alg-case-link';
 import { primaryCaseName } from '@cuberoot/shared/recon/alg-case-display';
-import { loadAlgSnapshotJson } from '@/lib/alg-snapshot-server';
+import { loadAlgSnapshotJson, pendingFtoSets } from '@/lib/alg-snapshot-server';
 import { displayCaseAlg, shortOriName } from '@/lib/alg_display';
 import type { FormulaSearchSet } from '@/lib/formula-search';
 
 export const dynamic = 'force-static';
-export const dynamicParams = false;
+export const dynamicParams = true;
 export const revalidate = 3600;
-export function generateStaticParams() {
+export async function generateStaticParams() {
+  const pending = await pendingFtoSets();
+  if (pending.size) return [{ group: 'cfop' }];
   return [{ group: 'cfop' }, { group: 'other' }];
 }
 
