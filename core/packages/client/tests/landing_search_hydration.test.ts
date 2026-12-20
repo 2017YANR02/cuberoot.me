@@ -7,9 +7,20 @@ import { act, createElement, StrictMode, type AnchorHTMLAttributes, type MouseEv
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReconHit } from '@/lib/site-search';
+import type { Comp } from '@/lib/comp-search';
+import type { GlossaryHit, ReconHit, SiteSearchResult } from '@/lib/site-search';
+import type { WcaPerson } from '@cuberoot/shared/wca-search';
 
-const searchState = vi.hoisted(() => ({ recons: [] as ReconHit[] }));
+const searchState = vi.hoisted(() => ({
+  comps: [] as Comp[],
+  persons: [] as WcaPerson[],
+  posts: [] as SiteSearchResult['postMatches'],
+  glossary: [] as GlossaryHit[],
+  recons: [] as ReconHit[],
+  yearMatch: null as string | null,
+}));
+
+const routerPush = vi.hoisted(() => vi.fn());
 
 const authState = vi.hoisted(() => ({ user: { uid: 66, wcaId: '2017YANR02' } as { uid: number; wcaId: string } | null, login: vi.fn() }));
 vi.mock('@/lib/auth-store', () => ({ useAuthUser: () => authState.user, getAuthUser: () => authState.user, authActions: { login: authState.login }, useAuthStore: { getState: () => authState } }));
@@ -35,7 +46,7 @@ vi.mock('next/link', () => ({
 vi.mock('next/navigation', () => ({
   useParams: () => ({ lang: routeState.lang }),
   usePathname: () => (routeState.lang === 'zh' ? '/zh' : '/'),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: routerPush }),
 }));
 vi.mock('@/hooks/useSpeechToText', () => ({
   useSpeechToText: (options: typeof dictation) => { dictation.onResult = options.onResult; return speechState; },
@@ -56,11 +67,11 @@ vi.mock('@/lib/site-search', () => ({
     toolMatches: [],
     lookupMatches: [],
     statMatches: [],
-    personMatches: [],
-    compMatches: [],
+    personMatches: searchState.persons,
+    compMatches: searchState.comps,
     reconMatches: searchState.recons,
-    glossaryMatches: [],
-    postMatches: [],
+    glossaryMatches: searchState.glossary,
+    postMatches: searchState.posts,
     aboutMatches: [],
     stackMatches: [],
     algSetMatches: [],
@@ -77,8 +88,10 @@ vi.mock('@/lib/site-search', () => ({
     translationSearchPending: false,
     translationSearchError: false,
     translationStale: false,
-    totalCount: (query === '蓝牙' ? 15 : query.trim() ? options.cards.length : 0) + searchState.recons.length,
-    yearMatch: null,
+    totalCount: (query === '蓝牙' ? 15 : query.trim() ? options.cards.length : 0)
+      + searchState.comps.length + searchState.persons.length + searchState.posts.length
+      + searchState.glossary.length + searchState.recons.length,
+    yearMatch: searchState.yearMatch,
   }),
 }));
 
@@ -91,7 +104,13 @@ import { changeAppLanguage } from '@/i18n/i18n-client';
 describe('LandingSearch placeholder hydration', () => {
   beforeEach(() => {
     authState.login.mockClear();
+    routerPush.mockClear();
+    searchState.comps = [];
+    searchState.persons = [];
+    searchState.posts = [];
+    searchState.glossary = [];
     searchState.recons = [];
+    searchState.yearMatch = null;
     localStorage.clear();
     routeState.lang = 'zh';
     authState.user = { uid: 66, wcaId: '2017YANR02' };
@@ -560,5 +579,79 @@ describe('LandingSearch placeholder hydration', () => {
     host.innerHTML = renderToStaticMarkup(createElement(LandingSearch, { cards: [], lang: 'zh' }));
     expect(host.querySelector('[role="status"]')?.textContent).toContain('Default - Wireless Mic Rx');
     expect(host.querySelector('[role="status"]')?.textContent).toContain('检查麦克风是否静音');
+  });
+
+  it('lists competitions before pages, persons, announcements, glossary, and recons, and opens the first competition as the first result', async () => {
+    const server = queueServer();
+    server.reject('model_unavailable', 503);
+    searchState.comps = [{
+      id: 'WC2027',
+      name: 'MoYu WCA World Championship 2027',
+      city: 'Uppsala',
+      country: 'se',
+      start_date: '2027-07-22',
+      end_date: '2027-07-25',
+    }];
+    searchState.persons = [{ wcaId: '2017YANR02', name: 'Ruimin Yan', iso2: 'cn', avatarUrl: '' }];
+    searchState.posts = [{
+      id: 'wc-2027-host',
+      date: '2025-07-07',
+      title: { zh: '2027 年 WCA 世锦赛举办城市公告', en: 'WC 2027 host announcement' },
+      snippet: '',
+    }];
+    searchState.glossary = [{ head: '大满贯', body: '世锦赛 + 洲际赛 + 国家级赛事的项目冠军', slug: 'grand-slam' }];
+    searchState.recons = [{ id: 1, person: '耿暄一', personIso2: 'cn', valueStr: '3.05', event: '333', comp: 'WC 2025', date: '2025-07-05' }];
+
+    const cards = [{
+      id: 'announcement:wc-2027',
+      href: '/wca/wc-2027',
+      internal: true,
+      nameZh: '2027 年 WCA 世锦赛：举办城市公告',
+      nameEn: 'WCA World Championship 2027: Host City Announcement',
+      sectionTitleZh: 'WCA 统计',
+      sectionTitleEn: 'WCA Stats',
+    }];
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(createElement(LandingSearch, {
+        cards, lang: 'zh', query: '世锦赛', persistentResults: true,
+      })));
+      const headings = Array.from(host.querySelectorAll('.landing-search-section-header h3')).map(h => h.textContent);
+      expect(headings).toEqual(['比赛', '页面', '选手', 'WCA 公告', '术语', '复盘']);
+
+      await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="提问"]')!.click());
+      await settle();
+      const firstResultBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent === '打开首个搜索结果');
+      expect(firstResultBtn).toBeTruthy();
+      await act(async () => firstResultBtn!.click());
+      expect(routerPush).toHaveBeenCalledWith(expect.stringContaining('/zh/wca/comp/WC2027'), undefined);
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  });
+
+  it('orders bare year queries as Year, Competitions, Recons, then Persons', () => {
+    searchState.yearMatch = '2026';
+    searchState.comps = [{
+      id: 'GuangzhouGrandOpen2026',
+      name: 'Guangzhou Grand Open 2026',
+      city: 'Guangzhou',
+      country: 'cn',
+      start_date: '2026-10-05',
+      end_date: '2026-10-06',
+    }];
+    searchState.persons = [{ wcaId: '2026TEST01', name: 'Test Cuber', iso2: 'cn', avatarUrl: '' }];
+    searchState.recons = [{ id: 2, person: '耿暄一', personIso2: 'cn', valueStr: '2.51', event: '333', date: '2026-10-05' }];
+
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(createElement(LandingSearch, {
+      cards: [], lang: 'zh', query: '2026', persistentResults: true,
+    }));
+    const headings = Array.from(host.querySelectorAll('.landing-search-section-header h3')).map(h => h.textContent);
+    expect(headings).toEqual(['年份', '比赛', '复盘', '选手']);
   });
 });

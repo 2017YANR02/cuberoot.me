@@ -736,31 +736,34 @@ export default function LandingSearch({
   const pushInternal = (href: string) => { closeAfter(); router.push(href); };
   const goFirstResult = () => {
     if (formulaMatches.length) { pushInternal(langHref(formulaMatches[0].href)); return; }
-    if (!yearMatch && cardMatches.length > 0) { goCard(cardMatches[0]); return; }
-    if (personMatches.length > 0) { pushInternal(langHref(`/wca/persons/${personMatches[0].wcaId}`)); return; }
     if (yearMatch) { pushInternal(langHref('/wca/comp', `year=${yearMatch}`)); return; }
     if (pasteIntent) { goPasteIntent(pasteIntent); return; }
-    if (postMatches.length > 0) { pushInternal(langHref(`/regulation/post/${postMatches[0].id}`)); return; }
-    if (translationMatches.length > 0) { pushInternal(langHref('/regulation/translation/search', `q=${encodeURIComponent(query.trim())}`)); return; }
-    if (forumMatches.length > 0) { pushInternal(langHref(`/forum/t/${forumMatches[0].id}`)); return; }
-    if (platformMatches.length > 0) { pushInternal(langHref(platformMatches[0].href)); return; }
-    if (toolMatches.length > 0) { pushInternal(langHref(toolMatches[0].path)); return; }
-    if (lookupMatches.length > 0) { pushInternal(langHref(lookupMatches[0].path, lookupMatches[0].extraQuery)); return; }
-    if (statMatches.length > 0 && statMatches[0].items.length > 0) {
-      const it = statMatches[0].items[0];
-      if (it.kind === 'stat') pushInternal(langHref(`/wca/${it.stat.id}`));
-      else pushInternal(`${langHref(`/wca/${it.parent.id}`)}#metric=${it.metric.id}`);
-      return;
-    }
-    if (aboutMatches.length > 0) { pushInternal(langHref(`/wca/about/${aboutMatches[0].id}`)); return; }
-    if (stackMatches.length > 0) { pushInternal(langHref(`/dev/stack/${stackMatches[0].slug}`)); return; }
-    if (glossaryMatches.length > 0) { pushInternal(`${langHref('/wiki')}#${glossaryMatches[0].slug}`); return; }
-    if (algSetMatches.length > 0) { pushInternal(langHref(algSetMatches[0].path)); return; }
     if (compMatches.length > 0) {
       pushInternal(compLinkProps(compMatches[0].id, undefined, lang).href);
       return;
     }
+    if (!yearMatch && cardMatches.length > 0) { goCard(cardMatches[0]); return; }
+    if (!yearMatch && personMatches.length > 0) { pushInternal(langHref(`/wca/persons/${personMatches[0].wcaId}`)); return; }
+    if (postMatches.length > 0) { pushInternal(langHref(`/regulation/post/${postMatches[0].id}`)); return; }
+    if (translationMatches.length > 0) { pushInternal(langHref('/regulation/translation/search', `q=${encodeURIComponent(query.trim())}`)); return; }
+    if (forumMatches.length > 0) { pushInternal(langHref(`/forum/t/${forumMatches[0].id}`)); return; }
+    if (!yearMatch) {
+      if (platformMatches.length > 0) { pushInternal(langHref(platformMatches[0].href)); return; }
+      if (algSetMatches.length > 0) { pushInternal(langHref(algSetMatches[0].path)); return; }
+      if (toolMatches.length > 0) { pushInternal(langHref(toolMatches[0].path)); return; }
+      if (lookupMatches.length > 0) { pushInternal(langHref(lookupMatches[0].path, lookupMatches[0].extraQuery)); return; }
+      if (statMatches.length > 0 && statMatches[0].items.length > 0) {
+        const it = statMatches[0].items[0];
+        if (it.kind === 'stat') pushInternal(langHref(`/wca/${it.stat.id}`));
+        else pushInternal(`${langHref(`/wca/${it.parent.id}`)}#metric=${it.metric.id}`);
+        return;
+      }
+      if (aboutMatches.length > 0) { pushInternal(langHref(`/wca/about/${aboutMatches[0].id}`)); return; }
+      if (stackMatches.length > 0) { pushInternal(langHref(`/dev/stack/${stackMatches[0].slug}`)); return; }
+      if (glossaryMatches.length > 0) { pushInternal(`${langHref('/wiki')}#${glossaryMatches[0].slug}`); return; }
+    }
     if (reconMatches.length > 0) { pushInternal(langHref(`/recon/${reconPathSeg(reconMatches[0])}`)); return; }
+    if (yearMatch && personMatches.length > 0) { pushInternal(langHref(`/wca/persons/${personMatches[0].wcaId}`)); return; }
   };
 
   const formulaActionLabel = tr({ zh: '打开匹配的公式', en: 'Open matching algorithm' });
@@ -854,47 +857,6 @@ export default function LandingSearch({
               {formulaSearchError && <p role="status">{tr({ zh: '部分公式暂时无法查询。', en: 'Some algorithms could not be searched.' })}</p>}
             </section>
           )}
-          {!yearMatch && cardMatches.length > 0 && (
-            <section className="landing-search-section">
-              <div className="landing-search-section-header">
-                <LayoutGrid size={14} strokeWidth={1.75} />
-                <h3>{tr({ zh: '页面', en: 'Pages'
-                })}</h3>
-              </div>
-              <div className="landing-search-grid">
-                {cardMatches.map(c => (
-                  <Link
-                    key={c.id}
-                    data-analytics-entry={c.id}
-                    data-analytics-placement="search"
-                    href={c.href}
-                    prefetch={false}
-                    className="landing-search-item"
-                    onClick={closeAfter}
-                  >
-                    <span className="landing-search-item-name">{(isZh ? c.nameZh : c.nameEn)}</span>
-                    <span className="landing-search-item-meta">{(isZh ? c.sectionTitleZh : c.sectionTitleEn)}</span>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {personsSection}
-          {!searchOnly && !conversation && (assistantBusy || assistantError || assistantAnswer || query.trim().length > SITE_ASSISTANT_QUESTION_MAX_LENGTH) && (
-          <section className="landing-search-section landing-search-answer" aria-live="polite" aria-busy={assistantBusy}>
-            {assistantBusy ? <p>{tr({ zh: '正在回答…', en: 'Preparing an answer…' })}</p>
-              : assistantError ? <>
-                <p>{tr(ASSISTANT_ERROR_TEXT[assistantError])}</p>
-                {(assistantError === 'login_required' || assistantError === 'wca_link_required') && <button type="button" className="landing-search-item" onClick={() => authActions.login()}>{tr({ zh: '前往账号页', en: 'Go to account' })}</button>}
-                {totalCount > 0 && <button type="button" className="landing-search-item" onClick={goFirstResult}>{tr({ zh: '打开首个搜索结果', en: 'Open the first search result' })}</button>}
-              </> : assistantAnswer ? <>
-                <div className="landing-search-answer-text"><SiteAssistantAnswerText result={assistantAnswer}/></div>
-                <button type="button" className="landing-search-item" onClick={() => setAssistantDialog(true)}>{tr({zh:'继续对话',en:'Continue conversation'})}</button>
-
-              </> : <p>{tr({ zh: `请把问题缩短到 ${SITE_ASSISTANT_QUESTION_MAX_LENGTH} 字以内。`, en: `Please keep your question within ${SITE_ASSISTANT_QUESTION_MAX_LENGTH} characters.` })}</p>}
-          </section>
-          )}
           {yearMatch && (
             <section className="landing-search-section">
               <div className="landing-search-section-header">
@@ -935,6 +897,88 @@ export default function LandingSearch({
                 </button>
               </div>
             </section>
+          )}
+          {compMatches.length > 0 && (
+            <section className="landing-search-section">
+              <div className="landing-search-section-header">
+                <CalendarDays size={14} strokeWidth={1.75} />
+                <h3>{tr({ zh: '比赛', en: 'Competitions'
+                })}</h3>
+                {compMatches.length > COMP_INITIAL_CAP && (
+                  <HeaderMore
+                    overflow={compMatches.length - COMP_INITIAL_CAP}
+                    title={(isZh ? `查看全部 ${compMatches.length} 场` : `View all ${compMatches.length}`)}
+                    href={hrefWithQuery('/wca/comp', `view=list&q=${encodeURIComponent(q)}`)}
+                    onClick={closeAfter}
+                  />
+                )}
+              </div>
+              <div className="landing-search-grid">
+                {visibleComps.map(c => {
+                  const cityStr = c.city ? localizeCity(c.city, isZh, c.country) : '';
+                  return (
+                    <Link
+                      key={c.id}
+                      {...compLinkProps(c.id)}
+                      className="landing-search-item landing-search-item--rich"
+                      onClick={closeAfter}
+                    >
+                      <Flag iso2={c.country} className="country-flag" />
+                      <span className="landing-search-item-main">
+                        <span className="landing-search-item-name">
+                          <CompCell compId={c.id} compName={c.name} isZh={isZh} date={c.start_date} noFlag />
+                        </span>
+                        <span className="landing-search-item-meta">
+                          <span className="landing-search-date">{formatDateRangeIso(c.start_date, c.end_date)}</span>
+                          {cityStr ? ` ${cityStr}` : ''}
+                        </span>
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+          {!yearMatch && cardMatches.length > 0 && (
+            <section className="landing-search-section">
+              <div className="landing-search-section-header">
+                <LayoutGrid size={14} strokeWidth={1.75} />
+                <h3>{tr({ zh: '页面', en: 'Pages'
+                })}</h3>
+              </div>
+              <div className="landing-search-grid">
+                {cardMatches.map(c => (
+                  <Link
+                    key={c.id}
+                    data-analytics-entry={c.id}
+                    data-analytics-placement="search"
+                    href={c.href}
+                    prefetch={false}
+                    className="landing-search-item"
+                    onClick={closeAfter}
+                  >
+                    <span className="landing-search-item-name">{(isZh ? c.nameZh : c.nameEn)}</span>
+                    <span className="landing-search-item-meta">{(isZh ? c.sectionTitleZh : c.sectionTitleEn)}</span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {!yearMatch && personsSection}
+          {!searchOnly && !conversation && (assistantBusy || assistantError || assistantAnswer || query.trim().length > SITE_ASSISTANT_QUESTION_MAX_LENGTH) && (
+          <section className="landing-search-section landing-search-answer" aria-live="polite" aria-busy={assistantBusy}>
+            {assistantBusy ? <p>{tr({ zh: '正在回答…', en: 'Preparing an answer…' })}</p>
+              : assistantError ? <>
+                <p>{tr(ASSISTANT_ERROR_TEXT[assistantError])}</p>
+                {(assistantError === 'login_required' || assistantError === 'wca_link_required') && <button type="button" className="landing-search-item" onClick={() => authActions.login()}>{tr({ zh: '前往账号页', en: 'Go to account' })}</button>}
+                {totalCount > 0 && <button type="button" className="landing-search-item" onClick={goFirstResult}>{tr({ zh: '打开首个搜索结果', en: 'Open the first search result' })}</button>}
+              </> : assistantAnswer ? <>
+                <div className="landing-search-answer-text"><SiteAssistantAnswerText result={assistantAnswer}/></div>
+                <button type="button" className="landing-search-item" onClick={() => setAssistantDialog(true)}>{tr({zh:'继续对话',en:'Continue conversation'})}</button>
+
+              </> : <p>{tr({ zh: `请把问题缩短到 ${SITE_ASSISTANT_QUESTION_MAX_LENGTH} 字以内。`, en: `Please keep your question within ${SITE_ASSISTANT_QUESTION_MAX_LENGTH} characters.` })}</p>}
+          </section>
           )}
 
           {postMatches.length > 0 && (
@@ -1227,49 +1271,6 @@ export default function LandingSearch({
           </>
           )}
 
-          {compMatches.length > 0 && (
-            <section className="landing-search-section">
-              <div className="landing-search-section-header">
-                <CalendarDays size={14} strokeWidth={1.75} />
-                <h3>{tr({ zh: '比赛', en: 'Competitions'
-                })}</h3>
-                {compMatches.length > COMP_INITIAL_CAP && (
-                  <HeaderMore
-                    overflow={compMatches.length - COMP_INITIAL_CAP}
-                    title={(isZh ? `查看全部 ${compMatches.length} 场` : `View all ${compMatches.length}`)}
-                    href={hrefWithQuery('/wca/comp', `view=list&q=${encodeURIComponent(q)}`)}
-                    onClick={closeAfter}
-                  />
-                )}
-              </div>
-              <div className="landing-search-grid">
-                {visibleComps.map(c => {
-                  const cityStr = c.city ? localizeCity(c.city, isZh, c.country) : '';
-                  return (
-                    <Link
-                      key={c.id}
-                      {...compLinkProps(c.id)}
-                      className="landing-search-item landing-search-item--rich"
-                      onClick={closeAfter}
-                    >
-                      <Flag iso2={c.country} className="country-flag" />
-                      <span className="landing-search-item-main">
-                        <span className="landing-search-item-name">
-                          <CompCell compId={c.id} compName={c.name} isZh={isZh} date={c.start_date} noFlag />
-                        </span>
-                        <span className="landing-search-item-meta">
-                          <span className="landing-search-date">{formatDateRangeIso(c.start_date, c.end_date)}</span>
-                          {cityStr ? ` ${cityStr}` : ''}
-                        </span>
-                      </span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-
           {reconMatches.length > 0 && (
             <section className="landing-search-section">
               <div className="landing-search-section-header">
@@ -1311,6 +1312,8 @@ export default function LandingSearch({
               </div>
             </section>
           )}
+
+          {yearMatch && personsSection}
         </div>
   );
 
