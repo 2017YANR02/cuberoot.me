@@ -35,6 +35,7 @@
         "public/**",
         "**/sim/**"
       ],
+      "ignoreBinaries": ["ffmpeg", "pdftotext", "pdftoppm"],
       "ignoreDependencies": ["playwright"]
     },
     "apps/desktop": {
