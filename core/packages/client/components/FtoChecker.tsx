@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useHashHighlight } from '@/hooks/useHashHighlight';
+import { useRef, useState } from 'react';
 import type { AlgCase } from '@cuberoot/shared/alg-types';
 import { primaryCaseName } from '@cuberoot/shared/recon/alg-case-display';
 import { useT } from '@/hooks/useT';
@@ -16,16 +17,13 @@ export function FtoChecker(props: Props) {
   const t = useT();
   const panel = useRef<HTMLDetailsElement>(null);
   // The case data can arrive after the browser has tried to find the fragment.
-  useEffect(() => {
-    const show = () => {
-      if (window.location.hash !== '#fto-check' || !panel.current) return;
+  useHashHighlight({
+    block: 'start',
+    reveal(hash) {
+      if (hash !== '#fto-check' || !panel.current) return false;
       panel.current.open = true;
-      panel.current.scrollIntoView({ block: 'start' });
-    };
-    show();
-    window.addEventListener('hashchange', show);
-    return () => window.removeEventListener('hashchange', show);
-  }, []);
+    },
+  });
   return <details id="fto-check" ref={panel} className="fto-checker">
     <summary>{t('用这张图校验公式', 'Check an algorithm against this diagram')}</summary>
     <CheckForm key={props.initial} {...props} />
@@ -78,15 +76,15 @@ function CheckForm({ set, item, initial }: Props) {
       </div>
       <div className="fto-check-input">
         <label>{t('输入完整公式，包含起手和收尾调整。', 'Enter a full algorithm, including setup and final adjustments.')}
-          <textarea value={raw} rows={2} maxLength={512} spellCheck={false} autoCapitalize="off" autoCorrect="off"
+          <textarea className="fto-raw" value={raw} rows={2} maxLength={512} spellCheck={false} autoCapitalize="off" autoCorrect="off"
             onChange={e => { setResult(undefined); setRaw(e.target.value); }} />
         </label>
         <div className="fto-check-actions">
-          <select aria-label={t('公式记号', 'Notation')} value={format} onChange={e => { setFormat(e.target.value); setResult(undefined); }}>
+          <select className="fto-format" aria-label={t('公式记号', 'Notation')} value={format} onChange={e => { setFormat(e.target.value); setResult(undefined); }}>
             <option value="EIF">{t('EIF 网站记号', 'EIF website notation')}</option>
             <option value="CIF">{t('CIF 原表记号', 'CIF sheet notation')}</option>
           </select>
-          <button type="submit" className="btn-primary" disabled={!raw.trim()}>{t('校验', 'Check')}</button>
+          <button type="submit" className="btn-primary fto-submit" disabled={!raw.trim()}>{t('校验', 'Check')}</button>
         </div>
         <output aria-live="polite" data-passed={result?.pass}>{result?.msg}
           {eif && format === 'CIF' && <> EIF <code>{eif}</code></>}

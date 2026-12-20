@@ -64,15 +64,15 @@ body[data-site-scenery] .fto-checker .fto-check-input :is(textarea, select) {
   -webkit-backdrop-filter: var(--af-glass-frost);
   backdrop-filter: var(--af-glass-frost);
 }
-.fto-check-input textarea,
-.fto-check-input select {
+.fto-check-input .fto-raw,
+.fto-check-input .fto-format {
   font-size: 1rem;
   color: var(--foreground);
   background: var(--muted);
   padding: 9px 14px;
   border: 1px solid var(--border);
 }
-.fto-check-input textarea {
+.fto-check-input .fto-raw {
   box-sizing: border-box;
   font-family: var(--font-mono), monospace;
   display: block;
@@ -84,9 +84,9 @@ body[data-site-scenery] .fto-checker .fto-check-input :is(textarea, select) {
   margin: 6px 0 12px;
 }
 .fto-check-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.fto-check-actions select { border-radius: 999px; max-width: 100%; }
+.fto-check-actions .fto-format { border-radius: 999px; max-width: 100%; }
 .fto-check-actions > * { min-height: 44px; }
-.fto-check-actions button:disabled { opacity: .55; cursor: default; }
+.fto-check-actions .fto-submit:disabled { opacity: .55; cursor: default; }
 .fto-check-input output:not(:empty) { display: block; margin-top: 12px; color: var(--foreground); }
 .fto-sources :is(summary, textarea, select):focus-visible {
   outline: 2px solid var(--accent);
