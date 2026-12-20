@@ -19,7 +19,9 @@ import { turnFeedback } from '@/lib/speed-training/feedback';
 import { inputRhythm, rhythmText } from '@/lib/speed-training/rhythm';
 import { TRACKS } from '@/lib/speed-training/tracks';
 import { QuestionDiagram, sceneRotation } from './QuestionDiagram';
-import DiagramPlayer, { useClassDisplay } from './DiagramPlayer';
+import DiagramPlayer from './DiagramPlayer';
+import { useClassDisplay } from '@/components/sim-embed/useClassDisplay';
+import { usePracticeTime } from '@/hooks/usePracticeTime';
 import { questionMask, reviewPosition, simulatorLink } from './mask';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer';
 import AppLink from '@/components/AppLink';
@@ -50,29 +52,6 @@ type Props = {
   jump: (position: number) => void;
   finish: () => void;
 };
-
-function usePracticeTime(paused: boolean) {
-  const start = useRef(0);
-  const elapsed = useRef(0);
-  useEffect(() => {
-    if (paused) return;
-    function pause() {
-      if (start.current) elapsed.current += performance.now() - start.current;
-      start.current = 0;
-    }
-    function onVisibility() {
-      pause();
-      if (!document.hidden) start.current = performance.now();
-    }
-    onVisibility();
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      pause();
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [paused]);
-  return () => elapsed.current + (start.current ? performance.now() - start.current : 0);
-}
 
 function MovePad({ wide, disabled, preview, onSelect }: {
   wide: boolean; disabled: boolean; preview?: string; onSelect: (move: string) => void;
@@ -135,7 +114,7 @@ export default function Exercise({ question: q, track, byHand, fixedMode, onMode
   // A notation lookup is a free choice of letters. It cannot move the puzzle,
   // suggest a solution or add time to the student's first input.
   const [notation, setNotation] = useState('');
-  const display = useClassDisplay(stage);
+  const { display, onMountError } = useClassDisplay(stage);
   const diagram = display === 'diagram';
   const [simReady, setSimReady] = useState(false);
   const ready = diagram || simReady;
@@ -290,6 +269,7 @@ export default function Exercise({ question: q, track, byHand, fixedMode, onMode
             allowUserLayerTurn={move => canTurn(q, move) && stroke.length < MAX_MOVES}
             lockUserTurns={() => !!notation || recorded.current || stroke.length >= MAX_MOVES}
             onBlockedUserLayerTurn={() => setWarning(true)}
+            onMountError={onMountError}
             onReady={() => setMounted(true)}
             onUserMove={recordMove} />}
           {!diagram && (!ready || flat) && <div className="sc-static" aria-hidden="true">

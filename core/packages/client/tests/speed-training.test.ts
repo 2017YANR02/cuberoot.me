@@ -55,7 +55,7 @@ describe('classroom exercises', () => {
       expect(count, q.id).toBeGreaterThanOrEqual(9);
       if (track === 'cross') expect(count).toBe(13);
       if (track === 'oll') expect(count).toBe(9);
-      if (q.id.startsWith('pair-')) expect(count).toBe(19);
+      if (q.id.startsWith('pair-')) expect(count).toBe(18); // 13 cross stickers and one pair
     }
   });
 
