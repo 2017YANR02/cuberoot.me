@@ -1,15 +1,18 @@
 'use client';
 
 import MoreToggle from '@/components/MoreToggle';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { tr } from '@/i18n/tr';
 import { useTrainingStats } from '@/hooks/useTrainingStats';
+import type { TrainingAttempt } from '@/lib/training-stats';
 import './training-stats.css';
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
 
-export default function TrainingStatsPanel({ group, description }: { group: string; description?: string }) {
+export default function TrainingStatsPanel({ group, description, ungraded, renderResult }: {
+  group: string; description?: string; ungraded?: boolean; renderResult?: (attempt: TrainingAttempt) => ReactNode;
+}) {
   const { stats, reset, unsaved } = useTrainingStats(group);
   const [confirmGroup, setConfirmGroup] = useState<string | null>(null);
   const graded = stats.correct + stats.wrong;
@@ -21,8 +24,10 @@ export default function TrainingStatsPanel({ group, description }: { group: stri
       {description && <p>{description}</p>}
       <dl className="training-stats-metrics" aria-live="polite">
         <div><dt>{tr({ zh: '累计完成', en: 'Completed' })}</dt><dd>{stats.total}</dd></div>
-        <div><dt>{tr({ zh: '正确 / 错误', en: 'Correct / Wrong' })}</dt><dd>{stats.correct} / {stats.wrong}</dd></div>
-        <div><dt>{tr({ zh: '正确率', en: 'Accuracy' })}</dt><dd>{graded ? `${Math.round(stats.correct / graded * 100)}%` : '—'}</dd></div>
+        {!ungraded && <>
+          <div><dt>{tr({ zh: '正确 / 错误', en: 'Correct / Wrong' })}</dt><dd>{stats.correct} / {stats.wrong}</dd></div>
+          <div><dt>{tr({ zh: '正确率', en: 'Accuracy' })}</dt><dd>{graded ? `${Math.round(stats.correct / graded * 100)}%` : '—'}</dd></div>
+        </>}
         <div><dt>{tr({ zh: '平均用时', en: 'Mean time' })}</dt><dd>{stats.timed ? seconds(stats.totalMs / stats.timed) : '—'}</dd></div>
         <div><dt>{tr({ zh: '最快用时', en: 'Best time' })}</dt><dd>{stats.bestMs === null ? '—' : seconds(stats.bestMs)}</dd></div>
       </dl>
@@ -31,7 +36,7 @@ export default function TrainingStatsPanel({ group, description }: { group: stri
         <ol className="training-stats-history">{[...stats.recent].reverse().map(attempt => (
           <li key={attempt.id}>
             <time dateTime={new Date(attempt.at).toISOString()}>{new Date(attempt.at).toLocaleString()}</time>
-            <span>{attempt.correct === null ? tr({ zh: '已完成', en: 'Completed' }) : attempt.correct ? tr({ zh: '正确', en: 'Correct' }) : tr({ zh: '错误', en: 'Wrong' })}</span>
+            {renderResult?.(attempt) ?? <span>{attempt.correct === null ? tr({ zh: '已完成', en: 'Completed' }) : attempt.correct ? tr({ zh: '正确', en: 'Correct' }) : tr({ zh: '错误', en: 'Wrong' })}</span>}
             <span>{attempt.durationMs === undefined ? '—' : seconds(attempt.durationMs)}</span>
           </li>
         ))}</ol>

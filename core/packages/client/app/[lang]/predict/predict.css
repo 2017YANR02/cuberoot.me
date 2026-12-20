@@ -382,3 +382,95 @@
   /* 每一步现在可点(跳到那一步),手机上给足指头落点 */
   .predict-move { font-size: 1rem; min-width: 2.4rem; padding: 0.5rem 0.6rem; }
 }
+
+/* F+F */
+.predict-boardcol.is-predicting .predict-replay { visibility: hidden; }
+.predict-page:has(.predict-pairs) .predict-board-canvas { cursor: grab; }
+.predict-page:has(.predict-pairs) .predict-move:disabled {
+  opacity: 1;
+  cursor: default;
+  outline: none;
+}
+.predict-pairs p { flex-wrap: wrap; gap: 0.25rem; }
+.predict-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12rem;
+  font-family: var(--font-mono), monospace;
+}
+.predict-slot i {
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 0.24rem;
+  border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent);
+}
+.predict-slot i:last-of-type { margin-right: 0.16rem; }
+.predict-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+}
+.predict-options button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 1rem;
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  padding: 0.32rem 0.25rem 0.32rem 1.4rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.predict-options button > span:first-child {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  position: absolute;
+  top: 0.7rem;
+  left: 0.65rem;
+}
+.predict-options button:disabled { cursor: default; opacity: 1; }
+.predict-options .is-correct { color: var(--signal-success); }
+.predict-options .is-wrong { color: var(--destructive); }
+.predict-options :is(.is-correct, .is-wrong) {
+  box-shadow: inset 0 0 0 2px currentColor;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.predict-options button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) {
+  .predict-options button:enabled:hover { background: var(--accent-soft); }
+}
+.predict-pairs [role="status"] {
+  color: var(--muted-foreground);
+  font-size: 0.9rem;
+}
+.predict-pairs [role="status"].predict-done { color: var(--signal-success); }
+
+@media (max-width: 899px) {
+  .predict-page:has(.predict-pairs) .predict-board { width: min(100%, 38svh); }
+  .predict-page:has(.predict-pairs) .predict-moves { margin-top: 0.5rem; }
+  .predict-pairs .predict-options button > span:not(:first-child) {
+    zoom: 0.78;
+  }
+}
+
+.predict-xx {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+}
+.predict-xx-layout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.predict-xx .predict-control--inline { align-self: center; }
+.predict-xx-layout .predict-control--inline { align-self: flex-start; }
+.predict-xx-layout .predict-select { appearance: auto; cursor: pointer; }
+.predict-xx .f2l-slot-button:disabled { background: var(--muted); }
