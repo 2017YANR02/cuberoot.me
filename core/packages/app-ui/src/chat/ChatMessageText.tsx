@@ -1,11 +1,16 @@
 import { Fragment, useMemo, useState } from 'react';
 
-export interface ChatExpression { token: string; src: string; zh: string; en: string; large?: boolean }
+export interface ChatExpression { token: string; src: string; posterSrc?: string; zh: string; en: string; large?: boolean }
 export interface ChatExpressionPack { id: string; zh: string; en: string; items: ChatExpression[] }
 
 function ExpressionImage({ item }: { item: ChatExpression }) {
   const [failed, setFailed] = useState(false);
-  return failed ? item.token : <img src={item.src} alt={item.token} className={item.large ? 'friend-chat-pet-expression' : 'friend-chat-inline-expression'} onError={() => setFailed(true)} />;
+  if (failed) return item.token;
+  const image = <img src={item.src} alt={item.token} className={item.large ? 'friend-chat-pet-expression' : 'friend-chat-inline-expression'} onError={() => setFailed(true)} />;
+  return item.posterSrc ? <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcSet={item.posterSrc} />
+    {image}
+  </picture> : image;
 }
 
 /** Only host-catalogued tokens become images; all other input remains React text. */

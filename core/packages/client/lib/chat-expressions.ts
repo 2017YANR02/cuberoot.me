@@ -20,7 +20,8 @@ export function getPetExpressionPacks(catalog: DeskPetCatalog | null): ChatExpre
     // Script-driven cloud animations do not execute in an image; use their shared thumbnail.
     const items = group.scripted ? [{ token: `[pet:${entry.id}:idle]`, src: theme.thumb, ...label, large: true }]
       : group.anims.map(anim => ({
-        token: `[pet:${entry.id}:${anim.file}]`,
+        posterSrc: anim.posterSrc,
+        token: `[pet:${entry.id}:${anim.legacyFile ?? anim.file}]`,
         src: anim.src ?? `${group.base}${anim.file}${group.v ? `?v=${group.v}` : ''}`,
         zh: `${label.zh} ${anim.zh}`, en: `${label.en} ${anim.en}`, large: true,
       }));
