@@ -272,6 +272,12 @@ notificationRoutes.get('/notifications', async (c) => {
     .filter((k) => /^[a-z0-9_]{1,32}$/.test(k));
   const params: unknown[] = [user.wcaId];
   let filter = '';
+  const id = c.req.query('id');
+  if (id !== undefined) {
+    if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) return c.json({ error: 'Invalid notification id' }, 400);
+    filter += ' AND id = ?';
+    params.push(id);
+  }
   if (unreadOnly) {
     filter += ' AND read_at IS NULL';
   }

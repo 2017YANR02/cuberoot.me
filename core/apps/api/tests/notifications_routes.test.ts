@@ -57,6 +57,19 @@ describe('notification inbox filtering and unread toggle', () => {
     expect(params).toEqual(['u7', ['forum_reply', 'forum_mention'], 20]);
   });
 
+  it('looks up a push by id only inside the signed-in inbox and rejects malformed IDs', async () => {
+    mocks.query.mockResolvedValueOnce([]);
+    const response = await notificationRoutes.request('/notifications?id=42');
+    expect(await response.json()).toEqual([]);
+    const [sql, params] = mocks.query.mock.calls[0];
+    expect(sql).toContain('WHERE user_key = ? AND id = ?');
+    expect(params).toEqual(['u7', '42', 30]);
+    for (const id of ['', '0', '1e2', '9007199254740993']) {
+      expect((await notificationRoutes.request('/notifications?id=' + id)).status).toBe(400);
+    }
+    expect(mocks.query).toHaveBeenCalledOnce();
+  });
+
   it('marks specific notifications back to unread on POST /notifications/unread', async () => {
     mocks.query.mockResolvedValueOnce([]);
     const res = await notificationRoutes.request('/notifications/unread', {

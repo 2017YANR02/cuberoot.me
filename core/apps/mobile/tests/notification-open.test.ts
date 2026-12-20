@@ -21,7 +21,7 @@ describe('native notification handoff', () => {
     m.native.mock.calls[0][1]({ ...tap, notificationId: '43' });
     m.native.mock.calls[0][1]({ ...tap, link: 'https://evil.test' });
     expect(listener).toHaveBeenCalledTimes(2);
-    await handle.remove(); expect(m.remove).toHaveBeenCalledTimes(1);
+    await handle.remove(); expect(m.remove).toHaveBeenCalledTimes(2);
   });
   it('uses the same Android callback for cold intents and appUrlOpen, excluding auth callbacks', async () => {
     m.platform = 'android'; const listener = vi.fn();
@@ -44,9 +44,19 @@ describe('native notification handoff', () => {
     expect(listener.mock.calls).toEqual([[tap], [{ ...tap, notificationId: '43' }]]);
     await handle.remove();
   });
-  it('cleans up a listener if cold-state reading fails', async () => {
+  it('recovers an inbox tap on iOS resume even when the initial pending read failed', async () => {
     m.platform = 'ios'; m.pending.mockRejectedValueOnce(new Error('unavailable'));
-    await expect(addNotificationOpenListener(vi.fn())).rejects.toThrow('unavailable');
-    expect(m.remove).toHaveBeenCalledTimes(1);
+    const listener = vi.fn();
+    const handle = await addNotificationOpenListener(listener);
+    const inbox = { ...tap, kind: 'inbox', link: '/notifications' };
+    m.pending.mockResolvedValueOnce({ notification: inbox });
+    expect(m.app.mock.calls[0][0]).toBe('appStateChange');
+    m.app.mock.calls[0][1]({ isActive: false });
+    expect(m.pending).toHaveBeenCalledOnce();
+    m.app.mock.calls[0][1]({ isActive: true });
+    await Promise.resolve();
+    expect(listener).toHaveBeenCalledWith(inbox);
+    await handle.remove();
+    expect(m.remove).toHaveBeenCalledTimes(2);
   });
 });

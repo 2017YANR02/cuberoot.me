@@ -8,6 +8,12 @@ let openAccount: (() => void) | null = null;
 let surface: MobileEmbedSurface | null = null;
 let inlineAccountSettings = false;
 let accountDetailNavigation = false;
+export type AccountHandoff = {
+  uid: number;
+  replaceEntry: (path: string) => void;
+  openExternal: (href: string) => void;
+};
+let accountHandoff: AccountHandoff | null = null;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -17,6 +23,17 @@ const snapshot = () => openAppearance !== null;
 const serverSnapshot = () => false;
 const surfaceSnapshot = () => surface;
 const serverSurfaceSnapshot = () => null;
+
+/** A cached web profile can precede the App's actual ticket exchange. */
+export function setInstalledAccountHandoff(value: AccountHandoff | null) {
+  if (accountHandoff === value) return;
+  accountHandoff = value;
+  for (const listener of listeners) listener();
+}
+
+export function useInstalledAccountHandoff() {
+  return useSyncExternalStore(subscribe, () => accountHandoff, serverSurfaceSnapshot);
+}
 
 /** Set only after MobileEmbedBridge validates the parent init and capability. */
 export function setInstalledShellNavigation(open: (() => void) | null, nextSurface: MobileEmbedSurface | null = null, inlineSettings = false, detailNavigation = false, accountAction: (() => void) | null = null): void {

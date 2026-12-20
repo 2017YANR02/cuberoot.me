@@ -21,6 +21,9 @@ export class NotificationOpenQueue {
     if (blocked) return null;
     this.pending = null;
     this.remember(opened.notificationId);
+    // The payload may only name the inbox. Resolve private links inside the
+    // authenticated account frame using the validated notification ID.
+    if (opened.kind === 'inbox') return `/notifications?open=${opened.notificationId}`;
     // The shared Tools surface adds the current app language exactly once.
     return opened.link.replace(/^\/zh\//, '/');
   }

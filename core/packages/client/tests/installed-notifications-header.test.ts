@@ -1,18 +1,86 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react';
+import { act, createElement, Fragment } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import NotificationsPage from '@/app/[lang]/notifications/page';
 import { setInstalledShellNavigation } from '@/lib/installed-shell-navigation';
+import MobileEmbedBridge from '@/components/MobileEmbedBridge';
+import { mobileEmbedExternalMessage, mobileEmbedInitMessage, mobileEmbedWebSessionMessage } from '@cuberoot/shared/mobile-embed';
 
-const { user, fetchNotifications } = vi.hoisted(() => ({ user: { uid: 1 }, fetchNotifications: vi.fn(async () => []) }));
+const { user, fetchNotifications, markNotificationsRead, replace } = vi.hoisted(() => ({
+  user: { uid: 1 }, fetchNotifications: vi.fn().mockResolvedValue([]),
+  markNotificationsRead: vi.fn().mockResolvedValue(undefined), replace: vi.fn(),
+}));
+vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => ({ replace }) }));
+vi.mock('@/lib/web-session-handoff', () => ({ exchangeWebSessionTicket: async () => ({ token: 'test', user }) }));
 vi.mock('@/hooks/useT', () => ({ useT: () => (_zh: string, en: string) => en }));
-vi.mock('@/lib/auth-store', () => ({ useAuthUser: () => user, authActions: { login: vi.fn() } }));
+vi.mock('@/lib/auth-store', () => ({
+  useAuthUser: () => user, authActions: { login: vi.fn() }, getAuthUser: () => user,
+  subscribeAuthUser: () => () => {}, subscribeExplicitAuthLogout: () => () => {},
+  applySession: async () => true, getSessionToken: () => 'test',
+}));
 vi.mock('@/components/PageBackLink', () => ({ default: () => createElement('a', { href: '/' }, 'Back') }));
 vi.mock('@/app/[lang]/notifications/_CompetitionPreferences', () => ({ default: () => createElement('div', { 'data-competition-preferences': '' }) }));
 vi.mock('@/app/[lang]/notifications/_RecordPreferences', () => ({ default: () => null }));
-vi.mock('@/lib/notifications-api', () => ({ fetchNotifications, fetchEmailNotifyPref: async () => null }));
+vi.mock('@/lib/notifications-api', () => ({ fetchNotifications, markNotificationsRead, fetchEmailNotifyPref: async () => null }));
 vi.mock('@/lib/notifications-unread', () => ({ refreshNotificationsUnread: vi.fn() }));
+
+it.each([
+  ['/notifications', null],
+  ['/friends?view=chats&peer=9', '/zh/friends?view=chats&peer=9'],
+  ['/forum/t/43#post-44', '/zh/forum/t/43#post-44'],
+  ['https://cuberoot.me/en/wca/comp/Test2026', '/zh/wca/comp/Test2026'],
+  ['https://cubing.com/competition/Test/live?eventId=333&roundNumber=1', 'external'],
+  ['https://live.worldcubeassociation.org/competitions/42/rounds/123', 'external'],
+  ['//evil.test', null],
+  ['missing', null],
+])('resolves only the tapped inbox row after account handoff (%s)', async (link, target) => {
+  vi.clearAllMocks();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const previous = location.href;
+  const parent = { postMessage: vi.fn() };
+  vi.stubGlobal('parent', parent);
+  window.name = 'cuberoot-mobile-account';
+  window.history.replaceState(null, '', '/zh/notifications?open=42');
+  const run = 'https://github.com/example/test/actions/runs/123';
+  const row = { id: 42, kind: 'monitor_alert', title: '比赛异常', excerpt: '数据库检查失败。' + run, link, read: false };
+  fetchNotifications.mockResolvedValueOnce([{ ...row, id: 43, link: '/admin' }, ...(link === 'missing' ? [] : [row])]);
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const send = (data: object) => act(async () => window.dispatchEvent(new MessageEvent('message', {
+    data, origin: 'capacitor://localhost', source: parent as unknown as Window,
+  })));
+  try {
+    await act(async () => root.render(createElement(Fragment, null, createElement(MobileEmbedBridge), createElement(NotificationsPage))));
+    await send(mobileEmbedInitMessage('account', { accountDetailNavigation: true }));
+    expect(fetchNotifications).not.toHaveBeenCalled();
+    await send(mobileEmbedWebSessionMessage('a'.repeat(43), 'request-A'));
+    expect(fetchNotifications).toHaveBeenCalledWith(50, { id: 42 });
+    if (link === 'missing') {
+      expect(markNotificationsRead).not.toHaveBeenCalled();
+      expect(host.querySelector('.ntf-search')).not.toBeNull();
+    } else {
+      expect(markNotificationsRead).toHaveBeenCalledExactlyOnceWith([42]);
+      if (!target) {
+        expect(host.querySelector('.ntf-detail h2')?.textContent).toBe(row.title);
+        expect(host.querySelector('.ntf-detail p')?.textContent).toBe(row.excerpt);
+        expect(host.querySelector('a')?.href).toBe(run);
+      }
+    }
+    if (target === 'external') {
+      expect(parent.postMessage).toHaveBeenCalledWith(mobileEmbedExternalMessage('account', link!), 'capacitor://localhost');
+      expect(replace).not.toHaveBeenCalled();
+    } else if (target) expect(replace).toHaveBeenCalledExactlyOnceWith(target);
+    else expect(replace).not.toHaveBeenCalled();
+    if (target !== 'external') expect(parent.postMessage.mock.calls.some(([data]) => data.type === 'cuberoot:mobile:external')).toBe(false);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    window.name = '';
+    window.history.replaceState(null, '', previous);
+    vi.unstubAllGlobals();
+  }
+});
 
 it('leaves the App shell in charge of the title and back link while preserving message settings', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

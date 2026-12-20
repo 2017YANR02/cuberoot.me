@@ -28,7 +28,7 @@ export type NotificationKind =
   | 'competition_organizer_rejected'
   | 'competition_rejected'
   | 'wca_record' | 'wca_result_change'
-  | 'membership_payment' | 'career_application' | 'trail_film_ready'
+  | 'membership_payment' | 'membership_granted' | 'career_application' | 'trail_film_ready'
   | 'document_change'
   | 'cal_reminder' | 'cal_invite' | 'cal_rsvp'
   | 'teaching_message'
@@ -51,14 +51,15 @@ export interface SiteNotification {
 
 export async function fetchNotifications(
   limit = 30,
-  search?: { q: string; kinds: string[]; before?: number; unreadOnly?: boolean; categoryKinds?: string[] },
+  search?: { q?: string; kinds?: string[]; before?: number; unreadOnly?: boolean; categoryKinds?: string[]; id?: number },
 ): Promise<SiteNotification[]> {
   const params = new URLSearchParams({ limit: String(limit) });
+  if (search?.id !== undefined) params.set('id', String(search.id));
   if (search?.unreadOnly) params.set('unread', '1');
   if (search?.categoryKinds?.length) params.set('categoryKinds', search.categoryKinds.join(','));
   if (search?.q) {
     params.set('q', search.q);
-    params.set('kinds', search.kinds.join(','));
+    params.set('kinds', search.kinds?.join(',') ?? '');
     params.set('tz', Intl.DateTimeFormat().resolvedOptions().timeZone);
   }
   if (search?.before) params.set('before', String(search.before));

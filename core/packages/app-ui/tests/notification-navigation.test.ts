@@ -38,7 +38,7 @@ describe('notification navigation', () => {
     q.offer({ ...inbox, link: '/wca/comp/Test2026' });
     expect(q.take(7, true, false)).toBeNull();
     q.offer(inbox);
-    expect(q.take(7, true, false)).toBe('/notifications');
+    expect(q.take(7, true, false)).toBe('/notifications?open=42');
   });
   it('opens a published result link with its competitor identity', () => {
     const link = '/wca/comp/Test2026/result/333/f/2025LIAN01';
