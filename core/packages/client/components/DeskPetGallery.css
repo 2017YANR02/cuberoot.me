@@ -72,3 +72,65 @@
   color:var(--muted-foreground);font:inherit;font-size:.8rem;cursor:pointer;
 }
 .deskpet-story .deskpet-view-reset:hover { color:var(--foreground); }
+
+/* The Aurora landscape has its own night lighting in both site themes. */
+.deskpet-grid-play {
+  margin-inline-start:auto; display:inline-flex; align-items:center; gap:6px; min-height:36px;
+  border:0; border-radius:999px; background:var(--muted); color:var(--foreground);
+  padding:0 14px; font:inherit; font-size:14px; cursor:pointer;
+}
+.deskpet-grid-play[aria-pressed=true] { background:var(--primary); color:var(--primary-foreground); }
+.deskpet-gallery[data-character=rootbeast] .deskpet-gallery-grid { gap:22px 16px; }
+.deskpet-gallery [data-pet=rootbeast] .deskpet-gallery-tile {
+  position:relative; border-radius:20px; padding-bottom:13px; overflow:hidden;
+  background:linear-gradient(155deg, color-mix(in srgb,var(--signal-info) 6%,var(--card)),var(--muted));
+  transition:box-shadow .22s ease, transform .22s ease;
+}
+.deskpet-gallery [data-pet=rootbeast] .deskpet-gallery-media picture { display:block; width:100%; height:100%; }
+.deskpet-gallery [data-pet=rootbeast] .deskpet-gallery-media img { image-rendering:auto; }
+.deskpet-gallery [data-pet=rootbeast] [data-story-id]:not([data-story-id="rootbeast:aurora"]) img,
+.deskpet-story[data-pet=rootbeast] .deskpet-story-art :is(canvas,img) {
+  filter:drop-shadow(0 0 .8px color-mix(in srgb,var(--foreground) 54%,transparent));
+}
+.deskpet-gallery [data-pet=rootbeast] figcaption { margin-top:-4px; }
+.deskpet-gallery [data-pet=rootbeast] .deskpet-gallery-scene-name { font-weight:580; }
+.deskpet-gallery [data-story-id="rootbeast:aurora"] { grid-column:1/-1; }
+.deskpet-gallery [data-story-id="rootbeast:aurora"] .deskpet-gallery-tile { padding:0; border-radius:26px; }
+.deskpet-gallery [data-story-id="rootbeast:aurora"] .deskpet-gallery-media { aspect-ratio:3.8; min-height:220px; }
+.deskpet-gallery [data-story-id="rootbeast:aurora"] .deskpet-gallery-media img { object-fit:cover; object-position:72% center; }
+.deskpet-gallery [data-story-id="rootbeast:aurora"] figcaption {
+  position:absolute; inset:0; margin:0; text-align:start; color:white; padding-inline:5.5% 48%;
+  display:flex; flex-direction:column; justify-content:center; align-items:flex-start; gap:9px;
+  background:linear-gradient(90deg,rgb(7 13 57 / .88),rgb(15 26 78 / .58) 32%,transparent 64%);
+}
+.deskpet-gallery [data-story-id="rootbeast:aurora"] .deskpet-gallery-scene-name {
+  color:inherit; font-size:clamp(25px,3.45vw,42px); line-height:1.18; font-weight:710; letter-spacing:-.035em;
+}
+.deskpet-cover-description { font-size:clamp(14px,1.42vw,16px); text-wrap:balance; }
+.deskpet-cover-play {
+  display:inline-flex; gap:7px; align-items:center; margin-top:10px; padding:11px 19px;
+  font-weight:630; font-size:14px; line-height:1.5; border-radius:99px; background:white; color:var(--bg-primary);
+}
+.deskpet-gallery .deskpet-story[data-pet=rootbeast] .deskpet-story-art {
+  overflow:hidden; border-radius:28px;
+  background:radial-gradient(ellipse at 48% 65%,var(--card), color-mix(in srgb,var(--signal-info) 8%,var(--muted)));
+}
+.deskpet-story[data-pet=rootbeast] .deskpet-story-playback [data-story-button] { border-radius:50%; background:var(--muted); }
+.deskpet-story[data-pet=rootbeast] .deskpet-story-playback [data-story-button]:nth-child(2) { background:var(--primary); color:var(--primary-foreground); }
+.deskpet-story[data-pet=rootbeast] .deskpet-story-controls [hidden] { display:none; }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .deskpet-gallery [data-pet=rootbeast] .deskpet-gallery-tile:hover {
+    transform:translateY(-3px); box-shadow:0 10px 26px color-mix(in srgb,var(--foreground) 9%,transparent);
+  }
+}
+@media (max-width:700px) {
+  .deskpet-gallery[data-character=rootbeast] .deskpet-gallery-grid { gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .deskpet-gallery [data-story-id="rootbeast:aurora"] .deskpet-gallery-media { aspect-ratio:1.85; min-height:188px; }
+  .deskpet-gallery [data-story-id="rootbeast:aurora"] figcaption { padding-inline:5% 53%; gap:6px; }
+  .deskpet-gallery [data-story-id="rootbeast:aurora"] .deskpet-gallery-scene-name { font-size:clamp(19px,5vw,26px); }
+  .deskpet-cover-description { font-size:13px; }
+  .deskpet-cover-play { font-size:12px; padding:8px 12px; margin-top:4px; }
+  .deskpet-grid-play { font-size:13px; padding:0 10px; }
+}
+@media (max-width:410px) { .deskpet-cover-description { display:none; } }
+@media (prefers-reduced-motion:reduce) { .deskpet-grid-play { display:none; } }

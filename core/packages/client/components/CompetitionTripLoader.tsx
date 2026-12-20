@@ -73,7 +73,7 @@ export function CompetitionTripLoader({ label, air = false }: { label: string; a
           <path d="M162 92Q162 83 172 83h56q10 0 10 9" fill="var(--ct-navy)" />
           {/* An external SVG can continue its own animation when the host reduces motion. */}
           {reduced
-            ? <image href="/competitions/weekly-arena-rootbeast.svg?v=2" x="153" y="21" width="93" height="80" />
+            ? <image href="/deskpet/rootbeast-3d/portrait.webp?v=1" x="153" y="21" width="93" height="80" />
             : <image href={conductor.src} x="132" y="-25" width="136" height="136" />}
           <g transform="translate(193 36) rotate(-9)">
             <g className="ct-cap">

@@ -237,7 +237,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   const frameProgress = useReviewProgress({
     running: phase === 'processing', complete: phase === 'result',
     label: t('生成复盘...', 'Generating reconstruction...'),
-    runnerSrc: new URL('../../client/public/deskpet/rootbeast-run.svg', import.meta.url).href,
+    runnerSrc: new URL('../../client/public/deskpet/rootbeast-3d/motion/run.webp', import.meta.url).href,
     readFrameFraction: () => frameFraction.current, duration: range.end - range.start,
   });
   const title = t('视频复盘', 'Video review');

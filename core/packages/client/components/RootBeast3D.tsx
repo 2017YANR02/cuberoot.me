@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { tr } from '@/i18n/tr';
+import { getRootBeastScene } from '@/lib/deskpet-rootbeast';
 import type { Clip, Player } from '@/lib/rootbeast3d/player';
 
-export default function RootBeast3D({ clip, label, player, onReady, still = false }: {
+export default function RootBeast3D({ clip, label, player, onReady, onFallback, still = false }: {
   clip: Clip;
   label?: string;
   player?: RefObject<Player | null>;
+  onFallback?: () => void;
   onReady?: (paused: boolean) => void;
   still?: boolean;
 }) {
@@ -15,7 +16,8 @@ export default function RootBeast3D({ clip, label, player, onReady, still = fals
   const drag = useRef<{ x: number; y: number; id: number } | null>(null);
   const [failed, setFailed] = useState(false);
   const ready = useRef(onReady);
-  useEffect(() => { ready.current = onReady; }, [onReady]);
+  const fallback = useRef(onFallback);
+  useEffect(() => { ready.current = onReady; fallback.current = onFallback; }, [onReady, onFallback]);
   useEffect(() => {
     let live = true;
     let instance: Player | undefined;
@@ -27,8 +29,9 @@ export default function RootBeast3D({ clip, label, player, onReady, still = fals
       ready.current?.(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     }).catch(err => {
       if (live) {
-        console.error('Root Beast 3D', err);
+        console.warn('Using the pre-rendered Root Beast scene', err);
         setFailed(true);
+        fallback.current?.();
       }
     });
     return () => {
@@ -38,7 +41,13 @@ export default function RootBeast3D({ clip, label, player, onReady, still = fals
     };
   }, [clip, player, still]);
 
-  if (failed) return <span role="status">{tr({ zh: '无法加载 3D 场景', en: 'Could not load 3D scene' })}</span>;
+  if (failed) {
+    const film = getRootBeastScene('rootbeast:' + clip.id);
+    return <picture style={{ display:'block', width:'100%', height:'100%' }}>
+      {!still && <source media="(prefers-reduced-motion: no-preference)" srcSet={film?.src} />}
+      <img src={film?.posterSrc} alt={label ?? ''} style={{ width:'100%', height:'100%', objectFit:'contain' }} />
+    </picture>;
+  }
   return <canvas ref={ref} data-rootbeast-3d={clip.id}
     style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block',
       cursor: player ? 'grab' : undefined, touchAction: player ? 'none' : undefined }}

@@ -37,7 +37,7 @@
 .pets-name .compact-select-arrow { color: var(--muted-foreground); width: 18px; height: 18px; }
 .pets-page :is(nav a,button,.pets-name .compact-select-trigger):is(:hover,:focus-visible):not(:disabled),.pets-account:hover { color:var(--accent); }
 .pets-choice { display:flex; align-items:center; gap:12px; width:100%; font-size:15px; }
-.pets-choice .pets-rootbeast-thumb, .pets-choice img { width:36px; height:36px; object-fit:contain; }
+.pets-choice img { width:36px; height:36px; object-fit:contain; }
 .pets-choice small { margin-inline-start:auto; padding-left:14px; color:var(--muted-foreground); font-weight:400; }
 .pets-roster .compact-select-options { max-height: min(56svh, 470px); overflow:auto; }
 .pets-roster .pets-account { justify-content:center; width:100%; }

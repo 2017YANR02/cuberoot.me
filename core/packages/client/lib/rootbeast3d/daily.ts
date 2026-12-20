@@ -93,17 +93,23 @@ function building(r: Rig) {
   };
 }
 
+export function headphoneCup(parent: Rig['body']) {
+  const cup = group(parent);
+  ball(cup, ink, 0, 0, 0, .32, .395, .163);
+  ball(cup, violet, 0, 0, .121, .265, .317, .102);
+  ring(cup, mint, 0, 0, .204, .137, .019);
+  star(cup, cream, 0, 0, .225, .104);
+  return cup;
+}
+
 function music(r: Rig) {
   const headphones = group(r.body, 0, 0, -.27);
   tube(headphones, ink, [[-1.124, 0, 0], [-1.06, .55, 0], [-.68, .8, 0], [0, .88, 0],
     [.68, .8, 0], [1.06, .55, 0], [1.124, 0, 0]], .074);
   for (const side of [-1, 1]) {
-    const cup = group(headphones, side * 1.11, 0, 0);
+    const cup = headphoneCup(headphones);
+    cup.position.x = side * 1.11;
     cup.rotation.y = side * PI / 2;
-    ball(cup, ink, 0, 0, 0, .32, .395, .163);
-    ball(cup, violet, 0, 0, .121, .265, .317, .102);
-    ring(cup, mint, 0, 0, .204, .137, .019);
-    star(cup, cream, 0, 0, .225, .104);
   }
   const notes = [gold, pink, mint, gold].map(color => {
     const note = group(r.stage);

@@ -92,9 +92,9 @@ function portraitStage(scene: Scene) {
 
 export const defaultPitch = b2Pitch;
 
-export function buildScene(id: string, detail: boolean) {
+export function buildScene(id: string, detail: boolean, direct?: (rig: Rig) => (time: number) => void) {
   const r = new Rig();
-  const act = gestures(id, r) ?? daily(id, r) ?? cubing(id, r) ?? adventure(id, r) ?? skyStory(id, r);
+  const act = direct?.(r) ?? gestures(id, r) ?? daily(id, r) ?? cubing(id, r) ?? adventure(id, r) ?? skyStory(id, r);
   if (!act) throw new Error('Missing Root Beast scene: ' + id);
   const lights = id === 'aurora' ? aurora(r) : undefined;
   const shadow = id === 'airmail' ? undefined : contact(r);

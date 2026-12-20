@@ -58,7 +58,7 @@ export function gestures(id: string, r: Rig): ((t: number) => void) | undefined 
         tail.rotation.x += Math.sin(step - .65) * .22;
       };
     case 'double-jump':
-      r.span = 4.22;
+      r.span = 4.56;
       return t => {
         const flight = ease(.16, .6, t), flip = TAU * flight;
         const hop = Math.max(0, 1 - ((t - .38) / .22) ** 2);
@@ -78,6 +78,7 @@ export function gestures(id: string, r: Rig): ((t: number) => void) | undefined 
         r.blush = cheer;
       };
     case 'drag':
+      r.span = 4.04;
       return t => {
         const hang = pulse(.01, .28, .97, t);
         tail.rotation.z += hang * .45;

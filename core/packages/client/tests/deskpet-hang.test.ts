@@ -18,7 +18,7 @@ describe('top hanging', () => {
   it('reverses the delivered rig in place and cancels superseded release completion', () => {
     vi.useFakeTimers();
     const object = document.createElement('object');
-    const text = readFileSync(path.join(process.cwd(), 'public/deskpet/rootbeast-motion/rootbeast-hang-rig.svg'), 'utf8');
+    const text = readFileSync(path.join(process.cwd(), 'public/deskpet/rootbeast-3d/motion/hang-rig.svg'), 'utf8');
     const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
     Object.defineProperty(object, 'contentDocument', { value: doc });
     const onRest = vi.fn(), onPhase = vi.fn();

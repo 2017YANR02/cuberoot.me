@@ -1,0 +1,8 @@
+{
+  "posters": { "idle": 0.65, "double-jump": 0.755, "drag": 0.24 },
+  "articulated": [
+    "dizzy-loop", "hang-rig", "hang-enter", "hang-loop", "hang-release",
+    "music-rig-v3", "music-on-v3", "music-loop-v3", "music-off-v3",
+    "bottom-peek", "mouse-hunt", "sleep-in-place"
+  ]
+}

@@ -1,6 +1,6 @@
 import { DEFAULT_OPEN_PETS } from '@cuberoot/shared/deskpet';
 import { ORIGINAL_THEMES, type OriginalCharacterId, getOriginalScene, ORIGINAL_SCENES } from './deskpet-originals';
-import { ROOTBEAST_BASE, ROOTBEAST_VERSION, ROOTBEAST_FILES, ROOTBEAST_AUTO, ROOTBEAST_MINI_FILES, ROOTBEAST_MOTION_STATES, getRootBeastScene, ROOTBEAST_SCENES } from './deskpet-rootbeast';
+import { ROOTBEAST_BASE, ROOTBEAST_VERSION, ROOTBEAST_FILES, ROOTBEAST_AUTO, ROOTBEAST_MINI_FILES, ROOTBEAST_MOTION_STATES, getRootBeastScene, rootBeastPoster, ROOTBEAST_SCENES } from './deskpet-rootbeast';
 import type { CareAction } from './deskpet-care';
 
 export type ThemeId = 'clawd' | 'calico' | 'cloudling' | 'rootbeast' | OriginalCharacterId;
@@ -41,7 +41,7 @@ export const THEMES: Record<ThemeId, PetTheme> = {
   ...ORIGINAL_THEMES,
   rootbeast: {
     base: ROOTBEAST_BASE, version: ROOTBEAST_VERSION, inlineIdle: false,
-    thumb: `${ROOTBEAST_BASE}${ROOTBEAST_FILES.idle}?v=${ROOTBEAST_VERSION}`, thumbScale: 1.5,
+    thumb: rootBeastPoster('idle'), thumbScale: 1.36,
     label: { zh: '根号兽', en: 'Root Beast' }, files: ROOTBEAST_FILES, auto: ROOTBEAST_AUTO,
     mini: { offsetRatio: .14, enterMs: ROOTBEAST_MOTION_STATES['mini-enter'].durationMs, files: ROOTBEAST_MINI_FILES },
     motion: ROOTBEAST_MOTION_STATES,
