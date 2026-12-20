@@ -5,12 +5,26 @@ import { parseAsString, useQueryState } from 'nuqs';
 import { apiUrl } from '@/lib/api-base';
 import { safeCompetitionReturn } from '@/lib/competition-return';
 import { useT } from '@/hooks/useT';
+import { useMediaQuery } from '@/hooks/useIsMobile';
 import { ClearButton } from '@/components/ClearButton';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { Turnstile, type TurnstileChallenge } from './Turnstile';
 import './verification.css';
 
 interface ImageChallenge { id: string; image: string }
+
+function LightBridge({ active }: { active: boolean }) {
+  const allowMotion = useMediaQuery('(prefers-reduced-motion: no-preference)');
+  // Keep the cover visible on slow networks and when iOS blocks autoplay.
+  return <div className="competition-verification-bridge" aria-hidden="true">
+    <img src="/deskpet/rootbeast-light-bridge.webp?v=1" width="540" height="324" alt="" />
+    {active && allowMotion && <video src="/deskpet/rootbeast-light-bridge.mp4?v=1"
+      muted autoPlay loop playsInline disablePictureInPicture disableRemotePlayback
+      onPlaying={e => e.currentTarget.dataset.playing = 'true'}
+      onError={e => delete e.currentTarget.dataset.playing} />}
+  </div>;
+}
+
 export default function CompetitionVerifyPage() {
   const t = useT();
   const [returnTo] = useQueryState('returnTo', parseAsString);
@@ -119,9 +133,11 @@ export default function CompetitionVerifyPage() {
       window.location.replace(safeCompetitionReturn(returnTo));
     } catch (e) { setError(e instanceof Error ? e.message : t('验证失败，请重试。', 'Verification failed. Please retry.')); setBusy(false); }
   }
+  const automaticCheck = !showImage && !error && !autoFailure;
   return <main className="competition-verification">
     <header><span>CubeRoot</span></header>
-    <section data-site-surface={challenge && 'sitekey' in challenge && !error && !autoFailure ? undefined : 'panel'}>
+    <section data-site-surface={automaticCheck ? undefined : 'panel'}>
+      {automaticCheck && <LightBridge active={!!challenge && 'sitekey' in challenge} />}
       {challenge && 'sitekey' in challenge ? <>
         {error ? <>
             <p role="alert">{error}</p>
@@ -134,12 +150,11 @@ export default function CompetitionVerifyPage() {
             </> : <Turnstile challenge={challenge} onToken={token => void submit(token)} onError={automaticFailure} />}
             {busy ? <p role="status">{t('正在确认验证结果…', 'Checking verification…')}</p> : <div className="competition-verification-options">
               {autoFailure && <button className="competition-verification-action" type="button" onClick={() => window.location.reload()}>{t('重新自动验证', 'Retry automatic verification')}</button>}
-              <button className="competition-verification-action" type="button" onClick={() => void refresh(true)}>{t('改用图片验证码', 'Use an image code instead')}</button>
+              <button className="btn-secondary" type="button" onClick={() => void refresh(true)}>{t('改用图片验证码', 'Use an image code instead')}</button>
             </div>}
           </>}
       </> : !showImage ? <>
-        <h1>{t('正在确认访问状态…', 'Checking access…')}</h1>
-        <p role="status">{error || t('请稍候，正在返回原页面。', 'Please wait while we return to your page.')}</p>
+        <p role="status">{error || t('正在确认访问状态…', 'Checking access…')}</p>
         {error && <button className="competition-verification-action" type="button" onClick={() => void refresh()} disabled={busy}>{t('重试', 'Retry')}</button>}
       </> : <>
       <h1>{t('输入验证码', 'Enter the image code')}</h1>

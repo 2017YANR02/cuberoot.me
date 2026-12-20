@@ -44,8 +44,11 @@ let maps=readFileSync(process.argv[2] || 'ops/nginx/01-traffic-limits.conf','utf
   .replace('map $host $cuberoot_comp_only_until', 'map $http_x_test_mode $cuberoot_comp_only_until')
   .replace('include /etc/nginx/cuberoot-comp-only-until.conf;', 'default 0; scoped 4102444800; expired 1; combined 4102444800; combined-expired 1;')
   .replace('include /etc/nginx/cuberoot-permanent-comp-bans.conf;', '198.51.100.8 1;');
-let inc=readFileSync(process.argv[3] || 'ops/nginx/competition-access.inc','utf8').replace('http://127.0.0.1:3001/v1/competition-access/check', `http://127.0.0.1:${authPort}/check`);
+let inc=readFileSync(process.argv[3] || 'ops/nginx/competition-access.inc','utf8').replaceAll('http://127.0.0.1:3001/v1/competition-access/check', `http://127.0.0.1:${authPort}/check`);
 const limitsPath = process.argv[2] || 'ops/nginx/01-traffic-limits.conf';
+const scannerPath = join(dirname(limitsPath), limitsPath.endsWith('.new') ? '02-scanner-ban.conf.new' : '02-scanner-ban.conf');
+writeFileSync(dir + '/bans.tsv', '');
+const scanner = readFileSync(scannerPath, 'utf8').replaceAll('/var/lib/cuberoot-scanner/bans.tsv', dir + '/bans.tsv');
 const staticPath = join(dirname(limitsPath), limitsPath.endsWith('.new') ? 'static.cuberoot.me.conf.new' : 'static.cuberoot.me.conf');
 const staticVhost = readFileSync(staticPath, 'utf8');
 const snapshotLocation = staticVhost.match(/    location \^~ \/stats\/comp\/ \{[^}]+\}/)?.[0];
@@ -53,7 +56,7 @@ assert.ok(snapshotLocation, 'static snapshot location missing');
 mkdirSync(dir + '/stats/comp', { recursive: true });
 writeFileSync(dir + '/stats/comp/A.json', '{}');
 // Keep the loopback fixture and its private cache under the invoking user's UID.
-writeFileSync(dir+'/nginx.conf',`daemon off; master_process off; pid ${dir}/nginx.pid; error_log ${dir}/error.log; events {} http { lua_package_path "/www/server/nginx/lib/lua/?.lua;;"; access_log off; proxy_cache_path ${dir}/cache keys_zone=mock:1m; set_real_ip_from 127.0.0.1; real_ip_header X-Test-IP; map $http_x_test_cn $cuberoot_cn_exempt { default 0; 1 1; } ${maps} server { listen 127.0.0.1:${port}; server_name cuberoot.me; if ($cuberoot_lightpanda_denied) { return 403; } ${inc} root ${dir}; ${snapshotLocation}
+writeFileSync(dir+'/nginx.conf',`daemon off; master_process off; pid ${dir}/nginx.pid; error_log ${dir}/error.log; events {} http { lua_package_path "/www/server/nginx/lib/lua/?.lua;;"; access_log off; proxy_cache_path ${dir}/cache keys_zone=mock:1m; set_real_ip_from 127.0.0.1; real_ip_header X-Test-IP; map $http_x_test_cn $cuberoot_cn_exempt { default 0; 1 1; } ${maps} ${scanner} server { listen 127.0.0.1:${port}; server_name cuberoot.me; if ($cuberoot_lightpanda_denied) { return 403; } ${inc} root ${dir}; ${snapshotLocation}
   location ^~ /api/comp/ {
     proxy_cache mock;
     add_header X-Cache $upstream_cache_status;
@@ -79,6 +82,9 @@ for (const [agent, ip, status] of [
   ['Mozilla/5.0 (X11; Linux x86_64) (compatible; bingbot/2.0)', '13.66.139.1', 200],
   ['Mozilla/5.0 (Linux; Android 15) Chrome/155.0.0.0 Mobile', '198.51.100.6', 200],
   ['Mozilla/5.0 (Windows NT 10.0) Chrome/155.0.0.0', '198.51.100.6', 200],
+  ['SiteSucker for macOS/5.4.6', '198.51.100.6', 403],
+  ['sitesucker/5', '113.250.213.167', 403],
+  ['NotSiteSucker/5', '198.51.100.6', 200],
   ['Scrapy/2.13 (+https://scrapy.org)', '198.51.100.6', 403],
   ['Mozilla/4.5 (compatible; HTTrack 3.0x; Windows 98)', '198.51.100.6', 403],
   ['Mozilla/5.0 (X11; Linux x86_64) SearchScrapy/1.0', '198.51.100.6', 200],
@@ -174,5 +180,29 @@ for (const path of ['/zh/wca/comp/A', '/api/comp/A', '/v1/cubing-live/A', '/stat
 for (const path of ['/zh', '/zh/timer', '/robots.txt', '/api/comp/access', '/stats/scramble/example.json']) {
   assert.equal((await get(path, listed)).status, 200, path);
 }
+for (const [ip, cn] of [['113.250.213.167','1'], ['198.51.100.149','0']]) {
+  const h = { ...scoped, 'x-test-ip': ip, 'x-test-cn': cn };
+  const reads = verifierReads;
+  for (let n=0; n<120; n++) assert.equal((await get('/zh/wiki/' + n, h)).status, 200);
+  assert.equal(verifierReads, reads);
+  const next = await get('/wca/persons/A?x=1&b=2', { ...h, cookie: '__Secure-cuberoot_comp_manual=forged' });
+  assert.equal(next.status, 307);
+  assert.equal(new URL(next.headers.location, 'https://cuberoot.me').searchParams.get('returnTo'), '/wca/persons/A?x=1&b=2');
+  assert.equal(lastCheck['x-cuberoot-auth-subrequest'], undefined);
+  assert.equal((await get('/forum', { ...h, cookie: '__Secure-cuberoot_comp_manual=verified' })).status, 200);
+  assert.equal((await get('/forum', { ...h, 'x-test-mode': 'expired' })).status, 429);
+  const verified = { ...h, cookie: '__Secure-cuberoot_comp_manual=verified' };
+  for (let n=123; n<300; n++) assert.equal((await get('/forum', verified)).status, 200);
+  assert.equal((await get('/forum', verified)).status, 429);
+  assert.equal((await get('/v1/cubing-live-stream/Test', verified)).status, 200);
+  for (let n=0; n<240; n++) assert.equal((await get('/wca', { ...h, rsc: '1' })).status, 200);
+  const capped = await get('/api/comp/Test', h);
+  assert.equal(capped.status, 429);
+  assert.ok(Number(capped.headers['retry-after']) > 0);
+  for (const path of ['/zh/timer','/account','/competition-verify','/v1/auth/login','/api/comp/access']) {
+    assert.equal((await get(path, h)).status, 200, path);
+  }
+}
+console.log('PASS: global crawl protection, proof check and per-bucket limits');
 console.log('PASS: site verification, global competition snapshots and verified access, expiry, and scoped permanent source denies');
 } finally { child.kill('SIGQUIT');await nginxExited;await new Promise(r=>auth.close(r));}

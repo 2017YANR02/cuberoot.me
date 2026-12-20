@@ -27,7 +27,9 @@ function ruleValue(rule: FirewallRule, active: boolean) {
   return { name, description, active, conditionGroup, action };
 }
 
-const scrapingToolUA = String.raw`\b(?:[Ss][Cc][Rr][Aa][Pp][Yy]|[Hh][Tt][Tt][Rr][Aa][Cc][Kk])(?:/|\s+[0-9])`;
+const previousToolUA = String.raw`\b(?:[Ss][Cc][Rr][Aa][Pp][Yy]|[Hh][Tt][Tt][Rr][Aa][Cc][Kk])(?:/|\s+[0-9])`;
+
+const scrapingToolUA = previousToolUA + String.raw`|\b[Ss][Ii][Tt][Ee][Ss][Uu][Cc][Kk][Ee][Rr]\b`;
 
 /** The top rule also holds exact competition bans. Preserve every unrelated OR branch. */
 export function publicBrowserRule(rule: FirewallRule) {
@@ -49,14 +51,16 @@ export function publicBrowserRule(rule: FirewallRule) {
     }
     return false;
   });
+  const currentGroups = conditionGroup.filter(g => !(g.conditions.length === 1 && g.conditions.some(c =>
+    c.type === 'user_agent' && c.op === 're' && c.value === previousToolUA && !c.neg)));
   const toolsPresent = conditionGroup.some(g => g.conditions.length === 1 && g.conditions.some(c =>
     c.type === 'user_agent' && c.op === 're' && c.value === scrapingToolUA && !c.neg));
-  if (toolsPresent && conditionGroup.length === rule.conditionGroup.length) return null;
-  if (!toolsPresent) conditionGroup.push({ conditions: [{ type: 'user_agent', op: 're', value: scrapingToolUA }] });
+  if (toolsPresent && currentGroups.length === rule.conditionGroup.length) return null;
+  if (!toolsPresent) currentGroups.push({ conditions: [{ type: 'user_agent', op: 're', value: scrapingToolUA }] });
   return {
-    ...ruleValue(rule, true), conditionGroup,
+    ...ruleValue(rule, true), conditionGroup: currentGroups,
     name: 'Deny named scraping tools and listed competition sources',
-    description: 'Block Lightpanda, Scrapy and HTTrack globally. Keep exact competition source denials.',
+    description: 'Block Lightpanda, Scrapy, HTTrack and SiteSucker globally. Keep exact source denials.',
   };
 }
 

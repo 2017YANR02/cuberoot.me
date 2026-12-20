@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { publicBrowserRule } from './traffic-defense.ts';
-import { absorb, collectEvents, incidentRuleLayout, LIGHTPANDA_DENY_RULE_ID, managedRule, OPEN_MODE_BYPASS_RULE_ID, SOURCES } from './relay.ts';
+import { CRAWL_RULES, absorb, collectEvents, incidentRuleLayout, LIGHTPANDA_DENY_RULE_ID, managedRule, OPEN_MODE_BYPASS_RULE_ID, SOURCES } from './relay.ts';
 const now = Date.parse('2026-09-26T07:00:00Z');
 const event = { startTime: '2026-09-26 06:55:00.000', public_ip: '198.51.100.1', ruleId: [...SOURCES][0], action: 'deny' };
 test('permanent competition denials stay outside the rolling rule range', () => {
@@ -11,7 +11,32 @@ test('permanent competition denials stay outside the rolling rule range', () => 
  const permanent = { id: 'historical', name: 'Permanent competition history 01' };
  assert.deepEqual(incidentRuleLayout([top, permanent, cn, open]), { chinaIndex: 2, openModeIndex: 3, firstManagedIndex: 4 });
  assert.deepEqual(incidentRuleLayout([top, cn, open]), { chinaIndex: 1, openModeIndex: 2, firstManagedIndex: 3 });
+ const adaptive = CRAWL_RULES.map(({name}, i) => ({ id: String(i), name }));
+ assert.equal(incidentRuleLayout([top, permanent, ...adaptive, cn, open]).firstManagedIndex, 7);
+ assert.throws(() => incidentRuleLayout([top, ...adaptive.reverse(), cn, open]), /rule order changed/);
  assert.throws(() => incidentRuleLayout([top, { id: 'unexpected' }, cn, open]), /rule order changed/);
+});
+test('global budgets separate documents, RSC, detail JSON and bundles without regional filters', () => {
+ const matches = (path, rsc = false) => CRAWL_RULES.filter(rule => rule.conditionGroup.some(group =>
+   group.conditions.every(c => {
+     switch (c.type) {
+       case 'method': return c.op === 'eq' && c.value === 'GET';
+       case 'ip_address': return c.op === 'neq' && c.value !== '198.51.100.5';
+       case 'path': return new RegExp(c.value).test(path);
+       case 'header': return c.key === 'rsc' && c.op === (rsc ? 'ex' : 'nex');
+       default: assert.fail('unexpected filter ' + c.type);
+     }
+   })
+ )).map(rule => rule.action.mitigate.rateLimit.limit);
+ for (const path of ['/zh/wca/comp/Test', '/forum', '/en/wiki/Test']) {
+   assert.deepEqual(matches(path), [120]);
+   assert.deepEqual(matches(path, true), [240]);
+ }
+ for (const path of ['/_next/static/a.js', '/_origin/_next/static/b.js']) assert.deepEqual(matches(path), [2000]);
+ assert.deepEqual(matches('/api/comp/Test'), [240]);
+ for (const path of ['/api/comp/access', '/api/comp/access/check', '/zh/competition-verify', '/timer', '/account', '/v1/cubing-live-stream/A', '/forum/photo.png']) {
+   assert.deepEqual(matches(path), []);
+ }
 });
 test('30-day expiry, repeated events do not extend, expiry is removed', () => {
  const s = absorb({ cursor: now, bans: {} }, [event], now);
@@ -150,8 +175,8 @@ test('remove only the desktop OS branch while preserving bot and exact-source de
   const next = publicBrowserRule(primary);
   assert.deepEqual(next.conditionGroup.slice(0, -1), [bot, listed]);
   const tool = new RegExp(next.conditionGroup.at(-1).conditions[0].value);
-  for (const agent of ['Scrapy/2.13', 'Mozilla/4.5 (compatible; HTTrack 3.0x; Windows 98)']) assert.ok(tool.test(agent));
-  for (const agent of ['UnexpectedScrapy/2', 'Linux; Android', 'Googlebot/2.1', 'Google-InspectionTool/1.0']) assert.ok(!tool.test(agent));
+  for (const agent of ['SiteSucker for macOS/5.4.6', 'sitesucker/5', 'Scrapy/2.13', 'Mozilla/4.5 (compatible; HTTrack 3.0x; Windows 98)']) assert.ok(tool.test(agent));
+  for (const agent of ['NotSiteSucker/5', 'UnexpectedScrapy/2', 'Linux; Android', 'Googlebot/2.1', 'Google-InspectionTool/1.0']) assert.ok(!tool.test(agent));
   assert.equal(publicBrowserRule({ ...primary, ...next }), null);
   assert.throws(() => publicBrowserRule({ ...primary, conditionGroup: [bot, { conditions: [...linux.conditions, ...listed.conditions] }] }));
 });

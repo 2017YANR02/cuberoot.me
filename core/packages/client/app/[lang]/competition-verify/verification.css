@@ -14,5 +14,25 @@
 .competition-verification #competition-code-status { min-height: 1.7em; color: var(--destructive); font-size: 14px; }
 .competition-verification .competition-verification-submit { width: 100%; background: var(--primary); color: var(--primary-foreground); padding: 12px; }
 .competition-verification-note { font-size: 13px; margin-bottom: 0; }
-.competition-verification-widget { display: flex; justify-content: center; min-height: 65px; margin: 24px 0; }
+.competition-verification section:not([data-site-surface]) { padding-block: 0; }
+.competition-verification-bridge {
+  display: grid;
+  width: min(100%, 360px, 52svh);
+  aspect-ratio: 5 / 3;
+  margin: 0 auto 20px;
+  border-radius: 24px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.competition-verification-bridge > * { grid-area: 1 / 1; width: 100%; min-width: 0; height: 100%; min-height: 0; }
+.competition-verification-bridge video:not([data-playing]) { opacity: 0; }
+.competition-verification-widget { display: grid; grid-template-columns: 100%; place-items: center; min-height: 65px; margin-bottom: 20px; }
+.competition-verification-widget > * { grid-area: 1 / 1; }
+.competition-verification-widget > div { width: 100%; display: flex; justify-content: center; }
+.competition-verification-options .btn-secondary { font-size: 14px; min-height: 44px; }
+@media (max-height: 560px) {
+  .competition-verification { padding-block: 12px; }
+  .competition-verification header { margin-bottom: 4px; }
+  .competition-verification-bridge { width: min(100%, 43svh); margin-bottom: 8px; }
+}
 .competition-verification-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
