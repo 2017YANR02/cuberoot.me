@@ -11,7 +11,7 @@
  *  - AlgEditor (admin):编辑时显示当前 focused 行的预览,核对公式
  */
 import type { FtoEifStickerKey } from '@cuberoot/shared/fto-notation';
-import { useEffect, useRef, useImperativeHandle, forwardRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, useRef, useImperativeHandle, forwardRef, type CSSProperties, type ReactNode } from 'react';
 import { mountTwistyPlayer, type MountedTwistyPlayer } from '@cuberoot/timer-ui/mount-twisty-player';
 import { normalizeAlgForTwisty } from '@/lib/alg_normalize';
 import type { BlockedLayerTurnHandler, CubeletTap, EmbeddedWholeCubeDrag } from '@/components/sim-embed/attachEmbeddedSimInteraction';
@@ -203,6 +203,8 @@ interface Props {
   onStepChange?: (step: number) => void;
   /** Sim: the embedded scene is ready to receive scripted moves. */
   onReady?: () => void;
+  /** Sim: use an alternative presentation if the scene cannot be mounted. */
+  onMountError?: (error: unknown) => void;
   /** Only after continuous playback finishes, never on a manual seek or step. */
   onPlaybackEnd?: () => void;
   /** Sim renderer only: update piece visibility without resetting playback. */
@@ -241,10 +243,13 @@ const SIM_SUPPORTED = new Set<AlgPlayerPuzzle>([
 const DEFAULT_FTO_MOVE_DURATION_MS = 320;
 
 const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, ref) {
+  const [diagram, setDiagram] = useState(false);
   if (props.puzzle === 'fto') {
     return (
       <FtoEifAlgPlayer
+        key={JSON.stringify([props.set, props.sceneRot?.x, props.sceneRot?.y, props.sceneRot?.z])}
         ref={ref}
+        set={props.set}
         alg={props.alg}
         setup={props.setup}
         setupCuts={props.setupCuts}
@@ -276,6 +281,9 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
   const moveDurationMs = props.moveDurationMs ?? DEFAULT_ALG_MOVE_DURATION_MS;
   const requestedEngine = props.engine ?? (SIM_SUPPORTED.has(props.puzzle) ? 'sim' : 'twisty');
   const useSim = requestedEngine === 'sim' && SIM_SUPPORTED.has(props.puzzle);
+  if (diagram && TWISTY_PUZZLE[props.puzzle]) {
+    return <TwistyAlgPlayer {...props} visualization="2D" moveDurationMs={moveDurationMs} ref={ref} />;
+  }
   if (useSim) {
     const simInstanceKey = JSON.stringify([
       props.puzzle,
@@ -318,6 +326,10 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         stickerColorOverrides={props.stickerColorOverrides}
         onStepChange={props.onStepChange}
         onReady={props.onReady}
+        onMountError={props.onMountError ?? (error => {
+          if (!(error instanceof Error) || error.message !== 'WebGL2 unavailable' || !TWISTY_PUZZLE[props.puzzle]) throw error;
+          setDiagram(true);
+        })}
         onPlaybackEnd={props.onPlaybackEnd}
         highlightDaisyAlignment={props.highlightDaisyAlignment}
         daisyAlignmentFace={props.daisyAlignmentFace}

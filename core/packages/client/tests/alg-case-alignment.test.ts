@@ -17,6 +17,7 @@ import { reorderCaseAlgs, rotateCaseClockwise } from '@/lib/alg_sets_api';
 import baseline from './fixtures/alg-case-alignment-baseline.json';
 import relocations from './fixtures/alg-case-relocations.json';
 import sixLayerFiles from './fixtures/alg-6x6.json';
+import { verifiedFtoFiles } from './fixtures/fto-verified';
 
 // Full public API snapshot, 2026-09-16. Include the two non-catalog BLD sets.
 // Read at runtime instead of inferring a multi-megabyte literal TypeScript type.
@@ -94,9 +95,13 @@ describe('one public case state for every algorithm set', () => {
   it('covers every registered goal and every database set, without sampling', () => {
     expect(files).toHaveLength(71);
     expect(files.reduce((n, f) => n + f.cases.flatMap(c => c.algs.flat()).length, 0)).toBe(24633);
+    // The snapshot predates the six-layer and FTO imports. The full imports
+    // run in alg_6x6.test.ts and fto-sources.test.ts, including the two FTO
+    // sets that replace existing rows from the original snapshot.
+    const additions = verifiedFtoFiles.filter(f => !files.some(old => old.puzzle === f.puzzle && old.set === f.set));
+    expect(additions.map(f => f.set)).toEqual(['l2c', 'lbt', '1lp']);
     expect(allTargets().map(t => `${t.puzzle}/${t.set}`).sort())
-      // The later six-layer intake is exhaustively validated by alg_6x6.test.ts.
-      .toEqual([...files, ...sixLayerFiles].map(f => `${f.puzzle}/${f.set}`).sort());
+      .toEqual([...files, ...sixLayerFiles, ...additions].map(f => `${f.puzzle}/${f.set}`).sort());
   });
 
   it.each(files.map(file => ({ key: `${file.puzzle}/${file.set}`, file })))('$key: every accepted row solves the public state', async ({ key, file }) => {

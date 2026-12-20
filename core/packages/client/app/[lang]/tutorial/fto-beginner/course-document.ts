@@ -5,6 +5,7 @@ import { basics, layerByLayer } from './lesson-data';
 import type { Lesson } from './lesson-model';
 import { videoChapters } from './video-cases';
 import { whiteCenterSteps } from './white-center-method';
+import { speedChapter } from './speed';
 
 const overviewTitle = t('概览', 'Overview');
 const basicsOverview = chapterOverviewStates(basics);
@@ -60,5 +61,6 @@ export const ftoDocument: StudioDocument = {
         ],
       };
     }),
+    speedChapter,
   ],
 };

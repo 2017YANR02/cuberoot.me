@@ -4,7 +4,7 @@ import PageHeading from '@/components/PageHeading';
 import Link from '@/components/AppLink';
 import MoveNotationDemo, { type MoveNotationOption } from '@/components/MoveNotationDemo/MoveNotationDemo';
 import { useT } from '@/hooks/useT';
-import { FTO_EIF_ACTION_SEQUENCES } from '@/lib/fto-eif-image';
+import { toEif } from '@/lib/fto-cif';
 import {
   FTO_FACE_MOVES,
   FTO_FACE_ROOTS,
@@ -52,6 +52,21 @@ export default function FtoNotationPage() {
         </section>
 
         <div className="alg-fto-notation-rules">
+          <section className="alg-fto-macro-rule" aria-labelledby="fto-grip-title">
+            <h2 id="fto-grip-title">{t('从原表的 CIF 换到本站 EIF', 'From the CIF sheets to EIF')}</h2>
+            <p>{t(
+              '原表用 CIF，拿一个角朝向自己。本站用 EIF，拿一条棱朝向自己。以 TCP 图为例，CIF 的黄顶蓝前，在播放器中对应黄色 F 面和蓝色 D 面。下面每组左边为 CIF，右边为 EIF。',
+              'The sheets use CIF (corner in front). The player uses EIF (edge in front). In the TCP diagrams, yellow U and blue F in CIF become yellow F and blue D in EIF. Each pair reads CIF to EIF.',
+            )}</p>
+            <div className="alg-fto-notation-codes">
+              {['U', 'F', 'R', 'L', 'B', 'D', 'BL', 'BR'].map(face => <code key={face}>{face} → {toEif(face)}</code>)}
+            </div>
+            <p>{t(
+              "原表的小写 r 等同 Rw。{M,N} 表示把当前 M 面转到新 U、N 面转到新 F，后面的字母按新拿法读。原表 Uo 对应本站 Fo。试原式时，在公式详情下方选择 CIF。",
+              'A lowercase r on a sheet means Rw. In {M,N}, make the current M the new U and N the new F. Read subsequent moves in that grip. CIF Uo maps to EIF Fo. Choose CIF in the checker to try a printed algorithm.',
+            )}</p>
+          </section>
+
           <section aria-labelledby="fto-suffix-title">
             <h2 id="fto-suffix-title">{t('方向和后缀', 'Direction and suffixes')}</h2>
             <p>{t(
@@ -91,17 +106,20 @@ export default function FtoNotationPage() {
           <section className="alg-fto-macro-rule" aria-labelledby="fto-macro-title">
             <h2 id="fto-macro-title">{t('组合记号', 'Macros')}</h2>
             <p>{t(
-              'S 和 H 是 Bencisco 公式里常用的组合动作。播放器会把内部每一步都完整转出来，因此能看清手法，而不是直接跳到最终状态。',
-              'S and H are common macros in Bencisco algorithms. The player animates every internal turn so the execution is visible instead of jumping straight to the final state.',
+              "原表用 S 表示 R' L R L'，用 H 表示 R B' R' B。下方是它们在本站 EIF 起手下的等效做法。",
+              "In CIF, S means R' L R L' and H means R B' R' B. Below are the equivalent turns from the website's EIF grip.",
             )}</p>
             <dl className="alg-fto-macro-list">
-              <div><dt><code>S</code></dt><dd><code>{FTO_EIF_ACTION_SEQUENCES.S.join(' ')}</code></dd></div>
-              <div><dt><code>S&apos;</code></dt><dd><code>{FTO_EIF_ACTION_SEQUENCES["S'"].join(' ')}</code></dd></div>
-              <div><dt><code>H</code></dt><dd><code>{FTO_EIF_ACTION_SEQUENCES.H.join(' ')}</code></dd></div>
-              <div><dt><code>H&apos;</code></dt><dd><code>{FTO_EIF_ACTION_SEQUENCES["H'"].join(' ')}</code></dd></div>
+              {['S', "S'", 'H', "H'"].map(macro => <div key={macro}>
+                <dt><code>{macro}</code></dt><dd><code>{toEif(macro)}</code></dd>
+              </div>)}
             </dl>
           </section>
         </div>
+        <footer className="alg-fto-notation-intro">
+          {t('记号对照取自《一图流速通FTO-符号体系2.0》。组合记号取自《一图流速通FTO-1LP-4.0》。本站 EIF 记号依据 ', 'Grip conversions follow 一图流速通FTO-符号体系2.0. Macros follow 一图流速通FTO-1LP-4.0. EIF notation follows ')}
+          <a href="https://www.lowcubes.com/fto" target="_blank" rel="noreferrer">LowCubes / Raul Low</a>
+        </footer>
       </div>
     </main>
   );

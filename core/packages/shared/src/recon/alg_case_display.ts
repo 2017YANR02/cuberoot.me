@@ -194,6 +194,8 @@ export function displayAlgCaseName(puzzle: string, set: string, name: string): s
  * 去掉当前 set 的冗余前缀,组名与编号紧排,例如 `EG1 S 1` → `S1`。
  */
 export function primaryCaseName(puzzle: string, set: string, c: AlgCase): string {
+  if (puzzle === 'fto' && set === '1l3t' && c.name === '1.E.1' && !c.setup) return 'Os0';
+  if (puzzle === 'fto' && c.sticker?.kind === 'raw' && c.sticker.attrs.code) return c.sticker.attrs.code;
   let name = displayAlgCaseName(puzzle, set, c.meta?.ollcp || c.name).trim();
   const meta = ALG_CATALOG[puzzle as AlgPuzzle]?.find(entry => entry.slug === set);
   const prefixes = [set, meta?.en, meta?.zh, meta?.short, meta?.scd]

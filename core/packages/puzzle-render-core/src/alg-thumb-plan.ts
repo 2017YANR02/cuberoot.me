@@ -14,7 +14,8 @@ import { invertSq1Alg } from '@cuberoot/shared/sq1-notation';
 import { renderSkewbPyramidSvgParametric } from '@cuberoot/shared/skewb-pyramid-svg';
 import { renderSq1ScrambleSvg, DEFAULT_SQ1_COLORS } from './sq1-svg';
 import { sq1StageHiddenStickerIds } from './support/sq1-stage-mask';
-import { invertFtoEifAlgorithm, renderFtoEifSvg } from './fto-eif-image';
+import { ftoStagePalette, invertFtoEifAlgorithm, renderFtoEifSvg } from './fto-eif-image';
+import { renderL2cSvg } from './fto-l2c-diagram';
 import { visualCubeSchemeForOrientation } from './support/alg-orientation';
 
 /** 公式库沿用既有缩略图的黄顶红前拿法。 */
@@ -240,10 +241,14 @@ export function caseThumbPlan({
       };
     }
     const forward = setup?.trim() ? setup : invertFtoEifAlgorithm(alg);
+    const attrs = sticker.kind === 'raw' ? sticker.attrs : {};
+    const view = set === 'lbt' && attrs.group !== 'colbt' ? 'Rt Ro Lo' : undefined;
+    const visibleSlots = !fullState && (set === 'lbt' || set === '1lp') ? attrs.mask?.split(' ') : undefined;
     return {
       renderer: 'inline-svg',
-      svg: renderFtoEifSvg(forward),
-      alt: 'FTO case',
+      svg: set === 'l2c' && !fullState ? renderL2cSvg(forward)
+        : renderFtoEifSvg(forward, ftoStagePalette(set), { view, visibleSlots, unfoldRim: set === 'lbt' && attrs.group === 'colbt' }),
+      alt: attrs.code ? `FTO ${set.toUpperCase()} ${attrs.code}` : 'FTO case',
     };
   }
 

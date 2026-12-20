@@ -9,8 +9,12 @@ export const dynamic = 'force-static';
 export const dynamicParams = false;
 export const revalidate = 60;
 export function generateStaticParams() {
-  return Object.entries(ALG_CATALOG).flatMap(([puzzle, sets]) =>
+  const params = Object.entries(ALG_CATALOG).flatMap(([puzzle, sets]) =>
     sets.map(set => ({ puzzle, set: set.slug })));
+  if (process.env.NODE_ENV === 'development' && process.env.CUBEROOT_FTO_PREVIEW) {
+    params.push({ puzzle: 'fto', set: 'catalog' });
+  }
+  return params;
 }
 export async function GET(_request: Request, context: { params: Promise<{ puzzle: string; set: string }> }) {
   const { puzzle, set } = await context.params;

@@ -38,6 +38,8 @@ export interface AlgEntry {
   tags?: AlgTag[];
   /** 公式出处。站长自编的排在外部数据源前面。 */
   source?: 'cuberoot' | 'speedcubedb' | 'cubingapp' | 'LowCubes / Raul Low';
+  /** Original FTO notation and credit, retained when equivalent methods are merged. */
+  ftoSources?: { source: string; raw: string; prefix?: string; suffix?: string }[];
   /** Optional source annotation shown beside the formula. */
   note?: { en: string; zh: string };
   /** 这条公式**照写**的步数(`R4` = 1 STM / 4 SQTM —— 它是个真实的物理动作,见 alg_notation)。 */

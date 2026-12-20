@@ -173,6 +173,7 @@ async function fetchAlgFile(puzzle: AlgPuzzle, set: string, opts?: AlgLoadOption
   // PF/TL setups changed from a fully-solved target to their real intermediate stages.
   // Bust the public one-hour cache so deployed clients do not keep the old states.
   if (puzzle === 'fto' && (set === 'pf' || set === 'tl')) query.set('v', '2026-08-19-fto-stages');
+  if (puzzle === 'fto' && ['l2c', 'lbt', '1lp', 'tcp', '1l3t'].includes(set)) query.set('v', '2026-12-19-fto');
   if (opts?.fresh) query.set('_', String(Date.now()));
   const queryString = query.toString();
   const url = `${base}/${encodeURIComponent(puzzle)}/${encodeURIComponent(set)}`

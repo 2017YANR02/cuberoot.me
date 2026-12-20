@@ -279,6 +279,7 @@ const section = (value: unknown, alg: (input: unknown) => boolean) => object(val
   && ['steps', 'narration'].includes(String(value.captionMode)) && typeof value.showPhaseMarkers === 'boolean'
   && optional(value.independentStages, item => typeof item === 'boolean')
   && object(value.demo) && snap(value.demo, alg) && text(value.demo.title) && text(value.demo.intro)
+  && optional(value.demo.ftoSet, set => string(set) && ['l2c', 'lbt', '1lp', 'tcp', '1l3t'].includes(set))
   && optional(value.dialogParentId, string)
   && optional(value.navTitle, text)
   && optional(value.links, links => list(links, link => object(link) && text(link.label)

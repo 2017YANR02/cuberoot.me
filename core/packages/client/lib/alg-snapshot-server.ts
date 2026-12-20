@@ -1,4 +1,6 @@
 import { gzip, gunzip } from 'node:zlib';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { unstable_cache } from 'next/cache';
 import { apiUrl } from '@/lib/api-base';
@@ -20,6 +22,10 @@ const snapshot = unstable_cache(async (url: string) => {
 
 // Keep gzip internal to the cache. The HTTP layer handles transport compression.
 export async function loadAlgSnapshotJson(puzzle: string, set: string) {
+  if (process.env.NODE_ENV === 'development' && process.env.CUBEROOT_FTO_PREVIEW
+      && puzzle === 'fto' && /^[a-z0-9+-]+$/.test(set)) {
+    return readFile(join(process.env.CUBEROOT_FTO_PREVIEW, set + '.json'), 'utf8');
+  }
   const data = await snapshot(apiUrl(`/v1/alg/sets/${encodeURIComponent(puzzle)}/${encodeURIComponent(set)}`));
   return (await decompress(Buffer.from(data, 'base64'))).toString('utf8');
 }

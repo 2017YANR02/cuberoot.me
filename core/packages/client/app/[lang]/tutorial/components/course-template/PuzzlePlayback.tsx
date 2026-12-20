@@ -70,7 +70,7 @@ export default function PuzzlePlayback({ puzzle, demo, section, navigation, capt
 
   return <LessonPane layout="B" captionProps={{ ...paneProps, className: 'four-reduction-caption' }} cube={
     <div className="course-cube" data-course-cube data-ready={ready} data-drag-enabled={ready} {...playbackProps}>
-      <AlgPlayer ref={player} puzzle={puzzle} set="" setup={demo.setup} startSolved={!demo.setup}
+      <AlgPlayer ref={player} puzzle={puzzle} set={puzzle === 'fto' ? demo.ftoSet ?? '' : ''} setup={demo.setup} startSolved={!demo.setup}
         setupCuts={setupCuts.length ? setupCuts : undefined}
         alg={demo.phases.map(phase => algOf(phase.moves)).join(' ')} sceneRot={demo.sceneRot}
         ftoPieceFocus={active.ftoPieceFocus} ftoFocusStickers={active.ftoFocusStickers ?? demo.ftoFocusStickers}

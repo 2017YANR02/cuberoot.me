@@ -145,6 +145,7 @@
       "./wca-preview-svg": "runtime-neutral",
       "./alg-thumb-plan": "runtime-neutral",
       "./fto-eif-image": "runtime-neutral",
+      "./fto-l2c-diagram": "runtime-neutral",
       "./fto-draw-elements": "runtime-neutral",
       "./support/alg-orientation": "runtime-neutral",
       "./alg-case-image": "mixed"
@@ -305,6 +306,7 @@
     "./wca-preview-svg": "./src/wca-preview-svg.ts",
     "./alg-thumb-plan": "./src/alg-thumb-plan.ts",
     "./fto-eif-image": "./src/fto-eif-image.ts",
+    "./fto-l2c-diagram": "./src/fto-l2c-diagram.ts",
     "./fto-draw-elements": "./src/fto-draw-elements.ts",
     "./support/alg-orientation": "./src/support/alg-orientation.ts",
     "./alg-case-image": "./src/alg-case-image.ts"

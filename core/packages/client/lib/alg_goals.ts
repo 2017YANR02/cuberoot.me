@@ -43,6 +43,9 @@ export type AlgGoal =
   | 'mega-eo'      // 五魔方最后一层棱翻色,排列与角块自由
   | 'mega-co'      // 五魔方最后一层角棱翻色,排列自由
   | 'mega-ep'      // 五魔方最后一层棱排列完成,角排列自由
+  | 'fto-l2c'      // 4-2 收尾或转换成可收尾的 4-2
+  | 'fto-lbt'      // 保住已完成部分并插入选定的第三角
+  | 'fto-1lp'      // 达到 TCP 入口
   | 'fto-pf'       // FTO Pair Formation 完成:进入约定的 TL 起始态,尚未整解
   | 'fto-tl'       // FTO Top Layer 完成:进入约定的 Last Triangles 起始态,尚未整解
   | 'oll-4x4'      // 4x4:除顶面外全还原,顶面同色(排列自由)
@@ -139,6 +142,9 @@ export const SET_GOAL: Record<string, AlgGoal> = {
   'skewb/sarahs-advanced': 'solve',
   // FTO 使用自己的 EIF 状态机校验；仍登记在同一契约里，防止目录新增漏校验。
   'fto/pf': 'fto-pf',
+  'fto/l2c': 'fto-l2c',
+  'fto/lbt': 'fto-lbt',
+  'fto/1lp': 'fto-1lp',
   'fto/tl': 'fto-tl',
   'fto/lt': 'solve',
   'fto/tcp': 'solve',

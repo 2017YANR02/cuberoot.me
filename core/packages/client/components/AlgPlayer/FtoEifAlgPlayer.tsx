@@ -3,13 +3,13 @@
 import { PlaybackSuspended } from './PlaybackSuspended';
 import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Mesh, MeshPhongMaterial, type Material } from 'three';
-import { ftoEifPieceMask, type FtoEifStickerKey } from '@cuberoot/shared/fto-notation';
+import { FTO_EIF_FACE_KEYS, ftoEifPieceMask, type FtoEifStickerKey } from '@cuberoot/shared/fto-notation';
 import { FM_FIXED_COLOR, FM_IGNORED } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
 import type FtoCube from '@cuberoot/puzzle-render-core/engine/fto/FtoCube';
 import type { SimMount } from '@/components/sim-embed/mountSimWorld';
 import SimStage from '@/components/sim-embed/SimStage';
 import { useT } from '@/hooks/useT';
-import { invertFtoEifAlgorithm } from '@/lib/fto-eif-image';
+import { FTO_TOP_VIEW, ftoStagePalette, invertFtoEifAlgorithm } from '@/lib/fto-eif-image';
 import type FtoTwister from '@/app/[lang]/sim/engine/fto/FtoTwister';
 import { invertFtoAnimationMoves } from '@/app/[lang]/sim/engine/fto/ftoAnimation';
 import { EIF_TO_ENGINE_FACE, parseFtoEifMoveGroups } from '@/app/[lang]/sim/engine/fto/ftoEifMoves';
@@ -19,7 +19,17 @@ import { insertPreviewSetupCuts, resolvePreviewStepTransition, resolvePreviewTim
 import { createStepSeekPlayer } from './step-seek-player';
 import './alg-sim-player.css';
 
+type PlayerMount = Pick<SimMount, 'world' | 'invalidate' | 'dispose'> & { renderer?: SimMount['renderer'] };
 const LOOP_PAUSE_MS = 900;
+
+// The front normals in engine space are F = (0, -1, 0) and L =
+// (-sqrt(2/3), -1/3, -sqrt(2)/3). Align them to the flat recognition diagrams.
+// L2C looks along the bisector of F and D to show both centres.
+const stageViews: Record<string, typeof FTO_TOP_VIEW> = {
+  lbt: { x: -Math.acos(-Math.sqrt(8) / 3), y: -Math.PI / 3, z: 0 },
+  l2c: { x: -Math.PI / 2 - Math.acos(1 / Math.sqrt(3)), y: 0, z: 0 },
+  '1lp': FTO_TOP_VIEW, tcp: FTO_TOP_VIEW, '1l3t': FTO_TOP_VIEW,
+};
 const stickersByPieceType = { corners: 4, edges: 2, centers: 1 };
 const eifCapFaces = (['U', 'F', 'R', 'L', 'D', 'Bl', 'Br', 'B'] as const).map(face => EIF_TO_ENGINE_FACE[face]);
 
@@ -46,6 +56,7 @@ async function preloadFtoPlayerEngine() {
 }
 
 const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
+  set?: string;
   alg: string;
   setup?: string;
   setupCuts?: readonly PreviewSetupCut[];
@@ -74,6 +85,7 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   pieceFocus?: FtoPieceFocus;
   focusStickers?: readonly FtoEifStickerKey[];
 }>(function FtoEifAlgPlayer({
+  set,
   alg,
   setup,
   setupCuts,
@@ -91,7 +103,7 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   pauseAfterSteps,
   pauseAtStart,
   sectionPauseMs,
-  sceneRot,
+  sceneRot = set ? stageViews[set] : undefined,
   maxFramingEdge,
   moveDurationMs = 320,
   size = 260,
@@ -126,7 +138,7 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   const [playRequested, setPlaying] = useState(false);
   const playing = playRequested && !suspended;
   const [replayRequest, setReplayRequest] = useState(0);
-  const [readyMount, setReadyMount] = useState<SimMount | null>(null);
+  const [readyMount, setReadyMount] = useState<PlayerMount | null>(null);
   const ready = readyMount !== null;
   const stepRef = useRef(step);
   stepRef.current = step;
@@ -135,7 +147,7 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
   useEffect(() => { onStepChangeRef.current?.(step); }, [step]);
   const [moveRequest, setMoveRequest] = useState<{ index: number } | null>(null);
   const instantStepRef = useRef<number | null>(null);
-  const mountRef = useRef<SimMount | null>(null);
+  const mountRef = useRef<PlayerMount | null>(null);
   const resetViewRef = useRef<(() => void) | null>(null);
   const onUserMoveRef = useRef(onUserMove);
   onUserMoveRef.current = onUserMove;
@@ -205,7 +217,14 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
     const {
       mountSimWorld, attachEmbeddedSimInteraction, timing, resetSceneView,
     } = await preloadFtoPlayerEngine();
-    const mounted = mountSimWorld({ host, puzzle: 'fto', interactive: true, sceneRot, maxFramingEdge });
+    let mounted: PlayerMount;
+    try {
+      mounted = mountSimWorld({ host, puzzle: 'fto', interactive: true, sceneRot, maxFramingEdge });
+    } catch (error) {
+      if (!/webgl|shaderprecisionformat|context lost|reading 'precision'/i.test(String(error))) throw error;
+      const { mountFtoSchematic } = await import('./fto-schematic-player');
+      mounted = mountFtoSchematic(host, sceneRot, maxFramingEdge);
+    }
     mountRef.current = mounted;
     const world = mounted.world;
     resetViewRef.current = () => {
@@ -219,7 +238,7 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
     };
     const detachInteraction = attachEmbeddedSimInteraction({
       world,
-      dom: mounted.renderer.domElement,
+      dom: mounted.renderer?.domElement ?? host,
       mode: interactionMode,
       onUserMove: move => onUserMoveRef.current?.(move),
     });
@@ -241,26 +260,37 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
 
   useEffect(() => {
     const mounted = readyMount;
-    if (!mounted || (!pieceFocus && !focusStickers)) return;
+    const recolor = !!set && !!stageViews[set];
+    if (!mounted || (!pieceFocus && !focusStickers && !recolor)) return;
     const cube = mounted.world.cube as FtoCube;
     const gray = new MeshPhongMaterial({ color: FM_FIXED_COLOR[FM_IGNORED] });
+    const palette = ftoStagePalette(set);
+    const paints = new Map<number, MeshPhongMaterial>();
+    if (recolor) eifCapFaces.forEach((face, index) => {
+      paints.set(face, new MeshPhongMaterial({ color: palette[FTO_EIF_FACE_KEYS[index]] }));
+    });
     const originals = new Map<Mesh, Material[]>();
     const visible = focusStickers && new Set(focusStickers.map(engineCapMask));
     for (const piece of cube.pieces) {
-      if (pieceFocus ? piece.stickerFaces.length === stickersByPieceType[pieceFocus] : visible?.has(piece.homeCapMask)) continue;
+      const show = pieceFocus ? piece.stickerFaces.length === stickersByPieceType[pieceFocus]
+        : !visible || visible.has(piece.homeCapMask);
+      if (show && !recolor) continue;
       piece.pivot.traverse(node => {
         if (!(node instanceof Mesh) || node.userData.simRole !== 'sticker' || !Array.isArray(node.material)) return;
+        const paint = show ? paints.get(node.userData.ftoFace) : gray;
+        if (!paint) return;
         originals.set(node, node.material);
-        node.material = [gray, ...node.material.slice(1)];
+        node.material = [paint, ...node.material.slice(1)];
       });
     }
     mounted.invalidate();
     return () => {
       for (const [mesh, material] of originals) mesh.material = material;
       gray.dispose();
+      paints.forEach(paint => paint.dispose());
       if (mountRef.current === mounted) mounted.invalidate();
     };
-  }, [focusStickers, pieceFocus, readyMount]);
+  }, [focusStickers, pieceFocus, readyMount, set]);
 
   const resetView = useCallback(() => resetViewRef.current?.(), []);
 
@@ -276,7 +306,9 @@ const FtoEifAlgPlayer = forwardRef<AlgPlayerHandle, {
     lastRef.current = { setupAlg: scene.setup, step, sceneStart: scene.start };
 
     const transition = resolvePreviewStepTransition(last, scene.setup, step, instantSeek, true);
-    if (moveRequest && moveRequest !== handledMove.current && step === moveRequest.index + 1) {
+    if (!mounted.renderer) {
+      twister.setupMoves([...scene.parsed.groups.flat(), ...moves.slice(scene.start, step).flat()], scene.setup);
+    } else if (moveRequest && moveRequest !== handledMove.current && step === moveRequest.index + 1) {
       handledMove.current = moveRequest;
       twister.setupMoves([...scene.parsed.groups.flat(), ...moves.slice(scene.start, moveRequest.index).flat()], scene.setup);
       twister.pushMoves(moves[moveRequest.index]);

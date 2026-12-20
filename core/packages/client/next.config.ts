@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 import path from "node:path";
 import dns from "node:dns";
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { PLATFORM_CANONICAL_REWRITES } from "./lib/platform-routes";
 import { RETIRED_ROUTES, RETIRED_COMP_VIEWS, RETIRED_WORKSPACE_SECTIONS } from "./lib/retired-routes";
 import { usesLocalStats, PUBLISHED_STATS_ORIGIN } from "@cuberoot/shared/stats-base";
@@ -26,6 +26,12 @@ const isVercel = process.env.VERCEL === "1";
 const localDomains = process.env.NODE_ENV === 'development'
   ? (process.env.LOCAL_DOMAINS ?? '').split(',').map(domain => domain.trim()).filter(Boolean)
   : [];
+// Opt in by installing the verified, read-only PG export on this Mac.
+// An explicitly selected local API always takes precedence.
+const ftoPreviewDir = path.resolve(__dirname, '../../../.local-data/alg-preview/fto');
+const previewFto = process.env.NODE_ENV === 'development' && !localDomains.includes('alg')
+  && process.env.CUBEROOT_LOCAL_DB !== '1' && !process.env.NEXT_PUBLIC_API_ORIGIN
+  && existsSync(path.join(ftoPreviewDir, 'catalog.json'));
 const domainOrigin = (domain: string) =>
   `http://127.0.0.1:${process.env[`LOCAL_API_PORT_${domain.toUpperCase().replaceAll('-', '_')}`] || process.env.LOCAL_API_PORT || '3001'}`;
 const localAssistantOrigin = process.env.NODE_ENV === 'development'
@@ -44,6 +50,7 @@ if (process.env.NODE_ENV === 'development') {
 const nextConfig: NextConfig = {
   ...(!isProd && process.env.CUBEROOT_LOCAL_WORKSPACE === '1' && { devIndicators: false as const }),
   env: {
+    ...(previewFto && { CUBEROOT_FTO_PREVIEW: ftoPreviewDir }),
     ...(localAssistantOrigin && { NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN: localAssistantOrigin }),
     NEXT_PUBLIC_BOOT_ROUTE: isVercel ? 'vercel' : 'origin',
     NEXT_PUBLIC_BOOT_RELEASE: (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '').slice(0, 12),
@@ -84,8 +91,10 @@ const nextConfig: NextConfig = {
     // entry-chunk restart on HMR subscription. Keep Fast Refresh in memory.
     ...(!isProd && {
       turbopackFileSystemCacheForDev: process.env.CUBEROOT_DEV_MEMORY_CACHE === "0",
-      // Compile dynamic imports only when the browser or server first needs them.
-      turbopackLazyDynamicImports: true,
+      // Next 16.4.6 can send "HMR hash mismatch" when the first smart-cube
+      // connection loads the 3D view and replay chunks together. A full reload
+      // drops Web Bluetooth. Keep client chunk downloads lazy, but compile ahead.
+      turbopackLazyDynamicImports: false,
       turbopackLazyDynamicImportsSSR: true,
     }),
     optimizePackageImports: ["three", "maplibre-gl", "katex"],
@@ -303,6 +312,10 @@ const nextConfig: NextConfig = {
       .map(id => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
     return {
       beforeFiles: [
+        ...(previewFto ? [{
+          source: '/v1/alg/sets/fto/:set(catalog|l2c|lbt|1lp|pf|tl|lt|tcp|1l3t)',
+          destination: '/api/alg/snapshot/fto/:set',
+        }] : []),
         ...(isProd ? [{
           source: '/_origin/_next/static/:path*',
           destination: isVercel ? 'https://next.cuberoot.me/_next/static/:path*' : '/_next/static/:path*',
