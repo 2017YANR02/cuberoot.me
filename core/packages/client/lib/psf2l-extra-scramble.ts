@@ -1,15 +1,13 @@
 import type { AlgCase } from '@cuberoot/shared';
 import type { KPattern, KPuzzle, KTransformation } from 'cubing/kpuzzle';
+import { PSF2L_SLOT_PAIRS, type Psf2lSlotPair } from './f2l-slots';
 import { normalizeScramble } from './cross-solver';
 
 const AUFS = ['', 'U', 'U2', "U'"] as const;
 const Y = ['', 'y', 'y2', "y'"] as const;
 const Y_INV = ['', "y'", 'y2', 'y'] as const;
 const D_ADJUSTMENTS = ['D', 'D2', "D'"] as const;
-export const PSF2L_SLOT_PAIRS = [
-  'FR+BR', 'BR+BL', 'BL+FL', 'FL+FR', 'FR+BL', 'FL+BR',
-] as const;
-export type Psf2lSlotPair = (typeof PSF2L_SLOT_PAIRS)[number];
+export { PSF2L_SLOT_PAIRS, type Psf2lSlotPair } from './f2l-slots';
 
 const F2L_SLOTS = [
   { id: 'FR', corner: 4, edge: 8 },

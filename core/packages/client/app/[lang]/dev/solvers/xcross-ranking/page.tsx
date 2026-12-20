@@ -7,6 +7,7 @@ import { parseAsInteger, parseAsString, parseAsStringEnum, useQueryStates } from
 import { ArrowRight, Check, ChevronLeft, ChevronRight, CircleHelp, Pencil, Play, ScanSearch, Shuffle, Star } from '@app-foundation/icons/lucide';
 import DevTopbar from '../../_shared/DevTopbar';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
+import Link from '@/components/AppLink';
 import { MoreTogglePanel } from '@/components/MoreToggle';
 import { Tooltip } from '@/components/Tooltip';
 import { useT } from '@/hooks/useT';
@@ -15,7 +16,7 @@ import { PlanChallenge } from './PlanChallenge';
 import { buildOn, changeToStudy, simplerPlan, type Proposal } from './bridge';
 import { Diagram, targets } from './Diagram';
 import { DeqingLesson, DeqingNotation } from './DeqingLesson';
-import { deqing } from './deqing';
+import { deqing, firstEight, lastTwo } from './deqing';
 import { Guided } from './Guided';
 import { LetterSettings } from './FaceLetters';
 import { EdgeWalk } from './EdgeWalk';
@@ -24,7 +25,7 @@ import { Spot } from './Spot';
 import { opportunities } from './opportunities';
 import { Reference } from './Reference';
 import { Review } from './Review';
-import { MethodInfo, ScrambleEditor, ScrambleInfo } from './ScrambleTools';
+import { MethodInfo, nextScramble, ScrambleEditor, ScrambleInfo } from './ScrambleTools';
 import { annotate, drills, readDrill, type Drill } from './drills';
 import { decisions } from './decisions';
 import { hold, turnPlan, turnSlots } from './holding';
@@ -32,7 +33,6 @@ import { bottoms, filled, fixedSlots, slotCombo, slotsHome, stages, trace, type 
 import { methodTitle, side } from './explain';
 import { inspect, type Lesson, type Plan } from './planner';
 import { useLesson, type Contents } from './useLesson';
-import examples from './examples.json';
 import './ranking.css';
 
 const progressKey = 'cuberoot.cross-classroom.progress.v1';
@@ -318,17 +318,14 @@ function Classroom() {
     else choose(drills.find(d => d.stage === index && !done.includes(d.id)) ?? drills.find(d => d.stage === index)!);
   }
   const activePosition = match ? deqing.pos : contents?.lesson.pos;
+  const base = nav.via ? contents?.lesson.bridge?.base : undefined;
+  const opening = match ? `${firstEight} U ${lastTwo}`
+    : contents ? formatMoves((base ?? contents.lesson.guide).moves) : '';
   async function shuffle(bottom = activePosition?.bottom ?? nav.bottom, target = stage, slot = nav.slot) {
     const id = ++generation.current;
     setShuffling(true);
-    try {
-      const { randomScrambleForEvent } = await import('cubing/scramble');
-      const scramble = (await randomScrambleForEvent('333')).toString();
-      if (id === generation.current) custom(scramble, bottom, target, slot);
-    } catch {
-      const other = examples.filter(x => x.scramble !== nav.scramble);
-      if (id === generation.current) custom(other[Math.floor(Math.random() * other.length)].scramble, bottom, target, slot);
-    }
+    const scramble = await nextScramble(nav.scramble);
+    if (id === generation.current) custom(scramble, bottom, target, slot);
   }
   const showEditor = (mode: 'new' | 'edit') => {
     setEditor(mode);
@@ -365,7 +362,7 @@ function Classroom() {
       mark={solo => mark(current?.id ?? contents.notes?.id, solo)}
       choose={choose} custom={(scramble, goal, slot) => custom(scramble, contents.lesson.pos.bottom, goal, slot)} shuffle={() => void shuffle()} />
       : <div className="xc-loading" role={invalid || error ? 'alert' : 'status'}>
-        <Image unoptimized loading="eager" alt="" src="/deskpet/rootbeast/07-thinking.svg" width={106} height={106} />
+        <Image unoptimized loading="eager" alt="" src="/deskpet/rootbeast-3d/thinking.webp?v=1" width={106} height={106} />
         <h2>{invalid ? t('这条打乱没读懂', 'Could not read this scramble') : error ? t('求解器暂时没能完成', 'The solver could not finish') : waiting}</h2>
         <div className="xc-inline">
           {invalid || error ? <button className="xc-quiet" type="button" onClick={() => showEditor('edit')}>{t('修改打乱', 'Edit scramble')}</button> : null}
@@ -378,6 +375,10 @@ function Classroom() {
       <button className="xc-quiet xc-bonus" type="button" onClick={() => choose({ stage: 1, id: 'deqing' })}>
         <Play size={16} />{t('实战加练', 'From a solve')}<strong>{t('4.11 秒里的第 9 步', 'Move 9 in a 4.11 s solve')}</strong><ArrowRight size={16} />
       </button>}
+    {activePosition && <Link className="xc-quiet xc-bonus" prefetch={false}
+      href={`/f2l-lookahead?${new URLSearchParams({ scramble: activePosition.scramble, bottom: activePosition.bottom, topic: 'track', via: opening })}`}>
+      {t('用这把练 F2L 预判', 'Practise F2L lookahead on this scramble')}<ArrowRight size={16} />
+    </Link>}
     {match ? <footer className="xc-footer">
       <ScrambleInfo lesson={deqing} edit={() => showEditor('edit')} />
       <DeqingNotation />

@@ -16,11 +16,23 @@ import { colorName, side } from './explain';
 import { blueScramble, drills } from './drills';
 import { readProposal, type Proposal } from './bridge';
 import type { Lesson } from './planner';
+import examples from './examples.json';
+
+export async function nextScramble(previous: string) {
+  try {
+    const { randomScrambleForEvent } = await import('cubing/scramble');
+    return (await randomScrambleForEvent('333')).toString();
+  } catch {
+    const other = examples.filter(x => x.scramble !== previous);
+    return other[Math.floor(Math.random() * other.length)].scramble;
+  }
+}
 
 type Apply = (value: string, bottom: Bottom, stage: Stage, slot: string, proposal?: Proposal) => void;
 
-export function ScrambleEditor({ initial, baseline, bottom, stage, slot, apply, dismiss, random, shuffling }: {
+export function ScrambleEditor({ initial, baseline, bottom, stage, slot, apply, dismiss, random, shuffling, followPairs }: {
   initial: string; bottom: Bottom; stage: Stage; slot: string;
+  followPairs?: boolean;
   baseline: string;
   apply: Apply; dismiss: () => void; random: (face: Bottom, goal: Stage, slot: string) => void; shuffling: boolean;
 }) {
@@ -62,9 +74,9 @@ export function ScrambleEditor({ initial, baseline, bottom, stage, slot, apply, 
           const b = url.searchParams.get('bottom') as Bottom;
           const index = stages.findIndex(x => x === url.searchParams.get('stage'));
           if (bottoms.includes(b)) setFace(b);
-          if (index >= 0) setGoal(index as Stage);
+          if (!followPairs && index >= 0) setGoal(index as Stage);
           const target = url.searchParams.get('slot') ?? '';
-          setCombo(fixedSlots(target, index >= 0 ? index as Stage : goal) ? target : '');
+          setCombo(!followPairs && fixedSlots(target, index >= 0 ? index as Stage : goal) ? target : '');
           const via = url.searchParams.get('via') ?? '';
           setAdding(!!via);
           setLine(via);
@@ -108,7 +120,9 @@ export function ScrambleEditor({ initial, baseline, bottom, stage, slot, apply, 
         {goal === 1 ? t('我已经想好了十字', 'I have a cross plan') : t('我已经想好了 XCross', 'I have an XCross plan')}
       </MoreToggle>
       <div id="xc-proposal" hidden={!colors}>{colors && <>
-        <label htmlFor="xc-line">{t(`按${colorName(colors, 'D', t)}底${colorName(colors, 'F', t)}前写，试试能否只改一处多做一对。`,
+        <label htmlFor="xc-line">{followPairs ? t(`按${colorName(colors, 'D', t)}底${colorName(colors, 'F', t)}前输入十字解法，四课都会用这条路线。`,
+          `Enter your cross with ${colorName(colors, 'D', t)} down and ${colorName(colors, 'F', t)} in front. All four lessons will use it.`)
+          : t(`按${colorName(colors, 'D', t)}底${colorName(colors, 'F', t)}前写，试试能否只改一处多做一对。`,
           `Enter your moves with ${colorName(colors, 'D', t)} down and ${colorName(colors, 'F', t)} in front. We will look for one change to add a pair.`)}</label>
         <div className="xc-field">
           <AlgInput ref={path} id="xc-line" initialText={line} inputMode="text" rows={1} autoResize autoSpace={false}
@@ -133,12 +147,12 @@ export function ScrambleEditor({ initial, baseline, bottom, stage, slot, apply, 
           })}
         </select>
       </label>
-      <label>{t('目标', 'Goal')}
+      {!followPairs && <label>{t('目标', 'Goal')}
         <select data-xc-control value={goal} onChange={e => { setGoal(Number(e.target.value) as Stage); setCombo(''); setReason(''); }}>
           <option value={0}>{t('十字', 'Cross')}</option><option value={1}>XCross</option><option value={2}>XXCross</option>
         </select>
-      </label>
-      {goal > 0 && <label>{t('槽位', 'Slots')}
+      </label>}
+      {!followPairs && goal > 0 && <label>{t('槽位', 'Slots')}
         <select data-xc-control value={combo} onChange={e => { setCombo(e.target.value); setReason(''); }}>
           <option value="">{t('任选', 'Any')}</option>
           {stageSolverSlotCombinations(goal).map(ids => <option key={ids.join(',')} value={ids.join(',')}>
@@ -150,16 +164,26 @@ export function ScrambleEditor({ initial, baseline, bottom, stage, slot, apply, 
       <button data-xc-control type="button" className="xc-quiet" disabled={shuffling} onClick={() => random(face, goal, combo)}><Shuffle size={16} />{t('随机', 'Random')}</button>
       <div className="xc-submit">
         <button data-xc-control type="button" className="xc-quiet" onClick={dismiss}>{t('取消', 'Cancel')}</button>
-        <button data-xc-control type="submit" className="xc-primary">{addingLine && line.trim() ? t('多做一对', 'Add a pair') : t('开始练习', 'Start lesson')}</button>
+        <button data-xc-control type="submit" className="xc-primary">{!followPairs && addingLine && line.trim() ? t('多做一对', 'Add a pair') : t('开始练习', 'Start lesson')}</button>
       </div>
     </div>
   </form>;
 }
 
-export function ScrambleInfo({ lesson, edit }: { lesson: Pick<Lesson, 'pos' | 'stage'>; edit: () => void }) {
+export function ScrambleInfo({ lesson, edit, leadIn }: {
+  lesson: Pick<Lesson, 'pos' | 'stage'>; edit: () => void; leadIn?: string;
+}) {
   const t = useT();
   const { pos, stage } = lesson;
-  const { copied, copy, feedback } = useCopy({ scope: pos.scramble });
+  const setup = [pos.scramble, pos.orientation, leadIn].filter(Boolean).join(' ');
+  const { copiedKey, copy, feedback } = useCopy({ scope: setup });
+  function copyButton(value: string, key: string, label: string) {
+    const copied = copiedKey === key;
+    return <button data-xc-control type="button" className="xc-quiet" onClick={() => void copy(value, key)}>
+      {copied ? <Check size={15} /> : <Copy size={15} />}
+      {copied ? t('已复制', 'Copied') : feedback?.target === key ? t('复制失败', 'Copy failed') : label}
+    </button>;
+  }
   const query = new URLSearchParams({ hints: 'true', scramble: pos.scramble, stage: stages[stage], subset: 'BGORWY', bottom: pos.bottom });
   return <details className="xc-note">
     <MoreToggle as="summary">{t('本题打乱与拿法', 'Scramble and orientation')}</MoreToggle>
@@ -167,10 +191,13 @@ export function ScrambleInfo({ lesson, edit }: { lesson: Pick<Lesson, 'pos' | 's
       <p>{t('白色朝上，绿色朝前，按下面的步骤打乱。', 'Start white up, green in front. Apply this scramble.')}</p>
       <code>{pos.scramble}</code>
       {pos.orientation && <p>{t(`打乱后转体 ${pos.orientation}，再按课堂中的方向拧。`, `After scrambling, rotate ${pos.orientation} to match the lesson.`)}</p>}
+      {leadIn && <>
+        <p>{t('接着做下面这段，停在本题起点。', 'Play these moves next and stop at the start of this question.')}</p>
+        <code>{leadIn}</code>
+      </>}
       <div className="xc-inline">
-        <button data-xc-control type="button" className="xc-quiet" onClick={() => void copy(pos.scramble)}>
-          {copied ? <Check size={15} /> : <Copy size={15} />}{copied ? t('已复制', 'Copied') : feedback ? t('复制失败', 'Copy failed') : t('复制打乱', 'Copy scramble')}
-        </button>
+        {leadIn !== undefined && pos.scramble !== setup && copyButton(setup, 'setup', t('复制完整准备步骤', 'Copy full setup'))}
+        {copyButton(pos.scramble, 'scramble', t('复制打乱', 'Copy scramble'))}
         <button data-xc-control type="button" className="xc-quiet" onClick={edit}>{t('编辑打乱', 'Edit scramble')}</button>
         <Link href={`/timer?${query}`} prefetch={false} className="xc-quiet">{t('在计时器中打开', 'Open in timer')}<ExternalLink size={14} /></Link>
         {pos.scramble === blueScramble && <Link href="/recon/3078" prefetch={false} className="xc-quiet">{t('看选手复盘', 'View reconstruction')}<ExternalLink size={14} /></Link>}

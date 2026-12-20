@@ -95,17 +95,22 @@ export function useRevealLanding(player: RefObject<AlgPlayerHandle | null>, stat
   }, [player, state, piece, allSides]);
 }
 
-export function Board({ pos, player, cube, children, focused, onFocus, footer, state, plan, pieces, cue }: {
-  pos: Position;
+type Surface = {
   state: State;
   plan?: Plan;
   pieces?: number[];
   player: RefObject<AlgPlayerHandle | null>;
   cube: ReactNode;
-  children: ReactNode;
   focused?: boolean;
+  diagram?: boolean;
   onFocus?: () => void;
   footer?: ReactNode;
+};
+
+export function Board({ pos, children, cue, other, ...first }: Surface & {
+  pos: Position;
+  children?: ReactNode;
+  other?: Surface;
   /** A deliberate change of task, never a playback frame. */
   cue?: string | number;
 }) {
@@ -130,6 +135,28 @@ export function Board({ pos, player, cube, children, focused, onFocus, footer, s
       board.scrollIntoView({ block: rect.height > window.innerHeight ? 'start' : 'nearest', behavior: 'instant' });
     }
   }, [cue]);
+  return <div className="xc-workspace" ref={workspace}>
+    <CubeSurface {...first} pos={pos} surfaceId={surfaceId} surface={surface} />
+    <ResizeDivider className="xc-resize" label={other ? t('调整两个魔方的宽度', 'Resize the two cubes') : t('调整魔方和讲解的宽度', 'Resize cube and instructions')} aria-controls={surfaceId}
+      getSize={() => surface.current?.getBoundingClientRect().width ?? 0}
+      onResize={(_, requested) => {
+        if (!workspace.current || !surface.current) return;
+        const { style } = workspace.current;
+        style.setProperty('--xc-width', `${Math.round(requested)}px`);
+        const applied = Math.round(surface.current.getBoundingClientRect().width);
+        style.setProperty('--xc-width', `${applied}px`);
+        return applied;
+      }} />
+    {other ? <CubeSurface {...other} pos={pos} /> : <section className="xc-instruction" aria-label={t('本题讲解', 'Lesson instructions')}>
+      {children}
+    </section>}
+  </div>;
+}
+
+function CubeSurface({ pos, player, cube, focused, onFocus, diagram, footer, state, plan, pieces, surfaceId, surface }: Surface & {
+  pos: Position; surfaceId?: string; surface?: RefObject<HTMLDivElement | null>;
+}) {
+  const t = useT();
   const bottom = colorName(pos, 'D', t);
   const front = colorName(pos, 'F', t);
   const faceFront = t(`看正面，${bottom}底${front}前`, `View the front, ${bottom} down and ${front} in front`);
@@ -139,8 +166,7 @@ export function Board({ pos, player, cube, children, focused, onFocus, footer, s
     if (angle && angle.x < -0.78) void player.current?.resetView?.(210);
     else player.current?.setSceneRotation?.({ x: -1.02, y: -0.38, z: 0 });
   }
-  return <div className="xc-workspace" ref={workspace}>
-    <div className="xc-visual" id={surfaceId} ref={surface}>
+  return <div className="xc-visual" id={surfaceId} ref={surface}>
       <div className="xc-viewtools">
         <Tooltip content={faceFront}>{tip =>
           <button type="button" className="xc-orientation" {...tip} aria-label={faceFront}
@@ -152,7 +178,7 @@ export function Board({ pos, player, cube, children, focused, onFocus, footer, s
             <Compass size={15} aria-hidden />
           </button>}
         </Tooltip>
-        <LetterToggle />
+        {diagram ? <span className="xc-small">{t('图解', 'Diagram')}</span> : <LetterToggle />}
         {onFocus && <Tooltip content={focused ? t('显示所有块', 'Show all pieces') : t('只看目标块', 'Focus on the target pieces')}>{tip =>
           <button type="button" className="xc-icon" {...tip} aria-pressed={focused} aria-label={t('只看目标块', 'Focus on the target pieces')} onClick={onFocus}>
             {focused ? <Crosshair size={19} /> : <Eye size={20} />}
@@ -164,7 +190,7 @@ export function Board({ pos, player, cube, children, focused, onFocus, footer, s
       </div>
       <div className="xc-cube" aria-label={t('三阶魔方，拖动可改变视角', '3×3 cube. Drag to change the view.')} role="group">
         {cube}
-        <FaceLetters player={player} pos={pos} />
+        {!diagram && <FaceLetters player={player} pos={pos} />}
       </div>
       <Tooltip content={t('切换底面视角', 'Toggle bottom view')}>{tip =>
         <button type="button" {...tip} className="xc-bottom" onClick={turnOver} aria-label={t('查看底面', 'View bottom')}>
@@ -173,19 +199,5 @@ export function Board({ pos, player, cube, children, focused, onFocus, footer, s
         </button>}
       </Tooltip>
       <div className="xc-foot">{footer}</div>
-    </div>
-    <ResizeDivider className="xc-resize" label={t('调整魔方和讲解的宽度', 'Resize cube and instructions')} aria-controls={surfaceId}
-      getSize={() => surface.current?.getBoundingClientRect().width ?? 0}
-      onResize={(_, requested) => {
-        if (!workspace.current || !surface.current) return;
-        const { style } = workspace.current;
-        style.setProperty('--xc-width', `${Math.round(requested)}px`);
-        const applied = Math.round(surface.current.getBoundingClientRect().width);
-        style.setProperty('--xc-width', `${applied}px`);
-        return applied;
-      }} />
-    <section className="xc-instruction" aria-label={t('本题讲解', 'Lesson instructions')}>
-      {children}
-    </section>
   </div>;
 }

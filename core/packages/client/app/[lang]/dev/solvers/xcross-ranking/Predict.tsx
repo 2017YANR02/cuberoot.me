@@ -80,7 +80,7 @@ function Round({ plan, pos, rounds, index, score, next, close, restart }: Props 
       <button data-xc-control type="button" className="xc-quiet xc-trial" onClick={close}><ArrowLeft size={16} />{t('解法对照', 'Compare')}</button>
     </div>
     <div className="xc-body xc-bridge xc-forecast" aria-live="polite">
-      {last && revealed && hit && <Image className="xc-pet" alt="" unoptimized src="/deskpet/rootbeast/18-happy.svg" width={64} height={64} />}
+      {last && revealed && hit && <Image className="xc-pet" alt="" unoptimized src="/deskpet/rootbeast-3d/happy.webp?v=1" width={64} height={64} />}
       <h2>{revealed ? hit ? t('猜对了！', 'You got it!') : t('再看这一步', 'Follow this turn')
         : t(`${name}会去哪？`, `Where will the ${name} go?`)}</h2>
       {revealed ? <>

@@ -152,7 +152,7 @@ function Round({ pos, plan, fixed, rounds, index, stars, close, practice, next, 
       <button data-xc-control type="button" className="xc-quiet xc-trial" onClick={close}><ArrowLeft size={16} />{t('回到原题', 'Back')}</button>
     </div>
     <div className="xc-body xc-investigation xc-spot" aria-live="polite">
-      {last && won && <Image className="xc-pet" unoptimized src="/deskpet/rootbeast/39-catch-star.svg" width={70} height={70} alt="" />}
+      {last && won && <Image className="xc-pet" unoptimized src="/deskpet/rootbeast-3d/catch-star.webp?v=1" width={70} height={70} alt="" />}
       <h2>{title}</h2>
       <p>{settled ? reason : picked ? question + (guard ? t('原来那一组也要保持相连。', ' Keep the first connection.') : '') : ask + protect}</p>
       {!picked && <>

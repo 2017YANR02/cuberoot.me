@@ -97,6 +97,7 @@ const ALG_SET_PATH_OVERRIDE: Record<string, string> = {
 export const METRIC_LABEL_OVERRIDE: Record<string, string> = { 'Mo3': 'Mo3' };
 
 export const TOOL_ITEMS: ToolItem[] = [
+  { path: '/f2l-lookahead', zh: 'F2L 预判与控制', en: 'F2L Lookahead & Control' },
   { path: '/alg/photo', zh: '拍照查公式', en: 'Photo algorithm lookup' },
   { path: '/wca/comp',       zh: '比赛',   en: 'Comp'
 },

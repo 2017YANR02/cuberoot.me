@@ -204,7 +204,7 @@ export function Review({ contents, finished, mine, showMine, practice, next, nex
         }} />
     </div>}
     <div className="xc-body xc-review">
-      {finished && plan === studying && <Image width={72} height={72} className="xc-pet" unoptimized src="/deskpet/rootbeast/18-happy.svg" alt="" />}
+      {finished && plan === studying && <Image width={72} height={72} className="xc-pet" unoptimized src="/deskpet/rootbeast-3d/happy.webp?v=1" alt="" />}
       <h2>{heading}</h2>
       <p aria-live="polite">{comparing ? details : conclusion}</p>
       <div className="xc-cost">

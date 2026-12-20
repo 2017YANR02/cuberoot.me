@@ -7,15 +7,15 @@ import {
 import { complete, fixedSlots, normalizeInput, position, type Bottom, type Stage } from './geometry';
 import { annotate, readDrill, turnDrill, type Drill } from './drills';
 import type { Beat } from './decisions';
-import { makeLesson, type Lesson } from './planner';
+import { makeLesson, type Lesson, type Plan } from './planner';
 
 export type Contents = { lesson: Lesson; beats: Beat[]; notes?: Drill };
-type Result = { key: string; contents?: Contents; error?: boolean };
+type Result = { key: string; contents?: Contents; error?: boolean; options?: Plan[][] };
 type Progress = 'cross' | 'table' | 'xcross' | 'xxcross';
 
 /** Only a custom scramble starts a worker. Canned lessons, including both
  * solutions, are available without fetching any solver tables. */
-export function useLesson(drill: Drill | undefined, input: string, bottom: Bottom, stage: Stage, retry: number, turn: number, slot: string) {
+export function useLesson(drill: Drill | undefined, input: string, bottom: Bottom, stage: Stage, retry: number, turn: number, slot: string, comparePairs = false) {
   const fixed: Contents | undefined = useMemo(() => drill && (turn
     ? turnDrill(drill, turn) : readDrill(drill)), [drill, turn]);
   const normalized = useMemo(() => normalizeInput(input), [input]);
@@ -61,8 +61,12 @@ export function useLesson(drill: Drill | undefined, input: string, bottom: Botto
           if (cancelled) return;
           data[i] = { len: solved.len, sols: solved.sols };
         }
-        const lesson = makeLesson(pos, stage, data, required);
-        setResult({ key, contents: annotate(lesson) });
+        const options: Plan[][] = [];
+        const lesson = makeLesson(pos, stage, data, required, comparePairs ? (i, plans) => {
+          // Retain different openings for F2L lookahead without starting a second worker.
+          options[i] = plans.slice(0, 24);
+        } : undefined);
+        setResult({ key, contents: annotate(lesson), options });
       } catch {
         if (cancelled) return;
         pool.current?.terminate();
@@ -80,8 +84,8 @@ export function useLesson(drill: Drill | undefined, input: string, bottom: Botto
         cache.current.data = [];
       }
     };
-  }, [fixed, pos, stage, required, combo, setupKey, key]);
+  }, [fixed, pos, stage, required, combo, setupKey, key, comparePairs]);
 
   const current = key === result?.key ? result : undefined;
-  return { contents: fixed ?? current?.contents, invalid: !fixed && !pos, error: current?.error, progress, pos };
+  return { contents: fixed ?? current?.contents, invalid: !fixed && !pos, error: current?.error, progress, pos, options: current?.options };
 }

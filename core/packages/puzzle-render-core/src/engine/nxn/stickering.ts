@@ -125,10 +125,10 @@ function rulesFor(order: number, name: string): Rule[] | null {
     // Advanced F2L 只展示异常的另一组 pair;LL 和标准 FR pair 都按块身份忽略。
     // 规则定义在 solved initial 上,所以 setup / 播放过程中两块会一起跟随而不会露色。
     case "AF2L": return [[LL, "Ignored"], [slotFR, "Ignored"]];
+    case "F2LOverview":
     case "F2L": return [[LL, "Ignored"]];
-    // 教学只保留中心、底十字和 FR 对；按本位身份标记，动画中颜色随块走。
-    case "F2LPair": return [[all, "Ignored"], [CENTERS, "Regular"], [and(D, EDGES), "Regular"], [slotFR, "Regular"]];
-    case "F2LOverview": return [[LL, "Ignored"], [CENTERS, "Regular"]];
+    // 教学只保留侧面中心、底十字和 FR 对；按本位身份标记，动画中颜色随块走。
+    case "F2LPair": return [[all, "Ignored"], [and(CENTERS, not(LL)), "Regular"], [and(D, EDGES), "Regular"], [slotFR, "Regular"]];
     case "FirstFace": return [[all, "Ignored"], [D, "IgnoreNonPrimary"]];
     case "F2LEdgesEO": return [[all, "Ignored"], [and(E, EDGES), "OWP"]];
     case "HTR": return [[all, "Ignored"], [CORNERS, "Regular"], [and(EDGES, orUD), "Regular"]];
@@ -283,12 +283,6 @@ export function stickeringMaskFn(order: number, name: string, orientation?: stri
     const physicalX = initial % order;
     const physicalY = ((initial / order) | 0) % order;
     const physicalZ = (initial / N2) | 0;
-    // Cross 的 U 中心只是固定视角下的配色参照，不属于会随拿方朝向转走的十字。
-    // 偶数阶没有固定中心，因此只保留奇数阶物理 U 面正中的那一枚。
-    if (name === "Cross" && order % 2 === 1 && face === FACE.U
-      && physicalY === max && physicalX === max / 2 && physicalZ === max / 2) {
-      return FM_REGULAR;
-    }
     const [x, y, z] = xf.map(physicalX, physicalY, physicalZ, max);
     const p: Piece = { x, y, z };
     let ps: PieceStickering = "Regular";
