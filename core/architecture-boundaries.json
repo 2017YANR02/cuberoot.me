@@ -21,6 +21,64 @@
   },
   "manualContracts": [
     {
+      "id": "fto-source-pdf",
+      "from": "packages/client/scripts/fto-sources/pdf.ts",
+      "to": "pdftotext, pdftoppm",
+      "phase": "subprocess-native",
+      "mechanism": "Local asset CLI invokes fixed executables with argument arrays.",
+      "owner": "client asset tooling",
+      "rationale": "Extract text positions and rasterize original PDF diagrams for FTO verification.",
+      "replacement": "Retain local generation until equivalent in-process tools are available.",
+      "subprocessCalls": [
+        {
+          "file": "packages/client/scripts/fto-sources/pdf.ts",
+          "mechanism": "execFileSync",
+          "target": "pdftotext",
+          "count": 1
+        },
+        {
+          "file": "packages/client/scripts/fto-sources/pdf.ts",
+          "mechanism": "execFileSync",
+          "target": "pdftoppm",
+          "count": 1
+        }
+      ],
+      "evidence": [
+        {
+          "file": "core/packages/client/scripts/fto-sources/pdf.ts",
+          "contains": "pdftotext"
+        },
+        {
+          "file": "core/packages/client/scripts/fto-sources/pdf.ts",
+          "contains": "pdftoppm"
+        }
+      ]
+    },
+    {
+      "id": "rootbeast-light-bridge",
+      "from": "packages/client/scripts/deskpet-rootbeast/render-light-bridge.mjs",
+      "to": "ffmpeg",
+      "phase": "subprocess-native",
+      "mechanism": "Local asset CLI invokes fixed executables with argument arrays.",
+      "owner": "client asset tooling",
+      "rationale": "Encode the rendered Rootbeast frames into the website video.",
+      "replacement": "Retain local generation until equivalent in-process tools are available.",
+      "subprocessCalls": [
+        {
+          "file": "packages/client/scripts/deskpet-rootbeast/render-light-bridge.mjs",
+          "mechanism": "execFileSync",
+          "target": "ffmpeg",
+          "count": 1
+        }
+      ],
+      "evidence": [
+        {
+          "file": "core/packages/client/scripts/deskpet-rootbeast/render-light-bridge.mjs",
+          "contains": "ffmpeg"
+        }
+      ]
+    },
+    {
       "id": "personal-trail-film-renderer",
       "from": "jobs/trail-film",
       "to": "Pinned local renderer and macOS resource counters",

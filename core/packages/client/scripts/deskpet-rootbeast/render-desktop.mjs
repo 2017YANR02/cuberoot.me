@@ -1,3 +1,4 @@
+import { rootbeastNavigationImages as ios } from '../../../../scripts/client-artifact-paths.mjs';
 // From packages/client: node scripts/deskpet-rootbeast/render-desktop.mjs [scene ids...]
 import { build } from 'esbuild';
 import { chromium } from '@playwright/test';
@@ -49,7 +50,6 @@ try {
     if (id === 'idle') {
       const portrait = await still.trim({threshold:24}).png().toBuffer();
       await sharp(portrait).resize({width:320}).webp({quality:93}).toFile(output+'portrait.webp');
-      const ios = dir('../../../../apps/mobile/ios/App/App/Assets.xcassets/RootbeastNavigation3D.imageset/');
       mkdirSync(ios,{recursive:true});
       for (const scale of [1,2,3]) {
         await sharp(portrait).resize(30*scale,30*scale,{fit:'contain',background:'#0000'}).png()

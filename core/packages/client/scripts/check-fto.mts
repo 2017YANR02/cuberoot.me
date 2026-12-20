@@ -16,6 +16,7 @@ import { l2cFile } from './fto-sources/l2c-data';
 import { verifyL2cPdf } from './fto-sources/l2c-pdf.mts';
 import { verifyL3tPdfs } from './fto-sources/l3t';
 import { verifyLbtPdfs } from './fto-sources/lbt';
+import { apiMigrations as migrations, verifiedFtoMigration as sql } from '../../../scripts/client-artifact-paths.mjs';
 import { migration } from './fto-sources/migration';
 import { verifyLessons } from './fto-sources/lesson';
 import { verifyPosters } from './fto-sources/posters';
@@ -27,9 +28,7 @@ const { values } = parseArgs({ options: {
   report: { type: 'boolean' }, case: { type: 'string' }, alg: { type: 'string' }, cif: { type: 'boolean' },
 } });
 const client = fileURLToPath(new URL('../', import.meta.url));
-const migrations = resolve(client, '../../apps/api/migrations');
 const folder = resolve(client, '../../../.local-data/fto/2026-12-19');
-const sql = join(migrations, '0424_verified_fto_stages.sql');
 const baseline = readFileSync(join(migrations, '0121_lowcubes_fto_megaminx.sql'), 'utf8');
 const t0 = performance.now();
 const library = catalog(baseline);

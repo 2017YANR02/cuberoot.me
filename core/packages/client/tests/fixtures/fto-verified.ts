@@ -1,9 +1,10 @@
+import { verifiedFtoMigration } from '../../../../scripts/client-artifact-paths.mjs';
 import { readFileSync } from 'node:fs';
 import type { AlgCase, AlgFile } from '@cuberoot/shared/alg';
 
 // Keep a single copy of the data. Exercise exactly what the importer will
 // store, including the references from TCP to the 1L3T T group.
-const sql = readFileSync(new URL('../../../../apps/api/migrations/0424_verified_fto_stages.sql', import.meta.url), 'utf8');
+const sql = readFileSync(verifiedFtoMigration, 'utf8');
 const methods = JSON.parse(sql.split('$fto_methods$')[1]) as Array<Pick<AlgCase, 'setup' | 'algs'> & { key: string }>;
 const links = JSON.parse(sql.split('$fto_cases$')[1]) as Array<Pick<AlgCase, 'name' | 'subgroup' | 'sticker'> & { key: string; slug: string; position: number }>;
 const table = new Map(methods.map(item => [item.key, item]));
