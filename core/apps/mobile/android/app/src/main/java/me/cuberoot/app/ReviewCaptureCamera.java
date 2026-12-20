@@ -13,6 +13,9 @@ import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CaptureResult;
+import android.hardware.camera2.TotalCaptureResult;
+import android.hardware.camera2.params.MeteringRectangle;
 import android.media.MediaCodec;
 import android.media.MediaCodecList;
 import android.widget.PopupMenu;
@@ -100,6 +103,7 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
     private final Handler handler;
     private Dialog dialog;
     private TextureView view;
+    private ReviewFocusView focus;
     private ImageButton shutter;
     int[] stopCenterOnScreen;
     private final MediaActionSound shutterSounds;
@@ -158,12 +162,27 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         });
         pinch.setQuickScaleEnabled(false);
         pinch.setStylusScaleEnabled(false);
-        view.setOnTouchListener((target, event) -> pinch.onTouchEvent(event));
+        focus = new ReviewFocusView(activity, new ReviewFocusView.Listener() {
+            @Override public void select(float x, float y, boolean hold) {
+                float u = (x - focus.picture.left) / focus.picture.width();
+                float v = (y - focus.picture.top) / focus.picture.height();
+                handler.post(() -> selectPoint(u, v, hold));
+            }
+            @Override public void expose(int steps) { handler.post(() -> ReviewCaptureCamera.this.expose(steps)); }
+        });
+        view.setOnTouchListener((target, event) -> {
+            pinch.onTouchEvent(event);
+            if (!finished.get() && (shutter.isEnabled() || event.getActionMasked() != android.view.MotionEvent.ACTION_DOWN)) {
+                focus.touch(event);
+            }
+            return true;
+        });
         root.addView(view, new FrameLayout.LayoutParams(-1, -1));
         zoomCover = new ImageView(activity);
         zoomCover.setScaleType(ImageView.ScaleType.FIT_XY);
         zoomCover.setVisibility(View.GONE);
         root.addView(zoomCover, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(focus, new FrameLayout.LayoutParams(-1, -1));
         shutter = new ImageButton(activity);
         shutter.setBackgroundResource(R.drawable.review_shutter_glass);
         shutter.setImageTintList(null);
@@ -439,6 +458,8 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         boolean sideways = displayRotation % 2 == 1;
         matrix.postScale(fitW / (sideways ? h : w), fitH / (sideways ? w : h), w / 2f, h / 2f);
         view.setTransform(matrix);
+        focus.picture.set((w-fitW)/2, (h-fitH)/2, (w+fitW)/2, (h+fitH)/2);
+        focus.invalidate();
     }
 
     @SuppressLint("MissingPermission")
@@ -506,10 +527,11 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
             }
             if (size == null) throw new IllegalStateException("Video size unavailable");
             int degrees = displayRotation * 90;
-            boolean front = Integer.valueOf(CameraCharacteristics.LENS_FACING_FRONT).equals(c.get(CameraCharacteristics.LENS_FACING));
+            front = Integer.valueOf(CameraCharacteristics.LENS_FACING_FRONT).equals(c.get(CameraCharacteristics.LENS_FACING));
             rotation = (c.get(CameraCharacteristics.SENSOR_ORIENTATION) + (front ? degrees : -degrees) + 360) % 360;
             int[] modes = c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
             if (modes != null) for (int mode : modes) if (mode == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO) continuousFocus = true;
+            configureMetering(c, modes);
             texture.setDefaultBufferSize(size.getWidth(), size.getHeight());
             preview = new Surface(texture);
             writer = new ReviewMovieWriter(file, size, fps, rotation, audio, activity.getAssets(), preparation, reviews, fits);
@@ -561,7 +583,115 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         });
     }
 
-    private void repeat(boolean record) throws Exception {
+    // Camera thread. Rebuild the same metering regions on zoom and on preview -> record.
+    private Rect sensor;
+    private boolean front, pointAF, pointAE, canLock, lockRequested, aeLocked;
+    private float focusX, focusY;
+    private int selection, compensation, minSteps, maxSteps;
+    private boolean metering, scanning;
+
+    private void configureMetering(CameraCharacteristics info, int[] modes) {
+        sensor = info.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+        if (sensor == null) return;
+        Integer af = info.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF);
+        Integer ae = info.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE);
+        if (af != null && af > 0 && modes != null) {
+            for (int mode : modes) if (mode == CaptureRequest.CONTROL_AF_MODE_AUTO) pointAF = true;
+        }
+        pointAE = ae != null && ae > 0;
+        canLock = pointAF && pointAE && Boolean.TRUE.equals(info.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE));
+        Range<Integer> range = info.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE);
+        android.util.Rational step = info.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP);
+        if (range != null && step != null && step.floatValue() > 0) {
+            int limit = Math.round(3 / step.floatValue());
+            minSteps = range.clamp(-limit);
+            maxSteps = range.clamp(limit);
+        }
+    }
+
+    private MeteringRectangle[] region() {
+        // CONTROL_ZOOM_RATIO already redefines active-array coordinates. Only legacy crop zoom needs scaling.
+        float factor = zoomSensor == null ? 1 : zoom;
+        float w = sensor.width()/factor, h = sensor.height()/factor;
+        float aspect = (float)size.getWidth()/size.getHeight();
+        w = Math.min(w, h * aspect);
+        h = w / aspect;
+        int side = Math.max(1, Math.round(Math.min(w,h) * .12f));
+        float x = Math.max(0, Math.min(w - side, focusX * w - side/2f));
+        float y = Math.max(0, Math.min(h - side, focusY * h - side/2f));
+        int left = Math.round(sensor.exactCenterX() - w/2 + x);
+        int top = Math.round(sensor.exactCenterY() - h/2 + y);
+        return new MeteringRectangle[]{new MeteringRectangle(left, top, side, side, MeteringRectangle.METERING_WEIGHT_MAX)};
+    }
+
+    private void selectPoint(float u, float v, boolean hold) {
+        if (finished.get() || session == null || (!pointAF && !pointAE)) return;
+        int token = ++selection;
+        float x = front ? 1-u : u;
+        switch (rotation) {
+            case 90: focusX = v; focusY = 1-x; break;
+            case 180: focusX = 1-x; focusY = 1-v; break;
+            case 270: focusX = 1-v; focusY = x; break;
+            default: focusX = x; focusY = v;
+        }
+        metering = scanning = true;
+        lockRequested = hold && canLock;
+        aeLocked = false;
+        compensation = 0;
+        try {
+            if (pointAF) {
+                CaptureRequest.Builder trigger = request(recording);
+                trigger.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL);
+                session.capture(trigger.build(), null, handler);
+                trigger.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START);
+                session.capture(trigger.build(), null, handler);
+            }
+            repeat(recording);
+            activity.runOnUiThread(() -> focus.show(u, v, minSteps, maxSteps));
+            // A tap yields back to continuous AF. Keep the selected point and EV while
+            // the user is adjusting exposure. An unsuccessful lock always times out.
+            handler.postDelayed(() -> {
+                if (token != selection || finished.get() || session == null) return;
+                if (lockRequested) resetMetering();
+                else if (!aeLocked && continuousFocus) {
+                    scanning = false;
+                    try { repeat(recording); } catch (Exception error) { resetMetering(); }
+                }
+            }, 4000);
+        } catch (Exception error) { resetMetering(); }
+    }
+
+    private void resetMetering() {
+        if (finished.get() || session == null) return;
+        selection++;
+        metering = lockRequested = aeLocked = false;
+        try { repeat(recording); } catch (Exception ignored) { /* Camera is closing. */ }
+        activity.runOnUiThread(focus::clear);
+    }
+
+    private void expose(int steps) {
+        if (finished.get() || session == null || compensation == steps) return;
+        compensation = steps;
+        try { repeat(recording); } catch (Exception error) { resetMetering(); }
+    }
+
+    private final CameraCaptureSession.CaptureCallback checkLock = new CameraCaptureSession.CaptureCallback() {
+        @Override public void onCaptureCompleted(CameraCaptureSession owner, CaptureRequest request, TotalCaptureResult result) {
+            if (finished.get() || !lockRequested || !Integer.valueOf(selection).equals(request.getTag())) return;
+            Integer af = result.get(CaptureResult.CONTROL_AF_STATE), ae = result.get(CaptureResult.CONTROL_AE_STATE);
+            if (af == null || af != CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED || ae == null) return;
+            if (!aeLocked && (ae == CaptureResult.CONTROL_AE_STATE_CONVERGED || ae == CaptureResult.CONTROL_AE_STATE_FLASH_REQUIRED)) {
+                aeLocked = true;
+                try { repeat(recording); } catch (Exception error) { resetMetering(); }
+            } else if (aeLocked && ae == CaptureResult.CONTROL_AE_STATE_LOCKED) {
+                lockRequested = false;
+                activity.runOnUiThread(focus::confirmLock);
+                try { repeat(recording); } catch (Exception error) { resetMetering(); }
+            }
+        }
+    };
+
+    private CaptureRequest.Builder request(boolean record) throws Exception {
         CaptureRequest.Builder request = camera.createCaptureRequest(record ? CameraDevice.TEMPLATE_RECORD : CameraDevice.TEMPLATE_PREVIEW);
         if (zoom != 1f) {
             if (zoomSensor != null) {
@@ -575,7 +705,22 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         if (record) request.addTarget(writer.input());
         if (frameRate != null) request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, frameRate);
         if (continuousFocus) request.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
-        session.setRepeatingRequest(request.build(), null, handler);
+        if (metering) {
+            MeteringRectangle[] regions = region();
+            if (pointAF) {
+                if (scanning) request.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO);
+                request.set(CaptureRequest.CONTROL_AF_REGIONS, regions);
+            }
+            if (pointAE) request.set(CaptureRequest.CONTROL_AE_REGIONS, regions);
+            if (canLock) request.set(CaptureRequest.CONTROL_AE_LOCK, aeLocked);
+            request.setTag(selection);
+        }
+        if (compensation != 0) request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, compensation);
+        return request;
+    }
+
+    private void repeat(boolean record) throws Exception {
+        session.setRepeatingRequest(request(record).build(), lockRequested ? checkLock : null, handler);
     }
     private void toggle() {
         if (finished.get() || session == null) return;

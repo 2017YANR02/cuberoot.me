@@ -24,6 +24,7 @@ import { CameraDisconnectButton, CameraRecordingAction, CameraRecordingClock, Ca
 import { recordNativeMovie, type NativeRecordingFormat } from '@/lib/video-recon/engine/native-review-camera';
 import type { TimerReconstructionResult } from '@/lib/video-recon/engine/cube-timer';
 import { requestVideoCamera } from '@/lib/video-recon/engine/camera-source';
+import { CameraFocus } from './CameraFocus';
 import { CameraRecordingFormat } from './CameraRecordingFormat';
 import type { VideoCubeEngine } from '@/lib/video-recon/timed-cubing-cube';
 import { ProjectedCube, useVideoCubeEngine } from './ProjectedCube';
@@ -462,7 +463,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     complete: !!(reviewing && verified && view.cubeSolved),
     duration: view ? view.solveEnd - view.solveStart : 0,
     label: view?.videoInputComplete ? t('生成复盘...', 'Generating reconstruction...') : t('分析视频...', 'Analyzing video...'),
-    runnerSrc: '/deskpet/rootbeast-run.svg?v=5',
+    runnerSrc: '/deskpet/rootbeast-3d/motion/run.webp?v=1',
     readFrameFraction: () => view?.videoInputComplete ? 1 : (videoFileFrameProgress(view ?? undefined) ?? 0) / 100,
   });
   const frameDecoration = frameProgress ??
@@ -628,6 +629,8 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
           <video ref={cameraPreview} hidden={!showCamera} data-camera-zoom={canZoomCamera && (digitalZoomAvailable || hardwareZoom) ? '' : undefined}
             muted autoPlay playsInline aria-label={t('摄像头预览', 'Camera preview')} />
           <canvas ref={cameraZoomPreview} className="camera-zoom-preview" data-camera-zoom="" data-visible={showDigitalZoom || undefined} aria-hidden />
+          {showCamera && cameraTrack && !simulatedCamera && !nativeCapturing &&
+            <CameraFocus key={cameraTrack.id} track={cameraTrack} preview={cameraPreview} canvas={cameraZoomPreview} zoom={digitalZoom ?? 1} />}
           <canvas ref={lensCover} className="camera-lens-cover" data-visible={switchingLens || undefined} aria-hidden />
           {!splitRecording && <VideoReconResultPet result={reaction} />}
           {submissionFile && !fileSelected && !mediaError && <div className="video-recon-empty">
