@@ -115,7 +115,7 @@
 @media (max-width: 560px) {
   .shell-topbar.timer-solo-topbar {
     column-gap: 0;
-    padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
+    padding-inline: max(4px, var(--sal, env(safe-area-inset-left))) max(4px, var(--sar, env(safe-area-inset-right)));
   }
   .shell-topbar.timer-solo-topbar .shell-topbar-home {
     width: 44px;

@@ -1,6 +1,7 @@
 package me.cuberoot.app;
 
 import com.getcapacitor.CapConfig;
+import com.getcapacitor.JSObject;
 import android.content.Context;
 import android.content.SharedPreferences;
 import java.io.File;
@@ -13,7 +14,11 @@ import java.nio.file.StandardCopyOption;
 public class LiveReloadActivity extends WebAppActivity {
     @Override
     protected void load() {
-        config = new CapConfig.Builder(this).setServerUrl("http://127.0.0.1:1420").create();
+        CapConfig bundled = CapConfig.loadFromAssets(this, null);
+        config = new CapConfig.Builder(this).setServerUrl("http://127.0.0.1:1420")
+            .setPluginsConfiguration(new JSObject().put("SystemBars",
+                bundled.getPluginConfiguration("SystemBars").getConfigJSON()))
+            .create();
         super.load();
         if (!ReviewModels.external(this)) {
             Context app = getApplicationContext();

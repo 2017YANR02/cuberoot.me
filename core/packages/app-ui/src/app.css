@@ -54,6 +54,10 @@
 }
 
 :root {
+  /* Older hosts can report the same inset twice. A fitted native frame reports zero. */
+  --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --sal: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+  --sar: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
   font-family: var(--font-sans);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -132,7 +136,7 @@ button {
   min-height: 100vh;
   min-height: 100dvh;
   grid-template-rows: minmax(0, 1fr) auto;
-  padding-top: env(safe-area-inset-top);
+  padding-top: var(--sat);
 }
 
 .app-shell--settings {
@@ -447,8 +451,8 @@ button {
 
 .smart-cube-abort {
   position: fixed;
-  top: calc(max(var(--host-safe-top, 0px), env(safe-area-inset-top, 0px)) + 8px);
-  right: calc(max(var(--host-safe-right, 0px), env(safe-area-inset-right, 0px)) + 8px);
+  top: calc(max(var(--host-safe-top, 0px), var(--sat)) + 8px);
+  right: calc(max(var(--host-safe-right, 0px), var(--sar)) + 8px);
   z-index: 30;
   display: grid;
   place-items: center;
@@ -981,6 +985,29 @@ button {
 :root[data-host-viewport] .mobile-timer-stage { min-height: 0; overflow: auto; }
 :root[data-host-viewport] .app-titlebar { padding-inline: 18px; }
 :root[data-host-viewport] .shell-topbar.timer-solo-topbar { padding-inline: 4px; }
+/* A single pane may be phone-sized even when the full window is wide. */
+.timer-workspace[data-fold-axis="vertical"] .timer-solo-topbar .shell-topbar-left {
+  justify-content: safe center;
+  column-gap: 0;
+}
+.timer-workspace[data-fold-axis="vertical"] .timer-solo-topbar .timer-difficulty-trigger {
+  padding-inline: 4px;
+}
+/* Reserve the actual label width at large system font scales. Let whole
+   controls wrap when even the compact row would overlap. */
+.timer-workspace[data-fold-axis] .timer-solo-topbar .shell-topbar-left,
+.app-shell .timer-solo-topbar:not([data-use-top-bar]) .shell-topbar-left:not([data-practice-toolbar]) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+@media (max-width: 560px) {
+  .app-shell .timer-solo-topbar:not([data-use-top-bar]) .shell-topbar-left:not([data-practice-toolbar]) > :not(.shell-topbar-diff) {
+    flex-basis: 32px;
+  }
+  .app-shell .timer-solo-topbar:not([data-use-top-bar]) .shell-topbar-left:not([data-practice-toolbar]) > :is(.timer-practice-control, .timer-scramble-source-select) {
+    min-width: max-content;
+  }
+}
 :root[data-host-viewport] .timer-stage-footer { padding-inline: 12px; padding-bottom: 10px; }
 :root[data-host-viewport] .primary-nav:not([style]) { padding: 5px 8px; }
 

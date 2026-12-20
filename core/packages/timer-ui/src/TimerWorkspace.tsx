@@ -36,6 +36,7 @@ export function TimerWorkspace({ active = true, portraitSolver = false, panelOpe
   const host = useHostViewportLayout();
   const hostLandscape = Boolean(host && host.bounds.width > host.bounds.height);
   const hinge = active && soloLayout ? host?.hinge : undefined;
+  const second = host?.secondHinge;
   const stacked = host && hinge && hinge.width > hinge.height;
   const recapOpen = active && wide && !panelOpen && Boolean(recap);
   const workspaceRef = useRef<HTMLDivElement>(null);
@@ -62,6 +63,12 @@ export function TimerWorkspace({ active = true, portraitSolver = false, panelOpe
     style={{ ...style, ...(hinge && host && {
       '--timer-first-pane': `${stacked ? hinge.y - host.content.y : hinge.x - host.content.x}px`,
       '--timer-hinge-gap': `${stacked ? hinge.height : hinge.width}px`,
+      ...(second && {
+        '--timer-second-gap': `${stacked ? second.height : second.width}px`,
+        '--timer-last-pane': `${stacked
+          ? host.content.y + host.content.height - second.y - second.height
+          : host.content.x + host.content.width - second.x - second.width}px`,
+      }),
       gridTemplateColumns: 'var(--timer-fold-columns)',
       gridTemplateRows: 'var(--timer-fold-rows)',
       gridTemplateAreas: 'var(--timer-fold-areas)',
@@ -77,6 +84,7 @@ export function TimerWorkspace({ active = true, portraitSolver = false, panelOpe
       '--solo-source-scale': soloLayout.sourceScale,
       '--solo-cube-scale': soloLayout.cubeScale,
     }) } as CSSProperties}
+    data-triple-fold={hinge && second ? '' : undefined}
     data-fold-axis={hinge ? (stacked ? 'horizontal' : 'vertical') : undefined}
     data-fit-viewport={soloLayout ? '' : undefined} data-spacing-flow={expandedSpacing ? '' : undefined}
     data-portrait-solver={portraitSolver ? '' : undefined}

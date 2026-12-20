@@ -7,7 +7,7 @@
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 10px;
-  padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  padding: 8px max(12px, var(--sar, env(safe-area-inset-right))) 8px max(12px, var(--sal, env(safe-area-inset-left)));
 }
 
 .shell-topbar-left {
@@ -315,7 +315,7 @@
 
 .shell-stat {
   display: grid;
-  grid-template-columns: var(--solo-stat-label-width, 34px) minmax(var(--solo-stat-value-width, 48px), 1fr);
+  grid-template-columns: minmax(var(--solo-stat-label-width, 34px), max-content) minmax(var(--solo-stat-value-width, 48px), 1fr);
   align-items: baseline;
   column-gap: var(--solo-stat-column-gap, 12px);
   align-self: stretch;
