@@ -195,12 +195,19 @@
 .sim-stage-options > .compact-select-options { overflow-y: auto; min-height: 0; }
 .sim-stage-menu-heading {
   order: -1;
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   flex-shrink: 0;
   padding: 6px 16px;
+}
+.sim-stage-menu-heading .sim-stage-group { margin-right: auto; }
+.sim-stage-menu-heading .sim-stage-dimming {
+  flex: 1 0 100%;
+  justify-content: space-between;
+  padding-block: 4px;
 }
 .sim-stage-edit-button {
   display: inline-flex;

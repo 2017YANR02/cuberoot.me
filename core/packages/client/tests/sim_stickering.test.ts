@@ -6,6 +6,7 @@ import {
   mergeStickeringMaskFns, stickeringMaskFn, stickeringGroupsFor,
   FM_REGULAR, FM_DIM, FM_IGNORED, FM_ORIENTED, FM_ORIENTED2, FM_OUTLINE,
 } from '@/app/[lang]/sim/engine/nxn/stickering';
+import { displayStageMask } from '@/lib/sim-stage-dimming';
 import { pickStickering } from '@/components/AlgPlayer/stickering';
 import { FACE } from '@/app/[lang]/sim/engine/define';
 import { orientationForBottomFace, orientedFaceColors } from '@/lib/cube-orientation';
@@ -82,16 +83,33 @@ describe('stickeringMaskFn 3x3', () => {
     expect(m(P3.FL, FACE.F)).toBe(FM_DIM);
   });
 
-  it('Cross:D 棱 + U/D 中心原色,侧面中心暗,其它块忽略', () => {
+  it('Cross:D 棱和底面中心原色,侧面中心暗,顶面中心忽略', () => {
     const m = stickeringMaskFn(3, 'Cross')!;
     expect(m(P3.DF, FACE.D)).toBe(FM_REGULAR);
     expect(m(P3.DF, FACE.F)).toBe(FM_REGULAR);   // 十字棱整块原色(侧色也要对齐)
     expect(m(P3.Dc, FACE.D)).toBe(FM_REGULAR);
     expect(m(P3.Fc, FACE.F)).toBe(FM_DIM);
-    expect(m(P3.Uc, FACE.U)).toBe(FM_REGULAR);
+    expect(m(P3.Uc, FACE.U)).toBe(FM_IGNORED);
     expect(m(P3.DFR, FACE.D)).toBe(FM_IGNORED);  // 底角忽略
     expect(m(P3.UF, FACE.U)).toBe(FM_IGNORED);
     expect(m(P3.FR, FACE.F)).toBe(FM_IGNORED);
+  });
+
+  it('辅助色块切换原色和压暗时，十字对面中心始终为灰色', () => {
+    const cross = stickeringMaskFn(3, 'Cross')!;
+    for (const dim of [false, true]) {
+      const mask = displayStageMask(cross, dim)!;
+      expect(mask(P3.Fc, FACE.F)).toBe(dim ? FM_DIM : FM_REGULAR);
+      expect(mask(P3.Uc, FACE.U)).toBe(FM_IGNORED);
+      expect(mask(P3.DF, FACE.F)).toBe(FM_REGULAR);
+    }
+  });
+
+  it.each(['F2LPair', 'F2LOverview'])('%s 跟随十字隐藏顶面中心', stage => {
+    const mask = stickeringMaskFn(3, stage)!;
+    expect(mask(P3.Uc, FACE.U)).toBe(FM_IGNORED);
+    expect(mask(P3.Fc, FACE.F)).toBe(FM_REGULAR);
+    expect(mask(P3.Dc, FACE.D)).toBe(FM_REGULAR);
   });
 
   it('F2L:整个顶层忽略,其它层保持原色', () => {

@@ -40,6 +40,8 @@ export interface SimStageProps {
   mount: (host: HTMLElement) => Promise<(() => void) | void> | (() => void) | void;
   /** 挂载完成(引擎可用)。调用方拿它把自己的 ready 打开、触发同步 effect。 */
   onReady?: () => void;
+  /** Optional fallback for pages that can keep teaching without the renderer. */
+  onMountError?: (error: unknown) => void;
   /** 传了才显示右上角「重置视角」按钮(一般是 `resetSceneView(world)`)。 */
   onResetView?: () => void;
   /** 加在最外层的类名(布局/边框由调用方定,壳自己不画装饰)。 */
@@ -53,7 +55,7 @@ export interface SimStageProps {
 }
 
 export default function SimStage({
-  size, mount, onReady, onResetView, className, busyLabel, children, square,
+  size, mount, onReady, onMountError, onResetView, className, busyLabel, children, square,
 }: SimStageProps) {
   const t = useT();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -61,6 +63,8 @@ export default function SimStage({
   mountRef.current = mount;
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
+  const onMountErrorRef = useRef(onMountError);
+  onMountErrorRef.current = onMountError;
 
   const [ready, setReady] = useState(false);
   const [showBusy, setShowBusy] = useState(false);
@@ -79,7 +83,14 @@ export default function SimStage({
     void (async () => {
       await afterFirstPaint();
       if (cancelled) return;
-      cleanup = await mountRef.current(host);
+      try {
+        cleanup = await mountRef.current(host);
+      } catch (error) {
+        if (cancelled) return;
+        if (!onMountErrorRef.current) throw error;
+        onMountErrorRef.current(error);
+        return;
+      }
       if (cancelled) { cleanup?.(); return; }
       setReady(true);
       onReadyRef.current?.();
