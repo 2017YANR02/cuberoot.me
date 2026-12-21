@@ -382,6 +382,20 @@ jobs:
           createdb -h 127.0.0.1 -U postgres identity_choice_test
           pnpm --filter @cuberoot/server exec vitest run tests/identity_choice_pg.test.ts
 
+      - name: Timer sync PostgreSQL 13 concurrency and account isolation (server)
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.server == 'true' }}
+        working-directory: core
+        env:
+          TIMER_SYNC_PG_TEST: '1'
+          DB_HOST: 127.0.0.1
+          DB_USER: postgres
+          DB_PASS: postgres
+          DB_NAME: timer_sync_test
+          PGPASSWORD: postgres
+        run: |
+          createdb -h "$DB_HOST" -U "$DB_USER" "$DB_NAME"
+          pnpm --filter @cuberoot/server exec vitest run tests/timer_sync_pg.test.ts
+
       - name: Assistant analysis PostgreSQL 13 isolation (server)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.server == 'true' }}
         working-directory: core

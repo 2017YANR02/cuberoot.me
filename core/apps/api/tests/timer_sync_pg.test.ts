@@ -11,8 +11,13 @@ vi.mock('../src/utils/recon_helpers.js', () => ({
   checkRateLimit: vi.fn(),
 }));
 
-// Only use the temporary socket of a disposable local cluster.
-describe.skipIf(process.env.DB_NAME !== 'timer_sync_test' || !process.env.DB_HOST?.includes('/.tmp/scratch/'))('incremental timer sync', () => {
+// Only run against an isolated local socket or the CI job's dedicated test database.
+const ciTest = process.env.GITHUB_ACTIONS === 'true' && process.env.TIMER_SYNC_PG_TEST === '1';
+const isolated = process.env.DB_NAME === 'timer_sync_test' && (
+  process.env.DB_HOST?.includes('/.tmp/scratch/') || (ciTest && process.env.DB_HOST === '127.0.0.1')
+);
+if (ciTest && !isolated) throw new Error('Expected isolated timer_sync_test database');
+describe.skipIf(!isolated)('incremental timer sync', () => {
   beforeAll(async () => {
     await sql.unsafe(readFileSync(new URL('../migrations/0435_timer_sync.sql', import.meta.url),'utf8'));
   });
