@@ -1,12 +1,12 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useEffect, useState } from 'react';
 import { useQueryState, parseAsStringEnum } from 'nuqs';
 import PersonCell from '../_components/PersonCell';
 import { fetchStats, type StatsResponse } from '../_data/nemesizerApi';
 import { ListSelect } from '@/components/ListSelect';
 import { tr } from '@/i18n/tr';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 interface Props { isZh: boolean; }
 
@@ -60,8 +60,7 @@ export default function StatsMode({ isZh }: Props) {
       {error && <p role="alert" className="nemesizer-small-muted">{tr({ zh: '加载失败，请切换维度重试。', en: 'Could not load this view. Select a dimension to retry.' })}</p>}
       <div className="nemesizer-stats-stage" aria-busy={loading}>
       <div key={displayedTab ?? 'loading'} className="nemesizer-stats-content">
-      {loading && !data && <div className="nemesizer-loading"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…'
-    })}</LoadingIndicator></div>}
+      {loading && !data && <ClientLoadStatus />}
       {data && displayedTab === 'most' && <PersonsCountTable persons={data.persons ?? []} valueLabel={tr({ zh: '宿敌数', en: 'Nemeses'
     })} valueKey="nemesisCount" isZh={isZh} />}
       {data && displayedTab === 'few' && <PersonsCountTable persons={data.persons ?? []} valueLabel={tr({ zh: '宿敌数', en: 'Nemeses'

@@ -3,6 +3,7 @@
 // NOTE: Top 10 History — bar chart race(对齐参考视频的视觉:黑底 + X 轴刻度 + 横条)
 // 数据源:stats/top10_history.json(主索引) + stats/top10_history/{eventId}.json(per-event lazy)
 // 当前仅作 wr_metric ranking 面板的嵌入(embedded)使用。
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import Link from '@/components/AppLink';
@@ -488,8 +489,7 @@ export default function Top10HistoryPage({
     })}: {error}</div>;
   }
   if (!index) {
-    return <div className="t10h-status"><LoadingIndicator>{tr({ zh: '加载中...', en: 'Loading...'
-    })}</LoadingIndicator></div>;
+    return <ClientLoadStatus />;
   }
 
   const top1Name = top1Person ? displayCuberName(top1Person.name, isZh) : '';

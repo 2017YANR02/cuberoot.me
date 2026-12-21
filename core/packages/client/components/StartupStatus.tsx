@@ -63,7 +63,7 @@ export function AppFailure({
 }
 
 interface ClientLoadStatusProps {
-  label?: Msg;
+  label?: Msg | string;
   timeoutMs?: number;
 }
 
@@ -89,7 +89,7 @@ export function ClientLoadStatus({
   return (
     <div className="app-startup app-startup-loading app-startup-page" role="status" aria-live="polite">
       <LoadingBrandMark />
-      <span className="sr-only">{tr(label)}</span>
+      <span className="sr-only">{typeof label === 'string' ? label : tr(label)}</span>
     </div>
   );
 }

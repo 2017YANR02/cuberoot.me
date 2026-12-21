@@ -1,4 +1,5 @@
 'use client';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import '@cuberoot/timer-ui/compact-select.css';
 
 // Per-event scramble move-length distribution. Reads the histogram-per-event
@@ -272,8 +273,7 @@ export default function ScrambleLengthView({ isZh, data, event, merged, metric, 
   }, [selectedBin, examples, activeGroup, event, useQtm]);
 
   if (!data) {
-    return <div className="scramble-stats-loading"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…'
-    })}</LoadingIndicator></div>;
+    return <ClientLoadStatus />;
   }
 
   // 组平均模式:整段用「组平均」直方图替换(无示例交互 / 无脚注),度量沿用父级 metric。

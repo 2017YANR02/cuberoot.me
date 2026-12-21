@@ -19,7 +19,7 @@ import { teacherPortrait, fetchMyTeacherDirectory, fetchTeacherDirectory, mergeT
 import { fetchTeacherLiveScripts, type TeacherLiveScript } from '@/lib/teacher-live-scripts-api';
 import { creatorProfileHrefForWcaId } from '@/lib/creator-profile';
 import { CONTACT_FIELDS, DIRECTORY_KINDS, URL_CONTACT_KEYS, directoryContactHref, directoryKindLabel, directoryModeLabel, directoryWebsiteLabel, localDirectoryTags, localDirectoryText } from '@/lib/teacher-directory-presentation';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { platformDisplayText } from '@/lib/platform-types';
 import { usePlatformSearchBinding } from '@/lib/platform-navigation-context';
 import './teacher-directory.css';
@@ -231,7 +231,7 @@ function TeachersDirectoryClient({ platform: inPlatformShell = false, teacherId 
       </div>}
       {!inPlatformShell && <div className="directory-toolbar"><SearchInput value={query} onChange={setQuery} className="directory-search" inputClassName="directory-search-input" placeholder={tr({ zh: '搜索姓名、地点或擅长方向', en: 'Search names, places, or specialties' })} /><label className="directory-kind-filter"><span>{tr({ zh: '类型', en: 'Type' })}</span><select className="directory-kind-control" value={kind} onChange={(event) => { void setKind(event.target.value as typeof kind); }}><option value="all">{tr({ zh: '全部', en: 'All' })}</option><option value="teacher">{tr({ zh: '魔方老师', en: 'Teachers' })}</option><option value="organization">{tr({ zh: '培训机构', en: 'Schools' })}</option></select></label></div>}
       <section className="directory-list" aria-label={inPlatformShell ? catalogTitle : tr({ zh: '老师与机构名录', en: 'Teacher and school directory' })}>
-        {directoryLoading && <p className="directory-state"><LoadingIndicator>{tr({ zh: '正在加载名录…', en: 'Loading the directory…' })}</LoadingIndicator></p>}
+        {directoryLoading && <ClientLoadStatus label={tr({ zh: '正在加载名录…', en: 'Loading the directory…' })} />}
         {!directoryLoading && loadError && <p className="directory-state directory-load-error">{loadError}</p>}
         {!inPlatformShell && !directoryLoading && !loadError && myLoadError && <p className="directory-state directory-load-error">{myLoadError}</p>}
         {!directoryLoading && !loadError && filtered.length === 0 && <div className={isCatalog ? undefined : "directory-state"}>

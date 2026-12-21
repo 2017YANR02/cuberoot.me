@@ -6,6 +6,7 @@
  * 媒体(截图/短视频)经公开 GET /v1/feedback/media/:id 直接做 <img>/<video> 的 src
  * (immutable 长缓存)。双主题走 globals.css token。文案本地 t(简,en)。
  */
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import MoreToggle from '@/components/MoreToggle';
 import { useCallback, useEffect, useState } from 'react';
 import { useT } from '@/hooks/useT';
@@ -22,7 +23,6 @@ import {
   type AdminFeedbackItem, type FeedbackMedia, type FeedbackStatus, type FeedbackKind,
 } from '@/lib/feedback-api';
 import './feedback-admin.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 const KIND_ICON: Record<FeedbackKind, typeof Bug> = { need: Lightbulb, bug: Bug, other: MessageSquare };
 const STATUSES: FeedbackStatus[] = ['new', 'triaged', 'done'];
@@ -134,7 +134,7 @@ export default function FeedbackAdminPage() {
       </div>
 
       {err && <div className="fba-error">{err}</div>}
-      {!items && !err && <div className="fba-empty"><LoadingIndicator>{t('加载中…', 'Loading…')}</LoadingIndicator></div>}
+      {!items && !err && <ClientLoadStatus />}
       {items && items.length === 0 && <div className="fba-empty">{t('暂无反馈', 'No feedback yet')}</div>}
 
       <div className="fba-list">

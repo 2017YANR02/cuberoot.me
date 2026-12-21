@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useCopy } from '@/hooks/useCopy';
 import MoreToggle from '@/components/MoreToggle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -281,7 +282,7 @@ export default function TwoToolsPage() {
           </div>
 
           {loadingData ? (
-            <div className="tt-state"><Spinner size={22} label={t('正在加载二阶公式库', 'Loading the 2×2 algorithm library')} /></div>
+            <ClientLoadStatus label={{ zh: '正在加载二阶公式库', en: 'Loading the 2×2 algorithm library' }} />
           ) : dataError ? (
             <div className="tt-state is-error"><strong>{t('公式库或搜索器加载失败', 'The algorithm library or finder failed to load')}</strong><span>{dataError}</span></div>
           ) : !searched ? (

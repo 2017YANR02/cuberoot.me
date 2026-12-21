@@ -12,6 +12,7 @@
 // 与穷举全集(37MB,只在 iframe 版 /blddb)的区别:那个是「任意 case 都能查到一条」,
 // 这里是「每个 case 挑一条背」,加起来 235KB。
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import PageHeading from '@/components/PageHeading';
 import { useEffect, useMemo, useState, type JSX } from 'react';
@@ -19,7 +20,6 @@ import { parseAsStringEnum } from 'nuqs';
 import { useTrainingQueryState as useQueryState } from '@/lib/training-host';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import Link from '@/components/AppLink';
-import { Spinner } from '@/components/Spinner/Spinner';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { useCopy } from '@/hooks/useCopy';
 import { tr } from '@/i18n/tr';
@@ -108,7 +108,7 @@ function SelectedGrid({ type, scheme }: { type: SelectedType; scheme: SchemeId }
     return <p className="bld-db-empty">{tr({ zh: '速查表没拉下来,刷新再试。', en: 'Could not load the sheet — try reloading.' })}</p>;
   }
   if (!data) {
-    return <div className="bld-db-empty"><Spinner size={18} label={tr({ zh: '加载中', en: 'Loading' })} /></div>;
+    return <ClientLoadStatus />;
   }
 
   const active = groups.find((g) => g.letter === buffer) ?? groups[0];
@@ -182,7 +182,7 @@ function StaticTable({ name }: { name: TableName }): JSX.Element {
     return <p className="bld-db-empty">{tr({ zh: '速查表没拉下来,刷新再试。', en: 'Could not load the sheet — try reloading.' })}</p>;
   }
   if (!rows) {
-    return <div className="bld-db-empty"><Spinner size={18} label={tr({ zh: '加载中', en: 'Loading' })} /></div>;
+    return <ClientLoadStatus />;
   }
 
   return (

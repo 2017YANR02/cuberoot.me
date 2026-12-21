@@ -9,13 +9,13 @@
  * Identity fields lock in edit mode (/recon/submit/[editId]) and when
  * `?from=<id>` is present (same-round prefill).
  */
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { Suspense } from 'react';
 import ReconSubmitForm from './ReconSubmitForm';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 export default function ReconSubmitPage() {
   return (
-    <Suspense fallback={<LoadingIndicator />}>
+    <Suspense fallback={<ClientLoadStatus />}>
       <ReconSubmitForm />
     </Suspense>
   );

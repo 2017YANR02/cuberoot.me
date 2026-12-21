@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import MoreToggle from '@/components/MoreToggle';
 import { useContentRefreshKey } from '@/hooks/useContentRefreshKey';
 
@@ -26,7 +27,6 @@ import {
 } from '@/lib/sponsors-api';
 import SupportEditor, { type EditorTarget } from './SupportEditor';
 import './support.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 const INITIAL_VISIBLE = 18;
 const CURRENCY_SYMBOL: Record<string, string> = { CNY: '¥', USD: '$', EUR: '€' };
@@ -313,8 +313,7 @@ export default function SupportContent({ embedded = false }: { embedded?: boolea
         <div className="support-empty">{tr({ zh: '加载失败', en: 'Failed to load'
         })}: {loadErr}</div>
       ) : !sponsors ? (
-        <div className="support-empty"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…'
-        })}</LoadingIndicator></div>
+        <ClientLoadStatus />
       ) : (
         <>
           <div className="support-count">

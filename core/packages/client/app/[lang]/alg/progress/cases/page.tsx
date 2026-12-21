@@ -12,6 +12,7 @@
  *   ③ case 本体(图 / 公式)—— 每套几百 KB,**只拉当前这档真的会出现的套**
  * 「未学」是补集,必须有整套 key 才算得出来 —— 虚拟集(LSLL 57 万)算不出,单独说明。
  */
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import PageHeading from '@/components/PageHeading';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from '@/components/AppLink';
@@ -42,7 +43,6 @@ import { tr } from '@/i18n/tr';
 import '../../alg.css';
 import '../progress.css';
 import './cases.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 const FILTER_LABEL: Record<CaseFilter, () => string> = {
   learning: () => MARK_STATUS_LABEL.learning(),
@@ -257,7 +257,7 @@ export default function AlgProgressCasesPage() {
         </div>
 
         {loading ? (
-          <div className="alg-empty"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator></div>
+          <ClientLoadStatus />
         ) : (
           <>
             {loadingAlgs && (

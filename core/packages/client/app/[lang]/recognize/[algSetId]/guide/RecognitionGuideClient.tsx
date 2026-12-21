@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useEffect, useMemo, useState } from 'react';
 import { useTrainingParams as useParams, useTrainingQueryState as useQueryState } from '@/lib/training-host';
 import { parseAsBoolean } from 'nuqs';
@@ -22,7 +23,6 @@ import {
   type GuideSetId,
 } from './guide-content';
 import '@/components/recognition-guide.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 interface CaseGroup {
   name: string;
@@ -189,7 +189,7 @@ export default function RecognitionGuideClient() {
         <p className="recognition-guide-simplified-note">{tr(spec.simplifiedNote)}</p>
 
         {!data && !error && (
-          <p className="recognition-guide-status"><LoadingIndicator>{tr({ zh: '正在加载情况…', en: 'Loading cases…' })}</LoadingIndicator></p>
+          <ClientLoadStatus label={{ zh: '正在加载情况…', en: 'Loading cases…' }} />
         )}
         {error && (
           <div className="recognition-guide-status">

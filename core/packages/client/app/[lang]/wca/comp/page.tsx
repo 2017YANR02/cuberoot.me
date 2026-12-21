@@ -1,4 +1,5 @@
 'use client';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import MoreToggle from '@/components/MoreToggle';
 import { Tooltip } from '@/components/Tooltip';
 import { SettingsPopover } from '@/components/TrainingSettings';
@@ -1993,7 +1994,7 @@ function CalendarPageInner() {
 
 export default function CalendarPage() {
   return (
-    <Suspense fallback={<div className="calendar-page"><div className="calendar-loading"><LoadingIndicator /></div></div>}>
+    <Suspense fallback={<ClientLoadStatus />}>
       <CalendarPageInner />
     </Suspense>
   );

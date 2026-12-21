@@ -1,4 +1,5 @@
 'use client';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseAsString, parseAsStringEnum, useQueryState } from 'nuqs';
 import { ErrorNotice, Field, Form, useResource, useWorkspace } from '@app-foundation/workspace-ui';
@@ -85,9 +86,9 @@ function DayEditor({ data, draft, onSaved }: { data: WorkCalendarData; draft: Da
   </Form>;
 }
 export default function WorkCalendar() {
-  const t = useT(); const [now, setNow] = useState<number | null>(null);
+  const [now, setNow] = useState<number | null>(null);
   useEffect(() => setNow(Date.now()), []);
-  return now === null ? <LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator> : <WorkCalendarBoard now={now} />;
+  return now === null ? <ClientLoadStatus /> : <WorkCalendarBoard now={now} />;
 }
 function WorkCalendarBoard({ now }: { now: number }) {
   const t = useT(), lang = useLang(), theme = useEffectiveTheme(), mobile = useIsMobile();

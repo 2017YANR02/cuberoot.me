@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import MoreToggle from '@/components/MoreToggle';
 import { createContext, useContext, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createParser, useQueryState, useQueryStates, parseAsString, parseAsStringEnum, parseAsArrayOf, parseAsBoolean } from 'nuqs';
@@ -32,7 +33,6 @@ import { PRICE_MARKETS, preferredPrice, priceAmount, priceLabel, sortedPrices } 
 import type { Cube, CubePrice, LocalizedText } from './_data/types';
 import '@/components/sticky-table.css';
 import './cube-history.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 const HistoryContext = createContext<{ event: EventId | null; currentOnly: boolean }>({ event: null, currentOnly: false });
 const currentModels = CUBES.filter(c => stockVersions.get(c.id)?.product.role === 'flagship');
@@ -661,7 +661,7 @@ export default function CubeHistoryPage() {
   return <main className="ch-page">
     <Suspense fallback={<>
       <Hero />
-      <p className="ch-loading" role="status"><LoadingIndicator>{tr({ zh: '正在加载交互图鉴…', en: 'Loading the interactive archive…' })}</LoadingIndicator></p>
+      <ClientLoadStatus label={{ zh: '正在加载交互图鉴…', en: 'Loading the interactive archive…' }} />
     </>}>
       <Explorer />
     </Suspense>

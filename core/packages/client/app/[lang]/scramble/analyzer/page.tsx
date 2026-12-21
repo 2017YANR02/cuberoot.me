@@ -1,4 +1,5 @@
 'use client';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useCopy } from '@/hooks/useCopy';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { SettingsPopover } from '@/components/TrainingSettings';
@@ -57,7 +58,6 @@ import { loadFlagData, compFlagIso2 } from '@/lib/country-flags';
 import { variantDataRef } from '@/lib/scramble-variants';
 import SolveTabs from '../_components/SolveTabs';
 import './analyze.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 const DEFAULT_SCRAMBLE = "B2 L F' U R' D R' F2 D L R2 D R B' D' L2 D2 R' U'";
 
@@ -786,7 +786,7 @@ function AnalyzePageInner() {
 
 export default function AnalyzePage() {
   return (
-    <Suspense fallback={<div style={{ padding: 16 }}><LoadingIndicator /></div>}>
+    <Suspense fallback={<ClientLoadStatus />}>
       <AnalyzePageInner />
     </Suspense>
   );

@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryStates, parseAsString } from 'nuqs';
 import NemesizerPersonPicker from '../_components/NemesizerPersonPicker';
@@ -15,7 +16,6 @@ import {
 import RelationPicker from '../_components/RelationPicker';
 import { eventDisplayName } from '@/lib/wca-events';
 import { tr } from '@/i18n/tr';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 interface Props { isZh: boolean; }
 
@@ -100,8 +100,7 @@ export default function WhatIfMode({ isZh }: Props) {
   }
 
   if (!personData) {
-    return <div className="nemesizer-loading"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…'
-    })}</LoadingIndicator></div>;
+    return <ClientLoadStatus />;
   }
 
   const rankByEk = new Map<number, number>();

@@ -10,6 +10,7 @@
  *
  * Next.js port of packages/client-vite/src/pages/gen/GenPage.tsx (1:1 shell).
  */
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import PageHeading from '@/components/PageHeading';
 import { Suspense, useEffect, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -34,7 +35,6 @@ const GEN_CX_VARS = {
 } as CSSProperties;
 import TNoodleMode from './TNoodleMode';
 import './gen.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 const SHOW_PREVIEW_KEY = 'gen:showPreview';
 function readShowPreview(): boolean {
@@ -173,7 +173,7 @@ function GenPageInner() {
 
 export default function GenPage() {
   return (
-    <Suspense fallback={<div className="gen-page"><LoadingIndicator /></div>}>
+    <Suspense fallback={<ClientLoadStatus />}>
       <GenPageInner />
     </Suspense>
   );

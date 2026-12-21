@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { layerPracticeMoves, MIRROR_TARGETS, type MirrorMode } from './_lib/mirror';
 import TrainingStatsPanel from '@/components/TrainingStatsPanel';
 import { useTrainingStats } from '@/hooks/useTrainingStats';
@@ -920,7 +921,7 @@ function PredictPageInner() {
 
 export default function PredictPage() {
   return (
-    <Suspense fallback={<div className="predict-page"><LoadingIndicator /></div>}>
+    <Suspense fallback={<ClientLoadStatus />}>
       <PracticeEntry />
     </Suspense>
   );

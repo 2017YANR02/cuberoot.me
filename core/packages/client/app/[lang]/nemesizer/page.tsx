@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { Suspense } from 'react';
 import Link from '@/components/AppLink';
 import { useQueryState, parseAsStringEnum } from 'nuqs';
@@ -14,7 +15,6 @@ import WhatIfMode from './_modes/WhatIfMode';
 import StatsMode from './_modes/StatsMode';
 import './nemesizer.css';
 import { tr } from '@/i18n/tr';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 type Mode = 'standard' | 'h2h' | 'whatif' | 'stats';
 const MODES: Mode[] = ['standard', 'h2h', 'whatif', 'stats'];
@@ -63,7 +63,7 @@ function NemesizerInner() {
 
 export default function NemesizerPage() {
   return (
-    <Suspense fallback={<div className="nemesizer-page"><div className="nemesizer-loading"><LoadingIndicator /></div></div>}>
+    <Suspense fallback={<ClientLoadStatus />}>
       <NemesizerInner />
     </Suspense>
   );

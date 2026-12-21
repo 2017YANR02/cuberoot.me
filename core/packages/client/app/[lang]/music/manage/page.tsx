@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { ImagePlus, RotateCcw, Trash2 } from '@app-foundation/icons/lucide';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
@@ -18,7 +19,6 @@ import {
 } from '@/lib/music-api';
 import { loadMusicLibrary, loadStaticMusicManifest } from '@/lib/music-player';
 import '../music.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 type ManagedTrack = Pick<MusicApiTrack, 'id' | 'title' | 'artist' | 'album' | 'genre' | 'lyricsLrc' | 'status' | 'reviewNote'> & {
   source: 'static' | 'upload';
@@ -192,7 +192,7 @@ export default function MusicManagePage() {
 
     {membershipLoading ? <p className="music-state">{tr({ zh: '正在确认会员状态…', en: 'Checking membership…' })}</p>
       : !isMember ? <p className="music-state">{tr({ zh: '会员可以上传和管理音乐。', en: 'Members can upload and manage music.' })}{' '}<button type="button" className="music-text-button" onClick={() => requireMembership()}>{tr({ zh: '上传与管理音乐', en: 'Upload & manage music' })}</button></p>
-        : loading ? <p className="music-state"><LoadingIndicator>{tr({ zh: '正在载入曲库…', en: 'Loading library…' })}</LoadingIndicator></p>
+        : loading ? <ClientLoadStatus label={{ zh: '正在载入曲库…', en: 'Loading library…' }} />
           : <div className="music-manager-layout" ref={layoutRef}>
             <div className="music-manager-list" id={`${prefix}-list`} ref={listRef} aria-label={tr({ zh: '曲库内容', en: 'Library content' })}>
               {!tracks.length && <p className="music-state">{tr({ zh: '曲库为空', en: 'The library is empty' })}</p>}

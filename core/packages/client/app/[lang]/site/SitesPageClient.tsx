@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle from '@/components/MoreToggle';
 import { useContentRefreshKey } from '@/hooks/useContentRefreshKey';
@@ -58,7 +59,6 @@ import { listSites, listTopics, saveTopic, deleteSite, reorderGroup } from './na
 import { useT } from '@/hooks/useT';
 import SiteEditor from './SiteEditor';
 import './sites.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 import Paginator from '@/components/wca-stats/Paginator';
 
 function YouTubeBadge() {
@@ -1892,7 +1892,7 @@ function SitesPageInner({ initialSites = null, initialTopics = null }: SitesPage
           {loadErr ? (
             <div className="sites-empty">{TEXTS.err[lang]}: {loadErr}</div>
           ) : !sites ? (
-            <div className="sites-empty"><LoadingIndicator>{TEXTS.loading[lang]}</LoadingIndicator></div>
+            <ClientLoadStatus />
           ) : filtered.length === 0 ? (
             <div className="sites-empty">{TEXTS.noResults[lang]}</div>
           ) : (
@@ -1953,7 +1953,7 @@ function SitesPageInner({ initialSites = null, initialTopics = null }: SitesPage
 export default function SitesPageClient(props: SitesPageClientProps) {
   preload(SITE_ICON_ATLAS.spriteUrl, { as: 'image', fetchPriority: 'high' });
   return (
-    <Suspense fallback={<div className="sites-page"><div className="sites-empty"><LoadingIndicator /></div></div>}>
+    <Suspense fallback={<ClientLoadStatus />}>
       <SitesPageInner {...props} />
     </Suspense>
   );

@@ -9,6 +9,7 @@
 // - Mounted-gate: getInitialState() reads localStorage, so we render nothing
 //   until mounted (SSG-first repo).
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import PageHeading from '@/components/PageHeading';
 import TrainingStatsPanel, { TrainingSelfPractice } from '@/components/TrainingStatsPanel';
 import React, { useEffect, useReducer, useRef, useState } from 'react';
@@ -32,7 +33,6 @@ import { rt } from './i18n';
 
 import './roux.css';
 import { useT } from "@/hooks/useT";
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 // [mode key, long label, short label] — ported from AppView.tab_modes.
 // (OLLCP / tracking were commented out upstream; we keep them wired so the
@@ -205,7 +205,7 @@ function RouxTrainer() {
 
   if (!mounted) {
     // Lightweight skeleton (no localStorage / no reducer state reads).
-    return <div className="roux-root roux-skeleton"><LoadingIndicator /></div>;
+    return <ClientLoadStatus />;
   }
 
   return (

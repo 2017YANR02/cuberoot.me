@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { AlertTriangle, ArrowRight, BookOpen, Bookmark, Inbox, LockKeyhole, Map, Newspaper, NotebookPen, Search, ShoppingBag } from '@app-foundation/icons/lucide';
 import { Spinner } from '@/components/Spinner/Spinner';
 import AppLink from '@/components/AppLink';
@@ -29,6 +30,9 @@ export function PlatformState({
   icon?: typeof Inbox;
 }) {
   const t = useT();
+  if (kind === 'loading' && !compact && !title && !message && !action && !onRetry) {
+    return <div className="platform-state-loading"><ClientLoadStatus label={t('正在加载', 'Loading')} /></div>;
+  }
   if (compact && kind === 'permission') {
     return <div className="competition-offstage-permission" role="status">
       <p>{message ?? t('请登录后继续。', 'Sign in to continue.')}</p>

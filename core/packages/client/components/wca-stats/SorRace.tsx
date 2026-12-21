@@ -5,6 +5,7 @@
 //   scope/metric 跟随宿主页的国家和类型筛选。本组件只负责
 //   取数(逐比赛日帧)+ 播放控制 + banner/note。数据源:stats/sor_over_time.json(索引)
 //   + stats/sor_over_time/{scope}.json(per-scope lazy)。
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Play, Pause } from '@app-foundation/icons/lucide';
@@ -193,7 +194,7 @@ export default function SorRace({ metric, region }: { metric: Metric; region: st
     return <div className="t10h-status">{tr({ zh: '加载失败', en: 'Failed to load' })}: {error}</div>;
   }
   if (!index) {
-    return <div className="t10h-status"><LoadingIndicator>{tr({ zh: '加载中...', en: 'Loading...' })}</LoadingIndicator></div>;
+    return <ClientLoadStatus />;
   }
 
   const curDate = curFrame?.d ?? '';

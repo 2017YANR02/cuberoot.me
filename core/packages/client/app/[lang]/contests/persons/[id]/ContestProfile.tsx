@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { personalBests } from '../../personal-bests';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -101,7 +102,7 @@ export default function ContestProfile() {
     </header>
     {error ? <div role="alert"><p>{error === 404 ? t('未找到该选手的 CC 公开档案。', 'No public CC profile found.') : t('数据暂时无法加载。', 'Could not load the profile.')}</p>
       <button onClick={() => { catalog.retry(); career.retry(); }}>{t('重试', 'Retry')}</button></div>
-      : !profile || !catalog.data ? <LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator>
+      : !profile || !catalog.data ? <ClientLoadStatus />
       : <section className="wp-tabs-card"><ProfileTabs items={tabs} active={profileSection} onChange={section => void setParams({ section, offset: 0 }, { history: 'push' })} />
         <div className="wp-tab-body">
           <div className="contests-filters">

@@ -18,6 +18,7 @@
 // 六条对着上游页面实测的 fixture)。显示开关(起手 / 镜像 / 逆 case / 换位子写法 / 排序 /
 // 按成绩筛)在 _store/blddb-prefs-store.ts,对齐上游 /settings。
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle from '@/components/MoreToggle';
 import PageHeading from '@/components/PageHeading';
@@ -29,7 +30,6 @@ import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { Copy, ExternalLink, Users, Video } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
 import { SearchInput } from '@/components/SearchInput';
-import { Spinner } from '@/components/Spinner/Spinner';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { useCopy } from '@/hooks/useCopy';
 import { tr } from '@/i18n/tr';
@@ -679,9 +679,7 @@ export default function BlddbLookupPage(): JSX.Element {
       {problem && <p className="bld-db-empty">{problem}</p>}
 
       {ready && !set && !loadError && (
-        <div className="bld-db-empty">
-          <Spinner size={18} label={tr({ zh: '加载公式库', en: 'Loading library' })} />
-        </div>
+        <ClientLoadStatus label={{ zh: '加载公式库', en: 'Loading library' }} />
       )}
 
       {ready && set && blocks.length === 0 && (

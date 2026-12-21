@@ -1,4 +1,5 @@
 'use client';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import dynamic from 'next/dynamic';
 import { notFound } from 'next/navigation';
 import PageBackLink from '@/components/PageBackLink';
@@ -14,7 +15,6 @@ import '../dev/team/get-started.css';
 import { workspaceSection } from './workspace-section';
 import './workspace.css';
 import Sop from '../dev/team/Sop';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 import Checklists from './Checklists';
 import Schedules from './Schedules';
 import { WorkspaceButton as Button } from './WorkspaceControls';
@@ -99,7 +99,7 @@ function SignedInWorkspace() {
     {!handbook && <ErrorNotice error={session.error} retry={session.reload} />}
     {!handbook&&session.error?.status===403&&<AppLink href="/admin/team?section=sop&standard=onboarding" prefetch={false}>{t('前往入职页','Go to onboarding')}</AppLink>}
     {session.error?.status===401&&<Button onClick={() => { if (section !== 'communication' || devApp !== '1' || !requestDevCommunicationLogin()) authActions.login(); }}>{t('重新登录','Sign in again')}</Button>}
-    {!handbook&&session.loading&&<p role="status"><LoadingIndicator>{t('正在加载…','Loading…')}</LoadingIndicator></p>}
+    {!handbook&&session.loading&&<ClientLoadStatus />}
     {handbook&&<div className="staff-start staff-workspace-handbook"><Sop canViewTeam={!!actor} /></div>}
     {actor&&<>
       {section==='hub'&&<EmployeeHub actor={actor} onReady={employeeDesktop ? reportDevCommunicationReady : undefined} />}

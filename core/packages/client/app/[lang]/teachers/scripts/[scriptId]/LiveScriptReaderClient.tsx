@@ -1,11 +1,11 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import PageBackLink from '@/components/PageBackLink';
 import { useEffect, useState } from 'react';
 import { tr } from '@/i18n/tr';
 import { fetchTeacherLiveScript, type TeacherLiveScript } from '@/lib/teacher-live-scripts-api';
 import LiveScriptDocument from '../LiveScriptDocument';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 function idFromLocation(): number {
   if (typeof window === 'undefined') return 0;
@@ -24,5 +24,6 @@ export default function LiveScriptReaderClient() {
     return () => { active = false; };
   }, []);
   if (script) return <LiveScriptDocument script={script} />;
-  return <main className="script-state-page"><p>{error || <LoadingIndicator>{tr({ zh: '正在加载话术…', en: 'Loading the script…' })}</LoadingIndicator>}</p>{error && <PageBackLink fallback="/teachers/scripts" />}</main>;
+  if (!error) return <ClientLoadStatus label={{ zh: '正在加载话术…', en: 'Loading the script…' }} />;
+  return <main className="script-state-page"><p>{error}</p><PageBackLink fallback="/teachers/scripts" /></main>;
 }

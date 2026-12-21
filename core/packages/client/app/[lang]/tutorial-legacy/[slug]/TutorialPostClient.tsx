@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import PageBackLink from '@/components/PageBackLink';
 import { useState } from 'react';
@@ -13,7 +14,6 @@ import { SpeffzSchemeView } from '../_components/speffz/SpeffzSchemeView';
 import { AlgsetView } from '../_components/AlgsetView';
 import '../tutorial.css';
 import { tr } from '@/i18n/tr';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 const CFOP_SLUG = 'cfop-tutorial';
 const SPEFFZ_SLUG = 'speffz-letter-scheme';
@@ -32,12 +32,7 @@ export default function TutorialPostClient() {
 
   if (loading) {
     return (
-      <div className="tutorial-root">
-        <div style={{ padding: 48, textAlign: 'center', color: 'var(--tutorial-text-muted)' }}>
-          <LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…'
-        })}</LoadingIndicator>
-        </div>
-      </div>
+      <ClientLoadStatus />
     );
   }
   if (error || !post) {

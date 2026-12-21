@@ -36,7 +36,7 @@ import {
   type Sq1PblSolution,
 } from '@/lib/sq1-pbl';
 import styles from './Sq1PblFinder.module.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 
 type WorkerMessage =
   | { id: number; type: 'progress'; completed: number; total: number }
@@ -325,7 +325,7 @@ export default function Sq1PblFinder() {
     return <p className={styles.error} role="alert">{tr({ zh: 'PBL Finder 默认数据加载失败，请稍后重试。', en: 'The PBL Finder defaults could not be loaded. Please try again later.' })}</p>;
   }
   if (!defaults) {
-    return <p className={styles.status} role="status"><LoadingIndicator>{tr({ zh: '正在加载 PBL Finder…', en: 'Loading the PBL Finder…' })}</LoadingIndicator></p>;
+    return <ClientLoadStatus label={tr({ zh: '正在加载 PBL Finder…', en: 'Loading the PBL Finder…' })} />;
   }
 
   const pllItems = allPlls.map(item => ({

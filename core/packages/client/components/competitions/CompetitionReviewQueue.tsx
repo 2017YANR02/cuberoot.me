@@ -1,9 +1,9 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { useT } from '@/hooks/useT';
 import { competitionRefundText } from './competition-registration';
 import { competitionErrorMessage } from './competition-error';
@@ -32,7 +32,7 @@ export function CompetitionReviewQueue() {
     return () => { active = false; };
   }, [revision]);
   if (error) return <div role="alert"><p>{error}</p><button type="button" className="competition-secondary" onClick={() => setRevision(n => n + 1)}>{t('重试', 'Retry')}</button></div>;
-  if (!queue) return <LoadingIndicator>{t('正在读取待审赛事…', 'Loading competitions awaiting review…')}</LoadingIndicator>;
+  if (!queue) return <ClientLoadStatus label={{ zh: '正在读取待审赛事…', en: 'Loading competitions awaiting review…' }} />;
   if (!queue.competitions.length) return <p>{t('暂无待审赛事。', 'No pending competitions.')}</p>;
   return <CompetitionWorkspaceSplit kind="review" label={t('调整审核队列宽度', 'Resize review queue')}
     primary={<div className="competition-review-queue">

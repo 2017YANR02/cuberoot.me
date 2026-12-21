@@ -10,6 +10,7 @@
 //              "download sample" CSV is built here from the embedded samples.
 // Per-puzzle differences live in EnumSpec (see enumerated-specs.ts).
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
@@ -20,7 +21,6 @@ import { statsUrl } from '@/lib/stats-base';
 import { computeStats, modeOf, type DistStats } from '@/lib/scramble-dist/stats';
 import { downloadBlob, downloadCsv } from '@/lib/scramble-dist/download';
 import type { DistJson } from '@/lib/scramble-dist/types';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 export interface TrText { zh: string; en: string }
 
@@ -254,7 +254,7 @@ export default function EnumeratedDistView({ spec, isZh }: { spec: EnumSpec; isZ
     return <div className="scramble-stats-error">{tr({ zh: '加载失败', en: 'Load failed' })}: {d.error}</div>;
   }
   if (d.loading) {
-    return <div className="scramble-stats-loading"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator></div>;
+    return <ClientLoadStatus />;
   }
 
   const binCount = effectiveBin !== null ? Number(d.counts[String(effectiveBin)] ?? 0) : 0;

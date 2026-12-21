@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { formatBytes } from '@/lib/format-bytes';
 import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 import '@cuberoot/timer-ui/compact-select.css';
@@ -76,7 +77,6 @@ import {
   uploadDriveChunk,
 } from '@/lib/drive-api';
 import './drive.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 type DriveView = 'files' | 'members' | 'all' | 'trash';
 type UploadState = 'queued' | 'uploading' | 'paused' | 'done' | 'error';
@@ -785,7 +785,7 @@ function DrivePageContent() {
   const visibleRemoteUploads = snapshot?.uploads.filter((upload) => !tasks.some((task) => task.uploadId === upload.id)) ?? [];
   const breadcrumbs = useMemo(() => snapshot?.breadcrumbs ?? [], [snapshot?.breadcrumbs]);
 
-  if (!mounted) return <main className="drive-page"><div className="drive-loading"><Loader2 className="drive-spin" />{t('正在加载…', 'Loading…')}</div></main>;
+  if (!mounted) return <ClientLoadStatus />;
 
   if (!user) {
     return (
@@ -1006,5 +1006,5 @@ function DrivePageContent() {
 }
 
 export default function DrivePage() {
-  return <Suspense fallback={<LoadingIndicator />}><DrivePageContent /></Suspense>;
+  return <Suspense fallback={<ClientLoadStatus />}><DrivePageContent /></Suspense>;
 }

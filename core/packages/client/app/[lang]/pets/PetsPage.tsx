@@ -1,4 +1,5 @@
 'use client';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useCopy } from '@/hooks/useCopy';
 import { installedPetAvailable } from '@/lib/installed-content';
 
@@ -13,7 +14,6 @@ import DeskPetHome from '@/components/DeskPetHome';
 import RootBeast3D from '@/components/RootBeast3D';
 import { getRootBeastScene } from '@/lib/deskpet-rootbeast';
 import DeskPetGallery from '@/components/DeskPetGallery';
-import { Spinner } from '@/components/Spinner/Spinner';
 import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { getDeskPetCatalog } from '@/lib/deskpet-api';
 import { THEMES, THEME_IDS, type ThemeId } from '@/lib/deskpet-themes';
@@ -104,7 +104,7 @@ export default function PetsPage({ gallery = false }: { gallery?: boolean }) {
     </header>}
     {shareFailed && <label className="pets-share-fallback">{tr({zh:'复制这个链接分享',en:'Copy this link to share'})}<input className="pets-share-url" readOnly value={shareUrl} onFocus={e=>e.currentTarget.select()}/></label>}
     {failed && !catalog ? <div className="pets-empty" role="alert"><p>{tr({zh:'宠物加载失败，请重试。',en:'Could not load the pets. Please try again.'})}</p><button className="pet-primary pets-retry-action" onClick={()=>setRetry(v=>v+1)} type="button">{tr({zh:'再试一次',en:'Try again'})}</button></div>
-      : !catalog ? <div className="pets-loading" role="status"><Spinner/>{tr({zh:'正在加载宠物…',en:'Loading pets…'})}</div>
+      : !catalog ? <div className="pets-loading"><ClientLoadStatus label={{ zh: '正在加载宠物…', en: 'Loading pets…' }} /></div>
       : !pet ? <p className="pets-empty">{tr({zh:'新的小伙伴还在准备中。',en:'New companions are on their way.'})}</p>
       : gallery ? <DeskPetGallery character={pet.id} characters={choices} selected={scene}
           picker={picker()} shareButton={shareButton} locked={pet.locked}

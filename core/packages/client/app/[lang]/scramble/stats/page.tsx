@@ -1,4 +1,5 @@
 'use client';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import PageHeading from '@/components/PageHeading';
 import '@cuberoot/timer-ui/compact-select.css';
 
@@ -1491,8 +1492,7 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
     return (
       <div className="scramble-stats-page">
         {header}
-        <div className="scramble-stats-loading"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…'
-        })}</LoadingIndicator></div>
+        <ClientLoadStatus />
       </div>
     );
   }

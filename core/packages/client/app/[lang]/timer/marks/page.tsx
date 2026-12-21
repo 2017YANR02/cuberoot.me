@@ -7,6 +7,7 @@
  *   ?wcaId= 过滤单人(「只看我的」)、?q= 搜选手/比赛(服务端 ILIKE)。
  * 每行可删:本人删自己,管理员删任何人。keyset 分页(before=上页最后一条 id)。
  */
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryStates, parseAsString } from 'nuqs';
@@ -165,8 +166,7 @@ function MarksFeed() {
 
       {loadErr && <p className="scrmarks-empty">{tr({ zh: '加载失败,稍后再试。', en: 'Failed to load — try again later.'
     })}</p>}
-      {!loadErr && marks === null && <p className="scrmarks-empty"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…'
-    })}</LoadingIndicator></p>}
+      {!loadErr && marks === null && <ClientLoadStatus />}
       {!loadErr && marks !== null && marks.length === 0 && (
         <p className="scrmarks-empty">{q
           ? tr({ zh: '没有匹配的标记。', en: 'No matching marks.' })
@@ -231,7 +231,7 @@ function MarksFeed() {
 
 export default function ScrambleMarksPage() {
   return (
-    <Suspense fallback={<div className="scrmarks-page"><p className="scrmarks-empty"><LoadingIndicator /></p></div>}>
+    <Suspense fallback={<ClientLoadStatus />}>
       <MarksFeed />
     </Suspense>
   );

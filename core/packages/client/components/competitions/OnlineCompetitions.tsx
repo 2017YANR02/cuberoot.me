@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
@@ -84,7 +85,6 @@ const CompetitionVideoRoom = dynamic(() => import('./CompetitionVideoRoom').then
 const CompetitionSelfCamera = dynamic(() => import('./CompetitionVideoRoom').then(module => module.CompetitionSelfCamera),
   { ssr: false, loading: () => <PlatformState kind="loading" /> });
 import './online-competitions.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 const REGISTRATION_COUNTDOWN_MS = 600_000;
 const REGISTRATION_WARNING_MS = 86_400_000;
@@ -476,7 +476,7 @@ function CompetitionList({ mode: view, initialReview, queryState, registeredIds,
     </div>}
     {error ? <div role="alert" className="competition-error"><p>{error}</p><button className="competition-secondary" type="button" onClick={() => setRevision(value => value + 1)}><RefreshCw size={15} />{t('重试', 'Retry')}</button></div> : null}
     {loading ? (browsing ? <CompetitionListSkeleton />
-      : <p role="status" className="competition-muted"><LoadingIndicator>{t('正在加载比赛…', 'Loading competitions…')}</LoadingIndicator></p>)
+      : <ClientLoadStatus label={t('正在加载比赛…', 'Loading competitions…')} />)
       : !application && !error && !items.length ? browsing ? <div className="competition-lobby-empty">
         <p className="competition-empty">{empty}</p>
         <button type="button" className="competition-secondary" onClick={() => setRevision(value => value + 1)}>{t('刷新列表', 'Refresh list')}</button>
@@ -673,7 +673,7 @@ function CompetitionDetail({ id, view }: {
   if (view === 'entry' && loading && !competition && (activeRegistration || activeMatch || watch)) {
     return <CompetitionArenaLoading duel={!!(activeMatch || watch)} />;
   }
-  if (loading && !competition) return <div className="competitions"><p role="status"><LoadingIndicator>{t('正在加载比赛…', 'Loading competition…')}</LoadingIndicator></p></div>;
+  if (loading && !competition) return <ClientLoadStatus label={{ zh: '正在加载比赛…', en: 'Loading competition…' }} />;
   if (!competition) return <div className="competitions"><p role="alert">{error || t('没有找到这场比赛。', 'Competition not found.')}</p><button className="competition-secondary" type="button" onClick={refresh}>{t('重试', 'Retry')}</button></div>;
   const ownActiveEntry = loadedRegistrations.some(item => item.userId === user?.uid
     && (item.status === 'confirmed' || item.status === 'attended'
@@ -1351,7 +1351,7 @@ function OrganizerOnboarding({ organizations, onLoaded, reviewOnly = false, allo
         </div>
         {error && <p role="alert" className="competition-error">{error}</p>}
       </section> : <p className="competition-review-placeholder competition-muted">{t('选择一份主办申请查看资料。', 'Select an organizer application to review its details.')}</p>} />}
-    {error && !selectedApplication ? <p role="alert" className="competition-error">{error}</p> : loading ? <LoadingIndicator /> : !queue.length && <p>{t('暂无待审核申请。', 'No pending applications.')}</p>}
+    {error && !selectedApplication ? <p role="alert" className="competition-error">{error}</p> : loading ? <ClientLoadStatus /> : !queue.length && <p>{t('暂无待审核申请。', 'No pending applications.')}</p>}
     <button type="button" className="competition-secondary" disabled={loading || busy} onClick={() => { setError(''); setRevision(value => value + 1); }}>{t('刷新', 'Refresh')}</button>
   </div>;
   function renderApplication(item: OrganizerApplication) {
@@ -1380,7 +1380,7 @@ function OrganizerOnboarding({ organizations, onLoaded, reviewOnly = false, allo
     );
   }
   return <div className="competition-onboarding" data-offstage-application={!insideHost && !reviewOnly || undefined}>
-    {loading && <p role="status" className="competition-muted"><LoadingIndicator>{t('正在加载主办资格…', 'Loading organizer access…')}</LoadingIndicator></p>}
+    {loading && <ClientLoadStatus label={t('正在加载主办资格…', 'Loading organizer access…')} />}
     {latest && renderApplication(latest)}
     {history.length > 0 && <details className="competition-application-form">
       <MoreToggle as="summary">{t('历史申请', 'Previous applications')}</MoreToggle>

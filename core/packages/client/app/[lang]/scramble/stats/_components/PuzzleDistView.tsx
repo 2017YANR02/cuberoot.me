@@ -1,4 +1,5 @@
 'use client';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { VariantSelect } from '@/components/VariantSelect';
 import '@cuberoot/timer-ui/compact-select.css';
 
@@ -29,7 +30,6 @@ import {
   CLOCK_GODS_NUMBER, CLOCK_LENGTH_DISTRIBUTION, CLOCK_MEAN_LENGTH, CLOCK_STATE_COUNT,
 } from '@cuberoot/puzzle-solvers/clock';
 import { tr } from '@/i18n/tr';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { downloadCsv } from '@/lib/scramble-dist/download';
 
 // puzzle key → 在线求解器 event slug(/scramble/solver?event=;sq1 不在表里 → 示例卡不可点)。
@@ -291,7 +291,7 @@ export default function PuzzleDistView({ isZh, puzzleKey }: { isZh: boolean; puz
     return <div className="scramble-stats-error">{tr({ zh: '加载失败', en: 'Load failed' })}: {error}</div>;
   }
   if (!json && !isClock) {
-    return <div className="scramble-stats-loading"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator></div>;
+    return <ClientLoadStatus />;
   }
   if (!entry) {
     return (

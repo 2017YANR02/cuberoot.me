@@ -1270,13 +1270,11 @@ function StandardTrainer() {
     && (trainerCube.reason === 'ready' || trainerCube.reason === 'running');
 
   if (!puzzle || !meta) {
-    // 合练成员不够:直接给选集器(SSG 壳读不到 query,挂载前先「加载中」免闪)
     if (puzzle && isMix) {
+      if (!mounted) return <ClientLoadStatus />;
       return (
         <div className="trainer-root">
-          {mounted
-            ? <MixSetPicker puzzle={puzzle} puzzleParam={puzzleParam} leaf="run" initial={mixSets} />
-            : <div className="trainer-landing-empty"><Spinner size={18} /> {tr({ zh: '加载中…', en: 'Loading…' })}</div>}
+          <MixSetPicker puzzle={puzzle} puzzleParam={puzzleParam} leaf="run" initial={mixSets} />
         </div>
       );
     }

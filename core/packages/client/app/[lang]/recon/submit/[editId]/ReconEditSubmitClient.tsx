@@ -5,10 +5,10 @@
 // form back until the id is known (null gate) so ReconSubmitForm only ever mounts
 // once with the real editId (isEditing=!!editId — an empty string would render
 // the NEW-submission form by mistake).
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { Suspense, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import ReconSubmitForm from '../ReconSubmitForm';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 export default function ReconEditSubmitClient() {
   const pathname = usePathname();
@@ -20,7 +20,7 @@ export default function ReconEditSubmitClient() {
   }, [pathname]);
   if (editId === null) return null;
   return (
-    <Suspense fallback={<LoadingIndicator />}>
+    <Suspense fallback={<ClientLoadStatus />}>
       <ReconSubmitForm editId={editId} />
     </Suspense>
   );

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Archive, Copy, Database, Folder, Hammer, Pencil, Plus, Sparkles, Terminal, Trash2, UploadCloud, X } from '@app-foundation/icons/lucide';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import MoreToggle from '@/components/MoreToggle';
 import { useContentRefreshKey } from '@/hooks/useContentRefreshKey';
 import { useCopy } from '@/hooks/useCopy';
@@ -218,7 +218,7 @@ export default function OpsPage() {
         {actionErr && <p className="ops-action-error" role="alert">{actionErr}</p>}
         {err && <p className="ops-empty" role="status">{tr({ zh: `加载失败（${err}）`, en: `Could not load commands (${err})` })}</p>}
         {!err && commands === null && (
-          <div className="ops-empty"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator></div>
+          <ClientLoadStatus />
         )}
         {!err && commands?.length === 0 && <p className="ops-empty">{tr({ zh: '手册暂无内容', en: 'The runbook is empty' })}</p>}
 

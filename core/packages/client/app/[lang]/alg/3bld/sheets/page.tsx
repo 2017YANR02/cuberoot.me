@@ -8,6 +8,7 @@
 // 数据是 sourceToUrl.json + sourceToResult.json(加起来 24KB,随 fork 同步下来的),
 // 不是我们自己维护的名单 —— 要加自己的表得去上游 nbwzx/blddb 提。
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import PageHeading from '@/components/PageHeading';
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { parseAsStringEnum } from 'nuqs';
@@ -15,7 +16,6 @@ import { useTrainingQueryState as useQueryState } from '@/lib/training-host';
 import { ExternalLink } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
 import { SearchInput } from '@/components/SearchInput';
-import { Spinner } from '@/components/Spinner/Spinner';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { SortArrow } from '@/components/SortArrow';
 import { tr } from '@/i18n/tr';
@@ -161,7 +161,7 @@ export default function BlddbSheetsPage(): JSX.Element {
         <p className="bld-db-empty">{tr({ zh: '名录没拉下来,刷新再试。', en: 'Could not load the list — try reloading.' })}</p>
       )}
       {!failed && rows.length === 0 && (
-        <div className="bld-db-empty"><Spinner size={18} label={tr({ zh: '加载中', en: 'Loading' })} /></div>
+        <ClientLoadStatus />
       )}
 
       {shown.length > 0 && (

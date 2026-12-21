@@ -1,4 +1,5 @@
 'use client';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import PageHeading from '@/components/PageHeading';
 import '@cuberoot/timer-ui/compact-select.css';
@@ -37,7 +38,6 @@ import type { AlgCase, AlgEntry, AlgFile } from '@cuberoot/shared/alg';
 import { loadAlg } from '@/lib/alg_case_alignment';
 import { useCopy } from '@/hooks/useCopy';
 import { ClearButton } from '@/components/ClearButton';
-import { Spinner } from '@/components/Spinner/Spinner';
 import { useAlgViewMode } from '@/components/AlgViewModeToggle';
 import AlgPdfButton from '@/components/AlgPdfButton';
 import { algSheetFromCases } from '@/lib/alg_pdf/from_cases';
@@ -51,7 +51,6 @@ import { useIsAdmin } from '@/lib/auth-store';
 import '../3bld.css';
 import '../../alg.css';
 import { tr } from '@/i18n/tr';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 type Kind = 'corner' | 'edge';
 type AssocMap = Record<string, string>;
@@ -285,9 +284,7 @@ export default function CommLibraryPage(): JSX.Element {
         </select>
 
         <span className="bld-comm-count">
-          {loading
-            ? <LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator>
-            : tr({ zh: `${shown.length} 组`, en: `${shown.length}` })}
+          {!loading && tr({ zh: `${shown.length} 组`, en: `${shown.length}` })}
         </span>
 
         {/* 打印用的字母对字典:不出图(818 张缩略图对认编码没用),中文联想词跟着印 */}
@@ -405,9 +402,7 @@ export default function CommLibraryPage(): JSX.Element {
         {error ? (
           <div className="bld-comm-empty">{error}</div>
         ) : loading ? (
-          <div className="bld-comm-empty">
-            <Spinner size={18} label={tr({ zh: '加载中', en: 'Loading' })} />
-          </div>
+          <ClientLoadStatus />
         ) : shown.length === 0 ? (
           <div className="bld-comm-empty">
             {tr({ zh: '无匹配公式', en: 'No matching algs' })}

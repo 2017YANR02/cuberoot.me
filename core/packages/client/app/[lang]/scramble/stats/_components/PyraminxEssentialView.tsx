@@ -1,4 +1,5 @@
 'use client';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import '@cuberoot/timer-ui/compact-select.css';
 
 // 金字塔全空间精确枚举视图 —— 不含小角(tips)的完整状态空间 933,120 态、去重后 39,035 个本质状态
@@ -85,7 +86,7 @@ export default function PyraminxEssentialView({ isZh, pop }: { isZh: boolean; po
   }, [data]);
 
   if (error) return <div className="scramble-stats-error">{tr({ zh: '加载失败', en: 'Load failed' })}: {error}</div>;
-  if (!data) return <div className="scramble-stats-loading"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator></div>;
+  if (!data) return <ClientLoadStatus />;
 
   const { meta } = data;
   const colTotals = data.joint.h.map((_, hi) => data.joint.grid.reduce((s, row) => s + (row[hi] ?? 0), 0));

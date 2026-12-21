@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 
@@ -2001,7 +2002,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   }, [mounted, loadingEdit, readOnly, authUser?.uid]);
 
   if (!mounted) {
-    return <div className="recon-page"><div className="recon-loading"><LoadingIndicator>{t('common.loading')}</LoadingIndicator></div></div>;
+    return <ClientLoadStatus />;
   }
 
   const videoPickerLabel = canReviewVideo
@@ -2117,7 +2118,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     {!authUser && <button type="button" className="recon-btn" onClick={() => login()}><LogIn size={14} />{tr({ zh: '登录', en: 'Sign in' })}</button>}
   </div>;
 
-  if (loadingEdit || (isEditing && !loadedSolve)) return <div className="recon-page"><div className="recon-loading"><LoadingIndicator>{t('common.loading')}</LoadingIndicator></div></div>;
+  if (loadingEdit || (isEditing && !loadedSolve)) return <ClientLoadStatus />;
   if (communityDisabled && isEditing && loadedSolve?.visibility !== 'private') {
     return <p role="status">{tr({ zh: 'App 暂时只能编辑私享复盘。', en: 'Only private reconstructions can be edited in the app.' })}</p>;
   }

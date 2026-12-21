@@ -1,4 +1,5 @@
 'use client';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useWcaTeams } from '@/hooks/useWcaTeams';
 import { ListSelect } from '@/components/ListSelect';
@@ -791,7 +792,7 @@ export default function CompDetailPage() {
     setRawSlug(m ? decodeURIComponent(m[1]) : '');
     setResultPath(parseCompResultPath(window.location.pathname));
   }, [pathname]);
-  if (!rawSlug) return <LoadingIndicator />;
+  if (!rawSlug) return <ClientLoadStatus />;
   // Reset all results, pending requests and filters tied to the previous competition.
   return <Competition key={rawSlug} rawSlug={rawSlug} pathname={pathname} resultPath={resultPath} />;
 }

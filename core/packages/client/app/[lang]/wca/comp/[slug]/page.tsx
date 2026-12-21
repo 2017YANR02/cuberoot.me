@@ -5,7 +5,7 @@
 //
 // Server wrapper for /wca/comp/[slug]. CompDetailPage is 'use client' and loads ALL
 // data client-side (fetch + WebSocket), so the server render produces only the empty
-// <Suspense fallback={<LoadingIndicator />}> shell — identical for every slug.
+// <Suspense fallback={<ClientLoadStatus />}> shell — identical for every slug.
 //
 // The slug space is unbounded (~17k comps) and Vercel resets the ISR cache on every
 // deploy, so the old dynamicParams=true model re-rendered a Function per first-seen
@@ -15,13 +15,13 @@
 // (CompDetailPage) reads the real slug from window.location. Zero per-slug function
 // invocations, survives the per-deployment ISR cache reset. Same trick as
 // wca/persons/[wcaId], memo/colpi/[pair], recon/submit/[editId], forum/*.
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { Suspense } from 'react';
 import { preload } from 'react-dom';
 import { statsUrl, usesLocalStats } from '@cuberoot/shared/stats-base';
 import { BROWSER_API_ORIGIN } from '@/lib/api-base';
 import { competitionPreload } from '@/lib/competition-preload';
 import CompDetailPage from './CompDetailPage';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 export const dynamicParams = false;
 export function generateStaticParams(): { slug: string }[] {
@@ -36,7 +36,7 @@ export default function Page() {
     <>
       {/* Run only when the HTML parser receives a new document. Soft navigation uses the normal loaders. */}
       <div hidden data-api={BROWSER_API_ORIGIN} data-cities={asset('/stats/comp_city/')} dangerouslySetInnerHTML={{ __html: `<script>${competitionPreload}</script>` }} />
-      <Suspense fallback={<LoadingIndicator />}>
+      <Suspense fallback={<ClientLoadStatus />}>
         <CompDetailPage />
       </Suspense>
     </>

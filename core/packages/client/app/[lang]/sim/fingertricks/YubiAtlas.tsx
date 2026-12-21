@@ -1,3 +1,4 @@
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useContext, useLayoutEffect, useRef, type RefObject } from 'react';
 import { createSerializer } from 'nuqs';
 import AppLink from '@/components/AppLink';
@@ -104,7 +105,7 @@ export default function YubiAtlas({ api, filter, set, model, scroll }: { scroll:
   }, [data, scroll]);
   if (error) return <div className="ft-blank" role="alert">{t('无法加载指法图鉴', 'Unable to load atlas', '一覧を読み込めませんでした')}
     <button data-finger-control data-ft-button onClick={retry}>{t('重试', 'Retry')}</button></div>;
-  if (!data) return <div className="ft-blank" role="status">{t('加载中…', 'Loading…')}</div>;
+  if (!data) return <ClientLoadStatus />;
   const { atlas, lib, examples } = data;
   const variants: Record<string, string> = {
     ...techniques(t),

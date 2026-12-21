@@ -14,6 +14,7 @@
  * 出卡逻辑在 _lib/card.ts(纯函数,tests/stroop_card.test.ts 锁死均匀与相邻约束)。
  */
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryState, parseAsStringEnum, parseAsInteger } from 'nuqs';
 import { RefreshCw, Trash2 } from '@app-foundation/icons/lucide';
@@ -32,7 +33,6 @@ import {
   type StroopRun,
 } from './_lib/history';
 import './stroop.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 /**
  * 墨色 = 魔方六面色,值从站内单一源 lib/cube-colors 取,不在本页重抄一份。
@@ -304,7 +304,7 @@ function StroopPage() {
 export default function Page() {
   // useQueryState 要读 searchParams,SSG 下必须包 Suspense。
   return (
-    <Suspense fallback={<div className="stroop-page"><LoadingIndicator /></div>}>
+    <Suspense fallback={<ClientLoadStatus />}>
       <StroopPage />
     </Suspense>
   );

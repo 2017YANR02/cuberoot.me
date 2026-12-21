@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { redirect, usePathname, useSearchParams } from 'next/navigation';
 import { useData, External, PersonLink, ResultTable, CompetitionList, Pagination } from './ContestViews';
 import MoreToggle from '@/components/MoreToggle';
@@ -22,7 +23,6 @@ import { contestsHref, type ContestCatalog, type ContestDetail, type ContestEven
 import { contestPickerGroups, CONTEST_GROUPS, CONTEST_TYPES, contestEventName } from './catalog';
 import '@/components/sticky-table.css';
 import './contests.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 const VIEWS = ['home', 'competitions', 'contest', 'rankings', 'records', 'persons'] as const;
 const REGION_CODES: Record<string, string> = { asia: 'XA', africa: 'XF', europe: 'XE', northAmerica: 'XN', southAmerica: 'XS', oceania: 'XO' };
@@ -150,7 +150,7 @@ function ContestDirectory() {
     </details>}
     {error ? <div role="alert" className="contests-empty"><p>{error === 404 ? t('未找到这项公开内容。', 'This public entry was not found.') : t('数据暂时无法加载，请重试。', 'Data could not be loaded. Please retry.')}</p>
       <button className="contests-action-button" type="button" onClick={() => { catalog.retry(); response.retry(); }}>{t('重试', 'Retry')}</button></div>
-      : loading ? <p role="status" className="contests-empty"><LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator></p> : null}
+      : loading ? <ClientLoadStatus /> : null}
     {!loading && !error && response.data && <>
       {(view === 'home' || view === 'competitions') && <><h2>{t('比赛', 'Contests')} <small>{competitionRows.length}</small></h2>
         <CompetitionList rows={competitionRows.slice(view === 'home' ? 0 : Math.max(0, params.offset), view === 'home' ? 8 : Math.max(0, params.offset) + 50)} isZh={isZh} />

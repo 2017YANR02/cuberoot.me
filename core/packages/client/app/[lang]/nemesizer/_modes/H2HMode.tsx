@@ -9,7 +9,7 @@ import { eventDisplayName } from '@/lib/wca-events';
 import { fetchH2H, type H2HResponse } from '../_data/nemesizerApi';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { tr } from '@/i18n/tr';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 
 interface Props { isZh: boolean; }
 
@@ -70,7 +70,7 @@ export default function H2HMode({ isZh }: Props) {
           placeholder={tr({ zh: '选手 2：WCA ID 或姓名', en: 'Person 2: WCA ID or name' })} />
       </div>
       {err && <p role="alert" className="nemesizer-h2h-error">{tr({ zh: '无法加载对决，请检查所选选手后重试。', en: 'Could not load the comparison. Check the selected people and try again.' })}</p>}
-      {loading && p1 && p2 && !currentData && <div className="nemesizer-loading"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator></div>}
+      {loading && p1 && p2 && !currentData && <ClientLoadStatus />}
       {currentData && <Comparison data={currentData} isZh={isZh} show={show} />}
     </div>
   );

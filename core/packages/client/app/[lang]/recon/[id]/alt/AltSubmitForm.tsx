@@ -3,6 +3,7 @@
 // ReconSolutionField (AlgInput + ReconAutofill + virtual keyboard) with the
 // main recon submit form (ReconSubmitForm) so both stay UI/UX-identical.
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import PageHeading from '@/components/PageHeading';
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
@@ -26,7 +27,6 @@ import '../../recon.css';
 import '../../submit/recon_submit.css';
 import '../recon_detail.css';
 import { tr } from '@/i18n/tr';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 interface Props {
   parentId: string;
@@ -102,7 +102,7 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
   };
 
   if (loading) {
-    return <div className="recon-page"><div className="recon-loading"><LoadingIndicator>{t('common.loading')}</LoadingIndicator></div></div>;
+    return <ClientLoadStatus />;
   }
   if (error || !parent) {
     return (

@@ -3,6 +3,7 @@
 // Ported from packages/client-vite/src/pages/TrainingPage.tsx
 //
 // 集合之间的差异(题库 / 题图 / 答题输入 / 摊牌文案)全在 lib/recognize-sets,这里只跑流程。
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useEffect, useCallback, useState, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import OnScreenKeyboard from '@/components/OnScreenKeyboard';
@@ -16,7 +17,6 @@ import { VisualCube } from '@/components/VisualCube';
 import { CaseThumb } from '@/components/CaseThumb';
 import { tr } from '@/i18n/tr';
 import styles from './RecognizeTrainer.module.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { Check } from 'lucide-react';
 
 type BilingualText = { zh: string; en: string };
@@ -265,9 +265,7 @@ export default function RecognizeTrainer({
   if (!hydrated || (!dataReady && !dataError)) {
     return (
       <TrainerShell backHref={backHref} title={pageTitle} intro={pageIntro} showSq1Tools={showSq1Tools}>
-        <div className={`${styles.trainer} ${styles.status}`} role="status">
-          <LoadingIndicator>{tr({ zh: '正在加载训练题库…', en: 'Loading training cases…' })}</LoadingIndicator>
-        </div>
+        <ClientLoadStatus label={{ zh: '正在加载训练题库…', en: 'Loading training cases…' }} />
       </TrainerShell>
     );
   }

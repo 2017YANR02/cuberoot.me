@@ -1,4 +1,5 @@
 'use client';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { VariantSelect } from '@/components/VariantSelect';
 import '@cuberoot/timer-ui/compact-select.css';
 
@@ -166,7 +167,7 @@ export default function Essential2x2View({ isZh, view }: { isZh: boolean; view: 
   }, [data]);
 
   if (error) return <div className="scramble-stats-error">{tr({ zh: '加载失败', en: 'Load failed' })}: {error}</div>;
-  if (!data) return <div className="scramble-stats-loading"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator></div>;
+  if (!data) return <ClientLoadStatus />;
 
   const { meta } = data;
 

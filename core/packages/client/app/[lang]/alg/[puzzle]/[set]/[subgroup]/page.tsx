@@ -7,9 +7,9 @@
 // survives the per-deploy ISR cache reset. Same trick as wca/comp/[slug].
 // Guard: tests/dynamic-param-shell-sentinel.
 // No '@cuberoot/shared' barrel import here (barrel re-exports client hooks).
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { Suspense } from 'react';
 import AlgSubOrCaseClient from './AlgSubOrCaseClient';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 export const dynamicParams = false;
 
@@ -19,7 +19,7 @@ export function generateStaticParams(): { puzzle: string; set: string; subgroup:
 
 export default function Page() {
   return (
-    <Suspense fallback={<LoadingIndicator />}>
+    <Suspense fallback={<ClientLoadStatus />}>
       <AlgSubOrCaseClient />
     </Suspense>
   );

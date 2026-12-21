@@ -20,6 +20,7 @@
  * 偏移列)全部按「当天」而不是按「此刻」记忆化,否则每秒要重跑几百次 Intl 格式化。
  */
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import MoreToggle from '@/components/MoreToggle';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useQueryState, parseAsString, parseAsInteger } from 'nuqs';
@@ -42,7 +43,6 @@ import { zoneIso2, zoneLabel, zoneSelectItems } from '@/lib/tz-zones';
 import DiscordStamps from './_components/DiscordStamps';
 import AvailabilityPlanner from './_components/AvailabilityPlanner';
 import './timezone.css';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 const STORE_KEY = 'cuberoot-timezone.v1';
 /** 没有任何存档时的初始对方时区 —— 常见的两头:美西和英国。 */
@@ -226,7 +226,7 @@ function TimezonePage() {
       <div className="tz-page">
         <div className="tz-topbar"><BackHome /></div>
         <h1>{title}</h1>
-        <div className="tz-skeleton"><LoadingIndicator /></div>
+        <ClientLoadStatus />
       </div>
     );
   }
@@ -564,7 +564,7 @@ function HourSelect({ value, onChange, max = 23 }: { value: number; onChange: (v
 
 export default function Page() {
   return (
-    <Suspense fallback={<div className="tz-page"><LoadingIndicator /></div>}>
+    <Suspense fallback={<ClientLoadStatus />}>
       <TimezonePage />
     </Suspense>
   );

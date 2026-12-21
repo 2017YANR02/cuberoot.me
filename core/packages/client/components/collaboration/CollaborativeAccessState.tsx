@@ -1,8 +1,8 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { AlertTriangle, ArrowUpRight, FileText, LockKeyhole, LogIn, RefreshCw, Sheet } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { useT } from '@/hooks/useT';
 import { nextQuery } from '@/lib/auth-store';
 import type { DocumentKind } from '@/lib/document-api';
@@ -35,13 +35,9 @@ export function CollaborativeAccessState({
   const isSheet = kind === 'spreadsheet';
 
   if (state.status === 'loading') {
-    return (
-      <section className="collab-state collab-state-loading" aria-live="polite">
-        <LoadingIndicator>
-          {isSheet ? t('正在加载表格…', 'Loading spreadsheet…') : t('正在加载文档…', 'Loading document…')}
-        </LoadingIndicator>
-      </section>
-    );
+    return <ClientLoadStatus label={isSheet
+      ? { zh: '正在加载表格…', en: 'Loading spreadsheet…' }
+      : { zh: '正在加载文档…', en: 'Loading document…' }} />;
   }
 
   if (state.status === 'auth-needed') {
