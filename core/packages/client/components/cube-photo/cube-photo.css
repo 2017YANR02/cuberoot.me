@@ -18,7 +18,6 @@
 .cube-photo-stage.is-empty { border: 1px dashed var(--border-strong); background: transparent; }
 .cube-photo-empty { display: flex; flex-direction: column; width: 100%; min-height: 340px; gap: 16px; border: 0; background: transparent; font-size: 16px; }
 .cube-photo-workspace:not(.has-photo) { margin-top: 24px; }
-.cube-photo-replace { position: absolute; top: 12px; right: 12px; }
 .cube-photo-guide { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .cube-photo-empty small { color: var(--muted-foreground); font-size: 12px; }
 .cube-photo-handle { touch-action: none; cursor: grab; }

@@ -137,8 +137,7 @@ it('does not upload if the browser cannot run the detection worker', async () =>
 it('automatically uploads one thumbnail per photo after grid detection fails and fits the selected size and stage', async () => {
   const { fetch, encoded, image, detection } = cloudMocks();
   const { click, upload, host, noGrid } = await photoPage();
-  expect(host.textContent).toContain('640');
-  expect(host.textContent).toContain('不保存');
+  expect(host.textContent).not.toMatch(/640|不保存|云端/);
   await click('[data-event="222"]');
   await click('[aria-label="二阶识别阶段"]');
   await upload();
@@ -158,8 +157,8 @@ it('automatically uploads one thumbnail per photo after grid detection fails and
   await act(async () => model.reply(model.request.id, { type: 'fit', pose, elapsedMs: 4 }));
   expect(analyzer.request.input).toMatchObject({ model: pose, puzzleSize: 2, pocketStage: 'last-slot' });
   await act(async () => analyzer.reply(analyzer.request.id, { type: 'done' }));
-  expect(host.textContent).toContain('已用云端增强');
-  await click('.cube-photo-enhance button');
+  expect(host.textContent).not.toMatch(/云端|普通识别|4 ms/);
+  expect(host.querySelector('.cube-photo-enhance')).toBeNull();
   expect(model.postMessage).toHaveBeenCalledOnce();
   await click('[aria-label="二阶识别阶段"]');
   expectNoEnhanceButton(host);
@@ -296,7 +295,7 @@ it('locks an explicit size before and after upload and discards an old 2×2 stag
   expect(detector.request.input.lockSize).toBe(false);
 });
 
-it('corrects an unlocked size with cloud detections and restores the same photo without another upload', async () => {
+it('corrects an unlocked size with cloud detections and allows switching sizes without another upload', async () => {
   const { fetch, detection } = cloudMocks();
   const { click, upload, host } = await photoPage();
   await upload();
@@ -315,18 +314,17 @@ it('corrects an unlocked size with cloud detections and restores the same photo 
   expect(host.querySelector('[data-event="444"]')?.getAttribute('aria-pressed')).toBe('true');
   expect(analyzer.request.input).toMatchObject({ puzzleSize: 4, model: pose });
   await act(async () => analyzer.reply(analyzer.request.id, { type: 'done' }));
-  await click('.cube-photo-enhance button');
-  expect(analyzer.request.input.puzzleSize).toBe(3);
-  expect(analyzer.request.input.model).toBeUndefined();
-  await invalid();
+  expect(host.querySelector('.cube-photo-enhance')).toBeNull();
+  expect(analyzer.request.input.model).toEqual(pose);
   expect(model.postMessage).toHaveBeenCalledOnce();
-  expect(detector.postMessage).toHaveBeenCalledOnce();
   await click('[data-event="333"]');
+  expect(detector.request.input).toMatchObject({ puzzleSize: 3, lockSize: true });
+  await act(async () => detector.reply(detector.request.id, { puzzleSize: 3, detection: { candidates: [] } }));
   expect(model.request.input.lockedSize).toBe(3);
   expect(fetch).toHaveBeenCalledOnce();
 });
 
-it('keeps an explicitly confirmed size on return to standard recognition without retrying the cloud', async () => {
+it('keeps the corrected size on stage changes without retrying detection', async () => {
   const { fetch } = cloudMocks();
   const { click, upload, noGrid } = await photoPage();
   await upload();
@@ -337,9 +335,8 @@ it('keeps an explicitly confirmed size on return to standard recognition without
   await act(async () => model.reply(model.request.id, { type: 'fit', pose, elapsedMs: 3 }));
   await click('[aria-label="二阶识别阶段"]');
   await act(async () => analyzer.reply(analyzer.request.id, { type: 'done' }));
-  await click('.cube-photo-enhance button');
-  expect(detector.request.input).toMatchObject({ puzzleSize: 2, lockSize: true });
-  await noGrid(2);
+  expect(analyzer.request.input).toMatchObject({ puzzleSize: 2, model: pose, pocketStage: 'last-slot' });
+  expect(detector.postMessage).toHaveBeenCalledOnce();
   expect(model.postMessage).toHaveBeenCalledOnce();
   expect(fetch).toHaveBeenCalledOnce();
   await upload();
@@ -434,6 +431,7 @@ it.each(['cancel', 'switch stage'])('aborts a pending upload on %s and ignores t
   await click('[data-event="222"]');
   await upload();
   await noGrid(2);
+  expect(host.textContent).not.toMatch(/云端|普通识别/);
   expect(host.querySelector('.cube-photo-enhance button')?.textContent).toBe('取消');
   if (action === 'cancel') {
     await click('.cube-photo-enhance button');
@@ -467,7 +465,7 @@ it.each([429, 504])('does not retry the same photo after cloud HTTP %i, even whe
   await click('[data-event="222"]');
   await upload();
   await noGrid(2);
-  expect(host.textContent).toContain(status === 429 ? '繁忙' : '超时');
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('手动标定');
   expectNoEnhanceButton(host);
   await click('[aria-label="二阶识别阶段"]');
   expect(fetch).toHaveBeenCalledOnce();

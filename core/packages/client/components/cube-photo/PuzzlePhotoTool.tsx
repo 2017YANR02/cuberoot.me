@@ -105,9 +105,9 @@ export default function PuzzlePhotoTool({ puzzle }: { puzzle: PhotoPuzzle }) {
 
   return <section onPaste={event => { const file = event.clipboardData.files[0]; if (file) { event.preventDefault(); event.stopPropagation(); void upload(file); } }}>
     <p className="cube-photo-note">{tr(puzzle === 'sq1'
-      ? { zh: 'SQ1：正方体外形、上下层各自同色，拍摄六面后检索 PBL。', en: 'Square-1: aligned cubeshape with monochrome top and bottom. Photograph all six faces for PBL lookup.' }
-      : puzzle === 'skewb' ? { zh: '拍摄六面，检索 Sarah’s Advanced。', en: 'Photograph all six faces to look up Sarah’s Advanced.' }
-        : { zh: '拍摄四面，检索 L3E / L4E，包含尖块调整。', en: 'Photograph all four faces to look up L3E / L4E, including tip adjustments.' })}</p>
+      ? { zh: '正方体形态，上下层各自同色。拍六面查 PBL。', en: 'Use cube shape with a solid top and bottom. Photograph all six faces for PBL.' }
+      : puzzle === 'skewb' ? { zh: '拍六面查 Sarah’s Advanced。', en: 'Photograph all six faces for Sarah’s Advanced.' }
+        : { zh: '拍四面查 L3E / L4E，含尖块调整。', en: 'Photograph all four faces for L3E / L4E, including tip adjustments.' })}</p>
     <div className="cube-photo-toolbar">
       <CompactSelect<string> showArrow value={face} ariaLabel={tr({ zh: '拍摄面', en: 'Face to photograph' })}
         label={`${face} ${tr(PHOTO_FACE_NAMES[face])}`}
@@ -158,7 +158,7 @@ export default function PuzzlePhotoTool({ puzzle }: { puzzle: PhotoPuzzle }) {
       </div>
       <div className="cube-photo-results">
         {busy ? <PhotoLoading /> : shot ? <>
-          <p className="cube-photo-note">{tr({ zh: '将边界点拖到这面的外角，核对各色块。', en: 'Drag the boundary points to this face’s outer corners, then check the colors.' })}</p>
+          <p className="cube-photo-note">{tr({ zh: '拖动边界点对齐外角，核对颜色。', en: 'Drag points to the corners and check colors.' })}</p>
           <div className="puzzle-photo-colors">{samples.map((sample, index) => <CompactSelect<CubeColor> key={index}
             className={`cube-photo-color${sample.reliable ? '' : ' is-uncertain'}`} value={sample.color}
             label={<>{index + 1} <Swatch color={sample.color} /></>} ariaLabel={`${face} ${index + 1} ${tr(COLOR_NAMES[sample.color])}`}
@@ -166,13 +166,13 @@ export default function PuzzlePhotoTool({ puzzle }: { puzzle: PhotoPuzzle }) {
             onChange={color => setShots(previous => ({ ...previous, [face]: { ...shot, corrections: { ...shot.corrections, [index]: color }, confirmed: undefined } }))} />)}</div>
           {samples.some(s => !s.reliable) && <p className="cube-photo-note">{tr({ zh: '描边色块的取色不确定，请核对后确认。', en: 'Outlined colors are uncertain. Review them before confirming.' })}</p>}
           <button type="button" className="cube-photo-action cube-photo-primary" onClick={confirm}><Check size={17} />{tr({ zh: '确认这面颜色', en: 'Confirm face colors' })}</button>
-        </> : <p className="cube-photo-note">{tr({ zh: '拍摄、选择、拖入或粘贴这一面的照片。照片仅在本机处理。', en: 'Take, choose, drop or paste a photo of this face. Photos stay on your device.' })}</p>}
+        </> : null}
         {complete && <div className="puzzle-photo-matches" aria-live="polite">
           {!current?.done && <PhotoLoading />}
           {current?.solved ? <p>{tr({ zh: '已复原。', en: 'Solved.' })} </p> : <PhotoAlgorithmCards stateKey={colorsKey} sets={shownSets} results={current?.results ?? {}} error={current?.error} />}
           {current?.done && !current.solved && !found && !current.error && !Object.values(current.results).some(r => r.status === 'error') && <p className="cube-photo-note">{tr({ zh: '未找到通过验解的公式。请核对拍摄面的方向、颜色与当前阶段。', en: 'No verified algorithm found. Check face orientation, colors and the current stage.' })}</p>}
           {(current?.error || Object.values(current?.results ?? {}).some(r => r.status === 'error')) && <button type="button" className="cube-photo-retry" onClick={() => setRetry(v => v + 1)}><RotateCcw size={15} />{tr({ zh: '识别未完成，重试检索', en: 'Analysis incomplete. Retry lookup' })}</button>}
-          {found && puzzle === 'skewb' && <p className="cube-photo-note">{tr({ zh: '公式采用 Sarah 记号，与公式库一致。', en: 'Algorithms use Sarah notation, as in the library.' })}</p>}
+          {found && puzzle === 'skewb' && <p className="cube-photo-note">{tr({ zh: '公式采用 Sarah 记号。', en: 'Algorithms use Sarah notation.' })}</p>}
         </div>}
       </div>
     </div>

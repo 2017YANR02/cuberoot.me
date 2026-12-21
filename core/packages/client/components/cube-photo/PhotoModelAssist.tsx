@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent } from 'react';
+import PhotoLoading from './PhotoLoading';
 import { tr } from '@/i18n/tr';
 import type { PhotoPixels } from '@/lib/cube-photo/detect';
 import type { PhotoFit, PhotoModelInput, PhotoModelMessage, PhotoWorkers } from '@/lib/cube-photo/workers';
@@ -10,23 +11,15 @@ interface Props {
   pixels: PhotoPixels;
   lockedSize?: PhotoModelInput['lockedSize'];
   pocketStage?: PhotoModelInput['pocketStage'];
-  onCancel: () => void;
+  onDismiss: () => void;
   onFit: (fit: PhotoFit) => void;
 }
 
-const failures = {
-  miss: { zh: '仍未能确定魔方状态。请拍清三个面或手动校正。', en: 'Still uncertain. Show three unobstructed faces or adjust manually.' },
-  overloaded: { zh: '云端繁忙，请手动校正或稍后重新选图。', en: 'The server is busy. Adjust manually or choose a photo later.' },
-  timeout: { zh: '云端识别超时，请手动校正或重新选图。', en: 'Cloud recognition timed out. Adjust manually or choose a photo again.' },
-  error: { zh: '云端识别未完成，请手动校正或重新选图。', en: 'Cloud recognition failed. Adjust manually or choose a photo again.' },
-};
-
 /** Mounted only after local recognition has finished without a usable result. */
-export default function PhotoModelAssist({ workers, pixels, lockedSize, pocketStage, onCancel, onFit }: Props) {
-  const [failure, setFailure] = useState<keyof typeof failures>();
+export default function PhotoModelAssist({ workers, pixels, lockedSize, pocketStage, onDismiss, onFit }: Props) {
   const receive = useEffectEvent((message: PhotoModelMessage) => {
     if (message.type === 'fit') onFit(message);
-    else setFailure(message.type);
+    else onDismiss();
   });
 
   useEffect(() => {
@@ -42,10 +35,10 @@ export default function PhotoModelAssist({ workers, pixels, lockedSize, pocketSt
     return () => { active = false; stop?.(); };
   }, [workers, pixels, lockedSize, pocketStage]);
 
-  return <div className="cube-photo-enhance cube-photo-note">
-    {failure ? <span role={failure === 'miss' ? 'status' : 'alert'}>{tr(failures[failure])}</span> : <>
-      <span role="status">{tr({ zh: '正在云端识别…', en: 'Running cloud recognition…' })}</span>
-      <button type="button" className="cube-photo-retry" onClick={onCancel}>{tr({ zh: '取消', en: 'Cancel' })}</button>
-    </>}
-  </div>;
+  return <>
+    <PhotoLoading />
+    <div className="cube-photo-enhance">
+      <button type="button" className="cube-photo-retry" onClick={onDismiss}>{tr({ zh: '取消', en: 'Cancel' })}</button>
+    </div>
+  </>;
 }

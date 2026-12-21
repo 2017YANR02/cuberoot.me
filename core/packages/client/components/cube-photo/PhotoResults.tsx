@@ -27,10 +27,10 @@ const POCKET_STATUS = {
   invalid: { zh: '未找到底面同色的二阶状态。若底面只有三格同色，请切换到 TEG / LS，否则请核对色块和网格。', en: 'No 2×2 state matches a monochrome bottom. If three bottom stickers share a color, select TEG / LS. Otherwise, check the colors and grid.' },
 };
 
-export default function PhotoResults({ workers, pixels, corners, width, height, puzzleSize = 3, pocketStage = 'eg', onRecognized, model, enhancement }: {
+export default function PhotoResults({ workers, pixels, corners, width, height, puzzleSize = 3, pocketStage = 'eg', model, enhancement }: {
   model?: PhotoPose;
   enhancement?: () => ReactNode;
-  puzzleSize?: 2 | 3 | 4; pocketStage?: 'eg' | 'last-slot'; workers: PhotoWorkers; pixels: PhotoPixels; corners: CubeCorners; width: number; height: number; onRecognized?: (recognized: boolean) => void }) {
+  puzzleSize?: 2 | 3 | 4; pocketStage?: 'eg' | 'last-slot'; workers: PhotoWorkers; pixels: PhotoPixels; corners: CubeCorners; width: number; height: number }) {
   useTranslation();
   const [adjustments, setAdjustments] = useState<{ corners: CubeCorners; colors: Record<number, CubeColor>; front?: CubeColor } | null>(null);
   const [retry, setRetry] = useState(0), [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -57,10 +57,6 @@ export default function PhotoResults({ workers, pixels, corners, width, height, 
     'uncertain-colors': { zh: '请核对标记的颜色；若颜色正确，请换个角度拍摄以确定隐藏角块。', en: 'Check the marked colors. If correct, take another angle to determine the hidden corners.' },
     ambiguous: { zh: '三面信息不足以确定状态，请核对颜色并换个角度拍摄。', en: 'These three faces do not determine the state. Check the colors and take another angle.' },
   };
-  const recognized = !current?.error && (recognition?.status === 'ok' || recognition?.status === 'corners-only'
-    || (recognition?.status === 'partial' && Object.values(current?.results ?? {}).some(result => result?.status === 'found')));
-
-  useEffect(() => { onRecognized?.(recognized); }, [onRecognized, recognized]);
 
   useEffect(() => {
     let active = true, cancel: (() => void) | undefined;
@@ -95,19 +91,20 @@ export default function PhotoResults({ workers, pixels, corners, width, height, 
   const noAnswer = !(recognition?.status === 'ok' && !eligible.length)
     && !Object.values(current?.results ?? {}).some(r => r?.status === 'found');
   // An early missing result is not a failure: another set may still match.
-  const assist = !edited && (model || (current?.done && recognition && !lookupError && noAnswer)) ? enhancement?.() : null;
+  const assist = !edited && !model && current?.done && recognition && !lookupError && noAnswer ? enhancement?.() : null;
   const colorOptions = COLOR_ORDER.map(color => ({ value: color, label: <><Swatch color={color} />{tr(COLOR_NAMES[color])}</> }));
   function adjustColor(index: number, color: CubeColor) {
     setAdjustments({ corners, colors: { ...request.corrections, [index]: color }, front: request.front });
   }
   return <section className="cube-photo-results" aria-label={tr({ zh: '状态与公式', en: 'State and algorithms' })} aria-busy={pending}>
     {!recognition && pending ? <PhotoLoading /> : <div className="cube-photo-result-content">
+    {assist ?? <>
     <div className="cube-photo-result-status" role="status" aria-live="polite">
-      {recognition && recognition.status !== 'ok' && recognition.status !== 'corners-only'
+      {!pending && recognition && recognition.status !== 'ok' && recognition.status !== 'corners-only'
         && (recognition.status !== 'partial' || !sets.length) && <p className="cube-photo-error">{tr(statusMessages[recognition.status === 'partial' ? 'uncertain-colors' : recognition.status])}</p>}
     </div>
-    {assist}
     <PhotoAlgorithmCards stateKey={recognition?.status === 'partial' ? JSON.stringify(recognition.candidates) : recovered && ('facelet' in recovered ? recovered.facelet : JSON.stringify(recovered)) || undefined} sets={sets} results={current?.results ?? {}} error={current?.error} />
+    </>}
     {current?.error && !sets.length && <p className="cube-photo-error" role="alert">{tr({ zh: '识别未完成，请重试。', en: 'Analysis did not finish. Please retry.' })}</p>}
     {lookupError && <button className="cube-photo-retry" onClick={() => setRetry(v => v + 1)}><RotateCcw size={15} />{tr({ zh: '重试检索', en: 'Retry lookup' })}</button>}
     {recognition && <details className="cube-photo-details" open={recognition.status !== 'ok' || undefined}>
@@ -116,7 +113,7 @@ export default function PhotoResults({ workers, pixels, corners, width, height, 
         <h4>{face}</h4><div className="cube-photo-color-grid" style={{ gridTemplateColumns: `repeat(${puzzleSize}, 28px)` }}>{recognition.samples.slice(start, start + count).map((sample, offset) => <CompactSelect key={offset}
           className={`cube-photo-color${sample.reliable ? '' : ' is-uncertain'}${sample.corrected ? ' is-corrected' : ''}`}
           value={sample.color} items={colorOptions} ariaLabel={`${face}${offset + 1} ${tr(COLOR_NAMES[sample.color])}${sample.inferred ? tr({ zh: ' 由唯一状态推导', en: ', inferred from the unique state' }) : ''}`}
-          label={<span title={sample.inferred ? tr({ zh: '由唯一状态推导', en: 'Inferred from the unique state' }) : undefined}><Swatch color={sample.color} /></span>} onChange={color => adjustColor(start + offset, color)} />)}</div>
+          label={<Swatch color={sample.color} />} onChange={color => adjustColor(start + offset, color)} />)}</div>
       </div>)}</div>
       <CompactSelect<CubeColor | 'auto'> showArrow value={request.front ?? 'auto'}
         ariaLabel={tr(puzzleSize === 2 ? { zh: '顶面目标颜色', en: 'Target top color' } : { zh: '照片左侧面中心色', en: 'Center color of the left face in the photo' })}
