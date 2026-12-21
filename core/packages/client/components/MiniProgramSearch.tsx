@@ -52,6 +52,7 @@ export default function MiniProgramSearch() {
   return <div className="miniprogram-search-host" data-no-timer ref={container}>
     {open && <LandingSearch cards={SEARCH_CARDS.filter(card => isLandingSearchCardVisible(card, isAdminWcaId(user?.wcaId)))}
       lang={lang} workspaceEntry showChatLink />}
+    {/* allow-component-reimplementation: One persistent search toggle retains focus and aria-expanded as its icon changes. */}
     <button type="button" className="miniprogram-tab-search" data-site-surface="popover"
       aria-label={open ? tr({ zh: '收起搜索', en: 'Close search' }) : tr({ zh: '全站搜索', en: 'Site search' })} aria-expanded={open}
       onClick={() => setOpen(!open)}>

@@ -35,6 +35,7 @@ function ViewList({ choose }: { choose: Choose }) {
     : options;
   const hint = tr({ zh: '搜索建筑或机位', en: 'Search buildings or views' });
   return <>
+    {/* allow-manual-search: Typing filters views immediately. Enter selects the first visible camera. */}
     <SearchInput className="space-view-search" value={query} withSearchIcon
       placeholder={hint} ariaLabel={hint}
       onChange={value => {
