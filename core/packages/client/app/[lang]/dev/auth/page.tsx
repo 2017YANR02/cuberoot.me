@@ -114,7 +114,7 @@ export default function AuthFlowPage() {
       </AccountChapter>
 
       <AccountChapter id="exit" title={t('退出与注销', 'Sign out and delete')} summary={t('退出结束当前会话。注销永久删除账号。', 'Signing out ends your current session. Deletion permanently removes the account.')}>
-        <p id="logout-title">{t('退出登录后，账号和云端资料会保留。下次可以用已有方式重新登录。', 'Signing out keeps your account and cloud data. You can sign in again with an existing method.')}</p>
+        <p id="logout-title">{t('点击退出登录后，再次确认才会退出。取消会保留登录状态。退出后，账号和云端资料会保留。', 'Confirm to sign out or cancel to stay signed in. Signing out keeps your account and cloud data.')}</p>
         <p id="delete-title">{t('要永久删除账号，请在「账号与安全」选择「注销账号」，核对页面上的删除和保留清单，再确认。注销立即生效，无法撤销，也没有恢复期。', 'To permanently delete your account, select Delete account in Account & security. Review what will be deleted and retained before confirming. Deletion is immediate and has no recovery period.')}</p>
         <ul>
           <li>{t('登录方式和对应的私有数据会删除。公开讨论和公开复盘通常会匿名保留，交易记录可按要求留存。', 'Your sign-in methods and covered private data are deleted. Public discussions and public reconstructions generally stay online with attribution removed. Transaction records may be retained as required.')}</li>

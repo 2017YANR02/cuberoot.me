@@ -8,6 +8,7 @@ import { parseAsString, useQueryState, useQueryStates } from 'nuqs';
 import { WorkspaceLoginFrame, ReportDetailPanel, ErrorNotice, useResource, useWorkspace, type StaffActor, type MemberDirectory } from '@app-foundation/workspace-ui';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
+import { useSignOutConfirmation } from '@cuberoot/app-ui/account-forms';
 import { useAuthUser, authActions } from '@/lib/auth-store';
 import { useEmployeeWorkspaceDesktop } from '@/lib/dev-dashboard-frame';
 import '@app-foundation/workspace-ui/workspace.css';
@@ -59,6 +60,7 @@ function SignedInWorkspace() {
   const employeeDesktop = useEmployeeWorkspaceDesktop();
   const { api } = useWorkspace();
   const t = useT();
+  const { requestSignOut, signOutDialog } = useSignOutConfirmation(t, user?.uid ?? user?.wcaId, authActions.logout);
   const [page] = useQueryStates({ section: parseAsString, view: parseAsString });
   const section = workspaceSection(page.section, page.view);
   const [id]=useQueryState('id',parseAsString.withDefault(''));
@@ -85,6 +87,7 @@ function SignedInWorkspace() {
     if (actor && section !== 'hub' && section !== 'communication') reportDevCommunicationReady();
   }, [employeeDesktop, handbook, actor, section]);
   return <main className={handbook ? 'staff-handbook-main' : nativeCommunication ? 'communication-native-main' : undefined} data-native-account-toolbar={nativeAccountToolbar ? '' : undefined}>
+    {signOutDialog}
     {employeeDesktop && section === 'hub' ? (nativeAccountToolbar ? <h1 className="sr-only">{t('控制台','Console')}</h1> : <div className="workspace-desktop-account">
       <h1 className="sr-only">{t('控制台','Console')}</h1>
       <AppLink href="/account" prefetch={false}>{accountName || t('我的账号','My account')}</AppLink>
@@ -93,7 +96,7 @@ function SignedInWorkspace() {
       {nativeCommunication && workspaceRole && <div className="staff-header-actions communication-account">
         <WorkspaceRoleBadge role={workspaceRole} />
         <span className="communication-account-name">{accountName}</span>
-        <Button variant="secondary" className="workspace-text-action" onClick={() => authActions.logout()}>{t('退出登录', 'Sign out')}</Button>
+        <Button variant="secondary" className="workspace-text-action" onClick={requestSignOut}>{t('退出登录', 'Sign out')}</Button>
       </div>}
     </div>}
     {!handbook && <ErrorNotice error={session.error} retry={session.reload} />}

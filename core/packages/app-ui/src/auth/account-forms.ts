@@ -6,3 +6,4 @@ export { RegistrationConsent } from './RegistrationConsent';
 export { providerGlyphs } from './provider-glyphs';
 export { accountChoiceCopy, accountLinkTarget } from './account-choice';
 export { AccountMembershipLabel, MembershipBadge } from './AccountMembershipLabel';
+export { useSignOutConfirmation } from './useSignOutConfirmation';

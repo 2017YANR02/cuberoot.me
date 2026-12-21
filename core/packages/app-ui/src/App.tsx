@@ -104,6 +104,7 @@ import {
 import { MOBILE_AUTH_PROVIDERS } from '@cuberoot/shared/auth/web-session';
 import { openInstalledAccountManagement } from './auth/account-management';
 import { sessionAvatarUrl } from '@cuberoot/shared/account-avatar';
+import { useSignOutConfirmation } from './auth/useSignOutConfirmation';
 import { AccountBack, AccountHome, type AccountPage } from './auth/AccountHome';
 import { decodeWebMembershipRequest } from '@cuberoot/shared/mobile-embed';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
@@ -2425,6 +2426,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     navigateAccount('home');
   }, [accountWebOrigin, auth.logout, clearAccountCachedRoute, clearAccountSyncTimeout, navigateAccount]);
   logoutEverywhereRef.current = logoutEverywhere;
+  const { requestSignOut, signOutDialog } = useSignOutConfirmation(
+    (zh, en) => ({ zh, en })[language], currentWcaOwnerKey, logoutEverywhere,
+  );
 
   const selectPrimaryView = useCallback((next: PrimaryView) => {
     if (timingRunningRef.current
@@ -5258,6 +5262,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         '--solo-cube-scale': store?.settings.soloLayout.cubeScale ?? 1,
       } as CSSProperties}
     >
+      {signOutDialog}
       {appearance && <AppearanceBackground
         choice={resolveAppearanceScheme(appearance, systemDark) === 'dark' ? appearance.darkBackground : appearance.lightBackground}
         scheme={resolveAppearanceScheme(appearance, systemDark)} assetRoot={`${SITE_ORIGIN}/assets/home-backgrounds/v1`} />}
@@ -6017,7 +6022,7 @@ children: <>
         {view === 'account' && !isAccountDetailsPage(accountPage) && (
           <div style={{ '--account-nav-clearance': `${embeddedBottom}px` } as CSSProperties}>
             <AccountHome auth={auth} language={language} page={accountPage} onNavigate={navigateAccount}
-              onSettings={openAppAppearance} onLogout={() => void logoutEverywhere()}
+              onSettings={openAppAppearance} onLogout={requestSignOut}
               openPolicy={(policy) => void host.openExternal(siteRouteUrl(language, `/${policy}`)).catch(() => announce(copy.actionFailed))} />
           </div>
         )}
@@ -6447,7 +6452,7 @@ children: <>
                     <button
                       className="secondary-action"
                       disabled={auth.busy}
-                      onClick={() => void logoutEverywhere()}
+                      onClick={requestSignOut}
                       type="button"
                     >{copy.signOut}</button>
                   </div>

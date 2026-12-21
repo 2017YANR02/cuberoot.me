@@ -4,6 +4,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { ClipboardList, Ellipsis, Heart, LogOut, PawPrint, Settings, UserRound } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { CompactSelect } from '@/components/CompactSelect';
+import { useSignOutConfirmation } from '@cuberoot/app-ui/account-forms';
 import { useAuthUser, authActions } from '@/lib/auth-store';
 import { notifyMiniProgramLogout } from '@/lib/miniprogram-bridge';
 import { useT } from '@/hooks/useT';
@@ -35,7 +36,11 @@ export default function ChatAccountMenu({
   const displayName = user?.name || user?.wcaId || t('账号与更多', 'Account & more');
   const avatar = user?.avatar ? <img src={user.avatar} alt="" /> : <UserRound size={20} aria-hidden="true" />;
   const hasSecondaryItems = Boolean(onOpenPetSettings || onOpenFeedback || onOpenDonate);
-  return <CompactSelect open={open} onOpenChange={setOpen} unstyledTrigger side="top"
+  const { requestSignOut, signOutDialog } = useSignOutConfirmation(t, user?.uid ?? user?.wcaId, () => {
+    authActions.logout();
+    void notifyMiniProgramLogout();
+  });
+  return <>{signOutDialog}<CompactSelect open={open} onOpenChange={setOpen} unstyledTrigger side="top"
     className={expanded ? 'chat-account-select chat-account-select--expanded' : 'chat-account-select'}
     triggerClassName={expanded ? 'chat-account-trigger chat-account-trigger--expanded' : 'chat-account-trigger'}
     popupClassName="chat-account-menu"
@@ -67,8 +72,8 @@ export default function ChatAccountMenu({
         }}><Heart size={18} aria-hidden="true"/>{t('赞助', 'Donate')}</button>}
       {hasSecondaryItems && <div className="chat-account-menu-divider" role="separator" />}
       {user ? <button className="chat-account-menu-item" type="button" onClick={() => {
-        setOpen(false); authActions.logout(); void notifyMiniProgramLogout();
+        setOpen(false); requestSignOut();
       }}><LogOut size={18}/>{t('退出登录', 'Log out')}</button> :
         <AppLink className="chat-account-menu-item" href="/chat?settings=account" prefetch={false} onClick={() => setOpen(false)}><UserRound size={18}/>{t('登录', 'Sign in')}</AppLink>}
-    </>} />;
+    </>} /></>;
 }

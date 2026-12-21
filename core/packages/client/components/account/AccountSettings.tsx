@@ -14,7 +14,7 @@ import { installedPetAvailable } from '@/lib/installed-content';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsInteger, parseAsStringEnum } from 'nuqs';
 import { Bell, BookOpen, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, LockKeyhole, LogOut, Rewind, IdCard, GraduationCap, Loader2, Pencil, Upload, X, UserRound, Users } from '@app-foundation/icons/lucide';
-import { AccountMembershipLabel } from '@cuberoot/app-ui/account-forms';
+import { AccountMembershipLabel, useSignOutConfirmation } from '@cuberoot/app-ui/account-forms';
 import AppLink from '@/components/AppLink';
 import { ClearButton } from '@/components/ClearButton';
 import { UserIdLabel } from '@/components/UserIdLabel';
@@ -860,6 +860,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
     setMode('login');
     void notifyMiniProgramLogout();
   }, [logout, setView, linkProvider]);
+  const { requestSignOut, signOutDialog } = useSignOutConfirmation(t, user?.uid ?? user?.wcaId, handleLogout);
 
 
   /** 拿到会话后该去哪:有回跳就回去,否则留在本页。 */
@@ -1000,6 +1001,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
 
   return (
     <div className={`account-page${mode === 'me' && !pendingIdentity ? view === 'signin' ? ' account-page-settings' : view === 'main' ? ' account-page-main' : '' : ''}`}>
+      {signOutDialog}
       {(view === 'delete' || view === 'user' || view === 'submissions') && <header className="account-header">
         {/* 嵌套操作只返回上一层，一级分类由设置导航统一管理。 */}
         {view === 'user' ? (
@@ -1092,7 +1094,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
                 miniProgramLogin={miniProgramAction === 'login'}
               />
               {/* 清掉 ?view= —— 否则重新登录后会莫名其妙落在登录方式视图 */}
-              <button type="button" className="account-logout" onClick={handleLogout}>
+              <button type="button" className="account-logout" onClick={requestSignOut}>
                 <LogOut size={14} />
                 <span>{t('退出', 'Log out')}</span>
               </button>

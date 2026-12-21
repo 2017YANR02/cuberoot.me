@@ -314,7 +314,17 @@ private final class WorkbenchAccountView: NSStackView {
     required init?(coder: NSCoder) { nil }
 
     @objc private func handleOpenAccount() { openAccountHandler?() }
-    @objc private func handleSignOut() { signOutHandler() }
+    @objc private func handleSignOut() {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = localized("确定退出登录？", "Sign out of this account?")
+        alert.addButton(withTitle: localized("取消", "Cancel")).keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: localized("退出登录", "Sign out"))
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn, self?.window === window else { return }
+            self?.signOutHandler()
+        }
+    }
 }
 
 private struct CachedCommunication {

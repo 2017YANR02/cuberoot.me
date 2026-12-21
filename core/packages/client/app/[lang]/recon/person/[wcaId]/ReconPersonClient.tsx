@@ -31,6 +31,7 @@ import { RecordBadge } from '@/components/RecordBadge';
 import { EventIcon } from '@/components/EventIcon';
 import { ListSelect, type ListSelectItem } from '@/components/ListSelect';
 import { isWcaEvent, eventDisplayName } from '@/lib/wca-events';
+import { useSignOutConfirmation } from '@cuberoot/app-ui/account-forms';
 import { useAuthUser, authActions } from '@/lib/auth-store';
 import '../../recon.css';
 import './recon-person.css';
@@ -60,7 +61,9 @@ export default function ReconPersonClient() {
   const isZh = i18n.language === 'zh';
 
   const user = useAuthUser();
-  const logout = authActions.logout;
+  const { requestSignOut, signOutDialog } = useSignOutConfirmation(
+    (zh, en) => tr({ zh, en }), user?.uid ?? user?.wcaId, authActions.logout,
+  );
   const isSelf = !!user && user.wcaId === wcaId;
 
   const [solves, setSolves] = useState<ReconSolve[]>([]);
@@ -194,6 +197,7 @@ export default function ReconPersonClient() {
 
   return (
     <div className="recon-page">
+      {signOutDialog}
       <div className="recon-person-header">
         <div className="recon-person-avatar">
           {avatarUrl
@@ -216,7 +220,7 @@ export default function ReconPersonClient() {
           </div>
         </div>
         {isSelf && (
-          <button type="button" className="recon-person-logout" onClick={() => logout()}>
+          <button type="button" className="recon-person-logout" onClick={requestSignOut}>
             <LogOut size={14} /> {tr({ zh: '退出登录', en: 'Log out'
             })}
           </button>
