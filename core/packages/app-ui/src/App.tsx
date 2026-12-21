@@ -34,7 +34,7 @@ import { timerRankHost, getWcaPerson } from './data/timer-rank';
 import { resetTimerSyncSeed, timerSeedTicket, mergeTimerSeedProgress } from '@cuberoot/shared/timer/sync-seed';
 import type { TimerSeedRequest } from '@cuberoot/shared/timer/seeded/generate';
 import { nextSeededScramble } from './data/sync-seed';
-import { TimerTrainerSubsetModal, TimerSyncSeedSettings, TimerRankSettings, TimerBackupSettings, TimerImportSettings, TimerReanalyzeSettings, TimerReplayImportModal } from '@cuberoot/timer-ui';
+import { useTimerSync, mergeTimerEntries, TimerTrainerSubsetModal, TimerSyncSeedSettings, TimerRankSettings, TimerBackupSettings, TimerImportSettings, TimerReanalyzeSettings, TimerReplayImportModal } from '@cuberoot/timer-ui';
 import { readTimerReplay, createTimerReplayShare } from '@cuberoot/shared/timer/replay-client';
 import { TimerStatisticsWorkspace, timerStatsPanelLabels } from '@cuberoot/timer-ui';
 import { TimerHistoryWorkspace, TimerStatsModal, type TimerHistoryWorkspaceHandle } from '@cuberoot/timer-ui';
@@ -449,6 +449,12 @@ function privacyUrl(language: SupportedLanguage): string {
 function accountUrl(language: SupportedLanguage, view?: 'delete' | 'signin'): string {
   const path = language === 'zh' ? `${SITE_ORIGIN}/zh/account` : `${SITE_ORIGIN}/account`;
   return view ? `${path}?view=${view}` : path;
+}
+
+let pendingTimerFile: File | null | undefined;
+export function receiveTimerFile(file: File | null) {
+  pendingTimerFile = file;
+  window.dispatchEvent(new Event('timer-file'));
 }
 
 export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark?: ReactNode }) {
@@ -3857,6 +3863,24 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   // and fades them only once timing is actually running.
   const sourceControlsEnabled = timer.machine.phase !== 'running'
     && !timerContextMutationBusy;
+  const [incomingFile, setIncomingFile] = useState<File | null>();
+  const openMigration = useCallback(() => {
+    cancelTimerArmRef.current();
+    setSettingsCategory('data');
+    setView('settings');
+  }, []);
+  useEffect(() => {
+    const take = () => {
+      if (pendingTimerFile === undefined || !store || !sourceControlsEnabled || timerMode !== 1 ||
+        !['idle','stopped'].includes(timer.machine.phase)) return;
+      setIncomingFile(pendingTimerFile);
+      pendingTimerFile = undefined;
+      openMigration();
+    };
+    take();
+    window.addEventListener('timer-file',take);
+    return () => window.removeEventListener('timer-file',take);
+  }, [openMigration, store, sourceControlsEnabled, timerMode, timer.machine.phase]);
   const wcaCompetitionFilters = useTimerWcaCompetitionFilters({ today: toLocalIsoDate(), language, disabled: !sourceControlsEnabled });
   const scrambleReady = attemptCanStart;
   const mappedRealSource = scrambleSource === 'wca'
@@ -4256,6 +4280,15 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const backupTokenRef = useRef(activeAuthSession?.token); backupTokenRef.current = activeAuthSession?.token;
   const backupClient = createTimerBackupClient({ apiUrl: mobileApiUrl, fetcher: fetch,
     headers: () => ({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + activeAuthSession?.token }),
+  });
+  useTimerSync({
+    uid: store ? activeAuthSession?.user.uid : undefined,
+    exchange: backupClient.sync,
+    read: async () => (await repository.load()).database,
+    merge: async (entries,valid) => {
+      if (timingRunningRef.current || timerContextMutationBusyRef.current) throw new Error('Timer busy');
+      await commitSessionMutation(() => repository.mergeEntries(db => mergeTimerEntries(db,entries),valid));
+    },
   });
   const canCommitSettingsData = () => viewRef.current === 'settings' && timerCanSwitchScramble(timerPhaseRef.current);
   const restoreDatabaseBackup = async (load: () => Promise<TimerStoreData>) => {
@@ -6203,7 +6236,7 @@ children: <>
               targetMs={targetMs} practiceChoices={practiceChoices} sessionData={statisticsSessions}
               activeSessionId={store!.database.activeSessionId} onOpenFull={() => setStatsOpen(true)} viewportBottomInset={primaryNavBottomInset} />}
             <div hidden={historyTab !== 'history'}>
-            <TimerHistoryWorkspace desktopCommands={Boolean(host.listenDesktopNavigation)} minimal searchQuery={historyQuery} onSearchQueryChange={setHistoryQuery} onBlockingChange={setHistoryModalOpen} quickMenuOpen={openOverlay === TIMER_OVERLAY_IDS.historyQuickMenu} onQuickMenuOpenChange={handleTimerOverlayOpenChange} ref={historyWorkspaceRef} historyContextKey={historyContext} solves={solves} isZh={language === 'zh'}
+            <TimerHistoryWorkspace onMigrate={openMigration} desktopCommands={Boolean(host.listenDesktopNavigation)} minimal searchQuery={historyQuery} onSearchQueryChange={setHistoryQuery} onBlockingChange={setHistoryModalOpen} quickMenuOpen={openOverlay === TIMER_OVERLAY_IDS.historyQuickMenu} onQuickMenuOpenChange={handleTimerOverlayOpenChange} ref={historyWorkspaceRef} historyContextKey={historyContext} solves={solves} isZh={language === 'zh'}
               dateRangeLabels={dateRangeLabels} rollingPickerLabels={rollingPickerLabels}
               rollingStatColumns={store!.settings.statsRollingColumns}
               onRollingColumnsChange={statsRollingColumns => updateSettings({statsRollingColumns})}
@@ -6503,7 +6536,7 @@ children: <>
                 )}
               </div>
               <TimerBackupSettings language={language} every={store!.settings.autoBackupEvery} onEveryChange={autoBackupEvery => updateSettings({ autoBackupEvery })}
-                disabled={!sourceControlsEnabled} owner={activeAuthSession?.token ?? null} login={() => { if (selectPrimaryView('account')) navigateAccount('sign-in'); }}
+                disabled={!sourceControlsEnabled} uid={activeAuthSession?.user.uid} owner={activeAuthSession?.token ?? null} login={() => { if (selectPrimaryView('account')) navigateAccount('sign-in'); }}
                 local={{ create: () => repository.createBackup(), list: () => repository.listBackups(), restore: (key, canCommit) => restoreDatabaseBackup(() => repository.restoreBackup(key, () => canCommit() && canCommitSettingsData())) }}
                 cloud={{ meta: () => backupClient.meta(), upload: async () => {
                   const token = activeAuthSession?.token;
@@ -6518,8 +6551,10 @@ children: <>
                   await restoreDatabaseBackup(() => repository.importJson(data.blob, () => canCommit() && canCommitSettingsData() && token === backupTokenRef.current));
                   return true;
                 } }} />
-              <TimerImportSettings language={language} disabled={!sourceControlsEnabled} importSessions={async (sessions, canCommit) => {
+              <TimerImportSettings language={language} database={store!.database} incoming={incomingFile}
+                onIncomingRead={() => setIncomingFile(undefined)} disabled={!sourceControlsEnabled} importSessions={async (sessions, canCommit) => {
                 await commitSessionMutation(() => repository.importSessions(sessions, () => canCommit() && canCommitSettingsData()));
+                setCanUndoImport(true);
               }} importBackup={async (text, canCommit) => {
                 const preview = await repository.previewImport(text);
                 if (!window.confirm(copy.importConfirm(preview.incoming.solveCount, preview.current.solveCount))) return false;

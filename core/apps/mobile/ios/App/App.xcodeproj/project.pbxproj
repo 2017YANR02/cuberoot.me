@@ -38,6 +38,7 @@
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		D68EDC699E1571B186E73BF1 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = D68EDC699E1571B186E73BF2 /* InfoPlist.strings */; };
+		C701AB12C2012ABC01230921 /* TimerStoragePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C701AB12C2012ABC01230920 /* TimerStoragePlugin.swift */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		E120BC562FE993A70072D4E8 /* BackPreviewPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E120BC552FE993A50072D4E8 /* BackPreviewPlugin.swift */; };
 		C8EB6190265E48FEB8931501 /* PairedPreviewProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8EB6190265E48FEB8931502 /* PairedPreviewProxy.swift */; };
@@ -108,6 +109,7 @@ A77C00000000000000000080 = {isa = PBXBuildFile; fileRef = A77C000000000000000000
 		D68EDC699E1571B186E73BF3 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		D68EDC699E1571B186E73BF4 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
+		C701AB12C2012ABC01230920 /* TimerStoragePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerStoragePlugin.swift; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		E120BC552FE993A50072D4E8 /* BackPreviewPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackPreviewPlugin.swift; sourceTree = "<group>"; };
 		C8EB6190265E48FEB8931502 /* PairedPreviewProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairedPreviewProxy.swift; sourceTree = "<group>"; };
@@ -172,6 +174,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
                 A99200000000000000000002 /* SmartCubePickerPlugin.swift */,
                 A99300000000000000000002 /* TimerMenuPlugin.swift */,
                 A99400000000000000000002 /* TimerDifficultyPlugin.swift */,
+				C701AB12C2012ABC01230920 /* TimerStoragePlugin.swift */,
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				E120BC552FE993A50072D4E8 /* BackPreviewPlugin.swift */,
 				C8EB6190265E48FEB8931502 /* PairedPreviewProxy.swift */,
@@ -319,6 +322,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
                 A99200000000000000000001 /* SmartCubePickerPlugin.swift in Sources */,
                 A99300000000000000000001 /* TimerMenuPlugin.swift in Sources */,
                 A99400000000000000000001 /* TimerDifficultyPlugin.swift in Sources */,
+				C701AB12C2012ABC01230921 /* TimerStoragePlugin.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				E120BC562FE993A70072D4E8 /* BackPreviewPlugin.swift in Sources */,
 				C8EB6190265E48FEB8931501 /* PairedPreviewProxy.swift in Sources */,

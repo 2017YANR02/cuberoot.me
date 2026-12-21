@@ -59,13 +59,21 @@ public final class MainActivity extends Activity {
                 getPackageName().equals(uri.getScheme()) && isAppLink(uri)) {
             next.setAction(Intent.ACTION_VIEW).setData(uri);
         }
+        if (Intent.ACTION_SEND.equals(getIntent().getAction())) uri = getIntent().getParcelableExtra(Intent.EXTRA_STREAM);
+        if (uri != null && "content".equals(uri.getScheme()) &&
+            (Intent.ACTION_SEND.equals(getIntent().getAction()) || Intent.ACTION_VIEW.equals(getIntent().getAction())) &&
+            (getIntent().getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0 &&
+            checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                == PackageManager.PERMISSION_GRANTED) {
+            next.setAction("me.cuberoot.IMPORT_TIMER").setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        }
         startActivity(next);
         finish();
     }
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (Intent.ACTION_VIEW.equals(intent.getAction())) setIntent(intent);
+        if (Intent.ACTION_VIEW.equals(intent.getAction()) || Intent.ACTION_SEND.equals(intent.getAction())) setIntent(intent);
     }
 
     private static boolean isAppLink(Uri uri) {

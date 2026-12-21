@@ -16,6 +16,7 @@ interface CubeRootHarmonyBridge {
   getNetworkStatus(): Promise<string>;
   checkStoreUpdate(): Promise<string>;
   openExternal(url: string): Promise<string>;
+  timerRecords(patch: string): Promise<string>;
   secureGet(key: string): Promise<string>;
   secureRemove(key: string): Promise<string>;
   secureSet(key: string, value: string): Promise<string>;

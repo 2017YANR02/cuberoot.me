@@ -1,3 +1,4 @@
+import { picker } from '@kit.CoreFileKit';
 import { abilityAccessCtrl, common, type Permissions } from '@kit.AbilityKit';
 import BuildProfile from 'BuildProfile';
 import { webview } from '@kit.ArkWeb';
@@ -244,6 +245,15 @@ struct Index {
         .javaScriptAccess(true)
         .onPermissionRequest((event) => { if (event) void this.requestMedia(event.request); })
         .domStorageAccess(true)
+        .onShowFileSelector((event: OnShowFileSelectorEvent) => {
+          const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+          const options = new picker.DocumentSelectOptions();
+          options.maxSelectNumber = 1;
+          new picker.DocumentViewPicker(context).select(options)
+            .then((uris: string[]) => event.result.handleFileList(uris))
+            .catch(() => event.result.handleFileList([]));
+          return true;
+        })
         .fileAccess(false)
         .imageAccess(true)
         .onlineImageAccess(true)
@@ -252,6 +262,7 @@ struct Index {
           name: 'cubeRootHarmony',
           // Return each native Promise to ArkWeb so callers can await its result.
           methodList: [
+            'timerRecords',
             'secureGet',
             'secureSet',
             'secureRemove',

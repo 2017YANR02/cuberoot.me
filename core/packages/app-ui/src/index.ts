@@ -1,4 +1,5 @@
-export { App } from './App';
+export { configureTimerStorage } from './data/timer-repository';
+export { App, receiveTimerFile } from './App';
 export { UURemoteClient, type UURemoteRuntime } from './uu-remote';
 export { UURemotePanel } from './UURemotePanel';
 export {

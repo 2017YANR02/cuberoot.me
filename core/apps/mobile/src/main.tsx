@@ -1,3 +1,4 @@
+import { registerPlugin, Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -15,6 +16,20 @@ const App = lazy(async () => {
   // off the launch screen while the native notification prompt is visible.
   await recordPush?.prepareLaunch().catch(() => undefined);
   const [module] = await Promise.all([import('@cuberoot/app-ui'), initializeDistribution(), initializeViewportLayout()]);
+  if (Capacitor.isNativePlatform()) {
+    const storage = registerPlugin<{
+      records(options: { patch?: string }): Promise<{ rows: string }>;
+      addListener(event: 'incoming', listener: (file: { data?: string }) => void): Promise<PluginListenerHandle>;
+    }>('TimerStorage');
+    module.configureTimerStorage({
+      read: async () => JSON.parse((await storage.records({})).rows),
+      commit: async patch => { await storage.records({ patch: JSON.stringify(patch) }); },
+    });
+    await storage.addListener('incoming', ({ data }) => {
+      const file = data ? new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], 'timer') : null;
+      module.receiveTimerFile(file);
+    });
+  }
   return { default: module.App };
 });
 

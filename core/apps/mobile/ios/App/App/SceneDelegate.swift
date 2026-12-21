@@ -196,6 +196,7 @@ final class CubeRootBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(TimerManualEntryPlugin())
         bridge?.registerPluginInstance(TimerPrintPlugin())
         bridge?.registerPluginInstance(TimerVideoReviewPlugin())
+        bridge?.registerPluginInstance(TimerStoragePlugin())
         bridge?.registerPluginInstance(NativeFilesPlugin())
         bridge?.registerPluginInstance(ScreenAwakePlugin())
         bridge?.registerPluginInstance(AppleMembershipPlugin())
@@ -360,6 +361,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
            response.actionIdentifier == UNNotificationDefaultActionIdentifier {
             RecordPushState.shared.recordTap(response.notification.request.content.userInfo)
         }
+        TimerStoragePlugin.accept(connectionOptions.urlContexts)
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
         let trackpadURL = connectionOptions.urlContexts.first(where: { TrackpadPresenter.handles($0.url) })?.url
             ?? TrackpadPresenter.entry(connectionOptions.shortcutItem)
@@ -386,7 +388,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             TrackpadPresenter.show(in: window,from:trackpad.url)
             if URLContexts.allSatisfy({ TrackpadPresenter.handles($0.url) }) { return }
         }
-        SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
+        TimerStoragePlugin.accept(URLContexts)
+        let links = URLContexts.filter { !$0.url.isFileURL }
+        if !links.isEmpty { SceneDelegateProxy.shared.scene(scene, openURLContexts: links) }
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {

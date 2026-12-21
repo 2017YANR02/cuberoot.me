@@ -1,3 +1,4 @@
+import { relationalStore } from '@kit.ArkData';
 import { util } from '@kit.ArkTS';
 import { picker, fileIo } from '@kit.CoreFileKit';
 import { abilityAccessCtrl, common, type Permissions } from '@kit.AbilityKit';
@@ -10,6 +11,7 @@ import { DeepLinkInbox } from './DeepLinkInbox';
 import { HarmonyBle, type BleEventSink, type SelectedBleDevice } from './HarmonyBle';
 import { SecureAuthStore } from './SecureAuthStore';
 
+interface TimerPatch { expected: string; revision: string; put: string[][]; remove: string[]; }
 function success(): string {
   return '{"ok":true}';
 }
@@ -62,6 +64,35 @@ export class HarmonyBridge {
     this.eventSink = undefined;
     await this.bluetooth.release();
     await this.setKeepScreenOn('false');
+  }
+
+  async timerRecords(patch: string): Promise<string> {
+    if (!this.context) return failure();
+    try {
+      const config: relationalStore.StoreConfig = { name: 'timer.db', securityLevel: relationalStore.SecurityLevel.S1 };
+      const db = await relationalStore.getRdbStore(this.context, config);
+      await db.executeSql('CREATE TABLE IF NOT EXISTS timer(k TEXT PRIMARY KEY,v TEXT NOT NULL)');
+      if (!patch) {
+        const result = await db.querySql('SELECT k,v FROM timer');
+        const rows: string[][] = [];
+        try { while (result.goToNextRow()) rows.push([result.getString(0), result.getString(1)]); }
+        finally { result.close(); }
+        return successValue(rows);
+      }
+      const change = JSON.parse(patch) as TimerPatch;
+      db.beginTransaction();
+      try {
+        const current = await db.querySql("SELECT v FROM timer WHERE k='revision'");
+        const rev = current.goToNextRow() ? current.getString(0) : '';
+        current.close();
+        if (rev !== change.expected) throw new Error('Conflict');
+        for (const key of change.remove) await db.executeSql('DELETE FROM timer WHERE k=?', [key]);
+        change.put.push(['revision', change.revision]);
+        for (const row of change.put) await db.executeSql('INSERT OR REPLACE INTO timer(k,v) VALUES(?,?)', row);
+        db.commit();
+        return success();
+      } catch (_) { db.rollBack(); return failure(); }
+    } catch (_) { return failure(); }
   }
 
   async secureGet(key: string): Promise<string> {
