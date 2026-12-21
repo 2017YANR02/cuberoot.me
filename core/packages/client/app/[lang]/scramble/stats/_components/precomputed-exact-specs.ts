@@ -1,7 +1,7 @@
 import data from '../_data/precomputed-exact-puzzles.json';
 import downloads from '../_data/exact-puzzle-downloads.json';
 import publication from '../_data/exact-puzzle-publication.json';
-import { EVENTS } from '@cuberoot/shared/timer';
+import { EVENTS } from '@cuberoot/shared/timer/types';
 import { PG_PUZZLES } from '@/app/[lang]/sim/pgCatalog';
 import { CSTIMER_EVENTS } from '@/lib/cstimer-scramble';
 import { eventDisplayName } from '@/lib/wca-events';

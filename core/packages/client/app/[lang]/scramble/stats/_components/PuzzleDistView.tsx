@@ -14,7 +14,8 @@ import { formatScrambleForEvent } from '@cuberoot/shared/sq1-notation';
 import { Flag } from '@/components/Flag';
 import { ListSelect, type ListSelectItem } from '@/components/ListSelect';
 import { localizeCompName } from '@/lib/comp-localize';
-import { compFlagIso2, compCountryId, countryToIso2, loadFlagData, flagDataVersion } from '@/lib/country-flags';
+import { compFlagIso2, compCountryId, countryToIso2 } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
 import { countryName } from '@/lib/country-name';
 import { compSourceLine } from '@/lib/comp-schedule';
 import {
@@ -199,10 +200,7 @@ export default function PuzzleDistView({ isZh, puzzleKey }: { isZh: boolean; puz
   // 国家占比条:点某国段 → 只看该国该步数的示例(country_id,null=不筛)。
   const [filterCountry, setFilterCountry] = useState<string | null>(null);
   // flag 数据(compId→国家)异步加载后重渲,示例筛选用 compFlagIso2 才准。
-  const [, setFlagVer] = useState(flagDataVersion());
-  useEffect(() => {
-    void loadFlagData().then((v) => setFlagVer((prev) => (v !== prev ? v : prev)));
-  }, []);
+  useFlagData('competitions');
 
   useEffect(() => {
     let alive = true;

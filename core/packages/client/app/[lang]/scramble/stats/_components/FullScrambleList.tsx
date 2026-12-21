@@ -15,7 +15,8 @@ import { DateRangeInput } from '@/components/DateRangeInput';
 import { SearchInput } from '@/components/SearchInput';
 import { compSourceLine } from '@/lib/comp-schedule';
 import { localizeCompName } from '@/lib/comp-localize';
-import { compFlagIso2, compNamesByZhSubstring, loadFlagData } from '@/lib/country-flags';
+import { compFlagIso2, compNamesByZhSubstring } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
 import { COLOR_HEX, type ColorLetter } from '@/components/SubsetColorPicker/SubsetColorPicker';
 import { tr } from '@/i18n/tr';
 import {
@@ -112,8 +113,7 @@ export default function FullScrambleList({
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   // comp_names_zh 加载后 bump,触发中文名搜索重新解析(首帧 map 可能还没到)。
-  const [flagVer, setFlagVer] = useState(0);
-  useEffect(() => { void loadFlagData().then(setFlagVer); }, []);
+  const flagVer = useFlagData('competitions');
   // 搜索词含中文时:DB 只存官方拉丁名,故把中文子串解析成官方名列表走 names 精确筛;
   // 纯拉丁词照旧走 q 子串。中文词解析不到任何比赛 → 直接空结果(不发请求,避免退化成全量)。
   const cjkQuery = /[㐀-鿿豈-﫿]/.test(q);

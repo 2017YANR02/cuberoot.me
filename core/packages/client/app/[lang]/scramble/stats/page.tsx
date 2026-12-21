@@ -2,7 +2,7 @@
 import PageHeading from '@/components/PageHeading';
 import '@cuberoot/timer-ui/compact-select.css';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useQueryState, parseAsString, parseAsStringEnum, parseAsBoolean } from 'nuqs';
 import { usePathname } from 'next/navigation';
@@ -58,7 +58,8 @@ import { Flag } from '@/components/Flag';
 import { ListSelect, type ListSelectItem } from '@/components/ListSelect';
 import { compSourceLine } from '@/lib/comp-schedule';
 import { localizeCompName } from '@/lib/comp-localize';
-import { loadFlagData, flagDataVersion, compFlagIso2, compCountryId, countryToIso2 } from '@/lib/country-flags';
+import { compFlagIso2, compCountryId, countryToIso2 } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
 import { countryName } from '@/lib/country-name';
 import { fetchByDifficultyCountries, type ByDifficultyCountry } from '@/lib/scramble-by-difficulty';
 import { statsUrl } from '@/lib/stats-base';
@@ -167,6 +168,40 @@ interface FaPuzzleJson {
   meta: { generated_at: string };
   comps: Record<string, [string, string]>;
   puzzles: Record<string, { event: string; bins: Record<string, FaLenEx>; binsAlt?: Record<string, FaLenEx> }>;
+}
+
+type FirstAppearance = FaDifficultyJson | FaDifficultyShard | FaLengthJson | FaPuzzleJson;
+
+// Keep successful responses for this page only. A failed download is retryable
+// on the next tab change. A previous selection cannot replace the active table.
+function useFirstAppearance(file: string | null) {
+  const [attempt, setAttempt] = useState(0);
+  const requests = useRef(new Map<string, Promise<FirstAppearance>>());
+  const [result, setResult] = useState<{ file: string; data: FirstAppearance | null; attempt: number }>();
+  useEffect(() => {
+    if (!file) return;
+    let active = true;
+    let request = requests.current.get(file);
+    if (!request) {
+      request = fetch(statsUrl(`/stats/scramble/${file}.json`)).then(async response => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data: FirstAppearance = await response.json();
+        if (!data?.comps) throw new Error('Missing first-appearance competition data');
+        return data;
+      });
+      requests.current.set(file, request);
+    }
+    void request.then(
+      data => { if (active) setResult({ file, data, attempt }); },
+      () => {
+        requests.current.delete(file);
+        if (active) setResult({ file, data: null, attempt });
+      },
+    );
+    return () => { active = false; };
+  }, [file, attempt]);
+  const data = result?.file === file && result.attempt === attempt ? result.data : undefined;
+  return { data, retry: () => setAttempt(value => value + 1) };
 }
 
 const EVENT_LABEL: Record<string, { zh: string; en: string
@@ -427,16 +462,15 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
     k('view'),
     parseAsStringEnum<'chart' | 'timeline'>(['chart', 'timeline']).withDefault('chart').withOptions({ history: 'push' }),
   );
-  const [faDiff, setFaDiff] = useState<FaDifficultyJson | null>(null);     // 难度首次出现(顶层合并池)
-  const [faShards, setFaShards] = useState<Record<string, FaDifficultyShard | null>>({}); // per-event 分片缓存
-  const [faLen, setFaLen] = useState<FaLengthJson | null>(null);           // 长度首次出现
-  const [faPuzzle, setFaPuzzle] = useState<FaPuzzleJson | null>(null);     // 非 3x3 puzzle 整解首次出现
-
+  const viewSelect = useRef<HTMLSelectElement>(null);
+  useLayoutEffect(() => {
+    // Restore a native selection made while the statistics scripts were loading.
+    const select = viewSelect.current;
+    const initial = select && Array.from(select.options).find(option => option.defaultSelected);
+    if (initial && !initial.selected) void setViewMode(select.value === 'true' ? 'timeline' : 'chart');
+  }, []);
   // 异步加载 comp→country 索引,完成后 bump version 触发重渲染拿示例卡片的比赛国旗 + 中文名
-  const [flagVer, setFlagVer] = useState(() => flagDataVersion());
-  useEffect(() => {
-    void loadFlagData().then((v) => { if (v !== flagVer) setFlagVer(v); });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useFlagData('competitions');
 
   useEffect(() => {
     // v= bump:2026-06-14 333 整解最优注入真实产出(240 雏形 → 226,965 样本),防缓存旧 JSON
@@ -462,20 +496,6 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => setBundleStages(j?.sets?.wca?.std ?? []))
       .catch(() => setBundleStages([]));
-  }, []);
-
-  // 「首次出现」数据:难度顶层合并池 + 长度全项目,各一份小文件,挂载即拉(缺失静默)。
-  useEffect(() => {
-    fetch(statsUrl('/stats/scramble/difficulty_first_appearance.json'))
-      .then((r) => (r.ok ? r.json() : null)).then(setFaDiff).catch(() => setFaDiff(null));
-  }, []);
-  useEffect(() => {
-    fetch(statsUrl('/stats/scramble/event_length_first_appearance.json'))
-      .then((r) => (r.ok ? r.json() : null)).then(setFaLen).catch(() => setFaLen(null));
-  }, []);
-  useEffect(() => {
-    fetch(statsUrl('/stats/scramble/puzzle_first_appearance.json'))
-      .then((r) => (r.ok ? r.json() : null)).then(setFaPuzzle).catch(() => setFaPuzzle(null));
   }, []);
 
   // 组平均数据懒加载:仅首次切到「组平均」时拉(默认页不加载,省流量;缺失静默)。
@@ -952,21 +972,24 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
   // lang 走索引(避开 i18n.language 三元 ratchet);isZh 已是 startsWith('zh')。
   const lang: 'zh' | 'en' = (['en', 'zh'] as const)[Number(isZh)];
 
-  // per-event 难度首次出现走分片;timeline 视图下按需懒加载。
-  useEffect(() => {
-    if (viewMode !== 'timeline' || tab !== 'difficulty' || !isPerEvent) return;
-    if (scrambleSet in faShards) return;
-    setFaShards((m) => ({ ...m, [scrambleSet]: null }));
-    fetch(statsUrl(`/stats/scramble/difficulty_first_appearance_${scrambleSet}.json`))
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => setFaShards((m) => ({ ...m, [scrambleSet]: j })))
-      .catch(() => setFaShards((m) => ({ ...m, [scrambleSet]: null })));
-  }, [viewMode, tab, isPerEvent, scrambleSet]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // 难度首次出现:顶层合并池取 faDiff.sets[dataset];per-event 取分片。
-  const faDiffSet = isPerEvent ? (faShards[scrambleSet]?.set ?? null) : (faDiff?.sets[dataset] ?? null);
-  const faDiffComps = isPerEvent ? faShards[scrambleSet]?.comps : faDiff?.comps;
-  const faDiffIdMeta = isPerEvent ? faShards[scrambleSet]?.idMeta : faDiff?.idMeta;
+  // Length and puzzle tables also determine whether to offer the timeline.
+  // The large 3×3 datasets are only needed after switching to that view.
+  const timelineAllowed = !isExact && !isFirstLayerSolved && !isTheoreticalPuzzleView && !avgOn;
+  const wantsTimeline = timelineAllowed && viewMode === 'timeline';
+  const timelineFile = () => {
+    if (!timelineAllowed) return null;
+    if (tab === 'length') return 'event_length_first_appearance';
+    if (isPuzzleEvent) return 'puzzle_first_appearance';
+    if (!wantsTimeline || !DIFFICULTY_EVENTS.has(event)) return null;
+    return isPerEvent ? `difficulty_first_appearance_${scrambleSet}` : 'difficulty_first_appearance';
+  };
+  const { data: timelineData, retry: retryTimeline } = useFirstAppearance(timelineFile());
+  const faLen = timelineData && 'events' in timelineData ? timelineData : null;
+  const faPuzzle = timelineData && 'puzzles' in timelineData ? timelineData : null;
+  const faDifficulty = timelineData && 'idMeta' in timelineData ? timelineData : null;
+  const faDiffSet = faDifficulty && ('set' in faDifficulty ? faDifficulty.set : faDifficulty.sets[dataset]);
+  const faDiffComps = faDifficulty?.comps;
+  const faDiffIdMeta = faDifficulty?.idMeta;
   const difficultyTimeline = useMemo<TimelineEntry[]>(() => {
     if (tab !== 'difficulty') return [];
     if (is333 && optMetric === 'qtm') return []; // 333 QTM 首现未生成(同图表 counts_qtm 占位)
@@ -1040,29 +1063,24 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
 
   // 时间线视图可用性:长度 tab 该项目有数据;难度 tab 三阶族 或 有首现数据的 puzzle。
   // 精确穷举没有「首次出现在哪场比赛」——它不来自任何打乱池,时间线不适用。
-  const canTimeline = (isExact || isFirstLayerSolved) ? false : tab === 'length'
-    ? !!faLen?.events[event]
+  const canTimeline = timelineAllowed && (tab === 'length'
+    ? (faLen ? !!faLen.events[event] : wantsTimeline)
     : isPuzzleEvent
-      ? !!faPuzzle?.puzzles[PUZZLE_EVENT_MAP[event]]
-      : DIFFICULTY_EVENTS.has(event);
-  const timelineActive = viewMode === 'timeline' && canTimeline && !avgOn;
+      ? (faPuzzle ? !!faPuzzle.puzzles[PUZZLE_EVENT_MAP[event]] : wantsTimeline)
+      : DIFFICULTY_EVENTS.has(event));
+  const timelineActive = wantsTimeline && canTimeline;
   const timelineEntries = tab === 'length'
     ? lengthTimeline
     : isPuzzleEvent ? puzzleTimeline : difficultyTimeline;
-  // 时间线加载/待生成提示:相关 FA 根还是 null = 加载中;否则该组合数据待生成。
-  const timelineLoading = tab === 'length'
-    ? faLen === null
-    : isPuzzleEvent
-      ? faPuzzle === null
-      : (isPerEvent ? !(scrambleSet in faShards) || faShards[scrambleSet] === null : faDiff === null);
   // 333 整解 QTM:首现数据未生成(同图表 counts_qtm 占位),时间线给「QTM 即将加入」而非「生成中」。
   const timeline333Qtm = tab === 'difficulty' && is333 && optMetric === 'qtm';
 
   // 图表 / 时间线视图开关(难度 + 长度共用);仅当当前选择支持时间线时出现。组平均模式下时间线不适用,隐藏。
   // 2×2「所有本质状态」是理论全空间统计,无「首次出现」时间线概念,隐藏该开关。
-  const viewToggle = canTimeline && !avgOn && !isTheoreticalPuzzleView ? (
+  const viewToggle = canTimeline ? (
     <div className="scramble-stats-view-toggle">
       <select
+        ref={viewSelect}
         value={String(viewMode === 'timeline')}
         onChange={event => { const v = event.currentTarget.value === 'true'; setViewMode(v ? 'timeline' : 'chart'); }}
         aria-label={tr({ zh: '图表或首次出现时间线', en: 'Chart or first-appearance timeline' })}
@@ -1117,9 +1135,13 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
         <div className="scramble-stats-examples-hint">
           {timeline333Qtm
             ? tr({ zh: 'QTM 首次出现即将加入', en: 'QTM first-appearance coming soon' })
-            : timelineLoading
-              ? <LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator>
-              : tr({ zh: '该组合的首次出现数据生成中,稍后再来', en: 'First-appearance data for this selection is being generated, check back soon' })}
+            : timelineData === null
+              ? <button type="button" className="btn-secondary" onClick={retryTimeline}>
+                  {tr({ zh: '重新加载时间线', en: 'Retry loading timeline' })}
+                </button>
+              : timelineData === undefined
+                ? <LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator>
+                : tr({ zh: '该组合的首次出现数据生成中,稍后再来', en: 'First-appearance data for this selection is being generated, check back soon' })}
         </div>
       )}
     </div>
@@ -1165,7 +1187,6 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
 
   // 工具栏三个切换钮(合并/分开、单次/平均、图表/时间线)共用一个说明气泡,而非各自一个「?」;
   // 按当前哪些钮实际渲染,只拼对应那几段说明。
-  const canShowTimelineToggle = canTimeline && !avgOn && !isTheoreticalPuzzleView;
   const toggleInfoBits: string[] = [];
   if (showMergeToggle) {
     toggleInfoBits.push(tab === 'difficulty'
@@ -1178,7 +1199,7 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
       en: 'Single / Average: group average takes each competition round-group (5 scrambles for 3×3, dozens for MBLD) and averages the stat over the group (no trim), then shows the distribution of those group means',
     }));
   }
-  if (canShowTimelineToggle) {
+  if (canTimeline) {
     toggleInfoBits.push(tr({
       zh: '图表 / 时间线:时间线显示每个步数 / 长度第一次出现在哪场比赛(按比赛日期升序)',
       en: 'Chart / Timeline: which competition each step-count / length first appeared at (earliest by date)',

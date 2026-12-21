@@ -13,7 +13,8 @@ import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { Flag } from '@/components/Flag';
 import { compSourceLine } from '@/lib/comp-schedule';
 import { localizeCompName } from '@/lib/comp-localize';
-import { loadFlagData, flagDataVersion, compFlagIso2 } from '@/lib/country-flags';
+import { compFlagIso2 } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
 import { EVENT_ZH, EVENT_EN } from '@/lib/event-constants';
 import { statsUrl } from '@/lib/stats-base';
 import { formatScrambleForEvent } from '@cuberoot/shared/sq1-notation';
@@ -195,10 +196,7 @@ export default function ScrambleLengthView({ isZh, data, event, merged, metric, 
   const [exView, setExView] = useState<'orig' | 'opt'>('orig');
 
   // Flag index for example comp cards (bump version to re-render once loaded).
-  const [flagVer, setFlagVer] = useState(() => flagDataVersion());
-  useEffect(() => {
-    void loadFlagData().then((v) => { if (v !== flagVer) setFlagVer(v); });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useFlagData('competitions');
 
   const ensureExamples = () => {
     if (examples || examplesLoading) return;
