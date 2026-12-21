@@ -191,7 +191,7 @@ describe('component reuse rule registry', () => {
       join(ROOT, 'app', '[lang]', 'scramble', '_components', 'SolveTabs.tsx'),
       join(ROOT, 'components', 'AlgPuzzlePicker.tsx'),
       join(ROOT, 'app', '[lang]', 'alg', 'time-attack', 'page.tsx'),
-      join(ROOT, 'app', '[lang]', 'site', 'page.tsx'),
+      join(ROOT, 'app', '[lang]', 'site', 'SitesPageClient.tsx'),
     ];
     for (const file of surfaces) {
       const source = readFileSync(file, 'utf8');
@@ -218,7 +218,7 @@ describe('component reuse rule registry', () => {
 
   it('keeps the shared selected-puzzle trigger icon-only by default and frameless', () => {
     const source = readFileSync(join(ROOT, 'components', 'PuzzlePicker', 'PuzzlePicker.tsx'), 'utf8');
-    const siteSource = readFileSync(join(ROOT, 'app', '[lang]', 'site', 'page.tsx'), 'utf8');
+    const siteSource = readFileSync(join(ROOT, 'app', '[lang]', 'site', 'SitesPageClient.tsx'), 'utf8');
     const css = readFileSync(join(ROOT, 'components', 'PuzzlePicker', 'puzzle_picker.css'), 'utf8');
     const triggerRule = css.match(/\.pp-trigger\s*\{([\s\S]*?)\}/)?.[1] ?? '';
     const activeRule = css.match(/\.pp-trigger--active\s*\{([\s\S]*?)\}/)?.[1] ?? '';
@@ -228,8 +228,8 @@ describe('component reuse rule registry', () => {
     expect(source).toContain('{showSelectedIcons ? (');
     expect(source).toContain('{selectedItems.map(item => (');
     expect(source).toContain(') : <span className="pp-trigger-label">{triggerLabel}</span>}');
-    // Events use the shared icon trigger; algorithm sets, methods and countries use text.
-    expect(siteSource.match(/showTriggerIcon=\{false\}/g)).toHaveLength(3);
+    // Events use the shared icon trigger; algorithm sets, methods, countries and tags use text.
+    expect(siteSource.match(/showTriggerIcon=\{false\}/g)).toHaveLength(4);
     const eventPicker = siteSource.match(/<PuzzlePicker\s[^>]*groups=\{eventPickerGroups\}[^>]*\/>/)?.[0];
     expect(eventPicker).toBeDefined();
     expect(eventPicker).not.toContain('showTriggerIcon={false}');

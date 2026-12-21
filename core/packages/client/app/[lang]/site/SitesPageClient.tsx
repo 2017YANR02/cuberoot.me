@@ -1,5 +1,7 @@
 'use client';
 
+import { persistItem } from '@/lib/safe-storage';
+
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle from '@/components/MoreToggle';
@@ -334,7 +336,7 @@ function readStoredJson<T>(key: string): T | null {
 function writeStoredJson(key: string, value: unknown): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    persistItem(key, JSON.stringify(value));
   } catch {
     // Ignore storage quota or private-mode restrictions.
   }
@@ -373,7 +375,7 @@ function writeSiteIconCache(url: string, source: SiteIconCacheValue): void {
   SITE_ICON_CACHE.set(key, source);
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(
+    persistItem(
       `${SITE_ICON_CACHE_STORAGE_PREFIX}${encodeURIComponent(key)}`,
       source ?? 'fallback',
     );
