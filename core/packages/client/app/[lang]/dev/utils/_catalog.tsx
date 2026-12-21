@@ -29,6 +29,7 @@ export const UCATS: { id: UtilCat; zh: string; en: string }[] = [
 ];
 
 export const CATALOG: UtilEntry[] = [
+  { name: 'useFlagData', sig: "useFlagData(scope: 'names' | 'competitions' | 'all' | false): number", imp: "import { useFlagData } from '@/hooks/useFlagData';", category: 'hook', zh: '按需加载比赛名称、举办地和选手国旗数据，返回数据版本号。', en: 'Load competition names, host countries and competitor flags by scope and return the data version.' },
   { name: 'usePlatformPaymentMethods', sig: 'usePlatformPaymentMethods(channels?: PlatformPaymentChannels, competition = false, enabled = true)', imp: "import { usePlatformPaymentMethods } from '@/components/platform/PlatformPaymentMethods';", category: 'hook', zh: '结合支付渠道和设备环境选择可用的付款方式。', en: 'Select available payment methods for the current device and merchant channels.' },
   { name: 'commerceDateTime', sig: 'commerceDateTime(value: unknown): string', imp: "import { commerceDateTime } from '@/lib/platform-commerce-format';", category: 'format', zh: '按本地日期和时间显示订单时间。', en: 'Format order timestamps in local time.' },
   { name: 'useCalendarSwipe', sig: 'useCalendarSwipe(container, previous, next)', imp: "import { useCalendarSwipe } from '@/hooks/useCalendarSwipe';", category: 'hook', zh: '个人日历与工作日历共用触屏翻页、拖动互斥和点击保护。', en: 'Shared calendar swipe paging, drag coordination and tap suppression.' },
