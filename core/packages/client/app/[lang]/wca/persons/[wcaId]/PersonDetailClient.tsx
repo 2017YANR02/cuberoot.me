@@ -18,7 +18,8 @@ import {
   type WcaPersonProfile, type WcaResultRow, type WcaCompetition, type WcaFormerIdentity,
 } from '@/lib/wca-person-api';
 import { loadFlagData } from '@/lib/country-flags';
-import { listRecons } from '@/lib/recon-api';
+import { publicRecon, reconRoles } from '@/lib/recon-rankings';
+import { listPersonRecons } from '@/lib/recon-api';
 import { formatReconSingle } from '@/lib/recon-utils';
 import AppLink from '@/components/AppLink';
 import { buildReconAttemptMap, type ReconAttemptInfo } from '@/lib/recon-attempt-lookup';
@@ -78,8 +79,9 @@ export default function PersonDetailClient() {
   // 直播·非官方成绩(官方尚未收录的近期比赛)— 单独持有,只下发给成绩 tab
   const [liveResults, setLiveResults] = useState<WcaResultRow[] | null>(null);
   const [liveComps, setLiveComps] = useState<WcaCompetition[] | null>(null);
+  const [credits, setCredits] = useState<{ id: string; solver: number; reconer: number }>();
   const [reconLookup, setReconLookup] = useState<Map<string, ReconAttemptInfo> | null>(null);
-  const [nonWcaTimings, setNonWcaTimings] = useState<Awaited<ReturnType<typeof listRecons>> | null>(null);
+  const [nonWcaTimings, setNonWcaTimings] = useState<Awaited<ReturnType<typeof listPersonRecons>> | null>(null);
   const [reconError, setReconError] = useState(false);
   const [former, setFormer] = useState<WcaFormerIdentity[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -126,9 +128,19 @@ export default function PersonDetailClient() {
     fetchWcaPersonLiveResults(wcaId)
       .then((j) => { if (!cancelled) { setLiveResults(j.results); setLiveComps(j.comps); } })
       .catch(() => { /* 直播补充缺失不影响官方成绩 */ });
-    listRecons(wcaId)
-      .then((all) => {
+    listPersonRecons(wcaId)
+      .then((rows) => {
         if (cancelled) return;
+        const counts = { id: wcaId, solver: 0, reconer: 0 };
+        for (const row of rows) {
+          if (!publicRecon(row)) continue;
+          const roles = reconRoles(row, wcaId);
+          if (roles.reconer) counts.reconer++;
+          if (roles.solver) counts.solver++;
+        }
+        setCredits(counts);
+        // 逐把成绩只匹配本人，不能混入为其他人复盘的成绩。
+        const all = rows.filter(row => row.personId === wcaId);
         setReconLookup(buildReconAttemptMap(all));
         setNonWcaTimings(all.filter(r => r.official === 'non_wca'
           && (r.pickupTime != null || r.putdownTime != null)));
@@ -185,6 +197,7 @@ export default function PersonDetailClient() {
 
   const achievements = (
     <PersonAchievements
+      credits={credits?.id === profile.person.wca_id ? credits : undefined}
       wcaId={profile.person.wca_id}
       isZh={isZh}
       records={profile.personal_records}

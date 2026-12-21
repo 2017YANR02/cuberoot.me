@@ -14,12 +14,7 @@ export { WCA_ID_REGEX, type WcaPersonLite };
 
 const WCA_API_BASE = 'https://www.worldcubeassociation.org/api/v0';
 
-interface UserUpcomingApi {
-  upcoming_competitions?: { id: string }[];
-}
-
-const upcomingCache = new Map<string, Promise<string[]>>();
-const upcomingCachedAt = new Map<string, number>();
+export { fetchUserUpcoming } from '@cuberoot/shared/wca-person';
 
 export function searchPersons(q: string, limit = 8): Promise<WcaPersonLite[]> {
   return searchWcaPersons(q, limit);
@@ -69,23 +64,4 @@ export function fetchPersonCard(wcaId: string): Promise<WcaPersonCard | null> {
     .catch(() => null);
   cardCache.set(id, p);
   return p;
-}
-
-export function fetchUserUpcoming(wcaId: string, options: { strict?: boolean } = {}): Promise<string[]> {
-  const id = wcaId.trim().toUpperCase();
-  if (!WCA_ID_REGEX.test(id)) return Promise.resolve([]);
-  const hit = Date.now() - (upcomingCachedAt.get(id) ?? 0) < 5 * 60_000 ? upcomingCache.get(id) : undefined;
-  if (hit) return options.strict ? hit : hit.catch(() => []);
-  const url = `${WCA_API_BASE}/users/${encodeURIComponent(id)}?upcoming_competitions=true`;
-  const p = fetch(url)
-    .then(r => { if (!r.ok) throw new Error('WCA upcoming unavailable'); return r.json(); })
-    .then((j: unknown) => {
-      const arr = (j as UserUpcomingApi)?.upcoming_competitions;
-      if (!Array.isArray(arr)) throw new Error('WCA upcoming unavailable');
-      return arr.map(c => c.id).filter(Boolean);
-    })
-    .catch((error: unknown) => { upcomingCache.delete(id); upcomingCachedAt.delete(id); throw error; });
-  upcomingCache.set(id, p);
-  upcomingCachedAt.set(id, Date.now());
-  return options.strict ? p : p.catch(() => []);
 }

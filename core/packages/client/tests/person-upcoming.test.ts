@@ -1,16 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { fetchUserUpcoming } = vi.hoisted(() => ({
-  fetchUserUpcoming: vi.fn<() => Promise<string[]>>(),
-}));
-
 vi.mock('@/lib/stats-base', () => ({
   statsUrl: (path: string) => path,
-}));
-
-vi.mock('@/lib/wca-api', () => ({
-  fetchUserUpcoming,
-  WCA_ID_REGEX: /^\d{4}[A-Z]{4}\d{2}$/,
 }));
 
 describe('person upcoming competitions', () => {
@@ -52,9 +43,9 @@ describe('person upcoming competitions', () => {
 
   beforeEach(() => {
     vi.resetModules();
-    fetchUserUpcoming.mockResolvedValue([]);
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
       const url = String(input);
+      if (url.includes('upcoming_competitions=true')) return Response.json({ upcoming_competitions: [] });
       const body = url.endsWith('/stats/cn_upcoming_registrations.json')
         ? { ChinaOpen2099: ['2023ROOT01'] }
         : { competitions: [] };
@@ -82,6 +73,7 @@ describe('person upcoming competitions', () => {
     let competitionId = 'OldOpen2099';
     vi.mocked(fetch).mockImplementation(async (input: string | URL | Request) => {
       const url = String(input);
+      if (url.includes('upcoming_competitions=true')) return Response.json({ upcoming_competitions: [] });
       const body = url.endsWith('/stats/cn_upcoming_registrations.json')
         ? { [competitionId]: ['2023ROOT01'] }
         : { competitions: [] };
@@ -99,7 +91,9 @@ describe('person upcoming competitions', () => {
   });
 
   it('reports unavailable sources while retaining registrations found in other sources', async () => {
-    fetchUserUpcoming.mockRejectedValueOnce(new Error('offline'));
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, options) => String(input).includes('upcoming_competitions=true')
+      ? Promise.reject(new Error('offline')) : original(input, options));
     const { fetchPersonUpcomingCompetitions } = await import('@/lib/person-upcoming');
     await expect(fetchPersonUpcomingCompetitions('2023ROOT01')).resolves.toEqual({ ids: ['ChinaOpen2099'], incomplete: true });
   });
