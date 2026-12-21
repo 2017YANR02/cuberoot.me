@@ -122,14 +122,14 @@
 .download-card-pair img { display: block; width: 110%; height: auto; max-width: none; }
 .download-card-options h3 { font-weight: 600; font-size: 1.05rem; margin: 0 0 14px; }
 .download-card-picker { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-.download-card-picker button { border: 0; background: none; padding: 0; border-radius: 6px; cursor: pointer; }
-.download-card-picker button[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 2px; }
-.download-card-picker button:focus-visible { outline: 3px solid var(--foreground); outline-offset: 2px; }
+.download-card-picker .download-card-choice { border: 0; background: none; padding: 0; border-radius: 6px; cursor: pointer; }
+.download-card-picker .download-card-choice[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.download-card-picker .download-card-choice:focus-visible { outline: 3px solid var(--foreground); outline-offset: 2px; }
 .download-card-picker img { display: block; border-radius: inherit; width: 100%; height: auto; }
 .download-card-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 20px 0 8px; }
-.download-card-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: .875rem; min-height: 44px; padding-inline: 14px; }
-.download-card-actions button:disabled { cursor: progress; opacity: .65; }
+.download-card-actions .download-card-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: .875rem; min-height: 44px; padding-inline: 14px; }
+.download-card-actions .download-card-action:disabled { cursor: progress; opacity: .65; }
 @media (max-width: 800px) {
   .download-card-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 480px; }
-  .download-card-actions button { flex: 1 0 auto; }
+  .download-card-actions .download-card-action { flex: 1 0 auto; }
 }

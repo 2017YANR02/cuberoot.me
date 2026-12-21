@@ -79,14 +79,14 @@ export default function DownloadCards() {
       <div className="download-card-options">
         <h3 aria-live="polite">{tr(selected)}</h3>
         <div className="download-card-picker" role="group" aria-label={tr({ zh: '选择卡背', en: 'Choose a card back' })}>
-          {designs.map(design => <button key={design.id} type="button" aria-pressed={selected === design}
+          {designs.map(design => <button className="download-card-choice" key={design.id} type="button" aria-pressed={selected === design}
             aria-label={tr(design)} onClick={() => { select(design); setFailed(false); }}>
             <img loading="lazy" src={base + design.id + '.webp'} alt="" width={160} height={240} />
           </button>)}
         </div>
         <div className="download-card-actions">
           {(['front', 'back', 'pdf'] as const).map(format => <button type="button" key={format} disabled={!!busy}
-            className={format === 'pdf' ? 'btn-primary' : 'btn-secondary'} onClick={() => void save(format)}>
+            className={`download-card-action ${format === 'pdf' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => void save(format)}>
             {format === 'pdf' && <Download size={16} aria-hidden />}
             {busy === format ? tr({ zh: '正在生成…', en: 'Preparing…' }) : tr({
               front: { zh: '保存正面', en: 'Save front' },
