@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { promises as fs } from 'node:fs';
 import { GET } from '@/app/tools/[...slug]/route';
 import { COMPETITION_SERVICE_HEADER, verifyCompetitionProof } from '@cuberoot/shared/competition-access';
 vi.mock('node:fs', () => ({ promises: { readFile: vi.fn().mockRejectedValue(new Error('not bundled')) } }));
@@ -12,6 +13,7 @@ function get(slug: string[], suffix = '') { return GET(new Request('https://cube
 it('sends an exact short-lived service proof for protected upstream HTML', async () => {
   const fetcher = setup(new Response('<html>tool</html>', { headers: { 'content-type': 'text/html' } }));
   expect((await get(['cstimer', 'index.html'])).status).toBe(200);
+  expect(fs.readFile).not.toHaveBeenCalled();
   const args = fetcher.mock.calls[0];
   const proof = args[1].headers[COMPETITION_SERVICE_HEADER];
   expect(await verifyCompetitionProof(secret, proof, 'service', '/tools/cstimer/index.html')).toBe(true);

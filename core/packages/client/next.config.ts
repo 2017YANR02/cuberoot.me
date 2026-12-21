@@ -56,6 +56,14 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_BOOT_RELEASE: (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '').slice(0, 12),
   },
   outputFileTracingIncludes: { "/api/admin/team-activity": ["./.generated/team-activity.json"] },
+  // Vercel serves these trees from static.cuberoot.me. Dynamic fs reads in
+  // the local handlers would otherwise package the entire repository trees.
+  ...(isProd && isVercel && {
+    outputFileTracingExcludes: {
+      "/stats/*": ["../../../stats/**/*"],
+      "/tools/*": ["../../../tools/**/*"],
+    },
+  }),
   // Distinguish the self-hosted build before Vercel's reserved static 404 handler.
   // Relative URLs keep module workers and fonts on the page's own origin.
   ...(isProd && !isVercel ? { assetPrefix: '/_origin' } : {}),

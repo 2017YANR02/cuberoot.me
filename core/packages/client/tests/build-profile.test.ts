@@ -1,8 +1,29 @@
 import { readFileSync } from 'node:fs';
+import { matchesGlob, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { buildStages, profileBuild } from '../scripts/profile-build.mts';
 
 describe('build profiling', () => {
+  it('keeps published static trees out of the Vercel catch-all functions', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('VERCEL', '1');
+    try {
+      const { default: config } = await import('../next.config');
+      const client = fileURLToPath(new URL('../', import.meta.url));
+      for (const tree of ['stats', 'tools']) {
+        const route = `/${tree}/[...slug]`;
+        const snapshot = resolve(client, '../../..', tree, 'nested', 'asset.json');
+        const rules = Object.entries(config.outputFileTracingExcludes ?? {});
+        expect(rules.some(([key, excludes]) => matchesGlob(route, key)
+          && excludes.some(glob => matchesGlob(snapshot, resolve(client, glob))))).toBe(true);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
   it('expands the real dependency plan without changing the remaining build order', () => {
     const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     const commands = buildStages(scripts).map(parts => parts.join(' '));

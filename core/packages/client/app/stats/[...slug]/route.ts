@@ -68,7 +68,7 @@ export async function GET(
 
   // Also cover direct /stats links. Existing local files must not silently
   // override the published source selected by the developer.
-  if (publishedDev) return publishedResponse();
+  if (publishedDev || process.env.VERCEL === '1') return publishedResponse();
 
   try {
     if (isExactCorpus) {

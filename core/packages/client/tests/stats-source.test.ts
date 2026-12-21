@@ -79,12 +79,12 @@ it('preserves attachment downloads in published development mode', async () => {
   expect(readFile).not.toHaveBeenCalled();
 });
 
-it('retains Vercel fallback even if a local-only setting leaked into production', async () => {
+it('uses the published source on Vercel even if a local-only setting leaked into production', async () => {
   vi.stubEnv('NODE_ENV', 'production');
   vi.stubEnv('NEXT_PUBLIC_STATS_SOURCE', 'local');
   vi.stubEnv('VERCEL', '1');
-  readFile.mockRejectedValue(new Error('not bundled'));
   const result = await request('index.json');
+  expect(readFile).not.toHaveBeenCalled();
   expect(result.status).toBe(307);
   expect(result.headers.get('location')).toBe('https://static.cuberoot.me/stats/index.json?v=42');
 });

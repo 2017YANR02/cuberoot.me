@@ -40,7 +40,8 @@ export async function GET(
     return new Response('forbidden', { status: 403 });
   }
   const filePath = path.join(TOOLS_DIR, rel);
-  const candidates = path.extname(rel) ? [filePath] : [filePath, path.join(filePath, 'index.html')];
+  const candidates = process.env.VERCEL === '1' ? []
+    : path.extname(rel) ? [filePath] : [filePath, path.join(filePath, 'index.html')];
   for (const candidate of candidates) {
     try {
       const data = await fs.readFile(candidate);
