@@ -64,3 +64,19 @@
   line-height: 1.35;
   white-space: nowrap;
 }
+
+.settings-dialog:has(> .recon-movie-panel) { width: min(100%, 960px); }
+.recon-movie-panel .video-recon-columns { width: 100%; grid-template-columns: minmax(0, 1fr) minmax(268px, 34%); }
+.recon-movie-controls { display: grid; gap: .85rem; min-width: 0; }
+.recon-movie-controls > .recon-movie-setting { display: grid; grid-template-columns: 1fr 35%; align-items: center; gap: .75rem; }
+.recon-movie-controls .bool-toggle { width: 100%; justify-content: space-between; }
+.recon-movie-controls input[type=range] { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent); }
+.recon-movie-controls input[type=text] {
+  min-width: 0; padding: .5rem .75rem; font: inherit; color: var(--foreground);
+  background: var(--background); border: 1px solid var(--input); border-radius: .75rem;
+}
+.recon-movie-controls small { color: var(--muted-foreground); }
+@media (max-width: 720px) {
+  .recon-movie-panel .video-recon-columns { grid-template-columns: minmax(0, 1fr); }
+  .recon-movie-panel .video-recon-stage { --video-recon-preview-height: 40dvh; }
+}

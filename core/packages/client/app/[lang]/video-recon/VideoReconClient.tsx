@@ -432,6 +432,10 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     ? { scramble: view.reconstructedScramble, steps: searchSteps, measured,
       fps: view.sourceFps, clockFps: view.clockFps, start: view.solveStart, end: view.solveEnd, position: view.presentedTimestamp,
       onSeek: (timestamp: number) => void workspace.requestReview(timestamp), onAnalysisResolved,
+      creation: !submitReview && !timerSource && !finishedTake && view.sourceFile && view.cubeSolved ? {
+        file: view.sourceFile, thumbnails: view.thumbnails, crop: view.sourceCrop,
+        pause: () => { if (view.running) void workspace.togglePlayback(); },
+      } : undefined,
       draftTarget: submitReview && { scramble: submitReview.scramble, openEditor: submitReview.openEditor, onPreview: setPreviewDraft, onReady: onDraftReady,
         onApply: captions ? undefined : submitReview.onApply },
       inferredScramble: !!view.searchResult?.inferred_scramble }

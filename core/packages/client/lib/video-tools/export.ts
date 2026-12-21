@@ -1,3 +1,4 @@
+import { paintMovieLabels, type MovieLabels } from './movie-labels';
 import { paintCaption, type PreparedCaptions, type CaptionStyle } from './recon-captions';
 import type { SolveRange } from '../video-recon/engine/solve-range';
 import type { PixelCrop } from '../video-recon/engine/source-crop';
@@ -54,7 +55,7 @@ export async function exportVideoClip(file: File, range: { start: number; end: n
 }
 
 export async function renderReconVideo(file: File, cues: PreparedCaptions, style: CaptionStyle, onProgress: (n: number) => void, signal: AbortSignal, cube?: CaptionCube, crop?: PixelCrop, range?: SolveRange,
-  paintWireframe?: (ctx: CanvasRenderingContext2D, seconds: number, crop?: PixelCrop) => void) {
+  paintWireframe?: (ctx: CanvasRenderingContext2D, seconds: number, crop?: PixelCrop) => void, labels?: MovieLabels) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) throw Error('Canvas unavailable');
@@ -72,6 +73,7 @@ export async function renderReconVideo(file: File, cues: PreparedCaptions, style
       paintWireframe?.(ctx, sourceTime, crop);
       cube?.draw(ctx, sourceTime, canvas.width, canvas.height, style.cubePosition, style.cubeScale);
       paintCaption(ctx, cues, sourceTime, canvas.width, canvas.height, style);
+      if (labels) paintMovieLabels(ctx, labels, sourceTime, canvas.width, canvas.height);
       return canvas;
     },
   }, signal);

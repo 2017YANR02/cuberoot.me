@@ -13,6 +13,29 @@ export interface CaptionCube {
   dispose(): void;
 }
 
+// A single detected frame marks completion, not a zero-duration twist.
+// Borrow only idle time before that frame. Moves sharing a completion
+// (e.g. a rewritten gesture) need consecutive windows in notation order.
+function animationWindows(turns: PreparedCaptions[number]['turns']) {
+  const windows: { start: number; end: number }[] = [];
+  const finish = (i: number) => turns[i].commit ? turns[i].from : turns[i].to;
+  let previous = 0;
+  for (let i = 0; i < turns.length;) {
+    const end = finish(i);
+    let next = i + 1;
+    while (next < turns.length && finish(next) <= end) next++;
+    const count = next - i;
+    const start = Math.max(previous, Math.min(turns[i].from, end - .09 * count));
+    const step = (end - start) / count;
+    for (let j = 0; j < count; j++) {
+      windows.push({ start: start + j * step, end: j + 1 === count ? end : start + (j + 1) * step });
+    }
+    previous = end;
+    i = next;
+  }
+  return windows;
+}
+
 export async function createCaptionCube(scramble: string, solution: string, captions: PreparedCaptions,
   engine: VideoCubeEngine, signal: AbortSignal): Promise<CaptionCube> {
   const inspection = solution.split('\n').filter(s => /\/\/\s*(?:insp(?:ection)?|观察)\s*$/i.test(s)).join('\n');
@@ -22,10 +45,10 @@ export async function createCaptionCube(scramble: string, solution: string, capt
   const host = document.createElement('div');
   const model = engine === 'cubing' ? await mountCubingCaptionCube(host, signal)
     : mountReplayCube(host, { interactive: false });
-  const settledAt = turns.map(turn => turn.commit ? turn.from : turn.to);
+  const windows = animationWindows(turns);
   // Source video seconds, shared by the paused preview, live playback and trimmed exports.
   const visibleFrom = Math.max(0, Math.min(...turns.map(turn => turn.from)) - 1);
-  const visibleUntil = Math.max(...settledAt) + 1;
+  const visibleUntil = windows[windows.length - 1].end + 1;
   const visibleAt = (time: number) => time >= visibleFrom && time < visibleUntil;
   let applied = -1;
   let previousTime = -Infinity;
@@ -33,14 +56,15 @@ export async function createCaptionCube(scramble: string, solution: string, capt
     if (!visibleAt(time)) return;
     let count = time < previousTime ? 0 : Math.max(0, applied);
     previousTime = time;
-    while (count < turns.length && time >= settledAt[count]) count++;
+    while (count < turns.length && time >= windows[count].end) count++;
     if (applied < 0 || count < applied) {
       model.setup([...setup, ...turns.slice(0, count).map(turn => turn.text)]);
     } else for (let i = applied; i < count; i++) model.commit(turns[i].text);
     applied = count;
     const turn = turns[count];
-    if (turn && !turn.commit) {
-      const progress = time <= turn.from || turn.to <= turn.from ? 0 : Math.min(1, (time - turn.from) / (turn.to - turn.from));
+    if (turn) {
+      const { start, end } = windows[count];
+      const progress = time <= start ? 0 : (time - start) / (end - start);
       model.animate(turn.text, progress);
     }
     return model.capture(edge);

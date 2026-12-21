@@ -1914,17 +1914,6 @@ export default function FrameCountPage({ active, onReconstruct }: {
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      {videoFile && (saveTarget?.file !== videoFile || saveStatus === 'error') && (
-        <div role="status">
-          {saveTarget?.file === videoFile
-            ? tr({ zh: '标记保存失败。请重新选择视频所在文件夹以重试。', en: 'Saving failed. Choose the video folder again to retry.' })
-            : tr({ zh: '尚未保存标记：首次需授权视频所在文件夹，之后自动生成和更新 .splits.txt。', en: 'Marks not saved: allow access to the video folder once to create and update .splits.txt automatically.' })}
-          <button type="button" className="fc-tab-btn" onClick={() => { void chooseVideoDirectory(videoFile); }}>
-            {tr({ zh: '选择视频所在文件夹', en: 'Choose video folder' })}
-          </button>
-        </div>
-      )}
-
       {/* ── 主体：视频 + 右侧面板 ── */}
       <div className="fc-main">
         {/* 左侧：视频区域 */}
@@ -2126,6 +2115,17 @@ export default function FrameCountPage({ active, onReconstruct }: {
                 {solveTime && <span className="fc-input-suffix">s</span>}
               </div>
             </div>
+
+            {videoFile && (saveTarget?.file !== videoFile || saveStatus === 'error') && (
+              <div className="fc-save-status" role="status">
+                {saveTarget?.file === videoFile
+                  ? tr({ zh: '标记保存失败。请重新选择视频所在文件夹以重试。', en: 'Saving failed. Choose the video folder again to retry.' })
+                  : tr({ zh: '尚未保存标记：首次需授权视频所在文件夹，之后自动生成和更新 .splits.txt。', en: 'Marks not saved: allow access to the video folder once to create and update .splits.txt automatically.' })}
+                <button type="button" className="fc-tab-btn" onClick={() => { void chooseVideoDirectory(videoFile); }}>
+                  {tr({ zh: '选择视频所在文件夹', en: 'Choose video folder' })}
+                </button>
+              </div>
+            )}
 
             {/* Marks 列表 */}
             <div data-site-surface="panel" className="fc-panel fc-marks-panel">

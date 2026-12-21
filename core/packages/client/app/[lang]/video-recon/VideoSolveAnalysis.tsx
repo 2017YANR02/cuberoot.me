@@ -1,9 +1,12 @@
+import { movieTrack } from '@/lib/video-tools/movie-layout';
+import SettingsDialog from '@/components/SettingsDialog';
+import type { SourceCrop } from '@/lib/video-recon/engine/source-crop';
 import { VideoShareButton } from '@cuberoot/timer-ui/video/share';
 import { packCubeReplay } from '@/lib/video-recon/pack-replay';
 import { directApiUrl } from '@/lib/api-base';
 import { getSessionToken } from '@/lib/auth-store';
 import { sessionFetch } from '@/lib/session-fetch';
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlgorithmInputRow, type SimAlgHighlightSpan } from '@/components/AlgorithmInputRow';
 import { ReviewCrossControl, ReviewOpeningControl, ReviewEditorLink } from '@cuberoot/timer-ui/video/notation-controls';
 import { editTimeline } from '@cuberoot/timer-ui/video/solve-notation';
@@ -33,6 +36,8 @@ import { measuredGestureTimes } from '@/lib/video-recon/gesture-times';
 import { findTokenPositions } from '@/lib/recon-alg-utils';
 import { editedCaptionCues, type CaptionCue } from '@/lib/video-tools/recon-captions';
 
+const CaptionEditor = lazy(() => import('./ReconCaptionDialog'));
+
 export interface VerifiedVideoDraft {
   cues?: CaptionCue[];
   solution: string;
@@ -50,6 +55,7 @@ export interface VideoSolveAnalysisProps {
   position: number;
   onSeek: (timestamp: number) => void;
   onOpeningView?: (view: Quaternion) => void;
+  creation?: { file: File; thumbnails?: string[]; crop?: SourceCrop; pause(): void };
   shareMovie?: { wireframes?(): import('@cuberoot/shared/timer/video-share').SharedWireframe[] | undefined; file: File; origin: number; frames: readonly import('@/lib/video-recon/engine/projected-cube').ProjectedCubeFrame[] };
   onAnalysisResolved?: (verified: boolean, inferredScramble?: string) => void;
   inferredScramble?: boolean;
@@ -68,7 +74,7 @@ type Analysis = Awaited<ReturnType<typeof analyzeVideoSolve>>;
 type MoveTimeline = ReturnType<typeof videoNotationTimeline>;
 
 export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, start, end, position, onSeek, onOpeningView, onAnalysisResolved, draftTarget, inferredScramble,
-  sourceAlgorithm, fallbackNotation, solutionOnly, shareMovie,
+  sourceAlgorithm, fallbackNotation, solutionOnly, shareMovie, creation,
 }: VideoSolveAnalysisProps & { solutionOnly?: boolean; sourceAlgorithm?: string; fallbackNotation?: ReactNode }) {
   const t = useT();
   const language = useLang();
@@ -84,7 +90,9 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
   const [selectedView, setSelectedView] = useState<{ observation: VideoSolveObservation; view: NotationView }>();
   const [crossChoice, setCrossChoice] = useState<{ analysis: NonNullable<Analysis>; mode: CrossMode }>();
   const notationView = selectedView?.observation === observation ? selectedView.view : 'recon';
-  const draftScramble = draftTarget?.scramble;
+  const canCreate = !!creation;
+  const [creating, setCreating] = useState<{ draft: VerifiedVideoDraft; track: ReturnType<typeof movieTrack> }>();
+  const draftScramble = draftTarget?.scramble ?? (canCreate ? (inferredScramble ? '' : scramble) : undefined);
   const current = analysis?.observation === observation && analysis.grip === selection && analysis.language === language
     && analysis.draftScramble === draftScramble && analysis.inferred === inferredScramble
     ? analysis : undefined;
@@ -321,7 +329,21 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
         formattedText={clipboard} sourceText={sourceText} copyKey={view === 'source' ? sourceText : clipboard}
         imageRef={imageRef} imageName="video-recon" onEdit={editing ? undefined : () => setEdit({ result, text: solution, timeline })}>
         {shareButton}
+        {creation && !editing && verifiedDraft?.cues?.length ? <button type="button" className="btn-primary"
+          onClick={() => { creation.pause();
+            setCreating({ draft: verifiedDraft, track: movieTrack(shareMovie?.wireframes?.()) }); }}>{t('制作视频', 'Make video')}</button> : null}
       </ReconNotationToolbar>
+      {creation && !editing && !verifiedDraft?.cues?.length && <p className="video-recon-muted">
+        {t('解法或分段时间不完整，暂时无法制作视频。', 'Video creation needs a verified solution and stage timings.')}
+      </p>}
+      {creation && creating && creating.draft === verifiedDraft && <SettingsDialog heading label={t('制作视频', 'Make video')}
+        panelClassName="recon-movie-panel" onClose={() => setCreating(undefined)}>
+        <Suspense fallback={<ContentSkeleton variant="text" label={t('正在准备预览', 'Preparing preview')} />}>
+          <CaptionEditor file={creation.file} recognition={creating.draft} solution={solution} scramble={displayScramble} event="3x3"
+            movie={{ start, end, fps, track: creating.track, thumbnails: creation.thumbnails, crop: creation.crop,
+              startMs: Math.round(start * 1000) + observation.solveStartMs, elapsedMs: observation.timeMs }} />
+        </Suspense>
+      </SettingsDialog>}
       {view === 'recon' && editing && <div className="recon-caption-editor">
         <label className="sr-only" htmlFor={editorId + 'sim-alg'}>{t('编辑复盘', 'Edit reconstruction')}</label>
         <div inert={editing.saving}>

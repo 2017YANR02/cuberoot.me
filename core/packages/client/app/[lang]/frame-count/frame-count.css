@@ -9,17 +9,24 @@
 }
 
 /* ── 页面基础 ── */
-.frame-count-page {
+.video-tools-page {
+  --fc-columns: minmax(0, 1fr) 300px;
+  --fc-gap: .75rem;
+  --fc-empty-height: max(300px, calc(100dvh - 180px));
+  box-sizing: border-box;
+  padding: var(--fc-gap);
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
   font-family: var(--font-sans);
   background-color: transparent;
   color: var(--foreground);
+}
+
+.frame-count-page {
   /* NOTE: dvh 跟随 iOS Safari 工具栏伸缩，避免 vh 留黑边 */
   height: 100vh;
   height: 100dvh;
-  box-sizing: border-box;
-  padding: 0.75rem;
-  display: flex;
-  flex-direction: column;
   overflow: hidden;
   touch-action: manipulation; /* 移动端禁用 pinch-zoom */
   /* iOS 屏蔽长按放大镜 / 弹出菜单, 禁止文本选中 */
@@ -48,14 +55,96 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  margin-bottom: 0.75rem;
+  margin-bottom: var(--fc-gap);
   padding: 0 0.25rem;
+  flex-shrink: 0;
 }
 
-.video-tools-page:not(.frame-count-page) > .fc-header {
-  width: min(100%, 1200px);
-  margin: 0 auto;
-  padding: 16px clamp(12px, 3vw, 30px) 0;
+.fc-header .site-segment-label { font-weight: 600; }
+
+/* Keep the offline link's space so the settings and mode switch never reflow. */
+.video-tools-page:not(.frame-count-page) .fc-offline-link { visibility: hidden; }
+
+.fc-review > .video-recon-page {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+/* The orbit keeps a 4:3 aspect ratio. Limit both previews by viewport
+   height so a wide window cannot push the cube below the video. */
+.fc-review[data-mode="detector"] .video-recon-results {
+  --video-stage-height: min(48dvh, 560px);
+  width: min(100%, 1240px);
+  margin-inline: auto;
+  gap: var(--fc-gap);
+}
+.fc-review[data-mode="detector"] .video-recon-results .video-recon-orbit {
+  width: min(100%, 400px);
+  justify-self: center;
+}
+@media (min-width: 769px) {
+  .fc-review[data-mode="detector"] .video-recon-results {
+    --video-stage-height: clamp(180px, min(48dvh, 100dvh - 348px), 560px);
+    grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+    grid-template-areas: "source notation" "cube notation";
+    grid-template-rows: max-content auto;
+    align-content: start;
+  }
+  .fc-review[data-mode="detector"] .video-recon-results .video-recon-orbit {
+    /* Allow for the header, controls, row spacing and a wrapped action bar. */
+    width: min(100%, clamp(200px, (100dvh - var(--video-stage-height) - 196px) * 4 / 3, 400px));
+  }
+}
+
+.fc-review-guide { display: none; }
+.fc-review-guide h2 { margin-top: 0; font-size: inherit; }
+
+/* Share the frame counter's columns while choosing a file. Results
+   and the camera retain their own layouts and never affect other hosts. */
+.fc-review[data-mode="detector"]:has(.video-recon-empty, .fc-review-loading) {
+  display: grid;
+  flex: 1;
+  grid-template-columns: var(--fc-columns);
+  gap: var(--fc-gap);
+}
+.fc-review[data-mode="detector"]:has(.video-recon-empty, .fc-review-loading) > .fc-review-guide {
+  display: block;
+  padding: 8px;
+}
+.fc-review[data-mode="detector"] > .video-recon-page:has(.video-recon-empty) { align-self: start; }
+.fc-review-loading,
+.fc-review[data-mode="detector"] .video-recon-stage:has(.video-recon-empty),
+.fc-video-zone:has(> .fc-drop-hint) {
+  height: var(--fc-empty-height);
+  max-height: none;
+  flex: none;
+  background: var(--card);
+}
+.fc-review-loading { display: grid; place-items: center; }
+.fc-review[data-mode="detector"] .video-recon-empty { min-height: 0; }
+
+.fc-save-status {
+  font-size: .85rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.fc-save-status .fc-tab-btn { display: block; margin-top: .375rem; }
+
+/* Leave room below the preview for the timeline and start button. */
+@media (min-width: 769px) {
+  .fc-review[data-mode="detector"] .video-recon-source-panel:has(> .video-recon-setup) {
+    --video-stage-height: clamp(180px, 100dvh - 370px, 480px);
+    width: min(100%, 800px);
+    margin-inline: auto;
+    gap: 10px;
+
+    > .video-recon-setup {
+      padding-top: 0;
+      gap: 8px;
+    }
+  }
 }
 
 .fc-reconstruct-btn {
@@ -129,8 +218,8 @@
 /* ── 主体布局：视频 + 右侧面板 ── */
 .fc-main {
   display: grid;
-  grid-template-columns: 1fr 300px;
-  gap: 0.75rem;
+  grid-template-columns: var(--fc-columns);
+  gap: var(--fc-gap);
   flex: 1;
   min-height: 0;
 }
@@ -1386,8 +1475,13 @@
   .fc-solve-col {
     overflow-y: visible;
   }
-  .fc-main {
-    grid-template-columns: 1fr;
+  .video-tools-page {
+    --fc-columns: minmax(0, 1fr);
+    --fc-empty-height: clamp(300px, 48dvh, 560px);
+  }
+  .fc-main:has(.fc-drop-hint),
+  .fc-review[data-mode="detector"]:has(.video-recon-empty, .fc-review-loading) {
+    grid-template-rows: var(--fc-empty-rows, var(--fc-empty-height) auto);
   }
   /* solve 面板回到 DOM 自然顺序 — 放在视频下面 */
   .fc-video-overlay {
@@ -1460,14 +1554,17 @@
 
 /* Short landscape phones keep the video and solve workspace side by side. */
 @media (orientation: landscape) and (max-height: 500px) and (min-width: 640px) {
+  .video-tools-page {
+    --fc-gap: 8px;
+    --fc-empty-rows: auto;
+    --fc-columns: minmax(0, 1fr) minmax(220px, 36%);
+    --fc-empty-height: max(180px, calc(100dvh - 64px));
+  }
   .frame-count-page {
     height: 100dvh;
     min-height: 0;
     overflow: hidden;
-    padding: 8px;
   }
-  .fc-header { margin-bottom: 8px; }
-  .fc-main { grid-template-columns: minmax(0, 1fr) minmax(220px, 36%); gap: 8px; }
   .fc-video-col { gap: 6px; }
   .fc-solve-col { overflow-y: auto; overscroll-behavior: contain; }
   .fc-video-zone { min-height: 0; max-height: none; }

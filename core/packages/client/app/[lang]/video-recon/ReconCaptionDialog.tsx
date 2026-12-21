@@ -2,23 +2,26 @@
 
 import { inlineReviewVideoProps } from '@cuberoot/timer-ui/video/movie-player';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { initialMovieLabels, MovieControls, MovieHandles } from './MovieControls';
+import { movieLayout, type MovieTrack } from '@/lib/video-tools/movie-layout';
+import { paintMovieLabels } from '@/lib/video-tools/movie-labels';
 import BoolToggle from '@/components/BoolToggle';
-import { HandSkeletonToggle } from '../../video-recon/HandSkeletonToggle';
+import { HandSkeletonToggle } from './HandSkeletonToggle';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { CompactSelect } from '@/components/CompactSelect';
 import { usePopoverPosition } from '@cuberoot/timer-ui/popover-position';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import '@/components/training-settings.css';
-import '../../video-recon/video-review-captions.css';
+import './video-review-captions.css';
 import { createPortal } from 'react-dom';
-import type { VideoReviewSurface } from '../../video-recon/VideoReconClient';
-import { cropPixels, type PixelCrop } from '@/lib/video-recon/engine/source-crop';
+import type { VideoReviewSurface } from './VideoReconClient';
+import { cropPixels, type PixelCrop, type SourceCrop } from '@/lib/video-recon/engine/source-crop';
 import { VideoSourceFilmstrip } from '@/components/video/VideoSourceFilmstrip';
-import { VideoFrameProgressRing } from '../../video-recon/VideoReconProgress';
-import { VideoStatsStage } from '../../video-recon/VideoStatsStage';
+import { VideoFrameProgressRing } from './VideoReconProgress';
+import { VideoStatsStage } from './VideoStatsStage';
 import type { PlaybackSpeed } from '@/lib/video-recon/engine/playback-timing';
 import type { CaptionCube } from '@/lib/video-tools/caption-cube';
-import type { VerifiedVideoDraft } from '../../video-recon/VideoSolveAnalysis';
+import type { VerifiedVideoDraft } from './VideoSolveAnalysis';
 import { useT } from '@/hooks/useT';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { bindTrackpadZoom } from '@/lib/cube-trackpad';
@@ -41,7 +44,8 @@ function bindOverlayZoom(handle: HTMLButtonElement | null, resize: (step: number
   });
 }
 
-export default function ReconCaptionEditor({ file, review, solution, recognition, scramble, event, onApply, onUse }: {
+export default function ReconCaptionEditor({ file, review, solution, recognition, scramble, event, onApply, onUse, movie }: {
+  movie?: { track: MovieTrack; start: number; end: number; startMs: number; elapsedMs: number; fps: number; thumbnails?: string[]; crop?: SourceCrop };
   review?: VideoReviewSurface;
   file: File; solution: string; recognition?: VerifiedVideoDraft; scramble: string; event?: string; onApply?: () => void; onUse?: (file: File) => void;
 }) {
@@ -70,10 +74,30 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const [framing, setFraming] = useState<{ file: File; crop?: PixelCrop }>();
   const [trimBars, setTrimBars] = useState(true);
   const detectedCrop = framing?.file === file ? framing.crop : undefined;
-  const manualCrop = review?.view.sourceCrop;
-  const crop = useMemo(() => manualCrop && source.width && source.height
+  const [movieSelection, setSelection] = useState<ReconExportSelection>();
+  const solveRange = movieSelection?.range ?? (movie ? { start: movie.start, end: Math.min(duration, movie.end) } : review && review.view.solveEnd > review.view.solveStart
+    ? { start: review.view.solveStart, end: review.view.solveEnd } : { start: 0, end: duration });
+  const clipEnd = movie ? solveRange.end : undefined;
+  const [baseLabels, setLabels] = useState(() => initialMovieLabels(movie ?? { startMs: 0, elapsedMs: 0 }));
+  const makingMovie = !!movie;
+  useEffect(() => {
+    if (!makingMovie) return;
+    const logo = new Image();
+    logo.src = '/icons/CubeRoot-mark-dark.svg?v=r21';
+    let active = true;
+    void logo.decode().then(() => {
+      if (active) setLabels(prev => ({ ...prev, logo }));
+    }, () => {
+      if (active) setLabels(prev => ({ ...prev, logo: null }));
+    });
+    return () => { active = false; };
+  }, [makingMovie]);
+  const [boxes, setBoxes] = useState<ReturnType<typeof paintMovieLabels>>([]);
+  const [subtitles, setSubtitles] = useState(true);
+  const manualCrop = review?.view.sourceCrop ?? movie?.crop;
+  const crop = useMemo(() => movieSelection ? movieSelection.crop : manualCrop && source.width && source.height
     ? cropPixels(manualCrop, source.width, source.height) : trimBars ? detectedCrop : undefined,
-  [manualCrop, source.width, source.height, trimBars, detectedCrop]);
+  [movieSelection, manualCrop, source.width, source.height, trimBars, detectedCrop]);
   useEffect(() => {
     if (!workspace || framing?.file !== file || !source.width || !source.height) return;
     // A manually cropped source has already been cropped by the frame presenter.
@@ -113,49 +137,13 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const text = review ? sourceText : editedText ?? sourceText;
   const [videoPosition, setPosition] = useState(0);
   const position = review ? (review.view.trimming ? review.view.position : review.view.presentedTimestamp) : videoPosition;
-  const [style, setStyle] = useState(initialCaptionStyle);
+  const [baseStyle, setStyle] = useState(movie ? { ...initialCaptionStyle, y: .76, size: 48 } : initialCaptionStyle);
   const [sizeInput, setSizeInput] = useState<string>();
   const captionHandle = useRef<HTMLButtonElement>(null);
   const stylePanel = useRef<HTMLDivElement>(null);
   const stylePanelId = useId();
   const [styleEditorOpen, setStyleEditorOpen] = useState(false);
   const [fontMenuOpen, setFontMenuOpen] = useState(false);
-  const bindCaptionHandle = useCallback((handle: HTMLButtonElement | null) => {
-    captionHandle.current = handle;
-    if (!handle) return;
-    const unbind = bindOverlayZoom(handle, (step, factor) => {
-      setSizeInput(undefined);
-      setStyle(previous => {
-        const size = Math.max(MIN_CAPTION_SIZE, Math.min(MAX_CAPTION_SIZE, rounded(previous.size * factor + step)));
-        return size === previous.size ? previous : { ...previous, size };
-      });
-    });
-    return () => { unbind?.(); captionHandle.current = null; };
-  }, []);
-  const bindCubeHandle = useCallback((handle: HTMLButtonElement | null) => {
-    cubeHandle.current = handle;
-    if (!handle) return;
-    const unbind = bindOverlayZoom(handle, (step, factor) => {
-      const { width, height } = media;
-      setStyle(previous => {
-        const scale = previous.cubeScale ?? 1;
-        const cubeScale = Math.max(.4, Math.min(2.2, rounded(scale * factor + step * .05)));
-        if (cubeScale === scale) return previous;
-        const { left, top, edge } = captionCubeRect(width, height, previous.cubePosition, scale);
-        const newEdge = captionCubeRect(width, height, undefined, cubeScale).edge;
-        if (newEdge === edge) return { ...previous, cubeScale };
-        const shift = (edge - newEdge) / 2;
-        const position = { x: (left + shift) / width, y: (top + shift) / height };
-        const next = captionCubeRect(width, height, position, cubeScale);
-        return { ...previous, cubeScale, cubePosition: { x: next.left / width, y: next.top / height } };
-      });
-    });
-    return () => { unbind?.(); cubeHandle.current = null; };
-  }, [media.width, media.height]);
-  const captionGrip = useRef<{ x: number; y: number; startX: number; startY: number } | null>(null);
-  const captionDragged = useRef(false);
-  const [captionRect, setCaptionRect] = useState<ReturnType<typeof paintCaption>>();
-  const cubeRect = captionCubeRect(media.width, media.height, style.cubePosition, style.cubeScale);
   const [progress, setProgress] = useState<number>();
   const [error, setError] = useState('');
   const [output, setOutput] = useState<File>();
@@ -180,6 +168,49 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const timedTurns = prepared.flatMap(c => c.turns);
   const allTimed = timedTurns.length > 0 && timedTurns.every(m => Number.isFinite(m.from) && Number.isFinite(m.to));
   const enableCube = event === '3x3' && useCube && !!scramble.trim() && allTimed && valid;
+  const [captionMoved, setCaptionMoved] = useState(false);
+  const track = movie?.track;
+  const { style, labels } = useMemo(() => {
+    if (!track || !source.width || !source.height || fontReady !== baseStyle.font) return { style: baseStyle, labels: baseLabels };
+    return movieLayout(track, { width: source.width, height: source.height }, crop, solveRange.start, solveRange.end,
+      baseStyle, baseLabels, subtitles ? prepared : [], enableCube, captionMoved);
+  }, [track, source.width, source.height, crop, solveRange.start, solveRange.end, baseStyle, baseLabels, subtitles, prepared, enableCube, captionMoved, fontReady]);
+  const cubeRect = captionCubeRect(media.width, media.height, style.cubePosition, style.cubeScale);
+  const bindCaptionHandle = useCallback((handle: HTMLButtonElement | null) => {
+    captionHandle.current = handle;
+    if (!handle) return;
+    const unbind = bindOverlayZoom(handle, (step, factor) => {
+      setSizeInput(undefined);
+      setStyle(previous => {
+        const size = Math.max(MIN_CAPTION_SIZE, Math.min(MAX_CAPTION_SIZE, rounded(previous.size * factor + step)));
+        return size === previous.size ? previous : { ...previous, size };
+      });
+    });
+    return () => { unbind?.(); captionHandle.current = null; };
+  }, []);
+  const bindCubeHandle = useCallback((handle: HTMLButtonElement | null) => {
+    cubeHandle.current = handle;
+    if (!handle) return;
+    const unbind = bindOverlayZoom(handle, (step, factor) => {
+      const { width, height } = media;
+      setStyle(previous => {
+        const scale = previous.cubeScale ?? 1;
+        const cubeScale = Math.max(.4, Math.min(2.2, rounded(scale * factor + step * .05)));
+        if (cubeScale === scale) return previous;
+        const { left, top, edge } = captionCubeRect(width, height, previous.cubePosition ?? style.cubePosition, scale);
+        const newEdge = captionCubeRect(width, height, undefined, cubeScale).edge;
+        if (newEdge === edge) return { ...previous, cubeScale };
+        const shift = (edge - newEdge) / 2;
+        const position = { x: (left + shift) / width, y: (top + shift) / height };
+        const next = captionCubeRect(width, height, position, cubeScale);
+        return { ...previous, cubeScale, cubePosition: { x: next.left / width, y: next.top / height } };
+      });
+    });
+    return () => { unbind?.(); cubeHandle.current = null; };
+  }, [media.width, media.height, style.cubePosition]);
+  const captionGrip = useRef<{ x: number; y: number; startX: number; startY: number } | null>(null);
+  const captionDragged = useRef(false);
+  const [captionRect, setCaptionRect] = useState<ReturnType<typeof paintCaption>>();
   useEffect(() => {
     const abort = new AbortController();
     let renderer: CaptionCube | undefined;
@@ -231,7 +262,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   useEffect(() => { if (!canEditCaption) closeStyleEditor(); }, [canEditCaption, closeStyleEditor]);
   useEffect(() => { if (styleEditorVisible) stylePanel.current?.focus({ preventScroll: true }); }, [styleEditorVisible]);
   useEffect(closeStyleEditor, [file, closeStyleEditor]);
-  const ready = typeof handStatus !== 'number' && (!review || !!review.overlay) && framing?.file === file && fontReady === style.font && !loadingFont && (!enableCube || !!cube);
+  const ready = (!movie || !labels.watermark || !!labels.logo) && typeof handStatus !== 'number' && (!review || !!review.overlay) && framing?.file === file && fontReady === style.font && !loadingFont && (!enableCube || !!cube);
   useEffect(() => {
     const url = workspace ? undefined : URL.createObjectURL(file);
     const faces = customFaces.current;
@@ -255,7 +286,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     setOutput(undefined);
     setProgress(undefined);
     return () => { task.current?.abort(); };
-  }, [file, style, prepared, cube, useCube, crop, solidFoundation, paintWireframe, paintHands]);
+  }, [file, style, prepared, cube, useCube, crop, solidFoundation, paintWireframe, paintHands, labels, subtitles, movieSelection]);
   const paint = useCallback((time: number) => {
     const layer = canvas.current, player = video.current;
     const ctx = layer?.getContext('2d');
@@ -270,10 +301,15 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
       cube?.setSolidFoundation?.(solidFoundation);
       cube?.draw(ctx, time, layer.width, layer.height, style.cubePosition, style.cubeScale);
     }
-    const rect = paintCaption(ctx, prepared, time, layer.width, layer.height, style);
+    const rect = subtitles ? paintCaption(ctx, prepared, time, layer.width, layer.height, style) : undefined;
+    if (movie) {
+      const next = paintMovieLabels(ctx, labels, time, layer.width, layer.height);
+      setBoxes(prev => prev.length === next.length && next.every((box, i) => box.key === prev[i].key
+        && box.x === prev[i].x && box.y === prev[i].y && box.width === prev[i].width && box.height === prev[i].height) ? prev : next);
+    }
     setCaptionRect(previous => previous && rect && previous.x === rect.x && previous.y === rect.y
       && previous.width === rect.width && previous.height === rect.height ? previous : rect);
-  }, [media.width, media.height, paintVideo, crop, prepared, cube, style, solidFoundation, workspace]);
+  }, [media.width, media.height, paintVideo, crop, prepared, cube, style, solidFoundation, workspace, movie, labels, subtitles]);
   const paintReviewCube = useCallback((time: number) => {
     const layer = cubeCanvas.current;
     const ctx = layer?.getContext('2d');
@@ -311,7 +347,13 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     const seek = () => paint(presentedTime.current ?? player.currentTime);
     let frame: number;
     function next(_: number, meta: VideoFrameCallbackMetadata) {
-      presentedTime.current = meta.mediaTime; paint(meta.mediaTime); frame = player!.requestVideoFrameCallback(next);
+      if (clipEnd !== undefined && meta.mediaTime >= clipEnd && !player!.paused) {
+        player!.pause();
+        player!.currentTime = clipEnd;
+      }
+      presentedTime.current = meta.mediaTime;
+      paint(meta.mediaTime);
+      frame = player!.requestVideoFrameCallback(next);
     }
     seek();
     if (player.requestVideoFrameCallback) frame = player.requestVideoFrameCallback(next);
@@ -321,7 +363,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
       if (frame !== undefined) player.cancelVideoFrameCallback(frame);
       player.removeEventListener('timeupdate', seek); player.removeEventListener('seeked', seek);
     };
-  }, [paint, duration, workspace, fontReady]);
+  }, [paint, duration, workspace, fontReady, clipEnd]);
   function locate(seconds: number) {
     if (!Number.isFinite(seconds)) return;
     if (review) {
@@ -331,7 +373,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     }
     if (!video.current) return;
     video.current.pause();
-    video.current.currentTime = Math.min(duration, Math.max(0, seconds));
+    video.current.currentTime = Math.min(solveRange.end, Math.max(solveRange.start, seconds));
   }
   async function stepFrame(delta: number) {
     const player = video.current;
@@ -373,6 +415,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     finally { setLoadingFont(false); }
   }
   function moveCaption(x: number, y: number) {
+    setCaptionMoved(true);
     setStyle(s => ({ ...s, x: clamp(x), y: clamp(y) }));
   }
   function captionPointer(e: PointerEvent<HTMLElement>) {
@@ -403,11 +446,9 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     downloadBlob(file.name.replace(/\.[^.]+$/, '') + '.ass', new Blob(['\uFEFF', content], { type: 'text/plain;charset=utf-8' }));
   }
   const [customExport, setCustomExport] = useState<File>();
-  const solveRange = review && review.view.solveEnd > review.view.solveStart
-    ? { start: review.view.solveStart, end: review.view.solveEnd } : { start: 0, end: duration };
   async function render(useOutput = false, selection?: ReconExportSelection) {
     if (task.current || !valid || !ready) return;
-    const matchesPreview = !selection || (selection.captions !== false && selection.crop === crop
+    const matchesPreview = !!movie || !selection || (selection.captions !== false && selection.crop === crop
       && selection.range.start === 0 && selection.range.end === duration);
     if (output && matchesPreview) {
       if (useOutput) onUse?.(output);
@@ -421,12 +462,12 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
       controller.signal.throwIfAborted();
       cube?.setSolidFoundation?.(solidFoundation);
       const overlays = selection?.captions !== false;
-      const result = await renderReconVideo(file, overlays ? prepared : [], style, percent => {
+      const result = await renderReconVideo(file, overlays && subtitles ? prepared : [], style, percent => {
         if (!controller.signal.aborted) setProgress(Math.min(percent, 99));
       }, controller.signal, overlays ? cube : undefined, selection ? selection.crop : crop, selection?.range, paintHands ? (ctx, time, exportCrop) => {
         paintWireframe?.(ctx, time, exportCrop);
         paintHands(ctx, time, exportCrop);
-      } : paintWireframe);
+      } : paintWireframe, movie ? labels : undefined);
       if (controller.signal.aborted) return;
       if (matchesPreview) setOutput(result);
       setProgress(100);
@@ -459,6 +500,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     {review && cube && cubeLayout && <canvas className="recon-caption-cube-layer" ref={cubeCanvas}
       width={cubeRect.edge} height={cubeRect.edge} style={cubeLayout} aria-hidden />}
     <canvas className="recon-caption-layer" ref={canvas} aria-hidden />
+    {movie && !busy && <MovieHandles boxes={boxes} update={setLabels} />}
     {showCubeHandle && <button type="button" ref={bindCubeHandle}
       className="recon-caption-cube-handle"
       aria-label={canEditCube ? t('设置魔方外观，方向键可微调位置', 'Set cube appearance, or use arrow keys to move the cube')
@@ -586,7 +628,35 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     ...(onApply ? [{ value: 'solution', label: t('仅复盘', 'Reconstruction only') }] : []),
     ...(onUse ? [{ value: 'both', label: t('复盘和视频', 'Reconstruction and video'), disabled: !valid || !ready }] : []),
   ];
-  const actions = <>
+  const actions = movie ? <>
+    <div className="recon-caption-actions">
+      {busy ? <button type="button" className="btn-secondary" onClick={() => task.current?.abort()}>
+        {t('取消导出', 'Cancel export')} {progress}%</button> : <>
+        <button type="button" className="btn-primary" disabled={!valid || !ready}
+          onClick={() => { video.current?.pause(); void render(false, { range: solveRange, crop }); }}>
+          {output ? t('保存 MP4', 'Save MP4') : t('导出 MP4', 'Export MP4')}</button>
+        {output && navigator.canShare?.({ files: [output] }) && <button type="button" className="btn-primary"
+          onClick={async () => {
+            try { await navigator.share({ files: [output] }); }
+            catch (reason) {
+              if (!(reason instanceof DOMException && reason.name === 'AbortError'))
+                setError(t('无法分享，请保存视频后分享。', 'Could not share. Save the video and share it from your device.'));
+            }
+          }}>{t('分享视频', 'Share video')}</button>}
+        <button type="button" className="btn-secondary" disabled={!duration || framing?.file !== file}
+          onClick={() => { video.current?.pause(); setCustomExport(file); }}>{t('裁剪视频', 'Trim and crop')}</button>
+      </>}
+    </div>
+    {labels.watermark && labels.logo === null && <small role="alert">
+      {t('水印加载失败，可关闭署名水印后导出。', 'The logo could not load. Turn off the watermark to export.')}
+    </small>}
+    {output && <small role="status">{t('视频已生成', 'Video ready')}</small>}
+    {customExport === file && <ReconExportEditor editing file={file} duration={duration} initial={{ range: solveRange, crop }}
+      fps={movie.fps} thumbnails={movie.thumbnails} onClose={() => setCustomExport(undefined)}
+      onExport={next => { setCustomExport(undefined); setSelection(next); if (video.current) video.current.currentTime = next.range.start; }} />}
+    {duration > 0 && !valid && <p role="alert">{t('分段时间超出视频范围，请返回复盘核对。', 'Check the stage times against the source video.')}</p>}
+    {error && <p role="alert">{error}</p>}
+  </> : <>
     {!review && <div className="recon-caption-actions">
       {([-1, 1] as const).map(d => <button type="button" className="submit-reuse-btn" key={d} disabled={!duration || stepping} onClick={() => void stepFrame(d)}>
         {d < 0 ? t('上一帧', 'Previous frame') : t('下一帧', 'Next frame')}</button>)}
@@ -651,13 +721,17 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const frame = media.width && media.height ? media : { width: 300, height: 150 };
   return <div className="video-recon-columns recon-caption-editor">
     <div className="recon-caption-monitor">
-      <div className="video-recon-source-panel">
-        <VideoStatsStage frameDecoration={exportRing} settingsItems={playerSettings} fileName={file.name} className="video-recon-stage recon-caption-preview" playback={paintVideo ? {
-          filmstrip: <VideoSourceFilmstrip source={file} />,
-          playing, speed, end: duration, position, index: Math.round(position * 1000), length: Math.round(duration * 1000) + 1,
-          onPlay: () => { const v = video.current; if (v?.paused) void v.play(); else v?.pause(); },
+      <div className="video-recon-source-panel" inert={!!movie && busy}>
+        <VideoStatsStage frameDecoration={exportRing} settingsAvailable={!movie} settingsItems={movie ? undefined : playerSettings} fileName={file.name} className="video-recon-stage recon-caption-preview" playback={paintVideo || movie ? {
+          filmstrip: movie ? undefined : <VideoSourceFilmstrip source={file} />,
+          playing, speed, end: solveRange.end, origin: solveRange.start, position,
+          index: Math.max(0, Math.round((position - solveRange.start) * 1000)), length: Math.round((solveRange.end - solveRange.start) * 1000) + 1,
+          onPlay: () => { const v = video.current; if (v?.paused) {
+            if (v.currentTime >= solveRange.end - .001 || v.currentTime < solveRange.start) v.currentTime = solveRange.start;
+            void v.play();
+          } else v?.pause(); },
           onSpeed: rate => { setSpeed(rate); if (video.current) video.current.playbackRate = rate; },
-          onSeekIndex: ms => locate(ms / 1000), onStep: direction => void stepFrame(direction),
+          onSeekIndex: ms => locate(solveRange.start + ms / 1000), onStep: direction => void stepFrame(direction),
         } : undefined}>
           <div className="recon-caption-viewport" style={{
             width: `min(100%, ${frame.width}px, calc(var(--video-recon-preview-height) * ${frame.width / frame.height}))`,
@@ -667,15 +741,21 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
               width: `min(100cqw, calc(100cqh * ${media.width / media.height}))`,
               aspectRatio: `${media.width} / ${media.height}`,
             } : undefined}>
-              <video ref={video} {...inlineReviewVideoProps} controls={!paintVideo} playsInline preload="auto"
+              <video ref={video} {...inlineReviewVideoProps} controls={!paintVideo && !movie} playsInline preload="auto"
                 style={source.width ? { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: crop ? 'cover' : 'contain',
                   ...(bothAxes && inset ? { objectViewBox: inset } : {}),
                   objectPosition: crop ? `${100 * crop.x / (source.width - crop.width || 1)}% ${100 * crop.y / (source.height - crop.height || 1)}%` : undefined,
                 } : undefined}
                 onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
-                onLoadedMetadata={({ currentTarget: v }) => setSource({ width: v.videoWidth, height: v.videoHeight, duration: v.duration })}
+                onLoadedMetadata={({ currentTarget: v }) => {
+                  setSource({ width: v.videoWidth, height: v.videoHeight, duration: v.duration });
+                  if (movie) v.currentTime = movie.start;
+                }}
                 onSeeking={() => { presentedTime.current = undefined; }}
-                onTimeUpdate={e => setPosition(e.currentTarget.currentTime)} onSeeked={e => setPosition(e.currentTarget.currentTime)}
+                onTimeUpdate={({ currentTarget: v }) => {
+                  if (movie && !v.paused && v.currentTime >= solveRange.end) { v.pause(); v.currentTime = solveRange.end; }
+                  setPosition(v.currentTime);
+                }} onSeeked={e => setPosition(e.currentTarget.currentTime)}
                 onError={() => setError(t('无法预览这个视频。', 'This video cannot be previewed.'))} />
               {overlayControls}
             </div>
@@ -685,8 +765,12 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
       {actions}
     </div>
     <fieldset className="recon-caption-fields" disabled={busy}>
-      <section><label><strong>{t('复盘文本', 'Reconstruction text')}</strong>
-        <textarea className="recon-caption-text" rows={4} value={text} onChange={e => setText(e.target.value)} /></label></section>
+      {movie ? <div className="recon-movie-controls">
+        <MovieControls labels={labels} update={setLabels} cube={useCube} setCube={setUseCube} timed={allTimed}
+          subtitles={subtitles} setSubtitles={setSubtitles} scale={style.cubeScale ?? 1}
+          setScale={cubeScale => setStyle(prev => ({ ...prev, cubeScale }))} />
+      </div> : <section><label><strong>{t('复盘文本', 'Reconstruction text')}</strong>
+        <textarea className="recon-caption-text" rows={4} value={text} onChange={e => setText(e.target.value)} /></label></section>}
     </fieldset>
   </div>;
 }

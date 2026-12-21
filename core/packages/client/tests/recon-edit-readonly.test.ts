@@ -48,7 +48,7 @@ vi.mock('@/lib/wca-results-api', async original => ({
   fetchScrambles: vi.fn(async () => null), fetchOptimalScrambles: vi.fn(async () => null),
 }));
 vi.mock('@/components/ReconPlayerPane', () => ({ default: () => null }));
-vi.mock('@/app/[lang]/recon/submit/ReconCaptionDialog', () => ({
+vi.mock('@/app/[lang]/video-recon/ReconCaptionDialog', () => ({
   default: ({ onUse }: { onUse?: (file: File) => void }) => onUse && createElement('button', {
     type: 'button', 'data-attach-caption': true,
     onClick: () => onUse(new File(['rendered video'], 'solve-captioned.mp4', { type: 'video/mp4' })),

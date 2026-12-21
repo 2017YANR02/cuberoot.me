@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import CaptionEditor from '../recon/submit/ReconCaptionDialog';
+import CaptionEditor from './ReconCaptionDialog';
 import type { VideoReviewSurface } from './VideoReconClient';
 
 type Props = Omit<ComponentProps<typeof CaptionEditor>, 'solution' | 'onApply' | 'onUse'> & {

@@ -2,7 +2,7 @@
 import { act, createElement, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import ReconCaptionEditor from '@/app/[lang]/recon/submit/ReconCaptionDialog';
+import ReconCaptionEditor from '@/app/[lang]/video-recon/ReconCaptionDialog';
 import type { VideoReviewSurface } from '@/app/[lang]/video-recon/VideoReconClient';
 import { paintCaption } from '@/lib/video-tools/recon-captions';
 import { useVideoViewport } from '@/hooks/useVideoViewport';
@@ -179,7 +179,7 @@ it('previews and exports the verified cues from one review surface, and drops st
       .find(item => item.textContent === 'Full frame and duration with captions');
     await act(async () => { fullExport!.click(); await vi.dynamicImportSettled(); });
     expect(renderReconVideo).toHaveBeenCalledWith(file, cues, expect.objectContaining({ ...style, size: 80, cubeScale: 1.25 }),
-      expect.any(Function), expect.any(AbortSignal), cubingCube, undefined, { start: 0, end: 2 }, undefined);
+      expect.any(Function), expect.any(AbortSignal), cubingCube, undefined, { start: 0, end: 2 }, undefined, undefined);
     const ring = frame.querySelector<HTMLElement>(':scope > [role="progressbar"]');
     const updateProgress = vi.mocked(renderReconVideo).mock.lastCall![3];
     act(() => updateProgress(54));

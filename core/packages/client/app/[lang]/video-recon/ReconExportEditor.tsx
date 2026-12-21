@@ -11,8 +11,8 @@ import { cropPixels, type PixelCrop } from '@/lib/video-recon/engine/source-crop
 
 export interface ReconExportSelection { range: SolveRange; crop?: PixelCrop; captions?: boolean }
 
-export function ReconExportEditor({ file, duration, initial, fps, thumbnails, onClose, onExport }: {
-  file: File; duration: number; initial: ReconExportSelection; fps: number; thumbnails?: string[];
+export function ReconExportEditor({ file, duration, initial, editing, fps, thumbnails, onClose, onExport }: {
+  editing?: boolean; file: File; duration: number; initial: ReconExportSelection; fps: number; thumbnails?: string[];
   onClose: () => void; onExport: (selection: ReconExportSelection) => void;
 }) {
   const t = useT();
@@ -50,7 +50,7 @@ export function ReconExportEditor({ file, duration, initial, fps, thumbnails, on
     seek(next[edge]);
   }
   const labels = { start: t('开始', 'Start'), end: t('结束', 'End'), seek: t('视频进度', 'Video position') };
-  return <SettingsDialog label={t('自定义导出', 'Custom export')} heading onClose={onClose}>
+  return <SettingsDialog label={editing ? t('裁剪视频', 'Trim and crop') : t('自定义导出', 'Custom export')} heading onClose={onClose}>
     <div className="recon-caption-editor" style={{ display: 'grid', gap: '1rem' }}>
       <div style={{ position: 'relative', overflow: 'hidden', justifySelf: 'center', maxWidth: '100%' }}>
         <video ref={video} muted playsInline preload="auto" style={{ display: 'block', maxWidth: '100%', maxHeight: '40dvh' }}
@@ -90,9 +90,9 @@ export function ReconExportEditor({ file, duration, initial, fps, thumbnails, on
         <button type="button" className="btn-secondary" onClick={() => setRange({ start: 0, end: duration })}>
           {t('完整时长', 'Full duration')}</button>
       </div>
-      <BoolToggle label={t('嵌入复盘字幕和动画', 'Include reconstruction overlays')} value={captions} onChange={setCaptions} />
+      {!editing && <BoolToggle label={t('嵌入复盘字幕和动画', 'Include reconstruction overlays')} value={captions} onChange={setCaptions} />}
       <button type="button" className="btn-primary" disabled={selecting} onClick={() => onExport({ range, crop, captions })}>
-        {t('导出', 'Export')}</button>
+        {editing ? t('应用', 'Apply') : t('导出', 'Export')}</button>
     </div>
   </SettingsDialog>;
 }

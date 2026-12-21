@@ -26,7 +26,9 @@ const serverSnapshot = () => false;
 
 function VideoToolsLoading() {
   const t = useT();
-  return <LoadingIndicator>{t('正在载入视频工具', 'Loading video tools')}</LoadingIndicator>;
+  return <div className="fc-review-loading fc-panel" data-site-surface="panel">
+    <LoadingIndicator>{t('正在载入视频工具', 'Loading video tools')}</LoadingIndicator>
+  </div>;
 }
 
 export default function VideoToolsPage({ title }: { title: string }) {
@@ -75,19 +77,29 @@ export default function VideoToolsPage({ title }: { title: string }) {
             onChange={value => { if (counting !== (value === 'frames')) void setMode(value); }}
           />
         </fieldset>
-      {counting && <Link className="fc-offline-link" href="/download#frame-count-desktop" aria-label={t('离线桌面版', 'Offline desktop app')}>
+      <Link className="fc-offline-link" href="/download#frame-count-desktop" aria-label={t('离线桌面版', 'Offline desktop app')}>
         <MonitorDown size={15} strokeWidth={1.75} aria-hidden />
         <span>{t('离线桌面版', 'Offline desktop app')}</span>
-      </Link>}
+      </Link>
       <HeaderToggles />
     </header>
     {(counting || hasOpenedFrames) && <FrameCountPage active={counting} onReconstruct={next => {
       setHandoff(next);
       void setMode('detector');
     }} />}
-    <div hidden={counting}>
+    <div className="fc-review" data-mode={mode} hidden={counting}>
       {(!counting || hasOpenedRecon) && <VideoReconWorkspace mode={counting ? null : mode}
         handoff={handoff} onModeChange={setMode} onTimerBusyChange={setTimerBusy} />}
+      <aside className="fc-panel fc-review-guide" data-site-surface="panel">
+        <div className="fc-marks-empty">
+          <h2 className="fc-marks-empty-heading">{t('怎么复盘', 'How to reconstruct a solve')}</h2>
+          <ol className="fc-marks-empty-steps">
+            <li>{t('选择一段三阶还原视频。', 'Choose a 3×3 solve video.')}</li>
+            <li>{t('选取还原区间，有打乱就填入。', 'Select the solve and enter the scramble if you have it.')}</li>
+            <li>{t('开始复盘，核对解法后可制作视频。', 'Start reconstruction, check the moves, then make a video.')}</li>
+          </ol>
+        </div>
+      </aside>
     </div>
   </main>;
 }
