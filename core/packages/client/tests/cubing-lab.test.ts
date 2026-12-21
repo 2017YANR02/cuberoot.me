@@ -384,6 +384,19 @@ it('gives each player 15 seconds of inspection, including ties and head starts o
   expect(raceCues(planRace(0, 1500, 1500, true)).cues.map(cue => cue.ms)).toEqual([0, 15000]);
   expect(raceCues(planRace(0, 1500, 1501, false)).cues.map(cue => cue.ms)).toEqual([0, 10]);
   expect(laneClock(planRace(0, 3000, 1000, true), 1, 18000).phase).toBe('covered');
+  // At a 15 s offset the first start and second reveal overlap. Identify
+  // each player by pitch even when the types of the two notes differ.
+  for (const times of [[3000, 1500], [1500, 3000]]) {
+    const { cues } = raceCues(planRace(0, times[0], times[1], true));
+    expect(cues.map(cue => cue.ms)).toEqual([0, 15000, 15000, 30000]);
+    const [aReveal, aStart, bReveal, bStart] = cues.map(cue => cue.tone)
+      .sort((a, b) => a.freq - b.freq);
+    expect(aStart.freq).toBeLessThan(bReveal.freq);
+    expect(aStart.ms).toBeLessThan(aReveal.ms);
+    expect(bStart.ms).toBeLessThan(bReveal.ms);
+    expect(cues[0].tone).toBe(times[0] > times[1] ? aReveal : bReveal);
+    expect(cues[3].tone).toBe(times[0] > times[1] ? bStart : aStart);
+  }
 });
 
 it('times one shared cube without waiting out the handicap or accepting the wrong key', () => {
@@ -423,6 +436,20 @@ it('keeps individual and team results independent, ignores early taps and recali
   expect(teamStreak([r, { ...r, times: [2000, 1300] }])).toBe(0);
   expect(calibration([r, dnf, r])).toBeNull();
   expect(calibration([r, dnf, r, { ...r, times: [55000, 55000] }])).toEqual({ count: 3, a: 1900, b: 1400 });
+});
+
+it('balances both orders when calibrating one cube and never borrows a round from another mode', () => {
+  const ab: Round = { first: 0, delay: [0, 0], target: 2000, times: [2000, 1800], dnf: [false, false] };
+  const ba: Round = { ...ab, first: 1, times: [1800, 2000] };
+  const simultaneous: Round = { ...ab, first: undefined, times: [1234, 1567] };
+  const dnf: Round = { ...ba, dnf: [true, false] };
+  const mixed = [ba, ab, simultaneous, dnf, ba, ab, simultaneous, ba, simultaneous];
+  expect(calibration([ab, ba, ab], true)).toEqual({ count: 3, a: 1900, b: 1900 });
+  expect(calibration([ab, dnf, ab, dnf, ab], true)).toBeNull();
+  expect(calibration([ab, ba, ab])).toBeNull();
+  expect(calibration(mixed, true)).toEqual({ count: 5, a: 1900, b: 1900 });
+  expect(calibration(mixed)).toEqual({ count: 3, a: 1234, b: 1567 });
+  expect(calibration([ab, ba, { ...ab, times: [1999, 1798] }], true)).toEqual({ count: 3, a: 1900, b: 1900 });
 });
 
 it('checks the influence of each valid pair without changing the later solve order', () => {

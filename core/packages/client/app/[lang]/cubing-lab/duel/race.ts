@@ -81,12 +81,18 @@ export function outcome({ times, delay, dnf }: Round) {
   return { winner, margin: dnf[0] || dnf[1] ? null : Math.abs(gap) };
 }
 
-/** Only compare solves on the same scrambles, never a DNF or an accidental early tap. */
-export function calibration(rounds: Round[]) {
-  const valid = rounds.filter(r => !r.dnf.some(Boolean) && canCalibrate(r.times)).slice(-5);
+/** Only compare valid pairs in the selected mode. When sharing a cube the
+ * second player may recognise the scramble. Weight both orders equally even
+ * if the window has an odd number of rounds or someone marked a DNF. */
+export function calibration(rounds: Round[], turns = false) {
+  const valid = rounds.filter(r => (r.first !== undefined) === turns
+    && !r.dnf.some(Boolean) && canCalibrate(r.times)).slice(-5);
   if (valid.length < 3) return null;
-  const medians = lanes.map(lane => Math.round(median(valid.map(r => r.times[lane]))!));
-  return { count: valid.length, a: medians[0], b: medians[1] };
+  const orders = turns ? lanes.map(first => valid.filter(r => r.first === first)) : [valid];
+  if (orders.some(order => !order.length)) return null;
+  const estimate = (lane: Lane) => Math.round(orders.reduce((sum, order) =>
+    sum + median(order.map(r => r.times[lane]))!, 0) / orders.length);
+  return { count: valid.length, a: estimate(0), b: estimate(1) };
 }
 
 // Keep the deadline with each round so recalibration cannot change old results.

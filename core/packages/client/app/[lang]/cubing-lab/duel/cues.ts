@@ -9,11 +9,13 @@ export function raceCues(race: Race) {
     // One shared cue on a tie. Even a 0.01 s gap retains both exact starts.
     if (race.turn !== undefined ? race.turn !== lane : lane === 1 && race.delay[0] === race.delay[1]) continue;
     const ms = startDelayMs(race, lane);
-    const tone = lane === 0 ? TIMER_AUDIO_CUES['inspection-start'][0] : TIMER_AUDIO_CUES['sync-countdown'][0];
-    // A softer, longer note one octave down keeps a reveal distinct from a
-    // start, including when the other player is starting that very instant.
-    if (race.inspect) cues.push({ ms, tone: { freq: tone.freq / 2, ms: 250 }, volume: 0.24 });
-    cues.push({ ms: ms + lead, tone, volume: 0.55 });
+    // Keep both A notes below both B notes. With a 15-second handicap,
+    // one player's short start coincides with the other's long reveal.
+    const pitch = lane === 0 ? 0.5 : 1;
+    const reveal = TIMER_AUDIO_CUES['inspection-start'][0];
+    const start = TIMER_AUDIO_CUES['sync-countdown'][0];
+    if (race.inspect) cues.push({ ms, tone: { freq: reveal.freq * pitch, ms: 250 }, volume: 0.24 });
+    cues.push({ ms: ms + lead, tone: { ...start, freq: start.freq * pitch }, volume: 0.55 });
   }
   return { at: race.at - lead, cues: cues.sort((a, b) => a.ms - b.ms) };
 }

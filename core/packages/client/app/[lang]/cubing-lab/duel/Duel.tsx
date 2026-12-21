@@ -6,6 +6,7 @@ import BoolToggle from '@/components/BoolToggle';
 import MoreToggle from '@/components/MoreToggle';
 import { trFor } from '@/i18n/tr';
 import { RescueLink } from '../Lab';
+import ClearPractice from '../ClearPractice';
 import { inputTime } from '../inputTime';
 import { practiceScramble } from '../practiceScramble';
 import {
@@ -206,7 +207,7 @@ export default function Duel({ zh }: { zh: boolean }) {
     const { winner } = outcome(round);
     if (winner !== null) scores[winner]++;
   }
-  const suggestion = calibration(rounds);
+  const suggestion = calibration(rounds, turns);
   const last = reviewing ? rounds.at(-1) : null;
   const team = last ? teamMargin(last) : null;
   const streak = teamStreak(rounds);
@@ -232,12 +233,14 @@ export default function Duel({ zh }: { zh: boolean }) {
     setRace(null);
   }, []);
 
-  // Escape or backgrounding voids the whole round, also during handoff.
+  // No clock is running between players. Switching tabs for Scramble
+  // Rescue is safe there, but leaving during a countdown or solve is not.
   const active = !!race || !!previous;
+  const running = !!race;
   useEffect(() => {
     if (!active) return;
     function interrupt() { cancel(true); }
-    function visibility() { if (document.hidden) interrupt(); }
+    function visibility() { if (running && document.hidden) interrupt(); }
     function escape(e: KeyboardEvent) { if (e.key === 'Escape') cancel(false); }
     window.addEventListener('pagehide', interrupt);
     window.addEventListener('keydown', escape);
@@ -248,7 +251,7 @@ export default function Duel({ zh }: { zh: boolean }) {
       window.removeEventListener('keydown', escape);
       document.removeEventListener('visibilitychange', visibility);
     };
-  }, [active, cancel]);
+  }, [active, running, cancel]);
 
   const finish = useCallback((times: Pair<number | null>) => {
     if (!race) return;
@@ -276,6 +279,18 @@ export default function Duel({ zh }: { zh: boolean }) {
     else setScramble(practiceScramble());
     setReviewing(false);
     anchor.current?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function resetMatch(newPlayers: boolean) {
+    setRounds([]);
+    setReviewing(false);
+    setInterrupted(false);
+    setScramble(practiceScramble());
+    if (newPlayers) {
+      setValues(['', '']);
+      setTrial('ready');
+    }
+    anchor.current?.focus({ preventScroll: true });
   }
 
   function verdict(round: Round) {
@@ -325,6 +340,9 @@ export default function Duel({ zh }: { zh: boolean }) {
     <div className={styles.prompt}>
       <p>{t({ zh: '第一把成绩已隐藏。请从复原状态重新按原打乱准备。', en: 'First time hidden. Start solved and repeat the same scramble.' })}</p>
       <div className={styles.scramble} dir="ltr">{scramble}</div>
+      <RescueLink scramble={scramble} />
+      <p>{t({ zh: '现在切到急救页会保留第一把。开始倒数后切到后台会取消本局。',
+        en: 'You can open Rescue now without losing the first time. Leaving after the countdown starts cancels the round.' })}</p>
       {startControls}
       <button type="button" className="btn-secondary" onClick={() => cancel(false)}>{t({ zh: '取消本局', en: 'Cancel round' })}</button>
     </div>
@@ -335,7 +353,15 @@ export default function Duel({ zh }: { zh: boolean }) {
       <div className={styles.row}>
         <strong>{trial ? t({ zh: '试拧，不计分', en: 'Unscored warm-up' })
           : t({ zh: `第 ${rounds.length + (last ? 0 : 1)} 局`, en: `Round ${rounds.length + (last ? 0 : 1)}` })}</strong>
-        {!rounds.length && <button type="button" className={styles.trial} onClick={() => {
+        {rounds.length > 0 ? <ClearPractice key={last ? 'result' : 'setup'} records={rounds}
+          label={t({ zh: '换人或清空', en: 'Reset match' })}
+          message={t({
+            zh: '清空本场比分和记录？可保留两人的平时用时，也可换人重新试拧。',
+            en: 'Clear scores and history? Keep both usual times or warm up with new players.',
+          })}
+          confirmLabel={t({ zh: '保留用时', en: 'Keep both times' })} clear={() => resetMatch(false)}
+          alternate={{ label: t({ zh: '换人试拧', en: 'New players' }), clear: () => resetMatch(true) }}
+        /> : <button type="button" className={styles.trial} onClick={() => {
           setInterrupted(false);
           setTrial(trial ? null : 'ready');
         }}>{trial ? t({ zh: '改为手填', en: 'Enter times instead' })
@@ -407,8 +433,8 @@ export default function Duel({ zh }: { zh: boolean }) {
                   <span className={styles.id}>{players[lane]}</span>
                   <span>{t({ zh: '平时用时', en: 'Typical time' })}</span>
                   <span className={styles.input}>
-                    <input type="text" inputMode="decimal" autoComplete="off" value={values[lane]}
-                      aria-invalid={parseTime(values[lane]) === null}
+                    <input type="text" inputMode="decimal" autoComplete="off" disabled={!scramble} value={values[lane]}
+                      aria-invalid={!!values[lane].trim() && parseTime(values[lane]) === null}
                       onFocus={event => event.target.select()}
                       onChange={event => {
                         const nextValues: Pair<string> = [...values];
@@ -438,12 +464,18 @@ export default function Duel({ zh }: { zh: boolean }) {
                   en: `Try to both finish before ${seconds(Math.max(a, b))} s on the shared clock.`,
                 })}</p>
               </div>
-            ) : <p role="alert" className={styles.error}>
+            ) : values.every(value => !value.trim() || parseTime(value) !== null) ? <p role="status" className={styles.team}>
+              {rounds.length ? t({ zh: '填好两人的平时用时，继续本场对战。', en: 'Enter both usual times to continue this match.' })
+                : t({ zh: '填好两人的平时用时，或点「试拧估时」。', en: 'Enter both usual times or choose Warm up.' })}
+            </p> : <p role="alert" className={styles.error}>
               {t({ zh: '请输入 1 到 600 秒，最多两位小数。', en: 'Enter 1 to 600 seconds with up to two decimal places.' })}
             </p>}
             {suggestion && (a !== suggestion.a || b !== suggestion.b) && (
               <button type="button" className={styles.text} onClick={() => setValues([seconds(suggestion.a), seconds(suggestion.b)])}>
-                {t({ zh: `按最近 ${suggestion.count} 局有效成绩的中位数校准`, en: `Use medians of the last ${suggestion.count} valid rounds` })}
+                {turns ? t({
+                  zh: `用最近 ${suggestion.count} 局轮流成绩校准，先后手各占一半`,
+                  en: `Use the last ${suggestion.count} valid shared-cube rounds, weighting each order equally`,
+                }) : t({ zh: `按最近 ${suggestion.count} 局同屏有效成绩的中位数校准`, en: `Use medians of the last ${suggestion.count} valid simultaneous rounds` })}
                 <strong>A {seconds(suggestion.a)} s</strong><strong>B {seconds(suggestion.b)} s</strong>
               </button>
             )}
@@ -493,11 +525,6 @@ export default function Duel({ zh }: { zh: boolean }) {
             ))}</tbody>
           </table>
           <p>{t({ zh: '每人列出还原秒数与让秒差。平局不加分，离开页面后记录清空。', en: 'Solve times and handicaps in seconds. Ties score no points. History clears when you leave.' })}</p>
-          <button type="button" className={styles.danger} onClick={() => {
-            setRounds([]);
-            setReviewing(false);
-            setScramble(practiceScramble());
-          }}>{t({ zh: '清空比分和记录', en: 'Clear scores and history' })}</button>
         </details>
       )}
     </div>
