@@ -7,14 +7,20 @@
   color: var(--foreground);
 }
 
-.bsv-header h1 {
-  margin: 0;
-  font-size: 1.6rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+.bsv-title-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  transition: color 0.15s;
 }
+.bsv-title-help:hover { color: var(--accent); }
+
 .bsv-lead {
-  margin: 0.35rem 0 0;
+  margin: 0.4rem 0 0;
   color: var(--muted-foreground);
   line-height: 1.6;
   max-width: 46rem;
@@ -26,7 +32,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  margin-top: 1.1rem;
+  margin-top: 1.15rem;
 }
 .bsv-examples-label {
   font-size: 0.85rem;
@@ -38,24 +44,39 @@
   color: var(--muted-foreground);
   font: inherit;
   font-size: 0.85rem;
-  padding: 0.22rem 0.75rem;
+  padding: 0.25rem 0.8rem;
   border-radius: 999px;
   cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
 }
-.bsv-chip:hover { color: var(--foreground); border-color: var(--border-strong); }
+.bsv-chip:hover {
+  color: var(--foreground);
+  border-color: var(--border-strong);
+}
+.bsv-chip.is-active {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--accent-soft);
+}
 
 /* ---- 表单 ---- */
 .bsv-form {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
-  margin-top: 1.2rem;
+  gap: 1.05rem;
+  margin-top: 1.25rem;
   max-width: 46rem;
 }
 .bsv-field {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.4rem;
+}
+.bsv-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 .bsv-field-row {
   display: flex;
@@ -64,7 +85,8 @@
   gap: 0.5rem 0.75rem;
 }
 .bsv-label {
-  font-size: 0.85rem;
+  font-size: 0.86rem;
+  font-weight: 500;
   color: var(--muted-foreground);
 }
 .bsv-textarea {
@@ -78,7 +100,7 @@
   background: var(--background);
   border: 1px solid var(--input);
   border-radius: 8px;
-  padding: 0.45rem 0.65rem;
+  padding: 0.5rem 0.7rem;
 }
 .bsv-def { white-space: pre; overflow-x: auto; }
 .bsv-textarea[readonly] { color: var(--muted-foreground); }
@@ -89,24 +111,56 @@
   background: var(--background);
   border: 1px solid var(--input);
   border-radius: 6px;
-  padding: 0.3rem 0.5rem;
+  padding: 0.35rem 0.55rem;
   min-width: 0;
 }
 .bsv-input-short { width: 6.5em; }
-.bsv-input-num { width: 5em; }
+.bsv-input-num { width: 5.2em; }
 .bsv-input-grow { flex: 1 1 12em; }
+
+/* ---- 搜索步组表头与行 ---- */
+.bsv-subgroup-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.2em 5.2em auto;
+  align-items: end;
+  gap: 0.45rem;
+}
+.bsv-subcol {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.bsv-subcol .bsv-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.bsv-subcol-label {
+  font-size: 0.78rem;
+  color: var(--faint-foreground);
+  white-space: nowrap;
+}
+.bsv-subgroup-grid:not(.is-first) .bsv-subcol-label {
+  display: none;
+}
+.bsv-subcol-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 33px;
+}
 
 .bsv-subgroup-row {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
 }
 .bsv-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border: 1px solid var(--border-default);
   border-radius: 6px;
   background: none;
@@ -114,78 +168,134 @@
   cursor: pointer;
   flex: none;
 }
-.bsv-icon-btn:hover:not(:disabled) { color: var(--foreground); border-color: var(--border-strong); }
+.bsv-icon-btn:hover:not(:disabled) {
+  color: var(--foreground);
+  border-color: var(--border-strong);
+}
 .bsv-icon-btn:disabled { opacity: 0.35; cursor: default; }
 
-.bsv-collapse-toggle {
-  display: inline-flex;
+/* ---- 折叠进阶区块 ---- */
+.bsv-disclosures {
+  display: flex;
+  flex-direction: column;
+  margin-top: 0.15rem;
+  border-top: 1px solid var(--border-default);
+}
+.bsv-disclosure {
+  border-bottom: 1px solid var(--border-default);
+}
+.bsv-disclosure-bar {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.2rem;
-  border: none;
-  background: none;
-  padding: 0;
-  font: inherit;
-  font-size: 0.88rem;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  padding: 0.7rem 0;
+}
+.bsv-section-toggle {
+  padding-left: 0;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--foreground);
+}
+.bsv-section-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  font-size: 0.82rem;
+  color: var(--faint-foreground);
+}
+.bsv-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 0.15rem 0 1rem;
+}
+
+.bsv-nested-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+.bsv-nested-group > .more-toggle-panel {
+  width: 100%;
+}
+.bsv-nested-body {
+  width: 100%;
+  padding-top: 0.25rem;
+}
+.bsv-collapse-toggle {
+  align-self: flex-start;
+  padding-left: 0;
+  font-size: 0.86rem;
   color: var(--muted-foreground);
-  cursor: pointer;
 }
 .bsv-collapse-toggle:hover { color: var(--foreground); }
-.bsv-collapse-chevron { transition: transform 0.15s; }
-.bsv-collapse-toggle.is-open .bsv-collapse-chevron { transform: rotate(180deg); }
 
-.bsv-advanced { margin-top: 0.2rem; }
+.bsv-advanced { margin-top: 0.1rem; }
 .bsv-esq {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
 }
 
-/* ---- 运行 ---- */
+/* ---- 操作区（苹果风格按钮层级） ---- */
 .bsv-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  margin-top: 0.3rem;
+  gap: 0.85rem;
+  margin-top: 0.35rem;
 }
 .bsv-run {
-  border: none;
+  font-size: 0.95rem;
+  padding: 0.5rem 1.5rem;
+}
+.bsv-stop-btn {
+  border: 0;
   border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-foreground, #fff);
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+  color: var(--destructive);
   font: inherit;
   font-size: 0.95rem;
   font-weight: 600;
-  padding: 0.45rem 1.4rem;
+  padding: 0.5rem 1.4rem;
   cursor: pointer;
 }
-.bsv-run.is-running {
-  background: none;
-  color: var(--destructive);
-  border: 1px solid var(--destructive);
+.bsv-stop-btn:hover {
+  background: color-mix(in srgb, var(--destructive) 18%, transparent);
 }
 .bsv-secondary-btn {
+  font-size: 0.88rem;
+  padding: 0.42rem 1.1rem;
+}
+.bsv-destructive-btn {
   border: 0;
-  background: var(--muted);
-  color: var(--foreground);
+  background: none;
+  padding: 0.35rem 0.4rem;
   font: inherit;
   font-size: 0.88rem;
-  padding: 0.3rem 0.9rem;
-  border-radius: 999px;
+  color: var(--destructive);
   cursor: pointer;
 }
-.bsv-secondary-btn:hover { color: var(--foreground); border-color: var(--border-strong); }
+.bsv-destructive-btn:hover { opacity: 0.78; }
+
 .bsv-error {
   margin: 0;
   color: var(--destructive);
   font-size: 0.9rem;
 }
 
+/* ---- 进度与统计 ---- */
 .bsv-stats {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.65rem;
-  margin: 1.1rem 0 0;
+  margin: 1.25rem 0 0;
   font-size: 0.85rem;
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
@@ -206,7 +316,7 @@
   display: flex;
   align-items: flex-start;
   gap: 1.6rem;
-  margin-top: 1rem;
+  margin-top: 1.1rem;
   overflow-x: auto;
   padding-bottom: 0.5rem;
 }
@@ -259,45 +369,6 @@
   max-width: 12rem;
 }
 
-/* ---- 指南 ---- */
-.bsv-guide {
-  margin-top: 3rem;
-  padding-top: 1.6rem;
-  border-top: 1px solid var(--border-default);
-  max-width: 52rem;
-}
-.bsv-guide h2 {
-  margin: 0;
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-.bsv-guide h3 {
-  margin: 1.6rem 0 0.45rem;
-  font-size: 0.95rem;
-  font-weight: 600;
-}
-.bsv-guide-lead {
-  margin: 0.5rem 0 0;
-  line-height: 1.75;
-  color: var(--muted-foreground);
-}
-.bsv-guide-note {
-  margin: 0.3rem 0 0;
-  font-size: 0.88rem;
-  line-height: 1.75;
-  color: var(--muted-foreground);
-}
-.bsv-guide-list {
-  margin: 0.3rem 0 0;
-  padding-left: 1.1rem;
-  font-size: 0.88rem;
-  line-height: 1.8;
-  color: var(--muted-foreground);
-}
-.bsv-guide-list li { margin-bottom: 0.3rem; }
-.bsv-guide-list strong { color: var(--foreground); font-weight: 600; }
-.bsv-guide a { color: var(--accent); }
-
 .bsv-credit {
   margin: 2.2rem 0 0;
   font-size: 0.8rem;
@@ -308,6 +379,15 @@
 
 @media (max-width: 768px) {
   .bsv-page { padding: 1rem 0.75rem 2rem; }
-  .bsv-header h1 { font-size: 1.3rem; }
+  .bsv-subgroup-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 0.5rem 0.45rem;
+  }
+  .bsv-subcol-moves {
+    grid-column: 1 / -1;
+  }
+  .bsv-subgroup-grid:not(.is-first) .bsv-subcol-label {
+    display: block;
+  }
   .bsv-subgroup-row { flex-wrap: wrap; }
 }

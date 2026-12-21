@@ -69,27 +69,27 @@ export default function BatchSolverAboutPage() {
           </thead>
           <tbody>
             <tr>
-              <th scope="row">{t('裸步', 'Plain moves')}</th>
+              <th scope="row" style={{ whiteSpace: 'nowrap' }}>{t('裸步', 'Plain moves')}</th>
               <td>{t('直接执行这段序列', 'Apply moves directly')}</td>
               <td><code>{"R U R' U'"}</code></td>
             </tr>
             <tr>
-              <th scope="row"><code>[A, B]</code></th>
+              <th scope="row" style={{ whiteSpace: 'nowrap' }}><code>[A, B]</code></th>
               <td>{t('分叉，每个分支各生成一个状态', 'Branches: one case per entry')}</td>
               <td><code>{"[R U R' U R U2 R', R U2 R' U' R U' R']"}</code></td>
             </tr>
             <tr>
-              <th scope="row"><code>&lt;A, B, U&gt;</code></th>
+              <th scope="row" style={{ whiteSpace: 'nowrap' }}><code>&lt;A, B, U&gt;</code></th>
               <td>{t('生成元，枚举所有组合并自动去重', 'Generators: all combinations, deduplicated')}</td>
               <td><code>{"<R U R' U R U2 R', U>"}</code>{t('（全部 OCLL）', ' (all OCLL)')}</td>
             </tr>
             <tr>
-              <th scope="row">{t('串联组合', 'Chaining')}</th>
+              <th scope="row" style={{ whiteSpace: 'nowrap' }}>{t('串联组合', 'Chaining')}</th>
               <td>{t('从左到右依次作用', 'Applied left to right')}</td>
               <td><code>{"<PLL 生成元> [三条 OLL]"}</code>{t('（TUL ZBLL）', ' (TUL ZBLL)')}</td>
             </tr>
             <tr>
-              <th scope="row"><code>#</code></th>
+              <th scope="row" style={{ whiteSpace: 'nowrap' }}><code>#</code></th>
               <td>{t('写在末尾，只跑部分编号（补漏、续跑）', 'Appended at the end to run a subset of cases')}</td>
               <td><code>#51+</code>, <code>#26,33</code>, <code>#2-21,25-40</code></td>
             </tr>
