@@ -60,14 +60,18 @@ export function useInstalledAuth(
     let listener: InstalledAppListener | undefined;
 
     const acceptCallback = async (url: string) => {
+      // A session commit can arrive while the provider finishes or closes
+      // the browser. Its state takes precedence over either outcome below.
+      const version = sessionVersion.current;
+      const isCurrent = () => active && version === sessionVersion.current;
       try {
         const session = await port.client.finish(url);
-        if (active && session) {
+        if (isCurrent() && session) {
           sessionVersion.current++;
           setState({ busy: false, error: false, accountReadError: false, loading: false, session });
         }
       } catch {
-        if (active) setState((current) => ({ ...current, busy: false, error: true, loading: false }));
+        if (isCurrent()) setState((current) => ({ ...current, busy: false, error: true, loading: false }));
       }
     };
 

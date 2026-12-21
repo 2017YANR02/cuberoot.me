@@ -99,6 +99,36 @@ describe('useInstalledAuth', () => {
     expect(container.textContent).toBe('false:42');
   });
 
+  it.each(['success', 'failure'])('ignores a late provider %s after another sign-in commits', async outcome => {
+    const current = { token: 'current', user: { uid: 42 } };
+    let receive!: (url: string) => void;
+    let publish!: (session: typeof current, change: 'commit') => void;
+    let finish!: () => void;
+    const client = {
+      subscribeSession(listener: typeof publish) { publish = listener; return () => {}; },
+      restore: async () => null,
+      finish: () => new Promise((resolve, reject) => {
+        finish = () => outcome === 'failure' ? reject(new Error('network timeout'))
+          : resolve({ token: 'earlier', user: { uid: 7 } });
+      }),
+    };
+    const port: InstalledAuthPort = {
+      client: client as unknown as InstalledAuthClient,
+      getLaunchUrls: async () => [],
+      listen: async listener => { receive = listener; return { remove: async () => {} }; },
+    };
+    function Harness() {
+      const auth = useInstalledAuth('en', port);
+      return <output>{`${auth.busy}:${auth.error}:${auth.session?.user.uid}`}</output>;
+    }
+    await act(async () => root.render(<Harness />));
+    await act(async () => receive('me.cuberoot.app://auth/callback'));
+    await act(async () => publish(current, 'commit'));
+    expect(container.textContent).toBe('false:false:42');
+    await act(async () => finish());
+    expect(container.textContent).toBe('false:false:42');
+  });
+
   it('accepts a one-shot launch URL consumed by the first Strict Mode effect', async () => {
     const session = { token: 'test-session', user: { uid: 42 } };
     const listeners = new Set<(value: typeof session, change: 'commit') => void>();
