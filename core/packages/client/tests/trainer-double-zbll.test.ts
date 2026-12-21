@@ -22,6 +22,27 @@ function boot(count: number) {
 }
 beforeEach(() => { orientation.swapped = false; saved.clear(); store.setState({ doubleZbll: false, scope: null, timerState: TimerState.NOT_RUNNING, mode: 'recap', multiScramble: false, showRecapRoundEnd: true }); });
 describe('Double ZBLL trainer', () => {
+  it.each([false, true])('resumes paired draws through another set and the selector (PLL %s)', includePll => {
+    let release = store.getState().activateSessionScope();
+    boot(5);
+    store.getState().setDoubleZbllIncludePll(includePll);
+    store.getState().nextScramble();
+    const entry = current();
+    const preview = store.getState().peek;
+    release();
+    release = store.getState().activateSessionScope();
+    store.getState().loadSession('3x3', 'oll', cases, { defaultAll: true });
+    release();
+    release = store.getState().activateSessionScope();
+    store.getState().loadSession('3x3', 'zbll', cases);
+    release();
+    store.getState().activateSessionScope();
+    store.getState().setDoubleZbll(true);
+    expect(current()).toBe(entry);
+    expect(store.getState().peek).toBe(preview);
+    expect(store.getState().currentScramble).toBe(entry.scramble);
+  });
+
   it('keeps swapped layer identities, previews, coverage and saved solves aligned', () => {
     orientation.swapped = true;
     boot(5);

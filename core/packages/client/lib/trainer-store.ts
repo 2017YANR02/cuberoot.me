@@ -508,6 +508,8 @@ interface TrainerState {
 
   /** 下一个打乱:历史中段先前进,到队尾才出新题(train 随机 / recap 逐个)。 */
   nextScramble: () => void;
+  /** Reserve a case for another cube without moving the athlete's history cursor. */
+  trainingEntry(offset: number): TrainerHistEntry | null;
   /** 协同「本轮结束」弹窗点「继续下一轮」:清标志并真正进下一轮。 */
   continueRecapRound: () => void;
   /** 上一个打乱(可连按,直到最旧一条)。 */
@@ -637,10 +639,12 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
    * 同一道题(且没在计时)原地替换。token 防串:后发的题作废先前的解。
    */
   let cstimerToken = 0;
+  const fixedScrambles = new WeakSet<TrainerHistEntry>();
   const cstimerize = () => {
     if (!sessionActive) return;
     const st = get();
     if (st.scrambleKind !== 'cstimer' || st.puzzle !== '3x3') return;
+    if (fixedScrambles.has(st.hist.list[st.hist.idx])) return;
     const placeholder = st.currentScramble;
     const forKey = st.currentKey;
     if (!placeholder || !forKey) return;
@@ -653,6 +657,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       if (cur.currentKey !== forKey || cur.currentScramble !== placeholder) return;
       if (cur.timerState !== TimerState.NOT_RUNNING && cur.timerState !== TimerState.STOPPING) return;
       const list = cur.hist.list.map((e, i) => (i === cur.hist.idx ? { ...e, scramble: scr } : e));
+      fixedScrambles.add(list[cur.hist.idx]);
       set({ currentScramble: scr, hist: { list, idx: cur.hist.idx } });
     }).catch(() => { /* 保留占位打乱 */ });
   };
@@ -909,6 +914,29 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
   };
 
   /** 出一道新题(current)并预抽下一题(peek)、再下一题(peek2)、推进历史。pool 空时清空。 */
+  const reserved = new WeakMap<TrainerHistEntry, NonNullable<ReturnType<typeof draw>>>();
+  const trainingEntry = (offset: number) => {
+    const st = get();
+    if (st.hist.idx < 0 || offset < 0) return null;
+    const following = st.hist.list.slice(st.hist.idx);
+    for (const entry of [st.peek, st.peek2, ...st.roomBuf]) if (entry) following.push(entry);
+    let cursor = st;
+    while (following.length <= offset) {
+      const tail = following.at(-1);
+      if (!tail || st.room || st.caseResolver) return null;
+      const next = reserved.get(tail) ?? draw(cursor);
+      if (!next) return null;
+      reserved.set(tail, next);
+      following.push(next.entry);
+      cursor = { ...cursor, recapQueue: next.recapQueue, recapPos: next.recapPos, recapSig: next.recapSig };
+    }
+    const entry = following[offset];
+    if (!entry.scramble) return null;
+    // The displayed scramble cannot be replaced by a late async optimization.
+    fixedScrambles.add(entry);
+    if (!offset) cstimerToken++;
+    return entry;
+  };
   const pickFresh = () => {
     const st = get();
     const a = draw(st);
@@ -945,7 +973,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     const st = get();
     if (!st.peek) { pickFresh(); return; }
     const committed = st.peek;
-    const c = draw(st); // st.recap* 已反映 peek2 抽取后的状态 → 抽 peek2 之后的那一题
+    const c = (st.peek2 && reserved.get(st.peek2)) || draw(st); // st.recap* 已反映 peek2 抽取后的状态 → 抽 peek2 之后的那一题
     set({
       recapQueue: c ? c.recapQueue : st.recapQueue,
       recapPos: c ? c.recapPos : st.recapPos,
@@ -1298,6 +1326,38 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
   };
 
   /** 起一场会话(单集 / 合练共用):清干净运行时态,按持久化的勾选出第一题。 */
+  // Per-tab navigation checkpoints contain only draws, never live timers or room claims.
+  type Cursor = Pick<TrainerState, 'currentKey' | 'currentName' | 'currentScramble' | 'peek' | 'peek2'
+    | 'hist' | 'recapQueue' | 'recapPos' | 'recapSig' | 'recapRoundDone' | 'recapRoundAcked' | 'scrambleKind'>;
+  const cursors = new Map<string, { selected: string[]; signature: string; cursor: Cursor; bag: F2LFinalAdjustment[]; bagSig: string; last: string }>();
+  const drawSignature = (st: TrainerState) => JSON.stringify([st.selected, st.doubleZbll, st.doubleZbllIncludePll, st.mode, st.probMode, st.recapOrder,
+    st.preAuf, st.postAuf, st.randomInitialD, st.psf2lExtraScramble, st.psf2lSlots, st.randomFinalAuf, st.f2lSlots, st.oriSel]);
+  const saveCursor = () => {
+    const st = get();
+    if (!st.puzzle || !st.set || st.room || st.scope || st.replaySlot || !st.currentScramble) return;
+    const { currentKey, currentName, currentScramble, peek, peek2, hist, recapQueue, recapPos, recapSig,
+      recapRoundDone, recapRoundAcked, scrambleKind } = st;
+    // The selector loads single-layer ZBLL before the run restores double mode.
+    // Keep the paired draw separate so that leaving the selector cannot replace it.
+    const key = st.puzzle + '/' + st.set + (st.doubleZbll ? ':double' : '');
+    cursors.delete(key);
+    cursors.set(key, { selected: st.selected, signature: drawSignature(st), bag: [...f2lAdjustmentBag], bagSig: f2lAdjustmentSig,
+      last: lastF2LAdjustment, cursor: { currentKey, currentName, currentScramble, peek, peek2, hist,
+        recapQueue, recapPos, recapSig, recapRoundDone, recapRoundAcked, scrambleKind } });
+    if (cursors.size > 24) cursors.delete(cursors.keys().next().value!);
+  };
+
+  const restoreCursor = (saved: ReturnType<typeof cursors.get>) => {
+    const st = get();
+    if (!saved || st.scope || st.replaySlot || saved.signature !== drawSignature(st)) return false;
+    f2lAdjustmentBag = saved.bag;
+    f2lAdjustmentSig = saved.bagSig;
+    lastF2LAdjustment = saved.last;
+    set(saved.cursor);
+    fillPending();
+    return true;
+  };
+
   const startSession = (
     puzzle: AlgPuzzle, sessionId: string, sets: string[] | null, cases: AlgCase[],
     opts?: {
@@ -1310,14 +1370,19 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     if (!sessionActive) return;
     invalidateSessionWork();
     resetF2LAdjustmentBag();
+    // An explicit reload of the current set starts fresh. Normal navigation to that
+    // same set already reuses the live store and skips loadSession entirely.
+    const saved = get().puzzle === puzzle && get().set === sessionId
+      ? undefined : cursors.get(puzzle + '/' + sessionId);
+    cursors.delete(puzzle + '/' + sessionId);
     const persisted = loadPersisted(puzzle, sessionId);
     const prefs = loadPrefs();
     const valid = new Set(cases.map(caseKey));
     let selected = persisted.selected.filter(k => valid.has(k));
     // 头一次开这场合练:用户点的就是「这几套一起练」,默认全选,免得进来先撞一句「尚未选 case」。
     // 单集流程一律先经 select 页挑 case,不改它。开过后取消到零 = 用户本意,落过盘就照他的来。
-    if (opts?.defaultAll && selected.length === 0 && !hasPersisted(puzzle, sessionId)) {
-      selected = cases.map(caseKey);
+    if ((saved || opts?.defaultAll) && selected.length === 0 && !hasPersisted(puzzle, sessionId)) {
+      selected = saved ? saved.selected.filter(k => valid.has(k)) : cases.map(caseKey);
     }
     set({
       puzzle,
@@ -1326,6 +1391,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       set: sessionId,
       sets,
       cases,
+      scope: null,
       replaySlot: undefined,
       caseResolver: opts?.caseResolver ?? null,
       caseResolveErrors: {},
@@ -1360,7 +1426,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       recapRoundAcked: false,
       room: null, roomBusy: false, roomClaimed: 0, roomError: null, roomBuf: [],
     });
-    if (trainerPool(selected, get().scope).length > 0) pickFresh();
+    if (!restoreCursor(saved) && trainerPool(selected, get().scope).length > 0) pickFresh();
   };
 
   return {
@@ -1380,6 +1446,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       return () => {
         if (scopeOwner !== owner) return;
         scopeOwner = null;
+        saveCursor();
         invalidateSessionWork();
         sessionActive = false;
         const st = get();
@@ -1427,7 +1494,10 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       set({ ...doublePllSelection(st, includePll), doubleZbll: enabled, doubleZbllIncludePll: includePll, scrambleKind: enabled ? 'htm' : st.scrambleKind, solves,
         observingIdx: Math.max(0, solves.length - 1), observingPinned: false,
         hist: EMPTY_HIST, recapQueue: [], recapPos: 0, recapSig: '', peek: null, peek2: null });
-      pickFresh();
+      const key = st.puzzle + '/' + st.set + ':double';
+      const saved = cursors.get(key);
+      cursors.delete(key);
+      if (!enabled || !restoreCursor(saved)) pickFresh();
     },
     setDoubleZbllIncludePll: (enabled) => {
       const st = get();
@@ -1671,6 +1741,7 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       persistPrefs(prefsOf(get()));
     },
 
+    trainingEntry,
     nextScramble: () => {
       if (!sessionActive) return;
       const st = get();

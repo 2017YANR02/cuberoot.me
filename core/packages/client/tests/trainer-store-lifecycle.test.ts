@@ -75,6 +75,23 @@ beforeEach(() => {
 afterEach(() => { release(); vi.useRealTimers(); });
 
 describe('training surface ownership', () => {
+  it('restores the same set, assigned scramble and upcoming tickets after another set', () => {
+    state().nextScramble();
+    const sequence = [0, 1, 2, 3].map(offset => state().trainingEntry(offset));
+    expect(sequence.every(Boolean)).toBe(true);
+    release();
+    release = state().activateSessionScope();
+    boot('oll');
+    expect(state().trainingEntry(0)).not.toBe(sequence[0]);
+    release();
+    release = state().activateSessionScope();
+    boot('pll');
+    for (const entry of sequence) {
+      expect(state().trainingEntry(0)).toBe(entry);
+      state().nextScramble();
+    }
+  });
+
   it('cancels a ready timeout so it cannot arm a subsequent surface', async () => {
     state().getTimerReady(100);
     release();
