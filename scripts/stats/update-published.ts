@@ -7,6 +7,7 @@ import { publishScrambleIncremental } from './publish-static.js';
 import { loadMirrorToPg, loadOptimalToPg, loadStepsToPg } from './publish-pg.js';
 import { existsSync } from 'node:fs';
 import { withStatsResourceMonitor } from './resource-monitor.js';
+import { checkLocalMemory } from './update-local.js';
 import { assertPublicationDate, restoreSharedBaseline, saveSharedBaseline, withSharedPublicationLock, type BaselineGroup } from './shared-publication-baseline.js';
 
 type Options = { jobs: string[]; publishOnly: boolean; push: boolean; localArgs: string[] };
@@ -87,5 +88,11 @@ async function publishWithBaseline(options: Options, assertHeld: () => void): Pr
   await publishStep('static', publishScrambleIncremental);
 }
 
+async function main() {
+  const options = parsePublishedArgs(process.argv.slice(2));
+  await withStatsResourceMonitor(() => publishPipeline(options), undefined,
+    options.publishOnly ? undefined : available => checkLocalMemory(options.localArgs, available));
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  void withStatsResourceMonitor(() => publishPipeline(parsePublishedArgs(process.argv.slice(2)))).catch(error => { console.error(error); process.exitCode = 1; });
+  void main().catch(error => { console.error(error); process.exitCode = 1; });

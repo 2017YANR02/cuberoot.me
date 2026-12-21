@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { clearDispatch, recordDispatch, waitForPublication } from './statistics-run.ts';
-import { REPO, readReleaseBody, renderReleaseBody, check, run, requirePublisher, outputCandidate, transfer, sha } from './common.ts';
+import { clearDispatch, recordDispatch, submitPublication, waitForPublication } from './statistics-run.ts';
+import { readReleaseBody, renderReleaseBody, check, run, requirePublisher, outputCandidate, transfer, sha } from './common.ts';
 import { endpoint, gh, api, release, upload, download } from './github.ts';
 import { withLocalLock } from './local-lock.ts';
 import { BASELINE, inventory, patch, applyPatch, owns, archiveDescriptor, packSnapshot, unpackSnapshot, validate, hashFile, type Owner, type Inventory, type Archive } from './snapshot.ts';
@@ -43,10 +43,10 @@ async function submit(owner: Owner, target: string, out: string, destination?: s
   const request = `stats-${Date.now()}-${process.pid}`;
   const daily = owner === 'scramble' && process.env.CUBEROOT_DAILY_PUBLICATION === '1';
   if (daily) recordDispatch(target, { request, awaitingAcknowledgment: true });
-  const dispatched = gh(['workflow', 'run', 'wca_data_release.yml', '--repo', REPO, '--ref', 'main', '-f', `candidate=${a.name}`, '-f', `request=${request}`]);
-  const receipt = { request, runId: /\/actions\/runs\/(\d+)/.exec(dispatched)?.[1] };
+  const receipt = await submitPublication(request, a.name);
   if (daily) recordDispatch(target, receipt, true);
   const found = await waitForPublication(receipt);
+  if (found.status === 'unconfirmed') throw Error('Statistics dispatch not confirmed: ' + request);
   if (found.conclusion !== 'success') {
     if (daily) clearDispatch(target);
     throw Error(`Statistics publication failed; baseline retained: ${found.url}`);
