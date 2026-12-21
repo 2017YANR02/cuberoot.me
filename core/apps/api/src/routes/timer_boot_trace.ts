@@ -4,6 +4,7 @@ const fileName = /^[a-zA-Z0-9_-]{1,64}[.](js|css)$/;
 const release = /^(unknown|[a-f0-9]{7,12})$/;
 const numericKeys = new Set([
   'ms', 'guard', 'hydrate', 'imported', 'timeout', 'incompatible', 'recovered', 'hiddenMs', 'changes',
+  'client', 'domReady', 'loaded', 'retry', 'freeze', 'resume', 'sequence', 'tasks', 'taskMs', 'longestMs',
   'ttfb', 'dns', 'connect', 'count', 'bytes', 'cached',
 ]);
 
@@ -33,6 +34,10 @@ export function parseTrace(body: Record<string, unknown>) {
   const trace = { route, release: body.release };
   if (observation === undefined && detail === undefined && body.outcome !== 'failure') return trace;
   if (typeof observation !== 'string' || !validDetail(detail)) return null;
+  if (body.outcome === 'attempt' && ['hidden', 'visible', 'frozen', 'resumed', 'cached', 'left', 'reload'].includes(observation)
+    && detail && typeof detail === 'object' && 'sequence' in detail && integer(detail.sequence)) {
+    return { ...trace, lifecycle: { ...detail, state: observation } };
+  }
   if (body.outcome === 'success' && observation === 'runtime') return { ...trace, runtime: detail };
   if (body.outcome === 'success' && observation === 'success') return { ...trace, success: detail };
   if (body.outcome === 'failure' && ['failure', 'pending', 'exit'].includes(observation)) {
@@ -77,6 +82,9 @@ export async function readBootTraces(days: number, filters: TraceFilters) {
              count(*) FILTER (WHERE timeout AND trace->'pending' IS NOT NULL) AS pending,
              count(*) FILTER (WHERE timeout AND trace->'failure'->>'hidden' = 'true') AS hidden
       FROM selected GROUP BY 1
+    ), incomplete AS (
+      SELECT COALESCE(trace->'lifecycle'->>'state', 'unknown') AS state, count(*) AS n
+      FROM selected WHERE outcome = 'attempt' GROUP BY 1
     ), samples AS (
       SELECT outcome, trace->outcome AS detail FROM selected WHERE trace->outcome IS NOT NULL
     ), stages AS (
@@ -84,6 +92,10 @@ export async function readBootTraces(days: number, filters: TraceFilters) {
              percentile_disc(ARRAY[0.5,0.9,0.95,0.99]) WITHIN GROUP (ORDER BY duration) AS percentiles
       FROM samples CROSS JOIN LATERAL (VALUES
         ('ttfb', (detail->>'ttfb')::int),
+        ('client', (detail->>'client')::int - (detail->>'guard')::int),
+        ('react', (detail->>'hydrate')::int - (detail->>'client')::int),
+        ('longest', (detail->>'longestMs')::int),
+        ('tasks', (detail->>'taskMs')::int),
         ('hydrate', (detail->>'hydrate')::int - (detail->>'guard')::int),
         ('imported', (detail->>'imported')::int - (detail->>'hydrate')::int),
         ('render', (detail->>'ms')::int - (detail->>'imported')::int),
@@ -104,6 +116,7 @@ export async function readBootTraces(days: number, filters: TraceFilters) {
       'route', array_agg(DISTINCT route ORDER BY route),
       'release', array_agg(DISTINCT release ORDER BY release)
     ) AS options,
+    COALESCE((SELECT json_agg(incomplete ORDER BY n DESC, state) FROM incomplete), '[]') AS incomplete,
     COALESCE((SELECT json_agg(daily ORDER BY day DESC) FROM daily), '[]') AS daily,
     COALESCE((SELECT json_agg(stages ORDER BY outcome DESC, stage) FROM stages), '[]') AS stages,
     COALESCE((SELECT json_agg(recent ORDER BY attempted_at DESC) FROM recent), '[]') AS recent

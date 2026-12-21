@@ -156,7 +156,7 @@ function classifyFailure(
 
   const combined = [reason.name, reason.message, ...evidence.flatMap(item => [item.name, item.message])]
     .join(' ');
-  if (/ChunkLoadError|Loading chunk|dynamically imported module|module script|CSS_CHUNK_LOAD_FAILED/i.test(combined)) {
+  if (/ChunkLoadError|Failed to load chunk|Loading chunk|dynamically imported module|module script|CSS_CHUNK_LOAD_FAILED/i.test(combined)) {
     return 'chunk';
   }
   if (/SyntaxError|Unexpected token|Script error|parse error|is not a function|is undefined/i.test(combined)) {
@@ -444,6 +444,10 @@ export default function TimerBootstrap({
         if (!active) return;
         stopCapture();
         const reason = describeReason(error);
+        // Turbopack has exhausted its own JS/CSS retry. A stale document may
+        // still reference a deleted build, so obtain fresh HTML once.
+        if (/ChunkLoadError|Failed to load chunk|Loading chunk|CSS_CHUNK_LOAD_FAILED|Failed to fetch dynamically imported module/i.test(reason.name + ' ' + reason.message)
+          && telemetry?.recoverAssets?.()) return;
         const next = buildTimerBootDiagnostic(error, [
           ...evidence,
           { source: 'import', name: reason.name, message: reason.message },

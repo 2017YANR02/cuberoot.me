@@ -203,6 +203,8 @@ export const timerBootTelemetryStore: TimerBootTelemetryStore = {
            ELSE NULL
          END,
          trace = CASE WHEN timer_boot_events.trace IS NULL THEN EXCLUDED.trace
+                      WHEN (EXCLUDED.trace->'lifecycle'->>'sequence')::int
+                           <= (timer_boot_events.trace->'lifecycle'->>'sequence')::int THEN timer_boot_events.trace
                       ELSE timer_boot_events.trace || COALESCE(EXCLUDED.trace, '{}'::jsonb) END,
          updated_at = NOW()`,
       [

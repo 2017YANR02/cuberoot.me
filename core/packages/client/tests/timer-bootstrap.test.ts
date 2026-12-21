@@ -146,6 +146,16 @@ describe('TimerBootstrap', () => {
     expect(diagnostic.kind).toBe('chunk');
   });
 
+  it('requests fresh HTML after a stale dynamic chunk and retains the failure UI if blocked', async () => {
+    const recoverAssets = vi.fn(() => false);
+    window.__timerBootTelemetry!.recoverAssets = recoverAssets;
+    await act(async () => root.render(createElement(TimerBootstrap, {
+      loadTimerShell: async () => { throw new Error('Failed to load chunk /_origin/_next/static/chunks/example.css from module 421428'); },
+    })));
+    expect(recoverAssets).toHaveBeenCalledOnce();
+    expect(telemetryReport).toHaveBeenCalledExactlyOnceWith('failure', 'chunk');
+  });
+
   it('classifies a rejected dynamic import as a chunk failure', async () => {
     await act(async () => {
       root.render(createElement(TimerBootstrap, {
@@ -423,7 +433,9 @@ describe('app bootstrap early guard', () => {
     expect(diagnosticRequests).toHaveLength(0);
     vi.advanceTimersByTime(1);
     expect(diagnosticRequests).toHaveLength(1);
-    expect(JSON.parse(sendBeacon.mock.calls[1]![1]).detail).toMatchObject({
+    const records = sendBeacon.mock.calls.map(call => JSON.parse(call[1]));
+    expect(records.slice(0, 5).map(record => record.observation)).toEqual([undefined, 'hidden', 'visible', 'hidden', 'visible']);
+    expect(records.find(record => record.observation === 'failure').detail).toMatchObject({
       hidden: false, hiddenMs: 210000, ms: 230000,
     });
   });
@@ -454,6 +466,50 @@ describe('app bootstrap early guard', () => {
     const detail = JSON.parse(sendBeacon.mock.calls[1]![1]).detail;
     expect(detail.incompatible).toBe(0);
     expect(detail.timeout).toBeUndefined();
+  });
+
+  it.each(['/_origin/_next/static/chunks/shell.js', '/_next/static/immutable/chunks/shell.css'])(
+    'retries an initial asset from either build without losing its URL: %s', path => {
+      vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+      const asset = path.endsWith('js') ? document.createElement('script') : document.createElement('link');
+      if (asset instanceof HTMLScriptElement) {
+        asset.src = path;
+        asset.setAttribute('async', '');
+      } else {
+        asset.rel = 'stylesheet';
+        asset.href = path;
+      }
+      document.head.appendChild(asset);
+      window.eval(APP_BOOT_EARLY_SCRIPT);
+      asset.dispatchEvent(new Event('error'));
+      const retry = document.head.lastElementChild!;
+      expect(retry).not.toBe(asset);
+      expect(retry.getAttribute(path.endsWith('js') ? 'src' : 'href')).toMatch(path);
+      retry.dispatchEvent(new Event('load'));
+      vi.advanceTimersByTime(9000);
+      expect(diagnosticRequests).toHaveLength(0);
+      retry.remove();
+    },
+  );
+
+  it('keeps a cached page alive and reports freezes without counting them as failures', () => {
+    window.eval(APP_BOOT_EARLY_SCRIPT);
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    document.dispatchEvent(new Event('freeze'));
+    document.dispatchEvent(new Event('resume'));
+    window.__timerBootTelemetry!.report('success');
+    window.dispatchEvent(new Event('pagehide'));
+    const events = sendBeacon.mock.calls.map(call => JSON.parse(call[1]));
+    expect(events.map(event => event.outcome)).toEqual(['attempt', 'attempt', 'attempt', 'attempt', 'success']);
+    expect(events.slice(1, 4).map(event => event.observation)).toEqual(['cached', 'frozen', 'resumed']);
+    expect(events[3].detail.sequence).toBe(3);
+    expect(new Set(events.map(event => event.bootId)).size).toBe(1);
+  });
+
+  it('sends a final observation when the user leaves before the timer mounts', () => {
+    window.eval(APP_BOOT_EARLY_SCRIPT);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(JSON.parse(sendBeacon.mock.calls[1]![1])).toMatchObject({ outcome: 'attempt', observation: 'left' });
   });
 
   it('recognizes immutable chunk resource failures at the early timeout', () => {

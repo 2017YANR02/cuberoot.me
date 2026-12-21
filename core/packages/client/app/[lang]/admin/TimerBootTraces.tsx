@@ -11,6 +11,15 @@ import { sessionFetch } from '@/lib/session-fetch';
 interface Observation {
   ms: number;
   guard?: number;
+  client?: number;
+  domReady?: number;
+  loaded?: number;
+  retry?: number;
+  freeze?: number;
+  resume?: number;
+  tasks?: number;
+  taskMs?: number;
+  longestMs?: number;
   hydrate?: number;
   imported?: number;
   timeout?: number;
@@ -72,6 +81,7 @@ interface Day {
 interface Report {
   options: Record<Dimension, string[] | null>;
   daily: Day[];
+  incomplete?: { state: string; n: number }[];
   stages: { stage: string; outcome: string; n: number; percentiles: number[] }[];
   recent: Failure[];
 }
@@ -85,12 +95,19 @@ function FailureTimeline({ event, kind }: { event: Failure; kind: string }) {
   const { trace } = event;
   const d = trace.failure;
   const recovery = trace.success?.recovered;
-  const last = recovery !== undefined ? trace.success : d;
+  // Early marks survive partial snapshots sent during page teardown.
+  const last = { ...d, ...trace.pending, ...trace.exit, ...(recovery !== undefined ? trace.success : {}) };
   const points: [string, number | undefined][] = [
     [t('收到首字节', 'First byte'), d?.ttfb],
     [t('启动检测开始', 'Guard started'), d?.guard],
-    [t('计时器初始化', 'Timer initialization'), last?.hydrate],
-    [t('计时器模块就绪', 'Timer module loaded'), last?.imported],
+    [t('客户端脚本开始执行', 'Client instrumentation started'), last.client],
+    [t('文档解析完成', 'DOM ready'), last.domReady],
+    [t('页面加载完成', 'Window loaded'), last.loaded],
+    [t('重试首屏资源', 'Initial asset retry'), last.retry],
+    [t('首次冻结', 'First freeze'), last.freeze],
+    [t('首次恢复执行', 'First resume'), last.resume],
+    [t('计时器初始化', 'Timer initialization'), last.hydrate],
+    [t('计时器模块就绪', 'Timer module loaded'), last.imported],
     [d?.timeout !== undefined ? t('触发超时', 'Timed out') : kind, d?.ms],
     [t('仍未启动', 'Still waiting'), trace.pending?.ms],
     [t('页面离开', 'Page left'), trace.exit?.ms],
@@ -110,6 +127,8 @@ function FailureTimeline({ event, kind }: { event: Failure; kind: string }) {
       <p>{t('启动检测后的前台耗时', 'Visible time since guard started')} {ms(Math.max(0, d.ms - (d.guard ?? 0) - d.hiddenMs))}</p>
       <p>{d.hidden ? t('报错时在后台', 'Hidden at failure') : t('报错时在前台', 'Visible at failure')}
         {' '}{t('累计隐藏', 'Time hidden')} {ms(d.hiddenMs)}&ensp;{t('可见性变化', 'Visibility changes')} {d.changes}</p>
+      {d.tasks !== undefined && <p>{t('主线程长任务数', 'Main thread long tasks')} {d.tasks}
+        &ensp;{t('总耗时', 'Total duration')} {ms(d.taskMs)}&ensp;{t('最长耗时', 'Longest task')} {ms(d.longestMs)}</p>}
       <p>{d.online ? t('在线', 'Online') : t('离线', 'Offline')} {d.net} DNS {ms(d.dns)}&ensp;{t('连接', 'Connection')} {ms(d.connect)}
         {d.worker && ' Service Worker'}</p>
       {d.count !== undefined && <p>{t('已记录资源', 'Recorded assets')} {d.count}&ensp;{t('缓存命中估计', 'Estimated cache hits')} {d.cached}&ensp;{t('传输量', 'Transferred')} {size(d.bytes)}</p>}
@@ -130,7 +149,7 @@ export default function TimerBootTraces({ revision, kinds }: { revision: number;
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const abort = new AbortController();
-    const query = new URLSearchParams({ view: 'trace', v: '3' });
+    const query = new URLSearchParams({ view: 'trace', v: '4' });
     for (const [key, value] of Object.entries(filters)) if (value) query.set(key, value);
     setLoading(true);
     setFailed(false);
@@ -150,7 +169,17 @@ export default function TimerBootTraces({ revision, kinds }: { revision: number;
   const dimensions: Record<Dimension, string> = {
     browser: t('浏览器', 'Browser'), os: t('操作系统', 'OS'), route: t('线路', 'Delivery'), release: t('发布版本', 'Release'),
   };
+  const lifecycle: Record<string, string> = {
+    hidden: t('页面隐藏', 'Hidden'), visible: t('回到前台', 'Visible again'),
+    frozen: t('页面冻结', 'Frozen'), resumed: t('恢复执行', 'Resumed'),
+    cached: t('进入往返缓存', 'In back-forward cache'), left: t('离开页面', 'Page left'),
+    reload: t('自动重新加载', 'Automatic reload'), unknown: t('无后续信号', 'No further signal'),
+  };
   const stages: Record<string, string> = {
+    client: t('启动检测至客户端脚本执行', 'Guard to client instrumentation'),
+    react: t('客户端脚本执行至计时器初始化', 'Client instrumentation to timer initialization'),
+    longest: t('最长主线程任务', 'Longest main thread task'),
+    tasks: t('主线程长任务总耗时', 'Total duration of long tasks'),
     ttfb: t('首字节', 'First byte'), hydrate: t('启动检测至计时器初始化', 'Guard to timer initialization'),
     visible: t('启动检测后的前台耗时', 'Visible time since guard started'),
     imported: t('加载计时器模块', 'Timer module load'), render: t('首次渲染', 'First render'), total: t('启动至结果', 'Time to outcome'),
@@ -186,6 +215,10 @@ export default function TimerBootTraces({ revision, kinds }: { revision: number;
           <div><dt>{t('超时率', 'Timeout rate')}</dt><dd>{percent(total.timeouts, total.attempts)}</dd></div>
           <div><dt>{t('未收到结果', 'No outcome')}</dt><dd>{total.attempts - total.successes - total.failures}</dd></div>
         </dl>
+        {!!data.incomplete?.length && <details>
+          <MoreToggle as="summary">{t('未收到结果时最后记录的页面状态', 'Last observed state for incomplete starts')}</MoreToggle>
+          <ul>{data.incomplete.map(row => <li key={row.state}>{lifecycle[row.state] ?? lifecycle.unknown} {row.n}</li>)}</ul>
+        </details>}
         <p>{t('浏览器不兼容', 'Unsupported browser')} {total.incompatible}</p>
         <p>{t('启动成功后发生运行错误的次数', 'Starts with a subsequent runtime error')} {total.runtime}</p>
         <p>{t('超时', 'Timeouts')} {total.timeouts}&ensp;{t('计时器初始化前', 'Before timer initialization')} {total.early}&ensp;{t('加载计时器模块时', 'Loading timer module')} {total.loading}</p>

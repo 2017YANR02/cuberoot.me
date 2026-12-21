@@ -125,6 +125,19 @@ describe('timer boot telemetry API', () => {
     expect((await post({ ms: -1 })).status).toBe(400);
   });
 
+  it('accepts only bounded lifecycle observations on incomplete openings', async () => {
+    const store = fakeStore();
+    const routes = createTimerBootTelemetryRoutes({ store, rateLimit: () => {} });
+    const post = (observation: string, detail: object) => routes.request('/timer/boot-events', {
+      method: 'POST', body: JSON.stringify({ version: 2, bootId: BOOT_ID, path: '/timer', outcome: 'attempt',
+        route: 'origin', release: 'abcdef123456', observation, detail }),
+    });
+    expect((await post('frozen', { ms: 1000, sequence: 2, tasks: 2, longestMs: 75, taskMs: 132, client: 810 })).status).toBe(204);
+    expect(store.record.mock.calls[0]![0].trace).toMatchObject({ lifecycle: { state: 'frozen', sequence: 2 } });
+    expect((await post('left', { ms: 1, sequence: 3, url: '/timer' })).status).toBe(400);
+    expect((await post('custom', { ms: 1, sequence: 4 })).status).toBe(400);
+  });
+
   it('authorizes filtered trace queries separately from the previous summary', async () => {
     const readTraces = vi.fn(async () => ({ daily: [] }));
     const authorizeAdmin = vi.fn(async () => {});

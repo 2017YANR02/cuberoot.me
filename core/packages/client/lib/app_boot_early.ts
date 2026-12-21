@@ -43,8 +43,9 @@ export interface TimerBootTelemetryReporter {
   outcome: TimerBootTelemetryOutcome;
   watch?: (callback: () => void, limit: number) => () => void;
   runtime?: () => void;
+  recoverAssets?: () => boolean;
   runtimeEventId?: string;
-  mark?: (stage: 'hydrate' | 'imported' | 'timeout' | 'incompatible') => void;
+  mark?: (stage: 'hydrate' | 'imported' | 'timeout' | 'incompatible' | 'client' | 'retry') => void;
   dispose?: () => void;
   leave?: () => void;
   report: (outcome: TimerBootTelemetryOutcome, failureKind?: TimerBootTelemetryFailureKind) => void;
@@ -254,7 +255,7 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
   var rendered = false;
   var renderQueued = false;
   var incompatible = false;
-  var retriedScripts = {};
+  var retriedAssets = {};
   var cancelTimer = function () {};
   var graceTimer = 0;
   try { window.sessionStorage.setItem('${EARLY_STORAGE_KEY}', '[]'); } catch (_) {}
@@ -291,6 +292,37 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     var changes = 0;
     var checkpoint = 0;
     var closed = false;
+    var sequence = 0;
+    var observer = null;
+    var blocked = 0;
+    var longest = 0;
+    var taskCount = 0;
+    function recordTasks(entries) {
+      for (var i = 0; i < entries.length; i++) {
+        var task = entries[i];
+        if (task.startTime < start) continue;
+        taskCount++;
+        blocked += task.duration;
+        longest = Math.max(longest, task.duration);
+      }
+    }
+    try {
+      if (window.PerformanceObserver && PerformanceObserver.supportedEntryTypes.indexOf('longtask') !== -1) {
+        observer = new PerformanceObserver(function (list) { recordTasks(list.getEntries()); });
+        observer.observe({ type: 'longtask', buffered: initial });
+      }
+    } catch (_) { observer = null; }
+    function lifecycle(event) {
+      if (closed || sent.success || sent.failure) return;
+      // A later start result always takes priority over these observations.
+      sequence++;
+      if (sequence <= 12 || event === 'left' || event === 'reload') send('attempt', null, event);
+    }
+    function freeze() { reporter.mark('freeze'); lifecycle('frozen'); }
+    function resume() { reporter.mark('resume'); lifecycle('resumed'); }
+    function restore(event) { if (event.persisted) resume(); }
+    function domReady() { reporter.mark('domReady'); }
+    function loaded() { reporter.mark('loaded'); }
     function now() {
       return window.performance && performance.now ? performance.now() : Date.now();
     }
@@ -304,6 +336,7 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
         hiddenMs += now() - hiddenAt;
         hiddenAt = null;
       }
+      lifecycle(document.hidden ? 'hidden' : 'visible');
     }
     // Only spend the timeout budget while this document is visible. Start a
     // fresh budget for each stage, as before. Ignore callbacks queued on hide.
@@ -335,13 +368,23 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
       schedule();
       return cancel;
     }
-    function snapshot() {
+    function snapshot(compactEvent) {
       var detail = {
         ms: elapsed(), hidden: !!document.hidden, changes: number(changes),
         hiddenMs: number(hiddenMs + (hiddenAt === null ? 0 : now() - hiddenAt)),
         online: navigator.onLine !== false
       };
       for (var key in marks) if (Object.prototype.hasOwnProperty.call(marks, key)) detail[key] = marks[key];
+      if (observer) {
+        try { recordTasks(observer.takeRecords()); } catch (_) {}
+        detail.tasks = number(taskCount);
+        detail.taskMs = number(blocked);
+        detail.longestMs = number(longest);
+      }
+      if (compactEvent) {
+        detail.sequence = sequence;
+        return detail;
+      }
       try {
         var net = navigator.connection;
         if (net && /^(slow-2g|2g|3g|4g)$/.test(net.effectiveType)) detail.net = net.effectiveType;
@@ -393,19 +436,29 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
           route: ${JSON.stringify(process.env.NEXT_PUBLIC_BOOT_ROUTE || 'unknown')},
           release: ${JSON.stringify(process.env.NEXT_PUBLIC_BOOT_RELEASE || 'unknown')},
           observation: observation,
-          detail: observation === 'runtime' ? { ms: elapsed() } : observation ? snapshot() : undefined
+          detail: observation === 'runtime' ? { ms: elapsed() } : observation ? snapshot(outcome === 'attempt') : undefined
         });
         try {
           if (navigator.sendBeacon && navigator.sendBeacon(${TIMER_BOOT_TELEMETRY_URL_JSON}, payload)) return;
         } catch (_) {}
+        if (outcome === 'attempt' && observation && window.fetch) {
+          try {
+            window.fetch(${TIMER_BOOT_TELEMETRY_URL_JSON}, {
+              method: 'POST', body: payload, keepalive: true, credentials: 'omit'
+            }).catch(function () {});
+            return;
+          } catch (_) {}
+        }
         var request = new XMLHttpRequest();
         request.open('POST', ${TIMER_BOOT_TELEMETRY_URL_JSON}, true);
         request.setRequestHeader('Content-Type', 'text/plain;charset=UTF-8');
         request.send(payload);
       } catch (_) {}
     }
-    function leave() {
+    function leave(event) {
       if (closed) return;
+      if (event && event.persisted) { lifecycle('cached'); return; }
+      lifecycle('left');
       if (marks.timeout !== undefined && !sent.success) send('failure', reporter.kind, 'exit');
       dispose();
     }
@@ -414,10 +467,34 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
       window.clearTimeout(checkpoint);
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pageshow', restore);
+      document.removeEventListener('freeze', freeze);
+      document.removeEventListener('resume', resume);
+      document.removeEventListener('DOMContentLoaded', domReady);
+      window.removeEventListener('load', loaded);
+      if (observer) observer.disconnect();
     }
     var reporter = {
       bootId: bootId, outcome: 'attempt', awaitingHydration: initial,
       watch: watch,
+      // Only a direct timer opening can safely refresh a stale build. Never
+      // reload a mounted timer, a client-side navigation, or an offline page.
+      recoverAssets: function () {
+        if (!initial || closed || sent.success || sent.failure || document.hidden ||
+            navigator.onLine === false || window.location.pathname.replace(/[/]$/, '') !== path ||
+            !document.querySelector('[data-timer-bootstrap="loading"]')) return false;
+        try {
+          var key = 'timer.boot.assetReload';
+          var time = Date.now();
+          if (time - Number(window.sessionStorage.getItem(key) || 0) < 300000) return false;
+          window.sessionStorage.setItem(key, String(time));
+          if (window.sessionStorage.getItem(key) !== String(time)) return false;
+          lifecycle('reload');
+          window.location.reload();
+          dispose();
+          return true;
+        } catch (_) { return false; }
+      },
       runtime: function () {
         if (!sent.success || sent.runtime) return;
         sent.runtime = true;
@@ -451,8 +528,16 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     };
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('pagehide', leave);
+    window.addEventListener('pageshow', restore);
+    document.addEventListener('freeze', freeze);
+    document.addEventListener('resume', resume);
+    if (initial) {
+      document.addEventListener('DOMContentLoaded', domReady);
+      window.addEventListener('load', loaded);
+    }
     try { window.__timerBootTelemetry = reporter; } catch (_) {}
     reporter.report('attempt');
+    if (document.hidden) lifecycle('hidden');
     return reporter;
   }
   function reportBootDiagnostic(report, done) {
@@ -498,7 +583,12 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
         && messageKey({ errorName: item.name, errorMessage: item.message, evidence: [], userAgent: navigator.userAgent }) !== 'message') {
       incompatible = true;
     }
-    if (incompatible || isFatal(item)) queueFailure();
+    var failedAsset = item.name === 'ResourceError' && retriedAssets[item.url];
+    var failedImport = /ChunkLoadError|Failed to load chunk|Loading chunk|CSS_CHUNK_LOAD_FAILED/i.test(item.name + ' ' + item.message)
+      && /[/]_next[/]static[/](?:immutable[/])?chunks[/]/.test(item.message);
+    if (!incompatible && (failedAsset || failedImport) && initialReporter &&
+        initialReporter.recoverAssets()) { capture.stop(); return; }
+    if (incompatible || failedAsset || isFatal(item)) queueFailure();
   }
   function isFatal(item) {
     // React retries hydration on the client. A cancelled view transition also
@@ -512,7 +602,7 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
         /importScripts.*packages_client_components_home-scene_worker_ts_/.test(item.message)) return false;
     var combined = item.name + ' ' + item.message + ' ' + (item.url || '');
     if (/_next\\/static\\/chunks/i.test(combined)) return true;
-    return /ChunkLoadError|Loading chunk|dynamically imported module|module script|CSS_CHUNK_LOAD_FAILED/i.test(combined);
+    return /ChunkLoadError|Failed to load chunk|Loading chunk|dynamically imported module|module script|CSS_CHUNK_LOAD_FAILED/i.test(combined);
   }
   function queueFailure() {
     if (stopped || rendered || renderQueued) return;
@@ -524,21 +614,28 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
   }
   // Turbopack waits for scripts in the initial HTML to register. Its dynamic
   // import retry does not re-fetch these scripts. Keep the original chunk URL.
-  function retryInitialScript(script, item) {
-    if (script.tagName !== 'SCRIPT' || script.parentNode !== document.head ||
-        !script.hasAttribute('async') || script.type === 'module' ||
-        document.readyState === 'complete' || navigator.onLine === false ||
-        !item.url || item.url.indexOf(window.location.origin + '/_next/static/chunks/') !== 0 ||
-        !/\\.js$/i.test(item.url) || retriedScripts[item.url]) return false;
-    retriedScripts[item.url] = true;
+  function retryInitialAsset(asset, item) {
+    var style = asset.tagName === 'LINK' && asset.rel === 'stylesheet';
+    if (!style && (asset.tagName !== 'SCRIPT' || !asset.hasAttribute('async') || asset.type === 'module')) return false;
+    if (asset.parentNode !== document.head || navigator.onLine === false || !item.url ||
+        item.url.indexOf(window.location.origin + '/') !== 0 ||
+        !/^[/](?:_origin[/])?_next[/]static[/](?:immutable[/])?chunks[/].+[.](?:js|css)$/i.test(item.url.slice(window.location.origin.length))) return false;
+    if (retriedAssets[item.url]) return false;
+    // Turbopack installs its own retry handlers on dynamically inserted assets.
+    if (typeof asset.onerror === 'function') return true;
+    if (document.readyState === 'complete') return false;
+    retriedAssets[item.url] = true;
+    if (initialReporter) initialReporter.mark('retry');
     try {
-      var retry = document.createElement('script');
-      retry.async = true;
-      if (script.nonce) retry.nonce = script.nonce;
-      if (script.integrity) retry.integrity = script.integrity;
-      if (script.crossOrigin !== null) retry.crossOrigin = script.crossOrigin;
-      retry.referrerPolicy = script.referrerPolicy;
-      retry.src = script.src;
+      var retry = style ? asset.cloneNode(false) : document.createElement('script');
+      if (!style) {
+        retry.async = true;
+        if (asset.integrity) retry.integrity = asset.integrity;
+        if (asset.crossOrigin !== null) retry.crossOrigin = asset.crossOrigin;
+        retry.referrerPolicy = asset.referrerPolicy;
+        retry.src = asset.src;
+      }
+      if (asset.nonce) retry.nonce = asset.nonce;
       function expired() { if (!stopped) remember(item); }
       var cancelRetry;
       if (initialReporter) cancelRetry = initialReporter.watch(expired, 8000);
@@ -547,7 +644,7 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
         cancelRetry = function () { window.clearTimeout(deadline); };
       }
       retry.onload = retry.onerror = cancelRetry;
-      document.head.replaceChild(retry, script);
+      document.head.replaceChild(retry, asset);
       return true;
     } catch (_) {
       if (cancelRetry) cancelRetry();
@@ -564,7 +661,7 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
       message: compact((error && error.message) || event.message || (url ? 'A startup resource failed to load.' : 'A startup error event was captured.')),
       url: url || undefined
     };
-    if (!error && !event.filename && retryInitialScript(target, item)) return;
+    if (!error && !event.filename && retryInitialAsset(target, item)) return;
     remember(item);
   }
   function onRejection(event) {
@@ -588,7 +685,7 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
       if (item.url) hasScriptUrl = true;
       if (item.source === 'unhandledrejection') hasUnhandled = true;
     }
-    if (/ChunkLoadError|Loading chunk|dynamically imported module|module script|CSS_CHUNK_LOAD_FAILED|_next\\/static\\/chunks/i.test(combined)) return 'chunk';
+    if (/ChunkLoadError|Failed to load chunk|Loading chunk|dynamically imported module|module script|CSS_CHUNK_LOAD_FAILED|_next\\/static\\/chunks/i.test(combined)) return 'chunk';
     if (/SyntaxError|Unexpected token|Script error|parse error|is not a function|is undefined/i.test(combined)) return 'script';
     if (hasScriptUrl) return 'script';
     if (hasUnhandled) return 'promise';

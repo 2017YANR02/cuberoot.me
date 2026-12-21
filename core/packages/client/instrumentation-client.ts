@@ -1,3 +1,6 @@
+// Time of first client execution, before React hydration.
+if (typeof window !== 'undefined') window.__timerBootTelemetry?.mark?.('client');
+
 // A dependency uses findLast even on older embedded engines.
 if (typeof Array.prototype.findLast !== 'function') {
   Object.defineProperty(Array.prototype, 'findLast', {
