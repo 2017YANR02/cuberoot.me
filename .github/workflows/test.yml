@@ -236,6 +236,7 @@ jobs:
             /scripts/stats/
             /scripts/wca-data/
             /scripts/local-artifacts/
+            /scripts/check-documentation.mjs
             /docs/data/artifacts/local-artifact-policy.json
             /docs/data/artifacts/local-artifact-paths.json
             /ops/contests/recordranks-ref.txt
@@ -567,6 +568,7 @@ jobs:
             /scripts/stats/
             /scripts/wca-data/
             /scripts/local-artifacts/
+            /scripts/check-documentation.mjs
             /docs/data/artifacts/local-artifact-policy.json
             /docs/data/artifacts/local-artifact-paths.json
             /ops/contests/recordranks-ref.txt
