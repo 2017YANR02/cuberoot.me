@@ -1,15 +1,18 @@
 'use client';
 
 import { useId } from 'react';
-import { Shuffle, AlertTriangle } from '@app-foundation/icons/lucide';
+import { ArrowUpRight, Shuffle, AlertTriangle } from '@app-foundation/icons/lucide';
 import type { AlgEntry, AlgPuzzle } from '@cuberoot/shared/alg';
 import { formatScrambleForEvent } from '@cuberoot/shared/sq1-notation';
 import { AlgFormulaReadRow } from '@/components/AlgFormulaRow';
+import AppLink from '@/components/AppLink';
 import AlgMirrorPanel, { supportsAlgMirrorPreview } from '@/components/AlgMirrorPanel';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { caseAlgIssue } from '@/lib/alg_case_alignment';
 import { caseViewAlg, displayCaseAlg, displayCaseAlgHtml, type CaseViewAngle } from '@/lib/alg_display';
+import { DEFAULT_ALG_CUBE_ORIENTATION } from '@/lib/alg_thumb_plan';
 import { consistentAlgEntry, sanitizeAlgHtml } from '@/lib/alg_html';
+import { libraryPracticeLink } from '@/lib/echo-phrase';
 import { sq1NotationText, type Sq1NotationMode } from '@/lib/sq1-pbl-notation';
 import { tr } from '@/i18n/tr';
 
@@ -46,7 +49,7 @@ export function AlgCaseSetupRow({ puzzle, setup, sq1NotationMode = 'compact', se
 }
 
 /** 可播放的公式行:切换同一朝向旁边的共享播放器。 */
-export function AlgCaseReadRow({ entry, puzzle, set, mirror, ori = 0, viewAngle = 'default', sq1NotationMode = 'compact', sourceKarnaukh, invalid, selected = false, actionsVisible = false, onToggleActions, onSelect }: {
+export function AlgCaseReadRow({ entry, puzzle, set, mirror, ori = 0, viewAngle = 'default', orientation = DEFAULT_ALG_CUBE_ORIENTATION, setup, sq1NotationMode = 'compact', sourceKarnaukh, invalid, selected = false, actionsVisible = false, onToggleActions, onSelect }: {
   entry: AlgEntry; puzzle: AlgPuzzle;
   set: string;
   /** 复用情况关系的目标；有链接则跳页，嵌入场景沿用宿主的切换回调。 */
@@ -54,6 +57,8 @@ export function AlgCaseReadRow({ entry, puzzle, set, mirror, ori = 0, viewAngle 
   /** 这条公式在第几个视角(0=FR),镜像面板要拿它算落点 */
   ori?: number;
   viewAngle?: CaseViewAngle;
+  orientation?: string;
+  setup?: string;
   sq1NotationMode?: Sq1NotationMode;
   /** PBL 的 note 是原表卡脑壳记号；其他套系的 note 仍是普通说明。 */
   sourceKarnaukh?: boolean;
@@ -64,7 +69,8 @@ export function AlgCaseReadRow({ entry, puzzle, set, mirror, ori = 0, viewAngle 
   onSelect?: () => void;
 }) {
   entry = consistentAlgEntry(entry);
-  const angledAlg = displayCaseAlg(puzzle, set, caseViewAlg(entry.alg, viewAngle));
+  const fullAlg = caseViewAlg(entry.alg, viewAngle);
+  const angledAlg = displayCaseAlg(puzzle, set, fullAlg);
   const issue = caseAlgIssue(entry);
   const invalidReason = invalid ?? issue;
   const shown = formatScrambleForEvent(puzzle, angledAlg);
@@ -75,6 +81,10 @@ export function AlgCaseReadRow({ entry, puzzle, set, mirror, ori = 0, viewAngle 
   const isKarnaukh = puzzle === 'sq1' && sq1NotationMode === 'karnaukh';
   const panelId = useId();
   const canExpand = selected && onToggleActions && supportsAlgMirrorPreview(puzzle) && !issue;
+  // The short label may omit a final U or y. Inverting that label would
+  // start a physical rehearsal from a different case or grip.
+  const practice = canExpand && puzzle === '3x3' && !invalidReason
+    ? libraryPracticeLink(fullAlg, setup ?? entry.setup ?? '', orientation) : null;
   const formula = <>
     {invalidReason && <AlertTriangle size={13} className="alg-alg-invalid-icon" aria-label={invalidReason} />}
     <span className={isKarnaukh ? 'is-karnaukh' : undefined}>
@@ -95,11 +105,17 @@ export function AlgCaseReadRow({ entry, puzzle, set, mirror, ori = 0, viewAngle 
         {onSelect ? <button type="button" className="alg-case-select-formula" aria-pressed={selected}
           disabled={!!issue} onClick={onSelect}>{formula}</button> : formula}
         {canExpand && <MoreToggle className="alg-mirror-toggle" expanded={actionsVisible} onToggle={onToggleActions}
-          aria-controls={panelId} aria-label={tr({ zh: '镜像和旋转公式', en: 'Mirrored and rotated algorithms' })} />}
+          aria-controls={panelId} aria-label={practice
+            ? tr({ zh: '镜像、旋转和公式消音练习', en: 'Mirrors, rotations and Algorithm Echo' })
+            : tr({ zh: '镜像和旋转公式', en: 'Mirrored and rotated algorithms' })} />}
       </AlgFormulaReadRow>
       {onSelect && supportsAlgMirrorPreview(puzzle) && !issue && (
         <MoreTogglePanel id={panelId} expanded={selected && actionsVisible}>
-          <AlgMirrorPanel alg={caseViewAlg(entry.alg, viewAngle)} algHtml={viewAngle === 'default' ? entry.algHtml : undefined} puzzle={puzzle} set={set} mirrorName={mirror?.partner} selfName={mirror?.self} ori={ori} mirrorHref={mirror?.partnerHref} selfHref={mirror?.selfHref} onMirrorSelect={mirror?.onPartnerSelect} onSelfSelect={mirror?.onSelfSelect} />
+          {practice && <AppLink className="btn-secondary alg-echo-link" target="_blank" rel="noopener noreferrer"
+            href={practice} onClick={event => event.stopPropagation()}>
+            {tr({ zh: '用公式消音练这条', en: 'Practice in Algorithm Echo' })}<ArrowUpRight size={14} aria-hidden />
+          </AppLink>}
+          <AlgMirrorPanel alg={fullAlg} algHtml={viewAngle === 'default' ? entry.algHtml : undefined} puzzle={puzzle} set={set} mirrorName={mirror?.partner} selfName={mirror?.self} ori={ori} mirrorHref={mirror?.partnerHref} selfHref={mirror?.selfHref} onMirrorSelect={mirror?.onPartnerSelect} onSelfSelect={mirror?.onSelfSelect} />
         </MoreTogglePanel>
       )}
     </>

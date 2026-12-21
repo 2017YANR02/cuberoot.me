@@ -1,0 +1,59 @@
+.setup, .play, .report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(30px, 7vw, 90px);
+  align-items: start;
+}
+.setup { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); margin: 0 auto; max-width: 940px; padding-top: 10px; }
+.setup > div { align-self: center; }
+.demo { display: grid; gap: 12px; margin-block: 12px; }
+.demo > div { display: flex; gap: 12px; align-items: center; }
+.demo span { color: var(--lab-muted); font-size: 14px; }
+.demo strong { display: grid; place-items: center; padding: 10px 15px; border-radius: 10px; flex: 1; color: var(--tone); background: color-mix(in srgb, var(--tone) 10%, transparent); }
+.setup [data-side="A"], .plan [data-side="A"], .name[data-side="A"], .scale [data-side="A"] { --tone: var(--lab-accent); }
+.setup [data-side="B"], .plan [data-side="B"], .name[data-side="B"], .scale [data-side="B"] { --tone: color-mix(in srgb, var(--signal-info) 70%, var(--lab-ink)); }
+.name { font-weight: 630; color: var(--tone); overflow-wrap: anywhere; }
+.plan { display: flex; gap: clamp(4px, 1.25vw, 14px); flex-wrap: wrap; }
+.plan > div { display: flex; gap: 2px; border-radius: 9px; overflow: hidden; }
+.plan span { display: grid; place-items: center; width: clamp(26px, 4vw, 44px); height: 34px; font-size: 14px; font-weight: 600; color: var(--lab-muted); background: var(--lab-soft); }
+.plan [data-active="true"] span { background: color-mix(in srgb, var(--tone) 11%, transparent); color: var(--tone); }
+.plan span[aria-current="step"] { background: var(--primary); color: var(--primary-foreground); }
+.play { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); margin: 24px 0; align-items: center; }
+.scramble { font-size: clamp(21px, 3vw, 29px); font-weight: 520; line-height: 1.65; word-spacing: .15em; margin: 0; text-wrap: pretty; user-select: all; }
+.play input { font-size: 26px; }
+.report { gap: clamp(22px, 5vw, 54px); grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
+.previous { font-size: 14px; color: var(--lab-muted); }
+.previous summary { cursor: pointer; color: var(--lab-accent); }
+.previous p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.columns { display: grid; align-items: center; grid-template-columns: 1fr 1.15fr 1.15fr 1.65fr; gap: 5px; color: var(--lab-muted); font-size: 14px; text-align: center; }
+.columns > :first-child { text-align: start; }
+.columns > :last-child { text-align: end; }
+.order { display: flex; flex-wrap: wrap; gap: 2px 6px; }
+.order[data-review] { color: var(--lab-accent); font-weight: 650; }
+.columns button { border: none; background: transparent; padding: 7px 0; color: var(--lab-ink); min-height: 40px; font: inherit; }
+.columns button:hover { color: var(--lab-accent); }
+.columns button svg { display: inline; margin-left: 4px; vertical-align: middle; }
+.scale { position: relative; height: 6px; border-radius: 8px; background: var(--lab-soft); }
+.scale::after { content: ""; position: absolute; height: 12px; inset: -3px auto auto 50%; border-left: 1px solid var(--lab-muted); }
+.scale i { position: absolute; height: 100%; border-radius: 8px; background: var(--tone); }
+.scale i[data-side="A"] { right: 50%; }
+.scale i[data-side="B"] { left: 50%; }
+@media (max-width: 780px) {
+  .setup, .play, .report { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+  .play { margin-top: 4px; margin-bottom: 0; }
+  .columns { font-size: 13px; }
+  .columns button svg { display: none; }
+}
+.measure { display: grid; gap: 6px; }
+.pad {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: var(--lab-soft); color: var(--lab-ink); padding: 16px 12px;
+  font-size: 16px; line-height: 1.45; font-weight: 600; border-radius: 16px;
+  border: 0; touch-action: none; user-select: none; -webkit-touch-callout: none;
+}
+.pad[data-phase="held"] { color: color-mix(in srgb, var(--signal-success) 65%, var(--lab-ink)); }
+.pad[data-phase="running"] { background: var(--primary); color: var(--primary-foreground); }
+body:has(.pad[data-phase="held"], .pad[data-phase="running"]) :global(.clawd-deskpet) { visibility: hidden; }
+@media (max-width: 1400px) {
+  body:has(.report) :global(.clawd-deskpet) { visibility: hidden; }
+}

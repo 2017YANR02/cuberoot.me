@@ -94,6 +94,9 @@ it('expands mirrors on explicit PLL selection and collapses without replaying', 
   await act(async () => toggle.click());
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
   expect(host.querySelectorAll('.alg-mirror-line')).toHaveLength(2);
+  const echo = host.querySelector<HTMLAnchorElement>('a[href^="/cubing-lab/echo"]')!;
+  expect(new URL(echo.href).searchParams.get('alg')).toBe(example.algs[0][0].alg);
+  expect(echo.target).toBe('_blank');
   expect(player().alg).toBe(example.algs[0][0].alg);
   expect(player().playRequest).toBe(1);
   await act(async () => toggle.click());

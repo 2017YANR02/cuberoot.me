@@ -418,8 +418,8 @@ export default function AlgCaseMetaContent({
               const selected = playable && playingScramble === null && selectedAlg === a;
               const expanded = selected && expandedAlgKey === rowKey;
               return algRowWrap(
-                <AlgCaseReadRow key={rowKey} entry={a.entry} puzzle={puzzle} set={set} viewAngle={viewAngle} mirror={mirror}
-                  selected={selected} actionsVisible={expanded}
+                <AlgCaseReadRow key={rowKey} entry={a.entry} puzzle={puzzle} set={set} viewAngle={viewAngle} orientation={orientation} mirror={mirror}
+                  setup={caseViewSetup(caseObj.setup, viewAngle)} selected={selected} actionsVisible={expanded}
                   onToggleActions={() => setExpandedAlgKey(current => current === rowKey ? null : rowKey)}
                   onSelect={playable ? () => {
                     if (!selected) setExpandedAlgKey(null);

@@ -14,6 +14,30 @@ export interface PageMetaEntry {
 export const ADMIN_USERS_TITLE = { zh: '用户', en: 'Users' } as const;
 
 export const PAGE_META: Record<string, PageMetaEntry> = {
+  'cubing-lab': {
+    title: SITE_DIRECTORY_TEXTS.cubingLab,
+    description: { zh: '用普通三阶练公式、认 PLL、和朋友让秒对战、找回打乱，或比较两颗主力魔方。', en: 'Practice algorithms, recognise PLLs, race a friend, fix a scramble or compare two 3x3 cubes.' },
+  },
+  'cubing-lab/echo': {
+    title: { zh: '公式消音', en: 'Algorithm Echo' },
+    description: { zh: '敲出自己的转动节奏，逐段藏起公式，卡住时单练前后几步。', en: 'Tap your own rhythm, hide chunks of an algorithm and loop the moves where you hesitate.' },
+  },
+  'cubing-lab/peek': {
+    title: { zh: '一眼 PLL', en: 'PLL Peek' },
+    description: { zh: '每次只看一格，试试最少看几格就能认出 PLL。', en: 'Reveal one sticker at a time. How few do you need to identify the PLL?' },
+  },
+  'cubing-lab/duel': {
+    title: { zh: '让秒擂台', en: 'Head Start' },
+    description: { zh: '按两人的平时用时让秒。可以同屏错峰出发，也可以共用一颗魔方轮流拧。', en: 'Set a handicap from your usual times. Race on one screen or take turns with one cube.' },
+  },
+  'cubing-lab/repair': {
+    title: { zh: '打乱急救', en: 'Scramble Rescue' },
+    description: { zh: '三阶打乱转错了，或忘了到哪一步？核对几个色块，找回进度或补救步骤。', en: 'Miscrambled a 3x3 or lost your place? Check a few stickers to find where to resume or how to fix it.' },
+  },
+  'cubing-lab/compare': {
+    title: { zh: '主力对照', en: 'Main Cube Matchup' },
+    description: { zh: '两颗魔方用相同打乱，轮流先拧，看看换魔方和第二遍更熟各有多少影响。', en: 'Try both cubes on identical scrambles. Switch the order to check whether going second makes a difference.' },
+  },
   'admin/product-analytics': { title: { zh: '产品使用分析', en: 'Product Usage Analytics' } },
   'admin/careers': { title: { zh: '招聘申请', en: 'Career applications' } },
   'careers': { title: { zh: '加入我们', en: 'Careers' }, description: { zh: '查看 CubeRoot 发布的职位。', en: 'Explore open positions at CubeRoot.' } },

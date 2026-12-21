@@ -8,7 +8,7 @@ import {
   Brain, Sigma, Scale, Sprout, Brush, MessageCircle, MessagesSquare, Shapes, Eye, Palette, Crosshair,
   CircleQuestionMark, Globe2, CalendarDays, Video, School, Building2,
   FileText, Radio, PanelsTopLeft, UsersRound, HardDrive,
-  Music2, History, Type as TypeIcon,
+  Music2, History, FlaskConical, Type as TypeIcon,
   type LucideIcon,
 } from '@app-foundation/icons/lucide';
 import {
@@ -102,6 +102,7 @@ const CARD_VISUALS: Partial<Record<SiteDirectoryEntry['id'], CardVisual>> = {
   calc: { Icon: Calculator },
   prediction: { Icon: TrendingDown },
   draw: { Icon: Ticket },
+  'cubing-lab': { Icon: FlaskConical },
   'frame-count': { Icon: Film },
   'puzzle-solver': { Icon: Binary },
   solver: { iconImg: '/icons/upstream/solver.png' },

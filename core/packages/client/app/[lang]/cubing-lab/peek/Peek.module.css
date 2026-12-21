@@ -1,0 +1,251 @@
+.quiz {
+  container-type: inline-size;
+  color: var(--lab-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.game {
+  display: grid;
+  grid-template-columns: minmax(260px, 360px) minmax(360px, 480px);
+  gap: clamp(26px, 6cqi, 72px);
+  align-items: center;
+  justify-content: center;
+  min-height: 390px;
+  padding-block: 12px 24px;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: repeat(5, 1fr);
+  gap: 5px;
+  aspect-ratio: 1;
+  width: 100%;
+}
+
+.center {
+  position: relative;
+  grid-row: 2 / 5;
+  grid-column: 2 / 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--lab-muted);
+  font-size: clamp(.75rem, 1.55cqi, .92rem);
+  line-height: 1.4;
+}
+
+.center strong {
+  color: var(--lab-ink);
+  font-size: clamp(2.15rem, 5cqi, 3.5rem);
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -.04em;
+}
+
+.face {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  border-radius: 6px;
+  font-size: .7rem;
+  font-weight: 750;
+}
+
+.face[data-face='F'], .face[data-face='B'] { width: 32%; height: 18px; }
+.face[data-face='L'], .face[data-face='R'] { height: 32%; width: 18px; }
+.face[data-face='F'] { bottom: 1px; }
+.face[data-face='B'] { top: 1px; }
+.face[data-face='L'] { left: 1px; }
+.face[data-face='R'] { right: 1px; }
+
+.flash {
+  position: absolute;
+  inset: 15%;
+  border-radius: 18%;
+  background: var(--lab-surface);
+  pointer-events: none;
+}
+
+.sticker, .keys button {
+  display: grid;
+  place-items: center;
+  font: inherit;
+  font-weight: 600;
+  color: var(--lab-ink);
+  background: var(--lab-soft);
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  appearance: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: color .14s, background-color .14s, opacity .14s, transform .14s;
+}
+
+.sticker {
+  border-radius: 20%;
+  font-size: clamp(.75rem, 1.45cqi, .92rem);
+  background: color-mix(in srgb, var(--lab-ink) 9%, var(--lab-soft));
+  /* A new question must not show a fading color from the previous example. */
+  transition-property: transform;
+}
+
+.covered {
+  display: grid;
+  place-items: center;
+  border-radius: 20%;
+  background: color-mix(in srgb, var(--lab-ink) 4%, transparent);
+  color: var(--lab-muted);
+}
+
+.sticker[aria-disabled="true"] { cursor: default; }
+.sticker[data-dim] { opacity: .23; }
+.sticker[data-extra] { outline: 2px dashed currentColor; outline-offset: -5px; }
+.sticker[aria-pressed="true"] { outline: 2px dashed var(--lab-accent); outline-offset: -4px; color: var(--lab-accent); }
+.sticker[data-hint] { color: var(--primary-foreground); background: var(--primary); }
+
+.controls {
+  display: grid;
+  justify-items: start;
+  align-content: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.controls h2 {
+  margin: 0;
+  font-size: clamp(1.1rem, 2.1cqi, 1.3rem);
+  color: var(--lab-ink);
+  font-weight: 630;
+  line-height: 1.4;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  width: 100%;
+  font-size: .875rem;
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(4px, .75cqi, 8px);
+  width: 100%;
+}
+
+.keys[data-pair] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.keys button { border-radius: 12px; height: 46px; }
+.keys[data-pair] button { height: 76px; font-size: 1.35rem; }
+.keys[data-pair] .both { grid-column: 1 / -1; height: 48px; font-size: 1rem; }
+.keys button:disabled { cursor: default; color: var(--lab-muted); }
+.keys button[data-out] { text-decoration: line-through; background: transparent; opacity: .48; }
+
+@media (hover: hover) {
+  .keys button:enabled:hover, .sticker[aria-disabled="false"]:hover {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    transform: translateY(-2px);
+  }
+}
+
+.keys button:focus-visible, .sticker:focus-visible, .actions > button:focus-visible {
+  text-decoration: underline 2px;
+  text-underline-offset: 3px;
+}
+
+.keys button:enabled:active, .sticker[aria-disabled="false"]:active { transform: scale(.94); }
+.actions, .stats, .differences {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.actions { width: 100%; justify-content: space-between; font-size: .875rem; }
+.actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 17px;
+  font-size: .94rem;
+  min-height: 42px;
+}
+
+.actions > button:disabled { opacity: .5; cursor: default; }
+.answer { margin-inline-start: 12px; color: var(--lab-accent); }
+.note, .differences, .stats { color: var(--lab-muted); font-size: .875rem; }
+.note, .explanation { margin: 0; line-height: 1.55; }
+.note { min-height: 3.1em; }
+.note code { color: var(--lab-ink); font-family: inherit; user-select: all; }
+.copy {
+  appearance: none;
+  background: transparent;
+  color: var(--lab-accent);
+  padding: 4px;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.copy:hover, .copy:focus-visible { text-decoration: underline; }
+.solution {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: .875rem;
+  color: var(--lab-muted);
+}
+.solution .copy { padding-inline: 0; }
+.solution .note { min-height: 0; }
+.solution a { text-decoration: none; }
+.explanation { font-size: 1rem; min-height: 3.1em; }
+.differences span { white-space: nowrap; }
+
+.stats {
+  justify-content: center;
+  gap: 12px 32px;
+  padding-top: 18px;
+  border-top: 1px solid var(--lab-line);
+}
+
+.stats b { margin-inline-start: 6px; color: var(--lab-ink); font-weight: 600; }
+.misses {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--lab-muted);
+}
+.clear { background: none; color: var(--destructive); border: 0; padding: 10px; }
+
+@container (width < 710px) {
+  .game { grid-template-columns: minmax(0, 460px); gap: 20px; padding-top: 0; }
+  .board { width: min(100%, 298px); justify-self: center; }
+  .controls { gap: 14px; }
+  .keys button { height: 42px; font-size: .94rem; }
+  .center { font-size: .75rem; }
+  .stats { justify-content: flex-start; gap: 8px 20px; }
+}
+
+@container (width < 330px) {
+  .board { gap: 3px; }
+  .keys { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .sticker { font-size: .69rem; }
+  .center { font-size: .68rem; }
+  .center strong { font-size: 1.9rem; }
+  .actions > button { font-size: .85rem; padding-inline: 13px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sticker, .keys button { transition: none; }
+}

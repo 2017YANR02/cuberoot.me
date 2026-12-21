@@ -677,6 +677,8 @@ export default function AlgCaseView({ puzzle, set, caseObj: caseProp, data, embe
                     entry={entry} puzzle={puzzle} set={set} ori={oi}
                     mirror={mirror ? { partner: mirror.partner, self: mirror.self, selfHref: hrefFor(caseObj), partnerHref: mirror.card ? hrefFor(mirror.card) : caseObj.mirrorCaseId === caseObj.id ? hrefFor(caseObj) : undefined } : undefined}
                     viewAngle={effectiveViewAngle}
+                    orientation={effectiveOrientation}
+                    setup={orientationSetup}
                     sq1NotationMode={sq1NotationMode}
                     sourceKarnaukh={isSq1Pbl}
                     invalid={invalidReasonByRow.get(`${oi}:${i}`)}

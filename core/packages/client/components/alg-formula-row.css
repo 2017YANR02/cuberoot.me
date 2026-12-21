@@ -187,3 +187,14 @@
 }
 .alg-mirror-toggle > .more-toggle-chevron { transform: rotate(-90deg); }
 .alg-mirror-toggle.is-open > .more-toggle-chevron { transform: none; }
+.btn-secondary.alg-echo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 0 6px 12px;
+  padding: 7px 12px;
+  max-width: calc(100% - 12px);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.alg-echo-link svg { flex: none; }

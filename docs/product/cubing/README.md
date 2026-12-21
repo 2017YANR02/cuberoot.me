@@ -12,6 +12,7 @@
 
 ## 文档与登记
 
+- [魔方实验室需求与五年判断](cubing-lab.md) 和 [跟踪记录](cubing-lab-tracker.md)
 - [日历改进与 WCA 比赛日历跟踪](calendar-improvements-tracker.md)
 - [魔表模拟器 / 魔表求解器 / 四视图铺开(金字塔·斜转·SQ1·魔表)](clock-and-paint-views.md)
 - [比赛分组获奖](competition-group-awards.md)
