@@ -24,8 +24,8 @@
 | 阿里云国内短信 | 2026-12-05，新公司自用资质及全称签名「上海魔方根科技有限公司」均已审核通过。移动、联通、电信均在报备中。 | 逐家验证全称签名收码，三网均通过后再切换生产。见下方短信迁移记录，工作台版本 83 已同步。 |
 | 微信「魔方根CubeRoot」账号与 ICP 备案主体 | 微信账号主体已认证为上海魔方根科技有限公司，原支付商户重绑由维护者确认。原 ICP 主办者为旧个人独资企业，微信提示「不允许变更备案主体」后，维护者申请取消微信接入。2026-11-28 核对维护者提供的「注销接入平台已通过」微信通知，通知日期为 2026-11-26，显示旧备案的微信接入注销已通过管局审核。通知提示可到工信部备案管理系统确认。维护者于 12 月 7 日（北京时间）查看后台，确认新公司备案已进入管局审核。 | 在[微信公众平台](https://mp.weixin.qq.com/)跟进管局结果或补件。通过后核对新备案号及主体，通过「版本管理」核对在架和提审版本，并在手机微信核验现网访问。 |
 | 抖音「魔方根」公安小程序登记 | 上海魔方根科技有限公司于 11 月 26 日提交。12 月 6 日维护者确认公安备案已通过。 | 版本发布与公安安全评估分别跟踪，见下方对应事项。[公安工作台](https://beian.mps.gov.cn/web/dashboard/home) |
-| Android 工信部 ICP 变更 | 2026-12-11 17:06 管局审核通过。上海魔方根科技有限公司的[阿里云订单](https://beian.aliyun.com/pcContainer/orderdetail?baOrderId=2036886747905)列有安卓和 iOS，未确认鸿蒙。 | [我的备案](https://beian.aliyun.com/pcContainer/myorder) → App → CubeRoot（沪ICP备2025130431号-2A）→ 变更。2026-12-12 11:27（北京时间）已提交[变更订单](https://beian.aliyun.com/pcContainer/orderDetail?baOrderId=2037902646857&orderType=2)，阿里云初审中。App 联系邮箱已与主体统一，人脸核验完成。鸿蒙仍须核对正式签名材料。 |
-| 鸿蒙应用市场中国大陆提审 | 12 月 1 日已将 0.1.2（1002）关联大陆发布草稿，软件包合法性达标、上架自检通过，已保存审核账号及复测说明。最近记录为未提交。 | 核对 AI 资质范围、隐私材料并完成真机验收；安卓 ICP 在办单结束后增补鸿蒙运行平台，再安排大陆提审。[鸿蒙草稿与自检记录](../product/apps/mobile-app-roadmap.md#2026-12-01-鸿蒙上架自检与订阅推送) |
+| Android 工信部 ICP 变更 | 2026-12-11 17:06 管局审核通过。上海魔方根科技有限公司的[阿里云订单](https://beian.aliyun.com/pcContainer/orderdetail?baOrderId=2036886747905)列有安卓和 iOS，未确认鸿蒙。 | [我的备案](https://beian.aliyun.com/pcContainer/myorder) → App → CubeRoot（沪ICP备2025130431号-2A）→ 变更。2026-12-12 11:27（北京时间）已提交[变更订单](https://beian.aliyun.com/pcContainer/orderDetail?baOrderId=2037902646857&orderType=2)。12 月 21 日维护者截图确认该单 12 月 15 日初审及工信部短信核验通过，仍在管局审核。办结后核实改名及双包名结果，再核对鸿蒙运行平台。 |
+| 鸿蒙应用市场中国大陆提审 | 12 月 1 日已将 0.1.2（1002）关联大陆发布草稿，软件包合法性达标、上架自检通过，已保存审核账号及复测说明。12 月 21 日再次运行智能预检通过，仍为「准备提交」。 | 核对既有附件、AI 标识、版权适用范围及隐私材料，完成真机验收；安卓 ICP 在办单结束后增补鸿蒙运行平台，再安排大陆提审。[鸿蒙草稿与自检记录](../product/apps/mobile-app-roadmap.md#2026-12-01-鸿蒙上架自检与订阅推送) |
 | 抖音小程序工信部 ICP 与发布 | 2026-12-04 核对上海魔方根科技有限公司名下「魔方根」，ICP 备案生效。`1.0.0` 于 11 月 25 日提交，11 月 29 日收到驳回通知。`1.0.3` 于 12 月 4 日上传并在后台时间 19:22:49 送审，状态「审核中」，覆盖抖音、抖音 Lite、抖音火山版。暂无线上版本，自动发布未启用。 | 驳回要求定向邀约的「教育-教育-教育服务」类目。「计算类」已添加并显示资质通过，刷新确认预设为主营且保留「信息查询」。`1.0.3` 已移除解法提示与视频复盘，12 月 7 日维护者核实新版仍在审核，主营类目结果另待回读。总排期版本 84 已同步。[小程序跟踪](../../core/apps/miniprogram/docs/implementation.md#新公司备案迁移2026-10-27) · [版本管理](https://developer.open-douyin.com/microapp/tt550923b4cb7781f301/publish?tab=versioninfo) |
 | iOS、macOS 商店版本 | 12 月 14 日 16:20（洛杉矶时间），上海魔方根科技有限公司 CubeRoot iOS 1.0.8（构建 15）[已送审](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/9a763ad3-0c7c-44d2-ac49-5b493faa0c50)，回读为 `WAITING_FOR_REVIEW`、`AFTER_APPROVAL`，保留含中国大陆和美国在内的 148 个地区。iOS 1.0.7（构建 14）于 12 月 9 日送审并在审核通过后自动发布。[审核单](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/9dc17910-af0b-4632-94cb-9ed681879a1c)已完成，[中国大陆](https://apps.apple.com/cn/app/cuberoot/id6816632957)与[美国](https://apps.apple.com/us/app/cuberoot/id6816632957)均已上线。工作台已刷新回读。macOS 0.1.4 可分发。 | 等待 Apple 审核结果，通过后核验 iOS 1.0.8 中美公开商店版本。核验 macOS 目标地区公开下载及两端正式订阅权益。 |
 | 网站 `cuberoot.me` 公安安全评估 | 上海魔方根科技有限公司已提交「魔方根」网站自评估及盖章件。公安平台显示申请时间为 2026-12-05 15:19:33（北京时间）、状态为「待审核」。系统回执确认已提交，提示属地网安部门将在 30 天内审核。 | 12 月 7 日北京时间回读「我的申请」，网站评估已审核通过。按徐汇区网安支队要求确认是否另行回传网站材料包。12 月 6 日已同步至总排期。[历史安全评估](https://beian.mps.gov.cn/web/business/safeEval/history) |
@@ -71,9 +71,11 @@
 
 ## 2026-12-21 易版权企业实名认证与 Android 电子版权
 
-上海魔方根科技有限公司「魔方根」中国大陆 Android V1.0.11。企业实名认证已提交，[个人中心](https://www.yibanquan.com.cn/center/member/myAccount.jhtml)回读「待审核」。未下单、未付款、未提交电子版权申请。工作台版本 170 已回读，待办日期为占位。版权中心 R11 单独跟踪。
+上海魔方根科技有限公司「魔方根」中国大陆 Android V1.0.11。[个人中心](https://www.yibanquan.com.cn/center/member/myAccount.jhtml)企业实名认证已通过。[我的订单](https://www.yibanquan.com.cn/center/order/orderList.jhtml)仅一笔新办，已付 600 元。[电子版权服务](https://www.yibanquan.com.cn/approve/myApprove.jhtml)已由经办方提交，2026-12-21 回读「办理中」，剩余 15 天，尚未出证。已上传源程序 60 页、说明书 13 页及盖章扫描件。新办仅列「原始取得」，范围固定为全部。项目含两份个人转让协议及职务开发，未附转让协议或[前期开发说明](https://www.yibanquan.com.cn/downloadFileTemplate.jhtml?type=qqkfsmmb)，关注补正通知。工作台版本 174 已回读。版权中心 R11 单独跟踪。
 
-实名通过后按已批准的 800 元预算分两次官网自助办理，付款前通知维护者。[普通档首证](https://www.yibanquan.com.cn/product/cc.at)使用 `me.cuberoot.app`，600 元，材料全部提交后的第二个工作日起算 10～15 个工作日。出证后办理[增加包名](https://www.yibanquan.com.cn/product/a51.at)，为 `me.cuberoot.app.huawei` 单独发证，200 元，参考 1 个工作日。两项均支持在线下单和填报，各渠道按包名使用对应证书。
+[发票管理](https://www.yibanquan.com.cn/invoice/invoiceApplyForm.jhtml)要求材料齐全并已上报上级审查机关后，在付款后两个自然月内勾选订单申请。抬头与著作权人一致，本单走电子发票。2026-12-21 提交后核查「申请发票」无可选订单，「我的发票」为空。
+
+双包预算 800 元。[普通档首证](https://www.yibanquan.com.cn/product/cc.at)使用 `me.cuberoot.app`，600 元，材料全部提交后的第二个工作日起算 10～15 个工作日。出证后办理[增加包名](https://www.yibanquan.com.cn/product/a51.at)，为 `me.cuberoot.app.huawei` 单独发证，200 元，参考 1 个工作日。两项均支持在线下单和填报，各渠道按包名使用对应证书。
 
 ## 2026-12-07 版权中心机构实名认证与 Android 软著
 
@@ -147,6 +149,16 @@ Google Play 开发者身份资料与商家收款资料分开维护；旧资料�
 上海魔方根科技有限公司已通过新账号向华为开发者联盟提交企业实名认证资料。控制台回执显示「实名认证审核中」，类型为企业用户，预计 1–2 个工作日，审核通过后邮件通知。旧工作室账号的认证记录只适用于旧主体。
 
 2026-11-27 核对维护者提供的 2026-11-24 认证通过邮件，当前提审准备状态见上表。企业实名认证的提交和通过分别记录。鸿蒙应用尚未提审。
+
+## 2026-12-21 鸿蒙大陆草稿与推送权益
+
+上海魔方根科技有限公司「魔方根」原生鸿蒙 0.1.2（1002），华为应用管理 → 分发 → 版本信息，已选中国大陆及审核通过立即上架。智能预检通过，未送审。推送服务 → 配置 → 选择应用须核对 `me.cuberoot.app`（Client ID 6917622938812608607），同名安卓应用另计。自分类权益 → 详情 → 申请记录显示订阅、工作事项提醒、即时聊天均审核通过。订阅模板与本地比赛提醒标题和正文一致，生产送达及真机验收待核实。总排期版本 177 已回读。
+
+本地同版正式 HAP 经华为工具验签通过，发行证书、公钥及核对表存于 `.local-data/harmony-release/2026-12-21/`。[华为版本草稿](https://developer.huawei.com/consumer/cn/hdc-console/index.html#/app/v2093002396023167296?appId=6917622938812608607&projectId=101653523865899490)已按实测保存 AI 文本和音频，刷新回读仍为准备提交。原有授权材料未覆盖。工作台版本 178 已回读。
+
+- 12 月 21 日在 nova 16 Pro 模拟器 6.0.2 现有 1002 包取得问答、复制、朗读界面与 PDF 入口截图。网信办公示的算法类型、编号及主体与 12 月 15 日盖章合作证明匹配。按[华为原模板和要求](https://developer.huawei.com/consumer/cn/doc/app/80301)整理的说明函底稿、源码截图及附件在上述目录的 `AI合规/`。未验证真机音频、PDF 落盘及线上文件元数据。未签章，未上传。
+- 核实[安全评估报告及通过截图](https://developer.huawei.com/consumer/cn/doc/distribution/app/50108)中的应用和单位名称、服务范围。未确认已有报告覆盖本版。核对原附件清单后再合并上传。
+- [易版权增包](https://www.yibanquan.com.cn/product/a51.at)按不同包名办理。鸿蒙和安卓官网通用包同为 `me.cuberoot.app`，区别于华为安卓渠道包。[华为常见问题](https://developer.huawei.com/consumer/cn/doc/harmonyOS-faqs/appgallery-kit-faq-0023/)说明易版权为应用级资质。当前未出证，待核两页证书的名称、主体、包名及是否限系统，不预设跨系统获准。
 
 ## 2026-11-29 鸿蒙推送自分类权益
 
