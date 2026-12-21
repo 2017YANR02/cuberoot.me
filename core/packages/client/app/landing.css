@@ -1425,7 +1425,7 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
 @media (min-width: 900px) {
     .landing-page .landing-widget--scrambles { --home-widget-placeholder-height: 8.5rem; }
 }
-.landing-page .landing-widget--forum { --home-widget-placeholder-height: 160px; }
+.landing-page .landing-widget--forum { --home-widget-placeholder-height: 420px; }
 .landing-page .landing-widget:empty {
     height: var(--home-widget-placeholder-height);
 }

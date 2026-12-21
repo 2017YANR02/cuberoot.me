@@ -14,7 +14,7 @@ export default function ForumFeedPreview() {
 
   useEffect(() => {
     let cancelled = false;
-    fetchForumFeed('latest', 1, 1)
+    fetchForumFeed('latest', 1, 3)
       .then((data) => { if (!cancelled) setThreads(data.threads); })
       .catch(() => { /* Homepage preview is optional. */ })
       .finally(() => { if (!cancelled) setReady(true); });

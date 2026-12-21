@@ -273,8 +273,8 @@
 .community-feed-replies-notice { margin: 0 0 12px; }
 .community-feed-replies-actions { padding-bottom: 4px; }
 
-.community-feed-list.is-compact .community-feed-item { padding: 12px 0; }
-.community-feed-list.is-compact .community-feed-excerpt { -webkit-line-clamp: 2; }
+.community-feed-list.is-compact .community-feed-item { padding: 10px 0; }
+.community-feed-list.is-compact .community-feed-excerpt { -webkit-line-clamp: 1; }
 
 .forum-feed-preview {
   width: 100%;
