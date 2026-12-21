@@ -1,16 +1,12 @@
-import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { IDBObjectStore } from 'fake-indexeddb';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { IndexedDbTimerStoreDriver, TimerRepository } from '../../app-ui/src/data/timer-repository';
 import { decodeWatchTimerRecord, watchTimerSlot, type WatchTimerRecord } from '../../app-ui/src/watch-timer';
 
 const env = { now: () => 1000, createId: () => 'phone-session', language: () => 'en' as const };
-beforeEach(async () => {
-  await new Promise<void>((resolve, reject) => {
-    const request = indexedDB.deleteDatabase('cuberoot-mobile');
-    request.onsuccess = () => resolve(); request.onerror = () => reject(request.error);
-  });
-});
+// Isolate both the legacy store and the current record store without duplicating their names.
+beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 async function setup() {
   const driver = new IndexedDbTimerStoreDriver();
   const repo = new TimerRepository(driver, env);
@@ -21,13 +17,13 @@ async function setup() {
 }
 describe('watch result import durability', () => {
   it('preserves original values, imports once across restart, and never overwrites phone edits or resurrects deletion', async () => {
-    const { repo, driver, record } = await setup();
+    const { repo, record } = await setup();
     const data = await repo.importWatchSolve(record);
     const solve = data.database.dataBySession['phone-session']['333']![0];
     expect(solve.id).toBe(`watch-${record.id}`);
     expect(solve.ts).toBe(500); expect(solve.timeMs).toBe(12345); expect(solve.penalty).toBe('+2');
     await repo.updateSolve('333', solve.id, { penalty: 'DNF' });
-    const restarted = new TimerRepository(driver, env);
+    const restarted = new TimerRepository(new IndexedDbTimerStoreDriver(), env);
     expect((await restarted.importWatchSolve(record)).database.dataBySession['phone-session']['333']).toHaveLength(1);
     expect((await restarted.load()).database.dataBySession['phone-session']['333']![0].penalty).toBe('DNF');
     await restarted.deleteSolve('333', solve.id);
@@ -79,7 +75,11 @@ describe('watch result import durability', () => {
     spy.mockRestore();
     expect(await driver.hasReceipt(`watch-${record.id}`)).toBe(false);
     expect((await repo.load()).database.dataBySession['phone-session']['333'] ?? []).toHaveLength(0);
-    expect((await repo.importWatchSolve(record)).database.dataBySession['phone-session']['333']).toHaveLength(1);
+    const reopened = new IndexedDbTimerStoreDriver();
+    expect(await reopened.hasReceipt(`watch-${record.id}`)).toBe(false);
+    const retry = new TimerRepository(reopened, env);
+    expect((await retry.load()).database.dataBySession['phone-session']['333'] ?? []).toHaveLength(0);
+    expect((await retry.importWatchSolve(record)).database.dataBySession['phone-session']['333']).toHaveLength(1);
   });
   it('rejects malformed / unsupported records', async () => {
     const { record } = await setup();
