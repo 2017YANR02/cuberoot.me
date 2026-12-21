@@ -124,7 +124,7 @@ function mightMatch(target: string, content: string): boolean {
   if (name.includes('button-navigation')) return /router\s*\./.test(content);
   if (name.includes('raw-history')) return /history|popstate/.test(content);
   if (name.includes('nuqs-ime')) return /<(?:input|textarea)\b|useQueryState/.test(content);
-  if (name.includes('raw-localstorage')) return /localStorage\s*\.\s*setItem/.test(content);
+  if (name.includes('raw-localstorage')) return content.includes('localStorage') && content.includes('setItem');
   if (name.includes('webkit-no-webrtc')) return /\.\s*(?:launch|launchPersistentContext)\s*\(/.test(content);
   if (name.includes('browser-regexp-lookbehind')) return content.includes('(?<=') || content.includes('(?<!');
   return true;

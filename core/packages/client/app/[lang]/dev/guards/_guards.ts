@@ -217,12 +217,12 @@ export const PAIRED_GUARDS: PairedGuard[] = [
   },
   {
     id: 'raw-localstorage',
-    scope: 'user',
-    hook: 'block-raw-localstorage-setitem.ps1',
+    scope: 'project',
+    hook: 'block-raw-localstorage-setitem.mts',
     test: 'no-raw-localstorage-setitem.test.ts',
     baseline: '0（95→0）',
-    zh: { title: '裸 localStorage.setItem', desc: '禁裸 localStorage.setItem / window.localStorage.setItem —— 线上源的 ~5MB 配额常被 timer 自动备份塞满,裸写在事件处理器里抛 QuotaExceededError 会把后续状态更新一起炸掉(2026-07 trainer 全选线上点了没反应就是这个)。一律走 lib/safe-storage 的 persistItem(捕获配额错、驱逐可再生缓存后重试、永不抛)。自带驱逐-重试循环的兜底行内 allow-raw-localstorage 豁免。' },
-    en: { title: 'Raw localStorage.setItem', desc: 'No bare localStorage.setItem / window.localStorage.setItem — the origin’s ~5MB quota is routinely packed by timer auto-backups, so a raw write throws QuotaExceededError inside an event handler and takes the following state update down with it (that’s exactly why trainer select-all silently did nothing on prod in 2026-07). All writes funnel through lib/safe-storage’s persistItem (catches the quota error, evicts regenerable caches, retries, never throws). Fallbacks with their own evict-retry loop are exempt via inline allow-raw-localstorage.' },
+    zh: { title: '浏览器存储写入', desc: '写入前和 CI 共用检查，拦截直接调用 localStorage.setItem 的代码。请用 persistItem，重要写入需检查返回值。配额不足时只回收可重建的列表缓存，保留计时器备份。自行处理异常的入口用 allow-raw-localstorage 注明理由。' },
+    en: { title: 'Browser storage writes', desc: 'The write hook and CI flag direct calls to localStorage.setItem. Use persistItem and check its return value for critical writes. On quota errors it reclaims only rebuildable list caches and preserves timer backups. Document custom error handling with allow-raw-localstorage and a reason.' },
   },
   {
     id: 'traditional',
