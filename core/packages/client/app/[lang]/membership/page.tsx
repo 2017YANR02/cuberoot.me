@@ -40,7 +40,6 @@ import './membership.css';
 import AppleMembership from './AppleMembership';
 import { isIosMembershipSurface, useAppleMembershipAvailable } from '@/lib/apple-membership-bridge';
 import { installedMembershipStore, useStoreMembershipAvailable } from '@/lib/store-membership-bridge';
-import { useWebMembershipAvailable } from '@/lib/web-membership-bridge';
 import { useInstalledAccountDetailNavigation } from '@/lib/installed-shell-navigation';
 
 
@@ -88,7 +87,6 @@ export default function MembershipPage() {
   const appleSurface = mounted && (appleAvailable || isIosMembershipSurface());
   const googleAvailable = useStoreMembershipAvailable('google');
   const googleSurface = mounted && (googleAvailable || installedMembershipStore() === 'google');
-  const directApp = useWebMembershipAvailable();
   const store = googleSurface ? 'google' : appleSurface ? 'apple' : null;
   const admin = mounted && hasAdminAccess(user);
   const loggedIn = mounted && !!user;
@@ -103,8 +101,7 @@ export default function MembershipPage() {
 
   const [plans, setPlans] = useState<MembershipPlan[] | null>(null);
   const [renewalPrices, setRenewalPrices] = useState<MembershipPlan[]>([]);
-  const [webPaymentMode, setPaymentMode] = useState<'renewal' | 'manual'>('renewal');
-  const paymentMode = directApp ? 'manual' : webPaymentMode;
+  const [paymentMode, setPaymentMode] = useState<'renewal' | 'manual'>('renewal');
   const [personalPeriod, setPersonalPeriod] = useState('month');
   const [enterprisePeriod, setEnterprisePeriod] = useState('month');
   const [payEnabled, setPayEnabled] = useState(false);
@@ -122,13 +119,13 @@ export default function MembershipPage() {
 
   // Resolve the signing channel while browsing, before mounting its checkout UI.
   useEffect(() => {
-    if (!loggedIn || directApp || store || commerceRestricted !== false) return;
+    if (!loggedIn || store || commerceRestricted !== false) return;
     let cancelled = false;
     void renewalAvailability().then(value => {
       if (!cancelled) setRenewalSetup({ owner: user, value });
     }).catch(() => {}); // The modal can retry if preloading fails.
     return () => { cancelled = true; };
-  }, [loggedIn, directApp, store, commerceRestricted, user]);
+  }, [loggedIn, store, commerceRestricted, user]);
 
   const refreshMembership = useCallback(() => {
     if (typeof window === 'undefined') return;
@@ -209,20 +206,15 @@ export default function MembershipPage() {
   const activeMember = membership?.active;
   const expiry = useMemo(() => membershipExpiry(membership), [membership]);
 
-  // 官网直装 Android 只提供单次购买。
   const renewMembership = useCallback(() => {
     if (!loggedIn) { login(); return; }
     if (membership?.planSlug?.startsWith('enterprise_')) return;
-    if (directApp) {
-      document.getElementById('personal-plans-title')?.scrollIntoView();
-      return;
-    }
     const list = renewalPrices.filter((plan) => isAutoRenewPlanSlug(plan.slug) && !plan.slug.startsWith('enterprise_'));
     const target = list.find((plan) => plan.slug === membership?.planSlug)
       ?? list.find((plan) => plan.period === (membership?.planSlug?.includes('year') ? 'year' : 'month'))
       ?? list[0];
     if (target) setSelectedAutoRenewPlan(target);
-  }, [loggedIn, login, directApp, renewalPrices, membership?.planSlug]);
+  }, [loggedIn, login, renewalPrices, membership?.planSlug]);
 
   // 全局到期提醒 banner 深链 ?renew=1 → 自动打开续费弹窗(永久会员忽略)。
   useEffect(() => {
@@ -230,7 +222,7 @@ export default function MembershipPage() {
     renewMembership();
     setRenew(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store, directApp, commerceRestricted, renew, mounted, plans, membership, renewalPrices]);
+  }, [store, commerceRestricted, renew, mounted, plans, membership, renewalPrices]);
 
   const sortedPlans = useMemo(() => plans ?? [], [plans]);
   const autoRenewPlans = renewalPrices.filter((plan) => isAutoRenewPlanSlug(plan.slug) && !plan.slug.startsWith('enterprise_'));
@@ -356,10 +348,6 @@ export default function MembershipPage() {
         </div>
       </header>
 
-      {directApp && <p className="mem-note">
-        {tr({ zh: '单次购买。已有订阅请在原渠道管理。', en: 'One-time purchases. Manage existing subscriptions in their original channel.' })}
-      </p>}
-
       {/* 当前会员状态 / 到期提醒 */}
       {membership && (activeMember || expiry?.expired) && (
         <div className={`mem-status${expiry?.expiringSoon ? ' is-warning' : ''}${expiry?.expired ? ' is-expired' : ''}`}>
@@ -410,10 +398,10 @@ export default function MembershipPage() {
         })}</div>
       ) : (
         <div className="mem-plan-sections">
-          {!directApp && <div className="mem-payment-choice">
+          <div className="mem-payment-choice">
             <BoolToggle value={paymentMode === 'renewal'} label={tr({ zh: '自动续费', en: 'Auto-renew' })}
               onChange={enabled => setPaymentMode(enabled ? 'renewal' : 'manual')} />
-          </div>}
+          </div>
           <section className="mem-plan-section mem-free-tier" aria-labelledby="free-plan-title">
             <h2 id="free-plan-title" className="mem-plan-section-title">Free</h2>
             <div className="mem-tier-price"><strong>{fmtPrice(0, 'CNY')}</strong></div>
@@ -461,13 +449,13 @@ export default function MembershipPage() {
 
       <nav className="mem-service-links mem-service-links--main" aria-label={tr({ zh: '会员服务', en: 'Membership services' })}>
         <AppLink href="/membership/subscription" prefetch={false}>{tr(MEMBERSHIP_COPY.manage)}</AppLink>
-        {!directApp && <AppLink href="/membership/renewal-terms" prefetch={false}>{tr(MEMBERSHIP_COPY.agreement)}</AppLink>}
+        <AppLink href="/membership/renewal-terms" prefetch={false}>{tr(MEMBERSHIP_COPY.agreement)}</AppLink>
       </nav>
 
       {loggedIn && donateOpen && <DonateModal lang={lang} onClose={() => setDonateOpen(false)} />}
       {buyPlan && <PayModal plan={buyPlan} channels={channels} isZh={isZh}
         onClose={() => setBuyPlan(null)} onPaid={() => { setBuyPlan(null); setJustPaid(true); refreshMembership(); }} />}
-      {!directApp && selectedAutoRenewPlan && (selectedAutoRenewPlan.period === 'month' || selectedAutoRenewPlan.period === 'year') && (
+      {selectedAutoRenewPlan && (selectedAutoRenewPlan.period === 'month' || selectedAutoRenewPlan.period === 'year') && (
         <AutoRenewModal
           key={user?.uid}
           plan={selectedAutoRenewPlan}

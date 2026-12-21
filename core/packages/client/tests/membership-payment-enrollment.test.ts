@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ uid: 1, mobile: false, inWechat: false,
+const state = vi.hoisted(() => ({ uid: 1, direct: false, open: vi.fn(), mobile: false, inWechat: false,
   availability: vi.fn(), checkout: vi.fn(), status: vi.fn(), ordinary: vi.fn() }));
 vi.mock('@/lib/membership-api', () => ({ renewalAvailability: state.availability,
   createMembershipCheckout: state.checkout, getMembershipCheckoutStatus: state.status, createOrder: state.ordinary }));
@@ -12,7 +12,7 @@ vi.mock('@/lib/auth-store', () => ({ useAuthUser: () => ({ uid: state.uid }), ge
 vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => state.mobile }));
 vi.mock('@/lib/wechat-share', () => ({ isInWeChat: () => state.inWechat }));
 vi.mock('@/lib/store-membership-bridge', () => ({ installedMembershipStore: () => null }));
-vi.mock('@/lib/web-membership-bridge', () => ({ useWebMembershipAvailable: () => false }));
+vi.mock('@/lib/web-membership-bridge', () => ({ useWebMembershipAvailable: () => state.direct, requestWebMembership: state.open }));
 vi.mock('@/i18n/tr', () => ({ tr: (copy: { zh: string }) => copy.zh }));
 vi.mock('@/components/AppLink', () => ({ default: ({ prefetch: _p, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { prefetch?: boolean }) => createElement('a', props) }));
 import AutoRenewModal from '@/app/[lang]/membership/AutoRenewModal';
@@ -31,7 +31,7 @@ async function start() {
 }
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  vi.clearAllMocks(); state.uid = 1; state.mobile = false; state.inWechat = false;
+  vi.clearAllMocks(); state.uid = 1; state.direct = false; state.mobile = false; state.inWechat = false;
   state.availability.mockResolvedValue({ available: true, channel: 'payment', termsVersion: '2026-10-14',
     paymentChannels: { wechatNative: true, wechatH5: true } });
   state.checkout.mockResolvedValue({ outTradeNo: 'Cfixture', qrcode: 'data:image/png;base64,fixture' });
@@ -107,4 +107,21 @@ it('does not create an unusable H5 order in the WeChat browser', async () => {
   await render();
   expect(host.textContent).toContain('在浏览器中支付');
   expect(state.checkout).not.toHaveBeenCalled();
+});
+
+it('opens the direct Android WeChat cashier after consent and rechecks the subscription on return', async () => {
+  state.direct = true;
+  const url = 'https://wx.tenpay.com/cgi-bin/mmpayweb-bin/checkmweb?prepay_id=fixture';
+  state.checkout.mockResolvedValue({ outTradeNo: 'Cfixture', url });
+  state.open.mockResolvedValue({ status: 'returned' });
+  await render();
+  await act(async () => host.querySelector<HTMLButtonElement>('.mem-pay-ch-wechat')!.click());
+  expect(state.checkout).not.toHaveBeenCalled();
+  await start();
+  expect(state.checkout).toHaveBeenCalledWith(plan.slug, 2999, '2026-10-14', 'wap', 'zh');
+  expect(state.ordinary).not.toHaveBeenCalled();
+  expect(state.open).toHaveBeenCalledWith(url, 1, 'zh');
+  expect(state.status).toHaveBeenCalledTimes(2);
+  expect(state.status).toHaveBeenLastCalledWith('Cfixture');
+  expect(onPaid).not.toHaveBeenCalled();
 });

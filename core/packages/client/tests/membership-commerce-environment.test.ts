@@ -109,12 +109,16 @@ describe('membership in the WeChat browser', () => {
     expect(section.querySelector('details')?.open).toBe(false);
   });
 
-  it('offers only single purchases in the direct Android app', async () => {
+  it('offers the same renewal and single purchase options in the direct Android app', async () => {
     mocks.directApp = true;
     await act(async () => root.render(createElement(MembershipPage)));
     await act(async () => reply({ miniprogram: false }));
-    expect(host.querySelector('[role="switch"][aria-label="自动续费"]')).toBeNull();
+    const toggle = host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="自动续费"]')!;
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(host.querySelector('.mem-plan-amount')?.textContent).toBe('¥29.99');
+    expect(host.textContent).toContain('自动续费服务协议');
+    await act(async () => toggle.click());
     expect(host.querySelector('.mem-plan-amount')?.textContent).toBe('¥39.99');
-    expect(host.textContent).not.toContain('自动续费服务协议');
+    expect(host.textContent).toContain('单次购买，无后续扣款');
   });
 });

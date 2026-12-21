@@ -101,7 +101,7 @@ export default function PayModal({ plan, channels, isZh, onClose, onPaid, renewa
 
   async function start(ch: PaymentChannel) {
     if (installedMembershipStore()) return;
-    if (renewalTermsVersion && (!agreed || ch !== 'wechat' || directApp)) return;
+    if (renewalTermsVersion && (!agreed || ch !== 'wechat')) return;
     if (directApp && !uid) {
       setErr(tr({ zh: '请重新登录后再支付。', en: 'Please sign in again before paying.' }));
       return;
