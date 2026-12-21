@@ -1,4 +1,5 @@
 'use client';
+import { TimerSyncControl } from './TimerSync';
 import MoreToggle from './MoreToggle';
 import { TimerSettingsSection } from './TimerTimingSettingsSections';
 import './timer-data-settings.css';
@@ -12,11 +13,12 @@ export interface TimerBackupSettingsProps {
   local: { create(): Promise<void>; list(): Promise<TimerLocalBackupEntry[]>; restore(key: string, canCommit: () => boolean): Promise<void> };
   /** Changes on every authenticated identity/session change. */
   owner: string | null;
+  uid?: number;
   login(): void;
   cloud: { meta(): Promise<TimerCloudBackupMeta>; upload(): Promise<unknown>; restore(canCommit: () => boolean): Promise<boolean> };
   disabled?: boolean;
 }
-export function TimerBackupSettings({ language, every, onEveryChange, local, owner, login, cloud, disabled = false }: TimerBackupSettingsProps) {
+export function TimerBackupSettings({ language, every, onEveryChange, local, owner, uid, login, cloud, disabled = false }: TimerBackupSettingsProps) {
   const tr = <T,>(text: { en: T; zh: T }) => text[language];
   const [everyInput, setEveryInput] = useState(String(every));
   useEffect(() => setEveryInput(String(every)), [every]);
@@ -63,6 +65,7 @@ export function TimerBackupSettings({ language, every, onEveryChange, local, own
     </TimerSettingsSection>
     <TimerSettingsSection title={tr({ en: 'Cloud backup', zh: '云备份' })}>
       {!owner ? <button type="button" className="hint-btn" data-setting-id="settings.data.cloud-sign-in" onClick={login}>{tr({ en: 'Sign in', zh: '登录' })}</button> : <>
+        <TimerSyncControl uid={uid} language={language} />
         <div className="settings-cloud-backup-row">
         <div className="modal-actions"><button type="button" className="hint-btn" data-setting-id="settings.data.cloud-upload" disabled={blocked} onClick={() => void run(async () => { const current = generation.current; await cloud.upload(); const next = await cloud.meta(); if (current === generation.current) setMeta(next); return tr({ en: 'Uploaded to cloud', zh: '已上传到云端' }); })}>{tr({ en: 'Upload', zh: '上传' })}</button>
         <button type="button" className="hint-btn" data-setting-id="settings.data.cloud-restore" disabled={blocked} onClick={() => {

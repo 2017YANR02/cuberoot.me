@@ -22,7 +22,7 @@ import { TimerKeymapSettings, TimerGoalSettings, TimerRoundSettings, TimerSettin
 import { warmupSound, play, playInspectionBeep } from '../_lib/sound';
 import { isVoiceAvailable } from '../_lib/sound/voice';
 import { resetTimerSyncSeed } from '@cuberoot/shared/timer/sync-seed';
-import { exportJson, exportSpeedstacks, importJson, inspectImportJson, listBackups, importNamedSessions, loadAll, pushBackup, restoreBackup } from '../_lib/storage/db';
+import { exportJson, exportSpeedstacks, restoreTimerJson, inspectImportJson, listBackups, migrateSessions, currentTimerDatabase, canUndoTimerImport, undoTimerImport, loadAll, pushBackup, restoreBackup } from '../_lib/storage/db';
 
 
 
@@ -57,6 +57,7 @@ import { tr } from '@/i18n/tr';
 import '@/components/wca-source.css';
 
 interface Props {
+  migrate?: boolean;
   assessment?: boolean;
   layoutAction: NonNullable<React.ComponentProps<typeof TimerSettingsPanel>['layoutAction']>;
   liveShare?: React.ReactNode;
@@ -94,7 +95,7 @@ function SettingsSection({ category, activeCategory, title, children, headerCont
   );
 }
 
-export default function SettingsPanel({ assessment, layoutAction, onClose, event, actions, presenceControl, playersControl, mergeSlotRef, onDataReplaced, liveShare }: Props) {
+export default function SettingsPanel({ migrate, assessment, layoutAction, onClose, event, actions, presenceControl, playersControl, mergeSlotRef, onDataReplaced, liveShare }: Props) {
   const preferences = useSettings();
   const s = assessment ? assessmentSettings(preferences) : preferences;
   const fixedInspection = assessment ? embeddedInspectionSec() : undefined;
@@ -108,7 +109,9 @@ export default function SettingsPanel({ assessment, layoutAction, onClose, event
   const douyin = useDouyinToolSurface();
   const optimalUser = useAuthUser();
   const metro = useMetronome();
-  const [activeCategory, setActiveCategory] = useState<TimerSettingCategoryId>('timer');
+  const [activeCategory, setActiveCategory] = useState<TimerSettingCategoryId>(migrate ? 'data' : 'timer');
+  const [canUndo, setCanUndo] = useState(canUndoTimerImport);
+  const [undoFailed, setUndoFailed] = useState(false);
   // Keep draft in sync when the active seed changes externally (e.g. settings reset).
 
   // WCA 真题沿用各项目既有的同态最优能力；随机状态只接三阶云端最优表。
@@ -349,12 +352,12 @@ export default function SettingsPanel({ assessment, layoutAction, onClose, event
         )}
 
         {activeCategory === 'data' && <TimerBackupSettings language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} every={s.autoBackupEvery} onEveryChange={autoBackupEvery => updateSettings({ autoBackupEvery })}
-          owner={getSessionToken()} login={login} local={{ create: pushBackup, list: listBackups, restore: async (key, canCommit) => {
-            if (!await restoreBackup(key, canCommit)) throw new Error('Restore failed'); onDataReplaced?.();
+          uid={user?.uid} owner={getSessionToken()} login={login} local={{ create: pushBackup, list: listBackups, restore: async (key, canCommit) => {
+            if (!await restoreBackup(key, canCommit)) throw new Error('Restore failed'); setCanUndo(true); onDataReplaced?.();
           } }} cloud={{ meta: fetchBackupMeta, upload: uploadBackup, restore: async canCommit => {
             const result = await restoreFromCloud(canCommit);
             if (result === 'invalid') throw new Error('Invalid backup');
-            if (result === 'ok') onDataReplaced?.();
+            if (result === 'ok') { setCanUndo(true); onDataReplaced?.(); }
             return result === 'ok';
           } }} />}
 
@@ -364,14 +367,22 @@ export default function SettingsPanel({ assessment, layoutAction, onClose, event
           title={tr({ zh: '导入与导出', en: 'Import and export'
         })}
         >
-          <TimerImportSettings language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} importSessions={async sessions => {
-            if (!importNamedSessions(sessions)) throw new Error('Import failed');
+          {canUndo && <button className="hint-btn" type="button" onClick={async () => {
+            if (!confirm(tr({zh:'恢复到上次导入前？之后的成绩和修改会被替换。', en:'Restore the state before the last import? This replaces later solves and edits.'}))) return;
+            try { await undoTimerImport(); setCanUndo(false); setUndoFailed(false); onDataReplaced?.(); }
+            catch { setUndoFailed(true); }
+          }}>{tr({ zh:'撤销上次导入',en:'Undo last import' })}</button>}
+          {undoFailed && <p role="alert">{tr({zh:'撤销失败，已保留原记录。',en:'Undo failed. Your data was kept.'})}</p>}
+          <TimerImportSettings web database={activeCategory === 'data' ? currentTimerDatabase() : undefined} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} importSessions={async (sessions, canCommit) => {
+            await migrateSessions(sessions, canCommit);
+            setCanUndo(true);
             onDataReplaced?.();
-          }} importBackup={async text => {
+          }} importBackup={async (text, canCommit) => {
             const preview = inspectImportJson(text);
             if (!preview) throw new Error('Invalid backup');
             if (!confirm(tr({ en: 'Importing replaces all current solves. Continue?', zh: '导入会覆盖当前全部成绩，是否继续？' }))) return false;
-            if (!importJson(text)) throw new Error('Import failed');
+            if (!await restoreTimerJson(text, canCommit)) throw new Error('Import failed');
+            setCanUndo(true);
             onDataReplaced?.();
             return true;
           }} />

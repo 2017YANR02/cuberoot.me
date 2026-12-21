@@ -3,10 +3,11 @@ import { createTimerBackupClient, countTimerBackupSolves, type TimerCloudBackupM
 import { apiUrl } from '@/lib/api-base';
 import { authHeaders } from '@/lib/admin-api';
 import { getSessionToken } from '@/lib/auth-store';
-import { exportJson, importJson } from './db';
+import { exportJson, restoreTimerJson } from './db';
 export type CloudBackupMeta = TimerCloudBackupMeta;
 export const countSolves = countTimerBackupSolves;
 const client = () => { const headers = authHeaders(); return createTimerBackupClient({ apiUrl, headers: () => headers, fetcher: sessionFetch }); };
+export const exchangeTimerEntries: ReturnType<typeof createTimerBackupClient>['sync'] = (...args) => client().sync(...args);
 export const uploadBackup = () => client().upload(exportJson());
 export const downloadBackup = () => client().download();
 export const fetchBackupMeta = () => client().meta();
@@ -16,7 +17,7 @@ export async function restoreFromCloud(canCommit: () => boolean = () => true): P
   const data = await client().download();
   if (!canCommit() || owner !== getSessionToken()) throw new Error('Account changed');
   if (!data) return 'empty';
-  return importJson(data.blob) ? 'ok' : 'invalid';
+  return await restoreTimerJson(data.blob, () => canCommit() && owner === getSessionToken()) ? 'ok' : 'invalid';
 }
 
 /** Relative "last synced" label from an epoch-seconds timestamp. */

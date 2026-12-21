@@ -368,6 +368,7 @@ export * from './TimerReplayImportModal';
 export * from './TimerReanalyzeSettings';
 export * from './TimerImportSettings';
 export * from './TimerBackupSettings';
+export * from './TimerSync';
 
 export { TimerRankSettings, TIMER_RANK_SETTING_FIELD_IDS } from './TimerRankSettings';
 
