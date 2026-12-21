@@ -81,7 +81,7 @@ export default function VideoToolsPage({ title }: { title: string }) {
         <MonitorDown size={15} strokeWidth={1.75} aria-hidden />
         <span>{t('离线桌面版', 'Offline desktop app')}</span>
       </Link>
-      <HeaderToggles />
+      {!counting && <HeaderToggles />}
     </header>
     {(counting || hasOpenedFrames) && <FrameCountPage active={counting} onReconstruct={next => {
       setHandoff(next);

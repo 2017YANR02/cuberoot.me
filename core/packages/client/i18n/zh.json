@@ -591,8 +591,6 @@
         "back1": "后退 1 帧",
         "forward10": "前进 10 帧",
         "back10": "后退 10 帧",
-        "forward1Alt": "前进 1 帧 (备选键)",
-        "back1Alt": "后退 1 帧 (备选键)",
         "scrollFrame": "滚轮 ±1 帧",
         "forward1Sec": "前进 1 秒",
         "copyFrame": "复制当前帧号"

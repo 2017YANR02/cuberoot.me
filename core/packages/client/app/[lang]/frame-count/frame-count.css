@@ -282,8 +282,132 @@
   overflow: hidden;
 }
 
-.fc-video-surface > .lesson-video-controls { z-index: 3; }
-.fc-video-surface .lesson-video-toolbar { height: auto; min-height: 40px; flex-wrap: wrap; }
+.fc-video-surface > .lesson-video-controls {
+  --fc-control-tint: color-mix(in srgb, var(--player-base) 77%, var(--player-ink));
+  --fc-control-bg: color-mix(in srgb, var(--fc-control-tint) 46%, transparent);
+  --player-track: color-mix(in srgb, var(--fc-control-tint) 66%, transparent);
+  --fc-control-size: 40px;
+  z-index: 3;
+  bottom: calc((100% - var(--fc-video-fit-height)) / 2);
+  padding: 12px 12px 8px;
+  background: transparent;
+}
+
+.fc-video-surface .video-scrubber[data-expanded=false] .lesson-video-progress { transform: none; }
+.fc-video-surface .lesson-video-progress::before {
+  height: 4px;
+  border-radius: 0;
+}
+.fc-video-surface .lesson-video-progress:hover::before { height: 5px; }
+.fc-video-surface .lesson-video-progress::after { width: 12px; height: 12px; }
+
+.fc-video-surface .lesson-video-toolbar {
+  height: auto;
+  padding-top: 3px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fc-video-surface .lesson-video-left { gap: 10px; }
+.fc-video-surface .lesson-video-right { margin-inline-start: auto; }
+.fc-video-surface .lesson-video-toolbar :is(.lesson-video-icon, .lesson-video-time, .fc-speed) {
+  height: var(--fc-control-size);
+  border-radius: 999px;
+  background-color: var(--fc-control-bg);
+  text-shadow: 0 1px 3px var(--player-base);
+}
+.fc-video-surface .lesson-video-toolbar .lesson-video-icon {
+  width: var(--fc-control-size);
+  flex-basis: var(--fc-control-size);
+  border-radius: 50%;
+  corner-shape: round;
+  padding: 0;
+}
+.fc-video-surface .lesson-video-toolbar svg { filter: drop-shadow(0 1px 2px var(--fc-control-bg)); }
+.fc-video-surface .lesson-video-left svg { fill: currentColor; }
+.fc-video-surface .lesson-video-toolbar .lesson-video-time {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding-inline: 16px;
+  font-size: 14px;
+}
+.fc-video-surface .lesson-video-toolbar :is(.lesson-video-icon, .fc-speed):hover {
+  background-color: color-mix(in srgb, var(--fc-control-tint) 72%, transparent);
+}
+.fc-video-surface .fc-speed {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 52px;
+  padding-inline: 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.fc-video-surface .fc-speed:has(:focus-visible) { outline: 2px solid var(--player-ink); }
+.fc-video-surface .fc-speed .playback-speed-select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  opacity: 0;
+}
+.fc-video-surface .fc-volume {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--fc-control-bg);
+  transition: padding .2s ease, box-shadow .2s ease;
+}
+.fc-video-surface .lesson-video-toolbar .fc-volume .lesson-video-icon { background: transparent; }
+.fc-video-surface .fc-volume .lesson-video-range[type=range] {
+  width: 0;
+  min-width: 0;
+  height: var(--fc-control-size);
+  opacity: 0;
+  background: linear-gradient(to right, var(--player-ink) var(--volume),
+    color-mix(in srgb, var(--player-ink) 26%, transparent) var(--volume)) center / 100% 2px no-repeat;
+  filter: drop-shadow(0 1px 2px var(--fc-control-bg));
+  transition: width .2s ease, opacity .14s ease;
+}
+.fc-video-surface .fc-volume::before {
+  content: attr(data-label);
+  position: absolute;
+  bottom: calc(100% + 22px);
+  left: 50%;
+  transform: translate(-50%, 4px);
+  padding: 5px 10px;
+  border-radius: 8px;
+  color: var(--player-ink);
+  background: var(--fc-control-bg);
+  text-shadow: 0 1px 3px var(--player-base);
+  font: 500 13px/1.2 var(--font-sans, system-ui);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .14s ease, transform .2s ease;
+}
+.fc-video-surface .fc-volume:not(:has(:disabled)):is(:hover, :has(:focus-visible, :active)) {
+  padding-right: 16px;
+  box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--player-base) 12%, transparent);
+
+  & .lesson-video-range[type=range] { width: 56px; opacity: 1; }
+  &::before { opacity: 1; transform: translate(-50%, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fc-video-surface .fc-volume,
+  .fc-video-surface .fc-volume::before,
+  .fc-video-surface .fc-volume .lesson-video-range[type=range] { transition: none; }
+}
+
+@container (max-width: 540px) {
+  .fc-video-surface .lesson-video-toolbar { --fc-control-size: 34px; }
+  .fc-video-surface .lesson-video-left { gap: 6px; }
+  .fc-video-surface .lesson-video-toolbar .lesson-video-time { padding-inline: 10px; font-size: 12px; }
+}
 
 /* 视频包装器 — 填满 video-zone 剩余高度, 视频按 contain 居中, 只可能单轴有黑边 */
 .fc-video-wrapper {

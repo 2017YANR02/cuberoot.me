@@ -11,14 +11,14 @@ import { copyClipboardText } from '@/lib/clipboard';
 import {
   ChevronDown, ChevronsUp, Keyboard as IconKeyboard, Upload as IconUpload,
   Download as IconExport,
-  ArrowRight, CirclePlus, X,
+  ArrowRight, CirclePlus, Volume1, Volume2, VolumeX, X,
 } from '@app-foundation/icons/lucide';
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { VideoCropSelection } from '@/components/VideoCropSelection';
 import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, videoImageTransformCss } from '@/components/VideoImageTools';
 import { VideoSourceFilmstrip } from '@/components/video/VideoSourceFilmstrip';
 import { VideoTrimTimeline } from '@/components/VideoTrimTimeline';
-import { VideoPlaybackControls, useVideoControlsVisibility } from '@/components/video/VideoPlaybackControls';
+import { formatPlaybackTime, VideoPlaybackControls, useVideoControlsVisibility } from '@/components/video/VideoPlaybackControls';
 import { VideoFrameStepButtons } from '@/components/video/VideoFrameStepButtons';
 import { PlaybackSpeedSelect } from '@cuberoot/timer-ui/PlaybackBar';
 import { useVideoViewport } from '@/hooks/useVideoViewport';
@@ -40,6 +40,7 @@ async function loadMediaInfo() {
   return mediaInfoFactory;
 }
 import { readVideoTimeline, type VideoTimeline } from '@/lib/video-tools/video-timeline';
+import { planVideoExport, verifyVideoExport } from '@/lib/video-tools/export-timing';
 import { exportVideoClip, exportVideoFrame } from '@/lib/video-tools/export';
 import { useFrameBuffer, IS_MOBILE } from './useFrameBuffer';
 import { VideoInfoButton, DecodeErrorCard, LoadingProgressOverlay } from './VideoInfoPanels';
@@ -257,7 +258,8 @@ async function detectFpsFromFile(file: File): Promise<number | null> {
 
 // ── 快捷键数据 ────────────────────────────────────────────────────────────
 
-const PLAYBACK_RATES = [0.25, 0.5, 1, 1.5, 2] as const;
+const PLAYBACK_RATES = ['frame', 0.25, 0.5, 1, 1.5, 2] as const;
+type PlaybackRate = typeof PLAYBACK_RATES[number];
 
 // action/section 字段是 i18n key 后缀, 在 'frameCount.shortcutsModal.section.*' / 'action.*' 下
 const SHORTCUTS = [
@@ -271,12 +273,10 @@ const SHORTCUTS = [
   { action: 'nextSolve', keys: ['→'] },
   { section: 'playback' },
   { action: 'playPause', keys: ['K'] },
-  { action: 'forward1', keys: ['D'] },
-  { action: 'back1', keys: ['A'] },
+  { action: 'forward1', keys: ['D', '.'], alternatives: true },
+  { action: 'back1', keys: ['A', ','], alternatives: true },
   { action: 'forward10', keys: ['E'] },
   { action: 'back10', keys: ['Q'] },
-  { action: 'forward1Alt', keys: ['.'] },
-  { action: 'back1Alt', keys: [','] },
   { action: 'scrollFrame', keys: ['Shift', 'Scroll'] },
   { action: 'forward1Sec', keys: ['L'] },
   { action: 'copyFrame', keys: ['C'] },
@@ -316,7 +316,9 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
               <span className="fc-shortcut-keys">
                 {item.keys.map((k, j) => (
                   <span key={j}>
-                    {j > 0 && <span style={{ color: 'var(--muted-foreground)', margin: '0 2px' }}>+</span>}
+                    {j > 0 && <span style={{ color: 'var(--muted-foreground)', margin: '0 2px' }}>
+                      {'alternatives' in item ? tr({ zh: '或', en: 'or' }) : '+'}
+                    </span>}
                     <kbd className="fc-kbd">{k}</kbd>
                   </span>
                 ))}
@@ -353,7 +355,9 @@ export default function FrameCountPage({ active, onReconstruct }: {
   const [videoName, setVideoName] = useState('');
   const [videoAspect, setVideoAspect] = useState<number>();
   const [isPlaying, setIsPlaying] = useState(false);
-  const playbackVisibility = useVideoControlsVisibility(active && videoSrc ? isPlaying : undefined);
+  const [framePlaying, setFramePlaying] = useState(false);
+  const playing = isPlaying || framePlaying;
+  const playbackVisibility = useVideoControlsVisibility(active && videoSrc ? playing : undefined);
   const [dragging, setDragging] = useState(false);
   const [totalFrames, setTotalFrames] = useState(0);
 
@@ -382,7 +386,14 @@ export default function FrameCountPage({ active, onReconstruct }: {
   const [startFrameMethod, setStartFrameMethod] = useState<'fps' | 'timestamp'>('fps');
 
   // 播放速率
-  const [playbackRate, setPlaybackRate] = useState(1);
+  const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(1);
+  const frameMode = playbackRate === 'frame';
+  // 倍速默认静音，手动选择后沿用用户设置。逐帧预览仍独立静音。
+  const [muteOverride, setMuteOverride] = useState<boolean | null>(null);
+  const playbackMuted = frameMode || (muteOverride ?? (playbackRate !== 1));
+  const [volume, setVolume] = useState(1);
+  const audibleVolume = playbackMuted ? 0 : volume;
+  const volumeLabel = tr({ zh: '音量', en: 'Volume' });
 
   // 多 Solve 管理
   const [solves, setSolves] = useState<Solve[]>([{ name: 'Solve 1', marks: [], time: '' }]);
@@ -769,6 +780,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
     const video = videoRef.current;
     if (!video || videoFps <= 0) return;
 
+    setFramePlaying(false);
     // 统一用 seek — play+pause 方式在高帧率视频下不精确
     video.pause();
     setIsPlaying(false);
@@ -833,33 +845,72 @@ export default function FrameCountPage({ active, onReconstruct }: {
     setUseCanvasDisplay(false);
   }, [timeline, videoFps]);
 
+  function changeVolume(level: number) {
+    const video = videoRef.current;
+    // 静音时保留上一次的非零音量，点击喇叭即可恢复。
+    if (level > 0) {
+      setVolume(level);
+      if (video) video.volume = level;
+    }
+    setMuteOverride(level === 0);
+    if (video && !video.paused && !holdPlayingRef.current) video.muted = level === 0;
+  }
+
+  // 逐帧时保持媒体暂停，按源帧索引定位，变帧率视频也不会跳帧。
+  const lastFrame = Math.min(trimEnd || totalFrames, totalFrames - 1);
+  useEffect(() => {
+    if (!active || !framePlaying || !frameMode || videoFps <= 0 || totalFrames <= 0) return;
+    const timer = window.setTimeout(() => {
+      const next = Math.min(currentFrameRef.current + 1, lastFrame);
+      seekToFrame(next);
+      if (next >= lastFrame) setFramePlaying(false);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [active, framePlaying, frameMode, videoFps, totalFrames, currentFrame, lastFrame, seekToFrame]);
+
+  const startPlayback = useCallback((video: HTMLVideoElement) => {
+    cancelAnimationFrame(seekRafRef.current);
+    setUseCanvasDisplay(false);
+    void video.play().catch(() => setIsPlaying(false));
+  }, []);
+
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
-    if (video.paused) {
-      // 取消任何拖动遗留的精确帧 rAF, 防止它在播放后又 setUseCanvasDisplay(true) 罩住 video
-      cancelAnimationFrame(seekRafRef.current);
-      video.muted = video.playbackRate !== 1;
-      video.play();
-      setIsPlaying(true);
-      setUseCanvasDisplay(false);
-    }
-    else {
+    if (frameMode) {
+      if (!framePlaying && (currentFrameRef.current >= lastFrame || currentFrameRef.current < trimStart)) {
+        seekToFrame(trimStart);
+      }
+      setFramePlaying(!framePlaying);
+    } else if (video.paused) {
+      video.muted = playbackMuted;
+      startPlayback(video);
+    } else {
       video.pause();
-      setIsPlaying(false);
     }
-  }, []);
+  }, [frameMode, framePlaying, lastFrame, trimStart, seekToFrame, playbackMuted, startPlayback]);
 
-  const changeRate = useCallback((rate: number) => {
+  function changeRate(rate: PlaybackRate) {
     const video = videoRef.current;
     if (!video) return;
-    video.playbackRate = rate;
-    video.muted = rate !== 1;
     setPlaybackRate(rate);
-  }, []);
+    if (rate === 'frame') {
+      pendingDragPlayback.current?.abort();
+      setFramePlaying(!video.paused);
+      video.pause();
+      video.muted = true;
+      seekToFrame(currentFrameRef.current);
+    } else {
+      video.playbackRate = rate;
+      video.muted = muteOverride ?? (rate !== 1);
+      if (framePlaying) startPlayback(video);
+      setFramePlaying(false);
+    }
+  }
 
   useLayoutEffect(() => {
     if (active) return;
+    setFramePlaying(false);
     holdPlayingRef.current = false;
     trimDragRef.current = null;
     isDraggingRef.current = false;
@@ -1064,6 +1115,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       if (videoSrc) URL.revokeObjectURL(videoSrc);
       // Let the video element decode its first frame before WebCodecs reads the new blob.
       setVideoFirstFrameReady(false);
+      setFramePlaying(false);
       setVideoSrc(URL.createObjectURL(file));
       setSource({ file, timeline: clock });
       setVideoName(file.name);
@@ -1301,7 +1353,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
           (target.type !== 'range' || !['.', ',', 'd', 'a'].includes(key))) return;
 
       // 长按 D/A：流畅播放
-      if (e.repeat && (key === 'd' || key === '.' || key === 'a' || key === ',')) {
+      if (!frameMode && e.repeat && (key === 'd' || key === '.' || key === 'a' || key === ',')) {
         e.preventDefault();
         const video = videoRef.current;
         if (video && !holdPlayingRef.current) {
@@ -1465,7 +1517,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [timeline, active, togglePlay, stepFrames, stepSeconds, currentFrame, addMark, addSolve, copyToClipboard, videoFps, totalFrames, frameBufferReady, getFrame, prefetch, useCanvasDisplay, navigateMarkGlobal, solves.length, t]);
+  }, [timeline, active, frameMode, togglePlay, stepFrames, stepSeconds, currentFrame, addMark, addSolve, copyToClipboard, videoFps, totalFrames, frameBufferReady, getFrame, prefetch, useCanvasDisplay, navigateMarkGlobal, solves.length, t]);
 
   // Shift+滚轮逐帧
   useEffect(() => {
@@ -1530,6 +1582,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       e.preventDefault();
       // 首次 mousemove — 进入缩略图 scrub 模式
       if (!scrubModeActive) {
+        setFramePlaying(false);
         scrubModeActive = true;
         // 拖动时必须暂停 video, 否则 RVFC 回调持续把 currentFrame 设为 video.currentTime,
         // 与拖动位置打架; 同时记住"拖动前在播放"状态以便 mouseup 后恢复
@@ -1580,7 +1633,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
         if (wasPlayingBeforeDrag) {
           const v = videoRef.current;
           if (v) {
-            v.muted = v.playbackRate !== 1;
+            v.muted = playbackMuted;
             cancelAnimationFrame(seekRafRef.current);
             // 关键: video.currentTime 是异步的, 若在 seek 未完成时切到 video 显示,
             // 浏览器会出现短暂黑屏. 等 seeked 触发后再切, canvas 期间继续显示已画的帧
@@ -1614,7 +1667,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       window.removeEventListener('pointercancel', onUp);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [timeline, active, totalFrames, trimStart, trimEnd, videoFps, seekToFrame, seekToFrameRough, beginDragOverlay]);
+  }, [timeline, active, totalFrames, trimStart, trimEnd, videoFps, seekToFrame, seekToFrameRough, beginDragOverlay, playbackMuted]);
 
   // ── Export logic ──
   const handleExport = useCallback(async () => {
@@ -1633,7 +1686,6 @@ export default function FrameCountPage({ active, onReconstruct }: {
       if (cropRect) {
         // ── Crop export: WebCodecs pipeline (GPU hardware accelerated, frame-perfect) ──
         // VideoDecoder (GPU HEVC decode) → OffscreenCanvas crop → VideoEncoder (GPU H.264) → mp4-muxer
-        // Zero frame drops, zero duplicates, original timestamps preserved, faster than realtime.
         if (!frameBufferReady || fbSamples.length === 0 || !fbDecoderConfig) {
           throw new Error(t('frameCount.error.webcodecsNotReady'));
         }
@@ -1757,11 +1809,12 @@ export default function FrameCountPage({ active, onReconstruct }: {
         muxer.finalize();
         const mp4Buf = muxTarget.buffer;
         console.log('[Export] WebCodecs output:', mp4Buf.byteLength, 'bytes,', processedCount, 'frames');
-        const blob = new Blob([mp4Buf], { type: 'video/mp4' });
+        const blob = new File([mp4Buf], `${baseName}_crop.mp4`, { type: 'video/mp4' });
+        await verifyVideoExport(blob, timeline && planVideoExport(timeline, { start: frameTime(es), end: frameTime(ee) }));
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${baseName}_crop.mp4`;
+        a.download = blob.name;
         a.click();
         URL.revokeObjectURL(url);
       } else {
@@ -2013,6 +2066,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
                 <VideoImageTools transform={imageTransform} onTransform={setImageTransform} disabled={!videoSrc}
                   cropping={cropMode} onCrop={() => {
                     if (!cropMode) {
+                      setFramePlaying(false);
                       videoRef.current?.pause();
                       viewport.reset();
                     }
@@ -2073,6 +2127,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
                     <video
                       ref={videoRef}
                       src={videoSrc}
+                      onLoadedMetadata={event => { event.currentTarget.volume = volume; }}
                       preload="auto"
                       playsInline
                       muted
@@ -2119,9 +2174,20 @@ export default function FrameCountPage({ active, onReconstruct }: {
                       thumbnail={cached ?? getKeyFrameThumb(frame)} exact={!!cached}
                       label={formatTime(start)} videoStyle={getVideoStyle()} />;
                   }}
-                  visibility={playbackVisibility} playing={isPlaying}
-                  position={currentFrame} total={Math.max(0, totalFrames - 1)} step={1} currentTime={videoFps > 0 ? formatTime(frameTime(currentFrame)) : ''}
-                  durationTime={videoFps > 0 ? formatTime(frameTime(totalFrames)) : ''}
+                  visibility={playbackVisibility} playing={playing}
+                  position={currentFrame} total={Math.max(0, totalFrames - 1)} step={1} currentTime={videoFps > 0 ? formatPlaybackTime(frameTime(currentFrame)) : ''}
+                  durationTime={videoFps > 0 ? formatPlaybackTime(frameTime(totalFrames)) : ''}
+                  afterPlay={<div className="fc-volume" data-label={volumeLabel}>
+                    <button type="button" className="lesson-video-button lesson-video-icon"
+                      disabled={frameMode} aria-label={playbackMuted ? tr({ zh: '取消静音', en: 'Unmute' }) : tr({ zh: '静音', en: 'Mute' })}
+                      onClick={() => changeVolume(playbackMuted ? volume : 0)}>
+                      {playbackMuted ? <VolumeX aria-hidden /> : volume < 0.5 ? <Volume1 aria-hidden /> : <Volume2 aria-hidden />}
+                    </button>
+                    <input className="lesson-video-range" type="range" disabled={frameMode} aria-label={volumeLabel}
+                      min={0} max={1} step={0.01} value={audibleVolume}
+                      style={{ '--volume': `${audibleVolume * 100}%` } as React.CSSProperties}
+                      onChange={event => changeVolume(event.currentTarget.valueAsNumber)} />
+                  </div>}
                   onPlay={togglePlay} onSeek={frame => {
                     const video = videoRef.current;
                     if (video && !video.paused && videoFps > 0) {
@@ -2132,8 +2198,14 @@ export default function FrameCountPage({ active, onReconstruct }: {
                   }}
                   actions={<>
                     <VideoFrameStepButtons onStep={stepFrames} active={active} showShortcuts />
-                    <PlaybackSpeedSelect label={tr({ zh: '播放倍速', en: 'Playback speed' })}
-                      value={playbackRate} options={PLAYBACK_RATES} onChange={changeRate} />
+                    <span className="fc-speed">
+                      <span aria-hidden>{frameMode ? tr({ zh: '逐帧', en: '1 fps' }) : `${playbackRate}×`}</span>
+                      <PlaybackSpeedSelect label={tr({ zh: '播放倍速', en: 'Playback speed' })}
+                        value={playbackRate} options={PLAYBACK_RATES} onChange={changeRate}
+                        formatOption={rate => rate === 'frame'
+                          ? tr({ zh: '逐帧（每秒 1 帧）', en: 'Frame by frame (1 fps)' })
+                          : `${rate}×`} />
+                    </span>
                   </>} />}
               </div>
             ) : (

@@ -5,7 +5,7 @@ import { Play, Pause } from '@app-foundation/icons/lucide';
 import { reviewCamera, reviewColorPrefix } from '@cuberoot/timer-ui/reconstruct/replay-view';
 import SimCubeView from '@cuberoot/timer-ui/SimCubeView';
 import type { F2lTransferComparison, F2lTransferHit } from '@cuberoot/timer-ui/reconstruct/cfop-personal-baseline';
-import { readExecution } from '@/lib/replay-recorded-segment';
+import { readExecution, useRecordedGroups } from '@/lib/replay-recorded-segment';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 
@@ -92,8 +92,9 @@ function Comparison({slow, fast, name, practice, cohort}: {slow: Execution; fast
 export default function ReplayExecutionPair({examples, name, practice, comparison}: {examples: F2lTransferHit[]; name: string; practice:(clip:Execution)=>ReactNode; comparison: F2lTransferComparison}) {
   const t = useT();
   const [slowHit, fastHit] = examples;
-  const slow = useMemo(()=>readExecution(slowHit),[slowHit]);
-  const fast = useMemo(()=>readExecution(fastHit),[fastHit]);
+  const groups = useRecordedGroups();
+  const slow = useMemo(()=>readExecution(slowHit,groups),[slowHit,groups]);
+  const fast = useMemo(()=>readExecution(fastHit,groups),[fastHit,groups]);
   if (!slow || !fast) return <p role="status">{t('此设备缺少可核对的两段实录，无法并排回放。','Both verified recordings are required on this device for side-by-side playback.')}</p>;
   const {before, after} = comparison;
   const inSlot = (period: typeof before) => new Set(period.hits.filter(hit=>hit.slot===slowHit.slot).map(hit=>hit.solveId)).size;

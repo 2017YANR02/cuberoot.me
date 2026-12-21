@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { buildVideoTimeline } from '@/lib/video-tools/video-timeline';
+import { checkExportTiming, planVideoExport, VideoTimingError } from '@/lib/video-tools/export-timing';
 import { parseSplits, serializeSplits } from '@/app/[lang]/frame-count/splits-file';
 
 const edit = (media_time: number, segment_duration: number) =>
@@ -53,4 +54,28 @@ it('does not discard frames just because a video is VFR, and declines unsupporte
   const frames = [0, 12, 35, 92].map(sample);
   expect(buildVideoTimeline(frames, 100, 100)).toMatchObject({ count: 4, sampleCount: 4, hiddenRanges: [] });
   expect(buildVideoTimeline(frames, 100, 100, [{...edit(0, 50), media_rate_integer: 2}])).toBeNull();
+});
+
+it('starts a full render on the first visible image even when a hidden frame overlaps zero', () => {
+  const source = buildVideoTimeline([140, 150, 160, 170].map(sample), 600, 600, [edit(147, 32)])!;
+  const plan = planVideoExport(source, { start: 0, end: source.duration });
+  expect(plan).toMatchObject({ first: 0, count: 3, start: 0.005, end: 32 / 600 });
+  const rendered = buildVideoTimeline([0, 10, 20].map(sample), 600, 600, [edit(0, 29)])!;
+  checkExportTiming(plan, rendered);
+  // A remux may keep pre-roll and the original 5 ms offset.
+  checkExportTiming(plan, source, 0);
+  expect(() => checkExportTiming(plan, buildVideoTimeline([0, 3, 13, 23].map(sample), 600, 600)))
+    .toThrow(VideoTimingError);
+});
+
+it('uses visible VFR timestamps for both edges and verifies the exported sequence', () => {
+  const source = buildVideoTimeline([0, 16, 33, 50, 66, 83].map(sample), 1000, 1000)!;
+  const plan = planVideoExport(source, { start: 0.015, end: 0.066 });
+  expect(plan).toMatchObject({ first: 1, count: 3, start: 0.016, end: 0.066 });
+  const result = (pts: number[]) => buildVideoTimeline(pts.map(cts => ({ cts, duration: 16 })), 1000, 1000);
+  checkExportTiming(plan, result([0, 17, 34]));
+  for (const output of [null, result([0, 34]), result([0, 0, 34]), result([0, 21, 34])]) {
+    expect(() => checkExportTiming(plan, output)).toThrow(VideoTimingError);
+  }
+  expect(() => planVideoExport(source, { start: 0.051, end: 0.066 })).toThrow(VideoTimingError);
 });

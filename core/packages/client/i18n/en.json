@@ -591,8 +591,6 @@
         "back1": "Back 1 frame",
         "forward10": "Forward 10 frames",
         "back10": "Back 10 frames",
-        "forward1Alt": "Forward 1 frame (alt)",
-        "back1Alt": "Back 1 frame (alt)",
         "scrollFrame": "Scroll ±1 frame",
         "forward1Sec": "Forward 1 second",
         "copyFrame": "Copy current frame"

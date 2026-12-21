@@ -48,11 +48,12 @@ export function PlaybackAnchorSelect({ atEnd, onChange, disabled, label, startLa
   </select>;
 }
 
-export function PlaybackSpeedSelect<T extends number>({
-  value, options, onChange, label, disabled, className,
+export function PlaybackSpeedSelect<T extends number | string>({
+  value, options, onChange, label, disabled, className, formatOption,
 }: {
   value: T;
   options: readonly T[];
+  formatOption?: (speed: T) => string;
   onChange: (speed: T) => void;
   label: string;
   disabled?: boolean;
@@ -63,7 +64,7 @@ export function PlaybackSpeedSelect<T extends number>({
       const speed = options[event.currentTarget.selectedIndex];
       if (speed !== undefined) onChange(speed);
     }}>
-    {options.map(speed => <option key={speed} value={speed}>{speed}×</option>)}
+    {options.map(speed => <option key={speed} value={speed}>{formatOption ? formatOption(speed) : `${speed}×`}</option>)}
   </select>;
 }
 

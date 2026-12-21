@@ -20,6 +20,7 @@ import { VideoSourceFilmstrip } from '@/components/video/VideoSourceFilmstrip';
 import { VideoFrameProgressRing } from './VideoReconProgress';
 import { VideoStatsStage } from './VideoStatsStage';
 import type { PlaybackSpeed } from '@/lib/video-recon/engine/playback-timing';
+import { VideoTimingError } from '@/lib/video-tools/export-timing';
 import type { CaptionCube } from '@/lib/video-tools/caption-cube';
 import type { VerifiedVideoDraft } from './VideoSolveAnalysis';
 import { useT } from '@/hooks/useT';
@@ -473,9 +474,10 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
       setProgress(100);
       if (useOutput) onUse?.(result);
       else downloadBlob(result.name, result);
-    } catch {
+    } catch (error) {
       setProgress(undefined);
-      if (!controller.signal.aborted) setError(t('此浏览器无法将这个视频编码为 MP4，请尝试桌面浏览器或更换视频。', 'This browser could not encode this video as MP4. Try a desktop browser or a different video.'));
+      if (!controller.signal.aborted) setError(error instanceof VideoTimingError ? error.message
+        : t('此浏览器无法将这个视频编码为 MP4，请尝试桌面浏览器或更换视频。', 'This browser could not encode this video as MP4. Try a desktop browser or a different video.'));
     } finally {
       if (task.current === controller) {
         task.current = null;

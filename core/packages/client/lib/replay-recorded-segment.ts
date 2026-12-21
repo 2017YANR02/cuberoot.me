@@ -5,11 +5,30 @@ import { replayFingerprint } from '@cuberoot/shared/timer/replay-verified';
 import { countExecutedHtm } from '@cuberoot/shared/timer/reconstruct/htm';
 import { applyScramble, toFaceletString } from '@cuberoot/shared/timer/reconstruct/state';
 import { applyOneToken } from '@cuberoot/shared/timer/reconstruct/stage-segments';
-import { loadAllSessionData } from '@/app/[lang]/timer/_lib/storage/db';
+import { useEffect, useState } from 'react';
+import { localTimerSnapshot } from './local-timer-snapshot';
+import { parseTimerDatabaseJson, type TimerSolvesByEvent } from '@cuberoot/shared/timer/persistence';
 import type { ReplayRecording } from './assistant-conversations';
 
-export function readSegment(hit: F2lTransferHit) {
-  for (const {byEvent} of loadAllSessionData()) {
+type RecordedGroups = TimerSolvesByEvent[];
+let reading: Promise<RecordedGroups> | undefined;
+export function useRecordedGroups(enabled = true) {
+  const [groups, setGroups] = useState<RecordedGroups>();
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    reading ??= localTimerSnapshot().then(text => {
+      const db = text && parseTimerDatabaseJson(text,{nowMs:0,sessionId:'default'});
+      return db ? Object.values(db.dataBySession) : [];
+    }).catch(() => []).finally(() => { reading = undefined; });
+    void reading.then(value => { if (live) setGroups(value); });
+    return () => { live = false; };
+  }, [enabled]);
+  return groups;
+}
+
+export function readSegment(hit: F2lTransferHit, groups: RecordedGroups = []) {
+  for (const byEvent of groups) {
     const solve = byEvent['333']?.find(s => s.id === hit.solveId && s.ts === hit.ts && s.timeMs === hit.timeMs
       && s.moves && replayFingerprint({event:s.event, scramble:s.scramble, moves:s.moves, totalMs:s.timeMs}) === hit.recordingKey);
     if (!solve?.moves) continue;
@@ -26,8 +45,8 @@ export function segment(recording: ReplayRecording, range: CfopReplayRange, cfop
 }
 
 /** Use the stored execution boundary; leading alignment turns belong to entry. */
-export function readExecution(hit: F2lTransferHit) {
-  const clip = readSegment(hit);
+export function readExecution(hit: F2lTransferHit, groups?: RecordedGroups) {
+  const clip = readSegment(hit, groups);
   if (!clip || clip.rotation === undefined) return;
   // Subtraction of absolute device timestamps can introduce sub-millisecond rounding.
   const start = clip.moves.findIndex(move => Math.abs(move.ts - hit.recognitionMs) < 0.001);

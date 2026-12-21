@@ -15,7 +15,7 @@ import { persistItem } from '@/lib/safe-storage';
 import { useT } from '@/hooks/useT';
 import { VideoContextMenu } from './VideoContextMenu';
 import { VideoSourceFilmstrip } from '@/components/video/VideoSourceFilmstrip';
-import { VideoPlaybackControls, VideoSettingsButton, useVideoControlsVisibility } from './VideoPlaybackControls';
+import { formatPlaybackTime, VideoPlaybackControls, VideoSettingsButton, useVideoControlsVisibility } from './VideoPlaybackControls';
 
 interface Props {
   src: string;
@@ -41,12 +41,6 @@ interface Props {
 
 const PLAYBACK_PREFERENCES = 'platform.lesson.playback';
 const PLAYBACK_RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
-
-function timeLabel(time: number) {
-  const seconds = Number.isFinite(time) ? Math.max(0, Math.floor(time)) : 0;
-  const minutes = Math.floor(seconds / 60);
-  return `${minutes >= 60 ? `${Math.floor(minutes / 60)}:` : ''}${minutes >= 60 ? String(minutes % 60).padStart(2, '0') : minutes}:${String(seconds % 60).padStart(2, '0')}`;
-}
 
 function captionTracks(tracks: TextTrackList) {
   return Array.from(tracks).filter(track => track.kind === 'captions' || track.kind === 'subtitles');
@@ -439,7 +433,7 @@ export function LessonVideoPlayer({ src, variant = 'lesson', ariaLabel, poster, 
     </button>
     {notice && <div className="lesson-video-notice" role="status">{notice}</div>}
     <VideoPlaybackControls key={src} filmstrip={!film && <VideoSourceFilmstrip source={src} />} playing={playing} visibility={visibility} keepVisible={(film && !playing) || !!menu || !!contextMenu}
-      position={current} total={duration} buffered={buffered} step={0.1} currentTime={timeLabel(current)} durationTime={timeLabel(duration)}
+      position={current} total={duration} buffered={buffered} step={0.1} currentTime={formatPlaybackTime(current)} durationTime={formatPlaybackTime(duration)}
       onSeek={seek} onPlay={() => void togglePlay()}
       afterPlay={<>
         {!film && <>

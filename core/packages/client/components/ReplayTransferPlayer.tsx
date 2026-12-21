@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef } from 'react';
-import { readSegment, segment } from '@/lib/replay-recorded-segment';
+import { readSegment, segment, useRecordedGroups } from '@/lib/replay-recorded-segment';
 import type { F2lTransferHit } from '@cuberoot/timer-ui/reconstruct/cfop-personal-baseline';
 import type { CfopReplayRange } from '@cuberoot/timer-ui/reconstruct/cfop-diagnosis';
 import PlaybackPanel from '@cuberoot/timer-ui/reconstruct/PlaybackPanel';
@@ -14,7 +14,8 @@ type Source = {hit:F2lTransferHit; recording?:never; range?:never; slot?:never; 
 export default function ReplayTransferPlayer({hit, recording, range, slot, cfopStage, rotation}: Source) {
   const host = useReconstructHost();
   const lang = useLang();
-  const clip = useMemo(() => hit ? readSegment(hit) : segment(recording, range, cfopStage !== undefined, rotation), [hit, recording, range, cfopStage, rotation]);
+  const groups = useRecordedGroups(!!hit);
+  const clip = useMemo(() => hit ? readSegment(hit, groups) : segment(recording, range, cfopStage !== undefined, rotation), [hit, recording, range, cfopStage, rotation, groups]);
   const play = useRef<((range: CfopReplayRange) => void) | null>(null);
   useEffect(() => {
     if (clip) play.current?.({firstMoveIndex:0, endMoveIndex:clip.moves.length-1, startMs:0, endMs:clip.duration});

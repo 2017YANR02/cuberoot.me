@@ -1,6 +1,6 @@
 'use client';
 
-import { readExecution } from '@/lib/replay-recorded-segment';
+import { readExecution, useRecordedGroups } from '@/lib/replay-recorded-segment';
 import { practiceSlot, whiteBottomScramble } from '@/lib/replay-practice-view';
 import { recordingRotation, reviewAlg, reviewCamera } from '@cuberoot/timer-ui/reconstruct/replay-view';
 import { useEffect, useMemo, useState } from 'react';
@@ -37,7 +37,8 @@ export function StagePractice({stage, origin, retestKey, goal, exact, practiceRo
   const [status, setStatus] = useState<'pending'|'done'|'failed'>('pending');
   const [token, setToken] = useState<string | null>();
   const [attempts, setAttempts] = useState(0);
-  const execution = useMemo(() => suppliedExecution ?? (executionHit && readExecution(executionHit)), [suppliedExecution, executionHit]);
+  const groups = useRecordedGroups(!!executionHit && !suppliedExecution);
+  const execution = useMemo(() => suppliedExecution ?? (executionHit && readExecution(executionHit,groups)), [suppliedExecution, executionHit, groups]);
   const role = practiceRole ?? (retestKey ? 'retest' : 'recorded');
   const scope = origin && JSON.stringify([origin.solveKey, stage.key]);
   useEffect(() => {

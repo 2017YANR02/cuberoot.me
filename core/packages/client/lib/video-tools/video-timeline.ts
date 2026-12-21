@@ -83,6 +83,7 @@ export function buildVideoTimeline(samples: readonly Timing[], scale: number, mo
   const frameAt = (time: number) => Math.max(0, floorIndex(pts, time));
   return {
     count, sampleCount, hiddenRanges, duration, fps: count / mediaDuration, pts, decodeToFrame,
+    tick: 1 / scale, lastEnd: ends[count - 1],
     frameToDecode: Int32Array.from(visible),
     frameAt,
     timeAt: (frame: number) => frame >= count ? duration : pts[Math.max(0, frame)],
