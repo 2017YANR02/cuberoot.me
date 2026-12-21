@@ -15,6 +15,8 @@ export const ACHIEVEMENT_TITLES = {
   historicalNR: { zh: '曾获国家纪录', en: 'Historical national record' },
   slam: { zh: '大满贯', en: 'Grand Slam' },
   gold: { zh: '金牌大满贯', en: 'Gold Medal Grand Slam' },
+  reconer: { zh: '复盘达人', en: 'Reconstructor' },
+  solver: { zh: '复盘焦点', en: 'In the spotlight' },
   hundred: { zh: '百赛选手', en: 'Century competitor' },
   allEvents: { zh: '全项目选手', en: 'All-event explorer' },
   personalMember: { zh: '个人会员', en: 'Personal member' },
@@ -74,6 +76,8 @@ const ART = {
   triplets: { light: '#c7a8f5', dark: '#354986', rim: '#f3dafa', shape: 'M100 7 123 62 182 43 157 100 184 157 123 139 100 193 77 139 16 157 43 100 18 43 77 62Z' },
   passport: { light: '#a5d2f9', dark: '#405186', rim: '#e1f1ff', shape: 'M24 15H176V185H24V15Z' },
   worldPodium: { light: '#a9dcf7', dark: '#315e94', rim: '#f9e2a8', shape: 'M30 20H170V105Q167 158 100 190Q33 158 30 105Z' },
+  reconer: { light: '#8cf0d2', dark: '#135c65', rim: '#d4ffe5', shape: 'M100 6 179 48V140L100 194 21 140V48Z' },
+  solver: { light: '#ad9cf4', dark: '#392278', rim: '#ffe2a2', shape: 'M100 10A90 90 0 1 1 99.99 10Z' },
   hundred: { light: '#ffd4a0', dark: '#964568', rim: '#ffe8b5', shape: 'M49 12H151L185 48V152L151 188H49L15 152V48Z' },
   allEvents: { light: '#b4f2e3', dark: '#305a98', rim: '#d9fff5', shape: 'M100 8 166 29 191 94 169 156 100 192 31 156 9 94 34 29Z' },
   champion: { light: '#ffbb96', dark: '#862d56', rim: '#ffd27d', shape: 'M100 9 173 35V98Q171 153 100 190Q29 153 27 98V35Z' },
@@ -445,6 +449,17 @@ export const AchievementMedal = memo(function AchievementMedal({ kind, event, re
             <circle cx="100" cy="121" r="25" stroke="#90653e" strokeWidth="2" />
             <path d="m100 104 5 11 12 2-9 8 2 12-10-6-10 6 2-12-9-8 12-2Z" fill="#fff3d4" />
           </>}
+          {(kind === 'reconer' || kind === 'solver') && <g stroke={paint('pearl')} strokeWidth="4" strokeLinejoin="round">
+            {kind === 'solver' && <path d="M56 76H44V51H69M131 51H156V76M44 124V149H69M131 149H156V124" stroke={paint('gold')} strokeWidth="7" />}
+            <path d="M100 49 145 73 100 99 55 73Z" fill={paint('gold')} />
+            <path d="M55 73 100 99V152L55 126Z" fill={paint('ocean')} />
+            <path d="M145 73 100 99V152L145 126Z" fill={paint('ruby')} />
+            <path d="M77 61 122 86V139M123 61 78 86V139M55 99 100 125 145 99" strokeWidth="3" />
+            {kind === 'reconer' && <g transform="rotate(36 130 115)">
+              <path d="M119 62Q130 54 141 62V151L130 176 119 151Z" fill={paint('gold')} />
+              <path d="M119 79H141M119 151H141" />
+            </g>}
+          </g>}
           {kind === 'hundred' && <>
 
             <path d="M56 147 41 175 67 169 77 184 91 151M109 151 123 184 134 169 159 175 144 147" fill={paint('ruby')} stroke="#ffd6d5" strokeWidth="2" />
@@ -520,7 +535,7 @@ export const AchievementMedal = memo(function AchievementMedal({ kind, event, re
       </svg>
       {record && <span className="wp-achievement-record"><RecordBadge record={record} /></span>}
       {event && <span className="wp-achievement-event"><EventIcon event={event} /></span>}
-      {tier && <span className="wp-achievement-count">×{recordCount}</span>}
+      {(tier || kind === 'reconer' || kind === 'solver') && <span className="wp-achievement-count">×{recordCount}</span>}
       {achievement && <span className="wp-achievement-count">{achievement.kind === 'worldPodium' ? ['','1','2','3'][achievement.place ?? 1] : achievement.kind === 'monument' ? `${achievement.count}d` : `×${achievement.count}`}</span>}
     </span>
   );

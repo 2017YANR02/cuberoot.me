@@ -16,6 +16,10 @@ import { fetchWcaPersonChampionshipPodiums, type ChampionshipPodiumRow, type Wca
 import './person-achievements.css';
 import { EXPLORER_ACHIEVEMENTS, personalExplorerAchievements, groupExplorerAchievements, fetchExplorerAchievements, femaleRecordAchievements, type FemalePersonRecord, type ExplorerAchievement } from '@/lib/person-achievements';
 
+import { RECON_BADGE_MIN, rankedReconsHref, type ReconRole } from '@/lib/recon-rankings';
+
+type Credits = Partial<Record<ReconRole, number>>;
+
 interface Achievement {
   wcaId: string;
   eventId: string;
@@ -24,7 +28,8 @@ interface Achievement {
 
 const EMPTY: never[] = [];
 
-export const GrandSlamBadges = memo(function GrandSlamBadges({ rows, wcaId, isZh, records = {}, podiums = EMPTY, results = EMPTY, comps = EMPTY, countryIso2 = '', extraAchievements = EMPTY, memberKind = null, memberLifetime = false, femaleRecords = EMPTY, femaleNationalComplete = false }: {
+export const GrandSlamBadges = memo(function GrandSlamBadges({ credits, rows, wcaId, isZh, records = {}, podiums = EMPTY, results = EMPTY, comps = EMPTY, countryIso2 = '', extraAchievements = EMPTY, memberKind = null, memberLifetime = false, femaleRecords = EMPTY, femaleNationalComplete = false }: {
+  credits?: Credits;
   rows: Achievement[]; wcaId: string; isZh: boolean;
   records?: WcaPersonProfile['personal_records'];
   podiums?: (Pick<ChampionshipPodiumRow, 'level' | 'place' | 'eventId'> & Partial<ChampionshipPodiumRow>)[];
@@ -81,7 +86,8 @@ export const GrandSlamBadges = memo(function GrandSlamBadges({ rows, wcaId, isZh
     CANCELLED_EVENT_IDS.has(event) ? [] : (['single', 'average'] as const)
       .filter(type => results[type]?.world_rank === 1 && results[type]!.best > 0)
       .map(type => `${eventDisplayName(event, isZh)} ${type === 'single' ? t('单次', 'Single') : t('平均', 'Average')} ${formatWcaResult(results[type]!.best, event, type)}`));
-  if (!memberKind && !achievements.length && !champions.length && !currentRecords.length && !historical.size && !hundred && !allEvents && !explorer.length && !female.history.length) return null;
+  const badges = (['reconer', 'solver'] as const).filter(role => (credits?.[role] ?? 0) >= RECON_BADGE_MIN);
+  if (!badges.length && !memberKind && !achievements.length && !champions.length && !currentRecords.length && !historical.size && !hundred && !allEvents && !explorer.length && !female.history.length) return null;
   return (
     <section className="wp-achievements" aria-label={t('成就', 'Achievements')}>
       <div className="wp-achievements-list">
@@ -95,6 +101,12 @@ export const GrandSlamBadges = memo(function GrandSlamBadges({ rows, wcaId, isZh
               : t('CubeRoot 有效个人会员。感谢你对 CubeRoot 的支持。', 'An active CubeRoot individual member. Thank you for supporting CubeRoot.')}>
           <AppLink href="/membership" prefetch={false}>{t('了解会员权益', 'Explore membership benefits')}</AppLink>
         </AchievementBadge>}
+        {badges.map(role => <AchievementBadge key={role} kind={role} recordCount={credits?.[role]}
+          description={role === 'reconer'
+            ? t(`为至少 ${RECON_BADGE_MIN} 条公开复盘担任复盘者。`, `Credited for at least ${RECON_BADGE_MIN} public reconstructions.`)
+            : t(`至少 ${RECON_BADGE_MIN} 条公开复盘收录了这位选手的还原。`, `Featured as a solver in at least ${RECON_BADGE_MIN} public reconstructions.`)}>
+          <AppLink href={rankedReconsHref(wcaId, role)} prefetch={false}>{t('查看复盘', 'View reconstructions')}</AppLink>
+        </AchievementBadge>)}
         {explorer.map(a => <AchievementBadge key={`${a.kind}:${a.event}:${a.record}`} kind={a.kind} event={a.event} achievement={a}
           name={[a.event ? eventDisplayName(a.event, isZh) : '', a.record].filter(Boolean).join(' ')}
           description={t(EXPLORER_ACHIEVEMENTS[a.kind].description.zh, EXPLORER_ACHIEVEMENTS[a.kind].description.en)}>
@@ -161,7 +173,7 @@ export const GrandSlamBadges = memo(function GrandSlamBadges({ rows, wcaId, isZh
   );
 });
 
-const PersonAchievements = memo(function PersonAchievements({ wcaId, isZh, records, results, comps, countryIso2, femaleRecords, femaleNationalComplete }: { wcaId: string; isZh: boolean; records: WcaPersonProfile['personal_records']; results: WcaResultRow[] | null; comps: WcaCompetition[] | null; countryIso2?: string; femaleRecords?: FemalePersonRecord[]; femaleNationalComplete?: boolean }) {
+const PersonAchievements = memo(function PersonAchievements({ credits, wcaId, isZh, records, results, comps, countryIso2, femaleRecords, femaleNationalComplete }: { credits?: Credits; wcaId: string; isZh: boolean; records: WcaPersonProfile['personal_records']; results: WcaResultRow[] | null; comps: WcaCompetition[] | null; countryIso2?: string; femaleRecords?: FemalePersonRecord[]; femaleNationalComplete?: boolean }) {
   const [member, setMember] = useState<{ wcaId: string; kind: ReturnType<typeof publicMemberBadgeKind>; lifetime: boolean } | null>(null);
   useEffect(() => {
     let controller: AbortController | undefined;
@@ -208,7 +220,7 @@ const PersonAchievements = memo(function PersonAchievements({ wcaId, isZh, recor
       .catch(() => { /* An unavailable achievement feed must not block the person profile. */ });
     return () => controller.abort();
   }, []);
-  return <GrandSlamBadges rows={rows} wcaId={wcaId} isZh={isZh} records={records} results={results ?? EMPTY} comps={comps ?? EMPTY} countryIso2={countryIso2} femaleRecords={femaleRecords} femaleNationalComplete={femaleNationalComplete} memberKind={member?.wcaId === wcaId ? member.kind : null} memberLifetime={member?.wcaId === wcaId ? member.lifetime : false} extraAchievements={extra?.wcaId === wcaId ? extra.rows : EMPTY} podiums={podiums?.wcaId === wcaId ? podiums.rows : EMPTY} />;
+  return <GrandSlamBadges credits={credits} rows={rows} wcaId={wcaId} isZh={isZh} records={records} results={results ?? EMPTY} comps={comps ?? EMPTY} countryIso2={countryIso2} femaleRecords={femaleRecords} femaleNationalComplete={femaleNationalComplete} memberKind={member?.wcaId === wcaId ? member.kind : null} memberLifetime={member?.wcaId === wcaId ? member.lifetime : false} extraAchievements={extra?.wcaId === wcaId ? extra.rows : EMPTY} podiums={podiums?.wcaId === wcaId ? podiums.rows : EMPTY} />;
 });
 
 export default PersonAchievements;

@@ -61,7 +61,7 @@ export function AchievementBadge({ kind, event, name, titleOverride, description
   usePopoverDismiss(open, close, panel, trigger);
   return <>
     <button ref={trigger} type="button" className="wp-achievement"
-      aria-label={`${name ? `${name} ` : ''}${label}${tier ? ` ×${recordCount} ${t(tier.zh, tier.en)}` : ''}`} aria-expanded={open} aria-controls={open ? id : undefined} aria-haspopup="dialog"
+      aria-label={`${name ? `${name} ` : ''}${label}${tier ? ` ×${recordCount} ${t(tier.zh, tier.en)}` : recordCount ? ` ×${recordCount}` : ''}`} aria-expanded={open} aria-controls={open ? id : undefined} aria-haspopup="dialog"
       onPointerEnter={e => { if (e.pointerType === 'mouse') { cancelClose(); setOpen(true); } }} onPointerLeave={leave}
       onClick={e => {
         cancelClose();
