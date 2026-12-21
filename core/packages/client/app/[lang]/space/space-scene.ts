@@ -440,6 +440,9 @@ export class SpaceScene {
       // Weather changes don't move the building or cubes; retain their shadow maps.
       this.renderer.shadowMap.needsUpdate = this.shadowDirty;
       this.shadowDirty = false;
+      if (this.city && this.scene.fog instanceof THREE.FogExp2) {
+        this.scene.fog.density = this.weather.cityFogDensity(this.camera.position.y);
+      }
       this.composer.render();
       clearTimeout(this.weatherTimer);
       if (animateWeather || this.city?.cruising || this.city?.lightingTransitioning) this.weatherTimer = window.setTimeout(() => this.scheduleRender(), Math.max(0, 33 - (performance.now() - time)));
@@ -893,7 +896,12 @@ export class SpaceScene {
     this.camera.near = preset?.near ?? (cityView ? 1 : .05);
     const mobile = this.host.clientWidth < 600;
     this.camera.fov = this.presetFov(this.host.clientWidth);
-    this.camera.updateProjectionMatrix();
+    // Architectural lens rise, in fractions of the sensor height. The
+    // normalized crop preserves its pitch through viewport size changes.
+    if (preset?.shiftY) {
+      const w = this.camera.aspect;
+      this.camera.setViewOffset(w, 1, 0, -preset.shiftY, w, 1);
+    } else this.camera.clearViewOffset();
     const target = new THREE.Vector3(-9, 3, -2);
     const direction = new THREE.Vector3(...(({ home: [0.72, 0.85, 1], front: [0, 0.2, 1], side: [1, 0.35, 0], top: [0, 1, 0.001] } as Partial<Record<View, Vec3>>)[view] ?? [0.85, 0.35, 1])).normalize();
     const position = target.clone().addScaledVector(direction, mobile ? 76 : 62);
@@ -907,7 +915,7 @@ export class SpaceScene {
     if (preset) {
       position.set(...preset.camera); target.set(...preset.target);
       // Ground-level courtyard presets must be able to look up beneath bridges.
-      if (position.y < target.y) this.orbit.maxPolarAngle = Math.PI - .025;
+      if (position.y <= target.y) this.orbit.maxPolarAngle = Math.PI - .025;
       // Widen an interior lens without backing the camera through a wall.
       if (mobile && !preset.inside) position.sub(target).multiplyScalar(1.2).add(target);
     }
@@ -956,7 +964,7 @@ export class SpaceScene {
   }
 
   focus() {
-    this.cruise(false); this.ao.enabled = true; this.camera.near = .05; this.camera.updateProjectionMatrix();
+    this.cruise(false); this.ao.enabled = true; this.camera.near = .05; this.camera.clearViewOffset();
     this.setNavigation('orbit');
     const entry = this.selected && this.entries.get(this.selected);
     if (!entry) return;
@@ -990,6 +998,7 @@ export class SpaceScene {
     if (mode === 'drone') {
       this.flight = null;
       this.freeCamera = true;
+      this.camera.clearViewOffset();
       // Let orbiting resume at the flown-to location, without snapping back to
       // the old room boundary, target radius or downward-only viewing angle.
       this.orbit.maxPolarAngle = Math.PI - .025;

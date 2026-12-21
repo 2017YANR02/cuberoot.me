@@ -81,7 +81,7 @@ export class ShanghaiTraffic {
     const bodyMesh = parts?.find(({ material: { userData } }) => userData.spaceShaderKey === 'traffic-shanghai-illumination-0.1' ||
       userData.spaceShaderKey === 'traffic-shanghai-illumination-uniform-v1' && userData.spaceIllumination === .1);
     if (authored && (parts?.length !== 6 || !bodyMesh || !beam)) throw new Error('Incomplete Blender traffic prefab');
-    const { template, body } = authored ? { template: { children: parts! }, body: bodyMesh!.material } : this.carTemplate(material);
+    const { template, body } = authored ? { template: { children: parts! }, body: bodyMesh!.material } : ShanghaiTraffic.carTemplate(material);
     for(const child of template.children) {
       const mesh=child as THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>, m=mesh.material, compile=m.onBeforeCompile;
       m.onBeforeCompile=(shader,renderer)=>{
@@ -141,7 +141,7 @@ export class ShanghaiTraffic {
     this.update(0);
   }
 
-  private carTemplate(material: MaterialFactory) {
+  static carTemplate(material: MaterialFactory) {
     // A compact city sedan, metre-scale body panels, sloping cabin and four tyres.
     // The villa's concept-car GLB is a different vehicle and is too costly to
     // duplicate across city traffic. All city cars share these six geometry batches.

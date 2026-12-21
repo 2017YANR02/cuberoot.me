@@ -1,21 +1,14 @@
+import { TOMSON_PODIUM_IDS, tomsonGrounds } from './space-shanghai-tomson-garden';
+import { TOMSON, tomsonTower } from './space-shanghai-tomson';
+import { setFengheHands } from './space-shanghai-clock-plaza';
 import * as THREE from 'three';
 import { CityGeometry, type MaterialFactory, type ShanghaiPolygon } from './space-shanghai-geometry';
 import { validSceneTime, type Vec3 } from './space-state';
-import { centre, scaleRing, edges, buildingFrame, windowBays, bundStone, roofMetal, wallLedge, frontShell, type FrontOpening } from './space-shanghai-facades';
+import { centre, edges, buildingFrame, windowBays, bundStone, roofMetal, wallLedge, frontShell, type FrontOpening } from './space-shanghai-facades';
 import { createBundBuildings, BUND_BUILDING_IDS } from './space-shanghai-bund';
 import type { ShanghaiRoad } from './space-shanghai-bridges';
 
-// IDs select exact OSM footprints, including disconnected relation members.
-// Per-tower floor assignment and façade dimensions are photo reconstructions.
-// 153 m is the developer's project maximum, not four independently surveyed heights.
-const TOMSON = [
-  { id: 'relation/12966760', floors: 40, height: 142, roof: 'hip' },
-  { id: 'relation/12966761', floors: 40, height: 142, roof: 'hip' },
-  { id: 'way/964405391', floors: 44, height: 153, roof: 'flat' },
-  { id: 'way/964405392', floors: 44, height: 153, roof: 'flat' },
-] as const;
 const CUSTOMS_IDS = ['way/178407318', 'way/178407323', 'way/178407326', 'way/178407328', 'way/178407330', 'way/178407333'];
-const TOMSON_PODIUM_IDS = ['way/964405396', 'way/964405397', 'way/964405398', 'way/964405399', 'way/964405400'];
 export const SHANGHAI_ARCHITECTURE_IDS = new Set<string>([
   ...BUND_BUILDING_IDS, ...TOMSON.map(t => t.id), 'relation/2376366', 'relation/2380996', ...CUSTOMS_IDS, ...TOMSON_PODIUM_IDS,
 ]);
@@ -109,6 +102,7 @@ export function setShanghaiClockTime(root: THREE.Object3D, timeOfDay: string) {
   const [hours, minutes] = (validSceneTime(timeOfDay) ? timeOfDay : '09:00').split(':').map(Number);
   const time = hours * 60 + minutes;
   root.traverse(o => {
+    if (o.name.startsWith('Fenghe Road square dial ')) setFengheHands(o,time);
     if (o.name === 'Customs hour hand') o.rotation.z = -time * Math.PI / 360;
     if (o.name === 'Customs minute hand') o.rotation.z = -(time % 60) * Math.PI / 30;
   });
@@ -234,146 +228,12 @@ function hsbcBuilding(polygons: ShanghaiPolygon[], material: MaterialFactory) {
   return frame.place(g.finish());
 }
 
-function tomsonGrounds(polygons: ShanghaiPolygon[], material: MaterialFactory, roads: ShanghaiRoad[]) {
-  const parts = polygons.filter(p => p.kind === 'building' && TOMSON_PODIUM_IDS.includes(p.id));
-  if (!parts.length) return null;
-  const g = new CityGeometry(); g.group.name = 'Tomson Riviera podium and garden';
-  g.group.userData.reconstruction = 'Five OSM podium footprints and mapped pool retained; podium elevations, paving, planted beds and landscape details are illustrative estimates, not a surveyed garden';
-  const limestone = material(0xccbca1, .03, .8, .06), edge = material(0xe0cfac, .04, .7, .13);
-  const glazing = material(0x344948, .28, .26), bronze = material(0x786349, .35, .49);
-  const warm = material(0xd8b576, .05, .5, 1.4), leaf = material(0x3e5940, .0, .98), leafLight = material(0x61714a, .0, .96);
-  const soil = material(0x55543b, .0, 1), bark = material(0x66513d, .0, .95);
-  for (const p of parts) {
-    const height = p.id === 'way/964405396' ? 7.2 : p.id === 'way/964405397' ? 4.5 : 5.8;
-    g.extrude(p, -.65, height, glazing);
-    g.extrude(p, -.65, .9, limestone);
-    g.extrude(p, height - .65, .45, edge);
-    g.extrude(scaleRing(p, .89), height - .2, .35, bronze);
-    edges(p, (a, b, len) => {
-      const count = Math.ceil(len / 3.3);
-      for (let i = 0; i < count; i++) {
-        const t = i / count, x = THREE.MathUtils.lerp(a[0], b[0], t), z = THREE.MathUtils.lerp(a[1], b[1], t);
-        g.box([.46, height, .46], [x, height / 2 - .65, z], limestone);
-      }
-      g.beam([a[0], height - .8, a[1]], [b[0], height - .8, b[1]], .075, warm);
-      g.beam([a[0], 2.2, a[1]], [b[0], 2.2, b[1]], .1, bronze);
-    });
-  }
-  const pool = polygons.find(p => p.id === 'way/964405405');
-  if (pool) edges(pool, (a, b) => g.beam([a[0], -.12, a[1]], [b[0], -.12, b[1]], .38, edge, .38));
-  // Restrained planting in gaps between the mapped structures. These are not cadastral beds.
-  // Reject any bed whose full radius touches a footprint or the mapped pool.
-  const nearby = polygons.filter(p => p.points.some(([x, z]) => x > -300 && x < -70 && z > 1960 && z < 2160));
-  const nearbyRoads = roads.filter(r => !r.bridge && r.points.some(([x, z]) => x > -320 && x < -50 && z > 1940 && z < 2180));
-  const clear = (x: number, z: number, radius: number) => !nearbyRoads.some(r => r.points.slice(1).some((b, i) => {
-    const a = r.points[i], dx = b[0] - a[0], dz = b[1] - a[1];
-    const t = THREE.MathUtils.clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-    return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < radius + r.width / 2;
-  })) && !nearby.some(p => {
-    let inside = false, distance = Infinity;
-    for (let i = 0, j = p.points.length - 1; i < p.points.length; j = i++) {
-      const a = p.points[j], b = p.points[i], dx = b[0] - a[0], dz = b[1] - a[1];
-      if ((a[1] > z) !== (b[1] > z) && x < dx * (z - a[1]) / dz + a[0]) inside = !inside;
-      const t = THREE.MathUtils.clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-      distance = Math.min(distance, Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz));
-    }
-    return inside || distance < radius;
-  });
-  let beds = 0;
-  for (const [x, z, radius] of [[-245, 2052, 5], [-247, 2078, 5], [-222, 2095, 5], [-200, 2115, 5], [-188, 2061, 4.5], [-173, 2041, 4], [-173, 2084, 4], [-216, 2038, 3], [-181, 2135, 3.5]]) {
-    if (!clear(x, z, radius + 1)) continue;
-    beds++;
-    const stretch = .68 + (beds % 3) * .11;
-    const bed = new THREE.CylinderGeometry(radius, radius, .12, 48); bed.scale(1, 1, stretch);
-    g.add(bed, limestone, [x, -.56, z]);
-    const bedSoil = new THREE.CylinderGeometry(radius - .25, radius - .25, .1, 48); bedSoil.scale(1, 1, stretch);
-    g.add(bedSoil, soil, [x, -.48, z]);
-    // Broadleaf trees with branching crowns; avoid identical spheres in a straight row.
-    g.beam([x, -.2, z], [x + .3, 4.1, z + .15], .27, bark, .27, true);
-    for (let branch = 0; branch < 7; branch++) {
-      const a = branch * 2.399, reach = 1.2 + branch % 3 * .34;
-      const at: Vec3 = [x + Math.cos(a) * reach, 3.8 + branch % 3 * .48, z + Math.sin(a) * reach];
-      g.beam([x + .2, 2.6, z], at, .11, bark, .11, true);
-      const crown = new THREE.IcosahedronGeometry(1.15 + beds % 3 * .09, 2); crown.scale(1, .72, 1);
-      g.add(crown, branch % 3 ? leaf : leafLight, at);
-      for (let tuft = 0; tuft < 9; tuft++) {
-        const t = tuft * 2.399 + beds, reach = .75 + tuft % 2 * .25;
-        const spray = new THREE.IcosahedronGeometry(.42 + tuft % 3 * .08, 1); spray.scale(1, .65, 1);
-        g.add(spray, tuft % 3 ? leaf : leafLight, [at[0] + Math.cos(t) * reach, at[1] + Math.sin(t * 1.7) * .55, at[2] + Math.sin(t) * reach]);
-      }
-    }
-    for (let shrub = 0; shrub < 13; shrub++) {
-      const a = shrub * 2.399, r = (radius - 1) * Math.sqrt((shrub + 1) / 13);
-      const geometry = new THREE.IcosahedronGeometry(.75 + shrub % 3 * .12, 1); geometry.scale(1, .42, 1);
-      g.add(geometry, shrub % 2 ? leaf : leafLight, [x + Math.cos(a) * r, -.17, z + Math.sin(a) * r * stretch]);
-    }
-    const lx = x + radius + .45;
-    g.box([.16, .75, .16], [lx, -.15, z], bronze);
-    g.box([.2, .14, .2], [lx, .27, z], warm);
-  }
-  g.group.userData.plantedBeds = beds;
-  return g.finish();
-}
-
 export function createShanghaiArchitecture(polygons: ShanghaiPolygon[], material: MaterialFactory, roads: ShanghaiRoad[] = []) {
   const root = new THREE.Group(); root.name = 'Shanghai architectural reconstructions';
-  const stone = material(0xc9b38b, .08, .72), lightStone = material(0xe5d5b3, .05, .69, .045);
   const bronze = material(0x88725d, .32, .45), glazing = material(0x465353, .35, .26);
-  const warm = material(0xf1d6a2, .05, .5, .7), interior = material(0x826951, .15, .55, 1.15);
+  const interior = material(0x826951, .15, .55, 1.15);
   for (const tower of TOMSON) {
-    const parts = polygons.filter(p => p.kind === 'building' && p.id === tower.id);
-    if (!parts.length) continue;
-    const g = new CityGeometry(); g.group.name = `Tomson Riviera ${tower.id}`;
-    g.group.userData.reconstruction = 'OSM footprint; per-tower heights and façade dimensions estimated from developer photos';
-    const main = parts.reduce((a, b) => a.points.length > b.points.length ? a : b);
-    const floorHeight = (tower.height - 12) / tower.floors, bodyTop = tower.height - 9;
-    for (const p of parts) {
-      if (p !== main) { g.extrude(p, -.65, bodyTop, stone); continue; }
-      g.extrude(scaleRing(p, .87), -.65, bodyTop, glazing);
-      g.extrude(p, -.65, 4.1, stone);
-      for (let floor = 1; floor <= tower.floors; floor++) {
-        const y = 3 + floor * floorHeight;
-        g.extrude(p, y, .23, lightStone);
-        // Balconies sit outside the recessed window wall, not a painted stripe.
-        edges(scaleRing(p, .985), (a, b, len) => {
-          const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(b[1] - a[1], b[0] - a[0]));
-          g.add(new THREE.BoxGeometry(len, 1.06, .075), bronze, [(a[0] + b[0]) / 2, y + .85, (a[1] + b[1]) / 2], rotation);
-          g.beam([a[0], y + 1.4, a[1]], [b[0], y + 1.4, b[1]], .055, lightStone);
-          for (let j = 0; j < Math.ceil(len / 2.5); j++) {
-            const t = j / Math.ceil(len / 2.5), x = THREE.MathUtils.lerp(a[0], b[0], t), z = THREE.MathUtils.lerp(a[1], b[1], t);
-            g.box([.075, 1.18, .075], [x, y + .82, z], bronze);
-          }
-        });
-      }
-      edges(scaleRing(p, .992), (a, b, len) => {
-        const count = Math.max(1, Math.floor(len / 4.1));
-        for (let i = 0; i < count; i++) {
-          const x = THREE.MathUtils.lerp(a[0], b[0], i / count), z = THREE.MathUtils.lerp(a[1], b[1], i / count);
-          g.box([.96, bodyTop, .96], [x, bodyTop / 2, z], lightStone);
-        }
-      });
-      // Lit rooms sit ON the recessed glazing, not behind an opaque window shell.
-      edges(scaleRing(p, .87), (a, b, len) => {
-        const count = Math.floor(len / 3.2), rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(b[1] - a[1], b[0] - a[0]));
-        for (let bay = 0; bay < count; bay++) for (let floor = 2; floor < tower.floors; floor++) {
-          if (Math.abs(floor * 13 + bay * 7 + Math.round(a[0])) % 11 > 1) continue;
-          const t = (bay + .5) / count;
-          g.add(new THREE.BoxGeometry(1.5, 1.65, .15), interior, [THREE.MathUtils.lerp(a[0], b[0], t), 3 + floor * floorHeight + 2.15, THREE.MathUtils.lerp(a[1], b[1], t)], rotation);
-        }
-      });
-      g.extrude(scaleRing(p, 1.035), bodyTop - .8, .7, lightStone);
-      g.extrude(scaleRing(p, .98), bodyTop, 3.4, glazing);
-      if (tower.roof === 'hip') {
-        // Layered bronze roof follows the main plan; ridge proportions remain estimated.
-        for (let i = 0; i < 16; i++) g.extrude(scaleRing(p, 1.1 - i * .022), bodyTop + 3.4 + i * .32, .35, bronze);
-        g.extrude(scaleRing(p, .78), tower.height - .5, .5, bronze);
-      } else {
-        g.extrude(scaleRing(p, 1.055), bodyTop + 3.4, .9, lightStone);
-        g.extrude(scaleRing(p, .68), bodyTop + 4.3, 4.7, bronze);
-        edges(scaleRing(p, 1.03), (a, b) => g.beam([a[0], bodyTop + 3.4, a[1]], [b[0], bodyTop + 3.4, b[1]], .14, warm));
-      }
-    }
-    root.add(g.finish());
+    if (polygons.some(p => p.kind === 'building' && p.id === tower.id)) root.add(tomsonTower(tower, material));
   }
 
   const peace = polygons.find(p => p.kind === 'building' && p.id === 'relation/2376366');

@@ -65,18 +65,31 @@ export function createShanghaiQuays(polygons: ShanghaiPolygon[], material: Mater
   const river = polygons.find(p => p.id === 'way/71118583' && p.kind === 'water');
   const within = ([x, z]: Point) => x > -1500 && x < 450 && z > 700 && z < 2600;
   if (!river) return g.group;
-  const segments = river.points.flatMap((b, i) => {
-    const a = river.points[(i + river.points.length - 1) % river.points.length];
-    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    return within(a) && within(b) && length > .01 && length < 120 ? [{ a, b, length }] : [];
+  // Clear the landing stairs and the six southern gangways in both the
+  // granite and the light channel. Distances start at the OSM node, in
+  // metres. Two Dongchang ramps cross multiple short bends in the shore.
+  const gaps = new Map([
+    [41,1.325], [66,1.885], [67,1.885],
+    [129,2.096], [130,2.85], [131,2.012], [135,2.065],
+    [139,.46], [141,.46], [142,.497], [144,.497],
+  ]);
+  const segments = river.points.flatMap((end, i) => {
+    const start = river.points[(i + river.points.length - 1) % river.points.length];
+    const span = Math.hypot(end[0] - start[0], end[1] - start[1]);
+    const lo = gaps.get(i-1) ?? 0, hi = span - (gaps.get(i) ?? 0);
+    if (!within(start) || !within(end) || hi-lo <= .01 || span >= 120 ||
+        (i>=140 && i<=141) || (i>=143 && i<=144)) return [];
+    const at = (s:number):Point => [start[0]+(end[0]-start[0])*s/span, start[1]+(end[1]-start[1])*s/span];
+    const top = i > 34 && i <= 78 ? .46 : .95;
+    return [{ a: lo ? at(lo) : start, b: hi<span ? at(hi) : end, length: hi-lo, top }];
   });
   if (!segments.length) return g.group;
   const stone = material(0xb6ac96, .03, .84, .07), light = material(0xffbe68, .05, .55, 2.4);
-  for (const { a, b, length } of segments) {
+  for (const { a, b, length, top } of segments) {
     const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(b[0] - a[0], b[1] - a[1]));
     const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2;
-    g.add(new THREE.BoxGeometry(.75, 1.6, length), stone, [x, .15, z], rotation);
-    g.add(new THREE.BoxGeometry(.78, .12, length), light, [x, .78, z], rotation);
+    g.add(new THREE.BoxGeometry(.75, top+.65, length), stone, [x, (top-.65)/2, z], rotation);
+    g.add(new THREE.BoxGeometry(.78, .12, length), light, [x, top-.17, z], rotation);
   }
   g.group.userData.segments = segments.length;
   return g.finish();

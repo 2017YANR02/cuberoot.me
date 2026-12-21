@@ -22,7 +22,8 @@ from refine_bund_entrances import box, extrude
 from refine_jin_mao import Mesh
 
 ROOT = Path(__file__).resolve().parents[3]
-SOURCE = ROOT / 'design/space/scenes/shanghai.blend'
+# Incremental saves must replace the physical asset, not its checkout link.
+SOURCE = (ROOT / 'design/space/scenes/shanghai.blend').resolve()
 OUTPUT = ROOT / '.tmp/png/space-parallel-20260910/peace'
 REVISION = 'peace-crown-20260910'
 PROPERTY = 'spacePeaceCrownRevision'

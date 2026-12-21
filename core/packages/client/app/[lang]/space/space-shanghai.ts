@@ -1,3 +1,4 @@
+import { ATRIUM_CARS, ATRIUM_COVE, galleryLight } from './space-shanghai-jinmao-light';
 import * as THREE from 'three';
 import shanghaiCameras from './space-shanghai-cameras.json';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -10,6 +11,32 @@ import { createShanghaiArchitecture, setShanghaiClockTime, SHANGHAI_ARCHITECTURE
 import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import { addShanghaiSigns } from './space-shanghai-signs';
 import { createBundStreets, createShanghaiQuays, shanghaiStreetMaterial, applyShanghaiMarking } from './space-shanghai-streets';
+import { exteriorFinish, finishType } from './space-shanghai-finishes';
+import { BED_KEY, bedding } from './space-shanghai-garden';
+import { parkSeeds, branchTexture, LEAF_KEY, packedFoliage } from './space-shanghai-planting';
+import { extendRiver, HORIZON, loadSkyline, placeHorizon, riverExtension, skylinePart } from './space-shanghai-horizon';
+import { cityGround } from './space-shanghai-ground';
+import { OUTLINE_LIGHT, outlineLight } from './space-shanghai-outline-light';
+import { PIER_LIGHT, lightGuide } from './space-shanghai-pearl-pier';
+import { PIER_TERRAZZO, whiteTerrazzo } from './space-shanghai-pier-lounge';
+import { HOTEL_FOYER, entranceFinish } from './space-shanghai-convention-entrance';
+import { CONVENTION_STONE, columnLight } from './space-shanghai-convention';
+import { GLOBE, atlasGlass } from './space-shanghai-globes';
+import { installMuseumMirror, mirrorWall, MAP_MIRROR } from './space-shanghai-map-mirror';
+import { mapLamp, MAP_LAMP } from './space-shanghai-map-stone';
+import { lujiazuiSites } from './space-shanghai-lujiazui';
+import { museumGlazing } from './space-shanghai-aurora-base';
+import { wireNet } from './space-shanghai-tennis';
+import { ballroomLights, hotelStone } from './space-shanghai-hotel-materials';
+import { masonry, sheetMetal } from './space-shanghai-masonry';
+import { reflectCity } from './space-shanghai-reflections';
+import { EYE_BRASS, EYE_JADE, eyeMaterial } from './space-shanghai-tower-eye-light';
+import { TOWER_INNER, TOWER_SKIN, towerGlass } from './space-shanghai-tower-glass';
+import { architecturalGlass, reflectivePool } from './space-shanghai-glass';
+import { logoLight } from './space-shanghai-super-cladding';
+import { ADVERT_KEY, displaySurface } from './space-shanghai-advert';
+import { curtain, curtainSystem } from './space-shanghai-curtain';
+import { createOrientalPearl, pearlCladding, pearlGlazing, pearlMastLight } from './space-shanghai-pearl';
 import { createShanghaiSupertalls, glazing } from './space-shanghai-supertalls';
 import { shanghaiWindowTexture, bundStone, roofMetal } from './space-shanghai-facades';
 import { applyNewsStone } from './space-shanghai-bund';
@@ -23,7 +50,7 @@ type Point = [number, number];
 type Road = ShanghaiRoad;
 export type ShanghaiData = { version: number; origin: Point; river: Point[]; polygons: Polygon[]; roads: Road[] };
 export const SHANGHAI_VIEWS = shanghaiCameras as { [K in keyof typeof shanghaiCameras]: {
-  zh: string; en: string; camera: Vec3; target: Vec3; near?: number; shadowSpan?: number; inside?: boolean; fov?: number; mobileFov?: number;
+  zh: string; en: string; camera: Vec3; target: Vec3; near?: number; shadowSpan?: number; shiftY?: number; inside?: boolean; fov?: number; mobileFov?: number;
 } };
 export type ShanghaiView = keyof typeof SHANGHAI_VIEWS;
 
@@ -56,6 +83,7 @@ export class ShanghaiScene {
   private abort = new AbortController();
   private disposed = false;
   private water?: Reflector & { material: THREE.ShaderMaterial };
+  private museumMirror?: ReturnType<typeof installMuseumMirror>;
   private interiorMirrors?: BlenderInteriorMirrors;
   private boats?: THREE.InstancedMesh;
   private boatTime = NaN;
@@ -110,13 +138,13 @@ export class ShanghaiScene {
     this.materials.add(m); return m;
   }
 
-  private facade(color: number, glass: boolean, tower = false, target?: THREE.MeshStandardMaterial) {
+  private facade(color: number, glass: boolean, tower = false, target?: THREE.MeshStandardMaterial, distant = false) {
     const m = this.material(color, glass ? .58 : .06, glass ? .3 : .83, 0, target);
     m.onBeforeCompile = shader => {
       shader.uniforms.cityNight = this.night;
       shader.uniforms.cityWindows = { value: glass ? this.officeWindows : this.homeWindows };
-      shader.vertexShader = 'attribute vec3 buildingData; varying vec3 cityBuilding,cityPosition,cityNormal; varying vec2 cityUV;\n' + shader.vertexShader;
-      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ncityPosition=(modelMatrix*vec4(position,1.)).xyz; cityNormal=normalize(mat3(modelMatrix)*normal); cityUV=uv; cityBuilding=buildingData;');
+      shader.vertexShader = (distant?'':'attribute vec3 buildingData; ')+'varying vec3 cityBuilding,cityPosition,cityNormal; varying vec2 cityUV;\n' + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ncityPosition=(modelMatrix*vec4(position,1.)).xyz; cityNormal=normalize(mat3(modelMatrix)*normal); cityUV=uv; cityBuilding='+(distant?'vec3(uv,-.65);':'buildingData;'));
       shader.fragmentShader = 'varying vec3 cityBuilding,cityPosition,cityNormal; varying vec2 cityUV; uniform float cityNight; uniform sampler2D cityWindows;\n' + shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         vec2 facadeUV=${tower ? 'cityUV' : 'vec2(abs(cityNormal.x)>.6?cityPosition.z:cityPosition.x,cityPosition.y)'}/vec2(${glass ? '2.8,3.8' : '3.4,3.2'});
@@ -142,7 +170,7 @@ export class ShanghaiScene {
         totalEmissiveRadiance+=cityNight*wall*(lampColor*lit*.09*occupancy + vec3(1.,.52,.18)*crown*.9 + vec3(.055,.029,.012)*exp(-localHeight*.14));
       `);
     };
-    m.customProgramCacheKey = () => `shanghai-facade-${glass}-${tower}`;
+    m.customProgramCacheKey = () => distant ? HORIZON+(glass?'glass':'wall') : `shanghai-facade-${glass}-${tower}`;
     return m;
   }
 
@@ -172,20 +200,36 @@ export class ShanghaiScene {
       this.route = new THREE.CurvePath();
       for (let i = 1; i < data.river.length; i++) this.route.add(new THREE.LineCurve3(new THREE.Vector3(data.river[i - 1][0], 0, data.river[i - 1][1]), new THREE.Vector3(data.river[i][0], 0, data.river[i][1])));
       if (this.source === 'blender') { await this.loadBlender(data); return; }
+      const horizon = await loadSkyline(this.abort.signal);
+      if (this.disposed) return;
+      const distant = skylinePart('skyline', horizon, this.material.bind(this));
+      this.root.add(distant);
+      for (const mesh of distant.children) if (mesh instanceof THREE.Mesh) {
+        const role = mesh.material.userData.spaceShaderKey;
+        if (role === HORIZON+'glass' || role === HORIZON+'wall') {
+          this.facade(mesh.material.color.getHex(), role === HORIZON+'glass', false, mesh.material, true);
+        }
+      }
+      for (const bridge of horizon.bridges) this.root.add(skylinePart(bridge.id, horizon, this.material.bind(this)));
       const facades = [this.facade(0xc2beb0, false), this.facade(0xa4a49b, false), this.facade(0x7e9caa, true), this.facade(0xadb7b6, true)];
       const grass = this.material(0x536548), pavement = this.material(0x9a9788);
       // Draw the city ground as a background, before water and structures, without
       // storing depth: at city distances the buffer cannot reliably distinguish
       // the river from the ground only 0.5 m below it, even with tessellation.
       pavement.depthWrite = false;
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(200000, 200000), pavement);
+      const sites = lujiazuiSites(data.polygons, data.roads);
+      const walks = new Set(sites.flatMap(site => site.walks));
+      const ground = new THREE.Mesh(cityGround(sites.flatMap(site => site.openings)), pavement);
       ground.renderOrder = -1;
       ground.rotation.x = -Math.PI / 2; ground.position.set(-2000, -1, 6000); ground.receiveShadow = true; this.root.add(ground);
+      const authored = new Set(sites.flatMap(site => site.ids));
+      const greens = new Set(sites.flatMap(site => site.greens));
       const waters: THREE.Shape[] = [];
       for (let i = 0; i < data.polygons.length; i++) {
         const p = data.polygons[i], [x, z] = p.points[0];
         if (p.kind === 'water') { waters.push(shape(p)); continue; }
-        if (p.kind === 'building' && SHANGHAI_ARCHITECTURE_IDS.has(p.id)) continue;
+        if (p.kind === 'green' && greens.has(p.id)) continue;
+        if (p.kind === 'building' && (SHANGHAI_ARCHITECTURE_IDS.has(p.id) || authored.has(p.id))) continue;
         if (p.kind === 'building' && landmarks.some(l => p.points.every(([px, pz]) => Math.hypot(px - l.x, pz - l.z) < l.radius))) continue;
         if (p.kind === 'building' && p.height! <= p.minHeight!) continue;
         const geometry = p.kind === 'building' ? new THREE.ExtrudeGeometry(shape(p), { depth: p.height! - p.minHeight!, bevelEnabled: false, steps: 1 }) : new THREE.ShapeGeometry(shape(p));
@@ -200,7 +244,7 @@ export class ShanghaiScene {
         this.batch(`${Math.floor(x / 2000)}:${Math.floor(z / 2000)}:${variant}`, geometry, p.kind === 'green' ? grass : facades[variant]);
         if (i % 700 === 699) { await new Promise(resolve => setTimeout(resolve, 0)); if (this.disposed) return; }
       }
-      this.root.add(createShanghaiRoads(data.roads, this.material.bind(this)));
+      this.root.add(createShanghaiRoads(data.roads, this.material.bind(this), walks));
       this.root.add(createBundStreets(data.roads, data.polygons, this.material.bind(this)));
       this.root.add(createShanghaiQuays(data.polygons, this.material.bind(this)));
       this.traffic = new ShanghaiTraffic(data.roads, this.material.bind(this), this.narrow);
@@ -209,17 +253,28 @@ export class ShanghaiScene {
       const normals = await new THREE.TextureLoader().loadAsync('/assets/space/shanghai-v1/waternormals.jpg');
       if (this.disposed) { normals.dispose(); return; }
       this.textures.add(normals);
-      this.makeWater(waters, normals); this.makeLandmarks(this.material(0xadb7b6, .58, .3));
+      const channels = distant.children.find(o => o instanceof THREE.Mesh && riverExtension(o));
+      if (!(channels instanceof THREE.Mesh)) throw new Error('Missing outer river');
+      this.makeWater(extendRiver(new THREE.ShapeGeometry(waters), channels), normals); this.makeLandmarks(this.material(0xadb7b6, .58, .3));
       this.root.add(createShanghaiBridges(this.material.bind(this)));
       const architecture = createShanghaiArchitecture(data.polygons, this.material.bind(this), data.roads);
       this.root.add(architecture);
       this.facadeLighting.register(architecture);
-      const fontResponse = await fetch('/assets/space/shanghai-v1/sign-font.json?v=20260908b', { signal: this.abort.signal });
+      const fontResponse = await fetch('/assets/space/shanghai-v1/sign-font.json?v=20261219', { signal: this.abort.signal });
       if (!fontResponse.ok) throw new Error(`Bund sign font HTTP ${fontResponse.status}`);
       const fontData = await fontResponse.json();
       if (this.disposed) return;
-      addShanghaiSigns(architecture, new FontLoader().parse(fontData), this.material.bind(this));
-      this.makeTrees(data.polygons, grass); this.makeBoats();
+      const font = new FontLoader().parse(fontData);
+      addShanghaiSigns(architecture, font, this.material.bind(this));
+      for (const site of sites) this.root.add(site.create(this.material.bind(this), font));
+      let leaves: THREE.Texture | undefined;
+      for (const m of this.materials) if (m instanceof THREE.MeshStandardMaterial && m.userData.spaceShaderKey === LEAF_KEY) {
+        m.map = leaves ??= branchTexture();
+      }
+      if (leaves) this.textures.add(leaves);
+      for (const t of reflectCity(this.root, data.polygons, data.roads)) this.textures.add(t);
+      this.museumMirror = installMuseumMirror(this.root, this.narrow);
+      this.makeTrees(data.polygons, grass, new Set(sites.flatMap(s => s.replanted))); this.makeBoats();
       this.changed();
     } catch (error) { if (!this.disposed) { this.dispose(); throw error; } }
   }
@@ -242,6 +297,7 @@ export class ShanghaiScene {
       if (!(o instanceof THREE.Mesh)) return;
       o.castShadow = o.userData.spaceCastShadow === true;
       o.receiveShadow = o.userData.spaceReceiveShadow === true;
+      if (!Array.isArray(o.material)) placeHorizon(o, String(o.material.userData.spaceShaderKey ?? ''));
       for (const [from, to] of [['_buildingdata', 'buildingData'], ['_bundbuildingid', 'bundBuildingId'], ['_bundlighttop', 'bundLightTop']]) {
         const attribute = o.geometry.getAttribute(from);
         if (attribute) o.geometry.setAttribute(to, attribute);
@@ -269,6 +325,8 @@ export class ShanghaiScene {
       if (typeof m.userData.spaceDepthWrite === 'boolean') m.depthWrite = m.userData.spaceDepthWrite;
       if (m instanceof THREE.MeshStandardMaterial && !m.userData.spaceRuntimeShader) this.restoreBlenderMaterial(m, bankLights);
     }
+    for (const t of reflectCity(scene, data.polygons, data.roads)) this.textures.add(t);
+    this.museumMirror = installMuseumMirror(scene,this.narrow);
     const hallMirror = nodes.get('swfc-skywalk-20260913/interior-mirror');
     if (hallMirror instanceof THREE.Mesh && hallMirror.material instanceof THREE.MeshStandardMaterial) {
       let mirrorPiers: THREE.Mesh | undefined;
@@ -294,7 +352,8 @@ export class ShanghaiScene {
     const normals = await new THREE.TextureLoader().loadAsync('/assets/space/shanghai-v1/waternormals.jpg');
     this.textures.add(normals);
     if (this.disposed) { this.dispose(); return; }
-    this.makeWater(water.geometry, normals);
+    const channels = [...nodes.values()].find(o => o instanceof THREE.Mesh && riverExtension(o));
+    this.makeWater(channels instanceof THREE.Mesh ? extendRiver(water.geometry, channels) : water.geometry, normals);
     this.water!.position.copy(water.position); this.water!.quaternion.copy(water.quaternion); this.water!.scale.copy(water.scale);
     this.water!.renderOrder = water.renderOrder;
     water.parent!.add(this.water!); water.removeFromParent();
@@ -310,7 +369,38 @@ export class ShanghaiScene {
     const roof = /-bund-roof-shadowed-([\d.]+)-([\d.]+)/.exec(key);
     const street = /-bund-street-(true|false)-(true|false)/.exec(key);
     const tower = /-supertall-glass-([\d.]+)-([\d.]+)-(true|false)/.exec(key);
-    if (facade) this.facade(m.color.getHex(), facade[1] === 'true', facade[2] === 'true', m);
+    const system = curtainSystem(key), finish = finishType(key);
+    if (key === HORIZON+'glass' || key === HORIZON+'wall') {
+      this.facade(m.color.getHex(), key === HORIZON+'glass', false, m, true);
+    }
+    else if (key.startsWith(HORIZON)) factory(m.color.getHex(),m.metalness,m.roughness,m.userData.spaceIllumination);
+    else if (system) curtain(factory(m.color.getHex(), m.metalness, m.roughness, .001), system);
+    else if (key === EYE_JADE || key === EYE_BRASS) eyeMaterial(factory(m.color.getHex(),m.metalness,m.roughness,.001),key === EYE_JADE);
+    else if (key === TOWER_SKIN || key === TOWER_INNER) towerGlass(factory(m.color.getHex(),m.metalness,m.roughness,.001),key === TOWER_SKIN);
+    else if (key === 'pudong-glass-structural-v1') architecturalGlass(factory(m.color.getHex(), m.metalness, m.roughness, .001));
+    else if (key === 'pudong-glass-pool-v1') reflectivePool(factory(m.color.getHex(), m.metalness, m.roughness, .001));
+    else if (key === 'pudong-opal-sign-v1') logoLight(factory(m.color.getHex(), m.metalness, m.roughness, .002));
+    else if (key === ATRIUM_COVE || key === ATRIUM_CARS) galleryLight(factory(m.color.getHex(),m.metalness,m.roughness,m.userData.spaceIllumination),key === ATRIUM_CARS);
+    else if (key === OUTLINE_LIGHT) outlineLight(factory(m.color.getHex(),m.metalness,m.roughness,m.userData.spaceIllumination));
+    else if (key === PIER_LIGHT) lightGuide(factory(m.color.getHex(),m.metalness,m.roughness,.001));
+    else if (key === PIER_TERRAZZO) whiteTerrazzo(factory(m.color.getHex(),m.metalness,m.roughness,.001));
+    else if (key === HOTEL_FOYER) entranceFinish(factory(m.color.getHex(),m.metalness,m.roughness,m.userData.spaceIllumination));
+    else if (key === CONVENTION_STONE) columnLight(factory(m.color.getHex(),m.metalness,m.roughness,m.userData.spaceIllumination));
+    else if (key === GLOBE) atlasGlass(factory(m.color.getHex(),m.metalness,m.roughness,.001));
+    else if (key === MAP_MIRROR) mirrorWall(factory(m.color.getHex(),m.metalness,m.roughness,.001));
+    else if (key === MAP_LAMP) mapLamp(factory(m.color.getHex(), m.metalness, m.roughness, .001));
+    else if (key === ADVERT_KEY) displaySurface(factory(m.color.getHex(), m.metalness, m.roughness, .001));
+    else if (finish) exteriorFinish(factory(m.color.getHex(), m.metalness, m.roughness, m.userData.spaceIllumination), finish);
+    else if (key === BED_KEY) bedding(factory(m.color.getHex(), m.metalness, m.roughness, m.userData.spaceIllumination));
+    else if (key === LEAF_KEY) packedFoliage(factory(m.color.getHex(), m.metalness, m.roughness, m.userData.spaceIllumination));
+    else if (key === 'aurora-opal-v1') museumGlazing(factory(m.color.getHex(), m.metalness, m.roughness, .001));
+    else if (key === 'pudong-ballroom-v1') ballroomLights(masonry(factory(m.color.getHex(), m.metalness, m.roughness, m.userData.spaceIllumination)));
+    else if (key === 'pudong-arrivals-v1') ballroomLights(shanghaiStreetMaterial(factory, true, true), true);
+    else if (key === 'pudong-netting-v1') wireNet(factory(m.color.getHex(), m.metalness, m.roughness, m.userData.spaceIllumination));
+    else if (key === 'pudong-hotel-stone-v1') hotelStone(factory(m.color.getHex(), m.metalness, m.roughness, m.userData.spaceIllumination));
+    else if (key === 'pudong-roof-trays-v1') sheetMetal(factory(m.color.getHex(), m.metalness, m.roughness, m.userData.spaceIllumination));
+    else if (key === 'pudong-coursed-stone-v1') masonry(factory(m.color.getHex(), m.metalness, m.roughness, m.userData.spaceIllumination));
+    else if (facade) this.facade(m.color.getHex(), facade[1] === 'true', facade[2] === 'true', m);
     else if (stone) {
       bundStone(factory, m.color.getHex(), Number(stone[1]), stone[2] === 'true', stone[3] ? stone[3].split(',').map(Number) : [], Number(stone[4]));
       if (key.endsWith('-peace-riverfront-wash')) applyPeaceWash(m);
@@ -320,6 +410,11 @@ export class ShanghaiScene {
     else if (street) shanghaiStreetMaterial(factory, street[1] === 'true', street[2] === 'true');
     else if (tower) glazing(factory, this.officeWindows, m.color.getHex(), Number(tower[1]), Number(tower[2]), tower[3] === 'true');
     else if (key.endsWith('-bund-marking-aa')) applyShanghaiMarking(m);
+    else if (key === 'oriental-pearl-panels-v1') pearlGlazing(factory(m.color.getHex(), m.metalness, m.roughness, .012));
+    else if (key === 'oriental-pearl-core-v1' || key === 'oriental-pearl-panel-v1' || key === 'oriental-pearl-window-v1') {
+      pearlCladding(factory(m.color.getHex(), m.metalness, m.roughness, .001),
+        key === 'oriental-pearl-core-v1' ? 'core' : key === 'oriental-pearl-panel-v1' ? 'panel' : 'window');
+    }
     else if (key === 'oriental-pearl-led') this.pearlMaterial(m);
     else if (key === 'shanghai-lit-boat-cabin') this.cabinMaterial(m);
     else {
@@ -331,6 +426,7 @@ export class ShanghaiScene {
         if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error(`Invalid Blender illumination: ${key}`);
         if (key.endsWith('-height-v1') && m.userData.spaceIlluminationHeight === undefined) throw new Error('Missing Blender illumination height profile');
         factory(m.color.getHex(), m.metalness, m.roughness, value);
+        if (m.userData.spaceMaterialId?.includes('/root/133/Pearl ')) pearlMastLight(m);
       }
       else if (key && !key.includes('onBeforeCompile') && !key.includes('trafficVisibility')) throw new Error(`Unsupported Blender material: ${key}`);
     }
@@ -355,7 +451,20 @@ export class ShanghaiScene {
           // night reflections break up even from the high drone viewpoints.
           .replace('vec4 noise = getNoise( worldPosition.xz * size );', 'vec4 noise = mix(getNoise(worldPosition.xz*size),getNoise(worldPosition.xz*2.4),.45);')
           .replace('( 0.001 + 1.0 / distance )', '( 0.004 + 1.0 / distance )')
-          .replace('noise.xzy * vec3( 1.5, 1.0, 1.5 )', 'noise.xzy * vec3( riverSlope, 1.0, riverSlope )')
+          // The two park ponds are sheltered from the ferry wakes. The
+          // bounds only intersect water IDs 134626455 and 165166860.
+          .replace('vec3 surfaceNormal =', `vec2 parkXZ=worldPosition.xz;
+            bool pond=all(lessThan(abs(parkXZ-vec2(261.,1412.)),vec2(76.,71.))) ||
+              all(lessThan(abs(parkXZ-vec2(-300.,1130.)),vec2(54.,24.)));
+            float slope=riverSlope*(pond?.34:1.);
+            vec3 surfaceNormal =`)
+          .replace('noise.xzy * vec3( 1.5, 1.0, 1.5 )', 'noise.xzy * vec3( slope, 1.0, slope )')
+          .replace('vec3 outgoingLight = albedo;', `if(pond) {
+            vec3 pool=mix(vec3(.036,.12,.114), waterColor, riverTint) * mix(1.,.065,riverNight);
+            vec3 body=pool*(.91+diffuseLight*sunColor*.46)*(.62+.38*getShadowMask());
+            albedo=mix(body,reflectionSample+specularLight,.119+.881*reflectance);
+          }
+          vec3 outgoingLight = albedo;`)
           .replace('* waterColor;', '* waterColor * mix(1.0, 0.06, riverNight);')
           // Filter diffuse sunlight through the chosen water tint, while leaving
           // surface reflections/specular highlights and the natural preset intact.
@@ -372,12 +481,6 @@ export class ShanghaiScene {
   private mesh(g: THREE.BufferGeometry, m: THREE.Material, position: Vec3, group: THREE.Group = this.root) {
     const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; mesh.position.set(...position); group.add(mesh); return mesh;
   }
-  private beam(a: Vec3, b: Vec3, radius: number, material: THREE.Material, group: THREE.Group = this.root) {
-    const start = new THREE.Vector3(...a), end = new THREE.Vector3(...b), d = end.clone().sub(start);
-    const mesh = this.mesh(new THREE.CylinderGeometry(radius, radius, d.length(), 8), material, start.add(end).multiplyScalar(.5).toArray(), group);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return mesh;
-  }
-
   private pearlMaterial(target?: THREE.MeshStandardMaterial) {
     const pearl = this.material(0xc3629a, .55, .34, .008, target);
     const compilePearl = pearl.onBeforeCompile;
@@ -404,18 +507,8 @@ export class ShanghaiScene {
   }
 
   private makeLandmarks(silver: THREE.Material) {
-    const concrete = this.material(0xd8d3c2, .1, .65, .065), pearl = this.pearlMaterial();
-    const coolLight = this.material(0x3158ed, .25, .4, 5);
     this.root.add(createShanghaiSupertalls(this.material.bind(this), this.officeWindows));
-    const oriental = new THREE.Group(); oriental.name = landmarks[0].name; oriental.position.set(-365, -.65, 1280); this.root.add(oriental);
-    for (let i = 0; i < 3; i++) {
-      const a = i * Math.PI * 2 / 3;
-      this.beam([Math.cos(a) * 67, 0, Math.sin(a) * 67], [Math.cos(a) * 10, 100, Math.sin(a) * 10], 6, concrete, oriental);
-      this.beam([Math.cos(a) * 8, 105, Math.sin(a) * 8], [Math.cos(a) * 8, 350, Math.sin(a) * 8], 4.5, concrete, oriental);
-      this.beam([Math.cos(a) * 12, 113, Math.sin(a) * 12], [Math.cos(a) * 12, 345, Math.sin(a) * 12], .65, coolLight, oriental);
-    }
-    for (const [height, radius] of [[93, 25], [272, 22.5], [350, 7]]) { const sphere = this.mesh(new THREE.SphereGeometry(radius, 40, 24), pearl, [0, height, 0], oriental); const ring = new THREE.TorusGeometry(radius * 1.006, .22, 6, 48); this.mesh(ring, coolLight, [0, height, 0], oriental).rotation.x = Math.PI / 2; sphere.name = 'Observation sphere'; }
-    this.mesh(new THREE.CylinderGeometry(.3, 4, 118, 12), concrete, [0, 409, 0], oriental);
+    this.root.add(createOrientalPearl(this.material.bind(this)));
     // Landmark silhouettes are authored approximations at OSM positions, not surveyed meshes.
     this.mesh(new THREE.SphereGeometry(87, 48, 20), silver, [-991, 20, 6952]).scale.set(1, .26, .82);
     const chinaRed = this.material(0x963d30, .2, .6);
@@ -423,21 +516,17 @@ export class ShanghaiScene {
     for (const x of [-903, -853]) for (const z of [7435, 7485]) this.mesh(new THREE.BoxGeometry(10, 25, 10), chinaRed, [x, 12, z]);
   }
 
-  private makeTrees(polygons: Polygon[], material: THREE.Material) {
-    const positions: Vec3[] = [];
-    for (const p of polygons) {
-      if (p.kind !== 'green') continue;
-      const s = shape(p), geometry = new THREE.ShapeGeometry(s), vertices = geometry.attributes.position, index = geometry.index!;
-      // Seed trees at triangle centroids: never scatter across a park's holes or the river.
-      for (let i = 0; i < index.count && positions.length < (this.narrow ? 1200 : 2800); i += 3) {
-        const a = new THREE.Vector3().fromBufferAttribute(vertices, index.getX(i)), b = new THREE.Vector3().fromBufferAttribute(vertices, index.getX(i + 1)), c = new THREE.Vector3().fromBufferAttribute(vertices, index.getX(i + 2));
-        if (b.clone().sub(a).cross(c.clone().sub(a)).length() < 50) continue;
-        const center = a.add(b).add(c).multiplyScalar(1 / 3); positions.push([center.x, 3, -center.y]);
-      }
-      geometry.dispose();
-    }
-    const trees = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), material, positions.length), matrix = new THREE.Object3D();
-    positions.forEach((p, i) => { matrix.position.set(...p); matrix.scale.set(2.7 + i % 3, 4 + i % 3, 2.8 + i % 2); matrix.rotation.y = i * 2.4; matrix.updateMatrix(); trees.setMatrixAt(i, matrix.matrix); });
+  private makeTrees(polygons: Polygon[], material: THREE.Material, replanted: Set<string>) {
+    const seeds = parkSeeds(polygons,this.narrow ? 1200 : 2800).filter(p => !replanted.has(p.id));
+    const trees = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), material, seeds.length);
+    const matrix = new THREE.Object3D();
+    seeds.forEach(({position, index: i}, slot) => {
+      matrix.position.set(...position);
+      matrix.scale.set(2.7 + i % 3, 4 + i % 3, 2.8 + i % 2);
+      matrix.rotation.y = i * 2.4;
+      matrix.updateMatrix();
+      trees.setMatrixAt(slot, matrix.matrix);
+    });
     this.root.add(trees);
   }
 
@@ -503,6 +592,7 @@ export class ShanghaiScene {
     if (this.water) this.water.material.uniforms.time.value = this.elapsed * .65;
     this.traffic?.update(this.elapsed);
     const shadowChanged = this.facadeLighting?.update(camera, this.night.value, dt) ?? false;
+    this.museumMirror?.update(camera);
     this.interiorMirrors?.update(camera, !this.lightingTransitioning);
     if (!this.route) return shadowChanged;
     const length = this.route.getLength();
@@ -527,6 +617,7 @@ export class ShanghaiScene {
 
   dispose() {
     this.disposed = true; this.cruising = false; this.abort.abort(); this.root.removeFromParent();
+    this.museumMirror?.dispose();
     this.interiorMirrors?.dispose();
     this.batches.forEach(b => b.geometries.forEach(g => g.dispose())); this.batches.clear();
     this.root.traverse(o => {

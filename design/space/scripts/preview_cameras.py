@@ -56,6 +56,7 @@ def city_camera(scene, name):
     camera.data.type = 'PERSP'
     camera.data.sensor_fit = 'VERTICAL'
     camera.data.lens = camera.data.sensor_height / (2 * math.tan(math.radians(preset.get('fov', 46)) / 2))
+    camera.data.shift_y = preset.get('shiftY', 0)
     camera.data.clip_start = preset.get('near', 1)
     camera.data.clip_end = 100000
     return camera

@@ -16,8 +16,10 @@ scene = bpy.context.scene
 key = scene.get('space_asset')
 if not isinstance(key, str) or not re.fullmatch(r'shanghai|(minimal|modern|cyberpunk|vintage|italian|penthouse|japanese|company)-(original|island|shanghai)', key):
     raise RuntimeError('Unknown Space asset key')
-source = Path(bpy.data.filepath).resolve()
-if scene.get('space_schema') != 1 or scene.get('space_contract') != 2 or source != (root / 'scenes' / (key + '.blend')).resolve():
+# The author may have mounted the large files outside this checkout.
+# Keep the manifest portable even when Blender opens the physical file.
+source = root / 'scenes' / (key + '.blend')
+if scene.get('space_schema') != 1 or scene.get('space_contract') != 2 or source.resolve() != Path(bpy.data.filepath).resolve():
     raise RuntimeError('Open the saved contract-v2 Space source in design/space/scenes first')
 output = repository / 'core/packages/client/public/assets/space/blender-v1'
 output.mkdir(parents=True, exist_ok=True)
@@ -37,6 +39,6 @@ with TemporaryDirectory(prefix='cuberoot-space-export-') as directory:
         export_extras=True, export_attributes=True, export_yup=True,
         export_animations=False, export_cameras=False, export_lights=False,
         export_gpu_instances=True, export_image_format='AUTO')
-    summary = {'asset': key, 'source': str(Path(bpy.data.filepath).relative_to(repository)).replace('\\', '/'), 'objects': len(selected), 'facadeRigs': facade_rigs, 'blender': bpy.app.version_string, **pack(temporary, target)}
+    summary = {'asset': key, 'source': str(source.relative_to(repository)).replace('\\', '/'), 'objects': len(selected), 'facadeRigs': facade_rigs, 'blender': bpy.app.version_string, **pack(temporary, target)}
 atomic_write(output / (key + '.json'), (json.dumps(summary, indent=2) + '\n').encode('utf-8'))
 print('SPACE_EXPORT_RESULT ' + json.dumps(summary))

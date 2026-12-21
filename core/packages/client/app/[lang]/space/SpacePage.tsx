@@ -18,7 +18,7 @@ import { DRONE_MAX_HEIGHT, DRONE_MIN_SPEED, DRONE_MAX_SPEED, DRONE_DEFAULT_SPEED
 import { commitLayout, DESTINATIONS, ENVIRONMENTS, type Environment, INITIAL_LAYOUT, isPuzzleKind, layoutTime, validSceneTime, MAX_OBJECTS, MAX_OBJECT_MOVES, MAX_LAYOUT_BYTES, movePosition, parseLayout, PUZZLES, RIVER_COLORS, type RiverColor, ROOMS, SPACE_KEY, travelHistory, WEATHER, type Weather, type Destination, type History, type PuzzleKind, type RoomStyle, type SpaceObject } from './space-state';
 import './space.css';
 import { turnButtons } from './space-turn';
-import { SHANGHAI_VIEWS, type ShanghaiView } from './space-shanghai';
+import ShanghaiViews from './ShanghaiViews';
 import CREDITS from '../credits/credits_data.json';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import type { SpaceAssetProgress } from './space-blender';
@@ -257,7 +257,7 @@ export default function SpacePage() {
           ]} onChange={goToView} />
         </>}
         {environment === 'shanghai' && <>
-          <CompactSelect label={tr({ zh: '黄浦江沿岸', en: 'Huangpu waterfront' })} ariaLabel={tr({ zh: '黄浦江沿岸', en: 'Huangpu waterfront' })} showArrow disabled={cityState !== 'ready' || unavailable} items={(Object.keys(SHANGHAI_VIEWS) as ShanghaiView[]).map(value => ({ value, label: tr(SHANGHAI_VIEWS[value]) }))} onChange={goToView} />
+          <ShanghaiViews disabled={cityState !== 'ready' || unavailable} onChange={goToView} />
           <button className="space-destination" aria-pressed={cruising} disabled={cityState !== 'ready' || unavailable} onClick={() => { cancel(); scene.current?.cruise(!cruising); }}>{cruising ? tr({ zh: '暂停巡游', en: 'Pause cruise' }) : tr({ zh: '沿江巡游', en: 'Cruise the river' })}</button>
         </>}
       </nav>

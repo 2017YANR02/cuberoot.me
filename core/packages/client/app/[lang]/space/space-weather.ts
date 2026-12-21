@@ -122,11 +122,25 @@ export class SpaceWeather {
     this.engine.sky.shared.uHorizonColor.value.copy(this.lighting().fog.color);
   }
 
+  // The overview camera sits several kilometres above the city. In the
+  // thinner air the extra horizon haze falls off, while fog and rain keep
+  // their own optical depth. Street and tower views stay unchanged.
+  cityFogDensity(altitude: number) {
+    const weather = (presets[this.kind][4] || .0008) * this.fogScale;
+    const height = Math.max(0, altitude - 650);
+    const haze = .000134 / (1 + height / 1580);
+    return Math.hypot(haze, weather);
+  }
+
   lighting() {
     const [cloud, , , , fog] = presets[this.kind];
     const fogColor = this.uniforms.uCity.value ? cityHorizon(this.daylight.day, cloud, this.kind === 'sandstorm') : new THREE.Color(0x17202e).lerp(new THREE.Color(this.kind === 'sandstorm' ? 0x978267 : cloud > 0.8 ? 0x647581 : 0xadc4d2), this.daylight.day);
+    // Let the new outer districts recede into the same skyline as the river
+    // and sky. Blend optical depths, preserving the weather-specific haze.
+    const density = (fog || .0008) * this.fogScale;
+    const visibility = this.uniforms.uCity.value ? this.cityFogDensity(0) : density;
     return { sun: Math.max(0.04, 1 - cloud * 0.96), ambient: 1 - cloud * 0.32,
-      fog: new THREE.FogExp2(fogColor, Math.max(this.fogScale === .025 ? .000035 : 0, (fog || 0.0008) * this.fogScale)) };
+      fog: new THREE.FogExp2(fogColor, visibility) };
   }
 
   private precipitation(kind: number, density: number) {

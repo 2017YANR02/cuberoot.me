@@ -2,23 +2,25 @@
 
 Blender 是静态场景的编辑源，Three.js 是网页运行引擎。住宅、公司、海岛地形、上海建筑、桥梁和道路从 Blender 导出；可转动魔方、天气、水面、交通、时间与相机保留实时程序。首次迁移保留现有模型，并不等同于完成实测 1:1 建模或电影级美术。
 
-当前上海资产为 2026-11-03 金茂入口夜景校准版本，GLB **602,290,688 字节**、16 张共享纹理。三个入口新增六盏可编辑灯具，底部竖肋的整片夜间补光按高度退让，圆门与铺地恢复局部明暗；正式 Blender 工程和本地 GLB 均已保存。已实际查看圆形入口、南入口昼夜、金茂整栋夜景、390px 窄屏及往返江海关后的照明恢复。此前新增的三处网页入口与 29 个共享机位继续保留。通过项和边界见[最新跟踪记录](../../docs/design/space/space-blender-tracker.md#2026-11-03-金茂入口夜景校准)。石材颗粒、铺地图案精确校准、门厅与中庭内部、庭院水池、环球观景厅镜顶继续待办；约 602 MB 整城资产尚需分区、LOD 和实际设备性能验证。尺寸及配光仍为照片估算，尚未达到 1:1 或电影级。下方日期段落保留历史状态。重资产继续本地保存，Git LFS 配置与上传暂缓。
+2026-12-19 开始在已有上海工程中逐栋更新陆家嘴，保留外滩、车辆、灯组、共享纹理和原有相机。新地标也接入网页默认场景。具体改动见[跟踪记录](../../docs/design/space/space-blender-tracker.md)和[地标档案](references/shanghai-landmarks.md)。大文件保存在本地，Git LFS 配置与上传暂缓。公开资料缺少的开间、屋面设备、室内及配光按照片估计。
 
 ## 文件在哪里
 
 | 内容 | 位置 | Git |
 | --- | --- | --- |
-| 25 份可编辑原工程 | `design/space/scenes/*.blend` | 后续使用 Git LFS；当前暂缓启用，本地保留，旧备份已按维护者要求删除 |
+| 25 份可编辑原工程 | `design/space/scenes/*.blend` | 维护者的 Mac mini 上是指向 Expansion Y 的文件链接，见下文 |
 | 首次导入清单 | `design/space/scenes/*.import.json` | 跟踪首次导入，不代表后续编辑状态 |
 | 网页模型、共享纹理 | `core/packages/client/public/assets/space/blender-v1/` | GLB 和纹理单独打包，JSON 清单入库 |
 | Blender 软件 | `blender`（从 `PATH` 查找，可用 `CUBEROOT_BLENDER` 指定） | 仓库外 |
-| 首次捕获和历史导出 | 维护者 Mac：`/Users/eula/Documents/CubeRoot-Assets/space/` | 本地归档，不是当前源工程 |
+| 首次捕获和历史导出 | 维护者 Mac mini 的 `/Volumes/Expansion Y/CubeRoot-Assets/space/` | 历史档案，原入口保留目录链接 |
 | 新导出中间文件 | 系统临时目录 `cuberoot-space-export-*` | 完成或失败后自动清理 |
 | 检查截图、导出日志 | `.tmp/png/space-blender/` | 临时文件 |
 
+在维护者 Mac mini 编辑时先挂载 **Expansion Y**。从 `/Volumes/Expansion Y/CubeRoot-Assets/cuberoot.me/design/space/scenes/` 打开并保存原工程，避免另存时覆盖仓库内的链接。导出命令仍在当前仓库运行，JSON 清单只写可移植的项目相对路径。网页现有的 GLB 和纹理留在内置盘，可在外置盘离线时继续使用。其他电脑可直接在项目原路径放置工程。
+
 资产名由 8 种风格 `modern / minimal / cyberpunk / vintage / italian / penthouse / japanese / company` 和 3 种环境 `original / island / shanghai` 组成，例如 `italian-island`。另有一份独立的 `shanghai.blend` 城市工程，共 25 份。住宅的 `*-shanghai.blend` 与城市分别加载。
 
-2026-11-03 已按维护者要求从 Windows **剪切迁移**到 Mac：当前 25 份 `.blend` 和 25 份正式 GLB 保留上述仓库路径，初始捕获、历史导出、独立候选及配套截图/报告放在 Mac 的 `CubeRoot-Assets/space/`，历史工作目录位于其 `windows-history/`。保留 2,007 个文件、10,617,111,467 字节，其中 200 个模型文件（包含候选和旧运行资源副本）；逐文件 SHA-256 校验后删除 Windows 对应原件，另重新连接核实 34 个源目录均不存在。
+2026-11-03 已按维护者要求从 Windows **剪切迁移**到 Mac：当时 25 份 `.blend` 和 25 份正式 GLB 使用上述仓库路径，初始捕获、历史导出、独立候选及配套截图和报告放在 Mac 的 `CubeRoot-Assets/space/`，历史工作目录位于其 `windows-history/`。保留 2,007 个文件、10,617,111,467 字节，其中 200 个模型文件（包含候选和旧运行资源副本）；逐文件 SHA-256 校验后删除 Windows 对应原件，另重新连接核实 34 个源目录均不存在。
 
 维护者随后明确不保留旧备份，已删除两端的 `.blend1` 等自动备份、旧 `backups/` 目录及 `shanghai-before-*` 操作前快照，共 65 个文件、7,401,188,548 字节。独立候选、恢复版本和烘焙试验工程保留。迁移清单在 Mac 的 `/Users/eula/Documents/CubeRoot-Assets/space/migration-20261103.json`。后文历史记录中的 Windows 备份路径不再代表可恢复文件；代码推送仍不包含这些重资产，未启用 LFS 或发布。
 
@@ -49,7 +51,7 @@ Blender 是静态场景的编辑源，Three.js 是网页运行引擎。住宅、
 cd core && pnpm space:batch --asset italian-original --preview-camera Bathroom
 ```
 
-住宅相机可用 `Overview`、`"Living room"`、`Study`、`Bedroom`、`Bathroom`、`Courtyard`、`Garage`、`Cinema`、`Gym`；公司工程预置 `Overview`、`"Living room"`、`Study`、`Courtyard`。城市预览可使用 `space-shanghai-cameras.json` 中的 29 个网页机位键或英文名称，例如 `jinmaoEntrance`、`jinmaoBase`、`swfcSkywalk`；工程里原有的 `Overview`、`"Jin Mao"`、`"Jin Mao crown"` 等相机按原名继续可用。图片和日志输出到 `.tmp/png/space-blender/`。预览不会保存修改源工程，也不会导出网页资源。
+住宅相机可用 `Overview`、`"Living room"`、`Study`、`Bedroom`、`Bathroom`、`Courtyard`、`Garage`、`Cinema`、`Gym`；公司工程预置 `Overview`、`"Living room"`、`Study`、`Courtyard`。城市预览可使用 `space-shanghai-cameras.json` 中的网页机位键或英文名称，例如 `jinmaoEntrance`、`jinmaoBase`、`swfcSkywalk`；工程里原有的 `Overview`、`"Jin Mao"`、`"Jin Mao crown"` 等相机按原名继续可用。图片和日志输出到 `.tmp/png/space-blender/`。预览不会保存修改源工程，也不会导出网页资源。
 
 ```sh
 cd core && pnpm space:batch --asset shanghai --preview-camera jinmaoBase
@@ -93,9 +95,9 @@ cd core && pnpm space:batch --asset shanghai --preview-camera jinmaoBase
 
 2026-09-09 用户确定后续资产版本管理使用 Git LFS，但暂不配置或上传。`.blend` 和必要原始贴图通过 LFS 保存版本，脚本、文档和清单继续普通 Git；`.blend1`、缓存和临时渲染不入库。网页 GLB 和运行贴图按资源发布流程提供，不能把 LFS 当成网页资源地址。恢复资产入库时同步配置 `.gitattributes` 与精确忽略例外，核对 LFS 指针、用量预算及干净检出；不要用 `git add -f` 将大文件塞进普通 Git。
 
-源工程和网页 GLB/纹理被 Git 忽略，提交代码不会备份这些重资产。若另行安排版本备份，需同时包含 `design/space/scenes` 与 `client/public/assets/space/blender-v1`。2026-11-03 已按维护者要求删除旧 `.blend1`、`backups/` 和操作前快照；历史记录中的 Windows 备份路径已失效，当前正式源和运行资源位于 Mac。
+源工程和网页 GLB/纹理被 Git 忽略，提交代码不会备份这些重资产。若另行安排版本备份，需同时包含 `design/space/scenes` 与 `client/public/assets/space/blender-v1`。2026-11-03 已按维护者要求删除旧 `.blend1`、`backups/` 和操作前快照；历史记录中的 Windows 备份路径已失效，当前维护者的正式源位于 Expansion Y，运行资源保留在 Mac 内置盘。
 
-本地开发默认加载 Blender 产物。生产默认仍走已有场景生成逻辑；需要先在构建/部署环境提供完整模型、纹理和对应 JSON 清单，核对哈希和资源可达，再在构建时设置 `NEXT_PUBLIC_SPACE_BLENDER=1`。代码提交和 push 不包含被忽略的重资产。上海模型当前为 602,290,688 字节（约 602 MB，2026-11-03 金茂入口照明导出），正式发布前仍需分区加载、压缩与移动设备验证。
+本地开发默认加载 Blender 产物。生产默认仍走已有场景生成逻辑；需要先在构建/部署环境提供完整模型、纹理和对应 JSON 清单，核对哈希和资源可达，再在构建时设置 `NEXT_PUBLIC_SPACE_BLENDER=1`。代码提交和 push 不包含被忽略的重资产。上海模型当前为 1,427,111,344 字节（约 1.43 GB，2026-12-19 陆家嘴沿岸导出），正式发布前仍需分区加载、压缩与移动设备验证。
 
 Blender 和 glTF 插件来源已加入网页的“来源与致谢”，统一数据在 `credits_data.json`；建筑及天气等既有资料见 [来源记录](../../docs/design/space/space-sources.md)，迁移状态见 [跟踪文档](../../docs/design/space/space-blender-tracker.md)。
 

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import { addShanghaiSigns, shanghaiSignLetters } from '@/app/[lang]/space/space-shanghai-signs';
+import inscriptions from '@/app/[lang]/space/space-shanghai-inscriptions.json';
 import signage from '@/app/[lang]/space/space-shanghai-signs-data.json';
 import { SHANGHAI_VIEWS, ShanghaiScene, validateShanghaiData, type ShanghaiData } from '@/app/[lang]/space/space-shanghai';
 import { createShanghaiBridges, createShanghaiRoads, shanghaiRoadElevations, type ShanghaiRoad } from '@/app/[lang]/space/space-shanghai-bridges';
@@ -462,7 +463,9 @@ describe('Shanghai geographic asset and river cruise', () => {
 
   it('bundles every inscription glyph with finite, bounded raised lettering', () => {
     const font = new FontLoader().parse(JSON.parse(readFileSync(new URL('../public/assets/space/shanghai-v1/sign-font.json', import.meta.url), 'utf8')));
-    expect(Object.keys(font.data.glyphs)).toHaveLength(70);
+    const bund = signage.flatMap(s => [...s.lines.map(l => l.text), ...(s.blade ? [s.blade.text, s.blade.english] : [])]);
+    const glyphs = new Set([...bund, ...Object.values(inscriptions)].join(''));
+    expect(Object.keys(font.data.glyphs).sort()).toEqual([...glyphs].sort());
     for (const item of signage) for (const line of [...item.lines, ...(item.blade ? [{text:item.blade.text,height:1.45,width:1.6},{text:item.blade.english,height:.28,width:1.95}] : [])]) {
       const geometry = shanghaiSignLetters(font, line.text, line.height, line.width);
       geometry.computeBoundingBox();
@@ -622,7 +625,7 @@ describe('Shanghai geographic asset and river cruise', () => {
 
   it('keeps illuminated quays on the acquired central Huangpu banks, leaving the navigation channel open', () => {
     const root = createShanghaiQuays(data.polygons, () => new THREE.MeshStandardMaterial());
-    expect(root.userData.segments).toBe(258);
+    expect(root.userData.segments).toBe(254);
     expect(root.children).toHaveLength(2);
     root.updateMatrixWorld(true);
     for (const [x, z] of data.river.filter(p => p[1] > 700 && p[1] < 2600)) {
@@ -673,11 +676,11 @@ describe('Shanghai geographic asset and river cruise', () => {
     root.traverse(o => {
       if (!(o instanceof THREE.Mesh)) return;
       meshes++;
-      for (const attribute of ['position', 'normal', 'uv']) expect(Array.from(o.geometry.getAttribute(attribute).array).every(Number.isFinite)).toBe(true);
+      for (const attribute of ['position', 'normal', 'uv']) expect(o.geometry.getAttribute(attribute).array.every(Number.isFinite)).toBe(true);
       expect((o.material as THREE.MeshStandardMaterial).map).toBe(null);
       o.geometry.dispose(); (o.material as THREE.Material).dispose();
     });
-    expect(meshes).toBe(13);
+    expect(meshes).toBe(58);
   });
 
   it('keeps the SWFC trapezoidal portal open from both faces with solid jambs and roof', () => {
@@ -690,9 +693,9 @@ describe('Shanghai geographic asset and river cruise', () => {
         new THREE.Vector3(0, 0, -side).transformDirection(building.matrixWorld),
       ).intersectObject(building, true);
       expect(probe(0, 460)).toEqual([]);
-      expect(probe(17, 472)).toEqual([]); // opening is wider at the top
-      expect(probe(17, 448).length > 0).toBe(true);
-      for (const [x, y] of [[23, 460], [-23, 460], [0, 485], [0, 430]]) expect(probe(x, y).length > 0).toBe(true);
+      expect(probe(26, 468)).toEqual([]); // opening is wider at the top
+      expect(probe(26, 448).length > 0).toBe(true);
+      for (const [x, y] of [[29, 460], [-29, 460], [0, 485], [0, 430], [0, 439], [0, 472]]) expect(probe(x, y).length > 0).toBe(true);
     }
     root.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
   });
@@ -701,9 +704,18 @@ describe('Shanghai geographic asset and river cruise', () => {
     const root = createShanghaiSupertalls(() => new THREE.MeshStandardMaterial(), windows);
     root.updateMatrixWorld(true);
     const tower = root.getObjectByName('Shanghai Tower')!;
-    const ray = new THREE.Raycaster(tower.localToWorld(new THREE.Vector3(0, 700, 0)), new THREE.Vector3(0, -1, 0));
-    const hit = ray.intersectObject(tower, true)[0];
-    expect(tower.worldToLocal(hit.point.clone()).y).toBeCloseTo(587, 4);
+    const fromAbove = (x: number) => {
+      const ray = new THREE.Raycaster(tower.localToWorld(new THREE.Vector3(x, 700, 0)), new THREE.Vector3(0, -1, 0));
+      const hit = ray.intersectObject(tower, true)[0];
+      return [hit.object.name, tower.worldToLocal(hit.point.clone()).y] as const;
+    };
+    // A solid replacement for the crown, service cap or light well would
+    // hide the sculpture from the axial ray. Just outside it the cap is solid.
+    const [centre, eyeHeight] = fromAbove(0);
+    expect(centre).toBe('Shanghai Tower cast amber glass');
+    expect(eyeHeight).toBeCloseTo(591.1, 0);
+    expect(fromAbove(2.91)[1]).toBeCloseTo(605.99, 2);
+    expect(fromAbove(18)[1]).toBeCloseTo(561.25, 2);
     root.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
   });
 

@@ -1,11 +1,11 @@
 {
   "asset": "shanghai",
   "source": "design/space/scenes/shanghai.blend",
-  "objects": 12037,
+  "objects": 14622,
   "facadeRigs": 7,
   "blender": "5.2.3 LTS",
-  "sha256": "bccf754289c998b593d81368204ae1e3edcd7fb31b076a8c1d8bd023617ad683",
-  "bytes": 602290688,
+  "sha256": "1519f9d88b3ff39efa303c89c92111562d1eeedb0a644ad1166e7e63390479c4",
+  "bytes": 1427111344,
   "textures": [
     "textures/05a642214fbc39bbbee426c2.png",
     "textures/2899c1338a39369d33edc02e.png",

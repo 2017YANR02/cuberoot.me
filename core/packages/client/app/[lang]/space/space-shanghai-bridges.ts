@@ -190,7 +190,8 @@ export function createShanghaiBridges(material: MaterialFactory) {
   return root;
 }
 
-export function createShanghaiRoads(roads: ShanghaiRoad[], material: MaterialFactory) {
+export function createShanghaiRoads(roads: ShanghaiRoad[], material: MaterialFactory,
+  modelledSurfaces = new Set<number>(), replacementOnly = false) {
   const g = new CityGeometry(), elevations = shanghaiRoadElevations(roads);
   g.group.name = 'Shanghai roads and graded approaches';
   const asphalt = shanghaiStreetMaterial(material, false, true), concrete = material(0xafafa3, 0, .82), steel = material(0xb3b8b0, .25, .6);
@@ -201,6 +202,12 @@ export function createShanghaiRoads(roads: ShanghaiRoad[], material: MaterialFac
   const positions: number[] = [], walkPositions: number[] = [], sidePositions: number[] = [];
   const roadUV: number[] = [];
   roads.forEach((r, index) => {
+    // Keep the full graph for bridge heights even when authored stairs
+    // replace a flat path. The Blender transfer uses the complementary set
+    // to identify only the corresponding old pavement triangles.
+    const replaced = r.id !== undefined && modelledSurfaces.has(r.id)
+      && (isShanghaiWalkway(r) || (r.kind === 'service' && !r.bridge));
+    if (replaced !== replacementOnly) return;
     const surfacePositions = isShanghaiWalkway(r) ? walkPositions : positions;
     let pierDistance = 0;
     let along = 0;

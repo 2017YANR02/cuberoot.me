@@ -1,0 +1,143 @@
+// One-time authoring input for refine_lujiazui.py. Only the new parts cross
+// this boundary. Never capture or regenerate the existing city from the web.
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+
+const client = fileURLToPath(new URL('../../../core/packages/client/', import.meta.url));
+const require = createRequire(resolve(client, 'package.json'));
+const { buildSync } = require('esbuild');
+const { outputFiles } = buildSync({
+  stdin: {
+    resolveDir: client,
+    contents: `
+      export { skylinePart } from './app/[lang]/space/space-shanghai-horizon';
+      export { shanghaiShape } from './app/[lang]/space/space-shanghai-geometry';
+      export { MeshStandardMaterial, ShapeGeometry } from 'three';
+      export { FontLoader } from 'three/addons/loaders/FontLoader.js';
+      export { createShanghaiRoads } from './app/[lang]/space/space-shanghai-bridges';
+      export { cityGround } from './app/[lang]/space/space-shanghai-ground';
+      export { parkSeeds } from './app/[lang]/space/space-shanghai-planting';
+      export { lujiazuiSites } from './app/[lang]/space/space-shanghai-lujiazui';
+      export { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+      export { jinMao } from './app/[lang]/space/space-shanghai-jinmao';
+      export { financialCenter } from './app/[lang]/space/space-shanghai-swfc';
+      export { shanghaiTower } from './app/[lang]/space/space-shanghai-tower';
+      export { tomsonGrounds } from './app/[lang]/space/space-shanghai-tomson-garden';
+      export { TOMSON, tomsonTower } from './app/[lang]/space/space-shanghai-tomson';
+      export { createOrientalPearl } from './app/[lang]/space/space-shanghai-pearl';
+    `,
+  },
+  bundle: true, write: false, format: 'esm', platform: 'node',
+  footer: { js: '//# sourceURL=lujiazui-authoring-bundle.mjs' },
+});
+const lib = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
+
+function material(color, metalness = 0, roughness = .8, illumination = 0) {
+  const m = new lib.MeshStandardMaterial({ color, metalness, roughness });
+  m.userData.spaceIllumination = illumination;
+  m.customProgramCacheKey = () => 'shanghai-illumination-uniform-v1';
+  return m;
+}
+
+function binary(array) {
+  return Buffer.from(array.buffer, array.byteOffset, array.byteLength).toString('base64');
+}
+
+function part(mesh) {
+  if (!mesh.isMesh || !mesh.name || mesh.matrixAutoUpdate === false) throw Error('Expected a named mesh');
+  mesh.updateMatrix();
+  const geometry = lib.mergeVertices(mesh.geometry.clone().applyMatrix4(mesh.matrix), 1e-5);
+  const { position, normal, uv } = geometry.attributes;
+  const m = mesh.material;
+  if (!uv || !normal || uv.count !== position.count || normal.count !== position.count) throw Error(mesh.name);
+  return {
+    name: mesh.name, color: m.color.toArray(), metal: m.metalness, rough: m.roughness,
+    illumination: m.userData.spaceIllumination, shader: m.userData.spaceShaderKey ?? m.customProgramCacheKey(),
+    position: binary(position.array), normal: binary(normal.array), uv: binary(uv.array),
+    indices: binary(Uint32Array.from(geometry.index.array)),
+  };
+}
+
+function authoredSite(group, key, ids = []) {
+  if (group.rotation.toArray().slice(0, 3).some(Boolean) || group.scale.toArray().some(s => s !== 1)) {
+    throw Error('Expected local metre geometry: ' + key);
+  }
+  return { name: group.name, key, ids, anchor: group.position.toArray(), parts: group.children.map(part) };
+}
+
+const requested = process.argv.slice(2);
+const readAsset = file => JSON.parse(readFileSync(resolve(client, 'public/assets/space/shanghai-v1', file), 'utf8'));
+if (!requested.length) {
+  process.stdout.write(JSON.stringify([authoredSite(lib.createOrientalPearl(material), 'pearl')]));
+} else {
+  const font = new lib.FontLoader().parse(readAsset('sign-font.json'));
+  const { polygons, roads } = readAsset('huangpu.json');
+  const sites = lib.lujiazuiSites(polygons, roads);
+  const cuts = sites.flatMap(site => site.openings);
+  let groundAdded = false;
+  let regional;
+  const groups = requested.map(key => {
+    if (['skyline','yangpu','xupu'].includes(key)) {
+      regional ??= JSON.parse(gunzipSync(readFileSync(resolve(client, 'public/assets/space/shanghai-v1/skyline-261218.json.gz'))));
+      return authoredSite(lib.skylinePart(key, regional, material), key);
+    }
+    if (key === 'jinmao') {
+      const group = lib.jinMao(material, false);
+      group.children.forEach(mesh => mesh.rotateY(.12));
+      return { ...authoredSite(group, key), replace: 'root/132/0' };
+    }
+    if (key === 'swfc') {
+      // The original parent already carries the building's -0.58 rad yaw.
+      // Preserve its authored skywalk fixtures in that frame.
+      const group = lib.financialCenter(material, false);
+      group.rotation.y = 0;
+      group.children.forEach(mesh => mesh.rotateY(85.04 * Math.PI / 180));
+      return { ...authoredSite(group, key), replace: 'root/132/1' };
+    }
+    if (key === 'shanghaiTower') {
+      return { ...authoredSite(lib.shanghaiTower(material), key), replace: 'root/132/2' };
+    }
+    if (key === 'tomsonGarden') {
+      return { ...authoredSite(lib.tomsonGrounds(polygons, material, roads), key), replace: 'root/147/7' };
+    }
+    const tower = lib.TOMSON.findIndex(t => t.key === key);
+    if (tower >= 0) {
+      const group = lib.tomsonTower(lib.TOMSON[tower], material);
+      return { ...authoredSite(group, key), replace: 'root/147/' + tower };
+    }
+    const site = sites.find(s => s.key === key);
+    if (!site) throw Error('Missing Lujiazui site: ' + key);
+    const data = authoredSite(site.create(material, font), key, site.ids);
+    if (site.replanted.length) {
+      data.canopies = lib.parkSeeds(polygons, 2800).filter(p => site.replanted.includes(p.id)).map(p => p.position);
+    }
+    if (site.greens.length) {
+      const pieces = polygons.filter(p => p.kind === 'green' && site.greens.includes(p.id));
+      if (pieces.length !== site.greens.length) throw Error('Missing landscape for ' + key);
+      data.lawns = pieces.map(p => {
+        const mesh = new lib.ShapeGeometry(lib.shanghaiShape(p)).rotateX(-Math.PI / 2).translate(0, -.75, 0);
+        return { position: binary(mesh.toNonIndexed().attributes.position.array) };
+      });
+    }
+    if (site.walks.length) {
+      const old = lib.createShanghaiRoads(roads, material, new Set(site.walks), true);
+      const paving = old.children.find(o => o.material.customProgramCacheKey().endsWith('-bund-street-true-false'));
+      const drive = old.children.find(o => o.material.customProgramCacheKey().endsWith('-bund-street-false-true'));
+      if (!paving && !drive) throw Error('Missing original surfaces for ' + key);
+      if (paving) data.walks = { position: binary(paving.geometry.attributes.position.array) };
+      if (drive) data.drive = { position: binary(drive.geometry.attributes.position.array) };
+      data.walksAndDrives = site.walks;
+    }
+    if (site.openings.length && !groundAdded) {
+      groundAdded = true;
+      const ground = lib.cityGround(cuts);
+      data.ground = { courts: cuts.length, position: binary(ground.attributes.position.array), uv: binary(ground.attributes.uv.array),
+        indices: binary(Uint32Array.from(ground.index.array)) };
+    }
+    return data;
+  });
+  process.stdout.write(JSON.stringify(groups));
+}
