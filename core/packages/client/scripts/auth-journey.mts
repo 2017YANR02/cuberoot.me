@@ -155,9 +155,13 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch) {
       const logout = async () => {
         await settled();
         await page.goto(site + '/account?view=signin', { waitUntil: 'domcontentloaded' });
+        await page.locator('.account-logout').click();
+        const confirmation = page.getByRole('dialog', { name: 'Sign out of this account?' });
+        await confirmation.waitFor();
+        assert.equal(await uid(), id);
         const [removed] = await Promise.all([
           page.waitForResponse(r => r.url() === site + '/api/web-session' && r.request().method() === 'DELETE'),
-          page.locator('.account-logout').click(),
+          confirmation.getByRole('button', { name: 'Sign out', exact: true }).click(),
         ]);
         assert.equal(removed.status(), 200);
         await page.locator('input[type=email]').waitFor();
