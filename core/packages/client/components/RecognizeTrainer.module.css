@@ -123,6 +123,11 @@
   margin-top: 8px;
 }
 
+.actions > a {
+  display: inline-flex;
+  align-items: center;
+}
+
 .answer {
   margin-top: 24px;
   text-align: center;

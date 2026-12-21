@@ -15,7 +15,7 @@
  */
 import ollMap from '@cuberoot/shared/data/oll.json';
 import pllMap from '@cuberoot/shared/data/pll.json';
-import { inverseScramble, scrambleForCase, type PllCaseInstance } from './scramble-generator';
+import { inverseScramble, ollAnswer, pllAnswer, scrambleForCase, type PllCaseInstance } from './scramble-generator';
 import {
   allPllKeys, isPllLetter, isSingleLetterPll, isTwoLetterPllPrefix, validPllSuffixes,
   D_TURN_OPTIONS,
@@ -81,7 +81,7 @@ export interface RecognizeSet {
   /** 摊牌提示里要按的那个东西;不给 = `label`。 */
   answerLabel?: (name: string) => string;
   /** 摊牌时给的公式。 */
-  solution: (name: string) => string;
+  solution: (name: string, instance?: PllCaseInstance) => string;
   /** 函数而非常量:DB 题库的按钮要等 {@link load} 拉完才知道。 */
   buttons: (current?: PllCaseInstance) => RecognizeButton[];
   /** 题库要现拉的集合(DB 集)在这里拉;拉完才有 `allKeys` / `buttons`。 */
@@ -124,7 +124,8 @@ export const PLL_SET: RecognizeSet = {
     size: 350,
   }),
   label: displayPllName,
-  solution: (name) => typedPllMap[name]?.noAuf ?? '',
+  answerLabel: name => name,
+  solution: (name, instance) => pllAnswer(typedPllMap[name]?.noAuf ?? '', instance),
   buttons: () => PLL_BUTTONS,
   prompt: { zh: '这是哪个 PLL？输入公式名字', en: 'Which PLL is this? Type the algorithm name' },
   step: pllStep,
@@ -183,7 +184,7 @@ export const OLL_SET: RecognizeSet = {
     hideGreySides: true,
   }),
   label: displayOllName,
-  solution: (name) => typedOllMap[name]?.alg ?? '',
+  solution: (name, instance) => ollAnswer(typedOllMap[name]?.alg ?? '', instance?.dTurn),
   buttons: () => OLL_BUTTONS,
   prompt: { zh: '这是哪个 OLL？输入编号', en: 'Which OLL is this? Type its number' },
   step: ollStep,

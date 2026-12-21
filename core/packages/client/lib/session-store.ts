@@ -131,7 +131,7 @@ function createSessionStore(recog: RecognizeSet) {
           set({
             mistake: '',
             queue: s.queue.slice(1),
-            gameState: 'paused',
+            gameState: s.queue.length <= 1 ? 'evaluationDone' : 'paused',
           });
         } else {
           set({
@@ -144,6 +144,10 @@ function createSessionStore(recog: RecognizeSet) {
       resumePlay: () => {
         const s = get();
         if (s.gameState !== 'paused') return;
+        if (!s.queue.length) {
+          if (s.results.length) set({ gameState: 'evaluationDone' });
+          return;
+        }
         set({
           gameState: 'playing',
           currentRecognitionStarted: new Date().toISOString(),
@@ -188,7 +192,7 @@ function createSessionStore(recog: RecognizeSet) {
 
       giveUpOnCase: () => {
         const s = get();
-        if (s.gameState !== 'playing' || s.queue.length === 0) return;
+        if (s.gameState !== 'playing' || s.queue.length === 0 || s.mistake) return;
         const current = s.queue[0];
         const newResult: RecognitionResult = {
           pllCase: current,

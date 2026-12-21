@@ -14,6 +14,18 @@ describe('PLL recognition scope', () => {
     store.setState(store.getInitialState());
   });
 
+  it('keeps the original pair and records the question once when help is pressed again', () => {
+    state().setSelectedKeys(['Ua/']);
+    state().resumePlay();
+    state().submitAnswer('T');
+    state().giveUpOnCase();
+    expect(state().mistake).toBe('T');
+    expect(state().results).toHaveLength(1);
+    expect(PLL_SET.answerLabel?.('Ua')).toBe('Ua');
+    state().submitAnswer('Ua');
+    expect(state().gameState).toBe('evaluationDone');
+  });
+
   it('uses selected case/orientation pairs on initial load and restart', () => {
     expect(state().setSelectedKeys(['T/y', 'Ua/', 'T/y', 'T/invalid'])).toBe(true);
     expect(queueKeys().sort()).toEqual(['T/y', 'Ua/']);
@@ -24,6 +36,22 @@ describe('PLL recognition scope', () => {
     store.setState({ queue: [], results: [] });
     state().setInitial();
     expect(queueKeys().sort()).toEqual(['T/y', 'Ua/']);
+  });
+
+  it('finishes when pausing a final missed case and never resumes an empty queue', () => {
+    state().resumePlay();
+    expect(state().gameState).toBe('paused');
+    state().setSelectedKeys(['H/']);
+    state().resumePlay();
+    state().submitAnswer('T');
+    state().pausePlay();
+    expect(state().gameState).toBe('evaluationDone');
+    expect(state().mistake).toBe('');
+    expect(state().queue).toHaveLength(0);
+    store.setState({ gameState: 'paused' });
+    state().resumePlay();
+    expect(state().gameState).toBe('evaluationDone');
+    expect(state().results).toHaveLength(1);
   });
 
   it('keeps personalized repetitions within the selected directions', () => {

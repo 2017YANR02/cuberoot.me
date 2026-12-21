@@ -10,7 +10,7 @@ import Link from '@/components/AppLink';
 import PageBackLink from '@/components/PageBackLink';
 import Sq1ToolNav from '@/components/Sq1ToolNav';
 import { sessionStoreFor, useSessionHydrated } from '@/lib/session-store';
-import { isHelpKey } from '@/lib/pll-helpers';
+import { allPllCaseNames, isHelpKey } from '@/lib/pll-helpers';
 import { recognizeSetFor } from '@/lib/recognize-sets';
 import { VisualCube } from '@/components/VisualCube';
 import { CaseThumb } from '@/components/CaseThumb';
@@ -20,6 +20,31 @@ import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { Check } from 'lucide-react';
 
 type BilingualText = { zh: string; en: string };
+
+function FollowUpPractice({ set, answer, guess, turn, returnFocus }: {
+  set: string; answer: string; guess: string; turn: string; returnFocus: () => void;
+}) {
+  // Only pass public case names and AUF. Opening the exercise must not consume the
+  // current question or overwrite a learner's saved rhythm.
+  if (set === 'pll' && allPllCaseNames.has(answer)) {
+    const pair = allPllCaseNames.has(guess) && guess !== answer ? [answer, guess].sort() : [answer];
+    return <Link className="btn-secondary" href={`/cubing-lab/peek?pair=${pair.join('-')}`}
+      target="_blank" rel="noopener noreferrer" onClick={returnFocus}>
+      {pair.length === 2
+        ? tr({ zh: `对比 ${pair.join(' / ')}`, en: `Compare ${pair.join(' / ')}` })
+        : tr({ zh: '练习易混的 PLL', en: 'Compare a similar PLL' })}
+    </Link>;
+  }
+  if (set === 'oll' && /^OLL [1-9]\d?$/.test(answer)) {
+    const query = new URLSearchParams({ oll: answer.slice(4) });
+    if (['U', 'U2', "U'"].includes(turn)) query.set('auf', turn);
+    return <Link className="btn-secondary" href={`/cubing-lab/echo?${query}`}
+      target="_blank" rel="noopener noreferrer" onClick={returnFocus}>
+      {tr({ zh: '用公式消音练这条', en: 'Practice in Algorithm Echo' })}
+    </Link>;
+  }
+  return null;
+}
 
 function TrainerShell({
   title,
@@ -151,6 +176,7 @@ export default function RecognizeTrainer({
     setPendingKey(null);
   }, [setPendingKey, currentCase?.name, currentCase?.rotation, recog.id]);
 
+  const hint = useRef<HTMLDivElement>(null);
   const handleKeyPress = useCallback(
     (e: KeyboardEvent) => {
       if (scopeDraft !== null) return;
@@ -158,7 +184,9 @@ export default function RecognizeTrainer({
         return;
       }
       if (e.target instanceof Element && e.target.closest('button, a, input, textarea, select, [contenteditable="true"], [role="button"]')) {
-        return;
+        // Keep native button activation, but allow a physical answer after
+        // picking a letter on the trainer's on-screen keyboard.
+        if (!e.target.closest('.on-screen-keyboard') || e.key === ' ' || e.key === 'Enter') return;
       }
 
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -431,6 +459,7 @@ export default function RecognizeTrainer({
       <div className={styles.response}>
         <div
           className={`${styles.hint}${shakeHint ? ` ${styles.shake}` : ''}`}
+          ref={hint} tabIndex={-1}
           role="status"
           aria-live="polite"
         >
@@ -448,7 +477,10 @@ export default function RecognizeTrainer({
         {trainMode === 'recognition' && gameState === 'playing' && (
           <OnScreenKeyboard
             buttons={recog.buttons(currentCase ?? undefined)}
-            onAnswer={submitAnswer}
+            onAnswer={value => {
+              setPendingKey(null);
+              return submitAnswer(value);
+            }}
             className={recog.id === 'sq1-shape' ? 'on-screen-keyboard--wide-labels' : undefined}
           />
         )}
@@ -458,10 +490,13 @@ export default function RecognizeTrainer({
             <button className="btn-secondary" type="button" onClick={pausePlay}>
               {tr({ zh: '暂停 (Esc)', en: 'Pause (Esc)' })}
             </button>
-            {!mistake && (
-              <button className="btn-secondary" type="button" onClick={giveUpOnCase}>
+            {!mistake ? (
+              <button className="btn-secondary" type="button" onClick={() => { setPendingKey(null); giveUpOnCase(); }}>
                 {tr({ zh: '放弃 (S/?)', en: 'Give up (S/?)' })}
               </button>
+            ) : currentCase && (
+              <FollowUpPractice set={recog.id} answer={currentCase.name} guess={mistake} turn={currentCase.dTurn}
+                returnFocus={() => hint.current?.focus({ preventScroll: true })} />
             )}
           </div>
         )}
@@ -472,7 +507,7 @@ export default function RecognizeTrainer({
               {recog.label(currentCase.name)}
             </div>
             <div className={styles.answerSolution}>
-              {recog.solution(currentCase.name)}
+              {recog.solution(currentCase.name, currentCase)}
             </div>
           </div>
         )}

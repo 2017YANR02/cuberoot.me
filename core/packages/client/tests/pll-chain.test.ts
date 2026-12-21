@@ -25,7 +25,12 @@ describe('PLL chain operation recognition', () => {
   it('accepts alternative slice algorithms, trailing rotations and cancelling moves', () => {
     const alternatives = {
       H: 'M2 U M2 U2 M2 U M2',
-      Ub: "M2 U M U2 M' U M2",
+      // Independent of the bundled no-AUF strings. Match the library's
+      // physical direction for both members of each inverse pair.
+      Ua: "M2 U M U2 M' U M2",
+      Ub: "M2 U' M U2 M' U' M2",
+      Aa: "x R' U R' D2 R U' R' D2 R2 x'",
+      Ab: "x R2 D2 R U R' D2 R U' R x'",
       T: "R U R' U' R' F R2 U' R' U' R U R' F'",
     };
     for (const [id, alg] of Object.entries(alternatives)) for (const { value } of CUBE_ORIENTATIONS) {
