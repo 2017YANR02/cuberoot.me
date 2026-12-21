@@ -47,10 +47,21 @@ function failAll(err: Error): void {
   pending.clear();
 }
 
-function getWorker(): Worker {
+const workerPath = '/scramble_module.js';
+
+async function getWorker(): Promise<Worker> {
   if (worker) return worker;
   // Classic worker: the bundle is an IIFE over globals, not an ES module.
-  worker = new Worker('/scramble_module.js');
+  // A classic worker's initial request can bypass the timer's service worker.
+  // Read the same-origin script directly when starting from an offline page.
+  const cached = navigator.onLine === false && typeof caches !== 'undefined'
+    ? await caches.match(workerPath) : undefined;
+  const blob = cached?.ok && /javascript/.test(cached.headers.get('content-type') ?? '')
+    ? await cached.blob() : undefined;
+  if (worker) return worker;
+  const url = blob && URL.createObjectURL(blob);
+  try { worker = new Worker(url ?? workerPath); }
+  finally { if (url) URL.revokeObjectURL(url); }
   worker.onmessage = (e: MessageEvent) => {
     const data = e.data;
     if (!Array.isArray(data)) return;
@@ -62,6 +73,8 @@ function getWorker(): Worker {
     slot.resolve(typeof result === 'string' ? result : '');
   };
   worker.onerror = (e) => {
+    worker?.terminate();
+    worker = null;
     failAll(new Error(e.message || 'scramble worker error'));
   };
   return worker;
@@ -76,11 +89,11 @@ export function isCstimerWorkerStarted(): boolean {
  *  scramble. Safe to call repeatedly; no-op after the first call. */
 export function warmCstimerWorker(): void {
   if (typeof window === 'undefined') return;
-  try { getWorker(); } catch { /* no Worker support — callers degrade to '' */ }
+  void getWorker().catch(() => {});
 }
 
-function request(key: string, length: number): Promise<string> {
-  const w = getWorker();
+async function request(key: string, length: number): Promise<string> {
+  const w = await getWorker();
   const reqId = nextReqId++;
   return new Promise<string>((resolve, reject) => {
     const timer = window.setTimeout(() => {

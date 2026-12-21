@@ -307,7 +307,9 @@ describe('Web statistics adapters', () => {
     const compactWrapper = readFileSync('components/CompactSelect.tsx', 'utf8');
     const timerCss = readFileSync('app/[lang]/timer/timer.css', 'utf8');
     expect(solo).toContain("import { timerStatsPanelLabels } from '@cuberoot/timer-ui'");
-    expect(solo).toContain("dynamic(() => import('@cuberoot/timer-ui/statistics-workspace').then(m => m.TimerStatisticsWorkspace)");
+    expect(solo).toContain("const loadStatistics = () => import('@cuberoot/timer-ui/statistics-workspace').then(m => m.TimerStatisticsWorkspace)");
+    expect(solo).toContain('dynamic(loadStatistics)');
+    expect(solo).toMatch(/function preloadTimerDataTools[^{]*\{[^}]*loadStatistics\(\)/);
     expect(solo).not.toContain("import('@cuberoot/timer-ui').then(m => m.TimerStatisticsWorkspace)");
     expect(solo).not.toMatch(/import\s*\{[^}]*\bTimerStatisticsWorkspace\b[^}]*\}\s*from/);
     expect(solo).toContain('<TimerStatisticsWorkspace');

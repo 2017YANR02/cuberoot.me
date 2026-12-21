@@ -78,6 +78,8 @@ import {
 import type { MoreMenuItem } from '../_components/MoreMenu';
 import { syncLangToUrl } from '@/i18n/i18n-client';
 
+import { EVENT_TO_CSTIMER } from '../_battle/engine/constants';
+import { cstimerWorkerScramble } from '../_lib/scramble/cstimer_worker';
 import { createRandomScrambleClient } from '@cuberoot/timer-ui/random-scramble';
 import type { TimerScrambleRequest } from '@cuberoot/shared/timer';
 import { ReviewCubeCapture } from '@cuberoot/timer-ui/video/review-cube';
@@ -137,6 +139,7 @@ import {
   timerShouldStopFromExternalPointer,
   timerPrintScrambleSource,
   timerScrambleAllowsEmptySlot,
+  generateTimerScramble,
   timerScrambleCapability,
   timerSupportsRealWcaScrambles,
   timerScrambleClickEffect,
@@ -191,6 +194,9 @@ import { useFlagData } from '@/hooks/useFlagData';
 import { compFlagIso2 } from '@/lib/country-flags';
 import { localizeCompName } from '@/lib/comp-localize';
 import { compSourceLine } from '@/lib/comp-schedule';
+import { useTimerSync, mergeTimerEntries } from '@cuberoot/timer-ui';
+import { exchangeTimerEntries } from '../_lib/storage/cloud';
+import { currentTimerDatabase, flushTimerWrites, mergeSyncedTimerData } from '../_lib/storage/db';
 import { useIsAdmin, useAuthUser, getAuthUser } from '@/lib/auth-store';
 import HomeworkProgressLink from './HomeworkProgressLink';
 import { cloudOptimalScramble } from '@/lib/cloud-optimal-scramble';
@@ -313,15 +319,28 @@ import '../_components/charts/practice_heatmap.css';
 const SolveModal = dynamic(() => import('../_components/SolveModal'), { ssr: false });
 // Optional workspaces must not hold the ordinary keyboard timer behind their
 // video SDK, charts or configuration UI. Their existing render gates own loading.
-const SettingsPanel = dynamic(() => import('../_components/SettingsPanel'), { ssr: false });
+const loadSettingsPanel = () => import('../_components/SettingsPanel');
+const loadStatsModal = () => import('../_components/StatsModal');
+const loadStatistics = () => import('@cuberoot/timer-ui/statistics-workspace').then(m => m.TimerStatisticsWorkspace);
+const SettingsPanel = dynamic(loadSettingsPanel, { ssr: false });
+
+// Share the exact lazy loaders with the controls. Next can emit different files
+// for a standalone import and a next/dynamic entry of the same component.
+export function preloadTimerDataTools() {
+  return Promise.all([
+    loadSettingsPanel(), loadStatsModal(), loadStatistics(),
+    import('@cuberoot/shared/timer/import-dctimer'),
+    import('sql.js/dist/sql-asm-memory-growth.js'),
+  ]);
+}
 const TimerReplayImportModal = dynamic(() => import('@cuberoot/timer-ui').then(m => m.TimerReplayImportModal), { ssr: false });
 // Keep the existing timer visible until the statistics chunk is ready. A fresh
 // Suspense fallback inside the panel otherwise leaves it empty on first open.
-const TimerStatisticsWorkspace = dynamic(() => import('@cuberoot/timer-ui/statistics-workspace').then(m => m.TimerStatisticsWorkspace));
+const TimerStatisticsWorkspace = dynamic(loadStatistics);
 const ReconstructModal = dynamic(() => import('../_components/ReconstructModal'), { ssr: false });
 const BluetoothModal = dynamic(() => import('@/components/BluetoothModal'), { ssr: false });
 const TrainerSubsetModal = dynamic(() => import('../_components/TrainerSubsetModal'), { ssr: false });
-const StatsModal = dynamic(() => import('../_components/StatsModal'), { ssr: false });
+const StatsModal = dynamic(loadStatsModal, { ssr: false });
 const ManualEntryModal = dynamic(() => import('../_components/ManualEntryModal'), { ssr: false });
 const DrillModal = dynamic(() => import('../_components/DrillModal'), { ssr: false });
 /** 停表后就地摊开的复盘(见 SolveRecap 头注)。和上面那些弹层一样留在自己的 chunk
@@ -590,7 +609,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // detailed settings; no stored preference may override a shared cases/random link.
   useEffect(() => {
     if (guided) return;
-    const source = sourceParam === 'manual' ? 'manual' : sourceParam === null || sourceParam === 'wca' ? 'wca' : 'random';
+    const source = sourceParam === null && navigator.onLine === false ? 'random'
+      : sourceParam === 'manual' ? 'manual' : sourceParam === null || sourceParam === 'wca' ? 'wca' : 'random';
     if (getSettings().scrambleSource !== source) updateSettings({ scrambleSource: source });
   }, [sourceParam, guided]);
   useEffect(() => { if (!guided) persistItem('cuberoot-timer.event', event); }, [event, guided]);
@@ -995,7 +1015,15 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     const controller = new AbortController();
     const entryId = currentScrambleEntryId;
     setOrdinaryFailedId(null);
-    void ordinaryRandom.next(randomRequest, controller.signal).then(result => {
+    // The normal cubing worker imports additional chunks outside the timer's
+    // service worker scope. Offline, use the self-contained bundled worker.
+    const capability = timerScrambleCapability(randomRequest.event);
+    const offline = navigator.onLine === false && capability?.kind === 'cubing'
+      ? EVENT_TO_CSTIMER[capability.cubingEventId] : undefined;
+    const attempt = offline
+      ? generateTimerScramble(randomRequest, { generateCubingScramble: () => cstimerWorkerScramble(...offline) })
+      : ordinaryRandom.next(randomRequest, controller.signal);
+    void attempt.then(result => {
       if (controller.signal.aborted || !isCurrentEmptyScrambleEntry(entryId)
         || scrambleGeneratorAtHistoryResetRef.current !== genScramble) return;
       if (!result.ok) { setOrdinaryFailedId(entryId); return; }
@@ -1771,6 +1799,14 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   ]);
 
   // ── Bluetooth smart cube ────────────────────────────────────────
+  useTimerSync({
+    uid: testing ? undefined : authUser?.uid,
+    exchange: exchangeTimerEntries,
+    read: async () => { await flushTimerWrites(); return currentTimerDatabase(); },
+    merge: async (entries,valid) => {
+      if (await mergeSyncedTimerData(db => mergeTimerEntries(db,entries),valid)) reloadActiveSession();
+    },
+  });
   const phaseSnapshotRef = useRef(timer.phase);
   useEffect(() => { phaseSnapshotRef.current = timer.phase; }, [timer.phase]);
   useLayoutEffect(() => {
@@ -2818,7 +2854,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const handlePasteReplay = useCallback(() => setReplayImportOpen(true), []);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const [migrating, setMigrating] = useState(false);
+  const closeSettings = useCallback(() => { setSettingsOpen(false); setMigrating(false); }, []);
   const [bluetoothOpen, setBluetoothOpen] = useState(false);
   const bluetoothButtonRef = useRef<HTMLButtonElement>(null);
   const cancelCubeMac = useCallback(() => {
@@ -3294,7 +3331,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
             onSessionsChanged={handleSessionsChanged}
           />
           {/* 这一档就是这些把本身:会话切换器 + 那张单子。算出来的数都在「统计」那档。 */}
-          <HistoryPanel onBlockingChange={setHistoryOverlayOpen}
+          <HistoryPanel onMigrate={guided ? undefined : () => { setMigrating(true); setSettingsOpen(true); }} onBlockingChange={setHistoryOverlayOpen}
             minimal
             searchQuery={historyQuery}
             onSearchQueryChange={setHistoryQuery}
@@ -4054,12 +4091,12 @@ children: <>
         contentKey={`${displayScramble}:${settings.showCubePreview}:${cubeConnected}`}
         hideableRegions={hasLiveCubePreview ? ['sourceGap'] : ['sourceGap', 'cubeGap']}
         onDone={finishLayoutEditing} />}
-      {settingsOpen && <SettingsPanel assessment={guided}
+      {settingsOpen && <SettingsPanel migrate={migrating} assessment={guided}
         layoutAction={{
           disabled: timer.phase !== 'idle' && timer.phase !== 'stopped',
           onSelect: () => { layoutEditingRef.current = true; setLayoutEditing(true); },
         }}
-        liveShare={liveShareSettings} event={event} actions={guided ? [] : douyin ? moreItems.filter(item => !['more.drill', 'more.bld-helper', 'more.solver', 'more.bulk'].includes(item.id)) : moreItems} playersControl={playersControl} presenceControl={presenceControl} mergeSlotRef={setMergeSlot} onClose={closeSettings} onDataReplaced={() => { trainingRound.reset(); setByEvent(loadAll()); }} />}
+        liveShare={liveShareSettings} event={event} actions={guided ? [] : douyin ? moreItems.filter(item => !['more.drill', 'more.bld-helper', 'more.solver', 'more.bulk'].includes(item.id)) : moreItems} playersControl={playersControl} presenceControl={presenceControl} mergeSlotRef={setMergeSlot} onClose={closeSettings} onDataReplaced={() => { trainingRound.reset(); reloadActiveSession(); }} />}
 
       {infoToast && (
         <TimerInfoToast

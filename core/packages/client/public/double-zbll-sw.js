@@ -17,17 +17,19 @@ self.addEventListener('fetch', event => {
     && url.searchParams.get('source') === 'cases'
     && !url.searchParams.has('method')
     && (!url.searchParams.has('view') || url.searchParams.get('view') === 'select');
+  // Only fall back to the anonymous HTML installed by the timer.
+  const ordinary = timerScope && url.pathname === scopePath && (!url.search || /^\?(?:event=[a-z0-9_-]+|source=(?:manual|random))(?:&(?:event=[a-z0-9_-]+|source=(?:manual|random)))*$/i.test(url.search)) && request.mode === 'navigate';
   const page = request.mode === 'navigate' && (timerScope
     ? url.pathname === scopePath && (zbllPractice || /^\/alg\/(?:3x3|333)\/zbll\/(?:run|select)\/?$/.test(url.searchParams.get('training') || ''))
     : url.href.startsWith(self.registration.scope) && /\/(run|select)\/?$/.test(url.pathname));
-  const asset = /^\/(?:_next\/static\/|fonts\/|cubing-chunks\/)/.test(url.pathname);
-  if (!page && !asset) return;
+  const asset = url.pathname === '/scramble_module.js' || /^\/(?:_next\/static\/|fonts\/|cubing-chunks\/)/.test(url.pathname);
+  if (!ordinary && !page && !asset) return;
   event.respondWith((async () => {
     const cache = await caches.open(APP_CACHE);
-    const key = page ? url.origin + url.pathname.replace(/\/$/, '') : request;
+    const key = ordinary || page ? url.origin + url.pathname.replace(/\/$/, '') : request;
     try {
       const response = await fetch(request);
-      if (response.ok && !response.redirected) await cache.put(key, response.clone());
+      if (asset && response.ok && !response.redirected) await cache.put(key, response.clone()).catch(() => {});
       return response;
     } catch (error) {
       const saved = await cache.match(key);

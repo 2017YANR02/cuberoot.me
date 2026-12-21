@@ -170,10 +170,16 @@ describe('Double ZBLL offline worker', () => {
     ]);
   });
 
-  it('keeps ordinary timer, other training, RSC, account and API requests out of the offline shell', () => {
+  it('restores only the plain timer from the anonymous shell', async () => {
+    const w = worker('https://example.com/zh/timer');
+    w.saved.set('https://example.com/zh/timer',new Response('offline'));
+    expect(await (await w.request('/zh/timer','navigate'))!.text()).toBe('offline');
+    expect(w.request('/zh/timer','cors')).toBeUndefined();
+  });
+  it('keeps other training, RSC, account and API requests out of the offline shell', () => {
     const w = worker('https://example.com/zh/timer');
     for (const path of [
-      '/zh/timer', '/zh/timer?event=333&share=private', '/zh/timer?training=home',
+      '/zh/timer?event=333&share=private', '/zh/timer?training=home',
       '/zh/timer?training=/alg/3x3/oll/run', '/zh/timer?training=/alg/3x3/zbll/run/extra',
       '/zh/timer-other?training=/alg/3x3/zbll/run', '/timer?training=/alg/3x3/zbll/run',
       '/zh/alg/3x3/zbll/run', '/v1/me', '/account',

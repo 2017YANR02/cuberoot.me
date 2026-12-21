@@ -6,7 +6,7 @@ import { bestErgonomicOrientationIndex, rotateMovesToFrame } from './rotate-solu
 
 const ROOT = '/data/double-zbll/';
 const CACHE = 'cuberoot-double-zbll-data-v1';
-export const DOUBLE_ZBLL_APP_CACHE = 'cuberoot-double-zbll-app-v3';
+export const DOUBLE_ZBLL_APP_CACHE = 'cuberoot-double-zbll-app-v4';
 interface Corpus { manifest: DoubleZbllManifest; file: AlgFile; data: Uint8Array; indices: Map<string, number> }
 let corpus: Corpus | undefined;
 let pending: Promise<Corpus> | undefined;
@@ -140,9 +140,22 @@ export function ensureDoubleZbllOffline(): Promise<void> {
 
 /** Cache the public trainer shell(s) and their assets; never cache account/API responses. */
 export async function installDoubleZbllOffline(onProgress: (done: number, total: number) => void): Promise<void> {
+  return cachePublicTimerShell(onProgress, true);
+}
+
+export async function cachePublicTimerShell(
+  onProgress: (done: number, total: number) => void,
+  trainer = false,
+  warm?: () => Promise<unknown>,
+): Promise<void> {
   const { scope, pages, marker } = doubleZbllOfflinePages(location.pathname);
+  if (!trainer && pages.length !== 1) return;
   const queue = new Set<string>(pages);
-  const allowed = (url: URL) => url.origin === location.origin && /^\/(?:_next\/static\/|fonts\/|cubing-chunks\/)/.test(url.pathname);
+  if (!trainer) queue.add('/scramble_module.js');
+  const allowed = (url: URL) => url.origin === location.origin
+    && /^\/(?:_next\/static\/|fonts\/|cubing-chunks\/)/.test(url.pathname)
+    // Global styles reference hundreds of optional images, including every country flag.
+    && (trainer || /\.(?:m?js|css|woff2?|ttf|otf|wasm)$/i.test(url.pathname));
   const collect = (entries: PerformanceEntry[]) => {
     for (const entry of entries) {
       const url = new URL(entry.name);
@@ -161,9 +174,10 @@ export async function installDoubleZbllOffline(onProgress: (done: number, total:
     if (allowed(url)) queue.add(url.href);
   }
   try {
-    await loadDoubleZbll();
+    if (trainer) await loadDoubleZbll();
+    else await warm?.();
     if (!('serviceWorker' in navigator) || typeof caches === 'undefined') throw new Error('Offline storage unavailable');
-    if (pages.length === 1) {
+    if (trainer && pages.length === 1) {
       // A direct timer/run entry may never have loaded the selector's lazy chunk.
       // Warm the existing modules without mounting them or starting another session.
       await Promise.all([
@@ -186,10 +200,12 @@ export async function installDoubleZbllOffline(onProgress: (done: number, total:
     const cache = await caches.open(DOUBLE_ZBLL_APP_CACHE);
     collect(observer?.takeRecords() ?? []);
     let done = 0;
+    const documents = new Map<string, Response>();
     // HTML exposes route chunks even when the selection page has not been visited yet.
     for (const path of queue) {
-      const response = await fetch(path, { cache: 'reload', signal: AbortSignal.timeout(30000) });
-      if (!response.ok) throw new Error('Could not download an offline resource');
+      if (!trainer && !pages.includes(path) && await cache.match(path)) continue;
+      const response = await fetch(path, { cache: 'default', credentials: 'omit', signal: AbortSignal.timeout(30000) });
+      if (!response.ok || response.redirected || (pages.includes(path) && !response.headers.get('content-type')?.includes('text/html'))) throw new Error('Could not download an offline resource');
       const type = response.headers.get('content-type') ?? '';
       if (type.includes('text/html') || type.includes('text/css')) {
         const content = await response.clone().text();
@@ -198,13 +214,18 @@ export async function installDoubleZbllOffline(onProgress: (done: number, total:
           : Array.from(content.matchAll(/url\(["']?([^"')]+)["']?\)/g), m => m[1]);
         for (const ref of refs) { const url = new URL(ref, new URL(path, location.href)); if (allowed(url)) queue.add(url.href); }
       }
-      await cache.put(path, response);
+      // Keep the previous offline shell usable until its replacement has all its assets.
+      if (pages.includes(path)) documents.set(path, response);
+      else await cache.put(path, response);
       // Set iteration also visits entries added by HTML/CSS parsing or the observer.
       collect(observer?.takeRecords() ?? []);
       onProgress(++done, queue.size);
     }
-    await cache.put(marker, new Response(JSON.stringify({ savedAt: Date.now(), version: corpus!.manifest.version, resources: [...queue] })));
-    void navigator.storage?.persist?.();
+    for (const [path, response] of documents) await cache.put(path, response);
+    if (trainer) {
+      await cache.put(marker, new Response(JSON.stringify({ savedAt: Date.now(), version: corpus!.manifest.version, resources: [...queue] })));
+      void navigator.storage?.persist?.();
+    }
   } finally {
     observer?.disconnect();
   }

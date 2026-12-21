@@ -26,12 +26,12 @@ import AppLink from '@/components/AppLink';
  */
 
 import { TimerNetOutboxNotice } from '@cuberoot/timer-ui';
-import { netRecordingOutbox } from '../_lib/storage/db';
+import { netRecordingOutbox, timerWriteFailed, exportJson } from '../_lib/storage/db';
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useQueryState, createParser, parseAsString } from 'nuqs';
 import ScrambleStatistics from '@/components/ScrambleStatistics';
-import SoloView from './SoloView';
+import SoloView, { preloadTimerDataTools } from './SoloView';
 import { WebTimerDevices } from '../_shared/WebTimerDevices';
 import TimerSolverPanel, { SolverTargetContext } from '@cuberoot/timer-ui/TimerSolverPanel';
 import { renderStudyLink } from '../_components/SolverHintPanel';
@@ -86,7 +86,32 @@ export default function TimerShell() {
   const practiceAssessment = !douyin && search.get('assess') === 'practice';
   const router = useRouter();
   const [training] = useQueryState('training', parseAsString.withOptions({ history: 'push' }));
-  const notice = <TimerNetOutboxNotice outbox={netRecordingOutbox} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} />;
+  useEffect(() => {
+    if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator) || !navigator.onLine) return;
+    const task = window.setTimeout(() => {
+      // First-time users may not open settings or history before going offline.
+      void import('@/lib/double-zbll').then(module =>
+        module.cachePublicTimerShell(() => {}, false, preloadTimerDataTools),
+      ).catch(() => {});
+    }, 3500);
+    return () => window.clearTimeout(task);
+  }, []);
+  const [failed, setFailed] = useState(timerWriteFailed);
+  useEffect(() => {
+    const refresh = () => setFailed(timerWriteFailed());
+    window.addEventListener('timer-save-error', refresh);
+    window.addEventListener('timer-saved', refresh);
+    return () => { window.removeEventListener('timer-save-error', refresh); window.removeEventListener('timer-saved', refresh); };
+  }, []);
+  const notice = <>{failed && <div className="timer-save-error" role="alert" data-no-timer>
+    {tr({zh:'成绩未保存。请先导出，再检查存储空间和其他计时页面。', en:'Unsaved solves. Export before checking storage or other timer tabs.'})}
+    <button type="button" className="hint-btn" onClick={() => {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([exportJson()], { type:'application/json' }));
+      link.download = 'cuberoot-recovery.json'; link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    }}>{tr({zh:'导出',en:'Export'})}</button>
+  </div>}<TimerNetOutboxNotice outbox={netRecordingOutbox} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} /></>;
   const [mounted, setMounted] = useState(false);
   const [presenceReport, setPresenceReport] = useState<TimerPresenceReport>({
     normal: 1,
