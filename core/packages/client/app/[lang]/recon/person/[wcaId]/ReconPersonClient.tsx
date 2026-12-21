@@ -22,6 +22,8 @@ import {
 } from '@/lib/recon-utils';
 import { compLinkProps } from '@/lib/comp-link';
 import { displayCuberName } from '@/lib/cuber-name-display';
+import { useQueryState, parseAsBoolean, parseAsStringEnum } from 'nuqs';
+import { publicRecon, reconRoles } from '@/lib/recon-rankings';
 import { loadFlagData, flagDataVersion, personFlagIso2 } from '@/lib/country-flags';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { Flag } from '@/components/Flag';
@@ -69,7 +71,8 @@ export default function ReconPersonClient() {
   const [solves, setSolves] = useState<ReconSolve[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [role, setRole] = useState<Role>('all');
+  const [role, setRole] = useQueryState('role', parseAsStringEnum<Role>(['all', 'solver', 'reconer', 'adder']).withDefault('all'));
+  const [ranked, setRanked] = useQueryState('ranked', parseAsBoolean.withDefault(false));
   const [displayCount, setDisplayCount] = useState(PAGE_SIZE);
 
   // 异步 person-country 索引(复盘者/添加者只有 id 时反查旗帜)
@@ -91,26 +94,25 @@ export default function ReconPersonClient() {
   }, [wcaId]);
 
   const roleOf = useCallback((s: ReconSolve): RoleFlags => ({
-    solver: s.personId === wcaId || (s.coPersons?.some(c => c.id === wcaId) ?? false),
-    reconer: s.reconerId === wcaId,
+    ...reconRoles(s, wcaId),
     adder: s.addedById === wcaId,
   }), [wcaId]);
 
+  const scoped = useMemo(() => ranked ? solves.filter(publicRecon) : solves, [solves, ranked]);
   const counts = useMemo(() => {
     let solver = 0, reconer = 0, adder = 0;
-    for (const s of solves) {
+    for (const s of scoped) {
       const r = roleOf(s);
       if (r.solver) solver++;
       if (r.reconer) reconer++;
       if (r.adder) adder++;
     }
-    return { solver, reconer, adder, total: solves.length };
-  }, [solves, roleOf]);
+    return { solver, reconer, adder, total: scoped.length };
+  }, [scoped, roleOf]);
 
   const filtered = useMemo(() => {
-    if (role === 'all') return solves;
-    return solves.filter(s => roleOf(s)[role]);
-  }, [solves, role, roleOf]);
+    return role === 'all' ? scoped : scoped.filter(s => roleOf(s)[role]);
+  }, [scoped, role, roleOf]);
 
   // 身份:名字 + 国籍——优先选手字段,退合作者 / 复盘者 / 添加者
   const identity = useMemo(() => {
@@ -241,6 +243,9 @@ export default function ReconPersonClient() {
           clearable={false}
           className="recon-person-role-select"
         />
+        {ranked && <button className="btn-secondary" onClick={() => setRanked(false)}>
+          {tr({ zh: `仅公开复盘（${filtered.length}） ×`, en: `Public reconstructions only (${filtered.length}) ×` })}
+        </button>}
       </div>
 
       {loading && <ContentSkeleton variant="table" />}

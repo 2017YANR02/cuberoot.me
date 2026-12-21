@@ -1,5 +1,6 @@
 'use client';
 
+import ReconRankings from './ReconRankings';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { currentEntryHref } from '@/lib/entry-navigation';
 /**
@@ -15,7 +16,7 @@ import Link from '@/components/AppLink';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useTranslation } from 'react-i18next';
 import { useQueryState, parseAsBoolean, parseAsStringEnum } from 'nuqs';
-import { Plus, HelpCircle, TriangleAlert, LayoutGrid, List, TestTube2, Check, Bookmark } from '@app-foundation/icons/lucide';
+import { Plus, BarChart3, HelpCircle, TriangleAlert, LayoutGrid, List, TestTube2, Check, Bookmark } from '@app-foundation/icons/lucide';
 import type { ReconSolve } from '@cuberoot/shared';
 import { useReconStore, type SortKey, type SortDir } from '@/lib/recon-store';
 import {
@@ -305,6 +306,7 @@ export default function ReconListPage() {
     'view',
     parseAsStringEnum<ViewMode>(VIEW_MODES).withDefault('grid').withOptions({ history: 'replace', clearOnDefault: false }),
   );
+  const [rankings, setRankings] = useQueryState('rankings', parseAsBoolean.withDefault(false));
   const [unsolvedOnly, setUnsolvedOnly] = useQueryState(
     'unsolved',
     parseAsBoolean.withDefault(false),
@@ -318,7 +320,7 @@ export default function ReconListPage() {
     { value: 'timing', label: tr({ zh: '仅起拍表', en: 'Timing only' }) },
   ] as const;
   const {
-    loading, error, filters,
+    allSolves, loading, error, filters,
     sortKey, sortDir,
     displayCount,
     loadAll, setFilter, setSort, resetSort,
@@ -988,6 +990,9 @@ export default function ReconListPage() {
           <span className="recon-stats-count">
             {t('recon.count', { count: filtered.length })}
           </span>
+          <button className="recon-ranking-toggle" aria-expanded={rankings} onClick={() => setRankings(!rankings)}>
+            <BarChart3 size={16} aria-hidden="true" />{tr({ zh: '排行榜', en: 'Rankings' })}
+          </button>
           {isAdmin ? (
             <Link
               href="/recon/ground-truth"
@@ -1006,6 +1011,7 @@ export default function ReconListPage() {
         </Link>
       </div>
 
+      {rankings && !loading && !error && <ReconRankings solves={allSolves} isZh={isZh} />}
       {curationError && <p role="alert">{curationError}</p>}
       {/* 工具栏：WCA 筛选 + 计数 + 登录；filter 全在表头 popover */}
       <div className="recon-toolbar">
