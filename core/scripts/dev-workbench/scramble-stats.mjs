@@ -69,6 +69,10 @@ export async function statsStatus() {
   else if (/^\[进度\] publish 100%/m.test(tail)) state = 'complete';
   else if (output) state = 'ended';
   const lines = (full?.tail || tail).trimEnd().split(/\r?\n/);
+  const notice = lines.findLast(line => /^\[(统计失败|统计警告|取数|进度)\]/.test(line));
+  if (notice?.startsWith('[统计失败] ') && state !== 'complete') {
+    return { available: true, state, progress: '', log: full?.name, lines: notice.slice('[统计失败] '.length) };
+  }
   const progress = lines.findLast(line => /^\[(进度|取数)\]/.test(line)) ?? '';
   return { available: true, state, progress, log: full?.name, lines: lines.slice(-24).join('\n') };
 }

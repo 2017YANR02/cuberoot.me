@@ -169,6 +169,58 @@ async function download(url: string, dest: string): Promise<void> {
     } finally { clearTimeout(idleTimer); stop?.(); }
   }
 }
+function versionQueryProblem(status: number, code: string): string {
+  if (status === 429) return 'WCA 暂时限制了查询次数。请过一段时间再试。';
+  if (status === 403) return 'WCA 拒绝了这次查询。请检查当前网络能否访问 WCA 网站。';
+  if (status >= 500) return 'WCA 网站暂时无法提供数据。';
+  if (status) return 'WCA 网站没有返回所需的数据。';
+  if (code === 'ECONNRESET' || code === 'UND_ERR_SOCKET') return '与 WCA 网站的连接断开了。';
+  if (code === 'EAI_AGAIN' || code === 'ENOTFOUND') return '当前网络找不到 WCA 网站的地址。';
+  if (/TIMEOUT|TIMEDOUT/i.test(code)) return '等待 WCA 网站回应的时间太长了。';
+  if (code === 'SyntaxError') return 'WCA 返回的数据格式有误，无法读取。';
+  return '没有从 WCA 网站获取到版本信息。';
+}
+
+async function fetchExportMetadata(): Promise<Record<string, string>> {
+  const transient = new Set(['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'UND_ERR_SOCKET',
+    'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT', 'TimeoutError']);
+  const limit = 3;
+  for (let attempt = 1; ; attempt++) {
+    let detail = '等待网络响应，60 秒超时';
+    const stop = intakeProgress(`查询 WCA 最新数据（第 ${attempt} 次）`, () => detail);
+    let status = 0;
+    try {
+      const response = await fetch(EXPORT_META_URL, { signal: AbortSignal.timeout(60_000) });
+      if (!response.ok) {
+        status = response.status;
+        await response.body?.cancel();
+        throw new Error(`export metadata: HTTP ${status}`);
+      }
+      const meta = await response.json() as Record<string, string>;
+      detail = '已收到响应';
+      stop();
+      return meta;
+    } catch (error) {
+      const cause = error instanceof Error ? error.cause : undefined;
+      const code = cause && typeof cause === 'object' && 'code' in cause ? String(cause.code)
+        : error instanceof Error ? error.name : '';
+      const retry = attempt < limit && (status ? [408, 500, 502, 503, 504].includes(status) : transient.has(code));
+      const delay = 2 ** attempt;
+      detail = status ? `HTTP ${status}` : code || String(error);
+      stop(false);
+      const problem = versionQueryProblem(status, code);
+      if (retry) {
+        console.warn(`[统计警告] ${problem}${delay} 秒后自动重试，无需操作。`);
+      } else {
+        const advice = status === 403 || status === 429 ? '' : '请稍后重新运行「跑打乱统计」。';
+        console.error(`[统计失败] ${problem}没能查到最新的比赛数据，已有统计数据未改动。${advice}`);
+      }
+      if (!retry) throw error;
+      await new Promise(resolve => setTimeout(resolve, delay * 1000));
+    }
+  }
+}
+
 async function fetchExport(o: Options, incr: string): Promise<{ dir: string; date: string }> {
   if (o.tsvDir) return { dir: path.resolve(o.tsvDir), date: 'manual' };
   const cache = path.join(incr, 'cache');
@@ -182,18 +234,13 @@ async function fetchExport(o: Options, incr: string): Promise<{ dir: string; dat
     console.log(`使用缓存 ${zip}, export_date=${date}`);
   }
   if (!zip) {
-    let completed = false;
-    const stop = intakeProgress('查询 WCA export 版本', () => completed ? '已收到响应' : '等待网络响应，60 秒超时');
-    let meta: Record<string, string>;
-    try {
-      const response = await fetch(EXPORT_META_URL, { signal: AbortSignal.timeout(60_000) });
-      if (!response.ok) throw new Error(`export metadata: HTTP ${response.status}`);
-      meta = await response.json() as Record<string, string>;
-      completed = true;
-    } finally { stop(completed); }
+    const meta = await fetchExportMetadata();
     date = (meta.export_date || meta.exportDate || 'unknown').slice(0, 10);
     const url = meta.tsv_url || meta.tsvUrl;
-    if (!url) throw new Error('export metadata 缺 tsv_url');
+    if (!url) {
+      console.error('[统计失败] WCA 没有提供下载链接，无法更新统计。已有数据未改动，请稍后再试。');
+      throw new Error('export metadata 缺 tsv_url');
+    }
     zip = path.join(cache, `WCA_export_${date}.tsv.zip`);
     if (!await validZip(zip)) await download(url, zip);
   }
