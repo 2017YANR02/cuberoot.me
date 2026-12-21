@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useParams } from 'next/navigation';
 import { parseAsInteger, useQueryState } from 'nuqs';
@@ -16,7 +17,6 @@ import {
   useOperationKey,
   useTeachingPage,
 } from '../../_components/OrgUi';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 const PAGE_SIZE = 25;
 const CAMPUS_OPTION_LIMIT = 100;
@@ -86,7 +86,7 @@ function ClassesContent({ orgSlug, page, role }: { orgSlug: string; page: number
           <OrgSectionTitle>{t('班级', 'Classes')}</OrgSectionTitle>
           <p className="org-lead">{t('老师只会看到自己当前负责的班级。', 'Teachers only see classes currently assigned to them.')}</p>
 
-          {groups.loading ? <p aria-busy="true"><LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator></p> : groups.error ? (
+          {groups.loading ? <ClientLoadStatus /> : groups.error ? (
             <MutationMessage message={groups.error} error />
           ) : !groups.result?.items.length ? (
             <p className="org-empty">{t('还没有可见的班级。', 'No classes are visible yet.')}</p>

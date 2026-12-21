@@ -1,4 +1,5 @@
 'use client';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import BackHome from '@/components/BackHome';
 import PageHeading from '@/components/PageHeading';
 import MoreToggle from '@/components/MoreToggle';
@@ -15,7 +16,6 @@ import {
   type TeachingOrganizationAccess,
 } from '@/lib/teaching-saas-api';
 import { MutationMessage, teachingErrorMessage, teachingRoleLabel, useOperationKey } from './_components/OrgUi';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { PlatformNavigationContext } from '@/lib/platform-navigation-context';
 import { useQueryState, parseAsString } from 'nuqs';
 import { usePathname } from 'next/navigation';
@@ -109,7 +109,7 @@ function OrganizationsAccountPage({ user }: { user: ReturnType<typeof useAuthUse
       <section className="org-section">
         <h2>{t('选择企业', 'Select an enterprise')}</h2>
         <MutationMessage message={message} />
-        {loading ? <p aria-busy="true"><LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator></p> : loadError ? <><MutationMessage message={loadError} error /><button type="button" className="org-secondary-button" onClick={() => void load()}>{t('重新加载企业列表', 'Reload enterprises')}</button></> : organizations.length === 0 ? (
+        {loading ? <ClientLoadStatus /> : loadError ? <><MutationMessage message={loadError} error /><button type="button" className="org-secondary-button" onClick={() => void load()}>{t('重新加载企业列表', 'Reload enterprises')}</button></> : organizations.length === 0 ? (
           <p className="org-empty">{t('你还没有企业信息，可以在下面创建。', 'You do not have an enterprise profile yet. Create one below.')}</p>
         ) : (
           <div className="org-list">

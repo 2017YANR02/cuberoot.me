@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useCallback, useState, type FormEvent } from 'react';
 import { useParams } from 'next/navigation';
 import { parseAsInteger, useQueryState } from 'nuqs';
@@ -15,7 +16,6 @@ import {
   useOperationKey,
   useTeachingPage,
 } from '../../_components/OrgUi';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 const PAGE_SIZE = 25;
 
@@ -70,7 +70,7 @@ function CampusesContent({ orgSlug, page, organization }: {
           <OrgSectionTitle>{t('校区', 'Campuses')}</OrgSectionTitle>
           <p className="org-lead">{t('校区时区留空时继承机构时区。', 'A campus inherits the organization time zone when left blank.')}</p>
 
-          {campuses.loading ? <p aria-busy="true"><LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator></p> : campuses.error ? (
+          {campuses.loading ? <ClientLoadStatus /> : campuses.error ? (
             <MutationMessage message={campuses.error} error />
           ) : !campuses.result?.items.length ? (
             <p className="org-empty">{t('还没有可见的校区。', 'No campuses are visible yet.')}</p>

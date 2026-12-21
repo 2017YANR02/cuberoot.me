@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useParams } from 'next/navigation';
 import {
@@ -510,7 +511,7 @@ function SessionDetailContent({
     return t(labels[visibility][0], labels[visibility][1]);
   }
 
-  if (loading) return <p aria-busy="true"><LoadingIndicator>{t('正在加载课次…', 'Loading session…')}</LoadingIndicator></p>;
+  if (loading) return <ClientLoadStatus label={{ zh: '正在加载课次…', en: 'Loading session…' }} />;
   if (loadError || !session) return <MutationMessage message={loadError || t('没有找到课次。', 'Session not found.')} error />;
 
   return (

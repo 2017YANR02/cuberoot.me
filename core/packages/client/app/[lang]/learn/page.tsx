@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import PageHeading from '@/components/PageHeading';
 import { useEffect, useState } from 'react';
 import type { TeachingLearningContext } from '@cuberoot/shared/teaching';
@@ -8,7 +9,6 @@ import { useT } from '@/hooks/useT';
 import { getSessionToken, nextQuery, useAuthUser } from '@/lib/auth-store';
 import { listTeachingLearningContexts } from '@/lib/teaching-saas-api';
 import { MutationMessage, teachingErrorMessage } from '@/components/teaching/TeachingUi';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 export default function LearningCenterPage() {
   const user = useAuthUser();
@@ -64,7 +64,7 @@ function LearningCenterAccountPage({ user }: { user: ReturnType<typeof useAuthUs
           </div>
         </AppLink>)}
       </section>}
-      {loading ? <p aria-busy="true"><LoadingIndicator>{t('正在加载学习档案…', 'Loading learning profiles…')}</LoadingIndicator></p> : error ? (
+      {loading ? <ClientLoadStatus label={{ zh: '正在加载学习档案…', en: 'Loading learning profiles…' }} /> : error ? (
         <MutationMessage message={error} error />
       ) : contexts.length === 0 ? (
         <p className="teaching-empty">{t('当前账号还没有关联的学员档案。', 'No learner profiles are linked to this account yet.')}</p>

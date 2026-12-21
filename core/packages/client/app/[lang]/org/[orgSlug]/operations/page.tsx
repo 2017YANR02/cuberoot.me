@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { parseAsInteger, useQueryState } from 'nuqs';
@@ -18,7 +20,6 @@ import {
   teachingErrorMessage,
   useTeachingPage,
 } from '../../_components/OrgUi';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 const PAGE_SIZE = 25;
 
@@ -82,7 +83,7 @@ function OperationsContent({
     return () => { cancelled = true; };
   }, [orgSlug, t]);
 
-  if (loading) return <p aria-busy="true"><LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator></p>;
+  if (loading) return <ClientLoadStatus />;
   if (error) return <p role="alert">{error}</p>;
   if (!overview) return <p role="alert">{t('经营概览暂不可用。', 'The operations overview is unavailable.')}</p>;
 

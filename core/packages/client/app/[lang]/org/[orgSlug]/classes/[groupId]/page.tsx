@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useParams } from 'next/navigation';
 import { hasTeachingPermission, type TeachingGroup, type TeachingOrganizationRole, type TeachingStudentGroupMembership } from '@cuberoot/shared/teaching';
@@ -25,7 +27,6 @@ import {
   useOperationKey,
   useTeachingPage,
 } from '../../../_components/OrgUi';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 const OPTION_LIMIT = 100;
 
@@ -77,7 +78,7 @@ function ClassDetail({ orgSlug, groupId, role }: { orgSlug: string; groupId: str
   }, [canManageAssignments, canManageGroup, orgSlug, t]);
 
   if (groupError) return <MutationMessage message={groupError} error />;
-  if (!group) return <p aria-busy="true"><LoadingIndicator>{t('正在加载班级…', 'Loading class…')}</LoadingIndicator></p>;
+  if (!group) return <ClientLoadStatus label={{ zh: '正在加载班级…', en: 'Loading class…' }} />;
   const active = group.status === 'active';
 
   return (

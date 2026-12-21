@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useParams } from 'next/navigation';
 import { parseAsInteger, useQueryState } from 'nuqs';
@@ -119,7 +120,7 @@ function ReportsContent({ orgSlug, page, role }: { orgSlug: string; page: number
       <OrgSectionTitle>{t('每周教学报告', 'Weekly teaching reports')}</OrgSectionTitle>
       <p className="org-lead">{t('按学员和自然周汇总主站内的课次、出勤、反馈与训练证据。当前只供机构教职员工查看。', 'Summarize main-site sessions, attendance, feedback, and training evidence by student and week. Reports are currently visible only to organization staff.')}</p>
 
-      {reports.loading ? <p aria-busy="true"><LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator></p> : reports.error ? (
+      {reports.loading ? <ClientLoadStatus /> : reports.error ? (
         <MutationMessage message={reports.error} error />
       ) : !reports.result?.items.length ? (
         <p className="org-empty">{t('还没有每周报告。', 'No weekly reports yet.')}</p>

@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import PageBackLink from '@/components/PageBackLink';
 import { useEffect, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
@@ -9,7 +10,6 @@ import { useT } from '@/hooks/useT';
 import { getSessionToken, nextQuery, useAuthUser } from '@/lib/auth-store';
 import { listTeachingOrganizationLearningContexts } from '@/lib/teaching-saas-api';
 import { teachingErrorMessage } from './TeachingUi';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 interface Props {
   orgSlug: string;
@@ -59,7 +59,7 @@ function LearnerAccountWorkspace({ orgSlug, studentId, children, user }: Props &
   if (error) {
     return <main className="teaching-page teaching-centered"><p role="alert">{error}</p><PageBackLink fallback="/learn" prefetch={false} /></main>;
   }
-  if (!context) return <main className="teaching-page" aria-busy="true"><p><LoadingIndicator>{t('正在加载学习档案…', 'Loading learning profile…')}</LoadingIndicator></p></main>;
+  if (!context) return <ClientLoadStatus label={{ zh: '正在加载学习档案…', en: 'Loading learning profile…' }} />;
 
   const isSelf = context.relationships.some((relationship) => relationship.kind === 'student');
   const guardianRelationships = context.relationships

@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useParams } from 'next/navigation';
 import {
@@ -21,7 +22,6 @@ import {
   teachingRoleLabel,
   useOperationKey,
 } from '../../../_components/OrgUi';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 export default function WeeklyReportPage() {
   const params = useParams<{ orgSlug: string; reportId: string }>();
@@ -96,7 +96,7 @@ function ReportContent({ orgSlug, reportId, role }: {
   }
 
   if (loadError) return <MutationMessage message={loadError} error />;
-  if (!report) return <p aria-busy="true"><LoadingIndicator>{t('正在加载每周报告…', 'Loading weekly report…')}</LoadingIndicator></p>;
+  if (!report) return <ClientLoadStatus label={{ zh: '正在加载每周报告…', en: 'Loading weekly report…' }} />;
 
   return (
     <>

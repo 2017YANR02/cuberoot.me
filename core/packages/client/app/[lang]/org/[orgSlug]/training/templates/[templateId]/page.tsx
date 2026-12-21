@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
@@ -28,7 +30,6 @@ import { trainingSourceLabel } from '@/lib/teaching-training';
 import { TRACKS } from '@/lib/speed-training/tracks';
 import OrgWorkspace from '../../../../_components/OrgWorkspace';
 import { entityStatusLabel, MutationMessage, teachingErrorMessage, useOperationKey, useTeachingPage } from '../../../../_components/OrgUi';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 const PAGE_SIZE = 100;
 
@@ -62,7 +63,7 @@ function TemplateContent({ orgSlug, templateId, role, language }: { orgSlug: str
   useEffect(() => { void loadTemplate(); }, [loadTemplate]);
 
   if (loadError) return <MutationMessage message={loadError} error />;
-  if (!template) return <p aria-busy="true"><LoadingIndicator>{t('正在加载模板…', 'Loading template…')}</LoadingIndicator></p>;
+  if (!template) return <ClientLoadStatus label={{ zh: '正在加载模板…', en: 'Loading template…' }} />;
 
   return (
     <>

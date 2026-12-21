@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import type { TeachingLearnerWeeklyReport } from '@cuberoot/shared/teaching';
@@ -9,7 +10,6 @@ import { MutationMessage, teachingErrorMessage, teachingRoleLabel } from '@/comp
 import WeeklyReportSections, { teachingVisibilityLabel } from '@/components/teaching/WeeklyReportSections';
 import { useT } from '@/hooks/useT';
 import { getLearnerTeachingWeeklyReport } from '@/lib/teaching-saas-api';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 export default function LearnerReportDetailPage() {
   const params = useParams<{ orgSlug: string; studentId: string; reportId: string }>();
@@ -35,7 +35,7 @@ function ReportContent({ orgSlug, studentId, reportId }: { orgSlug: string; stud
   useEffect(() => { void load(); }, [load]);
 
   if (error) return <MutationMessage message={error} error />;
-  if (!report?.aggregate) return <p aria-busy="true"><LoadingIndicator>{t('正在加载每周报告…', 'Loading weekly report…')}</LoadingIndicator></p>;
+  if (!report?.aggregate) return <ClientLoadStatus label={{ zh: '正在加载每周报告…', en: 'Loading weekly report…' }} />;
 
   return (
     <>

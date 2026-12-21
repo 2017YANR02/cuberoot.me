@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useParams } from 'next/navigation';
 import { parseAsInteger, useQueryState } from 'nuqs';
@@ -153,7 +154,7 @@ function SessionsContent({ orgSlug, studentId, page }: { orgSlug: string; studen
     <>
       <h2>{t('课次与请假', 'Sessions and leave')}</h2>
       <p className="teaching-lead">{t('请假需等待教职员批准；已批准的请假不扣课，补课由教职员另行安排。', 'Leave requires staff approval. Approved leave is not charged, and staff arrange any makeup session separately.')}</p>
-      {sessions.loading ? <p aria-busy="true"><LoadingIndicator>{t('正在加载课次…', 'Loading sessions…')}</LoadingIndicator></p> : sessions.error ? (
+      {sessions.loading ? <ClientLoadStatus label={{ zh: '正在加载课次…', en: 'Loading sessions…' }} /> : sessions.error ? (
         <MutationMessage message={sessions.error} error />
       ) : !sessions.result?.items.length ? (
         <p className="teaching-empty">{t('还没有可查看的课次。', 'No sessions are available yet.')}</p>

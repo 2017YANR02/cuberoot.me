@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { parseAsInteger, useQueryState } from 'nuqs';
@@ -26,7 +28,6 @@ import { formatTrainingGoal, speedCoverageLabel, trainingSourceLabel } from '@/l
 import TrainingAssignmentForm from '../../../../_components/TrainingAssignmentForm';
 import OrgWorkspace from '../../../../_components/OrgWorkspace';
 import { entityStatusLabel, MutationMessage, TeachingPagination, teachingErrorMessage, useOperationKey, useTeachingPage } from '../../../../_components/OrgUi';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 const PAGE_SIZE = 25;
 const OPTION_LIMIT = 100;
@@ -127,7 +128,7 @@ function AssignmentContent({ orgSlug, assignmentId, page, role, language }: {
   }
 
   if (loadError) return <MutationMessage message={loadError} error />;
-  if (!detail) return <p aria-busy="true"><LoadingIndicator>{t('正在加载训练任务…', 'Loading training assignment…')}</LoadingIndicator></p>;
+  if (!detail) return <ClientLoadStatus label={{ zh: '正在加载训练任务…', en: 'Loading training assignment…' }} />;
 
   const assignment = detail.assignment;
   const lesson = 'speedTrack' in detail.templateVersion.toolConfig ? detail.templateVersion.toolConfig : null;

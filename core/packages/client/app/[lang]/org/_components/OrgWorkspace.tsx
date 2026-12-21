@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import PageBackLink from '@/components/PageBackLink';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
@@ -10,7 +11,6 @@ import { useT } from '@/hooks/useT';
 import { getSessionToken, nextQuery, useAuthUser } from '@/lib/auth-store';
 import { getTeachingOrganization, type TeachingOrganizationAccess } from '@/lib/teaching-saas-api';
 import { teachingErrorMessage, teachingRoleLabel } from './OrgUi';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { platformSharedPathname } from '@/lib/platform-navigation';
 import { PlatformNavigationContext } from '@/lib/platform-navigation-context';
 
@@ -62,7 +62,7 @@ function OrgAccountWorkspace({ orgSlug, children, user }: Props & { user: Return
     );
   }
   if (error) return <main className="org-page org-centered"><p role="alert">{error}</p><PageBackLink fallback="/org" prefetch={false} /></main>;
-  if (!organization) return <main className="org-page" aria-busy="true"><p><LoadingIndicator>{t('正在加载机构…', 'Loading organization…')}</LoadingIndicator></p></main>;
+  if (!organization) return <ClientLoadStatus label={{ zh: '正在加载机构…', en: 'Loading organization…' }} />;
 
   const links: Array<{ href: string; label: string; permission?: TeachingPermission }> = [
     { href: `/org/${organization.slug}`, label: t('概览', 'Overview') },

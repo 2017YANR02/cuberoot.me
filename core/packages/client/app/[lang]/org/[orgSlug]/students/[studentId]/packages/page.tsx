@@ -1,5 +1,6 @@
 'use client';
 
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import MoreToggle from '@/components/MoreToggle';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useParams } from 'next/navigation';
@@ -130,7 +131,7 @@ function StudentPackagesContent({ orgSlug, studentId, page, role }: { orgSlug: s
   }
 
   if (loadError) return <MutationMessage message={loadError} error />;
-  if (!student) return <p aria-busy="true"><LoadingIndicator>{t('正在加载学员…', 'Loading student…')}</LoadingIndicator></p>;
+  if (!student) return <ClientLoadStatus label={{ zh: '正在加载学员…', en: 'Loading student…' }} />;
 
   return (
     <>
