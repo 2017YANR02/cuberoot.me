@@ -79,8 +79,8 @@ afterEach(() => {
 
 describe('Web timer device center', () => {
   it.each([false, true])('opens the timer modal with cube training active (timer connected: %s)', (connected) => {
-    const soloView = readFileSync('app/[lang]/timer/_shell/SoloView.tsx', 'utf8');
-    const source = ts.createSourceFile('SoloView.tsx', soloView, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const webDevices = readFileSync('app/[lang]/timer/_shared/WebTimerDevices.tsx', 'utf8');
+    const source = ts.createSourceFile('WebTimerDevices.tsx', webDevices, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     const findHandler = (node: ts.Node): ts.Expression | undefined => {
       if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'connectExternalBluetooth'
         && node.initializer && ts.isCallExpression(node.initializer)) {

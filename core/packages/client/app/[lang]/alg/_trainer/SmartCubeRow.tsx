@@ -1,32 +1,16 @@
 'use client';
 
-/**
- * One smart-cube control instance: toolbar trigger and trainer settings.
- *
- * Presentational: everything it shows comes from `useTrainerCube`, which is
- * where the cube and the MAC prompt live. Portals keep connection/prompt state
- * alive while settings are closed. It renders in the panel's own idiom
- * (`trainer-opts-*`) rather than reusing /timer's Bluetooth modal — that modal
- * is a modal, and it draws on `timer.css`, which would mean pulling a page's
- * whole stylesheet in for four rows of text.
- *
- * The status line exists because the one thing a user cannot guess is when the
- * clock will stop. "Stops when OLL is done" has to be on screen.
- */
-
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, X } from '@app-foundation/icons/lucide';
-
+import { TimerPreScrambleSettings, TimerSmartCubeSettingsFields } from '@cuberoot/timer-ui';
+import { WebTimerDeviceCenter, useWebCubePicker } from '@/app/[lang]/timer/_shared/WebTimerDevices';
+import BoolToggle from '@/components/BoolToggle';
+import '@/components/wca-source.css';
+import '@cuberoot/timer-ui/timer-settings-panel.css';
+import { updateSettings, useSettings } from '@/app/[lang]/timer/_lib/settings';
+import BluetoothModal from '@/components/BluetoothModal';
 import { tr } from '@/i18n/tr';
-import { TimerDeviceCenter } from '@cuberoot/timer-ui';
-import { detectBluetoothEnv, envAdvice } from '@/lib/bluetooth';
-import {
-  localBleBridgeAvailable,
-  probeLocalBleBridge,
-  shouldAutoProbeLocalBleBridge,
-  subscribeLocalBleBridge,
-} from '@/lib/local-ble-bridge';
+import { useSmartCubeConnection } from '@/lib/bluetooth/useSmartCubeConnection';
 import type { CubeStep } from '@cuberoot/shared/timer/reconstruct/steps';
 import type { TrainerCubeState } from './useTrainerCube';
 import TrainerCubeViewPicker from './TrainerCubeViewPicker';
@@ -49,183 +33,79 @@ function stepLabel(step: CubeStep): string {
 }
 
 interface Props {
-  /** Persisted user switch. */
-  enabled: boolean;
-  onEnabledChange: (v: boolean) => void;
-  state: TrainerCubeState;
-  /** False for puzzles with no smart cube — the whole block is pointless then. */
   supported: boolean;
+  externalTimerActive: boolean;
+  isZh: boolean;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  state: TrainerCubeState;
   devicePortal?: HTMLElement | null;
   settingsPortal?: HTMLElement | null;
-  onSettingsRequested?: () => void;
 }
 
-export default function SmartCubeRow({ enabled, onEnabledChange, state, supported, devicePortal, settingsPortal, onSettingsRequested }: Props) {
-  const { cube, stopStep, reason, view, setView, connect, macPrompt, submitMac, cancelMac, practiceMode } = state;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [mac, setMac] = useState('');
-
-  // 连接本身就是启用智能魔方的明确意图。兼容旧版本里曾手动关掉开关、
-  // 但魔方仍保持连接的本地偏好,避免出现「已连接却不工作」且无入口可恢复。
+export default function SmartCubeRow({ supported, externalTimerActive, state, isZh, open, onOpenChange, devicePortal, settingsPortal }: Props) {
+  const { cube, stopStep, reason, view, setView, macPrompt, submitMac, cancelMac, practiceMode } = state;
+  const settings = useSettings();
+  const mode = view === 'timer' ? settings.liveCubeView : view;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const connection = useSmartCubeConnection(cube, cancelMac);
   useEffect(() => {
-    if (supported && cube.status.connected && !enabled) onEnabledChange(true);
-  }, [supported, cube.status.connected, enabled, onEnabledChange]);
+    if (macPrompt) onOpenChange(true);
+  }, [macPrompt, onOpenChange]);
 
-  if (!supported) return null;
-
-  const doConnect = async () => {
-    onSettingsRequested?.();
-    setError(null);
-    setBusy(true);
-    try {
-      await connect();
-      onEnabledChange(true);
-    } catch (e) {
-      // The hook's error already names the reason (no Web Bluetooth, user
-      // cancelled the picker, unsupported device), so pass it through.
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  useSyncExternalStore(subscribeLocalBleBridge, localBleBridgeAvailable, () => false);
-  useEffect(() => {
-    if (shouldAutoProbeLocalBleBridge() && (typeof navigator === 'undefined' || !navigator.bluetooth)) {
-      void probeLocalBleBridge();
-    }
-  }, []);
-
-  const env = detectBluetoothEnv();
-  const advice = env === 'available' ? null : envAdvice(env);
-
-  const device = <TimerDeviceCenter
-          ariaLabel={tr({ zh: '计时设备', en: 'Timer devices' })}
-          className="trainer-device-center"
-          directSingleItem
-          items={[{
-            active: cube.status.connected,
-            disabled: busy || !!advice,
-            id: 'smart-cube',
-            kind: 'smart-cube',
-            label: cube.status.connected
-              ? tr({ zh: '断开智能魔方', en: 'Disconnect smart cube' })
-              : busy
-                ? tr({ zh: '连接中', en: 'Connecting' })
-                : tr({ zh: '智能魔方', en: 'Smart cube' }),
-            onSelect: () => {
-              if (cube.status.connected) void cube.disconnect();
-              else void doConnect();
-            },
-          }]}
-          menuLabel={tr({ zh: '可用计时设备', en: 'Available timer devices' })}
-          triggerLabel={tr({ zh: '设备', en: 'Devices' })}
-        />;
-  const controls = <>
-      <div className="trainer-opts-row">
-        {cube.status.connected && (
-          <>
-            <span className="trainer-opts-label">{cube.status.deviceName}</span>
-            {cube.status.battery !== null && (
-              <span className="trainer-opts-label">{cube.status.battery}%</span>
-            )}
-          </>
-        )}
-        {devicePortal === undefined && device}
-      </div>
-
-      {cube.status.connected && (
-        <div className="trainer-opts-row">
-          <span className="trainer-opts-label">{tr({ zh: '显示', en: 'Display' })}</span>
-          <TrainerCubeViewPicker value={view} onChange={setView} />
-        </div>
-      )}
-
-      {macPrompt && (
-        <div className="trainer-opts-row">
-          <span className="trainer-opts-label">
-            {macPrompt.isWrongKey
-              ? tr({ zh: '这个 MAC 解不开,换一个', en: 'That MAC didn’t decrypt — try another' })
-              : tr({ zh: `${macPrompt.deviceName} 的 MAC`, en: `MAC for ${macPrompt.deviceName}` })}
-          </span>
-          <input
-            className="trainer-coop-code"
-            type="text"
-            value={mac}
-            onChange={(e) => setMac(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && mac.trim()) { submitMac(mac); setMac(''); } }}
-            placeholder="AB:CD:EF:12:34:56"
-            autoComplete="off"
-            spellCheck={false}
-            aria-label={tr({ zh: '魔方 MAC 地址', en: 'Cube MAC address' })}
-          />
-          <button
-            type="button"
-            className="trainer-opts-btn"
-            onClick={() => { submitMac(mac); setMac(''); }}
-            disabled={!mac.trim()}
-            aria-label={tr({ zh: '确认 MAC 地址', en: 'Confirm MAC address' })}
-          >
-            <Check size={13} />
-          </button>
-          <button type="button" className="trainer-opts-btn is-ghost" onClick={cancelMac} aria-label={tr({ zh: '取消 MAC 地址输入', en: 'Cancel MAC address entry' })}>
-            <X size={13} />
-          </button>
-        </div>
-      )}
-
-      {advice && (
-        <div className="trainer-opts-hint">
-          {tr(advice.title)} {tr(advice.body)}
-          {advice.url && (
-            <>
-              {' '}
-              <a href={advice.url} target="_blank" rel="noopener noreferrer">
-                {advice.urlLabel ? tr(advice.urlLabel) : advice.url}
-              </a>
-            </>
-          )}
-        </div>
-      )}
-      {error && <div className="trainer-opts-hint trainer-room-err">{error}</div>}
-
-      {reason !== 'off' && (practiceMode !== 'manual' || reason === 'ready' || reason === 'running') && (
-        <div className="trainer-opts-hint">
-          {practiceMode === 'manual'
-          ? tr({
-              zh: reason === 'ready' ? '打乱已就绪，下一步转动开始还原' : `还原中，${stepLabel(stopStep ?? 'solved')}后进入下一题`,
-              en: reason === 'ready' ? 'Scramble ready — turn to begin solving' : `Solving — next case after ${stepLabel(stopStep ?? 'solved')}`,
-            })
-          : reason === 'disconnected'
-          ? tr({
-              zh: '连上蓝牙魔方后,每题由魔方直接「变成」那个 case —— 不用照打乱拧,拧完自动判定、自动下一题。练的是这一套的收尾动作,魔方本体越练越乱,不用管',
-              en: 'Connect a bluetooth cube and each case is handed to you on the cube itself — no scramble to apply, and the clock starts and stops on its own. The cube in your hands drifts further from solved every rep, which never matters',
-            })
-          : reason === 'unreadable-case'
-              ? tr({ zh: '这题的打乱记号无法识别，请切换打乱方式', en: 'This scramble has unsupported notation; choose another scramble mode' })
-              : reason === 'no-case'
-                ? tr({ zh: '等出题', en: 'Waiting for a case' })
-                : reason === 'settling'
-                  // 上一把的收尾动作还在拧 —— 这段时间的转动算上一把的,不计入下一把
-                  ? tr({
-                      zh: '把魔方停一下,下一题就开始 —— 这会儿的转动都算上一把的收尾',
-                      en: 'Let the cube come to rest and the next case begins — turns until then count as finishing the last one',
-                    })
-                  : stopStep
-                  ? tr({
-                      zh: `第一下转动开始计时,${stepLabel(stopStep)}即停表`,
-                      en: `Your first turn starts the clock; it stops at ${stepLabel(stopStep)}`,
-                    })
-                  : tr({
-                      zh: '这一套没有阶段判定，第一下转动开始计时，整体还原后停表',
-                      en: 'This set has no stage detector: your first turn starts the clock, and a full solve stops it',
-                    })}
-        </div>
-      )}
-    </>;
+  const pickCube = useWebCubePicker(cube, connection, () => onOpenChange(false));
+  const device = <WebTimerDeviceCenter
+    triggerRef={triggerRef}
+    className="trainer-device-center"
+    cube={supported ? cube : undefined}
+    onCube={() => {
+      onOpenChange(true);
+      connection.start();
+    }}
+  />;
+  const trainerControls = <>
+    <div className="settings-row">
+      <span>{tr({ zh: '打乱方式', en: 'Scramble mode' })}</span>
+      <select className="settings-row-control-select" aria-label={tr({ zh: '智能魔方打乱方式', en: 'Smart cube scramble mode' })}
+        value={practiceMode} disabled={reason === 'running'}
+        onChange={event => state.setPracticeMode(event.target.value === 'virtual' ? 'virtual' : 'manual')}>
+        <option value="manual">{tr({ zh: '手动打乱', en: 'Manual scramble' })}</option>
+        <option value="virtual">{tr({ zh: '免打乱', en: 'Virtual scramble' })}</option>
+      </select>
+    </div>
+    <div className="settings-row">
+      <span>{tr({ zh: '训练视图', en: 'Training view' })}</span>
+      <TrainerCubeViewPicker value={view} onChange={setView} />
+    </div>
+    {!externalTimerActive && cube.status.connected && <div className="trainer-opts-help">
+      {tr({
+        zh: `第一下转动开始计时，${stepLabel(stopStep ?? 'solved')}后停表`,
+        en: `The first turn starts the clock. It stops at ${stepLabel(stopStep ?? 'solved')}.`,
+      })}
+    </div>}
+  </>;
+  const controls = <TimerSmartCubeSettingsFields trainerControls={trainerControls} value={settings} localize={tr}
+      onChange={patch => {
+        if (patch.liveCubeView !== undefined || patch.liveCubeFinish !== undefined) setView('timer');
+        updateSettings(patch);
+      }}
+      renderBooleanControl={({ value, onChange, label, disabled }) =>
+        <BoolToggle value={value} onChange={onChange} label={label} disabled={disabled} />}
+      orientationControl={<TimerPreScrambleSettings only="training" value={settings} onChange={updateSettings} localize={tr} />}
+    />;
   return <>
-    {devicePortal && createPortal(device, devicePortal)}
-    {settingsPortal === undefined ? controls : settingsPortal ? createPortal(controls, settingsPortal) : null}
+    {supported && open && <BluetoothModal
+      anchorRef={triggerRef} isZh={isZh} cube={cube} {...connection.modalProps}
+      closeOnDisconnect={false} onConnect={pickCube}
+      macPrompt={macPrompt} onSubmitMac={submitMac} onCancelMac={cancelMac}
+      allowDeviceCalibration={reason !== 'running' && !state.canAbandon}
+      onResetGyro={state.gyroEnabled && (mode === '3d' || mode === 'twizzle') ? state.calibrate : undefined}
+      onClose={() => {
+        connection.stop(true);
+        onOpenChange(false);
+      }}
+    />}
+    {devicePortal === undefined ? device : devicePortal && createPortal(device, devicePortal)}
+    {supported && settingsPortal && createPortal(controls, settingsPortal)}
   </>;
 }

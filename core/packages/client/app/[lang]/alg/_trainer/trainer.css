@@ -580,9 +580,9 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
   display: flex; flex-direction: column; align-items: center;
   gap: 4px;
 }
-.trainer-live-cube-3d { width: 140px; height: 140px; }
-.trainer-live-cube-loading {
-  display: flex; align-items: center; justify-content: center;
+.trainer-live-cube .timer-live-cube {
+  --cube-h: var(--trainer-figure-height, 140px);
+  height: var(--cube-h);
 }
 .trainer-live-actions {
   display: flex;
@@ -1692,6 +1692,11 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
 .trainer-double-thumbs.is-compact figure { flex: 0 0 auto; }
 
 /* Shared timer handles edit the existing trainer regions in normal document flow. */
+/* The host toolbar is outside the trainer root. Keep the in-drill skip action reachable. */
+.timer-training-workspace:has(.trainer-root[data-timer-hide-ui]) > .timer-training-workspace__toolbar {
+  visibility: hidden;
+  pointer-events: none;
+}
 .trainer-root--adjustable .trainer-stage { position: relative; }
 .trainer-root--adjustable .trainer-layout-cube {
   position: relative;

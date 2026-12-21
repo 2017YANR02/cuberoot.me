@@ -1999,6 +1999,13 @@ export const CATALOG: ComponentEntry[] = [
     en: 'External timer panels shared by Web and installed clients. Bluetooth timers expose state, last result and disconnect; Stackmat exposes audio inputs, signal level, decoder status and resolution. MAC entry, cancellation, dismissal and focus are shared; hosts inject device capabilities.',
   },
   {
+    name: 'WebTimerDevices',
+    import: "import { WebTimerDevices, WebTimerDeviceCenter, useTimerDeviceInput } from '@/app/[lang]/timer/_shared/WebTimerDevices';",
+    category: 'more',
+    zh: '计时器与公式训练器共用的智能魔方、智能计时器和 Stackmat 连接入口与计时事件。',
+    en: 'Shared device menu, connections and timing events for the web timer and algorithm trainer.',
+  },
+  {
     name: 'TimerDeviceCenter',
     import: "import { TimerDeviceCenter } from '@cuberoot/timer-ui';",
     category: 'more',

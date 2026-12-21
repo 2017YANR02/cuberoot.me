@@ -15,7 +15,8 @@ import { SegmentTime, TimerScrambleHintText, type TimerScrambleHint } from '@cub
 import '@cuberoot/timer-ui/timer-workspace.css';
 import { TimerState } from '@/lib/trainer-store';
 import type { TrainerSolve, TrainerPenalty, TrainerHistEntry } from '@/lib/trainer-store';
-import { effectiveMs, type ScrambleHist } from '@cuberoot/shared/timer';
+import { useSettings } from '@/app/[lang]/timer/_lib/settings';
+import { formatMs as formatTimerMs, formatTimerTimingDisplay, effectiveMs, type ScrambleHist } from '@cuberoot/shared/timer';
 import {
   useTrainerMarks, markStatus, MARK_STATUS_LABEL,
   type CaseMarks, type TrainerMarkBrush, type CaseMarkStatus,
@@ -34,10 +35,10 @@ export function formatMs(ms: number, precision = 2): string {
 }
 
 /** A solve's displayed time, accounting for its penalty (DNF / +2). */
-export function formatSolveTime(solve: { ms: number; penalty?: TrainerPenalty }): string {
+export function formatSolveTime(solve: { ms: number; penalty?: TrainerPenalty }, precision?: 2 | 3): string {
   if (solve.penalty === 'DNF') return 'DNF';
   const ms = effectiveMs({ timeMs: solve.ms, penalty: solve.penalty ?? 'ok' });
-  return formatMs(ms) + (solve.penalty === '+2' ? '+' : '');
+  return (precision ? formatTimerMs(ms, precision) : formatMs(ms)) + (solve.penalty === '+2' ? '+' : '');
 }
 
 export function TimerDisplay({
@@ -52,7 +53,12 @@ export function TimerDisplay({
   // Penalty applies only to a finished solve being shown (idle / just-stopped).
   const showResult = state === TimerState.NOT_RUNNING || state === TimerState.STOPPING;
   const isDnf = showResult && penalty === 'DNF';
-  const text = showResult ? formatSolveTime({ ms, penalty }) : formatMs(ms);
+  const { hideTime, precision, runningPrecision } = useSettings();
+  const text = formatTimerTimingDisplay({
+    timingEnabled: true, hideTime, precision, runningPrecision,
+    phase: showResult ? 'stopped' : state === TimerState.RUNNING ? 'running' : 'ready',
+    displayMs: ms, lastPenalty: penalty ?? null, inspectionDisplayMs: 0, inspectionLimitSec: 0,
+  });
   // 分钟冒号统一走 SegmentTime(Segment7 的 ':' 是横杠,换成 CSS 两点),与 /timer 共用。
   return (
     <div className={`trainer-timer tf-${font} ${cls}${isDnf ? ' is-dnf' : ''}`}>
@@ -121,7 +127,7 @@ export function CaseThumbAction({
 }
 
 /** Both views come from the exact combined state; x2 brings the bottom to the top. */
-export function DoubleZbllThumb({ top, bottom, scramble, size = 112, compact = false, onShowCase }: { top: AlgCase; bottom: AlgCase; scramble: string; size?: number; compact?: boolean; onShowCase?: (c: AlgCase) => void }) {
+export function DoubleZbllThumb({ top, bottom, scramble, orientation = DEFAULT_ALG_CUBE_ORIENTATION, size = 112, compact = false, onShowCase }: { top: AlgCase; bottom: AlgCase; scramble: string; orientation?: string; size?: number; compact?: boolean; onShowCase?: (c: AlgCase) => void }) {
   return <div className={`trainer-double-thumbs${compact ? ' is-compact' : ''}`}>
     {[{ c: top, setup: scramble, label: tr({ zh: '顶层', en: 'Top' }) },
       { c: bottom, setup: `${scramble} x2`, label: tr({ zh: '底层 翻转后', en: 'Bottom, after flipping' }) }].map(({ c, setup, label }) => (
@@ -129,9 +135,9 @@ export function DoubleZbllThumb({ top, bottom, scramble, size = 112, compact = f
         {/* Full-state plan view: a single-layer LL mask would hide all bottom pieces after x2. */}
         {onShowCase && !compact ? (
           <CaseThumbAction name={`${label} ${c.name}`} onOpen={() => onShowCase(c)}>
-            <VisualCube view="plan" setup={setup} scheme={visualCubeSchemeForOrientation(DEFAULT_ALG_CUBE_ORIENTATION)} size={size} local alt={label} />
+            <VisualCube view="plan" setup={setup} scheme={visualCubeSchemeForOrientation(orientation)} size={size} local alt={label} />
           </CaseThumbAction>
-        ) : <VisualCube loading={compact ? 'lazy' : undefined} view="plan" setup={setup} scheme={visualCubeSchemeForOrientation(DEFAULT_ALG_CUBE_ORIENTATION)} size={size} local alt={label} />}
+        ) : <VisualCube loading={compact ? 'lazy' : undefined} view="plan" setup={setup} scheme={visualCubeSchemeForOrientation(orientation)} size={size} local alt={label} />}
         {!compact && <CaseMarkBar k={caseKey(c)} />}
       </figure>
     ))}
@@ -232,6 +238,7 @@ export function StatsList({
   onClear: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  const { precision } = useSettings();
   const listId = useId();
   const cardRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -273,7 +280,7 @@ export function StatsList({
             const c = findCaseByKey(cases, s.caseKey);
             const bottom = s.bottomKey ? findCaseByKey(cases, s.bottomKey) : undefined;
             const name = [c ? primaryCaseName(puzzle, set, c) : s.caseName, bottom ? primaryCaseName(puzzle, set, bottom) : ''].filter(Boolean).join(' / ');
-            const time = formatSolveTime(s);
+            const time = formatSolveTime(s, precision);
             return (
               <button
                 key={s.i}

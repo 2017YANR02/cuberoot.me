@@ -26,8 +26,8 @@ import {
   useTrainerStore, TimerState, trainerPool, trainerScramblesReady, mixSessionId,
   completedRecapCount, readSessionSelection, subscribeTrainerHistory, type TrainerMode, type TrainerSolve,
 } from '@/lib/trainer-store';
-import TimerFontPicker from '@/components/TimerFontPicker';
-import { useTrainerLayout } from '@/app/[lang]/alg/_trainer/useTrainerLayout';
+import { timerHidesRunningUi } from '@cuberoot/shared/timer';
+import { getSettings, updateSettings, useSettings } from '@/app/[lang]/timer/_lib/settings';
 import { useTrainerSplitScreen } from '@/hooks/useTrainerSplitScreen';
 import { useSpaceHoldTimer } from '@/hooks/useSpaceHoldTimer';
 import { GestureWheel, useGestureWheel, TimerSoloLayoutEditor } from '@cuberoot/timer-ui';
@@ -67,6 +67,8 @@ import DoubleZbllOptions from '@/app/[lang]/alg/_trainer/DoubleZbllOptions';
 import { ensureDoubleZbllOffline, loadDoubleZbll } from '@/lib/double-zbll';
 import MemoryTrainer from '@/app/[lang]/alg/_trainer/MemoryTrainer';
 import MixSetPicker from '@/app/[lang]/alg/_trainer/MixSetPicker';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
+import { WebTimerDevices, useTimerDeviceInput, type ExternalTimerInput } from '@/app/[lang]/timer/_shared/WebTimerDevices';
 import SmartCubeRow from '@/app/[lang]/alg/_trainer/SmartCubeRow';
 import OrientationPicker from '@/app/[lang]/alg/_trainer/OrientationPicker';
 import { ReplayPracticeCube } from '@/components/ReplayPracticeCube';
@@ -168,7 +170,7 @@ export default function TrainerRunClient() {
   const token = query?.get('replayPractice') ?? null;
   const session = useMemo(()=>linkedReplayPractice(token,owner,set,caseId),[token,owner,set,caseId]);
   if (session?.drill) return <GoalTrainer key={session.id} owner={owner} set={set} caseId={caseId} session={{...session,drill:session.drill}}/>;
-  return <StandardTrainer/>;
+  return <WebTimerDevices><StandardTrainer/></WebTimerDevices>;
 }
 
 function StandardTrainer() {
@@ -371,7 +373,7 @@ function StandardTrainer() {
   const timing = useTrainerStore(s => s.timing);
   const setTiming = useTrainerStore(s => s.setTiming);
   const [manualTiming, setManualTiming] = useState(false);
-  const cubeConnectedRef = useRef(false);
+  const hardwareConnectedRef = useRef(false);
   const abandonCubeRef = useRef<() => boolean>(() => false);
   const mode = useTrainerStore(s => s.mode);
   const setMode = useTrainerStore(s => s.setMode);
@@ -406,24 +408,20 @@ function StandardTrainer() {
   const joinRoom = useTrainerStore(s => s.joinRoom);
   const leaveRoom = useTrainerStore(s => s.leaveRoom);
   const { copied: codeCopied, copy: copyCode } = useCopy();
-  const timerFont = useTrainerStore(s => s.timerFont);
-  const setTimerFont = useTrainerStore(s => s.setTimerFont);
-  const scrambleFont = useTrainerStore(s => s.scrambleFont);
-  const setScrambleFont = useTrainerStore(s => s.setScrambleFont);
+  const settings = useSettings();
+  const { timerFont, scrambleFont } = settings;
   const showPrevCard = useTrainerStore(s => s.showPrevCard);
   const setShowPrevCard = useTrainerStore(s => s.setShowPrevCard);
   const showStats = useTrainerStore(s => s.showStats);
   const setShowStats = useTrainerStore(s => s.setShowStats);
   const [statsExpanded, setStatsExpanded] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const showStageThumb = useTrainerStore(s => s.showStageThumb);
+  const trainingThumb = useTrainerStore(s => s.showStageThumb);
   const setShowStageThumb = useTrainerStore(s => s.setShowStageThumb);
   const pureScramble = useTrainerStore(s => s.pureScramble);
   const setPureScramble = useTrainerStore(s => s.setPureScramble);
   const multiScramble = useTrainerStore(s => s.multiScramble);
   const setMultiScramble = useTrainerStore(s => s.setMultiScramble);
-  const smartCube = useTrainerStore(s => s.smartCube);
-  const setSmartCube = useTrainerStore(s => s.setSmartCube);
   const nextScramble = useTrainerStore(s => s.nextScramble);
   const prevScramble = useTrainerStore(s => s.prevScramble);
   const jumpToHist = useTrainerStore(s => s.jumpToHist);
@@ -774,19 +772,44 @@ function StandardTrainer() {
    * 声明在计时 / 键盘之前,它俩要读它。
    */
   const [layoutEditing, setLayoutEditing] = useState(false);
-  const trainerLayout = useTrainerLayout();
+  const [deviceOpen, setDeviceOpen] = useState(false);
   const finishLayoutEditing = useCallback(() => setLayoutEditing(false), []);
-  const overlayOpen = layoutEditing || qrOpen || metaCase != null || resultSolve != null || optsOpen || historyOpen || (trainingHost != null && statsExpanded);
+  const [settingsCategory, setSettingsCategory] = useState<'training' | 'smart-cube'>('training');
+  const externalOwner = useRef<ExternalTimerInput | null>(null);
+  const finishExternal = useCallback((kind: ExternalTimerInput, ms?: number) => {
+    if (externalOwner.current !== kind) return;
+    externalOwner.current = null;
+    const st = useTrainerStore.getState();
+    if (st.timerState !== TimerState.RUNNING) return;
+    if (ms != null && Number.isFinite(ms) && ms >= 0) st.stopTimer(st.timerStarted + ms, kind);
+    st.setTimerState(TimerState.NOT_RUNNING);
+  }, []);
+  const devices = useTimerDeviceInput({
+    onStart(kind, elapsedMs) {
+      const st = useTrainerStore.getState();
+      if (externalOwner.current || !stageMounted || overlayOpen || st.recapRoundDone
+        || st.timerState !== TimerState.NOT_RUNNING || !trainerScramblesReady(st, multiRef.current ? 3 : 1)) return;
+      externalOwner.current = kind;
+      st.startTimer(Date.now() - (Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0));
+    },
+    onStop: finishExternal,
+    onCancel: finishExternal,
+    onConnectionLost: () => finishExternal('bluetooth'),
+  });
+  const overlayOpen = devices.open || deviceOpen || layoutEditing || qrOpen || metaCase != null || resultSolve != null || optsOpen || historyOpen || (trainingHost != null && statsExpanded);
   const overlayOpenRef = useRef(false);
   overlayOpenRef.current = overlayOpen;
 
-  // Connected-cube timing is driven exclusively by device turns.
   const isMemo = mode === 'memo';
   const isMemoRef = useRef(false);
   isMemoRef.current = isMemo;
   const splitActive = splitEligible && !isMemo;
   const splitActiveRef = useRef(false);
   splitActiveRef.current = splitActive;
+  const cubeSupported = !isMemo && !splitActive && puzzleHasSmartCube(puzzle);
+  useEffect(() => { if (!cubeSupported) setDeviceOpen(false); }, [cubeSupported]);
+  const separateThumb = isMemo || (multiScramble && !timing) || splitActive;
+  const showStageThumb = separateThumb ? trainingThumb : settings.showCubePreview && !settings.soloLayout.hideCubePreview;
 
   // 直接打开 / 分享 ?split=1 也必须落到与手动开关相同的稳定配置，不能只靠点击事件校正。
   useEffect(() => {
@@ -796,9 +819,7 @@ function StandardTrainer() {
       setMode('recap');
     }
     if (timing) setTiming(false);
-    if (smartCube) setSmartCube(false);
-  }, [splitEligible, mode, timing, smartCube,
-      setMode, setTiming, setSmartCube]);
+  }, [splitEligible, mode, timing, setMode, setTiming]);
 
   // ←/→ 打乱历史(同 /timer);不计时模式下空格也直接切下一个打乱。
   useEffect(() => {
@@ -823,10 +844,14 @@ function StandardTrainer() {
         }
         return;
       }
-      if (e.code === 'ArrowLeft') { e.preventDefault(); prevScramble(); return; }
+      if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        if (st0.timerState === TimerState.NOT_RUNNING) prevScramble();
+        return;
+      }
       if (e.code === 'ArrowRight') {
         e.preventDefault();
-        if (abandonCubeRef.current()) return;
+        if (abandonCubeRef.current() || st0.timerState !== TimerState.NOT_RUNNING) return;
         advanceScramble();
         return;
       }
@@ -894,6 +919,13 @@ function StandardTrainer() {
   // 房间模式题面由服务端队列领取,本机 selected 可空(经邀请链接进来的新设备)—— 不算「未选」。
   const stageMounted = sessionReady && !!(puzzle && meta) && !isMemo && !splitActive
     && !(pool.length === 0 && cases.length > 0 && !room);
+
+  useEffect(() => {
+    if (externalOwner.current && (!stageMounted || !devices[externalOwner.current] || timerState !== TimerState.RUNNING)) {
+      finishExternal(externalOwner.current);
+    }
+  }, [devices.bluetooth, devices.stackmat, stageMounted, timerState, finishExternal]);
+  useEffect(() => () => { if (externalOwner.current) finishExternal(externalOwner.current); }, [finishExternal]);
 
   /** meta.no → case:元数据弹窗里的镜像 / 逆链接用(同 AlgCategoryView) */
   const byNo = useMemo(() => {
@@ -972,24 +1004,24 @@ function StandardTrainer() {
       }
     },
     onPressDown: () => {
-      if (cubeConnectedRef.current) return;
+      if (hardwareConnectedRef.current) return;
       const st = useTrainerStore.getState();
       if (!st.timing) return;
       if (st.timerState === TimerState.RUNNING) st.stopTimer();
-      else if (st.timerState === TimerState.NOT_RUNNING) st.getTimerReady(0);
+      else if (st.timerState === TimerState.NOT_RUNNING) st.getTimerReady(getSettings().holdMs);
     },
     onPressCancel: () => {
-      if (cubeConnectedRef.current) return;
+      if (hardwareConnectedRef.current) return;
       const st = useTrainerStore.getState();
       if (st.timerState !== TimerState.RUNNING) st.setTimerState(TimerState.NOT_RUNNING);
     },
     onArmCancel: () => {
-      if (cubeConnectedRef.current) return;
+      if (hardwareConnectedRef.current) return;
       const st = useTrainerStore.getState();
       if (st.timerState === TimerState.READY || st.timerState === TimerState.AWAITING_READY) st.setTimerState(TimerState.NOT_RUNNING);
     },
     onPressUp: () => {
-      if (cubeConnectedRef.current) return;
+      if (hardwareConnectedRef.current) return;
       const st = useTrainerStore.getState();
       if (!st.timing) { advanceScramble(); return; }
       if (st.timerState === TimerState.READY) st.startTimer();
@@ -998,7 +1030,7 @@ function StandardTrainer() {
   });
 
   // stage 之外的页面空白(顶栏边缘、栏间留白、内容下方的 body)也当按压面:
-  // 手动计时按下准备、松开开始；未计时单击下一题；连接后起停只由魔方触发。sidebar、
+  // 手动计时按下准备、松开开始；未计时单击下一题；连接后起停交给设备。sidebar、
   // 弹窗、轮盘与一切交互控件除外;不 preventDefault,移动端滚动不受影响(轮盘手势仍只在 stage 内)。
   useEffect(() => {
     const isBlank = (t: EventTarget | null): boolean => {
@@ -1010,7 +1042,7 @@ function StandardTrainer() {
     const cancel = () => {
       if (pressed === null) return;
       pressed = null;
-      if (cubeConnectedRef.current) return;
+      if (hardwareConnectedRef.current) return;
       const st = useTrainerStore.getState();
       if (st.timerState === TimerState.READY || st.timerState === TimerState.AWAITING_READY || st.timerState === TimerState.STOPPING) st.setTimerState(TimerState.NOT_RUNNING);
     };
@@ -1023,17 +1055,17 @@ function StandardTrainer() {
       // 设置面板开着时,面板外的按压只该关面板 —— 不该顺带切打乱/触发计时。
       if (optsOpenRef.current) return;
       if (!isBlank(e.target)) return;
-      if (cubeConnectedRef.current || overlayOpenRef.current) return;
+      if (hardwareConnectedRef.current || overlayOpenRef.current) return;
       if (useTrainerStore.getState().recapRoundDone) return;
       pressed = e.pointerId;
       const st = useTrainerStore.getState();
       if (!st.timing) return;
       if (st.timerState === TimerState.RUNNING) st.stopTimer();
-      else if (st.timerState === TimerState.NOT_RUNNING) st.getTimerReady(0);
+      else if (st.timerState === TimerState.NOT_RUNNING) st.getTimerReady(getSettings().holdMs);
     };
     const up = (e: PointerEvent) => {
       if (pressed === null || e.pointerId !== pressed) return;
-      if (cubeConnectedRef.current || overlayOpenRef.current) { cancel(); return; }
+      if (hardwareConnectedRef.current || overlayOpenRef.current) { cancel(); return; }
       pressed = null;
       const st = useTrainerStore.getState();
       if (!st.timing) { advanceScramble(); return; }
@@ -1184,7 +1216,11 @@ function StandardTrainer() {
    */
   const cubeCase = currentKey ? findCaseByKey(cases, currentKey) ?? null : null;
   const trainerCube = useTrainerCube({
-    enabled: smartCube && !layoutEditing && !isMemo && !splitActive && storePuzzle === puzzle && storeSet === sessionId,
+    enabled: cubeSupported && stageMounted && !recapRoundDone && (!overlayOpen || timerState === TimerState.RUNNING),
+    externalTimerActive: devices.active,
+    orientation: settings.preScrT,
+    gyroEnabled: settings.gyroEnabled,
+    autoCalibrateGyro: settings.autoCalibrateGyro,
     timing,
     puzzle: puzzle ?? null,
     sessionSet: storeSet,
@@ -1193,24 +1229,30 @@ function StandardTrainer() {
     currentKey,
     currentAttempt: hist.list[hist.idx],
   });
-  cubeConnectedRef.current = trainerCube.cube.status.connected;
+  const cubeConnected = cubeSupported && trainerCube.cube.status.connected;
+  const hardwareConnected = cubeConnected || devices.active;
+  useEffect(() => {
+    // A newly attached timer cannot finish a manual hold or a previous cube attempt.
+    if (devices.active && !externalOwner.current) useTrainerStore.getState().setTimerState(TimerState.NOT_RUNNING);
+  }, [devices.active]);
+  hardwareConnectedRef.current = hardwareConnected;
   abandonCubeRef.current = () => {
     if (!trainerCube.canAbandon) return false;
     trainerCube.abandonAttempt();
     return true;
   };
-  // A connected cube owns timing; manual practice is opt-in for this session.
+  // Disconnecting restores this session's manual timing choice.
   useEffect(() => {
-    const enabled = (trainerCube.cube.status.connected || manualTiming) && !isMemo && !splitActive;
+    const enabled = (hardwareConnected || manualTiming) && !isMemo && !splitActive;
     if (timing !== enabled) {
       if (!enabled) useTrainerStore.getState().setTimerState(TimerState.NOT_RUNNING);
       setTiming(enabled);
     }
-  }, [trainerCube.cube.status.connected, manualTiming, isMemo, splitActive, timing, setTiming]);
+  }, [hardwareConnected, manualTiming, isMemo, splitActive, timing, setTiming]);
   useSpaceHoldTimer({
     state: timerState,
-    delayMs: 0,
-    enabled: sessionReady && timing && !trainerCube.cube.status.connected && (!recapRoundDone || timerState === TimerState.STOPPING) && !isMemo && !splitActive && !overlayOpen,
+    delayMs: settings.holdMs,
+    enabled: sessionReady && timing && !hardwareConnected && (!recapRoundDone || timerState === TimerState.STOPPING) && !isMemo && !splitActive && !overlayOpen,
     getTimerReady: delay => useTrainerStore.getState().getTimerReady(delay),
     startTimer: () => useTrainerStore.getState().startTimer(),
     stopTimer: () => useTrainerStore.getState().stopTimer(),
@@ -1218,9 +1260,10 @@ function StandardTrainer() {
   });
 
   const showLiveTrainerCube = trainerCube.armed
-    || (smartCube && trainerCube.practiceMode === 'manual' && trainerCube.cube.status.connected);
-  const concealManualScramble = smartCube && trainerCube.practiceMode === 'manual'
-    && trainerCube.cube.status.connected
+    || (trainerCube.practiceMode === 'manual' && cubeConnected);
+  const showStageCube = showStageThumb || (showLiveTrainerCube && trainerCube.view !== 'none');
+  const concealManualScramble = trainerCube.practiceMode === 'manual'
+    && cubeConnected
     && (trainerCube.reason === 'ready' || trainerCube.reason === 'running');
 
   if (!puzzle || !meta) {
@@ -1565,22 +1608,21 @@ function StandardTrainer() {
   </>;
 
   return (
-    <div data-layout-editing={layoutEditing ? '' : undefined} style={{
-      '--trainer-cube-scale': trainerLayout.settings.soloLayout.cubeScale,
-      '--trainer-scramble-scale': trainerLayout.settings.scrambleFontScale,
-      '--trainer-timer-scale': trainerLayout.settings.timerFontScale,
-      '--trainer-cube-gap': `${trainerLayout.settings.soloLayout.cubeGap}px`,
-      '--trainer-scramble-gap': `${trainerLayout.settings.soloLayout.scrambleGap}px`,
-      '--trainer-timer-gap': `${trainerLayout.settings.soloLayout.timerGap}px`,
+    <div data-timer-hide-ui={timerHidesRunningUi(timerState === TimerState.RUNNING ? 'running' : 'idle', settings) ? '' : undefined}
+      data-layout-editing={layoutEditing ? '' : undefined} style={{
+      '--trainer-cube-scale': settings.soloLayout.cubeScale,
+      '--trainer-scramble-scale': settings.scrambleFontScale,
+      '--trainer-timer-scale': settings.timerFontScale,
+      '--trainer-cube-gap': `${settings.soloLayout.cubeGap}px`,
+      '--trainer-scramble-gap': `${settings.soloLayout.scrambleGap}px`,
+      '--trainer-timer-gap': `${settings.soloLayout.timerGap}px`,
     } as CSSProperties} className={`trainer-root trainer-root--adjustable${trainingHost && !isMemo && !splitActive && !emptySelection ? ' trainer-root--fixed' : ''}${multi ? ' trainer-root--multi' : ''}`}>
-      {!isMemo && <SmartCubeRow
-        enabled={smartCube} onEnabledChange={setSmartCube} state={trainerCube}
-        supported={!splitActive && puzzleHasSmartCube(puzzle)}
-        devicePortal={trainingHost?.devicePortal}
-        settingsPortal={cubeSettingsPortal}
-        onSettingsRequested={() => setOptsOpen(true)}
+      {devices.dialogs}
+      {!isMemo && !splitActive && <SmartCubeRow supported={cubeSupported} externalTimerActive={devices.active}
+        state={trainerCube} isZh={isZh} open={deviceOpen} onOpenChange={setDeviceOpen}
+        devicePortal={trainingHost?.devicePortal} settingsPortal={cubeSettingsPortal}
       />}
-      <div className="trainer-topbar">
+      <div className="trainer-topbar" data-timer-hide-while-running>
         {!trainingHost && <Link href={selectHref} className="trainer-back" prefetch={false}>
           {tr({ zh: '选择情况', en: 'Choose cases' })}
         </Link>}
@@ -1650,6 +1692,17 @@ function StandardTrainer() {
             </span>
           ) : undefined}
         >
+          {cubeSupported && <LiquidGlassChips<'training' | 'smart-cube'>
+            ariaLabel={tr({ zh: '训练设置', en: 'Trainer settings' })}
+            items={[
+              { value: 'training', label: tr({ zh: '训练', en: 'Training' }) },
+              { value: 'smart-cube', label: tr({ zh: '智能魔方', en: 'Smart cube' }) },
+            ]}
+            value={settingsCategory} onChange={setSettingsCategory}
+          />}
+          {cubeSupported && settingsCategory === 'smart-cube'
+            ? <div className="settings-modal trainer-cube-settings" ref={setCubeSettingsPortal} />
+            : <>
               {/* 虚拟集的打乱 / 公式是现算的 —— 这话得摆在设置面板最上面,别让人以为是收录的公式 */}
               {virtual && <div className="trainer-opts-hint">{tr(virtual.note)}</div>}
               {/* 公式集与打乱类型共用一行,空间不足时由 trainer-opts-row 自然换行。一起练的成员
@@ -1798,17 +1851,7 @@ function StandardTrainer() {
                     )}
                   </>
                 )}
-                {!isMemo && !splitActive && puzzleHasSmartCube(puzzle) && (
-                  <select className="native-select" aria-label={tr({ zh: '智能魔方打乱方式', en: 'Smart cube scramble mode' })}
-                    value={trainerCube.practiceMode} disabled={trainerCube.reason === 'running'}
-                    onChange={event => trainerCube.setPracticeMode(event.target.value as 'manual' | 'virtual')}>
-                    <option value="virtual">{tr({ zh: '免打乱', en: 'Virtual scramble' })}</option>
-                    <option value="manual">{tr({ zh: '手动打乱', en: 'Manual scramble' })}</option>
-                  </select>
-                )}
               </div>
-              {/* 智能魔方:接上就不用照打乱拧了,魔方本身变成当前 case */}
-              {!isMemo && <div ref={setCubeSettingsPortal} />}
               {isMemo && (
                 <div className="trainer-opts-hint">
                   {tr({
@@ -2015,7 +2058,7 @@ function StandardTrainer() {
                   没有用时可统计 —— 不计时时连开关一起隐掉,而不是留一个永远关着的死开关。 */}
               <div className="trainer-opts-row trainer-opts-toggles">
                 {!isMemo && <BoolToggle value={timing} onChange={setManualTiming}
-                  disabled={trainerCube.cube.status.connected || splitActive || timerState !== TimerState.NOT_RUNNING}
+                  disabled={hardwareConnected || splitActive || timerState !== TimerState.NOT_RUNNING}
                   label={tr({ zh: '计时', en: 'Timing' })} />}
                 {aufSupported && (
                   <>
@@ -2026,11 +2069,11 @@ function StandardTrainer() {
                     )}
                   </>
                 )}
-                <BoolToggle
+                {separateThumb && <BoolToggle
                   value={showStageThumb}
                   onChange={setShowStageThumb}
                   label={tr({ zh: '打乱图', en: 'Cube image' })}
-                />
+                />}
                 <BoolToggle
                   value={pureScramble}
                   onChange={setPureScramble}
@@ -2080,7 +2123,6 @@ function StandardTrainer() {
                       lastTrainingMode.current = 'recap';
                       setMode('recap');
                       setTiming(false);
-                      setSmartCube(false);
                       void setSplitParam('1');
                       setOptsOpen(false);
                     }}
@@ -2105,23 +2147,6 @@ function StandardTrainer() {
                     aria-label={tr({ zh: '成绩计入记忆说明', en: 'About solves feeding memory' })}><HelpCircle size={15} /></button>}
                 </Tooltip>
               )}
-              {timing && (
-                <div className="trainer-opts-row">
-                  <span className="trainer-opts-label">{tr({ zh: '计时字体', en: 'Timer font' })}</span>
-                  <TimerFontPicker value={timerFont} onChange={setTimerFont} />
-                </div>
-              )}
-              <div className="trainer-opts-row">
-                <span className="trainer-opts-label">{tr({ zh: '打乱字体', en: 'Scramble font' })}</span>
-                <TimerFontPicker
-                  value={scrambleFont}
-                  onChange={setScrambleFont}
-                  ariaLabel={tr({ zh: '打乱字体', en: 'Scramble font' })}
-                  preview="R U R' F2"
-                  options={['sans', 'mono', 'liberation']}
-                  previewWeight={400}
-                />
-              </div>
               {/* 合练和双底不使用单套公式集的 PDF 契约。 */}
               {!isMix && !doubleZbll && printableCases.length > 0 && (
                 <div className="trainer-opts-row">
@@ -2132,9 +2157,9 @@ function StandardTrainer() {
                 </div>
               )}
               {/* 不计时那句「单击 / 空格 / → 切下一个」不出:那是点哪都能试出来的事。 */}
-              {timing && (
+              {timing && !devices.active && (
                 <div className="trainer-opts-help">
-                  {trainerCube.cube.status.connected
+                  {cubeConnected
                     ? tr({ zh: '转动开始，完成自动停表；做错可点「放弃并下一题」或按 Esc', en: 'Turn to start; completion stops the clock. Tap Skip or press Esc if you miss' })
                     : tr({ zh: '空格或按压开始、停止', en: 'Space or press to start and stop' })}
                 </div>
@@ -2150,6 +2175,7 @@ function StandardTrainer() {
                       en: '1 Shaky, 2 Mastered (previous case)',
                     })}
               </div>
+            </>}
         </SettingsPopover>
         {replayOrigin && <button type="button" className="trainer-progress-link" data-no-timer
           disabled={timerState !== TimerState.NOT_RUNNING}
@@ -2280,11 +2306,23 @@ function StandardTrainer() {
           </div>
 
           <div className="trainer-stage-body">
-          {smartCube && trainerCube.practiceMode === 'manual' && trainerCube.cube.status.connected
-            && trainerCube.reason !== 'running' && (
+          {cubeConnected && trainerCube.reason === 'unreadable-case' && (
+            <div className="trainer-opts-hint" role="status">
+              {tr({ zh: '这题的打乱记号无法识别，请切换打乱方式', en: 'This scramble has unsupported notation. Choose another scramble mode.' })}
+            </div>
+          )}
+          {cubeConnected && trainerCube.reason === 'settling' && (
+            <div className="trainer-opts-hint" role="status">
+              {tr({ zh: '请停一下，等魔方就绪再开始', en: 'Pause briefly until the cube is ready.' })}
+            </div>
+          )}
+          {trainerCube.practiceMode === 'manual' && cubeConnected
+            && (trainerCube.reason === 'ready' || trainerCube.reason === 'scrambling') && (
               <div className="trainer-opts-hint" role="status">
                 {trainerCube.reason === 'ready'
-                  ? tr({ zh: '打乱已就绪，转动开始', en: 'Scramble ready — turn to start' })
+                  ? devices.active
+                    ? tr({ zh: '打乱已就绪，请用计时器起表', en: 'Scramble ready. Start the timer.' })
+                    : tr({ zh: '打乱已就绪，转动开始', en: 'Scramble ready — turn to start' })
                   : tr({ zh: '请按公式完成手动打乱', en: 'Apply the scramble to your cube' })}
               </div>
             )}
@@ -2296,24 +2334,25 @@ function StandardTrainer() {
               打乱还没算出来时(虚拟集)不出图 —— 空 setup 会渲染成一个已还原的方块,那是假的。 */}
           {!multi && (scramblePending ? scrambleLoading : (
             <>
-              <div className="trainer-layout-cube">{showStageThumb && currentCase && currentBottomCase && currentScramble ? (
+              <div className="trainer-layout-cube" data-timer-hide-while-running>{showStageCube && currentCase && currentBottomCase && currentScramble ? (
                 showLiveTrainerCube
                   ? <TrainerLiveCube state={trainerCube}
-                      idle={<DoubleZbllThumb top={currentCase} bottom={currentBottomCase} scramble={currentScramble} />} />
+                      idle={<DoubleZbllThumb orientation={trainerCube.orientation} top={currentCase} bottom={currentBottomCase} scramble={currentScramble} />} />
                   : <DoubleZbllThumb top={currentCase} bottom={currentBottomCase} scramble={currentScramble} />
-              ) : showStageThumb && currentCase && (
+              ) : showStageCube && currentCase && (
                 <div className="trainer-figure">
                   <CaseMarkBar k={caseKey(currentCase)} onlyActive />
                   {/* 出题时出识别图,动手之后才换实时那颗 —— 换的时机归 TrainerLiveCube 管,
                       见它的头注。没瞄准(还没把这题喂给魔方)时也是识别图:那会儿魔方上的
                       状态根本不是这题。 */}
-                  {showStageThumb && currentScramble && (
+                  {showStageCube && currentScramble && (
                     <div className="trainer-stage-thumb">
                       {(() => {
                         const thumb = replayOrigin ? (
                           <ReplayPracticeCube setup={'z2 ' + currentScramble} slot={replayOrigin.slot} set={setSlug} size={140}/>
                         ) : (
                           <CaseThumb local
+                            orientation={cubeConnected ? trainerCube.orientation : undefined}
                             puzzle={puzzle}
                             set={setSlug}
                             sticker={currentCase.sticker}
@@ -2332,8 +2371,8 @@ function StandardTrainer() {
               )}
               </div>
               {/* 打乱公式紧跟在图下方；关图后星标并到公式左侧，不再占一整行。 */}
-              <div className="trainer-scramble-line">
-                {!showStageThumb && currentCase && <CaseMarkBar k={caseKey(currentCase)} onlyActive />}
+              <div className="trainer-scramble-line" data-timer-hide-while-running>
+                {!showStageCube && currentCase && <CaseMarkBar k={caseKey(currentCase)} onlyActive />}
                 <ScrambleHeader
                   scramble={shownScramble(currentScramble)}
                   hint={trainerCube.scrambleHint}
@@ -2361,7 +2400,7 @@ function StandardTrainer() {
             </>
           ))}
           {suggest && (!replayOrigin || linkedCaseKeys?.includes(suggest.k)) && (
-            <div className="trainer-mark-suggest" data-no-timer>
+            <div className="trainer-mark-suggest" data-timer-hide-while-running data-no-timer>
               <span>
                 {suggest.kind === 'master'
                   ? tr({
@@ -2386,7 +2425,7 @@ function StandardTrainer() {
 
         {layoutEditing && <TimerSoloLayoutEditor surfaceRef={stageRef}
           contentKey={`${currentKey}-${multi}-${timing}-${showStageThumb}-${scramblePending}`} regionSelectors={TRAINER_LAYOUT_REGIONS}
-          getSettings={trainerLayout.getSettings} updateSettings={trainerLayout.updateSettings}
+          getSettings={getSettings} updateSettings={updateSettings}
           language={isZh ? 'zh' : 'en'} onDone={finishLayoutEditing} />}
         {!trainingHost && reviewContent}
 
@@ -2403,7 +2442,7 @@ function StandardTrainer() {
       )}
 
       {resultSolve && !metaCase && (
-        <TrainerResultDialog title={`${tr({ zh: '成绩', en: 'Result' })} #${resultSolve.i + 1} ${formatSolveTime(resultSolve)}`} onClose={closeResult}>
+        <TrainerResultDialog title={`${tr({ zh: '成绩', en: 'Result' })} #${resultSolve.i + 1} ${formatSolveTime(resultSolve, settings.precision)}`} onClose={closeResult}>
           <SolveCard
             puzzle={puzzle}
             set={setSlug}

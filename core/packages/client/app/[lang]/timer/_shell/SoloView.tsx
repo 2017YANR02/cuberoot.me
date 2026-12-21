@@ -42,7 +42,7 @@ import { loadAllSessionData, deleteSessionSolves, updateInactiveTimerSolve } fro
 import { useCameraTimerCapture } from '../_shared/useCameraTimerCapture';
 import { VideoReconAnalysisProgress, videoFileFrameProgress } from '../../video-recon/VideoReconProgress';
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
-import { TIMER_DEVICE_CENTER_LABELS } from '@cuberoot/timer-ui';
+import { WebTimerDevices, WebTimerDeviceCenter, useTimerDeviceInput, useWebCubePicker, type ExternalTimerInput } from '../_shared/WebTimerDevices';
 import { timerHidesRunningUi, upsertNetRecordedSolve, timerSupportsTrainingTiming, type SolveResult } from '@cuberoot/shared/timer';
 import { useTimerRound, TimerTargetTime, useTimerTargetFeedback } from '@cuberoot/timer-ui';
 
@@ -188,7 +188,8 @@ import {
 } from '../_lib/scramble/optimal333_pool';
 import TrainerCaseBar from '../_components/TrainerCaseBar';
 import { formatScrambleForEvent } from '@cuberoot/shared/sq1-notation';
-import { compFlagIso2, loadFlagData, flagDataVersion } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
+import { compFlagIso2 } from '@/lib/country-flags';
 import { localizeCompName } from '@/lib/comp-localize';
 import { compSourceLine } from '@/lib/comp-schedule';
 import { useIsAdmin, useAuthUser, getAuthUser } from '@/lib/auth-store';
@@ -242,10 +243,6 @@ import { timerMetronomeActive } from '@cuberoot/shared/timer/metronome-settings'
 import { mayUseMiniProgramBridge, type ConnectPickOptions, type CubeMoveMetadata } from '../_lib/bluetooth';
 import { syncAccountMacs } from '@/lib/bluetooth/mac-account';
 import { useSmartCubeConnection } from '@/lib/bluetooth/useSmartCubeConnection';
-import {
-  classifyUnifiedBluetoothDevice,
-  requestUnifiedBluetoothDevice,
-} from '../_lib/bluetooth/unified_picker';
 import type { TimerPresenceReport } from '../_lib/presence';
 import { mirrorForBrand, readDevQuatSource, sensorBasisForBrand, type Quat } from '../_lib/bluetooth/orientation';
 import {
@@ -264,8 +261,6 @@ import {
   type TimerKeyboardModalState,
 } from '../_lib/keymap';
 import { useAutoReady } from '../_lib/bluetooth/auto_ready';
-import { useBluetoothTimer } from '../_lib/bluetooth/timer';
-import { useStackmat } from '../_lib/stackmat';
 import HistoryPanel from '../_components/HistoryPanel';
 import { decodeReplayParam, solveFromReplay } from '../_lib/share/decode';
 
@@ -283,7 +278,6 @@ import { CubePreview } from '../_lib/cube';
 import LiveCubeState from '../_components/LiveCubeState';
 import {
   GestureWheel,
-  TimerDeviceCenter,
   TimerInfoToast,
   TimerAttemptSplitStatus,
   TimerPrintController,
@@ -302,10 +296,6 @@ import {
 import SolveRecapPlaceholder from '@cuberoot/timer-ui/solve-recap-placeholder';
 import '@cuberoot/timer-ui/solve-recap.css';
 import { histBack, histForward, histPush } from '@cuberoot/shared/timer';
-import {
-  createTimerDeviceRegistry,
-  TIMER_DEVICE_REGISTRATIONS,
-} from '@cuberoot/shared/timer/device-contract';
 import { shouldIgnoreTimerTarget } from '@/lib/timer-ignore-target';
 import { persistItem } from '@/lib/safe-storage';
 import { onIdle } from '@/lib/on-idle';
@@ -331,13 +321,6 @@ const TimerReplayImportModal = dynamic(() => import('@cuberoot/timer-ui').then(m
 const TimerStatisticsWorkspace = dynamic(() => import('@cuberoot/timer-ui/statistics-workspace').then(m => m.TimerStatisticsWorkspace));
 const ReconstructModal = dynamic(() => import('../_components/ReconstructModal'), { ssr: false });
 const BluetoothModal = dynamic(() => import('@/components/BluetoothModal'), { ssr: false });
-const BluetoothTimerModal = dynamic(() => import('../_components/BluetoothTimerModal'), { ssr: false });
-const StackmatModal = dynamic(() => import('../_components/StackmatModal'), { ssr: false });
-
-const WEB_TIMER_DEVICE_REGISTRY = createTimerDeviceRegistry({
-  adapterIds: ['smart-cube', 'smart-timer', 'stackmat'],
-  registrations: TIMER_DEVICE_REGISTRATIONS,
-});
 const TrainerSubsetModal = dynamic(() => import('../_components/TrainerSubsetModal'), { ssr: false });
 const StatsModal = dynamic(() => import('../_components/StatsModal'), { ssr: false });
 const ManualEntryModal = dynamic(() => import('../_components/ManualEntryModal'), { ssr: false });
@@ -471,7 +454,11 @@ function submitTimerTrainingEvidence(
   });
 }
 
-export default function SoloView({ playersControl, presenceControl, onPresenceChange, assessment }: SoloViewProps) {
+export default function SoloView(props: SoloViewProps) {
+  return <WebTimerDevices><SoloTimer {...props} /></WebTimerDevices>;
+}
+
+function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessment }: SoloViewProps) {
   const communityDisabled = useInstalledCommunityDisabled();
   const { i18n } = useTranslation();
   const isZh = i18n.language === 'zh';
@@ -1359,11 +1346,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   // WCA mode: source of the current real scramble (comp / event / round / group),
   // shown under the strip the same way the landing page's RecentScrambles does.
   // Flag + comp name need the lazily-loaded comp index; bump flagVer when it lands.
-  const [flagVer, setFlagVer] = useState(() => flagDataVersion());
-  useEffect(() => {
-    if (settings.scrambleSource !== 'wca') return;
-    void loadFlagData().then((v) => setFlagVer((cur) => (v !== cur ? v : cur)));
-  }, [settings.scrambleSource]);
+  const flagVer = useFlagData(settings.scrambleSource === 'wca' && 'competitions');
   const wcaSource = settings.scrambleSource === 'wca'
     && currentScrambleEntry.scrambleSource === null
     && !scrambleLoading
@@ -1693,7 +1676,6 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     if (!multiEnabledRef.current) nextScramble();
   }, [attemptSplitRecorder, isDesktop, nextScramble, settings.autoOpenSolution, settings.precision, settings.autoRecap, stopCameraCapture]);
 
-  type ExternalTimerInput = 'bluetooth' | 'stackmat';
   const externalTimerActiveRef = useRef(false);
   const externalTimerOwnerRef = useRef<ExternalTimerInput | null>(null);
   const trainingTimingMode = () => !externalTimerActiveRef.current && externalTimerOwnerRef.current === null
@@ -2537,51 +2519,15 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     setExternalCubeRunning(false);
     externalTimerOwnerRef.current = null;
   };
-  const stackmat = useStackmat({
-    onEvent: ({ state }) => {
-      if (state === 'IDLE' || state === 'DISCONNECT') cancelExternalAttempt('stackmat');
-    },
-    onStart: () => {
-      if (layoutEditingRef.current || !attemptCanStartRef.current || !claimExternalAttempt('stackmat')) return;
-      timer.startNow();
+  const devices = useTimerDeviceInput({
+    onStart: (kind, elapsedMs) => {
+      if (layoutEditingRef.current || !attemptCanStartRef.current || !claimExternalAttempt(kind)) return;
+      timer.startNow(elapsedMs);
       phaseSnapshotRef.current = 'running';
       setExternalCubeRunning(true);
     },
-    onStop: (ms) => stopExternalAttempt('stackmat', ms),
-  });
-
-  const [bluetoothTimerMacPrompt, setBluetoothTimerMacPrompt] = useState<{
-    deviceName: string;
-    suggestedMac?: string;
-  } | null>(null);
-  const bluetoothTimerMacResolverRef = useRef<((mac: string | null) => void) | null>(null);
-  const requestBluetoothTimerMac = useCallback((deviceName: string, suggestedMac?: string) => new Promise<string | null>((resolve) => {
-    bluetoothTimerMacResolverRef.current = resolve;
-    setBluetoothTimerMacPrompt({ deviceName, suggestedMac });
-  }), []);
-  const resolveBluetoothTimerMac = useCallback((mac: string | null) => {
-    bluetoothTimerMacResolverRef.current?.(mac);
-    bluetoothTimerMacResolverRef.current = null;
-    setBluetoothTimerMacPrompt(null);
-  }, []);
-  const bluetoothTimer = useBluetoothTimer({
-    onNeedMac: requestBluetoothTimerMac,
-    onEvent: (timerEvent) => {
-      if (timerEvent.state === 'IDLE' || timerEvent.state === 'GAN_RESET' || timerEvent.state === 'DISCONNECT') {
-        cancelExternalAttempt('bluetooth');
-      }
-      if (timerEvent.state === 'RUNNING') {
-        if (!attemptCanStartRef.current) return;
-        if (layoutEditingRef.current || !claimExternalAttempt('bluetooth')) return;
-        // QiYi reports the device reading when RUNNING begins, then csTimer
-        // advances the browser display locally until the exact STOPPED frame.
-        // Starting from that reading mirrors cstimer/src/js/timer/bttimer.js.
-        timer.startNow(timerEvent.solveTime ?? 0);
-        phaseSnapshotRef.current = 'running';
-        setExternalCubeRunning(true);
-      }
-    },
-    onStop: (ms, timerEvent) => stopExternalAttempt('bluetooth', ms, timerEvent.inspectTime),
+    onCancel: cancelExternalAttempt,
+    onStop: stopExternalAttempt,
     onConnectionLost: () => {
       const interrupted = cancelExternalAttempt('bluetooth');
       setInfoToast({
@@ -2591,7 +2537,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
       });
     },
   });
-  const externalTimerActive = bluetoothTimer.status.connected || stackmat.status.listening;
+  const externalTimerActive = devices.active;
   externalTimerActiveRef.current = externalTimerActive;
   useEffect(() => {
     const phase = phaseSnapshotRef.current;
@@ -2879,12 +2825,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     if (macResolverRef.current) resolveMac(null);
   }, [resolveMac]);
   const cubeConnection = useSmartCubeConnection(bluetoothCube, cancelCubeMac);
-  const { runConnection: runCubeConnection, start: startCubeConnection } = cubeConnection;
-  const [bluetoothTimerOpen, setBluetoothTimerOpen] = useState(false);
-  const [bluetoothTimerConnectAttempt, setBluetoothTimerConnectAttempt] = useState<Promise<void> | null>(null);
-  const [stackmatOpen, setStackmatOpen] = useState(false);
-  const [stackmatConnectAttempt, setStackmatConnectAttempt] = useState<Promise<void> | null>(null);
-  const stackmatConnectingRef = useRef(false);
+  const { start: startCubeConnection } = cubeConnection;
   const [trainerSubsetOpen, setTrainerSubsetOpen] = useState<'oll' | 'pll' | null>(null);
   const [statsModalOpen, setStatsModalOpen] = useState(false);
   const [manualEntryOpen, setManualEntryOpen] = useState(false);
@@ -2901,53 +2842,18 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     }
   }, [supportsSmartCube, bluetoothAccountId]);
 
-  const connectFromBluetoothModal = useCallback(async (pick?: ConnectPickOptions) => {
+  const pickPrimary = useWebCubePicker(trainingCubes.first, cubeConnection, () => setBluetoothOpen(false), device => {
+    if ([...trainingCubes.handlesRef.current].some(([id, cube]) => id !== FIRST_TRAINING_CUBE && cube.status.deviceId === device.id)) {
+      throw new Error(tr({ zh: '这颗智能魔方已在连接列表中', en: 'This smart cube is already in the connection list' }));
+    }
+  });
+  const connectFromBluetoothModal = async (pick?: ConnectPickOptions) => {
     if (multiEnabledRef.current || bluetoothPanelCubeId !== FIRST_TRAINING_CUBE) {
       await trainingCubes.connectSlot(bluetoothPanelCubeId);
-      return;
+    } else {
+      await pickPrimary(pick);
     }
-    await runCubeConnection(async (isCurrent, onDeviceConnected) => {
-      if (pick?.acceptAllDevices) {
-        await trainingCubes.first.connect({ ...pick, onDeviceConnected });
-        return;
-      }
-      // Preserve the native mini-program bridge and unsupported-browser advice.
-      if (mayUseMiniProgramBridge()) {
-        await trainingCubes.first.connect(pick);
-        return;
-      }
-      const device = await requestUnifiedBluetoothDevice();
-      if (!device || !isCurrent()) return;
-      const primary = trainingCubes.handlesRef.current.get(FIRST_TRAINING_CUBE);
-      if (primary?.status.connected && primary.status.deviceId === device.id) return;
-      if ([...trainingCubes.handlesRef.current].some(([id, cube]) => id !== FIRST_TRAINING_CUBE && cube.status.deviceId === device.id)) {
-        throw new Error(tr({ zh: '这颗智能魔方已在连接列表中', en: 'This smart cube is already in the connection list' }));
-      }
-      const kind = await classifyUnifiedBluetoothDevice(device);
-      if (!isCurrent()) {
-        if (device.gatt?.connected) device.gatt.disconnect();
-        return;
-      }
-      if (kind === 'smart-timer') {
-        setBluetoothOpen(false);
-        setBluetoothTimerOpen(true);
-        const attempt = bluetoothTimer.connectDevice(device);
-        setBluetoothTimerConnectAttempt(attempt);
-        await attempt;
-      } else {
-        await trainingCubes.first.connectDevice(device, onDeviceConnected);
-      }
-    });
-  }, [bluetoothPanelCubeId, trainingCubes, bluetoothTimer, runCubeConnection]);
-
-  // Start the connection in this click handler to preserve user activation.
-  const connectExternalBluetooth = useCallback(() => {
-    setBluetoothTimerOpen(true);
-    if (bluetoothTimer.status.connected) return;
-    const attempt = bluetoothTimer.connect();
-    setBluetoothTimerConnectAttempt(attempt);
-    void attempt.catch(() => undefined); // The status dialog displays failures.
-  }, [bluetoothTimer.connect, bluetoothTimer.status.connected]);
+  };
 
   const connectSmartCubeCenter = useCallback(() => {
     if (!supportsSmartCube) return;
@@ -2960,21 +2866,6 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     setBluetoothOpen(false);
     setDevFakeCubeOpen(false);
   }, [supportsSmartCube]);
-
-  const connectStackmat = useCallback(() => {
-    setStackmatOpen(true);
-    if (stackmat.status.listening || stackmatConnectingRef.current) return;
-
-    // Match the Bluetooth capsule: the first click starts the browser-owned
-    // permission flow directly. The modal only observes this attempt and
-    // becomes the status / input-device / retry surface.
-    stackmatConnectingRef.current = true;
-    const attempt = stackmat.start();
-    setStackmatConnectAttempt(attempt);
-    void attempt.finally(() => {
-      stackmatConnectingRef.current = false;
-    }).catch(() => undefined);
-  }, [stackmat]);
 
   // ── Fullscreen ──────────────────────────────────────────────────
   const [fullscreen, setFullscreen] = useState(false);
@@ -2998,7 +2889,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   // 整屏那一形态要算进「有东西盖住计时器」—— 否则空格会穿到后面预备计时。
   const panelFullscreen = panelTab !== null && !isDesktop;
   const otherModalOpen = !!assessment?.blocked || !!videoReview || layoutEditing || solverBlocking ||
-    settingsOpen || bluetoothOpen || bluetoothTimerOpen || stackmatOpen ||
+    settingsOpen || bluetoothOpen || devices.open ||
     trainerSubsetOpen !== null || statsModalOpen || historyOverlayOpen ||
     manualEntryOpen || solverOpen || bulkScrambleOpen ||
     drillModalOpen || bldHelperOpen || panelFullscreen ||
@@ -3704,54 +3595,17 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
               }}>
               <Video size={16} aria-hidden />
             </button>}
-          <TimerDeviceCenter
+          <WebTimerDeviceCenter
             triggerRef={bluetoothButtonRef}
             className="shell-topbar-device-center"
-            hideTooltip
-            ariaLabel={tr(TIMER_DEVICE_CENTER_LABELS['title'])}
-            items={[...WEB_TIMER_DEVICE_REGISTRY.list()
-              .filter(device => device.kind !== 'smart-cube' || supportsSmartCube)
-              .map((device) => device.kind === 'smart-cube'
-              ? {
-                  active: bluetoothCube.status.connected,
-                  detail: bluetoothCube.status.connected
-                    ? bluetoothCube.status.deviceName ?? tr(TIMER_DEVICE_CENTER_LABELS['connected'])
-                    : undefined,
-                  id: device.id,
-                  kind: device.kind,
-                  label: tr(TIMER_DEVICE_CENTER_LABELS['smart-cube']),
-                  onSelect: connectSmartCubeCenter,
-                }
-              : device.kind === 'smart-timer'
-                ? {
-                    active: bluetoothTimer.status.connected,
-                    detail: bluetoothTimer.status.connected
-                      ? tr(TIMER_DEVICE_CENTER_LABELS['connected'])
-                      : undefined,
-                    id: device.id,
-                    kind: device.kind,
-                    label: tr(TIMER_DEVICE_CENTER_LABELS['smart-timer']),
-                    onSelect: connectExternalBluetooth,
-                  }
-                : {
-                    active: stackmat.status.listening,
-                    detail: stackmat.status.listening
-                      ? tr(TIMER_DEVICE_CENTER_LABELS['listening'])
-                      : undefined,
-                    id: device.id,
-                    kind: device.kind,
-                    label: tr(TIMER_DEVICE_CENTER_LABELS['stackmat']),
-                    onSelect: connectStackmat,
-                  }),
-              ...(supportsSmartCube && fakeCubeEnabled ? [{
+            cube={supportsSmartCube ? bluetoothCube : undefined}
+            onCube={connectSmartCubeCenter}
+            extraItems={supportsSmartCube && fakeCubeEnabled ? [{
                 id: 'dev-fake-cube',
                 iconKey: 'fake-cube' as const,
                 label: tr({ zh: '假魔方', en: 'Fake cube' }),
                 onSelect: () => setDevFakeCubeOpen(true),
-              }] : []),
-            ]}
-            menuLabel={tr(TIMER_DEVICE_CENTER_LABELS['menu'])}
-            triggerLabel={tr(TIMER_DEVICE_CENTER_LABELS['trigger'])}
+            }] : []}
           >
             {supportsSmartCube && fakeCubeEnabled && (
               <DevFakeCubePanel
@@ -3764,7 +3618,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
                 scramble={timerSmartCubeAttemptScramble(event, scramble, settings.preScrT)}
               />
             )}
-          </TimerDeviceCenter>
+          </WebTimerDeviceCenter>
           <TimerTrainingMenu assessment={guided} assignedContent={competition?.sourceLabel ?? lesson?.contentLabel} currentEvent={event} onTimerEventChange={selectEvent}
             disabled={!sourceControlsEnabled} showProject
             onAdvancedSettings={() => setSettingsOpen(true)}
@@ -3867,7 +3721,7 @@ digits: settings.manualInput ? <TimerManualInput
             /> : <TimerReadout text={digitsText} padHost={guided ? undefined : {
               down: () => onPressDown(true), up: onPressUp, cancel: timer.cancelPress,
               running: () => phaseSnapshotRef.current === 'running', indicator: timer.phase === 'ready' ? 'ready' : timer.phase === 'holding' ? 'holding' : 'idle',
-              enabled: !anyModalOpen && !layoutEditing && settings.timingEnabled && !smartCubeInputBlocked() && !stackmat.status.listening && !bluetoothTimer.status.connected,
+              enabled: !anyModalOpen && !layoutEditing && settings.timingEnabled && !smartCubeInputBlocked() && !externalTimerActive,
             }} />,
 digitsRef: digitsRef,
 surfaceRef: surfaceRef,
@@ -4224,31 +4078,7 @@ children: <>
 
       {bluetoothDialog}
 
-      {stackmatOpen && (
-        <StackmatModal
-          stackmat={stackmat}
-          connectAttempt={stackmatConnectAttempt}
-          onClose={() => {
-            setStackmatOpen(false);
-            setStackmatConnectAttempt(null);
-          }}
-        />
-      )}
-
-      {bluetoothTimerOpen && (
-        <BluetoothTimerModal
-          timer={bluetoothTimer}
-          connectAttempt={bluetoothTimerConnectAttempt}
-          macPrompt={bluetoothTimerMacPrompt}
-          onSubmitMac={resolveBluetoothTimerMac}
-          onCancelMac={() => resolveBluetoothTimerMac(null)}
-          onClose={() => {
-            if (bluetoothTimerMacResolverRef.current) resolveBluetoothTimerMac(null);
-            setBluetoothTimerOpen(false);
-            setBluetoothTimerConnectAttempt(null);
-          }}
-        />
-      )}
+      {devices.dialogs}
 
       {statsModalOpen && <StatsModal event={event} solves={solves} isZh={isZh} onClose={() => setStatsModalOpen(false)} />}
 

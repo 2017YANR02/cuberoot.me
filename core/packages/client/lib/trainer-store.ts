@@ -51,8 +51,6 @@ export type TrainerMode = 'train' | 'recap' | 'memo';
 export type TrainerProbMode = 'uniform' | 'real';
 /** recap 过一遍的顺序:shuffle = 洗牌(历史默认),seq = 按 set 里的 case 顺序。 */
 export type TrainerRecapOrder = 'shuffle' | 'seq';
-/** 计时数字字体(lcd 与 /timer 同款七段)。 */
-export type TrainerTimerFont = 'lcd' | 'mono' | 'liberation' | 'sans';
 
 /**
  * 在线协同房间(后端 trainer_rooms):房间持有共享 case 队列 + 领取游标,本机「下一题」向
@@ -227,8 +225,6 @@ interface TrainerPrefs {
   recapOrder: TrainerRecapOrder;
   /** 单机覆盖训练刷完一轮时是否停下来显示结束提示。 */
   showRecapRoundEnd: boolean;
-  timerFont: TrainerTimerFont;
-  scrambleFont: TrainerTimerFont;
   /** 极简开关:侧栏「上一个」卡片、统计卡片,可各自隐藏。 */
   showPrevCard: boolean;
   showStats: boolean;
@@ -248,23 +244,17 @@ interface TrainerPrefs {
   srsAutoMark: boolean;
   /** 计时/复习模式里做完一把也计入记忆调度(同一 case 每到期一次只计一把)。 */
   srsFromSolves: boolean;
-  /**
-   * 智能魔方出题:连上蓝牙魔方后由它「变成」当前 case(不用手动打乱)、第一下转动
-   * 起表、该套的收尾步骤完成即停表。默认开 —— 连魔方本身就是明确的意思表示,
-   * 连上了还要再拨一个开关是白让人找。没连魔方时这个开关不起任何作用。
-   */
-  smartCube: boolean;
 }
 const DEFAULT_PREFS: TrainerPrefs = {
   preAuf: true, postAuf: true, randomInitialD: true, psf2lExtraScramble: false,
   psf2lSlots: [...F2L_SLOTS],
   randomFinalAuf: true, f2lSlots: [...F2L_SLOTS],
   oriSel: {}, timing: false, mode: 'recap', probMode: 'uniform',
-  recapOrder: 'shuffle', showRecapRoundEnd: true, timerFont: 'lcd', scrambleFont: 'sans',
+  recapOrder: 'shuffle', showRecapRoundEnd: true,
   showPrevCard: true, showStats: true, showStageThumb: true,
   pureScramble: true, multiScramble: false,
   srsNewLimit: 10, srsSessionLimit: 60, srsFillExtra: true, srsAutoMark: true,
-  srsFromSolves: true, smartCube: true,
+  srsFromSolves: true,
 };
 const PREFS_KEY = 'trainer:prefs';
 
@@ -313,13 +303,12 @@ const prefsOf = (st: TrainerPrefs): TrainerPrefs => ({
   randomFinalAuf: st.randomFinalAuf, f2lSlots: st.f2lSlots,
   oriSel: st.oriSel, timing: false, mode: st.mode,
   probMode: st.probMode, recapOrder: st.recapOrder, showRecapRoundEnd: st.showRecapRoundEnd,
-  timerFont: st.timerFont, scrambleFont: st.scrambleFont,
   showPrevCard: st.showPrevCard, showStats: st.showStats,
   showStageThumb: st.showStageThumb, pureScramble: st.pureScramble,
   multiScramble: st.multiScramble,
   srsNewLimit: st.srsNewLimit, srsSessionLimit: st.srsSessionLimit,
   srsFillExtra: st.srsFillExtra, srsAutoMark: st.srsAutoMark,
-  srsFromSolves: st.srsFromSolves, smartCube: st.smartCube,
+  srsFromSolves: st.srsFromSolves,
 });
 
 const shuffle = <T,>(arr: T[]): T[] => {
@@ -441,14 +430,11 @@ interface TrainerState {
   probMode: TrainerProbMode;
   recapOrder: TrainerRecapOrder;
   showRecapRoundEnd: boolean;
-  timerFont: TrainerTimerFont;
-  scrambleFont: TrainerTimerFont;
   showPrevCard: boolean;
   showStats: boolean;
   showStageThumb: boolean;
   pureScramble: boolean;
   multiScramble: boolean;
-  smartCube: boolean;
   srsNewLimit: number;
   srsSessionLimit: number;
   srsFillExtra: boolean;
@@ -509,13 +495,10 @@ interface TrainerState {
   restartRecapRound: () => void;
   /** 「本轮复习结束」里选「先不了」:关掉弹窗停在原地,本轮不再弹。 */
   dismissRecapRound: () => void;
-  setTimerFont: (f: TrainerTimerFont) => void;
-  setScrambleFont: (f: TrainerTimerFont) => void;
   setShowPrevCard: (v: boolean) => void;
   setShowStats: (v: boolean) => void;
   setShowStageThumb: (v: boolean) => void;
   setPureScramble: (v: boolean) => void;
-  setSmartCube: (v: boolean) => void;
   setMultiScramble: (v: boolean) => void;
   setSrsNewLimit: (v: number) => void;
   setSrsSessionLimit: (v: number) => void;
@@ -1656,10 +1639,6 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
       set({ pureScramble: v });
       persistPrefs(prefsOf(get()));
     },
-    setSmartCube: (v) => {
-      set({ smartCube: v });
-      persistPrefs(prefsOf(get()));
-    },
     setMultiScramble: (v) => {
       // 三条一屏要摆三张打乱图,一屏根本放不下(手机尤甚),所以开三条时顺手把打乱图关掉。
       // 关回单条不自动开回来 —— 还想要图自己再勾上,别跟用户抢开关。
@@ -1689,14 +1668,6 @@ export const useTrainerStore = create<TrainerState>((set, get) => {
     },
     setSrsFromSolves: (v) => {
       set({ srsFromSolves: v });
-      persistPrefs(prefsOf(get()));
-    },
-    setTimerFont: (f) => {
-      set({ timerFont: f });
-      persistPrefs(prefsOf(get()));
-    },
-    setScrambleFont: (f) => {
-      set({ scrambleFont: f });
       persistPrefs(prefsOf(get()));
     },
 

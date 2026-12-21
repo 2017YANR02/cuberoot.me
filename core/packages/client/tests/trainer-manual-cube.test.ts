@@ -114,7 +114,7 @@ describe('manual smart-cube training', () => {
     await act(async () => move("R'", 'R'));
     expect(state.scrambleHint?.current).toBe('R2');
     await act(async () => move('F', 'R F'));
-    expect(state.scrambleHint).toBeNull();
+    expect(state.scrambleHint?.corrections).toEqual(["F'"]);
     await act(async () => { move("F'", 'R'); move('R', 'R2'); move('U', 'R2 U'); });
     expect(state.scrambleHint?.complete).toBe(true);
     expect(state.reason).toBe('ready');
@@ -143,6 +143,39 @@ describe('manual smart-cube training', () => {
       await draw();
     }
     expect(rig.store.nextScramble).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the selected timer orientation, including an empty rotation', async () => {
+    options.orientation = '';
+    await draw();
+    expect(state.physicalScramble).toBe('R U');
+    const turn = (token: string, alg: string) => act(async () => {
+      rig.cube.facelets = toFaceletString(applyScramble(3, alg));
+      rig.opts.onMove(token, 1000, rig.cube.facelets);
+    });
+    await turn('R', 'R');
+    await turn('U', 'R U');
+    expect(state.reason).toBe('ready');
+    await turn("U'", 'R');
+    await turn("R'", '');
+    expect(rig.store.stopTimer).toHaveBeenCalledOnce();
+  });
+
+  it('keeps guidance but leaves the clock to the external timer even on cube disconnect', async () => {
+    options.externalTimerActive = true;
+    await draw();
+    await act(async () => { move('R', 'R'); move('U', 'R U'); });
+    expect(state.reason).toBe('ready');
+    rig.store.timerState = 1;
+    await draw();
+    await act(async () => { move("U'", 'R'); move("R'", ''); });
+    expect(state.canAbandon).toBe(false);
+    rig.cube.status.connected = false;
+    await draw();
+    expect(rig.store.timerState).toBe(1);
+    expect(rig.store.startTimer).not.toHaveBeenCalled();
+    expect(rig.store.stopTimer).not.toHaveBeenCalled();
+    expect(rig.store.nextScramble).not.toHaveBeenCalled();
   });
 
   it('keeps the real solved cube, ignores scrambling, starts on the next turn and finishes once', async () => {
@@ -210,6 +243,55 @@ describe('manual smart-cube training', () => {
     expect(state.armed).toBe(false);
     rig.cube.status.connected = true; await draw();
     expect(state.reason).toBe('scrambling');
+  });
+
+  it('does not arm or time turns recovered ahead of a device snapshot', async () => {
+    await draw();
+    await act(async () => {
+      rig.cube.lastMoveMetadata = { futureHistory: true };
+      rig.cube.facelets = facelets('R U');
+      rig.opts.onMove(deviceMove('U'), 1000, rig.cube.facelets, rig.cube.lastMoveMetadata);
+    });
+    await draw();
+    expect(state.armed).toBe(false);
+    rig.cube.lastMoveMetadata = undefined;
+    await draw();
+    expect(state.armed).toBe(true);
+    await act(async () => rig.opts.onMove(deviceMove("U'"), 1200, facelets('R'), { futureHistory: true }));
+    expect(rig.store.startTimer).not.toHaveBeenCalled();
+  });
+
+  it('waits for the first device state and pauses virtual turns while a dialog is open', async () => {
+    vi.useFakeTimers();
+    localStorage.setItem('trainer:smart-cube-practice', 'virtual');
+    rig.cube.facelets = null;
+    await draw();
+    expect(state.armed).toBe(false);
+    expect(state.view).toBe('timer');
+    rig.cube.facelets = facelets();
+    await draw();
+    expect(state.armed).toBe(true);
+    options.enabled = false;
+    await draw();
+    await act(async () => { vi.advanceTimersByTime(600); move('R', 'R'); });
+    expect(rig.store.startTimer).not.toHaveBeenCalled();
+    expect(rig.cube.disconnect).not.toHaveBeenCalled();
+    options.enabled = true;
+    await draw();
+    expect(state.reason).toBe('settling');
+    await act(async () => vi.advanceTimersByTime(500));
+    expect(state.reason).toBe('ready');
+  });
+
+  it('ignores tail turns before the next draw, even if they match the previous target', async () => {
+    await draw();
+    await act(async () => {
+      move('U', 'R U'); move("U'", 'R'); move("R'", '');
+      move('R', 'R'); move('U', 'R U'); move("U'", 'R');
+    });
+    expect(rig.store.startTimer).toHaveBeenCalledOnce();
+    expect(rig.store.stopTimer).toHaveBeenCalledOnce();
+    expect(state.armed).toBe(false);
   });
 
   it('revokes readiness when an authoritative state resync no longer matches the target', async () => {

@@ -32,6 +32,7 @@ import dynamic from 'next/dynamic';
 import { useQueryState, createParser, parseAsString } from 'nuqs';
 import ScrambleStatistics from '@/components/ScrambleStatistics';
 import SoloView from './SoloView';
+import { WebTimerDevices } from '../_shared/WebTimerDevices';
 import TimerSolverPanel, { SolverTargetContext } from '@cuberoot/timer-ui/TimerSolverPanel';
 import { renderStudyLink } from '../_components/SolverHintPanel';
 import { timerBattleTrainingQuery, type EventId, type TimerPracticeContent } from '@cuberoot/shared/timer';
@@ -181,7 +182,7 @@ export default function TimerShell() {
     </SolverTargetContext.Provider>;
   }
   if (training) {
-    return <TimerTrainingWorkspace />;
+    return <WebTimerDevices><TimerTrainingWorkspace /></WebTimerDevices>;
   }
 
   // After mount, if
@@ -211,10 +212,10 @@ export default function TimerShell() {
   }
 
   return (
-    <>{notice}<SoloView
+    <WebTimerDevices>{notice}<SoloView
       playersControl={douyin ? null : playersControl}
       presenceControl={presenceControl}
       onPresenceChange={setPresenceReport}
-    /></>
+    /></WebTimerDevices>
   );
 }

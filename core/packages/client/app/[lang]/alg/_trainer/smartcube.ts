@@ -35,15 +35,15 @@ import { orientCubeFacelets } from '@cuberoot/shared/timer';
 import { normalizeWcaScramble } from '@cuberoot/shared/normalize-wca-scramble';
 import { purifyScramble } from '@/lib/trainer-scramble';
 
-/** Diagram colours define the training grip; BLE moves always stay in device coordinates. */
+/** Default for diagram-only callers. Live practice passes the timer’s training orientation. */
 export const TRAINER_CUBE_ORIENTATION = DEFAULT_ALG_CUBE_ORIENTATION;
 
-export function trainerPhysicalScramble(scramble: string): string | null {
-  return normalizeWcaScramble(`${TRAINER_CUBE_ORIENTATION} ${purifyScramble('3x3', scramble)}`);
+export function trainerPhysicalScramble(scramble: string, orientation = TRAINER_CUBE_ORIENTATION): string | null {
+  return normalizeWcaScramble(`${orientation} ${purifyScramble('3x3', scramble)}`);
 }
 
-export function trainerStepComplete(step: CubeStep, physicalFacelets: string): boolean {
-  return stepSolvedInFrame(step, orientCubeFacelets(physicalFacelets, TRAINER_CUBE_ORIENTATION));
+export function trainerStepComplete(step: CubeStep, physicalFacelets: string, orientation = TRAINER_CUBE_ORIENTATION): boolean {
+  return stepSolvedInFrame(step, orientCubeFacelets(physicalFacelets, orientation));
 }
 
 /** Does this puzzle have smart cubes at all? */

@@ -29,13 +29,11 @@
   justify-self: start;
   flex-shrink: 0;
 }
-.timer-training-workspace__context {
-  min-width: 0;
-  max-width: 100%;
-}
-.timer-training-workspace__context .settings-popover-context {
-  max-width: 100%;
-  justify-content: center;
+/* Portal wrappers must not group controls into a single flex item. */
+.timer-training-workspace__context,
+.timer-training-workspace .settings-popover-context,
+.settings-popover-context .trainer-top-actions {
+  display: contents;
 }
 @media (max-width: 767px) {
   .timer-training-workspace__toolbar {
@@ -45,9 +43,7 @@
     gap: 3px;
     padding-inline: 4px;
   }
-  .timer-training-workspace__navigation,
-  .timer-training-workspace__context,
-  .timer-training-workspace .timer-training-workspace__context .settings-popover-context {
+  .timer-training-workspace__navigation {
     display: contents;
   }
   .timer-training-workspace__toolbar .timer-practice-control,
@@ -59,9 +55,6 @@
   .timer-training-workspace__toolbar .trainer-recap-progress,
   .timer-training-workspace__toolbar .alg-pdf-btn {
     font-size: 14px;
-  }
-  .timer-training-workspace__toolbar .trainer-top-actions {
-    gap: 4px;
   }
   .timer-training-workspace__toolbar .trainer-round-input {
     width: 3.5em;
@@ -328,16 +321,6 @@
   transform: translateX(-50%);
 }
 
-/* Context actions stay in flow inside their toolbar portal. */
-.timer-training-workspace .settings-popover-context {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-inline-start: auto;
-}
-
-.settings-popover-context .trainer-top-actions,
 .settings-popover-context .trainer-recap-progress {
   position: static;
   inset: auto;
@@ -362,7 +345,7 @@
   .settings-row-tight-group, .solver-light-trigger, .timer-solo-control, .tb-btn,
   .shell-device-center-trigger, .settings-popover-trigger, .more-menu-btn, .pp-trigger-icon,
   .timer-practice-control, .pp-trigger, .pp-trigger-label, .compact-select-trigger,
-  .timer-practice-settings__action
+  .timer-practice-settings__action, .trainer-layout-toggle
 ) {
   font-size: var(--page-heading-font-size);
   font-weight: 300;
@@ -380,7 +363,8 @@
   font-size: inherit;
 }
 
-.shell-topbar.timer-solo-topbar .shell-topbar-left :is(.tb-btn, .solver-light-trigger, .timer-solo-control, .shell-device-center-trigger, .settings-popover-trigger, .more-menu-btn) > svg {
+:is(.shell-topbar.timer-solo-topbar .shell-topbar-left, .timer-training-workspace .timer-training-workspace__navigation)
+:is(.tb-btn, .solver-light-trigger, .timer-solo-control, .shell-device-center-trigger, .settings-popover-trigger, .more-menu-btn, .trainer-layout-toggle) > svg {
   width: 1em;
   height: 1em;
 }

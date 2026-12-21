@@ -25,6 +25,7 @@ export interface TimerSmartCubeSettingsFieldsProps {
   onChange: (patch: Partial<TimerSmartCubeSettings>) => void;
   renderBooleanControl: (props: TimerBooleanControlProps) => ReactNode;
   orientationControl?: ReactNode;
+  trainerControls?: ReactNode;
 }
 
 const FIELDS = TIMER_SETTING_FIELD_CONTRACTS.filter((field) => (
@@ -57,7 +58,7 @@ export function TimerSmartCubeLiveViewSetting({ value, localize, onChange }: {
 }
 
 /** The shared smart-cube rows; hosts only persist patches. */
-export function TimerSmartCubeSettingsFields({ value, localize, onChange, renderBooleanControl, orientationControl }: TimerSmartCubeSettingsFieldsProps) {
+export function TimerSmartCubeSettingsFields({ value, localize, onChange, renderBooleanControl, orientationControl, trainerControls }: TimerSmartCubeSettingsFieldsProps) {
   const settings = normalizeTimerSmartCubeSettings(value);
   const gyro = field('gyroEnabled');
   const calibration = field('autoCalibrateGyro');
@@ -76,12 +77,12 @@ export function TimerSmartCubeSettingsFields({ value, localize, onChange, render
   return (
     <>
       <TimerSettingsSection title={localize(TIMER_SMART_CUBE_SECTION_COPY.ready)}>
-      <TimerSettingRow field={autoReady} label={localize(autoReady.copy)}>
+      {trainerControls ?? <TimerSettingRow field={autoReady} label={localize(autoReady.copy)}>
         <select className="settings-row-control-select" aria-label={localize(autoReady.copy)} value={settings.bluetoothAutoReady}
           onChange={(event) => onChange({ bluetoothAutoReady: normalizeTimerSmartCubeSettings({ bluetoothAutoReady: event.target.value }).bluetoothAutoReady })}>
           {TIMER_SMART_CUBE_AUTO_READY_MODES.map((mode) => <option key={mode} value={mode}>{localize(TIMER_SMART_CUBE_AUTO_READY_COPY[mode])}</option>)}
         </select>
-      </TimerSettingRow>
+      </TimerSettingRow>}
       <TimerSettingRow field={correctionLimit} label={localize(correctionLimit.copy)}>
         <input className="settings-row-control-input" type="number" min={correctionLimit.value.min} max={correctionLimit.value.max} step={1}
           aria-label={localize(correctionLimit.copy)} value={limitInput} onChange={(event) => setLimitInput(event.target.value)}
@@ -94,19 +95,19 @@ export function TimerSmartCubeSettingsFields({ value, localize, onChange, render
         onChange={(gyroEnabled) => onChange({ gyroEnabled })} renderBooleanControl={renderBooleanControl} />
       <TimerBooleanSettingRow field={calibration} label={localize(calibration.copy)} value={settings.autoCalibrateGyro}
         onChange={(autoCalibrateGyro) => onChange({ autoCalibrateGyro })} renderBooleanControl={renderBooleanControl}
-        hint={localize(TIMER_SMART_CUBE_AUTO_CALIBRATE_HINT)} />
+        hint={trainerControls ? undefined : localize(TIMER_SMART_CUBE_AUTO_CALIBRATE_HINT)} />
       <TimerSmartCubeLiveViewSetting value={settings} localize={localize} onChange={onChange} />
       {orientationControl}
-      <TimerBooleanSettingRow field={liveAnalysis} label={localize(liveAnalysis.copy)} value={settings.liveSolutionAnalysis}
-        onChange={(liveSolutionAnalysis) => onChange({ liveSolutionAnalysis })} renderBooleanControl={renderBooleanControl} />
+      {!trainerControls && <TimerBooleanSettingRow field={liveAnalysis} label={localize(liveAnalysis.copy)} value={settings.liveSolutionAnalysis}
+        onChange={(liveSolutionAnalysis) => onChange({ liveSolutionAnalysis })} renderBooleanControl={renderBooleanControl} />}
       </TimerSettingsSection>
-      <TimerSettingsSection title={localize(TIMER_SMART_CUBE_SECTION_COPY.solved)}>
+      {!trainerControls && <TimerSettingsSection title={localize(TIMER_SMART_CUBE_SECTION_COPY.solved)}>
       <TimerBooleanSettingRow field={recap} label={localize(recap.copy)} value={settings.autoRecap}
         onChange={(autoRecap) => onChange({ autoRecap })} renderBooleanControl={renderBooleanControl} />
       <TimerBooleanSettingRow field={solution} label={localize(solution.copy)} value={settings.autoOpenSolution}
         onChange={(autoOpenSolution) => onChange({ autoOpenSolution })} renderBooleanControl={renderBooleanControl}
         hint={localize({ zh: '仅桌面窗口自动展开，移动端请手动打开解法。', en: 'Auto-opens on desktop only; open solutions manually on mobile.' })} />
-      </TimerSettingsSection>
+      </TimerSettingsSection>}
     </>
   );
 }

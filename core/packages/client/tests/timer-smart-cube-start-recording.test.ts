@@ -186,13 +186,11 @@ describe('Web solo attempt recording lifecycle', () => {
     for (const name of ['claimExternalAttempt', 'setExternalCubeRunning', 'cancelExternalAttempt', 'stopExternalAttempt']) {
       context[name] = callback(declaration(name), context);
     }
-    const bluetoothEvent = callback(hookOption('useBluetoothTimer', 'onEvent'), context);
-    const stackmatStart = callback(hookOption('useStackmat', 'onStart'), context);
-    const bluetoothStop = callback(hookOption('useBluetoothTimer', 'onStop'), context);
-    const stackmatStop = callback(hookOption('useStackmat', 'onStop'), context);
+    const start = callback(hookOption('useTimerDeviceInput', 'onStart'), context);
+    const externalStop = context.stopExternalAttempt as (kind: string, ms: number, inspection?: number) => void;
     dispatch({ type: 'arm-from-cube', nowMs: 900 });
-    const run = () => input === 'Bluetooth' ? bluetoothEvent({ state: 'RUNNING', solveTime: 20 }) : stackmatStart();
-    const stop = (ms: number) => input === 'Bluetooth' ? bluetoothStop(ms, { inspectTime: 300 }) : stackmatStop(ms);
+    const run = () => input === 'Bluetooth' ? start('bluetooth', 20) : start('stackmat', 0);
+    const stop = (ms: number) => input === 'Bluetooth' ? externalStop('bluetooth', ms, 300) : externalStop('stackmat', ms);
     run();
     expect(timer.cancelArm).toHaveBeenCalledOnce();
     expect(scrambleAtStartRef.current).toBe('L');
@@ -202,8 +200,7 @@ describe('Web solo attempt recording lifecycle', () => {
     expect(byEvent).toEqual({});
     run();
     expect(timer.startNow).toHaveBeenCalledOnce();
-    if (input === 'Bluetooth') stackmatStop(5_000);
-    else bluetoothStop(5_000, {});
+    externalStop(input === 'Bluetooth' ? 'stackmat' : 'bluetooth', 5_000);
     expect(machine.phase).toBe('running');
     expect(byEvent).toEqual({});
 

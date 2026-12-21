@@ -15,12 +15,14 @@
 }
 /* Space the home link and the controls as one row so both outer gaps match. */
 @media (min-width: 561px) {
-  .timer-workspace .shell-topbar.timer-solo-topbar:not([data-use-top-bar], [data-topbar-actions]):has(.shell-topbar-home) {
+  .timer-workspace .shell-topbar.timer-solo-topbar:not([data-use-top-bar], [data-topbar-actions]):has(.shell-topbar-home),
+  .timer-training-workspace__toolbar:has(.timer-training-workspace__settings) {
     display: flex;
     justify-content: space-evenly;
     column-gap: 0;
   }
-  .timer-workspace .timer-solo-topbar:not([data-use-top-bar], [data-topbar-actions]):has(.shell-topbar-home) .shell-topbar-left {
+  .timer-workspace .timer-solo-topbar:not([data-use-top-bar], [data-topbar-actions]):has(.shell-topbar-home) .shell-topbar-left,
+  .timer-training-workspace__toolbar:has(.timer-training-workspace__settings) .timer-training-workspace__navigation {
     display: contents;
   }
   .timer-workspace .timer-solo-topbar:not([data-topbar-actions]) .shell-topbar-right:empty {
@@ -42,9 +44,31 @@
   border-inline-width: 0;
 }
 @media (max-width: 767px) {
-  .timer-training-workspace .timer-training-workspace__navigation { display: flex; }
-  .timer-training-workspace__toolbar { justify-content: flex-start; }
+  .timer-training-workspace__toolbar:not(:has(.timer-training-workspace__settings)) .timer-training-workspace__navigation { display: flex; }
+  .timer-training-workspace__toolbar:not(:has(.timer-training-workspace__settings)) { justify-content: flex-start; }
   .timer-training-workspace__navigation { flex: 1; }
+}
+
+/* Let long training controls wrap instead of overflowing the viewport. */
+.timer-training-workspace__toolbar {
+  flex-wrap: wrap;
+}
+.timer-training-workspace__toolbar .timer-training-workspace__settings:empty {
+  display: none;
+}
+.timer-training-workspace .timer-training-workspace__navigation :is(.trainer-opts-gear, .trainer-layout-toggle) {
+  inline-size: max-content;
+  padding-inline: 0;
+}
+@media (min-width: 768px) {
+  .timer-training-workspace__toolbar:has(.timer-training-workspace__settings) .shell-topbar-home {
+    width: 32px;
+  }
+  .timer-training-workspace__navigation :is(.trainer-progress-link, .trainer-recap-progress) {
+    font-size: var(--page-heading-font-size);
+    font-weight: 300;
+    line-height: 1.2;
+  }
 }
 
 /* A shared content row keeps both sides centered below any safe-area inset. */

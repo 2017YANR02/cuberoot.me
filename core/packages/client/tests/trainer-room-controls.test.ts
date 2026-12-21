@@ -26,6 +26,24 @@ vi.mock('@/lib/trainer-scramble', async original => ({
 }));
 vi.mock('@/hooks/useCopy', () => ({ useCopy: () => ({ copied: false, copy: copied }) }));
 vi.mock('@/lib/deskpet', () => ({ petReact: vi.fn() }));
+type DeviceEvent = { state: string; solveTime?: number };
+const timers = vi.hoisted(() => ({
+  active: false,
+  bluetooth: (_event: DeviceEvent) => {},
+  stackmat: (_event: DeviceEvent) => {},
+}));
+vi.mock('@/app/[lang]/timer/_lib/bluetooth/timer', () => ({
+  useBluetoothTimer: ({ onEvent }: { onEvent: typeof timers.bluetooth }) => {
+    timers.bluetooth = onEvent;
+    return { status: { connected: timers.active } };
+  },
+}));
+vi.mock('@/app/[lang]/timer/_lib/stackmat', () => ({
+  useStackmat: ({ onEvent }: { onEvent: typeof timers.stackmat }) => {
+    timers.stackmat = onEvent;
+    return { status: { listening: timers.active } };
+  },
+}));
 vi.mock('@/components/TrainingSettings', () => ({
   SettingsPopover: ({ children, label, triggerClassName, open, onOpenChange }: {
     children: ReactNode; label: string; triggerClassName?: string;
@@ -85,6 +103,7 @@ let changeSplit: (value: string | null) => Promise<URLSearchParams>;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.clearAllMocks();
+  timers.active = false;
   cubeConnection.connected = false;
   cubeConnection.canAbandon = false;
   cubeConnection.abandonAttempt.mockReset();
@@ -188,7 +207,7 @@ it.each(['keyboard', 'pointer'] as const)('opts into manual %s timing and restor
   expect(useTrainerStore.getState().timing).toBe(true);
   const press = (down: boolean) => input === 'keyboard'
     ? window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code: 'Space', bubbles: true }))
-    : document.body.dispatchEvent(new MouseEvent(down ? 'pointerdown' : 'pointerup', { bubbles: true, button: 0 }));
+    : document.body.dispatchEvent(new PointerEvent(down ? 'pointerdown' : 'pointerup', { bubbles: true, button: 0 }));
   await act(async () => press(true));
   await vi.waitFor(() => expect(useTrainerStore.getState().timerState).toBe(TimerState.READY));
   await act(async () => press(false));
@@ -234,9 +253,9 @@ it.each(['pointercancel', 'blur'])('cancels a blank-area timer press on %s and i
     document.body.dispatchEvent(event);
   };
   await act(async () => pointer('pointerdown', 1));
-  expect(useTrainerStore.getState().timerState).toBe(TimerState.READY);
+  expect(useTrainerStore.getState().timerState).toBe(TimerState.AWAITING_READY);
   await act(async () => pointer('pointerup', 2));
-  expect(useTrainerStore.getState().timerState).toBe(TimerState.READY);
+  expect(useTrainerStore.getState().timerState).toBe(TimerState.AWAITING_READY);
   await act(async () => cancelEvent === 'blur' ? window.dispatchEvent(new Event('blur')) : pointer(cancelEvent, 1));
   expect(useTrainerStore.getState().timerState).toBe(TimerState.NOT_RUNNING);
   await act(async () => pointer('pointerup', 1));
@@ -286,6 +305,35 @@ it('keeps keyboard timing disabled and pauses next-case shortcuts and recall whi
   expect(memoryRendered.mock.lastCall?.[0].paused).toBe(false);
 });
 
+it.each(['bluetooth', 'stackmat'] as const)('records only the owning %s timer and advances once', async kind => {
+  timers.active = true;
+  await renderTrainer(true);
+  await act(async () => { await changePractice('train', '0'); });
+  const other = kind === 'bluetooth' ? 'stackmat' : 'bluetooth';
+  const state = useTrainerStore.getState;
+  expect(state().timing).toBe(true);
+  const count = state().solves.length;
+  const idx = state().hist.idx;
+  await act(async () => timers[kind]({ state: 'RUNNING', solveTime: 20 }));
+  expect(state().timerState).toBe(TimerState.RUNNING);
+  await act(async () => {
+    timers[other]({ state: 'RUNNING' });
+    timers[other]({ state: 'STOPPED', solveTime: 999 });
+    timers[kind]({ state: 'IDLE' });
+  });
+  expect(state().timerState).toBe(TimerState.NOT_RUNNING);
+  expect(state().solves).toHaveLength(count);
+  await act(async () => {
+    timers[kind]({ state: 'RUNNING' });
+    timers[kind]({ state: 'STOPPED', solveTime: 1234 });
+    timers[kind]({ state: 'STOPPED', solveTime: 1234 });
+    await new Promise(resolve => setTimeout(resolve, 10));
+  });
+  expect(state().solves).toHaveLength(count + 1);
+  expect(state().solves.at(-1)?.ms).toBe(1234);
+  expect(state().hist.idx).toBe(idx + 1);
+});
+
 it('ignores keyboard and pointer timer input during connected-cube practice', async () => {
   cubeConnection.connected = true;
   await renderTrainer(true);
@@ -296,8 +344,8 @@ it('ignores keyboard and pointer timer input during connected-cube practice', as
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true }));
     window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ', bubbles: true }));
     for (const target of [document.body, container.querySelector('.trainer-stage')!]) {
-      target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
-      target.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }));
+      target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      target.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
     }
   };
   await act(async () => press());

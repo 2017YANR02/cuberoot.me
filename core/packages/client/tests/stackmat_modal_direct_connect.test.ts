@@ -9,9 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StackmatModal from '@/app/[lang]/timer/_components/StackmatModal';
 import type { StackmatHandle } from '@/app/[lang]/timer/_lib/stackmat';
 
-const SOLO_VIEW = readFileSync(join(
+const WEB_DEVICES = readFileSync(join(
   dirname(fileURLToPath(import.meta.url)),
-  '..', 'app', '[lang]', 'timer', '_shell', 'SoloView.tsx',
+  '..', 'app', '[lang]', 'timer', '_shared', 'WebTimerDevices.tsx',
 ), 'utf8');
 
 function stackmatHandle(): StackmatHandle {
@@ -61,15 +61,15 @@ describe('StackmatModal direct connection attempt', () => {
   });
 
   it('starts microphone capture from the bottom button click itself', () => {
-    const handlerStart = SOLO_VIEW.indexOf('const connectStackmat = useCallback');
-    const handlerEnd = SOLO_VIEW.indexOf('// ── Fullscreen', handlerStart);
-    const handler = SOLO_VIEW.slice(handlerStart, handlerEnd);
+    const handlerStart = WEB_DEVICES.indexOf('const connectStackmat = useCallback');
+    const handlerEnd = WEB_DEVICES.indexOf('const connectPickedTimer', handlerStart);
+    const handler = WEB_DEVICES.slice(handlerStart, handlerEnd);
 
     expect(handlerStart).toBeGreaterThan(-1);
     expect(handler).toContain('setStackmatOpen(true)');
     expect(handler).toContain('const attempt = stackmat.start()');
-    expect(SOLO_VIEW).toContain('onSelect: connectStackmat');
-    expect(SOLO_VIEW).toContain('connectAttempt={stackmatConnectAttempt}');
+    expect(WEB_DEVICES).toContain('onSelect: connectStackmat');
+    expect(WEB_DEVICES).toContain('connectAttempt={stackmatConnectAttempt}');
   });
 
   it('shows progress for the permission request started by the microphone click', async () => {

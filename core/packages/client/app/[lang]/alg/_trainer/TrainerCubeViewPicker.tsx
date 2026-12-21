@@ -5,10 +5,10 @@
  *
  * 原生 select 的 option 画不了图片,而 qCube / qLast / q2Look 只看名字无法猜出
  * 差别。这里把当前模式的缩略图留在触发钮上,展开后再用同一套 VisualCube 渲染
- * 五个图文选项。None 没有实时投影,所以只用图片图标占位。
+ * 图文选项。None 没有实时投影,所以只用图片图标占位。
  */
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Image as ImageIcon } from '@app-foundation/icons/lucide';
+import { ChevronDown, Image as ImageIcon, Timer } from '@app-foundation/icons/lucide';
 
 import { FaceletsCube } from '@/components/FaceletsCube';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
@@ -25,6 +25,7 @@ interface ViewOption {
 
 function viewOptions(): ViewOption[] {
   return [
+    { value: 'timer', name: tr({ zh: '跟随计时器', en: 'Use timer' }) },
     { value: '3d', name: 'Virtual' },
     { value: 'qcube', name: 'qCube' },
     { value: 'qlast', name: 'qLast' },
@@ -34,6 +35,7 @@ function viewOptions(): ViewOption[] {
 }
 
 function ViewPreview({ view, size }: { view: TrainerCubeView; size: number }) {
+  if (view === 'timer') return <Timer aria-hidden size={size * 0.5} />;
   if (view === 'none') {
     return (
       <span className="trainer-cube-view-none" style={{ width: size, height: size }} aria-hidden="true">
