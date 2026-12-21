@@ -1,6 +1,7 @@
 'use client';
 import { useCopy } from '@/hooks/useCopy';
 import { trackFeatureUse } from '@/lib/analytics-signal';
+import { parsePastedScrambles } from '@/lib/scramble-lines';
 /**
  * /scramble/gen — "Practice" mode. Pick one OR MORE events, then either
  *   - 生成: auto-generate N scrambles per event via cubing/scramble, or
@@ -42,13 +43,6 @@ const SHAPE_MOD_EVENT_ORDER: ReadonlyArray<string> = SHAPE_MOD_EVENTS.map((e) =>
 const NATIVE_SCRAMBLE_EVENT_ORDER: ReadonlyArray<string> = NATIVE_SCRAMBLE_EVENTS.map((e) => e.id);
 const COUNT_PRESETS = [1, 5, 12, 25, 50, 100, 200, 1000];
 const COUNT_MAX = 1000;
-
-/** 每行一条打乱;容忍开头 "1. " / "1) " / "1、" / "1:" 之类编号前缀。 */
-function parsePastedScrambles(text: string): string[] {
-  return text.split(/\r?\n/)
-    .map((line) => line.replace(/^\s*\d+\s*[.)、:]\s*/, '').trim())
-    .filter((line) => line.length > 0);
-}
 
 /** ms → "1234ms" / "1.2s" / "12.3s" — keep narrow for inline sheet headers. */
 function formatMs(ms: number): string {
