@@ -5396,7 +5396,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
               currentReal.competitionId,
               currentReal.competitionName,
               language,
-            )} · ${timerWcaScrambleSourceLine(
+            )} ${timerWcaScrambleSourceLine(
               currentReal.roundTypeId,
               currentReal.groupId,
               currentReal.scrambleNumber,
@@ -6539,7 +6539,7 @@ children: <>
                 <>
                   <p>
                     {copy.signedInAs}: <strong>{auth.session.user.name || `#${auth.session.user.uid}`}</strong>
-                    {auth.session.user.wcaId ? ` · ${auth.session.user.wcaId}` : ''}
+                    {auth.session.user.wcaId ? ` (${auth.session.user.wcaId})` : ''}
                   </p>
                   <p>{copy.localDataNotSynced}</p>
                   <div className="action-row">

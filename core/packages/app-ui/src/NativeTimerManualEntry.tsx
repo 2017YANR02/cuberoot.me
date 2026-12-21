@@ -140,7 +140,7 @@ export function NativeTimerManualEntry({ host, saveError, ...props }: Props) {
         const result = validation.mbld;
         update({ canSave, message: [
           result.result, labels.mbldPoints(result.points), ...(result.dnf ? [labels.mbldDnf] : []),
-        ].join(' · ') });
+        ].join(' ') });
       } else if (parsed?.kind === 'parsed') {
         update({ canSave, message: labels.fmcChecking(parsed.count) });
         void checkTimerFmcSolvedness(draft.scramble.trim() || currentScramble, parsed).then(status => {

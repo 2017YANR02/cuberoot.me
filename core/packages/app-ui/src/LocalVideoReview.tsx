@@ -280,7 +280,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     className={`installed-video-review timer-video-dialog timer-video-glass af-glass-surface${clip ? ' is-workspace' : ''}${split ? ' is-review-result' : clip ? ' is-trimming' : ''}`}>
     {confirmExit && phase === 'processing' && <ReviewExitConfirmation t={t} onContinue={() => setConfirmExit(false)} onDiscard={onClose} />}
     <div className="timer-video-review" style={stopStyle} data-source={clip ? 'detector' : undefined}>
-      {cubeComparison && !clip && <p role="status">{t('同步记录智能魔方', 'Recording turns from')} · {cubeComparison.capture.device.name}</p>}
+      {cubeComparison && !clip && <p role="status">{t('同步记录智能魔方', 'Recording turns from')} <bdi>{cubeComparison.capture.device.name}</bdi></p>}
       {!clip ? <ReviewSourceChooser scramble={scramble} enabled={enabled} onChange={setEnabled} t={t}>{sourceActions}</ReviewSourceChooser>
         : <section className="video-recon-page" data-review-results={split ? '' : undefined}>
           {split && cubeComparison && clip.recordingStartedAt !== undefined && <h3>{t('视频复盘结果', 'Video reconstruction')}</h3>}

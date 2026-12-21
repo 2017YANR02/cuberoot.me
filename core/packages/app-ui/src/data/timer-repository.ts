@@ -204,7 +204,7 @@ export class TimerRepository {
         if (!data.database.dataBySession[sessionId]) {
           sessionId = `watch-recovered-${sessionId}`;
           if (!data.database.dataBySession[sessionId]) {
-            const prefix = { en: 'Recovered · ', zh: '已恢复 · ' }[data.settings.language];
+            const prefix = { en: 'Recovered ', zh: '已恢复 ' }[data.settings.language];
             data.database.sessions.push({ id: sessionId, name: prefix + record.slot.sessionName,
               event: solve.event, createdTs: record.ts });
             data.database.dataBySession[sessionId] = {};

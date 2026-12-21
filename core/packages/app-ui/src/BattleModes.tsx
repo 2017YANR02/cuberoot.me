@@ -760,6 +760,7 @@ export function LocalBattleMode({
     }
   };
   const deviceCopy = TIMER_DEVICE_CENTER_LABELS;
+  const playerCubeLabel = (number: number) => `${battlePlayerLabel(number, language)} ${deviceCopy['smart-cube'][language]}`;
   const battleDevices = extraSmartCubes && cubeMode === 'own' && supportsCubes
     ? <TimerDeviceCenter nativeMenu={nativeEventMenu} triggerRef={cubeTriggerRef} ariaLabel={deviceCopy.title[language]}
         menuLabel={deviceCopy.menu[language]} triggerLabel={deviceCopy.trigger[language]}
@@ -767,7 +768,7 @@ export function LocalBattleMode({
           const cube = deviceForPlayer(player.id);
           return cube ? [{
             id: `player-${player.id}`, kind: 'smart-cube' as const,
-            label: `${battlePlayerLabel(player.id + 1, language)} · ${deviceCopy['smart-cube'][language]}`,
+            label: playerCubeLabel(player.id + 1),
             detail: cube.deviceName || undefined, active: cube.phase === 'connected',
             disabled: layoutEditing || cube.phase === 'connected' && player.timer.phase === 'running',
             onSelect: () => openPlayerCube(player.id),
@@ -1042,10 +1043,10 @@ export function LocalBattleMode({
       {smartCube && renderSmartCubeDevice?.(cubeMode === 'own' ? undefined : <TimerBattleCubeControls language={language} holder={cubeHolder}
         onHolderChange={setCubeHolder}
         players={visiblePlayers.map(player => ({ id: player.id, disabled: active || !timerSupportsLocalBattleSmartCube(player.event) || player.result !== null }))} />,
-        cubeMode === 'own' ? `${battlePlayerLabel(1, language)} · ${deviceCopy['smart-cube'][language]}` : undefined)}
+        cubeMode === 'own' ? playerCubeLabel(1) : undefined)}
       {extraCube && extraCubeSlot !== null && <TimerSmartCubeDeviceModal
         anchorRef={cubeTriggerRef} language={language}
-        title={`${battlePlayerLabel(extraCubeSlot + 1, language)} · ${deviceCopy['smart-cube'][language]}`}
+        title={playerCubeLabel(extraCubeSlot + 1)}
         availableDevices={extraCube.availableDevices} scanning={extraCube.scanning}
         macPrompt={extraCube.macPrompt ?? undefined}
         connectionFailure={extraCube.error && <p className="timer-smart-cube-device__failure">{extraCube.error}</p>}

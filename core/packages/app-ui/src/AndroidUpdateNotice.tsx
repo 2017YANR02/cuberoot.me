@@ -47,7 +47,7 @@ export function InstalledUpdateNotice({ host, language }: { host: InstalledAppHo
   const open = (url: string) => { void host.openExternal(url).catch(() => setStatus('openFailed')); };
   return <aside className="android-update-notice" aria-label={copy.title}>
     <div className="action-row">
-      <span>{copy.title}{info ? ` · ${info.versionName}${info.platform === 'android' ? ` (${info.versionCode})` : ''}` : ''}</span>
+      <span>{copy.title}{info ? ` ${info.versionName}${info.platform === 'android' ? ` (${info.versionCode})` : ''}` : ''}</span>
       {info?.platform === 'android' && info.channel === 'play'
         ? <button type="button" className="secondary-action" onClick={() => open(GOOGLE_PLAY_APP_URL)}>{copy.play}</button>
         : <button type="button" className="secondary-action" disabled={status === 'checking'} onClick={() => void check()}>{status === 'checking' ? copy.checking : copy.check}</button>}
