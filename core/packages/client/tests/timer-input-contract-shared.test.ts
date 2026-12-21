@@ -544,11 +544,14 @@ describe('Web migration consumes the shared contract', () => {
       /const smartCubeTimerOptions = useMemo[\s\S]*?canStartAttempt: \(\) => !layoutEditingRef\.current && \(multiEnabledRef\.current[\s\S]*?: attemptCanStartRef\.current\)[\s\S]*?startFromCube: \(timestamp, clock\) => \{[\s\S]*?timerHandleRef\.current\.startFromCube\(timestamp, clock\)/,
     );
     expect(soloSource).toContain('new SmartCubeSoloTimerController(smartCubeTimerOptions)');
+    const deviceSource = readFileSync(new URL(
+      '../app/[lang]/timer/_shared/WebTimerDevices.tsx', import.meta.url,
+    ), 'utf8');
+    expect(deviceSource).toMatch(/case 'RUNNING':[\s\S]*?onStart\(kind,[\s\S]*?case 'STOPPED':[\s\S]*?onStop\(kind,/);
+    expect(deviceSource).toContain("dispatch('stackmat', event)");
+    expect(deviceSource).toContain("dispatch('bluetooth', event)");
     expect(soloSource).toMatch(
-      /if \(timerEvent\.state === 'RUNNING'\)[\s\S]*?if \(!attemptCanStartRef\.current\)[\s\S]*?timer\.startNow/,
-    );
-    expect(soloSource).toMatch(
-      /onStart: \(\) => \{[\s\S]*?attemptCanStartRef\.current[\s\S]*?onStop: \(ms\)/,
+      /useTimerDeviceInput\(\{\s*onStart: \(kind, elapsedMs\) => \{\s*if \(layoutEditingRef\.current \|\| !attemptCanStartRef\.current \|\| !claimExternalAttempt\(kind\)\) return;\s*timer\.startNow\(elapsedMs\)[\s\S]*?onStop: stopExternalAttempt/,
     );
   });
 });
