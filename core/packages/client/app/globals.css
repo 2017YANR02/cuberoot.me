@@ -584,7 +584,9 @@ html[data-discrete-transition="appearance"] body {
   position: fixed;
   z-index: 100011;
   inset-inline-end: max(12px, env(safe-area-inset-right));
-  bottom: 4px;
+  bottom: 12px;
+  padding: 0;
+  box-sizing: border-box;
   display: grid;
   place-items: center;
   width: 44px;
@@ -600,6 +602,7 @@ html[data-discrete-transition="appearance"] body {
 
 :root[data-mini-search-toggle] .landing-page > .landing-search { display: none; }
 :root[data-mini-search-toggle] .miniprogram-search-host > .landing-search {
+  right: calc(64px + env(safe-area-inset-right));
   bottom: 8px;
   z-index: 100010;
 }

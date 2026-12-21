@@ -4,7 +4,7 @@ import { isDouyinMiniProgram, miniProgramApi } from '../../lib/platform';
 
 const destinations = [
   { page: 'timer', tab: true, zh: '计时器', en: 'Timer' },
-  { page: 'tools', tab: true, zh: '工具 · WCA 查询、平均计算、公式变换', en: 'Tools · WCA lookup, average calculator, alg transforms' },
+  { page: 'tools', tab: true, zh: '工具（WCA 查询、平均计算、公式变换）', en: 'Tools (WCA lookup, average calculator, alg transforms)' },
   { page: 'account', tab: true, zh: '我的', en: 'Me' },
   { page: 'account-settings', zh: '账号管理', en: 'Account settings' },
   { page: 'privacy', zh: '隐私政策', en: 'Privacy policy' },
@@ -23,13 +23,14 @@ function matchingPages(value: string) {
 
 Component({
   properties: { docked: Boolean },
-  data: { open: false, selecting: false, query: '', label: '', empty: '', rows: matchingPages('') },
+  data: { open: false, selecting: false, query: '', label: '', closeLabel: '', empty: '', rows: matchingPages('') },
   lifetimes: { attached() { this.refresh(); } },
   pageLifetimes: { show() { this.refresh(); }, hide() { this.close(); } },
   methods: {
     refresh() {
       const lang = getMiniProgramLocale();
       this.setData({ label: tr({ zh: '全站搜索', en: 'Site search' }, lang),
+        closeLabel: tr({ zh: '收起搜索', en: 'Close search' }, lang),
         empty: tr({ zh: '没有找到相关页面', en: 'No matching pages' }, lang) });
     },
     openSearch() {

@@ -76,13 +76,6 @@ async function prepareOutput(sourceFiles) {
       const path = normalizedRelativePath(sourceRoot, file);
       const output = join(compileRoot, path.replace(/^douyin\//, ''));
       await mkdir(dirname(output), { recursive: true });
-      const tabPage = path.match(/^pages\/(timer|tools|account)\/index\.wxml$/);
-      if (tabPage) {
-        const template = await readFile(file, 'utf8');
-        // Loaded WeChat web-views own the entire screen and render the website shortcut.
-        await writeFile(output, `${template}\n<site-search wx:if="{{!src && !isTimelineEntry}}" />\n`);
-        return;
-      }
       await copyFile(file, output);
     }));
   if (douyin) return;

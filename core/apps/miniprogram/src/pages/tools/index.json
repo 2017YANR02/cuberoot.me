@@ -1,3 +1,4 @@
 {
+  "usingComponents": { "site-search": "/components/site-search/index" },
   "navigationBarTitleText": "CubeRoot"
 }

@@ -8,3 +8,4 @@
   is="web-route-view"
   data="{{src: src, viewAttempt: viewAttempt, loadingTitle: loadingTitle, errorTitle: errorTitle, errorMessage: errorMessage, canRetry: canRetry, retryLabel: retryLabel, loginRequired: loginRequired, loginStorageUnavailable: loginStorageUnavailable, loginBusy: loginBusy, loginButtonLabel: loginButtonLabel, loginButtonBusyLabel: loginButtonBusyLabel, loginRetryLabel: loginRetryLabel, loginError: loginError}}"
 />
+<site-search wx:if="{{!src && !isTimelineEntry}}" />

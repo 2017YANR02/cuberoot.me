@@ -1,7 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Search } from '@app-foundation/icons/lucide';
+import { Search, X } from '@app-foundation/icons/lucide';
 import { isAdminWcaId } from '@cuberoot/shared/admin';
 import { tr, useLang } from '@/i18n/tr';
 import { useAuthUser } from '@/lib/auth-store';
@@ -52,8 +52,10 @@ export default function MiniProgramSearch() {
   return <div className="miniprogram-search-host" data-no-timer ref={container}>
     {open && <LandingSearch cards={SEARCH_CARDS.filter(card => isLandingSearchCardVisible(card, isAdminWcaId(user?.wcaId)))}
       lang={lang} workspaceEntry showChatLink />}
-    {!open && <button type="button" className="miniprogram-tab-search" data-site-surface="popover"
-      aria-label={tr({ zh: '全站搜索', en: 'Site search' })} aria-expanded={open}
-      onClick={() => setOpen(true)}><Search size={21} aria-hidden="true" /></button>}
+    <button type="button" className="miniprogram-tab-search" data-site-surface="popover"
+      aria-label={open ? tr({ zh: '收起搜索', en: 'Close search' }) : tr({ zh: '全站搜索', en: 'Site search' })} aria-expanded={open}
+      onClick={() => setOpen(!open)}>
+      {open ? <X size={21} aria-hidden="true" /> : <Search size={21} aria-hidden="true" />}
+    </button>
   </div>;
 }
