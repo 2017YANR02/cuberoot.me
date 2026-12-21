@@ -67,28 +67,29 @@ export default function HardestPage() {
   const example = CN_XCROSS_10_REPS[0];
   return <main className="report-page hardest-page">
     <header className="report-header">
-      <PageHeading backHref="/scramble">{tr({ zh: '极难打乱', en: 'Hard scrambles' })}</PageHeading>
-      <p>{tr({ zh: '开局难、整方最优步数长、图案稀有，是三种不同的「难」。先看口径，再挑一条试试。', en: 'A hard opening, a long optimal solution and a rare pattern are different things. Choose a metric, then explore an example.' })}</p>
+      <PageHeading backHref="/scramble">{tr({ zh: '极难打乱', en: 'Hard Scrambles' })}</PageHeading>
+      <p>{tr({ zh: '开局难、整方步数长、图案稀有，是三种不同的「难」。选一条试试，细节按需展开。', en: 'Hard openings, long optimal solves and rare patterns measure different kinds of difficulty. Try an example or expand any section.' })}</p>
       <div className="report-links"><Link href="/scramble/solver" prefetch={false}>{tr({ zh: '求解器', en: 'Solver' })}</Link><Link href="/scramble/stats" prefetch={false}>{tr({ zh: '阶段难度统计', en: 'Stage difficulty statistics' })}</Link></div>
     </header>
     <table className="report-table">
-      <thead><tr><th scope="col">{tr({ zh: '难在哪里', en: 'What is hard' })}</th><th scope="col">{tr({ zh: '这份数据说明什么', en: 'What these data show' })}</th></tr></thead>
+      <thead><tr><th scope="col">{tr({ zh: '类型', en: 'Category' })}</th><th scope="col">{tr({ zh: '特点', en: 'Summary' })}</th></tr></thead>
       <tbody>
-        <tr><th scope="row">XCross</th><td>{tr({ zh: `六个底色任选，完成十字加一组 F2L 都至少要 10 步。收录 ${CN_XCROSS_10_TOTAL} 个状态，按对称性归为 ${ESSENTIAL} 类。`, en: `Every bottom colour needs at least 10 moves for a cross plus one F2L pair: ${CN_XCROSS_10_TOTAL} states in ${ESSENTIAL} symmetry classes.` })}</td></tr>
-        <tr><th scope="row">EOCross</th><td>{tr({ zh: `固定黄底与一条 EO 轴，最深的 ${EOCROSS_10F_TOTAL} 个状态要 10 步。改换 EO 轴，多数会变简单。`, en: `With yellow on the bottom and one EO axis fixed, ${EOCROSS_10F_TOTAL} deepest states need 10 moves. Most become easier on the other EO axis.` })}</td></tr>
-        <tr><th scope="row">{tr({ zh: '整方最优解', en: 'Optimal full solve' })}</th><td>{tr({ zh: 'HTM 的 20 步态需要至少 20 步还原，但十字仍可能只需一步。', en: 'Distance-20 states require at least 20 HTM moves to solve, yet a cross may take just one.' })}</td></tr>
+        <tr><th scope="row">XCross</th><td>{tr({ zh: `六色底任选都至少 10 步，共收录 ${CN_XCROSS_10_TOTAL} 个状态（${ESSENTIAL} 类）。`, en: `At least 10 moves on every bottom colour: ${CN_XCROSS_10_TOTAL} states (${ESSENTIAL} symmetry classes).` })}</td></tr>
+        <tr><th scope="row">EOCross</th><td>{tr({ zh: `固定黄底与单条 EO 轴最深 10 步，共 ${EOCROSS_10F_TOTAL} 个状态；换轴后多数变简单。`, en: `Fixed yellow bottom and one EO axis: ${EOCROSS_10F_TOTAL} deepest 10-move states (most drop on the other axis).` })}</td></tr>
+        <tr><th scope="row">{tr({ zh: '整方最优解', en: 'Optimal solve' })}</th><td>{tr({ zh: 'HTM 最深 20 步，但十字仍可能只需 1 步。', en: 'HTM tops out at 20 moves, yet a cross can still take just one.' })}</td></tr>
       </tbody>
     </table>
-    <h2>{tr({ zh: '试一条六色底 XCross 极难打乱', en: 'Try a hard colour-neutral XCross' })}</h2>
+    <h2>{tr({ zh: '试一条六色底 10 步 XCross', en: 'Try a 10-move colour-neutral XCross' })}</h2>
     <div className="hardest-example">
       <ScramblePreview2D event="333" scramble={example.scramble} size={60} />
       <div><code>{example.scramble}</code><p><Link href={solverHref(example.scramble)} prefetch={false}>{tr({ zh: '在求解器中打开', en: 'Open in solver' })}</Link></p></div>
     </div>
-    <h2>{tr({ zh: '结论的范围', en: 'Scope of the claims' })}</h2>
-    <ul className="report-limits">
-      <li>{tr({ zh: '默认 HTM：转 90° 或 180° 都算一步；QTM 中 180° 算两步，两种数字不能混比。最优步数也不等于人手还原用时。', en: 'HTM counts 90° and 180° turns as one move; QTM counts 180° as two. The metrics differ, and optimal move count is not human solve time.' })}</li>
-      <li>{tr({ zh: '已复核收录状态的 XCross 深度与代表整方步数；「全部只有 438 个」采用上游结论，本站未重新穷举证明。QTM 最优性也未在本站独立复核。', en: 'The listed XCross depths and representative full-solve lengths were checked locally. The claim that exactly 438 exist comes from upstream, without a new exhaustive proof here. QTM optimality was not independently checked here either.' })}</li>
-    </ul>
+    <p className="report-note">
+      {tr({
+        zh: '口径说明：默认按 HTM（180° 算 1 步，QTM 算 2 步），最优步数不等于人手用时；已复核所列状态的 XCross 与代表整方步数，「全部只有 438 个」与 QTM 最优性沿用上游结论。',
+        en: 'Scope: default metric is HTM (180° = 1 move; QTM = 2) and optimal length is not human solve time. Listed XCross depths and representative solves were verified locally; the "exactly 438" bound and QTM optimality are from upstream.',
+      })}
+    </p>
     <details className="report-details">
       <MoreToggle as="summary">{tr({ zh: '步数口径与验证来源', en: 'Move metrics and verification' })}</MoreToggle>
       <div className="report-detail-body">

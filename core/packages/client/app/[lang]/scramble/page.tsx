@@ -28,7 +28,7 @@ const CARDS: Card[] = [
   { to: '/scramble/pattern', area: 'pattern', size: 'secondary', zh: { title: '花式' }, en: { title: 'Pattern' } },
   { to: '/scramble/batch-solver', area: 'batch', size: 'secondary', zh: { title: '批量求解' }, en: { title: 'Batch Solver' } },
   { to: '/scramble/symmetry', area: 'symmetry', size: 'compact', zh: { title: '对称型' }, en: { title: 'Symmetry' } },
-  { to: '/scramble/hardest', area: 'hardest', size: 'compact', zh: { title: '最难开局' }, en: { title: 'Hardest' } },
+  { to: '/scramble/hardest', area: 'hardest', size: 'compact', zh: { title: '极难打乱' }, en: { title: 'Hard Scrambles' } },
   { to: '/scramble/mcc', area: 'mcc', size: 'compact', zh: { title: 'MCC' }, en: { title: 'MCC' } },
   { to: '/scramble/sub-solver', area: 'subsolver', size: 'compact', zh: { title: '子群求解' }, en: { title: 'Subsolver' } },
 ];
