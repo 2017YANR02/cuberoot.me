@@ -11,6 +11,7 @@ import { buildPushCheckPlan, discoverStaticGuardTests } from './check-push.mts';
 test('discoverStaticGuardTests finds static guards and excludes architecture-boundary-guard', () => {
   const guards = discoverStaticGuardTests();
   assert.ok(guards.includes('tests/no-raw-checkbox.test.ts'));
+  assert.ok(guards.includes('tests/sort-arrow-unified.test.ts'));
   assert.ok(guards.includes('tests/css-no-bare-interactive-descendant.test.ts'));
   assert.ok(guards.includes('tests/dev-catalog-sync.test.ts'));
   assert.ok(guards.includes('tests/dev-schema-api-drift.test.ts'));

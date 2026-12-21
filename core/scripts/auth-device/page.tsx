@@ -1,4 +1,5 @@
 // Built in memory only. Use the installed app's real React form and session client.
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { InstalledSignIn } from '../../packages/app-ui/src/auth/InstalledSignIn';
 import { InstalledAuthClient } from '../../packages/app-ui/src/auth/installed-auth';
@@ -72,8 +73,10 @@ async function signIn(first: boolean, password?: string) {
     login: unsupported, logout: unsupported, issueWebSessionTicket: unsupported,
     retryAccountRead: unsupported, refreshAccountSession: unsupported,
   };
-  root.render(<InstalledSignIn auth={auth} language="zh" onClose={() => { closed = true; }}
-    openPolicy={() => {}} recovering={false} onRecoveryChange={() => {}} />);
+  // Commit the form and its mount effects before dispatching synthetic input.
+  // Otherwise the remembered-login effect can overwrite the first email in WebKit.
+  flushSync(() => root.render(<InstalledSignIn auth={auth} language="zh" onClose={() => { closed = true; }}
+    openPolicy={() => {}} recovering={false} onRecoveryChange={() => {}} />));
   if (!first && password) {
     await click('用密码登录');
     const user = await wait(() => container.querySelector<HTMLInputElement>('input[name=username][autocomplete=username]'));
