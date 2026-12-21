@@ -26,7 +26,7 @@ export function workCalendarService(q: QueryRunner, ctx: Context) {
       authorize();
       const from = date.parse(search.get('from')), to = date.parse(search.get('to'));
       if (to <= from || Date.parse(to) - Date.parse(from) > 64 * 86400000) ctx.fail('日期范围无效 / Invalid date range', 400);
-      const members = await q<WorkCalendarData['members'][number]>(`SELECT u.id::int AS "userId", COALESCE(NULLIF(u.display_name,''),u.id::text) AS name, COALESCE(c.version,0) AS version FROM app_users u LEFT JOIN workspace_work_calendars c ON c.user_id=u.id WHERE ${eligible} ORDER BY u.id`, [[...ADMIN_WCA_IDS]]);
+      const members = await q<WorkCalendarData['members'][number]>(`SELECT u.id::int AS "userId", m.id AS "memberId", COALESCE(NULLIF(u.display_name,''),u.id::text) AS name, COALESCE(c.version,0) AS version FROM app_users u LEFT JOIN workspace_members m ON m.user_id=u.id LEFT JOIN workspace_work_calendars c ON c.user_id=u.id WHERE ${eligible} ORDER BY u.id`, [[...ADMIN_WCA_IDS]]);
       const ids = members.map(m => m.userId);
       const periods = await q<WorkPeriod>(`SELECT ${periodColumns} FROM workspace_work_periods WHERE user_id=ANY(?::bigint[]) AND effective_from<?::date AND (effective_until IS NULL OR effective_until>?::date) ORDER BY user_id,effective_from`, [ids, to, from]);
       const exceptions = periods.length ? await q<WorkException>('SELECT period_id AS "periodId", work_date::text AS date, slots FROM workspace_work_exceptions WHERE period_id=ANY(?::uuid[]) AND work_date>=?::date AND work_date<?::date', [periods.map(p => p.id), from, to]) : [];

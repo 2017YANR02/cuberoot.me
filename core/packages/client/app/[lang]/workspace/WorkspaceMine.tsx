@@ -1,4 +1,5 @@
 'use client';
+import { loadReportHours } from './report-hours';
 import { ProfileShortcut } from './EmployeeProfile';
 
 import { useMemo, useState } from 'react';
@@ -570,6 +571,7 @@ export default function WorkspaceMine({ actor, employee, workspaceRole, userId, 
       <div className="communication-progress-editor">
         <ReportEditor
           actor={actor}
+          loadHours={actor.kind === 'admin' && reportModal.mode === 'new' ? loadReportHours : undefined}
           report={reportModal.mode === 'edit'
             ? reportModal.report
             : reportModal.prefill

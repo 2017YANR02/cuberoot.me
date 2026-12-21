@@ -1,5 +1,6 @@
 'use client';
 
+import { loadReportHours } from './report-hours';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { ArrowDown, Target, ClipboardList, Megaphone, MessageCircle, MessageSquarePlus, Pin, Plus } from '@app-foundation/icons/lucide';
@@ -225,7 +226,7 @@ function Composer({ administrator, actor, directory, replyTo, onCancelReply, onS
   {selectedTemplate && <WorkspaceDialog wide title={selectedTemplate === 'update' ? t('记录今日进展', 'Record today’s progress') : t(...templates[selectedTemplate].label)}
     onClose={() => setSelectedTemplate(null)}>
     {selectedTemplate === 'update'
-      ? <div className="communication-progress-editor"><ReportEditor actor={actor} directory={directory} onSaved={() => { setSelectedTemplate(null); onReportSaved(); }} /></div>
+      ? <div className="communication-progress-editor"><ReportEditor actor={actor} directory={directory} loadHours={administrator ? loadReportHours : undefined} onSaved={() => { setSelectedTemplate(null); onReportSaved(); }} /></div>
       : <TemplateEditor kind={selectedTemplate} submit={async fields => {
           onSend({ ...fields, id: crypto.randomUUID(), kind: selectedTemplate, replyTo: null, createdAt: String(Date.now()) });
           setSelectedTemplate(null);
