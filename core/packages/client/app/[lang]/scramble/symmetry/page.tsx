@@ -2,7 +2,7 @@
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useCopy } from '@/hooks/useCopy';
 import PageHeading from '@/components/PageHeading';
-import MoreToggle from '@/components/MoreToggle';
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import '@cuberoot/timer-ui/compact-select.css';
 
 /**
@@ -233,6 +233,7 @@ function SearchView({ t, typeIdx, setTypeIdx }: {
   const [findGenerators, setFindGenerators] = useState(true);
   const [colorCounts, setColorCounts] = useState<boolean[]>([true, true, true, true, true, true]);
   const [permMode, setPermMode] = useState<PermMode>('all');
+  const [showConstraints, setShowConstraints] = useState(false);
 
   const [running, setRunning] = useState(false);
   const [phase, setPhase] = useState<'idle' | 'tables' | 'searching' | 'generators' | 'done'>('idle');
@@ -354,6 +355,24 @@ function SearchView({ t, typeIdx, setTypeIdx }: {
   const noAlg = findGenerators ? results.length - withAlg : 0;
   const nodesLabel = nodes >= 1e6 ? `${(nodes / 1e6).toFixed(0)}M` : nodes.toLocaleString('en-US');
 
+  const constraintSummary: string[] = [];
+  if (exactSym) constraintSummary.push(t('精确对称', 'Exact symmetry'));
+  if (findGenerators) constraintSummary.push(t('求生成公式', 'Find algs'));
+  if (exactAsym) constraintSummary.push(t('精确反对称', 'Exact antisym'));
+  if (noSelfInverse) constraintSummary.push(t('排除自逆', 'No self-inverse'));
+  if (continuous && permMode === 'all') constraintSummary.push(t('跨棱连续', 'Continuous'));
+  if (allowIso) constraintSummary.push(t('允许同构', 'Allow isomorphics'));
+  else if (isoInv) constraintSummary.push(t('逆视作同构', 'Inverse = iso'));
+  if (permMode !== 'all') {
+    const pm = PERM_MODES.find((m) => m.v === permMode);
+    if (pm) constraintSummary.push(t(pm.zh, pm.en));
+  }
+  const activeColors = colorCounts.map((on, i) => (on ? i + 1 : 0)).filter(Boolean);
+  if (activeColors.length > 0 && activeColors.length < 6) {
+    constraintSummary.push(t(`每面 ${activeColors.join('/')} 色`, `${activeColors.join('/')} colors/face`));
+  }
+  if (constraintSummary.length === 0) constraintSummary.push(t('无额外约束', 'No extra limits'));
+
   return (
     <>
       <section className="sym-block">
@@ -374,34 +393,25 @@ function SearchView({ t, typeIdx, setTypeIdx }: {
           </select>
         </div>
         {info && (
-          <dl className="sym-facts">
-            <div><dt>{t('群阶', 'Order')}</dt><dd>{maskOrder(sym)}</dd></div>
-            <div><dt>{t('共轭个数', 'Conjugates')}</dt><dd>{info.conjugates}</dd></div>
-            <div>
-              <dt>{t('恰好是它', 'Exactly this')}</dt>
-              <dd title={fmtBig(info.exact)}>{fmtCompact(info.exact)}</dd>
-            </div>
-            <div>
-              <dt>{t('至少含它', 'At least this')}</dt>
-              <dd title={fmtBig(info.atLeast)}>{fmtCompact(info.atLeast)}</dd>
-            </div>
-            <div className="sym-facts-wide">
-              <dt>{t('元素构成', 'Elements')}</dt>
-              <dd>{classComposition(sym)}</dd>
-            </div>
+          <div className="sym-brief">
+            <span className="sym-brief-stat">{t(`群阶 ${maskOrder(sym)}`, `Order ${maskOrder(sym)}`)}</span>
+            <span className="sym-brief-stat">{t(`共轭 ${info.conjugates}`, `${info.conjugates} conjugates`)}</span>
+            <span className="sym-brief-stat" title={fmtBig(info.exact)}>
+              {t(`恰好 ${fmtCompact(info.exact)} 个状态`, `${fmtCompact(info.exact)} exact`)}
+            </span>
+            <span className="sym-brief-stat" title={fmtBig(info.atLeast)}>
+              {t(`至少 ${fmtCompact(info.atLeast)} 个`, `${fmtCompact(info.atLeast)} at least`)}
+            </span>
             {TYPE_DESC[info.name] && (
-              <div className="sym-facts-wide">
-                <dt>{t('说明', 'Notes')}</dt>
-                <dd>{t(TYPE_DESC[info.name].zh, TYPE_DESC[info.name].en)}</dd>
-              </div>
+              <span className="sym-brief-desc">{t(TYPE_DESC[info.name].zh, TYPE_DESC[info.name].en)}</span>
             )}
-          </dl>
+          </div>
         )}
         {info && info.exact === 0n && (
           <p className="sym-warn">
             {t(
-              `不存在对称群恰好等于 ${info.name} 的状态:只要一个状态具有这 ${info.order} 个对称,它必然把剩下的也一起具有,于是落进 Oh。关掉「精确对称」才会有结果。`,
-              `No position has symmetry exactly ${info.name}: any position with these ${info.order} elements automatically has all 48, so it lands in Oh. Turn off “exactly this symmetry” to get results.`,
+              `不存在对称群恰好等于 ${info.name} 的状态：具有这 ${info.order} 个对称的状态必然拥有全部 48 个对称（落入 Oh）。在「约束条件」中关闭「精确对称」即可搜索。`,
+              `No position has symmetry exactly ${info.name}: any state with these ${info.order} elements has all 48 (Oh). Turn off "Exactly this symmetry" under Constraints to search.`,
             )}
           </p>
         )}
@@ -417,109 +427,120 @@ function SearchView({ t, typeIdx, setTypeIdx }: {
             aria-label={t('反对称', 'Antisym') + ' / ' + t('对称', 'Symmetry')}
             className="native-select"
           >
-            <option value="true">{t('反对称', 'Antisym')}</option>
             <option value="false">{t('对称', 'Symmetry')}</option>
+            <option value="true">{t('反对称', 'Antisym')}</option>
           </select>
           <BoolToggle
             value={selfInverse}
             onChange={setSelfInverse}
             disabled={running}
-            label={t('自逆', 'Selfinverse')}
+            label={t('自逆', 'Self-inverse')}
           />
           <button type="button" className="sym-btn" onClick={clearAll} disabled={running}>
             <Eraser size={14} />
             {t('清空', 'Clear')}
           </button>
         </div>
-        <p className="sym-hint">
-          {t(
-            '点一个元素就把它加进生成集,群自动闭合;再点一次取消。反对称元素 S 的含义是 S·p·S⁻¹ = p⁻¹。',
-            'Clicking an element adds it to the generating set (the group closes automatically); click again to remove it. An antisymmetry element S means S·p·S⁻¹ = p⁻¹.',
-          )}
-        </p>
         <ElementGrid sym={sym} asym={asym} disabled={running} onToggle={toggleElement} t={t} />
         {asym !== 0n && asymType >= 0 && (
           <p className="sym-hint">
-            {t('对称加上反对称陪集,合起来是 ', 'Symmetry plus the antisymmetry coset together form ')}
+            {t('对称与反对称陪集合并为 ', 'Symmetry plus antisymmetry coset form ')}
             <strong>{SYM_TYPES[asymType].name}</strong>
-            {t(':一半是对称,一半是反对称。', ': half symmetry, half antisymmetry.')}
+            {t('。', '.')}
           </p>
         )}
       </section>
 
-      <section className="sym-block">
-        <span className="sym-label">{t('约束', 'Constraints')}</span>
-        <div className="sym-opts">
-          <BoolToggle value={exactSym} onChange={setExactSym} disabled={running}
-            label={t('精确对称(不允许更高对称)', 'Exactly this symmetry')} />
-          <BoolToggle value={exactAsym} onChange={setExactAsym} disabled={running}
-            label={t('精确反对称', 'Exactly this antisymmetry')} />
-          <BoolToggle value={noSelfInverse} onChange={setNoSelfInverse} disabled={running}
-            label={t('排除自逆状态', 'No selfinverse')} />
-          <BoolToggle value={continuous} onChange={setContinuous} disabled={running || permMode !== 'all'}
-            label={t('图案跨棱连续', 'Continuous pattern')} />
-          <BoolToggle value={allowIso} onChange={setAllowIso} disabled={running}
-            label={t('允许同构(不去重)', 'Allow isomorphics')} />
-          <BoolToggle value={isoInv} onChange={setIsoInv} disabled={running || allowIso}
-            label={t('去重时把逆视作同一个', 'Treat inverse as isomorphic')} />
-          <BoolToggle value={findGenerators} onChange={setFindGenerators} disabled={running}
-            label={t('求生成公式', 'Find generators')} />
-        </div>
-        <div className="sym-row">
-          <span className="sym-label">{t('每面颜色数', 'Colors per face')}</span>
-          <div className="sym-chips">
-            {[1, 2, 3, 4, 5, 6].map((n) => (
-              <button
-                key={n}
-                type="button"
-                className={`sym-chip${colorCounts[n - 1] ? ' is-on' : ''}`}
-                disabled={running}
-                aria-pressed={colorCounts[n - 1]}
-                onClick={() => setColorCounts((prev) => prev.map((v, i) => (i === n - 1 ? !v : v)))}
-              >
-                {n}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="sym-row">
-          <span className="sym-label">{t('置换范围', 'Permutation')}</span>
-          <select
-            className="sym-select"
-            value={permMode}
-            onChange={(e) => setPermMode(e.target.value as PermMode)}
-            disabled={running}
-            aria-label={t('置换范围', 'Permutation')}
-          >
-            {PERM_MODES.map((m) => (
-              <option key={m.v} value={m.v}>{t(m.zh, m.en)}</option>
-            ))}
-          </select>
-        </div>
-        {(permMode === 'edgesOdd' || permMode === 'cornersOdd') && (
-          <p className="sym-hint">
-            {t(
-              '奇置换本身不可解;图上已按 Cube Explorer 的做法交换两块贴纸,把它画成合法状态。',
-              'An odd permutation is unsolvable on its own; two stickers are swapped in the picture (as Cube Explorer does) to make it a legal state.',
+      <div className="sym-disclosures">
+        <div className="sym-disclosure">
+          <div className="sym-disclosure-bar">
+            <MoreToggle
+              className="sym-section-toggle"
+              onClick={() => setShowConstraints((v) => !v)}
+              expanded={showConstraints}
+            >
+              {t('约束条件', 'Constraints')}
+            </MoreToggle>
+            {!showConstraints && (
+              <span className="sym-section-summary">
+                {constraintSummary.map((item) => <span key={item}>{item}</span>)}
+              </span>
             )}
-          </p>
-        )}
-      </section>
+          </div>
+          <MoreTogglePanel expanded={showConstraints} contentClassName="sym-section-body">
+            <div className="sym-opts">
+              <BoolToggle value={exactSym} onChange={setExactSym} disabled={running}
+                label={t('精确对称（不允许更高对称）', 'Exactly this symmetry')} />
+              <BoolToggle value={exactAsym} onChange={setExactAsym} disabled={running}
+                label={t('精确反对称', 'Exactly this antisymmetry')} />
+              <BoolToggle value={noSelfInverse} onChange={setNoSelfInverse} disabled={running}
+                label={t('排除自逆状态', 'No self-inverse')} />
+              <BoolToggle value={continuous} onChange={setContinuous} disabled={running || permMode !== 'all'}
+                label={t('图案跨棱连续', 'Continuous pattern')} />
+              <BoolToggle value={allowIso} onChange={setAllowIso} disabled={running}
+                label={t('允许同构（不去重）', 'Allow isomorphics')} />
+              <BoolToggle value={isoInv} onChange={setIsoInv} disabled={running || allowIso}
+                label={t('去重时把逆视作同一个', 'Treat inverse as isomorphic')} />
+              <BoolToggle value={findGenerators} onChange={setFindGenerators} disabled={running}
+                label={t('求生成公式', 'Find generators')} />
+            </div>
+            <div className="sym-row">
+              <span className="sym-label">{t('每面颜色数', 'Colors per face')}</span>
+              <div className="sym-chips">
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    className={`sym-chip${colorCounts[n - 1] ? ' is-on' : ''}`}
+                    disabled={running}
+                    aria-pressed={colorCounts[n - 1]}
+                    onClick={() => setColorCounts((prev) => prev.map((v, i) => (i === n - 1 ? !v : v)))}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="sym-row">
+              <span className="sym-label">{t('置换范围', 'Permutation')}</span>
+              <select
+                className="sym-select"
+                value={permMode}
+                onChange={(e) => setPermMode(e.target.value as PermMode)}
+                disabled={running}
+                aria-label={t('置换范围', 'Permutation')}
+              >
+                {PERM_MODES.map((m) => (
+                  <option key={m.v} value={m.v}>{t(m.zh, m.en)}</option>
+                ))}
+              </select>
+            </div>
+            {(permMode === 'edgesOdd' || permMode === 'cornersOdd') && (
+              <p className="sym-hint">
+                {t(
+                  '奇置换本身不可解；图示按 Cube Explorer 的做法交换两块贴纸使其可展示。',
+                  'An odd permutation is unsolvable on its own; two stickers are swapped in the preview as Cube Explorer does.',
+                )}
+              </p>
+            )}
+          </MoreTogglePanel>
+        </div>
+      </div>
 
       <section className="sym-actions">
         {running ? (
-          <button type="button" className="sym-btn sym-btn-primary" onClick={stop}>
+          <button type="button" className="sym-stop-btn" onClick={stop}>
             <StopIcon size={15} />
-            {t('停止', 'Stop')}
+            {t('停止搜索', 'Stop search')}
           </button>
         ) : (
-          <button type="button" className="sym-btn sym-btn-primary" onClick={start} disabled={noColor}>
+          <button type="button" className="btn-primary sym-run-btn" onClick={start} disabled={noColor}>
             <Search size={15} />
             {t('开始搜索', 'Start search')}
           </button>
         )}
         {noColor && (
-          <span className="sym-hint">{t('至少勾选一个「每面颜色数」', 'Pick at least one “colors per face”')}</span>
+          <span className="sym-hint">{t('请至少勾选一个「每面颜色数」', 'Pick at least one "colors per face"')}</span>
         )}
       </section>
 
@@ -664,16 +685,10 @@ function AnalyzeView({ t }: { t: (zh: string, en: string) => string }) {
           onCompositionEnd={(e) => { composing.current = false; setText(e.currentTarget.value); }}
           onChange={(e) => setText(e.target.value)}
           placeholder={t(
-            '每行一个:打乱公式(U R F D L B,也支持宽层 Rw/r、中层 M E S、整体旋转 x y z),或 54 位 URFDLB 状态串',
-            'One per line: a scramble (U R F D L B; wide Rw/r, slices M E S and rotations x y z are fine too) or a 54-character URFDLB state string',
+            '每行一条：打乱公式（支持宽层、中层、整体旋转）或 54 位 URFDLB 状态串',
+            'One per line: a scramble (wide, slice & rotation moves supported) or 54-char URFDLB state',
           )}
         />
-        <p className="sym-hint">
-          {t(
-            '整体旋转按标准约定处理:结果是把魔方转回标准朝向后的状态。对称型本身不受朝向影响。',
-            'Rotations follow the usual convention: the result is the position after turning the cube back to standard orientation. The symmetry type itself does not depend on orientation.',
-          )}
-        </p>
       </section>
 
       {tally.length > 1 && (
@@ -737,7 +752,9 @@ function AnalyzeView({ t }: { t: (zh: string, en: string) => string }) {
                       <span>{t('求解', 'Solve')}</span>
                     </Link>
                   </div>
-                  {expanded === i && <ElementGrid sym={r.sym!} asym={r.asym!} readOnly t={t} />}
+                  <MoreTogglePanel expanded={expanded === i} className="sym-analyzed-elements">
+                    <ElementGrid sym={r.sym!} asym={r.asym!} readOnly t={t} />
+                  </MoreTogglePanel>
                 </div>
               </>
             )}
@@ -843,19 +860,25 @@ export default function SymmetryPage() {
         <PageHeading backHref="/scramble">{t('对称型', 'Symmetry')}</PageHeading>
         <p className="sym-lead">
           {t(
-            '把整个立方体旋转或镜射之后,一个魔方状态如果还长得一模一样,就说它具有那个对称。这些对称合起来构成 O_h 的一个子群,一共只有 33 种可能。这里既能按对称型反向搜索状态,也能算出任意状态的对称型。移植自 Herbert Kociemba 的 Cube Explorer。',
-            'A cube position has a symmetry when rotating or reflecting the whole cube leaves it looking exactly the same. Those symmetries form a subgroup of O_h, and there are only 33 possibilities. Search positions by symmetry type, or go the other way and classify any position. Ported from Herbert Kociemba\'s Cube Explorer.',
+            '按 33 种立方体对称型反向搜索三阶状态，或分析任意打乱的对称群。',
+            'Search 3x3 positions across all 33 cube symmetry types, or classify any scramble.',
           )}
         </p>
       </header>
 
-      <LiquidGlassChips ariaLabel={t('视图', 'View')} items={VIEWS}
-        value={view} onChange={setView}
-        getLabel={v => v === 'search' ? t('搜索', 'Search') : v === 'analyze' ? t('分析', 'Analyze') : t('图鉴', 'Catalog')} />
+      <div className="sym-tabs-wrap">
+        <LiquidGlassChips ariaLabel={t('视图', 'View')} items={VIEWS}
+          value={view} onChange={setView}
+          getLabel={v => v === 'search' ? t('搜索', 'Search') : v === 'analyze' ? t('分析', 'Analyze') : t('图鉴', 'Catalog')} />
+      </div>
 
       {view === 'search' && <SearchView t={t} typeIdx={safeIdx} setTypeIdx={pick} />}
       {view === 'analyze' && <AnalyzeView t={t} />}
       {view === 'catalog' && <CatalogView t={t} onPick={(i) => { pick(i); setView('search'); }} />}
+
+      <p className="sym-credit">
+        {t('移植自 Herbert Kociemba 的 Cube Explorer', "Ported from Herbert Kociemba's Cube Explorer")}
+      </p>
     </div>
   );
 }

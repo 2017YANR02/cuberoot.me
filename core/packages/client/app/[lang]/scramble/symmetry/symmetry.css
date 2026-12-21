@@ -17,11 +17,15 @@
 }
 
 .sym-lead {
-  margin: 0;
-  max-width: 68ch;
+  margin: 0.4rem 0 0;
+  max-width: 58ch;
   color: var(--muted-foreground);
-  line-height: 1.7;
-  font-size: 0.9rem;
+  line-height: 1.6;
+  font-size: 0.92rem;
+}
+
+.sym-tabs-wrap {
+  margin-top: 1.15rem;
 }
 
 .sym-tabs {
@@ -194,12 +198,103 @@
   gap: 0.5rem 1.4rem;
 }
 
+.sym-brief {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.9rem;
+  font-size: 0.86rem;
+}
+.sym-brief-stat {
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+.sym-brief-desc {
+  color: var(--muted-foreground);
+}
+
+.sym-disclosures {
+  margin-top: 1.15rem;
+  max-width: 52rem;
+  border-top: 1px solid var(--border-default);
+}
+.sym-disclosure {
+  border-bottom: 1px solid var(--border-default);
+}
+.sym-disclosure-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  padding: 0.7rem 0;
+}
+.sym-section-toggle {
+  padding-left: 0;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--foreground);
+}
+.sym-section-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  font-size: 0.82rem;
+  color: var(--faint-foreground);
+}
+.sym-section-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.85rem;
+  padding: 0.15rem 0 1rem;
+}
+
+.sym-run-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.95rem;
+  padding: 0.5rem 1.45rem;
+}
+.sym-run-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.sym-stop-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+  color: var(--destructive);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 0.5rem 1.4rem;
+  cursor: pointer;
+}
+.sym-stop-btn:hover {
+  background: color-mix(in srgb, var(--destructive) 18%, transparent);
+}
+
+.sym-analyzed-elements {
+  width: 100%;
+  margin-top: 0.35rem;
+}
+
+.sym-credit {
+  margin: 2.2rem 0 0;
+  font-size: 0.8rem;
+  color: var(--faint-foreground);
+}
+
 .sym-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.7rem;
-  margin-top: 1.5rem;
+  margin-top: 1.25rem;
 }
 
 .sym-status {
