@@ -18,6 +18,19 @@ describe('abort helpers before hydration', () => {
     vi.resetModules();
   });
 
+  it('provides findLast when an embedded browser lacks it', async () => {
+    const native = Object.getOwnPropertyDescriptor(Array.prototype, 'findLast')!;
+    try {
+      Reflect.deleteProperty(Array.prototype, 'findLast');
+      await import('../instrumentation-client');
+      expect([1, 2, 3].findLast(value => value < 3)).toBe(2);
+      expect([1].findLast(value => value > 4)).toBeUndefined();
+      expect(Object.keys([])).not.toContain('findLast');
+    } finally {
+      Object.defineProperty(Array.prototype, 'findLast', native);
+    }
+  });
+
   it('preserves native implementations', async () => {
     const native = { any: vi.fn(), timeout: vi.fn() };
     vi.stubGlobal('AbortSignal', Object.freeze(native));

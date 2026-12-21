@@ -1,3 +1,18 @@
+// A dependency uses findLast even on older embedded engines.
+if (typeof Array.prototype.findLast !== 'function') {
+  Object.defineProperty(Array.prototype, 'findLast', {
+    configurable: true, writable: true,
+    value<T>(this: T[], predicate: (value: T, index: number, array: T[]) => unknown, thisArg?: unknown) {
+      if (this == null || typeof predicate !== 'function') throw new TypeError('Invalid findLast call');
+      for (let index = this.length - 1; index >= 0; index--) {
+        const value = this[index]!;
+        if (predicate.call(thisArg, value, index, this)) return value;
+      }
+      return undefined;
+    },
+  });
+}
+
 // Next runs this before hydration. Some supported browser engines have
 // AbortController but lack the static helpers used by client requests.
 if (typeof AbortSignal !== 'undefined' && typeof AbortController !== 'undefined') {
