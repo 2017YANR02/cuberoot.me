@@ -10,7 +10,7 @@ import { THEME_BOOTSTRAP, LANG_BOOTSTRAP } from "@/lib/theme-bootstrap";
 import DeskPet from "@/components/DeskPet";
 import AuthRouteBridge from "@/components/AuthRouteBridge";
 import SiteBackground from '@/components/SiteBackground';
-import SiteChrome from '@/components/SiteChrome';
+import SiteChrome, { InstalledFrameBridge } from '@/components/SiteChrome';
 import '@/components/glass-material.css';
 import '@/components/site-surfaces.css';
 import AccountSiteSettingsSync from "@/components/AccountSiteSettingsSync";
@@ -19,7 +19,6 @@ import AuthTokenRefresher from "@/components/AuthTokenRefresher";
 import StickyScrollGuard from "@/components/StickyScrollGuard";
 import SiteScrollbars from "@/components/SiteScrollbars";
 import ScreenWakeLock from "@/components/ScreenWakeLock";
-import MobileEmbedBridge from "@/components/MobileEmbedBridge";
 import AppNuqsAdapter from "@/components/AppNuqsAdapter";
 import { BROWSER_API_ORIGIN } from "@/lib/api-base";
 import { BROWSER_STATIC_ORIGIN } from "@/lib/stats-base";
@@ -135,7 +134,7 @@ export default function RootLayout({
           <StickyScrollGuard />
           <SiteScrollbars />
           <ScreenWakeLock />
-          <MobileEmbedBridge />
+          <InstalledFrameBridge />
         </AppNuqsAdapter>
       </body>
     </html>

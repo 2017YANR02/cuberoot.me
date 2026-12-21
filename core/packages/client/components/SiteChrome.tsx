@@ -6,6 +6,7 @@ import { isConfirmedMiniProgramWebView, miniProgramTab } from '@/lib/miniprogram
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { useDevDashboardFrame, useEmployeeWorkspaceDesktop } from '@/lib/dev-dashboard-frame';
+import { isInstalledWebsiteSurface } from '@/lib/installed-content';
 import { isContractReaderPath } from '@/lib/contract-reader-route';
 
 const subscribe = () => () => {};
@@ -20,6 +21,15 @@ export default function SiteChrome({ children }: { children: ReactNode }) {
   const devWindow = useSyncExternalStore(subscribe, () => window.name === 'cuberoot-dev-window', () => false);
   const staffPage = /^\/(?:en\/|zh\/)?admin\/(?:team|team-room|share-pages)(?:\/|$)/.test(pathname ?? '');
   return staffPage || employeeDesktop || devDashboard || devWindow || videoFrame || isContractReaderPath(pathname) || /^\/(?:en\/|zh\/)?sim\/embed\/?$/.test(pathname ?? '') ? null : children;
+}
+
+const MobileEmbedBridge = dynamic(() => import('./MobileEmbedBridge'));
+
+// Only installed Tools and Account frames need native messaging and BLE.
+// The bridge requests host initialization after registering its listeners.
+export function InstalledFrameBridge() {
+  const installed = useSyncExternalStore(subscribe, isInstalledWebsiteSurface, () => false);
+  return installed ? <MobileEmbedBridge /> : null;
 }
 
 const MiniProgramSearch = dynamic(() => import('./MiniProgramSearch'));

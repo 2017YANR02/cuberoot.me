@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
-const source = readFileSync('components/AuthTokenRefresher.tsx', 'utf8');
+const source = readFileSync('components/AdminTools.tsx', 'utf8');
 
 it('keeps the environment anchor fixed and animates only a separate surface', () => {
   const anchor = source.slice(source.indexOf('return <aside'), source.indexOf('<style>'));

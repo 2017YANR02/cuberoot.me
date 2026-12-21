@@ -3344,7 +3344,7 @@ export const CATALOG: ComponentEntry[] = [
   },
   {
     name: 'AdminTools',
-    import: "import { AdminTools } from '@/components/AuthTokenRefresher';",
+    import: "import { AdminTools } from '@/components/AdminTools';",
     category: 'more',
     zh: `桌宠内的管理工具，含通知、首页焦点与角色测试，拖动时整组移动。`,
     en: `Admin controls inside the desk pet for notices, homepage features and role testing; the whole group moves together.`,
