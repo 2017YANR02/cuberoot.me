@@ -393,7 +393,7 @@ export default function MemoRecallPage(): JSX.Element {
                 }
               >
                 {i < stepIndex && <Check size={13} />}
-                {tr(s)}
+                <span>{tr(s)}</span>
               </span>
               {i < stepOrder.length - 1 && <span className="bld-memo-step-sep">›</span>}
             </span>
