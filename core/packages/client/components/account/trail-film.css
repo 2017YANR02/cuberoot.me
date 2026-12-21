@@ -53,7 +53,47 @@
   font-size: .8rem;
   font-variant-numeric: tabular-nums;
 }
-.trail-film-panel video { display: block; width: 100%; aspect-ratio: 16/9; border-radius: 10px; }
+.trail-film-panel .lesson-video-player:not(:is(:fullscreen, :-webkit-full-screen)) {
+  border-radius: 10px;
+  overflow: hidden;
+}
+.trail-film-panel .lesson-video-start {
+  position: absolute;
+  /* Keep the whole button above the seek track in short, narrow players. */
+  top: min(50%, 100% - 100px);
+  left: 50%;
+  translate: -50% -50%;
+  box-sizing: border-box;
+  width: clamp(44px, 10vw, 64px);
+  height: auto;
+  aspect-ratio: 1;
+  padding: clamp(10px, 2.4vw, 16px);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--player-base) 62%, transparent);
+  pointer-events: none;
+}
+/* The space above the progress bar is a gradient, not a playback control. */
+.trail-film-panel .lesson-video-controls[data-visible=true] { pointer-events: none; }
+.trail-film-panel .lesson-video-controls[data-visible=true] > * { pointer-events: auto; }
+.trail-film-panel .lesson-video-player .lesson-video-toolbar .lesson-video-time {
+  position: static;
+  background: none;
+  padding: 0;
+}
+@container (max-width: 680px) {
+  .trail-film-panel .lesson-video-player .lesson-video-volume .lesson-video-range[type=range] {
+    position: static;
+  }
+  .trail-film-panel .lesson-video-player .lesson-video-volume:is(:hover, :focus-within) .lesson-video-range[type=range] {
+    width: 60px;
+    margin-inline-end: 8px;
+  }
+}
+@container (max-width: 340px) {
+  .trail-film-panel .lesson-video-player .lesson-video-toolbar:has(.lesson-video-volume:is(:hover, :focus-within)) .lesson-video-time {
+    display: none;
+  }
+}
 .trail-film-status { margin-top: 18px; display: grid; gap: 14px; justify-items: start; font-size: .93rem; }
 .trail-film-status p { margin: 0; color: var(--muted-foreground); line-height: 1.55; }
 .trail-film-status strong { font-weight: 600; font-variant-numeric: tabular-nums; }

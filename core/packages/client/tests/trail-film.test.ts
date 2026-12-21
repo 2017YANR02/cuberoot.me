@@ -53,6 +53,26 @@ it.each([true, false])('honors commerce restrictions (%s) while showing a sample
   expect(host.textContent?.includes('订阅 Pro')).toBe(!restricted);
   expect(host.textContent).not.toContain('生成我的影片');
 });
+it('keeps sample playback interactive while queued and independent of lesson preferences', async () => {
+  const preferences = JSON.stringify({ rate: 2, muted: true });
+  localStorage.setItem('platform.lesson.playback', preferences);
+  try {
+    reply({ state: 'queued', ahead: 0 });
+    await mount();
+    const video = host.querySelector('video')!;
+    const play = vi.spyOn(video, 'play').mockImplementation(async () => { video.dispatchEvent(new Event('play')); });
+    expect(video.playbackRate).toBe(1);
+    expect(video.muted).toBe(false);
+    await click('button[aria-label="播放视频"]');
+    expect(play).toHaveBeenCalledOnce();
+    expect(host.querySelector('button[aria-label="暂停"]')).not.toBeNull();
+    await click('button[aria-label="静音"]');
+    expect(video.muted).toBe(true);
+    expect(localStorage.getItem('platform.lesson.playback')).toBe(preferences);
+  } finally {
+    localStorage.removeItem('platform.lesson.playback');
+  }
+});
 it('submits no subject, follows queue progress, and stops polling when dismissed', async () => {
   vi.useFakeTimers();
   reply({ state: 'idle' });
@@ -60,7 +80,9 @@ it('submits no subject, follows queue progress, and stops polling when dismissed
   reply({ state: 'rendering', progress: 37 });
   reply({ state: 'ready', playback: '/v1/trail-films/1/video?proof=test', expires: Date.now() + 300_000 });
   await mount();
-  expect(host.querySelector('input')).toBeNull();
+  const sample = host.querySelector('video');
+  expect(sample?.getAttribute('aria-label')).toBe('样片');
+  expect(host.querySelector('.trail-film-status :is(input, select, textarea)')).toBeNull();
   await click('.trail-film-action');
   expect(request.mock.calls[1][0]).toBe('/v1/trail-films');
   expect(request.mock.calls[1][1].method).toBe('POST');
@@ -68,7 +90,10 @@ it('submits no subject, follows queue progress, and stops polling when dismissed
   expect(host.textContent).toContain('前方还有 3 人');
   await act(async () => vi.advanceTimersByTimeAsync(5100));
   expect(host.querySelector('progress')?.value).toBe(37);
+  expect(host.querySelector('video')).toBe(sample);
   await act(async () => vi.advanceTimersByTimeAsync(5100));
+  expect(host.querySelector('video')).not.toBe(sample);
+  expect(host.querySelector('video')?.getAttribute('aria-label')).toBe('我的影片');
   expect(host.querySelector('video')?.getAttribute('src')).toContain('?proof=test');
   expect(host.querySelector('a[download]')?.getAttribute('href')).toContain('&download=1');
   await click('dialog header button');

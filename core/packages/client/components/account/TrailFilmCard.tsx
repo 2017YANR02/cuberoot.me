@@ -6,6 +6,7 @@ import { ChevronRight, Download, Film } from '@app-foundation/icons/lucide';
 import type { TrailFilmView } from '@cuberoot/shared/trail-film';
 import AppLink from '@/components/AppLink';
 import { ClearButton } from '@/components/ClearButton';
+import { LessonVideoPlayer } from '@/components/video/LessonVideoPlayer';
 import { useModalDismiss } from '@/hooks/useModalDismiss';
 import { useT } from '@/hooks/useT';
 import { useRequireMembership } from '@/hooks/useRequireMembership';
@@ -154,8 +155,8 @@ function TrailFilmDialog({ wcaId, linkHref, commerceRestricted, close }: Props &
         <span>{ready ? wcaId : t('样片', 'Sample film')}</span>
         <span>{ready ? '1080p 60 fps' : '2004GALL01'}</span>
       </div>
-      <video key={ready ? 'personal' : 'sample'} controls playsInline preload="metadata"
-        aria-label={ready ? t('我的影片', 'My film') : t('样片', 'Sample film')}
+      <LessonVideoPlayer key={ready ? 'personal' : 'sample'} variant="film"
+        ariaLabel={ready ? t('我的影片', 'My film') : t('样片', 'Sample film')}
         src={ready ? apiUrl(ready.playback) : '/videos/trail/sample-v1.mp4'}
         poster={ready ? undefined : '/videos/trail/sample-v1.jpg'}
         onError={ready ? () => setError(true) : undefined} />

@@ -1,6 +1,7 @@
 'use client';
 
 import { inlineReviewVideoProps } from '@cuberoot/timer-ui/video/movie-player';
+import { PlaybackSpeedSelect } from '@cuberoot/timer-ui/PlaybackBar';
 import { Tooltip } from '@/components/Tooltip';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type SyntheticEvent } from 'react';
 import { Bug, Camera, Captions, Check, ChevronLeft, ChevronRight, CircleHelp, FlipHorizontal2, Gauge, Info, Keyboard, Link, Maximize, Minimize, Moon, Pause, PictureInPicture2, Play, RectangleHorizontal, Repeat2, SkipBack, SkipForward, SlidersHorizontal, Volume1, Volume2, VolumeX } from '@app-foundation/icons/lucide';
@@ -18,6 +19,8 @@ import { VideoPlaybackControls, VideoSettingsButton, useVideoControlsVisibility 
 
 interface Props {
   src: string;
+  variant?: 'lesson' | 'film';
+  ariaLabel?: string;
   poster?: string;
   onError?: (event: SyntheticEvent<HTMLVideoElement>) => void;
   onLoadedMetadata?: (event: SyntheticEvent<HTMLVideoElement>) => void;
@@ -49,8 +52,9 @@ function captionTracks(tracks: TextTrackList) {
   return Array.from(tracks).filter(track => track.kind === 'captions' || track.kind === 'subtitles');
 }
 
-export function LessonVideoPlayer({ src, poster, onError, onLoadedMetadata, autoContinue = false, onAutoContinueChange, onNext, onPrevious, autoPlay = false, lessonId, lessonTitle, mediaId, mimeType, startTime = 0, onVideoElement, transitionFrame, onFrameReady }: Props) {
+export function LessonVideoPlayer({ src, variant = 'lesson', ariaLabel, poster, onError, onLoadedMetadata, autoContinue = false, onAutoContinueChange, onNext, onPrevious, autoPlay = false, lessonId, lessonTitle, mediaId, mimeType, startTime = 0, onVideoElement, transitionFrame, onFrameReady }: Props) {
   const t = useT();
+  const film = variant === 'film';
   const root = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -87,7 +91,7 @@ export function LessonVideoPlayer({ src, poster, onError, onLoadedMetadata, auto
   const cancelLongPress = () => { if (longPress.current) clearTimeout(longPress.current); };
   const setVideoRef = useCallback((element: HTMLVideoElement | null) => {
     video.current = element;
-    if (element) {
+    if (element && !film) {
       try {
         const saved = JSON.parse(localStorage.getItem(PLAYBACK_PREFERENCES) ?? '{}');
         if (PLAYBACK_RATES.includes(saved.rate)) element.defaultPlaybackRate = element.playbackRate = saved.rate;
@@ -96,7 +100,11 @@ export function LessonVideoPlayer({ src, poster, onError, onLoadedMetadata, auto
       } catch { /* Playback works with browser defaults when storage is unavailable. */ }
     }
     onVideoElement?.(element);
-  }, [onVideoElement]);
+  }, [film, onVideoElement]);
+  const savePreferences = (player: HTMLVideoElement) => {
+    if (film) return;
+    persistItem(PLAYBACK_PREFERENCES, JSON.stringify({ rate: player.defaultPlaybackRate, volume: player.volume, muted: player.muted }));
+  };
   useEffect(() => cancelLongPress, []);
   useEffect(() => {
     const tracks = video.current?.textTracks;
@@ -285,23 +293,25 @@ export function LessonVideoPlayer({ src, poster, onError, onLoadedMetadata, auto
       if (target && target !== document.body && target !== document.documentElement && !root.current?.contains(target) && !root.current?.closest('.platform-classroom, .platform-learning-classroom')?.contains(target)) return;
       if (document.querySelector('.lesson-video-player') !== root.current && !root.current?.contains(target)) return;
       const key = event.key.toLowerCase();
-      if (key === '?' && !event.ctrlKey) {
+      if (!film && key === '?' && !event.ctrlKey) {
         event.preventDefault(); if (!event.repeat) openShortcuts(); return;
       }
       if (event.key === 'Escape') {
         if (shortcuts) { event.preventDefault(); setShortcuts(false); }
         else if (details) { event.preventDefault(); setDetails(null); root.current?.focus(); }
+        else if (film && fullscreenElement() === root.current) { event.preventDefault(); void toggleFullscreen(); }
         else if (!menu && !contextMenu && document.pictureInPictureElement === element) { event.preventDefault(); void togglePip(); }
         return;
       }
-      if (shortcuts || menu || contextMenu || target?.closest('[role="dialog"], dialog')) return;
+      const dialog = target?.closest('[role="dialog"], dialog');
+      if (shortcuts || menu || contextMenu || (dialog && (!film || dialog !== root.current?.closest('dialog')))) return;
       if (event.ctrlKey) return;
       if (target?.closest('input[type="range"]') && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
       let action: (() => void) | undefined;
       let repeatable = false;
       if (event.shiftKey) {
-        if (key === 'p') action = () => onPrevious ? onPrevious() : setNotice(t('已是第一课', 'This is the first lesson'));
-        else if (key === 'n') action = () => onNext ? onNext() : setNotice(t('已是最后一课', 'This is the last lesson'));
+        if (!film && key === 'p') action = () => onPrevious ? onPrevious() : setNotice(t('已是第一课', 'This is the first lesson'));
+        else if (!film && key === 'n') action = () => onNext ? onNext() : setNotice(t('已是最后一课', 'This is the last lesson'));
         else if (['<', '>', ',', '.'].includes(key)) {
           repeatable = true;
           action = () => {
@@ -320,7 +330,7 @@ export function LessonVideoPlayer({ src, poster, onError, onLoadedMetadata, auto
         action = () => { if (element.paused) seek(element.currentTime + (key === ',' ? -1 : 1) * frameDuration.current); };
       } else if (key === 'm') action = toggleMute;
       else if (key === 'f') action = () => { void toggleFullscreen(); };
-      else if (key === 't') action = () => setTheater(value => !value);
+      else if (!film && key === 't') action = () => setTheater(value => !value);
       else if (key === 'i') action = () => { void togglePip(); };
       else if (key === 'arrowup' || key === 'arrowdown') {
         repeatable = true;
@@ -378,18 +388,18 @@ export function LessonVideoPlayer({ src, poster, onError, onLoadedMetadata, auto
       if (suppressTap.current) { suppressTap.current = false; event.preventDefault(); event.stopPropagation(); }
     }}
     onContextMenu={event => {
-      if ((event.target as HTMLElement).closest('.lesson-video-details, dialog')) return;
+      if (film || (event.target as HTMLElement).closest('.lesson-video-details, dialog')) return;
       event.preventDefault();
       const bounds = event.currentTarget.getBoundingClientRect();
       setMenu(null);
       setContextMenu({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
     }}
     onKeyDown={event => {
-      if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      if (!film && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
         event.preventDefault(); setMenu(null); setContextMenu({ x: 16, y: 16 }); return;
       }
     }}>
-    <video ref={setVideoRef} {...(mirrored && inlineReviewVideoProps)} style={mirrored ? { transform: 'scaleX(-1)' } : undefined} src={src} poster={poster} playsInline preload="metadata" autoPlay={autoPlay} loop={loop} onError={onError ?? (() => setNotice(t('视频加载失败。', 'Could not load the video.')))}
+    <video ref={setVideoRef} aria-label={ariaLabel} {...(mirrored && inlineReviewVideoProps)} style={mirrored ? { transform: 'scaleX(-1)' } : undefined} src={src} poster={poster} playsInline preload="metadata" autoPlay={autoPlay} loop={loop} onError={onError ?? (() => setNotice(t('视频加载失败。', 'Could not load the video.')))}
       onLoadedMetadata={event => {
         const element = event.currentTarget;
         setDuration(Number.isFinite(element.duration) ? element.duration : 0);
@@ -403,8 +413,8 @@ export function LessonVideoPlayer({ src, poster, onError, onLoadedMetadata, auto
       onDurationChange={event => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
       onTimeUpdate={event => setCurrent(event.currentTarget.currentTime)}
       onProgress={event => { const element = event.currentTarget; if (element.buffered.length) setBuffered(element.buffered.end(element.buffered.length - 1)); }}
-      onVolumeChange={event => { const player = event.currentTarget; setVolume(player.volume); setMuted(player.muted); persistItem(PLAYBACK_PREFERENCES, JSON.stringify({ rate: player.defaultPlaybackRate, volume: player.volume, muted: player.muted })); }}
-      onRateChange={event => { const player = event.currentTarget; setRate(player.playbackRate); if (player.defaultPlaybackRate !== player.playbackRate) player.defaultPlaybackRate = player.playbackRate; persistItem(PLAYBACK_PREFERENCES, JSON.stringify({ rate: player.playbackRate, volume: player.volume, muted: player.muted })); }}
+      onVolumeChange={event => { const player = event.currentTarget; setVolume(player.volume); setMuted(player.muted); savePreferences(player); }}
+      onRateChange={event => { const player = event.currentTarget; setRate(player.playbackRate); if (player.defaultPlaybackRate !== player.playbackRate) player.defaultPlaybackRate = player.playbackRate; savePreferences(player); }}
       onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
       onEnded={() => { setPlaying(false); if (!loop && autoContinue && sleepMinutes === 0) onNext?.(); }} />
     {transitionFrame && <img aria-hidden="true" alt="" src={transitionFrame} style={{
@@ -415,7 +425,7 @@ export function LessonVideoPlayer({ src, poster, onError, onLoadedMetadata, auto
       tabIndex={-1}
       onPointerDown={event => {
         suppressTap.current = false;
-        if (event.pointerType !== 'touch') return;
+        if (film || event.pointerType !== 'touch') return;
         cancelLongPress();
         touchStart.current = { x: event.clientX, y: event.clientY };
         const bounds = root.current!.getBoundingClientRect();
@@ -424,18 +434,22 @@ export function LessonVideoPlayer({ src, poster, onError, onLoadedMetadata, auto
       }}
       onPointerMove={event => { if (Math.hypot(event.clientX - touchStart.current.x, event.clientY - touchStart.current.y) > 10) cancelLongPress(); }}
       onPointerUp={cancelLongPress} onPointerCancel={cancelLongPress} onPointerLeave={cancelLongPress}
-      onClick={() => void togglePlay()} onDoubleClick={() => void toggleFullscreen()} />
+      onClick={() => void togglePlay()} onDoubleClick={() => void toggleFullscreen()}>
+      {film && !playing && !current && <Play className="lesson-video-start" aria-hidden fill="currentColor" />}
+    </button>
     {notice && <div className="lesson-video-notice" role="status">{notice}</div>}
-    <VideoPlaybackControls key={src} filmstrip={<VideoSourceFilmstrip source={src} />} playing={playing} visibility={visibility} keepVisible={!!menu || !!contextMenu}
+    <VideoPlaybackControls key={src} filmstrip={!film && <VideoSourceFilmstrip source={src} />} playing={playing} visibility={visibility} keepVisible={(film && !playing) || !!menu || !!contextMenu}
       position={current} total={duration} buffered={buffered} step={0.1} currentTime={timeLabel(current)} durationTime={timeLabel(duration)}
       onSeek={seek} onPlay={() => void togglePlay()}
       afterPlay={<>
-        <Tooltip content={t('上一个视频 (Shift + P)', 'Previous video (Shift + P)')}>{(tip) => <button {...tip}
-          type="button" className="lesson-video-button lesson-video-icon" aria-label={t('上一个视频', 'Previous video')}
-          aria-keyshortcuts="Shift+P" onClick={onPrevious} disabled={!onPrevious}><SkipBack aria-hidden /></button>}</Tooltip>
-        <Tooltip content={t('下一个视频 (Shift + N)', 'Next video (Shift + N)')}>{(tip) => <button {...tip}
-          type="button" className="lesson-video-button lesson-video-icon" aria-label={t('下一个视频', 'Next video')}
-          aria-keyshortcuts="Shift+N" onClick={onNext} disabled={!onNext}><SkipForward aria-hidden /></button>}</Tooltip>
+        {!film && <>
+          <Tooltip content={t('上一个视频 (Shift + P)', 'Previous video (Shift + P)')}>{(tip) => <button {...tip}
+            type="button" className="lesson-video-button lesson-video-icon" aria-label={t('上一个视频', 'Previous video')}
+            aria-keyshortcuts="Shift+P" onClick={onPrevious} disabled={!onPrevious}><SkipBack aria-hidden /></button>}</Tooltip>
+          <Tooltip content={t('下一个视频 (Shift + N)', 'Next video (Shift + N)')}>{(tip) => <button {...tip}
+            type="button" className="lesson-video-button lesson-video-icon" aria-label={t('下一个视频', 'Next video')}
+            aria-keyshortcuts="Shift+N" onClick={onNext} disabled={!onNext}><SkipForward aria-hidden /></button>}</Tooltip>
+        </>}
         <div className="lesson-video-volume">
           <Tooltip content={muted ? t('取消静音 (m)', 'Unmute (m)') : t('静音 (m)', 'Mute (m)')}>{(tip) => <button {...tip} type="button" className="lesson-video-button lesson-video-icon"  aria-label={muted ? t('取消静音', 'Unmute') : t('静音', 'Mute')} onClick={toggleMute}>{muted || volume === 0 ? <VolumeX /> : volume < 0.5 ? <Volume1 /> : <Volume2 />}</button>}</Tooltip>
           <input className="lesson-video-range" type="range" aria-label={t('音量', 'Volume')} min={0} max={1} step={0.05} value={muted ? 0 : volume}
@@ -445,16 +459,19 @@ export function LessonVideoPlayer({ src, poster, onError, onLoadedMetadata, auto
       </>}
       afterTime={lessonTitle && <span className="lesson-video-lesson-title" title={lessonTitle}>{lessonTitle}</span>}
       actions={<>
-        <Tooltip content={t('截图', 'Screenshot')}>{(tip) => <button {...tip} type="button" className="lesson-video-button lesson-video-icon lesson-video-capture" aria-label={t('截图', 'Screenshot')} onClick={screenshot} disabled={!resolution}><Camera aria-hidden /></button>}</Tooltip>
+        {!film && <Tooltip content={t('截图', 'Screenshot')}>{(tip) => <button {...tip} type="button" className="lesson-video-button lesson-video-icon lesson-video-capture" aria-label={t('截图', 'Screenshot')} onClick={screenshot} disabled={!resolution}><Camera aria-hidden /></button>}</Tooltip>}
         {onAutoContinueChange && <Tooltip content={autoContinue ? t('自动播放模式已开启', 'Autoplay is on') : t('自动播放模式已关闭', 'Autoplay is off')}>{(tip) => <span {...tip} className="lesson-video-autoplay" >
           <BoolToggle value={autoContinue} onChange={onAutoContinueChange} ariaLabel={t('自动播放下一课', 'Autoplay next lesson')} label={autoContinue ? <Play size={10} fill="currentColor" /> : <Pause size={10} fill="currentColor" />} />
         </span>}</Tooltip>}
         {captions !== 'unavailable' && <Tooltip content={t('字幕 (c)', 'Captions (c)')}>{(tip) => <button {...tip} type="button"
           className="lesson-video-button lesson-video-icon lesson-video-captions" aria-label={t('字幕', 'Captions')} aria-pressed={captions === 'on'}
           aria-keyshortcuts="C" onClick={toggleCaptions}><Captions aria-hidden /></button>}</Tooltip>}
-        <Tooltip content={t('设置', 'Settings')}>{(tip) => <VideoSettingsButton {...tip} ref={settingsButton} open={menu !== null} onClick={() => setMenu(menu ? null : 'main')} />}</Tooltip>
+        {film
+          ? <PlaybackSpeedSelect label={t('播放速度', 'Playback speed')} options={PLAYBACK_RATES} value={rate}
+              onChange={value => { if (video.current) video.current.playbackRate = value; }} />
+          : <Tooltip content={t('设置', 'Settings')}>{(tip) => <VideoSettingsButton {...tip} ref={settingsButton} open={menu !== null} onClick={() => setMenu(menu ? null : 'main')} />}</Tooltip>}
         {canPip && <Tooltip content={t('画中画', 'Picture-in-picture')}>{(tip) => <button {...tip} type="button" className="lesson-video-button lesson-video-icon lesson-video-pip" aria-label={t('画中画', 'Picture-in-picture')} aria-pressed={pip}  onClick={() => void togglePip()}><PictureInPicture2 /></button>}</Tooltip>}
-        <Tooltip content={t('影院模式 (t)', 'Theater mode (t)')}>{(tip) => <button {...tip} type="button" className="lesson-video-button lesson-video-icon lesson-video-theater" aria-label={t('影院模式', 'Theater mode')} aria-pressed={theater}  onClick={() => setTheater(!theater)}><RectangleHorizontal /></button>}</Tooltip>
+        {!film && <Tooltip content={t('影院模式 (t)', 'Theater mode (t)')}>{(tip) => <button {...tip} type="button" className="lesson-video-button lesson-video-icon lesson-video-theater" aria-label={t('影院模式', 'Theater mode')} aria-pressed={theater}  onClick={() => setTheater(!theater)}><RectangleHorizontal /></button>}</Tooltip>}
         <Tooltip content={fullscreen ? t('退出全屏 (f)', 'Exit fullscreen (f)') : t('全屏 (f)', 'Fullscreen (f)')}>{(tip) => <button {...tip} type="button" className="lesson-video-button lesson-video-icon" aria-label={fullscreen ? t('退出全屏', 'Exit fullscreen') : t('全屏', 'Fullscreen')}  onClick={() => void toggleFullscreen()}>{fullscreen ? <Minimize /> : <Maximize />}</button>}</Tooltip>
       </>} />
     {menu && <div ref={panel} className="lesson-video-menu" role="dialog" aria-label={t('播放设置', 'Playback settings')}>
