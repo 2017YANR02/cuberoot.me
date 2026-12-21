@@ -127,7 +127,8 @@ export function TimerDeviceCenter({
             iconClass: asset,
           })) }] });
           items.find(item => item.id === id)?.onSelect();
-        }}><Bluetooth aria-hidden="true" size={16} /></button> : <Menu ref={menuRef} aria-label={ariaLabel} icon={<Bluetooth aria-hidden="true" size={16} />}
+        }}><Bluetooth aria-hidden="true" size={16} /></button> : <Menu ref={menuRef} data-corner-shape="native"
+        aria-label={ariaLabel} icon={<Bluetooth aria-hidden="true" size={16} />}
         items={rows.map(({ item, icon }) => ({
           icon,
           label: <span className="shell-device-center-item-copy" data-connected={item.active || undefined}>

@@ -8,24 +8,24 @@
   white-space: nowrap;
 }
 
-/* Geometry stays on the host panel. Glisse draws the same optical surface as Menu. */
+/* Frost and tint the panel once. A second glass layer would rasterize a
+   full-size rim and refraction maps on the WebView's main thread. */
 body .timer-glisse-panel.timer-glisse-panel {
   isolation: isolate;
-  background: transparent;
+  background: var(--glass-menu-bg, var(--popover, Canvas));
   border: 0;
   border-radius: 20px;
-  box-shadow: 0 12px 40px var(--lg-shadow);
+  box-shadow: inset 0 0 0 0.5px var(--lg-edge), 0 12px 40px var(--lg-shadow);
   /* Sample the page on the popover itself, including in the browser's top layer. */
   -webkit-backdrop-filter: var(--af-glass-frost, none);
   backdrop-filter: var(--af-glass-frost, none);
 }
-.timer-glisse-material {
-  --lg-glass: var(--glass-menu-bg, var(--popover, Canvas));
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  body .timer-glisse-panel.timer-glisse-panel {
+    background: var(--popover, Canvas);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 .timer-glisse-panel :is([role="menuitem"], [role="option"]) {
   border-radius: 14px;

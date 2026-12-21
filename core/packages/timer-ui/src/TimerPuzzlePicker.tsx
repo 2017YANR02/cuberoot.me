@@ -7,7 +7,7 @@ import { TIMER_ORDER_MIN, TIMER_ORDER_MAX, isTimerCustomCube, eventInfo } from '
 import { TIMER_333_SCRAMBLE_TYPES, timerEventIdFromSelector, timerPuzzleSelection } from '@cuberoot/shared/timer';
 import { Boxes, Check, ChevronDown, ChevronRight, Star } from 'lucide-react';
 import type { NativeTimerMenu } from './native-timer-menu';
-import { createContext, useContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { createContext, memo, useContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 
 import {
   TIMER_OVERLAY_IDS,
@@ -19,6 +19,9 @@ import { CompactSelect } from './CompactSelect';
 import { SearchInput } from './SearchInput';
 import { usePopoverDismiss } from './usePopoverDismiss';
 import { usePopoverPosition } from './usePopoverPosition';
+
+// Closing a sibling menu on pointerdown must not replace the pressed SVG before click.
+const PickerIcon = memo(CubingIcon);
 
 export interface TimerPuzzlePickerItem {
   id: string;
@@ -201,7 +204,7 @@ export function TimerPuzzlePicker({
     if (!openSubmenuOnHover || event.pointerType !== 'mouse' || event.currentTarget.disabled) return;
     // Scaling the popup under a stationary cursor also fires pointerenter.
     // Real pointer movement still previews rows during the opening animation.
-    if (event.type === 'pointerenter' && panelRef.current?.style.scale) return;
+    if (event.type === 'pointerenter' && (panelRef.current?.hasAttribute('data-morphing') || panelRef.current?.style.scale)) return;
     cancelSwitch();
     const point = { x: event.clientX, y: event.clientY };
     if (id === submenuId) {
@@ -315,7 +318,8 @@ export function TimerPuzzlePicker({
   }, []);
 
   const panelStyle = usePopoverPosition({
-    open, triggerRef, panelRef, allowAnchorOverlap: true,
+    // Keep the solo toolbar reachable above the long event list and order editor.
+    open, triggerRef, panelRef, allowAnchorOverlap: !customOrderLanguage,
     contentKey: JSON.stringify([submenuId, query, compact, menuGroups.map(group => group.items.length)]),
     scrollColumnSelector: searchOnly ? undefined : '.pp-cascade-column',
   });
@@ -353,7 +357,7 @@ export function TimerPuzzlePicker({
 
   const renderIcon = (item: TimerPuzzlePickerItem, trigger = false) => {
     const className = trigger ? 'pp-trigger-icon' : 'pp-item-icon';
-    if (item.iconClass) return <CubingIcon className={className} icon={item.iconClass} />;
+    if (item.iconClass) return <PickerIcon className={className} icon={item.iconClass} />;
     return <span className={`${className} pp-item-tag`}>{item.textLabel ?? item.id}</span>;
   };
 
