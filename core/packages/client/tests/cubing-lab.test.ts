@@ -17,7 +17,7 @@ import { raceCues } from '@/app/[lang]/cubing-lab/duel/cues';
 import { libraryPracticeLink, libraryPracticeText, phrase, practiceTextFromLink, toText } from '@/lib/echo-phrase';
 import { compareTaps, fromTaps, miss, pauseCuts, previousSheets, rehearsal, score, singleSheet, switchSheet, validSheet } from '@/app/[lang]/cubing-lab/echo/phrase';
 import { recordedRhythm } from '@/app/[lang]/cubing-lab/echo/recordedRhythm';
-import { analyse, checkAttempt, consistency, retest, sideAt, timeInput, validMatch, type Match } from '@/app/[lang]/cubing-lab/compare/match';
+import { addMakeup, analyse, cancelMakeup, checkAttempt, consistency, missingOrder, previousMatch, quickTime, retest, saveResult, sideAt, timeInput, validMatch, type Match } from '@/app/[lang]/cubing-lab/compare/match';
 import { practiceScramble } from '@/app/[lang]/cubing-lab/practiceScramble';
 
 describe('Scramble Rescue', () => {
@@ -625,7 +625,69 @@ it('balances both orders, excludes DNF pairs and reports no effect without both 
     .toEqual({ gap: 1500, repeat: 500, agrees: true });
   expect(analyse({ ...m, results: ['DNF', 10000, 12000, 10000] }).effect).toBeNull();
   expect(timeInput('1:02.34')).toBe(62340);
+  expect(timeInput('1234')).toBe(1234000);
+  expect(quickTime('1234')).toBe(12340);
+  expect(quickTime('１０２３４')).toBe(62340);
+  expect(quickTime('999')).toBe(9990);
+  expect(quickTime('595999')).toBe(3599990);
+  for (const raw of ['0', '12', '12.34', '0:12.34', '600000', 'DNF', '-123']) expect(quickTime(raw)).toBeNull();
   for (const invalid of ['1:70', '0', '-20', '2e2', '60:01']) expect(timeInput(invalid)).toBeNull();
+});
+
+it('makes up only a missing order, preserving DNFs, cancellation and the next retest length', () => {
+  const base: Match = { names: { A: 'Old', B: 'New' }, first: 'A',
+    results: [12000, 10000, 'DNF', 10000], scrambles: [practiceScramble(), practiceScramble()] };
+  const extra = addMakeup(base, practiceScramble);
+  expect(validMatch(extra)).toBe(true);
+  expect(extra.makeups).toEqual(['B']);
+  expect(sideAt(extra, 4)).toBe('B');
+  expect(sideAt(extra, 5)).toBe('A');
+  expect(missingOrder(extra)).toBeUndefined();
+  expect(checkAttempt({ source: extra, index: 4 }, { ...extra, makeups: ['A'] })).toBe('replaced');
+  expect(cancelMakeup({ ...extra, results: [...extra.results, 11111], pending: 12123 })).toEqual(base);
+  const complete = { ...extra, results: [...extra.results, 12000, 10000] };
+  const report = analyse(complete);
+  expect(report.pairs).toBe(2);
+  expect(report.failed).toEqual({ A: 0, B: 1 });
+  expect(report.effect).toEqual({ gap: 0, repeat: 2000, agrees: false });
+  expect(addMakeup(complete, practiceScramble)).toBe(complete);
+  expect(cancelMakeup(complete)).toBe(complete);
+  const next = retest(complete, practiceScramble);
+  expect(validMatch(next)).toBe(true);
+  expect(next.previous).toEqual(complete);
+  expect(next.first).toBe('B');
+  expect(next.scrambles).toHaveLength(2);
+  expect(next.makeups).toBeUndefined();
+  expect(validMatch({ ...extra, makeups: ['C'] })).toBe(false);
+  expect(validMatch({ ...extra, results: [1, 2] })).toBe(false);
+
+  const both = addMakeup({ ...next, results: ['DNF', 12000, 'DNF', 10000] }, practiceScramble);
+  expect(both.makeups).toEqual(['B']);
+  const firstDone: Match = { ...both, results: [...both.results, 11000, 'DNF'] };
+  const last = addMakeup(firstDone, practiceScramble);
+  expect(last.makeups).toEqual(['B', 'A']);
+  expect(validMatch(last)).toBe(true);
+  expect(validMatch({ ...last, makeups: ['B', 'B'] })).toBe(false);
+  expect(cancelMakeup(last)).toEqual(firstDone);
+  const stillMissing: Match = { ...last, results: [...last.results, 9000, 10000] };
+  expect(missingOrder(stillMissing)).toBeUndefined();
+  expect(analyse(stillMissing).effect).toBeNull();
+  expect(consistency(complete, stillMissing)).toBe('incomplete');
+});
+
+it('excludes a redundant extra pair if a DNF is corrected and preserves the log', () => {
+  const match: Match = { names: { A: '', B: '' }, first: 'A',
+    results: [20000, 'DNF', 21000, 20000, 20000, 24000],
+    makeups: ['A'], scrambles: [practiceScramble(), practiceScramble(), practiceScramble()] };
+  expect(analyse(match).effect?.agrees).toBe(true);
+  const corrected = saveResult(match, 1, 17000);
+  const { rows, effect, pairs, failed } = analyse(corrected);
+  expect(rows[2]).toMatchObject({ first: 'A', delta: 4000, makeup: true, excluded: true });
+  expect(effect).toEqual({ agrees: false, gap: -1000, repeat: 2000 });
+  expect(pairs).toBe(2);
+  expect(failed).toEqual({ A: 0, B: 0 });
+  expect(analyse(saveResult(corrected, 1, 'DNF'))).toEqual(analyse(match));
+  expect(missingOrder(corrected)).toBeUndefined();
 });
 
 it('pins a draft to one attempt across concurrent advances, rewinds and replacements', () => {
@@ -665,4 +727,16 @@ it('keeps only one prior matchup, reverses the opening order and flags inconsist
   const third = retest(changed, practiceScramble);
   expect(third.previous).not.toHaveProperty('previous');
   expect(third.previous?.results).toEqual(changed.results);
+  expect(validMatch(third)).toBe(true);
+  expect(validMatch({ ...third, previous: undefined })).toBe(false);
+  expect(validMatch({ ...third, older: third.previous })).toBe(false);
+  expect(validMatch({ ...third, older: { ...third.older, older: m } })).toBe(false);
+  expect(previousMatch(third)).toEqual(changed);
+  const halfway = saveResult(third, 0, 13300);
+  expect(previousMatch(JSON.parse(JSON.stringify(halfway)))).toEqual(changed);
+  const done = [12200, 10990, 12350].reduce((state, time) => saveResult(state, state.results.length, time), halfway);
+  expect(validMatch(done)).toBe(true);
+  expect(done.older).toBeUndefined();
+  expect(validMatch({ ...done, older: m })).toBe(false);
+  expect(done.previous?.results).toEqual(changed.results);
 });

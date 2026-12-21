@@ -71,6 +71,9 @@ export default function Measure({ hasValue, onChange, onBusy }: {
       onBlur={() => { if (start.current !== null || held.current !== null) cancel(); }}
       onPointerDown={event => {
         if (event.button !== 0 || !event.isPrimary) return;
+        // WebKit's compatibility mousedown otherwise blurs the button just
+        // after we focus it, cancelling the hold before pointerup.
+        event.preventDefault();
         event.currentTarget.focus({ preventScroll: true });
         event.currentTarget.setPointerCapture(event.pointerId);
         press(event.pointerId, event.timeStamp);
