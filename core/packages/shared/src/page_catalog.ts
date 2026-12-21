@@ -820,6 +820,13 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
   'scramble/555-about': { title: { zh: '5×5 打乱方法', en: '5×5 Scramble Methods' } },
   'scramble/analyzer': { title: { zh: '求解', en: 'Solve' } },
   'scramble/batch-solver': { title: { zh: '批量求解器', en: 'Batch Solver' } },
+  'scramble/batch-solver-about': {
+    title: { zh: '批量求解器使用指南', en: 'Batch Solver Guide' },
+    description: {
+      zh: '批量求解器的四步上手流程、打乱展开语法、搜索深度、目标规则与指标说明。',
+      en: 'Quick start, scramble syntax, search depths, goal rules and ranking metrics for the Batch Solver.',
+    },
+  },
   'scramble/gen': { title: { zh: '打乱生成器', en: 'Scramble Generator' } },
   'scramble/gen-about': { title: { zh: '打乱生成器说明', en: 'Scramble Generator Guide' } },
   'scramble/hardest': { title: { zh: '最难开局', en: 'Hardest openings' } },
