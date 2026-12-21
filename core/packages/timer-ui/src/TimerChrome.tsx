@@ -2,7 +2,6 @@
 
 import { TIMER_RESULTS_TABS_COPY, toggleTimerResultsPanel } from '@cuberoot/shared/timer/history';
 import { TIMER_SOLO_STAT_RAIL_KEYS, timerSoloStatRailRows } from '@cuberoot/shared/timer/solo-layout';
-import { Button } from 'glisse';
 import { Bluetooth, ChartColumn, Mic } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { ViewportRect } from './host-viewport';
@@ -205,11 +204,12 @@ export function TimerStatRail({
   return (
     <div className="timer-results-entry" data-no-timer>
       {rail}
-      <Button type="button" size="md" icon={<ChartColumn size={16} aria-hidden />}
+      <button type="button" className="timer-results-stats"
         disabled={disabled} aria-label={label} aria-expanded={!!panelActions.statsOpen}
         onClick={panelActions.statsOpen ? panelActions.close : panelActions.openStats}>
+        <ChartColumn size={16} aria-hidden />
         <span className="timer-results-entry-label">{label}</span>
-      </Button>
+      </button>
     </div>
   );
 }
