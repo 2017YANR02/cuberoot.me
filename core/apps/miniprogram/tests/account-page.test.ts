@@ -220,7 +220,7 @@ describe('mini program account page', () => {
     expect(page.data.spaceFollows.followed).toEqual([]);
   });
 
-  it('keeps the WeChat tab at home and pushes only allowed sections onto the native page stack', async () => {
+  it('opens WeChat space and security directly on the website and keeps settings native', async () => {
     const storage = new Map();
     const navigateTo = vi.fn((options: { complete?(): void }) => options.complete?.());
     const page = await loadPage({
@@ -239,15 +239,22 @@ describe('mini program account page', () => {
     storage.set('cuberoot:session', { token: 's'.repeat(20), user: { uid: 42, name: 'Member', wcaId: null, avatar: '' } });
     page.onShow();
     select('space');
-    expect(navigateTo).toHaveBeenLastCalledWith(expect.objectContaining({ url: '/pages/account-detail/index?section=space' }));
+    expect(navigateTo).toHaveBeenLastCalledWith(expect.objectContaining({ url: '/pages/web/index?key=account' }));
     select('security');
-    expect(navigateTo).toHaveBeenLastCalledWith(expect.objectContaining({ url: '/pages/account-detail/index?section=security' }));
+    expect(navigateTo).toHaveBeenLastCalledWith(expect.objectContaining({ url: '/pages/web/index?key=account-security' }));
     expect(page.data.accountSection).toBe('home');
     expect(appConfig.pages).toContain('pages/account-detail/index');
     expect(appConfig.tabBar.list.map(tab => tab.pagePath)).not.toContain('pages/account-detail/index');
   });
 
-  it.each([['space', '我的空间'], ['security', '账号与安全'], ['settings', '外观']])(
+  it('replaces the old WeChat security detail without adding a back step', async () => {
+    const redirectTo = vi.fn();
+    const page = await loadPage({ getLaunchOptionsSync: normalLaunchOptions, redirectTo }, 'wechat', true);
+    page.onLoad({ section: 'security' });
+    expect(redirectTo).toHaveBeenCalledWith(expect.objectContaining({ url: '/pages/web/index?key=account-security' }));
+  });
+
+  it.each([['settings', '外观']])(
     'sets the WeChat native title for %s and renders the requested section', async (section, title) => {
       const setNavigationBarTitle = vi.fn();
       const navigateTo = vi.fn((options: { complete?(): void }) => options.complete?.());
@@ -263,11 +270,6 @@ describe('mini program account page', () => {
       expect(page.data.accountSection).toBe(section);
       expect(setNavigationBarTitle).toHaveBeenLastCalledWith({ title });
       expect(page.data.loginRequired).toBe(false);
-      if (section === 'space') {
-        expect(page.data.showFullSpace).toBe(true);
-        page.openAccount();
-        expect(navigateTo).toHaveBeenCalledWith(expect.objectContaining({ url: '/pages/web/index?key=account' }));
-      }
     },
   );
 

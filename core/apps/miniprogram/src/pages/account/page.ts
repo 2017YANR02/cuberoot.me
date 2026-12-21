@@ -43,7 +43,6 @@ function createAccountCopy() {
     followLabel: tr({ zh: '关注', en: 'Follow' }),
     unfollowLabel: tr({ zh: '取消关注', en: 'Unfollow' }),
     refreshLabel: tr({ zh: '刷新', en: 'Refresh' }),
-    fullSpaceLabel: tr({ en: 'Open full profile', zh: '打开完整空间' }),
     securityLabel: tr({ en: 'Account & security', zh: '账号与安全' }),
     settingsLabel: tr({ en: 'Settings', zh: '设置' }),
     appearanceLabel: tr({ en: 'Appearance', zh: '外观' }),
@@ -63,7 +62,7 @@ function createAccountCopy() {
     identitiesRetry: tr({ en: 'Retry', zh: '重试' }),
     password: tr({ en: 'Password set', zh: '已设置密码' }),
     unlink: tr({ en: 'Unlink', zh: '解绑' }),
-    signOut: tr({ en: 'Sign out of this Mini Program', zh: '退出小程序登录' }),
+    signOut: tr({ en: 'Sign out', zh: '退出登录' }),
     deleteAccount: tr({ en: 'Delete account', zh: '注销账号' }),
     securitySettings: tr({ en: 'Email, phone and password', zh: '邮箱、手机与密码' }),
     wcaLinkHint: tr({ en: 'Complete WCA authorization in your system browser. This page refreshes when you return.', zh: '请在系统浏览器完成 WCA 授权，返回后页面会刷新' }),
@@ -599,7 +598,14 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
       return;
     }
     if (this.data.isAccountDetail) {
-      const section = options.section === 'space' || options.section === 'security' ? options.section : 'settings';
+      if (options.section === 'security' && !isDouyinMiniProgram()) {
+        miniProgramApi().redirectTo({
+          url: '/pages/web/index?key=account-security',
+          fail: () => miniProgramApi().switchTab({ url: '/pages/account/index' }),
+        });
+        return;
+      }
+      const section = options.section === 'security' ? 'security' : 'settings';
       ACCOUNT_COPY = createAccountCopy();
       this.setData({ accountSection: section, copy: ACCOUNT_COPY });
       setAccountNavigationTitle(section);
@@ -1032,6 +1038,9 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
     if (section !== 'home' && section !== 'space' && section !== 'security' && section !== 'settings') return;
     if (this.data.isTimelineEntry || this.data.nameBusy || this.data.identityMutationBusy) return;
     if (this.data.loginRequired && (section === 'space' || section === 'security')) return;
+    if (!isDouyinMiniProgram() && (section === 'space' || section === 'security')) {
+      return this.openAccount(section === 'security' ? 'account-security' : 'account');
+    }
     if (!isDouyinMiniProgram() && !this.data.isAccountDetail && section !== 'home') {
       this.setData({ identityMutationBusy: true, accountError: '' });
       const fail = () => this.setData({ identityMutationBusy: false, accountError: ACCOUNT_COPY.accountFailure });
@@ -1109,10 +1118,10 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
     catch { this.setData({ identityMutationBusy: false }); fail(); }
   },
 
-  openAccount() {
+  openAccount(key: 'account' | 'account-security' = 'account') {
     if (this.data.isTimelineEntry || this.data.loginRequired) return;
     this.setData({ accountError: '' });
-    openWebsitePageOnce(this, 'account', {
+    openWebsitePageOnce(this, key, {
       failureMessage: ACCOUNT_COPY.accountFailure,
       onFailure: (message) => this.setData({ accountError: message }),
     });

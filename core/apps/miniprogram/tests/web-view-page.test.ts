@@ -662,7 +662,20 @@ describe('shared web-view page state', () => {
     expect(setNavigationBarTitle).toHaveBeenCalledTimes(2);
   });
 
-  it('uses a one-time handoff ticket when a Mini Program session exists', async () => {
+  it('keeps the security web view closed without a native session', () => {
+    const context = createContext();
+    const page = createWebViewPageOptions() as unknown as {
+      onLoad(this: WebViewPageContext, query: { key: string }): void;
+    };
+    page.onLoad.call(context, { key: 'account-security' });
+    expect(context.data).toMatchObject({ src: '', loginRequired: true });
+    expect(hideShareMenu).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['timer', '/zh/timer'],
+    ['account-security', '/zh/account?view=signin&mini_program=space'],
+  ])('uses a one-time handoff ticket for %s when a Mini Program session exists', async (key, path) => {
     const token = 't'.repeat(20);
     const ticket = 'A'.repeat(43);
     vi.stubGlobal('wx', {
@@ -680,10 +693,10 @@ describe('shared web-view page state', () => {
     });
     const context = createContext();
 
-    await openWebRoute(context, 'timer');
+    await openWebRoute(context, key);
 
     expect(context.data.src).toBe(
-      `https://cuberoot.me/auth/miniprogram#wechat_redirect&ticket=${ticket}&next=%2Fzh%2Ftimer`,
+      `https://cuberoot.me/auth/miniprogram#wechat_redirect&ticket=${ticket}&next=${encodeURIComponent(path)}`,
     );
   });
 

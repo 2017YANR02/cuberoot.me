@@ -63,6 +63,13 @@ describe('mini program web routes', () => {
       sessionHandoff: true,
       url: 'https://cuberoot.me/zh/account?mini_program=space#wechat_redirect',
     });
+    expect(resolveWebRoute('account-security')).toMatchObject({
+      title: '账号与安全',
+      path: '/zh/account?view=signin&mini_program=space',
+      sessionHandoff: true,
+    });
+    expect(resolveWebRouteShare('account-security')).toBeNull();
+    expect(resolveWebRoute('account-security', '/zh/timer')).toBeNull();
     expect(resolveWebRoute('account-link')).toEqual({
       title: '登录 CubeRoot',
       path: '/zh/account',

@@ -152,9 +152,10 @@ it('keeps all three Account categories in one panel for the installed shell', as
   expect(draft.value).toBe('保留草稿');
 });
 
-it.each(['', '?view=signin', '?mini_program=space'])('lets the native detail screen own account navigation (%s)', async query => {
-  if (query !== '?mini_program=space') setInstalledShellNavigation(vi.fn(), 'account', true, true);
+it.each(['', '?view=signin', '?mini_program=space', '?view=signin&mini_program=space'])('lets the native detail screen own account navigation (%s)', async query => {
+  if (!query.includes('mini_program=space')) setInstalledShellNavigation(vi.fn(), 'account', true, true);
   await render(query);
+  if (query === '?view=signin&mini_program=space') expect(document.title).toBe('账号与安全');
   const detail = host.querySelector('.settings-panel-account-detail')!;
   expect(detail).not.toBeNull();
   expect(detail.hasAttribute('data-site-surface')).toBe(false);

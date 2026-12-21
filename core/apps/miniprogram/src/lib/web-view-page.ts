@@ -656,7 +656,7 @@ export function createWebViewPageOptions(
         catch { path = ''; }
         sharedDestinations.set(this, path);
       }
-      if (factoryOptions.requireMiniProgramSession) {
+      if (factoryOptions.requireMiniProgramSession || (fixedRouteKey ?? options.key) === 'account-security') {
         sessionRequiredPages.add(this);
       } else {
         sessionRequiredPages.delete(this);
@@ -692,7 +692,7 @@ export function createWebViewPageOptions(
       const stalePreferences = stalePreferencePages.delete(this);
       if (changedSession || stalePreferences || changedPreferences || pendingTabHandoffs.has(this)) {
         // Reissue session handoff rather than replaying a consumed ticket URL.
-        const metadata = shareMetadata.get(this);
+        const metadata = this.data.routeKey === 'account-security' ? undefined : shareMetadata.get(this);
         const path = metadata?.path ?? sharedDestinations.get(this);
         if (path) sharedDestinations.set(this, localizedWebsitePath(path));
         void openWebRoute(this, this.data.routeKey, !changedSession);

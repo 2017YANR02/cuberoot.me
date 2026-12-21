@@ -8,6 +8,7 @@ import AppearanceToggle from '@/components/AppearanceToggle';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import PageBackLink from '@/components/PageBackLink';
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useT } from '@/hooks/useT';
 import { openInstalledAppearance, useInlineInstalledAccountSettings, useInstalledAccountDetailNavigation, useInstalledShellNavigation, useInstalledShellSurface } from '@/lib/installed-shell-navigation';
 import '@cuberoot/timer-ui/timer-settings-panel.css';
@@ -44,6 +45,9 @@ export default function SettingsPanel({ embedded = false, onClose }: { embedded?
     if (general && delegateSettings) openInstalledAppearance();
   }, [general, delegateSettings]);
   const security = !general && (view === 'signin' || view === 'delete' || view === 'user');
+  const miniProgramDetail = !embedded && mini_program === 'space' && !general;
+  const detailTitle = security ? t('账号与安全', 'Account & security') : t('我的空间', 'My space');
+  useDocumentTitle(detailTitle, detailTitle, miniProgramDetail);
   // Direct appearance links must not start unrelated auth continuations.
   // Retain an opened account form while browsing General settings.
   const [accountVisited, setAccountVisited] = useState(!general);
@@ -67,7 +71,7 @@ export default function SettingsPanel({ embedded = false, onClose }: { embedded?
   };
 
   return <section className={`settings-panel${embedded ? ' settings-panel-embedded' : ' settings-panel-page'}${accountDetail ? ' settings-panel-account-detail' : ''}`} aria-labelledby={showHeader ? titleId : undefined} aria-label={showHeader ? undefined : accountDetail && !general
-      ? (security ? t('账号与安全', 'Account & security') : t('我的空间', 'My space')) : t('设置', 'Settings')}>
+      ? detailTitle : t('设置', 'Settings')}>
     {general && !embedded && !delegateSettings && <Suspense fallback={null}><SettingsBackground /></Suspense>}
     {showHeader && <header className="settings-panel-header">
       <div className="settings-panel-heading">

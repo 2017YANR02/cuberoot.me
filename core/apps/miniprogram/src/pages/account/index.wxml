@@ -152,12 +152,7 @@
     </view>
     <button hover-class="press-feedback" wx:elif="{{!wcaId}}" class="text-button account-name-edit space-name-edit" bindtap="editDisplayName">{{copy.editName}}</button>
     <button wx:if="{{!showFullSpace && uidText && !editingName}}" class="text-button account-name-edit space-name-edit" hover-class="press-feedback" bindtap="copyAccountId">{{copy.copyAccountId}}</button>
-    <button wx:if="{{showFullSpace}}" class="account-home-row" hover-class="press-feedback" bindtap="openAccount">
-      <template is="account-icon" data="{{icon: 'user-round', scheme: appearanceScheme}}" />
-      <text>{{copy.fullSpaceLabel}}</text>
-      <template is="account-icon" data="{{icon: 'chevron-right', scheme: appearanceScheme}}" />
-    </button>
-    <view wx:else class="space-follows">
+    <view class="space-follows">
       <view class="space-follows-heading">
         <text>{{copy.followsLabel}}</text>
         <button class="space-action" hover-class="press-feedback" disabled="{{spaceFollows.busy}}" loading="{{spaceFollows.busy}}" bindtap="refreshFollows">{{copy.refreshLabel}}</button>

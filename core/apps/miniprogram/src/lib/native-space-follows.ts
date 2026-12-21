@@ -1,6 +1,7 @@
-import { fetchAnnouncedCompetitions } from './announced-competitions';
 import { getStoredSession, requestJson } from './auth';
 import { tr } from './i18n';
+
+declare const __MINI_PROGRAM_TARGET__: 'wechat' | 'douyin';
 
 type Competition = { id: string; title: string; detail: string };
 export const emptySpaceFollows = {
@@ -31,7 +32,11 @@ export async function refreshSpaceFollows(page: SpacePage) {
     if (!current()) return;
     const [follows, announcements] = await Promise.all([
       requestJson<{ compIds: string[] }>('/comp/follows', { token: visit.token }),
-      fetchAnnouncedCompetitions().catch(() => null),
+      // WeChat opens the full space. Keep the competition localizer and its
+      // Unicode RegExp initialization out of the account page's startup path.
+      typeof __MINI_PROGRAM_TARGET__ !== 'undefined' && __MINI_PROGRAM_TARGET__ === 'wechat'
+        ? null
+        : import('./announced-competitions').then(mod => mod.fetchAnnouncedCompetitions()).catch(() => null),
     ]);
     if (!current()) return;
     const catalog = new Map((announcements ?? []).map(row => [row.id, row]));

@@ -14,7 +14,7 @@ import { publicPageSharePath, type PageShareMessage } from '@cuberoot/shared/pag
 import { nativeWebDestination } from './native-web-destination';
 
 type DiscoveryRouteKey = Exclude<SiteDirectoryEntryId, 'algdb' | 'alg' | 'github'> | 'alg';
-export type WebRouteKey = DiscoveryRouteKey | 'search' | 'home' | 'training' | 'account' | 'account-link' | 'privacy' | 'renewal-terms' | 'logout' | 'wca-records' | 'achievements' | 'creator' | 'logo' | 'paper-odyssey' | 'gallery' | 'live-scripts';
+export type WebRouteKey = DiscoveryRouteKey | 'search' | 'home' | 'training' | 'account' | 'account-security' | 'account-link' | 'privacy' | 'renewal-terms' | 'logout' | 'wca-records' | 'achievements' | 'creator' | 'logo' | 'paper-odyssey' | 'gallery' | 'live-scripts';
 
 interface WebRouteDefinition {
   title: string;
@@ -181,6 +181,13 @@ function createWebRoutes(): Record<WebRouteKey, WebRouteDefinition> {
       path: localizedWebsitePath('/account') + (isDouyinMiniProgram() ? '' : '?mini_program=space'),
       publicEntry: false,
     },
+    'account-security': {
+      title: tr({ en: 'Account & security', zh: '账号与安全' }),
+      description: tr({ en: 'Manage sign-in methods', zh: '管理登录方式' }),
+      // The native navigation bar owns Back. The website renders only the selected detail.
+      path: localizedWebsitePath('/account') + '?view=signin&mini_program=space',
+      publicEntry: false,
+    },
     'account-link': {
       title: tr({ en: 'Sign in to CubeRoot', zh: '登录 CubeRoot' }),
       description: tr(isDouyinMiniProgram() ? {
@@ -271,6 +278,7 @@ export function resolveWebRouteShare(key: unknown, currentUrl?: string, metadata
     return null;
   }
 
+  if (key === 'account-security') return null;
   const routeKey = key as WebRouteKey;
   const route = createWebRoutes()[routeKey];
   if (isDouyinMiniProgram() && !douyinContentAvailable(route.path)) return null;
