@@ -10,6 +10,10 @@ it('keeps a pre-roll reference decodable while excluding both ends and indexing 
   const t = buildVideoTimeline([0, 30, 10, 20, 40].map(sample), 100, 1000, [edit(10, 300)])!;
   expect([...t.frameToDecode]).toEqual([2, 3, 1]);
   expect([...t.decodeToFrame]).toEqual([-1, 2, 0, 1, -1]);
+  expect(t.hiddenRanges).toEqual([
+    { first: 0, last: 0, firstMs: 0, lastMs: 0 },
+    { first: 4, last: 4, firstMs: 400, lastMs: 400 },
+  ]);
   expect(t.movieTime(-0.1)).toBeNull();
   expect(t.movieTime(0.3)).toBeNull();
   expect(t.frameAt(0.199)).toBe(1);
@@ -21,6 +25,7 @@ it('skips internal cuts, respects leading empty edits and round-trips decoder ti
   const t = buildVideoTimeline([0, 10, 20, 30, 40, 50].map(sample), 100, 1000,
     [edit(-1, 300), edit(0, 200), edit(40, 200)])!;
   expect([...t.frameToDecode]).toEqual([0, 1, 4, 5]);
+  expect(t.hiddenRanges).toEqual([{ first: 2, last: 3, firstMs: 200, lastMs: 300 }]);
   expect(t.timeAt(0)).toBe(0.3);
   expect(t.timeAt(2)).toBe(0.5);
   expect(t.decoderTime(0.5)).toBeCloseTo(0.7);
@@ -34,6 +39,8 @@ it('preserves the sub-frame offset and migrates old marks exactly once', () => {
   const samples = Array.from({length: 334}, (_, i) => sample(i < 8 ? i * 20 : 150 + (i - 8) * 10));
   const t = buildVideoTimeline(samples, 600, 600, [edit(147, 3263)])!;
   expect(t.count).toBe(326);
+  expect(t.sampleCount).toBe(334);
+  expect(t.hiddenRanges).toEqual([{ first: 0, last: 7, firstMs: 0, lastMs: 140000 / 600 }]);
   expect(t.pts[0]).toBe(0.005);
   expect(t.legacyFrame(7, 58.77)).toBeNull();
   expect(t.legacyFrame(245, 58.77)).toBe(237);
@@ -44,6 +51,6 @@ it('preserves the sub-frame offset and migrates old marks exactly once', () => {
 
 it('does not discard frames just because a video is VFR, and declines unsupported edit rates', () => {
   const frames = [0, 12, 35, 92].map(sample);
-  expect(buildVideoTimeline(frames, 100, 100)?.count).toBe(4);
+  expect(buildVideoTimeline(frames, 100, 100)).toMatchObject({ count: 4, sampleCount: 4, hiddenRanges: [] });
   expect(buildVideoTimeline(frames, 100, 100, [{...edit(0, 50), media_rate_integer: 2}])).toBeNull();
 });

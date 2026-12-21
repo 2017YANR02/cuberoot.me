@@ -1286,7 +1286,8 @@
   z-index: 1000;
   min-width: 260px;
   max-width: min(360px, 90vw);
-  max-height: calc(100vh - 40px);
+  box-sizing: border-box;
+  max-height: calc(100dvh - var(--popover-top, 0px) - 8px);
   overflow-y: auto;
   background: var(--muted);
   border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent);
@@ -1306,6 +1307,26 @@
 .fc-info-row > span:first-child { color: var(--muted-foreground); }
 .fc-info-row > span:last-child,
 .fc-info-row > code { color: var(--foreground); text-align: right; }
+.fc-hidden-range {
+  padding-left: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.fc-hidden-range small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+}
+.fc-info-note {
+  margin: 4px 0;
+  color: var(--muted-foreground);
+  font-size: 0.74rem;
+  line-height: 1.5;
+  white-space: normal;
+}
+.fc-info-note summary {
+  color: var(--foreground);
+  cursor: pointer;
+}
 .fc-info-codec-str code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.72rem;

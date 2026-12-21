@@ -45,6 +45,16 @@ export function buildVideoTimeline(samples: readonly Timing[], scale: number, mo
   // Mediabunny applies the first media edit's offset to every decoded sample.
   const offset = spans[0].start - Math.round(spans[0].movie * scale);
   let cursor = 0;
+  // Inclusive indices in presentation order, before the edits renumber visible frames.
+  const hiddenRanges: { first: number; last: number; firstMs: number; lastMs: number }[] = [];
+  let nextFrame = 0;
+  function recordGap(until: number) {
+    hiddenRanges.push({
+      first: nextFrame, last: until - 1,
+      firstMs: samples[order[nextFrame]].cts * 1000 / scale,
+      lastMs: samples[order[until - 1]].cts * 1000 / scale,
+    });
+  }
   let mediaDuration = 0;
   for (const span of spans) {
     const before = visible.length;
@@ -53,6 +63,8 @@ export function buildVideoTimeline(samples: readonly Timing[], scale: number, mo
       const { cts, duration } = samples[index];
       if (cts >= span.end) break;
       if (cts < span.start) continue;
+      if (cursor > nextFrame) recordGap(cursor);
+      nextFrame = cursor + 1;
       decodeToFrame[index] = visible.length;
       visible.push(index);
       times.push(span.movie + (cts - span.start) / scale);
@@ -62,6 +74,7 @@ export function buildVideoTimeline(samples: readonly Timing[], scale: number, mo
     if (visible.length > before) mediaDuration += ends[ends.length - 1] - times[before];
   }
   if (!visible.length || !(mediaDuration > 0)) return null;
+  if (nextFrame < sampleCount) recordGap(sampleCount);
   const pts = Float64Array.from(times);
   const source = Float64Array.from(decoderTimes);
   const count = pts.length;
@@ -69,7 +82,7 @@ export function buildVideoTimeline(samples: readonly Timing[], scale: number, mo
   const duration = edits.length ? movieTicks / movieScale : rawEnd / scale;
   const frameAt = (time: number) => Math.max(0, floorIndex(pts, time));
   return {
-    count, duration, fps: count / mediaDuration, pts, decodeToFrame,
+    count, sampleCount, hiddenRanges, duration, fps: count / mediaDuration, pts, decodeToFrame,
     frameToDecode: Int32Array.from(visible),
     frameAt,
     timeAt: (frame: number) => frame >= count ? duration : pts[Math.max(0, frame)],

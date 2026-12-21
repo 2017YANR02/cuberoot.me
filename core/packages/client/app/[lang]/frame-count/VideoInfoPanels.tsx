@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import BoolToggle from '@/components/BoolToggle';
+import { useT } from '@/hooks/useT';
 import { persistItem } from '@/lib/safe-storage';
+import type { VideoTimeline } from '@/lib/video-tools/video-timeline';
 
 interface VideoInfo {
   videoFile: File;
@@ -11,6 +13,7 @@ interface VideoInfo {
   height: number;
   durationSec: number;
   sampleCount: number | null;
+  timeline: VideoTimeline | null;
   audio: { codec: string; sampleRate: number; channels: number; bitrate: number } | null;
   vfr: { isVFR: boolean; minFps: number; maxFps: number } | null;
 }
@@ -66,6 +69,50 @@ function formatDuration(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = (sec % 60).toFixed(2);
   return `${m}:${s.padStart(5, '0')}`;
+}
+
+function FrameVisibility({ timeline }: { timeline: VideoTimeline | null }) {
+  const t = useT();
+  const hiddenLabel = t('隐藏帧', 'Hidden frames');
+  if (!timeline) {
+    return <div className="fc-info-row"><span>{hiddenLabel}</span><span>{t('无法判断', 'Unknown')}</span></div>;
+  }
+  const { sampleCount, count, hiddenRanges } = timeline;
+  return (
+    <>
+      <div className="fc-info-row"><span>{t('可见帧', 'Visible frames')}</span><span>{count}</span></div>
+      <div className="fc-info-row"><span>{hiddenLabel}</span><span>{sampleCount - count}</span></div>
+      {hiddenRanges.map(({ first, last, firstMs, lastMs }) => {
+        const location = first === 0 ? t('开头', 'Start')
+          : last === sampleCount - 1 ? t('结尾', 'End') : t('中间', 'Middle');
+        const n = last - first + 1;
+        const indices = n === 1 ? String(first) : `${first}–${last}`;
+        const times = n === 1 ? firstMs.toFixed(2) : `${firstMs.toFixed(2)}–${lastMs.toFixed(2)}`;
+        return (
+          <div className="fc-info-row fc-hidden-range" key={first}>
+            <span>{location}</span>
+            <span>
+              {t(`第 ${indices} 帧（${n} 帧）`, n === 1 ? `Frame ${first}` : `Frames ${indices} (${n})`)}
+              <small>{times} ms</small>
+            </span>
+          </div>
+        );
+      })}
+      {hiddenRanges.length > 0 && (
+        <p className="fc-info-note">{t(
+          '以上帧号按文件内的显示时间从 0 排起，时间为每段首尾帧的原始时间戳。数帧区只给可见帧编号。',
+          'Frame numbers start at 0 in presentation order. Times are the original timestamps of the first and last frames in each range. The counter numbers visible frames only.',
+        )}</p>
+      )}
+      <details className="fc-info-note">
+        <summary>{t('如何判断隐藏帧？', 'How are hidden frames detected?')}</summary>
+        {t(
+          '工具读取视频轨的剪辑列表，逐帧核对显示时间戳。落在所有播放区间之外的帧记为隐藏帧。解码时仍可用它们作参考。',
+          'The tool checks each presentation timestamp against the video track’s edit list. Frames outside all playback intervals are hidden but may still be needed for decoding.',
+        )}
+      </details>
+    </>
+  );
 }
 
 export function VideoInfoButton({ info }: { info: VideoInfo }) {
@@ -133,6 +180,8 @@ export function VideoInfoButton({ info }: { info: VideoInfo }) {
       <button
         ref={btnRef}
         className="fc-info-btn"
+        aria-expanded={open}
+        aria-haspopup="dialog"
         onClick={() => setOpen(v => !v)}
         title={t('frameCount.info.title')} aria-label={t('frameCount.info.title')}
         type="button"
@@ -148,6 +197,7 @@ export function VideoInfoButton({ info }: { info: VideoInfo }) {
           ref={popRef}
           className="fc-info-popover"
           role="dialog"
+          aria-label={t('frameCount.info.title')}
           style={{
             ['--popover-top' as string]: `${popPos.top}px`,
             ['--popover-left' as string]: `${popPos.left}px`,
@@ -172,9 +222,11 @@ export function VideoInfoButton({ info }: { info: VideoInfo }) {
           <div className="fc-info-row"><span>{t('frameCount.info.duration')}</span><span>{formatDuration(info.durationSec)}</span></div>
           <div className="fc-info-row"><span>{t('frameCount.info.bitrate')}</span><span>{bitrateMbps} Mb/s</span></div>
           <div className="fc-info-row"><span>{t('frameCount.info.filesize')}</span><span>{formatBytes(info.videoFile.size)}</span></div>
+          <div className="fc-info-sep" />
           {info.sampleCount !== null && (
             <div className="fc-info-row"><span>{t('frameCount.info.totalFrames')}</span><span>{info.sampleCount}</span></div>
           )}
+          <FrameVisibility timeline={info.timeline} />
           <div className="fc-info-sep" />
           <div className="fc-info-row"><span>{t('frameCount.info.codec')}</span><span>{codecInfo.family ?? t('frameCount.info.unknownFamily')}</span></div>
           {codecInfo.profile && (

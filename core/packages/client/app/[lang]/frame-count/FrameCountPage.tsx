@@ -1998,7 +1998,8 @@ export default function FrameCountPage({ active, onReconstruct }: {
                         width: fbDecoderConfig?.codedWidth ?? videoRef.current?.videoWidth ?? 0,
                         height: fbDecoderConfig?.codedHeight ?? videoRef.current?.videoHeight ?? 0,
                         durationSec: videoFps > 0 && totalFrames > 0 ? frameTime(totalFrames) : (videoRef.current?.duration ?? 0),
-                        sampleCount: timeline?.count ?? (fbSamples.length || null),
+                        sampleCount: timeline?.sampleCount ?? (fbSamples.length || null),
+                        timeline,
                         audio: audioInfo,
                         vfr: vfrInfo,
                       }}
