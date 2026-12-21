@@ -11,6 +11,7 @@ interface PaymentPage {
   setData(data: Partial<PaymentPage['data']>): void;
   onLoad(options: Record<string, string>): void;
   onShow(): void;
+  onHide(): void;
   onUnload(): void;
   refresh(): Promise<void>;
   pay(): Promise<void>;
@@ -18,7 +19,7 @@ interface PaymentPage {
 async function loadPage(requestPayment = vi.fn(), target = 'wechat') {
   let page: PaymentPage | undefined;
   vi.stubGlobal('__MINI_PROGRAM_TARGET__', target);
-  vi.stubGlobal(target === 'wechat' ? 'wx' : 'tt', { requestPayment });
+  vi.stubGlobal(target === 'wechat' ? 'wx' : 'tt', { requestPayment, setNavigationBarTitle: vi.fn() });
   vi.stubGlobal('Page', (options: PaymentPage) => { page = options; });
   await import('../src/pages/payment/index');
   if (!page) throw new Error('Page not registered');
@@ -34,6 +35,39 @@ beforeEach(() => {
 afterEach(() => { vi.clearAllMocks(); vi.resetModules(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('native competition payment', () => {
+  it.each(['pending', 'failed'])('ignores a late %s refresh after payment was confirmed', async outcome => {
+    const page = await loadPage();
+    page.onLoad({ orderId: id });
+    let settle!: () => void;
+    auth.requestJson.mockReturnValueOnce(new Promise((resolve, reject) => {
+      settle = () => outcome === 'pending' ? resolve(order) : reject(new Error('offline'));
+    })).mockResolvedValueOnce({ ...order, status: 'paid' });
+    const earlier = page.refresh();
+    await page.refresh();
+    settle();
+    await earlier;
+    expect(page.data).toMatchObject({ canPay: false, error: '' });
+    expect(page.data.message).toContain('支付已确认');
+    expect(vi.getTimerCount()).toBe(0);
+    page.onUnload();
+  });
+
+  it('keeps only one poll after returning to an in-flight order', async () => {
+    const page = await loadPage();
+    page.onLoad({ orderId: id });
+    let settle!: (value: unknown) => void;
+    auth.requestJson.mockReturnValueOnce(new Promise(resolve => { settle = resolve; }));
+    const earlier = page.refresh();
+    page.onHide();
+    page.onShow();
+    settle(order);
+    await earlier;
+    expect(vi.getTimerCount()).toBe(1);
+    page.onHide();
+    expect(vi.getTimerCount()).toBe(0);
+    page.onUnload();
+  });
+
   it('clears the previous order and stops checkout if the account changes during login', async () => {
     const requestPayment = vi.fn((options: { success(): void }) => options.success());
     const page = await loadPage(requestPayment);

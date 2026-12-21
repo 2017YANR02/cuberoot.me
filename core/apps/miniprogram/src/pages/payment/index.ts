@@ -17,6 +17,7 @@ interface Order {
 }
 interface PaymentState {
   orderId: string; visible: boolean; token: string; polls: number; timer: RuntimeTimer | null;
+  refreshRevision: number;
   payableOrder?: Order;
 }
 const states = new WeakMap<object, PaymentState>();
@@ -96,7 +97,7 @@ Page({
       this.setData({ error: tr({ en: 'Sign in from the Me tab, then return to your order.', zh: '请先在「我的」登录，再回到订单。' }) });
       return;
     }
-    states.set(this, { orderId, token: session.token, visible: true, polls: 0, timer: null });
+    states.set(this, { orderId, token: session.token, visible: true, polls: 0, timer: null, refreshRevision: 0 });
     this.setData({ hasOrder: true, canPay: false, agreed: false, refundPolicy: '', message: tr({ en: 'Loading order…', zh: '正在读取订单…' }) });
   },
   refreshLocale() { this.setData({ labels: createLabels() }); },
@@ -111,7 +112,11 @@ Page({
   },
   onHide() {
     const state = states.get(this);
-    if (state) { state.visible = false; clearRuntimeTimeout(state.timer); state.timer = null; }
+    if (!state) return;
+    state.visible = false;
+    state.refreshRevision++;
+    clearRuntimeTimeout(state.timer);
+    state.timer = null;
   },
   onUnload() { this.onHide(); states.delete(this); },
   currentOrder(state: PaymentState) {
@@ -126,11 +131,14 @@ Page({
   async refresh() {
     const state = states.get(this);
     if (!state || !this.currentOrder(state)) return;
+    // Polls, manual refresh and a return from WeChat can overlap for the same order.
+    const revision = ++state.refreshRevision;
+    const current = () => revision === state.refreshRevision && this.currentOrder(state);
     clearRuntimeTimeout(state.timer);
     state.timer = null;
     try {
       const order = await requestJson<Order>(`/platform/orders/${state.orderId}`, { token: state.token });
-      if (!this.currentOrder(state)) return;
+      if (!current()) return;
       if (order.id !== state.orderId || !Number.isSafeInteger(Number(order.totalAmountMinor))) throw new Error('Invalid order');
       const paid = ['paid', 'fulfilled', 'partially_fulfilled'].includes(order.status);
       const pending = order.status === 'pending_payment';
@@ -147,9 +155,11 @@ Page({
           : tr({ en: 'This order cannot be paid here. Return to your order for details.', zh: '此订单当前无法在这里支付，请返回订单查看详情。' }),
         error: paid ? '' : this.data.error,
       });
-      if (pending && state.polls++ < 15) state.timer = scheduleRuntimeTimeout(() => void this.refresh(), 2000);
+      if (pending && state.polls++ < 15) state.timer = scheduleRuntimeTimeout(() => {
+        if (current()) void this.refresh();
+      }, 2000);
     } catch (error) {
-      if (!this.currentOrder(state)) return;
+      if (!current()) return;
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
         state.payableOrder = undefined;
         this.setData({ orderNumber: '', amount: '', message: '', canPay: false, agreed: false, refundPolicy: '' });
