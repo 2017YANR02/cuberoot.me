@@ -6,6 +6,19 @@ import {
 } from '../scripts/wxml-expression.mjs';
 
 describe('WXML expression validation', () => {
+  it.each(['wx:if="canPay"', "wx:elif='hasOrder'"])('rejects constant conditions like %s', attribute => {
+    expect(() => validateWxmlExpressionSource(
+      `<view>\n  <button ${attribute} /></view>`,
+      { label: 'src/pages/payment/index.wxml' },
+    )).toThrow(/src\/pages\/payment\/index\.wxml:2.*wx:/);
+  });
+
+  it('accepts bound conditions and ignores commented-out controls', () => {
+    expect(() => validateWxmlExpressionSource(
+      '<!-- <view wx:if="stale" /> --><text wx:if="{{x < 3}}" /><text wx:elif="{{ready}}" />',
+    )).not.toThrow();
+  });
+
   it('accepts native WXML logical operators', () => {
     expect(() => validateWxmlExpressionSource(
       '<view wx:if="{{ready && count > 0}}" />',
