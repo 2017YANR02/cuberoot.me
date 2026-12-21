@@ -23,7 +23,7 @@ let last: { owner: string; event: EventId; updatedAt: number; bytes: number; cou
 export async function readTimerEvidence(owner: string, signal: AbortSignal, event: EventId = '333'): Promise<TimerEvidence | null> {
   signal.throwIfAborted();
   try {
-    const blob = localTimerSnapshot();
+    const blob = await localTimerSnapshot();
     const local = blob && await evidenceFromSnapshot(blob, signal, event);
     if (local) return local;
   } catch { /* Browser storage is optional. */ }

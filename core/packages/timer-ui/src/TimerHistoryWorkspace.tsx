@@ -43,6 +43,7 @@ import { TimerHistoryTagBadges, TimerHistoryTagFilter } from './TimerHistoryTags
 
 export interface TimerHistoryWorkspaceHandle { dismiss(): boolean; clearFilters(): void; }
 export interface TimerHistoryWorkspaceProps {
+  onMigrate?(): void;
   /** A host toolbar owns search and settings in the compact results view. */
   minimal?: boolean;
   searchQuery?: string;
@@ -99,7 +100,7 @@ function HistoryRows({ solves, minimal, children }: {
 }
 
 export function TimerHistoryWorkspace({
-  minimal = false, searchQuery, onSearchQueryChange,
+  onMigrate, minimal = false, searchQuery, onSearchQueryChange,
   ref, onBlockingChange, quickMenuOpen, onQuickMenuOpenChange, dateRangeLabels, rollingPickerLabels, onRollingColumnsChange, onCopyText, viewportBottomInset, desktopCommands,
   historyContextKey, solves, isZh, onRowClick, onBulkDelete,
   onQuickPenalty, onQuickDelete, onQuickComment,
@@ -866,6 +867,9 @@ export function TimerHistoryWorkspace({
           <div className="history-empty">
             {tr({ zh: '还没有成绩。按住空格开始计时。', en: 'No solves yet. Hold space to start.'
             })}
+            {onMigrate && <button type="button" className="hint-btn" data-no-timer onClick={onMigrate}>
+              {tr({ zh: '从 csTimer 或 DCTimer 迁移', en: 'Migrate from csTimer or DCTimer' })}
+            </button>}
           </div>
         )}
         {solves.length > 0 && filteredReversed.length === 0 && (

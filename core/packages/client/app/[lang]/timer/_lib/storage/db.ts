@@ -1,10 +1,11 @@
+import { TimerRecordStore, indexedTimerRows, webTimerDatabaseName } from '@cuberoot/timer-ui/timer-storage';
 import { appendTimerImportSessions } from '@cuberoot/shared/timer/import-timer';
 import { createNetOutboxStorage } from '@cuberoot/timer-ui';
 import { uploadNetRecordedAttempt, decodeNetBattleSession } from '@cuberoot/shared/timer';
 import * as netBattleClient from '@/lib/battle-room-api';
 import { NetRecordingOutbox, upsertNetRecordedSolve } from '@cuberoot/shared/timer';
 /**
- * localStorage-backed solve store.
+ * Hydrated before TimerShell mounts. localStorage is the legacy migration source.
  *
  * v3 adds a SESSION layer on top of the v2 per-event model (cstimer / dctimer
  * style named sessions). loadAll()/saveAll() still operate on the ACTIVE
@@ -20,6 +21,7 @@ import { NetRecordingOutbox, upsertNetRecordedSolve } from '@cuberoot/shared/tim
 
 import {
   createTimerDatabase,
+  decodeTimerDatabase,
   parseTimerDatabaseJson,
   summarizeTimerDatabase,
   type EventId,
@@ -90,6 +92,90 @@ function emptyDb(): DbShapeV3 {
   return createTimerDatabase(environment.nowMs, environment.sessionId, environment.language);
 }
 
+
+let records: TimerRecordStore | undefined;
+let opening: Promise<void> | undefined;
+let writes = Promise.resolve();
+let pendingWrites = 0;
+let persistRequested = false;
+let writeFailure = false;
+export function timerWriteFailed() { return writeFailure; }
+export function flushTimerWrites() { return writes; }
+export function currentTimerDatabase() { return loadRaw(); }
+export async function mergeSyncedTimerData(update: (current: DbShapeV3) => DbShapeV3, valid: () => boolean) {
+  await writes;
+  if (!valid()) return false;
+  const current = loadRaw();
+  const original = volatileDatabase?.dataBySession;
+  const next = update(current);
+  if (next === current) return false;
+  await enqueue(next, {}, () => valid() && volatileDatabase?.dataBySession === original);
+  return true;
+}
+export function canUndoTimerImport() { return !!records?.get('recovery'); }
+
+export function openTimerDatabase() {
+  return opening ??= (async () => {
+    const store = new TimerRecordStore(indexedTimerRows(webTimerDatabaseName));
+    const current = await store.load();
+    const raw = current ? null :
+      localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_V2_KEY) ?? localStorage.getItem(LEGACY_V1_KEY);
+    const database = current ? decodeTimerDatabase(current.database, databaseEnvironment())
+      : raw === null ? emptyDb() : parseTimerDatabaseJson(raw, databaseEnvironment());
+    if (!database) throw new Error('Unreadable timer data');
+    if (!current) await store.save({ database });
+    records = store;
+    if (database.sessions.some(session => Object.values(database.dataBySession[session.id]).some(list => list?.length))) {
+      persistRequested = true;
+      void navigator.storage?.persist?.().catch(() => false);
+    }
+    rememberDatabase(database);
+    window.addEventListener('beforeunload', event => {
+      if (pendingWrites || writeFailure) { event.preventDefault(); event.returnValue = true; }
+    });
+  })().catch(error => { opening = undefined; throw error; });
+}
+
+function enqueue(db: DbShapeV3, extra?: Record<string,string|undefined>, canCommit?: () => boolean) {
+  const store = records!;
+  const previous = volatileDatabase;
+  if (!extra) rememberDatabase(db);
+  pendingWrites++;
+  const task = writes.catch(() => undefined).then(async () => {
+    await store.save({ database: db }, extra, canCommit);
+    // A local solve can be queued between the IDB revision check and completion.
+    // Leave the remote cursor untouched so the next exchange replays this page.
+    if (extra && volatileDatabase !== previous) throw new Error('Concurrent timer edit');
+    if (extra) rememberDatabase(db);
+  });
+  // A cancelled import has a caller that handles its error. It must not block
+  // subsequent sync attempts when all ordinary local changes were persisted.
+  writes = extra ? task.catch(error => { if (writeFailure) throw error; }) : task;
+  if (extra) void writes.catch(() => undefined);
+  void task.then(() => {
+    pendingWrites--;
+    writeFailure = false;
+    window.dispatchEvent(new Event('timer-saved'));
+  }, () => {
+    pendingWrites--;
+    if (!extra) writeFailure = true;
+    window.dispatchEvent(new Event('timer-save-error'));
+  });
+  return task;
+}
+
+export async function replaceTimerData(db: DbShapeV3, canCommit: () => boolean, undo = false) {
+  if (!records || !canCommit()) throw new Error('Timer not ready');
+  const original = volatileDatabase;
+  const current = loadRaw();
+  await enqueue(db, { recovery: undo ? undefined : JSON.stringify(current) }, () => canCommit() && original === volatileDatabase);
+}
+export async function undoTimerImport() {
+  const db = parseImportedDb(records?.get('recovery') ?? '');
+  if (!db) throw new Error('No recovery');
+  await replaceTimerData(db, () => true, true);
+}
+
 let volatileDatabase: DbShapeV3 | null = null;
 
 function rememberDatabase(database: DbShapeV3): DbShapeV3 {
@@ -98,6 +184,12 @@ function rememberDatabase(database: DbShapeV3): DbShapeV3 {
 }
 
 function loadRaw(): DbShapeV3 {
+  if (records && volatileDatabase) {
+    const db = volatileDatabase;
+    return { ...db, sessions: db.sessions.slice(), dataBySession: Object.fromEntries(
+      Object.entries(db.dataBySession).map(([id, events]) => [id, { ...events }]),
+    ) };
+  }
   try {
     const s = localStorage.getItem(KEY);
     if (s) {
@@ -135,6 +227,7 @@ function loadRaw(): DbShapeV3 {
 }
 
 function saveRaw(db: DbShapeV3): boolean {
+  if (records) { void enqueue(db); return true; }
   try {
     const current = localStorage.getItem(KEY);
     if (current && !parseTimerDatabaseJson(current, databaseEnvironment())) {
@@ -223,10 +316,14 @@ export function saveAll(byEvent: Record<string, Solve[]>): void {
   const db = loadRaw();
   db.dataBySession[db.activeSessionId] = byEvent as ByEvent;
   if (!saveRaw(db)) return;
+  if (records && !persistRequested) {
+    persistRequested = true;
+    void navigator.storage?.persist?.().catch(() => false);
+  }
   const n = bumpSaveCounter();
   const every = getSettings().autoBackupEvery | 0;
   if (every > 0 && n > 0 && n % every === 0) {
-    void pushBackup().catch(() => {}); // fire-and-forget:备份失败不影响保存本体
+    void writes.then(() => pushBackup()).catch(() => {}); // fire-and-forget:备份失败不影响保存本体
   }
 }
 
@@ -347,10 +444,16 @@ export interface NamedSessionImportResult {
 }
 
 /**
- * Add multiple named sessions in source order with one localStorage write.
+ * Add multiple named sessions in source order with one transaction.
  * Existing sessions and the active-session selection are left untouched.
  * A populated source session without an event is rejected before any write.
  */
+export async function migrateSessions(sources: readonly NamedSessionImport[], canCommit: () => boolean) {
+  void navigator.storage?.persist?.().catch(() => false);
+  const next = appendTimerImportSessions(loadRaw(), [...sources], { createId: genSessionId, now: Date.now, defaultName: defaultSessionName() });
+  await replaceTimerData(next, canCommit);
+}
+
 export function importNamedSessions(
   sources: readonly NamedSessionImport[],
 ): NamedSessionImportResult | null {
@@ -423,13 +526,13 @@ export async function restoreBackup(key: string, canCommit: () => boolean = () =
   if (/^\d+$/.test(key)) {
     try {
       const v = await idbBackupGet(Number(key));
-      if (v != null) return canCommit() && importJson(v);
+      if (v != null) return restoreTimerJson(v, canCommit);
     } catch { /* fall through to legacy */ }
   }
   try {
     const v = localStorage.getItem(key);
     if (!v) return false;
-    return canCommit() && importJson(v);
+    return restoreTimerJson(v, canCommit);
   } catch {
     return false;
   }
@@ -514,6 +617,13 @@ export function inspectImportJson(json: string): NativeImportPreview | null {
  * default session). Returns true on success.
  * For cstimer's export format, see `importCstimerJson` in `import_export.ts`.
  */
+export async function restoreTimerJson(json: string, canCommit: () => boolean) {
+  const db = parseImportedDb(json);
+  if (!db) return false;
+  if (!records) return canCommit() && saveRaw(db);
+  await replaceTimerData(db, canCommit);
+  return true;
+}
 export function importJson(json: string): boolean {
   const db = parseImportedDb(json);
   if (!db) return false;
@@ -577,7 +687,7 @@ export function updateInactiveTimerSolve(eventId: EventId, id: string, patch: Pa
     const solves = byEvent[eventId];
     const index = solves?.findIndex(solve => solve.id === id) ?? -1;
     if (index < 0 || !solves) continue;
-    solves[index] = { ...solves[index]!, ...patch };
+    byEvent[eventId] = solves.map((solve,i) => i === index ? { ...solve, ...patch } : solve);
     saveRaw(db);
     return;
   }
@@ -648,13 +758,14 @@ export function subscribeNetSolveSaved(listener: (sessionId: string, solve: Solv
   netSolveSavedListeners.add(listener);
   return () => { netSolveSavedListeners.delete(listener); };
 }
-export function saveNetSolve(sessionId: string, solve: Solve): void {
+export async function saveNetSolve(sessionId: string, solve: Solve): Promise<void> {
   const db = loadRaw();
   const existingSession = Object.entries(db.dataBySession).find(([, events]) => Object.values(events).some(solves => solves?.some(item => item.id === solve.id)));
   const byEvent = existingSession?.[1] ?? db.dataBySession[sessionId];
   if (!byEvent) throw new Error('Unknown timer session');
   byEvent[solve.event] = upsertNetRecordedSolve(byEvent[solve.event] ?? [], solve);
   if (!saveRaw(db)) throw new TimerSessionWriteError();
+  await flushTimerWrites();
   for (const listener of netSolveSavedListeners) listener(existingSession?.[0] ?? sessionId, solve);
 }
 

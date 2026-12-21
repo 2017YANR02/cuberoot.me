@@ -223,7 +223,7 @@ function parseAndroid(db: Database, tables: Set<string>): TimerImportSession[] |
       const bOrder = bRank !== null && bRank > 0 ? bRank : b.sourceIndex + 1;
       return aOrder - bOrder || a.sourceIndex - b.sourceIndex;
     });
-  const fallbackBase = Date.now() - sessionRows.length * 1_000_000;
+  const fallbackBase = 0;
 
   return sessionRows.flatMap(({ row }, sessionIndex) => {
     const sessionId = integer(row.id);
@@ -249,6 +249,7 @@ function parseAndroid(db: Database, tables: Set<string>): TimerImportSession[] |
       name: text(row.name).trim() || `Session ${sessionId + 1}`,
       ...eventMatch,
       solves,
+      ...(result.values.length > solves.length ? { skipped: result.values.length - solves.length } : {}),
     }];
   });
 }
@@ -279,7 +280,7 @@ function parseIos(db: Database, tables: Set<string>): TimerImportSession[] | nul
     ...customSessions.map(({ id, name }) => ({ id, name })),
     ...orphanIds.map((id) => ({ id, name: `Session ${id}` })),
   ];
-  const fallbackBase = Date.now() - sourceSessions.length * 1_000_000;
+  const fallbackBase = 0;
 
   return sourceSessions.map((session, sessionIndex) => {
     const eventMatch = dctimerEvent(types.get(session.id));
@@ -298,6 +299,7 @@ function parseIos(db: Database, tables: Set<string>): TimerImportSession[] | nul
       name: session.name.trim() || `Session ${session.id || 1}`,
       ...eventMatch,
       solves,
+      ...(sessionResultRows.length > solves.length ? { skipped: sessionResultRows.length - solves.length } : {}),
     };
   });
 }

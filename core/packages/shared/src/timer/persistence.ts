@@ -67,7 +67,7 @@ import { DEFAULT_TIMER_AUTO_MARK_WCA_SCRAMBLE } from './wca-practice';
 
 export const TIMER_DATABASE_VERSION = 3;
 export const TIMER_STORE_SCHEMA_VERSION = 2;
-export const MAX_TIMER_BACKUP_BYTES = 10 * 1024 * 1024;
+export const MAX_TIMER_BACKUP_BYTES = 128 * 1024 * 1024;
 
 const MAX_DATE_MS = 8_640_000_000_000_000;
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);

@@ -348,7 +348,11 @@ function TimerBootSuccessMarker() {
   return null;
 }
 
-const importTimerShell = () => import('../_shell/TimerShell');
+const importTimerShell = async () => {
+  const [shell, db] = await Promise.all([import('../_shell/TimerShell'), import('../_lib/storage/db')]);
+  await db.openTimerDatabase();
+  return shell;
+};
 
 export default function TimerBootstrap({
   loadTimerShell = importTimerShell,

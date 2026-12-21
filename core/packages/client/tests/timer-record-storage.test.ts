@@ -1,0 +1,102 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import { IDBFactory } from 'fake-indexeddb';
+import { createTimerDatabase, type Solve } from '@cuberoot/shared/timer';
+import { planTimerImport, previewTimerMigration } from '@cuberoot/shared/timer/import-timer';
+import { parseCstimerExport } from '@cuberoot/shared/timer/import-cstimer';
+import { TimerRecordStore, chunkedTimerRows, indexedTimerRows, type TimerPatch } from '@cuberoot/timer-ui/timer-storage';
+
+vi.mock('@/lib/douyin-content', () => ({ isDouyinToolSurface: () => false }));
+const first: Solve = { event:'333',id:'a',scramble:'R',penalty:'ok',ts:1000,timeMs:10245 };
+const legacy = () => ({ version:3 as const, activeSessionId:'s',
+  sessions:[{id:'s',name:'Old',createdTs:1}], dataBySession:{s:{'333':[first]}} });
+const key = 'cuberoot-timer.v3';
+beforeEach(() => {
+  vi.resetModules();
+  const values = new Map([[key,JSON.stringify(legacy())]]);
+  vi.stubGlobal('localStorage',{getItem:(k:string) => values.get(k) ?? null, setItem:(k:string,v:string)=> values.set(k,v)});
+  vi.stubGlobal('window',new EventTarget());
+  vi.stubGlobal('indexedDB',new IDBFactory());
+});
+
+it('migrates without touching the previous DB, persists changes, restores across reloads', async () => {
+  const db = await import('@/app/[lang]/timer/_lib/storage/db');
+  await db.openTimerDatabase();
+  expect(db.loadAll()['333']).toEqual([first]);
+  db.saveAll({'333':[first,{...first,id:'b'}]});
+  await db.flushTimerWrites();
+  await db.migrateSessions([{name:'Import',event:'333',solves:[first]}],()=>true);
+  expect(db.listSessions()).toHaveLength(2);
+  vi.resetModules();
+  const next = await import('@/app/[lang]/timer/_lib/storage/db');
+  await next.openTimerDatabase();
+  expect(next.listSessions()).toHaveLength(2);
+  expect(next.canUndoTimerImport()).toBe(true);
+  await next.undoTimerImport();
+  expect(next.listSessions()).toHaveLength(1);
+  expect(next.loadAll()['333']).toHaveLength(2);
+  expect(localStorage.getItem(key)).toEqual(JSON.stringify(legacy()));
+});
+
+it('refuses to overwrite a damaged migration source',async () => {
+  localStorage.setItem(key,'{broken');
+  const db = await import('@/app/[lang]/timer/_lib/storage/db');
+  await expect(db.openTimerDatabase()).rejects.toThrow();
+  expect(localStorage.getItem(key)).toBe('{broken');
+});
+
+it('writes only one new row and the header, rejects stale writers, and reassembles large native values',async () => {
+  const backend = indexedTimerRows('test');
+  const patches: TimerPatch[] = [];
+  const writer = new TimerRecordStore(chunkedTimerRows({read:backend.read,commit:async patch => {
+    patches.push(patch); await backend.commit(patch);
+  }}));
+  const database = createTimerDatabase(0,'s','en');
+  database.dataBySession.s = {'333':[first]};
+  const large = 'x'.repeat(127999) + '🌙' + '中'.repeat(270000);
+  await writer.save({database},{ recovery:large });
+  const stale = new TimerRecordStore(chunkedTimerRows(backend));
+  await stale.load();
+  expect(stale.get('recovery')).toBe(large);
+  database.dataBySession.s = {'333':[first,{...first,id:'b'}]};
+  await writer.save({database});
+  expect(patches[1].put).toHaveLength(2);
+  await expect(stale.save({database})).rejects.toThrow();
+  const after = await new TimerRecordStore(chunkedTimerRows(backend)).load();
+  expect(after?.database).toEqual(database);
+});
+
+it('deduplicates by full result including metadata and keeps separate identical attempts',() => {
+  const source = parseCstimerExport(JSON.stringify({ session1:[[[0,10245],'R','',1],[[0,10245],'R','',1],[[0,10245],'R','different',1]] }));
+  const preview = previewTimerMigration(planTimerImport(source,{'1':'333'}),legacy());
+  expect(preview.duplicates).toBe(1);
+  expect(preview.added).toBe(2);
+  expect(preview.sessions[0].solves[1].comment).toBe('different');
+});
+
+it('merges sync retries once by id, retaining local changes and chronological order', async () => {
+  const { mergeTimerEntries } = await import('@cuberoot/timer-ui');
+  const db = legacy();
+  const session = db.sessions[0];
+  const page = [
+    { session, solve: { ...first, comment: 'stale' } },
+    { session, solve: { ...first, id: 'prior', ts: 50 } },
+    { session: { ...session, id: 'new' }, solve: { ...first, id: 'later' } },
+  ];
+  const next = mergeTimerEntries(db, page);
+  expect(next.dataBySession.s['333']).toEqual([page[1].solve, first]);
+  expect(next.dataBySession.new['333']).toEqual([page[2].solve]);
+  expect(mergeTimerEntries(next, page)).toBe(next);
+  expect(db).toEqual(legacy());
+});
+
+it('does not block later sync after cancelling an import', async () => {
+  const db = await import('@/app/[lang]/timer/_lib/storage/db');
+  await db.openTimerDatabase();
+  let allowed = true;
+  const pending = db.replaceTimerData(createTimerDatabase(0,'other','en'), () => allowed);
+  allowed = false;
+  await expect(pending).rejects.toThrow();
+  await db.flushTimerWrites();
+  expect(db.loadAll()['333']).toEqual([first]);
+  expect(db.canUndoTimerImport()).toBe(false);
+});

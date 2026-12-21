@@ -1,0 +1,193 @@
+import type { TimerDatabase, TimerStoreData, EventId, Solve } from '@cuberoot/shared/timer';
+
+export type TimerPatch = { expected: string; revision: string; put: [string, string][]; remove: string[] };
+export interface TimerRows {
+  read(): Promise<[string, string][]>;
+  commit(patch: TimerPatch, valid?: () => boolean): Promise<void>;
+}
+
+// Keep individual native rows below Android CursorWindow and ArkWeb limits,
+// including the before-import snapshot. Split before encoding on the bridge.
+export function chunkedTimerRows(rows: TimerRows): TimerRows {
+  const widths = new Map<string, number>();
+  const part = (key: string, i: number) => '@' + i + ':' + key;
+  return {
+    async read() {
+      const all = new Map(await rows.read());
+      const result: [string,string][] = [];
+      for (const [key, content] of all) {
+        if (key.startsWith('@')) continue;
+        if (!content.startsWith('chunks:')) { result.push([key,content]); continue; }
+        const n = Number(content.slice(7));
+        if (!Number.isSafeInteger(n) || n < 1 || n > all.size) throw new Error('Invalid timer row');
+        let joined = '';
+        for (let i=0; i<n; i++) {
+          const block = all.get(part(key,i));
+          if (block === undefined) throw new Error('Missing timer row');
+          joined += block;
+        }
+        widths.set(key, n);
+        result.push([key,joined]);
+      }
+      return result;
+    },
+    async commit(patch) {
+      const remove = [...patch.remove];
+      const put: [string,string][] = [];
+      const next = new Map(widths);
+      for (const key of [...remove, ...patch.put.map(([key]) => key)]) {
+        for (let i=0; i<(widths.get(key) ?? 0); i++) remove.push(part(key,i));
+        next.delete(key);
+      }
+      for (const [key,value] of patch.put) {
+        if (value.length < 128000) { put.push([key,value]); continue; }
+        let n = 0;
+        for (let i=0; i<value.length;) {
+          let end = i + 128000;
+          if (/[\uD800-\uDBFF]/.test(value.charAt(end-1))) end--;
+          put.push([part(key,n++),value.slice(i,end)]);
+          i = end;
+        }
+        next.set(key,n);
+        put.push([key,'chunks:' + n]);
+      }
+      await rows.commit({ ...patch, remove, put });
+      widths.clear();
+      next.forEach((n,k) => widths.set(k,n));
+    },
+  };
+}
+
+export function indexedTimerRows(name: string): TimerRows {
+  const open = () => new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open(name, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('records');
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('Blocked timer database'));
+    req.onsuccess = () => resolve(req.result);
+  });
+  return {
+    async read() {
+      const db = await open();
+      try {
+        return await new Promise<[string,string][]>((resolve, reject) => {
+          const tx = db.transaction('records');
+          const store = tx.objectStore('records');
+          const keys = store.getAllKeys();
+          const values = store.getAll();
+          tx.onabort = () => reject(tx.error);
+          tx.oncomplete = () => resolve(keys.result.map((key, i) => [String(key), values.result[i]]));
+        });
+      } finally { db.close(); }
+    },
+    async commit({ expected, revision, put, remove }, valid) {
+      const db = await open();
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const tx = db.transaction('records', 'readwrite');
+          const store = tx.objectStore('records');
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error ?? new Error('Concurrent timer edit'));
+          const check = store.get('revision');
+          check.onsuccess = () => {
+            if (valid && !valid()) { reject(new Error('Import cancelled')); tx.abort(); return; }
+            if ((check.result ?? '') !== expected) { tx.abort(); return; }
+            for (const key of remove) store.delete(key);
+            for (const [key, value] of put) store.put(value, key);
+            store.put(revision, 'revision');
+          };
+        });
+      } finally { db.close(); }
+    },
+  };
+}
+
+type Snapshot = { database: TimerDatabase } & Partial<Omit<TimerStoreData, 'database'>>;
+type Layout = [string, EventId, number][];
+const rowKey = (session: string, event: EventId, index: number) => JSON.stringify([session, event, index]);
+
+/** Each event is chronological. An append changes one row and the small directory.
+ * Compare the revision inside the same transaction to reject stale tabs/windows. */
+export class TimerRecordStore {
+  private rows = new Map<string, string>();
+  private ready = false;
+  private snapshot?: Snapshot;
+  constructor(private backend: TimerRows) {}
+
+  async load(): Promise<Snapshot | undefined> {
+    if (this.ready) return this.snapshot;
+    const rows = new Map(await this.backend.read());
+    const header = rows.get('header');
+    if (rows.size && (!header || !rows.get('revision'))) throw new Error('Incomplete timer store');
+    if (header) {
+      const { envelope, sessions, layout } = JSON.parse(header) as {
+        envelope: Snapshot; sessions: string[]; layout: Layout;
+      };
+      const events = Object.create(null) as TimerDatabase['dataBySession'];
+      for (const id of sessions) events[id] = Object.create(null);
+      let count = 0;
+      for (const [id, event, n] of layout) {
+        if (!Number.isSafeInteger(n) || n < 0 || n > rows.size || events[id][event]) throw new Error('Invalid timer layout');
+        const list: Solve[] = [];
+        for (let i = 0; i < n; i++) list.push(JSON.parse(rows.get(rowKey(id, event, i))!));
+        events[id][event] = list;
+        count += n;
+      }
+      if (count !== [...rows.keys()].filter(key => key.startsWith('[')).length) throw new Error('Unexpected timer records');
+      envelope.database.dataBySession = events;
+      this.snapshot = envelope;
+    }
+    this.rows = rows;
+    this.ready = true;
+    return this.snapshot;
+  }
+
+  get(key: string) { return this.rows.get(key); }
+
+  async save(value: Snapshot, extras: Record<string, string | undefined> = {}, canCommit = () => true) {
+    await this.load();
+    const { dataBySession, ...database } = value.database;
+    const layout: Layout = [];
+    const previous = this.snapshot?.database.dataBySession;
+    const put: [string,string][] = [];
+    const remove: string[] = [];
+    const set = (key: string, content?: string) => {
+      if (content === this.rows.get(key)) return;
+      if (content === undefined) remove.push(key);
+      else put.push([key, content]);
+    };
+    for (const [id, events] of Object.entries(dataBySession)) {
+      for (const [raw, list] of Object.entries(events)) {
+        const event = raw as EventId;
+        if (!list) continue;
+        layout.push([id, event, list.length]);
+        const old = previous?.[id]?.[event];
+        if (list === old) continue;
+        for (let i = 0; i < list.length; i++) {
+          if (list[i] !== old?.[i]) set(rowKey(id,event,i), JSON.stringify(list[i]));
+        }
+      }
+    }
+    for (const [id, events] of Object.entries(previous ?? {})) {
+      for (const [raw, list] of Object.entries(events)) {
+        const event = raw as EventId;
+        for (let i = dataBySession[id]?.[event]?.length ?? 0; i < (list?.length ?? 0); i++) remove.push(rowKey(id,event,i));
+      }
+    }
+    set('header', JSON.stringify({ envelope: { ...value, database }, sessions: Object.keys(dataBySession), layout }));
+    for (const [key, content] of Object.entries(extras)) set(key, content);
+    if (!canCommit()) throw new Error('Import cancelled');
+    if (!put.length && !remove.length) return;
+    const revision = crypto.randomUUID();
+    await this.backend.commit({ expected: this.rows.get('revision') ?? '', revision, put, remove }, canCommit);
+    for (const key of remove) this.rows.delete(key);
+    for (const [key, content] of put) this.rows.set(key,content);
+    this.rows.set('revision', revision);
+    // Copy the containers: legacy callers replace arrays on existing event maps.
+    this.snapshot = { ...value, database: { ...database, dataBySession: Object.fromEntries(
+      Object.entries(dataBySession).map(([id, events]) => [id, { ...events }]),
+    ) } };
+  }
+}
+
+export const webTimerDatabaseName = 'cuberoot-timer-records';

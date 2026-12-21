@@ -1,3 +1,4 @@
+import { chunkedTimerRows, indexedTimerRows, TimerRecordStore, type TimerRows } from '@cuberoot/timer-ui/timer-storage';
 import { decodeWatchTimerRecord, watchTimerSolve, type WatchTimerRecord } from '../watch-timer';
 import { consumeTimerSeed, type TimerSeedTicket } from '@cuberoot/shared/timer/sync-seed';
 import { advanceTimerAutoBackupCadence, TIMER_BACKUP_KEEP, type TimerLocalBackupEntry } from '@cuberoot/shared/timer/backup-client';
@@ -14,6 +15,7 @@ import {
   createAndActivateTimerSession,
   createTimerStoreData,
   decodeTimerStoreData,
+  decodeTimerSolve,
   deleteTimerSession,
   moveTimerSolveToSession,
   parseTimerStoreJson,
@@ -37,6 +39,7 @@ export interface TimerStoreDriver {
   listBackups?(): Promise<TimerLocalBackupEntry[]>;
   readBackup?(key: string): Promise<string | undefined>;
   read(): Promise<unknown | undefined>;
+  lastValidated?(): TimerStoreData | undefined;
   readRecovery(): Promise<unknown | undefined>;
   hasReceipt?(id: string): Promise<boolean>;
   write(data: TimerStoreData, canCommit?: () => boolean, receipt?: string): Promise<void>;
@@ -228,15 +231,19 @@ export class TimerRepository {
         ts: this.environment.now(),
       };
       for (let attempt = 0; attempt < 2; attempt += 1) {
-        const data = await this.loadUnlocked();
+        const data = this.driver.lastValidated?.() ?? await this.loadUnlocked();
         const sessionId = targetSessionId ?? data.database.activeSessionId;
         const byEvent = data.database.dataBySession[sessionId];
         if (!byEvent) throw new TimerSessionRepositoryError('unknown-session');
         const solves = byEvent[input.event] ?? [];
         if (solves.some((entry) => entry.id === solve.id)) return data;
-        byEvent[input.event] = [...solves, solve].sort((a, b) => a.ts - b.ts);
-        const decoded = decodeTimerStoreData(data);
-        if (!decoded) throw new CorruptTimerStoreError();
+        const validated = decodeTimerSolve(solve, input.event);
+        if (!validated) throw new CorruptTimerStoreError();
+        const list = [...solves, validated];
+        if (solves.length && solves[solves.length - 1].ts > validated.ts) list.sort((a,b) => a.ts - b.ts);
+        const decoded = { ...data, database: { ...data.database, dataBySession: {
+          ...data.database.dataBySession, [sessionId]: { ...byEvent, [input.event]: list },
+        } } };
         try {
           await this.driver.write(decoded);
           return decoded;
@@ -500,12 +507,24 @@ export class TimerRepository {
     });
   }
 
+  mergeEntries(merge: (database: TimerStoreData['database']) => TimerStoreData['database'], valid: () => boolean) {
+    return this.run(async () => {
+      const current = await this.loadUnlocked();
+      const database = merge(current.database);
+      if (database === current.database) return current;
+      return this.writeSessionData({ ...current, database }, valid);
+    });
+  }
+
   importSessions(sessions: TimerImportPlan['sessions'], canCommit: () => boolean = () => true): Promise<TimerStoreData> {
     return this.run(async () => {
       const data = await this.loadUnlocked();
       const database = appendTimerImportSessions(data.database, sessions, { createId: this.environment.createId, now: this.environment.now, defaultName: timerDefaultSessionName(data.settings.language) });
       if (!canCommit()) throw new Error('Import cancelled');
-      return this.writeSessionData({ ...data, database }, canCommit);
+      const next = decodeTimerStoreData({ ...data, database });
+      if (!next) throw new CorruptTimerStoreError();
+      await this.driver.writeWithRecovery(next, data, canCommit);
+      return next;
     });
   }
 
@@ -646,7 +665,21 @@ function openDatabase(): Promise<IDBDatabase> {
   });
 }
 
+let installedRows: TimerRows | undefined;
+export function configureTimerStorage(rows?: TimerRows) { installedRows = rows && chunkedTimerRows(rows); }
+
 export class IndexedDbTimerStoreDriver implements TimerStoreDriver {
+  private records?: TimerRecordStore;
+  private committed?: TimerStoreData;
+  lastValidated() { return this.committed; }
+  private get current() {
+    return this.records ??= new TimerRecordStore(installedRows ?? indexedTimerRows('cuberoot-installed-timer'));
+  }
+  private async legacy(key: string) {
+    const db = await openDatabase();
+    try { return await requestResult(db.transaction(STORE_NAME).objectStore(STORE_NAME).get(key)); }
+    finally { db.close(); }
+  }
   async createBackup(data: TimerStoreData): Promise<void> {
     const db = await openDatabase();
     try {
@@ -670,82 +703,49 @@ export class IndexedDbTimerStoreDriver implements TimerStoreDriver {
   async readBackup(key: string): Promise<string | undefined> { return (await this.backupEntries()).find(entry => entry.key === key)?.json; }
 
   async read(): Promise<unknown | undefined> {
-    const database = await openDatabase();
-    try {
-      const transaction = database.transaction(STORE_NAME, 'readonly');
-      const done = transactionDone(transaction);
-      const value = await requestResult(transaction.objectStore(STORE_NAME).get(TIMER_KEY));
-      await done;
-      return value;
-    } finally {
-      database.close();
+    const stored = await this.current.load();
+    if (stored) {
+      if (!this.committed) this.committed = decodeTimerStoreData(stored) ?? undefined;
+      return stored;
     }
+    // Retain the previous store unchanged. Never initialize over unreadable data.
+    const raw = await this.legacy(TIMER_KEY);
+    if (raw === undefined) return undefined;
+    const data = decodeTimerStoreData(raw);
+    if (!data) return raw;
+    const counter = await this.legacy('timer-backup-counter');
+    await this.current.save(data, { counter: String(counter ?? 0) });
+    this.committed = data;
+    return data;
   }
 
   async hasReceipt(id: string): Promise<boolean> {
-    const database = await openDatabase();
-    try {
-      const transaction = database.transaction(STORE_NAME, 'readonly');
-      const done = transactionDone(transaction);
-      const value = await requestResult(transaction.objectStore(STORE_NAME).get(`receipt:${id}`));
-      await done;
-      return value === true;
-    } finally { database.close(); }
+    await this.current.load();
+    return !!this.current.get('receipt:' + id) || await this.legacy('receipt:' + id) === true;
   }
 
   async write(data: TimerStoreData, canCommit?: () => boolean, receipt?: string): Promise<void> {
-    const database = await openDatabase(); let shouldBackup = false;
-    let writing: IDBTransaction | undefined;
-    try {
-      const transaction = database.transaction(STORE_NAME, 'readwrite'); const done = transactionDone(transaction);
-      writing = transaction;
-      // A synchronous quota/serialization failure can precede the transaction's abort event.
-      void done.catch(() => undefined);
-      const store = transaction.objectStore(STORE_NAME);
-      const previous = await requestResult(store.get(TIMER_KEY)) as TimerStoreData | undefined;
-      const previousCount = previous ? summarizeTimerDatabase(previous.database).solveCount : 0;
-      const added = Math.max(0, summarizeTimerDatabase(data.database).solveCount - previousCount);
-      const count = Number(await requestResult(store.get('timer-backup-counter')) ?? 0);
-      if (canCommit && !canCommit()) { await done; throw new Error('Import cancelled'); }
-      const cadence = advanceTimerAutoBackupCadence(count, added, data.settings.autoBackupEvery);
-      if (added) store.put(cadence.next, 'timer-backup-counter');
-      shouldBackup = cadence.due;
-      store.put(data, TIMER_KEY);
-      if (receipt) store.put(true, `receipt:${receipt}`);
-      await done;
-    } catch (error) {
-      try { writing?.abort(); } catch { /* Already committed or aborted. */ }
-      throw error;
-    } finally { database.close(); }
-    if (shouldBackup) await this.createBackup(data).catch(() => undefined);
+    const previous = await this.current.load();
+    const before = previous ? summarizeTimerDatabase(previous.database).solveCount : 0;
+    const added = Math.max(0, summarizeTimerDatabase(data.database).solveCount - before);
+    const cadence = advanceTimerAutoBackupCadence(Number(this.current.get('counter') ?? 0), added, data.settings.autoBackupEvery);
+    const extras: Record<string,string> = { counter: String(cadence.next) };
+    if (receipt) extras['receipt:' + receipt] = '1';
+    await this.current.save(data, extras, canCommit);
+    this.committed = data;
+    if (added && typeof window !== 'undefined') window.dispatchEvent(new Event('timer-saved'));
+    if (cadence.due) await this.createBackup(data).catch(() => undefined);
   }
 
   async readRecovery(): Promise<unknown | undefined> {
-    const database = await openDatabase();
-    try {
-      const transaction = database.transaction(STORE_NAME, 'readonly');
-      const done = transactionDone(transaction);
-      const value = await requestResult(transaction.objectStore(STORE_NAME).get(RECOVERY_KEY));
-      await done;
-      return value;
-    } finally {
-      database.close();
-    }
+    await this.current.load();
+    const copy = this.current.get(RECOVERY_KEY);
+    return copy === undefined ? this.legacy(RECOVERY_KEY) : JSON.parse(copy) ?? undefined;
   }
 
   async writeWithRecovery(data: TimerStoreData, recovery: unknown, canCommit?: () => boolean): Promise<void> {
-    const database = await openDatabase();
-    try {
-      if (canCommit && !canCommit()) throw new Error('Import cancelled');
-      const transaction = database.transaction(STORE_NAME, 'readwrite');
-      const done = transactionDone(transaction);
-      const store = transaction.objectStore(STORE_NAME);
-      if (recovery === undefined) store.delete(RECOVERY_KEY);
-      else store.put(recovery, RECOVERY_KEY);
-      store.put(data, TIMER_KEY);
-      await done;
-    } finally {
-      database.close();
-    }
+    await this.current.save(data, { [RECOVERY_KEY]: JSON.stringify(recovery ?? null) }, canCommit);
+    this.committed = data;
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('timer-saved'));
   }
 }

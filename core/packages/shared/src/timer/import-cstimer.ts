@@ -420,7 +420,7 @@ export function parseCstimerExport(jsonText: string, createId: () => string = ne
         penalty,
         scramble: typeof scramble === 'string' ? scramble : '',
         event,
-        ts: Number.isFinite(ts) ? ts * 1000 : Date.now(),
+        ts: Number.isFinite(ts) && ts >= 0 && ts <= 8.64e12 ? ts * 1000 : solves.length,
         comment: sniffed.comment,
         ...(stages ? { stages } : {}),
       });
@@ -433,6 +433,7 @@ export function parseCstimerExport(jsonText: string, createId: () => string = ne
       event,
       matched,
       solves,
+      ...(entries.length > solves.length ? { skipped: entries.length - solves.length } : {}),
     });
   }
 

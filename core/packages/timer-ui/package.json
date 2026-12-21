@@ -20,6 +20,7 @@
       "uqr": "runtime-neutral"
     },
     "runtime": {
+      "./timer-storage": "browser",
       "./video/video-strip.css": "asset",
       "./video/begin-record.wav": "asset",
       "./video/end-record.wav": "asset",
@@ -234,6 +235,7 @@
     }
   },
   "exports": {
+    "./timer-storage": "./src/timer-storage.ts",
     "./video/video-strip.css": "./src/video/video-strip.css",
     "./video/begin-record.wav": "./src/video/begin-record.wav",
     "./video/end-record.wav": "./src/video/end-record.wav",

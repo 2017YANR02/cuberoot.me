@@ -93,3 +93,58 @@
   .settings-modal .cstimer-import-row { align-items: flex-start; flex-direction: column; }
   .settings-modal .cstimer-target-picker { align-items: flex-start; flex-direction: column; }
 }
+
+.timer-migration {
+  display: grid;
+  gap: 10px;
+  margin-block: 16px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.timer-migration .migration-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.timer-migration p, .timer-migration small {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.timer-migration summary { cursor: pointer; padding-block: 7px; }
+.timer-migration .cstimer-import-row {
+  background: transparent;
+  border: 0;
+  padding: 7px 0;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.timer-migration .cstimer-import-info { min-width: 100px; }
+.timer-migration .migration-actions button {
+  border: 0;
+  border-radius: 999px;
+  padding: 9px 16px;
+  font: inherit;
+  color: var(--foreground);
+  background: var(--secondary);
+  cursor: pointer;
+}
+.timer-migration .migration-actions button.migration-primary {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+.timer-migration .migration-actions button:disabled { opacity: .5; cursor: default; }
+.timer-migration .migration-actions button:active { transform: scale(.98); }
+.timer-save-error {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  inset-inline: 12px;
+  z-index: 12000;
+  padding: 12px;
+  text-align: center;
+  background: var(--background);
+  color: var(--destructive);
+}

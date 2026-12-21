@@ -48,10 +48,10 @@ function lastRun(moves: SolveMove[], timeMs: number, size: number, target: Set<s
   }
 }
 
-export async function recordedRhythm(moves: string[], read = localTimerSnapshot) {
+export async function recordedRhythm(moves: string[], read: () => string | null | Promise<string | null> = localTimerSnapshot) {
   if (!canMatch(moves)) return 'unsupported';
   try {
-    const raw = read();
+    const raw = await read();
     if (raw === null) return 'empty';
     const { parseTimerDatabaseJson } = await import('@cuberoot/shared/timer/persistence');
     const db = parseTimerDatabaseJson(raw, { nowMs: 0, sessionId: 'default' });

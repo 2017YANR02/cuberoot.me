@@ -14,6 +14,7 @@ export interface TimerImportSession {
   matched: boolean;
   /** Parsed solves, sorted oldest to newest. */
   solves: Solve[];
+  skipped?: number;
 }
 
 export interface TimerImportPlan {
@@ -65,4 +66,42 @@ export function appendTimerImportSessions(
     next.dataBySession[id] = source.event ? { [source.event]: source.solves.map(solve => ({ ...solve, event: source.event! })).sort((a,b) => a.ts-b.ts) } : {};
   }
   return next;
+}
+
+// Multiset comparison preserves genuinely repeated solves in the source. Never
+// compare random IDs assigned by a parser or judge a duplicate by time alone.
+export function previewTimerMigration(plan: TimerImportPlan, database?: import('./persistence').TimerDatabase) {
+  const available = new Map<string, number>();
+  const fingerprint = (event: EventId, solve: Solve) => JSON.stringify([
+    event, solve.ts, solve.timeMs, solve.penalty, solve.scramble, solve.comment ?? '',
+    solve.stages ?? null, solve.reconstruction ?? null,
+  ]);
+  const add = (key: string) => available.set(key,(available.get(key) ?? 0) + 1);
+  const seen = (key: string) => {
+    const n = available.get(key) ?? 0;
+    if (n) available.set(key,n-1);
+    return n > 0;
+  };
+  for (const session of database?.sessions ?? []) {
+    const events = database!.dataBySession[session.id];
+    const lists = Object.values(events);
+    if (!lists.some(list => list?.length)) add(JSON.stringify([session.name,session.event]));
+    for (const list of lists) for (const solve of list ?? []) add(fingerprint(solve.event,solve));
+  }
+  let duplicates = 0, first = Infinity, last = -Infinity;
+  const groups = plan.sessions.map(session => {
+    const solves = session.solves.filter(solve => {
+      if (solve.ts >= Date.UTC(1990,0,1)) {
+        first = Math.min(first,solve.ts);
+        last = Math.max(last,solve.ts);
+      }
+      if (!session.event || !seen(fingerprint(session.event, solve))) return true;
+      duplicates++;
+      return false;
+    });
+    const skip = !solves.length && (session.solves.length > 0 || seen(JSON.stringify([session.name,session.event])));
+    return { ...session, solves, skip };
+  });
+  const sessions = groups.filter(group => !group.skip).map(({skip, ...group}) => group);
+  return { sessions, groups, duplicates, first, last, added: plan.solveCount - duplicates };
 }
