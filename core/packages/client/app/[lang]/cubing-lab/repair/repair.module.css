@@ -53,6 +53,9 @@
 }
 
 .inputRow textarea:focus { border-color: var(--lab-accent); }
+.sequence { font: 550 16px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; }
+.field .select { min-width: 0; }
+.field .select select { overflow: clip; text-overflow: ellipsis; }
 .select select {
   max-width: 100%;
   width: fit-content;

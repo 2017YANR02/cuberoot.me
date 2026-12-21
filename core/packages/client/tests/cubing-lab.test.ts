@@ -7,6 +7,8 @@ import { recognizePllExact } from '@cuberoot/shared/timer/reconstruct/cfop-recog
 import oll from '@cuberoot/shared/data/oll.json';
 import { type FaceChar, type MoveId } from '@/lib/daily-cube-engine';
 import { OLL_SET, PLL_SET } from '@/lib/recognize-sets';
+import { parsePastedScrambles } from '@/lib/scramble-lines';
+import { inputTurns } from '@/app/[lang]/cubing-lab/repair/turn-input';
 import { candidateStates, narrowStates, parseTurns, progressStates, repairTurns, searchProgressStates, verifiedShortcut, type Observation } from '@/app/[lang]/cubing-lab/repair/repair-engine';
 import { drillForCases, frontRightSlots, matching, positions, possible, recommend, remember, review, validConfusions, withoutClue } from '@/app/[lang]/cubing-lab/peek/positions';
 import { question } from '@/app/[lang]/cubing-lab/peek/judgment';
@@ -19,6 +21,31 @@ import { analyse, checkAttempt, consistency, retest, sideAt, timeInput, validMat
 import { practiceScramble } from '@/app/[lang]/cubing-lab/practiceScramble';
 
 describe('Scramble Rescue', () => {
+  it('can separate disputed taps without correcting the player or suggesting moves', () => {
+    const target = "D2 L U' B2 D R' U F2 B' D2 R U'".split(' ') as MoveId[];
+    const all = candidateStates(target);
+    const answers: Observation[] = [
+      { index: 26, face: 'R' }, { index: 6, face: 'R' },
+      { index: 17, face: 'F' }, { index: 1, face: 'L' },
+    ];
+    const conflict = narrowStates(all, answers);
+    expect(conflict.remaining).toHaveLength(0);
+    expect(new Set(conflict.recheck)).toEqual(new Set([1, 26]));
+    const index = conflict.check;
+    expect(index).toBeGreaterThanOrEqual(0);
+    expect(index % 9).not.toBe(4);
+    expect(answers.some(a => a.index === index)).toBe(false);
+    const possible = all.filter(c => answers.filter(a => c.state[a.index] !== a.face).length === 1);
+    expect(possible.length).toBeGreaterThan(conflict.recheck.length);
+    for (const { state } of possible) {
+      const result = narrowStates(all, [...answers, { index, face: state[index] as FaceChar }]);
+      expect(result.remaining).toHaveLength(0);
+      expect(result.recheck).toEqual([answers.find(a => state[a.index] !== a.face)!.index]);
+      expect(result.check).toBe(-1);
+    }
+    expect(answers.map(a => a.face)).toEqual(['R', 'R', 'F', 'L']);
+  });
+
   it('checks a new sticker against one-tap alternatives without silently changing an answer', async () => {
     const target = "D2 L U' B2 D R' U F2 B' D2 R U'".split(' ') as MoveId[];
     const actual = applyScramble(3, "D2 L U' B2 D R' U F' B' D2 R U'");
@@ -36,6 +63,14 @@ describe('Scramble Rescue', () => {
       const conflict = await check();
       expect(conflict.recheck).toContain(answers[misread].index);
       expect(conflict.recheck).toContain(extra);
+      if (expanded) {
+        // No single additional color separates all suspected taps here.
+        expect(conflict.check).toBe(-1);
+      } else {
+        expect(conflict.check).toBeGreaterThanOrEqual(0);
+        answers.push({ index: conflict.check, face: face(conflict.check) });
+        expect((await check()).recheck).toEqual([answers[misread].index]);
+      }
       expect(answers[misread].face).toBe('U');
       answers[misread].face = face(answers[misread].index);
       const corrected = await check();
@@ -130,6 +165,20 @@ describe('Scramble Rescue', () => {
     expect(parseTurns("R'' U")).toBe('invalid');
     expect(parseTurns('R z U')).toBe('invalid');
     expect(parseTurns('U '.repeat(65))).toBe('long');
+  });
+
+  it('does not silently turn a pasted practice sheet into a single scramble', () => {
+    const sheet = "8. R U2\r\n\r\n 9) L' F\n10、D B2\n11: X";
+    expect(parsePastedScrambles(sheet)).toEqual(['R U2', "L' F", 'D B2', 'X']);
+    expect(inputTurns(sheet).parsed).toBeNull();
+    expect(inputTurns(sheet, 1).parsed).toEqual(["L'", 'F']);
+    expect(inputTurns(sheet, 3).parsed).toBe('invalid');
+    expect(inputTurns(sheet, 'join').parsed).toBeNull();
+    expect(inputTurns(" 9) U' F2'\n").parsed).toEqual(["U'", 'F2']);
+    expect(inputTurns("U R\nD F").parsed).toBeNull();
+    expect(inputTurns("U R\nD F", 'join').parsed).toEqual(['U', 'R', 'D', 'F']);
+    expect(inputTurns("U R\nD F", 0).parsed).toEqual(['U', 'R']);
+    expect(inputTurns("R ".repeat(33) + '\n' + "F ".repeat(32), 'join').parsed).toBe('long');
   });
   it('offers only a shorter sequence verified from the actual state, never the bare target', () => {
     const target = "D2 L U' B2 D R' U F2 B' D2 R U' L2 F2 L' D R' B L U2".split(' ') as MoveId[];

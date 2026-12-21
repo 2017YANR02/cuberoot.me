@@ -1,9 +1,8 @@
 'use client';
 
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Axis } from '@cuberoot/visualcube';
 import { FM_FIXED_COLOR, FM_IGNORED } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
-import { ClearButton } from '@/components/ClearButton';
 import CubeOrientationSelect from '@/components/CubeOrientationSelect';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { VisualCube } from '@/components/VisualCube';
@@ -16,9 +15,10 @@ import {
   ALL_MOVES, applyMoves, FACE_LABELS, FACES, invertMove, invertMoves, SOLVED_STATE, type FaceChar, type MoveId,
 } from '@/lib/daily-cube-engine';
 import {
-  candidateStates, editTurns, MOVE_LIMIT, narrowStates, normalizeTurns, parseTurns, progressStates, repairTurns,
+  candidateStates, editTurns, narrowStates, progressStates, repairTurns,
   searchProgressStates, verifiedShortcut, type Observation, type TurnEdit,
 } from './repair-engine';
+import TurnInput, { useTurnInput } from './TurnInput';
 import styles from './repair.module.css';
 
 const EXAMPLE = "D2 L U' B2 D R' U F2 B' D2 R U'";
@@ -32,45 +32,22 @@ type WithStop = WithTarget & { stop: number };
 // Keep the physical move count above every mode until the player rolls back.
 const Progress = createContext<{ done: number; setDone: (n: number) => void; finish: () => void } | null>(null);
 
+const subscribe = () => () => {};
 function Settings({ children, label }: { children: ReactNode; label: string }) {
   const progress = useContext(Progress);
-  return <fieldset disabled={!!progress?.done} className={styles.settings} aria-label={label}>
+  // The server can show the example before React can accept an edit.
+  // Don't let hydration replace a freshly pasted scramble with that example.
+  const ready = useSyncExternalStore(subscribe, () => true, () => false);
+  return <fieldset disabled={!ready || !!progress?.done} className={styles.settings} aria-label={label}>
     {children}
   </fieldset>;
 }
 
-function TurnInput({ value, label, onChange, demo = false }: {
-  value: string; label: string; onChange: (value: string) => void; demo?: boolean;
-}) {
-  const t = useT();
-  const id = useId();
-  const parsed = parseTurns(value);
-  const message = parsed === 'long'
-    ? t(`最多输入 ${MOVE_LIMIT} 步。`, `Enter up to ${MOVE_LIMIT} moves.`)
-    : parsed === 'invalid'
-      ? t("只支持三阶外层转动，例如 R U2 F'。", "Use outer face turns only, such as R U2 F'.")
-      : null;
-  return <div className={styles.field}>
-    <label htmlFor={id}>{label}</label>
-    <div className={styles.inputRow}>
-      <textarea
-        id={id} rows={2} value={value} placeholder="R U2 F' L B2 D..."
-        spellCheck={false} autoCapitalize="characters" autoCorrect="off"
-        aria-invalid={!!message} aria-describedby={message ? id + '-error' : undefined}
-        onFocus={event => { if (demo) event.currentTarget.select(); }}
-        onChange={event => onChange(normalizeTurns(event.target.value))}
-      />
-      {value && <ClearButton onClick={() => onChange('')} ariaLabel={t(`清除${label}`, `Clear ${label}`)} />}
-    </div>
-    {message && <p id={id + '-error'} className={styles.error} role="alert">{message}</p>}
-  </div>;
-}
-
-function StateView({ moves, label, scheme, rear }: {
-  moves: MoveId[]; label: string; scheme: string; rear: boolean;
+function StateView({ moves, label, scheme, rear, fixed }: {
+  moves: MoveId[]; label: string; scheme: string; rear: boolean; fixed?: boolean;
 }) {
   return <figure className={styles.figure}>
-    <VisualCube local interactive={!rear} view="iso" setup={moves.join(' ')} size={128}
+    <VisualCube local interactive={!rear && !fixed} view="iso" setup={moves.join(' ')} size={128}
       scheme={scheme} viewportRotations={rear ? REAR_VIEW : undefined} alt={label} />
     <figcaption>{label}</figcaption>
   </figure>;
@@ -206,12 +183,12 @@ function Continuation({ actual, target, orientation, onRecheck, resume, finding,
         {turn}{' '}
       </span>)}
     </p>}
-    <div className={styles.actions}>
-      <LiquidGlassChips<'front' | 'rear'> value={view} onChange={setView} ariaLabel={t('核对视角', 'Comparison view')}
+    {(remaining || onRecheck) && <div className={styles.actions}>
+      {remaining && <LiquidGlassChips<'front' | 'rear'> value={view} onChange={setView} ariaLabel={t('核对视角', 'Comparison view')}
         items={[
           { value: 'front', label: t('上前右', 'Top, front, right') },
           { value: 'rear', label: t('下后左', 'Bottom, back, left') },
-        ]} />
+        ]} />}
       {!done && onConfirm && <button className={styles.link} type="button" onClick={onConfirm}>
         {t('再看一格', 'Check one more sticker')}
       </button>}
@@ -224,28 +201,33 @@ function Continuation({ actual, target, orientation, onRecheck, resume, finding,
       {!!done && progress && !onRecheck && remaining && <button className={styles.link} type="button" onClick={() => setReturning('review')}>
         {t('退回并修改', 'Undo and edit')}
       </button>}
-    </div>
-    <div className={styles.figures}>
+    </div>}
+    {remaining ? <div key="compare" className={styles.figures}>
       <StateView scheme={scheme} rear={view === 'rear'} moves={[...actual, ...completed]}
         label={onRecheck ? t('推测状态', 'Estimated state') : done
           ? t(`转完第 ${done} 步`, `After move ${done}`) : t('当前状态', 'Current state')} />
       <StateView scheme={scheme} rear={view === 'rear'} moves={target} label={t('目标打乱', 'Target scramble')} />
-    </div>
-    {view === 'rear' && (remaining || undo) && <p className={styles.reminder}>
+    </div> : <div key="target" className={styles.figures} role="group" aria-label={t('目标打乱的六个面', 'All six faces of the target scramble')}>
+      <StateView fixed scheme={scheme} rear={false} moves={target} label={t('上前右', 'Top, front, right')} />
+      <StateView fixed scheme={scheme} rear moves={target} label={t('下后左', 'Bottom, back, left')} />
+    </div>}
+    {(remaining ? view === 'rear' : !!undo) && <p className={styles.reminder}>
       {t('转动前，先拿回打乱开始时的朝向。', 'Return to the starting orientation before turning.')}
     </p>}
     {turns.length > 0 && <div className={styles.actions}>
-      <button type="button" className="btn-secondary" disabled={!done} onClick={() => setDone(done - 1)}>
+      <button type="button" className="btn-secondary" disabled={!done} onClick={e => { if (e.detail <= 1) setDone(done - 1); }}>
         {undo ? t(`上一步（转 ${undo} 退回）`, `Previous (undo with ${undo})`) : t('上一步', 'Previous')}
       </button>
       {remaining
-        ? <button type="button" className="btn-primary" onClick={() => setDone(done + 1)}>
+        ? <button type="button" className="btn-primary" onClick={e => { if (e.detail <= 1) setDone(done + 1); }}>
           {t(`已转 ${turns[done]}`, `Done ${turns[done]}`)}
         </button>
-        : <button type="button" className="btn-secondary" onClick={() => progress ? setReturning('review') : setDone(0)}>
+        : <button type="button" className="btn-secondary" onClick={e => {
+          if (e.detail <= 1) { if (progress) setReturning('review'); else setDone(0); }
+        }}>
           {t('从头核对', 'Review again')}
         </button>}
-      {!remaining && progress && <button type="button" className="btn-primary" onClick={progress.finish}>
+      {!remaining && progress && <button type="button" className="btn-primary" onClick={e => { if (e.detail <= 1) progress.finish(); }}>
         {t('完成，换打乱', 'Finish and change scramble')}
       </button>}
     </div>}
@@ -312,6 +294,7 @@ function ColorCheck({ target, stop, orientation, demo, zh }: WithStop & { demo: 
     }
   }
   const extra = expanded ? cached?.check ?? -1 : narrowed.check;
+  const locating = confirming && remaining.length === 0;
   const index = editing !== null ? answers[editing].index : confirming ? extra : narrowed.index;
   function choose(face: FaceChar) {
     setConfirming(false);
@@ -392,7 +375,7 @@ function ColorCheck({ target, stop, orientation, demo, zh }: WithStop & { demo: 
       {busy ? <button type="button" className={styles.link} onClick={() => setExpanded(false)}>
         {t('取消排查', 'Cancel search')}
       </button> : confirming ? <button type="button" className={styles.link} onClick={() => setConfirming(false)}>
-        {t('返回建议步骤', 'Back to suggested moves')}
+        {locating ? t('取消核对', 'Cancel check') : t('返回建议步骤', 'Back to suggested moves')}
       </button> : editing !== null ? <button type="button" className={styles.link} onClick={() => setEditing(null)}>
         {t('取消修改', 'Cancel edit')}
       </button> : answers.length > 0 && (!match || demo) && <button type="button" className={styles.link} onClick={() => recheck('undo')}>
@@ -403,7 +386,8 @@ function ColorCheck({ target, stop, orientation, demo, zh }: WithStop & { demo: 
       <VisualCube local view="iso" size={202} stickerColors={colors} outlinedFacelets={[index]}
         viewportRotations={index < 27 ? undefined : REAR_VIEW} alt={location} />
       <div className={styles.question}>
-        <h3>{confirming ? t('再看一格，检查之前有没有点错', 'Check a new sticker for a possible mistap')
+        <h3>{locating ? t('这格能帮你区分哪一格可能点错了', 'Use this sticker to find which color to recheck')
+          : confirming ? t('再看一格，检查之前有没有点错', 'Check a new sticker for a possible mistap')
           : editing !== null ? t(`重新核对第 ${editing+1} 格`, `Recheck sticker ${editing+1}`)
           : demo ? t('示例图中，框里是什么颜色？', 'What color is outlined in the example?')
           : t('你手上这格是什么颜色？', 'What color is this sticker on your cube?')}</h3>
@@ -422,7 +406,7 @@ function ColorCheck({ target, stop, orientation, demo, zh }: WithStop & { demo: 
       </div>
     </div>}
     {!busy && (!match || demo) && checkedColors}
-    {!busy && !remaining.length && editing === null && <p role="alert" className={styles.error}>
+    {!busy && !remaining.length && editing === null && !confirming && <p role="alert" className={styles.error}>
       {missedSample ? t('与示例图中的颜色不符，请重新核对。', 'That color differs from the example. Check it again.')
         : suggest ? t(
           `颜色对不上。如果只选错一格，按当前条件先核对第 ${priority.join('、')} 格。`,
@@ -433,10 +417,14 @@ function ColorCheck({ target, stop, orientation, demo, zh }: WithStop & { demo: 
         : t('没有符合的状态。请核对朝向、停下的位置和选色。错了多处时，可改用实际转动序列。',
         'No match. Check the orientation, stopping point and colors. For multiple mistakes, enter your actual moves.')}
     </p>}
-    {canExpand && !remaining.length && editing === null && <div className={styles.actions}>
-      <button type="button" className="btn-primary" onClick={() => recheck('expand')}>
+    {!busy && !demo && !remaining.length && editing === null && !confirming && (canExpand || extra >= 0) &&
+    <div className={styles.actions}>
+      {extra >= 0 && <button type="button" className="btn-secondary" onClick={() => setConfirming(true)}>
+        {t('再看一格找错色', 'Find the mistap with one more sticker')}
+      </button>}
+      {canExpand && <button type="button" className="btn-primary" onClick={() => recheck('expand')}>
         {t('沿用选色，排查一次失误', 'Keep colors and check for one mistake')}
-      </button>
+      </button>}
     </div>}
     {match && <Continuation key={`${match.state}-${answers.length}-${expanded}`} actual={match.actual} target={target}
       selection={[shorter?.state === match.state ? shorter.moves : null,
@@ -454,15 +442,17 @@ function KnownError({ target, stop, orientation }: WithStop) {
   const t = useT();
   const [choice, setKind] = useState<TurnEdit['kind']>('replace');
   const kind = choice === 'swap' && stop < 2 ? 'replace' : choice;
-  const [selected, setSelected] = useState(stop - 1);
+  const [selected, setSelected] = useState<number | null>(null);
   const [turn, setTurn] = useState<MoveId | null>(null);
-  const at = Math.min(Math.max(0, selected), kind === 'swap' ? stop - 2 : stop - 1);
   const prefix = target.slice(0, stop);
-  const move = turn && (kind !== 'replace' || turn !== prefix[at])
-    ? turn : (prefix[at].length === 1 ? prefix[at] + "'" : prefix[at][0]) as MoveId;
-  const extraAt = Math.min(stop, selected + 1);
-  const edit = { kind, at: kind === 'extra' ? extraAt : at, move };
-  const actual = editTurns(prefix, edit);
+  // A highlighted step is a position, not evidence of what was turned.
+  // Keep a valid choice on reselect, but never guess a replacement move.
+  const first = kind === 'extra' ? -1 : 0;
+  const last = kind === 'swap' ? stop - 2 : stop - 1;
+  const at = first === last ? first : selected !== null && selected >= first && selected <= last ? selected : null;
+  const needsTurn = kind === 'replace' || kind === 'extra';
+  const move = at === null ? null : needsTurn ? (kind === 'replace' && turn === prefix[at] ? null : turn) : prefix[at];
+  const actual = at !== null && move ? editTurns(prefix, { kind, at: kind === 'extra' ? at + 1 : at, move }) : null;
   return <div className={styles.flow}>
     <Settings label={t('错步信息', 'Mistake details')}>
       <LiquidGlassChips<TurnEdit['kind']> value={kind} ariaLabel={t('失误类型', 'Mistake type')}
@@ -471,7 +461,7 @@ function KnownError({ target, stop, orientation }: WithStop) {
           { value: 'skip', label: t('漏转', 'Missed') },
           { value: 'extra', label: t('多转', 'Extra') },
           { value: 'swap', label: t('颠倒', 'Swapped'), disabled: stop < 2 },
-        ]} onChange={value => { setKind(value); setTurn(null); }} />
+        ]} onChange={value => { if (value !== kind) { setKind(value); setTurn(null); } }} />
       <div>
         <p className={styles.hint}>
           {kind === 'extra' ? t('在哪一步后多转了？', 'After which move did you add a turn?')
@@ -480,38 +470,39 @@ function KnownError({ target, stop, orientation }: WithStop) {
             : t('点选转错的那一步', 'Select the move you got wrong')}
         </p>
         <div className={styles.moves}>
-          {kind === 'extra' && <button type="button" aria-pressed={selected < 0} onClick={() => setSelected(-1)}>
+          {kind === 'extra' && <button type="button" aria-pressed={at === -1} onClick={() => setSelected(-1)}>
             {t('开头', 'Start')}
           </button>}
           {prefix.map((item, i) => <button key={i} type="button"
             aria-label={t(`第 ${i + 1} 步 ${item}`, `Move ${i + 1} ${item}`)}
-            aria-pressed={kind === 'extra' ? i + 1 === extraAt : i === at || (kind === 'swap' && i === at + 1)}
+            aria-pressed={i === at || (kind === 'swap' && at !== null && i === at + 1)}
             disabled={kind === 'swap' && i === stop - 1}
-            onClick={() => { setSelected(i); setTurn(null); }}>
+            onClick={() => setSelected(i)}>
             <small>{i + 1}</small>{item}
           </button>)}
         </div>
       </div>
-      {(kind === 'replace' || kind === 'extra') && <label className={styles.select}>
+      {at !== null && needsTurn && <label className={styles.select}>
         {kind === 'replace' ? t(`${prefix[at]} 转成了`, `Instead of ${prefix[at]}, I did`) : t('多转了', 'Extra turn')}
-        <select value={move} onChange={event => setTurn(event.target.value as MoveId)}>
+        <select value={move ?? ''} onChange={event => setTurn(event.target.value as MoveId)}>
+          <option disabled value="">{t('请选择实际动作', 'Select your turn')}</option>
           {ALL_MOVES.filter(item => kind === 'extra' || item !== prefix[at]).map(item => <option key={item}>{item}</option>)}
         </select>
       </label>}
     </Settings>
-    <Continuation key={actual.join(' ')} actual={actual} target={target} orientation={orientation} />
+    {actual && <Continuation key={actual.join(' ')} actual={actual} target={target} orientation={orientation} />}
   </div>;
 }
 
-function Manual({ target, input, setInput, orientation }: WithTarget & { input: string; setInput: (next: string) => void }) {
+function Manual({ target, field, orientation }: WithTarget & { field: ReturnType<typeof useTurnInput> }) {
   const t = useT();
-  const actual = parseTurns(input);
+  const actual = field.parsed;
   return <>
     <Settings label={t('实际转动', 'Actual moves')}>
       <TurnInput label={t('从复原状态开始，实际转了哪些步？', 'What did you actually turn from solved?')}
-        value={input} onChange={setInput} />
-      {!input && <div>
-        <button type="button" className={styles.link} onClick={() => setInput(target.join(' '))}>
+        field={field} actual />
+      {!field.value && <div>
+        <button type="button" className={styles.link} onClick={() => field.replace(target.join(' '))}>
           {t('先填入目标打乱，再修改错步', 'Start from the target and edit your mistakes')}
         </button>
       </div>}
@@ -528,7 +519,7 @@ function Guide({ target, demo, mode, zh, orientation, setOrientation }: WithTarg
   const tr = trFor(zh ? 'zh' : 'en');
   const [selectedStop, setStop] = useState(target.length);
   const stop = mode === 'known' && !selectedStop ? target.length : selectedStop;
-  const [manual, setManual] = useState('');
+  const manual = useTurnInput();
   const shown = orientedFaceColors(orientation);
   const up = tr(CUBE_COLOR_NAMES[shown.U]);
   const front = tr(CUBE_COLOR_NAMES[shown.F]);
@@ -556,7 +547,7 @@ function Guide({ target, demo, mode, zh, orientation, setOrientation }: WithTarg
       </div>
     </Settings>
     {mode === 'manual'
-      ? <Manual target={target} input={manual} setInput={setManual} orientation={orientation} />
+      ? <Manual target={target} field={manual} orientation={orientation} />
       : mode === 'known'
       ? <KnownError target={target} stop={stop} orientation={orientation} />
       : <ColorCheck key={`${demo}-${stop}-${orientation}`} target={target} stop={stop} demo={demo} zh={zh} orientation={orientation} />}
@@ -565,15 +556,15 @@ function Guide({ target, demo, mode, zh, orientation, setOrientation }: WithTarg
 
 export default function Repair({ initialScramble, zh }: { zh: boolean; initialScramble?: string }) {
   const t = useT();
-  const [input, setInput] = useState(() => normalizeTurns(initialScramble || EXAMPLE));
+  const input = useTurnInput(initialScramble || EXAMPLE);
   const [demo, setDemo] = useState(!initialScramble);
   const [mode, setMode] = useState<Mode>('detect');
   const [orientation, setOrientation] = useState('');
   const [done, setDone] = useState(0);
-  const target = useMemo(() => parseTurns(input), [input]);
+  const target = input.parsed;
   function finish() {
     setDone(0);
-    setInput('');
+    input.replace('');
   }
   return <Progress.Provider value={demo ? null : { done, setDone, finish }}><div className={styles.repair}>
     {done > 0 && <p className={styles.hint} role="status">{t(
@@ -590,10 +581,10 @@ export default function Repair({ initialScramble, zh }: { zh: boolean; initialSc
         {demo ? <button className={styles.link} type="button" onClick={() => setDemo(false)}>
           {t('改用实物', 'Use my cube')}
         </button> : <button className={styles.link} type="button" onClick={() => {
-          setDemo(true); setInput(EXAMPLE); setMode('detect');
+          setDemo(true); input.replace(EXAMPLE); setMode('detect');
         }}>{t('试试示例', 'Try example')}</button>}
       </div>
-      <TurnInput value={input} demo={demo} onChange={next => { setInput(next); setDemo(false); }}
+      <TurnInput field={input} demo={demo} onEdit={() => setDemo(false)}
         label={demo ? t('示例打乱，粘贴你的打乱即可替换', 'Example scramble, paste yours to replace')
           : t('目标打乱', 'Target scramble')} />
     </Settings>

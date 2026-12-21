@@ -115,7 +115,8 @@ export type Observation = { index: number; face: FaceChar };
 // worth checking. Never use the inferred color to change a user's answer.
 function clues(answers: Observation[]) {
   const recheck = new Set<number>();
-  const alternatives = new Set<string>();
+  const alternatives = new Map<string, number>();
+  let sampled = false;
   function agrees(state: string) {
     let wrong = -1;
     for (const { index, face } of answers) {
@@ -125,18 +126,37 @@ function clues(answers: Observation[]) {
     }
     if (wrong < 0) return true;
     recheck.add(wrong);
-    if (alternatives.size < SAMPLE_LIMIT) alternatives.add(state);
+    if (alternatives.size < SAMPLE_LIMIT) alternatives.set(state, wrong);
+    else if (!alternatives.has(state)) sampled = true;
     return false;
+  }
+  // With no exact match, ask only if a fresh sticker separates *which*
+  // answer was wrong across every one-mistap explanation. A sample is
+  // insufficient here. The user still has to verify and change that answer.
+  function distinguishMistaps() {
+    if (sampled || recheck.size < 2 || recheck.size > 6) return -1;
+    sticker: for (let i = 0; i < 54; i++) {
+      if (i % 9 === 4 || answers.some(answer => answer.index === i)) continue;
+      const byColor = new Map<string, number>();
+      for (const [state, wrong] of alternatives) {
+        const other = byColor.get(state[i]);
+        if (other !== undefined && other !== wrong) continue sticker;
+        byColor.set(state[i], wrong);
+      }
+      return i;
+    }
+    return -1;
   }
   // Ask for a fresh sticker that separates this match from as many one-tap
   // alternatives as possible. Sampled alternatives never decide a match.
-  function extraSticker(match: string) {
+  function extraSticker(match?: string) {
+    if (!match) return distinguishMistaps();
     let best = 0;
     let index = -1;
     for (let i = 0; i < 54; i++) {
       if (i % 9 === 4 || answers.some(answer => answer.index === i)) continue;
       let count = 0;
-      for (const state of alternatives) if (state[i] !== match[i]) count++;
+      for (const state of alternatives.keys()) if (state[i] !== match[i]) count++;
       if (count > best) { best = count; index = i; }
     }
     return index;
@@ -189,7 +209,7 @@ export async function searchProgressStates(target: MoveId[], answers: Observatio
   const candidates = [...matches.values()];
   return {
     candidates, partial: incomplete,
-    check: !incomplete && candidates.length === 1 ? extraSticker(candidates[0].state) : -1,
+    check: !incomplete && candidates.length <= 1 ? extraSticker(candidates[0]?.state) : -1,
     recheck: !incomplete && !matches.size ? [...recheck] : [],
   };
 }
@@ -199,7 +219,7 @@ export function narrowStates(candidates: Candidate[], answers: Observation[]) {
   const remaining = candidates.filter(({ state }) => agrees(state));
   if (remaining.length <= 1) return {
     remaining, index: -1, recheck: remaining.length ? [] : [...recheck],
-    check: remaining.length ? extraSticker(remaining[0].state) : -1,
+    check: extraSticker(remaining[0]?.state),
   };
   // Minimize expected remaining states under a uniform prior. Prefer U/R/F
   // unless they cannot disambiguate the remaining states.
