@@ -165,7 +165,7 @@ describe('Mobile timer More effect adapter', () => {
     expect(app).toContain('repository.clearSessionEvent(sessionId, activeEvent)');
     expect(app).toContain('siteRouteUrl(language, toolsEntryRoute)');
     expect(app).toContain("mobileBackAction({");
-    expect(app).toContain("mobileEmbedBackMessage(current)");
+    expect(app).toMatch(/webFrameRefs\.current\[current\]\?\.contentWindow\?\.postMessage\(\s*mobileEmbedBackMessage\(bridgeSurface\(current\)\),\s*webSurfaceOrigin\(current\)/);
     expect(app).not.toContain('className="more-dialog"');
     expect(app).not.toContain('copy.openFullTimer');
     expect(css).not.toContain('.more-dialog');

@@ -297,8 +297,9 @@ describe('installed App GAN lifecycle integration', () => {
     expect(frame.closest('section')?.hidden).toBe(true);
     expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Timer');
     const tabs = [...container.querySelectorAll<HTMLButtonElement>('.primary-nav button[data-destination]')];
-    expect(tabs.map(tab => tab.getAttribute('aria-label'))).toEqual(['Timer', 'Tools', 'Me']);
-    expect(tabs.map(tab => tab.textContent)).toEqual(['', '', '']);
+    expect(tabs.map(tab => [tab.dataset.destination, tab.getAttribute('aria-label'), tab.textContent])).toEqual([
+      ['timer', 'Timer', ''], ['tools', 'Tools', ''], ['competition', 'Competitions', ''], ['account', 'Me', ''],
+    ]);
     const select = async (name: string) => {
       const button = [...container.querySelectorAll<HTMLButtonElement>('.primary-nav button')]
         .find(item => item.getAttribute('aria-label') === name)!;
@@ -309,12 +310,13 @@ describe('installed App GAN lifecycle integration', () => {
     const loading = container.querySelector('.web-surface [role="status"]')!;
     expect(loading.querySelector('.installed-page-skeleton')).not.toBeNull();
     expect(loading.querySelector('p')).toBeNull();
-    await act(async () => {
+    const navigate = async (target: HTMLIFrameElement, depth: number, href = target.src) => act(async () => {
       window.dispatchEvent(new MessageEvent('message', {
-        origin: 'https://cuberoot.me', source: frame.contentWindow,
-        data: { type: 'cuberoot:mobile:navigation', surface: 'tools', href: frame.src, depth: 0 },
+        origin: 'https://cuberoot.me', source: target.contentWindow,
+        data: { type: 'cuberoot:mobile:navigation', surface: 'tools', href, depth },
       }));
     });
+    await navigate(frame, 0);
     expect(container.querySelector('.web-surface-state')).toBeNull();
     const message = { type: 'cuberoot:mobile:select-tab', surface: 'tools', tab: 'timer' };
     const send = async (origin: string, source: MessageEventSource | null) => {
@@ -328,8 +330,33 @@ describe('installed App GAN lifecycle integration', () => {
     expect(frame.closest<HTMLElement>('.web-surface')?.hidden).toBe(true);
     expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Timer');
     expect(container.querySelectorAll('iframe')).toHaveLength(1);
+    // Both public pages use the Tools protocol. Back must follow the active
+    // document's history without disturbing the other tab or remounting it.
+    await select('Competitions');
+    const competition = container.querySelector<HTMLIFrameElement>('.web-surface[aria-label="Competitions"] iframe')!;
+    expect(competition.src).toBe('https://cuberoot.me/en/wca/comp');
+    expect(container.querySelectorAll('iframe')).toHaveLength(2);
+    await navigate(competition, 1, competition.src + '/Test2026');
+    await send('https://cuberoot.me', frame.contentWindow);
+    expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Competitions');
+    await select('Tools');
+    expect(container.querySelector('.web-surface:not([hidden]) iframe')).toBe(frame);
+    await act(async () => backListener?.());
+    expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Timer');
+    await select('Competitions');
+    expect(container.querySelector('.web-surface:not([hidden]) iframe')).toBe(competition);
+    const sendToTools = vi.spyOn(frame.contentWindow!, 'postMessage');
+    const sendToCompetition = vi.spyOn(competition.contentWindow!, 'postMessage');
+    await act(async () => backListener?.());
+    const back = { type: 'cuberoot:mobile:back', surface: 'tools' };
+    expect(sendToCompetition).toHaveBeenCalledWith(back, 'https://cuberoot.me');
+    expect(sendToTools).not.toHaveBeenCalledWith(back, 'https://cuberoot.me');
+    await navigate(competition, 0);
+    await act(async () => backListener?.());
+    expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Timer');
     await select('Me');
     await send('https://cuberoot.me', frame.contentWindow);
+    await send('https://cuberoot.me', competition.contentWindow);
     expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Me');
   });
 
