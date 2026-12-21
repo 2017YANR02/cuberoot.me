@@ -9,6 +9,7 @@ import { mayUseMiniProgramBridge, type BluetoothCubeHandle, type ConnectPickOpti
 import { useBluetoothTimer, type ExternalTimerEvent } from '../_lib/bluetooth/timer';
 import { classifyUnifiedBluetoothDevice, requestUnifiedBluetoothDevice } from '../_lib/bluetooth/unified_picker';
 import { useStackmat } from '../_lib/stackmat';
+import { TrainingCubeScope } from './useTrainingCubes';
 import type { useSmartCubeConnection } from '@/lib/bluetooth/useSmartCubeConnection';
 
 const BluetoothTimerModal = dynamic(() => import('../_components/BluetoothTimerModal'), { ssr: false });
@@ -120,7 +121,7 @@ const Devices = createContext<ReturnType<typeof useDeviceSession> | null>(null);
 
 function DeviceSession({ children }: { children: ReactNode }) {
   const session = useDeviceSession();
-  return <Devices.Provider value={session}>{children}</Devices.Provider>;
+  return <Devices.Provider value={session}><TrainingCubeScope>{children}</TrainingCubeScope></Devices.Provider>;
 }
 
 /** TimerShell keeps the connection across practice routes. Standalone lessons get a local session. */

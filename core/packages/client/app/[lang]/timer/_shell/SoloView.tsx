@@ -84,8 +84,7 @@ import { ReviewCubeCapture } from '@cuberoot/timer-ui/video/review-cube';
 import type { LiveSmartCubeAnchor } from '@cuberoot/shared/smart-cube/anchor';
 import { useLiveCubeAnchor } from '../_shared/useLiveCubeAnchor';
 import TrainingCubePreview from '../_components/TrainingCubePreview';
-import '../_components/training-cubes.css';
-import { trainingCubeStatusLabel, type TrainingCubeStatus } from '../_lib/training-cube-status';
+import type { TrainingCubeStatus } from '../_lib/training-cube-status';
 import {
   peekWcaRow,
   startWcaScrambleRetry,
@@ -158,7 +157,7 @@ import {
 import type { SmartCubeGuidanceState } from '@cuberoot/shared/smart-cube/scramble-guidance';
 import { SmartCubeSoloTimerController, type SmartCubeSoloTimerContext, type SmartCubeSoloTimerControllerOptions } from '@cuberoot/shared/smart-cube/solo-timer';
 import { MultiCubeTrainingController, type MultiCubeTrainingSnapshot } from '../_lib/multi-cube-training';
-import { FIRST_TRAINING_CUBE, useTrainingCubes } from '../_shared/useTrainingCubes';
+import { FIRST_TRAINING_CUBE, trainingCubePanelProps, useTrainingCubes } from '../_shared/useTrainingCubes';
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
 import { normalizeWcaScramble } from '@cuberoot/shared/normalize-wca-scramble';
 import type { Cube222SpecialType } from '@cuberoot/puzzle-solvers/cube222';
@@ -2173,7 +2172,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   useLayoutEffect(() => {
     if (bluetoothPanelCubeId !== connectedPanelCubeId) setBluetoothPanelCubeId(connectedPanelCubeId);
   }, [bluetoothPanelCubeId, connectedPanelCubeId]);
-  const showTrainingCubes = multiEnabled || connectedCubes.length > 1;
+  const multiEligible = !guided && !isPllChain && (event === '333' || timerSupportsTrainingTiming(event)) && !mayUseMiniProgramBridge();
+  const showTrainingCubes = multiEnabled || (multiEligible && connectedCubes.length > 1);
   const { anchor: liveAnchor, moves: liveMoves, algAnchored } = useLiveCubeAnchor(
     !showTrainingCubes && supportsSmartCube && bluetoothCube.status.connected
       ? bluetoothCube.status.deviceId || bluetoothCube.status.deviceName || 'cube' : null,
@@ -2191,13 +2191,11 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     if (lessonSensor.snapshot()?.status === 'invalid' && cubeStartedRef.current) resetLessonSensor();
   }, [lessonSensor, cubeConnected, bluetoothCube.hijacked, bluetoothCube.facelets,
     bluetoothCube.lastMoveMetadata, bluetoothCube.getFaces, attemptCanStart, resetLessonSensor]);
-  const multiEligible = !guided && !isPllChain && (event === '333' || timerSupportsTrainingTiming(event)) && !mayUseMiniProgramBridge();
   useLayoutEffect(() => {
     if (!multiEligible && timer.phase !== 'running') {
-      trainingCubes.disconnectExtras();
       setBluetoothPanelCubeId(FIRST_TRAINING_CUBE);
     }
-  }, [multiEligible, timer.phase === 'running', trainingCubes.disconnectExtras]);
+  }, [multiEligible, timer.phase === 'running']);
   const trainingContext = useMemo<TrainingCubeContext>(() => ({
     event, id: currentScrambleEntry.id, scramble, targetFacelets: scrambleTarget,
     orientation: trainingOrientation, cnMode: settings.cnMode, entry: currentScrambleEntry,
@@ -3487,14 +3485,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     : scrambleGuidance;
   const bluetoothDialog = supportsSmartCube && bluetoothOpen && (
     <BluetoothModal anchorRef={bluetoothButtonRef} isZh={isZh} cube={panelCube} {...cubeConnection.modalProps}
-      closeOnDisconnect={false}
-      connections={multiEligible && listedCubes.length ? listedCubes.map(({ id, cube, deviceName }) => {
-        const status = cubeDisplayStatus(id, cube.status.connected);
-        return { id, name: deviceName, battery: cube.status.battery, status, statusLabel: tr(trainingCubeStatusLabel(status)) };
-      }) : undefined}
-      selectedConnectionId={bluetoothPanelCubeId} onSelectConnection={setBluetoothPanelCubeId}
-      onConnectNext={multiEligible && connectedCubes.length > 0 ? trainingCubes.connectNext : undefined}
-      connectingNext={trainingCubes.connecting}
+      {...trainingCubePanelProps(trainingCubes, multiEligible, bluetoothPanelCubeId, setBluetoothPanelCubeId, cubeDisplayStatus)}
       onResetGyro={() => resetSmartCubeOrientation(bluetoothPanelCubeId)}
       allowDeviceCalibration={bluetoothPanelCubeId !== activeCubeIdRef.current || timer.phase === 'idle' || timer.phase === 'stopped'}
       macPrompt={macPrompt} onSubmitMac={mac => resolveMac(mac)} onCancelMac={() => resolveMac(null)}

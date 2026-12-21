@@ -547,6 +547,8 @@ export interface BluetoothAdvertisementDiagnostic {
 interface UseBluetoothCubeOpts {
   /** Use the tab's primary cube instead of a dedicated connection. */
   shareConnection?: boolean;
+  /** Additional training cubes are owned by the timer shell, across its surfaces. */
+  trainingLink?: ReturnType<typeof createTrainingCubeLink>;
   /** Reject a device owned by another local player before touching its GATT session. */
   validateDevice?: (device: BluetoothDevice) => void;
   /** Official competition sessions only accept physical peripherals. */
@@ -1681,12 +1683,16 @@ function createBluetoothCubeConnection(shared: boolean) {
 let sharedCubeConnection: ReturnType<typeof createBluetoothCubeConnection> | undefined;
 const getServerSnapshot = () => INITIAL_SNAPSHOT;
 
+export function createTrainingCubeLink() {
+  return createBluetoothCubeConnection(true);
+}
+
 export function useBluetoothCube(opts: UseBluetoothCubeOpts = {}): BluetoothCubeHandle {
   const [binding] = useState(() => {
     const shared = opts.shareConnection === true && typeof window !== 'undefined';
-    const connection = shared
+    const connection = opts.trainingLink ?? (shared
       ? sharedCubeConnection ??= createBluetoothCubeConnection(true)
-      : createBluetoothCubeConnection(false);
+      : createBluetoothCubeConnection(false));
     const owner = Symbol();
     return { connection, owner, commands: connection.commands(owner) };
   });

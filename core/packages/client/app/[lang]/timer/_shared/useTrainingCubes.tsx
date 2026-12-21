@@ -1,19 +1,45 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, useContext, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import {
-  pickerOptions, requestBluetoothDevice, useBluetoothCube,
+  createTrainingCubeLink, pickerOptions, requestBluetoothDevice, useBluetoothCube,
   type BluetoothCubeHandle,
 } from '@/lib/bluetooth';
+import { trainingCubeStatusLabel, type TrainingCubeStatus } from '../_lib/training-cube-status';
+import '../_components/training-cubes.css';
 import { tr } from '@/i18n/tr';
 
 type CubeOptions = NonNullable<Parameters<typeof useBluetoothCube>[0]>;
 export const FIRST_TRAINING_CUBE = 'cube-1';
+
+function createScope() {
+  return {
+    links: new Map<string, ReturnType<typeof createTrainingCubeLink>>(),
+    known: new Map<string, { deviceId: string; deviceName: string }>(),
+    ids: ['cube-2'], next: 3,
+  };
+}
+const CubeScope = createContext<ReturnType<typeof createScope> | null>(null);
+
+export function TrainingCubeScope({ children }: { children: ReactNode }) {
+  const [scope] = useState(createScope);
+  useLayoutEffect(() => () => {
+    for (const link of scope.links.values()) link.disconnect();
+  }, [scope]);
+  return <CubeScope.Provider value={scope}>{children}</CubeScope.Provider>;
+}
 
 function CubeConnection({ id, options, report }: {
   id: string;
   options: CubeOptions;
   report(id: string, handle: BluetoothCubeHandle | null): void;
 }) {
-  const handle = useBluetoothCube(options);
+  const scope = useContext(CubeScope);
+  const [trainingLink] = useState(() => {
+    if (!scope) return;
+    const link = scope.links.get(id) ?? createTrainingCubeLink();
+    scope.links.set(id, link);
+    return link;
+  });
+  const handle = useBluetoothCube({ ...options, trainingLink });
   const latest = useRef(handle);
   latest.current = handle;
   // Notify the parent only when its render snapshot needs to change.
@@ -28,13 +54,15 @@ function CubeConnection({ id, options, report }: {
 /** Existing single-cube transport per slot; no fixed limit or dynamic hook calls. */
 export function useTrainingCubes(optionsFor: (id: string) => CubeOptions) {
   const first = useBluetoothCube({ ...optionsFor(FIRST_TRAINING_CUBE), shareConnection: true });
-  const [extraIds, setExtraIds] = useState(['cube-2']);
-  const nextSlotRef = useRef(3);
+  const shared = useContext(CubeScope);
+  const [scope] = useState(() => shared ?? createScope());
+  const [extraIds, setExtraIds] = useState(scope.ids);
+  useLayoutEffect(() => { scope.ids = extraIds; }, [scope, extraIds]);
   const [extras, setExtras] = useState<Record<string, BluetoothCubeHandle>>({});
   // Controllers read this registry in layout effects; `handles` below is a
   // render snapshot and can lag a child connection's latest move by one render.
   const handlesRef = useRef(new Map<string, BluetoothCubeHandle>());
-  const knownDevicesRef = useRef(new Map<string, { deviceId: string; deviceName: string }>());
+  const knownDevicesRef = useRef(scope.known);
   handlesRef.current.set(FIRST_TRAINING_CUBE, first);
   if (first.status.deviceId) knownDevicesRef.current.set(FIRST_TRAINING_CUBE,
     { deviceId: first.status.deviceId, deviceName: first.status.deviceName });
@@ -45,7 +73,7 @@ export function useTrainingCubes(optionsFor: (id: string) => CubeOptions) {
   const report = useCallback((id: string, handle: BluetoothCubeHandle | null) => {
     if (handle?.status.deviceId) knownDevicesRef.current.set(id,
       { deviceId: handle.status.deviceId, deviceName: handle.status.deviceName });
-    if (!handle) knownDevicesRef.current.delete(id);
+    if (!handle && !shared) knownDevicesRef.current.delete(id);
     if (handle) handlesRef.current.set(id, handle);
     else handlesRef.current.delete(id);
     setExtras(previous => {
@@ -55,7 +83,7 @@ export function useTrainingCubes(optionsFor: (id: string) => CubeOptions) {
       else delete next[id];
       return next;
     });
-  }, []);
+  }, [shared]);
   const connectSlot = useCallback(async (id: string) => {
     if (connectingRef.current) return;
     if (!handlesRef.current.has(id)) return;
@@ -77,7 +105,7 @@ export function useTrainingCubes(optionsFor: (id: string) => CubeOptions) {
       connectingRef.current = targetId;
       await handle.connectDevice(device);
       if (generation !== generationRef.current) { handle.disconnect(); return; }
-      const spareId = `cube-${nextSlotRef.current++}`;
+      const spareId = `cube-${scope.next++}`;
       setExtraIds(previous => previous.at(-1) === targetId ? [...previous, spareId] : previous);
     } finally {
       if (generation === generationRef.current) {
@@ -85,7 +113,7 @@ export function useTrainingCubes(optionsFor: (id: string) => CubeOptions) {
         setConnecting(false);
       }
     }
-  }, []);
+  }, [scope]);
   const connectNext = useCallback(async () => {
     // The spare component is mounted before the click, preserving the chooser gesture.
     const slot = [...handlesRef.current].find(([id, cube]) => id !== FIRST_TRAINING_CUBE
@@ -101,8 +129,10 @@ export function useTrainingCubes(optionsFor: (id: string) => CubeOptions) {
   const disconnectExtras = useCallback(() => {
     cancelConnect();
     for (const [id, handle] of handlesRef.current) if (id !== FIRST_TRAINING_CUBE) handle.disconnect();
-    setExtraIds([`cube-${nextSlotRef.current++}`]);
-  }, [cancelConnect]);
+    scope.links.clear();
+    scope.known.clear();
+    setExtraIds([`cube-${scope.next++}`]);
+  }, [cancelConnect, scope]);
   const handles = [{ id: FIRST_TRAINING_CUBE, cube: first }, ...extraIds.flatMap(id => extras[id]
     ? [{ id, cube: extras[id] }] : [])].map(entry => ({
       ...entry,
@@ -113,5 +143,26 @@ export function useTrainingCubes(optionsFor: (id: string) => CubeOptions) {
     first, handles, connectedHandles: handles.filter(({ cube }) => cube.status.connected),
     handlesRef, connecting, connectNext, connectSlot, cancelConnect, disconnectExtras,
     connections: extraIds.map(id => <CubeConnection key={id} id={id} options={optionsFor(id)} report={report} />),
+  };
+}
+
+/** Both timer surfaces use the same connected list, battery readings and add action. */
+export function trainingCubePanelProps(
+  pool: ReturnType<typeof useTrainingCubes>,
+  eligible: boolean,
+  selectedConnectionId: string,
+  onSelectConnection: (id: string) => void,
+  displayStatus: (id: string, connected: boolean) => TrainingCubeStatus,
+) {
+  const listed = eligible && pool.connectedHandles.length > 0;
+  return {
+    closeOnDisconnect: false,
+    connections: listed ? pool.connectedHandles.map(({ id, cube, deviceName }) => {
+      const status = displayStatus(id, cube.status.connected);
+      return { id, name: deviceName, battery: cube.status.battery, status, statusLabel: tr(trainingCubeStatusLabel(status)) };
+    }) : undefined,
+    selectedConnectionId, onSelectConnection,
+    onConnectNext: listed ? pool.connectNext : undefined,
+    connectingNext: pool.connecting,
   };
 }
