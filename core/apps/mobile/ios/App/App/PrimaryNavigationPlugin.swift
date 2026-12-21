@@ -95,7 +95,7 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
             let items = rawItems.compactMap(NavigationCapsule.Item.init)
-            guard items.count == 3, Set(items.map(\.id)).count == items.count,
+            guard items.count == 4, Set(items.map(\.id)).count == items.count,
                   items.contains(where: { $0.id == selected }) else {
                 self.overlay?.view.isHidden = true
                 self.systemCapsule?.isHidden = true
@@ -312,6 +312,7 @@ private final class StandardNavigationTabs: UITabBarController, UITabBarControll
         return controls
     }()
     private var destinations = [String: UITab]()
+    private var competitionStyle: UIUserInterfaceStyle?
     private var activeSearch = false
     private var hostExpanded = false
     private var hostSelection = ""
@@ -348,6 +349,12 @@ private final class StandardNavigationTabs: UITabBarController, UITabBarControll
                 return tab
             }
             tabs = productTabs + [search]
+        }
+        // Keep the cookie neutral even when UIKit applies its selection tint.
+        if competitionStyle != overrideUserInterfaceStyle, let tab = destinations["competition"] {
+            competitionStyle = overrideUserInterfaceStyle
+            tab.image = UIImage(named: "CompetitionNavigation")?.withTintColor(
+                overrideUserInterfaceStyle == .dark ? .white : .black, renderingMode: .alwaysOriginal)
         }
         for item in items {
             destinations[item.id]?.accessibilityLabel = item.label
@@ -453,7 +460,7 @@ private final class SystemNavigationCapsule: UIView, UITabBarDelegate {
     init(onSelect: @escaping (String) -> Void) {
         self.onSelect = onSelect
         super.init(frame: .zero)
-        // This standalone bar has three icon-only slots even in a full-width iPad window.
+        // This standalone bar has four icon-only slots even in a full-width iPad window.
         if #available(iOS 17, *), traitCollection.userInterfaceIdiom == .pad {
             tabBar.traitOverrides.horizontalSizeClass = .compact
         }
@@ -555,7 +562,7 @@ private struct NavigationCapsule: View {
         let id: String
         let label: String
         let symbol: String
-        var usesAssetImage: Bool { id == "timer" || id == "tools" }
+        var usesAssetImage: Bool { id == "timer" || id == "tools" || id == "competition" }
         let disabled: Bool
 
         init?(_ value: [String: Any]) {
@@ -564,6 +571,7 @@ private struct NavigationCapsule: View {
             case "timer": symbol = "StackmatG5"
             case "tools": symbol = "ToolsNavigation"
             case "account": symbol = "person"
+            case "competition": symbol = "CompetitionNavigation"
             default: return nil
             }
             self.id = id
@@ -602,8 +610,8 @@ private struct NavigationCapsule: View {
         GeometryReader { geometry in
             let state = model.state
             let vertical = state.vertical
-            let slotWidth = vertical ? geometry.size.width : geometry.size.width / 3
-            let slotHeight = vertical ? geometry.size.height / 3 : geometry.size.height
+            let slotWidth = vertical ? geometry.size.width : geometry.size.width / CGFloat(max(1, state.items.count))
+            let slotHeight = vertical ? geometry.size.height / CGFloat(max(1, state.items.count)) : geometry.size.height
             let selectedIndex = state.items.firstIndex(where: { $0.id == state.selected }) ?? 0
             let landingIndex = state.items.firstIndex(where: { $0.id == landingItem && !$0.disabled })
             let dragPosition = touch?.progress
@@ -684,9 +692,10 @@ private struct NavigationCapsule: View {
         guard length > 0, tracking || (abs(distance) >= 2 && abs(distance) > abs(crossDistance)) else { return nil }
 
         // Preserve the original offset between the finger and the lens center.
-        let slotLength = length / 3
-        let startSlot = min(2, max(0, (start / slotLength).rounded(.down)))
-        return min(2, max(0, startSlot + distance / slotLength))
+        let last = CGFloat(max(0, state.items.count - 1))
+        let slotLength = length / (last + 1)
+        let startSlot = min(last, max(0, (start / slotLength).rounded(.down)))
+        return min(last, max(0, startSlot + distance / slotLength))
     }
 
     private func select(_ item: Item) {

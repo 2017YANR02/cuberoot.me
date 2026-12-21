@@ -378,6 +378,7 @@ import {
 import type { InstalledAppHost } from './platform';
 import { receivePdfExport } from './file-export';
 import { NavigationSearchOverlay } from './NavigationSearchOverlay';
+import { COMPETITION_CENTER, useCompetitionEntry } from './data/competition-entry';
 import { startWebSurfaceHandshake } from './web-surface-handshake';
 import { installedWebEntryUrl } from './web-surface-url';
 import { useDraggablePrimaryNavigation, usePrimaryNavigation, useTimerNavigationAvoidance } from './use-primary-navigation';
@@ -403,9 +404,15 @@ const ReconstructReport = lazy(() => import('@cuberoot/timer-ui/reconstruct-repo
 const InstalledReconLineDiagrams = lazy(() => import('./InstalledReconLineDiagrams'));
 const StageSolverDialog = lazy(() => import('./StageSolverDialog'));
 const SolveRecap = lazy(() => import('@cuberoot/timer-ui/solve-recap'));
-const MOBILE_EMBED_SURFACES = ['tools', 'account'] as const;
+const MOBILE_EMBED_SURFACES = ['tools', 'account', 'competition'] as const;
+type WebSurface = typeof MOBILE_EMBED_SURFACES[number];
+// Competitions use the existing public-page bridge, including on older sites.
+// Identify each document by its WindowProxy, never by a claimed tab alone.
+function bridgeSurface(surface: WebSurface): MobileEmbedSurface {
+  return surface === 'competition' ? 'tools' : surface;
+}
 
-function isEmbeddedHomeRoute(surface: MobileEmbedSurface, pathname: string) {
+function isEmbeddedHomeRoute(surface: WebSurface, pathname: string) {
   const path = pathname.replace(/^\/(?:en|zh)(?=\/|$)/, '').replace(/\/$/, '') || '/';
   return path === (surface === 'tools' ? '/' : '/account');
 }
@@ -428,8 +435,8 @@ function isAccountDetailsPage(page: AccountPage): page is AccountDetailPage {
   return page === 'security' || page === 'membership' || page === 'profile' || isNotificationsAccountPage(page);
 }
 
-type AppView = 'timer' | 'tools' | 'account' | 'history' | 'settings' | 'appearance';
-type PrimaryView = Extract<AppView, 'timer' | 'tools' | 'account'>;
+type AppView = 'timer' | 'tools' | 'account' | 'competition' | 'history' | 'settings' | 'appearance';
+type PrimaryView = Extract<AppView, 'timer' | 'tools' | 'account' | 'competition'>;
 type ConnectionState = 'checking' | 'offline' | 'online';
 type WebSurfaceStatus = 'loading' | 'ready' | 'error';
 
@@ -459,7 +466,7 @@ export function receiveTimerFile(file: File | null) {
 
 export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark?: ReactNode }) {
   const accountWebOrigin = host.accountPreviewOrigin ?? SITE_ORIGIN;
-  const webSurfaceOrigin = useCallback((surface: MobileEmbedSurface) => (
+  const webSurfaceOrigin = useCallback((surface: WebSurface) => (
     surface === 'account' ? accountWebOrigin : SITE_ORIGIN
   ), [accountWebOrigin]);
   const communityAvailability = useInstalledCommunityAvailability(host.generativeAiDisabled === true, SITE_ORIGIN);
@@ -611,22 +618,25 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const onBattleOverlayCloseChange = useCallback((close: (() => void) | null) => {
     battleOverlayCloseRef.current = close;
   }, []);
-  const [openedWebViews, setOpenedWebViews] = useState({ tools: false, account: false });
+  const [openedWebViews, setOpenedWebViews] = useState({ tools: false, account: false, competition: false });
   const [toolsEntryRoute, setToolsEntryRoute] = useState<string | null>(null);
-  const [webSurfaceStatus, setWebSurfaceStatus] = useState<Record<MobileEmbedSurface, WebSurfaceStatus>>({
+  const [webSurfaceStatus, setWebSurfaceStatus] = useState<Record<WebSurface, WebSurfaceStatus>>({
     account: 'loading',
     tools: 'loading',
+    competition: 'loading',
   });
-  const [webSurfaceRevision, setWebSurfaceRevision] = useState<Record<MobileEmbedSurface, number>>({
+  const [webSurfaceRevision, setWebSurfaceRevision] = useState<Record<WebSurface, number>>({
     account: 0,
     tools: 0,
+    competition: 0,
   });
-  const [webSurfaceReloadUrl, setWebSurfaceReloadUrl] = useState<Record<MobileEmbedSurface, string | null>>({
+  const [webSurfaceReloadUrl, setWebSurfaceReloadUrl] = useState<Record<WebSurface, string | null>>({
     account: null,
     tools: null,
+    competition: null,
   });
   const [viewportHeight, setViewportHeight] = useState(visibleViewportHeight);
-  const sideNavigation = Boolean(hostViewport?.bar && viewportHeight - hostViewport.bar.y >= 148);
+  const sideNavigation = Boolean(hostViewport?.bar && Math.min(hostViewport.bar.height, viewportHeight - hostViewport.bar.y) >= 256);
   const [primaryNavBottomInset, setPrimaryNavBottomInset] = useState(0);
   const primaryNavRef = useRef<HTMLElement>(null);
   const toolsSearchRef = useRef<HTMLButtonElement>(null);
@@ -640,8 +650,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const floatingNavigation = Boolean(host.floatingNavigation || host.primaryNavigation);
   const labeledCapsule = host.floatingNavigation === 'labeled';
   const showNavigationLabels = labeledCapsule || (wideLayout && !floatingNavigation && !sideNavigation);
-  const [webChrome, setWebChrome] = useState({ tools: false, account: false });
-  const [nativeTopBars, setNativeTopBars] = useState({ tools: false, account: false });
+  const [webChrome, setWebChrome] = useState({ tools: false, account: false, competition: false });
+  const [nativeTopBars, setNativeTopBars] = useState({ tools: false, account: false, competition: false });
   const nativeTopBar = hostViewport?.hinge ? undefined : hostViewport?.topBar;
   const embeddedTopBar = floatingNavigation && nativeTopBar && hostViewport && nativeTopBar.width >= 400
     && hostViewport.content.width <= 767
@@ -711,38 +721,43 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const statsOpenRef = useRef(false); statsOpenRef.current = statsOpen;
   const [timerContextMutationBusy, setTimerContextMutationBusy] = useState(false);
   const [canUndoImport, setCanUndoImport] = useState(false);
-  const webFrameRefs = useRef<Record<MobileEmbedSurface, HTMLIFrameElement | null>>({
+  const webFrameRefs = useRef<Record<WebSurface, HTMLIFrameElement | null>>({
     account: null,
     tools: null,
+    competition: null,
   });
-  const webLastHrefRef = useRef<Record<MobileEmbedSurface, string>>({
+  const webLastHrefRef = useRef<Record<WebSurface, string>>({
     account: accountWebOrigin,
     tools: SITE_ORIGIN,
+    competition: '',
   });
-  const webHandshakeRetryRef = useRef<Record<MobileEmbedSurface, (() => void) | null>>({
+  const webHandshakeRetryRef = useRef<Record<WebSurface, (() => void) | null>>({
     account: null,
     tools: null,
+    competition: null,
   });
-  const webSurfaceLoadedRef = useRef<Record<MobileEmbedSurface, boolean>>({
+  const webSurfaceLoadedRef = useRef<Record<WebSurface, boolean>>({
     account: false,
     tools: false,
+    competition: false,
   });
   const previousConnectionRef = useRef<ConnectionState>('checking');
-  const webDepthRef = useRef<Record<MobileEmbedSurface, number>>({ account: 0, tools: 0 });
+  const webDepthRef = useRef<Record<WebSurface, number>>({ account: 0, tools: 0, competition: 0 });
   // Each embedded frame owns its own depth. Use opaque visit IDs for native previews.
-  const previewVisits = useRef<Record<MobileEmbedSurface, Map<number, { href: string; key: string }>>>({
-    tools: new Map(), account: new Map(),
+  const previewVisits = useRef<Record<WebSurface, Map<number, { href: string; key: string }>>>({
+    tools: new Map(), account: new Map(), competition: new Map(),
   });
   const nextPreviewVisit = useRef(0);
   const toolsHomeNavigation = useRef(false);
-  const [webPreview, setWebPreview] = useState<Record<MobileEmbedSurface, { page: string; parent: string | null } | null>>({
-    tools: null, account: null,
+  const [webPreview, setWebPreview] = useState<Record<WebSurface, { page: string; parent: string | null } | null>>({
+    tools: null, account: null, competition: null,
   });
   // The site's in-document back stack starts over after a full frame refresh.
   const desktopToolsHistory = useRef<string[]>([]);
-  const webBridgeReadyRef = useRef<Record<MobileEmbedSurface, boolean>>({
+  const webBridgeReadyRef = useRef<Record<WebSurface, boolean>>({
     account: false,
     tools: false,
+    competition: false,
   });
   const accountManagementRequestRef = useRef<string | null>(null);
   const accountDocumentRef = useRef<AccountDocument | null>(null);
@@ -822,6 +837,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [accountEntryLocale, accountWebOrigin, inboxEntry]);
   const accountWebUrl = accountEntryUrl(accountFramePage);
   const auth = host.useAuth(language);
+  const competitionWcaId = auth.session?.user.wcaId?.trim().toUpperCase() ?? '';
+  const competitionOwner = String(auth.session?.user.uid ?? 'guest') + '/' + competitionWcaId;
+  const competitionEntry = useCompetitionEntry(view === 'competition', connection === 'online',
+    competitionOwner, competitionWcaId, webSurfaceRevision.competition);
+  const competitionWebUrl = installedWebEntryUrl(siteRouteUrl(language, competitionEntry || COMPETITION_CENTER), language);
+  const competitionKey = competitionOwner + '/' + competitionWebUrl;
   const accountAvatar = useMemo(() => sessionAvatarUrl(auth.session?.user, SITE_ORIGIN, false), [auth.session?.user]);
   const activeAuthSession = wcaAutoMarkLiveSession(auth.session, auth.busy);
   const authSessionRef = useRef(auth.session);
@@ -2019,27 +2040,27 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     view,
   ]);
 
-  const clearWebSurfaceHandshake = useCallback((surface: MobileEmbedSurface) => {
+  const clearWebSurfaceHandshake = useCallback((surface: WebSurface) => {
     webHandshakeRetryRef.current[surface]?.();
     webHandshakeRetryRef.current[surface] = null;
   }, []);
 
-  const toolsUid = auth.loading || auth.busy || auth.accountReadError || (auth.session && view !== 'tools')
+  const toolsUid = auth.loading || auth.busy || auth.accountReadError || (auth.session && view !== 'tools' && view !== 'competition')
     ? undefined : auth.session?.user.uid ?? null;
   const toolsHandoff = useRef<{ id: string; frame: Window; uid: number } | null>(null);
   const [toolsAuthStatus, setToolsAuthStatus] = useState<{ requestId: string; status: 'loading' | 'error' } | null>(null);
   const toolsTimerInspectionSec = store?.settings.inspectionSec;
-  const postWebSurfaceInit = useCallback((surface: MobileEmbedSurface) => {
+  const postWebSurfaceInit = useCallback((surface: WebSurface) => {
     webFrameRefs.current[surface]?.contentWindow?.postMessage(
-      mobileEmbedInitMessage(surface, {
+      mobileEmbedInitMessage(bridgeSurface(surface), {
         authProviders: MOBILE_AUTH_PROVIDERS,
-        toolsUid: surface === 'tools' ? toolsUid : undefined,
+        toolsUid: surface !== 'account' && (toolsUid === null || view === surface) ? toolsUid : undefined,
         accountManagement: true,
         // Older websites use this flag to hide the Account Settings tab.
-        shellNavigation: surface === 'tools',
+        shellNavigation: surface !== 'account',
         inlineAccountSettings: surface === 'account' ? true : undefined,
         accountDetailNavigation: surface === 'account' ? true : undefined,
-        appearance: surface === 'tools' || host.accountPreviewOrigin || accountInlineSettingsRef.current
+        appearance: surface !== 'account' || host.accountPreviewOrigin || accountInlineSettingsRef.current
           ? appearanceRef.current ?? undefined : undefined,
         appleMembership: Boolean(host.appleMembership),
         googleMembership: Boolean(host.googleMembership),
@@ -2049,26 +2070,27 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         chrome: embeddedChromeRef.current,
       }), webSurfaceOrigin(surface),
     );
-  }, [host.accountPreviewOrigin, host.appleMembership, host.googleMembership, host.webMembership, host.createBleTransport, toolsTimerInspectionSec, toolsUid, webSurfaceOrigin]);
+  }, [host.accountPreviewOrigin, host.appleMembership, host.googleMembership, host.webMembership, host.createBleTransport, toolsTimerInspectionSec, toolsUid, view, webSurfaceOrigin]);
 
   useEffect(() => {
     toolsHandoff.current = null;
     setToolsAuthStatus(null);
     postWebSurfaceInit('tools');
-  }, [postWebSurfaceInit, webSurfaceRevision.tools, toolsWebUrl]);
+    postWebSurfaceInit('competition');
+  }, [postWebSurfaceInit, webSurfaceRevision.tools, webSurfaceRevision.competition, toolsWebUrl, competitionKey]);
 
-  const markWebSurfaceLoaded = useCallback((surface: MobileEmbedSurface) => {
+  const markWebSurfaceLoaded = useCallback((surface: WebSurface) => {
     webSurfaceLoadedRef.current[surface] = true;
     setWebSurfaceStatus((current) => (
       current[surface] === 'ready' ? current : { ...current, [surface]: 'ready' }
     ));
   }, []);
 
-  const finishWebSurfaceHandshake = useCallback((surface: MobileEmbedSurface) => {
+  const finishWebSurfaceHandshake = useCallback((surface: WebSurface) => {
     clearWebSurfaceHandshake(surface);
     webBridgeReadyRef.current[surface] = true;
-    if (appearanceRef.current && (surface === 'tools' || accountInlineSettingsRef.current)) webFrameRefs.current[surface]?.contentWindow?.postMessage(
-      mobileEmbedAppearanceMessage(surface, appearanceRef.current), webSurfaceOrigin(surface),
+    if (appearanceRef.current && (surface !== 'account' || accountInlineSettingsRef.current)) webFrameRefs.current[surface]?.contentWindow?.postMessage(
+      mobileEmbedAppearanceMessage(bridgeSurface(surface), appearanceRef.current), webSurfaceOrigin(surface),
     );
     webSurfaceLoadedRef.current[surface] = true;
     setWebSurfaceStatus((current) => (
@@ -2199,7 +2221,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }
   }, [view, accountPage, auth.loading, auth.accountReadError, auth.session, navigateAccount]);
 
-  const retryWebSurface = useCallback((surface: MobileEmbedSurface, automaticAccountRetry = false) => {
+  const retryWebSurface = useCallback((surface: WebSurface, automaticAccountRetry = false) => {
     clearWebSurfaceHandshake(surface);
     webBridgeReadyRef.current[surface] = false;
     webSurfaceLoadedRef.current[surface] = false;
@@ -2210,7 +2232,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       accountSyncedTokenRef.current = null;
       setAccountDetailsReady(false);
     }
-    const fallbackUrl = surface === 'tools' ? toolsWebUrl : accountWebUrl;
+    const fallbackUrl = surface === 'competition' ? competitionWebUrl : surface === 'tools' ? toolsWebUrl : accountWebUrl;
     let nextUrl = webLastHrefRef.current[surface] || fallbackUrl;
     try {
       if (new URL(nextUrl).origin !== webSurfaceOrigin(surface)) nextUrl = fallbackUrl;
@@ -2220,7 +2242,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setWebSurfaceStatus((current) => ({ ...current, [surface]: 'loading' }));
     setWebSurfaceReloadUrl((current) => ({ ...current, [surface]: nextUrl }));
     setWebSurfaceRevision((current) => ({ ...current, [surface]: current[surface] + 1 }));
-  }, [accountWebUrl, clearAccountSyncTimeout, clearWebSurfaceHandshake, toolsWebUrl, webSurfaceOrigin]);
+  }, [accountWebUrl, clearAccountSyncTimeout, clearWebSurfaceHandshake, toolsWebUrl, competitionWebUrl, webSurfaceOrigin]);
 
   // Retry a transient homepage load once, including failures during background preload.
   const toolsHomeRetryUsed = useRef(false);
@@ -2232,7 +2254,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     return true;
   }, [retryWebSurface, toolsWebUrl]);
 
-  const beginWebSurfaceHandshake = useCallback((surface: MobileEmbedSurface) => {
+  const beginWebSurfaceHandshake = useCallback((surface: WebSurface) => {
     clearWebSurfaceHandshake(surface);
     if (connection !== 'online') return;
     webHandshakeRetryRef.current[surface] = startWebSurfaceHandshake(
@@ -2294,10 +2316,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     connection,
     openedWebViews.account,
     openedWebViews.tools,
+    openedWebViews.competition,
     webSurfaceRevision.account,
     webSurfaceRevision.tools,
     webSurfaceStatus.account,
     webSurfaceStatus.tools,
+    webSurfaceStatus.competition,
+    webSurfaceRevision.competition,
   ]);
 
   useEffect(() => {
@@ -2321,6 +2346,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     connection,
     openedWebViews.account,
     openedWebViews.tools,
+    openedWebViews.competition,
   ]);
 
   useEffect(() => () => {
@@ -2328,6 +2354,18 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     clearAccountSyncTimeout();
     clearAccountCachedRoute();
   }, [clearAccountCachedRoute, clearAccountSyncTimeout, clearWebSurfaceHandshake]);
+
+  useLayoutEffect(() => {
+    clearWebSurfaceHandshake('competition');
+    webLastHrefRef.current.competition = competitionWebUrl;
+    webDepthRef.current.competition = 0;
+    webBridgeReadyRef.current.competition = false;
+    webSurfaceLoadedRef.current.competition = false;
+    previewVisits.current.competition.clear();
+    setWebPreview(current => current.competition ? { ...current, competition: null } : current);
+    setWebSurfaceReloadUrl(current => current.competition ? { ...current, competition: null } : current);
+    setWebSurfaceStatus(current => current.competition === 'loading' ? current : { ...current, competition: 'loading' });
+  }, [competitionKey, competitionWebUrl, clearWebSurfaceHandshake]);
 
   useEffect(() => {
     toolsHomeRetryUsed.current = false;
@@ -2436,6 +2474,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       accountWebOrigin,
     );
     webFrameRefs.current.tools?.contentWindow?.postMessage(mobileEmbedAuthClearMessage(undefined, 'tools'), SITE_ORIGIN);
+    webFrameRefs.current.competition?.contentWindow?.postMessage(mobileEmbedAuthClearMessage(undefined, 'tools'), SITE_ORIGIN);
     await auth.logout();
     navigateAccount('home');
   }, [accountWebOrigin, auth.logout, clearAccountCachedRoute, clearAccountSyncTimeout, navigateAccount]);
@@ -2451,9 +2490,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       announce(copy.finishAttemptFirst);
       return false;
     }
-    if (next === 'tools') {
-      if (viewRef.current !== 'tools' && connection === 'online' && webSurfaceStatus.tools === 'error') {
-        retryWebSurface('tools');
+    if (next === 'tools' || next === 'competition') {
+      if (viewRef.current !== next && connection === 'online' && webSurfaceStatus[next] === 'error') {
+        retryWebSurface(next);
       }
       setOpenedWebViews((current) => {
         if (current[next]) return current;
@@ -2464,7 +2503,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     if (next === 'account' && viewRef.current === 'account') navigateAccount('home');
     setView(next);
     return true;
-  }, [announce, connection, copy.finishAttemptFirst, navigateAccount, retryWebSurface, webSurfaceStatus.tools]);
+  }, [announce, connection, copy.finishAttemptFirst, navigateAccount, retryWebSurface, webSurfaceStatus.tools, webSurfaceStatus.competition]);
 
   const openAppAppearance = useCallback(() => {
     if (timingRunningRef.current || battleModeActiveRef.current || timerContextMutationBusyRef.current) {
@@ -2577,22 +2616,25 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const accountFrame = webFrameRefs.current.account;
-      const toolsFrame = webFrameRefs.current.tools?.contentWindow;
+      const publicTab = event.source && event.source === webFrameRefs.current.competition?.contentWindow
+        ? 'competition' : 'tools';
+      const toolsFrame = webFrameRefs.current[publicTab]?.contentWindow;
+      const localSurface = (wire: MobileEmbedSurface): WebSurface => wire === 'tools' ? publicTab : wire;
       const accountSource = event.origin === accountWebOrigin && Boolean(accountFrame?.contentWindow && event.source === accountFrame.contentWindow);
       const parkedAccountSource = event.origin === accountWebOrigin && parkedAccountSessionRef.current?.document.frame === event.source;
       const toolsSource = event.origin === SITE_ORIGIN && Boolean(toolsFrame && event.source === toolsFrame);
       if (!accountSource && !parkedAccountSource && !toolsSource) return;
-      if ((toolsSource && viewRef.current === 'tools') || (accountSource && viewRef.current === 'account')) {
+      if ((toolsSource && viewRef.current === publicTab) || (accountSource && viewRef.current === 'account')) {
         if (receivePdfExport(event, host.exportPdf)) return;
       }
       if (event.data?.type === 'cuberoot:mobile:request-init') {
-        if (toolsSource && event.data.surface === 'tools') postWebSurfaceInit('tools');
+        if (toolsSource && event.data.surface === 'tools') postWebSurfaceInit(publicTab);
         else if (accountSource && event.data.surface === 'account') postWebSurfaceInit('account');
         return;
       }
       const authClear = decodeMobileEmbedAuthClear(event.data);
       const explicitAuthClear = authClear?.reason === 'user-action';
-      if (authClear?.surface === 'tools' && toolsSource && viewRef.current === 'tools' && explicitAuthClear) {
+      if (authClear?.surface === 'tools' && toolsSource && viewRef.current === publicTab && explicitAuthClear) {
         if (authSessionRef.current) void logoutEverywhereRef.current();
         return;
       }
@@ -2651,7 +2693,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         return;
       }
       if (event.data?.type === 'cuberoot:mobile:embedded-top-ready') {
-        const surface: unknown = event.data.surface;
+        const surface = event.data.surface === 'tools' ? publicTab : event.data.surface === 'account' ? 'account' : null;
         const accountDocumentId: unknown = event.data.accountDocumentId;
         if (accountSource && surface === 'account' && accountFrame?.contentWindow
           && typeof accountDocumentId === 'string' && accountDocumentId.length === 36) {
@@ -2660,7 +2702,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
             accountDocumentRef.current = { frame, id: accountDocumentId, contentReady: false };
           }
         }
-        if (floatingNavigation && (surface === 'account' || surface === 'tools')) {
+        if (floatingNavigation && surface) {
           const frame = webFrameRefs.current[surface]?.contentWindow;
           const top = event.data.top === true;
           if (frame && event.source === frame) {
@@ -2674,8 +2716,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const openSettings = decodeMobileEmbedOpenSettings(event.data);
       const shellAction = selectTab ?? openSettings;
       if (shellAction) {
-        const frame = webFrameRefs.current[shellAction.surface];
-        if (!frame || event.source !== frame.contentWindow || viewRef.current !== shellAction.surface) return;
+        const frame = webFrameRefs.current[localSurface(shellAction.surface)];
+        if (!frame || event.source !== frame.contentWindow || viewRef.current !== localSurface(shellAction.surface)) return;
         if (selectTab) {
           const selected = selectPrimaryView(selectTab.tab);
           if (selected && selectTab.tab === 'account' && selectTab.surface === 'tools'
@@ -2685,7 +2727,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
       const purchase = decodeAppleMembershipRequest(event.data) ?? decodeGoogleMembershipRequest(event.data) ?? decodeWebMembershipRequest(event.data);
       if (purchase) {
-        const frame = webFrameRefs.current[purchase.surface];
+        const frame = webFrameRefs.current[localSurface(purchase.surface)];
         if (!frame || event.source !== frame.contentWindow) return;
         const session = authSessionRef.current;
         const reply = (result: object) => frame.contentWindow?.postMessage({ ...result,
@@ -2774,16 +2816,17 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
       const external = decodeMobileEmbedExternal(event.data);
       if (external) {
-        const frame = webFrameRefs.current[external.surface];
-        if (!frame || event.source !== frame.contentWindow || viewRef.current !== external.surface) return;
+        const frame = webFrameRefs.current[localSurface(external.surface)];
+        if (!frame || event.source !== frame.contentWindow || viewRef.current !== localSurface(external.surface)) return;
         if (installedContentUnavailable(external.href, host.generativeAiDisabled)
           || (!communityAvailableRef.current && isInstalledCommunityHref(external.href))) { announce(copy.actionFailed); return; }
         void host.openExternal(external.href).catch(() => announce(copy.actionFailed));
         return;
       }
 
-      const navigation = decodeMobileEmbedNavigation(event.data);
-      if (!navigation) return;
+      const message = decodeMobileEmbedNavigation(event.data);
+      if (!message) return;
+      const navigation = { ...message, surface: localSurface(message.surface) };
       const frame = webFrameRefs.current[navigation.surface];
       if (!frame || event.source !== frame.contentWindow) return;
       let destination: URL;
@@ -2794,17 +2837,17 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         return;
       }
       const request = navigation.sessionRequest;
-      if (request === null && navigation.surface === 'tools' && toolsHandoff.current) {
+      if (request === null && toolsSource && toolsHandoff.current?.frame === toolsFrame) {
         toolsHandoff.current = null;
         setToolsAuthStatus(null);
       }
-      if (request && viewRef.current === 'tools' && toolsFrame && event.source === toolsFrame && request.uid === authSessionRef.current?.user.uid
+      if (request && viewRef.current === publicTab && toolsFrame && event.source === toolsFrame && request.uid === authSessionRef.current?.user.uid
         && request.requestId !== toolsHandoff.current?.id) {
         const pending = { id: request.requestId, frame: toolsFrame, uid: request.uid };
         toolsHandoff.current = pending;
         setToolsAuthStatus({ requestId: pending.id, status: 'loading' });
         const current = () => toolsHandoff.current === pending && authSessionRef.current?.user.uid === pending.uid
-          && webFrameRefs.current.tools?.contentWindow === toolsFrame;
+          && viewRef.current === publicTab && webFrameRefs.current[publicTab]?.contentWindow === toolsFrame;
         void auth.issueWebSessionTicket().then(({ ticket }) => {
           if (current()) toolsFrame.postMessage(mobileEmbedWebSessionMessage(ticket, pending.id, 'tools'), SITE_ORIGIN);
         }).catch(() => { if (current()) setToolsAuthStatus({ requestId: pending.id, status: 'error' }); });
@@ -2840,7 +2883,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
             : visit?.href === href ? visit.key : `web/${++nextPreviewVisit.current}`;
           visits.set(depth, { href, key });
           const parent = depth > 0 ? visits.get(depth - 1)?.key ?? null
-            : surface === 'account' ? 'account/home' : home ? null : 'tools/home';
+            : surface === 'account' ? 'account/home' : home || surface === 'competition' ? null : 'tools/home';
           setWebPreview(current => ({ ...current, [surface]: { page: key, parent } }));
         }
       }
@@ -2927,13 +2970,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const timerPage = timerMode === 1 ? 'timer' : `timer/${timerMode}`;
   const baseView = view === 'appearance' ? appearanceReturnRef.current : view;
   const basePreview = baseView === 'account' ? accountPreview : baseView === 'tools' ? toolsPreview
+    : baseView === 'competition' ? webPreview.competition ?? { page: 'competition', parent: null }
     : baseView === 'timer' ? { page: timerPage, parent: timerMode === 1 || battleModeActive ? null : 'timer' }
     : { page: baseView, parent: timerPage };
   const modal = openOverlay ?? (trainerSubsetOpen || (statsOpen && 'stats') || (replayBlocking && 'replay')
     || (manualEntryOpen && 'manual') || (historyModalOpen && 'history-dialog') || (layoutEditing && 'layout'));
   const previewPage = view === 'appearance' ? 'appearance' : modal ? `${basePreview.page}/${modal}` : basePreview.page;
   const previewParent = view === 'appearance' || modal ? basePreview.page : basePreview.parent;
-  const systemPreviewParent = !modal && ((view === 'tools' && webDepthRef.current.tools === 0)
+  const systemPreviewParent = !modal && (((view === 'tools' || view === 'competition') && webDepthRef.current[view] === 0)
     || (view === 'account' && (accountPage === 'home' || accountPage === 'sign-in'))) ? 'timer' : previewParent;
   const previewScope = String(auth.session?.user.uid ?? 'guest') + '/' + language;
   const cacheable = !(view === 'account' && (accountPage === 'sign-in' || accountPage === 'recover-password'));
@@ -2986,7 +3030,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         overlayOpen: openOverlayRef.current !== null || solverBlockingRef.current,
         phase: timerPhaseRef.current,
         view: current,
-        webDepth: current === 'tools' || current === 'account'
+        webDepth: current === 'tools' || current === 'competition' || current === 'account'
           ? (webBridgeReadyRef.current[current] ? webDepthRef.current[current] : 0)
           : 0,
       });
@@ -3029,9 +3073,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         setView('timer');
         return;
       }
-      if (action === 'embedded-back' && (current === 'tools' || current === 'account')) {
+      if (action === 'embedded-back' && (current === 'tools' || current === 'competition' || current === 'account')) {
         webFrameRefs.current[current]?.contentWindow?.postMessage(
-          mobileEmbedBackMessage(current),
+          mobileEmbedBackMessage(bridgeSurface(current)),
           webSurfaceOrigin(current),
         );
         return;
@@ -3051,6 +3095,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (dialog) return dialog;
       const shell = shellRef.current;
       if (!shell) return null;
+      if (current === 'competition') {
+        return webDepthRef.current.competition ? shell.querySelector('.web-surface:not([hidden])') : null;
+      }
       if (current === 'tools') {
         const path = new URL(webLastHrefRef.current.tools || '/', SITE_ORIGIN).pathname;
         if (!webDepthRef.current.tools && isEmbeddedHomeRoute('tools', path)) return null;
@@ -3760,7 +3807,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const token = ++externalOperationRef.current;
     try {
       await revokeToolsBle();
-      if (token !== externalOperationRef.current || viewRef.current === 'tools' || viewRef.current === 'account') return;
+      if (token !== externalOperationRef.current || viewRef.current === 'tools' || viewRef.current === 'competition' || viewRef.current === 'account') return;
       await smartCube.scanDevices?.();
     } catch (error) {
       announce(copy.smartCubeError);
@@ -3983,8 +4030,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
       setAppearance(next);
       for (const surface of MOBILE_EMBED_SURFACES) {
-        if (webBridgeReadyRef.current[surface] && (surface === 'tools' || accountInlineSettingsRef.current)) {
-          webFrameRefs.current[surface]?.contentWindow?.postMessage(mobileEmbedAppearanceMessage(surface, next), webSurfaceOrigin(surface));
+        if (webBridgeReadyRef.current[surface] && (surface !== 'account' || accountInlineSettingsRef.current)) {
+          webFrameRefs.current[surface]?.contentWindow?.postMessage(mobileEmbedAppearanceMessage(bridgeSurface(surface), next), webSurfaceOrigin(surface));
         }
       }
       if (storeRef.current?.settings.theme !== next.theme || storeRef.current?.settings.language !== next.locale) {
@@ -4988,7 +5035,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setSearchOverlayOpen(false);
     setToolsSearchOpen(false);
   }, [view, canShowNavigation]);
-  const primaryDestination = selectedView === 'tools' || selectedView === 'account' ? selectedView : 'timer';
+  const primaryDestination = selectedView === 'tools' || selectedView === 'account' || selectedView === 'competition' ? selectedView : 'timer';
   const keepNavigationCentered = host.floatingNavigation === 'draggable';
   const navHorizontalOffset = useTimerNavigationAvoidance(primaryNavRef,
     floatingNavigation && !sideNavigation && navigationInLayout && view === 'timer' && timerMode === 1, keepNavigationCentered);
@@ -5021,7 +5068,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const desktopCommand = useRef<(command: string) => void>(() => {});
   useLayoutEffect(() => {
     desktopCommand.current = command => {
-      if (command === 'timer' || command === 'tools' || command === 'account') {
+      if (command === 'timer' || command === 'tools' || command === 'account' || command === 'competition') {
         if (navigationInteractive) selectPrimaryView(command);
         return;
       }
@@ -5033,6 +5080,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         setToolsSearchOpen(false);
         setSearchOverlayOpen(false);
         toolsSearchRef.current?.focus();
+        return;
+      }
+      if (view === 'competition') {
+        if (command === 'refresh') retryWebSurface(view);
+        if (command === 'back' && webDepthRef.current[view] > 0) {
+          webFrameRefs.current[view]?.contentWindow?.postMessage(mobileEmbedBackMessage('tools'), SITE_ORIGIN);
+        }
         return;
       }
       if (view !== 'tools') return;
@@ -5062,7 +5116,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (active) desktopCommand.current(command);
     }).catch(() => undefined);
     const onMessage = (event: MessageEvent) => {
-      if (event.origin !== SITE_ORIGIN || event.source !== webFrameRefs.current.tools?.contentWindow) return;
+      const tab = viewRef.current;
+      if ((tab !== 'tools' && tab !== 'competition') || event.origin !== SITE_ORIGIN
+        || event.source !== webFrameRefs.current[tab]?.contentWindow) return;
       if (event.data?.type === 'cuberoot:desktop:tools-input' && ['back', 'escape'].includes(event.data.command)) {
         desktopCommand.current(event.data.command);
       }
@@ -5071,7 +5127,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (event.key === 'Escape' && !event.defaultPrevented) desktopCommand.current('escape');
     };
     const onMouse = (event: MouseEvent) => {
-      if (event.button === 3 && viewRef.current === 'tools') {
+      if (event.button === 3 && (viewRef.current === 'tools' || viewRef.current === 'competition')) {
         event.preventDefault();
         desktopCommand.current('back');
       }
@@ -5103,7 +5159,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       bottom: embeddedBottom,
     };
     for (const surface of MOBILE_EMBED_SURFACES) {
-      if (webBridgeReadyRef.current[surface] || (surface === 'tools' && webSurfaceLoadedRef.current.tools)) {
+      if (webBridgeReadyRef.current[surface] || (surface !== 'account' && webSurfaceLoadedRef.current[surface])) {
         postWebSurfaceInit(surface);
       }
     }
@@ -5230,7 +5286,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const contentRect = hostViewport?.hinge && !foldPaneVisible
     ? singlePane(hostViewport.content, hostViewport.hinge, undefined, hostViewport.secondHinge)
     : hostViewport?.content;
-  const frameUsesTopBar = view === 'account' || (view === 'tools' && (webChrome.tools || nativeTopBars.tools));
+  const frameUsesTopBar = view === 'account' || ((view === 'tools' || view === 'competition') && (webChrome[view] || nativeTopBars[view]));
   const webTop = embeddedTopBar && frameUsesTopBar ? nativeTopBar?.y : undefined;
   const hinge = hostViewport?.hinge;
   const solverAtTop = hasStageSolver && timerVisible && timerMode === 1 && (hinge
@@ -5246,7 +5302,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       inert={nativeNavigation || !navigationInteractive} data-no-timer data-timer-hide-while-running
       style={floatingNavigation && sideNavigation && hostViewport?.bar ? {
         left: hostViewport.bar.x,
-        top: Math.max(hostViewport.bar.y, Math.min(hostViewport.bar.y + hostViewport.bar.height, viewportHeight) - 208),
+        top: Math.max(hostViewport.bar.y, Math.min(hostViewport.bar.y + hostViewport.bar.height, viewportHeight) - 256),
         width: hostViewport.bar.width,
         height: hostViewport.bar.width,
       } : { '--app-nav-offset-x': `${navHorizontalOffset}px` } as CSSProperties}
@@ -6083,9 +6139,11 @@ children: <>
 
         {MOBILE_EMBED_SURFACES.map((surface) => {
           if (!openedWebViews[surface]) return null;
-          const status = (surface === 'tools' && toolsAuthStatus?.status) || webSurfaceStatus[surface];
-          const title = surface === 'tools' ? copy.tools : copy.my;
-          const canonicalUrl = surface === 'tools' ? toolsWebUrl : accountWebUrl;
+          const resolving = surface === 'competition' && (auth.loading || !competitionEntry);
+          const status = resolving ? competitionEntry === null ? 'error' : 'loading'
+            : (surface !== 'account' && view === surface && toolsAuthStatus?.status) || webSurfaceStatus[surface];
+          const title = surface === 'competition' ? copy.competitions : surface === 'tools' ? copy.tools : copy.my;
+          const canonicalUrl = surface === 'competition' ? competitionWebUrl : surface === 'tools' ? toolsWebUrl : accountWebUrl;
           const frameUrl = webSurfaceReloadUrl[surface] ?? canonicalUrl;
           // The website handles floating pet taps. Native navigation keeps its own search.
           const restrictAssistant = host.generativeAiDisabled && !(surface === 'tools' && host.toolsPetChat);
@@ -6093,7 +6151,7 @@ children: <>
           const loading = connection !== 'offline' && status !== 'error';
           const stateLabel = connection === 'offline'
             ? copy.offline
-            : status === 'error' ? (surface === 'account' ? copy.accountPageUnavailable : copy.toolsPageUnavailable) : copy.checking;
+            : status === 'error' ? (surface === 'account' ? copy.accountPageUnavailable : surface === 'competition' ? copy.competitionUnavailable : copy.toolsPageUnavailable) : copy.checking;
           return (
             <section
               aria-label={title}
@@ -6138,8 +6196,8 @@ children: <>
                   )}
                 </div>
               )}
-              {[
-                { key: `${surface}-${surface === 'account' && accountFramePage === 'membership' ? 'pro-' : ''}${webSurfaceRevision[surface]}`,
+              {!resolving && [
+                { key: `${surface === 'competition' ? competitionKey : surface}-${surface === 'account' && accountFramePage === 'membership' ? 'pro-' : ''}${webSurfaceRevision[surface]}`,
                   src: frameUrl, parked: false },
                 ...(surface === 'account' && parkedAccountFrame ? [
                   { key: `account-${parkedAccountFrame.page === 'membership' ? 'pro-' : ''}${parkedAccountFrame.revision}`,
@@ -6155,7 +6213,7 @@ children: <>
                 hidden={parked}
                 inert={parked || (showState && (surface === 'account' || !!toolsAuthStatus || host.generativeAiDisabled))}
                 key={key}
-                name={(restrictAssistant ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES)[surface]}
+                name={(restrictAssistant ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES)[bridgeSurface(surface)]}
                 onLoad={() => {
                   if (parked) {
                     parkedAccountSessionRef.current = null;
@@ -6173,9 +6231,11 @@ children: <>
                     }
                     return;
                   }
-                  void revokeToolsBle();
-                  setToolsSearchReady(false);
-                  setToolsSearchOpen(false);
+                  if (surface === 'tools') {
+                    void revokeToolsBle();
+                    setToolsSearchReady(false);
+                    setToolsSearchOpen(false);
+                  }
                   webBridgeReadyRef.current[surface] = false;
                   setNativeTopBars(current => current[surface] ? { ...current, [surface]: false } : current);
                   setWebChrome(current => current[surface] ? { ...current, [surface]: false } : current);
@@ -6654,7 +6714,7 @@ children: <>
         aria-hidden={nativeNavigation || !navigationInteractive || undefined} inert={nativeNavigation || !navigationInteractive}
         style={sideNavigation && hostViewport?.bar ? { left: hostViewport.bar.x,
           width: hostViewport.bar.width, ...(floatingNavigation
-            ? { top: Math.min(hostViewport.bar.y + hostViewport.bar.height, viewportHeight) - 148 }
+            ? { top: Math.min(hostViewport.bar.y + hostViewport.bar.height, viewportHeight) - 196 }
             : { top: hostViewport.bar.y, height: Math.min(hostViewport.bar.height, Math.max(0, viewportHeight - hostViewport.bar.y)) }) }
           : { '--app-nav-offset-x': `${navHorizontalOffset}px` } as CSSProperties}>
         {glassNavigation && <>
@@ -6685,6 +6745,18 @@ children: <>
         >
           <span className="tools-navigation-icon" aria-hidden="true" />
           {showNavigationLabels && <span>{copy.tools}</span>}
+        </button>
+        <button
+          data-destination="competition"
+          aria-label={copy.competitions}
+          aria-current={primaryDestination === 'competition' ? 'page' : undefined}
+          data-no-timer
+          disabled={timer.machine.phase === 'running' || timerContextMutationBusy}
+          onClick={() => selectPrimaryView('competition')}
+          type="button"
+        >
+          <span className="competition-navigation-icon" aria-hidden="true" />
+          {showNavigationLabels && <span>{copy.competitions}</span>}
         </button>
         <button
           data-destination="account"

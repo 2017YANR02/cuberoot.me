@@ -1,6 +1,6 @@
 import type { TimerPhase } from '@cuberoot/shared/timer';
 
-export type MobileBackView = 'timer' | 'tools' | 'account' | 'history' | 'settings';
+export type MobileBackView = 'timer' | 'tools' | 'account' | 'competition' | 'history' | 'settings';
 
 export type MobileBackAction =
   | 'close-overlay'
@@ -39,7 +39,7 @@ export function mobileBackAction(context: MobileBackContext): MobileBackAction {
     || context.phase === 'inspecting') return 'cancel-arm';
   if (context.phase === 'running' || context.mutationBusy) return 'block-busy';
   if (context.view === 'history') return 'close-subview';
-  if (context.view === 'tools' || context.view === 'account') {
+  if (context.view === 'tools' || context.view === 'competition' || context.view === 'account') {
     if (context.webDepth > 0) return 'embedded-back';
     return context.source === 'edge' ? 'stay' : 'close-subview';
   }

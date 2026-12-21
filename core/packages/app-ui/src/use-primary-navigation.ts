@@ -65,7 +65,7 @@ export function useDraggablePrimaryNavigation(
       : document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLButtonElement>('button[data-destination]');
     if (!button || button.parentElement !== nav || button.disabled) return;
     const destination = button.dataset.destination;
-    if (destination === 'timer' || destination === 'tools' || destination === 'account') select(destination);
+    if (destination === 'timer' || destination === 'tools' || destination === 'account' || destination === 'competition') select(destination);
   };
 
   return {

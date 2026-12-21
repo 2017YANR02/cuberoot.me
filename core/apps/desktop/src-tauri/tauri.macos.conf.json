@@ -9,6 +9,7 @@
       "../../../packages/app-ui/src/guest-tour.js",
       "../../../packages/app-ui/src/artwork/home-toolbar-icons.json",
       "../../../packages/app-ui/src/timer-navigation.svg",
+      "../../../packages/app-ui/src/competition-navigation.svg",
       "../../../packages/shared/src/timer/tools-navigation.svg"
     ]
   }

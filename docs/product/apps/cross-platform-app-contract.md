@@ -2,7 +2,7 @@
 
 状态：`ACTIVE`
 
-最后更新：2026-08-31
+最后更新：2026-12-21
 
 仓库所有者决定：CubeRoot 的已安装客户端从现在起按 Android、iOS、HarmonyOS NEXT、Windows 和 macOS 五个平台一次设计，网站继续作为第六个在线 surface 与内容事实源。五端不是五套产品代码；任何实现都必须优先扩展共享层和平台能力接口，不得为某个平台复制计时器、对战、账号、工具目录、智能魔方协议或业务状态。
 
@@ -47,20 +47,21 @@
 
 - `@cuberoot/shared` 只放运行时中性的模型、schema、算法、协议、状态机和平台能力契约；禁止引用任一 app。
 - `@cuberoot/timer-ui` 必须成为网站和五端计时器 UI 的完整唯一实现；任何宿主不得新增或复制 `SoloView`、本地/联网多人、来源选择、历史、统计、设置或智能魔方交互。迁移进度只见路线图。
-- `@cuberoot/app-ui` 是五端共用三栏组合、导航状态、在线 surface 容器和 App 级错误/离线状态的唯一 React 产品层；Mobile、Desktop 与 Harmony 只消费其公开入口，不得 import 其他 app 源码或 `dist`。
+- `@cuberoot/app-ui` 是五端共用四栏组合、导航状态、在线 surface 容器和 App 级错误/离线状态的唯一 React 产品层；Mobile、Desktop 与 Harmony 只消费其公开入口，不得 import 其他 app 源码或 `dist`。
 - `core/apps/mobile`、`core/apps/harmony`、`core/apps/desktop` 只能是宿主，不得互相 import 源码、CSS、生成物或私有配置。
 - 平台差异保持小而明确，例如 BLE、安全存储、认证、文件、分享、打印、保亮和生命周期 adapter。现有单宿主接口留在所属 app；只有第二个真实消费者出现时，才在同一变更中逐项提取运行时中性 capability contract 到共享层；系统调用始终留在宿主。
 - 网站的 Next 路由、SEO、Server Component 和服务端代理仍留在 `core/packages/client`；不得为了五端复用把这些依赖拖进 App UI。
-- 工具与账号管理子页复用网站 canonical 页面。五端「我的」首页由 App 产品层提供，网站和 App 通过 `@cuberoot/app-ui/account-forms` 共用第一方表单。窗口、外链、文件、OAuth、权限与安全区仍由宿主适配。
+- 工具、赛事和账号管理子页复用网站 canonical 页面。五端「我的」首页由 App 产品层提供，网站和 App 通过 `@cuberoot/app-ui/account-forms` 共用第一方表单。窗口、外链、文件、OAuth、权限与安全区仍由宿主适配。
 - 好友聊天复用 canonical `/friends?view=chats` surface；`@cuberoot/shared/chat` 提供运行时中性的契约、传输和账号级状态机，`@cuberoot/app-ui/chat` 提供独立 React 面板，网站只适配鉴权、导航和身份展示。该子入口不得加载 App/计时器根入口，五端不得建立私有聊天副本。实施与验收边界见 [friend-chat-design.md](../collaboration/friend-chat-design.md)。
 
 ## 3. 五端产品一致性
 
-五端共享“计时 / 工具 / 我的”三个产品 surface、相同账号、相同数据、相同功能和相同可达状态。窗口尺寸、鼠标/键盘、触摸、系统返回和安全区可以有响应式表现，但不得因此删除、替换或另写功能。
+五端共享“计时 / 工具 / 赛事 / 我的”四个产品 surface、相同账号、相同数据、相同功能和相同可达状态。窗口尺寸、鼠标/键盘、触摸、系统返回和安全区可以有响应式表现，但不得因此删除、替换或另写功能。
 
 - 计时：继续以网站 `/timer` 的完整可达行为为事实源，按 [mobile-timer-parity-tracker.md](./mobile-timer-parity-tracker.md) 的零遗漏矩阵实施；目标是五端最终消费同一个完整 `@cuberoot/timer-ui`，当前迁移状态以路线图为准。
 - 工具：继续使用网站 `/`、`/zh` 及其全部真实子路由，不建立客户端卡片清单或子页面副本。
 - 我的：随 App 打包首页与登录，复用唯一账号后端；个人资料、账号与安全和会员通过现有网站子页提供。各平台消费同一份登录和会话逻辑。
+- 赛事按[底栏约定](./mobile-three-tab-contract.md)打开本人当前比赛、上次参赛、下一场报名或比赛中心。
 - 本地数据与同步：schema、迁移、冲突、outbox、删除和账号合并规则只有一份；不同系统只替换持久化 adapter。
 - 智能魔方：GAN 等协议解析、加解密、补帧、时钟和状态跟踪只有一份；Web Bluetooth、Capacitor BLE、Harmony BLE、Windows BLE 和 macOS Core Bluetooth 都只是 transport。
 - 本地与联网多人：对战 reducer、房间协议、服务端权威状态和 UI 只有一份；平台输入差异只进入 input adapter。
@@ -79,7 +80,7 @@
 
 1. `@cuberoot/app-ui` 已从 Mobile 提取，Mobile 和 Desktop 是真实消费者，Harmony 也从同一入口构建 Web bundle。
 2. `core/apps/desktop` 始终以同一源码产出 Windows 和 macOS；不得复制 Mobile 或拆成两个业务工程。
-3. `core/apps/harmony` 只用 ArkWeb 加载本地构建的共享 React App；不得用 ArkUI 重写三栏和计时器，也不得把远程整站作为启动运行代码。
+3. `core/apps/harmony` 只用 ArkWeb 加载本地构建的共享 React App；不得用 ArkUI 重写四栏和计时器，也不得把远程整站作为启动运行代码。
 4. 每个宿主只接入它实际需要的 adapters；已有多宿主消费的 capability contract 留在 `@cuberoot/app-ui`，系统调用留在宿主。
 5. 继续完成 `@cuberoot/timer-ui` 零遗漏迁移、各宿主构建/安装与平台矩阵；源码存在不是完成证据。
 
@@ -97,10 +98,10 @@
 进度只在 [mobile-app-roadmap.md](./mobile-app-roadmap.md) 记账，本文不维护第二份勾选状态。五端总体完成必须同时满足：
 
 - 网站/五端计时器完成零遗漏迁移，`@cuberoot/timer-ui` 是完整唯一实现。
-- 五端都消费同一 `@cuberoot/app-ui` 三栏产品层，无 app→app 源码或生成物依赖。
+- 五端都消费同一 `@cuberoot/app-ui` 四栏产品层，无 app→app 源码或生成物依赖。
 - `core/apps/desktop` 的同一 Tauri 工程完成 Windows 与 macOS 构建、安装和自动化。
 - `core/apps/harmony` 完成 ArkWeb 本地 bundle 与 ArkTS platform adapters。
-- 五端共用账号、同步、多人、智能魔方和全部三栏功能；无平台私有业务副本。
+- 五端共用账号、同步、多人、智能魔方和全部四栏功能；无平台私有业务副本。
 - 五端 CI 覆盖共享契约、宿主 typecheck/build、依赖方向、生成物漂移和安装产物检查。
 - 五端输入、窗口、语言、主题、离线、弱网、生命周期、辅助功能、BLE 和升级矩阵通过。
 - 各平台取得真机/实体电脑、签名、商店或安装渠道证据。

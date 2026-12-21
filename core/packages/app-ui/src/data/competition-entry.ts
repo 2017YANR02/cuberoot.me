@@ -1,0 +1,207 @@
+import { useEffect, useMemo, useState } from 'react';
+import { parseActivityCode, type ScheduleActivity } from '@cuberoot/shared/comp-schedule';
+import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
+import { compDayBoundary, compLocalDate, isValidIsoDate } from '@cuberoot/shared/iso-date';
+import { loadPersonRegistrations, WCA_ID_REGEX } from '@cuberoot/shared/wca-person';
+import { mobileApiUrl, mobileStaticUrl } from './wca-source-adapter';
+
+interface Competition {
+  id: string;
+  start_date: string;
+  end_date?: string;
+  country?: string;
+  country_iso2?: string;
+  longitude_degrees?: number | null;
+  cancelled_at?: string | null;
+}
+
+export const COMPETITION_CENTER = '/wca/comp';
+
+type Activity = Pick<ScheduleActivity, 'activityCode' | 'startTime' | 'endTime'>;
+type Destination = { path: string; currentId?: string };
+const eventIds = new Set<string>(WCA_EVENT_ORDER);
+
+export function competitionEntry(
+  now: number, attended: Competition[], registrations: string[], catalog: Competition[],
+): Destination {
+  const attendedIds = new Set(attended.map(c => c.id));
+  const wanted = new Set([...attendedIds, ...registrations]);
+  // Live rows only carry one date. The calendar knows the entire weekend.
+  const matches = new Map(attended.map(c => [c.id, c]));
+  for (const c of catalog) if (wanted.has(c.id)) matches.set(c.id, c);
+
+  let current: Competition | undefined;
+  let previous: Competition | undefined;
+  let next: Competition | undefined;
+  for (const c of matches.values()) {
+    if (!/^[A-Za-z0-9_-]+$/.test(c.id) || c.cancelled_at || !isValidIsoDate(c.start_date)) continue;
+    const today = compLocalDate(now, c.longitude_degrees, c.country_iso2 || c.country);
+    const end = c.end_date || c.start_date;
+    if (!isValidIsoDate(end) || end < c.start_date) continue;
+    if (c.start_date > today) {
+      if (!registrations.includes(c.id)) continue;
+      if (!next || next.start_date > c.start_date) next = c;
+    } else if (end >= today) {
+      if (!current || (attendedIds.has(c.id) && !attendedIds.has(current.id))) current = c;
+    } else if (attendedIds.has(c.id) && (!previous || end > (previous.end_date || previous.start_date))) {
+      previous = c;
+    }
+  }
+  const target = current ?? previous ?? next;
+  if (!target) return { path: COMPETITION_CENTER };
+  const path = COMPETITION_CENTER + '/' + target.id;
+  if (current) return { path: path + '?view=result', currentId: current.id };
+  return { path: previous ? path + '?view=podium' : path };
+}
+
+// WCIF times are absolute instants. At a handoff the starting round wins.
+// For parallel stages prefer the most recent start, then the published order.
+export function scheduledEntry(now: number, id: string, activities: Activity[]) {
+  const path = COMPETITION_CENTER + '/' + id;
+  let active: { start: number; end: number; eventId: string; roundNumber: number } | undefined;
+  let changeAt = Infinity;
+  let lastEnd = 0;
+  for (const activity of activities) {
+    if (typeof activity?.activityCode !== 'string') continue;
+    const { eventId, roundNumber } = parseActivityCode(activity.activityCode);
+    if (!eventIds.has(eventId) || !roundNumber || roundNumber < 1) continue;
+    const start = Date.parse(activity.startTime);
+    const end = Date.parse(activity.endTime);
+    if (!(start < end)) continue;
+    lastEnd = Math.max(lastEnd, end);
+    if (start > now) changeAt = Math.min(changeAt, start);
+    else if (now < end && (!active || start > active.start)) {
+      active = { start, end, eventId, roundNumber };
+    }
+  }
+  if (lastEnd && now >= lastEnd) return { path: path + '?view=podium', changeAt };
+  if (active) changeAt = Math.min(changeAt, active.end);
+  const round = active ? '&event=' + active.eventId + '&round=' + active.roundNumber : '';
+  return { path: path + '?view=result' + round, changeAt };
+}
+
+async function loadActivities(id: string, signal: AbortSignal): Promise<Activity[]> {
+  try {
+    const response = await fetch(mobileApiUrl('/v1/wca/comp/' + encodeURIComponent(id) + '/schedule'), {
+      signal, redirect: 'error',
+    });
+    if (!response.ok) return [];
+    const activities = (await response.json())?.schedule?.activities;
+    return Array.isArray(activities) ? activities : [];
+  } catch {
+    // An unavailable schedule must not block the competition's results page.
+    return [];
+  }
+}
+
+async function rows(url: string, signal: AbortSignal): Promise<Competition[]> {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error('Competition data unavailable');
+  const data = await response.json();
+  const list = Array.isArray(data) ? data : data?.comps;
+  if (!Array.isArray(list)) throw new Error('Invalid competition list');
+  return list.filter(c => c && typeof c.id === 'string');
+}
+
+async function resolveEntry(id: string, signal: AbortSignal) {
+  const [history, official, live, registered, catalog] = await Promise.allSettled([
+    rows(mobileApiUrl('/v1/wca/person-page?wcaId=' + id + '&v=2'), signal),
+    rows('https://www.worldcubeassociation.org/api/v0/persons/' + id + '/competitions', signal),
+    rows(mobileApiUrl('/v1/wca/person-live-results?wcaId=' + id + '&v=2'), signal),
+    loadPersonRegistrations(id, mobileStaticUrl, signal),
+    rows(mobileStaticUrl('/stats/all_upcoming_comps.json'), signal),
+  ]);
+  const attended = [live, history, official].flatMap(result => result.status === 'fulfilled' ? result.value : []);
+  const ids = registered.status === 'fulfilled' ? registered.value.ids : [];
+  const relevant = new Set([...ids, ...attended.map(c => c.id)]);
+  const events = catalog.status === 'fulfilled' ? catalog.value.filter(c => relevant.has(c.id)) : [];
+  const now = Date.now();
+  const entry = competitionEntry(now, attended, ids, events);
+  if (entry.path === COMPETITION_CENTER && history.status === 'rejected' && official.status === 'rejected'
+    && live.status === 'rejected') return null;
+  // Re-evaluate the actual event dates when the tab stays open across midnight.
+  // No periodic requests for accounts with no upcoming competition.
+  let changeAt = Infinity;
+  for (const event of events) {
+    const today = compLocalDate(now, event.longitude_degrees, event.country);
+    const end = event.end_date || event.start_date;
+    if (end < today || event.cancelled_at) continue;
+    const started = event.start_date <= today;
+    const at = compDayBoundary(started ? end : event.start_date, started, event.longitude_degrees, event.country);
+    if (at > now) changeAt = Math.min(changeAt, at);
+  }
+  return { ...entry, changeAt };
+}
+
+// Resolve lazily. Keep the mounted document (including its filters and scroll)
+// while returning to the same event. Never display another account's target.
+export function useCompetitionEntry(active: boolean, online: boolean, owner: string, id: string, retry: number) {
+  const [saved, setSaved] = useState<{
+    owner: string; path: string | null; checkedAt: number; changeAt: number; retry: number;
+    schedule?: { id: string; activities: Activity[] };
+  }>();
+  const [roundTime, setRoundTime] = useState(0);
+  const known = saved?.owner === owner ? saved : undefined;
+  const valid = WCA_ID_REGEX.test(id);
+  useEffect(() => {
+    if (!active || !online || !valid) return;
+    let pending: AbortController | undefined;
+    let stopped = false;
+    const refresh = async () => {
+      if (document.hidden || pending) return;
+      pending = new AbortController();
+      const timeout = window.setTimeout(() => pending?.abort(), 6500);
+      const result = await resolveEntry(id, pending.signal);
+      window.clearTimeout(timeout);
+      if (stopped) return;
+      let schedule = known?.schedule;
+      if (result?.currentId) {
+        // Give the schedule its own time budget even if a profile source timed out.
+        pending = new AbortController();
+        const deadline = window.setTimeout(() => pending?.abort(), 3000);
+        const activities = await loadActivities(result.currentId, pending.signal);
+        window.clearTimeout(deadline);
+        if (stopped) return;
+        if (activities.length || schedule?.id !== result.currentId) schedule = { id: result.currentId, activities };
+      } else if (result) schedule = undefined;
+      pending = undefined;
+      setSaved({
+        owner, schedule, path: result?.path ?? known?.path ?? null,
+        checkedAt: Date.now(), changeAt: result?.changeAt ?? Infinity, retry,
+      });
+    };
+    const check = () => {
+      if (!known || retry !== known.retry || Date.now() >= known.changeAt || Date.now() - known.checkedAt >= 5 * 60_000) void refresh();
+    };
+    check();
+    const wait = (known?.changeAt ?? Infinity) - Date.now();
+    const timer = wait > 0 && wait < 2_147_483_647 ? window.setTimeout(check, wait + 50) : undefined;
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      pending?.abort();
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [active, online, owner, id, valid, known, retry]);
+  // Advance locally at round boundaries without polling or refreshing the roster.
+  const round = useMemo(() => known?.schedule && scheduledEntry(
+    Math.max(known.checkedAt, roundTime), known.schedule.id, known.schedule.activities,
+  ), [known, roundTime]);
+  const boundary = round?.changeAt ?? Infinity;
+  useEffect(() => {
+    if (!active || !online || !Number.isFinite(boundary)) return;
+    const advance = () => {
+      if (!document.hidden && Date.now() >= boundary) setRoundTime(Date.now());
+    };
+    const timer = window.setTimeout(advance, Math.max(0, boundary - Date.now()) + 50);
+    document.addEventListener('visibilitychange', advance);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', advance);
+    };
+  }, [active, online, boundary]);
+  if (!valid) return COMPETITION_CENTER;
+  if (known?.path === null && known.retry !== retry) return undefined;
+  return round?.path ?? known?.path;
+}

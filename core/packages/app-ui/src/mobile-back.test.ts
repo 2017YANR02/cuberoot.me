@@ -51,10 +51,10 @@ describe('Android Back priority', () => {
   });
 
   it('keeps edge swipes on primary roots and delegates nested pages', () => {
-    for (const view of ['timer', 'tools', 'account'] as const) {
+    for (const view of ['timer', 'tools', 'account', 'competition'] as const) {
       expect(mobileBackAction({ ...BASE, view, source: 'edge' })).toBe('stay');
     }
-    for (const view of ['tools', 'account'] as const) {
+    for (const view of ['tools', 'account', 'competition'] as const) {
       expect(mobileBackAction({ ...BASE, view })).toBe('close-subview');
       expect(mobileBackAction({ ...BASE, view, source: 'edge', webDepth: 1 })).toBe('embedded-back');
     }

@@ -7,7 +7,7 @@
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
 
 static NSArray<NSString *> *NavigationIDs(void) {
-    return @[@"timer", @"tools", @"account"];
+    return @[@"timer", @"tools", @"competition", @"account"];
 }
 
 API_AVAILABLE(macos(26.0))
@@ -56,13 +56,13 @@ API_AVAILABLE(macos(26.0))
 @property (nonatomic) CGFloat verticalDrag;
 @property (nonatomic, strong) NSShadow *liftShadow;
 @property (nonatomic, strong) NSColor *accent;
-- (instancetype)initWithWebView:(WKWebView *)webView timerIcon:(NSImage *)timerIcon toolsIcon:(NSImage *)toolsIcon;
+- (instancetype)initWithWebView:(WKWebView *)webView timerIcon:(NSImage *)timerIcon toolsIcon:(NSImage *)toolsIcon competitionIcon:(NSImage *)competitionIcon;
 - (BOOL)render:(id)state;
 @end
 
 @implementation CubeRootPrimaryNavigation
 
-- (instancetype)initWithWebView:(WKWebView *)webView timerIcon:(NSImage *)timerIcon toolsIcon:(NSImage *)toolsIcon {
+- (instancetype)initWithWebView:(WKWebView *)webView timerIcon:(NSImage *)timerIcon toolsIcon:(NSImage *)toolsIcon competitionIcon:(NSImage *)competitionIcon {
     self = [super init];
     if (!self) return nil;
     _webView = webView;
@@ -87,7 +87,7 @@ API_AVAILABLE(macos(26.0))
 
     NSImageSymbolConfiguration *tabSymbol = [NSImageSymbolConfiguration configurationWithPointSize:15 weight:NSFontWeightMedium];
     NSArray<NSImage *> *icons = @[timerIcon,
-        toolsIcon,
+        toolsIcon, competitionIcon,
         [[NSImage imageWithSystemSymbolName:@"person.crop.circle" accessibilityDescription:nil] imageWithSymbolConfiguration:tabSymbol]];
     NSMutableArray<NSButton *> *tabs = [NSMutableArray arrayWithCapacity:icons.count];
     for (NSInteger index = 0; index < (NSInteger)icons.count; index++) {
@@ -109,7 +109,7 @@ API_AVAILABLE(macos(26.0))
         [_tabGroup addSubview:tab];
         [tabs addObject:tab];
     }
-    _accountSymbol = icons.lastObject;
+    _accountSymbol = icons[[NavigationIDs() indexOfObject:@"account"]];
     _tabs = [tabs copy];
     _tabGroup.accessibilityTabs = _tabs;
     _tabGroup.accessibilityChildren = _tabs;
@@ -182,7 +182,7 @@ API_AVAILABLE(macos(26.0))
     if (self.accountAvatarURL == url || [self.accountAvatarURL isEqualToString:url]) return;
     [self.avatarTask cancel];
     self.accountAvatarURL = url;
-    NSButton *tab = self.tabs.lastObject;
+    NSButton *tab = self.tabs[[NavigationIDs() indexOfObject:@"account"]];
     tab.image = self.accountSymbol;
     NSURL *source = url ? [NSURL URLWithString:url] : nil;
     if (!source) return;
@@ -243,11 +243,11 @@ API_AVAILABLE(macos(26.0))
         }
         NSString *label = item[@"label"];
         NSButton *tab = self.tabs[index];
-        tab.title = label;
+        tab.title = NSWidth(capsuleFrame) >= 396 ? label : @"";
         tab.toolTip = label;
         tab.accessibilityLabel = label;
         tab.enabled = ![item[@"disabled"] isEqual:@YES];
-        tab.contentTintColor = index == selected ? accent : nil;
+        tab.contentTintColor = index == selected && ![ids[index] isEqual:@"competition"] ? accent : nil;
         tab.accessibilityValue = @(index == selected);
     }
 
@@ -356,7 +356,8 @@ API_AVAILABLE(macos(26.0))
 #endif
 
 bool cuberoot_render_primary_navigation(void *pointer, const char *json, const uint8_t *timerSvg, size_t timerSvgLen,
-                                        const uint8_t *toolsSvg, size_t toolsSvgLen) {
+                                        const uint8_t *toolsSvg, size_t toolsSvgLen,
+                                        const uint8_t *competitionSvg, size_t competitionSvgLen) {
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
     if (@available(macOS 26.0, *)) {
         WKWebView *webView = (__bridge WKWebView *)pointer;
@@ -368,11 +369,14 @@ bool cuberoot_render_primary_navigation(void *pointer, const char *json, const u
         if (!navigation) {
             NSImage *timerIcon = [[NSImage alloc] initWithData:[NSData dataWithBytes:timerSvg length:timerSvgLen]];
             NSImage *toolsIcon = [[NSImage alloc] initWithData:[NSData dataWithBytes:toolsSvg length:toolsSvgLen]];
-            if (!timerIcon || !toolsIcon) return false;
+            NSImage *competitionIcon = [[NSImage alloc] initWithData:[NSData dataWithBytes:competitionSvg length:competitionSvgLen]];
+            if (!timerIcon || !toolsIcon || !competitionIcon) return false;
+            competitionIcon.template = YES;
+            competitionIcon.size = NSMakeSize(18, 18);
             toolsIcon.template = YES;
             toolsIcon.size = NSMakeSize(18, 18);
             timerIcon.template = YES;
-            navigation = [[CubeRootPrimaryNavigation alloc] initWithWebView:webView timerIcon:timerIcon toolsIcon:toolsIcon];
+            navigation = [[CubeRootPrimaryNavigation alloc] initWithWebView:webView timerIcon:timerIcon toolsIcon:toolsIcon competitionIcon:competitionIcon];
             objc_setAssociatedObject(webView, &navigationKey, navigation, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         return [navigation render:state];
