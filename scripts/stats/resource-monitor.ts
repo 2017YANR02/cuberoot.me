@@ -163,10 +163,16 @@ export function tableBudget(binary: string, env: NodeJS.ProcessEnv, physicalByte
   return { binary, profile, files, tableBytes, workingBytes, mapped: name !== 'sq1_analyzer', rssLimit: tableBytes + workingBytes + 4 * GiB };
 }
 type StatsResourcePlanContext = { available: number; physicalBytes: number; inspect?: typeof statSync; readHeader?: (path: string) => Buffer };
-export function statsResourcePlan(binaries: string[], env: NodeJS.ProcessEnv, includeOptimal = false, context?: StatsResourcePlanContext): unknown[] {
-  const result: unknown[] = binaries.map(binary => {
+type PlanEntry = (TableBudget & { startupRequiredBytes?: number }) | { binary: string; error: string };
+export function statsResourcePlan(binaries: string[], env: NodeJS.ProcessEnv, includeOptimal = false, context?: StatsResourcePlanContext): PlanEntry[] {
+  const result: PlanEntry[] = binaries.map(binary => {
     try {
       const name = basename(binary).replace(/\.exe$/, '');
+      if (name === 'eo_cross_analyzer' && (context || process.platform === 'darwin') && autoEoProfile(env)) {
+        const preview = eoBudgetDecision(binary, env, context ?? { available: observe().available, physicalBytes: totalmem() });
+        return { ...preview.budget, startupRequiredBytes: preview.selection.required,
+          eoSelection: { ...preview.selection, frozen: false, selectionPoint: 'analyzer-start-under-monitor' } };
+      }
       if (standardStageAnalyzer(name)) {
         // update-local's actual stdSession adds this after stageEnv() removes it.
         const effective = name === 'std_analyzer' ? { ...env, CUBE_RUN_FULL_STD: '1' } : env;
@@ -186,7 +192,11 @@ export function statsResourcePlan(binaries: string[], env: NodeJS.ProcessEnv, in
     catch (error) { return { binary, error: String(error) }; }
   });
   if (includeOptimal) {
-    try { result.push(budgetForOptimum()); }
+    try {
+      const config = statsEngine(repoRoot);
+      const budget = budgetForOptimum(config);
+      result.push({ ...budget, startupRequiredBytes: Math.max(startupRequiredBytes(budget.rssLimit), config.startupRequiredBytes ?? 0) });
+    }
     catch (error) { result.push({ binary: '333opt', error: String(error) }); }
   }
   return result;
@@ -341,6 +351,26 @@ function standardStageDecision(binary: string, env: NodeJS.ProcessEnv, context: 
     selected, noDiagonal: resolved.CUBE_STAGE_DEEP_NO_DIAG ?? '0',
     available, physicalBytes, optionalStatus, optionalDeep } };
 }
+const autoEoProfile = (env: NodeJS.ProcessEnv) => ['', 'auto'].includes(env.CUBE_TABLE_PROFILE?.trim() ?? '');
+function eoBudgetDecision(binary: string, env: NodeJS.ProcessEnv, { available, physicalBytes, inspect }: StatsResourcePlanContext) {
+  const budgetFor = (candidate: NodeJS.ProcessEnv) => tableBudget(binary, candidate, physicalBytes, inspect);
+  let highRequiredBytes: number | null = null;
+  let resolved = selectStatsEoProfile(env, available, () => {
+    const high = budgetFor({ ...env, CUBE_TABLE_PROFILE: 'high-memory' });
+    highRequiredBytes = startupRequiredBytes(high.rssLimit);
+    return high.rssLimit;
+  }, physicalBytes);
+  let budget = budgetFor(resolved);
+  // The native solver can search every slot without the optional diagonal pruning table.
+  // Keep explicit choices intact. Admission still samples memory again before spawning.
+  if (resolved.CUBE_TABLE_PROFILE === 'default' && env.CUBE_EO_NO_DIAG === undefined
+      && available < startupRequiredBytes(budget.rssLimit)) {
+    resolved = { ...resolved, CUBE_EO_NO_DIAG: '1' };
+    budget = budgetFor(resolved);
+  }
+  return { env: resolved, budget, selection: { requested: env.CUBE_TABLE_PROFILE ?? 'auto', selected: resolved.CUBE_TABLE_PROFILE,
+    noDiagonal: resolved.CUBE_EO_NO_DIAG ?? '0', available, physicalBytes, highRequiredBytes, required: startupRequiredBytes(budget.rssLimit) } };
+}
 /** Resolve before the checkpoint hash and keep the selected profile explicit.
  * A later startup check still rejects either profile if resources have changed.
  */
@@ -366,19 +396,14 @@ export function resolveStatsAnalyzerEnv(binary: string, env: NodeJS.ProcessEnv):
     console.log(`[统计阶段] ${basename(binary)} auto → ${decision.selection.selected} (no-diag=${decision.selection.noDiagonal}, available=${now.available}, required=${startupRequiredBytes(decision.budget.rssLimit)})`);
     return decision.env;
   }
-  if (process.platform !== 'darwin' || basename(binary) !== 'eo_cross_analyzer' || !['', 'auto'].includes(env.CUBE_TABLE_PROFILE?.trim() ?? '')) return env;
+  if (process.platform !== 'darwin' || basename(binary) !== 'eo_cross_analyzer' || !autoEoProfile(env)) return env;
   const dir = inheritedRun();
   if (!dir) return env;
   const now = observe(), physicalBytes = totalmem();
-  let highRequiredBytes: number | null = null;
-  const resolved = selectStatsEoProfile(env, now.available, () => {
-    const high = tableBudget(binary, { ...env, CUBE_TABLE_PROFILE: 'high-memory' });
-    highRequiredBytes = startupRequiredBytes(high.rssLimit);
-    return high.rssLimit;
-  }, physicalBytes);
-  atomic(join(dir, `profile-selection-${process.pid}.json`), { binary, requested: env.CUBE_TABLE_PROFILE ?? 'auto', selected: resolved.CUBE_TABLE_PROFILE,
-    available: now.available, physicalBytes, highRequiredBytes, sampledAt: now.sampledAt, boot: now.boot, swapouts: now.swapouts });
-  console.log(`[统计档位] ${basename(binary)} auto → ${resolved.CUBE_TABLE_PROFILE} (available=${now.available}, high-required=${highRequiredBytes ?? 'not-applicable'})`);
+  const { env: resolved, selection } = eoBudgetDecision(binary, env, { available: now.available, physicalBytes });
+  atomic(join(dir, `profile-selection-${process.pid}.json`), { binary, ...selection,
+    sampledAt: now.sampledAt, boot: now.boot, swapouts: now.swapouts });
+  console.log(`[统计档位] ${basename(binary)} auto → ${selection.selected} (no-diag=${selection.noDiagonal}, available=${now.available}, required=${selection.required})`);
   return resolved;
 }
 /** Optional retry admission is not a protection failure: nothing has started.
@@ -546,8 +571,8 @@ function updateSummaries(dir: string, reason: string) {
     } catch (error) { console.error('Could not persist statistics stop summary:', error); }
   }
 }
-function budgetForOptimum(): TableBudget {
-  const config = statsEngine(repoRoot), meta = statSync(config.table);
+function budgetForOptimum(config = statsEngine(repoRoot)): TableBudget {
+  const meta = statSync(config.table);
   if (meta.size !== config.expectedBytes) throw Error('Optimal table metadata changed');
   return { binary: config.engine, profile: config.engine, tableBytes: meta.size, mapped: config.engine === 'c', rssLimit: config.rssLimit ?? meta.size + 4 * GiB,
     files: [{ path: config.table, bytes: meta.size, mtimeMs: meta.mtimeMs, ino: meta.ino, dev: meta.dev }] };
@@ -640,13 +665,43 @@ async function watch(dir: string): Promise<void> {
   }
 }
 
+const monitorMinimum = 10 * GiB + reserve;
+
+// Probe automatic profiles at their lowest supported budgets. The actual
+// profile is still chosen under the monitor immediately before each launch.
+export function minimumAnalyzerMemory(binaries: string[], env: NodeJS.ProcessEnv, optimal: boolean) {
+  const entries = statsResourcePlan(binaries, env, optimal, { available: 0, physicalBytes: totalmem() });
+  return entries.reduce((peak, entry) => {
+    if ('error' in entry) throw Error(entry.error);
+    return Math.max(peak, entry.startupRequiredBytes ?? startupRequiredBytes(entry.rssLimit));
+  }, 0);
+}
+
+export function checkStartupMemory(available: number, groups: Record<string, number>) {
+  const required = Math.max(monitorMinimum, ...Object.values(groups));
+  const need = (bytes: number) => Math.ceil(bytes / GiB * 100) / 100;
+  const detail = Object.entries(groups).filter(([, bytes]) => bytes > 0)
+    .map(([name, bytes]) => `${name} ${need(bytes)} GiB`);
+  if (required === monitorMinimum) detail.push(`基础运行要求 ${need(monitorMinimum)} GiB`);
+  console.log(`[内存检查] 本轮至少需要 ${need(required)} GiB，当前可回收 ${Math.floor(available / GiB * 100) / 100} GiB。`);
+  console.log(`[内存检查] ${detail.join('，')}。各项依次运行，按最高值计算。`);
+  if (available < required) {
+    const gap = required - available >= GiB ? `${need(required - available)} GiB` : `${Math.ceil((required - available) / 2 ** 20)} MiB`;
+    const reason = `内存不足，还差约 ${gap}。统计未启动，未下载或修改统计数据。请关闭暂时不用的高内存应用，留出余量后重新启动。`;
+    console.error('[统计失败] ' + reason);
+    throw Error(reason);
+  }
+}
+
 /** One parent monitor survives every nested stage and publication subprocess.
  * stateDir is injectable for isolated lifecycle fixtures; CLI has no override.
  */
-export async function withStatsResourceMonitor(action: () => Promise<void>, stateDir = defaultStateDir): Promise<void> {
+export async function withStatsResourceMonitor(action: () => Promise<void>, stateDir = defaultStateDir, preflight?: (available: number) => void): Promise<void> {
   if (process.platform !== 'darwin' || inheritedRun()) { await action(); return; }
+  const now = observe();
+  preflight?.(now.available);
   mkdirSync(stateDir, { recursive: true });
-  const now = observe(), stop = priorStop(stateDir);
+  const stop = priorStop(stateDir);
   validateStatsRun(now, now);
   if (stop) {
     const reviewPath = join(stateDir, 'resume-review.json');
@@ -655,7 +710,7 @@ export async function withStatsResourceMonitor(action: () => Promise<void>, stat
   }
   if (now.computeRunning || now.lockExists) throw Error('Another solver or retained compute lock prevents statistics startup');
   if (snapshot().rows.some(row => /(?:_analyzer|sq1_slash_mitm)(?:\.exe)?$/.test(row.name))) throw Error('Another analyzer prevents statistics startup');
-  if (now.available < 10 * GiB + reserve) throw Error('Insufficient statistics startup headroom');
+  if (now.available < monitorMinimum) throw Error(`Insufficient statistics startup headroom: requires ${monitorMinimum} bytes, available ${now.available} bytes`);
   const root = identity(process.pid);
   if (!root) throw Error('Cannot identify statistics root');
   const lock = join(stateDir, 'active.lock');

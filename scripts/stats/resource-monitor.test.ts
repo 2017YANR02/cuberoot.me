@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { once } from 'node:events';
 import { parseProcesses } from '../../core/scripts/mac-system-recorder.mts';
-import { GiB, analyzerTableNames, archiveReviewedStatsStop, inspectCompletion, isTsxService, parseIdentities, resourceLimits, resourceValues, resolveStatsAnalyzerEnv, runWhileMonitored, sameIdentity, selectStatsEoProfile, selectStatsStandardStageMode, startupRequiredBytes, statsAnalyzerStartupDecision, statsResourcePlan, tableBudget, trackedTree, validateResumeReview, validateStatsDeepTableMetadata, type Identity, type ProcessRow, type TableBudget } from './resource-monitor.js';
+import { GiB, checkStartupMemory, analyzerTableNames, archiveReviewedStatsStop, inspectCompletion, isTsxService, parseIdentities, resourceLimits, resourceValues, resolveStatsAnalyzerEnv, runWhileMonitored, sameIdentity, selectStatsEoProfile, selectStatsStandardStageMode, startupRequiredBytes, statsAnalyzerStartupDecision, statsResourcePlan, tableBudget, trackedTree, validateResumeReview, validateStatsDeepTableMetadata, type Identity, type ProcessRow, type TableBudget } from './resource-monitor.js';
 import { sq1GrindLadder, sq1GrindResourcePlan } from './sq1-grind.js';
 
 const identity = (pid: number, command = `process-${pid}`, start = 'Wed Oct 21 12:00:00 2026'): Identity => ({ pid, start, command });
@@ -114,6 +114,27 @@ test('Deep projection omits exactly the redundant diagonal file and preserves re
   for (const mode of ['off', 'middle', 'default', undefined]) assert.throws(() => names({ ...projected, CUBE_STAGE_JOINT_MODE: mode }));
   assert.throws(() => names({ ...projected, CUBE_STAGE_DEEP_NO_DIAG: 'default' }));
   for (const binary of ['pair_analyzer', 'f2leo_analyzer', 'f2b_analyzer']) assert.throws(() => analyzerTableNames(binary, projected, 128 * GiB));
+});
+
+test('startup checks the largest sequential requirement and the monitor floor before any work', () => {
+  const groups = { stages: 30 * GiB, optimal: 35 * GiB, puzzles: 26 * GiB };
+  assert.throws(() => checkStartupMemory(28 * GiB, groups), /7 GiB.*统计未启动/);
+  assert.doesNotThrow(() => checkStartupMemory(35 * GiB, groups));
+  assert.throws(() => checkStartupMemory(10 * GiB, {}), /统计未启动/);
+});
+
+test('EO auto omits only diagonal pruning below the default budget and still rejects insufficient memory', () => {
+  const inspect = (() => ({ isFile: () => true, size: 100, mtimeMs: 0, ino: 1, dev: 1 })) as Parameters<typeof tableBudget>[3];
+  const plan = (available: number, env = {}) => statsResourcePlan(['eo_cross_analyzer'], env, false,
+    { available, physicalBytes: 64 * GiB, inspect })[0] as TableBudget;
+  const required = startupRequiredBytes(4 * GiB + 1800);
+  const full = plan(required), light = plan(required - 1);
+  assert.equal(full.profile, 'default');
+  assert.equal(full.files.length, 18);
+  assert.deepEqual(light.files, full.files.filter(file => !file.path.endsWith('pt_cross_C4C6E0E2.bin')));
+  assert.equal(startupRequiredBytes(light.rssLimit), required - 100);
+  assert.equal(statsAnalyzerStartupDecision(required - 101, plan(required - 101).rssLimit, false), 'reject');
+  assert.equal(plan(required - 1, { CUBE_EO_NO_DIAG: '0' }).files.length, 18);
 });
 
 test('EO auto freezes a profile at the unchanged startup boundary and preserves native eligibility', () => {

@@ -12,7 +12,7 @@ import { runPuzzles } from './puzzles.js';
 import { sq1GrindResourcePlan } from './sq1-grind.js';
 import { syncAnalyzerChunks, validateAnalyzerOutput } from './analyzer-chunks.js';
 import { preflightStatsEngine, statsEngine, verifyEggEngine } from '../../solver/333opt/stats-engine.mts';
-import { registerStatsSummary, statsProtectionReason, statsResourcePlan, withStatsResourceMonitor } from './resource-monitor.js';
+import { checkStartupMemory, minimumAnalyzerMemory, registerStatsSummary, statsProtectionReason, statsResourcePlan, withStatsResourceMonitor } from './resource-monitor.js';
 
 type Job = 'stages' | '333opt' | 'puzzles';
 type Options = {
@@ -145,6 +145,20 @@ function stageEnv(): NodeJS.ProcessEnv {
   for (const key of ['CUBE_RUN_FULL_STD', 'CUBE_EO_NO_DIAG', 'CUBE_PAIR_NO_DIAG', 'CUBE_PSEUDO_SKIP_XCROSS', 'CUBE_PSEUDO_SKIP_XXCROSS', 'CUBE_PSEUDO_SKIP_XXXCROSS']) delete env[key];
   return env;
 }
+function minimumMemoryByJob(options: Options) {
+  const groups: Record<string, number> = {};
+  for (const job of options.jobs) {
+    if (job === '333opt' && options.skipSolve333) continue;
+    const label = { stages: '三阶分阶段统计', '333opt': '三阶最优解', puzzles: '其他项目' }[job];
+    groups[label] = minimumAnalyzerMemory(requiredAnalyzers({ ...options, jobs: [job] }), stageEnv(), job === '333opt');
+  }
+  return groups;
+}
+
+export function checkLocalMemory(args: string[], available: number) {
+  checkStartupMemory(available, minimumMemoryByJob(parseLocalArgs(args)));
+}
+
 async function syncVariant(name: string, options: Options): Promise<boolean> {
   return (await syncAnalyzerChunks({
     binary: exe(variantBins[name]), input: join(incremental, `sync_${name}.txt`),
@@ -257,10 +271,13 @@ async function main(): Promise<void> {
   const options = parseLocalArgs(process.argv.slice(2));
   if (options.plan) {
     const resourceBudgets = [
-      ...statsResourcePlan(requiredAnalyzers(options), stageEnv(), options.jobs.includes('333opt')),
+      ...statsResourcePlan(requiredAnalyzers(options), stageEnv(), options.jobs.includes('333opt') && !options.skipSolve333),
       ...(options.jobs.includes('puzzles') && options.puzzles.includes('sq1') && !options.skipSq1Grind ? sq1GrindResourcePlan(stageEnv()) : []),
     ];
-    console.log(JSON.stringify({ ...options, analyzers: requiredAnalyzers(options), resourceBudgets, repoRoot, coreDir, jobDir, wcaDir, puzzleDir, tableDir, optimalEngine: statsEngine(repoRoot), publish: false }, null, 2));
+    let minimumBytesByJob;
+    try { minimumBytesByJob = minimumMemoryByJob(options); }
+    catch (error) { minimumBytesByJob = { error: String(error) }; }
+    console.log(JSON.stringify({ ...options, analyzers: requiredAnalyzers(options), minimumBytesByJob, resourceBudgets, repoRoot, coreDir, jobDir, wcaDir, puzzleDir, tableDir, optimalEngine: statsEngine(repoRoot), publish: false }, null, 2));
     return;
   }
   if (options.dryRun) {
@@ -331,9 +348,15 @@ async function main(): Promise<void> {
     const refreshRecentEvents = async () => {
       if (options.jobs.includes('stages') || options.jobs.includes('puzzles')) await step('recent-events', () => runPnpm(['--filter', '@cuberoot/scramble-stats-build', 'build:recent-scrambles-events'], coreDir, buildEnv));
     };
+    // A changed distribution can reorder the homepage even without a new batch.
+    // Also backfill existing installations from the two small JSON snapshots.
+    const refreshRecentHome = async () => {
+      if (options.jobs.includes('stages') || options.jobs.includes('333opt')) await step('recent-home', () => runPnpm(['--filter', '@cuberoot/scramble-stats-build', 'build:recent-scrambles-home'], coreDir, buildEnv));
+    };
     const willInject = options.jobs.includes('333opt') || stageBuildPending;
     if (!stageBuildPending && !willInject && !puzzleChanged) {
       await refreshRecentEvents();
+      await refreshRecentHome();
       console.log('没有数据变化，结束。');
       summary.status = 'complete';
       return;
@@ -351,6 +374,7 @@ async function main(): Promise<void> {
     // OH/FMC/BLD recent rows join out.0.csv, so refresh after its optimal solves finish.
     await refreshRecentEvents();
     if (nNew > 0 || variantChanged || optChanged) await step('recent-333', () => runPnpm(['--filter', '@cuberoot/scramble-stats-build', 'build:recent-scrambles'], coreDir, buildEnv));
+    else await refreshRecentHome();
     if (options.jobs.includes('stages') || options.jobs.includes('puzzles')) await step('length-opt', () => runNode(join(jobDir, 'build_length_opt.mjs'), [], jobDir, buildEnv));
     if (options.jobs.includes('stages')) {
       await step('bundle', () => runNode(join(jobDir, 'build_scramble_bundle.mjs')));
@@ -376,5 +400,6 @@ async function main(): Promise<void> {
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const readOnly = process.argv.includes('--plan') || process.argv.includes('--dry-run');
-  void (readOnly ? main() : withStatsResourceMonitor(main)).catch(error => { console.error(error); process.exitCode = 1; });
+  void (readOnly ? main() : withStatsResourceMonitor(main, undefined, available => checkLocalMemory(process.argv.slice(2), available)))
+    .catch(error => { console.error(error); process.exitCode = 1; });
 }
