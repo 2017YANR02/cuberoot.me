@@ -1,3 +1,4 @@
+import { legacyTimeline } from '../../../core/packages/client/scripts/deskpet-rootbeast/build-rootbeast.mjs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +17,7 @@ const duration = 12;
 const fps = 30;
 const frames = '/tmp/rootbeast-video-frames';
 
-const svg = await readFile(join(client, 'public/deskpet/rootbeast/10-headphones.svg'), 'utf8');
+const svg = legacyTimeline('10-headphones.svg');
 const background = (await readFile(join(here, 'background.png'))).toString('base64');
 const html = `<!doctype html>
 <html lang="zh"><meta charset="utf-8"><title>根号兽 · 夜晚书桌</title>

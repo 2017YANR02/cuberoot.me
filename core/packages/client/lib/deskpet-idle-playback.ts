@@ -1,48 +1,42 @@
-/** Pause only the idle document's running animations; preserve externally paused ones. */
-export function createDeskPetIdlePlayback(object: HTMLObjectElement) {
-  let svg: SVGSVGElement | undefined;
-  const paused = new Set<Animation>();
-  let pausedSmil = false, disposed = false;
-  const sync = () => {
+import { getRootBeastScene } from './deskpet-rootbeast';
+import type { Player } from './rootbeast3d/player';
+
+/** Drive the same B2 mesh as the gallery. The decoded B2 poster stays underneath until frame one. */
+export function createDeskPetIdlePlayback(canvas: HTMLCanvasElement, onReady: () => void) {
+  const clip = getRootBeastScene('rootbeast:idle')!;
+  const gaze = { x: 0, y: 0 };
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let player: Player | undefined;
+  let disposed = false;
+  let paused = true;
+  function sync() {
+    if (!player) return;
+    const next = canvas.style.visibility === 'hidden' || document.hidden || reduced.matches;
+    if (next !== paused) player.control(next, reduced.matches ? clip.poster * clip.durationMs : player.time());
+    paused = next;
+  }
+  void import('./rootbeast3d/player').then(async ({ attach, ready }) => {
+    await ready;
     if (disposed) return;
-    try {
-      const next = object.contentDocument?.documentElement;
-      if (next !== svg) {
-        paused.clear(); pausedSmil = false;
-        svg = next?.localName === 'svg' ? next as unknown as SVGSVGElement : undefined;
-      }
-      if (!svg) return;
-      const hidden = object.style.visibility === 'hidden' || object.ownerDocument.hidden;
-      if (hidden) {
-        for (const animation of svg.getAnimations?.({ subtree: true }) ?? []) {
-          if (animation.playState === 'running' && !paused.has(animation)) {
-            paused.add(animation); animation.pause();
-          }
-        }
-        if (!pausedSmil && svg.animationsPaused && !svg.animationsPaused()) {
-          svg.pauseAnimations(); pausedSmil = true;
-        }
-      } else {
-        // Do not restore saved currentTime: legitimate idle restarts may reset it.
-        for (const animation of paused) if (animation.playState === 'paused') animation.play();
-        paused.clear();
-        if (pausedSmil) { svg.unpauseAnimations(); pausedSmil = false; }
-      }
-    } catch { /* The decoded image remains the fallback for unavailable documents. */ }
-  };
-  const observer = new MutationObserver(sync);
-  observer.observe(object, { attributes: true, attributeFilter: ['style'] });
-  object.addEventListener('load', sync);
-  object.ownerDocument.addEventListener('visibilitychange', sync);
-  sync();
+    player = attach(canvas, clip, false, true, gaze);
+    document.addEventListener('visibilitychange', sync);
+    reduced.addEventListener('change', sync);
+    onReady();
+  }).catch(error => {
+    if (!disposed) console.warn('Using the pre-rendered B2 idle pose', error);
+  });
   return {
     sync,
+    get ready() { return !!player; },
+    look(x: number, y: number) { gaze.x = x; gaze.y = y; },
+    time() { return (player?.time() ?? 0) / 1000; },
+    restart() { player?.control(paused, reduced.matches ? clip.poster * clip.durationMs : 0); },
     dispose() {
-      if (disposed) return;
-      object.style.visibility = 'hidden'; sync(); disposed = true;
-      observer.disconnect(); object.removeEventListener('load', sync);
-      object.ownerDocument.removeEventListener('visibilitychange', sync);
-      paused.clear(); svg = undefined;
+      disposed = true;
+      document.removeEventListener('visibilitychange', sync);
+      reduced.removeEventListener('change', sync);
+      player?.dispose();
+      player = undefined;
     },
   };
 }

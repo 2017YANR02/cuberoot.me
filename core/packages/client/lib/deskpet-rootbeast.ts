@@ -5,7 +5,6 @@ import motionManifest from '../public/deskpet/rootbeast-motion/manifest.json';
 // One generated manifest supplies the theme, gallery, and story durations.
 export const ROOTBEAST_BASE = '/deskpet/rootbeast-3d/';
 export const ROOTBEAST_VERSION = '1';
-export const ROOTBEAST_IDLE_RIG = `${ROOTBEAST_BASE}motion/idle.svg?v=${ROOTBEAST_VERSION}`;
 export const rootBeastPoster = (id: string) => `${ROOTBEAST_BASE}still/${id}.webp?v=${ROOTBEAST_VERSION}`;
 export const ROOTBEAST_SCENES = manifest.map(scene => ({
   ...scene,

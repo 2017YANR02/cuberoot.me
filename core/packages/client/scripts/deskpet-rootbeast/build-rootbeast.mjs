@@ -1,11 +1,10 @@
-// node scripts/deskpet-rootbeast/build-rootbeast.mjs [--check] [--recon-only | --run-only]
+// node scripts/deskpet-rootbeast/build-rootbeast.mjs [--check]
 // Source of the loops and their bilingual runtime/gallery manifest.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { registerSkyStories } from './sky-stories.mjs';
 import { turningCube } from './cube-motion.mjs';
-import { reconReactions } from './recon-reactions.mjs';
 import { defs, stage, red, blue, ink, cream, gold, pink, mint, violet, p, line, rect, circle, at, t, opacity, star, heart, cloud, moon, bug, butterfly, tile, laptop, book, magnifier, balloon, umbrella, board, cup } from './rig.mjs';
 
 const OUT = resolve(dirname(fileURLToPath(import.meta.url)), '../../public/deskpet/rootbeast');
@@ -187,50 +186,28 @@ ${css}
 </style>
 ${art}</svg>\n`;
 }
-const files = new Map();
-const runOnly = process.argv.includes('--run-only');
-const includeGallery = !runOnly && !process.argv.includes('--recon-only');
-if (includeGallery) {
-  const manifest = scenes.map((scene,i) => {
-    const {id,zh,en,description,descriptionEn,duration,poster} = scene;
-    const file = `${String(i+1).padStart(2,'0')}-${id}.svg`;
-    files.set(file, renderScene(scene, i + 1));
-    return {id,file,zh,en,description,descriptionEn,duration,poster};
-  });
-  files.set('manifest.json',JSON.stringify(manifest,null,2)+'\n');
+// Preserve stable chat identifiers. Historical film projects can reconstruct
+// their timelines in memory, but the web build never publishes the old artwork.
+const manifest = scenes.map(({id,zh,en,description,descriptionEn,duration,poster},i) => ({
+  id, file: String(i+1).padStart(2,'0')+'-'+id+'.svg', zh,en,description,descriptionEn,duration,poster,
+}));
+
+export function legacyTimeline(filename) {
+  const index = manifest.findIndex(scene => scene.file === filename);
+  if (index < 0) throw Error('Unknown archive clip: ' + filename);
+  return renderScene(scenes[index], index + 1);
 }
-// A UI-only loop, outside the gallery and its random desktop-pet rotation.
-files.set('../rootbeast-run.svg', renderScene({
-  id: 'run', zh: '奔跑', en: 'Gallop', description: '根号兽沿着复盘进度奔跑。',
-  descriptionEn: 'Root Beast gallops along the analysis progress ring.',
-  draw: ({pet}) => pet(), duration: 2.4, poster: .1875,
-}, 'run'));
-if (!runOnly) {
-  const clips = JSON.parse(readFileSync(join(OUT, '../rootbeast-motion/manifest.json'), 'utf8'));
-  // Authored transitions have their own timelines, but share the gallery skin.
-  const skinSymbol = /<symbol id="rb-(shell|paw|rear)"[\s\S]*?<\/symbol>/g;
-  const symbols = new Map([...defs.matchAll(skinSymbol)]
-    .map(([symbol, part]) => [part, symbol]));
-  if (symbols.size !== 3) throw Error('Missing Root Beast shell or paw outlines');
-  for (const file of readdirSync(join(OUT, '../rootbeast-motion')).filter(name => name.endsWith('.svg'))) {
-    const name = '../rootbeast-motion/' + file;
-    const source = readFileSync(join(OUT, name), 'utf8');
-    const skin = source.replace(skinSymbol, (_, part) => symbols.get(part));
-    files.set(name, skin);
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const path = join(OUT,'manifest.json');
+  const content = JSON.stringify(manifest,null,2)+'\n';
+  if (process.argv.includes('--check')) {
+    if (readFileSync(path,'utf8') !== content) throw Error('Root Beast manifest drift');
+    for (const dir of [OUT,join(OUT,'../rootbeast-motion')]) {
+      if (readdirSync(dir).some(name => name.endsWith('.svg'))) throw Error('Unpublished art in ' + dir);
+    }
+  } else {
+    mkdirSync(OUT,{recursive:true});
+    writeFileSync(path,content);
   }
-  for (const [id, reaction] of Object.entries(reconReactions)) {
-    const clip = clips.find(item => item.id === id);
-    if (!clip) throw Error(`Missing Root Beast motion clip: ${id}`);
-    files.set(`../rootbeast-motion/${clip.file}`, renderScene({ ...clip, ...reaction }, id));
-  }
-}
-if (process.argv.includes('--check')) {
-  const stale = [...files].filter(([name,content])=>{try{return readFileSync(join(OUT,name),'utf8')!==content;}catch{return true;}}).map(([name])=>name);
-  const extra = includeGallery ? readdirSync(OUT).filter(name=>!files.has(name)) : [];
-  if(stale.length || extra.length) throw Error(`Root Beast asset drift: ${[...stale,...extra].join(', ')}`);
-  console.log(`Verified ${files.size} Root Beast assets.`);
-} else {
-  mkdirSync(OUT,{recursive:true});
-  for(const [name,content] of files) writeFileSync(join(OUT,name),content);
-  console.log(`Built ${files.size} Root Beast assets (${[...files.values()].reduce((n,s)=>n+Buffer.byteLength(s),0)} bytes).`);
 }

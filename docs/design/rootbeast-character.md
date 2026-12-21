@@ -4,11 +4,11 @@
 
 ## 先看标准原画
 
-成年体以维护者指定的[宠物图鉴里的根号兽](https://cuberoot.me/zh/pets/gallery?pet=rootbeast)「待机」为准。图鉴和首页桌宠共用 [01-idle.svg](../../core/packages/client/public/deskpet/rootbeast/01-idle.svg)。开工时打开原画，保留一份同角度对照。历次试片、概念图和三维模型只供回顾，不能自行替换形象基准。
+成年体以维护者指定的[宠物图鉴里的根号兽](https://cuberoot.me/zh/pets/gallery?pet=rootbeast)「待机」为准。维护者要求（2026-12-21）全站使用 [B2 三维模型](../../core/packages/client/lib/rootbeast3d/rig.ts)。图鉴详情和首页桌宠待机共用实时三维场景，静态图和动画使用模型渲染的素材。开工时打开下方待机图，保留一份同角度对照。
 
 **静态对照选带粉色脸颊的微笑姿态。** 维护者截图对应「待机」动画中后段。当前版本一轮 5.4 秒，取 65%（约 3.51 秒）可以看到这个表情。首帧没有腮红，微笑弧度和侧面比例也有差别。若资源改版，按画面重新确认对应帧。动作中允许眨眼、改变视线和表情。
 
-![根号兽官网标准成年体](../../core/packages/client/public/deskpet/rootbeast/01-idle.svg)
+![根号兽官网标准成年体](../../core/packages/client/public/deskpet/rootbeast-3d/still/idle.webp)
 
 ## 保持形象
 
@@ -23,8 +23,8 @@
 
 从[图鉴动作目录](../../core/packages/client/public/deskpet/rootbeast/manifest.json)选参考，按情境创作新动作。先让视线找到目标，再转身、移重心、出爪，动作结束后让尾标和身体自然回稳。
 
-- [玩魔方](../../core/packages/client/public/deskpet/rootbeast/28-cubing.svg)时让爪子托住和拨动对应层。可以放下魔方去追[蝴蝶](../../core/packages/client/public/deskpet/rootbeast/44-butterfly.svg)，让目光、起跳和落脚跟上目标。
-- [坐纸船](../../core/packages/client/public/deskpet/rootbeast/45-paper-boat.svg)时靠探身、船身倾斜和波峰完成[碰水](../../core/packages/client/public/deskpet/rootbeast/41-puddle.svg)。爪尖触水激起涟漪，水花飞来会眯眼或缩身。让环境随动作变化，避免角色原地重复表演、只换背景。
+- [玩魔方](../../core/packages/client/public/deskpet/rootbeast-3d/cubing.webp)时让爪子托住和拨动对应层。可以放下魔方去追[蝴蝶](../../core/packages/client/public/deskpet/rootbeast-3d/butterfly.webp)，让目光、起跳和落脚跟上目标。
+- [坐纸船](../../core/packages/client/public/deskpet/rootbeast-3d/paper-boat.webp)时靠探身、船身倾斜和波峰完成[碰水](../../core/packages/client/public/deskpet/rootbeast-3d/puddle.webp)。爪尖触水激起涟漪，水花飞来会眯眼或缩身。让环境随动作变化，避免角色原地重复表演、只换背景。
 
 ## 交付前对照
 

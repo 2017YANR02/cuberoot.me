@@ -1,3 +1,4 @@
+import { legacyTimeline } from '../../../core/packages/client/scripts/deskpet-rootbeast/build-rootbeast.mjs';
 import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -126,7 +127,7 @@ try{
   const source=manifest.find((s:any)=>s.id===config.animation);
   if(!source)throw new Error(`Unknown animation: ${config.animation}`);
   const name=`${config.id.slice(0,2)}-${config.title}`;
-  const svg=await readFile(join(client,'public/deskpet/rootbeast',source.file),'utf8');
+  const svg = legacyTimeline(source.file);
   const background=await readFile(join(here,'backgrounds',`${config.id}.png`));
   let html=baseTemplate
     .replace(/<title>[\s\S]*?<\/title>/,`<title>根号兽 · ${config.title}</title>`)

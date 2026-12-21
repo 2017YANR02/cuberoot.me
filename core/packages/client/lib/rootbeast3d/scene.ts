@@ -139,11 +139,17 @@ export function buildScene(id: string, detail: boolean, direct?: (rig: Rig) => (
   const distance = portrait ? 32 : 9;
   const camera = new OrthographicCamera(-d, d, h, -h, .1, portrait ? distance + 128 : 40);
   const center = new Vector3(0, portrait ? 1.254 : 1.16, 0);
-  const pose = (t: number, yaw = 0, pitch = defaultPitch) => {
+  const pose = (t: number, yaw = 0, pitch = defaultPitch, gaze?: { x: number; y: number }) => {
     // Hold the calibrated opening pose briefly, then play the full loop.
     if (id === 'idle') t = Math.max(0, (t - .1) / .9);
     r.reset(t);
     act(t);
+    if (gaze) {
+      r.lookX = gaze.x;
+      r.lookY = -gaze.y;
+      r.body.rotation.y += .32 * gaze.x;
+      r.body.rotation.x += .11 * gaze.y;
+    }
     r.finish();
     lights?.(t);
     shadow?.();

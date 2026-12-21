@@ -36,7 +36,7 @@ let shared: ReturnType<typeof studio> | undefined;
 let clients = 0;
 let release: number | undefined;
 
-export function attach(canvas: HTMLCanvasElement, clip: Clip, detail: boolean, still: boolean): Player {
+export function attach(canvas: HTMLCanvasElement, clip: Clip, detail: boolean, still: boolean, target?: { x: number; y: number }): Player {
   const screen = canvas.getContext('bitmaprenderer');
   if (!screen) throw new Error('Bitmap presentation is unavailable');
   // If context creation fails, the host can play the transparent film without
@@ -52,8 +52,13 @@ export function attach(canvas: HTMLCanvasElement, clip: Clip, detail: boolean, s
   let start = performance.now() - elapsed;
   let last = 0, frame = 0, yaw = 0, pitch = defaultPitch, size = 0;
 
+  const gaze = target && { x: 0, y: 0 };
   function render() {
-    view.pose(elapsed / clip.durationMs, yaw, pitch);
+    if (target && gaze) {
+      gaze.x += (target.x - gaze.x) * .32;
+      gaze.y += (target.y - gaze.y) * .32;
+    }
+    view.pose(elapsed / clip.durationMs, yaw, target ? .155 : pitch, gaze);
     if (output.width !== size || output.height !== canvas.height) renderer.setSize(size, canvas.height, false);
     renderer.shadowMap.enabled = detail;
     renderer.render(view.scene, view.camera);
@@ -63,6 +68,8 @@ export function attach(canvas: HTMLCanvasElement, clip: Clip, detail: boolean, s
     frame = requestAnimationFrame(tick);
     if (!detail && now - last < 1000 / 30 - 1) return;
     last = now;
+    // Search and onboarding can hide the whole desktop pet without changing its pose.
+    if (target && canvas.checkVisibility && !canvas.checkVisibility({ visibilityProperty: true })) return;
     elapsed = Math.max(0, now - start) % clip.durationMs;
     render();
   }

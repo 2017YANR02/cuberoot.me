@@ -41,7 +41,7 @@ try {
     }
   }
   if (!ids.length || ids.includes('rigs')) {
-    await renderRigs(frame,source,output,[...rigs,{id:'idle'}], xml => page.evaluate(s=>film.initialPose(s),xml));
+    await renderRigs(frame,dir('rigs/'),output,rigs, xml => page.evaluate(s=>film.initialPose(s),xml));
     console.log('Rigs ready');
   }
   for (const {id,poster} of scenes) {

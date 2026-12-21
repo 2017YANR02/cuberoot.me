@@ -5,7 +5,7 @@ import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { installedGenerativeAiDisabled, installedPetAvailable, useInstalledGenerativeAiDisabled } from '@/lib/installed-content';
 
 // Clawd web desk pet — ported interaction engine from clawd-on-desk renderer.js.
-// Idle = inline SVG with cursor eye-tracking; other states = <img> swap.
+// Root Beast tracks the pointer with its live B2 rig. Clawd uses the inline SVG.
 // Only the crab body (theme hitBox) is interactive; the rest is click-through.
 // Click the crab → search overlay (which also hosts the size/char/rest/reset/hide
 // controls as a toolbar below the box). There is no separate right-click menu.
@@ -30,7 +30,7 @@ import { ClearButton } from '@/components/ClearButton';
 import { persistItem } from '@/lib/safe-storage';
 import { createDeskPetShakeController } from '@/lib/deskpet-shake';
 import { createDeskPetIdlePlayback } from '@/lib/deskpet-idle-playback';
-import { createDizzyRenderer, restartIdleDocument } from '@/lib/deskpet-dizzy';
+import { createDizzyRenderer } from '@/lib/deskpet-dizzy';
 import { createHangRenderer, HANG_HOOK_Y, nearTopHang } from '@/lib/deskpet-hang';
 import { createMusicRenderer } from '@/lib/deskpet-music';
 import { createDeskPetHunt } from '@/lib/deskpet-hunt';
@@ -47,7 +47,7 @@ import { clampDeskPetAxis, readDeskPetAnchor } from '@/lib/deskpet-position';
 import { subscribeBeat, getMetronomeState } from '@/lib/metronome';
 import { getDeskPetScene, PLAYTIME_SCENES } from '@/lib/deskpet-playtime';
 import { ORIGINAL_CHARACTERS, ORIGINAL_SCENES, type OriginalCharacterId } from '@/lib/deskpet-originals';
-import { ROOTBEAST_BASE, ROOTBEAST_DIZZY, ROOTBEAST_HANG, ROOTBEAST_MUSIC, ROOTBEAST_BOTTOM_PEEK, ROOTBEAST_HUNT, ROOTBEAST_SLEEP, ROOTBEAST_IDLE_RIG, ROOTBEAST_RANDOM_SCENES } from '@/lib/deskpet-rootbeast';
+import { ROOTBEAST_BASE, ROOTBEAST_DIZZY, ROOTBEAST_HANG, ROOTBEAST_MUSIC, ROOTBEAST_BOTTOM_PEEK, ROOTBEAST_HUNT, ROOTBEAST_SLEEP, ROOTBEAST_RANDOM_SCENES } from '@/lib/deskpet-rootbeast';
 import { resolveDeskPets, type DeskPetCatalog, type DeskPetEntry } from '@cuberoot/shared/deskpet';
 import { getDeskPetCatalog, saveDeskPetCatalog } from '@/lib/deskpet-api';
 import { THEMES, THEME_IDS, type MiniTheme, type ThemeId } from '@/lib/deskpet-themes';
@@ -187,11 +187,11 @@ const CSS = `
 .clawd-deskpet[data-char=cloudling]{--pet-scale:1.27;}
 .clawd-deskpet[data-char=rootbeast]{--pet-scale:.7;}
 .clawd-deskpet[data-original=true]{--pet-scale:.7;}
-.clawd-deskpet>svg,.clawd-deskpet>img,.clawd-deskpet>object{position:absolute;inset:0;width:100%;height:100%;
+.clawd-deskpet>svg,.clawd-deskpet>img,.clawd-deskpet>object,.clawd-deskpet>canvas{position:absolute;inset:0;width:100%;height:100%;
   image-rendering:pixelated;-webkit-user-drag:none;pointer-events:none;}
 .clawd-deskpet>img{display:none;object-fit:contain;}
-.clawd-deskpet[data-char=rootbeast]>img{image-rendering:auto;}
-.clawd-deskpet[data-char=rootbeast]>:is(img,object){filter:drop-shadow(0 0 .7px color-mix(in srgb,var(--foreground) 56%,transparent));}
+.clawd-deskpet[data-char=rootbeast]>:is(img,canvas){image-rendering:auto;}
+.clawd-deskpet[data-char=rootbeast]>:is(img,object,canvas){filter:drop-shadow(0 0 .7px color-mix(in srgb,var(--foreground) 56%,transparent));}
 .clawd-deskpet[data-original=true]>img{image-rendering:auto;}
 .clawd-deskpet[data-pixel=true]>img{image-rendering:pixelated;}
 /* The inline SVG is clawd's art only — it doubles as the frame shown while an
@@ -522,7 +522,7 @@ export default function DeskPet() {
   const rootRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
-  const rootIdleRef = useRef<HTMLObjectElement>(null);
+  const rootIdleRef = useRef<HTMLCanvasElement>(null);
   const rootDizzyRef = useRef<HTMLObjectElement>(null);
   const rootHangRef = useRef<HTMLObjectElement>(null);
   const rootMusicRef = useRef<HTMLObjectElement>(null);
@@ -734,7 +734,6 @@ export default function DeskPet() {
     const shadow = svg.querySelector<SVGGElement>('#clawddp-shadow');
     const theme = THEMES[character];
     const rootIdle = rootIdleRef.current;
-    const idlePlayback = rootIdle ? createDeskPetIdlePlayback(rootIdle) : undefined;
     const rootDizzy = character === 'rootbeast' ? rootDizzyRef.current : null;
     const rootHang = character === 'rootbeast' ? rootHangRef.current : null;
     const rootMusic = character === 'rootbeast' ? rootMusicRef.current : null;
@@ -743,7 +742,6 @@ export default function DeskPet() {
     const rootSleep = character === 'rootbeast' ? rootSleepRef.current : null;
     const routine = character === 'rootbeast' ? (routineSessionRef.current ??= createDeskPetRoutineSession()) : null;
     routine?.initialize(new Date());
-    let rootPupils: SVGGElement[] = [];
     const assetUrl = (file: string) => theme.base + file + (theme.version ? `?v=${theme.version}` : '');
     const characterScene = (state: unknown) => {
       const scene = getDeskPetScene(state);
@@ -856,10 +854,7 @@ export default function DeskPet() {
     const applyEye = (ox: number, oy: number) => {
       idleGaze = { gx: ox / MAX * 9, gy: oy / MAX * 7 };
       if (character === 'rootbeast') {
-        for (const pupil of rootPupils) {
-          // Match the generated rig's safe gaze bounds inside the eye whites.
-          pupil.style.transform = `translate(${ox / MAX * 9}px,${oy / MAX * 7}px)`;
-        }
+        idlePlayback?.look(ox / MAX, oy / MAX);
         return;
       }
       eyes?.setAttribute('transform', `translate(${ox},${oy})`);
@@ -872,30 +867,12 @@ export default function DeskPet() {
     };
 
     const showRootIdle = () => {
-      if (!rootIdle || rootPupils.length < 2 || state !== 'idle' || mini || dragging || randomMode || dizzyRenderer?.visible || hangRenderer?.visible || musicRenderer?.visible || bottomRenderer?.visible || hunt?.visible || natural?.visible) return;
+      if (!rootIdle || !idlePlayback?.ready || state !== 'idle' || mini || dragging || randomMode || dizzyRenderer?.visible || hangRenderer?.visible || musicRenderer?.visible || bottomRenderer?.visible || hunt?.visible || natural?.visible) return;
       rootIdle.style.visibility = ''; idlePlayback?.sync();
       img.style.display = 'none';
       svg.style.display = 'none';
     };
-    // Same-origin generated art stays the single source. Loading or accessing
-    // the document may fail; the already decoded img remains the fallback.
-    const loadRootIdle = () => {
-      try {
-        const doc = rootIdle?.contentDocument;
-        const pupils = Array.from(doc?.querySelectorAll<SVGGElement>('[data-rig-part="pupil"]') ?? []);
-        // Idle has separate normal and happy expression layers for each eye.
-        if (pupils.length < 2) return;
-        rootPupils = pupils.map(pupil => pupil.parentNode as SVGGElement);
-        for (const pupil of rootPupils) {
-          pupil.style.animation = 'none';
-          pupil.style.transition = 'transform .12s ease-out';
-        }
-        applyEye(0, 0);
-        showRootIdle();
-      } catch { /* Keep the image if the SVG document is unavailable. */ }
-    };
-    rootIdle?.addEventListener('load', loadRootIdle);
-    loadRootIdle();
+    const idlePlayback = rootIdle ? createDeskPetIdlePlayback(rootIdle, showRootIdle) : undefined;
 
     // Paint an <img> frame. Decode first, swap after: assigning img.src directly
     // blanks the box for the whole round-trip — and forever if the request fails
@@ -1011,7 +988,7 @@ export default function DeskPet() {
       restartDrag = false;
       const back = ready ? undefined : story?.durationMs ?? (isMini ? MINI_AUTO[s] : theme.auto?.[s] ?? AUTO[s]);
       const onPaint = () => {
-        if (replayIdle) { restartIdleDocument(rootIdle); applyEye(0, 0); }
+        if (replayIdle) { applyEye(0, 0); idlePlayback?.restart(); }
         // New pose is decoded before retiring the final vector frame.
         if (!dizzyOwnsArt() || leaving) dizzyRenderer?.hide();
         if (!hangRenderer?.active || leaving) hangRenderer?.hide();
@@ -1046,7 +1023,7 @@ export default function DeskPet() {
         // A stable asset version preserves caching; stories get independent
         // timelines so selecting a gallery thumbnail starts a complete loop.
         const src = motion?.src ?? story?.src ?? assetUrl(file);
-        // The gaze rig takes over as soon as its document is ready. A small
+        // The B2 canvas takes over on its first rendered frame. A small
         // still bridges the initial load, without decoding a second idle loop.
         const poster = character === 'rootbeast' && (s === 'idle' || reducedMotion());
         const still = src.startsWith(ROOTBEAST_BASE) && !src.includes('/motion/')
@@ -1271,14 +1248,7 @@ export default function DeskPet() {
         || (bottomRenderer?.active && !bottomRenderer.peeking) || reducedMotion() ? 'hard'
         : dnd || asleep || mini || miniTransitioning || randomMode || searchOpenRef.current || (state !== 'idle' && !bottomRenderer?.peeking)
           || getMusicPlayerState().playing || musicRenderer?.active ? 'soft' : null,
-      idle: () => {
-        try {
-          const element = rootIdle?.contentDocument?.documentElement as unknown as SVGSVGElement | undefined;
-          const animation = element?.getAnimations?.({ subtree: true })?.[0];
-          const time = animation?.currentTime;
-          return { time: typeof time === 'number' ? time / 1000 : element?.getCurrentTime?.() ?? 0, ...idleGaze };
-        } catch { return { time: 0, ...idleGaze }; }
-      },
+      idle: () => ({ time: idlePlayback?.time() ?? 0, ...idleGaze }),
       onStart: () => {
         // Peek owns the picture independently of the previous drag state.
         // Adopt its neutral logical state without painting over the shared rig.
@@ -1340,14 +1310,7 @@ export default function DeskPet() {
       canStart: () => !(disposed || leaving || dragging || dnd || asleep || mini || miniTransitioning || randomMode
         || document.hidden || mayUseMiniProgramBridge() || physicalInteractionOwnsArt() || hunt?.active
         || natural?.visible || musicRenderer?.active || musicRenderer?.visible || getMusicPlayerState().playing || state !== 'idle'),
-      idle: () => {
-        let idleTime = 0;
-        try { const element = rootIdle?.contentDocument?.documentElement as unknown as SVGSVGElement | undefined;
-          const time = element?.getAnimations?.({ subtree: true })?.[0]?.currentTime;
-          idleTime = typeof time === 'number' ? time / 1000 : element?.getCurrentTime?.() ?? 0;
-        } catch { /* Idle frame zero is the existing fallback. */ }
-        return { idleTime, ...idleGaze };
-      },
+      idle: () => ({ idleTime: idlePlayback?.time() ?? 0, ...idleGaze }),
       onShow: () => {
         ++frameSeq; releaseMotionUrls(); clearTimeout(autoTimer); clearTimeout(idleTimer); clearTimeout(randomTimer);
         clearSleepTimers(); clearTimeout(clickTimer); clicks = 0;
@@ -1376,7 +1339,7 @@ export default function DeskPet() {
     };
 
     const trackCursor = (cx: number, cy: number) => {
-      if ((!theme.inlineIdle && rootPupils.length < 2) || state !== 'idle' || dragging || randomMode || hunt?.active) return;
+      if ((!theme.inlineIdle && !idlePlayback?.ready) || state !== 'idle' || dragging || randomMode || hunt?.active) return;
       const r = root.getBoundingClientRect();
       const dx = cx - (r.left + r.width * (character === 'rootbeast' ? .42 : .489));
       const dy = cy - (r.top + r.height * (character === 'rootbeast' ? .59 : .756));
@@ -2140,10 +2103,8 @@ export default function DeskPet() {
       unregisterExit();
       clearMotion();
       root.classList.remove('leaving', 'mini-turn', 'mini-mode', 'mini-left');
-      rootIdle?.removeEventListener('load', loadRootIdle);
       idlePlayback?.dispose();
       if (rootIdle) { rootIdle.style.visibility = 'hidden'; idlePlayback?.sync(); }
-      rootPupils = [];
       ++frameSeq;
       activeFrameUrl = undefined;
       releaseMotionUrls();
@@ -2280,7 +2241,7 @@ export default function DeskPet() {
         </svg>
         <img ref={imgRef} alt="" />
         {showRootbeast && !randomMode && (
-          <object ref={rootIdleRef} data={ROOTBEAST_IDLE_RIG} type="image/svg+xml" aria-hidden tabIndex={-1} style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
+          <canvas ref={rootIdleRef} data-rootbeast-3d="idle" aria-hidden style={{ visibility: 'hidden' }} />
         )}
         {/* Firefox dispatches a resource error for every object without data.
             Use a local blank document until an interaction requests its SVG. */}

@@ -107,12 +107,3 @@ export function createDizzyRenderer(options: {
     },
   };
 }
-
-/** Restart the existing idle document at its matching first pose, without reload. */
-export function restartIdleDocument(object: HTMLObjectElement | null) {
-  try {
-    const svg = object?.contentDocument?.documentElement as unknown as SVGSVGElement | undefined;
-    svg?.setCurrentTime?.(0);
-    for (const animation of svg?.getAnimations?.({ subtree: true }) ?? []) animation.currentTime = 0;
-  } catch { /* The fresh decoded idle image remains the safe fallback. */ }
-}

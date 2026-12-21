@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="320" height="320" role="img" aria-labelledby="hr-title hr-desc" data-rootbeast-hunt="rig" data-hunt-version="1">
+<title id="hr-title">逗弄与潜扑（运行时骨架） / Tease and pounce rig</title><desc id="hr-desc">由页面脚本逐帧摆姿势：眼睛先看、身体后跟，脚掌着地不滑，扑击时前爪先落地。 Posed each frame by the page: eyes lead, body follows, planted paws never slide, front paws land first.</desc>
+<defs><symbol id="rb-shell" viewBox="0 0 530 368"></symbol>
+<symbol id="rb-tail" viewBox="0 0 321 292"></symbol>
+<symbol id="rb-paw" viewBox="0 0 275 250"></symbol>
+<symbol id="rb-rear" overflow="visible" viewBox="0 0 221 278"></symbol>
+<symbol id="rb-eye-outline" viewBox="0 0 192 204"></symbol></defs>
+<style><![CDATA[
+.rb-tail-outline use{stroke:#fefbfa;stroke-width:10;stroke-linejoin:round;paint-order:stroke fill}
+#rb-paw{overflow:visible}
+]]></style>
+<g data-hunt="shadow"><ellipse cx="320" cy="557" rx="194" ry="17" fill="#2a2d36" opacity=".12"/></g>
+<g data-character-rig="articulated" data-rig-part="hunt-rig"><g transform="translate(320 520) scale(0.73)"><g data-hunt="motion">
+<g data-hunt="connector"><rect x="0" y="-7.5" width="100" height="15" rx="7.5" fill="#2a2d36"/></g>
+<g data-hunt="tail"><g data-hunt="tail-flip"><g class="rb-tail-outline"><use href="#rb-tail" x="-59.4" y="-160.72" width="180" height="164"/></g></g></g>
+<g data-rig-part="HL"><g data-hunt="HL"><g transform="scale(1 0.86)"><use href="#rb-rear" x="-50" y="-15" width="100" height="120"/></g></g></g>
+<g data-rig-part="HR"><g data-hunt="HR"><g transform="scale(1 0.86)"><use href="#rb-rear" x="-53" y="-15" width="106" height="123"/></g></g></g>
+<g data-hunt="shell"><g data-rig-part="shell">
+<clipPath id="hr-v0"><rect shape-rendering="crispEdges" x="-250" y="-390" width="345" height="410"/></clipPath><g data-hunt="strip0"><g data-shell-strip="0" clip-path="url(#hr-v0)"><g opacity="0.999"><use href="#rb-shell" x="-248" y="-371" width="510" height="352"/></g></g></g>
+<clipPath id="hr-v1"><rect shape-rendering="crispEdges" x="91" y="-390" width="19" height="410"/></clipPath><g data-hunt="strip1"><g data-shell-strip="1" clip-path="url(#hr-v1)"><g opacity="0.999"><use href="#rb-shell" x="-248" y="-371" width="510" height="352"/></g></g></g>
+<clipPath id="hr-v2"><rect shape-rendering="crispEdges" x="106" y="-390" width="19" height="410"/></clipPath><g data-hunt="strip2"><g data-shell-strip="2" clip-path="url(#hr-v2)"><g opacity="0.999"><use href="#rb-shell" x="-248" y="-371" width="510" height="352"/></g></g></g>
+<clipPath id="hr-v3"><rect shape-rendering="crispEdges" x="121" y="-390" width="19" height="410"/></clipPath><g data-hunt="strip3"><g data-shell-strip="3" clip-path="url(#hr-v3)"><g opacity="0.999"><use href="#rb-shell" x="-248" y="-371" width="510" height="352"/></g></g></g>
+<clipPath id="hr-v4"><rect shape-rendering="crispEdges" x="136" y="-390" width="19" height="410"/></clipPath><g data-hunt="strip4"><g data-shell-strip="4" clip-path="url(#hr-v4)"><g opacity="0.999"><use href="#rb-shell" x="-248" y="-371" width="510" height="352"/></g></g></g>
+<clipPath id="hr-v5"><rect shape-rendering="crispEdges" x="151" y="-390" width="19" height="410"/></clipPath><g data-hunt="strip5"><g data-shell-strip="5" clip-path="url(#hr-v5)"><g opacity="0.999"><use href="#rb-shell" x="-248" y="-371" width="510" height="352"/></g></g></g>
+<clipPath id="hr-v6"><rect shape-rendering="crispEdges" x="166" y="-390" width="19" height="410"/></clipPath><g data-hunt="strip6"><g data-shell-strip="6" clip-path="url(#hr-v6)"><g opacity="0.999"><use href="#rb-shell" x="-248" y="-371" width="510" height="352"/></g></g></g>
+<clipPath id="hr-v7"><rect shape-rendering="crispEdges" x="181" y="-390" width="83" height="410"/></clipPath><g data-hunt="strip7"><g data-shell-strip="7" clip-path="url(#hr-v7)"><g opacity="0.999"><use href="#rb-shell" x="-248" y="-371" width="510" height="352"/></g></g></g>
+<g data-hunt="face-view"><g data-hunt="face" data-rig-part="face">
+<g transform="translate(-192 -140)"><clipPath id="hr-eye-l"><ellipse cx="0" cy="0" rx="31" ry="34"/></clipPath><g data-hunt="lid-l" data-rig-part="eyelids"><g data-hunt="open-l"><g style="color:#fefbfa"><use href="#rb-eye-outline" x="-34" y="-43" width="68" height="86"/></g><g clip-path="url(#hr-eye-l)"><g data-hunt="pupil-l" data-rig-part="hunt-pupil"><ellipse cx="0" cy="0" rx="22" ry="29" fill="#2a2d36"/><ellipse cx="-7" cy="-13" rx="7" ry="9" fill="#fefbfa"/></g></g></g><g data-hunt="smile-l" opacity="0"><path d="M-26 7Q0-23 26 7" fill="none" stroke="#2a2d36" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g></g><path d="M-25-55Q0-55 25-55" fill="none" stroke="#2a2d36" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" data-hunt="brow-l" opacity="0"/></g>
+<g transform="translate(45 -140)"><clipPath id="hr-eye-r"><ellipse cx="0" cy="0" rx="31" ry="34"/></clipPath><g data-hunt="lid-r" data-rig-part="eyelids"><g data-hunt="open-r"><g style="color:#fefbfa"><use href="#rb-eye-outline" x="-34" y="-43" width="68" height="86"/></g><g clip-path="url(#hr-eye-r)"><g data-hunt="pupil-r" data-rig-part="hunt-pupil"><ellipse cx="0" cy="0" rx="22" ry="29" fill="#2a2d36"/><ellipse cx="-7" cy="-13" rx="7" ry="9" fill="#fefbfa"/></g></g></g><g data-hunt="smile-r" opacity="0"><path d="M-26 7Q0-23 26 7" fill="none" stroke="#2a2d36" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g></g><path d="M-25-55Q0-55 25-55" fill="none" stroke="#2a2d36" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" data-hunt="brow-r" opacity="0"/></g>
+<g transform="translate(-74 -112)"><path d="M-17 0Q0 11 17 0" fill="none" stroke="#2a2d36" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" data-hunt="mouth-line"/><g data-hunt="mouth-open" opacity="0"><ellipse cx="0" cy="0" rx="23" ry="17" fill="#2a2d36"/><ellipse cx="0" cy="9" rx="13" ry="5" fill="#FF99BC"/></g><g data-hunt="mouth-o" opacity="0"><ellipse cx="0" cy="5" rx="16" ry="22" fill="#2a2d36"/></g><path d="M-35-3Q-43 5-34 12" fill="none" stroke="#2a2d36" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" data-hunt="puff" opacity="0"/></g>
+<g data-hunt="cheeks" opacity="0"><ellipse cx="-192" cy="-95" rx="22" ry="10" fill="#FF99BC"/><ellipse cx="45" cy="-95" rx="23" ry="10" fill="#FF99BC"/></g></g></g>
+</g></g>
+<g data-rig-part="L"><g data-hunt="L"><g transform="scale(1 1)"><use href="#rb-paw" x="-52" y="-15" width="104" height="109"/></g></g></g>
+<g data-rig-part="R"><g data-hunt="R"><g transform="scale(1 1)"><use href="#rb-paw" x="-52" y="-15" width="104" height="109"/></g></g></g>
+</g></g></g>
+</svg>

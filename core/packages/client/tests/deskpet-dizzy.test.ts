@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createDizzyRenderer, restartIdleDocument } from '../lib/deskpet-dizzy';
+import { createDizzyRenderer } from '../lib/deskpet-dizzy';
 import type { ShakeSnapshot } from '../lib/deskpet-shake';
 
 function fixture() {
@@ -46,10 +46,4 @@ it('sets reduced-motion overrides in the SVG and cleans animation frames on disp
 it('ignores document loads after disposal', () => {
   const f = fixture(); f.renderer.dispose(); f.object.dispatchEvent(new Event('load'));
   expect(f.renderer.ready).toBe(false); expect(f.onShow).not.toHaveBeenCalled(); expect(vi.getTimerCount()).toBe(0);
-});
-it('resets actual idle animation timelines without reloading the document', () => {
-  const animations = [{ currentTime: 1200 }, { currentTime: 600 }], setCurrentTime = vi.fn();
-  const object = { contentDocument: { documentElement: { setCurrentTime, getAnimations: () => animations } } };
-  restartIdleDocument(object as unknown as HTMLObjectElement);
-  expect(setCurrentTime).toHaveBeenCalledWith(0); expect(animations.map(a => a.currentTime)).toEqual([0, 0]);
 });

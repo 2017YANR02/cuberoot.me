@@ -20,8 +20,7 @@ export async function renderRigs(frame,source,output,rigs,pose) {
     parts.set(name, data.toString('base64'));
   }
   for (const {file,id} of rigs) {
-    const path = id === 'idle' ? 'rootbeast/01-idle.svg' : 'rootbeast-motion/'+file;
-    let svg = readFileSync(source+path,'utf8').replace(/<!--[\s\S]*?-->/g,'').trim()
+    let svg = readFileSync(source+file,'utf8').trim()
       .replace(/(<symbol id="rb-([\w-]+)"[^>]*viewBox="0 0 (\d+) (\d+)">)[\s\S]*?<\/symbol>/g,
         (all,open,name,w,h) => {
           if (['body','eye','blink'].includes(name)) return '';

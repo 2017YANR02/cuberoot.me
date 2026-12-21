@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="320" height="320" role="img" aria-labelledby="dz-title dz-desc" data-rootbeast-dizzy="loop" data-duration="2.4" data-loop="true" data-first-pose="dizzy" data-last-pose="dizzy">
+<title id="dz-title">晕乎乎（循环） / Dizzy loop</title><desc id="dz-desc">被快速甩动后转圈圈眼、头顶星星环绕、身体轻轻摇晃。2.4 秒无缝循环；根变量 --dizzy-level（0–1）可连续控制晕眩程度。 Spiral eyes, orbiting stars and a gentle sway after being shaken. Seamless 2.4 s loop; --dizzy-level (0–1) on the root controls the intensity continuously.</desc>
+<defs><symbol id="rb-shell" viewBox="0 0 530 368"></symbol>
+<symbol id="rb-tail" viewBox="0 0 321 292"></symbol>
+<symbol id="rb-paw" viewBox="0 0 275 250"></symbol>
+<symbol id="rb-rear" overflow="visible" viewBox="0 0 221 278"></symbol>
+<symbol id="rb-eye-outline" viewBox="0 0 192 204"></symbol></defs>
+<style><![CDATA[
+.rb-tail-outline use{stroke:#fefbfa;stroke-width:10;stroke-linejoin:round;paint-order:stroke fill}
+#rb-paw{overflow:visible}
+@property --dizzy-level{syntax:"<number>";inherits:true;initial-value:0}
+@property --dizzy-accent{syntax:"<number>";inherits:true;initial-value:1}
+@property --dz-motion{syntax:"<number>";inherits:true;initial-value:1}
+@property --dz-a{syntax:"<angle>";inherits:true;initial-value:0deg}
+@property --dz-a2{syntax:"<angle>";inherits:true;initial-value:0deg}
+@property --dz-ak{syntax:"<angle>";inherits:false;initial-value:0deg}
+@property --dz-L{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-ws{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-wc{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-f1{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-f2{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-tw{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-bob{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-u{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-shake{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-turn{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-spiral{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-pv{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-brow{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-r{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-stars{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-wavy{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-smile{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-squeeze{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-heavy{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-shut{syntax:"<number>";inherits:true;initial-value:0}
+@property --dz-eye{syntax:"<number>";inherits:true;initial-value:1}
+[data-rootbeast-dizzy]{--dizzy-level:1;--dz-L:clamp(0,var(--dizzy-level),1);--dz-a2:calc(var(--dz-a)*2*var(--dz-motion));--dz-ws:calc(sin(var(--dz-a))*var(--dz-motion)*var(--dz-L));--dz-wc:calc(cos(var(--dz-a))*var(--dz-motion)*var(--dz-L));--dz-f1:calc(sin(var(--dz-a)*2 - 60deg)*var(--dz-motion));--dz-f2:calc(sin(var(--dz-a)*2 - 150deg)*var(--dz-motion));--dz-tw:calc(sin(var(--dz-a)*2 + 40deg)*var(--dz-motion)*var(--dz-L));--dz-bob:calc((1 - cos(var(--dz-a)*2))*.5*var(--dz-motion)*var(--dz-L));--dz-u:clamp(0,(.24 - var(--dz-L))/.2,1);--dz-shake:calc(sin(var(--dz-u)*720deg)*sin(var(--dz-u)*180deg)*var(--dizzy-accent)*var(--dz-motion));--dz-turn:calc(var(--dz-wc)*.45 + var(--dz-shake)*.8);--dz-spiral:clamp(0,(var(--dz-L) - .58)/.16,1);--dz-pv:clamp(0,(.64 - var(--dz-L))/.14,1);--dz-brow:clamp(0,(var(--dz-L) - .3)/.2,1);--dz-r:calc(11*clamp(0,(var(--dz-L) - .18)/.4,1)*var(--dz-motion));--dz-stars:clamp(0,(var(--dz-L) - .25)/.3,1);--dz-wavy:clamp(0,(var(--dz-L) - .33)/.05,1);--dz-smile:clamp(0,(.07 - var(--dz-L))/.03,1);--dz-squeeze:calc(clamp(0,min((.215 - var(--dz-L))/.03,(var(--dz-L) - .055)/.03),1)*var(--dizzy-accent));--dz-heavy:clamp(0,1 - max(var(--dz-L) - .42,.42 - var(--dz-L))/.17,1);--dz-eye:calc(1 - .92*var(--dz-squeeze) - .14*var(--dz-heavy));--dz-shut:clamp(0,(var(--dz-squeeze) - .5)/.5,1);animation:dz-clock 2.4s linear infinite;transition:--dizzy-accent .18s linear}
+@keyframes dz-clock{from{--dz-a:0deg}to{--dz-a:360deg}}
+@keyframes dz-dash{from{stroke-dashoffset:0px}to{stroke-dashoffset:-72px}}
+.dz-shadow{transform-origin:320px 557px;transform:scale(calc(1 - var(--dz-bob)*.05),1)}
+.dz-sway{transform-origin:0px 40px;transform:translate(0px,calc(var(--dz-bob)*-5px)) rotate(calc(var(--dz-ws)*4deg + var(--dz-shake)*1.5deg))}
+.dz-tail{transform:rotate(calc(var(--dz-L)*5deg + var(--dz-tw)*7deg))}
+.dz-paw-l{transform:rotate(calc(var(--dz-L)*(9deg + var(--dz-f1)*6deg)))}
+.dz-paw-r{transform:rotate(calc(var(--dz-L)*(-9deg - var(--dz-f2)*6deg)))}
+.dz-s0{transform:translate(calc((-17.9951 + var(--dz-turn)*13.2401)*1px),0px) scale(calc(0.9812 + var(--dz-turn)*0.03945),1)}
+.dz-s1{transform:translate(calc((-18.4201 + var(--dz-turn)*13.7563)*1px),0px) scale(calc(0.9858 + var(--dz-turn)*0.03385),1)}
+.dz-s2{transform:translate(calc((-21.0223 + var(--dz-turn)*16.91735)*1px),0px) scale(calc(1.0099 + var(--dz-turn)*0.0046),1)}
+.dz-s3{transform:translate(calc((-25.8254 + var(--dz-turn)*22.7519)*1px),0px) scale(calc(1.0489 + var(--dz-turn)*-0.04285),1)}
+.dz-s4{transform:translate(calc((-31.9021 + var(--dz-turn)*30.13365)*1px),0px) scale(calc(1.093 + var(--dz-turn)*-0.09635),1)}
+.dz-s5{transform:translate(calc((-37.8766 + var(--dz-turn)*37.39125)*1px),0px) scale(calc(1.132 + var(--dz-turn)*-0.14375),1)}
+.dz-s6{transform:translate(calc((-41.9245 + var(--dz-turn)*42.3084)*1px),0px) scale(calc(1.1561 + var(--dz-turn)*-0.173),1)}
+.dz-s7{transform:translate(calc((-42.7607 + var(--dz-turn)*43.3242)*1px),0px) scale(calc(1.1607 + var(--dz-turn)*-0.1786),1)}
+.dz-f{transform:translate(calc((-17.9951 + var(--dz-turn)*13.2401)*1px),0px) scale(calc(0.9812 + var(--dz-turn)*0.03945),1)}
+.dz-eye{transform:scale(1,var(--dz-eye))}
+.dz-open{opacity:calc(1 - var(--dz-shut))}.dz-shut{opacity:var(--dz-shut)}.dz-brow{opacity:var(--dz-brow)}
+.dz-pupil-l,.dz-pupil-r{opacity:clamp(0,var(--dz-pv)*3,1)}
+.dz-pupil-l{transform:translate(calc(var(--dz-r)*cos(var(--dz-a2))*1px),calc(var(--dz-r)*sin(var(--dz-a2))*1px)) scale(calc(.3 + .7*var(--dz-pv)))}
+.dz-pupil-r{transform:translate(calc(var(--dz-r)*cos(var(--dz-a2))*-1px),calc(var(--dz-r)*sin(var(--dz-a2))*1px)) scale(calc(.3 + .7*var(--dz-pv)))}
+.dz-spiral{opacity:clamp(0,var(--dz-spiral)*3,1)}
+.dz-spiral-l{transform:rotate(var(--dz-a2)) scale(calc(.25 + .75*var(--dz-spiral)))}
+.dz-spiral-r{transform:rotate(calc(var(--dz-a2)*-1)) scale(calc(-.25 - .75*var(--dz-spiral)),calc(.25 + .75*var(--dz-spiral)))}
+.dz-m-smile{opacity:var(--dz-smile)}
+.dz-m-flat{opacity:calc(1 - var(--dz-wavy) - var(--dz-smile))}
+.dz-m-wavy{opacity:var(--dz-wavy);transform:rotate(calc(var(--dz-f1)*var(--dz-L)*5deg))}
+.dz-stars{transform-origin:-20px -425px;opacity:var(--dz-stars);transform:translate(0px,calc((1 - var(--dz-stars))*-36px)) scale(calc(.45 + .55*var(--dz-stars)))}
+.dz-ring{animation:dz-dash 1.2s linear infinite}
+.dz-star{transform:translate(calc(-20px + cos(var(--dz-ak))*175px),calc(-425px + sin(var(--dz-ak))*36px)) rotate(var(--dz-ak)) scale(calc(1.12 + sin(var(--dz-ak))*.22));opacity:calc(.8 + sin(var(--dz-ak))*.2)}
+.dz-star0{--dz-ak:var(--dz-a2)}.dz-star1{--dz-ak:calc(var(--dz-a2) + 120deg)}.dz-star2{--dz-ak:calc(var(--dz-a2) + 240deg)}
+@media(prefers-reduced-motion:reduce){[data-rootbeast-dizzy]{--dz-motion:0;animation:none}.dz-ring{animation:none}}
+[data-rootbeast-dizzy][data-dizzy-motion="reduce"]{--dz-motion:0;animation:none}[data-dizzy-motion="reduce"] .dz-ring{animation:none}
+]]></style>
+<g class="dz-shadow"><ellipse cx="320" cy="557" rx="194" ry="17" fill="#2a2d36" opacity=".12"/></g>
+<g data-character-rig="articulated" data-rig-part="dizzy-rig"><g transform="translate(320 520) scale(0.73)"><g class="dz-sway" data-rig-part="dizzy-sway">
+<g transform="translate(0 -190) rotate(-48.69138598645128) scale(2.19658826364888 1)"><rect x="0" y="-7.5" width="100" height="15" rx="7.5" fill="#2a2d36"/></g>
+<g transform="translate(145 -355)"><g class="dz-tail" data-rig-part="tail"><g class="rb-tail-outline"><use href="#rb-tail" x="-59.4" y="-160.72" width="180" height="164"/></g></g></g>
+<g data-rig-part="HL"><g transform="translate(-90 -66) scale(0.8 0.8)"><g transform="scale(1 0.86)"><use href="#rb-rear" x="-50" y="-15" width="100" height="120"/></g></g></g>
+<g data-rig-part="HR"><g transform="translate(184 -78) scale(0.9 1)"><g transform="scale(1 0.86)"><use href="#rb-rear" x="-53" y="-15" width="106" height="123"/></g></g></g>
+<g data-rig-part="shell">
+<clipPath id="dz-v0"><rect shape-rendering="crispEdges" x="-250" y="-390" width="345" height="410"/></clipPath><g class="dz-s0"><g data-shell-strip="0" clip-path="url(#dz-v0)"><g opacity="0.999"><use href="#rb-shell" x="-248" y="-371" width="510" height="352"/></g></g></g>
+<clipPath id="dz-v1"><rect shape-rendering="crispEdges" x="91" y="-390" width="19" height="410"/></clipPath><g class="dz-s1"><g data-shell-strip="1" clip-path="url(#dz-v1)"><g opacity="0.999"><use href="#rb-shell" x="-248" y="-371" width="510" height="352"/></g></g></g>
+<clipPath id="dz-v2"><rect shape-rendering="crispEdges" x="106" y="-390" width="19" height="410"/></clipPath><g class="dz-s2"><g data-shell-strip="2" clip-path="url(#dz-v2)"><g opacity="0.999"><use href="#rb-shell" x="-248" y="-371" width="510" height="352"/></g></g></g>
+<clipPath id="dz-v3"><rect shape-rendering="crispEdges" x="121" y="-390" width="19" height="410"/></clipPath><g class="dz-s3"><g data-shell-strip="3" clip-path="url(#dz-v3)"><g opacity="0.999"><use href="#rb-shell" x="-248" y="-371" width="510" height="352"/></g></g></g>
+<clipPath id="dz-v4"><rect shape-rendering="crispEdges" x="136" y="-390" width="19" height="410"/></clipPath><g class="dz-s4"><g data-shell-strip="4" clip-path="url(#dz-v4)"><g opacity="0.999"><use href="#rb-shell" x="-248" y="-371" width="510" height="352"/></g></g></g>
+<clipPath id="dz-v5"><rect shape-rendering="crispEdges" x="151" y="-390" width="19" height="410"/></clipPath><g class="dz-s5"><g data-shell-strip="5" clip-path="url(#dz-v5)"><g opacity="0.999"><use href="#rb-shell" x="-248" y="-371" width="510" height="352"/></g></g></g>
+<clipPath id="dz-v6"><rect shape-rendering="crispEdges" x="166" y="-390" width="19" height="410"/></clipPath><g class="dz-s6"><g data-shell-strip="6" clip-path="url(#dz-v6)"><g opacity="0.999"><use href="#rb-shell" x="-248" y="-371" width="510" height="352"/></g></g></g>
+<clipPath id="dz-v7"><rect shape-rendering="crispEdges" x="181" y="-390" width="83" height="410"/></clipPath><g class="dz-s7"><g data-shell-strip="7" clip-path="url(#dz-v7)"><g opacity="0.999"><use href="#rb-shell" x="-248" y="-371" width="510" height="352"/></g></g></g>
+<g class="dz-f"><g data-rig-part="face">
+<g transform="translate(-192 -140)"><clipPath id="dz-eye-l"><ellipse cx="0" cy="0" rx="31" ry="34"/></clipPath><g class="dz-eye" data-rig-part="eyelids"><g class="dz-open"><g style="color:#fefbfa"><use href="#rb-eye-outline" x="-34" y="-43" width="68" height="86"/></g><g clip-path="url(#dz-eye-l)"><g class="dz-pupil-l" data-rig-part="dizzy-pupil"><ellipse cx="0" cy="0" rx="22" ry="29" fill="#2a2d36"/><ellipse cx="-7" cy="-13" rx="7" ry="9" fill="#fefbfa"/></g><g class="dz-spiral dz-spiral-l" data-rig-part="dizzy-spiral"><path d="M3 0C3.24 0.41 3.39 0.91 3.4 1.47C3.42 2.02 3.3 2.62 3.03 3.2C2.76 3.79 2.33 4.35 1.76 4.81C1.19 5.26 0.48 5.62 -0.32 5.81C-1.12 6.01 -2.01 6.03 -2.91 5.84C-3.81 5.66 -4.71 5.27 -5.52 4.67C-6.34 4.08 -7.06 3.27 -7.6 2.31C-8.14 1.35 -8.49 0.23 -8.59 -0.96C-8.7 -2.15 -8.55 -3.41 -8.13 -4.63C-7.71 -5.84 -7.01 -7.02 -6.06 -8.03C-5.12 -9.04 -3.92 -9.88 -2.56 -10.46C-1.2 -11.03 0.33 -11.34 1.9 -11.31C3.47 -11.29 5.09 -10.93 6.6 -10.23C8.11 -9.54 9.53 -8.5 10.69 -7.18C11.86 -5.86 12.79 -4.26 13.36 -2.5C13.93 -0.73 14.14 1.2 13.94 3.14C13.75 5.09 13.14 7.03 12.14 8.82C11.13 10.6 9.73 12.21 8.02 13.5C6.31 14.79 4.29 15.75 2.12 16.27C-0.06 16.79 -2.39 16.87 -4.68 16.46C-6.98 16.06 -9.24 15.16 -11.26 13.82C-13.28 12.47 -15.06 10.68 -16.43 8.56C-17.8 6.45 -18.76 4 -19.18 1.42C-19.61 -1.16 -19.51 -3.88 -18.85 -6.51C-18.19 -9.14 -16.97 -11.68 -15.26 -13.91C-13.55 -16.14 -11.34 -18.05 -8.81 -19.45C-6.27 -20.86 -3.39 -21.76 -0.41 -22.06C2.58 -22.35 5.67 -22.02 8.61 -21.07C11.56 -20.12 14.35 -18.55 16.75 -16.44C19.14 -14.34 21.14 -11.7 22.54 -8.73C23.95 -5.76 24.75 -2.46 24.87 0.92C24.98 4.3 24.39 7.75 23.11 10.98C21.84 14.21 19.87 17.23 17.35 19.76C14.83 22.28 11.75 24.32 8.34 25.68" fill="none" stroke="#2a2d36" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g></g></g></g><g class="dz-shut" data-rig-part="eye-squeeze"><path d="M-18-15 16 0-18 15" fill="none" stroke="#2a2d36" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g><g class="dz-brow" data-rig-part="brow-dizzy"><path d="M-27-41Q0-42 25-58" fill="none" stroke="#2a2d36" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<g transform="translate(45 -140)"><clipPath id="dz-eye-r"><ellipse cx="0" cy="0" rx="31" ry="34"/></clipPath><g class="dz-eye" data-rig-part="eyelids"><g class="dz-open"><g style="color:#fefbfa"><use href="#rb-eye-outline" x="-34" y="-43" width="68" height="86"/></g><g clip-path="url(#dz-eye-r)"><g class="dz-pupil-r" data-rig-part="dizzy-pupil"><ellipse cx="0" cy="0" rx="22" ry="29" fill="#2a2d36"/><ellipse cx="-7" cy="-13" rx="7" ry="9" fill="#fefbfa"/></g><g class="dz-spiral dz-spiral-r" data-rig-part="dizzy-spiral"><path d="M3 0C3.24 0.41 3.39 0.91 3.4 1.47C3.42 2.02 3.3 2.62 3.03 3.2C2.76 3.79 2.33 4.35 1.76 4.81C1.19 5.26 0.48 5.62 -0.32 5.81C-1.12 6.01 -2.01 6.03 -2.91 5.84C-3.81 5.66 -4.71 5.27 -5.52 4.67C-6.34 4.08 -7.06 3.27 -7.6 2.31C-8.14 1.35 -8.49 0.23 -8.59 -0.96C-8.7 -2.15 -8.55 -3.41 -8.13 -4.63C-7.71 -5.84 -7.01 -7.02 -6.06 -8.03C-5.12 -9.04 -3.92 -9.88 -2.56 -10.46C-1.2 -11.03 0.33 -11.34 1.9 -11.31C3.47 -11.29 5.09 -10.93 6.6 -10.23C8.11 -9.54 9.53 -8.5 10.69 -7.18C11.86 -5.86 12.79 -4.26 13.36 -2.5C13.93 -0.73 14.14 1.2 13.94 3.14C13.75 5.09 13.14 7.03 12.14 8.82C11.13 10.6 9.73 12.21 8.02 13.5C6.31 14.79 4.29 15.75 2.12 16.27C-0.06 16.79 -2.39 16.87 -4.68 16.46C-6.98 16.06 -9.24 15.16 -11.26 13.82C-13.28 12.47 -15.06 10.68 -16.43 8.56C-17.8 6.45 -18.76 4 -19.18 1.42C-19.61 -1.16 -19.51 -3.88 -18.85 -6.51C-18.19 -9.14 -16.97 -11.68 -15.26 -13.91C-13.55 -16.14 -11.34 -18.05 -8.81 -19.45C-6.27 -20.86 -3.39 -21.76 -0.41 -22.06C2.58 -22.35 5.67 -22.02 8.61 -21.07C11.56 -20.12 14.35 -18.55 16.75 -16.44C19.14 -14.34 21.14 -11.7 22.54 -8.73C23.95 -5.76 24.75 -2.46 24.87 0.92C24.98 4.3 24.39 7.75 23.11 10.98C21.84 14.21 19.87 17.23 17.35 19.76C14.83 22.28 11.75 24.32 8.34 25.68" fill="none" stroke="#2a2d36" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g></g></g></g><g class="dz-shut" data-rig-part="eye-squeeze"><path d="M18-15-16 0 18 15" fill="none" stroke="#2a2d36" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g><g class="dz-brow" data-rig-part="brow-dizzy"><path d="M-25-58Q0-42 27-41" fill="none" stroke="#2a2d36" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<g transform="translate(-74 -112)"><g class="dz-m-smile" data-rig-part="mouth-normal"><path d="M-17 0Q0 11 17 0" fill="none" stroke="#2a2d36" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g><g class="dz-m-flat" data-rig-part="mouth-recover"><path d="M-17 5H17" fill="none" stroke="#2a2d36" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g><g class="dz-m-wavy" data-rig-part="mouth-dizzy"><path d="M-27 5Q-18-4-9 5T9 5T27 5" fill="none" stroke="#2a2d36" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+</g></g>
+</g>
+<g data-rig-part="L"><g transform="translate(-175 -50)"><g class="dz-paw-l"><use href="#rb-paw" x="-52" y="-15" width="104" height="109"/></g></g></g>
+<g data-rig-part="R"><g transform="translate(-5 -50)"><g class="dz-paw-r"><g transform="scale(1 1)"><use href="#rb-paw" x="-52" y="-15" width="104" height="109"/></g></g></g></g>
+<g class="dz-stars" data-rig-part="dizzy-stars"><g data-rig-part="dizzy-ring" opacity=".28"><ellipse class="dz-ring" cx="-20" cy="-425" rx="175" ry="36" fill="none" stroke="#fefbfa" stroke-width="11" stroke-linecap="round" stroke-dasharray="16 20"/><ellipse class="dz-ring" cx="-20" cy="-425" rx="175" ry="36" fill="none" stroke="#2a2d36" stroke-width="5" stroke-linecap="round" stroke-dasharray="16 20"/></g><g class="dz-star dz-star0" data-rig-part="dizzy-star"><path d="M0-23 6-7 23 0 6 6 0 23-6 6-23 0-6-7Z" fill="#FFD35A"/></g><g class="dz-star dz-star1" data-rig-part="dizzy-star"><path d="M0-23 6-7 23 0 6 6 0 23-6 6-23 0-6-7Z" fill="#FFD35A"/></g><g class="dz-star dz-star2" data-rig-part="dizzy-star"><path d="M0-23 6-7 23 0 6 6 0 23-6 6-23 0-6-7Z" fill="#FFD35A"/></g></g>
+</g></g></g>
+</svg>
