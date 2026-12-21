@@ -1,24 +1,30 @@
-/**
- * Longform — render markdown-lite English chapter text.
- *
- * Supports: `## H2`, `### H3`, paragraphs (blank-line separated),
- * `- list items`, `**bold**`, `*italic*`, `` `code` ``.
- * Deliberately minimal to keep agent-authored chapter files un-fussy.
- *
- * Each chapter is ~12-16k words → parsing to JSX produces ~5000 elements.
- * On pages that mount 18 chapters at once (Prediction333Page) this freezes
- * the main thread for 5-10s. So Longform now self-defers via
- * IntersectionObserver: it renders a tall placeholder until the viewport is
- * within 800px of it, then mounts the parsed content. Stays mounted forever.
- */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+/** Markdown-lite chapters for the English 3×3 forecast. Load only when approaching the text. */
+import { memo, useEffect, useState, type ReactNode } from 'react';
+import LazyVisible from '@/components/LazyVisible';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { tr } from '@/i18n/tr';
 
-interface LongformProps {
-  text: string;
-  /** Skip the IntersectionObserver deferral (for pages that already gate via collapsibles). */
-  eager?: boolean;
-}
+const chapters = {
+  history_detail: () => import('../data/longform/history_detail').then(m => m.HISTORY_DETAIL_EN),
+  math_detail: () => import('../data/longform/math_detail').then(m => m.MATH_DETAIL_EN),
+  cfop_detail: () => import('../data/longform/cfop_detail').then(m => m.CFOP_DETAIL_EN),
+  biomech_training: () => import('../data/longform/biomech_training').then(m => m.BIOMECH_TRAINING_EN),
+  stats_forecast: () => import('../data/longform/stats_forecast').then(m => m.STATS_FORECAST_EN),
+  algorithms_catalog: () => import('../data/longform/algorithms_catalog').then(m => m.ALGORITHMS_CATALOG_EN),
+  fmc_events: () => import('../data/longform/fmc_events').then(m => m.FMC_EVENTS_EN),
+  engineering: () => import('../data/longform/engineering').then(m => m.ENGINEERING_EN),
+  solver_software: () => import('../data/longform/solver_software').then(m => m.SOLVER_SOFTWARE_EN),
+  competitions_detail: () => import('../data/longform/competitions_detail').then(m => m.COMPETITIONS_DETAIL_EN),
+  ai_ml: () => import('../data/longform/ai_ml').then(m => m.AI_ML_EN),
+  psychology: () => import('../data/longform/psychology').then(m => m.PSYCHOLOGY_EN),
+  related_puzzles: () => import('../data/longform/related_puzzles').then(m => m.RELATED_PUZZLES_EN),
+  history_extended: () => import('../data/longform/history_extended').then(m => m.HISTORY_EXTENDED_EN),
+} as const;
+
+type Chapter = keyof typeof chapters;
+// Every current chapter exceeds 32,000 characters and reached the old
+// placeholder height cap. Reserve that space without downloading the text.
+const CHAPTER_HEIGHT = 8000;
 
 function inline(s: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -53,8 +59,10 @@ function inline(s: string): ReactNode[] {
       }
     }
     let next = s.length;
-    for (const m of ['**', '*', '`']) {
-      const idx = s.indexOf(m, i);
+    // An unmatched marker (for example the star in IDA*) is literal text.
+    // Always consume it before looking for the next span.
+    for (const m of ['*', '`']) {
+      const idx = s.indexOf(m, i + 1);
       if (idx !== -1 && idx < next) next = idx;
     }
     out.push(s.slice(i, next));
@@ -103,36 +111,38 @@ function renderText(text: string): ReactNode {
   return <div className="pred-longform">{out}</div>;
 }
 
-export function Longform({ text, eager = false }: LongformProps) {
-  const [shown, setShown] = useState(eager);
-  const ref = useRef<HTMLDivElement | null>(null);
-
+const ChapterText = memo(function ChapterText({ chapter }: { chapter: Chapter }) {
+  const [text, setText] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (shown || !ref.current) return;
-    const obs = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setShown(true);
-          obs.disconnect();
-        }
-      },
-      { rootMargin: '800px' },
+    let active = true;
+    void chapters[chapter]().then(
+      content => { if (active) setText(content); },
+      () => { if (active) setFailed(true); },
     );
-    obs.observe(ref.current);
-    return () => obs.disconnect();
-  }, [shown]);
+    return () => { active = false; };
+  }, [chapter]);
 
-  if (shown) return <>{renderText(text)}</>;
-  // Placeholder: ~ proportional to chapter length so the page scroll length is
-  // approximately final from the start (avoid scroll-position jumps as chapters
-  // hydrate). Estimate ~7 chars per rendered px ≈ tuned for typical chapters.
-  const estHeight = Math.max(400, Math.min(8000, Math.round(text.length / 4)));
+  if (failed) {
+    return (
+      <div role="alert">
+        <p>{tr({ zh: '本章加载失败。', en: 'This chapter could not be loaded.' })}</p>
+        <button type="button" className="btn-secondary" onClick={() => window.location.reload()}>
+          {tr({ zh: '刷新页面', en: 'Reload page' })}
+        </button>
+      </div>
+    );
+  }
+  if (text === null) {
+    return <div className="pred-longform-placeholder" style={{ minHeight: CHAPTER_HEIGHT }}><LoadingIndicator /></div>;
+  }
+  return renderText(text);
+});
+
+export function Longform({ chapter }: { chapter: Chapter }) {
   return (
-    <div
-      ref={ref}
-      className="pred-longform-placeholder"
-      style={{ minHeight: estHeight, color: 'var(--muted-foreground)', fontSize: 12, padding: 24 }}
-    >
-      <LoadingIndicator /></div>
+    <LazyVisible className="pred-longform-placeholder" rootMargin="800px" minHeight={CHAPTER_HEIGHT} unwrapWhenVisible>
+      <ChapterText key={chapter} chapter={chapter} />
+    </LazyVisible>
   );
 }

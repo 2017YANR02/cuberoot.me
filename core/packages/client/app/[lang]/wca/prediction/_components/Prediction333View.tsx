@@ -33,20 +33,6 @@ import {
 } from './data/method_dna';
 import { OPTIMAL_HTM_DISTRIBUTION, GODS_NUMBER_HISTORY } from './theory_data';
 import { Longform } from './components/Longform';
-import { HISTORY_DETAIL_EN } from './data/longform/history_detail';
-import { MATH_DETAIL_EN } from './data/longform/math_detail';
-import { CFOP_DETAIL_EN } from './data/longform/cfop_detail';
-import { BIOMECH_TRAINING_EN } from './data/longform/biomech_training';
-import { STATS_FORECAST_EN } from './data/longform/stats_forecast';
-import { ALGORITHMS_CATALOG_EN } from './data/longform/algorithms_catalog';
-import { FMC_EVENTS_EN } from './data/longform/fmc_events';
-import { ENGINEERING_EN } from './data/longform/engineering';
-import { SOLVER_SOFTWARE_EN } from './data/longform/solver_software';
-import { COMPETITIONS_DETAIL_EN } from './data/longform/competitions_detail';
-import { AI_ML_EN } from './data/longform/ai_ml';
-import { PSYCHOLOGY_EN } from './data/longform/psychology';
-import { RELATED_PUZZLES_EN } from './data/longform/related_puzzles';
-import { HISTORY_EXTENDED_EN } from './data/longform/history_extended';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import './prediction.css';
 import './prediction333.css';
@@ -89,20 +75,6 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [prevSection, nextSection, router]);
-
-  // Legacy scrollspy kept as a no-op so removing observed elements doesn't break.
-  useEffect(() => {
-    const els = SECTIONS.map((s) => document.getElementById(s.id)).filter(Boolean) as HTMLElement[];
-    const obs = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (visible) void visible;
-      },
-      { rootMargin: '-100px 0px -60% 0px' },
-    );
-    els.forEach((el) => obs.observe(el));
-    return () => obs.disconnect();
-  }, []);
 
   const toggleLang = () => {
     const n = (i18n.language.startsWith('zh') ? 'en' : 'zh');
@@ -408,9 +380,9 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
               </table>
             </div>
 
-            {!isZh && <Longform text={HISTORY_DETAIL_EN} />}
-            {!isZh && <Longform text={HISTORY_EXTENDED_EN} />}
-            {!isZh && <Longform text={COMPETITIONS_DETAIL_EN} />}
+            {!isZh && <Longform chapter="history_detail" />}
+            {!isZh && <Longform chapter="history_extended" />}
+            {!isZh && <Longform chapter="competitions_detail" />}
           </Section>
 
           <Section id="reconstructions" titleZh="著名复盘 (STM / TPS)" titleEn="Famous Reconstructions" isZh={isZh}>
@@ -518,7 +490,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
               {<T zh={<><strong>对单次 WR 的含义。</strong> 顶级 CFOP 选手实际 50-58 STM,ZB 选手 48-52 STM,都是最优 HTM 的 2-3 倍。「幸运打乱」一般意味着抽到一个能用 X-cross / XX-cross 或者天然跳过 OLL/PLL 的低最优值打乱。Du 3.47 那把打乱最优是 18 HTM,Du 实际走了 28 STM 的方法路径 — 这不违反 God's number,因为 CFOP/ZB 本身就要为方法结构额外付出 10-20 步。</>} en={<><strong>Implication for single WRs.</strong> Top CFOP 50-58 STM, ZB 48-52 STM — both 2-3× optimal. A "lucky scramble" = low-optimal scramble admitting X-cross / XX-cross or natural skips. Du's scramble had optimal HTM = 18, his CFOP path was 28 STM — no violation of God's number; CFOP pays a +10-20 STM method tax.</>} />}
             </p>
 
-            {!isZh && <Longform text={SOLVER_SOFTWARE_EN} />}
+            {!isZh && <Longform chapter="solver_software" />}
           </Section>
 
           <Section id="metrics" titleZh="度量学: HTM vs STM vs QTM vs ATM" titleEn="Metrics: HTM vs STM vs QTM vs ATM" isZh={isZh}>
@@ -546,7 +518,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
               {<T zh={<><strong>HTM → STM 换算。</strong> CFOP 用 slice 少,HTM ≈ STM。Roux 的 M-slice 多,HTM 比 STM 高 5-10%。跨方法比较步数必须先统一到 STM,否则 Roux 的 48 STM 会被误显示成 53 HTM。</>} en={<><strong>HTM→STM conversion.</strong> CFOP slice-rare so HTM ≈ STM. Roux relies on M-slice; HTM exceeds STM by 5-10%. Cross-method comparison must normalize to STM, or Roux's 48 STM shows as 53 HTM.</>} />}
             </p>
 
-            {!isZh && <Longform text={MATH_DETAIL_EN} />}
+            {!isZh && <Longform chapter="math_detail" />}
           </Section>
 
           <Section id="method-cfop" titleZh="CFOP 解剖学: Cross → F2L → OLL → PLL" titleEn="CFOP Anatomy: Cross → F2L → OLL → PLL" isZh={isZh}>
@@ -584,7 +556,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
               <li>{<T zh={<><strong>EO-during-F2L</strong>: 即 ZBLS,最后一对 F2L 同时控 EO。</>} en={<><strong>EO-during-F2L</strong>: i.e. ZBLS, last pair while orienting LL edges.</>} />}</li>
             </ul>
 
-            {!isZh && <Longform text={CFOP_DETAIL_EN} />}
+            {!isZh && <Longform chapter="cfop_detail" />}
           </Section>
 
           <Section id="method-oll" titleZh="OLL 57 case 全表" titleEn="OLL: All 57 Cases" isZh={isZh}>
@@ -628,7 +600,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
               <PllPreview letter="Y" alg="F R U' R' U' R U R' F' R U R' U' R' F R F'" isZh={isZh} note_en="Corner diag + edge diag (Y on side)" note_zh="角斜 + 棱斜 (侧面 Y 形)" />
             </div>
 
-            {!isZh && <Longform text={ALGORITHMS_CATALOG_EN} />}
+            {!isZh && <Longform chapter="algorithms_catalog" />}
           </Section>
 
           <Section id="method-zb" titleZh="ZB / ZBLS / ZBLL — 顶级方法栈" titleEn="ZB / ZBLS / ZBLL — The Elite Stack" isZh={isZh}>
@@ -761,7 +733,7 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
               {<T zh={<><strong>值得注意一点。</strong> Zajder 2.76 用的是 <strong>2021 年的 GAN 12 M</strong>,不是最新的 GAN 16。<strong>硬件已经不是顶级 WR 的瓶颈了</strong>,后续突破来自方法 (ZBLL) 和训练 (智能魔方)。</>} en={<><strong>Key finding.</strong> Zajder's 2.76 used a <strong>2021 GAN 12 M</strong>, not the latest GAN 16. <strong>Hardware is no longer the binding constraint at the top</strong>; gains come from methods (ZBLL) + training (smart cubes).</>} />}
             </p>
 
-            {!isZh && <Longform text={ENGINEERING_EN} />}
+            {!isZh && <Longform chapter="engineering" />}
           </Section>
 
           <Section id="smart-cube" titleZh="智能魔方革命 (2019-2026)" titleEn="Smart Cube Revolution (2019-2026)" isZh={isZh}>
@@ -807,8 +779,8 @@ export default function Prediction333View({ sectionId }: { sectionId?: string })
               {<T zh={<><strong>读图法。</strong> Zajder 2.76 落在 29 STM × 10.5 TPS → 表中 30/10 = 3.05 (实测 2.76 反映 ZBLL skip)。100 年渐近 ~24 STM × 16 TPS ≈ 1.55 秒。数学硬墙 ~16 STM × 17 TPS = 1.0 秒。</>} en={<><strong>Reading.</strong> Zajder 2.76 ≈ 29 STM × 10.5 TPS → cell 30/10 = 3.05. 100-yr asymptote ≈ 24 STM × 16 TPS ≈ 1.55 s. Math wall ≈ 16 STM × 17 TPS = 1.0 s.</>} />}
             </p>
 
-            {!isZh && <Longform text={BIOMECH_TRAINING_EN} />}
-            {!isZh && <Longform text={PSYCHOLOGY_EN} />}
+            {!isZh && <Longform chapter="biomech_training" />}
+            {!isZh && <Longform chapter="psychology" />}
           </Section>
 
           <Section id="cubers" titleZh="顶级选手画像" titleEn="Top Cuber Profiles" isZh={isZh}>
@@ -1030,8 +1002,8 @@ T_min ≈ 4.5 × exp(−0.12 × √(2 × 16.12))
               yMax={20}
             />
 
-            {!isZh && <Longform text={STATS_FORECAST_EN} />}
-            {!isZh && <Longform text={AI_ML_EN} />}
+            {!isZh && <Longform chapter="stats_forecast" />}
+            {!isZh && <Longform chapter="ai_ml" />}
           </Section>
 
           <Section id="scenarios" titleZh="情景分析" titleEn="Scenarios" isZh={isZh}>
@@ -1073,8 +1045,8 @@ T_min ≈ 4.5 × exp(−0.12 × √(2 × 16.12))
             </ol>
             <p>{<T zh={<><strong>最终评估。</strong> 所有预测都是最佳估计,5 年 ±10%,25 年 ±30%,50 年的误差量级与当前数值相当。这套预测不是预言,是一个框架 — 数据变了就跟着迭代。</>} en={<><strong>Final assessment.</strong> All forecasts best-estimate; 5-yr ±10%, 25-yr ±30%, 50-yr order-of-magnitude. Not an oracle — a framework to iterate.</>} />}</p>
 
-            {!isZh && <Longform text={FMC_EVENTS_EN} />}
-            {!isZh && <Longform text={RELATED_PUZZLES_EN} />}
+            {!isZh && <Longform chapter="fmc_events" />}
+            {!isZh && <Longform chapter="related_puzzles" />}
           </Section>
           </ActiveSectionContext.Provider>
 
