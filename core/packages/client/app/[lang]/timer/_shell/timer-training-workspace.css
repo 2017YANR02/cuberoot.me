@@ -47,12 +47,21 @@
     justify-content: space-evenly;
     gap: 3px;
     padding-inline: 4px;
+    --page-heading-font-size: clamp(16px, 4.2vw, 22px);
   }
   .timer-training-workspace__navigation {
     display: contents;
   }
   .timer-training-workspace__toolbar .timer-practice-control,
   .timer-training-workspace__toolbar .timer-training-workspace__settings {
+    flex-shrink: 0;
+  }
+  /* Wrap progress with its count, and the two settings actions together. */
+  .timer-training-workspace__toolbar .timer-training-workspace__context,
+  .timer-training-workspace__toolbar .timer-training-workspace__settings:has(.trainer-layout-toggle) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     flex-shrink: 0;
   }
   .timer-training-workspace__toolbar .timer-practice-control,
@@ -128,6 +137,10 @@
 .timer-training-workspace:has(.trainer-root--fixed) {
   position: fixed;
   inset: 0;
+  box-sizing: border-box;
+  /* The installed Tools frame extends behind the floating navigation. */
+  --trainer-bottom-inset: max(var(--sab, 0px), var(--embedded-nav-clearance, 0px), var(--installed-chrome-bottom, 0px));
+  padding-bottom: var(--trainer-bottom-inset);
   height: 100dvh;
   min-height: 0;
   display: flex;
@@ -158,6 +171,10 @@
   margin-bottom: 0;
   flex-shrink: 0;
   min-height: 32px;
+}
+.trainer-root--fixed .timer-training-stats-toggle {
+  min-width: 44px;
+  min-height: 44px;
 }
 .trainer-root--fixed > .trainer-run {
   flex: 1;
@@ -211,6 +228,13 @@
 }
 .trainer-root--fixed .trainer-scramble-row > .trainer-scramble-line {
   grid-area: 2 / 1 / auto / -1;
+}
+.trainer-root--fixed .alg-admin-modal-backdrop:has(> .trainer-review-dialog) {
+  box-sizing: border-box;
+  padding-bottom: var(--trainer-bottom-inset);
+}
+.trainer-root--fixed .trainer-review-dialog {
+  max-height: 90%;
 }
 .trainer-review-dialog .trainer-stats-card {
   border: 0;

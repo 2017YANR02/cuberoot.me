@@ -118,6 +118,15 @@ it('fits tools subpages to the host bar and restores inline search only on the d
     expect(html.hasAttribute('data-embedded-search-button')).toBe(false);
     send(mobileEmbedInitMessage('tools', { chrome: { bottom: 72 } }));
     expect(html.hasAttribute('data-installed-subpage-top')).toBe(false);
+    expect(html.style.getPropertyValue('--installed-chrome-bottom')).toBe('');
+    window.history.replaceState(null, '', '/zh/timer?source=cases&content=zbll');
+    send(init);
+    expect(html.style.getPropertyValue('--installed-chrome-bottom')).toBe('72px');
+    send(mobileEmbedInitMessage('tools', { chrome: { bottom: 0 } }));
+    expect(html.style.getPropertyValue('--installed-chrome-bottom')).toBe('0px');
+    window.history.replaceState(null, '', '/zh/recon');
+    send(init);
+    expect(html.style.getPropertyValue('--installed-chrome-bottom')).toBe('');
     window.history.replaceState(null, '', '/zh/');
     send(init);
     expect(html.hasAttribute('data-installed-subpage-top')).toBe(false);

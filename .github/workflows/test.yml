@@ -738,7 +738,7 @@ jobs:
         working-directory: core
         run: pnpm --filter @cuberoot/client exec playwright install --with-deps chromium
 
-      - name: Check formula read/edit geometry in Chromium
+      - name: Check formula rows and embedded trainer layout in Chromium
         if: ${{ !cancelled() && matrix.shard == 1 && needs.changes.outputs.formula_layout == 'true' }}
         working-directory: core
         run: pnpm --filter @cuberoot/client test:alg-layout

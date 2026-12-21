@@ -1,0 +1,150 @@
+import { basename, resolve } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { chromium, type Browser } from '@playwright/test';
+import { build } from 'esbuild';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { mobileEmbedInitMessage } from '@cuberoot/shared/mobile-embed';
+
+let browser: Browser;
+const assets = new Map<string, Buffer>();
+
+beforeAll(async () => {
+  // Bundle the actual trainer and its CSS. Only the Next router and the lazy
+  // choice of training surface are replaced. No dev server, credentials or API.
+  const { outputFiles } = await build({
+    entryPoints: ['tests/fixtures/trainer-layout.tsx'], bundle: true, write: false,
+    outdir: 'bundle', format: 'esm', jsx: 'automatic', minify: true, conditions: ['style'],
+    define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' },
+    external: ['node:*'], loader: { '.ttf': 'dataurl', '.svg': 'dataurl', '.png': 'dataurl' },
+    plugins: [{
+      name: 'trainer-page',
+      setup(builder) {
+        // Tailwind consumes these scan directives before CSS imports in Next.
+        builder.onLoad({ filter: /[/\\]app[/\\]globals\.css$/ }, async ({ path }) => ({
+          contents: (await readFile(path, 'utf8')).replace(/^@source .*;$/gm, ''), loader: 'css',
+        }));
+        builder.onResolve({ filter: /^\.\/TimerTrainingContent$/ }, () => ({
+          path: resolve('app/[lang]/alg/[puzzle]/[set]/run/TrainerRunClient.tsx'),
+        }));
+        builder.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: 'navigation', namespace: 'fixture' }));
+        builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `
+          const search = new URLSearchParams(location.search), router = {};
+          export const useRouter = () => router, useParams = () => ({ lang: document.documentElement.lang }),
+            usePathname = () => location.pathname, useSearchParams = () => search,
+            ReadonlyURLSearchParams = URLSearchParams;
+        ` }));
+        builder.onResolve({ filter: /^\// }, args => args.kind === 'url-token' ? { external: true } : undefined);
+      },
+    }],
+  });
+  for (const file of outputFiles) assets.set('/' + basename(file.path), Buffer.from(file.contents));
+  browser = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome' });
+}, 30_000);
+
+afterAll(async () => { await browser?.close(); });
+
+it.each([
+  { lang: 'zh', set: 'mix', width: 402, height: 714, bottom: 86 },
+  { lang: 'zh', set: 'zbll', width: 402, height: 714, bottom: 72 },
+  { lang: 'en', set: 'mix', width: 360, height: 600, bottom: 96 },
+])('keeps $lang $set controls and history usable at $width px with a $bottom px overlay', async ({
+  lang, set, width, height, bottom,
+}) => {
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true });
+  page.setDefaultTimeout(5000);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const mix = set === 'mix';
+  const url = 'http://127.0.0.1:3000/' + lang + '/timer?source=cases&content=' + (mix ? 'mix&sets=pll%2Czbll' : 'zbll');
+  const init = mobileEmbedInitMessage('tools', { chrome: { bottom } });
+  try {
+    // The bar lives OUTSIDE the frame. Exercise the host handshake rather
+    // than setting a CSS variable directly or clicking through an overlay.
+    await page.route('**/*', route => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: `<!doctype html>
+        <style>body{margin:0}iframe{width:100%;height:100dvh;border:0;display:block}
+          nav{position:fixed;inset:auto 20% 0;height:${bottom}px}</style>
+        <script>onmessage = e => {
+          if (e.data.type === 'cuberoot:mobile:request-init') e.source.postMessage(${JSON.stringify(init)}, e.origin)
+        }</script>
+        <iframe name="cuberoot-mobile-tools" src="${url}"></iframe><nav></nav>` });
+      if (pathname === '/' + lang + '/timer') return route.fulfill({ contentType: 'text/html', body: `<!doctype html>
+        <html lang="${lang}"><link rel="stylesheet" href="/trainer-layout.css">
+        <div id="app" data-installed-route></div><script type="module" src="/trainer-layout.js"></script></html>` });
+      const body = assets.get(pathname);
+      if (body) return route.fulfill({ body, contentType: pathname.endsWith('.css') ? 'text/css' : 'text/javascript' });
+      if (pathname === '/icons/CubeRoot.png' || pathname === '/icons/CubeRoot-mark.svg') {
+        return route.fulfill({ path: 'public' + pathname });
+      }
+      return route.abort();
+    });
+    await page.goto('http://127.0.0.1:1420/');
+    const frame = page.frameLocator('iframe');
+    const stage = frame.locator('.trainer-stage');
+    const toolbar = frame.locator('.timer-training-workspace__toolbar');
+    const progress = toolbar.locator('.trainer-recap-progress');
+    const history = frame.getByRole('button', { name: lang === 'zh' ? '历史' : 'History', exact: true });
+    await stage.locator('.trainer-scramble-text').first().waitFor();
+    expect(await history.count()).toBe(0);
+    for (let i = 1; i <= 3; i++) {
+      await stage.tap({ position: { x: 4, y: 4 } });
+      await expect.poll(() => progress.textContent()).toBe(mix ? i * 3 + '/493' : i + '/472');
+    }
+
+    const issues = await toolbar.evaluate(bar => {
+      const selectors = [
+        '.shell-topbar-home', '.shell-device-center-trigger', '.pp-trigger', '.compact-select-trigger',
+        '.trainer-progress-link', '.trainer-recap-progress', '.trainer-opts-gear', '.trainer-layout-toggle',
+      ];
+      const controls = [...bar.querySelectorAll<HTMLElement>(selectors.join(','))];
+      const problems: string[] = [];
+      for (const selector of selectors) {
+        if (!bar.querySelector(selector)) problems.push('missing: ' + selector);
+      }
+      const bounds = bar.getBoundingClientRect();
+      const rects = controls.map(el => el.getBoundingClientRect());
+      const gear = bar.querySelector('.trainer-opts-gear')?.getBoundingClientRect();
+      const layout = bar.querySelector('.trainer-layout-toggle')?.getBoundingClientRect();
+      if (gear && layout && (gear.bottom <= layout.top || layout.bottom <= gear.top)) {
+        problems.push('settings and layout split across rows');
+      }
+      controls.forEach((el, index) => {
+        const r = rects[index];
+        const name = el.textContent || el.className;
+        if (!r.width || !r.height || r.left < 0 || r.right > innerWidth || r.top < bounds.top || r.bottom > bounds.bottom ||
+            el.scrollWidth > el.clientWidth + 1) problems.push('clipped: ' + name);
+        if (!el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) problems.push('covered: ' + name);
+        for (let j = 0; j < index; j++) {
+          const other = rects[j];
+          if (Math.min(r.right, other.right) - Math.max(r.left, other.left) > 1 &&
+              Math.min(r.bottom, other.bottom) - Math.max(r.top, other.top) > 1) problems.push('overlap: ' + name);
+        }
+      });
+      return problems;
+    });
+    expect.soft(issues).toEqual([]);
+    const barTop = (await page.locator('nav').boundingBox())!.y;
+    await history.waitFor();
+    const button = (await history.boundingBox())!;
+    expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(44);
+    expect(button.y + button.height).toBeLessThanOrEqual(barTop);
+    await history.tap();
+    const dialog = frame.getByRole('dialog');
+    const entries = dialog.locator('.trainer-hist-item');
+    await entries.first().waitFor();
+    expect(await entries.count()).toBe(mix ? 9 : 3);
+    expect(await dialog.locator('.trainer-solve-card').count()).toBe(mix ? 3 : 1);
+    const box = (await dialog.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(barTop);
+    await entries.last().scrollIntoViewIfNeeded();
+    await entries.last().tap();
+    await dialog.locator('.trainer-hist-item').first().waitFor({ state: 'hidden' });
+    expect(errors).toEqual([]);
+  } catch (error) {
+    if (errors.length) throw new Error(errors.join('\n'), { cause: error });
+    throw error;
+  } finally {
+    await page.close();
+  }
+});

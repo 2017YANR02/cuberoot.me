@@ -9,6 +9,7 @@ import selector from './affected-jobs.cjs';
 // Use real Git trees so additions, deletions and path exclusions are exercised.
 let directory: string;
 let beforeLayout: string;
+let beforeTrainer: string;
 let original: string;
 let verifiedWeb: string;
 let pageBase: string;
@@ -36,6 +37,10 @@ before(() => {
   revision(page, 'old page');
   beforeLayout = revision('README.md', 'fixture');
   revision('core/packages/client/components/alg-formula-row.css', '.row {}');
+  // Removing the toolbar fixture isolates its diff from the formula-only diff above.
+  const toolbar = 'core/packages/client/app/[lang]/timer/_shell/timer-toolbar-spacing.css';
+  beforeTrainer = revision(toolbar, '.toolbar {}');
+  revision(toolbar, null);
   original = revision('core/apps/mobile/android/old.gradle', 'old');
   revision('core/packages/client/app/[lang]/page.tsx', 'web');
   verifiedWeb = revision('core/apps/mobile/android/old.gradle', null);
@@ -190,7 +195,8 @@ test('a failing integration step retries its domain alongside newly affected dom
   assert.equal(outputs.solvers, false);
 });
 
-test('formula geometry runs for its styles and skips unrelated page changes', async () => {
+test('browser geometry runs for formula and trainer styles and skips unrelated page changes', async () => {
   assert.equal((await select('pull_request', [], beforeLayout)).outputs.formula_layout, true);
+  assert.equal((await select('pull_request', [], beforeTrainer)).outputs.formula_layout, true);
   assert.equal((await select('pull_request', [], original)).outputs.formula_layout, false);
 });

@@ -22,7 +22,7 @@ export function fileContracts(files: string[], workspace: string, roots: string[
     for (const entry of readdirSync(base, { recursive: true, encoding: 'utf8' })) {
       const test = dir + '/' + entry.replaceAll('\\', '/');
       if (!/\.test\.tsx?$/.test(test) ||
-          /(?:_solver|analyzer_worker|cross_trainer_reach|alg-formula-layout\.browser|architecture-boundary-guard|_pg)\.test\.ts$/.test(test)) continue;
+          /(?:_solver|analyzer_worker|cross_trainer_reach|(?:alg-formula|trainer)-layout\.browser|architecture-boundary-guard|_pg)\.test\.ts$/.test(test)) continue;
       const path = 'core/' + workspace + '/' + test;
       if (files.includes(path)) {
         tests.push(test);

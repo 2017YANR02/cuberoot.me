@@ -36,6 +36,7 @@ export default defineConfig({
     exclude: [
       ...configDefaults.exclude,
       'tests/alg-formula-layout.browser.test.ts',
+      'tests/trainer-layout.browser.test.ts',
       ...(process.env.RUN_SOLVER_TESTS ? [] : ['tests/**/*_solver.test.ts']),
       ...(runSlow ? [] : SLOW_TESTS),
     ],

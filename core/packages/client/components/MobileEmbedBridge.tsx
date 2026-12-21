@@ -204,10 +204,12 @@ export default function MobileEmbedBridge() {
         document.documentElement.removeAttribute('data-installed-subpage-top');
       }
       document.documentElement.toggleAttribute('data-installed-tools-insets', surface === 'tools' && chrome?.insetByHost === true);
+      // The fixed trainer needs the measured overlap even in shells without the injected layout script.
+      const usesBottom = frameHome || (surface === 'tools' && pathname === '/timer');
       for (const [side, value] of Object.entries({
         left: chrome?.top?.left, right: chrome?.top?.right, offset: chrome?.top?.offset, bottom: chrome?.bottom,
       })) {
-        if ((frameHome || (usesTop && side !== 'bottom')) && value != null) rootStyle.setProperty(`--installed-chrome-${side}`, `${value}px`);
+        if ((side === 'bottom' ? usesBottom : usesTop) && value != null) rootStyle.setProperty(`--installed-chrome-${side}`, `${value}px`);
         else rootStyle.removeProperty(`--installed-chrome-${side}`);
       }
       return Boolean(chrome && frameHome);
