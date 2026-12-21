@@ -1,6 +1,6 @@
 import { NOTIFICATION_PUSH_VERSION } from '@cuberoot/shared/notification-push';
 import type { WebSession } from '@cuberoot/shared/auth/web-session';
-import { guestCompetitionChange, guestCompetitionSettings, guestCountries } from './guest-competition-settings';
+import { guestCompetitionChange, guestCompetitionRevision, guestCompetitionSettings, guestCountries } from './guest-competition-settings';
 import { useCallback, useEffect } from 'react';
 import type { MobileAuthStorage } from './auth/installed-auth';
 import type { InstalledAppAuth } from './platform';
@@ -34,7 +34,7 @@ export class RecordPushController {
 
   /** Hosts with a local launch prompt can settle it before mounting online content. */
   async prepareLaunch(): Promise<void> {
-    if (this.port.authorize && guestCompetitionSettings().enabled) await this.port.authorize();
+    if (this.port.authorize && guestCompetitionSettings().settings?.enabled) await this.port.authorize();
   }
 
   sync(session: WebSession | null): Promise<void> {
@@ -90,27 +90,32 @@ export class RecordPushController {
     let device = await this.read();
     const session = this.desired;
     const uid = session?.user.uid ?? 0;
-    const guest = session ? null : guestCompetitionSettings();
+    const guest = session ? null : guestCompetitionSettings().settings;
+    // A guest is always represented by null, even after an opt-out.
+    const revision = guestCompetitionRevision;
+    const stale = () => this.desired !== session || (!session && revision !== guestCompetitionRevision);
     if (device && (device.revoke || device.uid !== uid || guest?.enabled === false)) {
       await this.revoke(device);
       device = null;
     }
-    if (guest?.enabled === false || this.desired !== session) {
+    if (!session && !guest) return;
+    if (guest?.enabled === false || stale()) {
       if (!session) { this.startedFor = null; await this.port.stop(); }
       return;
     }
     const initial = await this.port.status();
-    if (!initial.configured || this.desired !== session) return;
+    if (!initial.configured || stale()) return;
     if (this.port.authorize && !await this.port.authorize()) {
       if (device) await this.revoke(device);
       this.startedFor = null;
       return;
     }
-    if (this.desired !== session) return;
+    if (stale()) return;
     const appId = await this.port.appId();
+    if (stale()) return;
     const target = new URLSearchParams({ appId, provider: initial.provider ?? 'getui', environment: initial.environment ?? 'production' });
     const config = await this.port.request('GET', `/notifications/push/config?${target}`, undefined, session?.token);
-    if (!config.enabled || this.desired !== session) {
+    if (!config.enabled || stale()) {
       if (!config.enabled) { await this.port.stop(); this.startedFor = null; }
       return;
     }
@@ -119,7 +124,7 @@ export class RecordPushController {
       status = await this.port.start();
       this.startedFor = uid;
     }
-    if (this.desired !== session) { await this.port.stop(); return; }
+    if (stale()) { this.startedFor = null; await this.port.stop(); return; }
     if (!status.enabled) {
       if (device) await this.revoke(device);
       return;
@@ -133,7 +138,7 @@ export class RecordPushController {
     const milestones = guest ? guest.milestones ?? ['comp_registration_open'] : undefined;
     const binding = `${uid}:${JSON.stringify(countries)}:${JSON.stringify(milestones)}:${status.provider}:${status.environment}:${status.clientId}`;
     if (this.registered === binding && Date.now() - this.registeredAt < 3_600_000) return;
-    if (this.desired !== session) return;
+    if (stale()) return;
     await this.port.request('PUT', '/notifications/push/device', {
       installationId: device.installationId, secret: device.secret, appId, clientId: status.clientId, pushVersion: NOTIFICATION_PUSH_VERSION,
       ...(guest ? { guestCountries: countries, guestMilestones: milestones } : {}),
