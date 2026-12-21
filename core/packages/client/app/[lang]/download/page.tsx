@@ -1,7 +1,7 @@
 'use client';
 
 /** @module Official app downloads and platform availability. */
-import { Download, Laptop, PackageCheck, Smartphone } from '@app-foundation/icons/lucide';
+import { Download, Laptop, PackageCheck, QrCode, Smartphone } from '@app-foundation/icons/lucide';
 import { FaWindows } from 'react-icons/fa';
 import { SiAndroid } from 'react-icons/si';
 import { useEffect, useState } from 'react';
@@ -14,13 +14,23 @@ import { Tooltip } from '@/components/Tooltip';
 import { tr, useLang } from '@/i18n/tr';
 import { FRAME_COUNT_MAC_DMG, FRAME_COUNT_WINDOWS_ZIP, ANDROID_APK_URL, IOS_APP_STORE_URL, GOOGLE_PLAY_URL, MAC_APP_STORE_NATIVE_URL, MAC_APP_STORE_WEB_URL, trackDownload } from '@/lib/app-downloads';
 import { useIsAdmin } from '@/lib/auth-store';
+import DownloadCards from './DownloadCards';
 import './download.css';
 
 export default function DownloadPage() {
   const language = useLang();
   const isAdmin = useIsAdmin();
   const [deviceOS, setDeviceOS] = useState<ClientOS>('unknown');
-  useEffect(() => { setDeviceOS(detectClientEnvironment().os); }, []);
+  const [scan, setScan] = useState<'browser' | 'wechat' | null>(null);
+  useEffect(() => {
+    const { os, browser } = detectClientEnvironment();
+    setDeviceOS(os);
+    // Only the printed URL opts in. Keep the ordinary download page statically rendered.
+    if (new URLSearchParams(window.location.search).get('qr') !== '1') return;
+    if (os !== 'ios' && os !== 'android') return;
+    setScan(browser === 'wechat' ? 'wechat' : 'browser');
+    if (os === 'ios') window.location.replace(IOS_APP_STORE_URL);
+  }, []);
   useEffect(() => {
     // Device detection can move the linked platform into the collapsed list after navigation.
     const target = document.getElementById(window.location.hash.slice(1));
@@ -54,6 +64,15 @@ export default function DownloadPage() {
     return () => { active = false; controller.abort(); clearTimeout(timeout); };
   }, [attempt]);
   const apkUrl = release?.url ?? ANDROID_APK_URL;
+  const apkFirst = scan !== null && deviceOS === 'android' && !!apkUrl;
+  const apkLink = apkUrl && <a className={apkFirst ? 'btn-primary download-scan-apk' : 'download-text-link'}
+    href={apkUrl} onClick={() => trackDownload('apk', language)}>
+    <Download size={16} aria-hidden="true" />{tr({ zh: '下载 APK', en: 'Download APK' })}
+  </a>;
+  const playLink = <a className="download-play-badge" lang={language} href={GOOGLE_PLAY_URL} onClick={() => trackDownload('play', language)}>
+    <img src={tr({ zh: '/badges/google-play-zh-cn.png', en: '/badges/google-play-en.png' })}
+      alt={tr({ zh: '在 Google Play 下载', en: 'Get it on Google Play' })} width={646} height={250} />
+  </a>;
   const platforms = [
     ...([
       { id: 'ios', name: 'iOS', devices: 'iPhone iPad Apple Watch', version: appleVersions.ios, Icon: Smartphone, href: IOS_APP_STORE_URL, badge: 'app-store', store: 'App Store' },
@@ -90,15 +109,10 @@ export default function DownloadPage() {
         </div>
       </header>
       <div className="download-primary-action">
-        <a className="download-play-badge" lang={language} href={GOOGLE_PLAY_URL} onClick={() => trackDownload('play', language)}>
-          <img src={tr({ zh: '/badges/google-play-zh-cn.png', en: '/badges/google-play-en.png' })}
-            alt={tr({ zh: '在 Google Play 下载', en: 'Get it on Google Play' })} width={646} height={250} />
-        </a>
+        {apkFirst ? apkLink : playLink}
       </div>
       <div className="download-alternative">
-        {apkUrl && <a className="download-text-link" href={apkUrl} onClick={() => trackDownload('apk', language)}>
-          <Download size={16} aria-hidden="true" />{tr({ zh: '下载 APK', en: 'Download APK' })}
-        </a>}
+        {apkFirst ? playLink : apkLink}
         {release && <span className="download-version">{tr({ zh: 'APK 版本', en: 'APK version' })} {release.versionName}</span>}
       </div>
     </section>,
@@ -131,10 +145,30 @@ export default function DownloadPage() {
     </section>,
   ];
   const preferred = platforms.find(card => card.key === deviceOS);
+  const appHeader = <header className="download-app">
+    <img className="download-app-icon" src="/icons/icon-512.png" alt="" width={72} height={72} />
+    <div>
+      <h1>{tr({ zh: '下载 CubeRoot', en: 'Download CubeRoot' })}</h1>
+      <p className="download-app-description">{tr({ zh: '计时、训练，记录每一次进步。', en: 'Time your solves. Train. Track your progress.' })}</p>
+    </div>
+  </header>;
+  if (scan && preferred) {
+    return (
+      <main className="download-page download-scan">
+        {appHeader}
+        {scan === 'wechat' && <p className="download-app-description">{tr({
+          zh: '如果微信未能打开下载链接，请点右上角菜单，选择「在浏览器打开」。',
+          en: 'If the download link does not open in WeChat, use the top-right menu to open this page in your browser.',
+        })}</p>}
+        <div className="download-device-first">{preferred}</div>
+      </main>
+    );
+  }
   return (
     <main className="download-page">
       <div className="download-nav">
         <BackHome />
+        <a className="download-cards-link" href="#app-cards"><QrCode size={18} aria-hidden />{tr({ zh: '扫码牌', en: 'QR download cards' })}</a>
         {isAdmin && <Tooltip content={tr({ zh: '版本管理', en: 'Release management' })}>{tip => (
           <AppLink {...tip} className="theme-toggle-inline download-settings" href="/admin/releases" prefetch={false}
             aria-label={tr({ zh: '版本管理', en: 'Release management' })}>
@@ -142,13 +176,7 @@ export default function DownloadPage() {
           </AppLink>
         )}</Tooltip>}
       </div>
-      <header className="download-app">
-        <img className="download-app-icon" src="/icons/icon-512.png" alt="" width={72} height={72} />
-        <div>
-          <h1>{tr({ zh: '下载 CubeRoot', en: 'Download CubeRoot' })}</h1>
-          <p className="download-app-description">{tr({ zh: '计时、训练，记录每一次进步。', en: 'Time your solves. Train. Track your progress.' })}</p>
-        </div>
-      </header>
+      {appHeader}
       <div className={preferred ? "download-device-first" : "download-platforms"}>
         {preferred ? <>
           {preferred}
@@ -158,6 +186,7 @@ export default function DownloadPage() {
           </details>
         </> : platforms}
       </div>
+      <DownloadCards />
       <section id="frame-count-desktop" className="download-platform-section" data-site-surface="panel" aria-labelledby="download-frame-count-title">
         <h2 id="download-frame-count-title">{tr({ zh: '数帧离线桌面版', en: 'Offline frame counter' })}</h2>
         <div className="download-frame-counter-builds">

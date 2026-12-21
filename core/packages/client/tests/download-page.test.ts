@@ -19,6 +19,42 @@ vi.mock('@/components/HomeLink', () => ({
 
 describe('download availability', () => {
   it.each([
+    ['iPhone', 'iPhone', 5, 'ios'],
+    ['Macintosh', 'MacIntel', 5, 'ios'],
+    ['Linux; Android', 'Linux', 5, 'android'],
+    ['Linux; Android MicroMessenger', 'Linux', 5, 'android'],
+    ['Macintosh', 'MacIntel', 0, null],
+  ] as const)('routes a printed QR scan on %s (%s, %i touch points)', async (userAgent, platform, maxTouchPoints, target) => {
+    const replace = vi.fn();
+    vi.stubGlobal('window', Object.create(window, {
+      location: { value: { search: '?qr=1', hash: '', replace } },
+    }));
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent);
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+    Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: maxTouchPoints });
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(createElement(NuqsTestingAdapter, { children: createElement(DownloadPage) })));
+      if (target === 'ios') expect(replace).toHaveBeenCalledWith('https://apps.apple.com/cn/app/cuberoot/id6816632957');
+      else expect(replace).not.toHaveBeenCalled();
+      expect(host.querySelectorAll('.download-scan section')).toHaveLength(target ? 1 : 0);
+      if (target === 'android') {
+        expect(host.querySelector('.download-primary-action a')?.getAttribute('href')).toBe(ANDROID_APK_URL);
+        expect(host.querySelector('.download-alternative a')?.getAttribute('href')).toBe('https://play.google.com/store/apps/details?id=me.cuberoot.app');
+        expect(host.textContent?.includes('微信')).toBe(userAgent.includes('MicroMessenger'));
+      }
+    } finally {
+      await act(async () => root.unmount());
+      Reflect.deleteProperty(navigator, 'maxTouchPoints');
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
     ['Windows NT 10.0', 'Win32', 0, 'Windows'],
     ['Macintosh', 'MacIntel', 0, 'macOS'],
     ['Macintosh', 'MacIntel', 5, 'iOS'],

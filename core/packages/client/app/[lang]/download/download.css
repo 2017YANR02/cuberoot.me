@@ -13,6 +13,10 @@
 .download-app-icon { width: 72px; height: 72px; flex-shrink: 0; border-radius: 16px; }
 .download-page h1 { margin: 0 0 8px; font-size: clamp(1.7rem, 4vw, 2.25rem); font-weight: 650; letter-spacing: -.035em; line-height: 1.2; }
 .download-app-description { margin: 0; color: var(--muted-foreground); line-height: 1.6; }
+.download-page.download-scan { max-width: 520px; }
+.download-scan > .download-app-description { margin-bottom: 16px; }
+.download-scan .download-scan-apk { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; width: 100%; text-decoration: none; }
+.download-scan .download-alternative { --download-badge-height: 40px; }
 .download-platforms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--download-card-gap); align-items: stretch; }
 .download-device-first > .download-platform-section { max-width: 660px; }
 .download-device-first > .download-platform-section { padding: clamp(20px, 4vw, 36px); }
@@ -108,3 +112,24 @@
 #frame-count-desktop { margin-block-start: var(--download-card-gap); }
 .download-frame-counter-builds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
 .download-frame-counter-builds .download-requirement { margin-top: .5rem; }
+
+.download-cards-link { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 7px; min-height: 44px; color: inherit; text-decoration: none; }
+.download-cards-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.download-cards { margin: 40px 0; scroll-margin-top: 80px; }
+.download-card-layout { display: grid; grid-template-columns: 1.23fr 1fr; gap: 28px; align-items: center; margin-top: 18px; }
+.download-card-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.download-card-pair > div { aspect-ratio: 2 / 3; display: grid; place-items: center; grid-template: minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; border-radius: 5% / 3.333%; }
+.download-card-pair img { display: block; width: 110%; height: auto; max-width: none; }
+.download-card-options h3 { font-weight: 600; font-size: 1.05rem; margin: 0 0 14px; }
+.download-card-picker { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.download-card-picker button { border: 0; background: none; padding: 0; border-radius: 6px; cursor: pointer; }
+.download-card-picker button[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.download-card-picker button:focus-visible { outline: 3px solid var(--foreground); outline-offset: 2px; }
+.download-card-picker img { display: block; border-radius: inherit; width: 100%; height: auto; }
+.download-card-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 20px 0 8px; }
+.download-card-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: .875rem; min-height: 44px; padding-inline: 14px; }
+.download-card-actions button:disabled { cursor: progress; opacity: .65; }
+@media (max-width: 800px) {
+  .download-card-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 480px; }
+  .download-card-actions button { flex: 1 0 auto; }
+}
