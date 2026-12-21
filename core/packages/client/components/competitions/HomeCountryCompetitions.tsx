@@ -231,7 +231,6 @@ export function HomeCountryCompetitions({ comps, followedIds, isZh }: {
             competitionNewTab: true,
             cuber: null,
             onCuberChange: cuber => { if (cuber) openCompetitions({ cuber: cuber.id }); },
-            preloadPersons: false,
           }}
           countries={countries}
           countryOptions={countryOptions}

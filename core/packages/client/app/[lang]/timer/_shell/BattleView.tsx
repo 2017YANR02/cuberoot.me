@@ -49,7 +49,8 @@ import { eventInfo } from '@/app/[lang]/timer/_lib/types';
 import WcaSourceConfig from '@/components/WcaSourceConfig';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { localizeCompName } from '@/lib/comp-localize';
-import { compFlagIso2, flagDataVersion, loadFlagData } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
+import { compFlagIso2 } from '@/lib/country-flags';
 import { TIMER_EVENT_PICKER_GROUPS, timerEventIdFromSelector, timerEventSelectorId } from '@cuberoot/shared/timer';
 import {
   TimerBattleSettings,
@@ -285,13 +286,12 @@ function ScramblePanel({ ids, imgHeight, part = 'all', cube }: { ids: number[]; 
   const rep = ids[0];
   // 藏打乱的判据在引擎里(各自开始时要等最后一个人也起表,见 isScrambleHidden)
   const anyTiming = isScrambleHidden(store.players, ids);
-  const [flagVer, setFlagVer] = useState(() => flagDataVersion());
-  useEffect(() => { void loadFlagData().then((version) => setFlagVer(version)); }, []);
   const scramble = store.scrambles[rep];
   const loading = store.scrambleLoadings[rep];
   const event = battleToTimerEvent(store.puzzleIds[rep]);
   const failed = store.scrambleErrors[rep];
   const meta = !loading && scramble ? store.scrambleRows[rep]?.wca ?? null : null;
+  const flagVer = useFlagData(meta ? 'competitions' : false);
   const source = useMemo(() => meta ? {
     country: compFlagIso2(meta.ci), name: localizeCompName(meta.ci, meta.cn, isZh),
   } : null, [meta, isZh, flagVer]);

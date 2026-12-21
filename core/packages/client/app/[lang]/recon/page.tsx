@@ -24,7 +24,8 @@ import {
 } from '@/lib/recon-utils';
 import { compLinkProps } from '@/lib/comp-link';
 import { displayCuberName } from '@/lib/cuber-name-display';
-import { loadFlagData, flagDataVersion, personFlagIso2 } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
+import { personFlagIso2 } from '@/lib/country-flags';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { Flag } from '@/components/Flag';
 import { localizeCompName } from '@/lib/comp-localize';
@@ -343,11 +344,8 @@ export default function ReconListPage() {
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // NOTE: 异步加载 person-country 索引,完成后 bump version 触发重渲染拿 reconer iso2
-  const [flagVer, setFlagVer] = useState(() => flagDataVersion());
-  useEffect(() => {
-    void loadFlagData().then(v => { if (v !== flagVer) setFlagVer(v); });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Cards already carry the solver's country. Only the list has a reconstructor column.
+  const flagVer = useFlagData(viewMode === 'list' ? 'all' : 'names');
 
   const waitingForContent = loading || (favoritesOnly && !!user && favorites === null && !curationError);
 
@@ -437,7 +435,7 @@ export default function ReconListPage() {
     hint: `(${c.count})`,
     country: c.country,
     searchTerms: c.name === '__NO_COMP__' ? '空' : c.name,
-  })), [comps, isZh]);
+  })), [comps, isZh, flagVer]);
 
   const methodItems = useMemo<ListSelectItem[]>(() => methods.map(m => ({
     value: m.name,

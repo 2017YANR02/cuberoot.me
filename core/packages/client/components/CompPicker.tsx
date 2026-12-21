@@ -1,9 +1,10 @@
 'use client';
 // Competition search input — ported from packages/client-vite/src/components/CompPicker.tsx.
 
-import { useEffect, useLayoutEffect, useRef, useState, useCallback, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Flag } from './Flag';
-import { loadComps, searchComps, isCancelledComp, type Comp } from '@/lib/comp-search';
+import { useFlagData } from '@/hooks/useFlagData';
+import { loadCompetitionSearch, searchComps, isCancelledComp, type Comp } from '@/lib/comp-search';
 import { localizeCompName } from '@/lib/comp-localize';
 import { localizeCity } from '@/lib/city-localize';
 import { formatDateRangeIso } from '@/lib/wca-date';
@@ -51,7 +52,7 @@ interface Props {
   /** When set, suggestions are drawn only from this list (e.g. one competitor's
    *  competition history for a given event) instead of the full comp index —
    *  shown immediately on focus (already sorted by the caller), and further
-   *  filtered by typed text within this list. Skips loadComps() entirely. */
+   *  filtered by typed text within this list. Skips loadCompetitionSearch() entirely. */
   restrictComps?: Comp[];
 }
 
@@ -71,10 +72,10 @@ export function CompPickerSummary({ comp, isZh }: { comp: Comp; isZh: boolean })
 }
 
 export function CompPicker({ inputId, inputClassName, value, onChange, onPick, placeholder, isZh, className, disableSuggestions, presets, onUrlPaste, hideFuture, hideNotEnded, hideCancelled, restrictComps }: Props) {
-  const [comps, setComps] = useState<Comp[] | null>(null);
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState<Comp[]>([]);
   const [focused, setFocused] = useState(false);
+  const namesVersion = useFlagData(open && !disableSuggestions ? 'names' : false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
 
@@ -107,13 +108,6 @@ export function CompPicker({ inputId, inputClassName, value, onChange, onPick, p
     return localizeCompName('', value, true);
   })();
 
-  const ensureLoaded = useCallback(async () => {
-    if (comps) return comps;
-    const loaded = await loadComps();
-    setComps(loaded);
-    return loaded;
-  }, [comps]);
-
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
@@ -125,7 +119,7 @@ export function CompPicker({ inputId, inputClassName, value, onChange, onPick, p
 
   useEffect(() => {
     let cancelled = false;
-    if (!open) { setResults([]); return; }
+    if (!open || disableSuggestions) { setResults([]); return; }
     const today = new Date().toISOString().slice(0, 10);
     const dropIneligible = (arr: Comp[]) => arr.filter((c) => (
       (!hideCancelled || !isCancelledComp(c))
@@ -136,16 +130,17 @@ export function CompPicker({ inputId, inputClassName, value, onChange, onPick, p
       return;
     }
     if (!value.trim()) { setResults([]); return; }
-    (async () => {
-      const data = await ensureLoaded();
+    void loadCompetitionSearch().then(data => {
       if (cancelled) return;
       const pool = hideFuture
-        ? data.filter(c => !c.start_date || c.start_date <= new Date().toISOString().slice(0, 10))
+        ? data.filter(c => !c.start_date || c.start_date <= today)
         : data;
       setResults(dropIneligible(searchComps(value, pool, 20)));
-    })();
+    }).catch(() => {
+      if (!cancelled) setResults([]);
+    });
     return () => { cancelled = true; };
-  }, [value, open, ensureLoaded, hideFuture, hideNotEnded, hideCancelled, restrictComps]);
+  }, [value, open, disableSuggestions, hideFuture, hideNotEnded, hideCancelled, restrictComps, namesVersion]);
 
   const handlePick = (c: Comp) => {
     onPick(c);
@@ -168,7 +163,7 @@ export function CompPicker({ inputId, inputClassName, value, onChange, onPick, p
           onChange(v);
           setOpen(true);
         }}
-        onFocus={() => { setFocused(true); setOpen(true); if (!disableSuggestions && !restrictComps) ensureLoaded(); }}
+        onFocus={() => { setFocused(true); setOpen(true); if (!disableSuggestions && !restrictComps) void loadCompetitionSearch().catch(() => {}); }}
         onBlur={() => { setFocused(false); }}
         placeholder={placeholder}
         autoComplete="off"

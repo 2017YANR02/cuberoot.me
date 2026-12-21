@@ -11,7 +11,8 @@ import { Play, Pause } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
 import { Flag } from '@/components/Flag';
 import { displayCuberName } from '@/lib/cuber-name-display';
-import { loadFlagData, compFlagIso2 } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
+import { compFlagIso2 } from '@/lib/country-flags';
 import { localizeCompName } from '@/lib/comp-localize';
 import { compLinkProps } from '@/lib/comp-link';
 import { wcaPersonUrl } from '@/lib/recon-utils';
@@ -89,9 +90,8 @@ export default function SorRace({ metric, region }: { metric: Metric; region: st
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(DEFAULT_SPEED);
   const [rowH, setRowH] = useState(() => rowHeightPx());
-  const [, setFlagBust] = useState(0);
+  useFlagData('competitions');
 
-  useEffect(() => { loadFlagData().then(() => setFlagBust(v => v + 1)); }, []);
   useEffect(() => {
     const onResize = () => setRowH(rowHeightPx());
     window.addEventListener('resize', onResize);

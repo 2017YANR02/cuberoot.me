@@ -4,7 +4,7 @@
 // 卡片样式参考 /wca/comp 详情弹窗:旗 + 名 / 日期 城市 国家 人数上限 / 报名状态 / 项目图标。
 // 数据:apiUrl('/v1/comp/announced')(后端后台轮询 WCA announced_at,48h 窗口)。
 import { useEffect, useMemo, useState } from 'react';
-import { loadFlagData } from '@/lib/country-flags';
+import { loadCompNames } from '@/lib/country-flags';
 import { regStatusPill } from '@/lib/comp-reg-status';
 import { CompCardWithRounds } from '@/components/CompCardWithRounds';
 import { apiUrl } from '@/lib/api-base';
@@ -33,7 +33,7 @@ export function useAnnouncedComps(): AnnouncedComp[] | null {
     let on = true;
     const kick = () => {
       if (!on) return;
-      loadFlagData().catch(() => 0); // CN 比赛中文名(非 CN 不需要)
+      loadCompNames().catch(() => 0); // CN 比赛中文名(非 CN 不需要)
       fetch(apiUrl('/v1/comp/announced'))
         .then((r) => (r.ok ? r.json() : { comps: [] }))
         .then((d: { comps?: AnnouncedComp[] }) => { if (on) setComps(d.comps ?? []); })

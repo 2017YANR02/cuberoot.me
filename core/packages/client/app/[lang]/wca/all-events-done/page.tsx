@@ -8,7 +8,7 @@ import { useQueryStates, parseAsString } from 'nuqs';
 import { useTranslation } from 'react-i18next';
 import { WcaStatsPageHeader } from '@/components/wca-stats/WcaStatsPageHeader';
 import Paginator from '@/components/wca-stats/Paginator';
-import { loadFlagData } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { Flag } from '@/components/Flag';
 import { apiUrl } from '@/lib/api-base';
@@ -57,10 +57,8 @@ function AllEventsDonePageInner() {
   const [data, setData] = useState<{ rows: Row[]; total: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [, setFlagBust] = useState(0);
+  useFlagData('competitions');
   const countries = useCountries();
-
-  useEffect(() => { loadFlagData().then(v => setFlagBust(v)); }, []);
 
   useEffect(() => {
     let active = true;

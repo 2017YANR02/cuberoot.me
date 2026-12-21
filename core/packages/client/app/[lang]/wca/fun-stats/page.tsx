@@ -19,7 +19,7 @@ import { Flag } from '@/components/Flag';
 import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
 import { countryName } from '@/lib/country-name';
 import { localizeCompName } from '@/lib/comp-localize';
-import { loadFlagData, flagDataVersion } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { apiUrl } from '@/lib/api-base';
 import { loadAnnualParticipationOptions, type AnnualOptions } from '@/lib/wca-annual-options';
@@ -171,8 +171,7 @@ function FunStatsInner() {
   const [err, setErr] = useState<string | null>(null);
 
   // 加载比赛中文名映射(comp_names_zh.json + cn-comp-names 兜底),完成后重渲染应用 zh 名
-  const [flagVer, setFlagVer] = useState(() => flagDataVersion());
-  useEffect(() => { void loadFlagData().then(v => { if (v !== flagVer) setFlagVer(v); }); }, []);  // eslint-disable-line react-hooks/exhaustive-deps
+  useFlagData('names');
 
   const countries = useCountries();
   const restrictTo = useMemo(() => countries.map(c => c.iso2).filter((x): x is string => !!x), [countries]);

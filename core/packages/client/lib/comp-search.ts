@@ -8,7 +8,7 @@ import {
 } from '@cuberoot/shared/competition-index';
 import { WCA_COUNTRY_TO_ISO2 } from '@cuberoot/shared/country-flag';
 import { countryName } from './country-name';
-import { countryToIso2, loadFlagData } from './country-flags';
+import { compNamesVersion, countryToIso2, loadCompNames } from './country-flags';
 import { resolveCompName } from './comp-localize';
 import { localizeCity, resolveCnProvince } from './city-localize';
 import { statsUrl } from './stats-base';
@@ -76,7 +76,9 @@ function mergeOverlap(past: Comp, upcoming: Comp): Comp {
   return { ...past, ...catalog, ...pendingCompetitionDetails(past, upcoming) };
 }
 
-export async function loadComps(): Promise<Comp[]> {
+// The calendar and search can display a row from its own data. Translation
+// updates arrive separately through useFlagData. Other callers await both.
+async function loadCompetitionRows(): Promise<Comp[]> {
   if (cache) return cache;
   if (!inflight) {
     inflight = (async () => {
@@ -95,7 +97,6 @@ export async function loadComps(): Promise<Comp[]> {
       const [past, upcoming] = await Promise.all([
         loadList('/stats/all_past_comps.json'),
         loadList('/stats/all_upcoming_comps.json'),
-        loadFlagData({ persons: false }).catch(() => 0),
       ]);
       if (!past.ok || !upcoming.ok) throw new Error('competition indexes unavailable');
       const norm = (c: Comp): Comp => ({ ...c, country: normalizeCountry(c.country) });
@@ -111,6 +112,11 @@ export async function loadComps(): Promise<Comp[]> {
     });
   }
   return inflight;
+}
+
+export async function loadComps(): Promise<Comp[]> {
+  const [rows] = await Promise.all([loadCompetitionRows(), loadCompNames()]);
+  return rows;
 }
 
 /** Homepage competition window: every upcoming competition plus enough recent
@@ -132,7 +138,6 @@ export async function loadLandingComps(): Promise<Comp[]> {
         if (!Array.isArray(rows)) throw new Error('invalid upcoming competitions');
         return rows as Comp[];
       }),
-      loadFlagData({ persons: false }).catch(() => 0),
     ]).then(([past, upcoming]) => {
       landingCache = mergeCompetitionIndexes(past, upcoming, {
         past: 'recent_past_comps.json',
@@ -142,7 +147,7 @@ export async function loadLandingComps(): Promise<Comp[]> {
       return landingCache;
     }).catch((error: unknown) => {
       if (error instanceof CompetitionIndexContractError) throw error;
-      return loadComps();
+      return loadCompetitionRows();
     });
   }
   return landingInflight;
@@ -179,43 +184,95 @@ const NAME_SYNONYMS: Record<string, SynEntry> = {
 };
 
 function escapeRe(s: string) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
-function haystackHasSyn(haystack: string, syn: SynEntry): boolean {
-  if (syn.phrase) {
-    return new RegExp(syn.tokens.map(escapeRe).join('\\s+')).test(haystack);
-  }
-  return syn.tokens.every(t => haystack.includes(t));
-}
-
-export function compNameMatches(haystack: string, rawQuery: string): boolean {
-  if (!rawQuery) return false;
-  const tokens = rawQuery.toLowerCase().split(/\s+/).filter(Boolean);
-  if (tokens.length === 0) return false;
-  if (tokens.every(t => haystack.includes(t))) return true;
-  let anyExpanded = false;
-  for (const t of tokens) {
-    const syn = Object.entries(NAME_SYNONYMS).find(([k]) => k.includes(t))?.[1];
-    if (syn) {
-      anyExpanded = true;
-      if (!haystackHasSyn(haystack, syn)) return false;
-    } else if (!haystack.includes(t)) {
-      return false;
+// Parse once per query. Synonym order matters for partial matches such as "锦".
+function nameMatcher(query: string) {
+  const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const synonyms = Object.entries(NAME_SYNONYMS);
+  const expanded = tokens.map(token => synonyms.find(([key]) => key.includes(token))?.[1]);
+  const alternatives = expanded.some(Boolean) ? expanded.map((syn, i) => {
+    if (!syn) return (text: string) => text.includes(tokens[i]);
+    if (syn.phrase) {
+      const phrase = new RegExp(syn.tokens.map(escapeRe).join('\\s+'));
+      return (text: string) => phrase.test(text);
     }
-  }
-  return anyExpanded;
+    return (text: string) => syn.tokens.every(t => text.includes(t));
+  }) : null;
+  if (tokens.length === 1 && !alternatives) return (text: string) => text.includes(tokens[0]);
+  return (text: string) => tokens.every(t => text.includes(t))
+    || (alternatives !== null && alternatives.every(matches => matches(text)));
 }
 
-export function competitionMatchesQuery(
-  comp: Pick<Comp, 'id' | 'name' | 'name_zh' | 'city' | 'country'> & { city_zh?: string },
-  query: string,
-): boolean {
+type SearchableComp = Pick<Comp, 'id' | 'name' | 'name_zh' | 'city' | 'country'> & { city_zh?: string };
+
+function searchFields(c: SearchableComp) {
+  const id = c.id.toLowerCase();
+  const name = c.name.toLowerCase();
+  const nameZh = resolveCompName(c.id, c.name, true, { explicitNameZh: c.name_zh });
+  const city = (c.city || '').toLowerCase();
+  const cityZh = c.city ? localizeCity(c.city, true, c.country) : '';
+  const province = c.country.toUpperCase() === 'CN' && c.city ? resolveCnProvince(c.city) : null;
+  return { id, name, nameZh, city, cityZh, province };
+}
+
+// Rows belong to immutable calendar snapshots. Let replaced snapshots be collected,
+// and refresh localized fields when the asynchronous Chinese name map changes.
+let fieldCache = new WeakMap<SearchableComp, ReturnType<typeof searchFields>>();
+let calendarText = new WeakMap<SearchableComp, string>();
+let fieldVersion = -1;
+function cachedFields() {
+  const version = compNamesVersion();
+  if (fieldVersion !== version) {
+    fieldVersion = version;
+    fieldCache = new WeakMap();
+    calendarText = new WeakMap();
+  }
+  return (comp: SearchableComp) => {
+    let fields = fieldCache.get(comp);
+    if (!fields) {
+      fields = searchFields(comp);
+      fieldCache.set(comp, fields);
+    }
+    return fields;
+  };
+}
+
+// Only search consumers prepare the full catalog. Yield between slices so a
+// first search cannot monopolize the main thread while the user keeps typing.
+let searchCatalog: Promise<Comp[]> | undefined;
+export function loadCompetitionSearch(): Promise<Comp[]> {
+  return searchCatalog ??= loadCompetitionRows().then(async comps => {
+    const fields = cachedFields();
+    let start = performance.now();
+    for (const comp of comps) {
+      fields(comp);
+      if (performance.now() - start >= 6) {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        start = performance.now();
+      }
+    }
+    return comps;
+  }).catch(error => {
+    searchCatalog = undefined;
+    throw error;
+  });
+}
+
+export function competitionMatcher(query: string): (comp: SearchableComp) => boolean {
   const raw = query.trim();
-  if (!raw) return true;
+  if (!raw) return () => true;
   const country = countryBySearchName.get(raw.toLowerCase());
-  if (country) return normalizeCountry(comp.country) === country;
-  const nameZh = resolveCompName(comp.id, comp.name, true, { explicitNameZh: comp.name_zh });
-  const cityZh = comp.city ? localizeCity(comp.city, true, comp.country) : '';
-  const text = [comp.id, comp.name, comp.name_zh, nameZh, comp.city, comp.city_zh, cityZh].join(' ').toLowerCase();
-  return compNameMatches(text, raw);
+  if (country) return comp => normalizeCountry(comp.country) === country;
+  const matches = nameMatcher(raw);
+  const fields = cachedFields();
+  return comp => {
+    let text = calendarText.get(comp);
+    if (text === undefined) {
+      const { nameZh, cityZh } = fields(comp);
+      text = [comp.id, comp.name, comp.name_zh, nameZh, comp.city, comp.city_zh, cityZh].join(' ').toLowerCase();
+      calendarText.set(comp, text);
+    }
+    return matches(text);
+  };
 }
 
 export function competitionCountryOptions(comps: readonly Pick<Comp, 'country'>[]): string[] {
@@ -237,22 +294,17 @@ export function searchComps(query: string, comps: Comp[], limit = 20): Comp[] {
       .slice(0, limit);
   }
   const scored: { c: Comp; s: number }[] = [];
+  const matches = nameMatcher(raw);
+  const fields = cachedFields();
   for (const c of comps) {
-    const id = c.id.toLowerCase();
-    const name = c.name.toLowerCase();
-    const nameZh = resolveCompName(c.id, c.name, true, { explicitNameZh: c.name_zh });
-    const city = (c.city || '').toLowerCase();
-    const cityZh = c.city ? localizeCity(c.city, true, c.country) : '';
-    const province = c.country.toUpperCase() === 'CN' && c.city
-      ? resolveCnProvince(c.city)
-      : null;
+    const { id, name, nameZh, city, cityZh, province } = fields(c);
     let s = 0;
     if (id === q) s = 1000;
     else if (id.startsWith(q)) s = Math.max(s, 900);
     else if (name.startsWith(q)) s = Math.max(s, 800);
     else if (id.includes(q)) s = Math.max(s, 700);
     else if (
-      compNameMatches(name, raw) || nameZh.includes(raw) ||
+      matches(name) || nameZh.includes(raw) ||
       city.includes(q) || (cityZh && cityZh.includes(raw)) ||
       province?.en.toLowerCase().includes(q) || province?.zh.includes(raw)
     ) {

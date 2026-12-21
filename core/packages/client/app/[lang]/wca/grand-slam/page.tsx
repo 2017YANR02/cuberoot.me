@@ -15,7 +15,7 @@ import WcaEventSelector from '@/components/WcaEventSelector';
 import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { Flag } from '@/components/Flag';
-import { loadFlagData } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { apiUrl } from '@/lib/api-base';
 import '../_wca_stats_extra.css';
@@ -63,9 +63,7 @@ function GrandSlamPageInner() {
   const [rows, setRows] = useState<GsRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [, setFlagBust] = useState(0);
-
-  useEffect(() => { loadFlagData().then(v => setFlagBust(v)); }, []);
+  useFlagData('competitions');
 
   useEffect(() => {
     setLoading(true);

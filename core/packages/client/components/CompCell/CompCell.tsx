@@ -1,9 +1,9 @@
 'use client';
 
 // Ported from packages/client-vite/src/components/CompCell/CompCell.tsx.
-import { useEffect, useState } from 'react';
+import { useFlagData } from '@/hooks/useFlagData';
 import { Flag } from '@/components/Flag';
-import { compFlagIso2, loadFlagData } from '@/lib/country-flags';
+import { compFlagIso2 } from '@/lib/country-flags';
 import { localizeCompName } from '@/lib/comp-localize';
 
 interface Props {
@@ -20,15 +20,11 @@ interface Props {
   date: string | null;
 }
 
-function useCompetitionCountry(compId: string, country?: string | null) {
-  const [, setLoaded] = useState(false);
-  useEffect(() => {
-    let active = true;
-    void loadFlagData({ persons: false }).then(() => { if (active) setLoaded(true); });
-    return () => { active = false; };
-  }, []);
+function useCompetitionCountry(compId: string, country?: string | null, noFlag?: boolean) {
+  const needsHost = Boolean(!noFlag && compId && !country);
+  useFlagData(needsHost ? 'competitions' : 'names');
   // Imported recon rows may omit country even though their competition ID is valid.
-  return country || compFlagIso2(compId);
+  return country || (needsHost ? compFlagIso2(compId) : '');
 }
 
 export function CompetitionFlag({ compId, country }: Pick<Props, 'compId' | 'country'>) {
@@ -37,7 +33,7 @@ export function CompetitionFlag({ compId, country }: Pick<Props, 'compId' | 'cou
 }
 
 export function CompCell({ compId, compName, isZh, noFlag, date, country }: Props) {
-  const iso2 = useCompetitionCountry(compId, country);
+  const iso2 = useCompetitionCountry(compId, country, noFlag);
   const display = localizeCompName(compId, compName ?? compId, isZh, { date });
   return (
     <span className="comp-cell">

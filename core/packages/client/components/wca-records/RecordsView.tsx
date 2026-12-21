@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { WcaGenderSelect } from '@/components/wca-stats/WcaGenderSelect';
 import WcaEventSelector from '@/components/WcaEventSelector';
 import { EventIcon } from '@/components/EventIcon';
-import { loadFlagData } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
 import { statsUrl } from '@/lib/stats-base';
 import { countryName } from '@/lib/country-name';
 import { eventDisplayName } from '@/lib/wca-events';
@@ -107,7 +107,9 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
   const [manifest, setManifest] = useState<{ countries: string[] } | null>(null);
   const [genderManifest, setGenderManifest] = useState<{ countries: Record<'m' | 'f', string[]> } | null>(null);
 
-  useEffect(() => { void loadFlagData(); }, []);
+  // Current rows carry their own country. Older bundles may still need the person map.
+  const needsPersonFlags = useMemo(() => bundle?.rows.some(row => !row.pc) ?? false, [bundle]);
+  useFlagData(needsPersonFlags ? 'all' : 'competitions');
 
   useEffect(() => {
     fetch(statsUrl('/stats/records/history/manifest.json'))

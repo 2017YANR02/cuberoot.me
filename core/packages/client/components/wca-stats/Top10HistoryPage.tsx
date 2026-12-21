@@ -11,7 +11,8 @@ import { Play, Pause, Download } from '@app-foundation/icons/lucide';
 import { Flag } from '@/components/Flag';
 import { CompactSelect } from '@/components/CompactSelect';
 import { displayCuberName } from '@/lib/cuber-name-display';
-import { loadFlagData, compFlagIso2 } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
+import { compFlagIso2 } from '@/lib/country-flags';
 import { localizeCompName } from '@/lib/comp-localize';
 import { wcaPersonUrl } from '@/lib/recon-utils';
 import { compLinkProps } from '@/lib/comp-link';
@@ -148,7 +149,7 @@ export default function Top10HistoryPage({
   const [playing, setPlaying] = useState<boolean>(false);
   const [speed, setSpeed] = useState<number>(DEFAULT_SPEED);
   const [playMode, setPlayMode] = useState<'time' | 'pb'>('time');
-  const [, setFlagBust] = useState(0);
+  useFlagData('competitions');
   const [rowH, setRowH] = useState<number>(() => rowHeightPx());
 
   const [exporting, setExporting] = useState(false);
@@ -169,10 +170,6 @@ export default function Top10HistoryPage({
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then((j: Top10Index) => setIndex(j))
       .catch(e => setError(String(e?.message || e)));
-  }, []);
-
-  useEffect(() => {
-    loadFlagData().then(() => setFlagBust(v => v + 1));
   }, []);
 
   // 外部控制 eventId / metric 同步

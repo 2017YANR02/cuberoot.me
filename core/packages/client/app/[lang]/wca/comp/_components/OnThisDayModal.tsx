@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from '@/components/AppLink';
 import { ChevronLeft, ChevronRight, MapPin } from '@app-foundation/icons/lucide';
 import { Flag } from '@/components/Flag';
-import { loadFlagData, flagDataVersion } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
 import { localizeCompName } from '@/lib/comp-localize';
 import { localizeCity } from '@/lib/city-localize';
 import { compLinkProps } from '@/lib/comp-link';
@@ -48,10 +48,7 @@ export default function OnThisDayModal({ date: initialDate, isZh, onClose }: Pro
 
   const { matches, error } = useDayMatches(date);
 
-  const [flagVer, setFlagVer] = useState(() => flagDataVersion());
-  useEffect(() => {
-    loadFlagData().then(v => { if (v !== flagVer) setFlagVer(v); });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useFlagData('names');
 
   const [activeTiers, setActiveTiers] = useState<Set<TierKey>>(() => new Set());
   const toggleTier = (k: TierKey) =>

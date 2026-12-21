@@ -9,6 +9,7 @@ import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useRetainedState } from '@/hooks/useRetainedState';
 import { useEffect, useMemo, useState } from 'react';
 import Link from '@/components/AppLink';
+import { useFlagData } from '@/hooks/useFlagData';
 import { loadLandingComps, type Comp } from '@/lib/comp-search';
 import { compLinkProps } from '@/lib/comp-link';
 import { localizeCompName } from '@/lib/comp-localize';
@@ -132,6 +133,7 @@ export default function OngoingComps({ lang, compFollows, records }: Props) {
   const isZh = lang === 'zh';
   const [comps, setComps] = useRetainedState<Comp[] | null>('home:comps', null);
   const [tab, setTab] = useState<TabKey | null>(null);
+  useFlagData('names');
   const announced = useAnnouncedComps();
   const announcedList = announced ?? [];
   // 与首页个人比赛区域共用关注状态，星标操作立即同步。

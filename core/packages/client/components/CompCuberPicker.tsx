@@ -7,19 +7,21 @@
 // existing comp-search / persons-index data layers and both pickers' CSS — no
 // new search engine, no new row styles.
 
-import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Flag } from './Flag';
 import { ClearButton } from './ClearButton';
 import AppLink from './AppLink';
 import { extractCompIdFromUrl } from './CompPicker';
-import { loadComps, searchComps, isCancelledComp, type Comp } from '@/lib/comp-search';
+import { loadCompetitionSearch, searchComps, isCancelledComp, type Comp } from '@/lib/comp-search';
 import { compLinkProps } from '@/lib/comp-link';
+import { personFlagIso2 } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
 import { localizeCompName } from '@/lib/comp-localize';
 import { localizeCity } from '@/lib/city-localize';
 import { formatDateRangeIso } from '@/lib/wca-date';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { searchPersons, getPerson, WCA_ID_REGEX, type WcaPersonLite } from '@/lib/wca-api';
-import { loadPersonsIndex, searchLocalPersons, isPersonsIndexReady } from '@cuberoot/shared';
+import { loadPersonsIndex, searchLocalPersons, isPersonsIndexReady } from '@cuberoot/shared/persons-index';
 import './comp-picker.css';
 import './wca-person-picker.css';
 import { tr } from '@/i18n/tr';
@@ -55,7 +57,6 @@ interface Props {
   onCuberChange: (cuber: WcaPersonLite | null) => void;
   /** Top-cuber static index for instant name matches. */
   staticCubers?: WcaPersonLite[];
-  preloadPersons?: boolean;
   /** Count shown on the cuber chip (their matching comps). */
   cuberMatchCount?: number | null;
   isZh?: boolean;
@@ -65,11 +66,10 @@ interface Props {
 
 export function CompCuberPicker({
   query, onQueryChange, onQuerySubmit, onUrlPaste, competitionHref, competitionNewTab = false,
-  cuber, onCuberChange, staticCubers = [], preloadPersons = true, cuberMatchCount,
+  cuber, onCuberChange, staticCubers = [], cuberMatchCount,
   isZh, className, placeholder,
 }: Props) {
   const [open, setOpen] = useState(false);
-  const [comps, setComps] = useState<Comp[] | null>(null);
   const [compResults, setCompResults] = useState<Comp[]>([]);
   const [cuberApi, setCuberApi] = useState<WcaPersonLite[]>([]);
   const [loading, setLoading] = useState(false);
@@ -77,18 +77,11 @@ export function CompCuberPicker({
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const ensureComps = useCallback(async () => {
-    if (comps) return comps;
-    const loaded = await loadComps();
-    setComps(loaded);
-    return loaded;
-  }, [comps]);
-
-  // 后台预拉本地选手索引(全站共享, 拉过一次后即时命中)
+  // Share the person index across pickers, but never start its download on page load.
   useEffect(() => {
-    if (indexReady || (!preloadPersons && !open)) return;
+    if (indexReady || !open) return;
     loadPersonsIndex().then(() => setIndexReady(true)).catch(() => {});
-  }, [indexReady, open, preloadPersons]);
+  }, [indexReady, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -98,18 +91,6 @@ export function CompCuberPicker({
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
   }, [open]);
-
-  // 比赛搜索
-  useEffect(() => {
-    let cancelled = false;
-    if (!open || !query.trim()) { setCompResults([]); return; }
-    void ensureComps().then(data => {
-      if (!cancelled) setCompResults(searchComps(query, data, MAX_COMPS));
-    }).catch(() => {
-      if (!cancelled) setCompResults([]);
-    });
-    return () => { cancelled = true; };
-  }, [query, open, ensureComps]);
 
   // 选手:静态 top-cuber 即时匹配
   const staticMatches = useMemo(() => {
@@ -130,13 +111,22 @@ export function CompCuberPicker({
     const q = query.trim();
     if (!open || !q) { setCuberApi([]); setLoading(false); return; }
 
-    if (WCA_ID_REGEX.test(q.toUpperCase())) {
+    // A local index or a newer query can win while the API request is in flight.
+    const request = (lookup: () => Promise<WcaPersonLite[]>) => {
+      let active = true;
       setLoading(true);
+      setCuberApi([]);
       const handle = window.setTimeout(async () => {
-        try { const p = await getPerson(q.toUpperCase()); setCuberApi(p ? [p] : []); }
-        finally { setLoading(false); }
+        const rows = await lookup().catch(() => []);
+        if (active) { setCuberApi(rows); setLoading(false); }
       }, DEBOUNCE_MS);
-      return () => window.clearTimeout(handle);
+      return () => { active = false; window.clearTimeout(handle); };
+    };
+    if (WCA_ID_REGEX.test(q.toUpperCase())) {
+      return request(async () => {
+        const person = await getPerson(q.toUpperCase());
+        return person ? [person] : [];
+      });
     }
 
     const local = searchLocalPersons(q, LOCAL_SCAN);
@@ -149,17 +139,31 @@ export function CompCuberPicker({
       return;
     }
 
-    setLoading(true);
-    const handle = window.setTimeout(async () => {
-      try { setCuberApi(await searchPersons(q, 5)); } finally { setLoading(false); }
-    }, DEBOUNCE_MS);
-    return () => window.clearTimeout(handle);
+    return request(() => searchPersons(q, 5));
   }, [query, open, indexReady]);
 
   const cuberResults = useMemo(() => {
     const ids = new Set(staticMatches.map(c => c.id));
     return [...staticMatches, ...cuberApi.filter(c => !ids.has(c.id))];
   }, [staticMatches, cuberApi]);
+
+  // The API and local index include countries. Only some static suggestions lack them.
+  const needsFlags = cuber
+    ? !cuber.country_iso2 && !personFlagIso2(cuber.id)
+    : open && cuberResults.some(c => !c.country_iso2 && !personFlagIso2(c.id));
+  const namesVersion = useFlagData(needsFlags ? 'all' : open ? 'names' : false);
+
+  // 比赛搜索
+  useEffect(() => {
+    let cancelled = false;
+    if (!open || !query.trim()) { setCompResults([]); return; }
+    void loadCompetitionSearch().then(data => {
+      if (!cancelled) setCompResults(searchComps(query, data, MAX_COMPS));
+    }).catch(() => {
+      if (!cancelled) setCompResults([]);
+    });
+    return () => { cancelled = true; };
+  }, [query, open, namesVersion]);
 
   const pickCuber = (p: WcaPersonLite) => {
     onCuberChange(p);
@@ -173,7 +177,7 @@ export function CompCuberPicker({
     return (
       <div ref={wrapRef} className={`comp-picker ${className ?? ''}`.trim()}>
         <div className="cuber-search-chip">
-          <Flag iso2={cuber.country_iso2} className="cuber-search-flag" />
+          <Flag iso2={cuber.country_iso2 || personFlagIso2(cuber.id)} className="cuber-search-flag" />
           <span className="cuber-search-chip-name">{displayCuberName(cuber.name, !!isZh)}</span>
           <span className="cuber-search-chip-id">{cuber.id}</span>
           {typeof cuberMatchCount === 'number' && (
@@ -206,7 +210,7 @@ export function CompCuberPicker({
           onQueryChange(v);
           setOpen(true);
         }}
-        onFocus={() => { setOpen(true); void ensureComps().catch(() => {}); }}
+        onFocus={() => { setOpen(true); void loadCompetitionSearch().catch(() => {}); }}
         onKeyDown={event => {
           if (!onQuerySubmit || event.key !== 'Enter' || event.nativeEvent.isComposing || !query.trim()) return;
           event.preventDefault();
@@ -263,7 +267,7 @@ export function CompCuberPicker({
             })}</div>
               {cuberResults.map(c => (
                 <button key={`p-${c.id}`} type="button" className="cuber-search-item" onClick={() => pickCuber(c)}>
-                  <Flag iso2={c.country_iso2} className="cuber-search-flag" />
+                  <Flag iso2={c.country_iso2 || personFlagIso2(c.id)} className="cuber-search-flag" />
                   <span className="cuber-search-item-main">
                     <span className="cuber-search-item-name">{displayCuberName(c.name, !!isZh)}</span>
                     <span className="cuber-search-item-id">{c.id}</span>

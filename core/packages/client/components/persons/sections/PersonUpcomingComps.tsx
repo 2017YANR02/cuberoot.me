@@ -5,6 +5,7 @@ import { useEffect, useMemo } from 'react';
 import { useRetainedState } from '@/hooks/useRetainedState';
 import { CompCardWithRounds, wcaRoundsSeed } from '@/components/CompCardWithRounds';
 import { useT } from '@/hooks/useT';
+import { useFlagData } from '@/hooks/useFlagData';
 import { loadLandingComps, type Comp } from '@/lib/comp-search';
 import { fetchCompPersonEventIds } from '@/lib/comp-wcif';
 import { fetchPersonUpcomingCompetitionIds, selectPersonUpcomingCompetitions } from '@/lib/person-upcoming';
@@ -26,6 +27,7 @@ interface Props {
 
 export default function PersonUpcomingComps({ wcaId, isZh, title, followedIds, emptyMessage, compactDetails, hideHomeCountryFlag = false, onReady }: Props) {
   const t = useT();
+  useFlagData('names');
   const normalizedWcaId = wcaId?.trim().toUpperCase() ?? '';
   const cacheKey = `person-upcoming:${normalizedWcaId}:${Boolean(compactDetails)}`;
   const [catalog, setCatalog] = useRetainedState<Comp[] | null>(`${cacheKey}:catalog`, null);

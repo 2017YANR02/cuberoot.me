@@ -27,7 +27,7 @@ import { type NameMode, NAME_MODES, nameByMode, FormerNames } from '@/components
 import { statsUrl } from '@/lib/stats-base';
 import WcaEventMultiSelector from '@/components/WcaEventMultiSelector';
 import { Flag } from '@/components/Flag';
-import { loadFlagData } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { ClearButton } from '@/components/ClearButton';
 import { SearchInput } from '@/components/SearchInput';
@@ -349,7 +349,7 @@ function AllResultsPageInner() {
   const [sorData, setSorData] = useState<{ rows: SorRow[]; total: number; events: string[] } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [, setFlagBust] = useState(0);
+  useFlagData('competitions');
   const countries = useCountries();
   // bar race「按国家」:选中国家 id → iso2(拆分文件名 key)+ 本地化显示名
   const barRaceCountryOpt = countries.find(c => c.id === country);
@@ -357,7 +357,6 @@ function AllResultsPageInner() {
   const barRaceCountryName = barRaceCountryOpt
     ? (barRaceCountryOpt.iso2 ? countryName(barRaceCountryOpt.iso2, isZh) : barRaceCountryOpt.name)
     : '';
-  useEffect(() => { loadFlagData().then(v => setFlagBust(v)); }, []);
 
   // 单项数据
   useEffect(() => {

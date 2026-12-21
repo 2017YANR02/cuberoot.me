@@ -18,7 +18,7 @@ vi.mock('@/lib/top10-export', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/top10-export')>(),
   exportTop10Video: vi.fn(),
 }));
-vi.mock('@/lib/country-flags', () => ({ loadFlagData: async () => {}, compFlagIso2: () => null }));
+vi.mock('@/lib/country-flags', () => ({ flagDataVersion: () => 0, loadFlagData: async () => 1, compFlagIso2: () => null }));
 vi.mock('@/lib/comp-localize', () => ({ localizeCompName: (_id: string, name: string) => name }));
 
 const events = [

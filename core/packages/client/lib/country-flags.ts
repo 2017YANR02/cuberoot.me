@@ -18,75 +18,88 @@ export { searchCountries } from '@cuberoot/shared/country-search';
 let _personCountries: Record<string, string> | null = null;
 let _compCountries: Record<string, string> | null = null;
 let _compNamesZh: Record<string, string> | null = null;
-let _personsPromise: Promise<void> | null = null;
-let _compsPromise: Promise<void> | null = null;
+let personsPromise: Promise<void> | undefined;
+let names: ReturnType<typeof requestCompNames> | undefined;
 let countriesPromise: Promise<void> | undefined;
+let _flagDataVersion = 0;
+let _compNamesVersion = 0;
+
+async function fetchMap(path: string): Promise<Record<string, string>> {
+  try {
+    const response = await fetch(statsUrl(path));
+    if (!response.ok) return {};
+    const map = await response.json();
+    return map && typeof map === 'object' && !Array.isArray(map) ? map : {};
+  } catch {
+    return {};
+  }
+}
 
 /** The detail page can request local venue data before the translated name catalogue arrives. */
 export function loadCompCountries(): Promise<void> {
-  return countriesPromise ??= fetch(statsUrl('/stats/comp_countries.json'))
-    .then(r => r.ok ? r.json() : {})
-    .then(countries => { _compCountries = countries; })
-    .catch(() => { _compCountries = {}; });
+  return countriesPromise ??= fetchMap('/stats/comp_countries.json')
+    .then(countries => { _compCountries = countries; _flagDataVersion++; });
 }
-let _flagDataVersion = 0;
 
 function loadPersons(): Promise<void> {
-  if (!_personsPromise) {
-    _personsPromise = fetch(statsUrl('/stats/person_countries.json'))
-      .then(r => (r.ok ? r.json() : {}))
-      .catch(() => ({}))
-      .then((persons) => { _personCountries = persons; _flagDataVersion++; });
-  }
-  return _personsPromise;
+  return personsPromise ??= fetchMap('/stats/person_countries.json')
+    .then(persons => { _personCountries = persons; _flagDataVersion++; });
 }
 
-function loadComps(): Promise<void> {
-  if (!_compsPromise) {
-    _compsPromise = Promise.all([
-      loadCompCountries(),
-      fetch(statsUrl('/stats/comp_names_zh.json')).then(r => r.ok ? r.json() : {}).catch(() => ({})),
-    ]).then(async ([, compZh]) => {
-      _compNamesZh = compZh as Record<string, string>;
-      await refreshCnCompNamesFallback();
-      _flagDataVersion++;
-    });
-  }
-  return _compsPromise;
-}
-
-/**
- * 加载国旗 / 中文名映射表。
- *
- * person_countries.json 是全站最大的一张表 (1.3MB gzip),但只有 personFlagIso2 用得到 ——
- * 按比赛渲染国旗的页面 (比赛详情页等) 走 countryToIso2(user.region) + compFlagIso2,一个字节
- * 都用不上。`persons: false` 跳过它,只拉 comp_countries + comp_names_zh (共 ~170KB)。
- * 两部分各自 memoize,先瘦后全 / 先全后瘦都只各拉一次。
- */
-export function loadFlagData(opts?: { persons?: boolean }): Promise<number> {
-  const wantPersons = opts?.persons !== false;
-  const parts = wantPersons ? [loadPersons(), loadComps()] : [loadComps()];
-  return Promise.all(parts).then(() => _flagDataVersion);
-}
-
-async function refreshCnCompNamesFallback(): Promise<void> {
-  try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 5_000);
-    const r = await fetch(apiUrl('/v1/cn-comp-names'), { signal: ctrl.signal });
-    clearTimeout(t);
-    if (!r.ok) return;
-    const j = (await r.json()) as { names?: Record<string, string> };
-    if (!j.names || !_compNamesZh) return;
-    for (const [k, v] of Object.entries(j.names)) {
-      if (!_compNamesZh[k]) _compNamesZh[k] = v;
+function requestCompNames() {
+  const published = fetchMap('/stats/comp_names_zh.json').then(map => {
+    _compNamesZh = map;
+    _compNamesVersion++;
+    _flagDataVersion++;
+    return map;
+  });
+  // A slow supplement must not hide the published names. Even if the API
+  // returns first, only add missing translations and keep official names.
+  const complete = Promise.all([published, fetchCnCompNamesFallback()]).then(([map, fallback]) => {
+    let changed = false;
+    for (const [key, value] of Object.entries(fallback)) {
+      if (map[key] || !value) continue;
+      map[key] = value;
+      changed = true;
     }
+    if (changed) {
+      _compNamesVersion++;
+      _flagDataVersion++;
+    }
+  });
+  return { published, complete };
+}
+
+export async function loadCompNames(stage: 'published' | 'complete' = 'complete'): Promise<number> {
+  names ??= requestCompNames();
+  await names[stage];
+  return _flagDataVersion;
+}
+
+/** Load competition names and host countries. Only personFlagIso2 needs the large person map. */
+export async function loadFlagData(opts?: { persons?: boolean }): Promise<number> {
+  await Promise.all([loadCompCountries(), loadCompNames(), opts?.persons !== false && loadPersons()]);
+  return _flagDataVersion;
+}
+
+async function fetchCnCompNamesFallback(): Promise<Record<string, string>> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5_000);
+  try {
+    const r = await fetch(apiUrl('/v1/cn-comp-names'), { signal: ctrl.signal });
+    if (!r.ok) return {};
+    const j = (await r.json()) as { names?: Record<string, string> };
+    return j.names ?? {};
   } catch {
-    // silently ignore
+    return {};
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 export function flagDataVersion(): number { return _flagDataVersion; }
+/** Loading person flags does not invalidate the competition search index. */
+export function compNamesVersion(): number { return _compNamesVersion; }
 
 export function extractWcaId(url: string): string | null {
   const m = url.match(/\/persons\/([A-Z0-9]+)/);
@@ -125,16 +138,16 @@ export function compNameZh(cellName: string): string {
 // Reverse of comp_names_zh (Chinese official name → WCA canonical English name).
 // Recon rows sometimes store a Chinese comp's *Chinese* name in `comp`; on the
 // English site we recover the English name from it so it doesn't render Chinese.
-// Memoized against _flagDataVersion (the map can grow via the cn-comp-names
+// Memoized against _compNamesVersion (the map can grow via the cn-comp-names
 // fallback). Accepts official and shortened display names; unknown names stay unchanged.
 let _compNamesEnByZh: ((name: string) => string) | null = null;
 let _compNamesEnByZhVer = -1;
 
 export function compNameEnFromZh(zhName: string): string {
   if (!zhName || !_compNamesZh) return '';
-  if (_compNamesEnByZh === null || _compNamesEnByZhVer !== _flagDataVersion) {
+  if (_compNamesEnByZh === null || _compNamesEnByZhVer !== _compNamesVersion) {
     _compNamesEnByZh = createCompNameEnResolver({ ..._compNamesZh, ...MANUAL_COMP_NAMES_ZH });
-    _compNamesEnByZhVer = _flagDataVersion;
+    _compNamesEnByZhVer = _compNamesVersion;
   }
   return _compNamesEnByZh(zhName);
 }

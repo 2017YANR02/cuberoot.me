@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveCnProvince } from '@/lib/city-localize';
-import { isCancelledComp, competitionMatchesQuery, loadComps, loadLandingComps, searchComps, type Comp } from '@/lib/comp-search';
+import { isCancelledComp, competitionMatcher, loadComps, loadLandingComps, searchComps, type Comp } from '@/lib/comp-search';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -44,7 +44,7 @@ describe('competition host country search', () => {
     const foreign = { ...COMPS[2], name: 'China Friendship Open' };
     const pool = [...COMPS.slice(0, 2), foreign];
     expect(searchComps(query, pool)).toEqual([COMPS[1], COMPS[0]]);
-    expect(pool.filter(comp => competitionMatchesQuery(comp, query))).toEqual(COMPS.slice(0, 2));
+    expect(pool.filter(competitionMatcher(query))).toEqual(COMPS.slice(0, 2));
   });
 });
 

@@ -32,7 +32,7 @@ import {
   type UpcomingCompRecord,
   type PastCompRecord,
   type CompRoundMetaMap,
-} from '@cuberoot/shared';
+} from '@cuberoot/shared/wca-competition-data';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { useDisplayTimeZone } from '@/lib/display-time-zone';
 import { toIsoDate } from '@/lib/wca-date';
@@ -49,8 +49,9 @@ import {
   type RecordEntry,
 } from '@/lib/comp-records';
 import { formatWcaResult } from '@/lib/wca-format-result';
-import { loadFlagData, personFlagIso2, countryToIso2 } from '@/lib/country-flags';
-import { CANCELLED_BUFFER_DAYS, defaultCancelledCutoffIso, isCancelledComp, competitionCountryOptions, competitionMatchesQuery } from '@/lib/comp-search';
+import { useFlagData } from '@/hooks/useFlagData';
+import { personFlagIso2, countryToIso2 } from '@/lib/country-flags';
+import { CANCELLED_BUFFER_DAYS, defaultCancelledCutoffIso, isCancelledComp, competitionCountryOptions, competitionMatcher } from '@/lib/comp-search';
 import { countryName } from '@/lib/country-name';
 import { expandCountrySelection } from '@/lib/continent';
 import { fetchCompRounds } from '@/lib/comp-wcif';
@@ -687,15 +688,16 @@ function CalendarPageInner() {
   // chip 表头 + 列表外层 — 用来同步横向 scrollLeft（移动端两者各自横向滚动，需要联动）
   const chipsHeaderRef = useRef<HTMLDivElement>(null);
   const listScrollRef = useRef<HTMLDivElement>(null);
-  const [recordsVer, setRecordsVer] = useState(0);
+  const [, setRecordsVer] = useState(0);
+  // Calendar tiles carry their own countries. Only person rows need the full map.
+  const needsPersonFlags = Boolean(selectedComp || (dayListDate && dayListShowCubers));
+  const flagVersion = useFlagData(needsPersonFlags ? 'all' : 'names');
 
   // 已取消判定 cutoff:每次 mount 固定一次,mount 期间不变。
   const cancelledCutoffIso = useMemo(() => defaultCancelledCutoffIso(), []);
 
   useEffect(() => {
     loadCompRecordsSummary().then((v) => setRecordsVer(v));
-    // NOTE: loadFlagData 加载 comp_names_zh.json，完成后触发重渲染以应用中文名
-    loadFlagData().then((v) => setRecordsVer(v));
     // NOTE: cubing.com 中国比赛全员注册 (WCA API 不覆盖) — 失败/无文件时静默置空,前端走 API 兜底
     fetch(statsUrl('/stats/cn_upcoming_registrations.json'))
       .then((r) => (r.ok ? r.json() : {}))
@@ -873,7 +875,7 @@ function CalendarPageInner() {
       }
     }
     return Array.from(seen.values());
-  }, [data, recordsVer]);
+  }, [data, flagVersion]);
 
   const selectedCuberCompIds = usePersonCompetitionIds(
     selectedCuberId, selectedCuberId ? personCompIndex.get(selectedCuberId) : undefined,
@@ -918,9 +920,10 @@ function CalendarPageInner() {
   }, [debutMode, activeComps, globalSummary]);
 
   // NOTE: 不匹配的比赛直接从日历中消失（不再"变淡"），所以 displayedComps 走完整过滤链
+  const matchesQuery = useMemo(() => competitionMatcher(compQuery), [compQuery, flagVersion]);
   const isMatch = useCallback(
     (comp: Competition) => {
-      if (!competitionMatchesQuery(comp, compQuery)) return false;
+      if (!matchesQuery(comp)) return false;
       if (selectedCuberCompIds && !selectedCuberCompIds.has(comp.id)) return false;
       if (countryFilterSet.size > 0 && !countryFilterSet.has(comp.country.toUpperCase())) return false;
       // AND 语义：每个所选项目都必须存在；rf 是数字时还要轮次精确匹配，'any' 时只看项目存在。
@@ -948,7 +951,7 @@ function CalendarPageInner() {
       if (h2hOnly && !(comp.h2h_events && comp.h2h_events.length > 0)) return false;
       return true;
     },
-    [compQuery, selectedCuberCompIds, countryFilterSet, eventFilters, daysFilter, viewMode, dateFrom, dateTo, cancelledFilter, cancelledCutoffIso, debutIds, dualOnly, h2hOnly],
+    [matchesQuery, selectedCuberCompIds, countryFilterSet, eventFilters, daysFilter, viewMode, dateFrom, dateTo, cancelledFilter, cancelledCutoffIso, debutIds, dualOnly, h2hOnly],
   );
 
   // 中国内地比赛 WCA WCIF 多无报名数据(报名走 cubing.com),用 cn_upcoming_registrations(compId→WCA ID 列表)

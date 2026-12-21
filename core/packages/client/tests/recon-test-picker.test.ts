@@ -9,6 +9,8 @@ vi.mock('@/lib/recon-api', () => ({ getRecon: async () => ({ rawTime: 2.51, opti
 vi.mock('@/i18n/tr', () => ({ tr: (value: { en: string; zh: string }) => value[locale.value], useLang: () => locale.value }));
 vi.mock('@/components/AppLink', () => ({ default: ({ children, prefetch: _prefetch, ...props }: { children: ReactNode; prefetch?: boolean }) => createElement('a', props, children) }));
 vi.mock('@/lib/country-flags', () => ({
+  flagDataVersion: () => 1,
+  loadCompNames: async () => 1,
   loadFlagData: async () => 1,
   personFlagIso2: () => "cn",
   compFlagIso2: (id: string) => id === 'DeqingSmallSpecial2026' ? 'cn' : '',
