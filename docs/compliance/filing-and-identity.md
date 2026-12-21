@@ -69,6 +69,12 @@
 
 10B 已完成；10C 已提交原备案更名「魔方根」并增补华为包 `me.cuberoot.app.huawei`，保留官网包 `me.cuberoot.app` 及 iOS；10D 等改名审核通过，核对工信部结果及荣耀校验。提交回执显示尚未提交管局，工信部短信核验及管局审核均未开始。注意接听阿里云审核电话，收到工信部短信后及时核验。排期日期为占位，阿里云给出的 App 备案全程参考为提交后约 3～22 个工作日。软著简称按「魔方根」准备。大陆 iOS 商店按简体中文名称对齐，英文名称保留 CubeRoot。[阿里云流程](https://help.aliyun.com/zh/icp-filing/basic-icp-service/getting-started/quick-sta-rt-for-icp-filing-for-personal-app) · [荣耀名称要求](https://developer.honor.com/cn/doc/guides/101411) · [荣耀草稿材料](china-android-distribution.md#荣耀首发草稿与待补材料)
 
+## 2026-12-21 易版权企业实名认证与 Android 电子版权
+
+上海魔方根科技有限公司「魔方根」中国大陆 Android V1.0.11。企业实名认证已提交，[个人中心](https://www.yibanquan.com.cn/center/member/myAccount.jhtml)回读「待审核」。未下单、未付款、未提交电子版权申请。工作台版本 170 已回读，待办日期为占位。版权中心 R11 单独跟踪。
+
+实名通过后按已批准的 800 元预算分两次官网自助办理，付款前通知维护者。[普通档首证](https://www.yibanquan.com.cn/product/cc.at)使用 `me.cuberoot.app`，600 元，材料全部提交后的第二个工作日起算 10～15 个工作日。出证后办理[增加包名](https://www.yibanquan.com.cn/product/a51.at)，为 `me.cuberoot.app.huawei` 单独发证，200 元，参考 1 个工作日。两项均支持在线下单和填报，各渠道按包名使用对应证书。
+
 ## 2026-12-07 版权中心机构实名认证与 Android 软著
 
 - Chrome 表单已填、四份附件均显示 100%，人工提交仍提示「缺少请求参数」。机构认证接口为 `POST /userServer/company/applyCompanyAuthentication`。抓包确认 HTTP 200、业务状态 `FAILED`、错误码 `1901`，且可见姓名并未进入 `userPersonEntity.realName`，该字段在请求中为空字符串。
