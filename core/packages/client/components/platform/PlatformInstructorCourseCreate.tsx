@@ -7,6 +7,7 @@ import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import type { PlatformEntity } from '@/lib/platform-types';
 import type { CommonProps } from './PlatformActionTypes';
+import { PlatformEditorContext, useEditorGuard } from './PlatformEditorLeave';
 import { DomainForm } from './PlatformForm';
 import { INSTRUCTOR_COURSE_CREATE_FIELDS, text } from './PlatformFormDefinitions';
 
@@ -44,11 +45,12 @@ export function InstructorCourseCreateDialog({ onClose, error, ...props }: Cours
   const t = useT();
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
+  const { editor, prompt } = useEditorGuard(dialog);
   const [submissionFailed, setSubmissionFailed] = useState(false);
   const saving = props.busy === 'save-instructor-course';
   const { motionRef, close, isClosing } = useDialogMotion(onClose, { surface: true });
   const disabled = saving || isClosing;
-  const dismiss = () => { if (!disabled) close(); };
+  const dismiss = () => { if (!disabled && !prompt && !editor.intercept(close)) close(); };
   const backdrop = useModalBackdrop(dismiss, disabled);
 
   useEffect(() => {
@@ -70,14 +72,15 @@ export function InstructorCourseCreateDialog({ onClose, error, ...props }: Cours
         </div>
         <ClearButton variant="standalone" onClick={dismiss} disabled={disabled} ariaLabel={t('关闭', 'Close')} />
       </header>
-      <InstructorCourseCreateForm {...props}
+      <PlatformEditorContext value={editor}><InstructorCourseCreateForm {...props}
         submissionError={submissionFailed ? error || t('课程创建未完成，请重试。已填写的资料仍在。', 'Course creation was interrupted. Try again. Your entries are still here.') : null}
         runAction={async (action, id, payload) => {
           setSubmissionFailed(false);
           const result = await props.runAction(action, id, payload);
           if (!result) setSubmissionFailed(true);
           return result;
-        }} />
+        }} /></PlatformEditorContext>
     </div>
+    {prompt}
   </dialog>;
 }

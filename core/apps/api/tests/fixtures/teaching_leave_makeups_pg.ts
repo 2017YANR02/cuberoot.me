@@ -186,7 +186,7 @@ async function seedSemanticTenant(db: Db): Promise<void> {
     )`;
 }
 
-async function createScenario(db: Db, ordinal: number): Promise<Scenario> {
+async function createScenario(db: Db, ordinal: number, attendanceOnly = false): Promise<Scenario> {
   const base = 100_000 + ordinal * 100;
   const sourceSessionId = uuid(base + 1);
   const sourceAttendanceId = uuid(base + 2);
@@ -211,9 +211,9 @@ async function createScenario(db: Db, ordinal: number): Promise<Scenario> {
       credit_cost, notes, recorded_by_user_id
     ) VALUES
       (${sourceAttendanceId}, ${organizationId}, ${sourceSessionId}, ${studentId},
-       ${studentPackageId}, 'expected', 1, '', ${actorUserId}),
+       ${attendanceOnly ? null : studentPackageId}, 'expected', ${attendanceOnly ? 0 : 1}, '', ${actorUserId}),
       (${targetAttendanceId}, ${organizationId}, ${targetSessionId}, ${studentId},
-       ${studentPackageId}, 'expected', 1, '', ${actorUserId})`;
+       ${attendanceOnly ? null : studentPackageId}, 'expected', ${attendanceOnly ? 0 : 1}, '', ${actorUserId})`;
 
   return {
     ordinal,
@@ -288,6 +288,7 @@ async function insertMakeup(
   source: Pick<Scenario, 'sourceSessionId' | 'sourceAttendanceId'>,
   target: { sessionId: string; attendanceId: string } | Pick<Scenario, 'targetSessionId' | 'targetAttendanceId'>,
   reason: string,
+  attendanceOnly = false,
 ): Promise<string> {
   const targetSessionId = 'sessionId' in target ? target.sessionId : target.targetSessionId;
   const targetAttendanceId = 'attendanceId' in target ? target.attendanceId : target.targetAttendanceId;
@@ -299,8 +300,8 @@ async function insertMakeup(
       created_by_display_name_snapshot, created_by_role_snapshot
     ) VALUES (
       ${organizationId}, ${source.sourceSessionId}, ${source.sourceAttendanceId},
-      ${targetSessionId}, ${targetAttendanceId}, ${studentId}, ${studentPackageId},
-      1, ${reason}, ${actorUserId}, ${actorUserId}, 'Fixture Owner', 'owner'
+      ${targetSessionId}, ${targetAttendanceId}, ${studentId}, ${attendanceOnly ? null : studentPackageId},
+      ${attendanceOnly ? 0 : 1}, ${reason}, ${actorUserId}, ${actorUserId}, 'Fixture Owner', 'owner'
     ) RETURNING id::text`;
   return String(rows[0].id);
 }
@@ -310,6 +311,7 @@ async function resolveFulfilled(
   scenario: Scenario,
   attemptId: string,
   attendanceStatus: 'present' | 'late',
+  attendanceOnly = false,
 ): Promise<void> {
   await db.begin(async (tx) => {
     await tx`
@@ -319,7 +321,7 @@ async function resolveFulfilled(
       UPDATE teaching_sessions
       SET status = 'completed', completed_at = NOW(), version = version + 1
       WHERE organization_id = ${organizationId} AND id = ${scenario.targetSessionId}`;
-    await tx`
+    if (!attendanceOnly) await tx`
       INSERT INTO lesson_credit_ledger (
         organization_id, student_package_id, student_id, entry_type, delta,
         attendance_id, session_id, idempotency_key, reason,
@@ -628,6 +630,26 @@ async function runScheduledProgression(db: Db): Promise<void> {
   );
 }
 
+async function runAttendanceOnlyMakeup(db: Db): Promise<void> {
+  const scenario = await createScenario(db, 150, true);
+  await expectSqlState(() => db`
+    UPDATE attendance_records SET credit_cost = 1 WHERE id = ${scenario.sourceAttendanceId}`, '23514');
+  await expectSqlState(() => db`
+    UPDATE attendance_records SET student_package_id = ${studentPackageId} WHERE id = ${scenario.sourceAttendanceId}`, '23514');
+  await approveLeave(db, scenario);
+  await expectSqlState(() => insertMakeup(db, scenario, scenario, 'Mismatched package'), '23514');
+  const attempt = await insertMakeup(db, scenario, scenario, 'Attendance only', true);
+  await resolveFulfilled(db, scenario, attempt, 'present', true);
+  const [result] = await db`
+    SELECT status, student_package_id, credit_cost, (
+      SELECT COUNT(*)::int FROM lesson_credit_ledger WHERE attendance_id = ${scenario.targetAttendanceId}
+    ) AS entries FROM makeup_attempts WHERE id = ${attempt}`;
+  assert.equal(result.status, 'fulfilled');
+  assert.equal(result.student_package_id, null);
+  assert.equal(result.credit_cost, 0);
+  assert.equal(result.entries, 0);
+}
+
 async function runSemanticParity(db: Db): Promise<Record<string, string>> {
   await seedSemanticTenant(db);
   await runPackageBounds(db);
@@ -638,9 +660,11 @@ async function runSemanticParity(db: Db): Promise<Record<string, string>> {
   await runCancelledReschedule(db);
   await runSourceCancellation(db);
   await runScheduledProgression(db);
+  await runAttendanceOnlyMakeup(db);
   return {
     actorAndTerminalGuards: 'ok',
     packageBounds: 'ok',
+    attendanceOnlyMakeupConsume: '0',
     sourceExcusedConsume: '0',
     targetPresentConsume: '1',
     targetLateConsume: '1',
@@ -1037,10 +1061,11 @@ async function runLifecycleConcurrencyMatrix(db: Db): Promise<Record<string, [st
 }
 
 async function main(): Promise<void> {
-  const [migration0147, migration0164, migration0165, schemaSnapshot] = await Promise.all([
+  const [migration0147, migration0164, migration0165, migration0425, schemaSnapshot] = await Promise.all([
     readFile(new URL('../../migrations/0147_teaching_packages_and_sessions.sql', import.meta.url), 'utf8'),
     readFile(new URL('../../migrations/0164_teaching_credit_adjustments.sql', import.meta.url), 'utf8'),
     readFile(new URL('../../migrations/0165_teaching_leave_makeups.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../../migrations/0425_teaching_attendance_only.sql', import.meta.url), 'utf8'),
     readFile(new URL('../../src/db/schema.pg.sql', import.meta.url), 'utf8'),
   ]);
 
@@ -1054,6 +1079,7 @@ async function main(): Promise<void> {
   await seedLegacy0147(upgrade);
   await upgrade.unsafe(migration0164);
   await upgrade.unsafe(migration0165);
+  await upgrade.unsafe(migration0425);
   const legacyRows = await upgrade`
     SELECT COUNT(*)::int AS count FROM lesson_credit_ledger WHERE idempotency_key = 'legacy-purchase'`;
   assert.equal(legacyRows[0].count, 1);
@@ -1088,7 +1114,7 @@ async function main(): Promise<void> {
   const lifecycleConcurrency = await runLifecycleConcurrencyMatrix(upgrade);
 
   console.log(JSON.stringify({
-    upgrade: '0147-to-0164-to-0165-ok',
+    upgrade: '0147-to-0164-to-0165-to-0425-ok',
     canonicalSemanticParity: 'ok',
     ...upgradeSemantics,
     readCommittedAscending,

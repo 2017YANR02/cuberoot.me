@@ -140,8 +140,9 @@ export function useTimerDeviceInput(handlers: Input) {
   return { ...session, active: bluetooth || stackmat };
 }
 
-export function WebTimerDeviceCenter({ cube, onCube, extraItems = [], ...props }: {
+export function WebTimerDeviceCenter({ cube, cubeOnly = false, onCube, extraItems = [], ...props }: {
   cube?: BluetoothCubeHandle;
+  cubeOnly?: boolean;
   onCube(): void;
   extraItems?: TimerDeviceCenterProps['items'];
 } & Pick<TimerDeviceCenterProps, 'className' | 'children' | 'triggerRef'>) {
@@ -155,7 +156,7 @@ export function WebTimerDeviceCenter({ cube, onCube, extraItems = [], ...props }
     ariaLabel={tr(TIMER_DEVICE_CENTER_LABELS.title)}
     menuLabel={tr(TIMER_DEVICE_CENTER_LABELS.menu)}
     triggerLabel={tr(TIMER_DEVICE_CENTER_LABELS.trigger)}
-    items={[...registry.list().filter(device => device.kind !== 'smart-cube' || cube).map(({ id, kind }) => {
+    items={[...registry.list().filter(device => device.kind === 'smart-cube' ? !!cube : !cubeOnly).map(({ id, kind }) => {
       const { active, detail, onSelect } = actions[kind];
       return { id, kind, active, detail: active ? detail : undefined, label: tr(TIMER_DEVICE_CENTER_LABELS[kind]), onSelect };
     }), ...extraItems]} />;
@@ -164,8 +165,8 @@ export function WebTimerDeviceCenter({ cube, onCube, extraItems = [], ...props }
 export function useWebCubePicker(cube: BluetoothCubeHandle, connection: ReturnType<typeof useSmartCubeConnection>,
   closeCube: () => void, validate?: (device: BluetoothDevice) => void) {
   const { connectPickedTimer } = useContext(Devices)!;
-  return (pick?: ConnectPickOptions) => connection.runConnection(async (isCurrent, onDeviceConnected) => {
-    if (pick?.acceptAllDevices || mayUseMiniProgramBridge()) {
+  return (pick?: ConnectPickOptions, cubeOnly = false) => connection.runConnection(async (isCurrent, onDeviceConnected) => {
+    if (cubeOnly || pick?.acceptAllDevices || mayUseMiniProgramBridge()) {
       await cube.connect({ ...pick, onDeviceConnected });
       return;
     }

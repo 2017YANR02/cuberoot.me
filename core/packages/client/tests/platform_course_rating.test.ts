@@ -54,6 +54,7 @@ it('requires a star rating and allows an optional title without using the course
     const panel = await openReviews(host);
     expect(panel.querySelector('form')).toBeNull();
     await act(async () => panel.querySelector<HTMLButtonElement>('.platform-review-actions button')!.click());
+    await act(async () => { await vi.dynamicImportSettled(); });
     const form = panel.querySelector('form')!;
     expect(form.querySelectorAll('input[type="radio"]')).toHaveLength(5);
     expect(form.querySelector('input[type="number"]')).toBeNull();
@@ -153,9 +154,10 @@ it('offers a login return link to guests and loads further reviews without repla
 it('shows an editor with the existing review only to an eligible signed-in viewer', async () => {
   const host = document.createElement('div');
   const root = createRoot(host);
+  const runAction = vi.fn().mockResolvedValue({ id: 'own' });
   const render = (canReview: boolean) => act(async () => root.render(createElement(PlatformCourseReviewButton, {
     definition: { id: 'course-detail' } as PlatformRouteDefinition,
-    params: { id: 'course' }, busy: null, runAction: vi.fn(),
+    params: { id: 'course' }, busy: null, runAction,
     entity: { id: 'course', title: '课程', data: {
       reviewSummary: { count: 0 }, canReview, myReview: { id: 'own', rating: 4, title: '已有标题', body: '已有评价' },
     } },
@@ -170,8 +172,21 @@ it('shows an editor with the existing review only to an eligible signed-in viewe
     const edit = panel.querySelector<HTMLButtonElement>('.platform-review-actions button')!;
     expect(edit.textContent).toBe('编辑评价');
     await act(async () => edit.click());
+    await act(async () => { await vi.dynamicImportSettled(); });
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    expect(panel.querySelector<HTMLElement>('.platform-review-layout')?.hidden).toBe(true);
     expect(panel.querySelector<HTMLInputElement>('form input[type="radio"]:checked')?.value).toBe('4');
     expect(panel.querySelector<HTMLInputElement>('form input[type="text"]')?.value).toBe('已有标题');
     expect(panel.querySelector<HTMLTextAreaElement>('form textarea')?.value).toBe('已有评价');
+    await act(async () => panel.querySelector<HTMLButtonElement>('.platform-form-actions button[type="button"]')!.click());
+    expect(runAction).not.toHaveBeenCalled();
+    expect(panel.querySelector('form')).toBeNull();
+    expect(panel.querySelector<HTMLElement>('.platform-review-layout')?.hidden).toBe(false);
+    await act(async () => panel.querySelector<HTMLButtonElement>('.platform-review-actions button')!.click());
+    await act(async () => panel.querySelector<HTMLInputElement>('form input[value="5"]')!.click());
+    await act(async () => panel.querySelector<HTMLButtonElement>('form button[type="submit"]')!.click());
+    expect(runAction).toHaveBeenCalledWith('submit-review', 'course', expect.objectContaining({ rating: 5 }));
+    expect(panel.querySelector('form')).toBeNull();
+    expect(panel.querySelector<HTMLElement>('.platform-review-layout')?.hidden).toBe(false);
   } finally { state.user = null; await act(async () => root.unmount()); }
 });

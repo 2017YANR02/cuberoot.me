@@ -1,9 +1,23 @@
 import { type JsonObject } from '../types.js';
 import { iso } from './common.js';
 
+export function memberToJson(row: Record<string, unknown>, campusIds: string[]): JsonObject {
+  return {
+    userId: Number(row.user_id),
+    displayName: String(row.display_name ?? ''),
+    avatarUrl: row.avatar_url == null ? null : String(row.avatar_url),
+    role: String(row.role),
+    status: String(row.status),
+    joinedAt: row.joined_at == null ? null : iso(row.joined_at),
+    createdAt: iso(row.created_at),
+    campusIds,
+  };
+}
+
 export function studentToJson(row: Record<string, unknown>): JsonObject {
   return {
     id: String(row.id),
+    groups: Array.isArray(row.groups) ? row.groups : [],
     accountUserId: row.account_user_id == null ? null : Number(row.account_user_id),
     externalRef: row.external_ref == null ? null : String(row.external_ref),
     displayName: String(row.display_name),
@@ -29,7 +43,16 @@ export function campusToJson(row: Record<string, unknown>): JsonObject {
 export function groupToJson(row: Record<string, unknown>): JsonObject {
   return {
     id: String(row.id),
+    campusOptional: row.campus_optional === true,
     campusId: row.campus_id == null ? null : String(row.campus_id),
+    leads: Array.isArray(row.leads) ? row.leads.map(lead => ({
+      assignmentId: String(lead.id),
+      userId: Number(lead.teacher_user_id_snapshot),
+      displayName: String(lead.teacher_display_name_snapshot),
+      current: lead.current === true,
+      startsAt: iso(lead.effective_from),
+      endsAt: lead.effective_to == null ? null : iso(lead.effective_to),
+    })) : [],
     code: row.code == null ? null : String(row.code),
     name: String(row.name),
     status: String(row.status),

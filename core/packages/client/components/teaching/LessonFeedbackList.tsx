@@ -1,5 +1,6 @@
 'use client';
 
+import { teachingDateTime } from '@/components/teaching/TeachingUi';
 import type { TeachingLearnerLessonFeedback } from '@cuberoot/shared/teaching';
 import { useT } from '@/hooks/useT';
 import { UserContactLink } from '@/components/UserIdLabel';
@@ -19,7 +20,7 @@ export default function LessonFeedbackList({ feedback }: { feedback: TeachingLea
             {item.challenges && <p className="teaching-rich-text"><strong>{t('改进：', 'Challenges:')}</strong> {item.challenges}</p>}
             {item.nextGoals && <p className="teaching-rich-text"><strong>{t('目标：', 'Goals:')}</strong> {item.nextGoals}</p>}
             <div className="teaching-row-meta">
-              {new Date(item.publishedAt).toLocaleString()} / <UserContactLink userId={item.authorUserId}>{item.authorDisplayNameSnapshot}</UserContactLink> / {teachingRoleLabel(item.authorRoleSnapshot, t)} / {teachingVisibilityLabel(item.visibility, t)}
+              {teachingDateTime(item.publishedAt)} / <UserContactLink userId={item.authorUserId}>{item.authorDisplayNameSnapshot}</UserContactLink> / {teachingRoleLabel(item.authorRoleSnapshot, t)} / {teachingVisibilityLabel(item.visibility, t)}
             </div>
           </div>
           <span className="teaching-status">{entityStatusLabel(item.attendanceStatusSnapshot, t)}</span>

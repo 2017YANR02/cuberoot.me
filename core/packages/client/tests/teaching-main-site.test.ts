@@ -79,8 +79,10 @@ describe('main-site teaching architecture', () => {
   it('does not load organization-wide assignment choices for scoped teachers', () => {
     const classDetail = readClient('app/[lang]/org/[orgSlug]/classes/[groupId]/page.tsx');
     const studentDetail = readClient('app/[lang]/org/[orgSlug]/students/[studentId]/page.tsx');
-    expect(classDetail).toContain('if (!canManageGroup && !canManageAssignments) return');
-    expect(studentDetail).toContain('if (!canManageAssignments) return');
+    expect(classDetail).not.toContain('listTeachingStudents');
+    expect(classDetail).not.toContain('listTeachingMembers');
+    expect(classDetail).toContain('editable={canManageAssignments && (!group.campusId || ready)}');
+    expect(studentDetail).not.toContain('listTeachingMembers');
     expect(classDetail).toContain('listTeachingGroupMemberships');
     expect(studentDetail).toContain('getTeachingStudent');
   });
@@ -241,7 +243,7 @@ describe('main-site teaching architecture', () => {
     expect(learner).toContain('listSelfTeachingTrainingAssignments');
     expect(learner).toContain('trainingToolHref');
     expect(learner).toContain('<AppLink');
-    for (const route of ["timer: '/timer'", "predict: '/predict'", "'alg-trainer': '/alg'"]) {
+    for (const route of ["timer: '/timer'", "predict: '/predict'", "'alg-trainer': '/timer'", "query.set('training', '/alg/3x3')"]) {
       expect(trainingHelpers).toContain(route);
     }
     expect(trainingHelpers).not.toContain('/platform');
@@ -301,7 +303,9 @@ describe('main-site teaching architecture', () => {
     expect(bindingPage).not.toContain('localStorage');
     expect(workspace).toContain("relationship.kind === 'student'");
     expect(workspace).toContain('isSelf && <AppLink href={`/training/');
-    expect(overview).toContain('isSelf && <AppLink');
+    expect(overview).toContain('isSelf && <MyPractice');
+    expect(overview).toContain('listSelfTeachingTrainingAssignments(orgSlug');
+    expect(overview).toContain('<TrainingWindow assignment={item.assignment}>');
     for (const source of [learn, workspace, overview, reports, report]) {
       expect(source).toContain('<AppLink');
       expect(source).toContain('prefetch={false}');

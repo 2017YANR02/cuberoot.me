@@ -16,7 +16,7 @@ export const trainingTemplatesRepository: Pick<TeachingSaasRepository,
       requirePermission(access, 'training:template:read');
       const [countRows, rows] = await Promise.all([
         query<Record<string, unknown>>(
-          'SELECT COUNT(*)::int AS count FROM training_templates WHERE organization_id = ?',
+          'SELECT COUNT(*)::int AS count FROM training_templates WHERE builtin_key IS NULL AND organization_id = ?',
           [access.id],
         ),
         query<Record<string, unknown>>(
@@ -25,7 +25,7 @@ export const trainingTemplatesRepository: Pick<TeachingSaasRepository,
                    WHERE version.organization_id = template.organization_id
                      AND version.template_id = template.id) AS latest_version_number
            FROM training_templates template
-           WHERE template.organization_id = ?
+           WHERE template.builtin_key IS NULL AND template.organization_id = ?
            ORDER BY CASE template.status WHEN 'active' THEN 0 ELSE 1 END,
                     template.name, template.id
            LIMIT ? OFFSET ?`,
@@ -50,7 +50,7 @@ export const trainingTemplatesRepository: Pick<TeachingSaasRepository,
                   WHERE version.organization_id = template.organization_id
                     AND version.template_id = template.id) AS latest_version_number
           FROM training_templates template
-          WHERE template.organization_id = ${access.id} AND template.id = ${templateId}`;
+          WHERE template.builtin_key IS NULL AND template.organization_id = ${access.id} AND template.id = ${templateId}`;
         if (!rows.length) {
           await trainingResourceMissing(tx, 'training_templates', templateId, 'Training template not found');
         }
@@ -100,7 +100,7 @@ export const trainingTemplatesRepository: Pick<TeachingSaasRepository,
         requirePermission(access, 'training:template:read');
         const templates = await tx`
           SELECT 1 FROM training_templates
-          WHERE organization_id = ${access.id} AND id = ${templateId}`;
+          WHERE builtin_key IS NULL AND organization_id = ${access.id} AND id = ${templateId}`;
         if (!templates.length) {
           await trainingResourceMissing(tx, 'training_templates', templateId, 'Training template not found');
         }
@@ -132,7 +132,7 @@ export const trainingTemplatesRepository: Pick<TeachingSaasRepository,
           requirePermission(access, 'training:template:manage');
           const templates = await tx`
             SELECT * FROM training_templates
-            WHERE organization_id = ${access.id} AND id = ${templateId}
+            WHERE builtin_key IS NULL AND organization_id = ${access.id} AND id = ${templateId}
             FOR UPDATE`;
           if (!templates.length) {
             await trainingResourceMissing(tx, 'training_templates', templateId, 'Training template not found');
@@ -152,7 +152,9 @@ export const trainingTemplatesRepository: Pick<TeachingSaasRepository,
             ) SELECT ${access.id}, ${templateId},
                      COALESCE(MAX(version_number), 0) + 1,
                      ${input.title}, ${input.instructions}, ${input.source}, ${input.activity},
-                     ${sql.json(input.toolConfig)}, ${actor.userId}, ${actor.userId}
+                     ${sql.json('smartCubeTask' in input.toolConfig
+                       ? { schemaVersion: 1, smartCubeTask: { ...input.toolConfig.smartCubeTask } }
+                       : input.toolConfig)}, ${actor.userId}, ${actor.userId}
               FROM training_template_versions
              WHERE organization_id = ${access.id} AND template_id = ${templateId}
             RETURNING *`;
@@ -183,7 +185,7 @@ export const trainingTemplatesRepository: Pick<TeachingSaasRepository,
           requirePermission(access, 'training:template:manage');
           const rows = await tx`
             SELECT * FROM training_templates
-            WHERE organization_id = ${access.id} AND id = ${templateId}
+            WHERE builtin_key IS NULL AND organization_id = ${access.id} AND id = ${templateId}
             FOR UPDATE`;
           if (!rows.length) {
             await trainingResourceMissing(tx, 'training_templates', templateId, 'Training template not found');
@@ -199,7 +201,7 @@ export const trainingTemplatesRepository: Pick<TeachingSaasRepository,
           const archived = await tx`
             UPDATE training_templates
             SET status = 'archived', archived_at = clock_timestamp()
-            WHERE organization_id = ${access.id} AND id = ${templateId}
+            WHERE builtin_key IS NULL AND organization_id = ${access.id} AND id = ${templateId}
             RETURNING *`;
           const versionRows = await tx`
             SELECT MAX(version_number) AS latest_version_number

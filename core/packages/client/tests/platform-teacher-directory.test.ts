@@ -24,7 +24,8 @@ vi.mock('@/components/PersonLink', () => ({ default: () => null }));
 vi.mock('@/components/platform/PlatformTeacherCourses', () => ({ PlatformTeacherCourses: () => null }));
 
 import TeachersPage from '@/app/[lang]/teachers/page';
-import PlatformSubpage from '@/app/[lang]/platform/[...segments]/page';
+import PlatformTeachersPage from '@/app/[lang]/platform/teachers/page';
+import TeacherPage from '@/app/[lang]/platform/teachers/[id]/page';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -46,7 +47,7 @@ it('keeps the Platform instructor catalog public and read-only even for a signed
   mocks.ownedEntries.mockResolvedValue([entry(5, '本人隐藏资料', { isVisible: false })]);
   const host = document.createElement('div'), root = createRoot(host);
   try {
-    const page = await PlatformSubpage({params:Promise.resolve({segments:['teachers']})});
+    const page = PlatformTeachersPage();
     const tree = createElement(NuqsTestingAdapter, null, page);
     const firstPaint=renderToString(tree);
     expect(firstPaint).toContain('teachers-page--platform');
@@ -81,7 +82,7 @@ it('combines catalog search with teaching mode, location and specialty from the 
   const host = document.createElement('div'), root = createRoot(host);
   const onUrlUpdate = vi.fn();
   try {
-    const page = await PlatformSubpage({ params: Promise.resolve({ segments: ['teachers'] }) });
+    const page = PlatformTeachersPage();
     await act(async () => root.render(createElement(NuqsTestingAdapter, {
       searchParams: { q: '刘', teachingMode: 'online', location: 'shanghai', specialty: 'roux' },
       hasMemory: true, onUrlUpdate, children: page,
@@ -106,7 +107,7 @@ it('renders a sparse public instructor profile on the server', async () => {
   mocks.ownedEntries.mockResolvedValue([]);
   const host = document.createElement('div'), root = createRoot(host);
   try {
-    const page=await PlatformSubpage({params:Promise.resolve({segments:['teachers','1']})});
+    const page=await TeacherPage({ params: Promise.resolve({ id: '1', lang: 'en' }) });
     const tree=createElement(NuqsTestingAdapter, null,page);
     const firstPaint=renderToString(tree);
     expect(firstPaint).toContain('查看完整内容');
@@ -135,7 +136,7 @@ it('shows only populated sections in the default grid and keeps contact values a
     courses: [{ id: 'cube', titleZh: '三阶练习', titleEn: '3×3 practice', enrollmentMode: 'free', lessonCount: 2 }],
     scripts: [{ id: 8, teacherEntryId: 1, isVisible: true, titleZh: '直播预备', titleEn: 'Livestream prep' }],
   });
-  const page = await PlatformSubpage({ params: Promise.resolve({ segments: ['teachers', '1'], lang: 'zh' }) });
+  const page = await TeacherPage({ params: Promise.resolve({ id: '1', lang: 'zh' }) });
   const host = document.createElement('div'), root = createRoot(host);
   try {
     await act(async () => root.render(createElement(NuqsTestingAdapter, null, page)));
@@ -163,7 +164,7 @@ it('uses page defaults while preserving borderless mode and authored blocks from
       bodyZh: '查看课表再选择时间。', bodyEn: '', labelZh: '查看课表', href: '/platform/courses' }, { kind: 'about' }] }),
   }));
   mocks.resources.mockResolvedValue({ courses: [], scripts: [] });
-  const page = await PlatformSubpage({ params: Promise.resolve({ segments: ['teachers', '1'] }) });
+  const page = await TeacherPage({ params: Promise.resolve({ id: '1', lang: 'en' }) });
   const host = document.createElement('div');
   host.innerHTML = renderToString(createElement(NuqsTestingAdapter, null, page));
   const profilePage = host.querySelector('.teacher-profile');
@@ -184,7 +185,7 @@ it('publishes the saved display mode while retaining the other layout', async ()
   const host = document.createElement('div');
   for (const displayMode of ['classic', 'canvas'] as const) {
     mocks.profile.mockResolvedValue({ ...profile, profileLayout: { template: 'bento', blocks, displayMode } });
-    const page = await PlatformSubpage({ params: Promise.resolve({ segments: ['teachers', '1'], lang: 'zh' }) });
+    const page = await TeacherPage({ params: Promise.resolve({ id: '1', lang: 'zh' }) });
     host.innerHTML = renderToString(createElement(NuqsTestingAdapter, null, page));
     expect(host.querySelector('h1')?.textContent).toBe('公开讲师');
     if (displayMode === 'classic') {
@@ -202,7 +203,7 @@ it('offers one next step when there are no public instructors to search', async 
   mocks.publicEntries.mockResolvedValue([entry(1, '隐藏讲师', { isVisible: false })]);
   const host = document.createElement('div'), root = createRoot(host);
   try {
-    const page = await PlatformSubpage({ params: Promise.resolve({ segments: ['teachers'] }) });
+    const page = PlatformTeachersPage();
     await act(async () => root.render(createElement(NuqsTestingAdapter, null, page)));
     expect(host.querySelector('.platform-toolbar')).toBeNull();
     expect([...host.querySelectorAll('.platform-teacher-empty a')].map(link => link.getAttribute('href'))).toEqual(['/platform/courses']);
@@ -234,7 +235,7 @@ it('labels embedded media and previews direct videos without altering authored f
     ],
   } }));
   mocks.resources.mockResolvedValue({ courses: [], scripts: [] });
-  const page = await PlatformSubpage({ params: Promise.resolve({ segments: ['teachers', '1'], lang: 'zh' }) });
+  const page = await TeacherPage({ params: Promise.resolve({ id: '1', lang: 'zh' }) });
   const host = document.createElement('div');
   host.innerHTML = renderToString(createElement(NuqsTestingAdapter, null, page));
   expect(host.querySelector('.teacher-profile')?.getAttribute('data-corner-shape')).toBe('native');
@@ -261,7 +262,7 @@ it.each([
     profileLayout: { template: 'bento', blocks: [{ kind: 'courses', courseId: choice, grid: { x: 0, y: 0, w: 2, h: 1.5 } }] },
   }));
   mocks.resources.mockResolvedValue({ courses: [...courseChoices], scripts: [] });
-  const page = await PlatformSubpage({ params: Promise.resolve({ segments: ['teachers', '1'], lang: 'zh' }) });
+  const page = await TeacherPage({ params: Promise.resolve({ id: '1', lang: 'zh' }) });
   const host = document.createElement('div');
   host.innerHTML = renderToString(createElement(NuqsTestingAdapter, null, page));
 
@@ -280,7 +281,7 @@ it.each([1, 1.5])('renders the same course feed in the built-in and smart cards 
   }));
   mocks.resources.mockResolvedValue({ courses: [...courseChoices,
     { id: '60100000-0000-4000-8000-000000000003', titleZh: '三阶提速', titleEn: 'Speed Practice' }], scripts: [] });
-  const page = await PlatformSubpage({ params: Promise.resolve({ segments: ['teachers', '1'], lang: 'zh' }) });
+  const page = await TeacherPage({ params: Promise.resolve({ id: '1', lang: 'zh' }) });
   const host = document.createElement('div');
   host.innerHTML = renderToString(createElement(NuqsTestingAdapter, null, page));
 
@@ -338,7 +339,7 @@ it('renders a legacy About card when its identity card was explicitly removed', 
   mocks.resources.mockResolvedValue({ courses: [], scripts: [] });
   mocks.profile.mockResolvedValue(entry(1, '公开讲师', { descriptionZh: '旧主页简介',
     profileLayout: { template: 'bento', identityHidden: true, blocks: [{ kind: 'about' }] } }));
-  const page = await PlatformSubpage({ params: Promise.resolve({ segments: ['teachers', '1'], lang: 'zh' }) });
+  const page = await TeacherPage({ params: Promise.resolve({ id: '1', lang: 'zh' }) });
   const host = document.createElement('div');
   host.innerHTML = renderToString(createElement(NuqsTestingAdapter, null, page));
   expect(host.querySelector('#identity')).toBeNull();

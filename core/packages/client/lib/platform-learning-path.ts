@@ -27,12 +27,12 @@ function courseRecommendation(seconds?: number): CourseRecommendation {
 export const learningStages: readonly LearningStage[] = [
   { id: 'first-solve', name: { zh: '入门复原', en: 'First solve' }, description: { zh: '学会层先法，独立复原三阶。', en: 'Learn layer-by-layer solving.' }, minutes: '15–20',
     course: courseRecommendation(), practice: [
-      exercise('跟练层先法', 'Solve layer by layer', '跟着教程做一次，再遮住提示重做最容易忘记的一步。', 'Follow a solve, then repeat the trickiest step without the guide.', '/tutorial/lbl'),
+      exercise('跟练层先法', 'Solve layer by layer', '跟着教程做一次，再遮住提示重做最容易忘记的一步。', 'Follow a solve, then repeat the trickiest step without the guide.', '/platform/courses?puzzle=333&category=beginner'),
     ] },
   { id: 'sub60', name: { zh: '稳定 60 秒', en: 'Consistent 60s' }, description: { zh: '熟练复原流程，减少停顿。', en: 'Build fluency and reduce pauses.' }, minutes: '15–20',
     course: courseRecommendation(60), practice: [
       exercise('底面十字', 'Build the cross on the bottom', '在底面做好十字，检查四条棱的侧色是否对齐中心。', 'Build a bottom cross and check all four side colours against their centres.', '/timer?content=cross'),
-      exercise('角棱配对', 'Pair a corner and an edge', '跟着教程配出一组角棱，观察它们怎样一起进入槽位。', 'Follow one pair through setup and insertion.', '/tutorial/f2l'),
+      exercise('角棱配对', 'Pair a corner and an edge', '跟着教程配出一组角棱，观察它们怎样一起进入槽位。', 'Follow one pair through setup and insertion.', '/platform/courses?puzzle=333&q=F2L'),
     ] },
   { id: 'sub30', name: { zh: '稳定 30 秒', en: 'Consistent 30s' }, description: { zh: '学习十字与 F2L 的高效衔接。', en: 'Connect the cross to the first pair.' }, minutes: '20–30',
     course: courseRecommendation(30), practice: [

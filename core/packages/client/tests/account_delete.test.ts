@@ -228,6 +228,8 @@ describe('清单 ↔ schema', () => {
       'teaching_platform_identities',
       'teaching_platform_assertion_nonces',
       'teaching_campuses',
+      'teaching_member_campuses',
+      'teaching_group_invites',
       'teaching_groups',
       'teaching_relation_locks',
       'student_group_memberships',

@@ -12,7 +12,7 @@ import { useT } from '@/hooks/useT';
 import { PlatformTaskGoal } from './PlatformLessonTask';
 import { lessonTaskRateEnabled, lessonTimerTaskValue, type LessonTimerTaskDraft } from './PlatformFormValues';
 
-const events = new Set<string>(PLATFORM_TIMER_EVENTS);
+const allEvents = new Set<string>(PLATFORM_TIMER_EVENTS);
 const menuAvoid = {
   scope: '.platform-lesson-task-fields',
   selector: 'label.platform-task-field, .pp-trigger, .compact-select-trigger, [role="switch"]',
@@ -78,7 +78,10 @@ export function PlatformLessonTimerTaskEditor({ tasks, disabled, onChange }: {
   </fieldset>;
 }
 
-function TaskFields({ value, disabled, onChange }: {
+export function TaskFields({ value, disabled, onChange, events = allEvents, inputClassName = '', compact = false }: {
+  compact?: boolean;
+  inputClassName?: string;
+  events?: Set<string>;
   value: LessonTimerTaskDraft;
   disabled: boolean;
   onChange: (next: LessonTimerTaskDraft) => void;
@@ -152,17 +155,26 @@ function TaskFields({ value, disabled, onChange }: {
     const increment = count ? 1 : tps ? 0.1 : 0.01;
     return <label className="platform-task-field">
       <span>{label}</span>
-      <input className="platform-field-control" type="number" data-field={field}
+      <input className={`platform-field-control ${inputClassName}`.trim()} type="number" data-field={field}
         inputMode={count ? 'numeric' : 'decimal'} min={increment} step={increment}
         max={count ? 1000 : tps ? 30 : field === 'maxSeconds' ? 86400 : 60}
-        required={!tps} value={value[field] ?? ''} aria-invalid={invalid}
-        onChange={event => onChange({ ...value, [field]: event.currentTarget.value })} />
+        required={count || (!compact && !tps)} value={value[field] ?? ''} aria-invalid={invalid}
+        placeholder={compact && !count ? t('不限', 'Any') : undefined}
+        onChange={event => {
+          const text = event.currentTarget.value;
+          if (compact && !count && !text) {
+            const next = { ...value };
+            if (field === 'maxSeconds') next.maxSeconds = null;
+            else delete next[field];
+            onChange(next);
+          } else onChange({ ...value, [field]: text });
+        }} />
     </label>;
   }
 
   return <div className="platform-lesson-task-fields">
     <section className="platform-task-basics">
-      <h3>{t('基础设置', 'Basics')}</h3>
+      {!compact && <h3>{t('基础设置', 'Basics')}</h3>}
       <div className="platform-task-main">
         <div className="platform-task-field">
           <span>{t('计时项目', 'Event')}</span>
@@ -208,7 +220,15 @@ function TaskFields({ value, disabled, onChange }: {
       </>}
     </section>
 
-    <section className="platform-task-conditions">
+    {compact ? <div className="practice-limits">
+      {numberField('maxSeconds', t('每把限时（秒）', 'Max time (s)'), invalidTime)}
+      {supportsTrace && <>
+        {numberField('minTps', t('最低 TPS', 'Min TPS'), invalidTps(value.minTps) || reversed)}
+        {numberField('maxTps', t('最高 TPS', 'Max TPS'), invalidTps(value.maxTps) || reversed || incompatible)}
+        {numberField('maxGapSeconds', t('最长停顿（秒）', 'Max gap (s)'), invalidGap || incompatible)}
+      </>}
+      {!task && <p className="platform-form-error" role="alert">{validationError()}</p>}
+    </div> : <section className="platform-task-conditions">
       <h3>{t('单把达标条件', 'Requirements per solve')}</h3>
       <BoolToggle disabled={disabled} label={t('限制单把用时', 'Limit solve time')} value={limited}
         onChange={on => onChange({ ...value, maxSeconds: on ? defaultTask.maxSeconds : null })} />
@@ -232,6 +252,6 @@ function TaskFields({ value, disabled, onChange }: {
             'Each solve must meet all enabled requirements. Misses don’t count or reset progress.')
           : t('不限时间与转速，完成目标状态即计 1 把达标。',
             'No time or speed limits. Reaching the target counts as one qualifying solve.')}</small>}
-    </section>
+    </section>}
   </div>;
 }

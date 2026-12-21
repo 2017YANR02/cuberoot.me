@@ -1,18 +1,19 @@
 'use client';
 
-import { BookOpen, Check, ChevronLeft, ChevronRight, LockKeyhole, NotebookPen } from '@app-foundation/icons/lucide';
+import { BookOpen, Check, ChevronLeft, ChevronRight, ListOrdered, LockKeyhole, NotebookPen } from '@app-foundation/icons/lucide';
 import VideoPlayIcon from '@/components/VideoPlayIcon';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
 import { platformLessonTasks, normalizePlatformLessonVideoChapters } from '@cuberoot/shared/platform';
 import '@app-foundation/navigation-ui/resize-divider.css';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
+import SettingsDialog from '@/components/SettingsDialog';
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { visit } from 'unist-util-visit';
 import AppLink from '@/components/AppLink';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useT } from '@/hooks/useT';
 import { getOwnerKey, nextQuery, useAuthUser } from '@/lib/auth-store';
-import { renderArticleMarkdown } from '@/lib/article-markdown';
+import PlatformNoteBody from './PlatformNoteBody';
 import { PlatformLessonMarkdown } from './PlatformLessonMarkdown';
 import { loadPlatformResource, PlatformPermissionError } from '@/lib/platform-gateway';
 import { platformLessonTitle } from '@/lib/platform-course-catalog';
@@ -36,7 +37,7 @@ interface DirectorySnapshot {
 
 const EMPTY_LESSONS: LearningLesson[] = [];
 
-/** The directory remains mounted while the selected lesson gets its own playback session. */
+/** The wide sidebar stays mounted across lesson changes. Single-column layouts open the same list in a dialog. */
 export function PlatformClassroom(props: Props) {
   const { courseId, lessonId, lessons: initialLessons = EMPTY_LESSONS, onSelectLesson } = props;
   const t = useT();
@@ -44,14 +45,24 @@ export function PlatformClassroom(props: Props) {
   const classroom = useRef<HTMLDivElement>(null);
   const directory = useRef<HTMLElement>(null);
   const playlist = useRef<HTMLOListElement>(null);
+  const sidebarToggle = useRef<HTMLButtonElement>(null);
   // Keep unfinished notes only while this learner has this course open.
   const drafts = useMemo(() => new Map<string, NoteDraft>(), [courseId, user]);
   const directoryId = useId();
   const directoryLabel = t('课程目录', 'Course lessons');
   const directoryListId = useId();
   const mobile = useIsMobile(760);
-  const [directoryPreference, setDirectoryPreference] = useState<boolean>();
-  const directoryOpen = directoryPreference ?? !mobile;
+  const [theater, setTheater] = useState(false);
+  const compact = mobile || theater;
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const directoryOpen = compact ? dialogOpen : sidebarOpen;
+  useEffect(() => {
+    if (!compact && dialogOpen) {
+      setDialogOpen(false);
+      sidebarToggle.current?.focus({ preventScroll: true });
+    }
+  }, [compact, dialogOpen]);
   const [directorySnapshot, setDirectorySnapshot] = useState<{ courseId: string; user: typeof user; lessons?: LearningLesson[]; completedLessonIds: ReadonlySet<string> }>();
   const saved = directorySnapshot && directorySnapshot.courseId === courseId && directorySnapshot.user === user ? directorySnapshot : undefined;
   const updateDirectory = useCallback((snapshot: DirectorySnapshot) => {
@@ -84,10 +95,6 @@ export function PlatformClassroom(props: Props) {
     onSelectLesson?.(id, play);
   };
   function selectFromDirectory(item: LearningLesson) {
-    if (mobile) {
-      if (playlist.current?.contains(document.activeElement)) directory.current?.querySelector('button')?.focus({ preventScroll: true });
-      setDirectoryPreference(undefined);
-    }
     const play = item.hasVideo !== false;
     const currentPlayer = play && item.id === lessonId ? classroom.current?.querySelector<HTMLVideoElement>('.lesson-video-player video') : null;
     if (currentPlayer) {
@@ -98,32 +105,61 @@ export function PlatformClassroom(props: Props) {
   }
   useEffect(() => {
     const list = playlist.current;
-    const active = list?.querySelector('[aria-current="step"]');
-    if (!directoryOpen || !list || !active || !list.clientHeight) return;
+    if (!directoryOpen || !list) return;
+    const active = list.querySelector<HTMLElement>('[aria-current="step"]');
+    if (compact) (active && !active.matches(':disabled') ? active : list).focus({ preventScroll: true });
+    if (!active || !list.clientHeight) return;
     const viewTop = list.getBoundingClientRect().top + list.clientTop;
     const item = active.getBoundingClientRect();
     if (item.top < viewTop || item.bottom > viewTop + list.clientHeight) {
       list.scrollTop += item.top - viewTop + (item.height - list.clientHeight) / 2;
     }
-  }, [lessonId, index, directoryOpen]);
-  return <div className="platform-learning-classroom" data-directory-open={directoryOpen} ref={classroom}>
+  }, [lessonId, index, compact, directoryOpen]);
+  function lessonList(close?: () => void) {
+    return <ol className="platform-learning-directory-scroll" ref={playlist} tabIndex={0} role="list" aria-label={t('课时列表', 'Lesson list')}>
+      {lessons.map((item, index) => {
+        const displayTitle = platformLessonTitle(item, t);
+        const current = item.id === lessonId ? 'step' : undefined;
+        const Icon = item.locked ? LockKeyhole : item.hasVideo === false ? BookOpen : VideoPlayIcon;
+        const label = <>
+          <span className="platform-learning-directory-title">{displayTitle}</span>
+          <span className="platform-learning-lesson-status">
+            {completed.has(item.id) && <small>{t('已完成', 'Completed')}</small>}
+            <Icon size={15} aria-hidden />
+            {item.locked && <span className="sr-only">{t('需要解锁', 'Unlock required')}</span>}
+          </span>
+          <PlatformLessonThumbnail poster={item.posterUrl} title={displayTitle} position={index + 1}
+            video={item.hasVideo !== false} duration={item.durationSeconds} sizes="96px" />
+        </>;
+        return <li key={item.id}>
+          {item.locked ? <button className="platform-learning-directory-locked" type="button" disabled aria-current={current}>{label}</button>
+            : onSelectLesson ? <button type="button" aria-current={current} onClick={() => { close?.(); selectFromDirectory(item); }}>{label}</button>
+              : <AppLink href={platformCourseLessonHref(courseId, item.id)} prefetch={false} aria-current={current} onNavigate={close}>{label}</AppLink>}
+        </li>;
+      })}
+    </ol>;
+  }
+  return <div className="platform-learning-classroom" data-directory-open={compact ? undefined : sidebarOpen}
+    data-directory-dialog={compact || undefined} ref={classroom}>
     <ClassroomLessonSession key={lessonId} {...props} onSelectLesson={onSelectLesson ? selectLesson : undefined} drafts={drafts} lessons={lessons} classroom={classroom}
-      hasCourseDirectory={initialLessons.length > 0} updateDirectory={updateDirectory} />
-    <ResizeDivider className="platform-learning-directory-divider" aria-controls={directoryId} direction={-1}
+      hasCourseDirectory={initialLessons.length > 0} updateDirectory={updateDirectory} onTheaterChange={setTheater} />
+    {!compact && <ResizeDivider className="platform-learning-directory-divider" aria-controls={directoryId} direction={-1}
       label={t('调整课程目录宽度', 'Resize lesson directory')}
       getSize={() => directory.current?.offsetWidth ?? 0}
       onResize={(_, width) => {
         classroom.current?.style.setProperty('--platform-learning-directory-width', `${Math.round(width)}px`);
         return directory.current?.offsetWidth;
-      }} />
+      }} />}
     <nav className="platform-learning-directory" id={directoryId} aria-label={directoryLabel} ref={directory}>
       <header className="platform-learning-directory-heading">
         <h2>
-          <MoreToggle animate={false} expanded={directoryOpen} aria-controls={directoryListId}
-            aria-label={directoryOpen ? t('收起课程目录', 'Collapse course lessons') : t('展开课程目录', 'Expand course lessons')}
-            onToggle={() => setDirectoryPreference(!directoryOpen)}>
+          {compact ? <button type="button" className="btn-secondary" aria-haspopup="dialog" disabled={!lessons.length} onClick={() => setDialogOpen(true)}>
+            <ListOrdered size={18} aria-hidden />{directoryLabel}
+          </button> : <MoreToggle ref={sidebarToggle} animate={false} expanded={sidebarOpen} aria-controls={directoryListId}
+            aria-label={sidebarOpen ? t('收起课程目录', 'Collapse course lessons') : t('展开课程目录', 'Expand course lessons')}
+            onToggle={() => setSidebarOpen(!sidebarOpen)}>
             {directoryLabel}
-          </MoreToggle>
+          </MoreToggle>}
         </h2>
         {index >= 0 && <div className="platform-learning-directory-progress" aria-live="polite">
           <span>{t(`第 ${index + 1} / ${lessons.length} 节`, `Lesson ${index + 1} of ${lessons.length}`)}</span>
@@ -132,31 +168,12 @@ export function PlatformClassroom(props: Props) {
             aria-label={t('已完成课时', 'Completed lessons')} />
         </div>}
       </header>
-      <MoreTogglePanel id={directoryListId} className="platform-learning-directory-panel" expanded={directoryOpen} animate={false} keepMounted>
-        <ol className="platform-learning-directory-scroll" ref={playlist} tabIndex={0} role="list" aria-label={t('课时列表', 'Lesson list')}>
-          {lessons.map((item, index) => {
-            const displayTitle = platformLessonTitle(item, t);
-            const current = item.id === lessonId ? 'step' : undefined;
-            const Icon = item.locked ? LockKeyhole : item.hasVideo === false ? BookOpen : VideoPlayIcon;
-            const label = <>
-              <span className="platform-learning-directory-title">{displayTitle}</span>
-              <span className="platform-learning-lesson-status">
-                {completed.has(item.id) && <small>{t('已完成', 'Completed')}</small>}
-                <Icon size={15} aria-hidden />
-                {item.locked && <span className="sr-only">{t('需要解锁', 'Unlock required')}</span>}
-              </span>
-              <PlatformLessonThumbnail poster={item.posterUrl} title={displayTitle} position={index + 1}
-                video={item.hasVideo !== false} duration={item.durationSeconds} sizes="96px" />
-            </>;
-            return <li key={item.id}>
-              {item.locked ? <button className="platform-learning-directory-locked" type="button" disabled aria-current={current}>{label}</button>
-                : onSelectLesson ? <button type="button" aria-current={current} onClick={() => selectFromDirectory(item)}>{label}</button>
-                  : <AppLink href={platformCourseLessonHref(courseId, item.id)} prefetch={false} aria-current={current}>{label}</AppLink>}
-            </li>;
-          })}
-        </ol>
-      </MoreTogglePanel>
+      {!compact && <MoreTogglePanel id={directoryListId} className="platform-learning-directory-panel" expanded={sidebarOpen} animate={false} keepMounted>
+        {lessonList()}
+      </MoreTogglePanel>}
     </nav>
+    {compact && dialogOpen && <SettingsDialog heading label={directoryLabel} panelClassName="platform-directory-dialog"
+      onClose={() => setDialogOpen(false)}>{lessonList}</SettingsDialog>}
   </div>;
 }
 
@@ -166,12 +183,13 @@ function lessonHeadingKey(title: string): string {
   return display.replace(/^(?:引言|先导课|试听课?|正式课|Introduction|Trial(?: lessons?)?|Core lessons?)(?:\s*[:：–—-]\s*|\s+|(?=\d))/i, '').trim() || display;
 }
 
-function ClassroomLessonSession({ courseId, lessonId, title, locked = false, startTime, lessons, onSelectLesson, renderMedia, classroom, hasCourseDirectory, updateDirectory, drafts }: Props & {
+function ClassroomLessonSession({ courseId, lessonId, title, locked = false, startTime, lessons, onSelectLesson, renderMedia, classroom, hasCourseDirectory, updateDirectory, drafts, onTheaterChange }: Props & {
   lessons: LearningLesson[];
   drafts: Map<string, NoteDraft>;
   classroom: RefObject<HTMLDivElement | null>;
   hasCourseDirectory: boolean;
   updateDirectory: (snapshot: DirectorySnapshot) => void;
+  onTheaterChange: (theater: boolean) => void;
 }) {
   const t = useT(); const user = useAuthUser();
   const [lesson,setLesson] = useState<PlatformEntity | null>(null);
@@ -181,6 +199,22 @@ function ClassroomLessonSession({ courseId, lessonId, title, locked = false, sta
   const [retry, setRetry] = useState(0);
   const [error,setError] = useState(''); const [saveError,setSaveError] = useState('');
   const [video,setVideo] = useState<HTMLVideoElement | null>(null);
+  // Theater mode belongs to the player, which can toggle it via a shortcut or a button.
+  useEffect(() => {
+    const player = video?.closest('.lesson-video-player');
+    if (!player) return;
+    let theater = false;
+    const sync = () => {
+      const next = player.classList.contains('is-theater');
+      if (next === theater) return;
+      theater = next;
+      onTheaterChange(theater);
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(player, { attributes: true, attributeFilter: ['class'] });
+    sync();
+    return () => { observer.disconnect(); if (theater) onTheaterChange(false); };
+  }, [video, onTheaterChange]);
   const [initialPosition,setInitialPosition] = useState(startTime ?? 0);
   const [editing,setEditing] = useState<LearningNote | null>(null); const [draft,setDraft] = useState('');
   const [draftPosition,setDraftPosition] = useState(0); const [noteOpen,setNoteOpen] = useState(false); const [busy,setBusy] = useState(false);
@@ -241,7 +275,7 @@ function ClassroomLessonSession({ courseId, lessonId, title, locked = false, sta
       if (!user) {
         if (getOwnerKey() !== ownerKey) return;
         if (positionSeconds === 0 && !ended && !readGuestLessonProgress(lessonId)) return;
-        const completed = saveGuestLessonProgress(lessonId, positionSeconds, ended);
+        const completed = saveGuestLessonProgress(lessonId, positionSeconds, ended, courseId);
         if (ended && completed) updateDirectory({ completedLessonIds: [lessonId] });
         return;
       }
@@ -268,7 +302,7 @@ function ClassroomLessonSession({ courseId, lessonId, title, locked = false, sta
     return()=>{save();video.removeEventListener('timeupdate',tick);video.removeEventListener('pause',pause);video.removeEventListener('ended',ended);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',pagehide);if (!user) video.removeEventListener('seeked', pause);};
     // Only a new player/session installs listeners; progress updates must not trigger save loops.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[video,user,lessonId,Boolean(state)]);
+  },[video,user,courseId,lessonId,Boolean(state)]);
   const index = lessons.findIndex(item => item.id === lessonId);
   const previous = index > 0 ? lessons.slice(0, index).findLast(item => !item.locked) : undefined;
   const next = index >= 0 ? lessons.slice(index + 1).find(item => !item.locked) : undefined;
@@ -350,13 +384,13 @@ function ClassroomLessonSession({ courseId, lessonId, title, locked = false, sta
   const waiting = !denied && (!lesson || (user && !state));
   const readBody=(body:unknown):string=>{if(typeof body==='string')return body; if(!body||typeof body!=='object')return ''; const fields=body as Record<string,unknown>; return ['markdown','text','content'].map(key=>fields[key]).find((value):value is string=>typeof value==='string'&&Boolean(value.trim()))??'';};
   const markdown=readBody(data[english?'bodyEn':'bodyZh'])||readBody(data[english?'bodyZh':'bodyEn']);
-  const materials = markdown ? <PlatformLessonMarkdown body={markdown} courseId={courseId} lessonId={lessonId}
+  const materials = useMemo(() => markdown ? <PlatformLessonMarkdown body={markdown} courseId={courseId} lessonId={lessonId}
     allowElement={(element, index, parent) => {
       if (index !== 0 || parent?.type !== 'root' || !/^h[1-6]$/.test(element.tagName)) return true;
       let heading = '';
       visit(element, 'text', node => { heading += node.value; });
       return lessonHeadingKey(heading) !== lessonHeadingKey(title);
-    }} /> : null;
+    }} /> : null, [markdown, courseId, lessonId, title]);
   const noteAction = !denied && user && !noteOpen ? <button className="platform-text-button platform-note-start" type="button"
     aria-label={!unsaved && hasMedia ? t('在当前时间记一笔', 'Take a note at this moment') : undefined}
     disabled={busy} onClick={() => openNote()}>
@@ -433,7 +467,7 @@ function ClassroomLessonSession({ courseId, lessonId, title, locked = false, sta
         {!hasMedia && noteForm}
         {state?.notes.map(note => <article key={note.id}>
           {hasMedia && <button type="button" className="platform-text-button" onClick={() => seek(note.positionSeconds ?? 0)}>{learningTime(note.positionSeconds ?? 0)}</button>}
-          <div className="platform-prose">{renderArticleMarkdown(note.body)}</div>
+          <PlatformNoteBody body={note.body} />
           <div className="platform-write-actions">
             <button type="button" className="platform-text-button" disabled={noteOpen || busy || !!unsaved} onClick={() => openNote(note)}>{t('编辑','Edit')}</button>
             <button type="button" className="platform-text-button" disabled={noteOpen || busy || !!unsaved} onClick={() => {
@@ -449,68 +483,102 @@ function ClassroomLessonSession({ courseId, lessonId, title, locked = false, sta
 function ClassroomQuiz({data,lessonId,attempts,onSaved}:{data:Record<string,unknown>;lessonId:string;attempts:LearningAttempt[];onSaved:()=>Promise<void>}){
   const t=useT();const english=t('zh','en')==='en';const questions=(Array.isArray(data.questions)?data.questions:[]) as Record<string,unknown>[];
   const [answers,setAnswers]=useState<Record<string,unknown>>({});const [result,setResult]=useState<LearningAttempt|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [reviewedAttempt, setReviewedAttempt] = useState<LearningAttempt>();
+  const shownResult = reviewedAttempt ?? result;
+  const historyLabel = t('作答记录', 'Attempt history');
   const latest=attempts.find(item=>item.quizId===data.quizId);const exhausted=Number(data.maxAttempts)>0&&Number(latest?.attemptNumber??0)>=Number(data.maxAttempts);
   if(!data.quizId||!questions.length)return null;
   const complete=questions.every(question=>{const answer=answers[String(question.id)];return answer!==undefined&&answer!==''&&(!Array.isArray(answer)||answer.length>0);});
-  const describe=(question:Record<string,unknown>,answer:unknown):string=>{const choices=Array.isArray(question.choices)?question.choices:[];return Array.isArray(answer)?answer.map(value=>String(choices[Number(value)]??value)).join(', '):String(choices[Number(answer)]??answer??'');};
-  return <section className="platform-learning-panel" data-site-surface="panel"><h3>{t('课后测验','Lesson quiz')}</h3>
-    {latest && <p><span className="platform-inline-facts">
+  const booleanLabel = (value: boolean) => value ? t('正确', 'True') : t('错误', 'False');
+  const describe = (question: Record<string, unknown>, answer: unknown): string => {
+    if (question.type === 'boolean' && typeof answer === 'boolean') return booleanLabel(answer);
+    const choices = Array.isArray(question.choices) ? question.choices : [];
+    const label = (value: unknown) => String(choices[Number(value)] ?? value ?? '');
+    return Array.isArray(answer) ? answer.map(label).join(t('、', ', ')) : label(answer);
+  };
+  return <section className="platform-learning-panel" data-site-surface="panel">
+    <div className="platform-quiz-heading">
+      <h3>{t('课后测验','Lesson quiz')}</h3>
+      {attempts.length > 0 && <button type="button" className="platform-text-button" aria-haspopup="dialog"
+        disabled={busy} onClick={() => setHistoryOpen(true)}>
+        {historyLabel}<ChevronRight size={16} aria-hidden />
+      </button>}
+    </div>
+    {latest && !reviewedAttempt && <p><span className="platform-inline-facts">
       <span>{t('上次成绩', 'Last score')} {latest.scoreBps / 100}%</span>
       <span>{t(`第 ${latest.attemptNumber} 次`, `Attempt ${latest.attemptNumber}`)}</span>
     </span></p>}
-    {result && <p role="status"><span className="platform-inline-facts">
-      <strong>{result.scoreBps / 100}%</strong>
-      <span>{result.passed ? t('通过', 'Passed') : t('未通过', 'Not passed')}</span>
-      {result.awardedPoints ? <span>+5</span> : null}
+    {shownResult && <p role="status"><span className="platform-inline-facts">
+      {reviewedAttempt && <span>{t(`第 ${reviewedAttempt.attemptNumber} 次`, `Attempt ${reviewedAttempt.attemptNumber}`)}</span>}
+      <strong>{shownResult.scoreBps / 100}%</strong>
+      <span>{shownResult.passed ? t('通过', 'Passed') : t('未通过', 'Not passed')}</span>
+      {shownResult.awardedPoints ? <span>+5</span> : null}
     </span></p>}
     <form onSubmit={event=>{event.preventDefault();setBusy(true);setError('');void platformLearningRequest<LearningAttempt>(`/learning/lessons/${lessonId}/quiz`,{quizId:data.quizId,answers}).then(async next=>{setResult(next);await onSaved();}).catch(reason=>setError(String(reason))).finally(()=>setBusy(false));}}>
       {questions.map((question, index) => {
         const id = String(question.id);
         const choices = Array.isArray(question.choices) ? question.choices : [];
-        const feedback = result?.feedback?.find(row => row.questionId === id);
+        const multiple = question.type === 'multiple_choice';
+        const options = question.type === 'boolean'
+          ? [true, false].map(value => ({ value, label: booleanLabel(value) }))
+          : multiple || question.type === 'single_choice'
+            ? choices.map((choice, value) => ({ value, label: String(choice) })) : null;
+        const feedback = shownResult?.feedback?.find(row => row.questionId === id);
+        const answer = reviewedAttempt ? feedback?.selected : answers[id];
         const prompt = String(question[english ? 'promptEn' : 'promptZh'] || question.promptZh || question.promptEn || '');
         const setAnswer = (answer: unknown) => setAnswers(previous => ({ ...previous, [id]: answer }));
-        return <fieldset key={id} disabled={busy || !!result || exhausted}>
+        return <fieldset key={id} disabled={busy || !!shownResult || exhausted}>
           <legend>{index + 1}. {prompt}</legend>
-          {question.type === 'multiple_choice' ? <div className="platform-write-actions">
-            {choices.map((choice, i) => {
-              const selected = Array.isArray(answers[id]) && (answers[id] as number[]).includes(i);
-              return <button key={i} className="platform-answer-option" type="button" aria-pressed={selected}
-                onClick={() => setAnswers(previous => {
-                  const checked = Array.isArray(previous[id]) ? previous[id] as number[] : [];
-                  return { ...previous, [id]: checked.includes(i) ? checked.filter(value => value !== i) : [...checked, i] };
-                })}>{String(choice)}</button>;
+          {options ? <div className="platform-answer-options">
+            {options.map(({ value, label }) => {
+              const selected = multiple ? Array.isArray(answer) && answer.includes(value) : answer === value;
+              return <label className="platform-answer-option" key={String(value)}>
+                <input className="platform-answer-control" type={multiple ? 'checkbox' : 'radio'} name={`answer-${id}`} value={String(value)}
+                  checked={selected} required={!multiple} onChange={event => {
+                    if (!multiple) { setAnswer(value); return; }
+                    const previous = Array.isArray(answer) ? answer : [];
+                    setAnswer(event.currentTarget.checked ? [...previous, value] : previous.filter(item => item !== value));
+                  }} />
+                <span>{label}</span>
+              </label>;
             })}
-          </div> : question.type === 'single_choice' || question.type === 'boolean' ?
-            <select className="platform-field-control" aria-label={prompt} value={String(answers[id] ?? '')} required
-              onChange={event => {
-                const value = event.currentTarget.value;
-                setAnswer(value === '' ? '' : question.type === 'boolean' ? value === 'true' : Number(value));
-              }}>
-              <option value="">{t('请选择', 'Choose an answer')}</option>
-              {question.type === 'boolean' ? <>
-                <option value="true">{t('正确', 'True')}</option>
-                <option value="false">{t('错误', 'False')}</option>
-              </> : choices.map((choice, i) => <option key={i} value={i}>{String(choice)}</option>)}
-            </select>
-            : <input autoComplete="off" className="platform-field-control" aria-label={prompt} required
-              value={String(answers[id] ?? '')} onChange={event => setAnswer(event.currentTarget.value)} />}
+            {!multiple && !shownResult && !exhausted && <button type="button" className="platform-text-button"
+              disabled={answer === undefined || answer === ''} onClick={() => setAnswer('')}>
+              {t('清除选择', 'Clear selection')}
+            </button>}
+          </div> : <input autoComplete="off" className="platform-field-control" aria-label={prompt} required
+              value={String(answer ?? '')} onChange={event => setAnswer(event.currentTarget.value)} />}
           {feedback && <>
             <p>{feedback.correct ? t('答对了', 'Correct') : t('答错了，正确答案：', 'Incorrect. Correct answer: ') + describe(question, feedback.expected)}</p>
             {feedback.explanation && <p>{feedback.explanation}</p>}
           </>}
         </fieldset>;
       })}
-      {error?<p role="alert">{error}</p>:null}<div className="platform-write-actions platform-form-actions">{result?<button type="button" className="platform-button" disabled={exhausted} onClick={()=>{setResult(null);setAnswers({});}}>{t('重新作答','Try again')}</button>:<button className="platform-button platform-button-primary" disabled={busy||!complete||exhausted}>{busy?t('提交中…','Submitting…'):exhausted?t('已用完作答次数','No attempts remaining'):t('提交答案','Submit answers')}</button>}</div>
+      {error && !reviewedAttempt && <p role="alert">{error}</p>}
+      <div className="platform-write-actions platform-form-actions">
+        {reviewedAttempt ? <button type="button" className="platform-button" onClick={() => setReviewedAttempt(undefined)}>
+          {t('返回测验', 'Back to quiz')}
+        </button> : result ? <button type="button" className="platform-button" disabled={exhausted} onClick={() => { setResult(null); setAnswers({}); }}>
+          {t('重新作答','Try again')}
+        </button> : <button type="submit" className="platform-button platform-button-primary" disabled={busy || !complete || exhausted}>
+          {busy ? t('提交中…','Submitting…') : exhausted ? t('已用完作答次数','No attempts remaining') : t('提交答案','Submit answers')}
+        </button>}
+      </div>
     </form>
-    {attempts.length > 0 && <details>
-      <MoreToggle as="summary">{t('作答记录', 'Attempt history')}</MoreToggle>
-      {attempts.map(attempt => <p key={attempt.id}><span className="platform-inline-facts">
-        <span>{t(`第 ${attempt.attemptNumber} 次`, `Attempt ${attempt.attemptNumber}`)}</span>
-        <strong>{attempt.scoreBps / 100}%</strong>
-        <span>{attempt.passed ? t('通过', 'Passed') : t('未通过', 'Not passed')}</span>
-        <button type="button" className="platform-text-button" onClick={() => setResult(attempt)}>{t('查看结果', 'View result')}</button>
-      </span></p>)}
-    </details>}
+    {historyOpen && <SettingsDialog heading label={historyLabel} panelClassName="platform-history-dialog" onClose={() => setHistoryOpen(false)}>
+      {close => <ol className="platform-quiz-history">
+        {attempts.map(attempt => <li key={attempt.id}>
+          <button type="button" className="platform-text-button" onClick={() => { setReviewedAttempt(attempt); close(); }}>
+            <span className="platform-inline-facts">
+              <span>{t(`第 ${attempt.attemptNumber} 次`, `Attempt ${attempt.attemptNumber}`)}</span>
+              <strong>{attempt.scoreBps / 100}%</strong>
+              <span>{attempt.passed ? t('通过', 'Passed') : t('未通过', 'Not passed')}</span>
+            </span>
+            <span>{t('查看结果', 'View result')}</span>
+          </button>
+        </li>)}
+      </ol>}
+    </SettingsDialog>}
   </section>;
 }

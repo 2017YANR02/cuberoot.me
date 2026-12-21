@@ -9,6 +9,8 @@ import {
   type TeachingCampus,
   TEACHING_CAMPUS_STATUSES,
   type TeachingGroup,
+  type CreateTeachingGroupInput,
+  type ChangeTeachingGroupLeadInput,
   TEACHING_GROUP_STATUSES,
   TEACHING_MEMBER_STATUSES,
   type TeachingStudentGroupMembership,
@@ -33,6 +35,8 @@ import {
   unicodeCodePointLength,
   positiveBigIntString,
   isoTimestamp,
+  uuidString,
+  boolean,
   nullableNumber,
   nullableString,
   optionalNullableString,
@@ -46,7 +50,7 @@ import {
   pageQuery,
 } from './pagination';
 
-function organization(value: unknown): TeachingOrganizationAccess {
+export function organization(value: unknown): TeachingOrganizationAccess {
   const item = record(value, 'organization');
   return {
     id: string(item.id, 'organization.id'),
@@ -241,7 +245,19 @@ function auditEvent(value: unknown): TeachingAuditEvent {
 
 function student(value: unknown): TeachingStudent {
   const item = record(value, 'student');
+  const groups = item.groups ?? [];
+  if (!Array.isArray(groups)) throw new TeachingApiError('INVALID_RESPONSE', 502, 'Invalid student groups');
   return {
+    groups: groups.map(entry => {
+      const group = record(entry, 'student.group');
+      return {
+        groupId: string(group.groupId, 'student.groupId'),
+        groupName: string(group.groupName, 'student.groupName'),
+        ...(group.campusOptional === true && { campusOptional: true }),
+        campusId: nullableString(group.campusId, 'student.campusId'),
+        campusName: nullableString(group.campusName, 'student.campusName'),
+      };
+    }),
     id: string(item.id, 'student.id'),
     accountUserId: nullableNumber(item.accountUserId, 'student.accountUserId'),
     externalRef: nullableString(item.externalRef, 'student.externalRef'),
@@ -268,8 +284,21 @@ function campus(value: unknown): TeachingCampus {
 
 function group(value: unknown): TeachingGroup {
   const item = record(value, 'group');
+  if (!Array.isArray(item.leads)) throw new TeachingApiError('INVALID_RESPONSE', 502, 'Missing class leads');
   return {
     id: string(item.id, 'group.id'),
+    leads: item.leads.map(value => {
+      const lead = record(value, 'group.lead');
+      return {
+        assignmentId: uuidString(lead.assignmentId, 'lead.assignmentId'),
+        userId: integer(lead.userId, 'lead.userId', 1),
+        displayName: string(lead.displayName, 'lead.displayName'),
+        current: boolean(lead.current, 'lead.current'),
+        startsAt: isoTimestamp(lead.startsAt, 'lead.startsAt'),
+        endsAt: lead.endsAt === null ? null : isoTimestamp(lead.endsAt, 'lead.endsAt'),
+      };
+    }),
+    ...(item.campusOptional === true && { campusOptional: true }),
     campusId: nullableString(item.campusId, 'group.campusId'),
     code: nullableString(item.code, 'group.code'),
     name: string(item.name, 'group.name'),
@@ -282,7 +311,10 @@ function group(value: unknown): TeachingGroup {
 
 function member(value: unknown): TeachingMember {
   const item = record(value, 'member');
+  const campusIds = item.campusIds ?? [];
+  if (!Array.isArray(campusIds)) throw new TeachingApiError('INVALID_RESPONSE', 502, 'Invalid member campuses');
   return {
+    campusIds: campusIds.map(id => string(id, 'member.campusId')),
     userId: integer(item.userId, 'member.userId', 1),
     displayName: string(item.displayName, 'member.displayName'),
     avatarUrl: optionalNullableString(item.avatarUrl, 'member.avatarUrl'),
@@ -391,16 +423,22 @@ export async function listTeachingAuditEvents(
   );
 }
 
-export async function listTeachingStudents(orgSlug: string, pageNumber = 1, pageSize = 25): Promise<TeachingPage<TeachingStudent>> {
-  return page(await request(orgPath(orgSlug, `/students${pageQuery(pageNumber, pageSize)}`)), 'students', student);
+export async function listTeachingStudents(orgSlug: string, pageNumber = 1, pageSize = 25, q = ''): Promise<TeachingPage<TeachingStudent>> {
+  const query = new URLSearchParams(pageQuery(pageNumber, pageSize));
+  if (q.trim()) query.set('q', q.trim());
+  return page(await request(orgPath(orgSlug, `/students?${query}`)), 'students', student);
 }
 
 export async function createTeachingStudent(
   orgSlug: string,
-  input: { displayName: string; externalRef: string | null },
+  input: { displayName: string; externalRef: string | null; groupId?: string | null },
   idempotencyKey: string,
 ): Promise<TeachingStudent> {
-  return student(record(await post(orgPath(orgSlug, '/students'), input, idempotencyKey), 'student create').student);
+  const created = student(record(await post(orgPath(orgSlug, '/students'), input, idempotencyKey), 'student create').student);
+  if (input.groupId != null && !created.groups.some(group => group.groupId === input.groupId && (group.campusId || group.campusOptional))) {
+    throw new TeachingApiError('INVALID_RESPONSE', 502, 'Could not confirm class membership');
+  }
+  return created;
 }
 
 export async function getTeachingStudent(orgSlug: string, studentId: string): Promise<TeachingStudent> {
@@ -413,10 +451,21 @@ export async function listTeachingMembers(orgSlug: string, pageNumber = 1, pageS
 
 export async function createTeachingMember(
   orgSlug: string,
-  input: { userId: number; role: Exclude<TeachingOrganizationRole, 'owner'> },
+  input: { userId: number; role: Exclude<TeachingOrganizationRole, 'owner'>; campusIds?: string[] },
   idempotencyKey: string,
 ): Promise<TeachingMember> {
-  return member(record(await post(orgPath(orgSlug, '/members'), input, idempotencyKey), 'member create').member);
+  const created = member(record(await post(orgPath(orgSlug, '/members'), input, idempotencyKey), 'member create').member);
+  if (input.campusIds?.some(id => !created.campusIds.includes(id))) {
+    throw new TeachingApiError('INVALID_RESPONSE', 502, 'Could not confirm teacher campuses');
+  }
+  return created;
+}
+
+export async function setTeachingMemberCampuses(
+  orgSlug: string, userId: number, campusIds: string[], key: string, expectedCampusIds: string[],
+) {
+  const path = orgPath(orgSlug, `/members/${userId}/campuses`);
+  return member(record(await post(path, { campusIds, expectedCampusIds }, key), 'member campuses').member);
 }
 
 export async function listTeachingCampuses(orgSlug: string, pageNumber = 1, pageSize = 25): Promise<TeachingPage<TeachingCampus>> {
@@ -431,20 +480,49 @@ export async function createTeachingCampus(
   return campus(record(await post(orgPath(orgSlug, '/campuses'), input, idempotencyKey), 'campus create').campus);
 }
 
-export async function listTeachingGroups(orgSlug: string, pageNumber = 1, pageSize = 25): Promise<TeachingPage<TeachingGroup>> {
-  return page(await request(orgPath(orgSlug, `/groups${pageQuery(pageNumber, pageSize)}`)), 'groups', group);
+export async function listTeachingGroups(orgSlug: string, pageNumber = 1, pageSize = 25, campusId?: string): Promise<TeachingPage<TeachingGroup>> {
+  const query = pageQuery(pageNumber, pageSize) + (campusId ? '&campusId=' + encodeURIComponent(campusId) : '');
+  return page(await request(orgPath(orgSlug, `/groups${query}`)), 'groups', group);
 }
 
 export async function createTeachingGroup(
   orgSlug: string,
-  input: { campusId: string | null; code: string | null; name: string },
+  input: CreateTeachingGroupInput,
   idempotencyKey: string,
 ): Promise<TeachingGroup> {
-  return group(record(await post(orgPath(orgSlug, '/groups'), input, idempotencyKey), 'group create').group);
+  return groupWithLead(await post(orgPath(orgSlug, '/groups'), input, idempotencyKey), input.teacherUserId);
+}
+
+function groupWithLead(response: unknown, teacherUserId?: number) {
+  const result = group(record(response, 'group mutation').group);
+  if (result.leads.length !== 1 || !result.leads[0].current || (teacherUserId !== undefined && result.leads[0].userId !== teacherUserId) || result.leads[0].endsAt !== null) {
+    throw new TeachingApiError('INVALID_RESPONSE', 502, 'Could not confirm class lead');
+  }
+  return result;
+}
+
+export async function changeTeachingGroupLead(
+  orgSlug: string, groupId: string, input: ChangeTeachingGroupLeadInput, idempotencyKey: string,
+): Promise<TeachingGroup> {
+  const path = orgPath(orgSlug, `/groups/${encodeURIComponent(groupId)}/lead`);
+  const result = groupWithLead(await post(path, input, idempotencyKey), input.teacherUserId);
+  if (result.id !== groupId) throw new TeachingApiError('INVALID_RESPONSE', 502, 'Unexpected class');
+  return result;
 }
 
 export async function getTeachingGroup(orgSlug: string, groupId: string): Promise<TeachingGroup> {
   return group(record(await request(orgPath(orgSlug, `/groups/${encodeURIComponent(groupId)}`)), 'group').group);
+}
+
+export async function setTeachingGroupCampus(
+  orgSlug: string, groupId: string, input: ChangeTeachingGroupLeadInput & { campusId: string }, key: string,
+) {
+  const path = orgPath(orgSlug, `/groups/${encodeURIComponent(groupId)}/campus`);
+  const result = groupWithLead(await post(path, input, key), input.teacherUserId);
+  if (result.id !== groupId || result.campusId !== input.campusId) {
+    throw new TeachingApiError('INVALID_RESPONSE', 502, 'Unexpected class or campus');
+  }
+  return result;
 }
 
 export async function listTeachingGroupMemberships(
@@ -452,9 +530,13 @@ export async function listTeachingGroupMemberships(
   groupId: string,
   pageNumber = 1,
   pageSize = 25,
+  filters: { q?: string; current?: boolean } = {},
 ): Promise<TeachingPage<TeachingStudentGroupMembership>> {
+  const query = new URLSearchParams(pageQuery(pageNumber, pageSize));
+  if (filters.q?.trim()) query.set('q', filters.q.trim());
+  if (filters.current) query.set('current', '1');
   return page(
-    await request(orgPath(orgSlug, `/groups/${encodeURIComponent(groupId)}/students${pageQuery(pageNumber, pageSize)}`)),
+    await request(orgPath(orgSlug, `/groups/${encodeURIComponent(groupId)}/students?${query}`)),
     'memberships',
     studentGroupMembership,
   );
@@ -463,7 +545,7 @@ export async function listTeachingGroupMemberships(
 export async function createTeachingGroupMembership(
   orgSlug: string,
   groupId: string,
-  input: { studentId: string; effectiveFrom: string; effectiveTo: string | null },
+  input: { studentId: string; effectiveFrom?: string; effectiveTo?: string | null },
   idempotencyKey: string,
 ): Promise<TeachingStudentGroupMembership> {
   const envelope = record(await post(orgPath(orgSlug, `/groups/${encodeURIComponent(groupId)}/students`), input, idempotencyKey), 'membership create');
@@ -491,15 +573,6 @@ export async function listTeachingTeacherAssignments(
     pageSize: String(Math.min(100, Math.max(1, pageSize))),
   });
   return page(await request(orgPath(orgSlug, `/teacher-assignments?${query}`)), 'assignments', teacherAssignment);
-}
-
-export async function createTeachingTeacherAssignment(
-  orgSlug: string,
-  input: { teacherUserId: number; groupId: string | null; studentId: string | null; effectiveFrom: string; effectiveTo: string | null },
-  idempotencyKey: string,
-): Promise<TeachingTeacherAssignment> {
-  const envelope = record(await post(orgPath(orgSlug, '/teacher-assignments'), input, idempotencyKey), 'assignment create');
-  return teacherAssignment(envelope.assignment);
 }
 
 export async function revokeTeachingTeacherAssignment(

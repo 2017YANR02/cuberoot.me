@@ -209,6 +209,7 @@ export interface PlatformActionResult {
   code?: string;
   status?: string;
   orderId?: string;
+  orderNumber?: string;
   totalAmountMinor?: number;
   currency?: string;
   itemId?: string;

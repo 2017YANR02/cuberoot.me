@@ -1,5 +1,6 @@
 import {
   TEACHING_ATTENDANCE_STATUSES,
+  TEACHING_CREDIT_UNITS,
   TEACHING_FEEDBACK_VISIBILITIES,
   TEACHING_ORGANIZATION_ROLES,
   TEACHING_SESSION_STATUSES,
@@ -48,7 +49,7 @@ import {
 } from './pagination';
 import { request, post } from './transport';
 
-const TEACHING_SESSION_TEACHER_ROLES = ['lead', 'assistant'] as const;
+const TEACHING_SESSION_TEACHER_ROLES = ['lead', 'assistant', 'substitute'] as const;
 
 function sessionTeacher(value: unknown): TeachingSessionTeacher {
   const item = record(value, 'session.teacher');
@@ -62,14 +63,18 @@ function sessionTeacher(value: unknown): TeachingSessionTeacher {
 function attendance(value: unknown): TeachingAttendance {
   const item = record(value, 'attendance');
   const creditCost = integer(item.creditCost, 'attendance.creditCost');
-  if (creditCost > 1_000_000) {
-    throw new TeachingApiError('INVALID_RESPONSE', 502, 'attendance.creditCost is invalid');
+  const studentPackageId = optionalNullableString(item.studentPackageId, 'attendance.studentPackageId');
+  const creditUnit = item.creditUnit == null ? null : enumValue(item.creditUnit, TEACHING_CREDIT_UNITS, 'attendance.creditUnit');
+  if (creditCost > 1_000_000 || (item.creditUnit !== undefined
+      && ((creditUnit === null) !== (creditCost === 0) || (studentPackageId === null) !== (creditCost === 0)))) {
+    throw new TeachingApiError('INVALID_RESPONSE', 502, 'Invalid attendance billing');
   }
   return {
     id: string(item.id, 'attendance.id'),
     studentId: string(item.studentId, 'attendance.studentId'),
     displayName: optionalNullableString(item.displayName, 'attendance.displayName'),
-    studentPackageId: optionalNullableString(item.studentPackageId, 'attendance.studentPackageId'),
+    studentPackageId,
+    ...(item.creditUnit !== undefined && { creditUnit }),
     status: enumValue(item.status, TEACHING_ATTENDANCE_STATUSES, 'attendance.status'),
     creditCost,
     notes: canonicalBoundedResponseString(item.notes, 'attendance.notes', 500),
@@ -102,11 +107,20 @@ export function lessonFeedback(value: unknown): TeachingLessonFeedback {
   };
 }
 
-function sessionSummary(value: unknown): TeachingSessionSummary {
+export function sessionSummary(value: unknown): TeachingSessionSummary {
   const item = record(value, 'session');
   if (!Array.isArray(item.teachers)) throw new TeachingApiError('INVALID_RESPONSE', 502, 'session.teachers is invalid');
+  const attendanceCount = integer(item.attendanceCount, 'session.attendanceCount');
+  // Older ungrouped sessions and stored idempotency responses omit both fields.
+  const grouped = item.groupId != null || item.groupName != null;
+  const names = item.attendeeNames;
+  if (names !== undefined && (!Array.isArray(names) || names.length > Math.min(3, attendanceCount))) {
+    throw new TeachingApiError('INVALID_RESPONSE', 502, 'session.attendeeNames is invalid');
+  }
   return {
     id: string(item.id, 'session.id'),
+    groupId: grouped ? uuidString(item.groupId, 'session.groupId') : null,
+    groupName: grouped ? canonicalResponseString(item.groupName, 'session.groupName', 160) : null,
     title: string(item.title, 'session.title'),
     startsAt: string(item.startsAt, 'session.startsAt'),
     endsAt: string(item.endsAt, 'session.endsAt'),
@@ -117,7 +131,8 @@ function sessionSummary(value: unknown): TeachingSessionSummary {
     completedAt: nullableString(item.completedAt, 'session.completedAt'),
     cancelledAt: nullableString(item.cancelledAt, 'session.cancelledAt'),
     teachers: item.teachers.map(sessionTeacher),
-    attendanceCount: integer(item.attendanceCount, 'session.attendanceCount'),
+    attendanceCount,
+    ...(names !== undefined && { attendeeNames: names.map(name => string(name, 'session.attendeeNames')) }),
     createdAt: string(item.createdAt, 'session.createdAt'),
     updatedAt: string(item.updatedAt, 'session.updatedAt'),
   };
@@ -137,16 +152,16 @@ const TEACHING_LEAVE_ACTOR_ROLES = ['owner', 'admin', 'teacher', 'assistant', 's
 
 const TEACHING_LEARNER_TEACHER_ROLES = ['teacher', 'assistant'] as const;
 
-function teachingActorSnapshot(value: unknown, label: string): TeachingAttendanceActorSnapshot {
+function teachingActorSnapshot(
+  value: unknown, label: string, guardianDecision = false,
+): TeachingAttendanceActorSnapshot {
   const item = exactRecord(value, ['userId', 'displayName', 'role', 'relationship'], label);
   const role = enumValue(item.role, TEACHING_LEAVE_ACTOR_ROLES, `${label}.role`);
   const relationship = nullableString(item.relationship, `${label}.relationship`);
   if (
-    (role === 'guardian' && (
-      relationship === null
-      || relationship.length > 100
-      || relationship.trim() !== relationship
-    ))
+    (role === 'guardian' && (relationship === null
+      ? !guardianDecision
+      : !relationship.length || relationship.length > 100 || relationship.trim() !== relationship))
     || (role !== 'guardian' && relationship !== null)
   ) {
     throw new TeachingApiError('INVALID_RESPONSE', 502, `${label}.relationship is invalid`);
@@ -181,7 +196,16 @@ function leaveRequest(value: unknown): TeachingLeaveRequest {
   const decisionReason = item.decisionReason === null
     ? null
     : canonicalResponseString(item.decisionReason, 'leaveRequest.decisionReason', 500);
-  const decidedBy = nullableStaffActorSnapshot(item.decidedBy, 'leaveRequest.decidedBy');
+  const requestedBy = teachingActorSnapshot(item.requestedBy, 'leaveRequest.requestedBy');
+  // Only the request stores a guardian relationship. A self-withdrawal has no
+  // second relationship snapshot, but must match the original user and role.
+  const decidedBy = item.decidedBy !== null && status === 'cancelled'
+    ? teachingActorSnapshot(item.decidedBy, 'leaveRequest.decidedBy', true)
+    : nullableStaffActorSnapshot(item.decidedBy, 'leaveRequest.decidedBy');
+  if ((decidedBy?.role === 'student' || decidedBy?.role === 'guardian')
+      && (decidedBy.userId !== requestedBy.userId || decidedBy.role !== requestedBy.role)) {
+    throw new TeachingApiError('INVALID_RESPONSE', 502, 'Invalid leave withdrawal by another learner');
+  }
   const decidedAt = item.decidedAt === null ? null : isoTimestamp(item.decidedAt, 'leaveRequest.decidedAt');
   const hasDecision = decisionReason !== null && decidedBy !== null && decidedAt !== null;
   if (
@@ -201,7 +225,7 @@ function leaveRequest(value: unknown): TeachingLeaveRequest {
     status,
     reason: canonicalResponseString(item.reason, 'leaveRequest.reason', 500),
     decisionReason,
-    requestedBy: teachingActorSnapshot(item.requestedBy, 'leaveRequest.requestedBy'),
+    requestedBy,
     decidedBy,
     decidedAt,
     createdAt: isoTimestamp(item.createdAt, 'leaveRequest.createdAt'),
@@ -230,8 +254,8 @@ function makeupAttempt(value: unknown): TeachingMakeupAttempt {
   ) {
     throw new TeachingApiError('INVALID_RESPONSE', 502, 'makeupAttempt resolution state is invalid');
   }
-  const creditCost = integer(item.creditCost, 'makeupAttempt.creditCost', 1);
-  if (creditCost > 1_000_000) {
+  const creditCost = integer(item.creditCost, 'makeupAttempt.creditCost');
+  if (creditCost > 1_000_000 || (item.studentPackageId === null) !== (creditCost === 0)) {
     throw new TeachingApiError('INVALID_RESPONSE', 502, 'makeupAttempt.creditCost is invalid');
   }
   return {
@@ -242,7 +266,7 @@ function makeupAttempt(value: unknown): TeachingMakeupAttempt {
     targetSessionId: uuidString(item.targetSessionId, 'makeupAttempt.targetSessionId'),
     targetAttendanceId: uuidString(item.targetAttendanceId, 'makeupAttempt.targetAttendanceId'),
     studentId: uuidString(item.studentId, 'makeupAttempt.studentId'),
-    studentPackageId: uuidString(item.studentPackageId, 'makeupAttempt.studentPackageId'),
+    studentPackageId: item.studentPackageId === null ? null : uuidString(item.studentPackageId, 'makeupAttempt.studentPackageId'),
     creditCost,
     status,
     reason: canonicalResponseString(item.reason, 'makeupAttempt.reason', 500),
@@ -351,12 +375,69 @@ function makeupCandidate(value: unknown): TeachingMakeupCandidate {
   };
 }
 
+export async function getTeachingSessionRoster(orgSlug: string, groupId: string | null, startsAt: string, signal?: AbortSignal) {
+  const prefix = groupId === null ? '' : `/groups/${encodeURIComponent(groupId)}`;
+  const path = `${prefix}/session-roster?startsAt=${encodeURIComponent(startsAt)}`;
+  const keys = ['groupId', 'startsAt', 'students'];
+  if (groupId === null) keys.push('next');
+  const entries: unknown[] = [];
+  let cursor = '';
+  do {
+    const url = path + (cursor ? '&after=' + encodeURIComponent(cursor) : '');
+    const result = exactRecord(await request(orgPath(orgSlug, url), { signal }), keys, 'session roster');
+    if (result.groupId !== groupId || result.startsAt !== startsAt || !Array.isArray(result.students)) {
+      throw new TeachingApiError('INVALID_RESPONSE', 502, 'Session roster does not match the requested class and time');
+    }
+    entries.push(...result.students);
+    if (groupId !== null || result.next === null) break;
+    const next = uuidString(result.next, 'roster.next');
+    if (next <= cursor || next !== result.students.at(-1)?.id) {
+      throw new TeachingApiError('INVALID_RESPONSE', 502, 'Invalid roster cursor');
+    }
+    cursor = next;
+  } while (cursor);
+  const seen = new Set<string>();
+  const students = entries.map(value => {
+    const item = exactRecord(value, ['id', 'displayName', 'externalRef', 'hasPackages', 'packages'], 'roster student');
+    const id = uuidString(item.id, 'student.id');
+    if (seen.has(id) || typeof item.hasPackages !== 'boolean' || !Array.isArray(item.packages)
+      || (!item.hasPackages && item.packages.length)) {
+      throw new TeachingApiError('INVALID_RESPONSE', 502, 'Invalid roster or billing choices');
+    }
+    seen.add(id);
+    return {
+      id, displayName: string(item.displayName, 'student.displayName'),
+      externalRef: nullableString(item.externalRef, 'student.externalRef'),
+      hasPackages: item.hasPackages,
+      packages: item.packages.map(value => {
+        const pack = exactRecord(value, ['id', 'productName', 'creditUnit', 'remainingCredits'], 'roster package');
+        return {
+          id: uuidString(pack.id, 'package.id'), productName: string(pack.productName, 'package.productName'),
+          creditUnit: enumValue(pack.creditUnit, TEACHING_CREDIT_UNITS, 'package.creditUnit'),
+          remainingCredits: integer(pack.remainingCredits, 'package.remainingCredits', 1),
+        };
+      }),
+    };
+  });
+  if (groupId === null) students.sort((a, b) => a.displayName.localeCompare(b.displayName));
+  return { groupId, startsAt, students };
+}
+
 export async function listTeachingSessions(
   orgSlug: string,
   pageNumber = 1,
   pageSize = 25,
-): Promise<TeachingPage<TeachingSessionSummary>> {
-  return page(await request(orgPath(orgSlug, `/sessions${pageQuery(pageNumber, pageSize)}`)), 'sessions', sessionSummary);
+  date?: string,
+  groupId?: string,
+): Promise<TeachingPage<TeachingSessionSummary> & { supportsGroupScheduling: boolean }> {
+  const query = pageQuery(pageNumber, pageSize) + (date ? `&date=${encodeURIComponent(date)}` : '')
+    + (groupId ? `&groupId=${encodeURIComponent(groupId)}` : '');
+  const response = record(await request(orgPath(orgSlug, `/sessions${query}`)), 'sessions');
+  const result = page(response, 'sessions', sessionSummary);
+  if (groupId && result.items.some(session => session.groupId !== groupId.toLowerCase())) {
+    throw new TeachingApiError('INVALID_RESPONSE', 502, 'Session outside the selected class');
+  }
+  return { ...result, supportsGroupScheduling: response.supportsGroupScheduling === true };
 }
 
 export async function createTeachingSession(
@@ -367,12 +448,18 @@ export async function createTeachingSession(
     endsAt: string;
     timezone?: string;
     teacherUserIds?: number[];
-    attendees?: Array<{ studentId: string; studentPackageId: string; creditCost: number }>;
+    groupId?: string | null;
+    expectedGroupStudentIds?: string[];
+    attendees: Array<{ studentId: string; studentPackageId: string | null; creditCost: number }>;
   },
   idempotencyKey: string,
 ): Promise<TeachingSession> {
   const envelope = record(await post(orgPath(orgSlug, '/sessions'), input, idempotencyKey), 'session create');
-  return sessionDetail(envelope.session);
+  const session = sessionDetail(envelope.session);
+  if (session.groupId !== (input.groupId?.toLowerCase() ?? null)) {
+    throw new TeachingApiError('INVALID_RESPONSE', 502, 'Could not confirm the scheduled class');
+  }
+  return session;
 }
 
 export async function getTeachingSession(orgSlug: string, sessionId: string): Promise<TeachingSession> {
@@ -584,7 +671,11 @@ export async function cancelTeachingSession(
 export async function saveTeachingAttendanceBatch(
   orgSlug: string,
   sessionId: string,
-  records: Array<{ attendanceId: string; status: Exclude<TeachingAttendanceStatus, 'expected' | 'excused'> }>,
+  records: Array<{
+    attendanceId: string;
+    status: Exclude<TeachingAttendanceStatus, 'expected' | 'excused'>;
+    expectedStatus?: TeachingAttendanceStatus;
+  }>,
   idempotencyKey: string,
 ): Promise<TeachingAttendance[]> {
   const envelope = record(
@@ -599,8 +690,13 @@ export async function completeTeachingSession(
   orgSlug: string,
   sessionId: string,
   idempotencyKey: string,
+  expectedAttendance?: readonly TeachingAttendance[],
 ): Promise<TeachingSessionCompletion> {
-  const envelope = record(await post(orgPath(orgSlug, `/sessions/${encodeURIComponent(sessionId)}/complete`), {}, idempotencyKey), 'session complete');
+  const body = expectedAttendance ? {
+    expectedAttendance: expectedAttendance.map(({ id, studentId, status, studentPackageId, creditCost }) =>
+      ({ attendanceId: id, studentId, status, studentPackageId, creditCost })),
+  } : {};
+  const envelope = record(await post(orgPath(orgSlug, `/sessions/${encodeURIComponent(sessionId)}/complete`), body, idempotencyKey), 'session complete');
   const sessionItem = record(envelope.session, 'session completion');
   const consumption = record(envelope.consumption, 'session consumption');
   return {

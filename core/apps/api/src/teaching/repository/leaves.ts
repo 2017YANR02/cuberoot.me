@@ -16,7 +16,7 @@ export const leavesRepository: Pick<TeachingSaasRepository,
       const access = await accessForRead(actor.userId, slug);
       const scope = requireSessionScope(access, 'session:read');
       const assigned = scope === 'assigned'
-        ? `AND EXISTS (SELECT 1 FROM session_teachers assigned
+        ? `AND EXISTS (SELECT 1 FROM teaching_campus_session_teachers assigned
              WHERE assigned.organization_id = session.organization_id
                AND assigned.session_id = session.id AND assigned.teacher_user_id = ?)`
         : '';

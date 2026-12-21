@@ -26,7 +26,7 @@ export const feedbackRepository: Pick<TeachingSaasRepository,
              FROM teaching_sessions session
              WHERE session.organization_id = ? AND session.id = ?
                AND EXISTS (
-                 SELECT 1 FROM session_teachers assigned
+                 SELECT 1 FROM teaching_campus_session_teachers assigned
                  WHERE assigned.organization_id = session.organization_id
                    AND assigned.session_id = session.id
                    AND assigned.teacher_user_id = ?
@@ -89,7 +89,7 @@ export const feedbackRepository: Pick<TeachingSaasRepository,
                 FROM teaching_sessions session
                 WHERE session.organization_id = ${access.id} AND session.id = ${sessionId}
                   AND EXISTS (
-                    SELECT 1 FROM session_teachers assigned
+                    SELECT 1 FROM teaching_campus_session_teachers assigned
                     WHERE assigned.organization_id = session.organization_id
                       AND assigned.session_id = session.id
                       AND assigned.teacher_user_id = ${actor.userId}
@@ -174,7 +174,9 @@ export const feedbackRepository: Pick<TeachingSaasRepository,
           throw new ConcealedTeachingPermissionDeniedException('Weekly report student not found');
         }
         const scopeClause = scope === 'assigned'
-          ? sql`AND EXISTS (
+          ? sql`AND teaching_can_read_report_week(
+              report.organization_id, ${actor.userId}, report.student_id, report.week_start, report.timezone_snapshot
+            ) AND EXISTS (
               SELECT 1
               FROM student_profiles active_student
               WHERE active_student.organization_id = report.organization_id
@@ -182,15 +184,8 @@ export const feedbackRepository: Pick<TeachingSaasRepository,
                 AND active_student.status = 'active'
             )
             AND EXISTS (
-              SELECT 1 FROM teacher_assignments direct_scope
-              WHERE direct_scope.organization_id = report.organization_id
-                AND direct_scope.teacher_user_id = ${actor.userId}
-                AND direct_scope.student_id = report.student_id
-                AND direct_scope.effective_from <= clock_timestamp()
-                AND (direct_scope.effective_to IS NULL OR direct_scope.effective_to > clock_timestamp())
-              UNION ALL
               SELECT 1
-              FROM teacher_assignments group_scope
+              FROM teaching_campus_assignments group_scope
               JOIN teaching_groups teaching_group
                 ON teaching_group.organization_id = group_scope.organization_id
                AND teaching_group.id = group_scope.group_id
@@ -244,14 +239,16 @@ export const feedbackRepository: Pick<TeachingSaasRepository,
       const scope = requireReportScope(access, 'report:read');
       return await sql.begin(async (tx) => {
         const rows = await tx`
-          SELECT * FROM teaching_weekly_reports
+          SELECT *, teaching_can_read_report_week(
+            organization_id, ${actor.userId}, student_id, week_start, timezone_snapshot
+          ) AS readable_week FROM teaching_weekly_reports
           WHERE organization_id = ${access.id} AND id = ${reportId}`;
         if (!rows.length) {
           throw new TeachingApiException('RESOURCE_NOT_FOUND', 404, 'Weekly report not found');
         }
         const report = rows[0] as Record<string, unknown>;
         if (scope === 'assigned'
-            && !await actorHasActiveStudentScope(tx, access.id, actor.userId, String(report.student_id))) {
+            && (!report.readable_week || !await actorHasActiveStudentScope(tx, access.id, actor.userId, String(report.student_id)))) {
           throw new ConcealedTeachingPermissionDeniedException('Weekly report not found');
         }
         return weeklyReportToJson(report, true);
@@ -275,6 +272,9 @@ export const feedbackRepository: Pick<TeachingSaasRepository,
             SELECT id, display_name, external_ref
             FROM student_profiles
             WHERE organization_id = ${access.id} AND id = ${input.studentId} AND status = 'active'
+              AND (${scope === 'organization'} OR teaching_can_read_report_week(
+                organization_id, ${actor.userId}, id, ${input.weekStart}::date, ${access.timezone}
+              ))
             FOR UPDATE`;
           if (!students.length) {
             throw new TeachingApiException('RESOURCE_NOT_FOUND', 404, 'Weekly report student not found');
@@ -349,7 +349,9 @@ export const feedbackRepository: Pick<TeachingSaasRepository,
           requireWritable(access);
           const scope = requireReportScope(access, 'report:manage');
           const reports = await tx`
-            SELECT * FROM teaching_weekly_reports
+            SELECT *, teaching_can_read_report_week(
+              organization_id, ${actor.userId}, student_id, week_start, timezone_snapshot
+            ) AS readable_week FROM teaching_weekly_reports
             WHERE organization_id = ${access.id} AND id = ${reportId}
             FOR UPDATE`;
           if (!reports.length) {
@@ -357,7 +359,7 @@ export const feedbackRepository: Pick<TeachingSaasRepository,
           }
           const report = reports[0] as Record<string, unknown>;
           if (scope === 'assigned'
-              && !await lockAndCheckTeacherStudentScope(tx, access, actor, String(report.student_id))) {
+              && (!report.readable_week || !await lockAndCheckTeacherStudentScope(tx, access, actor, String(report.student_id)))) {
             throw new ConcealedTeachingPermissionDeniedException('Weekly report not found');
           }
           const idem = await beginIdempotency(

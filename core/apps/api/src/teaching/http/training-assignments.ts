@@ -3,7 +3,7 @@ import { type Context } from 'hono';
 import { trainingAssignmentFilterOf, parseTrainingAssignmentInput } from '../validation/training.js';
 import { trainingPaginationOf, idempotencyKeyOf, jsonBody, assertQueryKeys } from './request.js';
 import { sha256 } from '../encoding.js';
-import { uuidParam, assertOnlyKeys } from '../validation/common.js';
+import { uuidParam, assertOnlyKeys, requiredUuid } from '../validation/common.js';
 import type { TeachingRouteContext } from './context.js';
 
 export function registerTrainingAssignmentsRoutes({ routes, repository, withActor }: TeachingRouteContext): void {
@@ -35,9 +35,11 @@ export function registerTrainingAssignmentsRoutes({ routes, repository, withActo
   routes.post('/teaching/organizations/:orgSlug/training/assignments/:assignmentId/revise', (c) => withActor(c, async (actor, requestId) => {
     const key = idempotencyKeyOf(c);
     const body = await jsonBody(c, TRAINING_EVIDENCE_MAX_BODY_BYTES);
+    const { expectedRevision, ...draft } = body.value;
     const result = await repository.reviseTrainingAssignment(
       actor, c.req.param('orgSlug'), uuidParam(c.req.param('assignmentId'), 'assignmentId'),
-      parseTrainingAssignmentInput(body.value), key, sha256(body.raw), requestId,
+      parseTrainingAssignmentInput(draft), key, sha256(body.raw), requestId,
+      expectedRevision === undefined ? undefined : requiredUuid(body.value, 'expectedRevision'),
     );
     return c.json(result.body, result.status);
   }));
@@ -45,12 +47,13 @@ export function registerTrainingAssignmentsRoutes({ routes, repository, withActo
   const trainingAssignmentLifecycleHandler = (action: 'publish' | 'close') => (c: Context) => withActor(c, async (actor, requestId) => {
     const key = idempotencyKeyOf(c);
     const body = await jsonBody(c, TRAINING_EVIDENCE_MAX_BODY_BYTES);
-    assertOnlyKeys(body.value, [], `training assignment ${action} input`);
+    assertOnlyKeys(body.value, action === 'publish' ? ['expectedRevision'] : [], `training assignment ${action} input`);
     const orgSlug = c.req.param('orgSlug') ?? '';
     const assignmentId = uuidParam(c.req.param('assignmentId') ?? '', 'assignmentId');
     const result = action === 'publish'
       ? await repository.publishTrainingAssignment(
         actor, orgSlug, assignmentId, key, sha256(body.raw), requestId,
+        body.value.expectedRevision === undefined ? undefined : requiredUuid(body.value, 'expectedRevision'),
       )
       : await repository.closeTrainingAssignment(
         actor, orgSlug, assignmentId, key, sha256(body.raw), requestId,

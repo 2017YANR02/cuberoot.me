@@ -35,6 +35,20 @@ const upgrades = [
     SELECT FROM pg_constraint WHERE conrelid='public.platform_courses'::regclass
     AND conname='platform_courses_listed_only' AND pg_get_constraintdef(oid) NOT LIKE '%is_public%')`],
   ['0419_platform_learning_skills.sql', relation('platform_learning_skills')],
+  ['0425_teaching_attendance_only.sql', `EXISTS (
+    SELECT FROM pg_constraint WHERE conrelid='public.makeup_attempts'::regclass
+    AND conname='makeup_attempts_billing_shape')`],
+  ['0426_teaching_session_groups.sql', column('teaching_sessions', 'group_id')],
+  ['0427_teaching_campus_scope.sql', relation('teaching_member_campuses')],
+  ['0428_teaching_group_invites.sql', relation('teaching_group_invites')],
+  ['0429_teaching_direct_booking.sql', column('teaching_sessions', 'direct_booking')],
+  ['0430_student_binding_recipients.sql', relation('student_binding_recipients')],
+  ['0431_teaching_smart_cube_tasks.sql', relation('teaching_smart_cube_attempts')],
+  ['0432_teaching_optional_campus.sql', column('teaching_groups', 'campus_optional')],
+  ['0433_teaching_task_groups.sql', relation('teaching_task_groups')],
+  ['0434_teaching_report_task_groups.sql', `EXISTS (
+    SELECT FROM pg_proc WHERE oid = to_regprocedure('public.teaching_can_read_report_week(uuid,bigint,uuid,date,text)')
+      AND prosrc LIKE '%teaching_task_groups%')`],
 ] as const;
 
 export async function prepareDevDatabase(container: string) {
@@ -86,7 +100,7 @@ export async function prepareDevDatabase(container: string) {
   ].join('\n');
   const output = docker([...args, '--single-transaction', '-f', '-'], sql);
   for (const line of output.split('\n')) if (line.startsWith('Applying ')) console.log(line);
-  console.log(`Local database ready in ${container} (Platform, online competitions, multiplayer timer).`);
+  console.log(`Local database ready in ${container} (Platform, teaching, online competitions, multiplayer timer).`);
 }
 
 export async function prepareDevVideo(lanAddress?: string): Promise<NodeJS.ProcessEnv> {

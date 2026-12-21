@@ -11,6 +11,6 @@ export async function generateMetadata({ params }: Props) {
 }
 
 export default async function CoursePage({ params }: Props) {
-  const { lang, id } = await params;
-  return renderPlatformSubpage(lang, ['courses', id]);
+  const { id } = await params;
+  return renderPlatformSubpage(['courses', id]);
 }

@@ -227,6 +227,14 @@
   --ntf-label-color: var(--destructive);
 }
 
+.ntf-main .ntf-homework-open { color: var(--accent); font-size: .875rem; font-weight: 600; }
+.ntf-main:has(.ntf-homework-open) .ntf-target {
+  color: var(--foreground);
+  font-size: 1rem;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .ntf-target {
   color: var(--muted-foreground);
   font-size: 13px;

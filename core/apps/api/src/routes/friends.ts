@@ -226,7 +226,7 @@ friendRoutes.get('/friends/search', async (c) => {
       LEFT JOIN user_friendships f
         ON f.user_low_id = LEAST(${userId}, u.id)
        AND f.user_high_id = GREATEST(${userId}, u.id)
-     WHERE u.id <> ${userId}
+     WHERE u.id <> ${userId} AND u.merged_into_user_id IS NULL
        AND NOT EXISTS (
          SELECT 1 FROM user_blocks hidden
           WHERE hidden.blocker_user_id = u.id AND hidden.blocked_user_id = ${userId}
@@ -237,6 +237,7 @@ friendRoutes.get('/friends/search', async (c) => {
          OR u.wca_id ILIKE ${like} ESCAPE '\\'
        )
      ORDER BY CASE WHEN u.id = ${numericId} THEN 0 ELSE 1 END,
+              CASE WHEN lower(u.wca_id) = lower(${q}) THEN 0 ELSE 1 END,
               CASE WHEN lower(u.display_name) = lower(${q}) THEN 0 ELSE 1 END,
               lower(u.display_name), u.id
      LIMIT 20`;

@@ -103,14 +103,14 @@ const canonical = (
  */
 export const PLATFORM_ROUTES: readonly PlatformRouteDefinition[] = [
   route({ id: 'home', pattern: '', area: 'discover', access: 'public', kind: 'landing', title: PAGE_META.platform!.title, description: PAGE_META.platform!.description }),
-  route({ id: 'skills', pattern: 'skills', area: 'learning', access: 'public', kind: 'dashboard', title: text('我的技术', 'My skills'),
+  route({ id: 'skills', pattern: 'skills', area: 'learning', access: 'public', kind: 'dashboard', title: text('技术档案', 'Skills'),
     description: text('按主练项目记录掌握的技术和正在学习的内容。', 'Track the skills you know and what you are learning for each puzzle.') }),
   route({ id: 'about', pattern: 'about', area: 'discover', access: 'public', kind: 'landing', title: text('关于魔方根', 'About CubeRoot'), description: text('了解魔方根的课程、学习与服务。', 'Explore CubeRoot courses, learning and services.') }),
   route({ id: 'offline', pattern: 'offline', area: 'discover', access: 'public', kind: 'landing', title: text('离线说明', 'Offline access'), description: text('网络中断时仍可确认已缓存内容和重新连接方式。', 'Review cached-content and reconnection guidance while offline.') }),
   canonical('login', 'login', 'account', 'public', text('登录', 'Sign in'), '/account'),
   canonical('account', 'account', 'account', 'account', text('账号', 'Account'), '/account'),
   route({ id: 'membership', pattern: 'membership', area: 'commerce', access: 'public', kind: 'collection', title: text('课程权益套餐', 'Course entitlement plans'), resource: 'membership-plans', actions: ['create-order'], description: text('公开查看课程权益套餐；登录后可购买或续期。这里不复用主站的支持型会员。', 'Browse course-entitlement plans publicly, then sign in to purchase or renew. This is separate from the main-site supporter membership.') }),
-  route({ id: 'me-membership', pattern: 'account/membership', area: 'account', access: 'account', kind: 'dashboard', title: text('我的课程会员', 'My course memberships'), resource: 'account-memberships', actions: ['create-order'], description: text('查看本人课程会员状态、有效期并续期。', 'Review your course membership status and validity, then renew it.') }),
+  route({ id: 'me-membership', pattern: 'account/membership', area: 'account', access: 'account', kind: 'dashboard', title: text('会员权益', 'Course membership'), resource: 'account-memberships', actions: ['create-order'], description: text('查看本人课程会员状态、有效期并续期。', 'Review your course membership status and validity, then renew it.') }),
   route({ id: 'notifications', pattern: 'notifications', area: 'account', access: 'account', kind: 'canonical', title: text('消息', 'Notifications'), resource: 'notifications', canonicalHref: '/notifications', canonicalLabel: text('打开完整消息中心', 'Open the full notification center') }),
   canonical('timer', 'timer', 'learning', 'public', text('计时器', 'Timer'), '/timer'),
   canonical('algorithms', 'algorithms', 'learning', 'public', text('公式库', 'Algorithms'), '/alg/3x3'),
@@ -151,13 +151,13 @@ export const PLATFORM_ROUTES: readonly PlatformRouteDefinition[] = [
   route({ id: 'shop-checkout', pattern: 'shop/checkout', canonicalHref: '/shop/checkout', area: 'commerce', access: 'admin', kind: 'landing', title: text('结算', 'Checkout') }),
   route({ id: 'shop-help', pattern: 'shop/help', canonicalHref: '/shop/help', area: 'commerce', access: 'admin', kind: 'landing', title: text('购物帮助', 'Shopping help') }),
   route({ id: 'product-detail', pattern: 'shop/:id', canonicalHref: '/shop/:id', area: 'commerce', access: 'admin', kind: 'detail', title: text('商品详情', 'Product details'), resource: 'products', actions: ['create-order', 'wishlist'] }),
-  route({ id: 'orders', pattern: 'orders', area: 'commerce', access: 'account', kind: 'collection', title: text('订单', 'Orders'), resource: 'orders' }),
+  route({ id: 'orders', pattern: 'orders', area: 'commerce', access: 'account', kind: 'collection', title: text('我的订单', 'My orders'), resource: 'orders' }),
   route({ id: 'order-detail', pattern: 'orders/:id', area: 'commerce', access: 'account', kind: 'detail', title: text('订单详情', 'Order details'), resource: 'orders', actions: ['start-payment', 'cancel-order'] }),
-  route({ id: 'progress', pattern: 'progress', area: 'learning', access: 'account', kind: 'dashboard', title: text('学习进度', 'Learning progress'), resource: 'account-progress', actions: ['update-progress', 'check-in'] }),
+  route({ id: 'progress', pattern: 'progress', area: 'learning', access: 'account', kind: 'dashboard', title: text('学习记录', 'History'), resource: 'account-progress', actions: ['update-progress', 'check-in'] }),
   route({ id: 'account-courses', pattern: 'account/courses', area: 'account', access: 'account', kind: 'collection', title: text('我的课程', 'My courses'), resource: 'account-courses' }),
   route({ id: 'account-badges', pattern: 'account/badges', area: 'account', access: 'account', kind: 'collection', title: text('我的徽章', 'My badges'), resource: 'account-badges' }),
-  route({ id: 'account-favorites', pattern: 'account/favorites', area: 'account', access: 'account', kind: 'collection', title: text('我的收藏', 'My favorites'), resource: 'account-favorites', actions: ['favorite'] }),
-  route({ id: 'account-notes', pattern: 'account/notes', area: 'account', access: 'account', kind: 'collection', title: text('我的笔记', 'My notes'), resource: 'account-notes', actions: ['save-note', 'delete-note'] }),
+  route({ id: 'account-favorites', pattern: 'account/favorites', area: 'account', access: 'account', kind: 'collection', title: text('收藏', 'Saved'), resource: 'account-favorites', actions: ['favorite'] }),
+  route({ id: 'account-notes', pattern: 'account/notes', area: 'account', access: 'account', kind: 'collection', title: text('笔记', 'Notes'), resource: 'account-notes', actions: ['save-note', 'delete-note'] }),
   route({ id: 'account-wishlist', pattern: 'account/wishlist', area: 'account', access: 'account', kind: 'collection', title: text('心愿单', 'Wishlist'), resource: 'account-wishlist', actions: ['wishlist'] }),
   route({ id: 'account-invites', pattern: 'account/invites', area: 'account', access: 'account', kind: 'collection', title: text('兑换码', 'Redemption codes'), resource: 'account-invites', actions: ['redeem-invite'] }),
   route({ id: 'account-privacy', pattern: 'account/privacy', area: 'account', access: 'account', kind: 'form', title: text('隐私设置', 'Privacy settings'), resource: 'account-privacy', actions: ['save-privacy-consent'], description: text('查看隐私政策。', 'View the privacy policy.') }),
@@ -227,13 +227,14 @@ export const PLATFORM_ROUTES: readonly PlatformRouteDefinition[] = [
   route({ id: 'admin-qr', pattern: 'admin/qr', area: 'admin', access: 'admin', kind: 'collection', title: text('二维码管理', 'QR management'), resource: 'admin-qr', actions: ['admin-save'] }),
 ] as const;
 
-function patternParts(pattern: string): string[] {
-  return pattern ? pattern.split('/') : [];
-}
+// Compile once. The stable sort keeps declaration order for equally specific routes.
+const candidates = PLATFORM_ROUTES.map(definition => {
+  const parts = definition.pattern ? definition.pattern.split('/') : [];
+  return { definition, parts, catchAll: parts.at(-1)?.endsWith('*'),
+    score: parts.filter(part => !part.startsWith(':')).length };
+}).sort((a, b) => b.score - a.score);
 
-function matchDefinition(definition: PlatformRouteDefinition, segments: readonly string[]): PlatformRouteMatch | null {
-  const parts = patternParts(definition.pattern);
-  const catchAll = parts.at(-1)?.endsWith('*');
+function matchDefinition({ definition, parts, catchAll }: typeof candidates[number], segments: readonly string[]): PlatformRouteMatch | null {
   if (catchAll ? segments.length < parts.length : parts.length !== segments.length) return null;
   const params: Record<string, string> = {};
   for (let i = 0; i < parts.length; i += 1) {
@@ -250,11 +251,8 @@ export function matchPlatformRoute(segments: readonly string[]): PlatformRouteMa
   // A retired creation URL must not resolve as an instructor ID or managed course slug.
   if (segments[0] === 'admin' && segments[1] === 'teachers' && segments[2] === 'new') return null;
   if ((segments[0] === 'instructor' || segments[0] === 'admin') && segments[1] === 'courses' && segments[2] === 'new') return null;
-  const candidates = PLATFORM_ROUTES
-    .map((definition) => ({ definition, score: patternParts(definition.pattern).filter((part) => !part.startsWith(':')).length }))
-    .sort((a, b) => b.score - a.score);
   for (const candidate of candidates) {
-    const match = matchDefinition(candidate.definition, segments);
+    const match = matchDefinition(candidate, segments);
     if (match) return match;
   }
   return null;
@@ -305,12 +303,13 @@ export const PLATFORM_CANONICAL_REWRITES = PLATFORM_ROUTES
   }));
 
 export const PLATFORM_PUBLIC_NAV: ReadonlyArray<{
-  id: 'discover' | 'courses' | 'teachers' | 'events';
+  id: 'discover' | 'courses' | 'teachers' | 'events' | 'learning';
   label: PlatformRouteDefinition['title'];
   href: string;
 }> = [
-  { id: 'discover', label: text('学习', 'Learning'), href: '/platform' },
+  { id: 'discover', label: text('首页', 'Home'), href: '/platform' },
   { id: 'courses', label: text('课程', 'Courses'), href: '/platform/courses' },
   { id: 'teachers', label: text('讲师', 'Teachers'), href: '/platform/teachers' },
   { id: 'events', label: text('活动', 'Events'), href: '/platform/events' },
+  { id: 'learning', label: text('我的学习', 'My learning'), href: '/platform/account/courses' },
 ];

@@ -24,12 +24,12 @@ import { useCopy } from '@/hooks/useCopy';
 import { useDialogMotion, useModalDismiss } from '@/hooks/useModalDismiss';
 import { useT } from '@/hooks/useT';
 import { useLang, type Lang } from '@/i18n/tr';
-import { useOwnerKey } from '@/lib/auth-store';
+import { TeacherProfileOwnerAction } from './TeacherProfileOwnerAction';
 import { creatorProfileHrefForWcaId } from '@/lib/creator-profile';
 import { commerceMoney } from '@/lib/platform-commerce-format';
 import { courseCatalogDetails } from '@/lib/platform-course-catalog';
 import { eventDisplayName } from '@/lib/wca-events';
-import { teacherPortrait, teacherIdentityStylePhoto, fetchMyTeacherDirectory, type DirectoryImage, type TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
+import { teacherPortrait, teacherIdentityStylePhoto, type DirectoryImage, type TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
 import {
   directoryContactGroups, directoryModeLabel, directoryProfileNames, directoryTagEvent, directoryWebsiteLabel,
   isDirectoryHttpUrl, teacherProfileLayoutForRender, localDirectoryTags, localDirectoryText, sortDirectoryTags, splitDirectoryBio,
@@ -411,24 +411,6 @@ function CustomProfileBlock({ block, title, images, name, open, empty, size, pho
   return editor?.configureEmbed ? editor.configureEmbed(face) : face;
 }
 
-export function TeacherProfileOwnerAction({ profileId }: { profileId: number }) {
-  const t = useT();
-  const ownerKey = useOwnerKey();
-  const [verifiedOwner, setVerifiedOwner] = useState('');
-  useEffect(() => {
-    if (!ownerKey) return;
-    const controller = new AbortController();
-    void fetchMyTeacherDirectory(controller.signal).then(entries => {
-      if (!controller.signal.aborted) setVerifiedOwner(entries.some(entry => entry.id === profileId && entry.ownerKey === ownerKey
-        && entry.instructorStatus === 'active') ? ownerKey : '');
-    }).catch(() => {});
-    return () => controller.abort();
-  }, [ownerKey, profileId]);
-  return ownerKey && verifiedOwner === ownerKey
-    ? <AppLink href="/platform/instructor/profile" className="teacher-profile-edit" prefetch={false}>{t('编辑主页', 'Edit profile')}</AppLink>
-    : null;
-}
-
 function PublicTeacherProfile({ profile, courses = [], scripts = [], preview }: Sections & { profile: TeacherDirectoryEntry; preview?: ProfilePreview }) {
   const t = useT();
   const siteLanguage = useLang();
@@ -661,7 +643,7 @@ function PublicTeacherProfile({ profile, courses = [], scripts = [], preview }: 
       if (link.protocol === 'mailto:' || link.protocol === 'tel:') window.location.href = link.href;
       else window.open(link.href, '_blank', 'noopener,noreferrer');
     } : undefined}>
-    {!preview && <div className="teacher-profile-back"><PageBackLink fallback="/platform/teachers" label={t('返回讲师名录', 'Back to teachers')} />
+    {!preview && <div className="teacher-profile-back"><PageBackLink fallback="/platform/teachers" aria-label={t('返回讲师名录', 'Back to teachers')} />
       {movableIdentity && <div className="teacher-profile-actions">{publicActions}</div>}</div>}
     {movableIdentity && layout.identityHidden && <h1 className="sr-only">{name}</h1>}
     {movableIdentity && cover}
@@ -749,7 +731,7 @@ export function TeacherProfilePage({ profile, courses, scripts, preview }: Secti
   const t = useT();
   if (profile) return <PublicTeacherProfile key={profile.id} profile={profile} courses={courses} scripts={scripts} preview={preview} />;
   return <div className="teacher-profile">
-    <div className="teacher-profile-back"><PageBackLink fallback="/platform/teachers" label={t('返回讲师名录', 'Back to teachers')} /></div>
+    <div className="teacher-profile-back"><PageBackLink fallback="/platform/teachers" aria-label={t('返回讲师名录', 'Back to teachers')} /></div>
     <section className="platform-teacher-empty">
       <h1>{t('找不到这位讲师', 'Teacher not found')}</h1>
       <AppLink href="/platform/teachers" prefetch={false}>{t('查看全部讲师', 'Browse all teachers')}</AppLink>

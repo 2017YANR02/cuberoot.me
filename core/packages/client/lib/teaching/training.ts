@@ -6,6 +6,7 @@ import {
   isTrainingSourceActivity,
   parseTrainingToolConfigForActivity,
   readSpeedAttempt,
+  readSmartCubeAttempt,
   type SpeedCoverage,
   type TeachingTrainingAssignment,
   TRAINING_ASSIGNMENT_STATUSES,
@@ -119,6 +120,7 @@ function trainingAssignmentDetail(value: unknown): TeachingTrainingAssignmentDet
   const item = record(value, 'trainingAssignmentDetail');
   if (!Array.isArray(item.goals)) throw new TeachingApiError('INVALID_RESPONSE', 502, 'trainingAssignmentDetail.goals is invalid');
   return {
+    ...(item.draftRevision === undefined ? {} : { draftRevision: string(item.draftRevision, 'trainingAssignmentDetail.draftRevision') }),
     assignment: trainingAssignment(item.assignment),
     templateVersion: trainingTemplateVersion(item.templateVersion),
     goals: item.goals.map(trainingGoal),
@@ -150,6 +152,7 @@ function trainingTarget(value: unknown): TeachingTrainingAssignmentTarget {
       ? null
       : enumValue(item.latestReviewStatus, TRAINING_REVIEW_STATUSES, 'trainingTarget.latestReviewStatus'),
   };
+  const progress = item.progress === undefined ? undefined : record(item.progress, 'trainingTarget.progress');
   const targetKind = enumValue(item.targetKind, ['group', 'student'] as const, 'trainingTarget.targetKind');
   if (targetKind === 'group') {
     return {
@@ -166,6 +169,13 @@ function trainingTarget(value: unknown): TeachingTrainingAssignmentTarget {
   return {
     ...base,
     targetKind,
+    ...(progress && { progress: {
+      count: integer(progress.count, 'progress.count'),
+      attempts: integer(progress.attempts, 'progress.attempts'),
+      linked: boolean(progress.linked, 'progress.linked'),
+      completed: boolean(progress.completed, 'progress.completed'),
+      date: nullableString(progress.date, 'progress.date'),
+    } }),
     groupId: null,
     sourceGroupId: nullableString(item.sourceGroupId, 'trainingTarget.sourceGroupId'),
     studentId: string(item.studentId, 'trainingTarget.studentId'),
@@ -182,9 +192,12 @@ function trainingEvidence(value: unknown): TeachingTrainingEvidence {
   if (!isTrainingSourceActivity(source, activity)) {
     throw new TeachingApiError('INVALID_RESPONSE', 502, 'trainingEvidence.activity is invalid');
   }
+  const smartCubeAttempt = source === 'timer' && activity === 'solve' && item.trustLevel === 'server_challenge_recomputed'
+    ? readSmartCubeAttempt(item.smartCubeAttempt) : null;
   const speedAttempt = source === 'predict' ? readSpeedAttempt(item.speedAttempt) : null;
   return {
     ...(speedAttempt ? { speedAttempt } : {}),
+    ...(smartCubeAttempt ? { smartCubeAttempt } : {}),
     id: string(item.id, 'trainingEvidence.id'),
     organizationId: string(item.organizationId, 'trainingEvidence.organizationId'),
     studentId: string(item.studentId, 'trainingEvidence.studentId'),
@@ -385,10 +398,11 @@ export async function reviseTeachingTrainingAssignment(
   assignmentId: string,
   input: TeachingTrainingAssignmentWriteInput,
   idempotencyKey: string,
+  expectedRevision?: string,
 ): Promise<TeachingTrainingAssignmentDetail> {
   return trainingAssignmentDetail(await post(
     orgPath(orgSlug, `/training/assignments/${encodeURIComponent(assignmentId)}/revise`),
-    input,
+    { ...input, expectedRevision },
     idempotencyKey,
   ));
 }
@@ -397,10 +411,11 @@ export async function publishTeachingTrainingAssignment(
   orgSlug: string,
   assignmentId: string,
   idempotencyKey: string,
+  expectedRevision?: string,
 ): Promise<TeachingTrainingAssignmentDetail> {
   return trainingAssignmentDetail(await post(
     orgPath(orgSlug, `/training/assignments/${encodeURIComponent(assignmentId)}/publish`),
-    {},
+    { expectedRevision },
     idempotencyKey,
   ));
 }
@@ -503,9 +518,11 @@ export async function listSelfTeachingTrainingAssignments(
   orgSlug: string,
   pageNumber = 1,
   pageSize = 25,
+  assignmentId?: string,
 ): Promise<TeachingPage<TeachingSelfTrainingAssignment>> {
+  const filter = assignmentId ? `&assignmentId=${encodeURIComponent(assignmentId)}` : '';
   return page(
-    await request(orgPath(orgSlug, `/me/training/assignments${pageQuery(pageNumber, pageSize)}`)),
+    await request(orgPath(orgSlug, `/me/training/assignments${pageQuery(pageNumber, pageSize)}${filter}`)),
     'assignments',
     selfTrainingAssignment,
   );

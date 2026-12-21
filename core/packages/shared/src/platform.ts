@@ -65,6 +65,7 @@ export interface PlatformTimerTask {
 }
 
 export interface PlatformTimerAssignment {
+  hasVideo?: boolean;
   /** An existing grant may still allow private practice after delisting. */
   isPublic?: boolean;
   courseId: string;

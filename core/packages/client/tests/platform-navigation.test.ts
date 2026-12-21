@@ -17,6 +17,20 @@ describe('Platform navigation context', () => {
     }
   });
 
+  it('groups learning pages independently from purchases and keeps badges under History', () => {
+    const ids = ['account-courses', 'progress', 'skills', 'account-notes', 'account-favorites'];
+    for (const path of ['account/courses', 'progress', 'skills', 'account/notes', 'account/favorites', 'account/badges']) {
+      const { primary, secondary, definition } = platformNavigationState('/zh/platform/' + path);
+      expect(primary).toBe('learning');
+      expect(secondary).toBe(path === 'account/badges' ? 'progress' : definition!.id);
+      expect(platformWorkspaceRoutes(definition, true, false).map(r => r.id)).toEqual(ids);
+      expect(platformWorkspaceRoutes(definition, false, false)).toEqual([]);
+    }
+    for (const path of ['account/invites', 'orders', 'orders/test', 'account/shipping', 'account/membership']) {
+      expect(platformWorkspaceRoutes(platformNavigationState('/platform/' + path).definition, true, false)).toEqual([]);
+    }
+  });
+
   it('keeps course pages under the primary course link without secondary tabs', () => {
     expect(platformNavigationState('/zh/platform/paths')).toMatchObject({ primary: 'discover', secondary: null });
     expect(platformNavigationState('/platform/paths/beginner')).toMatchObject({ primary: 'discover', secondary: null });
@@ -24,7 +38,7 @@ describe('Platform navigation context', () => {
     expect(platformNavigationState('/platform/courses/beginner/sections/core')).toMatchObject({ primary: 'courses', secondary: null });
     expect(platformNavigationState('/platform/teachers/apply')).toMatchObject({ primary: 'teachers', secondary: null });
     expect(platformNavigationState('/platform/orders')).toMatchObject({ primary: null, secondary: null });
-    expect(platformNavigationState('/platform/progress')).toMatchObject({ primary: null, secondary: null });
+    expect(platformNavigationState('/platform/progress')).toMatchObject({ primary: 'learning', secondary: 'progress' });
     expect(PLATFORM_SECTION_NAV.events).toEqual([]);
     expect(platformNavigationState('/platform/events')).toMatchObject({ primary: 'events', secondary: null });
     expect(platformNavigationState('/platform/events/example')).toMatchObject({ primary: 'events', secondary: null });

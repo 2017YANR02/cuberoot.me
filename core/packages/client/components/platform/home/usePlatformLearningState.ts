@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { getSessionToken, useAuthUser } from '@/lib/auth-store';
 import { loadPlatformResource } from '@/lib/platform-gateway';
-import { listTeachingLearningContexts } from '@/lib/teaching-saas-api';
-import type { TeachingLearningContext } from '@cuberoot/shared/teaching';
+import { PlatformEntryRolesContext, PlatformNavigationContext } from '@/lib/platform-navigation-context';
 import type { PlatformEntity } from '@/lib/platform-types';
 import { courseLessonAccess, hasCompletedCourse, matchesPracticeEvent } from '@/lib/platform-course-catalog';
 import { commerceRecord } from '@/lib/platform-commerce-format';
 
+const noRecords: PlatformEntity[] = [];
+
 export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, eventId: string) {
+  const inShell = useContext(PlatformNavigationContext);
+  const roles = useContext(PlatformEntryRolesContext);
   const [revision, setRevision] = useState(0);
   const [personal, setPersonal] = useState<{ owner: typeof user; courses: PlatformEntity[]; ownedCourses: Map<string, PlatformEntity>; accountCourseIds: Set<string>; progress: PlatformEntity[]; failed: boolean; trialHistory?: boolean } | null>(null);
-  const [contexts, setContexts] = useState<{ owner: typeof user; items: TeachingLearningContext[] }>();
+  const [standalone, setStandalone] = useState<{ owner: typeof user; learner: boolean; learnerSelf?: boolean }>();
   const [currentDetail, setCurrentDetail] = useState<PlatformEntity>();
 
   useEffect(() => {
@@ -61,16 +64,24 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, e
         failed: courses.status === 'rejected' || progress.status === 'rejected',
         trialHistory: progress.status === 'fulfilled' ? progress.value.trialHistory : undefined });
     });
-    if (getSessionToken()) {
-      void listTeachingLearningContexts().then(
-        items => { if (!controller.signal.aborted) setContexts({ owner: user, items }); },
-        () => { if (!controller.signal.aborted) setContexts({ owner: user, items: [] }); },
-      );
-    } else {
-      setContexts({ owner: user, items: [] });
-    }
     return () => controller.abort();
   }, [user, revision]);
+
+  // The shell already checks institution membership for this account.
+  useEffect(() => {
+    if (inShell || !user) return;
+    if (!getSessionToken()) {
+      setStandalone({ owner: user, learner: false });
+      return;
+    }
+    let active = true;
+    void import('@/lib/teaching-saas-api')
+      .then(api => active ? api.listTeachingLearningContexts() : [])
+      .then(items => { if (active) setStandalone({ owner: user, learner: items.length > 0,
+          learnerSelf: items.some(item => item.relationships?.some(relation => relation.kind === 'student')) }); })
+      .catch(() => { if (active) setStandalone({ owner: user, learner: false }); });
+    return () => { active = false; };
+  }, [inShell, user, revision]);
 
   const current = personal?.owner === user ? personal : null;
   const studiedCourseIds = useMemo(() => {
@@ -85,15 +96,16 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, e
     return ids;
   }, [current]);
   const accessible = useMemo(() => current?.courses.filter(course => matchesPracticeEvent(course, eventId)) ?? [], [current, eventId]);
-  const progress = useMemo(() => {
-    if (!current) return [];
-    const accessibleIds = new Set(current.courses.map(course => course.id));
-    return current.progress.filter(item => typeof item.data?.courseId === 'string' && accessibleIds.has(item.data.courseId));
-  }, [current]);
-  const next = progress.find(item => item.data?.status === 'in_progress' && accessible.some(course => course.id === item.data?.courseId));
-  const course = accessible.find(item => item.id === next?.data?.courseId) ?? accessible.find(item => !hasCompletedCourse(item));
+  const { course, resumeProgress } = useMemo(() => {
+    const ids = new Set(accessible.map(item => item.id));
+    const next = current?.progress.find(({ data }) => data?.status === 'in_progress'
+      && typeof data.courseId === 'string' && ids.has(data.courseId));
+    const course = accessible.find(item => item.id === next?.data?.courseId) ?? accessible.find(item => !hasCompletedCourse(item));
+    const resumeProgress = next ?? (course && current && !current.accountCourseIds.has(course.id)
+      ? current.progress.find(item => item.data?.courseId === course.id && item.data.status === 'completed') : undefined);
+    return { course, resumeProgress };
+  }, [current, accessible]);
   const courseId = course?.id;
-  const resumeProgress = next ?? (courseId && current && !current.accountCourseIds.has(courseId) ? progress.find(item => item.data?.courseId === courseId && item.data?.status === 'completed') : undefined);
   const [trialHint, setTrialHint] = useState<{ personal: NonNullable<typeof personal>; courseId: string } | null>(null);
   useEffect(() => {
     setTrialHint(null);
@@ -137,16 +149,21 @@ export function usePlatformLearningState(user: ReturnType<typeof useAuthUser>, e
   }, [courseId, hasLessonRows]);
 
   return {
-    loading: Boolean(user && (!current || contexts?.owner !== user)),
-    retry: () => setRevision(value => value + 1),
+    loading: Boolean(user && !current),
+    retrySchool: user && inShell && roles.learnerFailed ? roles.retry : undefined,
+    retry: () => {
+      if (inShell && roles.failed && !roles.checking) roles.retry();
+      setRevision(value => value + 1);
+    },
     failed: current?.failed ?? false,
     course,
     detail: currentDetail?.id === courseId ? currentDetail : undefined,
     accessible,
-    records: current?.progress ?? [],
+    records: current?.progress ?? noRecords,
     ownedCourses: current?.ownedCourses,
     studiedCourseIds,
-    institutional: contexts?.owner === user && Boolean(contexts?.items.length),
+    learnerSelf: inShell ? roles.learnerSelf : standalone?.owner === user ? standalone?.learnerSelf : undefined,
+    institutional: Boolean(user && (inShell ? roles.learner : standalone?.owner === user && standalone.learner)),
     trialOnly: trialHint?.personal === current && trialHint?.courseId === courseId,
   };
 }

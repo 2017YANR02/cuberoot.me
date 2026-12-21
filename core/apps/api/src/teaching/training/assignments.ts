@@ -1,10 +1,42 @@
 import { type TeachingActor } from '../../utils/teaching_platform_assertion.js';
 import { sql } from '../../db/connection.js';
-import { isTrainingGoalRegistered, type TrainingEvidenceSource } from '@cuberoot/shared/teaching';
+import { sha256, stableJson } from '../encoding.js';
+import { TRAINING_SOURCE_ACTIVITIES, isTrainingGoalRegistered, type TrainingEvidenceSource } from '@cuberoot/shared/teaching';
 import { type Tx, type JsonObject, type OrganizationAccess, type WriteTrainingAssignmentInput } from '../types.js';
 import { TeachingApiException, ConcealedTeachingPermissionDeniedException } from '../errors.js';
 import { trainingAssignmentToJson, trainingTemplateVersionToJson, trainingGoalToJson } from '../serialization/training.js';
 import { hasOrganizationTrainingScope, lockAndCheckTeacherGroupScope, lockAndCheckTeacherStudentScope, actorHasActiveGroupScope, actorHasActiveStudentScope } from '../access/student.js';
+
+// Staff dashboards use ACTIVE_TRAINING_SCOPE_CTE with target alias t.
+// For class work, the student's current class must match the original source.
+export const VISIBLE_TRAINING_STUDENT_SQL = `t.student_id IN (SELECT id FROM scoped_student_ids)
+  AND (t.source_group_id IS NULL OR EXISTS (
+    SELECT 1 FROM student_group_memberships m
+    JOIN scoped_group_ids g ON g.id = m.group_id
+    WHERE m.organization_id = t.organization_id AND (m.group_id = t.source_group_id OR EXISTS (
+      SELECT 1 FROM teaching_task_groups extra
+      WHERE extra.organization_id = t.organization_id AND extra.assignment_id = t.assignment_id
+        AND extra.student_id = t.student_id AND extra.group_id = m.group_id
+    ))
+      AND m.student_id = t.student_id AND m.effective_from <= NOW()
+      AND (m.effective_to IS NULL OR m.effective_to > NOW())
+  ))`;
+
+// Every draft save replaces all selectors with new UUIDs, even when only
+// the title changes. A valid draft has at least one selector. Using its
+// smallest UUID avoids losing precision through JS timestamps.
+export async function checkDraftRevision(
+  tx: Tx, organizationId: string, assignmentId: string, expectedRevision?: string,
+) {
+  if (expectedRevision === undefined) return;
+  const rows = await tx`
+    SELECT id FROM training_assignment_targets
+    WHERE organization_id = ${organizationId} AND assignment_id = ${assignmentId}
+    ORDER BY id LIMIT 1`;
+  if (rows[0]?.id !== expectedRevision) {
+    throw new TeachingApiException('CONFLICT', 409, 'Training draft changed. Reload and verify the recipients.');
+  }
+}
 
 export async function trainingAssignmentEnvelope(
   tx: Tx,
@@ -13,6 +45,11 @@ export async function trainingAssignmentEnvelope(
 ): Promise<JsonObject> {
   const assignments = await tx`
     SELECT assignment.*, version.id AS version_id, version.template_id,
+           CASE WHEN assignment.status = 'draft' THEN (
+             SELECT target.id FROM training_assignment_targets target
+             WHERE target.organization_id = assignment.organization_id AND target.assignment_id = assignment.id
+             ORDER BY target.id LIMIT 1
+           ) END AS draft_revision,
            version.version_number, version.title AS version_title,
            version.instructions AS version_instructions, version.source,
            version.activity, version.tool_config, version.published_at AS version_published_at
@@ -31,6 +68,7 @@ export async function trainingAssignmentEnvelope(
     ORDER BY metric_key`;
   const row = assignments[0] as Record<string, unknown>;
   return {
+    ...(row.draft_revision ? { draftRevision: String(row.draft_revision) } : {}),
     assignment: trainingAssignmentToJson(row),
     templateVersion: trainingTemplateVersionToJson({
       id: row.version_id,
@@ -112,14 +150,8 @@ export async function assertTrainingAssignmentScope(
       : await actorHasActiveStudentScope(tx, access.id, actor.userId, String(selector.student_id));
     if (allowed) return;
   }
-  const expanded = await tx`
-    SELECT student_id FROM training_assignment_targets
-    WHERE organization_id = ${access.id} AND assignment_id = ${String(assignment.id)}
-      AND target_kind = 'student' AND source_group_id IS NOT NULL
-    ORDER BY student_id`;
-  for (const target of expanded) {
-    if (await actorHasActiveStudentScope(tx, access.id, actor.userId, String(target.student_id))) return;
-  }
+  // A class selector already grants access to its own teacher. Its materialized
+  // students must not grant the assignment to teachers of their other classes.
   throw new ConcealedTeachingPermissionDeniedException('Training assignment not found');
 }
 
@@ -177,12 +209,39 @@ export async function insertTrainingAudit(
   )`;
 }
 
+// Built-ins are immutable, organization-local configurations. Never persist
+// a teacher's custom title, instructions or roster in the shared library.
+async function resolveVersion(tx: Tx, organizationId: string, input: WriteTrainingAssignmentInput) {
+  if (input.templateVersionId !== undefined) return input.templateVersionId;
+  const source = input.presetSource;
+  const activity = TRAINING_SOURCE_ACTIVITIES[source][0];
+  const config = { schemaVersion: 1, ...(input.smartCubeTask && { smartCubeTask: { ...input.smartCubeTask } }) };
+  const key = sha256(stableJson({ source, activity, config }));
+  const [template] = await tx`
+    INSERT INTO training_templates (organization_id, name, builtin_key)
+    VALUES (${organizationId}, ${source}, ${key})
+    ON CONFLICT (organization_id, builtin_key) DO UPDATE SET builtin_key = EXCLUDED.builtin_key
+    RETURNING id`;
+  const [version] = await tx`
+    INSERT INTO training_template_versions (
+      organization_id, template_id, version_number, title, source, activity, tool_config
+    ) VALUES (${organizationId}, ${template.id}, 1, ${source}, ${source}, ${activity}, ${sql.json(config)})
+    ON CONFLICT (organization_id, template_id, version_number) DO NOTHING
+    RETURNING id`;
+  if (version) return String(version.id);
+  const [existing] = await tx`
+    SELECT id FROM training_template_versions
+    WHERE organization_id = ${organizationId} AND template_id = ${template.id} AND version_number = 1`;
+  return String(existing.id);
+}
+
 export async function lockAndValidateTrainingSelectors(
   tx: Tx,
   access: OrganizationAccess,
   actor: TeachingActor,
   input: WriteTrainingAssignmentInput,
 ): Promise<Record<string, unknown>> {
+  const versionId = await resolveVersion(tx, access.id, input);
   const versions = await tx`
     SELECT version.*, template.status AS template_status
     FROM training_template_versions version
@@ -190,15 +249,19 @@ export async function lockAndValidateTrainingSelectors(
       ON template.organization_id = version.organization_id
      AND template.id = version.template_id
     WHERE version.organization_id = ${access.id}
-      AND version.id = ${input.templateVersionId}
+      AND version.id = ${versionId}
     FOR UPDATE OF template`;
   if (!versions.length || versions[0].template_status !== 'active') {
     await trainingSelectorMissing(
-      tx, access, 'training_template_versions', input.templateVersionId,
+      tx, access, 'training_template_versions', versionId,
       'Training template version not found',
     );
   }
   const version = versions[0] as Record<string, unknown>;
+  const smart = versions[0].tool_config?.smartCubeTask;
+  if (smart && (smart.targetCount !== input.expectedCount || input.goals.length)) {
+    throw new TeachingApiException('INVALID_INPUT', 400, 'Smart cube progress uses the qualifying solve goal only');
+  }
   for (const goal of input.goals) {
     if (!isTrainingGoalRegistered(
       String(version.source) as TrainingEvidenceSource,

@@ -141,10 +141,10 @@ export function requiredMonday(body: JsonObject, key: string): string {
   return value;
 }
 
-export function requiredUuidArray(body: JsonObject, key: string): string[] {
+export function requiredUuidArray(body: JsonObject, key: string, maxLength = 100): string[] {
   const value = body[key];
-  if (!Array.isArray(value) || value.length > 100) {
-    throw new TeachingApiException('INVALID_INPUT', 400, `${key} must be an array containing at most 100 UUIDs`);
+  if (!Array.isArray(value) || value.length > maxLength) {
+    throw new TeachingApiException('INVALID_INPUT', 400, `${key} must be an array containing at most ${maxLength} UUIDs`);
   }
   const result = value.map((entry, index) => {
     if (typeof entry !== 'string') {

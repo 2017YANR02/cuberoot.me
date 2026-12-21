@@ -1,7 +1,7 @@
 import { isTeachingOrganizationRole } from '@cuberoot/shared/teaching';
 import { type Context } from 'hono';
-import { type JsonObject, type CreateOrganizationInput, type CreateMemberInput, type CreateStudentInput, type CreateCampusInput, type CreateGroupInput, type CreateStudentGroupMembershipInput, type CreateTeacherAssignmentInput, type TeacherAssignmentTarget } from '../types.js';
-import { requiredString, optionalString, optionalNormalizedCode, validTimezone, optionalUuid, requiredUuid, parseEffectiveRange, uuidParam } from './common.js';
+import { type JsonObject, type CreateOrganizationInput, type CreateMemberInput, type CreateStudentInput, type CreateCampusInput, type CreateGroupInput, type CreateStudentGroupMembershipInput, type SetGroupLeadInput, type TeacherAssignmentTarget } from '../types.js';
+import { requiredString, optionalString, optionalNormalizedCode, validTimezone, assertOnlyKeys, requiredInteger, requiredUuid, optionalUuid, requiredUuidArray, parseEffectiveRange, uuidParam } from './common.js';
 import { TeachingApiException } from '../errors.js';
 
 export function parseOrganizationInput(body: JsonObject): CreateOrganizationInput {
@@ -26,7 +26,12 @@ export function parseMemberInput(body: JsonObject): CreateMemberInput {
   if (!isTeachingOrganizationRole(body.role) || body.role === 'owner') {
     throw new TeachingApiException('INVALID_INPUT', 400, 'role must be admin, teacher, assistant, finance, or viewer');
   }
-  return { userId: body.userId as number, role: body.role };
+  const teachingRole = body.role === 'teacher' || body.role === 'assistant';
+  const campusIds = body.campusIds === undefined ? [] : requiredUuidArray(body, 'campusIds');
+  if (!teachingRole && campusIds.length > 0) {
+    throw new TeachingApiException('INVALID_INPUT', 400, 'Only teachers and assistants can have teaching campuses');
+  }
+  return { userId: body.userId as number, role: body.role, campusIds };
 }
 
 export function parseStudentInput(body: JsonObject): CreateStudentInput {
@@ -39,7 +44,7 @@ export function parseStudentInput(body: JsonObject): CreateStudentInput {
   if (externalRef !== null && (!externalRef || externalRef.length > 100)) {
     throw new TeachingApiException('INVALID_INPUT', 400, 'externalRef must be 1 to 100 characters or null');
   }
-  return { displayName, externalRef };
+  return { displayName, externalRef, groupId: optionalUuid(body, 'groupId') };
 }
 
 export function parseCampusInput(body: JsonObject): CreateCampusInput {
@@ -51,9 +56,12 @@ export function parseCampusInput(body: JsonObject): CreateCampusInput {
   };
 }
 
-export function parseGroupInput(body: JsonObject): CreateGroupInput {
+export function parseGroupInput(body: JsonObject, actorId: number): CreateGroupInput {
+  assertOnlyKeys(body, ['campusId', 'code', 'name', 'teacherUserId'], 'group');
+  const campusId = optionalUuid(body, 'campusId');
   return {
-    campusId: optionalUuid(body, 'campusId'),
+    teacherUserId: campusId === null && body.teacherUserId === undefined ? actorId : requiredInteger(body, 'teacherUserId', 1, Number.MAX_SAFE_INTEGER),
+    campusId,
     code: optionalNormalizedCode(body),
     name: requiredString(body, 'name', 160),
   };
@@ -66,20 +74,11 @@ export function parseStudentGroupMembershipInput(body: JsonObject): CreateStuden
   };
 }
 
-export function parseTeacherAssignmentInput(body: JsonObject): CreateTeacherAssignmentInput {
-  if (!Number.isSafeInteger(body.teacherUserId) || (body.teacherUserId as number) <= 0) {
-    throw new TeachingApiException('INVALID_INPUT', 400, 'teacherUserId must be a positive integer');
-  }
-  const groupId = optionalUuid(body, 'groupId');
-  const studentId = optionalUuid(body, 'studentId');
-  if ((groupId === null) === (studentId === null)) {
-    throw new TeachingApiException('INVALID_INPUT', 400, 'exactly one of groupId or studentId is required');
-  }
+export function parseGroupLeadInput(body: JsonObject): SetGroupLeadInput {
+  assertOnlyKeys(body, ['teacherUserId', 'expectedAssignmentIds'], 'class lead');
   return {
-    teacherUserId: body.teacherUserId as number,
-    groupId,
-    studentId,
-    ...parseEffectiveRange(body),
+    teacherUserId: requiredInteger(body, 'teacherUserId', 1, Number.MAX_SAFE_INTEGER),
+    expectedAssignmentIds: requiredUuidArray(body, 'expectedAssignmentIds', 1000),
   };
 }
 

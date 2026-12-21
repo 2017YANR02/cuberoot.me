@@ -6,20 +6,21 @@ import { ConcealedTeachingPermissionDeniedException, TeachingApiException, crmCo
 import { consumeMutationAttempt, beginIdempotency, completeIdempotency } from '../transactions.js';
 import { type MutationResult } from '../types.js';
 import { iso } from '../serialization/common.js';
+import { addGroupLead, endGroupLeads, groupFields, managedGroup } from './group-leads.js';
 import type { TeachingSaasRepository } from '../repository-contract.js';
 
 export const groupsRepository: Pick<TeachingSaasRepository,
-  'listGroups' | 'getGroup' | 'createGroup' | 'archiveGroup' | 'listGroupStudents' | 'createStudentGroupMembership' | 'revokeStudentGroupMembership' | 'listTeacherAssignments' | 'createTeacherAssignment' | 'revokeTeacherAssignment'> = {
-  async listGroups(actor, slug, pagination, requestId) {
+  'listGroups' | 'getGroup' | 'setGroupCampus' | 'createGroup' | 'archiveGroup' | 'listGroupStudents' | 'createStudentGroupMembership' | 'revokeStudentGroupMembership' | 'listTeacherAssignments' | 'setGroupLead' | 'revokeTeacherAssignment'> = {
+  async listGroups(actor, slug, pagination, requestId, campusId) {
     return withDeniedAccessAudit(actor, slug, 'group.list', requestId, async () => {
       const access = await accessForRead(actor.userId, slug);
       requirePermission(access, 'group:read');
       const organizationScope = hasOrganizationCrmScope(access.role);
-      const scopeSql = organizationScope ? '' : `
+      let scopeSql = organizationScope ? '' : `
         AND teaching_group.status = 'active'
         AND (teaching_group.campus_id IS NULL OR campus.status = 'active')
         AND EXISTS (
-          SELECT 1 FROM teacher_assignments assignment
+          SELECT 1 FROM teaching_campus_assignments assignment
            WHERE assignment.organization_id = teaching_group.organization_id
              AND assignment.group_id = teaching_group.id
              AND assignment.teacher_user_id = ?
@@ -34,6 +35,10 @@ export const groupsRepository: Pick<TeachingSaasRepository,
             AND (assignment.effective_to IS NULL OR assignment.effective_to > NOW())
         )`;
       const baseParams: unknown[] = organizationScope ? [access.id] : [access.id, actor.userId];
+      if (campusId) {
+        scopeSql += ' AND teaching_group.campus_id = ?';
+        baseParams.push(campusId);
+      }
       const [countRows, rows] = await Promise.all([
         query<Record<string, unknown>>(
           `SELECT COUNT(*)::int AS count FROM teaching_groups teaching_group
@@ -43,9 +48,7 @@ export const groupsRepository: Pick<TeachingSaasRepository,
           baseParams,
         ),
         query<Record<string, unknown>>(
-          `SELECT teaching_group.id, teaching_group.campus_id, teaching_group.code, teaching_group.name,
-                  teaching_group.status, teaching_group.archived_at,
-                  teaching_group.created_at, teaching_group.updated_at
+          `SELECT ${groupFields(organizationScope)}
            FROM teaching_groups teaching_group
            LEFT JOIN teaching_campuses campus
              ON campus.organization_id = teaching_group.organization_id AND campus.id = teaching_group.campus_id
@@ -53,7 +56,7 @@ export const groupsRepository: Pick<TeachingSaasRepository,
            ORDER BY CASE teaching_group.status WHEN 'active' THEN 0 ELSE 1 END,
                     teaching_group.name, teaching_group.id
            LIMIT ? OFFSET ?`,
-          [...baseParams, pagination.pageSize, pagination.offset],
+          [...(organizationScope ? [] : [actor.userId]), ...baseParams, pagination.pageSize, pagination.offset],
         ),
       ]);
       return {
@@ -69,9 +72,7 @@ export const groupsRepository: Pick<TeachingSaasRepository,
       requirePermission(access, 'group:read');
       const organizationScope = hasOrganizationCrmScope(access.role);
       const rows = await query<Record<string, unknown>>(
-        `SELECT teaching_group.id, teaching_group.campus_id, teaching_group.code, teaching_group.name,
-                teaching_group.status, teaching_group.archived_at,
-                teaching_group.created_at, teaching_group.updated_at
+        `SELECT ${groupFields(organizationScope)}
          FROM teaching_groups teaching_group
          LEFT JOIN teaching_campuses campus
            ON campus.organization_id = teaching_group.organization_id AND campus.id = teaching_group.campus_id
@@ -79,7 +80,7 @@ export const groupsRepository: Pick<TeachingSaasRepository,
            ${organizationScope ? '' : `AND teaching_group.status = 'active'
              AND (teaching_group.campus_id IS NULL OR campus.status = 'active')
              AND EXISTS (
-               SELECT 1 FROM teacher_assignments assignment
+               SELECT 1 FROM teaching_campus_assignments assignment
                 WHERE assignment.organization_id = teaching_group.organization_id
                   AND assignment.group_id = teaching_group.id
                   AND assignment.teacher_user_id = ?
@@ -93,7 +94,7 @@ export const groupsRepository: Pick<TeachingSaasRepository,
                   AND assignment.effective_from <= NOW()
                  AND (assignment.effective_to IS NULL OR assignment.effective_to > NOW())
              )`}`,
-        organizationScope ? [access.id, groupId] : [access.id, groupId, actor.userId],
+        organizationScope ? [access.id, groupId] : [actor.userId, access.id, groupId, actor.userId],
       );
       if (!rows.length) {
         const exists = await query<Record<string, unknown>>(
@@ -114,28 +115,129 @@ export const groupsRepository: Pick<TeachingSaasRepository,
           const access = await accessForWrite(tx, actor.userId, slug);
           requireWritable(access);
           requirePermission(access, 'group:manage');
+          requirePermission(access, 'assignment:manage');
           const idem = await beginIdempotency(tx, actor.userId, access.id, 'group.create', idempotencyKey, requestHash);
           if ('replay' in idem) return idem.replay;
           const rows = await tx`
             INSERT INTO teaching_groups (organization_id, campus_id, code, name, created_by_user_id)
             VALUES (${access.id}, ${input.campusId}, ${input.code}, ${input.name}, ${actor.userId})
-            RETURNING id, campus_id, code, name, status, archived_at, created_at, updated_at`;
-          const group = groupToJson(rows[0] as Record<string, unknown>);
+            RETURNING id`;
+          const groupId = String(rows[0].id);
+          const assignmentId = await addGroupLead(tx, access.id, groupId, input.teacherUserId, actor.userId);
+          const group = await managedGroup(tx, access.id, groupId);
           await tx`
             INSERT INTO teaching_audit_events (
               organization_id, actor_user_id, actor_role, actor_display_name,
               action, entity_type, entity_id, request_id, metadata
             ) VALUES (
               ${access.id}, ${actor.userId}, ${access.role}, ${actor.displayName},
-              'group.create', 'group', ${String(rows[0].id)}, ${requestId}, ${sql.json({ campusId: input.campusId, code: input.code })}
+              'group.create', 'group', ${groupId}, ${requestId},
+              ${sql.json({ campusId: input.campusId, code: input.code, teacherUserId: input.teacherUserId, assignmentId })}
             )`;
           const result: MutationResult = { status: 201, body: { group } };
-          await completeIdempotency(tx, idem.id, result, 'group', String(rows[0].id));
+          await completeIdempotency(tx, idem.id, result, 'group', groupId);
           return result;
         }) as MutationResult;
       } catch (error) {
         if (error instanceof TeachingApiException) throw error;
         return crmConflict(error, 'Group code already exists or its campus is unavailable');
+      }
+    });
+  },
+
+  async setGroupLead(actor, slug, groupId, input, idempotencyKey, requestHash, requestId) {
+    return withDeniedAccessAudit(actor, slug, 'group.lead', requestId, async () => {
+      await consumeMutationAttempt(actor.userId, 'group.lead', 120, '1 minute');
+      try {
+        return await sql.begin(async tx => {
+          const access = await accessForWrite(tx, actor.userId, slug);
+          requireWritable(access);
+          requirePermission(access, 'group:manage');
+          requirePermission(access, 'assignment:manage');
+          const idem = await beginIdempotency(tx, actor.userId, access.id, 'group.lead', idempotencyKey, requestHash);
+          if ('replay' in idem) return idem.replay;
+          const [group] = await tx`
+            SELECT campus_id, campus_optional, status FROM teaching_groups
+            WHERE organization_id = ${access.id} AND id = ${groupId} FOR UPDATE`;
+          if (!group) throw new TeachingApiException('RESOURCE_NOT_FOUND', 404, 'Group not found');
+          if ((!group.campus_id && !group.campus_optional) || group.status !== 'active') {
+            throw new TeachingApiException('CONFLICT', 409, 'Class unavailable for lead changes');
+          }
+          const ended = await endGroupLeads(tx, access.id, groupId, input);
+          const assignmentId = await addGroupLead(tx, access.id, groupId, input.teacherUserId, actor.userId, ended.cutover);
+          await tx`
+            INSERT INTO teaching_audit_events (
+              organization_id, actor_user_id, actor_role, actor_display_name,
+              action, entity_type, entity_id, request_id, metadata
+            ) VALUES (
+              ${access.id}, ${actor.userId}, ${access.role}, ${actor.displayName},
+              'group.lead', 'group', ${groupId}, ${requestId},
+              ${sql.json({ teacherUserId: input.teacherUserId, assignmentId, endedAssignmentIds: ended.ids })}
+            )`;
+          const result: MutationResult = { status: 200, body: { group: await managedGroup(tx, access.id, groupId) } };
+          await completeIdempotency(tx, idem.id, result, 'group', groupId);
+          return result;
+        }) as MutationResult;
+      } catch (error) {
+        return crmConflict(error, 'Class lead could not be changed');
+      }
+    });
+  },
+
+  async setGroupCampus(actor, slug, groupId, input, idempotencyKey, requestHash, requestId) {
+    return withDeniedAccessAudit(actor, slug, 'group.campus', requestId, async () => {
+      await consumeMutationAttempt(actor.userId, 'group.campus', 120, '1 minute');
+      try {
+        return await sql.begin(async tx => {
+          const access = await accessForWrite(tx, actor.userId, slug);
+          requireWritable(access);
+          requirePermission(access, 'group:manage');
+          requirePermission(access, 'assignment:manage');
+          const idem = await beginIdempotency(tx, actor.userId, access.id, 'group.campus', idempotencyKey, requestHash);
+          if ('replay' in idem) return idem.replay;
+          const [group] = await tx`
+            SELECT campus_id, campus_optional, status FROM teaching_groups
+            WHERE organization_id = ${access.id} AND id = ${groupId} FOR UPDATE`;
+          if (!group) throw new TeachingApiException('RESOURCE_NOT_FOUND', 404, 'Group not found');
+          if (group.campus_id || group.status !== 'active') {
+            throw new TeachingApiException('CONFLICT', 409, 'Only active unplaced classes can be assigned a campus');
+          }
+          // Existing session teachers remain assigned independently of the class lead.
+          const { campusId, teacherUserId } = input;
+          const [conflict] = await tx`
+            SELECT 1 FROM session_teachers t
+            JOIN teaching_sessions s ON s.organization_id = t.organization_id AND s.id = t.session_id
+            JOIN organization_members m ON m.organization_id = t.organization_id AND m.user_id = t.teacher_user_id
+            WHERE s.organization_id = ${access.id} AND s.group_id = ${groupId}
+              AND s.status IN ('scheduled', 'in_progress')
+              AND m.role NOT IN ('owner', 'admin')
+              AND NOT EXISTS (
+                SELECT 1 FROM teaching_member_campuses mc
+                WHERE mc.organization_id = m.organization_id AND mc.user_id = m.user_id AND mc.campus_id = ${campusId}
+              ) LIMIT 1`;
+          if (conflict) throw new TeachingApiException('CONFLICT', 409, 'An open session has a teacher outside this campus');
+          // End old assignments before attaching the class to a campus. No
+          // historical instructor should gain access just because it was placed.
+          const ended = await endGroupLeads(tx, access.id, groupId, input, true);
+          await tx`
+            UPDATE teaching_groups SET campus_id = ${campusId}
+            WHERE organization_id = ${access.id} AND id = ${groupId}`;
+          const assignmentId = await addGroupLead(tx, access.id, groupId, teacherUserId, actor.userId, ended.cutover);
+          await tx`
+            INSERT INTO teaching_audit_events (
+              organization_id, actor_user_id, actor_role, actor_display_name,
+              action, entity_type, entity_id, request_id, metadata
+            ) VALUES (
+              ${access.id}, ${actor.userId}, ${access.role}, ${actor.displayName},
+              'group.campus', 'group', ${groupId}, ${requestId},
+              ${sql.json({ campusId, teacherUserId, assignmentId, endedAssignmentIds: ended.ids })}
+            )`;
+          const result: MutationResult = { status: 200, body: { group: await managedGroup(tx, access.id, groupId) } };
+          await completeIdempotency(tx, idem.id, result, 'group', groupId);
+          return result;
+        }) as MutationResult;
+      } catch (error) {
+        return crmConflict(error, 'Invalid class or campus');
       }
     });
   },
@@ -148,6 +250,7 @@ export const groupsRepository: Pick<TeachingSaasRepository,
           const access = await accessForWrite(tx, actor.userId, slug);
           requireWritable(access);
           requirePermission(access, 'group:manage');
+          requirePermission(access, 'assignment:manage');
           const idem = await beginIdempotency(tx, actor.userId, access.id, 'group.archive', idempotencyKey, requestHash);
           if ('replay' in idem) return idem.replay;
           const existing = await tx`
@@ -156,10 +259,11 @@ export const groupsRepository: Pick<TeachingSaasRepository,
             FOR UPDATE`;
           if (!existing.length) throw new TeachingApiException('RESOURCE_NOT_FOUND', 404, 'Group not found');
           if (existing[0].status !== 'active') throw new TeachingApiException('CONFLICT', 409, 'Group is already archived');
+          const ended = await endGroupLeads(tx, access.id, groupId);
           const rows = await tx`
             UPDATE teaching_groups SET status = 'archived', archived_at = NOW()
             WHERE organization_id = ${access.id} AND id = ${groupId}
-            RETURNING id, campus_id, code, name, status, archived_at, created_at, updated_at`;
+            RETURNING id, campus_id, campus_optional, code, name, status, archived_at, created_at, updated_at`;
           const group = groupToJson(rows[0] as Record<string, unknown>);
           await tx`
             INSERT INTO teaching_audit_events (
@@ -167,7 +271,7 @@ export const groupsRepository: Pick<TeachingSaasRepository,
               action, entity_type, entity_id, request_id, metadata
             ) VALUES (
               ${access.id}, ${actor.userId}, ${access.role}, ${actor.displayName},
-              'group.archive', 'group', ${groupId}, ${requestId}, ${sql.json({ reason: 'manual_archive' })}
+              'group.archive', 'group', ${groupId}, ${requestId}, ${sql.json({ reason: 'manual_archive', endedAssignmentIds: ended.ids })}
             )`;
           const result: MutationResult = { status: 200, body: { group } };
           await completeIdempotency(tx, idem.id, result, 'group', groupId);
@@ -186,6 +290,9 @@ export const groupsRepository: Pick<TeachingSaasRepository,
       requirePermission(access, 'group:read');
       requirePermission(access, 'student:read');
       const organizationScope = hasOrganizationCrmScope(access.role);
+      if (pagination.at && !organizationScope) {
+        throw new TeachingApiException('PERMISSION_DENIED', 403, 'Only administrators can query another roster time');
+      }
       const groupRows = await query<Record<string, unknown>>(
         `SELECT teaching_group.id
          FROM teaching_groups teaching_group
@@ -195,7 +302,7 @@ export const groupsRepository: Pick<TeachingSaasRepository,
            ${organizationScope ? '' : `AND teaching_group.status = 'active'
              AND (teaching_group.campus_id IS NULL OR campus.status = 'active')
              AND EXISTS (
-               SELECT 1 FROM teacher_assignments assignment
+               SELECT 1 FROM teaching_campus_assignments assignment
                 WHERE assignment.organization_id = teaching_group.organization_id
                   AND assignment.group_id = teaching_group.id
                   AND assignment.teacher_user_id = ?
@@ -218,13 +325,13 @@ export const groupsRepository: Pick<TeachingSaasRepository,
         if (exists.length && !organizationScope) throw new ConcealedTeachingPermissionDeniedException('Group not found');
         throw new TeachingApiException('RESOURCE_NOT_FOUND', 404, 'Group not found');
       }
-      const activeOnly = organizationScope ? '' : `
+      let activeOnly = organizationScope ? '' : `
         AND membership.effective_from <= NOW()
         AND (membership.effective_to IS NULL OR membership.effective_to > NOW())
         AND student.status = 'active'
         AND EXISTS (
           SELECT 1
-          FROM teacher_assignments assignment
+          FROM teaching_campus_assignments assignment
           JOIN organization_members scoped_member
             ON scoped_member.organization_id = assignment.organization_id
            AND scoped_member.user_id = assignment.teacher_user_id
@@ -239,6 +346,18 @@ export const groupsRepository: Pick<TeachingSaasRepository,
       const relationParams: unknown[] = organizationScope
         ? [access.id, groupId]
         : [access.id, groupId, actor.userId];
+      if (organizationScope && (pagination.at || pagination.current)) {
+        activeOnly += `
+          AND student.status = 'active'
+          AND membership.effective_from <= COALESCE(?::timestamptz, NOW())
+          AND (membership.effective_to IS NULL OR membership.effective_to > COALESCE(?::timestamptz, NOW()))`;
+        relationParams.push(pagination.at ?? null, pagination.at ?? null);
+      }
+      if (pagination.q) {
+        activeOnly += ` AND (strpos(lower(student.display_name), lower(?)) > 0
+          OR strpos(lower(student.external_ref), lower(?)) > 0)`;
+        relationParams.push(pagination.q, pagination.q);
+      }
       const [countRows, rows] = await Promise.all([
         query<Record<string, unknown>>(
           `SELECT COUNT(*)::int AS count
@@ -336,9 +455,11 @@ export const groupsRepository: Pick<TeachingSaasRepository,
           const rows = await tx`
             WITH ended AS (
               UPDATE student_group_memberships
+              -- Use the instant after the organization lock, so a concurrent
+              -- invitation issued before removal cannot be reused to rejoin.
               SET effective_to = LEAST(
-                COALESCE(effective_to, GREATEST(NOW(), effective_from)),
-                GREATEST(NOW(), effective_from)
+                COALESCE(effective_to, GREATEST(statement_timestamp(), effective_from)),
+                GREATEST(statement_timestamp(), effective_from)
               )
               WHERE organization_id = ${access.id} AND id = ${membershipId}
               RETURNING *, clock_timestamp() AS cancelled_at
@@ -352,11 +473,12 @@ export const groupsRepository: Pick<TeachingSaasRepository,
           await tx`
             INSERT INTO teaching_audit_events (
               organization_id, actor_user_id, actor_role, actor_display_name,
-              action, entity_type, entity_id, request_id, metadata
+              action, entity_type, entity_id, request_id, metadata, created_at
             ) VALUES (
               ${access.id}, ${actor.userId}, ${access.role}, ${actor.displayName},
               'group.student.revoke', 'student_group_membership', ${membershipId}, ${requestId},
-              ${sql.json({ reason: 'manual_revocation', cancelledAt: iso(rows[0].cancelled_at), effectiveTo: membership.effectiveTo })}
+              ${sql.json({ reason: 'manual_revocation', cancelledAt: iso(rows[0].cancelled_at), effectiveTo: membership.effectiveTo })},
+              statement_timestamp()
             )`;
           const result: MutationResult = { status: 200, body: { membership } };
           await completeIdempotency(tx, idem.id, result, 'student_group_membership', membershipId);
@@ -404,62 +526,6 @@ export const groupsRepository: Pick<TeachingSaasRepository,
     });
   },
 
-  async createTeacherAssignment(actor, slug, input, idempotencyKey, requestHash, requestId) {
-    return withDeniedAccessAudit(actor, slug, 'teacher_assignment.create', requestId, async () => {
-      await consumeMutationAttempt(actor.userId, 'teacher_assignment.create', 180, '1 minute');
-      try {
-        return await sql.begin(async (tx) => {
-          const access = await accessForWrite(tx, actor.userId, slug);
-          requireWritable(access);
-          requirePermission(access, 'assignment:manage');
-          const idem = await beginIdempotency(tx, actor.userId, access.id, 'teacher_assignment.create', idempotencyKey, requestHash);
-          if ('replay' in idem) return idem.replay;
-          const rows = await tx`
-            WITH inserted AS (
-              INSERT INTO teacher_assignments (
-                organization_id, teacher_user_id, teacher_user_id_snapshot,
-                teacher_display_name_snapshot, teacher_role_snapshot,
-                group_id, student_id, effective_from, effective_to, created_by_user_id
-              )
-              SELECT ${access.id}, member.user_id, member.user_id, app_user.display_name, member.role,
-                     ${input.groupId}, ${input.studentId}, ${input.effectiveFrom}, ${input.effectiveTo}, ${actor.userId}
-              FROM organization_members member
-              JOIN app_users app_user ON app_user.id = member.user_id
-              WHERE member.organization_id = ${access.id}
-                AND member.user_id = ${input.teacherUserId}
-                AND member.status = 'active'
-                AND member.role IN ('owner', 'admin', 'teacher', 'assistant')
-              RETURNING *
-            )
-            SELECT inserted.*, member.status AS teacher_member_status
-            FROM inserted
-            LEFT JOIN organization_members member
-              ON member.organization_id = inserted.organization_id
-             AND member.user_id = inserted.teacher_user_id`;
-          if (!rows.length) {
-            throw new TeachingApiException('CONFLICT', 409, 'Teacher must be an active teaching member');
-          }
-          const assignment = assignmentToJson(rows[0] as Record<string, unknown>);
-          await tx`
-            INSERT INTO teaching_audit_events (
-              organization_id, actor_user_id, actor_role, actor_display_name,
-              action, entity_type, entity_id, request_id, metadata
-            ) VALUES (
-              ${access.id}, ${actor.userId}, ${access.role}, ${actor.displayName},
-              'teacher_assignment.create', 'teacher_assignment', ${String(rows[0].id)}, ${requestId},
-              ${sql.json({ teacherUserId: input.teacherUserId, groupId: input.groupId, studentId: input.studentId, effectiveFrom: input.effectiveFrom, effectiveTo: input.effectiveTo })}
-            )`;
-          const result: MutationResult = { status: 201, body: { assignment } };
-          await completeIdempotency(tx, idem.id, result, 'teacher_assignment', String(rows[0].id));
-          return result;
-        }) as MutationResult;
-      } catch (error) {
-        if (error instanceof TeachingApiException) throw error;
-        return crmConflict(error, 'Teacher assignment overlaps or targets an unavailable resource');
-      }
-    });
-  },
-
   async revokeTeacherAssignment(actor, slug, assignmentId, idempotencyKey, requestHash, requestId) {
     return withDeniedAccessAudit(actor, slug, 'teacher_assignment.revoke', requestId, async () => {
       await consumeMutationAttempt(actor.userId, 'teacher_assignment.revoke', 180, '1 minute');
@@ -471,11 +537,14 @@ export const groupsRepository: Pick<TeachingSaasRepository,
           const idem = await beginIdempotency(tx, actor.userId, access.id, 'teacher_assignment.revoke', idempotencyKey, requestHash);
           if ('replay' in idem) return idem.replay;
           const existing = await tx`
-            SELECT id, effective_from, effective_to
+            SELECT id, group_id, effective_from, effective_to
             FROM teacher_assignments
             WHERE organization_id = ${access.id} AND id = ${assignmentId}
             FOR UPDATE`;
           if (!existing.length) throw new TeachingApiException('RESOURCE_NOT_FOUND', 404, 'Assignment not found');
+          if (existing[0].group_id != null) {
+            throw new TeachingApiException('CONFLICT', 409, 'Replace the class lead instead of revoking the assignment');
+          }
           if (existing[0].effective_to != null && new Date(String(existing[0].effective_to)).getTime() <= Date.now()) {
             throw new TeachingApiException('CONFLICT', 409, 'Assignment has already ended');
           }
@@ -483,8 +552,8 @@ export const groupsRepository: Pick<TeachingSaasRepository,
             WITH ended AS (
               UPDATE teacher_assignments
               SET effective_to = LEAST(
-                COALESCE(effective_to, GREATEST(NOW(), effective_from)),
-                GREATEST(NOW(), effective_from)
+                COALESCE(effective_to, GREATEST(statement_timestamp(), effective_from)),
+                GREATEST(statement_timestamp(), effective_from)
               )
               WHERE organization_id = ${access.id} AND id = ${assignmentId}
               RETURNING *, clock_timestamp() AS cancelled_at

@@ -98,7 +98,7 @@ export const puzzleCatalog = {
 // Course lists, facets and private learning signals must classify legacy courses
 // identically. An explicit title wins, then a single puzzle in the summary,
 // then a method named in the title. Multiple puzzles in the summary stop inference.
-export function catalogTags(parameter: '$1' | '$4' | '$5') {
+export function catalogTags(parameter: '$1' | '$2' | '$4' | '$5') {
   const rules = `jsonb_array_elements(${parameter}::jsonb->'rules') WITH ORDINALITY AS rules(rule, priority)`;
   const explicitCount = `(${parameter}::jsonb->>'explicitCount')::int`;
   const fromTitle = (mode: 'puzzle' | 'method') => `(

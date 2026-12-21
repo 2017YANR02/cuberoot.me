@@ -25,6 +25,7 @@ import { PlatformLessonCoverEditor } from './PlatformLessonCoverEditor';
 import { PlatformState } from './PlatformState';
 import { type RunAction, type CommonProps } from './PlatformActionTypes';
 import { text, LESSON_ACCESS_OPTIONS, QUIZ_FIELDS, LESSON_EDIT_FIELDS } from './PlatformFormDefinitions';
+import { canKeepEditorOnRefresh, useEditorChanges } from './PlatformEditorLeave';
 import { DomainForm, ActionButton } from './PlatformForm';
 
 const INSTRUCTOR_LESSON_EDIT_FIELDS = LESSON_EDIT_FIELDS
@@ -81,12 +82,17 @@ function PlatformManagedQuizPanel({ definition, courseId, lessonId, busy, runAct
 
   useEffect(() => {
     const controller = new AbortController();
-    setResult(null);
+    // Keep sibling quiz editors mounted while this lesson refreshes.
     setError(null);
     void loadPlatformManagedQuizzes({ scope: 'instructor', courseId, lessonId, signal: controller.signal })
       .then((response) => { if (!controller.signal.aborted) setResult(response.items); })
       .catch((reason: unknown) => {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason : new Error(String(reason)));
+        if (controller.signal.aborted) return;
+        if (!canKeepEditorOnRefresh(reason)) {
+          setResult(null);
+          setCreatingQuiz(false);
+        }
+        setError(reason instanceof Error ? reason : new Error(String(reason)));
       });
     return () => controller.abort();
   }, [courseId, lessonId, revision]);
@@ -103,9 +109,10 @@ function PlatformManagedQuizPanel({ definition, courseId, lessonId, busy, runAct
       {requestedQuiz && visible && !visible.some(quiz => quiz.id === requestedQuiz) && <p role="status">
         {t('此链接对应的测验已不可用。', 'The quiz linked here is unavailable.')}
       </p>}
-      {error instanceof Error ? (
+      {error && (
         <PlatformState kind="error" message={error.message} onRetry={() => setRevision((value) => value + 1)} />
-      ) : visible === undefined ? <PlatformState kind="loading" /> : visible.length === 0 ? <PlatformState kind="empty" /> : (
+      )}
+      {visible === undefined ? !error && <PlatformState kind="loading" /> : visible.length === 0 ? <PlatformState kind="empty" /> : (
         <div className="platform-domain-stack">
           {visible.map((quiz) => (
             <div className="platform-course-editor-item" key={quiz.id} id={`quiz-${quiz.id}`}
@@ -115,7 +122,7 @@ function PlatformManagedQuizPanel({ definition, courseId, lessonId, busy, runAct
                 <p>{entityStatusLabel(quiz.status, t)}</p>
                 <ActionButton action="save-course-quiz" resourceId={courseId}
                   payload={{ lessonId, quizId: quiz.id, status: 'draft' }}
-                  label={text('恢复为草稿', 'Restore as draft')} secondary busy={busy} runAction={refreshingAction} />
+                  label={text('恢复为草稿', 'Restore as draft')} secondary disabled={!!busy} busy={busy} runAction={refreshingAction} />
               </> : <>
                 <InstructorPublicationState entity={quiz} />
                 <DomainForm
@@ -137,6 +144,7 @@ function PlatformManagedQuizPanel({ definition, courseId, lessonId, busy, runAct
                   payload={{ lessonId, quizId: quiz.id }}
                   label={text('归档测验', 'Archive quiz')}
                   confirm={text('确定归档这个测验吗？', 'Archive this quiz?')}
+                  disabled={!!busy}
                   busy={busy}
                   runAction={refreshingAction}
                 />}
@@ -145,7 +153,7 @@ function PlatformManagedQuizPanel({ definition, courseId, lessonId, busy, runAct
           ))}
         </div>
       )}
-      {creatingQuiz ? <DomainForm
+      {visible && (creatingQuiz ? <DomainForm
         definition={definition}
         resourceId={courseId}
         busy={busy}
@@ -160,7 +168,7 @@ function PlatformManagedQuizPanel({ definition, courseId, lessonId, busy, runAct
           fields,
         }}
       /> : <button type="button" className="platform-button" disabled={Boolean(busy)}
-        onClick={() => setCreatingQuiz(true)}>{t('新建测验', 'Create quiz')}</button>}
+        onClick={() => setCreatingQuiz(true)}>{t('新建测验', 'Create quiz')}</button>)}
     </section>
   );
 }
@@ -182,11 +190,12 @@ function PlatformManagedLessonEditor({ definition, course, lesson, busy, runActi
   const [upload, setUpload] = useState<ComponentProps<typeof PlatformLessonVideoUpload>['video']>();
   const [duration, setDuration] = useState<number | null>(null);
   const courseId = course.id;
+  useEditorChanges({ dirty: !!upload && !upload.nodeId });
   if (lesson.status === 'archived' && platformLessonHasVideo(lesson.data)) {
     return <p>{t('视频课时已删除。如需重新发布，请新建课时。', 'This video lesson was deleted. Create a new lesson to publish again.')}</p>;
   }
   if (lesson.status === 'archived') return <div className="platform-write-actions">
-    <ActionButton action="save-course-lesson" resourceId={courseId} payload={{ lessonId: lesson.id, status: 'draft' }}
+    <ActionButton action="save-course-lesson" resourceId={courseId} disabled={!!busy} payload={{ lessonId: lesson.id, status: 'draft' }}
       label={text('恢复为草稿', 'Restore as draft')} secondary busy={busy} runAction={runAction} />
   </div>;
   return <section className="platform-course-editor-section platform-instructor-lesson-editor" id={`lesson-${lesson.id}`}>
@@ -205,13 +214,13 @@ function PlatformManagedLessonEditor({ definition, course, lesson, busy, runActi
       </p>}
     </>}
     <DomainForm definition={definition} entity={lesson} resourceId={courseId}
-      busy={replaceVideo && !upload?.nodeId ? `save-course-lesson:${courseId}` : busy} runAction={runAction}
+      busy={busy} waitingForVideo={replaceVideo && !upload?.nodeId} runAction={runAction}
       onResult={() => { setReplaceVideo(false); setUpload(undefined); }}
       spec={{ title: text(`编辑课时：${platformDisplayText(lesson.title)}`, `Edit lesson: ${platformDisplayText(lesson.title)}`), titleHidden: true, action: 'save-course-lesson',
         payloadBase: { lessonId: lesson.id, ...(replaceVideo && upload?.nodeId ? { driveVideo: upload.nodeId, durationSeconds: duration } : {}) },
         fields: INSTRUCTOR_LESSON_EDIT_FIELDS }} />
     <PlatformLessonCoverEditor scope="instructor" courseId={courseId} lessonId={lesson.id} onCoverUpdated={() => onSaved?.()} />
-    <ActionButton action="delete-course-lesson" resourceId={courseId} payload={{ lessonId: lesson.id }}
+    <ActionButton action="delete-course-lesson" resourceId={courseId} disabled={!!busy} payload={{ lessonId: lesson.id }}
       label={platformLessonHasVideo(lesson.data) ? text('删除课时', 'Delete lesson') : text('归档课时', 'Archive lesson')}
       confirm={platformLessonHasVideo(lesson.data)
         ? text('删除此视频课时后，学员将无法观看。如需重新发布，请新建课时。', 'Learners will lose access to this video. To publish again, create a new lesson.')
@@ -263,21 +272,26 @@ export function PlatformCourseContentManager(props: CommonProps) {
   const courseId = entity?.id ?? params.id;
   const [optimisticOrder, setOptimisticOrder] = useState<{ previous: string; ids: string[] }>();
   const savingOrder = useRef(false);
+  const [ordering, setOrdering] = useState(false);
+  useEditorChanges({ busy: ordering || !!busy });
   const lessons = managedLessons(entity);
   const active = lessons.filter(lesson => lesson.status !== 'archived');
   const currentOrder = active.map(lesson => lesson.id).join(',');
   useEffect(() => {
     setOptimisticOrder(previous => previous?.previous === currentOrder ? previous : undefined);
   }, [currentOrder]);
-  const ordered = optimisticOrder?.previous === currentOrder
-    ? optimisticOrder.ids.map(id => active.find(lesson => lesson.id === id)!)
-    : active;
+  let ordered = active;
+  if (optimisticOrder?.previous === currentOrder) {
+    const byId = new Map(active.map(lesson => [lesson.id, lesson]));
+    ordered = optimisticOrder.ids.map(id => byId.get(id)!);
+  }
   const visible = replaceSortableItems(lessons, ordered);
 
   async function saveOrder(next: PlatformEntity[], moved: PlatformEntity) {
     if (busy || savingOrder.current) return;
     const at = next.findIndex(lesson => lesson.id === moved.id);
     savingOrder.current = true;
+    setOrdering(true);
     setOptimisticOrder({ previous: currentOrder, ids: next.map(lesson => lesson.id) });
     try {
       const result = await runAction('save-course-lesson', courseId, {
@@ -288,6 +302,7 @@ export function PlatformCourseContentManager(props: CommonProps) {
       setOptimisticOrder(undefined);
     } finally {
       savingOrder.current = false;
+      setOrdering(false);
     }
   }
 

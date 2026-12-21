@@ -1,12 +1,17 @@
 import { type TeachingActor } from '../utils/teaching_platform_assertion.js';
 import { type TeachingOperationsOverview, type GenerateTeachingWeeklyReportInput, type PublishTeachingWeeklyReportInput, type CreateTeachingConversationInput, type ReplyTeachingConversationInput, type MarkTeachingConversationReadInput, type TrainingEvidenceV1 } from '@cuberoot/shared/teaching';
-import { type PageInput, type JsonObject, type AuditEventFilter, type AuditPageResult, type CreateOrganizationInput, type MutationResult, type PageResult, type CreateMemberInput, type CreateStudentInput, type CreateCampusInput, type CreateGroupInput, type CreateStudentGroupMembershipInput, type TeacherAssignmentTarget, type CreateTeacherAssignmentInput, type CreatePackageProductInput, type CreateStudentPackageInput, type CreateCreditRefundInput, type CreateCreditReversalInput, type CreateSessionInput, type AttendanceBatchInput, type SessionCancelInput, type LeaveRequestInput, type LeaveDecisionInput, type MakeupScheduleInput, type CreateLessonFeedbackInput, type WeeklyReportFilter, type CreateStudentAccountBindingInviteInput, type ConsumeStudentAccountBindingInput, type CreateGuardianAccountBindingInviteInput, type ConsumeGuardianAccountBindingInput, type ConversationMessagePageInput, type CreateTrainingTemplateInput, type CreateTrainingTemplateVersionInput, type TrainingAssignmentFilter, type WriteTrainingAssignmentInput, type TrainingTargetFilter, type CreateTrainingReviewInput } from './types.js';
+import { type PageInput, type JsonObject, type AuditEventFilter, type AuditPageResult, type CreateOrganizationInput, type MutationResult, type PageResult, type CreateMemberInput, type CreateStudentInput, type CreateCampusInput, type CreateGroupInput, type CreateStudentGroupMembershipInput, type TeacherAssignmentTarget, type SetGroupLeadInput, type CreatePackageProductInput, type CreateStudentPackageInput, type CreateCreditRefundInput, type CreateCreditReversalInput, type CreateSessionInput, type AttendanceSnapshot, type AttendanceBatchInput, type SessionCancelInput, type LeaveRequestInput, type LeaveDecisionInput, type MakeupScheduleInput, type CreateLessonFeedbackInput, type WeeklyReportFilter, type CreateStudentAccountBindingInviteInput, type ConsumeStudentAccountBindingInput, type CreateGuardianAccountBindingInviteInput, type ConsumeGuardianAccountBindingInput, type ConversationMessagePageInput, type CreateTrainingTemplateInput, type CreateTrainingTemplateVersionInput, type TrainingAssignmentFilter, type WriteTrainingAssignmentInput, type TrainingTargetFilter, type CreateTrainingReviewInput } from './types.js';
 
 export interface TeachingSaasRepository {
+  smartCubeTask(
+    actor: TeachingActor, slug: string, assignmentId: string, requestId: string,
+    input?: { taskVersion: string; solveId: string; ms: number; trace: unknown },
+  ): Promise<{ task: import('@cuberoot/shared/platform').PlatformTimerAssignment }>;
   getTrainingDailyBoard(actor: TeachingActor, slug: string, assignmentId: string, date: string | null, learner: boolean, pagination: PageInput, requestId: string, rankEvent?: string | null): Promise<JsonObject>;
   listOrganizations(actor: TeachingActor): Promise<JsonObject[]>;
   getOrganization(actor: TeachingActor, slug: string, requestId: string): Promise<JsonObject>;
   getOrganizationSummary(actor: TeachingActor, slug: string, requestId: string): Promise<JsonObject>;
+  getOrganizationDashboard(actor: TeachingActor, slug: string, requestId: string): Promise<JsonObject>;
   getOperationsOverview(actor: TeachingActor, slug: string, requestId: string): Promise<TeachingOperationsOverview>;
   listAuditEvents(
     actor: TeachingActor,
@@ -31,7 +36,11 @@ export interface TeachingSaasRepository {
     requestHash: string,
     requestId: string,
   ): Promise<MutationResult>;
-  listStudents(actor: TeachingActor, slug: string, pagination: PageInput, requestId: string): Promise<PageResult>;
+  setMemberCampuses(
+    actor: TeachingActor, slug: string, userId: number, campusIds: string[], expectedCampusIds: string[], idempotencyKey: string,
+    requestHash: string, requestId: string,
+  ): Promise<MutationResult>;
+  listStudents(actor: TeachingActor, slug: string, pagination: PageInput & { q?: string }, requestId: string): Promise<PageResult>;
   getStudent(actor: TeachingActor, slug: string, studentId: string, requestId: string): Promise<JsonObject>;
   createStudent(
     actor: TeachingActor,
@@ -51,8 +60,16 @@ export interface TeachingSaasRepository {
     actor: TeachingActor, slug: string, campusId: string, idempotencyKey: string,
     requestHash: string, requestId: string,
   ): Promise<MutationResult>;
-  listGroups(actor: TeachingActor, slug: string, pagination: PageInput, requestId: string): Promise<PageResult>;
+  listGroups(actor: TeachingActor, slug: string, pagination: PageInput, requestId: string, campusId?: string): Promise<PageResult>;
   getGroup(actor: TeachingActor, slug: string, groupId: string, requestId: string): Promise<JsonObject>;
+  setGroupLead(
+    actor: TeachingActor, slug: string, groupId: string, input: SetGroupLeadInput,
+    idempotencyKey: string, requestHash: string, requestId: string,
+  ): Promise<MutationResult>;
+  setGroupCampus(
+    actor: TeachingActor, slug: string, groupId: string, input: SetGroupLeadInput & { campusId: string }, idempotencyKey: string,
+    requestHash: string, requestId: string,
+  ): Promise<MutationResult>;
   createGroup(
     actor: TeachingActor, slug: string, input: CreateGroupInput, idempotencyKey: string,
     requestHash: string, requestId: string,
@@ -62,8 +79,20 @@ export interface TeachingSaasRepository {
     requestHash: string, requestId: string,
   ): Promise<MutationResult>;
   listGroupStudents(
-    actor: TeachingActor, slug: string, groupId: string, pagination: PageInput, requestId: string,
+    actor: TeachingActor, slug: string, groupId: string, pagination: PageInput & { q?: string; at?: string; current?: boolean }, requestId: string,
   ): Promise<PageResult>;
+  getSessionRoster(actor: TeachingActor, slug: string, groupId: string | null, startsAt: string, requestId: string, after?: string): Promise<JsonObject>;
+  getGroupInvite(actor: TeachingActor, slug: string, groupId: string, requestId: string): Promise<JsonObject>;
+  createGroupInvite(
+    actor: TeachingActor, slug: string, groupId: string, expectedInviteId: string | null,
+    idempotencyKey: string, requestHash: string, requestId: string,
+  ): Promise<MutationResult>;
+  revokeGroupInvite(
+    actor: TeachingActor, slug: string, groupId: string, inviteId: string,
+    idempotencyKey: string, requestHash: string, requestId: string,
+  ): Promise<MutationResult>;
+  previewGroupInvite(actor: TeachingActor, tokenHash: string, requestId: string): Promise<JsonObject>;
+  joinGroupInvite(actor: TeachingActor, tokenHash: string, idempotencyKey: string, requestId: string): Promise<MutationResult>;
   createStudentGroupMembership(
     actor: TeachingActor, slug: string, groupId: string, input: CreateStudentGroupMembershipInput,
     idempotencyKey: string, requestHash: string, requestId: string,
@@ -76,10 +105,6 @@ export interface TeachingSaasRepository {
     actor: TeachingActor, slug: string, target: TeacherAssignmentTarget,
     pagination: PageInput, requestId: string,
   ): Promise<PageResult>;
-  createTeacherAssignment(
-    actor: TeachingActor, slug: string, input: CreateTeacherAssignmentInput,
-    idempotencyKey: string, requestHash: string, requestId: string,
-  ): Promise<MutationResult>;
   revokeTeacherAssignment(
     actor: TeachingActor, slug: string, assignmentId: string, idempotencyKey: string,
     requestHash: string, requestId: string,
@@ -141,7 +166,7 @@ export interface TeachingSaasRepository {
     requestHash: string,
     requestId: string,
   ): Promise<MutationResult>;
-  listSessions(actor: TeachingActor, slug: string, pagination: PageInput, requestId: string): Promise<PageResult>;
+  listSessions(actor: TeachingActor, slug: string, pagination: PageInput, requestId: string, date?: string, groupId?: string): Promise<PageResult>;
   getSession(actor: TeachingActor, slug: string, sessionId: string, requestId: string): Promise<JsonObject>;
   listLessonFeedback(
     actor: TeachingActor,
@@ -174,6 +199,7 @@ export interface TeachingSaasRepository {
     idempotencyKey: string,
     requestHash: string,
     requestId: string,
+    expectedAttendance?: AttendanceSnapshot[],
   ): Promise<MutationResult>;
   cancelSession(
     actor: TeachingActor, slug: string, sessionId: string, input: SessionCancelInput,
@@ -385,7 +411,7 @@ export interface TeachingSaasRepository {
   listSelfTrainingAssignments(
     actor: TeachingActor,
     slug: string,
-    pagination: PageInput,
+    pagination: PageInput & { assignmentId?: string },
     requestId: string,
   ): Promise<PageResult>;
   createSelfTrainingEvidence(
@@ -429,10 +455,12 @@ export interface TeachingSaasRepository {
   reviseTrainingAssignment(
     actor: TeachingActor, slug: string, assignmentId: string, input: WriteTrainingAssignmentInput,
     idempotencyKey: string, requestHash: string, requestId: string,
+    expectedRevision?: string,
   ): Promise<MutationResult>;
   publishTrainingAssignment(
     actor: TeachingActor, slug: string, assignmentId: string,
     idempotencyKey: string, requestHash: string, requestId: string,
+    expectedRevision?: string,
   ): Promise<MutationResult>;
   closeTrainingAssignment(
     actor: TeachingActor, slug: string, assignmentId: string,

@@ -5,7 +5,7 @@ import { isTimerCustomCube, timerEventNxnSize } from '@cuberoot/shared/timer';
 import { AppearanceBackground, AppAppearanceSettings, runViewTransition, applyAppearancePreferences, persistAppearancePreferences, readAppearancePreferences } from './appearance';
 import { resolveAppearanceScheme, type AppearancePreferences } from '@cuberoot/shared/appearance';
 import { cubingAnnouncementLink } from '@cuberoot/shared/notification-push';
-import { NotificationOpenQueue } from './notification-navigation';
+import { NotificationOpenQueue, resolveInboxHomework } from './notification-navigation';
 import { TimerResultsSessionBar } from '@cuberoot/timer-ui';
 import { AutoRecapDismissGesture } from '@cuberoot/shared/timer/reconstruct/recap';
 import { buildSmartCubeReconSubmitPath } from '@cuberoot/timer-ui/reconstruct/review-snapshot';
@@ -3380,9 +3380,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     return () => { active = false; void listener.then(h => h.remove()).catch(() => undefined); };
   }, [host, notificationOpens]);
   useEffect(() => {
+    const token = auth.session?.token;
     const route = notificationOpens.take(auth.session?.user.uid,
       !auth.loading && !auth.busy && !auth.accountReadError && store !== null,
-      !['idle', 'stopped'].includes(timer.machine.phase) || battleModeActive || timerContextMutationBusyRef.current);
+      !['idle', 'stopped'].includes(timer.machine.phase) || battleModeActive || timerContextMutationBusyRef.current,
+      token && connection !== 'offline' ? {
+        resolve: id => resolveInboxHomework(id, token),
+        refresh: () => refreshNotificationOpen(n => n + 1),
+      } : undefined);
     if (!route) return;
     setSearchOverlayOpen(false);
     setToolsSearchOpen(false);
@@ -3408,7 +3413,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setWebSurfaceReloadUrl(current => ({ ...current, tools: null }));
     setWebSurfaceRevision(current => ({ ...current, tools: current.tools + 1 }));
     openToolsRoute(route);
-  }, [notificationOpens, notificationRevision, auth.loading, auth.busy, auth.accountReadError, auth.session?.user.uid, store,
+  }, [notificationOpens, notificationRevision, connection, auth.session?.token, auth.loading, auth.busy, auth.accountReadError, auth.session?.user.uid, store,
     timer.machine.phase, battleModeActive, timerContextMutationBusy, clearWebSurfaceHandshake, openToolsRoute, navigateAccount]);
   useEffect(() => {
     if (timer.machine.phase !== 'running') smartCubeAttemptDeviceRef.current = undefined;

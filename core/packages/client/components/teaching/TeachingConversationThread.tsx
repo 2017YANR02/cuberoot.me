@@ -1,13 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from 'react';
 import type {
   TeachingConversationMessage,
   TeachingConversationSummary,
 } from '@cuberoot/shared/teaching';
+import { PlatformOrganizationContext } from '@/lib/platform-navigation-context';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { refreshNotificationsUnread } from '@/lib/notifications-unread';
+import { useTeachingContinuation } from './useTeachingSession';
 import {
   getTeachingConversation,
   listTeachingConversationMessages,
@@ -32,6 +34,7 @@ interface Props {
   conversationId: string;
   baseHref: string;
   canReply: boolean;
+  canMarkRead?: boolean;
 }
 
 function mergeMessages(
@@ -49,8 +52,10 @@ export default function TeachingConversationThread({
   conversationId,
   baseHref,
   canReply,
+  canMarkRead = true,
 }: Props) {
   const t = useT();
+  const hosted = useContext(PlatformOrganizationContext)?.slug === orgSlug;
   const { get: getReplyKey, reset: resetReplyKey } = useOperationKey();
   const { get: getReadKey, reset: resetReadKey } = useOperationKey();
   const readAttemptSequence = useRef(0);
@@ -67,9 +72,11 @@ export default function TeachingConversationThread({
   const [replying, setReplying] = useState(false);
   const [replyMessage, setReplyMessage] = useState('');
   const [replyError, setReplyError] = useState('');
+  const begin = useTeachingContinuation(`${orgSlug}/${studentId}/${conversationId}`);
 
   const markLoadedRead = useCallback(async (sequence: number) => {
-    if (sequence <= 0 || sequence <= latestReadSequence.current) return;
+    if (!canMarkRead || sequence <= 0 || sequence <= latestReadSequence.current) return;
+    const isCurrent = begin();
     if (readAttemptSequence.current !== sequence) {
       resetReadKey();
       readAttemptSequence.current = sequence;
@@ -82,6 +89,7 @@ export default function TeachingConversationThread({
         { lastReadSequence: sequence },
         getReadKey(),
       );
+      if (!isCurrent()) return;
       latestReadSequence.current = Math.max(latestReadSequence.current, response.read.lastReadSequence);
       setConversation((current) => current ? {
         ...current,
@@ -99,10 +107,11 @@ export default function TeachingConversationThread({
         setReadError(teachingErrorMessage(reason, t));
       }
     }
-  }, [conversationId, getReadKey, orgSlug, resetReadKey, studentId, t]);
+  }, [begin, canMarkRead, conversationId, getReadKey, orgSlug, resetReadKey, studentId, t]);
 
   useEffect(() => {
     let cancelled = false;
+    const isCurrent = begin();
     setLoading(true);
     setError('');
     setConversation(null);
@@ -113,7 +122,7 @@ export default function TeachingConversationThread({
       getTeachingConversation(orgSlug, studentId, conversationId),
       listTeachingConversationMessages(orgSlug, studentId, conversationId, 0, MESSAGE_PAGE_SIZE),
     ]).then(([detail, messagePage]) => {
-      if (cancelled) return;
+      if (cancelled || !isCurrent()) return;
       setConversation(detail.conversation);
       latestReadSequence.current = detail.conversation.lastReadSequence;
       setMessages(messagePage.messages);
@@ -126,9 +135,10 @@ export default function TeachingConversationThread({
       if (!cancelled) setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [conversationId, markLoadedRead, orgSlug, studentId, t]);
+  }, [begin, conversationId, markLoadedRead, orgSlug, studentId, t]);
 
   async function loadMore() {
+    const isCurrent = begin();
     setLoadingMore(true);
     setError('');
     try {
@@ -139,6 +149,7 @@ export default function TeachingConversationThread({
         nextAfterSequence,
         MESSAGE_PAGE_SIZE,
       );
+      if (!isCurrent()) return;
       setMessages((current) => mergeMessages(current, response.messages));
       setNextAfterSequence(response.nextAfterSequence);
       setHasMore(response.hasMore);
@@ -152,6 +163,7 @@ export default function TeachingConversationThread({
 
   async function submitReply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!canReply || replying) return;
     const body = replyBody.trim();
     if (!body) {
       setReplyError(t('请填写回复内容。', 'Enter a reply.'));
@@ -188,16 +200,17 @@ export default function TeachingConversationThread({
   return (
     <>
       <AppLink className="teaching-eyebrow" href={baseHref} prefetch={false}>
-        {t('消息主题', 'Conversations')}
+        {hosted ? t('家校沟通', 'Family communication') : t('消息主题', 'Conversations')}
       </AppLink>
-      <h2>{conversation.subject}</h2>
+      {hosted && <span className="org-topic-student">{conversation.student.displayName}</span>}
+      {hosted ? <h1 className="org-section-title">{conversation.subject}</h1> : <h2>{conversation.subject}</h2>}
       <p className="teaching-help">
         {t('发起人：', 'Started by: ')}{teachingConversationActorLabel(conversation.createdBy, t)}
         {' / '}{teachingDateTime(conversation.createdAt)}
       </p>
 
       {error && <MutationMessage message={error} error />}
-      {readError && (
+      {canMarkRead && readError && (
         <div className="teaching-conversation-read-error">
           <MutationMessage message={readError} error />
           <button
@@ -233,7 +246,7 @@ export default function TeachingConversationThread({
 
       {canReply && (
         <section className="teaching-section">
-          <h2>{t('回复', 'Reply')}</h2>
+          {!hosted && <h2>{t('回复', 'Reply')}</h2>}
           <form
             className="teaching-form"
             onSubmit={submitReply}

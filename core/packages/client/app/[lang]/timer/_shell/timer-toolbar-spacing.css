@@ -71,6 +71,24 @@
   }
 }
 
+/* The extra assignment link can otherwise squeeze the difficulty label
+   under Settings. Wrap whole controls without shrinking their text. */
+@media (max-width: 560px) {
+  .timer-workspace .timer-solo-topbar:has(.timer-training-progress) .shell-topbar-left {
+    flex-wrap: wrap;
+    gap: 0 6px;
+  }
+  .timer-workspace .timer-solo-topbar:has(.timer-training-progress) .timer-difficulty-trigger {
+    flex-shrink: 0;
+  }
+  .timer-workspace .timer-solo-topbar:has(.timer-training-progress) .shell-topbar-left :is(
+    .timer-camera-toggle, .solver-light-trigger, .shell-device-center, .shell-device-center-trigger,
+    .pp-trigger, .timer-solo-control
+  ) {
+    min-inline-size: 36px;
+  }
+}
+
 /* A shared content row keeps both sides centered below any safe-area inset. */
 :is(.timer-workspace .timer-solo-topbar:not([data-use-top-bar]),
     .timer-workspace:has(.timer-solver-rail .solver-panel[data-open='true']) .timer-solver-rail .solver-panel-headrow,
@@ -88,4 +106,21 @@
   min-block-size: 44px;
   padding-block: 0;
   line-height: 1;
+}
+
+/* Keep the assignment and device controls together above the puzzle settings. */
+@media (max-width: 480px) {
+  .timer-workspace .timer-solo-topbar:has(.timer-training-progress) .shell-topbar-home {
+    align-self: start;
+    min-height: 44px;
+  }
+  .timer-workspace .timer-solo-topbar .shell-topbar-left > .timer-training-progress {
+    flex-basis: max(7rem, calc(100% - 9rem));
+    min-height: 44px;
+  }
+  .timer-workspace .timer-solo-topbar .timer-training-progress > span { display: inline; }
+  .timer-workspace .timer-solo-topbar .timer-training-progress > span[data-failed] {
+    white-space: normal;
+    line-height: 1.3;
+  }
 }

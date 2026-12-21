@@ -1,92 +1,190 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import AppLink from '@/components/AppLink';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Mail } from '@app-foundation/icons/lucide';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
+import type { FriendSearchUser } from '@/lib/friends-api';
+import { AccountIdentity, AccountLookup } from './AccountLookup';
+import SettingsDialog from '@/components/SettingsDialog';
+import { useCopy } from '@/hooks/useCopy';
+import { toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
 import { useT } from '@/hooks/useT';
 import {
   createTeachingStudentAccountBindingInvite,
+  createTeachingStudentAccountIdInvite,
   getCurrentTeachingStudentAccountBindingInvite,
   revokeTeachingStudentAccountBindingInvite,
 } from '@/lib/teaching-saas-api';
 import type { TeachingStudentAccountBindingInvite } from '@cuberoot/shared/teaching';
 import { MutationMessage, teachingErrorMessage, useOperationKey } from './OrgUi';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
+import './StudentAccountBindingManager.css';
 
-export default function StudentAccountBindingManager({ orgSlug, studentId, linked }: { orgSlug: string; studentId: string; linked: boolean }) {
+export default function StudentAccountBindingManager({ orgSlug, studentId, linked, writable }: {
+  orgSlug: string;
+  studentId: string;
+  linked: boolean;
+  writable: boolean;
+}) {
   const t = useT();
   const operationKey = useOperationKey();
+  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<'link' | 'id'>('link');
+  const [recipient, setRecipient] = useState<FriendSearchUser>();
   const [invite, setInvite] = useState<TeachingStudentAccountBindingInvite | null>(null);
   const [token, setToken] = useState('');
+  const { copy, feedback } = useCopy({ scope: invite?.id ?? '', persist: 'all' });
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
+  const [attempt, setAttempt] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const busy = useRef(false);
+  useEffect(() => {
+    if (linked) return;
+    let cancelled = false;
     setLoading(true);
-    try {
-      setInvite(await getCurrentTeachingStudentAccountBindingInvite(orgSlug, studentId));
-    } catch (reason) {
-      setError(teachingErrorMessage(reason, t));
-    } finally {
-      setLoading(false);
-    }
-  }, [orgSlug, studentId, t]);
-
-  useEffect(() => { void load(); }, [load]);
+    setLoadFailed(false);
+    void getCurrentTeachingStudentAccountBindingInvite(orgSlug, studentId).then(current => {
+      if (!cancelled) setInvite(current);
+    }).catch(() => {
+      if (!cancelled) setLoadFailed(true);
+    }).finally(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [linked, orgSlug, studentId, attempt]);
+  useEffect(() => {
+    if (invite?.status !== 'pending') return;
+    const timeout = window.setTimeout(() => {
+      setToken('');
+      setInvite(null);
+      setMessage(t('邀请已过期，可重新生成。', 'The invitation expired. You can create a new one.'));
+    }, Math.max(0, Date.parse(invite.expiresAt) - Date.now()));
+    return () => window.clearTimeout(timeout);
+  }, [invite, t]);
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!writable || busy.current || loading || loadFailed || token || (mode === 'id' && !recipient)) return;
+    if (invite?.status === 'pending' && !window.confirm(t('新邀请将替换之前的邀请。继续吗？', 'The new invitation will replace the previous one. Continue?'))) return;
     const minutes = Number(new FormData(event.currentTarget).get('expiresInMinutes'));
+    busy.current = true;
     setSubmitting(true); setMessage(''); setError(''); setToken('');
     try {
-      const result = await createTeachingStudentAccountBindingInvite(orgSlug, studentId, minutes);
-      setInvite(result.invite);
-      setToken(result.token);
-      setMessage(t('绑定链接已生成。令牌只显示这一次。', 'Binding link created. The token is shown only once.'));
+      if (mode === 'id' && recipient) {
+        const result = await createTeachingStudentAccountIdInvite(orgSlug, studentId, minutes, recipient.userId);
+        setInvite(result);
+        setMessage(t('站内邀请已发送，等待学员确认。', 'Invitation sent. Waiting for the student to confirm.'));
+      } else {
+        const result = await createTeachingStudentAccountBindingInvite(orgSlug, studentId, minutes);
+        setInvite(result.invite);
+        setToken(result.token);
+      }
+      setRecipient(undefined);
+      setOpen(false);
+      operationKey.reset();
     } catch (reason) {
       setError(teachingErrorMessage(reason, t));
     } finally {
+      busy.current = false;
       setSubmitting(false);
     }
   }
 
   async function revoke() {
-    if (!invite) return;
+    if (!writable || busy.current || !invite || invite.status !== 'pending') return;
+    if (!window.confirm(t('撤销后，学员将无法接受这份邀请。继续吗？', 'Revoke this invitation? The student will no longer be able to accept it.'))) return;
+    busy.current = true;
     setSubmitting(true); setMessage(''); setError('');
     try {
-      setInvite(await revokeTeachingStudentAccountBindingInvite(orgSlug, studentId, invite.id, operationKey.get()));
+      setInvite(await revokeTeachingStudentAccountBindingInvite(orgSlug, studentId, invite.id, operationKey.get(invite.id)));
       operationKey.reset();
       setToken('');
       setMessage(t('绑定邀请已撤销。', 'Binding invitation revoked.'));
     } catch (reason) {
       setError(teachingErrorMessage(reason, t));
     } finally {
+      busy.current = false;
       setSubmitting(false);
     }
   }
 
-  const bindingHref = token ? `/account/student-binding#token=${encodeURIComponent(token)}&org=${encodeURIComponent(orgSlug)}` : '';
+  const pending = invite?.status === 'pending';
+  const expires = pending ? toLocalIsoDateTime(Date.parse(invite.expiresAt)) : '';
+  const inviteLink = writable && pending && token
+    ? new URL(`${t('/zh', '')}/account/student-binding#token=${encodeURIComponent(token)}&org=${encodeURIComponent(orgSlug)}`, window.location.origin).href
+    : '';
+  const action = pending ? t('重新生成邀请', 'Replace invitation') : t('邀请学员', 'Invite student');
   return (
-    <section className="org-section">
-      <h2>{t('主站学习账号', 'Main-site learner account')}</h2>
-      {linked ? (
-        <><p className="org-lead">{t('该学员已绑定主站账号，可直接接收任务和回传训练证据。', 'This student is linked and can receive assignments and report training evidence.')}</p><AppLink href={`/training/${orgSlug}`} prefetch={false}>{t('打开学员训练入口', 'Open learner training')}</AppLink></>
-      ) : loading ? <p aria-busy="true"><LoadingIndicator>{t('正在读取绑定状态…', 'Loading binding status…')}</LoadingIndicator></p> : (
-        <>
-          {invite?.status === 'pending' && <p className="org-lead">{t(`已有待使用邀请，有效至 ${new Date(invite.expiresAt).toLocaleString()}。`, `A pending invitation expires at ${new Date(invite.expiresAt).toLocaleString()}.`)}</p>}
-          <form className="org-form" onSubmit={create}>
-            <fieldset disabled={submitting}>
-              <label>{t('邀请有效期', 'Invitation expiry')}
-                <select className="org-form-control" name="expiresInMinutes" defaultValue="1440"><option value="60">{t('1 小时', '1 hour')}</option><option value="1440">{t('1 天', '1 day')}</option><option value="10080">{t('7 天', '7 days')}</option></select>
-              </label>
-              <div className="org-form-actions"><button className="org-form-button" type="submit">{submitting ? t('生成中…', 'Creating…') : t('生成绑定邀请', 'Create binding invitation')}</button>{invite?.status === 'pending' && <button className="org-form-button org-secondary-button" type="button" onClick={revoke}>{t('撤销当前邀请', 'Revoke current invitation')}</button>}</div>
-            </fieldset>
-          </form>
-          {token && <div className="org-subsection"><p className="org-help">{t('请让学员登录自己的主站账号后打开此链接并确认。不要通过日志或公开页面传递令牌。', 'Ask the student to sign in with their own main-site account, then open and confirm this link. Do not expose the token in logs or public pages.')}</p><AppLink className="org-primary-link" href={bindingHref} prefetch={false}>{t('打开一次性绑定页面', 'Open one-time binding page')}</AppLink></div>}
-        </>
-      )}
-      <MutationMessage message={error || message} error={!!error} />
+    <section id="student-invite" className="student-profile-row org-student-invite">
+      <div className="student-profile-summary">
+        <Mail size={20} aria-hidden />
+        <div>
+          <h2>{t('学习账号', 'Learning account')}</h2>
+          {linked ? <p>{t('已绑定', 'Linked')}</p>
+            : loading ? <p aria-busy="true"><LoadingIndicator>{t('正在读取邀请状态…', 'Loading invitation…')}</LoadingIndicator></p>
+            : loadFailed ? <p role="alert">{t('暂时无法读取邀请状态。', 'Unable to check invitation status.')}</p>
+            : pending ? <p role="status">{invite.targetUserId
+              ? t(`已邀请 ID ${invite.targetUserId}，到期时间 `, `Invited ID ${invite.targetUserId}. Expires `)
+              : t('待使用邀请，到期时间 ', 'Awaiting confirmation. Expires ')}
+              <time dateTime={invite.expiresAt}>{expires}</time></p>
+            : <p>{t('未绑定', 'Not linked')}</p>}
+        </div>
+      </div>
+      {!linked && !loading && (loadFailed
+        ? <button type="button" className="btn-secondary" onClick={() => setAttempt(n => n + 1)}>{t('重试', 'Retry')}</button>
+        : writable && <div className="org-row-action">
+          {pending && <button className="org-revoke-invite" type="button" disabled={submitting} onClick={revoke}>
+            {t('撤销当前邀请', 'Revoke invitation')}
+          </button>}
+          {inviteLink ? <button type="button" className="btn-secondary" disabled={submitting} onClick={() => void copy(inviteLink)}>
+            {t('复制邀请链接', 'Copy invitation link')}
+          </button> : <button type="button" className="btn-secondary" aria-haspopup="dialog" disabled={submitting}
+            onClick={() => { setError(''); setMessage(''); setMode(invite?.targetUserId ? 'id' : 'link'); setOpen(true); }}>{action}</button>}
+        </div>)}
+      {inviteLink && feedback?.copied && <span role="status">{t('已复制，请私发给学员。', 'Copied. Send it privately to the student.')}</span>}
+      {inviteLink && feedback?.copied === false && <label className="org-manual-invite">
+        {t('未能自动复制，请手动复制链接。', 'Copy the link manually.')}
+        <input className="org-invite-link" readOnly value={inviteLink} onFocus={event => event.currentTarget.select()} />
+      </label>}
+      {open && writable && !linked ? <SettingsDialog label={action} heading panelClassName="org-creation-panel"
+        dismissDisabled={submitting} onClose={() => { setOpen(false); setRecipient(undefined); setError(''); }}>
+        {close => <form className="org-form" onSubmit={create}>
+          <fieldset disabled={submitting}>
+            <div className="org-field-wide">
+              <LiquidGlassChips<'link' | 'id'> ariaLabel={t('邀请方式', 'Invitation method')} value={mode}
+                items={[{ value: 'link', label: t('邀请链接', 'Invitation link') }, { value: 'id', label: t('按 ID 邀请', 'Invite by ID') }]}
+                onChange={next => { setMode(next); setRecipient(undefined); setError(''); }} />
+            </div>
+            {mode === 'id' ? recipient ? <>
+              <div className="org-field-wide org-member-chosen">
+                <AccountIdentity user={recipient} />
+                <button type="button" className="btn-secondary" onClick={() => { setRecipient(undefined); setError(''); }}>
+                  {t('换一个', 'Change')}
+                </button>
+              </div>
+              <p className="org-help org-field-wide">{t('学员会收到站内通知，确认后才会绑定。', 'The student will receive a notification and must confirm before linking.')}</p>
+            </> : <AccountLookup idsOnly select={setRecipient} />
+              : <p className="org-help org-field-wide">{t('请将一次性链接私发给这位学员，由学员登录自己的账号确认。', 'Send the one-time link privately to this student. They must sign in with their own account to confirm.')}</p>}
+            <label className="org-field-wide">{t('邀请有效期', 'Invitation expiry')}
+              <select className="org-form-control" name="expiresInMinutes" defaultValue="1440">
+                <option value="60">{t('1 小时', '1 hour')}</option>
+                <option value="1440">{t('1 天', '1 day')}</option>
+              </select>
+            </label>
+            <MutationMessage message={error} error />
+            <div className="org-form-actions">
+              <button type="button" className="btn-secondary" onClick={close}>{t('取消', 'Cancel')}</button>
+              <button className="btn-primary" type="submit" disabled={mode === 'id' && !recipient}>
+                {submitting ? t('处理中…', 'Working…') : mode === 'id' ? t('发送邀请', 'Send invitation') : t('生成邀请链接', 'Create invitation link')}
+              </button>
+            </div>
+          </fieldset>
+        </form>}
+      </SettingsDialog> : <MutationMessage message={error || message} error={!!error} />}
     </section>
   );
 }

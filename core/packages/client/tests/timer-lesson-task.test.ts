@@ -3,20 +3,25 @@ import { act, createElement, Fragment, type ComponentProps, type ReactNode } fro
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PlatformTimerAssignment } from '@cuberoot/shared/platform';
-import type { Penalty } from '@cuberoot/shared/timer';
+import type { Penalty, TimerPhase } from '@cuberoot/shared/timer';
 import type SoloView from '@/app/[lang]/timer/_shell/SoloView';
 import LessonTaskView from '@/app/[lang]/timer/_shell/LessonTaskView';
 
 const api = vi.hoisted(() => ({ owner: '', load: vi.fn(), submit: vi.fn() }));
+const school = vi.hoisted(() => ({ getSmartCubeTask: vi.fn(), submitSmartCubeAttempt: vi.fn() }));
+vi.mock('@/lib/teaching/smart-cube', () => school);
 type SoloProps = ComponentProps<typeof SoloView>;
 
 // Exercise the assignment boundary. SoloView owns devices, previews, and timing input.
 let session: NonNullable<SoloProps['assessment']> | undefined;
+const pad = { phase: 'idle' as TimerPhase, cancel: vi.fn() };
 vi.mock('@/app/[lang]/timer/_shell/SoloView', () => ({
   default: ({ assessment }: SoloProps) => {
     if (!assessment?.lesson) throw new Error('Expected a lesson session on the main Solo timer');
     session = assessment;
-    return createElement(Fragment, null, assessment.progress, assessment.statistics, assessment.devices, assessment.lesson.feedback, assessment.actions);
+    return createElement(Fragment, null, assessment.progress, assessment.statistics, assessment.devices,
+      !assessment.blocked && assessment.lesson.guide(pad.phase, pad.cancel),
+      assessment.lesson.feedback, assessment.actions);
   },
 }));
 
@@ -54,6 +59,7 @@ beforeEach(() => {
   api.submit.mockReset();
   api.load.mockReset();
   api.owner = 'u1';
+  pad.phase = 'idle';
   session = undefined;
   api.load.mockResolvedValue(task);
   sessionStorage.clear();
@@ -76,6 +82,28 @@ async function solve(timeMs: number, penalty: Penalty = 'ok') {
   expect(solo().solves).toMatchObject([{ timeMs, penalty, scramble, event }]);
 }
 
+it('describes the active input phase without relying on colour and routes cancel to the timer', async () => {
+  await show();
+  const guide = container.querySelector('.lesson-timer-guide')!;
+  const status = guide.querySelector('[role=status]')!;
+  expect(guide.textContent).toBe('');
+  expect(guide.querySelector('button')).toBeNull();
+  for (const [phase, hint] of [
+    ['inspecting', 'Inspecting'], ['holding', 'Keep holding'], ['ready', 'Release'], ['running', 'stop'],
+  ] as const) {
+    pad.phase = phase;
+    await show();
+    expect(status.textContent).toContain(hint);
+  }
+  await act(async () => guide.querySelector('button')!.click());
+  expect(pad.cancel).toHaveBeenCalledOnce();
+  pad.phase = 'idle';
+  await show();
+  expect(guide.textContent).toBe('');
+  expect(api.submit).not.toHaveBeenCalled();
+  expect(container.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')).toBe('4');
+});
+
 it('pins the project on Solo, retains progress on a +2 miss, and advances the round on confirmation', async () => {
   await show();
   expect(api.load.mock.calls[0][0]).toBe('/learning/lessons/lesson/timer-task');
@@ -90,7 +118,9 @@ it('pins the project on Solo, retains progress on a +2 miss, and advances the ro
   expect(container.textContent).toContain('4 of 5');
   expect(solo().lesson.round).toBe(7);
   await solve(20000);
-  expect(container.textContent).toContain('Qualifies');
+  expect(container.textContent).toContain('Qualifies. Confirm to count this solve.');
+  expect(container.querySelector('.lesson-timer-guide')).toBeNull();
+  expect(container.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')).toBe('4');
   api.submit.mockResolvedValueOnce({ ...task, qualifiedCount: 5, attemptCount: 8, completed: true });
   await click('Confirm result');
   expect(container.textContent).toContain('Task complete');
@@ -136,12 +166,36 @@ it('does not attach the timer for guests or completed tasks', async () => {
   expect(session).toBeUndefined();
 });
 
-it('routes Solo’s exit action to the assignment links without submitting a solve', async () => {
+it.each([0, 1])('offers just resume or exit to the learning home at %i/2 without changing progress', async qualifiedCount => {
+  api.load.mockResolvedValueOnce({ ...task, timerTask: { ...task.timerTask, targetCount: 2 },
+    qualifiedCount, attemptCount: qualifiedCount });
   await show();
+  const progress = () => container.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow');
+  const dialog = () => document.querySelector<HTMLElement>('[role=dialog]');
   await act(async () => solo().onExit());
   expect(solo().blocked).toBe(true);
-  const links = [...document.querySelectorAll('[role=dialog] a')].map(link => link.getAttribute('href'));
-  expect(links).toEqual(['/platform', '/platform/courses/course/learn/lesson']);
+  expect(dialog()?.getAttribute('aria-label')).toBe('Exit homework?');
+  expect(dialog()?.querySelector('p')).toBeNull();
+  expect([...dialog()!.querySelectorAll('a, button')].map(node => node.textContent))
+    .toEqual(['Continue homework', 'Confirm exit']);
+  await act(async () => dialog()!.querySelector('button')!.click());
+  expect(dialog()).toBeNull();
+  expect(solo().blocked).toBe(false);
+  expect(progress()).toBe(String(qualifiedCount));
+
+  await act(async () => solo().onExit());
+  expect(dialog()?.querySelector('a')?.getAttribute('href')).toBe('/platform');
+  expect(progress()).toBe(String(qualifiedCount));
+  expect(api.submit).not.toHaveBeenCalled();
+});
+
+it('keeps an unconfirmed solve available when continuing the homework', async () => {
+  await show();
+  await solve(18500);
+  await act(async () => solo().onExit());
+  await act(async () => document.querySelector<HTMLButtonElement>('[role=dialog] button')!.click());
+  expect(solo().solves).toMatchObject([{ timeMs: 18500 }]);
+  expect(button('Confirm result')).toBeTruthy();
   expect(api.submit).not.toHaveBeenCalled();
 });
 
@@ -340,4 +394,46 @@ it('shows the missed smart-cube target alongside its value after advancing the r
   expect(container.querySelector('.lesson-last strong')?.textContent).toContain('TPS too low');
   expect(container.querySelector('.lesson-last span[data-qualified=false]')?.textContent).toBe('2.00 TPS');
   expect(container.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')).toBe('4');
+});
+
+it('accepts only smart cube traces in school tasks and isolates retries by account and version', async () => {
+  const assignment = { ...task, courseId: 'school', continuityScramble: 'R U F',
+    timerTask: { eventId: '333', maxMs: 12000, targetCount: 5 } };
+  const renderTask = () => act(async () => root.render(createElement(LessonTaskView, {
+    lessonId: task.lessonId, trainingOrg: 'school',
+  })));
+  school.getSmartCubeTask.mockResolvedValue(assignment);
+  await renderTask();
+  expect(solo().lesson.smartCubeOnly).toBe(true);
+  expect(solo().lesson.sensor).toBeDefined();
+  expect(button('Mark complete manually')).toBeUndefined();
+  await act(async () => solo().onSolve({ id: 'manual', ts: 1000, event: '333', scramble: 'R U F', timeMs: 9999, penalty: 'ok' }));
+  expect(solo().blocked).toBe(false);
+  expect(button('Confirm result')).toBeUndefined();
+  expect(school.submitSmartCubeAttempt).not.toHaveBeenCalled();
+  const trace = { moves: ["F'", "U'", "R'"], moveTimesMs: [0, 6000, 12000] };
+  school.submitSmartCubeAttempt.mockRejectedValueOnce(new Error('offline'));
+  await act(async () => solo().lesson.onFinish({ ms: 12000, ...trace }));
+  const first = school.submitSmartCubeAttempt.mock.calls[0][2];
+  expect(first).toEqual({
+    taskVersion: 'first', solveId: expect.any(String), ms: 12000,
+    trace: { ...trace, scramble: 'R U F', attemptIndex: 6 },
+  });
+  api.owner = 'u2';
+  await renderTask();
+  expect(solo().blocked).toBe(false);
+  api.owner = 'u1';
+  school.getSmartCubeTask.mockResolvedValueOnce({ ...assignment, taskVersion: 'next' });
+  await renderTask();
+  expect(solo().blocked).toBe(false);
+  await act(async () => root.render(null));
+  await renderTask();
+  expect(solo().blocked).toBe(true);
+  school.submitSmartCubeAttempt.mockResolvedValueOnce({ ...assignment, completed: true, qualifiedCount: 5, attemptCount: 7 });
+  await click('Retry');
+  expect(school.submitSmartCubeAttempt).toHaveBeenLastCalledWith('school', task.lessonId, first, expect.any(AbortSignal));
+  expect(container.textContent).toContain('Task complete');
+  expect(container.querySelector('a')?.getAttribute('href')).toBe('/training/school');
+  expect(api.load).not.toHaveBeenCalled();
+  expect(api.submit).not.toHaveBeenCalled();
 });

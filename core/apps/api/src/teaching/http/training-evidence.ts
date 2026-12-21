@@ -7,10 +7,14 @@ import type { TeachingRouteContext } from './context.js';
 
 export function registerTrainingEvidenceRoutes({ routes, repository, withActor }: TeachingRouteContext): void {
   routes.get('/teaching/organizations/:orgSlug/me/training/assignments', (c) => withActor(c, async (actor, requestId) => {
+    const assignmentId = c.req.query('assignmentId');
+    if (assignmentId !== undefined && c.req.queries('assignmentId')?.length !== 1) {
+      throw new TeachingApiException('INVALID_INPUT', 400, 'Provide one assignmentId');
+    }
     const page = await repository.listSelfTrainingAssignments(
       actor,
       c.req.param('orgSlug'),
-      paginationOf(c),
+      { ...paginationOf(c), ...(assignmentId === undefined ? {} : { assignmentId: uuidParam(assignmentId, 'assignmentId') }) },
       requestId,
     );
     return c.json({ assignments: page.items, total: page.total, page: page.page, pageSize: page.pageSize });

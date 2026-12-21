@@ -971,7 +971,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
       key: 'learning-center',
       href: '/learn',
       icon: <BookOpen size={22} className="account-card-icon" />,
-      title: tr({ zh: '学习中心', en: 'Learning Center' }),
+      title: tr({ zh: '机构学习', en: 'School learning' }),
     }] : []),
     {
       key: 'friends',

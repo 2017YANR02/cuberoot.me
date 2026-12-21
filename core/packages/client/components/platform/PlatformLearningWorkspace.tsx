@@ -3,24 +3,30 @@ import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { useCopy } from '@/hooks/useCopy';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { InstructorEarnings, InstructorOverview } from './PlatformInstructorStudio';
 import { parseAsInteger, parseAsStringEnum, useQueryState } from 'nuqs';
 import Paginator from '@/components/wca-stats/Paginator';
 import AppLink from '@/components/AppLink';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
+import SettingsDialog from '@/components/SettingsDialog';
 import { useT } from '@/hooks/useT';
-import { useAuthUser } from '@/lib/auth-store';
+import { getOwnerKey, useAuthUser, useOwnerKey } from '@/lib/auth-store';
 import { apiUrl } from '@/lib/api-base';
-import { renderArticleMarkdown } from '@/lib/article-markdown';
+import dynamic from 'next/dynamic';
 import { platformLearningRequest, learningTime, type LearningNote } from '@/lib/platform-learning';
 import { platformDisplayText, type PlatformEntity, type PlatformRouteDefinition } from '@/lib/platform-types';
 import { PLATFORM_INSTRUCTOR_PAGE_SIZES, platformCourseLessonHref } from '@/lib/platform-routes';
-import { courseCatalogDetails, courseSummary } from '@/lib/platform-course-catalog';
-import { PlatformCourseCover } from './PlatformCourseCatalog';
+import { courseCatalogDetails } from '@/lib/platform-course-catalog';
+import { PlatformCourseArt, PlatformCourseCover } from './PlatformCourseCatalog';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
-import { Award, BookOpen, CalendarCheck, Check, ChevronRight, Clock3, LockKeyhole, Medal, NotebookPen, Trash2 } from '@app-foundation/icons/lucide';
+import { ArrowRight, Award, BookOpen, CalendarCheck, Check, ChevronRight, Clock3, LockKeyhole, Medal, NotebookPen, Ticket, Trash2 } from '@app-foundation/icons/lucide';
 import { PlatformEmptyView, PlatformState } from './PlatformState';
-import { InstructorOverview, InstructorEarnings } from './PlatformInstructorStudio';
 import './platform-learning.css';
+
+// The notebook renderer includes the Markdown parser and embed handlers.
+// Keep the library and dashboards independent of it, including their loading states.
+const PlatformNoteBody = dynamic(() => import('./PlatformNoteBody'), { loading: () => null });
+const VisualCube = dynamic(() => import('@/components/VisualCube').then(module => module.VisualCube), { loading: () => null });
 
 type Row = Record<string, unknown>;
 const rows=(value:unknown):Row[]=>Array.isArray(value)?value.filter((item):item is Row=>!!item&&typeof item==='object'):[];
@@ -31,8 +37,8 @@ export { isPlatformLearningWorkspace } from '@/lib/platform-routes';
 export function PlatformLearningWorkspace({definition}:{definition:PlatformRouteDefinition;params?:Record<string,string>;entity?:PlatformEntity;entities?:PlatformEntity[]}){
   const t = useT();
   const english = t('zh', 'en') === 'en';
-  const owner = useAuthUser()?.uid;
-  const [loaded, setLoaded] = useState<{ owner: number | undefined; requestPath: string; data: Row } | null>(null);
+  const owner = useOwnerKey();
+  const [loaded, setLoaded] = useState<{ owner: string; requestPath: string; data: Row } | null>(null);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -46,19 +52,25 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
   const [period,setPeriod]=useQueryState('period',parseAsStringEnum(['week','month','all'] as const).withDefault('all'));
   const pageQuery=`?page=${Math.max(1,page)}&pageSize=${size}`;
   const accountCourses=['account-courses','progress','account-progress'].includes(id);
-  const requestPath=accountCourses?`/me/courses${pageQuery}&v=4`:id==='leaderboard'?`/leaderboard${pageQuery}&metric=${metric}&period=${period}&v=3`:id==='account-notes'?`/me/notes${pageQuery}`:id==='account-badges'?'/me/badges':id==='instructor-students'?`/instructor/students${pageQuery}&v=2`:`/instructor/dashboard?view=${id==='instructor'?'overview':'earnings'}&v=2`;
+  const requestPath = accountCourses ? `/me/courses${pageQuery}&v=5`
+    : id === 'leaderboard' ? `/leaderboard${pageQuery}&metric=${metric}&period=${period}&v=3`
+    : id === 'account-notes' ? `/me/notes${pageQuery}`
+    : id === 'account-badges' ? '/me/badges'
+    : id === 'instructor-students' ? `/instructor/students${pageQuery}&v=2`
+    : `/instructor/dashboard?view=${id === 'instructor' ? 'overview' : 'earnings'}&v=2`;
   const data = loaded && loaded.owner === owner && loaded.requestPath === requestPath ? loaded.data : null;
   const reload=()=>setRevision(value=>value+1);
   useEffect(()=>{const abort=new AbortController();setLoaded(null);setError('');void(async()=>{
     let result:Row;
     if(accountCourses){
-      const timezone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
-      const [courses, certificates, checkins] = await Promise.all([
-        platformLearningRequest<Row>(requestPath, undefined, 'GET', abort.signal),
-        platformLearningRequest<Row>('/me/certificates', undefined, 'GET', abort.signal).catch(() => null),
-        platformLearningRequest<Row>(`/me/checkins?timezone=${timezone}`, undefined, 'GET', abort.signal).catch(() => null),
-      ]);
-      result = { ...courses, certificates: certificates?.items, checkins };
+      result = await platformLearningRequest<Row>(requestPath, undefined, 'GET', abort.signal);
+      // The library stays usable even if the optional certificate service is slow.
+      if (!abort.signal.aborted && rows(result.items).length) {
+        setLoaded({ owner, requestPath, data: result });
+        const certificates = await platformLearningRequest<Row>('/me/certificates', undefined, 'GET',
+          AbortSignal.any([abort.signal, AbortSignal.timeout(8000)])).catch(() => null);
+        result = { ...result, certificates: certificates?.items ?? null };
+      }
     }else result=await platformLearningRequest<Row>(requestPath,undefined,'GET',abort.signal);
     if(id==='instructor'||id==='instructor-earnings'){
       // Older API deployments lack the additional overview fields. Only fetch missing data.
@@ -104,102 +116,131 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
       {pager}
     </div>;
   }
+  if (accountCourses) {
+    const records = id !== 'account-courses';
+    // The API orders certificates newest first. Keep the first issued one per course.
+    const certificates = new Map<unknown, Row>();
+    for (const row of rows(data?.certificates)) {
+      if (row.status === 'issued' && !certificates.has(row.courseId)) certificates.set(row.courseId, row);
+    }
+    const courses = items.map(course => {
+      const total = Number(course.totalLessons) || 0;
+      const complete = Number(course.completedLessons) || 0;
+      const bps = Number(course.progressBps) || 0;
+      const finished = total > 0 && complete === total;
+      const unavailable = course.courseStatus === 'draft' || course.courseStatus === 'archived';
+      const active = !unavailable && course.status === 'active' && course.hasCurrentGrant !== false;
+      const partial = active && typeof course.availableLessons === 'number' && course.availableLessons < total;
+      // Only the server-selected lesson is eligible. Old progress may outlive its grant.
+      const lessonId = active && total > 0 && course.availableLessons !== 0 && text(course.continueLessonId);
+      const status = unavailable ? t('课程暂不可用', 'Course unavailable')
+        : course.status === 'expired' ? t('权益已到期', 'Access expired')
+        : !active ? t('暂无有效权益', 'Access inactive')
+        : !total ? t('暂无课时', 'No lessons yet')
+        : partial ? t(`可学 ${course.availableLessons} 节`, `${course.availableLessons} available`) : null;
+      const started = bps > 0 || complete > 0 || !!course.lastInProgressAt;
+      const action = !lessonId ? t('查看课程', 'View course') : finished ? t('复习', 'Review')
+        : started ? t('继续学习', 'Continue learning') : t('开始学习', 'Start learning');
+      const percent = finished ? 100 : Math.min(99, Math.floor(bps / 100));
+      const progressLabel = bps > 0 && !percent ? t('平均课时进度不足 1%', 'Average lesson progress under 1%')
+        : t(`平均课时进度 ${percent}%`, `Average lesson progress ${percent}%`);
+      return { course, total, complete, bps, started, finished, unavailable, active, partial, lessonId, status, action, progressLabel };
+    });
+    // Promote one resumable course on the first page, keeping all other rows in catalog order.
+    const lead = !records && page <= 1 && courses.find(item => item.lessonId && !item.finished && item.started);
+    const list = lead ? [lead, ...courses.filter(item => item !== lead)] : courses;
+    const browse = <AppLink className="platform-text-button" href="/platform/courses" prefetch={false}>
+      <BookOpen size={17} aria-hidden />{t('浏览课程', 'Browse courses')}
+    </AppLink>;
+    const redeem = <AppLink className="btn-secondary" href="/platform/account/invites" prefetch={false}>
+      <Ticket size={17} aria-hidden />{t('兑换课程', 'Redeem a code')}
+    </AppLink>;
+    return <div className="platform-learning-workspace platform-personal-learning">
+      {records && <LearningActivity key={owner} owner={owner} />}
+      {!data || beyondLastPage ? failure || <ContentSkeleton variant="list" rows={3} /> : <>
+        {error && <p role="alert">{error}</p>}
+        {records ? <div className="platform-library-toolbar">
+          <h2>{t('课程进度', 'Course progress')}</h2>
+          <AppLink className="platform-text-button" href="/platform/account/courses" prefetch={false}>
+            {t('我的课程', 'My courses')}<ArrowRight size={16} aria-hidden />
+          </AppLink>
+        </div> : items.length > 0 && <div className="platform-library-toolbar">
+          {typeof data.total === 'number' && <span>{t(`共 ${data.total} 门课程`, data.total === 1 ? '1 course' : `${data.total} courses`)}</span>}
+          <div>{browse}{redeem}</div>
+        </div>}
+        {!items.length ? records
+          ? <p className="platform-library-hint">{t('加入课程后，可以在这里查看每门课的完成进度。', 'Join a course to track your progress here.')}</p>
+          : <section className="platform-courses-empty">
+            <div>
+              <h2>{t('选一门课开始学习', 'Find your first course')}</h2>
+              <p>{t('加入的课程会出现在这里，方便你下次接着学。', 'Come back here to pick up where you left off.')}</p>
+              <div className="platform-library-actions">
+                <AppLink className="btn-primary" href="/platform/courses" prefetch={false}>
+                  {t('浏览课程', 'Browse courses')}<ArrowRight size={17} aria-hidden />
+                </AppLink>
+                {redeem}
+              </div>
+            </div>
+            <div aria-hidden className="platform-library-diagram">
+              <VisualCube local size={188} alt="" view="iso" setup="R U R' U' F2 U" />
+            </div>
+          </section> : <div className="platform-my-courses" data-progress={records || undefined}>
+          {list.map(item => {
+            const { course, total, complete, bps, finished, unavailable, active, partial, lessonId, status, action, progressLabel } = item;
+            const courseId = String(course.id);
+            const title = platformDisplayText(localized(course, 'title', english));
+            const certificate = certificates.get(course.id);
+            const href = `/platform/courses/${encodeURIComponent(courseId)}`;
+            const Heading = records ? 'h3' : 'h2';
+            const cover = !records && courseCatalogDetails({ id: courseId, title, data: course }, { inferPuzzle: true });
+            const recent = item === lead ? Date.parse(text(course.lastInProgressAt)) : NaN;
+            const overview = <>
+              {cover && <PlatformCourseCover {...cover}
+                artwork={item === lead && !cover.coverUrl && cover.puzzles.length === 1
+                  ? <PlatformCourseArt eventId={cover.puzzles[0]} size={110} /> : undefined}
+                eager={item === lead} sizes={item === lead ? '(max-width: 600px) 108px, 228px' : '(max-width: 600px) 108px, 148px'} />}
+              <div className="platform-my-course-info">
+                {Number.isFinite(recent) && <small className="platform-course-recent">
+                  {t('上次学习', 'Last studied')} <time dateTime={toLocalIsoDate(new Date(recent))}>{toLocalIsoDate(new Date(recent))}</time>
+                </small>}
+                <Heading>{title}</Heading>
+                <p>
+                  {status && <span>{status}</span>}
+                  {total > 0 && <span>{t(`已完成 ${complete} / ${total} 节`, `${complete} of ${total} lessons completed`)}</span>}
+                  {records && total > 0 && <span>{progressLabel}</span>}
+                </p>
+                {records && total > 0 && <progress max={10000} value={bps} aria-label={progressLabel} />}
+              </div>
+            </>;
+            return <article key={courseId} className="platform-my-course" data-lead={item === lead || undefined}>
+              {unavailable ? <div className="platform-my-course-overview">{overview}</div>
+                : <AppLink className="platform-my-course-overview" href={href} prefetch={false}>{overview}</AppLink>}
+              <div className="platform-my-course-actions">
+                {!unavailable && <AppLink className={item === lead ? 'btn-primary platform-course-open' : 'platform-text-button platform-course-open'}
+                  href={lessonId ? platformCourseLessonHref(courseId, lessonId) : href}
+                  aria-label={`${action} ${title}`} prefetch={false}>{action}<ChevronRight size={15} aria-hidden /></AppLink>}
+                {certificate?.verificationCode
+                  ? <AppLink className="btn-secondary" href={`/platform/cert/${encodeURIComponent(String(certificate.verificationCode))}`} prefetch={false}>{t('查看结课证书', 'View certificate')}</AppLink>
+                  : active && !partial && finished && Array.isArray(data.certificates) && !certificate &&
+                    <button className="btn-secondary" disabled={busy} type="button" onClick={() => void mutate('/me/certificates', { courseId })}>
+                      {t('领取结课证书', 'Claim certificate')}
+                    </button>}
+              </div>
+            </article>;
+          })}
+        </div>}
+        {data.certificates === null && <div className="platform-personal-retry" role="status">
+          <span>{t('证书暂时无法加载。', 'Certificates unavailable.')}</span>
+          <button type="button" className="platform-text-button" onClick={reload}>{t('重试', 'Retry')}</button>
+        </div>}
+        {pager}
+      </>}
+    </div>;
+  }
   if (!data || beyondLastPage) return failure || (id.startsWith('instructor')
     ? <ContentSkeleton variant={id === 'instructor-students' ? 'list' : 'cards'} rows={id === 'instructor' ? 4 : 3}
         label={t('正在加载讲师数据…', 'Loading instructor data…')} />
     : <ContentSkeleton variant={id === 'account-badges' ? 'cards' : 'list'} rows={6} />);
-  if (accountCourses) {
-    const showProgress = id !== 'account-courses';
-    const checkin = data.checkins as Row | null;
-    const certificates = rows(data.certificates);
-    const checkinBar = checkin && <section className="platform-study-checkin">
-      <div className="platform-checkin-summary">
-        <h2><CalendarCheck size={19} aria-hidden />{t('学习打卡', 'Study check-in')}</h2>
-        <p>
-          <span>{t(`连续 ${checkin.current} 天`, `Streak ${checkin.current}d`)}</span>
-          <span>{t(`最长 ${checkin.longest} 天`, `Best ${checkin.longest}d`)}</span>
-          <span>{t(`${checkin.balance} 积分`, `${checkin.balance} pts`)}</span>
-        </p>
-      </div>
-      <div className="platform-write-actions">
-        <button className="platform-button platform-study-checkin-action" type="button" disabled={busy || Boolean(checkin.checkedToday)}
-          onClick={() => void mutate('/me/checkins', { timezone: checkin.timezone, localDate: checkin.today })}>
-          {checkin.checkedToday ? t('今日已签到', 'Checked in today') : t('今日签到 +5', 'Check in today +5')}
-        </button>
-        <AppLink className="platform-text-button" href="/platform/account/badges" prefetch={false}><Award size={16} aria-hidden />{t('我的徽章', 'My badges')}</AppLink>
-      </div>
-    </section>;
-    return <div className="platform-learning-workspace platform-personal-learning">
-      {error && <p role="alert">{error}</p>}
-      {checkinBar}
-      {!items.length ? <div className="platform-courses-empty">
-        <BookOpen size={32} aria-hidden />
-        <h2>{t('还没有加入课程。', 'You haven’t enrolled in any courses yet.')}</h2>
-        <div className="platform-write-actions">
-          <AppLink className="platform-button platform-button-primary" href="/platform/courses">{t('浏览课程', 'Browse courses')}</AppLink>
-          <AppLink className="platform-button" href="/platform/account/invites">{t('兑换课程', 'Redeem course')}</AppLink>
-        </div>
-      </div> : <div className="platform-my-courses" data-progress={showProgress || undefined}>
-        {items.map(course => {
-          const courseId = String(course.id);
-          const title = platformDisplayText(localized(course, 'title', english));
-          const total = Number(course.totalLessons) || 0;
-          const complete = Number(course.completedLessons) || 0;
-          const bps = Number(course.progressBps) || 0;
-          const finished = total > 0 && complete === total;
-          const percent = finished ? 100 : Math.min(99, Math.floor(bps / 100));
-          const certificate = certificates.find(row => row.courseId === course.id && row.status === 'issued');
-          const unavailable = course.courseStatus === 'draft' || course.courseStatus === 'archived';
-          const active = !unavailable && course.status === 'active' && course.hasCurrentGrant !== false;
-          const partial = active && typeof course.availableLessons === 'number' && course.availableLessons < total;
-          const lessonId = active && text(course.continueLessonId);
-          const href = `/platform/courses/${encodeURIComponent(courseId)}`;
-          const status = unavailable ? t('课程暂不可用', 'Course unavailable')
-            : course.status === 'expired' ? t('权益已到期', 'Access expired')
-            : !active ? t('暂无有效权益', 'Access inactive')
-              : !total ? t('暂无课时', 'No lessons yet')
-                : partial ? t(`可学 ${course.availableLessons} 节`, `${course.availableLessons} available`) : null;
-          const action = !lessonId ? t('查看课程', 'View course') : finished ? t('复习', 'Review')
-            : bps > 0 ? t('继续学习', 'Continue learning') : t('开始学习', 'Start learning');
-          const progressLabel = bps > 0 && !percent ? t('平均课时进度不足 1%', 'Average lesson progress under 1%')
-            : t(`平均课时进度 ${percent}%`, `Average lesson progress ${percent}%`);
-          const overview = <>
-            {!showProgress && <PlatformCourseCover {...courseCatalogDetails({ id: courseId, title, data: course })} sizes="(max-width: 600px) 108px, 156px" />}
-            <div className="platform-my-course-info">
-              <h2>{title}</h2>
-              <p>
-                {status && <span>{status}</span>}
-                {total > 0 && <span>{t(`已完成 ${complete} / ${total} 节`, `${complete} of ${total} lessons completed`)}</span>}
-                {showProgress && total > 0 && <span>{progressLabel}</span>}
-              </p>
-              {showProgress && total > 0 && <progress max={10000} value={bps} aria-label={progressLabel} />}
-            </div>
-          </>;
-          return <article key={courseId} className="platform-my-course">
-            {unavailable ? <div className="platform-my-course-overview">{overview}</div>
-              : <AppLink className="platform-my-course-overview" href={href} prefetch={false}>{overview}</AppLink>}
-            <div className="platform-my-course-actions">
-              {!unavailable && <AppLink className="platform-text-button platform-course-open"
-                href={lessonId ? platformCourseLessonHref(courseId, lessonId) : href}
-                aria-label={`${action} ${title}`} prefetch={false}>{action}<ChevronRight size={15} aria-hidden /></AppLink>}
-              {certificate?.verificationCode
-                ? <AppLink className="platform-button" href={`/platform/cert/${certificate.verificationCode}`} prefetch={false}>{t('查看结课证书', 'View certificate')}</AppLink>
-                : active && !partial && finished && Array.isArray(data.certificates) && !certificate &&
-                  <button className="platform-button" disabled={busy} type="button" onClick={() => void mutate('/me/certificates', { courseId })}>
-                    {t('领取结课证书', 'Claim certificate')}
-                  </button>}
-            </div>
-          </article>;
-        })}
-      </div>}
-      {(!checkin || !Array.isArray(data.certificates)) && <div className="platform-personal-retry" role="status">
-        {!checkin && <span>{t('签到暂时无法加载。', 'Check-in unavailable.')}</span>}
-        {!Array.isArray(data.certificates) && <span>{t('证书暂时无法加载。', 'Certificates unavailable.')}</span>}
-        <button type="button" className="platform-text-button" onClick={reload}>{t('重试', 'Retry')}</button>
-      </div>}
-      {pager}
-    </div>;
-  }
   if (id === 'account-notes') {
     const groups = new Map<string, LearningNote[]>();
     for (const raw of items) {
@@ -225,7 +266,7 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
               {note.updatedAt && Number.isFinite(Date.parse(note.updatedAt)) &&
                 <time dateTime={note.updatedAt}>{toLocalIsoDate(new Date(note.updatedAt))}</time>}
             </div>
-            <div className="platform-prose">{renderArticleMarkdown(note.body)}</div>
+            <PlatformNoteBody body={note.body} />
             <div className="platform-note-actions">
               {href && <AppLink className="platform-text-button platform-note-open" href={href} prefetch={false}>
                 {timed ? <><Clock3 size={15} aria-hidden /><span>{learningTime(note.positionSeconds ?? 0)}</span><span>{t('回到视频', 'Open video')}</span></>
@@ -257,7 +298,7 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
     return <div className="platform-learning-workspace platform-badges">
       <div className="platform-badges-overview">
         <h2>{t('已解锁', 'Unlocked')} <strong>{unlocked}</strong> / {items.length}</h2>
-        <button className="platform-button" type="button" disabled={busy} onClick={() => void mutate('/me/badges/refresh', {})}>
+        <button className="btn-secondary" type="button" disabled={busy} onClick={() => void mutate('/me/badges/refresh', {})}>
           {busy ? t('检查中…', 'Checking…') : t('检查新成就', 'Check for new achievements')}
         </button>
       </div>
@@ -292,6 +333,120 @@ export function PlatformLearningWorkspace({definition}:{definition:PlatformRoute
   return <InstructorEarnings key={String(owner)} data={data}/>;
 }
 
+type Checkin = { timezone: string; today: string; checkedToday: boolean; current: number; longest: number; balance: number };
+
+// History and check-in are independent of course ownership. Loading the library
+// never fetches them, and a failed request must not hide the other actions.
+function useActivityData<T>(path: string) {
+  const [revision, setRevision] = useState(0);
+  const [data, setData] = useState<T | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]);
+    const url = path === '/me/checkins' ? path + '?timezone=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone) : path;
+    void platformLearningRequest<T>(url, undefined, 'GET', signal)
+      .then(value => { if (!controller.signal.aborted) setData(value); })
+      .catch(() => { if (!controller.signal.aborted) setData(null); });
+    return () => controller.abort();
+  }, [path, revision]);
+  return { data, reload: () => { setData(undefined); setRevision(n => n + 1); } };
+}
+
+function LearningActivity({ owner }: { owner: string }) {
+  const t = useT();
+  const { data: checkin, reload } = useActivityData<Checkin>('/me/checkins');
+  const history = useActivityData<{ items: Row[] }>('/me/progress?context=lesson');
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const english = t('zh', 'en') === 'en';
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function submit() {
+    if (!checkin || checkin.checkedToday || saving || !owner || owner !== getOwnerKey()) return;
+    setFailed(false);
+    setSaving(true);
+    try {
+      await platformLearningRequest('/me/checkins', { timezone: checkin.timezone, localDate: checkin.today });
+      if (owner === getOwnerKey()) reload();
+    } catch { setFailed(true); }
+    finally { setSaving(false); }
+  }
+
+  const records = rows(history.data?.items).filter(item =>
+    item.status === 'completed' || item.status === 'in_progress' || Number(item.positionSeconds) > 0 || Number(item.progressBps) > 0);
+  const recordList = (entries: Row[]) => <ol className="platform-study-history">
+    {entries.map(item => {
+      const title = platformDisplayText(localized(item, 'title', english) || text(item.title)) || t('未命名课时', 'Untitled lesson');
+      const parent = platformDisplayText(localized(item, 'courseTitle', english));
+      const timestamp = text(item.updatedAt);
+      const time = Number(item.positionSeconds);
+      const course = text(item.courseId);
+      const lesson = text(item.lessonId) || text(item.id);
+      const complete = item.status === 'completed';
+      const paused = !complete && Number.isInteger(time) && time > 0 && time <= 86400;
+      const status = complete ? t('已完成', 'Completed')
+        : paused ? t(`上次看到 ${learningTime(time)}`, `Paused at ${learningTime(time)}`) : t('学习中', 'In progress');
+      const direct = course && lesson && item.canResume === true;
+      const href = direct ? platformCourseLessonHref(course, lesson) + (paused ? `?t=${time}` : complete ? '?t=0' : '')
+        : course && item.isPublic === true ? `/platform/courses/${encodeURIComponent(course)}` : null;
+      const action = direct ? complete ? t('重新学习', 'Review lesson') : t('继续学习', 'Resume lesson') : t('查看课程', 'View course');
+      const content = <>
+        <span className="platform-history-copy">
+          {parent && <small>{parent}</small>}
+          <strong>{title}</strong>
+          <small className="platform-history-metadata">
+            {Number.isFinite(Date.parse(timestamp)) && <time dateTime={timestamp}>{toLocalIsoDate(new Date(timestamp))}</time>}
+            <span>{status}</span>
+          </small>
+        </span>
+        {href && <span className="platform-history-action">{action}<ArrowRight size={15} aria-hidden /></span>}
+      </>;
+      return <li key={lesson}>{href ? <AppLink href={href} prefetch={false}>{content}</AppLink> : content}</li>;
+    })}
+  </ol>;
+  return <>
+    <section className="platform-study-checkin">
+      <div className="platform-checkin-summary">
+        <h2><CalendarCheck size={19} aria-hidden />{t('学习打卡', 'Study check-in')}</h2>
+        {checkin && <p>
+          {checkin.current > 0 && <span>{t(`连续 ${checkin.current} 天`, `Streak ${checkin.current}d`)}</span>}
+          {checkin.longest > 0 && <span>{t(`最长 ${checkin.longest} 天`, `Best ${checkin.longest}d`)}</span>}
+          <span>{t(`${checkin.balance} 积分`, `${checkin.balance} pts`)}</span>
+        </p>}
+      </div>
+      <div className="platform-library-actions">
+        {checkin && <button className="btn-primary platform-study-checkin-action" type="button" disabled={saving || checkin.checkedToday}
+          onClick={() => void submit()}>
+          {checkin.checkedToday ? t('今日已签到', 'Checked in today') : saving ? t('签到中…', 'Checking in…') : t('今日签到 +5', 'Check in today +5')}
+        </button>}
+        <AppLink className="platform-text-button" href="/platform/account/badges" prefetch={false}>
+          <Award size={17} aria-hidden />{t('我的徽章', 'My badges')}<ChevronRight size={15} aria-hidden />
+        </AppLink>
+      </div>
+      {(checkin === null || failed) && <div className="platform-personal-retry" role="status">
+        {failed ? t('未能签到，请重试。', 'Check-in failed. Try again.') : t('签到暂时无法加载。', 'Check-in unavailable.')}
+        <button type="button" className="platform-text-button" onClick={failed ? () => void submit() : reload}>{t('重试', 'Retry')}</button>
+      </div>}
+    </section>
+    {history.data === null && <div className="platform-personal-retry" role="status">
+      {t('课时记录暂时无法加载。', 'Lesson history unavailable.')}
+      <button className="platform-text-button" type="button" onClick={history.reload}>{t('重试', 'Retry')}</button>
+    </div>}
+    {records.length > 0 && <section className="platform-history-section">
+      <div className="platform-library-toolbar">
+        <h2>{t('最近学习', 'Recent lessons')}</h2>
+        {records.length > 5 && <button type="button" className="platform-text-button" aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}>
+          {t('全部记录', 'All lessons')}<ChevronRight size={16} aria-hidden />
+        </button>}
+      </div>
+      {recordList(records.slice(0, 5))}
+      {historyOpen && <SettingsDialog heading label={t('课时记录', 'Lesson history')}
+        panelClassName="platform-history-dialog" onClose={() => setHistoryOpen(false)}>
+        {recordList(records)}
+      </SettingsDialog>}
+    </section>}
+  </>;
+}
+
 function InstructorLearners({items,pager,pageUnavailable}:{items:Row[];pager:ReactNode;pageUnavailable:boolean}){
   const t=useT();const english=t('zh','en')==='en';
   const pending=useRef<string|null>(null);
@@ -321,25 +476,50 @@ function InstructorLearners({items,pager,pageUnavailable}:{items:Row[];pager:Rea
   })}</div>:<PlatformState kind="empty" title={t('暂无有效学员','No active learners yet')}/>}</section>{(items.length > 0 || pageUnavailable) && pager}</div>;
 }
 
-export function PlatformCourseSummary({ entity }: { entity: PlatformEntity }) {
+export function PlatformLearningPath({ entity }: { entity: PlatformEntity }) {
   const t = useT();
-  const summary = courseSummary(entity.data ?? {}, t('zh', 'en')) || entity.summary?.trim();
-  if (!summary) return null;
-  return <section className="platform-learning-course-intro platform-prose" aria-label={t('课程摘要', 'Course summary')}>
-    {renderArticleMarkdown(summary)}
-  </section>;
-}
-
-export function PlatformLearningPath({entity}:{entity:PlatformEntity}){
-  const t=useT();const user=useAuthUser();const english=t('zh','en')==='en';const [courses,setCourses]=useState<Row[]>([]);const [lessonProgress,setLessonProgress]=useState<Row[]>([]);const [error,setError]=useState('');
-  useEffect(()=>{if(!user)return;const abort=new AbortController();setError('');void Promise.all([platformLearningRequest<Row>('/me/courses?v=3',undefined,'GET',abort.signal),platformLearningRequest<Row>('/me/progress',undefined,'GET',abort.signal)]).then(([a,b])=>{if(abort.signal.aborted)return;setCourses(rows(a.items));setLessonProgress(rows(b.items));}).catch(reason=>{if(!abort.signal.aborted)setError(String(reason));});return()=>abort.abort();},[user]);
-  const items=rows(entity.data?.items);
-  const total=items.reduce((sum,item)=>sum+Number(item.totalLessons??(item.lessonId?1:0)),0);
-  const complete=items.reduce((sum,item)=>sum+(item.lessonId?Number(lessonProgress.some(progress=>progress.lessonId===item.lessonId&&progress.status==='completed')):Number(courses.find(course=>course.id===item.courseId)?.completedLessons??0)),0);
+  const user = useAuthUser();
+  const english = t('zh', 'en') === 'en';
+  const items = rows(entity.data?.items);
+  const needsCourses = items.some(item => !item.lessonId);
+  const needsLessons = items.some(item => item.lessonId);
+  const [progress, setProgress] = useState<{
+    owner: typeof user;
+    courses?: Map<unknown, Row>;
+    completed?: Set<unknown>;
+    error?: string;
+  }>();
+  useEffect(() => {
+    setProgress(undefined);
+    if (!user || (!needsCourses && !needsLessons)) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void Promise.all([
+      needsCourses ? platformLearningRequest<Row>('/me/courses?v=3', undefined, 'GET', signal) : null,
+      needsLessons ? platformLearningRequest<Row>('/me/progress', undefined, 'GET', signal) : null,
+    ]).then(([catalog, history]) => {
+      if (signal.aborted) return;
+      const courses = new Map<unknown, Row>();
+      for (const course of rows(catalog?.items)) {
+        if (!courses.has(course.id)) courses.set(course.id, course);
+      }
+      const completed = new Set(rows(history?.items).filter(row => row.status === 'completed').map(row => row.lessonId));
+      setProgress({ owner: user, courses, completed });
+    }).catch(reason => {
+      if (!signal.aborted) setProgress({ owner: user, error: String(reason) });
+    });
+    return () => controller.abort();
+  }, [user, needsCourses, needsLessons]);
+  const snapshot = progress?.owner === user ? progress : undefined;
+  const error = snapshot?.error;
+  let total = 0;
+  let complete = 0;
   const steps = items.map(item => {
-    const course = item.lessonId ? null : courses.find(row => row.id === item.courseId);
-    const done = item.lessonId ? lessonProgress.some(row => row.lessonId === item.lessonId && row.status === 'completed')
+    const course = item.lessonId ? null : snapshot?.courses?.get(item.courseId);
+    const done = item.lessonId ? !!snapshot?.completed?.has(item.lessonId)
       : course && Number(course.totalLessons) > 0 && Number(course.completedLessons) >= Number(course.totalLessons);
+    total += Number(item.totalLessons ?? (item.lessonId ? 1 : 0));
+    complete += item.lessonId ? Number(done) : Number(course?.completedLessons ?? 0);
     const href = item.lessonId ? platformCourseLessonHref(String(item.lessonCourseId ?? item.courseId), String(item.lessonId))
       : `/platform/courses/${encodeURIComponent(String(item.courseId))}`;
     return { course, done, href, title: platformDisplayText(localized(item, 'title', english)) };

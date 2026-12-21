@@ -1,7 +1,7 @@
-import { idempotencyKeyOf, jsonBody, paginationOf } from './request.js';
+import { assertQueryKeys, idempotencyKeyOf, jsonBody, paginationOf } from './request.js';
 import { parseOrganizationInput, parseMemberInput, parseStudentInput } from '../validation/organizations.js';
 import { sha256 } from '../encoding.js';
-import { uuidParam } from '../validation/common.js';
+import { assertOnlyKeys, bigintParam, optionalString, requiredInteger, requiredUuidArray, uuidParam } from '../validation/common.js';
 import type { TeachingRouteContext } from './context.js';
 
 export function registerOrganizationsRoutes({ routes, repository, withActor }: TeachingRouteContext): void {
@@ -24,6 +24,11 @@ export function registerOrganizationsRoutes({ routes, repository, withActor }: T
     return c.json({ summary: await repository.getOrganizationSummary(actor, c.req.param('orgSlug'), requestId) });
   }));
 
+  routes.get('/teaching/organizations/:orgSlug/dashboard', (c) => withActor(c, async (actor, requestId) => {
+    assertQueryKeys(c, []);
+    return c.json({ dashboard: await repository.getOrganizationDashboard(actor, c.req.param('orgSlug'), requestId) });
+  }));
+
   routes.get('/teaching/organizations/:orgSlug/members', (c) => withActor(c, async (actor, requestId) => {
     const page = await repository.listMembers(actor, c.req.param('orgSlug'), paginationOf(c), requestId);
     return c.json({ members: page.items, total: page.total, page: page.page, pageSize: page.pageSize });
@@ -36,8 +41,24 @@ export function registerOrganizationsRoutes({ routes, repository, withActor }: T
     return c.json(result.body, result.status);
   }));
 
+  routes.post('/teaching/organizations/:orgSlug/members/:userId/campuses', (c) => withActor(c, async (actor, requestId) => {
+    const userId = Number(bigintParam(c.req.param('userId'), 'userId'));
+    const key = idempotencyKeyOf(c);
+    const body = await jsonBody(c);
+    assertOnlyKeys(body.value, ['campusIds', 'expectedCampusIds'], 'member campuses');
+    const result = await repository.setMemberCampuses(
+      actor, c.req.param('orgSlug'), requiredInteger({ userId }, 'userId', 1, Number.MAX_SAFE_INTEGER),
+      requiredUuidArray(body.value, 'campusIds'), requiredUuidArray(body.value, 'expectedCampusIds'),
+      key, sha256(userId + ':' + body.raw), requestId,
+    );
+    return c.json(result.body, result.status);
+  }));
+
   routes.get('/teaching/organizations/:orgSlug/students', (c) => withActor(c, async (actor, requestId) => {
-    const page = await repository.listStudents(actor, c.req.param('orgSlug'), paginationOf(c), requestId);
+    const q = optionalString({ q: c.req.query('q')?.trim() || null }, 'q', 120);
+    const page = await repository.listStudents(actor, c.req.param('orgSlug'), {
+      ...paginationOf(c), ...(q && { q }),
+    }, requestId);
     return c.json({ students: page.items, total: page.total, page: page.page, pageSize: page.pageSize });
   }));
 

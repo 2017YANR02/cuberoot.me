@@ -14,14 +14,29 @@ function between(source: string, start: string, end: string): string {
 }
 
 describe('teaching leave and makeup contract', () => {
-  it('keeps migration 0165 in the canonical schema and migration ledger', async () => {
+  it('keeps 0165 and the attendance-only 0425 upgrade aligned with the canonical schema', async () => {
     const [migration, schema, readme] = await Promise.all([
       read('../migrations/0165_teaching_leave_makeups.sql'),
       read('../src/db/schema.pg.sql'),
       read('../migrations/README.md'),
     ]);
     expect(migration).not.toMatch(/\b(?:BEGIN|COMMIT)\s*;/i);
-    expect(schema).toContain(migration.trim());
+    const upgrade = await read('../migrations/0425_teaching_attendance_only.sql');
+    expect(upgrade).not.toMatch(/\b(?:BEGIN|COMMIT)\s*;/i);
+    // Keep the full 0165 contract check, substituting only the columns and
+    // trigger bodies replaced by 0425 in the final schema.
+    const constraint = (name: string) => between(upgrade, 'ADD CONSTRAINT ' + name, ';').slice(4);
+    expect(schema).toContain(constraint('attendance_records_billing_shape'));
+    let evolved = migration.trim().replace(
+      '  student_package_id UUID NOT NULL,\n  credit_cost INTEGER NOT NULL CHECK (credit_cost BETWEEN 1 AND 1000000),',
+      `  student_package_id UUID,\n  credit_cost INTEGER NOT NULL,\n  ${constraint('makeup_attempts_billing_shape')},`,
+    );
+    for (const name of ['trg_validate_makeup_attempt_mutation', 'trg_validate_makeup_terminal_state']) {
+      const body = (source: string) => between(source, 'CREATE OR REPLACE FUNCTION ' + name, '$$ LANGUAGE plpgsql;');
+      evolved = evolved.replace(body(migration), () => body(upgrade));
+    }
+    expect(schema).toContain(evolved);
+    expect(readme).toContain('0425_teaching_attendance_only.sql');
     expect(readme).toContain('0165_teaching_leave_makeups.sql');
   });
 
@@ -121,6 +136,7 @@ describe('teaching leave and makeup contract', () => {
     expect(seedLegacy).toBeGreaterThan(apply0147);
     expect(apply0164).toBeGreaterThan(seedLegacy);
     expect(apply0165).toBeGreaterThan(apply0164);
+    expect(fixture.indexOf('await upgrade.unsafe(migration0425)')).toBeGreaterThan(apply0165);
     expect(fixture).toContain("WHERE idempotency_key = 'legacy-purchase'");
     expect(fixture).toContain('await canonical.unsafe(schemaSnapshot)');
     expect(fixture).toContain('assert.deepEqual(canonicalCatalog, upgradeCatalog)');

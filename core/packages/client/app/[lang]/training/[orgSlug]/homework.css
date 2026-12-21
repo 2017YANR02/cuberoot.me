@@ -1,0 +1,93 @@
+.org-page.learner-homework {
+  max-width: 52rem;
+  --homework-note: var(--muted-foreground);
+}
+.learner-homework .org-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 18px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--border-default);
+}
+.learner-homework .page-heading { flex: 1 1 14rem; }
+.learner-homework .org-header .btn-secondary { padding-inline: 14px; font-size: .875rem; }
+.learner-homework .practice-student-list .org-row {
+  gap: 18px 32px;
+  padding-block: 26px;
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem);
+}
+.learner-homework .practice-student-list .org-row-main { gap: 12px; }
+.learner-homework .homework-title,
+.learner-homework .homework-complete,
+.learner-homework .homework-review h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 9px;
+}
+.learner-homework .homework-title .org-row-title { margin: 0; font-size: 1.2rem; }
+.learner-homework .homework-title small,
+.learner-homework .homework-review h3 span { color: var(--homework-note); font-size: .875rem; font-weight: 450; }
+.learner-homework .homework-review { display: grid; gap: 6px; padding-top: 6px; }
+.learner-homework .homework-review h3 { margin: 0; font-size: .9375rem; }
+.learner-homework .homework-review p { line-height: 1.65; }
+.learner-homework .practice-student-list .org-row-action {
+  align-self: start;
+  display: grid;
+  justify-items: end;
+  justify-content: stretch;
+  gap: 10px;
+  padding: 0;
+}
+.learner-homework .practice-student-list .org-row-action small {
+  order: 0;
+  margin: 0;
+  line-height: 1.5;
+  font-size: .875rem;
+}
+.learner-homework .practice-student-list .org-row-action .btn-primary { padding-inline: 24px; }
+.learner-homework .practice-facts { align-items: center; gap: 6px 14px; font-size: .9375rem; }
+.learner-homework .homework-complete { color: var(--foreground); gap: 5px; }
+.learner-homework .practice-student-list .org-text-button { justify-self: start; min-height: 44px; color: var(--foreground); }
+.learner-homework :is(.practice-student-list, .training-daily-board) progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  border: 0;
+  background: var(--border-default);
+  accent-color: var(--foreground);
+}
+.learner-homework progress::-webkit-progress-bar { background: transparent; }
+.learner-homework progress::-webkit-progress-value { background: var(--foreground); border-radius: 999px; }
+.learner-homework progress::-moz-progress-bar { background: var(--foreground); border-radius: 999px; }
+.learner-homework .training-daily-board > .org-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.learner-homework .training-daily-board .org-form-actions .date-input { width: min(100%, 12rem); }
+.learner-homework .training-daily-board > h2 { font-size: 1.25rem; margin-block: 22px 12px; }
+.learner-homework .training-daily-board details { margin-block: 12px; }
+@container teaching-workspace (max-width: 43rem) {
+  .learner-homework .practice-student-list .org-row { grid-template-columns: minmax(0, 1fr); }
+  .learner-homework .practice-student-list .org-row-action {
+    justify-items: start;
+    max-width: none;
+    width: 100%;
+  }
+  .learner-homework .practice-student-list .org-row-action small { text-align: start; }
+  .learner-homework .practice-student-list .org-row-action .btn-primary { width: 100%; }
+  .learner-homework .page-heading { flex-basis: auto; }
+}
+
+@container teaching-workspace (max-width: 28rem) {
+  .learner-homework .org-header:has(> button + button) .page-heading { flex-basis: 100%; }
+  .learner-homework .org-header > button + button { margin-inline-start: auto; }
+}

@@ -3,7 +3,8 @@
 import { useState, type FormEvent } from 'react';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { formatMs } from '@cuberoot/shared/timer/stats';
-import { EventIcon } from '@/components/EventIcon/EventIcon';
+import { SlidersHorizontal } from '@app-foundation/icons/lucide';
+import SettingsDialog from '@/components/SettingsDialog';
 import { SkeletonBlock } from '@/components/ContentSkeleton';
 import { useT } from '@/hooks/useT';
 import { formatWcaResult } from '@/lib/wca-format-result';
@@ -14,16 +15,28 @@ type Props = {
   eventId: SpecialEvent;
   result?: SpecialResult;
   loading?: boolean;
-  onboarding?: boolean;
   onChange(result: SpecialResult | undefined): boolean;
 };
 
-export function SpecialAssessment({ eventId, result, onChange, loading, onboarding }: Props) {
+export function SpecialAssessmentButton(props: Props) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const title = props.eventId === '333fm' ? t('最少步成绩', 'Fewest Moves result') : t('多盲成绩', 'Multi-Blind result');
+  return <div className="study-stage">
+    <button type="button" className="study-stage-edit" aria-haspopup="dialog" disabled={props.loading} onClick={() => setOpen(true)}>
+      <SlidersHorizontal size={16} aria-hidden />{title}
+    </button>
+    {open && <SettingsDialog label={title} heading panelClassName="study-level-dialog" onClose={() => setOpen(false)}>
+      <SpecialAssessment {...props} />
+    </SettingsDialog>}
+  </div>;
+}
+
+export function SpecialAssessment({ eventId, result, onChange, loading }: Props) {
   const t = useT();
   const [mode, setMode] = useState<'view' | 'edit' | 'clear'>('view');
   const [error, setError] = useState('');
   const fmc = eventId === '333fm';
-  const title = fmc ? t('最少步成绩', 'Fewest Moves result') : t('多盲成绩', 'Multi-Blind result');
   const previous = result?.eventId === eventId ? result : undefined;
   const multi = previous?.eventId === '333mbf' ? previous : undefined;
   const changeMode = (next: typeof mode) => { setMode(next); setError(''); };
@@ -54,9 +67,8 @@ export function SpecialAssessment({ eventId, result, onChange, loading, onboardi
   const cancel = <button type="button" className="platform-home-secondary" onClick={() => changeMode('view')}>
     {t('取消', 'Cancel')}
   </button>;
-  return <section className="study-stage study-special" aria-labelledby="study-special-title" aria-busy={loading}>
-    <h2 className="sr-only" id="study-special-title">{title}</h2>
-    {loading ? <div className="study-stage-skeleton"><SkeletonBlock /><SkeletonBlock /><SkeletonBlock /></div>
+  return <section className="study-stage study-special" aria-busy={loading}>
+    {loading ? <SkeletonBlock />
       : previous && mode !== 'edit' ? <div className="study-stage-details">
         <div className="study-stage-score">
           <strong>{previous.eventId === '333fm'
@@ -82,8 +94,6 @@ export function SpecialAssessment({ eventId, result, onChange, loading, onboardi
           </div>
         </div>
       </div> : <div className="study-intro">
-        {onboarding && <div className="study-puzzle" aria-hidden><EventIcon event={eventId} /></div>}
-        <h3>{title}</h3>
         <p>{fmc ? t('录入最近一次有效解法的步数，用于推荐课程。仅保存在本机。',
           'Enter the move count of a recent valid solution for course recommendations. Saved on this device only.')
           : t('录入最近一次有效成绩，按成功个数减去失败个数计算净分。仅保存在本机。',

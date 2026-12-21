@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { EventId, Penalty, Solve } from '@cuberoot/shared/timer';
+import type { EventId, Penalty, Solve, TimerPhase } from '@cuberoot/shared/timer';
 import type { PlatformTimerTask } from '@cuberoot/shared/platform';
 import type { ContinuityResult } from './LessonContinuityRun';
 import type { LessonSensor } from './LessonContinuity';
@@ -37,9 +37,11 @@ export interface SoloSession {
     round: number;
     rule: PlatformTimerTask;
     sensor?: LessonSensor;
+    smartCubeOnly?: boolean;
     onFinish(result: ContinuityResult): void;
     onActiveChange(active: boolean): void;
     feedback: ReactNode;
+    guide(phase: TimerPhase, cancel: () => void): ReactNode;
     controls(reset: () => void): ReactNode;
   };
 }

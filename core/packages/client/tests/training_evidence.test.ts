@@ -14,6 +14,7 @@ import {
   parseTrainingEvidenceDestination,
   startTrainingEvidenceOutbox,
   subscribeTrainingDelivery,
+  submitTrainingEvidence,
   type TrainingEvidenceDraft,
 } from '@/lib/training-evidence';
 
@@ -168,6 +169,26 @@ describe('training evidence outbox', () => {
     expect(getTrainingEvidenceOutbox(2_000)).toHaveLength(1);
   });
 
+  it('keeps a practice attempt under the student who recorded it when accounts switch', async () => {
+    const owner = vi.spyOn(auth, 'getOwnerKey').mockReturnValue('');
+    try {
+      submitTrainingEvidence(DESTINATION, timerDraft('timer:guest'));
+      expect(getTrainingEvidenceOutbox()).toHaveLength(0);
+      owner.mockReturnValue('student-1');
+      submitTrainingEvidence(DESTINATION, timerDraft());
+      await flushTrainingEvidenceOutbox();
+      expect(getTrainingEvidenceOutbox().map(item => item.ownerKey)).toEqual(['student-1']);
+      owner.mockReturnValue('student-2');
+      localStorage.setItem('cuberoot_web_session_marker', 'web-session:training-owner');
+      const fetcher = vi.fn<typeof fetch>();
+      await flushTrainingEvidenceOutbox({ fetch: fetcher });
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(getTrainingEvidenceOutbox()).toHaveLength(1);
+    } finally {
+      owner.mockRestore();
+    }
+  });
+
   it('keeps offline submissions with their owner and reports only confirmed outcomes', async () => {
     localStorage.setItem('cuberoot_web_session_marker', 'web-session:training-owner');
     const owner = vi.spyOn(auth, 'getOwnerKey').mockReturnValue('student-2');
@@ -222,6 +243,33 @@ describe('training evidence outbox', () => {
 });
 
 describe('training evidence delivery', () => {
+  beforeEach(() => {
+    const owner = vi.spyOn(auth, 'getOwnerKey').mockReturnValue('student-1');
+    return () => owner.mockRestore();
+  });
+
+  it('never sends unowned legacy results under a different login', async () => {
+    localStorage.setItem('cuberoot_web_session_marker', 'web-session:training-owner');
+    enqueueTrainingEvidence(DESTINATION, timerDraft(), { now: 1_000, ownerKey: '' });
+    const fetcher = vi.fn<typeof fetch>();
+    await flushTrainingEvidenceOutbox({ now: 2_000, fetch: fetcher });
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(getTrainingEvidenceOutbox(2_000)).toHaveLength(1);
+  });
+
+  it('sends a new attempt arriving during submission without resending the first', async () => {
+    localStorage.setItem('cuberoot_web_session_marker', 'web-session:training-owner');
+    enqueueTrainingEvidence(DESTINATION, timerDraft('timer:first'), { now: 1_000 });
+    const fetcher = vi.fn<typeof fetch>().mockImplementationOnce(async () => {
+      enqueueTrainingEvidence(DESTINATION, timerDraft('timer:second'), { now: 1_001 });
+      return Response.json(successBody('timer:first'));
+    }).mockResolvedValueOnce(Response.json(successBody('timer:second')));
+    await flushTrainingEvidenceOutbox({ now: 2_000, fetch: fetcher });
+    await vi.waitFor(() => expect(getTrainingEvidenceOutbox(2_000)).toHaveLength(0));
+    expect(fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).sourceEventId))
+      .toEqual(['timer:first', 'timer:second']);
+  });
+
   it('does not start delivery outside a valid assignment launch', () => {
     const fetcher = vi.fn<typeof fetch>();
     enqueueTrainingEvidence(DESTINATION, timerDraft(), { now: 1_000 });

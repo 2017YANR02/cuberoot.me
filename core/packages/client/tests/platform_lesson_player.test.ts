@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement, useState, type ReactNode } from 'react';
+import { act, createElement, Profiler, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
@@ -48,6 +48,11 @@ import { PlatformDomainContent } from '@/components/platform/PlatformDomainConte
 import { PlatformInstructorLessonCreate, PlatformLessonVideoUpload } from '@/components/platform/PlatformInstructorLessonCreate';
 import { LessonVideoPlayer } from '@/components/video/LessonVideoPlayer';
 import { PlatformPermissionError } from '@/lib/platform-gateway';
+
+async function renderRoute(render: () => Promise<void>) {
+  await act(render);
+  await act(async () => { await vi.dynamicImportSettled(); });
+}
 
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -161,7 +166,7 @@ it('shows and saves the current-frame cover editor only for the signed-in course
   Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:lesson-cover') });
   const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ({ drawImage: vi.fn() }) as never);
   const toBlob = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(callback => callback(new Blob(['cover'], { type: 'image/jpeg' })));
-  const render = () => act(async () => root.render(createElement(PlatformDomainContent, {
+  const render = () => renderRoute(async () => root.render(createElement(PlatformDomainContent, {
     definition: { id: 'course-lesson' } as PlatformRouteDefinition,
     entity: { id: 'course', title: 'Course', data: { lessonCoverEditorKey: 'u3', lessons: [{ id: 'first', titleZh: '正式课 01' }] } },
     params: { id: 'course', lessonId: 'first' },
@@ -217,7 +222,7 @@ it('turns unauthenticated media access into a sign-in action', async () => {
   load.mockRejectedValueOnce(new PlatformPermissionError(401));
   const host = document.createElement('div'), root = createRoot(host);
   try {
-    await act(async () => root.render(createElement(PlatformDomainContent, {
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, {
       definition: { id: 'course-section-core' } as PlatformRouteDefinition,
       entity: { id: 'course', title: 'Course', data: { lessons: [{ id: 'first', titleZh: '正式课 01' }] } } as PlatformEntity,
       params: {},
@@ -236,7 +241,7 @@ it('shows a blurred course visual with only the redemption action when a lesson 
   load.mockRejectedValueOnce(new PlatformPermissionError(403));
   const host = document.createElement('div'), root = createRoot(host);
   try {
-    await act(async () => root.render(createElement(PlatformDomainContent, {
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, {
       definition: { id: 'course-section-core' } as PlatformRouteDefinition,
       entity: { id: 'course', title: 'Course', data: {
         slug: 'yan-ruimin-3x3-beginner', enrollmentMode: 'invite',
@@ -400,7 +405,7 @@ it('shows one ordered directory with public and locked rows and keeps legacy cla
     })));
   const host = document.createElement('div'), root = createRoot(host);
   const render = (items: unknown[], id = 'course-detail', lessonAccess: { id: string; status: string }[] = [], selectedLessonId?: string) =>
-    act(async () => root.render(createElement(PlatformDomainContent, {
+    renderRoute(async () => root.render(createElement(PlatformDomainContent, {
       definition: { id } as PlatformRouteDefinition,
       entity: { id: 'course', title: 'Course', data: { lessons: items, lessonAccess, enrollmentMode: 'invite' } } as PlatformEntity,
       params: {}, selectedLessonId,
@@ -504,7 +509,7 @@ it('lists video, article, and quiz lessons together beside the course informatio
   const host = document.createElement('div');
   const root = createRoot(host);
   try {
-    await act(async () => root.render(createElement(PlatformDomainContent, {
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, {
       definition: { id: 'course-detail' } as PlatformRouteDefinition,
       entity: { id: 'course', title: '课程', summary: '课程摘要提示', data: {
         descriptionZh: '## 练习路线\n\n完整课程介绍内容',
@@ -545,7 +550,7 @@ it('keeps legacy classroom links usable without advertising entitled lessons as 
   ];
   const host = document.createElement('div');
   const root = createRoot(host);
-  const render = (lessonAccess?: { id: string }[], id = 'course-detail', selectedLessonId?: string) => act(async () => root.render(createElement(PlatformDomainContent, {
+  const render = (lessonAccess?: { id: string }[], id = 'course-detail', selectedLessonId?: string) => renderRoute(async () => root.render(createElement(PlatformDomainContent, {
     definition: { id } as PlatformRouteDefinition,
     entity: { id: 'course', title: 'Course', data: { lessons, lessonAccess } },
     params: {}, selectedLessonId,
@@ -576,7 +581,7 @@ it('keeps legacy classroom links usable without advertising entitled lessons as 
 
 it('keeps a partial grant playable without offering checkout for a delisted course', async () => {
   const host = document.createElement('div'), root = createRoot(host);
-  const render = (selectedLessonId: string) => act(async () => root.render(createElement(PlatformDomainContent, {
+  const render = (selectedLessonId: string) => renderRoute(async () => root.render(createElement(PlatformDomainContent, {
     definition: { id: 'course-lesson' } as PlatformRouteDefinition,
     entity: { id: 'delisted', title: '课程', data: {
       isPublic: false, enrollmentMode: 'purchase', lessonAccess: [{ id: 'first' }],
@@ -601,7 +606,7 @@ it('opens instructor-selected trial lessons in the same public classroom and kee
     { id: 'paid', slug: 'lesson-random-2', titleZh: '下一节', accessScope: 'entitled', posterUrl: '/v1/platform/lessons/paid/cover' },
   ];
   const host = document.createElement('div'), root = createRoot(host);
-  const render = (id: string, selectedLessonId?: string) => act(async () => root.render(createElement(PlatformDomainContent, {
+  const render = (id: string, selectedLessonId?: string) => renderRoute(async () => root.render(createElement(PlatformDomainContent, {
     definition: { id } as PlatformRouteDefinition,
     entity: { id: 'published-course', title: '讲师课程', data: { presentation: { trialLessonIds: ['new-preview'] }, lessons, enrollmentMode: 'purchase' } },
     params: {}, selectedLessonId, courseActions: createElement('form', {}, '优惠码'),
@@ -640,12 +645,12 @@ it.each([
   const lesson = { id: 'lesson', titleZh, titleEn };
   locale.english = english;
   try {
-    await act(async () => root.render(createElement(PlatformDomainContent, {
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, {
       definition: { id: 'course-detail' } as PlatformRouteDefinition,
       entity: { id: 'course', title: 'Course', data: { lessons: [lesson] } } as PlatformEntity, params: {},
     })));
     expect(host.querySelector('.platform-course-lesson-copy strong')?.textContent).toBe(expected);
-    await act(async () => root.render(createElement(PlatformDomainContent, {
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, {
       definition: { id: `course-section-${section}` } as PlatformRouteDefinition,
       entity: { id: 'course', title: 'Course', data: { lessons: [lesson] } } as PlatformEntity, params: {},
     })));
@@ -664,7 +669,7 @@ it.each([
   const host = document.createElement('div'), root = createRoot(host);
   lessonData.mockReturnValue({ mediaId: 'media', bodyZh: { markdown: `${opening}\n\n### 练习步骤\n\n观察棱块方向。` } });
   try {
-    await act(async () => root.render(createElement(PlatformDomainContent, {
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, {
       definition: { id: 'course-lesson' } as PlatformRouteDefinition,
       params: { id: 'course', lessonId: 'first' },
       entity: { id: 'course', title: 'Course', data: { lessons: [{ id: 'first', titleZh: '试听 · 右桥衔接' }] } } as PlatformEntity,
@@ -692,7 +697,7 @@ it('switches videos in place, resets position, rejects stale IDs and ignores abo
     return createElement(PlatformDomainContent, { ...props, selectedLessonId, onSelectLesson });
   }
   try {
-    await act(async () => root.render(createElement(Classroom)));
+    await renderRoute(async () => root.render(createElement(Classroom)));
     expect(load.mock.calls[0][0]).toBe('first');
     const directory = host.querySelector<HTMLElement>('.platform-learning-directory-scroll')!;
     const lessonButtons = directory.querySelectorAll<HTMLButtonElement>('button');
@@ -717,7 +722,7 @@ it('switches videos in place, resets position, rejects stale IDs and ignores abo
     await act(async () => lessonButtons[2].click());
     expect(host.querySelector('video')).toBeNull();
     expect(host.textContent).toContain('Access denied');
-    await act(async () => root.render(createElement(PlatformDomainContent, { ...props, entity: { id: 'empty', data: { lessons: [] } } as unknown as PlatformEntity })));
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, { ...props, entity: { id: 'empty', data: { lessons: [] } } as unknown as PlatformEntity })));
     expect(host.querySelector('video')).toBeNull();
     expect(host.textContent).toContain('暂无课时');
   } finally { await act(async () => root.unmount()); }
@@ -727,7 +732,7 @@ it('offers the course directory for a retired direct lesson without requesting t
   const host = document.createElement('div');
   const root = createRoot(host);
   try {
-    await act(async () => root.render(createElement(PlatformDomainContent, {
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, {
       definition: { id: 'course-lesson' } as PlatformRouteDefinition, params: { id: 'course', lessonId: 'retired' },
       entity: { id: 'course', title: 'Course', data: { lessons: [{ id: 'current', titleZh: '现有课时' }] } },
     })));
@@ -741,7 +746,7 @@ it('shows instructor display names and only links an actual teacher directory en
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const host = document.createElement('div'), root = createRoot(host);
   try {
-    await act(async () => root.render(createElement(PlatformDomainContent, {
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, {
       definition: { id: 'course-detail' } as PlatformRouteDefinition,
       entity: { id: 'course', title: 'Course', data: { instructors: [
         { id: 'internal-instructor-id', displayName: '颜瑞民', teacherEntryId: 'public-teacher' },
@@ -752,6 +757,8 @@ it('shows instructor display names and only links an actual teacher directory en
     expect(host.textContent).not.toContain('internal-id');
     expect(host.textContent).not.toContain('internal-instructor-id');
     const instructors = host.querySelector('.platform-course-instructors')!;
+    expect(instructors.querySelector('details')).toBeNull();
+    expect(instructors.textContent).toContain('另一位讲师');
     expect(instructors.querySelectorAll('a')).toHaveLength(1);
     expect(instructors.querySelector('a')?.getAttribute('href')).toBe('/platform/teachers/public-teacher');
   } finally { await act(async () => root.unmount()); }
@@ -765,7 +772,7 @@ it('renews expired playback access, keeps position, and does not loop on codec e
   const props = (id: string) => ({ definition: { id: 'course-lesson' } as PlatformRouteDefinition,
     entity: { id, title: 'Lesson', data: { mediaId: 'media' } } as PlatformEntity, params: {} });
   try {
-    await act(async () => root.render(createElement(PlatformDomainContent, props('lesson-1'))));
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, props('lesson-1'))));
     const first = host.querySelector('video')!;
     expect(first.controls).toBe(false); expect(first.playsInline).toBe(true);
     expect(host.querySelector('button[aria-label="播放"]')).not.toBeNull();
@@ -781,7 +788,7 @@ it('renews expired playback access, keeps position, and does not loop on codec e
     expect(host.querySelector('button')?.textContent).toBe('重新加载播放器');
     await act(async () => host.querySelector('button')!.click());
     expect(load).toHaveBeenCalledTimes(3);
-    await act(async () => root.render(createElement(PlatformDomainContent, props('lesson-2'))));
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, props('lesson-2'))));
     const next = host.querySelector('video')!;
     await act(async () => next.dispatchEvent(new Event('loadedmetadata')));
     expect(next.currentTime).toBe(0);
@@ -849,6 +856,71 @@ it('pauses when the sleep timer expires and cancels a timer when disabled', asyn
   } finally { await act(async () => root.unmount()); vi.useRealTimers(); }
 });
 
+it.each(['narrow', 'theater'])('opens lessons outside the reading flow in %s mode and restores the sidebar', async mode => {
+  const host = document.createElement('div'), root = createRoot(host);
+  document.body.append(host);
+  const native = window.matchMedia.bind(window);
+  const narrow = Object.assign(new EventTarget(), {
+    matches: false, media: '(max-width: 760px)', onchange: null, addListener() {}, removeListener() {},
+  });
+  const media = vi.spyOn(window, 'matchMedia').mockImplementation(query => query === narrow.media ? narrow : native(query));
+  const toggleLayout = () => act(async () => {
+    if (mode === 'theater') host.querySelector<HTMLButtonElement>('.lesson-video-theater')!.click();
+    else {
+      narrow.matches = !narrow.matches;
+      narrow.dispatchEvent(new Event('change'));
+    }
+  });
+  const trigger = () => host.querySelector<HTMLButtonElement>('.platform-learning-directory [aria-haspopup="dialog"]')!;
+  const dialog = () => document.querySelector('[role="dialog"][aria-label="课程目录"]');
+  let commits = 0;
+  try {
+    await renderRoute(async () => root.render(createElement(Profiler, {
+      id: 'classroom',
+      onRender: () => { if (++commits > 80) throw new Error('Classroom update loop'); },
+    }, createElement(PlatformDomainContent, {
+      definition: { id: 'course-section-core' } as PlatformRouteDefinition, params: {},
+      entity: { id: 'course', title: 'Course', data: { lessons: [
+        { id: 'one', titleZh: '第一课' }, { id: 'two', titleZh: '第二课' },
+        { id: 'locked', titleZh: '第三课', accessScope: 'entitled' },
+      ] } },
+    }))));
+    const player = host.querySelector('video');
+    const materials = host.querySelector('.platform-learning-materials');
+    expect(host.querySelector('.platform-learning-directory-divider')).not.toBeNull();
+    await toggleLayout();
+    expect(host.querySelector('.platform-learning-directory-divider, .platform-learning-directory-panel')).toBeNull();
+    trigger().focus();
+    await act(async () => trigger().click());
+    expect(dialog()?.querySelectorAll('ol li')).toHaveLength(3);
+    expect(dialog()?.querySelector('[aria-current="step"]')).toBe(document.activeElement);
+    expect(dialog()?.querySelector('ol button:disabled')?.textContent).toContain('第三课');
+    expect(host.querySelector('.platform-learning-directory-scroll')).toBeNull();
+    await act(async () => { document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(trigger());
+    expect(host.querySelector('.platform-learning-materials')).toBe(materials);
+    await act(async () => trigger().click());
+    await toggleLayout();
+    expect(dialog()).toBeNull();
+    expect(host.querySelector('.platform-learning-directory-scroll')).not.toBeNull();
+    expect(host.querySelector('.platform-learning-directory-divider')).not.toBeNull();
+    expect(host.querySelector('video')).toBe(player);
+    await toggleLayout();
+    expect(dialog()).toBeNull();
+    await act(async () => trigger().click());
+    await act(async () => dialog()!.querySelector<HTMLButtonElement>('li:nth-child(2) button')!.click());
+    expect(dialog()).toBeNull();
+    expect(host.querySelector('.platform-classroom-stage-heading h2')?.textContent).toBe('第二课');
+    expect(host.querySelector('video')?.autoplay).toBe(true);
+    expect(load.mock.calls.map(call => call[0])).toEqual(['one', 'two']);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    media.mockRestore();
+  }
+});
+
 it('plays directory selections independently of automatic next-lesson playback', async () => {
   const host = document.createElement('div'), root = createRoot(host);
   function Classroom() {
@@ -860,7 +932,7 @@ it('plays directory selections independently of automatic next-lesson playback',
     });
   }
   try {
-    await act(async () => root.render(createElement(Classroom)));
+    await renderRoute(async () => root.render(createElement(Classroom)));
     expect(host.querySelector('video')!.autoplay).toBe(false);
     await act(async () => host.querySelector('video')!.dispatchEvent(new Event('ended')));
     expect(host.querySelector('[aria-current] .platform-learning-directory-title')?.textContent).toBe('正式课 01');
@@ -885,7 +957,7 @@ it('resumes each guest lesson independently and keeps a shared time ahead of the
   const previousUrl = location.href;
   const keys = ['flower', 'flower-example'].map(id => `platform.lesson.guest-progress.v1.${id}`);
   for (const key of keys) localStorage.removeItem(key);
-  const render = (id: string, lessonStartTime?: number) => act(async () => root.render(createElement(PlatformDomainContent, {
+  const render = (id: string, lessonStartTime?: number) => renderRoute(async () => root.render(createElement(PlatformDomainContent, {
     definition: { id: 'course-lesson' } as PlatformRouteDefinition,
     params: { id: 'course', lessonId: 'flower' },
     selectedLessonId: id, lessonStartTime,
@@ -934,7 +1006,7 @@ it('offers chapter jumps only on the lessons that published them', async () => {
     { startSeconds: 0, titleZh: '目标', titleEn: 'Goal' },
     { startSeconds: 35, titleZh: '动作示范', titleEn: 'Demonstration' },
   ] : null }));
-  const render = (id: string) => act(async () => root.render(createElement(PlatformDomainContent, {
+  const render = (id: string) => renderRoute(async () => root.render(createElement(PlatformDomainContent, {
     definition: { id: 'course-lesson' } as PlatformRouteDefinition,
     entity: { id: 'course', title: 'Course', data: { lessons: [
       { id: 'chaptered', titleZh: '新的课时' }, { id: 'unsplit', titleZh: '原有课时' },
@@ -1086,7 +1158,7 @@ it('keeps an unfinished note and its timestamp when switching lessons, but never
   const course = { id: 'course', title: 'Course', data: { lessons: [
     { id: 'first', titleZh: '第一节' }, { id: 'second', titleZh: '第二节' },
   ] } };
-  const render = (lessonId: string) => act(async () => root.render(createElement(PlatformDomainContent, {
+  const render = (lessonId: string) => renderRoute(async () => root.render(createElement(PlatformDomainContent, {
     definition: { id: 'course-lesson' } as PlatformRouteDefinition, params: { id: course.id, lessonId }, entity: course,
   })));
   const note = () => host.querySelector<HTMLButtonElement>('.platform-note-start')!;
@@ -1120,7 +1192,7 @@ it('refreshes saved notes through GET and renders structured lesson text with la
   access.user={id:1};locale.english=true;
   const host=document.createElement('div'),root=createRoot(host);
   try {
-    await act(async()=>root.render(createElement(PlatformDomainContent,{definition:{id:'course-lesson'} as PlatformRouteDefinition,entity:{id:'first',title:'Lesson',data:{}} as PlatformEntity,params:{id:'course'},lessonStartTime:0})));
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent,{definition:{id:'course-lesson'} as PlatformRouteDefinition,entity:{id:'first',title:'Lesson',data:{}} as PlatformEntity,params:{id:'course'},lessonStartTime:0})));
     expect(host.textContent).toContain('课时正文');
     const add = host.querySelector<HTMLButtonElement>('button[aria-label="Take a note at this moment"]')!;
     const activeVideo = host.querySelector('video')!;
@@ -1147,7 +1219,7 @@ it('refreshes saved notes through GET and renders structured lesson text with la
 it('loads the public course directory for an anonymous direct lesson without private requests',async()=>{
  const host=document.createElement('div'),root=createRoot(host);
  try{
-  await act(async()=>root.render(createElement(PlatformDomainContent,{definition:{id:'course-lesson'} as PlatformRouteDefinition,entity:{id:'first',title:'Lesson',data:{}} as PlatformEntity,params:{id:'course'}})));
+  await renderRoute(async () => root.render(createElement(PlatformDomainContent,{definition:{id:'course-lesson'} as PlatformRouteDefinition,entity:{id:'first',title:'Lesson',data:{}} as PlatformEntity,params:{id:'course'}})));
   const directory=host.querySelector('nav')!;expect(directory.textContent).toContain('公开课时一');expect(directory.textContent).toContain('公开课时二');expect(directory.querySelector('a[href="/platform/courses/course/learn/second"]')).not.toBeNull();expect(learningRequest).not.toHaveBeenCalled();
  }finally{await act(async()=>root.unmount());}
 });
@@ -1157,7 +1229,7 @@ it('drops queued progress writes when the authenticated owner changes',async()=>
  const pending=new Promise<void>(resolve=>{release=resolve;});
  learningRequest.mockImplementation((_path:string,_body:unknown,method:string)=>method==='PUT'?pending:Promise.resolve({progress:{positionSeconds:0,progressBps:0,status:'not_started'},notes:[],attempts:[],lessons:[]}));
  try{
-  await act(async()=>root.render(createElement(PlatformDomainContent,{definition:{id:'course-lesson'} as PlatformRouteDefinition,entity:{id:'first',title:'Lesson',data:{}} as PlatformEntity,params:{id:'course'}})));
+  await renderRoute(async () => root.render(createElement(PlatformDomainContent,{definition:{id:'course-lesson'} as PlatformRouteDefinition,entity:{id:'first',title:'Lesson',data:{}} as PlatformEntity,params:{id:'course'}})));
   const video=host.querySelector('video')!;Object.defineProperty(video,'duration',{value:120,configurable:true});
   await act(async()=>video.dispatchEvent(new Event('pause')));
   expect(learningRequest.mock.calls.filter(call=>call[2]==='PUT')).toHaveLength(0);
@@ -1177,31 +1249,79 @@ it('keeps a cleared quiz answer empty while accepting the first option and false
   lessonData.mockReturnValue({ mediaId: null, quizId: 'quiz', questions: [
     { id: 'one', type: 'single_choice', promptZh: '单选', choices: ['甲', '乙'] },
     { id: 'two', type: 'boolean', promptZh: '判断' },
+    { id: 'three', type: 'multiple_choice', promptZh: '多选', choices: ['正面', '顶面', '右面'] },
   ] });
   const host = document.createElement('div'), root = createRoot(host);
   try {
-    await act(async () => root.render(createElement(PlatformDomainContent, {
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, {
       definition: { id: 'course-lesson' } as PlatformRouteDefinition,
       params: { id: 'course', lessonId: 'quiz' },
       entity: { id: 'course', title: 'Course', data: { lessons: [{ id: 'quiz', titleZh: '测验' }] } },
     })));
-    const [choice, judgment] = host.querySelectorAll<HTMLSelectElement>('fieldset select');
+    expect(host.querySelector('fieldset select')).toBeNull();
+    const [choice, judgment, multiple] = host.querySelectorAll('fieldset');
+    const single = choice.querySelector<HTMLInputElement>('input[value="0"]')!;
+    const negative = judgment.querySelector<HTMLInputElement>('input[value="false"]')!;
+    const checks = multiple.querySelectorAll<HTMLInputElement>('input[type=checkbox]');
     const submit = host.querySelector<HTMLButtonElement>('form .platform-button-primary')!;
-    const select = (control: HTMLSelectElement, value: string) => act(async () => {
-      control.value = value;
-      control.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await select(choice, '0');
-    await select(judgment, 'false');
+    const choose = (control: HTMLElement) => act(async () => control.click());
+    await choose(single);
+    await choose(negative);
+    expect(submit.disabled).toBe(true);
+    await choose(checks[0]);
+    await choose(checks[2]);
+    await choose(checks[0]);
+    expect([...checks].map(input => input.checked)).toEqual([false, false, true]);
     expect(submit.disabled).toBe(false);
-    for (const input of [choice, judgment]) {
-      await select(input, '');
-      expect(input.value).toBe('');
+    for (const input of [single, negative]) {
+      expect(input.checked).toBe(true);
+      await choose(input.closest('fieldset')!.querySelector('button')!);
+      expect(input.checked).toBe(false);
       expect(submit.disabled).toBe(true);
-      await select(input, input === choice ? '0' : 'false');
+      await choose(input);
       expect(submit.disabled).toBe(false);
     }
   } finally { await act(async () => root.unmount()); }
+});
+
+it('lets a learner review an earlier quiz attempt without submitting a new answer', async () => {
+  access.user = { id: 1 };
+  locale.english = true;
+  lessonData.mockReturnValue({ mediaId: null, quizId: 'quiz', questions: [{ id: 'q', type: 'boolean', promptEn: 'Question' }] });
+  learningRequest.mockResolvedValue({ progress: null, notes: [], lessons: [], attempts: [
+    { id: 'second', quizId: 'quiz', attemptNumber: 2, scoreBps: 10000, passed: true },
+    { id: 'first', quizId: 'quiz', attemptNumber: 1, scoreBps: 0, passed: false,
+      feedback: [{ questionId: 'q', selected: false, expected: true, correct: false }] },
+  ] });
+  const host = document.createElement('div'), root = createRoot(host);
+  try {
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, {
+      definition: { id: 'course-lesson' } as PlatformRouteDefinition, params: { id: 'course', lessonId: 'quiz' },
+      entity: { id: 'course', title: 'Course', data: { lessons: [{ id: 'quiz', titleEn: 'Quiz' }] } },
+    })));
+    const answer = host.querySelector<HTMLInputElement>('fieldset input[value="true"]')!;
+    await act(async () => answer.click());
+    const button = host.querySelector<HTMLButtonElement>('.platform-quiz-heading [aria-haspopup="dialog"]')!;
+    await act(async () => button.click());
+    const dialog = document.querySelector('[role="dialog"][aria-label="Attempt history"]')!;
+    const attempts = dialog.querySelectorAll<HTMLButtonElement>('ol button');
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1].textContent).toContain('Attempt 1');
+    await act(async () => attempts[1].click());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    const status = host.querySelector('.platform-learning-panel [role="status"]')!;
+    expect(status.textContent).toContain('Attempt 1');
+    expect(status.querySelector('strong')?.textContent).toBe('0%');
+    expect(status.textContent).toContain('Not passed');
+    expect(answer.matches(':disabled')).toBe(true);
+    expect(answer.checked).toBe(false);
+    expect(host.querySelector<HTMLInputElement>('fieldset input[value="false"]')!.checked).toBe(true);
+    expect(host.querySelector('fieldset')?.textContent).toContain('Correct answer: True');
+    await act(async () => host.querySelector<HTMLButtonElement>('.platform-learning-panel .platform-form-actions button')!.click());
+    expect(answer.matches(':disabled')).toBe(false);
+    expect(answer.checked).toBe(true);
+    expect(learningRequest.mock.calls.every(([, , method]) => method === 'GET')).toBe(true);
+  } finally { locale.english = false; await act(async () => root.unmount()); }
 });
 
 it('completes a text-only lesson without requesting media and updates its directory status', async () => {
@@ -1214,7 +1334,7 @@ it('completes a text-only lesson without requesting media and updates its direct
   });
   const host = document.createElement('div'), root = createRoot(host);
   try {
-    await act(async () => root.render(createElement(PlatformDomainContent, {
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, {
       definition: { id: 'course-lesson' } as PlatformRouteDefinition,
       params: { id: 'course', lessonId: 'reading' },
       entity: { id: 'course', title: 'Course', data: { lessons: [{ id: 'reading', titleZh: '图文' }] } },
@@ -1242,7 +1362,7 @@ it('keeps the same player when time-based renewal changes the signed URL', async
   const first = { mediaId: 'id', mimeType: 'video/mp4', accessUrl: '/original', expiresAt: new Date(Date.now() + 90_000).toISOString() };
   load.mockResolvedValueOnce(first).mockResolvedValue({ ...first, accessUrl: '/renewed', expiresAt: new Date(Date.now() + 3_000_000).toISOString() });
   try {
-    await act(async () => root.render(createElement(PlatformDomainContent, {
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, {
       definition: { id: 'course-lesson' } as PlatformRouteDefinition,
       params: { id: 'course', lessonId: 'first' },
       entity: { id: 'course', title: 'Course', data: { lessons: [{ id: 'first', titleZh: 'Lesson' }] } },
@@ -1266,7 +1386,7 @@ it('keeps the same player when time-based renewal changes the signed URL', async
 it.each(['paid', 'fulfilled'])('links a %s course order straight to the classroom', async status => {
   const host = document.createElement('div'), root = createRoot(host);
   try {
-    await act(async () => root.render(createElement(PlatformDomainContent, {
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, {
       definition: { id: 'order-detail' } as PlatformRouteDefinition,
       params: { id: 'order' },
       entity: { id: 'order', title: 'Order', data: { status, items: [
@@ -1290,7 +1410,7 @@ it('opens the selected classroom note for editing only if it belongs to the load
   });
   const render = async (id: string) => {
     window.history.replaceState(null, '', `/zh/platform/courses/course/learn/first#edit-note-${id}`);
-    await act(async () => root.render(createElement(PlatformDomainContent, {
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, {
       key: id, definition: { id: 'course-lesson' } as PlatformRouteDefinition,
       entity: { id: 'first', title: 'Lesson', data: {} } as PlatformEntity, params: { id: 'course' },
     })));
@@ -1318,7 +1438,7 @@ it('shows all assignments in the current lesson with the progress and link for e
     items: [{ ...row, taskVersion: 'a' }, { ...row, taskVersion: 'b', qualifiedCount: 3, attemptCount: 4 }],
   } : { progress: { positionSeconds: 0, progressBps: 0, status: 'in_progress' }, notes: [], attempts: [], lessons: [] });
   try {
-    await act(async () => root.render(createElement(PlatformDomainContent, {
+    await renderRoute(async () => root.render(createElement(PlatformDomainContent, {
       definition: { id: 'course-lesson' } as PlatformRouteDefinition,
       entity: { id: 'course', title: 'Course', data: { lessons: [{ id: 'first', titleZh: '十字' }] } },
       params: { id: 'course', lessonId: 'first' },
@@ -1391,7 +1511,7 @@ it.each([true, false])('syncs assignment progress between the outline and the en
   const entity = { id: 'course', title: 'Course', data: {
     isPublic, lessonAccess: [{ id: 'first' }], lessons: [{ id: 'first', titleZh: '练习课', accessScope: 'entitled' }],
   } };
-  const render = (id: string) => act(async () => root.render(createElement(PlatformDomainContent, {
+  const render = (id: string) => renderRoute(async () => root.render(createElement(PlatformDomainContent, {
     definition: { id } as PlatformRouteDefinition, entity, params: { id: 'course', lessonId: 'first' },
   })));
   try {

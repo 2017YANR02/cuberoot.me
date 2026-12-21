@@ -1,15 +1,15 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import type {
   TeachingWeeklyReportAggregate,
   TeachingWeeklyReportVisibility,
-  TrainingEvidenceActivity,
   TrainingEvidenceSource,
-  TrainingTrustLevel,
 } from '@cuberoot/shared/teaching';
+import './weekly-report.css';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
-import { entityStatusLabel } from './TeachingUi';
+import { entityStatusLabel, trainingActivityLabel, trustLevelLabel } from './TeachingUi';
 
 export function teachingVisibilityLabel(visibility: TeachingWeeklyReportVisibility, t: ReturnType<typeof useT>): string {
   const labels: Record<TeachingWeeklyReportVisibility, [string, string]> = {
@@ -27,25 +27,6 @@ function trainingSourceLabel(source: TrainingEvidenceSource, t: ReturnType<typeo
     'alg-trainer': ['公式训练', 'Algorithm trainer'],
   };
   return t(labels[source][0], labels[source][1]);
-}
-
-function trainingActivityLabel(activity: TrainingEvidenceActivity, t: ReturnType<typeof useT>): string {
-  const labels: Record<TrainingEvidenceActivity, [string, string]> = {
-    solve: ['还原', 'Solve'],
-    prediction: ['预判', 'Prediction'],
-    algorithm_attempt: ['公式练习', 'Algorithm attempt'],
-  };
-  return t(labels[activity][0], labels[activity][1]);
-}
-
-function trustLevelLabel(trustLevel: TrainingTrustLevel, t: ReturnType<typeof useT>): string {
-  const labels: Record<TrainingTrustLevel, [string, string]> = {
-    self_reported: ['自主上报', 'Self-reported'],
-    server_recomputed: ['服务端复算', 'Server recomputed'],
-    server_challenge_recomputed: ['服务端挑战复算', 'Server challenge recomputed'],
-    server_originated: ['服务端生成', 'Server originated'],
-  };
-  return t(labels[trustLevel][0], labels[trustLevel][1]);
 }
 
 function formatDuration(durationMs: string, t: ReturnType<typeof useT>): string {
@@ -67,104 +48,86 @@ export default function WeeklyReportSections({ aggregate, teacherSummary, nextWe
   const t = useT();
   const { attendance, credits, training, assignments, lessonFeedback } = aggregate;
 
-  return (
-    <>
-      <section className="teaching-section">
-        <h2>{t('出勤', 'Attendance')}</h2>
-        <div className="teaching-summary">
-          <div><strong>{attendance.sessionCount}</strong><span>{t('相关课次', 'Sessions')}</span></div>
-          <div><strong>{attendance.completedSessionCount}</strong><span>{t('已完成课次', 'Completed')}</span></div>
-          <div><strong>{attendance.presentCount}</strong><span>{t('出席', 'Present')}</span></div>
-          <div><strong>{attendance.lateCount}</strong><span>{t('迟到', 'Late')}</span></div>
-          <div><strong>{attendance.absentCount}</strong><span>{t('缺席', 'Absent')}</span></div>
-          <div><strong>{attendance.excusedCount}</strong><span>{t('请假', 'Excused')}</span></div>
-        </div>
-      </section>
+  const reached = attendance.presentCount + attendance.lateCount;
+  const topics = [
+    [t('到课次数', 'Attended'), reached],
+    [t('练习天数', 'Practice days'), training.activeDayCount],
+    [t('练习次数', 'Attempts'), training.evidenceCount],
+  ] as const;
 
-      <section className="teaching-section">
-        <h2>{t('课时流水', 'Credit ledger')}</h2>
-        <div className="teaching-summary">
-          <div><strong>{credits.ledgerEntryCount}</strong><span>{t('流水条数', 'Ledger entries')}</span></div>
-          <div><strong>{credits.consumedCredits}</strong><span>{t('消耗课时', 'Consumed credits')}</span></div>
-          <div><strong>{credits.creditedCredits}</strong><span>{t('增加课时', 'Credited credits')}</span></div>
-          <div><strong>{credits.netCreditDelta}</strong><span>{t('净变化', 'Net change')}</span></div>
-        </div>
-      </section>
-
-      <section className="teaching-section">
-        <h2>{t('训练', 'Training')}</h2>
-        <div className="teaching-summary">
-          <div><strong>{training.activeDayCount}</strong><span>{t('活跃天数', 'Active days')}</span></div>
-          <div><strong>{training.evidenceCount}</strong><span>{t('训练证据', 'Evidence items')}</span></div>
-          <div><strong>{training.successCount}</strong><span>{t('成功次数', 'Successes')}</span></div>
-          <div><strong>{formatDuration(training.durationMs, t)}</strong><span>{t('训练时长', 'Duration')}</span></div>
-        </div>
-        {training.dimensions.length > 0 && (
-          <div className="teaching-list">
-            {training.dimensions.map((dimension) => (
-              <div className="teaching-row" key={`${dimension.source}:${dimension.activity}:${dimension.trustLevel}`}>
-                <div className="teaching-row-main">
-                  <div className="teaching-row-title">{trainingSourceLabel(dimension.source, t)}</div>
-                  <div className="teaching-row-meta">
-                    {trainingActivityLabel(dimension.activity, t)} / {trustLevelLabel(dimension.trustLevel, t)} / {t(`${dimension.evidenceCount} 条证据`, `${dimension.evidenceCount} evidence items`)} / {formatDuration(dimension.durationMs, t)}
-                  </div>
-                </div>
-                <span className="teaching-status">{t(`${dimension.successCount} 次成功`, `${dimension.successCount} successes`)}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="teaching-section">
-        <h2>{t('训练任务', 'Assignments')}</h2>
-        {!assignments.assignments.length ? <p className="teaching-empty">{t('本周没有训练任务。', 'No assignments this week.')}</p> : (
-          <div className="teaching-list">
-            {assignments.assignments.map((assignment) => {
-              const content = (
-                <>
-                  <div className="teaching-row-main">
-                    <div className="teaching-row-title">{assignment.title}</div>
-                    <div className="teaching-row-meta">{t(`目标 ${assignment.expectedCount} 次，证据 ${assignment.evidenceCount} 条`, `${assignment.expectedCount} expected, ${assignment.evidenceCount} evidence items`)}</div>
-                  </div>
-                  <span className="teaching-status">{entityStatusLabel(assignment.status, t)}</span>
-                </>
-              );
-              return assignmentHref ? (
-                <AppLink className="teaching-row teaching-row-link" href={assignmentHref(assignment.assignmentId)} prefetch={false} key={assignment.assignmentId}>{content}</AppLink>
-              ) : (
-                <article className="teaching-row" key={assignment.assignmentId}>{content}</article>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <section className="teaching-section">
-        <h2>{t('课后反馈', 'Lesson feedback')}</h2>
-        {!lessonFeedback.feedback.length ? <p className="teaching-empty">{t('本周没有课后反馈。', 'No lesson feedback this week.')}</p> : (
-          <div className="teaching-list">
-            {lessonFeedback.feedback.map((feedback) => (
-              <article className="teaching-row" key={feedback.feedbackId}>
-                <div className="teaching-row-main">
-                  <div className="teaching-row-title">{feedback.summary}</div>
-                  {feedback.strengths && <p><strong>{t('表现：', 'Strengths:')}</strong> {feedback.strengths}</p>}
-                  {feedback.challenges && <p><strong>{t('改进：', 'Challenges:')}</strong> {feedback.challenges}</p>}
-                  {feedback.nextGoals && <p><strong>{t('目标：', 'Goals:')}</strong> {feedback.nextGoals}</p>}
-                  <div className="teaching-row-meta">{t(`第 ${feedback.revision} 版`, `Revision ${feedback.revision}`)} / {teachingVisibilityLabel(feedback.visibility, t)}</div>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="teaching-section">
-        <h2>{t('教学总结', 'Teaching summary')}</h2>
-        {teacherSummary ? <p className="teaching-rich-text">{teacherSummary}</p> : <p className="teaching-empty">{t('草稿尚未填写本周总结。', 'The draft has no weekly summary yet.')}</p>}
-        <h2 className="teaching-subsection">{t('下周计划', 'Next week plan')}</h2>
-        {nextWeekPlan ? <p className="teaching-rich-text">{nextWeekPlan}</p> : <p className="teaching-empty">{t('草稿尚未填写下周计划。', 'The draft has no next-week plan yet.')}</p>}
-      </section>
-    </>
-  );
+  return <div className="school-week">
+    <dl className="school-week-overview">
+      {topics.map(([label, number]) => <div key={label}><dt>{label}</dt><dd>{number}</dd></div>)}
+    </dl>
+    {(teacherSummary || nextWeekPlan) && <div className="school-week-notes">
+      {teacherSummary && <section>
+        <h2>{t('老师的话', 'From your teacher')}</h2>
+        <p className="teaching-rich-text">{teacherSummary}</p>
+      </section>}
+      {nextWeekPlan && <section>
+        <h2>{t('下周练什么', 'Next week')}</h2>
+        <p className="teaching-rich-text">{nextWeekPlan}</p>
+      </section>}
+    </div>}
+    {!!lessonFeedback.feedback.length && <details>
+      <MoreToggle as="summary">{t('课堂反馈', 'Lesson feedback')} <span>{lessonFeedback.feedback.length}</span></MoreToggle>
+      {lessonFeedback.feedback.map(item => <article className="school-week-entry" key={item.feedbackId}>
+        <strong>{item.summary}</strong>
+        {item.strengths && <p>{t('表现', 'Strengths')}　{item.strengths}</p>}
+        {item.challenges && <p>{t('改进', 'Challenges')}　{item.challenges}</p>}
+        {item.nextGoals && <p>{t('目标', 'Goals')}　{item.nextGoals}</p>}
+        {assignmentHref && <small>{t('第 ' + item.revision + ' 版', 'Revision ' + item.revision)}　{teachingVisibilityLabel(item.visibility, t)}</small>}
+      </article>)}
+    </details>}
+    {!!assignments.assignments.length && <details>
+      <MoreToggle as="summary">{t('作业进度', 'Practice assignments')} <span>{assignments.assignmentCount}</span></MoreToggle>
+      {assignments.assignments.map(item => {
+        const content = <>
+          <strong>{item.title}</strong>
+          <small>
+            {item.scheduleKind === 'daily'
+              ? t('每天目标 ' + item.expectedCount + ' 次', 'Daily goal ' + item.expectedCount)
+              : t('目标 ' + item.expectedCount + ' 次', 'Goal ' + item.expectedCount)}
+           　{t('任务累计 ' + item.evidenceCount + ' 次', item.evidenceCount + ' attempts to date')}
+           　{entityStatusLabel(item.status, t)}
+          </small>
+        </>;
+        return assignmentHref ? <AppLink className="school-week-entry" href={assignmentHref(item.assignmentId)}
+          prefetch={false} key={item.assignmentId}>{content}</AppLink>
+          : <article className="school-week-entry" key={item.assignmentId}>{content}</article>;
+      })}
+    </details>}
+    {training.evidenceCount !== '0' && <details>
+      <MoreToggle as="summary">{t('练习详情', 'Practice details')} <span>{formatDuration(training.durationMs, t)}</span></MoreToggle>
+      <p>{t('共成功 ' + training.successCount + ' 次', training.successCount + ' successful attempts')}</p>
+      {training.dimensions.map(item => <article className="school-week-entry" key={[item.source, item.activity, item.trustLevel].join(':')}>
+        <strong>{trainingSourceLabel(item.source, t)}</strong>
+        <small>{trainingActivityLabel(item.activity, t)}　{t('练习 ' + item.evidenceCount + ' 次，成功 ' + item.successCount + ' 次',
+          item.evidenceCount + ' attempts, ' + item.successCount + ' successful')}　{formatDuration(item.durationMs, t)}</small>
+        {assignmentHref && <small>{trustLevelLabel(item.trustLevel, t)}</small>}
+      </article>)}
+    </details>}
+    {!!attendance.sessionCount && <details>
+      <MoreToggle as="summary">{t('出勤详情', 'Attendance details')} <span>{t('共 ' + attendance.sessionCount + ' 节课', attendance.sessionCount + ' lessons')}</span></MoreToggle>
+      <dl className="school-week-facts">
+        <div><dt>{t('已完成课次', 'Completed lessons')}</dt><dd>{attendance.completedSessionCount}</dd></div>
+        <div><dt>{t('出席', 'Present')}</dt><dd>{attendance.presentCount}</dd></div>
+        <div><dt>{t('迟到', 'Late')}</dt><dd>{attendance.lateCount}</dd></div>
+        <div><dt>{t('请假', 'Excused')}</dt><dd>{attendance.excusedCount}</dd></div>
+        <div><dt>{t('缺席', 'Absent')}</dt><dd>{attendance.absentCount}</dd></div>
+      </dl>
+    </details>}
+    {!!credits.ledgerEntryCount && <details>
+      <MoreToggle as="summary">{t('课时变动', 'Credit activity')} <span>{t(credits.ledgerEntryCount + ' 笔', credits.ledgerEntryCount + ' entries')}</span></MoreToggle>
+      <dl className="school-week-facts">
+        <div><dt>{t('增加', 'Added')}</dt><dd>{credits.creditedCredits}</dd></div>
+        <div><dt>{t('消耗', 'Used')}</dt><dd>{credits.consumedCredits}</dd></div>
+        <div><dt>{t('净变化', 'Net change')}</dt><dd>{credits.netCreditDelta}</dd></div>
+      </dl>
+      <p className="org-help">{t('统计可能包含按节和按分钟的课包，实际余量请以课包记录为准。', 'Totals may combine lessons and minutes. Check each package for its balance.')}</p>
+    </details>}
+    {!attendance.sessionCount && training.evidenceCount === '0' && <p className="org-help">
+      {t('本周没有上课或练习记录。', 'No lessons or practice were recorded this week.')}
+    </p>}
+  </div>;
 }

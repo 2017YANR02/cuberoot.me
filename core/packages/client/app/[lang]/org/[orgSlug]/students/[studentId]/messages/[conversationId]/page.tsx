@@ -19,7 +19,8 @@ export default function OrganizationStudentMessageThreadPage() {
           studentId={params.studentId}
           conversationId={params.conversationId}
           baseHref={baseHref}
-          canReply={hasTeachingPermission(organization.role, 'conversation:manage')}
+          canMarkRead={organization.status === 'active'}
+          canReply={organization.status === 'active' && hasTeachingPermission(organization.role, 'conversation:manage')}
         />
       ) : (
         <MutationMessage message={t('你没有查看该学员沟通记录的权限。', 'You do not have permission to view this learner’s conversations.')} error />

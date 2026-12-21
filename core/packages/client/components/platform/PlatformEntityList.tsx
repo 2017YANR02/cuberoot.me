@@ -1,15 +1,15 @@
 'use client';
 
-import { ArrowRight, BookOpen, MapPin, Plus, Trophy } from '@app-foundation/icons/lucide';
-import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, BookOpen, CalendarDays, MapPin, Newspaper, Plus, ShoppingBag, Trophy } from '@app-foundation/icons/lucide';
+import { useEffect, useState } from 'react';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { isValidZone, wallPartsIn } from '@cuberoot/shared/tz';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { useLang } from '@/i18n/tr';
-import type { CompetitionVenue, OnlineCompetitionSummary } from '@/lib/online-competition-api';
+import type { CatalogEvent } from './useEventCatalog';
 import { eventDisplayName } from '@/lib/wca-events';
 import AppLink from '@/components/AppLink';
-import { competitionResultsHref, isPastCompetition, publicCompetitionStatus, statusLabel } from '@/lib/competition-status';
+import { competitionResultsHref, statusLabel } from '@/lib/competition-status';
 import { competitionHref } from '@/lib/competition-links';
 import { entityStatusLabel } from '@/components/teaching/TeachingUi';
 import { useT } from '@/hooks/useT';
@@ -19,60 +19,6 @@ import type { PlatformActionId, PlatformEntity, PlatformRouteDefinition } from '
 import { instructorApplicationStatus, instructorRevocation, localDetailHref } from './PlatformRouteHelpers';
 import { PlatformCourseCover, PlatformCourseLabels } from './PlatformCourseCatalog';
 import { commerceDateTime, commerceMoney, commerceRecord, commerceText } from '@/lib/platform-commerce-format';
-
-type EventState = 'active' | 'upcoming' | 'ended';
-type CatalogCompetition = OnlineCompetitionSummary & { offlineVenue?: Pick<CompetitionVenue, 'city' | 'address'> | null };
-
-export function useEventCatalog(items: PlatformEntity[], enabled: boolean) {
-  const [competitions, setCompetitions] = useState<ReadonlyMap<string, CatalogCompetition> | null>(null);
-  const [now, setNow] = useState(0);
-  useEffect(() => {
-    if (!enabled) return;
-    let active = true;
-    const updateClock = () => setNow(Date.now());
-    updateClock();
-    const timer = window.setInterval(updateClock, 60_000);
-    void import('@/lib/online-competition-api').then(async api => {
-      const { competitions } = await api.listOnlineCompetitions();
-      if (!active) return;
-      const entries = new Map<string, CatalogCompetition>(competitions.map(competition => [competition.id, competition]));
-      setCompetitions(entries);
-      // Older API versions only returned the location on the detail endpoint.
-      const offline = competitions.filter(competition => competition.supervisionMode === 'offline' && !('offlineVenue' in competition));
-      const details = await Promise.allSettled(offline.map(async summary => {
-        const { competition } = await api.getOnlineCompetition(summary.id);
-        return { ...summary, offlineVenue: competition.offlineVenue };
-      }));
-      if (!active || !details.some(detail => detail.status === 'fulfilled')) return;
-      const enriched = new Map(entries);
-      for (const detail of details) {
-        if (detail.status === 'fulfilled') enriched.set(detail.value.id, detail.value);
-      }
-      setCompetitions(enriched);
-    }).catch(() => { if (active) setCompetitions(new Map()); });
-    return () => { active = false; window.clearInterval(timer); };
-  }, [enabled]);
-
-  return useMemo(() => enabled ? items.map(item => {
-    const data = item.data ?? {};
-    const venue = commerceRecord(data.venue);
-    const competition = competitions?.get(item.id);
-    const online = competition?.supervisionMode !== 'offline' && (venue.online === true || Boolean(competition));
-    const offlineVenue = competition?.offlineVenue;
-    const location = [...new Set([offlineVenue?.city || venue.city, venue.name, offlineVenue?.address || venue.address]
-      .filter((value): value is string => typeof value === 'string' && Boolean(value.trim()))
-      .map(value => value.trim()))].join(' ');
-    const start = typeof data.startsAt === 'string' ? data.startsAt : '';
-    const starts = Date.parse(start);
-    const ends = typeof data.endsAt === 'string' ? Date.parse(data.endsAt) : NaN;
-    const phase = competition && now ? publicCompetitionStatus(competition, now) : undefined;
-    const state: EventState = phase ? isPastCompetition(phase) ? 'ended' : phase === 'in_progress' ? 'active' : 'upcoming'
-      : now && now >= ends ? 'ended' : now && now >= starts ? 'active' : 'upcoming';
-    return { item, competition, online, location, state, phase, start, starts, linkPending: online && competitions === null };
-  }) : [], [items, enabled, now, competitions]);
-}
-
-type CatalogEvent = ReturnType<typeof useEventCatalog>[number];
 
 function EventCard({ event }: { event: CatalogEvent }) {
   const t = useT();
@@ -288,6 +234,32 @@ export function PlatformEntityList({
       ))}
     </div>
   ) : null;
+  if (definition.id === 'account-favorites') {
+    const types = {
+      course: [BookOpen, t('课程', 'Course')],
+      product: [ShoppingBag, t('商品', 'Product')],
+      event: [CalendarDays, t('活动', 'Event')],
+      news: [Newspaper, t('资讯', 'News')],
+    } as const;
+    return <ul className="platform-saved-list">
+      {items.map(item => {
+        const type = favoriteType(definition, item);
+        const [Icon, label] = types[type];
+        const href = localDetailHref(definition, item);
+        const date = Date.parse(String(item.data?.createdAt ?? ''));
+        const content = <>
+          <Icon size={23} aria-hidden />
+          <span><small>{label}
+            {Number.isFinite(date) && <time dateTime={toLocalIsoDate(new Date(date))}>{toLocalIsoDate(new Date(date))}</time>}
+          </small><strong>{item.title}</strong></span>
+        </>;
+        return <li key={type + ':' + item.id}>
+          {href ? <AppLink href={href} prefetch={false}>{content}</AppLink> : <div>{content}</div>}
+          {renderActions(item)}
+        </li>;
+      })}
+    </ul>;
+  }
   return (
     <div className={`platform-entity-list${learnerCourses ? ' platform-course-list' : ''}${instructorCourses ? ' platform-instructor-course-list' : ''}`}>
       {items.map((item) => {

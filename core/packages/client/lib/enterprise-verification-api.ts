@@ -1,4 +1,4 @@
-import type { EnterpriseBankReceipt, EnterpriseBankRecipient, EnterpriseVerificationDraft, EnterpriseVerificationState, EnterpriseVerificationApplication, EnterpriseVerificationReviewDetails, EnterpriseVerificationReview } from '@cuberoot/shared/teaching';
+import type { EnterpriseBankReceipt, EnterpriseBankRecipient, EnterpriseVerificationDraft, EnterpriseVerificationState, EnterpriseVerificationStatus, EnterpriseVerificationApplication, EnterpriseVerificationReviewDetails, EnterpriseVerificationReview } from '@cuberoot/shared/teaching';
 import { apiUrl } from './api-base';
 import { sessionFetch } from './session-fetch';
 import { authHeaders, handleApi } from './admin-api';
@@ -6,9 +6,9 @@ import { authHeaders, handleApi } from './admin-api';
 export class EnterpriseVerificationError extends Error {
   constructor(public status: number) { super('Enterprise verification request failed'); }
 }
-async function request<T>(path: string, method = 'GET', body?: unknown, operationKey?: string): Promise<T> {
+async function request<T>(path: string, method = 'GET', body?: unknown, operationKey?: string, signal?: AbortSignal): Promise<T> {
   const response = await sessionFetch(apiUrl(`/v1/enterprise-verification${path}`), {
-    method, cache: 'no-store', headers: { ...authHeaders(), ...(operationKey ? { 'Idempotency-Key': operationKey } : {}) },
+    method, cache: 'no-store', signal, headers: { ...authHeaders(), ...(operationKey ? { 'Idempotency-Key': operationKey } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   if (!response.ok) throw new EnterpriseVerificationError(response.status);
@@ -17,6 +17,8 @@ async function request<T>(path: string, method = 'GET', body?: unknown, operatio
 const orgPath = (slug: string) => `/organizations/${encodeURIComponent(slug)}`;
 export type RecognizedEnterpriseLicense = { legalName: string; creditCode: string; representative: string };
 export const getEnterpriseVerification = (slug: string) => request<EnterpriseVerificationState>(orgPath(slug));
+export const getEnterpriseVerificationStatus = (slug: string, signal?: AbortSignal) =>
+  request<{ status: EnterpriseVerificationStatus | 'not_submitted' } | null>(`${orgPath(slug)}/status`, 'GET', undefined, undefined, signal);
 export const recognizeEnterpriseLicense = (slug: string, licenseDataUrl: string) => request<{ license: RecognizedEnterpriseLicense }>(`${orgPath(slug)}/ocr`, 'POST', { licenseDataUrl });
 export const applyEnterpriseVerification = (slug: string, draft: EnterpriseVerificationDraft, key: string) => request<{ application: EnterpriseVerificationApplication }>(orgPath(slug), 'POST', draft, key);
 export const submitEnterpriseTransfer = (slug: string, id: string) => request(`${orgPath(slug)}/${encodeURIComponent(id)}/submit`, 'POST', {});

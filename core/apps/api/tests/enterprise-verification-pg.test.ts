@@ -20,7 +20,9 @@ let application: Record<string, any>;
 const savedKey = process.env.ENTERPRISE_VERIFICATION_KEY;
 describe.skipIf(!enabled)('enterprise verification against isolated PostgreSQL schema', () => {
   beforeAll(async () => {
-    mocks.sql = postgres({ host: '/tmp/cuberoot-institution-pg', port: 54329, database: 'postgres', max: 2, onnotice: () => {}, connection: { search_path: schema } });
+    const host = process.env.ENTERPRISE_PG_TEST_SOCKET ?? '/tmp/cuberoot-institution-pg';
+    if (!host.startsWith('/')) throw new Error('Enterprise tests require a local PostgreSQL socket');
+    mocks.sql = postgres({ host, port: 54329, database: 'postgres', max: 2, onnotice: () => {}, connection: { search_path: schema } });
     await mocks.sql.unsafe(`CREATE SCHEMA ${schema}`);
     await mocks.sql.unsafe(`CREATE TABLE app_users(id BIGINT PRIMARY KEY); INSERT INTO app_users VALUES (1),(2),(3);
       CREATE TABLE organizations(id UUID PRIMARY KEY, slug TEXT, status TEXT);
@@ -30,14 +32,35 @@ describe.skipIf(!enabled)('enterprise verification against isolated PostgreSQL s
     await mocks.sql.unsafe(await readFile(new URL('../migrations/0271_enterprise_verification.sql', import.meta.url), 'utf8'));
     process.env.ENTERPRISE_VERIFICATION_KEY = Buffer.alloc(32, 71).toString('base64');
   });
+  it('checks organization, membership and management access on the status-only route', async () => {
+    const endpoint = '/organizations/test-enterprise/status';
+    mocks.actor = 3;
+    try {
+      await mocks.sql`INSERT INTO organization_members VALUES (${org},3,'teacher','active')`;
+      expect((await call(endpoint)).status).toBe(403);
+      await mocks.sql`UPDATE organization_members SET role = 'admin', status = 'inactive' WHERE user_id = 3 AND organization_id = ${org}`;
+      expect((await call(endpoint)).status).toBe(403);
+      await mocks.sql`UPDATE organization_members SET status = 'active' WHERE user_id = 3 AND organization_id = ${org}`;
+      expect((await call(endpoint)).status).toBe(200);
+      await mocks.sql`UPDATE organizations SET status = 'suspended' WHERE id = ${org}`;
+      expect((await call(endpoint)).status).toBe(403);
+    } finally {
+      await mocks.sql`UPDATE organizations SET status = 'active' WHERE id = ${org}`;
+      await mocks.sql`DELETE FROM organization_members WHERE user_id = 3 AND organization_id = ${org}`;
+      mocks.actor = 1;
+    }
+  });
   afterAll(async () => {
     await mocks.sql.unsafe(`DROP SCHEMA ${schema} CASCADE`); await mocks.sql.end();
     if (savedKey === undefined) delete process.env.ENTERPRISE_VERIFICATION_KEY; else process.env.ENTERPRISE_VERIFICATION_KEY = savedKey;
   });
   it('denies anonymous, cross-tenant and non-admin access; fails closed without configuration', async () => {
     mocks.actor = 0; expect((await call('/organizations/test-enterprise')).status).toBe(401);
+    expect((await call('/organizations/test-enterprise/status')).status).toBe(401);
     mocks.actor = 3; expect((await call('/organizations/test-enterprise')).status).toBe(403);
+    expect((await call('/organizations/test-enterprise/status')).status).toBe(403);
     mocks.actor = 1; expect((await call('/admin/settings')).status).toBe(403);
+    expect(await (await call('/organizations/test-enterprise/status')).json()).toBeNull();
     expect((await call('/organizations/test-enterprise', 'POST', draft)).status).toBe(503);
     expect((await (await call('/organizations/test-enterprise')).json()).available).toBe(false);
   });
@@ -47,6 +70,7 @@ describe.skipIf(!enabled)('enterprise verification against isolated PostgreSQL s
     process.env.ENTERPRISE_VERIFICATION_KEY = Buffer.alloc(32, 71).toString('base64');
     expect((await call('/admin/settings', 'PUT', settings)).status).toBe(200);
     mocks.admin = false; mocks.actor = 1;
+    expect(await (await call('/organizations/test-enterprise/status')).json()).toEqual({ status: 'not_submitted' });
     const key = randomUUID();
     const responses = await Promise.all([call('/organizations/test-enterprise', 'POST', draft, key), call('/organizations/test-enterprise', 'POST', draft, key)]);
     expect(responses.map(r => r.status)).toEqual([201,201]);
@@ -61,6 +85,9 @@ describe.skipIf(!enabled)('enterprise verification against isolated PostgreSQL s
     mocks.admin = false; mocks.actor = 1;
     const state = await (await call('/organizations/test-enterprise')).json();
     expect(state.application.recipient.accountNumber).toBe(settings.accountNumber);
+    const overview = await call('/organizations/test-enterprise/status');
+    expect(overview.headers.get('cache-control')).toBe('no-store');
+    expect(await overview.json()).toEqual({ status: 'awaiting_transfer' });
   });
   it('never verifies from a declaration alone; rejects self review and incorrect bank evidence', async () => {
     expect((await call(`/organizations/test-enterprise/${application.id}/submit`, 'POST', {})).status).toBe(200);

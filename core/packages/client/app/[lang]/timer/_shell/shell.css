@@ -464,6 +464,19 @@
 .shell-topbar .shell-topbar-device-center .shell-device-center-trigger:hover { background: transparent; }
 .shell-topbar .tb-btn.connected { color: var(--signal-success); }
 .shell-topbar .tb-btn.timer-camera-toggle[aria-expanded='true'] { color: var(--accent); }
+.shell-topbar.timer-solo-topbar .shell-topbar-left .tb-btn.timer-training-progress {
+  width: auto;
+  min-width: var(--timer-topbar-control-size, 32px);
+  height: var(--timer-topbar-control-size, 32px);
+  gap: 5px;
+  font-size: .875rem;
+  white-space: nowrap;
+}
+.timer-training-progress strong { font-size: .875rem; font-variant-numeric: tabular-nums; }
+.timer-training-progress [data-failed] { color: var(--destructive); }
+@media (max-width: 760px) {
+  .timer-training-progress > span:not([data-failed]) { display: none; }
+}
 .timer-camera-preview {
   --timer-camera-preview-height: min(250px, 30dvh);
   width: min(100%, 30rem);

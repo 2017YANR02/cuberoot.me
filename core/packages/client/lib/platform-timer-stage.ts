@@ -1,51 +1,56 @@
-import { stageFromAo5, type AssessmentStage } from '@cuberoot/shared/timer/stage-assessment';
 import { createTimerBackupClient } from '@cuberoot/shared/timer/backup-client';
-import { parseTimerDatabaseJson } from '@cuberoot/shared/timer/persistence';
-import { effectiveMs } from '@cuberoot/shared/timer/types';
+import { stageFromAo5 } from '@cuberoot/shared/timer/stage-assessment';
+import type { EventId } from '@cuberoot/shared/timer/types';
 import { authHeaders } from './admin-api';
 import { apiUrl } from './api-base';
+import { getOwnerKey } from './auth-store';
+import type { TimerEvidence } from './platform-timer-snapshot';
 import { sessionFetch } from './session-fetch';
 import { localTimerSnapshot } from './local-timer-snapshot';
 
-export function stageFromTimerBackup(blob: string): AssessmentStage | null {
-  const database = parseTimerDatabaseJson(blob, { nowMs: 0, sessionId: 'default' });
-  if (!database) return null;
-  const latest = Object.values(database.dataBySession)
-    .flatMap(events => events['333'] ?? [])
-    .filter(solve => solve.timeMs > 0 && Number.isFinite(effectiveMs(solve)))
-    .sort((a, b) => b.ts - a.ts)
-    .slice(0, 12);
-  if (latest.length < 5) return null;
-  const times = latest.map(effectiveMs).sort((a, b) => a - b);
-  const middle = Math.floor(times.length / 2);
-  const median = (times[middle]! + times[Math.floor((times.length - 1) / 2)]!) / 2;
-  return stageFromAo5(median);
+export type { TimerEvidence };
+
+// Loading the full timer decoder is unnecessary for an empty device or cloud backup.
+async function evidenceFromSnapshot(blob: string, signal: AbortSignal, event: EventId) {
+  const { evidenceFromTimerBackup } = await import('./platform-timer-snapshot');
+  signal.throwIfAborted();
+  return evidenceFromTimerBackup(blob, event);
 }
 
 // Reuse only the derived result when this account's snapshot is unchanged.
-let last: { owner: string; updatedAt: number; bytes: number; count: number; stage: AssessmentStage | null } | undefined;
+let last: { owner: string; event: EventId; updatedAt: number; bytes: number; count: number; evidence: TimerEvidence | null } | undefined;
 
-export async function readTimerStage(owner: string, signal: AbortSignal) {
+export async function readTimerEvidence(owner: string, signal: AbortSignal, event: EventId = '333'): Promise<TimerEvidence | null> {
   signal.throwIfAborted();
   try {
     const blob = localTimerSnapshot();
-    const local = blob && stageFromTimerBackup(blob);
+    const local = blob && await evidenceFromSnapshot(blob, signal, event);
     if (local) return local;
   } catch { /* Browser storage is optional. */ }
-  if (owner === 'guest') return null;
+  signal.throwIfAborted();
+  if (owner === 'guest' || getOwnerKey() !== owner) return null;
+  const headers = authHeaders();
   const client = createTimerBackupClient({
-    apiUrl, headers: authHeaders,
+    apiUrl, headers: () => headers,
     fetcher: (url, init) => sessionFetch(url, { ...init, signal, cache: 'no-store' }),
   });
   const meta = await client.meta();
-  if (!meta.exists || (meta.solveCount ?? 0) < 5) return null;
-  if (last?.owner === owner && last.updatedAt === meta.updatedAt && last.bytes === meta.byteSize && last.count === meta.solveCount) return last.stage;
+  signal.throwIfAborted();
+  if (getOwnerKey() !== owner || !meta.exists || (meta.solveCount ?? 0) < 5) return null;
+  if (last?.owner === owner && last.event === event && last.updatedAt === meta.updatedAt
+    && last.bytes === meta.byteSize && last.count === meta.solveCount) return last.evidence;
   const snapshot = await client.download();
   signal.throwIfAborted();
-  if (!snapshot) return null;
-  const stage = stageFromTimerBackup(snapshot.blob);
+  if (!snapshot || getOwnerKey() !== owner) return null;
+  const evidence = await evidenceFromSnapshot(snapshot.blob, signal, event);
+  if (getOwnerKey() !== owner) return null;
   if (snapshot.updatedAt === meta.updatedAt && snapshot.solveCount === meta.solveCount && meta.byteSize !== undefined) {
-    last = { owner, updatedAt: snapshot.updatedAt, bytes: meta.byteSize, count: snapshot.solveCount, stage };
+    last = { owner, event, updatedAt: snapshot.updatedAt, bytes: meta.byteSize, count: snapshot.solveCount, evidence };
   }
-  return stage;
+  return evidence;
+}
+
+export async function readTimerStage(owner: string, signal: AbortSignal) {
+  const evidence = await readTimerEvidence(owner, signal);
+  return evidence && stageFromAo5(evidence.medianMs);
 }

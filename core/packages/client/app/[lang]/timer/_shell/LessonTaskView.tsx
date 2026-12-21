@@ -3,7 +3,7 @@
 import { useMemo, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { platformDrillScramble } from '@cuberoot/shared/platform-drill-state';
 import { platformDrills, platformTraceSupported, platformTaskRequiresTrace, platformTimeQualifies, platformContinuity, platformTaskQualifies, type PlatformMoveTrace, type PlatformTimerAssignment } from '@cuberoot/shared/platform';
-import { timerEventIdFromSelector, type EventId } from '@cuberoot/shared/timer';
+import { timerEventIdFromSelector, type EventId, type TimerPhase } from '@cuberoot/shared/timer';
 import { isAssessmentSolve, type AssessmentSolve } from '@cuberoot/shared/timer/stage-assessment';
 import { ArrowRight, BookOpen, Check, CircleCheck, CircleMinus, Gauge, History, House, Pause, RotateCcw, Target, Timer } from '@app-foundation/icons/lucide';
 import { TimerPenaltyActions } from '@cuberoot/timer-ui';
@@ -14,6 +14,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { getOwnerKey, loginHref, useOwnerKey } from '@/lib/auth-store';
+import { getSmartCubeTask, submitSmartCubeAttempt } from '@/lib/teaching/smart-cube';
 import { uuidV4 } from '@/lib/training-evidence';
 import { platformDisplayText } from '@/lib/platform-types';
 import { platformCourseLessonHref } from '@/lib/platform-routes';
@@ -62,8 +63,11 @@ function NextAssignment({ task }: { task: PlatformTimerAssignment }) {
   </AppLink>;
 }
 
-function TaskLinks({ task }: { task: PlatformTimerAssignment }) {
+function TaskLinks({ task, trainingOrg }: { task: PlatformTimerAssignment; trainingOrg?: string }) {
   const t = useT();
+  if (trainingOrg) return <AppLink className="stage-test-button" data-primary replace href={`/training/${encodeURIComponent(trainingOrg)}`}>
+    {t('返回训练任务', 'Back to assignments')}
+  </AppLink>;
   return <div className="lesson-task-links">
     <AppLink className="course-quiet-action" replace href="/platform"><House size={16} aria-hidden />{t('学习空间', 'Learning home')}</AppLink>
     <AppLink className="course-quiet-action" replace href={platformCourseLessonHref(task.courseId, task.lessonId)}><BookOpen size={16} aria-hidden />{t('查看课时', 'View lesson')}</AppLink>
@@ -138,8 +142,27 @@ function ContinuityResult({ task, attempt, previous = false }: { task: PlatformT
   </section>;
 }
 
-function LessonRun({ initial, owner, event, reload, version }: {
-  initial: PlatformTimerAssignment; owner: string; event: EventId; reload: () => void; version?: string;
+function LessonTimerGuide({ phase, cancel }: {
+  phase: TimerPhase; cancel: () => void;
+}) {
+  const t = useT();
+  if (phase === 'stopped') return null;
+  const canCancel = phase === 'inspecting' || phase === 'running';
+  return <div className="lesson-timer-guide">
+    <strong role="status" aria-atomic="true">
+      {phase === 'inspecting' && t('观察中，按住空格或数字准备计时', 'Inspecting. Hold Space or the digits to get ready.')}
+      {phase === 'holding' && t('准备中，继续按住', 'Keep holding…')}
+      {phase === 'ready' && t('已就绪，松手开始计时', 'Ready. Release to start.')}
+      {phase === 'running' && t('计时中，按空格或点数字停止', 'Timing. Press Space or tap the digits to stop.')}
+    </strong>
+    {canCancel && <button type="button" className="btn-secondary" aria-keyshortcuts="Escape" onClick={cancel}>
+      {t('取消本把', 'Cancel')} <span aria-hidden>Esc</span>
+    </button>}
+  </div>;
+}
+
+function LessonRun({ initial, owner, event, reload, version, trainingOrg }: {
+  initial: PlatformTimerAssignment; owner: string; event: EventId; reload: () => void; version?: string; trainingOrg?: string;
 }) {
   const t = useT();
   const language = useLang();
@@ -148,8 +171,13 @@ function LessonRun({ initial, owner, event, reload, version }: {
   const [practice, setPractice] = useState<PlatformTimerAssignment>();
   const task = practice ?? official;
   const { lessonId, taskVersion, timerTask, completed, qualifiedCount, attemptCount } = task;
-  const storageKey = `cuberoot-lesson-timer:v1:${owner}:${lessonId}:${taskVersion}`;
-  const [attempt, setAttempt] = useState(() => completed ? undefined : readAttempt(storageKey));
+  const storageKey = trainingOrg ? `cuberoot-school-timer:v1:${owner}:${trainingOrg}:${lessonId}:${taskVersion}`
+    : `cuberoot-lesson-timer:v1:${owner}:${lessonId}:${taskVersion}`;
+  const [attempt, setAttempt] = useState(() => {
+    const saved = completed ? undefined : readAttempt(storageKey);
+    if (trainingOrg && (!saved?.trace || saved.trace.attemptIndex !== attemptCount || saved.trace.scramble !== task.continuityScramble)) return;
+    return saved;
+  });
   const [generated, setGenerated] = useState<{ round: number; scramble: string }>();
   const hasTurnTargets = platformTaskRequiresTrace(timerTask);
   const [confirming, setConfirming] = useState(false);
@@ -196,7 +224,7 @@ function LessonRun({ initial, owner, event, reload, version }: {
   });
 
   useEffect(() => {
-    if (official.completed) return;
+    if (trainingOrg || official.completed) return;
     let controller: AbortController | undefined;
     const unsubscribe = subscribeHomework(() => {
       if (sending.current || owner !== getOwnerKey()) return;
@@ -209,7 +237,7 @@ function LessonRun({ initial, owner, event, reload, version }: {
       }).catch(() => { /* Preserve a pending solve when offline. */ });
     });
     return () => { unsubscribe(); controller?.abort(); };
-  }, [owner, lessonId, taskVersion, official.completed]);
+  }, [owner, lessonId, taskVersion, official.completed, trainingOrg]);
 
   function practiceRound(count: number, qualified: number, selfReportedCount = 0): PlatformTimerAssignment {
     const done = qualified >= timerTask.targetCount;
@@ -234,7 +262,7 @@ function LessonRun({ initial, owner, event, reload, version }: {
   }
 
   async function manual() {
-    if (!confirming || practice || completed || sending.current || owner !== getOwnerKey()) return;
+    if (trainingOrg || !confirming || practice || completed || sending.current || owner !== getOwnerKey()) return;
     const controller = new AbortController();
     sending.current = controller;
     const timeout = window.setTimeout(() => controller.abort(), 15000);
@@ -260,7 +288,7 @@ function LessonRun({ initial, owner, event, reload, version }: {
     setAttempt(next);
   }
   async function confirm(result = attempt) {
-    if (!result || sending.current || owner !== getOwnerKey()) return;
+    if (!result || (trainingOrg && !result.trace) || sending.current || owner !== getOwnerKey()) return;
     if (practice) {
       const pass = platformTaskQualifies(timerTask, result, result.trace?.moveTimesMs);
       setPractice(practiceRound(attemptCount + 1, qualifiedCount + Number(pass),
@@ -278,18 +306,24 @@ function LessonRun({ initial, owner, event, reload, version }: {
     updateAttempt({ ...result, submitted: true });
     try {
       const { solveId, ms, penalty, trace, selfQualified } = result;
-      const next = await submitLessonAttempt(lessonId, {
-        taskVersion, eventId: timerTask.eventId, solveId, ms, penalty,
-        ...(timerTask.drill && { drill: timerTask.drill }), ...(trace && { trace }),
-        ...(selfQualified !== undefined && { selfQualified }),
-      }, controller.signal);
+      const next = trainingOrg && trace
+        ? await submitSmartCubeAttempt(trainingOrg, lessonId, { taskVersion, solveId, ms, trace }, controller.signal)
+        : await submitLessonAttempt(lessonId, {
+          taskVersion, eventId: timerTask.eventId, solveId, ms, penalty,
+          ...(timerTask.drill && { drill: timerTask.drill }), ...(trace && { trace }),
+          ...(selfQualified !== undefined && { selfQualified }),
+        }, controller.signal);
       if (controller.signal.aborted || getOwnerKey() !== owner) return;
-      if (next.taskVersion !== taskVersion) { setStale(true); return; }
+      if (next.taskVersion !== taskVersion || (trainingOrg && (next.courseId !== trainingOrg || next.lessonId !== lessonId))) {
+        storeAttempt(storageKey);
+        setStale(true);
+        return;
+      }
       setOfficial(current => current.attemptCount > next.attemptCount ? current : next);
       setLastTrace(result.trace ? result : undefined);
       updateAttempt();
       setGenerated(undefined);
-      notifyHomework();
+      if (!trainingOrg) notifyHomework();
     } catch (error) {
       if (error && typeof error === 'object' && 'status' in error && [400, 403, 404, 409].includes(Number(error.status))) {
         storeAttempt(storageKey);
@@ -327,12 +361,12 @@ function LessonRun({ initial, owner, event, reload, version }: {
       </div>
       {last && <ContinuityResult task={task} attempt={last} />}
       <div className="stage-test-actions">
-        {(official.taskCount ?? 1) > 1 && <NextAssignment task={official} />}
+        {!trainingOrg && (official.taskCount ?? 1) > 1 && <NextAssignment task={official} />}
         <button type="button" className="stage-test-button" onClick={startPractice}>
           <RotateCcw size={16} aria-hidden />{t('再练一组', 'Practise again')}
         </button>
       </div>
-      <TaskLinks task={official} />
+      <TaskLinks task={official} trainingOrg={trainingOrg} />
     </div>
   </main>;
 
@@ -344,7 +378,8 @@ function LessonRun({ initial, owner, event, reload, version }: {
   const feedback = attempt && (attempt.trace ? <ContinuityResult task={task} attempt={attempt} /> :
     assessTurns && !attempt.submitted ? <strong className="lesson-verdict" role="status">{selfCheck}</strong> :
     <strong className="lesson-verdict" data-qualified={qualifies} role="status">{qualifies ? <>
-      <CircleCheck size={17} aria-hidden />{t('本把达标', 'Qualifies')}</> : <>
+      <CircleCheck size={17} aria-hidden />{attempt.submitted ? t('本把达标', 'Qualifies')
+        : t('本把达标，确认后计入进度', 'Qualifies. Confirm to count this solve.')}</> : <>
       <CircleMinus size={17} aria-hidden />{attempt.penalty === 'dnf'
         ? t('DNF，本把不计入达标把数', 'A DNF won’t count toward the goal.')
         : !platformTimeQualifies(timerTask, attempt) ? t('超出限时，本把不计入达标把数', 'This solve exceeded the time limit and won’t count.')
@@ -372,6 +407,12 @@ function LessonRun({ initial, owner, event, reload, version }: {
     </>}
   </div>;
 
+  if (trainingOrg && !sensor) return <main className="stage-test course-timer-empty">
+    <p role="alert">{t('无法核对本次打乱，请重新加载任务。', 'Cannot verify this scramble. Reload the assignment.')}</p>
+    <button className="stage-test-button" type="button" onClick={reload}>{t('重新加载', 'Reload')}</button>
+    <TaskLinks task={official} trainingOrg={trainingOrg} />
+  </main>;
+
   if (needsSetup) return failedRound === attemptCount
     ? <button className="stage-test-button" type="button" onClick={() => setFailedRound(undefined)}>{t('重新加载打乱', 'Reload scramble')}</button>
     : <ClientLoadStatus />;
@@ -384,14 +425,14 @@ function LessonRun({ initial, owner, event, reload, version }: {
     }] : [],
     onExit: () => { if (!saving) setExiting(true); },
     onSolve(solve) {
-      if (blocked || completed || sending.current || owner !== getOwnerKey()) return;
+      if (trainingOrg || blocked || completed || sending.current || owner !== getOwnerKey()) return;
       const ms = Math.min(86_400_000, Math.max(1, Math.round(solve.timeMs)));
       const penalty = solve.penalty === 'DNF' || solve.penalty === 'DNS' ? 'dnf' : solve.penalty;
       updateAttempt({ ms, penalty, scramble: solve.scramble, solveId: uuidV4(), submitted: false });
     },
     progress: <section className="course-timer-heading lesson-timer-goal" aria-label={t('作业要求', 'Task goals')}>
       <div className="course-timer-line">
-        <strong><Target size={17} aria-hidden />{practice ? t('加练', 'Practice') : t('课时作业', 'Homework')}{position && <small>{position}</small>}</strong>
+        <strong><Target size={17} aria-hidden />{practice ? t('加练', 'Practice') : trainingOrg ? t('训练任务', 'Training task') : t('课时作业', 'Homework')}{position && <small>{position}</small>}</strong>
         <span className="lesson-timer-title" title={title}>{title}</span>
         <span role="status">{countLabel}</span>
       </div>
@@ -401,7 +442,7 @@ function LessonRun({ initial, owner, event, reload, version }: {
     </section>,
     actions,
     lesson: {
-      event, scramble, round: attemptCount, rule: timerTask, sensor, feedback,
+      event, scramble, round: attemptCount, rule: timerTask, sensor, feedback, smartCubeOnly: !!trainingOrg,
       contentLabel: drill && drill.id !== 'full' ? t(drill.zh, drill.en) : undefined,
       onActiveChange(active) { timing.current = active; },
       onFinish({ ms, moves, moveTimesMs, estimatedTime }) {
@@ -409,9 +450,12 @@ function LessonRun({ initial, owner, event, reload, version }: {
         void confirm({ ms, penalty: 'ok', trace: { moves, moveTimesMs, scramble: continuityScramble,
           attemptIndex: attemptCount, ...(estimatedTime && { estimatedTime }) }, solveId: uuidV4(), submitted: false });
       },
+      guide: (phase, cancel) => trainingOrg ? <p className="lesson-timer-help" role="status">
+        {t('请连接智能魔方，按打乱转动后自动计时。', 'Connect a smart cube and follow the scramble to start automatic timing.')}
+      </p> : <LessonTimerGuide phase={phase} cancel={cancel} />,
       controls: reset => sensor && !blocked && <LessonContinuity rule={timerTask} sensor={sensor} onReset={reset} />,
     },
-    devices: !blocked && <div className="lesson-timer-devices" data-no-timer>
+    devices: !blocked && (!trainingOrg || practice) && <div className="lesson-timer-devices" data-no-timer>
       {practice ? <span className="lesson-timer-help">{t('加练中，不影响作业成绩', 'Extra practice won’t affect your homework.')}</span> :
         <button type="button" className="course-quiet-action" onClick={() => { setManualError(false); setConfirming(true); }}>
           <CircleCheck size={16} aria-hidden />{t('手动标记完成', 'Mark complete manually')}
@@ -440,24 +484,35 @@ function LessonRun({ initial, owner, event, reload, version }: {
         </div>
       </>}
     </SettingsDialog>}
-    {exiting && <SettingsDialog panelClassName="course-timer-dialog" label={t('退出作业？', 'Exit task?')} heading onClose={() => setExiting(false)}>
-      <p>{practice ? t('本组加练不会改变作业成绩。', 'This practice set does not change your homework.')
-        : t('已提交的成绩会保留。', 'Submitted results are saved.')}</p>
-      <TaskLinks task={official} />
+    {exiting && <SettingsDialog panelClassName="course-timer-dialog" label={t('退出作业？', 'Exit homework?')} heading
+      renderCloseButton={() => null} onClose={() => setExiting(false)}>
+      {close => <div className="stage-test-actions lesson-exit-actions">
+        <button type="button" className="stage-test-button" onClick={close}>{t('继续作业', 'Continue homework')}</button>
+        <AppLink className="stage-test-button" data-primary replace href={trainingOrg ? `/training/${encodeURIComponent(trainingOrg)}` : '/platform'}>{t('确认退出', 'Confirm exit')}</AppLink>
+      </div>}
     </SettingsDialog>}
   </>;
 }
 
-function LessonTaskLoader({ lessonId, owner, version }: { lessonId: string; owner: string; version?: string }) {
+type TaskProps = { lessonId: string; version?: string; trainingOrg?: string };
+
+function LessonTaskLoader({ lessonId, owner, version, trainingOrg }: TaskProps & { owner: string }) {
   const t = useT();
   const [assignment, setAssignment] = useState<PlatformTimerAssignment | null>();
   const [retry, setRetry] = useState(0);
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    void loadLessonTask(lessonId, controller.signal, version).then(data => {
-      if (controller.signal.aborted) return;
-      rememberHomework(owner, lessonId);
+    const request = trainingOrg ? getSmartCubeTask(trainingOrg, lessonId, controller.signal)
+      : loadLessonTask(lessonId, controller.signal, version);
+    void request.then(data => {
+      if (controller.signal.aborted || owner !== getOwnerKey()) return;
+      if (trainingOrg && (data.lessonId !== lessonId || data.courseId !== trainingOrg)) {
+        setUnavailable(true);
+        setAssignment(null);
+        return;
+      }
+      if (!trainingOrg) rememberHomework(owner, lessonId);
       setAssignment(data);
     }).catch(error => {
       if (controller.signal.aborted) return;
@@ -465,27 +520,30 @@ function LessonTaskLoader({ lessonId, owner, version }: { lessonId: string; owne
       setAssignment(null);
     });
     return () => controller.abort();
-  }, [lessonId, owner, version, retry]);
+  }, [lessonId, owner, version, retry, trainingOrg]);
   const reload = () => { setAssignment(undefined); setRetry(n => n + 1); };
   if (assignment === undefined) return <ClientLoadStatus />;
   const event = assignment && timerEventIdFromSelector(assignment.timerTask.eventId);
   if (!assignment || !event) return <main className="stage-test course-timer-empty">
-    <p role="alert">{unavailable ? t('作业已变更，请从学习空间选择最新作业。', 'The task has changed. Choose an updated task from the learning home.')
+    <p role="alert">{unavailable && trainingOrg ? t('任务已变更或不可用，请返回训练任务核对。', 'Assignment unavailable. Check your school assignments.')
+      : unavailable ? t('作业已变更，请从学习空间选择最新作业。', 'The task has changed. Choose an updated task from the learning home.')
       : t('无法加载这份计时作业。', 'Unable to load this timer task.')}</p>
     <div className="stage-test-actions">
       {!unavailable && <button type="button" className="stage-test-button" onClick={reload}>{t('重试', 'Retry')}</button>}
-      <AppLink className="stage-test-button" href="/platform">{t('返回学习空间', 'Back to learning home')}</AppLink>
+      <AppLink className="stage-test-button" href={trainingOrg ? `/training/${encodeURIComponent(trainingOrg)}` : '/platform'}>
+        {trainingOrg ? t('返回训练任务', 'Back to assignments') : t('返回学习空间', 'Back to learning home')}
+      </AppLink>
     </div>
   </main>;
-  return <LessonRun initial={assignment} event={event} owner={owner} reload={reload} version={version} />;
+  return <LessonRun initial={assignment} event={event} owner={owner} reload={reload} version={version} trainingOrg={trainingOrg} />;
 }
 
-export default function LessonTaskView({ lessonId, version }: { lessonId: string; version?: string }) {
+export default function LessonTaskView({ lessonId, version, trainingOrg }: TaskProps) {
   const owner = useOwnerKey();
   const t = useT();
   useDocumentTitle('计时作业', 'Timer task');
   if (!owner) return <main className="stage-test course-timer-empty">
     <AppLink className="stage-test-button" data-primary href={loginHref()}>{t('登录后完成计时作业', 'Sign in to complete the timer task')}</AppLink>
   </main>;
-  return <LessonTaskLoader key={`${owner}:${lessonId}:${version ?? ''}`} owner={owner} lessonId={lessonId} version={version} />;
+  return <LessonTaskLoader key={`${owner}:${trainingOrg ?? ''}:${lessonId}:${version ?? ''}`} trainingOrg={trainingOrg} owner={owner} lessonId={lessonId} version={version} />;
 }

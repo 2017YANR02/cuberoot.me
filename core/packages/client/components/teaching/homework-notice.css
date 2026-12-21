@@ -1,0 +1,22 @@
+.school-homework-notice > a {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding-block: 14px;
+  margin-block-end: 12px;
+  border-bottom: 1px solid var(--border-default);
+  color: var(--foreground);
+  text-decoration: none;
+  line-height: 1.5;
+}
+.school-homework-notice > a > span:first-of-type { flex: 1 1 14rem; overflow-wrap: anywhere; }
+.school-homework-notice > a > span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-weight: 600;
+  margin-inline-start: auto;
+}
+.school-homework-notice > a:hover span:last-child { text-decoration: underline; }

@@ -60,7 +60,7 @@ describe('Platform capabilities stay in canonical main-site entrypoints', () => 
 
   it('lets course managers and classroom publishers upload a cover or capture a video frame', () => {
     const actions = read('components/platform/PlatformCourseManager.tsx');
-    const content = read('components/platform/PlatformDomainContent.tsx');
+    const content = read('components/platform/PlatformClassroomContent.tsx');
     const editor = read('components/platform/PlatformLessonCoverEditor.tsx');
     const gateway = read('lib/platform-gateway.ts');
 
@@ -123,6 +123,15 @@ describe('Platform capabilities stay in canonical main-site entrypoints', () => 
     expect(account).toMatch(/<AppLink href=\{href\} className="account-card" prefetch=\{false\}>/);
   });
 
+  it('keeps the profile editor dependencies and skill tools off generic catalog routes', () => {
+    const generic = read('app/[lang]/platform/render-subpage.tsx');
+    expect(generic).not.toMatch(/teacher-directory|PlatformSkills/);
+    expect(read('app/[lang]/platform/teachers/page.tsx')).toContain('<TeacherDirectory platform');
+    expect(read('app/[lang]/platform/teachers/[id]/page.tsx')).toContain('teacherProfileJsonLd(profile, lang)');
+    expect(read('app/[lang]/platform/teachers/apply/page.tsx')).toContain('renderPlatformSubpage(segments)');
+    expect(read('app/[lang]/platform/skills/page.tsx')).toContain('<PlatformSkills');
+  });
+
   it('keeps Platform navigation public while the homepage is driven by real role data', () => {
     const shell = read('components/platform/PlatformShell.tsx');
     const routeView = read('components/platform/PlatformResourceRouteView.tsx');
@@ -137,7 +146,9 @@ describe('Platform capabilities stay in canonical main-site entrypoints', () => 
     expect(styles).not.toMatch(/\.platform-(track|directory|landing-links)\b/);
     expect(styles).toMatch(/\.platform-nav\s*\{[^}]*grid-template-columns:\s*repeat\(5,/s);
     expect(styles).toMatch(/\.platform-account-link\s*\{[^}]*min-height:\s*44px/s);
-    expect(read('app/[lang]/platform/page.tsx')).toContain('<PlatformLanding');
+    const entry = read('app/[lang]/platform/page.tsx');
+    expect(entry).toContain('<PlatformLanding');
+    expect(entry).not.toContain('router.replace');
     expect(routeView).not.toContain("import('./PlatformLanding')");
     expect(home).toContain('useAuthUser()');
     expect(home).toContain('usePlatformLearningState(user, eventId)');

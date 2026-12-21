@@ -44,9 +44,34 @@
   font-size: .875rem;
   line-height: 1.45;
 }
-.lesson-timer-progress { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 14px; }
+.lesson-timer-progress { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 14px; min-height: 44px; }
 .lesson-attempt-count { gap: 6px; white-space: nowrap; }
 .lesson-timer-devices { display: flex; align-items: center; }
+/* Reserve one status row so the digits stay still when Cancel appears. */
+.lesson-timer-guide {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex: none;
+  max-width: 100%;
+  align-items: center;
+  min-height: 44px;
+  text-align: center;
+  text-wrap: balance;
+  line-height: 1.5;
+  font-size: .875rem;
+}
+.lesson-timer-guide strong { display: block; font-weight: 550; }
+.lesson-timer-guide span { color: var(--muted-foreground); }
+.lesson-timer-guide .btn-secondary {
+  min-height: 44px;
+  padding-inline: 16px;
+  white-space: nowrap;
+  font-size: inherit;
+}
+@media (pointer: coarse) {
+  .lesson-timer-guide .btn-secondary span { display: none; }
+}
 .lesson-timer .timer-stage-footer .timer-stage-devices { min-width: 0; }
 .lesson-verdict { gap: 6px; font-size: .9375rem; font-weight: 550; text-align: center; }
 .lesson-verdict svg { flex: none; }
@@ -101,6 +126,7 @@
   font-size: .875rem;
   color: var(--muted-foreground);
 }
+.lesson-exit-actions .stage-test-button { border-radius: 999px; }
 .course-timer-dialog .course-progress-track { margin: -6px 0 0; }
 .lesson-result .stage-test-actions { margin-top: 28px; }
 .lesson-result .stage-test-button { flex: 1 1 auto; }

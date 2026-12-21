@@ -229,6 +229,7 @@ it('navigates adjacent lessons with Shift+N/P and stops at each end', async () =
     });
   }
   await act(async () => root.render(createElement(Classroom)));
+  await act(async () => { await vi.dynamicImportSettled(); });
   const selected = () => host.querySelector('nav button[aria-current]');
   const first = selected();
   expect(first).not.toBeNull();

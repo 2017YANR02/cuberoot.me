@@ -33,6 +33,8 @@ import { parseAsStringEnum, parseAsInteger, parseAsString, parseAsBoolean } from
 import { useTrainingQueryState as useQueryState, useTrainingSearchParams } from '@/lib/training-host';
 import { Check, ExternalLink } from '@app-foundation/icons/lucide';
 import AlgInput from '@/components/AlgInput';
+import AppLink from '@/components/AppLink';
+import { useOwnerKey } from '@/lib/auth-store';
 import BackHome from '@/components/BackHome';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import PlaybackBar from '@/components/PlaybackBar';
@@ -312,10 +314,13 @@ function MirrorQuestion({ mode, onChange }: { mode: MirrorMode; onChange: (value
 
 function PracticeEntry() {
   const params = useTrainingSearchParams();
-  return params?.get('puzzle') === 'mirror' ? <MirrorPractice /> : <PredictPageInner />;
+  const owner = useOwnerKey();
+  const destination = parseTrainingAssignmentDestination(params?.toString() ?? '');
+  const scope = destination ? `${owner}:${destination.organizationSlug}:${destination.assignmentId}` : '';
+  return params?.get('puzzle') === 'mirror' ? <MirrorPractice /> : <PredictPageInner key={scope} scope={scope} />;
 }
 
-function PredictPageInner() {
+function PredictPageInner({ scope }: { scope: string }) {
   const trainingSearch = useTrainingSearchParams();
   const [puzzleId, setPuzzleId] = useQueryState('puzzle',
     parseAsStringEnum<PredictPuzzleId>([...PREDICT_PUZZLE_IDS]).withDefault('3').withOptions({ history: 'replace', scroll: false }));
@@ -364,7 +369,7 @@ function PredictPageInner() {
   const [reviewingHistory, setReviewingHistory] = useState(false);
   const autoAdvance = useTrainingAutoAdvance();
   const startedAt = useRef(0);
-  const trainingDestinationRef = useRef<ReturnType<typeof parseTrainingAssignmentDestination>>(null);
+  const destination = useMemo(() => parseTrainingAssignmentDestination(trainingSearch?.toString() ?? ''), [trainingSearch]);
   const trainingEventIdRef = useRef<string | null>(null);
   const submittedTrainingEventRef = useRef<string | null>(null);
   const statsRecordedRef = useRef(false);
@@ -385,13 +390,9 @@ function PredictPageInner() {
   const sources = is333 ? SOURCES : PUZZLE_SOURCES;
   const source = pairMode ? 'f2lAlg' : sources.includes(rawSource) ? rawSource : 'random';
   const moveCount = rawMoveCount ?? puzzle.defaultMoveCount;
-  const statsGroup = pairMode ? `predict:3:ff:${pairCount}` : `predict:${puzzleId}:${mode}:${track}:${source}:${moveCount}:${crossEdges}`;
+  const statsBase = pairMode ? `predict:3:ff:${pairCount}` : `predict:${puzzleId}:${mode}:${track}:${source}:${moveCount}:${crossEdges}`;
+  const statsGroup = scope ? `${statsBase}:${scope}` : statsBase;
   const { record } = useTrainingStats(statsGroup);
-  const recordPrediction = useCallback((correct: boolean) => {
-    if (statsRecordedRef.current) return;
-    statsRecordedRef.current = true;
-    record(correct && !assistedRef.current, Date.now() - startedAt.current);
-  }, [record]);
   const puzzlePickerGroups: readonly PuzzlePickerGroup[] = [{
     id: 'puzzles',
     label: tr({ zh: '项目', en: 'Puzzles' }),
@@ -543,17 +544,23 @@ function PredictPageInner() {
     restoreSnapshot(next);
   }, [autoAdvance.cancel, deal, future, restoreSnapshot]);
 
-  const submitPredictionTrainingEvidence = useCallback((success: boolean) => {
+  // The first scored answer counts once, even if a learner corrects it later.
+  const recordPrediction = useCallback((correct: boolean) => {
+    if (statsRecordedRef.current) return;
+    statsRecordedRef.current = true;
+    const success = correct && !assistedRef.current;
+    const durationMs = Date.now() - startedAt.current;
+    record(success, durationMs);
     const sourceEventId = trainingEventIdRef.current;
     if (!sourceEventId || submittedTrainingEventRef.current === sourceEventId) return;
     submittedTrainingEventRef.current = sourceEventId;
-    submitTrainingEvidence(trainingDestinationRef.current, {
+    submitTrainingEvidence(destination, {
       schemaVersion: 1,
       source: 'predict',
       sourceEventId,
       occurredAt: new Date().toISOString(),
       activity: 'prediction',
-      durationMs: Math.min(86_400_000, Math.max(0, Date.now() - startedAt.current)),
+      durationMs: Math.min(86_400_000, Math.max(0, durationMs)),
       metrics: { success },
       payloadVersion: 1,
       payload: {
@@ -564,13 +571,9 @@ function PredictPageInner() {
         moveCount: quiz ? totalSteps : moveCount,
       },
     });
-  }, [puzzleId, mode, track, source, moveCount, quiz, totalSteps]);
+  }, [puzzleId, mode, track, source, moveCount, quiz, totalSteps, record, destination]);
 
-  useEffect(() => {
-    const destination = parseTrainingAssignmentDestination(trainingSearch?.toString() ?? '');
-    trainingDestinationRef.current = destination;
-    return startTrainingEvidenceOutbox(destination);
-  }, [trainingSearch]);
+  useEffect(() => startTrainingEvidenceOutbox(destination), [destination]);
   useEffect(() => {
     setPast([]);
     setFuture([]);
@@ -615,13 +618,13 @@ function PredictPageInner() {
     const correct = index === quiz.correct;
     setSelected(index);
     recordPrediction(correct);
-    submitPredictionTrainingEvidence(correct);
   };
 
   // 题板通过 ref 拿最新的这个闭包,所以直接读 state 就行 —— 别把 setFeedback 塞进
   // setFound 的 updater 里,那是 reducer 里做副作用,StrictMode 双调用会把它吞掉。
   const onSticker = useCallback((facelet: number) => {
     if (!ch || found.length === 0 || found.every(Boolean)) return;
+    if (ch.targets.some((target, i) => found[i] && target.answerFacelet === facelet)) return;
     const hit = ch.targets.findIndex((t, i) => !found[i] && t.answerFacelet === facelet);
     if (hit < 0) { recordPrediction(false); setFeedback({ kind: 'wrong' }); return; }
     // 每次都放一个新对象:连续点对多枚时也要从这一次点击重新计满 1.2 秒。
@@ -630,10 +633,9 @@ function PredictPageInner() {
     setFound(nextFound);
     if (nextFound.every(Boolean)) {
       recordPrediction(true);
-      submitPredictionTrainingEvidence(true);
       if (!reviewingHistory) autoAdvance.schedule(nextQuestion);
     }
-  }, [autoAdvance, ch, found, nextQuestion, reviewingHistory, submitPredictionTrainingEvidence, recordPrediction]);
+  }, [autoAdvance, ch, found, nextQuestion, reviewingHistory, recordPrediction]);
 
   /**
    * 每一格的引擎色标签 = **起点盘面的真实颜色**(按朝向翻译)。
@@ -982,7 +984,7 @@ function PredictPageInner() {
           })}
           {solved && (
             <p className="predict-done">
-              {tr({ zh: `全对!用时 ${clock(elapsed)}`, en: `Solved in ${clock(elapsed)}` })}
+              {tr({ zh: `已完成，用时 ${clock(elapsed)}`, en: `Completed in ${clock(elapsed)}` })}
             </p>
           )}
         </div>
@@ -997,6 +999,10 @@ function PredictPageInner() {
         <TrainingNavButton direction="next" onClick={nextQuestion}>
           {tr({ zh: '下一题', en: 'Next challenge' })}
         </TrainingNavButton>
+        {destination?.assignmentId && <AppLink className="btn-secondary"
+          href={`/training/${encodeURIComponent(destination.organizationSlug)}?assignment=${encodeURIComponent(destination.assignmentId)}`} prefetch={false}>
+          {tr({ zh: '作业进度', en: 'Homework progress' })}
+        </AppLink>}
       </div>
 
       <TrainingStatsPanel group={statsGroup} />

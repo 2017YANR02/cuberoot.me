@@ -3,11 +3,22 @@ import { type JsonObject, type JsonValue, type MutationResult } from '../types.j
 import { withDeniedAccessAudit } from '../access/audit.js';
 import { lockConversationActorScope, requireLearnerScope } from '../access/learner.js';
 import { ConcealedTeachingPermissionDeniedException, TeachingApiException, crmConflict } from '../errors.js';
+import { iso } from '../serialization/common.js';
 import { leaveRequestToJson, attendanceToJson } from '../serialization/sessions.js';
 import { consumeMutationAttempt, beginIdempotency, completeIdempotency } from '../transactions.js';
 import { conversationDisplayName } from '../serialization/conversations.js';
 import { learnerWeeklyReportToJson, learnerLessonFeedbackToJson } from '../serialization/feedback.js';
 import type { TeachingSaasRepository } from '../repository-contract.js';
+
+// JSONB returns PostgreSQL's timezone offset and microseconds rather than JS Dates.
+function activeLeaveToJson(value: JsonObject | null): JsonObject | null {
+  return value && {
+    ...value,
+    createdAt: iso(value.createdAt),
+    updatedAt: iso(value.updatedAt),
+    decidedAt: value.decidedAt == null ? null : iso(value.decidedAt),
+  };
+}
 
 export const learnersRepository: Pick<TeachingSaasRepository,
   'listLearningContexts' | 'listLearnerSessions' | 'listLearnerLeaveRequests' | 'createLearnerLeaveRequest' | 'cancelLearnerLeaveRequest' | 'listLearnerWeeklyReports' | 'getLearnerWeeklyReport' | 'listLearnerLessonFeedback'> = {
@@ -159,7 +170,7 @@ export const learnersRepository: Pick<TeachingSaasRepository,
               creditCost: Number(row.credit_cost),
               updatedAt: new Date(String(row.attendance_updated_at)).toISOString(),
             },
-            activeLeaveRequest: (row.active_leave_request as JsonValue | null) ?? null,
+            activeLeaveRequest: activeLeaveToJson(row.active_leave_request as JsonObject | null),
           })),
           total: Number(rows[0]?.total ?? 0), page: pagination.page, pageSize: pagination.pageSize,
         };
@@ -211,14 +222,14 @@ export const learnersRepository: Pick<TeachingSaasRepository,
             FOR UPDATE`;
           if (!sessions.length) throw new ConcealedTeachingPermissionDeniedException('Learner session not found');
           const attendance = await tx`
-            SELECT * FROM attendance_records
+            SELECT id, student_id, status, credit_cost, updated_at FROM attendance_records
             WHERE organization_id = ${scope.organization.id} AND session_id = ${sessionId}
               AND id = ${attendanceId} AND student_id = ${studentId}
             FOR UPDATE`;
           if (!attendance.length) throw new ConcealedTeachingPermissionDeniedException('Learner session not found');
           const idem = await beginIdempotency(
             tx, actor.userId, scope.organization.id,
-            `learner.leave_request.create:${studentId}:${attendanceId}`,
+            `learner.leave.create:${studentId}:${attendanceId}`,
             idempotencyKey, requestHash,
           );
           if ('replay' in idem) return idem.replay;
@@ -249,9 +260,9 @@ export const learnersRepository: Pick<TeachingSaasRepository,
             organization_id, actor_user_id, actor_role, actor_display_name,
             action, entity_type, entity_id, request_id, metadata
           ) VALUES (
-            ${scope.organization.id}, ${actor.userId}, ${scope.role}, ${displayName},
+            ${scope.organization.id}, ${actor.userId}, NULL, ${displayName},
             'learner.leave_request.create', 'leave_request', ${leaveRequestId}, ${requestId},
-            ${sql.json({ sessionId, attendanceId, studentId })}
+            ${sql.json({ sessionId, attendanceId, studentId, learnerRole: scope.role })}
           )`;
           const result: MutationResult = {
             status: 201,
@@ -283,7 +294,7 @@ export const learnersRepository: Pick<TeachingSaasRepository,
           WHERE organization_id = ${scope.organization.id} AND id = ${sessionId} FOR UPDATE`;
         if (!sessions.length) throw new ConcealedTeachingPermissionDeniedException('Learner session not found');
         const attendance = await tx`
-          SELECT * FROM attendance_records
+          SELECT id, student_id, status, credit_cost, updated_at FROM attendance_records
           WHERE organization_id = ${scope.organization.id} AND session_id = ${sessionId}
             AND id = ${attendanceId} AND student_id = ${studentId}
           FOR UPDATE`;
@@ -293,11 +304,12 @@ export const learnersRepository: Pick<TeachingSaasRepository,
           WHERE organization_id = ${scope.organization.id} AND session_id = ${sessionId}
             AND attendance_id = ${attendanceId} AND id = ${leaveRequestId}
             AND student_id = ${studentId} AND requested_by_user_id_snapshot = ${actor.userId}
+            AND requested_by_role_snapshot = ${scope.role}
           FOR UPDATE`;
         if (!requests.length) throw new ConcealedTeachingPermissionDeniedException('Leave request not found');
         const idem = await beginIdempotency(
           tx, actor.userId, scope.organization.id,
-          `learner.leave_request.cancel:${studentId}:${leaveRequestId}`,
+          `learner.leave.cancel:${studentId}:${leaveRequestId}`,
           idempotencyKey, requestHash,
         );
         if ('replay' in idem) return idem.replay;
@@ -327,9 +339,9 @@ export const learnersRepository: Pick<TeachingSaasRepository,
           organization_id, actor_user_id, actor_role, actor_display_name,
           action, entity_type, entity_id, request_id, metadata
         ) VALUES (
-          ${scope.organization.id}, ${actor.userId}, ${scope.role}, ${displayName},
+          ${scope.organization.id}, ${actor.userId}, NULL, ${displayName},
           'learner.leave_request.cancel', 'leave_request', ${leaveRequestId}, ${requestId},
-          ${sql.json({ sessionId, attendanceId, studentId })}
+          ${sql.json({ sessionId, attendanceId, studentId, learnerRole: scope.role })}
         )`;
         const result: MutationResult = {
           status: 200,

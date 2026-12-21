@@ -86,6 +86,8 @@ async function listManagedCourses(c: Context, admin: boolean): Promise<Response>
   if (id && !rows[0]) notFound('Course');
   for (const row of rows) {
     if (isObject(row.draftMetadata)) {
+      // A draft slug can differ from the public address that opened this editor.
+      if (!admin && id && row.draftMetadata.slug !== undefined && row.draftMetadata.slug !== row.slug) row.liveSlug = row.slug;
       for (const key of ['slug', 'baseAmountMinor', 'memberAmountMinor', 'currency', 'enrollmentMode']) {
         if (key in row.draftMetadata) row[key] = row.draftMetadata[key];
       }

@@ -4,8 +4,8 @@ import { requireLessonRead } from '../learning/lesson-access.js';
 import { platformQuery, platformDb, publicCourse, CURRENT_COURSE_GRANT_PREDICATE, courseEntitlementPredicate, findCourseReviewEntitlement, type PlatformDb } from '../db.js';
 import { badRequest, notFound } from '../errors.js';
 import { privateNoStore } from '../http.js';
-import { pagination, resourceId, positiveIntegerParam } from '../validation.js';
-import { courseKey, isCoursePublisher } from './course-access.js';
+import { enumField, pagination, resourceId, positiveIntegerParam } from '../validation.js';
+import { courseKey } from './course-access.js';
 import { catalogTags, puzzleCatalog, COURSE_PRESENTATION, COURSE_PROJECTION, LESSON_FIRST_PUBLICATION } from './course-fields.js';
 import { type Hono } from 'hono';
 
@@ -31,6 +31,27 @@ const PUBLIC_COURSE_LESSON_COUNT = `
   (SELECT COUNT(*)::int FROM platform_lessons l
     JOIN platform_lesson_revisions lr ON lr.lesson_id = l.id AND lr.revision = l.current_revision
     WHERE l.course_id = c.id AND l.status = 'published') AS "lessonCount"
+`;
+// Mirror courseLevelTag on the card. An explicit level tag wins over legacy
+// level IDs, then localized labels. Never infer difficulty from a topic or title.
+const CATALOG_LEVEL = `COALESCE((
+  SELECT levels.id
+  FROM (VALUES ('beginner','初级','Beginner',1), ('intermediate','进阶','Intermediate',2),
+               ('advanced','高级','Advanced',3)) AS levels(id,zh,en,ordinal)
+  CROSS JOIN LATERAL (SELECT ${COURSE_PRESENTATION} AS data) presentation
+  CROSS JOIN LATERAL (SELECT CASE
+    WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text(catalog_tags.tags) tag
+      WHERE btrim(tag)='level:'||levels.id) THEN 1
+    WHEN btrim(data->>'level')=levels.id THEN 2
+    WHEN levels.zh=COALESCE(NULLIF(btrim(data->>'levelZh'),''), NULLIF(btrim(data->>'levelEn'),''), btrim(data->>'level'))
+      OR levels.en=COALESCE(NULLIF(btrim(data->>'levelEn'),''), NULLIF(btrim(data->>'levelZh'),''), btrim(data->>'level')) THEN 3
+  END AS priority) recognized
+  WHERE priority IS NOT NULL ORDER BY priority, ordinal LIMIT 1
+), 'unknown')`;
+const PUBLIC_TRIAL_LESSONS = `
+  FROM platform_lessons l
+  JOIN platform_lesson_revisions lr ON lr.lesson_id=l.id AND lr.revision=l.current_revision
+  WHERE l.course_id=c.id AND l.status='published' AND l.access_scope='public'
 `;
 const PUBLIC_COURSE_FALLBACK_COVER = `
   (
@@ -73,59 +94,79 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
     const terms = (c.req.query('q')?.trim().slice(0, 200) ?? '').split(/\s+/).filter(Boolean);
     const puzzle = c.req.query('puzzle')?.slice(0, 40) ?? '';
     const category = c.req.query('category')?.slice(0, 40) ?? '';
+    const price = enumField(c.req.query(), 'price', ['', 'free', 'paid']) ?? '';
+    const level = enumField(c.req.query(), 'level', ['', 'beginner', 'intermediate', 'advanced', 'unknown']) ?? '';
     const trialOnly = c.req.query('trial') === '1';
-    const params = [terms, puzzle, category, trialOnly, puzzleCatalog];
-    const catalog = `
-      FROM platform_courses c
-      JOIN platform_course_revisions r ON r.course_id = c.id AND r.revision = c.current_revision
-      ${catalogTags('$5')}
-      LEFT JOIN LATERAL (
-        SELECT l.id::text AS "firstTrialLessonId"
-        FROM platform_lessons l
-        JOIN platform_lesson_revisions lr ON lr.lesson_id=l.id AND lr.revision=l.current_revision
-        WHERE l.course_id=c.id AND l.status='published' AND l.access_scope='public'
-        ORDER BY (lr.media_id IS NOT NULL) DESC, l.ordinal, l.id LIMIT 1
-      ) trial ON TRUE
-      WHERE ${publicCourse('c', true)}
-        AND ($2='' OR catalog_tags.tags ? ('puzzle:'||$2))
-        AND ($3='' OR catalog_tags.tags ? ('topic:'||$3))
-        AND (NOT $4::boolean OR trial."firstTrialLessonId" IS NOT NULL)
-        AND NOT EXISTS (
-          SELECT 1 FROM unnest($1::text[]) term
-          WHERE strpos(lower(concat_ws(' ', r.title_zh, r.title_en, r.summary_zh, r.summary_en, r.description_zh, r.description_en,
-            c.presentation_defaults->>'summaryZh', c.presentation_defaults->>'summaryEn',
-            (SELECT string_agg($5::jsonb->'labels'->>tag, ' ') FROM jsonb_array_elements_text(catalog_tags.tags) tags(tag)),
-            ${COURSE_PRESENTATION}->>'level', ${COURSE_PRESENTATION}->>'levelZh', ${COURSE_PRESENTATION}->>'levelEn',
-            catalog_tags.tags::text,
-            (SELECT string_agg(concat_ws(' ', i.display_name_snapshot, t.name_zh, t.name_en), ' ')
-             FROM platform_course_owners o JOIN platform_instructors i ON i.id=o.instructor_id
-             LEFT JOIN teacher_directory_entries t ON t.id=i.teacher_entry_id
-             WHERE o.course_id=c.id AND o.status='active' AND o.role IN ('owner', 'co_instructor') AND i.status='active' AND i.user_id IS NOT NULL)
-          )), lower(term))=0
-        )
-    `;
-    const [rows, totals, tags] = await Promise.all([
-      platformQuery(db, `
-        SELECT ${COURSE_PROJECTION}, ${PUBLIC_COURSE_INSTRUCTORS}, ${PUBLIC_COURSE_LESSON_COUNT},
-          ${PUBLIC_COURSE_FALLBACK_COVER}, trial."firstTrialLessonId"
-        ${catalog}
-        ORDER BY CASE WHEN $6='title' THEN COALESCE(NULLIF(r.title_zh,''),r.title_en) END, c.updated_at DESC, c.id
-        LIMIT $7 OFFSET $8
-      `, [...params, c.req.query('sort') ?? 'updated', pageSize, offset]),
-      platformQuery<{ total: number }>(db, `SELECT COUNT(*)::int AS total ${catalog}`, params),
-      c.req.query('facets') === '1' ? platformQuery<{ tag: string; puzzle: string | null }>(db, `
-        SELECT DISTINCT tag, puzzle
+    const owner = c.req.query('owned') === '1' ? await requirePlatformActor(c) : null;
+    const facets = c.req.query('facets') === '1';
+    const sort = c.req.query('sort') ?? 'updated';
+    type Facet = { tag: string; puzzle: string | null };
+    // Infer legacy puzzle tags once for both search and unfiltered facets.
+    // Only carry IDs and sort keys through pagination, then load full course
+    // data for that page. Keep the total even when the requested page is empty.
+    const results = await platformQuery<{ id: string | null; resultTotal: number; facets: Facet[] | null }>(db, `
+      WITH listed AS MATERIALIZED (
+        SELECT c.id, CASE WHEN $9::boolean OR $2<>'' OR $3<>'' OR $11<>'' OR cardinality($1::text[])>0
+          THEN catalog_tags.tags ELSE '[]'::jsonb END AS tags
         FROM platform_courses c
         JOIN platform_course_revisions r ON r.course_id=c.id AND r.revision=c.current_revision
-        ${catalogTags('$1')}
-        CROSS JOIN LATERAL jsonb_array_elements_text(catalog_tags.tags) tag
-        LEFT JOIN LATERAL (
-          SELECT substr(value, 8) AS puzzle FROM jsonb_array_elements_text(catalog_tags.tags) value WHERE value LIKE 'puzzle:%'
-        ) topic_puzzles ON tag LIKE 'topic:%'
-        WHERE ${publicCourse('c', true)} AND (tag LIKE 'puzzle:%' OR tag LIKE 'topic:%')
-        ORDER BY tag, puzzle
-      `, [puzzleCatalog]) : Promise.resolve(undefined),
-    ]);
+        ${catalogTags('$5')}
+        WHERE ${publicCourse('c', true)}
+      ), matched AS MATERIALIZED (
+        SELECT c.id, c.updated_at,
+          CASE WHEN $6='title' THEN COALESCE(NULLIF(r.title_zh,''),r.title_en) END AS sort_title
+        FROM listed catalog_tags
+        JOIN platform_courses c ON c.id=catalog_tags.id
+        JOIN platform_course_revisions r ON r.course_id=c.id AND r.revision=c.current_revision
+        WHERE ($2='' OR catalog_tags.tags ? ('puzzle:'||$2))
+          AND ($3='' OR catalog_tags.tags ? ('topic:'||$3))
+          AND ($10='' OR ($10='free' AND (c.enrollment_mode='free' OR (c.enrollment_mode='purchase' AND c.base_amount_minor=0)))
+            OR ($10='paid' AND c.enrollment_mode='purchase' AND c.base_amount_minor>0))
+          AND ($11='' OR ${CATALOG_LEVEL}=$11)
+          AND (NOT $4::boolean OR EXISTS (SELECT 1 ${PUBLIC_TRIAL_LESSONS}))
+          ${owner ? `AND EXISTS (
+            SELECT 1 FROM platform_course_entitlements e
+            WHERE e.course_id=c.id AND e.user_id=$12 AND ${CURRENT_COURSE_GRANT_PREDICATE}
+          )` : ''}
+          AND NOT EXISTS (
+            SELECT 1 FROM unnest($1::text[]) term
+            WHERE strpos(lower(concat_ws(' ', r.title_zh, r.title_en, r.summary_zh, r.summary_en, r.description_zh, r.description_en,
+              c.presentation_defaults->>'summaryZh', c.presentation_defaults->>'summaryEn',
+              (SELECT string_agg($5::jsonb->'labels'->>tag, ' ') FROM jsonb_array_elements_text(catalog_tags.tags) tags(tag)),
+              ${COURSE_PRESENTATION}->>'level', ${COURSE_PRESENTATION}->>'levelZh', ${COURSE_PRESENTATION}->>'levelEn',
+              catalog_tags.tags::text,
+              (SELECT string_agg(concat_ws(' ', i.display_name_snapshot, t.name_zh, t.name_en), ' ')
+               FROM platform_course_owners o JOIN platform_instructors i ON i.id=o.instructor_id
+               LEFT JOIN teacher_directory_entries t ON t.id=i.teacher_entry_id
+               WHERE o.course_id=c.id AND o.status='active' AND o.role IN ('owner', 'co_instructor') AND i.status='active' AND i.user_id IS NOT NULL)
+            )), lower(term))=0
+          )
+      ), page AS (
+        SELECT * FROM matched ORDER BY sort_title, updated_at DESC, id LIMIT $7 OFFSET $8
+      )
+      SELECT ${COURSE_PROJECTION}, ${PUBLIC_COURSE_INSTRUCTORS}, ${PUBLIC_COURSE_LESSON_COUNT},
+        ${PUBLIC_COURSE_FALLBACK_COVER},
+        (SELECT l.id::text ${PUBLIC_TRIAL_LESSONS}
+          ORDER BY (lr.media_id IS NOT NULL) DESC, l.ordinal, l.id LIMIT 1) AS "firstTrialLessonId",
+        totals."resultTotal",
+        CASE WHEN $9::boolean AND row_number() OVER (ORDER BY page.sort_title, page.updated_at DESC, page.id)=1 THEN (
+          SELECT json_agg(facet ORDER BY tag, puzzle) FROM (
+            SELECT DISTINCT tag, puzzle FROM listed
+            CROSS JOIN LATERAL jsonb_array_elements_text(listed.tags) tag
+            LEFT JOIN LATERAL (
+              SELECT substr(value, 8) AS puzzle FROM jsonb_array_elements_text(listed.tags) value WHERE value LIKE 'puzzle:%'
+            ) topic_puzzles ON tag LIKE 'topic:%'
+            WHERE tag LIKE 'puzzle:%' OR tag LIKE 'topic:%'
+          ) facet
+        ) END AS facets
+      FROM (SELECT COUNT(*)::int AS "resultTotal" FROM matched) totals
+      LEFT JOIN page ON TRUE
+      LEFT JOIN platform_courses c ON c.id=page.id
+      LEFT JOIN platform_course_revisions r ON r.course_id=c.id AND r.revision=c.current_revision
+      ORDER BY page.sort_title, page.updated_at DESC, page.id
+    `, [terms, puzzle, category, trialOnly, puzzleCatalog, sort, pageSize, offset, facets, price, level, ...(owner ? [owner.userId] : [])]);
+    const tags = facets ? results[0]?.facets ?? [] : undefined;
+    const rows = results.flatMap(({ resultTotal, facets, ...course }) => course.id ? [course] : []);
     const topicPuzzles = new Map<string, string[]>();
     for (const { tag, puzzle: matchingPuzzle } of tags ?? []) {
       if (!tag.startsWith('topic:')) continue;
@@ -135,7 +176,7 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
       topicPuzzles.set(key, puzzles);
     }
     privateNoStore(c);
-    return c.json({ courses: rows, total: totals[0]?.total ?? 0, page, pageSize,
+    return c.json({ courses: rows, total: results[0]?.resultTotal ?? 0, page, pageSize,
       ...(tags && { categories: [...new Set(tags.map(row => row.tag))], catalogTopicPuzzles: Object.fromEntries(topicPuzzles) }) });
   });
 
@@ -181,7 +222,7 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
     `, actor ? [key, actor.userId] : [key]);
     if (!rows[0]) notFound('Course');
     const course = rows[0];
-    const [summary, reviews, lessonAccess, reviewEntitlement, personalReview, isPublisher] = await Promise.all([
+    const [summary, reviews, lessonAccess, reviewEntitlement, personalReview, teachingRoles] = await Promise.all([
       platformQuery(db, `
         SELECT COUNT(*)::int AS count, AVG(rating)::float8 AS average,
           ARRAY[
@@ -207,7 +248,12 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
         SELECT id::text, rating, title, body
         FROM platform_course_reviews WHERE user_id = $1 AND course_id = $2::uuid
       `, [actor.userId, course.id]) : null,
-      actor ? isCoursePublisher(db, course.id, actor.userId) : false,
+      // Navigation hint only. The destination and every write recheck the live relationship.
+      actor ? platformQuery<{ role: string }>(db, `
+        SELECT co.role FROM platform_course_owners co JOIN platform_instructors i ON i.id=co.instructor_id
+        WHERE co.course_id=$1::uuid AND i.user_id=$2 AND i.status='active' AND co.status='active'
+          AND co.role IN ('owner','co_instructor','editor')
+      `, [course.id, actor.userId]) : [],
     ]);
     const lessons = (course.lessons ?? []).map(({ hasPoster, ...lesson }) => !course.isPublic
       ? { ...lesson, accessScope: 'entitled' } : hasPoster
@@ -222,7 +268,8 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
     if (actor) {
       result.canReview = Boolean(reviewEntitlement);
       result.myReview = personalReview?.[0] ?? null;
-      if (isPublisher) result.lessonCoverEditorKey = actor.ownerKey;
+      if (teachingRoles.length) result.courseManagerKey = actor.ownerKey;
+      if (teachingRoles.some(item => item.role === 'owner')) result.lessonCoverEditorKey = actor.ownerKey;
     }
     // A successful review write is immediately followed by a fresh course read.
     c.header('Cache-Control', 'no-store');

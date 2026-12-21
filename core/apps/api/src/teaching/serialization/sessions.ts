@@ -1,5 +1,29 @@
-import { type JsonObject } from '../types.js';
-import { actorSnapshotToJson } from './common.js';
+import { type JsonObject, type JsonValue } from '../types.js';
+import { actorSnapshotToJson, iso } from './common.js';
+
+export function sessionGroupToJson(row: Record<string, unknown>) {
+  return {
+    groupId: row.group_id == null ? null : String(row.group_id),
+    groupName: row.group_name_snapshot == null ? null : String(row.group_name_snapshot),
+  };
+}
+
+export function sessionSummaryToJson(row: Record<string, unknown>): JsonObject {
+  return {
+    id: String(row.id), title: String(row.title),
+    ...sessionGroupToJson(row),
+    startsAt: iso(row.starts_at), endsAt: iso(row.ends_at),
+    timezone: String(row.timezone), status: String(row.status), version: Number(row.version),
+    startedAt: row.started_at == null ? null : iso(row.started_at),
+    completedAt: row.completed_at == null ? null : iso(row.completed_at),
+    cancelledAt: row.cancelled_at == null ? null : iso(row.cancelled_at),
+    teachers: row.teachers as JsonValue, attendanceCount: Number(row.attendance_count),
+    ...(Array.isArray(row.attendee_names) && {
+      attendeeNames: row.attendee_names.slice(0, 3).filter((name): name is string => typeof name === 'string'),
+    }),
+    createdAt: iso(row.created_at), updatedAt: iso(row.updated_at),
+  };
+}
 
 export function attendanceToJson(row: Record<string, unknown>): JsonObject {
   return {
@@ -25,9 +49,9 @@ export function leaveRequestToJson(row: Record<string, unknown>): JsonObject {
     decisionReason: row.decision_reason == null ? null : String(row.decision_reason),
     requestedBy: actorSnapshotToJson(row, 'requested_by'),
     decidedBy: actorSnapshotToJson(row, 'decided_by'),
-    decidedAt: row.decided_at == null ? null : new Date(String(row.decided_at)).toISOString(),
-    createdAt: new Date(String(row.created_at)).toISOString(),
-    updatedAt: new Date(String(row.updated_at)).toISOString(),
+    decidedAt: row.decided_at == null ? null : iso(row.decided_at),
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
   };
 }
 
@@ -40,7 +64,7 @@ export function makeupAttemptToJson(row: Record<string, unknown>): JsonObject {
     targetSessionId: String(row.target_session_id),
     targetAttendanceId: String(row.target_attendance_id),
     studentId: String(row.student_id),
-    studentPackageId: String(row.student_package_id),
+    studentPackageId: row.student_package_id == null ? null : String(row.student_package_id),
     creditCost: Number(row.credit_cost),
     status: String(row.status),
     reason: String(row.reason),

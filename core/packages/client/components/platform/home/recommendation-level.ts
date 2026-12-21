@@ -1,3 +1,4 @@
+import type { StageEstimate } from '@/lib/platform-stage-estimate';
 import type { SpecialResult } from '@/lib/platform-special-assessment';
 import type { learningStage } from '@/lib/platform-learning-path';
 
@@ -15,6 +16,7 @@ export type Performance = SpecialResult | {
   eventId: string;
   ms?: number | null;
   manualSeconds?: number;
+  estimate?: StageEstimate['kind'];
   hasValidSolve?: boolean;
 };
 
@@ -43,6 +45,10 @@ export function recommendationLevel(eventId: string, stage?: Stage, result?: Per
     return;
   }
   const test = current && !('moves' in current) && !('points' in current) ? current : undefined;
+  if (test?.estimate === 'inconsistent') {
+    // Prefer foundational practice without inferring a time or a speed goal.
+    return { difficulty: 0.4, completedSolve: true, measured: false };
+  }
   const elapsed = test?.ms != null && test.ms > 0 ? test.ms / 1000 : undefined;
   const syllabus = eventId === '333' ? stage : undefined;
   const manual = test?.manualSeconds;

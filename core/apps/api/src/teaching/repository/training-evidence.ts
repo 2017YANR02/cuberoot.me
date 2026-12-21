@@ -1,12 +1,13 @@
+import { pageProgress } from '../training/progress.js';
 import { speedCoverage } from '../training/speed-coverage.js';
 import { sql, transactionQuery, query } from '../../db/connection.js';
 import { acceptsSpeedAttempt, readSpeedAttempt, TRAINING_EVIDENCE_FUTURE_TOLERANCE_MS } from '@cuberoot/shared/teaching';
 import { withDeniedAccessAudit } from '../access/audit.js';
 import { boundSelfStudentForUpdate } from '../access/learner.js';
 import { accessForWrite, requirePermission } from '../access/organization.js';
-import { hasOrganizationTrainingScope, ACTIVE_STUDENT_SCOPE_CTE } from '../access/student.js';
+import { hasOrganizationTrainingScope, ACTIVE_TRAINING_SCOPE_CTE, activeTrainingScopeParams } from '../access/student.js';
 import { ConcealedTeachingPermissionDeniedException, TeachingApiException, crmConflict } from '../errors.js';
-import { trainingAssignmentEnvelope } from '../training/assignments.js';
+import { trainingAssignmentEnvelope, VISIBLE_TRAINING_STUDENT_SQL } from '../training/assignments.js';
 import { type JsonValue, type JsonObject, type PageResult, type MutationResult } from '../types.js';
 import { selfTrainingAssignmentToJson, selfTrainingEvidenceReceipt } from '../serialization/training.js';
 import { consumeMutationAttempt, withRepeatableReadRetry } from '../transactions.js';
@@ -30,7 +31,14 @@ export const trainingEvidenceRepository: Pick<TeachingSaasRepository,
         requirePermission(access, 'training:assignment:read');
         organizationId = access.id;
         if (!hasOrganizationTrainingScope(access.role)) {
-          const scoped = await transactionQuery(tx)<{ id: string }>(`${ACTIVE_STUDENT_SCOPE_CTE} SELECT id FROM scoped_student_ids`, [organizationId, actor.userId, organizationId, organizationId]);
+          const scoped = await transactionQuery(tx)<{ id: string }>(
+            `${ACTIVE_TRAINING_SCOPE_CTE}
+             SELECT t.student_id AS id FROM training_assignment_targets t
+             WHERE t.organization_id = ? AND t.assignment_id = ? AND t.target_kind = 'student'
+               AND ${VISIBLE_TRAINING_STUDENT_SQL}`,
+            [...activeTrainingScopeParams(access, actor), organizationId, assignmentId],
+          );
+          if (!scoped.length) throw new ConcealedTeachingPermissionDeniedException('Training assignment not found');
           scopedIds = scoped.map(row => String(row.id));
         }
       }
@@ -107,11 +115,6 @@ export const trainingEvidenceRepository: Pick<TeachingSaasRepository,
           FROM (SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE completed)::int AS completed_total,
             COALESCE((SELECT jsonb_agg(DISTINCT e.payload->>'event') FROM evidence e WHERE e.source = 'timer' AND e.success AND e.result_ms > 0 AND NULLIF(e.payload->>'event', '') IS NOT NULL), '[]'::jsonb) AS events FROM ranked) stats
           LEFT JOIN page_rows ON true ORDER BY page_rows.rank, page_rows.name, page_rows.student_id`;
-      if (!learner && scopedIds !== null && !rows.some(row => row.student_id)) {
-        // Do not disclose another teacher's assignment metadata through an empty board.
-        const visible = await tx`SELECT 1 FROM training_assignment_targets WHERE organization_id = ${organizationId} AND assignment_id = ${assignmentId} AND student_id = ANY(${scopedIds}::uuid[]) LIMIT 1`;
-        if (!visible.length) throw new ConcealedTeachingPermissionDeniedException('Training assignment not found');
-      }
       return {
         ...envelope, date, today, timezone, selfId, rankEvent, events: (rows[0]?.events ?? []) as JsonValue,
         total: Number(rows[0]?.total ?? 0), completedTotal: Number(rows[0]?.completed_total ?? 0),
@@ -125,6 +128,7 @@ export const trainingEvidenceRepository: Pick<TeachingSaasRepository,
     return withDeniedAccessAudit(actor, slug, 'training.assignment.self.list', requestId, async () => {
       const page = await sql.begin(async (tx) => {
         const student = await boundSelfStudentForUpdate(tx, actor.userId, slug);
+        const filter = pagination.assignmentId ? tx`AND assignment.id = ${pagination.assignmentId}` : tx``;
         const totals = await tx`
           SELECT COUNT(*)::int AS total
           FROM training_assignment_targets target
@@ -134,7 +138,7 @@ export const trainingEvidenceRepository: Pick<TeachingSaasRepository,
           WHERE target.organization_id = ${student.organizationId}
             AND target.student_id = ${student.studentId}
             AND target.target_kind = 'student'
-            AND assignment.status IN ('published', 'closed')`;
+            AND assignment.status IN ('published', 'closed') ${filter}`;
         const rows = await tx`
           SELECT assignment.id AS assignment_id, assignment.organization_id,
                  assignment.template_version_id, assignment.title AS assignment_title,
@@ -182,13 +186,17 @@ export const trainingEvidenceRepository: Pick<TeachingSaasRepository,
           WHERE target.organization_id = ${student.organizationId}
             AND target.student_id = ${student.studentId}
             AND target.target_kind = 'student'
-            AND assignment.status IN ('published', 'closed')
-          ORDER BY assignment.starts_at DESC, assignment.id DESC
+            AND assignment.status IN ('published', 'closed') ${filter}
+          ORDER BY CASE
+            WHEN assignment.status = 'closed' OR assignment.ends_at <= NOW() THEN 2
+            WHEN assignment.starts_at > NOW() THEN 1 ELSE 0 END,
+            assignment.starts_at DESC, assignment.id DESC
           LIMIT ${pagination.pageSize} OFFSET ${pagination.offset}`;
+        const progress = await pageProgress(tx, student.organizationId, rows.map(row => String(row.target_id)));
         const coverage = await speedCoverage(tx, student.organizationId,
           rows.filter(row => row.tool_config?.speedTrack && Number(row.evidence_count)).map(row => String(row.target_id)));
         return {
-          items: rows.map(row => selfTrainingAssignmentToJson({ ...row, speed_coverage: coverage.get(String(row.target_id)) })),
+          items: rows.map(row => selfTrainingAssignmentToJson({ ...row, progress: progress.get(String(row.target_id)), speed_coverage: coverage.get(String(row.target_id)) })),
           total: Number(totals[0]?.total ?? 0),
           page: pagination.page,
           pageSize: pagination.pageSize,
@@ -318,7 +326,9 @@ export const trainingEvidenceRepository: Pick<TeachingSaasRepository,
                 AND assignment.starts_at <= ${input.occurredAt}
                 AND (assignment.ends_at IS NULL OR assignment.ends_at > ${input.occurredAt})
               FOR UPDATE OF assignment, target`;
-            if (!targets.length || !acceptsSpeedAttempt(targets[0].tool_config, input.payload)) {
+            // Smart cube tasks only accept evidence produced by a verified server challenge.
+            if (!targets.length || targets[0].tool_config?.smartCubeTask != null
+                || !acceptsSpeedAttempt(targets[0].tool_config, input.payload)) {
               throw new ConcealedTeachingPermissionDeniedException('Training assignment not found');
             }
           }

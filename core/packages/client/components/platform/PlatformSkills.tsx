@@ -1,13 +1,15 @@
 'use client';
 
-import { useRef, useState, type ReactNode } from 'react';
+import { parseAsString, useQueryState } from 'nuqs';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { PlatformSkillProfile, PlatformSkillStatus } from '@cuberoot/shared/platform';
 import { ArrowRight, Check } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { CompactSelect } from '@/components/CompactSelect';
 import { useT } from '@/hooks/useT';
 import { useOwnerKey } from '@/lib/auth-store';
-import { courseSkillId, knows, matchesMethod, skillDefinitions, skillStatuses, solvingMethodsFor } from '@/lib/platform-skills';
+import { assessmentEvent } from '@/lib/platform-stage-assessment';
+import { platformSkillEvents, courseSkillId, knows, matchesMethod, skillDefinitions, skillStatuses, solvingMethodsFor } from '@/lib/platform-skills';
 import { PlatformState } from './PlatformState';
 import { PracticeEventPicker, usePracticeEvent } from './home/PracticeEvent';
 import { usePlatformSkills } from './home/usePlatformSkills';
@@ -25,7 +27,7 @@ function SkillsHeader({ preference, locked, guest, children }: {
 }) {
   const t = useT();
   return <header>
-    <h1 className={guest ? undefined : 'sr-only'}>{t('我的技术', 'My skills')}</h1>
+    <h1 className={guest ? undefined : 'sr-only'}>{t('技术档案', 'Skills')}</h1>
     <PracticeEventPicker {...preference} saving={preference.saving || locked} />
     {children}
   </header>;
@@ -35,7 +37,22 @@ function SkillEditor({ state, profile, guest, preference }: { state: State; prof
   const t = useT();
   const [draft, setDraft] = useState(profile);
   const prefilled = useRef(new Set<string>());
-  const definitions = skillDefinitions(profile.eventId);
+  const definitions = useMemo(() => skillDefinitions(profile.eventId), [profile.eventId]);
+  const definitionsById = useMemo(() => new Map(definitions.map(item => [item.id, item])), [definitions]);
+  const activityBySkill = useMemo(() => {
+    const activity = new Map<string, { studied: boolean; review: boolean; passed: boolean; completed: boolean }>();
+    for (const row of profile.evidence ?? []) {
+      const id = courseSkillId(row.tags);
+      if (!id) continue;
+      const entry = activity.get(id) ?? { studied: false, review: false, passed: false, completed: false };
+      entry.studied ||= row.progressBps > 0;
+      entry.review ||= !!row.quizNeedsReview;
+      entry.passed ||= row.quizPassed;
+      entry.completed ||= row.homeworkCompleted;
+      activity.set(id, entry);
+    }
+    return activity;
+  }, [profile.evidence]);
   const methods = solvingMethodsFor(profile.eventId);
   const method = methods.find(item => item.id === draft.method);
   const relevant = definitions.filter(item => matchesMethod(item, method?.id ?? null));
@@ -104,16 +121,16 @@ function SkillEditor({ state, profile, guest, preference }: { state: State; prof
         {rows.map(item => {
           const status = draft.skills[item.id] ?? 'unknown';
           const name = t(item.zh, item.en);
-          const activity = profile.evidence?.filter(record => courseSkillId(record.tags) === item.id) ?? [];
+          const activity = activityBySkill.get(item.id);
           const missing = item.requires.filter(id => !knows(draft.skills[id]))
-            .map(id => definitions.find(definition => definition.id === id)!)
+            .map(id => definitionsById.get(id)!)
             .map(required => t(required.zh, required.en)).join(t('、', ', '));
           const notes = [
             missing && (status === 'learning' || status === 'unlearned') && t(`推荐前需先确认已掌握${missing}`, `For recommendations, first confirm you know ${missing}`),
-            activity.some(row => row.progressBps > 0) && t('学过相关课时', 'Studied related lessons'),
-            activity.some(row => row.quizNeedsReview) && t('有测验待复习', 'Quiz to review'),
-            activity.some(row => row.quizPassed) && t('已通过相关测验', 'Passed a related quiz'),
-            activity.some(row => row.homeworkCompleted) && t('完成过相关作业', 'Completed a related assignment'),
+            activity?.studied && t('学过相关课时', 'Studied related lessons'),
+            activity?.review && t('有测验待复习', 'Quiz to review'),
+            activity?.passed && t('已通过相关测验', 'Passed a related quiz'),
+            activity?.completed && t('完成过相关作业', 'Completed a related assignment'),
           ].filter(Boolean);
           const label = t(skillStatuses[status].zh, skillStatuses[status].en);
           return <div key={item.id} className="platform-skill-row" data-skill={item.id} data-rating={status}
@@ -147,7 +164,10 @@ function SkillEditor({ state, profile, guest, preference }: { state: State; prof
           onClick={() => void state.save({ method: draft.method, skills: draft.skills, dismissed: draft.dismissed })}>
           {state.saving ? t('保存中…', 'Saving…') : t('保存', 'Save')}
         </button>
-      </> : <AppLink className="platform-home-secondary" href="/platform">{t('查看学习首页', 'View learning home')}<ArrowRight aria-hidden /></AppLink>}
+      </> : <AppLink className="platform-home-secondary" href={'/platform?puzzle=' + encodeURIComponent(profile.eventId)}>
+        {assessmentEvent(profile.eventId) ? t('测评与推荐', 'Assessment and recommendations') : t('查看推荐课程', 'View recommendations')}
+        <ArrowRight aria-hidden />
+      </AppLink>}
     </div>
   </>;
 }
@@ -155,7 +175,13 @@ function SkillEditor({ state, profile, guest, preference }: { state: State; prof
 export function PlatformSkills() {
   const t = useT();
   const owner = useOwnerKey() || 'guest';
-  const preference = usePracticeEvent(owner);
+  const [puzzle, setPuzzle] = useQueryState('puzzle', parseAsString);
+  const event = puzzle && platformSkillEvents.has(puzzle) ? puzzle : null;
+  const focus = usePracticeEvent(owner, false, !event);
+  const preference = event ? {
+    ...focus, eventId: event, temporary: true, loading: false,
+    select: (id: string) => { if (platformSkillEvents.has(id)) void setPuzzle(id); },
+  } : focus;
   const state = usePlatformSkills(owner, preference.loading ? undefined : preference.eventId, true);
   const { profile } = state;
   return <div className="platform-skills" data-platform-page="skills">

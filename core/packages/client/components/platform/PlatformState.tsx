@@ -101,11 +101,9 @@ export function PlatformEmptyView({ id, filtered = false }: { id: string; filter
   const courses = { href: '/platform/courses', label: t('浏览课程', 'Browse courses') };
   switch (id) {
     case 'courses':
+      return <PlatformState kind="empty" icon={BookOpen} title={t('暂无课程', 'No courses yet')} />;
     case 'paths':
-      return <PlatformState kind="empty" icon={id === 'paths' ? Map : BookOpen}
-        title={id === 'paths' ? t('暂无学习路径', 'No learning paths yet') : t('暂无课程', 'No courses yet')}
-        message={t('可以先跟着层先法教程，分步完成三阶复原。', 'Try solving a 3×3 with the step-by-step beginner tutorial.')}
-        action={{ href: '/tutorial/lbl', label: t('开始入门教程', 'Start the tutorial') }} />;
+      return <PlatformState kind="empty" icon={Map} title={t('暂无学习路径', 'No learning paths yet')} action={courses} />;
     case 'search':
       return <PlatformState kind="empty" icon={Search} title={t('输入关键词查找学习内容', 'Enter a keyword to search')} action={courses} />;
     case 'news':

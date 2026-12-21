@@ -1,12 +1,29 @@
 'use client';
 
 import { createContext, useContext, useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
+import type { TeachingOrganizationAccess } from './teaching-saas-api';
 
 /** Only descendants of the Platform shell adapt shared main-site links. */
 export const PlatformNavigationContext = createContext(false);
+export const PlatformOrganizationContext = createContext<TeachingOrganizationAccess | null>(null);
 
 /** Identity mutations invalidate the shell's instructor workspace entry. */
 export const PlatformInstructorAccessRefreshContext = createContext<() => void>(() => {});
+
+export type EntryRoles = {
+  instructor: 'checking' | 'failed' | 'active' | 'pending' | 'none';
+  organization: boolean | undefined;
+  organizations?: readonly TeachingOrganizationAccess[];
+  learner: boolean;
+  learnerSelf?: boolean;
+  learnerFailed?: boolean;
+  checking: boolean;
+  failed: boolean;
+  retry(): void;
+};
+export const PlatformEntryRolesContext = createContext<EntryRoles>({
+  instructor: 'none', organization: false, learner: false, checking: false, failed: false, retry() {},
+});
 
 export type PlatformSearchScope = 'forum' | 'courses' | 'paths' | 'events' | 'news' | 'teachers' | 'instructor-courses';
 
@@ -50,7 +67,7 @@ export function usePlatformSearchBinding(scope: PlatformSearchScope, query: stri
   const filters = options?.filters;
   // Descriptors are data; compare their contents rather than rebinding whenever a
   // parent renders a fresh array. Actions always call the latest page callbacks.
-  const filterKey = filters ? JSON.stringify([filters.title, filters.groups]) : '';
+  const filterKey = bind && filters ? JSON.stringify([filters.title, filters.groups]) : '';
   const canSubmit = Boolean(submit);
   const actions = useRef({ submit, filters });
   useEffect(() => { actions.current = { submit, filters }; }, [submit, filters]);

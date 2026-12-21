@@ -12,6 +12,9 @@ export function registerProgressRoutes(platformLearningRoutes: Hono): void {
   platformLearningRoutes.get('/me/progress', async (c) => {
     const actor = await requirePlatformActor(c);
     const includeTrialHistory = c.req.query('trialHistory') === '1';
+    // Only the history screen needs current availability. A checkpoint is
+    // not a grant, and a different revision must not reuse a saved timestamp.
+    const history = c.req.query('context') === 'lesson';
     const trialHistory = `
       WITH studied AS (
         SELECT lesson.course_id, lesson.access_scope, lesson.status, lesson.current_revision
@@ -30,6 +33,11 @@ export function registerProgressRoutes(platformLearningRoutes: Hono): void {
              p.status, p.progress_bps AS "progressBps", p.position_seconds AS "positionSeconds",
              p.started_at AS "startedAt", p.completed_at AS "completedAt", p.updated_at AS "updatedAt",
              COALESCE(NULLIF(lr.title_zh, ''), lr.title_en) AS title
+             ${history ? `, lr.title_zh AS "titleZh", lr.title_en AS "titleEn",
+               cr.title_zh AS "courseTitleZh", cr.title_en AS "courseTitleEn",
+               COALESCE(cr.course_id IS NOT NULL AND lesson.status='published'
+                 AND lesson.current_revision=p.lesson_revision AND lr.status='published'
+                 AND (lesson.access_scope='public' OR access.entitled), FALSE) AS "canResume"` : ''}
              ${includeTrialHistory ? `, (SELECT NOT $2::boolean
                AND EXISTS (SELECT 1 FROM studied)
                AND NOT EXISTS (SELECT 1 FROM studied WHERE access_scope IS DISTINCT FROM 'public'
@@ -57,6 +65,12 @@ export function registerProgressRoutes(platformLearningRoutes: Hono): void {
       JOIN platform_courses course ON course.id=lesson.course_id
       LEFT JOIN platform_lesson_revisions lr
         ON lr.lesson_id = p.lesson_id AND lr.revision = p.lesson_revision
+      ${history ? `CROSS JOIN LATERAL (
+        SELECT ${courseEntitlementPredicate('lesson.course_id', 'lesson.id')} AS entitled
+      ) access
+      LEFT JOIN platform_course_revisions cr ON cr.course_id=course.id AND cr.revision=course.current_revision
+        AND cr.status='published' AND course.status IN ('published','unlisted')
+        AND (${publicCourse('course')} OR access.entitled)` : ''}
       WHERE p.user_id = $1
       ORDER BY p.updated_at DESC, p.lesson_id
     `, includeTrialHistory ? [actor.userId, actor.isAdmin] : [actor.userId]);

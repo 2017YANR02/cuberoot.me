@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Solve } from '@/app/[lang]/timer/_lib/types';
 import StageAssessmentView, { type StageAssessmentSession } from '@/app/[lang]/timer/_shell/StageAssessmentView';
+import { assessmentDraftCount } from '@/lib/platform-assessment-draft';
+import { readEstimateChoice } from '@/lib/platform-stage-estimate';
 import { assessmentEvent, readPracticeStage, readStageAssessment } from '@/lib/platform-stage-assessment';
 
 const mocks = vi.hoisted(() => ({ owner: 'u1', sync: vi.fn(), replace: vi.fn() }));
@@ -70,7 +72,7 @@ it('resumes a legacy draft, scores five Solo results and syncs only assessment f
   expect(session.solves).toHaveLength(2);
   expect(session.solves[1]?.penalty).toBe('+2');
   act(() => session.onScramble('D F'));
-  expect(JSON.parse(sessionStorage.getItem(draftKey)!).solves[1]).toEqual({ id: '2', ts: 1002, ms: 2000, penalty: '+2' });
+  expect(JSON.parse(localStorage.getItem(draftKey)!).solves[1]).toEqual({ id: '2', ts: 1002, ms: 2000, penalty: '+2' });
   act(() => root.render(null));
   render();
   expect(session.initialScramble).toBe('D F');
@@ -110,17 +112,18 @@ it('remounts the timer on retest and blocks timing until exit is cancelled or co
   expect(session.solves).toEqual([]);
   expect(session.initialScramble).toBeUndefined();
   solve(1);
-  act(() => button('退出测试').click());
+  act(() => button('暂停测评').click());
   expect(session.blocked).toBe(true);
   solve(2);
   act(() => button('继续测试').click());
   expect(session.blocked).toBe(false);
   expect(session.solves).toHaveLength(1);
   act(() => session.onExit());
-  act(() => button('退出测试', document.querySelector('[role="dialog"]')!).click());
+  act(() => button('放弃本次测评', document.querySelector('[role="dialog"]')!).click());
   // A scramble may finish generating while the router is replacing the page.
   act(() => session.onScramble('F R'));
   expect(sessionStorage.getItem(legacyDraftKey + ':guest:333')).toBeNull();
+  expect(localStorage.getItem(legacyDraftKey + ':guest:333')).toBeNull();
   expect(mocks.sync).not.toHaveBeenCalled();
   expect(mocks.replace).toHaveBeenCalledWith('/zh/platform');
 });
@@ -138,7 +141,7 @@ it('isolates drafts and ignores a late sync after the account changes', async ()
   solve(1);
   await act(async () => finish());
   expect(mocks.replace).not.toHaveBeenCalled();
-  expect(JSON.parse(sessionStorage.getItem(legacyDraftKey + ':u2:333')!)).toMatchObject({ owner: 'u2', solves: [{ ms: 1000 }] });
+  expect(JSON.parse(localStorage.getItem(legacyDraftKey + ':u2:333')!)).toMatchObject({ owner: 'u2', solves: [{ ms: 1000 }] });
   expect(JSON.parse(sessionStorage.getItem(draftKey)!).solves).toHaveLength(5);
   expect(readStageAssessment('u2')).toBeUndefined();
 });
@@ -222,4 +225,106 @@ it.each(['', '333', 'bad', '333fm', '333mbld'])('does not start a 3×3 stage tes
   expect(host.querySelector('.stage-test-progress')).toBeNull();
   expect(host.querySelector('a')?.getAttribute('href')).toBe('/platform');
   expect(mocks.sync).not.toHaveBeenCalled();
+});
+
+it('does not hand an assessment return path to an account switched in the timer', () => {
+  const mount = () => act(() => root.render(createElement(StageAssessmentView, {
+    eventId: '444', returnTo: '/zh/platform?puzzle=444',
+  })));
+  mount();
+  mocks.owner = 'u2';
+  mount();
+  act(() => session.onExit());
+  act(() => button('退出测试', document.querySelector('[role="dialog"]')!).click());
+  expect(mocks.replace).toHaveBeenCalledWith('/zh/platform');
+});
+
+it('resumes a paused test after the tab is closed and never reports a partial average', () => {
+  const test = assessmentEvent('333')!;
+  render();
+  expect(host.textContent).toContain('至少需 5 分钟');
+  solve(1);
+  solve(2, '+2');
+  act(() => session.onScramble('F2 U'));
+  act(() => button('暂停测评').click());
+  act(() => button('暂停，先去学习').click());
+  expect(mocks.replace).toHaveBeenCalledWith('/zh/platform');
+  expect(mocks.sync).not.toHaveBeenCalled();
+  expect(readStageAssessment('u1')).toBeUndefined();
+  act(() => root.render(null));
+  sessionStorage.clear();
+  expect(assessmentDraftCount('u1', test)).toBe(2);
+  expect(assessmentDraftCount('u2', test)).toBe(0);
+  expect(assessmentDraftCount('u1', assessmentEvent('444')!)).toBe(0);
+  render();
+  expect(session.initialScramble).toBe('F2 U');
+  expect(session.solves[1]?.penalty).toBe('+2');
+  solve(3);
+  solve(4);
+  expect(session.ao5Label).toBeUndefined();
+  expect(readStageAssessment('u1')).toBeUndefined();
+  solve(5);
+  expect(session.ao5Label).toBe('3.67');
+  expect(assessmentDraftCount('u1', test)).toBe(0);
+  expect(localStorage.getItem(draftKey)).toBeNull();
+});
+
+it.each(['333', '444', '444bld'] as const)('keeps %s quick estimates separate from drafts and tests', async event => {
+  const mount = (quick: boolean) => act(() => root.render(createElement(StageAssessmentView, {
+    quick, eventId: event === '333' ? undefined : event, returnTo: '/zh/platform',
+  })));
+  const record = () => act(() => session.onSolve({ id: '1', ts: 1, event, timeMs: 70009, penalty: 'ok', scramble: 'R' }));
+  const test = assessmentEvent(event)!;
+  mount(false);
+  record();
+  act(() => session.onScramble('U R'));
+  mount(true);
+  expect(session.assessmentRound).toEqual({ event, count: 1 });
+  expect(session.solves).toHaveLength(0);
+  expect(session.initialScramble).toBeUndefined();
+  record();
+  expect(session.ao5Label).toBeUndefined();
+  expect(document.querySelector('.stage-test-average small')?.textContent).toBe('单次成绩');
+  expect(document.querySelector('.stage-test-breakdown')).toBeNull();
+  act(() => button('DNF').click());
+  expect(button('暂用这把推荐课程')).toBeUndefined();
+  act(() => button('再测一次').click());
+  record();
+  act(() => button('+2').click());
+  expect(readEstimateChoice('u1', event)).toBeUndefined();
+  await act(async () => button('暂用这把推荐课程').click());
+  expect(readEstimateChoice('u1', event)?.estimate).toEqual({ kind: 'single', ms: 72000 });
+  expect(readStageAssessment('u1')).toBeUndefined();
+  expect(readPracticeStage('u1', test).measurement).toBeUndefined();
+  expect(mocks.sync).not.toHaveBeenCalled();
+  expect(mocks.replace).toHaveBeenCalledWith('/zh/platform');
+  expect(assessmentDraftCount('u1', test)).toBe(1);
+  mount(false);
+  expect(session.initialScramble).toBe('U R');
+  expect(session.solves[0]?.timeMs).toBe(70009);
+});
+
+it('offers a tab-only pause when durable storage fails and still lets the learner leave if both stores fail', () => {
+  const original = Storage.prototype.setItem;
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function(this: Storage, key, value) {
+    if (this === localStorage) throw new Error('Full');
+    original.call(this, key, value);
+  });
+  try {
+    render();
+    solve(1);
+    act(() => session.onExit());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('关闭此标签页前续测');
+    expect(assessmentDraftCount('u1', assessmentEvent('333')!)).toBe(1);
+    act(() => button('继续测试').click());
+    write.mockImplementation(() => { throw new Error('Blocked'); });
+    solve(2);
+    act(() => session.onExit());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('无法保存进度');
+    expect(button('暂停，先去学习')).toBeUndefined();
+    act(() => button('放弃本次测评').click());
+    expect(mocks.replace).toHaveBeenCalledWith('/zh/platform');
+  } finally {
+    write.mockRestore();
+  }
 });

@@ -1,4 +1,4 @@
-import { isTrainingEvidenceSource, type TrainingEvidenceSource, isTrainingSourceActivity, parseTrainingToolConfigForActivity, TrainingEvidenceValidationError, type TrainingEvidenceActivity, TRAINING_SCHEDULE_KINDS, type TrainingScheduleKind, isTrainingGoalMetricKey, isTrainingGoalOperator, type TrainingGoalMetricKey, type TrainingGoalOperator, TRAINING_REVIEW_STATUSES, type TrainingReviewStatus, TRAINING_ASSIGNMENT_STATUSES, type TrainingAssignmentStatus } from '@cuberoot/shared/teaching';
+import { isTeachingSmartTask, isTrainingEvidenceSource, type TrainingEvidenceSource, isTrainingSourceActivity, parseTrainingToolConfigForActivity, TrainingEvidenceValidationError, type TrainingEvidenceActivity, TRAINING_SCHEDULE_KINDS, type TrainingScheduleKind, isTrainingGoalMetricKey, isTrainingGoalOperator, type TrainingGoalMetricKey, type TrainingGoalOperator, TRAINING_REVIEW_STATUSES, type TrainingReviewStatus, TRAINING_ASSIGNMENT_STATUSES, type TrainingAssignmentStatus } from '@cuberoot/shared/teaching';
 import { type Context } from 'hono';
 import { type JsonObject, type CreateTrainingTemplateInput, type CreateTrainingTemplateVersionInput, type WriteTrainingAssignmentInput, type CreateTrainingReviewInput, type TrainingTargetFilter, type TrainingAssignmentFilter } from '../types.js';
 import { assertOnlyKeys, requiredString, requiredTimestamp, requiredUuidArray, requiredInteger, requiredUuid } from './common.js';
@@ -46,7 +46,7 @@ export function parseTrainingTemplateVersionInput(body: JsonObject): CreateTrain
 export function parseTrainingAssignmentInput(body: JsonObject): WriteTrainingAssignmentInput {
   assertOnlyKeys(
     body,
-    ['templateVersionId', 'title', 'instructions', 'scheduleKind', 'expectedCount', 'startsAt', 'endsAt', 'groupIds', 'studentIds', 'goals'],
+    ['templateVersionId', 'presetSource', 'smartCubeTask', 'title', 'instructions', 'scheduleKind', 'expectedCount', 'startsAt', 'endsAt', 'groupIds', 'studentIds', 'goals'],
     'training assignment input',
   );
   if (!TRAINING_SCHEDULE_KINDS.includes(body.scheduleKind as TrainingScheduleKind)) {
@@ -92,8 +92,17 @@ export function parseTrainingAssignmentInput(body: JsonObject): WriteTrainingAss
   if (new Set(goals.map((goal) => goal.metricKey)).size !== goals.length) {
     throw new TeachingApiException('INVALID_INPUT', 400, 'goals must not repeat metricKey');
   }
+  const { presetSource, smartCubeTask } = body;
+  if (presetSource !== undefined && (body.templateVersionId !== undefined || !isTrainingEvidenceSource(presetSource))) {
+    throw new TeachingApiException('INVALID_INPUT', 400, 'Choose one built-in exercise or template version');
+  }
+  if (smartCubeTask !== undefined && (presetSource !== 'timer' || !isTeachingSmartTask(smartCubeTask))) {
+    throw new TeachingApiException('INVALID_INPUT', 400, 'Invalid smart cube task');
+  }
   return {
-    templateVersionId: requiredUuid(body, 'templateVersionId'),
+    ...(presetSource === undefined
+      ? { templateVersionId: requiredUuid(body, 'templateVersionId') }
+      : { presetSource, ...(smartCubeTask !== undefined && { smartCubeTask }) }),
     title: requiredString(body, 'title', 200),
     instructions: body.instructions,
     scheduleKind: body.scheduleKind as TrainingScheduleKind,

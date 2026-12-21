@@ -1,12 +1,15 @@
 'use client';
 
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { ChevronRight, ClipboardCheck, GraduationCap } from '@app-foundation/icons/lucide';
+import HomeworkNotice from '@/components/teaching/HomeworkNotice';
 import PageHeading from '@/components/PageHeading';
+import { learnerIdentity } from '@/components/teaching/LearnerWorkspace';
 import { useEffect, useState } from 'react';
 import type { TeachingLearningContext } from '@cuberoot/shared/teaching';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
-import { getSessionToken, nextQuery, useAuthUser } from '@/lib/auth-store';
+import { getSessionToken, loginHref, useAuthUser } from '@/lib/auth-store';
 import { listTeachingLearningContexts } from '@/lib/teaching-saas-api';
 import { MutationMessage, teachingErrorMessage } from '@/components/teaching/TeachingUi';
 
@@ -20,6 +23,7 @@ function LearningCenterAccountPage({ user }: { user: ReturnType<typeof useAuthUs
   const [mounted, setMounted] = useState(false);
   const [contexts, setContexts] = useState<TeachingLearningContext[]>([]);
   const [loading, setLoading] = useState(true);
+  const [attempt, retry] = useState(0);
   const [error, setError] = useState('');
 
   useEffect(() => { setMounted(true); }, []);
@@ -36,64 +40,58 @@ function LearningCenterAccountPage({ user }: { user: ReturnType<typeof useAuthUs
       if (!cancelled) setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [mounted, t, user]);
+  }, [attempt, mounted, t, user]);
 
   if (!mounted) return <main className="teaching-page" aria-busy="true" />;
   if (!user || !getSessionToken()) {
     return (
-      <main className="teaching-page teaching-centered">
-        <PageHeading>{t('学习中心', 'Learning center')}</PageHeading>
-        <p>{t('登录后查看学员周报、课后反馈和训练任务。', 'Sign in to view weekly reports, lesson feedback, and training assignments.')}</p>
-        <AppLink className="teaching-primary-link" href={`/account${nextQuery(window.location.pathname)}`} prefetch={false}>{t('登录', 'Sign in')}</AppLink>
+      <main className="teaching-page school-learning teaching-centered">
+        <PageHeading>{t('机构学习', 'School learning')}</PageHeading>
+        <p>{t('登录后查看课表、作业和老师的反馈。', 'Sign in to see your schedule, homework and feedback.')}</p>
+        <AppLink className="btn-primary" href={loginHref()} prefetch={false}>{t('登录', 'Sign in')}</AppLink>
       </main>
     );
   }
 
   return (
-    <main className="teaching-page">
+    <main className="teaching-page school-learning">
       <header className="teaching-header">
-        <PageHeading>{t('学习中心', 'Learning center')}</PageHeading>
-        <p className="teaching-lead">{t('查看与当前账号关联的学员档案。监护人只能看到明确向监护人发布的内容。', 'View learner profiles linked to this account. Guardians only see content explicitly published to guardians.')}</p>
+        <PageHeading>{t('机构学习', 'School learning')}</PageHeading>
       </header>
-      {contexts.some(context => context.relationships.some(relationship => relationship.kind === 'student')) && <section className="teaching-list">
-        <h2>{t('每日训练打卡', 'Daily training check-in')}</h2>
-        {contexts.filter(context => context.relationships.some(relationship => relationship.kind === 'student')).map(context => <AppLink className="teaching-row teaching-row-link" key={context.organization.slug} href={`/training/${context.organization.slug}`} prefetch={false}>
-          <div className="teaching-row-main">
-            <div className="teaching-row-title">{context.organization.name}</div>
-            <div className="teaching-row-meta">{t('进入班级训练与排名', 'Open class training and ranking')}</div>
-          </div>
-        </AppLink>)}
-      </section>}
+      {contexts.some(context => context.relationships.some(r => r.kind === 'student')) && <HomeworkNotice />}
       {loading ? <ClientLoadStatus label={{ zh: '正在加载学习档案…', en: 'Loading learning profiles…' }} /> : error ? (
-        <MutationMessage message={error} error />
-      ) : contexts.length === 0 ? (
-        <p className="teaching-empty">{t('当前账号还没有关联的学员档案。', 'No learner profiles are linked to this account yet.')}</p>
-      ) : (
-        <div className="teaching-list">
-          {contexts.map((context) => {
-            const isSelf = context.relationships.some((relationship) => relationship.kind === 'student');
-            const guardianRelationships = context.relationships
-              .filter((relationship) => relationship.kind === 'guardian')
-              .map((relationship) => relationship.relationship);
-            return (
-              <AppLink
-                className="teaching-row teaching-row-link"
-                href={`/learn/${context.organization.slug}/students/${context.student.id}`}
-                prefetch={false}
-                key={`${context.organization.slug}:${context.student.id}`}
-              >
-                <div className="teaching-row-main">
-                  <div className="teaching-row-title">{context.student.displayName}</div>
-                  <div className="teaching-row-meta">{context.organization.name}</div>
-                </div>
-                <span className="teaching-status">{[
-                  ...(isSelf ? [t('本人', 'Self')] : []),
-                  ...guardianRelationships.map((relationship) => t(`监护人：${relationship}`, `Guardian: ${relationship}`)),
-                ].join(' / ')}</span>
-              </AppLink>
-            );
-          })}
+        <div className="school-retry">
+          <MutationMessage message={error} error />
+          <button type="button" className="btn-secondary" onClick={() => retry(n => n + 1)}>{t('重试', 'Retry')}</button>
         </div>
+      ) : contexts.length === 0 ? (
+        <p className="teaching-empty">{t('还没有学员档案。请老师发邀请链接，用这个账号打开。', 'No linked learner profiles. Ask your teacher for an invitation.')}</p>
+      ) : (
+        <ul className="school-profiles" aria-label={t('学员档案', 'Learner profiles')}>
+          {contexts.map(context => {
+            const { organization, student } = context;
+            const { isSelf, relationshipLabel } = learnerIdentity(context, t);
+            const slug = encodeURIComponent(organization.slug);
+            return <li key={`${organization.slug}:${student.id}`}>
+              <AppLink className="school-profile" href={`/learn/${slug}/students/${encodeURIComponent(student.id)}`} prefetch={false}>
+                <GraduationCap size={24} aria-hidden />
+                <span className="school-profile-copy">
+                  <strong>{student.displayName}</strong>
+                  <span>{relationshipLabel}</span>
+                  <small>{organization.name}</small>
+                </span>
+                <span className="school-profile-open">
+                  {isSelf ? t('查看档案', 'Open profile') : t('课表与反馈', 'Schedule and feedback')}
+                  <ChevronRight size={16} aria-hidden />
+                </span>
+              </AppLink>
+              {isSelf && <AppLink className="btn-primary" href={`/training/${slug}`} prefetch={false}
+                aria-label={t(`${student.displayName}在${organization.name}的作业`, `Homework for ${student.displayName} at ${organization.name}`)}>
+                <ClipboardCheck size={17} aria-hidden />{t('我的作业', 'My homework')}
+              </AppLink>}
+            </li>;
+          })}
+        </ul>
       )}
     </main>
   );

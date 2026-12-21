@@ -1,0 +1,54 @@
+.teaching-page.teaching-binding {
+  max-width: 34rem;
+  padding-top: clamp(32px, 10vh, 100px);
+  overflow-wrap: anywhere;
+}
+.teaching-page.teaching-binding h1 {
+  font-size: 1.625rem;
+  line-height: 1.35;
+  font-weight: 650;
+}
+.teaching-binding h1 span,
+.teaching-binding dd small,
+.teaching-binding-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.teaching-binding h1 svg { color: var(--signal-success); }
+.teaching-binding dl { display: grid; gap: 0; margin-block: 24px; background: var(--work-tint); padding: 6px 20px; border-radius: 14px; }
+.teaching-binding dt,
+.teaching-binding dd small,
+.teaching-binding .teaching-binding-expiry {
+  font-size: .9rem;
+  color: var(--muted-foreground);
+}
+.teaching-binding dd {
+  margin: 4px 0 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.teaching-binding dd small { margin-top: 3px; font-weight: 450; }
+.teaching-binding .user-id-label { font-size: inherit; white-space: normal; }
+.teaching-binding p { margin-block: 10px 0; line-height: 1.6; }
+.teaching-binding-actions { margin-top: 26px; justify-content: flex-end; gap: 10px; }
+.teaching-binding-actions :is(.btn-primary, .btn-secondary) {
+  min-height: 44px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 999px;
+  border: 0;
+  padding-inline: 20px;
+  text-decoration: none;
+}
+
+.teaching-binding dl > div { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(0, 2fr); align-items: baseline; gap: 4px 16px; padding: 14px 0; }
+.teaching-binding dl > div + div { border-top: 1px solid var(--border-default); }
+.teaching-binding dd { margin: 0; }
+@media (max-width: 480px) {
+  .teaching-binding dl > div { grid-template-columns: minmax(0, 1fr); }
+  .teaching-binding-actions { justify-content: center; }
+}

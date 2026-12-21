@@ -1,3 +1,4 @@
+export { schoolZoneLabel } from '@/lib/teaching/lesson-time';
 export {
   creditLedgerEntryLabel,
   entityStatusLabel,

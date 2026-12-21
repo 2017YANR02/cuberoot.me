@@ -45,6 +45,7 @@
   - 调整滚动区域或其外层板块的尺寸后，在实际滚动容器上按受影响的方向验收。内容刚好放下时，横向应满足 `scrollWidth === clientWidth`，纵向应满足 `scrollHeight === clientHeight`。缩窄或缩矮窗口至内容确实溢出时，应能滚到并操作最后一列或最后一项。
   - 表头与数据行等元素需要同宽时，优先由 CSS 共用列宽；确需测量并回写时，保留 `getBoundingClientRect()` 返回的小数 CSS 像素。纵向滚动条占位后也要按容器实际可用宽度核对。即使只多出 1px，也要查末项外边距、容器内边距和尺寸取整，避免用隐藏滚动条或裁切内容掩盖问题。
 - **并排面板（2026-11-25）**独立两栏必须可拖动调宽。复用 `@app-foundation/navigation-ui/resize-divider` 的 `ResizeDivider` 和 `resize-divider.css`，保留计时器热区及左右键。页面设栏宽上下限，窄屏单栏隐藏分隔线。表格列线和装饰线除外。见[计时器](../../core/packages/timer-ui/src/TimerWorkspace.tsx)、[API 目录](../../core/packages/client/app/[lang]/dev/_shared/ReferenceCatalog.tsx)。
+- **学习空间（2026-12-19）**。Platform 各页面不再新增点击后向下撑开正文的选项或表单。常用操作直接显示，详细设置、完整列表和历史记录优先使用共享弹窗，关闭后恢复焦点与阅读位置。页头菜单和独立侧栏按各自的导航规范处理。
 - **展开（2026-10-30）**用状态对应的线性 Chevron，禁原生 marker 和字符或 CSS 三角。`details/summary` 保留键盘和语义。`@cuberoot/timer-ui/MoreToggle`（Web `@/components/MoreToggle`）的 `as="summary"` 默认 220ms 高度过渡，缺 `interpolate-size` / `::details-content` 时立即展开。按钮用 `MoreTogglePanel expanded={open}`，禁外层 `open &&`。首次展开挂载后保留，`keepMounted` 提前挂载。触发器、面板均支持 `animate={false}` 和减少动态效果。加载更多、切视图不自动套面板。例见 `/dev/components`。
 - **弹窗**点按遮罩关闭，内点或向外拖不关闭。遮罩接 `useModalDismiss` props，已有生命周期用 `useModalBackdrop`。关闭即取消，无隐式保存或提交，仅提交中可禁用（Hook + CI）。
 - **切换动效**。设计和验收切换控件时参考苹果系统中对应的交互，同时检查起始画面、过渡和结束画面，包括连续点击、横竖屏、折叠屏和系统「减少动态效果」。相机切镜头时先保留并虚化当前取景帧，待新镜头送达有效画面后再恢复清晰。选中态随切换更新，拍摄按钮保持稳定，过渡只作用于预览。减少动态效果时保留防闪屏的静帧交接，缩短或省略位移、缩放动画。参见 [Apple 人机界面指南的动效章节](https://developer.apple.com/design/human-interface-guidelines/motion)。

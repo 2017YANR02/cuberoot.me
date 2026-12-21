@@ -33,9 +33,11 @@ export interface CreateOrganizationInput {
 export interface CreateMemberInput {
   userId: number;
   role: Exclude<TeachingOrganizationRole, 'owner'>;
+  campusIds: string[];
 }
 
 export interface CreateStudentInput {
+  groupId: string | null;
   displayName: string;
   externalRef: string | null;
 }
@@ -48,6 +50,7 @@ export interface CreateCampusInput {
 
 export interface CreateGroupInput {
   campusId: string | null;
+  teacherUserId: number;
   code: string | null;
   name: string;
 }
@@ -58,12 +61,9 @@ export interface CreateStudentGroupMembershipInput {
   effectiveTo: string | null;
 }
 
-export interface CreateTeacherAssignmentInput {
+export interface SetGroupLeadInput {
   teacherUserId: number;
-  groupId: string | null;
-  studentId: string | null;
-  effectiveFrom: string;
-  effectiveTo: string | null;
+  expectedAssignmentIds: string[];
 }
 
 export interface TeacherAssignmentTarget {
@@ -103,7 +103,10 @@ export interface CreateCreditReversalInput {
   reason: string;
 }
 
-export interface CreateSessionInput {
+export type CreateSessionInput = (
+  | { groupId: null; expectedGroupStudentIds?: never }
+  | { groupId: string; expectedGroupStudentIds: string[] }
+) & {
   title: string;
   startsAt: string;
   endsAt: string;
@@ -111,15 +114,24 @@ export interface CreateSessionInput {
   teacherUserIds: number[];
   attendees: Array<{
     studentId: string;
-    studentPackageId: string;
+    studentPackageId: string | null;
     creditCost: number;
   }>;
+};
+
+export interface AttendanceSnapshot {
+  attendanceId: string;
+  studentId: string;
+  status: TeachingAttendanceStatus;
+  studentPackageId: string | null;
+  creditCost: number;
 }
 
 export interface AttendanceBatchInput {
   records: Array<{
     attendanceId: string;
     status: Extract<TeachingAttendanceStatus, 'present' | 'late' | 'absent'>;
+    expectedStatus?: TeachingAttendanceStatus;
   }>;
 }
 
@@ -172,15 +184,14 @@ export interface AuditPageResult {
 
 export interface CreateStudentAccountBindingInviteInput {
   expiresInMinutes: number;
+  targetUserId?: number;
 }
 
-export interface ConsumeStudentAccountBindingInput {
-  tokenHash: string;
-}
+export type ConsumeStudentAccountBindingInput = { tokenHash: string } | { inviteId: string };
 
-export type CreateGuardianAccountBindingInviteInput = CreateStudentAccountBindingInviteInput;
+export type CreateGuardianAccountBindingInviteInput = { expiresInMinutes: number };
 
-export type ConsumeGuardianAccountBindingInput = ConsumeStudentAccountBindingInput;
+export type ConsumeGuardianAccountBindingInput = { tokenHash: string };
 
 export type CreateTrainingTemplateInput = TeachingTrainingTemplateCreateInput;
 

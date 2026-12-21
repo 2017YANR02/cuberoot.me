@@ -1,62 +1,37 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { BookOpen, Building2, CalendarCheck, GraduationCap, KeyRound, LayoutDashboard, LogIn, ShieldCheck, Ticket, UserRound } from '@app-foundation/icons/lucide';
+import { GraduationCap, KeyRound, MapPin, ShieldCheck, ShoppingBag, Ticket, UserRound } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import LangToggle from '@/components/LangToggle';
-import MoreToggle from '@/components/MoreToggle';
 import { useT } from '@/hooks/useT';
-import { PLATFORM_PERSONAL_ROUTES } from '@/lib/platform-navigation';
 
 interface Props {
-  name?: string;
-  signedIn: boolean;
-  admin: boolean;
-  instructor: boolean;
-  organization: boolean;
-  learner: boolean;
-  applicationLabel: string;
+  name: string;
+  applicationLabel?: string;
   close: () => void;
 }
 
-export function PlatformAccountMenu({ name, signedIn, admin, instructor, organization, learner, applicationLabel, close }: Props) {
+export function PlatformAccountMenu({ name, applicationLabel, close }: Props) {
   const t = useT();
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const frame = requestAnimationFrame(() => panel.current?.querySelector('a')?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
   }, []);
-  const link = (href: string, label: string, Icon?: typeof BookOpen) =>
-    <AppLink key={href} href={href} prefetch={false} onClick={close}>{Icon && <Icon size={17} aria-hidden />}{label}</AppLink>;
-  const workspaces = [
-    instructor && link('/platform/instructor', t('讲师工作台', 'Instructor workspace'), LayoutDashboard),
-    organization && link('/platform/org', t('机构工作台', 'Organization workspace'), Building2),
-  ].filter(Boolean);
-
+  const link = (href: string, label: string, Icon: typeof UserRound) =>
+    <AppLink href={href} prefetch={false} onNavigate={close}><Icon size={17} aria-hidden />{label}</AppLink>;
   return <div className="platform-account-content" ref={panel}>
     {name && <strong className="platform-home-account-name">{name}</strong>}
     <div className="platform-account-primary">
-      {admin && link('/platform/admin', t('平台管理', 'Platform admin'), ShieldCheck)}
-      {signedIn ? link('/platform/account/courses', t('我的学习', 'My learning'), BookOpen) : link('/account', t('登录 / 注册', 'Sign in / register'), LogIn)}
-      {learner && link('/learn', t('学习档案', 'Learning records'), CalendarCheck)}
-      {link('/platform/membership', t('课程会员', 'Course membership'), Ticket)}
+      {link('/account', t('个人资料与设置', 'Profile and settings'), UserRound)}
+      {link('/platform/orders', t('我的订单', 'My orders'), ShoppingBag)}
+      {link('/platform/account/membership', t('会员权益', 'Course membership'), Ticket)}
       {link('/platform/account/invites', t('兑换码', 'Redemption codes'), KeyRound)}
+      {link('/platform/account/shipping', t('收货地址', 'Shipping addresses'), MapPin)}
+      {link('/platform/account/privacy', t('隐私设置', 'Privacy settings'), ShieldCheck)}
+      {applicationLabel && link('/platform/teachers/apply', applicationLabel, GraduationCap)}
     </div>
-    <div className="platform-account-sections">
-      {workspaces.length === 1 ? workspaces : workspaces.length > 1 && <details name="platform-account-section">
-        <MoreToggle as="summary">{t('我的工作台', 'My workspaces')}</MoreToggle>
-        {workspaces}
-      </details>}
-      {signedIn && <details name="platform-account-section">
-        <MoreToggle as="summary">{t('个人空间', 'Personal space')}</MoreToggle>
-        {PLATFORM_PERSONAL_ROUTES.filter(item => !['account-courses', 'account-invites', 'me-membership'].includes(item.id))
-          .map(item => link(`/platform/${item.pattern}`, t(item.title.zh, item.title.en)))}
-      </details>}
-      {link('/platform/teachers/apply', applicationLabel, GraduationCap)}
-    </div>
-    <div className="platform-account-preferences">
-      {signedIn && link('/account', t('账号设置', 'Account settings'), UserRound)}
-      <LangToggle variant="row" showLabel />
-    </div>
+    <div className="platform-account-preferences"><LangToggle variant="row" showLabel /></div>
   </div>;
 }

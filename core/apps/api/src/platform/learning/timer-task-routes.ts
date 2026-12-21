@@ -22,25 +22,20 @@ function lessonUuid(value: string) {
 }
 
 type AssignmentRow = {
-  lessonId: string; courseId: string; titleZh: string; titleEn: string; revision: number;
+  lessonId: string; courseId: string; titleZh: string; titleEn: string; revision: number; hasVideo: boolean;
   courseTitleZh: string; courseTitleEn: string; taskIndex: number; taskCount: number;
   taskVersion: string; timerTask: unknown; qualifiedCount: number; attemptCount: number;
   untracedCount: number; lastQualifiedAt: Date | null; manualAt: Date | null; allowed: boolean; isPublic: boolean;
 };
 
+const ACTIVITY_ORDER = 'studied.last_activity DESC, course.id, lesson.ordinal, lesson.id, task.ordinal';
+const PUBLISHED_LESSON = `course.status IN ('published','unlisted')
+      AND lesson.status='published' AND lr.status='published'`;
+
 // Enrollment discovers the lessons. The per-lesson access check below still
 // applies to each one, including grants restricted to part of the course.
-export async function readAssignments(db: PlatformDb, actor: PlatformActor,
-  { lessonId, taskVersion, lock }: { lessonId?: string; taskVersion?: string; lock?: boolean } = {}) {
-  const rows = await platformQuery<AssignmentRow>(db, `
-    SELECT lesson.id::text AS "lessonId", lesson.course_id::text AS "courseId",
-      lr.title_zh AS "titleZh", lr.title_en AS "titleEn", lr.revision,
-      access.distributed AS "isPublic",
-      cr.title_zh AS "courseTitleZh", cr.title_en AS "courseTitleEn",
-      (task.ordinal - 1)::int AS "taskIndex", jsonb_array_length(tasks.entries) AS "taskCount",
-      task.entry->'timerTask' AS "timerTask", task.entry->>'taskVersion' AS "taskVersion",
-      attempts."qualifiedCount", attempts."attemptCount", attempts."untracedCount", attempts."lastQualifiedAt", manual.completed_at AS "manualAt",
-      ($2::boolean OR (lesson.access_scope='public' AND access.distributed) OR access.entitled) AS allowed
+function assignmentSource({ lessonId, taskVersion, signals }: { lessonId?: string; taskVersion?: string; signals?: boolean }) {
+  return `
     FROM platform_lessons lesson
     JOIN platform_courses course ON course.id=lesson.course_id
     JOIN platform_course_revisions cr ON cr.course_id=course.id AND cr.revision=course.current_revision
@@ -54,7 +49,8 @@ export async function readAssignments(db: PlatformDb, actor: PlatformActor,
         SELECT lesson_id, updated_at AS touched FROM platform_lesson_progress
         WHERE user_id=$1 AND (status IN ('in_progress','completed') OR progress_bps>0 OR position_seconds>0)
         UNION ALL
-        SELECT lesson_id, created_at FROM platform_timer_assignment_attempts WHERE user_id=$1
+        ${signals ? 'SELECT lesson_id, touched FROM attempts' :
+          'SELECT lesson_id, created_at FROM platform_timer_assignment_attempts WHERE user_id=$1'}
         UNION ALL
         SELECT lesson_id, completed_at FROM platform_timer_manual_completions WHERE user_id=$1
         UNION ALL
@@ -73,6 +69,58 @@ export async function readAssignments(db: PlatformDb, actor: PlatformActor,
       ON ${taskVersion ? "task.entry->>'taskVersion'=$4" : 'true'}
     LEFT JOIN platform_timer_manual_completions manual
       ON manual.user_id=$1 AND manual.lesson_id=lesson.id AND manual.task_version::text=task.entry->>'taskVersion'
+  `;
+}
+
+// Entry needs the first pending public task in dashboard order. Skills only
+// needs completed public lessons for one event. Neither needs titles, trace
+// statistics or playback data. Reuse the per-version totals for activity.
+export async function readPublicTaskSignals(db: PlatformDb, actor: PlatformActor, completedEvent?: string) {
+  type Signal = Pick<AssignmentRow, 'lessonId' | 'timerTask' | 'taskVersion' | 'qualifiedCount' | 'manualAt'>;
+  const rows = await platformQuery<Signal>(db, `
+    WITH attempts AS MATERIALIZED (
+      SELECT lesson_id, task_version::text AS version, MAX(created_at) AS touched,
+        COUNT(*) FILTER (WHERE qualified)::int AS qualified
+      FROM platform_timer_assignment_attempts WHERE user_id=$1
+      GROUP BY lesson_id, task_version
+    )
+    SELECT lesson.id::text AS "lessonId", task.entry->'timerTask' AS "timerTask",
+      task.entry->>'taskVersion' AS "taskVersion", manual.completed_at AS "manualAt",
+      COALESCE(attempts.qualified,0) AS "qualifiedCount"
+    ${assignmentSource({ signals: true })}
+    LEFT JOIN attempts ON attempts.lesson_id=lesson.id AND attempts.version=task.entry->>'taskVersion'
+    WHERE ${PUBLISHED_LESSON}
+      AND lr.body_zh ?| ARRAY['timerTask','timerTasks']
+      AND access.distributed AND ($2::boolean OR lesson.access_scope='public' OR access.entitled)
+      ${completedEvent ? `AND task.entry->'timerTask'->>'eventId'=$3
+        AND (manual.completed_at IS NOT NULL OR attempts.qualified>0)` :
+        `AND manual.completed_at IS NULL
+         AND task.entry->'timerTask'->'targetCount' > to_jsonb(COALESCE(attempts.qualified,0))
+         ORDER BY ${ACTIVITY_ORDER}`}
+  `, [actor.userId, actor.isAdmin, ...(completedEvent ? [completedEvent] : [])]);
+
+  const signals: { lessonId: string; eventId: string }[] = [];
+  for (const { lessonId, timerTask, taskVersion, qualifiedCount, manualAt } of rows) {
+    if (!isPlatformTimerTask(timerTask) || !uuid.safeParse(taskVersion).success) continue;
+    if ((!!manualAt || qualifiedCount >= timerTask.targetCount) !== !!completedEvent) continue;
+    signals.push({ lessonId, eventId: timerTask.eventId });
+    if (!completedEvent) break;
+  }
+  return signals;
+}
+
+export async function readAssignments(db: PlatformDb, actor: PlatformActor,
+  { lessonId, taskVersion, lock }: { lessonId?: string; taskVersion?: string; lock?: boolean } = {}) {
+  const rows = await platformQuery<AssignmentRow>(db, `
+    SELECT lesson.id::text AS "lessonId", lesson.course_id::text AS "courseId",
+      lr.title_zh AS "titleZh", lr.title_en AS "titleEn", lr.revision, lr.media_id IS NOT NULL AS "hasVideo",
+      access.distributed AS "isPublic",
+      cr.title_zh AS "courseTitleZh", cr.title_en AS "courseTitleEn",
+      (task.ordinal - 1)::int AS "taskIndex", jsonb_array_length(tasks.entries) AS "taskCount",
+      task.entry->'timerTask' AS "timerTask", task.entry->>'taskVersion' AS "taskVersion",
+      attempts."qualifiedCount", attempts."attemptCount", attempts."untracedCount", attempts."lastQualifiedAt", manual.completed_at AS "manualAt",
+      ($2::boolean OR (lesson.access_scope='public' AND access.distributed) OR access.entitled) AS allowed
+    ${assignmentSource({ lessonId, taskVersion })}
     CROSS JOIN LATERAL (
       SELECT COUNT(*)::int AS "attemptCount", COUNT(*) FILTER (WHERE qualified)::int AS "qualifiedCount",
         COUNT(*) FILTER (WHERE qualified AND trace_digest IS NULL)::int AS "untracedCount",
@@ -80,11 +128,10 @@ export async function readAssignments(db: PlatformDb, actor: PlatformActor,
       FROM platform_timer_assignment_attempts a
       WHERE a.user_id=$1 AND a.lesson_id=lesson.id AND a.task_version::text=task.entry->>'taskVersion'
     ) attempts
-    WHERE course.status IN ('published','unlisted')
-      AND lesson.status='published' AND lr.status='published'
+    WHERE ${PUBLISHED_LESSON}
       ${lessonId ? 'AND lesson.id=$3::uuid' : `AND (access.distributed OR access.entitled)
         AND lr.body_zh ?| ARRAY['timerTask','timerTasks']`}
-    ORDER BY ${lessonId ? '' : 'studied.last_activity DESC, course.id, lesson.ordinal, lesson.id,'} task.ordinal
+    ORDER BY ${lessonId ? 'task.ordinal' : ACTIVITY_ORDER}
     ${lock ? 'FOR SHARE OF course, lesson' : ''}
   `, [actor.userId, actor.isAdmin, ...(lessonId ? [lessonId] : []), ...(taskVersion ? [taskVersion] : [])]);
 

@@ -5043,6 +5043,10 @@ FOR EACH ROW EXECUTE FUNCTION trg_set_updated_at();
 CREATE TABLE teaching_sessions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
+  group_id UUID,
+  group_name_snapshot VARCHAR(160),
+  direct_booking BOOLEAN NOT NULL DEFAULT FALSE,
+  CONSTRAINT teaching_sessions_direct_booking CHECK (NOT direct_booking OR group_id IS NULL),
   title VARCHAR(160) NOT NULL,
   starts_at TIMESTAMPTZ NOT NULL,
   ends_at TIMESTAMPTZ NOT NULL,
@@ -5060,6 +5064,12 @@ CREATE TABLE teaching_sessions (
     title = BTRIM(title) AND CHAR_LENGTH(title) BETWEEN 1 AND 160
   ),
   CONSTRAINT teaching_sessions_time_range CHECK (ends_at > starts_at),
+  CONSTRAINT teaching_sessions_group_snapshot CHECK (
+    (group_id IS NULL AND group_name_snapshot IS NULL)
+    OR (group_id IS NOT NULL AND group_name_snapshot IS NOT NULL
+      AND group_name_snapshot = BTRIM(group_name_snapshot)
+      AND CHAR_LENGTH(group_name_snapshot) BETWEEN 1 AND 160)
+  ),
   CONSTRAINT teaching_sessions_completion_state CHECK (
     (status = 'completed' AND completed_at IS NOT NULL AND cancelled_at IS NULL)
     OR (status = 'cancelled' AND cancelled_at IS NOT NULL AND completed_at IS NULL)
@@ -5070,6 +5080,9 @@ CREATE TABLE teaching_sessions (
 
 CREATE INDEX idx_teaching_sessions_org_starts
   ON teaching_sessions (organization_id, starts_at DESC, id);
+CREATE INDEX idx_teaching_sessions_org_group_starts
+  ON teaching_sessions (organization_id, group_id, starts_at DESC, id)
+  WHERE group_id IS NOT NULL;
 
 CREATE TRIGGER teaching_sessions_set_updated_at
 BEFORE UPDATE ON teaching_sessions
@@ -5133,15 +5146,8 @@ CREATE TABLE attendance_records (
     FOREIGN KEY (organization_id, student_package_id, student_id)
     REFERENCES student_packages(organization_id, id, student_id) ON DELETE RESTRICT,
   CONSTRAINT attendance_records_billing_shape CHECK (
-    (status IN ('present', 'late') AND student_package_id IS NOT NULL AND credit_cost > 0)
-    OR (status = 'expected' AND (
-      (student_package_id IS NOT NULL AND credit_cost > 0)
-      OR (student_package_id IS NULL AND credit_cost = 0)
-    ))
-    OR (status IN ('absent', 'excused') AND (
-      (student_package_id IS NOT NULL AND credit_cost > 0)
-      OR (student_package_id IS NULL AND credit_cost = 0)
-    ))
+    (student_package_id IS NULL AND credit_cost = 0)
+    OR (student_package_id IS NOT NULL AND credit_cost BETWEEN 1 AND 1000000)
   ),
   CONSTRAINT attendance_records_notes_format CHECK (
     notes = BTRIM(notes) AND CHAR_LENGTH(notes) <= 500
@@ -5454,6 +5460,7 @@ CREATE TABLE teaching_groups (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
   campus_id UUID,
+  campus_optional BOOLEAN NOT NULL DEFAULT FALSE,
   code VARCHAR(64),
   name VARCHAR(160) NOT NULL,
   status VARCHAR(16) NOT NULL DEFAULT 'active'
@@ -5489,6 +5496,11 @@ CREATE INDEX idx_teaching_groups_org_campus_status
 CREATE TRIGGER teaching_groups_set_updated_at
 BEFORE UPDATE ON teaching_groups
 FOR EACH ROW EXECUTE FUNCTION trg_set_updated_at();
+
+ALTER TABLE teaching_sessions
+  ADD CONSTRAINT teaching_sessions_group_fk
+    FOREIGN KEY (organization_id, group_id)
+    REFERENCES teaching_groups(organization_id, id) ON DELETE RESTRICT;
 
 -- A real row lock, rather than an advisory lock, serializes overlap checks under
 -- READ COMMITTED. Under REPEATABLE READ a concurrent conflicting upsert aborts
@@ -5943,6 +5955,180 @@ CREATE TRIGGER teacher_assignments_validate
 BEFORE INSERT OR UPDATE ON teacher_assignments
 FOR EACH ROW EXECUTE FUNCTION trg_validate_teaching_relation();
 
+-- Existing records need explicit placement. Never infer authority from a
+-- legacy teacher assignment or from a session's attendance.
+CREATE TABLE teaching_member_campuses (
+  organization_id UUID NOT NULL,
+  user_id BIGINT NOT NULL,
+  campus_id UUID NOT NULL,
+  PRIMARY KEY (organization_id, user_id, campus_id),
+  CONSTRAINT teaching_member_campuses_member_fk
+    FOREIGN KEY (organization_id, user_id)
+    REFERENCES organization_members(organization_id, user_id) ON DELETE CASCADE,
+  CONSTRAINT teaching_member_campuses_campus_fk
+    FOREIGN KEY (organization_id, campus_id)
+    REFERENCES teaching_campuses(organization_id, id) ON DELETE RESTRICT
+);
+
+CREATE INDEX idx_teaching_member_campuses_campus
+  ON teaching_member_campuses (organization_id, campus_id);
+
+-- CRM and training readers still apply their own effective time, role and
+-- student filters. The underlying table remains available for history/revocation.
+CREATE VIEW teaching_campus_session_teachers AS
+SELECT st.*
+FROM session_teachers st
+JOIN teaching_sessions s ON s.organization_id = st.organization_id AND s.id = st.session_id
+WHERE s.direct_booking OR EXISTS (
+  SELECT 1 FROM teaching_groups g
+  WHERE g.organization_id = s.organization_id AND g.id = s.group_id
+    AND (g.campus_optional OR EXISTS (
+      SELECT 1 FROM teaching_member_campuses mc
+      JOIN teaching_campuses c ON c.organization_id = mc.organization_id AND c.id = mc.campus_id
+      WHERE mc.organization_id = g.organization_id AND mc.user_id = st.teacher_user_id
+        AND mc.campus_id = g.campus_id AND c.status = 'active'
+    ))
+);
+
+CREATE VIEW teaching_campus_assignments AS
+SELECT a.*
+FROM teacher_assignments a
+JOIN teaching_groups g ON g.organization_id = a.organization_id AND g.id = a.group_id
+WHERE g.status = 'active' AND (g.campus_optional OR EXISTS (
+  SELECT 1 FROM teaching_member_campuses mc
+  JOIN teaching_campuses c ON c.organization_id = mc.organization_id AND c.id = mc.campus_id
+  WHERE mc.organization_id = g.organization_id AND mc.user_id = a.teacher_user_id
+    AND mc.campus_id = g.campus_id AND c.status = 'active'
+));
+
+CREATE FUNCTION trg_validate_teaching_member_campus() RETURNS TRIGGER AS $$
+BEGIN
+  PERFORM 1 FROM organization_members m
+  JOIN teaching_campuses c ON c.organization_id = m.organization_id
+  WHERE m.organization_id = NEW.organization_id AND m.user_id = NEW.user_id
+    AND m.status = 'active' AND m.role IN ('teacher', 'assistant')
+    AND c.id = NEW.campus_id AND c.status = 'active'
+  FOR SHARE OF m, c;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'campus binding requires an active instructor and campus' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER teaching_member_campuses_validate
+BEFORE INSERT OR UPDATE ON teaching_member_campuses
+FOR EACH ROW EXECUTE FUNCTION trg_validate_teaching_member_campus();
+
+CREATE FUNCTION trg_guard_teaching_campus_members() RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.status = 'archived' AND EXISTS (
+    SELECT 1 FROM teaching_member_campuses mc
+    WHERE mc.organization_id = NEW.organization_id AND mc.campus_id = NEW.id
+  ) THEN
+    RAISE EXCEPTION 'campus still has instructors' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER teaching_campuses_guard_members
+BEFORE UPDATE OF status ON teaching_campuses
+FOR EACH ROW EXECUTE FUNCTION trg_guard_teaching_campus_members();
+
+-- Existing unplaced classes can be assigned once. Reassigning a placed
+-- class would silently move its teachers, roster and session history.
+CREATE FUNCTION trg_require_teaching_group_campus() RETURNS TRIGGER AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    NEW.campus_optional := NEW.campus_id IS NULL;
+  ELSIF OLD.campus_id IS NOT NULL AND OLD.campus_id IS DISTINCT FROM NEW.campus_id THEN
+    RAISE EXCEPTION 'a placed class cannot change campuses' USING ERRCODE = '23514';
+  ELSE
+    -- Never activate historical assignments by toggling a flag.
+    NEW.campus_optional := OLD.campus_optional AND NEW.campus_id IS NULL;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER teaching_groups_require_campus
+BEFORE INSERT OR UPDATE OF campus_id, campus_optional ON teaching_groups
+FOR EACH ROW EXECUTE FUNCTION trg_require_teaching_group_campus();
+
+CREATE FUNCTION trg_require_teaching_assignment_campus() RETURNS TRIGGER AS $$
+DECLARE
+  class_campus UUID;
+BEGIN
+  SELECT campus_id INTO class_campus FROM teaching_groups
+  WHERE organization_id = NEW.organization_id AND id = NEW.group_id AND status = 'active'
+    AND (campus_id IS NOT NULL OR campus_optional)
+  FOR SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'assignment requires an active class' USING ERRCODE = '23514';
+  END IF;
+  IF TG_TABLE_NAME = 'teacher_assignments' AND class_campus IS NOT NULL THEN
+    PERFORM 1 FROM organization_members m
+    WHERE m.organization_id = NEW.organization_id AND m.user_id = NEW.teacher_user_id
+      AND (m.role IN ('owner', 'admin') OR EXISTS (
+        SELECT 1 FROM teaching_member_campuses mc
+        WHERE mc.organization_id = m.organization_id AND mc.user_id = m.user_id
+          AND mc.campus_id = class_campus
+      ))
+    FOR SHARE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'instructor is not assigned to the class campus' USING ERRCODE = '23514';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER student_group_memberships_validate_campus
+BEFORE INSERT ON student_group_memberships
+FOR EACH ROW EXECUTE FUNCTION trg_require_teaching_assignment_campus();
+CREATE TRIGGER teacher_assignments_validate_campus
+BEFORE INSERT ON teacher_assignments
+FOR EACH ROW EXECUTE FUNCTION trg_require_teaching_assignment_campus();
+
+CREATE TABLE teaching_group_invites (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL,
+  group_id UUID NOT NULL,
+  created_by_user_id BIGINT REFERENCES app_users(id) ON DELETE SET NULL,
+  token_hash CHAR(64) NOT NULL UNIQUE CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp() + INTERVAL '168 hours',
+  revoked_at TIMESTAMPTZ,
+  CONSTRAINT teaching_group_invites_group_fk
+    FOREIGN KEY (organization_id, group_id)
+    REFERENCES teaching_groups(organization_id, id) ON DELETE RESTRICT,
+  CHECK (expires_at > created_at),
+  CHECK (revoked_at IS NULL OR revoked_at >= created_at)
+);
+
+CREATE UNIQUE INDEX uq_teaching_group_invites_current
+  ON teaching_group_invites (organization_id, group_id) WHERE revoked_at IS NULL;
+
+-- All readers recheck the issuer's authority at redemption time, including
+-- campus affiliation and the half-open assignment window.
+CREATE VIEW teaching_current_group_invites AS
+SELECT i.id, i.organization_id, i.group_id, i.token_hash, i.created_at, i.expires_at,
+       o.name AS organization_name, o.slug, c.name AS campus_name, g.name AS group_name
+FROM teaching_group_invites i
+JOIN organizations o ON o.id = i.organization_id AND o.status = 'active'
+JOIN teaching_groups g ON g.organization_id = i.organization_id AND g.id = i.group_id AND g.status = 'active'
+LEFT JOIN teaching_campuses c ON c.organization_id = g.organization_id AND c.id = g.campus_id AND c.status = 'active'
+JOIN organization_members m ON m.organization_id = i.organization_id AND m.user_id = i.created_by_user_id
+WHERE (g.campus_optional OR c.id IS NOT NULL)
+  AND i.revoked_at IS NULL AND i.expires_at > clock_timestamp() AND m.status = 'active'
+  AND (m.role IN ('owner', 'admin') OR (m.role = 'teacher' AND EXISTS (
+    SELECT 1 FROM teaching_campus_assignments a
+    WHERE a.organization_id = i.organization_id AND a.group_id = i.group_id AND a.teacher_user_id = m.user_id
+      AND a.created_at <= i.created_at AND a.effective_from <= i.created_at
+      AND a.effective_from <= clock_timestamp() AND (a.effective_to IS NULL OR a.effective_to > clock_timestamp())
+  )));
+
 CREATE FUNCTION trg_guard_student_account_link() RETURNS TRIGGER AS $$
 BEGIN
   IF NEW.account_user_id IS NULL THEN
@@ -5976,6 +6162,7 @@ BEFORE INSERT OR UPDATE OF account_user_id, account_linked_at ON student_profile
 FOR EACH ROW EXECUTE FUNCTION trg_guard_student_account_link();
 
 CREATE TABLE training_templates (
+  builtin_key TEXT,
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
   name VARCHAR(200) NOT NULL,
@@ -5999,6 +6186,7 @@ CREATE TABLE training_templates (
   )
 );
 
+CREATE UNIQUE INDEX uq_training_templates_builtin ON training_templates (organization_id, builtin_key);
 CREATE INDEX idx_training_templates_org_status_name
   ON training_templates (organization_id, status, name, id);
 CREATE TRIGGER training_templates_set_updated_at
@@ -6184,14 +6372,78 @@ CREATE TABLE training_assignment_targets (
 );
 
 CREATE UNIQUE INDEX uq_training_assignment_targets_group_selector
-  ON training_assignment_targets (organization_id, assignment_id, group_id)
-  WHERE target_kind = 'group';
+  ON training_assignment_targets (organization_id, assignment_id, group_id);
+
+-- Retain source_group_id as the canonical source. Only additional classes
+-- from the original publish instant belong here. Do not infer past rosters.
+CREATE TABLE teaching_task_groups (
+  organization_id UUID NOT NULL,
+  assignment_id UUID NOT NULL,
+  student_id UUID NOT NULL,
+  group_id UUID NOT NULL,
+  PRIMARY KEY (organization_id, assignment_id, student_id, group_id),
+  FOREIGN KEY (organization_id, assignment_id, student_id)
+    REFERENCES training_assignment_targets (organization_id, assignment_id, student_id) ON DELETE RESTRICT,
+  FOREIGN KEY (organization_id, assignment_id, group_id)
+    REFERENCES training_assignment_targets (organization_id, assignment_id, group_id) ON DELETE RESTRICT
+);
+
+CREATE FUNCTION trg_snapshot_teaching_task_groups() RETURNS TRIGGER AS $$
+BEGIN
+  INSERT INTO teaching_task_groups (organization_id, assignment_id, student_id, group_id)
+  SELECT s.organization_id, s.assignment_id, s.student_id, g.group_id
+  FROM training_assignment_targets g
+  JOIN student_group_memberships m ON m.organization_id = g.organization_id AND m.group_id = g.group_id
+    AND m.effective_from <= NEW.published_at AND (m.effective_to IS NULL OR m.effective_to > NEW.published_at)
+  JOIN training_assignment_targets s ON s.organization_id = g.organization_id AND s.assignment_id = g.assignment_id
+    AND s.student_id = m.student_id AND s.source_group_id IS DISTINCT FROM g.group_id
+  WHERE g.organization_id = NEW.organization_id AND g.assignment_id = NEW.id AND g.target_kind = 'group';
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER training_assignments_snapshot_groups
+AFTER UPDATE OF status ON training_assignments
+FOR EACH ROW WHEN (OLD.status = 'draft' AND NEW.status = 'published')
+EXECUTE FUNCTION trg_snapshot_teaching_task_groups();
+
+CREATE FUNCTION trg_guard_teaching_task_groups() RETURNS TRIGGER AS $$
+BEGIN
+  IF TG_OP <> 'INSERT' OR pg_trigger_depth() < 2 THEN
+    RAISE EXCEPTION 'task groups are frozen at publication' USING ERRCODE = '55000';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER teaching_task_groups_guard
+BEFORE INSERT OR UPDATE OR DELETE ON teaching_task_groups
+FOR EACH ROW EXECUTE FUNCTION trg_guard_teaching_task_groups();
+
 CREATE INDEX idx_training_assignment_targets_org_student_assignment
   ON training_assignment_targets (organization_id, student_id, assignment_id)
   WHERE target_kind = 'student';
 CREATE INDEX idx_training_assignment_targets_org_source_group_assignment
   ON training_assignment_targets (organization_id, source_group_id, assignment_id, student_id)
   WHERE target_kind = 'student' AND source_group_id IS NOT NULL;
+
+CREATE TABLE teaching_smart_cube_attempts (
+  organization_id UUID NOT NULL,
+  assignment_id UUID NOT NULL,
+  student_id UUID NOT NULL,
+  solve_id UUID PRIMARY KEY,
+  task_version TEXT NOT NULL,
+  attempt_index INTEGER NOT NULL CHECK (attempt_index >= 0),
+  ms INTEGER NOT NULL CHECK (ms BETWEEN 1 AND 86400000),
+  move_count INTEGER NOT NULL CHECK (move_count BETWEEN 2 AND 2000),
+  longest_gap_ms INTEGER NOT NULL CHECK (longest_gap_ms BETWEEN 0 AND ms),
+  trace_digest TEXT NOT NULL,
+  qualified BOOLEAN NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (organization_id, assignment_id, student_id, task_version, attempt_index),
+  FOREIGN KEY (organization_id, assignment_id, student_id)
+    REFERENCES training_assignment_targets (organization_id, assignment_id, student_id) ON DELETE RESTRICT
+);
 
 CREATE TABLE training_assignment_goal_metrics (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -6537,6 +6789,12 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER student_account_binding_invites_guard
 BEFORE INSERT OR UPDATE OR DELETE ON student_account_binding_invites
 FOR EACH ROW EXECUTE FUNCTION trg_guard_student_account_binding_invite();
+
+CREATE TABLE student_binding_recipients (
+  invite_id UUID PRIMARY KEY REFERENCES student_account_binding_invites(id) ON DELETE CASCADE,
+  user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE
+);
+CREATE INDEX idx_student_binding_recipients_user ON student_binding_recipients (user_id);
 
 CREATE TABLE guardian_account_binding_invites (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -7833,6 +8091,46 @@ FOR EACH ROW EXECUTE FUNCTION trg_guard_lesson_feedback();
 -- Revisioned weekly teaching reports. Drafts are replaceable snapshots;
 -- published revisions are immutable except for live account-reference removal.
 
+-- Weekly reports are a single school-wide snapshot. Never expose a partial
+-- report as complete or let a teacher publish another class's feedback.
+CREATE FUNCTION teaching_can_read_report_week(
+  p_org UUID, p_teacher BIGINT, p_student UUID, p_week DATE, p_zone TEXT
+) RETURNS BOOLEAN LANGUAGE SQL STABLE AS $$
+  WITH bounds AS (
+    SELECT p_week::timestamp AT TIME ZONE p_zone AS lo,
+           (p_week + 7)::timestamp AT TIME ZONE p_zone AS hi
+  ), weekly_targets AS (
+    SELECT t.assignment_id, t.source_group_id
+    FROM training_assignment_targets t
+    JOIN training_assignments a ON a.organization_id = t.organization_id AND a.id = t.assignment_id
+    CROSS JOIN bounds b
+    WHERE t.organization_id = p_org AND t.student_id = p_student AND t.target_kind = 'student'
+      AND a.status IN ('published', 'closed')
+      AND a.starts_at < b.hi AND (a.ends_at IS NULL OR a.ends_at > b.lo)
+  ), contributing_groups AS (
+    SELECT s.group_id
+    FROM attendance_records a
+    JOIN teaching_sessions s ON s.organization_id = a.organization_id AND s.id = a.session_id
+    CROSS JOIN bounds b
+    WHERE a.organization_id = p_org AND a.student_id = p_student
+      AND s.starts_at >= b.lo AND s.starts_at < b.hi
+    UNION
+    SELECT source_group_id FROM weekly_targets WHERE source_group_id IS NOT NULL
+    UNION
+    SELECT extra.group_id
+    FROM weekly_targets t
+    JOIN teaching_task_groups extra ON extra.organization_id = p_org
+      AND extra.assignment_id = t.assignment_id AND extra.student_id = p_student
+  )
+  SELECT NOT EXISTS (
+    SELECT 1 FROM contributing_groups cg WHERE NOT EXISTS (
+      SELECT 1 FROM teaching_campus_assignments ca
+      WHERE ca.organization_id = p_org AND ca.teacher_user_id = p_teacher AND ca.group_id = cg.group_id
+        AND ca.effective_from <= NOW() AND (ca.effective_to IS NULL OR ca.effective_to > NOW())
+    )
+  )
+$$;
+
 CREATE TABLE teaching_weekly_reports (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id UUID NOT NULL,
@@ -8377,8 +8675,12 @@ CREATE TABLE makeup_attempts (
   target_session_id UUID NOT NULL,
   target_attendance_id UUID NOT NULL,
   student_id UUID NOT NULL,
-  student_package_id UUID NOT NULL,
-  credit_cost INTEGER NOT NULL CHECK (credit_cost BETWEEN 1 AND 1000000),
+  student_package_id UUID,
+  credit_cost INTEGER NOT NULL,
+  CONSTRAINT makeup_attempts_billing_shape CHECK (
+    (student_package_id IS NULL AND credit_cost = 0)
+    OR (student_package_id IS NOT NULL AND credit_cost BETWEEN 1 AND 1000000)
+  ),
   status VARCHAR(20) NOT NULL DEFAULT 'scheduled'
     CHECK (status IN ('scheduled', 'fulfilled', 'failed', 'cancelled')),
   reason VARCHAR(500) NOT NULL,
@@ -8721,11 +9023,13 @@ BEGIN
      OR NEW.student_id <> source_attendance.student_id
      OR NEW.student_package_id IS DISTINCT FROM source_attendance.student_package_id
      OR NEW.credit_cost <> source_attendance.credit_cost
-     OR target_package.id IS NULL
-     OR target_package.lifecycle_status <> 'active'
-     OR target_package.valid_from > target_session.starts_at
-     OR (target_package.valid_until IS NOT NULL
-       AND target_package.valid_until <= target_session.starts_at) THEN
+     OR (NEW.student_package_id IS NOT NULL AND (
+       target_package.id IS NULL
+       OR target_package.lifecycle_status <> 'active'
+       OR target_package.valid_from > target_session.starts_at
+       OR (target_package.valid_until IS NOT NULL
+         AND target_package.valid_until <= target_session.starts_at)
+     )) THEN
     RAISE EXCEPTION 'makeup attempt does not match an approved leave and future expected target'
       USING ERRCODE = '23514';
   END IF;
@@ -8782,7 +9086,8 @@ BEGIN
           AND target_attendance_status IN ('expected', 'present', 'late', 'absent', 'excused')
           AND consume_count = 0))
        OR (attempt.status = 'fulfilled' AND NOT (
-          target_session_status = 'completed' AND target_attendance_status IN ('present', 'late') AND consume_count = 1))
+          target_session_status = 'completed' AND target_attendance_status IN ('present', 'late')
+          AND consume_count = CASE WHEN attempt.student_package_id IS NULL THEN 0 ELSE 1 END))
        OR (attempt.status = 'failed' AND NOT (
           target_session_status = 'completed' AND target_attendance_status IN ('absent', 'excused') AND consume_count = 0))
        OR (attempt.status = 'cancelled' AND NOT (

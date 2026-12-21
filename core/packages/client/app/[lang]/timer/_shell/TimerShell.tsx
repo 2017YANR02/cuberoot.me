@@ -39,6 +39,7 @@ import { timerBattleTrainingQuery, type EventId, type TimerPracticeContent } fro
 import { updateSettings } from '../_lib/settings';
 import { set222Type } from '@/lib/scramble-222-mode';
 import { tr } from '@/i18n/tr';
+import { parseTrainingAssignmentDestination } from '@/lib/training-evidence';
 import { useIsAdmin } from '@/lib/auth-store';
 import TimerPresencePanel from '../_components/TimerPresencePanel';
 import { useTimerPresence, type TimerPresenceReport } from '../_lib/presence';
@@ -80,6 +81,7 @@ export default function TimerShell() {
   const search = useSearchParams();
   const pathname = usePathname();
   const lessonTask = search.get('lessonTask');
+  const smartCubeTask = search.has('smartCubeTask');
   const assessing = !douyin && search.get('assess') === 'stage';
   const practiceAssessment = !douyin && search.get('assess') === 'practice';
   const router = useRouter();
@@ -102,7 +104,7 @@ export default function TimerShell() {
   );
   // ?room=CODE 邀请链接:没带 players 也进联机模式(链接可能被裁剪只剩 room)
   const [roomParam, setRoomParam] = useQueryState('room');
-  const isNet = lessonTask === null && !assessing && !practiceAssessment && !communityDisabled && !training && (playersParam === 'net' || (!!roomParam && typeof playersParam === 'number' && playersParam === 1));
+  const isNet = !smartCubeTask && lessonTask === null && !assessing && !practiceAssessment && !communityDisabled && !training && (playersParam === 'net' || (!!roomParam && typeof playersParam === 'number' && playersParam === 1));
   const playerCount = typeof playersParam === 'number' ? Math.max(1, Math.min(4, playersParam)) : 1;
 
   // 联机模式下 ?event= 没有意义(项目属于房间,各人在房里各自切)—— 清掉 Solo / Battle
@@ -155,18 +157,26 @@ export default function TimerShell() {
   // A training deep link must never briefly mount Solo/Battle: those views own
   // keyboard and device listeners. Training has its own sole input owner.
   if (!mounted) return <ClientLoadStatus />;
+  if (smartCubeTask && !douyin) {
+    const target = parseTrainingAssignmentDestination(search.toString());
+    if (search.get('smartCubeTask') !== '1' || !target?.assignmentId || lessonTask !== null
+      || ['smartCubeTask', 'trainingOrg', 'trainingAssignment'].some(key => search.getAll(key).length !== 1)) {
+      return <main role="alert">{tr({ zh: '任务链接无效，请从机构训练任务重新进入。', en: 'Invalid link. Reopen the assignment from your school.' })}</main>;
+    }
+    return <LessonTaskView lessonId={target.assignmentId} trainingOrg={target.organizationSlug} />;
+  }
   if (lessonTask !== null && !douyin) return <LessonTaskView lessonId={lessonTask} version={search.get('taskVersion') ?? undefined} />;
-  if (assessing) return <StageAssessmentView returnTo={stageAssessmentReturn(search.get('return'))} />;
+  if (assessing) return <StageAssessmentView quick={search.get('quick') === '1'} returnTo={stageAssessmentReturn(search.get('return'))} />;
   if (communityDisabled && isInstalledCommunityHref('/timer?' + search.toString())) return <main role="status">
     <p>{tr({ zh: '此内容暂不在 App 中提供。', en: 'This content is not available in the app.' })}</p>
     <AppLink href="/timer">{tr({ zh: '计时', en: 'Timer' })}</AppLink>
   </main>;
-  if (douyin && (lessonTask !== null || !douyinContentAvailable('/timer?' + search.toString()))) return <main role="status">
+  if (douyin && (smartCubeTask || lessonTask !== null || !douyinContentAvailable('/timer?' + search.toString()))) return <main role="status">
     <p>{tr({ zh: '抖音小程序提供基础计时，此训练模式暂不提供。', en: 'Douyin offers basic timing; this training mode is unavailable.' })}</p>
     <AppLink href="/timer">{tr({ zh: '基础计时', en: 'Basic timer' })}</AppLink>
   </main>;
-  if (practiceAssessment) return <StageAssessmentView eventId={search.get('event') ?? ''}
-    returnTo={tr({ zh: '/zh/platform', en: '/platform' })} />;
+  if (practiceAssessment) return <StageAssessmentView quick={search.get('quick') === '1'} eventId={search.get('event') ?? ''}
+    returnTo={search.has('return') ? stageAssessmentReturn(search.get('return')) : tr({ zh: '/zh/platform', en: '/platform' })} />;
   const linkedScramble = search.get('scramble')?.trim();
   if (search.get('hints') === 'true' && linkedScramble) {
     const stage = search.get('stage');

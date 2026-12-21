@@ -34,13 +34,18 @@ describe('teaching Stage 1 CRM schema', () => {
     expect(createTable(schema, 'session_teachers')).toContain('teacher_display_name_snapshot VARCHAR(200) NOT NULL');
     expect(createTable(schema, 'session_teachers')).toContain('CHAR_LENGTH(teacher_display_name_snapshot) BETWEEN 1 AND 200');
 
+    const placement = await read('../migrations/0432_teaching_optional_campus.sql');
+    const campusFlag = 'campus_optional BOOLEAN NOT NULL DEFAULT FALSE';
+    expect(placement).toContain(`ALTER TABLE teaching_groups ADD COLUMN ${campusFlag};`);
     for (const table of [
       'teaching_campuses',
       'teaching_groups',
       'student_group_memberships',
       'teacher_assignments',
     ]) {
-      expect(createTable(schema, table)).toBe(createTable(migration, table));
+      const original = createTable(migration, table);
+      expect(createTable(schema, table)).toBe(table === 'teaching_groups'
+        ? original.replace('  campus_id UUID,', `  campus_id UUID,\n  ${campusFlag},`) : original);
     }
     expect(
       createTable(schema, 'teaching_relation_locks').replace(", 'training_evidence'", ''),

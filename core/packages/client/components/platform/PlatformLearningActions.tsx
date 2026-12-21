@@ -3,7 +3,6 @@
 import { MessageSquare, Star } from '@app-foundation/icons/lucide';
 import { useEffect, useRef, useState } from 'react';
 import AppLink from '@/components/AppLink';
-import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import SettingsDialog from '@/components/SettingsDialog';
 import { useHashHighlight } from '@/hooks/useHashHighlight';
 import { useT } from '@/hooks/useT';
@@ -14,7 +13,13 @@ import { loadPlatformResource } from '@/lib/platform-gateway';
 import type { PlatformEntity } from '@/lib/platform-types';
 import { type DomainFormSpec, type CommonProps } from './PlatformActionTypes';
 import { text, field } from './PlatformFormDefinitions';
-import { DomainForm, ActionButton } from './PlatformForm';
+import { ActionButton } from './PlatformActionButton';
+import dynamic from 'next/dynamic';
+import { PlatformState } from './PlatformState';
+
+const DomainForm = dynamic(() => import('./PlatformForm').then(module => module.DomainForm), {
+  loading: () => <PlatformState kind="loading" />,
+});
 
 const COURSE_REVIEWS_HASH = '#platform-course-reviews';
 
@@ -155,6 +160,7 @@ function CourseReviews({ definition, entity, busy, runAction, reviewMessage }: C
   const [editing, setEditing] = useState(false);
   const [revision, setRevision] = useState(0);
   const trigger = useRef<HTMLButtonElement>(null);
+  const editor = useRef<HTMLDivElement>(null);
   const data = entity.data ?? {};
   const mine = commerceRecord(data.myReview);
   const hasReview = typeof mine.id === 'string';
@@ -162,26 +168,37 @@ function CourseReviews({ definition, entity, busy, runAction, reviewMessage }: C
   const reviews = readReviews(data.reviews);
   const courseHref = `${lang === 'zh' ? '/zh' : ''}/platform/courses/${encodeURIComponent(entity.id)}${COURSE_REVIEWS_HASH}`;
   const editingEntity = hasReview ? { ...entity, data: mine } : undefined;
+  const spec = hasReview ? EDIT_REVIEW_FORM : COURSE_REVIEW_FORM;
+  const writing = canWrite && editing;
+  useEffect(() => { if (writing) editor.current?.focus(); }, [writing]);
+
+  function returnToReviews() {
+    setEditing(false);
+    requestAnimationFrame(() => trigger.current?.focus());
+  }
 
   return <div className="platform-course-reviews" id="platform-course-reviews">
-    <div className="platform-review-actions">
+    {writing ? <div ref={editor} tabIndex={-1} role="group" aria-label={t(spec.title.zh, spec.title.en)} className="platform-review-composer">
+      <DomainForm definition={definition} resourceId={entity.id} entity={editingEntity} busy={busy} runAction={runAction}
+        spec={spec}
+        secondaryAction={<button type="button" className="platform-button" disabled={Boolean(busy)} onClick={returnToReviews}>
+          {t('取消', 'Cancel')}
+        </button>}
+        onResult={() => {
+          setRevision(value => value + 1);
+          returnToReviews();
+        }} />
+    </div> : <div className="platform-review-actions">
       {!user ? <AppLink className="platform-button" href={`/account${nextQuery(courseHref)}`} prefetch={false}>
         {t('登录后评价', 'Sign in to review')}
-      </AppLink> : canWrite ? <MoreToggle ref={trigger} className="platform-button" expanded={editing}
-        disabled={Boolean(busy)} onToggle={() => setEditing(open => !open)}>
-        {editing ? t('收起编辑', 'Close editor') : hasReview ? t('编辑评价', 'Edit review') : t('写评价', 'Write a review')}
-      </MoreToggle> : <span className="platform-review-eligibility">{t('解锁课程后可评价', 'Unlock this course to leave a review')}</span>}
-    </div>
-    {canWrite && <MoreTogglePanel className="platform-review-composer" expanded={editing}>
-      <DomainForm definition={definition} resourceId={entity.id} entity={editingEntity} busy={busy} runAction={runAction}
-        spec={hasReview ? EDIT_REVIEW_FORM : COURSE_REVIEW_FORM} onResult={() => {
-          setEditing(false);
-          setRevision(value => value + 1);
-          requestAnimationFrame(() => trigger.current?.focus());
-        }} />
-    </MoreTogglePanel>}
-    {reviewMessage && <p className="platform-action-message" role={reviewMessage.error ? 'alert' : 'status'}>{reviewMessage.text}</p>}
-    <div className="platform-review-layout">
+      </AppLink> : canWrite ? <button type="button" ref={trigger} className="platform-button platform-button-primary"
+        disabled={Boolean(busy)} onClick={() => setEditing(true)}>
+        {hasReview ? t('编辑评价', 'Edit review') : t('写评价', 'Write a review')}
+      </button> : <span className="platform-review-eligibility">{t('解锁课程后可评价', 'Unlock this course to leave a review')}</span>}
+    </div>}
+    {reviewMessage && (!writing || reviewMessage.error) &&
+      <p className="platform-action-message" role={reviewMessage.error ? 'alert' : 'status'}>{reviewMessage.text}</p>}
+    <div className="platform-review-layout" hidden={writing}>
       <CourseReviewSummary summary={data.reviewSummary} />
       <CourseReviewList key={`${entity.id}:${revision}:${reviews.map(item => item.id).join(',')}`}
         courseId={entity.id} initial={reviews} initialHasMore={data.reviewsHasMore === true} />
@@ -204,7 +221,7 @@ export function PlatformCourseReviewButton(props: CommonProps & { entity: Platfo
       <MessageSquare size={15} aria-hidden />{label}
     </button>
     {open && <SettingsDialog label={label} heading panelClassName="platform-course-review-dialog"
-      dismissDisabled={props.busy === 'submit-review'} onClose={() => setOpen(false)}>
+      dismissDisabled={props.busy === 'submit-review' || props.busy === `submit-review:${props.entity.id}`} onClose={() => setOpen(false)}>
       <CourseReviews {...props} />
     </SettingsDialog>}
   </>;
@@ -236,9 +253,6 @@ export function PlatformLearningActions(props: CommonProps) {
         {mode === 'admin_grant' && <p>{t('这门课程由管理员或机构授予，请联系课程运营方。', 'This course is granted by an administrator or organization; contact the course operator.')}</p>}
       </div>
     );
-  }
-  if (definition.id === 'account-invites') {
-    return <DomainForm definition={definition} busy={busy} runAction={runAction} spec={{ title: text('兑换课程码', 'Redeem course code'), action: 'redeem-invite', submit: text('兑换', 'Redeem'), fields: [field('code', '兑换码', 'Redemption code', { required: true, minLength: 3, maxLength: 128 })] }} />;
   }
   return null;
 }

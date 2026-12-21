@@ -301,7 +301,8 @@ export default function MobileEmbedBridge() {
               if (onlyTracking && !next.hash) destination = 'timer';
               // The installed practice picker also uses the Tools surface for online training.
               else if (surface !== 'tools' || (!isTimerTraining(next.searchParams)
-                && !['stage', 'practice'].includes(next.searchParams.get('assess') ?? '') && !next.searchParams.get('lessonTask'))) destination = 'timer-external';
+                && !['stage', 'practice'].includes(next.searchParams.get('assess') ?? '') && !next.searchParams.get('lessonTask')
+                && !next.searchParams.has('smartCubeTask'))) destination = 'timer-external';
             }
             else if (path === '/appearance' || !inlineAccount() && path === '/account'
               && ['appearance', 'general'].includes(next.searchParams.get('settings') ?? next.searchParams.get('view') ?? '')) destination = 'appearance';

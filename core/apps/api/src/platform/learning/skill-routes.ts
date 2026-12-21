@@ -7,7 +7,7 @@ import { platformDb, platformQuery, publicCourse, type PlatformDb } from '../db.
 import { badRequest, conflict } from '../errors.js';
 import { privateNoStore } from '../http.js';
 import { readJsonObject } from '../validation.js';
-import { readAssignments } from './timer-task-routes.js';
+import { readPublicTaskSignals } from './timer-task-routes.js';
 
 const event = z.enum(PLATFORM_COURSE_EVENT_IDS);
 const identifier = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/)
@@ -26,10 +26,8 @@ type Evidence = NonNullable<PlatformSkillProfile['evidence']>[number];
 // These are learning signals, never automatic changes to the learner's skill ratings.
 // Use the same access, task-version and qualification rules as the homework panel.
 async function courseEvidence(db: PlatformDb, actor: PlatformActor, eventId: string) {
-  const assignments = await readAssignments(db, actor);
-  const completed = assignments.filter(({ assignment }) =>
-    assignment.completed && assignment.isPublic && assignment.timerTask.eventId === eventId)
-    .map(({ assignment }) => assignment.lessonId);
+  const assignments = await readPublicTaskSignals(db, actor, eventId);
+  const completed = [...new Set(assignments.map(({ lessonId }) => lessonId))];
   // Count each lesson once, even if it has multiple quizzes or repeated attempts.
   // Passing a quiz clears the need to review that quiz, not any other quiz.
   const rows = await platformQuery<Evidence & { quizNeedsReview: boolean }>(db, `

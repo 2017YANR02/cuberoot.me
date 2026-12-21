@@ -372,7 +372,8 @@ function StandardTrainer() {
   const resetOriSel = useTrainerStore(s => s.resetOriSel);
   const timing = useTrainerStore(s => s.timing);
   const setTiming = useTrainerStore(s => s.setTiming);
-  const [manualTiming, setManualTiming] = useState(false);
+  const [manualTiming, setManualTiming] = useState(() =>
+    !!parseTrainingAssignmentDestination(trainingSearch?.toString() ?? ''));
   const hardwareConnectedRef = useRef(false);
   const abandonCubeRef = useRef<() => boolean>(() => false);
   const mode = useTrainerStore(s => s.mode);

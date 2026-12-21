@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, BookOpen, CalendarDays, GraduationCap, Building2 } from '@app-foundation/icons/lucide';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChevronRight, BookOpen, CalendarDays, GraduationCap, Building2 } from '@app-foundation/icons/lucide';
 import { formatDateRangeIso, toLocalIsoDate } from '@cuberoot/shared/iso-date';
-import MoreToggle from '@/components/MoreToggle';
 import { homeContentHref, homeContentKey, homeContentLabels, homeSectionLabels, loadHomepageSlides, safeHomepageCover } from '@/lib/platform-homepage';
 import AppLink from '@/components/AppLink';
 import { SkeletonBlock } from '@/components/ContentSkeleton';
@@ -18,9 +17,7 @@ import { PlatformInstructorCard } from '../PlatformInstructorCard';
 import { PlatformCourseCards, PlatformCourseCover } from '../PlatformCourseCatalog';
 import { readGuestLessonProgress } from '@/lib/platform-learning';
 import type { Stage } from './recommendation-level';
-import { PLATFORM_TIMER_EVENTS, type PlatformHomeSlide, type PlatformSkillProfile } from '@cuberoot/shared/platform';
-import { eventPractice } from '@/lib/platform-learning-path';
-import { knows, matchesMethod, skillDefinitions } from '@/lib/platform-skills';
+import type { PlatformHomeSlide, PlatformSkillProfile } from '@cuberoot/shared/platform';
 import { CourseFeedback } from './SkillSummary';
 import type { usePlatformSkills } from './usePlatformSkills';
 import { excludedHomeCourses, recommendHomeCourses, type LearningContext, type RecommendedCourse } from './course-recommendations';
@@ -46,15 +43,15 @@ async function loadCandidates(eventId: string, signal: AbortSignal) {
   return [...courses.values()];
 }
 
-export function useHomeCourses({ eventId, stage, studied, guest, profile, owned, pending, ...context }: LearningContext & {
+export function useHomeCourses({ eventId, stage, currentCourseId, studied, guest, profile, owned, pending, beginnerOnly, performance, records, homework }: LearningContext & {
   eventId?: string; stage?: Stage; studied: ReadonlySet<string>; guest: boolean; pending: boolean;
   profile?: PlatformSkillProfile; owned?: ReadonlyMap<string, PlatformEntity>;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ eventId: string; items?: PlatformEntity[]; failed?: boolean }>();
-  const hasProfile = !!profile;
+  // Fetch the catalog in parallel, but wait for hidden-course preferences before displaying it.
   useEffect(() => {
-    if (!eventId || !hasProfile) return;
+    if (!eventId) return;
     const controller = new AbortController();
     setResult(undefined);
     void loadCandidates(eventId, controller.signal).then(items => {
@@ -63,9 +60,9 @@ export function useHomeCourses({ eventId, stage, studied, guest, profile, owned,
       if (!controller.signal.aborted) setResult({ eventId, failed: true });
     });
     return () => controller.abort();
-  }, [attempt, eventId, hasProfile]);
+  }, [attempt, eventId]);
 
-  const current = result?.eventId === eventId ? result : undefined;
+  const current = result?.eventId === eventId && profile ? result : undefined;
   const guestHistory = useMemo(() => {
     if (!guest || !current?.items) return;
     const history = new Set<string>();
@@ -82,42 +79,28 @@ export function useHomeCourses({ eventId, stage, studied, guest, profile, owned,
     }
     return { history, completed, records };
   }, [current, guest]);
-  const available = current?.items?.filter(item => !guestHistory?.completed.has(item.id));
-  const courses = !pending && !profile ? [] : !eventId || !available || pending ? undefined
-    : recommendHomeCourses(available, eventId, stage, guestHistory?.history ?? studied, profile, owned,
-      guestHistory ? { ...context, records: guestHistory.records } : context);
+  const previewCount = useMemo(() => current?.items?.filter(item => firstPlatformTrialLessonId(item)).length, [current]);
+  const courses = useMemo(() => {
+    if (!pending && !profile) return [];
+    if (!eventId || !current?.items || pending) return;
+    const available = guestHistory?.completed.size
+      ? current.items.filter(item => !guestHistory?.completed.has(item.id))
+      : current.items;
+    return recommendHomeCourses(available, eventId, stage, guestHistory?.history ?? studied, profile, owned,
+      { currentCourseId, beginnerOnly, performance, homework, records: guestHistory?.records ?? records });
+  }, [pending, profile, eventId, current, currentCourseId, guestHistory, stage, studied, owned, beginnerOnly, performance, homework, records]);
   return {
     courses,
+    showEmpty: !!profile && !currentCourseId,
     catalogCount: current?.items?.length,
-    previewCount: current?.items?.filter(item => firstPlatformTrialLessonId(item)).length,
+    previewCount,
     guestCompleted: guestHistory?.completed,
-    suggestion: courses?.length === 0 && eventId && profile ? practiceSuggestion(eventId, profile, stage) : undefined,
-    retry: hasProfile && current?.failed ? () => { setResult(undefined); setAttempt(value => value + 1); } : undefined,
+    retry: current?.failed ? () => { setResult(undefined); setAttempt(value => value + 1); } : undefined,
   };
 }
 
-// If the project has no suitable public course, link to a real practice
-// surface instead of presenting another puzzle's course as a personal match.
-function practiceSuggestion(eventId: string, profile: PlatformSkillProfile, stage?: Stage) {
-  if (!PLATFORM_TIMER_EVENTS.includes(eventId) && eventId !== '333fm' && eventId !== '333mbf') return;
-  const plan = eventPractice(eventId);
-  const skills = skillDefinitions(eventId).filter(item => matchesMethod(item, profile.method));
-  const focus = skills.find(item => profile.skills[item.id] === 'learning')
-    ?? skills.find(item => profile.skills[item.id] === 'unlearned');
-  if (focus) {
-    const prerequisite = skills.find(skill => focus.requires.includes(skill.id)
-      && profile.skills[skill.id] && !knows(profile.skills[skill.id]));
-    return { title: prerequisite ?? focus, href: plan.timer };
-  }
-  if (eventId === '333fm') return { title: { zh: '最少步练习', en: 'Fewest Moves practice' }, href: plan.timer };
-  if (eventId === '333mbf') return { title: { zh: '多盲记忆与执行', en: 'Multi-Blind memo and execution' }, href: plan.timer };
-  const drill = (eventId === '333' && profile.method !== 'roux' && profile.method !== 'zz' ? stage?.practice[0] : undefined)
-    ?? plan.drills[0] ?? plan.warmup;
-  return { title: drill.title, href: drill.href };
-}
-
-export function StageCourses({ courses, ownedCourses = noOwnedCourses, retry, skills, suggestion }: {
-  suggestion?: ReturnType<typeof practiceSuggestion>;
+export function StageCourses({ courses, ownedCourses = noOwnedCourses, retry, skills, showEmpty }: {
+  showEmpty?: boolean;
   skills?: ReturnType<typeof usePlatformSkills>;
   courses?: (PlatformEntity & Partial<Pick<RecommendedCourse, 'reason'>>)[];
   ownedCourses?: ReadonlyMap<string, PlatformEntity>;
@@ -125,17 +108,15 @@ export function StageCourses({ courses, ownedCourses = noOwnedCourses, retry, sk
 }) {
   const t = useT();
   const lang = useLang();
-  if (courses?.length === 0) return suggestion ? <section className="study-no-course">
-    <span>{t(`暂无匹配课程，可以先练习「${suggestion.title.zh}」`, `No matching courses yet. Try “${suggestion.title.en}”.`)}</span>
-    <AppLink className="platform-home-secondary" href={suggestion.href} prefetch={false}>
-      {suggestion.href.startsWith('/timer') ? t('打开计时器', 'Open timer')
-        : suggestion.href.startsWith('/tutorial') ? t('查看教程', 'View tutorial') : t('查看复盘', 'View reconstructions')}
-      <ArrowRight aria-hidden />
+  if (courses?.length === 0) return showEmpty ? <section className="study-no-course">
+    <span>{t('暂无匹配课程', 'No matching courses yet')}</span>
+    <AppLink className="platform-home-secondary" href="/platform/courses" prefetch={false}>
+      {t('浏览全部课程', 'Browse all courses')}<ChevronRight aria-hidden />
     </AppLink>
   </section> : null;
   return <section className="study-courses" aria-labelledby="study-courses-title" aria-busy={(!courses && !retry) || undefined}>
     <div className="study-heading"><h2 id="study-courses-title">{t('推荐课程', 'Recommended courses')}</h2>
-      <AppLink className="platform-home-secondary" href="/platform/courses">{t('全部课程', 'All courses')}<ArrowRight aria-hidden /></AppLink></div>
+      <AppLink className="platform-home-secondary" href="/platform/courses">{t('全部课程', 'All courses')}<ChevronRight aria-hidden /></AppLink></div>
     {retry ? <div className="platform-task-retry" role="status">{t('课程暂时无法加载', 'Courses unavailable')}
       <button type="button" className="platform-text-button" onClick={retry}>{t('重试', 'Retry')}</button>
     </div> : courses ? <PlatformCourseCards compact showTrial courses={courses.map(item => {
@@ -151,22 +132,34 @@ export function StageCourses({ courses, ownedCourses = noOwnedCourses, retry, sk
   </section>;
 }
 
-function useStageTeachers(eventId: string) {
+function useStageTeachers(eventId: string, attempt: number, failed: () => void) {
   const [teachers, setTeachers] = useState<TeacherDirectoryEntry[]>([]);
   useEffect(() => {
     let active = true;
-    void fetchTeacherDirectory().then(entries => {
+    // The public directory has no AbortSignal. Skip requests for mounts
+    // already discarded by the time React finishes committing effects.
+    queueMicrotask(() => {
       if (!active) return;
-      setTeachers(entries.filter(entry => entry.kind === 'teacher'));
-    }).catch(() => {});
+      void fetchTeacherDirectory().then(entries => {
+        if (active) setTeachers(entries.filter(entry => entry.kind === 'teacher'));
+      }).catch(() => { if (active) failed(); });
+    });
     return () => { active = false; };
-  }, []);
-  const names = [eventDisplayName(eventId, true), eventDisplayName(eventId, false), eventId].map(name => name.toLowerCase());
-  return teachers.filter(teacher => [...teacher.specialtiesZh, ...teacher.specialtiesEn].some(specialty => {
-    const puzzle = specialty.trim().split(/[：:\u00b7，,]/)[0].trim();
-    return toWcaEventId(puzzle) === eventId || names.includes(puzzle.toLowerCase())
-      || (eventId === '333' && /^(三阶魔方|三阶速拧|速拧|speedsolving)$/i.test(puzzle));
-  })).slice(0, 3);
+  }, [attempt, failed]);
+  return useMemo(() => {
+    const names = [eventDisplayName(eventId, true), eventDisplayName(eventId, false), eventId].map(name => name.toLowerCase());
+    const matches = (specialty: string) => {
+      const puzzle = specialty.trim().split(/[：:\u00b7，,]/)[0].trim();
+      return toWcaEventId(puzzle) === eventId || names.includes(puzzle.toLowerCase())
+        || (eventId === '333' && /^(三阶魔方|三阶速拧|速拧|speedsolving)$/i.test(puzzle));
+    };
+    const relevant: TeacherDirectoryEntry[] = [];
+    for (const teacher of teachers) {
+      if (teacher.specialtiesZh.some(matches) || teacher.specialtiesEn.some(matches)) relevant.push(teacher);
+      if (relevant.length === 3) break;
+    }
+    return relevant;
+  }, [eventId, teachers]);
 }
 
 function StageTeachers({ relevant }: { relevant: TeacherDirectoryEntry[] }) {
@@ -174,7 +167,7 @@ function StageTeachers({ relevant }: { relevant: TeacherDirectoryEntry[] }) {
   if (!relevant.length) return null;
   return <section className="study-teachers" aria-labelledby="study-teachers-title">
     <div className="study-heading"><h2 id="study-teachers-title">{t('推荐讲师', 'Featured instructors')}</h2>
-      <AppLink className="platform-home-secondary" href="/platform/teachers">{t('全部讲师', 'All instructors')}<ArrowRight aria-hidden /></AppLink></div>
+      <AppLink className="platform-home-secondary" href="/platform/teachers">{t('全部讲师', 'All instructors')}<ChevronRight aria-hidden /></AppLink></div>
     <div className="platform-course-catalog-grid">{relevant.map(teacher => <PlatformInstructorCard key={teacher.id} teacher={teacher} featured />)}</div>
   </section>;
 }
@@ -194,38 +187,62 @@ function FeaturedLink({ item }: { item: PlatformHomeSlide }) {
 function FeaturedContent({ items }: { items: PlatformHomeSlide[] }) {
   const t = useT();
   if (!items.length) return null;
-  const links = items.map(item => <FeaturedLink item={item} key={homeContentKey(item)} />);
   return <section className="study-featured" aria-labelledby="study-featured-title">
     <h2 id="study-featured-title">{t('平台精选', 'Platform highlights')}</h2>
-    <div className="study-features">{links.slice(0, 3)}</div>
-    {links.length > 3 && <details><MoreToggle as="summary">{t('更多精选', 'More highlights')}</MoreToggle>
-      <div className="study-features">{links.slice(3)}</div></details>}
+    <div className="study-features">{items.map(item => <FeaturedLink item={item} key={homeContentKey(item)} />)}</div>
   </section>;
 }
 
-export function HomeExplore({ now, eventId, profile, courses, owned, currentCourse, guestCompleted }: {
-  now: Date | undefined; eventId: string; profile?: PlatformSkillProfile;
+function useUpcomingEvents(attempt: number, onFailure: () => void) {
+  type Scheduled = { event: PlatformEntity; start: number };
+  const [upcoming, setUpcoming] = useState<Scheduled[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    let ordered: Scheduled[] = [];
+    let first: number | undefined;
+    let timer: number;
+    const update = () => {
+      window.clearTimeout(timer);
+      const now = Date.now();
+      const index = ordered.findIndex(item => item.start > now);
+      if (index !== first) setUpcoming(index < 0 ? [] : ordered.slice(index, index + 3));
+      first = index;
+      // Long delays can overflow the browser's signed 32-bit timeout.
+      if (index >= 0) timer = window.setTimeout(update, Math.min(ordered[index].start - now, 2_147_483_647));
+    };
+    void loadPlatformResource('events', { params: {}, pageSize: 60, signal: controller.signal }).then(({ items }) => {
+      if (controller.signal.aborted) return;
+      ordered = items.map(event => ({ event, start: Date.parse(String(event.data?.startsAt ?? '')) }))
+        .filter(item => Number.isFinite(item.start)).sort((a, b) => a.start - b.start);
+      update();
+      window.addEventListener('focus', update);
+    }).catch(() => { if (!controller.signal.aborted) onFailure(); });
+    return () => { controller.abort(); window.clearTimeout(timer); window.removeEventListener('focus', update); };
+  }, [attempt, onFailure]);
+  return upcoming;
+}
+
+export function HomeExplore({ eventId, profile, courses, owned, currentCourse, guestCompleted }: {
+  eventId: string; profile?: PlatformSkillProfile;
   courses?: PlatformEntity[]; owned?: ReadonlyMap<string, PlatformEntity>; currentCourse?: string; guestCompleted?: ReadonlySet<string>;
 }) {
-  const teachers = useStageTeachers(eventId);
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const onFailure = useCallback(() => setFailed(true), []);
+  const teachers = useStageTeachers(eventId, attempt, onFailure);
   const [slides, setSlides] = useState<PlatformHomeSlide[]>([]);
   const t = useT();
   const lang = useLang();
-  const [events, setEvents] = useState<PlatformEntity[]>([]);
+  const upcoming = useUpcomingEvents(attempt, onFailure);
   useEffect(() => {
     const controller = new AbortController();
     void loadHomepageSlides(controller.signal).then(items => {
       if (!controller.signal.aborted && Array.isArray(items)) {
         setSlides(items.filter(item => item?.id && Object.hasOwn(homeContentLabels, item.type) && Object.hasOwn(homeSectionLabels, item.section)));
       }
-    }).catch(() => {});
-    void loadPlatformResource('events', { params: {}, pageSize: 60, signal: controller.signal }).then(({ items }) => {
-      if (!controller.signal.aborted) setEvents(items);
-    }).catch(() => {});
+    }).catch(() => { if (!controller.signal.aborted) onFailure(); });
     return () => controller.abort();
-  }, []);
-  const start = (event: PlatformEntity) => Date.parse(String(event.data?.startsAt ?? ''));
-  const upcoming = now ? events.filter(event => start(event) > now.valueOf()).sort((a, b) => start(a) - start(b)).slice(0, 3) : [];
+  }, [attempt, onFailure]);
   // Public highlights follow the configured order. Personal recommendations,
   // teachers and events already shown on this page take precedence.
   const excluded = excludedHomeCourses(profile, owned);
@@ -234,20 +251,24 @@ export function HomeExplore({ now, eventId, profile, courses, owned, currentCour
   for (const course of courses ?? []) excluded.add(course.id);
   const visible = slides.filter(item => {
     if (item.type === 'teacher') return !teachers.some(teacher => String(teacher.id) === item.id);
-    if (item.type === 'event') return !upcoming.some(event => event.id === item.id);
+    if (item.type === 'event') return !upcoming.some(({ event }) => event.id === item.id);
     if (item.type !== 'course') return true;
     return profile && courses && !excluded.has(item.id);
   });
-  return <>
+  return <div className="study-discover">
     <FeaturedContent items={visible} />
+    {failed && <div className="platform-task-retry" role="status">
+      {t('部分内容暂时无法加载', 'Some sections are unavailable')}
+      <button type="button" className="platform-text-button" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>{t('重试', 'Retry')}</button>
+    </div>}
     <StageTeachers relevant={teachers} />
     {upcoming.length > 0 && <section className="study-explore" aria-labelledby="study-events-title">
       <div className="study-heading">
         <h2 id="study-events-title">{t('近期活动', 'Upcoming events')}</h2>
-        <AppLink className="platform-home-secondary" href="/platform/events">{t('全部活动', 'All events')}<ArrowRight aria-hidden /></AppLink>
+        <AppLink className="platform-home-secondary" href="/platform/events">{t('全部活动', 'All events')}<ChevronRight aria-hidden /></AppLink>
       </div>
-      <ul>{upcoming.map(event => {
-        const startDate = toLocalIsoDate(new Date(start(event)));
+      <ul>{upcoming.map(({ event, start }) => {
+        const startDate = toLocalIsoDate(new Date(start));
         const end = Date.parse(String(event.data?.endsAt ?? ''));
         const date = formatDateRangeIso(startDate, Number.isFinite(end) ? toLocalIsoDate(new Date(end)) : undefined);
         const venue = commerceRecord(event.data?.venue);
@@ -257,5 +278,5 @@ export function HomeExplore({ now, eventId, profile, courses, owned, currentCour
         </AppLink></li>;
       })}</ul>
     </section>}
-  </>;
+  </div>;
 }

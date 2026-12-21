@@ -330,20 +330,27 @@ const TABLES: Table[] = [
   { name: 'teaching_campuses', domain: 'teaching', origin: '0149', purpose: { zh: '机构校区；编码可选，仅非空时在机构内唯一，归档不可逆', en: 'Tenant campuses with optional codes that are unique only when present and terminal archival' }, cols: [
     { name: 'id UUID (PK), organization_id, code, name' }, { name: 'timezone, status, archived_at' }, { name: 'created_by_user_id, created_at, updated_at' },
   ] },
-  { name: 'teaching_groups', domain: 'teaching', origin: '0149', purpose: { zh: '机构班级，可归属校区；复合外键阻止跨租户关联', en: 'Tenant groups optionally attached to a campus, with composite foreign keys blocking cross-tenant links' }, cols: [
-    { name: 'id UUID (PK), organization_id, campus_id' }, { name: 'code, name, status, archived_at' }, { name: 'created_by_user_id, created_at, updated_at' },
+  { name: 'teaching_member_campuses', domain: 'teaching', origin: '0427', naturalKey: true, purpose: { zh: '老师和助教可绑定多个授课校区，班级指派仍限定具体负责范围', en: 'Teachers and assistants may teach at multiple campuses. Class assignments limit roster access.' }, cols: [
+    { name: 'organization_id, user_id, campus_id (PK)' },
+  ] },
+  { name: 'teaching_groups', domain: 'teaching', origin: '0149', evolved: [427, 432], purpose: { zh: '班级可不设校区，旧班级原有授权范围不变', en: 'Campuses are optional for new classes. Legacy permissions are preserved.' }, cols: [
+    { name: 'id UUID (PK), organization_id, campus_id, campus_optional' }, { name: 'code, name, status, archived_at' }, { name: 'created_by_user_id, created_at, updated_at' },
   ] },
   { name: 'teaching_relation_locks', domain: 'teaching', origin: '0149', evolved: [150], naturalKey: true, purpose: { zh: '永久保留的教学关系与证据自然键并发锁行，串行化有效期和幂等检查', en: 'Permanent teaching-relation and evidence-key lock rows serializing effective-range and idempotency checks' }, cols: [
     { name: 'id UUID (PK), organization_id' }, { name: 'relation_kind, subject_key, target_key (tenant UNIQUE)' }, { name: 'revision, created_at, touched_at' },
   ] },
+  { name: 'teaching_group_invites', domain: 'teaching', origin: '0428', purpose: { zh: '可供多人使用的班级邀请。只保存令牌摘要，加入时核对签发人的授课权限', en: 'Reusable class links store only the token digest and require current issuer authorization at join time.' }, cols: [
+    { name: 'id UUID (PK), organization_id, group_id, created_by_user_id' },
+    { name: 'token_hash, created_at, expires_at, revoked_at' },
+  ] },
   { name: 'student_group_memberships', domain: 'teaching', origin: '0149', naturalKey: true, purpose: { zh: '学员与班级的只追加有效期关系；同一学员与班级的有效区间不可重叠', en: 'Append-only effective-dated student-to-group memberships with no overlap per student and group' }, cols: [
     { name: 'id UUID (PK), organization_id, group_id, student_id' }, { name: 'effective_from, effective_to' }, { name: 'created_by_user_id, created_at' },
   ] },
-  { name: 'teacher_assignments', domain: 'teaching', origin: '0149', naturalKey: true, purpose: { zh: '老师对班级或个别学员的长期可见范围；账号注销后保留稳定身份、姓名和角色快照', en: 'Long-term teacher scope over one group or student, retaining stable identity, name, and role snapshots after account deletion' }, cols: [
+  { name: 'teacher_assignments', domain: 'teaching', origin: '0149', evolved: [427], naturalKey: true, purpose: { zh: '按班级分配教学负责人，teaching_campus_assignments 视图核对授课校区。旧的个人指派只保留历史', en: 'Assign instructors to classes. The teaching_campus_assignments view checks campus bindings. Individual assignments are historical only.' }, cols: [
     { name: 'id UUID (PK), organization_id, teacher_user_id' }, { name: 'teacher_user_id_snapshot, teacher_display_name_snapshot, teacher_role_snapshot' }, { name: 'group_id XOR student_id, effective_from, effective_to, created_by_user_id' },
   ] },
-  { name: 'training_templates', domain: 'teaching', origin: '0150', purpose: { zh: '机构训练模板根记录；归档终态且内容版本另表保存', en: 'Organization training-template roots with terminal archival and separately versioned content' }, cols: [
-    { name: 'id UUID (PK), organization_id, name, description' }, { name: 'status, archived_at, created_by_user_id, created_at, updated_at' },
+  { name: 'training_templates', domain: 'teaching', origin: '0150', evolved: [431], purpose: { zh: '机构训练模板根记录；归档终态且内容版本另表保存', en: 'Organization training-template roots with terminal archival and separately versioned content' }, cols: [
+    { name: 'id UUID (PK), organization_id, name, description, builtin_key' }, { name: 'status, archived_at, created_by_user_id, created_at, updated_at' },
   ] },
   { name: 'training_template_versions', domain: 'teaching', origin: '0150', naturalKey: true, purpose: { zh: '只追加的训练模板版本，固定工具、活动与有界配置', en: 'Append-only training-template versions freezing tool, activity, and bounded configuration' }, cols: [
     { name: 'id UUID (PK), organization_id, template_id, version_number' }, { name: 'source, activity, title, instructions, tool_config JSONB' }, { name: 'created_by_user_id, published_by_user_id, created_at' },
@@ -351,7 +358,13 @@ const TABLES: Table[] = [
   { name: 'training_assignments', domain: 'teaching', origin: '0150', purpose: { zh: '训练任务草稿、发布与关闭状态机；发布时间、频率、期望次数与时区发布后冻结', en: 'Training-assignment draft, publish, and close lifecycle with schedule, expected count, and timezone frozen at publication' }, cols: [
     { name: 'id UUID (PK), organization_id, template_version_id' }, { name: 'title, instructions, schedule_kind, expected_count, timezone_snapshot' }, { name: 'starts_at, ends_at, status, published_at, closed_at' },
   ] },
-  { name: 'training_assignment_targets', domain: 'teaching', origin: '0150', naturalKey: true, purpose: { zh: '任务发布时展开并冻结的学员目标及提交、批改汇总', en: 'Publish-time student target snapshots with submission and review aggregates' }, cols: [
+  { name: 'teaching_smart_cube_attempts', domain: 'teaching', origin: '0431', naturalKey: true, purpose: { zh: '智能魔方任务逐把记录，按学员和练习周期去重，达标后计入进度', en: 'Smart cube attempts deduplicated per student and practice period. Only qualifying solves count.' }, cols: [
+    { name: 'solve_id UUID (PK), organization_id, assignment_id, student_id' }, { name: 'task_version, attempt_index, ms, move_count, longest_gap_ms, trace_digest, qualified, created_at' },
+  ] },
+  { name: 'teaching_task_groups', domain: 'teaching', origin: '0433', naturalKey: true, purpose: { zh: '作业发布时学员所属的其他目标班级，进度只记录一次', en: 'Additional selected classes for each student at publication, sharing one progress record.' }, cols: [
+    { name: 'organization_id, assignment_id, student_id, group_id (PK)' },
+  ] },
+  { name: 'training_assignment_targets', domain: 'teaching', origin: '0150', evolved: [433], naturalKey: true, purpose: { zh: '任务发布时展开并冻结的学员目标及提交、批改汇总', en: 'Publish-time student target snapshots with submission and review aggregates' }, cols: [
     { name: 'id UUID (PK), organization_id, assignment_id, target_kind' }, { name: 'group_id / student_id, source_group_id (NULL = direct student)' }, { name: 'display snapshots, evidence and latest-review aggregates' },
   ] },
   { name: 'training_assignment_goal_metrics', domain: 'teaching', origin: '0150', naturalKey: true, purpose: { zh: '按工具与活动注册表约束的任务目标指标', en: 'Assignment goal metrics constrained by the source-and-activity registry' }, cols: [
@@ -372,6 +385,9 @@ const TABLES: Table[] = [
   { name: 'student_account_binding_invites', domain: 'teaching', origin: '0150', naturalKey: true, purpose: { zh: '学员账号绑定邀请，只保存令牌哈希并保留消费、撤销或过期终态', en: 'Student account-binding invitations storing only token hashes with consumed, revoked, or expired terminal states' }, cols: [
     { name: 'id UUID (PK), organization_id, student_id, token_hash (UNIQUE)' }, { name: 'expires_at, expired_at, consumed_at / by, revoked_at / by' }, { name: 'created_by_user_id, created_at' },
   ] },
+  { name: 'student_binding_recipients', domain: 'teaching', origin: '0430', naturalKey: true, purpose: { zh: '限定学员绑定邀请的接收账号，账号注销后清除', en: 'Restrict an invitation to its recipient until account deletion.' }, cols: [
+    { name: 'invite_id UUID (PK), user_id' },
+  ] },
   { name: 'guardian_account_binding_invites', domain: 'teaching', origin: '0156', naturalKey: true, purpose: { zh: '监护账号绑定邀请，只保存令牌哈希并保留消费账号快照与不可变终态', en: 'Guardian account-binding invitations storing only token hashes with consumer snapshots and immutable terminal states' }, cols: [
     { name: 'id UUID (PK), organization_id, guardian_link_id, token_hash (UNIQUE)' }, { name: 'expires_at, expired_at, consumed_at / by / by_snapshot, revoked_at / by' }, { name: 'created_by_user_id, created_at' },
   ] },
@@ -381,22 +397,23 @@ const TABLES: Table[] = [
   { name: 'student_packages', domain: 'teaching', origin: '0147', evolved: [164], purpose: { zh: '学员课包合同快照；余额始终由课时流水求和', en: 'Student package contract snapshots whose balances are always derived from the credit ledger' }, cols: [
     { name: 'id UUID (PK), organization_id, student_id, product_id' }, { name: 'product / credit / price snapshots, lifecycle_status, acquisition_type' }, { name: 'valid_from, valid_until, external source tuple, credit_ledger_revision' },
   ] },
-  { name: 'teaching_sessions', domain: 'teaching', origin: '0147', evolved: [165], purpose: { zh: '机构课堂时间、时区与履约状态；取消课堂会原子释放目标补课', en: 'Tenant session schedule, timezone, and fulfilment state; cancellation atomically releases targeted makeups' }, cols: [
+  { name: 'teaching_sessions', domain: 'teaching', origin: '0147', evolved: [165, 426, 429], purpose: { zh: '机构课次时间、时区与履约状态。可关联班级并保留排课时的班名，取消课次会原子释放目标补课', en: 'Session schedule, timezone, status and optional class with its name at scheduling. Cancellation atomically releases targeted makeups' }, cols: [
+    { name: 'direct_booking, group_id, group_name_snapshot' },
     { name: 'id UUID (PK), organization_id, title' }, { name: 'starts_at, ends_at, timezone, status, version' }, { name: 'started_at, completed_at, cancelled_at' },
   ] },
   { name: 'session_teachers', domain: 'teaching', origin: '0147', evolved: [149], naturalKey: true, purpose: { zh: '课堂教师分配；账号删除后仍保留教师 ID 与姓名快照', en: 'Session teacher assignments retaining ID and display-name snapshots after account deletion' }, cols: [
     { name: 'id UUID (PK), organization_id, session_id' }, { name: 'teacher_user_id, teacher_user_id_snapshot, teacher_display_name_snapshot' }, { name: 'role, created_at' },
   ] },
-  { name: 'attendance_records', domain: 'teaching', origin: '0147', evolved: [165], naturalKey: true, purpose: { zh: '每位学员在每堂课的考勤与扣课规划；批准请假与 excused 状态必须同事务落地', en: 'Per-student session attendance and planned credit consumption; approved leave and excused status must commit together' }, cols: [
+  { name: 'attendance_records', domain: 'teaching', origin: '0147', evolved: [165, 425], naturalKey: true, purpose: { zh: '学员可只记出勤或按课包扣课。批准请假与 excused 状态必须同事务落地', en: 'Record attendance with optional package charges. Approved leave and excused status must commit together' }, cols: [
     { name: 'id UUID (PK), organization_id, session_id, student_id' }, { name: 'student_package_id, status, credit_cost, notes' }, { name: 'recorded_by_user_id, created_at, updated_at' },
   ] },
   { name: 'leave_requests', domain: 'teaching', origin: '0165', naturalKey: true, purpose: { zh: '按考勤留存待处理、批准、拒绝或取消的请假历史；批准与 excused 考勤原子同步', en: 'Auditable pending, approved, rejected, or cancelled leave history per attendance; approval atomically synchronizes excused attendance' }, cols: [
     { name: 'id UUID (PK), organization_id, session_id, attendance_id, student_id' }, { name: 'status, reason, decision_reason, decided_at' }, { name: 'requester / decider live ids and immutable identity snapshots, created_at, updated_at' },
   ] },
-  { name: 'makeup_attempts', domain: 'teaching', origin: '0165', naturalKey: true, purpose: { zh: '把已批准请假的来源考勤映射到未来目标考勤，并跟踪已安排、已完成、失败或取消状态', en: 'Map approved-leave source attendance to future target attendance and track scheduled, fulfilled, failed, or cancelled outcomes' }, cols: [
+  { name: 'makeup_attempts', domain: 'teaching', origin: '0165', evolved: [425], naturalKey: true, purpose: { zh: '记录批准请假后的补课安排与结果，沿用原课的只记出勤或课包扣课方式', en: 'Track makeup outcomes for approved leave, retaining the original attendance-only or package billing terms' }, cols: [
     { name: 'id UUID (PK), organization_id, source / target session and attendance ids' }, { name: 'student_id, student_package_id, credit_cost, status, reason' }, { name: 'creator / resolver live ids and immutable identity snapshots, resolution_reason, timestamps' },
   ] },
-  { name: 'lesson_credit_ledger', domain: 'teaching', origin: '0147', evolved: [164, 165], naturalKey: true, purpose: { zh: '只追加的课时账本；扣课、退款与等额撤销由课包父行串行保护，补课仅在到课完成时扣一次', en: 'Append-only credit ledger whose consumption, refunds, and exact reversals serialize on the package parent row; fulfilled makeup attendance consumes exactly once' }, cols: [
+  { name: 'lesson_credit_ledger', domain: 'teaching', origin: '0147', evolved: [164, 165], naturalKey: true, purpose: { zh: '只追加的课时账本；扣课、退款与等额撤销由课包父行串行保护，有课包的补课仅在到课完成时扣一次', en: 'Append-only credit ledger whose consumption, refunds, and exact reversals serialize on the package parent row; fulfilled package-backed makeup attendance consumes exactly once' }, cols: [
     { name: 'id BIGINT (PK), organization_id, student_package_id, student_id' }, { name: 'entry_type, delta, attendance_id, session_id, idempotency_key' }, { name: 'source / reversal references, actor snapshot, metadata, created_at' },
   ] },
   { name: 'session_events', domain: 'teaching', origin: '0147', evolved: [165], purpose: { zh: '只追加的课堂、考勤、请假与补课状态事件', en: 'Append-only session, attendance, leave, and makeup lifecycle events' }, cols: [
@@ -688,6 +705,16 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 417, slug: 'platform_course_distribution', desc: { zh: '允许下架课程时保留学习权益，撤回历史待审版本。', en: 'Delist courses without cancelling learner access and withdraw pending submissions.' } },
   { n: 419, slug: 'platform_learning_skills', desc: { zh: '按账号和项目记录技术掌握程度与课程反馈。', en: 'Track skills and course feedback by learner and puzzle.' } },
   { n: 420, slug: 'trail_films', desc: { zh: '为已绑定 WCA ID 的会员生成本人的参赛轨迹影片', en: 'Produce personal competition films for members with a linked WCA ID.' } },
+  { n: 425, slug: 'teaching_attendance_only', desc: { zh: '排课与补课支持只记出勤，不扣课时。', en: 'Record attendance without charging credits for lessons and makeups.' } },
+  { n: 426, slug: 'teaching_session_groups', desc: { zh: '课次可关联同机构班级，考勤名单独立保存。', en: 'Link sessions to a class in the same school while keeping attendance independent.' } },
+  { n: 427, slug: 'teaching_campus_scope', desc: { zh: '校区管理班级，学员可加入多个班级，老师与助教可绑定多个授课校区。', en: 'Require a campus for classes and support multiple class memberships and teaching campuses.' } },
+  { n: 428, slug: 'teaching_group_invites', desc: { zh: '老师可签发和撤销班级邀请，学员登录确认后加入。', en: 'Teachers can issue or revoke class invitations. Students sign in and confirm to join.' } },
+  { n: 434, slug: 'teaching_report_task_groups', desc: { zh: '查看学员周报时核对共同布置作业的所有班级。', en: 'Check every contributing class before showing a weekly report.' } },
+  { n: 433, slug: 'teaching_task_groups', desc: { zh: '多班共同布置作业时保存所有来源班级。', en: 'Preserve all selected source classes at assignment publication.' } },
+  { n: 432, slug: 'teaching_optional_campus', desc: { zh: '新建班级可不指定校区。', en: 'Allow new classes without a campus.' } },
+  { n: 431, slug: 'teaching_smart_cube_tasks', desc: { zh: '机构训练支持内置练习和智能魔方达标计数。', en: 'Built-in exercises and smart cube progress for schools.' } },
+  { n: 430, slug: 'student_binding_recipients', desc: { zh: '通过站内通知向指定账号邀请绑定学员档案。', en: 'Invite a specific account to link a student profile via notifications.' } },
+  { n: 429, slug: 'teaching_direct_booking', desc: { zh: '直接按学员排课，保留历史无班级课次的访问权限。', en: 'Schedule students directly and preserve access rules for legacy sessions.' } },
   { n: 421, slug: 'workspace_meetings', desc: { zh: '归档微信输入法会议纪要，支持团队检索和共同编辑。', en: 'Archive WeType summaries for team search and editing.' } },
   { n: 422, slug: 'membership_lifetime_free', desc: { zh: '将个人永久会员方案设为永久免费且仅限管理员手动开通。', en: 'Configure the personal lifetime membership plan as permanently free and admin-granted only.' } },
   { n: 423, slug: 'restore_pro_benefits', desc: { zh: '恢复独立的 Pro 权益条目，保留管理员的自定义内容。', en: 'Restore individual Pro benefits and preserve admin edits.' } },

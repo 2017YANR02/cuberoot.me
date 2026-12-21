@@ -23,7 +23,7 @@ export default function OrganizationStudentMessagesPage() {
           baseHref={baseHref}
           page={page}
           audience="staff"
-          canManage={hasTeachingPermission(organization.role, 'conversation:manage')}
+          canManage={organization.status === 'active' && hasTeachingPermission(organization.role, 'conversation:manage')}
         />
       ) : (
         <MutationMessage message={t('你没有查看该学员沟通记录的权限。', 'You do not have permission to view this learner’s conversations.')} error />

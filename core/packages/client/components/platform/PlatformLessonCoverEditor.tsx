@@ -3,8 +3,9 @@
 import { LessonVideoPlayer } from '@/components/video/LessonVideoPlayer';
 
 import MoreToggle from '@/components/MoreToggle';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useT } from '@/hooks/useT';
+import { getOwnerKey, useOwnerKey } from '@/lib/auth-store';
 import {
   loadPlatformManagedLessonMedia,
   platformMediaBrowserUrl,
@@ -12,6 +13,7 @@ import {
   type PlatformCourseManagementScope,
   type PlatformManagedLessonMedia,
 } from '@/lib/platform-gateway';
+import { useEditorChanges } from './PlatformEditorLeave';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 interface Props {
@@ -27,7 +29,13 @@ interface Props {
   onCoverUpdated?: (posterUrl: string | null) => void;
 }
 
-export function PlatformLessonCoverEditor({
+export function PlatformLessonCoverEditor(props: Props) {
+  const owner = useOwnerKey();
+  return <CoverEditor key={JSON.stringify([owner, props.scope, props.courseId, props.lessonId])} owner={owner} {...props} />;
+}
+
+function CoverEditor({
+  owner,
   scope,
   courseId,
   lessonId,
@@ -38,8 +46,15 @@ export function PlatformLessonCoverEditor({
   draftCover,
   draftCoverStatus,
   canClearDraftCover,
-}: Props) {
+}: Props & { owner: string }) {
   const t = useT();
+  // Canvas encoding and upload may finish after the account or lesson changed.
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const current = () => mounted.current && getOwnerKey() === owner;
   const fileInput = useRef<HTMLInputElement>(null);
   const [pickerVideo, setPickerVideo] = useState<HTMLVideoElement | null>(null);
   const previewObjectUrl = useRef<string | null>(null);
@@ -57,6 +72,7 @@ export function PlatformLessonCoverEditor({
   const [media, setMedia] = useState<PlatformManagedLessonMedia | null>(null);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  useEditorChanges({ busy: scope === 'instructor' && uploading });
   const [framePicker, setFramePicker] = useState(false);
   const [message, setMessage] = useState('');
   useEffect(() => () => {
@@ -64,22 +80,24 @@ export function PlatformLessonCoverEditor({
   }, []);
 
   const load = async (): Promise<PlatformManagedLessonMedia | null> => {
-    if (scope === 'classroom') return null;
+    if (scope === 'classroom' || !current()) return null;
     setLoading(true);
     setMessage('');
     try {
       const value = await loadPlatformManagedLessonMedia(scope, courseId, lessonId);
+      if (!current()) return null;
       setMedia(value);
       return value;
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : t('无法加载视频封面。', 'Could not load the video cover.'));
+      if (current()) setMessage(error instanceof Error ? error.message : t('无法加载视频封面。', 'Could not load the video cover.'));
       return null;
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
   const upload = async (file: File) => {
+    if (!current()) return;
     if (onDraftCover) {
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size === 0 || file.size > 5 * 1024 ** 2) {
         setMessage(t('请选择不超过 5 MB 的 JPEG、PNG 或 WebP 图片。', 'Choose a JPEG, PNG or WebP image up to 5 MB.'));
@@ -95,6 +113,7 @@ export function PlatformLessonCoverEditor({
     setMessage('');
     try {
       const result = await uploadPlatformLessonCover(scope, courseId, lessonId, file);
+      if (!current()) return;
       setFramePicker(false);
       if (result.lesson?.unchanged) {
         setMessage(t('当前封面已是这张图片。', 'This image is already the current cover.'));
@@ -106,6 +125,7 @@ export function PlatformLessonCoverEditor({
         onCoverUpdated?.(previewObjectUrl.current);
       } else {
         const updated = await load();
+        if (!current()) return;
         if (updated) onCoverUpdated?.(updated.posterUrl);
       }
       if (result.lesson?.editStatus === 'draft' || result.lesson?.status === 'draft') {
@@ -114,31 +134,38 @@ export function PlatformLessonCoverEditor({
         setMessage(t('封面已更新。', 'Cover updated.'));
       }
     } catch (error) {
-      setMessage(error instanceof Error && error.message === 'Restore the archived lesson to draft first'
+      if (current()) setMessage(error instanceof Error && error.message === 'Restore the archived lesson to draft first'
         ? t('请先将归档课时恢复为草稿，再更换封面。', 'Restore the archived lesson to draft before changing its cover.')
         : error instanceof Error ? error.message : t('封面上传失败。', 'Cover upload failed.'));
     } finally {
-      setUploading(false);
-      if (fileInput.current) fileInput.current.value = '';
+      if (current()) {
+        setUploading(false);
+        if (fileInput.current) fileInput.current.value = '';
+      }
     }
   };
 
   const captureFrame = async () => {
+    if (!current() || uploading) return;
     const element = currentVideo ? videoElement : pickerVideo;
     if (!element || element.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !element.videoWidth || !element.videoHeight) {
       setMessage(t('请先播放或拖动到要使用的画面。', 'Play or seek to the frame you want first.'));
       return;
     }
+    setUploading(true);
     try {
       const canvas = document.createElement('canvas');
       canvas.width = element.videoWidth;
       canvas.height = element.videoHeight;
       canvas.getContext('2d')?.drawImage(element, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+      if (!current()) return;
       if (!blob) throw new Error(t('无法读取当前画面。', 'Could not read the current frame.'));
       await upload(new File([blob], `lesson-${lessonId}-cover.jpg`, { type: 'image/jpeg' }));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : t('无法读取当前画面。', 'Could not read the current frame.'));
+      if (current()) setMessage(error instanceof Error ? error.message : t('无法读取当前画面。', 'Could not read the current frame.'));
+    } finally {
+      if (current()) setUploading(false);
     }
   };
 
@@ -162,7 +189,7 @@ export function PlatformLessonCoverEditor({
                 ? <img className="platform-video-cover-editor-preview" src={platformMediaBrowserUrl(media.posterUrl)} alt={t('当前视频封面', 'Current video cover')} />
                 : <p className="platform-domain-note">{t('当前没有自定义封面。', 'No custom cover yet.')}</p>)}
               <div className="platform-video-cover-editor-actions">
-                <input ref={fileInput} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+                <input ref={fileInput} className="sr-only" type="file" disabled={uploading} accept="image/jpeg,image/png,image/webp" onChange={(event) => {
                   const file = event.currentTarget.files?.[0];
                   if (file) void upload(file);
                 }} />
@@ -178,7 +205,7 @@ export function PlatformLessonCoverEditor({
                     {uploading ? t('正在保存…', 'Saving…') : t('使用当前画面', 'Use current frame')}
                   </button>
                 )}
-                {onDraftCover && canClearDraftCover && <button type="button" className="platform-button" onClick={() => onDraftCover()}>
+                {onDraftCover && canClearDraftCover && <button type="button" className="platform-button" disabled={uploading} onClick={() => onDraftCover()}>
                   {t('取消选择', 'Clear selection')}
                 </button>}
               </div>

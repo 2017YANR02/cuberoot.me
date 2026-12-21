@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { notificationOpenUrl, parseNotificationOpenUrl } from '@cuberoot/shared/notification-push';
-import { NotificationOpenQueue } from '../src/notification-navigation';
+import { NotificationOpenQueue, resolveInboxHomework } from '../src/notification-navigation';
 
 const tap = { kind: 'comp_announcement' as const, notificationId: '42', recipientUid: '7', link: '/wca/comp/Test2026?event=333' };
 describe('notification navigation', () => {
@@ -55,4 +55,59 @@ describe('notification navigation', () => {
       expect(parseNotificationOpenUrl(url.replace(appId, 'foreign'))).toBeNull();
     }
   });
+});
+
+describe('recipient-only homework destinations', () => {
+  const event = { ...tap, kind: 'inbox', link: '/notifications' };
+  const url = '/training/my-school?start=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  it('marks only the tapped homework as read and never follows arbitrary server links', async () => {
+    const send = vi.fn().mockResolvedValueOnce(Response.json({ link: '/account' }))
+      .mockResolvedValueOnce(Response.json({ link: url })).mockResolvedValueOnce(Response.json({ ok: true }));
+    vi.stubGlobal('fetch', send);
+    try {
+      expect(await resolveInboxHomework('31', 'fixture')).toBeNull();
+      expect(send).toHaveBeenCalledOnce();
+      expect(await resolveInboxHomework('42', 'fixture')).toBe(url);
+      expect(send).toHaveBeenLastCalledWith(expect.stringContaining('/v1/notifications/read'),
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ ids: [42] }) }));
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it('resolves the ID once and still waits for an attempt that started during lookup', async () => {
+    const queue = new NotificationOpenQueue();
+    const refreshed = Promise.withResolvers<void>();
+    const requests: string[] = [];
+    const lookup = { resolve: async (id: string) => { requests.push(id); return url; }, refresh: refreshed.resolve };
+    queue.offer(event);
+    expect(queue.take(7, true, false, lookup)).toBeNull();
+    queue.offer(event);
+    expect(queue.take(7, true, false, lookup)).toBeNull();
+    await refreshed.promise;
+    expect(queue.take(7, true, true, lookup)).toBeNull();
+    expect(queue.take(7, true, false, lookup)).toBe(url);
+    expect(queue.take(7, true, false, lookup)).toBeNull();
+    expect(requests).toEqual(['42']);
+  });
+  it('discards the result when a different user becomes active', async () => {
+    const queue = new NotificationOpenQueue();
+    const refreshed = Promise.withResolvers<void>();
+    const lookup = { resolve: async () => url, refresh: refreshed.resolve };
+    queue.offer(event);
+    expect(queue.take(7, true, false, lookup)).toBeNull();
+    await refreshed.promise;
+    expect(queue.take(8, true, false, lookup)).toBeNull();
+    expect(queue.take(7, true, false, lookup)).toBeNull();
+  });
+  it.each([null, 'offline', '/account', '//example.com', url + '#fragment', url + '&next=/login', url.replace('my-school', '..')])(
+    'falls back to the tapped inbox item for %s', async link => {
+      const queue = new NotificationOpenQueue();
+      const refreshed = Promise.withResolvers<void>();
+      const lookup = { resolve: async () => {
+        if (link === 'offline') throw new Error('offline');
+        return link;
+      }, refresh: refreshed.resolve };
+      queue.offer(event);
+      expect(queue.take(7, true, false, lookup)).toBeNull();
+      await refreshed.promise;
+      expect(queue.take(7, true, false, lookup)).toBe('/notifications?open=42');
+    });
 });

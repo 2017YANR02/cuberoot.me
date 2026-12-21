@@ -53,8 +53,11 @@ async function expire(tx: Tx, orgId: string) {
   await tx`UPDATE enterprise_verification_applications SET status = 'expired'
     WHERE organization_id = ${orgId} AND status = 'awaiting_transfer' AND expires_at <= NOW()`;
 }
+function currentStatus(row: Row): EnterpriseVerificationApplication['status'] {
+  return row.status === 'awaiting_transfer' && new Date(row.expires_at).getTime() <= Date.now() ? 'expired' : row.status;
+}
 function view(row: Row, withRecipient = false): EnterpriseVerificationApplication {
-  const status = row.status === 'awaiting_transfer' && new Date(row.expires_at).getTime() <= Date.now() ? 'expired' : row.status;
+  const status = currentStatus(row);
   return {
     id: row.id, organizationId: row.organization_id, organizationSlug: row.slug,
     legalName: row.legal_name, creditCode: row.credit_code, status,
@@ -77,14 +80,33 @@ routes.onError((error, c) => {
   return c.json({ error: 'Enterprise verification unavailable' }, 500);
 });
 
+async function acceptingApplications(tx: Tx) {
+  if (!ready()) return false;
+  const settings = await tx`SELECT encrypted_details FROM enterprise_verification_settings WHERE singleton`;
+  return settings.length > 0 && unseal('settings', settings[0].encrypted_details).enabled === true;
+}
+
+// The workspace only needs an action state. Never read an application's
+// encrypted materials or transfer instructions for the overview.
+routes.get(`${root}/organizations/:slug/status`, async c => {
+  const actor = await requireAppUserId(c);
+  const result = await sql.begin(async tx => {
+    const org = await access(tx, c.req.param('slug'), actor);
+    const rows = await tx`SELECT status, expires_at FROM enterprise_verification_applications
+      WHERE organization_id = ${org.id} ORDER BY created_at DESC LIMIT 1`;
+    if (rows.length) return { status: currentStatus(rows[0]) };
+    return await acceptingApplications(tx) ? { status: 'not_submitted' } : null;
+  });
+  return c.json(result);
+});
+
 routes.get(`${root}/organizations/:slug`, async c => {
   const actor = await requireAppUserId(c);
   const result = await sql.begin(async tx => {
     const org = await access(tx, c.req.param('slug'), actor);
     const rows = await tx`SELECT a.*, ${org.slug}::text AS slug FROM enterprise_verification_applications a
       WHERE organization_id = ${org.id} ORDER BY created_at DESC LIMIT 1`;
-    const settings = ready() ? await tx`SELECT encrypted_details FROM enterprise_verification_settings WHERE singleton` : [];
-    const available = settings.length > 0 && unseal('settings', settings[0].encrypted_details).enabled === true;
+    const available = await acceptingApplications(tx);
     return { available, ocrEnabled: aliyunLicenseOcrEnabled(), application: rows.length ? view(rows[0], ready()) : null };
   });
   return c.json(result);

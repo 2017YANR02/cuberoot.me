@@ -1,9 +1,10 @@
+import { notifyAssignedStudents } from '../training/assignment-notifications.js';
 import { query, sql } from '../../db/connection.js';
 import { withDeniedAccessAudit } from '../access/audit.js';
 import { accessForRead, requirePermission, accessForWrite, requireWritable } from '../access/organization.js';
 import { hasOrganizationTrainingScope, ACTIVE_TRAINING_SCOPE_CTE, activeTrainingScopeParams, touchTrainingRelationLock } from '../access/student.js';
 import { trainingAssignmentToJson } from '../serialization/training.js';
-import { trainingResourceMissing, assertTrainingAssignmentScope, trainingAssignmentEnvelope, lockAndValidateTrainingSelectors, replaceTrainingAssignmentDraft, insertTrainingAudit } from '../training/assignments.js';
+import { checkDraftRevision, trainingResourceMissing, assertTrainingAssignmentScope, trainingAssignmentEnvelope, lockAndValidateTrainingSelectors, replaceTrainingAssignmentDraft, insertTrainingAudit } from '../training/assignments.js';
 import { type JsonObject, type MutationResult } from '../types.js';
 import { consumeMutationAttempt, withRepeatableReadRetry, beginIdempotency, completeIdempotency } from '../transactions.js';
 import { TeachingApiException, crmConflict } from '../errors.js';
@@ -19,14 +20,15 @@ export const trainingAssignmentsRepository: Pick<TeachingSaasRepository,
       const statusSql = filter.status === null ? '' : ' AND assignment.status = ?';
       const statusParams = filter.status === null ? [] : [filter.status];
       const organizationScope = hasOrganizationTrainingScope(access.role);
-      const scopeCte = organizationScope ? '' : `${ACTIVE_TRAINING_SCOPE_CTE},`;
+      const scopeCte = organizationScope ? '' : ACTIVE_TRAINING_SCOPE_CTE;
       const scopeSql = organizationScope ? '' : ` AND EXISTS (
         SELECT 1 FROM training_assignment_targets visible_target
         WHERE visible_target.organization_id = assignment.organization_id
           AND visible_target.assignment_id = assignment.id
           AND (
             (visible_target.target_kind = 'group' AND visible_target.group_id IN (SELECT id FROM scoped_group_ids))
-            OR (visible_target.target_kind = 'student' AND visible_target.student_id IN (SELECT id FROM scoped_student_ids))
+            OR (visible_target.target_kind = 'student' AND visible_target.source_group_id IS NULL
+              AND visible_target.student_id IN (SELECT id FROM scoped_student_ids))
           )
       )`;
       const scopeParams = organizationScope ? [] : activeTrainingScopeParams(access, actor);
@@ -58,7 +60,8 @@ export const trainingAssignmentsRepository: Pick<TeachingSaasRepository,
         requirePermission(access, 'training:assignment:read');
         const rows = await tx`
           SELECT * FROM training_assignments
-          WHERE organization_id = ${access.id} AND id = ${assignmentId}`;
+          WHERE organization_id = ${access.id} AND id = ${assignmentId}
+          FOR SHARE`;
         if (!rows.length) {
           await trainingResourceMissing(tx, 'training_assignments', assignmentId, 'Training assignment not found');
         }
@@ -86,13 +89,13 @@ export const trainingAssignmentsRepository: Pick<TeachingSaasRepository,
             tx, actor.userId, access.id, 'training.assignment.create', idempotencyKey, requestHash,
           );
           if ('replay' in idem) return idem.replay;
-          await lockAndValidateTrainingSelectors(tx, access, actor, input);
+          const version = await lockAndValidateTrainingSelectors(tx, access, actor, input);
           const rows = await tx`
             INSERT INTO training_assignments (
               organization_id, template_version_id, title, instructions, schedule_kind,
               expected_count, timezone_snapshot, starts_at, ends_at, created_by_user_id
             ) VALUES (
-              ${access.id}, ${input.templateVersionId}, ${input.title}, ${input.instructions},
+              ${access.id}, ${String(version.id)}, ${input.title}, ${input.instructions},
               ${input.scheduleKind}, ${input.expectedCount}, ${access.timezone},
               ${input.startsAt}, ${input.endsAt}, ${actor.userId}
             ) RETURNING *`;
@@ -115,7 +118,7 @@ export const trainingAssignmentsRepository: Pick<TeachingSaasRepository,
   },
 
   async reviseTrainingAssignment(
-    actor, slug, assignmentId, input, idempotencyKey, requestHash, requestId,
+    actor, slug, assignmentId, input, idempotencyKey, requestHash, requestId, expectedRevision,
   ) {
     await consumeMutationAttempt(actor.userId, `training.assignment.revise:${assignmentId}`, 180, '1 minute');
     return withDeniedAccessAudit(actor, slug, 'training.assignment.revise', requestId, async () => {
@@ -139,13 +142,14 @@ export const trainingAssignmentsRepository: Pick<TeachingSaasRepository,
             idempotencyKey, requestHash,
           );
           if ('replay' in idem) return idem.replay;
+          await checkDraftRevision(tx, access.id, assignmentId, expectedRevision);
           if (String(rows[0].status) !== 'draft') {
             throw new TeachingApiException('CONFLICT', 409, 'Only draft training assignments can be revised');
           }
-          await lockAndValidateTrainingSelectors(tx, access, actor, input);
+          const version = await lockAndValidateTrainingSelectors(tx, access, actor, input);
           await tx`
             UPDATE training_assignments
-            SET template_version_id = ${input.templateVersionId}, title = ${input.title},
+            SET template_version_id = ${String(version.id)}, title = ${input.title},
                 instructions = ${input.instructions}, schedule_kind = ${input.scheduleKind},
                 expected_count = ${input.expectedCount}, starts_at = ${input.startsAt},
                 ends_at = ${input.endsAt}
@@ -168,7 +172,7 @@ export const trainingAssignmentsRepository: Pick<TeachingSaasRepository,
   },
 
   async publishTrainingAssignment(
-    actor, slug, assignmentId, idempotencyKey, requestHash, requestId,
+    actor, slug, assignmentId, idempotencyKey, requestHash, requestId, expectedRevision,
   ) {
     await consumeMutationAttempt(actor.userId, `training.assignment.publish:${assignmentId}`, 120, '1 minute');
     return withDeniedAccessAudit(actor, slug, 'training.assignment.publish', requestId, async () => {
@@ -209,11 +213,15 @@ export const trainingAssignmentsRepository: Pick<TeachingSaasRepository,
             idempotencyKey, requestHash,
           );
           if ('replay' in idem) return idem.replay;
+          await checkDraftRevision(tx, access.id, assignmentId, expectedRevision);
           if (String(assignment.status) !== 'draft') {
             throw new TeachingApiException('CONFLICT', 409, 'Only draft training assignments can be published');
           }
           const instantRows = await tx`SELECT clock_timestamp() AS published_at`;
           const publishedAt = iso(instantRows[0].published_at);
+          if (assignment.ends_at != null && Date.parse(iso(assignment.ends_at)) <= Date.parse(publishedAt)) {
+            throw new TeachingApiException('CONFLICT', 409, 'The training deadline has passed.');
+          }
 
           for (const groupId of groupIds) {
             await touchTrainingRelationLock(tx, access.id, 'student_group', '*', groupId);
@@ -316,6 +324,7 @@ export const trainingAssignmentsRepository: Pick<TeachingSaasRepository,
             UPDATE training_assignments
             SET status = 'published', published_at = ${publishedAt}, published_by_user_id = ${actor.userId}
             WHERE organization_id = ${access.id} AND id = ${assignmentId}`;
+          await notifyAssignedStudents(tx, access.id, { assignmentId, studentIds: allStudentIds });
           const body = await trainingAssignmentEnvelope(tx, access.id, assignmentId);
           await insertTrainingAudit(
             tx, access, actor, 'training.assignment.publish', 'training_assignment', assignmentId,

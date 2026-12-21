@@ -1,0 +1,115 @@
+.org-schedule-toolbar > select.org-form-control { width: fit-content; max-width: min(100%, 18rem); }
+.lesson-times, .lesson-roster { display: grid; gap: 12px; min-width: 0; }
+.lesson-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; font-variant-numeric: tabular-nums; }
+.lesson-line > strong { overflow-wrap: anywhere; font-size: .9375rem; }
+.lesson-line > .btn-secondary { padding: 8px 12px; font-size: .875rem; min-height: 42px; }
+.lesson-line > [aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
+.lesson-line > .org-form-control { flex: 1 1 10rem; min-width: 0; width: 0; }
+.lesson-line > .org-form-control[type="number"] { flex: 0 1 5rem; }
+.lesson-line > .date-input { max-width: 100%; }
+.lesson-line .org-text-button, .lesson-roster .org-text-button { min-height: 40px; }
+.lesson-summary { padding-block: 8px; font-variant-numeric: tabular-nums; }
+.lesson-options > summary { cursor: pointer; padding: 8px 0; overflow-wrap: anywhere; }
+.lesson-options[open] > * + * { margin-top: 10px; }
+.lesson-attendance .org-table-control { font-size: 1rem; }
+.lesson-attendance td { overflow-wrap: anywhere; }
+.lesson-attendance .org-form-actions { margin-top: 16px; }
+.lesson-attendance .org-table { min-width: 0; }
+.lesson-attendance .org-table td:last-child { padding-inline-end: 0; }
+.lesson-attendance .org-table-control { min-height: 44px; max-width: 100%; }
+.lesson-mark { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+@media (max-width: 540px) {
+  .lesson-attendance .org-table :is(td, th) { padding-inline-end: 6px; font-size: .875rem; }
+  .lesson-attendance .org-table-control { max-width: 7.5rem; }
+}
+
+.org-form .org-revoke-session { color: var(--destructive); background: transparent; border: 0; min-height: 44px; cursor: pointer; }
+
+.lesson-time-fields {
+  display: grid;
+  grid-template-columns: 1.28fr 1fr 1fr;
+  gap: 12px;
+}
+.lesson-day { display: grid; align-content: start; gap: 6px; font-size: .9rem; line-height: 1.45; min-width: 0; }
+.lesson-day .date-input, .lesson-day .date-input__display { width: 100%; min-width: 0; max-width: 100%; }
+.lesson-day .date-input__display { font-size: 1rem; min-height: 44px; border-radius: 12px; }
+.lesson-end { color: var(--muted-foreground); font-variant-numeric: tabular-nums; font-size: .92rem; }
+.lesson-end summary { cursor: pointer; padding-block: 4px; }
+.lesson-end label { width: min(100%, 14rem); padding-top: 8px; }
+.lesson-roster + .lesson-options { border-top: 1px solid var(--border-default); padding-top: 6px; }
+.lesson-times ~ .lesson-options { font-size: .94rem; }
+.lesson-roster { gap: 8px; }
+.lesson-student-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-width: 0; gap: 8px; }
+.lesson-student-pages .search-input { min-width: 0; flex: 1 1 12rem; }
+.lesson-student-pages .search-control { min-height: 44px; font-size: 1rem; }
+.lesson-student-pages .org-row-action { align-items: center; font-variant-numeric: tabular-nums; }
+.lesson-roster .lesson-line > .org-help { overflow-wrap: anywhere; }
+.lesson-roster .lesson-line > .btn-secondary { margin-inline-start: auto; }
+.lesson-roster .lesson-line:empty { display: none; }
+.lesson-roster .lesson-line > .org-text-button { margin-inline-start: auto; color: var(--destructive); }
+@container teaching-workspace (max-width: 30rem) {
+  .lesson-time-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .lesson-day { grid-column: 1 / -1; }
+  .lesson-roster .lesson-line > select.org-form-control { flex-basis: 100%; }
+}
+.lesson-attendance .lesson-mark { align-items: center; margin-bottom: 12px; }
+.lesson-attendance .lesson-mark h2 { margin: 0; }
+.lesson-attendance .lesson-mark p { margin: 4px 0 0; }
+.lesson-summary > span { margin-inline-end: auto; color: var(--muted-foreground); }
+.lesson-options > summary { font-weight: 550; }
+.lesson-date { font-size: 1.02rem; font-variant-numeric: tabular-nums; }
+.lesson-attendance .org-table :is(td, th) { vertical-align: middle; }
+.lesson-attendance .org-table-control { border-radius: 12px; padding-inline: 10px; border-color: var(--input); }
+.lesson-attendance th { font-size: .875rem; font-weight: 500; color: var(--muted-foreground); }
+@container teaching-workspace (max-width: 30rem) {
+  .lesson-attendance .org-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .lesson-attendance .org-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding-block: 12px; border-bottom: 1px solid var(--border-default); }
+  .lesson-attendance .org-table tr td { padding: 0; border: none; }
+  .lesson-attendance td:first-child { font-weight: 600; }
+  .lesson-attendance td:nth-child(2) { grid-area: 1 / 2 / 3 / 3; }
+  .lesson-attendance td:last-child { grid-area: 2 / 1; color: var(--muted-foreground); }
+  .lesson-summary > span { flex-basis: 100%; }
+}
+.lesson-zone { display: flex; flex-wrap: wrap; gap: 3px 14px; }
+.lesson-attendance .org-table-control:disabled { cursor: not-allowed; }
+
+.lesson-header { display: grid; gap: 6px; }
+.lesson-header .org-heading-row { align-items: center; justify-content: space-between; }
+.lesson-header .org-heading-row h2 { font-size: 1.5rem; margin: 0; }
+.lesson-header .lesson-date { color: var(--work-quiet); font-size: .9375rem; }
+.lesson-header .lesson-date .btn-secondary { margin-inline-start: auto; }
+.lesson-header .org-row-meta { margin: 0; }
+.lesson-result { scroll-margin-block: 80px 20px; }
+.lesson-result:empty { display: none; }
+.lesson-result:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lesson-result .teaching-message { flex: 1 1 18rem; }
+.lesson-requests .lesson-mark h2 { margin: 0; }
+.lesson-requests .school-leave-record[data-pending] { padding: 16px; background: var(--work-tint); border: none; border-radius: 12px; }
+.lesson-requests .org-list { gap: 10px; margin-top: 12px; }
+.lesson-requests .lesson-request-create { margin-top: 6px; }
+.lesson-requests .school-leave-actions :is(.btn-primary, .btn-secondary, .school-leave-cancel) { flex-shrink: 0; word-break: keep-all; }
+.lesson-requests .school-leave-actions label { flex-basis: 100%; }
+.lesson-requests .school-leave-cancel { margin-inline-end: auto; }
+.lesson-mark > .btn-secondary { margin-inline-start: auto; }
+.lesson-attendance .org-table { table-layout: fixed; }
+.lesson-attendance .org-table tr[data-changed] { background: var(--work-tint); }
+.lesson-attendance .org-table :is(td,th):first-child { padding-inline-start: 10px; }
+.lesson-attendance .org-table :is(td,th):last-child { text-align: end; padding-inline-end: 10px; }
+.lesson-attendance .org-table-control { width: min(100%, 12rem); }
+.lesson-cost-label { display: none; }
+.lesson-feedback .org-form { max-width: none; }
+.lesson-feedback .org-list h3 { margin: 24px 0 4px; font-size: 1.0625rem; }
+.lesson-feedback .lesson-audience { background: var(--work-tint); padding: 12px; border-radius: 12px; margin: 0; }
+.lesson-audience .work-facts { margin-inline-end: auto; font-size: .9375rem; }
+.lesson-cancel summary { color: var(--destructive); }
+.lesson-times ~ .lesson-roster { padding-top: 16px; border-top: 1px solid var(--border-default); }
+.lesson-time-fields > label { min-width: 0; }
+.lesson-roster .lesson-line > .org-form-control:not([type=number]) { width: auto; flex: 1 1 13rem; }
+@container teaching-workspace (max-width: 30rem) {
+  .lesson-attendance .org-table, .lesson-attendance .org-table tbody { display: block; }
+  .lesson-attendance .org-table .lesson-cost-label { display: inline; }
+  .lesson-attendance .org-table select.org-table-control { width: min(8rem, 40cqw); }
+  .lesson-attendance .org-table tr td:last-child { text-align: start; padding-inline: 10px 0; }
+  .lesson-summary .btn-primary { width: 100%; }
+  .lesson-requests .school-leave-record[data-pending] { padding: 12px; }
+}

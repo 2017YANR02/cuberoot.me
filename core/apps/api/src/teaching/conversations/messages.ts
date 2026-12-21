@@ -31,7 +31,7 @@ export async function conversationRecipients(
         AND member.role IN ('teacher', 'assistant')
         AND (
           EXISTS (
-            SELECT 1 FROM teacher_assignments assignment
+            SELECT 1 FROM teaching_campus_assignments assignment
             WHERE assignment.organization_id = member.organization_id
               AND assignment.teacher_user_id = member.user_id
               AND assignment.student_id = ${scope.student.id}
@@ -39,7 +39,7 @@ export async function conversationRecipients(
               AND (assignment.effective_to IS NULL OR assignment.effective_to > clock_timestamp())
           ) OR EXISTS (
             SELECT 1
-            FROM teacher_assignments assignment
+            FROM teaching_campus_assignments assignment
             JOIN teaching_groups teaching_group
               ON teaching_group.organization_id = assignment.organization_id
              AND teaching_group.id = assignment.group_id

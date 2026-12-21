@@ -1,6 +1,6 @@
 import type { PlatformSkillProfile, PlatformTimerAssignment } from '@cuberoot/shared/platform';
 import { courseSkillId, knows, matchesMethod, skillDefinitions, solvingMethodsFor, type SkillDefinition } from '@/lib/platform-skills';
-import { courseCatalogDetails, courseLevelTag, courseTitleText, hasCompletedCourse } from '@/lib/platform-course-catalog';
+import { courseCatalogDetails, courseLevelTag, courseTitleText, firstPlatformTrialLessonId, hasCompletedCourse } from '@/lib/platform-course-catalog';
 import { commerceRecord } from '@/lib/platform-commerce-format';
 import type { PlatformEntity, PlatformLocaleText } from '@/lib/platform-types';
 import { recommendationLevel, type Performance, type Stage } from './recommendation-level';
@@ -8,6 +8,8 @@ import { recommendationLevel, type Performance, type Stage } from './recommendat
 type Details = ReturnType<typeof courseCatalogDetails>;
 export type RecommendedCourse = PlatformEntity & { reason: PlatformLocaleText };
 export type LearningContext = {
+  currentCourseId?: string;
+  beginnerOnly?: boolean;
   performance?: Performance;
   homework?: readonly PlatformTimerAssignment[];
   records?: readonly PlatformEntity[];
@@ -104,19 +106,34 @@ function legacySkill(details: ReturnType<typeof courseCatalogDetails>, title: st
   if (/入门|beginner|basics/.test(title) && !/(?:cfop|两步|two[ -]look)/.test(title)) return 'solve';
 }
 
-function inferredSkill(details: Details, title: string, eventId: string, definitions: readonly SkillDefinition[]) {
-  const known = legacySkill(details, title, eventId);
-  if (known && definitions.some(skill => skill.id === known)) return known;
-  // Reuse actual bilingual skill names, including acronyms, only within this
-  // project. A bare numbered PLL/OLL case does not imply a full algorithm set.
-  const text = ' ' + title.toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
-  const exact = definitions.filter(skill => {
+function indexSkills(definitions: readonly SkillDefinition[]) {
+  const byId = new Map(definitions.map(skill => [skill.id, skill]));
+  const names = definitions.map(skill => {
     const zh = skill.zh.split('（')[0].trim().toLowerCase();
     const en = skill.en.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-    return (zh.length >= 2 && /[\u4e00-\u9fff]/.test(zh) && title.includes(zh))
-      || (en.length >= 3 && text.includes(' ' + en + ' '));
+    return {
+      id: skill.id,
+      zh: zh.length >= 2 && /[\u4e00-\u9fff]/.test(zh) ? zh : undefined,
+      en: en.length >= 3 ? ' ' + en + ' ' : undefined,
+    };
   });
-  return exact.length === 1 ? exact[0].id : undefined;
+  return { byId, names };
+}
+
+function inferredSkill(details: Details, title: string, eventId: string, skills: ReturnType<typeof indexSkills>) {
+  const known = legacySkill(details, title, eventId);
+  if (known && skills.byId.has(known)) return known;
+  // Reuse actual bilingual skill names, including acronyms, only within this
+  // project. A bare numbered PLL/OLL case does not imply a full algorithm set.
+  if (!title) return;
+  const text = ' ' + title.toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
+  let match: string | undefined;
+  for (const { id, zh, en } of skills.names) {
+    if (!(zh && title.includes(zh)) && !(en && text.includes(en))) continue;
+    if (match) return; // Ambiguous titles cannot identify one skill.
+    match = id;
+  }
+  return match;
 }
 
 function courseGoal(title: string, eventId: string) {
@@ -128,16 +145,22 @@ function courseGoal(title: string, eventId: string) {
   return Number(seconds?.[1] ?? seconds?.[2]) || undefined;
 }
 
-function classify(course: PlatformEntity, eventId: string, definitions: readonly SkillDefinition[]) {
+function visibleCourseDetails(course: PlatformEntity, eventId: string) {
   const details = courseCatalogDetails(course, { inferPuzzle: true });
   if (details.lessonCount === 0 || (course.status && course.status !== 'published')
     || course.data?.isPublic === false || !details.puzzles.includes(eventId)) return;
+  return details;
+}
+
+function classify(course: PlatformEntity, eventId: string, skills: ReturnType<typeof indexSkills>) {
+  const details = visibleCourseDetails(course, eventId);
+  if (!details) return;
   const title = courseTitleText(course);
   const tagged = details.tags.some(tag => tag.startsWith('skill:'));
-  const summary = [course.summary, course.data?.summaryZh, course.data?.summaryEn].join(' ').toLowerCase();
   const id = tagged ? courseSkillId(details.tags)
-    : inferredSkill(details, title, eventId, definitions) ?? inferredSkill(details, summary, eventId, definitions);
-  const skill = definitions.find(item => item.id === id);
+    : inferredSkill(details, title, eventId, skills) ?? inferredSkill(details,
+      [course.summary, course.data?.summaryZh, course.data?.summaryEn].join(' ').toLowerCase(), eventId, skills);
+  const skill = id ? skills.byId.get(id) : undefined;
   if (tagged && (!skill || details.puzzles.length !== 1)) return;
   const goal = courseGoal(title, eventId);
   const level = courseLevelTag(details);
@@ -150,7 +173,8 @@ function classify(course: PlatformEntity, eventId: string, definitions: readonly
     : undefined;
   const teachers = course.data?.instructors;
   const teacher = Array.isArray(teachers) ? commerceRecord(teachers[0]) : {};
-  return { course, skill, difficulty, goal, introductory, teacher: String(teacher.id ?? teacher.teacherEntryId ?? details.instructors[0] ?? '') };
+  const practice = details.topics.includes('practice') || details.topics.includes('speed');
+  return { course, skill, difficulty, goal, introductory, practice, teacher: String(teacher.id ?? teacher.teacherEntryId ?? details.instructors[0] ?? '') };
 }
 
 export function excludedHomeCourses(profile?: PlatformSkillProfile, owned?: ReadonlyMap<string, PlatformEntity>) {
@@ -257,15 +281,27 @@ function reasonFor(status: string | undefined, activity: Activity | undefined, p
 export function recommendHomeCourses(courses: PlatformEntity[], eventId: string, stage: Stage | undefined, studied: ReadonlySet<string>,
   profile?: PlatformSkillProfile, owned?: ReadonlyMap<string, PlatformEntity>, context: LearningContext = {}): RecommendedCourse[] {
   if (profile && profile.eventId !== eventId) return [];
+  const hidden = excludedHomeCourses(profile, owned);
+  // A course in the continue-learning slot still provides evidence for related skills.
+  if (context.currentCourseId) hidden.add(context.currentCourseId);
+  const unique = [...new Map(courses.map(course => [course.id, course])).values()];
   const definitions = skillDefinitions(eventId);
+  const skills = indexSkills(definitions);
+  const catalog = unique.flatMap(course => {
+    const entry = classify(course, eventId, skills);
+    return entry ? [entry] : [];
+  });
+  const beginner = (entry: typeof catalog[number]) => entry.introductory || (!entry.practice && !entry.goal && entry.difficulty === 0);
+  if (context.beginnerOnly) {
+    return catalog.filter(entry => !hidden.has(entry.course.id) && beginner(entry))
+      .map(({ course, introductory }) => ({ course, introductory, started: studied.has(course.id), trial: !!firstPlatformTrialLessonId(course) }))
+      .sort((a, b) => Number(b.started) - Number(a.started) || Number(b.introductory) - Number(a.introductory)
+        || Number(b.trial) - Number(a.trial))
+      .slice(0, 4).map(({ course }) => ({ ...course, reason: { zh: '从基础开始', en: 'Start with the basics' } }));
+  }
   const method = solvingMethodsFor(eventId).find(item => item.id === profile?.method)?.id ?? null;
   const ratings = profile?.skills ?? {};
   const level = recommendationLevel(eventId, stage, context.performance);
-  const hidden = excludedHomeCourses(profile, owned);
-  const catalog = [...new Map(courses.map(course => [course.id, course])).values()].flatMap(course => {
-    const entry = classify(course, eventId, definitions);
-    return entry ? [entry] : [];
-  });
   const activity = studySignals(eventId, profile, owned, new Map(catalog.map(item => [item.course.id, item.skill?.id])), context);
   const started = (id: string) => studied.has(id) || !!activity.courses.get(id)?.progress;
   const ready = (id: string) => {
@@ -288,7 +324,8 @@ export function recommendHomeCourses(courses: PlatformEntity[], eventId: string,
   }
   const solved = ready('solve');
   const prior = level?.difficulty ?? (solved ? 1 : 0);
-  const candidates = catalog.flatMap(({ course, skill, difficulty, goal, introductory, teacher }, order) => {
+  const candidates = catalog.flatMap(entry => {
+    const { course, skill, difficulty, goal, introductory, teacher } = entry;
     if (hidden.has(course.id)) return [];
     const id = skill?.id;
     const status = id ? ratings[id] : undefined;
@@ -329,7 +366,7 @@ export function recommendHomeCourses(courses: PlatformEntity[], eventId: string,
       + (aligned ? 9 : 0) - (missing.length ? 10 : 0)
       - (!wants && !review && (work?.passed || work?.practiced || work?.progress === 10000) ? 22 : 0);
     const reason = reasonFor(status, work, prerequisite, next, aligned, distance != null && distance <= 0.45, level, difficulty);
-    return [{ course, score, reason, teacher, order, id, started: started(course.id), focus: wants || prerequisite || !!review }];
+    return [{ course, score, reason, teacher, id, started: started(course.id), focus: wants || prerequisite || !!review }];
   });
 
   // Without independent results or activity, respect a precise short list of
@@ -339,11 +376,15 @@ export function recommendHomeCourses(courses: PlatformEntity[], eventId: string,
   const chosen: RecommendedCourse[] = [];
   const teachers = new Set<string>();
   const topics = new Set<string>();
+  const priority = (item: typeof pool[number]) => item.score - (item.id && topics.has(item.id) ? 8 : 0);
+  const compare = (a: typeof pool[number], b: typeof pool[number]) => priority(b) - priority(a)
+    || Number(a.started) - Number(b.started) || Number(teachers.has(a.teacher)) - Number(teachers.has(b.teacher));
+  // Each pick changes topic and teacher priorities. Scan for one winner,
+  // keeping the catalog order on ties, instead of sorting every remaining row.
   while (pool.length && chosen.length < 4) {
-    const priority = (item: typeof pool[number]) => item.score - (item.id && topics.has(item.id) ? 8 : 0);
-    pool.sort((a, b) => priority(b) - priority(a) || Number(a.started) - Number(b.started)
-      || Number(teachers.has(a.teacher)) - Number(teachers.has(b.teacher)) || a.order - b.order);
-    const item = pool.shift()!;
+    let best = 0;
+    for (let i = 1; i < pool.length; i++) if (compare(pool[i], pool[best]) < 0) best = i;
+    const [item] = pool.splice(best, 1);
     chosen.push({ ...item.course, reason: item.reason });
     if (item.teacher) teachers.add(item.teacher);
     if (item.id) topics.add(item.id);

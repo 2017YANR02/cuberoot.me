@@ -32,9 +32,9 @@ export function InstructorPledge() {
 function AdmissionOverview({ organization = false, href, action }: { organization?: boolean; href: string; action: string }) {
   const t = useT();
   const steps = organization ? [
-    [t('创建企业', 'Create an enterprise'), t('填写企业名称与基本资料。', 'Enter your organization’s name and details.')],
-    [t('申请认证', 'Apply for verification'), t('提交企业认证资料，等待审核。', 'Submit the required documents for review.')],
-    [t('开始排课', 'Schedule classes'), t('认证通过后，添加校区、班级和学员，安排第一节课。', 'Once verified, add campuses, classes and learners, then schedule your first lesson.')],
+    [t('给工作台起名', 'Name your workspace'), t('个人老师可以用自己的名字。开始教学无需企业认证。', 'Use your own name if you teach independently. You can start without business verification.')],
+    [t('添加学员', 'Add a student'), t('填一个姓名或昵称就能建档，学员不需要先注册。', 'Start with a name or nickname. Your student can sign up later.')],
+    [t('安排第一节课', 'Schedule a lesson'), t('从学员档案排课。需要在线练习时，再私发邀请链接。', 'Schedule from the student profile. Send a private invite when you’re ready for online practice.')],
   ] : [
     [t('填写申请', 'Apply'), t('填写课程署名、擅长项目、教学经历和联系方式。线下授课还需填写城市。', 'Provide a course byline, puzzles, teaching experience and contact details. Include your city for in-person lessons.')],
     [t('查看审核结果', 'Check the decision'), t('审核结果会发到站内消息。需要补充资料时，可按审核意见修改后再提交。', 'Check your inbox for the decision. If changes are needed, edit your application and submit it again.')],
@@ -42,7 +42,7 @@ function AdmissionOverview({ organization = false, href, action }: { organizatio
   ];
   const benefits = organization ? [
     { icon: Building2, title: t('机构与校区', 'Schools and campuses'), body: t('统一管理校区和成员权限。', 'Manage campuses and member permissions.') },
-    { icon: UsersRound, title: t('学员与班级', 'Learners and classes'), body: t('管理学员、班级和家长责任关系。', 'Manage learners, classes and guardian relationships.') },
+    { icon: UsersRound, title: t('学员与班级', 'Learners and classes'), body: t('按需分班，给每个班级或学员指定老师。', 'Group students and assign teachers to a class or an individual.') },
     { icon: CalendarDays, title: t('课包与排课', 'Packages and scheduling'), body: t('安排课次，管理课时权益和请假。', 'Schedule lessons and manage credits and leave.') },
     { icon: BookOpen, title: t('训练与教学反馈', 'Training and feedback'), body: t('发布训练任务、教学周报及课后反馈。', 'Publish assignments, weekly reports and lesson feedback.') },
   ] : [
@@ -51,10 +51,10 @@ function AdmissionOverview({ organization = false, href, action }: { organizatio
     { icon: GraduationCap, title: t('学员管理', 'Learners'), body: t('查看学习进度，签发结课证书。', 'Track progress and issue certificates.') },
     { icon: Wallet, title: t('收益结算', 'Earnings'), body: t('查看分成明细，设置收款方式并申请提现。', 'View your share of sales, set up payouts and withdraw earnings.') },
   ];
-  return <div className="platform-admission-intro">
+  return <div className="platform-admission-intro" data-organization={organization || undefined}>
     <div className="platform-admission-hero-copy">
       <p>{organization
-        ? t('从校区排课到课后反馈，老师和教务人员可以在同一个工作台管理班级、学员和课包。', 'Teachers and staff can manage class schedules, learners, lesson packages and feedback in one workspace.')
+        ? t('自己带学生，或和团队一起教学，都可以在这里排课、布置训练和记录课时。', 'Schedule lessons, assign practice and track lesson credits on your own or with a team.')
         : t('用现有账号开设视频课或图文课。可以先申请，之后再决定是否公开讲师主页。', 'Teach with video or written lessons using your existing account. Decide later whether to publish your teaching profile.')}</p>
       <div className="platform-admission-actions">
         <AppLink className="platform-button platform-button-primary platform-admission-start" href={href} prefetch={false}>
@@ -90,5 +90,5 @@ export function InstructorAdmissionIntro({ signedIn, resume = false }: { signedI
 
 export function PlatformOrganizationAdmission() {
   const t = useT();
-  return <AdmissionOverview organization href="/platform/org" action={t('开始机构入驻', 'Get started')} />;
+  return <AdmissionOverview organization href="/platform/org" action={t('进入教学工作台', 'Open teaching workspace')} />;
 }

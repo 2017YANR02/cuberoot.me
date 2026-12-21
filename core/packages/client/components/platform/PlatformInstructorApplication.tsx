@@ -278,7 +278,7 @@ export function PlatformInstructorApplication(props: CommonProps) {
   return <PlatformInstructorApplicationForm key={owner} entity={formEntity} returning={Boolean(status || role === 'archived')}
     feedback={status === 'rejected' ? valueText(data.decisionNote).trim() : undefined}
     name={/^\d+$/.test(accountName) ? undefined : accountName} wcaId={user?.wcaId}
-    busy={Boolean(busy)} runAction={runAction} onSubmitted={() => router.replace('/platform/teachers/apply')}
+    busy={Boolean(busy)} runAction={runAction} onSubmitted={() => router.replace(t('/zh/platform/teachers/apply', '/platform/teachers/apply'))}
     actionError={applicationActionError} />;
 }
 

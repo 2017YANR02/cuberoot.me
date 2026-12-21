@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { parseAsInteger, parseAsStringEnum, useQueryState } from 'nuqs';
-import { ArrowRight, BookOpen, Plus, Receipt, UserRound, UsersRound, Wallet } from '@app-foundation/icons/lucide';
+import { ArrowRight, BookOpen, Plus, Receipt, UsersRound, Wallet } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
 import { CompactSelect } from '@/components/CompactSelect';
@@ -18,6 +18,7 @@ import { PLATFORM_INSTRUCTOR_PAGE_SIZES } from '@/lib/platform-routes';
 import { PlatformCourseCover } from './PlatformCourseCatalog';
 import { PlatformState } from './PlatformState';
 import { InstructorPayoutSettings } from './InstructorPayoutSettings';
+import { useInstructorNavigation } from './instructor-navigation';
 
 type Row = Record<string, unknown>;
 const rows = (value: unknown): Row[] => Array.isArray(value) ? value.filter((item): item is Row => !!item && typeof item === 'object') : [];
@@ -56,41 +57,45 @@ function TransactionList({ items }: {items: Row[]}) {
 
 export function InstructorOverview({ data }: {data: Row}) {
   const t = useT();
-  const tasks = [
-    { href: `${root}/courses`, icon: BookOpen, title: t('课程管理', 'Courses') },
-    { href: `${root}/students`, icon: UsersRound, title: t('学员管理', 'Learners') },
-    { href: `${root}/earnings`, icon: Wallet, title: t('收入与结算', 'Earnings') },
-    { href: `${root}/profile`, icon: UserRound, title: t('个人主页', 'Profile') },
-  ];
+  const tasks = useInstructorNavigation().filter(item => item.id !== 'instructor');
   const courses = rows(data.recentCourses);
   const firstCourse = Array.isArray(data.recentCourses) && !courses.length && Number(data.courseCount) === 0;
   return <div className="platform-learning-workspace platform-instructor-dashboard">
     <section className="platform-instructor-overview">
       <div className="platform-instructor-overview-heading">
         <h2>{t('教学概览', 'Teaching overview')}</h2>
-        <AppLink className="platform-button platform-button-primary" href={`${root}/videos/new`} prefetch={false}>
+        <AppLink className="btn-primary platform-studio-publish" href={`${root}/videos/new`} prefetch={false}>
           <Plus aria-hidden />{t('发布视频', 'Publish video')}
         </AppLink>
       </div>
       <dl className="platform-instructor-metrics platform-studio-metrics">
-        <div><dt><BookOpen size={18} aria-hidden />{t('课程总数','Total courses')}</dt><dd>{Number(data.courseCount??0)}</dd><AppLink href={`${root}/courses`}>{t('管理课程','Manage courses')}<ArrowRight size={14} aria-hidden /></AppLink></div>
-        <div><dt><UsersRound size={18} aria-hidden />{t('有效学员','Active learners')}</dt><dd>{Number(data.studentCount??0)}</dd><AppLink href={`${root}/students`}>{t('查看学员','View learners')}<ArrowRight size={14} aria-hidden /></AppLink></div>
+        <div><dt><BookOpen size={18} aria-hidden />{t('课程总数','Total courses')}</dt><dd>{Number(data.courseCount??0)}</dd></div>
+        <div><dt><UsersRound size={18} aria-hidden />{t('有效学员','Active learners')}</dt><dd>{Number(data.studentCount??0)}</dd></div>
         <MonthlyMetric data={data}/>
         <div><dt><Wallet size={18} aria-hidden />{t('可提现金额','Available for payout')}</dt><dd>{money(data.availableMinor,data.availableCurrency)}</dd><AppLink href={`${root}/earnings?earningsView=payouts`}>{t('前往结算','Manage payouts')}<ArrowRight size={14} aria-hidden /></AppLink></div>
       </dl>
     </section>
+    <nav className="platform-instructor-mobile-tasks" aria-label={t('常用操作', 'Teaching tasks')}>
+      <div className="platform-instructor-task-grid">
+        {tasks.map(({ href, icon, label }) => <AppLink key={href} href={href} prefetch={false}>
+          {icon}{label}
+        </AppLink>)}
+      </div>
+    </nav>
     <div className="platform-instructor-dashboard-body">
       <section>
         <div className="platform-instructor-activity-heading">
           <h2>{t('近期课程', 'Recent courses')}</h2>
-          {!firstCourse && <AppLink href={`${root}/courses`} prefetch={false}>{t('查看全部', 'View all')}<ArrowRight size={15} aria-hidden /></AppLink>}
+          {!firstCourse && <AppLink className="platform-studio-all-courses" href={`${root}/courses`} prefetch={false}>
+            {t('全部课程', 'All courses')}<ArrowRight size={15} aria-hidden />
+          </AppLink>}
         </div>
         {courses.length ? <ul className="platform-studio-course-list">{courses.map(course => {
           const title = commerceText(course, 'title', t) || t('未命名课程', 'Untitled course');
           const details = courseCatalogDetails({ id: String(course.id), title, data: course });
           const status = entityStatusLabel(course.status === 'unlisted' ? 'published' : text(course.status), t);
           return <li key={String(course.id)}>
-            <AppLink href={`${root}/courses/${course.id}`} prefetch={false}>
+            <AppLink href={`${root}/courses/${encodeURIComponent(String(course.id))}`} prefetch={false}>
               <PlatformCourseCover {...details} sizes="124px" />
               <div>
                 <strong>{title}</strong>
@@ -113,18 +118,11 @@ export function InstructorOverview({ data }: {data: Row}) {
       <section>
         <div className="platform-instructor-activity-heading">
           <h2>{t('近期交易', 'Recent transactions')}</h2>
-          <AppLink href={`${root}/earnings?earningsView=transactions`} prefetch={false}>{t('查看全部', 'View all')}<ArrowRight size={15} aria-hidden /></AppLink>
+          <AppLink href={`${root}/earnings?earningsView=transactions`} prefetch={false}>{t('交易明细', 'Transactions')}<ArrowRight size={15} aria-hidden /></AppLink>
         </div>
         <TransactionList items={rows(data.recent).slice(0, 4)} />
       </section>
     </div>
-    <nav className="platform-instructor-mobile-tasks" aria-label={t('常用操作', 'Teaching tasks')}>
-      <div className="platform-instructor-task-grid">
-        {tasks.map(({ href, icon: Icon, title }) => <AppLink key={href} href={href} prefetch={false}>
-          <Icon size={20} aria-hidden />{title}
-        </AppLink>)}
-      </div>
-    </nav>
   </div>;
 }
 

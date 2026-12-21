@@ -1,0 +1,59 @@
+.platform-main > .org-page.org-entry,
+.platform-organization-main > .org-page.org-entry {
+  width: 100%;
+  max-width: 32rem;
+  margin: clamp(32px, 10vh, 108px) auto;
+  padding: 0;
+  text-align: center;
+}
+.org-entry > svg { display: block; margin-inline: auto; color: var(--accent); }
+.org-page.org-entry > h1 { margin: 16px 0; font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 650; }
+.org-entry > p { line-height: 1.75; color: var(--muted-foreground); margin-bottom: 22px; }
+.org-school-list { display: grid; list-style: none; padding: 0; margin: 0; min-width: 0; text-align: start; }
+.org-school-list li + li { border-top: 1px solid var(--border-default); }
+.org-school-list li > a {
+  display: flex;
+  min-width: 0;
+  min-height: 64px;
+  align-items: center;
+  gap: 12px;
+  padding-block: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+.org-school-list li > a > span { display: grid; flex: 1; min-width: 0; gap: 4px; overflow-wrap: anywhere; }
+.org-school-list svg { color: var(--muted-foreground); flex: none; }
+.org-school-list small { font-size: .875rem; color: var(--muted-foreground); }
+.org-school-list strong { font-weight: 600; }
+.org-school-list a:is(:hover, :focus-visible, [aria-current]),
+.org-school-list a:is(:hover, :focus-visible, [aria-current]) svg { color: var(--accent); }
+.org-entry .org-school-list { margin-block-end: 16px; }
+.org-entry .org-school-buttons { justify-content: center; }
+.settings-dialog-panel.org-school-dialog { width: min(460px, calc(100vw - 32px)); align-items: stretch; gap: 12px; padding: 20px 24px; border-radius: 22px; }
+.org-school-dialog .org-school-list, .org-zone-options {
+  overflow-y: auto; overscroll-behavior: contain; max-height: min(53dvh, 36rem); scrollbar-width: thin;
+}
+.org-school-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.org-school-create .org-school-buttons { justify-content: flex-end; }
+.org-school-dialog :is(.btn-primary,.btn-secondary), .org-entry :is(.btn-primary,.btn-secondary), .org-studio-actions :is(.btn-primary,.btn-secondary) {
+  min-height: 44px; padding-inline: 18px; gap: 7px; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 999px; font-size: .9375rem; font-weight: 600;
+}
+.org-school-create fieldset { display: grid; gap: 17px; padding: 0; border: 0; margin: 0; min-width: 0; }
+.org-school-create fieldset > :is(label,div:not(.org-school-buttons)) { display: grid; gap: 6px; font-size: .9rem; font-weight: 600; min-width: 0; }
+.org-school-create p { color: var(--muted-foreground); line-height: 1.55; font-weight: 440; font-size: .875rem; margin: 0; }
+.org-school-create :is(.org-school-input,.org-zone-trigger), .org-school-dialog .search-input {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; min-width: 0; min-height: 46px;
+  font: inherit; font-weight: 450; font-size: 1rem; color: var(--foreground); padding: 8px 12px;
+  background: var(--background); border-radius: 12px; border: 1px solid var(--border-default);
+}
+.org-zone-trigger { cursor: pointer; text-align: start; gap: 10px; }
+.org-zone-trigger span { min-width: 0; overflow-wrap: anywhere; }
+.org-zone-options { display: grid; grid-template-columns: minmax(0,1fr); }
+.org-zone-options .org-zone-option {
+  display: flex; align-items: center; justify-content: space-between; min-height: 44px; border: 0; padding: 6px 0;
+  border-bottom: 1px solid var(--border-default); cursor: pointer; text-align: start; font: inherit; overflow-wrap: anywhere;
+  background: transparent; color: var(--foreground);
+}
+.org-zone-options .org-zone-option:is(:hover,:focus-visible,[aria-pressed=true]) { color: var(--accent); }
+@media (max-width: 480px) { .settings-dialog-panel.org-school-dialog { padding: 16px 18px; } }

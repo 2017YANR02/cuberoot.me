@@ -1,7 +1,10 @@
 'use client';
 
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useContext, useState, type FormEvent } from 'react';
 import type { TeachingConversationSummary } from '@cuberoot/shared/teaching';
+import { ChevronRight, MessageSquare, Plus } from '@app-foundation/icons/lucide';
+import SettingsDialog from '@/components/SettingsDialog';
+import { PlatformOrganizationContext } from '@/lib/platform-navigation-context';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import {
@@ -39,6 +42,10 @@ export default function TeachingConversationList({
   canManage,
 }: Props) {
   const t = useT();
+  const organization = useContext(PlatformOrganizationContext);
+  const hosted = audience === 'staff' && organization?.slug === orgSlug;
+  const useComposerDialog = hosted || audience === 'learner';
+  const [composing, setComposing] = useState(false);
   const operationKey = useOperationKey();
   const loader = useCallback(async () => {
     const response = await listTeachingConversations(orgSlug, studentId, page, PAGE_SIZE);
@@ -88,6 +95,7 @@ export default function TeachingConversationList({
         operationKey.get(),
       );
       setCreated(response.conversation);
+      if (useComposerDialog) setComposing(false);
       setSubject('');
       setBody('');
       operationKey.reset();
@@ -100,21 +108,76 @@ export default function TeachingConversationList({
     }
   }
 
+  const student = hosted ? conversations.result?.items.find(item => item.student.id === studentId)?.student ?? created?.student : undefined;
+  const feedback = <>
+    <MutationMessage message={mutationError || message} error={!!mutationError} />
+    {created && (
+      <AppLink href={`${baseHref}/${created.id}`} prefetch={false}>
+        {t('打开刚创建的主题', 'Open the new conversation')}
+      </AppLink>
+    )}
+  </>;
+  const composer = (close?: () => void) => (
+    <form className="teaching-form" onSubmit={submit} onChange={resetMutationState}>
+      <fieldset disabled={submitting}>
+        {student && <strong className="teaching-field-wide">{student.displayName}</strong>}
+        <label className="teaching-field-wide">
+          {t('主题', 'Subject')}
+          <input
+            autoComplete="off"
+            className="teaching-form-control"
+            value={subject}
+            onChange={(event) => setSubject(event.target.value)}
+            maxLength={200}
+            required
+          />
+        </label>
+        <label className="teaching-field-wide">
+          {t('消息内容', 'Message')}
+          <textarea
+            autoComplete="off"
+            className="teaching-form-control teaching-form-textarea teaching-conversation-compose"
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            maxLength={10_000}
+            required
+          />
+        </label>
+        <div className="teaching-form-actions">
+          {useComposerDialog && <button type="button" className="btn-secondary" onClick={close}>{t('取消', 'Cancel')}</button>}
+          <button className="teaching-form-button" type="submit">
+            {submitting ? t('发送中…', 'Sending…') : t('发起主题', 'Start conversation')}
+          </button>
+        </div>
+      </fieldset>
+      {feedback}
+    </form>
+  );
+  const newTopic = t('发起新主题', 'Start a conversation');
+
   return (
     <>
-      <h2>{audience === 'staff' ? t('家校沟通', 'Family communication') : t('消息', 'Messages')}</h2>
-      <p className="teaching-lead">
-        {audience === 'staff'
-          ? t('围绕这名学员保留连续、可追溯的沟通记录。', 'Keep a continuous, traceable communication record for this learner.')
-          : t('在这里与老师查看并继续教学沟通。', 'Review and continue teaching conversations with staff here.')}
-      </p>
+      {useComposerDialog ? <header className="org-topic-heading">
+        <div>
+          {hosted ? <h1 className="org-section-title">{t('家校沟通', 'Family communication')}</h1>
+            : <h2>{t('家校消息', 'Messages')}</h2>}
+          {student && <p className="teaching-help">{student.displayName}</p>}
+        </div>
+        {canManage && <button type="button" className="btn-primary" aria-haspopup="dialog" onClick={() => { setCreated(null); setMessage(''); setComposing(true); }}>
+          <Plus size={17} aria-hidden />{newTopic}
+        </button>}
+      </header> : <>
+        <h2>{t('家校沟通', 'Family communication')}</h2>
+        <p className="teaching-lead">{t('查看这名学员的消息，或发起新主题。', 'Read messages for this student or start a new conversation.')}</p>
+      </>}
 
+      {useComposerDialog && created && !composing && feedback}
       {conversations.loading ? <ContentSkeleton variant="list" label={t('正在加载消息…', 'Loading messages…')} /> : conversations.error ? (
-        <MutationMessage message={conversations.error} error />
+        <MutationMessage message={conversations.error} error retry={conversations.reload} />
       ) : !conversations.result?.items.length ? (
         <p className="teaching-empty">{t('还没有消息主题。', 'No conversations yet.')}</p>
       ) : (
-        <div className="teaching-list">
+        <div className={useComposerDialog ? 'teaching-list org-topics' : 'teaching-list'}>
           {conversations.result.items.map((conversation) => (
             <AppLink
               className="teaching-row teaching-row-link"
@@ -122,11 +185,12 @@ export default function TeachingConversationList({
               prefetch={false}
               key={conversation.id}
             >
+              {useComposerDialog && <MessageSquare size={20} aria-hidden />}
               <div className="teaching-row-main">
                 <div className="teaching-row-title">{conversation.subject}</div>
                 <div className="teaching-row-meta">
                   {t('发起人：', 'Started by: ')}{teachingConversationActorLabel(conversation.createdBy, t)}
-                  {' / '}{teachingDateTime(conversation.lastMessageAt)}
+                  {useComposerDialog ? <time>{teachingDateTime(conversation.lastMessageAt)}</time> : <> / {teachingDateTime(conversation.lastMessageAt)}</>}
                 </div>
               </div>
               {conversation.unreadCount > 0 && (
@@ -134,6 +198,7 @@ export default function TeachingConversationList({
                   {t(`${conversation.unreadCount} 条未读`, `${conversation.unreadCount} unread`)}
                 </span>
               )}
+              {useComposerDialog && <ChevronRight size={17} aria-hidden />}
             </AppLink>
           ))}
         </div>
@@ -147,46 +212,14 @@ export default function TeachingConversationList({
         />
       )}
 
-      {canManage && (
+      {canManage && useComposerDialog && composing && <SettingsDialog label={newTopic} heading panelClassName="org-school-dialog org-topic-dialog"
+        dismissDisabled={submitting} onClose={() => setComposing(false)}>
+        {composer}
+      </SettingsDialog>}
+      {canManage && !useComposerDialog && (
         <section className="teaching-section">
           <h2>{t('发起新主题', 'Start a conversation')}</h2>
-          <form className="teaching-form" onSubmit={submit} onChange={resetMutationState}>
-            <fieldset disabled={submitting}>
-              <label className="teaching-field-wide">
-                {t('主题', 'Subject')}
-                <input
-                  autoComplete="off"
-                  className="teaching-form-control"
-                  value={subject}
-                  onChange={(event) => setSubject(event.target.value)}
-                  maxLength={200}
-                  required
-                />
-              </label>
-              <label className="teaching-field-wide">
-                {t('消息内容', 'Message')}
-                <textarea
-                  autoComplete="off"
-                  className="teaching-form-control teaching-form-textarea teaching-conversation-compose"
-                  value={body}
-                  onChange={(event) => setBody(event.target.value)}
-                  maxLength={10_000}
-                  required
-                />
-              </label>
-              <div className="teaching-form-actions">
-                <button className="teaching-form-button" type="submit">
-                  {submitting ? t('发送中…', 'Sending…') : t('发起主题', 'Start conversation')}
-                </button>
-              </div>
-            </fieldset>
-            <MutationMessage message={mutationError || message} error={!!mutationError} />
-            {created && (
-              <AppLink href={`${baseHref}/${created.id}`} prefetch={false}>
-                {t('打开刚创建的主题', 'Open the new conversation')}
-              </AppLink>
-            )}
-          </form>
+          {composer()}
         </section>
       )}
     </>

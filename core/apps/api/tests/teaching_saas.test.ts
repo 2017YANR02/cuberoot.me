@@ -24,6 +24,9 @@ function repository(): TeachingSaasRepository {
       memberCount: 1,
       studentCount: 0,
     }),
+    getOrganizationDashboard: vi.fn().mockResolvedValue({
+      organization: { id: 'org-1', slug: 'demo' }, today: '2026-08-20', sessions: [],
+    }),
     getOperationsOverview: vi.fn().mockResolvedValue({
       range: {
         fromDate: '2026-07-22',
@@ -45,6 +48,7 @@ function repository(): TeachingSaasRepository {
     }),
     listMembers: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 }),
     createMember: vi.fn().mockResolvedValue({ status: 201, body: { member: { userId: 7 } } }),
+    setMemberCampuses: vi.fn().mockResolvedValue({ status: 200, body: { member: { userId: 7 } } }),
     listStudents: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 }),
     getStudent: vi.fn().mockResolvedValue({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' }),
     createStudent: vi.fn().mockResolvedValue({ status: 201, body: { student: { id: 'student-1' } } }),
@@ -55,12 +59,19 @@ function repository(): TeachingSaasRepository {
     listGroups: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 }),
     getGroup: vi.fn().mockResolvedValue({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }),
     createGroup: vi.fn().mockResolvedValue({ status: 201, body: { group: { id: 'group-1' } } }),
+    setGroupCampus: vi.fn().mockResolvedValue({ status: 200, body: { group: { id: 'group-1' } } }),
     archiveGroup: vi.fn().mockResolvedValue({ status: 200, body: { group: { status: 'archived' } } }),
     listGroupStudents: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 }),
+    getSessionRoster: vi.fn(),
+    getGroupInvite: vi.fn(),
+    createGroupInvite: vi.fn(),
+    revokeGroupInvite: vi.fn(),
+    previewGroupInvite: vi.fn(),
+    joinGroupInvite: vi.fn(),
     createStudentGroupMembership: vi.fn().mockResolvedValue({ status: 201, body: { membership: { id: 'membership-1' } } }),
     revokeStudentGroupMembership: vi.fn().mockResolvedValue({ status: 200, body: { membership: { id: 'membership-1' } } }),
     listTeacherAssignments: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 }),
-    createTeacherAssignment: vi.fn().mockResolvedValue({ status: 201, body: { assignment: { id: 'assignment-1' } } }),
+    setGroupLead: vi.fn().mockResolvedValue({ status: 200, body: { group: { id: 'group-1' } } }),
     revokeTeacherAssignment: vi.fn().mockResolvedValue({ status: 200, body: { assignment: { id: 'assignment-1' } } }),
     listPackageProducts: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 }),
     createPackageProduct: vi.fn().mockResolvedValue({ status: 201, body: { packageProduct: { id: 'product-1' } } }),
@@ -140,6 +151,7 @@ function repository(): TeachingSaasRepository {
     listLearnerWeeklyReports: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 }),
     getLearnerWeeklyReport: vi.fn().mockResolvedValue({ id: 'weekly-report-1', status: 'published' }),
     listLearnerLessonFeedback: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 }),
+    smartCubeTask: vi.fn(),
     listSelfTrainingAssignments: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 }),
     createSelfTrainingEvidence: vi.fn().mockResolvedValue({
       status: 201,
@@ -210,7 +222,7 @@ describe('teaching SaaS routes', () => {
   it('authenticates every endpoint before parsing input and preserves private error responses', async () => {
     const authenticate = vi.fn(async () => { throw new Error('Authentication required'); });
     const app = createTeachingSaasRoutes({ authenticate, repository: repo });
-    expect(app.routes).toHaveLength(97);
+    expect(app.routes).toHaveLength(109);
     for (const route of app.routes) {
       const requestId = `auth-${authenticate.mock.calls.length}`;
       const response = await app.request(route.path.replace(/:[^/]+/g, 'invalid'), {
@@ -224,7 +236,7 @@ describe('teaching SaaS routes', () => {
         error: { code: 'UNAUTHENTICATED', message: 'Authentication required', requestId },
       });
     }
-    expect(authenticate).toHaveBeenCalledTimes(97);
+    expect(authenticate).toHaveBeenCalledTimes(app.routes.length);
     for (const method of Object.values(repo)) expect(method).not.toHaveBeenCalled();
   });
 
@@ -291,6 +303,16 @@ describe('teaching SaaS routes', () => {
       body: JSON.stringify(body),
     });
 
+    // Legacy replay bodies can include the staff-facing attendance fields.
+    for (const method of ['createLearnerLeaveRequest', 'cancelLearnerLeaveRequest'] as const) {
+      vi.mocked(repo[method]).mockResolvedValueOnce({
+        status: method === 'createLearnerLeaveRequest' ? 201 : 200,
+        body: {
+          leaveRequest: { id: leaveRequestId },
+          attendance: { id: attendanceId, studentId, status: 'expected', studentPackageId: 'private', notes: 'internal' },
+        },
+      });
+    }
     const responses = [
       await app.request(`${staffBase}/leave-requests?page=1&pageSize=10`),
       await post(`${attendanceBase}/leave-requests`, { reason: 'Family leave' }, 'staff-leave'),
@@ -324,6 +346,10 @@ describe('teaching SaaS routes', () => {
     expect(responses.map((response) => response.status)).toEqual([
       200, 201, 200, 200, 200, 200, 201, 200, 200, 200, 201, 200,
     ]);
+    for (const response of responses.slice(-2)) {
+      expect((await response.json() as { attendance: unknown }).attendance)
+        .toEqual({ id: attendanceId, studentId, status: 'expected', notes: '' });
+    }
     for (const method of [
       'listLeaveRequests', 'createLeaveRequest', 'decideLeaveRequest', 'cancelLeaveRequest',
       'listMakeupAttempts', 'listMakeupCandidates', 'scheduleMakeup', 'cancelSession',
@@ -379,6 +405,21 @@ describe('teaching SaaS routes', () => {
     );
   });
 
+  it('distinguishes membership revocations even when both bodies are empty', async () => {
+    const app = createTeachingSaasRoutes({ authenticate: async () => ACTOR, repository: repo });
+    for (const id of ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']) {
+      const response = await app.request(`/teaching/organizations/demo/student-group-memberships/${id}/revoke`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'revoke-student-1' },
+        body: '{}',
+      });
+      expect(response.status).toBe(200);
+      expect(repo.revokeStudentGroupMembership).toHaveBeenLastCalledWith(
+        ACTOR, 'demo', id, 'revoke-student-1', createHash('sha256').update(id + ':{}').digest('hex'), expect.any(String),
+      );
+    }
+  });
+
   it('requires an idempotency key before running mutations', async () => {
     const app = createTeachingSaasRoutes({ authenticate: async () => ACTOR, repository: repo });
     const response = await app.request('/teaching/organizations', {
@@ -423,6 +464,14 @@ describe('teaching SaaS routes', () => {
     const app = createTeachingSaasRoutes({ authenticate: async () => ACTOR, repository: repo });
 
     await expect(app.request('/teaching/organizations/demo/summary')).resolves.toMatchObject({ status: 200 });
+    const foreignScope = await app.request('/teaching/organizations/demo/dashboard?role=owner');
+    expect(foreignScope.status).toBe(400);
+    expect(repo.getOrganizationDashboard).not.toHaveBeenCalled();
+    const dashboard = await app.request('/teaching/organizations/demo/dashboard');
+    expect(dashboard.status).toBe(200);
+    expect(dashboard.headers.get('cache-control')).toBe('no-store');
+    expect(await dashboard.json()).toMatchObject({ dashboard: { today: '2026-08-20', sessions: [] } });
+    expect(repo.getOrganizationDashboard).toHaveBeenCalledWith(ACTOR, 'demo', expect.any(String));
     await expect(app.request('/teaching/organizations/demo/members')).resolves.toMatchObject({ status: 200 });
     await expect(app.request('/teaching/organizations/demo/students')).resolves.toMatchObject({ status: 200 });
     const operations = await app.request('/teaching/organizations/demo/operations/overview');
@@ -456,6 +505,16 @@ describe('teaching SaaS routes', () => {
       { page: 1, pageSize: 30, offset: 0 },
       expect.any(String),
     );
+  });
+
+  it('validates and trims the optional student roster search without losing the page', async () => {
+    const app = createTeachingSaasRoutes({ authenticate: async () => ACTOR, repository: repo });
+    const path = '/teaching/organizations/demo/students';
+    expect((await app.request(path + '?q=' + 'x'.repeat(121))).status).toBe(400);
+    expect(repo.listStudents).not.toHaveBeenCalled();
+    expect((await app.request(path + '?q=+S%25_1+&page=2&pageSize=10')).status).toBe(200);
+    expect(repo.listStudents).toHaveBeenCalledWith(ACTOR, 'demo',
+      { q: 'S%_1', page: 2, pageSize: 10, offset: 10 }, expect.any(String));
   });
 
   it('rejects unknown audit outcomes before repository access', async () => {
@@ -507,31 +566,24 @@ describe('teaching SaaS routes', () => {
       expect.any(String),
     );
 
-    const assignmentBody = JSON.stringify({
-      teacherUserId: 7,
-      groupId,
-      effectiveFrom: '2026-08-18T09:00:00+08:00',
-      effectiveTo: '2026-12-18T09:00:00+08:00',
+    const post = (path: string, payload: object) => app.request('/teaching/organizations/demo/' + path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'assignment-1' },
+      body: JSON.stringify(payload),
     });
-    const assignment = await app.request('/teaching/organizations/demo/teacher-assignments', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'assignment-1' },
-      body: assignmentBody,
-    });
-    expect(assignment.status).toBe(201);
-    expect(repo.createTeacherAssignment).toHaveBeenCalledWith(
-      ACTOR,
-      'demo',
-      {
-        teacherUserId: 7,
-        groupId,
-        studentId: null,
-        effectiveFrom: '2026-08-18T01:00:00.000Z',
-        effectiveTo: '2026-12-18T01:00:00.000Z',
-      },
-      'assignment-1',
-      createHash('sha256').update(assignmentBody).digest('hex'),
-      expect.any(String),
+    for (const target of [{ groupId }, { studentId }]) {
+      expect((await post('teacher-assignments', {
+        teacherUserId: 7, ...target, effectiveFrom: '2026-08-18T09:00:00+08:00',
+      })).status).toBe(404);
+    }
+    const path = 'groups/' + groupId + '/lead';
+    const assignmentId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    expect((await post(path, { teacherUserId: 7 })).status).toBe(400);
+    expect((await post(path, { teacherUserId: 7, expectedAssignmentIds: [assignmentId, assignmentId] })).status).toBe(400);
+    expect(repo.setGroupLead).not.toHaveBeenCalled();
+    expect((await post(path, { teacherUserId: 7, expectedAssignmentIds: [assignmentId.toUpperCase()] })).status).toBe(200);
+    expect(repo.setGroupLead).toHaveBeenCalledWith(
+      ACTOR, 'demo', groupId, { teacherUserId: 7, expectedAssignmentIds: [assignmentId] },
+      'assignment-1', expect.any(String), expect.any(String),
     );
 
     const list = await app.request(`/teaching/organizations/demo/teacher-assignments?studentId=${studentId}`);
@@ -692,6 +744,7 @@ describe('teaching SaaS routes', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'session-1' },
       body: JSON.stringify({
+        groupId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', expectedGroupStudentIds: [studentId],
         title: '周一训练', startsAt: '2026-08-18T09:00:00+08:00', endsAt: '2026-08-18T10:00:00+08:00',
         teacherUserIds: [7], attendees: [{ studentId, studentPackageId: packageId, creditCost: 1 }],
       }),
@@ -701,6 +754,7 @@ describe('teaching SaaS routes', () => {
       ACTOR,
       'demo',
       expect.objectContaining({
+        groupId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', expectedGroupStudentIds: [studentId],
         startsAt: '2026-08-18T01:00:00.000Z', endsAt: '2026-08-18T02:00:00.000Z',
         timezone: null, teacherUserIds: [7], attendees: [{ studentId, studentPackageId: packageId, creditCost: 1 }],
       }),
@@ -719,6 +773,62 @@ describe('teaching SaaS routes', () => {
     );
   });
 
+  it('requires explicit null/zero attendance-only pairs and a unique completion snapshot', async () => {
+    const app = createTeachingSaasRoutes({ authenticate: async () => ACTOR, repository: repo });
+    const sessions = '/teaching/organizations/demo/sessions';
+    const sessionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const studentId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const attendanceId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const post = (path: string, body: unknown) => app.request(path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'attendance-only' },
+      body: JSON.stringify(body),
+    });
+    const schedule = (billing: object) => post(sessions, {
+      groupId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', expectedGroupStudentIds: [studentId],
+      title: 'Trial', startsAt: '2026-08-18T01:00:00Z', endsAt: '2026-08-18T02:00:00Z',
+      attendees: [{ studentId, ...billing }],
+    });
+    for (const billing of [{ creditCost: 0 }, { studentPackageId: null }, { studentPackageId: null, creditCost: 1 },
+      { studentPackageId: attendanceId, creditCost: 0 }]) {
+      expect((await schedule(billing)).status).toBe(400);
+    }
+    expect(repo.createSession).not.toHaveBeenCalled();
+    const attendanceOnly = { studentPackageId: null, creditCost: 0 };
+    expect((await schedule(attendanceOnly)).status).toBe(201);
+    const entry = { attendanceId, studentId, status: 'present', ...attendanceOnly };
+    const complete = `${sessions}/${sessionId}/complete`;
+    expect((await post(complete, { expectedAttendance: [entry, entry] })).status).toBe(400);
+    expect((await post(complete, { expectedAttendance: [{ ...entry, creditCost: 1 }] })).status).toBe(400);
+    expect(repo.completeSession).not.toHaveBeenCalled();
+    expect((await post(complete, { expectedAttendance: [entry] })).status).toBe(200);
+    expect(repo.completeSession).toHaveBeenCalledWith(
+      ACTOR, 'demo', sessionId, 'attendance-only', expect.any(String), expect.any(String), [entry],
+    );
+    expect((await post(complete, {})).status).toBe(200);
+  });
+
+  it('limits new rosters but accepts pre-existing oversized attendance batches and snapshots', async () => {
+    const app = createTeachingSaasRoutes({ authenticate: async () => ACTOR, repository: repo });
+    const sessions = '/teaching/organizations/demo/sessions';
+    const path = sessions + '/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const post = (path: string, body: unknown) => app.request(path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'large-class' },
+      body: JSON.stringify(body),
+    });
+    const attendees = Array.from({ length: 1001 }, (_, i) => ({
+      studentId: 'cccccccc-cccc-4ccc-8ccc-' + String(i).padStart(12, '0'), studentPackageId: null, creditCost: 0,
+    }));
+    expect((await post(sessions, {
+      groupId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', expectedGroupStudentIds: attendees.map(item => item.studentId),
+      title: 'Oversized', startsAt: '2026-08-18T01:00:00Z', endsAt: '2026-08-18T02:00:00Z', attendees,
+    })).status).toBe(400);
+    const expectedAttendance = attendees.map(item => ({ ...item, attendanceId: item.studentId, status: 'present' }));
+    const records = expectedAttendance.map(({ attendanceId, status }) => ({ attendanceId, status, expectedStatus: 'expected' }));
+    expect((await post(path + '/attendance/batch', { records })).status).toBe(200);
+    expect((await post(path + '/attendance/batch', { records: [{ ...records[0], expectedStatus: 'invalid' }] })).status).toBe(400);
+    expect((await post(path + '/complete', { expectedAttendance })).status).toBe(200);
+  });
+
   it('rejects calendar dates that JavaScript would otherwise normalize', async () => {
     const app = createTeachingSaasRoutes({ authenticate: async () => ACTOR, repository: repo });
     const response = await app.request('/teaching/organizations/demo/sessions', {
@@ -726,6 +836,8 @@ describe('teaching SaaS routes', () => {
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'invalid-calendar-date' },
       body: JSON.stringify({
         title: '非法日期', startsAt: '2026-02-30T09:00:00+08:00', endsAt: '2026-03-01T10:00:00+08:00',
+        groupId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', expectedGroupStudentIds: ['bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'],
+        attendees: [{ studentId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', studentPackageId: null, creditCost: 0 }],
       }),
     });
 
@@ -1435,6 +1547,21 @@ describe('teaching SaaS routes', () => {
       createHash('sha256').update(raw).digest('hex'),
       expect.any(String),
     );
+
+    for (const revision of [groupA, undefined, 'invalid', null]) {
+      const published = await app.request(
+        `/teaching/organizations/demo/training/assignments/${assignmentId}/publish`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'publish-practice-key' },
+          body: JSON.stringify({ expectedRevision: revision }) },
+      );
+      if (revision === groupA || revision === undefined) {
+        expect(published.status).toBe(200);
+        expect(repo.publishTrainingAssignment).toHaveBeenLastCalledWith(
+          ACTOR, 'demo', assignmentId, 'publish-practice-key', expect.any(String), expect.any(String), revision,
+        );
+      } else expect(published.status).toBe(400);
+    }
+    expect(repo.publishTrainingAssignment).toHaveBeenCalledTimes(2);
 
     const targets = await app.request(
       `/teaching/organizations/demo/training/assignments/${assignmentId}/targets?targetKind=student&page=2&pageSize=10`,

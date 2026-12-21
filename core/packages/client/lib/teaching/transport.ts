@@ -1,3 +1,4 @@
+import { announceScheduleChange } from './schedule-events';
 import { getSessionToken } from '@/lib/auth-store';
 import { sessionFetch } from '@/lib/session-fetch';
 import { apiUrl } from '@/lib/api-base';
@@ -14,7 +15,7 @@ export async function request(path: string, init: RequestInit = {}): Promise<unk
     const response = await sessionFetch(apiUrl(path), {
       ...init,
       cache: 'no-store',
-      signal: controller.signal,
+      signal: init.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal,
       headers: {
         Accept: 'application/json',
         Authorization: `Bearer ${token}`,
@@ -36,8 +37,10 @@ export async function request(path: string, init: RequestInit = {}): Promise<unk
         typeof detail.requestId === 'string' ? detail.requestId : null,
       );
     }
+    if (init.method === 'POST') announceScheduleChange(path);
     return payload;
   } catch (error) {
+    if (init.signal?.aborted) throw error;
     if (error instanceof TeachingApiError) throw error;
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw new TeachingApiError('TIMEOUT', 408, 'Teaching request timed out');

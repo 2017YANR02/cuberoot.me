@@ -144,6 +144,8 @@
   background: var(--primary);
   color: var(--primary-foreground);
 }
+:is(.stage-test-results, .stage-test-exit) .stage-test-button { border-radius: 999px; }
+.stage-test-button[data-discard] { background: transparent; color: var(--destructive); }
 .stage-test-button:disabled { cursor: default; opacity: .6; }
 @media (hover: hover) {
   .stage-test-button:enabled:hover, a.stage-test-button:hover { filter: brightness(.93); }
@@ -165,7 +167,6 @@
 .course-timer-dialog .stage-test-button { flex: 1 1 auto; }
 .course-timer-dialog .settings-dialog-heading { gap: 8px; }
 .settings-dialog .settings-dialog-panel.stage-test-results { gap: 20px; text-align: center; }
-.stage-test-results .settings-dialog-heading { justify-content: center; }
 .stage-test-average small { display: block; color: var(--muted-foreground); font-size: .875rem; }
 .stage-test-average strong {
   font-size: clamp(2.75rem, 12vw, 3.75rem);
@@ -206,7 +207,6 @@
   .course-timer .timer-stage-footer:not(:has(.timer-stage-preview > *)) { padding-block: 0; border: 0; }
   .stage-test-progress .stage-test-scores { margin-top: 4px; }
   .stage-test-progress .stage-test-scores li { gap: 2px; }
-  .stage-test-controls .stage-test-method { display: none; }
   .settings-dialog .settings-dialog-panel.stage-test-results { gap: 8px; padding: 14px 20px; }
   .stage-test-average strong { font-size: 2rem; }
   .stage-test-average b { margin: 0; }

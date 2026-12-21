@@ -6,8 +6,13 @@ import { SHAPE_MOD_EVENT_IDS } from './shape-mod-scramble';
 import { eventDisplayName, eventProseName } from './wca-events';
 import { platformSkillEvents } from './platform-skills';
 
+// Only the two unfiltered catalogs are stable. Never retain per-query facet sets.
+const fullCatalog = new Map<boolean, PuzzlePickerGroup[]>();
+
 /** One searchable puzzle list for the learner, catalog and course editor. */
 export function platformPuzzleGroups(isZh: boolean, available = platformSkillEvents): PuzzlePickerGroup[] {
+  const cached = available === platformSkillEvents && fullCatalog.get(isZh);
+  if (cached) return cached;
   const groups: PuzzlePickerGroup[] = [];
   const remaining = new Set([...platformSkillEvents].filter(id => available.has(id)));
   function add(id: string, zh: string, en: string, ids: Iterable<string>) {
@@ -24,5 +29,6 @@ export function platformPuzzleGroups(isZh: boolean, available = platformSkillEve
   }
   add('shape-mods', '形变', 'Shape mods', SHAPE_MOD_EVENT_IDS);
   add('more', '更多项目', 'More puzzles', remaining);
+  if (available === platformSkillEvents) fullCatalog.set(isZh, groups);
   return groups;
 }

@@ -1,11 +1,9 @@
-import { useState } from 'react';
-import { ArrowRight, Check, RotateCcw, Trophy } from '@app-foundation/icons/lucide';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Check, SlidersHorizontal, Timer, Trophy } from '@app-foundation/icons/lucide';
 import { stageProgress, type AssessmentStage, assessmentLimits } from '@cuberoot/shared/timer/stage-assessment';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
-import { EventIcon } from '@/components/EventIcon/EventIcon';
-import { VisualCube } from '@/components/VisualCube';
 import AppLink from '@/components/AppLink';
-import { CompactSelect } from '@/components/CompactSelect';
+import SettingsDialog from '@/components/SettingsDialog';
 import { SkeletonBlock } from '@/components/ContentSkeleton';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
@@ -15,12 +13,10 @@ import {
   asAssessmentStage, assessmentScore, practiceMilestone, practiceMilestoneName, practiceMilestones,
   type AssessmentEvent, type PracticeStage,
 } from '@/lib/platform-stage-assessment';
+import { EstimateOptions, EstimateSummary, PracticeSuggestion, TestOptions } from './StageOptions';
+import type { useStageEstimate } from './useStageEstimate';
 import type { useHomeStage } from './useHomeStage';
 
-const tutorials = new Map([
-  ['222', '/tutorial/2x2-lbl'], ['333', '/tutorial/lbl'], ['444', '/tutorial/4x4-beginner'],
-  ['fto', '/tutorial/fto-beginner'], ['ivy', '/tutorial?puzzle=ivy'],
-]);
 const threeSteps = learningStages.map(({ id, name }, index) => ({
   id, name, seconds: index ? assessmentLimits[index] / 1000 : 0,
 }));
@@ -47,7 +43,7 @@ function StageLadder({ stage, steps, progress = 0, preview, onSelect, saving, an
   stage?: string; preview?: AssessmentStage; progress?: number; animate: boolean;
 }) {
   const t = useT();
-  // Keep six nearby milestones in view. The menu contains the full range.
+  // Keep six nearby milestones in view. The dialog contains the full range.
   const index = steps.findIndex(item => item.id === stage);
   const start = Math.max(0, Math.min(index - 2, steps.length - 6));
   const current = index - start;
@@ -65,28 +61,39 @@ function StageLadder({ stage, steps, progress = 0, preview, onSelect, saving, an
   </ol>;
 }
 
-function StagePicker({ stage, steps, saving, onSelect }: StageSelection & { stage?: string }) {
-  const t = useT();
-  const label = t('手动选择阶段', 'Choose stage');
-  const name = steps.find(item => item.id === stage)?.name;
-  const value = name && t(name.zh, name.en);
-  return <CompactSelect<string> label={value || label} ariaLabel={label} valueText={value}
-    value={stage} onChange={onSelect} disabled={saving} unstyledTrigger showArrow keyboardListNavigation
-    triggerClassName={stage ? 'study-stage-choice' : 'study-stage-choose'} align={stage ? 'end' : 'start'}
-    items={steps.map(item => ({ value: item.id, label: t(item.name.zh, item.name.en) }))} />;
-}
-
-export function StageSummary({ eventId, test, result, local, onPracticeSelect, loading, promoted, preview, onSelect, assessmentHref, onBeginner, onboarding, canSolve }: {
+export function StageSummary({ eventId, test, result, local, onPracticeSelect, loading, promoted, preview, onSelect, assessmentHref, estimates, draft, onDraft }: {
   eventId: string; test?: AssessmentEvent;
   local?: PracticeStage; onPracticeSelect(seconds: number): boolean;
   result?: ReturnType<typeof useHomeStage>; loading: boolean; promoted?: AssessmentStage; preview?: AssessmentStage;
-  onSelect(stage: AssessmentStage): void; assessmentHref: string; onBeginner(): void; onboarding: boolean; canSolve?: boolean;
+  onSelect(stage: AssessmentStage): Promise<boolean>; assessmentHref: string; estimates: ReturnType<typeof useStageEstimate>; draft?: string; onDraft(id?: string): void;
 }) {
   const t = useT();
   const event = eventDisplayName(eventId, useLang() === 'zh');
   const count = test?.count ?? 0;
-  const tutorial = !canSolve && tutorials.get(eventId);
+  const [dialog, setDialog] = useState<'level' | 'test'>();
   const [failed, setFailed] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const previewTop = useRef<number | null>(null);
+  function changePreview(id?: string) {
+    if (id === draft) return;
+    previewTop.current = panel.current?.getBoundingClientRect().top ?? null;
+    onDraft(id);
+  }
+  useLayoutEffect(() => {
+    // The new recommendations above the controls can contain a different number of rows.
+    // Compensate only for movement the browser didn't already anchor during this choice.
+    const top = previewTop.current;
+    previewTop.current = null;
+    if (top === null || !panel.current) return;
+    const bounds = panel.current.getBoundingClientRect();
+    const delta = bounds.top - top;
+    if (top >= 0 && top < window.innerHeight && delta !== 0
+        && (window.scrollY > 0 || bounds.bottom > window.innerHeight)) {
+      window.scrollBy({ top: delta, behavior: 'instant' });
+    }
+    if (!draft && document.activeElement === document.body) opener.current?.focus({ preventScroll: true });
+  }, [draft]);
   const measured = result?.assessment ?? local?.measurement;
   const score = result?.assessment?.ao5Ms ?? (local?.measurement ? assessmentScore(local.measurement.solves, count) : null);
   const source = result?.source ?? (local?.manual != null ? 'manual' : measured ? 'assessed' : 'untested');
@@ -94,15 +101,22 @@ export function StageSummary({ eventId, test, result, local, onPracticeSelect, l
   const saving = !!result?.saving;
   const steps = result ? threeSteps : timeSteps;
   const stage = result?.stage ?? String(local?.manual ?? practiceMilestone(score));
-  function selectStage(id: string) {
-    if (result) {
-      const next = asAssessmentStage(id);
-      if (next) onSelect(next);
-    } else if (test) {
-      setFailed(!onPracticeSelect(Number(id)));
+  const proposed = steps.find(item => item.id === draft);
+  const saveFailed = !!proposed && failed && !saving;
+  const picker: StageSelection = {
+    steps, saving: saving || !!preview,
+    onSelect: id => { setFailed(false); changePreview(id); },
+  };
+  async function confirmStage() {
+    if (!proposed || saving) return;
+    const next = asAssessmentStage(proposed.id);
+    const saved = result ? !!next && await onSelect(next) : !!test && onPracticeSelect(proposed.seconds);
+    setFailed(!saved);
+    if (saved) {
+      estimates.change(undefined);
+      changePreview();
     }
   }
-  const picker: StageSelection = { steps, saving, onSelect: selectStage };
   const selected = learningStage(result?.stage ?? 'first-solve');
   const gap = useStageGap(selected.id, score);
   const index = steps.findIndex(item => item.id === stage);
@@ -114,60 +128,102 @@ export function StageSummary({ eventId, test, result, local, onPracticeSelect, l
     ? t(`距 ${next.seconds} 秒还差 ${formatAo5(score - next.seconds * 1000)} 秒`, `${formatAo5(score - next.seconds * 1000)}s to ${next.seconds}s`)
     : next ? t(`下一目标 ${next.seconds} 秒`, `Next goal: ${next.seconds}s`) : t('已到最高阶段，保持稳定', 'Top stage reached. Keep it consistent.');
   const measuredDate = measured ? toLocalIsoDate(new Date(measured.measuredAt)) : '';
-  const cubeSize = /^([2-7])\1\1$/.test(eventId) ? Number(eventId[0]) : undefined;
   const needsLoad = loading || Boolean(test && !result && !local);
-  const intro = source === 'untested';
-  return <section className="study-stage" aria-labelledby="study-stage-title" aria-busy={needsLoad || saving}>
-    <div className={intro ? 'sr-only' : 'study-stage-header'}>
-      <h2 id="study-stage-title">{t('我的阶段', 'My stage')}</h2>
-      {!intro && <AppLink className="study-stage-retest" href={assessmentHref}>
-        <RotateCcw size={15} aria-hidden />{measured ? t('重新测试', 'Retest') : t('测试成绩', 'Take the test')}
-      </AppLink>}
-    </div>
-    {needsLoad ? <div className="study-stage-skeleton"><SkeletonBlock /><SkeletonBlock /><SkeletonBlock /></div>
-      : intro ? <div className="study-intro">
-        {onboarding && <div className="study-puzzle" aria-hidden>
-          {cubeSize ? <VisualCube view="iso" size={204} puzzleSize={cubeSize} setup="R U R' U' F2 U" local alt="" />
-            : <EventIcon event={eventId} />}
+  const intro = source === 'untested' || !!estimates.estimate;
+  const levelName = proposed?.name ?? (!intro ? steps[index].name : undefined);
+  const levelLabel = t('设置水平', 'Set level');
+  const testLabel = t(`${event}测评`, `${event} assessment`);
+  const details = (close?: () => void) => !intro && (
+    <div className="study-stage-details">
+      <div className="study-stage-metrics">
+        {measured && <div className="study-stage-score">
+          <strong>{formatAo5(score)}{score !== null && <span>{t('秒', 's')}</span>}</strong>
+          <small className="platform-inline-facts"><span>{count === 3 ? 'Bo3' : 'Ao5'}</span><time dateTime={measured.measuredAt}>{measuredDate}</time></small>
         </div>}
-        <h3>{!test ? t(`学习${event}`, `Learn ${event}`) : t(`测 ${count} 把，找到你的起点`, `Do ${count} solves to find your starting point`)}</h3>
-        <p>{!test ? t('此项目暂不支持计时测评，可以按技术选择课程。', 'Timed tests are unavailable for this puzzle. Choose skills to find relevant courses.')
-          : count === 5
-            ? t('去掉最快和最慢一把，取中间 3 把平均（Ao5）。', 'Drop the fastest and slowest solves and average the other three (Ao5).')
-            : t('完成 3 把，取最快的有效成绩（Bo3）。', 'The fastest valid solve counts (best of 3).')}</p>
-        <div className="study-intro-actions">
-          {test && <AppLink className={onboarding ? 'platform-button platform-button-primary' : 'platform-button'} href={assessmentHref}>{t('测试成绩', 'Take the test')}<ArrowRight aria-hidden /></AppLink>}
-          {test && <StagePicker {...picker} />}
-          {test && (tutorial
-            ? <AppLink className="platform-home-secondary" href={tutorial} onClick={onBeginner}>{t('还不会复原？从入门开始', "Can't solve yet? Start here")}</AppLink>
-            : <AppLink className="platform-home-secondary" href="/platform/courses">{t('浏览全部课程', 'Browse all courses')}</AppLink>)}
-          {!test && <AppLink className="platform-button platform-button-primary" href="/platform/skills">
-            {t('设置我的技术', 'Set up my skills')}<ArrowRight aria-hidden />
-          </AppLink>}
+        <div className="study-stage-selection">
+          <strong className="study-stage-choice">{t(steps[index].name.zh, steps[index].name.en)}</strong>
+          <small role="status">{saving ? t('正在保存…', 'Saving…') : manual ? t('手动选择', 'Selected manually')
+            : measured ? t('测试定档', 'Based on test') : t('根据最近计时估算', 'Based on recent solves')}</small>
         </div>
-        {preview && <StageLadder preview={preview} {...picker} animate={false} />}
-      </div> : <div className="study-stage-details">
-        <div className="study-stage-metrics">
-          {measured && <div className="study-stage-score">
-            <strong>{formatAo5(score)}{score !== null && <span>{t('秒', 's')}</span>}</strong>
-            <small className="platform-inline-facts"><span>{count === 3 ? 'Bo3' : 'Ao5'}</span><time dateTime={measured.measuredAt}>{measuredDate}</time></small>
-          </div>}
-          <div className="study-stage-selection">
-            <StagePicker stage={stage} {...picker} />
-            <small role="status">{saving ? t('正在保存…', 'Saving…') : manual ? t('手动选择', 'Selected manually')
-              : measured ? t('测试定档', 'Based on test') : t('根据最近计时估算', 'Based on recent solves')}</small>
+      </div>
+      <div className="study-stage-path">
+        <StageLadder stage={stage} progress={progress} preview={preview} {...picker} onSelect={id => { picker.onSelect(id); close?.(); }} animate={promoted === stage} />
+        <p>{!result ? target : manual || !measured ? t(selected.description.zh, selected.description.en) : <>
+          {stage === 'sub10' && <Trophy size={15} aria-hidden />}{gap}
+        </>}</p>
+      </div>
+      {promoted === stage && <p role="status">{t(`已达到「${selected.name.zh}」`, `You've reached ${selected.name.en}`)}</p>}
+    </div>
+  );
+  if (needsLoad) return <div className="study-stage" aria-busy="true"><SkeletonBlock /></div>;
+  if (!test) return null;
+  if (preview) return <section className="study-preview-stage" aria-label={t('阶段预览', 'Stage preview')}>
+    {details() || <StageLadder preview={preview} {...picker} animate={false} />}
+  </section>;
+  return <div className="study-stage" ref={panel}>
+    <div className="study-stage-actions">
+      <button type="button" className="study-stage-test" aria-haspopup="dialog"
+        onClick={event => { opener.current = event.currentTarget; setDialog('test'); }}>
+        <Timer size={17} aria-hidden />{t('水平测评', 'Assessment')}
+      </button>
+      <button type="button" className="study-stage-edit" aria-haspopup="dialog" disabled={saving}
+        onClick={event => { opener.current = event.currentTarget; setDialog('level'); }}>
+        <SlidersHorizontal size={16} aria-hidden />{levelLabel}
+      </button>
+    </div>
+    {estimates.completed > 0 && <AppLink className="platform-home-secondary" href={assessmentHref} prefetch={false}>
+      {t(`继续测评（${estimates.completed}/${count}）`, `Resume test (${estimates.completed}/${count})`)}
+    </AppLink>}
+    {dialog === 'test' && <SettingsDialog label={testLabel} heading panelClassName="study-level-dialog" onClose={() => setDialog(undefined)}>
+      {close => <>
+        {details(close)}
+        {!draft && <EstimateSummary estimates={estimates} />}
+        <div className="study-test-help">
+          <TestOptions href={assessmentHref} count={count} completed={estimates.completed} />
+          <p>{count === 5
+            ? t('测 5 把去掉最快和最慢，取中间 3 把的平均用时（Ao5）。每把 1 分钟，至少要 5 分钟，另需打乱时间。可以暂停续测。',
+              'The average of five (Ao5) excludes the fastest and slowest solves. At a minute per solve, allow at least 5 minutes plus scrambling. Pause and resume anytime.')
+            : t('测 3 把取最快的有效成绩。每把 1 分钟，至少要 3 分钟，另需打乱时间。可以暂停续测。',
+              'The fastest valid solve out of three counts. Allow three minutes at a minute per solve, plus scrambling. Pause and resume anytime.')}</p>
+          <p>{t('快测 1 把只作粗估，不计入完整测评。', 'A single solve gives a rough estimate and does not count toward a full test.')}</p>
+          <p>{t('测评只用于推荐课程，不计入课时作业。手动调整阶段后，实测成绩保留。',
+            'Tests inform course recommendations and do not count toward homework. Changing your stage keeps your measured result.')}</p>
+        </div>
+        {!saving && !draft && <PracticeSuggestion estimates={estimates} test={test} currentTarget={seconds} />}
+      </>}
+    </SettingsDialog>}
+    {dialog === 'level' && <SettingsDialog label={levelLabel} heading panelClassName="study-level-dialog" onClose={() => setDialog(undefined)}>
+      {close => <>
+        <EstimateOptions selected={!draft ? estimates.estimate : undefined} choose={value => {
+          onDraft();
+          estimates.change(value);
+          close();
+        }} />
+        <div className="study-level-stages">
+          <h3>{t('手动选择阶段', 'Choose a stage')}</h3>
+          <p>{t('先预览推荐，保存后生效。实测成绩会保留。', 'Preview the courses before saving. Your measured time stays on record.')}</p>
+          <div className="study-level-grid" data-compact={steps.length > 6 || undefined}>
+            {steps.map(item => <button key={item.id} type="button" className="btn-secondary"
+              aria-pressed={item.id === (draft ?? (intro ? undefined : stage))} disabled={picker.saving}
+              onClick={() => { picker.onSelect(item.id); close(); }}>{t(item.name.zh, item.name.en)}</button>)}
           </div>
         </div>
-        <div className="study-stage-path">
-          <StageLadder stage={stage} progress={progress} preview={preview} {...picker} animate={promoted === stage} />
-          <p>{!result ? target : manual || !measured ? t(selected.description.zh, selected.description.en) : <>
-            {stage === 'sub10' && <Trophy size={15} aria-hidden />}{gap}
-          </>}</p>
-        </div>
-        {promoted === stage && <p role="status">{t(`已达到「${selected.name.zh}」`, `You've reached ${selected.name.en}`)}</p>}
-      </div>}
-    {(failed || result?.saveFailed) && <p className="study-stage-error" role="alert">
-      {t('未能保存，原阶段已保留。请重新选择。', 'Could not save your selection. Your stage is unchanged. Please try again.')}
-    </p>}
-  </section>;
+      </>}
+    </SettingsDialog>}
+    <div className="study-stage-value">
+      <small role={saveFailed ? 'alert' : 'status'} aria-atomic="true">
+        {levelName ? t(levelName.zh, levelName.en) : estimates.estimate && t('暂定推荐', 'Estimated level')}
+        {proposed && <span>{saveFailed ? t('未保存', 'Not saved') : t('预览', 'Preview')}</span>}
+      </small>
+      {proposed && <>
+        <button className="study-stage-confirm" type="button" disabled={saving} onClick={confirmStage}
+          aria-label={saveFailed ? t('重试保存阶段', 'Retry saving level') : t('保存阶段', 'Save level')}>
+          <span>{saveFailed ? t('重试', 'Retry') : t('保存', 'Save')}</span>
+        </button>
+        <button className="study-stage-cancel" type="button" disabled={saving} onClick={() => changePreview()}>
+          {t('取消', 'Cancel')}
+        </button>
+      </>}
+    </div>
+  </div>;
 }

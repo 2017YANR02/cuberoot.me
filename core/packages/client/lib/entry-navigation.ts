@@ -11,6 +11,11 @@ const STATE_KEYS = new Set(['q', 'tab', 'page', 'sort', 'forum', 'event', 'event
 const RECENT_SCRAMBLE_KEYS = new Set(['method', 'stage', 'colors', 'moves', 'match', 'count', 'scope']);
 const ALG_LIBRARY_KEYS = new Set(['tag', 'hand', 'notation', 'black', 'sq1-notation', 'setup', 'other-algs', 'all', 'simplified', 'diagram', 'angle', 'orientation', 'metric', 'op', 'moves', 'parity', 'collapse-groups', 'open-group']);
 const TEACHER_CATALOG_KEYS = new Set(['teachingMode', 'location', 'specialty']);
+const PLATFORM_LISTS = new Set([
+  '/platform/courses', '/platform/events', '/platform/orders', '/platform/paths', '/platform/news',
+  '/platform/account/courses', '/platform/account/notes', '/platform/account/favorites', '/platform/progress',
+  '/platform/instructor/courses',
+]);
 const LEGACY_KEYS = ['accountBack', 'accountEntry', 'shopBack', 'shopEntry'];
 const EXCLUDED = /^\/(?:api|v1|auth|_next|stats|tools|icons|images|fonts|contact\/[^/]+\.[^/]+)(?:\/|$)/;
 const VIDEO_TOOL_DOCUMENT = /^\/(?:en\/|zh\/)?frame-count\/?$/;
@@ -19,13 +24,34 @@ function parse(raw: string): URL | null {
   const path = safeNext(raw);
   if (!path) return null;
   const url = new URL(path, BASE);
-  if (EXCLUDED.test(bare(url.pathname)) || /\.[a-z0-9]{2,8}$/i.test(url.pathname)) return null;
+  const route = bare(url.pathname);
+  if (route.startsWith('//') || EXCLUDED.test(route) || /\.[a-z0-9]{2,8}$/i.test(url.pathname)) return null;
   return url;
 }
 function pathOf(url: URL) { return url.pathname + url.search + url.hash; }
 function samePage(a: URL, b: URL) {
   return bare(a.pathname).replace(/\/$/, '') === bare(b.pathname).replace(/\/$/, '')
     && a.searchParams.get('id') === b.searchParams.get('id');
+}
+
+// Only the public filter/selection fields belonging to this specific surface.
+// In particular checkout, invitation codes and payment state never travel back.
+function platformSelection(path: string, key: string, value: string) {
+  if (key === 'pageSize') return PLATFORM_LISTS.has(path) && /^\d{1,3}$/.test(value);
+  if (path === '/platform') return key === 'stage';
+  if (path === '/platform/courses') return ((key === 'owned' || key === 'trial') && value === '1')
+    || (key === 'price' && ['free', 'paid'].includes(value))
+    || (key === 'level' && ['beginner', 'intermediate', 'advanced', 'unknown'].includes(value));
+  if (path === '/platform/events') return key === 'eventStatus' || key === 'eventFormat';
+  if (key === 'date' && /^\/platform\/org\/[^/]+\/(?:schedule|sessions)$/.test(path) && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const date = new Date(value + 'T00:00:00Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }
+  if (path === '/platform/teachers') return TEACHER_CATALOG_KEYS.has(key);
+  if (/^\/platform\/courses\/[^/]+\/(learn|sections)\/[^/]+$/.test(path)) {
+    return key === 'lesson' || (key === 't' && /^\d+(?:\.\d+)?$/.test(value));
+  }
+  return false;
 }
 
 /** Store only navigation state. Auth, payments, private document/share tokens and nested continuations never enter the trail. */
@@ -36,17 +62,18 @@ function snapshot(url: URL): string | null {
   }
   if (/^\/(?:calendar\/s|docs\/s|sheets\/s|share|q)(?:\/|$)/.test(pathname)) return null;
   const clean = new URL(url.pathname, BASE);
+  const platformPath = pathname.startsWith('/platform') && pathname.replace(/\/$/, '');
   if (pathname === '/chat' && url.searchParams.has('settings')) clean.pathname = url.pathname.startsWith('/zh/') ? '/zh/account' : '/account';
   for (const [key, value] of url.searchParams) {
+    if (platformPath === '/platform' && key === 'view') continue;
     const recentFilter = pathname === '/scramble' && RECENT_SCRAMBLE_KEYS.has(key);
     const algFilter = pathname.startsWith('/alg/') && ALG_LIBRARY_KEYS.has(key);
     const competitionFilter = (pathname === '/wca/comp' && (key === 'month' || key === 'cuber'))
       || (pathname === '/competitions' && ['mode', 'device', 'status', 'mine'].includes(key));
-    const coursePageSize = key === 'pageSize' && pathname.replace(/\/$/, '') === '/platform/courses';
-    const teacherFilter = pathname.replace(/\/$/, '') === '/platform/teachers' && TEACHER_CATALOG_KEYS.has(key);
+    const platformFilter = platformPath && platformSelection(platformPath, key, value);
     const videoMode = key === 'mode' && VIDEO_TOOL_DOCUMENT.test(pathname)
       && (value === 'detector' || value === 'record');
-    if ((STATE_KEYS.has(key) || recentFilter || algFilter || competitionFilter || coursePageSize || teacherFilter || videoMode) && value.length <= 200) clean.searchParams.append(key, value);
+    if ((STATE_KEYS.has(key) || recentFilter || algFilter || competitionFilter || platformFilter || videoMode) && value.length <= 200) clean.searchParams.append(key, value);
   }
   if (/^#[a-zA-Z0-9_%:/.-]{1,160}$/.test(url.hash)) clean.hash = url.hash;
   return pathOf(clean);
@@ -121,7 +148,11 @@ function nextTrail(target: URL, source: URL | null, mode: EntryNavigationMode): 
   const existing = entries.findIndex(entry => samePage(parse(entry)!, target));
   if (existing >= 0) entries = entries.slice(0, existing);
   else if (mode === 'return' || mode === 'back') return [];
-  else if (mode === 'push' && !samePage(source, target)
+  // A confirmed checkout replaces the form. Returning should still reach the
+  // original course, with the transient checkout flag removed by snapshot().
+  else if ((mode === 'push' || (mode === 'replace' && source.searchParams.get('checkout') === '1'
+    && /^\/platform\/courses\/[^/]+$/.test(bare(source.pathname)) && /^\/platform\/orders\/[^/]+$/.test(bare(target.pathname))))
+    && !samePage(source, target)
     && !(source.searchParams.has('next') && ['/account', '/membership'].includes(bare(source.pathname)))) {
     const origin = snapshot(source);
     if (origin) entries.push(origin);
@@ -136,6 +167,20 @@ export function entryNavigationBack(current: string, _parentHref = '/'): string 
   const source = parse(current);
   if (!source || typeof window === 'undefined' || current !== currentPath()) return null;
   return currentTrail(source).at(-1) ?? null;
+}
+
+/** Look past nested workspaces without inventing a second global last-page history. */
+export function readEntryNavigationAncestor(accept: (href: string) => boolean): string | null {
+  if (typeof window === 'undefined') return null;
+  const source = parse(currentPath());
+  return source ? currentTrail(source).reverse().find(accept) ?? null : null;
+}
+
+/** The same allowlist applies to query state kept when signing into a public page. */
+export function readCurrentEntrySnapshot(): string | null {
+  if (typeof window === 'undefined') return null;
+  const current = parse(currentPath());
+  return current && snapshot(current);
 }
 
 type Handoff = { target: string; entries: string[]; expires: number };
@@ -162,6 +207,17 @@ function takeHandoff(target: URL): string[] | null {
   const [match] = values.splice(index, 1);
   saveHandoffs(values);
   return validatedTrail(match.entries, target);
+}
+
+/** Keep only the internal receipt route and the sanitized in-tab trail.
+ * A provider can return under the order number instead of the original UUID. */
+export function rememberPlatformReceipt(orderNumber: unknown, lang: 'zh' | 'en') {
+  if (typeof window === 'undefined' || typeof orderNumber !== 'string' || !/^PLT-[0-9A-F]{20}$/.test(orderNumber)) return;
+  const source = parse(currentPath());
+  if (!source) return;
+  const target = (lang === 'zh' ? '/zh' : '') + '/platform/orders/' + orderNumber;
+  const mode = /^\/platform\/orders\/[^/]+$/.test(bare(source.pathname)) ? 'replace' : 'push';
+  saveHandoffs([{ target, entries: nextTrail(new URL(target, BASE), source, mode), expires: Date.now() + 2 * 60 * 60 * 1000 }]);
 }
 
 /** Event-only adapter. A one-use, tab-local handoff also survives full-page navigation. */

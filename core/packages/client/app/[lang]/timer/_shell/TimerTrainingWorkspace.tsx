@@ -5,6 +5,8 @@ import { usePathname } from 'next/navigation';
 import { useTimerSearchParams as useSearchParams } from '@/lib/timer-practice-url-adapter';
 import { useQueryState } from 'nuqs';
 import { tr } from '@/i18n/tr';
+import AppLink from '@/components/AppLink';
+import { parseTrainingAssignmentDestination } from '@/lib/training-evidence';
 import PageBackLink from '@/components/PageBackLink';
 import { TIMER_TRAINING_HELP } from '@/lib/timer-training-help';
 import { resolveTrainingTarget } from '@/lib/timer-training-catalog';
@@ -25,6 +27,7 @@ export default function TimerTrainingWorkspace() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const search = searchParams.toString();
+  const homework = parseTrainingAssignmentDestination(search);
   const target = useMemo(() => training && training !== 'home' ? resolveTrainingTarget(training) : null, [training]);
   const [settingsPortal, setSettingsPortal] = useState<HTMLDivElement | null>(null);
   const [contextPortal, setContextPortal] = useState<HTMLDivElement | null>(null);
@@ -58,6 +61,14 @@ export default function TimerTrainingWorkspace() {
         {target?.kind === 'alg-run' && <div className="timer-training-workspace__settings" ref={setSettingsPortal} />}
         </div>
       </div>
+      {homework?.assignmentId && target?.kind.startsWith('alg-') && <div className="timer-training-homework" data-no-timer>
+        <span>{target.kind === 'alg-run'
+          ? tr({ zh: '计时完成后，成绩会自动交给老师。', en: 'Timed results go to your teacher automatically.' })
+          : tr({ zh: '选好公式，进入训练并完成一次计时。', en: 'Choose an algorithm and time a solve in practice.' })}</span>
+        <AppLink className="btn-secondary" href={`/training/${encodeURIComponent(homework.organizationSlug)}?assignment=${encodeURIComponent(homework.assignmentId)}`} prefetch={false}>
+          {tr({ zh: '作业进度', en: 'Homework progress' })}
+        </AppLink>
+      </div>}
       {host && target ? (
         <TrainingHostProvider value={host}>
           <div className="timer-training-workspace__content" key={target.path}>

@@ -1,16 +1,38 @@
 import { isSpeedTrack } from '@cuberoot/shared/teaching';
+import { pageProgress } from '../training/progress.js';
 import { speedCoverage } from '../training/speed-coverage.js';
 import { sql } from '../../db/connection.js';
 import { withDeniedAccessAudit } from '../access/audit.js';
 import { accessForWrite, requirePermission, requireWritable } from '../access/organization.js';
 import { trainingResourceMissing, assertTrainingAssignmentScope, insertTrainingAudit } from '../training/assignments.js';
-import { hasOrganizationTrainingScope, actorHasActiveStudentScope, lockAndCheckTeacherStudentScope } from '../access/student.js';
+import { hasOrganizationTrainingScope, actorHasActiveStudentScope, actorHasExactGroupStudentScope, lockAndCheckTeacherStudentScope, touchTrainingRelationLock } from '../access/student.js';
 import { trainingTargetToJson, trainingEvidenceToJson, trainingReviewToJson } from '../serialization/training.js';
-import { type PageResult, type MutationResult } from '../types.js';
+import { type PageResult, type MutationResult, type Tx } from '../types.js';
 import { TeachingApiException, ConcealedTeachingPermissionDeniedException, crmConflict } from '../errors.js';
 import { consumeMutationAttempt, withRepeatableReadRetry, beginIdempotency, completeIdempotency } from '../transactions.js';
 import { TRAINING_REVIEW_CREATE_OPERATION } from '../constants.js';
 import type { TeachingSaasRepository } from '../repository-contract.js';
+
+async function canReadTrainingStudent(
+  tx: Tx, organizationId: string, actorUserId: number, assignmentId: string, studentId: string,
+  sourceGroupId: unknown, lock = false,
+) {
+  if (sourceGroupId == null) return actorHasActiveStudentScope(tx, organizationId, actorUserId, studentId);
+  const sources = await tx`
+    SELECT ${String(sourceGroupId)}::uuid AS group_id
+    UNION ALL SELECT group_id FROM teaching_task_groups
+    WHERE organization_id = ${organizationId} AND assignment_id = ${assignmentId} AND student_id = ${studentId}
+    ORDER BY group_id`;
+  for (const source of sources) {
+    const groupId = String(source.group_id);
+    if (lock) {
+      await touchTrainingRelationLock(tx, organizationId, 'teacher_group', String(actorUserId), groupId);
+      await touchTrainingRelationLock(tx, organizationId, 'student_group', studentId, groupId);
+    }
+    if (await actorHasExactGroupStudentScope(tx, organizationId, actorUserId, groupId, studentId)) return true;
+  }
+  return false;
+}
 
 export const trainingReviewsRepository: Pick<TeachingSaasRepository,
   'listTrainingAssignmentTargets' | 'listTrainingTargetEvidence' | 'listTrainingTargetReviews' | 'createTrainingTargetReview'> = {
@@ -33,7 +55,11 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
           const ids = isSpeedTrack(assignments[0].speed_track)
             ? rows.filter(row => row.target_kind === 'student' && Number(row.evidence_count)).map(row => String(row.id)) : [];
           const coverage = await speedCoverage(tx, access.id, ids);
-          return rows.map(row => trainingTargetToJson({ ...row, speed_coverage: coverage.get(String(row.id)) }));
+          const progress = await pageProgress(tx, access.id, assignments[0].status === 'draft' ? []
+            : rows.filter(row => row.target_kind === 'student').map(row => String(row.id)));
+          return rows.map(row => trainingTargetToJson({
+            ...row, source_group_id: row.visible_group_id ?? row.source_group_id, speed_coverage: coverage.get(String(row.id)), progress: progress.get(String(row.id)),
+          }));
         };
         const kind = filter.targetKind;
         if (hasOrganizationTrainingScope(access.role)) {
@@ -52,6 +78,19 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
             page: pagination.page, pageSize: pagination.pageSize,
           };
         }
+        // Project only a class that the viewer still teaches, even when
+        // the canonical group belongs to a different campus.
+        const visibleSource = tx`
+          SELECT m.group_id FROM student_group_memberships m
+          JOIN scoped_group_ids g ON g.id = m.group_id
+          WHERE m.organization_id = target.organization_id AND m.student_id = target.student_id
+            AND m.effective_from <= clock_timestamp() AND (m.effective_to IS NULL OR m.effective_to > clock_timestamp())
+            AND (m.group_id = target.source_group_id OR EXISTS (
+              SELECT 1 FROM teaching_task_groups extra
+              WHERE extra.organization_id = target.organization_id AND extra.assignment_id = target.assignment_id
+                AND extra.student_id = target.student_id AND extra.group_id = m.group_id
+            ))
+          ORDER BY m.group_id LIMIT 1`;
         const totals = await tx`
           WITH active_scope_actor AS (
             SELECT member.organization_id, member.user_id
@@ -60,7 +99,7 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
               AND member.status = 'active' AND member.role IN ('teacher', 'assistant')
           ), scoped_group_ids AS (
             SELECT assignment.group_id AS id
-            FROM teacher_assignments assignment
+            FROM teaching_campus_assignments assignment
             JOIN active_scope_actor actor_scope
               ON actor_scope.organization_id = assignment.organization_id
              AND actor_scope.user_id = assignment.teacher_user_id
@@ -77,7 +116,7 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
               AND (teaching_group.campus_id IS NULL OR campus.status = 'active')
           ), scoped_student_ids AS (
             SELECT assignment.student_id AS id
-            FROM teacher_assignments assignment
+            FROM teaching_campus_assignments assignment
             JOIN active_scope_actor actor_scope
               ON actor_scope.organization_id = assignment.organization_id
              AND actor_scope.user_id = assignment.teacher_user_id
@@ -99,10 +138,12 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
              AND student.id = membership.student_id AND student.status = 'active'
           )
           SELECT COUNT(*)::int AS total FROM training_assignment_targets target
+          LEFT JOIN LATERAL (${visibleSource}) permitted ON TRUE
           WHERE target.organization_id = ${access.id} AND target.assignment_id = ${assignmentId}
             AND (${kind}::text IS NULL OR target.target_kind = ${kind})
             AND ((target.target_kind = 'group' AND target.group_id IN (SELECT id FROM scoped_group_ids))
-              OR (target.target_kind = 'student' AND target.student_id IN (SELECT id FROM scoped_student_ids)))`;
+              OR (target.target_kind = 'student' AND target.student_id IN (SELECT id FROM scoped_student_ids)
+                AND (target.source_group_id IS NULL OR permitted.group_id IS NOT NULL)))`;
         const rows = await tx`
           WITH active_scope_actor AS (
             SELECT member.organization_id, member.user_id
@@ -111,7 +152,7 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
               AND member.status = 'active' AND member.role IN ('teacher', 'assistant')
           ), scoped_group_ids AS (
             SELECT assignment.group_id AS id
-            FROM teacher_assignments assignment
+            FROM teaching_campus_assignments assignment
             JOIN active_scope_actor actor_scope
               ON actor_scope.organization_id = assignment.organization_id
              AND actor_scope.user_id = assignment.teacher_user_id
@@ -128,7 +169,7 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
               AND (teaching_group.campus_id IS NULL OR campus.status = 'active')
           ), scoped_student_ids AS (
             SELECT assignment.student_id AS id
-            FROM teacher_assignments assignment
+            FROM teaching_campus_assignments assignment
             JOIN active_scope_actor actor_scope
               ON actor_scope.organization_id = assignment.organization_id
              AND actor_scope.user_id = assignment.teacher_user_id
@@ -149,11 +190,13 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
               ON student.organization_id = membership.organization_id
              AND student.id = membership.student_id AND student.status = 'active'
           )
-          SELECT * FROM training_assignment_targets target
+          SELECT target.*, permitted.group_id AS visible_group_id FROM training_assignment_targets target
+          LEFT JOIN LATERAL (${visibleSource}) permitted ON TRUE
           WHERE target.organization_id = ${access.id} AND target.assignment_id = ${assignmentId}
             AND (${kind}::text IS NULL OR target.target_kind = ${kind})
             AND ((target.target_kind = 'group' AND target.group_id IN (SELECT id FROM scoped_group_ids))
-              OR (target.target_kind = 'student' AND target.student_id IN (SELECT id FROM scoped_student_ids)))
+              OR (target.target_kind = 'student' AND target.student_id IN (SELECT id FROM scoped_student_ids)
+                AND (target.source_group_id IS NULL OR permitted.group_id IS NOT NULL)))
           ORDER BY target.target_kind, COALESCE(target.group_name_snapshot, target.student_display_name_snapshot), target.id
           LIMIT ${pagination.pageSize} OFFSET ${pagination.offset}`;
         return {
@@ -177,7 +220,7 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
         }
         await assertTrainingAssignmentScope(tx, access, actor, assignments[0] as Record<string, unknown>, 'read');
         const targets = await tx`
-          SELECT target.student_display_name_snapshot, version.tool_config->>'speedTrack' AS speed_track
+          SELECT target.source_group_id, target.student_display_name_snapshot, version.tool_config->>'speedTrack' AS speed_track
           FROM training_assignment_targets target
           JOIN training_template_versions version
             ON version.organization_id = target.organization_id AND version.id = ${assignments[0].template_version_id}
@@ -185,7 +228,7 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
             AND target.target_kind = 'student' AND target.student_id = ${studentId}`;
         if (!targets.length) throw new TeachingApiException('RESOURCE_NOT_FOUND', 404, 'Training assignment target not found');
         if (!hasOrganizationTrainingScope(access.role)
-            && !await actorHasActiveStudentScope(tx, access.id, actor.userId, studentId)) {
+            && !await canReadTrainingStudent(tx, access.id, actor.userId, assignmentId, studentId, targets[0].source_group_id)) {
           throw new ConcealedTeachingPermissionDeniedException('Training assignment target not found');
         }
         // The log is paged. Take only the latest attempt per question and
@@ -218,7 +261,7 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
           ORDER BY evidence.occurred_at DESC, evidence.id DESC
           LIMIT ${pagination.pageSize} OFFSET ${pagination.offset}`;
         if (!hasOrganizationTrainingScope(access.role)
-            && !await actorHasActiveStudentScope(tx, access.id, actor.userId, studentId)) {
+            && !await canReadTrainingStudent(tx, access.id, actor.userId, assignmentId, studentId, targets[0].source_group_id)) {
           throw new ConcealedTeachingPermissionDeniedException('Training assignment target not found');
         }
         return {
@@ -249,12 +292,12 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
         }
         await assertTrainingAssignmentScope(tx, access, actor, assignments[0] as Record<string, unknown>, 'read');
         const targets = await tx`
-          SELECT 1 FROM training_assignment_targets
+          SELECT source_group_id FROM training_assignment_targets
           WHERE organization_id = ${access.id} AND assignment_id = ${assignmentId}
             AND target_kind = 'student' AND student_id = ${studentId}`;
         if (!targets.length) throw new TeachingApiException('RESOURCE_NOT_FOUND', 404, 'Training assignment target not found');
         if (!hasOrganizationTrainingScope(access.role)
-            && !await actorHasActiveStudentScope(tx, access.id, actor.userId, studentId)) {
+            && !await canReadTrainingStudent(tx, access.id, actor.userId, assignmentId, studentId, targets[0].source_group_id)) {
           throw new ConcealedTeachingPermissionDeniedException('Training assignment target not found');
         }
         const totals = await tx`
@@ -268,7 +311,7 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
           ORDER BY revision DESC, id DESC
           LIMIT ${pagination.pageSize} OFFSET ${pagination.offset}`;
         if (!hasOrganizationTrainingScope(access.role)
-            && !await actorHasActiveStudentScope(tx, access.id, actor.userId, studentId)) {
+            && !await canReadTrainingStudent(tx, access.id, actor.userId, assignmentId, studentId, targets[0].source_group_id)) {
           throw new ConcealedTeachingPermissionDeniedException('Training assignment target not found');
         }
         return {
@@ -304,9 +347,15 @@ export const trainingReviewsRepository: Pick<TeachingSaasRepository,
               AND target_kind = 'student' AND student_id = ${studentId}
             FOR UPDATE`;
           if (!targets.length) throw new TeachingApiException('RESOURCE_NOT_FOUND', 404, 'Training assignment target not found');
-          if (!hasOrganizationTrainingScope(access.role)
-              && !await lockAndCheckTeacherStudentScope(tx, access, actor, studentId)) {
-            throw new ConcealedTeachingPermissionDeniedException('Training assignment target not found');
+          if (!hasOrganizationTrainingScope(access.role)) {
+            const source = targets[0].source_group_id;
+            let allowed: boolean;
+            if (source == null) {
+              allowed = await lockAndCheckTeacherStudentScope(tx, access, actor, studentId);
+            } else {
+              allowed = await canReadTrainingStudent(tx, access.id, actor.userId, assignmentId, studentId, source, true);
+            }
+            if (!allowed) throw new ConcealedTeachingPermissionDeniedException('Training assignment target not found');
           }
           const idem = await beginIdempotency(
             tx, actor.userId, access.id,

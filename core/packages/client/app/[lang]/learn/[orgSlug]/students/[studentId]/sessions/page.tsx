@@ -1,12 +1,16 @@
 'use client';
 
 import { ClientLoadStatus } from '@/components/StartupStatus';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useParams } from 'next/navigation';
 import { parseAsInteger, useQueryState } from 'nuqs';
 import type { TeachingAttendanceStatus, TeachingLeaveRequestStatus } from '@cuberoot/shared/teaching';
+import LeaveRecord from '@/components/teaching/LeaveRecord';
+import { useScheduleRefresh } from '@/components/teaching/useScheduleRefresh';
 import LearnerWorkspace from '@/components/teaching/LearnerWorkspace';
-import { MutationMessage, TeachingPagination, teachingErrorMessage, useOperationKey, useTeachingPage } from '@/components/teaching/TeachingUi';
+import { lessonRange } from '@/lib/teaching/lesson-time';
+import { entityStatusLabel, MutationMessage, TeachingPagination, teachingErrorMessage, useOperationKey, useTeachingPage } from '@/components/teaching/TeachingUi';
+import { useAuthUser } from '@/lib/auth-store';
 import { useT } from '@/hooks/useT';
 import {
   cancelLearnerTeachingLeaveRequest,
@@ -25,10 +29,10 @@ export default function LearnerSessionsPage() {
   const [rawPage] = useQueryState('page', parseAsInteger.withDefault(1));
   return (
     <LearnerWorkspace orgSlug={params.orgSlug} studentId={params.studentId}>
-      {() => (
-        <SessionsContent
+      {(_, isSelf) => (
+        <SessionsContent key={JSON.stringify([params.orgSlug, params.studentId, rawPage])}
           orgSlug={params.orgSlug}
-          studentId={params.studentId}
+          studentId={params.studentId} isSelf={isSelf}
           page={Math.max(1, rawPage)}
         />
       )}
@@ -36,7 +40,12 @@ export default function LearnerSessionsPage() {
   );
 }
 
-function SessionsContent({ orgSlug, studentId, page }: { orgSlug: string; studentId: string; page: number }) {
+function SessionsContent({ orgSlug, studentId, page, isSelf }: {
+  orgSlug: string; studentId: string; page: number; isSelf: boolean;
+}) {
+  const user = useAuthUser();
+  const canWithdraw = (request: TeachingLeaveRequest) => request.status === 'pending'
+    && !!user?.uid && request.requestedBy.userId === String(user.uid) && request.requestedBy.role === (isSelf ? 'student' : 'guardian');
   const t = useT();
   const requestOperation = useOperationKey();
   const cancelOperation = useOperationKey();
@@ -50,18 +59,14 @@ function SessionsContent({ orgSlug, studentId, page }: { orgSlug: string; studen
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [mutationError, setMutationError] = useState('');
+  const refresh = useScheduleRefresh(orgSlug, !saving && !reason && !cancelReason);
   const loader = useCallback(
     () => listLearnerTeachingSessions(orgSlug, studentId, page, PAGE_SIZE),
-    [orgSlug, page, revision, studentId],
+    [orgSlug, page, revision, studentId, refresh],
   );
   const sessions = useTeachingPage(loader);
   const selectedSession = sessions.result?.items.find((item) => item.id === selectedSessionId) ?? null;
   const baseHref = `/learn/${orgSlug}/students/${studentId}/sessions`;
-
-  useEffect(() => {
-    const items = sessions.result?.items ?? [];
-    if (items.length && !items.some((item) => item.id === selectedSessionId)) setSelectedSessionId(items[0]!.id);
-  }, [selectedSessionId, sessions.result?.items]);
 
   useEffect(() => {
     if (!selectedSessionId) {
@@ -69,6 +74,7 @@ function SessionsContent({ orgSlug, studentId, page }: { orgSlug: string; studen
       return;
     }
     let cancelled = false;
+    setHistory([]);
     setHistoryLoading(true);
     setHistoryError('');
     void listLearnerTeachingLeaveRequests(orgSlug, studentId, selectedSessionId).then((result) => {
@@ -79,7 +85,7 @@ function SessionsContent({ orgSlug, studentId, page }: { orgSlug: string; studen
       if (!cancelled) setHistoryLoading(false);
     });
     return () => { cancelled = true; };
-  }, [orgSlug, revision, selectedSessionId, studentId, t]);
+  }, [orgSlug, revision, selectedSessionId, studentId, t, refresh]);
 
   function resetIntent() {
     requestOperation.reset();
@@ -111,7 +117,7 @@ function SessionsContent({ orgSlug, studentId, page }: { orgSlug: string; studen
       requestOperation.reset();
       setReason('');
       setRevision((value) => value + 1);
-      setMessage(t('请假申请已提交，请等待教职员审批。', 'The leave request was submitted and is awaiting staff review.'));
+      setMessage(t('已提交请假申请，请等老师确认。', 'Your request is waiting for your teacher’s approval.'));
     } catch (error) {
       setMutationError(teachingErrorMessage(error, t));
     } finally {
@@ -120,7 +126,7 @@ function SessionsContent({ orgSlug, studentId, page }: { orgSlug: string; studen
   }
 
   async function cancelLeave(request: TeachingLeaveRequest) {
-    if (!selectedSession || request.status !== 'pending') return;
+    if (!selectedSession || !canWithdraw(request) || saving) return;
     const canonicalReason = cancelReason.trim();
     if (!canonicalReason || canonicalReason.length > 500) {
       setMutationError(t('请填写 1 至 500 字的取消原因。', 'Enter a cancellation reason between 1 and 500 characters.'));
@@ -150,83 +156,91 @@ function SessionsContent({ orgSlug, studentId, page }: { orgSlug: string; studen
     }
   }
 
+  const leavePanel = selectedSession && (
+    <section className="teaching-section school-leave-editor" id="school-leave-editor">
+      <h2>{canRequestLeave(selectedSession) ? t('请假', 'Request leave') : t('请假记录', 'Leave history')}　{selectedSession.title}</h2>
+      {canRequestLeave(selectedSession) ? (
+        <form className="teaching-form" onSubmit={submitLeave}>
+          <fieldset className="teaching-plain-fieldset" disabled={saving}>
+            <label className="teaching-field-wide">
+              <span>{t('请假原因', 'Leave reason')}</span>
+              <textarea autoComplete="off" className="teaching-form-control teaching-form-textarea" required maxLength={500} value={reason} onChange={(event) => { setReason(event.target.value); resetIntent(); }} />
+            </label>
+            <div className="teaching-form-actions"><button className="btn-primary" type="submit">{saving ? t('提交中…', 'Submitting…') : t('提交请假申请', 'Submit leave request')}</button></div>
+          </fieldset>
+        </form>
+      ) : null}
+      {historyLoading ? <p aria-busy="true"><LoadingIndicator>{t('正在加载请假记录…', 'Loading leave history…')}</LoadingIndicator></p> : historyError ? (
+        <MutationMessage message={historyError} error retry={() => setRevision(value => value + 1)} />
+      ) : !history.length ? <p className="teaching-empty">{t('还没有请假记录。', 'No leave history yet.')}</p> : (
+        <div className="teaching-list">
+          {history.map((request) => (
+            <LeaveRecord key={request.id} request={request} timezone={selectedSession.timezone} status={leaveStatusLabel(request.status, t)}>
+              {canWithdraw(request) && <>
+                <label>{t('撤回原因', 'Reason for withdrawal')}
+                  <input className="school-leave-reason" autoComplete="off" maxLength={500} disabled={saving} value={cancelReason}
+                    onChange={event => { setCancelReason(event.target.value); resetIntent(); }} />
+                </label>
+                <button className="school-leave-cancel" type="button" disabled={saving}
+                  onClick={() => { void cancelLeave(request); }}>{t('撤回申请', 'Withdraw request')}</button>
+              </>}
+            </LeaveRecord>
+          ))}
+        </div>
+      )}
+      <MutationMessage message={mutationError || message} error={!!mutationError} />
+    </section>
+  );
+
   return (
     <>
-      <h2>{t('课次与请假', 'Sessions and leave')}</h2>
-      <p className="teaching-lead">{t('请假需等待教职员批准；已批准的请假不扣课，补课由教职员另行安排。', 'Leave requires staff approval. Approved leave is not charged, and staff arrange any makeup session separately.')}</p>
-      {sessions.loading ? <ClientLoadStatus label={{ zh: '正在加载课次…', en: 'Loading sessions…' }} /> : sessions.error ? (
-        <MutationMessage message={sessions.error} error />
+      <h2>{t('课表与请假', 'Schedule and leave')}</h2>
+      <p className="teaching-lead">{t('老师同意请假后不会扣课时。如需补课，请联系老师。', 'Approved leave does not use lesson credits. Ask your teacher about a makeup lesson.')}</p>
+      {sessions.loading ? <ClientLoadStatus label={{ zh: '正在加载课表…', en: 'Loading schedule…' }} /> : sessions.error ? (
+        <MutationMessage message={sessions.error} error retry={sessions.reload} />
       ) : !sessions.result?.items.length ? (
-        <p className="teaching-empty">{t('还没有可查看的课次。', 'No sessions are available yet.')}</p>
+        <p className="teaching-empty">{t('还没有排课。', 'No lessons scheduled yet.')}</p>
       ) : (
         <div className="teaching-list">
           {sessions.result.items.map((session) => (
-            <article className="teaching-row" key={session.id}>
-              <div className="teaching-row-main">
-                <div className="teaching-row-title">{session.title}</div>
-                <div className="teaching-row-meta">{new Date(session.startsAt).toLocaleString()} – {new Date(session.endsAt).toLocaleString()} ({session.timezone})</div>
-                <div className="teaching-row-meta">{t('出勤：', 'Attendance:')} {attendanceLabel(session.attendance.status, t)}{session.activeLeaveRequest ? ` / ${leaveStatusLabel(session.activeLeaveRequest.status, t)}` : ''}</div>
-              </div>
-              <button
-                type="button"
-                className="teaching-secondary-button"
-                aria-pressed={selectedSessionId === session.id}
-                onClick={() => { setSelectedSessionId(session.id); resetIntent(); }}
-              >
-                {selectedSessionId === session.id ? t('已选择', 'Selected') : t('查看与申请', 'View and request')}
-              </button>
-            </article>
+            <Fragment key={session.id}>
+              <article className="teaching-row school-session">
+                <div className="teaching-row-main">
+                  <div className="teaching-row-title">{session.title}<span data-state={session.status}>{entityStatusLabel(session.status, t)}</span></div>
+                  {!!session.teachers.length && <div className="teaching-row-meta">
+                    {t('授课老师', 'Teacher')} {session.teachers.map(teacher => teacher.displayName).join(t('、', ', '))}
+                  </div>}
+                  <div className="lesson-slot">{lessonRange(session, t)}</div>
+                  {session.status !== 'cancelled' && <div className="teaching-row-meta" data-state={session.activeLeaveRequest?.status}>
+                    {session.activeLeaveRequest ? leaveStatusLabel(session.activeLeaveRequest.status, t)
+                      : attendanceLabel(session.attendance.status, t)}
+                  </div>}
+                </div>
+                <button
+                  type="button"
+                  className={`school-leave-toggle ${canRequestLeave(session) && selectedSessionId !== session.id ? 'btn-primary' : 'btn-secondary'}`}
+                  aria-controls={selectedSessionId === session.id ? 'school-leave-editor' : undefined}
+                  disabled={saving}
+                  aria-expanded={selectedSessionId === session.id}
+                  onClick={() => {
+                    if ((reason || cancelReason) && !window.confirm(t('放弃还没提交的内容？', 'Discard your unsent changes?'))) return;
+                    setReason('');
+                    setCancelReason('');
+                    setHistory([]);
+                    setSelectedSessionId(selectedSessionId === session.id ? '' : session.id);
+                    resetIntent();
+                  }}
+                >
+                  {selectedSessionId === session.id ? t('收起', 'Close') : canRequestLeave(session) ? t('请假', 'Request leave') : t('请假记录', 'Leave history')}
+                </button>
+              </article>
+              {selectedSessionId === session.id && leavePanel}
+            </Fragment>
           ))}
         </div>
       )}
       {sessions.result && <TeachingPagination page={sessions.result.page} pageSize={sessions.result.pageSize} total={sessions.result.total} baseHref={baseHref} />}
 
-      {selectedSession && (
-        <section className="teaching-section">
-          <h2>{t(`请假：${selectedSession.title}`, `Leave: ${selectedSession.title}`)}</h2>
-          {canRequestLeave(selectedSession) ? (
-            <form className="teaching-form" onSubmit={submitLeave}>
-              <fieldset className="teaching-plain-fieldset" disabled={saving}>
-                <label className="teaching-field-wide">
-                  <span>{t('请假原因', 'Leave reason')}</span>
-                  <textarea autoComplete="off" className="teaching-form-control teaching-form-textarea" required maxLength={500} value={reason} onChange={(event) => { setReason(event.target.value); resetIntent(); }} />
-                </label>
-                <div className="teaching-form-actions"><button className="teaching-form-button teaching-primary-button" type="submit">{saving ? t('提交中…', 'Submitting…') : t('提交请假申请', 'Submit leave request')}</button></div>
-              </fieldset>
-            </form>
-          ) : (
-            <p className="teaching-help">{selectedSession.activeLeaveRequest
-              ? t('该课次已有待审批或已批准的请假申请。', 'This session already has a pending or approved leave request.')
-              : t('只能为尚未确认出勤的已排期课次申请请假。', 'Leave can only be requested for a scheduled session whose attendance is still expected.')}</p>
-          )}
-          {historyLoading ? <p aria-busy="true"><LoadingIndicator>{t('正在加载请假记录…', 'Loading leave history…')}</LoadingIndicator></p> : historyError ? (
-            <MutationMessage message={historyError} error />
-          ) : !history.length ? <p className="teaching-empty">{t('还没有请假记录。', 'No leave history yet.')}</p> : (
-            <div className="teaching-list">
-              {history.map((request) => (
-                <article className="teaching-row" key={request.id}>
-                  <div className="teaching-row-main">
-                    <div className="teaching-row-title">{leaveStatusLabel(request.status, t)}</div>
-                    <p>{request.reason}</p>
-                    {request.decisionReason && <p className="teaching-row-meta">{t('处理说明：', 'Decision note:')} {request.decisionReason}</p>}
-                    <div className="teaching-row-meta">{new Date(request.createdAt).toLocaleString()}</div>
-                  </div>
-                  {request.status === 'pending' && (
-                    <div className="teaching-row-action">
-                      <label>
-                        <span>{t('取消原因', 'Cancellation reason')}</span>
-                        <input autoComplete="off" className="teaching-table-control" maxLength={500} value={cancelReason} onChange={(event) => { setCancelReason(event.target.value); resetIntent(); }} />
-                      </label>
-                      <button className="teaching-secondary-button" type="button" disabled={saving} onClick={() => { void cancelLeave(request); }}>{t('取消申请', 'Cancel request')}</button>
-                    </div>
-                  )}
-                </article>
-              ))}
-            </div>
-          )}
-          <MutationMessage message={mutationError || message} error={!!mutationError} />
-        </section>
-      )}
     </>
   );
 }
@@ -237,7 +251,7 @@ function canRequestLeave(session: TeachingLearnerSessionSummary): boolean {
 
 function attendanceLabel(status: TeachingAttendanceStatus, t: ReturnType<typeof useT>): string {
   const labels: Record<TeachingAttendanceStatus, [string, string]> = {
-    expected: ['待确认', 'Expected'], present: ['出席', 'Present'], late: ['迟到', 'Late'], absent: ['缺席', 'Absent'], excused: ['已批请假', 'Excused'],
+    expected: ['待点名', 'Awaiting attendance'], present: ['出席', 'Present'], late: ['迟到', 'Late'], absent: ['缺席', 'Absent'], excused: ['已批请假', 'Excused'],
   };
   return t(labels[status][0], labels[status][1]);
 }

@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   competitions: vi.fn(), competitionDetail: vi.fn(), myDirectory: vi.fn(), updateDirectory: vi.fn(), createDirectory: vi.fn(), push: vi.fn(), replace: vi.fn(), prepareImage: vi.fn(), uploadImage: vi.fn(), managedQuizzes: vi.fn(), managedLessonMedia: vi.fn(), createUpload: vi.fn(), chunk: vi.fn(),
   action: null as null | ((action: PlatformActionId, id?: string, payload?: Record<string, unknown>) => Promise<PlatformActionResult | undefined>),
   classroomQuery: vi.fn(),
+  backEntry: '' as string,
 }));
 vi.mock('@/hooks/useDocumentTitle', () => ({ useDocumentTitle: vi.fn() }));
 vi.mock('@/hooks/useT', () => ({ useT: () => state.locale === 'en' ? state.tEn : state.t }));
@@ -52,7 +53,10 @@ vi.mock('@/lib/teacher-directory-api', async original => ({ ...await original<ob
 vi.mock('@/lib/image-upload', () => ({ prepareImageUpload: state.prepareImage, uploadImageBlob: state.uploadImage }));
 vi.mock('@/lib/drive-api', async original => ({ ...await original<object>(), createDriveUpload: state.createUpload, uploadDriveChunk: state.chunk }));
 vi.mock('@/components/AppLink', () => ({ default: ({ children, href, className }: { children: ReactNode; href: string; className?: string }) => createElement('a', { href, className }, children) }));
-vi.mock('@/components/PageBackLink', () => ({ default: ({ fallback, label }: { fallback: string; label?: string }) => createElement('a', { href: fallback, className: 'back-home', 'aria-label': label }) }));
+vi.mock('@/components/PageBackLink', () => ({ default: ({ fallback, label, 'aria-label': ariaLabel, acceptEntry }: {
+  fallback: string; label?: string; 'aria-label'?: string; acceptEntry?: (href: string) => boolean;
+}) => createElement('a', { href: state.backEntry && acceptEntry?.(state.backEntry) ? state.backEntry : fallback,
+  className: 'back-home', 'aria-label': label ?? ariaLabel }) }));
 vi.mock('@/components/LangToggle', () => ({ default: () => createElement('button', { type: 'button' }, 'Language') }));
 vi.mock('@/components/platform/PlatformDomainActions', async () => {
   const { PlatformInstructorApplication, PlatformInstructorReview } = await import('@/components/platform/PlatformInstructorApplication');
@@ -103,6 +107,11 @@ const clickFilterButton = async (label: string) => act(async () => {
   expect(button).toBeDefined();
   button!.click();
 });
+// Nested lazy modules can start loading after the first import resolves.
+const waitForCatalog = (assertReady: () => void) => vi.waitFor(async () => {
+  await act(async () => { await vi.dynamicImportSettled(); });
+  assertReady();
+}, { timeout: 2500 });
 const openFilters = async () => act(async () => host.querySelector<HTMLButtonElement>('.platform-filter-trigger')!.click());
 const render = async (id: string) => {
   await act(async () => root.render(createElement(PlatformRouteView, { definition: PLATFORM_ROUTES.find(route => route.id === id)!, params })));
@@ -138,9 +147,11 @@ it('keeps learner actions usable if check-in or certificates fail, and separates
     { ...course, id: 'expired', titleZh: '到期', hasCurrentGrant: false },
     { ...course, id: 'complete', titleZh: '结课', progressBps: 10000, completedLessons: 4 },
   ];
-  const arrange = () => state.learning.mockResolvedValueOnce({ items, total: items.length })
-    .mockRejectedValueOnce(new Error('certificates offline')).mockRejectedValueOnce(new Error('check-in offline'));
-  arrange();
+  state.learning.mockImplementation(async (path: string) => {
+    if (path.startsWith('/me/courses')) return { items, total: items.length };
+    if (path.startsWith('/me/progress')) return { items: [] };
+    throw new Error('offline');
+  });
   await render('account-courses');
   const library = host.querySelector('.platform-my-courses')!;
   expect(library.querySelector('a[href="/platform/courses/new/learn/first"]')?.textContent).toBe('开始学习');
@@ -151,10 +162,10 @@ it('keeps learner actions usable if check-in or certificates fail, and separates
   expect(library.querySelector('a[href*="/expired/learn"]')).toBeNull();
   expect(library.textContent).not.toContain('领取结课证书');
   expect(host.textContent).toContain('证书暂时无法加载');
-  expect(host.textContent).toContain('签到暂时无法加载');
+  expect(host.textContent).not.toContain('签到暂时无法加载');
   expect(library.querySelector('progress')).toBeNull();
-  arrange();
   await render('progress');
+  expect(host.textContent).toContain('签到暂时无法加载');
   expect(host.textContent).toContain('已完成 0 / 4 节');
   expect(host.textContent).toContain('平均课时进度 6%');
   expect(host.querySelectorAll('.platform-my-courses progress')).toHaveLength(items.length);
@@ -227,17 +238,21 @@ it('keeps course filter controls mounted while the next catalog result is loadin
   });
   await render('courses');
   const puzzleSelector = '.platform-course-toolbar button[aria-label="全部项目"]';
+  await waitForCatalog(() => expect(host.querySelector(puzzleSelector)).not.toBeNull());
   const puzzle = host.querySelector(puzzleSelector);
-  const topic = host.querySelector('.platform-course-toolbar button[aria-label="学习方向"]');
-  expect(puzzle).not.toBeNull();
-  expect(topic).not.toBeNull();
+  const filter = host.querySelector('.platform-course-toolbar .platform-filter-trigger');
+  expect(filter).not.toBeNull();
+  await openFilters();
+  expect([...host.querySelectorAll('.platform-filter-panel legend')].map(item => item.textContent))
+    .toEqual(['学习方向', '标价', '难度', '排序']);
+  await clickFilterButton('应用筛选');
   const input = host.querySelector<HTMLInputElement>('input[aria-label="搜索课程名称、讲师或关键词"]')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '无匹配');
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   expect(host.querySelector(puzzleSelector)).toBe(puzzle);
-  expect(host.querySelector('.platform-course-toolbar button[aria-label="学习方向"]')).toBe(topic);
+  expect(host.querySelector('.platform-course-toolbar .platform-filter-trigger')).toBe(filter);
   expect(host.querySelector('.platform-catalog-skeleton')).not.toBeNull();
   expect(host.querySelector('.platform-course-card')).toBeNull();
   await act(async () => result.resolve({ items: [], categories, total: 0 }));
@@ -258,6 +273,28 @@ it('shows one course return link while loading and in the ready sidebar', async 
   expect(host.querySelectorAll('a.back-home')).toHaveLength(1);
   expect(host.querySelectorAll('h1')).toHaveLength(1);
   expect(host.querySelector('.platform-course-overview h1')?.textContent).toBe('示例课程');
+});
+
+it.each([
+  ['/zh/platform/courses/cfop', '/zh/platform/courses/cfop'],
+  ['/platform/courses/course-1', '/platform/courses/course-1'],
+  ['/platform/courses/unrelated', '/platform/instructor/courses'],
+  ['/platform/courses/draft-slug', '/platform/instructor/courses'],
+])('returns from the editor only to the matching public course (%s)', async (source, expected) => {
+  state.backEntry = source;
+  state.load.mockResolvedValue({ items: [{ id: 'course-1', title: '三阶', status: 'published', data: { liveSlug: 'cfop', slug: 'draft-slug', lessons: [] } }] });
+  try {
+    await renderInShell('instructor-course', { id: 'course-1' });
+    expect(host.querySelector('.platform-route-header .back-home')?.getAttribute('href')).toBe(expected);
+  } finally { state.backEntry = ''; }
+});
+
+it('uses the instructor studio heading without a second visible title inside the shell', async () => {
+  state.learning.mockResolvedValue({ courses: [], recent: [] });
+  await renderInShell('instructor');
+  expect(host.querySelector('h1')?.classList.contains('sr-only')).toBe(true);
+  await renderInShell('instructor-courses');
+  expect(host.querySelector('h1')?.classList.contains('sr-only')).toBe(false);
 });
 
 it('groups owned courses before the public catalog and keeps their learning shortcuts', async () => {
@@ -287,18 +324,120 @@ it('groups owned courses before the public catalog and keeps their learning shor
   expect(actions[3]?.getAttribute('href')).toBe('/platform/courses/course-7/learn/review-lesson');
   expect(cards[3]?.querySelector('h3')?.textContent).toBe('课程 7');
   expect(cards.every(card => card.querySelector('.platform-course-cover-puzzle')?.textContent === '三阶')).toBe(true);
-  expect([...cards[0]!.querySelectorAll('.platform-course-card-label')].map(label => label.textContent)).toEqual(['入门复原', '速度提升', '高级']);
+  expect([...cards[0]!.querySelectorAll('.platform-course-card-label')].map(label => label.textContent)).toEqual(['入门复原', '速度提升']);
+  expect(cards[0]?.querySelector('.platform-catalog-instructor-line .platform-course-lesson-count')?.textContent).toBe('5 课时');
+  expect(cards[0]?.querySelector('.platform-catalog-card-labels .platform-course-level')?.textContent).toBe('高级');
+  expect(cards[4]?.querySelector('.platform-catalog-instructor-line .platform-course-lesson-count')?.textContent).toBe('0 课时');
+  expect(cards[4]?.querySelector('.platform-catalog-card-labels .platform-course-level')?.textContent).toBe('高级');
   expect(cards[0]?.querySelector('.platform-course-card-byline')?.textContent).toBe('测试讲师 011、测试讲师 012 等 3 位');
   expect(cards[4]?.querySelector('.platform-course-cover-count')).toBeNull();
   expect(cards.flatMap(card => [...card.querySelectorAll('a a, a button')])).toHaveLength(0);
   expect(cards[0]?.querySelector('progress')).toBeNull();
   expect(cards[1]?.querySelector<HTMLProgressElement>('.platform-catalog-card-footer progress')?.value).toBe(10);
   expect(host.querySelector('.platform-course-card-cover progress')).toBeNull();
-  expect(host.querySelector('.platform-catalog-sort button')?.textContent).toBe('排序：最近更新');
+  await openFilters();
+  expect(host.querySelector('.platform-filter-group:last-child [aria-pressed=true]')?.textContent).toBe('最近更新');
+  await clickFilterButton('应用筛选');
   state.user = null;
   await render('courses');
   expect(host.querySelectorAll('.platform-course-catalog-grid')).toHaveLength(1);
   expect(host.querySelector('a[href="/platform/paths"]')).toBeNull();
+});
+
+it('combines preview and current grants before pagination, with an account-scoped bookmark read', async () => {
+  const previous = window.location.href;
+  window.history.replaceState({}, '', '/zh/platform/courses?level=beginner&puzzle=333&trial=1&page=2');
+  const entries = [
+    { id: 'first', title: '基础课', data: { lessonCount: 2, presentation: { tags: ['puzzle:333'] } } },
+    { id: 'second', title: '练习课', data: { lessonCount: 3, presentation: { tags: ['puzzle:333'] } } },
+  ];
+  const saved = (owner: number) => owner === 1 ? entries[0] : entries[1];
+  state.load.mockImplementation(async (resource: string) => {
+    if (resource === 'account-favorites') return { items: [{ id: saved(state.user!.uid)!.id, data: { targetType: 'course' } }] };
+    if (resource === 'account-courses') return { items: [] };
+    return { items: entries, total: 25, categories: ['puzzle:333'] };
+  });
+  const request = () => state.load.mock.calls.filter(([resource]) => resource === 'courses').at(-1)?.[1];
+  const bookmarks = () => [...host.querySelectorAll('.platform-course-card-title button[aria-pressed]')].map(item => item.getAttribute('aria-pressed'));
+  try {
+    await render('courses');
+    expect(request()).toMatchObject({ level: 'beginner', puzzle: '333', trialOnly: true, page: 2, owned: false });
+    expect(bookmarks()).toEqual(['true','false']);
+    const toggle = host.querySelector<HTMLButtonElement>('.platform-course-card-title button[aria-pressed=true]')!;
+    const pending = Promise.withResolvers<void>();
+    state.execute.mockReturnValueOnce(pending.promise);
+    act(() => { toggle.click(); toggle.click(); });
+    expect(state.execute).toHaveBeenCalledTimes(1);
+    expect(state.execute.mock.calls[0][1]).toMatchObject({ action: 'favorite', resourceId: 'first', payload: { targetType: 'course', active: false } });
+    await act(async () => pending.resolve());
+    expect(bookmarks()).toEqual(['false', 'false']);
+    await clickApplicationButton('已拥有', '.platform-course-quick');
+    expect(request()).toMatchObject({ trialOnly: true, owned: true, page: 1, level: 'beginner', puzzle: '333' });
+    expect(state.load.mock.calls.filter(([resource]) => resource === 'account-favorites')).toHaveLength(1);
+    expect(bookmarks()).toEqual(['false', 'false']);
+    await act(async () => host.querySelector<HTMLButtonElement>('.platform-clear-filters')!.click());
+    expect(request()).toMatchObject({ owned: false, level: '', puzzle: '', page: 1 });
+    expect(request().trialOnly).toBeFalsy();
+    state.user = { uid: 2 };
+    await render('courses');
+    expect(bookmarks()).toEqual(['false', 'true']);
+    expect(state.load.mock.calls.filter(([resource]) => resource === 'account-favorites')).toHaveLength(2);
+  } finally { window.history.replaceState({}, '', previous); }
+});
+
+it('asks guests to sign in for an owned-only URL without loading a private catalog', async () => {
+  const previous = window.location.href;
+  window.history.replaceState({}, '', '/zh/platform/courses?owned=1&trial=1');
+  state.user = null;
+  try {
+    await render('courses');
+    expect(host.querySelector('.platform-owned-gate a')?.textContent).toBe('登录后查看已拥有课程');
+    expect(state.load).not.toHaveBeenCalled();
+    await act(async () => host.querySelector<HTMLButtonElement>('.platform-owned-gate button')!.click());
+    expect(state.load).toHaveBeenCalledWith('courses', expect.objectContaining({ trialOnly: true, owned: false, page: 1 }));
+    expect(host.querySelectorAll('.platform-course-quick')).toHaveLength(1);
+  } finally { window.history.replaceState({}, '', previous); }
+});
+
+it('limits managing a course to its current account response and never exposes it in a preview', async () => {
+  const { PlatformCourseDetail } = await import('@/components/platform/PlatformCourseDetail');
+  const course = { id:'course', title:'演示课程', data:{ courseManagerKey:'u1' } };
+  const show = async (preview = false) => act(async () => root.render(createElement(PlatformCourseDetail, { course, lessons: [], preview })));
+  await show();
+  expect(host.querySelector('.platform-manage-this-course')?.getAttribute('href')).toBe('/platform/instructor/courses/course');
+  await show(true);
+  expect(host.querySelector('.platform-manage-this-course')).toBeNull();
+  state.user = { uid: 2 };
+  await show();
+  expect(host.querySelector('.platform-manage-this-course')).toBeNull();
+  state.user = null;
+  await show();
+  expect(host.querySelector('.platform-manage-this-course')).toBeNull();
+});
+
+it('keeps the paid course terms accessible in a dialog without starting checkout', async () => {
+  const { PlatformCourseDetail } = await import('@/components/platform/PlatformCourseDetail');
+  const lessons = [{id:'trial', titleZh:'引言', accessScope:'public', hasVideo:true, durationSeconds:90},
+    {id:'paid', titleZh:'正式课', accessScope:'entitled', hasVideo:false}];
+  const course = { id:'course', title:'课程', data:{ enrollmentMode:'purchase', baseAmountMinor:6900, currency:'CNY', lessons } };
+  document.body.append(host);
+  try {
+    await act(async () => root.render(createElement(PlatformCourseDetail, { course, lessons })));
+    const actions=host.querySelector('.platform-course-overview-actions')!;
+    expect(actions.querySelectorAll('.platform-button-primary')).toHaveLength(1);
+    expect(actions.querySelector('.platform-button-primary')?.getAttribute('href')).toBe('/platform/courses/course?checkout=1');
+    expect(actions.querySelector('.platform-course-resume')?.textContent).toContain('免费试看');
+    expect(host.querySelector('.platform-course-purchase-info')?.textContent).toContain('1 分 30 秒');
+    expect(host.querySelector('.platform-course-purchase-info')?.textContent).not.toContain('退款条件未说明');
+    const show=host.querySelector<HTMLButtonElement>('.platform-course-terms')!;
+    act(() => { show.focus(); show.click(); });
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain('未设固定到期日');
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain('退款条件未说明');
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(document.activeElement).toBe(show);
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+    expect(state.execute).not.toHaveBeenCalled();
+  } finally { host.remove(); }
 });
 
 it('links a public catalog card to the course detail without fetching it eagerly', async () => {
@@ -366,6 +505,34 @@ const clickApplicationButton = async (text: string, selector = 'button') => act(
   button!.click();
 });
 
+it('restores course filters from the URL and resets pagination only on applying changes', async () => {
+  state.user = null;
+  state.mobile = true;
+  state.locale = 'en';
+  const previous = window.location.href;
+  window.history.replaceState({}, '', '/platform/courses?level=unknown&price=paid&page=2');
+  try {
+    state.load.mockImplementation(async (_resource, options) => options.level === 'beginner' ? { items: [], total: 0 }
+      : { items: [{ id: 'paid', title: 'Course', data: { enrollmentMode: 'purchase', baseAmountMinor: '500', currency: 'CNY' } }], total: 21 });
+    await render('courses');
+    expect(state.load).toHaveBeenCalledWith('courses', expect.objectContaining({ price: 'paid', level: 'unknown', page: 2 }));
+    expect(host.querySelector('.platform-course-level')?.textContent).toBe('Level not set');
+    expect(host.querySelector('.platform-course-lesson-count')?.textContent).toBe('Lesson count not listed');
+    await openFilters();
+    await clickFilterButton('Free');
+    await clickFilterButton('Beginner');
+    expect(state.load).toHaveBeenCalledTimes(1);
+    await clickFilterButton('Apply filters');
+    expect(state.load).toHaveBeenLastCalledWith('courses', expect.objectContaining({ price: 'free', level: 'beginner', page: 1 }));
+    expect(host.textContent).toContain('No courses match');
+    await act(async () => host.querySelector<HTMLButtonElement>('.platform-clear-filters')!.click());
+    expect(state.load).toHaveBeenLastCalledWith('courses', expect.objectContaining({ price: '', level: '', page: 1 }));
+    expect(host.querySelector('.platform-course-applied .clear-btn, .platform-course-applied .platform-clear-filters')).toBeNull();
+  } finally {
+    window.history.replaceState({}, '', previous);
+  }
+});
+
 it('combines real catalog facets with the masthead and applies or resets them together', async () => {
   state.user = null;
   const items = [
@@ -386,15 +553,20 @@ it('combines real catalog facets with the masthead and applies or resets them to
         createElement(PlatformRouteView, { definition: PLATFORM_ROUTES.find(route => route.id === 'courses')!, params }))));
   }
   await act(async () => root.render(createElement(Embedded)));
+  await waitForCatalog(() => expect(host.querySelectorAll('.platform-course-card')).toHaveLength(6));
   expect(host.querySelector('.platform-course-toolbar .platform-search')).toBeNull();
   expect(host.querySelector('.platform-filter-panel')).toBeNull();
   expect(host.querySelectorAll('.platform-course-card')).toHaveLength(6);
   expect(host.querySelector('.platform-course-card-byline')?.textContent).toContain('示例讲师');
-  expect(host.querySelector('.platform-course-cover-count')?.textContent).toContain('3 课时');
+  expect(host.querySelector('.platform-course-lesson-count')?.textContent).toContain('3 课时');
+  expect(host.querySelector('.platform-course-card-meta')?.textContent).toBe('价格未标注');
+  expect(host.querySelector('.platform-course-level')?.textContent).toBe('难度未标注');
   expect(host.querySelector('.platform-course-card-byline')?.textContent).not.toContain('legacy');
   await openFilters();
   expect(host.querySelector('.platform-filter-panel')?.textContent).toContain('全部项目');
   expect(host.querySelector('.platform-filter-panel')?.textContent).toContain('全部学习方向');
+  expect(host.querySelector('.platform-filter-panel')?.textContent).toContain('全部价格');
+  expect(host.querySelector('.platform-filter-panel')?.textContent).toContain('全部难度');
   expect(host.querySelector('.platform-filter-panel')?.textContent).toContain('最近更新');
   const projectSearch = host.querySelector<HTMLInputElement>('.platform-filter-search input')!;
   await act(async () => {
@@ -452,6 +624,7 @@ it('searches and sorts learning paths from the same masthead', async () => {
         createElement(PlatformRouteView, { definition: PLATFORM_ROUTES.find(route => route.id === 'paths')!, params }))));
   }
   await act(async () => root.render(createElement(Embedded)));
+  await waitForCatalog(() => expect(host.textContent).toContain('进阶学习路径'));
   expect(host.querySelector('.platform-toolbar')).toBeNull();
   await openFilters();
   expect(host.querySelector('.platform-filter-panel')?.textContent).toContain('最近更新');
@@ -459,7 +632,7 @@ it('searches and sorts learning paths from the same masthead', async () => {
   await clickFilterButton('标题');
   await clickFilterButton('应用筛选');
   expect(state.load).toHaveBeenLastCalledWith('paths', expect.objectContaining({ sort: 'title', page: 1 }));
-  expect(host.textContent).toContain('进阶学习路径');
+  await waitForCatalog(() => expect(host.textContent).toContain('进阶学习路径'));
   const input = host.querySelector<HTMLInputElement>('.platform-scoped-search input')!;
   expect(input.placeholder).toBe('搜索学习路径');
   vi.useFakeTimers();
@@ -486,7 +659,7 @@ it('searches and sorts the instructor-owned course collection from the compact p
     : [{ id: 'managed-1', title: '三阶入门课' }, { id: 'managed-2', title: '进阶课程' }] }));
   await act(async () => root.render(createElement(PlatformNavigationContext, { value: true },
     createElement(PlatformRouteView, { definition: PLATFORM_ROUTES.find(route => route.id === 'instructor-courses')!, params }))));
-  await act(async () => { await vi.dynamicImportSettled(); });
+  await waitForCatalog(() => expect(host.textContent).toContain('进阶课程'));
   expect(host.querySelectorAll('[data-search-scope="instructor-courses"]')).toHaveLength(1);
   expect(host.querySelector('.platform-route-header .platform-scoped-search--compact')).not.toBeNull();
   expect(host.querySelector('.platform-toolbar')).toBeNull();
@@ -1041,7 +1214,7 @@ it('edits a single summary in the interface language without rewriting legacy co
 });
 
 it('renders the public course summary before legacy descriptions in either language', async () => {
-  const { PlatformCourseSummary } = await import('@/components/platform/PlatformLearningWorkspace');
+  const { PlatformCourseSummary } = await import('@/components/platform/PlatformCourseSummary');
   const entity = { id: 'course', title: '课程', summary: '旧版摘要回退', data: {
     summaryZh: '一份正式摘要', descriptionZh: '旧中文说明', descriptionEn: 'Legacy English description',
   } };
@@ -1375,6 +1548,7 @@ it('combines the news query, real categories and sorting in the masthead', async
         createElement(PlatformRouteView, { definition: PLATFORM_ROUTES.find(route => route.id === id)!, params }))));
   }
   await act(async () => root.render(createElement(Embedded)));
+  await act(async () => { await vi.dynamicImportSettled(); });
   expect(host.querySelector('.platform-toolbar')).toBeNull();
   expect(host.querySelector('.platform-scoped-search input')?.getAttribute('placeholder')).toBe('搜索资讯');
   await openFilters();
@@ -1418,16 +1592,18 @@ it('groups events, enriches competitions and applies inline filters across API p
   state.competitions.mockResolvedValue({ competitions: [
     { id: past.id, organizationName: '魔方协会', supervisionMode: 'supervised', projects: ['333', '333', '222', '444', '555', '666'].map(project => ({ project })) },
     { id: upcoming.id, supervisionMode: 'offline', projects: [] },
+    { id: 'unrelated', supervisionMode: 'offline', projects: [] },
   ] });
   state.competitionDetail.mockResolvedValue({ competition: { id: upcoming.id, offlineVenue: { city: '北京', address: '先锋场馆' } } });
   await render('events');
   expect(host.querySelector('.platform-catalog-header [role="status"]')?.textContent).toBe('共 2 场活动');
-  expect([...host.querySelectorAll('.platform-event-group-label')].map(node => node.textContent)).toEqual(['进行中与即将开始', '往期活动']);
+  await waitForCatalog(() => expect([...host.querySelectorAll('.platform-event-group-label')].map(node => node.textContent)).toEqual(['进行中与即将开始', '往期活动']));
   await vi.waitFor(async () => {
     await act(async () => { await vi.dynamicImportSettled(); });
     expect(host.querySelector('[data-event-state="ended"] .platform-event-organizer')?.textContent).toBe('主办方 魔方协会');
     expect(host.querySelector('[data-event-state="upcoming"] .platform-event-format')?.textContent).toBe('线下活动 北京 先锋场馆');
   }, { timeout: 2000 });
+  expect(state.competitionDetail).toHaveBeenCalledExactlyOnceWith(upcoming.id);
   const pastCard = host.querySelector('[data-event-state="ended"]')!;
   expect(pastCard.querySelector('time')?.textContent).toBe('2020-01-02 00:05');
   expect(pastCard.querySelectorAll('time')).toHaveLength(1);
@@ -1478,7 +1654,7 @@ it('preserves detail titles and visible headings when the corresponding workspac
   expect(host.querySelector('.platform-route-labels')).toBeNull();
 });
 
-it.each(['course-section-introduction', 'course-section-trial', 'course-section-core', 'course-lesson'])('shows a fixed course detail back link in the classroom on %s', async id => {
+it.each(['course-section-introduction', 'course-section-trial', 'course-section-core', 'course-lesson'])('uses course detail as the classroom fallback on %s', async id => {
   state.load.mockImplementation(async (resource: string) => ({ items: resource === 'courses'
     ? [{ id: 'course-1', title: 'Cube course', data: { titleZh: '三阶入门课程', titleEn: 'Cube course', lessonAccess: [] } }]
     : [{ id: 'lesson-1', title: '十字' }] }));
@@ -1602,7 +1778,7 @@ it('validates a single application, restores the account draft and preserves ent
   expect(localStorage.getItem('cuberoot:platform:instructor-apply:v1:u1')).toBeNull();
   expect(state.createDirectory).not.toHaveBeenCalled();
   expect(state.updateDirectory).not.toHaveBeenCalled();
-  expect(state.replace).toHaveBeenCalledWith('/platform/teachers/apply');
+  expect(state.replace).toHaveBeenCalledWith('/zh/platform/teachers/apply');
   host.remove();
 });
 
@@ -2058,7 +2234,7 @@ it('shows the actual owned teaching profile within the instructor workspace and 
   expect(state.createDirectory).not.toHaveBeenCalled();
   expect(host.textContent).toContain('个人主页已保存');
   expect(host.querySelector('form.directory-form')).not.toBeNull();
-  expect(host.querySelector('a[href="/platform/teachers/apply"]')).toBeNull();
+  expect(host.querySelector('a[href="/platform/teachers/apply"]')?.textContent).toBe('讲师身份设置');
   state.myDirectory.mockClear();
   state.load.mockResolvedValue({ items: [{ id: 'fixture', title: 'fixture', data: { instructorStatus: 'archived' } }] });
   await renderInShell('instructor-profile', { id: 'archived' });
@@ -2356,24 +2532,42 @@ it('discards cancelled path progress and clears a previous error after account r
   let finish!: (value: unknown) => void;
   const entity = { id: 'path', title: '路径', data: { items: [{ courseId: 'course', title: '课程', totalLessons: 10 }] } };
   state.learning.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
-    .mockResolvedValueOnce({ items: [] })
-    .mockRejectedValueOnce(new Error('网络暂不可用'))
-    .mockResolvedValueOnce({ items: [] });
+    .mockRejectedValueOnce(new Error('网络暂不可用'));
   const renderPath = () => root.render(createElement(PlatformLearningPath, { entity }));
   await act(async () => renderPath());
+  expect(state.learning.mock.calls.map(([path]) => path)).toEqual(['/me/courses?v=3']);
   const oldSignal = state.learning.mock.calls[0][3] as AbortSignal;
   state.user = { uid: 1 };
   await act(async () => renderPath());
   expect(oldSignal.aborted).toBe(true);
   expect(host.textContent).toContain('网络暂不可用');
-  state.learning.mockResolvedValueOnce({ items: [{ id: 'course', completedLessons: 2, totalLessons: 10, progressBps: 2000 }] })
-    .mockResolvedValueOnce({ items: [] });
+  state.learning.mockResolvedValueOnce({ items: [{ id: 'course', completedLessons: 2, totalLessons: 10, progressBps: 2000 }] });
   state.user = { uid: 1 };
   await act(async () => renderPath());
   expect(host.textContent).not.toContain('网络暂不可用');
   await act(async () => finish({ items: [{ id: 'course', completedLessons: 10, totalLessons: 10, progressBps: 10000 }] }));
   expect(host.textContent).toContain('整体进度 2/10');
   expect(host.textContent).not.toContain('整体进度 10/10');
+  state.user = null;
+  await act(async () => renderPath());
+  expect(host.querySelector('.platform-learning-path small')).toBeNull();
+});
+
+it('requests only lesson progress for lesson paths, and both sources for mixed paths', async () => {
+  const lesson = { lessonId: 'one', courseId: 'course', title: '课时' };
+  const course = { courseId: 'other', title: '课程', totalLessons: 4 };
+  state.learning.mockImplementation(async path => ({ items: path === '/me/progress'
+    ? [{ lessonId: 'one', status: 'completed' }] : [{ id: 'other', totalLessons: 4, completedLessons: 2 }] }));
+  const renderPath = (items: object[]) => act(async () => root.render(createElement(PlatformLearningPath, {
+    entity: { id: 'path', title: '路径', data: { items } },
+  })));
+  await renderPath([lesson]);
+  expect(state.learning.mock.calls.map(([path]) => path)).toEqual(['/me/progress']);
+  expect(host.textContent).toContain('整体进度 1/1');
+  state.learning.mockClear();
+  await renderPath([lesson, course]);
+  expect(state.learning.mock.calls.map(([path]) => path)).toEqual(['/me/courses?v=3', '/me/progress']);
+  expect(host.textContent).toContain('整体进度 3/5');
 });
 
 it('switches a direct classroom lesson through shallow query state without reloading the course', async () => {

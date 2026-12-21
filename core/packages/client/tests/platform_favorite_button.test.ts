@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, type AnchorHTMLAttributes } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { PlatformRouteDefinition } from '@/lib/platform-types';
@@ -10,7 +10,7 @@ vi.mock('@/lib/auth-store', async importOriginal => ({
 }));
 vi.mock('@/i18n/tr', () => ({ useLang: () => 'zh' }));
 vi.mock('@/hooks/useT', () => { const t = (zh: string) => zh; return { useT: () => t }; });
-vi.mock('@/components/AppLink', () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => createElement('a', { href }, children) }));
+vi.mock('@/components/AppLink', () => ({ default: (props: AnchorHTMLAttributes<HTMLAnchorElement>) => createElement('a', props) }));
 vi.mock('@/lib/api-base', () => ({ apiUrl: (path: string) => path }));
 vi.mock('@/lib/admin-api', () => ({ authHeaders: () => ({}), handleApi: async (response: Response) => { if (!response.ok) throw new Error('Load failed'); return response.json(); } }));
 vi.mock('@/lib/platform-gateway', () => ({ executePlatformAction: mocks.write, PlatformPermissionError: class extends Error { constructor(public status: number) { super('Authentication required'); } } }));
@@ -61,4 +61,36 @@ it('offers login without reading private favorites for a guest', async () => {
     expect(login.searchParams.get('next')).toBe('/zh/platform/news/' + entityId);
     expect(mocks.fetch).not.toHaveBeenCalled();
   } finally { await act(async () => root.unmount()); }
+});
+it('names the guest and saved icons, dismisses keyboard tips and keeps focus during a save', async () => {
+  const host = document.createElement('div'), root = createRoot(host);
+  document.body.append(host);
+  const render = () => act(async () => root.render(createElement(PlatformFavoriteButton, {
+    definition: {} as PlatformRouteDefinition, entityId, targetType: 'course', iconOnly: true,
+  })));
+  try {
+    mocks.user.current = null;
+    await render();
+    const login = host.querySelector('a')!;
+    expect(login.getAttribute('aria-label')).toBe('登录后收藏');
+    await act(async () => login.focus());
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('登录后收藏');
+    await act(async () => { login.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    mocks.user.current = { uid: 1, wcaId: '' };
+    mocks.fetch.mockResolvedValue(new Response(JSON.stringify({ items: [{ id: entityId, targetType: 'course' }] })));
+    const pending = Promise.withResolvers<void>();
+    mocks.write.mockReturnValueOnce(pending.promise);
+    await render();
+    const button = host.querySelector('button')!;
+    await act(async () => button.focus());
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('取消收藏');
+    await act(async () => { button.click(); button.click(); });
+    expect(mocks.write).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(button);
+    await act(async () => pending.resolve());
+    expect(button.getAttribute('aria-label')).toBe('收藏');
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(document.activeElement).toBe(button);
+  } finally { await act(async () => root.unmount()); host.remove(); }
 });

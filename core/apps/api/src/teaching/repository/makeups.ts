@@ -1,3 +1,4 @@
+import { MAX_SESSION_ATTENDEES } from '../constants.js';
 import { query, sql } from '../../db/connection.js';
 import { withDeniedAccessAudit } from '../access/audit.js';
 import { accessForRead, requireSessionScope, accessForWrite, requireWritable } from '../access/organization.js';
@@ -18,7 +19,7 @@ export const makeupsRepository: Pick<TeachingSaasRepository,
         ? [access.id, sessionId, actor.userId, attendanceId]
         : [access.id, sessionId, attendanceId];
       const assigned = scope === 'assigned'
-        ? `AND EXISTS (SELECT 1 FROM session_teachers assigned
+        ? `AND EXISTS (SELECT 1 FROM teaching_campus_session_teachers assigned
              WHERE assigned.organization_id = session.organization_id
                AND assigned.session_id = session.id AND assigned.teacher_user_id = ?)`
         : '';
@@ -31,16 +32,22 @@ export const makeupsRepository: Pick<TeachingSaasRepository,
         sessionParams,
       );
       if (!source.length) throw new ConcealedTeachingPermissionDeniedException('Attendance record not found');
+      const attempts = `FROM makeup_attempts attempt
+        WHERE attempt.organization_id = ? AND attempt.source_attendance_id = ?
+          ${scope === 'assigned' ? `AND EXISTS (
+            SELECT 1 FROM teaching_campus_session_teachers instructor
+            WHERE instructor.organization_id = attempt.organization_id
+              AND instructor.session_id = attempt.target_session_id AND instructor.teacher_user_id = ?
+          )` : ''}`;
+      const params = [access.id, attendanceId, ...(scope === 'assigned' ? [actor.userId] : [])];
       const [counts, rows] = await Promise.all([
         query<Record<string, unknown>>(
-          'SELECT COUNT(*)::int AS count FROM makeup_attempts WHERE organization_id = ? AND source_attendance_id = ?',
-          [access.id, attendanceId],
+          `SELECT COUNT(*)::int AS count ${attempts}`, params,
         ),
         query<Record<string, unknown>>(
-          `SELECT * FROM makeup_attempts
-           WHERE organization_id = ? AND source_attendance_id = ?
+          `SELECT attempt.* ${attempts}
            ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
-          [access.id, attendanceId, pagination.pageSize, pagination.offset],
+          [...params, pagination.pageSize, pagination.offset],
         ),
       ]);
       return {
@@ -66,7 +73,7 @@ export const makeupsRepository: Pick<TeachingSaasRepository,
          WHERE source.organization_id = ? AND source.id = ? AND attendance.id = ?
            AND source.status IN ('scheduled', 'in_progress', 'completed')
            ${scope === 'assigned' ? `AND EXISTS (
-             SELECT 1 FROM session_teachers assigned
+             SELECT 1 FROM teaching_campus_session_teachers assigned
              WHERE assigned.organization_id = source.organization_id
                AND assigned.session_id = source.id AND assigned.teacher_user_id = ?
            )` : ''}`,
@@ -92,7 +99,7 @@ export const makeupsRepository: Pick<TeachingSaasRepository,
                     AND teacher.session_id = target.id AND teacher.role IN ('lead', 'assistant')
                 ), '[]'::jsonb) AS teachers
          FROM teaching_sessions target
-         JOIN student_packages package
+         LEFT JOIN student_packages package
            ON package.organization_id = target.organization_id AND package.id = ?
           AND package.student_id = ? AND package.lifecycle_status = 'active'
           AND package.valid_from <= target.starts_at
@@ -103,9 +110,25 @@ export const makeupsRepository: Pick<TeachingSaasRepository,
           AND target_attendance.student_id = ?
          WHERE target.organization_id = ? AND target.status = 'scheduled'
            AND target.id <> ? AND target.starts_at > NOW() AND target.starts_at > ?
+           AND (?::uuid IS NULL OR package.id IS NOT NULL)
+           AND (target_attendance.id IS NOT NULL OR EXISTS (
+             SELECT 1 FROM student_group_memberships membership
+             JOIN student_profiles student ON student.organization_id = membership.organization_id
+               AND student.id = membership.student_id AND student.status = 'active'
+             JOIN teaching_groups g ON g.organization_id = membership.organization_id
+               AND g.id = membership.group_id AND g.status = 'active' AND (g.campus_optional OR g.campus_id IS NOT NULL)
+             WHERE membership.organization_id = target.organization_id AND membership.group_id = target.group_id
+               AND membership.student_id = ? AND membership.effective_from <= target.starts_at
+               AND (membership.effective_to IS NULL OR membership.effective_to > target.starts_at)
+           ))
+           AND (target_attendance.id IS NOT NULL OR NOT EXISTS (
+             SELECT 1 FROM attendance_records participant
+             WHERE participant.organization_id = target.organization_id AND participant.session_id = target.id
+             OFFSET ${MAX_SESSION_ATTENDEES - 1} LIMIT 1
+           ))
            AND (target_attendance.id IS NULL OR (
              target_attendance.status = 'expected'
-             AND target_attendance.student_package_id = ?
+             AND target_attendance.student_package_id IS NOT DISTINCT FROM ?
              AND target_attendance.credit_cost = ?
            ))
            AND NOT EXISTS (
@@ -121,19 +144,19 @@ export const makeupsRepository: Pick<TeachingSaasRepository,
                )
            )
            ${scope === 'assigned' ? `AND EXISTS (
-             SELECT 1 FROM session_teachers assigned
+             SELECT 1 FROM teaching_campus_session_teachers assigned
              WHERE assigned.organization_id = target.organization_id
                AND assigned.session_id = target.id AND assigned.teacher_user_id = ?
            )` : ''}
          ORDER BY target.starts_at, target.id LIMIT ? OFFSET ?`,
         scope === 'assigned'
           ? [sourceRow.student_package_id, sourceRow.student_id,
-              sourceRow.student_id, access.id, sessionId, sourceRow.ends_at,
-              sourceRow.student_package_id, sourceRow.credit_cost, attendanceId, attendanceId, actor.userId,
+              sourceRow.student_id, access.id, sessionId, sourceRow.ends_at, sourceRow.student_package_id,
+              sourceRow.student_id, sourceRow.student_package_id, sourceRow.credit_cost, attendanceId, attendanceId, actor.userId,
               pagination.pageSize, pagination.offset]
           : [sourceRow.student_package_id, sourceRow.student_id,
-              sourceRow.student_id, access.id, sessionId, sourceRow.ends_at,
-              sourceRow.student_package_id, sourceRow.credit_cost, attendanceId, attendanceId,
+              sourceRow.student_id, access.id, sessionId, sourceRow.ends_at, sourceRow.student_package_id,
+              sourceRow.student_id, sourceRow.student_package_id, sourceRow.credit_cost, attendanceId, attendanceId,
               pagination.pageSize, pagination.offset],
       );
       return {
@@ -167,7 +190,7 @@ export const makeupsRepository: Pick<TeachingSaasRepository,
           if (sessions.length !== 2) throw new TeachingApiException('RESOURCE_NOT_FOUND', 404, 'Session not found');
           if (scope === 'assigned') {
             const assigned = await tx`
-              SELECT session_id FROM session_teachers
+              SELECT session_id FROM teaching_campus_session_teachers
               WHERE organization_id = ${access.id} AND session_id IN ${sql(sessionIds)}
                 AND teacher_user_id = ${actor.userId}
               ORDER BY session_id, id FOR SHARE`;
@@ -235,8 +258,8 @@ export const makeupsRepository: Pick<TeachingSaasRepository,
             idempotencyKey, requestHash,
           );
           if ('replay' in idem) return idem.replay;
-          if (!approvedLeave.length || sourceAttendance.status !== 'excused' || packageId === null) {
-            throw new TeachingApiException('CONFLICT', 409, 'Makeup requires approved excused attendance with a package');
+          if (!approvedLeave.length || sourceAttendance.status !== 'excused') {
+            throw new TeachingApiException('CONFLICT', 409, 'Makeup requires approved excused attendance');
           }
           if (!['scheduled', 'in_progress', 'completed'].includes(String(sourceSession.status))) {
             throw new TeachingApiException('CONFLICT', 409, 'Source session cannot accept a makeup');
@@ -249,10 +272,10 @@ export const makeupsRepository: Pick<TeachingSaasRepository,
           }
           const studentPackage = packageRows[0] as Record<string, unknown> | undefined;
           const targetStartsAt = new Date(String(targetSession.starts_at)).getTime();
-          if (!studentPackage || studentPackage.lifecycle_status !== 'active'
+          if (packageId !== null && (!studentPackage || studentPackage.lifecycle_status !== 'active'
               || new Date(String(studentPackage.valid_from)).getTime() > targetStartsAt
               || (studentPackage.valid_until != null
-                && new Date(String(studentPackage.valid_until)).getTime() <= targetStartsAt)) {
+                && new Date(String(studentPackage.valid_until)).getTime() <= targetStartsAt))) {
             throw new TeachingApiException('CONFLICT', 409, 'Student package is not active for the target session');
           }
           if (existingAttempts.length) {
@@ -262,11 +285,36 @@ export const makeupsRepository: Pick<TeachingSaasRepository,
           if (targetAttendanceRows.length) {
             targetAttendance = targetAttendanceRows[0] as Record<string, unknown>;
             if (targetAttendance.status !== 'expected'
-                || String(targetAttendance.student_package_id) !== packageId
+                || targetAttendance.student_package_id !== packageId
                 || Number(targetAttendance.credit_cost) !== Number(sourceAttendance.credit_cost)) {
               throw new TeachingApiException('CONFLICT', 409, 'Existing target attendance does not match the source');
             }
           } else {
+            // A makeup can reuse a saved attendance record. Adding someone to
+            // the target lesson requires membership at that lesson's start.
+            const eligible = await tx`
+              SELECT 1 FROM student_group_memberships membership
+              JOIN student_profiles student ON student.organization_id = membership.organization_id
+                AND student.id = membership.student_id AND student.status = 'active'
+              JOIN teaching_groups g ON g.organization_id = membership.organization_id
+                AND g.id = membership.group_id AND g.status = 'active' AND (g.campus_optional OR g.campus_id IS NOT NULL)
+              WHERE membership.organization_id = ${access.id} AND membership.group_id = ${targetSession.group_id as string | null}
+                AND membership.student_id = ${String(sourceAttendance.student_id)}
+                AND membership.effective_from <= ${targetSession.starts_at as Date}
+                AND (membership.effective_to IS NULL OR membership.effective_to > ${targetSession.starts_at as Date})
+              FOR SHARE OF membership, student, g`;
+            if (!eligible.length) {
+              throw new TeachingApiException('CONFLICT', 409, 'Student is not enrolled in the target class');
+            }
+            // Target session is locked above. Recheck after any concurrent makeup
+            // has committed, and allow reuse of existing attendance in a full class.
+            const full = await tx`
+              SELECT 1 FROM attendance_records
+              WHERE organization_id = ${access.id} AND session_id = ${input.targetSessionId}
+              OFFSET ${MAX_SESSION_ATTENDEES - 1} LIMIT 1`;
+            if (full.length) {
+              throw new TeachingApiException('CONFLICT', 409, 'Target session is full');
+            }
             const insertedAttendance = await tx`
               INSERT INTO attendance_records (
                 organization_id, session_id, student_id, student_package_id,

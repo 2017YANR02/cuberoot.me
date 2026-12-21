@@ -1,13 +1,36 @@
 'use client';
 
+import { toLocalIsoDateTime } from '@cuberoot/shared/iso-date';
+import { CircleAlert, CircleCheck } from '@app-foundation/icons/lucide';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   TeachingConversationActorSnapshot,
   TeachingCreditLedgerEntryType,
+  TrainingEvidenceActivity,
+  TrainingTrustLevel,
 } from '@cuberoot/shared/teaching';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { TeachingApiError, type TeachingPage } from '@/lib/teaching-saas-api';
+
+export function trainingActivityLabel(activity: TrainingEvidenceActivity, t: ReturnType<typeof useT>): string {
+  const labels: Record<TrainingEvidenceActivity, [string, string]> = {
+    solve: ['还原', 'Solve'],
+    prediction: ['预判', 'Prediction'],
+    algorithm_attempt: ['公式练习', 'Algorithm attempt'],
+  };
+  return t(labels[activity][0], labels[activity][1]);
+}
+
+export function trustLevelLabel(trustLevel: TrainingTrustLevel, t: ReturnType<typeof useT>): string {
+  const labels: Record<TrainingTrustLevel, [string, string]> = {
+    self_reported: ['学员记录', 'Self-reported'],
+    server_recomputed: ['系统核算', 'Checked automatically'],
+    server_challenge_recomputed: ['按转动记录核算', 'Checked against recorded turns'],
+    server_originated: ['系统记录', 'Recorded automatically'],
+  };
+  return t(labels[trustLevel][0], labels[trustLevel][1]);
+}
 
 export function useOperationKey() {
   const keyRef = useRef('');
@@ -33,9 +56,18 @@ export function teachingErrorMessage(error: unknown, t: ReturnType<typeof useT>)
     if (error.code === 'PERMISSION_DENIED' || error.status === 403) return t('你没有执行此操作的权限。', 'You do not have permission to do that.');
     if (error.code === 'RESOURCE_NOT_FOUND' || error.status === 404) return t('没有找到对应内容，或你无权查看。', 'This item was not found or is not available to you.');
     if (error.code === 'IDEMPOTENCY_CONFLICT' || error.status === 409) return t('数据已经变化，请刷新后重试。', 'The data has changed. Refresh and try again.');
-    if (error.code === 'TIMEOUT') return t('请求超时，请重试。', 'The request timed out. Try again.');
+    if (error.code === 'NETWORK_ERROR') return t('网络没连上，请检查网络后重试。', 'Check your connection and try again.');
+    if (error.code === 'INVALID_RESPONSE') return t('无法确认操作结果，请刷新核对后再试。', 'Could not confirm the result. Refresh and check before retrying.');
+    if (error.status === 400) return t('请核对填写内容后重试。', 'Check the form and try again.');
+    if (error.status === 429) return t('操作频繁，请稍等片刻再试。', 'Too many requests. Please wait and try again.');
+    if (error.status >= 500) {
+      const id = error.requestId && /^[a-zA-Z0-9_-]{1,80}$/.test(error.requestId) ? error.requestId : '';
+      return t('服务暂时出错，请稍后重试。', 'Service error. Please try again.') +
+        (id ? t(' 问题编号 ', ' Reference ') + id : '');
+    }
+    if (error.code === 'TIMEOUT') return t('等待时间过长，请重试。', 'The request timed out. Try again.');
   }
-  return t('请求失败，请稍后重试。', 'Request failed. Please try again.');
+  return t('操作未成功，请稍后重试。', 'Request failed. Please try again.');
 }
 
 export function useTeachingPage<P extends TeachingPage<unknown>>(loader: () => Promise<P>) {
@@ -63,9 +95,19 @@ export function useTeachingPage<P extends TeachingPage<unknown>>(loader: () => P
   return { result, loading, error, reload };
 }
 
-export function MutationMessage({ message, error = false }: { message: string; error?: boolean }) {
+export function MutationMessage({ message, error = false, retry }: {
+  message: string;
+  error?: boolean;
+  retry?: () => void;
+}) {
+  const t = useT();
+  const Icon = error ? CircleAlert : CircleCheck;
   if (!message) return null;
-  return <p className={error ? 'teaching-message teaching-message-error' : 'teaching-message teaching-message-success'} role={error ? 'alert' : 'status'}>{message}</p>;
+  return <p className={error ? 'teaching-message teaching-message-error' : 'teaching-message teaching-message-success'} role={error ? 'alert' : 'status'}>
+    <Icon size={18} aria-hidden />
+    <span>{message}</span>
+    {error && retry && <button className="btn-secondary" type="button" onClick={retry}>{t('重试', 'Retry')}</button>}
+  </p>;
 }
 
 export function TeachingPagination({
@@ -120,7 +162,7 @@ export function entityStatusLabel(status: string, t: ReturnType<typeof useT>): s
     pending: ['待使用', 'Pending'],
     consumed: ['已使用', 'Consumed'],
     revoked: ['已撤销', 'Revoked'],
-    commented: ['已批注', 'Commented'],
+    commented: ['已点评', 'Reviewed'],
     needs_changes: ['需改进', 'Needs changes'],
     accepted: ['已通过', 'Accepted'],
     present: ['出席', 'Present'],
@@ -182,5 +224,5 @@ export function teachingDateTime(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.valueOf())
     ? value
-    : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    : toLocalIsoDateTime(date.valueOf()).slice(0, 16);
 }

@@ -1,0 +1,41 @@
+.practice-progress .org-heading-row { align-items: center; margin-bottom: 10px; }
+.practice-progress .org-heading-row h2 { margin: 0; }
+.practice-progress .org-heading-row .btn-secondary { margin-inline-start: auto; }
+.practice-progress .practice-progress-meter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  min-width: 0;
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.practice-progress .practice-progress-meter progress {
+  width: clamp(5rem, 16cqi, 12rem);
+  height: 8px;
+  accent-color: var(--accent);
+}
+.practice-progress .practice-progress-meter[data-complete="true"] progress { accent-color: var(--signal-success); }
+.practice-progress .practice-progress-meter strong { font-weight: 600; }
+@container teaching-workspace (min-width: 40.01rem) {
+  .practice-progress .practice-progress-meter > span { min-width: 8.5rem; text-align: end; }
+  .practice-progress .practice-progress-meter > strong { min-width: 4.5em; text-align: end; }
+}
+.practice-progress .org-row-meta:empty { display: none; }
+@container teaching-workspace (max-width: 40rem) {
+  .practice-progress .practice-progress-meter { width: 100%; grid-column: 1 / -1; }
+  .practice-progress .practice-progress-meter progress { flex: 1 0 4rem; }
+}
+
+.org-page[data-workspace] .practice-progress progress {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--muted);
+  color: var(--foreground);
+}
+.org-page[data-workspace] .practice-progress [data-complete=true] progress { color: var(--signal-success); }
+.org-page[data-workspace] .practice-progress progress::-webkit-progress-bar { background: var(--muted); }
+.org-page[data-workspace] .practice-progress progress::-webkit-progress-value { background: currentColor; border-radius: inherit; }
+.org-page[data-workspace] .practice-progress progress::-moz-progress-bar { background: currentColor; border-radius: inherit; }

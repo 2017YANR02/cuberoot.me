@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useImperativeHandle, useRef, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { ClearButton } from '@/components/ClearButton';
 import { useDialogMotion, useModalDismiss } from '@/hooks/useModalDismiss';
 import { tr } from '@/i18n/tr';
 import './training-settings.css';
 
-export default function SettingsDialog({ ref, label, heading = false, panelClassName, glassOptics, surface = 'popover', drawer = false, mobileSheet = false, curtain = false, dismissDisabled = false, renderCloseButton, motionDuration, portalContainer, backdropStyle, onCloseStart, onClose: onClosed, children }: {
+export default function SettingsDialog({ ref, label, heading = false, panelClassName, glassOptics, surface = 'popover', drawer = false, mobileSheet = false, curtain = false, dismissDisabled = false, renderCloseButton, motionDuration, portalContainer, backdropStyle, onBeforeClose, onCloseStart, onClose: onClosed, children }: {
   ref?: Ref<{ close: () => void }>;
   label: string;
   heading?: ReactNode;
@@ -22,11 +22,17 @@ export default function SettingsDialog({ ref, label, heading = false, panelClass
   motionDuration?: number;
   portalContainer?: HTMLElement | null;
   backdropStyle?: CSSProperties;
+  onBeforeClose?: () => boolean;
   onCloseStart?: () => void;
   onClose: () => void;
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
-  const { motionRef, close: onClose, isClosing } = useDialogMotion(onClosed, { drawer, sheet: mobileSheet, curtain, duration: motionDuration, onCloseStart });
+  const { motionRef, close, isClosing } = useDialogMotion(onClosed, { drawer, sheet: mobileSheet, curtain, duration: motionDuration, onCloseStart });
+  // Ask before starting the exit motion so a declined dismissal remains interactive.
+  const guardedClose = useCallback(() => {
+    if (!isClosing && onBeforeClose?.()) close();
+  }, [close, isClosing, onBeforeClose]);
+  const onClose = onBeforeClose ? guardedClose : close;
   useImperativeHandle(ref, () => ({ close: onClose }), [onClose]);
   const owner = portalContainer?.ownerDocument ?? document;
   const backdropProps = useModalDismiss(onClose, dismissDisabled, owner);

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import AppLink from '@/components/AppLink';
 import MoreToggle from '@/components/MoreToggle';
 import TeacherDirectoryEditor from '@/components/teacher-directory/TeacherDirectoryEditor';
 import { useT } from '@/hooks/useT';
@@ -49,7 +50,12 @@ function DirectoryProfile({ entry, linked }: { entry: TeacherDirectoryEntry; lin
 export function PlatformInstructorProfile({ entity, busy, runAction }: { entity?: PlatformEntity; busy: string | null; runAction: RunAction }) {
   const t = useT();
   if (entity?.data?.instructorStatus !== 'active') return <PlatformState kind="permission" message={t('当前账号没有可用的讲师权限。', 'This account does not have active instructor access.')} />;
-  return <ActiveInstructorProfile entity={entity} busy={busy} runAction={runAction} />;
+  return <div className="platform-domain-stack platform-application-flow">
+    <ActiveInstructorProfile entity={entity} busy={busy} runAction={runAction} />
+    <AppLink className="platform-home-secondary" href="/platform/teachers/apply" prefetch={false}>
+      {t('讲师身份设置', 'Instructor account settings')}
+    </AppLink>
+  </div>;
 }
 
 function ActiveInstructorProfile({ entity, busy, runAction }: { entity: PlatformEntity; busy: string | null; runAction: RunAction }) {
@@ -113,7 +119,7 @@ function ActiveInstructorProfile({ entity, busy, runAction }: { entity: Platform
     : linkedId === null
       ? t('历史讲师资料尚未关联，请联系管理员处理。', 'A legacy teaching profile needs administrator assistance.')
       : t('已关联讲师名录，但当前无法读取该资料。', 'A teaching profile is linked, but its details could not be loaded.');
-  return <div className="platform-domain-stack platform-application-flow">
+  return <>
     {editableProfile ? (
       <TeacherDirectoryEditor key={editableProfile.id} initial={editableProfile} isAdmin={false} useInstructorStarter
         onSaved={entry => setDirectory(previous => previous && previous.owner === owner && previous.retry === retry && previous.entries
@@ -128,5 +134,5 @@ function ActiveInstructorProfile({ entity, busy, runAction }: { entity: Platform
       <MoreToggle as="summary">{t('查看原申请资料', 'View original application')}</MoreToggle>
       <InstructorApplicationDetails entity={entity} embedded />
     </details>}
-  </div>;
+  </>;
 }

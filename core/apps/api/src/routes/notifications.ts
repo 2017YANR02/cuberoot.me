@@ -259,6 +259,22 @@ interface NotificationRow {
   read_at: string | null;
 }
 
+// An inbox push contains only its ID, never a private assignment URL.
+notificationRoutes.get('/notifications/:id/homework', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  const user = await requireAuth(c);
+  const id = c.req.param('id');
+  if (!/^[1-9]\d{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n) return c.json({ link: null });
+  const [row] = await query<{ link: string }>(
+    `SELECT link FROM notifications
+     WHERE user_key = ? AND id = ? AND kind = 'teaching_message'
+       AND dedupe_key LIKE 'teaching-homework:%'`,
+    [user.wcaId, id],
+  );
+  const valid = /^\/training\/[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?\?start=[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+  return c.json({ link: row && valid.test(row.link) ? row.link : null });
+});
+
 // GET /v1/notifications — 最近通知(默认 30 条)
 notificationRoutes.get('/notifications', async (c) => {
   c.header('Cache-Control', 'no-store');
@@ -280,6 +296,23 @@ notificationRoutes.get('/notifications', async (c) => {
   }
   if (unreadOnly) {
     filter += ' AND read_at IS NULL';
+  }
+  if (c.req.query('homework') === '1') {
+    // The learning home only prompts for work that this account can start now.
+    filter += ` AND kind = 'teaching_message' AND dedupe_key LIKE 'teaching-homework:%'
+      AND EXISTS (
+        SELECT 1 FROM training_assignments a
+        JOIN organizations o ON o.id = a.organization_id AND o.status = 'active'
+        JOIN training_assignment_targets t ON t.organization_id = a.organization_id AND t.assignment_id = a.id
+        JOIN student_profiles s ON s.organization_id = t.organization_id AND s.id = t.student_id
+        JOIN app_users u ON u.id = s.account_user_id AND u.merged_into_user_id IS NULL
+        WHERE a.id::text = split_part(notifications.dedupe_key, ':', 2)
+          AND a.status = 'published' AND a.starts_at <= NOW() AND (a.ends_at IS NULL OR NOW() < a.ends_at)
+          AND t.target_kind = 'student' AND s.status = 'active'
+          AND COALESCE(NULLIF(u.wca_id, ''), 'u' || u.id::text) = notifications.user_key
+          AND notifications.link = '/training/' || o.slug || ? || a.id::text
+      )`;
+    params.push('?start=');
   }
   if (categoryKinds.length > 0) {
     filter += ' AND kind = ANY(?::text[])';

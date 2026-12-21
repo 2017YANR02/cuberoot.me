@@ -1,4 +1,4 @@
-import { ArrowRight, Ellipsis, Target } from '@app-foundation/icons/lucide';
+import { ChevronRight, Ellipsis, Target } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { CompactSelect } from '@/components/CompactSelect';
 import { useT } from '@/hooks/useT';
@@ -9,7 +9,7 @@ import type { usePlatformSkills } from './usePlatformSkills';
 
 type State = ReturnType<typeof usePlatformSkills>;
 
-export function SkillSummary({ state, savingProject }: { state: State; savingProject?: boolean }) {
+export function SkillSummary({ state, savingProject, showHint = true, puzzle }: { state: State; puzzle?: string; savingProject?: boolean; showHint?: boolean }) {
   const t = useT();
   const profile = state.profile;
   const method = profile && solvingMethodsFor(profile.eventId).find(item => item.id === profile.method);
@@ -18,20 +18,19 @@ export function SkillSummary({ state, savingProject }: { state: State; savingPro
   const learning = definitions.filter(item => profile?.skills[item.id] === 'learning');
   const mastered = definitions.filter(item => knows(profile?.skills[item.id]));
   const next = learning.length ? learning : definitions.filter(item => profile?.skills[item.id] === 'unlearned');
-  const editable = !!profile && (profile.method || Object.keys(profile.skills).length > 0);
   return <section className="study-skill-summary" aria-labelledby="study-skills-title">
-    <AppLink className="study-resource-link study-skill-link" href="/platform/skills" aria-disabled={savingProject || undefined}
+    <AppLink className="study-resource-link study-skill-link" href={puzzle ? '/platform/skills?puzzle=' + encodeURIComponent(puzzle) : '/platform/skills'} aria-disabled={savingProject || undefined}
       onClick={event => { if (savingProject) event.preventDefault(); }}>
       <Target aria-hidden />
-      <h2 id="study-skills-title">{t('我的技术', 'My skills')}</h2>
-      <span className="study-resource-facts">
+      <h2 id="study-skills-title">{t('技术档案', 'Skills')}</h2>
+      {(showHint || method || !!mastered.length || !!next.length) && <span className="study-resource-facts">
         {method && <strong>{t(method.zh, method.en)}</strong>}
         {mastered.length > 0 && <span>{t(`已掌握 ${mastered.length} 项`, `${mastered.length} mastered`)}</span>}
         {next.length > 0 && <span>{learning.length ? t('学习中', 'Learning') : t('还不会', 'Not yet')}
           {' '}{next.slice(0, 3).map(item => t(item.zh, item.en)).join(t('、', ', '))}</span>}
-        {profile && !next.length && !mastered.length && <span>{t('标记想学的技术，获取课程推荐', 'Choose skills to learn for course recommendations')}</span>}
-      </span>
-      <span className="platform-home-secondary">{editable ? t('编辑', 'Edit') : t('设置', 'Set up')}<ArrowRight aria-hidden /></span>
+        {showHint && profile && !next.length && !mastered.length && <span>{t('标记想学的技术', 'Choose skills to learn')}</span>}
+      </span>}
+      <span className="platform-home-secondary"><ChevronRight aria-hidden /></span>
     </AppLink>
     {state.error && <div role="status">
       {state.error === 'load' ? t('无法读取技术档案', 'Could not load skills')

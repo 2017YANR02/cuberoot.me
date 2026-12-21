@@ -7,6 +7,13 @@ import { consumeMutationAttempt, beginIdempotency, completeIdempotency } from '.
 import { type MutationResult } from '../types.js';
 import type { TeachingSaasRepository } from '../repository-contract.js';
 
+const instructorCampusScope = `AND campus.status = 'active' AND EXISTS (
+  SELECT 1 FROM teaching_member_campuses mc
+  JOIN organization_members m ON m.organization_id = mc.organization_id AND m.user_id = mc.user_id
+  WHERE mc.organization_id = campus.organization_id AND mc.campus_id = campus.id
+    AND mc.user_id = ? AND m.status = 'active' AND m.role IN ('teacher', 'assistant')
+)`;
+
 export const campusesRepository: Pick<TeachingSaasRepository,
   'listCampuses' | 'getCampus' | 'createCampus' | 'archiveCampus'> = {
   async listCampuses(actor, slug, pagination, requestId) {
@@ -14,28 +21,7 @@ export const campusesRepository: Pick<TeachingSaasRepository,
       const access = await accessForRead(actor.userId, slug);
       requirePermission(access, 'campus:read');
       const organizationScope = hasOrganizationCrmScope(access.role);
-      const scopeSql = organizationScope ? '' : `
-        AND campus.status = 'active'
-        AND EXISTS (
-          SELECT 1
-          FROM teacher_assignments assignment
-          JOIN teaching_groups teaching_group
-            ON teaching_group.organization_id = assignment.organization_id
-           AND teaching_group.id = assignment.group_id
-           WHERE assignment.organization_id = campus.organization_id
-             AND assignment.teacher_user_id = ?
-             AND EXISTS (
-               SELECT 1 FROM organization_members scoped_member
-               WHERE scoped_member.organization_id = assignment.organization_id
-                 AND scoped_member.user_id = assignment.teacher_user_id
-                 AND scoped_member.status = 'active'
-                 AND scoped_member.role IN ('teacher', 'assistant')
-             )
-             AND assignment.effective_from <= NOW()
-            AND (assignment.effective_to IS NULL OR assignment.effective_to > NOW())
-            AND teaching_group.status = 'active'
-            AND teaching_group.campus_id = campus.id
-        )`;
+      const scopeSql = organizationScope ? '' : instructorCampusScope;
       const baseParams: unknown[] = organizationScope ? [access.id] : [access.id, actor.userId];
       const [countRows, rows] = await Promise.all([
         query<Record<string, unknown>>(
@@ -70,25 +56,7 @@ export const campusesRepository: Pick<TeachingSaasRepository,
                 campus.archived_at, campus.created_at, campus.updated_at
          FROM teaching_campuses campus
          WHERE campus.organization_id = ? AND campus.id = ?
-           ${organizationScope ? '' : `AND campus.status = 'active' AND EXISTS (
-             SELECT 1 FROM teacher_assignments assignment
-             JOIN teaching_groups teaching_group
-               ON teaching_group.organization_id = assignment.organization_id
-              AND teaching_group.id = assignment.group_id
-             WHERE assignment.organization_id = campus.organization_id
-               AND assignment.teacher_user_id = ?
-               AND EXISTS (
-                 SELECT 1 FROM organization_members scoped_member
-                 WHERE scoped_member.organization_id = assignment.organization_id
-                   AND scoped_member.user_id = assignment.teacher_user_id
-                   AND scoped_member.status = 'active'
-                   AND scoped_member.role IN ('teacher', 'assistant')
-               )
-               AND assignment.effective_from <= NOW()
-               AND (assignment.effective_to IS NULL OR assignment.effective_to > NOW())
-               AND teaching_group.status = 'active'
-               AND teaching_group.campus_id = campus.id
-           )`}`,
+           ${organizationScope ? '' : instructorCampusScope}`,
         organizationScope ? [access.id, campusId] : [access.id, campusId, actor.userId],
       );
       if (!rows.length) {
@@ -171,7 +139,7 @@ export const campusesRepository: Pick<TeachingSaasRepository,
         }) as MutationResult;
       } catch (error) {
         if (error instanceof TeachingApiException) throw error;
-        return crmConflict(error, 'Campus cannot be archived while it has active groups');
+        return crmConflict(error, 'Campus cannot be archived while it has active groups or instructors');
       }
     });
   },

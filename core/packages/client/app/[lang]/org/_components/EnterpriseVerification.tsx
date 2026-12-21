@@ -1,5 +1,6 @@
 'use client';
 
+import { teachingDateTime } from '@/components/teaching/TeachingUi';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { EnterpriseVerificationState, EnterpriseVerificationStatus } from '@cuberoot/shared/teaching';
 import { ShieldCheck, ArrowRight, Check } from '@app-foundation/icons/lucide';
@@ -10,6 +11,7 @@ import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { applyEnterpriseVerification, EnterpriseVerificationError, getEnterpriseVerification, recognizeEnterpriseLicense, submitEnterpriseTransfer } from '@/lib/enterprise-verification-api';
 import { MutationMessage, useOperationKey } from './OrgUi';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { useTeachingContinuation } from '@/components/teaching/useTeachingSession';
 
 export function verificationStatus(status: EnterpriseVerificationStatus, t: ReturnType<typeof useT>) {
   const labels: Record<EnterpriseVerificationStatus, string> = {
@@ -30,7 +32,7 @@ export function verificationError(error: unknown, t: ReturnType<typeof useT>) {
   return t('操作失败，请稍后重试。', 'Request failed. Please try again.');
 }
 
-export default function EnterpriseVerification({ orgSlug, name }: { orgSlug: string; name: string }) {
+export default function EnterpriseVerification({ orgSlug, name, dedicated = false }: { orgSlug: string; name: string; dedicated?: boolean }) {
   const t = useT();
   const user = useAuthUser();
   const [state, setState] = useState<EnterpriseVerificationState | null>(null);
@@ -46,6 +48,7 @@ export default function EnterpriseVerification({ orgSlug, name }: { orgSlug: str
   const heading = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(0);
   const operation = useOperationKey();
+  const begin = useTeachingContinuation(orgSlug);
   const load = useCallback(async () => setState(await getEnterpriseVerification(orgSlug)), [orgSlug]);
   useEffect(() => { let active = true; void getEnterpriseVerification(orgSlug).then(value => { if (active) setState(value); }).catch(reason => { if (active) setError(verificationError(reason, t)); }); return () => { active = false; }; }, [orgSlug, t]);
   // Update the displayed deadline without treating an already-submitted application as expired.
@@ -62,6 +65,7 @@ export default function EnterpriseVerification({ orgSlug, name }: { orgSlug: str
       return;
     }
     setOcrState({ status: 'recognizing', message: t('正在自动识别营业执照…', 'Recognizing business license…') });
+    const current = begin();
     try {
       const licenseDataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -69,14 +73,15 @@ export default function EnterpriseVerification({ orgSlug, name }: { orgSlug: str
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
+      if (!current() || ocrRequestId.current !== requestId) return;
       const result = await recognizeEnterpriseLicense(orgSlug, licenseDataUrl);
-      if (ocrRequestId.current !== requestId) return;
+      if (!current() || ocrRequestId.current !== requestId) return;
       if (result.license.legalName) setLegalName(result.license.legalName);
       if (result.license.creditCode) setCreditCode(result.license.creditCode);
       if (result.license.representative) setRepresentative(result.license.representative);
       setOcrState({ status: 'success', message: t('已自动识别并填充，请核对企业全称、统一社会信用代码与法定代表人。', 'Auto-filled from license. Please verify legal name, credit code and representative.') });
     } catch (reason) {
-      if (ocrRequestId.current !== requestId) return;
+      if (!current() || ocrRequestId.current !== requestId) return;
       const status = reason instanceof EnterpriseVerificationError ? reason.status : 0;
       setOcrState({
         status: 'failed',
@@ -88,6 +93,8 @@ export default function EnterpriseVerification({ orgSlug, name }: { orgSlug: str
   }
   async function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || !declared) return;
+    const current = begin();
     const data = new FormData(event.currentTarget);
     const file = data.get('license');
     if (!(file instanceof File) || !['image/png','image/jpeg'].includes(file.type) || file.size > 2 * 1024 * 1024 || file.size === 0) {
@@ -96,9 +103,11 @@ export default function EnterpriseVerification({ orgSlug, name }: { orgSlug: str
     setBusy(true); setError('');
     try {
       const licenseDataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); });
+      if (!current()) return;
       const value = (field: string) => String(data.get(field) ?? '').trim();
       const draft = { legalName: value('legalName'), creditCode: value('creditCode'), representative: value('representative'), contactName: value('contactName'), contactPhone: value('contactPhone'), payerAccount: value('payerAccount'), payerBank: value('payerBank'), licenseDataUrl, declaration: true as const };
       const result = await applyEnterpriseVerification(orgSlug, draft, operation.get(JSON.stringify(draft)));
+      if (!current()) return;
       setState(current => ({ available: current?.available ?? true, ocrEnabled: current?.ocrEnabled ?? false, application: result.application }));
       operation.reset();
     } catch (reason) { setError(verificationError(reason, t)); }
@@ -106,8 +115,9 @@ export default function EnterpriseVerification({ orgSlug, name }: { orgSlug: str
   }
   async function submitTransfer() {
     if (!state?.application) return;
+    const current = begin();
     setBusy(true); setError('');
-    try { await submitEnterpriseTransfer(orgSlug, state.application.id); await load(); }
+    try { await submitEnterpriseTransfer(orgSlug, state.application.id); if (current()) await load(); }
     catch (reason) { setError(verificationError(reason, t)); }
     finally { setBusy(false); }
   }
@@ -131,7 +141,14 @@ export default function EnterpriseVerification({ orgSlug, name }: { orgSlug: str
     finally { setRefreshing(false); }
   }
   return <section id="enterprise-verification" className="org-section enterprise-verification org-verification-intro">
-    <div className="org-verification-heading"><span className="org-feature-icon"><ShieldCheck size={26} aria-hidden="true" /></span><div><p className="org-eyebrow">{t('企业身份', 'Enterprise identity')}</p><h2 ref={heading} tabIndex={-1}>{t('企业认证', 'Enterprise verification')}</h2></div>{state && <span className="org-verification-badge">{application ? verificationStatus(application.status, t) : state.available ? t('待提交资料', 'Details needed') : t('尚未开放', 'Not open yet')}</span>}</div>
+    <div className="org-verification-heading">
+      {dedicated ? <h1 className="org-section-title" ref={heading} tabIndex={-1}>{t('企业认证', 'Enterprise verification')}</h1>
+        : <><span className="org-feature-icon"><ShieldCheck size={26} aria-hidden="true" /></span><div>
+          <p className="org-eyebrow">{t('企业身份', 'Enterprise identity')}</p>
+          <h2 ref={heading} tabIndex={-1}>{t('企业认证', 'Enterprise verification')}</h2>
+        </div></>}
+      {state && <span className="org-verification-badge">{application ? verificationStatus(application.status, t) : state.available ? t('待提交资料', 'Details needed') : t('尚未开放', 'Not open yet')}</span>}
+    </div>
     <p className="org-lead">{t('按以下顺序核实企业身份和对公账户。企业已创建，无需重复创建。', 'Follow these steps to verify your enterprise and corporate account. Your enterprise already exists; no need to create it again.')}</p>
     <ol className="org-verification-steps" aria-label={t('企业认证步骤', 'Enterprise verification steps')}>
       {steps.map((label, index) => <li key={index} data-complete={step > index + 1 || undefined} aria-current={step === index + 1 ? 'step' : undefined}><span aria-hidden="true">{step > index + 1 ? <Check size={16} /> : index + 1}</span><strong>{label}</strong>{step === index + 1 && <small>{t('当前步骤', 'Current step')}</small>}</li>)}
@@ -144,7 +161,9 @@ export default function EnterpriseVerification({ orgSlug, name }: { orgSlug: str
       {hasAdminAccess(user) ? <>
         <p>{t('你同时是平台管理员。下一步请检查平台收款设置，页面会列出尚未完成的准备工作。', 'You are also a platform administrator. Next, check platform receiving settings for the remaining setup steps.')}</p>
         <AppLink className="org-primary-link" href="/org?view=admin#enterprise-admin" prefetch={false}>{t('下一步：检查并配置平台收款', 'Next: check and configure platform receiving account')}<ArrowRight size={18} aria-hidden="true" /></AppLink>
-      </> : <p>{t('下一步由平台管理员处理，你可以先使用下方的教学管理功能。', 'The platform administrator handles the next step. You can use the teaching tools below while waiting.')}</p>}
+      </> : <p>{dedicated
+        ? t('等待期间，你仍可以在机构工作台排课和管理学员。', 'You can still schedule lessons and manage students in your workspace.')
+        : t('下一步由平台管理员处理，你可以先使用下方的教学管理功能。', 'The platform administrator handles the next step. You can use the teaching tools below while waiting.')}</p>}
     </div>}
     {application && <div>
       <p className="org-help">{t('本次认证企业：', 'Enterprise in this application: ')}{application.legalName}</p>
@@ -161,7 +180,7 @@ export default function EnterpriseVerification({ orgSlug, name }: { orgSlug: str
           <dt>{t('收款账号', 'Recipient account')}</dt><dd style={{ overflowWrap: 'anywhere' }}>{application.recipient.accountNumber}</dd>
           <dt>{t('准确金额', 'Exact amount')}</dt><dd>¥ {(application.amountMinor / 100).toFixed(2)}</dd>
           <dt>{t('转账附言（请完整填写）', 'Transfer reference (copy in full)')}</dt><dd style={{ overflowWrap: 'anywhere' }}>{application.transferReference}</dd>
-          <dt>{t('截止时间', 'Deadline')}</dt><dd>{new Date(application.expiresAt).toLocaleString()}</dd>
+          <dt>{t('截止时间', 'Deadline')}</dt><dd>{teachingDateTime(application.expiresAt)}</dd>
         </dl>
         <p>{application.recipient.refundNotice}</p>
         <p>{t('完成银行转账后，再点击下方按钮通知平台。按钮不会扣款，也不代表认证通过；已转账请勿重复支付。', 'After completing the bank transfer, notify the platform below. This button does not debit your account or grant verification. Do not pay twice.')}</p>

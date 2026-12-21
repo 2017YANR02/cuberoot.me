@@ -2,7 +2,17 @@ import { uuidParam } from '../validation/common.js';
 import { paginationOf, jsonBody, idempotencyKeyOf } from './request.js';
 import { parseLeaveRequestInput } from '../validation/sessions.js';
 import { sha256, stableJson } from '../encoding.js';
+import type { JsonObject } from '../types.js';
 import type { TeachingRouteContext } from './context.js';
+
+// Project even cached responses from before the learner and staff views split.
+function learnerLeaveBody({ leaveRequest, attendance }: JsonObject): JsonObject {
+  if (!attendance || typeof attendance !== 'object' || Array.isArray(attendance)) {
+    throw new Error('Missing leave attendance');
+  }
+  const { id, studentId, status, creditCost, updatedAt } = attendance as JsonObject;
+  return { leaveRequest, attendance: { id, studentId, status, creditCost, updatedAt, notes: '' } };
+}
 
 export function registerLearnersRoutes({ routes, repository, withActor }: TeachingRouteContext): void {
   routes.get('/teaching/me/learning-contexts', (c) => withActor(c, async (actor, requestId) => {
@@ -107,7 +117,7 @@ export function registerLearnersRoutes({ routes, repository, withActor }: Teachi
         actor, c.req.param('orgSlug'), studentId, sessionId, attendanceId, input,
         idempotencyKeyOf(c), sha256(stableJson({ studentId, sessionId, attendanceId, input })), requestId,
       );
-      return c.json(result.body, result.status);
+      return c.json(learnerLeaveBody(result.body), result.status);
     }),
   );
 
@@ -125,7 +135,7 @@ export function registerLearnersRoutes({ routes, repository, withActor }: Teachi
         idempotencyKeyOf(c),
         sha256(stableJson({ studentId, sessionId, attendanceId, leaveRequestId, input })), requestId,
       );
-      return c.json(result.body, result.status);
+      return c.json(learnerLeaveBody(result.body), result.status);
     }),
   );
 

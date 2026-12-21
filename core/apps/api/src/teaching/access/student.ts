@@ -12,7 +12,7 @@ export const ACTIVE_STUDENT_SCOPE_CTE = `
       AND member.role IN ('teacher', 'assistant')
   ), scoped_student_ids AS (
     SELECT ta.student_id AS id
-    FROM teacher_assignments ta
+    FROM teaching_campus_assignments ta
     JOIN active_scope_actor actor
       ON actor.organization_id = ta.organization_id AND actor.user_id = ta.teacher_user_id
     JOIN student_profiles direct_student
@@ -24,7 +24,7 @@ export const ACTIVE_STUDENT_SCOPE_CTE = `
       AND direct_student.status = 'active'
     UNION
     SELECT membership.student_id AS id
-    FROM teacher_assignments ta
+    FROM teaching_campus_assignments ta
     JOIN active_scope_actor actor
       ON actor.organization_id = ta.organization_id AND actor.user_id = ta.teacher_user_id
     JOIN teaching_groups teaching_group
@@ -54,7 +54,7 @@ export const ACTIVE_TRAINING_SCOPE_CTE = `
       AND member.status = 'active' AND member.role IN ('teacher', 'assistant')
   ), scoped_group_ids AS (
     SELECT assignment.group_id AS id
-    FROM teacher_assignments assignment
+    FROM teaching_campus_assignments assignment
     JOIN active_scope_actor actor
       ON actor.organization_id = assignment.organization_id
      AND actor.user_id = assignment.teacher_user_id
@@ -71,7 +71,7 @@ export const ACTIVE_TRAINING_SCOPE_CTE = `
       AND (teaching_group.campus_id IS NULL OR campus.status = 'active')
   ), scoped_student_ids AS (
     SELECT assignment.student_id AS id
-    FROM teacher_assignments assignment
+    FROM teaching_campus_assignments assignment
     JOIN active_scope_actor actor
       ON actor.organization_id = assignment.organization_id
      AND actor.user_id = assignment.teacher_user_id
@@ -127,7 +127,7 @@ export async function actorHasActiveStudentScope(
         )
         AND (
           EXISTS (
-            SELECT 1 FROM teacher_assignments direct_scope
+            SELECT 1 FROM teaching_campus_assignments direct_scope
             WHERE direct_scope.organization_id = member.organization_id
               AND direct_scope.teacher_user_id = member.user_id
               AND direct_scope.student_id = ${studentId}
@@ -136,7 +136,7 @@ export async function actorHasActiveStudentScope(
           )
           OR EXISTS (
             SELECT 1
-            FROM teacher_assignments group_scope
+            FROM teaching_campus_assignments group_scope
             JOIN teaching_groups teaching_group
               ON teaching_group.organization_id = group_scope.organization_id
              AND teaching_group.id = group_scope.group_id
@@ -171,7 +171,7 @@ export async function actorHasActiveGroupScope(
     SELECT EXISTS (
       SELECT 1
       FROM organization_members member
-      JOIN teacher_assignments group_scope
+      JOIN teaching_campus_assignments group_scope
         ON group_scope.organization_id = member.organization_id
        AND group_scope.teacher_user_id = member.user_id
        AND group_scope.group_id = ${groupId}
@@ -229,7 +229,7 @@ async function actorHasExactDirectStudentScope(
     SELECT EXISTS (
       SELECT 1
       FROM organization_members member
-      JOIN teacher_assignments assignment
+      JOIN teaching_campus_assignments assignment
         ON assignment.organization_id = member.organization_id
        AND assignment.teacher_user_id = member.user_id
        AND assignment.student_id = ${studentId}
@@ -247,7 +247,7 @@ async function actorHasExactDirectStudentScope(
   return Boolean(rows[0]?.allowed);
 }
 
-async function actorHasExactGroupStudentScope(
+export async function actorHasExactGroupStudentScope(
   tx: Tx,
   organizationId: string,
   actorUserId: number,
@@ -258,7 +258,7 @@ async function actorHasExactGroupStudentScope(
     SELECT EXISTS (
       SELECT 1
       FROM organization_members member
-      JOIN teacher_assignments assignment
+      JOIN teaching_campus_assignments assignment
         ON assignment.organization_id = member.organization_id
        AND assignment.teacher_user_id = member.user_id
        AND assignment.group_id = ${groupId}
@@ -298,7 +298,7 @@ export async function lockAndCheckTeacherStudentScope(
 ): Promise<boolean> {
   const candidateRows = await tx`
     SELECT NULL::uuid AS group_id, 0 AS priority
-    FROM teacher_assignments assignment
+    FROM teaching_campus_assignments assignment
     JOIN organization_members member
       ON member.organization_id = assignment.organization_id
      AND member.user_id = assignment.teacher_user_id
@@ -315,7 +315,7 @@ export async function lockAndCheckTeacherStudentScope(
       AND (assignment.effective_to IS NULL OR assignment.effective_to > clock_timestamp())
     UNION ALL
     SELECT assignment.group_id, 1 AS priority
-    FROM teacher_assignments assignment
+    FROM teaching_campus_assignments assignment
     JOIN organization_members member
       ON member.organization_id = assignment.organization_id
      AND member.user_id = assignment.teacher_user_id

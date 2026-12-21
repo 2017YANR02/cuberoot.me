@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  currentEntryHref, entryNavigationBack, entryNavigationHref, installEntryNavigation,
+  currentEntryHref, entryNavigationBack, entryNavigationHref, installEntryNavigation, rememberPlatformReceipt,
 } from '@/lib/entry-navigation';
 
 const nativeReplace = window.history.replaceState.bind(window.history);
@@ -43,6 +43,51 @@ describe('local entry navigation', () => {
     visit('/shop?tag=oh&moves=12&open-group=U&q=mat'); go('/contact');
     expect(back()).toBe('/shop?q=mat');
   });
+  it('restores the learner entry, not the login or an unrelated course, on classroom return', () => {
+    const source = '/zh/platform/account/notes?page=2&pageSize=30';
+    const lesson = '/zh/platform/courses/one/learn/first?t=52';
+    visit(source);
+    go(lesson);
+    go('/zh/account?next=' + encodeURIComponent(lesson));
+    go(lesson, 'replace');
+    expect(back()).toBe(source);
+    go(back()!, 'return');
+    expect(back()).toBeNull();
+  });
+  it('keeps the learning puzzle and list state through a detail and its classroom', () => {
+    const home = '/platform?puzzle=pyram';
+    const courses = '/platform/courses?puzzle=pyram&price=paid&level=intermediate&owned=1&trial=1&pageSize=50&page=2';
+    visit(home + '&view=browse&filter=444');
+    go(courses);
+    go('/platform/courses/one');
+    go('/platform/courses/one/learn/first');
+    go('/platform/courses/one/learn/first?lesson=second', 'replace');
+    expect(back()).toBe('/platform/courses/one');
+    go(back()!, 'return');
+    expect(back()).toBe(courses);
+    go(back()!, 'return');
+    expect(back()).toBe(home);
+  });
+  it.each([
+    ['/zh/platform/?stage=sub20', '/zh/platform/courses/new'],
+    ['/platform/events?q=live&eventFormat=online&eventStatus=current&pageSize=50&page=3', '/platform/events/show'],
+    ['/zh/platform/account/favorites?pageSize=100&page=2', '/zh/platform/teachers/42'],
+    ['/platform/account/courses?page=3&pageSize=60', '/platform/account/invites'],
+    ['/platform/orders?page=2&pageSize=50', '/platform/orders/order'],
+    ['/platform/instructor', '/platform/instructor/courses/one'],
+    ['/zh/platform/instructor/courses?q=one&pageSize=10&page=2', '/zh/platform/instructor/courses/one'],
+    ['/zh/platform/courses/course/sections/core?lesson=next&t=42.5', '/zh/platform/courses/course'],
+  ])('restores only the safe fields of %s', (source, target) => {
+    visit(source + (source.includes('?') ? '&' : '?') + 'checkout=1&payment=private&code=private&token=private');
+    go(target);
+    expect(back()).toBe(source);
+    expect(JSON.stringify(window.history.state)).not.toContain('private');
+  });
+  it('does not extend platform-specific selection fields to other pages', () => {
+    visit('/shop?stage=sub20&filter=pyram&eventFormat=online&eventStatus=current&pageSize=12&owned=1&lesson=one&t=42');
+    go('/contact');
+    expect(back()).toBe('/shop');
+  });
   it('preserves recent-scramble filters and loaded count only on that page', () => {
     const source = '/zh/scramble?view=custom&method=eo&stage=xc&colors=W&moves=4&match=max&count=48&scope=recent';
     visit(source);
@@ -71,6 +116,9 @@ describe('local entry navigation', () => {
     ['/wca/persons/2017TEST01', '/wca/results?tab=records'],
     ['/timer', '/alg/3x3/oll'],
     ['/teachers?teacher=42', '/platform/courses'],
+    ['/zh/platform/org/demo/sessions/a', '/zh/platform/org/demo/schedule?date=2028-02-29&page=2'],
+    ['/platform/org/demo/students/a/responsibilities', '/platform/org/demo/students?q=alice&page=2'],
+    ['/platform/org/demo/training/templates/a', '/platform/org/demo/training?tab=templates&page=2'],
     ['/zh/platform/courses/beginner', '/zh/platform/courses?pageSize=50&sort=title&puzzle=333&page=2'],
     ['/zh/platform/teachers/1', '/zh/platform/teachers?teachingMode=online&location=shanghai&specialty=roux&q=li'],
     ['/membership', '/account?settings=account'],
@@ -83,6 +131,13 @@ describe('local entry navigation', () => {
     go(target);
     expect(back()).toBe(source);
     expect(window.history.state.tree).toBe('next-router');
+  });
+  it('keeps creation intents and invalid or unrelated date filters out of the organization trail', () => {
+    visit('/platform/org/demo/schedule?create=1&date=2026-02-29');
+    go('/platform/org/demo/students?date=2026-12-19&create=1');
+    expect(back()).toBe('/platform/org/demo/schedule');
+    go('/platform/org/demo/students/a/responsibilities');
+    expect(back()).toBe('/platform/org/demo/students');
   });
   it('unwinds a multi-module journey across reloads', () => {
     visit('/zh/shop?q=mat');
@@ -130,6 +185,25 @@ describe('local entry navigation', () => {
     dispose(); nativeReplace(null, '', '/contact'); dispose = installEntryNavigation();
     expect(back()).toBeNull();
   });
+  it('restores the filtered orders list after an external return with a different order identifier', () => {
+    visit('/zh/platform/orders?page=2&pageSize=30');
+    go('/zh/platform/orders/order-uuid');
+    const number = 'PLT-1234567890ABCDEF1234';
+    rememberPlatformReceipt(number, 'zh');
+    dispose();
+    nativeReplace(null, '', '/zh/platform/orders/' + number);
+    dispose = installEntryNavigation();
+    expect(back()).toBe('/zh/platform/orders?page=2&pageSize=30');
+    expect(sessionStorage.getItem('cuberoot.entry-handoff.v1')).toBeNull();
+  });
+  it('returns from the receipt to the public course without reopening checkout', () => {
+    visit('/platform/courses?puzzle=222');
+    go('/platform/courses/example?checkout=1&token=private');
+    go('/platform/orders/order-uuid', 'replace');
+    expect(back()).toBe('/platform/courses/example');
+    go(back()!, 'return');
+    expect(back()).toBe('/platform/courses?puzzle=222');
+  });
   it('keeps the login next URL intact and resumes after an external auth round trip', () => {
     visit('/recon?page=3'); go('/recon/123');
     const login = go('/account?next=%2Frecon%2F123');
@@ -162,7 +236,7 @@ describe('local entry navigation', () => {
   it.each(['https://evil.test', '//evil.test', '/\\evil.test', 'javascript:alert(1)', '/api/test', '/auth/login', '/icons/logo.svg', '#section', 'mailto:a@example.com'])('leaves non-product target %s alone', target => {
     expect(entryNavigationHref(target, '/shop')).toBe(target);
   });
-  it.each(['not-json', '["https://evil.test"]', '["//evil.test"]', '["/auth/login"]', '[12]', '{}', JSON.stringify(Array(9).fill('/shop'))])('discards and removes malformed legacy trail %s', value => {
+  it.each(['not-json', '["https://evil.test"]', '["//evil.test"]', '["/zh//evil.test"]', '["/en//evil.test"]', '["/auth/login"]', '[12]', '{}', JSON.stringify(Array(9).fill('/shop'))])('discards and removes malformed legacy trail %s', value => {
     visit('/contact?navBack=' + encodeURIComponent(value));
     expect(back()).toBeNull(); expect(current()).toBe('/contact');
   });

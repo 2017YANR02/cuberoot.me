@@ -5,8 +5,12 @@ import postgres from 'postgres';
 import { expect, it, vi } from 'vitest';
 import { platformRouter } from '../src/platform/http.js';
 import { registerPublicRoutes } from '../src/platform/catalog/public-routes.js';
+import { registerQuizRoutes } from '../src/platform/learning/quiz-routes.js';
+import { registerProgressRoutes } from '../src/platform/learning/progress-routes.js';
 import { registerSkillRoutes } from '../src/platform/learning/skill-routes.js';
 import { registerTimerTaskRoutes } from '../src/platform/learning/timer-task-routes.js';
+import { registerEntryRoutes } from '../src/platform/learning/entry-routes.js';
+import { registerEnrollmentRoutes } from '../src/platform/learning/enrollment-routes.js';
 
 const state = vi.hoisted(() => ({ unsafe: vi.fn() }));
 vi.mock('../src/db/connection.js', () => ({ sql: state }));
@@ -20,7 +24,11 @@ vi.mock('../src/utils/recon_helpers.js', () => ({
 
 const app = platformRouter();
 registerSkillRoutes(app);
+registerProgressRoutes(app);
+registerQuizRoutes(app);
 registerTimerTaskRoutes(app);
+registerEntryRoutes(app);
+registerEnrollmentRoutes(app);
 registerPublicRoutes(app);
 const course = randomUUID();
 const input: PlatformSkillProfile = {
@@ -47,6 +55,25 @@ it('requires an account and rejects foreign identities, invalid skills and overs
   expect(state.unsafe).not.toHaveBeenCalled();
 });
 
+it('returns a private, read-only summary of learning across puzzles without assignment details', async () => {
+  const path = '/me/entry?v=2';
+  expect((await request(0, undefined, path)).status).toBe(401);
+  expect((await request(1, {}, path)).status).toBe(404);
+  expect(state.unsafe).not.toHaveBeenCalled();
+  const summary = { hasStage: false, skillEvent: '444', resumeEvent: null, courseEvent: null };
+  state.unsafe.mockResolvedValueOnce([summary]).mockResolvedValueOnce([{
+    lessonId: randomUUID(), taskVersion: randomUUID(), qualifiedCount: 0, manualAt: null,
+    timerTask: { eventId: '333', targetCount: 5, maxMs: null },
+  }]);
+  const response = await request(2, undefined, path);
+  expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+  expect(await response.json()).toEqual({ ...summary, homeworkEvent: '333' });
+  for (const [statement, params] of state.unsafe.mock.calls) {
+    expect(statement).not.toMatch(/\b(UPDATE|DELETE|INSERT)\b/);
+    expect(params[0]).toBe(2);
+  }
+});
+
 // Optional in-memory PostgreSQL, with the same JSON parameter encoding as postgres.js.
 const embeddedModule = process.env.PLATFORM_SKILLS_PGLITE_MODULE;
 it.skipIf(!embeddedModule)('keeps versions and learning evidence private to the account and puzzle', async () => {
@@ -70,24 +97,41 @@ it.skipIf(!embeddedModule)('keeps versions and learning evidence private to the 
     for (const file of [
       '0070_notifications', '0167_platform_core', '0168_platform_account_deletion',
       '0219_platform_lesson_grants', '0220_platform_review_titles', '0244_platform_lesson_covers',
-      '0259_platform_learning_completion', '0349_platform_content_reviews', '0360_platform_lesson_type_and_order',
-      '0361_platform_course_presentation_defaults', '0362_platform_quiz_content_reviews', '0398_platform_course_working_drafts',
+      '0259_platform_learning_completion', '0349_platform_content_reviews', '0350_platform_learning_stage_preferences',
+      '0360_platform_lesson_type_and_order', '0361_platform_course_presentation_defaults', '0362_platform_quiz_content_reviews',
+      '0397_platform_stage_assessment', '0398_platform_course_working_drafts',
       '0399_platform_lesson_working_drafts', '0401_platform_course_visibility', '0412_platform_timer_assignments',
       '0413_platform_continuity_metrics', '0415_platform_video_publication', '0416_platform_timer_manual_completions',
       '0417_platform_course_distribution', '0419_platform_learning_skills',
     ]) await db.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
     await db.exec('INSERT INTO app_users(id) VALUES(1),(2),(3)');
+    const entry = async (user: number) => (await request(user, undefined, '/me/entry?v=2')).json();
+    const catalog = async (query: string) => {
+      const response = await app.request('/platform/courses?' + query);
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    expect(await catalog('facets=1')).toMatchObject({ total: 0, courses: [], categories: [], catalogTopicPuzzles: {} });
+    const empty = { homeworkEvent: null, resumeEvent: null, courseEvent: null, skillEvent: null, hasStage: false };
+    expect(await entry(1)).toEqual(empty);
+    await db.exec("INSERT INTO platform_learning_stage_preferences (user_id, stage) VALUES (2,'first-solve')");
+    expect(await entry(2)).toEqual({ ...empty, hasStage: true });
+    expect(await entry(1)).toEqual(empty);
     expect((await request(1, { eventId: '333fm' }, '/me/practice-event')).status).toBe(200);
     expect(await read(1)).toEqual({ eventId: '333', method: null, version: 0, skills: {}, dismissed: [], evidence: [] });
     expect((await request(1, { ...input, version: 1 })).status).toBe(409);
     expect((await request(1, input)).status).toBe(200);
+    expect(await entry(1)).toMatchObject({ skillEvent: '333', hasStage: false });
+    expect((await read(2)).dismissed).toEqual([]);
     expect((await request(1, input)).status).toBe(409);
     expect(await read(1)).toEqual({ ...input, version: 1, evidence: [] });
     const edited = { ...input, skills: { f2l: 'fluent' }, version: 1, dismissed: [] };
     expect((await request(1, edited)).status).toBe(200);
     expect((await request(1, edited)).status).toBe(409);
     expect((await request(1, { ...input, eventId: 'ivy', method: null })).status).toBe(200);
-    expect((await read(1, 'ivy')).version).toBe(1);
+    expect(await read(1, 'ivy')).toMatchObject({ version: 1, dismissed: [course] });
+    expect((await request(1, { ...edited, eventId: 'ivy', method: null })).status).toBe(200);
+    expect((await read(1, 'ivy')).dismissed).toEqual([]);
     const lesson = randomUUID(), task = randomUUID(), quiz = randomUUID();
     await db.exec(`
       BEGIN;
@@ -160,11 +204,87 @@ it.skipIf(!embeddedModule)('keeps versions and learning evidence private to the 
       `, [course, revision, title, summaryZh, summaryEn, tags ? { tags } : {}]);
       await db.query('UPDATE platform_courses SET current_revision=$1 WHERE id=$2', [revision, course]);
     };
-    await publish(2, '4x4', '五阶', '', ['puzzle:333']);
+    await publish(2, '4x4', '五阶', '', ['puzzle:333', 'topic:beginner']);
+    const accessDetail = async (uid: number) => (await (await request(uid, undefined, '/platform/courses/test?includeAccess=1')).json()).course;
+    expect(await accessDetail(3)).toMatchObject({ courseManagerKey: 'u3', lessonCoverEditorKey: 'u3' });
+    expect(await accessDetail(2)).not.toHaveProperty('courseManagerKey');
+    expect((await (await app.request('/platform/courses/test')).json()).course).not.toHaveProperty('courseManagerKey');
+    await db.exec(`
+      INSERT INTO platform_instructors(user_id,display_name_snapshot) VALUES (2,'Collaborator');
+      INSERT INTO platform_course_owners(course_id,instructor_id,role)
+        SELECT '${course}',id,'co_instructor' FROM platform_instructors WHERE user_id=2;
+    `);
+    expect((await accessDetail(2)).courseManagerKey).toBe('u2');
+    expect(await accessDetail(2)).not.toHaveProperty('lessonCoverEditorKey');
+    await db.exec("UPDATE platform_course_owners SET role='editor' WHERE role='co_instructor'");
+    expect((await accessDetail(2)).courseManagerKey).toBe('u2');
+    await db.exec("UPDATE platform_course_owners SET status='inactive' WHERE role='editor'");
+    expect(await accessDetail(2)).not.toHaveProperty('courseManagerKey');
+    await db.exec("DELETE FROM platform_course_owners WHERE role='editor'; DELETE FROM platform_instructors WHERE user_id=2");
+    const filtered = 'facets=1&trial=1&q=4x4+Teacher&category=beginner&puzzle=333&sort=title&pageSize=1';
+    const first = await catalog(filtered);
+    expect(first).toMatchObject({
+      total: 1, courses: [{ id: course, firstTrialLessonId: lesson }],
+      categories: ['puzzle:333', 'topic:beginner'], catalogTopicPuzzles: { beginner: ['333'] },
+    });
+    expect(first.courses[0]).not.toHaveProperty('facets');
+    expect(first.courses[0]).not.toHaveProperty('resultTotal');
+    expect(await catalog(filtered + '&page=2')).toMatchObject({ total: 1, courses: [], categories: first.categories });
+    expect(await catalog('puzzle=444&facets=1')).toMatchObject({ total: 0, courses: [], categories: first.categories });
+    expect(await catalog('')).not.toHaveProperty('categories');
+    // Classify the full catalog before pagination. A free preview does not
+    // make a purchase course free, and a zero-price invite is not open access.
+    expect(await catalog(filtered + '&price=free&level=unknown')).toMatchObject({ total: 1 });
+    expect(await catalog('level=beginner')).toMatchObject({ total: 0 });
+    const paid = randomUUID(), legacy = randomUUID(), invite = randomUUID();
+    await db.exec(`
+      BEGIN;
+      INSERT INTO platform_courses(id,slug,status,current_revision,published_at,enrollment_mode,base_amount_minor) VALUES
+        ('${paid}','paid','published',1,NOW(),'purchase',500),
+        ('${legacy}','legacy','published',1,NOW(),'purchase',1200),
+        ('${invite}','invite','published',1,NOW(),'invite',0);
+      INSERT INTO platform_course_owners(course_id,instructor_id,role)
+        SELECT c.id,i.id,'owner' FROM platform_courses c CROSS JOIN platform_instructors i WHERE c.id<>'${course}';
+      INSERT INTO platform_course_revisions(course_id,revision,title_en,presentation,status,content_hash,published_at) VALUES
+        ('${paid}',1,'A','{"level":"beginner","tags":["level:advanced"]}','published',decode(repeat('aa',32),'hex'),NOW()),
+        ('${legacy}',1,'B','{"levelEn":"Advanced"}','published',decode(repeat('bb',32),'hex'),NOW()),
+        ('${invite}',1,'C','{"level":"intermediate"}','published',decode(repeat('cc',32),'hex'),NOW());
+      UPDATE platform_courses SET enrollment_mode='purchase', base_amount_minor=900 WHERE id='${course}';
+    `);
+    expect(await catalog('price=paid&level=advanced&pageSize=1&page=2&sort=title')).toMatchObject({ total: 2, courses: [{ id: legacy }] });
+    expect(await catalog('level=beginner')).toMatchObject({ total: 0 });
+    expect(await catalog('level=intermediate')).toMatchObject({ total: 1, courses: [{ id: invite }] });
+    expect(await catalog('price=free')).toMatchObject({ total: 0 });
+    expect(await catalog(filtered + '&price=paid&level=unknown')).toMatchObject({ total: 1, courses: [{ id: course }] });
+    expect(await catalog('price=paid&level=intermediate&facets=1')).toMatchObject({ total: 0, categories: first.categories });
+    await db.exec('ROLLBACK');
     await checkPuzzle('333', true);
     await checkPuzzle('444', false);
     await publish(3, '4x4', '五阶', '');
     await checkPuzzle('444', true);
+    expect(await entry(1)).toMatchObject({ resumeEvent: '444', homeworkEvent: null });
+    await db.query('INSERT INTO platform_course_entitlements (user_id, course_id, valid_from) VALUES (2,$1,NOW())', [course]);
+    expect(await entry(2)).toMatchObject({ courseEvent: '444', homeworkEvent: '333', resumeEvent: null });
+    const owned = '/platform/courses?owned=1&pageSize=1&sort=title';
+    expect((await request(0, undefined, owned)).status).toBe(401);
+    const list = await request(2, undefined, owned);
+    expect(list.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(await list.json()).toMatchObject({ total: 1, courses: [{ id: course }] });
+    expect(await (await request(2, undefined, owned + '&page=2')).json()).toMatchObject({ total: 1, courses: [] });
+    expect(await (await request(1, undefined, owned)).json()).toMatchObject({ total: 0, courses: [] });
+    await db.exec("UPDATE platform_course_entitlements SET valid_from=NOW()+interval '1 day'");
+    expect(await entry(2)).toMatchObject({ courseEvent: null, homeworkEvent: null });
+    expect(await (await request(2, undefined, owned)).json()).toMatchObject({ total: 0, courses: [] });
+    const history = async (uid: number) => (await (await request(uid, undefined, '/me/progress?context=lesson')).json()).items;
+    expect(await history(1)).toMatchObject([{ lessonId: lesson, courseId: course, titleEn: 'F2L', canResume: true }]);
+    expect((await history(1))[0].courseTitleEn).toBeTruthy();
+    expect(await history(2)).toEqual([]);
+    expect((await (await request(1, undefined, '/me/progress')).json()).items[0]).not.toHaveProperty('canResume');
+    // Past progress alone cannot grant access to a paid lesson.
+    await db.exec("UPDATE platform_lessons SET access_scope='entitled'");
+    expect(await history(1)).toMatchObject([{ canResume: false }]);
+    expect(await entry(1)).toMatchObject({ resumeEvent: null, homeworkEvent: null });
+    await db.exec("UPDATE platform_lessons SET access_scope='public'");
     // The course now belongs to 4×4, but this lesson still has its 3×3 task.
     expect((await read(1, '444')).evidence).toMatchObject([{ progressBps: 9999, homeworkCompleted: false }]);
     const homework = await request(1, undefined, '/me/lesson-tasks');
@@ -222,11 +342,55 @@ it.skipIf(!embeddedModule)('keeps versions and learning evidence private to the 
       COMMIT;
     `);
     await attempt(1, 2, false, quiz, 2);
+    await db.query('INSERT INTO platform_course_entitlements (user_id, course_id, valid_from) VALUES (1,$1,NOW())', [course]);
+    expect(await entry(1)).toMatchObject({ courseEvent: '333', resumeEvent: '333' });
+    const library = async () => (await (await request(1, undefined, '/me/courses?page=1&v=5')).json()).items[0];
+    expect((await library()).lastInProgressAt).toBeNull();
+    await db.query("UPDATE platform_lesson_progress SET status='in_progress',progress_bps=0 WHERE lesson_id=$1", [second]);
+    expect(await library()).toMatchObject({ lastInProgressAt: expect.any(String), continueLessonId: second });
+    await db.query("UPDATE platform_lesson_progress SET status='completed',progress_bps=10000,completed_at=NOW() WHERE lesson_id=$1", [second]);
+    expect(await entry(1)).toMatchObject({ courseEvent: null, resumeEvent: null });
+    expect((await library()).lastInProgressAt).toBeNull();
+    await db.query("UPDATE platform_lesson_progress SET status='not_started',progress_bps=5000,completed_at=NULL WHERE lesson_id=$1", [second]);
     await attempt(1, 1, true, anotherQuiz);
     expect((await read(1)).evidence).toMatchObject([{ progressBps: 7500, quizPassed: true, quizNeedsReview: true }]);
+    const secondState = async () => (await (await request(1, undefined, '/learning/lessons/' + second + '/state')).json()).progress;
+    await db.query('UPDATE platform_lesson_progress SET position_seconds=3 WHERE lesson_id=$1', [second]);
+    expect(await secondState()).toMatchObject({ positionSeconds: 3 });
     await db.query('UPDATE platform_lessons SET current_revision=2 WHERE id=$1', [second]);
+    expect(await secondState()).toMatchObject({ positionSeconds: 0, progressBps: 5000 });
+    expect(await history(1)).toContainEqual(expect.objectContaining({ lessonId: second, canResume: false, positionSeconds: 3 }));
     expect((await read(1)).evidence).toMatchObject([{ progressBps: 5000 }]);
+    // An old manual completion and an invalid current task must not hide the
+    // first valid pending task. Only qualified attempts count for this revision.
+    const version = randomUUID();
+    const assignment = (eventId: string, taskVersion: string) => ({
+      taskVersion, timerTask: { eventId, targetCount: 1, maxMs: null },
+    });
+    await db.query(`
+      INSERT INTO platform_lesson_revisions(lesson_id,revision,title_en,body_zh,status,content_hash,published_at)
+      VALUES ($1,2,'Practice',$2::jsonb,'published',decode(repeat('ab',32),'hex'),NOW())
+    `, [lesson, { timerTasks: [
+      assignment('222', 'invalid'), assignment('333', version), assignment('444', randomUUID()),
+    ] }]);
+    await db.query('UPDATE platform_lessons SET current_revision=2 WHERE id=$1', [lesson]);
+    const insertSolve = (qualified: boolean) => db.query(`
+      INSERT INTO platform_timer_assignment_attempts(user_id,solve_id,lesson_id,lesson_revision,task_version,ms,penalty,qualified)
+      VALUES (1,gen_random_uuid(),$1,2,$2,5000,'ok',$3)
+    `, [lesson, version, qualified]);
+    await insertSolve(false);
+    expect(await entry(1)).toMatchObject({ homeworkEvent: '333' });
+    expect((await read(1)).evidence).toMatchObject([{ homeworkCompleted: false }]);
+    await insertSolve(true);
+    expect(await entry(1)).toMatchObject({ homeworkEvent: '444' });
+    expect((await read(1)).evidence).toMatchObject([{ homeworkCompleted: true }]);
+    const detail = await request(1, undefined, `/learning/lessons/${lesson}/timer-task?taskVersion=${version}`);
+    expect(await detail.json()).toMatchObject({ taskVersion: version, attemptCount: 2, qualifiedCount: 1, completed: true });
     await db.exec('UPDATE platform_courses SET is_public=false');
+    expect(await entry(1)).toMatchObject({ homeworkEvent: null });
+    expect((await library()).isPublic).toBe(false);
+    const unpaged = await (await request(1, undefined, '/me/courses')).json();
+    expect(unpaged.items[0]).not.toHaveProperty('lastInProgressAt');
     expect((await read(1)).evidence).toEqual([]);
     await db.exec('DELETE FROM app_users WHERE id=1');
     expect((await db.query('SELECT * FROM platform_learning_skills')).rows).toEqual([]);

@@ -8,7 +8,7 @@ import { PlatformTeacherCourses } from '@/components/platform/PlatformTeacherCou
 import { PlatformInstructorCard } from '@/components/platform/PlatformInstructorCard';
 import type { TeacherProfileCourse, TeacherProfileScript } from '@/lib/teacher-profile-data';
 import PageBackLink from '@/components/PageBackLink';
-import { TeacherProfileOwnerAction } from './TeacherProfilePage';
+import { TeacherProfileOwnerAction } from './TeacherProfileOwnerAction';
 import BackHome from '@/components/BackHome';
 import { CompactSelect } from '@/components/CompactSelect';
 import PersonLink from '@/components/PersonLink';
@@ -74,7 +74,7 @@ export function ClassicTeacherProfile({ entry, courses, scripts }: { entry: Teac
   const lang = useLang();
   return <div className="teachers-page teachers-page--platform" data-profile-mode="classic">
     <div className="teacher-profile-back">
-      <PageBackLink fallback="/platform/teachers" label={tr({ zh: '返回讲师名录', en: 'Back to teachers' }, lang)} />
+      <PageBackLink fallback="/platform/teachers" aria-label={tr({ zh: '返回讲师名录', en: 'Back to teachers' }, lang)} />
       <TeacherProfileOwnerAction profileId={entry.id} />
     </div>
     <DirectoryEntry entry={entry} primary canEdit={false} isAdmin={false} showCourses courses={courses} scripts={scripts} />

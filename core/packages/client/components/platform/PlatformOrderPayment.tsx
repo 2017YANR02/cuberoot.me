@@ -3,10 +3,11 @@
 import { competitionRefundText, competitionRefundRestricted } from '@/components/competitions/competition-registration';
 import { useCompetitionRefundTerms } from './useCompetitionRefundTerms';
 import { useCopy } from '@/hooks/useCopy';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, LockKeyhole, BookOpen, CheckCircle2, Copy } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
+import { rememberPlatformReceipt } from '@/lib/entry-navigation';
 import { openMiniProgramOrderPayment } from '@/lib/miniprogram-bridge';
 import AppLink from '@/components/AppLink';
 import { platformCourseCheckoutHref, platformCourseLessonHref } from '@/lib/platform-routes';
@@ -77,7 +78,10 @@ export function PlatformOrderPayment({ entity, busy, runAction, message, course 
       if (!response || !isPlatformPaymentAttemptResult(response)) return;
       setIssuedPayment({ order: entity, attempt: response });
       if (deadlineChanged()) { setAccepted(null); return; }
-      if (response.checkoutUrl) window.location.assign(response.checkoutUrl);
+      if (response.checkoutUrl) {
+        rememberPlatformReceipt(data.orderNumber, lang);
+        window.location.assign(response.checkoutUrl);
+      }
     } catch {
       setError(t('暂时无法打开支付，请重试。', 'Could not open checkout. Please try again.'));
     } finally { inFlight.current = false; setStarting(false); }
@@ -133,8 +137,8 @@ export function PlatformOrderPayment({ entity, busy, runAction, message, course 
   </section>;
 }
 
-export function PlatformCourseOrder({ item, stale, refresh, ...props }: PaymentProps & {
-  item: Record<string, unknown>; stale: boolean; refresh: () => Promise<boolean>;
+export function PlatformCourseOrder({ item, stale, refresh, back, ...props }: PaymentProps & {
+  item: Record<string, unknown>; stale: boolean; refresh: () => Promise<boolean>; back?: ReactNode;
 }) {
   const t = useT();
   const { entity, busy } = props;
@@ -175,9 +179,12 @@ export function PlatformCourseOrder({ item, stale, refresh, ...props }: PaymentP
   };
   return <>
     <header className="platform-course-receipt">
-      <span className="platform-order-course-name"><BookOpen size={18} aria-hidden />
-        <AppLink href={courseHref} prefetch={false}>{title}</AppLink>
-      </span>
+      <div className="page-heading">
+        {back}
+        <span className="platform-order-course-name"><BookOpen size={18} aria-hidden />
+          <AppLink href={courseHref} prefetch={false}>{title}</AppLink>
+        </span>
+      </div>
       <div className="platform-order-balance">
         <h1 aria-live="polite">{paid && <CheckCircle2 size={23} aria-hidden />}{state}</h1>
         <strong>{amount}</strong>

@@ -1,0 +1,13 @@
+.settings-dialog-panel.platform-editor-leave { gap: 16px; padding: 20px; border-radius: 20px; }
+.platform-editor-leave p { margin: 0; line-height: 1.55; color: var(--muted-foreground); }
+.platform-editor-leave [role="alert"] { color: var(--destructive); }
+.platform-editor-leave > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.platform-editor-leave :is(.btn-primary, .btn-secondary, .platform-editor-discard) { min-height: 44px; padding-inline: 15px; font-size: .9375rem; }
+.platform-editor-leave .platform-editor-discard {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--destructive);
+  font: inherit;
+  cursor: pointer;
+}

@@ -51,7 +51,7 @@ export function registerStudentBindingsRoutes({ routes, repository, withActor }:
     const parsed = parseStudentAccountBindingConsumeInput(body.value);
     const result = await repository.previewStudentAccountBindingInvite(
       actor,
-      { tokenHash: sha256(parsed.token) },
+      'token' in parsed ? { tokenHash: sha256(parsed.token) } : parsed,
       requestId,
     );
     return c.json(result);
@@ -62,7 +62,7 @@ export function registerStudentBindingsRoutes({ routes, repository, withActor }:
     const parsed = parseStudentAccountBindingConsumeInput(body.value);
     const result = await repository.consumeStudentAccountBindingInvite(
       actor,
-      { tokenHash: sha256(parsed.token) },
+      'token' in parsed ? { tokenHash: sha256(parsed.token) } : parsed,
       requestId,
     );
     return c.json(result.body, result.status);

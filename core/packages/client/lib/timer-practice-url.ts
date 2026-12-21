@@ -114,6 +114,8 @@ export function encodeTimerPracticeSearch(search: Search): URLSearchParams {
     const test = assessment === 'stage'
       ? new URLSearchParams({ event: '333', assess: 'stage', return: stageAssessmentReturn(params.get('return')) })
       : new URLSearchParams({ event: params.get('event') || '333', assess: 'practice' });
+    if (assessment === 'practice' && params.has('return')) test.set('return', stageAssessmentReturn(params.get('return')));
+    if (params.get('quick') === '1') test.set('quick', '1');
     // Solver sheets also block keyboard input, even if the panel isn't mounted.
     if (params.get('video') === 'true') test.set('video', 'true');
     return test;

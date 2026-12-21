@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement, Suspense, useContext } from 'react';
+import { act, createElement, StrictMode, Suspense, useContext } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { usePathname } from 'next/navigation';
@@ -10,20 +10,27 @@ vi.mock('@/hooks/useT', () => ({ useT: () => (zh: string) => zh }));
 vi.mock('@/i18n/tr', () => ({ useLang: () => 'zh', trFor: () => ({ zh }: { zh: string }) => zh, tr: ({ zh }: { zh: string }) => zh, T: ({ zh }: { zh: string }) => zh }));
 const auth = vi.hoisted(() => ({ admin: false, user: null as null | { uid: number; name?: string; avatar?: string }, loadInstructor: vi.fn() }));
 const access = vi.hoisted(() => ({ organization: false, learner: false }));
-vi.mock('@/lib/teaching-saas-api', () => ({
-  listTeachingOrganizations: async () => access.organization ? [{ status: 'active' }] : [],
-  listTeachingLearningContexts: async () => access.learner ? [{}] : [],
+const teaching = vi.hoisted(() => ({
+  listTeachingOrganizations: vi.fn(async () => access.organization ? [{ status: 'active' }] : []),
+  listTeachingLearningContexts: vi.fn(async () => access.learner ? [{}] : []),
 }));
+vi.mock('@/lib/teaching-saas-api', () => teaching);
 const navigate = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/auth-store', () => ({ useAuthUser: () => auth.user, useIsAdmin: () => auth.admin }));
+vi.mock('@/lib/auth-store', () => ({ useAuthUser: () => auth.user, useIsAdmin: () => auth.admin, nextQuery: (path: string) => '?next=' + encodeURIComponent(path) }));
 vi.mock('@/lib/platform-gateway', async original => ({ ...await original<object>(), loadPlatformResource: auth.loadInstructor }));
 vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => ({ push: navigate }) }));
-vi.mock('@/lib/landing-sections', () => ({ SEARCH_CARDS: [], isLandingSearchCardVisible: () => true }));
-vi.mock('@/components/LandingSearch', () => ({ default: () => createElement('input', { 'aria-label': '搜索' }) }));
 vi.mock('@/components/HomeLink', () => ({
   default: ({ prefetch: _prefetch, miniProgramTarget: _target, ...props }: React.ComponentProps<'a'> & { prefetch?: boolean; miniProgramTarget?: string }) => createElement('a', { ...props, href: '/zh' }),
 }));
-vi.mock('@/components/CompactSelect', () => ({ CompactSelect: ({ open, onOpenChange, panelContent, ariaLabel, label }: { open?: boolean; onOpenChange?: (open: boolean) => void; panelContent?: React.ReactNode; ariaLabel: string; label: React.ReactNode }) => createElement('div', null, createElement('button', { 'aria-label': ariaLabel, onClick: () => onOpenChange?.(!open) }, label), open ? panelContent : null) }));
+vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => false }));
+vi.mock('@/components/CompactSelect', () => ({
+  CompactSelect: ({ open, onOpenChange, panelContent, ariaLabel, label, triggerClassName }: {
+    open?: boolean; onOpenChange?: (open: boolean) => void; ariaLabel: string; label: React.ReactNode; triggerClassName?: string;
+    panelContent?: React.ReactNode | ((close: () => void) => React.ReactNode);
+  }) => createElement('div', null,
+    createElement('button', { 'aria-label': ariaLabel, className: triggerClassName, onClick: () => onOpenChange?.(!open) }, label),
+    open ? typeof panelContent === 'function' ? panelContent(() => onOpenChange?.(false)) : panelContent : null),
+}));
 vi.mock('@/components/LangToggle', () => ({ default: () => null }));
 vi.mock('@/components/WcaAuth', () => ({ default: () => null }));
 vi.mock('@/components/AppLink', () => ({
@@ -33,13 +40,97 @@ vi.mock('@/components/AppLink', () => ({
 import { PlatformShell } from '@/components/platform/PlatformShell';
 import { PlatformSharedSurface } from '@/components/platform/PlatformSharedSurface';
 import { ForumHeader } from '@/app/[lang]/forum/_components/ForumHeader';
-import { PlatformNavigationContext, PlatformInstructorAccessRefreshContext } from '@/lib/platform-navigation-context';
+import { PlatformNavigationContext, PlatformInstructorAccessRefreshContext, PlatformEntryRolesContext } from '@/lib/platform-navigation-context';
 import { isPlatformCourseClassroom, isPlatformInstructorApplication, isPlatformInstructorCourseEditor, PLATFORM_ROUTES } from '@/lib/platform-routes';
 import { currentEntryHref, installEntryNavigation, readEntryNavigationBack } from '@/lib/entry-navigation';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 describe('Platform shell ownership during shared-page navigation', () => {
+  it('keeps the main-site logo separate from the space label on all public pages', async () => {
+    const host = document.createElement('div'), root = createRoot(host);
+    const pathname = vi.mocked(usePathname);
+    try {
+      auth.loadInstructor.mockResolvedValue({ items: [] });
+      for (const user of [null, { uid: 7 }]) {
+        auth.user = user;
+        for (const path of ['', '/teachers/apply', '/organizations/join', '/courses', '/courses/example', '/account/courses']) {
+          pathname.mockReturnValue('/zh/platform' + path);
+          await act(async () => root.render(createElement(PlatformShell, { children: null })));
+          const logo = host.querySelector('.home-navigation-brand > a.platform-masthead-brand');
+          expect(logo?.getAttribute('href')).toBe('/zh');
+          expect(logo?.nextElementSibling?.textContent).toBe('学习中心');
+          expect(host.querySelector('.platform-role-trigger')).toBeNull();
+          expect(host.querySelector('.platform-home-header-actions')?.textContent).not.toContain('学生');
+        }
+      }
+    } finally { auth.user = null; auth.loadInstructor.mockReset(); pathname.mockReturnValue('/zh/platform/teachers'); await act(async () => root.unmount()); }
+  });
+
+  it('resumes an explicit course checkout after login without retaining arbitrary URL data', async () => {
+    const host = document.createElement('div'), root = createRoot(host);
+    const pathname = vi.mocked(usePathname);
+    const previousUrl = window.location.href, previousState = window.history.state;
+    const detail = '/zh/platform/courses/sample';
+    pathname.mockReturnValue(detail);
+    window.history.replaceState(null, '', detail + '?checkout=1&token=discard');
+    const dispose = installEntryNavigation();
+    try {
+      await act(async () => root.render(createElement(PlatformShell, { children: null })));
+      expect(host.querySelector('.platform-header-login')?.getAttribute('href'))
+        .toBe('/account?next=' + encodeURIComponent(detail + '?checkout=1'));
+    } finally {
+      await act(async () => root.unmount()); dispose();
+      window.history.replaceState(previousState, '', previousUrl);
+      pathname.mockReturnValue('/zh/platform/teachers');
+    }
+  });
+
+  it('provides a direct learning destination instead of a one-item switch on restricted links', async () => {
+    const host = document.createElement('div'), root = createRoot(host);
+    const pathname = vi.mocked(usePathname);
+    try {
+      for (const path of ['/zh/platform/admin', '/zh/platform/org', '/zh/platform/instructor']) {
+        pathname.mockReturnValue(path);
+        await act(async () => root.render(createElement(PlatformShell, { children: null })));
+        expect(host.querySelector('.platform-role-trigger')).toBeNull();
+        expect(host.querySelector('.platform-space-name > a')?.getAttribute('href')).toBe('/platform');
+        expect(host.querySelector('.platform-masthead-brand')?.getAttribute('href')).toBe('/zh');
+      }
+    } finally {
+      await act(async () => root.unmount());
+      pathname.mockReturnValue('/zh/platform/teachers');
+    }
+  });
+
+  it('restores the last learning page from a nested workspace and keeps the original course filters', async () => {
+    const host = document.createElement('div'), root = createRoot(host);
+    const pathname = vi.mocked(usePathname);
+    const previousUrl = window.location.href, previousState = window.history.state;
+    const catalog = '/zh/platform/courses?trial=1&level=advanced&page=2';
+    window.history.replaceState(null, '', catalog);
+    const dispose = installEntryNavigation();
+    try {
+      auth.user = { uid: 11 }; auth.admin = true;
+      auth.loadInstructor.mockResolvedValue({ items: [{ data: { instructorStatus: 'active' } }] });
+      for (const path of ['/zh/platform/courses/sample?checkout=1', '/zh/platform/instructor', '/zh/platform/admin/orders']) {
+        window.history.pushState(null,'',currentEntryHref(path));
+      }
+      pathname.mockReturnValue('/zh/platform/admin/orders');
+      await act(async () => root.render(createElement(PlatformShell, { children: null })));
+      await act(async () => host.querySelector<HTMLButtonElement>('.platform-role-trigger')!.click());
+      expect(host.querySelector('.platform-masthead-brand')?.getAttribute('href')).toBe('/zh');
+      const href = host.querySelector('.platform-space-list a')!.getAttribute('href')!;
+      expect(href).toBe('/zh/platform/courses/sample');
+      await act(async () => window.history.pushState(null, '', currentEntryHref(href, 'return')));
+      expect(readEntryNavigationBack()).toBe(catalog);
+    } finally {
+      await act(async () => root.unmount()); dispose();
+      window.history.replaceState(previousState,'', previousUrl);
+      auth.user = null; auth.admin = false; auth.loadInstructor.mockReset(); pathname.mockReturnValue('/zh/platform/teachers');
+    }
+  });
+
   it('shows public navigation only outside dedicated workspaces and focused pages', () => {
     const pathname = vi.mocked(usePathname);
     try {
@@ -57,7 +148,7 @@ describe('Platform shell ownership during shared-page navigation', () => {
           expect(host.querySelector('a[href^="/platform/community"], a[href^="/forum"]'), route.id).toBeNull();
         }
         if (route.id === 'leaderboard') expect(host.querySelector('.platform-context-nav')).toBeNull();
-        if (!focusedOrPrivate) expect(host.querySelector('.platform-home-header a[aria-label="搜索"]')?.getAttribute('href'), route.id).toBe('/search');
+        expect(host.querySelector('a[href="/search"], [aria-label="AI 助手"]'), route.id).toBeNull();
       }
     } finally { pathname.mockReturnValue('/zh/platform/teachers'); }
   });
@@ -76,11 +167,12 @@ describe('Platform shell ownership during shared-page navigation', () => {
         pathname.mockReturnValue(path);
         const host = document.createElement('div');
         host.innerHTML = renderToString(createElement(PlatformShell, { children: null }));
-        expect(host.querySelector('.platform-private-header .back-home')?.getAttribute('href'), path).toBe(fallback);
+        expect(host.querySelector('.platform-private-header .platform-masthead-brand')?.getAttribute('href'), path).toBe('/zh');
+        if (fallback !== '/zh') expect(host.querySelector('.platform-workspace-return .back-home')?.getAttribute('href'), path).toBe(fallback);
       }
     } finally { pathname.mockReturnValue('/zh/platform/teachers'); }
   });
-  it('uses four homepage links and hides the management entry from guests and ordinary users', async () => {
+  it('uses five homepage links and hides the management entry from guests and ordinary users', async () => {
     const host = document.createElement('div'), root = createRoot(host);
     const pathname = vi.mocked(usePathname);
     pathname.mockReturnValue('/zh/platform');
@@ -89,7 +181,9 @@ describe('Platform shell ownership during shared-page navigation', () => {
       for (const user of [null, { uid: 6, name: '根根', avatar: '/broken-avatar.webp' }]) {
         auth.user = user; auth.admin = false;
         await act(async () => root.render(createElement(PlatformShell, { children: null })));
-        expect([...host.querySelectorAll('.platform-home-header .home-navigation-desktop a')].map(link => link.textContent)).toEqual(['学习', '课程', '讲师', '活动']);
+        expect([...host.querySelectorAll('.platform-home-header .home-navigation-desktop a')].map(link => link.textContent)).toEqual(['首页', '课程', '讲师', '活动', '我的学习']);
+        expect(host.querySelector('.home-navigation-desktop a[aria-label="我的学习"]')?.getAttribute('href'))
+          .toBe(user ? '/platform/account/courses' : '/account?next=%2Fzh%2Fplatform%2Faccount%2Fcourses');
         expect(host.querySelector('.platform-home-header .home-navigation-desktop [aria-expanded]')).toBeNull();
         expect(host.querySelector('.platform-shared-footer a[href="/platform/paths"]')).not.toBeNull();
         expect(host.querySelector('.platform-home-header .home-navigation-flyout')).toBeNull();
@@ -111,60 +205,129 @@ describe('Platform shell ownership during shared-page navigation', () => {
           expect(img.hidden).toBe(true);
           expect(initial.hidden).toBe(false);
         }
-        await act(async () => host.querySelector<HTMLButtonElement>(`button[aria-label="${user ? '我的账号' : '登录与账号'}"]`)!.click());
-        expect(host.querySelector('a[href="/platform/admin"]')).toBeNull();
-        expect(host.querySelector('a[href="/platform/account/invites"]')).not.toBeNull();
-        expect(host.querySelector('a[href="/platform/account/invites"]')?.textContent).toBe('兑换码');
-        expect(host.querySelector('a[href="/platform/org"]')).toBeNull();
-        expect(host.querySelector('a[href="/platform/organizations/join"]')).not.toBeNull();
         if (user) {
-          expect(host.querySelector('a[href="/platform/account/courses"]')?.textContent).toBe('我的学习');
-          expect(host.querySelector('a[href="/account"]')?.textContent).toBe('账号设置');
+          await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="我的账号"]')!.click());
+          expect(host.querySelector('a[href="/account"]')?.textContent).toBe('个人资料与设置');
+          expect(host.querySelector('.platform-account-content a[href="/platform/account/privacy"]')).not.toBeNull();
+        } else {
+          expect(host.querySelector('.platform-header-login')?.getAttribute('href')).toBe('/account?next=%2Fzh%2Fplatform');
         }
-        await act(async () => host.querySelector<HTMLButtonElement>(`button[aria-label="${user ? '我的账号' : '登录与账号'}"]`)!.click());
+        expect(host.querySelector('a[href="/platform/admin"], a[href="/platform/org"]')).toBeNull();
+        expect(host.querySelector('a[href="/platform/account/invites"]')?.textContent).toBe('兑换码');
+        expect(host.querySelector('a[href="/platform/organizations/join"]')).not.toBeNull();
       }
     } finally { auth.user = null; auth.admin = false; auth.loadInstructor.mockReset(); pathname.mockReturnValue('/zh/platform/teachers'); await act(async () => root.unmount()); }
   });
-  it('shows learning workspaces without competition links', async () => {
+  it('keeps a single learning navigation with five sections and the correct active parent', async () => {
     const host = document.createElement('div'), root = createRoot(host);
-    const paths = { organization: '/platform/org', learner: '/learn' };
-    const roles = Object.keys(paths) as (keyof typeof paths)[];
+    const pathname = vi.mocked(usePathname);
+    auth.user = { uid: 20 };
+    auth.loadInstructor.mockResolvedValue({ items: [] });
+    try {
+      for (const [path, current] of [
+        ['account/courses', '我的课程'], ['progress', '学习记录'], ['account/badges', '学习记录'],
+        ['skills', '技术档案'], ['account/notes', '笔记'], ['account/favorites', '收藏'],
+      ]) {
+        pathname.mockReturnValue('/zh/platform/' + path);
+        await act(async () => root.render(createElement(PlatformShell, { children: null })));
+        expect(host.querySelector('.home-navigation-desktop a[aria-current="page"]')?.textContent).toBe('我的学习');
+        expect([...host.querySelectorAll('.platform-workspace-nav > a')].map(link => link.textContent))
+          .toEqual(['我的课程', '学习记录', '技术档案', '笔记', '收藏']);
+        expect(host.querySelector('.platform-workspace-nav > a[aria-current="page"]')?.textContent).toBe(current);
+        expect(host.querySelector('.platform-workspace-nav button')).toBeNull();
+      }
+      pathname.mockReturnValue('/zh/platform/orders');
+      await act(async () => root.render(createElement(PlatformShell, { children: null })));
+      expect(host.querySelector('.platform-workspace-nav')).toBeNull();
+    } finally {
+      auth.user = null;
+      auth.loadInstructor.mockReset();
+      pathname.mockReturnValue('/zh/platform/teachers');
+      await act(async () => root.unmount());
+    }
+  });
+  it.each(['staff', 'student', 'switched'])('checks each role once and isolates late learning contexts (%s)', async slow => {
+    const staff = teaching.listTeachingOrganizations.mockClear();
+    const learner = teaching.listTeachingLearningContexts.mockClear();
+    const host = document.createElement('div'), root = createRoot(host);
+    const pathname = vi.mocked(usePathname);
+    function Status() {
+      const roles = useContext(PlatformEntryRolesContext);
+      return createElement('span', { id: 'role-status', 'data-organization': String(roles.organization) }, JSON.stringify([roles.learner, roles.checking, roles.failed]));
+    }
+    try {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      auth.user = { uid: 20 };
+      access.learner = true;
+      access.organization = true;
+      auth.loadInstructor.mockResolvedValue({ items: [] });
+      const pending = Promise.withResolvers<object[]>();
+      if (slow === 'staff') staff.mockImplementationOnce(() => new Promise(() => {}));
+      else learner.mockImplementationOnce(() => pending.promise);
+      pathname.mockReturnValue('/zh/platform');
+      await act(async () => root.render(createElement(StrictMode, null, createElement(PlatformShell, { children: createElement(Status) }))));
+      await act(async () => { await vi.dynamicImportSettled(); });
+      expect(staff).toHaveBeenCalledTimes(1);
+      expect(learner).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+      const status = () => host.querySelector('#role-status')?.textContent;
+      expect(host.querySelector('#role-status')?.getAttribute('data-organization')).toBe(slow === 'staff' ? 'undefined' : 'true');
+      if (slow === 'staff') {
+        expect(status()).toBe('[true,false,true]');
+      } else {
+        expect(status()).toBe('[false,false,true]');
+        if (slow === 'switched') {
+          auth.user = { uid: 21 };
+          access.learner = false;
+          await act(async () => root.render(createElement(StrictMode, null, createElement(PlatformShell, { children: createElement(Status) }))));
+          await act(async () => { await vi.dynamicImportSettled(); });
+        }
+        await act(async () => pending.resolve([{}]));
+        expect(status()).toBe(slow === 'switched' ? '[false,false,false]' : '[true,false,false]');
+      }
+    } finally {
+      vi.useRealTimers();
+      auth.user = null;
+      access.learner = false;
+      access.organization = false;
+      auth.loadInstructor.mockReset();
+      pathname.mockReturnValue('/zh/platform/teachers');
+      await act(async () => root.unmount());
+    }
+  });
+
+  it('lists authorized workspaces only, and keeps school learning out of the account menu', async () => {
+    const host = document.createElement('div'), root = createRoot(host);
+    const pathname = vi.mocked(usePathname);
+    pathname.mockReturnValue('/zh/platform/account/courses');
     auth.loadInstructor.mockResolvedValue({ items: [] });
     try {
       let uid = 20;
-      for (const role of [...roles, 'ordinary', 'admin'] as const) {
+      for (const role of ['organization', 'learner', 'ordinary', 'admin']) {
         auth.user = { uid: uid++ }; auth.admin = role === 'admin';
-        for (const key of roles) access[key] = key === role;
+        access.organization = role === 'organization'; access.learner = role === 'learner';
         await act(async () => root.render(createElement(PlatformShell, { children: null })));
-        const menu = host.querySelector<HTMLButtonElement>('button[aria-label="我的账号"]')!;
-        await act(async () => menu.click());
         await act(async () => { await vi.dynamicImportSettled(); });
-        for (const key of roles) {
-          expect(!!host.querySelector(`.platform-home-header a[href="${paths[key]}"]`), role + '/' + key).toBe(key === role);
+        expect(!!host.querySelector('.platform-workspace-nav a[href="/learn"]')).toBe(access.learner);
+        const trigger = host.querySelector<HTMLButtonElement>('.home-navigation-brand .platform-role-trigger');
+        expect(Boolean(trigger)).toBe(access.organization || auth.admin);
+        if (trigger) {
+          await act(async () => trigger.click());
+          expect([...host.querySelectorAll('.platform-space-list a')].map(a => a.getAttribute('href')))
+            .toEqual(['/platform', auth.admin ? '/platform/admin' : '/platform/org']);
+          await act(async () => trigger.click());
         }
+        await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="我的账号"]')!.click());
         const panel = host.querySelector('.platform-account-content')!;
-        expect(panel.querySelector('details[open]')).toBeNull();
-        expect(panel.querySelector('a[href^="/competitions"], a[href^="/platform/competitions"]')).toBeNull();
-        expect(panel.querySelector('a')?.textContent).toBe(auth.admin ? '平台管理' : '我的学习');
-        expect(panel.querySelector('a[href="/platform/orders"]')?.closest('details')?.querySelector('summary')?.textContent).toBe('个人空间');
-        const membership = panel.querySelector('.platform-account-primary a[href="/platform/membership"]');
-        expect(membership?.textContent).toBe('课程会员');
-        expect(membership?.nextElementSibling?.textContent).toBe('兑换码');
-        expect(panel.querySelector('a[href="/platform/account/membership"]')).toBeNull();
-        const orgLink = panel.querySelector('a[href="/platform/org"]');
-        if (role === 'organization') expect(orgLink?.closest('details')).toBeNull();
-        if (auth.admin) {
-          expect(orgLink).toBeNull();
-          expect(panel.querySelector('a[href="/platform/admin"]')).not.toBeNull();
-          expect(panel.querySelector('a[href="/platform/community/review"]')).toBeNull();
-        }
-        expect(host.querySelector('.platform-home-admin-link')).toBeNull();
-        await act(async () => menu.click());
+        expect([...panel.querySelectorAll('.platform-account-primary a')].map(link => link.getAttribute('href'))).toEqual([
+          '/account', '/platform/orders', '/platform/account/membership', '/platform/account/invites', '/platform/account/shipping', '/platform/account/privacy',
+        ]);
+        expect(panel.querySelector('a[href="/platform/admin"], a[href="/platform/org"], a[href="/learn"], a[href^="/competitions"]')).toBeNull();
+        await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="我的账号"]')!.click());
       }
     } finally {
-      for (const key of roles) access[key] = false;
-      auth.user = null; auth.admin = false; auth.loadInstructor.mockReset();
-      await act(async () => root.unmount());
+      access.organization = false; access.learner = false; auth.user = null; auth.admin = false;
+      pathname.mockReturnValue('/zh/platform/teachers'); auth.loadInstructor.mockReset(); await act(async () => root.unmount());
     }
   });
   it('keeps the instructor directory in the primary header without a secondary navigation row', async () => {
@@ -177,7 +340,7 @@ describe('Platform shell ownership during shared-page navigation', () => {
         expect(host.querySelector('.platform-context-nav')).toBeNull();
         expect(host.querySelector('.platform-home-header a[href="/platform/teachers"]')).not.toBeNull();
         expect(host.querySelector('[data-search-scope="teachers"]')).toBeNull();
-        expect(host.querySelector('.platform-home-header a[aria-label="搜索"]')).not.toBeNull();
+        expect(host.querySelector('.platform-home-header .platform-header-login')).not.toBeNull();
       }
       pathname.mockReturnValue('/zh/platform/teachers/apply/start');
       await act(async()=>root.render(createElement(PlatformShell,{children:null})));
@@ -217,6 +380,40 @@ describe('Platform shell ownership during shared-page navigation', () => {
       await act(async () => root.unmount());
     }
   });
+  it('avoids join prompts on lookup failure and retries independently from an open instructor form', async () => {
+    const host = document.createElement('div'), root = createRoot(host);
+    const pathname = vi.mocked(usePathname);
+    auth.user = { uid: 123 };
+    auth.loadInstructor.mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ items: [{ data: { instructorStatus: 'active' } }] });
+    teaching.listTeachingOrganizations.mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('still offline'));
+    const render = async () => {
+      await act(async () => root.render(createElement(PlatformShell, { children: createElement('input', { name: 'title' }) })));
+      await act(async () => { await vi.dynamicImportSettled(); });
+    };
+    try {
+      pathname.mockReturnValue('/zh/platform');
+      await render();
+      expect(host.querySelector('.platform-space-retry')).not.toBeNull();
+      expect(host.querySelector('a[href="/platform/organizations/join"], a[href="/platform/teachers/apply"]')).toBeNull();
+      pathname.mockReturnValue('/zh/platform/instructor');
+      await render();
+      const input = host.querySelector<HTMLInputElement>('input[name="title"]')!;
+      input.value = 'my draft';
+      await act(async () => host.querySelector<HTMLButtonElement>('.platform-role-trigger')!.click());
+      await act(async () => host.querySelector<HTMLButtonElement>('.platform-space-list button')!.click());
+      await act(async () => { await vi.dynamicImportSettled(); });
+      expect(host.querySelector('.platform-space-list button')).toBeNull();
+      expect(host.querySelector('input[name="title"]')).toBe(input);
+      expect(input.value).toBe('my draft');
+      expect(auth.loadInstructor).toHaveBeenCalledTimes(2);
+    } finally {
+      auth.user = null; auth.loadInstructor.mockReset();
+      pathname.mockReturnValue('/zh/platform/teachers');
+      await act(async () => root.unmount());
+    }
+  });
   it('offers a retry instead of denying an instructor after a failed lookup', async () => {
     const host = document.createElement('div'), root = createRoot(host);
     const pathname = vi.mocked(usePathname);
@@ -243,8 +440,11 @@ describe('Platform shell ownership during shared-page navigation', () => {
     const host = document.createElement('div'), root = createRoot(host);
     const pathname = vi.mocked(usePathname);
     pathname.mockReturnValue('/zh/platform/teachers');
+    function Destination() {
+      return createElement('output', { 'data-studio': useContext(PlatformEntryRolesContext).instructor });
+    }
     const render = async () => {
-      await act(async () => root.render(createElement(PlatformShell, { children: null })));
+      await act(async () => root.render(createElement(PlatformShell, { children: createElement(Destination) })));
       await act(async () => { await vi.dynamicImportSettled(); });
     };
     try {
@@ -256,22 +456,25 @@ describe('Platform shell ownership during shared-page navigation', () => {
         auth.user = { uid }; auth.admin = admin;
         auth.loadInstructor.mockResolvedValue({ items: [{ data: { instructorStatus: role } }] });
         await render();
+        expect(host.querySelector('[data-studio]')?.getAttribute('data-studio'))
+          .toBe(role === 'active' ? 'active' : 'none');
         await vi.waitFor(() => expect(auth.loadInstructor).toHaveBeenCalledWith('instructor-application', expect.objectContaining({ params: {} })));
-        await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="我的账号"]')!.click());
+        await act(async () => { host.querySelector<HTMLButtonElement>('.platform-role-trigger')?.click(); });
         expect(host.querySelector('a[href="/platform/instructor"]')?.getAttribute('href') ?? null).toBe(role === 'active' ? '/platform/instructor' : null);
-        await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="我的账号"]')!.click());
+        await act(async () => { host.querySelector<HTMLButtonElement>('.platform-role-trigger')?.click(); });
         expect(host.querySelector('.platform-masthead .platform-instructor-entry')).toBeNull();
       }
       const lookupCount = auth.loadInstructor.mock.calls.length;
       for (const path of ['/zh/platform', '/zh/platform/courses', '/zh/platform/community', '/zh/platform/teachers/apply']) {
         pathname.mockReturnValue(path); await render();
         expect(host.querySelector('.platform-instructor-entry')).toBeNull();
-        await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="我的账号"]')!.click());
+        await act(async () => { host.querySelector<HTMLButtonElement>('.platform-role-trigger')?.click(); });
         expect(host.querySelectorAll('a[href="/platform/instructor"]')).toHaveLength(1);
         expect(host.querySelector('a[href="/platform/admin"]')).not.toBeNull();
-        await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="我的账号"]')!.click());
+        await act(async () => { host.querySelector<HTMLButtonElement>('.platform-role-trigger')?.click(); });
       }
-      expect(auth.loadInstructor).toHaveBeenCalledTimes(lookupCount);
+      // Returning to the home and leaving it each revalidate the current role.
+      expect(auth.loadInstructor).toHaveBeenCalledTimes(lookupCount + 2);
       pathname.mockReturnValue('/zh/platform/instructor'); await render();
       expect(host.querySelector('.platform-instructor-entry')).toBeNull();
     } finally { auth.user = null; auth.admin = false; auth.loadInstructor.mockReset(); pathname.mockReturnValue('/zh/platform/teachers'); await act(async () => root.unmount()); }
@@ -289,7 +492,7 @@ describe('Platform shell ownership during shared-page navigation', () => {
       auth.loadInstructor.mockResolvedValue({ items: [{ data: { instructorStatus: 'active' } }] });
       await act(async () => root.render(createElement(PlatformShell, { children: createElement(RefreshAction) })));
       await act(async () => { await vi.dynamicImportSettled(); });
-      await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="我的账号"]')!.click());
+      await act(async () => { host.querySelector<HTMLButtonElement>('.platform-role-trigger')?.click(); });
       expect(host.querySelector('a[href="/platform/instructor"]')).not.toBeNull();
       auth.loadInstructor.mockResolvedValue({ items: [{ data: { instructorStatus: 'archived' } }] });
       await act(async () => host.querySelector<HTMLButtonElement>('#refresh-access')!.click());
@@ -313,16 +516,17 @@ describe('Platform shell ownership during shared-page navigation', () => {
         expect(host.querySelector('.platform-home-header')).toBeNull();
         expect(host.querySelector('.platform-shared-footer')).toBeNull();
         const header = host.querySelector('.workspace-navigation-header');
-        expect(header?.querySelector('a[aria-label="主页"]')?.getAttribute('href')).toBe('/zh');
-        expect(header?.querySelector('a[aria-label="主页"] img')).not.toBeNull();
-        expect(header?.querySelector('.workspace-identity-badge')?.textContent).toBe('讲师');
-        expect(header?.querySelector('a[href="/account"]')?.textContent).toBe('讲师账号');
-        expect(header?.textContent).not.toContain('讲师工作台');
+        expect(header?.querySelector('.platform-masthead-brand')?.getAttribute('href')).toBe('/zh');
+        expect(header?.querySelector('.platform-masthead-brand img')).not.toBeNull();
+        expect(header?.querySelector('.workspace-identity-badge')).toBeNull();
+        expect(header?.querySelector('button[aria-label="我的账号"]')).not.toBeNull();
+        expect(header?.querySelector('.platform-role-trigger')?.textContent).toBe('讲师工作台');
         expect(host.querySelector('.af-nav-sidebar > .af-nav-toggle')).not.toBeNull();
         expect(host.querySelector('[data-search-scope="instructor-courses"]')).toBeNull();
         expect(host.querySelector('.platform-workspace-nav')).toBeNull();
         const sidebar=host.querySelector('nav[aria-label="讲师工作台导航"]');
-        expect(sidebar?.querySelectorAll('a')).toHaveLength(5);
+        expect([...sidebar!.querySelectorAll('a')].map(a => a.getAttribute('aria-label') || a.textContent))
+          .toEqual(['工作台', '课程管理', '学员管理', '收益管理', '讲师主页']);
         expect(sidebar?.querySelector('a[aria-current="page"]')?.getAttribute('href')).toBe(`/platform/${path}`);
         if(path==='instructor'){
           await act(async()=>host.querySelector<HTMLButtonElement>('.af-nav-sidebar > .af-nav-toggle')!.click());
@@ -346,18 +550,17 @@ describe('Platform shell ownership during shared-page navigation', () => {
       await act(async () => root.render(createElement(PlatformShell, { children: null })));
       await act(async () => { await vi.dynamicImportSettled(); });
       expect(host.querySelector('.workspace-navigation-header .workspace-identity-badge')).toBeNull();
-      expect(host.querySelector('.workspace-navigation-header a[href="/account"]')?.textContent).toBe('我的账号');
+      expect(host.querySelector('.workspace-navigation-header button[aria-label="我的账号"]')).not.toBeNull();
     } finally { auth.user = null; auth.admin = false; auth.loadInstructor.mockReset(); pathname.mockReturnValue('/zh/platform/teachers'); await act(async () => root.unmount()); }
   });
-  it('uses one global search entry across every public route, without a scoped masthead', async () => {
+  it('keeps global search and the assistant out of the platform header and drawer', async () => {
     const host = document.createElement('div'), root = createRoot(host);
     const pathname = vi.mocked(usePathname);
     try {
       for (const path of ['/zh/platform', '/zh/platform/community/feed', '/zh/platform/courses', '/zh/platform/paths', '/zh/platform/events/event-1', '/zh/platform/news/news-1', '/zh/platform/teachers']) {
         pathname.mockReturnValue(path);
         await act(async () => root.render(createElement(PlatformShell, { children: null })));
-        expect(host.querySelectorAll('a[aria-label="搜索"]')).toHaveLength(1);
-        expect(host.querySelector('a[aria-label="搜索"]')?.getAttribute('href')).toBe('/search');
+        expect(host.querySelector('a[href="/search"], [aria-label="AI 助手"], .platform-home-assistant')).toBeNull();
         expect(host.querySelector('.platform-site-search')).toBeNull();
         expect(host.querySelector('.platform-scoped-search')).toBeNull();
         expect(host.querySelectorAll('.platform-shared-footer')).toHaveLength(1);
@@ -392,6 +595,7 @@ describe('Platform shell ownership during shared-page navigation', () => {
       await render('/zh/platform/admin/courses', true);
       const masthead = host.querySelector('.platform-home-header');
       expect(host.querySelectorAll('.platform-admin-group-nav a')).toHaveLength(6);
+      expect(host.querySelector('.platform-admin-sections button')).toBeNull();
       expect(host.querySelector('.platform-admin-group-nav [aria-current]')?.textContent).toBe('课程');
       expect(host.querySelector('.platform-admin-context-nav [aria-current]')?.getAttribute('href')).toBe('/platform/admin/courses');
       expect(host.querySelector('.platform-workspace-nav')).toBeNull();

@@ -85,7 +85,7 @@ describe('teaching SaaS repository tenant denial audit', () => {
       teachingSaasRepository.createStudent(
         ACTOR,
         'other-org',
-        { displayName: 'Student', externalRef: null },
+        { displayName: 'Student', externalRef: null, groupId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' },
         'idempotency-key',
         'request-hash',
         'request-write',
@@ -187,7 +187,7 @@ describe('teaching SaaS repository tenant denial audit', () => {
         expect(statement).toContain('WITH active_scope_actor AS');
         expect(statement).toContain("member.status = 'active'");
         expect(statement).toContain("member.role IN ('teacher', 'assistant')");
-        expect(statement).toContain('FROM teacher_assignments ta');
+        expect(statement).toContain('FROM teaching_campus_assignments ta');
         expect(statement).toContain('JOIN student_group_memberships membership');
         expect(call[1]).toContain(ACTOR.userId);
       }
@@ -524,7 +524,7 @@ describe('teaching SaaS repository tenant denial audit', () => {
       )).resolves.toMatchObject({ items: [], total: 0 });
 
       for (const call of db.query.mock.calls.slice(1)) {
-        expect(call[0]).toContain('FROM session_teachers assigned');
+        expect(call[0]).toContain('FROM teaching_campus_session_teachers assigned');
         expect(call[0]).toContain('assigned.organization_id = s.organization_id');
         expect(call[0]).toContain('assigned.session_id = s.id');
         expect(call[0]).toContain('assigned.teacher_user_id = ?');
@@ -576,7 +576,7 @@ describe('teaching SaaS repository tenant denial audit', () => {
       ACTOR, 'demo', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'request-assigned-session',
     );
 
-    expect(db.query.mock.calls[1][0]).toContain('FROM session_teachers assigned');
+    expect(db.query.mock.calls[1][0]).toContain('FROM teaching_campus_session_teachers assigned');
     expect(db.query.mock.calls[1][1]).toContain(ACTOR.userId);
     expect(db.query.mock.calls[2][0]).toContain('JOIN student_profiles p');
     expect(db.query.mock.calls[2][0]).toContain('a.organization_id = ? AND a.session_id = ?');
@@ -603,7 +603,7 @@ describe('teaching SaaS repository tenant denial audit', () => {
       code: 'RESOURCE_NOT_FOUND', status: 404,
     }));
 
-    expect(db.query.mock.calls[1][0]).toContain('FROM session_teachers assigned');
+    expect(db.query.mock.calls[1][0]).toContain('FROM teaching_campus_session_teachers assigned');
     expect(db.query.mock.calls[1][1]).toEqual([
       'organization-id', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', ACTOR.userId,
     ]);
@@ -661,7 +661,9 @@ describe('teaching SaaS repository tenant denial audit', () => {
       {
         title: 'Unauthorized', startsAt: '2026-08-18T01:00:00.000Z',
         endsAt: '2026-08-18T02:00:00.000Z', timezone: null,
-        teacherUserIds: [ACTOR.userId], attendees: [],
+        groupId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', expectedGroupStudentIds: ['bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'],
+        teacherUserIds: [ACTOR.userId],
+        attendees: [{ studentId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', studentPackageId: null, creditCost: 0 }],
       },
       'teacher-create',
       'request-hash',
@@ -698,7 +700,7 @@ describe('teaching SaaS repository tenant denial audit', () => {
     }));
 
     const statements = db.tx.mock.calls.map(([strings]) => Array.from(strings).join('?'));
-    expect(statements[1]).toContain('FROM session_teachers assigned');
+    expect(statements[1]).toContain('FROM teaching_campus_session_teachers assigned');
     expect(statements[1]).toContain('assigned.teacher_user_id = ?');
     expect(db.tx.mock.calls[1].slice(1)).toContain(ACTOR.userId);
     expect(statements[2]).toContain('SELECT 1 FROM teaching_sessions');
@@ -706,6 +708,48 @@ describe('teaching SaaS repository tenant denial audit', () => {
     expect(statements.some((statement) => statement.includes('UPDATE attendance_records'))).toBe(false);
     expect(db.query.mock.calls[1][0]).toContain('INSERT INTO teaching_audit_events');
     expect(db.query.mock.calls[1][1]).toContainEqual({ reason: 'PERMISSION_DENIED' });
+  });
+
+  it('rejects the entire attendance edit when a locked row no longer matches its expected status', async () => {
+    db.query.mockResolvedValueOnce([{ attempts: 1 }]);
+    db.tx
+      .mockResolvedValueOnce([{ id: 'org', slug: 'demo', name: 'Demo', timezone: 'UTC', status: 'active', version: 1, role: 'owner' }])
+      .mockResolvedValueOnce([{ id: 'session', status: 'scheduled' }])
+      .mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 9 }])
+      .mockResolvedValueOnce([{ id: 'first', status: 'expected' }, { id: 'second', status: 'absent' }]);
+    await expect(teachingSaasRepository.saveAttendanceBatch(ACTOR, 'demo', 'session', { records: [
+      { attendanceId: 'first', status: 'present', expectedStatus: 'expected' },
+      { attendanceId: 'second', status: 'present', expectedStatus: 'expected' },
+    ] }, 'edit', 'hash', 'request')).rejects.toMatchObject({ code: 'CONFLICT', status: 409 });
+    expect(db.tx.mock.calls.some(([raw]) => Array.from(raw).join('?').includes('UPDATE attendance_records'))).toBe(false);
+  });
+
+  it('rejects stale attendance before any debit and completes an attendance-only class without a ledger write', async () => {
+    const snapshot = {
+      attendanceId: 'record', studentId: 'student', studentPackageId: null, creditCost: 0, status: 'present' as const,
+    };
+    for (const stale of [true, false]) {
+      db.query.mockResolvedValueOnce([{ attempts: 1 }]);
+      db.tx
+        .mockResolvedValueOnce([{ id: 'org', slug: 'demo', name: 'Demo', timezone: 'UTC', status: 'active', version: 1, role: 'owner' }])
+        .mockResolvedValueOnce([{ id: 'session', status: 'scheduled', starts_at: '2026-08-18T01:00:00.000Z' }])
+        .mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 9 }])
+        .mockResolvedValueOnce([{ id: 'record', student_id: 'student', student_package_id: null, status: 'present', credit_cost: 0 }]);
+      if (!stale) {
+        db.tx.mockResolvedValueOnce([]).mockResolvedValueOnce([])
+          .mockResolvedValueOnce([{ completed_at: '2026-08-18T02:00:00.000Z' }])
+          .mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      }
+      const operation = teachingSaasRepository.completeSession(
+        ACTOR, 'demo', 'session', 'complete-free', 'hash', 'request', [stale ? { ...snapshot, status: 'absent' } : snapshot],
+      );
+      if (stale) await expect(operation).rejects.toMatchObject({ code: 'CONFLICT', status: 409 });
+      else await expect(operation).resolves.toMatchObject({ body: { consumption: { attendanceCount: 0, totalCredits: 0 } } });
+      const statements = db.tx.mock.calls.map(([raw]) => Array.from(raw).join('?')).join('\n');
+      expect(statements).not.toContain('INSERT INTO lesson_credit_ledger');
+      expect(statements).not.toContain('FROM student_packages');
+      expect(statements.includes('UPDATE teaching_sessions')).toBe(!stale);
+    }
   });
 
   it('lets an assigned teacher lock packages, consume credits, and complete the session in order', async () => {
@@ -737,8 +781,8 @@ describe('teaching SaaS repository tenant denial audit', () => {
         valid_from: '2026-01-01T00:00:00.000Z', valid_until: null,
       }])
       .mockResolvedValueOnce([{ completed_at: '2026-08-18T02:00:00.000Z' }])
-      .mockResolvedValueOnce([{ balance: 10 }])
-      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ student_package_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', balance: 10 }])
+      .mockResolvedValueOnce([{ attendance_id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' }])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
@@ -757,7 +801,7 @@ describe('teaching SaaS repository tenant denial audit', () => {
     });
 
     const statements = db.tx.mock.calls.map(([strings]) => Array.from(strings).join('?'));
-    expect(statements[1]).toContain('FROM session_teachers assigned');
+    expect(statements[1]).toContain('FROM teaching_campus_session_teachers assigned');
     expect(statements[1]).toContain('assigned.teacher_user_id = ?');
     expect(db.tx.mock.calls[1].slice(1)).toContain(ACTOR.userId);
     const idempotencyInsert = statements.findIndex((statement) =>
@@ -779,7 +823,7 @@ describe('teaching SaaS repository tenant denial audit', () => {
     expect(serializer).not.toContain('Date.now');
 
     const preview = teachingDeclaration(source, 'previewStudentAccountBindingInvite');
-    expect(preview).toContain('input.tokenHash');
+    expect(preview).toContain('inviteFilter(input, actor.userId)');
     expect(preview).toContain('clock_timestamp() AS database_now');
     expect(preview).toContain("'student-binding-preview'");
     expect(preview).not.toMatch(/\b(?:INSERT|UPDATE|DELETE)\b/);
@@ -900,6 +944,30 @@ describe('teaching SaaS repository tenant denial audit', () => {
     expect(validation).toContain('trainingSelectorMissing(');
   });
 
+  it('rejects stale revisions and expired drafts after locking but replays a completed publish first', async () => {
+    let replay = false;
+    const instant = '2026-12-20T12:00:00Z';
+    db.begin.mockImplementation(async (_level, operation) => operation(db.tx));
+    db.tx.mockImplementation(async raw => {
+      const query = String(raw);
+      if (query.includes('FOR UPDATE OF o, m')) return [{ id: 'org', role: 'owner', status: 'active' }];
+      if (query.includes('FOR UPDATE OF assignment')) return [{ id: 'a', status: replay ? 'published' : 'draft', ends_at: instant }];
+      if (query.includes('INSERT INTO teaching_idempotency_requests')) return replay ? [] : [{ id: 1 }];
+      if (query.includes('SELECT id, request_hash')) return [{ request_hash: 'hash', state: 'completed', response_status: 200, response_body: { assignment: 'saved' } }];
+      if (query.includes('SELECT id FROM training_assignment_targets')) return [{ id: 'new' }];
+      if (query.includes('SELECT clock_timestamp() AS published_at')) return [{ published_at: instant }];
+      if (query.includes('UPDATE training_assignments')) throw new Error('Must not modify this draft');
+      return [];
+    });
+    const publish = (revision: string) => teachingSaasRepository.publishTrainingAssignment(
+      ACTOR, 'demo', 'a', 'publication-key', 'hash', 'request-id', revision,
+    );
+    await expect(publish('old')).rejects.toMatchObject({ status: 409, message: expect.stringContaining('draft changed') });
+    await expect(publish('new')).rejects.toMatchObject({ status: 409, message: expect.stringContaining('deadline') });
+    replay = true;
+    await expect(publish('old')).resolves.toEqual({ status: 200, body: { assignment: 'saved' } });
+  });
+
   it('materializes the exact active-student union before publishing an assignment', async () => {
     const source = await teachingSource();
     const publish = teachingDeclaration(source, 'publishTrainingAssignment');
@@ -1000,7 +1068,7 @@ describe('teaching SaaS repository tenant denial audit', () => {
     const list = teachingDeclaration(source, 'listLessonFeedback');
     const access = list.indexOf('accessForRead(actor.userId, slug)');
     const permission = list.indexOf("requireSessionScope(access, 'feedback:read')", access);
-    const assignedScope = list.indexOf('FROM session_teachers assigned', permission);
+    const assignedScope = list.indexOf('FROM teaching_campus_session_teachers assigned', permission);
     const conceal = list.indexOf('ConcealedTeachingPermissionDeniedException', assignedScope);
     const count = list.indexOf('SELECT COUNT(*)::int AS count', conceal);
     const items = list.indexOf('ORDER BY created_at DESC, revision DESC, id DESC', count);
@@ -1140,6 +1208,43 @@ describe('teaching SaaS repository tenant denial audit', () => {
     expect(cancelAttendanceLock).toBeGreaterThan(graphLock);
     expect(cancelLeaveLock).toBeGreaterThan(cancelAttendanceLock);
     expect(cancelAttemptLock).toBeGreaterThan(cancelLeaveLock);
+  });
+
+  it.each(['student', 'guardian'] as const)('keeps %s leave mutations within the idempotency and staff audit contracts', async role => {
+    const studentId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const attendanceId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const leaveId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const request = { id: leaveId, status: 'pending', student_id: studentId, attendance_id: attendanceId,
+      requested_by_role_snapshot: role, requested_by_user_id_snapshot: ACTOR.userId,
+      created_at: new Date(), updated_at: new Date() };
+    db.tx.mockImplementation(async (raw, ...params) => {
+      const statement = Array.from(raw).join('?');
+      if (statement.includes('FROM app_users')) return [{ owner_key: 'u42' }];
+      if (statement.includes('FROM organizations')) return [{
+        id: 'demo', status: 'active', student_id: studentId, account_user_id: role === 'student' ? ACTOR.userId : null,
+      }];
+      if (statement.includes('FROM guardian_links')) return [{ relationship: 'parent' }];
+      if (statement.includes('FROM teaching_sessions')) return [{ status: 'scheduled' }];
+      if (statement.includes('FROM attendance_records')) return [{ id: attendanceId, student_id: studentId,
+        status: 'expected', credit_cost: 0, updated_at: new Date() }];
+      if (statement.includes('INSERT INTO teaching_idempotency_requests')) {
+        expect(String(params[3]).length).toBeLessThanOrEqual(100);
+        return [{ id: 1 }];
+      }
+      if (statement.includes('UPDATE leave_requests')) return [{ ...request, status: 'cancelled' }];
+      if (statement.includes('leave_requests')) return [request];
+      return [];
+    });
+    await teachingSaasRepository.createLearnerLeaveRequest(ACTOR, 'demo', studentId, 'session', attendanceId,
+      { reason: 'Sick' }, 'create', 'hash', 'request');
+    await teachingSaasRepository.cancelLearnerLeaveRequest(ACTOR, 'demo', studentId, 'session', attendanceId, leaveId,
+      { reason: 'Recovered' }, 'cancel', 'hash', 'request');
+    const audits = db.tx.mock.calls.filter(([raw]) => Array.from(raw).join('?').includes('INSERT INTO teaching_audit_events'));
+    expect(audits).toHaveLength(2);
+    for (const [, ...params] of audits) {
+      expect(params).not.toContain(role);
+      expect(params).toContainEqual(expect.objectContaining({ learnerRole: role }));
+    }
   });
 
   it('replays every leave mutation before mutable session or request state checks', async () => {

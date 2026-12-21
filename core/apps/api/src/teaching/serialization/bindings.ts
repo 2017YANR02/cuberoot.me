@@ -16,6 +16,7 @@ export function bindingInviteToJson(row: Record<string, unknown>): JsonObject {
   return {
     id: String(row.id),
     organizationId: String(row.organization_id),
+    ...(row.target_user_id == null ? {} : { targetUserId: Number(row.target_user_id) }),
     studentId: String(row.student_id),
     status,
     expiresAt: iso(row.expires_at),

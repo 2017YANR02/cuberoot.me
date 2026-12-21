@@ -24,7 +24,7 @@ body[data-site-scenery] .platform-shell { background: transparent; }
 
 body[data-site-scenery] :is(
   .platform-button:not(.platform-button-primary),
-  .platform-answer-option:not([aria-pressed='true'])
+  .platform-answer-option:not(:has(input:checked))
 ) {
   background: var(--glass-surface-bg);
   -webkit-backdrop-filter: var(--glass-filter);
@@ -958,12 +958,9 @@ body[data-site-scenery] :is(
 .platform-course-overview-labels:empty { display: none; }
 .platform-course-overview-labels .platform-course-card-label { font-size: .75rem; }
 
-.platform-course-instructors { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: .875rem; font-weight: 600; }
+.platform-course-instructors { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: .875rem; font-weight: 600; overflow-wrap: anywhere; }
 .platform-course-instructors a { color: inherit; text-underline-offset: 3px; }
-.platform-course-instructors a:hover { color: var(--accent); }
-.platform-course-instructor-list summary { color: var(--muted-foreground); font-size: .75rem; }
-.platform-course-instructor-list[open] { flex-basis: 100%; }
-.platform-course-instructor-list > div { display: flex; flex-wrap: wrap; gap: 6px 12px; padding-block: 6px 2px; }
+.platform-course-instructors a:is(:hover, :focus-visible) { color: var(--accent); }
 
 .platform-course-overview-meta { display: flex; flex-wrap: wrap; gap: 3px 12px; margin: -4px 0 0; color: var(--muted-foreground); font-size: .75rem; font-variant-numeric: tabular-nums; }
 .platform-course-overview-copy { margin: 0; color: var(--muted-foreground); font-size: .875rem; line-height: 1.65; }
@@ -1575,22 +1572,25 @@ a.platform-course-lesson-row:is(:hover, :focus-visible) .platform-course-lesson-
   resize: vertical;
 }
 
-.settings-dialog .settings-popover-panel.settings-dialog-panel.platform-course-review-dialog {
+.settings-dialog .settings-popover-panel.settings-dialog-panel:is(.platform-course-review-dialog, .platform-history-dialog) {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
+  align-items: stretch;
   max-block-size: min(560px, calc(100dvh - 32px));
   gap: 12px;
   overflow: hidden;
 }
 
-.platform-course-reviews {
-  display: grid;
-  gap: 14px;
+.platform-course-reviews,
+.platform-history-dialog > ol {
   min-inline-size: 0;
   min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+.platform-course-reviews { display: grid; gap: 14px; }
 
 .platform-review-actions {
   display: flex;
@@ -1600,15 +1600,11 @@ a.platform-course-lesson-row:is(:hover, :focus-visible) .platform-course-lesson-
 }
 
 .platform-review-actions .platform-button { min-height: 44px; }
-.platform-review-actions > .platform-domain-stack {
-  margin-top: 0;
-  gap: 8px;
-  align-self: flex-start;
-}
 .platform-review-actions > .platform-button { align-self: flex-start; }
 .platform-review-eligibility, .platform-review-empty { color: var(--muted-foreground); }
 .platform-review-empty { margin: 0; padding-block: 8px; }
-.platform-review-layout { display: grid; gap: 20px; align-items: start; min-width: 0; }
+.platform-review-layout:not([hidden]) { display: grid; }
+.platform-review-layout { gap: 20px; align-items: start; min-width: 0; }
 
 .platform-review-summary {
   padding: 14px;
@@ -1661,13 +1657,7 @@ a.platform-course-lesson-row:is(:hover, :focus-visible) .platform-course-lesson-
 .platform-review-byline strong { color: var(--foreground); font-weight: 600; }
 .platform-review-card p { margin: 5px 0 0; white-space: pre-wrap; line-height: 1.65; }
 .platform-review-more { margin-top: 8px; min-height: 44px; }
-.platform-course-reviews .platform-review-composer .platform-domain-form {
-  max-width: 680px;
-  margin: 0;
-  padding: 14px;
-  border: 1px solid var(--border-default);
-  border-radius: 10px;
-}
+.platform-course-reviews .platform-domain-form { margin: 0; }
 .platform-course-reviews .platform-form-grid { grid-template-columns: minmax(0, 1fr); }
 .platform-course-reviews .platform-form-wide { grid-column: 1 / -1; }
 
@@ -2572,23 +2562,34 @@ a.platform-course-lesson-row:is(:hover, :focus-visible) .platform-course-lesson-
 
 .platform-answer-options {
   display: flex;
+  align-items: stretch;
   flex-wrap: wrap;
   gap: 8px;
 }
 
 .platform-answer-option {
-  min-height: 40px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  padding: 7px 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 14px;
+  padding: 8px 14px;
   color: var(--foreground);
-  background: var(--background);
+  background: var(--muted);
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
-.platform-answer-option[aria-pressed='true'] {
-  border-color: var(--primary);
-  color: var(--primary);
-  background: var(--muted);
+.platform-answer-option .platform-answer-control { flex: none; margin: 0; accent-color: var(--accent); }
+.platform-answer-option:has(input:disabled) { cursor: default; }
+.platform-answer-option:has(input:checked) { background: var(--accent-soft); color: var(--foreground); }
+.platform-answer-option:has(input:focus-visible) { outline: 2px solid var(--foreground); outline-offset: 2px; }
+.platform-answer-options .platform-text-button {
+  min-height: 44px;
+  font-size: .875rem;
+  padding-inline: 10px;
 }
 
 .platform-auth-view {
@@ -2842,26 +2843,16 @@ a.platform-instructor-card:hover :is(h2, h3) { text-decoration: underline; text-
   text-decoration: none;
   border-radius: 8px;
 }
-.platform-shell .compact-select.platform-workspace-switch { display: none; }
-@media (max-width: 960px) {
-  .platform-shell .platform-workspace-nav:has(.platform-workspace-switch) > a { display: none; }
-  .platform-shell .platform-workspace-nav .compact-select.platform-workspace-switch { display: inline-flex; }
-  .platform-workspace-switch .compact-select-trigger { min-height: 44px; font-size: 1.125rem; font-weight: 650; }
-}
 @media (max-width: 760px) {
-  .platform-admin-sections {
-    width: calc(100% - 32px);
-    margin-inline: auto;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 18px;
-    border-block-end: 1px solid var(--border-default);
-  }
-  .platform-shell .platform-admin-sections .platform-context-nav { width: fit-content; max-width: 100%; margin: 0; padding: 0; border: 0; }
-  .platform-admin-sections .platform-context-nav > a { display: none; }
-  .platform-admin-sections .platform-context-nav .compact-select.platform-workspace-switch { display: inline-flex; }
-  .platform-admin-sections .platform-workspace-switch .compact-select-trigger { gap: 6px; font-size: 1rem; max-width: 100%; }
-  .platform-admin-group-nav .platform-workspace-switch .compact-select-trigger { color: var(--muted-foreground); font-weight: 500; }
+  .platform-admin-sections { min-width: 0; }
+  .platform-shell .platform-admin-sections .platform-context-nav { margin-top: 4px; gap: 4px; }
+  .platform-shell .platform-admin-sections .platform-admin-group-nav { margin-top: 0; }
+  .platform-admin-sections .platform-admin-group-nav svg { display: none; }
+  .platform-shell .platform-admin-sections .platform-context-nav a { padding-inline: 10px; }
+  .platform-shell .platform-admin-sections .platform-admin-group-nav a { justify-content: center; flex: 1 0 auto; min-width: 44px; }
+  .platform-shell .platform-admin-sections .platform-admin-context-nav a { padding-inline: 7px; border-radius: 999px; }
+  .platform-shell .platform-admin-sections .platform-admin-context-nav:lang(zh) { gap: 2px; }
+  .platform-shell .platform-admin-sections .platform-admin-group-nav a[aria-current] { background: transparent; }
 }
 .platform-instructor-studio.af-navigation {
   display: flex;
@@ -2875,25 +2866,30 @@ a.platform-instructor-card:hover :is(h2, h3) { text-decoration: underline; text-
 @media (max-width:767px) {
   .platform-instructor-studio.af-navigation > .af-nav-body { display:flex; flex-direction:column; }
   .platform-instructor-studio .platform-instructor-studio-main { flex:1 0 auto; }
+  /* Match the drawer button's intrinsic size to its flex basis on Safari. */
+  .platform-instructor-studio .workspace-navigation-header-end > .af-nav-mobile-toggle {
+    flex: none; width: 48px; min-width: 48px; height: 48px;
+  }
 }
 .platform-workspace-nav a[aria-current='page'] { color: var(--foreground); background: var(--accent-soft); }
 .platform-context-nav a[aria-current='page'] { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 .platform-context-nav a:hover { color: var(--foreground); background: var(--muted); }
 .compact-select-popup.platform-account-menu { width: min(280px, calc(100vw - 16px)); overscroll-behavior: contain; }
 .platform-account-content { padding: 4px; }
-.platform-account-content a, .platform-account-content summary {
+.platform-account-content a, .platform-workspace-links > .platform-workspace-retry {
   display: flex; align-items: center; min-height: 44px; padding: 6px 12px; box-sizing: border-box;
   border-radius: 8px; color: var(--foreground); text-decoration: none; cursor: pointer;
 }
-.platform-account-content summary { justify-content: space-between; }
-.platform-account-content a { gap: 10px; overflow-wrap: anywhere; }
+.platform-workspace-links > .platform-workspace-retry { width: 100%; border: 0; background: none; font: inherit; text-align: start; }
+.platform-workspace-links > .platform-workspace-retry:disabled { cursor: wait; color: var(--muted-foreground); }
+.platform-workspace-links > .platform-workspace-retry:enabled:is(:focus-visible, :hover) { background: var(--accent-soft); color: var(--accent); }
+.platform-account-content a, .platform-workspace-links > .platform-workspace-retry { gap: 10px; overflow-wrap: anywhere; }
 .platform-account-content a > svg { flex: none; color: var(--muted-foreground); }
 .platform-account-content a:is(:hover,:focus-visible) > svg { color: var(--accent); }
 .platform-workspace-links a[aria-current] { color: var(--accent); font-weight: 600; background: var(--accent-soft); }
 .platform-account-content a:focus-visible { color: var(--accent); }
-.platform-account-content details > a { padding-inline-start: 26px; }
-.platform-account-content :is(a, summary):hover { background: var(--accent-soft); }
-.platform-account-sections, .platform-account-preferences { border-block-start: 1px solid var(--border-default); margin-block-start: 4px; padding-block-start: 4px; }
+.platform-account-content a:hover { background: var(--accent-soft); }
+.platform-account-preferences { border-block-start: 1px solid var(--border-default); margin-block-start: 4px; padding-block-start: 4px; }
 .platform-account-preferences { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 
 .platform-shell--shared .platform-main > main { width: 100%; max-width: none; margin: 0; padding: 0; min-height: 0; }
@@ -2949,11 +2945,11 @@ a.platform-instructor-card:hover :is(h2, h3) { text-decoration: underline; text-
 .platform-drawer-links a:is(:hover,:focus-visible) { color: var(--accent); }
 .platform-home-header-actions { display: flex; align-items: center; gap: 4px; }
 .platform-home-icon { display: inline-grid; place-items: center; width: var(--platform-home-touch-size); height: var(--platform-home-touch-size); color: var(--foreground); background: transparent; border: 0; border-radius: 10px; cursor: pointer; text-decoration: none; padding: 0; }
-.platform-home-icon.platform-home-ai { display: inline-flex; justify-content: center; align-items: center; gap: 6px; width: auto; min-width: var(--platform-home-touch-size); padding-inline: 8px; font-size: var(--platform-home-small-size); white-space: nowrap; }
 .platform-home-icon:hover { background: var(--muted); }
 .platform-home-icon svg { width: 21px; height: 21px; }
 .platform-home-avatar { position: relative; display: grid; place-items: center; width: 36px; height: 36px; overflow: hidden; border-radius: 50%; background: var(--muted); color: var(--foreground); font-size: 1rem; font-weight: 600; }
 .platform-home-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.platform-home-avatar img[src^="/deskpet/clawd-"] { transform: translateY(-26%) scale(1.85); transform-origin: center 82%; }
 .platform-home-avatar > [hidden] { display: none; }
 .platform-home-account-name { display: block; padding: 8px 12px; overflow-wrap: anywhere; }
 .platform-home-shell .platform-home-actions .platform-button { min-height: 46px; min-width: 184px; justify-content: center; font-size: var(--platform-home-text-size); }
@@ -2984,8 +2980,8 @@ a.platform-instructor-card:hover :is(h2, h3) { text-decoration: underline; text-
   margin-inline: auto;
   font-size: 1.125rem;
 }
-.platform-private-header > h1 { margin: 0; font: inherit; font-weight: 650; }
-.platform-private-header > .back-home { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; margin-inline-start: -10px; }
+.platform-workspace-return { width: min(calc(100% - 32px), var(--platform-measure)); margin: 0 auto; }
+.platform-workspace-return > .back-home { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; margin-inline-start: -10px; }
 .platform-course-classroom > .platform-route-header { display: flex; align-items: center; gap: 12px; }
 .platform-course-classroom > .platform-route-header h1 { min-width: 0; overflow-wrap: anywhere; margin: 0; font-size: 1.125rem; font-weight: 650; }
 .platform-catalog-header { margin-bottom: 12px; }
@@ -3637,21 +3633,11 @@ a.platform-instructor-card:hover :is(h2, h3) { text-decoration: underline; text-
 .forum-board-meta { display: block; margin-top: 4px; font-size: .8125rem; color: var(--platform-home-secondary-text, var(--muted-foreground)); }
 .forum-learning-entry { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 0 16px; }
 .platform-instructor-studio .platform-instructor-studio-main { max-width: var(--platform-measure); }
-.platform-home-assistant { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(100%, 500px); max-width: 100%; height: 100dvh; max-height: 100dvh; padding: 0; border: 0; color: var(--foreground); background: var(--background); }
-.platform-home-assistant::backdrop { background: color-mix(in srgb, var(--foreground) 40%, transparent); }
-.platform-home-assistant-panel { height: 100%; min-height: 0; display: flex; flex-direction: column; padding: 16px; }
-.platform-home-assistant-panel > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.platform-home-assistant-panel h2 { font-size: 1.125rem; margin: 0; }
-.platform-home-assistant-panel .deskpet-conversation { flex: 1; min-height: 0; }
-.platform-home-assistant-intro { padding-block: 20px; display: grid; gap: 16px; justify-items: start; }
-.platform-home-assistant-intro p { margin: 0; line-height: 1.7; }
-/* The homepage already has dedicated AI and message entries. Avoid duplicate
-   draggable global overlays covering its course/path controls, without changing user preferences. */
+/* Keep draggable overlays off learning controls without changing user preferences. */
 body:has(.platform-shell) :is(.clawd-deskpet, .deskpet-compact) { display: none; }
 @media (max-width: 600px) {
   .platform-home-shell .platform-carousel-slide { grid-template-columns: minmax(0, 1fr); }
   .platform-carousel-media { min-height: 0; aspect-ratio: 16 / 9; }
-  .platform-home-ai > span { display: none; }
 }
 @media (max-width: 360px) {
   .platform-home-header-actions { gap: 0; }
@@ -4149,3 +4135,173 @@ body:has(.platform-shell) :is(.clawd-deskpet, .deskpet-compact) { display: none;
   .platform-reading-entry time { flex-basis: 100%; }
   .platform-shell :is(.platform-workspace-nav, .platform-context-nav) a { padding-inline: 10px; min-height: 44px; }
 }
+
+/* Only the admission pages use the spare height. Student content
+   starts at the normal page inset, regardless of the number of lessons. */
+.platform-shell > .platform-main[data-role-home]:not([data-role-home="student"]) {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  padding-block: clamp(16px, 3svh, 32px);
+}
+.platform-main[data-role-home] > .platform-route { width: 100%; }
+/* All public sections share the same header bounds, including while scrolling. */
+.platform-shell > .platform-home-header {
+  --home-navigation-top: var(--sat, 0px);
+  width: min(calc(var(--home-nav-available) + 16px), calc(var(--home-nav-max) + 16px));
+  padding-inline: 8px;
+}
+@media (width > 900px) {
+  /* Equal side tracks keep the links centered independently of account actions. */
+  .platform-shell > .platform-home-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
+  }
+  .platform-home-header > .home-navigation-brand { justify-self: start; }
+  .platform-home-header > .platform-home-header-actions { justify-self: end; }
+  .platform-home-header .home-navigation-desktop .af-nav-link { font-weight: 400; }
+}
+@media (900px < width <= 1280px) {
+  .platform-shell > .platform-home-header { gap: 6px; }
+  .platform-home-header .home-navigation-desktop .af-nav-link { padding-inline: 6px; }
+  .platform-home-header .platform-home-header-actions { gap: 0; }
+}
+.platform-private-header { justify-content: space-between; }
+.platform-shell .platform-space-brand,
+.platform-shell .platform-home-header > .home-navigation-brand {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: default;
+}
+.platform-shell .platform-masthead-brand {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+}
+.platform-shell .compact-select.platform-role-switch { min-width: 0; align-self: center; }
+.platform-shell .platform-space-name,
+.platform-shell .platform-role-trigger,
+.platform-role-trigger .compact-select-current {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.platform-shell .platform-space-name, .platform-shell .platform-role-trigger {
+  min-height: 44px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: .9375rem;
+  font-weight: 620;
+}
+.platform-shell .platform-role-trigger { cursor: pointer; border-radius: 10px; }
+.platform-shell .platform-space-name > a {
+  display: inline-flex; align-items: center; gap: 2px; min-height: 44px;
+  text-decoration: none; color: inherit;
+}
+.platform-shell .platform-space-name > a:is(:hover,:focus-visible) { color: var(--accent); }
+.platform-shell .platform-role-trigger svg { flex: none; color: var(--muted-foreground); }
+.platform-shell .platform-role-trigger:is(:hover,:focus-visible,[aria-expanded=true]),
+.platform-shell .platform-role-trigger:is(:hover,:focus-visible,[aria-expanded=true]) svg { color: var(--accent); }
+.platform-shell .platform-space-retry {
+  display: inline-grid; place-items: center; width: 44px; min-height: 44px;
+  border: 0; color: var(--muted-foreground); background: none; cursor: pointer; padding: 0;
+}
+.platform-shell .platform-space-retry:is(:hover,:focus-visible) { color: var(--accent); }
+.platform-space-title { display: block; padding: 10px 16px 8px; font-weight: 620; }
+.platform-space-list a > span { flex: 1; }
+.platform-space-list a[aria-current] > svg { color: currentColor; }
+.platform-space-list a > svg:last-child { margin-inline-start: auto; }
+.settings-dialog-panel.platform-space-dialog { align-items: stretch; border-radius: 20px; padding: 16px; gap: 8px; }
+.platform-space-dialog .platform-space-list { padding: 0; }
+.platform-space-dialog .platform-space-list a { min-height: 52px; border-radius: 12px; }
+.platform-home-header-actions .platform-header-login {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 40px; padding: 6px 18px; text-decoration: none; font-size: .9375rem;
+}
+.platform-instructor-studio.af-navigation { --af-nav-header-height: 54px; }
+.platform-instructor-studio > .workspace-navigation-header { padding-inline: 12px; background: var(--background); }
+.platform-shell .platform-home-header-actions { flex: none; align-self: center; }
+.platform-instructor-studio .workspace-navigation-header-end { flex: none; gap: 4px; }
+@media (max-width: 900px) {
+  .platform-home-header .platform-home-header-actions { gap: 0; }
+  .platform-home-header-actions .platform-header-login { min-height: 44px; }
+  .platform-instructor-studio > .workspace-navigation-header { gap: 6px; padding-inline: 8px; }
+  .platform-instructor-studio .workspace-navigation-header-end,
+  .platform-instructor-studio .platform-home-header-actions { gap: 0; }
+}
+@media (max-width: 480px) {
+  .platform-shell .platform-space-name, .platform-shell .platform-role-trigger { font-size: .875rem; }
+  .platform-shell .platform-space-brand,
+  .platform-shell .platform-home-header > .home-navigation-brand { gap: 3px; }
+}
+@media (max-width: 390px) {
+  .platform-shell .platform-space-name:lang(en), .platform-shell .platform-role-trigger:lang(en) { font-size: .8125rem; }
+  .platform-role-trigger .compact-select-current, .platform-shell .platform-role-trigger { gap: 2px; }
+  .platform-shell .platform-space-name { gap: 0; }
+  .platform-instructor-studio .platform-space-brand { flex: 1 1 auto; }
+}
+@media (max-width: 350px) {
+  .platform-shell .platform-role-trigger:lang(en) > span { min-width: 0; white-space: normal; line-height: 1.25; }
+  .platform-shell .platform-space-name:lang(en) { white-space: normal; line-height: 1.25; }
+}
+
+/* Keep the administration groups visible while moving among their related pages. */
+@media (min-width: 1061px) {
+  .platform-shell[data-admin-workspace] {
+    display: grid;
+    grid-template-columns: 11rem minmax(0,1fr);
+    grid-template-rows: auto auto 1fr;
+    align-items: start;
+    column-gap: clamp(24px, 3vw, 48px);
+    max-width: calc(var(--platform-measure) + 32px);
+    padding-inline: 16px;
+    margin-inline: auto;
+  }
+  .platform-shell[data-admin-workspace] > .platform-private-header { grid-column: 1/-1; width: 100%; }
+  .platform-shell[data-admin-workspace] > .platform-admin-sections { display: contents; }
+  .platform-shell[data-admin-workspace] .platform-admin-group-nav {
+    grid-column: 1; grid-row: 2/4; flex-direction: column; width: 100%; padding: 0; border-bottom: 0;
+    position: sticky; top: calc(var(--sat, 0px) + 12px);
+  }
+  .platform-shell[data-admin-workspace] .platform-admin-group-nav a { gap: 10px; border-radius: 12px; border: 0; }
+  .platform-shell[data-admin-workspace] .platform-admin-group-nav a[aria-current] { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
+  .platform-shell[data-admin-workspace] .platform-admin-context-nav { grid-column: 2; grid-row: 2; margin-inline: 0; width: 100%; }
+  .platform-shell[data-admin-workspace] > .platform-main { grid-column: 2; grid-row: 3; width: 100%; }
+  .platform-shell[data-admin-workspace] > .platform-workspace-return { grid-column: 1/-1; grid-row: 2; }
+  .platform-shell[data-admin-workspace]:has(> .platform-workspace-return) { grid-template-rows: auto auto auto 1fr; }
+  .platform-shell[data-admin-workspace]:has(> .platform-workspace-return) .platform-admin-group-nav { grid-row: 3/5; }
+  .platform-shell[data-admin-workspace]:has(> .platform-workspace-return) .platform-admin-context-nav { grid-row: 3; }
+  .platform-shell[data-admin-workspace]:has(> .platform-workspace-return) > .platform-main { grid-row: 4; }
+}
+
+/* Keyboard focus must remain visible over glass, filled buttons and menu portals.
+   Inset the ring on scrollable navigation rows so their overflow cannot clip it. */
+@layer site-action-focus {
+  .platform-shell :is(a[href], button, summary, [role="button"], [role="tab"], [tabindex="0"]):not(.platform-course-card-link):focus-visible,
+  :is(.platform-course-action-menu, .platform-account-menu, .platform-home-lesson-menu, .platform-filter-panel) :is(a[href], button, [role="option"]):focus-visible {
+    outline: 2px solid var(--foreground) !important;
+    outline-offset: 2px;
+    text-decoration: none;
+  }
+  .platform-shell :is(.platform-home-header, .platform-workspace-nav, .platform-context-nav) :is(a[href], button):focus-visible,
+  .platform-course-action-menu a:focus-visible {
+    outline-offset: -2px;
+    border-radius: 10px;
+  }
+  .platform-shell .platform-workspace-nav a[aria-current]:focus-visible { outline-color: var(--primary-foreground) !important; }
+  .platform-shell .platform-course-card-link:focus-visible::after { outline-color: var(--foreground); }
+}
+.platform-filter-footer .platform-button { border-radius: 999px; }

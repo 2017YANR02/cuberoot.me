@@ -324,6 +324,47 @@ wcaScramblesRoutes.get('/wca/scrambles/random', async (c) => {
   const reserve = c.req.query('reserve') === '1' && count === 50 && !hasFrom && !hasTo && FAMILY_333.includes(event);
 
   try {
+    // The local teaching database does not include the WCA mirror. Only the
+    // public draw can use the upstream sampler; never forward the request,
+    // headers, training destination, or unvalidated query parameters.
+    if (process.env.NODE_ENV === 'development' && process.env.CUBEROOT_LOCAL_DB === '1') {
+      const [mirror] = await query<{ ready: boolean }>(
+        `SELECT to_regclass('wca_competitions') IS NOT NULL
+            AND to_regclass('wca_scrambles') IS NOT NULL
+            AND to_regclass('wca_scramble_optimal') IS NOT NULL AS ready`,
+      );
+      if (mirror?.ready === false) {
+        const params = new URLSearchParams({ event, count: String(count) });
+        if (hasFrom) params.set('from', from);
+        if (hasTo) params.set('to', to);
+        if (optFilter) params.set('optimal', '1');
+        if (reserve) params.set('reserve', '1');
+        if (wantDifficulty) {
+          params.set('variant', dVariant);
+          params.set('stage', dStage);
+          params.set('colors', dColors);
+          params.set('steps', dSteps.join(','));
+          if (c.req.query('family') === '1') params.set('family', '1');
+        }
+        c.header('Cache-Control', 'no-store');
+        try {
+          const upstream = await fetch('https://api.cuberoot.me/v1/wca/scrambles/random?' + params, {
+            credentials: 'omit', redirect: 'error',
+            signal: AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(10_000)]),
+          });
+          const data = await upstream.json() as { event?: string; scrambles?: unknown[]; error?: string };
+          if (upstream.status === 404 && data.event === event && data.error?.startsWith('no scrambles for ')) {
+            return c.json({ event, error: data.error }, 404);
+          }
+          if (upstream.ok && data.event === event && Array.isArray(data.scrambles) && data.scrambles.length) {
+            return c.json(data);
+          }
+        } catch {
+          // A transport error is transient, unlike a confirmed empty draw.
+        }
+        return c.json({ error: 'public scramble sampler unavailable' }, 502);
+      }
+    }
     if (wantDifficulty) {
       // 三种源:阶段步数(steps 槽位)/ 整解最优 HTM(optimal 表)/ 打乱招式数(打乱文本自己)。
       const whole = isWholeSolve(dVariant, dStage);

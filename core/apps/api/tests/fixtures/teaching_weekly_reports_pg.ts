@@ -12,6 +12,10 @@ const admin = postgres({ host, port, user, password, database: adminDatabase, ma
 let fixture: ReturnType<typeof postgres> | null = null;
 
 const foundation = `
+-- This concurrency fixture uses only organization-wide roles. No teacher
+-- has a class assignment here. The full 0427 function runs in teaching_session_groups.
+CREATE FUNCTION teaching_can_read_report_week(UUID, BIGINT, UUID, DATE, TEXT)
+RETURNS BOOLEAN LANGUAGE SQL STABLE AS 'SELECT false';
 CREATE TABLE app_users (id BIGINT PRIMARY KEY, display_name VARCHAR(200) NOT NULL);
 CREATE TABLE organizations (
   id UUID PRIMARY KEY, slug VARCHAR(120) NOT NULL UNIQUE, name VARCHAR(200) NOT NULL,

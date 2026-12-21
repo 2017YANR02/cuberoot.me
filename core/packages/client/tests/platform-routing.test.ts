@@ -233,16 +233,18 @@ describe('Platform route conservation', () => {
       'organization',
     ]);
     expect(PLATFORM_PUBLIC_NAV.map((entry) => entry.label.zh)).toEqual([
-      '学习',
+      '首页',
       '课程',
       '讲师',
       '活动',
+      '我的学习',
     ]);
     expect(PLATFORM_PUBLIC_NAV.map((entry) => entry.href)).toEqual([
       '/platform',
       '/platform/courses',
       '/platform/teachers',
       '/platform/events',
+      '/platform/account/courses',
     ]);
     expect(routeById('algorithms').canonicalHref).toBe('/alg/3x3');
     expect(routeById('algorithm-detail')).toMatchObject({ canonicalHref: '/alg/3x3', kind: 'canonical' });
@@ -409,12 +411,29 @@ describe('Platform gateway contracts', () => {
     const course = { id: 'c1', titleZh: '课程', titleEn: 'Course', summaryZh: '中文', summaryEn: 'English', baseAmountMinor: 1250 };
     const fetchMock = vi.fn(async (_input: RequestInfo | URL) => response({ categories: ['beginner'], courses: [course], total: 61, page: 3, pageSize: 20 }));
     vi.stubGlobal('fetch', fetchMock);
-    const result = await loadPlatformResource('courses', { routeId: 'courses', params: {}, page: 3, pageSize: 20, query: ' cube ', category: 'beginner', sort: 'title' });
-    expect(requestPath(fetchMock.mock.calls[0][0])).toBe('/v1/platform/courses?q=cube&sort=title&page=3&pageSize=20&category=beginner&v=10');
+    const result = await loadPlatformResource('courses', { routeId: 'courses', params: {}, page: 3, pageSize: 20, query: ' cube ', category: 'beginner', price: 'paid', level: 'intermediate', sort: 'title' });
+    expect(requestPath(fetchMock.mock.calls[0][0])).toBe('/v1/platform/courses?q=cube&sort=title&page=3&pageSize=20&category=beginner&price=paid&level=intermediate&v=10');
     expect(result).toMatchObject({ total: 61, page: 3, pageSize: 20, categories: ['beginner'] });
     expect(localizePlatformEntity(result.items[0], 'en')).toMatchObject({ title: 'Course', summary: 'English', data: course });
     fetchMock.mockImplementation(async () => response({ items: [course], page: 1, pageSize: 20 }));
     expect((await loadPlatformResource('courses', { routeId: 'courses', params: {} })).total).toBeUndefined();
+  });
+
+  it('separates the public preview catalog from signed-in ownership and course access requests', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({ courses: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+    await loadPlatformResource('courses', { params: {}, trialOnly: true });
+    await loadPlatformResource('courses', { params: {}, trialOnly: true, owned: true });
+    await loadPlatformResource('courses', { params: { id: 'sample' }, includeCourseAccess: true });
+    const calls = fetchMock.mock.calls;
+    expect(calls.map(([url]) => requestPath(url))).toEqual([
+      '/v1/platform/courses?trial=1&v=10',
+      '/v1/platform/courses?owned=1&trial=1&v=11',
+      '/v1/platform/courses/sample?v=11&includeAccess=1',
+    ]);
+    expect(calls[0][1]?.credentials).toBe('omit');
+    expect(calls[1][1]?.credentials).not.toBe('omit');
+    expect(calls[2][1]?.credentials).not.toBe('omit');
   });
 
   it('preserves the lesson response envelope and its playable media binding', async () => {

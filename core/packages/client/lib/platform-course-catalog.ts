@@ -1,6 +1,6 @@
 import type { useT } from '@/hooks/useT';
 import { platformSkillEvents as PUZZLE_IDS } from './platform-skills';
-import { commerceRecord } from './platform-commerce-format';
+import { commerceMoney, commerceRecord } from './platform-commerce-format';
 import { loadPlatformResource } from './platform-gateway';
 import { platformDisplayText, type PlatformEntity, type PlatformResourceResult } from './platform-types';
 import { eventDisplayName } from './wca-events';
@@ -14,6 +14,15 @@ export const COURSE_TOPICS = {
 } as const;
 
 export type CourseTopic = keyof typeof COURSE_TOPICS;
+
+// Display only the published list price. Account discounts come from checkout.
+export function courseListPrice(course: PlatformEntity): string | null {
+  const { baseAmountMinor: amount, currency } = course.data ?? {};
+  if (!(typeof amount === 'number' || (typeof amount === 'string' && /^\d+$/.test(amount)))
+      || !Number.isSafeInteger(Number(amount)) || Number(amount) < 0
+      || typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) return null;
+  return commerceMoney(amount, currency);
+}
 export const COURSE_TOPIC_IDS = Object.keys(COURSE_TOPICS) as CourseTopic[];
 export const COURSE_LEVELS = {
   'level:beginner': { zh: '初级', en: 'Beginner' },
@@ -66,7 +75,7 @@ export function courseCatalogDetails(course: PlatformEntity, { inferPuzzle = fal
     .filter(Boolean);
   const instructors = instructorNames('Zh', 'En');
   const instructorsEn = instructorNames('En', 'Zh');
-  const lessonCount = Number(data.lessonCount);
+  const lessonCount = typeof data.lessonCount === 'number' ? data.lessonCount : Number(nonEmptyText(data.lessonCount) || NaN);
   return {
     puzzles,
     topics,
@@ -74,7 +83,7 @@ export function courseCatalogDetails(course: PlatformEntity, { inferPuzzle = fal
     fallbackCoverUrl: courseCoverUrl(data.fallbackCoverUrl),
     instructors,
     instructorsEn,
-    lessonCount: data.lessonCount != null && Number.isInteger(lessonCount) && lessonCount >= 0 ? lessonCount : undefined,
+    lessonCount: Number.isSafeInteger(lessonCount) && lessonCount >= 0 ? lessonCount : undefined,
     level: nonEmptyText(presentation.level),
     audience: {
       zh: nonEmptyText(presentation.levelZh) || nonEmptyText(presentation.levelEn) || nonEmptyText(presentation.level),

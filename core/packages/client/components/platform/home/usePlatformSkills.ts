@@ -9,7 +9,7 @@ type Profile = PlatformSkillProfile;
 type Entry = { key: string; profile?: Profile; saving?: boolean; error?: 'load' | 'save' | 'conflict' };
 const guestKey = (eventId: string) => 'cuberoot:platform:guest-skills:v1:' + eventId;
 
-function readGuest(eventId: string): Profile {
+export function readGuestSkillProfile(eventId: string): Profile {
   const raw = localStorage.getItem(guestKey(eventId));
   if (!raw) return emptySkillProfile(eventId);
   const value = JSON.parse(raw) as Profile;
@@ -41,7 +41,7 @@ export function usePlatformSkills(owner: string, eventId?: string, editing = fal
     if (guest && !editing) window.addEventListener('storage', storage);
     async function load(id: string) {
       try {
-        const profile = guest ? readGuest(id) : await platformLearningRequest<Profile>(
+        const profile = guest ? readGuestSkillProfile(id) : await platformLearningRequest<Profile>(
           '/me/skills?eventId=' + encodeURIComponent(id) + '&v=2', undefined, 'GET', AbortSignal.any([signal, AbortSignal.timeout(8000)]));
         if (profile.eventId !== id || !sameAccount()) throw new Error('Profile context changed');
         if (!signal.aborted) setEntry({ key, profile });
@@ -72,7 +72,7 @@ export function usePlatformSkills(owner: string, eventId?: string, editing = fal
     try {
       let saved: Profile;
       if (guest) {
-        if (readGuest(eventId).version !== next.version) {
+        if (readGuestSkillProfile(eventId).version !== next.version) {
           setEntry({ ...current, error: 'conflict' });
           return;
         }

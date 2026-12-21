@@ -20,7 +20,7 @@ export function PlatformCatalogCard({ href, title, heading: Heading = 'h3', cove
         {badge}
       </div>
       <div className="platform-catalog-card-labels">{labels}</div>
-      {!instructor && <div>{byline}</div>}
+      {!instructor && <div className="platform-catalog-card-byline">{byline}</div>}
       <div className="platform-catalog-card-footer">{footer}</div>
     </div>
   </article>;

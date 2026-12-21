@@ -249,6 +249,20 @@
 .platform-learning-workspace .platform-instructor-metrics.platform-studio-metrics > div:first-child { padding-inline-start: 0; }
 .platform-learning-workspace .platform-instructor-metrics.platform-studio-metrics > div + div { border-inline-start: 1px solid var(--border-default); }
 .platform-instructor-overview .platform-instructor-overview-heading h2 { margin: 0; }
+.platform-instructor-overview .platform-studio-publish {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 18px;
+  text-decoration: none;
+}
+.platform-instructor-overview .platform-studio-publish:focus-visible {
+  outline: none;
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.platform-studio-publish svg { width: 18px; height: 18px; }
 .platform-instructor-dashboard .platform-instructor-dashboard-body { gap: var(--platform-section-gap) clamp(24px, 4vw, 52px); }
 .platform-instructor-dashboard-body > section { min-width: 0; }
 .platform-instructor-dashboard-body .platform-instructor-activity-heading h2 { font-size: 1.15rem; font-weight: 630; }
@@ -278,8 +292,6 @@
 .platform-instructor-dashboard .platform-instructor-task-grid {
   grid-template-columns: repeat(4,minmax(0,1fr));
   gap: 8px;
-  padding-top: 12px;
-  border-block-start: 1px solid var(--border-default);
 }
 .platform-instructor-task-grid > a {
   display: grid;
@@ -293,6 +305,23 @@
   overflow-wrap: anywhere;
 }
 .platform-instructor-task-grid > a svg, .platform-instructor-task-grid > a:is(:hover,:focus-visible) { color: var(--accent); }
+@media (max-width: 767px) {
+  .platform-instructor-activity-heading a.platform-studio-all-courses { display: none; }
+}
+@media (max-width: 479px) {
+  .platform-instructor-dashboard .platform-instructor-task-grid {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 0 20px;
+  }
+  .platform-instructor-task-grid > a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    text-align: start;
+    font-size: .875rem;
+  }
+  .platform-instructor-task-grid > a svg { flex: none; }
+}
 .platform-instructor-studio .platform-instructor-course-list-page .platform-instructor-course-create-actions {
   background: none;
   padding: 0;
@@ -468,3 +497,12 @@
   cursor: pointer;
 }
 .platform-pledge-signature .platform-pledge-checkbox { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
+
+.platform-admission-intro[data-organization] .platform-admission-start {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border: 0;
+  border-radius: 999px;
+}
+.platform-admission-intro[data-organization] .platform-admission-benefit-grid > article > svg { color: var(--foreground); }
+.platform-admission-intro[data-organization] .platform-admission-step-number { color: var(--foreground); background: var(--muted); }

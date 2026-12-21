@@ -1,6 +1,7 @@
 'use client';
 
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { ChartNoAxesColumn, ChevronRight } from '@app-foundation/icons/lucide';
 import { useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import { parseAsInteger, useQueryState } from 'nuqs';
@@ -34,21 +35,22 @@ function ReportsContent({ orgSlug, studentId, page }: { orgSlug: string; student
 
   return (
     <>
-      <h2>{t('每周教学报告', 'Weekly teaching reports')}</h2>
-      <p className="teaching-lead">{t('这里只显示已发布并授权当前账号查看的报告。', 'Only published reports authorized for this account appear here.')}</p>
+      <h2>{t('学习周报', 'Weekly reports')}</h2>
       {reports.loading ? <ClientLoadStatus label={{ zh: '正在加载周报…', en: 'Loading weekly reports…' }} /> : reports.error ? (
-        <MutationMessage message={reports.error} error />
+        <MutationMessage message={reports.error} error retry={reports.reload} />
       ) : !reports.result?.items.length ? (
-        <p className="teaching-empty">{t('还没有可查看的每周报告。', 'No weekly reports are available yet.')}</p>
+        <p className="school-empty"><ChartNoAxesColumn size={32} aria-hidden />
+          {t('还没有收到周报。老师发来后，你可以在这里查看每周的学习情况。', 'No reports yet. Your teacher’s weekly updates will appear here.')}
+        </p>
       ) : (
         <div className="teaching-list">
           {reports.result.items.map((report) => (
             <AppLink className="teaching-row teaching-row-link" href={`${baseHref}/${report.id}`} prefetch={false} key={report.id}>
               <div className="teaching-row-main">
                 <div className="teaching-row-title">{report.weekStart} – {report.weekEnd}</div>
-                <div className="teaching-row-meta">{t(`第 ${report.revision} 版`, `Revision ${report.revision}`)} / {new Date(report.publishedAt).toLocaleString()}</div>
+                <div className="teaching-row-meta">{report.publishedByDisplayNameSnapshot}</div>
               </div>
-              <span className="teaching-status">{t('已发布', 'Published')}</span>
+              <ChevronRight size={18} aria-hidden />
             </AppLink>
           ))}
         </div>

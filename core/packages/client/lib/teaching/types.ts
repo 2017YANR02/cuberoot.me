@@ -32,7 +32,19 @@ export interface TeachingOrganizationSummary {
   studentCount: number | null;
 }
 
+export interface TeachingOrganizationDashboard extends TeachingOrganizationSummary {
+  today: string;
+  groupCount: number | null;
+  sessionCount: number | null;
+  completedCount: number | null;
+  sessions: TeachingSessionSummary[];
+  pendingLeaves: { count: number; sessionId: string; title: string } | null;
+  pendingReviews: { count: number; assignmentId: string; studentId: string; title: string } | null;
+  draftReports: { count: number; reportId: string } | null;
+}
+
 export interface TeachingStudent {
+  groups: Array<{ groupId: string; groupName: string; campusOptional?: boolean; campusId: string | null; campusName: string | null }>;
   id: string;
   accountUserId: number | null;
   externalRef: string | null;
@@ -50,6 +62,7 @@ export interface TeachingPage<T> {
 }
 
 export interface TeachingMember {
+  campusIds: string[];
   userId: number;
   displayName: string;
   avatarUrl: string | null;
@@ -105,7 +118,7 @@ export interface TeachingCreditLedgerMutationResult {
 export interface TeachingSessionTeacher {
   userId: number;
   displayName: string;
-  role: 'lead' | 'assistant';
+  role: 'lead' | 'assistant' | 'substitute';
 }
 
 export interface TeachingAttendance {
@@ -113,6 +126,7 @@ export interface TeachingAttendance {
   studentId: string;
   displayName: string | null;
   studentPackageId: string | null;
+  creditUnit?: TeachingCreditUnit | null;
   status: TeachingAttendanceStatus;
   creditCost: number;
   notes: string;
@@ -121,6 +135,8 @@ export interface TeachingAttendance {
 
 export interface TeachingSessionSummary {
   id: string;
+  groupId: string | null;
+  groupName: string | null;
   title: string;
   startsAt: string;
   endsAt: string;
@@ -132,6 +148,7 @@ export interface TeachingSessionSummary {
   cancelledAt: string | null;
   teachers: TeachingSessionTeacher[];
   attendanceCount: number;
+  attendeeNames?: string[];
   createdAt: string;
   updatedAt: string;
 }

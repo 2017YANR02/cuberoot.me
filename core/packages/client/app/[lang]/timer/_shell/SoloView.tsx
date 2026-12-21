@@ -192,7 +192,7 @@ import { compFlagIso2 } from '@/lib/country-flags';
 import { localizeCompName } from '@/lib/comp-localize';
 import { compSourceLine } from '@/lib/comp-schedule';
 import { useIsAdmin, useAuthUser, getAuthUser } from '@/lib/auth-store';
-import AppLink from '@/components/AppLink';
+import HomeworkProgressLink from './HomeworkProgressLink';
 import { cloudOptimalScramble } from '@/lib/cloud-optimal-scramble';
 import { ownerKey as computeOwnerKey } from '@cuberoot/shared/account';
 import {
@@ -1787,10 +1787,11 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // started on the ordinary timing surface while the cube was offline.
   const ordinaryLessonActive = !!lesson && !cubeStartedRef.current && timer.phase !== 'idle' && timer.phase !== 'stopped';
   const smartCubeInputBlocked = useCallback(() => Boolean(
-    multiEnabledRef.current || (supportsSmartCube && !ordinaryLessonActive && bluetoothCubeRef.current?.status.connected)
+    assessmentRef.current?.lesson?.smartCubeOnly || multiEnabledRef.current || (supportsSmartCube && !ordinaryLessonActive && bluetoothCubeRef.current?.status.connected)
       || cubeStartedRef.current
   ), [supportsSmartCube, ordinaryLessonActive]);
   const onPressDown = useCallback((withWarmup = false): boolean => {
+    if (assessmentRef.current?.lesson?.smartCubeOnly) return false;
     if (assessmentRef.current?.competition && assessmentRef.current.blocked) return false;
     if (externalTimerActiveRef.current || layoutEditingRef.current) return false;
     if (simulationFile && phaseSnapshotRef.current !== 'running' &&
@@ -2482,6 +2483,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   // Both devices use the normal attempt recorder. The first RUNNING edge owns
   // the attempt until that same device stops or resets it.
   const claimExternalAttempt = (kind: ExternalTimerInput): boolean => {
+    if (assessmentRef.current?.lesson?.smartCubeOnly) return false;
     const phase = phaseSnapshotRef.current;
     if (externalTimerOwnerRef.current !== null || phase === 'running'
       || (multiEnabledRef.current && !multiTraining.active()?.context)) return false;
@@ -2535,7 +2537,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       });
     },
   });
-  const externalTimerActive = devices.active;
+  const externalTimerActive = !lesson?.smartCubeOnly && devices.active;
   externalTimerActiveRef.current = externalTimerActive;
   useEffect(() => {
     const phase = phaseSnapshotRef.current;
@@ -2849,7 +2851,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     if (multiEnabledRef.current || bluetoothPanelCubeId !== FIRST_TRAINING_CUBE) {
       await trainingCubes.connectSlot(bluetoothPanelCubeId);
     } else {
-      await pickPrimary(pick);
+      await pickPrimary(pick, assessmentRef.current?.lesson?.smartCubeOnly);
     }
   };
 
@@ -3569,7 +3571,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           controls: (
           <>
           {!testing && !communityDisabled && <TimerLiveShareStatus controller={liveShare} language={isZh ? 'zh' : 'en'} />}
-          {trainingOrg && trainingAssignment && <AppLink className="tb-btn" data-no-timer prefetch={false} href={`/training/${encodeURIComponent(trainingOrg)}?assignment=${encodeURIComponent(trainingAssignment)}`}>{tr({ zh: '训练打卡进度', en: 'Training check-in progress' })}</AppLink>}
+          {!lesson?.smartCubeOnly && trainingOrg && trainingAssignment &&
+            <HomeworkProgressLink org={trainingOrg} assignment={trainingAssignment} />}
           {!testing && showReconTestEntry(isAdmin, cubeConnected, event, false) && <ReconTestPicker
             canSelect={cubeConnected && (timer.phase === 'idle' || timer.phase === 'stopped')}
             onSelect={useReconTestScramble} />}
@@ -3590,6 +3593,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
             triggerRef={bluetoothButtonRef}
             className="shell-topbar-device-center"
             cube={supportsSmartCube ? bluetoothCube : undefined}
+            cubeOnly={lesson?.smartCubeOnly}
             onCube={connectSmartCubeCenter}
             extraItems={supportsSmartCube && fakeCubeEnabled ? [{
                 id: 'dev-fake-cube',
@@ -3675,7 +3679,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
           statistics: assessment ? assessment.statistics : <TimerStatRail
             ariaExpanded={panelTab != null}
             language={timerLanguage}
-            sessionName={activePrintSessionName}
+            sessionName={trainingOrg && trainingAssignment ? tr({ zh: '本机成绩', en: 'On device' }) : activePrintSessionName}
             summary={stats}
             trainingSummaries={trainingStatistics}
             panelActions={{ openTimes: () => setPanelTab('times'), openStats: () => openResultsTab('stats'),
@@ -3850,6 +3854,8 @@ cubeFooter: <>
 cornerAspect: cubeConnected || cubeStartedRef.current ? undefined : timerCubePreviewAspect(event, previewScramble),
 children: <>
           {lesson?.feedback}
+          {lesson && !assessment?.blocked && !cubeConnected && !externalTimerActive && attemptCanStart
+            && lesson.guide(timer.phase, reset)}
           {cubeConnected && lesson?.controls(resetLessonSensor)}
           {multiEnabled && <div data-no-timer>
             {tr({ zh: '计时', en: 'Timing' })}: {activeTrainingCube ? trainingCubeLabel(activeTrainingCube.id) : tr({ zh: '等待打乱完成', en: 'Waiting for a prepared cube' })}

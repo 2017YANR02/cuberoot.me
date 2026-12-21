@@ -1,25 +1,37 @@
 'use client';
 
-import { BookOpen, Check, Ellipsis, Info, ListOrdered, LockKeyhole, Share2 } from '@app-foundation/icons/lucide';
+import { BookOpen, Check, Ellipsis, Info, ListOrdered, LockKeyhole, Share2, SquarePen } from '@app-foundation/icons/lucide';
 import VideoPlayIcon from '@/components/VideoPlayIcon';
-import { useCallback, type ReactNode } from 'react';
+import { useCallback, useMemo, type ReactNode } from 'react';
 import AppLink from '@/components/AppLink';
 import { CompactSelect } from '@/components/CompactSelect';
-import MoreToggle from '@/components/MoreToggle';
 import { Tooltip } from '@/components/Tooltip';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
+import { useOwnerKey } from '@/lib/auth-store';
 import { useCopy } from '@/hooks/useCopy';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
-import { commerceMoney, commerceRecord, commerceText } from '@/lib/platform-commerce-format';
-import { courseCatalogDetails, courseLessonAccess, platformLessonTitle } from '@/lib/platform-course-catalog';
+import { commerceRecord, commerceText } from '@/lib/platform-commerce-format';
+import { courseCatalogDetails, courseLessonAccess, courseListPrice, platformLessonTitle } from '@/lib/platform-course-catalog';
 import { platformCourseCheckoutHref, platformCourseLessonHref } from '@/lib/platform-routes';
 import { platformDisplayText, type PlatformEntity, type PlatformRouteDefinition } from '@/lib/platform-types';
-import { PlatformCourseCover, PlatformCourseLabels } from './PlatformCourseCatalog';
-import { PlatformCourseSummary } from './PlatformLearningWorkspace';
+import { PlatformCourseArt, PlatformCourseCover, PlatformCourseLabels } from './PlatformCourseCatalog';
+import { PlatformCoursePurchaseInfo } from './PlatformCoursePurchaseInfo';
+import { PlatformCourseSummary } from './PlatformCourseSummary';
 import { PlatformFavoriteButton } from './PlatformFavoriteButton';
 import { PlatformLessonThumbnail } from './PlatformLessonThumbnail';
 import { LessonAssignments, RetryTask, useCourseHomework } from './PlatformLessonTask';
+
+// Start loading the detail module while the route fetches its course.
+export function PlatformCourseDetailContent({ course, ...props }: {
+  course?: PlatformEntity; definition: PlatformRouteDefinition;
+  actions?: ReactNode; back?: ReactNode; review?: ReactNode;
+}) {
+  const rawLessons = course?.data?.lessons;
+  const lessons = useMemo(() => Array.isArray(rawLessons)
+    ? rawLessons.filter(lesson => lesson && typeof lesson === 'object' && !Array.isArray(lesson)) : [], [rawLessons]);
+  return course ? <PlatformCourseDetail course={course} lessons={lessons} {...props} /> : null;
+}
 
 export function PlatformCourseDetail({ course, lessons, preview = false, definition, actions, back, review }: {
   course: PlatformEntity; lessons: Record<string, unknown>[]; preview?: boolean; definition?: PlatformRouteDefinition;
@@ -37,6 +49,8 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
 
   const data = course.data ?? {};
   const listed = data.isPublic !== false;
+  const ownerKey = useOwnerKey();
+  const canManage = !preview && ownerKey && data.courseManagerKey === ownerKey;
   const details = courseCatalogDetails(course, { inferPuzzle: true });
   const { entries, canWatch } = courseLessonAccess(data);
   const homework = useCourseHomework(!preview && lessons.length ? course.id : undefined);
@@ -74,8 +88,9 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
   const freeEnrollment = listed && data.enrollmentMode === 'free' && (data.canReview !== true || locked);
   const completedCount = directory.filter(lesson => progress.get(lesson.id) === 'completed').length;
   const showUnlock = listed && locked && !freeEnrollment;
-  const studyLesson = freeEnrollment && !nextLesson?.isPublic ? undefined : nextLesson;
-  const previewOnly = listed && locked && !directory.some(lesson => !lesson.isPublic && !lesson.locked);
+  const purchase = !preview && showUnlock && data.enrollmentMode === 'purchase';
+  const studyLesson = nextLesson;
+  const previewOnly = listed && (locked || freeEnrollment) && !directory.some(lesson => !lesson.isPublic && !lesson.locked);
   const studyLabel = continuing ? t('继续学习', 'Continue learning')
     : !unfinished ? t('复习', 'Review')
       : previewOnly ? t('免费试看', 'Free preview') : t('开始学习', 'Start learning');
@@ -89,35 +104,51 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
       ? <AppLink key={key} href={`/platform/teachers/${encodeURIComponent(String(teacherId))}`} prefetch={false}>{name}</AppLink>
       : <span key={key}>{name}</span>;
   });
-  const price = locked && data.enrollmentMode === 'purchase' && data.baseAmountMinor != null ? commerceMoney(data.baseAmountMinor, data.currency) : null;
+  const price = purchase ? courseListPrice(course) : null;
   const updatedAt = course.updatedAt ?? (typeof data.updatedAt === 'string' ? data.updatedAt : '');
   const updated = /^\d{4}-\d{2}-\d{2}$/.test(updatedAt) ? updatedAt
     : Number.isFinite(Date.parse(updatedAt)) ? toLocalIsoDate(new Date(updatedAt)) : undefined;
   const lessonCount = t(`${directory.length} 节课`, directory.length === 1 ? '1 lesson' : `${directory.length} lessons`);
   const shareLabel = copied ? t('已复制课程链接', 'Course link copied') : t('分享课程', 'Share course');
+  const moreLabel = t('更多课程操作', 'More course actions');
   const lessonLink = (lesson: typeof directory[number]) => lesson.locked ? unlock.href : lessonHref(lesson.id);
   const Title = preview ? 'h3' : 'h1';
   const lock = <><LockKeyhole size={14} aria-hidden />
     <span>{listed ? unlock.label : t('需要解锁', 'Unlock required')}</span></>;
 
+  const unlockAction = showUnlock && <AppLink className={`platform-button platform-course-unlock${focusStudy ? '' : ' platform-button-primary'}`}
+    id={purchase ? 'platform-course-access' : undefined} href={unlock.href} prefetch={false}>
+    {unlock.label}{price && <span><span className="sr-only">{t('标价', 'List price')}</span> {price}</span>}
+  </AppLink>;
+
   return <div className={`platform-course-detail-content${preview ? ' platform-course-detail-preview' : ''}`}>
     <header className="platform-course-overview">
       {!preview && <div className="page-heading platform-course-overview-back">
         {back}
+        <span className="platform-course-overview-caption">{t('课程详情', 'Course details')}</span>
         <div className="platform-course-overview-tools">
           {listed && definition && actions && <PlatformFavoriteButton definition={definition} targetType="course" entityId={course.id} iconOnly />}
           {listed && <Tooltip content={shareLabel} placement="bottom">{tip => <button {...tip} type="button" className="platform-button platform-course-tool" aria-label={shareLabel}
             onClick={() => { void copy(new URL(`${lang === 'zh' ? '/zh' : ''}${root}`, window.location.origin).href); }}>
             {copied ? <Check size={18} aria-hidden /> : <Share2 size={18} aria-hidden />}
           </button>}</Tooltip>}
-          <CompactSelect unstyledTrigger triggerClassName="platform-button platform-course-tool"
-            popupClassName="platform-course-action-menu" ariaLabel={t('更多课程操作', 'More course actions')}
+          <CompactSelect unstyledTrigger align="end" triggerClassName="platform-button platform-course-tool"
+            popupClassName="platform-course-action-menu" ariaLabel={moreLabel} triggerTooltip={moreLabel}
             label={<Ellipsis size={19} aria-hidden />} items={[]} onChange={() => {}}
             panelContent={close => <>
-              {directory.length > 0 && <a href="#platform-course-directory-title" ref={focusFirstAction} onClick={close}>
+              {directory.length > 0 && <a href="#platform-course-directory-title" ref={focusFirstAction} onClick={close}
+                onKeyDown={event => {
+                  if (event.key === 'Tab' && event.shiftKey) { event.preventDefault(); close(); }
+                }}>
                 <ListOrdered size={16} aria-hidden />{t('查看课程目录', 'View course lessons')}
               </a>}
-              <a href="#platform-course-information" ref={directory.length === 0 ? focusFirstAction : undefined} onClick={close}>
+              <a href="#platform-course-information" ref={directory.length === 0 ? focusFirstAction : undefined} onClick={close}
+                onKeyDown={event => {
+                  if (event.key !== 'Tab' || (event.shiftKey && directory.length)) return;
+                  // The menu is a portal. Resume the page's tab order from its trigger.
+                  if (event.shiftKey) event.preventDefault();
+                  close();
+                }}>
                 <Info size={16} aria-hidden />{t('查看课程信息', 'View course information')}
               </a>
             </>} />
@@ -126,18 +157,15 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
       <div className="platform-course-overview-content" id={preview ? undefined : 'platform-course-information'}
         role={!preview ? 'group' : undefined} aria-label={!preview ? t('课程概要', 'Course overview') : undefined} tabIndex={!preview ? -1 : undefined}>
         <PlatformCourseCover coverUrl={details.coverUrl} fallbackCoverUrl={details.fallbackCoverUrl} eager
+          artwork={<PlatformCourseArt eventId={details.puzzles[0]} courseId={course.id} size={256} />}
           sizes={preview ? '(max-width: 680px) calc(100vw - 60px), (max-width: 860px) 237px, 300px'
-            : '(max-width: 760px) 36vw, (max-width: 1200px) 34vw, 400px'} />
+            : '(max-width: 680px) calc(100vw - 32px), (max-width: 1200px) 36vw, 420px'} />
         <div className="platform-course-overview-details">
           <div className="platform-course-identity">
             <Title>{platformDisplayText(course.title)}</Title>
-            <div className="platform-course-overview-labels"><PlatformCourseLabels details={details} /></div>
+            <div className="platform-course-overview-labels"><PlatformCourseLabels details={details} hideLevel={purchase} /></div>
             {instructorLinks.length > 0 ? <div className="platform-course-instructors">
-              {instructorLinks[0]}
-              {instructorLinks.length > 1 && <details className="platform-course-instructor-list">
-                <MoreToggle as="summary">{t(`另 ${instructorLinks.length - 1} 位讲师`, `${instructorLinks.length - 1} more`)}</MoreToggle>
-                <div>{instructorLinks.slice(1)}</div>
-              </details>}
+              {instructorLinks}
             </div> : details.instructors.length > 0 && <div className="platform-course-instructors">
               {platformDisplayText(t(details.instructors.join('、'), details.instructorsEn.join(', ')))}
             </div>}
@@ -150,21 +178,24 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
           {feedback && <p role="status" className={copied ? 'sr-only' : 'platform-course-overview-copy'}>
             {copied ? shareLabel : t('复制失败，请从地址栏复制课程链接。', 'Copy failed. Copy the course link from the address bar.')}
           </p>}
+          {purchase && <PlatformCoursePurchaseInfo key={course.id} course={course} details={details} lessons={lessons} listPrice={price} compact />}
           {!preview && <div className="platform-course-overview-actions">
+            {freeEnrollment ? actions : !focusStudy && unlockAction}
             {studyLesson && <AppLink className={`platform-button platform-course-resume${focusStudy ? ' platform-button-primary' : ''}`}
               href={lessonHref(studyLesson.id)} prefetch={false}>
               {studyLabel}{studyLesson.hasVideo ? <VideoPlayIcon /> : <BookOpen size={16} aria-hidden />}
               {(locked || freeEnrollment) && <span>{studyLesson.title}</span>}
             </AppLink>}
-            {freeEnrollment ? actions : showUnlock && <AppLink className={`platform-button platform-course-unlock${focusStudy ? '' : ' platform-button-primary'}`}
-              id={data.enrollmentMode === 'purchase' ? 'platform-course-access' : undefined}
-              href={unlock.href} prefetch={false}>
-              {unlock.label}{price && <span className="platform-course-overview-price">{price}</span>}
-            </AppLink>}
+            {focusStudy && unlockAction}
             {listed && review}
+            {listed && <AppLink className="platform-course-consult" href="/contact" prefetch={false}>
+              {t('咨询', 'Ask a question')}
+            </AppLink>}
           </div>}
           <div className="platform-course-overview-information">
-            {!listed && !preview && <p>{t('课程已下架，仍可学习已获授权的课时。', 'This course is delisted. You can still study lessons you have access to.')}</p>}
+            {!listed && !preview && <p>{unlockedCount
+              ? t('课程已下架，仍可学习已获授权的课时。', 'This course is delisted. You can still study lessons you have access to.')
+              : t('课程已下架，当前没有可学习的课时。', 'This course is delisted and no lessons are available to you.')}</p>}
             <PlatformCourseSummary entity={course} />
             {listed && data.enrollmentMode !== 'free' && data.enrollmentMode !== 'purchase' && actions}
           </div>
@@ -214,5 +245,9 @@ export function PlatformCourseDetail({ course, lessons, preview = false, definit
           </ol>}
       </div>
     </div>
+    {canManage && <AppLink className="platform-manage-this-course"
+      href={`/platform/instructor/courses/${encodeURIComponent(course.id)}`} prefetch={false}>
+      <SquarePen size={17} aria-hidden />{t('管理这门课程', 'Manage this course')}
+    </AppLink>}
   </div>;
 }

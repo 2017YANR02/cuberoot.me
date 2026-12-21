@@ -1,3 +1,14 @@
+import { isPlatformTimerTask, type PlatformTimerTask } from './platform';
+
+// The teaching timer reads these events from a connected 3x3 (corners for 2x2).
+export const TEACHING_SMART_EVENTS: readonly string[] = ['222', '333', '333oh'];
+export type SmartCubeConfig = { schemaVersion: 1; smartCubeTask: PlatformTimerTask };
+export function isTeachingSmartTask(value: unknown): value is PlatformTimerTask {
+  return isPlatformTimerTask(value) && TEACHING_SMART_EVENTS.includes(value.eventId)
+    && Object.keys(value).every(key =>
+      ['eventId', 'drill', 'targetCount', 'maxMs', 'minTps', 'maxTps', 'maxGapMs'].includes(key));
+}
+
 export const TEACHING_ORGANIZATION_ROLES = [
   'owner',
   'admin',
@@ -96,9 +107,21 @@ export interface TeachingCampus {
   updatedAt: string;
 }
 
+export interface TeachingGroupLead {
+  assignmentId: string;
+  userId: number;
+  displayName: string;
+  current: boolean;
+  startsAt: string;
+  endsAt: string | null;
+}
+
 export interface TeachingGroup {
   id: string;
+  campusOptional?: boolean;
   campusId: string | null;
+  /** New classes have one lead. Legacy classes can have none or multiple scheduled assignments. */
+  leads: TeachingGroupLead[];
   code: string | null;
   name: string;
   status: TeachingGroupStatus;
@@ -147,7 +170,8 @@ export interface CreateTeachingCampusInput {
 }
 
 export interface CreateTeachingGroupInput {
-  campusId: string | null;
+  campusId?: string | null;
+  teacherUserId?: number;
   code: string | null;
   name: string;
 }
@@ -158,12 +182,9 @@ export interface CreateTeachingStudentGroupMembershipInput {
   effectiveTo: string | null;
 }
 
-export interface CreateTeachingTeacherAssignmentInput {
+export interface ChangeTeachingGroupLeadInput {
   teacherUserId: number;
-  groupId: string | null;
-  studentId: string | null;
-  effectiveFrom: string;
-  effectiveTo: string | null;
+  expectedAssignmentIds: string[];
 }
 
 const ORGANIZATION_STATUS_TRANSITIONS: Record<TeachingOrganizationStatus, readonly TeachingOrganizationStatus[]> = {
@@ -459,7 +480,7 @@ export const TRAINING_ACTIVITY_REGISTRY = {
         success_count: ['gte'],
         best_result_ms: ['lte'],
       },
-      toolConfig: { schemaVersion: 1 },
+      toolConfig: { schemaVersion: 1 } as { readonly schemaVersion: 1 } | SmartCubeConfig,
     },
   },
   predict: {
@@ -668,6 +689,7 @@ export type SpeedCoverage = {
 };
 
 interface TeachingTrainingAssignmentTargetBase {
+  progress?: { linked: boolean; count: number; completed: boolean; attempts: number; date: string | null };
   speedCoverage?: SpeedCoverage;
   id: string;
   organizationId: string;
@@ -728,8 +750,10 @@ export interface TeachingTrainingAssignmentGoalInput {
   targetValue: number;
 }
 
-export interface TeachingTrainingAssignmentWriteInput {
-  templateVersionId: string;
+export type TeachingTrainingAssignmentWriteInput = (
+  | { templateVersionId: string; presetSource?: never; smartCubeTask?: never }
+  | { presetSource: TrainingEvidenceSource; smartCubeTask?: PlatformTimerTask; templateVersionId?: never }
+) & {
   title: string;
   instructions: string;
   scheduleKind: TrainingScheduleKind;
@@ -739,7 +763,7 @@ export interface TeachingTrainingAssignmentWriteInput {
   groupIds: string[];
   studentIds: string[];
   goals: TeachingTrainingAssignmentGoalInput[];
-}
+};
 
 export interface TeachingTrainingReviewCreateInput {
   status: TrainingReviewStatus;
@@ -748,9 +772,26 @@ export interface TeachingTrainingReviewCreateInput {
 }
 
 export interface TeachingTrainingAssignmentDetail {
+  /** Opaque token for editing or publishing the same draft and roster. */
+  draftRevision?: string;
   assignment: TeachingTrainingAssignment;
   templateVersion: TeachingTrainingTemplateVersion;
   goals: TeachingTrainingAssignmentGoalMetric[];
+}
+
+// Whitelist the teacher-facing metrics. Do not expose the raw trace or digest.
+export type SmartCubeAttempt = { moveCount: number; longestGapMs: number | null };
+
+export function readSmartCubeAttempt(value: unknown): SmartCubeAttempt | null {
+  if (!isRecord(value)) return null;
+  const { moveCount, longestGapMs, estimatedTime } = value;
+  if (typeof moveCount !== 'number' || !Number.isInteger(moveCount) || moveCount < 2 || moveCount > 2000) return null;
+  const exact = estimatedTime === false || estimatedTime === undefined;
+  return {
+    moveCount,
+    longestGapMs: exact && typeof longestGapMs === 'number' && Number.isInteger(longestGapMs)
+      && longestGapMs >= 0 && longestGapMs <= 86_400_000 ? longestGapMs : null,
+  };
 }
 
 export interface TeachingTrainingEvidence {
@@ -768,6 +809,7 @@ export interface TeachingTrainingEvidence {
   resultMs: number | null;
   success: boolean | null;
   speedAttempt?: SpeedAttempt;
+  smartCubeAttempt?: SmartCubeAttempt;
   payloadVersion: number;
   createdAt: string;
 }
@@ -934,7 +976,7 @@ export interface TeachingMakeupAttempt {
   targetSessionId: string;
   targetAttendanceId: string;
   studentId: string;
-  studentPackageId: string;
+  studentPackageId: string | null;
   creditCost: number;
   status: TeachingMakeupAttemptStatus;
   reason: string;
@@ -1112,6 +1154,7 @@ export interface PublishTeachingWeeklyReportInput {
 export type TeachingStudentAccountBindingInviteStatus = 'pending' | 'expired' | 'revoked' | 'consumed';
 
 export interface TeachingStudentAccountBindingInvite {
+  targetUserId?: number;
   id: string;
   organizationId: string;
   studentId: string;
@@ -1515,6 +1558,10 @@ export function parseTrainingToolConfigForActivity(
   const definition = trainingActivityDefinition(source, activity);
   if (!definition) {
     throw new TrainingEvidenceValidationError(`activity is not registered for ${source}`);
+  }
+  if (source === 'timer' && activity === 'solve' && isRecord(value) && value.schemaVersion === 1
+      && Object.keys(value).length === 2 && isTeachingSmartTask(value.smartCubeTask)) {
+    return { schemaVersion: 1, smartCubeTask: value.smartCubeTask };
   }
   if (source === 'predict' && activity === 'prediction' && isRecord(value)
       && value.schemaVersion === 1 && isSpeedTrack(value.speedTrack)) {

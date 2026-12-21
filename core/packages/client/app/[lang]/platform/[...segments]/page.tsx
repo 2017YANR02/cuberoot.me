@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: {
 export default async function PlatformSubpage({ params }: {
   params: Promise<{ lang?: string; segments: string[] }>;
 }) {
-  const { lang = 'en', segments } = await params;
+  const { segments } = await params;
   if (segments[0] === 'shop') notFound();
-  return renderPlatformSubpage(lang, segments);
+  return renderPlatformSubpage(segments);
 }

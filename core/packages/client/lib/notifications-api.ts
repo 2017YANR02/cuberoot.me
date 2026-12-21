@@ -51,9 +51,10 @@ export interface SiteNotification {
 
 export async function fetchNotifications(
   limit = 30,
-  search?: { q?: string; kinds?: string[]; before?: number; unreadOnly?: boolean; categoryKinds?: string[]; id?: number },
+  search?: { q?: string; kinds?: string[]; before?: number; unreadOnly?: boolean; homework?: boolean; categoryKinds?: string[]; id?: number },
 ): Promise<SiteNotification[]> {
   const params = new URLSearchParams({ limit: String(limit) });
+  if (search?.homework) params.set('homework', '1');
   if (search?.id !== undefined) params.set('id', String(search.id));
   if (search?.unreadOnly) params.set('unread', '1');
   if (search?.categoryKinds?.length) params.set('categoryKinds', search.categoryKinds.join(','));

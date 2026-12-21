@@ -1,4 +1,4 @@
-import { readSpeedAttempt } from '@cuberoot/shared/teaching';
+import { readSmartCubeAttempt, readSpeedAttempt } from '@cuberoot/shared/teaching';
 import { type JsonObject } from '../types.js';
 import { iso } from './common.js';
 
@@ -56,6 +56,7 @@ export function trainingTargetToJson(row: Record<string, unknown>): JsonObject {
     organizationId: String(row.organization_id),
     assignmentId: String(row.assignment_id),
     targetKind: String(row.target_kind),
+    ...(row.progress ? { progress: row.progress as JsonObject } : {}),
     groupId: row.group_id == null ? null : String(row.group_id),
     sourceGroupId: row.source_group_id == null ? null : String(row.source_group_id),
     studentId: row.student_id == null ? null : String(row.student_id),
@@ -126,6 +127,7 @@ export function selfTrainingAssignmentToJson(row: Record<string, unknown>): Json
     },
     target: {
       id: String(row.target_id),
+      ...(row.progress ? { progress: row.progress as JsonObject } : {}),
       organizationId: String(row.organization_id),
       assignmentId: String(row.assignment_id),
       targetKind: 'student',
@@ -172,10 +174,13 @@ export function selfTrainingAssignmentToJson(row: Record<string, unknown>): Json
 }
 
 export function trainingEvidenceToJson(row: Record<string, unknown>): JsonObject {
+  const smartCubeAttempt = row.source === 'timer' && row.activity === 'solve' && row.trust_level === 'server_challenge_recomputed'
+    ? readSmartCubeAttempt(row.payload) : null;
   const speedAttempt = row.source === 'predict' && row.activity === 'prediction'
     ? readSpeedAttempt(row.payload) : null;
   return {
     ...(speedAttempt ? { speedAttempt } : {}),
+    ...(smartCubeAttempt ? { smartCubeAttempt } : {}),
     id: String(row.id),
     organizationId: String(row.organization_id),
     studentId: String(row.student_id),

@@ -14,7 +14,7 @@ import { PLATFORM_ROUTES } from '@/lib/platform-routes';
 import { SHOP_ROOT, productHref, productVariants, type CartLine, type ShopVariant } from '@/lib/shop';
 import { removePurchasedShopItems, setShopCartQuantity, useShopCart } from '@/lib/shop-cart';
 import type { PlatformActionId, PlatformEntity } from '@/lib/platform-types';
-import { PlatformShippingAddressManager } from '@/components/platform/PlatformDomainActions';
+import { PlatformShippingAddressManager } from '@/components/platform/PlatformShippingAddressManager';
 import { commerceMoney } from '@/lib/platform-commerce-format';
 import { ShopProductImage } from './ShopProductImage';
 

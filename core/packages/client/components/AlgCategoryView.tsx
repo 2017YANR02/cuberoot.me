@@ -457,7 +457,8 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
   const preferredSnapshots = usePreferredAlgs(state => state.snapshots);
   const loadPreferred = usePreferredAlgs(state => state.load);
   const setPreferred = usePreferredAlgs(state => state.setPreferred);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [activeOri, setActiveOri] = useState(0);
   const [sq1EpNumericNames, setSq1EpNumericNames] = useState(false);
   const [sq1EpHasParity, setSq1EpHasParity] = useQueryState('parity', parseAsBoolean.withDefault(false));
@@ -684,8 +685,8 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
 
   useEffect(() => { setData(initialData ?? null); }, [puzzleParam, set, initialData]);
   useEffect(() => {
-    if (!validPuzzle || !meta) { setError('unknown set'); setData(null); return; }
-    if (initialData) { setData(initialData); setError(null); return; }
+    if (!validPuzzle || !meta) { setError(true); setData(null); return; }
+    if (initialData) { setData(initialData); setError(false); return; }
     let live = true;
     let revision = 0;
     const refresh = () => {
@@ -696,13 +697,13 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
         const indexOnly = puzzleParam === '3x3' && meta.umbrella && !subgroupParam && !needsCaseList && !collection;
         return alignAlgSelection(file, indexOnly ? [] : collection ? file.cases.filter(collection.include) : file.cases);
       }).then(d => {
-        if (live && request === revision) { setData(rememberAlgNavigationVersion(d, generation)); setError(null); }
-      }).catch(e => { if (live && request === revision) setError(String(e)); });
+        if (live && request === revision) { setData(rememberAlgNavigationVersion(d, generation)); setError(false); }
+      }).catch(() => { if (live && request === revision) setError(true); });
     };
     const unsubscribe = subscribeAlgLibrary(algLibraryKey(puzzleParam, set), refresh);
     refresh();
     return () => { live = false; unsubscribe(); };
-  }, [puzzleParam, set, validPuzzle, meta, initialData, refreshKey, subgroupParam, needsCaseList, collection]);
+  }, [puzzleParam, set, validPuzzle, meta, initialData, refreshKey, loadAttempt, subgroupParam, needsCaseList, collection]);
 
   useEffect(() => {
     if (!data || !validPuzzle) return;
@@ -970,7 +971,7 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
   usePageScrollRestoration(!!data && !trainingHost, 'alg-scroll', `${puzzleParam}/${set}/${subgroupParam ?? ''}?${scrollQuery}`);
 
   if (!validPuzzle || !meta) {
-    return <div className="alg-root"><div className="alg-empty">Unknown set: {puzzleParam}/{set}</div></div>;
+    return <div className="alg-root"><div className="alg-empty">{tr({ zh: '找不到这组公式，请重新选择。', en: 'This set is unavailable. Choose another set.' })}</div></div>;
   }
 
   const showSubgroupPicker = !collection && !!meta.umbrella && !subgroupParam
@@ -1699,7 +1700,13 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
       })()}
 
       {puzzleParam === 'fto' && <FtoGuide set={set} cases={data?.cases} hrefFor={caseDetailHref} />}
-      {error && <div className="alg-empty">{error}</div>}
+      {error && <div className="alg-empty" role="alert">
+        <p>{tr({ zh: '这组公式暂时打不开，请重试或选择其他公式。', en: 'Could not load these algorithms. Try again or choose another set.' })}</p>
+        {validPuzzle && meta && <button type="button" className="btn-secondary"
+          onClick={() => { setError(false); setLoadAttempt(attempt => attempt + 1); }}>
+          {tr({ zh: '重新加载', en: 'Try again' })}
+        </button>}
+      </div>}
       {!data && !error && <ContentSkeleton variant={effectiveView === 'cards' ? 'cards' : 'list'} media aspectRatio="1 / 1" columns={effectiveView === 'cards' ? 4 : 1} rows={4} />}
 
       {data && showSubgroupPicker && (

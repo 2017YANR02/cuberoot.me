@@ -14,16 +14,17 @@ import { platformLessonHasVideo } from '@/lib/platform-learning';
 import { courseSummary } from '@/lib/platform-course-catalog';
 import { hasFormCopy } from '@/lib/localized-form-copy';
 import { PLATFORM_ACTION_LABELS } from '@/lib/platform-gateway';
-import type { PlatformActionId, PlatformActionResult, PlatformEntity, PlatformLocaleText, PlatformRouteDefinition } from '@/lib/platform-types';
+import type { PlatformActionResult, PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
 import { PlatformReferenceField } from './PlatformReferenceField';
 import { PlatformStructuredField } from './PlatformStructuredField';
 import dynamic from 'next/dynamic';
 import { PlatformLessonChapterEditor, type LessonVideoChapterDraft } from './PlatformLessonChapterEditor';
 import { PlatformLessonTimerTaskEditor } from './PlatformLessonTimerTaskEditor';
 import { renderArticleMarkdown } from '@/lib/article-markdown';
-import { persistItem } from '@/lib/safe-storage';
+import { editorDeviceDraft } from './editor-device-draft';
 import { type DomainFormSpec, type RunAction } from './PlatformActionTypes';
 import { initialValue, lessonTimerTaskValues, payloadValue, sameLessonTimerTasks, validatePayload, type LessonTimerTaskDraft } from './PlatformFormValues';
+import { useEditorChanges } from './PlatformEditorLeave';
 import { usePlatformFormDraft } from './usePlatformFormDraft';
 
 const PlatformLessonBodyEditor = dynamic(() => import('./PlatformLessonBodyEditor').then(module => module.PlatformLessonBodyEditor),
@@ -57,10 +58,10 @@ function samePublicationField(key: string, left: string | boolean, right: string
   return false;
 }
 
-function readCourseDraft(key?: string): CourseDraft | null {
-  if (!key || typeof window === 'undefined') return null;
+function readCourseDraft(raw?: string | null): CourseDraft | null {
+  if (!raw) return null;
   try {
-    const draft = JSON.parse(window.localStorage.getItem(key) ?? 'null');
+    const draft = JSON.parse(raw);
     if (!draft?.values || typeof draft.values !== 'object' || Array.isArray(draft.values)) return null;
     return draft;
   } catch { return null; }
@@ -85,7 +86,7 @@ export function InviteExpiryField({ label, value, onChange, name }: {
   </div>;
 }
 
-export function DomainForm({ spec, definition, entity, resourceId, busy, runAction, onResult, secondaryAction, courseDraftKey, submissionError }: {
+export function DomainForm({ spec, definition, entity, resourceId, busy, runAction, onResult, secondaryAction, courseDraftKey, submissionError, waitingForVideo }: {
   spec: DomainFormSpec;
   definition: PlatformRouteDefinition;
   entity?: PlatformEntity;
@@ -96,6 +97,7 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
   secondaryAction?: ReactNode;
   courseDraftKey?: string;
   submissionError?: string | null;
+  waitingForVideo?: boolean;
 }) {
   const t = useT();
   const lang = useLang();
@@ -109,7 +111,8 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
   const instructorCourse = courseCreate || instructorPublishing;
   const courseForm = instructorCourse;
   const newCourse = courseCreate;
-  const [storedDraft] = useState(() => readCourseDraft(courseDraftKey));
+  const [device] = useState(() => courseDraftKey ? editorDeviceDraft(courseDraftKey) : undefined);
+  const [storedDraft] = useState(() => readCourseDraft(device?.initial));
   const [draftSaved, setDraftSaved] = useState<boolean | null>(storedDraft ? true : null);
   const completed = useRef(false);
   const creating = useRef(false);
@@ -152,6 +155,8 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
   const editingCourse = Boolean(resourceId) && (instructorPublishing || (definition.resource === 'admin-courses' && spec.action === 'admin-save'));
   const taskRevision = lessonPublishing && typeof entity?.data?.timerTasksRevision === 'string' ? entity.data.timerTasksRevision : undefined;
   const editVersion = editingCourse && typeof entity?.data?.editVersion === 'string' ? entity.data.editVersion : undefined;
+  const formElement = useRef<HTMLFormElement>(null);
+  const [modified, setModified] = useState(false);
   const editBaseline = useRef<{ resource: string; version: string } | null>(null);
   const setValues = (update: SetStateAction<FormValues>) => {
     // Untouched inputs can refresh, but pending local edits still belong to the version first edited.
@@ -159,6 +164,7 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
     if (baseline && editBaseline.current?.resource !== formResource) {
       editBaseline.current = { resource: formResource, version: baseline };
     }
+    if (instructorCourse || childPublishing) setModified(true);
     updateValues(update);
   };
   const publicationStatus = entity?.status ?? entity?.data?.status;
@@ -180,24 +186,29 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
   const [pendingUploads, setPendingUploads] = useState<ReadonlySet<string>>(() => new Set());
   const submittedResourceId = spec.resourceIdField ? String(values[spec.resourceIdField] ?? '').trim() : resourceId;
   const actionKey = submittedResourceId ? `${spec.action}:${submittedResourceId}` : spec.action;
+  const submissionBusy = childPublishing ? !!busy : busy === actionKey;
 
   useEffect(() => {
     setValidation(null);
   }, [initial]);
 
   useEffect(() => {
-    if (!courseDraftKey || completed.current) return;
+    if (!device || completed.current) return;
     if (!hasSavedDraft.current && Object.keys(initial).every(key => values[key] === initial[key])) return;
-    const saved = persistItem(courseDraftKey, JSON.stringify({ values: { ...storedDraft?.values, ...values } } satisfies CourseDraft));
+    const saved = device.save(JSON.stringify({ values: { ...storedDraft?.values, ...values } } satisfies CourseDraft));
     hasSavedDraft.current ||= saved;
     setDraftSaved(saved);
-  }, [courseDraftKey, values, initial, storedDraft]);
+  }, [device, values, initial, storedDraft]);
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (timerTasks === undefined || pendingUploads.size || busy === actionKey || (courseCreate && (creating.current || completed.current))) return;
     const publish = (canPublishNewCourse || instructorPublishing || childPublishing)
       && (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'publish';
+    void save(publish);
+  };
+
+  async function save(publish: boolean) {
+    if (waitingForVideo || timerTasks === undefined || pendingUploads.size || submissionBusy || (courseCreate && (creating.current || completed.current))) return;
     if (publish && (unchangedPublication || quizNeedsContent)) return;
     if (!publish && unchangedDraft) return;
     const missingSelect = spec.fields.find(item => item.kind === 'select' && item.required && !values[item.key]);
@@ -308,17 +319,33 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
     try {
       const result = await runAction(spec.action, submittedResourceId || undefined, payload);
       if (!result) return;
-      if (isCurrent(token) && editBaseline.current?.resource === formResource) editBaseline.current = null;
+      const current = isCurrent(token);
+      if (current) {
+        setModified(false);
+        if (editBaseline.current?.resource === formResource) editBaseline.current = null;
+      }
       accept(token);
       if (courseCreate) completed.current = true;
-      if (courseDraftKey) {
-        try { window.localStorage.removeItem(courseDraftKey); } catch { /* Storage may be unavailable. */ }
-      }
+      if (current) device?.complete();
       onResult?.(result);
+      return current;
     } finally {
       creating.current = false;
     }
-  };
+  }
+
+  // The create dialog already persists each edit locally. Dismissing it
+  // needs an extra decision only if the browser could not keep that draft.
+  useEditorChanges({
+    busy: (instructorCourse || childPublishing) && (!!busy || pendingUploads.size > 0),
+    dirty: courseCreate ? modified && draftSaved === false : (instructorPublishing || childPublishing)
+      && ((modified && !matchesForm(initial)) || !!spec.payloadBase?.driveVideo),
+    local: courseCreate,
+    discard: device?.discard,
+    save: waitingForVideo ? undefined : device
+      ? () => device.save(JSON.stringify({ values: { ...storedDraft?.values, ...values } } satisfies CourseDraft))
+      : () => formElement.current?.checkValidity() ? save(false) : false,
+  });
 
   const setUploadPending = (upload: string, pending: boolean) => setPendingUploads(current => {
     const next = new Set(current);
@@ -480,7 +507,7 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
     const blocked = busy === actionKey || pendingUploads.size > 0;
     const enrollment = spec.fields.filter(({ key }) => COURSE_ENROLLMENT_FIELDS.has(key) &&
       (key === 'enrollmentMode' || values.enrollmentMode === 'purchase'));
-    return <form className={`platform-domain-form platform-course-fields${instructorCourse ? ' platform-course-fields-expanded' : ''}${courseCreate ? ' platform-course-create' : ''}`}
+    return <form ref={formElement} className={`platform-domain-form platform-course-fields${instructorCourse ? ' platform-course-fields-expanded' : ''}${courseCreate ? ' platform-course-create' : ''}`}
       onSubmit={submit}>
       {!courseCreate && <h2 id={instructorPublishing ? 'course-publication-settings' : undefined}>{t(spec.title.zh, spec.title.en)}</h2>}
       {renderCourseBasics()}
@@ -509,7 +536,7 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
     </form>;
   }
   return (
-    <form className="platform-domain-form" onSubmit={submit}>
+    <form ref={formElement} className="platform-domain-form" onSubmit={submit}>
       <h2 className={spec.titleHidden ? 'sr-only' : undefined}>{t(spec.title.zh, spec.title.en)}</h2>
       <div className="platform-form-grid">
         {visibleFields.map(item => <Fragment key={item.key}>
@@ -520,13 +547,13 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
       {validation ? <p className="platform-form-error" role="alert">{validation}</p> : null}
       <div className="platform-write-actions platform-form-actions">
         <button type="submit" className={childPublishing ? 'platform-button' : 'platform-button platform-button-primary'}
-          disabled={busy === actionKey || pendingUploads.size > 0 || unchangedDraft || timerTasks === undefined}>
+          disabled={waitingForVideo || submissionBusy || pendingUploads.size > 0 || unchangedDraft || timerTasks === undefined}>
           {pendingUploads.size ? t('正在上传图片…', 'Uploading image…') : busy === actionKey ? t('处理中…', 'Working…')
             : childPublishing ? t('保存草稿', 'Save draft') : t(spec.submit?.zh ?? PLATFORM_ACTION_LABELS[spec.action].zh, spec.submit?.en ?? PLATFORM_ACTION_LABELS[spec.action].en)}
         </button>
         {(publishedLesson || publishedQuiz) && unchangedPublication && <span className="platform-form-action-note" role="status">{t('与已发布版本一致。', 'Matches the published version.')}</span>}
         {childPublishing && !unchangedPublication && !quizNeedsContent && <button type="submit" value="publish" className="platform-button platform-button-primary"
-          disabled={busy === actionKey || pendingUploads.size > 0 || timerTasks === undefined}>
+          disabled={waitingForVideo || submissionBusy || pendingUploads.size > 0 || timerTasks === undefined}>
           {publishLabel}
         </button>}
         {secondaryAction}
@@ -535,22 +562,4 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
   );
 }
 
-export function ActionButton({ action, resourceId, payload, label, confirm, secondary = false, disabled = false, busy, runAction }: {
-  action: PlatformActionId;
-  resourceId?: string;
-  payload?: Record<string, unknown>;
-  label?: PlatformLocaleText;
-  confirm?: PlatformLocaleText;
-  secondary?: boolean;
-  disabled?: boolean;
-  busy: string | null;
-  runAction: RunAction;
-}) {
-  const t = useT();
-  const key = resourceId ? `${action}:${resourceId}` : action;
-  const buttonLabel = label ?? PLATFORM_ACTION_LABELS[action];
-  return <button type="button" className={`platform-button${secondary ? '' : ' platform-button-primary'}`} disabled={disabled || !resourceId || busy === key} onClick={() => {
-    if (confirm && !window.confirm(t(confirm.zh, confirm.en))) return;
-    void runAction(action, resourceId, payload);
-  }}>{busy === key ? t('处理中…', 'Working…') : t(buttonLabel.zh, buttonLabel.en)}</button>;
-}
+export { ActionButton } from './PlatformActionButton';

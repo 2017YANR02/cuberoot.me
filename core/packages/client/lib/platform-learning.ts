@@ -43,11 +43,27 @@ export function readGuestLessonProgress(id: string): GuestLessonProgress | null 
   }
 }
 
-export function saveGuestLessonProgress(id: string, positionSeconds: number, ended: boolean): boolean {
+const guestRecentKey = 'platform.lesson.recent.v1';
+export function guestLessonCandidate() {
+  try {
+    const item = JSON.parse(localStorage.getItem(guestRecentKey) ?? 'null');
+    if (typeof item?.courseId !== 'string' || typeof item.lessonId !== 'string'
+      || !item.courseId || !item.lessonId || item.courseId.length > 200 || item.lessonId.length > 200) return;
+    const progress = readGuestLessonProgress(item.lessonId);
+    if (progress && progress.positionSeconds > 0 && !progress.completed) {
+      return { courseId: String(item.courseId), lessonId: String(item.lessonId) };
+    }
+  } catch { /* Optional navigation hint. */ }
+}
+
+export function saveGuestLessonProgress(id: string, positionSeconds: number, ended: boolean, courseId?: string): boolean {
   const previous = readGuestLessonProgress(id);
   const completed = ended || previous?.completed === true;
   const completedAt = ended ? new Date().toISOString() : previous?.completedAt;
   if (previous?.positionSeconds !== positionSeconds || previous?.completed !== completed || ended) {
+    if (courseId && positionSeconds > 0 && !completed) {
+      persistItem(guestRecentKey, JSON.stringify({ courseId, lessonId: id }));
+    }
     persistItem(guestLessonKey(id), JSON.stringify({ positionSeconds, completed, completedAt }));
   }
   return completed;

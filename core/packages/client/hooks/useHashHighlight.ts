@@ -61,6 +61,12 @@ const defaultResolve: Resolve = (hash) => {
   return id ? document.getElementById(id) : null;
 };
 
+/** Observe a fragment without retaining it. Invitations may consume and clear it immediately. */
+export function subscribeToHashChanges(onChange: () => void) {
+  window.addEventListener('hashchange', onChange);
+  return () => window.removeEventListener('hashchange', onChange);
+}
+
 export function useHashHighlight(opts: UseHashHighlightOptions): {
   hash: string;
   /**
@@ -97,9 +103,7 @@ export function useHashHighlight(opts: UseHashHighlightOptions): {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const onHash = () => setHashState(window.location.hash);
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    return subscribeToHashChanges(() => setHashState(window.location.hash));
   }, []);
 
   useEffect(() => {

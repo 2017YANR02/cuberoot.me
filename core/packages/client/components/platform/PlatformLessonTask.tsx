@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { platformDrills, isPlatformTimerTask, type PlatformTimerAssignment, type PlatformTimerTask } from '@cuberoot/shared/platform';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
-import { ArrowRight, Check } from '@app-foundation/icons/lucide';
+import { ArrowRight, Check, ChevronRight } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
-import { CompactSelect } from '@/components/CompactSelect';
+import SettingsDialog from '@/components/SettingsDialog';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
@@ -41,6 +41,7 @@ async function loadHomework(owner: string, signal: AbortSignal) {
 }
 
 type AssignmentState = { owner: string; lessonId?: string; items: PlatformTimerAssignment[]; failed?: boolean; recent?: string | null };
+const noAssignments: PlatformTimerAssignment[] = [];
 
 function useAssignments(owner: string, lessonId?: string) {
   const [state, setState] = useState<AssignmentState>();
@@ -70,7 +71,7 @@ function useAssignments(owner: string, lessonId?: string) {
     };
   }, [owner, lessonId, retry]);
   const current = state?.owner === owner && state.lessonId === lessonId ? state : undefined;
-  return { items: current?.items ?? [], recent: current?.recent, loading: !!owner && !current,
+  return { items: current?.items ?? noAssignments, recent: current?.recent, loading: !!owner && !current,
     failed: current?.failed, retry: () => setRetry(n => n + 1) };
 }
 
@@ -88,17 +89,20 @@ function groupAssignments(items: PlatformTimerAssignment[]) {
 export function useCourseHomework(courseId: string | undefined) {
   const owner = useOwnerKey();
   const { items, failed, retry } = useAssignments(courseId ? owner : '');
-  const groups = groupAssignments(items.filter(row => row.courseId === courseId));
+  const groups = useMemo(() => groupAssignments(items.filter(row => row.courseId === courseId)), [items, courseId]);
   return { groups, failed, retry };
 }
 
 export function useTodayHomework(owner: string, eventId: string, today: string, studiedId?: string, nextId?: string) {
   const { items, recent, ...request } = useAssignments(owner);
   const [choice, setChoice] = useState<{ owner: string; eventId: string; lessonId: string }>();
-  // The course outline keeps entitled lessons. The homepage only recommends listed courses.
-  const groups = groupAssignments(items.filter(row => row.isPublic !== false));
-  const lessons = [...groups.values()];
-  const matches = (group: PlatformTimerAssignment[]) => group.some(row => row.timerTask.eventId === eventId);
+  // Filter per task: the same lesson can contain drills for several puzzles.
+  // The classroom and course outline still show the full assignment.
+  const { listed, groups, lessons } = useMemo(() => {
+    const listed = items.filter(row => row.isPublic !== false);
+    const groups = groupAssignments(listed.filter(row => row.timerTask.eventId === eventId));
+    return { listed, groups, lessons: [...groups.values()] };
+  }, [items, eventId]);
   const pending = (group: PlatformTimerAssignment[]) => group.some(row => !row.completed);
   const manual = choice?.owner === owner && choice.eventId === eventId ? groups.get(choice.lessonId) : undefined;
   const studied = studiedId ? groups.get(studiedId) : undefined;
@@ -109,17 +113,17 @@ export function useTodayHomework(owner: string, eventId: string, today: string, 
   // Switching is explicit for this visit. A new visit follows study progress,
   // even when an unvisited lesson happens to sort ahead of the current one.
   const selected = manual
-    ?? (studied && (pending(studied) || completedToday(studied)) ? studied : undefined)
-    ?? (latest && (completedToday(latest) || (matches(latest) && pending(latest))) ? latest : undefined)
+    ?? (studied && pending(studied) ? studied : undefined)
+    ?? (latest && pending(latest) ? latest : undefined)
     ?? (next && pending(next) ? next : undefined)
-    ?? lessons.find(group => matches(group) && pending(group)) ?? lessons.find(pending)
-    ?? studied ?? next ?? lessons.find(matches) ?? lessons[0];
+    ?? lessons.find(pending) ?? lessons.find(completedToday) ?? studied ?? next ?? lessons[0];
   const select = (lessonId: string) => {
     if (!groups.has(lessonId)) return;
     rememberHomework(owner, lessonId);
     setChoice({ owner, eventId, lessonId });
   };
-  return { lessons, selected: selected ?? [], completedToday: !!selected && completedToday(selected), select, ...request };
+  const completeLesson = selected && !listed.some(row => row.lessonId === selected[0].lessonId && !row.completed);
+  return { lessons, selected: selected ?? [], completedToday: !!completeLesson && completedToday(selected), select, ...request };
 }
 
 export function PlatformTaskGoal({ task, showCount = true }: { task: PlatformTimerTask; showCount?: boolean }) {
@@ -140,17 +144,22 @@ export function PlatformTaskGoal({ task, showCount = true }: { task: PlatformTim
   </span>;
 }
 
-function TaskRow({ task, lessonId, assignment, primary, classroom, index }: {
-  task: PlatformTimerTask; lessonId: string; assignment?: PlatformTimerAssignment; primary: boolean; classroom: boolean; index: number;
+type AssignmentLocation = 'home' | 'course' | 'classroom';
+
+function TaskRow({ task, lessonId, assignment, primary, location, index }: {
+  task: PlatformTimerTask; lessonId: string; assignment?: PlatformTimerAssignment; primary: boolean; location: AssignmentLocation; index: number;
 }) {
   const t = useT();
-  const drill = classroom && platformDrills(task.eventId).find(row => row.id === (task.drill ?? 'full'));
-  const action = assignment?.attemptCount ? t('继续计时', 'Resume') : t('开始计时', 'Start timer');
+  const drill = location === 'classroom' && platformDrills(task.eventId).find(row => row.id === (task.drill ?? 'full'));
+  const numbered = (assignment?.taskCount ?? 0) > 1;
+  const action = location !== 'course'
+    ? assignment?.attemptCount ? t('继续计时', 'Resume') : t('开始计时', 'Start timer')
+    : assignment?.attemptCount ? t('继续作业计时', 'Resume homework') : t('开始作业计时', 'Start homework timer');
   const content = <>
-    <span className="platform-task-puzzle" aria-hidden>
-      {assignment?.taskCount && assignment.taskCount > 1
+    {(numbered || location !== 'home') && <span className="platform-task-puzzle" aria-hidden>
+      {numbered
         ? <span>{String(index + 1).padStart(2, '0')}</span> : <EventIcon event={task.eventId} />}
-    </span>
+    </span>}
     <div className="platform-task-copy">
       {assignment && <span className="sr-only">{t(`作业 ${index + 1}`, `Task ${index + 1}`)}</span>}
       <PlatformTaskGoal task={task} showCount={!assignment} />
@@ -181,7 +190,7 @@ export function RetryTask({ retry }: { retry: () => void }) {
 }
 
 export function LessonAssignments({ lessonId, items, location = 'home', rules = [] }: {
-  lessonId: string; items: PlatformTimerAssignment[]; location?: 'home' | 'course' | 'classroom'; rules?: PlatformTimerTask[];
+  lessonId: string; items: PlatformTimerAssignment[]; location?: AssignmentLocation; rules?: PlatformTimerTask[];
 }) {
   const t = useT();
   const first = items.findIndex(row => !row.completed);
@@ -192,8 +201,8 @@ export function LessonAssignments({ lessonId, items, location = 'home', rules = 
       {items.length > 0 && <CompletionCount items={items} />}
     </div>}
     <ol className="platform-assignment-list">
-      {tasks.map((task, index) => <TaskRow key={items[index]?.taskVersion ?? index} index={index} task={task}
-        classroom={location === 'classroom'} lessonId={lessonId} assignment={items[index]} primary={index === first} />)}
+      {tasks.map((task, index) => <TaskRow key={items[index]?.taskVersion ?? index} index={items[index]?.taskIndex ?? index} task={task}
+        location={location} lessonId={lessonId} assignment={items[index]} primary={index === first} />)}
     </ol>
   </>;
 }
@@ -221,41 +230,49 @@ export function ClassroomTimerTask({ courseId, lessonId, tasks }: { courseId: st
   </section>;
 }
 
-export function LessonHomework({ homework, pending, status }: {
-  homework: ReturnType<typeof useTodayHomework>; pending: boolean; status?: string;
+export function LessonHomework({ homework, pending, status, currentLesson }: {
+  homework: ReturnType<typeof useTodayHomework>; pending: boolean; status?: string; currentLesson: boolean;
 }) {
   const { selected, lessons, select } = homework;
+  const [choosing, setChoosing] = useState(false);
   const t = useT();
   const first = selected[0];
-  if (!first) return null;
   const title = (item: PlatformTimerAssignment) => platformDisplayText(t(item.titleZh || item.titleEn || '', item.titleEn || item.titleZh || ''));
   const course = (item: PlatformTimerAssignment) => platformDisplayText(t(item.courseTitleZh || item.courseTitleEn || '', item.courseTitleEn || item.courseTitleZh || ''));
+  // Older tasks can lack an explicit ordinal. Keep the source number when moving finished tasks below pending work.
+  const ordered = useMemo(() => selected.map((item, index) => item.taskIndex == null ? { ...item, taskIndex: index } : item)
+    .sort((a, b) => Number(a.completed) - Number(b.completed)), [selected]);
+  if (!first) return null;
   const switchLabel = t('切换课时', 'Switch lesson');
   return <section className="platform-home-tasks" data-pending={pending || undefined} aria-labelledby="homework-title">
     <div className="study-heading">
-      <h2 id="homework-title">{t('课时作业', 'Lesson tasks')}</h2>
-      <div className="platform-task-heading">
-        <CompletionCount items={selected} />
-        {lessons.length > 1 && <CompactSelect ariaLabel={switchLabel} label={switchLabel} valueText={[course(first), title(first)].filter(Boolean).join(' ')}
-          variant="plain" align="end" showArrow keyboardListNavigation popupClassName="platform-home-lesson-menu"
-          items={lessons.map(group => ({ value: group[0].lessonId,
-            label: <>
-              <span>{course(group[0]) && <small>{course(group[0])}</small>}{title(group[0])}</span>
+      <h2 id="homework-title">{pending ? t('待完成作业', 'Pending homework') : t('课时作业', 'Lesson tasks')}</h2>
+      {(!pending || selected.length > 1 || lessons.length > 1) && <div className="platform-task-heading">
+        {(!pending || selected.length > 1) && <CompletionCount items={selected} />}
+        {lessons.length > 1 && <button type="button" className="platform-text-button" aria-label={switchLabel} aria-haspopup="dialog"
+          onClick={() => setChoosing(true)}>{switchLabel}<ChevronRight size={16} aria-hidden /></button>}
+        {choosing && lessons.length > 1 && <SettingsDialog label={switchLabel} heading panelClassName="platform-home-lesson-menu" onClose={() => setChoosing(false)}>
+          {close => lessons.map(group => {
+            const lesson = group[0];
+            return <button className="platform-lesson-choice" type="button" key={lesson.lessonId} aria-pressed={first.lessonId === lesson.lessonId}
+              onClick={() => { select(lesson.lessonId); close(); }}>
+              <span>{course(lesson) && <small>{course(lesson)}</small>}{title(lesson)}</span>
               <span>{group.filter(row => row.completed).length}/{group.length}</span>
-            </> }))}
-          value={first.lessonId} onChange={select} />}
-      </div>
+            </button>;
+          })}
+        </SettingsDialog>}
+      </div>}
     </div>
-    <AppLink className="study-task platform-home-lesson" data-lesson="" data-current={pending || undefined}
+    {!currentLesson && <AppLink className="study-task platform-home-lesson" data-lesson="" data-current={pending || undefined}
       href={platformCourseLessonHref(first.courseId, first.lessonId)} prefetch={false}>
-      <StudyLessonThumbnail key={first.lessonId} lessonId={first.lessonId} />
+      <StudyLessonThumbnail key={first.lessonId} lessonId={first.lessonId} courseId={first.courseId} eventId={first.timerTask.eventId} hasVideo={first.hasVideo} />
       <span className="study-task-copy">
         {course(first) && <small>{course(first)}</small>}
         <strong>{title(first)}</strong>
       </span>
       <span className="platform-home-secondary">{t('查看课时', 'View lesson')}<ArrowRight size={15} aria-hidden /></span>
-    </AppLink>
-    <LessonAssignments items={selected} lessonId={first.lessonId} />
+    </AppLink>}
+    <LessonAssignments items={ordered} lessonId={first.lessonId} />
     {status && <p className="study-source" role="status">{status}</p>}
   </section>;
 }

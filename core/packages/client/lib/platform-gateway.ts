@@ -27,6 +27,8 @@ export interface PlatformLoadOptions {
   pageSize?: number;
   category?: string;
   puzzle?: string;
+  price?: string;
+  level?: string;
   trialOnly?: boolean;
   facets?: boolean;
   pendingOnly?: boolean;
@@ -101,6 +103,8 @@ function queryString(options: PlatformLoadOptions): string {
   if (options.moderationPage) query.set('moderationPage', String(options.moderationPage));
   if (options.category) query.set('category', options.category);
   if (options.puzzle) query.set('puzzle', options.puzzle);
+  if (options.price) query.set('price', options.price);
+  if (options.level) query.set('level', options.level);
   if (options.trialOnly) query.set('trial', '1');
   if (options.includeTrialHistory) query.set('trialHistory', '1');
   if (options.facets) query.set('facets', '1');
@@ -115,11 +119,11 @@ function readPath(resource: PlatformResource, options: PlatformLoadOptions): str
   const id = encodedId(options);
   const rawQuery = queryString(options);
   const reviewsOnly = resource === 'courses' && id && options.reviewPage;
-  const version = resource === 'courses' ? 10
+  const version = resource === 'courses' ? ((id && options.includeCourseAccess && !reviewsOnly) || (!id && options.owned) ? 11 : 10)
     : resource === 'events' ? 4
     : ['paths', 'news', 'products', 'search'].includes(resource) ? 3
     : resource === 'admin-courses' ? 6
-    : resource === 'instructor-courses' ? 4
+    : resource === 'instructor-courses' ? (id ? 5 : 4)
     : resource === 'account-courses' ? 4
     : resource === 'account-progress' && options.includeTrialHistory ? 3
     : id && (resource === 'orders' || resource === 'admin-orders') ? 5
@@ -281,11 +285,23 @@ const PUBLIC_PLATFORM_RESOURCES = new Set<PlatformResource>([
   'paths', 'events', 'news', 'products', 'certificate', 'qr',
 ]);
 
+// A custom error message normally replaces the HTTP status. An editor
+// refreshing sibling forms needs to distinguish outages from removed access.
+async function readInstructorResource(response: Response) {
+  try {
+    return await handleApi<unknown>(response);
+  } catch (error) {
+    if (!response.ok && error instanceof Error) Object.assign(error, { status: response.status });
+    throw error;
+  }
+}
+
 export async function loadPlatformResource(
   resource: PlatformResource,
   options: PlatformLoadOptions,
 ): Promise<PlatformResourceResult> {
-  const publicCourse = resource === 'courses' && (!idFrom(options) || !options.includeCourseAccess || !!options.reviewPage);
+  const publicCourse = resource === 'courses' && (idFrom(options)
+    ? !options.includeCourseAccess || !!options.reviewPage : !options.owned);
   const url = apiUrl(readPath(resource, options));
   const init = {
     ...(resource === 'membership-plans' ? {} : { cache: 'no-store' as const }),
@@ -300,7 +316,8 @@ export async function loadPlatformResource(
   // A known artwork can have a public preview before a sellable product exists.
   // Only an explicit 404 is absence; transport and server errors still reject.
   if (resource === 'products' && idFrom(options) && response.status === 404) return { items: [], total: 0 };
-  const payload = await handleApi<unknown>(response);
+  const payload = resource === 'instructor-courses' || options.routeId === 'instructor-video-new'
+    ? await readInstructorResource(response) : await handleApi<unknown>(response);
   const result = normalizeResource(payload);
   if (resource === 'instructor-application') {
     const envelope = asRecord(payload);
@@ -352,7 +369,7 @@ export async function loadPlatformManagedQuizzes(options: {
     signal: options.signal,
   });
   if (response.status === 401 || response.status === 403) throw new PlatformPermissionError(response.status);
-  return normalizeResource(await handleApi<unknown>(response));
+  return normalizeResource(options.scope === 'instructor' ? await readInstructorResource(response) : await handleApi<unknown>(response));
 }
 
 export async function loadPlatformShippingAddresses(signal?: AbortSignal): Promise<PlatformResourceResult> {

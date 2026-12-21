@@ -1,0 +1,61 @@
+.org-schedule-list {
+  --org-home-secondary: color-mix(in srgb, var(--foreground) 20%, var(--muted-foreground));
+  --org-home-accent: color-mix(in srgb, var(--accent) 85%, var(--foreground));
+  container: org-home / inline-size;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.org-schedule-list .org-home-session {
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.org-schedule-list .org-home-session + .org-home-session { border-top: 1px solid var(--border-default); }
+.org-schedule-list .org-home-session > svg { flex: none; color: var(--muted-foreground); }
+.org-schedule-list .org-home-session:is(:hover, :focus-visible) { color: var(--org-home-accent); }
+.org-schedule-list .org-home-copy { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.org-schedule-list .org-home-copy strong { font-size: 1rem; font-weight: 600; line-height: 1.4; }
+.org-schedule-list .org-home-copy small { display: flex; flex-wrap: wrap; gap: 2px 15px; }
+.org-schedule-list .org-home-copy small,
+.org-schedule-list .org-home-meta,
+.org-home-times time:last-child { color: var(--org-home-secondary); font-size: .875rem; }
+.org-home-times {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 5px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.org-home-times time { white-space: nowrap; }
+.org-home-times time:first-child { font-size: 1.0625rem; font-weight: 610; line-height: 1.4; }
+.org-time-range, .org-home-times time > span { color: var(--work-quiet); font-size: .8125rem; }
+.org-home-session[data-active] .org-home-meta { color: var(--work-good); font-weight: 580; }
+:is(.org-agenda,.org-schedule-list) .org-home-row.org-home-session {
+  display: grid;
+  grid-template-columns: 8rem minmax(0,1fr) max-content auto;
+  align-items: center;
+  gap: 6px 16px;
+  min-height: 76px;
+  padding: 12px 0;
+}
+@container org-home (min-width: 38.001rem) {
+  :is(.org-agenda,.org-schedule-list) .org-home-session:has([data-dated]) {
+    grid-template-columns: 13.5rem minmax(0,1fr) max-content auto;
+  }
+}
+.org-home-session .org-home-meta { max-width: none; font-weight: 540; }
+.org-home-session[data-active] time:first-child { color: var(--org-home-accent); }
+:is(.org-agenda,.org-schedule-list) .org-home-session:is(:hover,:focus-visible) { background: var(--work-tint); }
+@container org-home (max-width: 38rem) {
+  :is(.org-agenda,.org-schedule-list) .org-home-row.org-home-session {
+    grid-template-columns: minmax(0,1fr) auto;
+    padding: 14px 0;
+    gap: 4px 10px;
+  }
+  .org-home-times time:first-child { font-size: .9375rem; }
+  .org-schedule-list .org-home-copy small, .org-home-times time:last-child { font-size: .8125rem; }
+  .org-home-session .org-home-copy { grid-area: 2 / 1 / auto / -1; gap: 3px; }
+  .org-home-session .org-home-meta { grid-area: 1 / 2; }
+  .org-home-session > svg { display: none; }
+}

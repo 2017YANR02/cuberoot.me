@@ -8,7 +8,7 @@ vi.mock('@/i18n/tr', async importOriginal => ({ ...await importOriginal<object>(
 vi.mock('@/components/AppLink', () => ({ default: ({ children }: { children: ReactNode }) => children }));
 const { load } = vi.hoisted(() => ({ load: vi.fn() }));
 vi.mock('@/lib/platform-gateway', async importOriginal => ({ ...await importOriginal<object>(), loadPlatformResource: load }));
-import { PlatformAdminActions } from '@/components/platform/PlatformDomainActions';
+import { PlatformAdminActions } from '@/components/platform/PlatformAdminActions';
 
 const course = { id: 'course-test', title: '测试课程', status: 'published', data: { lessons: [
   { id: 'intro', titleZh: '引言 01', status:'published', accessScope:'public' }, { id: 'trial', titleZh: '试听课 01', status:'published', accessScope:'public' },

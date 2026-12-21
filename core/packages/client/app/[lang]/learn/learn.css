@@ -1,0 +1,209 @@
+.teaching-page.school-learning:not(.teaching-centered) { max-width: 52rem; }
+.school-learning .school-homework-notice > a > span:last-child { color: var(--foreground); }
+.school-learning .school-heading .btn-secondary { font-size: .875rem; }
+.school-learning .school-profile > svg {
+  flex: none;
+  color: var(--foreground);
+  padding: 10px;
+  box-sizing: content-box;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.school-learning .school-profile-copy strong { font-size: 1.125rem; }
+.school-learning .school-profile .school-profile-open { min-height: 44px; }
+.school-learning .school-empty {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--work-quiet);
+  margin: clamp(36px, 9vh, 84px) auto;
+  max-width: 22rem;
+  line-height: 1.65;
+}
+.school-learning .school-empty svg { color: var(--foreground); stroke-width: 1.6; }
+.school-learning .school-heading,
+.school-learning .school-retry,
+.school-learning .school-identity,
+.school-learning .school-profile,
+.school-learning .school-profiles > li,
+.school-learning .school-profile-copy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  min-width: 0;
+}
+.school-learning .school-heading { justify-content: space-between; }
+.school-learning .school-identity {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.school-identity strong { margin-inline-end: auto; }
+.school-identity > span:last-child,
+.school-profile-copy > span,
+.school-profile-copy > small,
+.school-profile-open {
+  color: var(--muted-foreground);
+  font-size: .875rem;
+}
+.school-learning .school-profiles { list-style: none; padding: 0; margin: 0; }
+.school-learning .school-profiles > li { gap: 8px 32px; padding-block: 14px; }
+.school-learning .school-profiles > li + li { border-top: 1px solid var(--border-default); }
+.school-learning .school-profile {
+  flex: 1 1 24rem;
+  color: inherit;
+  text-decoration: none;
+  min-height: 52px;
+  padding-block: 4px;
+  justify-content: space-between;
+}
+.school-learning .school-profile-copy {
+  flex: 1 1 8rem;
+  gap: 2px 10px;
+  overflow-wrap: anywhere;
+}
+.school-profile-copy small { width: 100%; }
+.school-profile-open { display: inline-flex; align-items: center; gap: 6px; }
+.school-profile-open svg { flex: none; }
+.school-learning .school-profile:is(:hover, :focus-visible) :is(strong, .school-profile-open),
+.school-learning .teaching-tool-link:is(:hover, :focus-visible) strong { color: var(--foreground); text-decoration: underline; text-underline-offset: 4px; }
+.school-learning :is(.btn-primary, .btn-secondary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  gap: 6px;
+  font-size: .9375rem;
+  padding-inline: 18px;
+  text-decoration: none;
+}
+.school-learning .teaching-nav {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding-block: 8px;
+  margin-bottom: 24px;
+  border-block: 1px solid var(--border-default);
+}
+.school-learning .teaching-nav > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: .875rem;
+  font-weight: 550;
+}
+.school-learning .teaching-nav > a[aria-current] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.school-learning .teaching-nav > a:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+.school-learning .teaching-tool-link {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  min-height: 64px;
+}
+.school-learning .teaching-tool-link svg:first-child { color: var(--foreground); }
+.school-learning .teaching-tool-link small {
+  display: block;
+  font-size: .875rem;
+  margin-top: 3px;
+  color: var(--muted-foreground);
+  line-height: 1.5;
+}
+.school-learning .teaching-tool-link svg:last-child { color: var(--muted-foreground); }
+@media (max-width: 600px) {
+
+  .school-identity strong { width: 100%; }
+  .school-learning .teaching-nav > a { font-size: .875rem; padding-inline: 10px; }
+  .school-learning .school-profile-open { max-width: 42%; }
+  .school-learning .school-profile { flex-basis: 100%; }
+  .school-learning .school-profiles .btn-primary { width: 100%; }
+}
+
+
+
+.school-learning .school-identity > span { max-width: 100%; }
+
+.school-learning .school-preview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  min-width: 0;
+  padding-block: 6px;
+}
+.school-preview + .school-preview { border-top: 1px solid var(--border-default); }
+.school-preview .teaching-tool-link { flex: 1 1 18rem; min-width: 0; border: 0; gap: 12px; }
+.school-preview .teaching-tool-link small { color: var(--work-quiet); }
+.school-preview .work-facts { margin-top: 4px; }
+.school-priorities { border-block: 1px solid var(--border-default); }
+.school-learning .school-identity > span:nth-child(2) { font-weight: 600; }
+.school-learning .school-session { gap: 12px; padding-block: 20px; }
+.school-session .teaching-row-main { display: grid; gap: 5px; }
+.school-session .teaching-row-main .teaching-row-meta { margin: 0; }
+.school-session .teaching-row-main .lesson-slot { font-variant-numeric: tabular-nums; }
+.school-learning .teaching-row-link:has(> svg:last-child) { grid-template-columns: minmax(0, 1fr) auto; }
+.school-learning .teaching-row-link:has(> svg:last-child) svg { color: var(--muted-foreground); }
+.school-learning .teaching-row-link:hover .teaching-row-title { color: var(--foreground); text-decoration: underline; }
+.school-priorities .teaching-tool-link strong { font-size: 1.125rem; }
+.school-priorities ~ h2 { margin-top: 32px; }
+.school-practice-start { display: grid; gap: 8px; justify-items: end; margin-inline-start: auto; text-align: end; }
+.school-practice-start .org-help { margin: 0; }
+.school-preview .teaching-message { flex-basis: 100%; }
+
+.school-learning .school-leave-editor { margin: 0 0 16px; padding: 18px; background: var(--work-tint); border-radius: 12px; }
+.school-learning .school-leave-editor h2 { font-size: 1.0625rem; }
+.school-learning .school-leave-editor .teaching-form { max-width: none; }
+.school-learning .school-leave-editor .teaching-empty { background: transparent; padding: 8px; }
+.school-session .teaching-row-title { display: flex; gap: 4px 12px; align-items: baseline; flex-wrap: wrap; }
+.school-session .teaching-row-title span { font-weight: 500; font-size: .875rem; }
+.school-session > .school-leave-toggle { justify-self: end; }
+.school-session .lesson-slot { font-weight: 550; font-size: .9375rem; }
+.school-learning .school-session:has([aria-expanded="true"]) { border: none; }
+@container teaching-workspace (max-width: 36rem) {
+  .school-learning .school-preview .teaching-tool-link { flex-basis: 100%; }
+  .school-practice-start { width: 100%; padding-bottom: 8px; }
+  .school-practice-start > a { width: 100%; }
+  .school-learning .school-leave-editor { padding: 14px; }
+}
+@media (max-width: 560px) {
+  .school-learning .teaching-nav { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 6rem),1fr)); gap: 4px; }
+  .school-learning .teaching-nav > a { justify-content: center; padding-inline: 6px; white-space: normal; text-align: center; line-height: 1.3; word-break: keep-all; }
+  .school-learning .teaching-nav:lang(en) { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .school-learning .school-profile { gap: 8px; }
+  .school-learning .school-profile-copy { flex-basis: 6rem; }
+  .school-learning .school-profile > svg { padding: 7px; }
+  .school-learning .school-profile-open { margin-inline-start: auto; }
+  .school-heading > .btn-secondary { margin-inline-start: auto; }
+}
+
+.school-learning .org-topic-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+}
+.school-learning .org-topic-heading h2 { margin: 0; }
+.school-learning .org-topics .teaching-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+  padding-block: 18px;
+}
+.school-learning .org-topics .teaching-row-main { flex: 1; }
+.school-learning .org-topics .teaching-row-meta time { display: inline-block; margin-inline-start: 10px; }
+.school-learning .org-topics svg { flex: none; color: var(--muted-foreground); }
+.school-learning .org-topics .teaching-status { max-width: 28%; white-space: normal; }
+.school-learning .teaching-conversation-entry { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 16px; }
+.school-learning .teaching-conversation-sequence { grid-area: 1 / 2; }
+.school-learning .teaching-conversation-body { grid-column: 1 / -1; }

@@ -10,6 +10,7 @@ export type {
 export {
   type TeachingOrganizationAccess,
   type TeachingOrganizationSummary,
+  type TeachingOrganizationDashboard,
   type TeachingStudent,
   type TeachingPage,
   type TeachingMember,
@@ -27,6 +28,14 @@ export {
   type TeachingLessonFeedback,
   type TeachingDailyBoard,
 } from './teaching/types';
+export { getTeachingOrganizationDashboard } from './teaching/dashboard';
+export {
+  getTeachingGroupInvite,
+  createTeachingGroupInvite,
+  revokeTeachingGroupInvite,
+  previewTeachingGroupInvite,
+  joinTeachingGroup,
+} from './teaching/group-invites';
 export {
   TeachingApiError,
 } from './teaching/errors';
@@ -42,16 +51,18 @@ export {
   getTeachingStudent,
   listTeachingMembers,
   createTeachingMember,
+  setTeachingMemberCampuses,
   listTeachingCampuses,
   createTeachingCampus,
   listTeachingGroups,
   createTeachingGroup,
+  setTeachingGroupCampus,
   getTeachingGroup,
   listTeachingGroupMemberships,
   createTeachingGroupMembership,
   revokeTeachingGroupMembership,
   listTeachingTeacherAssignments,
-  createTeachingTeacherAssignment,
+  changeTeachingGroupLead,
   revokeTeachingTeacherAssignment,
 } from './teaching/organizations';
 export {
@@ -66,6 +77,7 @@ export {
 } from './teaching/credits';
 export {
   listTeachingSessions,
+  getTeachingSessionRoster,
   createTeachingSession,
   getTeachingSession,
   listTeachingLeaveRequests,
@@ -117,6 +129,7 @@ export {
 export {
   getCurrentTeachingStudentAccountBindingInvite,
   createTeachingStudentAccountBindingInvite,
+  createTeachingStudentAccountIdInvite,
   revokeTeachingStudentAccountBindingInvite,
   previewTeachingStudentAccountBinding,
   consumeTeachingStudentAccountBinding,

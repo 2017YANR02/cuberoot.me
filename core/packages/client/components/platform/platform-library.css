@@ -1,0 +1,148 @@
+/* The library is part of the learning site, with its own reading width. */
+.platform-shell > .platform-library-heading,
+.platform-shell > .platform-main[data-library] {
+  width: min(calc(100% - 32px), 68rem);
+}
+.platform-library-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin: clamp(24px, 4svh, 48px) auto 0;
+}
+.platform-library-heading > strong {
+  flex: none;
+  font-weight: 650;
+  font-size: clamp(1.55rem, 2.4vw, 2.2rem);
+  line-height: 1.25;
+  letter-spacing: -.035em;
+}
+.platform-library-heading .platform-workspace-nav {
+  flex: 0 1 max-content;
+  min-width: 0;
+  max-width: 100%;
+  width: max-content;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.platform-library-heading .platform-workspace-nav a {
+  gap: 7px;
+  border-radius: 999px;
+  padding-inline: 14px;
+  font-weight: 550;
+  font-size: .9375rem;
+  color: var(--muted-foreground);
+}
+.platform-library-heading .platform-workspace-nav a[aria-current] {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  font-weight: 550;
+}
+.platform-library-heading .platform-workspace-nav a:not([aria-current]):hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.platform-library-heading .platform-workspace-nav a:focus-visible,
+.platform-library-heading .platform-workspace-nav a[aria-current]:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent);
+  outline: none;
+}
+.platform-shell > .platform-main[data-library] {
+  padding-block: clamp(18px, 3.6svh, 36px) 36px;
+}
+.platform-main[data-library] .platform-state-actions .platform-button {
+  min-height: 44px;
+  padding-inline: 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.platform-main[data-library] .platform-state-actions .platform-button:is(:hover,:focus-visible) {
+  background: color-mix(in srgb, var(--accent) 75%, var(--foreground));
+  color: var(--background);
+}
+.platform-home-header .home-navigation-desktop .af-nav-link[aria-current="page"] {
+  background: var(--af-nav-selected);
+  border-radius: 999px;
+}
+.platform-shell .platform-account-menu { max-height: min(80svh, 38rem); overflow-y: auto; }
+.platform-account-content .platform-account-primary a,
+.platform-account-content .platform-account-primary svg { color: var(--muted-foreground); }
+.platform-account-content .platform-home-account-name { overflow-wrap: anywhere; font-size: 1rem; }
+.platform-saved-list { list-style: none; margin: 0; padding: 0; }
+.platform-saved-list li { display: flex; align-items: center; gap: 16px; }
+.platform-saved-list li + li { border-block-start: 1px solid var(--border-default); }
+.platform-saved-list li > :first-child {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  flex: 1;
+  padding-block: 18px;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.platform-saved-list li > :first-child svg { color: var(--accent); flex: none; }
+.platform-saved-list small { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .875rem; color: var(--muted-foreground); }
+.platform-saved-list strong { display: block; margin-top: 3px; font-size: 1.0625rem; font-weight: 580; }
+.platform-saved-list a:is(:hover,:focus-visible) strong { color: var(--accent); }
+.platform-saved-list .platform-row-actions { margin: 0; flex: none; }
+.platform-saved-list .platform-text-button { min-height: 44px; color: var(--destructive); }
+@media (width <= 600px) {
+  .platform-library-heading { margin-top: 16px; gap: 8px; }
+  .platform-library-heading > strong { font-size: 1.4rem; }
+  .platform-saved-list li { gap: 10px; }
+  .platform-saved-list li > :first-child { gap: 10px; }
+  .platform-saved-list strong { font-size: 1rem; }
+  .platform-saved-list .platform-row-actions { max-width: 6rem; }
+}
+@media (width > 1280px) {
+  .platform-home-header .platform-home-header-actions { gap: 2px; }
+}
+@media (900px < width <= 1024px) {
+  .platform-home-header .home-navigation-desktop .af-nav-link { font-size: .875rem; padding-inline: 4px; }
+}
+
+/* Keep the library destinations in a single row, scrolling only the links. */
+@media (width <= 1060px) {
+  .platform-library-heading .platform-workspace-nav { flex-basis: 100%; }
+  .platform-library-heading .platform-workspace-nav a { padding-inline: 11px; font-size: .875rem; }
+}
+
+/* Keep the same set of destinations within a single tap on small screens. */
+@media (width <= 900px) {
+  .platform-shell > .platform-home-header {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr) auto;
+    gap: 0 4px;
+    grid-template-rows: 48px auto;
+  }
+  .platform-home-header > .home-navigation-brand { grid-area: 1 / 1; }
+  .platform-home-header > .home-navigation-actions { grid-area: 1 / 2; justify-self: end; }
+  .platform-home-header > .home-navigation-toggle { grid-area: 1 / 3; }
+  .platform-home-header > .home-navigation-desktop { display: block; grid-area: 2 / 1 / 3 / -1; }
+  .platform-home-header .home-navigation-desktop .af-nav-menu { gap: 4px; }
+  .platform-home-header .home-navigation-desktop .af-nav-link {
+    justify-content: center;
+    padding-inline: 12px;
+    font-size: .9375rem;
+    font-weight: 450;
+  }
+  .platform-home-header .home-navigation-surface { border-radius: 22px; }
+}
+@media (width <= 555px) {
+  .platform-home-header .home-navigation-desktop .af-nav-menu { justify-content: space-between; gap: 0; }
+  .platform-home-header .home-navigation-desktop .af-nav-link { padding-inline: 6px; font-size: .875rem; }
+  .platform-home-header:lang(en) .home-navigation-desktop .af-nav-link { padding-inline: 4px; font-size: clamp(.75rem, 3.45vw, .875rem); }
+}
+@media (width <= 360px) {
+  .platform-home-header:lang(en) .home-navigation-desktop .af-nav-link { padding-inline: 2px; }
+  .platform-library-heading > strong { font-size: 1.18rem; }
+}

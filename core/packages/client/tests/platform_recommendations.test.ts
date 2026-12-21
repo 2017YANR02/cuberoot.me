@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PLATFORM_TIMER_EVENTS, type PlatformSkillProfile, type PlatformTimerAssignment } from '@cuberoot/shared/platform';
 import { courseCatalogDetails } from '@/lib/platform-course-catalog';
+import { learningStage } from '@/lib/platform-learning-path';
 import { emptySkillProfile, skillCourseTags } from '@/lib/platform-skills';
 import { recommendHomeCourses, type LearningContext } from '@/components/platform/home/course-recommendations';
 import { recommendationLevel, type Performance } from '@/components/platform/home/recommendation-level';
@@ -90,6 +91,14 @@ it('prioritizes attempted but unfinished drills and ignores homework from other 
   expect(choose({ ...task, timerTask: { ...task.timerTask, eventId: '555' } })?.id).toBe('centers');
 });
 
+it('keeps the resumed course out of recommendations but retains its learning signals', () => {
+  const catalog = [course('444', 'current', 'beginner', 'centers'), course('444', 'next', 'beginner', 'centers')];
+  const context = { currentCourseId: 'current', records: [{ id: 'chapter', title: '', data: { courseId: 'current', status: 'in_progress' } }] };
+  const suggestions = select('444', catalog, {}, context);
+  expect(suggestions.map(item => item.id)).toEqual(['next']);
+  expect(suggestions[0]?.reason.zh).toContain('继续练习');
+});
+
 it('keeps exact completions hidden but does not mistake rounded progress for completion', () => {
   const c = course('222', 'c', 'beginner', 'layer');
   const data = { totalLessons: 3, progressBps: 10000 };
@@ -108,4 +117,21 @@ it('uses bilingual summaries before generic method names without crossing events
   for (const [event, title, id] of [['333fm', 'NISS', 'niss'], ['333fm', 'HTR', 'htr'], ['333oh', '单手 F2L', 'oh-f2l']]) {
     expect(select(event, [{ id, title }], { skills: { [id]: 'mastered' } }, { performance: score(event, true) })).toEqual([]);
   }
+});
+
+it('puts playable beginner previews first even when past results and ratings suggest advanced study', () => {
+  const intro = course('333', 'intro', 'beginner', 'solve');
+  const trial = { ...intro, id: 'trial', data: { ...intro.data, firstTrialLessonId: 'video' } };
+  const catalog = [intro, course('333', 'fast', 'advanced', 'lookahead'), { ...trial, id: 'hidden' },
+    { ...trial, id: 'done' }, course('222', 'other', 'beginner', 'solve'), trial, trial];
+  const profile = { ...emptySkillProfile('333'), dismissed: ['hidden'], method: 'cfop',
+    skills: { solve: 'fluent', lookahead: 'learning' } as const,
+    evidence: [{ courseId: 'done', tags: [], progressBps: 10000, quizPassed: true, homeworkCompleted: false }] };
+  const results = recommendHomeCourses(catalog, '333', learningStage('sub10'), new Set(['fast']), profile, undefined,
+    { beginnerOnly: true, performance: score('333', true) });
+  expect(results.map(row => row.id)).toEqual(['trial', 'intro']);
+  expect(results[0].reason.zh).toBe('从基础开始');
+  const ongoing = recommendHomeCourses(catalog, '333', undefined, new Set(['intro']), profile, undefined, { beginnerOnly: true });
+  expect(ongoing.map(row => row.id)).toEqual(['intro', 'trial']);
+  expect(select('333', catalog, profile, { beginnerOnly: true, currentCourseId: 'intro' }).map(row => row.id)).toEqual(['trial']);
 });

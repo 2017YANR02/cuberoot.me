@@ -520,6 +520,8 @@ function NotificationsContent() {
             {visibleItems?.map((n) => {
               const Icon = KIND_ICON[n.kind] ?? MessageSquare;
               const application = n.kind === 'instructor_approved' || n.kind === 'instructor_rejected';
+              const homework = n.kind === 'teaching_message' && /^\/training\/[a-z0-9-]+\?start=[a-f0-9-]{36}$/i.test(n.link);
+              const studentInvite = n.kind === 'teaching_message' && n.link.startsWith('/account/student-binding#invite=');
               const courseReview = n.kind === 'teaching_message' && n.link.startsWith('/platform/instructor/courses/')
                 ? /^(课程|课时|测验) \/ (Course|Lesson|Quiz) (?:· )?(审核通过|审核驳回) \/ (Approved|Rejected)$/.exec(n.title)
                 : null;
@@ -539,12 +541,15 @@ function NotificationsContent() {
                     <span className="ntf-main">
                       {headline ? <strong className="ntf-review-headline">{headline}</strong> : <>
                         <span className="ntf-line">
-                          <span className="ntf-action" data-kind={n.kind}>{kindText(n.kind)}</span>
+                          <span className="ntf-action" data-kind={n.kind}>
+                            {homework ? t('新作业', 'New homework') : studentInvite ? t('学员绑定邀请', 'Student profile invitation') : kindText(n.kind)}
+                          </span>
                           {n.actorName && <strong className="ntf-actor">{n.actorName}</strong>}
                         </span>
                         <span className="ntf-target">{n.title}</span>
                       </>}
                       {n.excerpt && <span className="ntf-excerpt">{n.excerpt}</span>}
+                      {homework && <span className="ntf-homework-open">{t('打开作业', 'Open homework')}</span>}
                     </span>
                     <span className="ntf-when">{formatWhen(n.createdAt)}</span>
                   </AppLink>

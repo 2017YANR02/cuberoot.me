@@ -28,7 +28,7 @@ export default function EffectiveRangeFields() {
     <>
       <label>{t('开始时间', 'Effective from')}<input className="org-form-control" name="effectiveFrom" type="datetime-local" defaultValue={defaultFrom} required /></label>
       <label>{t('结束时间（可选）', 'Effective until (optional)')}<input className="org-form-control" name="effectiveTo" type="datetime-local" /></label>
-      <p className="org-help org-field-wide">{t('时间范围左闭右开；结束时间必须晚于开始时间。', 'The range includes the start and excludes the end. The end must be later than the start.')}</p>
+      <p className="org-help org-field-wide">{t('从开始时间起生效，到结束时间即失效。结束时间须晚于开始时间。', 'The range includes the start and excludes the end. The end must be later than the start.')}</p>
     </>
   );
 }

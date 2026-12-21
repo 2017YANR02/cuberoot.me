@@ -1,12 +1,13 @@
-import { fillPlatformParams, matchPlatformRoute, resolvePlatformCanonicalPath, PLATFORM_ROUTES } from './platform-routes';
+import { PLATFORM_PUBLIC_NAV, fillPlatformParams, matchPlatformRoute, resolvePlatformCanonicalPath, PLATFORM_ROUTES } from './platform-routes';
 import type { PlatformLocaleText, PlatformRouteDefinition } from './platform-types';
 
-export type PlatformPrimary = 'discover' | 'courses' | 'teachers' | 'events' | 'organizations' | 'community';
+export type PlatformPrimary = typeof PLATFORM_PUBLIC_NAV[number]['id'] | 'organizations' | 'community';
 type NavItem = { id: string; href: string; label: PlatformLocaleText };
 const item = (id: string, href: string, zh: string, en: string): NavItem => ({ id, href, label: { zh, en } });
 
 export const PLATFORM_SECTION_NAV: Record<PlatformPrimary, readonly NavItem[]> = {
   discover: [],
+  learning: [],
   events: [],
   courses: [],
   community: [
@@ -19,11 +20,14 @@ export const PLATFORM_SECTION_NAV: Record<PlatformPrimary, readonly NavItem[]> =
   organizations: [item('org', '/platform/org', '机构工作台', 'Organization workspace')],
 };
 
-// Keep the account menu, desktop navigation and compact picker in the same order.
-export const PLATFORM_PERSONAL_ROUTES = [
-  'account-courses', 'skills', 'progress', 'account-notes', 'account-favorites', 'account-badges',
-  'account-invites', 'me-membership', 'orders', 'account-shipping',
-].map(id => PLATFORM_ROUTES.find(route => route.id === id)!);
+// The library is independent of account management. Badge links remain addressable under History.
+const learningRoutes = ['account-courses', 'progress', 'skills', 'account-notes', 'account-favorites']
+  .map(id => PLATFORM_ROUTES.find(route => route.id === id)!);
+
+function learningSection(id?: string) {
+  if (id === 'account-badges') return 'progress';
+  return learningRoutes.find(route => route.id === id)?.id;
+}
 
 /** Admin workspaces use the same two-tier navigation as the public Platform. */
 const ADMIN_GROUPS = [
@@ -57,8 +61,7 @@ export function platformAdminNavigationState(definition?: PlatformRouteDefinitio
 export function platformWorkspaceRoutes(definition: PlatformRouteDefinition | undefined, signedIn: boolean, isAdmin: boolean) {
   if (definition?.area === 'admin') return isAdmin
     ? platformAdminNavigationState(definition)?.group.items.map(entry => entry.route) ?? [] : [];
-  const personalPage = PLATFORM_PERSONAL_ROUTES.some(item => item.id === definition?.id) || definition?.id === 'order-detail';
-  return personalPage && signedIn ? PLATFORM_PERSONAL_ROUTES : [];
+  return signedIn && learningSection(definition?.id) ? learningRoutes : [];
 }
 
 export function platformPathname(pathname: string): string {
@@ -77,7 +80,9 @@ export function platformNavigationState(pathname: string): {
   const definition = path === '/platform' || path.startsWith('/platform/') ? matchPlatformRoute(segments)?.definition : undefined;
   let primary: PlatformPrimary | null = null;
   let secondary: string | null = null;
-  if (segments[0] === 'teachers') { primary = 'teachers'; }
+  const section = learningSection(definition?.id);
+  if (section) { primary = 'learning'; secondary = section; }
+  else if (segments[0] === 'teachers') { primary = 'teachers'; }
   else if (definition?.area === 'organization') { primary = 'organizations'; secondary = 'org'; }
   else if (definition?.id === 'leaderboard') { primary = 'discover'; }
   else if (definition?.area === 'community') {
@@ -88,7 +93,7 @@ export function platformNavigationState(pathname: string): {
     primary = 'courses';
   } else if (segments[0] === 'events') {
     primary = 'events';
-  } else if (definition?.id === 'home' || definition?.id === 'skills' || segments[0] === 'paths') {
+  } else if (definition?.id === 'home' || segments[0] === 'paths') {
     primary = 'discover';
   }
   return { primary, secondary, definition };
@@ -109,22 +114,26 @@ export function platformSharedPathname(pathname: string): string {
 
 // Native teacher directory routes still share canonical links with the original directory.
 // More specific destinations precede catch-alls.
-// filter() already returns a new array. Keep startup compatible with older Android WebViews.
-const sharedRoutes = PLATFORM_ROUTES.filter(route => isPlatformSharedRoute(route) || route.id === 'teachers' || route.id === 'teacher-detail').sort((a, b) => {
-  const score = (route: PlatformRouteDefinition) => (route.canonicalHref?.split(/[/?]/).filter(part => part && !part.startsWith(':')).length ?? 0) * 10
-    + (route.canonicalHref?.includes('?') ? 2 : 0) - (route.canonicalHref?.includes('*') ? 1 : 0);
-  return score(b) - score(a);
-});
+// AppLink resolves every link. Split and rank the templates only once.
+const sharedRoutes = PLATFORM_ROUTES
+  .filter(route => isPlatformSharedRoute(route) || route.id === 'teachers' || route.id === 'teacher-detail')
+  .map(route => {
+    const href = route.canonicalHref!;
+    const [template, query] = href.split('?');
+    const score = href.split(/[/?]/).filter(part => part && !part.startsWith(':')).length * 10
+      + (href.includes('?') ? 2 : 0) - (href.includes('*') ? 1 : 0);
+    return { route, score, parts: template.split('/').filter(Boolean), query: new URLSearchParams(query) };
+  })
+  .sort((a, b) => b.score - a.score);
 
 /** Keep shared product navigation in Platform; auth, tools and external links retain their destination. */
 export function platformNavigationHref(href: string): string {
   if (!href.startsWith('/') || href.startsWith('//') || href.startsWith('/\\')) return href;
   const prefix = href.match(/^\/(en|zh)(?=\/|$)/)?.[0] ?? '';
   const url = new URL(href.slice(prefix.length) || '/', 'https://platform.invalid');
-  for (const route of sharedRoutes) {
-    const [template, query] = route.canonicalHref!.split('?');
-    const parts = template.split('/').filter(Boolean);
-    const actual = url.pathname.split('/').filter(Boolean);
+  const actual = url.pathname.split('/').filter(Boolean);
+  for (const { route, parts, query } of sharedRoutes) {
+    if (parts[0] !== actual[0] && !parts[0]?.startsWith(':')) continue;
     if (parts.at(-1)?.endsWith('*') ? actual.length < parts.length : actual.length !== parts.length) continue;
     const params: Record<string, string> = {};
     let matches = true;
@@ -137,7 +146,7 @@ export function platformNavigationHref(href: string): string {
     }
     if (!matches) continue;
     const remaining = new URLSearchParams(url.search);
-    for (const [key, value] of new URLSearchParams(query)) {
+    for (const [key, value] of query) {
       const actualValue = remaining.get(key);
       if (value.startsWith(':') && actualValue) params[value.slice(1)] = actualValue;
       else if (actualValue !== value) { matches = false; break; }

@@ -15,11 +15,6 @@
     "reason": "讲师切换课时目录、课程资料或审核记录，可用浏览器返回原视图"
   },
   {
-    "path": "components/platform/PlatformLanding.tsx",
-    "call": "useQueryState('stage') history='push'",
-    "reason": "预览其他学习阶段时使用浏览器历史返回实际阶段"
-  },
-  {
     "path": "app/[lang]/tutorial/page.tsx",
     "call": "useQueryState('method') history='push'",
     "reason": "枫叶的 3Y 法与 63 法为两篇独立教程，切换后可返回上一篇"

@@ -103,5 +103,14 @@ it.each([
   const search = decode(`assess=${mode}&event=444&hints=true&scramble=U&training=home&players=net&source=manual`);
   expect(search.toString()).toBe(expected);
   expect(encode(search).toString()).toBe(expected);
+  expect(canonical(expected + '&quick=1').toString()).toBe(expected + '&quick=1');
+  expect(canonical(expected + '&quick=0').toString()).toBe(expected);
   expect(canonical(expected + '&video=true').toString()).toBe(expected + '&video=true');
+});
+
+it('keeps an explicit practice return for the correct puzzle and rejects external returns', () => {
+  const target = '/zh/platform?puzzle=444';
+  const query = 'event=444&assess=practice&return=' + encodeURIComponent(target);
+  expect(canonical(query).get('return')).toBe(target);
+  expect(canonical('event=444&assess=practice&return=%2F%2Ftest.invalid').get('return')).toBe('/platform');
 });

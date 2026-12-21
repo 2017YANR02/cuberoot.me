@@ -1,0 +1,197 @@
+.org-form .practice-targets[hidden] { display: none; }
+.org-form .practice-targets,
+.org-form .practice-options,
+.org-form .practice-targets .org-form-control,
+.org-form .practice-options :is(label, input) { min-width: 0; max-width: 100%; }
+.org-form .practice-options > summary {
+  padding-block: 10px;
+  cursor: pointer;
+  font-size: .9375rem;
+  font-variant-numeric: tabular-nums;
+}
+.org-form .practice-options > .org-stack {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 12px;
+}
+.org-form .practice-options .org-help { grid-column: 1 / -1; margin: 0; }
+
+.org-form .practice-grid,
+.org-form .practice-mode,
+.org-form .practice-deadline {
+  display: grid;
+  gap: 10px 14px;
+  min-width: 0;
+}
+.org-form .practice-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.org-form .practice-grid :is(.practice-wide, .org-field-wide, .org-help),
+.org-form .practice-grid .practice-targets:has(+ .practice-targets[hidden]),
+.org-form .practice-grid .practice-targets[hidden] + .practice-targets {
+  grid-column: 1 / -1;
+}
+.org-form .practice-grid label { min-width: 0; font-weight: 500; }
+.org-form .practice-grid :is(input, select) { box-sizing: border-box; min-width: 0; font-weight: 400; }
+.org-form .practice-mode { justify-items: start; }
+.org-form .practice-deadline { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); align-items: end; }
+.org-form .practice-deadline .org-compact-row { grid-column: auto; gap: 6px; }
+.org-form .practice-deadline .btn-secondary { font-size: .8125rem; padding: 6px 9px; }
+.org-form .practice-options { border-top: 1px solid var(--border-default); }
+.org-form .practice-options > .org-stack:has(textarea) { grid-template-columns: minmax(0, 1fr); }
+.org-form .practice-options > summary { font-weight: 500; }
+.org-form .practice-options > summary::marker { color: var(--muted-foreground); }
+.org-form .practice-options .org-help { font-size: .875rem; }
+.org-form.practice-editor .org-form-actions,
+.org-form:has(.practice-grid) .org-form-actions,
+.org-form-actions.practice-actions,
+.training-daily-board .org-form-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.practice-actions { margin-block: 16px; }
+.practice-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  align-items: baseline;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.practice-facts strong { color: var(--foreground); }
+.org-status[data-practice="active"] { color: var(--signal-success); }
+.org-status[data-practice="draft"] { color: var(--accent); }
+.practice-summary p { overflow-wrap: anywhere; white-space: pre-wrap; margin: 8px 0; }
+.practice-student-list .org-row { align-items: start; gap: 12px 22px; padding-block: 20px; }
+.practice-student-list .org-row-main { display: grid; gap: 8px; }
+.practice-student-list p { margin: 0; white-space: pre-wrap; }
+.practice-student-list .org-row-title { font-size: 1.0625rem; }
+.practice-student-list .org-row-action {
+  min-width: 0;
+  max-width: 22rem;
+  justify-content: flex-end;
+  align-self: center;
+}
+.practice-student-list .org-row-action small {
+  width: 100%;
+  text-align: end;
+  order: 1;
+}
+.practice-student-list progress, .training-daily-board progress {
+  width: min(100%, 16rem);
+  height: 6px;
+  accent-color: var(--accent);
+}
+.practice-student-list .btn-primary, .practice-student-list .btn-secondary { min-height: 44px; }
+@media (max-width: 700px) {
+  .practice-student-list .org-row { grid-template-columns: minmax(0, 1fr); }
+  .practice-student-list .org-row-action { justify-self: end; width: 100%; }
+}
+@media (max-width: 440px) {
+  .org-form .practice-grid .practice-targets { grid-column: 1 / -1; }
+  .org-form:has(.practice-grid) .org-form-actions > :is(.btn-primary, .btn-secondary, .org-form-button) { font-size: .875rem; padding-inline: 12px; }
+}
+.org-form .practice-extras:not([hidden]) { display: grid; gap: 8px; }
+.org-form .practice-extras[hidden] { display: none; }
+
+.org-form .practice-grid h3 { margin: 0; font-size: 1.0625rem; font-weight: 620; }
+.org-form .practice-grid + .practice-grid { border-top: 1px solid var(--border-default); padding-top: 16px; }
+.org-form .homework-kind label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.org-form .homework-kind .org-form-control { flex: 1; min-width: 0; }
+.org-form .homework-rules { gap: 16px; }
+.org-form .homework-item {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+.org-form .homework-item + .homework-item { border-top: 1px solid var(--border-default); padding-top: 16px; }
+.org-form .homework-rule-actions, .org-form .homework-item .org-heading-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.org-form .homework-rules .platform-lesson-task-fields { padding: 0; gap: 16px; }
+.org-form .homework-rules .platform-task-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(5rem, .8fr);
+  gap: 10px;
+}
+.org-form .homework-rules .platform-task-field { width: auto; min-width: 0; }
+.org-form .homework-rules .platform-field-control { width: 100%; }
+.org-form .practice-limits {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.org-form .practice-limits .platform-form-error { grid-column: 1 / -1; color: var(--destructive); }
+.org-form .homework-preview {
+  display: block;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.org-form .homework-options > summary > span { margin-inline-start: 10px; }
+.org-form .homework-options > summary span { color: var(--muted-foreground); font-size: .875rem; font-weight: 400; }
+.org-form .homework-options > .org-text-button { margin-inline-end: 14px; }
+.org-form .homework-options > .org-stack { margin-block: 12px; }
+.org-form .homework-options .practice-deadline { grid-template-columns: minmax(0, 1fr); }
+.org-form .homework-options .practice-deadline .org-compact-row { justify-content: start; }
+.org-form .homework-options .practice-grid { align-items: start; }
+.org-form .homework-options .practice-grid .practice-deadline { grid-column: auto; }
+.org-form .homework-rule-actions .org-text-button { display: inline-flex; gap: 4px; align-items: center; }
+.org-form .homework-options .practice-grid label { min-width: 0; }
+.org-form .homework-rules .platform-task-main .platform-task-field { grid-template-columns: minmax(0, 1fr); }
+@container teaching-workspace (max-width: 31rem) {
+  .org-form .practice-limits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .org-form .homework-rules .platform-task-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .org-form .homework-rules .platform-task-main .platform-task-field:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+  .org-form .homework-options .practice-grid { grid-template-columns: minmax(0,1fr); }
+}
+.org-form .practice-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: start;
+  gap: 6px 16px;
+  max-block-size: 9rem;
+  overflow-y: auto;
+  padding: 4px;
+  margin-inline: -4px;
+  overflow-wrap: anywhere;
+}
+.org-form .practice-selection .org-compact-row { min-width: 0; gap: 6px; }
+.org-form .practice-selection .org-compact-row > span { max-width: 100%; }
+.org-form .practice-selection .btn-secondary { white-space: normal; overflow-wrap: anywhere; word-break: normal; text-align: start; }
+.org-form .practice-selection .org-help { flex-basis: 100%; margin: 0; }
+.practice-summary { padding: 16px; background: var(--work-tint); border-radius: 12px; margin-top: 16px; }
+.practice-page { container: teaching-workspace / inline-size; }
+.practice-page .practice-student-list .org-heading-row { align-items: center; justify-content: space-between; }
+.practice-page .practice-student-list .org-row-action { padding-block: 4px; }
+.practice-page .practice-student-list progress { accent-color: var(--accent); }
+@container teaching-workspace (max-width: 30rem) {
+  .org-form .practice-grid .practice-targets { grid-column: 1 / -1; }
+  .org-form .practice-deadline .org-compact-row { justify-content: flex-end; }
+  .practice-page .practice-student-list .org-row-action { max-width: none; }
+  .practice-page .practice-student-list .org-row-action .btn-primary { width: 100%; }
+}
+
+.homework-attempts .org-row-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; }
+.homework-attempts .org-row-title strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.homework-attempts .org-row:last-child, .homework-grading .org-row:last-child { border-bottom: none; }
+.homework-grading #review-form h3 { margin: 0; font-size: 1.125rem; font-weight: 620; }
+.homework-grading .org-list + #review-form { margin-top: 16px; }
+.homework-grading .org-form { max-width: none; }
+.homework-grading .org-form .org-form-textarea { min-height: 6rem; }
+.homework-grading .org-row-main p { white-space: pre-wrap; }
+.homework-grading .homework-message-link { margin-inline-start: 8px; color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
+.org-form .practice-selection .org-text-button { color: var(--foreground); }
+.org-form .homework-options > summary { display: flex; flex-wrap: wrap; align-items: center; min-height: 44px; }

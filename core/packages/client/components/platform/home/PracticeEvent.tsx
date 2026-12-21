@@ -12,11 +12,12 @@ import { persistItem } from '@/lib/safe-storage';
 const defaultEvent = '333';
 type Choice = { owner: string; eventId: string; loading?: boolean; saving?: boolean; localOnly?: boolean };
 
-export function usePracticeEvent(owner: string) {
+export function usePracticeEvent(owner: string, temporary = false, enabled = true) {
   const key = `cuberoot:platform:practice-event:v1:${owner}`;
   const [choice, setChoice] = useState<Choice>();
   const request = useRef<AbortController | null>(null);
   useEffect(() => {
+    if (!enabled) return;
     let local = defaultEvent;
     try {
       const saved = localStorage.getItem(key);
@@ -37,12 +38,16 @@ export function usePracticeEvent(owner: string) {
         if (!controller.signal.aborted) setChoice({ owner, eventId: local });
       });
     return () => { request.current?.abort(); };
-  }, [owner, key]);
+  }, [owner, key, enabled]);
 
   const current = choice?.owner === owner ? choice : undefined;
   const select = (eventId: string) => {
-    if (!events.has(eventId) || current?.saving || (current?.eventId === eventId && !current.localOnly)) return;
+    if (!events.has(eventId) || current?.saving || (current?.eventId === eventId && !current.localOnly && !current.loading)) return;
     request.current?.abort();
+    if (temporary) {
+      setChoice({ owner, eventId });
+      return;
+    }
     const sync = owner !== 'guest';
     setChoice({ owner, eventId, saving: sync });
     persistItem(key, eventId);
@@ -54,15 +59,16 @@ export function usePracticeEvent(owner: string) {
       .then(() => { if (!controller.signal.aborted) setChoice({ owner, eventId }); })
       .catch(() => { if (!controller.signal.aborted) setChoice({ owner, eventId, localOnly: true }); });
   };
-  return { eventId: current?.eventId ?? defaultEvent, select, loading: !current || current.loading, saving: current?.saving, localOnly: current?.localOnly };
+  return { temporary, eventId: current?.eventId ?? defaultEvent, select, loading: !current || current.loading, saving: current?.saving, localOnly: current?.localOnly };
 }
 
-export function PracticeEventPicker({ eventId, select, saving, localOnly }: ReturnType<typeof usePracticeEvent>) {
+export function PracticeEventPicker({ eventId, select, loading, saving, localOnly, temporary, entry }: ReturnType<typeof usePracticeEvent> & { entry?: boolean }) {
   const t = useT();
   const isZh = useLang() === 'zh';
   return <fieldset className="study-event-picker" disabled={saving} aria-busy={saving || undefined}>
-    <span>{t('主练项目', 'Focus event')}</span>
-    <PuzzlePicker groups={platformPuzzleGroups(isZh)} selectedEvent={eventId} showTriggerLabel showArrow triggerVariant="pill"
+    {!entry && <span>{temporary ? t('项目', 'Puzzle') : t('主练项目', 'Focus event')}</span>}
+    <PuzzlePicker groups={platformPuzzleGroups(isZh)} selectedEvent={entry && loading ? undefined : eventId}
+      placeholderLabel={entry ? t('选择项目', 'Select puzzle') : undefined} showTriggerIcon={false} showTriggerLabel showArrow triggerVariant="pill"
       discovery={{ searchLabel: t('搜索项目', 'Search puzzles'), clearLabel: t('清除搜索', 'Clear search'),
         emptyLabel: t('没有匹配项目', 'No matching puzzles'), resultsLabel: '' }}
       isZh={isZh} onSelect={select} />

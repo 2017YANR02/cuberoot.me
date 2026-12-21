@@ -15,13 +15,14 @@ import { useAuthUser } from '@/lib/auth-store';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
 import { formatBytes } from '@/lib/format-bytes';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { useEditorChanges } from './PlatformEditorLeave';
 import { useSignedLessonMedia } from './useSignedLessonMedia';
 import { loadLessonUploadPreview, platformMediaBrowserUrl, uploadPlatformLessonCover } from '@/lib/platform-gateway';
 import { platformDisplayText, type PlatformEntity } from '@/lib/platform-types';
 import dynamic from 'next/dynamic';
 import { PlatformLessonCoverEditor } from './PlatformLessonCoverEditor';
 import { PlatformLessonChapterEditor, type LessonVideoChapterDraft } from './PlatformLessonChapterEditor';
-import { persistItem } from '@/lib/safe-storage';
+import { editorDeviceDraft } from './editor-device-draft';
 import { cancelDriveUpload, courseLessonUploadTransport, createDriveUpload, uploadDriveChunk } from '@/lib/drive-api';
 import type { CommonProps } from './PlatformActionTypes';
 import { LESSON_ACCESS_OPTIONS } from './PlatformFormDefinitions';
@@ -45,9 +46,9 @@ function videoTitle(name: string) {
   return (name.replace(/\.[^.]+$/, '').trim() || name).slice(0, 240);
 }
 
-function readDraft(key: string): Draft {
+function readDraft(raw: string | null | undefined): Draft {
   try {
-    const value = JSON.parse(localStorage.getItem(key) || 'null') as (Draft & {
+    const value = JSON.parse(raw || 'null') as (Draft & {
       lessonType?: string; trial?: boolean; timerTask?: LessonTimerTaskDraft | null; savedTimerTask?: LessonTimerTaskDraft | null;
     }) | null;
     if (value?.slug && typeof value.titleZh === 'string' && typeof value.titleEn === 'string') {
@@ -107,6 +108,7 @@ export function PlatformLessonVideoUpload({ courseId, video, initialFile, disabl
   const initialSelection = useRef(initialFile);
   const [preview, setPreview] = useState('');
   const [uploading, setUploading] = useState(false);
+  useEditorChanges({ busy: uploading });
   const [progress, setProgress] = useState(video?.offset ?? 0);
   const [error, setError] = useState('');
   const [uploadFailed, setUploadFailed] = useState(false);
@@ -287,8 +289,9 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
   const contentKey = lang === 'zh' ? 'bodyZh' : 'bodyEn';
   const otherContentKey = lang === 'zh' ? 'bodyEn' : 'bodyZh';
   const publishVideo = Boolean(renderCoursePicker);
+  const [device] = useState(() => editorDeviceDraft(draftKey));
   const [draft, setDraft] = useState(() => {
-    const restored = readDraft(draftKey);
+    const restored = readDraft(device.initial);
     if (restored.mode === 'video' && restored.video && !restored.titleZh.trim() && !restored.titleEn.trim()) {
       restored[localTitleKey] = videoTitle(restored.video.name);
     }
@@ -299,6 +302,7 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
   const [primaryContentKey, setPrimaryContentKey] = useState<'bodyZh' | 'bodyEn'>(() =>
     !draft[contentKey]?.trim() && draft[otherContentKey]?.trim() ? otherContentKey : contentKey);
   const latest = useRef(draft);
+  const baseline = useRef(draft);
   const lastDraftPayload = useRef<string>(undefined);
   const writeAttempts = useRef<Partial<Record<'draft' | 'published', { payload: string; key: string }>>>({});
   const coverAttempt = useRef<{ file: File; key: string }>(undefined);
@@ -326,7 +330,11 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
     latest.current = next;
     setDraft(next);
     setDraftMessage('');
-    setSaved(persistItem(draftKey, JSON.stringify(next)));
+    const serialized = JSON.stringify(next);
+    if (serialized === JSON.stringify(baseline.current)) {
+      device.discard();
+      setSaved(null);
+    } else setSaved(device.save(serialized));
   }
 
   const courseId = fixedCourseId ?? draft.courseId;
@@ -362,6 +370,7 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
     lastDraftPayload.current = undefined;
     writeAttempts.current = {};
     latest.current = next;
+    baseline.current = next;
     setDraft(next);
     setPrimaryTitleKey(localTitleKey);
     setPrimaryContentKey(contentKey);
@@ -370,13 +379,13 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
     setPublishedCourseId(undefined);
   }
 
-  async function save(status: 'draft' | 'published', addAnother = false) {
+  async function save(status: 'draft' | 'published', after: 'return' | 'another' | 'leave' = 'return') {
     const value = latest.current;
     if ((status === 'published' && emptyArticle) || !courseId || (publishVideo && !course) || submitting.current || busy || bodyUploading || !hasTitle || missingCover || (value.mode === 'video' && !value.video?.nodeId)) return;
     const timerTasks = lessonTimerTaskValues(value.timerTasks);
     if (!chapters || timerTasks === undefined) return;
     submitting.current = true;
-    setSaveIntent(status === 'published' ? 'publish' : addAnother ? 'another' : 'draft');
+    setSaveIntent(status === 'published' ? 'publish' : after === 'another' ? 'another' : 'draft');
     setError('');
     let lessonId = value.lessonId;
     const selectedCover = value.mode === 'video' ? cover : undefined;
@@ -430,10 +439,13 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
         if (!result?.lesson?.id) throw new Error();
         if (status === 'published' && result.lesson.status !== 'published') throw new Error();
       }
-      try { localStorage.removeItem(draftKey); } catch { /* Storage may be unavailable. */ }
+      device.complete();
       if (status === 'published') {
         setPublishedCourseId(courseId);
-      } else if (addAnother) {
+      } else if (after === 'leave') {
+        setSaved(null);
+        return true;
+      } else if (after === 'another') {
         addNextLesson(t('课时已保存，可以添加下一节。', 'Lesson saved. Add the next lesson.'));
       } else {
         router.replace(`${lang === 'zh' ? '/zh' : ''}/platform/instructor/courses/${encodeURIComponent(courseId)}`);
@@ -455,6 +467,14 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
   const videoReady = draft.mode === 'text' || Boolean(video?.nodeId);
   const canSave = Boolean(courseId) && (!publishVideo || Boolean(course)) && !savingOrBusy && !bodyUploading && videoReady && hasTitle && !invalidVideoSettings && !invalidTask;
   const fallbackTitleKey = primaryTitleKey === 'titleZh' ? 'titleEn' : 'titleZh';
+  useEditorChanges({
+    busy: savingOrBusy || bodyUploading,
+    dirty: !publishedCourseId && (saved !== null || !!cover),
+    local: !canSave,
+    save: canSave ? () => save('draft', 'leave') : cover ? undefined
+      : () => device.save(JSON.stringify(latest.current)),
+    discard: device.discard,
+  });
   const draftStatus = draftMessage || (saved === false
     ? t('无法将当前编辑保存到此设备', 'Could not save the current edits on this device')
     : saved || draft.video || draft.timerTasks.length || draft.titleZh || draft.titleEn || draft.bodyZh || draft.bodyEn
@@ -615,7 +635,7 @@ function LessonCreator({ courseId: fixedCourseId, draftKey, nextOrdinal, entity,
       </div>
       <footer className="platform-lesson-create-footer platform-form-actions" data-site-surface="heading">
         <p id={noteId} className="platform-form-action-note" aria-live="polite">{readinessNote()}</p>
-        {!publishVideo && <button type="button" className="platform-text-button platform-lesson-next" disabled={!canSave} onClick={() => void save('draft', true)}>
+        {!publishVideo && <button type="button" className="platform-text-button platform-lesson-next" disabled={!canSave} onClick={() => void save('draft', 'another')}>
           <Plus size={15} aria-hidden />{saving && saveIntent === 'another' ? savingLabel : t('保存并添加下一节', 'Save and add another')}
         </button>}
         <button type="submit" className="platform-button platform-lesson-save-action" disabled={!canSave}>

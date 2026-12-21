@@ -16,8 +16,10 @@ vi.mock('@/lib/platform-checkout', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/platform-checkout')>(),
   quotePlatformOrder: mocks.quote,
 }));
-import { canCheckoutCourse } from '@/lib/platform-course-catalog';
+import { canCheckoutCourse, courseCatalogDetails, courseListPrice } from '@/lib/platform-course-catalog';
 import { PlatformPurchaseForm } from '@/components/platform/PlatformPurchaseForm';
+import { PlatformCoursePurchaseInfo } from '@/components/platform/PlatformCoursePurchaseInfo';
+import PlatformCourseCheckout from '@/components/platform/PlatformCourseCheckout';
 import { PlatformCourseOrder, PlatformOrderPayment } from '@/components/platform/PlatformOrderPayment';
 
 describe('order checkout controls', () => {
@@ -35,6 +37,66 @@ describe('order checkout controls', () => {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); });
+  it('shows only explicit course list prices with valid minor units and currency', () => {
+    const price = (baseAmountMinor: unknown, currency = 'CNY') =>
+      courseListPrice({ id: 'one', title: 'One', data: { baseAmountMinor, currency } });
+    expect(price('6900')).toContain('69.00');
+    expect(price(0)).toContain('0.00');
+    expect(price(6900, '')).toBeNull();
+    for (const amount of [undefined, null, '', false, '69.5', -100, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(price(amount)).toBeNull();
+    }
+  });
+  it('keeps missing goals, learner level and incomplete video totals explicit', async () => {
+    const course = { id: 'course', title: 'Course', summary: 'An introductory course' };
+    const details = courseCatalogDetails(course);
+    const renderInfo = (lessons: unknown[]) => act(async () => root.render(createElement(PlatformCoursePurchaseInfo, {
+      course, details, lessons,
+    })));
+    const fields = () => [...host.querySelectorAll('dd')].map(item => item.textContent);
+    await renderInfo([{ hasVideo: true, durationSeconds: 31 }, { hasVideo: true, durationSeconds: null }]);
+    expect(fields().slice(0, 3)).toEqual(['未说明', '未说明', '已知 31 秒，部分时长未提供']);
+    await renderInfo([{ hasVideo: false, durationSeconds: 100 }]);
+    expect(fields()[2]).toBe('无视频课时');
+    await renderInfo([{ hasVideo: true, durationSeconds: 0 }]);
+    expect(fields()[2]).toBe('未提供');
+  });
+  it('shows course terms before payment and uses the current quote instead of the list price', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.quote.mockReset().mockResolvedValue({
+        currency: 'CNY', subtotalAmountMinor: 400, discountAmountMinor: 0, totalAmountMinor: 400,
+        paymentChannels: { wechatNative: true }, member: true,
+      });
+      const course = { id: 'course', title: 'Course', data: {
+        enrollmentMode: 'purchase', baseAmountMinor: '500', currency: 'CNY',
+        presentation: { targetZh: '完成练习', tags: ['level:beginner'] },
+        lessons: [
+          { hasVideo: true, durationSeconds: 31, accessScope: 'public' },
+          { hasVideo: false, durationSeconds: 45 },
+          { hasVideo: true, durationSeconds: 60, accessScope: 'entitled' },
+        ],
+      } };
+      await act(async () => root.render(createElement(PlatformCourseCheckout, {
+        course, busy: null, message: null, runAction: mocks.pay, orderRequest: { current: null },
+      })));
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      const info = host.querySelector('dl')!;
+      const submit = host.querySelector<HTMLButtonElement>('button[type=submit]')!;
+      expect(info.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(info.textContent).toContain('完成练习');
+      expect(info.textContent).toContain('初级');
+      expect(info.textContent).toContain('1 分 31 秒');
+      expect(info.textContent).toContain('未设固定到期日');
+      expect(info.textContent).toContain('退款条件未说明');
+      expect(host.querySelector('.platform-checkout-total')?.textContent).toContain('4.00');
+      expect(mocks.pay).not.toHaveBeenCalled();
+      await act(async () => submit.click());
+      expect(mocks.pay).toHaveBeenCalledWith('create-order', undefined, expect.objectContaining({
+        sellableId: 'course', expectedCurrency: 'CNY', expectedTotalAmountMinor: 400,
+      }));
+    } finally { vi.useRealTimers(); }
+  });
   it('shows the exact amount on the primary button and prevents rapid duplicate submissions', async () => {
     await render(); expect(host.querySelector('.platform-pay-submit')?.textContent).toContain('58.00');
     await act(async () => { const button = host.querySelector<HTMLButtonElement>('.platform-pay-submit')!; button.click(); button.click(); });

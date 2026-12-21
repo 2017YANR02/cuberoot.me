@@ -24,10 +24,12 @@ import {
   createTeachingSession,
   createTeachingGroupMembership,
   createTeachingMember,
-  createTeachingTeacherAssignment,
+  createTeachingGroup,
+  changeTeachingGroupLead,
   decideTeachingLeaveRequest,
   generateTeachingWeeklyReport,
   getTeachingOperationsOverview,
+  getTeachingOrganizationDashboard,
   getLearnerTeachingWeeklyReport,
   getTeachingConversation,
   getTeachingWeeklyReport,
@@ -84,6 +86,7 @@ function organization(overrides: Record<string, unknown> = {}) {
 
 function student() {
   return {
+    groups: [{ groupId: '018f3e56-31a5-7a88-9b45-337ccdbf7291', groupName: 'First class', campusId: 'east', campusName: 'East' }],
     id: '018f3e56-31a5-7a88-9b45-337ccdbf7285',
     accountUserId: null,
     externalRef: 'S-001',
@@ -254,6 +257,7 @@ function attendance(overrides: Record<string, unknown> = {}) {
 
 function session() {
   return {
+    groupId: null, groupName: null,
     id: '018f3e56-31a5-7a88-9b45-337ccdbf7295',
     title: 'Tuesday class',
     startsAt: '2026-08-18T10:00:00.000Z',
@@ -576,6 +580,44 @@ describe('teaching SaaS client', () => {
     });
   });
 
+  it('loads the private school dashboard and keeps only the session summary, never attendance details', async () => {
+    const { attendance: _attendance, ...lesson } = session();
+    const dashboard = {
+      organization: organization(), today: '2026-08-18', studentCount: 8, memberCount: 2, groupCount: 1,
+      sessionCount: 10, completedCount: 3, sessions: [session()],
+      pendingLeaves: { count: 2, sessionId: lesson.id, title: lesson.title },
+      pendingReviews: { count: 1, assignmentId: lesson.id, studentId: student().id, title: 'Practice' },
+      draftReports: { count: 1, reportId: lesson.id },
+    };
+    const read = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ dashboard }));
+    vi.stubGlobal('fetch', read);
+    const controller = new AbortController();
+    await expect(getTeachingOrganizationDashboard('cube-academy', controller.signal))
+      .resolves.toEqual({ ...dashboard, sessions: [lesson] });
+    expect(read.mock.calls[0][0]).toBe('https://api.example.test/v1/teaching/organizations/cube-academy/dashboard');
+    const init = read.mock.calls[0][1]!;
+    expect(init).toMatchObject({ cache: 'no-store', headers: { Authorization: 'Bearer session-token' } });
+    controller.abort();
+    expect(init.signal?.aborted).toBe(true);
+    for (const attendeeNames of [[], ['Amy', 'Ben', 'Chen']]) {
+      const summary = { ...lesson, attendanceCount: 4, attendeeNames };
+      read.mockResolvedValueOnce(jsonResponse({ dashboard: { ...dashboard, sessions: [summary] } }));
+      await expect(getTeachingOrganizationDashboard('cube-academy')).resolves.toMatchObject({ sessions: [summary] });
+    }
+    for (const change of [
+      { sessions: [{ ...lesson, attendeeNames: [{ id: 'unexpected' }] }] },
+      { sessions: [{ ...lesson, attendanceCount: 4, attendeeNames: ['A', 'B', 'C', 'D'] }] },
+      { organization: organization({ role: 'viewer' }) }, { organization: organization({ slug: 'other' }) },
+      { organization: organization({ status: 'archived' }) }, { today: '2026-02-31' }, { sessionCount: 2 },
+      { studentCount: -1 }, { pendingReviews: { ...dashboard.pendingReviews, count: 0 } },
+      { sessions: [{ ...lesson, startsAt: 'invalid' }] }, { sessions: [{ ...lesson, status: 'cancelled' }] },
+      { sessions: [{ ...lesson, endsAt: lesson.startsAt }] }, { sessions: Array(6).fill(lesson) },
+    ]) {
+      read.mockResolvedValueOnce(jsonResponse({ dashboard: { ...dashboard, ...change } }));
+      await expect(getTeachingOrganizationDashboard('cube-academy')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    }
+  });
+
   it('rejects response enum drift instead of widening it with a type assertion', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ organizations: [organization({ role: 'super-owner' })] })));
 
@@ -592,6 +634,7 @@ describe('teaching SaaS client', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(createTeachingStudent('cube academy', {
+      groupId: membership().groupId,
       displayName: 'Student One',
       externalRef: 'S-001',
     }, 'operation-key')).resolves.toEqual(student());
@@ -604,7 +647,7 @@ describe('teaching SaaS client', () => {
       'Content-Type': 'application/json',
       'Idempotency-Key': 'operation-key',
     });
-    expect(JSON.parse(String(init.body))).toEqual({ displayName: 'Student One', externalRef: 'S-001' });
+    expect(JSON.parse(String(init.body))).toEqual({ displayName: 'Student One', externalRef: 'S-001', groupId: membership().groupId });
   });
 
   it('normalizes pagination inputs before they reach the API', async () => {
@@ -618,6 +661,8 @@ describe('teaching SaaS client', () => {
 
     await listTeachingStudents('cube-academy', 0, 999);
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.example.test/v1/teaching/organizations/cube-academy/students?page=1&pageSize=100');
+    await listTeachingStudents('cube-academy', 2, 10, '  张_% & 3  ');
+    expect(fetchMock.mock.calls[1][0]).toBe('https://api.example.test/v1/teaching/organizations/cube-academy/students?page=2&pageSize=10&q=%E5%BC%A0_%25+%26+3');
   });
 
   it('uses the Core membership contract without inventing a client-side relationship shape', async () => {
@@ -647,31 +692,33 @@ describe('teaching SaaS client', () => {
     });
   });
 
-  it('keeps teacher assignment target XOR in the query and mutation body', async () => {
+  it('creates a class with a lead, replaces it conditionally and keeps the history readable', async () => {
+    const groupId = membership().groupId;
+    const input = { name: 'Class', code: null, campusId: 'east', teacherUserId: 42 };
+    const group = { id: groupId, name: input.name, code: null, campusId: input.campusId, status: 'active',
+      archivedAt: null, createdAt: membership().createdAt, updatedAt: membership().createdAt };
+    const lead = { assignmentId: teacherAssignment().id, displayName: 'Teacher', current: true, startsAt: membership().createdAt, endsAt: null };
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === 'POST') return jsonResponse({ assignment: teacherAssignment() }, 201);
+      if (init?.method === 'POST') {
+        const { teacherUserId } = JSON.parse(String(init.body));
+        return jsonResponse({ group: { ...group, leads: [{ ...lead, userId: teacherUserId }] } }, teacherUserId === 42 ? 201 : 200);
+      }
       return jsonResponse({ assignments: [teacherAssignment()], total: 1, page: 1, pageSize: 100 });
     });
     vi.stubGlobal('fetch', fetchMock);
 
     await listTeachingTeacherAssignments('cube-academy', { groupId: membership().groupId }, 1, 100);
-    await createTeachingTeacherAssignment('cube-academy', {
-      teacherUserId: 42,
-      groupId: membership().groupId,
-      studentId: null,
-      effectiveFrom: teacherAssignment().effectiveFrom,
-      effectiveTo: null,
-    }, 'assignment-key');
+    const created = await createTeachingGroup('cube-academy', input, 'create-key');
+    expect(created.leads).toEqual([{ ...lead, userId: 42 }]);
+    const change = { teacherUserId: 43, expectedAssignmentIds: [lead.assignmentId] };
+    const updated = await changeTeachingGroupLead('cube-academy', groupId, change, 'change-key');
+    expect(updated.leads[0].userId).toBe(43);
 
     expect(fetchMock.mock.calls[0]![0]).toBe(`https://api.example.test/v1/teaching/organizations/cube-academy/teacher-assignments?groupId=${membership().groupId}&page=1&pageSize=100`);
-    const [, initValue] = fetchMock.mock.calls[1]!;
-    expect(JSON.parse(String((initValue as RequestInit).body))).toEqual({
-      teacherUserId: 42,
-      groupId: membership().groupId,
-      studentId: null,
-      effectiveFrom: teacherAssignment().effectiveFrom,
-      effectiveTo: null,
-    });
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual(input);
+    expect(fetchMock.mock.calls[2][0]).toBe(`https://api.example.test/v1/teaching/organizations/cube-academy/groups/${groupId}/lead`);
+    expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual(change);
+    expect(fetchMock.mock.calls[2][1]?.headers).toMatchObject({ 'Idempotency-Key': 'change-key' });
   });
 
   it('parses package products from the canonical Core wire shape', async () => {
@@ -955,10 +1002,12 @@ describe('teaching SaaS client', () => {
   });
 
   it('creates a session with the exact Core body and idempotency key', async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ session: session() }, 201));
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      jsonResponse({ session: { ...session(), groupId: membership().groupId, groupName: 'First class' } }, 201));
     vi.stubGlobal('fetch', fetchMock);
     const input = {
       title: 'Tuesday class',
+      groupId: membership().groupId, expectedGroupStudentIds: [student().id],
       startsAt: session().startsAt,
       endsAt: session().endsAt,
       timezone: 'Asia/Shanghai',
@@ -1116,6 +1165,31 @@ describe('teaching SaaS client', () => {
     expect((fetchMock.mock.calls[2]![1] as RequestInit).headers).toMatchObject({
       'Idempotency-Key': 'learner-leave-key',
     });
+  });
+
+  it.each(['student', 'guardian'] as const)('accepts %s withdrawals only from the original requester', async role => {
+    const requestedBy = attendanceActor(role);
+    const decidedBy = { ...requestedBy, relationship: null };
+    const read = vi.fn(async () => jsonResponse({
+      leaveRequests: [leaveRequest('cancelled', { requestedBy, decidedBy })], total: 1, page: 1, pageSize: 100,
+    }));
+    vi.stubGlobal('fetch', read);
+    const list = () => listLearnerTeachingLeaveRequests('cube-academy', student().id, session().id);
+    await expect(list()).resolves.toMatchObject({ items: [{ requestedBy, decidedBy }] });
+    for (const invalid of [
+      leaveRequest('cancelled', { requestedBy, decidedBy: { ...decidedBy, userId: '42' } }),
+      leaveRequest('cancelled', { requestedBy, decidedBy: { ...decidedBy, role: role === 'student' ? 'guardian' : 'student' } }),
+      leaveRequest('approved', { requestedBy, decidedBy }),
+      leaveRequest('rejected', { requestedBy, decidedBy }),
+    ]) {
+      read.mockResolvedValueOnce(jsonResponse({ leaveRequests: [invalid], total: 1, page: 1, pageSize: 100 }));
+      await expect(list()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    }
+    read.mockResolvedValueOnce(jsonResponse({
+      makeupAttempts: [makeupAttempt('fulfilled', { resolvedBy: requestedBy })], total: 1, page: 1, pageSize: 100,
+    }));
+    await expect(listTeachingMakeupAttempts('cube-academy', session().id, attendance().id))
+      .rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
   });
 
   it.each([
@@ -1478,11 +1552,12 @@ describe('teaching SaaS client', () => {
 
   it('parses the narrow member-create response while preserving the organization role model', async () => {
     const fetchMock = vi.fn(async () => jsonResponse({
-      member: { userId: 42, displayName: 'Teacher One', role: 'teacher', status: 'active' },
+      member: { userId: 42, displayName: 'Teacher One', role: 'teacher', status: 'active', campusIds: ['east'] },
     }, 201));
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(createTeachingMember('cube-academy', { userId: 42, role: 'teacher' }, 'member-key')).resolves.toEqual({
+    await expect(createTeachingMember('cube-academy', { userId: 42, role: 'teacher', campusIds: ['east'] }, 'member-key')).resolves.toEqual({
+      campusIds: ['east'],
       userId: 42,
       displayName: 'Teacher One',
       avatarUrl: null,

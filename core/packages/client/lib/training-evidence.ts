@@ -298,6 +298,7 @@ export function enqueueTrainingEvidence(
   const now = options.now ?? Date.now();
   if (!Number.isSafeInteger(now) || now < 0) throw new Error('now must be a non-negative integer timestamp');
   const destination = parseTrainingEvidenceDestination(destinationInput);
+  const ownerKey = options.ownerKey ?? getOwnerKey();
   const evidence = canonicalEvidenceForDestination(destination, draft);
   const storage = getStorage();
   if (!storage) return { status: 'unavailable' };
@@ -306,17 +307,19 @@ export function enqueueTrainingEvidence(
   const storageKey = outboxStorageKey(destination, evidence);
   const existing = outbox.items.find((entry) => entry.storageKey === storageKey)?.item;
   if (existing) {
-    if (existing.ownerKey !== (options.ownerKey || undefined)
+    if (existing.ownerKey !== (ownerKey || undefined)
         || canonicalJson(existing.destination) !== canonicalJson(destination)
         || canonicalJson(existing.evidence) !== canonicalJson(evidence)) {
       throw new TrainingEvidenceOutboxConflictError();
     }
     return { status: 'duplicate', item: existing };
   }
-  if (outbox.items.length >= TRAINING_EVIDENCE_OUTBOX_CAPACITY) return { status: 'full' };
+  // An old or offline account must not exhaust another student's allowance.
+  const queuedForOwner = outbox.items.filter(({ item }) => item.ownerKey === (ownerKey || undefined)).length;
+  if (queuedForOwner >= TRAINING_EVIDENCE_OUTBOX_CAPACITY) return { status: 'full' };
 
   const item: TrainingEvidenceOutboxItem = {
-    ...(options.ownerKey ? { ownerKey: options.ownerKey } : {}),
+    ...(ownerKey ? { ownerKey } : {}),
     destination,
     evidence,
     queuedAt: now,
@@ -324,7 +327,9 @@ export function enqueueTrainingEvidence(
     nextAttemptAt: now,
     state: 'pending',
   };
-  return persistOutboxItem(item) ? { status: 'queued', item } : { status: 'unavailable' };
+  if (!persistOutboxItem(item)) return { status: 'unavailable' };
+  if (activeFlush) queuedDuringFlush = true;
+  return { status: 'queued', item };
 }
 
 /** Queue without disturbing the training tool if storage is unavailable/full. */
@@ -334,7 +339,10 @@ export function submitTrainingEvidence(
 ): void {
   if (!destination) return;
   try {
-    const result = enqueueTrainingEvidence(destination, draft);
+    // A classroom device can be shared. Never retry one student's work as another.
+    const ownerKey = getOwnerKey();
+    if (!ownerKey) return;
+    const result = enqueueTrainingEvidence(destination, draft, { ownerKey });
     if (result.status === 'queued' || result.status === 'duplicate') {
       void flushTrainingEvidenceOutbox();
     }
@@ -436,6 +444,7 @@ function reportDelivery(item: TrainingEvidenceOutboxItem, outcome: 'sent' | 'fai
   }
 }
 
+let queuedDuringFlush = false;
 let activeFlush: Promise<TrainingEvidenceFlushSummary> | null = null;
 
 async function performFlush(options: FlushOptions): Promise<TrainingEvidenceFlushSummary> {
@@ -451,7 +460,8 @@ async function performFlush(options: FlushOptions): Promise<TrainingEvidenceFlus
   }
   const due = read.items
     .filter(({ item }) => item.state === 'pending' && item.nextAttemptAt <= now
-      && (!item.ownerKey || item.ownerKey === getOwnerKey()))
+      // Never attribute an older, unidentified attempt to the next student.
+      && item.ownerKey && item.ownerKey === getOwnerKey())
     .slice(0, Math.min(requestedBatchSize, TRAINING_EVIDENCE_OUTBOX_CAPACITY));
   const headers = authHeaders();
   if (!hasAuthorization(headers)) {
@@ -463,7 +473,7 @@ async function performFlush(options: FlushOptions): Promise<TrainingEvidenceFlus
   for (const { storageKey, item } of due) {
     // A preceding network request may have taken long enough for a shared
     // classroom device to have switched to the next student.
-    if (item.ownerKey && item.ownerKey !== getOwnerKey()) {
+    if (item.ownerKey !== getOwnerKey()) {
       summary.deferred += 1;
       continue;
     }
@@ -513,8 +523,17 @@ async function performFlush(options: FlushOptions): Promise<TrainingEvidenceFlus
 
 export function flushTrainingEvidenceOutbox(options: FlushOptions = {}): Promise<TrainingEvidenceFlushSummary> {
   if (activeFlush) return activeFlush;
-  activeFlush = performFlush(options).finally(() => {
+  // Reserve the batch before any transport callback can enqueue another attempt.
+  activeFlush = Promise.resolve().then(() => {
+    queuedDuringFlush = false;
+    return performFlush(options);
+  }).finally(() => {
     activeFlush = null;
+    // The current batch is a snapshot. Pick up newly saved attempts without waiting a minute.
+    if (queuedDuringFlush) {
+      queuedDuringFlush = false;
+      void flushTrainingEvidenceOutbox(options);
+    }
   });
   return activeFlush;
 }

@@ -11,15 +11,15 @@ import { useT } from '@/hooks/useT';
 import { useAuthUser } from '@/lib/auth-store';
 import { useLang } from '@/i18n/tr';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
-import { instructorLessonEditHref, isPlatformInstructorApplication } from '@/lib/platform-routes';
+import { instructorLessonEditHref } from '@/lib/platform-routes';
 import { loadPlatformResource, localizePlatformEntity } from '@/lib/platform-gateway';
 import { platformDisplayText, type PlatformEntity } from '@/lib/platform-types';
 import { text, INSTRUCTOR_COURSE_FIELDS } from './PlatformFormDefinitions';
 import { ActionButton, DomainForm } from './PlatformForm';
 import { InstructorPublicationState, PlatformCourseContentManager, PlatformInstructorLessonEditPage } from './PlatformCourseManager';
 import { type CommonProps } from './PlatformActionTypes';
-import { PlatformInstructorApplication } from './PlatformInstructorApplication';
 import { InstructorCourseCreateDialog } from './PlatformInstructorCourseCreate';
+import { useEditorLeave } from './PlatformEditorLeave';
 import { PlatformCourseDetail } from './PlatformCourseDetail';
 import MoreToggle from '@/components/MoreToggle';
 import { ArchivedCourseNotice, PlatformInstructorLessonCreate } from './PlatformInstructorLessonCreate';
@@ -102,6 +102,7 @@ const COURSE_EDITOR_QUERY = {
 function InstructorCourseManagement(props: CommonProps) {
   const { definition, params, entity, busy, runAction } = props;
   const t = useT();
+  const leave = useEditorLeave();
   const [showPreview, setShowPreview] = useState(false);
   const [query, setQuery] = useQueryStates(COURSE_EDITOR_QUERY, { history: 'push' });
   const router = useEntryRouter();
@@ -149,7 +150,7 @@ function InstructorCourseManagement(props: CommonProps) {
         { value: 'lessons', label: t('课时目录', 'Lessons') },
         { value: 'details', label: t('课程资料', 'Course details') },
       ]}
-      onChange={tab => { void setQuery({ tab, lesson: null, quiz: null }); }} />
+      onChange={tab => { if (tab !== query.tab) leave(() => void setQuery({ tab, lesson: null, quiz: null })); }} />
     {archived ? <ArchivedCourseNotice /> : <>
       {needsPaidLesson && <p className="platform-authoring-hint">
         {t('付费课程至少需要一节已发布的课时。', 'A paid course needs at least one published lesson.')}
@@ -182,9 +183,6 @@ function InstructorCourseManagement(props: CommonProps) {
 export function PlatformInstructorActions(props: CommonProps) {
   const { definition, busy, runAction } = props;
   const user = useAuthUser();
-  if (isPlatformInstructorApplication(definition.id)) {
-    return <PlatformInstructorApplication {...props} />;
-  }
   if (definition.id === 'instructor-lesson-edit') return <PlatformInstructorLessonEditPage {...props} />;
   if (definition.id === 'instructor-course') return <InstructorCourseManagement {...props} />;
   if (definition.id === 'instructor-video-new') {

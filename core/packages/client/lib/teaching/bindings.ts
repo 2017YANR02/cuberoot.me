@@ -10,6 +10,7 @@ import {
 import {
   record,
   enumValue,
+  integer,
   string,
   nullableString,
 } from './validation';
@@ -52,6 +53,7 @@ function bindingInvite(value: unknown): TeachingStudentAccountBindingInvite {
   const item = record(value, 'bindingInvite');
   return {
     id: string(item.id, 'bindingInvite.id'),
+    ...(item.targetUserId === undefined ? {} : { targetUserId: integer(item.targetUserId, 'bindingInvite.targetUserId', 1) }),
     organizationId: string(item.organizationId, 'bindingInvite.organizationId'),
     studentId: string(item.studentId, 'bindingInvite.studentId'),
     status: enumValue(item.status, ['pending', 'expired', 'revoked', 'consumed'] as const, 'bindingInvite.status'),
@@ -89,6 +91,19 @@ export async function createTeachingStudentAccountBindingInvite(
   };
 }
 
+export async function createTeachingStudentAccountIdInvite(
+  orgSlug: string, studentId: string, expiresInMinutes: number, targetUserId: number,
+): Promise<TeachingStudentAccountBindingInvite & { targetUserId: number }> {
+  const envelope = record(await postWithoutIdempotency(orgPath(
+    orgSlug, `/students/${encodeURIComponent(studentId)}/account-binding-invites`,
+  ), { expiresInMinutes, targetUserId }), 'direct binding invite');
+  const invite = bindingInvite(envelope.invite);
+  if (invite.targetUserId !== targetUserId || invite.studentId !== studentId || invite.status !== 'pending' || 'token' in envelope) {
+    throw new TeachingApiError('INVALID_RESPONSE', 502, 'Unexpected student account invitation');
+  }
+  return { ...invite, targetUserId };
+}
+
 export async function revokeTeachingStudentAccountBindingInvite(
   orgSlug: string,
   studentId: string,
@@ -103,10 +118,10 @@ export async function revokeTeachingStudentAccountBindingInvite(
 }
 
 export async function previewTeachingStudentAccountBinding(
-  token: string,
+  token: string | { inviteId: string },
 ): Promise<TeachingStudentAccountBindingPreview> {
   const item = record(
-    await postWithoutIdempotency('/v1/teaching/me/student-account-binding/preview', { token }),
+    await postWithoutIdempotency('/v1/teaching/me/student-account-binding/preview', typeof token === 'string' ? { token } : token),
     'binding preview',
   );
   return {
@@ -117,10 +132,10 @@ export async function previewTeachingStudentAccountBinding(
 }
 
 export async function consumeTeachingStudentAccountBinding(
-  token: string,
+  token: string | { inviteId: string },
 ): Promise<TeachingStudentAccountBindingConsumed> {
   const item = record(
-    await postWithoutIdempotency('/v1/teaching/me/student-account-binding/consume', { token }),
+    await postWithoutIdempotency('/v1/teaching/me/student-account-binding/consume', typeof token === 'string' ? { token } : token),
     'binding consume',
   );
   const invite = record(item.invite, 'binding consume.invite');

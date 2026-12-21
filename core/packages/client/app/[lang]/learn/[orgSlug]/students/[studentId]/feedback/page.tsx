@@ -1,6 +1,7 @@
 'use client';
 
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { ClipboardCheck } from '@app-foundation/icons/lucide';
 import { useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import { parseAsInteger, useQueryState } from 'nuqs';
@@ -34,10 +35,13 @@ function FeedbackContent({ orgSlug, studentId, page }: { orgSlug: string; studen
   return (
     <>
       <h2>{t('课后反馈', 'Lesson feedback')}</h2>
-      <p className="teaching-lead">{t('这里只显示老师已发布并授权当前账号查看的反馈，不包含教职员工内部备注。', 'Only feedback published to this account appears here. Staff-only notes are never included.')}</p>
       {feedback.loading ? <ClientLoadStatus label={{ zh: '正在加载反馈…', en: 'Loading feedback…' }} /> : feedback.error ? (
-        <MutationMessage message={feedback.error} error />
-      ) : <LessonFeedbackList feedback={feedback.result?.items ?? []} />}
+        <MutationMessage message={feedback.error} error retry={feedback.reload} />
+      ) : !feedback.result?.items.length ? (
+        <p className="school-empty"><ClipboardCheck size={32} aria-hidden />
+          {t('还没有收到课后反馈。老师发来后，你可以在这里查看练习建议。', 'No feedback yet. Your teacher’s practice tips will appear here.')}
+        </p>
+      ) : <LessonFeedbackList feedback={feedback.result.items} />}
       {feedback.result && <TeachingPagination page={feedback.result.page} pageSize={feedback.result.pageSize} total={feedback.result.total} baseHref={baseHref} />}
     </>
   );
