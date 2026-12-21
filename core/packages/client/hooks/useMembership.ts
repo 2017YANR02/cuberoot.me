@@ -15,30 +15,43 @@ function currentToken(): string {
   return getSessionToken() || getWcaToken();
 }
 
+// The notice bar and the account header can mount together. Share only a pending
+// read for the same session, never a completed response or a pre-payment read.
+let pending: { token: string; owner: string; result: ReturnType<typeof getMyMembership> } | undefined;
+function readMembership(token: string, owner: string, fresh: boolean) {
+  if (!fresh && pending?.token === token && pending.owner === owner) return pending.result;
+  const result = getMyMembership().finally(() => {
+    if (pending?.result === result) pending = undefined;
+  });
+  pending = { token, owner, result };
+  return result;
+}
+
 export function useMembership() {
   const user = useAuthUser();
   const wcaId = user?.wcaId;
   const uid = user?.uid;
   const admin = isAdminWcaId(wcaId);
-  const [membership, setMembership] = useState<Membership | null>(null);
+  // undefined means no reliable answer yet. Only a successful null means no membership.
+  const [membership, setMembership] = useState<Membership | null>();
   const [profile, setProfile] = useState<EditableMemberProfile | null>(null);
   const [memberAccess, setMemberAccess] = useState(false);
   const [loading, setLoading] = useState(false);
   const request = useRef(0);
 
-  const refresh = useCallback(() => {
+  const load = useCallback((fresh: boolean) => {
     const version = ++request.current;
     const token = currentToken();
     const isCurrent = () => request.current === version && currentToken() === token;
     if (!token) {
-      setMembership(null);
+      setMembership(undefined);
       setProfile(null);
       setMemberAccess(false);
       setLoading(false);
       return;
     }
     setLoading(true);
-    getMyMembership()
+    readMembership(token, `${uid}:${wcaId ?? ''}`, fresh)
       .then((r) => {
         if (!isCurrent()) return;
         setMembership(r.membership);
@@ -47,20 +60,21 @@ export function useMembership() {
       })
       .catch(() => {
         if (!isCurrent()) return;
-        setMembership(null);
+        setMembership(undefined);
         setProfile(null);
         setMemberAccess(false);
       })
       .finally(() => { if (isCurrent()) setLoading(false); });
-  }, []);
+  }, [uid, wcaId]);
 
+  const refresh = useCallback(() => load(true), [load]);
   useEffect(() => {
-    setMembership(null);
+    setMembership(undefined);
     setProfile(null);
     setMemberAccess(false);
-    refresh();
+    load(false);
     return () => { request.current++; };
-  }, [refresh, uid, wcaId]);
+  }, [load]);
 
-  return { membership, profile, isMember: admin || memberAccess, loading, refresh };
+  return { membership: membership ?? null, resolved: membership !== undefined, profile, isMember: admin || memberAccess, loading, refresh };
 }

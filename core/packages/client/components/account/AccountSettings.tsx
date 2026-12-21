@@ -13,7 +13,8 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { installedPetAvailable } from '@/lib/installed-content';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsInteger, parseAsStringEnum } from 'nuqs';
-import { Bell, BookOpen, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, Crown, LockKeyhole, LogOut, Rewind, IdCard, GraduationCap, Loader2, Pencil, Upload, X, UserRound, Users } from '@app-foundation/icons/lucide';
+import { Bell, BookOpen, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, LockKeyhole, LogOut, Rewind, IdCard, GraduationCap, Loader2, Pencil, Upload, X, UserRound, Users } from '@app-foundation/icons/lucide';
+import { AccountMembershipLabel } from '@cuberoot/app-ui/account-forms';
 import AppLink from '@/components/AppLink';
 import { ClearButton } from '@/components/ClearButton';
 import { UserIdLabel } from '@/components/UserIdLabel';
@@ -68,6 +69,8 @@ import { useInstalledAccountDetailNavigation, useInstalledShellSurface } from '@
 import { tr, useLang } from '@/i18n/tr';
 import PetAccountCard from '@/components/PetAccountCard';
 import { useAccountCardAccess } from './useAccountCardAccess';
+import { useMembership } from '@/hooks/useMembership';
+import { useContentRefreshKey } from '@/hooks/useContentRefreshKey';
 import './account.css';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
@@ -104,6 +107,21 @@ function AccountName({ name, wcaId }: { name: string; wcaId?: string | null }) {
       {iso2 && <Flag iso2={iso2} spanClassName="country-flag" imgClassName="country-flag-ct" />}
       <span>{displayName}</span>
     </h2>
+  );
+}
+
+function AccountMembershipLink() {
+  const t = useT();
+  const { membership, resolved, refresh } = useMembership();
+  const refreshKey = useContentRefreshKey();
+  useEffect(() => {
+    if (refreshKey) refresh();
+  }, [refreshKey, refresh]);
+
+  return (
+    <AppLink href="/membership" className="account-subscribe" prefetch={false}>
+      <AccountMembershipLabel membership={resolved ? membership : undefined} t={t} />
+    </AppLink>
   );
 }
 
@@ -1036,12 +1054,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
             <div className="account-name-row">
               <AccountName name={user?.name || ''} wcaId={wcaId} />
               <div className="account-name-actions-row">
-                {view !== 'signin' && !commerceRestricted && (
-                  <AppLink href="/membership" className="account-subscribe" prefetch={false}>
-                    <Crown size={20} aria-hidden="true" />
-                    <span>{t('订阅 Pro', 'Subscribe to Pro')}</span>
-                  </AppLink>
-                )}
+                {view !== 'signin' && !commerceRestricted && <AccountMembershipLink key={wcaId} />}
                 {isAdmin && view !== 'signin' && (
                   <button type="button" className="account-order-toggle"
                     aria-label={t('编辑卡片顺序', 'Edit card order')} aria-pressed={editingCardOrder}

@@ -4,9 +4,8 @@
  * MembershipBadge — CubeRoot 会员标记(小药丸)。
  * 用在选手名旁 / 个人页 / 致谢墙等处标识会员;lifetime 显示「永久会员」。
  */
-import { Crown } from '@app-foundation/icons/lucide';
-import { tr } from '@/i18n/tr';
-import './membership-badge.css';
+import { MembershipBadge as Badge } from '@cuberoot/app-ui/account-forms';
+import { useT } from '@/hooks/useT';
 
 interface Props {
   lifetime?: boolean;
@@ -14,18 +13,7 @@ interface Props {
   className?: string;
 }
 
-export default function MembershipBadge({ lifetime, size = 13, className }: Props) {
-  return (
-    <span
-      className={`membership-badge${lifetime ? ' is-lifetime' : ''}${className ? ' ' + className : ''}`}
-      title={tr({ zh: 'Pro 会员', en: 'Pro member'
-    })}
-    >
-      <Crown size={size} strokeWidth={2} aria-hidden="true" />
-      {lifetime
-        ? tr({ zh: '永久会员', en: 'Lifetime'
-        })
-        : 'Pro'}
-    </span>
-  );
+export default function MembershipBadge(props: Props) {
+  const t = useT();
+  return <Badge {...props} t={t} />;
 }

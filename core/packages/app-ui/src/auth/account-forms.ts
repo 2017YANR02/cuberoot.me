@@ -5,3 +5,4 @@ export { CredentialUsername, PasswordInput, type PasswordInputProps } from './Pa
 export { RegistrationConsent } from './RegistrationConsent';
 export { providerGlyphs } from './provider-glyphs';
 export { accountChoiceCopy, accountLinkTarget } from './account-choice';
+export { AccountMembershipLabel, MembershipBadge } from './AccountMembershipLabel';

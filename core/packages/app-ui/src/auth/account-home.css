@@ -30,7 +30,7 @@
   flex-shrink: 0;
   min-height: 44px;
   margin-inline-start: auto;
-  padding: 6px 8px;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--accent);
@@ -39,7 +39,7 @@
   font-weight: 600;
   cursor: pointer;
 }
-.installed-account-membership svg { flex-shrink: 0; }
+.installed-account-membership:is(:hover, :focus-visible) > span { text-decoration: underline; text-underline-offset: 3px; }
 .installed-account-identity > div > span { color: var(--muted-foreground); font-size: 0.9rem; }
 .installed-account-avatar {
   display: grid;

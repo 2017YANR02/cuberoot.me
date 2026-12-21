@@ -1,0 +1,40 @@
+.membership-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.membership-badge.is-lifetime {
+  color: var(--accent-foreground);
+  background: var(--accent);
+}
+
+.membership-badge.account-pro-badge,
+.account-pro-action,
+.account-pro-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.membership-badge.account-pro-badge {
+  background: var(--accent-soft);
+  color: var(--foreground);
+}
+.account-pro-badge svg { color: var(--accent); }
+.account-pro-action { background: var(--primary); color: var(--primary-foreground); }
+.account-pro-info { background: var(--muted); color: var(--muted-foreground); }

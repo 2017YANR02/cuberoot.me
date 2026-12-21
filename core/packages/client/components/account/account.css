@@ -112,21 +112,13 @@
   color: var(--foreground);
 }
 
-/* 入口卡片:双列,整块可点。 */
 .account-subscribe {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--accent-foreground);
-  font-size: 1rem;
-  font-weight: 600;
+  min-height: 40px;
   text-decoration: none;
-  white-space: nowrap;
 }
-.account-subscribe:hover { filter: brightness(1.08); }
+.account-subscribe:is(:hover, :focus-visible) > span { text-decoration: underline; text-underline-offset: 3px; }
 .account-order-toggle {
   display: inline-grid;
   place-items: center;

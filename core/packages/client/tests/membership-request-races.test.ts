@@ -37,6 +37,26 @@ describe('membership request ownership', () => {
   });
   afterEach(async () => { await act(async () => root.unmount()); });
 
+  it('shares pending reads within a binding and distinguishes a failed check from a confirmed non-member', async () => {
+    const beforeLink = deferred<Result>();
+    const afterLink = deferred<Result>();
+    read.mockReturnValueOnce(beforeLink.promise).mockReturnValueOnce(afterLink.promise);
+    const renderPair = () => act(async () => root.render(createElement('div', null, createElement(Probe), createElement(Probe))));
+    await renderPair();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(current.resolved).toBe(false);
+    auth.user = { uid: 1, wcaId: '2020TEST01' };
+    await renderPair();
+    expect(read).toHaveBeenCalledTimes(2);
+    await act(async () => beforeLink.resolve({ membership: null }));
+    await act(async () => afterLink.reject(new Error('offline')));
+    expect(current.resolved).toBe(false);
+    read.mockResolvedValueOnce({ membership: null, isMember: true });
+    await act(async () => current.refresh());
+    expect(current.resolved).toBe(true);
+    expect(current.membership).toBeNull();
+  });
+
   it('does not restore member access when a pre-logout response arrives late', async () => {
     const old = deferred<Result>();
     read.mockReturnValueOnce(old.promise);

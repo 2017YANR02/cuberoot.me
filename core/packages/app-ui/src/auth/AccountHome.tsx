@@ -1,8 +1,11 @@
 import { sessionAvatarUrl } from '@cuberoot/shared/account-avatar';
-import { Bell, ChevronLeft, ChevronRight, Crown, LogOut, Settings, Shield, UserRound } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Bell, ChevronLeft, ChevronRight, LogOut, Settings, Shield, UserRound } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { COPY, type SupportedLanguage } from '../copy';
+import { mobileApiUrl } from '../data/api-url';
 import type { InstalledAppAuth } from '../platform';
+import { AccountMembershipLabel, type AccountMembership } from './AccountMembershipLabel';
+import type { AccountTranslate } from './credential-forms';
 import { GuestCompetitionPreferences } from './GuestCompetitionPreferences';
 import { InstalledSignIn } from './InstalledSignIn';
 import './credential-forms.css';
@@ -26,7 +29,8 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
   openPolicy: (policy: 'terms' | 'privacy') => void;
 }) {
   const t = (zh: string, en: string) => ({ zh, en })[language];
-  const user = auth.session?.user;
+  const session = auth.session;
+  const user = session?.user;
   const avatarUrl = sessionAvatarUrl(user, 'https://cuberoot.me', false);
   const settingsAction = <AccountAction icon={<Settings />} label={t('设置', 'Settings')} onClick={onSettings} />;
   const announcementsAction = <AccountAction icon={<Bell />} label={COPY[language].competitionAnnouncements}
@@ -64,17 +68,15 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
               </button>
             </div>
           )
-          : user ? (
+          : session && user ? (
             <div className="installed-account-identity">
               {avatarUrl
                 ? <img className="installed-account-avatar" src={avatarUrl} alt="" />
                 : <span className="installed-account-avatar"><UserRound aria-hidden="true" size={25} /></span>}
               <div><strong>{user.name || t('CubeRoot 用户', 'CubeRoot user')}</strong>
                 <span>{user.wcaId || `ID ${user.uid}`}</span></div>
-              <button className="installed-account-membership" type="button" onClick={() => onNavigate('membership')}>
-                <Crown aria-hidden="true" size={19} />
-                {t('订阅 Pro', 'Subscribe to Pro')}
-              </button>
+              <InstalledMembership key={`${user.uid}:${user.wcaId ?? ''}`} token={session.token}
+                t={t} onClick={() => onNavigate('membership')} />
             </div>
           ) : null}
         <div className="installed-account-actions">
@@ -90,6 +92,44 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
       </div>
     </section>
   );
+}
+
+function InstalledMembership({ token, t, onClick }: { token: string; t: AccountTranslate; onClick: () => void }) {
+  const [membership, setMembership] = useState<AccountMembership | null>();
+  useEffect(() => {
+    let request: AbortController | undefined;
+    const refresh = async () => {
+      if (document.hidden) return;
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      const timeout = setTimeout(() => controller.abort(), 12_000);
+      try {
+        const response = await fetch(mobileApiUrl('/v1/membership/me'), {
+          headers: { Authorization: `Bearer ${token}` }, credentials: 'omit', cache: 'no-store',
+          redirect: 'error', signal: controller.signal,
+        });
+        const result = response.ok ? await response.json() : undefined;
+        if (request === controller) setMembership(result?.membership);
+      } catch {
+        if (request === controller) setMembership(undefined);
+      } finally {
+        clearTimeout(timeout);
+      }
+    };
+    void refresh();
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('online', refresh);
+      request?.abort();
+      request = undefined;
+    };
+  }, [token]);
+  return <button className="installed-account-membership" type="button" onClick={onClick}>
+    <AccountMembershipLabel membership={membership} t={t} />
+  </button>;
 }
 
 function AccountAction({ icon, label, onClick, disabled }: { icon: ReactNode; label: string; onClick: () => void; disabled?: boolean }) {
