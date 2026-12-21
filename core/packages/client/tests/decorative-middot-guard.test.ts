@@ -17,6 +17,9 @@ it('rejects decorative separators in both languages, even next to an actual grip
   expect(decorativeDots('core/packages/client/app/trip.css', '.meta::after { content: "\\00B7"; }')).toHaveLength(1);
   expect(decorativeDots('core/packages/client/i18n/zh.json', '{"title":"课程 · 讲师"}')).toHaveLength(1);
   expect(decorativeDots('core/apps/api/src/utils/title.ts', "const title = 'Trip · Times'")).toHaveLength(1);
+  expect(decorativeDots('core/packages/app-ui/src/BattleModes.tsx', "const label = 'A · B'")).toHaveLength(1);
+  expect(decorativeDots('core/apps/miniprogram/src/templates/panel.wxml', '<text>{{a}} · {{b}}</text>')).toHaveLength(1);
+  expect(decorativeDots('core/apps/miniprogram/src/pages/panel.wxss', '.label::after {content:"&middot;"}')).toHaveLength(1);
 });
 
 it('allows notation without exempting a whole file or the next line', () => {

@@ -10,8 +10,7 @@ export function inDisplayScope(path: string) {
   const f = path.replaceAll('\\', '/');
   if (!displayRoots.some(root => ('/' + f).includes('/' + root + '/'))) return false;
   if (/(?:^|\/)(?:node_modules|dist|\.next|tests?|__tests__|__fixtures__|fixtures?|vendor|generated|regulation\/_data|cubing-lean\/papers|public\/(?:maplibre|data|account-locations|assets\/space))\/|\.(?:spec|test|generated)\./.test(f)) return false;
-  if (f.includes('/app-ui/src/') && !/\/(?:account-choice|credential-forms|ChatExpressions|ChatStickerImage)\.tsx?$/.test(f)) return false;
-  return /\.(?:[cm]?[tj]sx?|css|scss|html?|json)$/.test(f);
+  return /\.(?:[cm]?[tj]sx?|css|scss|html?|json|wxml|wxss)$/.test(f);
 }
 
 // The same sign is an operator in equations, even across JSX nodes (powers,
@@ -75,8 +74,8 @@ export function decorativeDots(path: string, source: string, fragment = false): 
       }
     }
   }
-  if (/\.(?:s?css|html?)$/.test(path)) {
-    check(source.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' ')).replace(/["']/g, ' '), 0);
+  if (/\.(?:s?css|html?|wxml|wxss)$/.test(path)) {
+    check(source.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, m => m.replace(/[^\n]/g, ' ')).replace(/["']/g, ' '), 0);
   } else {
     const sf = ts.createSourceFile(path, source, ts.ScriptTarget.Latest);
     function visit(node: ts.Node) {

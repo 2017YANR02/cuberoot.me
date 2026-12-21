@@ -5,5 +5,6 @@ export const displayRoots = [
   'core/packages/client/i18n', 'core/packages/client/lib', 'core/packages/client/public',
   'core/packages/timer-ui/src', 'core/packages/shared/src', 'core/apps/api/src',
   'core/packages/puzzle-render-core/src', 'core/packages/puzzle-solvers/src',
-  'core/packages/app-ui/src',
+  'core/packages/app-ui/src', 'core/apps/miniprogram/src',
+  'core/apps/mobile/src', 'core/apps/desktop/src', 'core/apps/harmony/src',
 ];
