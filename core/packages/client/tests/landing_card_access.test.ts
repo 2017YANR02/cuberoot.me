@@ -207,6 +207,41 @@ describe('homepage development cards', () => {
     }
   });
 
+  it('separates the public course link from unpublished school links in the header menus', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(width > 900px)', addEventListener() {}, removeEventListener() {},
+    }));
+    auth.user = { wcaId: ADMIN_WCA_IDS[0] };
+    changeAppLanguage('zh');
+    const locks = { platform: false, teachers: true, space: true };
+    lockApi.getHomeCardLocks.mockResolvedValue(locks);
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    const openMenu = async (id: string) => {
+      const trigger = host.querySelector<HTMLButtonElement>(`button[data-home-section="${id}"]`)!;
+      await act(async () => {
+        trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      });
+      expect(trigger.getAttribute('aria-expanded')).toBe('true');
+      const menu = host.querySelector('.home-navigation-flyout')!;
+      return Array.from(menu.querySelectorAll('a'), link => link.getAttribute('href'));
+    };
+    try {
+      await act(async () => root.render(renderLanding({ locks, orders: {} })));
+      const schoolLinks = ['/zh/org', '/zh/learn', '/zh/teachers'];
+      const learn = await openMenu('learn');
+      expect(learn).toContain('/zh/platform');
+      for (const link of schoolLinks) expect(learn).not.toContain(link);
+      const admin = await openMenu('admin');
+      expect(admin).toEqual(expect.arrayContaining(schoolLinks));
+      expect(admin).not.toContain('/zh/platform');
+    } finally {
+      await act(async () => root.unmount());
+      lockApi.getHomeCardLocks.mockResolvedValue({});
+      auth.user = null;
+    }
+  });
+
   it('keeps the verified server layout when a background refresh fails', async () => {
     auth.user = null;
     lockApi.getHomeCardLocks.mockRejectedValueOnce(new Error('offline'));

@@ -777,7 +777,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
       return renderGrid(grid);
     }
     const grid = (
-      <div className={className} data-analytics-placement={placement}
+      <div key={groupId} className={className} data-analytics-placement={placement}
         data-analytics-disabled={analyticsDisabled}>{visibleCards.map(card => renderCard(card, editable, shortcut))}</div>
     );
     return renderGrid(grid);
