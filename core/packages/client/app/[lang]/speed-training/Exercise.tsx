@@ -19,7 +19,8 @@ import { turnFeedback } from '@/lib/speed-training/feedback';
 import { inputRhythm, rhythmText } from '@/lib/speed-training/rhythm';
 import { TRACKS } from '@/lib/speed-training/tracks';
 import { QuestionDiagram, sceneRotation } from './QuestionDiagram';
-import DiagramPlayer, { useClassDisplay } from './DiagramPlayer';
+import DiagramPlayer from './DiagramPlayer';
+import { useCubeDisplay } from '@/hooks/useCubeDisplay';
 import { questionMask, reviewPosition, simulatorLink } from './mask';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer';
 import AppLink from '@/components/AppLink';
@@ -135,7 +136,7 @@ export default function Exercise({ question: q, track, byHand, fixedMode, onMode
   // A notation lookup is a free choice of letters. It cannot move the puzzle,
   // suggest a solution or add time to the student's first input.
   const [notation, setNotation] = useState('');
-  const display = useClassDisplay(stage);
+  const display = useCubeDisplay(stage);
   const diagram = display === 'diagram';
   const [simReady, setSimReady] = useState(false);
   const ready = diagram || simReady;
