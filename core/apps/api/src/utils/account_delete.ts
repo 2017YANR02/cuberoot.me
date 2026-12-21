@@ -35,6 +35,7 @@ export const PURGE_TABLES: readonly (readonly [string, string])[] = [
   ['alg_srs_daily', 'wca_id'],           // 每日复习计数
   ['alg_submission_reads', 'wca_id'],    // 公式提交的已读位置
   ['scramble_marks', 'wca_id'],          // 打乱标记
+  ['timer_sync', 'wca_id'],               // 计时器增量同步
   ['timer_backups', 'wca_id'],           // 计时器云备份
   ['timer_replay_shares', 'user_id'],    // 计时器复盘分享
   ['timer_sessions', 'wca_id'],          // 计时器会话

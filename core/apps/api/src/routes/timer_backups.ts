@@ -1,7 +1,10 @@
 import { Hono } from 'hono';
 import { getIp } from '../utils/analytics_helpers.js';
 import { bodyLimit } from 'hono/body-limit';
-import { query } from '../db/connection.js';
+import type { TimerSyncEntry } from '@cuberoot/shared/timer/backup-client';
+import { decodeTimerSolve } from '@cuberoot/shared/timer/persistence';
+import { isTimerEventId } from '@cuberoot/shared/timer/types';
+import { query, withTransaction } from '../db/connection.js';
 import { requireAuth, checkRateLimit } from '../utils/recon_helpers.js';
 
 /**
@@ -103,4 +106,45 @@ timerBackupsRoutes.delete('/timer/backup', async (c) => {
   const authUser = await requireAuth(c);
   await query('DELETE FROM timer_backups WHERE wca_id = ?', [authUser.wcaId]);
   return c.json({ ok: true });
+});
+
+// New solves only. No remote overwrite or delete, even on replay after a lost response.
+timerBackupsRoutes.post('/timer/sync', bodyLimit({ maxSize: 4 * 1024 * 1024 }), async c => {
+  const user = await requireAuth(c);
+  c.header('Cache-Control', 'private, no-store');
+  checkRateLimit(user.wcaId, { bucket: 'timer-sync', max: 360 });
+  const body = await c.req.json().catch(() => null);
+  if (!user.uid || body?.uid !== user.uid) return c.json({ error: 'Account changed' }, 403);
+  if (typeof body.cursor !== 'string' || !/^\d{1,18}$/.test(body.cursor)
+    || !Array.isArray(body.entries) || body.entries.length > 500) return c.json({ error: 'Invalid page' }, 400);
+  const entries: TimerSyncEntry[] = [];
+  for (const item of body.entries) {
+    const session = item?.session;
+    const solve = isTimerEventId(item?.solve?.event) ? decodeTimerSolve(item.solve, item.solve.event) : null;
+    if (!solve || solve.id.length > 256 || typeof session?.id !== 'string' || !session.id || session.id.length > 256
+      || ['__proto__','constructor','prototype'].includes(session.id)
+      || typeof session.name !== 'string' || !session.name || session.name.length > 1024
+      || !Number.isSafeInteger(session.createdTs) || session.createdTs < 0 || session.createdTs > 8.64e15
+      || (session.event !== undefined && !isTimerEventId(session.event))) return c.json({ error:'Invalid entry' }, 400);
+    entries.push({ solve, session: { id:session.id, name:session.name, event:session.event, createdTs:session.createdTs } });
+  }
+  const page = await withTransaction(async tx => {
+    // Serialize writers before nextval so cursors cannot jump over uncommitted rows.
+    await tx('SELECT pg_advisory_xact_lock(hashtextextended(?, 425))', [user.wcaId]);
+    if (entries.length) await tx(`INSERT INTO timer_sync(wca_id,solve_id,entry)
+      SELECT ?, value->'solve'->>'id', value FROM jsonb_array_elements(?::text::jsonb)
+      ON CONFLICT(wca_id,solve_id) DO NOTHING`, [user.wcaId, JSON.stringify(entries)]);
+    const rows = await tx<{ revision:string; entry: TimerSyncEntry }>(
+      `WITH page AS (
+        SELECT revision, entry FROM timer_sync
+        WHERE wca_id=? AND revision>?::bigint ORDER BY revision LIMIT 500
+      ), sized AS (
+        SELECT *, sum(octet_length(entry::text)) OVER (ORDER BY revision) AS bytes FROM page
+      )
+      SELECT revision::text AS revision, entry FROM sized
+      WHERE bytes <= 4194304 OR revision = (SELECT min(revision) FROM page)
+      ORDER BY sized.revision`, [user.wcaId,body.cursor]);
+    return { entries: rows.map(row => row.entry), cursor: rows.at(-1)?.revision ?? body.cursor, more: rows.length > 0 };
+  });
+  return c.json(page);
 });

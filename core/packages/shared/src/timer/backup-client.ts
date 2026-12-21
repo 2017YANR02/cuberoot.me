@@ -1,4 +1,8 @@
 /** Existing timer backup protocol; only the database (never App settings) crosses it. */
+import type { TimerSessionMeta } from './persistence';
+import type { Solve } from './types';
+export interface TimerSyncEntry { session: TimerSessionMeta; solve: Solve }
+export interface TimerSyncPage { entries: TimerSyncEntry[]; cursor: string; more: boolean }
 import type { TimerHttpFetch, TimerHttpRequest } from './http';
 export interface TimerCloudBackupMeta { exists: boolean; byteSize?: number; solveCount?: number; updatedAt?: number; }
 export interface TimerBackupTransport { apiUrl(path: string): string; fetcher: TimerHttpFetch; headers(): Record<string, string>; }
@@ -13,6 +17,13 @@ export function createTimerBackupClient(transport: TimerBackupTransport) {
     return response.json() as Promise<T>;
   }
   return {
+    sync: async (uid: number, cursor: string, entries: TimerSyncEntry[], signal: AbortSignal) => {
+      const response = await transport.fetcher(transport.apiUrl('/v1/timer/sync'), {
+        method: 'POST', headers: transport.headers(), body: JSON.stringify({ uid, cursor, entries }), signal,
+      });
+      if (!response.ok) throw new Error('Timer sync failed');
+      return await response.json() as TimerSyncPage;
+    },
     meta: () => request<TimerCloudBackupMeta>('?meta=1'),
     download: async () => {
       const data = await request<TimerCloudBackupMeta & { blob?: string }>();

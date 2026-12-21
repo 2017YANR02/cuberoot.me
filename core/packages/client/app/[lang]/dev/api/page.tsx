@@ -1328,6 +1328,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'content', m: 'DELETE', p: '/v1/paint/drawings/:id', g: 'login', zh: '删画作', en: 'Delete drawing' },
 
   // ---- timer ----
+  { d: 'timer', m: 'POST', p: '/v1/timer/sync', g: 'login', zh: '上传并拉取新增成绩', en: 'Exchange new timer solves' },
   { d: 'timer', m: 'GET', p: '/v1/timer/backup', g: 'login', zh: '取计时器云备份', en: 'Fetch timer backup' },
   { d: 'timer', m: 'POST', p: '/v1/timer/backup', g: 'login', zh: '上传计时器备份', en: 'Upload timer backup' },
   { d: 'timer', m: 'DELETE', p: '/v1/timer/backup', g: 'login', zh: '删除备份', en: 'Delete backup' },

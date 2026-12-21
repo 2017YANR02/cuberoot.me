@@ -301,6 +301,16 @@ CREATE TABLE timer_backups (
   updated_at  BIGINT      NOT NULL
 );
 
+-- Incremental, append-only stream. A transaction lock per owner orders commits.
+CREATE TABLE timer_sync (
+  revision BIGSERIAL PRIMARY KEY,
+  wca_id VARCHAR(20) NOT NULL,
+  solve_id TEXT NOT NULL,
+  entry JSONB NOT NULL,
+  UNIQUE (wca_id, solve_id)
+);
+CREATE INDEX timer_sync_owner_revision ON timer_sync(wca_id, revision);
+
 -- ── 10c. timer_boot_events (migration 0166_timer_boot_events.sql) ──
 -- Anonymous one-row-per-opening timer startup outcomes. The server stores only
 -- coarse runtime buckets; raw UA, IP, error text, and account identity are absent.
