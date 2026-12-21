@@ -5,6 +5,7 @@ import { effectiveMs } from '@cuberoot/shared/timer/types';
 import { authHeaders } from './admin-api';
 import { apiUrl } from './api-base';
 import { sessionFetch } from './session-fetch';
+import { localTimerSnapshot } from './local-timer-snapshot';
 
 export function stageFromTimerBackup(blob: string): AssessmentStage | null {
   const database = parseTimerDatabaseJson(blob, { nowMs: 0, sessionId: 'default' });
@@ -27,8 +28,7 @@ let last: { owner: string; updatedAt: number; bytes: number; count: number; stag
 export async function readTimerStage(owner: string, signal: AbortSignal) {
   signal.throwIfAborted();
   try {
-    // Read only the active database, including the versions supported by the timer.
-    const blob = localStorage.getItem('cuberoot-timer.v3') ?? localStorage.getItem('cuberoot-timer.v2') ?? localStorage.getItem('cuberoot-timer.v1');
+    const blob = localTimerSnapshot();
     const local = blob && stageFromTimerBackup(blob);
     if (local) return local;
   } catch { /* Browser storage is optional. */ }

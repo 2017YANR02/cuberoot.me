@@ -1,5 +1,5 @@
-import { timerPracticeContents as sharedPracticeContents } from '@cuberoot/shared/timer';
-export { selectedTimerPracticeContent, type TimerPracticeContent } from '@cuberoot/shared/timer';
+import { timerPracticeContents as sharedPracticeContents } from '@cuberoot/shared/timer/practice-navigation';
+export { selectedTimerPracticeContent, type TimerPracticeContent } from '@cuberoot/shared/timer/practice-navigation';
 
 export const TIMER_PRACTICE_SCRAMBLE_PARAM = 'practiceScramble';
 

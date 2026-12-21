@@ -7,7 +7,7 @@
  * 三盲 / 换位子不是 ALG_PUZZLES 里的魔方阶,但各自是一个独立项目(整套编码体系 /
  * 一类构造法,不是某个魔方的一套公式),所以排在魔方之后、同一个下拉里。
  */
-import { ALG_PUZZLES } from '@cuberoot/shared';
+import { ALG_PUZZLES } from '@cuberoot/shared/alg-catalog';
 import PuzzlePicker, { type PuzzlePickerGroup } from '@/components/PuzzlePicker/PuzzlePicker';
 import { eventDisplayName } from '@/lib/wca-events';
 import { tr } from '@/i18n/tr';

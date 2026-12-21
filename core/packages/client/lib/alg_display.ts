@@ -14,7 +14,8 @@
  * 纯字符串操作,不过 cubing.js —— 括号、`=` 标记、`·↑↓` 指法记号都要原样保留。
  */
 
-import { type AlgCase, is3x3TopLayerSet } from '@cuberoot/shared/alg';
+import type { AlgCase } from '@cuberoot/shared/alg-types';
+import { is3x3TopLayerSet } from '@cuberoot/shared/alg-catalog';
 import { mergeAdjacentMoves, renderMove, toMoveString, tokenizeMoves } from '@cuberoot/shared/alg-notation';
 import { algHtmlText, editAlgHtmlText, type AlgTextEdit } from '@/lib/alg_html';
 

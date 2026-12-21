@@ -18,7 +18,7 @@ import {
   isScramble222Type,
   type Scramble222Mode,
   type Scramble222Type,
-} from '@cuberoot/shared/timer';
+} from '@cuberoot/shared/timer/scramble-222';
 
 export {
   cstimer222Spec,
@@ -26,8 +26,8 @@ export {
   SCRAMBLE_222_TYPE_CATALOG,
   SCRAMBLE_222_TYPES,
   WCA_SCRAMBLE_222_TYPES,
-} from '@cuberoot/shared/timer';
-export type { Scramble222Mode, Scramble222Type } from '@cuberoot/shared/timer';
+} from '@cuberoot/shared/timer/scramble-222';
+export type { Scramble222Mode, Scramble222Type } from '@cuberoot/shared/timer/scramble-222';
 
 const KEY = 'cuberoot.gen.222_mode';
 const TYPE_KEY = 'cuberoot.gen.222_type';

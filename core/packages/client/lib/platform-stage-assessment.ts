@@ -41,16 +41,7 @@ export function storeStageAssessment(owner: string, record: MeasuredStage) {
   persistItem(key(owner), JSON.stringify(record));
 }
 
-export function stageAssessmentReturn(value: string | null) {
-  if (!value || !/^\/(?:zh\/)?platform(?:[/?#]|$)/.test(value) || /[\\\u0000-\u001f]/.test(value)) return '/platform';
-  const resolved = new URL(value, 'https://cuberoot.me');
-  if (!/^\/(?:zh\/)?platform(?:\/|$)/.test(resolved.pathname)) return '/platform';
-  return resolved.pathname + resolved.search + resolved.hash;
-}
-
-export function stageAssessmentHref(returnTo: string) {
-  return `/timer?${new URLSearchParams({ event: '333', assess: 'stage', return: returnTo })}`;
-}
+export { stageAssessmentReturn, stageAssessmentHref } from './platform-stage-url';
 
 // The course catalog, unlike the timer, also lists non-time events and puzzles
 // without an automatic scramble. Never let a missing mapping fall through to 333.

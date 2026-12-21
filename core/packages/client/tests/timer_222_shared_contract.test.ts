@@ -77,7 +77,7 @@ describe('shared 2x2 scramble contract', () => {
 describe('2x2 single-source consumers', () => {
   it('keeps the client adapter limited to persistence and hooks', () => {
     const adapter = source('lib/scramble-222-mode.ts');
-    expect(adapter).toContain("from '@cuberoot/shared/timer'");
+    expect(adapter).toContain("from '@cuberoot/shared/timer/scramble-222'");
     expect(adapter).not.toMatch(/const\s+TYPE_META\b/);
     expect(adapter).not.toMatch(/export\s+const\s+SCRAMBLE_222_TYPES\s*=/);
     expect(adapter).not.toContain("key: '2223'");

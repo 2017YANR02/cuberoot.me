@@ -8,7 +8,7 @@ import { toWcaEventId } from './wca-events';
 import { apiUrl } from './api-base';
 import { judgeRecordTag, type JudgedRecord, type KeatonedInfo, type RecordsSnapshot } from './record-tag';
 import type { WcaResultRow as WcaPersonResultRow } from './wca-person-api';
-import { parseTimerWcaCompetitionScrambles } from '@cuberoot/shared/timer';
+import { parseTimerWcaCompetitionScrambles } from '@cuberoot/shared/timer/wca-source-config';
 
 /** Recon round (`1`/`2`/`3`/`f`) → WCA round_type_id variants (incl. combined / cutoff). */
 export const ROUND_VARIANTS: Record<string, string[]> = {

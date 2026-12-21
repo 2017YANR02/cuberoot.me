@@ -18,7 +18,8 @@
  *      4x4 pool is sized to keep every worker fed (worker_count + 2);
  *      other events stay at 3 since their solver is single-worker anyway.
  */
-import { randomMoveScrambleNxN, TIMER_ORDER_MAX } from '@cuberoot/shared/timer';
+import { randomMoveScrambleNxN } from '@cuberoot/shared/timer/scramble';
+import { TIMER_ORDER_MAX } from '@cuberoot/shared/timer/types';
 export { randomMoveScrambleNxN };
 import { cstimerScramble444 } from './cstimer-444';
 import { cstimerScramble } from './cstimer-scramble';

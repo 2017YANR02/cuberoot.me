@@ -12,8 +12,8 @@
  */
 import { CUBE_FILL, type CubeFace } from './cube-colors';
 
-import { orientedFaceColors } from '@cuberoot/shared/timer';
-export { CUBE_ORIENTATIONS, applyOrientationPrefix, orientedFaceColors, faceShowingColor, orientationForBottomFace, type CubeOrientationOption } from '@cuberoot/shared/timer';
+import { orientedFaceColors } from '@cuberoot/shared/timer/cube-orientation';
+export { CUBE_ORIENTATIONS, applyOrientationPrefix, orientedFaceColors, faceShowingColor, orientationForBottomFace, type CubeOrientationOption } from '@cuberoot/shared/timer/cube-orientation';
 
 /** 朝向对应的六面实色。给 3D 渲染器做实例级覆写，不改 `/sim` 的全局用户配色。 */
 export function orientedCubeFaceColors(

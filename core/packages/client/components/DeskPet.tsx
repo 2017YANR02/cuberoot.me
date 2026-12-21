@@ -16,7 +16,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { useAssistantWorkspace } from '@/hooks/useAssistantWorkspace';
 import { rememberReplayTraining, replayReturnChannel } from '@/lib/replay-training-session';
 import { ASSISTANT_PAGE_DRAFT_EVENT, assistantConversations, assistantOwner, type AssistantPageDraft } from '@/lib/assistant-conversations';
-import { SITE_ASSISTANT_QUESTION_MAX_LENGTH } from '@cuberoot/shared/site-assistant';
+import { SITE_ASSISTANT_QUESTION_MAX_LENGTH } from '@cuberoot/shared/site-assistant-limits';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
@@ -26,7 +26,6 @@ import { useFeedbackUnread, refreshFeedbackUnread } from '@/lib/feedback-unread'
 import { useAlgSubmissionUnread, refreshAlgSubmissionUnread } from '@/lib/alg-submission-unread';
 import { useNotificationsUnread, refreshNotificationsUnread } from '@/lib/notifications-unread';
 import AppLink from '@/components/AppLink';
-import { AdminTools } from '@/components/AuthTokenRefresher';
 import { ClearButton } from '@/components/ClearButton';
 import { persistItem } from '@/lib/safe-storage';
 import { createDeskPetShakeController } from '@/lib/deskpet-shake';
@@ -69,6 +68,7 @@ const useIsoLayout = typeof document !== 'undefined' ? useLayoutEffect : useEffe
 const loadDeskPetSearch = () => import('@/components/DeskPetSearch');
 const DeskPetSearch = dynamic(loadDeskPetSearch, { ssr: false });
 const warmDeskPetSearch = () => { void loadDeskPetSearch().catch(() => {}); };
+const AdminTools = dynamic(() => import('./AdminTools').then(module => module.AdminTools));
 // Lazy: admin-only new-submission dropdown, only loads when an admin opens it.
 const AdminSubmissionsPanel = dynamic(() => import('@/components/AdminSubmissionsPanel'), { ssr: false });
 // Lazy: the floating metronome, only loads once the user opens it from the toolbar.
@@ -2243,7 +2243,9 @@ export default function DeskPet() {
         onCompose={(draft = '') => setSearchOpen(true, draft)} />}
       <div style={!showFullPet || searchOpen ? { display: 'none' } : maskInitialNight ? { visibility: 'hidden' } : undefined} className={`clawd-deskpet${touchActionsVisible ? ' touch-actions' : ''}`} data-home-pet={homeRoute ? (showFullPet ? 'expanded' : 'collapsed') : undefined} data-size={size} data-char={character} data-original={ORIGINAL_CHARACTERS.some(pet => pet.id === character)} data-pixel={THEMES[character].pixel} ref={rootRef}>
         <style>{CSS}</style>
-        <AdminTools centerX={VC[character][0]} />
+        {mounted && (isAdmin || getRolePreview() || (user && canTestRoles())) && (
+          <AdminTools centerX={VC[character][0]} />
+        )}
         <svg ref={svgRef} xmlns="http://www.w3.org/2000/svg" viewBox="-15 -25 45 45" aria-hidden>
           <defs>
             <style>{`

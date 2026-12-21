@@ -7,10 +7,7 @@ export const SITE_ASSISTANT_DAILY_LIMIT = 1000;
 export const SITE_ASSISTANT_ARTIFACT_FORMAT = 'algorithms-v1';
 export { resolveAssistantTime, resolveAssistantYears } from './site_assistant_time';
 export const SITE_ASSISTANT_TIMEOUT_MS = 60_000;
-/** Match the question and history limits accepted by the assistant API. */
-export const SITE_ASSISTANT_QUESTION_MAX_LENGTH = 8000;
-export const SITE_ASSISTANT_HISTORY_MESSAGE_MAX_LENGTH = 12000;
-export const SITE_ASSISTANT_ANSWER_MAX_LENGTH = 12000;
+export { SITE_ASSISTANT_QUESTION_MAX_LENGTH, SITE_ASSISTANT_HISTORY_MESSAGE_MAX_LENGTH, SITE_ASSISTANT_ANSWER_MAX_LENGTH } from './site_assistant_limits';
 export type AssistantThinkingMode = 'auto' | 'fast' | 'deep';
 export const CHAT_PROVIDERS = ['openai', 'bailian', 'deepseek'] as const;
 export type ChatProvider = typeof CHAT_PROVIDERS[number];

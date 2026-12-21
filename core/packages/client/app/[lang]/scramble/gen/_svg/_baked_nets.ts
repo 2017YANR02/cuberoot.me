@@ -15,7 +15,7 @@ import { BABY_FTO } from './_nets/baby_fto';
 import { MASTER_TETRAMINX } from './_nets/master_tetraminx';
 import { KILOMINX } from './_nets/kilominx';
 import { REDI_CUBE } from './_nets/redi_cube';
-import { rediScrambleForCubing } from '@cuberoot/shared/timer';
+import { rediScrambleForCubing } from '@cuberoot/shared/timer/redi-notation';
 import { renderKilominxScrambleSvg } from './kilominx_svg';
 
 const REGISTRY: Record<string, PuzzleNetDef> = {

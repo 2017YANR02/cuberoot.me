@@ -4,7 +4,6 @@ import { buildSimQuery } from './sim-recon-link';
 import { algorithmOverviewCards, algorithmOverviewSets, createAssistantAlgorithmLoader } from '@cuberoot/shared/site-assistant-algorithms';
 import type { AlgCatalogSnapshot, AlgFile } from '@cuberoot/shared/alg-types';
 import type { AssistantTurn } from '@/components/SiteAssistantDialog';
-import { readAlgLibrary } from './alg-library-cache';
 import { apiUrl } from './api-base';
 
 /** Older completed replies can contain just the explanation, including on restore. */
@@ -16,13 +15,16 @@ export function missingOverviewExamples(turn: AssistantTurn, lang: 'zh'|'en') {
     !result.artifacts?.some(a => (a.kind === 'algorithms' && a.puzzle === puzzle && a.set === set) ||
       (a.kind === 'table' && a.links?.some(link => link?.startsWith(`/alg/${puzzle}/${set}/`)))));
   if (!targets.length) return;
-  return algorithmOverviewCards(targets, lang, puzzle => readAlgLibrary<AlgCatalogSnapshot>(`assistant-overview:${puzzle}`, async () => {
-    const response = await fetch(apiUrl(`/v1/alg/sets/${puzzle}/catalog`), {signal:AbortSignal.timeout(5000)});
-    if (!response.ok) throw new Error('Algorithm catalog unavailable');
-    const catalog: AlgCatalogSnapshot = await response.json();
-    if (catalog.puzzle !== puzzle || !Array.isArray(catalog.sets)) throw new Error('Invalid algorithm catalog');
-    return catalog;
-  }));
+  return algorithmOverviewCards(targets, lang, async puzzle => {
+    const { readAlgLibrary } = await import('./alg-library-cache');
+    return readAlgLibrary<AlgCatalogSnapshot>(`assistant-overview:${puzzle}`, async () => {
+      const response = await fetch(apiUrl(`/v1/alg/sets/${puzzle}/catalog`), {signal:AbortSignal.timeout(5000)});
+      if (!response.ok) throw new Error('Algorithm catalog unavailable');
+      const catalog: AlgCatalogSnapshot = await response.json();
+      if (catalog.puzzle !== puzzle || !Array.isArray(catalog.sets)) throw new Error('Invalid algorithm catalog');
+      return catalog;
+    });
+  });
 }
 
 export function assistantAlgorithmDiagramOptions(puzzle: AssistantAlgorithmCard['puzzle']) {

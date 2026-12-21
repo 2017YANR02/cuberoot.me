@@ -4,4 +4,4 @@ export {
   optimalPocketScramble,
   optimalPocketSolveCodes,
   wcaPocketScramble,
-} from '@cuberoot/shared/timer';
+} from '@cuberoot/shared/timer/pocket-scramble';

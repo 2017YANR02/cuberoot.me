@@ -4,4 +4,4 @@ export {
   toCubingKilominx,
   fromCubingKilominx,
   type KilominxNotation,
-} from '@cuberoot/shared/timer';
+} from '@cuberoot/shared/kilominx-notation';

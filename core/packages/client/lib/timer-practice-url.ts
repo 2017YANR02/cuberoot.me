@@ -1,7 +1,9 @@
-import { stageAssessmentReturn } from './platform-stage-assessment';
-import { ALG_CATALOG } from '@cuberoot/shared/alg';
-import { TIMER_333_SCRAMBLE_TYPES, isScramble222Type, timerEventIdFromSelector } from '@cuberoot/shared/timer';
-import { PUZZLE_EVENT, resolveAlgPuzzle } from '@/app/[lang]/alg/_trainer/events';
+// Every AppLink canonicalizes training URLs. Keep solvers and formula loaders out of that path.
+import { stageAssessmentReturn } from './platform-stage-url';
+import { ALG_CATALOG } from '@cuberoot/shared/alg-catalog';
+import { TIMER_333_SCRAMBLE_TYPES, timerEventIdFromSelector } from '@cuberoot/shared/timer/event-catalog';
+import { isScramble222Type } from '@cuberoot/shared/timer/scramble-222';
+import { PUZZLE_EVENT, resolveAlgPuzzle } from '@cuberoot/shared/timer/training-events';
 import { canonicalZbllSubgroupSlug } from './alg_zbll_subgroups';
 
 type Search = string | { toString(): string };

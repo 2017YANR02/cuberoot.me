@@ -13,7 +13,7 @@ import {
   parseActivityCode, trimWcif,
   type RawWcif, type ScheduleData, type ScheduleActivity, type RoundInfo,
 } from '@cuberoot/shared/comp-schedule';
-import { timerWcaScrambleSourceLine } from '@cuberoot/shared/timer';
+import { timerWcaScrambleSourceLine } from '@cuberoot/shared/timer/wca-source-config';
 
 // Re-export the shared shapes so existing local imports keep working unchanged.
 export type {

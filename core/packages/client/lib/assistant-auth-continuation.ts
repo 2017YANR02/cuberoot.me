@@ -1,4 +1,4 @@
-import { SITE_ASSISTANT_QUESTION_MAX_LENGTH } from '@cuberoot/shared/site-assistant';
+import { SITE_ASSISTANT_QUESTION_MAX_LENGTH } from '@cuberoot/shared/site-assistant-limits';
 import { safeNext } from './safe-next';
 
 const KEY = 'cuberoot-assistant-auth-draft';

@@ -6,7 +6,7 @@ import TrainingStatsPanel, { TrainingSelfPractice } from '@/components/TrainingS
 import { useTrainingStats } from '@/hooks/useTrainingStats';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { loadAlg, type AlgCase } from '@cuberoot/shared';
+import { loadAlg, type AlgCase } from '@cuberoot/shared/alg';
 import { parseAsInteger, parseAsString } from 'nuqs';
 import { useTrainingQueryState as useQueryState } from '@/lib/training-host';
 import BoolToggle from '@/components/BoolToggle';

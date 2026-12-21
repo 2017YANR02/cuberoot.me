@@ -17,7 +17,6 @@ import { useQueryState, parseAsStringEnum } from 'nuqs';
 import BoolToggle from '@/components/BoolToggle';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { ExternalLink, HelpCircle, Copy } from '@app-foundation/icons/lucide';
-import * as XLSX from 'xlsx';
 import { search as cmtSearch, expand as cmtExpand } from './engine';
 import { persistItem } from '@/lib/safe-storage';
 import './commutator.css';
@@ -446,7 +445,7 @@ function ExcelTab({
         setStatus({ msg: t('读取文件中…', 'Reading file…') });
         setTableHtml('');
         try {
-            const buf = await file.arrayBuffer();
+            const [buf, XLSX] = await Promise.all([file.arrayBuffer(), import('xlsx')]);
             const wb = XLSX.read(buf, { type: 'array' });
             const sheet = wb.Sheets[wb.SheetNames[0]];
 
