@@ -10,8 +10,8 @@ import { OLL_SET, PLL_SET } from '@/lib/recognize-sets';
 import { parsePastedScrambles } from '@/lib/scramble-lines';
 import { inputTurns } from '@/app/[lang]/cubing-lab/repair/turn-input';
 import { candidateStates, narrowStates, parseTurns, progressStates, repairTurns, searchProgressStates, verifiedShortcut, type Observation } from '@/app/[lang]/cubing-lab/repair/repair-engine';
-import { drillForCases, frontRightSlots, matching, positions, possible, recommend, remember, review, validConfusions, withoutClue } from '@/app/[lang]/cubing-lab/peek/positions';
-import { question } from '@/app/[lang]/cubing-lab/peek/judgment';
+import { closestPair, compareSticker, drillForCases, faces, frontRightSlots, matching, names, positions, possible, recommend, remember, review, sideRelation, validConfusions, withoutClue, type Position } from '@/app/[lang]/cubing-lab/peek/positions';
+import { question, sharedClues } from '@/app/[lang]/cubing-lab/peek/judgment';
 import { calibration, firstTurn, headStarts, laneClock, outcome, planRace, recordFinish, teamMargin, teamStreak, type Round } from '@/app/[lang]/cubing-lab/duel/race';
 import { raceCues } from '@/app/[lang]/cubing-lab/duel/cues';
 import { libraryPracticeLink, libraryPracticeText, phrase, practiceTextFromLink, recallMoves, toText } from '@/lib/echo-phrase';
@@ -245,6 +245,94 @@ it('solves the pictured question for every OLL and PLL training angle', () => {
       }
     }
   }
+});
+
+it('shows the closest front and right view for each chosen PLL pair, in either order', () => {
+  function differences(a: Position, b: Position) {
+    const changed = a.stickers.map((face, index) => face !== b.stickers[index]);
+    return [changed.slice(0, 6).filter(Boolean).length, changed.filter(Boolean).length];
+  }
+  const counts = [0, 0, 0, 0, 0];
+  for (const [i, a] of names.entries()) for (const b of names.slice(i + 1)) {
+    const { target, other } = closestPair(a, b);
+    expect([target.name, other.name]).toEqual([a, b]);
+    expect(closestPair(b, a)).toEqual({ target: other, other: target });
+    const views = positions.filter(p => p.name === a).flatMap(left =>
+      positions.filter(p => p.name === b).map(right => differences(left, right)));
+    const best = views.sort(([x, xt], [y, yt]) => x - y || xt - yt)[0];
+    expect(differences(target, other)).toEqual(best);
+    counts[best[0]]++;
+    for (const slot of frontRightSlots) {
+      const clue = compareSticker(target, other, slot, frontRightSlots);
+      if (!clue) continue;
+      expect(clue.outcomes).toHaveLength(3);
+      for (const outcome of clue.outcomes) {
+        const allowed = positions.filter(p => (p.name === a || p.name === b)
+          && sideRelation(p.stickers[slot], p.stickers[clue.j]) === outcome.relation);
+        expect(new Set(outcome.cases)).toEqual(new Set(allowed.map(p => p.name)));
+        if (outcome.cases.length !== 2) continue;
+        const proof = sharedClues(target, other, slot, clue.j, outcome.relation, frontRightSlots)!;
+        const clues = [slot, clue.j];
+        const fits = allowed.filter(p => clues.every(i => p.stickers[i] === proof.example.stickers[i]));
+        expect(proof.extra.every(i => frontRightSlots.includes(i) && !clues.includes(i))).toBe(true);
+        for (const [name, patterns] of [[a, proof.left], [b, proof.right]] as const) {
+          const actual = fits.filter(p => p.name === name).map(p => proof.extra.map(i => p.stickers[i]).join(''));
+          expect(patterns.length).toBeGreaterThan(0);
+          expect(new Set(patterns.map(row => row.join('')))).toEqual(new Set(actual));
+        }
+        expect(proof.left.every(x => proof.right.every(y => x.join('') !== y.join('')))).toBe(true);
+      }
+    }
+  }
+  expect(counts).toEqual([0, 104, 84, 19, 3]);
+  const { target, other } = closestPair('Ua', 'Ub');
+  const example = compareSticker(target, other, 1, frontRightSlots)!;
+  expect(example.j).toBe(3);
+  expect(sharedClues(target, other, 1, 3, 'adjacent', frontRightSlots)).toMatchObject({
+    example: other, extra: [4], left: [['B']], right: [['L']],
+  });
+  expect(example.outcomes).toEqual([
+    { relation: 'same', cases: ['Ua'] }, { relation: 'opposite', cases: ['Ub'] },
+    { relation: 'adjacent', cases: ['Ua', 'Ub'] },
+  ]);
+});
+
+it('carries the recognition angle across color choices, even if its name sorts last', () => {
+  const originals = new Set<string>();
+  for (const key of PLL_SET.allKeys()) {
+    const [name, rotation] = key.split('/');
+    const rival = name === 'T' ? 'Jb' : 'T';
+    for (const dTurn of PLL_SET.turnOptions) {
+      const { original, target, other } = drillForCases([rival, name].sort().join('-'), key + '/' + dTurn)!;
+      const instance = { name, rotation, dTurn, colorShift: 2, crossColor: 'r' };
+      const state = applyScramble(3, PLL_SET.image(instance, true).setup);
+      const pattern = faces.flatMap(face => state[face].slice(0, 3).map(color =>
+        faces.find(side => state[side][4] === color)));
+      expect(original!.target.stickers).toEqual(pattern);
+      expect(original!.other.name).toBe(rival);
+      expect([target, other]).not.toContain(original!.target);
+      expect([target, other]).not.toContain(original!.other);
+      originals.add(pattern.join(''));
+    }
+  }
+  expect(originals.size).toBe(284);
+  for (const bad of ['T/d/d', 'Jb/y/z', 'Ga/y/d', 'T//d/', 'T']) {
+    expect(drillForCases('Jb-T', bad)?.original).toBeUndefined();
+  }
+});
+
+it('distinguishes a color clue in two examples from one that excludes a case at any angle', () => {
+  const { target, other } = drillForCases('Jb-T', "Jb/y'/d'")!.original!;
+  expect(frontRightSlots.filter(i => target.stickers[i] !== other.stickers[i])).toEqual([4]);
+  const ref = compareSticker(target, other, 4, frontRightSlots)!;
+  expect(ref).toMatchObject({ left: 'same', right: 'opposite', onlyLeft: false, onlyRight: true });
+  const relations = (name: string) => positions.filter(p => p.name === name)
+    .map(p => sideRelation(p.stickers[ref.j], p.stickers[4]));
+  expect(relations('Jb')).not.toContain('opposite');
+  expect(relations('T')).toContain('same');
+  expect(compareSticker(target, other, 0, frontRightSlots)).toBeUndefined();
+  expect(compareSticker(target, other, 7, frontRightSlots)).toBeUndefined();
+  expect(validConfusions([...remember([], target, other), ...remember([], other, target)])).toBe(false);
 });
 
 it('keeps a pair from the recognition trainer and ignores an invalid or identical pair', () => {

@@ -1,14 +1,17 @@
 'use client';
 
 import { Suspense } from 'react';
-import { parseAsString, useQueryState } from 'nuqs';
+import { parseAsString, useQueryStates } from 'nuqs';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { Lab } from '../Lab';
 import Peek from './Peek';
 
 function Practice() {
-  const [pair] = useQueryState('pair', parseAsString.withDefault(''));
-  return <Peek key={pair} initialPair={pair} />;
+  const [{ pair, angle }] = useQueryStates({
+    pair: parseAsString.withDefault(''),
+    angle: parseAsString.withDefault(''),
+  });
+  return <Peek key={JSON.stringify([pair, angle])} initialPair={pair} angle={angle} />;
 }
 
 export default function Page() {

@@ -11,8 +11,9 @@ import Link from '@/components/AppLink';
 import PageBackLink from '@/components/PageBackLink';
 import Sq1ToolNav from '@/components/Sq1ToolNav';
 import { sessionStoreFor, useSessionHydrated } from '@/lib/session-store';
-import { allPllCaseNames, isHelpKey } from '@/lib/pll-helpers';
+import { allPllCaseNames, caseToKey, isHelpKey } from '@/lib/pll-helpers';
 import { recognizeSetFor } from '@/lib/recognize-sets';
+import type { PllCaseInstance } from '@/lib/scramble-generator';
 import { VisualCube } from '@/components/VisualCube';
 import { CaseThumb } from '@/components/CaseThumb';
 import { tr } from '@/i18n/tr';
@@ -21,14 +22,16 @@ import { Check } from 'lucide-react';
 
 type BilingualText = { zh: string; en: string };
 
-function FollowUpPractice({ set, answer, guess, turn, returnFocus }: {
-  set: string; answer: string; guess: string; turn: string; returnFocus: () => void;
+function FollowUpPractice({ set, instance, guess, returnFocus }: {
+  set: string; instance: PllCaseInstance; guess: string; returnFocus: () => void;
 }) {
-  // Only pass public case names and AUF. Opening the exercise must not consume the
-  // current question or overwrite a learner's saved rhythm.
+  // Only share public case names and the viewing angle. Color preferences,
+  // times and history stay in this browser.
+  const { name: answer, dTurn: turn } = instance;
   if (set === 'pll' && allPllCaseNames.has(answer)) {
     const pair = allPllCaseNames.has(guess) && guess !== answer ? [answer, guess].sort() : [answer];
-    return <Link className="btn-secondary" href={`/cubing-lab/peek?pair=${pair.join('-')}`}
+    const query = new URLSearchParams({ pair: pair.join('-'), angle: caseToKey(instance) + '/' + turn });
+    return <Link className="btn-secondary" href={`/cubing-lab/peek?${query}`}
       target="_blank" rel="noopener noreferrer" onClick={returnFocus}>
       {pair.length === 2
         ? tr({ zh: `对比 ${pair.join(' / ')}`, en: `Compare ${pair.join(' / ')}` })
@@ -493,7 +496,7 @@ export default function RecognizeTrainer({
                 {tr({ zh: '放弃 (S/?)', en: 'Give up (S/?)' })}
               </button>
             ) : currentCase && (
-              <FollowUpPractice set={recog.id} answer={currentCase.name} guess={mistake} turn={currentCase.dTurn}
+              <FollowUpPractice set={recog.id} instance={currentCase} guess={mistake}
                 returnFocus={() => hint.current?.focus({ preventScroll: true })} />
             )}
           </div>

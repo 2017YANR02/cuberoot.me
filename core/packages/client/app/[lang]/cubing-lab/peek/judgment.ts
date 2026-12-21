@@ -1,5 +1,5 @@
 import { randomElement as pick, shuffle } from '@/lib/pll-helpers';
-import { frontRightSlots, names, positions, repeatedCorner, slots, type Pll, type Position, type Side } from './positions';
+import { frontRightSlots, names, positions, repeatedCorner, sideRelation, slots, type Pll, type Position, type Side, type SideRelation } from './positions';
 
 export type Pair = [Pll, Pll];
 export type Verdict = Pll | 'both';
@@ -34,6 +34,32 @@ function discriminator(a: Position[], b: Position[], available: number[]) {
     const left = colors(a, i);
     return b.every(p => !left.includes(p.stickers[i]));
   }).sort((i, j) => colors(a, i).length + colors(b, i).length - colors(a, j).length - colors(b, j).length)[0];
+}
+
+// Two PLLs can admit the same relation even if the colors shown on the
+// comparison board differ. Pin two actual colors, then separate all matching
+// angles. Prefer an example already on the board and a single extra sticker.
+export function sharedClues(a: Position, b: Position, focus: number, anchor: number,
+  relation: SideRelation, available: number[]) {
+  const shown = [focus, anchor];
+  const rows = positions.filter(p => (p.name === a.name || p.name === b.name)
+    && sideRelation(p.stickers[focus], p.stickers[anchor]) === relation);
+  const remaining = available.filter(i => !shown.includes(i));
+  for (const example of [a, b, ...rows]) {
+    const group = rows.filter(p => same(p, example, shown));
+    const left = group.filter(p => p.name === a.name);
+    const right = group.filter(p => p.name === b.name);
+    if (!left.length || !right.length) continue;
+    const at = discriminator(left, right, remaining);
+    const extra = at !== undefined ? [at]
+      : remaining.flatMap((i, n) => remaining.slice(n + 1).map(j => [i, j]))
+        .find(pair => left.every(x => right.every(y => !same(x, y, pair))));
+    if (!extra) continue;
+    const variants = (group: Position[]) => group
+      .filter((p, n) => group.findIndex(q => same(p, q, extra)) === n)
+      .map(p => extra.map(i => p.stickers[i]));
+    return { example, extra, left: variants(left), right: variants(right) };
+  }
 }
 
 export function question(first: Pll, second: Pll, frontRight: boolean,

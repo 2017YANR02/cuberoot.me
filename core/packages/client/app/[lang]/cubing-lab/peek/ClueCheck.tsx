@@ -5,6 +5,7 @@ import { randomElement as pick } from '@/lib/pll-helpers';
 import Board, { coordinate, useSideName } from './Board';
 import { frontRightSlots, names, slots, type Pll } from './positions';
 import { question, type Question, type Verdict } from './judgment';
+import ReviewPanel from './ReviewPanel';
 import s from './Peek.module.css';
 
 export default function ClueCheck({ first, frontRight, exit }: {
@@ -48,7 +49,7 @@ export default function ClueCheck({ first, frontRight, exit }: {
     setView('original');
   }
 
-  return <div className={s.quiz}>
+  return <ReviewPanel exit={exit}>
     <div className={s.game}>
       <Board boardRef={board} frontRight={frontRight} position={current}
         visible={view === 'original' ? shown : visible}
@@ -102,5 +103,5 @@ export default function ClueCheck({ first, frontRight, exit }: {
       <span>{t('本轮独立判断', 'This unaided check')} <b>{score.right} / {score.total}</b></span>
       <span>{t('小测单独计分，退出后回到原题。', 'Scored separately. Exit to resume your exercise.')}</span>
     </div>
-  </div>;
+  </ReviewPanel>;
 }

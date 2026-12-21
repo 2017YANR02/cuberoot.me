@@ -1,13 +1,15 @@
 import { invertAlg } from '@cuberoot/shared/alg-transform';
 import pll from '@cuberoot/shared/data/pll.json';
 import { applyScramble } from '@cuberoot/shared/timer/reconstruct/state';
-import { randomElement as pick } from '@/lib/pll-helpers';
+import { allPllKeys, D_TURN_OPTIONS, randomElement as pick } from '@/lib/pll-helpers';
+import { scrambleForCase } from '@/lib/scramble-generator';
 
 export type Pll = keyof typeof pll;
 export const names = Object.keys(pll) as Pll[];
 export const faces = ['F', 'R', 'B', 'L'] as const;
 export type Side = typeof faces[number];
 export type Position = { name: Pll; stickers: Side[]; setup: string };
+export type Comparison = { target: Position; other: Position };
 
 // Each triplet runs left-to-right as viewed from outside its face. Both
 // AUFs are necessary. The symmetric cases produce fewer distinct states.
@@ -42,10 +44,15 @@ export function findPosition(key: string) {
 }
 
 export function validConfusions(value: unknown): value is Confusion[] {
+  const seen = new Set<string>();
   return Array.isArray(value) && value.length <= 5 && value.every(pair => {
     if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(key => typeof key === 'string' && key.length === 12)) return false;
     const a = findPosition(pair[0]), b = findPosition(pair[1]);
-    return !!a && !!b && a.name !== b.name;
+    if (!a || !b || a.name === b.name) return false;
+    const key = [a.name, b.name].sort().join('-');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
   });
 }
 
@@ -60,17 +67,59 @@ export function draw(previous?: Position) {
   return pick(positions.filter(p => p.name === name && p !== previous));
 }
 
-// The recognition trainer provides only the case names. Pick the closest
-// starting view of the two cases, then change their angle together.
-export function drillForCases(value: string) {
+// Recreate the trainer image relative to its centers. Whole-cube rotations
+// and the player's chosen color scheme don't affect this pattern.
+function originalPosition(pair: string[], angle: string) {
+  if (!angle || angle.length > 8) return;
+  const [name, rotation, dTurn, extra] = angle.split('/');
+  if (extra !== undefined || !pair.includes(name) || !allPllKeys(pll).includes(name + '/' + rotation)
+    || !D_TURN_OPTIONS.includes(dTurn)) return;
+  const setup = scrambleForCase({ name, rotation, dTurn, crossColor: 'w', colorShift: 0 }, pll);
+  const state = applyScramble(3, setup);
+  const stickers = faces.flatMap(face => state[face].slice(0, 3).map(color =>
+    faces.find(side => state[side][4] === color)));
+  const original = findPosition(stickers.join(''));
+  return original?.name === name ? original : undefined;
+}
+
+// A single difference on F or R outweighs all six hidden stickers. The
+// secondary distance chooses the closest four-face view among ties.
+function distance(a: Position, b: Position, preferFront: boolean) {
+  return slots.reduce((sum, i) => sum + (a.stickers[i] === b.stickers[i] ? 0
+    : preferFront && frontRightSlots.includes(i) ? 7 : 1), 0);
+}
+
+// For a self-picked pair neither angle is fixed. Break ties consistently
+// so reversing the selection swaps the diagrams without changing the view.
+export function closestPair(first: Pll, second: Pll): Comparison {
+  const [a, b] = [first, second].sort();
+  const left = positions.filter(p => p.name === a);
+  const right = positions.filter(p => p.name === b);
+  let target = left[0], other = right[0], best = Infinity;
+  for (const x of left) for (const y of right) {
+    const score = distance(x, y, true);
+    if (score < best) {
+      best = score;
+      target = x;
+      other = y;
+    }
+  }
+  return target.name === first ? { target, other } : { target: other, other: target };
+}
+
+export function drillForCases(value: string, angle = '') {
   if (!value || value.length > 5) return null;
   const pair = value.split('-');
   if (pair.length > 2 || pair[0] === pair[1] || !pair.every(name => names.some(key => key === name))) return null;
-  const target = pick(positions.filter(p => p.name === pair[0]));
-  const others = positions.filter(p => pair[1] ? p.name === pair[1] : p.name !== target.name);
-  const gap = (p: Position) => slots.filter(i => p.stickers[i] !== target.stickers[i]).length;
+  const source = originalPosition(pair, angle);
+  const target = source ?? pick(positions.filter(p => p.name === pair[0]));
+  const rival = pair.find(name => name !== target.name);
+  const others = positions.filter(p => rival ? p.name === rival : p.name !== target.name);
+  const gap = (p: Position) => distance(target, p, !!source);
   const closest = Math.min(...others.map(gap));
-  return retry(target, pick(others.filter(p => gap(p) === closest)));
+  const nearest = others.filter(p => gap(p) === closest);
+  const other = source ? nearest[0] : pick(nearest);
+  return { ...retry(target, other), original: source ? { target, other } : undefined };
 }
 
 // Rotate the same confusing pair together. This preserves the exact visual
@@ -97,6 +146,44 @@ export function repeatedCorner(shown: number[]) {
   if (last === undefined || last % 3 === 1) return null;
   const adjacent = (last + (last % 3 === 0 ? 11 : 1)) % 12;
   return shown.includes(adjacent) ? [adjacent, last] : null;
+}
+
+export type SideRelation = 'same' | 'opposite' | 'adjacent';
+export function sideRelation(a: Side, b: Side): SideRelation {
+  const distance = Math.abs(faces.indexOf(a) - faces.indexOf(b));
+  return distance === 0 ? 'same' : distance === 2 ? 'opposite' : 'adjacent';
+}
+
+// Find a second sticker that makes the difference recognizable without
+// memorizing absolute colors. A rule only transfers if the other PLL
+// cannot show that relation at these coordinates in any orientation.
+export function compareSticker(a: Position, b: Position, i: number, available: number[]) {
+  if (!available.includes(i) || a.stickers[i] === b.stickers[i]) return;
+  const candidates = available.flatMap(j => {
+    if (i === j || repeatedCorner([i, j])) return [];
+    const relation = (p: Position) => sideRelation(p.stickers[i], p.stickers[j]);
+    const left = relation(a), right = relation(b);
+    if (left === right) return [];
+    const onlyLeft = !positions.some(p => p.name === b.name && relation(p) === left);
+    const onlyRight = !positions.some(p => p.name === a.name && relation(p) === right);
+    return [{
+      j, left, right, onlyLeft, onlyRight,
+      unique: Number(onlyLeft) + Number(onlyRight),
+      sameFace: Math.floor(j / 3) === Math.floor(i / 3),
+      unchanged: a.stickers[j] === b.stickers[j],
+    }];
+  });
+  const best = candidates.sort((x, y) => y.unique - x.unique || Number(y.sameFace) - Number(x.sameFace)
+    || Number(y.unchanged) - Number(x.unchanged) || Math.abs(x.j - i) - Math.abs(y.j - i))[0];
+  if (!best) return;
+  // Even when the two pictured relations are decisive, both cases may
+  // share the third relation at other angles. Report all three explicitly.
+  const patterns = positions.filter(p => p.name === a.name || p.name === b.name);
+  const outcomes = (['same', 'opposite', 'adjacent'] as const).map(relation => ({
+    relation,
+    cases: [...possible(patterns.filter(p => sideRelation(p.stickers[i], p.stickers[best.j]) === relation))],
+  }));
+  return { ...best, outcomes };
 }
 
 export function matching(target: Position, shown: number[]) {

@@ -1,63 +1,35 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Lightbulb, RotateCw } from '@app-foundation/icons/lucide';
 import { displayPllName } from '@cuberoot/shared/recon/alg-case-display';
-import AppLink from '@/components/AppLink';
 import BoolToggle from '@/components/BoolToggle';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import TrainingFeedbackOverlay from '@/components/TrainingFeedbackOverlay';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useCopy } from '@/hooks/useCopy';
 import { useT } from '@/hooks/useT';
 import { useTrainingStats } from '@/hooks/useTrainingStats';
-import Board, { coordinate, useSideName } from './Board';
+import Board, { coordinate, useRelationName, useSideName } from './Board';
+import Solution from './AngleSolution';
+import PairReview from './PairReview';
 import ClueCheck from './ClueCheck';
 import { question, type Question } from './judgment';
-import { practiceStore } from '../practiceStore';
+import { useMisses } from './progress';
+import ClearPractice from '../ClearPractice';
 import {
-  draw, drillForCases, faces, findPosition, frontRightSlots, matching, names, possible, positions, recommend, remember, repeatedCorner,
-  retry, review, slots, validConfusions, withoutClue, type Confusion, type Pll, type Position, type Side,
+  draw, drillForCases, findPosition, frontRightSlots, matching, names, possible, positions, recommend, remember, repeatedCorner,
+  retry, review, sideRelation, slots, withoutClue, type Comparison, type Pll, type Position,
 } from './positions';
 import s from './Peek.module.css';
 
 type View = 'proof' | 'seen' | 'other';
-const useMisses = practiceStore<Confusion[]>('peek', [], validConfusions);
+const PairPicker = lazy(() => import('./PairPicker'));
 
-function Solution({ current }: { current: Position }) {
-  const t = useT();
-  const [result, setResult] = useState<'idle' | 'loading' | 'failed' | { text: string; href: string }>('idle');
-  useEffect(() => {
-    if (result !== 'loading') return;
-    let live = true;
-    const timeout = window.setTimeout(() => setResult('failed'), 10_000);
-    void import('./solution').then(m => m.solutionFor(current)).then(match => {
-      if (live) setResult(match ?? 'failed');
-    }).catch(() => { if (live) setResult('failed'); });
-    return () => { live = false; window.clearTimeout(timeout); };
-  }, [current, result]);
-  if (typeof result !== 'string') return <div className={s.solution} role="status">
-    <p className={s.note}>
-      <AppLink href={result.href} target="_blank" rel="noopener noreferrer" className={s.copy}>
-        {t(`${current.name} 解法`, `${current.name} solution`)}
-      </AppLink>{' '}<code>{result.text}</code>
-    </p>
-    <AppLink className="btn-secondary" target="_blank" rel="noopener noreferrer"
-      href={`/cubing-lab/echo?${new URLSearchParams({ alg: result.text })}`}>
-      {t(`按这个角度练 ${current.name}`, `Practice ${current.name} from this angle`)}
-    </AppLink>
-  </div>;
-  return <div className={s.solution} aria-live="polite">
-    {result === 'failed' && <span>{t('暂时没找到匹配的解法。', 'No matching solution available.')}</span>}
-    <button className={s.copy} type="button" onClick={() => setResult(result === 'loading' ? 'idle' : 'loading')}>
-      {result === 'loading' ? t('正在匹配解法，点此取消', 'Matching a solution. Cancel')
-        : result === 'failed' ? t('重试', 'Retry') : t(`查看这个角度的 ${current.name} 解法`, `Show the ${current.name} solution for this angle`)}
-    </button>
-  </div>;
-}
-
-export default function Peek({ initialPair }: { initialPair: string }) {
+export default function Peek({ initialPair, angle }: { initialPair: string; angle: string }) {
   const t = useT();
   const color = useSideName();
+  const describe = useRelationName();
   const { stats, record, unsaved } = useTrainingStats('lab:pll-peek');
   const { data: misses, saved, write } = useMisses();
   const [target, setTarget] = useState(positions[0]);
@@ -70,12 +42,16 @@ export default function Peek({ initialPair }: { initialPair: string }) {
   const [view, setView] = useState<View>('proof');
   const [covered, setCovered] = useState<number | null>(null);
   const [contrast, setContrast] = useState<Position>();
+  const [original, setOriginal] = useState<Comparison>();
+  const [revisit, setRevisit] = useState<Comparison>();
+  const [choosing, setChoosing] = useState(false);
   const [flash, setFlash] = useState(false);
   const [check, setCheck] = useState<Question | null>(null);
   const checkButton = useRef<HTMLButtonElement>(null);
   const [bests, setBests] = useState<Record<number, number>>({});
   const best = bests[available.length];
   const board = useRef<HTMLDivElement>(null);
+  const quiz = useRef<HTMLDivElement>(null);
   const nextButton = useRef<HTMLButtonElement>(null);
   const pair = contrast ? names.filter(name => name === target.name || name === contrast.name) : [];
   const states = useMemo(() => {
@@ -96,10 +72,11 @@ export default function Peek({ initialPair }: { initialPair: string }) {
     ? { ...withoutClue(target, highlights, covered, contrast), slot: coordinate(covered) } : null;
 
   useEffect(() => {
-    const drill = drillForCases(initialPair);
+    const drill = drillForCases(initialPair, angle);
     setTarget(drill?.target ?? draw());
     setContrast(drill?.other);
-  }, [initialPair]);
+    setOriginal(drill?.original);
+  }, [initialPair, angle]);
   useEffect(() => {
     if (!flash) return;
     const timer = window.setTimeout(() => setFlash(false), 520);
@@ -134,10 +111,12 @@ export default function Peek({ initialPair }: { initialPair: string }) {
     requestAnimationFrame(() => nextButton.current?.focus({ preventScroll: true }));
   }
 
-  function next(duel: boolean, repeat?: Confusion, keepFocus = false) {
+  function next(duel: boolean, repeat?: Comparison, keepFocus = false) {
     const rival = result?.near.p ?? contrast;
-    const drill = repeat ? retry(findPosition(repeat[0])!, findPosition(repeat[1])!)
+    const drill = repeat ? retry(repeat.target, repeat.other)
       : duel && rival ? retry(target, rival) : null;
+    setRevisit(undefined);
+    setChoosing(false);
     setTarget(drill?.target ?? draw(target));
     setShown([]);
     setContrast(drill?.other);
@@ -166,12 +145,22 @@ export default function Peek({ initialPair }: { initialPair: string }) {
   const count = remaining.size;
   const corner = repeatedCorner(shown);
   const alternate = result?.near.p.name;
-  const stored = result && misses.find(item => item.every(key => {
-    const name = findPosition(key)!.name;
-    return name === target.name || name === alternate;
-  }));
-  const thisAngle = result && stored?.includes(target.stickers.join(''))
-    && stored.includes(result.near.p.stickers.join(''));
+  function savedAngle(a: Position, b: Position) {
+    const stored = misses.find(item => item.every(key => {
+      const name = findPosition(key)!.name;
+      return name === a.name || name === b.name;
+    }));
+    if (!stored) return 'absent';
+    return stored.includes(a.stickers.join('')) && stored.includes(b.stickers.join('')) ? 'same' : 'different';
+  }
+  function saveAction(a: Position, b: Position) {
+    const match = savedAngle(a, b);
+    return <button type="button" className={s.copy} aria-disabled={match === 'same'} aria-live="polite"
+      onClick={() => { if (match !== 'same') write(remember(misses, a, b)); }}>
+      {match === 'same' ? t('已保留这组对比', 'Pair saved')
+        : match === 'different' ? t('替换已存角度', 'Replace saved angle') : t('保留这组对比', 'Save this pair')}
+    </button>;
+  }
   // The default link must not disclose the current unsolved case.
   const checkPair: Pll[] = alternate ? [target.name, alternate] : pair.length ? pair
     : misses[0]?.map(item => findPosition(item)!.name) ?? ['Aa', 'Ga'];
@@ -180,11 +169,8 @@ export default function Peek({ initialPair }: { initialPair: string }) {
     if (contrast && highlights.length === 2) {
       const anchor = highlights.find(i => i !== covered)!;
       const ref = target.stickers[anchor];
-      const relation = (side: Side) => Math.abs(faces.indexOf(ref) - faces.indexOf(side));
-      const describe = (distance: number) => distance === 0 ? t('同色', 'matching colors')
-        : distance === 2 ? t('对色', 'opposite colors') : t('邻色', 'adjacent colors');
-      const actual = describe(relation(target.stickers[covered]));
-      const other = new Set(missing.colors.map(c => describe(relation(c))));
+      const actual = describe(sideRelation(ref, target.stickers[covered]));
+      const other = new Set(missing.colors.map(c => describe(sideRelation(ref, c))));
       if (other.size === 1 && !other.has(actual)) {
         const [a, b] = highlights.map(coordinate);
         const [alternative] = other;
@@ -197,12 +183,34 @@ export default function Peek({ initialPair }: { initialPair: string }) {
       `Without ${missing.slot}, ${missing.names.join(', ')} would also fit. Those cases could show ${missing.colors.map(color).join(' or ')} at ${missing.slot}.`);
   }
 
+  function closeReview() {
+    const id = choosing ? 'picker' : !revisit || revisit === original ? 'original'
+      : [revisit.target.name, revisit.other.name].sort().join('-');
+    setChoosing(false);
+    setRevisit(undefined);
+    requestAnimationFrame(() => (quiz.current?.querySelector<HTMLButtonElement>(`[data-review="${id}"]`)
+      ?? checkButton.current)?.focus());
+  }
+  if (revisit) return <PairReview pair={revisit} frontRight={frontRight}
+    source={choosing ? 'picked' : revisit === original ? 'trainer'
+      : savedAngle(revisit.target, revisit.other) === 'same' ? 'saved' : 'stale'}
+    practice={twoSides => { setFrontRight(twoSides); next(true, revisit); }} exit={closeReview}>
+    {choosing && <button type="button" className={s.copy} onClick={() => setRevisit(undefined)}>
+      {t('重新选', 'Choose again')}
+    </button>}
+    {saveAction(revisit.target, revisit.other)}
+    {!saved && <span role="alert">{t('对比仅本页保留，刷新后可能丢失。',
+      'Pairs are only in this tab. Reloading may lose them.')}</span>}
+  </PairReview>;
+  if (choosing) return <Suspense fallback={<ClientLoadStatus />}>
+    <PairPicker choose={setRevisit} exit={closeReview} />
+  </Suspense>;
   if (check) return <ClueCheck first={check} frontRight={frontRight} exit={() => {
     setCheck(null);
     requestAnimationFrame(() => checkButton.current?.focus({ preventScroll: true }));
   }} />;
   return (
-    <div className={s.quiz}>
+    <div ref={quiz} className={s.quiz}>
       <div className={s.game}>
         <Board key={Number(frontRight)} boardRef={board} frontRight={frontRight} position={current}
           visible={missing ? highlights.filter(i => i !== covered) : result ? available : shown}
@@ -297,10 +305,7 @@ export default function Peek({ initialPair }: { initialPair: string }) {
               <button className="btn-secondary" type="button" onClick={() => next(true)}>
                 <RotateCw size={16} aria-hidden />{t(`加练 ${target.name} / ${alternate}`, `Drill ${target.name} / ${alternate}`)}
               </button>
-              {thisAngle ? <span className={s.note} role="status">{t('已保留这组对比', 'Pair saved')}</span>
-                : <button type="button" className={s.copy} onClick={() => write(remember(misses, target, result.near.p))}>
-                  {stored ? t('替换已存角度', 'Replace saved angle') : t('保留这组对比', 'Save this pair')}
-                </button>}
+              {saveAction(target, result.near.p)}
             </div>
             <p className={s.note}>{t('黄顶绿前打乱', 'Setup with yellow up, green front')} <code>{current.setup}</code>{' '}
               <button className={s.copy} type="button" onClick={() => void copy(current.setup)}>
@@ -310,10 +315,19 @@ export default function Peek({ initialPair }: { initialPair: string }) {
             </p>
             <Solution key={current.setup} current={current} />
           </>}
-          <button type="button" ref={checkButton} className={s.copy}
-            onClick={() => setCheck(question(checkPair[0], checkPair[1], frontRight))}>
-            {t('线索够吗？', 'Enough clues?')} {checkPair.join(' / ')}
-          </button>
+          <div className={s.shortcuts}>
+            <button className={s.copy} type="button" data-review="picker" onClick={() => setChoosing(true)}>
+              {t('自选两种 PLL', 'Pick two PLLs')}
+            </button>
+            {original && pair.includes(original.target.name) && pair.includes(original.other.name)
+              && <button type="button" data-review="original" className={s.copy} onClick={() => setRevisit(original)}>
+                {t('回看识别题', 'Original recognition angle')}
+              </button>}
+            <button type="button" ref={checkButton} className={s.copy}
+              onClick={() => setCheck(question(checkPair[0], checkPair[1], frontRight))}>
+              {t('另开小测', 'Separate quiz')} {checkPair.join(' / ')}
+            </button>
+          </div>
         </div>
       </div>
       <div className={s.stats}>
@@ -324,13 +338,22 @@ export default function Peek({ initialPair }: { initialPair: string }) {
       {misses.length > 0 && <div className={s.misses}>
         <span>{t('已保留的 PLL 对比', 'Saved PLL pairs')}</span>
         {misses.map(item => {
-          const cases = item.map(key => findPosition(key)!.name).sort().join(' / ');
-          return <button key={cases} type="button" className="btn-secondary" onClick={() => next(true, item)}
-            aria-label={t(`换角度复练 ${cases}`, `Retry ${cases} from a new angle`)}>
-            <RotateCw size={15} aria-hidden />{cases}
-          </button>;
+          const [a, b] = item.map(key => findPosition(key)!);
+          const savedPair = { target: a, other: b };
+          const labels = [a.name, b.name].sort();
+          const cases = labels.join(' / ');
+          return <div key={cases} className={s.savedPair}>
+            <button type="button" className="btn-secondary" onClick={() => next(true, savedPair)}
+              aria-label={t(`换角度复练 ${cases}`, `Retry ${cases} from a new angle`)}>
+              <RotateCw size={15} aria-hidden />{cases}
+            </button>
+            <button type="button" className={s.copy} data-review={labels.join('-')} onClick={() => setRevisit(savedPair)}
+              aria-label={t(`回看 ${cases} 原角度`, `Review saved angles for ${cases}`)}>{t('回看', 'Review')}</button>
+          </div>;
         })}
-        <button type="button" className={s.clear} onClick={() => write([])}>{t('清空对比', 'Clear pairs')}</button>
+        <ClearPractice records={misses} label={t('清空对比', 'Clear pairs')}
+          message={t('清空保留的 PLL 对比？累计成绩会保留。', 'Clear saved PLL pairs? Your totals will stay.')}
+          clear={() => write([])} />
       </div>}
     </div>
   );
