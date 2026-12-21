@@ -68,7 +68,7 @@
   pointer-events: none;
 }
 
-.sticker, .keys button {
+.sticker, .keys .buttonControl {
   display: grid;
   place-items: center;
   font: inherit;
@@ -141,26 +141,26 @@
 }
 
 .keys[data-pair] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.keys button { border-radius: 12px; height: 46px; }
-.keys[data-pair] button { height: 76px; font-size: 1.35rem; }
+.keys .buttonControl { border-radius: 12px; height: 46px; }
+.keys[data-pair] .buttonControl { height: 76px; font-size: 1.35rem; }
 .keys[data-pair] .both { grid-column: 1 / -1; height: 48px; font-size: 1rem; }
-.keys button:disabled { cursor: default; color: var(--lab-muted); }
-.keys button[data-out] { text-decoration: line-through; background: transparent; opacity: .48; }
+.keys .buttonControl:disabled { cursor: default; color: var(--lab-muted); }
+.keys .buttonControl[data-out] { text-decoration: line-through; background: transparent; opacity: .48; }
 
 @media (hover: hover) {
-  .keys button:enabled:hover, .sticker[aria-disabled="false"]:hover {
+  .keys .buttonControl:enabled:hover, .sticker[aria-disabled="false"]:hover {
     background: var(--primary);
     color: var(--primary-foreground);
     transform: translateY(-2px);
   }
 }
 
-.keys button:focus-visible, .sticker:focus-visible, .actions > button:focus-visible {
+.keys .buttonControl:focus-visible, .sticker:focus-visible, .actions > .buttonControl:focus-visible {
   text-decoration: underline 2px;
   text-underline-offset: 3px;
 }
 
-.keys button:enabled:active, .sticker[aria-disabled="false"]:active { transform: scale(.94); }
+.keys .buttonControl:enabled:active, .sticker[aria-disabled="false"]:active { transform: scale(.94); }
 .actions, .stats, .differences {
   display: flex;
   align-items: center;
@@ -169,7 +169,7 @@
 }
 
 .actions { width: 100%; justify-content: space-between; font-size: .875rem; }
-.actions > button {
+.actions > .buttonControl {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -179,7 +179,7 @@
   min-height: 42px;
 }
 
-.actions > button:disabled { opacity: .5; cursor: default; }
+.actions > .buttonControl:disabled { opacity: .5; cursor: default; }
 .answer { margin-inline-start: 12px; color: var(--lab-accent); }
 .note, .differences, .stats { color: var(--lab-muted); font-size: .875rem; }
 .note, .explanation { margin: 0; line-height: 1.55; }
@@ -246,14 +246,14 @@
 }
 .outcomes dt { color: var(--lab-muted); }
 .outcomes dd { margin: 0; font-weight: 600; }
-.outcomes button {
+.outcomes .buttonControl {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   margin-block: -5px;
   padding: 5px 0;
 }
-.outcomes button[aria-expanded=true] svg { transform: rotate(180deg); }
+.outcomes .buttonControl[aria-expanded=true] svg { transform: rotate(180deg); }
 .example { display: grid; margin-top: 12px; gap: 6px; font-size: .875rem; }
 .possibilities { display: grid; grid-template-columns: 2em minmax(0, 1fr); align-items: baseline; gap: 6px; }
 .possibilities > div, .pattern { display: flex; align-items: center; gap: 6px; }
@@ -268,7 +268,7 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: clamp(6px, 1cqi, 12px);
 }
-.picker button {
+.picker .buttonControl {
   display: grid;
   justify-items: center;
   align-content: center;
@@ -280,13 +280,13 @@
   border: none;
   padding: 6px 2px;
 }
-.picker button > span, .picker button svg { max-width: 100%; }
-.picker button[aria-pressed=true] { background: var(--primary); color: var(--primary-foreground); }
-.picker button:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
+.picker .buttonControl > span, .picker .buttonControl svg { max-width: 100%; }
+.picker .buttonControl[aria-pressed=true] { background: var(--primary); color: var(--primary-foreground); }
+.picker .buttonControl:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
 @container (width < 485px) {
   .picker { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .picker button > span { max-height: 16cqi; }
-  .picker button svg { max-height: 100%; }
+  .picker .buttonControl > span { max-height: 16cqi; }
+  .picker .buttonControl svg { max-height: 100%; }
 }
 .twins {
   display: grid;
@@ -301,7 +301,7 @@
 .twins .sticker[data-extra] { outline-offset: -3px; }
 .twins .sticker[data-compare][data-dim]:not(:focus-visible, :hover) { opacity: .57; }
 .twins .sticker[data-compare]:is(:focus-visible, :hover) { opacity: 1; }
-.changes button {
+.changes .buttonControl {
   appearance: none;
   padding: 8px 13px;
   border: none;
@@ -312,11 +312,11 @@
   border-radius: 999px;
   cursor: pointer;
 }
-.changes button[aria-pressed=true] {
+.changes .buttonControl[aria-pressed=true] {
   background: var(--primary);
   color: var(--primary-foreground);
 }
-.changes button:hover, .changes button:focus-visible { text-decoration: underline; }
+.changes .buttonControl:hover, .changes .buttonControl:focus-visible { text-decoration: underline; }
 .misses {
   margin-top: 16px;
   display: flex;
@@ -332,7 +332,7 @@
   .game { grid-template-columns: minmax(0, 460px); gap: 20px; padding-top: 0; }
   .board { width: min(100%, 298px); justify-self: center; }
   .controls { gap: 14px; }
-  .keys button { height: 42px; font-size: .94rem; }
+  .keys .buttonControl { height: 42px; font-size: .94rem; }
   .center { font-size: .75rem; }
   .stats { justify-content: flex-start; gap: 8px 20px; }
 }
@@ -354,9 +354,9 @@
   .sticker { font-size: .69rem; }
   .center { font-size: .68rem; }
   .center strong { font-size: 1.9rem; }
-  .actions > button { font-size: .85rem; padding-inline: 13px; }
+  .actions > .buttonControl { font-size: .85rem; padding-inline: 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sticker, .keys button { transition: none; }
+  .sticker, .keys .buttonControl { transition: none; }
 }

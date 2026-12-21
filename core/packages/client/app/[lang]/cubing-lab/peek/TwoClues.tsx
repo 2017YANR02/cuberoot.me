@@ -59,7 +59,7 @@ export default function TwoClues({ target, other, focus, reference, visible }: C
     <dl className={s.outcomes}>
       {rows.map(item => <div key={item.relation}>
         <dt>{relation(item.relation)}</dt>
-        <dd>{item.proof ? <button className={s.copy} type="button" aria-expanded={open === item.relation}
+        <dd>{item.proof ? <button className={`${s.buttonControl} ${s.copy}`} type="button" aria-expanded={open === item.relation}
           aria-controls={id} aria-label={t(`两种都可能，${relation(item.relation)}的例子`, `Either case, example with ${relation(item.relation)}`)}
           onClick={() => setOpen(open === item.relation ? null : item.relation)}>
           {t('两种都可能', 'Either case')} <ChevronDown size={14} aria-hidden />

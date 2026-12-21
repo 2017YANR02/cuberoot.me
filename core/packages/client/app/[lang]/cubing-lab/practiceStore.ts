@@ -1,5 +1,7 @@
 'use client';
 
+import { persistItem } from '@/lib/safe-storage';
+
 import { useSyncExternalStore } from 'react';
 
 type RecordId = 'echo' | 'peek' | 'match';
@@ -68,11 +70,10 @@ export function practiceStore<T>(id: RecordId, initial: T, valid: (value: unknow
       // A failed write can leave this tab on an older branch of practice.
       // If another tab has since cleared or replaced the saved copy, keep
       // the local draft in memory instead of restoring those old records.
-      if (!snapshot.saved && localStorage.getItem(key) !== last) {
+      if ((!snapshot.saved && localStorage.getItem(key) !== last) || !persistItem(key, raw)) {
         inMemory.add(id);
         snapshot = { data, saved: false };
       } else {
-        localStorage.setItem(key, raw);
         inMemory.delete(id);
         last = raw;
         snapshot = { data, saved: true };

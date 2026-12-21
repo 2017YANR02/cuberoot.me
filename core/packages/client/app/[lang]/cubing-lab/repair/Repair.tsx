@@ -80,13 +80,13 @@ function Shortcut({ actual, target, original, choose }: {
     };
   }, [actual, target, relative, plan]);
   return <div className={styles.actions} aria-live="polite">
-    {plan === 'loading' ? <button type="button" className={styles.link} onClick={() => setPlan('idle')}>
+    {plan === 'loading' ? <button type="button" className={`${styles.buttonControl} ${styles.link}`} onClick={() => setPlan('idle')}>
       {t('正在找更短的步骤，点此取消', 'Looking for fewer moves. Cancel')}
-    </button> : Array.isArray(plan) ? <button type="button" className="btn-secondary" onClick={() => choose(plan)}>
+    </button> : Array.isArray(plan) ? <button type="button" className={`${styles.buttonControl} btn-secondary`} onClick={() => choose(plan)}>
       {t(`改用 ${plan.length} 步，少转 ${original.length - plan.length} 步`, `Use ${plan.length} moves and save ${original.length - plan.length}`)}
     </button> : <>
       {plan === 'failed' && <span className={styles.hint}>{t('暂时没有更短的方案，仍可按原步骤转。', 'No shorter option found. The original moves still work.')}</span>}
-      <button type="button" className={styles.link} onClick={() => setPlan('loading')}>
+      <button type="button" className={`${styles.buttonControl} ${styles.link}`} onClick={() => setPlan('loading')}>
         {plan === 'failed' ? t('重试', 'Retry') : t('找更短的补救步骤', 'Find a shorter fix')}
       </button>
     </>}
@@ -125,10 +125,10 @@ function Continuation({ actual, target, orientation, onRecheck, resume, finding,
           'Use the starting grip. Undo the marked moves in order before changing the starting information.')}</p>
       <p className={styles.route}>{invertMoves(completed).join(' ')}</p>
       <div className={styles.actions}>
-        <button type="button" className="btn-secondary" onClick={() => setReturning(null)}>
+        <button type="button" className={`${styles.buttonControl} btn-secondary`} onClick={() => setReturning(null)}>
           {t('继续核对', 'Keep checking')}
         </button>
-        <button type="button" className="btn-primary" onClick={() => {
+        <button type="button" className={`${styles.buttonControl} btn-primary`} onClick={() => {
           setDone(0);
           setView('front');
           if (returning === 'review') setReturning(null);
@@ -143,16 +143,16 @@ function Continuation({ actual, target, orientation, onRecheck, resume, finding,
       <p role="status">{t('请确认魔方已回到选色时的状态和朝向。', 'Check that the cube is back in the state and orientation you used to pick colors.')}</p>
       {checkedColors}
       <div className={styles.actions}>
-        {canExpand && <button type="button" className="btn-primary" onClick={() => onRecheck('expand')}>
+        {canExpand && <button type="button" className={`${styles.buttonControl} btn-primary`} onClick={() => onRecheck('expand')}>
           {t('沿用选色，排查一次失误', 'Keep colors and check for one mistake')}
         </button>}
-        <button type="button" className="btn-secondary" onClick={() => onRecheck('undo')}>
+        <button type="button" className={`${styles.buttonControl} btn-secondary`} onClick={() => onRecheck('undo')}>
           {t('撤销上次选色', 'Undo last color')}
         </button>
-        <button type="button" className={styles.link} onClick={() => onRecheck('reset')}>
+        <button type="button" className={`${styles.buttonControl} ${styles.link}`} onClick={() => onRecheck('reset')}>
           {t('重新选色', 'Check colors again')}
         </button>
-        <button type="button" className={styles.link} onClick={() => setReturning(null)}>
+        <button type="button" className={`${styles.buttonControl} ${styles.link}`} onClick={() => setReturning(null)}>
           {t('取消', 'Cancel')}
         </button>
       </div>
@@ -166,7 +166,7 @@ function Continuation({ actual, target, orientation, onRecheck, resume, finding,
         : !onRecheck ? t('已与目标打乱一致', 'Matches the target scramble')
           : done ? t('已走完建议步骤，请核对实物六面', 'Suggested moves complete. Check all six faces.')
             : t('推测已匹配，请核对实物六面', 'Possible match. Check all six faces.')}</h3>
-      {remaining && <button className={styles.link} type="button" onClick={() => void copy(remaining)}>
+      {remaining && <button className={`${styles.buttonControl} ${styles.link}`} type="button" onClick={() => void copy(remaining)}>
         {copied ? t('已复制', 'Copied') : t('复制剩余步骤', 'Copy remaining moves')}
       </button>}
     </div>
@@ -174,7 +174,7 @@ function Continuation({ actual, target, orientation, onRecheck, resume, finding,
       {t('复制失败，请手动选择步骤。', 'Copy failed. Select the moves manually.')}
     </p>}
     {!resume && !done && original.length > 21 && (shortcut ? <div className={styles.actions}>
-      <button type="button" className={styles.link} onClick={() => setShortcut(null)}>
+      <button type="button" className={`${styles.buttonControl} ${styles.link}`} onClick={() => setShortcut(null)}>
         {t(`换回原来的 ${original.length} 步`, `Restore the original ${original.length} moves`)}
       </button>
     </div> : <Shortcut actual={actual} target={target} original={original} choose={setShortcut} />)}
@@ -189,16 +189,16 @@ function Continuation({ actual, target, orientation, onRecheck, resume, finding,
           { value: 'front', label: t('上前右', 'Top, front, right') },
           { value: 'rear', label: t('下后左', 'Bottom, back, left') },
         ]} />}
-      {!done && onConfirm && <button className={styles.link} type="button" onClick={onConfirm}>
+      {!done && onConfirm && <button className={`${styles.buttonControl} ${styles.link}`} type="button" onClick={onConfirm}>
         {t('再看一格', 'Check one more sticker')}
       </button>}
-      {!done && canExpand && onRecheck && <button className={styles.link} type="button" onClick={() => onRecheck('expand')}>
+      {!done && canExpand && onRecheck && <button className={`${styles.buttonControl} ${styles.link}`} type="button" onClick={() => onRecheck('expand')}>
         {t('怀疑转错，排查一次失误', 'Check for a wrong turn')}
       </button>}
-      {onRecheck && <button className={styles.link} type="button" onClick={() => setReturning('recheck')}>
+      {onRecheck && <button className={`${styles.buttonControl} ${styles.link}`} type="button" onClick={() => setReturning('recheck')}>
         {t('实物不符，重新核对', 'Cube differs? Recheck')}
       </button>}
-      {!!done && progress && !onRecheck && remaining && <button className={styles.link} type="button" onClick={() => setReturning('review')}>
+      {!!done && progress && !onRecheck && remaining && <button className={`${styles.buttonControl} ${styles.link}`} type="button" onClick={() => setReturning('review')}>
         {t('退回并修改', 'Undo and edit')}
       </button>}
     </div>}
@@ -215,19 +215,19 @@ function Continuation({ actual, target, orientation, onRecheck, resume, finding,
       {t('转动前，先拿回打乱开始时的朝向。', 'Return to the starting orientation before turning.')}
     </p>}
     {turns.length > 0 && <div className={styles.actions}>
-      <button type="button" className="btn-secondary" disabled={!done} onClick={e => { if (e.detail <= 1) setDone(done - 1); }}>
+      <button type="button" className={`${styles.buttonControl} btn-secondary`} disabled={!done} onClick={e => { if (e.detail <= 1) setDone(done - 1); }}>
         {undo ? t(`上一步（转 ${undo} 退回）`, `Previous (undo with ${undo})`) : t('上一步', 'Previous')}
       </button>
       {remaining
-        ? <button type="button" className="btn-primary" onClick={e => { if (e.detail <= 1) setDone(done + 1); }}>
+        ? <button type="button" className={`${styles.buttonControl} btn-primary`} onClick={e => { if (e.detail <= 1) setDone(done + 1); }}>
           {t(`已转 ${turns[done]}`, `Done ${turns[done]}`)}
         </button>
-        : <button type="button" className="btn-secondary" onClick={e => {
+        : <button type="button" className={`${styles.buttonControl} btn-secondary`} onClick={e => {
           if (e.detail <= 1) { if (progress) setReturning('review'); else setDone(0); }
         }}>
           {t('从头核对', 'Review again')}
         </button>}
-      {!remaining && progress && <button type="button" className="btn-primary" onClick={e => { if (e.detail <= 1) progress.finish(); }}>
+      {!remaining && progress && <button type="button" className={`${styles.buttonControl} btn-primary`} onClick={e => { if (e.detail <= 1) progress.finish(); }}>
         {t('完成，换打乱', 'Finish and change scramble')}
       </button>}
     </div>}
@@ -346,7 +346,7 @@ function ColorCheck({ target, stop, orientation, demo, zh }: WithStop & { demo: 
       const color = shown[face];
       const label = tr(CUBE_COLOR_NAMES[color]);
       const slot = FACES[Math.floor(at / 9)] + String(at % 9 + 1);
-      return <button key={at} type="button" aria-pressed={editing === i}
+      return <button className={styles.buttonControl} key={at} type="button" aria-pressed={editing === i}
         data-review={suggest && editing === null && priority.includes(i + 1)}
         aria-label={t(`修改第 ${i+1} 格，${slot}，${label}`, `Edit sticker ${i+1}, ${slot}, ${label}`)}
         onClick={() => { setConfirming(false); setEditing(editing === i ? null : i); }}>
@@ -372,13 +372,13 @@ function ColorCheck({ target, stop, orientation, demo, zh }: WithStop & { demo: 
           : cached?.partial ? t('可能的状态较多，请再看一格。', 'Many states still fit. Check another sticker.')
           : t(`剩余 ${remaining.length} 种可能的状态`, `${remaining.length} possible ${remaining.length === 1 ? 'state' : 'states'} left`)}
       </p>
-      {busy ? <button type="button" className={styles.link} onClick={() => setExpanded(false)}>
+      {busy ? <button type="button" className={`${styles.buttonControl} ${styles.link}`} onClick={() => setExpanded(false)}>
         {t('取消排查', 'Cancel search')}
-      </button> : confirming ? <button type="button" className={styles.link} onClick={() => setConfirming(false)}>
+      </button> : confirming ? <button type="button" className={`${styles.buttonControl} ${styles.link}`} onClick={() => setConfirming(false)}>
         {locating ? t('取消核对', 'Cancel check') : t('返回建议步骤', 'Back to suggested moves')}
-      </button> : editing !== null ? <button type="button" className={styles.link} onClick={() => setEditing(null)}>
+      </button> : editing !== null ? <button type="button" className={`${styles.buttonControl} ${styles.link}`} onClick={() => setEditing(null)}>
         {t('取消修改', 'Cancel edit')}
-      </button> : answers.length > 0 && (!match || demo) && <button type="button" className={styles.link} onClick={() => recheck('undo')}>
+      </button> : answers.length > 0 && (!match || demo) && <button type="button" className={`${styles.buttonControl} ${styles.link}`} onClick={() => recheck('undo')}>
         {t('撤销上次选色', 'Undo last color')}
       </button>}
     </div>
@@ -396,7 +396,7 @@ function ColorCheck({ target, stop, orientation, demo, zh }: WithStop & { demo: 
           ? t('按实物选色，灰色格子尚未核对。', 'Use the real cube. Gray stickers are unchecked.')
           : t('图中显示下、后、左面，按实物选色。', 'The view shows down, back and left. Check the real cube.')}</p>}
         <div className={styles.colors} ref={palette}>
-          {BADGE_FACE_ORDER.map(color => <button type="button" key={color}
+          {BADGE_FACE_ORDER.map(color => <button className={styles.buttonControl} type="button" key={color}
             aria-pressed={editing === null ? undefined : shown[answers[editing].face] === color}
             onClick={() => choose(faceShowingColor(shown, color))}>
             <span aria-hidden style={{ backgroundColor: CUBE_FILL[color] }} />
@@ -419,10 +419,10 @@ function ColorCheck({ target, stop, orientation, demo, zh }: WithStop & { demo: 
     </p>}
     {!busy && !demo && !remaining.length && editing === null && !confirming && (canExpand || extra >= 0) &&
     <div className={styles.actions}>
-      {extra >= 0 && <button type="button" className="btn-secondary" onClick={() => setConfirming(true)}>
+      {extra >= 0 && <button type="button" className={`${styles.buttonControl} btn-secondary`} onClick={() => setConfirming(true)}>
         {t('再看一格找错色', 'Find the mistap with one more sticker')}
       </button>}
-      {canExpand && <button type="button" className="btn-primary" onClick={() => recheck('expand')}>
+      {canExpand && <button type="button" className={`${styles.buttonControl} btn-primary`} onClick={() => recheck('expand')}>
         {t('沿用选色，排查一次失误', 'Keep colors and check for one mistake')}
       </button>}
     </div>}
@@ -470,10 +470,10 @@ function KnownError({ target, stop, orientation }: WithStop) {
             : t('点选转错的那一步', 'Select the move you got wrong')}
         </p>
         <div className={styles.moves}>
-          {kind === 'extra' && <button type="button" aria-pressed={at === -1} onClick={() => setSelected(-1)}>
+          {kind === 'extra' && <button className={styles.buttonControl} type="button" aria-pressed={at === -1} onClick={() => setSelected(-1)}>
             {t('开头', 'Start')}
           </button>}
-          {prefix.map((item, i) => <button key={i} type="button"
+          {prefix.map((item, i) => <button className={styles.buttonControl} key={i} type="button"
             aria-label={t(`第 ${i + 1} 步 ${item}`, `Move ${i + 1} ${item}`)}
             aria-pressed={i === at || (kind === 'swap' && at !== null && i === at + 1)}
             disabled={kind === 'swap' && i === stop - 1}
@@ -484,7 +484,7 @@ function KnownError({ target, stop, orientation }: WithStop) {
       </div>
       {at !== null && needsTurn && <label className={styles.select}>
         {kind === 'replace' ? t(`${prefix[at]} 转成了`, `Instead of ${prefix[at]}, I did`) : t('多转了', 'Extra turn')}
-        <select value={move ?? ''} onChange={event => setTurn(event.target.value as MoveId)}>
+        <select className={styles.selectControl} value={move ?? ''} onChange={event => setTurn(event.target.value as MoveId)}>
           <option disabled value="">{t('请选择实际动作', 'Select your turn')}</option>
           {ALL_MOVES.filter(item => kind === 'extra' || item !== prefix[at]).map(item => <option key={item}>{item}</option>)}
         </select>
@@ -502,7 +502,7 @@ function Manual({ target, field, orientation }: WithTarget & { field: ReturnType
       <TurnInput label={t('从复原状态开始，实际转了哪些步？', 'What did you actually turn from solved?')}
         field={field} actual />
       {!field.value && <div>
-        <button type="button" className={styles.link} onClick={() => field.replace(target.join(' '))}>
+        <button type="button" className={`${styles.buttonControl} ${styles.link}`} onClick={() => field.replace(target.join(' '))}>
           {t('先填入目标打乱，再修改错步', 'Start from the target and edit your mistakes')}
         </button>
       </div>}
@@ -528,7 +528,7 @@ function Guide({ target, demo, mode, zh, orientation, setOrientation }: WithTarg
       <div className={styles.line}>
         {mode !== 'manual' && <label className={styles.select}>
           {t('打乱读到哪一步？', 'How far did you get?')}
-          <select value={stop} onChange={event => setStop(Number(event.target.value))}>
+          <select className={styles.selectControl} value={stop} onChange={event => setStop(Number(event.target.value))}>
             {mode === 'detect' && <option value={0}>{t('忘了到哪一步', 'I lost my place')}</option>}
             {target.map((move, i) => <option value={i + 1} key={i}>
               {i === target.length - 1 ? t(`全部 ${i + 1} 步`, `All ${i + 1} ${i === 0 ? 'move' : 'moves'}`) : t(`第 ${i + 1} 步 ${move}`, `Move ${i + 1} (${move})`)}
@@ -578,9 +578,9 @@ export default function Repair({ initialScramble, zh }: { zh: boolean; initialSc
             { value: 'known', label: t('记得错步', 'Known error') },
             { value: 'manual', label: t('实际转动', 'Enter moves') },
           ]} />
-        {demo ? <button className={styles.link} type="button" onClick={() => setDemo(false)}>
+        {demo ? <button className={`${styles.buttonControl} ${styles.link}`} type="button" onClick={() => setDemo(false)}>
           {t('改用实物', 'Use my cube')}
-        </button> : <button className={styles.link} type="button" onClick={() => {
+        </button> : <button className={`${styles.buttonControl} ${styles.link}`} type="button" onClick={() => {
           setDemo(true); input.replace(EXAMPLE); setMode('detect');
         }}>{t('试试示例', 'Try example')}</button>}
       </div>

@@ -66,13 +66,13 @@ function TrialResult({ zh, times, turns, choose }: {
         <strong>{proposal}</strong>
         <p>{t({ zh: '只试了一把。可先用这个差距，有三局有效成绩后再按中位数校准。',
           en: 'This is one sample each. After three valid rounds, you can adjust using your medians.' })}</p>
-        <button type="button" className="btn-primary" onClick={() => choose('accept')}>
+        <button type="button" className={`${styles.buttonControl} btn-primary`} onClick={() => choose('accept')}>
           {t({ zh: '用这次的时间，换打乱开赛', en: 'Use these times and get a fresh scramble' })}
         </button>
       </> : <p className={styles.error}>{t({ zh: '两人的用时都在 1 至 600 秒内才能用来让秒。', en: 'Both times must be between 1 and 600 seconds to set a handicap.' })}</p>}
       <div className={styles.actions}>
-        <button type="button" className="btn-secondary" onClick={() => choose('retry')}>{t({ zh: '换打乱再试', en: 'Try a new scramble' })}</button>
-        <button type="button" className={styles.text} onClick={() => choose('cancel')}>{t({ zh: '改为手填', en: 'Enter times instead' })}</button>
+        <button type="button" className={`${styles.buttonControl} btn-secondary`} onClick={() => choose('retry')}>{t({ zh: '换打乱再试', en: 'Try a new scramble' })}</button>
+        <button type="button" className={`${styles.buttonControl} ${styles.text}`} onClick={() => choose('cancel')}>{t({ zh: '改为手填', en: 'Enter times instead' })}</button>
       </div>
     </div>
   </>;
@@ -146,7 +146,7 @@ function Track({ zh, race, across, silent, previous, onEnd, onCancel }: {
             : phase === 'wait' ? t({ zh: '等待发令', en: 'Wait' })
             : ms < START_GUARD_MS ? t({ zh: '开始！', en: 'Go!' }) : t({ zh: '点按停表', en: 'Tap to finish' });
           return (
-            <button key={lane} type="button" className={styles.pad} data-lane={lane} data-state={state}
+            <button key={lane} type="button" className={`${styles.buttonControl} ${styles.pad}`} data-lane={lane} data-state={state}
               aria-label={`${players[lane]} ${status}`}
               disabled={state !== 'go' || ms < START_GUARD_MS} aria-keyshortcuts={keys[lane]}
               onPointerDown={event => {
@@ -170,7 +170,7 @@ function Track({ zh, race, across, silent, previous, onEnd, onCancel }: {
       </div>
       <div className={styles.actions}>
         {silent && <span role="status">{t({ zh: '声音不可用，请看屏幕发令', en: 'No sound available. Watch the screen.' })}</span>}
-        <button type="button" className="btn-secondary" onClick={() => onCancel(false)}>
+        <button type="button" className={`${styles.buttonControl} btn-secondary`} onClick={() => onCancel(false)}>
           {t({ zh: '取消本局', en: 'Cancel round' })}
         </button>
       </div>
@@ -327,7 +327,7 @@ export default function Duel({ zh }: { zh: boolean }) {
       <span className={styles.keyboard}>{turns
         ? t({ zh: `也可以按 ${keys[turn]}。`, en: ` Or press ${keys[turn]}.` })
         : t({ zh: '用键盘时 A 按 F，B 按 J。', en: ' On a keyboard, press F for A or J for B.' })}</span></p>
-    <button type="button" className="btn-primary" disabled={!delay || !scramble} onClick={start}>
+    <button type="button" className={`${styles.buttonControl} btn-primary`} disabled={!delay || !scramble} onClick={start}>
       <Timer size={18} />{turns && <strong>{players[turn]}</strong>}{inspect ? t({ zh: '已盖好，开始 3 秒倒数', en: 'Covered. Start countdown' })
         : t({ zh: '开始 3 秒倒数', en: 'Start 3-second countdown' })}
     </button>
@@ -344,7 +344,7 @@ export default function Duel({ zh }: { zh: boolean }) {
       <p>{t({ zh: '现在切到急救页会保留第一把。开始倒数后切到后台会取消本局。',
         en: 'You can open Rescue now without losing the first time. Leaving after the countdown starts cancels the round.' })}</p>
       {startControls}
-      <button type="button" className="btn-secondary" onClick={() => cancel(false)}>{t({ zh: '取消本局', en: 'Cancel round' })}</button>
+      <button type="button" className={`${styles.buttonControl} btn-secondary`} onClick={() => cancel(false)}>{t({ zh: '取消本局', en: 'Cancel round' })}</button>
     </div>
   </div>;
 
@@ -361,7 +361,7 @@ export default function Duel({ zh }: { zh: boolean }) {
           })}
           confirmLabel={t({ zh: '保留用时', en: 'Keep both times' })} clear={() => resetMatch(false)}
           alternate={{ label: t({ zh: '换人试拧', en: 'New players' }), clear: () => resetMatch(true) }}
-        /> : <button type="button" className={styles.trial} onClick={() => {
+        /> : <button type="button" className={`${styles.buttonControl} ${styles.trial}`} onClick={() => {
           setInterrupted(false);
           setTrial(trial ? null : 'ready');
         }}>{trial ? t({ zh: '改为手填', en: 'Enter times instead' })
@@ -398,7 +398,7 @@ export default function Duel({ zh }: { zh: boolean }) {
                   zh: `第 ${seconds(last.delay[lane] + last.times[lane])} 秒冲线`,
                   en: `Finish at ${seconds(last.delay[lane] + last.times[lane])} s`,
                 })}</span>}
-                <button className={last.dnf[lane] ? styles.text : styles.danger} type="button" onClick={() => {
+                <button className={`${styles.buttonControl} ${last.dnf[lane] ? styles.text : styles.danger}`} type="button" onClick={() => {
                   const dnf: Pair<boolean> = [...last.dnf];
                   dnf[lane] = !dnf[lane];
                   setRounds([...rounds.slice(0, -1), { ...last, dnf }]);
@@ -410,10 +410,10 @@ export default function Duel({ zh }: { zh: boolean }) {
             ))}
           </div>
           <div className={styles.actions}>
-            <button type="button" className="btn-primary" onClick={() => next(false)}>
+            <button type="button" className={`${styles.buttonControl} btn-primary`} onClick={() => next(false)}>
               {t({ zh: '下一局', en: 'Next round' })}
             </button>
-            <button type="button" className={styles.danger} onClick={() => next(true)}>
+            <button type="button" className={`${styles.buttonControl} ${styles.danger}`} onClick={() => next(true)}>
               <RotateCcw size={15} />{t({ zh: '撤销本局重赛', en: 'Undo and replay' })}
             </button>
           </div>
@@ -433,7 +433,7 @@ export default function Duel({ zh }: { zh: boolean }) {
                   <span className={styles.id}>{players[lane]}</span>
                   <span>{t({ zh: '平时用时', en: 'Typical time' })}</span>
                   <span className={styles.input}>
-                    <input type="text" inputMode="decimal" autoComplete="off" disabled={!scramble} value={values[lane]}
+                    <input className={styles.inputControl} type="text" inputMode="decimal" autoComplete="off" disabled={!scramble} value={values[lane]}
                       aria-invalid={!!values[lane].trim() && parseTime(values[lane]) === null}
                       onFocus={event => event.target.select()}
                       onChange={event => {
@@ -471,7 +471,7 @@ export default function Duel({ zh }: { zh: boolean }) {
               {t({ zh: '请输入 1 到 600 秒，最多两位小数。', en: 'Enter 1 to 600 seconds with up to two decimal places.' })}
             </p>}
             {suggestion && (a !== suggestion.a || b !== suggestion.b) && (
-              <button type="button" className={styles.text} onClick={() => setValues([seconds(suggestion.a), seconds(suggestion.b)])}>
+              <button type="button" className={`${styles.buttonControl} ${styles.text}`} onClick={() => setValues([seconds(suggestion.a), seconds(suggestion.b)])}>
                 {turns ? t({
                   zh: `用最近 ${suggestion.count} 局轮流成绩校准，先后手各占一半`,
                   en: `Use the last ${suggestion.count} valid shared-cube rounds, weighting each order equally`,
@@ -485,7 +485,7 @@ export default function Duel({ zh }: { zh: boolean }) {
               <strong>{t({ zh: '三阶共用打乱', en: 'Shared 3×3 scramble' })}</strong>
               <div className={styles.actions}>
                 {scramble && <RescueLink scramble={scramble} />}
-                <button className={styles.text} type="button" onClick={() => setScramble(practiceScramble())}>
+                <button className={`${styles.buttonControl} ${styles.text}`} type="button" onClick={() => setScramble(practiceScramble())}>
                   <Shuffle size={15} />{t({ zh: '换打乱', en: 'Shuffle' })}
                 </button>
               </div>

@@ -36,7 +36,7 @@ export default function TurnInput({ field, label, demo = false, actual = false, 
   return <div className={styles.field}>
     <label htmlFor={id}>{label}</label>
     <div className={styles.inputRow}>
-      <textarea
+      <textarea className={styles.textareaControl}
         id={id} rows={2} value={value} placeholder="R U2 F' L B2 D..."
         spellCheck={false} autoCapitalize="characters" autoCorrect="off"
         aria-invalid={!!message} aria-describedby={message ? id + '-error' : undefined}
@@ -57,7 +57,7 @@ export default function TurnInput({ field, label, demo = false, actual = false, 
       <label className={styles.select}>
         {actual ? t('哪一行是实际转动？', 'Which line did you turn?')
           : t('哪一行是目标打乱？', 'Which line is the target?')}
-        <select value={choice} onChange={e => choose(e.target.value === 'join' ? 'join' : Number(e.target.value))}>
+        <select className={styles.selectControl} value={choice} onChange={e => choose(e.target.value === 'join' ? 'join' : Number(e.target.value))}>
           <option value="" disabled>{t(`共 ${lines.length} 行，请选择`, `Pick one of ${lines.length} lines`)}</option>
           {lines.map(({ source, numbered }, i) =>
             <option key={i} value={i}>{numbered ? source : `${i+1}. ${source}`}</option>)}

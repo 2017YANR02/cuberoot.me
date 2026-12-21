@@ -129,7 +129,7 @@ export default function MotionGuide({ sheet, group, title, cues, exit, ...option
           {cuts.map((start, i) => <div key={start}>
             <span className={c.hint}>{t(`第 ${i+1} 段`, `Chunk ${i+1}`)}</span>
             <div>
-              {moves.slice(start, cuts[i+1]).map((move, j) => <button type="button" key={j}
+              {moves.slice(start, cuts[i+1]).map((move, j) => <button className={s.buttonControl} type="button" key={j}
                 disabled={!ready} aria-current={start+j === index ? 'step' : undefined}
                 aria-label={t(`演示第 ${start+j+1} 步 ${move}`, `Show move ${start+j+1} ${move}`)}
                 onClick={() => single(start+j)}>

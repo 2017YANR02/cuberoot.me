@@ -201,7 +201,7 @@ function Report({ match, edit, makeup }: { match: Match; edit: (index: number) =
           <span className={s.order} data-review={sensitivity?.pair === i + 1 || undefined}>
             <span>{makeup && t('补测 ', 'Extra ')}{i + 1}</span>{first}→{other(first)}
           </span>
-          {sides.map(side => <button key={side} onClick={() => edit(2*i + Number(first !== side))}
+          {sides.map(side => <button className={s.buttonControl} key={side} onClick={() => edit(2*i + Number(first !== side))}
             aria-label={t(`修改第 ${i + 1} 组 ${side} 成绩 ${seconds(side === 'A' ? a : b)}`, `Edit pair ${i + 1}, ${side} time ${seconds(side === 'A' ? a : b)}`)}>
             {seconds(side === 'A' ? a : b)}<Pencil size={12} aria-hidden />
           </button>)}
@@ -312,7 +312,7 @@ export default function Compare() {
             setDraft({ text: seconds(ms), index: current, source: accepted ? next : timer?.source ?? match });
           }} />}
           <label className={c.field}>{t(`${side} 用时（秒）`, `${side} time in seconds`)}
-            <input ref={input} className={c.input} type="text" disabled={timing} inputMode="decimal" autoComplete="off" maxLength={12}
+            <input ref={input} className={`${s.inputControl} ${c.input}`} type="text" disabled={timing} inputMode="decimal" autoComplete="off" maxLength={12}
               placeholder="12.34" value={value} aria-invalid={error}
               onChange={e => {
                 setDraft({ text: e.target.value, source: draft?.source ?? match, index: current });

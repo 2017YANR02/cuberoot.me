@@ -68,14 +68,14 @@ export default function ClueCheck({ first, frontRight, exit }: {
       <div className={s.controls}>
         <div className={s.toolbar}>
           <h2>{t('线索够吗？', 'Enough clues?')}</h2>
-          <button type="button" className={s.copy} onClick={exit}>{t('退出小测', 'Exit check')}</button>
+          <button type="button" className={`${s.buttonControl} ${s.copy}`} onClick={exit}>{t('退出小测', 'Exit check')}</button>
         </div>
         {!choice ? <>
           <p className={s.explanation}>{t('只考虑下面两种 PLL 的所有角度。如果两种都符合，就选「两种都可能」。',
             'Consider all angles of these two PLLs. Choose “Both fit” if the clues still allow either one.')}</p>
           <div className={s.keys} data-pair="true">
-            {pair.map((n, i) => <button key={n} ref={i === 0 ? start : undefined} type="button" onClick={() => submit(n)}>{n}</button>)}
-            <button type="button" className={s.both} onClick={() => submit('both')}>{label('both')}</button>
+            {pair.map((n, i) => <button className={s.buttonControl} key={n} ref={i === 0 ? start : undefined} type="button" onClick={() => submit(n)}>{n}</button>)}
+            <button type="button" className={`${s.buttonControl} ${s.both}`} onClick={() => submit('both')}>{label('both')}</button>
           </div>
         </> : <>
           <h2 role="status">{choice === answer ? t('判断正确', 'Correct') : t(`你选了「${label(choice)}」，答案是`, `You chose “${label(choice)}”. Answer`)}
@@ -93,8 +93,8 @@ export default function ClueCheck({ first, frontRight, exit }: {
               `Both fit without ${slot}. Keeping the other clues, ${pair[other]} would require ${possibilities(other)} at ${slot}. The given ${color(prompt.stickers[at])} leaves only ${answer}.`)}
           </p>
           <div className={s.actions}>
-            <button ref={nextButton} type="button" className="btn-primary" onClick={() => next(false)}>{t('再测这组', 'Same pair')}</button>
-            <button type="button" className="btn-secondary" onClick={() => next(true)}>{t('换一组', 'New pair')}</button>
+            <button ref={nextButton} type="button" className={`${s.buttonControl} btn-primary`} onClick={() => next(false)}>{t('再测这组', 'Same pair')}</button>
+            <button type="button" className={`${s.buttonControl} btn-secondary`} onClick={() => next(true)}>{t('换一组', 'New pair')}</button>
           </div>
         </>}
       </div>

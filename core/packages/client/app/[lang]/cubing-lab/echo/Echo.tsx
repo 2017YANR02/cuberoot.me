@@ -106,7 +106,7 @@ function Edit({ sheet, recent, imported, incoming, incomingGrip, apply, cancel, 
         `For the original view, start with ${incoming.split(' ')[0]}. This turn is included.`)}
     </p>}
     <label className={c.field}>{t('三阶公式', '3x3 algorithm')}
-      <textarea rows={3} className={c.input} autoCapitalize="off" autoComplete="off" spellCheck={false}
+      <textarea rows={3} className={`${s.textareaControl} ${c.input}`} autoCapitalize="off" autoComplete="off" spellCheck={false}
         onChange={e => setText(e.target.value)} value={text} aria-invalid={!parsed} />
     </label>
     <p className={c.hint}>{t("用 | 划分节奏，如 R U R' U | R U2 R'。也可以写 (R U R' U')2。", "Use | to split chunks, e.g. R U R' U | R U2 R'. You can also write (R U R' U')2.")}</p>

@@ -29,7 +29,7 @@ export default function Solution({ current }: { current: Position }) {
   </div>;
   return <div className={s.solution} aria-live="polite">
     {result === 'failed' && <span>{t('暂时没找到匹配的解法。', 'No matching solution available.')}</span>}
-    <button className={s.copy} type="button" onClick={() => setResult(result === 'loading' ? 'idle' : 'loading')}>
+    <button className={`${s.buttonControl} ${s.copy}`} type="button" onClick={() => setResult(result === 'loading' ? 'idle' : 'loading')}>
       {result === 'loading' ? t('正在匹配解法，点此取消', 'Matching a solution. Cancel')
         : result === 'failed' ? t('重试', 'Retry') : t(`查看这个角度的 ${current.name} 解法`, `Show the ${current.name} solution for this angle`)}
     </button>

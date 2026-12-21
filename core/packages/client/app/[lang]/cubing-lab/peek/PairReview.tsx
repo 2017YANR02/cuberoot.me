@@ -36,7 +36,7 @@ export default function PairReview({ pair: { target, other }, source, frontRight
         <h2 tabIndex={-1} ref={heading}>{source === 'picked' ? t('最像的角度', 'Closest angles')
           : source === 'trainer' ? t('回看识别题', 'Original recognition angle')
           : source === 'stale' ? t('打开时的角度', 'Angles when opened') : t('已保留的角度', 'Saved angles')}</h2>
-        <button className={s.copy} type="button" onClick={exit}>{t('回到练习', 'Back to practice')}</button>
+        <button className={`${s.buttonControl} ${s.copy}`} type="button" onClick={exit}>{t('回到练习', 'Back to practice')}</button>
       </div>
       <p className={s.explanation} role="status">{source === 'picked' ? t(
         `在 ${target.name} 和 ${other.name} 的所有角度中，这两张图的前右两面差异最少。黄顶绿前。`,
@@ -63,7 +63,7 @@ export default function PairReview({ pair: { target, other }, source, frontRight
           label={t('只看前右两面', 'Front and right only')} />
       </div>
       {changes.length > 1 && <div className={s.changes}>
-        {changes.map(i => <button type="button" key={i} aria-pressed={selected === i}
+        {changes.map(i => <button className={s.buttonControl} type="button" key={i} aria-pressed={selected === i}
           onClick={() => toggle(i)}>
           {coordinate(i)} {color(target.stickers[i])} → {color(other.stickers[i])}
         </button>)}
@@ -71,7 +71,7 @@ export default function PairReview({ pair: { target, other }, source, frontRight
       {focus !== null && reference && <TwoClues key={`${twoSides}-${focus}`} focus={focus} reference={reference}
         target={target} other={other} visible={visible} />}
       <div className={s.actions}>
-        <button type="button" className="btn-primary" onClick={() => practice(twoSides)}>
+        <button type="button" className={`${s.buttonControl} btn-primary`} onClick={() => practice(twoSides)}>
           <RotateCw size={16} aria-hidden />{t('换角度复练', 'Retry from a new angle')}
         </button>
         {children}

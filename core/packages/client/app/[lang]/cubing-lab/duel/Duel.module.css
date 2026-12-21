@@ -17,7 +17,7 @@
   --lane: var(--signal-info);
 }
 
-.row, .settings, .score, .actions, .preview p, .prompt button, .text, .danger, .trial {
+.row, .settings, .score, .actions, .preview p, .prompt .buttonControl, .text, .danger, .trial {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -82,7 +82,7 @@
   max-width: 100%;
 }
 
-.input input {
+.input .inputControl {
   font: inherit;
   font-weight: 650;
   font-size: clamp(1.25rem, 4vw, 1.65rem);
@@ -98,11 +98,11 @@
   appearance: none;
 }
 
-.input input:focus-visible, .text:focus-visible {
+.input .inputControl:focus-visible, .text:focus-visible {
   color: var(--lab-accent);
 }
 
-.input input[aria-invalid="true"], .duel .error, .danger {
+.input .inputControl[aria-invalid="true"], .duel .error, .danger {
   color: var(--destructive);
 }
 
@@ -143,7 +143,7 @@
   font-size: .8rem;
 }
 
-.preview p, .prompt button, .actions {
+.preview p, .prompt .buttonControl, .actions {
   justify-content: center;
 }
 
@@ -196,11 +196,11 @@
   justify-items: center;
 }
 
-.prompt button, .actions button {
+.prompt .buttonControl, .actions .buttonControl {
   min-height: 46px;
 }
 
-.prompt button:disabled {
+.prompt .buttonControl:disabled {
   cursor: not-allowed;
   opacity: .45;
 }

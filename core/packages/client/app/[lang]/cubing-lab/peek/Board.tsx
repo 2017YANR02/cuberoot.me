@@ -68,7 +68,7 @@ export default function Board({ position, frontRight, visible, children, boardRe
         : added ? comparison ? t(' 对照格', ' reference sticker') : t(' 补充线索', ' missing clue')
         : accent ? t(' 已标出', ' highlighted') : '';
       return (
-        <button type="button" key={i} className={s.sticker}
+        <button type="button" key={i} className={`${s.buttonControl} ${s.sticker}`}
           data-hint={suggested || undefined}
           data-dim={!!highlights && !accent || undefined}
           data-extra={added || undefined}

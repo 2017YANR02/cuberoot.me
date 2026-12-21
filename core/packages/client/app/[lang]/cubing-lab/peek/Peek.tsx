@@ -155,7 +155,7 @@ export default function Peek({ initialPair, angle }: { initialPair: string; angl
   }
   function saveAction(a: Position, b: Position) {
     const match = savedAngle(a, b);
-    return <button type="button" className={s.copy} aria-disabled={match === 'same'} aria-live="polite"
+    return <button type="button" className={`${s.buttonControl} ${s.copy}`} aria-disabled={match === 'same'} aria-live="polite"
       onClick={() => { if (match !== 'same') write(remember(misses, a, b)); }}>
       {match === 'same' ? t('已保留这组对比', 'Pair saved')
         : match === 'different' ? t('替换已存角度', 'Replace saved angle') : t('保留这组对比', 'Save this pair')}
@@ -195,7 +195,7 @@ export default function Peek({ initialPair, angle }: { initialPair: string; angl
     source={choosing ? 'picked' : revisit === original ? 'trainer'
       : savedAngle(revisit.target, revisit.other) === 'same' ? 'saved' : 'stale'}
     practice={twoSides => { setFrontRight(twoSides); next(true, revisit); }} exit={closeReview}>
-    {choosing && <button type="button" className={s.copy} onClick={() => setRevisit(undefined)}>
+    {choosing && <button type="button" className={`${s.buttonControl} ${s.copy}`} onClick={() => setRevisit(undefined)}>
       {t('重新选', 'Choose again')}
     </button>}
     {saveAction(revisit.target, revisit.other)}
@@ -243,16 +243,16 @@ export default function Peek({ initialPair, angle }: { initialPair: string; angl
             <div className={s.keys} data-pair={!!pair.length || undefined}>
               {options.map(name => {
                 const ruledOut = guide && !pair.length && !remaining.has(name);
-                return <button type="button" key={name} onClick={() => answer(name)}
+                return <button className={s.buttonControl} type="button" key={name} onClick={() => answer(name)}
                   disabled={!shown.length || ruledOut} data-out={ruledOut || undefined}
                   aria-label={displayPllName(name)}>{name}</button>;
               })}
             </div>
             <div className={s.actions}>
-              <button type="button" className="btn-secondary" disabled={count === 1 || !!hint}
+              <button type="button" className={`${s.buttonControl} btn-secondary`} disabled={count === 1 || !!hint}
                 onClick={showHint}><Lightbulb size={17} aria-hidden />{t('下一格看哪？', 'Suggest a sticker')}</button>
               {!pair.length && <BoolToggle value={guide} onChange={setGuide} label={t('排除候选', 'Filter cases')} />}
-              {!!pair.length && <button type="button" className="btn-secondary" onClick={() => next(false)}>
+              {!!pair.length && <button type="button" className={`${s.buttonControl} btn-secondary`} onClick={() => next(false)}>
                 {t('退出加练', 'End drill')}
               </button>}
             </div>
@@ -284,7 +284,7 @@ export default function Peek({ initialPair, angle }: { initialPair: string; angl
                 `You revealed ${revealed}. These ${result.proof.length} stickers identify ${target.name} and rule out every angle of ${contrast.name}.`) : t(
                 `你看了 ${revealed} 格。只看这 ${result.proof.length} 格，就能从 21 种里确定是 ${target.name}。`,
                 `You revealed ${revealed}. Just the ${result.proof.length} highlighted stickers identify ${target.name} among all 21 cases.`))}
-              {view === 'proof' && (missing ? <button type="button" className={s.copy} onClick={() => setCovered(null)}>
+              {view === 'proof' && (missing ? <button type="button" className={`${s.buttonControl} ${s.copy}`} onClick={() => setCovered(null)}>
                 {t(`恢复 ${missing.slot}`, `Restore ${missing.slot}`)}
               </button> : <span className={s.note}>{t('点一格亮色盖住它，看看还可能是哪种。', ' Cover a highlighted sticker to see what else would fit.')}</span>)}
               {view === 'seen' && (count === 1
@@ -301,14 +301,14 @@ export default function Peek({ initialPair, angle }: { initialPair: string; angl
               {result.near.changes.map(i => <span key={i}>{coordinate(i)} {color(target.stickers[i])} → {color(current.stickers[i])}</span>)}
             </div>}
             <div className={s.actions}>
-              <button ref={nextButton} className="btn-primary" type="button" onClick={() => next(false)}>{t('下一题', 'Next')}</button>
-              <button className="btn-secondary" type="button" onClick={() => next(true)}>
+              <button ref={nextButton} className={`${s.buttonControl} btn-primary`} type="button" onClick={() => next(false)}>{t('下一题', 'Next')}</button>
+              <button className={`${s.buttonControl} btn-secondary`} type="button" onClick={() => next(true)}>
                 <RotateCw size={16} aria-hidden />{t(`加练 ${target.name} / ${alternate}`, `Drill ${target.name} / ${alternate}`)}
               </button>
               {saveAction(target, result.near.p)}
             </div>
             <p className={s.note}>{t('黄顶绿前打乱', 'Setup with yellow up, green front')} <code>{current.setup}</code>{' '}
-              <button className={s.copy} type="button" onClick={() => void copy(current.setup)}>
+              <button className={`${s.buttonControl} ${s.copy}`} type="button" onClick={() => void copy(current.setup)}>
                 {copied ? t('已复制', 'Copied') : t('复制', 'Copy')}
               </button>
               {feedback && !feedback.copied && <span role="alert">{t('复制失败，请手动选择打乱。', 'Select the setup to copy it manually.')}</span>}
@@ -316,14 +316,14 @@ export default function Peek({ initialPair, angle }: { initialPair: string; angl
             <Solution key={current.setup} current={current} />
           </>}
           <div className={s.shortcuts}>
-            <button className={s.copy} type="button" data-review="picker" onClick={() => setChoosing(true)}>
+            <button className={`${s.buttonControl} ${s.copy}`} type="button" data-review="picker" onClick={() => setChoosing(true)}>
               {t('自选两种 PLL', 'Pick two PLLs')}
             </button>
             {original && pair.includes(original.target.name) && pair.includes(original.other.name)
-              && <button type="button" data-review="original" className={s.copy} onClick={() => setRevisit(original)}>
+              && <button type="button" data-review="original" className={`${s.buttonControl} ${s.copy}`} onClick={() => setRevisit(original)}>
                 {t('回看识别题', 'Original recognition angle')}
               </button>}
-            <button type="button" ref={checkButton} className={s.copy}
+            <button type="button" ref={checkButton} className={`${s.buttonControl} ${s.copy}`}
               onClick={() => setCheck(question(checkPair[0], checkPair[1], frontRight))}>
               {t('另开小测', 'Separate quiz')} {checkPair.join(' / ')}
             </button>
@@ -343,11 +343,11 @@ export default function Peek({ initialPair, angle }: { initialPair: string; angl
           const labels = [a.name, b.name].sort();
           const cases = labels.join(' / ');
           return <div key={cases} className={s.savedPair}>
-            <button type="button" className="btn-secondary" onClick={() => next(true, savedPair)}
+            <button type="button" className={`${s.buttonControl} btn-secondary`} onClick={() => next(true, savedPair)}
               aria-label={t(`换角度复练 ${cases}`, `Retry ${cases} from a new angle`)}>
               <RotateCw size={15} aria-hidden />{cases}
             </button>
-            <button type="button" className={s.copy} data-review={labels.join('-')} onClick={() => setRevisit(savedPair)}
+            <button type="button" className={`${s.buttonControl} ${s.copy}`} data-review={labels.join('-')} onClick={() => setRevisit(savedPair)}
               aria-label={t(`回看 ${cases} 原角度`, `Review saved angles for ${cases}`)}>{t('回看', 'Review')}</button>
           </div>;
         })}

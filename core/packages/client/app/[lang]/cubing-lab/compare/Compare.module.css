@@ -20,7 +20,7 @@
 .plan span[aria-current="step"] { background: var(--primary); color: var(--primary-foreground); }
 .play { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); margin: 24px 0; align-items: center; }
 .scramble { font-size: clamp(21px, 3vw, 29px); font-weight: 520; line-height: 1.65; word-spacing: .15em; margin: 0; text-wrap: pretty; user-select: all; }
-.play input { font-size: 26px; }
+.play .inputControl { font-size: 26px; }
 .report { gap: clamp(22px, 5vw, 54px); grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
 .previous { font-size: 14px; color: var(--lab-muted); }
 .previous summary { cursor: pointer; color: var(--lab-accent); }
@@ -30,9 +30,9 @@
 .columns > :last-child { text-align: end; }
 .order { display: flex; flex-wrap: wrap; gap: 2px 6px; }
 .order[data-review] { color: var(--lab-accent); font-weight: 650; }
-.columns button { border: none; background: transparent; padding: 7px 0; color: var(--lab-ink); min-height: 40px; font: inherit; }
-.columns button:hover { color: var(--lab-accent); }
-.columns button svg { display: inline; margin-left: 4px; vertical-align: middle; }
+.columns .buttonControl { border: none; background: transparent; padding: 7px 0; color: var(--lab-ink); min-height: 40px; font: inherit; }
+.columns .buttonControl:hover { color: var(--lab-accent); }
+.columns .buttonControl svg { display: inline; margin-left: 4px; vertical-align: middle; }
 .scale { position: relative; height: 6px; border-radius: 8px; background: var(--lab-soft); }
 .scale::after { content: ""; position: absolute; height: 12px; inset: -3px auto auto 50%; border-left: 1px solid var(--lab-muted); }
 .scale i { position: absolute; height: 100%; border-radius: 8px; background: var(--tone); }
@@ -42,7 +42,7 @@
   .setup, .play, .report { grid-template-columns: minmax(0, 1fr); gap: 26px; }
   .play { margin-top: 4px; margin-bottom: 0; }
   .columns { font-size: 13px; }
-  .columns button svg { display: none; }
+  .columns .buttonControl svg { display: none; }
 }
 .measure { display: grid; gap: 6px; }
 .pad {
