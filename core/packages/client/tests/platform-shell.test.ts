@@ -202,7 +202,7 @@ describe('Platform shell ownership during shared-page navigation', () => {
         if (['/zh/platform/courses', '/zh/platform/membership', '/zh/platform/events'].includes(path)) expect(host.querySelector('.platform-context-nav')).toBeNull();
         const header = host.querySelector('.platform-home-header');
         const back = header?.querySelector('a.platform-masthead-brand.back-home');
-        expect(back?.querySelector('img[width="24"]')).not.toBeNull();
+        expect(back?.querySelector('img[width="32"][height="32"]')).not.toBeNull();
         expect(back?.getAttribute('href')).toBe('/zh');
         expect(back?.getAttribute('aria-label')).toBe('返回首页');
         expect(header?.querySelectorAll('a.back-home')).toHaveLength(1);

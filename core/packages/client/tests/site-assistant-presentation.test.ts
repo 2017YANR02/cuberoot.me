@@ -16,6 +16,7 @@ vi.mock('@/lib/wca-team-directory',()=>{
 vi.mock('@/lib/site-assistant-images',()=>({prepareAssistantImage:vi.fn()}));
 vi.mock('@/lib/assistant-speech',()=>({playAssistantSpeech:vi.fn().mockRejectedValue(new Error('unavailable'))}));
 vi.mock('@/lib/country-flags',()=>({
+  flagDataVersion:()=>0,loadCompNames:vi.fn(async()=>1),
   loadFlagData:vi.fn(async()=>1),compFlagIso2:(id:string)=>id==='WC2025'?'us':id==='HF2026'?'cn':'tw',
   personFlagIso2:()=>'cn',compNameZh:()=>null,compNameEnFromZh:()=>null,
 }));
