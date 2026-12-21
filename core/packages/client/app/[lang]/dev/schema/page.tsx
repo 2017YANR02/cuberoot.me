@@ -488,7 +488,7 @@ const TABLES: Table[] = [
 
   // ── user artifacts ──────────────────────────────────────
   { name: 'timer_live_shares', domain: 'studio', origin: '0330', purpose: { zh: '临时计时器实时分享权限与生命周期', en: 'Temporary timer live-sharing capabilities and lifecycle' } },
-  { name: 'timer_sync', domain: 'studio', origin: '0425', purpose: { zh: '按账号追加同步计时成绩', en: 'Per-account incremental timer solves' }, cols: [
+  { name: 'timer_sync', domain: 'studio', origin: '0435', purpose: { zh: '按账号追加同步计时成绩', en: 'Per-account incremental timer solves' }, cols: [
     { name: 'revision (PK), wca_id, solve_id, entry JSONB' },
   ] },
   { name: 'timer_backups', domain: 'studio', origin: '0020', purpose: { zh: '计时器成绩云备份(单快照覆盖)', en: 'Cloud backup of timer sessions (single overwrite snapshot)' }, cols: [
@@ -721,7 +721,7 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 421, slug: 'workspace_meetings', desc: { zh: '归档微信输入法会议纪要，支持团队检索和共同编辑。', en: 'Archive WeType summaries for team search and editing.' } },
   { n: 422, slug: 'membership_lifetime_free', desc: { zh: '将个人永久会员方案设为永久免费且仅限管理员手动开通。', en: 'Configure the personal lifetime membership plan as permanently free and admin-granted only.' } },
   { n: 423, slug: 'restore_pro_benefits', desc: { zh: '恢复独立的 Pro 权益条目，保留管理员的自定义内容。', en: 'Restore individual Pro benefits and preserve admin edits.' } },
-  { n: 425, slug: 'timer_sync', desc: { zh: '按账号同步新增计时成绩', en: 'Sync new timer solves by account' } },
+  { n: 435, slug: 'timer_sync', desc: { zh: '按账号同步新增计时成绩', en: 'Sync new timer solves by account' } },
   { n: 424, slug: 'verified_fto_stages', desc: { zh: '更新已校验的 FTO 分阶段公式。', en: 'Update verified algorithms for FTO stages.' } },
   { n: 418, slug: 'workspace_employee_profiles', desc: { zh: '绑定应聘记录、维护员工资料、审核收款变更，项目分配后直接开始', en: 'Link applications, maintain profiles, review payout changes and start projects upon assignment.' } },
   { n: 413, slug: 'platform_continuity_metrics', desc: { zh: '保存慢拧步数、最长停顿和轨迹摘要。', en: 'Store slow-turn move counts, longest gaps and trace digests.' } },
