@@ -186,8 +186,6 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
 }
 
 .landing-page .brand-logo {
-    width: 22px;
-    height: 22px;
     object-fit: contain;
 }
 

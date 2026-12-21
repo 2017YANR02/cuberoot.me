@@ -16,8 +16,9 @@ type LogoProps = {
 
 export function CubeRootLogoImage({
   className,
-  height = 24,
   variant = 'lockup',
+  // 方形图含上下透明留白，32px 对应约 18px 可见图案。
+  height = variant === 'lockup' ? 32 : 24,
 }: LogoProps) {
   const isDark = useEffectiveTheme() === 'dark';
   const src = variant === 'mark'
