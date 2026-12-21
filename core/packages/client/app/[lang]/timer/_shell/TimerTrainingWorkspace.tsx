@@ -54,8 +54,8 @@ export default function TimerTrainingWorkspace() {
         <div className="timer-training-workspace__navigation">
         {target?.kind === 'alg-run' && <div className="timer-training-workspace__settings" ref={setDevicePortal} />}
         <TimerTrainingMenu />
-        {target?.kind === 'alg-run' && <div className="timer-training-workspace__settings" ref={setSettingsPortal} />}
         {target?.kind === 'alg-run' && <div className="timer-training-workspace__context" ref={setContextPortal} />}
+        {target?.kind === 'alg-run' && <div className="timer-training-workspace__settings" ref={setSettingsPortal} />}
         </div>
       </div>
       {host && target ? (

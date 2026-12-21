@@ -29,7 +29,7 @@ import { useAlgSrs } from '@/lib/alg-srs-store';
 import '@/app/[lang]/alg/_trainer/trainer.css';
 import '@/app/[lang]/alg/_trainer/memory.css';
 import { tr } from '@/i18n/tr';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 
 /** 显示过滤:按标记只看一类(大 set 里找 case 用)。 */
 const MARK_FILTERS = ['all', 'none', 'learning', 'mastered'] as const;
@@ -172,13 +172,12 @@ export default function TrainerSetClient() {
   }, [scopedCases, marks, markFilter]);
 
   if (!puzzle || !meta) {
-    // 合练成员不够:直接给选集器(SSG 壳读不到 query,挂载前先「加载中」免闪)
+    // 静态页挂载后才能读取合练成员。
     if (puzzle && isMix) {
+      if (!mounted) return <ClientLoadStatus />;
       return (
         <div className="trainer-root">
-          {mounted
-            ? <MixSetPicker puzzle={puzzle} puzzleParam={puzzleParam} leaf="select" initial={mixSets} />
-            : <div className="trainer-landing-empty"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator></div>}
+          <MixSetPicker puzzle={puzzle} puzzleParam={puzzleParam} leaf="select" initial={mixSets} />
         </div>
       );
     }
@@ -192,7 +191,7 @@ export default function TrainerSetClient() {
   }
 
   if (sessionLoadError) return <div className="trainer-root"><p role="alert">{tr({ zh: '训练加载失败，请重试。', en: 'Training could not load. Please retry.' })}</p><button type="button" onClick={() => setLoadRetry(value => value + 1)}>{tr({ zh: '重试', en: 'Retry' })}</button></div>;
-  if (storePuzzle !== puzzle || storeSet !== sessionId) return <div className="trainer-root" role="status"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator></div>;
+  if (storePuzzle !== puzzle || storeSet !== sessionId || cases.length === 0) return <ClientLoadStatus />;
 
   const selectedSet = new Set(selected);
   const scopedSelectedCount = scopedCases.filter(c => selectedSet.has(caseKey(c))).length;
@@ -289,84 +288,64 @@ export default function TrainerSetClient() {
         </button>
       </div>
 
-      {cases.length === 0 ? (
-        <div className="trainer-landing-empty"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…'
-        })}</LoadingIndicator></div>
-      ) : (
-        <>
-          <div className="trainer-marks-toolbar">
-            <div className="trainer-marks-tool">
-              <ListSelect
-                className="trainer-filter-select"
-                value={markFilter}
-                onChange={next => setMarkFilter(next === 'all' ? null : next as MarkFilter)}
-                items={[
-                  { value: 'all', label: tr({ zh: '全部情况', en: 'All cases' }) },
-                  { value: 'none', label: tr({ zh: '未学', en: 'Unlearned' }) },
-                  { value: 'learning', label: MARK_STATUS_LABEL.learning() },
-                  { value: 'mastered', label: MARK_STATUS_LABEL.mastered() },
-                ]}
-                allLabel={tr({ zh: '全部情况', en: 'All cases' })}
-                clearable={false}
-              />
-            </div>
-            <div className="trainer-marks-tool">
-              <ListSelect
-                className="trainer-brush-select"
-                items={brushItems}
-                value={brush ?? 'off'}
-                onChange={next => {
-                  if (next === 'select-unmastered') {
-                    quickSelect(k => markStatus(marks, k) !== 'mastered');
-                    return;
-                  }
-                  if (next === 'select-learning') {
-                    quickSelect(k => markStatus(marks, k) === 'learning');
-                    return;
-                  }
-                  setBrush(next === 'off' ? null : next as TrainerMarkBrush);
-                }}
-                allLabel={tr({ zh: '选情况', en: 'Pick cases' })}
-                clearable={false}
-              />
-            </div>
-          </div>
-          <SetProgressStrip keys={scopedKeys} selectHref={selectBase} />
-          {visibleCases.length === 0 && (
-            <p className="trainer-selection-empty" role="status">
-              {tr({ zh: '没有符合筛选的情况，可切换为全部情况。', en: 'No matching cases. Switch to all cases to see the full set.' })}
-            </p>
-          )}
-          {/* 合练按成员集分块 —— 两套里都有叫「T」的组,混在一棵树里会并成一组、认不出谁是谁 */}
-          {isMix ? mixSets.map(slug => {
-            const own = visibleCases.filter(c => c.srcSet === slug);
-            if (own.length === 0) return null;
-            return (
-              <section key={slug} className="trainer-mix-section">
-                <h2 className="trainer-mix-section-title">
-                  {setLabel(puzzle, slug)}
-                  <span>{own.filter(c => selectedSet.has(caseKey(c))).length}/{own.length}</span>
-                </h2>
-                <CaseTreePicker
-                  showSetName={!trainingHost}
-                  puzzle={puzzle}
-                  set={slug}
-                  cases={own}
-                  selected={selectedSet}
-                  onChange={(next) => setSelected([...next])}
-                  isZh={isZh}
-                  marks={marks}
-                  brush={brush}
-                  onPaint={onPaint}
-                />
-              </section>
-            );
-          }) : (
+      <div className="trainer-marks-toolbar">
+        <div className="trainer-marks-tool">
+          <ListSelect
+            className="trainer-filter-select"
+            value={markFilter}
+            onChange={next => setMarkFilter(next === 'all' ? null : next as MarkFilter)}
+            items={[
+              { value: 'all', label: tr({ zh: '全部情况', en: 'All cases' }) },
+              { value: 'none', label: tr({ zh: '未学', en: 'Unlearned' }) },
+              { value: 'learning', label: MARK_STATUS_LABEL.learning() },
+              { value: 'mastered', label: MARK_STATUS_LABEL.mastered() },
+            ]}
+            allLabel={tr({ zh: '全部情况', en: 'All cases' })}
+            clearable={false}
+          />
+        </div>
+        <div className="trainer-marks-tool">
+          <ListSelect
+            className="trainer-brush-select"
+            items={brushItems}
+            value={brush ?? 'off'}
+            onChange={next => {
+              if (next === 'select-unmastered') {
+                quickSelect(k => markStatus(marks, k) !== 'mastered');
+                return;
+              }
+              if (next === 'select-learning') {
+                quickSelect(k => markStatus(marks, k) === 'learning');
+                return;
+              }
+              setBrush(next === 'off' ? null : next as TrainerMarkBrush);
+            }}
+            allLabel={tr({ zh: '选情况', en: 'Pick cases' })}
+            clearable={false}
+          />
+        </div>
+      </div>
+      <SetProgressStrip keys={scopedKeys} selectHref={selectBase} />
+      {visibleCases.length === 0 && (
+        <p className="trainer-selection-empty" role="status">
+          {tr({ zh: '没有符合筛选的情况，可切换为全部情况。', en: 'No matching cases. Switch to all cases to see the full set.' })}
+        </p>
+      )}
+      {/* 合练按成员集分块 —— 两套里都有叫「T」的组,混在一棵树里会并成一组、认不出谁是谁 */}
+      {isMix ? mixSets.map(slug => {
+        const own = visibleCases.filter(c => c.srcSet === slug);
+        if (own.length === 0) return null;
+        return (
+          <section key={slug} className="trainer-mix-section">
+            <h2 className="trainer-mix-section-title">
+              {setLabel(puzzle, slug)}
+              <span>{own.filter(c => selectedSet.has(caseKey(c))).length}/{own.length}</span>
+            </h2>
             <CaseTreePicker
               showSetName={!trainingHost}
               puzzle={puzzle}
-              set={setSlug}
-              cases={visibleCases}
+              set={slug}
+              cases={own}
               selected={selectedSet}
               onChange={(next) => setSelected([...next])}
               isZh={isZh}
@@ -374,8 +353,21 @@ export default function TrainerSetClient() {
               brush={brush}
               onPaint={onPaint}
             />
-          )}
-        </>
+          </section>
+        );
+      }) : (
+        <CaseTreePicker
+          showSetName={!trainingHost}
+          puzzle={puzzle}
+          set={setSlug}
+          cases={visibleCases}
+          selected={selectedSet}
+          onChange={(next) => setSelected([...next])}
+          isZh={isZh}
+          marks={marks}
+          brush={brush}
+          onPaint={onPaint}
+        />
       )}
     </div>
   );

@@ -1642,16 +1642,16 @@ function StandardTrainer() {
           onOpenChange={setOptsOpen}
           ignoreTimer
           hosted
+          trailingAction={!isMemo && !splitActive && !emptySelection && <Tooltip content={tr({ zh: '调整布局', en: 'Edit layout' })}>{tip => (
+            <button {...tip} type="button" className="trainer-layout-toggle" data-no-timer
+              aria-label={tr({ zh: '调整布局', en: 'Edit layout' })} aria-pressed={layoutEditing}
+              disabled={timerState !== TimerState.NOT_RUNNING}
+              onClick={() => setLayoutEditing(value => !value)}>
+              <LayoutTemplate size={18} strokeWidth={1.6} />
+            </button>
+          )}</Tooltip>}
           triggerPrefix={(
             <div className="trainer-top-actions">
-              {!isMemo && !splitActive && !emptySelection && <Tooltip content={tr({ zh: '调整布局', en: 'Edit layout' })}>{tip => (
-                <button {...tip} type="button" className="trainer-layout-toggle" data-no-timer
-                  aria-label={tr({ zh: '调整布局', en: 'Edit layout' })} aria-pressed={layoutEditing}
-                  disabled={timerState !== TimerState.NOT_RUNNING}
-                  onClick={() => setLayoutEditing(value => !value)}>
-                  <LayoutTemplate size={18} strokeWidth={1.6} />
-                </button>
-              )}</Tooltip>}
               <Link href="/alg/progress" className="trainer-progress-link" prefetch={false}>
                 {tr({ zh: '进度', en: 'Progress' })}
               </Link>

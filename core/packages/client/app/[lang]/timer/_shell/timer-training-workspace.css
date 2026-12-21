@@ -16,6 +16,11 @@
   padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
 }
 
+/* Keep portal targets mounted while the trainer loads its controls. */
+.timer-training-workspace__toolbar:has(+ .timer-training-workspace__content > .app-startup-page) {
+  visibility: hidden;
+}
+
 .timer-training-workspace__navigation {
   grid-column: 2;
   display: flex;
@@ -300,6 +305,12 @@
 .timer-training-workspace__settings {
   display: inline-flex;
   align-items: center;
+}
+
+/* Give both trailing actions the same spacing as the other toolbar controls. */
+.timer-training-workspace__settings:has(.trainer-layout-toggle),
+.timer-training-workspace__settings .trainer-opts:has(.trainer-layout-toggle) {
+  display: contents;
 }
 
 .timer-training-stats-toggle {

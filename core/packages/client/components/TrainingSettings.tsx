@@ -75,6 +75,7 @@ export function SettingsPopover({
   align,
   triggerPrefix,
   triggerSuffix,
+  trailingAction,
   iconSize = 18,
   open: controlledOpen,
   onOpenChange,
@@ -91,6 +92,8 @@ export function SettingsPopover({
   align?: 'start' | 'end';
   triggerPrefix?: ReactNode;
   triggerSuffix?: ReactNode;
+  /** Keep this action beside the gear even when the host moves progress into its own slot. */
+  trailingAction?: ReactNode;
   iconSize?: number;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -134,6 +137,7 @@ export function SettingsPopover({
       >
         <Settings size={iconSize} aria-hidden="true" />
       </button>}</Tooltip>
+      {trailingAction}
       {!settingsHost && triggerSuffix}
       {modal && open && <SettingsDialog label={label} panelClassName={panelClassName} onClose={close}>{children}</SettingsDialog>}
       {open && !modal && (
