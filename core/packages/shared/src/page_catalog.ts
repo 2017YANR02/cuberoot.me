@@ -9,6 +9,8 @@ export interface PageMetaEntry {
   fullTitle?: boolean;
   /** Omit to inherit the site-wide description from app/layout.tsx. */
   description?: Msg;
+  /** Everyday terms for on-site search. Keep them out of titles and link previews. */
+  searchAliases?: readonly string[];
 }
 
 export const ADMIN_USERS_TITLE = { zh: '用户', en: 'Users' } as const;
@@ -20,22 +22,27 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
   },
   'cubing-lab/echo': {
     title: { zh: '公式消音', en: 'Algorithm Echo' },
+    searchAliases: ['背公式', '记公式', '公式记忆', '看图回忆', '公式默写', '公式节奏', 'memorize algorithms', 'memorise algorithms', 'algorithm recall'],
     description: { zh: '敲出自己的转动节奏，逐段藏起公式，卡住时单练前后几步。', en: 'Tap your own rhythm, hide chunks of an algorithm and loop the moves where you hesitate.' },
   },
   'cubing-lab/peek': {
     title: { zh: '一眼 PLL', en: 'PLL Peek' },
+    searchAliases: ['PLL 两面识别', '双面识别', '辨认 PLL', 'PLL recognition', 'two-sided PLL'],
     description: { zh: '每次只看一格，试试最少看几格就能认出 PLL。', en: 'Reveal one sticker at a time. How few do you need to identify the PLL?' },
   },
   'cubing-lab/duel': {
     title: { zh: '让秒擂台', en: 'Head Start' },
+    searchAliases: ['双人对战', '两人比赛', '同屏对战', '双人计时', '让时', 'head to head', 'two player timer'],
     description: { zh: '按两人的平时用时让秒。可以同屏错峰出发，也可以共用一颗魔方轮流拧。', en: 'Set a handicap from your usual times. Race on one screen or take turns with one cube.' },
   },
   'cubing-lab/repair': {
     title: { zh: '打乱急救', en: 'Scramble Rescue' },
+    searchAliases: ['打乱错了', '打乱纠错', '打乱转反', '忘记打乱进度', 'wrong scramble', 'scramble correction'],
     description: { zh: '三阶打乱转错了，或忘了到哪一步？核对几个色块，找回进度或补救步骤。', en: 'Miscrambled a 3x3 or lost your place? Check a few stickers to find where to resume or how to fix it.' },
   },
   'cubing-lab/compare': {
     title: { zh: '主力对照', en: 'Main Cube Matchup' },
+    searchAliases: ['比较魔方', '魔方对比', '选主力', '主力选择', '调校对比', 'cube comparison', 'choose a main'],
     description: { zh: '两颗魔方用相同打乱，轮流先拧，看看换魔方和第二遍更熟各有多少影响。', en: 'Try both cubes on identical scrambles. Switch the order to check whether going second makes a difference.' },
   },
   'admin/product-analytics': { title: { zh: '产品使用分析', en: 'Product Usage Analytics' } },

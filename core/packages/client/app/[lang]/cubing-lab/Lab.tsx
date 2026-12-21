@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { ArrowUpRight, ChevronRight, HeartPulse } from '@app-foundation/icons/lucide';
 import { PAGE_META } from '@cuberoot/shared/page-catalog';
 import AppLink from '@/components/AppLink';
@@ -8,6 +8,7 @@ import BackHome from '@/components/BackHome';
 import PageBackLink from '@/components/PageBackLink';
 import { trFor, useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
+import { useHasPractice } from './practiceStore';
 import styles from './lab.module.css';
 
 const tools = ['echo', 'peek', 'duel', 'repair', 'compare'] as const;
@@ -59,16 +60,31 @@ function Sample({ tool }: { tool: Tool }) {
   return <span className={styles.pairs}><i>A</i><i>B</i><i>B</i><i>A</i></span>;
 }
 
+const progress = {
+  echo: lazy(() => import('./echo/progress')),
+  peek: lazy(() => import('./peek/progress')),
+  compare: lazy(() => import('./compare/progress')),
+};
+
+function Resume({ tool, description }: { tool: keyof typeof progress; description: string }) {
+  const present = useHasPractice(tool === 'compare' ? 'match' : tool);
+  if (!present) return description;
+  const Status = progress[tool];
+  return <Suspense fallback={description}><Status fallback={description} /></Suspense>;
+}
+
 export function Directory() {
   const translate = trFor(useLang());
   const t = useT();
   return <nav className={styles.directory} aria-label={t('选择练习', 'Pick a drill')}>
     {tools.map(tool => {
       const meta = PAGE_META[route(tool)];
+      const description = meta.description && translate(meta.description);
       return <AppLink key={tool} href={'/' + route(tool)} className={styles.entry}>
         <span className={styles.sample} aria-hidden><Sample tool={tool} /></span>
         <span className={styles.copy}><strong>{translate(meta.title)}</strong>
-          {meta.description && <span>{translate(meta.description)}</span>}</span>
+          {description && <span>{tool === 'duel' || tool === 'repair'
+            ? description : <Resume tool={tool} description={description} />}</span>}</span>
         <ChevronRight size={19} aria-hidden />
       </AppLink>;
     })}

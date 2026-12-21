@@ -247,7 +247,10 @@ const PAGE_SEARCH_CARDS: LandingSearchCard[] = Object.entries(PAGE_META)
       nameZh: meta.title.zh,
       sectionTitleEn: section.en,
       sectionTitleZh: section.zh,
-      keywords: `${meta.description?.en ?? ''}\n${meta.description?.zh ?? ''}\n${SITE_ANNOUNCEMENTS.find(entry=>entry.href===`/${route}`)?.aliases.join('\n') ?? ''}`,
+      keywords: [
+        meta.description?.en, meta.description?.zh, ...(meta.searchAliases ?? []),
+        ...(SITE_ANNOUNCEMENTS.find(entry => entry.href === `/${route}`)?.aliases ?? []),
+      ].filter(Boolean).join('\n'),
     };
   });
 
