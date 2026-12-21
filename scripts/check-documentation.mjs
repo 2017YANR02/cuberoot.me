@@ -6,11 +6,25 @@ import { dirname, resolve, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-execFileSync(process.execPath, [resolve(root, 'scripts/sync-readme-about.mjs'), '--check'], { stdio: 'inherit' });
+const staged = process.argv.includes('--staged');
+const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+if (staged) {
+  // Removing any target can break an unchanged document. Include both sides of renames.
+  const changes = git('diff', '--cached', '--name-status', '--no-renames', '-z').split('\0');
+  if (!changes.some((entry, i) => i % 2 ? entry.endsWith('.md') : entry === 'D')) process.exit(0);
+} else {
+  execFileSync(process.execPath, [resolve(root, 'scripts/sync-readme-about.mjs'), '--check'], { stdio: 'inherit' });
+}
 const registryPath = 'docs/contributing/documentation-migrations.json';
-const registry = JSON.parse(readFileSync(resolve(root, registryPath), 'utf8'));
-const files = [...new Set(execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0').filter(Boolean))];
-const exists = p => existsSync(resolve(root, p));
+const files = git('ls-files', '-z', '--cached', ...(staged ? [] : ['--others', '--exclude-standard'])).split('\0').filter(Boolean);
+// An ignored local file, an empty folder or a differently cased path may
+// resolve on the author's Mac but be absent from a clean Linux checkout.
+const targets = new Set(['.']);
+for (const file of files) {
+  if (!staged && !existsSync(resolve(root, file))) continue;
+  for (let path = file; !targets.has(path); path = posix.dirname(path)) targets.add(path);
+}
+const exists = p => targets.has(p.replace(/\/$/, ''));
 const errors = [];
 const headings = new Map();
 const isManaged = p => p.endsWith('.md') && (
@@ -18,11 +32,29 @@ const isManaged = p => p.endsWith('.md') && (
   || ['AGENTS.md', 'README.md', 'README.zh-CN.md', 'CONTRIBUTING.md', 'core/README.md'].includes(p)
   || p.startsWith('.agents/skills/')
 );
+// Read the index in one batch so partial commits do not borrow uncommitted
+// edits from the working directory. Git reports lengths in bytes.
+const stagedText = new Map();
+if (staged) {
+  const names = files.filter(file => file.endsWith('.md'));
+  const bytes = execFileSync('git', ['cat-file', '--batch', '-z'], {
+    cwd: root, input: names.map(name => ':' + name + '\0').join(''), maxBuffer: 128 * 1024 * 1024,
+  });
+  let offset = 0;
+  for (const name of names) {
+    const end = bytes.indexOf(10, offset);
+    const size = Number(bytes.toString('ascii', offset, end).split(' ')[2]);
+    if (!Number.isSafeInteger(size)) throw new Error('Cannot read staged document ' + name);
+    stagedText.set(name, bytes.toString('utf8', end + 1, end + 1 + size));
+    offset = end + 2 + size;
+  }
+}
+const read = path => staged ? stagedText.get(path) : readFileSync(resolve(root, path), 'utf8');
 const slug = text => text.toLowerCase().replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
   .replace(/<[^>]+>/g, '').replace(/[^\p{L}\p{N}_\-\s]/gu, '').replace(/ /g, '-');
 function anchors(path) {
   if (headings.has(path)) return headings.get(path);
-  const text = readFileSync(resolve(root, path), 'utf8');
+  const text = read(path);
   const ids = new Set([...text.matchAll(/(?:id|name)=["']([^"']+)/g)].map(m => m[1]));
   const seen = new Map();
   let fence = false;
@@ -40,7 +72,7 @@ let documents = 0, links = 0;
 for (const file of files.filter(isManaged)) {
   if (!exists(file)) continue;
   documents++;
-  const text = readFileSync(resolve(root, file), 'utf8');
+  const text = read(file);
   let fence = false;
   for (const [lineIndex, line] of text.split('\n').entries()) {
     if (/^\s*(?:```|~~~)/.test(line)) { fence = !fence; continue; }
@@ -59,6 +91,11 @@ for (const file of files.filter(isManaged)) {
     }
   }
 }
+if (staged) {
+  if (errors.length) console.error(errors.join('\n'));
+  process.exit(errors.length ? 1 : 0);
+}
+const registry = JSON.parse(readFileSync(resolve(root, registryPath), 'utf8'));
 for (const [old, destination] of Object.entries(registry.moves)) {
   if (!exists(destination)) errors.push(`Migration target missing: ${old} -> ${destination}`);
   if (exists(old)) errors.push(`Retired documentation path still exists: ${old}`);

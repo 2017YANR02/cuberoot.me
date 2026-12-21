@@ -19,3 +19,4 @@
 按需追溯决策、失败及验收限制；旧待办、状态和授权只适用于记录时点。
 
 - [本地持久文件与临时目录整改](history/local-artifact-migration-2026-11-09.md)
+- [2026 年求解分布与助手评估资料索引](history/local-evidence-2026.md)

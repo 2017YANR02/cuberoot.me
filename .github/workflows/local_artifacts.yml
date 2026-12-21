@@ -14,3 +14,5 @@ jobs:
         with:
           node-version-file: .node-version
       - run: node --test scripts/local-artifacts/check.test.mjs
+      - name: Verify documentation links and migration targets
+        run: node scripts/check-documentation.mjs

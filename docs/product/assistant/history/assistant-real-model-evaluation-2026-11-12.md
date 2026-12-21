@@ -1,5 +1,7 @@
 # 魔方根助手：真实模型优化前后对照
 
+> 本页本地资料链接指向[文件索引](../../../data/artifacts/history/local-evidence-2026.md)，可按原路径在 Mac mini 上查阅。
+
 后续年度排名、规则证据与长尾响应修复进度见[回归修复复测报告](assistant-regression-evaluation-2026-11-12.md)。本页保留首次评测结果。
 
 **结论：整体有小幅收益，但不适合直接上线。** 候选版完整通过 46/58，原版 43/58；完成耗时中位数略降、标准化 Token 成本下降约 15%，但 P95 变慢，并引入年度排名口径和中心盖判罚回归。应先修这些问题，再做针对性复测。
@@ -117,12 +119,12 @@
 
 ## 本地交付
 
-- [完整回答、表格与评分理由](../../../../.local-data/assistant-evaluation-20261112/answers.md)
-- [逐题对比 CSV](../../../../.local-data/assistant-evaluation-20261112/comparison.csv)
-- [汇总 JSON](../../../../.local-data/assistant-evaluation-20261112/summary.json)
-- [正式原始结果 JSONL](../../../../.local-data/assistant-evaluation-20261112/results.jsonl)
-- [评分协议与修订记录](../../../../.local-data/assistant-evaluation-20261112/grading-protocol.md)
-- [校验记录](../../../../.local-data/assistant-evaluation-20261112/verification.json)
+- [完整回答、表格与评分理由](../../../data/artifacts/history/local-evidence-2026.md#local-data-assistant-evaluation-20261112-answers-md)
+- [逐题对比 CSV](../../../data/artifacts/history/local-evidence-2026.md#local-data-assistant-evaluation-20261112-comparison-csv)
+- [汇总 JSON](../../../data/artifacts/history/local-evidence-2026.md#local-data-assistant-evaluation-20261112-summary-json)
+- [正式原始结果 JSONL](../../../data/artifacts/history/local-evidence-2026.md#local-data-assistant-evaluation-20261112-results-jsonl)
+- [评分协议与修订记录](../../../data/artifacts/history/local-evidence-2026.md#local-data-assistant-evaluation-20261112-grading-protocol-md)
+- [校验记录](../../../data/artifacts/history/local-evidence-2026.md#local-data-assistant-evaluation-20261112-verification-json)
 
 执行入口：[准备源码](../../../../core/apps/api/scripts/prepare-assistant-paired.mjs)、[准备公开数据](../../../../core/apps/api/scripts/prepare-assistant-paired-data.mjs)、[真实调用](../../../../core/apps/api/scripts/run-assistant-paired.mjs)、[离线汇总](../../../../core/apps/api/scripts/analyze-assistant-paired.mjs)。这是绑定本轮持久快照的评测，不是可无条件重复初始化的通用脚手架；不要重新运行数据准备覆盖冻结资料。离线重新汇总不调用模型：
 

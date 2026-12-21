@@ -569,7 +569,7 @@
 
 ## WCA 本地统计索引全量有效项
 
-来源：[stats/index.json](<../../../stats/index.json>)；模板：[core/packages/client/app/[lang]/wca/[statId]/page.tsx](<../../../core/packages/client/app/[lang]/wca/[statId]/page.tsx>)。每项指标均列出，实际 tab/query 映射由渲染器确认；文件存在不等于页面渲染通过。明确退役 ID 为 name_stats、all-results、wr_metric，本地索引命中 0 项。
+来源：本地生成的 `stats/index.json`（[统计索引生成流程](../../data/wca/stats-pipeline.md)）；模板：[core/packages/client/app/[lang]/wca/[statId]/page.tsx](<../../../core/packages/client/app/[lang]/wca/[statId]/page.tsx>)。每项指标均列出，实际 tab/query 映射由渲染器确认；文件存在不等于页面渲染通过。明确退役 ID 为 name_stats、all-results、wr_metric，本地索引命中 0 项。
 
 | statId | 英语路径 | 分类/标题 | 指标 ID（完整） | 本地同名 JSON | 浏览审核状态 |
 | --- | --- | --- | --- | --- | --- |

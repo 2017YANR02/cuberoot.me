@@ -1,5 +1,7 @@
 # 助手首次转动、DNF 与响应成本修复
 
+> 本页本地资料链接指向[文件索引](../../../data/artifacts/history/local-evidence-2026.md)，可按原路径在 Mac mini 上查阅。
+
 状态：用户随后要求按功能粒度提交，现已完成下列本地代码提交；未推送或上线。真实模型评测仍按“先保留修改，暂不再评测”的决定暂停，r7 没有完整真实模型结果。原有 127.0.0.1:3000 预览保持运行，本任务隔离 PostgreSQL 已关闭。
 
 ## 本地提交与验证
@@ -65,9 +67,9 @@
 
 最初针对性与兼容检查共 290 项通过；后续提示词改动的 53 项针对性检查、计算路径的 17 项检查及最新 API TypeScript 检查通过。未运行 Next build。工作区另有同时进行的修改，冻结候选只纳入此任务需要的变化，不能代表整个工作区都已做真实模型验收。
 
-- [完整对照与逐题理由](../../../../.local-data/assistant-evaluation-20261113-r5/answers.md)、[机器汇总](../../../../.local-data/assistant-evaluation-20261113-r5/summary.json)
-- [资源停止记录](../../../../.local-data/assistant-evaluation-20261113-r6/resource-stop.json)、[停止批次原文](../../../../.local-data/assistant-evaluation-20261113-r6/results.jsonl)
-- [最终冻结版本](../../../../.local-data/assistant-evaluation-20261113-r7/build-manifest.json)、[候选差异](../../../../.local-data/assistant-evaluation-20261113-r7/implementation.patch)、[来源审计](../../../../.local-data/assistant-evaluation-20261113-r7/source-audit.json)
-- [计算检查](../../../../.local-data/assistant-evaluation-20261113-r7/calculation-tests.log)、[冻结构件计算冒烟](../../../../.local-data/assistant-evaluation-20261113-r7/calculation-smoke.json)、[用户暂停评测记录](../../../../.local-data/assistant-evaluation-20261113-r7/status.json)
+- [完整对照与逐题理由](../../../data/artifacts/history/local-evidence-2026.md#local-data-assistant-evaluation-20261113-r5-answers-md)、[机器汇总](../../../data/artifacts/history/local-evidence-2026.md#local-data-assistant-evaluation-20261113-r5-summary-json)
+- [资源停止记录](../../../data/artifacts/history/local-evidence-2026.md#local-data-assistant-evaluation-20261113-r6-resource-stop-json)、[停止批次原文](../../../data/artifacts/history/local-evidence-2026.md#local-data-assistant-evaluation-20261113-r6-results-jsonl)
+- [最终冻结版本](../../../data/artifacts/history/local-evidence-2026.md#local-data-assistant-evaluation-20261113-r7-build-manifest-json)、[候选差异](../../../data/artifacts/history/local-evidence-2026.md#local-data-assistant-evaluation-20261113-r7-implementation-patch)、[来源审计](../../../data/artifacts/history/local-evidence-2026.md#local-data-assistant-evaluation-20261113-r7-source-audit-json)
+- [计算检查](../../../data/artifacts/history/local-evidence-2026.md#local-data-assistant-evaluation-20261113-r7-calculation-tests-log)、[冻结构件计算冒烟](../../../data/artifacts/history/local-evidence-2026.md#local-data-assistant-evaluation-20261113-r7-calculation-smoke-json)、[用户暂停评测记录](../../../data/artifacts/history/local-evidence-2026.md#local-data-assistant-evaluation-20261113-r7-status-json)
 
 最终候选 SHA：`2757e75919a8646f961dec8aa5494265852447093f4e9c9ccf25e123138f1c88`。下次用户明确允许后，先核对原资源停止记录、boot/Swapouts 和至少 4 GiB 余量；从原题完整对照新版本，不能把旧候选断点混入。继续保持现有预览和不上线限制。

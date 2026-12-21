@@ -118,13 +118,15 @@ describe('reconstruction ground-truth commit gate', () => {
       expect(run('git', ['init', '-q']).status).toBe(0);
       expect(run('git', ['config', 'user.name', 'Fixture']).status).toBe(0);
       expect(run('git', ['config', 'user.email', 'fixture@example.com']).status).toBe(0);
-      for (const path of ['core/scripts/recon-ground-truth-gate.mjs', 'core/scripts/git-identity.mjs',
-        'scripts/local-artifacts/check.mjs', 'docs/data/artifacts/local-artifact-policy.json',
+      const gitHook = readFileSync(join(REPO_ROOT, '.githooks/pre-commit'), 'utf8');
+      const hookScripts = [...gitHook.matchAll(/^(?:exec )?node (\S+\.mjs)\b/gm)].map(match => match[1]);
+      for (const path of ['core/scripts/recon-ground-truth-gate.mjs', ...hookScripts,
+        'docs/data/artifacts/local-artifact-policy.json',
         'core/scripts/recon-staged-snapshot.mjs',
         'core/scripts/recon-ground-truth-results.mts',
         'core/packages/client/lib/recon-test-history.server.ts',
         'core/packages/client/lib/recon-intake-regression.ts',
-        'core/packages/client/scripts/recon-ground-truth-gate.mjs', '.githooks/pre-commit',
+        '.githooks/pre-commit',
         'core/packages/client/scripts/sync-recon-ground-truth.mjs',
         'core/packages/client/tests/fixtures/recon-ground-truth.json']) {
         put(path, readFileSync(join(REPO_ROOT, path), 'utf8'));
@@ -161,7 +163,8 @@ describe('reconstruction ground-truth commit gate', () => {
       const stamp = '.tmp/recon-ground-truth-pass.json';
       const runs = () => readFileSync(join(temp, 'runs.log'), 'utf8').trim().split('\n').map(line => JSON.parse(line) as string[]);
       const indexBefore = run('git', ['write-tree']).stdout;
-      expect(hook().status).toBe(0);
+      const first = hook();
+      expect(first.status, first.stderr).toBe(0);
       expect(runs()).toHaveLength(1);
       expect(runs()[0]).toContain('tests/recon-ground-truth-display.test.ts');
       expect(runs()[0]).toContain('tests/recon_ground_truth.test.ts');
