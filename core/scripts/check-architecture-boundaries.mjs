@@ -1465,7 +1465,10 @@ function run() {
     process.stdout.write(`Architecture debt reduced: ${comparison.stale.length} baseline entries can be removed or have occurrences lowered to match the current scan.\n`);
   }
   for (const error of contractErrors) process.stderr.write(`Manual contract error: ${error}\n`);
-  if (comparison.additions.length || contractErrors.length) process.exitCode = 1;
+  // Push checks enforce the same exact baseline as the client CI shard.
+  const stale = process.argv.includes('--strict-baseline') && comparison.stale.length > 0;
+  if (stale) printFindings('Obsolete architecture baseline entries', comparison.stale);
+  if (comparison.additions.length || contractErrors.length || stale) process.exitCode = 1;
   else {
     const occurrences = current.reduce((sum, finding) => sum + occurrenceCount(finding), 0);
     process.stdout.write(`Architecture boundary guard passed: ${current.length} exact legacy identities (${occurrences} occurrences), ${manifest.manualContracts.length} manual contracts.\n`);

@@ -356,7 +356,7 @@ export function buildPushCheckPlan(
       id: 'boundaries',
       label: 'Architecture boundaries',
       command: process.execPath,
-      args: ['scripts/check-architecture-boundaries.mjs'],
+      args: ['scripts/check-architecture-boundaries.mjs', '--strict-baseline'],
       cwd: CORE_ROOT,
     });
   }

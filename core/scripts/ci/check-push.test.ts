@@ -50,6 +50,7 @@ test('buildPushCheckPlan runs boundaries and knip when a new script is added', (
   );
   const ids = plan.tasks.map((t) => t.id);
   assert.deepEqual(ids, ['client-typecheck', 'client-guards', 'ci-scripts-tests', 'boundaries', 'knip']);
+  assert.ok(plan.tasks.find(task => task.id === 'boundaries')?.args.includes('--strict-baseline'));
 });
 
 test('buildPushCheckPlan skips checks for pure docs changes', () => {

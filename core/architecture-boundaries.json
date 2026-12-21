@@ -1409,15 +1409,6 @@
       "target": "shared"
     },
     {
-      "file": "packages/client/components/AlgPuzzlePicker.tsx",
-      "importKind": "runtime",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
       "file": "packages/client/app/[lang]/alg/_trainer/MemoryTrainer.tsx",
       "importKind": "type-only",
       "mechanism": "static-import",
@@ -1652,15 +1643,6 @@
       "target": "shared"
     },
     {
-      "file": "packages/client/app/[lang]/wca/comp/page.tsx",
-      "importKind": "runtime",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
       "file": "packages/client/app/recon-sitemap.xml/route.ts",
       "importKind": "type-only",
       "mechanism": "static-import",
@@ -1760,15 +1742,6 @@
       "target": "shared"
     },
     {
-      "file": "packages/client/components/CompCuberPicker.tsx",
-      "importKind": "runtime",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
       "file": "packages/client/components/distribution-viz/DistributionViz.tsx",
       "importKind": "runtime",
       "mechanism": "static-import",
@@ -1816,15 +1789,6 @@
     {
       "file": "packages/client/components/Sq1PblFinder.tsx",
       "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/components/Sq1PracticeTools.tsx",
-      "importKind": "runtime",
       "mechanism": "static-import",
       "sourceKind": "runtime",
       "specifier": "@cuberoot/shared",
