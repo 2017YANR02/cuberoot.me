@@ -285,16 +285,19 @@ private struct ActionsPage: View {
 }
 
 private struct BookmarkPage: View {
+    private struct Editor: Identifiable {
+        let previous: Entry?
+        var id: String { previous?.key ?? "add" }
+    }
     let model: NativeWorkbench
     let data: Panel
-    @State private var previous: Entry?
-    @State private var presented = false
+    @State private var editor: Editor?
     var body: some View {
         HStack {
             Text(localized("网址","Links")).font(.largeTitle.bold())
             Spacer()
             Button(data["link-add"],systemImage:"plus") {
-                previous = nil; presented = true
+                editor = Editor(previous:nil)
             }.devControl().disabled(data.disabled.contains("link-add"))
         }
         Note(data["link-message"])
@@ -305,17 +308,18 @@ private struct BookmarkPage: View {
                         WorkspaceBookmark(url:url,title:row.title,subtitle:row.subtitle,logo:URL(string:row.logo ?? ""))
                     }
                     Button(localized("编辑","Edit"),systemImage:"pencil") {
-                        previous = row; presented = true
+                        editor = Editor(previous:row)
                     }.labelStyle(.iconOnly).devControl().accessibilityLabel(localized("编辑 ","Edit ") + row.title)
                 }.frame(minHeight:60)
             }
         }
-        .sheet(isPresented:$presented,onDismiss:{ model.editing = false }) {
-            WorkspaceBookmarkEditor(previous:previous.map {
+        .sheet(item:$editor,onDismiss:{ model.editing = false }) { target in
+            WorkspaceBookmarkEditor(previous:target.previous.map {
                 WorkspaceLink(id:$0.key,title:$0.title,url:$0.url ?? "",subtitle:$0.subtitle)
             }) { entry in
                 var old: Any = NSNull()
-                if let row = previous, let id = Int(row.key) {
+                if let row = target.previous {
+                    guard let id = Int(row.key) else { throw CocoaError(.coderReadCorrupt) }
                     old = ["id":id,"name":row.title,"url":row.url ?? "","status":row.subtitle] as [String:Any]
                 }
                 return try await model.result("return await window.cubeRootSaveLink(old,entry)",

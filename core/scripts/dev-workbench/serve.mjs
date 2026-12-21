@@ -57,6 +57,14 @@ const server = createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   lastSeen = Date.now();
   try {
+    // SwiftUI AsyncImage needs a bitmap. Keep the original SVG for the web view.
+    const nativeLogo = /^\/link-logos\/([a-z-]+\.svg)\.png$/.exec(req.url);
+    if (nativeLogo && req.method === 'GET') {
+      const { default: sharp } = await import('sharp');
+      const svg = await readFile(resolve(import.meta.dirname, 'link-logos', nativeLogo[1]));
+      const png = await sharp(svg, { density: 216 }).resize(52, 52, { fit: 'inside' }).png().toBuffer();
+      res.writeHead(200, { 'Content-Type': 'image/png' }).end(png); return;
+    }
     const logo = /^\/link-logos\/([a-z-]+)\.(svg|png)$/.exec(req.url);
     const asset = files.get(req.url) ?? (logo && [
       'link-logos/' + logo[1] + '.' + logo[2],

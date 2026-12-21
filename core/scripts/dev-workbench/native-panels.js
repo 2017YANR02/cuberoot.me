@@ -81,7 +81,7 @@ export function connectPanels(bridge, byId) {
     if (page === 'dashboard') return dashboard();
     if (page === 'links') return { links: window.cubeRootLinks().map((row, i) => ({
       id: String(row.id), url: row.url, title: row.name, detail: row.status,
-      logo: byId('link-list').children[i]?.querySelector('img')?.src,
+      logo: byId('link-list').children[i]?.querySelector('img')?.src.replace(/\.svg$/, '.svg.png'),
     })) };
     return {
       releases: all('.release-links a').map(a => ({
