@@ -10,6 +10,8 @@ import '@cuberoot/timer-ui/timer-settings-panel.css';
 import { updateSettings, useSettings } from '@/app/[lang]/timer/_lib/settings';
 import BluetoothModal from '@/components/BluetoothModal';
 import { tr } from '@/i18n/tr';
+import { mayUseMiniProgramBridge } from '@/lib/bluetooth';
+import { trainingCubePanelProps } from '@/app/[lang]/timer/_shared/useTrainingCubes';
 import { useSmartCubeConnection } from '@/lib/bluetooth/useSmartCubeConnection';
 import type { CubeStep } from '@cuberoot/shared/timer/reconstruct/steps';
 import type { TrainerCubeState } from './useTrainerCube';
@@ -44,23 +46,23 @@ interface Props {
 }
 
 export default function SmartCubeRow({ supported, externalTimerActive, state, isZh, open, onOpenChange, devicePortal, settingsPortal }: Props) {
-  const { cube, stopStep, reason, view, setView, macPrompt, submitMac, cancelMac, practiceMode } = state;
+  const { cube, pool, activeId, stopStep, reason, view, setView, macPrompt, submitMac, cancelMac, practiceMode } = state;
   const settings = useSettings();
   const mode = view === 'timer' ? settings.liveCubeView : view;
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const connection = useSmartCubeConnection(cube, cancelMac);
+  const connection = useSmartCubeConnection(pool.first, cancelMac);
   useEffect(() => {
     if (macPrompt) onOpenChange(true);
   }, [macPrompt, onOpenChange]);
 
-  const pickCube = useWebCubePicker(cube, connection, () => onOpenChange(false));
+  const pickCube = useWebCubePicker(pool.first, connection, () => onOpenChange(false));
   const device = <WebTimerDeviceCenter
     triggerRef={triggerRef}
     className="trainer-device-center"
     cube={supported ? cube : undefined}
     onCube={() => {
       onOpenChange(true);
-      connection.start();
+      if (!cube.status.connected) connection.start();
     }}
   />;
   const trainerControls = <>
@@ -94,13 +96,26 @@ export default function SmartCubeRow({ supported, externalTimerActive, state, is
       orientationControl={<TimerPreScrambleSettings only="training" value={settings} onChange={updateSettings} localize={tr} />}
     />;
   return <>
+    {supported && pool.connections}
     {supported && open && <BluetoothModal
       anchorRef={triggerRef} isZh={isZh} cube={cube} {...connection.modalProps}
-      closeOnDisconnect={false} onConnect={pickCube}
+      {...trainingCubePanelProps(pool, !mayUseMiniProgramBridge(), activeId,
+        id => { if (reason !== 'running') state.selectCube(id); },
+        id => {
+          const stage = state.queue?.cubes.find(c => c.id === id)?.stage;
+          if (stage) return stage;
+          if (id !== activeId) return 'connected';
+          if (reason === 'running') return 'running';
+          if (reason === 'ready') return 'active';
+          if (reason === 'scrambling') return 'preparing';
+          return 'connected';
+        })}
+      onConnect={pickCube}
       macPrompt={macPrompt} onSubmitMac={submitMac} onCancelMac={cancelMac}
       allowDeviceCalibration={reason !== 'running' && !state.canAbandon}
       onResetGyro={state.gyroEnabled && (mode === '3d' || mode === 'twizzle') ? state.calibrate : undefined}
       onClose={() => {
+        pool.cancelConnect();
         connection.stop(true);
         onOpenChange(false);
       }}

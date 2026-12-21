@@ -2,7 +2,7 @@
 
 // Ported from packages/client-vite/src/pages/trainer/components.tsx
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Trash2, Check, Star } from '@app-foundation/icons/lucide';
 import type { AlgCase, AlgPuzzle } from '@cuberoot/shared';
 import Link from '@/components/AppLink';
@@ -77,10 +77,26 @@ export function ScrambleHeader({ scramble, label, font = 'sans', placeholder, hi
   /** 打乱还没有时摆什么(虚拟集的打乱是现算的,要等上一两秒 —— 空着一条杠像坏了)。 */
   placeholder?: string;
 }) {
+  const textRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const text = textRef.current;
+    if (!text || text.scrollHeight <= text.clientHeight) return;
+    const current = text.querySelector('[data-hint="correction"], [data-hint="current"]');
+    if (!current) {
+      text.scrollTop = 0;
+      return;
+    }
+    // Keep long corrections in view without scrolling the timer or its ancestors.
+    const box = text.getBoundingClientRect();
+    const move = current.getBoundingClientRect();
+    if (move.top < box.top || move.bottom > box.bottom) {
+      text.scrollTop += move.top - box.top - (box.height - move.height) / 2;
+    }
+  }, [scramble, hint]);
   return (
     <div data-timer-hide-ui={concealed ? '' : undefined}>
       {label && <div className="trainer-scramble-label" data-timer-hide-while-running>{label}</div>}
-      <div className={`trainer-scramble-text sf-${font}`} data-timer-hide-while-running>
+      <div ref={textRef} className={`trainer-scramble-text sf-${font}`} data-timer-hide-while-running>
         {hint ? <TimerScrambleHintText hint={hint} /> : scramble || placeholder || '—'}
       </div>
     </div>

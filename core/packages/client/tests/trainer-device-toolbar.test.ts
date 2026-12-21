@@ -10,10 +10,13 @@ vi.mock('@/i18n/tr', () => ({ tr: ({ en }: { en: string }) => en }));
 vi.mock('@/lib/bluetooth/mac-account', () => ({
   readLastCubeDeviceId: () => 'last', rememberCubeSelection: () => vi.fn(),
 }));
-vi.mock('@/lib/bluetooth', () => ({ canReconnectRememberedCube: () => true }));
+vi.mock('@/lib/bluetooth', () => ({ canReconnectRememberedCube: () => true, mayUseMiniProgramBridge: () => false }));
+const panel = vi.hoisted(() => vi.fn());
 vi.mock('@/components/BluetoothModal', () => ({
-  default: ({ onClose, macPrompt }: { onClose(): void; macPrompt?: { deviceName: string } }) =>
-    createElement('button', { onClick: onClose }, macPrompt?.deviceName ?? 'Device'),
+  default: (props: { onClose(): void; macPrompt?: { deviceName: string } }) => {
+    panel(props);
+    return createElement('button', { onClick: props.onClose }, props.macPrompt?.deviceName ?? 'Device');
+  },
 }));
 
 it('uses the timer reconnect flow and opens connected device details without disconnecting', async () => {
@@ -23,13 +26,23 @@ it('uses the timer reconnect flow and opens connected device details without dis
   document.body.append(host, toolbar);
   const root = createRoot(host);
   const cube = { status: { connected: false }, preconnectGrantedDevice: vi.fn(async () => true), disconnect: vi.fn() };
-  const state = { cube, cancelMac: vi.fn(), reason: 'off', practiceMode: 'manual' } as unknown as TrainerCubeState;
-  function Harness() {
+  const pool = {
+    first: cube, cancelConnect: vi.fn(), connectNext: vi.fn(),
+    get connectedHandles() {
+      return cube.status.connected ? [{ id: 'cube-1', cube, deviceName: 'QY-QYSC-S-0BE5' }] : [];
+    },
+  };
+  const state = { cube, pool, activeId: 'cube-1', cancelMac: vi.fn(), reason: 'off', practiceMode: 'manual' } as unknown as TrainerCubeState;
+  function Harness({ supported = true }: { supported?: boolean }) {
     const [open, onOpenChange] = useState(false);
-    return createElement(WebTimerDevices, { children: createElement(SmartCubeRow, { supported: true, externalTimerActive: false, state, isZh: false, open, onOpenChange, devicePortal: toolbar, settingsPortal: null }) });
+    return createElement(WebTimerDevices, { children: createElement(SmartCubeRow, { supported, externalTimerActive: false, state, isZh: false, open, onOpenChange, devicePortal: toolbar, settingsPortal: null }) });
   }
   try {
-    await act(async () => root.render(createElement(Harness)));
+    // The browser bridge can become available or disappear after mount.
+    await act(async () => root.render(createElement(Harness, { supported: false })));
+    await act(async () => root.render(createElement(Harness, { supported: true })));
+    await act(async () => root.render(createElement(Harness, { supported: false })));
+    await act(async () => root.render(createElement(Harness, { supported: true })));
     await act(async () => toolbar.querySelector('button')!.click());
     expect(document.querySelectorAll('[role="menuitem"]')).toHaveLength(3);
     await act(async () => document.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click());
@@ -45,6 +58,10 @@ it('uses the timer reconnect flow and opens connected device details without dis
     expect(document.querySelectorAll('[role="menuitem"]')).toHaveLength(3);
     await act(async () => document.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click());
     expect(host.textContent).toBe('Device');
+    expect(panel).toHaveBeenLastCalledWith(expect.objectContaining({
+      selectedConnectionId: 'cube-1', onConnectNext: pool.connectNext,
+      connections: [expect.objectContaining({ name: 'QY-QYSC-S-0BE5', status: 'connected' })],
+    }));
     expect(cube.preconnectGrantedDevice).toHaveBeenCalledOnce();
     expect(cube.disconnect).not.toHaveBeenCalled();
   } finally {

@@ -9,7 +9,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AlgCase, AlgPuzzle } from '@cuberoot/shared';
 
-import { useBluetoothCube, type BluetoothCubeHandle } from '@/lib/bluetooth';
+import { FIRST_TRAINING_CUBE, useTrainingCubes } from '@/app/[lang]/timer/_shared/useTrainingCubes';
+import { useTrainerCubeQueue, type TrainerCubeQueue } from './useTrainerCubeQueue';
+import type { TrainingCubeGyro } from '@/app/[lang]/timer/_components/TrainingCubePreview';
+import type { BluetoothCubeHandle } from '@/lib/bluetooth';
 import { installFakeCube } from '@/lib/bluetooth/fake_cube';
 import type { CubeStep } from '@cuberoot/shared/timer/reconstruct/steps';
 import type { Quat } from '@cuberoot/shared/smart-cube/orientation';
@@ -43,6 +46,12 @@ export interface TrainerCubeState {
   /** The virtual playback anchor uses the same device frame as raw BLE moves. */
   physicalScramble: string;
   cube: BluetoothCubeHandle;
+  pool: ReturnType<typeof useTrainingCubes>;
+  queue: TrainerCubeQueue | null;
+  gyros: { current: Map<string, TrainingCubeGyro> };
+  previewAnchors: { current: Map<string, LiveSmartCubeAnchor> };
+  activeId: string;
+  selectCube(id: string): void;
   /** True while the cube is presenting the current case and driving the clock. */
   armed: boolean;
   /**
@@ -284,14 +293,26 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
     setTimerState(TimerState.NOT_RUNNING);
   };
 
-  const cube = useBluetoothCube({
-    shareConnection: true,
+  const [selectedId, selectCube] = useState(FIRST_TRAINING_CUBE);
+  const activeIdRef = useRef(FIRST_TRAINING_CUBE);
+  const gyros = useRef(new Map<string, TrainingCubeGyro>());
+  const previewAnchors = useRef(new Map<string, LiveSmartCubeAnchor>());
+  const pool = useTrainingCubes(id => ({
     solvedStep: judgeStep,
     onNeedMac,
     // Orientation is a firehose and nothing here reacts to it — straight into
     // the box the 3D mirror's frame loop reads.
-    onGyro: gyroEnabled ? (q) => { quatRef.current = q; } : undefined,
+    onGyro: gyroEnabled ? (q) => {
+      gyros.current.set(id, { quat: q, calibration: null });
+      if (id === activeIdRef.current) quatRef.current = q;
+    } : undefined,
     onMove: (move, ts, facelets, metadata) => {
+      if (multi.snapshot) {
+        previewAnchors.current.get(id)?.move(move);
+        multi.move(id, { move, timestamp: ts, facelets, metadata });
+        return;
+      }
+      if (id !== activeIdRef.current) return;
       // A recovered move ahead of its state snapshot cannot arm or start a new attempt.
       if (metadata?.futureHistory && useTrainerStore.getState().timerState !== TimerState.RUNNING
         && !manualRunningRef.current) return;
@@ -346,7 +367,25 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
       // Judge only the selected grip, never another cross face accepted by generic BLE detection.
       if (trainerStepComplete(judgeStep, facelets, orientation)) finishAttempt();
     },
+  }));
+  const multi = useTrainerCubeQueue(pool, {
+    enabled: enabled && practiceLoaded && puzzleHasSmartCube(puzzle),
+    external: externalTimerActive, orientation, step: judgeStep, virtual: practiceMode === 'virtual', calibrate,
   });
+  const queue = multi.snapshot;
+  const preparing = queue?.cubes.find(c => c.id === queue.scrambleId);
+  // Panel selection is independent of which verified cube owns the timer.
+  const active = pool.connectedHandles.find(entry => entry.id === selectedId) ?? pool.connectedHandles[0];
+  const activeId = active?.id ?? FIRST_TRAINING_CUBE;
+  const cube = active?.cube ?? pool.first;
+  activeIdRef.current = queue?.activeId ?? activeId;
+  useEffect(() => {
+    if (selectedId !== activeId) selectCube(activeId);
+  }, [selectedId, activeId]);
+  useEffect(() => {
+    const clear = cube.clearHijack;
+    return () => { if (!queue) clear(); };
+  }, [activeId, !!queue]);
 
   const cubeRef = useRef(cube);
   cubeRef.current = cube;
@@ -372,26 +411,28 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
    * would move the finish line out from under a rep in progress.
    */
   const connected = puzzleHasSmartCube(puzzle) && cube.status.connected;
+  const single = connected && !queue;
   const externalRunning = externalTimerActive && timerState === TimerState.RUNNING;
   const hasState = !!cube.facelets;
   useEffect(() => {
-    if (!connected || !gyroEnabled) quatRef.current = null;
-  }, [connected, gyroEnabled]);
+    quatRef.current = null;
+  }, [connected, gyroEnabled, activeId]);
   deviceRef.current = connected ? cube.status.deviceId || null : null;
-  const previousConnection = useRef(connected);
+  const connectionId = connected ? activeId : null;
+  const previousConnection = useRef(connectionId);
   // Cancel the previous input owner's clock before preparing this cube's target.
   useEffect(() => {
-    if (previousConnection.current === connected) return;
-    previousConnection.current = connected;
+    if (previousConnection.current === connectionId) return;
+    previousConnection.current = connectionId;
     if (!externalTimerActive) setTimerState(TimerState.NOT_RUNNING);
-  }, [connected, externalTimerActive, setTimerState]);
+  }, [connectionId, externalTimerActive, setTimerState]);
   useEffect(() => {
-    physicalAnchor.setConnection(connected && enabled && practiceMode === 'manual'
+    physicalAnchor.setConnection(single && enabled && practiceMode === 'manual'
       ? cube.status.deviceId || cube.status.deviceName || 'cube' : null);
     return () => physicalAnchor.setConnection(null);
-  }, [physicalAnchor, connected, enabled, practiceMode, cube.status.deviceId, cube.status.deviceName]);
+  }, [physicalAnchor, single, enabled, practiceMode, cube.status.deviceId, cube.status.deviceName]);
   useEffect(() => {
-    if (!enabled || !connected || practiceMode !== 'manual' || !target || !currentScramble) return;
+    if (!enabled || !single || practiceMode !== 'manual' || !target || !currentScramble) return;
     guidance.setConnected(true);
     guidance.setRunning(externalRunning);
     guidance.setContext({
@@ -399,21 +440,22 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
       scramble: purifyScramble('3x3', currentScramble), orientation,
     });
     return () => guidance.setConnected(false);
-  }, [guidance, externalRunning, orientation, enabled, connected, practiceMode, target, currentScramble, currentKey, currentAttempt]);
+  }, [guidance, activeId, externalRunning, orientation, enabled, single, practiceMode, target, currentScramble, currentKey, currentAttempt]);
   useEffect(() => {
-    if (!enabled || !connected || practiceMode !== 'manual' || cube.hijacked || cube.lastMoveMetadata?.futureHistory) return;
+    if (!enabled || !single || practiceMode !== 'manual' || cube.hijacked || cube.lastMoveMetadata?.futureHistory) return;
     physicalAnchor.observeFacelets(cube.facelets);
     if (!externalRunning && !manualRunningRef.current && cube.facelets) {
       guidance.syncFacelets(cube.facelets);
       if (aimRef.current) setAimed(cube.facelets === aimRef.current.target);
     }
-  }, [physicalAnchor, guidance, externalRunning, practiceMode, cube.facelets, cube.hijacked, cube.lastMoveMetadata,
-    enabled, connected, setAimed, target, currentAttempt, currentKey, currentScramble]);
+  }, [physicalAnchor, guidance, activeId, externalRunning, practiceMode, cube.facelets, cube.hijacked, cube.lastMoveMetadata,
+    enabled, single, setAimed, target, currentAttempt, currentKey, currentScramble]);
   useEffect(() => {
-    if (enabled && connected && useTrainerStore.getState().timerState === TimerState.RUNNING) return;
+    if (queue) { manualRunningRef.current = false; setManualRunning(false); return; }
+    if (enabled && single && useTrainerStore.getState().timerState === TimerState.RUNNING) return;
     manualRunningRef.current = false;
     setManualRunning(false);
-    if (!practiceLoaded || !enabled || !connected || !hasState || !target) {
+    if (!practiceLoaded || !enabled || !single || !hasState || !target) {
       aimRef.current = null;
       if (armedRef.current) setAimed(false);
       cubeRef.current.clearHijack();
@@ -438,7 +480,7 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
     setAimed(cubeRef.current.hijackTo(target, judgeStep));
     setMoves([]);
     beginSettle();
-  }, [enabled, connected, externalRunning, hasState, target, judgeStep, currentKey, currentAttempt, practiceMode, practiceLoaded, setAimed, beginSettle]);
+  }, [enabled, single, activeId, externalRunning, hasState, target, judgeStep, currentKey, currentAttempt, practiceMode, practiceLoaded, setAimed, beginSettle]);
 
   /**
    * Dev-only: publish the fake-cube console API with the trainer's own scramble,
@@ -455,13 +497,18 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
     if (settleTimerRef.current !== null) clearTimeout(settleTimerRef.current);
     macResolveRef.current?.(null);
     macResolveRef.current = null;
-    cubeRef.current.clearHijack();
   }, []);
 
   const abandonAttempt = useCallback(() => {
     if (!enabledRef.current || externalTimerActive) return;
     const st = useTrainerStore.getState();
     const runningTimed = st.timerState === TimerState.RUNNING;
+    if (queue && runningTimed) {
+      const device = pool.handlesRef.current.get(queue.activeId ?? '');
+      stopTimer(Date.now(), device?.status.deviceId ? `${practiceRef.current}:${device.status.deviceId}` : 'unknown', 'DNF');
+      setTimerState(TimerState.NOT_RUNNING);
+      return;
+    }
     const runningManual = manualRunningRef.current;
     const runningVirtual = practiceRef.current === 'virtual' && armedRef.current && movesRef.current.length > 0;
     if (!runningTimed && !runningManual && !runningVirtual) return;
@@ -481,7 +528,7 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
       return;
     }
     nextScramble();
-  }, [externalTimerActive, nextScramble, setAimed, setTimerState, stopTimer]);
+  }, [queue, pool.handlesRef, externalTimerActive, nextScramble, setAimed, setTimerState, stopTimer]);
 
   const canAbandon = !externalTimerActive && enabled && connected && (
     timerState === TimerState.RUNNING
@@ -495,6 +542,7 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
     : !connected ? 'disconnected'
     : !currentScramble || !hasState ? 'no-case'
     : !target ? 'unreadable-case'
+    : queue ? timerState === TimerState.RUNNING ? 'running' : queue.activeId ? 'ready' : 'scrambling'
     : timerState === TimerState.RUNNING || manualRunning || (practiceMode === 'virtual' && armed && moves.length > 0) ? 'running'
     : practiceMode === 'manual' && !armed ? 'scrambling'
     : !armed ? 'not-aimed'
@@ -509,9 +557,10 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
   }, [enabled, connected, practiceMode, cube.hijacked, currentScramble, cube.facelets, reason, armed, manualHint, orientation]);
 
   return {
-    orientation, scrambleHint,
+    orientation, scrambleHint: queue ? preparing?.guidance.hint ?? null : scrambleHint,
+    queue, gyros, previewAnchors,
     practiceMode, setPracticeMode, physicalMoves: physical.algAnchored ? physical.moves : null,
-    cube, armed, moves, quatRef, view, setView, physicalScramble,
+    pool, activeId, selectCube, cube, armed: queue ? true : armed, moves, quatRef, view, setView, physicalScramble,
     stopStep, reason, canAbandon, abandonAttempt, gyroEnabled, calibrateNonce, calibrate, macPrompt, submitMac, cancelMac,
   };
 }

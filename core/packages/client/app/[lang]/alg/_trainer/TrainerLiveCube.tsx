@@ -1,6 +1,8 @@
 'use client';
 
-import { useMemo, type ReactNode } from 'react';
+import TrainingCubePreview from '@/app/[lang]/timer/_components/TrainingCubePreview';
+import type { LiveSmartCubeAnchor } from '@cuberoot/shared/smart-cube/anchor';
+import { useCallback, useMemo, type ReactNode } from 'react';
 import LiveCubeState from '@/app/[lang]/timer/_components/LiveCubeState';
 import { useSettings } from '@/app/[lang]/timer/_lib/settings';
 import { FaceletsCube } from '@/components/FaceletsCube';
@@ -34,6 +36,20 @@ export default function TrainerLiveCube({
     [physicalScramble, moves, practiceMode, physicalMoves],
   );
 
+  const register = useCallback((id: string, anchor: LiveSmartCubeAnchor | null) => {
+    if (anchor) state.previewAnchors.current.set(id, anchor);
+    else state.previewAnchors.current.delete(id);
+  }, [state.previewAnchors]);
+  if (state.queue && visual !== 'idle') return (
+    <div className="trainer-live-cube training-cube-previews" data-no-timer>
+      {state.pool.connectedHandles.map(({ id, cube: handle, deviceName }, index) => (
+        <TrainingCubePreview key={id} id={id} number={index + 1} cube={handle} name={deviceName}
+          status={state.queue?.cubes.find(c => c.id === id)?.stage ?? 'connected'}
+          orientation={state.orientation} mode={mode} finish={liveCubeFinish} useGyro={gyroEnabled}
+          calibrateToken={calibrateNonce} gyros={state.gyros} onSource={register} />
+      ))}
+    </div>
+  );
   return (
     <div className="trainer-live-cube" data-no-timer>
       {flatView && cube.facelets ? (

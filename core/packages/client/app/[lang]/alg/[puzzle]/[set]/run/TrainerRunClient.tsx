@@ -787,7 +787,7 @@ function StandardTrainer() {
   const devices = useTimerDeviceInput({
     onStart(kind, elapsedMs) {
       const st = useTrainerStore.getState();
-      if (externalOwner.current || !stageMounted || overlayOpen || st.recapRoundDone
+      if ((trainerCube.queue && !trainerCube.queue.activeId) || externalOwner.current || !stageMounted || overlayOpen || st.recapRoundDone
         || st.timerState !== TimerState.NOT_RUNNING || !trainerScramblesReady(st, multiRef.current ? 3 : 1)) return;
       externalOwner.current = kind;
       st.startTimer(Date.now() - (Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0));
@@ -796,7 +796,9 @@ function StandardTrainer() {
     onCancel: finishExternal,
     onConnectionLost: () => finishExternal('bluetooth'),
   });
-  const overlayOpen = devices.open || deviceOpen || layoutEditing || qrOpen || metaCase != null || resultSolve != null || optsOpen || historyOpen || (trainingHost != null && statsExpanded);
+  const practicePaused = layoutEditing || qrOpen || metaCase != null || resultSolve != null || optsOpen || historyOpen || (trainingHost != null && statsExpanded);
+  // Device panels block page shortcuts, but the live cube must keep receiving moves.
+  const overlayOpen = devices.open || deviceOpen || practicePaused;
   const overlayOpenRef = useRef(false);
   overlayOpenRef.current = overlayOpen;
 
@@ -1216,7 +1218,7 @@ function StandardTrainer() {
    */
   const cubeCase = currentKey ? findCaseByKey(cases, currentKey) ?? null : null;
   const trainerCube = useTrainerCube({
-    enabled: cubeSupported && stageMounted && !recapRoundDone && (!overlayOpen || timerState === TimerState.RUNNING),
+    enabled: cubeSupported && stageMounted && !recapRoundDone && (!practicePaused || timerState === TimerState.RUNNING),
     externalTimerActive: devices.active,
     orientation: settings.preScrT,
     gyroEnabled: settings.gyroEnabled,
@@ -1262,7 +1264,8 @@ function StandardTrainer() {
   const showLiveTrainerCube = trainerCube.armed
     || (trainerCube.practiceMode === 'manual' && cubeConnected);
   const showStageCube = showStageThumb || (showLiveTrainerCube && trainerCube.view !== 'none');
-  const concealManualScramble = trainerCube.practiceMode === 'manual'
+  const preparingCube = trainerCube.queue?.cubes.find(c => c.id === trainerCube.queue?.scrambleId);
+  const concealManualScramble = trainerCube.queue ? !preparingCube?.context : trainerCube.practiceMode === 'manual'
     && cubeConnected
     && (trainerCube.reason === 'ready' || trainerCube.reason === 'running');
 
@@ -2241,11 +2244,8 @@ function StandardTrainer() {
         />
       ) : (
       <div className={`trainer-run${!trainingHost && leftShown ? ' has-left' : ''}${!trainingHost && statsVisible ? ' has-right' : ''}`}>
-        <div className={`trainer-stage${scramblePending ? ' is-loading' : ''}`} ref={stageRef} aria-busy={scramblePending}>
-          {/* head = 图以上的一切(按钮 / 计时数字),body = 图及其以下(图、打乱公式)。
-              两段配合 .trainer-run 的 subgrid:主屏与左右两张卡片共用同一套行,
-              三张图的顶边落在同一条线上,不靠数魔法像素。
-              打乱公式一律排在图**下方** —— 主屏、两侧卡片、三条一屏、记忆模式同一个次序。 */}
+        <div className={`trainer-stage${scramblePending ? ' is-loading' : ''}`} ref={stageRef} data-live-practice={cubeConnected ? '' : undefined} aria-busy={scramblePending}>
+          {/* 单题打乱与计时器同序。三条一屏保留各自的图文配对。 */}
           <div className="trainer-stage-head">
           {/* 三条一屏:当前 + 屏上第 2、3 条(队尾时 = 预抽的 peek / peek2,回看过则是历史里
               后两条),拧完三条再点一次切下一屏。图与打乱交错成六行,每条打乱紧跟自己那张图。
@@ -2295,6 +2295,18 @@ function StandardTrainer() {
                 ))}
             </div>
           ))}
+          {!multi && !scramblePending && (
+            <div className="trainer-scramble-line" data-timer-hide-while-running>
+              {!showStageCube && currentCase && <CaseMarkBar k={caseKey(currentCase)} onlyActive />}
+              <ScrambleHeader
+                scramble={shownScramble(preparingCube?.context?.entry.scramble ?? currentScramble)}
+                hint={trainerCube.scrambleHint}
+                concealed={concealManualScramble}
+                label={copied ? tr({ zh: '已复制', en: 'Copied' }) : undefined}
+                font={scrambleFont}
+              />
+            </div>
+          )}
           {timing && (
             <TimerDisplay
               state={timerState}
@@ -2306,26 +2318,6 @@ function StandardTrainer() {
           </div>
 
           <div className="trainer-stage-body">
-          {cubeConnected && trainerCube.reason === 'unreadable-case' && (
-            <div className="trainer-opts-hint" role="status">
-              {tr({ zh: '这题的打乱记号无法识别，请切换打乱方式', en: 'This scramble has unsupported notation. Choose another scramble mode.' })}
-            </div>
-          )}
-          {cubeConnected && trainerCube.reason === 'settling' && (
-            <div className="trainer-opts-hint" role="status">
-              {tr({ zh: '请停一下，等魔方就绪再开始', en: 'Pause briefly until the cube is ready.' })}
-            </div>
-          )}
-          {trainerCube.practiceMode === 'manual' && cubeConnected
-            && (trainerCube.reason === 'ready' || trainerCube.reason === 'scrambling') && (
-              <div className="trainer-opts-hint" role="status">
-                {trainerCube.reason === 'ready'
-                  ? devices.active
-                    ? tr({ zh: '打乱已就绪，请用计时器起表', en: 'Scramble ready. Start the timer.' })
-                    : tr({ zh: '打乱已就绪，转动开始', en: 'Scramble ready — turn to start' })
-                  : tr({ zh: '请按公式完成手动打乱', en: 'Apply the scramble to your cube' })}
-              </div>
-            )}
           {/* 当前这道题的 case 图 + 一左一右夹着它的标记条(与「上一个」卡片同一个排法):
               图从「实际打乱」渲染(含 pre/post-AUF),与下方打乱公式朝向一致。
               标记条只出两个图标、不带 case 名:训练模式下答案还不能露。数字键 1、2、4 打的仍是
@@ -2370,31 +2362,39 @@ function StandardTrainer() {
                 </div>
               )}
               </div>
-              {/* 打乱公式紧跟在图下方；关图后星标并到公式左侧，不再占一整行。 */}
-              <div className="trainer-scramble-line" data-timer-hide-while-running>
-                {!showStageCube && currentCase && <CaseMarkBar k={caseKey(currentCase)} onlyActive />}
-                <ScrambleHeader
-                  scramble={shownScramble(currentScramble)}
-                  hint={trainerCube.scrambleHint}
-                  concealed={concealManualScramble}
-                  label={copied ? tr({ zh: '已复制', en: 'Copied' }) : undefined}
-                  font={scrambleFont}
-                />
-              </div>
-              {trainerCube.canAbandon && (
+              {cubeConnected && (
                 <div className="trainer-live-actions" data-no-timer>
-                  <button
-                    type="button"
-                    className="trainer-abandon-btn"
-                    data-no-timer
-                    onClick={() => trainerCube.abandonAttempt()}
-                    title={timing
-                      ? tr({ zh: '记为 DNF 并进入下一题（Esc）', en: 'Mark DNF and move to the next case (Esc)' })
-                      : tr({ zh: '放弃本题并进入下一题（Esc）', en: 'Skip this case and move to the next one (Esc)' })}
-                  >
-                    <SkipForward size={15} aria-hidden />
-                    <span>{timing ? tr({ zh: '放弃并下一题', en: 'DNF & next' }) : tr({ zh: '下一题', en: 'Next' })}</span>
-                  </button>
+                  {trainerCube.reason === 'unreadable-case' && (
+                    <div className="trainer-opts-hint" role="status">
+                      {tr({ zh: '这题的打乱记号无法识别，请切换打乱方式', en: 'This scramble has unsupported notation. Choose another scramble mode.' })}
+                    </div>
+                  )}
+                  {trainerCube.reason === 'settling' && (
+                    <div className="trainer-opts-hint" role="status">
+                      {tr({ zh: '请停一下，等魔方就绪再开始', en: 'Pause briefly until the cube is ready.' })}
+                    </div>
+                  )}
+                  {trainerCube.practiceMode === 'manual' && !preparingCube && trainerCube.reason === 'ready' && (
+                    <div className="trainer-opts-hint" role="status">
+                      {devices.active
+                        ? tr({ zh: '打乱已就绪，请用计时器起表', en: 'Scramble ready. Start the timer.' })
+                        : tr({ zh: '打乱已就绪，转动开始', en: 'Scramble ready — turn to start' })}
+                    </div>
+                  )}
+                  {trainerCube.canAbandon && (
+                    <button
+                      type="button"
+                      className="trainer-abandon-btn"
+                      data-no-timer
+                      onClick={() => trainerCube.abandonAttempt()}
+                      title={timing
+                        ? tr({ zh: '记为 DNF 并进入下一题（Esc）', en: 'Mark DNF and move to the next case (Esc)' })
+                        : tr({ zh: '放弃本题并进入下一题（Esc）', en: 'Skip this case and move to the next one (Esc)' })}
+                    >
+                      <SkipForward size={15} aria-hidden />
+                      <span>{timing ? tr({ zh: '放弃并下一题', en: 'DNF & next' }) : tr({ zh: '下一题', en: 'Next' })}</span>
+                    </button>
+                  )}
                 </div>
               )}
             </>

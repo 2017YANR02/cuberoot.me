@@ -529,7 +529,6 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
      600 会触发假加粗合成,笔画发糊。 */
   font-weight: 400;
   letter-spacing: 0.05em;
-  /* 打乱公式排在图下方(全站训练器同一次序),外边距跟着翻到上侧 */
   margin: 8px 0 0;
   color: var(--foreground);
 }
@@ -580,15 +579,50 @@ body:has(.timer-training-workspace .trainer-select) .compact-select-popup :is(bu
   display: flex; flex-direction: column; align-items: center;
   gap: 4px;
 }
+.trainer-live-cube.training-cube-previews {
+  --cube-h: var(--trainer-figure-height, 140px);
+  flex-direction: row;
+  gap: 16px;
+  width: max-content;
+  max-width: calc(100vw - 96px);
+}
 .trainer-live-cube .timer-live-cube {
   --cube-h: var(--trainer-figure-height, 140px);
   height: var(--cube-h);
 }
+/* Corrections, readiness and the running controls share the same stage geometry. */
+.trainer-stage[data-live-practice] .trainer-stage-head > .trainer-scramble-line {
+  display: flex;
+  align-items: center;
+  margin-inline: auto;
+}
+.trainer-stage[data-live-practice] .trainer-scramble-text {
+  line-height: 1.4;
+  height: 2lh;
+  align-content: safe center;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+@media (max-width: 720px) {
+  .trainer-stage[data-live-practice] .trainer-scramble-text { height: 4lh; }
+}
+.trainer-stage[data-live-practice] .trainer-scramble-label {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 100%;
+}
+.trainer-stage[data-live-practice] .trainer-timer {
+  height: 1lh;
+  white-space: nowrap;
+}
 .trainer-live-actions {
   display: flex;
+  align-items: center;
   justify-content: center;
+  height: 40px;
   margin-top: 12px;
 }
+.trainer-live-actions .trainer-opts-hint { margin: 0; }
 .trainer-abandon-btn {
   display: inline-flex;
   align-items: center;
