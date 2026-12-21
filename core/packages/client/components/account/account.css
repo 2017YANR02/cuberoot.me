@@ -466,7 +466,39 @@
 .account-page .account-cards .account-card-icon { color:var(--muted-foreground);width:20px;height:20px; }
 .account-page .account-cards .account-card-title { font-size:.92rem;font-weight:500; }
 .account-page .account-cards .account-card-desc { font-size:.78rem;line-height:1.45; }
-.account-page .account-cards .account-pet-card > img { width:36px;height:36px;object-fit:contain; }
+.account-identity-heading:has(> .account-pet-card) { container-type: inline-size; }
+.account-identity-heading > .account-pet-card {
+  flex: 0 0 auto;
+  max-width: 36%;
+  min-height: 44px;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+.account-pet-card:hover .account-card-title { text-decoration: underline; text-underline-offset: 3px; }
+.account-identity-heading .account-pet-card > img { width: 40px; height: 40px; }
+.account-identity-heading .account-pet-card .account-card-title { font-size: .92rem; }
+.account-identity-heading .pet-level-badge,
+.account-identity-heading .pet-level-badge > span { flex-wrap: wrap; }
+@container (max-width: 440px) {
+  .account-identity-heading .account-name-row,
+  .account-identity-heading .account-name-actions-row { gap: 4px 8px; flex-wrap: wrap; }
+  .account-identity-heading > .account-pet-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 4px;
+    max-width: min(32%, 104px);
+  }
+  .account-identity-heading .account-pet-card > img { width: 30px; height: 30px; }
+  .account-pet-card .account-card-body { display: contents; }
+  .account-pet-card .pet-level-badge, .account-pet-card .account-card-desc {
+    grid-column: 1 / -1;
+    justify-content: center;
+    margin-top: 0;
+  }
+}
 .account-entry-chevron { flex-shrink:0;color:var(--faint-foreground);transition:color 0.15s; }
 .account-page-main > :is(.ava-section, .pna-section, .fc-section) {
   margin-top: 24px;

@@ -1068,6 +1068,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
             </div>
             <UserIdLabel userId={user?.uid} full />
             </div>
+            {view !== 'signin' && <PetAccountCard />}
           </div>
 
           {view === 'signin' ? (
@@ -1108,7 +1109,6 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
           ) : (
             <>
               <AccountCardGrid editing={isAdmin && editingCardOrder} cards={[
-                { id: 'pet', content: <PetAccountCard /> },
                 ...(cardAccess.film || film === 1 ? [{
                   id: 'trail-film',
                   content: <TrailFilmCard key={wcaId} wcaId={wcaId} linkHref={accountHref('signin')} commerceRestricted={commerceRestricted} />,
