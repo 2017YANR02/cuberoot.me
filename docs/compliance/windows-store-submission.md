@@ -12,6 +12,10 @@
 
 ## Partner Center 配置
 
+### 公司账号催审（2026-12-21）
+
+上海魔方根科技有限公司 [Store 开发者门户](https://storedeveloper.microsoft.com/en-US/onboarding)公司申请显示邮箱及企业验证已通过，雇佣验证仍在审查，Finish account setup 不可用。已向 Windows Developer Center 提交[支持请求 2612210010001285](https://engagecenter.microsoft.com/#blade/Microsoft_AzureCXP_EngageHub_Support/CaseDetailsMenu.MenuView/case/2612210010001285)，在工单列表核实创建成功。已请求升级核查 11 月 16 日补件、预计完成时间及是否还需证明。跟进原注册邮箱及工单，待验证通过后完成账号设置、取得包身份并准备 MSIX。应用尚未送审。工作台版本 176 已回读。
+
 ### 公司账号核验材料（2026-11-16 补件）
 
 本次补件用于公司账号的 `Employment verification`（申请人与公司的关联核验），不是应用包送审。当前状态与下一步统一见[App 路线图](../product/apps/mobile-app-roadmap.md#2026-11-15-windows-microsoft-store-基础本地未送审)。
