@@ -15,7 +15,7 @@ function makeLocalStorage(budgetChars: number) {
       map.delete(k);
       if (used() + k.length + v.length > budgetChars) {
         if (prev !== undefined) map.set(k, prev);
-        throw new Error('The quota has been exceeded.');
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
       }
       map.set(k, v);
     },
@@ -49,18 +49,36 @@ describe('persistAuthItem quota resilience', () => {
     expect(ls.getItem('wca_user')).toBe('{"wcaId":"2017FOOB01"}');
   });
 
-  it('evicts timer backups + recon cache to make room, then succeeds', () => {
+  it('stops reclaiming list caches as soon as the session fits', () => {
     const ls = makeLocalStorage(200);
     setLS(ls);
-    ls.setItem('cuberoot-timer.backup.v1.100', 'x'.repeat(50));
-    ls.setItem('cuberoot-timer.backup.v1.200', 'x'.repeat(50));
+    ls.setItem('recon_list_cache:v2', 'x'.repeat(50));
+    ls.setItem('cuberoot.nav-sites.v3', 'x'.repeat(50));
     // Near full; a fresh auth write would overflow.
     expect(() => ls.setItem('cuberoot_web_session_marker', 'a'.repeat(80))).toThrow();
 
     expect(persistAuthItem('cuberoot_web_session_marker', 'a'.repeat(80))).toBe(true);
     expect(ls.getItem('cuberoot_web_session_marker')).toBe('a'.repeat(80));
-    // Redundant backups were evicted.
-    expect(ls._keys().some(k => k.startsWith('cuberoot-timer.backup.v1.'))).toBe(false);
+    expect(ls._keys()).toHaveLength(2);
+  });
+
+  it('leaves backups intact even if a small preference cannot fit', () => {
+    const ls = makeLocalStorage(200);
+    setLS(ls);
+    ls.setItem('cuberoot-timer.backup.v1.100', 'x'.repeat(70));
+    ls.setItem('cuberoot-timer.backup.v1.200', 'y'.repeat(70));
+    expect(persistAuthItem('wca_user', 'metadata')).toBe(false);
+    expect(ls.getItem('cuberoot-timer.backup.v1.100')).toBe('x'.repeat(70));
+    expect(ls.getItem('cuberoot-timer.backup.v1.200')).toBe('y'.repeat(70));
+  });
+
+  it('does not evict on permission errors', () => {
+    const ls = makeLocalStorage(200);
+    setLS(ls);
+    ls.setItem('recon_list_cache:v2', 'cached');
+    ls.setItem = () => { throw new DOMException('Blocked', 'SecurityError'); };
+    expect(persistAuthItem('wca_user', 'metadata')).toBe(false);
+    expect(ls.getItem('recon_list_cache:v2')).toBe('cached');
   });
 
   it('returns false and preserves live data when nothing is evictable', () => {

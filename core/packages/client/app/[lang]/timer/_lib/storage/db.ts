@@ -48,7 +48,7 @@ import {
 } from '@cuberoot/shared/timer';
 import { getSettings } from '../settings';
 import { BACKUP_LS_PREFIX, idbBackupGet, idbBackupList, idbBackupPut } from './backup-idb';
-import { persistItem } from '@/lib/safe-storage';
+import { isQuotaError, persistItem } from '@/lib/safe-storage';
 
 const KEY = 'cuberoot-timer.v3';
 const RECOVERY_PREFIX = `${KEY}.recovery.`;
@@ -440,16 +440,17 @@ export async function restoreBackup(key: string, canCommit: () => boolean = () =
 function pushBackupLS(json: string): void {
   const key = BACKUP_LS_PREFIX + Date.now();
   let saved = false;
-  // Quota loop: drop oldest backup until setItem succeeds, or no more to drop.
+  // Keep the newest recovery point even if the replacement is too large.
   for (let attempts = 0; attempts < 16; attempts++) {
     try {
       // allow-raw-localstorage: 自带驱逐-重试循环,不能走吞异常的 persistItem
       localStorage.setItem(key, json);
       saved = true;
       break;
-    } catch {
+    } catch (error) {
+      if (!isQuotaError(error)) throw error;
       const all = listBackupsLS();
-      if (all.length === 0) throw new Error('Backup storage full'); // nothing left to drop, quota truly full
+      if (all.length <= 1) throw new Error('Backup storage full');
       localStorage.removeItem(all[all.length - 1]!.key);
     }
   }

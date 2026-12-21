@@ -26,6 +26,15 @@ const { pushBackup, listBackups, restoreBackup, inspectImportJson } = await impo
 
 const DB_KEY = 'cuberoot-timer.v3';
 
+function abortNextPut() {
+  const put = IDBObjectStore.prototype.put;
+  return vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(function (this: IDBObjectStore, value, id) {
+    const request = put.call(this, value, id);
+    request.addEventListener('success', () => this.transaction.abort());
+    return request;
+  });
+}
+
 /** 造一份合法 v3 库并写进(假)localStorage,返回其 JSON。 */
 function seedDb(marker: string): string {
   const db = {
@@ -62,6 +71,19 @@ describe('timer backups on IndexedDB', () => {
     expect(inspectImportJson(incoming)).toEqual({ sessionCount: 2, solveCount: 3 });
     expect(g.localStorage!.getItem(DB_KEY)).toBe(current);
     expect(inspectImportJson('{"version":99}')).toBeNull();
+  });
+
+  it('keeps the original when migration aborts after the last put succeeds', async () => {
+    const key = 'cuberoot-timer.backup.v1.1000';
+    const snapshot = '{"version":3,"legacy":1}';
+    g.localStorage!.setItem(key, snapshot);
+    const spy = abortNextPut();
+    try {
+      expect((await listBackups()).map(e => e.key)).toEqual([key]);
+      expect(g.localStorage!.getItem(key)).toBe(snapshot);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('migrates legacy localStorage backups into IDB and removes the keys', async () => {
@@ -115,5 +137,37 @@ describe('timer backups on IndexedDB', () => {
   it('restoreBackup returns false for unknown keys', async () => {
     expect(await restoreBackup('99999999')).toBe(false);
     expect(await restoreBackup('cuberoot-timer.backup.v1.404')).toBe(false);
+  });
+
+  it('finds a fallback snapshot without reloading after an aborted backup', async () => {
+    seedDb('fallback');
+    const now = vi.spyOn(Date, 'now').mockReturnValue(30_000);
+    const spy = abortNextPut();
+    try {
+      await pushBackup();
+      expect(g.localStorage!.getItem('cuberoot-timer.backup.v1.30000')).toContain('fallback');
+      expect((await listBackups()).map(e => e.ts)).toContain(30_000);
+      expect(g.localStorage!.getItem('cuberoot-timer.backup.v1.30000')).toBeNull();
+    } finally {
+      spy.mockRestore();
+      now.mockRestore();
+    }
+  });
+
+  it('retains the last local snapshot when both storage paths fail', async () => {
+    seedDb('too large');
+    const key = 'cuberoot-timer.backup.v1.40000';
+    g.localStorage!.setItem(key, 'last snapshot');
+    const spy = abortNextPut();
+    const full = vi.spyOn(g.localStorage!, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    });
+    try {
+      await expect(pushBackup()).rejects.toThrow('Backup storage full');
+      expect(g.localStorage!.getItem(key)).toBe('last snapshot');
+    } finally {
+      full.mockRestore();
+      spy.mockRestore();
+    }
   });
 });

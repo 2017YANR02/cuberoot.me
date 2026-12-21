@@ -17,7 +17,7 @@ function makeLocalStorage(budgetChars: number) {
       map.delete(k);
       if (used() + k.length + v.length > budgetChars) {
         if (prev !== undefined) map.set(k, prev);
-        throw new Error('The quota has been exceeded.');
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
       }
       map.set(k, v);
     },
@@ -62,11 +62,11 @@ describe('trainer-store quota resilience', () => {
     expect(ls.getItem('cuberoot-timer.v3')).toBe('d'.repeat(180));
   });
 
-  it('setSelected evicts regenerable backups and persists when possible', () => {
+  it('setSelected reclaims a list cache and preserves the unmigrated backup', () => {
     const ls = makeLocalStorage(300);
     g.localStorage = ls;
-    ls.setItem('cuberoot-timer.backup.v1.100', 'x'.repeat(120));
-    ls.setItem('cuberoot-timer.backup.v1.200', 'x'.repeat(120));
+    ls.setItem('recon_list_cache:v2', 'x'.repeat(200));
+    ls.setItem('cuberoot-timer.backup.v1.200', 'snapshot');
 
     const cases = [mkCase('A'), mkCase('B')];
     useTrainerStore.getState().loadSession('3x3', 'zbll', cases);
@@ -77,6 +77,7 @@ describe('trainer-store quota resilience', () => {
     const raw = ls.getItem('trainer:3x3/zbll');
     expect(raw).not.toBeNull();
     expect(JSON.parse(raw as string).selected).toEqual(keys);
-    expect(ls._keys().some(k => k.startsWith('cuberoot-timer.backup.v1.'))).toBe(false);
+    expect(ls.getItem('recon_list_cache:v2')).toBeNull();
+    expect(ls.getItem('cuberoot-timer.backup.v1.200')).toBe('snapshot');
   });
 });

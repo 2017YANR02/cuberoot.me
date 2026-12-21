@@ -1,56 +1,40 @@
-// Quota-resilient localStorage writes. iOS Safari's ~5MB quota is routinely
-// packed by timer auto-backups; a raw setItem then throws QuotaExceededError
-// and — when called inside an event handler — silently kills the interaction
-// (e.g. trainer 全选 doing nothing in prod). All best-effort persistence
-// should go through persistItem instead of raw localStorage.setItem.
+// Only server-backed lists can be discarded here. Timer snapshots may still
+// be waiting for migration, or be the only copies when IndexedDB is blocked.
+const LIST_CACHE = /^(?:recon_list_cache:v|cuberoot\.nav-(?:sites|topics)\.v)\d+$/;
 
-/**
- * Evict regenerable / redundant localStorage entries to reclaim quota.
- * Targets timer auto-backups (up to 10 full-export snapshots — the biggest hog
- * on iOS Safari's ~5MB quota) and regenerable list caches. Never touches the
- * live timer DB (`cuberoot-timer.v3`) or other real user data. Returns whether
- * anything was freed.
- */
-function reclaimQuota(): boolean {
-  if (typeof window === 'undefined') return false;
-  const evictable: string[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (!k) continue;
-      if (k.startsWith('cuberoot-timer.backup.v1.') || k.startsWith('recon_list_cache:')) {
-        evictable.push(k);
-      }
-    }
-  } catch {
-    return false;
-  }
-  if (evictable.length === 0) return false;
-  evictable.sort(); // backup keys end with Date.now() → oldest first
-  let freed = false;
-  for (const k of evictable) {
-    try { localStorage.removeItem(k); freed = true; } catch { /* ignore */ }
-  }
-  return freed;
+export function isQuotaError(error: unknown): boolean {
+  // DOMException can come from another window and fail an instanceof check.
+  return typeof error === 'object' && error !== null && 'name' in error
+    && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED');
 }
 
-/**
- * Persist a key, surviving a (near-)full localStorage. On a quota error,
- * evict regenerable caches once and retry. Never throws. Returns false if the
- * value still couldn't be stored (e.g. Safari private browsing, 0 quota).
- */
+/** Best-effort writes must not interrupt the caller's UI update. */
 export function persistItem(key: string, value: string): boolean {
   if (typeof window === 'undefined') return false;
   try {
     localStorage.setItem(key, value);
     return true;
-  } catch {
-    if (!reclaimQuota()) return false;
-    try {
-      localStorage.setItem(key, value);
-      return true;
-    } catch {
-      return false;
-    }
+  } catch (error) {
+    if (!isQuotaError(error)) return false;
   }
+
+  try {
+    // Snapshot keys before removing entries. Preserve the last good value
+    // when an oversized replacement cannot fit even after reclaiming space.
+    const caches: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const candidate = localStorage.key(i);
+      if (candidate && candidate !== key && LIST_CACHE.test(candidate)) caches.push(candidate);
+    }
+    for (const cache of caches) {
+      localStorage.removeItem(cache);
+      try {
+        localStorage.setItem(key, value);
+        return true;
+      } catch (error) {
+        if (!isQuotaError(error)) return false;
+      }
+    }
+  } catch { /* storage access may itself be blocked */ }
+  return false;
 }

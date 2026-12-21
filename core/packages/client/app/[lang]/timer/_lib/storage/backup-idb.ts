@@ -46,8 +46,24 @@ function reqp<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
-function backups(db: IDBDatabase, mode: IDBTransactionMode): IDBObjectStore {
-  return db.transaction(STORE, mode).objectStore(STORE);
+function backups(db: IDBDatabase): IDBObjectStore {
+  return db.transaction(STORE, 'readonly').objectStore(STORE);
+}
+
+// A successful request can still be rolled back. Only transaction completion
+// permits removing the source snapshot or reporting a successful backup.
+function writeBackups(db: IDBDatabase, enqueue: (store: IDBObjectStore) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error('Backup transaction aborted'));
+    try {
+      enqueue(tx.objectStore(STORE));
+    } catch (error) {
+      tx.abort();
+      reject(error);
+    }
+  });
 }
 
 let migration: Promise<void> | null = null;
@@ -67,10 +83,13 @@ function migrateFromLocalStorage(db: IDBDatabase): Promise<void> {
       }
     } catch { return; } // localStorage 不可用 → 没得迁
     if (found.length === 0) return;
-    const st = backups(db, 'readwrite');
-    await Promise.all(found.map(e => reqp(st.put(e.json, e.ts)))); // 同一事务内同步排队,安全
+    await writeBackups(db, store => {
+      for (const e of found) store.put(e.json, e.ts);
+    });
     for (const e of found) {
-      try { localStorage.removeItem(e.key); } catch { /* ignore */ }
+      try {
+        if (localStorage.getItem(e.key) === e.json) localStorage.removeItem(e.key);
+      } catch { /* keep the legacy copy */ }
     }
   })();
   migration = p;
@@ -82,12 +101,19 @@ function migrateFromLocalStorage(db: IDBDatabase): Promise<void> {
 export async function idbBackupPut(ts: number, json: string, keep: number): Promise<void> {
   const db = await openDb();
   await migrateFromLocalStorage(db);
-  await reqp(backups(db, 'readwrite').put(json, ts));
-  const keys = await reqp(backups(db, 'readonly').getAllKeys()); // 升序 → 头部最旧
-  const stale = keys.slice(0, Math.max(0, keys.length - keep));
-  if (stale.length > 0) {
-    const st = backups(db, 'readwrite');
-    await Promise.all(stale.map(k => reqp(st.delete(k))));
+  try {
+    await writeBackups(db, store => {
+      store.put(json, ts);
+      const keys = store.getAllKeys();
+      keys.onsuccess = () => {
+        // Rotate in the same transaction so a failed commit preserves the old set.
+        for (const key of keys.result.slice(0, Math.max(0, keys.result.length - keep))) store.delete(key);
+      };
+    });
+  } catch (error) {
+    // The caller falls back to localStorage. Pick up that copy on the next read.
+    migration = null;
+    throw error;
   }
 }
 
@@ -95,7 +121,7 @@ export async function idbBackupPut(ts: number, json: string, keep: number): Prom
 export async function idbBackupList(): Promise<IdbBackupEntry[]> {
   const db = await openDb();
   await migrateFromLocalStorage(db);
-  const st = backups(db, 'readonly');
+  const st = backups(db);
   const keysReq = reqp(st.getAllKeys());
   const valsReq = reqp(st.getAll());
   const [keys, vals] = await Promise.all([keysReq, valsReq]); // 两者都按 key 升序对齐
@@ -107,6 +133,6 @@ export async function idbBackupList(): Promise<IdbBackupEntry[]> {
 export async function idbBackupGet(ts: number): Promise<string | null> {
   const db = await openDb();
   await migrateFromLocalStorage(db);
-  const v: unknown = await reqp(backups(db, 'readonly').get(ts));
+  const v: unknown = await reqp(backups(db).get(ts));
   return typeof v === 'string' ? v : null;
 }
