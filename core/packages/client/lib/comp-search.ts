@@ -12,6 +12,7 @@ import { compNamesVersion, countryToIso2, loadCompNames } from './country-flags'
 import { resolveCompName } from './comp-localize';
 import { localizeCity, resolveCnProvince } from './city-localize';
 import { statsUrl } from './stats-base';
+import { compLocalDate } from './wca-date';
 
 export interface Comp extends PendingCompetitionDetails, Pick<UpcomingCompRecord,
   'event_change_deadline' | 'round_meta' | 'event_regs' | 'dual_events' | 'h2h_events'
@@ -43,8 +44,8 @@ export interface Comp extends PendingCompetitionDetails, Pick<UpcomingCompRecord
 
 export const CANCELLED_BUFFER_DAYS = 60;
 
-export function defaultCancelledCutoffIso(): string {
-  const d = new Date();
+export function defaultCancelledCutoffIso(now = Date.now()): string {
+  const d = new Date(now);
   d.setUTCDate(d.getUTCDate() - CANCELLED_BUFFER_DAYS);
   return d.toISOString().slice(0, 10);
 }
@@ -316,4 +317,30 @@ export function searchComps(query: string, comps: Comp[], limit = 20): Comp[] {
   }
   scored.sort((a, b) => b.s - a.s);
   return scored.slice(0, limit).map(x => x.c);
+}
+
+export interface CompetitionSuggestionFilters {
+  /** Only include competitions that have started on the venue's calendar. */
+  hideFuture?: boolean;
+  /** An end date of today is allowed. The caller still verifies publication of results. */
+  hideNotEnded?: boolean;
+  hideCancelled?: boolean;
+}
+
+/** Rank first, then take the first 20 eligible matches. On focus keep the supplied shortlist order. */
+export function competitionSuggestions(query: string, comps: Comp[], filters: CompetitionSuggestionFilters, now = Date.now()): Comp[] {
+  const ranked = query.trim() ? searchComps(query, comps, comps.length) : comps;
+  const cutoff = defaultCancelledCutoffIso(now);
+  const result: Comp[] = [];
+  for (const comp of ranked) {
+    if (filters.hideCancelled && isCancelledComp(comp, cutoff)) continue;
+    if (filters.hideFuture || filters.hideNotEnded) {
+      const today = compLocalDate(now, comp.longitude_degrees, comp.country);
+      if (filters.hideFuture && comp.start_date > today) continue;
+      if (filters.hideNotEnded && comp.end_date > today) continue;
+    }
+    result.push(comp);
+    if (result.length === 20) break;
+  }
+  return result;
 }

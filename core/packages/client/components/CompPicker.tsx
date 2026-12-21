@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Flag } from './Flag';
 import { useFlagData } from '@/hooks/useFlagData';
-import { loadCompetitionSearch, searchComps, isCancelledComp, type Comp } from '@/lib/comp-search';
+import { competitionSuggestions, loadCompetitionSearch, isCancelledComp, type Comp, type CompetitionSuggestionFilters } from '@/lib/comp-search';
 import { localizeCompName } from '@/lib/comp-localize';
 import { localizeCity } from '@/lib/city-localize';
 import { formatDateRangeIso } from '@/lib/wca-date';
@@ -27,7 +27,7 @@ export function extractCompIdFromUrl(input: string): string | null {
   return null;
 }
 
-interface Props {
+interface Props extends CompetitionSuggestionFilters {
   inputId?: string;
   inputClassName?: string;
   value: string;
@@ -39,16 +39,6 @@ interface Props {
   disableSuggestions?: boolean;
   presets?: CompPickerPreset[];
   onUrlPaste?: (compId: string) => void;
-  /** Hide competitions that haven't started yet (start_date > today). For
-   *  reconstructing past solves, an upcoming comp is never a valid pick. */
-  hideFuture?: boolean;
-  /** Hide competitions whose recorded end date is after today. The caller must
-   *  still verify that official results have actually been published. */
-  hideNotEnded?: boolean;
-  /** Drop cancelled comps (isCancelledComp: empty events + long past) from
-   *  suggestions entirely rather than strike them through. A cancelled comp has
-   *  no results to reconstruct, so recon never offers it as a pick. */
-  hideCancelled?: boolean;
   /** When set, suggestions are drawn only from this list (e.g. one competitor's
    *  competition history for a given event) instead of the full comp index —
    *  shown immediately on focus (already sorted by the caller), and further
@@ -120,22 +110,15 @@ export function CompPicker({ inputId, inputClassName, value, onChange, onPick, p
   useEffect(() => {
     let cancelled = false;
     if (!open || disableSuggestions) { setResults([]); return; }
-    const today = new Date().toISOString().slice(0, 10);
-    const dropIneligible = (arr: Comp[]) => arr.filter((c) => (
-      (!hideCancelled || !isCancelledComp(c))
-      && (!hideNotEnded || !c.end_date || c.end_date <= today)
-    ));
+    const filters = { hideFuture, hideNotEnded, hideCancelled };
     if (restrictComps) {
-      setResults(dropIneligible(value.trim() ? searchComps(value, restrictComps, 20) : restrictComps.slice(0, 20)));
+      setResults(competitionSuggestions(value, restrictComps, filters));
       return;
     }
     if (!value.trim()) { setResults([]); return; }
     void loadCompetitionSearch().then(data => {
       if (cancelled) return;
-      const pool = hideFuture
-        ? data.filter(c => !c.start_date || c.start_date <= today)
-        : data;
-      setResults(dropIneligible(searchComps(value, pool, 20)));
+      setResults(competitionSuggestions(value, data, filters));
     }).catch(() => {
       if (!cancelled) setResults([]);
     });

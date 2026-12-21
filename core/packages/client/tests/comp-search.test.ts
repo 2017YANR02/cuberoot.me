@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveCnProvince } from '@/lib/city-localize';
-import { isCancelledComp, competitionMatcher, loadComps, loadLandingComps, searchComps, type Comp } from '@/lib/comp-search';
+import { competitionSuggestions, isCancelledComp, competitionMatcher, loadComps, loadLandingComps, searchComps, type Comp } from '@/lib/comp-search';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -38,6 +38,29 @@ const COMPS: Comp[] = [
     end_date: '2026-01-01',
   },
 ];
+
+describe('competition picker eligibility', () => {
+  // 2026-01-01 00:15 in China, even in cities far west of Beijing.
+  const now = Date.parse('2025-12-31T16:15:00Z');
+  const current = { ...COMPS[1], longitude_degrees: 88 };
+  const future = { ...current, id: 'Scheduled', start_date: '2026-01-02', end_date: '2026-01-02' };
+  const ongoing = { ...current, id: 'Ongoing', end_date: '2026-01-02' };
+
+  it.each(['', 'China', 'Open'])('hides future competitions only when requested for query "%s"', query => {
+    const comps = [future, current, ongoing];
+    expect(competitionSuggestions(query, comps, {}, now)).toContain(future);
+    expect(competitionSuggestions(query, comps, { hideFuture: true }, now)).toEqual([current, ongoing]);
+    expect(competitionSuggestions(query, comps, { hideFuture: true, hideNotEnded: true }, now)).toEqual([current]);
+  });
+
+  it.each(['', 'China', 'Open'])('limits eligible results after filtering for query "%s"', query => {
+    const rows = Array.from({ length: 40 }, (_, i) => ({
+      ...COMPS[0], id: 'Example' + i, events: i < 20 ? [] : ['3'],
+    }));
+    expect(competitionSuggestions(query, [...rows, { ...rows[39], id: 'Extra' }], { hideCancelled: true }, now))
+      .toEqual(rows.slice(20));
+  });
+});
 
 describe('competition host country search', () => {
   it.each(['中国', 'China', 'CHINA'])('finds ordinary competitions hosted in %s', (query) => {
