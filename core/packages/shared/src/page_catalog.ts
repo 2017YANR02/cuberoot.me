@@ -861,7 +861,20 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
   'scramble/gen': { title: { zh: '打乱生成器', en: 'Scramble Generator' } },
   'scramble/gen-about': { title: { zh: '打乱生成器说明', en: 'Scramble Generator Guide' } },
   'scramble/hardest': { title: { zh: '极难打乱', en: 'Hard Scrambles' } },
-  'scramble/mcc': { title: { zh: 'MCC (步数系数)', en: 'Movecount Coefficient' } },
+  'scramble/mcc': {
+    title: { zh: 'MCC', en: 'MCC' },
+    description: {
+      zh: '按步数系数（MCC）、增强 SQTM 或二阶握位代价模型评估公式执行顺手度。',
+      en: 'Estimate algorithm execution speed with Movecount Coefficient (MCC), Enhanced SQTM, or the 2x2 grip-cost model.',
+    },
+  },
+  'scramble/mcc-about': {
+    title: { zh: 'MCC 计分说明', en: 'MCC Scoring Guide' },
+    description: {
+      zh: '三阶 MCC 执行模拟、增强 SQTM 档位与二阶 TNoodle 握位代价的计分规则说明。',
+      en: 'How 3x3 MCC simulation, Enhanced SQTM buckets and the 2x2 TNoodle grip-cost model score algorithms.',
+    },
+  },
   'scramble/pattern': { title: { zh: '图案', en: 'Patterns' } },
   'scramble/pattern/search': { title: { zh: '图案搜索', en: 'Pattern Search' } },
   // One route that dispatches on ?event= across ~28 puzzles, so the title has to

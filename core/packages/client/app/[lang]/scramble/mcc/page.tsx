@@ -1,18 +1,21 @@
 'use client';
+import AppLink from '@/components/AppLink';
 import PageHeading from '@/components/PageHeading';
-import MoreToggle from '@/components/MoreToggle';
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
+import { Tooltip } from '@/components/Tooltip';
 import '@cuberoot/timer-ui/compact-select.css';
 
 /**
  * /scramble/mcc — Movecount Coefficient(MCC)公式测速。
  *
  * Port of trangium.github.io/MovecountCoefficient(MIT,算法引擎见 lib/mcc.ts,
- * 与上游 golden 对拍锁定)。UI 重设计:即时计算 + 结果表排序取代上游的
- * Calculate / Calculate & Sort 按钮;STM 列常显;统计行常显。
+ * 与上游 golden 对拍锁定)。长篇计分说明独立到 /scramble/mcc-about,
+ * 选项与权重参数折叠收起并展示生效摘要。
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useQueryState, parseAsBoolean, parseAsStringEnum } from 'nuqs';
+import { HelpCircle } from '@app-foundation/icons/lucide';
 
 import BoolToggle from '@/components/BoolToggle';
 import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
@@ -26,7 +29,6 @@ import {
   MCC_DEFAULTS, ESQ_DEFAULTS, type EsqParams, type MccParams,
 } from '@/lib/mcc';
 import { pocketCost } from '@/lib/pocket-cost';
-import ScoringGuide from './_ScoringGuide';
 import './mcc.css';
 
 // 支持转动手感评分的项目(以后扩展新项目 = 往这里加 id + 在 rows 里接对应模型)。
@@ -36,6 +38,8 @@ const NO_NONWCA_PUZZLES = new Set<string>(); // 本页暂不列非 WCA 项目
 type Metric = 'mcc' | 'esq';
 type SortKey = 'input' | 'stm' | 'metric';
 type SortDir = 'asc' | 'desc';
+
+const DRAFT_KEY = 'cuberoot:mcc:draft:v1';
 
 const EXAMPLE_333 = [
   "R U R' U' R' F R2 U' R' U' R U R' F'",
@@ -53,7 +57,7 @@ const EXAMPLE_222 = [
   "R U2 R' U' R U' R'",
   "F R U' R' U' R U R' F'",
   "R U R' U' R' F R F'",
-  "R2 U2 R U2 R2",
+  'R2 U2 R U2 R2',
   "R U' R F2 R' U R'",
   "F R U R' U' F'",
 ].join('\n');
@@ -78,6 +82,7 @@ export default function MccPage() {
   const isZh = params?.lang === 'zh';
 
   const [input, setInput] = useState('');
+  const [draftReady, setDraftReady] = useState(false);
   const [puzzle, setPuzzle] = useQueryState('p', parseAsStringEnum<Puzzle>(['333', '222']).withDefault('333'));
   const [metric, setMetric] = useQueryState('metric', parseAsStringEnum<Metric>(['mcc', 'esq']).withDefault('mcc'));
   const [ignoreUnknown, setIgnoreUnknown] = useQueryState('skipUnknown', parseAsBoolean.withDefault(false));
@@ -88,6 +93,27 @@ export default function MccPage() {
   // 默认按当前指标升序 = 最快的公式排最前(对应上游的 Calculate & Sort)
   const [sortKey, setSortKey] = useState<SortKey>('metric');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
+
+  // 查看计分说明返回后保留当前输入的公式(挂载后恢复,不触碰 SSR 首帧)
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(DRAFT_KEY);
+      if (saved) setInput(saved);
+    } catch {
+      // ignore storage errors
+    }
+    setDraftReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!draftReady) return;
+    try {
+      if (input) sessionStorage.setItem(DRAFT_KEY, input);
+      else sessionStorage.removeItem(DRAFT_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }, [draftReady, input]);
 
   // 二阶忽略 AUF 概念(那是三阶末层调整),STM 也按不忽略算。
   const effIgnoreAuf = puzzle === '333' && ignoreAuf;
@@ -154,17 +180,31 @@ export default function MccPage() {
   return (
     <div className="mcc-page">
       <header className="mcc-header">
-        <PageHeading backHref="/scramble">{t('MCC (步数系数)', 'Movecount Coefficient')}</PageHeading>
+        <PageHeading backHref="/scramble">
+          MCC
+          <Tooltip content={t('计分说明', 'Scoring guide')}>
+            {(tip) => (
+              <AppLink
+                {...tip}
+                href="/scramble/mcc-about"
+                className="mcc-title-help"
+                aria-label={t('查看计分说明', 'Open scoring guide')}
+              >
+                <HelpCircle size={18} strokeWidth={1.75} />
+              </AppLink>
+            )}
+          </Tooltip>
+        </PageHeading>
         <p className="mcc-lead">
           {isPocket
             ? t(
-                '衡量二阶打乱 / 公式的转动手感:采用 WCA 官方(TNoodle)的二阶握位代价模型 —— 跟踪右手拇指握位,逐步累加每步耗时,数值越低越顺手。',
-                'Estimates how comfortable a 2×2 scramble or alg is to turn: WCA’s official (TNoodle) pocket-cube grip-cost model — it tracks the right-hand thumb grip and sums each move’s cost. Lower is smoother.',
-              )
+              '按 WCA 官方二阶握位代价模型评估公式顺手度，数值越低越顺手。',
+              "Score 2x2 turn comfort with WCA's official grip-cost model — lower is smoother.",
+            )
             : t(
-                '衡量 3x3 公式的手速潜力:模拟最优手法下的换手、复用、失稳等代价,数值越低越快。',
-                'Estimates how fast a 3x3 alg can be executed: models regrips, finger overwork and instability under optimal fingertricks — lower is faster.',
-              )}
+              '评估三阶公式的手速潜力（Movecount Coefficient），数值越低越快。',
+              'Estimate 3x3 execution speed (Movecount Coefficient) — lower is faster.',
+            )}
         </p>
       </header>
 
@@ -174,6 +214,8 @@ export default function MccPage() {
           selectedEvent={puzzle}
           wcaEvents={MCC_PUZZLE_SET}
           availableEvents={NO_NONWCA_PUZZLES}
+          showTriggerLabel
+          showArrow
           onSelect={(id) => { void setPuzzle(id as Puzzle); }}
         />
         {!isPocket && (
@@ -183,8 +225,8 @@ export default function MccPage() {
             aria-label={tr({ zh: '输出指标', en: 'Output metric' })}
             className="native-select"
           >
+            <option value="false">MCC</option>
             <option value="true">{tr({ zh: '增强 SQTM', en: 'Enhanced SQTM' })}</option>
-            <option value="false">{"MCC"}</option>
           </select>
         )}
         {!isPocket && (
@@ -203,27 +245,27 @@ export default function MccPage() {
         )}
         {!isPocket && (
           <MoreToggle
-            type="button"
-            className={`mcc-advanced-toggle${showAdvanced ? ' is-open' : ''}`}
+            className="mcc-options-toggle"
             onClick={() => setShowAdvanced((v) => !v)}
             expanded={showAdvanced}
           >
-            {t('高级参数', 'Advanced options')}
-
+            {t('权重参数', 'Weights')}
           </MoreToggle>
         )}
       </div>
 
-      {!isPocket && showAdvanced && (
-        metric === 'mcc'
-          ? <ParamSliders className="mcc-advanced" specs={MCC_SLIDERS} values={mccParams} defaults={MCC_DEFAULTS} onChange={setMccParams} />
-          : <ParamSliders className="mcc-advanced" specs={ESQ_SLIDERS} values={esqParams} defaults={ESQ_DEFAULTS} onChange={setEsqParams} />
+      {!isPocket && (
+        <MoreTogglePanel expanded={showAdvanced} contentClassName="mcc-options-panel">
+          {metric === 'mcc'
+            ? <ParamSliders className="mcc-advanced" specs={MCC_SLIDERS} values={mccParams} defaults={MCC_DEFAULTS} onChange={setMccParams} />
+            : <ParamSliders className="mcc-advanced" specs={ESQ_SLIDERS} values={esqParams} defaults={ESQ_DEFAULTS} onChange={setEsqParams} />}
+        </MoreTogglePanel>
       )}
 
       <div className="mcc-body">
         <section className="mcc-input-col">
           <div className="mcc-col-head">
-            <h2>{t('公式(每行一条)', 'Algs (one per line)')}</h2>
+            <h2>{t('公式（每行一条）', 'Algs (one per line)')}</h2>
             {input !== '' && <ClearButton variant="standalone" onClick={() => setInput('')} />}
             {input === '' && (
               <button type="button" className="mcc-example" onClick={() => setInput(isPocket ? EXAMPLE_222 : EXAMPLE_333)}>
@@ -236,7 +278,7 @@ export default function MccPage() {
             className="mcc-textarea"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            rows={Math.max(14, Math.min(40, input.split('\n').length + 2))}
+            rows={Math.max(12, Math.min(36, input.split('\n').length + 2))}
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
@@ -246,14 +288,8 @@ export default function MccPage() {
           />
           <p className="mcc-hint">
             {isPocket
-              ? t(
-                  '二阶固定 DBL 角,只用 U R F 三面(及其 2 / ′ 变体);其他步会标为未知。',
-                  'A 2×2 fixes the DBL corner, so only U R F (and their 2 / ′ variants) are used; any other move is flagged as unknown.',
-                )
-              : t(
-                  "支持 RUFDLB / rufdlb 宽层 / MES 中层 / xyz 转身;宽层用小写(r),不认 Rw。",
-                  'Supports RUFDLB, lowercase wide (r), MES slices and xyz rotations; wide moves must be lowercase — Rw is not recognized.',
-                )}
+              ? t('仅支持 U R F 三面。', 'U R F moves only.')
+              : t('宽层请用小写（如 r），支持中层 M E S 与转身 x y z。', 'Use lowercase for wide moves (r); supports M E S slices and x y z rotations.')}
           </p>
         </section>
 
@@ -268,7 +304,7 @@ export default function MccPage() {
             </p>
           )}
           {rows.length === 0 ? (
-            <p className="mcc-empty">{t('输入公式后即时计算。', 'Results appear as you type.')}</p>
+            <p className="mcc-empty">{t('输入或粘贴公式后即时计算。', 'Results appear as you type or paste.')}</p>
           ) : (
             <div className="mcc-table-wrap">
               <table className="mcc-table">
@@ -308,21 +344,17 @@ export default function MccPage() {
         </section>
       </div>
 
-      <ScoringGuide puzzle={puzzle} metric={metric} mccParams={mccParams} esqParams={esqParams} />
-
       <p className="mcc-credit">
         {isPocket ? (
           <>
-            {t('二阶代价模型移植自 ', 'Pocket-cube cost model ported from ')}
+            {t('二阶模型移植自 ', '2x2 model ported from ')}
             <a href="https://github.com/thewca/tnoodle" target="_blank" rel="noreferrer">TNoodle</a>
-            {t('(WCA 官方打乱程序的 TwoByTwoSolver)。', '(TwoByTwoSolver in WCA’s official scrambler).')}
           </>
         ) : (
           <>
-            {t('算法移植自 ', 'Algorithm ported from ')}
+            {t('算法移植自 ', 'Ported from ')}
             <a href="https://github.com/trangium/trangium.github.io" target="_blank" rel="noreferrer">trangium/MovecountCoefficient</a>
-            {t('(MIT);指标介绍见 ', ' (MIT); background: ')}
-            <a href="https://www.speedsolving.com/threads/movecount-coefficient-calculator-online-tool-to-evaluate-the-speed-of-3x3-algorithms.79025/" target="_blank" rel="noreferrer">speedsolving.com</a>
+            {t('（MIT）', ' (MIT)')}
           </>
         )}
       </p>

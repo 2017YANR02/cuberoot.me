@@ -7,14 +7,20 @@
   color: var(--foreground);
 }
 
-.mcc-header h1 {
-  margin: 0;
-  font-size: 1.6rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+.mcc-title-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  transition: color 0.15s;
 }
+.mcc-title-help:hover { color: var(--accent); }
+
 .mcc-lead {
-  margin: 0.35rem 0 0;
+  margin: 0.4rem 0 0;
   color: var(--muted-foreground);
   line-height: 1.6;
   max-width: 46rem;
@@ -25,34 +31,44 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem 1.25rem;
-  margin-top: 1.1rem;
+  gap: 0.6rem 1rem;
+  margin-top: 1.15rem;
 }
-.mcc-advanced-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-  border: none;
-  background: none;
-  padding: 0;
-  font: inherit;
-  font-size: 0.9rem;
+.mcc-options-toggle {
+  font-size: 0.88rem;
   color: var(--muted-foreground);
-  cursor: pointer;
 }
-.mcc-advanced-toggle:hover { color: var(--foreground); }
-.mcc-advanced-chevron { transition: transform 0.15s; }
-.mcc-advanced-toggle.is-open .mcc-advanced-chevron { transform: rotate(180deg); }
+.mcc-options-toggle:hover { color: var(--foreground); }
+.mcc-options-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.7rem;
+  font-size: 0.82rem;
+  color: var(--faint-foreground);
+}
 
-/* ---- 高级参数(滑杆样式在 components/param-sliders.css)---- */
-.mcc-advanced { margin-top: 0.9rem; }
+.mcc-options-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 0.85rem 0 0.4rem;
+  border-bottom: 1px solid var(--border-default);
+}
+.mcc-options-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 1.4rem;
+}
+.mcc-advanced { margin-top: 0.1rem; }
 
 /* ---- 主体两栏 ---- */
 .mcc-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 1.5rem 2.5rem;
-  margin-top: 1.4rem;
+  margin-top: 1.35rem;
   align-items: start;
 }
 .mcc-col-head {
@@ -63,7 +79,7 @@
 }
 .mcc-col-head h2 {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   font-weight: 600;
 }
 .mcc-example {
@@ -173,87 +189,6 @@
   white-space: nowrap;
 }
 
-/* ---- 计分方式说明 ---- */
-.mcc-guide {
-  margin-top: 3rem;
-  padding-top: 1.6rem;
-  border-top: 1px solid var(--border-default);
-  max-width: 52rem;
-}
-.mcc-guide h2 {
-  margin: 0;
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-.mcc-guide h3 {
-  margin: 1.8rem 0 0.5rem;
-  font-size: 0.95rem;
-  font-weight: 600;
-}
-.mcc-guide-lead {
-  margin: 0.5rem 0 0;
-  line-height: 1.75;
-  color: var(--muted-foreground);
-}
-.mcc-formula {
-  margin: 1.1rem 0 0;
-  font-family: var(--font-mono);
-  font-size: 0.92rem;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
-.mcc-guide-note {
-  margin: 0.5rem 0 0;
-  font-size: 0.88rem;
-  line-height: 1.75;
-  color: var(--muted-foreground);
-}
-.mcc-guide-table-wrap { overflow-x: auto; margin-top: 0.8rem; }
-.mcc-guide-table {
-  border-collapse: collapse;
-  font-size: 0.85rem;
-}
-.mcc-guide-table th {
-  text-align: left;
-  font-weight: 600;
-  font-size: 0.8rem;
-  color: var(--muted-foreground);
-  padding: 0.2rem 1.4rem 0.3rem 0;
-  border-bottom: 1px solid var(--border-default);
-  white-space: nowrap;
-}
-.mcc-guide-table td {
-  padding: 0.28rem 1.4rem 0.28rem 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--border-default) 40%, transparent);
-  color: var(--muted-foreground);
-}
-.mcc-guide-move {
-  font-family: var(--font-mono);
-  color: var(--foreground);
-  white-space: nowrap;
-}
-.mcc-guide-expr {
-  font-family: var(--font-mono);
-  white-space: nowrap;
-}
-.mcc-guide-num {
-  text-align: right;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--foreground);
-  white-space: nowrap;
-  padding-right: 0 !important;
-}
-.mcc-guide-list {
-  margin: 0.6rem 0 0;
-  padding-left: 1.1rem;
-  font-size: 0.88rem;
-  line-height: 1.8;
-  color: var(--muted-foreground);
-}
-.mcc-guide-list li { margin-bottom: 0.35rem; }
-.mcc-guide-list strong { color: var(--foreground); font-weight: 600; }
-
 .mcc-credit {
   margin: 2.2rem 0 0;
   font-size: 0.8rem;
@@ -264,6 +199,5 @@
 
 @media (max-width: 768px) {
   .mcc-page { padding: 1rem 0.75rem 2rem; }
-  .mcc-header h1 { font-size: 1.3rem; }
   .mcc-body { grid-template-columns: 1fr; }
 }
