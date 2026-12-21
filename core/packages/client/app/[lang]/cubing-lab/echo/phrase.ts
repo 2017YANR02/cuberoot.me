@@ -1,6 +1,7 @@
 import { invertMoveString } from '@cuberoot/shared/alg-notation';
 import { CUBE_ORIENTATIONS } from '@cuberoot/shared/timer/cube-orientation';
 import { detectCfopStage } from '@cuberoot/shared/timer/reconstruct/cfop-detect';
+import { isSlotSolved } from '@cuberoot/shared/timer/reconstruct/f2l-slots';
 import { applyScramble } from '@cuberoot/shared/timer/reconstruct/state';
 import { bounds, gripAfter, MAX_MOVES, phrase, type Phrase } from '@/lib/echo-phrase';
 import type { Cue } from '../audio';
@@ -103,14 +104,19 @@ export function rehearsal(sheet: Phrase & { orientation?: string }, group: numbe
   const start = sheet.orientation ?? DEFAULT_GRIP;
   const grip = gripAfter(start, sheet.moves.join(' '));
   const setup = invertMoveString(remaining.join(' '));
-  const stage = detectCfopStage(applyScramble(3, setup));
+  const state = applyScramble(3, setup);
+  const stage = detectCfopStage(state);
   // OLL has many valid algorithms and last-layer permutations. The single
   // color mask follows the initial U even if a final rotation changes it.
-  const oll = group === 0 && stage === 'f2l' ? {
+  const picture = {
     grip: start,
     setup: grip === start ? setup : [invertMoveString(start), grip, setup].filter(Boolean).join(' '),
-  } : null;
-  return { remaining, setup, grip, oll, startsSolved: stage === 'pll' };
+  };
+  const oll = group === 0 && stage === 'f2l' ? picture : null;
+  const open = group === 0 && stage === 'cross'
+    ? (['FR', 'FL', 'BR', 'BL'] as const).filter(slot => !isSlotSolved(state, slot)) : [];
+  const pair = open.length === 1 ? { ...picture, slot: open[0] } : null;
+  return { remaining, setup, grip, oll, pair, startsSolved: stage === 'pll' };
 }
 
 // Training checks the exact sequence. Either direction of a half turn counts.

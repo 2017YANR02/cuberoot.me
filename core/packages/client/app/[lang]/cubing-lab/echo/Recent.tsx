@@ -2,9 +2,8 @@
 
 import { useRef, useState } from 'react';
 import { History } from '@app-foundation/icons/lucide';
-import { VisualCube } from '@/components/VisualCube';
 import { useT } from '@/hooks/useT';
-import { visualCubeSchemeForOrientation } from '@/lib/cube-orientation';
+import ExercisePicture from './ExercisePicture';
 import { EVEN, rehearsal, type Sheet } from './phrase';
 import c from '../controls.module.css';
 import s from './Echo.module.css';
@@ -12,12 +11,11 @@ import s from './Echo.module.css';
 function Item({ sheet, resume }: { sheet: Sheet; resume: () => void }) {
   const t = useT();
   const { moves, gaps, cuts, hidden } = sheet;
-  const { setup, grip } = rehearsal(sheet, 0);
   const preview = moves.map((move, i) =>
     hidden.includes(cuts.findLastIndex(start => start <= i)) ? '?' : move
   ).join(' ');
   return <button className={s.recentItem} onClick={resume}>
-    <VisualCube local view="iso" setup={setup} size={60} scheme={visualCubeSchemeForOrientation(grip)} alt="" />
+    <ExercisePicture start={rehearsal(sheet, 0)} preview />
     <span>
       <strong>{preview}</strong>
       <span className={c.hint}>

@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { VisualCube } from '@/components/VisualCube';
+import { useEffect, useMemo, useState } from 'react';
 import { useT } from '@/hooks/useT';
 import { useCopy } from '@/hooks/useCopy';
-import { orientedFaceColors, visualCubeSchemeForOrientation } from '@/lib/cube-orientation';
+import { orientedFaceColors } from '@/lib/cube-orientation';
 import { CUBE_COLOR_NAMES } from '@/lib/cube-colors';
 import { trFor, useLang } from '@/i18n/tr';
 import { rehearsal, type Sheet } from './phrase';
+import ExercisePicture from './ExercisePicture';
 import c from '../controls.module.css';
 import s from './Echo.module.css';
 
@@ -23,7 +23,8 @@ export default function Rehearsal({ sheet, selected, exit }: {
   const [step, setStep] = useState<Step>('setup');
   const [full, setFull] = useState(false);
   const [count, setCount] = useState(30);
-  const { remaining, setup, grip, oll, startsSolved } = rehearsal(sheet, group);
+  const start = useMemo(() => rehearsal(sheet, group), [sheet, group]);
+  const { remaining, setup, grip, oll, pair, startsSolved } = start;
   const translate = trFor(useLang());
   const colors = orientedFaceColors(grip);
   const up = translate(CUBE_COLOR_NAMES[colors.U]);
@@ -69,14 +70,17 @@ export default function Rehearsal({ sheet, selected, exit }: {
     </> : <>
       <div className={s.recall}>
         <div className={s.picture}>
-          {oll && !full ? <VisualCube local view="oll" hideGreySides setup={oll.setup} scheme={visualCubeSchemeForOrientation(oll.grip, true)} size={160} alt={t('顶层朝向图', 'Last layer orientation')} /> :
-            <VisualCube local view="iso" interactive setup={setup} size={170} scheme={visualCubeSchemeForOrientation(grip)} alt={t('接着拧的起始状态', 'Starting state for recall')} />}
-          {oll && <button type="button" className={c.plain} onClick={() => setFull(!full)}>
-            {full ? t('只看顶层朝向', 'Show orientation only') : t('看完整魔方', 'Show whole cube')}
+          <ExercisePicture start={start} full={full} />
+          {(oll || pair) && <button type="button" className={c.plain} onClick={() => setFull(!full)}>
+            {full ? pair ? t('只看这一对', 'Show pair only') : t('只看顶层朝向', 'Show orientation only')
+              : t('看完整魔方', 'Show whole cube')}
           </button>}
         </div>
         <div className={c.section}>
-          <p role="status">{rotationsOnly
+          <p role="status">{pair
+            ? t(`把这对角块和棱块送入 ${pair.slot} 槽。拖动图可以看背面。`, `Insert the corner and edge into the ${pair.slot} slot. Drag to see the back.`)
+            : oll ? t('凭记忆拧出顶层同色。换一种解法，侧面排列可能不同。', 'Orient the last layer from memory. Other algorithms may leave a different permutation.')
+            : rotationsOnly
             ? t(`第 ${group+1} 段起只剩转体。试着凭记忆转到结束朝向。`, `Only rotations remain from chunk ${group+1}. Recall the final grip.`)
             : startsSolved
               ? t(`第 ${group+1} 段起六面已经复原。凭记忆完成余下动作，再核对朝向。`, `The cube is already solved at chunk ${group+1}. Recall the remaining moves and check the final grip.`)
