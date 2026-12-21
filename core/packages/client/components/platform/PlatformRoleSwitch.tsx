@@ -1,7 +1,7 @@
 'use client';
 
 import { useContext, useState, useSyncExternalStore } from 'react';
-import { BookOpen, Building2, Check, ChevronLeft, ChevronRight, ChevronsUpDown, GraduationCap, RefreshCw, ShieldCheck } from '@app-foundation/icons/lucide';
+import { BookOpen, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, GraduationCap, RefreshCw, ShieldCheck } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { CompactSelect } from '@/components/CompactSelect';
 import SettingsDialog from '@/components/SettingsDialog';
@@ -69,7 +69,8 @@ export function PlatformRoleSwitch({ current, admin }: { current: Space; admin: 
       </button>}
     </span>;
   }
-  const trigger = <><span>{label}</span><ChevronsUpDown size={15} aria-hidden /></>;
+  const MenuChevron = open ? ChevronUp : ChevronDown;
+  const trigger = <><span>{label}</span><MenuChevron size={15} aria-hidden /></>;
   const panel = (close: () => void) => <div className="platform-account-content platform-workspace-links platform-space-list" ref={focusCurrentSpace}>
     {spaces.map(({ id, label: name, href, icon: Icon }) => {
       const selected = id === current;

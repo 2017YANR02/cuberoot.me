@@ -21,6 +21,7 @@ const EXTRA_STATIC_GUARDS = new Set([
   'no-stray-images.test.ts',
   'no-raw-checkbox.test.ts',
   'no-raw-localstorage-setitem.test.ts',
+  'sort-arrow-unified.test.ts',
   'url-state-no-raw-history.test.ts',
   'workflow-path-contract.test.ts',
 ]);
