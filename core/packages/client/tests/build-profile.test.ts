@@ -19,7 +19,7 @@ describe('build profiling', () => {
     const { scripts } = read('../package.json');
     const command = read('../vercel.json').buildCommand;
     expect(command).toMatch(/pnpm run build:profile$/);
-    expect(command).toContain('TURBO_TASKS_AVAILABLE_PARALLELISM=2');
+    expect(command).toContain('TURBO_TASKS_AVAILABLE_PARALLELISM=1');
     const expected = buildStages(scripts).map(parts => parts.join(' '));
     const index = expected.indexOf('next build');
     expect(index).toBeGreaterThan(-1);
