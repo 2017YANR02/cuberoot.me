@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { isWcaIdFormat } from '@cuberoot/shared/account';
-import type { ReconSolve } from '@cuberoot/shared';
+import type { ReconSolve } from '@cuberoot/shared/types';
 import AppLink from '@/components/AppLink';
 import { WcaPersonIdentity } from '@/components/WcaPersonIdentity';
 import { useT } from '@/hooks/useT';
@@ -38,8 +38,8 @@ function Ranking({ rows, role, isZh }: { rows: ReconSolve[]; role: ReconRole; is
         <strong>{count.toLocaleString()}</strong>
       </li>;
     })}</ol>
-    {limit < people.length && <button className="btn-secondary" onClick={() => setLimit(limit + 25)}>{t('查看更多', 'Show more')}</button>}
-    {limit > 10 && <button className="btn-secondary" onClick={() => setLimit(10)}>{t('收起', 'Show top 10')}</button>}
+    {limit < people.length && <button className="btn-secondary recon-rank-action" onClick={() => setLimit(limit + 25)}>{t('查看更多', 'Show more')}</button>}
+    {limit > 10 && <button className="btn-secondary recon-rank-action" onClick={() => setLimit(10)}>{t('收起', 'Show top 10')}</button>}
   </section>;
 }
 

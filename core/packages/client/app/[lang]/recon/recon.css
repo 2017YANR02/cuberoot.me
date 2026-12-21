@@ -690,4 +690,4 @@ img.recon-inline-flag {
 .recon-rank-bar { margin-top: 4px; height: 4px; border-radius: 999px; background: var(--muted); }
 .recon-rank-bar > div { height: 100%; min-width: 2px; border-radius: inherit; background: var(--accent); }
 .recon-rank-columns section + section .recon-rank-bar > div { background: var(--signal-info); }
-.recon-rankings button { padding: 6px 14px; margin-inline-end: 8px; font-size: .85rem; }
+.recon-rankings .recon-rank-action { padding: 6px 14px; margin-inline-end: 8px; font-size: .85rem; }

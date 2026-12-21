@@ -1,4 +1,4 @@
-import type { ReconSolve } from '@cuberoot/shared';
+import type { ReconSolve } from '@cuberoot/shared/types';
 
 export const RECON_BADGE_MIN = 10;
 export type ReconRole = 'reconer' | 'solver';
