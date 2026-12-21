@@ -16,16 +16,13 @@ import { SkeletonBlock } from '@/components/ContentSkeleton';
 
 /** Site entrypoint — Landing page. */
 import { listenForMiniProgramTabSession } from '@/lib/miniprogram-tab-session';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { parseAsBoolean, useQueryState } from 'nuqs';
 import { ArrowRight, BookOpen, Building2, Crown, Folder, Heart, LayoutDashboard, Lock, LockOpen, User, type LucideIcon } from '@app-foundation/icons/lucide';
-import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core';
-import { arrayMove, rectSortingStrategy, SortableContext, type SortingStrategy } from '@dnd-kit/sortable';
 import Link from '@/components/AppLink';
 import { SHOP_ROOT } from '@/lib/shop';
-import SortableCard from '@/components/SortableCard';
 import { RecordBadge } from '@/components/RecordBadge';
 import { CubingIcon } from '@cuberoot/event-icon';
 import HeaderToggles from '@/components/HeaderToggles';
@@ -85,7 +82,6 @@ import {
   BENTO_CARD_SUBTITLES,
   buildBentoSectionPlan,
   isBentoSection,
-  reorderWithinBentoTier,
   type BentoSectionId,
   type BentoSlot,
   type BentoVariant,
@@ -125,51 +121,8 @@ const HISTORY_HOME_FEATURE: PageNotice = {
   endsAt: '2026-09-17T00:00:00+08:00', updatedAt: '2026-09-09T00:00:00+08:00',
 };
 
-function createSameTierCollision(tierById: ReadonlyMap<string, string>): CollisionDetection {
-  return (args) => {
-    const activeTier = tierById.get(String(args.active.id));
-    if (!activeTier) return closestCenter(args);
-    const droppableContainers = args.droppableContainers.filter(
-      (container) => tierById.get(String(container.id)) === activeTier,
-    );
-    return closestCenter({ ...args, droppableContainers });
-  };
-}
-
-function createSameTierSortingStrategy(
-  items: readonly string[],
-  tierById: ReadonlyMap<string, string>,
-): SortingStrategy {
-  return (args) => {
-    const { activeIndex, overIndex, index, rects } = args;
-    if (activeIndex < 0 || overIndex < 0) return null;
-    const activeTier = tierById.get(items[activeIndex] ?? '');
-    const overTier = tierById.get(items[overIndex] ?? '');
-    const thisTier = tierById.get(items[index] ?? '');
-    if (!activeTier || activeTier !== overTier || thisTier !== activeTier) return null;
-
-    const subRects: typeof rects = [];
-    let subActive = -1;
-    let subOver = -1;
-    let subIndex = -1;
-    for (let i = 0; i < items.length; i++) {
-      if (tierById.get(items[i]) !== activeTier) continue;
-      const mapped = subRects.length;
-      subRects.push(rects[i]);
-      if (i === activeIndex) subActive = mapped;
-      if (i === overIndex) subOver = mapped;
-      if (i === index) subIndex = mapped;
-    }
-    if (subActive < 0 || subOver < 0 || subIndex < 0) return null;
-    return rectSortingStrategy({
-      ...args,
-      rects: subRects,
-      activeIndex: subActive,
-      overIndex: subOver,
-      index: subIndex,
-    });
-  };
-}
+const loadCardEditor = () => import('./LandingCardEditor');
+const prepareCardEditor = () => { void loadCardEditor().catch(() => { /* Retry on click. */ }); };
 
 interface LandingCardContentProps {
   label: string;
@@ -181,7 +134,7 @@ interface LandingCardContentProps {
   puzzleIcon?: string;
 }
 
-function LandingCardContent({ label, Icon, toolbarCalendar, iconImg, record, iconText, puzzleIcon }: LandingCardContentProps) {
+const LandingCardContent = memo(function LandingCardContent({ label, Icon, toolbarCalendar, iconImg, record, iconText, puzzleIcon }: LandingCardContentProps) {
   return (
     <>
       {(iconImg || Icon || record || iconText || puzzleIcon) && (
@@ -198,7 +151,7 @@ function LandingCardContent({ label, Icon, toolbarCalendar, iconImg, record, ico
       </div>
     </>
   );
-}
+});
 
 type ReconSolve = Awaited<ReturnType<typeof getPinnedRecons>>[number];
 
@@ -414,21 +367,29 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
     return () => { active = false; window.clearTimeout(expiryTimer); };
   }, [contentRefreshKey, setFeaturedNotices]);
 
-  useEffect(() => {
-    let active = true;
-    listPublicMembers()
-      .then((members) => { if (active) setPublicMembers(members); })
-      .catch(() => { /* 会员名单不可阻断首页 */ });
-    return () => { active = false; };
-  }, [setPublicMembers]);
-
   const t = useCallback((key: keyof typeof TEXTS) => TEXTS[key][lang], [lang]);
 
   // 右上角 登录 / 我的 入口,两态都是真链接、都指 /account(全站无登录弹层)。useAuthUser
   // 是 hydration-safe(SSG 首帧按未登录渲染,挂载后才切到已登录),避免 SSG/CSR 错配。
 
-  const [editingCards, setEditingCards] = useState(false);
-  const canEditCards = isAdmin && editingCards;
+  const [editor, setEditor] = useState<Awaited<ReturnType<typeof loadCardEditor>> | null>(null);
+  const [openingEditor, setOpeningEditor] = useState(false);
+  const canEditCards = isAdmin && editor !== null;
+  const toggleCardEditor = async () => {
+    if (!isAdmin || openingEditor) return;
+    if (editor) {
+      setEditor(null);
+      return;
+    }
+    setOpeningEditor(true);
+    try {
+      setEditor(await loadCardEditor());
+    } catch {
+      alert(tr({ zh: '卡片编辑器加载失败，请重试。', en: 'Could not load the card editor. Try again.' }));
+    } finally {
+      setOpeningEditor(false);
+    }
+  };
   const [pinnedRecons, setPinnedRecons] = useRetainedState<ReconSolve[] | null>('home:pinnedRecons', null);
   const [savingPin, setSavingPin] = useState(false);
   const pendingPin = useRef(false);
@@ -468,6 +429,16 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
   const cardOrders = homeLayout?.orders ?? {};
   const cardLocks = homeLayout?.locks ?? {};
   const locksLoaded = homeLayout !== null;
+  const showMembers = isAdmin || Object.values(HOME_MEMBER_SECTION_IDS).some(id => cardLocks[id] === false);
+  useEffect(() => {
+    if (!showMembers) return;
+    const request = new AbortController();
+    listPublicMembers(request.signal)
+      .then(members => { if (!request.signal.aborted) setPublicMembers(members); })
+      .catch(() => { /* 会员名单不可阻断首页 */ });
+    return () => request.abort();
+  }, [showMembers, setPublicMembers]);
+
   const [locksFailed, setLocksFailed] = useState(false);
   const [locksRetry, setLocksRetry] = useState(0);
   const [savingLocks, setSavingLocks] = useState<Set<string>>(new Set());
@@ -499,7 +470,6 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
       window.removeEventListener('online', refresh);
     };
   }, [locksRetry, contentRefreshKey]);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   const searchCards = useMemo(
     () => SEARCH_CARDS.filter((card) => (isAdmin || locksLoaded)
@@ -566,7 +536,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
       <>
         <div className="landing-bento-head">
           <div className="landing-bento-title-row">{cardContent}</div>
-          {subtitle && <p className="landing-bento-sub">{tr(subtitle)}</p>}
+          {subtitle && <p className="landing-bento-sub" title={tr(subtitle.description)}>{tr(subtitle)}</p>}
         </div>
         {activeSection === bento.sectionId && <LandingBentoVisual cardId={card.id} />}
       </>
@@ -610,21 +580,23 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
       );
     }
     const slotClassName = bento?.slotClassName ?? '';
-    if (idPrefix !== 'card-') {
-      return <div key={domId} className={`sortable-card${slotClassName ? ` ${slotClassName}` : ''}`}>{cardElement}</div>;
+    // Read-only grids retain their server links without registering drag targets.
+    if (!editable || !editor || idPrefix !== 'card-') {
+      return <div key={domId} style={idPrefix === 'card-' ? { position: 'relative', height: '100%' } : undefined}
+        className={`sortable-card${slotClassName ? ` ${slotClassName}` : ''}`}>{cardElement}</div>;
     }
-    const cardDraggable = bento ? (editable && bento.draggable) : editable;
+    const cardDraggable = bento?.draggable ?? true;
     return (
-      <SortableCard
+      <editor.SortableCard
         key={card.id}
         id={card.id}
         draggable={cardDraggable}
         disabled={!cardDraggable}
         className={slotClassName}
       >
-        {editable && renderLock(card.id, locked, card.adminOnly)}
+        {renderLock(card.id, locked, card.adminOnly)}
         {cardElement}
-      </SortableCard>
+      </editor.SortableCard>
     );
   };
 
@@ -691,18 +663,8 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
     if (leadingCards.length === 0 && visibleCards.length === 0 && extraSecondaryCards.length === 0) return null;
     const shortcut = !adminArea && !douyin && !canEditCards && (groupId === 'main' || groupId === 'wca');
     const bentoOverview = Boolean(options?.splitSecondary && !adminArea && isBentoSection(groupId));
-    const handleDragEnd = (event: DragEndEvent) => {
-      const { active, over } = event;
-      if (!canEditCards || !over || active.id === over.id) return;
-      const current = orderedCards.map((card) => card.id);
-      const next = bentoOverview
-        ? reorderWithinBentoTier(groupId, current, String(active.id), String(over.id))
-        : (() => {
-            const oldIndex = current.indexOf(String(active.id));
-            const newIndex = current.indexOf(String(over.id));
-            return oldIndex < 0 || newIndex < 0 ? null : arrayMove(current, oldIndex, newIndex);
-          })();
-      if (!next) return;
+    const saveOrder = (current: string[], next: string[]) => {
+      if (!canEditCards) return;
       setHomeLayout(current => current && { ...current, orders: { ...current.orders, [groupId]: next } });
       reorderHomeCards(groupId, next).catch((error) => {
         console.error('homepage card reorder failed', error);
@@ -711,6 +673,15 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
       });
     };
     const editable = canEditCards && groupId !== 'calendar';
+    const renderGrid = (grid: ReactNode, items?: string[], tierById?: ReadonlyMap<string, string>) => {
+      if (!editable || !editor) return grid;
+      return (
+        <editor.EditorGrid key={groupId} groupId={groupId} orderedIds={orderedCards.map(card => card.id)}
+          items={items ?? visibleCards.map(card => card.id)} tierById={tierById} onReorder={saveOrder}>
+          {grid}
+        </editor.EditorGrid>
+      );
+    };
     const placement = groupId === 'calendar' ? 'header' : groupId;
     const analyticsDisabled = adminArea || canEditCards ? 'true' : undefined;
     if (bentoOverview && isBentoSection(groupId)) {
@@ -729,12 +700,6 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
         secondaryGroups,
         editable,
       });
-      const sortableIds = [
-        ...plan.primarySlots,
-        ...plan.secondaryGroups.flatMap(group => group.slots),
-      ]
-        .filter(slot => slot.idPrefix === 'card-' && plan.draggableIds.has(slot.card.id))
-        .map(slot => slot.card.id);
       const renderSlot = (slot: BentoSlot<CardConfig>, layout: 'bento' | 'utility') => {
         const slotClassName = layout === 'utility'
           ? 'landing-bento-slot'
@@ -746,38 +711,39 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
           slotClassName,
         });
       };
-      return (
-        <DndContext
-          key={groupId}
-          sensors={sensors}
-          collisionDetection={createSameTierCollision(plan.tierById)}
-          onDragEnd={handleDragEnd}
-        >
-          <SortableContext items={sortableIds} strategy={createSameTierSortingStrategy(sortableIds, plan.tierById)}>
-            {plan.primarySlots.length > 0 && (
+      const grid = (
+        <>
+          {plan.primarySlots.length > 0 && (
+            <div
+              className={`landing-bento-grid${editable ? ' is-editing' : ''}`}
+              data-analytics-placement={placement}
+              data-analytics-disabled={analyticsDisabled}
+            >
+              {plan.primarySlots.map(slot => renderSlot(slot, 'bento'))}
+            </div>
+          )}
+          {plan.secondaryGroups.map(group => (
+            <div key={group.id} className="cards-secondary-group">
+              {group.label && <h3 className="cards-secondary-label">{tr(group.label)}</h3>}
               <div
-                className={`landing-bento-grid${editable ? ' is-editing' : ''}`}
+                className={`${group.layout === 'utility' ? 'landing-bento-utility-grid' : 'landing-bento-grid'}${editable ? ' is-editing' : ''}`}
                 data-analytics-placement={placement}
                 data-analytics-disabled={analyticsDisabled}
               >
-                {plan.primarySlots.map(slot => renderSlot(slot, 'bento'))}
+                {group.slots.map(slot => renderSlot(slot, group.layout))}
               </div>
-            )}
-            {plan.secondaryGroups.map(group => (
-              <div key={group.id} className="cards-secondary-group">
-                {group.label && <h3 className="cards-secondary-label">{tr(group.label)}</h3>}
-                <div
-                  className={`${group.layout === 'utility' ? 'landing-bento-utility-grid' : 'landing-bento-grid'}${editable ? ' is-editing' : ''}`}
-                  data-analytics-placement={placement}
-                  data-analytics-disabled={analyticsDisabled}
-                >
-                  {group.slots.map(slot => renderSlot(slot, group.layout))}
-                </div>
-              </div>
-            ))}
-          </SortableContext>
-        </DndContext>
+            </div>
+          ))}
+        </>
       );
+      if (!editable) return grid;
+      const sortableIds = [
+        ...plan.primarySlots,
+        ...plan.secondaryGroups.flatMap(group => group.slots),
+      ]
+        .filter(slot => slot.idPrefix === 'card-' && plan.draggableIds.has(slot.card.id))
+        .map(slot => slot.card.id);
+      return renderGrid(grid, sortableIds, plan.tierById);
     }
     if (options?.splitSecondary) {
       const primaryCards = visibleCards.filter(card => !card.secondary);
@@ -788,37 +754,33 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
         options.secondaryGroups,
         extraSecondaryCards,
       );
-      return (
-        <DndContext key={groupId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <SortableContext items={visibleCards.map((card) => card.id)} strategy={rectSortingStrategy}>
-            {(leadingCards.length > 0 || primaryCards.length > 0) && (
-              <div className={className} data-analytics-placement={placement} data-analytics-disabled={analyticsDisabled}>
-                {leadingCards.map(card => renderCard(card, false, false, `${groupId}-ref-`))}
-                {primaryCards.map(card => renderCard(card, editable, shortcut))}
+      const grid = (
+        <>
+          {(leadingCards.length > 0 || primaryCards.length > 0) && (
+            <div className={className} data-analytics-placement={placement} data-analytics-disabled={analyticsDisabled}>
+              {leadingCards.map(card => renderCard(card, false, false, `${groupId}-ref-`))}
+              {primaryCards.map(card => renderCard(card, editable, shortcut))}
+            </div>
+          )}
+          {secondaryGroups.map(group => (
+            <div key={group.id} className="cards-secondary-group">
+              {group.label && <h3 className="cards-secondary-label">{tr(group.label)}</h3>}
+              <div className={`${className} cards-container--secondary${editable ? ' is-editing' : ''}`}
+                data-analytics-placement={placement} data-analytics-disabled={analyticsDisabled}>
+                {group.cards.map(card => renderCard(card, editable, false))}
+                {group.extraCards.map(card => renderCard(card, false, false, `${groupId}-ref-`))}
               </div>
-            )}
-            {secondaryGroups.map(group => (
-              <div key={group.id} className="cards-secondary-group">
-                {group.label && <h3 className="cards-secondary-label">{tr(group.label)}</h3>}
-                <div className={`${className} cards-container--secondary${editable ? ' is-editing' : ''}`}
-                  data-analytics-placement={placement} data-analytics-disabled={analyticsDisabled}>
-                  {group.cards.map(card => renderCard(card, editable, false))}
-                  {group.extraCards.map(card => renderCard(card, false, false, `${groupId}-ref-`))}
-                </div>
-              </div>
-            ))}
-          </SortableContext>
-        </DndContext>
+            </div>
+          ))}
+        </>
       );
+      return renderGrid(grid);
     }
-    return (
-      <DndContext key={groupId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-        <SortableContext items={visibleCards.map((card) => card.id)} strategy={rectSortingStrategy}>
-          <div className={className} data-analytics-placement={placement}
-            data-analytics-disabled={analyticsDisabled}>{visibleCards.map(card => renderCard(card, editable, shortcut))}</div>
-        </SortableContext>
-      </DndContext>
+    const grid = (
+      <div className={className} data-analytics-placement={placement}
+        data-analytics-disabled={analyticsDisabled}>{visibleCards.map(card => renderCard(card, editable, shortcut))}</div>
     );
+    return renderGrid(grid);
   };
 
   const renderNavigationCards = (cards: CardConfig[], startIndex = 0, secondary = false) => cards.map((card, index) => {
@@ -981,9 +943,10 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
       </span>} actions={<div className="landing-auth home-navigation-actions">
         {isAdmin && <>
         <button type="button" className="landing-auth-icon landing-edit-cards"
-          aria-label={editingCards ? tr({ zh: '完成卡片编辑', en: 'Finish editing cards' }) : tr({ zh: '编辑首页卡片', en: 'Edit homepage cards' })}
-          onClick={() => setEditingCards(current => !current)}>
-          <HomeToolbarIcon name={editingCards ? 'check' : 'pencil'} />
+          aria-label={canEditCards ? tr({ zh: '完成卡片编辑', en: 'Finish editing cards' }) : tr({ zh: '编辑首页卡片', en: 'Edit homepage cards' })}
+          aria-busy={openingEditor} disabled={openingEditor}
+          onPointerEnter={prepareCardEditor} onFocus={prepareCardEditor} onClick={toggleCardEditor}>
+          <HomeToolbarIcon name={canEditCards ? 'check' : 'pencil'} />
         </button>
         <Link href={SHOP_ROOT} className="landing-auth-icon"
           aria-label={tr({ zh: '商店', en: 'Shop' })} prefetch={false}>

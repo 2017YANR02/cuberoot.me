@@ -113,6 +113,7 @@ describe('homepage card order', () => {
       'roux-training',
     ]);
     expect(trainingCards?.filter((card) => card.secondary).map(({ id }) => id)).toEqual([
+      'cubing-lab',
       'color-test',
       'blddb',
       'trainer',

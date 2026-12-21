@@ -19,6 +19,18 @@
   width: 100%;
 }
 
+/* The training tools can be reordered or hidden. Avoid an orphan fifth tile. */
+@media (min-width: 901px) {
+  .landing-page--navigation .cards-sections .landing-bento-utility-grid:has(> :nth-child(5):last-child) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .landing-page--navigation .cards-sections .landing-bento-utility-grid > :nth-child(5):last-child {
+    grid-column: 1 / -1;
+  }
+}
+
 .landing-page--navigation .landing-bento-slot {
   min-width: 0;
   container: bento / inline-size;
@@ -144,6 +156,9 @@
 
 .landing-bento-sub {
   margin: 7px 0 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font: 400 13px/1.55 var(--font-sans);
   color: color-mix(in srgb, var(--muted-foreground) 85%, var(--foreground));
 }
@@ -205,6 +220,18 @@
 .bento-cube .puzzle-art svg {
   width: 100%;
   height: 100%;
+}
+
+[data-art="mirror-cross"] svg { width: 100%; }
+[data-art="mirror-cross"] g { fill: currentColor; }
+[data-art="mirror-cross"] .mirror-front { filter: brightness(.86); }
+[data-art="mirror-cross"] .mirror-right { filter: brightness(.66); }
+.landing-bento-grid:not(.is-editing) a:focus-visible [data-art="mirror-cross"] [data-target="true"] { fill: inherit; }
+@media (hover: hover) {
+  .landing-bento-grid:not(.is-editing) a:hover [data-art="mirror-cross"] [data-target="true"] { fill: inherit; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-art="mirror-cross"] [data-target="true"] { transition: fill 260ms ease; }
 }
 
 .bento-steps, .bento-lessons {
@@ -611,6 +638,13 @@
   }
   .landing-bento-visual > .bento-cube { width: 74px; }
   .landing-bento-card .landing-bento-visual > svg { max-height: 70px; }
+  .landing-bento-card--wide .landing-bento-visual:is([data-art="lsll-training"], [data-art="time-attack"], [data-art="mirror-cross"], [data-art="roux-training"]) {
+    flex: none;
+    margin-top: auto;
+    height: 84px;
+  }
+  .landing-bento-card--wide .landing-bento-visual > .bento-cube { width: 84px; }
+  .landing-bento-card--wide [data-art="time-attack"] > svg { max-height: 76px; }
   .landing-bento-visual .bento-laurel { width: 100px; }
   .bento-commutator { font-size: 13px; }
   .bento-pairs > span { max-width: 32px; }

@@ -8,11 +8,14 @@ import {
   useRef,
 } from 'react';
 import * as THREE from 'three';
+import { SIZE } from '@cuberoot/puzzle-render-core/engine/define';
+import Cube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
+import { setSpeedCube } from '@cuberoot/puzzle-render-core/engine/nxn/speedCube';
+import { buildFaceletMap } from '@/components/sim-embed/faceletMap';
 import {
   analyzeAlignment,
   FACE_COLORS,
   FACES,
-  getStickerIndex,
   moveFace,
   movePower,
   type FaceChar,
@@ -56,13 +59,6 @@ const WCA_HEX: Record<FaceChar, number> = {
   L: 0xf97316,
 };
 
-interface StickerSlot {
-  cubie: THREE.Group;
-  mesh: THREE.Mesh;
-  localNormal: THREE.Vector3;
-  basePos: [number, number, number];
-}
-
 interface TurnSpec {
   axis: 'x' | 'y' | 'z';
   layer: number;
@@ -82,52 +78,6 @@ function getTurnSpec(move: MoveId): TurnSpec {
     case 'F': return { axis: 'z', layer: 1, angle: -rad };
     case 'B': return { axis: 'z', layer: -1, angle: rad };
   }
-}
-
-function createRoundedSquareShape(size: number, radius: number): THREE.Shape {
-  const half = size / 2;
-  const r = Math.min(radius, half * 0.45);
-  const shape = new THREE.Shape();
-  shape.moveTo(-half + r, -half);
-  shape.lineTo(half - r, -half);
-  shape.quadraticCurveTo(half, -half, half, -half + r);
-  shape.lineTo(half, half - r);
-  shape.quadraticCurveTo(half, half, half - r, half);
-  shape.lineTo(-half + r, half);
-  shape.quadraticCurveTo(-half, half, -half, half - r);
-  shape.lineTo(-half, -half + r);
-  shape.quadraticCurveTo(-half, -half, -half + r, -half);
-  return shape;
-}
-
-function createCubieGeometry(): THREE.BufferGeometry {
-  const size = 0.85;
-  const bevel = 0.05;
-  const shape = createRoundedSquareShape(size, 0.11);
-  const geom = new THREE.ExtrudeGeometry(shape, {
-    depth: size,
-    bevelEnabled: true,
-    bevelThickness: bevel,
-    bevelSize: bevel,
-    bevelSegments: 3,
-    curveSegments: 6,
-  });
-  geom.center();
-  return geom;
-}
-
-function createStickerGeometry(): THREE.BufferGeometry {
-  const shape = createRoundedSquareShape(0.76, 0.11);
-  const geom = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.018,
-    bevelEnabled: true,
-    bevelThickness: 0.012,
-    bevelSize: 0.012,
-    bevelSegments: 2,
-    curveSegments: 6,
-  });
-  geom.center();
-  return geom;
 }
 
 function createTurnFromDrag(
@@ -327,12 +277,10 @@ const DailyCube3D = forwardRef<DailyCube3DHandle, DailyCube3DProps>(function Dai
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
-    camera.position.set(0, 0, mode === 'preview' ? 8.1 : 9.0);
+    camera.position.set(0, 0, 9.45);
 
     // Studio 3-point lighting for rich specular highlights in both light and dark modes
     const hemi = new THREE.HemisphereLight(0xfffaf3, 0x3b3530, 1.05);
@@ -355,33 +303,16 @@ const DailyCube3D = forwardRef<DailyCube3DHandle, DailyCube3DProps>(function Dai
     rootGroup.rotation.set(DEFAULT_ROT_X, DEFAULT_ROT_Y, 0);
     scene.add(rootGroup);
 
-    const cubeGroup = new THREE.Group();
-    rootGroup.add(cubeGroup);
-
-    const pivotGroup = new THREE.Group();
-    cubeGroup.add(pivotGroup);
-
-    // Shared geometries & materials
-    const cubieGeom = createCubieGeometry();
-    const stickerGeom = createStickerGeometry();
-
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: 0x17171a,
-      roughness: 0.36,
-      metalness: 0.12,
-    });
-
-    const faceMaterials: Record<FaceChar, THREE.MeshPhysicalMaterial> = {
-      U: new THREE.MeshPhysicalMaterial({ color: WCA_HEX.U, roughness: 0.16, metalness: 0.02, clearcoat: 0.55, clearcoatRoughness: 0.12 }),
-      D: new THREE.MeshPhysicalMaterial({ color: WCA_HEX.D, roughness: 0.16, metalness: 0.02, clearcoat: 0.55, clearcoatRoughness: 0.12 }),
-      F: new THREE.MeshPhysicalMaterial({ color: WCA_HEX.F, roughness: 0.18, metalness: 0.02, clearcoat: 0.5, clearcoatRoughness: 0.14 }),
-      B: new THREE.MeshPhysicalMaterial({ color: WCA_HEX.B, roughness: 0.18, metalness: 0.02, clearcoat: 0.5, clearcoatRoughness: 0.14 }),
-      R: new THREE.MeshPhysicalMaterial({ color: WCA_HEX.R, roughness: 0.18, metalness: 0.02, clearcoat: 0.5, clearcoatRoughness: 0.14 }),
-      L: new THREE.MeshPhysicalMaterial({ color: WCA_HEX.L, roughness: 0.18, metalness: 0.02, clearcoat: 0.5, clearcoatRoughness: 0.14 }),
-    };
+    const cube = new Cube(3, false, { useStackKernel: false });
+    const facelets = buildFaceletMap(3);
+    setSpeedCube(cube, { finish: 'uv', spread: 0 });
+    // The simulator uses SIZE units per piece. Keep the daily camera in piece units.
+    cube.scale.multiplyScalar(1 / SIZE);
+    cube.updateMatrix();
+    rootGroup.add(cube);
 
     // Subtle glowing hint ring plane that highlights a hinted face
-    const hintRingGeom = new THREE.RingGeometry(1.52, 1.66, 4);
+    const hintRingGeom = new THREE.RingGeometry(2.10, 2.21, 4);
     const hintRingMat = new THREE.MeshBasicMaterial({
       color: 0xe07a57,
       transparent: true,
@@ -391,67 +322,7 @@ const DailyCube3D = forwardRef<DailyCube3DHandle, DailyCube3DProps>(function Dai
     });
     const hintRing = new THREE.Mesh(hintRingGeom, hintRingMat);
     hintRing.rotation.z = Math.PI / 4;
-    cubeGroup.add(hintRing);
-
-    // Build 27 cubies with recessed glossy stickers
-    const SPACING = 0.995;
-    const STICKER_OFFSET = 0.478;
-    const cubies: Array<{ group: THREE.Group; basePos: [number, number, number] }> = [];
-    const stickerSlots: StickerSlot[] = [];
-    const stickerMeshes: THREE.Mesh[] = [];
-
-    const faceDefs: Array<{
-      axis: 'x' | 'y' | 'z';
-      val: 1 | -1;
-      normal: [number, number, number];
-      rot: [number, number, number];
-    }> = [
-      { axis: 'y', val: 1, normal: [0, 1, 0], rot: [-Math.PI / 2, 0, 0] },
-      { axis: 'y', val: -1, normal: [0, -1, 0], rot: [Math.PI / 2, 0, 0] },
-      { axis: 'x', val: 1, normal: [1, 0, 0], rot: [0, Math.PI / 2, 0] },
-      { axis: 'x', val: -1, normal: [-1, 0, 0], rot: [0, -Math.PI / 2, 0] },
-      { axis: 'z', val: 1, normal: [0, 0, 1], rot: [0, 0, 0] },
-      { axis: 'z', val: -1, normal: [0, 0, -1], rot: [0, Math.PI, 0] },
-    ];
-
-    for (let x = -1; x <= 1; x++) {
-      for (let y = -1; y <= 1; y++) {
-        for (let z = -1; z <= 1; z++) {
-          const group = new THREE.Group();
-          group.position.set(x * SPACING, y * SPACING, z * SPACING);
-          const body = new THREE.Mesh(cubieGeom, bodyMat);
-          group.add(body);
-
-          const basePos: [number, number, number] = [x, y, z];
-          for (const fd of faceDefs) {
-            const coord = fd.axis === 'x' ? x : fd.axis === 'y' ? y : z;
-            if (coord !== fd.val) continue;
-            const sticker = new THREE.Mesh(stickerGeom, faceMaterials.U);
-            sticker.position.set(
-              fd.normal[0] * STICKER_OFFSET,
-              fd.normal[1] * STICKER_OFFSET,
-              fd.normal[2] * STICKER_OFFSET,
-            );
-            sticker.rotation.set(fd.rot[0], fd.rot[1], fd.rot[2]);
-            sticker.userData = {
-              basePos,
-              localNormal: new THREE.Vector3(...fd.normal),
-            };
-            group.add(sticker);
-            stickerSlots.push({
-              cubie: group,
-              mesh: sticker,
-              localNormal: new THREE.Vector3(...fd.normal),
-              basePos,
-            });
-            stickerMeshes.push(sticker);
-          }
-
-          cubeGroup.add(group);
-          cubies.push({ group, basePos });
-        }
-      }
-    }
+    rootGroup.add(hintRing);
 
     // 36 prism victory particles (hidden until victory)
     const particleGeom = new THREE.OctahedronGeometry(0.11, 0);
@@ -487,28 +358,14 @@ const DailyCube3D = forwardRef<DailyCube3DHandle, DailyCube3DProps>(function Dai
 
     // Paint all 54 stickers directly from a canonical 54-char state string
     function paintState(state: string) {
-      for (const slot of stickerSlots) {
-        const [x, y, z] = slot.basePos;
-        const idx = getStickerIndex(
-          x,
-          y,
-          z,
-          slot.localNormal.x,
-          slot.localNormal.y,
-          slot.localNormal.z,
-        );
-        if (idx >= 0 && idx < state.length) {
-          const ch = state[idx] as FaceChar;
-          if (faceMaterials[ch]) slot.mesh.material = faceMaterials[ch];
-        }
-      }
+      facelets.forEach(({ cube: index, face }, i) => cube.stick(index, face, state[i]));
     }
     paintState(stateRef.current);
 
     // Turn animation state
     interface ActiveTurn {
       spec: TurnSpec;
-      cubieSet: THREE.Group[];
+      slice: Cube['table']['groups'][string][number];
       startTime: number;
       duration: number;
       nextState: string;
@@ -526,17 +383,9 @@ const DailyCube3D = forwardRef<DailyCube3DHandle, DailyCube3DProps>(function Dai
       if (!activeTurn) return;
       const done = activeTurn;
       activeTurn = null;
-      // Detach cubies back to cubeGroup at exact canonical grid coordinates
-      pivotGroup.rotation.set(0, 0, 0);
-      for (const item of cubies) {
-        if (item.group.parent !== cubeGroup) cubeGroup.add(item.group);
-        item.group.position.set(
-          item.basePos[0] * SPACING,
-          item.basePos[1] * SPACING,
-          item.basePos[2] * SPACING,
-        );
-        item.group.rotation.set(0, 0, 0);
-      }
+      // Keep the facelet map in its home orientation. The daily engine owns the settled state.
+      done.slice.angle = 0;
+      done.slice.drop();
       paintState(done.nextState);
       done.resolve();
       pumpTurnQueue();
@@ -552,18 +401,17 @@ const DailyCube3D = forwardRef<DailyCube3DHandle, DailyCube3DProps>(function Dai
         return;
       }
       const spec = getTurnSpec(next.move);
-      const slice: THREE.Group[] = [];
-      pivotGroup.rotation.set(0, 0, 0);
-      for (const item of cubies) {
-        const coord = spec.axis === 'x' ? item.basePos[0] : spec.axis === 'y' ? item.basePos[1] : item.basePos[2];
-        if (coord === spec.layer) {
-          pivotGroup.add(item.group);
-          slice.push(item.group);
-        }
+      const slice = cube.table.groups[spec.axis][spec.layer + 1];
+      // Simulator slices rotate around negative coordinate axes.
+      if (!slice.holdPreview(-spec.angle)) {
+        paintState(next.nextState);
+        next.resolve();
+        pumpTurnQueue();
+        return;
       }
       activeTurn = {
         spec,
-        cubieSet: slice,
+        slice,
         startTime: performance.now(),
         duration: next.duration,
         nextState: next.nextState,
@@ -625,8 +473,8 @@ const DailyCube3D = forwardRef<DailyCube3DHandle, DailyCube3DProps>(function Dai
 
     engineRef.current = {
       paintState: (s: string) => {
+        for (const turn of pendingTurns.splice(0)) turn.resolve();
         if (activeTurn) finalizeActiveTurn();
-        pendingTurns.length = 0;
         paintState(s);
       },
       animateMove,
@@ -635,6 +483,8 @@ const DailyCube3D = forwardRef<DailyCube3DHandle, DailyCube3DProps>(function Dai
     };
 
     // Pointer interaction: direct 3D sticker drag-to-turn + smooth background orbit
+    // Pick the closed cube in local coordinates, independent of the UV mould's instanced meshes.
+    const bounds3D = new THREE.Box3(new THREE.Vector3(-1.5, -1.5, -1.5), new THREE.Vector3(1.5, 1.5, 1.5));
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let pointerState:
@@ -677,25 +527,26 @@ const DailyCube3D = forwardRef<DailyCube3DHandle, DailyCube3DProps>(function Dai
         pointerNdc.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
         pointerNdc.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1;
         raycaster.setFromCamera(pointerNdc, camera);
-        const hits = raycaster.intersectObjects(stickerMeshes, false);
-        if (hits.length > 0) {
-          const hit = hits[0].object;
-          const basePos = hit.userData.basePos as [number, number, number] | undefined;
-          const localNormal = hit.userData.localNormal as THREE.Vector3 | undefined;
-          if (basePos && localNormal) {
-            pointerState = {
-              id: event.pointerId,
-              startX: event.clientX,
-              startY: event.clientY,
-              lastX: event.clientX,
-              lastY: event.clientY,
-              kind: 'face',
-              consumed: false,
-              cubiePos: basePos,
-              localNormal,
-            };
-            return;
-          }
+        const ray = raycaster.ray.applyMatrix4(rootGroup.matrixWorld.clone().invert());
+        const hit = ray.intersectBox(bounds3D, new THREE.Vector3());
+        if (hit) {
+          const normal = new THREE.Vector3();
+          const axis = Math.abs(hit.x) > Math.abs(hit.y) ? 'x' : 'y';
+          const faceAxis = Math.abs(hit.z) > Math.abs(hit[axis]) ? 'z' : axis;
+          normal[faceAxis] = Math.sign(hit[faceAxis]);
+          const cell = (v: number) => THREE.MathUtils.clamp(Math.round(v), -1, 1);
+          pointerState = {
+            id: event.pointerId,
+            startX: event.clientX,
+            startY: event.clientY,
+            lastX: event.clientX,
+            lastY: event.clientY,
+            kind: 'face',
+            consumed: false,
+            cubiePos: [cell(hit.x), cell(hit.y), cell(hit.z)],
+            localNormal: normal,
+          };
+          return;
         }
       }
 
@@ -832,11 +683,7 @@ const DailyCube3D = forwardRef<DailyCube3DHandle, DailyCube3DProps>(function Dai
         // Snappy cubic ease-out with subtle magnetic latch
         const eased = 1 - Math.pow(1 - rawT, 3.2);
         const angle = activeTurn.spec.angle * eased;
-        pivotGroup.rotation.set(
-          activeTurn.spec.axis === 'x' ? angle : 0,
-          activeTurn.spec.axis === 'y' ? angle : 0,
-          activeTurn.spec.axis === 'z' ? angle : 0,
-        );
+        activeTurn.slice.angle = -angle;
         if (rawT >= 1) finalizeActiveTurn();
       }
 
@@ -865,23 +712,10 @@ const DailyCube3D = forwardRef<DailyCube3DHandle, DailyCube3DProps>(function Dai
         const breatheDur = 0.9;
         if (!activeTurn && elapsed <= breatheDur) {
           const p = elapsed / breatheDur;
-          const expand = Math.sin(p * Math.PI) * 0.19;
-          for (const item of cubies) {
-            item.group.position.set(
-              item.basePos[0] * (SPACING + expand),
-              item.basePos[1] * (SPACING + expand),
-              item.basePos[2] * (SPACING + expand),
-            );
-          }
+          setSpeedCube(cube, { finish: 'uv', spread: Math.sin(p * Math.PI) * 0.08 });
           rotY += dt * 1.45 * (1 - p);
-        } else if (!activeTurn) {
-          for (const item of cubies) {
-            item.group.position.set(
-              item.basePos[0] * SPACING,
-              item.basePos[1] * SPACING,
-              item.basePos[2] * SPACING,
-            );
-          }
+        } else {
+          setSpeedCube(cube, { finish: 'uv', spread: 0 });
         }
 
         const particleDur = 1.35;
@@ -915,13 +749,11 @@ const DailyCube3D = forwardRef<DailyCube3DHandle, DailyCube3DProps>(function Dai
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerUp);
       engineRef.current = null;
-      cubieGeom.dispose();
-      stickerGeom.dispose();
+      setSpeedCube(cube, null);
+      cube.dispose();
       hintRingGeom.dispose();
       hintRingMat.dispose();
       particleGeom.dispose();
-      bodyMat.dispose();
-      Object.values(faceMaterials).forEach(m => m.dispose());
       particles.forEach(p => p.mat.dispose());
       renderer.dispose();
     };

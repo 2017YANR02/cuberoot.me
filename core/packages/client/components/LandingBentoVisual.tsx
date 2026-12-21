@@ -1,6 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { COLORS, SIZE } from '@cuberoot/puzzle-render-core/engine/define';
+import { FM_FIXED_COLOR, FM_ORIENTED } from '@cuberoot/puzzle-render-core/support/sticker-mask';
+import { mirrorTables, MIRROR_DEFAULT_COLOR } from '@/components/puzzle-models/mirror/mirrorGeometry';
+import { MIRROR_TARGETS } from '@/app/[lang]/predict/_lib/mirror';
 import { Axis } from '@cuberoot/visualcube';
 import { ArrowRight, Check, Crown, Feather, Trophy } from '@app-foundation/icons/lucide';
 import { getMonthWeeks } from '@/components/MonthGrid';
@@ -23,6 +27,41 @@ const MILESTONE_LABELS: Record<string, { zh: string; en: string }> = {
   maglev: { zh: '磁悬浮', en: 'MagLev' },
 };
 const HISTORY = MILESTONES.filter(({ id }) => MILESTONE_LABELS[id]);
+
+// D2 shifts the thick bottom layer around the off-centre core. Keep the
+// thin layer intact so all five targets can be seen from this angle.
+function MirrorPreview() {
+  const model = mirrorTables(3);
+  const [px, , pz] = model.pivot();
+  const project = (x: number, y: number, z: number) =>
+    `${48 + 16 * x - 9 * z},${46 + 4.5 * x - 16 * y + 8 * z}`;
+  return (
+    <span className="bento-cube">
+      <svg viewBox="0 0 96 96" stroke={COLORS.Core} strokeWidth="1.6" strokeLinejoin="round"
+        color={MIRROR_DEFAULT_COLOR} fill={FM_FIXED_COLOR[FM_ORIENTED]}>
+        {[0, 1, 2].map(y => Array.from({ length: 9 }, (_, slot) => {
+          const x = slot % 3, z = Math.floor(slot / 3);
+          if (y === 1 && x < 2 && z < 2) return null;
+          const home = y === 0 ? 2 - x + 9 * (2 - z) : x + 3 * y + 9 * z;
+          const [cx, cy, cz] = model.center(home);
+          const [w, h, d] = model.scale(home);
+          const right = (y === 0 ? 2 * px - cx : cx) / SIZE + w / 2;
+          const front = (y === 0 ? 2 * pz - cz : cz) / SIZE + d / 2;
+          const top = cy / SIZE + h / 2;
+          const point = (i: number, j: number, k: number) => project(right - i * w, top - j * h, front - k * d);
+          const corner = point(0, 0, 0), left = point(1, 0, 0), back = point(0, 0, 1), down = point(0, 1, 0);
+          return (
+            <g key={home} data-target={MIRROR_TARGETS.cross.includes(home)}>
+              {y !== 1 && <polygon fill={y === 0 ? COLORS.Core : undefined} points={[corner, left, point(1, 0, 1), back].join(' ')} />}
+              {z === 2 && <polygon className="mirror-front" points={[corner, left, point(1, 1, 0), down].join(' ')} />}
+              {x === 2 && <polygon className="mirror-right" points={[corner, back, point(0, 1, 1), down].join(' ')} />}
+            </g>
+          );
+        }))}
+      </svg>
+    </span>
+  );
+}
 
 function AlgorithmSteps() {
   // The inverse of the remaining moves gives the state at each pause.
@@ -237,6 +276,8 @@ function renderVisual(cardId: string) {
       return <Cube setup="R U R'" outlinedFacelets={[8, 9, 20]} motion={{ kind: 'apply', moves: "U F R'" }} duration={1100} />;
     case 'lsll-training':
       return <Cube view="f2l" algorithm="R U' R'" motion={{ kind: 'solve' }} duration={880} />;
+    case 'mirror-cross':
+      return <MirrorPreview />;
     case 'roux-training':
       return (
         <Cube mask="cmll" algorithm="R U R' U R U2 R'" stickerMaskColor="var(--muted-foreground)"

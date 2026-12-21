@@ -88,7 +88,10 @@ async function enterCardEditing(host: HTMLElement) {
   const pencil = host.querySelector<HTMLButtonElement>('button[aria-label="编辑首页卡片"]');
   if (!pencil) return;
   expect(host.querySelector('.landing-card-lock')).toBeNull();
-  await act(async () => pencil.click());
+  await act(async () => {
+    pencil.click();
+    await vi.dynamicImportSettled();
+  });
   expect(pencil.getAttribute('aria-label')).toBe('完成卡片编辑');
 }
 
@@ -161,7 +164,7 @@ describe('homepage development cards', () => {
     const host = document.createElement('div');
     const root = createRoot(host);
     try {
-      await act(async () => root.render(renderLanding({ locks: {}, orders: {} })));
+      await act(async () => root.render(renderLanding({ locks: { 'individual-members': false }, orders: {} })));
       expect(bootDone).toHaveBeenCalled();
       expect(host.querySelector('#card-timer')).not.toBeNull();
       expect(host.querySelector<HTMLElement>('.landing-page')?.style.display).not.toBe('none');
@@ -480,6 +483,7 @@ describe('homepage development cards', () => {
     auth.user = user;
     let resolveLocks!: (locks: Record<string, boolean>) => void;
     lockApi.getHomeCardLocks.mockImplementationOnce(() => new Promise((resolve) => { resolveLocks = resolve; }));
+    memberApi.listPublicMembers.mockClear();
     const host = document.createElement('div');
     const root = createRoot(host);
     try {
@@ -489,6 +493,7 @@ describe('homepage development cards', () => {
       expect(host.querySelector('#enterprise-members-title')).toBeNull();
       expect(host.querySelector('#individual-members-title')).toBeNull();
       await act(async () => resolveLocks({ contests: true, 'online-competitions': true, 'comp-sim': true }));
+      expect(memberApi.listPublicMembers).not.toHaveBeenCalled();
       for (const id of ['contests', 'online-competitions', 'comp-sim', 'platform', 'teaching-management', 'learning-center']) {
         expect(host.querySelector(`#card-${id}`)).toBeNull();
       }
