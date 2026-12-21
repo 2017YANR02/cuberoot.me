@@ -2,11 +2,10 @@
 
 /**
  * /scramble/sub-solver — trangium Subsolver 移植:在限定步组内枚举 3x3 一个状态的
- * 全部解,按 MCC 升序排列。上游是原型页(prompt 输入、引擎只枚举「表尾整深」的解、
- * AUF 开关没接线);这里复用同作者成熟版 Batch Solver 的引擎(lib/batch-solver.ts,
- * golden 对拍锁定),解集完整,AUF 开关真实生效。
+ * 全部解,按 MCC 升序排列。复用 Batch Solver 引擎(lib/batch-solver.ts)。
  */
 import PageHeading from '@/components/PageHeading';
+import { ClearButton } from '@/components/ClearButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import BoolToggle from '@/components/BoolToggle';
 import { ParamSliders, type ParamSliderSpec } from '@/components/ParamSliders';
@@ -79,8 +78,16 @@ export default function SubSolverPage() {
       return;
     }
     const alg = scramble.trim();
+    if (!alg) {
+      setError(t('请先填写要解的状态，或点「填入示例」试试。', 'Enter a state to solve first, or click "Load example".'));
+      return;
+    }
     if (/[[\]<>#,]/.test(alg)) {
-      setError(t('这里只解单个状态;多分支 / 生成元 / # 语法请用批量求解器。', 'Subsolver handles a single state; for branches / generators / # syntax use the Batch Solver.'));
+      setError(t('这里只解单个状态；多分支、生成元或 # 语法请用批量求解。', 'Subsolver handles one state; for branches, generators or # syntax use Batch Solver.'));
+      return;
+    }
+    if (moves.size === 0) {
+      setError(t('请至少选择一个允许的步。', 'Select at least one allowed move.'));
       return;
     }
     setError(null);
@@ -149,20 +156,44 @@ export default function SubSolverPage() {
   return (
     <div className="ssv-page">
       <header className="ssv-header">
-        <PageHeading backHref="/scramble">{t('子群求解器', 'Subsolver')}</PageHeading>
+        <PageHeading backHref="/scramble">{t('子群求解', 'Subsolver')}</PageHeading>
         <p className="ssv-lead">
           {t(
-            '限定一组步,枚举 3x3 某个状态在这组步内的全部解,按 MCC 手速升序排列。整套公式集请用',
-            'Pick a move group and enumerate every solution of a 3x3 state within it, ranked by MCC. For whole algsets use the',
+            '限定允许的步，枚举三阶单个状态的全部解并按 MCC 排序。整套公式集请用 ',
+            'Pick allowed moves to enumerate all 3x3 solutions for one state, ranked by MCC. For full algsets use ',
           )}
-          <AppLink href="/scramble/batch-solver">{t('批量求解器', 'Batch Solver')}</AppLink>
+          <AppLink href="/scramble/batch-solver">{t('批量求解', 'Batch Solver')}</AppLink>
           {t('。', '.')}
         </p>
       </header>
 
       <div className="ssv-form">
         <div className="ssv-field">
-          <span className="ssv-label">{t('步组(允许使用的步)', 'Move group (allowed moves)')}</span>
+          <div className="ssv-scramble-head">
+            <label className="ssv-label" htmlFor="ssv-scramble">{t('要解的状态（打乱公式）', 'State to solve (scramble)')}</label>
+            {scramble === '' ? (
+              <button type="button" className="ssv-example" onClick={() => { setScramble(EXAMPLE); setError(null); }}>
+                {t('填入示例', 'Load example')}
+              </button>
+            ) : (
+              <ClearButton variant="standalone" onClick={() => setScramble('')} />
+            )}
+          </div>
+          <input
+            autoComplete="off"
+            id="ssv-scramble"
+            className="ssv-input"
+            value={scramble}
+            onChange={(e) => { setScramble(e.target.value); setError(null); }}
+            placeholder={EXAMPLE}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+          />
+        </div>
+
+        <div className="ssv-field">
+          <span className="ssv-label">{t('允许的步', 'Allowed moves')}</span>
           <div className="ssv-moves">
             {MOVE_ROWS.map((row, i) => (
               <div key={i} className="ssv-move-row">
@@ -185,49 +216,31 @@ export default function SubSolverPage() {
         <ParamSliders specs={DEPTH_SLIDERS} values={depths} defaults={DEPTH_DEFAULTS} onChange={setDepths} className="ssv-depths" />
         <p className="ssv-hint">
           {t(
-            '能找到的最长解 = 建表 + 搜索;状态数随建表深度指数增长,步组大时请用小深度。',
-            'Longest findable solution = prune + search. Table size grows exponentially with prune depth — keep it small for big move groups.',
+            '最长可找步数 = 建表 + 搜索；步组较大时保持较小建表深度。',
+            'Longest findable solution = prune + search; keep prune depth small for large move groups.',
           )}
         </p>
 
-        <div className="ssv-field">
-          <div className="ssv-scramble-head">
-            <label className="ssv-label" htmlFor="ssv-scramble">{t('状态(生成它的打乱)', 'State (a scramble that produces it)')}</label>
-            {scramble === '' && (
-              <button type="button" className="ssv-example" onClick={() => setScramble(EXAMPLE)}>
-                {t('填入示例', 'Load example')}
-              </button>
-            )}
-          </div>
-          <input
-            autoComplete="off"
-            id="ssv-scramble"
-            className="ssv-input"
-            value={scramble}
-            onChange={(e) => setScramble(e.target.value)}
-            placeholder={EXAMPLE}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-          />
-        </div>
-
         <div className="ssv-actions">
-          <button type="button" className={`ssv-run${running ? ' is-running' : ''}`} onClick={startSearch}>
-            {running ? t('停止', 'Stop') : t('求解', 'Solve')}
+          <button
+            type="button"
+            className={running ? 'ssv-stop-btn' : 'btn-primary ssv-run'}
+            onClick={startSearch}
+          >
+            {running ? t('停止求解', 'Stop') : t('开始求解', 'Solve')}
           </button>
           <BoolToggle value={ignoreAuf} onChange={setIgnoreAuf} label={t('测速忽略首尾 U', 'Ignore AUF in MCC')} />
           {running && <span className="ssv-progress">{t(`搜索深度 ${depth}`, `depth ${depth}`)}</span>}
         </div>
 
-        {error && <p className="ssv-error">{error}</p>}
+        {error && <p className="ssv-error" role="alert">{error}</p>}
       </div>
 
       {(rows.length > 0 || finished) && !error && (
         <section className="ssv-results">
           <p className="ssv-count">
             {t(`${rows.length} 条解`, `${rows.length} solutions`)}
-            {finished && rows.length === 0 && t(':无解 — 状态已还原,或深度不够 / 步组不含解。', ' — state already solved, or depths too small / group has no solution.')}
+            {finished && rows.length === 0 && t('：无解，可检查状态或调大深度与步组。', ' — no solution found; check the state or raise depths / moves.')}
           </p>
           {rows.length > 0 && (
             <div className="ssv-table-wrap">
@@ -248,7 +261,7 @@ export default function SubSolverPage() {
                 </tbody>
               </table>
               {rows.length > MAX_ROWS && (
-                <p className="ssv-hint">{t(`只显示最快 ${MAX_ROWS} 条(共 ${rows.length});导出全量请用批量求解器。`, `Showing fastest ${MAX_ROWS} of ${rows.length}; use the Batch Solver to export everything.`)}</p>
+                <p className="ssv-hint">{t(`仅显示最快 ${MAX_ROWS} 条（共 ${rows.length} 条）；导出全量请用批量求解。`, `Showing fastest ${MAX_ROWS} of ${rows.length}; use Batch Solver to export all.`)}</p>
               )}
             </div>
           )}
@@ -258,7 +271,7 @@ export default function SubSolverPage() {
       <p className="ssv-credit">
         {t('移植自 ', 'Ported from ')}
         <a href="https://github.com/trangium/trangium.github.io" target="_blank" rel="noreferrer">trangium/Subsolver</a>
-        {t('(MIT),引擎与批量求解器同源。', ' (MIT), sharing the Batch Solver engine.')}
+        {t('（MIT）', ' (MIT)')}
       </p>
     </div>
   );

@@ -896,7 +896,7 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
       en: 'Scramble difficulty and move-count distributions — per-step statistics for cross, F2L, EO and DR, plus optimal solution lengths per event.',
     },
   },
-  'scramble/sub-solver': { title: { zh: '子群求解器', en: 'Subsolver' } },
+  'scramble/sub-solver': { title: { zh: '子群求解', en: 'Subsolver' } },
   'scramble/symmetry': { title: { zh: '对称型', en: 'Symmetry' } },
   'search': {
     title: { zh: '全站搜索', en: 'Site Search' },

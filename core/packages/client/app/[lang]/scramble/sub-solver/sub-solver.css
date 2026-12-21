@@ -1,4 +1,4 @@
-/* /scramble/sub-solver — 子群求解器 */
+/* /scramble/sub-solver — 子群求解 */
 
 .ssv-page {
   max-width: 720px;
@@ -7,14 +7,8 @@
   color: var(--foreground);
 }
 
-.ssv-header h1 {
-  margin: 0;
-  font-size: 1.6rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
 .ssv-lead {
-  margin: 0.35rem 0 0;
+  margin: 0.4rem 0 0;
   color: var(--muted-foreground);
   line-height: 1.6;
 }
@@ -23,16 +17,17 @@
 .ssv-form {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
-  margin-top: 1.2rem;
+  gap: 1.05rem;
+  margin-top: 1.25rem;
 }
 .ssv-field {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.4rem;
 }
 .ssv-label {
-  font-size: 0.85rem;
+  font-size: 0.86rem;
+  font-weight: 500;
   color: var(--muted-foreground);
 }
 
@@ -47,15 +42,16 @@
   gap: 0.35rem;
 }
 .ssv-move {
-  width: 2.2rem;
-  height: 2rem;
+  width: 2.3rem;
+  height: 2.05rem;
   border: 1px solid var(--border-default);
-  border-radius: 6px;
+  border-radius: 7px;
   background: none;
   color: var(--muted-foreground);
   font-family: var(--font-mono);
   font-size: 0.95rem;
   cursor: pointer;
+  transition: color 0.12s, border-color 0.12s, background 0.12s;
 }
 .ssv-move:hover { border-color: var(--border-strong); color: var(--foreground); }
 .ssv-move.is-on {
@@ -64,7 +60,41 @@
   color: var(--accent-foreground, #fff);
 }
 
-.ssv-depths { max-width: 24rem; }
+.ssv-disclosure {
+  border-top: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-default);
+}
+.ssv-disclosure-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  padding: 0.7rem 0;
+}
+.ssv-section-toggle {
+  padding-left: 0;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--foreground);
+}
+.ssv-section-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  font-size: 0.82rem;
+  color: var(--faint-foreground);
+}
+.ssv-section-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.15rem 0 1rem;
+}
+
+.ssv-depths { max-width: 24rem; width: 100%; }
 .ssv-hint {
   margin: 0;
   font-size: 0.8rem;
@@ -75,6 +105,7 @@
 .ssv-scramble-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 0.6rem;
 }
 .ssv-example {
@@ -96,29 +127,32 @@
   background: var(--background);
   border: 1px solid var(--input);
   border-radius: 8px;
-  padding: 0.45rem 0.65rem;
+  padding: 0.5rem 0.7rem;
 }
 
 .ssv-actions {
   display: flex;
   align-items: center;
   gap: 0.9rem;
+  margin-top: 0.2rem;
 }
 .ssv-run {
-  border: none;
+  font-size: 0.95rem;
+  padding: 0.5rem 1.5rem;
+}
+.ssv-stop-btn {
+  border: 0;
   border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-foreground, #fff);
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+  color: var(--destructive);
   font: inherit;
   font-size: 0.95rem;
   font-weight: 600;
-  padding: 0.45rem 1.4rem;
+  padding: 0.5rem 1.4rem;
   cursor: pointer;
 }
-.ssv-run.is-running {
-  background: none;
-  color: var(--destructive);
-  border: 1px solid var(--destructive);
+.ssv-stop-btn:hover {
+  background: color-mix(in srgb, var(--destructive) 18%, transparent);
 }
 .ssv-progress {
   font-size: 0.85rem;
@@ -176,5 +210,4 @@
 
 @media (max-width: 768px) {
   .ssv-page { padding: 1rem 0.75rem 2rem; }
-  .ssv-header h1 { font-size: 1.3rem; }
 }
