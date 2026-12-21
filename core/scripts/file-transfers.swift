@@ -697,6 +697,15 @@ private final class TransferPanel {
     private var hidden = Set<String>()
 
     @MainActor static func main() {
+        if CommandLine.arguments.dropFirst().first == "--can-update" {
+            guard let fd = try? FinderTransferMonitor.updateLock(), fd >= 0,
+                  let files = try? fm.contentsOfDirectory(at: transferRoot, includingPropertiesForKeys: nil)
+            else { exit(1) }
+            let busy = files.lazy.compactMap(TransferItem.read).contains {
+                $0.active && $0.pid > 0 && kill($0.pid, 0) == 0
+            }
+            exit(!busy && flock(fd, LOCK_EX | LOCK_NB) == 0 ? 0 : 1)
+        }
         if CommandLine.arguments.dropFirst().first == "--finder" {
             let app = NSApplication.shared
             app.setActivationPolicy(.accessory)

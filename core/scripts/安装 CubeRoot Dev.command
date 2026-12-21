@@ -116,8 +116,28 @@ if [[ "$automatic" == --if-needed && -x "$app/Contents/MacOS/Launch" ]]; then
     prepare_in_background
     exit 0
   fi
+  # Pull/install hooks only stage builds. Consume one from Launch's own
+  # preflight, leaving the signed bundle intact while transfers are busy.
+  /usr/sbin/lsof -t -a -p "$PPID" -d txt "$app/Contents/MacOS/Launch" >/dev/null 2>&1 || exit 0
+  "$ready/Contents/MacOS/TransferProgress" --can-update || exit 0
   use_ready=yes
 fi
+
+function refresh_finder_monitor() {
+  # After the atomic swap, next contains the previous signed executables.
+  # Match only this installation's resident agent, never a receiver or copy.
+  local label owner binary
+  for label in me.cuberoot.dev.finder-transfers "$bundle_id.finder-transfers"; do
+    owner=$(/bin/launchctl list "$label" 2>/dev/null | awk '/"PID" =/ {print $3+0}') || continue
+    [[ "$owner" == <1-> ]] || continue
+    for binary in "$next/Contents/MacOS/TransferProgress" "$next/Contents/Helpers/TransferProgress.app/Contents/MacOS/TransferProgress"; do
+      [[ -f "$binary" ]] || continue
+      /usr/sbin/lsof -t -a -p "$owner" -d txt "$binary" >/dev/null 2>&1 || continue
+      /bin/launchctl kickstart -k "gui/$UID/$label" || print -u2 "Finder monitor refresh failed"
+      break
+    done
+  done
+}
 
 function activate_launcher() {
   dev_app_swap "$next" "$app"
@@ -131,6 +151,7 @@ function activate_launcher() {
       "$app/Contents/MacOS/VideoFPS" --refresh-service || print -u2 "VideoFPS refresh failed"
     fi
     "$lsregister" -f "$app" || print -u2 "LaunchServices refresh failed"
+    refresh_finder_monitor
     /usr/bin/pluginkit -a "$app/Contents/PlugIns/VideoFPSFinder.appex" || print -u2 "Finder registration failed"
     if [[ "$migrate_fps" == yes ]]; then /usr/bin/pluginkit -e use -i "$bundle_id.VideoFPSFinder" || print -u2 "Finder activation failed"; fi
   fi
@@ -162,7 +183,9 @@ if [[ "$automatic" != --deskpet-server ]]; then
 fi
 if [[ "$automatic" == --prepare ]]; then
   if current_launcher "$app"; then exit 0; fi
-  if current_launcher "$ready"; then print prepared; exit 0; fi
+  # DevLiveUpdate treats "prepared" as permission to restart an idle window.
+  # Keep the current session until the user reopens the app.
+  if current_launcher "$ready"; then print staged; exit 0; fi
 elif [[ "$automatic" == --deskpet-server ]] && current_launcher "$app"; then
   "$lsregister" -f "$app"
   exit 0
@@ -271,7 +294,8 @@ if [[ "$(revision)" != "$expected" ]]; then
   print -u2 "构建期间启动器源码发生变化，请重新打开 CubeRoot Dev。"
   exit 1
 fi
-if [[ "$automatic" == --prepare ]]; then
+if [[ "$automatic" == --prepare ]] || { [[ "$automatic" != --deskpet-server && -x "$app/Contents/MacOS/Launch" ]] &&
+    ! "$contents/MacOS/TransferProgress" --can-update; }; then
   # Keep one signed bundle on the destination volume, without a second .app.
   [[ ! -L "$ready" && ! -L "$ready/Contents" ]] || exit 1
   if [[ -e "$ready" ]]; then
@@ -279,7 +303,7 @@ if [[ "$automatic" == --prepare ]]; then
   fi
   chmod 700 "$next"
   dev_app_swap "$next" "$ready"
-  print prepared
+  print staged
   exit 0
 fi
 defer_active_launcher_update

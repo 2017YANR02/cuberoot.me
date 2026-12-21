@@ -80,6 +80,15 @@ struct FinderTransferToggle: View {
 // mounted roots and likely destinations, then use coalesced directory changes
 // as short-lived discovery hints. A late subscription receives current jobs.
 final class FinderTransferMonitor {
+    // The installer probes this lock without starting AppKit. A crashed
+    // monitor releases it automatically, even if the file remains on disk.
+    static func updateLock() throws -> Int32 {
+        try FileManager.default.createDirectory(at: transferRoot, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        return open(transferRoot.appendingPathComponent("finder.lock").path,
+                    O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
+    }
+    private let activity = (try? FinderTransferMonitor.updateLock()) ?? -1
     private struct Subscription {
         let token: Any
         var expires: TimeInterval
@@ -165,6 +174,7 @@ final class FinderTransferMonitor {
     }
 
     deinit {
+        if activity >= 0 { close(activity) }
         if let stream {
             FSEventStreamStop(stream)
             FSEventStreamInvalidate(stream)
@@ -259,11 +269,13 @@ final class FinderTransferMonitor {
             let parent = destination.deletingLastPathComponent().path
             let job = Job(progress: progress, directory: path, parent: parent, name: destination.lastPathComponent)
             self.jobs[key] = job
+            if self.jobs.count == 1 && self.activity >= 0 { flock(self.activity, LOCK_SH | LOCK_NB) }
             self.arm()
             let id = job.id
             return { [weak self] in
                 guard let self, let removed = self.jobs[key], removed.id == id else { return }
                 self.jobs[key] = nil
+                if self.jobs.isEmpty && self.activity >= 0 { flock(self.activity, LOCK_UN) }
                 if removed.progress.isFinished && !removed.progress.isCancelled {
                     self.groups[parent]?.completed.add(removed.progress, ended: true)
                 }
