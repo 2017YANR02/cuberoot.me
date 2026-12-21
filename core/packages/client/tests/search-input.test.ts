@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { act, createElement, StrictMode } from 'react';
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SearchInput } from '@/components/SearchInput';
 
@@ -27,6 +28,18 @@ beforeEach(async () => {
   await render();
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
+
+it.each([0, 300])('keeps edits made before hydration with a %i ms debounce', async (debounceMs) => {
+  await act(async () => root.unmount());
+  const field = createElement(StrictMode, null, createElement(SearchInput, { value: '', onChange, debounceMs }));
+  host.innerHTML = renderToString(field);
+  input().value = '上海';
+  await act(async () => { root = hydrateRoot(host, field); });
+  expect(input().value).toBe('上海');
+  if (debounceMs) expect(onChange).not.toHaveBeenCalled();
+  await advance();
+  expect(onChange.mock.calls).toEqual([['上海']]);
+});
 
 it('opts search fields out of browser autofill by default and honors an explicit override', async () => {
   expect(input().getAttribute('autocomplete')).toBe('off');

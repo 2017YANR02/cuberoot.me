@@ -12,7 +12,7 @@ import PageBackLink from '@/components/PageBackLink';
  *
  * 1:1 port from packages/client-vite/src/pages/wiki/WikiPage.tsx (Vite SPA).
  */
-import { useMemo, useState, useEffect, useCallback } from 'react';
+import { memo, startTransition, useMemo, useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pencil, MessageSquarePlus, Plus, Trash2, Link2 } from '@app-foundation/icons/lucide';
 import { SearchInput } from '@/components/SearchInput';
@@ -129,6 +129,35 @@ function renderTermBody(e: WikiTerm, both: boolean, single: 'zh' | 'en') {
   return pick ? renderBodyLines(pick) : null;
 }
 
+type TermTextProps = { term: WikiTerm; both: boolean; language: 'zh' | 'en' };
+
+const TermHeading = memo(function TermHeading({ term, both, language }: TermTextProps) {
+  return renderHead(term, both, language);
+});
+
+const TermBody = memo(function TermBody({ term, both, language }: TermTextProps) {
+  const body = renderTermBody(term, both, language);
+  return body ? <div className="wiki-entry-body">{body}</div> : null;
+});
+
+// Keep the controlled input responsive while React reconciles hundreds of entries.
+function WikiSearch({ onQuery }: { onQuery: (value: string) => void }) {
+  const [value, setValue] = useState('');
+  return (
+    <SearchInput
+      withSearchIcon
+      type="search"
+      value={value}
+      onChange={next => {
+        setValue(next);
+        startTransition(() => onQuery(next.trim().toLowerCase()));
+      }}
+      placeholder={tr({ zh: '搜索术语', en: 'Search terms' })}
+      spellCheck={false}
+    />
+  );
+}
+
 /** 编辑表单初值:已迁移→四字段;旧行(未迁移)→把 combined 塞进 EN 框避免丢内容。 */
 function termInitial(e: WikiTerm): TermInput {
   if (isMigrated(e)) {
@@ -152,8 +181,7 @@ export default function WikiPage() {
 
   const [data, setData] = useState<WikiList | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const q = query.trim().toLowerCase();
+  const [q, setQuery] = useState('');
 
   const [editingTermId, setEditingTermId] = useState<number | null>(null);
   const [editingAdditionId, setEditingAdditionId] = useState<number | null>(null);
@@ -259,14 +287,7 @@ export default function WikiPage() {
         <h1 className="wiki-title">{tr({ zh: '魔方百科', en: 'Cubing Wiki' })}</h1>
 
         <div className="wiki-search-wrap">
-          <SearchInput
-            withSearchIcon
-            type="search"
-            value={query}
-            onChange={setQuery}
-            placeholder={tr({ zh: '搜索术语', en: 'Search terms' })}
-            spellCheck={false}
-          />
+          <WikiSearch onQuery={setQuery} />
         </div>
 
         <div className="wiki-search-meta">
@@ -325,7 +346,7 @@ export default function WikiPage() {
                               href={`#${slug}`}
                               title={tr({ zh: '该词条链接', en: 'Link to this term' })}
                             >
-                              {renderHead(e, showBoth, singleLang)}
+                              <TermHeading term={e} both={showBoth} language={singleLang} />
                             </a>
                           </h3>
                           {(isAdmin || (isLoggedIn && myKey === e.ownerWcaId)) && (
@@ -353,7 +374,7 @@ export default function WikiPage() {
                             </button>
                           )}
                         </div>
-                        {(() => { const b = renderTermBody(e, showBoth, singleLang); return b ? <div className="wiki-entry-body">{b}</div> : null; })()}
+                        <TermBody term={e} both={showBoth} language={singleLang} />
                         {e.source === 'user' && e.ownerName && (
                           <div className="wiki-entry-meta">
                             — <UserContactLink userId={e.ownerUserId}>{e.ownerName}</UserContactLink>

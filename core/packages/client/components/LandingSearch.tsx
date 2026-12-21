@@ -28,7 +28,7 @@ import type { AssistantDeliveryMode, AssistantQueueSnapshot, AssistantDurableInp
 import { Tooltip } from '@/components/Tooltip';
 import { SiteGlassLayer } from '@/components/SiteGlassLayer';
 import { WcaPersonTeamBadge } from '@/components/WcaPersonTeamBadge';
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import Link from '@/components/AppLink';
 import { useParams } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
@@ -63,7 +63,8 @@ import { ensureAssistantConversation, useAssistantWorkspace } from '@/hooks/useA
 import { assistantConversations, assistantOwner, type AssistantConversation } from '@/lib/assistant-conversations';
 import { trFor } from '@/i18n/tr';
 import { useAuthUser, authActions } from '@/lib/auth-store';
-import SiteAssistantDialog, { SiteAssistantAnswerText, type AssistantTurn } from '@/components/SiteAssistantDialog';
+import type { AssistantTurn } from '@/components/SiteAssistantDialog';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { isAssistantNavigationTarget, assistantOpenTarget, assistantTrainingLinkMode, SITE_ASSISTANT_QUESTION_MAX_LENGTH, type AssistantStatus, type AssistantAnswer, type AssistantErrorCode, type AssistantImage } from '@cuberoot/shared/site-assistant';
 import { ASSISTANT_ERROR_TEXT } from '@/lib/site-assistant-errors';
 import { useAssistantThinkingMode } from '@/hooks/useAssistantThinkingMode';
@@ -75,7 +76,14 @@ import { replaceAssistantAlgorithm } from '@cuberoot/shared/site-assistant-algor
 import { missingOverviewExamples } from '@/lib/assistant-algorithms';
 import type { AssistantMessageLocation } from '@/lib/assistant-message-search';
 import type { AssistantConversationSnapshot } from '@/lib/assistant-conversations';
-import { ALG_PUZZLES, getAlgSetMeta, type AlgCase } from '@cuberoot/shared/alg';
+import { ALG_PUZZLES, getAlgSetMeta } from '@cuberoot/shared/alg-catalog';
+import type { AlgCase } from '@cuberoot/shared/alg-types';
+
+// Search itself needs neither the Markdown renderer nor the conversation tools.
+const loadAssistantDialog = () => import('@/components/SiteAssistantDialog');
+const SiteAssistantDialog = lazy(loadAssistantDialog);
+const SiteAssistantAnswerText = lazy(() => loadAssistantDialog().then(m => ({ default: m.SiteAssistantAnswerText })));
+const warmAssistant = () => { void loadAssistantDialog().catch(() => {}); };
 
 // Load the shared event SVGs only when a search result needs an icon.
 const EventIcon = dynamic(
@@ -287,6 +295,24 @@ export default function LandingSearch({
   // 否则服务器与手机跨 UTC 日期时会各选中相邻文案,触发 React #418。
   const [placeholderDay, setPlaceholderDay] = useState(0);
   const textInputRef = useRef<HTMLInputElement>(null);
+  // The server field is editable before the search code arrives. Read it once,
+  // before a controlled render can replace what the visitor has already typed.
+  const earlyInput = useRef<{ value: string; owner: string } | null | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (earlyInput.current === undefined) {
+      const input = textInputRef.current;
+      earlyInput.current = !conversation && input && input.value !== input.defaultValue
+        ? { value: input.value, owner: assistantOwner(getAuthUser()) } : null;
+    }
+    const pending = earlyInput.current;
+    if (!pending) return;
+    // The first hydration render may still have the anonymous server snapshot.
+    if (pending.owner !== assistantOwner(getAuthUser())) { earlyInput.current = null; return; }
+    if (pending.owner !== owner) return;
+    earlyInput.current = null;
+    setQuery(pending.value);
+    setOpen(true);
+  }, [conversation, owner, setQuery]);
   const [expandedPersons, setExpandedPersons] = useState(false);
   const [expandedRecons, setExpandedRecons] = useState(false);
   const [expandedGlossary, setExpandedGlossary] = useState(false);
@@ -889,7 +915,7 @@ export default function LandingSearch({
                 {(assistantError === 'login_required' || assistantError === 'wca_link_required') && <button type="button" className="landing-search-item" onClick={() => authActions.login()}>{tr({ zh: '前往账号页', en: 'Go to account' })}</button>}
                 {totalCount > 0 && <button type="button" className="landing-search-item" onClick={goFirstResult}>{tr({ zh: '打开首个搜索结果', en: 'Open the first search result' })}</button>}
               </> : assistantAnswer ? <>
-                <div className="landing-search-answer-text"><SiteAssistantAnswerText result={assistantAnswer}/></div>
+                <div className="landing-search-answer-text"><Suspense fallback={<LoadingIndicator />}><SiteAssistantAnswerText result={assistantAnswer}/></Suspense></div>
                 <button type="button" className="landing-search-item" onClick={() => setAssistantDialog(true)}>{tr({zh:'继续对话',en:'Continue conversation'})}</button>
 
               </> : <p>{tr({ zh: `请把问题缩短到 ${SITE_ASSISTANT_QUESTION_MAX_LENGTH} 字以内。`, en: `Please keep your question within ${SITE_ASSISTANT_QUESTION_MAX_LENGTH} characters.` })}</p>}
@@ -1314,11 +1340,11 @@ export default function LandingSearch({
         </div>
   );
 
-  const assistantView = <SiteAssistantDialog searchTarget={conversation?.searchTarget} practiceChatId={conversation?.id} onAlgorithmChange={(index,artifact,card,expected,next)=>setAssistantTurns(turns=>turns.map((turn,i)=> {
+  const assistantView = <Suspense fallback={<LoadingIndicator />}><SiteAssistantDialog searchTarget={conversation?.searchTarget} practiceChatId={conversation?.id} onAlgorithmChange={(index,artifact,card,expected,next)=>setAssistantTurns(turns=>turns.map((turn,i)=> {
     if(i!==index || !turn.result) return turn;
     const result=replaceAssistantAlgorithm(turn.result,artifact,card,expected,next);
     return result===turn.result ? turn : {...turn,result};
-  }))} onAnswerRevealed={onAnswerRevealed} onBranch={index => { assistantConversations.branch(owner, crypto.randomUUID(), assistantTurns.slice(0, index + 1)); router.push(`${langPrefix}/chat`); }} searchResults={conversation?.active && query.trim() && !assistantBusy ? searchResults : undefined} embedded={!!conversation} active={conversation?.active ?? true} key={`${assistantUser?.uid ?? "guest"}:${assistantUser?.wcaId ?? ""}`} images={assistantImages} onImagesChange={setAssistantImages} provider={assistantProvider} providers={providers} onProviderChange={setAssistantProvider} thinking={assistantThinking} onThinkingChange={setAssistantThinking} lang={lang} draft={assistantDraft} onDraftChange={value => { rememberDraft(value); setAssistantDraft(value); }} authSendLabel={assistantAllowed ? undefined : authSendLabel} authPlaceholder={assistantAllowed ? undefined : authPlaceholder} authNotice={authNotice} onAuthSend={beginAssistantAuth} turns={assistantTurns} onFeedback={(id,value)=>setAssistantTurns(turns=>turns.map(turn=>turn.requestId===id?{...turn,feedback:value}:turn))} status={assistantStatus} busy={assistantBusy} stopping={assistantStopping} paused={queueSnapshot?.paused} recovering={queueSnapshot?.recovering} activeMessageId={queueSnapshot?.activeId} newChatMessageId={conversation?.initial.newChatMessageId} onResume={resumeAssistant} stopUnconfirmed={stopUnconfirmed} error={assistantError} onAsk={askAssistant} onStop={()=>{submissionEpoch.current++;void stopAssistant();}} onClose={closeAssistant} onNew={() => { submissionEpoch.current++; assistantConversation.current = null; setDurableId(null);setQueueSnapshot(undefined);pendingDelivery.current=undefined;setAssistantBusy(false);setAssistantStopping(false);setStopUnconfirmed(false); setAssistantDraft(''); setAssistantImages([]); setAssistantTurns([]); setAssistantAnswer(null); setAssistantError(null); }} />;
+  }))} onAnswerRevealed={onAnswerRevealed} onBranch={index => { assistantConversations.branch(owner, crypto.randomUUID(), assistantTurns.slice(0, index + 1)); router.push(`${langPrefix}/chat`); }} searchResults={conversation?.active && query.trim() && !assistantBusy ? searchResults : undefined} embedded={!!conversation} active={conversation?.active ?? true} key={`${assistantUser?.uid ?? "guest"}:${assistantUser?.wcaId ?? ""}`} images={assistantImages} onImagesChange={setAssistantImages} provider={assistantProvider} providers={providers} onProviderChange={setAssistantProvider} thinking={assistantThinking} onThinkingChange={setAssistantThinking} lang={lang} draft={assistantDraft} onDraftChange={value => { rememberDraft(value); setAssistantDraft(value); }} authSendLabel={assistantAllowed ? undefined : authSendLabel} authPlaceholder={assistantAllowed ? undefined : authPlaceholder} authNotice={authNotice} onAuthSend={beginAssistantAuth} turns={assistantTurns} onFeedback={(id,value)=>setAssistantTurns(turns=>turns.map(turn=>turn.requestId===id?{...turn,feedback:value}:turn))} status={assistantStatus} busy={assistantBusy} stopping={assistantStopping} paused={queueSnapshot?.paused} recovering={queueSnapshot?.recovering} activeMessageId={queueSnapshot?.activeId} newChatMessageId={conversation?.initial.newChatMessageId} onResume={resumeAssistant} stopUnconfirmed={stopUnconfirmed} error={assistantError} onAsk={askAssistant} onStop={()=>{submissionEpoch.current++;void stopAssistant();}} onClose={closeAssistant} onNew={() => { submissionEpoch.current++; assistantConversation.current = null; setDurableId(null);setQueueSnapshot(undefined);pendingDelivery.current=undefined;setAssistantBusy(false);setAssistantStopping(false);setStopUnconfirmed(false); setAssistantDraft(''); setAssistantImages([]); setAssistantTurns([]); setAssistantAnswer(null); setAssistantError(null); }} /></Suspense>;
   if (conversation) return searchOnly ? null : assistantView;
 
   return (
@@ -1419,13 +1445,14 @@ export default function LandingSearch({
                 <ArrowUp size={20} strokeWidth={1.75} />
               </button>
             ) : (<button type="button" className={`landing-search-mic landing-search-send${assistantAllowed ? '' : ' landing-search-auth-send'}`} disabled={assistantBusy || !!currentChat?.pending || (!query.trim() && !suggestedQuestion && !(workspaceEntry && currentChat?.snapshot.images.length)) || query.trim().length > SITE_ASSISTANT_QUESTION_MAX_LENGTH}
+              onPointerEnter={assistantAllowed ? warmAssistant : undefined} onFocus={assistantAllowed ? warmAssistant : undefined}
               onClick={() => { if (assistantAllowed) void askAssistant(); else beginAssistantAuth(query); }}
               aria-label={assistantAllowed ? tr({ zh: '提问', en: 'Ask' }) : authSendLabel} title={assistantAllowed ? tr({ zh: '提问（回车）', en: 'Ask (Enter)' }) : authSendLabel}>
               {assistantAllowed ? <ArrowUp size={20} strokeWidth={1.75} /> : authSendLabel}
             </button>))}
         </form>
         {workspaceEntry && showChatLink && (
-          <Link href="/chat" className="landing-search-chat" aria-label={chatLinkLabel} title={chatLinkLabel}
+          <Link href="/chat" className="landing-search-chat" onPointerEnter={warmAssistant} onFocus={warmAssistant} aria-label={chatLinkLabel} title={chatLinkLabel}
             onNavigate={() => assistantConversations.create(owner, crypto.randomUUID())}>
             <img src={THEMES.rootbeast.thumb} alt="" width={32} height={32}
               style={{ scale: THEMES.rootbeast.thumbScale }} />

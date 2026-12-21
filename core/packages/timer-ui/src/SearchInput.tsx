@@ -49,11 +49,15 @@ export function SearchInput({
 }: SearchInputProps) {
   // 本地显示态:合成途中外部 value 的回灌不覆盖它(否则打断 IME)。
   const [text, setText] = useState(value);
+  const field = useRef<HTMLInputElement>(null);
+  const previousValue = useRef(value);
   const composing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const emitted = useRef<string | null>(null);
   const cancelPending = () => { if (timer.current !== null) clearTimeout(timer.current); timer.current = null; };
   useEffect(() => {
+    if (previousValue.current === value) return;
+    previousValue.current = value;
     // URL store 可能稍后回传上次提交的值,不要让这次回传覆盖新输入。
     const isEcho = value === emitted.current;
     emitted.current = null;
@@ -61,7 +65,6 @@ export function SearchInput({
     cancelPending();
     if (!composing.current) setText(value);
   }, [value]);
-  useEffect(() => cancelPending, []);
   const commit = (v: string) => {
     setText(v);
     cancelPending();
@@ -71,6 +74,15 @@ export function SearchInput({
       timer.current = setTimeout(() => { timer.current = null; emit(); }, debounceMs);
     } else emit();
   };
+  useEffect(() => {
+    // The SSR input may have been edited before React attached its handlers.
+    // Use the same debounce path as normal typing, once per mount.
+    const input = field.current;
+    if (input && !input.disabled && input.value !== input.defaultValue && input.value !== emitted.current) {
+      commit(input.value);
+    }
+    return cancelPending;
+  }, []);
   return (
     <span
       className={['search-input', withSearchIcon && 'search-input--icon', className].filter(Boolean).join(' ')}
@@ -78,6 +90,7 @@ export function SearchInput({
       style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}
     >
       <input
+        ref={field}
         disabled={disabled}
         type={type}
         name={name}

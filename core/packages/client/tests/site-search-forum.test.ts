@@ -6,9 +6,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const { searchForum, loadPersonsIndex, searchLocalPersons } = vi.hoisted(() => ({ searchForum: vi.fn(), loadPersonsIndex: vi.fn(), searchLocalPersons: vi.fn() }));
 vi.mock('@/lib/forum-api', () => ({ searchForum }));
 vi.mock('@cuberoot/shared/persons-index', () => ({ loadPersonsIndex, searchLocalPersons }));
-vi.mock('@/lib/comp-search', () => ({ loadComps: async () => [], searchComps: () => [] }));
+vi.mock('@/lib/comp-search', () => ({ loadCompetitionSearch: async () => [{ id: 'ShanghaiOpen' }],
+  searchComps: (query: string, rows: unknown[]) => query === '上海' ? rows : [] }));
 vi.mock('@/lib/recon-api', () => ({ listRecons: async () => [] }));
-vi.mock('@/lib/country-flags', () => ({ compNameZh: () => '', loadFlagData: async () => {} }));
+vi.mock('@/lib/country-flags', () => ({ compNameZh: () => '', flagDataVersion: () => 0, loadCompNames: async () => 1 }));
 vi.mock('@/app/[lang]/wiki/glossary.json', () => ({ default: { sections: [] } }));
 vi.mock('@/app/[lang]/dev/stack/_lib/stack_meta', () => ({ STACK_TOOLS_META: [] }));
 vi.mock('@/app/[lang]/wca/about/[id]/_lib/registry', () => ({ ABOUT_REGISTRY: {} }));
@@ -138,4 +139,18 @@ it('includes official translations and discards late replies after clearing the 
   await act(async () => resolveOld(Response.json({ ready: true, results: [{ matches: [translated] }] })));
   expect(latest.translationMatches).toEqual([]);
   expect(latest.translationSearchPending).toBe(false);
+});
+
+
+it('shows competition and catalog results even when the person index never settles', async () => {
+  loadPersonsIndex.mockReturnValue(new Promise(() => {}));
+  await render('上海');
+  await advance();
+  expect(latest.xLoaded).toBe(false);
+  expect(latest.compMatches.map(comp => comp.id)).toEqual(['ShanghaiOpen']);
+  await render('PLL');
+  expect(latest.compMatches).toEqual([]);
+  expect(latest.algSetMatches.some(hit => hit.setSlug === 'pll')).toBe(true);
+  await render('');
+  expect(latest.algSetMatches).toEqual([]);
 });

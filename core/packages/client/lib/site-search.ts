@@ -3,19 +3,20 @@
 // 全站搜索匹配 — 落地页 LandingSearch 共用。
 // Ported from packages/client-vite/src/utils/site_search.ts (1:1 data layer,
 // 调整路径到 client 别名 + 不依赖 react-router)。
-import { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
+import { useState, useEffect, useMemo, useDeferredValue } from 'react';
 import { loadPersonsIndex, searchLocalPersons, type IndexDiagnostic } from '@cuberoot/shared/persons-index';
 import type { WcaPerson } from '@cuberoot/shared/wca-search';
-import { loadComps, searchComps, type Comp } from '@/lib/comp-search';
+import { loadCompetitionSearch, searchComps, type Comp } from '@/lib/comp-search';
 import { fetchWcaStatIndex, type StatEntry, type StatCategory, type StatIndex, type MetricEntry } from '@/lib/wca-stat-index';
 import { listRecons } from '@/lib/recon-api';
 import { loadCachedSolves, saveCachedSolves } from '@/lib/recon-cache';
-import { compNameZh, loadFlagData } from '@/lib/country-flags';
+import { compNameZh } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
 import { formatTime, formatAvg, expandContinentRecord } from '@/lib/recon-utils';
 import { API_ORIGIN, apiUrl } from '@/lib/api-base';
 import type { StackToolMeta } from '@/app/[lang]/dev/stack/_lib/stack_meta';
 import { WR_METRICS, resultsQueryForMetric } from '@/lib/wr-metrics';
-import { ALG_CATALOG } from '@cuberoot/shared/alg';
+import { ALG_CATALOG } from '@cuberoot/shared/alg-catalog';
 import { buildFormulaLookup, isFormulaQuery, type FormulaHit, type FormulaSearchSet } from './formula-search';
 import { searchForum, type SearchData, type SearchThread } from '@/lib/forum-api';
 import { useWcaTranslationSearch, type TranslationMatch } from '@/lib/wca-translation-search';
@@ -277,7 +278,6 @@ function buildReconRecord(r: ReconSolve): ReconRecord {
   const hay = [
     personRaw, r.personId ?? '', valueStr, r.value ?? '', avgStr,
     r.event, r.comp ?? '', r.compWcaId ?? '',
-    compNameZh(r.comp ?? ''),
     r.note ?? '', r.caption ?? '',
     r.reconer ?? '', r.reconerId ?? '',
     r.aoType ?? '',
@@ -292,19 +292,18 @@ let reconRecordsPromise: Promise<ReconRecord[] | null> | null = null;
 function loadReconRecords(): Promise<ReconRecord[] | null> {
   if (reconRecordsPromise) return reconRecordsPromise;
   reconRecordsPromise = (async () => {
-    await loadFlagData().catch(() => 0);
     const cached = loadCachedSolves();
+    const fresh = listRecons().then(rows => {
+      saveCachedSolves(rows);
+      return rows;
+    }).catch(() => null);
     if (cached) {
-      listRecons().then(fresh => { saveCachedSolves(fresh); reconRecordsPromise = Promise.resolve(fresh.map(buildReconRecord)); }).catch(() => {});
+      void fresh.then(rows => {
+        if (rows) reconRecordsPromise = Promise.resolve(rows.map(buildReconRecord));
+      });
       return cached.map(buildReconRecord);
     }
-    try {
-      const fresh = await listRecons();
-      saveCachedSolves(fresh);
-      return fresh.map(buildReconRecord);
-    } catch {
-      return null;
-    }
+    return (await fresh)?.map(buildReconRecord) ?? null;
   })();
   return reconRecordsPromise;
 }
@@ -431,16 +430,13 @@ export function useSiteSearch(
 
   const [statIndex, setStatIndex] = useState<StatIndex | null>(null);
   const [personMatches, setPersonMatches] = useState<WcaPerson[]>([]);
-  const [compMatches, setCompMatches] = useState<Comp[]>([]);
-  const [reconMatches, setReconMatches] = useState<ReconHit[]>([]);
+  const [competitions, setCompetitions] = useState<Comp[] | null>(null);
+  const [recons, setRecons] = useState<ReconRecord[] | null>(null);
   const [platformHits, setPlatformMatches] = useState<PlatformSearchHit[]>([]);
   const platformMatches = forumDisabled ? platformHits.filter(item => !isInstalledCommunityHref(item.href)) : platformHits;
   const [platformSearchError, setPlatformSearchError] = useState(false);
   const [forumSearch, setForumSearch] = useState<{ query: string; data: SearchData | null; error: boolean } | null>(null);
-  const [algSetMatches, setAlgSetMatches] = useState<AlgSetHit[]>([]);
-  const compsRef = useRef<Comp[] | null>(null);
-  const reconsRef = useRef<ReconRecord[] | null>(null);
-  const algSetsRef = useRef<AlgSetRecord[] | null>(null);
+  const [algSets, setAlgSets] = useState(CATALOG_ALG_SET_RECORDS);
   const [xLoaded, setXLoaded] = useState(false);
 
   const [localEntries, setLocalEntries] = useState<Partial<LocalEntries>>(() => ({ ...localEntriesCache }));
@@ -556,11 +552,12 @@ export function useSiteSearch(
     let cancelled = false;
     const kick = () => {
       if (cancelled) return;
-      Promise.all([
-        loadPersonsIndex(reportSearchFailure).catch(() => null),
-        loadComps().then(arr => { compsRef.current = arr; }).catch(() => null),
-        loadReconRecords().then(arr => { reconsRef.current = arr; }).catch(() => null),
-        loadAlgSets().then(arr => { algSetsRef.current = arr; }).catch(() => null),
+      // Completion is aggregate status only. Each ready source can answer the current query.
+      void Promise.allSettled([
+        loadPersonsIndex(reportSearchFailure),
+        loadCompetitionSearch().then(rows => { if (!cancelled) setCompetitions(rows); }),
+        loadReconRecords().then(rows => { if (!cancelled) setRecons(rows); }),
+        loadAlgSets().then(rows => { if (!cancelled) setAlgSets(rows); }),
       ]).then(() => { if (!cancelled) setXLoaded(true); });
     };
 
@@ -611,37 +608,22 @@ export function useSiteSearch(
     return () => { cancelled = true; clearTimeout(timer); };
   }, [qRaw, xSearchEnabled]);
 
-  useEffect(() => {
-    if (!xSearchEnabled) {
-      setCompMatches([]);
-      setReconMatches([]);
-      setAlgSetMatches([]);
-      return;
+  const namesVersion = useFlagData(xSearchEnabled ? 'names' : false);
+  const compMatches = useMemo(() => xSearchEnabled && competitions
+    ? searchComps(qRaw, competitions, competitions.length) : [], [qRaw, competitions, xSearchEnabled, namesVersion]);
+  const reconMatches = useMemo(() => {
+    const hits: ReconHit[] = [];
+    if (!xSearchEnabled || !recons || !tokens.length) return hits;
+    for (const rec of recons) {
+      // The cached record can predate a new competition translation.
+      const zh = rec.hit.comp ? compNameZh(rec.hit.comp).toLowerCase() : '';
+      if (tokens.every(t => rec.hay.includes(t) || zh.includes(t))) hits.push(rec.hit);
+      if (hits.length >= MATCH_HARD_CAP) break;
     }
-    const h = setTimeout(() => {
-      setCompMatches(compsRef.current ? searchComps(qRaw, compsRef.current, compsRef.current.length) : []);
-
-      if (reconsRef.current && tokens.length > 0) {
-        const hits: ReconHit[] = [];
-        for (const rec of reconsRef.current) {
-          if (allTokensIn(rec.hay, tokens)) {
-            hits.push(rec.hit);
-            if (hits.length >= MATCH_HARD_CAP) break;
-          }
-        }
-        setReconMatches(hits);
-      } else {
-        setReconMatches([]);
-      }
-
-      if (algSetsRef.current && tokens.length > 0) {
-        setAlgSetMatches(matchAlgSetRecords(algSetsRef.current, tokens));
-      } else {
-        setAlgSetMatches([]);
-      }
-    }, 200);
-    return () => clearTimeout(h);
-  }, [qRaw, tokens, xSearchEnabled, xLoaded]);
+    return hits;
+  }, [tokens, recons, xSearchEnabled, namesVersion]);
+  const algSetMatches = useMemo(() => xSearchEnabled && tokens.length
+    ? matchAlgSetRecords(algSets, tokens) : [], [algSets, tokens, xSearchEnabled]);
 
   const cardMatches = useMemo(() => {
     return searchSiteCards(forumDisabled ? cards.filter(card => !isInstalledCommunityHref(card.href)) : cards, q);

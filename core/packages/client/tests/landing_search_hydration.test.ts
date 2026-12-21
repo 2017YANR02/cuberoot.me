@@ -229,7 +229,13 @@ describe('LandingSearch placeholder hydration', () => {
       async update(change:(snapshot:AssistantQueueSnapshot)=>void, elapsedMs=1000){change(snapshot);snapshot.revision++;await act(async()=>{await vi.advanceTimersByTimeAsync(elapsedMs);});}};
   }
   // Drain the async receipt/snapshot microtasks without advancing UI timers.
-  async function settle() { await act(async()=>{await new Promise<void>(resolve=>setImmediate(resolve));}); }
+  async function settle() {
+    await act(async () => {
+      // The conversation renderer now loads when the user enters a chat.
+      await import('@/components/SiteAssistantDialog');
+      await new Promise<void>(resolve => setImmediate(resolve));
+    });
+  }
   async function mountChat(query='怎么数帧') {
     const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host);
     await act(async()=>root.render(createElement(LandingSearch,{cards:[],lang:'zh',query,persistentResults:true})));
@@ -370,6 +376,24 @@ describe('LandingSearch placeholder hydration', () => {
   it.each([['daily_limit',429,'全站今日 1000 次提问额度已用完'],['model_unavailable',503,'暂时无法回答']] as const)('preserves the search query on %s rejection',async(error,status,text)=>{
     const server=queueServer();server.reject(error,status);const chat=await mountChat('世界纪录');
     try{await chat.submit();expect(document.body.textContent).toContain(text);expect(chat.host.querySelector('input')?.value).toBe('世界纪录');expect(server.posts).toHaveLength(1);}finally{await chat.close();}
+  });
+
+  it.each([['', 'PLL'], ['world', 'PLL'], ['world', '']])('keeps an early edit from "%s" to "%s" once', async (query, typed) => {
+    const onQueryChange = vi.fn();
+    const field = createElement(StrictMode, null,
+      createElement(LandingSearch, { cards: [], lang: 'zh', persistentResults: true, query, onQueryChange }));
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(field);
+    document.body.appendChild(host);
+    host.querySelector<HTMLInputElement>('.landing-search-field')!.value = typed;
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      await act(async () => { root = hydrateRoot(host, field); });
+      expect(onQueryChange.mock.calls).toEqual([[typed]]);
+    } finally {
+      await act(async () => root?.unmount());
+      host.remove();
+    }
   });
 
   it('hydrates when iOS Chromium adds its autofill node ID before React starts', async () => {
