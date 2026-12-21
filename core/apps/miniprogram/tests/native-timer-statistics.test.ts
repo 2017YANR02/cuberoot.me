@@ -64,7 +64,7 @@ it('plots 200 latest attempts, keeps prior history for ao12 and excludes invalid
   expect(result.scatter.points).toHaveLength(200);
   expect(result.scatter.points[0].ao12).toBeGreaterThan(0);
   expect(result.scatter.best?.value).toBe(7000);
-  expect(result.scatter.points.at(-1)).toMatchObject({ isDnf: true, y: 0, label: '#200 · DNS' });
+  expect(result.scatter.points.at(-1)).toMatchObject({ isDnf: true, y: 0, label: '#200 DNS' });
   expect(result.scatter.points.at(-2)).toMatchObject({ isPlus2: true });
   expect(result.scatter.trend.length).toBeGreaterThan(190);
   expect(result.distribution.bins).toHaveLength(20);

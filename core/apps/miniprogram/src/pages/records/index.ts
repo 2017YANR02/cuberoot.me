@@ -28,7 +28,7 @@ const copy = {
   loading: tr({ zh: '查询中…', en: 'Loading…' }),
   failed: tr({ zh: '未能获取纪录，请稍后重试', en: 'Could not load records. Please try again.' }),
   empty: tr({ zh: '暂无符合条件的纪录', en: 'No matching records' }),
-  updated: tr({ zh: 'WCA 公开赛果 · 更新于', en: 'WCA results · Updated' }),
+  updated: tr({ zh: 'WCA 公开赛果更新于', en: 'WCA results updated' }),
   provisional: tr({ zh: '近期纪录可能尚未正式确认', en: 'Recent records may be provisional' }),
 };
 function eventName(event: string) {
@@ -58,7 +58,7 @@ async function loadRecords(scope: Scope) {
     && (scope !== 'world' || row.l === 'WR') && !(row.e === '333mbf' && row.t === 'a')));
   const rows = records.map((row, index) => ({
     ...result(row.e, row.t === 's' ? 'single' : 'average', row.v, row.pn, row.pc || ''),
-    id: String(index), wcaId: WCA_ID_REGEX.test(row.p) ? row.p : '', tag: '', competition: row.d + ' · ' + row.cn,
+    id: String(index), wcaId: WCA_ID_REGEX.test(row.p) ? row.p : '', tag: '', competition: [row.d, row.cn].filter(Boolean).join(' '),
   }));
   return { rows, note: copy.updated + ' ' + bundle.updated };
 }

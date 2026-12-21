@@ -12,7 +12,7 @@
   <view wx:if="{{loading || error || !rows.length}}" class="state">{{loading ? copy.loading : (error || copy.empty)}}</view>
   <view wx:for="{{rows}}" wx:key="id" class="record">
     <view class="line">
-      <text class="event">{{item.label}} · {{item.type}}<text class="tag" wx:if="{{item.tag}}"> {{item.tag}}</text></text>
+      <view class="event mp-fields"><text>{{item.label}}</text><text>{{item.type}}</text><text class="tag" wx:if="{{item.tag}}">{{item.tag}}</text></view>
       <text class="result" selectable="true">{{item.value}}</text>
     </view>
     <view class="line">

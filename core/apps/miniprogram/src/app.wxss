@@ -220,3 +220,4 @@ button::after {
 }
 
 .page { position: relative; z-index: 1; }
+view.mp-fields { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4rpx 16rpx; }

@@ -88,7 +88,7 @@ it('uses the shared preferences and refuses edits while metronome tempo is disab
   expect(nativeTimerSettingsModel(timer).metronome).toBeUndefined();
   const context = { metronomeAvailable: true };
   expect(nativeTimerSettingsModel(timer, context, 'en').rows.find(row => row.key === 'metronomeBpm'))
-    .toMatchObject({ disabled: true, label: 'Tempo', min: 30, max: 1800, valueText: '2.0 TPS · 120 BPM', tapLabel: 'Tap' });
+    .toMatchObject({ disabled: true, label: 'Tempo', min: 30, max: 1800, valueText: '2.0 TPS (120 BPM)', tapLabel: 'Tap' });
   expect(nativeTimerSettingPatch(timer, 'sound', 'metronomeBpm', 150, context)).toBeUndefined();
   timer.settings.metronomeOn = true;
   expect(nativeTimerSettingPatch(timer, 'sound', 'metronomeBpm', 150, context)).toEqual({ metronomeBpm: 150 });

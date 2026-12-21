@@ -110,7 +110,7 @@ export function createNativeAccountLinkPageOptions() {
         if (!current()) return;
         if (typeof issued.linkCode !== 'string' || !/^\d{6}$/.test(issued.linkCode) || !Number.isSafeInteger(issued.expiresInSeconds) || issued.expiresInSeconds <= 0 || issued.expiresInSeconds > 3600) throw new Error('invalid link code');
         const expiresAt = Date.now() + issued.expiresInSeconds * 1000;
-        this.setData({ code: '', password: '', linkCode: issued.linkCode, account: `${session.user.name} · CubeRoot ID ${session.user.uid}`,
+        this.setData({ code: '', password: '', linkCode: issued.linkCode, account: `${session.user.name} (CubeRoot ID ${session.user.uid})`,
           expiresAt, expiresLabel: tr({ zh: `有效期 ${issued.expiresInSeconds} 秒`, en: `Valid for ${issued.expiresInSeconds} seconds` }) });
         this.expiryTimer = scheduleRuntimeTimeout(() => {
           if (current()) this.setData({ linkCode: '', error: tr({ zh: '登录码已过期，请重新验证。', en: 'The sign-in code expired. Verify again.' }) });

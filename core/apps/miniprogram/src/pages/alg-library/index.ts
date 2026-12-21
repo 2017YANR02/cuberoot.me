@@ -32,7 +32,7 @@ function indexCase(c: AlgCase, id: number) {
     id: i + '-' + j,
     alg: a.alg, orientation: c.oriNames?.[i] || '', source: a.source || '',
   })));
-  const name = c.number ? c.name + ' · ' + c.number : c.name;
+  const name = c.number ? c.name + ' (' + c.number + ')' : c.name;
   return { id, name, group: c.subgroup, items, key: normalized(name + ' ' + c.subgroup).toLowerCase(),
     moves: items.map(a => normalized(a.alg)) };
 }

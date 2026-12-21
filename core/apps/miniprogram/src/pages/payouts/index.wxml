@@ -10,7 +10,7 @@
   <view wx:if="{{configured}}" class="card"><text>{{copy.available}} ¥{{available}}</text><button hover-class="press-feedback" bindtap="requestPayout" loading="{{busy}}" disabled="{{busy}}">{{copy.request}}</button></view>
   <text wx:if="{{error || loadError}}" role="alert">{{error || loadError}}</text>
   <view wx:for="{{payouts}}" wx:key="id" class="card">
-    <text>{{item.currency}} {{item.amount}} · {{item.label}}</text>
+    <view class="mp-fields"><text>{{item.currency}} {{item.amount}}</text><text>{{item.label}}</text></view>
     <button hover-class="press-feedback" wx:if="{{item.transferState === 'WAIT_USER_CONFIRM'}}" data-id="{{item.id}}" bindtap="confirmReceipt" loading="{{busy}}" disabled="{{busy}}">{{copy.receipt}}</button>
   </view>
   <text wx:if="{{loaded && !payouts.length}}">{{copy.empty}}</text>

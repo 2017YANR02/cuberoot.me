@@ -54,7 +54,7 @@ function labels() { return {
   search: tr({ en: 'Search', zh: '查询' }), clear: tr({ en: 'Clear', zh: '清除' }), retry: tr({ en: 'Refresh', zh: '刷新' }),
   placeholder: tr({ en: 'WCA ID, e.g. 2017YANR02', zh: 'WCA ID，例如 2017YANR02' }),
   loading: tr({ en: 'Loading…', zh: '加载中…' }), empty: tr({ en: 'No data available', zh: '暂无数据' }),
-  source: tr({ en: 'WCA data · recent records may be provisional', zh: 'WCA 数据 · 近期纪录可能尚未正式确认' }),
+  source: tr({ en: 'Recent WCA records may be provisional', zh: 'WCA 近期纪录可能尚未正式确认' }),
   idRequired: tr({ en: 'Enter a valid WCA ID.', zh: '请输入有效的 WCA ID。' }),
   fail: tr({ en: 'Unable to load data. Please retry.', zh: '暂时无法获取数据，请重试。' }),
 }; }
@@ -104,10 +104,10 @@ async function load(page: ToolPage) {
       const data = await requestJson<PersonResponse>(`/wca/person-page?wcaId=${encodeURIComponent(query)}`);
       personName = displayCuberName(data.profile.person.name, getMiniProgramLocale() === 'zh');
       rows = Object.entries(data.profile.personal_records).map(([event, result]) => ({ id: event, title: eventName(event),
-        detail: `${tr({ en: 'Single', zh: '单次' })} ${formatWcaResult(result.single?.best ?? 0, event, 'single')} · ${tr({ en: 'Average', zh: '平均' })} ${formatWcaResult(result.average?.best ?? 0, event, 'average')}`,
+        detail: `${tr({ en: 'Single', zh: '单次' })} ${formatWcaResult(result.single?.best ?? 0, event, 'single')} ${tr({ en: 'Average', zh: '平均' })} ${formatWcaResult(result.average?.best ?? 0, event, 'average')}`,
         result: `WR ${result.single?.world_rank || '—'} / ${result.average?.world_rank || '—'}`,
       }));
-      rows.push(...data.comps.slice().sort((a, b) => b.start_date.localeCompare(a.start_date)).slice(0, 50).map(c => ({ id: c.id, title: c.name, detail: `${formatDateRangeIso(c.start_date, c.end_date)} · ${c.city}` })));
+      rows.push(...data.comps.slice().sort((a, b) => b.start_date.localeCompare(a.start_date)).slice(0, 50).map(c => ({ id: c.id, title: c.name, detail: [formatDateRangeIso(c.start_date, c.end_date), c.city].filter(Boolean).join(' ') })));
     } else if (mode === 'records') {
       const data = await requestJson<{ records: { id: string; formattedCn: string; formattedEn: string }[] }>('/wca/recent-records');
       rows = data.records.map(r => ({ id: r.id, title: tr({ en: r.formattedEn, zh: r.formattedCn }), detail: '' }));

@@ -60,7 +60,7 @@
   </button>
   <view wx:elif="{{accountLinkRequired && !loginStorageUnavailable}}" class="account-link-actions{{!accountLinkCodeMode && !phoneAccountFound && accountCanCreate && !existingOnly ? ' account-choice-actions' : ''}}">
     <block wx:if="{{phoneAccountFound && !accountLinkCodeMode}}">
-      <text class="account-user-meta">{{accountLinkTargetName}} · CubeRoot ID {{accountLinkTargetId}}</text>
+      <view class="account-user-meta mp-fields"><text wx:if="{{accountLinkTargetName}}">{{accountLinkTargetName}}</text><text>CubeRoot ID {{accountLinkTargetId}}</text></view>
       <button class="primary-button account-primary-button" disabled="{{loginBusy}}" aria-busy="{{loginBusy}}" hover-class="press-feedback" bindtap="confirmPhoneAccount">{{loginBusy ? copy.signingInLabel : copy.confirmLinkCodeLabel}}</button>
     </block>
     <block wx:elif="{{accountLinkCodeMode}}">

@@ -137,7 +137,7 @@ function charts(solves: Solve[], event: EventId, language: MiniProgramLocale) {
   const points = series.points.map(({ solve, index, value, ao12 }) => ({
     index, id: solve.id, x: percent(index, 1, n), y: value === null ? 0 : y(value),
     ao12Y: ao12 === null ? null : y(ao12), ao12, isDnf: value === null, isPlus2: solve.penalty === '+2',
-    label: `#${index} · ${formatSolveResult(solve)}`,
+    label: `#${index} ${formatSolveResult(solve)}`,
   }));
   const trend = points.flatMap((point, index) => {
     const previous = points[index - 1];

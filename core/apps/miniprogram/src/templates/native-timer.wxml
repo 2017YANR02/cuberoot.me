@@ -107,7 +107,7 @@
   <view class="nt-statistics-practice-chart">
     <view class="nt-statistics-practice-axis"><text>{{chart.axis.count}}</text><text>0</text></view>
     <view class="nt-statistics-practice-bars">
-      <view wx:for="{{chart.bars}}" wx:key="index" class="nt-statistics-practice-slot" aria-label="{{item.label}} · n={{item.count}} · {{item.medianText}}" data-label="{{item.label}} · n={{item.count}} · {{item.medianText}}" data-chart="{{chartKey}}" bindtap="selectStatisticsChartPoint">
+      <view wx:for="{{chart.bars}}" wx:key="index" class="nt-statistics-practice-slot" aria-label="{{item.label}} n={{item.count}} {{item.medianText}}" data-label="{{item.label}} n={{item.count}} {{item.medianText}}" data-chart="{{chartKey}}" bindtap="selectStatisticsChartPoint">
         <view class="nt-statistics-practice-plot">
           <view class="nt-statistics-practice-bar {{item.count ? '' : 'is-empty'}}" style="height: {{item.height}}%"></view>
           <view wx:if="{{item.medianY !== null}}" class="nt-statistics-practice-median" style="top: {{item.medianY}}%"></view>
@@ -176,7 +176,7 @@
 </template>
 <template name="nt-difficulty-choice-buttons">
   <button wx:if="{{showColors}}" class="nt-control nt-difficulty-palette" bindtap="toggleDifficultyMenu" data-field="colors" disabled="{{colorsDisabled}}" aria-label="{{copy.difficultyColors}}" aria-expanded="{{panel === 'colors'}}" hover-class="press-feedback"><view class="nt-difficulty-swatch" style="background: {{swatch}}"></view></button>
-  <button class="nt-control nt-difficulty-method" bindtap="toggleDifficultyMenu" data-field="method" aria-label="{{copy.difficultyMethod}} · {{copy.difficultyStage}}" aria-expanded="{{panel === 'method'}}" hover-class="press-feedback">{{methodLabel}}</button>
+  <button class="nt-control nt-difficulty-method" bindtap="toggleDifficultyMenu" data-field="method" aria-label="{{copy.difficultyMethod}} {{copy.difficultyStage}}" aria-expanded="{{panel === 'method'}}" hover-class="press-feedback">{{methodLabel}}</button>
 </template>
 <view class="native-tab-surface" style="{{appearanceStyle}}">
 <view data-timer-surface="page" bindtouchstart="pageTimerTouch" class="native-timer nt-theme-{{appearanceScheme}} {{!battle && !netMode ? 'native-timer--solo' : ''}} {{layoutEditing ? 'native-timer--layout-editing' : ''}}" style="{{appearanceStyle}}{{!battle && !netMode && soloViewportHeight ? ';height:' + soloViewportHeight + 'px' : ''}}">
@@ -187,11 +187,11 @@
       <image class="nt-icon nt-icon-dark" src="/assets/tabbar/lightbulb-dark.png" aria-hidden="true" />
     </button>
     <button id="nt-tool-devices" class="nt-tool" bindtap="openDeviceCenter" disabled="{{busy || layoutEditing || !deviceCenter.visible}}" aria-label="{{deviceCenter.ariaLabel || copy.devices}}" hover-class="press-feedback"><image class="nt-icon" src="/assets/tabbar/bluetooth.png" aria-hidden="true" /></button>
-    <button id="nt-tool-project" class="nt-tool" bindtap="openSheet" data-sheet="project" disabled="{{busy || layoutEditing || generating}}" aria-label="{{copy.event}} · {{eventName}}" aria-expanded="{{sheet === 'project'}}" hover-class="press-feedback">
+    <button id="nt-tool-project" class="nt-tool" bindtap="openSheet" data-sheet="project" disabled="{{busy || layoutEditing || generating}}" aria-label="{{copy.event}} {{eventName}}" aria-expanded="{{sheet === 'project'}}" hover-class="press-feedback">
       <image wx:if="{{eventIcon}}" class="nt-icon" src="/assets/tabbar/project-{{eventIcon}}.png" aria-hidden="true" /><text wx:else class="nt-project-tag">{{eventTextLabel}}</text>
     </button>
-    <button id="nt-tool-content" class="nt-tool" bindtap="openSheet" data-sheet="content" disabled="{{busy || layoutEditing}}" aria-label="{{copy.content}} · {{copy.full}}" aria-expanded="{{sheet === 'content'}}" hover-class="press-feedback">{{copy.full}}</button>
-    <button id="nt-tool-source" class="nt-tool" bindtap="openSheet" data-sheet="source" disabled="{{busy || layoutEditing}}" aria-label="{{copy.source}} · {{copy.sourceLabels[source]}}" hover-class="press-feedback">{{copy.sourceLabels[source]}}</button>
+    <button id="nt-tool-content" class="nt-tool" bindtap="openSheet" data-sheet="content" disabled="{{busy || layoutEditing}}" aria-label="{{copy.content}} {{copy.full}}" aria-expanded="{{sheet === 'content'}}" hover-class="press-feedback">{{copy.full}}</button>
+    <button id="nt-tool-source" class="nt-tool" bindtap="openSheet" data-sheet="source" disabled="{{busy || layoutEditing}}" aria-label="{{copy.source}} {{copy.sourceLabels[source]}}" hover-class="press-feedback">{{copy.sourceLabels[source]}}</button>
     <button id="nt-tool-difficulty" class="nt-tool {{difficultyActive ? 'nt-tool-active' : ''}}" bindtap="openSheet" data-sheet="difficulty" disabled="{{busy || layoutEditing || !canUseDifficulty}}" aria-label="{{copy.difficultyTitle}}" hover-class="press-feedback">{{copy.difficulty}}</button>
     <button class="nt-tool" bindtap="openSheet" data-sheet="settings" disabled="{{busy || layoutEditing}}" aria-label="{{copy.settings}}" hover-class="press-feedback">
       <image class="nt-icon nt-icon-light" src="/assets/tabbar/settings-light.png" aria-hidden="true" />
@@ -224,7 +224,7 @@
     <template wx:if="{{layoutEditing}}" is="nt-layout-handles" data="{{region: 'sourceGap', copy: copy, canHide: true}}" />
   </view>
   <view wx:if="{{trainerCase}}" class="nt-trainer-case {{hideChrome ? 'nt-solo-chrome-hidden' : ''}}" aria-hidden="{{hideChrome}}">
-    <text>{{trainerCase.label}} · {{trainerCase.depth}}</text>
+    <text>{{trainerCase.label}}</text><text>{{trainerCase.depth}}</text>
     <button class="nt-control" bindtap="toggleTrainerAnswer" hover-class="press-feedback" disabled="{{busy || trainerBusy}}">{{trainerBusy ? copy.caseSolving : trainerShown ? copy.caseHide : trainerError ? copy.retry : copy.caseAnswer}}</button>
     <text wx:if="{{trainerError}}" class="nt-error" aria-role="status">{{copy.caseError}}</text>
     <text wx:if="{{trainerShown && trainerAnswer}}" class="nt-comment" selectable="{{true}}">{{trainerAnswer.frame}} {{trainerAnswer.notation}}</text>
@@ -352,7 +352,7 @@
     <button wx:if="{{battle.scrambleFailed}}" class="nt-control" bindtap="retryBattleScramble" hover-class="press-feedback">{{copy.battleRetry}}</button>
     <view class="nt-battle-grid nt-battle-grid--{{battle.playerCount}}">
       <view wx:for="{{battle.players}}" wx:key="id" class="nt-battle-player">
-        <text class="nt-hint">{{item.label}}{{item.winner ? ' · ' + copy.battleWinner : ''}}</text>
+        <view class="nt-hint mp-fields"><text>{{item.label}}</text><text wx:if="{{item.winner}}">{{copy.battleWinner}}</text></view>
         <button class="nt-clock nt-clock--{{item.phase}}" data-player="{{item.id}}" bindtouchstart="battleTouchDown" bindtouchend="battleTouchUp" bindtouchcancel="battleTouchCancel" aria-label="{{item.label}}" hover-class="press-feedback"><text class="nt-time">{{item.display}}</text></button>
         <picker wx:if="{{item.result}}" range="{{copy.battlePenalties}}" value="{{item.penaltyIndex}}" data-player="{{item.id}}" bindchange="changeBattlePenalty"><view class="nt-control">{{copy.battlePenalties[item.penaltyIndex]}}</view></picker>
       </view>
@@ -385,7 +385,7 @@
     </view>
     <block wx:else>
       <view class="nt-actions nt-room-toolbar" hidden="{{netBattle.hideChrome}}">
-        <text class="nt-hint">{{netCopy.toolbar.room}} {{netBattle.code}} · {{netCopy.toolbar.round}} {{netBattle.round}}<text wx:if="{{netBattle.syncStart}}"> · {{netCopy.toolbar.sync}}</text></text>
+        <view class="nt-hint mp-fields"><text>{{netCopy.toolbar.room}} {{netBattle.code}}</text><text>{{netCopy.toolbar.round}} {{netBattle.round}}</text><text wx:if="{{netBattle.syncStart}}">{{netCopy.toolbar.sync}}</text></view>
         <button class="nt-control" bindtap="copyNetInvite" disabled="{{netBattle.active}}" hover-class="press-feedback">{{netCopy.toolbar.invite}}</button>
         <button class="nt-control" bindtap="openSheet" data-sheet="net-history" disabled="{{netBattle.active}}" hover-class="press-feedback">{{netCopy.toolbar.history}}</button>
         <button wx:if="{{netBattle.admin}}" class="nt-control" bindtap="openSheet" data-sheet="net-admin" disabled="{{netBattle.active}}" hover-class="press-feedback">{{netCopy.toolbar.admin}}</button>
@@ -491,11 +491,11 @@
               <template wx:if="{{solverOptionsMenu === 'stage'}}" is="nt-method-stage-options" data="{{methods: solverStageMethods, stages: solverPreviewStages, selectedMethod: solverSelectedMethod, selectedStage: solverSelectedStage, activeMethod: solverPreviewMethod}}" />
             </view>
           </view>
-          <picker wx:for="{{stageHalfMenus}}" wx:key="key" range="{{item.pickerLabels}}" value="{{item.index}}" data-field="half" data-key="{{item.key}}" bindchange="changeStageOptions" aria-label="{{item.label}} {{item.options[item.index].ariaLabel || item.options[item.index].label}}"><view class="nt-solver-stage-label">{{item.label}} · <view wx:for="{{item.selectedChips}}" wx:for-item="chip" wx:key="*this" class="nt-solver-colors"><view wx:for="{{chip}}" wx:for-item="color" wx:key="*this" style="background-color: {{color}}"></view></view>{{item.options[item.index].label}}</view></picker>
+          <picker wx:for="{{stageHalfMenus}}" wx:key="key" range="{{item.pickerLabels}}" value="{{item.index}}" data-field="half" data-key="{{item.key}}" bindchange="changeStageOptions" aria-label="{{item.label}} {{item.options[item.index].ariaLabel || item.options[item.index].label}}"><view class="nt-solver-stage-label mp-fields"><text>{{item.label}}</text><view wx:for="{{item.selectedChips}}" wx:for-item="chip" wx:key="*this" class="nt-solver-colors"><view wx:for="{{chip}}" wx:for-item="color" wx:key="*this" style="background-color: {{color}}"></view></view>{{item.options[item.index].label}}</view></picker>
           <picker wx:if="{{stageShowSlot}}" range="{{stageSlots}}" range-key="label" value="{{stageSlotIndex}}" data-field="slot" bindchange="changeStageOptions" aria-label="{{copy.solverSlot}}"><view class="nt-solver-stage-label">{{stageSlots[stageSlotIndex].label}}</view></picker>
           <picker wx:if="{{stageShowBase}}" range="{{stageBases}}" range-key="label" value="{{stageBaseIndex}}" data-field="base" bindchange="changeStageOptions" aria-label="{{copy.solverBase}}"><view class="nt-solver-stage-label">{{stageBases[stageBaseIndex].label}}</view></picker>
           <view class="nt-solver-angles">
-            <button wx:for="{{stageFaces}}" wx:key="face" class="nt-solver-angle {{item.selected ? 'is-selected' : ''}}" style="background-color: {{item.background}}; color: {{item.foreground}}" hover-class="press-feedback" bindtap="chooseStageFace" data-index="{{item.index}}" disabled="{{item.status !== 'ready'}}" aria-label="{{item.label}} · {{item.text}}{{item.best ? ' · ' + copy.solverBest : ''}}" aria-pressed="{{item.selected}}">
+            <button wx:for="{{stageFaces}}" wx:key="face" class="nt-solver-angle {{item.selected ? 'is-selected' : ''}}" style="background-color: {{item.background}}; color: {{item.foreground}}" hover-class="press-feedback" bindtap="chooseStageFace" data-index="{{item.index}}" disabled="{{item.status !== 'ready'}}" aria-label="{{item.label}} {{item.text}}{{item.best ? ' ' + copy.solverBest : ''}}" aria-pressed="{{item.selected}}">
               <text>{{item.text}}</text><view wx:if="{{item.best}}" class="nt-solver-best" aria-hidden="true"></view>
             </button>
           </view>
@@ -744,7 +744,7 @@
         <view wx:if="{{settingsCategory === 'timer' && rollingSettings}}" class="nt-settings-card">
           <text class="nt-settings-section-title">{{rollingSettings.heading}}</text>
           <view wx:for="{{rollingSettings.columns}}" wx:key="key" class="nt-setting">
-            <text>{{item.label}} · {{item.key}}</text>
+            <text>{{item.label}} ({{item.key}})</text>
             <picker range="{{rollingSettings.options}}" bindchange="changeRollingStatistic" data-column="{{item.key}}" data-kind="preset" aria-label="{{item.ariaLabel}}" disabled="{{rollingSettings.disabled}}"><view class="nt-control nt-settings-value">{{rollingSettings.replace}}</view></picker>
             <input class="nt-setting-number" type="number" bindconfirm="changeRollingStatistic" placeholder="{{rollingSettings.customPlaceholder}}" data-column="{{item.key}}" data-kind="custom" aria-label="{{rollingSettings.customSize}}" disabled="{{rollingSettings.disabled}}" />
           </view>
@@ -912,10 +912,10 @@
           <text wx:if="{{formError}}" class="nt-steps-status" aria-role="alert">{{formError}}</text>
           <view wx:if="{{solverRows.length}}" class="nt-steps-notation-list">
             <view class="nt-steps-line">
-              <button class="nt-steps-notation" bindtap="copySolverScramble" aria-label="{{copy.solverStepCopyLine}} · {{scramble}}" hover-class="press-feedback">{{scramble}}</button>
+              <button class="nt-steps-notation" bindtap="copySolverScramble" aria-label="{{copy.solverStepCopyLine}} {{scramble}}" hover-class="press-feedback">{{scramble}}</button>
             </view>
             <view wx:for="{{solverRows}}" wx:key="id" class="nt-steps-line">
-              <button wx:if="{{item.moves}}" class="nt-steps-notation" bindtap="seekSolverStep" data-index="{{index}}" aria-label="{{copy.solverStepSeekLine}} · {{item.moves}} · {{item.label}}" hover-class="press-feedback">{{item.moves}}</button>
+              <button wx:if="{{item.moves}}" class="nt-steps-notation" bindtap="seekSolverStep" data-index="{{index}}" aria-label="{{copy.solverStepSeekLine}} {{item.moves}} {{item.label}}" hover-class="press-feedback">{{item.moves}}</button>
               <text class="nt-steps-comment" selectable="{{true}}"> // {{item.label}}</text>
             </view>
           </view>
@@ -1020,7 +1020,7 @@
                   <template is="nt-country-flag" data="{{flag: item.flag}}" />
                   <view class="nt-competition-option-main">
                     <text class="nt-competition-name">{{item.displayName || item.name}}</text>
-                    <view class="nt-competition-meta"><text wx:if="{{item.displayCity || item.city}}">{{item.displayCity || item.city}} · </text><text class="nt-competition-date">{{item.dateLabel}}</text></view>
+                    <view class="nt-competition-meta mp-fields"><text wx:if="{{item.displayCity || item.city}}">{{item.displayCity || item.city}}</text><text class="nt-competition-date">{{item.dateLabel}}</text></view>
                   </view>
                 </button>
               </scroll-view>
@@ -1050,14 +1050,14 @@
       </block>
       <block wx:elif="{{sheet === 'net-history'}}">
         <view wx:for="{{netStandings}}" wx:key="id" class="nt-setting">
-          <view><text>{{item.name}}</text><text class="nt-hint">{{netCopy.history.wins}} {{item.wins}} · {{netCopy.history.best}} {{item.best}} · {{netCopy.history.mean}} {{item.mean}}</text>
-            <text class="nt-hint">ao5 {{item.ao5}} · ao12 {{item.ao12}} · ao50 {{item.ao50}} · ao100 {{item.ao100}}</text></view>
+          <view><text>{{item.name}}</text><view class="nt-hint mp-fields"><text>{{netCopy.history.wins}} {{item.wins}}</text><text>{{netCopy.history.best}} {{item.best}}</text><text>{{netCopy.history.mean}} {{item.mean}}</text></view>
+            <view class="nt-hint mp-fields"><text>ao5 {{item.ao5}}</text><text>ao12 {{item.ao12}}</text><text>ao50 {{item.ao50}}</text><text>ao100 {{item.ao100}}</text></view></view>
         </view>
         <text class="nt-category">{{netCopy.history.history}}</text>
         <view wx:for="{{netHistory}}" wx:key="round" wx:for-item="round" class="nt-room-round">
-          <text class="nt-category">{{netCopy.history.round}} {{round.round}}{{round.live ? ' · ' + netCopy.history.live : ''}}</text>
+          <view class="nt-category mp-fields"><text>{{netCopy.history.round}} {{round.round}}</text><text wx:if="{{round.live}}">{{netCopy.history.live}}</text></view>
           <view wx:for="{{round.events}}" wx:key="event" wx:for-item="entry">
-            <text class="nt-hint">{{entry.event}} · {{entry.scramble || netCopy.history.noScramble}}</text>
+            <view class="nt-hint mp-fields"><text>{{entry.event}}</text><text>{{entry.scramble || netCopy.history.noScramble}}</text></view>
             <view wx:for="{{entry.results}}" wx:key="id" class="nt-result"><text>{{item.name}}{{item.winner ? ' 🏆' : ''}}</text><text>{{item.result}}</text></view>
           </view>
         </view>
@@ -1092,7 +1092,7 @@
             <button class="nt-results-record" wx:for="{{summary.rows}}" wx:key="id" data-id="{{item.id}}" bindtap="editResult" hover-class="press-feedback">
               <view class="nt-results-row">
                 <text>{{item.number}}</text>
-                <view class="nt-results-time"><text>{{item.result}}</text><text wx:if="{{item.penalty === '+2'}}" class="nt-results-mark"> (+2)</text><text wx:if="{{item.hasComment}}" class="nt-results-mark"> ·</text></view>
+                <view class="nt-results-time"><text>{{item.result}}</text><text wx:if="{{item.penalty === '+2'}}" class="nt-results-mark"> (+2)</text><text wx:if="{{item.hasComment}}" class="nt-results-mark"> ·</text></view><!-- /* allow-middot: 成绩已添加备注的状态标记 */ -->
                 <text wx:for="{{item.rolling}}" wx:for-item="stat" wx:key="key" class="{{stat.isPb ? 'nt-results-pb' : ''}}">{{stat.value}}</text>
               </view>
             </button>

@@ -18,6 +18,6 @@ export async function fetchAnnouncedCompetitions() {
   return comps.map(comp => ({
     id: comp.id,
     title: localizeCompName(comp.id, comp.name, chinese, { explicitNameZh: comp.name_zh, date: comp.start_date }),
-    detail: [formatDateRangeIso(comp.start_date, comp.end_date), comp.city].filter(Boolean).join(' · '),
+    detail: [formatDateRangeIso(comp.start_date, comp.end_date), comp.city].filter(Boolean).join(' '),
   }));
 }

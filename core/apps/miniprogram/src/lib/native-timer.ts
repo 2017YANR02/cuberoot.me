@@ -155,7 +155,7 @@ export class NativeTimer {
   }
   get sourceLine() {
     const details = this.sourceDetails;
-    return details ? `${details.title} · ${details.round}` : '';
+    return details ? [details.title, details.round].filter(Boolean).join(' ') : '';
   }
   private manualSource = createTimerSourceRevision(`native-${Date.now()}`);
   private get randomDifficultySpec() {

@@ -219,7 +219,7 @@ function buildCopy(language: MiniProgramLocale) {
     time: tr({ en: 'Time', zh: '时间' }), result: tr({ en: 'Result', zh: '成绩' }),
   },
   hold: tr({ en: 'Hold, then release to start', zh: '按住，准备后松手开始' }), ready: tr({ en: 'Release to start', zh: '松手开始' }),
-  stop: tr({ en: 'Tap to stop', zh: '点击停止' }), inspection: tr({ en: 'Inspection · hold to start', zh: '观察中 · 按住准备开始' }),
+  stop: tr({ en: 'Tap to stop', zh: '点击停止' }), inspection: tr({ en: 'Inspect the cube, then hold to start', zh: '观察中，按住准备开始' }),
   loading: tr({ en: 'Generating scramble…', zh: '正在生成打乱…' }), retry: tr({ en: 'Retry', zh: '重试' }),
   cube: tr({ en: 'Follow the scramble; the first turn starts timing and solving stops it.', zh: '按打乱转动魔方，匹配后首转开始，还原自动停止。' }),
   close: tr({ en: 'Close', zh: '关闭' }), export: tr({ en: 'Copy CSV', zh: '复制 CSV' }),
@@ -261,8 +261,8 @@ function buildCopy(language: MiniProgramLocale) {
   difficultyUnavailable: tr({ en: 'This competition has no difficulty index yet.', zh: '这场比赛的难度数据尚未入库。' }),
   layout: tr(TIMER_SOLO_LAYOUT_COPY.edit), layoutReset: tr(TIMER_SOLO_LAYOUT_COPY.reset), layoutDone: tr(TIMER_SOLO_LAYOUT_COPY.done),
   layoutHandles: Object.fromEntries(TIMER_SOLO_LAYOUT_REGIONS.map(region => [region.gap, {
-    move: `${tr(region.label)} · ${tr(TIMER_SOLO_LAYOUT_COPY.move)}`,
-    size: `${tr(region.label)} · ${tr(TIMER_SOLO_LAYOUT_COPY.size)}`,
+    move: `${tr(region.label)} ${tr(TIMER_SOLO_LAYOUT_COPY.move)}`,
+    size: `${tr(region.label)} ${tr(TIMER_SOLO_LAYOUT_COPY.size)}`,
     hide: 'hideLabel' in region ? tr(region.hideLabel) : '',
   }])),
   solver: tr({ en: 'Solution hints', zh: '解法提示' }), solveMethod: tr({ en: 'Method', zh: '方法' }),
@@ -3533,7 +3533,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       if (p.manualCheck) clearTimeout(p.manualCheck);
       p.manualCheck = undefined;
       const fmc = validation.fmc;
-      const preview = validation.mbld ? `${validation.mbld.result} · ${labels.mbldPoints(validation.mbld.points)}`
+      const preview = validation.mbld ? `${validation.mbld.result} (${labels.mbldPoints(validation.mbld.points)})`
         : fmc?.kind === 'parsed' ? labels.fmcChecking(fmc.count)
         : fmc?.kind === 'invalid' ? labels.fmcInvalidToken(fmc.token) : '';
       this.setData({ entryPreview: preview, formError: '' });

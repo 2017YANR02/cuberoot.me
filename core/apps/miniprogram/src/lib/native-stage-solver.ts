@@ -81,7 +81,7 @@ export function nativeStageSolverFaceCells(
       return [{
         face, index, status,
         label: tr(TIMER_COLOR_NAMES[CUBE_COLOR_LETTER_FOR_FACE[face]]),
-        text: status === 'pending' ? '·' : status === 'no-solution' ? '-' : status === 'too-broad' ? '⋯' : String(counts[index]),
+        text: status === 'pending' ? '·' : status === 'no-solution' ? '-' : status === 'too-broad' ? '⋯' : String(counts[index]), // allow-middot: 等待求解结果的状态标记
         background: CUBE_FILL[face],
         foreground: CUBE_ON_FILL[face],
         selected: selectedFace === index,

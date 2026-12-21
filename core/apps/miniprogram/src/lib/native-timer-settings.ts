@@ -226,7 +226,7 @@ function settingsControl(
   if (key === 'metronomeBpm') {
     const bpm = timer.settings.metronomeBpm;
     return { ...base, kind: 'number-range' as const, value: bpm, min: BPM_MIN, max: BPM_MAX, step: 1,
-      valueText: `${bpmToTps(bpm).toFixed(1)} TPS · ${bpm} BPM`,
+      valueText: `${bpmToTps(bpm).toFixed(1)} TPS (${bpm} BPM)`,
       tapLabel: tr(TIMER_METRONOME_COPY.tap, language), tapHint: tr(TIMER_METRONOME_COPY.tapHint, language) };
   }
   if (field.value.kind === 'boolean' || key === 'inspectionSec') {

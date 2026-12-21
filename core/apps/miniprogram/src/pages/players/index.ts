@@ -27,7 +27,7 @@ const copy = {
   search: tr({ zh: '查询', en: 'Search' }),
   clear: tr({ zh: '清空', en: 'Clear' }),
   examples: tr({ zh: '查询示例', en: 'Examples' }),
-  source: tr({ zh: '数据来源 · WCA 公开赛果', en: 'Source · WCA results' }),
+  source: tr({ zh: '数据来自 WCA 公开赛果', en: 'Data from WCA results' }),
   short: tr({ zh: '请输入至少两个字符', en: 'Enter at least two characters' }),
   loading: tr({ zh: '查询中…', en: 'Searching…' }),
   empty: tr({ zh: '未找到选手，请核对姓名或 WCA ID', en: 'No matches. Check the name or WCA ID.' }),
@@ -62,7 +62,7 @@ function summarize(id: string, { profile, comps }: PersonPage) {
     }];
   });
   const history = comps.slice().sort((a, b) => b.start_date.localeCompare(a.start_date)).map(comp => ({
-    id: comp.id, name: comp.name, detail: [formatDateRangeIso(comp.start_date, comp.end_date), comp.city].filter(Boolean).join(' · '),
+    id: comp.id, name: comp.name, detail: [formatDateRangeIso(comp.start_date, comp.end_date), comp.city].filter(Boolean).join(' '),
   }));
   return { ...identity({ wcaId: id, name: profile.person.name, iso2: profile.person.country_iso2 }), bests, history };
 }
