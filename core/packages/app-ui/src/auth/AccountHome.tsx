@@ -82,10 +82,10 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
         <div className="installed-account-actions">
           {user && <>
             <AccountAction icon={<UserRound />} label={t('我的空间', 'My space')} onClick={() => onNavigate('profile')} />
+            <AccountAction icon={<Shield />} label={t('账号与安全', 'Account & security')} onClick={() => onNavigate('security')} />
             <AccountAction icon={<Bell />} label={t('消息', 'Notifications')} onClick={() => onNavigate('notifications')} />
           </>}
           {(user || (!auth.loading && !auth.accountReadError)) && announcementsAction}
-          {user && <AccountAction icon={<Shield />} label={t('账号与安全', 'Account & security')} onClick={() => onNavigate('security')} />}
           {settingsAction}
           {user && <AccountAction icon={<LogOut />} label={t('退出登录', 'Sign out')} onClick={onLogout} disabled={auth.busy} />}
         </div>
