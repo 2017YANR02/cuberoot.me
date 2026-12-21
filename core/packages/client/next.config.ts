@@ -172,6 +172,10 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
       {
+        source: "/icons/nav-sites/:file(sprite-[a-f0-9]+\\.webp)",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
         source: "/icons/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=2592000" }],
       },

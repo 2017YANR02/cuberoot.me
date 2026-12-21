@@ -42,6 +42,7 @@
     "lint": "eslint .",
     "lint:auth": "eslint --config eslint.auth.config.mjs app components hooks lib --quiet",
     "build:account-avatars": "node --import tsx scripts/build-account-avatars.ts",
+    "build:site-icons": "node --import tsx scripts/build-site-icons.mts",
     "build:cube-history": "node --import tsx scripts/build-cube-history.ts",
     "check:cube-history": "node --import tsx scripts/build-cube-history.ts --check",
     "dev:serve": "node ../../scripts/build-video-recon-workers.mjs && node ../../scripts/next-dev.mts",
