@@ -33,6 +33,14 @@ export function singleSheet({ moves, cuts, gaps, hidden, orientation }: Sheet): 
   return { moves, cuts, gaps, hidden, orientation };
 }
 
+// A single picture drill depends on the exercise, not on which other
+// exercises are saved or which chunks are hidden on the rhythm screen.
+export function sameRehearsal(a: Sheet, b: Sheet) {
+  return a.moves.join(' ') === b.moves.join(' ') && a.cuts.join() === b.cuts.join()
+    && a.gaps.join() === b.gaps.join()
+    && (a.orientation ?? DEFAULT_GRIP) === (b.orientation ?? DEFAULT_GRIP);
+}
+
 export function previousSheets(current: Practice) {
   const seen = new Set([current.moves.join(' ')]);
   const recent: Sheet[] = [];
@@ -128,10 +136,40 @@ export function miss(expected: string[], answer: string[]) {
   return -1;
 }
 
-export function score(sheet: Sheet, speed: number, group: number | null) {
+// Memorising a particular sequence and solving the pictured case are
+// different goals. Judge the latter in the starting frame, even after a
+// rotation, a slice, or a wide turn moved the centers.
+export function checkRecall(sheet: Phrase & { orientation?: string }, answer: string[], group = 0) {
+  const offset = sheet.cuts[group];
+  const difference = miss(sheet.moves.slice(offset), answer);
+  if (difference < 0) return { at: -1, kind: 'exact' } as const;
+  const at = difference + offset;
+  const { grip, setup, pair, oll } = rehearsal(sheet, group);
+  // Return to the grip shown in the picture. Earlier chunks may have
+  // moved its centers even if the remaining moves contain no rotations.
+  const start = gripAfter(sheet.orientation ?? DEFAULT_GRIP, sheet.moves.slice(0, offset).join(' '));
+  const turns = answer.join(' ');
+  const end = gripAfter(start, turns);
+  const aligned = [grip, setup, turns, invertMoveString(end), start].filter(Boolean).join(' ');
+  const stage = detectCfopStage(applyScramble(3, aligned));
+  if (stage === 'pll') return { at, kind: end === grip ? 'solved' : 'rotated' } as const;
+  if (oll && stage === 'oll') return { at, kind: 'oll' } as const;
+  if (pair && (stage === 'f2l' || stage === 'oll')) return { at, kind: 'f2l' } as const;
+  if (stage === 'oll') {
+    for (const turn of ['U', "U'", 'U2']) {
+      if (detectCfopStage(applyScramble(3, aligned + ' ' + turn)) === 'pll') {
+        return { at, kind: 'auf', turn } as const;
+      }
+    }
+  }
+  return { at, kind: 'incomplete' } as const;
+}
+
+export function score(sheet: Sheet, speed: number, group: number | null, startAt = 0) {
   const [start, end] = group === null ? [0, sheet.moves.length] : bounds(sheet, group);
   // Include the transitions into and out of a hard chunk.
-  const from = Math.max(0, start - 1), to = Math.min(sheet.moves.length, end + 1);
+  const from = group === null ? startAt : Math.max(0, start - 1);
+  const to = Math.min(sheet.moves.length, end + 1);
   const events: (Cue & { index: number; pass: number; until: number })[] = [];
   let ms = 0;
   const passes = group === null ? 1 : 3;
@@ -151,4 +189,11 @@ export function score(sheet: Sheet, speed: number, group: number | null) {
     }
   }
   return { events, duration: ms - reset };
+}
+
+// An interval includes any pause before the next move. Hold the completed
+// turn through that pause instead of stretching the rotation across it.
+export function turnFraction(event: { ms: number; until: number }, now: number, speed: number) {
+  const duration = Math.min(event.until - event.ms, Math.round(EVEN / speed));
+  return Math.min(1, Math.max(0, (now - event.ms) / duration));
 }

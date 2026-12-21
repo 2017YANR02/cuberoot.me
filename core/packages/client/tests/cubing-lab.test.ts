@@ -14,8 +14,8 @@ import { drillForCases, frontRightSlots, matching, positions, possible, recommen
 import { question } from '@/app/[lang]/cubing-lab/peek/judgment';
 import { calibration, firstTurn, headStarts, laneClock, outcome, planRace, recordFinish, teamMargin, teamStreak, type Round } from '@/app/[lang]/cubing-lab/duel/race';
 import { raceCues } from '@/app/[lang]/cubing-lab/duel/cues';
-import { libraryPracticeLink, libraryPracticeText, phrase, practiceTextFromLink, toText } from '@/lib/echo-phrase';
-import { compareTaps, fromTaps, miss, pauseCuts, previousSheets, rehearsal, score, singleSheet, switchSheet, validSheet } from '@/app/[lang]/cubing-lab/echo/phrase';
+import { libraryPracticeLink, libraryPracticeText, phrase, practiceTextFromLink, recallMoves, toText } from '@/lib/echo-phrase';
+import { checkRecall, compareTaps, fromTaps, miss, pauseCuts, previousSheets, rehearsal, score, singleSheet, switchSheet, turnFraction, validSheet } from '@/app/[lang]/cubing-lab/echo/phrase';
 import { recordedRhythm } from '@/app/[lang]/cubing-lab/echo/recordedRhythm';
 import { addMakeup, analyse, cancelMakeup, checkAttempt, consistency, missingOrder, previousMatch, quickTime, retest, saveResult, sideAt, timeInput, validMatch, type Match } from '@/app/[lang]/cubing-lab/compare/match';
 import { practiceScramble } from '@/app/[lang]/cubing-lab/practiceScramble';
@@ -587,6 +587,52 @@ describe('Algorithm Echo', () => {
     expect(rehearsal(phrase("R U' R' U")!, 0).oll).toBeNull();
     expect(rehearsal(phrase("R U | x")!, 1).startsSolved).toBe(true);
   });
+  it('isolates the last F2L slot in the initial grip, never a partial chunk or multiple open slots', () => {
+    for (const [slot, alg] of [
+      ['FR', "U R U' R'"], ['FL', "F' L F L' y'"], ['BL', "U L U' L' y2"], ['BR', "U f R' f' y"],
+    ]) {
+      const drill = rehearsal({ ...phrase(alg)!, orientation: "z2 y'" }, 0);
+      expect(drill.pair?.slot).toBe(slot);
+      expect(applyScramble(3, drill.pair!.grip + ' ' + drill.pair!.setup))
+        .toEqual(applyScramble(3, drill.grip + ' ' + drill.setup));
+    }
+    expect(rehearsal(phrase("L U L' | U R U' R'")!, 1).pair).toBeNull();
+    expect(rehearsal(phrase("L U L' U R U' R'")!, 0).pair).toBeNull();
+  });
+  it('separates verbatim recall from equivalent solutions and keeps the original goal across rotations', () => {
+    const sune = "R U R' U R U2 R'";
+    const h = "M2 U M2 U2 M2 U M2";
+    for (const { value: orientation } of CUBE_ORIENTATIONS) {
+      const check = (ref: string, answer: string) =>
+        checkRecall({ ...phrase(ref)!, orientation }, phrase(answer)!.moves);
+      expect(check(sune, sune.replace('U2', "U2'"))).toEqual({ at: -1, kind: 'exact' });
+      expect(check(sune, sune.replace('U2', 'U U'))).toEqual({ at: 5, kind: 'solved' });
+      expect(check(sune, sune + ' x')).toEqual({ at: 7, kind: 'rotated' });
+      expect(check(sune + ' x', "U' R' U2' R U R' U R z")).toMatchObject({ at: 0, kind: 'oll' });
+      expect(check("U R U' R'", "R' F R F' x")).toMatchObject({ kind: 'f2l' });
+      expect(check("U R U' R'", "R' F R F' D x")).toMatchObject({ kind: 'incomplete' });
+      expect(check(sune, sune + ' D')).toMatchObject({ kind: 'incomplete' });
+      expect(check(h, h + " U' x")).toEqual({ at: 7, kind: 'auf', turn: 'U' });
+    }
+  });
+  it('checks just the selected suffix in its own frame and reports positions within the whole sequence', () => {
+    expect(phrase('x')).toBeNull();
+    expect(recallMoves('x')).toEqual(['x']);
+    expect(recallMoves('R | ')).toBeNull();
+    expect(checkRecall(phrase('R R')!, recallMoves('R2')!)).toEqual({ at: 0, kind: 'solved' });
+    const ref = phrase("x R M' d' | R2 F | x")!;
+    for (const { value: orientation } of CUBE_ORIENTATIONS) {
+      const sheet = { ...ref, orientation };
+      expect(checkRecall(sheet, ['x'], 2)).toEqual({ at: -1, kind: 'exact' });
+      expect(checkRecall(sheet, ["x'"], 2)).toEqual({ at: 6, kind: 'rotated' });
+      expect(checkRecall(sheet, ['R', 'R', 'F', 'x'], 1)).toEqual({ at: 4, kind: 'solved' });
+      expect(checkRecall(sheet, ['R2', 'F', "U'", 'x'], 1)).toEqual({ at: 6, kind: 'auf', turn: 'U' });
+      expect(checkRecall(sheet, ['R2', 'D'], 1)).toEqual({ at: 5, kind: 'incomplete' });
+    }
+    // A section of a longer algorithm requires the full finish, even if
+    // the same moves on their own would be a valid last-slot drill.
+    expect(checkRecall(phrase("L U L' | U R U' R'")!, recallMoves("R' F R F'")!, 1)).toMatchObject({ kind: 'incomplete' });
+  });
   it('round-trips all OLL presets, rejects malformed or unbounded repetition', () => {
     for (const alg of Object.values(oll)) {
       const parsed = phrase(alg.alg)!;
@@ -596,6 +642,19 @@ describe('Algorithm Echo', () => {
       expect(phrase(input)).toBeNull();
     }
     expect(miss(["R2'", 'Rw'], ['R2', 'r'])).toBe(-1);
+  });
+  it('resumes the move guide on the next beat and holds completed turns through long pauses', () => {
+    const sheet = { ...phrase("R U | R' U' M2")!, gaps: [220, 330, 1420, 220], hidden: [] };
+    const { events, duration } = score(sheet, .5, null, 2);
+    expect(events.map(e => [e.index, e.ms, e.until])).toEqual([
+      [2, 0, 2840], [3, 2840, 3280], [4, 3280, 4240],
+    ]);
+    expect(duration).toBe(4240);
+    expect(turnFraction(events[0], 480, .5)).toBe(.5);
+    expect(turnFraction(events[0], 1200, .5)).toBe(1);
+    expect(turnFraction(events[1], 2830, .5)).toBe(0);
+    expect(turnFraction(events[1], 3060, .5)).toBe(.5);
+    expect(turnFraction(events[1], 3280, .5)).toBe(1);
   });
   it('hides audio clues, preserves transition timing and isolates a missed beat', () => {
     const sheet = { ...phrase("R U | F' R2 | B L")!, gaps: fromTaps([0, 300, 800, 950, 1450, 1700]), hidden: [1] };

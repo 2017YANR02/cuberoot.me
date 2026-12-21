@@ -8,9 +8,20 @@ export const MAX_LENGTH = 320;
 
 export type Phrase = { moves: string[]; cuts: number[] };
 
+export function phrase(raw: string, size = 4): Phrase | null {
+  const parsed = parseMoves(raw, size);
+  return parsed && parsed.moves.length > 1 ? parsed : null;
+}
+
+// A saved exercise needs at least one gap for tapping. Its answer may
+// take a single turn, especially when recalling only the last chunk.
+export function recallMoves(raw: string) {
+  return parseMoves(raw, MAX_MOVES)?.moves ?? null;
+}
+
 // Check the small input grammar before expanding repetitions. In particular,
 // an untrusted paste cannot ask the general notation parser to expand nested powers.
-export function phrase(raw: string, size = 4): Phrase | null {
+function parseMoves(raw: string, size: number): Phrase | null {
   if (!raw.trim() || raw.length > MAX_LENGTH || !Number.isInteger(size) || size < 1) return null;
   const segments = raw.normalize('NFKC').split('|');
   const moves: string[] = [];
@@ -30,7 +41,7 @@ export function phrase(raw: string, size = 4): Phrase | null {
     } catch { return null; }
   }
   if (segments.length === 1) for (let i = size; i < moves.length; i += size) cuts.push(i);
-  return moves.length > 1 ? { moves, cuts } : null;
+  return { moves, cuts };
 }
 
 export function bounds(sheet: Phrase, group: number) {

@@ -1,13 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Box, Check, Eye, EyeOff, Hand, ListRestart, Pencil, Play, Repeat, Square } from '@app-foundation/icons/lucide';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Box, Eye, EyeOff, Hand, ListRestart, Pencil, Play, Repeat, Square } from '@app-foundation/icons/lucide';
 import oll from '@cuberoot/shared/data/oll.json';
-import BoolToggle from '@/components/BoolToggle';
 import CubeOrientationSelect from '@/components/CubeOrientationSelect';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { ollAnswer } from '@/lib/scramble-generator';
 import { bounds, MAX_LENGTH, MAX_MOVES, phrase, toText } from '@/lib/echo-phrase';
+import { shuffle } from '@/lib/pll-helpers';
 import { CUBE_COLOR_NAMES } from '@/lib/cube-colors';
 import { orientedFaceColors } from '@/lib/cube-orientation';
 import { useT } from '@/hooks/useT';
@@ -15,19 +15,19 @@ import { trFor, useLang } from '@/i18n/tr';
 import { getLblAlgGroups, getLblPracticeSegments } from '../../tutorial/lbl/alg-cues';
 import { J_ALG, LEFT, LEFT_SUNE, RIGHT, RIGHT_SUNE } from '../../tutorial/lbl/content';
 import { inputTime } from '../inputTime';
-import { practiceStore } from '../practiceStore';
+import { initial, useSheet } from './progress';
 import Rehearsal from './Rehearsal';
 import Recent from './Recent';
+import PlaybackOptions from './PlaybackOptions';
+import RecallField, { type Recall } from './RecallField';
 import { usePlayback } from './usePlayback';
 import { canMatch, LOOKBACK, recordedRhythm } from './recordedRhythm';
 import { compareTaps, defaultGaps, DEFAULT_GRIP, EVEN, fromTaps, miss, pauseCuts, PRACTICE_LIMIT,
-  previousSheets, singleSheet, switchSheet, validSheet, type Practice, type Sheet } from './phrase';
+  previousSheets, sameRehearsal, singleSheet, switchSheet, type Sheet } from './phrase';
 import c from '../controls.module.css';
 import s from './Echo.module.css';
 
-const sample = phrase(oll['OLL 27'].alg)!;
-const initial: Sheet = { ...sample, gaps: defaultGaps(sample.moves.length), hidden: [] };
-const useSheet = practiceStore<Practice>('echo', initial, validSheet);
+const MotionGuide = lazy(() => import('./MotionGuide'));
 const presets = Object.entries(oll);
 const beginner = [RIGHT, LEFT, RIGHT_SUNE, LEFT_SUNE, J_ALG].map(alg => {
   const groups = getLblAlgGroups(alg === J_ALG ? 'corner-position' : '', alg);
@@ -44,16 +44,23 @@ function Edit({ sheet, recent, imported, incoming, incomingGrip, apply, cancel, 
 }) {
   const t = useT();
   const translate = trFor(useLang());
-  const [text, updateText] = useState(() => incoming || toText(sheet));
+  const linked = useMemo(() => incoming ? phrase(incoming) : null, [incoming]);
+  // Seed the draft only once. Reopening a known sequence should keep the
+  // learner's chunks and hidden moves, while the link still sets the grip.
+  const [seed] = useState(() => linked ? [sheet, ...recent].find(item =>
+    item !== initial && item.moves.join(' ') === linked.moves.join(' ')) : sheet);
+  const [text, updateText] = useState(() => seed ? toText(seed) : incoming);
   const [lookup, setLookup] = useState<{ result: 'pending' | Awaited<ReturnType<typeof recordedRhythm>> } | null>(null);
   const [orientation, setOrientation] = useState(incoming ? incomingGrip : sheet.orientation ?? DEFAULT_GRIP);
   const colors = orientedFaceColors(orientation);
   const up = translate(CUBE_COLOR_NAMES[colors.U]), front = translate(CUBE_COLOR_NAMES[colors.F]);
   const [base, setBase] = useState(sheet);
   const conflict = base !== sheet;
-  const [size, setSize] = useState(!incoming && sheet.cuts.length === 1 && sheet.moves.length > 4 ? MAX_MOVES : 4);
+  const [size, setSize] = useState(seed?.cuts.length === 1 && seed.moves.length > 4 ? MAX_MOVES : 4);
   const parsed = phrase(text, size);
   const match = parsed && [sheet, ...recent].find(item => item.moves.join(' ') === parsed.moves.join(' '));
+  const sameLink = linked && parsed && linked.moves.join(' ') === parsed.moves.join(' ');
+  const sameCuts = match && parsed && parsed.cuts.join() === match.cuts.join();
   const rhythm = lookup && typeof lookup.result === 'object' ? lookup.result : null;
   const timings = rhythm?.gaps ?? match?.gaps;
   const suggested = !conflict && timings ? pauseCuts(timings) : null;
@@ -72,7 +79,7 @@ function Edit({ sheet, recent, imported, incoming, incomingGrip, apply, cancel, 
     e.preventDefault();
     if (!parsed || conflict || lookup?.result === 'pending') return;
     const gaps = timings ?? defaultGaps(parsed.moves.length);
-    const hidden = match && parsed.cuts.join() === match.cuts.join() ? match.hidden : [];
+    const hidden = match && sameCuts ? match.hidden : [];
     apply({ ...parsed, gaps, hidden, orientation });
   }
   return <form className={c.stack} onSubmit={submit}>
@@ -94,7 +101,7 @@ function Edit({ sheet, recent, imported, incoming, incomingGrip, apply, cancel, 
       </select>
     </div>
     {incoming && <p className={c.hint}>{t('开始练习时才会替换当前公式。取消可回到原来的练习。', 'Your saved exercise stays intact until you start. Cancel to return to it.')}</p>}
-    {imported && text === incoming && incoming !== oll[imported].alg && <p className={c.hint}>
+    {imported && sameLink && incoming !== oll[imported].alg && <p className={c.hint}>
       {t(`按原题的角度，先做 ${incoming.split(' ')[0]}，已计入第一步。`,
         `For the original view, start with ${incoming.split(' ')[0]}. This turn is included.`)}
     </p>}
@@ -103,14 +110,22 @@ function Edit({ sheet, recent, imported, incoming, incomingGrip, apply, cancel, 
         onChange={e => setText(e.target.value)} value={text} aria-invalid={!parsed} />
     </label>
     <p className={c.hint}>{t("用 | 划分节奏，如 R U R' U | R U2 R'。也可以写 (R U R' U')2。", "Use | to split chunks, e.g. R U R' U | R U2 R'. You can also write (R U R' U')2.")}</p>
-    {match && match !== sheet && !conflict && !rhythm && <div className={c.actions}>
-      <span className={c.hint}>
-        {t('练过这条，已沿用上次的节奏。分段相同时也保留遮挡进度。', 'Using your previous rhythm. Matching chunks also keep their hidden moves.')}
-      </span>
-      {parsed && parsed.cuts.join() !== match.cuts.join() && <button type="button" className={c.quiet}
+    {match && match !== initial && !conflict && (sameLink || match !== sheet || !sameCuts) && <div className={c.actions}>
+      {!rhythm && <span className={c.hint}>
+        {t('练过这条，已沿用上次的节奏。', 'Using your previous rhythm.')}
+      </span>}
+      {match.hidden.length > 0 && <span className={c.hint}>
+        {sameCuts ? t('保留上次的遮挡进度。', 'Your hidden chunks will stay hidden.')
+          : t('分段已变，应用后会重新显示所有步骤。', 'The chunks changed. Applying them will reveal all moves.')}
+      </span>}
+      {!sameCuts && <button type="button" className={c.quiet}
         onClick={() => { setText(toText(match)); setSize(MAX_MOVES); }}>
         {t('用上次的分段', 'Use previous chunks')}
       </button>}
+      {sameLink && linked && parsed && linked.cuts.join() !== parsed.cuts.join() &&
+        <button type="button" className={c.quiet} onClick={() => { setText(incoming); setSize(4); }}>
+          {t('用链接里的分段', 'Use chunks from link')}
+        </button>}
     </div>}
     <div className={c.actions}>
       <div className={s.option}>
@@ -193,7 +208,9 @@ function Preview({ sheet, speed, sound, discard }: { sheet: Sheet; speed: number
   </>;
 }
 
-type Phase = 'ready' | 'play' | 'tap' | 'recall' | 'edit' | 'rehearse';
+type Activity =
+  | { phase: 'ready' | 'edit'; sheet?: never }
+  | { phase: 'play' | 'tap' | 'recall' | 'rehearse' | 'guide'; sheet: Sheet };
 export default function Echo({ preset, turn, incoming, orientation, dismiss }: {
   preset: string; turn: string; incoming: string; orientation: string; dismiss: () => void;
 }) {
@@ -203,7 +220,7 @@ export default function Echo({ preset, turn, incoming, orientation, dismiss }: {
   const recent = useMemo(() => previousSheets(sheet), [sheet]);
   const imported = presets.find(([name]) => name === 'OLL ' + preset)?.[0] as keyof typeof oll | undefined;
   const sourceText = imported ? ollAnswer(oll[imported].alg, turn) : incoming;
-  const [phase, setPhase] = useState<Phase>(sourceText ? 'edit' : 'ready');
+  const [{ phase, sheet: activeSheet }, setActivity] = useState<Activity>({ phase: sourceText ? 'edit' : 'ready' });
   const [speed, setSpeed] = useState(1);
   const [sound, setSound] = useState(true);
   const { play: startPlayback, stop, noAudio, cursor: playCursor, pass } = usePlayback();
@@ -211,14 +228,16 @@ export default function Echo({ preset, turn, incoming, orientation, dismiss }: {
   const [tapCursor, setTapCursor] = useState(0);
   const [looping, setLooping] = useState(false);
   const [notice, setNotice] = useState('');
-  const [answer, setAnswer] = useState('');
-  const [mistake, setMistake] = useState<number | null>(null);
+  const [recall, setRecall] = useState<Recall>({ answer: '' });
+  const verdict = recall.verdict === 'invalid' ? null : recall.verdict;
+  const [round, setRound] = useState<{ order: Sheet[]; index: number } | null>(null);
   const taps = useRef<number[]>([]);
-  const activeSheet = useRef<Sheet | null>(null);
+  const guideButton = useRef<HTMLButtonElement>(null);
+  const previousPhase = useRef(phase);
   const tapButton = useRef<HTMLButtonElement>(null);
   const { moves, cuts, gaps, hidden } = sheet;
-  const formula = moves.join(' ');
-  const previous = useRef(formula);
+  const alg = moves.join(' ');
+  const previous = useRef(alg);
   const lesson = beginner.find(item => miss(item.moves, moves) === -1);
   const playing = phase === 'play';
   const recalling = phase === 'recall';
@@ -231,21 +250,21 @@ export default function Echo({ preset, turn, incoming, orientation, dismiss }: {
   const concealed = hidden.includes(cuts.findLastIndex(cut => cut <= cursor));
 
   const finish = useCallback(() => {
-    activeSheet.current = null;
-    stop(); setPhase('ready'); setNotice('');
+    stop(); setRound(null); setActivity({ phase: 'ready' }); setNotice('');
   }, [stop]);
 
   useEffect(() => {
-    if (previous.current !== formula) {
-      previous.current = formula;
-      setAnswer(''); setMistake(null); setNotice(''); setSelected(0);
+    if (previous.current !== alg) {
+      previous.current = alg;
+      setRecall({ answer: '' }); setNotice(''); setSelected(0);
     }
     // A second tab can change both the number of moves and the reference beat.
-    if (activeSheet.current && activeSheet.current !== sheet) {
+    if (activeSheet && activeSheet !== sheet) {
+      if (phase === 'rehearse' && !round && sameRehearsal(activeSheet, sheet)) return;
       finish();
       setNotice(t('另一页已更新练习，已停止本轮。', 'Practice changed in another tab. This round has stopped.'));
     }
-  }, [sheet, finish, formula, t]);
+  }, [sheet, activeSheet, phase, round, finish, alg, t]);
 
   useEffect(() => {
     function interrupt() { if (busy) finish(); }
@@ -265,26 +284,28 @@ export default function Echo({ preset, turn, incoming, orientation, dismiss }: {
     };
   }, [busy, finish, phase, sourceText, dismiss]);
   useEffect(() => { if (tapping) tapButton.current?.focus(); }, [tapping]);
+  useEffect(() => {
+    if (phase === 'ready' && previousPhase.current === 'guide') guideButton.current?.focus();
+    previousPhase.current = phase;
+  }, [phase]);
 
   function play(chunk: number | null) {
-    activeSheet.current = sheet;
-    setPhase('play');
+    setActivity({ phase: 'play', sheet });
     setLooping(chunk !== null);
     setNotice(chunk === null ? t('跟着节奏拧', 'Follow the beat') : t(`第 ${chunk+1} 段，带前后衔接练三遍`, `Chunk ${chunk+1} with transitions, three passes`));
     startPlayback(sheet, speed, sound, chunk, finish);
   }
 
   function startTapping(next: 'recall' | 'tap') {
-    activeSheet.current = sheet;
     taps.current = [];
     setTapCursor(0);
-    setPhase(next);
+    setActivity({ phase: next, sheet });
     setNotice('');
-    setMistake(null);
+    setRecall({ answer: recall.answer });
   }
 
   function tap(timeStamp: number) {
-    if (!tapping || activeSheet.current !== sheet || taps.current.length >= moves.length) return;
+    if (!tapping || activeSheet !== sheet || taps.current.length >= moves.length) return;
     taps.current.push(inputTime(timeStamp));
     if (taps.current.length === moves.length) {
       finish();
@@ -319,21 +340,20 @@ export default function Echo({ preset, turn, incoming, orientation, dismiss }: {
 
   function mask(list: number[]) {
     write({ ...sheet, hidden: list });
-    setNotice(''); setMistake(null); setAnswer('');
+    setNotice(''); setRecall({ answer: '' });
   }
-  function check(e: FormEvent) {
-    e.preventDefault();
-    const attempt = phrase(answer);
-    if (!attempt) { setMistake(null); setNotice(t('请输入完整的三阶公式。', 'Enter a complete 3x3 algorithm.')); return; }
-    const at = miss(moves, attempt.moves);
-    setMistake(at);
+  function updateRecall(next: Recall) {
+    setRecall(next);
     setNotice('');
-    if (at >= 0) setSelected(Math.max(0, cuts.findLastIndex(cut => cut <= at)));
+    if (next.verdict && next.verdict !== 'invalid') {
+      const { at } = next.verdict;
+      if (at >= 0) setSelected(cuts.findLastIndex(cut => cut <= at));
+    }
   }
 
   function apply(next: Sheet) {
     if (!write(switchSheet(sheet === initial ? null : sheet, next))) return false;
-    setSelected(0); setMistake(null); setAnswer('');
+    setSelected(0); setRecall({ answer: '' });
     if (sourceText) dismiss();
     finish();
     return true;
@@ -342,12 +362,33 @@ export default function Echo({ preset, turn, incoming, orientation, dismiss }: {
   if (phase === 'edit') return <div className={s.echo}><Edit sheet={sheet} recent={recent}
     imported={imported} incoming={sourceText} incomingGrip={orientation} speed={speed} sound={sound}
     cancel={() => { if (sourceText) dismiss(); finish(); }} apply={apply} /></div>;
-  if (phase === 'rehearse') return <Rehearsal sheet={sheet} selected={group}
-    exit={index => { setSelected(index); finish(); }} />;
+  if (phase === 'guide' && sheet === activeSheet) return <Suspense fallback={<ClientLoadStatus />}>
+    <MotionGuide sheet={sheet} group={group} title={lesson?.name && translate(lesson.name)}
+      cues={lesson?.cues.map(move => translate(move.cue))}
+      speed={speed} setSpeed={setSpeed} sound={sound} setSound={setSound}
+      exit={i => { setSelected(i); finish(); }} />
+  </Suspense>;
+  if (phase === 'rehearse') {
+    const exercise = round ? round.order[round.index] : activeSheet;
+    return <Rehearsal key={round?.index ?? 'single'} sheet={exercise} selected={round ? 0 : group}
+      speed={speed} sound={sound} exit={index => { if (!round) setSelected(index); finish(); }}
+      round={round && {
+        number: round.index + 1, total: round.order.length,
+        next: () => setRound({ ...round, index: round.index + 1 }),
+        practice: () => apply(exercise),
+      }} />;
+  }
   return <div className={s.echo}>
     <div className={c.row}>
-      <h2 className={c.title}>{t(`${moves.length} 步，已藏 ${hidden.length} / ${cuts.length} 段`, `${moves.length} moves, ${hidden.length} of ${cuts.length} chunks hidden`)}</h2>
-      <button className={c.quiet} disabled={busy} onClick={() => setPhase('edit')}><Pencil size={15} />{t('换公式或分段', 'Change algorithm or chunks')}</button>
+      <h2 className={c.title}>{!hidden.length && !recalling && lesson?.name && translate(lesson.name) + ' '}
+        {t(`${moves.length} 步，已藏 ${hidden.length} / ${cuts.length} 段`, `${moves.length} moves, ${hidden.length} of ${cuts.length} chunks hidden`)}</h2>
+      <div className={c.actions}>
+        {!hidden.length && !recalling && <button ref={guideButton} type="button" className={c.plain} disabled={busy}
+          onClick={() => setActivity({ phase: 'guide', sheet })}>
+          <Box size={16} />{t('看动作', 'Move guide')}
+        </button>}
+        <button className={c.quiet} disabled={busy} onClick={() => setActivity({ phase: 'edit' })}><Pencil size={15} />{t('换公式或分段', 'Change algorithm or chunks')}</button>
+      </div>
     </div>
     <div className={s.phrase} role="group" aria-label={t('选择要练的段落', 'Select a chunk to practice')}>
       {cuts.map((start, i) => {
@@ -357,7 +398,8 @@ export default function Echo({ preset, turn, incoming, orientation, dismiss }: {
           <span className={s.number}>{t(`第 ${i+1} 段`, `Chunk ${i+1}`)}</span>
           <span className={s.notes}>
             {moves.slice(...bounds(sheet, i)).map((move, j) => <span key={j} className={s.note}
-              data-active={cursor === start+j} data-wrong={mistake === start+j}>
+              data-active={cursor === start+j}
+              data-difference={verdict?.at === start+j ? (verdict.kind === 'incomplete' || verdict.kind === 'auf' ? 'incomplete' : 'alternate') : undefined}>
               {covered ? '?' : move}
               {lesson && <small aria-hidden={covered}>{covered ? '' : translate(lesson.cues[start+j].cue)}</small>}
               <i aria-hidden style={{ width: recalling || start+j >= gaps.length ? '0' : Math.min(100, 12 + gaps[start+j] / 9) + '%' }} />
@@ -394,12 +436,7 @@ export default function Echo({ preset, turn, incoming, orientation, dismiss }: {
             <button className={c.plain} onClick={() => startTapping('tap')}><Hand size={16} />{t('敲出节奏', 'Tap a rhythm')}</button>
           </>}
         </div>
-        <div className={c.actions}>
-          <select aria-label={t('播放速度', 'Playback speed')} className={s.select} disabled={busy} value={speed} onChange={e => setSpeed(Number(e.target.value))}>
-            {[0.5,0.75,1,1.25,1.5].map(n => <option key={n} value={n}>{n}×</option>)}
-          </select>
-          <BoolToggle label={t('节拍音', 'Sound')} disabled={busy} value={sound} onChange={setSound} />
-        </div>
+        <PlaybackOptions busy={busy} speed={speed} setSpeed={setSpeed} sound={sound} setSound={setSound} />
       </div>
       <p className={c.hint} role="status">{notice || (hidden.length
         ? t('藏起的步骤只提示节奏，不提示方向。', 'Hidden moves keep the beat without giving away the direction.')
@@ -411,7 +448,7 @@ export default function Echo({ preset, turn, incoming, orientation, dismiss }: {
             <Hand size={16} />{t('凭记忆回敲', 'Tap from memory')}
           </button>
           <button className={c.quiet} disabled={busy} onClick={() => {
-            activeSheet.current = sheet; setPhase('rehearse');
+            setActivity({ phase: 'rehearse', sheet });
           }}><Box size={16} />{t('看图回忆', 'Recall from the cube')}</button>
           <button className={c.quiet} disabled={busy} onClick={() => {
             if (hidden.includes(group)) mask(hidden.filter(n => n !== group));
@@ -432,23 +469,14 @@ export default function Echo({ preset, turn, incoming, orientation, dismiss }: {
             <ListRestart size={16} />{t('恢复匀速', 'Even rhythm')}
           </button>}
         </div>
-        {allHidden && !playing && <form className={c.section} onSubmit={check}>
-          <label className={c.field}>{t('凭记忆写出整条公式', 'Recall the whole algorithm')}
-            <input className={c.input} autoCapitalize="off" autoComplete="off" spellCheck={false}
-              value={answer} onChange={e => { setAnswer(e.target.value); setMistake(null); setNotice(''); }} />
-          </label>
-          <div className={c.actions}>
-            <button className={c.primary} disabled={!answer || busy}>{t('核对记号', 'Check moves')}</button>
-            {mistake !== null && <span className={s.verdict} role="status">
-              {mistake < 0 ? <><Check size={18} />{t('每一步都对了', 'Every move matches')}</> :
-                mistake >= moves.length ? t('末尾多了步骤。', 'Extra moves at the end.') :
-                t(`第 ${mistake+1} 步开始不同，已选中第 ${group+1} 段。`, `First mismatch at move ${mistake+1}. Chunk ${group+1} selected.`)}
-            </span>}
-          </div>
-        </form>}
+        {allHidden && !playing && <RecallField sheet={sheet} value={recall} update={updateRecall} />}
       </div>
     </>}
-    {!busy && recent.length > 0 && <Recent sheets={recent} resume={apply} clear={() => write(singleSheet(sheet))} />}
+    {!busy && recent.length > 0 && <Recent sheets={recent} resume={apply} clear={() => write(singleSheet(sheet))}
+      review={() => {
+        setRound({ order: shuffle([singleSheet(sheet), ...recent]), index: 0 });
+        setActivity({ phase: 'rehearse', sheet });
+      }} />}
     <p className={c.hint}>{saved ? t(`最近 ${PRACTICE_LIMIT} 条公式的分段、节奏和遮挡进度仅留在本机。`, `Chunks, rhythms and hidden moves for your last ${PRACTICE_LIMIT} algorithms stay on this device.`)
       : t('存储不可用，刷新后可能丢失。', 'Storage unavailable. Changes may be lost on reload.')}</p>
   </div>;

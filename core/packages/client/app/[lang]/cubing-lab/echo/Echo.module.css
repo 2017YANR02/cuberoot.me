@@ -21,7 +21,8 @@
 .note i { height: 4px; border-radius: 3px; background: currentColor; opacity: .45; }
 .note small { min-height: 1.25em; font-size: 14px; font-weight: 450; line-height: 1.25; letter-spacing: normal; text-align: center; }
 .note:has(small) { min-width: 52px; }
-.note[data-wrong=true] { box-shadow: inset 0 0 0 2px var(--destructive); }
+.note[data-difference=incomplete] { box-shadow: inset 0 0 0 2px var(--destructive); }
+.note[data-difference=alternate] { outline: 1.5px dashed var(--lab-accent); outline-offset: -2px; }
 .note[data-active=true] { color: var(--primary-foreground); background: var(--primary); }
 .tapPanel { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
 .tapPanel p { grid-column: 1 / -1; }
@@ -38,10 +39,47 @@
 .recall { display: grid; grid-template-columns: 180px minmax(0, 1fr); align-items: center; gap: 26px; }
 .recall p { margin: 0; }
 .picture { display: grid; justify-items: center; gap: 4px; }
+.beat { font-variant-numeric: tabular-nums; min-width: 4.5em; }
+.recall > .picture + div { min-width: 0; width: 100%; }
 .count { font-size: clamp(60px, 9vw, 92px); font-weight: 570; font-variant-numeric: tabular-nums; }
 .playhead { display: grid; grid-template-columns: 72px 78px; align-items: center; color: var(--lab-muted); }
 .playhead strong { font-size: 26px; color: var(--lab-accent); }
 .pass { display: block; font-size: 14px; }
+.guide {
+  display: grid;
+  grid-template-columns: minmax(260px, 38%) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(20px, 5vw, 56px);
+}
+.player { display: grid; justify-items: center; gap: 8px; min-width: 0; }
+.stage {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+  height: clamp(240px, 35vh, 355px);
+}
+.stage > div { width: 100%; }
+.stage > [role=img], .stage > [role=img] svg { max-width: 100%; max-height: 100%; }
+.moveNow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 15px; }
+.moveNow strong { font-size: 28px; min-width: 1.4em; text-align: center; color: var(--lab-accent); }
+.guideSteps { display: grid; gap: 10px; max-height: clamp(164px, 38vh, 340px); overflow-y: auto; padding: 4px; margin: -4px; }
+.guideSteps > div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.guideSteps > div > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.guideSteps button {
+  display: grid; place-items: center; padding: 6px 10px;
+  min-width: 45px; min-height: 44px; background: var(--lab-soft);
+  font-size: 19px; font-weight: 590; line-height: 1.35;
+  color: var(--lab-ink); border: none; border-radius: 12px;
+}
+.guideSteps small { font-weight: 450; font-size: .8rem; }
+.guideSteps button[aria-current] { background: var(--primary); color: var(--primary-foreground); }
+.guideSteps button:is(:focus-visible, :hover) { text-decoration: underline; text-underline-offset: .15em; }
+@media (max-width: 719px) {
+  .guide { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .player { width: min(100%, 380px); justify-self: center; }
+  .stage { height: clamp(190px, 28vh, 270px); }
+}
 @media (max-width: 540px) {
   .recall { grid-template-columns: minmax(0, 1fr); gap: 16px; justify-items: center; }
   .chunk { padding: 10px; flex: 1 1 auto; }
