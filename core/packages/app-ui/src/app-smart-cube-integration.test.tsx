@@ -669,7 +669,15 @@ describe('installed App GAN lifecycle integration', () => {
       data: { type: 'cuberoot:mobile:select-tab', surface: 'account', tab: 'timer' },
     })));
     expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Me');
+    const dialog = container.querySelector<HTMLDialogElement>('dialog.auth-consent-dialog')!;
+    dialog.showModal = () => { dialog.open = true; };
+    dialog.close = () => { dialog.open = false; };
     await clickAccountAction('Sign out');
+    expect(dialog.open).toBe(true);
+    expect(logout).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalledWith({ type: 'cuberoot:mobile:auth-clear', surface: 'account' }, 'https://cuberoot.me');
+    await act(async () => dialog.querySelector<HTMLButtonElement>('.auth-primary')!.click());
+    expect(dialog.open).toBe(false);
     expect(post).toHaveBeenCalledWith({ type: 'cuberoot:mobile:auth-clear', surface: 'account' }, 'https://cuberoot.me');
     expect(logout).toHaveBeenCalledOnce();
   });

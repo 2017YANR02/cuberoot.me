@@ -8,10 +8,11 @@ describe('shared card order', () => {
     const source = readFileSync(new URL('../components/account/AccountSettings.tsx', import.meta.url), 'utf8');
     const keys = [...source.matchAll(/key: '([^']+)'/g)].map(match => match[1]);
     const custom = [...source.matchAll(/\bid: '([^']+)',\s*content:/g)].map(match => match[1]);
-    expect(custom).toEqual(['pet', 'trail-film']);
+    expect(source).toContain('<PetAccountCard />');
+    expect(custom).toEqual(['trail-film']);
     const active = [...custom, ...keys];
     expect(ACCOUNT_CARD_IDS.filter(id => active.includes(id)).sort()).toEqual(active.sort());
-    expect(ACCOUNT_CARD_IDS.filter(id => !active.includes(id))).toEqual(['onboarding', 'team', 'enterprise', 'mcp', 'submissions']);
+    expect(ACCOUNT_CARD_IDS.filter(id => !active.includes(id))).toEqual(['pet', 'onboarding', 'team', 'enterprise', 'mcp', 'submissions']);
   });
   const cards = [{ id: 'pet' }, { id: 'wca' }, { id: 'progress' }];
   it('uses source order without saved preferences and handles an empty grid', () => {
