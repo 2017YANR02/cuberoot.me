@@ -1918,10 +1918,10 @@ function Competition({ rawSlug, pathname, resultPath }: {
     if (total > 0) eventTopBadges[ev.i] = `${total}`;
     if (ev.rs.some(rd => rd.f === 'h')) h2hBadges[ev.i] = 'H2H';
   }
-  if (eventParam && roundParam) {
-    const rounds = validRoundsFor(eventParam);
-    const idx = rounds.findIndex(rd => rd.i === roundParam);
-    if (idx >= 0) eventBadges[eventParam] = `${idx + 1}`;
+  // A scheduled round can open before its first result. Use the same ordinal as the URL.
+  if (currentRound) {
+    const { ev, rd } = currentRound;
+    eventBadges[ev.i] = String(roundTypeIdToNum(data, ev.i, rd.i));
   }
   const onSelectEvent = (newEventId: string) => {
     const ev = data.events.find(e => e.i === newEventId);

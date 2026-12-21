@@ -47,6 +47,7 @@ export function useCompetitionRecheck<T extends CompetitionSnapshot>(
       ? apiUrl('/v1/cubing-live/' + encodeURIComponent(slug) + '?v=5&source=' + encodeURIComponent(requestedSource))
       : '/api/comp/' + encodeURIComponent(slug) + '?v=5';
     const previous = { slug, source, fetchedAt, stale };
+    let frameVisible = true;
     let pending: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
@@ -55,7 +56,7 @@ export function useCompetitionRecheck<T extends CompetitionSnapshot>(
     let stopped = false;
     let retryAt = cooldown.current?.slug === slug ? cooldown.current.until : 0;
     const check = async () => {
-      if (stopped || pending || document.visibilityState === 'hidden') return;
+      if (stopped || pending || !frameVisible || document.visibilityState === 'hidden') return;
       if (retryAt > Date.now()) { timer = setTimeout(check, retryAt - Date.now()); return; }
       // For a stale archive, allow the pending refresh time to finish without
       // turning a completed competition into a permanent polling subscription.
@@ -99,9 +100,18 @@ export function useCompetitionRecheck<T extends CompetitionSnapshot>(
       if (document.visibilityState === 'visible') void check();
     };
     if (document.visibilityState === 'visible') timer = setTimeout(check, stale || (live && !hasResults) ? 10_000 : 60_000);
+    // Switching installed tabs hides the iframe without changing document.visibilityState.
+    const observer = window.parent !== window && typeof IntersectionObserver !== 'undefined'
+      ? new IntersectionObserver(([entry]) => {
+        if (!entry || frameVisible === entry.isIntersecting) return;
+        frameVisible = entry.isIntersecting;
+        onVisibility();
+      }) : null;
+    observer?.observe(document.documentElement);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       stopped = true;
+      observer?.disconnect();
       pause();
       document.removeEventListener('visibilitychange', onVisibility);
     };
