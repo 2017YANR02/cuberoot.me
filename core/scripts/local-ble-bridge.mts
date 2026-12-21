@@ -6,7 +6,7 @@
  *
  * Strictly bound to 127.0.0.1 and restricted to local / dev preview origins.
  */
-import { spawn, execFileSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn, execFile, execFileSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash, createPrivateKey, randomBytes, X509Certificate } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -15,6 +15,7 @@ import { homedir } from 'node:os';
 import type { Duplex } from 'node:stream';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 
 export const DEFAULT_LOCAL_BLE_PORT = 17654;
 export const DEFAULT_LOCAL_BLE_TLS_PORT = 17655;
@@ -87,6 +88,30 @@ export function isAllowedOrigin(origin: string | undefined): boolean {
   } catch {
     return false;
   }
+}
+
+// A cube can stop advertising as soon as Chrome opens GATT. macOS still
+// reports its address while connected. Only return the selected cube, never
+// the Bluetooth inventory or the address of another peripheral.
+async function connectedCubeMac(name: unknown, origin: string | undefined): Promise<string | null> {
+  if (process.platform !== 'darwin' || !origin || !isAllowedOrigin(origin)
+    || new URL(origin).protocol !== 'http:' || typeof name !== 'string') return null;
+  const suffix = /^(?:GAN|MG|AiCube)[a-z0-9 -]*[_-]([0-9a-f]{4,6})$/i.exec(name)?.[1].toUpperCase();
+  if (!suffix) return null;
+  const { stdout } = await promisify(execFile)('/usr/sbin/system_profiler',
+    ['SPBluetoothDataType', '-json'], { timeout: 2000 });
+  const report = JSON.parse(stdout) as {
+    SPBluetoothDataType?: { device_connected?: Record<string, { device_address?: string }>[] }[];
+  };
+  const matches = new Set<string>();
+  for (const adapter of report.SPBluetoothDataType ?? []) {
+    for (const entry of adapter.device_connected ?? []) {
+      const mac = entry[name]?.device_address?.toUpperCase();
+      if (mac && /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac) && mac !== '00:00:00:00:00:00'
+        && mac.replaceAll(':', '').endsWith(suffix)) matches.add(mac);
+    }
+  }
+  return matches.size === 1 ? [...matches][0] : null;
 }
 
 function ensureHelperBinary(): string {
@@ -666,6 +691,11 @@ export async function startLocalBleBridge(
         const op = reqMsg.op;
         if (typeof clientReqId !== 'number' || typeof op !== 'string') return;
         try {
+          if (op === 'connectedCubeMac') {
+            const value = await connectedCubeMac(reqMsg.name, origin);
+            client.sendJson({ id: clientReqId, ok: true, value });
+            return;
+          }
           if (op === 'scanStart') {
             client.scanning = true;
             const value = await helper.call({

@@ -45,6 +45,7 @@
     "build:site-icons": "node --import tsx scripts/build-site-icons.mts",
     "build:cube-history": "node --import tsx scripts/build-cube-history.ts",
     "check:cube-history": "node --import tsx scripts/build-cube-history.ts --check",
+    "check:fto": "node --import tsx scripts/check-fto.mts",
     "dev:serve": "node ../../scripts/build-video-recon-workers.mjs && node ../../scripts/next-dev.mts",
     "dev:serve:safe": "node ../../scripts/build-video-recon-workers.mjs && node scripts/dev-safe.mjs",
     "test:ci": "vitest run --exclude tests/cross_trainer_reach.test.ts"

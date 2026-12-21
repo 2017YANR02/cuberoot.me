@@ -28,9 +28,37 @@ export const DEFAULT_MEMBERSHIP_BENEFITS: MembershipBenefit[] = [
     "enabled": true
   },
   {
-    "en": "Display a Pro badge and opt in to the supporters list",
+    "en": "Display a Pro badge",
     "id": "badge",
-    "zh": "展示 Pro 徽章，可在致谢名单署名",
+    "zh": "展示 Pro 徽章",
+    "group": "common",
+    "enabled": true
+  },
+  {
+    "en": "Opt in to the supporters list",
+    "id": "thanks",
+    "zh": "可在致谢名单署名",
+    "group": "common",
+    "enabled": true
+  },
+  {
+    "en": "Get early access to new features",
+    "id": "early",
+    "zh": "新功能抢先体验",
+    "group": "common",
+    "enabled": true
+  },
+  {
+    "en": "Use advanced trainer features",
+    "id": "custom_5e9aa3b364634ef18986b545a4cb089b",
+    "zh": "使用训练器的高级功能",
+    "group": "common",
+    "enabled": true
+  },
+  {
+    "en": "Get a higher AI chat quota",
+    "id": "custom_68daa6649243469daad34d64891cce73",
+    "zh": "更多的 AI 聊天额度",
     "group": "common",
     "enabled": true
   },
@@ -42,9 +70,23 @@ export const DEFAULT_MEMBERSHIP_BENEFITS: MembershipBenefit[] = [
     "enabled": true
   },
   {
-    "en": "Join the CubeRoot member group and share QR codes there",
+    "en": "Join the CubeRoot member group",
     "id": "vip_group",
-    "zh": "加入魔方根会员群，可在群内分享二维码",
+    "zh": "加入魔方根会员群",
+    "group": "common",
+    "enabled": true
+  },
+  {
+    "en": "Share QR codes in the CubeRoot member group",
+    "id": "group_qr_sharing",
+    "zh": "在魔方根会员群分享二维码",
+    "group": "common",
+    "enabled": true
+  },
+  {
+    "en": "Get the latest news and insider updates from the cubing community",
+    "id": "custom_d9a1bd9a17f4424b8fa9b6c7d71e13a8",
+    "zh": "最新资讯，魔方圈内幕",
     "group": "common",
     "enabled": true
   },

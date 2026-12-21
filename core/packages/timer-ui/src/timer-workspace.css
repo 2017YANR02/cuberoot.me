@@ -142,11 +142,10 @@
   --timer-fold-rows: calc(var(--timer-first-pane) + var(--solver-bar-extension, 0px)) var(--timer-hinge-gap) auto minmax(0, 1fr);
   --timer-fold-areas: 'panel' '.' 'topbar' 'main';
 }
-.timer-workspace[data-fold-axis='horizontal'][data-fold-solver],
-.timer-workspace[data-fold-axis='horizontal']:has(> .timer-solver-rail [data-open='true']) {
+.timer-workspace[data-fold-axis='horizontal']:not([data-triple-fold]):is([data-fold-solver], :has(> .timer-solver-rail [data-open='true'])) {
   --timer-fold-areas: 'solver' '.' 'topbar' 'main';
 }
-.timer-workspace[data-fold-axis='horizontal'][data-panel-open]:has(> .timer-solver-rail [data-open='true']) {
+.timer-workspace[data-fold-axis='horizontal']:not([data-triple-fold])[data-panel-open]:has(> .timer-solver-rail [data-open='true']) {
   --timer-fold-columns: repeat(2, minmax(0, 1fr));
   --timer-fold-areas: 'solver panel' '. .' 'topbar topbar' 'main main';
 }
@@ -155,13 +154,23 @@
   --timer-fold-rows: auto minmax(0, 1fr);
   --timer-fold-areas: 'panel . topbar' 'panel . main';
 }
-.timer-workspace[data-fold-axis='vertical'][data-fold-solver],
-.timer-workspace[data-fold-axis='vertical']:has(> .timer-solver-rail [data-open='true']) {
+.timer-workspace[data-fold-axis='vertical']:not([data-triple-fold]):is([data-fold-solver], :has(> .timer-solver-rail [data-open='true'])) {
   --timer-fold-areas: 'solver . topbar' 'solver . main';
 }
-.timer-workspace[data-fold-axis='vertical'][data-panel-open]:has(> .timer-solver-rail [data-open='true']) {
+.timer-workspace[data-fold-axis='vertical']:not([data-triple-fold])[data-panel-open]:has(> .timer-solver-rail [data-open='true']) {
   --timer-fold-rows: auto minmax(0, 1fr) minmax(0, 1fr);
   --timer-fold-areas: 'solver . topbar' 'solver . main' 'panel . main';
+}
+/* Two separating folds leave a usable middle pane for the timer. */
+.timer-workspace[data-triple-fold][data-fold-axis='vertical'] {
+  --timer-fold-columns: var(--timer-first-pane) var(--timer-hinge-gap) minmax(0, 1fr) var(--timer-second-gap) var(--timer-last-pane);
+  --timer-fold-rows: auto minmax(0, 1fr);
+  --timer-fold-areas: 'solver . topbar . panel' 'solver . main . panel';
+}
+.timer-workspace[data-triple-fold][data-fold-axis='horizontal'] {
+  --timer-fold-columns: minmax(0, 1fr);
+  --timer-fold-rows: calc(var(--timer-first-pane) + var(--solver-bar-extension, 0px)) var(--timer-hinge-gap) auto minmax(0, 1fr) var(--timer-second-gap) var(--timer-last-pane);
+  --timer-fold-areas: 'solver' '.' 'topbar' 'main' '.' 'panel';
 }
 .timer-workspace[data-fold-axis] > .timer-solver-rail { display: none; }
 .timer-workspace.timer-workspace[data-portrait-solver] {
@@ -171,7 +180,7 @@
 }
 .timer-workspace.timer-workspace[data-portrait-solver] > .timer-solver-rail,
 .timer-workspace[data-fold-axis][data-fold-solver] > .timer-solver-rail,
-.timer-workspace[data-fold-axis] > .timer-solver-rail:has([data-open='true']) {
+.timer-workspace[data-fold-axis] > .timer-solver-rail:is(:has([data-open='true'])) {
   grid-area: solver;
   position: static;
   display: flex;
@@ -184,8 +193,7 @@
 .timer-workspace.timer-workspace[data-portrait-solver]:not([data-fold-axis]) > .timer-solver-rail {
   border-block-end: 1px solid var(--border-strong);
 }
-.timer-workspace[data-fold-axis='horizontal'][data-fold-solver]::after,
-.timer-workspace[data-fold-axis='horizontal']:has(> .timer-solver-rail [data-open='true'])::after {
+.timer-workspace[data-fold-axis='horizontal']:is([data-fold-solver], :has(> .timer-solver-rail [data-open='true']))::after {
   content: '';
   grid-row: 2;
   grid-column: 1 / -1;

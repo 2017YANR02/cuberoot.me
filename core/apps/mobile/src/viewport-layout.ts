@@ -1,10 +1,12 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
-import { setHostViewportLayout, type HostViewportLayout } from '@cuberoot/timer-ui';
+import { observeFoldFrame, setHostViewportLayout, type FoldFrame, type HostViewportLayout } from '@cuberoot/timer-ui';
+
+type Layout = Partial<HostViewportLayout> | FoldFrame;
 
 const viewport = registerPlugin<{
-  getLayout(): Promise<Partial<HostViewportLayout>>;
+  getLayout(): Promise<Layout>;
   addListener(event: 'keyboardChanged', listener: (state: { top?: number }) => void): Promise<PluginListenerHandle>;
-  addListener(event: 'layoutChanged', listener: (layout: Partial<HostViewportLayout>) => void): Promise<unknown>;
+  addListener(event: 'layoutChanged', listener: (layout: Layout) => void): Promise<unknown>;
 }>('ViewportLayout');
 
 export function addDockedKeyboardListener(listener: (top: number | null) => void) {
@@ -15,9 +17,12 @@ export function addDockedKeyboardListener(listener: (top: number | null) => void
 
 /** Subscribe before requesting the initial frame, including cold launches. */
 export async function initializeViewportLayout() {
-  if (Capacitor.getPlatform() !== 'ios') return;
-  const apply = (value: Partial<HostViewportLayout>) => {
-    setHostViewportLayout(value.bounds && value.content ? value as HostViewportLayout : null);
+  const platform = Capacitor.getPlatform();
+  if (platform !== 'ios' && platform !== 'android') return;
+  const fold = platform === 'android' ? observeFoldFrame() : undefined;
+  const apply = (value: Layout) => {
+    if ('expanded' in value) fold?.(value);
+    else setHostViewportLayout(value.bounds && value.content ? value as HostViewportLayout : null);
   };
   let revision = 0;
   try {

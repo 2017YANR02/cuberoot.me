@@ -2,10 +2,10 @@
 
 import { SegmentedControl, TabBar } from 'glisse';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useNativeSegments, type SegmentChoice as Choice } from './useNativeSegments';
 import './LiquidGlassChips.css';
 
 type Key = string | number;
-type Choice<T extends Key> = { value: T; label: ReactNode; title?: string; iconOnly?: boolean; disabled?: boolean };
 
 type Choices<T extends Key> =
   | { items: readonly T[]; getLabel: (item: T) => ReactNode }
@@ -25,9 +25,10 @@ export default function LiquidGlassChips<T extends Key>(props: Props<T>) {
   const options: readonly Choice<T>[] = props.getLabel
     ? props.items.map(item => ({ value: item, label: props.getLabel(item) }))
     : props.items;
-  const viewport = useRef<HTMLDivElement>(null);
+  const viewport = useNativeSegments(options, props.value, props.ariaLabel, props.role);
   const control = useRef<HTMLDivElement>(null);
   const keys = JSON.stringify(options.map(option => option.value));
+
   useLayoutEffect(() => {
     const host = viewport.current;
     const bar = control.current;

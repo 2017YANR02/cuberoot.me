@@ -23,6 +23,8 @@ pnpm --filter @cuberoot/client build
 
 dev server 运行时不要同时执行 `next build`，两者共用 `.next/`。Vitest 只负责单元测试，不参与网站的开发、构建或生产运行。
 
+[FTO 图式校验](scripts/fto-sources/README.md)覆盖公式库配图、选式教程和来源。可单独检查某个情况，也可对照原件和实际接口做全量复查。
+
 ## 目录
 
 - 模拟器手模、Humanoit 导入与皮肤渲染见[手模与人物接手指南](app/[lang]/sim/engine/hands/README.md)。

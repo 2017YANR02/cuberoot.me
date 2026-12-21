@@ -16,7 +16,7 @@ export interface Insertion {
 
 const optionalU = [[], [0], [1], [2]];
 const sides = [3, 5, 6, 8, 12, 14, 15, 17];
-const triggers = sides.flatMap(side => [0, 1, 2].map(u => [side, u, INV_MOVE[side]]));
+export const triggers = sides.flatMap(side => [0, 1, 2].map(u => [side, u, INV_MOVE[side]]));
 const patterns = [
   ...MOVE_NAMES.map((_, m) => [m]),
   ...optionalU.flatMap(u => triggers.flatMap(trigger => [

@@ -10,7 +10,7 @@ describe('music rig state subscription', () => {
     vi.useFakeTimers();
     const object = document.createElement('object');
     const doc = new DOMParser().parseFromString(readFileSync(path.join(process.cwd(),
-      'public/deskpet/rootbeast-motion/rootbeast-music-rig-v3.svg'), 'utf8'), 'image/svg+xml');
+      'public/deskpet/rootbeast-3d/motion/music-rig-v3.svg'), 'utf8'), 'image/svg+xml');
     Object.defineProperty(object, 'contentDocument', { value: doc });
     let state = { playing: false, currentId: 'a', error: null as string | null };
     let listener = () => {};

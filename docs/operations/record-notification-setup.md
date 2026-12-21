@@ -14,7 +14,9 @@
 
 版本 1 的设备接收纪录，版本 2 增加已订阅的比赛公示和报名提醒。迁移 0373 允许版本 3 的五端设备接收账号的所有站内消息。能力版本发生变化会重设绑定时刻，不追发旧通知。后台每次尝试重新核对报名官方详情，回源失败则退避，取消/变更/过期终止旧提醒。有效期不晚于原触发点后 10 分钟；提前提醒不晚于里程碑，开报提醒不晚于报名截止。Getui TTL 与 APNs expiration 都按剩余有效期计算，重试不续期。服务商离线保留到期不等于移除设备上已经展示的通知。
 
-版本 3 将其他类别（包括改分、私信、评论和审核）作为 `inbox` 通知投递，新类别自动适用。五端横幅共用发送者、标题和消息正文。好友聊天取该收件人在会话中收到的最新消息，空正文的好友申请等事件使用动作说明。长文本按推送通道容量和系统显示空间预览。点击后通过账号会话打开 `/notifications` 查看正文。公开比赛通知保留比赛深链。Android 在线与厂商消息使用绑定包名的 Activity intent。协议依据：[个推公共参数](https://docs.getui.com/getui/server/rest_v2/common_args/)、[APNs 请求与过期头](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns)。
+版本 3 将其他类别（包括改分、私信、评论和审核）作为 `inbox` 通知投递，新类别自动适用。五端横幅共用发送者、标题和消息正文。好友聊天取该收件人在会话中收到的最新消息，空正文的好友申请等事件使用动作说明。长文本按推送通道容量和系统显示空间预览。公开比赛通知保留比赛深链。Android 在线与厂商消息使用绑定包名的 Activity intent。协议依据：[个推公共参数](https://docs.getui.com/getui/server/rest_v2/common_args/)、[APNs 请求与过期头](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns)。
+
+`inbox` 的推送地址固定为 `/notifications`。新版 App 校验收件账号后，用消息编号进入 `/notifications?open=<id>`。内嵌页面等待 App 会话交接成功，再按 `GET /v1/notifications?id=<id>` 查询当前账号的消息。仅匹配的消息标为已读。有站内目标时直达对应内容，指回收件箱的告警显示完整消息，已删除的消息回到收件箱。正文里的 GitHub Actions 链接由本人点开。先更新 API 和网站，再分发客户端。旧版客户端仍打开收件箱。
 
 ## Windows、macOS 与 HarmonyOS NEXT
 

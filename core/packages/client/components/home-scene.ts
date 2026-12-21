@@ -11,6 +11,7 @@ const transferred = new WeakSet<HTMLCanvasElement>();
 const holdMs = 500;
 const dragThreshold = 10;
 const sourceRadius = 20;
+const touchSourceRadius = 28;
 
 /** Listen through the page without consuming clicks or scroll gestures. */
 export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retry?: (reason: 'reconnect' | 'fallback') => void) {
@@ -25,6 +26,7 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
   let down: PointerEvent | undefined;
   let soundOnly = false;
   let hold: number | undefined;
+  let heldAt = -Infinity;
   let paused = false;
   const systemDark = matchMedia('(prefers-color-scheme: dark)');
   let worker: Worker | undefined;
@@ -41,6 +43,7 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
         const thread = new Worker(new URL('./home-scene.worker.ts', import.meta.url));
         worker = thread;
         thread.onmessage = event => {
+          if (event.data === 'software') canvas.dataset.rendering = 'software';
           if (event.data === 'fallback') retry('fallback');
         };
         thread.onerror = event => {
@@ -58,12 +61,14 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
         return;
       }
     }
+    if (!demo) canvas.dataset.rendering = 'software';
     const ctx = canvas.getContext('2d');
     if (ctx) return createSceneRenderer(ctx);
   }
 
   function configure() {
     rect = undefined;
+    heldAt = -Infinity;
     cancelPress();
     paused = demo ? canvas.hasAttribute('data-paused') : reduce.matches;
     if (document.hidden || paused) sound?.close();
@@ -95,9 +100,9 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
     down = undefined;
   }
 
-  function sourceAt(x: number, y: number, bounds: DOMRect) {
+  function sourceAt(x: number, y: number, bounds: DOMRect, pointerType?: string) {
     let closest = -1;
-    let radius = sourceRadius;
+    let radius = pointerType === 'touch' ? touchSourceRadius : sourceRadius;
     for (let i = 0; i < sources.length; i++) {
       const distance = Math.hypot(x - sources[i].u * bounds.width, y - sources[i].v * bounds.height);
       if (distance <= radius) {
@@ -109,9 +114,10 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
   }
 
   function press(e: PointerEvent, bounds: DOMRect) {
+    heldAt = -Infinity;
     cancelPress();
     const target = e.target;
-    if (!e.isTrusted || e.defaultPrevented || !(target instanceof Element)) return;
+    if (!e.isTrusted || !e.isPrimary || e.defaultPrevented || !(target instanceof Element)) return;
     if (demo ? target !== canvas : !target.closest('.landing-page') || target.closest('.water-sound')) return;
     // Foreground controls get the drop, but retain their own long-press and drag behavior.
     soundOnly = !demo && !!target.closest(
@@ -121,12 +127,14 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
     const y = e.clientY - bounds.top;
     if (x < 0 || x > bounds.width || y < 0 || y > bounds.height) return;
     down = e;
-    if (soundOnly || e.pointerType !== 'mouse' || e.ctrlKey || sourceAt(x, y, bounds) >= 0) return;
+    if (soundOnly || e.ctrlKey || sourceAt(x, y, bounds, e.pointerType) >= 0) return;
     hold = window.setTimeout(() => {
-      // Consume the press before mouseup generates its click. The new
-      // source must survive release, and its next click turns it off.
+      // Consume the press before release generates its tap or click. The new
+      // source must survive release, and its next tap turns it off.
+      const touchHold = down?.pointerType !== 'mouse';
       down = undefined;
       hold = undefined;
+      if (touchHold) heldAt = performance.now();
       const u = x / bounds.width;
       const v = y / bounds.height;
       sources.push({ u, v });
@@ -152,24 +160,52 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
     send?.({ type: 'pointer', x, y, tap, id: e.pointerId, time: e.timeStamp });
   }
 
-  // Listen in capture so client-side navigation cannot swallow a completed tap.
-  function click(e: MouseEvent) {
-    const start = down;
-    cancelPress();
-    if (!rect || !start || paused || !e.isTrusted || e.defaultPrevented || e.detail === 0 ||
+  function finishTap(e: PointerEvent | MouseEvent, start: PointerEvent) {
+    if (!rect || paused || !e.isTrusted || e.defaultPrevented ||
         e.button !== 0 || Math.hypot(start.clientX - e.clientX, start.clientY - e.clientY) > dragThreshold) return;
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     if (x < 0 || x > rect.width || y < 0 || y > rect.height) return;
     if (readDropSound()) sound?.play(x / rect.width, y / rect.height);
     if (soundOnly) return;
-    const index = sourceAt(x, y, rect);
+    const index = sourceAt(x, y, rect, start.pointerType);
     if (index >= 0) {
       sources.splice(index, 1);
       send?.({ type: 'sources', sources });
       return;
     }
     send?.({ type: 'pointer', x, y, tap: true, id: start.pointerId, time: e.timeStamp });
+  }
+
+  function pointerUp(e: PointerEvent) {
+    if (down && e.pointerId !== down.pointerId) return;
+    const start = down;
+    const wasSoundOnly = soundOnly;
+    clearHold();
+    // Touch/pen taps on non-interactive water regions may not dispatch a
+    // compatibility click in iOS WebKit, so complete them on pointerup.
+    if (start && start.pointerType !== 'mouse' && !wasSoundOnly) {
+      down = undefined;
+      finishTap(e, start);
+    }
+  }
+
+  function contextMenu(e: MouseEvent) {
+    // Touch/pen long-press on open water places a source rather than opening a
+    // browser context menu or cancelling the pending hold.
+    if (!soundOnly && ((down && down.pointerType !== 'mouse') || performance.now() - heldAt < 400)) {
+      e.preventDefault();
+      return;
+    }
+    cancelPress();
+  }
+
+  // Listen in capture so client-side navigation cannot swallow a completed tap.
+  function click(e: MouseEvent) {
+    const start = down;
+    cancelPress();
+    if (!start || e.detail === 0) return;
+    finishTap(e, start);
   }
 
   const leave = (event: PointerEvent) => {
@@ -188,10 +224,10 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
   window.addEventListener('pointermove', pointer, { passive: true });
   window.addEventListener('pointerdown', pointer, { passive: true, capture: !!sound });
   if (sound) {
-    window.addEventListener('pointerup', clearHold, true);
+    window.addEventListener('pointerup', pointerUp, true);
     window.addEventListener('blur', cancelPress);
-    window.addEventListener('scroll', cancelPress);
-    window.addEventListener('contextmenu', cancelPress, true);
+    window.addEventListener('scroll', cancelPress, { capture: true, passive: true });
+    window.addEventListener('contextmenu', contextMenu, true);
     window.addEventListener('click', click, { passive: true, capture: true });
   }
   document.documentElement.addEventListener('pointerleave', leave);
@@ -212,10 +248,10 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
     document.removeEventListener('visibilitychange', configure);
     window.removeEventListener('pointermove', pointer);
     window.removeEventListener('pointerdown', pointer, !!sound);
-    window.removeEventListener('pointerup', clearHold, true);
+    window.removeEventListener('pointerup', pointerUp, true);
     window.removeEventListener('blur', cancelPress);
-    window.removeEventListener('scroll', cancelPress);
-    window.removeEventListener('contextmenu', cancelPress, true);
+    window.removeEventListener('scroll', cancelPress, true);
+    window.removeEventListener('contextmenu', contextMenu, true);
     window.removeEventListener('click', click, true);
     document.documentElement.removeEventListener('pointerleave', leave);
     window.removeEventListener('pointercancel', leave);

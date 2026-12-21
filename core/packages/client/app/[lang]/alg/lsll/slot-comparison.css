@@ -1,0 +1,41 @@
+.slot-compare {
+  max-width: 880px;
+  margin-inline: auto;
+  padding: 0 16px 40px;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.slot-compare table { width: 100%; border-collapse: collapse; text-align: right; }
+.slot-compare :is(td, th) { padding: 9px 10px; border-bottom: 1px solid var(--border-default); }
+.slot-compare th:first-child { text-align: left; }
+.slot-compare thead { color: var(--muted-foreground); font-size: 13px; }
+.slot-compare tr[data-active=true] { background: color-mix(in srgb, var(--accent) 11%, transparent); }
+.slot-compare th .slot-mask { background: none; color: inherit; border: none; font: inherit; padding: 2px 0; text-align: left; cursor: pointer; }
+.slot-compare th .slot-mask:hover, .slot-compare a { text-decoration: underline; }
+.slot-compare .slot-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
+.slot-compare .slot-toolbar span, .slot-compare code span { color: var(--muted-foreground); }
+.slot-compare .slot-entry { font-size: 13px; padding: 6px 12px; }
+.slot-compare h2 { font-size: 18px; margin: 24px 0 10px; }
+.slot-bars { display: flex; gap: 3px; }
+.slot-bars .slot-bin {
+  display: flex; flex: 1; flex-direction: column; justify-content: end; align-items: center;
+  gap: 4px; padding: 4px 0; color: inherit; font-size: 12px; background: none; border: none; cursor: pointer;
+}
+.slot-bars i { width: 70%; max-width: 62px; background: var(--accent); border-radius: 4px 4px 0 0; opacity: .65; }
+.slot-bars .slot-bin:is(:hover,[aria-pressed=true]) i { opacity: 1; }
+.slot-bars .slot-bin[aria-pressed=true] { background: var(--muted); border-radius: 8px; }
+.slot-compare .slot-arrow { display: inline-flex; padding: 8px; }
+.slot-compare .lsll-locate-field { min-width: min(100%, 220px); }
+.slot-compare .native-select { max-width: calc(100% - 88px); }
+.slot-detail { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.slot-detail > div:last-child { flex: 1 1 480px; min-width: 0; }
+.slot-detail td:nth-child(2) { white-space: nowrap; }
+.slot-detail td:last-child { text-align: left; width: 100%; }
+.slot-detail code { font-family: var(--font-mono); }
+@media (max-width: 540px) {
+  .slot-compare { padding-inline: 10px; font-size: 13px; }
+  .slot-compare :is(td, th) { padding: 8px 4px; }
+  .slot-compare thead { font-size: 12px; }
+  .slot-detail { justify-content: center; gap: 0; }
+}
+.slot-bars .slot-bin:disabled { color: var(--muted-foreground); cursor: default; }

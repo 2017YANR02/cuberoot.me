@@ -10,6 +10,8 @@ import { ORIGINAL_BASE, ORIGINAL_CHARACTERS, ORIGINAL_SCENES, ORIGINAL_VERSION }
 
 export interface PetAnim {
   file: string;
+  legacyFile?: string;
+  posterSrc?: string;
   zh: string;
   en: string;
   state?: string;

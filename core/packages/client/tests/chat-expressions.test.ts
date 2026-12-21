@@ -27,6 +27,8 @@ describe('chat expression catalog', () => {
   it('derives every unlocked animation and current URL from the existing pet gallery', () => {
     const packs = getPetExpressionPacks({ revision: 1, entries: THEME_IDS.map(id => ({ id, locked: false, removed: false })) });
     expect(packs).toHaveLength(THEME_IDS.length);
+    const jump = packs.flatMap(pack => pack.items).find(item => item.token === '[pet:rootbeast:04-double-jump.svg]');
+    expect(jump?.src).toMatch(/^\/deskpet\/rootbeast-3d\/double-jump\.webp/);
     const tokens = packs.flatMap(pack => pack.items.map(item => item.token));
     expect(new Set(tokens).size).toBe(tokens.length);
     for (const pack of packs) {

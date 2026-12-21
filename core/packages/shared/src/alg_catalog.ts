@@ -216,11 +216,14 @@ export const ALG_CATALOG: Record<AlgPuzzle, AlgSetMeta[]> = {
     { slug: 'sarahs-advanced', scd: 'SarahsAdvanced', en: "Sarah's Advanced", zh: "Sarah's Advanced" },
   ],
   'fto': [
+    { slug: 'l2c', scd: '', short: 'L2C', en: 'Last Two Centers', zh: '后二中心' },
+    { slug: 'lbt', scd: '', short: 'LBT', en: 'Last Bottom Triple', zh: '第三角' },
+    { slug: '1lp', scd: '', short: '1LP', en: 'One-Look Pairing', zh: '一步配对' },
     { slug: 'pf', scd: '', short: 'PF', en: 'Pair Formation', zh: '配对成形' },
     { slug: 'tl', scd: '', short: 'TL', en: 'Top Layer', zh: '顶层' },
     { slug: 'lt', scd: '', short: 'LT', en: 'Last Triangles', zh: '最后三角' },
-    { slug: 'tcp', scd: '', short: 'TCP', en: 'Triangle Combination and Permutation', zh: '三角组合与排列' },
-    { slug: '1l3t', scd: '', short: '1L3T', en: 'One-Look Last Three Triangles', zh: '一步最后三角' },
+    { slug: 'tcp', scd: '', short: 'TCP', en: 'Triangle and Corner Permutation', zh: '中心块与角块排列' },
+    { slug: '1l3t', scd: '', short: '1L3T', en: 'One-Look Last Three Triples', zh: '一步最后三角' },
   ],
 };
 
@@ -239,9 +242,10 @@ export const ALG_CATALOG_SECTIONS: Partial<Record<AlgPuzzle, AlgCatalogSection[]
     { id: 'teg', en: 'TEG', zh: 'TEG', slugs: ['tcll-plus', 'tcll-minus', 'teg2-plus'] },
   ],
   fto: [
-    { id: '3-look-l3t', en: '3-Look L3T', zh: '3-Look L3T', slugs: ['pf', 'tl', 'lt'] },
-    { id: '2-look-l3t', en: '2-Look L3T', zh: '2-Look L3T', slugs: ['pf', 'tcp'] },
-    { id: '1-look-l3t', en: '1-Look L3T', zh: '1-Look L3T', slugs: ['1l3t'] },
+    { id: 'centers-triangles', en: 'Centers and bottom triangles', zh: '中心与底层三角', slugs: ['l2c', 'lbt'] },
+    { id: '3-look-l3t', en: '3-Look L3T', zh: '三步最后三角', slugs: ['pf', 'tl', 'lt'] },
+    { id: '2-look-l3t', en: '2-Look L3T', zh: '两步最后三角', slugs: ['1lp', 'tcp'] },
+    { id: '1-look-l3t', en: '1-Look L3T', zh: '一步最后三角', slugs: ['1l3t'] },
   ],
   megaminx: [
     { id: 'megaminx-last-layer', en: 'Last Layer', zh: '最后一层', slugs: ['full-pll'] },

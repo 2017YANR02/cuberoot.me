@@ -7,12 +7,12 @@
  * 调用方 fallback 到 seeked 链。
  */
 
+import type { VideoTimeline } from '@/lib/video-tools/video-timeline';
 import { useEffect, useRef, useCallback, useState, useMemo } from 'react';
 import {
   createFile,
   DataStream,
   Endianness,
-  Log,
   type ISOFile,
   type MP4BoxBuffer,
   type Movie,
@@ -25,25 +25,6 @@ import {
   trackMatrixToRotation,
   type VideoRotation,
 } from '@/lib/video-tools/orientation';
-
-// mp4box 对 QuickTime/.MOV 里的私有 / 元数据 atom 会用 console.error 抛 "Invalid box type"。
-// 这对抽帧无害 (视频轨样本照常解析,真失败时我们用 parseFailed 兜底切 <video>),
-// 但 console.error 会在 Next dev 弹红色 Console Error 浮层吓人。把这一条降级到 debug,
-// 其余 mp4box 错误原样透传。模块级只打一次补丁。
-{
-  const orig = Log.error.bind(Log);
-  const patched = Log as typeof Log & { __fcPatched?: boolean };
-  if (!patched.__fcPatched) {
-    patched.__fcPatched = true;
-    Log.error = (module, msg, isofile) => {
-      if (typeof msg === 'string' && msg.includes('Invalid box type')) {
-        Log.debug(module, msg);
-        return;
-      }
-      orig(module, msg, isofile);
-    };
-  }
-}
 
 // ── 常量 ─────────────────────────────────────────────────────────────────────
 
@@ -114,13 +95,6 @@ export interface FrameBufferHook {
   samples: SampleInfo[];
   /** VideoDecoder 配置（供导出使用） */
   decoderConfig: VideoDecoderConfig | null;
-  getFrameTimestamp(userFrame: number): number | undefined;
-  /**
-   * 基于 sample 时间戳的起表帧定位 — 用于魔方裁判场景下校准 WCA 公式。
-   * 给定 end user-frame 和向前回溯秒数, 返回距离 target timestamp 最近的 sample 对应的 user-frame。
-   * 不可用时 (samples 未就绪 / secondsBack<=0) 返回 null。
-   */
-  findStartFrameByTimestamp(endUserFrame: number, secondsBack: number): number | null;
 }
 
 // ── LRU 帧缓存 ──────────────────────────────────────────────────────────────
@@ -177,6 +151,7 @@ class FrameCache {
 export function useFrameBuffer(
   videoFile: File | null,
   fps: number,
+  timeline: VideoTimeline | null,
 ): FrameBufferHook {
   const [isReady, setIsReady] = useState(false);
   const [decoderDead, setDecoderDead] = useState(false);
@@ -191,12 +166,11 @@ export function useFrameBuffer(
   const samplesRef = useRef<SampleInfo[]>([]);
   const decodeToPresentationRef = useRef<Int32Array>(new Int32Array(0));
   const presentationToDecodeRef = useRef<Int32Array>(new Int32Array(0));
-  const presentationClockRef = useRef<{ timescale: number; offset: number }>(undefined);
   const configRef = useRef<VideoDecoderConfig | null>(null);
   // HTMLVideoElement 会自动应用 tkhd 旋转矩阵,WebCodecs 只收到裸编码数据。
   // 所有解码帧在生成 bitmap 时统一烘焙这个旋转,避免 video/canvas 切换时画面转 90°。
   const trackRotationRef = useRef<VideoRotation>(0);
-  // fps 用 ref 跟踪: 避免用户编辑 FPS 输入框触发整个缩略图解码流水线重跑 (OOM 风险)
+  // 帧率只用于规划缩略图密度，不参与帧号换算。
   const fpsRef = useRef(fps);
   fpsRef.current = fps;
 
@@ -223,11 +197,6 @@ export function useFrameBuffer(
   // 键:Presentation index, 值:下采样的 ImageBitmap 缩略图
   const keyThumbsRef = useRef<Map<number, ImageBitmap>>(new Map());
   const keyThumbIndicesRef = useRef<number[]>([]); // 排序的 I 帧 presentation index,便于二分查找
-
-  // 视频实际时长 (秒), 用于 user-fps ↔ real pIdx 转换
-  // 用户输入的 fps 可能与视频真实 fps 不一致 (e.g. 视频 59.94fps 但用户填 5fps 测试),
-  // 此时 public API 收到的 frameIndex 是 user-fps 语义, 内部 pIdx 是 real-fps 语义, 必须转换
-  const realDurationRef = useRef(0);
 
   // 诊断计数器 — 挂到 window.__fcDiag 便于控制台查看
   const diagRef = useRef({
@@ -259,10 +228,8 @@ export function useFrameBuffer(
     cache.clear();
     samplesRef.current = [];
     configRef.current = null;
-    presentationClockRef.current = undefined;
     presentationToDecodeRef.current = new Int32Array(0);
     decodeToPresentationRef.current = new Int32Array(0);
-    realDurationRef.current = 0;
     trackRotationRef.current = 0;
     setIsReady(false);
     setDecoderDead(false);
@@ -306,22 +273,6 @@ export function useFrameBuffer(
       videoTrackId = vTrack.id;
       const codecStr = vTrack.codec;
       trackRotationRef.current = trackMatrixToRotation(vTrack.matrix);
-      // Match the media timeline used by Mediabunny while keeping decoder CTS unchanged.
-      let leadingDuration = 0;
-      let offset = 0;
-      for (const edit of vTrack.edits ?? []) {
-        if (edit.media_time === -1) {
-          leadingDuration += edit.segment_duration;
-          continue;
-        }
-        if (edit.media_rate_integer === 1 && edit.media_rate_fraction === 0 && vTrack.timescale > 0 && info.timescale > 0) {
-          const leadingTicks = Math.round(leadingDuration * vTrack.timescale / info.timescale);
-          offset = edit.media_time - leadingTicks;
-        }
-        break;
-      }
-      if (vTrack.timescale > 0) presentationClockRef.current = { timescale: vTrack.timescale, offset };
-
       // 提取 description（SPS/PPS extradata）从 trakBox
       const trak = mp4File.getTrackById(videoTrackId);
       let description: Uint8Array | undefined;
@@ -422,39 +373,25 @@ export function useFrameBuffer(
 
       // samples 收集完毕后标记 ready
       if (configRef.current && samplesRef.current.length > 0) {
-        // mp4box delivers samples in absolute Decode Order.
-        // We MUST retain this order for VideoDecoder.decode() to resolve B-frame dependencies properly.
-        // We establish a two-way mapping between presentation (CTS timeline) and decode (physical).
-        const len = samplesRef.current.length;
-        const decodeToPres = new Int32Array(len);
-        const presToDecode = new Int32Array(len);
-
-        const sortedRefs = [...samplesRef.current].map((s, idx) => ({ dtsIdx: idx, cts: s.timestamp }))
-                                                  .sort((a,b) => a.cts - b.cts);
-
-        for (let i = 0; i < len; i++) {
-          const dtsIdx = sortedRefs[i].dtsIdx;
-          presToDecode[i] = dtsIdx;      // presentation index -> decode index
-          decodeToPres[dtsIdx] = i;      // decode index -> presentation index
+        // Decode dependencies stay in DTS order. Invisible samples have no cache slot.
+        const samples = samplesRef.current;
+        if (timeline && timeline.decodeToFrame.length !== samples.length) {
+          setParseFailed(true);
+          setLoadProgress(null);
+          return;
         }
-
-        decodeToPresentationRef.current = decodeToPres;
-        presentationToDecodeRef.current = presToDecode;
-
-        // 记录视频实际时长 (presentation 最后一帧的 end time)
-        let maxEnd = 0;
-        for (const s of samplesRef.current) {
-          const end = s.timestamp + s.duration;
-          if (end > maxEnd) maxEnd = end;
-        }
-        realDurationRef.current = maxEnd / 1_000_000;
-
-        console.log(`[FrameBuffer] READY — ${len} samples, codec=${configRef.current.codec}, ${configRef.current.codedWidth}x${configRef.current.codedHeight}, rotation=${trackRotationRef.current}, realDur=${realDurationRef.current.toFixed(3)}s, realFps=${(len / realDurationRef.current).toFixed(3)}`);
+        const indices = timeline?.frameToDecode ?? Int32Array.from(samples.map((_, i) => i)
+          .sort((a, b) => samples[a].timestamp - samples[b].timestamp));
+        presentationToDecodeRef.current = indices;
+        const inverse = timeline?.decodeToFrame ?? new Int32Array(samples.length);
+        if (!timeline) indices.forEach((d, i) => { inverse[d] = i; });
+        decodeToPresentationRef.current = inverse;
 
         // VFR 检测: 扫描 sample duration 的 min/max. iPhone VFR 典型 15-67fps 大幅波动,
         // 阈值取 min/max < 0.8 判为变帧率 (容忍定帧率因编码器少量抖动).
         let minDur = Infinity, maxDur = 0;
-        for (const s of samplesRef.current) {
+        for (const d of indices) {
+          const s = samples[d];
           if (s.duration <= 0) continue;
           if (s.duration < minDur) minDur = s.duration;
           if (s.duration > maxDur) maxDur = s.duration;
@@ -492,7 +429,7 @@ export function useFrameBuffer(
       keyThumbIndicesRef.current = [];
       setThumbVersion(0);
     };
-  }, [videoFile]);
+  }, [videoFile, timeline]);
 
   // ── 缩略图两阶段预解码 ──
   // 阶段 1 (快): 只解码所有 I 帧 — 自包含、解码极快,几百 ms 内全部落盘,
@@ -521,7 +458,7 @@ export function useFrameBuffer(
     // I 帧统计
     let iFrameCount = 0;
     for (let i = 0; i < samples.length; i++) {
-      if (samples[i].isSync) iFrameCount++;
+      if (decodeToPres[i] >= 0 && samples[i].isSync) iFrameCount++;
     }
 
     // Phase 1 I 帧采样上限: 避免 MJPEG / 全 I 帧视频爆内存
@@ -538,7 +475,8 @@ export function useFrameBuffer(
 
     // 短视频 (≤10s) 强制高清; 其余按 MIN_DIM 底线
     // 移动端封顶 540p, 因为 ImageBitmap 太大会被 iOS 强制 reload
-    const durationSec = samples.length / effectiveFps;
+    const visibleCount = presentationToDecodeRef.current.length;
+    const durationSec = visibleCount / effectiveFps;
     const SHORT_VIDEO_DIM = IS_MOBILE ? 960 : 1920;
     const desiredDim = durationSec <= 10
       ? Math.min(NATIVE_DIM, SHORT_VIDEO_DIM)
@@ -548,10 +486,10 @@ export function useFrameBuffer(
     const desiredBytesPerThumb = desiredDim * desiredDim * minSideRatio * 4;
     const maxThumbsAtDesired = Math.max(1, Math.floor(TARGET_MEM_BYTES / desiredBytesPerThumb));
     // 预算里算的是 phase1 采样后的 I 帧数, 不是原始 iFrameCount
-    const estThumbs = (s: number) => Math.ceil(samples.length / s) + phase1Count;
+    const estThumbs = (s: number) => Math.ceil(visibleCount / s) + phase1Count;
     if (estThumbs(stride) > maxThumbsAtDesired) {
       const denom = Math.max(1, maxThumbsAtDesired - phase1Count);
-      stride = Math.max(stride, Math.ceil(samples.length / denom));
+      stride = Math.max(stride, Math.ceil(visibleCount / denom));
     }
 
     // 按预期张数均分预算, 反推 maxDim
@@ -607,7 +545,7 @@ export function useFrameBuffer(
       async (frame: VideoFrame) => {
         if (cancelled) { frame.close(); return; }
         const pIdx = tsMap.get(Math.trunc(frame.timestamp));
-        if (pIdx === undefined || !filter(pIdx)) {
+        if (pIdx === undefined || pIdx < 0 || !filter(pIdx)) {
           frame.close();
           return;
         }
@@ -648,7 +586,7 @@ export function useFrameBuffer(
       const keyIndices: number[] = [];
       let iSeen = 0;
       for (let i = 0; i < samples.length; i++) {
-        if (samples[i].isSync) {
+        if (decodeToPres[i] >= 0 && samples[i].isSync) {
           if (iSeen % iFrameSubsampleStep === 0) keyIndices.push(i);
           iSeen++;
         }
@@ -760,7 +698,7 @@ export function useFrameBuffer(
 
     // 边界裁剪 (针对用户感知的 Presentation Index)
     const pStart = Math.max(0, from);
-    const pEnd = Math.min(samples.length - 1, to);
+    const pEnd = Math.min(presentationToDecodeRef.current.length - 1, to);
     if (pStart > pEnd) return;
 
     const presToDecode = presentationToDecodeRef.current;
@@ -894,73 +832,30 @@ export function useFrameBuffer(
     }
   }, []);
 
-  // ── user-fps ↔ real pIdx 转换 ──
-  // user 输入的 frameIndex 语义: frame N 对应时间 N / userFps 秒
-  // 内部 samples / cache / keyThumbs 用的 pIdx 语义: frame N 对应时间 samples[p2d[N]].timestamp 秒
-  // 当用户填的 fps 与视频真实 fps 不一致时, 必须在 public API 边界做转换
-  const userToPIdx = useCallback((userFrame: number): number => {
-    const samples = samplesRef.current;
-    if (samples.length === 0) return 0;
-    const dur = realDurationRef.current;
-    if (dur <= 0) return Math.max(0, Math.min(samples.length - 1, userFrame));
-    const userFps = Math.max(1e-6, fpsRef.current);
-    const realFps = samples.length / dur;
-    const pIdx = Math.round(userFrame * realFps / userFps);
-    return Math.max(0, Math.min(samples.length - 1, pIdx));
-  }, []);
-
-  const getFrameTimestamp = useCallback((userFrame: number) => {
-    const decodeIndex = presentationToDecodeRef.current[userToPIdx(userFrame)];
-    const sample = samplesRef.current[decodeIndex];
-    if (!sample) return undefined;
-    const seconds = sample.timestamp / 1_000_000;
-    const clock = presentationClockRef.current;
-    return Math.max(0, clock ? (Math.round(seconds * clock.timescale) - clock.offset) / clock.timescale : seconds);
-  }, [userToPIdx]);
-
-  const pIdxToUser = useCallback((pIdx: number): number => {
-    const samples = samplesRef.current;
-    if (samples.length === 0) return 0;
-    const dur = realDurationRef.current;
-    if (dur <= 0) return pIdx;
-    const userFps = Math.max(1e-6, fpsRef.current);
-    const realFps = samples.length / dur;
-    return Math.round(pIdx * userFps / realFps);
-  }, []);
-
   // ── prefetch ──
 
   const prefetch = useCallback((center: number, range: number, direction?: 'backward' | 'forward') => {
     if (!isReady) return;
 
-    // user-fps frame → real pIdx
-    const pCenter = userToPIdx(center);
-    // range 也要按 realFps/userFps 比例缩放 (保证预取同样的"时间窗口"),
-    // 但封顶防止 userFps << realFps 时一次预取整个视频 (OOM)
-    const samples = samplesRef.current;
-    const dur = realDurationRef.current;
-    const userFps = Math.max(1e-6, fpsRef.current);
-    const realFps = dur > 0 ? samples.length / dur : userFps;
-    const scaledRange = Math.ceil(range * realFps / userFps);
-    const pRange = Math.min(300, Math.max(1, scaledRange));
+    const pRange = Math.min(300, Math.max(1, range));
 
     // 方向偏移：backward 全部向左，forward 全部向右
     let from: number, to: number;
     if (direction === 'backward') {
-      from = pCenter - pRange;
-      to = pCenter;
+      from = center - pRange;
+      to = center;
     } else if (direction === 'forward') {
-      from = pCenter;
-      to = pCenter + pRange;
+      from = center;
+      to = center + pRange;
     } else {
-      from = pCenter - pRange;
-      to = pCenter + pRange;
+      from = center - pRange;
+      to = center + pRange;
     }
 
     // 检查是否已经全部缓存
     const cache = cacheRef.current;
     const actualFrom = Math.max(0, from);
-    const actualTo = Math.min(samples.length - 1, to);
+    const actualTo = Math.min(presentationToDecodeRef.current.length - 1, to);
 
     let allCached = true;
     for (let i = actualFrom; i <= actualTo; i++) {
@@ -975,23 +870,21 @@ export function useFrameBuffer(
 
     decodeQueueRef.current.push(() => decodeRange(from, to, seq));
     pumpQueue();
-  }, [isReady, decodeRange, userToPIdx, pumpQueue]);
+  }, [isReady, decodeRange, pumpQueue]);
 
   // ── getFrame ──
-  // 入参 frameIndex 为 user-fps 语义, 内部转换为 real pIdx 查缓存
   const getFrame = useCallback((frameIndex: number): ImageBitmap | null => {
     if (!isReady) return null;
-    const bmp = cacheRef.current.get(userToPIdx(frameIndex));
+    const bmp = cacheRef.current.get(frameIndex);
     if (bmp) diagRef.current.getFrameHit++; else diagRef.current.getFrameMiss++;
     return bmp;
-  }, [isReady, userToPIdx]);
+  }, [isReady]);
 
   // 二分查找 <= frameIndex 的最大 I 帧索引,返回对应的缩略图
-  // 入参 frameIndex 为 user-fps 语义, 内部转换后再二分查找 (indices 是 real pIdx)
   const getKeyFrameThumb = useCallback((frameIndex: number): ImageBitmap | null => {
     const indices = keyThumbIndicesRef.current;
     if (indices.length === 0) { diagRef.current.thumbMiss++; return null; }
-    const pIdx = userToPIdx(frameIndex);
+    const pIdx = frameIndex;
     let lo = 0, hi = indices.length - 1, best = indices[0];
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
@@ -1001,7 +894,7 @@ export function useFrameBuffer(
     const bmp = keyThumbsRef.current.get(best) ?? null;
     if (bmp) diagRef.current.thumbHit++; else diagRef.current.thumbMiss++;
     return bmp;
-  }, [userToPIdx]);
+  }, []);
 
   // 把诊断快照挂到 window.__fcDiag(),控制台任意时刻调用可查看
   useEffect(() => {
@@ -1009,48 +902,17 @@ export function useFrameBuffer(
     (window as unknown as { __fcDiag?: () => unknown }).__fcDiag = () => ({
       isReady,
       samples: samplesRef.current.length,
-      realDuration: realDurationRef.current,
+      visibleFrames: presentationToDecodeRef.current.length,
+      realDuration: timeline?.duration,
       userFps: fpsRef.current,
-      realFps: realDurationRef.current > 0 ? samplesRef.current.length / realDurationRef.current : null,
+      realFps: timeline?.fps,
       keyThumbCount: keyThumbIndicesRef.current.length,
       cacheSize: cacheRef.current.size,
       prefetchSeq: prefetchSeqRef.current,
       ...diagRef.current,
     });
     return () => { delete (window as unknown as { __fcDiag?: () => unknown }).__fcDiag; };
-  }, [isReady]);
-
-  // ── 基于 sample timestamp 的起表帧定位 ──
-  // WCA 公式 frames = ⌈(⌊time⌋₂+.009)×fps⌉ 依赖单一 fps 值, 容器读数漂移时 ±1 帧。
-  // 这里直接用 mp4box 解析出的每个 sample 的 timestamp 做 ground truth:
-  // 从 end-frame 的 timestamp 往前减 secondsBack 秒, 取 timestamp ≤ target 的最大 sample。
-  // 注意: 这里故意用 floor 而非 nearest —— 取更小的 timestamp 意味着计算出的起表帧更早,
-  // 测出的 solve 区间更长, 与 FPS 公式里的 ⌈⌉ ceiling 同方向: 宁可错失判罚, 不冤枉选手。
-  const findStartFrameByTimestamp = useCallback(
-    (endUserFrame: number, secondsBack: number): number | null => {
-      const samples = samplesRef.current;
-      if (samples.length === 0 || secondsBack <= 0) return null;
-      const endPIdx = userToPIdx(endUserFrame);
-      if (endPIdx < 0 || endPIdx >= samples.length) return null;
-      const endTs = samples[endPIdx].timestamp; // μs
-      const targetTs = endTs - secondsBack * 1_000_000;
-      if (targetTs <= samples[0].timestamp) return pIdxToUser(0);
-      // 二分: 找第一个 timestamp >= targetTs 的 sample
-      let lo = 0, hi = samples.length - 1;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (samples[mid].timestamp < targetTs) lo = mid + 1;
-        else hi = mid;
-      }
-      // floor: 若 samples[lo].timestamp 严格大于 targetTs, 回退到 lo-1 (更早的 sample);
-      // 只有当 samples[lo].timestamp === targetTs 时才保留 lo。
-      const cand = samples[lo].timestamp > targetTs && lo > 0 ? lo - 1 : lo;
-      return pIdxToUser(cand);
-    },
-    [userToPIdx, pIdxToUser],
-  );
-
-  // ── dispose ──
+  }, [isReady, timeline]);
 
   const dispose = useCallback(() => {
     prefetchSeqRef.current++;
@@ -1058,24 +920,21 @@ export function useFrameBuffer(
     setIsReady(false);
   }, []);
 
-  // 按 pIdx 升序排列的 thumbs 数组,thumbVersion 变化时重新计算
-  // frameIdx 对外暴露 user-fps 语义 (供 FrameCountPage 与 totalFrames 坐标对齐)
   const keyFrameThumbs = useMemo(() => {
     const indices = keyThumbIndicesRef.current;
     const thumbs = keyThumbsRef.current;
     const out: Array<{ frameIdx: number; bitmap: ImageBitmap }> = [];
     for (const idx of indices) {
       const bmp = thumbs.get(idx);
-      if (bmp) out.push({ frameIdx: pIdxToUser(idx), bitmap: bmp });
+      if (bmp) out.push({ frameIdx: idx, bitmap: bmp });
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [thumbVersion, fps, pIdxToUser]);
+  }, [thumbVersion]);
 
   return {
     getFrame, prefetch, getKeyFrameThumb, keyFrameThumbs, isReady, decoderDead, loadProgress, parseFailed, audioInfo, vfrInfo, dispose,
     samples: samplesRef.current,
     decoderConfig: configRef.current,
-    findStartFrameByTimestamp, getFrameTimestamp,
   };
 }

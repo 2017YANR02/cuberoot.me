@@ -63,12 +63,17 @@ import {
 } from './_lib/challenge';
 import {
   generatePuzzleChallenge, trackOptions,
-  type PredictBoardChallenge, type PredictTrack,
+  type PredictTrack,
 } from './_lib/puzzle_challenge';
 import {
   getPuzzle, stickerCount, PREDICT_PUZZLE_IDS,
   type PredictPuzzle, type PredictPuzzleId,
 } from './_lib/puzzles';
+import { useStageDimming, setStageDimming } from '@/lib/sim-stage-dimming';
+import F2lSlotSelector from '@/components/F2lSlotSelector';
+import { F2L_SLOTS, PSF2L_SLOT_PAIRS, type F2LSlot, type Psf2lSlotPair } from '@/lib/f2l-slots';
+import PairOptions from './_components/PairOptions';
+import { ADJACENT, DIAGONAL, freeSlots, generatePairQuiz, PAIR_COUNTS, type PairCount, type Prediction } from './_lib/pair-quiz';
 import './predict.css';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
@@ -84,12 +89,14 @@ const PredictBoard = dynamic(() => import('./_components/PredictBoard'), {
  *  AlgInput 会把系统键盘关掉(inputMode='none'),没有它就没法打字。 */
 const CubeKeyboardSection = dynamic(() => import('@/components/CubeKeyboardSection'), { ssr: false });
 
-const MODES: PredictMode[] = ['normal', 'cross', 'twoLayers', 'f2l'];
-const MODE_LABELS: Record<PredictMode, { zh: string; en: string }> = {
+type Mode = PredictMode | 'ff';
+const MODES: Mode[] = ['normal', 'cross', 'twoLayers', 'f2l', 'ff'];
+const MODE_LABELS: Record<Mode, { zh: string; en: string }> = {
   normal: { zh: '常规', en: 'Normal' },
   cross: { zh: '十字', en: 'Cross' },
   twoLayers: { zh: '前两层', en: 'Two layers' },
   f2l: { zh: 'F2L', en: 'F2L' },
+  ff: { zh: 'F+F', en: 'F+F' },
 };
 
 const PREDICT_PICKER_META: Record<PredictPuzzleId, { eventId: string; iconClass: string }> = {
@@ -161,7 +168,8 @@ const ORIGIN_URL = 'https://app--cube-lookahead-24bc12e4.base44.app/';
 const PLAY_STEP_MS = 340;
 
 interface PredictSnapshot {
-  challenge: PredictBoardChallenge;
+  challenge: Prediction;
+  selected: number | null;
   found: boolean[];
   elapsed: number;
   trainingEventId: string | null;
@@ -311,8 +319,20 @@ function PredictPageInner() {
   const trainingSearch = useTrainingSearchParams();
   const [puzzleId, setPuzzleId] = useQueryState('puzzle',
     parseAsStringEnum<PredictPuzzleId>([...PREDICT_PUZZLE_IDS]).withDefault('3').withOptions({ history: 'replace', scroll: false }));
-  const [mode, setMode] = useQueryState('mode',
-    parseAsStringEnum<PredictMode>(MODES).withDefault('normal').withOptions({ history: 'replace', scroll: false }));
+  const [rawMode, setMode] = useQueryState('mode',
+    parseAsStringEnum<Mode>(MODES).withDefault('normal').withOptions({ history: 'replace', scroll: false }));
+  const mode = puzzleId === '3' ? rawMode : 'normal';
+  const pairMode = mode === 'ff';
+  const stageDimming = useStageDimming();
+  const [rawPairs, setPairs] = useQueryState('pairs',
+    parseAsInteger.withDefault(2).withOptions({ history: 'replace', scroll: false }));
+  const pairCount = PAIR_COUNTS.find(n => n === rawPairs) ?? 2;
+  const [filled, setFilled] = useQueryState('xx',
+    parseAsStringEnum<Psf2lSlotPair>([...PSF2L_SLOT_PAIRS]).withDefault('BL+FL').withOptions({ history: 'replace', scroll: false }));
+  const [leading, setLeading] = useQueryState('first',
+    parseAsStringEnum<F2LSlot>([...F2L_SLOTS]).withOptions({ history: 'replace', scroll: false }));
+  const diagonal = DIAGONAL.includes(filled);
+  const open = freeSlots(filled, leading);
   const [rawTrack, setTrack] = useQueryState('piece',
     parseAsStringEnum<PredictTrack>(ALL_TRACKS).withDefault('pair').withOptions({ history: 'replace', scroll: false }));
   const [rawSource, setSource] = useQueryState('src',
@@ -321,14 +341,16 @@ function PredictPageInner() {
     parseAsInteger.withOptions({ history: 'replace', scroll: false }));
   const [crossEdges, setCrossEdges] = useQueryState('edges',
     parseAsInteger.withDefault(1).withOptions({ history: 'replace', scroll: false }));
-  const [orientation, setOrientation] = useQueryState('ori',
-    parseAsStringEnum<string>(CUBE_ORIENTATIONS.map((o) => o.value)).withDefault('').withOptions({ history: 'replace', scroll: false }));
+  const [rawOrientation, setOrientation] = useQueryState('ori',
+    parseAsStringEnum<string>(CUBE_ORIENTATIONS.map((o) => o.value)).withOptions({ history: 'replace', scroll: false }));
+  const orientation = rawOrientation ?? (pairMode ? 'z2' : '');
   const [alg, setAlg] = useQueryState('alg',
     parseAsString.withDefault('').withOptions({ history: 'replace', scroll: false }));
   const [transparent, setTransparent] = useQueryState('transparent',
     parseAsBoolean.withDefault(true).withOptions({ history: 'replace', scroll: false }));
 
-  const [challenge, setChallenge] = useState<PredictBoardChallenge | null>(null);
+  const [challenge, setChallenge] = useState<Prediction | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
   const [algError, setAlgError] = useState<MoveInputError | null>(null);
   const [keyboardToggleContainer, setKeyboardToggleContainer] = useState<HTMLDivElement | null>(null);
   const [found, setFound] = useState<boolean[]>([]);
@@ -359,11 +381,11 @@ function PredictPageInner() {
 
   // URL 上可能留着别的拼图的档(换拼图不清参数),这里当场钳到本拼图有的那几档。
   const tracks = useMemo(() => (is333 ? CUBE333_TRACKS : trackOptions(puzzle)), [is333, puzzle]);
-  const track = tracks.includes(rawTrack) ? rawTrack : tracks[0];
+  const track = pairMode ? 'pair' : tracks.includes(rawTrack) ? rawTrack : tracks[0];
   const sources = is333 ? SOURCES : PUZZLE_SOURCES;
-  const source = sources.includes(rawSource) ? rawSource : 'random';
+  const source = pairMode ? 'f2lAlg' : sources.includes(rawSource) ? rawSource : 'random';
   const moveCount = rawMoveCount ?? puzzle.defaultMoveCount;
-  const statsGroup = `predict:${puzzleId}:${is333 ? mode : 'normal'}:${track}:${source}:${moveCount}:${crossEdges}`;
+  const statsGroup = pairMode ? `predict:3:ff:${pairCount}` : `predict:${puzzleId}:${mode}:${track}:${source}:${moveCount}:${crossEdges}`;
   const { record } = useTrainingStats(statsGroup);
   const recordPrediction = useCallback((correct: boolean) => {
     if (statsRecordedRef.current) return;
@@ -400,10 +422,11 @@ function PredictPageInner() {
    * 换拼图那一帧 `challenge` 还是上一个拼图的(贴纸数都不一样),直接喂给题板会越界。
    * 出题的 effect 随后就会补上,这里先当作「还没出题」。
    */
-  const ch = challenge && challenge.startColors.length === total ? challenge : null;
+  const ch = challenge && challenge.startColors.length === total && !!challenge.quiz === pairMode ? challenge : null;
   const snapshotRef = useRef<PredictSnapshot | null>(null);
   snapshotRef.current = ch ? {
     challenge: ch,
+    selected,
     found,
     elapsed,
     trainingEventId: trainingEventIdRef.current,
@@ -412,7 +435,9 @@ function PredictPageInner() {
     assisted: assistedRef.current,
   } : null;
 
-  const solved = ch != null && found.length > 0 && found.length === ch.targets.length && found.every(Boolean);
+  const quiz = ch?.quiz;
+  const waitingForChoice = pairMode && (!quiz || selected === null);
+  const solved = quiz ? selected !== null : ch != null && found.length > 0 && found.length === ch.targets.length && found.every(Boolean);
   const totalSteps = ch?.moves.length ?? 0;
 
   /**
@@ -435,13 +460,14 @@ function PredictPageInner() {
   const restoreSnapshot = useCallback((snapshot: PredictSnapshot) => {
     autoAdvance.cancel();
     setChallenge(snapshot.challenge);
+    setSelected(snapshot.selected);
     setFound(snapshot.found);
     setFeedback(null);
     setElapsed(snapshot.elapsed);
     setStep(0);
     setPlaying(false);
     setViewResetSeq((seq) => seq + 1);
-    setReviewingHistory(snapshot.found.every(Boolean));
+    setReviewingHistory(snapshot.challenge.quiz ? snapshot.selected !== null : snapshot.found.every(Boolean));
     startedAt.current = Date.now() - snapshot.elapsed * 1000;
     statsRecordedRef.current = snapshot.statsRecorded;
     assistedRef.current = snapshot.assisted;
@@ -472,7 +498,7 @@ function PredictPageInner() {
       setPast((items) => [...items, currentSnapshot]);
       setFuture([]);
     }
-    const next: PredictBoardChallenge = is333
+    const next: Prediction = mode === 'ff' ? generatePairQuiz(pairCount, filled, leading) : is333
       ? generateChallenge({
         mode, kind: track as PieceKind, source, moveCount, crossEdges, orientation, customMoves,
       })
@@ -480,6 +506,7 @@ function PredictPageInner() {
         puzzle, track, source: source === 'custom' ? 'custom' : 'random', moveCount, customMoves,
       });
     setChallenge(next);
+    setSelected(null);
     setFound(next.targets.map(() => false));
     setFeedback(null);
     setStep(0);
@@ -492,7 +519,7 @@ function PredictPageInner() {
     assistedRef.current = false;
     trainingEventIdRef.current = createTrainingEvidenceEventId('predict');
     submittedTrainingEventRef.current = null;
-  }, [autoAdvance.cancel, puzzle, is333, mode, track, source, moveCount, crossEdges, orientation]);
+  }, [autoAdvance.cancel, puzzle, is333, mode, track, source, moveCount, crossEdges, orientation, pairCount, filled, leading]);
 
   const previousQuestion = useCallback(() => {
     const previous = past.at(-1);
@@ -534,10 +561,10 @@ function PredictPageInner() {
         mode,
         track,
         source,
-        moveCount,
+        moveCount: quiz ? totalSteps : moveCount,
       },
     });
-  }, [puzzleId, mode, track, source, moveCount]);
+  }, [puzzleId, mode, track, source, moveCount, quiz, totalSteps]);
 
   useEffect(() => {
     const destination = parseTrainingAssignmentDestination(trainingSearch?.toString() ?? '');
@@ -575,6 +602,21 @@ function PredictPageInner() {
     const id = setTimeout(() => setStep((s) => s + 1), PLAY_STEP_MS);
     return () => clearTimeout(id);
   }, [playing, step, totalSteps]);
+
+  // Let the replay finish before auto-advancing. Manual review stays on this question.
+  useEffect(() => {
+    if (!quiz || !solved || reviewingHistory || playing || step !== totalSteps) return;
+    autoAdvance.schedule(nextQuestion);
+    return autoAdvance.cancel;
+  }, [quiz, solved, reviewingHistory, playing, step, totalSteps, autoAdvance, nextQuestion]);
+
+  const choosePair = (index: number) => {
+    if (!quiz || selected !== null) return;
+    const correct = index === quiz.correct;
+    setSelected(index);
+    recordPrediction(correct);
+    submitPredictionTrainingEvidence(correct);
+  };
 
   // 题板通过 ref 拿最新的这个闭包,所以直接读 state 就行 —— 别把 setFeedback 塞进
   // setFound 的 updater 里,那是 reducer 里做副作用,StrictMode 双调用会把它吞掉。
@@ -681,14 +723,20 @@ function PredictPageInner() {
         />
 
         {is333 && (
-          <LiquidGlassChips<PredictMode>
+          <LiquidGlassChips<Mode>
             items={MODES} value={mode} onChange={(v) => void setMode(v)}
             getLabel={(m) => tr(MODE_LABELS[m])}
             ariaLabel={tr({ zh: '模式', en: 'Mode' })}
           />
         )}
 
-        {crossMode ? (
+        {pairMode ? (
+          <LiquidGlassChips<PairCount>
+            items={PAIR_COUNTS} value={pairCount} onChange={n => void setPairs(n)}
+            getLabel={n => n === 2 ? 'XXcross' : tr({ zh: `剩 ${n} 组`, en: `${n} pairs left` })}
+            ariaLabel={tr({ zh: '剩余组数', en: 'Remaining pairs' })}
+          />
+        ) : crossMode ? (
           <div className="predict-control">
             <span>{tr({ zh: '找几条', en: 'Edges' })}</span>
             <LiquidGlassChips<number>
@@ -710,11 +758,11 @@ function PredictPageInner() {
           />
         )}
 
-        <LiquidGlassChips<ScrambleSource>
+        {!pairMode && <LiquidGlassChips<ScrambleSource>
           items={sources} value={source} onChange={(v) => void setSource(v)}
           getLabel={(s) => tr(SOURCE_LABELS[s])}
           ariaLabel={tr({ zh: '公式来源', en: 'Move source' })}
-        />
+        />}
 
         {source === 'random' && (
           <label className="predict-control predict-control--inline">
@@ -748,6 +796,10 @@ function PredictPageInner() {
             onChange={(v) => void setTransparent(v)}
             label={tr({ zh: '透明', en: 'Transparent' })}
           />
+          {typeof puzzle.sim === 'number' && (
+            <BoolToggle value={stageDimming} onChange={setStageDimming}
+              label={tr({ zh: '压暗辅助色块', en: 'Dim reference stickers' })} />
+          )}
           <p className="predict-origin">
             {tr({ zh: '复刻自 Dan Boharon 的 ', en: 'Ported from Dan Boharon’s ' })}
             <a href={ORIGIN_URL} target="_blank" rel="noreferrer">
@@ -756,6 +808,33 @@ function PredictPageInner() {
             </a>
           </p>
         </TrainingSettings>
+
+        {pairMode && pairCount === 2 && (
+          <div className="predict-xx">
+            <div className="predict-xx-layout">
+              <LiquidGlassChips
+                items={['adjacent', 'diagonal']} value={diagonal ? 'diagonal' : 'adjacent'}
+                onChange={v => void setFilled(v === 'diagonal' ? 'FL+BR' : 'BL+FL')}
+                getLabel={v => v === 'diagonal' ? tr({ zh: '对角槽', en: 'Diagonal' }) : tr({ zh: '相邻槽', en: 'Adjacent' })}
+                ariaLabel={tr({ zh: '已完成的槽位关系', en: 'Solved slot layout' })}
+              />
+              <label className="predict-control predict-control--inline">
+                <span>{tr({ zh: '已完成', en: 'Solved' })}</span>
+                <select className="predict-select" value={filled}
+                  onChange={e => void setFilled(e.target.value as Psf2lSlotPair)}>
+                  {(diagonal ? DIAGONAL : ADJACENT).map(pair =>
+                    <option key={pair} value={pair}>{pair.replace('+', ' + ')}</option>)}
+                </select>
+              </label>
+            </div>
+            <div className="predict-control predict-control--inline">
+              <span>{tr({ zh: '先做', en: 'Solve first' })}</span>
+              <F2lSlotSelector selected={[open[0]]} disabledSlots={filled.split('+')}
+                ariaLabel={tr({ zh: '选择先做的自由槽', en: 'First open slot to solve' })}
+                onSelect={slot => void setLeading(slot)} />
+            </div>
+          </div>
+        )}
 
         {source === 'custom' && (
           <div className="predict-control predict-control--alg">
@@ -799,12 +878,13 @@ function PredictPageInner() {
         )}
       </div>
 
-      <div className="predict-boardcol">
+      <div className={waitingForChoice ? 'predict-boardcol is-predicting' : 'predict-boardcol'}>
         <PracticeStage elapsed={elapsed} feedback={feedback?.kind ?? null}>
           <PredictBoard
             key={puzzleId}
             puzzle={puzzle}
             labels={labels}
+            mask={quiz?.mask}
             bright={bright}
             dim={dim}
             onSticker={onSticker}
@@ -847,8 +927,8 @@ function PredictPageInner() {
       <section className="predict-moves">
         <ol className="predict-move-list">
           {ch?.moves.map((m, i) => {
-            // 金字塔 / 斜转 / 枫叶的记号是顶点、不是面,给它上「面色」会误导 —— 那就不上色。
-            const letter = puzzle.moveFace(m);
+            // F+F 的公式统一用单色，方便把注意力放在要跟踪的角块和棱块上。
+            const letter = pairMode ? null : puzzle.moveFace(m);
             const face = letter ? shown[puzzle.faceColor[letter]] : null;
             // 已经转过的压暗,刚做完的那一步描一圈(= step - 1,与 /recon、/sim 同一口径)。
             const state = step === 0 ? '' : i === step - 1 ? 'is-current' : i < step ? 'is-done' : '';
@@ -859,7 +939,8 @@ function PredictPageInner() {
                   className={`predict-move${face ? '' : ' is-plain'}${state ? ` ${state}` : ''}`}
                   style={face ? { background: PREDICT_FILL[face], color: PREDICT_ON_FILL[face] } : undefined}
                   aria-current={i === step - 1 ? 'step' : undefined}
-                  title={tr({ zh: `同步到第 ${i + 1} 步`, en: `Jump to move ${i + 1}` })}
+                  title={waitingForChoice ? undefined : tr({ zh: `同步到第 ${i + 1} 步`, en: `Jump to move ${i + 1}` })}
+                  disabled={waitingForChoice}
                   onClick={() => seek(i + 1)}
                 >
                   {m}
@@ -872,36 +953,40 @@ function PredictPageInner() {
             公式按钮本身就是面色,图例只是把同一件事再写一遍,撤掉。 */}
       </section>
 
-      <div className="predict-prompt">
-        {promptGroups.map((g) => {
-          const color = faceColorOf(g.colorFace);
-          const piece = TRACK_LABELS[g.kind];
-          const done = g.done === g.total;
-          return (
-            <p key={g.key} className={done ? 'is-found' : undefined}>
-              {done && <Check size={15} aria-hidden="true" />}
-              {tr({
-                zh: g.total > 1 ? `点击${g.total}条高亮${piece.zh}上的` : `点击高亮${piece.zh}上的`,
-                en: 'Click where the ',
-              })}
-              <b className="predict-color" style={{ background: PREDICT_FILL[color], color: PREDICT_ON_FILL[color] }}>
-                {colorChipLabel(color)}
-              </b>
-              {tr({
-                zh: g.total > 1 ? '最终落到的格子(顺序不限)。' : '最终落到的那一格。',
-                en: g.total > 1
-                  ? ` stickers on the ${g.total} highlighted ${piece.en.toLowerCase()}s end up (any order).`
-                  : ` sticker of the highlighted ${piece.en.toLowerCase()} ends up.`,
-              })}
+      {quiz ? (
+        <PairOptions quiz={quiz} selected={selected} orientation={orientation} onSelect={choosePair} />
+      ) : (
+        <div className="predict-prompt">
+          {promptGroups.map((g) => {
+            const color = faceColorOf(g.colorFace);
+            const piece = TRACK_LABELS[g.kind];
+            const done = g.done === g.total;
+            return (
+              <p key={g.key} className={done ? 'is-found' : undefined}>
+                {done && <Check size={15} aria-hidden="true" />}
+                {tr({
+                  zh: g.total > 1 ? `点击${g.total}条高亮${piece.zh}上的` : `点击高亮${piece.zh}上的`,
+                  en: 'Click where the ',
+                })}
+                <b className="predict-color" style={{ background: PREDICT_FILL[color], color: PREDICT_ON_FILL[color] }}>
+                  {colorChipLabel(color)}
+                </b>
+                {tr({
+                  zh: g.total > 1 ? '最终落到的格子(顺序不限)。' : '最终落到的那一格。',
+                  en: g.total > 1
+                    ? ` stickers on the ${g.total} highlighted ${piece.en.toLowerCase()}s end up (any order).`
+                    : ` sticker of the highlighted ${piece.en.toLowerCase()} ends up.`,
+                })}
+              </p>
+            );
+          })}
+          {solved && (
+            <p className="predict-done">
+              {tr({ zh: `全对!用时 ${clock(elapsed)}`, en: `Solved in ${clock(elapsed)}` })}
             </p>
-          );
-        })}
-        {solved && (
-          <p className="predict-done">
-            {tr({ zh: `全对!用时 ${clock(elapsed)}`, en: `Solved in ${clock(elapsed)}` })}
-          </p>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       <div className="predict-actions">
         {past.length > 0 && (

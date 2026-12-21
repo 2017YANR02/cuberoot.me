@@ -11,7 +11,13 @@ export async function addNotificationOpenListener(listener: (value: Notification
     const receive = (value: unknown) => { const opened = parseNotificationOpen(value); if (opened) listener(opened); };
     if (Capacitor.getPlatform() === 'ios') {
       handles.push(await plugin.addListener('notificationOpened', receive));
-      receive((await plugin.pendingNotification()).notification);
+      // WebKit may have been suspended when the native notification delegate
+      // fired. The shared queue deduplicates the event and the retained tap.
+      const readPending = async () => receive((await plugin.pendingNotification()).notification);
+      handles.push(await App.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) void readPending().catch(() => undefined);
+      }));
+      await readPending().catch(() => undefined);
     } else if (Capacitor.getPlatform() === 'android') {
       const receiveUrl = ({ url }: { url: string }) => { const opened = parseNotificationOpenUrl(url); if (opened) listener(opened); };
       handles.push(await App.addListener('appUrlOpen', receiveUrl));

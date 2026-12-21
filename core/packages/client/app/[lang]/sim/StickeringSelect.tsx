@@ -19,6 +19,8 @@ import { CUSTOM_STICKERING, customMaskFn, countSids, type PickGrain, type Custom
 import { resolveStageMaskFn, stickeringSelectGroupsFor, VC_MASK_LABEL } from './engine/nxn/vcStageMask';
 import { applyMaskConfig, presetMaskFn, maskLabelOverride, maskRowsForOrder, PRESET_GROUP } from './engine/nxn/maskConfig';
 import { PRESET_PREFIX } from '@/lib/sim-masks-api';
+import BoolToggle from '@/components/BoolToggle';
+import { displayStageMask, useStageDimming, setStageDimming } from '@/lib/sim-stage-dimming';
 import { useSimMasks } from './useSimMasks';
 import SimMaskAdmin from './SimMaskAdmin';
 import CubeColorChip from '@/components/CubeColorChip/CubeColorChip';
@@ -141,6 +143,8 @@ export default function StickeringSelect({
   const admin = useIsAdmin();
   const isAdmin = admin && editable;
   const { rows, layouts, reload } = useSimMasks();
+  const stageDimming = useStageDimming();
+  const [displayOpen, setDisplayOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [adminBusy, setAdminBusy] = useState(false);
@@ -184,19 +188,25 @@ export default function StickeringSelect({
         onOpenChange={(open) => {
           if (adminBusy) return;
           setMenuOpen(open);
-          if (!open) setAdminOpen(false);
+          if (!open) { setAdminOpen(false); setDisplayOpen(false); }
         }}
         label={label(value)}
         value={value}
         onChange={onChange}
         triggerTooltip={t('按阶段展示色块:所选阶段相关的贴纸保持彩色,其余变暗或置灰', 'Stage stickering: keep the stickers of the chosen stage colored, dim or gray out the rest')}
         ariaLabel={adminOpen ? t('遮罩清单管理', 'Manage mask list') : t('按阶段展示色块', 'Stage stickering')}
-        footer={isAdmin && order > 0 && !adminOpen ? () => (
+        footer={editable && order > 0 && !adminOpen ? () => (
           <div className="sim-stage-menu-heading">
             <span className="sim-stage-group">{t('阶段', 'Stickering')}</span>
-            <Tooltip content={t('编辑', 'Edit')}>{tip => <button {...tip} type="button" className="sim-stage-edit-button" onClick={() => setAdminOpen(true)} aria-label={t('编辑', 'Edit')}>
-              <Settings size={14} />
+            {isAdmin && <button type="button" className="sim-stage-edit-button"
+              onClick={() => setAdminOpen(true)}>{t('编辑', 'Edit')}</button>}
+            <Tooltip content={t('遮罩设置', 'Mask settings')}>{tip => <button {...tip} type="button"
+              className="sim-stage-edit-button" onClick={() => setDisplayOpen(v => !v)}
+              aria-expanded={displayOpen} aria-label={t('遮罩设置', 'Mask settings')}>
+              <Settings size={16} />
             </button>}</Tooltip>
+            {displayOpen && <BoolToggle className="sim-stage-dimming" value={stageDimming}
+              onChange={setStageDimming} label={t('压暗辅助色块', 'Dim reference stickers')} />}
           </div>
         ) : undefined}
         panelContent={isAdmin && adminOpen && order > 0 ? (
@@ -230,7 +240,7 @@ export default function StickeringSelect({
         ) : undefined}
         items={[
           ...groups.flatMap(g => [
-            ...(isAdmin && order > 0 && g.group === 'Stickering' ? [] : [
+            ...(editable && order > 0 && g.group === 'Stickering' ? [] : [
               { value: `group:${g.group}`, disabled: true, label: <span className="sim-stage-group">{groupLabel(g.group, t)}</span> },
             ]),
             ...g.items.filter(name => editable || name !== CUSTOM_STICKERING).map(name => ({
@@ -243,7 +253,7 @@ export default function StickeringSelect({
                         order={order}
                         faceColors={faceColors}
                         getMask={() => name === CUSTOM_STICKERING ? customMaskFn(order, mask, pick, rest)
-                          : presetMaskFn(order, name, rows) ?? resolveStageMaskFn(order, name)}
+                          : displayStageMask(presetMaskFn(order, name, rows) ?? resolveStageMaskFn(order, name), !editable || stageDimming)}
                       />
                     </LazyVisible>
                   )}

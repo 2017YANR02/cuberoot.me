@@ -9,7 +9,7 @@ import { inlineReviewVideoProps } from '@cuberoot/timer-ui/video/movie-player';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { copyClipboardText } from '@/lib/clipboard';
 import {
-  ChevronDown, Keyboard as IconKeyboard, Upload as IconUpload,
+  ChevronDown, ChevronsUp, Keyboard as IconKeyboard, Upload as IconUpload,
   Download as IconExport,
   ArrowRight, CirclePlus, X,
 } from '@app-foundation/icons/lucide';
@@ -39,6 +39,7 @@ async function loadMediaInfo() {
   mediaInfoFactory = mod.default;
   return mediaInfoFactory;
 }
+import { readVideoTimeline, type VideoTimeline } from '@/lib/video-tools/video-timeline';
 import { exportVideoClip, exportVideoFrame } from '@/lib/video-tools/export';
 import { useFrameBuffer, IS_MOBILE } from './useFrameBuffer';
 import { VideoInfoButton, DecodeErrorCard, LoadingProgressOverlay } from './VideoInfoPanels';
@@ -149,12 +150,75 @@ async function fsEnsurePermission(handle: FileSystemDirectoryHandle, prompt: boo
 function formatTime(seconds: number): string {
   if (!isFinite(seconds) || isNaN(seconds)) return '00:00:000';
   const negative = seconds < 0;
-  const abs = Math.abs(seconds);
-  const m = Math.floor(abs / 60).toString().padStart(2, '0');
-  const s = Math.floor(abs % 60).toString().padStart(2, '0');
-  const ms = Math.round((abs % 1) * 1000).toString().padStart(3, '0');
+  const abs = Math.round(Math.abs(seconds) * 1000);
+  const m = Math.floor(abs / 60000).toString().padStart(2, '0');
+  const s = Math.floor(abs / 1000 % 60).toString().padStart(2, '0');
+  const ms = (abs % 1000).toString().padStart(3, '0');
   const formatted = `${m}:${s}:${ms}`;
   return negative ? `-${formatted}` : formatted;
+}
+
+function FrameSeekPreview({ src, seconds, label, videoStyle, thumbnail, exact }: {
+  src: string; seconds: number; label: string; videoStyle: React.CSSProperties;
+  thumbnail: ImageBitmap | null; exact: boolean;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const decoder = useRef<HTMLVideoElement | null>(null);
+
+  // 移动中只画缓存，重复命中同一关键帧时不重绘。
+  useLayoutEffect(() => {
+    if (!thumbnail?.width) return;
+    const c = canvas.current!;
+    c.getContext('2d')?.drawImage(thumbnail, 0, 0, c.width, c.height);
+  }, [thumbnail]);
+
+  // 停稳后才按需解码，复用独立游标，不抢主播放器的预取队列。
+  useEffect(() => {
+    if (exact) return;
+    const timer = window.setTimeout(() => {
+      const video = decoder.current ??= document.createElement('video');
+      const seek = () => { video.currentTime = Math.min(seconds, video.duration); };
+      video.onseeked = () => {
+        const c = canvas.current;
+        if (c && !video.seeking && video.videoWidth) {
+          c.getContext('2d')?.drawImage(video, 0, 0, c.width, c.height);
+        }
+      };
+      if (!video.src) {
+        video.muted = true;
+        video.playsInline = true;
+        video.disableRemotePlayback = true;
+        video.onloadedmetadata = seek;
+        video.src = src;
+      } else if (!video.readyState) {
+        video.onloadedmetadata = seek;
+      } else {
+        seek();
+      }
+    }, 100);
+    return () => {
+      clearTimeout(timer);
+      if (decoder.current) decoder.current.onloadedmetadata = decoder.current.onseeked = null;
+    };
+  }, [src, seconds, exact]);
+
+  useEffect(() => () => {
+    const video = decoder.current;
+    if (!video) return;
+    video.removeAttribute('src');
+    video.load();
+    decoder.current = null;
+  }, []);
+
+  return <div className="fc-seek-preview" aria-hidden="true">
+    <div className="fc-seek-hint"><ChevronsUp size={15} />
+      {tr({ zh: '向上拉以精确地调整播放进度', en: 'Pull up for precise seeking' })}
+    </div>
+    <div className="fc-seek-image">
+      <canvas ref={canvas} width={560} height={360} style={videoStyle} />
+    </div>
+    <span>{label}</span>
+  </div>;
 }
 
 // ── MediaInfo FPS 检测 ──────────────────────────────────────────────────
@@ -284,7 +348,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
 
   // 视频状态
   const [videoSrc, setVideoSrc] = useState<string | null>(null);
-  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [{ file: videoFile, timeline }, setSource] = useState<{ file: File | null; timeline: VideoTimeline | null }>({ file: null, timeline: null });
 
   const [videoName, setVideoName] = useState('');
   const [videoAspect, setVideoAspect] = useState<number>();
@@ -392,24 +456,10 @@ export default function FrameCountPage({ active, onReconstruct }: {
   // 把 file 交给 WebCodecs, 避免抢读. videoFirstFrameReady 在下面声明, 但 React hooks 顺序无所谓
   // (useState 一次性返回, 不在乎彼此声明位置).
   const [videoFirstFrameReady, setVideoFirstFrameReady] = useState(false);
-  const { getFrame, prefetch, getKeyFrameThumb, keyFrameThumbs, isReady: frameBufferReady, decoderDead, loadProgress, parseFailed, audioInfo, vfrInfo, samples: fbSamples, decoderConfig: fbDecoderConfig, findStartFrameByTimestamp, getFrameTimestamp } = useFrameBuffer(videoFirstFrameReady ? videoFile : null, videoFps);
+  const { getFrame, prefetch, getKeyFrameThumb, keyFrameThumbs, isReady: frameBufferReady, decoderDead, loadProgress, parseFailed, audioInfo, vfrInfo, samples: fbSamples, decoderConfig: fbDecoderConfig } = useFrameBuffer(videoFirstFrameReady ? videoFile : null, videoFps, timeline);
 
-  // ── 从 mp4box samples 反推 fps —— iOS Safari 上 MediaInfo WASM 加载失败时的兜底 ──
-  // FrameBuffer READY 后 samples 里每一帧都有精确 timestamp, 比 MediaInfo 读容器元数据更可靠。
-  // 命中任一情况都会同步 videoFps: (1) MediaInfo 失败 fps 仍为默认 60; (2) MediaInfo 给的值和 mp4box 计算值偏差 >0.01。
-  useEffect(() => {
-    if (!frameBufferReady || fbSamples.length === 0) return;
-    const last = fbSamples[fbSamples.length - 1];
-    const durSec = (last.timestamp + last.duration) / 1_000_000;
-    if (durSec <= 0) return;
-    const realFps = Math.round((fbSamples.length / durSec) * 100) / 100;
-    if (realFps > 0 && Math.abs(realFps - videoFps) > 0.01) {
-      console.log(`[FCLog] fps auto-corrected from mp4box samples: ${videoFps} → ${realFps}`);
-      setVideoFps(realFps);
-    }
-    // videoFps 故意不放进依赖 —— 只在 READY 或 sample 集变化时触发一次校正
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frameBufferReady, fbSamples]);
+  // 帧号始终指向可见画面。只有缺少逐帧数据时才按平均帧率估算。
+  const frameTime = (frame: number) => timeline?.timeAt(frame) ?? frame / videoFps;
 
   // Timeline 缩略图个数 — 按设备/方向自适应
   // 移动端竖屏 5 / 移动端横屏 7 / 桌面 10
@@ -481,19 +531,12 @@ export default function FrameCountPage({ active, onReconstruct }: {
     const adjustedTime = truncatedTime + 0.009;                 // 和 WCA 公式一致的目标时差
     const framesBack = timeToFrames(solveTimeNum, videoFps);
     const byFps = Math.max(0, endFrame - framesBack);
-    const byTsRaw = fbSamples.length > 0 ? findStartFrameByTimestamp(endFrame, adjustedTime) : null;
-    const byTs = byTsRaw !== null ? Math.max(0, byTsRaw) : null;
-    // End sample 的 timestamp (秒), 用于 timestamp 方法的公式展示
-    const endSampleTs = fbSamples.length > endFrame && endFrame >= 0
-      ? fbSamples[endFrame].timestamp / 1_000_000
-      : null;
+    const endSampleTs = timeline?.pts[endFrame] ?? null;
     const targetTs = endSampleTs !== null ? endSampleTs - adjustedTime : null;
-    // byTs 这一帧的实际 timestamp, 展示它与 target 的贴合度
-    const byTsSampleTs = (byTs !== null && fbSamples.length > byTs)
-      ? fbSamples[byTs].timestamp / 1_000_000
-      : null;
+    const byTs = timeline && targetTs !== null ? timeline.frameAt(targetTs) : null;
+    const byTsSampleTs = byTs !== null && timeline ? timeline.pts[byTs] : null;
     return { endFrame, framesBack, byFps, byTs, truncatedTime, endSampleTs, targetTs, byTsSampleTs };
-  }, [solveTimeNum, videoFps, activeSolve, currentFrame, fbSamples, findStartFrameByTimestamp]);
+  }, [solveTimeNum, videoFps, activeSolve, currentFrame, timeline]);
 
   // 图像 transform CSS（应用到 video 元素）
   const getVideoStyle = useCallback((): React.CSSProperties => {
@@ -642,12 +685,12 @@ export default function FrameCountPage({ active, onReconstruct }: {
           ctx.drawImage(bmpNow, 0, 0);
         }
         setUseCanvasDisplay(true);
-        video.currentTime = (f + 0.5) / videoFps;
+        video.currentTime = timeline?.midpoint(f) ?? (f + 0.5) / videoFps;
       } else {
         console.log('[FCLog] seekToFrame cache miss — entering tryRender loop (normal)', { f, totalFrames });
         // 缓存未命中: 让 video 元素开始粗略 seek (作为背景 fallback)
         // 但保持 useCanvasDisplay 现状 — 拖动时 canvas 上的旧帧比 "seek 中的黑屏 video" 观感更好
-        video.currentTime = (f + 0.5) / videoFps;
+        video.currentTime = timeline?.midpoint(f) ?? (f + 0.5) / videoFps;
         // 启动后台精确解码,完成后在 canvas 上画新帧 (小批量,避免拖动时反复 supersede)
         prefetch(f, 10);
         let tries = 0;
@@ -705,13 +748,13 @@ export default function FrameCountPage({ active, onReconstruct }: {
               doSeek();
             }
           }, { once: true });
-          video.currentTime = (target + 0.5) / videoFps;
+          video.currentTime = timeline?.midpoint(target) ?? (target + 0.5) / videoFps;
           setUseCanvasDisplay(false);
         };
         doSeek();
       }
     }
-  }, [videoFps, totalFrames, frameBufferReady, getFrame, prefetch]);
+  }, [timeline, videoFps, totalFrames, frameBufferReady, getFrame, prefetch]);
 
   // 用 ref 追踪帧号，避免快速连按时闭包中 currentFrame 过时
   const currentFrameRef = useRef(0);
@@ -755,7 +798,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
             ctx.drawImage(bmp, 0, 0);
           }
           setUseCanvasDisplay(true);
-          video.currentTime = (target + 0.5) / videoFps;
+          video.currentTime = timeline?.midpoint(target) ?? (target + 0.5) / videoFps;
         } else {
           seekRafRef.current = requestAnimationFrame(tryRender);
         }
@@ -773,22 +816,22 @@ export default function FrameCountPage({ active, onReconstruct }: {
               doSeek();
             }
           }, { once: true });
-          video.currentTime = (target + 0.5) / videoFps;
+          video.currentTime = timeline?.midpoint(target) ?? (target + 0.5) / videoFps;
           setUseCanvasDisplay(false);
         };
         doSeek();
       }
     }
-  }, [videoFps, trimStart, trimEnd, totalFrames, frameBufferReady, getFrame, prefetch]);
+  }, [timeline, videoFps, trimStart, trimEnd, totalFrames, frameBufferReady, getFrame, prefetch]);
 
   const stepSeconds = useCallback((s: number) => {
     const video = videoRef.current;
     if (!video || videoFps <= 0) return;
     const newTime = Math.max(0, video.currentTime + s);
     video.currentTime = newTime;
-    setCurrentFrame(Math.floor(newTime * videoFps));
+    setCurrentFrame(timeline?.frameAt(newTime) ?? Math.floor(newTime * videoFps));
     setUseCanvasDisplay(false);
-  }, [videoFps]);
+  }, [timeline, videoFps]);
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
@@ -875,7 +918,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       if (startFrameMethod === 'timestamp') {
         // 和 WCA 公式 (⌊time⌋₂+.009) 对齐,两种方法查询同一个目标时间点
         const truncated = truncateCs(solveTimeNum);
-        const tsFrame = findStartFrameByTimestamp(currentFrame, truncated + 0.009);
+        const tsFrame = timeline?.frameAt(timeline.timeAt(currentFrame) - (truncated + 0.009));
         // samples 未就绪时 fallback 到 fps 公式, 不让用户等
         startFrame = tsFrame ?? Math.max(0, currentFrame - timeToFrames(solveTimeNum, videoFps));
       } else {
@@ -894,7 +937,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
         return next;
       });
     }
-  }, [activeSolveIdx, currentFrame, solves, showToast, solveTimeNum, videoFps, seekToFrame, startFrameMethod, findStartFrameByTimestamp, t]);
+  }, [activeSolveIdx, currentFrame, solves, showToast, solveTimeNum, videoFps, seekToFrame, startFrameMethod, timeline, t]);
 
   const removeMark = useCallback((idx: number) => {
     setSolves(prev => {
@@ -984,10 +1027,10 @@ export default function FrameCountPage({ active, onReconstruct }: {
     const hasRVFC = typeof video.requestVideoFrameCallback === 'function';
     if (hasRVFC) {
       let handle: number;
-      const onFrame = () => {
+      const onFrame: VideoFrameRequestCallback = (_, metadata) => {
         // 只在播放时由 video 驱动 currentFrame；手动 step 时 video 被 pause，RVFC 不会干扰
         if (videoFps > 0 && !video.paused) {
-          setCurrentFrame(Math.floor(video.currentTime * videoFps));
+          setCurrentFrame(timeline?.frameAt(metadata.mediaTime + 0.000001) ?? Math.floor(video.currentTime * videoFps));
         }
         handle = video.requestVideoFrameCallback(onFrame);
       };
@@ -996,13 +1039,13 @@ export default function FrameCountPage({ active, onReconstruct }: {
     } else {
       const onTimeUpdate = () => {
         if (videoFps > 0 && !video.paused) {
-          setCurrentFrame(Math.floor(video.currentTime * videoFps));
+          setCurrentFrame(timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps));
         }
       };
       video.addEventListener('timeupdate', onTimeUpdate);
       return () => video.removeEventListener('timeupdate', onTimeUpdate);
     }
-  }, [videoSrc, videoFps]);
+  }, [timeline, videoSrc, videoFps]);
 
   // ── 文件加载 ──
 
@@ -1012,6 +1055,8 @@ export default function FrameCountPage({ active, onReconstruct }: {
     const sameVideo = current.file === file && current.readyFile === file;
     if (sameVideo && !initialSolves?.length) return;
     const sequence = ++loadSequenceRef.current;
+    const clock = await readVideoTimeline(file);
+    if (sequence !== loadSequenceRef.current) return;
     setStartFrameMethod(method);
     if (!sameVideo) {
       pendingDragPlayback.current?.abort();
@@ -1020,11 +1065,11 @@ export default function FrameCountPage({ active, onReconstruct }: {
       // Let the video element decode its first frame before WebCodecs reads the new blob.
       setVideoFirstFrameReady(false);
       setVideoSrc(URL.createObjectURL(file));
-      setVideoFile(file);
+      setSource({ file, timeline: clock });
       setVideoName(file.name);
       setVideoAspect(undefined);
       setCurrentFrame(0);
-      setTotalFrames(0);
+      setTotalFrames(clock?.count ?? 0);
       setTrimStart(0);
       setTrimEnd(0);
       setCropMode(false);
@@ -1053,7 +1098,9 @@ export default function FrameCountPage({ active, onReconstruct }: {
     setSolves(finalSolves);
     setActiveSolveIdx(0);
     setSelectedMarkIdx(null);
-    if (initialFps && initialFps > 0) {
+    if (clock) {
+      setVideoFps(clock.fps);
+    } else if (initialFps && initialFps > 0) {
       setVideoFps(initialFps);
     } else if (!sameVideo) {
       const detected = await detectFpsFromFile(file);
@@ -1089,6 +1136,15 @@ export default function FrameCountPage({ active, onReconstruct }: {
     try {
       const handle = await dir.getFileHandle(videoEntry.name + '.splits.txt');
       parsed = parseSplits(await (await handle.getFile()).text());
+      const clock = await readVideoTimeline(file);
+      if (parsed.visibleFrames && !clock) throw new Error('Missing video timeline for saved marks');
+      if (clock && !parsed.visibleFrames && parsed.hasTimes && parsed.fps && clock.count !== clock.decodeToFrame.length) {
+        for (const solve of parsed.solves) for (const mark of solve.marks) {
+          const visible = clock.legacyFrame(mark.frame, parsed.fps);
+          if (visible === null) throw new Error('Split outside the movie edit list');
+          mark.frame = visible;
+        }
+      }
     } catch (error) {
       if ((error as { name?: string }).name !== 'NotFoundError') {
         showToast(tr({ zh: '无法读取标记文件，已停止自动保存以免覆盖。', en: 'Could not read the splits file. Auto-save stopped to avoid overwriting it.' }));
@@ -1207,7 +1263,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
   useEffect(() => {
     if (!saveTarget || readyFile !== videoFile || saveTarget.file !== videoFile) return;
     const { dir, file } = saveTarget;
-    const text = serializeSplits(solves, videoFps, startFrameMethod);
+    const text = serializeSplits(solves, videoFps, startFrameMethod, !!timeline);
     let active = true;
     setSaveStatus('saving');
     const write = async () => {
@@ -1224,16 +1280,25 @@ export default function FrameCountPage({ active, onReconstruct }: {
     };
     saveQueueRef.current = saveQueueRef.current.then(write, write);
     return () => { active = false; };
-  }, [saveTarget, readyFile, videoFile, solves, videoFps, startFrameMethod]);
+  }, [saveTarget, readyFile, videoFile, solves, videoFps, startFrameMethod, timeline]);
 
   // ── 快捷键 ──
 
   useEffect(() => {
     if (!active) return;
+    const shortcutKey = (e: KeyboardEvent) => {
+      if (e.key === '。' || e.key === '．') return '.';
+      if (e.key === '，') return ',';
+      return e.key.toLowerCase();
+    };
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-      const key = e.key.toLowerCase();
+      const target = e.target;
+      const key = shortcutKey(e);
+      if (target instanceof HTMLElement && target.isContentEditable) return;
+      if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
+      // 点击播放进度条后仍允许逐帧，方向键等继续由滑块处理。
+      if (target instanceof HTMLInputElement &&
+          (target.type !== 'range' || !['.', ',', 'd', 'a'].includes(key))) return;
 
       // 长按 D/A：流畅播放
       if (e.repeat && (key === 'd' || key === '.' || key === 'a' || key === ',')) {
@@ -1326,7 +1391,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
                 missCount++;
                 setUseCanvasDisplay(false);
                 video.addEventListener('seeked', () => stepBack(), { once: true });
-                video.currentTime = f / videoFps;
+                video.currentTime = timeline?.midpoint(f) ?? f / videoFps;
               }
             };
             stepBack();
@@ -1366,7 +1431,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      const key = e.key.toLowerCase();
+      const key = shortcutKey(e);
       if ((key === 'd' || key === '.' || key === 'a' || key === ',') && holdPlayingRef.current) {
         holdPlayingRef.current = false;
         const video = videoRef.current;
@@ -1379,9 +1444,9 @@ export default function FrameCountPage({ active, onReconstruct }: {
             // 从 canvas 回到 video：先 seek，等 seeked 后再切换，避免闪烁
             const f = currentFrameRef.current;
             video.addEventListener('seeked', () => setUseCanvasDisplay(false), { once: true });
-            video.currentTime = f / videoFps;
+            video.currentTime = timeline?.midpoint(f) ?? f / videoFps;
           } else {
-            const f = Math.floor(video.currentTime * videoFps);
+            const f = timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps);
             currentFrameRef.current = f;
             setCurrentFrame(f);
           }
@@ -1400,7 +1465,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [active, togglePlay, stepFrames, stepSeconds, currentFrame, addMark, addSolve, copyToClipboard, videoFps, totalFrames, frameBufferReady, getFrame, prefetch, useCanvasDisplay, navigateMarkGlobal, solves.length, t]);
+  }, [timeline, active, togglePlay, stepFrames, stepSeconds, currentFrame, addMark, addSolve, copyToClipboard, videoFps, totalFrames, frameBufferReady, getFrame, prefetch, useCanvasDisplay, navigateMarkGlobal, solves.length, t]);
 
   // Shift+滚轮逐帧
   useEffect(() => {
@@ -1442,7 +1507,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       }
       if (tip && videoFps > 0) {
         // 不能用 textContent —— 会把 React 跟踪的 text node 替换掉,之后 React 的 setState 更新写到 detached node,DOM 卡死
-        const text = `${formatTime(f / videoFps)} (${f})`;
+        const text = `${formatTime(frameTime(f))} (${f})`;
         if (tip.firstChild) tip.firstChild.nodeValue = text;
         else tip.textContent = text;
       }
@@ -1451,7 +1516,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
         // 移动端 seek 拖动: <video> 硬件路径 (iOS Safari 硬件 H264 解码 + 合成, 丝滑)
         currentFrameRef.current = f;
         const v = videoRef.current;
-        if (v && videoFps > 0) v.currentTime = (f + 0.5) / videoFps;
+        if (v && videoFps > 0) v.currentTime = timeline?.midpoint(f) ?? (f + 0.5) / videoFps;
       } else {
         // 桌面 seek 拖动 / 任意 trim 拖动: 走原 WebCodecs+canvas 路径 (桌面端帧精确)
         // seek 拖动传 domOnly=true 跳过 setCurrentFrame, trim 拖动正常 setCurrentFrame
@@ -1549,7 +1614,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       window.removeEventListener('pointercancel', onUp);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [active, totalFrames, trimStart, trimEnd, videoFps, seekToFrame, seekToFrameRough, beginDragOverlay]);
+  }, [timeline, active, totalFrames, trimStart, trimEnd, videoFps, seekToFrame, seekToFrameRough, beginDragOverlay]);
 
   // ── Export logic ──
   const handleExport = useCallback(async () => {
@@ -1560,8 +1625,8 @@ export default function FrameCountPage({ active, onReconstruct }: {
     const es = trimStart;
     const ee = trimEnd || totalFrames;
     const hasTrim = es > 0 || (trimEnd > 0 && trimEnd < totalFrames);
-    const startTime = hasTrim && videoFps > 0 ? es / videoFps : 0;
-    const endTime = hasTrim && videoFps > 0 ? ee / videoFps : (videoRef.current?.duration || 0);
+    const startTime = hasTrim && videoFps > 0 ? frameTime(es) : 0;
+    const endTime = hasTrim && videoFps > 0 ? frameTime(ee) : (videoRef.current?.duration || 0);
     const baseName = videoFile.name.replace(/\.[^.]+$/, '');
 
     try {
@@ -1587,12 +1652,19 @@ export default function FrameCountPage({ active, onReconstruct }: {
 
         // Frame range
         const startIdx = Math.max(0, es);
-        const endIdx = Math.min(fbSamples.length - 1, ee - 1);
+        const endIdx = Math.min((timeline?.count ?? fbSamples.length) - 1, ee - 1);
         const exportCount = endIdx - startIdx + 1;
         if (exportCount <= 0) throw new Error(t('frameCount.error.noFramesInRange'));
 
-        // Find nearest keyframe at or before startIdx (needed for decoder pre-roll)
-        let keyIdx = startIdx;
+        // Feed dependencies in decode order, but emit only selected visible frames.
+        let keyIdx = fbSamples.length, lastDecode = 0;
+        const tsMap = new Map<number, number>();
+        for (let i = startIdx; i <= endIdx; i++) {
+          const d = timeline?.frameToDecode[i] ?? i;
+          keyIdx = Math.min(keyIdx, d);
+          lastDecode = Math.max(lastDecode, d);
+          tsMap.set(Math.trunc(fbSamples[d].timestamp), i);
+        }
         while (keyIdx > 0 && !fbSamples[keyIdx].isSync) keyIdx--;
 
         // Set up mp4-muxer
@@ -1613,17 +1685,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
         const cvs = new OffscreenCanvas(cropW, cropH);
         const ctx2d = cvs.getContext('2d')!;
 
-        // Base timestamp (output starts from 0)
-        const baseTs = Math.trunc(fbSamples[startIdx].timestamp);
-
-        // Timestamp → sample index map for robust frame identification
-        // Key must be Math.trunc() because SampleInfo.timestamp is float but
-        // VideoDecoder outputs integer μs timestamps — without rounding, ~2/3 of
-        // frames fail the Map lookup and get silently dropped.
-        const tsMap = new Map<number, number>();
-        for (let i = keyIdx; i <= endIdx; i++) {
-          tsMap.set(Math.trunc(fbSamples[i].timestamp), i);
-        }
+        const outputTime = (i: number) => Math.round((frameTime(i) - frameTime(startIdx)) * 1_000_000);
 
         // VideoEncoder → muxer
         const encoder = new VideoEncoder({
@@ -1655,8 +1717,8 @@ export default function FrameCountPage({ active, onReconstruct }: {
 
                 // Create new VideoFrame from cropped canvas with exact original timestamp
                 const croppedFrame = new VideoFrame(cvs, {
-                  timestamp: Math.trunc(fbSamples[idx].timestamp) - baseTs,
-                  duration: Math.trunc(fbSamples[idx].duration),
+                  timestamp: outputTime(idx),
+                  duration: outputTime(idx + 1) - outputTime(idx),
                 });
                 encoder.encode(croppedFrame, { keyFrame: processedCount % 60 === 0 });
                 croppedFrame.close();
@@ -1673,7 +1735,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
           decoder.configure(fbDecoderConfig);
 
           // Feed encoded samples from keyframe through end
-          for (let i = keyIdx; i <= endIdx; i++) {
+          for (let i = keyIdx; i <= lastDecode; i++) {
             const s = fbSamples[i];
             decoder.decode(new EncodedVideoChunk({
               type: s.isSync ? 'key' : 'delta',
@@ -1713,7 +1775,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       setExporting(false);
       setExportProgress(0);
     }
-  }, [videoFile, videoSrc, exporting, trimStart, trimEnd, totalFrames, videoFps, cropRect, showToast, frameBufferReady, fbSamples, fbDecoderConfig, t]);
+  }, [timeline, videoFile, videoSrc, exporting, trimStart, trimEnd, totalFrames, videoFps, cropRect, showToast, frameBufferReady, fbSamples, fbDecoderConfig, t]);
 
   const exportCurrentFrame = useCallback(async () => {
     const video = videoRef.current;
@@ -1750,7 +1812,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
     // 逼它 load+decode+render 第 0 帧。桌面 readyState 早已 >=2, 直接放行不会真 play。
     const forceFirstFrame = () => {
       syncVideoAspect();
-      if (videoFps > 0 && isFinite(video.duration)) setTotalFrames(Math.round(video.duration * videoFps));
+      if (videoFps > 0 && isFinite(video.duration)) setTotalFrames(timeline?.count ?? Math.round(video.duration * videoFps));
       if (video.readyState >= 2) { setVideoFirstFrameReady(true); return; }
       const p = video.play();
       if (p && typeof p.then === 'function') {
@@ -1775,7 +1837,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       video.removeEventListener('loadeddata', onFirstFrame);
       video.removeEventListener('resize', syncVideoAspect);
     };
-  }, [videoSrc, videoFps, frameBufferReady, prefetch]);
+  }, [timeline, videoSrc, videoFps, frameBufferReady, prefetch]);
 
   // 后台热身预取:暂停状态下,debounce 500ms 后解码当前帧后方的帧,
   // 这样按 A 倒退时第一帧立即命中缓存,避免首次延迟
@@ -1788,31 +1850,32 @@ export default function FrameCountPage({ active, onReconstruct }: {
       prefetch(currentFrame, warmupRange, 'backward');
     }, 500);
     return () => clearTimeout(t);
-  }, [active, currentFrame, frameBufferReady, isPlaying, videoFps, prefetch]);
+  }, [timeline, active, currentFrame, frameBufferReady, isPlaying, videoFps, prefetch]);
 
   // ── Marks 计算 ──
 
   const marksWithDiffs = activeSolve.marks.map((m, i, arr) => {
     const prev = i > 0 ? arr[i - 1] : null;
     const diffFrames = prev ? m.frame - prev.frame : null;
-    const diffTime = diffFrames !== null && videoFps > 0 ? diffFrames / videoFps : null;
+    const diffTime = prev && videoFps > 0 ? frameTime(m.frame) - frameTime(prev.frame) : null;
     return { ...m, diffFrames, diffTime };
   });
 
   const totalMarkFrames = activeSolve.marks.length >= 2
     ? activeSolve.marks[activeSolve.marks.length - 1].frame - activeSolve.marks[0].frame
     : 0;
-  const totalMarkTime = videoFps > 0 ? totalMarkFrames / videoFps : 0;
+  const totalMarkTime = totalMarkFrames > 0
+    ? frameTime(activeSolve.marks[activeSolve.marks.length - 1].frame) - frameTime(activeSolve.marks[0].frame) : 0;
 
   const endFrame = trimEnd || totalFrames;
   const canReconstruct = videoFile && readyFile === videoFile && videoFps > 0 && endFrame > trimStart;
   function reconstruct() {
     if (!canReconstruct || !videoFile) return;
-    const duration = videoRef.current?.duration;
+    const duration = timeline?.duration ?? videoRef.current?.duration;
     const estimatedEnd = endFrame / videoFps;
-    const start = trimStart === 0 ? 0 : getFrameTimestamp(trimStart) ?? trimStart / videoFps;
+    const start = trimStart === 0 ? 0 : frameTime(trimStart);
     const end = endFrame === totalFrames && duration && Number.isFinite(duration)
-      ? duration : getFrameTimestamp(endFrame) ?? estimatedEnd;
+      ? duration : frameTime(endFrame);
     onReconstruct({
       file: videoFile,
       range: end > start ? { start, end } : { start: trimStart / videoFps, end: estimatedEnd },
@@ -1846,7 +1909,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
     )}
 
     <VideoTrimTimeline total={totalFrames} start={trimStart} end={trimEnd || totalFrames}
-      position={currentFrame} timeLabel={videoFps > 0 ? `${formatTime(currentFrame / videoFps)} (${currentFrame})` : ''}
+      position={currentFrame} timeLabel={videoFps > 0 ? `${formatTime(frameTime(currentFrame))} (${currentFrame})` : ''}
       trackRef={trimTrackRef} playheadRef={playheadRef} tooltipRef={playheadTooltipRef}
       labels={{
         start: tr({ zh: '裁剪起点', en: 'Trim start' }),
@@ -1918,7 +1981,8 @@ export default function FrameCountPage({ active, onReconstruct }: {
       <div className="fc-main">
         {/* 左侧：视频区域 */}
         <div className="fc-video-col">
-          <div data-site-surface="panel" className={`fc-panel fc-video-zone ${dragging ? 'dragging' : ''}`}>
+          {/* 视频和工具栏已覆盖面板，避免播放时逐帧合成整块背景滤镜。 */}
+          <div data-site-surface={videoSrc ? undefined : 'panel'} className={`fc-panel fc-video-zone ${dragging ? 'dragging' : ''}`}>
             {/* 顶部工具栏：总是显示; 视频相关按钮在无视频时 disabled */}
             <div className="fc-video-toolbar">
               {/* Row 1: filename + info (仅有视频时) */}
@@ -1933,8 +1997,8 @@ export default function FrameCountPage({ active, onReconstruct }: {
                         codec: fbDecoderConfig?.codec ?? null,
                         width: fbDecoderConfig?.codedWidth ?? videoRef.current?.videoWidth ?? 0,
                         height: fbDecoderConfig?.codedHeight ?? videoRef.current?.videoHeight ?? 0,
-                        durationSec: videoFps > 0 && totalFrames > 0 ? totalFrames / videoFps : (videoRef.current?.duration ?? 0),
-                        sampleCount: fbSamples.length > 0 ? fbSamples.length : null,
+                        durationSec: videoFps > 0 && totalFrames > 0 ? frameTime(totalFrames) : (videoRef.current?.duration ?? 0),
+                        sampleCount: timeline?.count ?? (fbSamples.length || null),
                         audio: audioInfo,
                         vfr: vfrInfo,
                       }}
@@ -2046,13 +2110,21 @@ export default function FrameCountPage({ active, onReconstruct }: {
                   </div>
                 </div>
                 {!cropMode && !decoderDead && <VideoPlaybackControls key={videoSrc} filmstrip={filmstrip}
+                  renderSeekPreview={frame => {
+                    if (videoFps <= 0) return null;
+                    const start = frameTime(frame);
+                    const cached = getFrame(frame);
+                    return <FrameSeekPreview src={videoSrc} seconds={timeline?.midpoint(frame) ?? start + 0.5 / videoFps}
+                      thumbnail={cached ?? getKeyFrameThumb(frame)} exact={!!cached}
+                      label={formatTime(start)} videoStyle={getVideoStyle()} />;
+                  }}
                   visibility={playbackVisibility} playing={isPlaying}
-                  position={currentFrame} total={Math.max(0, totalFrames - 1)} step={1} currentTime={videoFps > 0 ? formatTime(currentFrame / videoFps) : ''}
-                  durationTime={videoFps > 0 ? formatTime(totalFrames / videoFps) : ''}
+                  position={currentFrame} total={Math.max(0, totalFrames - 1)} step={1} currentTime={videoFps > 0 ? formatTime(frameTime(currentFrame)) : ''}
+                  durationTime={videoFps > 0 ? formatTime(frameTime(totalFrames)) : ''}
                   onPlay={togglePlay} onSeek={frame => {
                     const video = videoRef.current;
                     if (video && !video.paused && videoFps > 0) {
-                      video.currentTime = (frame + 0.5) / videoFps;
+                      video.currentTime = timeline?.midpoint(frame) ?? (frame + 0.5) / videoFps;
                     } else {
                       seekToFrame(frame);
                     }
@@ -2153,7 +2225,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
                       onClick={() => { setSelectedMarkIdx(i); seekToFrame(m.frame); }}
                     >
                       <span className="fc-mark-idx">{i}:</span>
-                      <span className="fc-mark-time">{formatTime(m.frame / videoFps)}</span>
+                      <span className="fc-mark-time">{formatTime(frameTime(m.frame))}</span>
                       <span className="fc-mark-frame">({m.frame})</span>
                       {m.diffFrames !== null && (
                         <span className="fc-mark-diff">{m.diffFrames}f ({m.diffTime!.toFixed(3)}s)</span>

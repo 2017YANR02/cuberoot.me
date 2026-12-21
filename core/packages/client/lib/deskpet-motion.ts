@@ -14,7 +14,7 @@ export function enterKeyframes(clip: boolean): Keyframe[] {
 const frames = new Map<string, Promise<Blob>>();
 /**
  * Bytes for a one-shot frame, fetched once per page. Each play wraps them in
- * a new object URL so the SVG timeline starts from its first frame instead of
+ * a new object URL so playback starts from its first frame instead of
  * sharing an image that has already finished.
  */
 export function loadMotionBlob(url: string) {

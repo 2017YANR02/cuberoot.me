@@ -135,6 +135,8 @@ export function useTimerNavigationAvoidance(nav: RefObject<HTMLElement | null>, 
     }
 
     const gap = 8;
+    // The statistics shortcut beside the results rail has its own hit target.
+    const obstaclesSelector = '.shell-stat-rail, .timer-results-entry > button, .shell-device-center, .timer-stage-rankings, .timer-stage-preview';
     const update = () => {
       const { top, bottom, width } = capsule.getBoundingClientRect();
       const frame = shell.getBoundingClientRect();
@@ -143,9 +145,7 @@ export function useTimerNavigationAvoidance(nav: RefObject<HTMLElement | null>, 
       const search = shell.querySelector<HTMLElement>(':scope > .tools-search-toggle');
       const occupiedWidth = width + (search ? gap + search.getBoundingClientRect().width : 0);
       const reserved = footer.hasAttribute('data-nav-clearance');
-      const obstacles = Array.from(footer.querySelectorAll(
-        '.shell-stat-rail, .shell-device-center, .timer-stage-rankings, .timer-stage-preview',
-      ), element => {
+      const obstacles = Array.from(footer.querySelectorAll(obstaclesSelector), element => {
         const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
         // The stats button already includes 8px of horizontal padding around its text.
         const inlineGap = element.classList.contains('shell-stat-rail') ? 0 : gap;
@@ -168,7 +168,7 @@ export function useTimerNavigationAvoidance(nav: RefObject<HTMLElement | null>, 
     const resize = new ResizeObserver(update);
     const observe = () => {
       resize.disconnect();
-      for (const element of [shell, capsule, footer, ...footer.children, ...footer.querySelectorAll('.shell-stat-rail')]) {
+      for (const element of [shell, capsule, footer, ...footer.children, ...footer.querySelectorAll(obstaclesSelector)]) {
         resize.observe(element);
       }
       update();

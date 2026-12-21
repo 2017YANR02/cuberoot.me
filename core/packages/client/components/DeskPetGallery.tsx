@@ -7,8 +7,8 @@ import { ArrowLeft, ArrowRight, Download, Play, Pause, RotateCcw } from '@app-fo
 import { galleryGroups, galleryMedia, galleryItem } from '@/lib/deskpet-gallery';
 import { getDeskPetScene } from '@/lib/deskpet-playtime';
 import RootBeast3D from './RootBeast3D';
-import type { Clip, Player } from '@/lib/rootbeast3d/player';
-import { getRootBeastScene, ROOTBEAST_COLLECTIONS } from '@/lib/deskpet-rootbeast';
+import type { Player } from '@/lib/rootbeast3d/player';
+import { getRootBeastScene, ROOTBEAST_BASE, ROOTBEAST_VERSION, ROOTBEAST_COLLECTIONS } from '@/lib/deskpet-rootbeast';
 import { ORIGINAL_CHARACTERS, ORIGINAL_COLLECTIONS } from '@/lib/deskpet-originals';
 import { saveBlob, snapshotSvgElement, svgToRasterBlob } from '@/lib/puzzle-image/image-export';
 import AppLink from '@/components/AppLink';
@@ -43,23 +43,38 @@ function replayOneShot(image: HTMLImageElement | null) {
   return () => window.clearInterval(timer);
 }
 
-function SceneTile({ src, clip, label, description, scripted, zoom, onSelect }: {
-  clip?: Clip;
+function SceneTile({ src, clip, label, description, scripted, zoom, onSelect, playAll }: {
+  clip?: ReturnType<typeof getRootBeastScene>; playAll: boolean;
   src: string; label: string; description?: string; scripted?: boolean; zoom?: CSSProperties; onSelect: () => void;
 }) {
   const descriptionId = useId();
+  const [preview, setPreview] = useState(false);
+  const cover = clip?.id === 'aurora';
+  const play = !cover && (playAll || preview);
   return <button data-story-button type="button" className="deskpet-gallery-tile" onClick={onSelect} aria-label={label}
+    onPointerEnter={event => { if (clip && event.pointerType === 'mouse') setPreview(true); }}
+    onPointerLeave={() => setPreview(false)}
+    onFocus={event => { if (clip && event.currentTarget.matches(':focus-visible')) setPreview(true); }}
+    onBlur={() => setPreview(false)}
     aria-describedby={description ? descriptionId : undefined}>
     <figure>
       <LazyVisible className="deskpet-gallery-media" minHeight={0} rootMargin="0px" unmountWhenHidden>
-        {clip ? <RootBeast3D clip={clip} /> : scripted ? <>
+        {cover ? <picture>
+          <source media="(max-width: 700px)" srcSet={`${ROOTBEAST_BASE}cover-small.webp?v=${ROOTBEAST_VERSION}`} />
+          <img src={`${ROOTBEAST_BASE}cover.webp?v=${ROOTBEAST_VERSION}`} alt="" draggable={false} />
+        </picture> : clip ? <picture>
+          {play && <source media="(prefers-reduced-motion: no-preference)" srcSet={src} />}
+          <img src={clip.posterSrc} alt="" draggable={false} />
+        </picture> : scripted ? <>
           <object type="image/svg+xml" data={src} aria-hidden="true" tabIndex={-1} style={zoom} />
           <img className="deskpet-save-image" src={src} alt="" aria-hidden="true" draggable={false} style={zoom} />
         </> : <img ref={replayOneShot} src={src} alt="" draggable={false} style={zoom} />}
       </LazyVisible>
       <figcaption>
         <span className="deskpet-gallery-scene-name">{label}</span>
-        {description && <span className="sr-only" id={descriptionId}>{description}</span>}
+        {description && <span className={cover ? "deskpet-cover-description" : "sr-only"} id={descriptionId}>{description}</span>}
+        {cover && <span className="deskpet-cover-play"><Play size={14} fill="currentColor" aria-hidden="true" />
+          {tr({zh:'播放 3D 动画', en:'Play in 3D'})}</span>}
       </figcaption>
     </figure>
   </button>;
@@ -75,6 +90,7 @@ function PlaytimePreview({ scene, onStep, shareButton, locked }: {
   const animations = useRef<Animation[]>([]);
   const [downloading, setDownloading] = useState(false);
   const [downloadFailed, setDownloadFailed] = useState(false);
+  const [fallback, setFallback] = useState(false);
   const [paused, setPaused] = useState(false);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -128,7 +144,7 @@ function PlaytimePreview({ scene, onStep, shareButton, locked }: {
       <div className="deskpet-story-art"
         style={{ imageRendering: ORIGINAL_CHARACTERS.find(pet => pet.id === scene.character)?.pixel ? 'pixelated' : 'auto' }}
       >
-        {clip ? <RootBeast3D clip={clip} label={tr(scene)} player={player} onReady={pause => {
+        {clip ? <RootBeast3D clip={clip} label={tr(scene)} player={player} onFallback={() => setFallback(true)} onReady={pause => {
           setPaused(pause);
           setTime(player.current?.time() ?? 0);
           setReady(true);
@@ -151,7 +167,7 @@ function PlaytimePreview({ scene, onStep, shareButton, locked }: {
       <h1>{tr(scene)}</h1>
       <p className="deskpet-story-caption">{tr({ zh: scene.description, en: scene.descriptionEn })}</p>
       {failed && <p role="status">{tr({ zh: '动画加载失败，请重新打开。', en: 'The animation could not load. Please reopen it.' })}</p>}
-      {clip && <button data-story-button type="button" className="deskpet-view-reset" disabled={!ready} onClick={() => {
+      {clip && !fallback && <button data-story-button type="button" className="deskpet-view-reset" disabled={!ready} onClick={() => {
         player.current?.reset();
         if (clip.id === 'idle') control(true, 0);
       }}>
@@ -159,7 +175,7 @@ function PlaytimePreview({ scene, onStep, shareButton, locked }: {
           ? tr({ zh: '拖动旋转，点击回到标准姿势', en: 'Drag to rotate, tap to return to the reference pose' })
           : tr({ zh: '拖动旋转，点击此处重置视角', en: 'Drag to rotate, tap here to reset the view' })}
       </button>}
-      <input data-story-input type="range" min={0} max={scene.durationMs} step={10} value={time} disabled={!ready}
+      <input hidden={fallback} data-story-input type="range" min={0} max={scene.durationMs} step={10} value={time} disabled={!ready}
         aria-label={tr({ zh: '动画进度', en: 'Animation progress' })}
         onChange={(event) => control(true, Number(event.target.value))} />
       <div className="deskpet-story-controls deskpet-story-playback">
@@ -167,12 +183,12 @@ function PlaytimePreview({ scene, onStep, shareButton, locked }: {
           <button data-story-button {...tip} type="button" aria-label={tr({ zh: '上一个', en: 'Previous' })} onClick={() => onStep(-1)}><ArrowLeft size={15} aria-hidden="true" /></button>
         }</Tooltip>
         <Tooltip content={paused ? tr({ zh: '播放', en: 'Play' }) : tr({ zh: '暂停', en: 'Pause' })}>{tip =>
-          <button data-story-button {...tip} type="button" disabled={!ready} aria-label={paused ? tr({ zh: '播放', en: 'Play' }) : tr({ zh: '暂停', en: 'Pause' })} onClick={() => control(!paused)}>
+          <button data-story-button {...tip} type="button" hidden={fallback} disabled={!ready} aria-label={paused ? tr({ zh: '播放', en: 'Play' }) : tr({ zh: '暂停', en: 'Pause' })} onClick={() => control(!paused)}>
             {paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
           </button>
         }</Tooltip>
         <Tooltip content={tr({ zh: '重播', en: 'Replay' })}>{tip =>
-          <button data-story-button {...tip} type="button" disabled={!ready} aria-label={tr({ zh: '重播', en: 'Replay' })} onClick={() => control(false, 0)}><RotateCcw size={15} aria-hidden="true" /></button>
+          <button data-story-button {...tip} type="button" hidden={fallback} disabled={!ready} aria-label={tr({ zh: '重播', en: 'Replay' })} onClick={() => control(false, 0)}><RotateCcw size={15} aria-hidden="true" /></button>
         }</Tooltip>
         <Tooltip content={tr({ zh: '下一个', en: 'Next' })}>{tip =>
           <button data-story-button {...tip} type="button" aria-label={tr({ zh: '下一个', en: 'Next' })} onClick={() => onStep(1)}><ArrowRight size={15} aria-hidden="true" /></button>
@@ -180,7 +196,7 @@ function PlaytimePreview({ scene, onStep, shareButton, locked }: {
       </div>
       <div className="deskpet-story-controls deskpet-story-actions">
         {shareButton}
-        {clip ? <button data-story-button type="button" onClick={() => void download('png')} disabled={!ready || downloading}>
+        {clip ? <button data-story-button type="button" hidden={fallback} onClick={() => void download('png')} disabled={!ready || downloading}>
           <Download size={16} aria-hidden="true" />{tr({zh:'保存当前画面，PNG',en:'Save frame, PNG'})}
         </button> : <CompactSelect<'png' | 'svg'>
           className="deskpet-download" popupClassName="deskpet-gallery-collection-menu"
@@ -205,7 +221,7 @@ function PlaytimePreview({ scene, onStep, shareButton, locked }: {
 
 const featured = ['aurora','sakura','airmail','timer','personal-best','cube-pop','claw-machine','whale','moon-egg'];
 const order = (file: string) => {
-  const index = featured.indexOf(file.replace(/^\d+-/, '').replace(/\.svg$/, ''));
+  const index = featured.indexOf(file.replace(/^\d+-/, '').replace(/\.(svg|webp)$/, ''));
   return index < 0 ? featured.length : index;
 };
 
@@ -220,6 +236,7 @@ export default function DeskPetGallery({ character, characters, selected, setSel
   shareButton?: ReactNode;
   locked?: boolean;
 }) {
+  const [playAll, setPlayAll] = useState(false);
   const isOriginal = ORIGINAL_CHARACTERS.some(item => item.id === character);
   const collections = character === 'rootbeast' ? ROOTBEAST_COLLECTIONS : isOriginal ? ORIGINAL_COLLECTIONS : [];
   const collection = collections.find(item => item.id === collectionId);
@@ -266,7 +283,7 @@ export default function DeskPetGallery({ character, characters, selected, setSel
     if (value === 'candidates') return tr({zh:'特别篇',en:'Extras'});
     return tr({zh:'全部表情',en:'All expressions'});
   };
-  return <div className="deskpet-gallery" ref={top}>
+  return <div className="deskpet-gallery" data-character={character} ref={top}>
     {current ? <>
       <button data-story-button type="button" className="deskpet-story-back" aria-label={tr({zh:'返回图鉴',en:'Back to gallery'})}
         onClick={() => setSelected(null)}><ArrowLeft size={19}/></button>
@@ -300,6 +317,11 @@ export default function DeskPetGallery({ character, characters, selected, setSel
     </> : <>
       <div className="deskpet-gallery-filters">
         {picker}
+        {character === 'rootbeast' && <button type="button" className="deskpet-grid-play" aria-pressed={playAll}
+          onClick={() => setPlayAll(value => !value)}>
+          {playAll ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+          {playAll ? tr({zh:'停止播放',en:'Stop previews'}) : tr({zh:'全部播放',en:'Play all'})}
+        </button>}
         {collections.length>0 && <CompactSelect keyboardListNavigation unstyledTrigger showArrow align="end"
           popupClassName="deskpet-gallery-collection-menu" ariaLabel={tr({zh:'表情分类',en:'Filter expressions'})}
           label={filterName(collection?.id ?? 'all')} value={collection?.id ?? 'all'} onChange={setCollectionId}
@@ -313,7 +335,7 @@ export default function DeskPetGallery({ character, characters, selected, setSel
             const zoom = group.scale && !preview
               ? { transform: `scale(${group.scale})`, transformOrigin: group.scaleOrigin ?? 'center' } : undefined;
             return <div key={media.state} data-story-id={media.state}>
-              <SceneTile clip={getRootBeastScene(media.state)} src={media.src} label={tr(anim)} scripted={media.scripted} zoom={zoom}
+              <SceneTile playAll={playAll} clip={getRootBeastScene(media.state)} src={media.src} label={tr(anim)} scripted={media.scripted} zoom={zoom}
                 description={preview && tr({zh:preview.description,en:preview.descriptionEn})}
                 onSelect={() => setSelected(media.state)} />
             </div>;

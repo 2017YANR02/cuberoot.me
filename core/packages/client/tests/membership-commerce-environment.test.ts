@@ -91,7 +91,7 @@ describe('membership in the WeChat browser', () => {
     }
   });
 
-  it('selects between monthly and annual pricing with one checkout and collapsed benefits', async () => {
+  it('selects between monthly and annual pricing with one checkout and visible benefits', async () => {
     const plan = { currency: 'CNY', perks: [], periodCount: 1 };
     mocks.listPlans.mockResolvedValueOnce({ plans: [], renewalPlans: [
       { ...plan, slug: 'monthly_auto_renew', period: 'month', priceCents: 2999 },
@@ -106,7 +106,8 @@ describe('membership in the WeChat browser', () => {
     expect(year.checked).toBe(true);
     expect(mocks.login).not.toHaveBeenCalled();
     expect(section.querySelectorAll('.mem-plan-cta')).toHaveLength(1);
-    expect(section.querySelector('details')?.open).toBe(false);
+    expect(section.querySelector('.mem-store-benefits .mem-plan-perks li')).not.toBeNull();
+    expect(section.querySelector('details:not([open])')).toBeNull();
   });
 
   it('offers the same renewal and single purchase options in the direct Android app', async () => {

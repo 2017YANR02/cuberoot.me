@@ -428,3 +428,5 @@
   font-size: 12px;
   color: var(--muted-foreground);
 }
+
+.alg-cat-header .btn-secondary.slot-entry { font-size: 14px; padding: 7px 14px; }

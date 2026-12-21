@@ -1,14 +1,22 @@
+import desktop from './rootbeast3d/desktop.json';
 import manifest from '../public/deskpet/rootbeast/manifest.json';
 import motionManifest from '../public/deskpet/rootbeast-motion/manifest.json';
 
 // One generated manifest supplies the theme, gallery, and story durations.
-export const ROOTBEAST_BASE = '/deskpet/rootbeast/';
-export const ROOTBEAST_VERSION = '21';
+export const ROOTBEAST_BASE = '/deskpet/rootbeast-3d/';
+export const ROOTBEAST_VERSION = '1';
+export const ROOTBEAST_IDLE_RIG = `${ROOTBEAST_BASE}motion/idle.svg?v=${ROOTBEAST_VERSION}`;
+export const rootBeastPoster = (id: string) => `${ROOTBEAST_BASE}still/${id}.webp?v=${ROOTBEAST_VERSION}`;
 export const ROOTBEAST_SCENES = manifest.map(scene => ({
   ...scene,
+  // Preserve the identities stored in chat messages and account presets.
+  legacyFile: scene.file,
+  file: `${scene.id}.webp`,
+  poster: (desktop.posters as Record<string, number>)[scene.id] ?? scene.poster,
+  posterSrc: rootBeastPoster(scene.id),
   character: 'rootbeast' as const,
   state: `rootbeast:${scene.id}`,
-  src: `${ROOTBEAST_BASE}${scene.file}?v=${ROOTBEAST_VERSION}`,
+  src: `${ROOTBEAST_BASE}${scene.id}.webp?v=${ROOTBEAST_VERSION}`,
   durationMs: scene.duration * 1000,
 }));
 
@@ -71,13 +79,16 @@ export const ROOTBEAST_RANDOM_SCENES = ROOTBEAST_SCENES.filter(scene => !interac
 
 // One-shot transitions (edge cling, exits, entrance). They are not gallery
 // scenes; each plays once and holds its last frame until the pet moves on.
-export const ROOTBEAST_MOTION_BASE = '/deskpet/rootbeast-motion/';
-export const ROOTBEAST_MOTION_VERSION = '15';
-export const ROOTBEAST_MOTION = motionManifest.map(clip => ({
-  ...clip,
-  src: `${ROOTBEAST_MOTION_BASE}${clip.file}?v=${ROOTBEAST_MOTION_VERSION}`,
-  durationMs: Math.round(clip.duration * 1000),
-}));
+export const ROOTBEAST_MOTION_BASE = `${ROOTBEAST_BASE}motion/`;
+export const ROOTBEAST_MOTION_VERSION = ROOTBEAST_VERSION;
+export const ROOTBEAST_MOTION = motionManifest.map(clip => {
+  const file = clip.id + (desktop.articulated.includes(clip.id) ? '.svg' : '.webp');
+  return {
+    ...clip, file,
+    src: `${ROOTBEAST_MOTION_BASE}${file}?v=${ROOTBEAST_MOTION_VERSION}`,
+    durationMs: Math.round(clip.duration * 1000),
+  };
+});
 const motion = (id: string) => {
   const clip = ROOTBEAST_MOTION.find(item => item.id === id);
   if (!clip) throw new Error(`Unknown Root Beast transition: ${id}`);

@@ -12,6 +12,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from '@/components/AppLink';
+import { FtoSources, speedCourse } from '@/components/FtoSources';
 import { useTrainingParams as useParams, useTrainingRouter as useRouter, useTrainingQueryState as useQueryState } from '@/lib/training-host';
 import { useTranslation } from 'react-i18next';
 import { X, Pencil, Check } from '@app-foundation/icons/lucide';
@@ -431,6 +432,11 @@ export default function AlgPuzzleClient({ initialCatalog = null }: { initialCata
         <div className="alg-puzzle-method-intro">
           <p>Face-Turning Octahedron</p>
           <h2>Bencisco</h2>
+          <nav className="fto-index-links">
+            <Link href={speedCourse} prefetch={false}>{tr({ zh: '进阶识别与选式', en: 'Recognition and algorithm choice' })}</Link>
+            <Link href="/alg/fto/notation" prefetch={false}>{tr({ zh: 'CIF 与 EIF 记号', en: 'CIF and EIF notation' })}</Link>
+            <Link href="/alg/fto/tcp/c6#fto-check" prefetch={false}>{tr({ zh: '公式校验工具', en: 'Algorithm checker' })}</Link>
+          </nav>
         </div>
       )}
       {puzzle === 'megaminx' && (
@@ -587,11 +593,12 @@ export default function AlgPuzzleClient({ initialCatalog = null }: { initialCata
         </div>
       )}
 
-      {(puzzle === 'fto' || puzzle === 'megaminx') && (
+      {puzzle === 'fto' && <FtoSources />}
+      {puzzle === 'megaminx' && (
         <p className="alg-index-credit">
           {tr({ zh: '部分数据来源：', en: 'Some data from: ' })}
           <a
-            href={puzzle === 'fto' ? 'https://www.lowcubes.com/fto' : 'https://www.lowcubes.com/megaminx/full-pll'}
+            href="https://www.lowcubes.com/megaminx/full-pll"
             target="_blank"
             rel="noopener noreferrer"
           >

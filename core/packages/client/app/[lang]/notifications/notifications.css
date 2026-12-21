@@ -6,6 +6,10 @@
 
 .ntf-header { margin-bottom: 20px; }
 .ntf-page[data-app-inbox] { padding-top: 12px; }
+.ntf-detail { overflow-wrap: anywhere; }
+.ntf-detail h2 { margin: 8px 0 16px; font-size: 20px; }
+.ntf-detail p { white-space: pre-wrap; line-height: 1.6; }
+.ntf-detail a { text-decoration: underline; }
 .ntf-app-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -213,7 +217,7 @@
 .ntf-action:is([data-kind="recon_alt"], [data-kind="forum_thread"], [data-kind="forum_mention"], [data-kind="document_change"], [data-kind="wca_record"]) {
   --ntf-label-color: var(--accent);
 }
-.ntf-action:is([data-kind="recon_reply"], [data-kind="forum_reply"], [data-kind="forum_approved"], [data-kind="friend_accepted"], [data-kind="membership_payment"], [data-kind="cal_rsvp"]) {
+.ntf-action:is([data-kind="recon_reply"], [data-kind="forum_reply"], [data-kind="forum_approved"], [data-kind="friend_accepted"], [data-kind="membership_payment"], [data-kind="membership_granted"], [data-kind="cal_rsvp"]) {
   --ntf-label-color: var(--signal-success);
 }
 .ntf-action:is([data-kind="assistant_alert"], [data-kind="forum_review"], [data-kind="cal_reminder"]) {

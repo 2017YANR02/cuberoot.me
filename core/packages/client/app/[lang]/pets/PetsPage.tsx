@@ -11,8 +11,6 @@ import { CompactSelect } from '@/components/CompactSelect';
 import AppLink from '@/components/AppLink';
 import PageBackLink from '@/components/PageBackLink';
 import DeskPetHome from '@/components/DeskPetHome';
-import RootBeast3D from '@/components/RootBeast3D';
-import { getRootBeastScene } from '@/lib/deskpet-rootbeast';
 import DeskPetGallery from '@/components/DeskPetGallery';
 import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { getDeskPetCatalog } from '@/lib/deskpet-api';
@@ -78,8 +76,7 @@ export default function PetsPage({ gallery = false }: { gallery?: boolean }) {
             : owned?.includes(choice.id) ? tr({zh:'已领养', en:'Adopted'})
             : !gallery && owned ? tr({zh:'可领养', en:'Available'}) : '';
           return { value: choice.id, label: <span className="pets-choice">
-            {choice.id === 'rootbeast' ? <span className="pets-rootbeast-thumb"><RootBeast3D still clip={getRootBeastScene('rootbeast:idle')!}/></span>
-              : <img alt="" src={choice.thumb} style={{ transform: `scale(${choice.thumbScale ?? 1})` }}/>}
+            <img alt="" src={choice.thumb} style={{ transform: `scale(${choice.thumbScale ?? 1})` }}/>
             {tr(choice.label)}{status && <small>{status}</small>}
           </span> };
         })}

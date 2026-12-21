@@ -12,12 +12,12 @@ import {
   PSF2L_SLOT_PAIRS,
   type Psf2lSlotPair,
 } from './psf2l-extra-scramble';
+import { F2L_SLOTS, type F2LSlot } from './f2l-slots';
 import { normalizeScramble } from './cross-solver';
 
 const AUF = ['', 'U', 'U2', "U'"] as const;
 const Y = ['', 'y', 'y2', "y'"] as const;
-export const F2L_SLOTS = ['FR', 'FL', 'BL', 'BR'] as const;
-export type F2LSlot = (typeof F2L_SLOTS)[number];
+export { F2L_SLOTS, type F2LSlot } from './f2l-slots';
 export { PSF2L_SLOT_PAIRS };
 export type { Psf2lSlotPair };
 // cubing.js / WCA 的 y 方向:标准 FR 槽依次移到 FL、BL、BR。

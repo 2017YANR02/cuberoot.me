@@ -22,15 +22,15 @@ import {
 } from './deskpet-mouse-hunt';
 
 // ------------------------------------------------------------------ bottom-peek rig numbers
-/** Settled values of rootbeast-bottom-peek-rig.svg (build-bottom-peek.mjs defaults). */
+/** Settled B2 paw anchors, also used by the bottom-peek export. */
 export const PEEK = {
   min: 358, max: 500, hardMin: 350, hardMax: 520, riseLine: 430, overlap: 1.5, ref: 460,
   // Joint x = x0 + xk·max(0, lg − lineRig(ref)); `contact` is the paw's painted lowest point below its joint.
   paws: {
-    L: { x0: -303, xk: 0, angle: 0, sx: 1, sy: 1, contact: 87.7891 },
+    L: { x0: -278, xk: 0, angle: 0, sx: 1, sy: 1, contact: 87.7891 },
     R: { x0: 128, xk: -.3, angle: 4, sx: 1.05, sy: 1, contact: 87.9865 },
   },
-  hind: { HL: [-100, -16, -8, .78, .55] as Joint, HR: [204, -17, 8, .88, .58] as Joint },
+  hind: { HL: [-100, -56, -8, .78, .55] as Joint, HR: [204, -61, 8, .88, .58] as Joint },
   tail: -4, pivot: [-90, 60] as [number, number], gazeY: -6,
 };
 export interface PeekLoopState { bl: number; gx: number; tl: number }

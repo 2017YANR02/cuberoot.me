@@ -45,7 +45,7 @@ function runEmulator(run, args, options) {
 function phones(run) {
   const output = runEmulator(run, ['-list', '-details']);
   if (output === '[Empty]') return [];
-  return JSON.parse(output).filter(device => device.deviceType.toLowerCase() === 'phone'
+  return JSON.parse(output).filter(device => ['phone', 'foldable', 'widefold', 'triplefold'].includes(device.deviceType.toLowerCase())
     && Number(device['os.apiVersion']) >= 22);
 }
 
@@ -201,7 +201,7 @@ export async function launchHarmony(target, context) {
     let installed;
     try { installed = phones(run); }
     catch (error) { throw setupError('harmonyTools', error.message); }
-    device = installed[0];
+    device = installed.find(item => item.deviceType.toLowerCase() === 'phone') ?? installed[0];
     if (!device) {
       const version = 'HarmonyOS 6.0.2(22)';
       // Accept CLI emulator agreements up front so first-time setup does not stall on stdin prompts.

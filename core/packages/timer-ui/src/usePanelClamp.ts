@@ -31,7 +31,7 @@ export function usePanelClamp(
       const root = document.documentElement;
       const anchorElement = triggerRef?.current ?? (el.parentElement === document.body ? el : el.parentElement);
       const viewport = getUsableViewport(anchorElement?.getBoundingClientRect());
-      const folded = root.hasAttribute('data-host-hinge');
+      const folded = root.hasAttribute('data-host-pane');
       const paneWidth = Math.max(0, viewport.width - 2 * MARGIN);
       if (folded && el.offsetWidth > paneWidth) {
         el.style.boxSizing = 'border-box';

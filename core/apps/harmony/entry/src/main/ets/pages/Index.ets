@@ -2,6 +2,7 @@ import { abilityAccessCtrl, common, type Permissions } from '@kit.AbilityKit';
 import BuildProfile from 'BuildProfile';
 import { webview } from '@kit.ArkWeb';
 import { connection } from '@kit.NetworkKit';
+import { display, window as appWindow } from '@kit.ArkUI';
 
 import { DeepLinkInbox } from '../bridge/DeepLinkInbox';
 import { HarmonyBridge } from '../bridge/HarmonyBridge';
@@ -31,6 +32,21 @@ interface JsBridgePermission {
   javascriptProxyPermission: JavaScriptProxyPermission;
 }
 
+interface FoldFrame {
+  width: number;
+  height: number;
+  expanded: boolean;
+  hinge?: FoldRect;
+  secondHinge?: FoldRect;
+}
+
+interface FoldRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 @Entry
 @Component
 struct Index {
@@ -39,6 +55,72 @@ struct Index {
   private netConnection: connection.NetConnection | undefined = undefined;
   private rawfiles: RawfileResponder | undefined = undefined;
   private webReady: boolean = false;
+  private readonly updateFold = (): void => {
+    if (!this.webReady) return;
+    const frame: FoldFrame = { width: 0, height: 0, expanded: false };
+    try {
+      const web = this.getUIContext().getComponentUtils().getRectangleById('cubeRootWeb');
+      frame.width = web.size.width;
+      frame.height = web.size.height;
+      const state = display.getFoldStatus();
+      frame.expanded = state !== display.FoldStatus.FOLD_STATUS_FOLDED && state !== display.FoldStatus.FOLD_STATUS_UNKNOWN;
+      const first = state === display.FoldStatus.FOLD_STATUS_HALF_FOLDED || state === display.FoldStatus.FOLD_STATUS_HALF_FOLDED_WITH_SECOND_EXPANDED;
+      const second = state === display.FoldStatus.FOLD_STATUS_EXPANDED_WITH_SECOND_HALF_FOLDED || state === display.FoldStatus.FOLD_STATUS_FOLDED_WITH_SECOND_HALF_FOLDED;
+      const both = state === display.FoldStatus.FOLD_STATUS_HALF_FOLDED_WITH_SECOND_HALF_FOLDED;
+      if (first || second || both) {
+        const screen = display.getDefaultDisplaySync();
+        let rects: display.Rect[] = [];
+        try { rects = screen.getLiveCreaseRegion().creaseRects; } catch (_) {}
+        if (rects.length === 0) {
+          // Some system images expose the crease in the panel's unrotated coordinates.
+          rects = display.getCurrentFoldCreaseRegion().creaseRects;
+          // The three-panel device reports both strips along the short axis of
+          // the portrait panel, even in landscape. Preserve physical hinge order.
+          const crease = rects[0];
+          if (rects.length === 2 && crease.width > crease.height) {
+            const vertical = screen.rotation === 0 || screen.rotation === 2;
+            const reverse = screen.rotation === 0 || screen.rotation === 1;
+            const extent = vertical ? screen.width : screen.height;
+            rects = rects.map((r: display.Rect): display.Rect => {
+              const start = reverse ? extent - r.top - r.height : r.top;
+              if (vertical) return { left: start, top: r.left, width: r.height, height: r.width };
+              return { left: r.left, top: start, width: r.width, height: r.height };
+            });
+          } else if (crease && rects.length === 1) {
+            const span = Math.max(crease.width, crease.height);
+            const alongHeight = Math.abs(span - screen.height) < Math.abs(span - screen.width);
+            const longSide = Math.max(screen.width, screen.height);
+            if (span > longSide) {
+              // Some clamshell images return the static strip of a larger panel.
+              // Reserve the centered fold and the reported strip in either rotation.
+              const thickness = Math.min(crease.width, crease.height);
+              const offset = crease.width > crease.height ? crease.top : crease.left;
+              const centered = Math.floor((longSide - thickness) / 2);
+              const start = offset > 0 && offset + thickness < longSide
+                ? Math.min(centered, offset, longSide - offset - thickness) : centered;
+              const size = longSide - 2 * start;
+              if (screen.height > screen.width) {
+                rects = [{ left: 0, top: start, width: screen.width, height: size }];
+              } else {
+                rects = [{ left: start, top: 0, width: size, height: screen.height }];
+              }
+            } else if (alongHeight !== (crease.height > crease.width)) {
+              rects = [{ left: crease.top, top: crease.left, width: crease.height, height: crease.width }];
+            }
+          }
+        }
+        const relative = (r: display.Rect): FoldRect => {
+          return { x: r.left - web.screenOffset.x, y: r.top - web.screenOffset.y, width: r.width, height: r.height };
+        };
+        const active = rects[second && rects.length > 1 ? 1 : 0];
+        if (active) frame.hinge = relative(active);
+        if (both && rects.length > 1) frame.secondHinge = relative(rects[1]);
+      }
+    } catch (_) {
+      // A display switch can temporarily invalidate the previous crease.
+    }
+    this.dispatch('cuberoot:fold-frame', frame);
+  };
   private mediaEpoch: number = 0;
   private readonly bridgePermission: JsBridgePermission = {
     javascriptProxyPermission: {
@@ -53,6 +135,17 @@ struct Index {
 
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    // Ask ArkUI to fit the WebView to the usable window even in split screen.
+    try {
+      const main = context.windowStage.getMainWindowSync();
+      main.setWindowLayoutFullScreen(false).catch(() => undefined);
+      if (display.isFoldable()) {
+        main.setPreferredOrientation(appWindow.Orientation.AUTO_ROTATION_RESTRICTED).catch(() => undefined);
+      }
+    } catch (_) {}
+    // Some clamshell devices report isFoldable() as false even with an inner crease.
+    try { display.on('foldStatusChange', this.updateFold); } catch (_) {}
+    try { display.on('foldDisplayModeChange', this.updateFold); } catch (_) {}
     this.rawfiles = new RawfileResponder(context);
     this.bridge.bind(context, () => this.hasInternet(), (name: string, detail: Object) => this.dispatch(name, detail));
     DeepLinkInbox.shared().setListener((url: string) => {
@@ -63,6 +156,9 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.webReady = false;
+    try { display.off('foldStatusChange', this.updateFold); } catch (_) {}
+    try { display.off('foldDisplayModeChange', this.updateFold); } catch (_) {}
     this.mediaEpoch++;
     DeepLinkInbox.shared().setListener(undefined);
     try {
@@ -141,6 +237,8 @@ struct Index {
   build() {
     Column() {
       Web({ src: LOCAL_ENTRY, controller: this.controller })
+        .id('cubeRootWeb')
+        .onAreaChange(this.updateFold)
         .width('100%')
         .height('100%')
         .javaScriptAccess(true)
@@ -198,6 +296,7 @@ struct Index {
         })
         .onPageEnd(() => {
           this.webReady = true;
+          this.updateFold();
           this.dispatch('cuberoot:launch-url', true);
           this.emitNetwork();
         })

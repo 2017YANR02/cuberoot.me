@@ -82,6 +82,16 @@ try {
   assert(ready, `isolated nginx did not start; see ${dir}/error.log`);
   await expectStatus('/.env', '198.51.100.249', 200, 'cuberoot.me', { 'x-test-open': '1' });
   await expectStatus('/healthy', '198.51.100.249', 200);
+  for (const ip of ['113.250.213.167', '198.51.100.248']) {
+    const path = '/_origin/_next/static/chunks/bundle.js';
+    const headers = { 'x-test-open': '1' };
+    for (let i = 0; i < 2000; i++) await expectStatus(path, ip, 200, 'cuberoot.me', headers);
+    const limited = await expectStatus('/_next/static/chunks/other.js', ip, 429, 'www.cuberoot.me', headers);
+    assert.ok(Number(limited.headers['retry-after']) > 0);
+    await expectStatus(path, ip, 200, 'next.cuberoot.me', headers);
+    await expectStatus('/zh', ip, 200, 'cuberoot.me', headers);
+    await expectStatus('/v1/auth/me', ip, 200, 'api.cuberoot.me', headers);
+  }
   // Owner allowlist must override a persisted ban and never accumulate a new one.
   for (let i = 0; i < 12; i++) await expectStatus("/wca/comp/unverified", "154.44.14.212", 307);
   await expectStatus("/.env", "154.44.14.212", 200);
@@ -113,7 +123,7 @@ try {
   for (const path of ordinary) await expectStatus(path, '198.51.100.100', 200);
   for (const host of ['cuberoot.me', 'www.cuberoot.me', 'next.cuberoot.me', 'api.cuberoot.me', 'static.cuberoot.me']) {
     await expectStatus('/healthy', '198.51.100.1', 403, host);
-    await expectStatus('/.ssh/id_rsa', '113.250.213.167', 200, host);
+    await expectStatus('/healthy', '198.51.100.1', 403, host, { 'x-test-open': '1' });
     await expectStatus('/healthy', '113.250.213.167', 200, host);
   }
   await expectStatus('/healthy', '198.51.100.1', 403, 'api.cuberoot.me', {
@@ -135,8 +145,9 @@ try {
   await expectStatus('/v1/comp/test', '198.51.100.180', 403, 'api.cuberoot.me');
   const banned = await expectStatus('/healthy', '198.51.100.180', 403);
   assert.ok(Number(banned.headers['retry-after']) <= 3600 && Number(banned.headers['retry-after']) >= 3595);
-  for (let i=0; i<12; i++) await expectStatus('/wca/comp/unverified', '113.250.213.167', 307);
-  await expectStatus('/healthy', '113.250.213.167', 200);
+  for (let i=0; i<11; i++) await expectStatus('/wca/comp/unverified', '113.250.213.167', 307);
+  await expectStatus('/healthy', '113.250.213.167', 403);
+  await expectStatus('/healthy', '113.250.213.167', 403, 'cuberoot.me', { 'x-test-open': '1' });
 
   // A graceful reload preserves active bans across workers.
   child.kill('SIGHUP');

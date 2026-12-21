@@ -87,7 +87,7 @@ export function Practice({ lesson, resume, startFromHere, solved, next, compare,
       <button type="button" className="xc-quiet xc-trial" onClick={resume}>{t('回到引导', 'Back to lesson')}<ArrowRight size={15} /></button>
     </div>
     <div className="xc-body">
-      {done && <Image unoptimized src="/deskpet/rootbeast/39-catch-star.svg" alt="" width={82} height={82} className="xc-pet" />}
+      {done && <Image unoptimized src="/deskpet/rootbeast-3d/catch-star.webp?v=1" alt="" width={82} height={82} className="xc-pet" />}
       <h2>{done ? t(`${compact.length} 步完成！`, `Solved in ${compact.length} moves!`) : t('轮到你了', 'Your turn')}</h2>
       <p>{done && !independent ? t('你自己走完了后半段。点「重来」，试着从头做一次。', 'You finished the rest yourself. Reset and try the whole route.')
         : done ? t('这是你自己找到的解法。可以和课堂里的路线对照，看看从哪一步开始不同。', 'You found your own solution. Compare it with the lesson and spot where the routes diverge.')

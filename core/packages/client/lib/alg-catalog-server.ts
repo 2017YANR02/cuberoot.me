@@ -1,11 +1,15 @@
 import { apiUrl } from './api-base';
 import { prepareAlgCatalog } from './alg-catalog';
+import { loadAlgSnapshotJson } from './alg-snapshot-server';
 import type { AlgCatalogSnapshot, AlgPuzzle } from '@cuberoot/shared/alg';
 
 /** Cached HTML includes the cover states; browser validation also covers SQL edits
  * and a missed invalidation notification on either independently deployed host. */
 export async function fetchAlgCatalog(puzzle: AlgPuzzle) {
   try {
+    if (process.env.NODE_ENV === 'development' && process.env.CUBEROOT_FTO_PREVIEW && puzzle === 'fto') {
+      return await prepareAlgCatalog(JSON.parse(await loadAlgSnapshotJson(puzzle, 'catalog')));
+    }
     const response = await fetch(apiUrl(`/v1/alg/sets/${puzzle}/catalog?v=1`), {
       next: { revalidate: 60, tags: ['alg-catalog'] },
       signal: AbortSignal.timeout(5000),

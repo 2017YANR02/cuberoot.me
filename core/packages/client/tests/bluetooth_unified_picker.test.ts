@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GAN_V1_CHARACTERISTICS } from '@cuberoot/shared/smart-cube/gan-v1';
+import { lookupLocalCubeMac, localBlePickerOpen } from '@/lib/local-ble-bridge';
 import {
   classifyUnifiedBluetoothDevice,
   GAN_V1_DEVICE_INFORMATION_SERVICE,
@@ -94,9 +95,76 @@ afterEach(() => {
     value: undefined,
   });
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe('unified Bluetooth picker', () => {
+  it('uses the native chooser without advertisement support and respects immediate cancellation', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Macintosh Chrome/143');
+    const probe = vi.fn();
+    vi.stubGlobal('fetch', probe);
+    const selected = fakeDevice('GAN16ui_1234').device;
+    const requestDevice = vi.fn().mockResolvedValueOnce(selected)
+      .mockRejectedValueOnce(new DOMException('Cancelled', 'NotFoundError'));
+    Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice } });
+    await expect(requestUnifiedBluetoothDevice()).resolves.toBe(selected);
+    await expect(requestUnifiedBluetoothDevice()).resolves.toBeNull();
+    expect(requestDevice).toHaveBeenCalledTimes(2);
+    expect(probe).not.toHaveBeenCalled();
+  });
+
+  it('looks up only the chosen cube without a second chooser or a bridge connection', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.useFakeTimers();
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Macintosh Chrome/143');
+    vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ ok: true }) }));
+    const name = 'GAN16ui_1234';
+    const selected = fakeDevice(name).device;
+    const requestDevice = vi.fn(async () => selected);
+    Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice } });
+    const commands: unknown[] = [];
+    const close = vi.fn();
+    vi.stubGlobal('WebSocket', class {
+      static OPEN = 1;
+      readyState = 1;
+      close = close;
+      onopen?: () => void;
+      onmessage?: (event: { data: string }) => void;
+      constructor() { queueMicrotask(() => this.onopen?.()); }
+      send(raw: string) {
+        const command = JSON.parse(raw);
+        commands.push(command);
+        const emit = (data: object) => this.onmessage?.({ data: JSON.stringify(data) });
+        if (command.op === 'connectedCubeMac') {
+          emit({ id: command.id, ok: true, value: 'AA:BB:CC:DD:12:34' });
+          return;
+        }
+        emit({ id: command.id, ok: true });
+        emit({ event: 'device', id: 'other', name: name + 'X', macAddress: 'FF:EE:DD:CC:12:34' });
+        emit({ event: 'device', id: 'cube', name, macAddress: 'AA:BB:CC:DD:12:34' });
+      }
+    });
+    const device = await requestUnifiedBluetoothDevice();
+    const mac = lookupLocalCubeMac(device!);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await mac).toBe('AA:BB:CC:DD:12:34');
+    expect(commands).toEqual([expect.objectContaining({ op: 'scanStart', namePrefixes: [name] })]);
+    expect(close).toHaveBeenCalledOnce();
+    await selected.gatt!.connect();
+    expect(await lookupLocalCubeMac(selected)).toBe('AA:BB:CC:DD:12:34');
+    expect(commands[1]).toMatchObject({ op: 'connectedCubeMac', name });
+    const other = fakeDevice('GAN16ui_5678');
+    await other.server.connect();
+    expect(await lookupLocalCubeMac(other.device)).toBeNull();
+    expect(selected.gatt!.connected).toBe(true);
+    expect(close).toHaveBeenCalledTimes(3);
+    expect(localBlePickerOpen()).toBe(false);
+    expect(requestDevice).toHaveBeenCalledOnce();
+  });
+
   it('offers every smart-timer prefix and authorises every timer service', () => {
     const options = unifiedBluetoothPickerOptions();
     const prefixes = new Set(options.filters?.map((filter) => filter.namePrefix));

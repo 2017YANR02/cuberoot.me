@@ -71,7 +71,7 @@ export function VideoReconResultPet({ result }: { result?: Result }) {
     };
   }, [clip, id]);
   if (!clip) return null;
-  // eslint-disable-next-line @next/next/no-img-element -- Each play needs a fresh SVG document timeline.
+  // eslint-disable-next-line @next/next/no-img-element -- Restart the one-shot film for each new result.
   return <img key={id} ref={frame} hidden aria-hidden="true" alt="" draggable={false} className="video-recon-result-pet"
     style={{ animationDuration: `${clip.durationMs}ms` }} />;
 }

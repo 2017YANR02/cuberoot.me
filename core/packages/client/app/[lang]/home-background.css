@@ -8,8 +8,13 @@
 @media (any-pointer: coarse) {
   .landing-page:has(> .home-scene[data-scene='tide']) {
     -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
     -webkit-user-select: none;
     user-select: none;
+
+    a {
+      -webkit-touch-callout: default;
+    }
 
     :is(input, textarea, [contenteditable]:not([contenteditable='false'])) {
       -webkit-user-select: text;
@@ -132,5 +137,14 @@ body[data-site-scenery] .landing-page .home-competition-search input.comp-picker
   :root .landing-page :is(.landing-card, .card, .rs-scard, .recon-card, .rc-card, .ongoing-comps-chip):not(.is-disabled):is(:hover, :active) {
     transform: none;
     transition: none;
+  }
+}
+
+/* Avoid sampling every changing water frame through each card on software renderers.
+   Keep the tinted surfaces, outlines and shadows. */
+.landing-page:has(> .home-scene[data-rendering='software']) {
+  & *, & *::before, & *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
   }
 }

@@ -21,6 +21,7 @@
 		A78C00D412F7901001234300 /* TrackpadClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A78C00D412F7901001234310 /* TrackpadClient.swift */; };
 		BC6FDB812FE993A70072D4E8 /* ReviewCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6FDB822FE993A70072D4E8 /* ReviewCamera.swift */; };
 		282CBD812FE993A70072D4E8 /* ReviewCameraFormatPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 282CBD822FE993A70072D4E8 /* ReviewCameraFormatPanel.swift */; };
+		28ACFD812FE993A70072D4E8 /* ReviewCameraFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28ACFD822FE993A70072D4E8 /* ReviewCameraFocus.swift */; };
 		E8ADCB812FE993A70072D4E8 /* ReviewEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8ADCB822FE993A70072D4E8 /* ReviewEngine.swift */; };
 		71B2B6862FE993A70072D4E8 /* TimerManualEntryPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71B2B6872FE993A70072D4E8 /* TimerManualEntryPlugin.swift */; };
 		A99200000000000000000001 /* SmartCubePickerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99200000000000000000002 /* SmartCubePickerPlugin.swift */; };
@@ -86,6 +87,7 @@ A77C00000000000000000080 = {isa = PBXBuildFile; fileRef = A77C000000000000000000
 		A78C00D412F7901001234310 /* TrackpadClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackpadClient.swift; sourceTree = "<group>"; };
 		BC6FDB822FE993A70072D4E8 /* ReviewCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewCamera.swift; sourceTree = "<group>"; };
 		282CBD822FE993A70072D4E8 /* ReviewCameraFormatPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewCameraFormatPanel.swift; sourceTree = "<group>"; };
+		28ACFD822FE993A70072D4E8 /* ReviewCameraFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewCameraFocus.swift; sourceTree = "<group>"; };
 		E8ADCB822FE993A70072D4E8 /* ReviewEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewEngine.swift; sourceTree = "<group>"; };
 		E8ADCB842FE993A70072D4E8 /* ReviewPose.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = ReviewPose.mlpackage; sourceTree = "<group>"; };
 		71B2B6872FE993A70072D4E8 /* TimerManualEntryPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerManualEntryPlugin.swift; sourceTree = "<group>"; };
@@ -181,6 +183,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 				A78C00D412F7901001234310 /* TrackpadClient.swift */,
 				BC6FDB822FE993A70072D4E8 /* ReviewCamera.swift */,
 				282CBD822FE993A70072D4E8 /* ReviewCameraFormatPanel.swift */,
+				28ACFD822FE993A70072D4E8 /* ReviewCameraFocus.swift */,
 				EB0020000000000000000000,
 				EB0020000000000000000010,
 				EB0020000000000000000020,
@@ -327,6 +330,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 				A78C00D412F7901001234300 /* TrackpadClient.swift in Sources */,
 				BC6FDB812FE993A70072D4E8 /* ReviewCamera.swift in Sources */,
 				282CBD812FE993A70072D4E8 /* ReviewCameraFormatPanel.swift in Sources */,
+				28ACFD812FE993A70072D4E8 /* ReviewCameraFocus.swift in Sources */,
 				EB0020000000000000000001,
 				E8ADCB812FE993A70072D4E8 /* ReviewEngine.swift in Sources */,
 				71B2B6862FE993A70072D4E8 /* TimerManualEntryPlugin.swift in Sources */,

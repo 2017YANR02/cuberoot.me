@@ -136,6 +136,7 @@ import {
 } from '@/components/sim-embed/customStickering';
 import { resolveStageMaskFn, visualcubeMaskForStickering } from './engine/nxn/vcStageMask';
 import { isPresetMask, presetMaskFn } from './engine/nxn/maskConfig';
+import { displayStageMask, useStageDimming } from '@/lib/sim-stage-dimming';
 import { useSimMasks } from './useSimMasks';
 import { resolveEngineArrows } from './engine/nxn/vcArrowBridge';
 import { resolveCaps, SIM_RENDERERS, type SimRendererChange, type SpeedCubeView } from './simCaps';
@@ -369,6 +370,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   const { i18n } = useTranslation();
   const { isMember } = useMembership();
   // 管理员自建遮罩(DB)。首屏为空 → 按代码清单渲染;拉到后 stickering effect 重跑。
+  const stageDimming = useStageDimming();
   const { rows: simMaskRows } = useSimMasks();
 
   // Sim editor state in the URL (replace semantics — not navigation).
@@ -1807,14 +1809,16 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
   // 其余:引擎自带阶段优先,它不认的名字(visualcube 搬来的整套 MASK)落到 vc 遮罩桥。
   const stickeringMaskFor = useCallback((cube: Cube): StickeringMaskFn | null => {
     if (typeof puzzleParam !== 'number') return null;
-    return query.stickering === CUSTOM_STICKERING
-      ? customMaskFn(cube.order, query.stickeringMask, query.stickeringPick, query.stickeringRest)
-      // 管理员自建遮罩(?stickering=preset:…):清单存在 DB,画法同自定义阶段
-      : isPresetMask(query.stickering)
-        ? presetMaskFn(cube.order, query.stickering, simMaskRows)
-        : resolveStageMaskFn(cube.order, query.stickering);
+    // Preserve explicit brush choices when editing individual stickers.
+    if (query.stickering === CUSTOM_STICKERING) {
+      return customMaskFn(cube.order, query.stickeringMask, query.stickeringPick, query.stickeringRest);
+    }
+    const mask = isPresetMask(query.stickering)
+      ? presetMaskFn(cube.order, query.stickering, simMaskRows)
+      : resolveStageMaskFn(cube.order, query.stickering);
+    return displayStageMask(mask, stageDimming);
   }, [puzzleParam, query.stickering, query.stickeringMask,
-    query.stickeringPick, query.stickeringRest, simMaskRows]);
+    query.stickeringPick, query.stickeringRest, simMaskRows, stageDimming]);
 
   useEffect(() => {
     if (twisty) return;

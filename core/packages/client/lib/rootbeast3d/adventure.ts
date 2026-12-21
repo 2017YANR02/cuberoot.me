@@ -318,6 +318,7 @@ function umbrella(r: Rig): Animate {
 }
 
 function puddle(r: Rig): Animate {
+  r.span = 4.12;
   ball(r.stage, water, 0, -.037, 0, 1.54, .055, 1.23);
   const waves = [-1, 1].map(side => {
     const wave = ring(r.stage, mint, side * .51, .022, .56, .54, .017);

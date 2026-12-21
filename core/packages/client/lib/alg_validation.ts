@@ -30,6 +30,9 @@ import { normalizeAlg } from '@/lib/alg_normalize';
 import { displayAlg } from '@/lib/alg_display';
 import { CUBE_ORIENTATIONS, goalOf, reachesGoal, type AlgGoal } from '@/lib/alg_goals';
 import { ftoEifState, invertFtoEifAlgorithm, isFtoEifSolved, parseFtoEifAlgorithm } from '@/lib/fto-eif-image';
+import { validateL2c } from './fto-l2c-goal';
+import { validateColbt, validateLbt } from './fto-lbt-goal';
+import { validateOneLookPairs } from './fto-pair-goal';
 import { sq1StateShapes } from '@/lib/sq1-shapes';
 import { traceSq1Algorithm } from '@/lib/sq1-tools';
 import { tr } from '@/i18n/tr';
@@ -163,6 +166,12 @@ export async function validateAlgCase(
       return goalKind === 'solve' && isFtoEifSolved(cleanSetup.tokens.join(' '))
         ? { ok: true, auf: '' }
         : { ok: false, reason: 'FTO 空公式只允许用于已还原的参考状态' };
+    }
+    if (goalKind === 'fto-l2c' || goalKind === 'fto-lbt' || goalKind === 'fto-1lp') {
+      const validate = goalKind === 'fto-l2c' ? validateL2c
+        : goalKind === 'fto-1lp' ? validateOneLookPairs
+        : sticker.kind === 'raw' && sticker.attrs.group === 'colbt' ? validateColbt : validateLbt;
+      return validate(setup, alg) ? { ok: true, auf: '' } : { ok: false, reason: GOAL_MISS[goalKind] };
     }
     const sequence = [...cleanSetup.tokens, ...cleanAlg.tokens].join(' ');
     if (goalKind === 'fto-pf') {
@@ -342,6 +351,9 @@ const GOAL_MISS: Record<AlgGoal, string> = {
   'mega-co': '五魔方最后一层角块朝向没完成,或 EO / 下面四层没保住',
   'mega-ep': '五魔方最后一层棱块排列没完成,或 CO / 下面四层没保住',
   'fto-pf': 'FTO Pair Formation 没完成',
+  'fto-l2c': 'FTO 后二中心未达到该图的收尾或 4-2 目标',
+  'fto-lbt': 'FTO 选定的第三角未归位、朝向错误或破坏了已完成的部分',
+  'fto-1lp': 'FTO 一步配对没有到达 TCP 起始状态',
   'fto-tl': 'FTO Top Layer 没完成',
   'oll-4x4': '4x4 OLL 没做完(顶面没同色,或顶面以下没还原)',
   centers: '中心块没还原',

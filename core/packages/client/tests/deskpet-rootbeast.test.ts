@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -6,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { PET_GALLERY } from '@/lib/deskpet-gallery';
 import { lowestPoint, resolveBody, restPose, view } from '@/lib/deskpet-mouse-hunt';
 import { getDeskPetScene, PLAYTIME_SCENES } from '@/lib/deskpet-playtime';
-import { getRootBeastScene, ROOTBEAST_AUTO, ROOTBEAST_COLLECTIONS, ROOTBEAST_FILES, ROOTBEAST_MINI_FILES, ROOTBEAST_RANDOM_SCENES, ROOTBEAST_SCENES, ROOTBEAST_VERSION } from '@/lib/deskpet-rootbeast';
+import { getRootBeastScene, ROOTBEAST_AUTO, ROOTBEAST_IDLE_RIG, ROOTBEAST_MOTION, ROOTBEAST_COLLECTIONS, ROOTBEAST_FILES, ROOTBEAST_MINI_FILES, ROOTBEAST_RANDOM_SCENES, ROOTBEAST_SCENES, ROOTBEAST_VERSION } from '@/lib/deskpet-rootbeast';
 
 describe('Root Beast animation integration', () => {
   it('plants matching front paws under the face in both the gallery and the live pet', async () => {
@@ -68,13 +69,13 @@ describe('Root Beast animation integration', () => {
     for (const scene of ROOTBEAST_SCENES) {
       expect(getDeskPetScene(scene.state)).toBe(scene);
       expect(scene.character).toBe('rootbeast');
-      expect(scene.src).toBe(`/deskpet/rootbeast/${scene.file}?v=${ROOTBEAST_VERSION}`);
+      expect(scene.src).toBe(`/deskpet/rootbeast-3d/${scene.file}?v=${ROOTBEAST_VERSION}`);
       expect(scene.durationMs).toBe(scene.duration * 1000);
       expect(scene.duration).toBeGreaterThanOrEqual(1.6);
       expect(scene.duration).toBeLessThanOrEqual(5.4);
       expect(scene.poster).toBeGreaterThan(0);
       expect(scene.poster).toBeLessThan(1);
-      const svg = readFileSync(resolve('public/deskpet/rootbeast', scene.file), 'utf8');
+      const svg = readFileSync(resolve('public/deskpet/rootbeast', scene.legacyFile), 'utf8');
       expect(svg, scene.file).toContain(`data-rootbeast="${scene.id}"`);
       expect(svg, scene.file).toContain('prefers-reduced-motion:reduce');
       expect(svg, scene.file).toContain('viewBox="0 0 640 640"');
@@ -99,9 +100,40 @@ describe('Root Beast animation integration', () => {
     expect(choreography.size).toBe(ROOTBEAST_SCENES.length);
   });
 
+  it('delivers transparent B2 animations with the expected timing and controller parts', async () => {
+    const asset = (src: string) => resolve('public', '.' + src.split('?')[0]);
+    const images = new Set<string>();
+    for (const scene of ROOTBEAST_SCENES) {
+      const still = await sharp(asset(scene.posterSrc)).metadata();
+      expect(still.hasAlpha, scene.id).toBe(true);
+      expect(still.pages ?? 1).toBe(1);
+      images.add(createHash('sha256').update(readFileSync(asset(scene.src))).digest('hex'));
+    }
+    expect(images.size).toBe(ROOTBEAST_SCENES.length);
+    expect(ROOTBEAST_MOTION).toHaveLength(20);
+    for (const clip of [...ROOTBEAST_SCENES, ...ROOTBEAST_MOTION,
+      { src: ROOTBEAST_IDLE_RIG, durationMs: 5400 },
+      { src: '/deskpet/rootbeast-3d/motion/run.webp', durationMs: 2400 }]) {
+      expect(clip.src).toMatch(/^\/deskpet\/rootbeast-3d\//);
+      if (clip.src.includes('.svg')) {
+        const xml = readFileSync(asset(clip.src), 'utf8');
+        for (const part of ['shell', 'paw', 'rear', 'eye-outline']) {
+          expect(xml).toMatch(new RegExp('<symbol id="rb-' + part + '"[^>]*><image [^>]*data:image/webp;base64,'));
+        }
+        expect(xml).not.toMatch(/<script|href="https?:/);
+      } else {
+        const meta = await sharp(asset(clip.src)).metadata();
+        expect(meta.hasAlpha, clip.src).toBe(true);
+        expect(meta.pages, clip.src).toBeGreaterThan(1);
+        expect(meta.delay?.reduce((sum, ms) => sum + ms, 0)).toBe(Math.round(clip.durationMs));
+        expect(meta.loop).toBe(clip.src.includes('/motion/') && !clip.src.endsWith('run.webp') ? 1 : 0);
+      }
+    }
+  });
+
   it('keeps the traced head rounded through every generated turn', () => {
     for (const scene of ROOTBEAST_SCENES) {
-      const svg = readFileSync(resolve('public/deskpet/rootbeast', scene.file), 'utf8');
+      const svg = readFileSync(resolve('public/deskpet/rootbeast', scene.legacyFile), 'utf8');
       const scales = [0, 7].map(strip => {
         const animation = svg.match(new RegExp(`<g class="([^"]+)"><g data-shell-strip="${strip}"`))![1];
         const keyframes = svg.slice(svg.indexOf(`@keyframes ${animation}{`)).split('\n')[0];
@@ -133,7 +165,7 @@ describe('Root Beast animation integration', () => {
   it('ships real turning layers and detached edge pieces wherever a puzzle appears', () => {
     for (const id of ['inspection', 'cubing', 'pop', 'teaching', 'cube-pop', 'aurora']) {
       const scene = getRootBeastScene(`rootbeast:${id}`)!;
-      const svg = readFileSync(resolve('public/deskpet/rootbeast', scene.file), 'utf8');
+      const svg = readFileSync(resolve('public/deskpet/rootbeast', scene.legacyFile), 'utf8');
       expect(svg, id).toContain('data-turning-cube="U"');
       expect(svg, id).toContain('data-cube-base="fixed"');
       expect(svg, id).toMatch(/data-turn-angle="-?7\.5"/);
@@ -164,7 +196,7 @@ describe('Root Beast animation integration', () => {
     expect(seconds('timer')).toBe(4);
     // At 81% of the loop, 1.36 real seconds have elapsed since paws-off at 47%.
     // Digit strips must stop at 1.36, rather than replaying the old 2.72 count.
-    const timer = readFileSync(resolve('public/deskpet/rootbeast', getRootBeastScene('rootbeast:timer')!.file), 'utf8');
+    const timer = readFileSync(resolve('public/deskpet/rootbeast', getRootBeastScene('rootbeast:timer')!.legacyFile), 'utf8');
     for (const [place, value] of [[100, 1], [10, 3], [1, 6]]) {
       const animation = timer.match(new RegExp(`data-timer-digit="${place}"><g class="([^"]+)"`))![1];
       const keyframes = timer.slice(timer.indexOf(`@keyframes ${animation}{`)).split('\n')[0];

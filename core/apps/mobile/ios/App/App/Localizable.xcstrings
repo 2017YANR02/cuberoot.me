@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "AE/AF LOCK": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动曝光/自动对焦锁定"
+          }
+        }
+      }
+    },
     "Download video review models?": {
       "localizations": {
         "zh-Hans": {

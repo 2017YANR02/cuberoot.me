@@ -50,11 +50,12 @@ interface Props {
   afterPlay?: ReactNode;
   afterTime?: ReactNode;
   filmstrip?: ReactNode;
+  renderSeekPreview?: ComponentProps<typeof VideoSeekBar>['renderSeekPreview'];
   actions: ReactNode;
 }
 
 export function VideoPlaybackControls({ playing, label, visibility, keepVisible, position, total, buffered = 0,
-  step, currentTime, durationTime, onSeek, onPlay, playDisabled, afterPlay, afterTime, filmstrip, actions }: Props) {
+  step, currentTime, durationTime, onSeek, onPlay, playDisabled, afterPlay, afterTime, filmstrip, renderSeekPreview, actions }: Props) {
   const t = useT();
   const [hovered, setHovered] = useState(false);
   const playLabel = playing ? t('暂停', 'Pause') : t('播放', 'Play');
@@ -68,7 +69,8 @@ export function VideoPlaybackControls({ playing, label, visibility, keepVisible,
     onPointerEnter={event => { if (event.pointerType !== 'touch') setHovered(true); }}
     onPointerMove={event => event.stopPropagation()}
     onPointerLeave={() => { setHovered(false); visibility.reveal(); }}>
-    <VideoSeekBar position={position} total={total} buffered={buffered} step={step} time={time} currentTime={currentTime} playButton={playButton} onSeek={onSeek} filmstrip={filmstrip}>
+    <VideoSeekBar position={position} total={total} buffered={buffered} step={step} time={time} currentTime={currentTime} playButton={playButton}
+      filmstrip={filmstrip} renderSeekPreview={renderSeekPreview} onSeek={onSeek}>
       <div className="lesson-video-toolbar">
         <div className="lesson-video-left">
           {playButton}

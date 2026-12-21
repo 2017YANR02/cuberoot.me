@@ -7,13 +7,14 @@
  *
  * Production safety:
  * - Never probes localhost passively on page loads.
- * - On Chromium WebViews (Antigravity), probes on demand only after
- *   `navigator.bluetooth.requestDevice()` rejects instantaneously without a chooser.
+ * - Keep the browser chooser when available. On desktop localhost, a selected
+ *   cube can still need an advertisement lookup before opening GATT.
  * - On macOS/Windows desktop browsers without `navigator.bluetooth` (Safari/Firefox),
  *   probes on demand only when the user opens a Bluetooth device surface.
  */
 
 import { createElement } from 'react';
+import type { ConnectionTrace } from './bluetooth/connection-log';
 import { createRoot } from 'react-dom/client';
 import type { TimerSmartCubeAvailableDevice } from '@cuberoot/timer-ui';
 import { extractMacFromManufacturerData, macAdvSpecsForDevice } from '@/app/[lang]/timer/_lib/bluetooth/mac';
@@ -39,8 +40,6 @@ const HTTPS_ENDPOINT: BridgeEndpoint = {
   http: `https://localhost:${LOCAL_BLE_TLS_PORT}`,
   ws: `wss://localhost:${LOCAL_BLE_TLS_PORT}/ws`,
 };
-
-const FALLBACK_SESSION_KEY = 'cuberoot:local-ble-fallback';
 
 interface DiscoveredBridgeDevice {
   id: string;
@@ -176,21 +175,7 @@ export async function probeLocalBleBridge(force = false): Promise<boolean> {
 }
 
 export function shouldPreferLocalBleBridge(): boolean {
-  if (!isLocalBleBridgeEnabled()) return false;
-  try {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('ble') === 'local') return true;
-    return window.sessionStorage.getItem(FALLBACK_SESSION_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function markNativeBluetoothPickerUnavailable(): void {
-  if (!isLocalBleBridgeEnabled()) return;
-  try {
-    window.sessionStorage.setItem(FALLBACK_SESSION_KEY, '1');
-  } catch { /* ignore storage errors */ }
+  return isLocalBleBridgeEnabled() && new URLSearchParams(window.location.search).get('ble') === 'local';
 }
 
 const normalizeUuid = (value: string | number): string => typeof value === 'number'
@@ -352,6 +337,76 @@ class LocalBleSocket {
   }
 }
 
+function bridgeDeviceMac(selected: DiscoveredBridgeDevice): string | null {
+  const manufacturerData = new Map(
+    selected.manufacturerData.map(([cic, bytes]) => [cic, new DataView(Uint8Array.from(bytes).buffer)]),
+  );
+  return normalizeMac(selected.macAddress)
+    ?? normalizeMac(selected.id)
+    ?? extractMacFromManufacturerData(manufacturerData, macAdvSpecsForDevice(selected.name));
+}
+
+/** The browser owns GATT. Only look up the selected cube's address. */
+export async function lookupLocalCubeMac(device: BluetoothDevice, trace?: ConnectionTrace): Promise<string | null> {
+  const name = device.name?.trim();
+  const suffix = name?.match(/[_-]([0-9a-f]{4,6})$/i)?.[1]?.toUpperCase();
+  if (!name || !suffix || !isLocalBleBridgeEnabled() || !isSupportedDesktopBrowser()
+    || !['localhost', '127.0.0.1'].includes(window.location.hostname)
+    || typeof navigator.bluetooth?.requestDevice !== 'function' || shouldPreferLocalBleBridge()) {
+    trace?.('mac.local.skipped');
+    return null;
+  }
+  const connected = !!device.gatt?.connected;
+  if (connected && !isMacOsDesktopBrowser()) return null;
+  trace?.('mac.local.start', { connected });
+  if (!await probeLocalBleBridge()) {
+    trace?.('mac.local.unavailable');
+    return null;
+  }
+
+  let seen = 0;
+  const candidates = new Set<string>();
+  const socket = new LocalBleSocket(event => {
+    if (event.event !== 'device' || event.name !== name || typeof event.id !== 'string') return;
+    seen++;
+    const mac = bridgeDeviceMac({
+      name, id: event.id,
+      macAddress: typeof event.macAddress === 'string' ? event.macAddress : undefined,
+      manufacturerData: Array.isArray(event.manufacturerData) ? event.manufacturerData : [],
+    });
+    if (seen === 1 || (mac && !candidates.has(mac))) {
+      trace?.('mac.local.device', { deviceId: event.id, name, mac });
+    }
+    if (mac && mac !== '00:00:00:00:00:00' && mac.replaceAll(':', '').endsWith(suffix)) candidates.add(mac);
+  }, () => {});
+  try {
+    await socket.open();
+    if (connected) {
+      const value = await socket.call({ op: 'connectedCubeMac', name }, 2500);
+      const mac = typeof value === 'string' ? normalizeMac(value) : null;
+      trace?.('mac.local.connected', { name, mac });
+      return mac && mac !== '00:00:00:00:00:00' && mac.replaceAll(':', '').endsWith(suffix) ? mac : null;
+    }
+    await socket.call({ op: 'scanStart', namePrefixes: [name] }, 1500);
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    trace?.('mac.local.result', { seen, matches: candidates.size });
+    return candidates.size === 1 ? [...candidates][0] : null;
+  } catch (error) {
+    trace?.('mac.local.failed', {}, error);
+    return null;
+  } finally {
+    // Closing a scan-only socket releases its scan without touching other clients.
+    socket.close();
+  }
+}
+
+let pickerOpen = false;
+export const localBlePickerOpen = () => pickerOpen;
+function setPickerOpen(open: boolean) {
+  pickerOpen = open;
+  for (const listener of availabilityListeners) listener();
+}
+
 async function pickLocalBleDeviceUi(
   socket: LocalBleSocket,
   options: RequestDeviceOptions,
@@ -499,13 +554,7 @@ function createLocalBleDevice(
   });
 
   const recordMac = (rawMac?: string) => {
-    const manufacturerData = new Map(
-      (selected.manufacturerData ?? []).map(([cic, bytes]) => [cic, new DataView(Uint8Array.from(bytes).buffer)]),
-    );
-    const mac = normalizeMac(rawMac)
-      ?? normalizeMac(selected.macAddress)
-      ?? normalizeMac(selected.id)
-      ?? extractMacFromManufacturerData(manufacturerData, macAdvSpecsForDevice(selected.name));
+    const mac = normalizeMac(rawMac) ?? bridgeDeviceMac(selected);
     if (mac && mac !== '00:00:00:00:00:00') recordNativeBleDeviceMac(device, mac);
   };
   recordMac();
@@ -694,8 +743,10 @@ export async function requestLocalBleDevice(
   await socket.open();
   let selected: DiscoveredBridgeDevice | null = null;
   try {
+    setPickerOpen(true);
     selected = await pickLocalBleDeviceUi(socket, options);
   } finally {
+    setPickerOpen(false);
     pickerEventSink = null;
     pickerCloseSink = null;
   }

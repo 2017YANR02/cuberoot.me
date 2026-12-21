@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FTO 逐题图式校验</title>
+<style>
+:root { color-scheme:light dark; --ink:#202322; --quiet:#59625f; --paper:#fff; --line:#d9dedc; --action:#a83d16; --ok:#166d52; }
+@media (prefers-color-scheme:dark) {
+  :root { --ink:#f5f6f4; --quiet:#b5bdbc; --paper:#191a1c; --line:#3d4245; --action:#ffad8a; --ok:#7fdcb7; }
+}
+* { box-sizing:border-box }
+body { max-width:1020px; margin:auto; padding:32px 24px; font:17px/1.55 system-ui,sans-serif; background:var(--paper); color:var(--ink); overflow-wrap:anywhere }
+h1,h2,p,figure { margin:0 }
+h1 { font-size:clamp(26px,4vw,34px); margin-bottom:8px }
+h2 { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 16px; font-size:19px; margin-bottom:4px }
+h2 span { font-size:16px; font-weight:500; color:var(--action) }
+[data-kind="kept"] h2 span { color:var(--ok) }
+header p,footer { color:var(--quiet); max-width:48em }
+a,summary { color:var(--action); text-underline-offset:3px }
+summary,select,button { cursor:pointer }
+summary { width:fit-content; padding-block:5px }
+:focus-visible { outline:2px solid var(--action); outline-offset:3px }
+nav,.pair,form { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+form { margin:24px 0 12px }
+select,input,button { font:inherit; color:inherit; border:1px solid var(--line); background:var(--paper); border-radius:22px; min-height:44px; padding:6px 14px; min-width:0; max-width:100% }
+input { flex:1 1 225px }
+button { background:var(--action); color:var(--paper); border-color:transparent }
+button:disabled { background:var(--paper); color:var(--quiet); border-color:var(--line); cursor:default }
+nav { justify-content:flex-end; padding-bottom:12px }
+output { margin-right:auto; color:var(--quiet) }
+article:not([hidden]) { display:grid; grid-template-columns:258px minmax(0,1fr); align-items:center; gap:28px; padding:20px 0; border-top:1px solid var(--line) }
+.pair { justify-content:center }
+figure { text-align:center; color:var(--quiet); font-size:16px }
+img { display:block; margin:0 auto 6px }
+code { font:16px/1.5 ui-monospace,monospace }
+.alg { display:block; font-size:20px; margin-block:8px }
+.credit,details p { margin-top:6px; font-size:16px }
+footer { margin-top:20px; font-size:16px }
+footer p { margin-top:6px }
+@media (max-width:690px) {
+  body { padding:20px 16px }
+  article:not([hidden]) { grid-template-columns:minmax(0,1fr); gap:12px }
+  select { flex:1 1 9em }
+  nav { gap:7px }
+  img { width:min(32vw,116px); height:min(32vw,116px) }
+  .alg { font-size:18px }
+}
+</style>
+<header>
+  <h1>FTO 逐题图式校验</h1>
+  <p>合并 TCP 与 1L3T 重复的 18 题后，保留 {{distinctDiagrams}} 个情况、{{distinctMethods}} 种做法。剔除 {{mismatch}} 条图式不符的备选，另有 {{needsInitialAdjustment}} 条需要补起手。{{sources}}</p>
+</header>
+<form role="search">
+  <select aria-label="筛选记录" id="kind">
+    <option value="kept">已收录 {{distinctMethods}} 条</option>
+    <option value="mismatch">图式不符 {{mismatch}} 条</option>
+    <option value="needsInitialAdjustment">需补起手 {{needsInitialAdjustment}} 条</option>
+    <option value="orange">橙底换组合 {{orange}} 条</option>
+    <option value="avoid">第 4 页换组合 {{avoid}} 条</option>
+    <option value="sameResultLonger">同结果多步 {{sameResultLonger}} 条</option>
+    <option value="longer">多至少三步 {{longer}} 条</option>
+    <option value="duplicate">已合并 {{duplicate}} 条</option>
+    <option value="">所有记录</option>
+  </select>
+  <select aria-label="公式集" id="stage">
+    <option value="">全部公式集</option>
+    <option value="l2c">L2C 后二中心</option>
+    <option value="lbt">LBT 和 COLBT</option>
+    <option value="1lp">1LP 一步配对</option>
+    <option value="tcp">TCP</option>
+    <option value="1l3t">1L3T 含 TCP</option>
+  </select>
+  <input type="search" id="term" placeholder="搜索题号、识别码、公式或出处" aria-label="搜索题号、识别码、公式或出处">
+</form>
+<nav aria-label="翻页">
+  <output aria-live="polite"></output>
+  <button id="prev">上一页</button><button id="next">下一页</button>
+</nav>
+<main>{{entries}}</main>
+<footer>
+  <p>已收录做法用 EIF 展示。第三角结果是一个满足标色条件的例子，其他颜色可以不同。Hakuken 的 Tb+ 原图重复了 Ts+，此处依《FTO-L3T 2.8》重绘。步数按展开后的动作计算，转体不计。</p>
+  <p>交叉核对 72 枚贴片和三维模型，拦下 {{mutations}} 条反转动作和 {{mismaps}} 张错配图。详见<a href="audit.md">版本与检查范围</a>、<a href="audit.json">逐条数据</a>。原件链接使用同目录的 PDF 和图片。</p>
+</footer>
+<script type="application/json" id="pictures">{{pictures}}</script>
+<script>
+const pics = JSON.parse(document.querySelector('#pictures').textContent)
+const select = document.querySelector('#stage'), kind = document.querySelector('#kind'), term = document.querySelector('#term')
+const prev = document.querySelector('#prev'), next = document.querySelector('#next')
+const entries = Array.from(document.querySelectorAll('article'), el => ({
+  el, set: el.dataset.set, kind: el.dataset.kind, text: el.textContent.toLowerCase()
+}))
+const size = 4
+let found = [], shown = []
+function display(first) {
+  for (const {el} of shown) el.hidden = true
+  shown = found.slice(first, first + size)
+  for (const {el} of shown) {
+    el.hidden = false
+    for (const img of el.querySelectorAll('img:not([src])')) {
+      img.src = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(pics[img.dataset.pic])
+    }
+  }
+  document.querySelector('output').textContent = !shown.length ? '没有匹配项' : (first+1) + '–' + (first+shown.length) + ' / ' + found.length
+  prev.disabled = first === 0
+  next.disabled = first + size >= found.length
+  prev.onclick = () => display(first - size)
+  next.onclick = () => display(first + size)
+}
+function search() {
+  const q = term.value.trim().toLowerCase(), set = select.value
+  found = entries.filter(row => (!kind.value || row.kind === kind.value)
+    && (!set || row.set === set || (row.set === 'tcp' && set === '1l3t')) && row.text.includes(q))
+  display(0)
+}
+document.querySelector('form').onsubmit = event => event.preventDefault()
+document.querySelector('form').oninput = search
+search()
+</script>
+</html>

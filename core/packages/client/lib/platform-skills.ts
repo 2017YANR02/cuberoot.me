@@ -276,7 +276,7 @@ const specific: Record<string, SkillDefinition[]> = {
     skill('pf', '配对成形（PF）', 'Pair formation (PF)', 'f2t', ['bencisco']),
     skill('tl', '顶层（TL）', 'Top layer (TL)', 'pf', ['bencisco']),
     skill('lt', '最后三角（LT）', 'Last triangles (LT)', 'tl', ['bencisco']),
-    skill('tcp', '三角组合与排列（TCP）', 'Triangle combination and permutation (TCP)', 'pf', ['bencisco']),
+    skill('tcp', '中心块与角块排列（TCP）', 'Triangle and corner permutation (TCP)', 'pf', ['bencisco']),
     skill('1l3t', '一步最后三角（1L3T）', 'One-look last three triples (1L3T)', 'f2t', ['bencisco']),
     skill('f2l', '前两层（F2L）', 'First two layers (F2L)', 'f2t', ['nautilus']),
     skill('last-layer', '末层三角块与角块', 'Last-layer triangles and corners', 'f2l', ['nautilus']),

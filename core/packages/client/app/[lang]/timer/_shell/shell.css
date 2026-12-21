@@ -26,6 +26,8 @@
 .timer-shell.timer-workspace.timer-workspace {
   height: auto;
   min-height: calc(100dvh - var(--page-notice-h, 0px));
+  /* The notice already moves the entire workspace down in document flow. */
+  padding-top: max(0px, var(--sat) - var(--page-notice-h, 0px));
   overflow: visible;
 }
 

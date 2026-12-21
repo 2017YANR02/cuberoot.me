@@ -18,6 +18,8 @@ import type { CubeDriverContext } from '@/app/[lang]/timer/_lib/bluetooth/driver
 import { clearMac, savedMac, saveMac } from '@/app/[lang]/timer/_lib/bluetooth/mac';
 import { applyMoves, solved, toFaceletString } from '@/app/[lang]/timer/_lib/cube/state';
 import { parseScramble } from '@/app/[lang]/timer/_lib/cube/moves';
+import * as localBle from '@/lib/local-ble-bridge';
+import { bluetoothConnectionLog } from '@/lib/bluetooth/connection-log';
 import { makeFakeGatt } from './_fake_gatt';
 import { qiyiReply, replyQiyiHello, QIYI_CHAR, QIYI_SERVICE } from './_qiyi_handshake';
 import {
@@ -671,6 +673,62 @@ describe('smart-cube reconnect ownership', () => {
     clearMac(device.name);
   });
 
+  it('releases a stalled Chrome service discovery and accepts a retry on the same cube', async () => {
+    const rig = fakeGattRig('stalled');
+    const gate = deferred<BluetoothRemoteGATTService[]>();
+    vi.mocked(rig.server.getPrimaryServices).mockReturnValueOnce(gate.promise);
+    const start = vi.spyOn(gocubeDriver, 'start').mockResolvedValue({ battery: async () => null, cleanup: vi.fn() });
+    function Primary() {
+      cube = useBluetoothCube({ shareConnection: true });
+      return null;
+    }
+    await act(async () => root.render(createElement(Primary)));
+    try {
+      await act(async () => {
+        const first = cube.connectDevice(rig.device);
+        await vi.advanceTimersByTimeAsync(50);
+        expect(rig.server.connected).toBe(true);
+        cube.disconnect();
+        await first;
+        expect(rig.disconnect).toHaveBeenCalledOnce();
+        await cube.connectDevice(rig.device);
+        gate.resolve([]);
+      });
+      expect(rig.server.connected).toBe(true);
+      expect(cube.status.connected).toBe(true);
+      expect(start).toHaveBeenCalledOnce();
+    } finally {
+      await act(async () => cube.disconnect());
+    }
+  });
+
+  it('logs the failed stage and releases GATT if service discovery times out', async () => {
+    const rig = fakeGattRig('never-discovered');
+    vi.mocked(rig.server.getPrimaryServices).mockReturnValueOnce(new Promise(() => {}));
+    await act(async () => {
+      const failure = expect(cube.connectDevice(rig.device)).rejects.toMatchObject({
+        stage: 'discover', raw: { name: 'TimeoutError' },
+      });
+      await vi.advanceTimersByTimeAsync(10_000);
+      await failure;
+    });
+    expect(rig.server.connected).toBe(false);
+    const entries = bluetoothConnectionLog().split('\n').map(line => JSON.parse(line));
+    expect(entries.at(-1)).toMatchObject({ event: 'failed', stage: 'discover', ms: 10_000 });
+    expect(entries.at(-2)).toMatchObject({ event: 'timeout', phase: 'discover', attempt: entries.at(-1).attempt });
+  });
+
+  it('retries when the link drops during a handshake that resolves without an error', async () => {
+    const rig = fakeGattRig('early-drop');
+    vi.spyOn(gocubeDriver, 'start').mockImplementationOnce(async () => {
+      rig.drop();
+      return { battery: async () => null, cleanup: vi.fn() };
+    }).mockResolvedValueOnce({ battery: async () => null, cleanup: vi.fn() });
+    await act(async () => cube.connectDevice(rig.device));
+    expect(rig.connect).toHaveBeenCalledTimes(2);
+    expect(cube.status.connected).toBe(true);
+  });
+
   it('retries one transient code-19 handshake without reopening the picker', async () => {
     const rig = fakeGattRig('transient');
     const transient = {
@@ -818,6 +876,38 @@ describe('smart-cube reconnect ownership', () => {
     expect(rig.connect).not.toHaveBeenCalled();
   });
 
+  it('uses the connected macOS address when Chrome cannot watch and the pre-GATT scan saw nothing', async () => {
+    const rig = fakeGattRig('chrome-id');
+    const name = 'GAN16ui_7B91';
+    Object.defineProperty(rig.device, 'name', { value: name });
+    Object.defineProperty(rig.device, 'watchAdvertisements', { value: undefined });
+    vi.mocked(rig.server.getPrimaryServices).mockResolvedValue([{ uuid: ganV4Driver.service } as BluetoothRemoteGATTService]);
+    const phases: boolean[] = [];
+    vi.spyOn(localBle, 'lookupLocalCubeMac').mockImplementation(async device => {
+      phases.push(!!device.gatt?.connected);
+      return device.gatt?.connected ? 'AA:BB:CC:DD:7B:91' : null;
+    });
+    onNeedMac = vi.fn(async () => null);
+    await act(async () => root.render(createElement(Harness)));
+    const start = vi.spyOn(ganV4Driver, 'start').mockImplementation(async (_server, _move, context) => {
+      context?.onState?.(SCRAMBLED);
+      return { battery: async () => null, cleanup: vi.fn() };
+    });
+    try {
+      await act(async () => cube.connectDevice(rig.device));
+      expect(cube.status.connected).toBe(true);
+      expect(start.mock.calls[0][2]?.mac).toBe('AA:BB:CC:DD:7B:91');
+      expect(savedMac(name)).toBe('AA:BB:CC:DD:7B:91');
+      await act(async () => cube.disconnect());
+      await act(async () => cube.connectDevice(rig.device));
+      expect(cube.status.connected).toBe(true);
+      expect(phases).toEqual([false, true]);
+      expect(onNeedMac).not.toHaveBeenCalled();
+    } finally {
+      clearMac(name);
+    }
+  });
+
   it('reads a fresh GAN16 advertisement before GATT and reuses its verified MAC', async () => {
     const target = new EventTarget();
     const order: string[] = [];
@@ -861,6 +951,14 @@ describe('smart-cube reconnect ownership', () => {
 
     await act(async () => { await cube.connectDevice(device); });
 
+    const entries = bluetoothConnectionLog().split('\n').map(line => JSON.parse(line));
+    const attempt = entries.filter(entry => entry.attempt === entries.at(-1).attempt);
+    expect(attempt).toEqual(expect.arrayContaining([
+      expect.objectContaining({ event: 'device', name: device.name, deviceId: device.id }),
+      expect.objectContaining({ event: 'mac.result', mac: 'AA:BB:CC:DD:EE:FF' }),
+      expect.objectContaining({ event: 'data.first', kind: 'move' }),
+      expect.objectContaining({ event: 'settled', connected: true }),
+    ]));
     expect(order).toEqual(['watch', 'connect']);
     expect(handshakeMac).toBe('AA:BB:CC:DD:EE:FF');
     expect(cube.status.connected).toBe(true);

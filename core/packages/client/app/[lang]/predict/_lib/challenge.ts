@@ -94,7 +94,7 @@ export interface PredictOptions {
 
 const pick = <T,>(arr: readonly T[], rnd: () => number): T => arr[Math.floor(rnd() * arr.length)];
 
-function sample<T>(arr: readonly T[], count: number, rnd: () => number): T[] {
+export function sample<T>(arr: readonly T[], count: number, rnd: () => number): T[] {
   const pool = [...arr];
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
@@ -118,7 +118,7 @@ export function stickerFacelet(state: Cube333, kind: 'corner' | 'edge', piece: n
 }
 
 /** 一个块的全部贴纸落点。 */
-function pieceFacelets(state: Cube333, kind: 'corner' | 'edge', piece: number): number[] {
+export function pieceFacelets(state: Cube333, kind: 'corner' | 'edge', piece: number): number[] {
   const n = kind === 'corner' ? 3 : 2;
   return Array.from({ length: n }, (_, k) => stickerFacelet(state, kind, piece, k));
 }

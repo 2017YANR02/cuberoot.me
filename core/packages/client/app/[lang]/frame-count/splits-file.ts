@@ -24,9 +24,9 @@ export async function matchesVideoFile(a: File, b: File): Promise<boolean> {
   return true;
 }
 
-export function serializeSplits(solves: Solve[], fps: number, startFrameMethod: StartFrameMethod): string {
+export function serializeSplits(solves: Solve[], fps: number, startFrameMethod: StartFrameMethod, visibleFrames = false): string {
   // Keep the readable legacy frame lines, with versioned metadata for lossless restoration.
-  const metadata = { version: 1, startFrameMethod, times: solves.map(s => s.time) };
+  const metadata = { version: 1, ...(visibleFrames && { frameBasis: "visible" }), startFrameMethod, times: solves.map(s => s.time) };
   return [
     `#frame-count ${JSON.stringify(metadata)}`,
     `fps:${fps}`,
@@ -36,11 +36,12 @@ export function serializeSplits(solves: Solve[], fps: number, startFrameMethod: 
 }
 
 export function parseSplits(text: string): {
-  solves: Solve[]; fps: number | null; startFrameMethod: StartFrameMethod; hasTimes: boolean;
+  solves: Solve[]; fps: number | null; startFrameMethod: StartFrameMethod; hasTimes: boolean; visibleFrames?: boolean;
 } {
   const solves: Solve[] = [];
   let fps: number | null = null;
   let startFrameMethod: StartFrameMethod = 'fps';
+  let visibleFrames = false;
   let times: string[] | undefined;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
@@ -52,6 +53,7 @@ export function parseSplits(text: string): {
         throw new Error('Invalid splits metadata');
       }
       startFrameMethod = meta.startFrameMethod;
+      visibleFrames = meta.frameBasis === 'visible';
       times = meta.times;
       continue;
     }
@@ -72,5 +74,5 @@ export function parseSplits(text: string): {
   }
   if (!solves.length || (times && times.length !== solves.length)) throw new Error('Incomplete splits file');
   solves.forEach((solve, i) => { solve.time = times?.[i] ?? ''; });
-  return { solves, fps, startFrameMethod, hasTimes: times !== undefined };
+  return { solves, fps, startFrameMethod, ...(visibleFrames && { visibleFrames }), hasTimes: times !== undefined };
 }

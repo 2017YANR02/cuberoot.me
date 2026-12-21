@@ -132,6 +132,8 @@ export type Demo = {
   stickerPaint?: StickerPaint;
   focus: PieceFocus;
   ftoFocusStickers?: readonly FtoEifStickerKey[];
+  /** Match the grip and face colours in the corresponding formula sheet. */
+  ftoSet?: 'l2c' | 'lbt' | '1lp' | 'tcp' | '1l3t';
   setupCutFadeFocus?: PieceFocus;
   phases: readonly Phase[];
   previewSource?: { phases: readonly Phase[]; setup: string };

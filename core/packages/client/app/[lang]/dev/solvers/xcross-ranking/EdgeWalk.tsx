@@ -108,7 +108,7 @@ function ChooseEdge({ lesson, close, compare, practice, build, path, start, pick
       <button data-xc-control type="button" className="xc-quiet xc-trial" onClick={close}><ArrowLeft size={16} />{t('回到题目', 'Back to lesson')}</button>
     </div>
     <div className="xc-body xc-investigation xc-bridge xc-edge-pick">
-      {done && <Image className="xc-pet" alt="" src="/deskpet/rootbeast/18-happy.svg" unoptimized width={64} height={64} />}
+      {done && <Image className="xc-pet" alt="" src="/deskpet/rootbeast-3d/happy.webp?v=1" unoptimized width={64} height={64} />}
       <h2>{title}</h2>
       <p aria-live="polite">{why}</p>
       {done ? <div className="xc-sequence">

@@ -31,6 +31,7 @@ public class WebAppActivity extends BridgeActivity {
         registerPlugin(TimerPrintPlugin.class);
         registerPlugin(NativeFilesPlugin.class);
         registerPlugin(ScreenAwakePlugin.class);
+        registerPlugin(ViewportLayoutPlugin.class);
         if (Build.VERSION.SDK_INT >= 34) registerPlugin(BackPreviewPlugin.class);
         registerPlugin(RecordPushPlugin.class);
         registerPlugin(SmartCubePickerPlugin.class);

@@ -120,7 +120,7 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
       en: 'Find practical CLL, EG, TCLL, and LS solutions for any 2×2 scramble, with bottom-color and build-depth filters plus ergonomic ranking.',
     },
   },
-  'competition-verify': { title: { zh: '人机验证', en: 'Human Verification' } },
+  'competition-verify': { title: { zh: '访问验证', en: 'Access Verification' } },
   'about': {
     title: { zh: '关于魔方根', en: 'About CubeRoot' },
     description: {
@@ -764,6 +764,13 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     },
   },
   'pairing_trainer': { title: { zh: '配对训练', en: 'Pairing Trainer' } },
+  'f2l-lookahead': {
+    title: { zh: 'F2L 预判与控制', en: 'F2L Lookahead & Control' },
+    description: {
+      zh: '用自己的打乱练习十字和 F2L 衔接。转动魔方，追踪第一组角棱，尝试用顶层调整保住配对，再对照十字接一组和 XCross。',
+      en: 'Practise the cross to F2L transition on your own scramble. Track a pair, use top turns to preserve connections, plan the next slot and compare Cross+1 with XCross.',
+    },
+  },
   'speed-training': {
     title: { zh: '魔方提速课', en: 'Speedcubing Class' },
     description: {

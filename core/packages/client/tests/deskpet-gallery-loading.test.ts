@@ -13,7 +13,7 @@ import { shell } from '@/lib/rootbeast3d/b2';
 import { tiles } from '@/lib/rootbeast3d/tiles';
 import { Mesh, Vector3 } from 'three';
 
-vi.mock('@/lib/rootbeast3d/player', () => ({ ready: Promise.resolve(), attach: () => ({ dispose: vi.fn() }) }));
+vi.mock('@/lib/rootbeast3d/player', () => ({ ready: Promise.resolve(), attach: () => ({ dispose: vi.fn(), time: () => 0 }) }));
 vi.mock('@/i18n/tr', () => ({ tr: (text: { en: string }) => text.en }));
 vi.mock('@/components/AppLink', () => ({ default: () => null }));
 vi.mock('@/components/CompactSelect', () => ({ CompactSelect: () => null }));
@@ -103,8 +103,8 @@ it('defers every gallery group and scene until its media enters the viewport', a
       const target = Array.from(media).find(el => el.closest<HTMLElement>('[data-story-id]')?.dataset.storyId === id);
       expect(target?.closest('button'), id).toBeTruthy();
       if (group.id === 'rootbeast') {
-        expect(target?.tagName).toBe('CANVAS');
-        expect(target?.getAttribute('data-rootbeast-3d')).toBe(id.slice('rootbeast:'.length));
+        expect(target?.tagName).toBe('IMG');
+        expect(target?.getAttribute('src')).toBe(id === 'rootbeast:aurora' ? '/deskpet/rootbeast-3d/cover.webp?v=1' : anim.posterSrc);
       } else expect(target!.getAttribute(group.scripted ? 'data' : 'src'), `${group.id}/${anim.file}`)
         .toBe(anim.src ?? group.base + anim.file + (group.v ? `?v=${group.v}` : ''));
       if (anim.state) expect(getDeskPetScene(anim.state), anim.state).toBeDefined();
@@ -192,7 +192,6 @@ it('poses the same solid shell for every Root Beast clip, including when viewed 
 
 it.each([
   ['clawd', 'playtime:claw-machine', 'playtime:whale', 'playtime:moon-egg'],
-  ['rootbeast', 'rootbeast:aurora'],
   ['fox', 'original:fox:idle'],
 ])('shows looping %s scenes as soon as they enter the viewport, without hover or focus', async (character, ...states) => {
   const setSelected = vi.fn();
@@ -205,17 +204,12 @@ it.each([
     const tile = host.querySelector(`[data-story-id="${state}"]`)!;
     const observer = observers.find(entry => tile.contains(entry.element!))!;
     await act(async () => observer.notify(true));
-    const selector = character === 'rootbeast' ? 'canvas' : 'img:not(.deskpet-save-image)';
+    const selector = 'img:not(.deskpet-save-image)';
     const image = tile.querySelector(selector)!;
-    if (character === 'rootbeast') {
-      expect(image.getAttribute('data-rootbeast-3d')).toBe('aurora');
-      expect(tile.querySelector('img,object')).toBeNull();
-    } else {
-      expect(image.getAttribute('src')).toBe(scene.src);
-      const svg = readFileSync('public' + scene.src.split('?')[0], 'utf8');
-      expect(svg).toMatch(/animation:[^;}]*infinite/);
-      expect(svg).toContain('@media(prefers-reduced-motion:reduce)');
-    }
+    expect(image.getAttribute('src')).toBe(scene.src);
+    const svg = readFileSync('public' + scene.src.split('?')[0], 'utf8');
+    expect(svg).toMatch(/animation:[^;}]*infinite/);
+    expect(svg).toContain('@media(prefers-reduced-motion:reduce)');
     const button = tile.querySelector('button')!;
     await act(async () => {
       button.focus();
@@ -228,6 +222,26 @@ it.each([
     await act(async () => observer.notify(false));
     expect(tile.querySelector(selector)).toBeNull();
   }
+});
+
+it('plays the visible B2 films on demand and keeps the interactive scene in the detail view', async () => {
+  vi.stubGlobal('scrollTo', vi.fn());
+  const props = { character:'rootbeast', characters:[{ id:'rootbeast', label:{en:'Root Beast',zh:'根号兽'}, thumb:'' }],
+    setSelected:vi.fn(), collectionId:'all', setCollectionId:vi.fn() };
+  await act(async () => root.render(createElement(DeskPetGallery, { ...props, selected:null })));
+  const tile = host.querySelector('[data-story-id="rootbeast:hello"]')!;
+  const observer = observers.find(entry => tile.contains(entry.element!))!;
+  await act(async () => observer.notify(true));
+  expect(tile.querySelector('canvas,source')).toBeNull();
+  const toggle = host.querySelector<HTMLButtonElement>('.deskpet-grid-play')!;
+  await act(async () => toggle.click());
+  const source = tile.querySelector('source')!;
+  expect(source.getAttribute('srcset')).toBe(getDeskPetScene('rootbeast:hello')?.src);
+  expect(source.getAttribute('media')).toBe('(prefers-reduced-motion: no-preference)');
+  await act(async () => toggle.click());
+  expect(tile.querySelector('source')).toBeNull();
+  await act(async () => root.render(createElement(DeskPetGallery, { ...props, selected:'rootbeast:aurora' })));
+  expect(host.querySelector('canvas[data-rootbeast-3d="aurora"]')).toBeTruthy();
 });
 
 it('replays visible one-shot previews and stops on reduced motion or removal', async () => {

@@ -38,6 +38,7 @@ import { grantMembershipInTransaction, membershipPaymentEvidence, settleMembersh
 import { requireAuth, requireAdmin, checkRateLimit } from '../utils/recon_helpers.js';
 import { canPurchaseEnterpriseMembership } from '../utils/enterprise_membership.js';
 import { hasActiveMembership } from '../utils/membership.js';
+import { notify } from '../utils/notify.js';
 import { signXunhupay, verifyXunhupaySign, type SignParams } from '@cuberoot/shared/payment';
 import { ADMIN_WCA_IDS, isAdminWcaId } from '@cuberoot/shared/admin';
 import * as alipay from '../payment/alipay.js';
@@ -72,6 +73,7 @@ const xunhupayConfigured = () => Boolean(XHP_PRIMARY.appid && XHP_PRIMARY.secret
 type PayChannel = 'alipay' | 'wechat' | 'card_cn' | 'card_global';
 type Provider = 'alipay' | 'wechat' | 'xunhupay' | 'airwallex';
 const AUTO_RENEW_PLAN_SLUGS = new Set(['monthly_auto_renew', 'yearly_auto_renew', 'enterprise_monthly_auto_renew']);
+const ADMIN_ONLY_PLAN_SLUGS = new Set(['lifetime']);
 const PAY_CHANNELS = new Set<PayChannel>(['alipay', 'wechat', 'card_cn', 'card_global']);
 function providerForChannel(channel: PayChannel, clientType: 'pc' | 'wap'): Provider | null {
   if ((channel === 'card_cn' || channel === 'card_global') && airwallex.airwallexChannelEnabled(channel)) {
@@ -119,9 +121,16 @@ function secretForAppid(appid: string | undefined): string {
 
 const PLAN_SLUG_RE = /^[a-z0-9_]{1,40}$/;
 const WCA_ID_RE = /^[0-9]{4}[A-Z]{4}[0-9]{2}$/;
+const ACCOUNT_OWNER_KEY_RE = /^u([1-9]\d*)$/i;
+const POSITIVE_INT_RE = /^[1-9]\d*$/;
 const CONTACT_KINDS = new Set(['email', 'wechat', 'qq', 'phone', 'other']);
 const PROFILE_INTRO_MAX_LENGTH = 1000;
 const PROFILE_IMAGE_MAX_COUNT = 8;
+
+function normalizeMemberKey(raw: string): string {
+  const trimmed = raw.trim();
+  return ACCOUNT_OWNER_KEY_RE.test(trimmed) ? trimmed.toLowerCase() : trimmed.toUpperCase();
+}
 
 // 我方单号:M + base36 时间 + 8 位随机,定长 ≤ 30,纯 ascii。
 function genOutTradeNo(): string {
@@ -247,7 +256,7 @@ membershipRoutes.get('/membership/plans', async (c) => {
   );
   const renewalAvailable = renewalReleased() && papayConfigured()
     && process.env.WECHAT_PAPAY_DEBIT_ENABLED === 'true' && process.env.WECHAT_PAPAY_SYNC_ENABLED === 'true';
-  return c.json({ plans: rows.filter(row => !['enterprise_yearly', 'enterprise_yearly_auto_renew'].includes(row.slug) && (!AUTO_RENEW_PLAN_SLUGS.has(row.slug) || (renewalAvailable && renewalPlanConfigured(row.slug)))).map(planToJson), renewalPlans: renewalRows.map(planToJson),
+  return c.json({ plans: rows.filter(row => !['enterprise_yearly', 'enterprise_yearly_auto_renew'].includes(row.slug) && !ADMIN_ONLY_PLAN_SLUGS.has(row.slug) && row.period !== 'lifetime' && Number(row.price_cents) > 0 && (!AUTO_RENEW_PLAN_SLUGS.has(row.slug) || (renewalAvailable && renewalPlanConfigured(row.slug)))).map(planToJson), renewalPlans: renewalRows.map(planToJson),
     payEnabled: paymentConfigured(), channels: channelAvailability() });
 });
 
@@ -466,6 +475,7 @@ membershipRoutes.post('/membership/orders', async (c) => {
 
   const planSlug = String(b.plan || '');
   if (['enterprise_yearly', 'enterprise_yearly_auto_renew'].includes(planSlug)) return c.json({ error: 'plan no longer available' }, 400);
+  if (ADMIN_ONLY_PLAN_SLUGS.has(planSlug)) return c.json({ error: 'plan is only granted by administrators' }, 400);
   if (!PLAN_SLUG_RE.test(planSlug)) return c.json({ error: 'invalid plan' }, 400);
   if (planSlug.startsWith('enterprise_') && !await canPurchaseEnterpriseMembership(user.wcaId)) {
     return c.json({ error: 'verified enterprise management access required' }, 403);
@@ -476,6 +486,9 @@ membershipRoutes.post('/membership/orders', async (c) => {
   const plans = await query<PlanRow>('SELECT * FROM membership_plans WHERE slug = ? AND active = TRUE', [planSlug]);
   if (!plans.length) return c.json({ error: 'unknown plan' }, 400);
   const plan = plans[0];
+  if (plan.period === 'lifetime' || Number(plan.price_cents) <= 0) {
+    return c.json({ error: 'plan is only granted by administrators' }, 400);
+  }
 
   // 永久会员重复购买无意义。
   const cur = await query<MembershipRow>('SELECT * FROM memberships WHERE wca_id = ?', [user.wcaId]);
@@ -809,14 +822,52 @@ membershipRoutes.get('/membership/admin/renewal-readiness', async (c) => {
   return c.json(renewalServerReadiness(process.env));
 });
 
-// 手动开通/续期(给已打赏用户或未配置商户时用)。
+// 手动开通/续期(给已打赏用户、永久免费赠送或未配置商户时用；支持 WCA ID 或 CubeRoot ID)。
 membershipRoutes.post('/membership/admin/grant', async (c) => {
   c.header('Cache-Control', 'no-store');
   await requireAdmin(c);
-  const b = await c.req.json<{ wcaId?: string; plan?: string; name?: string; avatarUrl?: string | null }>();
+  const b = await c.req.json<{ wcaId?: string; userId?: number | string; plan?: string; name?: string; avatarUrl?: string | null }>();
 
-  const wcaId = String(b.wcaId || '').trim().toUpperCase();
-  if (!/^\d{4}[A-Z]{4}\d{2}$/.test(wcaId)) return c.json({ error: 'invalid WCA ID' }, 400);
+  interface GrantTargetAccount { id: number | string; wca_id: string | null; display_name: string; avatar_url: string | null; }
+  let wcaId = '';
+  let resolvedAccount: GrantTargetAccount | null = null;
+  const rawUserId = b.userId == null ? '' : String(b.userId).trim();
+  if (rawUserId !== '') {
+    if (!POSITIVE_INT_RE.test(rawUserId)) return c.json({ error: 'invalid userId' }, 400);
+    const uid = Number(rawUserId);
+    if (!Number.isSafeInteger(uid) || uid <= 0) return c.json({ error: 'invalid userId' }, 400);
+    const accounts = await query<GrantTargetAccount>(
+      'SELECT id, wca_id, display_name, avatar_url FROM app_users WHERE id = ? AND merged_into_user_id IS NULL LIMIT 1',
+      [uid],
+    );
+    if (!accounts.length) return c.json({ error: 'user not found' }, 404);
+    resolvedAccount = accounts[0];
+    wcaId = resolvedAccount.wca_id || `u${resolvedAccount.id}`;
+  } else {
+    const rawKey = String(b.wcaId || '').trim();
+    const accountMatch = ACCOUNT_OWNER_KEY_RE.exec(rawKey);
+    if (accountMatch) {
+      const uid = Number(accountMatch[1]);
+      if (!Number.isSafeInteger(uid) || uid <= 0) return c.json({ error: 'invalid userId' }, 400);
+      const accounts = await query<GrantTargetAccount>(
+        'SELECT id, wca_id, display_name, avatar_url FROM app_users WHERE id = ? AND merged_into_user_id IS NULL LIMIT 1',
+        [uid],
+      );
+      if (!accounts.length) return c.json({ error: 'user not found' }, 404);
+      resolvedAccount = accounts[0];
+      wcaId = resolvedAccount.wca_id || `u${resolvedAccount.id}`;
+    } else {
+      const upper = rawKey.toUpperCase();
+      if (!WCA_ID_RE.test(upper)) return c.json({ error: 'invalid WCA ID' }, 400);
+      wcaId = upper;
+      const accounts = await query<GrantTargetAccount>(
+        'SELECT id, wca_id, display_name, avatar_url FROM app_users WHERE UPPER(wca_id) = ? AND merged_into_user_id IS NULL LIMIT 1',
+        [wcaId],
+      );
+      resolvedAccount = accounts[0] ?? null;
+    }
+  }
+
   const planSlug = String(b.plan || '');
   if (['enterprise_yearly', 'enterprise_yearly_auto_renew'].includes(planSlug)) return c.json({ error: 'plan no longer available' }, 400);
   if (!PLAN_SLUG_RE.test(planSlug)) return c.json({ error: 'invalid plan' }, 400);
@@ -824,7 +875,8 @@ membershipRoutes.post('/membership/admin/grant', async (c) => {
   const plans = await query<PlanRow>('SELECT * FROM membership_plans WHERE slug = ?', [planSlug]);
   if (!plans.length) return c.json({ error: 'unknown plan' }, 400);
 
-  const name = (b.name && b.name.trim()) || wcaId;
+  const name = (b.name && b.name.trim()) || resolvedAccount?.display_name?.trim() || wcaId;
+  const avatarUrl = b.avatarUrl !== undefined ? b.avatarUrl : (resolvedAccount?.avatar_url ?? null);
   const orderNo = genOutTradeNo();
   const m = await withTransaction(async (run) => {
     await run(
@@ -833,8 +885,26 @@ membershipRoutes.post('/membership/admin/grant', async (c) => {
       [orderNo, wcaId, name, planSlug],
     );
     return grantMembershipInTransaction<MembershipRow>(run, {
-      wcaId, name, avatarUrl: b.avatarUrl ?? null, plan: plans[0], source: 'manual', orderNo,
+      wcaId, name, avatarUrl, plan: plans[0], source: 'manual', orderNo,
     });
+  });
+  const grantedPlan = plans[0];
+  const isLifetimeGrant = grantedPlan.period === 'lifetime';
+  await notify({
+    recipients: [wcaId],
+    kind: 'membership_granted',
+    actorKey: '',
+    actorName: 'CubeRoot',
+    title: isLifetimeGrant
+      ? '你已获赠 Pro 个人永久会员（永久免费）'
+      : `你的 ${grantedPlan.name_zh} 已开通`,
+    excerpt: isLifetimeGrant
+      ? '你的账号已开通 CubeRoot Pro 个人永久会员，永久免费享受全部个人版 Pro 权益，无需付费或续费。点击查看你的永久会员状态与权益。'
+      : `你的账号已开通 ${grantedPlan.name_zh}（${grantedPlan.name_en}），点击查看会员有效期与权益。`,
+    link: '/membership',
+    dedupeKey: `membership:grant:${orderNo}`,
+  }).catch((error) => {
+    console.warn(`[membership] grant notification for ${wcaId} failed:`, error instanceof Error ? error.message : String(error));
   });
   return c.json({ membership: membershipToJson(m) });
 });
@@ -843,15 +913,20 @@ membershipRoutes.post('/membership/admin/grant', async (c) => {
 membershipRoutes.get('/membership/admin/list', async (c) => {
   c.header('Cache-Control', 'no-store');
   await requireAdmin(c);
-  const members = await query<MembershipRow & { payment: {
-    provider: string; payChannel: string | null; paidAt: string | null;
-    amountCents: number; currency: string;
-  } | null }>(`
-    SELECT m.*, CASE WHEN o.out_trade_no IS NULL THEN NULL ELSE json_build_object(
+  const members = await query<MembershipRow & {
+    user_id: number | string | null;
+    payment: {
+      provider: string; payChannel: string | null; paidAt: string | null;
+      amountCents: number; currency: string;
+    } | null;
+  }>(`
+    SELECT m.*, u.id AS user_id, CASE WHEN o.out_trade_no IS NULL THEN NULL ELSE json_build_object(
       'provider', o.provider, 'payChannel', o.pay_channel, 'paidAt', o.paid_at,
       'amountCents', o.amount_cents, 'currency', o.currency
     ) END AS payment
     FROM memberships m
+    LEFT JOIN app_users u ON UPPER(COALESCE(u.wca_id, 'u' || u.id::text)) = UPPER(m.wca_id)
+      AND u.merged_into_user_id IS NULL
     LEFT JOIN membership_orders o ON o.out_trade_no = m.last_order_no
       AND o.wca_id = m.wca_id AND o.status = 'paid'
     ORDER BY m.started_at DESC LIMIT 500
@@ -861,7 +936,11 @@ membershipRoutes.get('/membership/admin/list', async (c) => {
   );
   const plans = await query<PlanRow>('SELECT * FROM membership_plans ORDER BY sort, price_cents');
   return c.json({
-    members: members.map(member => ({ ...membershipToJson(member), payment: member.payment })),
+    members: members.map(member => ({
+      ...membershipToJson(member),
+      userId: member.user_id == null ? undefined : Number(member.user_id),
+      payment: member.payment,
+    })),
     plans: plans.map(planToJson),
     orders: orders.map((o) => ({
       outTradeNo: o.out_trade_no, wcaId: o.wca_id, name: o.name, planSlug: o.plan_slug,
@@ -875,7 +954,7 @@ membershipRoutes.get('/membership/admin/list', async (c) => {
 membershipRoutes.delete('/membership/admin/member/:wcaId', async (c) => {
   c.header('Cache-Control', 'no-store');
   await requireAdmin(c);
-  const wcaId = String(c.req.param('wcaId')).trim().toUpperCase();
+  const wcaId = normalizeMemberKey(String(c.req.param('wcaId')));
   const revoked = await query<{ wca_id: string }>('UPDATE memberships SET expires_at = NOW() WHERE wca_id = ? RETURNING wca_id', [wcaId]);
   if (!revoked.length) return c.json({ error: 'not found' }, 404);
   return c.json({ ok: true });
@@ -900,10 +979,12 @@ membershipRoutes.put('/membership/admin/plans/:slug', async (c) => {
   if (b.priceCents != null) {
     const n = Math.round(Number(b.priceCents));
     if (!Number.isFinite(n) || n < 0 || n > 100_000_00) return c.json({ error: 'invalid priceCents' }, 400);
+    if (ADMIN_ONLY_PLAN_SLUGS.has(slug) && n !== 0) return c.json({ error: 'lifetime plan must remain free' }, 400);
     add('price_cents', n);
   }
   if (b.active != null) {
     if (b.active && ['enterprise_yearly', 'enterprise_yearly_auto_renew'].includes(slug)) return c.json({ error: 'plan no longer available' }, 400);
+    if (b.active && ADMIN_ONLY_PLAN_SLUGS.has(slug)) return c.json({ error: 'lifetime plan is complimentary and cannot be publicly sold' }, 400);
     if (typeof b.active !== 'boolean') return c.json({ error: 'invalid active' }, 400);
     // Merchant approval and the explicit release switch are independent from plan visibility.
     if (b.active && AUTO_RENEW_PLAN_SLUGS.has(slug) && (!renewalPlanConfigured(slug) || !renewalReleased() || !papayConfigured()

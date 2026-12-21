@@ -264,6 +264,7 @@ import {
   TimerBooleanSettingRow,
   TimerWorkspace,
   useTimerWideLayout,
+  singlePane,
   useHostViewportLayout,
   TimerSoloAppearanceSections,
   TimerSoloResultSettings,
@@ -531,6 +532,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const [accountPage, setAccountPage] = useState<AccountPage>('home');
   const accountPageRef = useRef<AccountPage>('home');
   const [accountFramePage, setAccountFramePage] = useState<AccountDetailPage>('profile');
+  const [inboxEntry, setInboxEntry] = useState('/notifications');
   const [parkedAccountFrame, setParkedAccountFrame] = useState<ParkedAccountFrame | null>(null);
   const accountDetails = isAccountDetailsPage(accountPage);
   const [accountDetailsReady, setAccountDetailsReady] = useState(false);
@@ -568,6 +570,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [communityAvailability, timerMode]);
   const wideLayout = useTimerWideLayout({ useHostContent: true });
   const hostViewport = useHostViewportLayout();
+  const tripleFold = Boolean(hostViewport?.secondHinge);
   const [portraitSolverOpen, setPortraitSolverOpen] = useState(false);
   const [foldSolverPreferred, setFoldSolverPreferred] = useState(() => {
     try { return (localStorage.getItem('timer.fold.solverOpen') ?? localStorage.getItem('timer.solverHints.panelOpen')) !== '0'; }
@@ -575,10 +578,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   });
   const [foldResultsDismissed, setFoldResultsDismissed] = useState(false);
   const selectFoldSolver = (open: boolean, nextView: 'timer' | 'history' = 'timer') => {
-    setFoldResultsDismissed(false);
+    // A third pane makes the history and solver controls independent.
+    if (!tripleFold || nextView === 'history') {
+      setFoldResultsDismissed(false);
+      setView(nextView);
+    }
+    if (tripleFold && nextView === 'history') return;
     setFoldSolverPreferred(open);
     try { localStorage.setItem('timer.fold.solverOpen', open ? '1' : '0'); } catch { /* Keep the choice for this visit. */ }
-    setView(nextView);
   };
   const wideLayoutRef = useRef(wideLayout);
   const bluetoothButtonRef = useRef<HTMLButtonElement>(null);
@@ -803,10 +810,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const accountEntryLocale = accountFrameLocale ?? language;
   const accountEntryUrl = useCallback((page: AccountDetailPage) => {
     const route = page === 'competition-announcements' ? '/notifications?settings=competition'
-      : page === 'membership' || page === 'notifications' ? `/${page}` : null;
+      : page === 'notifications' ? inboxEntry : page === 'membership' ? '/membership' : null;
     const entry = route ?? (page === 'security' ? '/account?view=signin' : '/account');
     return installedWebEntryUrl(new URL(entry, accountWebOrigin).href, accountEntryLocale);
-  }, [accountEntryLocale, accountWebOrigin]);
+  }, [accountEntryLocale, accountWebOrigin, inboxEntry]);
   const accountWebUrl = accountEntryUrl(accountFramePage);
   const auth = host.useAuth(language);
   const accountAvatar = useMemo(() => sessionAvatarUrl(auth.session?.user, SITE_ORIGIN, false), [auth.session?.user]);
@@ -2088,9 +2095,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setOpenedWebViews(current => ({ ...current, account: true }));
   }, []);
 
-  const navigateAccount = useCallback((page: AccountPage) => {
+  const navigateAccount = useCallback((page: AccountPage, notificationRoute?: string) => {
     const previousPage = accountPageRef.current;
-    if (page === previousPage) return;
+    if (page === previousPage && !notificationRoute) return;
+    if (page === 'notifications') setInboxEntry(notificationRoute ?? '/notifications');
     if (accountCachedRouteRef.current) {
       if (accountCachedRouteRef.current.page === page) return;
       clearAccountCachedRoute();
@@ -3376,12 +3384,17 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       !auth.loading && !auth.busy && !auth.accountReadError && store !== null,
       !['idle', 'stopped'].includes(timer.machine.phase) || battleModeActive || timerContextMutationBusyRef.current);
     if (!route) return;
+    setSearchOverlayOpen(false);
+    setToolsSearchOpen(false);
     if (cubingAnnouncementLink(route)) {
       void host.openExternal(route).catch(() => announce(copy.actionFailed));
       return;
     }
-    if (route === '/notifications') {
-      if (selectPrimaryView('account')) navigateAccount('notifications');
+    if (route.startsWith('/notifications?open=')) {
+      // A notification is an explicit destination, not a second tap on Me
+      // (which would reset the account stack to its home screen).
+      setView('account');
+      navigateAccount('notifications', route);
       return;
     }
     // Reuse Tools' real website surface and its back/auth bridge, including when
@@ -3396,7 +3409,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setWebSurfaceRevision(current => ({ ...current, tools: current.tools + 1 }));
     openToolsRoute(route);
   }, [notificationOpens, notificationRevision, auth.loading, auth.busy, auth.accountReadError, auth.session?.user.uid, store,
-    timer.machine.phase, battleModeActive, clearWebSurfaceHandshake, openToolsRoute, selectPrimaryView, navigateAccount]);
+    timer.machine.phase, battleModeActive, timerContextMutationBusy, clearWebSurfaceHandshake, openToolsRoute, navigateAccount]);
   useEffect(() => {
     if (timer.machine.phase !== 'running') smartCubeAttemptDeviceRef.current = undefined;
   }, [timer.machine.phase]);
@@ -4281,7 +4294,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     onEnableGyro: () => updateSettings({ recordGyro: true }),
   };
   const hasStageSolver = timerEventNxnSize(activeEvent) === 3;
-  const foldSolverOpen = hasStageSolver && foldSolverPreferred && view !== 'history';
+  const foldSolverOpen = hasStageSolver && foldSolverPreferred && (tripleFold || view !== 'history');
   const recapSolve = useMemo(() => {
     // Solves in a session are chronological. Manual times have no moves to replay.
     if (foldPaneVisible) {
@@ -4314,12 +4327,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   );
 
   const visibleRecap = foldPaneVisible && (foldSolverOpen || view === 'history') ? null : liveSolutionPanel ?? solveRecap;
-  const showFoldResults = foldPaneVisible && !foldSolverOpen && !visibleRecap && (view === 'history' || !foldResultsDismissed);
+  const showFoldResults = foldPaneVisible && (!foldSolverOpen || tripleFold) && !visibleRecap && (view === 'history' || !foldResultsDismissed);
   const showHistoryPanel = foldPaneVisible ? showFoldResults : view === 'history' && !liveSolutionPanel;
   function closeResultsPanel() {
     historyWorkspaceRef.current?.dismiss();
     if (foldPaneVisible) {
-      selectFoldSolver(hasStageSolver);
+      if (tripleFold) setView('timer');
+      else selectFoldSolver(hasStageSolver);
       setFoldResultsDismissed(true);
     } else {
       setView('timer');
@@ -5175,7 +5189,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       triggerLabel={TIMER_DEVICE_CENTER_LABELS.trigger[language]}
     />
   );
-  const contentRect = hostViewport?.content;
+  const contentRect = hostViewport?.hinge && !foldPaneVisible
+    ? singlePane(hostViewport.content, hostViewport.hinge, undefined, hostViewport.secondHinge)
+    : hostViewport?.content;
   const frameUsesTopBar = view === 'account' || (view === 'tools' && (webChrome.tools || nativeTopBars.tools));
   const webTop = embeddedTopBar && frameUsesTopBar ? nativeTopBar?.y : undefined;
   const hinge = hostViewport?.hinge;

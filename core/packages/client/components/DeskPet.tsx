@@ -47,7 +47,7 @@ import { clampDeskPetAxis, readDeskPetAnchor } from '@/lib/deskpet-position';
 import { subscribeBeat, getMetronomeState } from '@/lib/metronome';
 import { getDeskPetScene, PLAYTIME_SCENES } from '@/lib/deskpet-playtime';
 import { ORIGINAL_CHARACTERS, ORIGINAL_SCENES, type OriginalCharacterId } from '@/lib/deskpet-originals';
-import { ROOTBEAST_BASE, ROOTBEAST_DIZZY, ROOTBEAST_HANG, ROOTBEAST_MUSIC, ROOTBEAST_BOTTOM_PEEK, ROOTBEAST_HUNT, ROOTBEAST_SLEEP, ROOTBEAST_FILES, ROOTBEAST_RANDOM_SCENES, ROOTBEAST_VERSION } from '@/lib/deskpet-rootbeast';
+import { ROOTBEAST_BASE, ROOTBEAST_DIZZY, ROOTBEAST_HANG, ROOTBEAST_MUSIC, ROOTBEAST_BOTTOM_PEEK, ROOTBEAST_HUNT, ROOTBEAST_SLEEP, ROOTBEAST_IDLE_RIG, ROOTBEAST_RANDOM_SCENES } from '@/lib/deskpet-rootbeast';
 import { resolveDeskPets, type DeskPetCatalog, type DeskPetEntry } from '@cuberoot/shared/deskpet';
 import { getDeskPetCatalog, saveDeskPetCatalog } from '@/lib/deskpet-api';
 import { THEMES, THEME_IDS, type MiniTheme, type ThemeId } from '@/lib/deskpet-themes';
@@ -191,6 +191,7 @@ const CSS = `
   image-rendering:pixelated;-webkit-user-drag:none;pointer-events:none;}
 .clawd-deskpet>img{display:none;object-fit:contain;}
 .clawd-deskpet[data-char=rootbeast]>img{image-rendering:auto;}
+.clawd-deskpet[data-char=rootbeast]>:is(img,object){filter:drop-shadow(0 0 .7px color-mix(in srgb,var(--foreground) 56%,transparent));}
 .clawd-deskpet[data-original=true]>img{image-rendering:auto;}
 .clawd-deskpet[data-pixel=true]>img{image-rendering:pixelated;}
 /* The inline SVG is clawd's art only — it doubles as the frame shown while an
@@ -946,7 +947,7 @@ export default function DeskPet() {
           // this pet's idle art once; show() still rejects superseded loads.
           img.style.visibility = 'hidden';
           const fallback = new Image();
-          const idle = assetUrl(theme.files.idle);
+          const idle = character === 'rootbeast' ? theme.thumb : assetUrl(theme.files.idle);
           fallback.onload = () => show(idle);
           fallback.onerror = () => { if (seq === frameSeq) onPaint(); };
           fallback.src = idle;
@@ -961,7 +962,7 @@ export default function DeskPet() {
       };
       if (!story) { decode(url); return; }
       // Give each story its own timeline, even while the gallery is showing the
-      // same SVG. The versioned fetch still uses the browser's immutable cache.
+      // same animation. The versioned fetch still uses the browser's immutable cache.
       loadMotionBlob(url)
         .then((blob) => {
           if (disposed || seq !== frameSeq) return;
@@ -1044,7 +1045,13 @@ export default function DeskPet() {
         }
         // A stable asset version preserves caching; stories get independent
         // timelines so selecting a gallery thumbnail starts a complete loop.
-        paintFrame(motion?.src ?? story?.src ?? assetUrl(file), force, onPaint, !!(motion || story || replayIdle || replayDrag));
+        const src = motion?.src ?? story?.src ?? assetUrl(file);
+        // The gaze rig takes over as soon as its document is ready. A small
+        // still bridges the initial load, without decoding a second idle loop.
+        const poster = character === 'rootbeast' && (s === 'idle' || reducedMotion());
+        const still = src.startsWith(ROOTBEAST_BASE) && !src.includes('/motion/')
+          ? src.replace(ROOTBEAST_BASE, ROOTBEAST_BASE + 'still/') : theme.thumb;
+        paintFrame(poster ? still : src, force, onPaint, !poster && !!(motion || story || replayIdle || replayDrag));
         showRootIdle();
       }
     };
@@ -2273,7 +2280,7 @@ export default function DeskPet() {
         </svg>
         <img ref={imgRef} alt="" />
         {showRootbeast && !randomMode && (
-          <object ref={rootIdleRef} data={`${ROOTBEAST_BASE}${ROOTBEAST_FILES.idle}?v=${ROOTBEAST_VERSION}`} type="image/svg+xml" aria-hidden tabIndex={-1} style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
+          <object ref={rootIdleRef} data={ROOTBEAST_IDLE_RIG} type="image/svg+xml" aria-hidden tabIndex={-1} style={{ visibility: 'hidden', imageRendering: 'auto', colorScheme: 'normal' }} />
         )}
         {/* Firefox dispatches a resource error for every object without data.
             Use a local blank document until an interaction requests its SVG. */}

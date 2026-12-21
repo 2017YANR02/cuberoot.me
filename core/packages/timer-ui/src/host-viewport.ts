@@ -7,8 +7,78 @@ export interface HostViewportLayout {
   content: ViewportRect;
   bar?: ViewportRect;
   hinge?: ViewportRect;
+  secondHinge?: ViewportRect;
+  constrainedPane?: boolean;
   flatFoldPortrait?: boolean;
   topBar?: ViewportRect;
+}
+
+/** Native pixels relative to the WebView after the system bars have been excluded. */
+export interface FoldFrame {
+  width: number;
+  height: number;
+  expanded: boolean;
+  hinge?: ViewportRect;
+  secondHinge?: ViewportRect;
+}
+
+function foldViewport(frame: FoldFrame, width: number, height: number): HostViewportLayout | null {
+  if (!(frame.width > 0 && frame.height > 0 && width > 0 && height > 0)) return null;
+  const bounds = { x: 0, y: 0, width, height };
+  const strips: ViewportRect[] = [];
+  for (const crease of [frame.hinge, frame.secondHinge]) {
+    if (!crease) continue;
+    const horizontal = crease.width > crease.height;
+    const extent = horizontal ? height : width;
+    const scale = extent / (horizontal ? frame.height : frame.width);
+    // A split window or keyboard can clip just part of the hinge strip.
+    const origin = (horizontal ? crease.y : crease.x) * scale;
+    const start = Math.max(0, origin);
+    const end = Math.min(extent, origin + (horizontal ? crease.height : crease.width) * scale);
+    if (end >= start && end > 0 && start < extent && (start > 0 || end < extent)) {
+      strips.push(horizontal
+        ? { x: 0, y: start, width, height: end - start }
+        : { x: start, y: 0, width: end - start, height });
+    }
+  }
+  // Native APIs enumerate physical hinges, which can reverse after rotation.
+  strips.sort((a, b) => a.x - b.x || a.y - b.y);
+  let hinge = strips.at(0);
+  let secondHinge = strips.at(1);
+  // A keyboard or a narrow split can leave too little room for two panes.
+  // Keep both navigation and the timer in the larger continuous area then.
+  let content = bounds;
+  const stacked = hinge && hinge.width > hinge.height;
+  const last = secondHinge ?? hinge;
+  if (hinge && last && (stacked
+    ? width < 360 || Math.min(hinge.y, height - last.y - last.height) < 224 ||
+      (secondHinge && secondHinge.y - hinge.y - hinge.height < 224)
+    : hinge.x < 264 || width - last.x - last.width < (secondHinge ? 200 : 280) || height < 224 ||
+      (secondHinge && secondHinge.x - hinge.x - hinge.width < 280))) {
+    content = singlePane(bounds, hinge, undefined, secondHinge);
+    hinge = secondHinge = undefined;
+  }
+  const railTop = hinge && stacked ? hinge.y + hinge.height : content.y;
+  const railHeight = (secondHinge && stacked ? secondHinge.y : content.y + content.height) - railTop;
+  // On a bent phone even a top navigation row would displace the fold by its height.
+  const rail = railHeight >= 224 && (hinge || (frame.expanded && content.width >= 600));
+  if (!rail && !hinge && content === bounds) return null;
+  return {
+    bounds, hinge, secondHinge, constrainedPane: content !== bounds,
+    content: rail ? { ...content, x: content.x + 64, width: content.width - 64 } : content,
+    bar: rail ? { x: content.x + 6, y: railTop + 8, width: 52, height: railHeight - 16 } : undefined,
+  };
+}
+
+// Native layout and browser resize can arrive in either order on a display switch.
+export function observeFoldFrame() {
+  let frame: FoldFrame | undefined;
+  const apply = () => {
+    const next = frame ? foldViewport(frame, window.innerWidth, window.innerHeight) : null;
+    if (next || layout) setHostViewportLayout(next);
+  };
+  window.addEventListener('resize', event => { if (event.isTrusted && frame) apply(); });
+  return (next: FoldFrame) => { frame = next; apply(); };
 }
 
 let layout: HostViewportLayout | null = null;
@@ -19,6 +89,9 @@ let observing = false;
 function updateSafeInsets() {
   const rect = getUsableViewport();
   const root = document.documentElement;
+  const folded = Boolean(layout?.hinge || layout?.constrainedPane);
+  root.toggleAttribute('data-host-pane', folded);
+  root.toggleAttribute('data-host-compact-pane', folded && rect.width <= 720);
   for (const [edge, pixels] of Object.entries({
     left: rect.offsetLeft, top: rect.offsetTop,
     right: window.innerWidth - rect.offsetLeft - rect.width,
@@ -71,24 +144,42 @@ export function getUsableViewport(anchor?: { x: number; y: number; width?: numbe
   const width = visual && visual.width > 0 ? visual.width : (document.documentElement.clientWidth || window.innerWidth);
   const height = visual && visual.height > 0 ? visual.height : (document.documentElement.clientHeight || window.innerHeight);
   const content = layout?.content;
-  let left = Math.max(offsetLeft, content?.x ?? 0);
-  let top = Math.max(offsetTop, content?.y ?? 0);
-  let right = Math.min(offsetLeft + width, content ? content.x + content.width : Infinity);
-  let bottom = Math.min(offsetTop + height, content ? content.y + content.height : Infinity);
-  const hinge = layout?.hinge;
-  if (hinge && hinge.x < right && hinge.y < bottom && hinge.x + hinge.width > left && hinge.y + hinge.height > top) {
-    const horizontal = hinge.width > hinge.height;
-    const start = horizontal ? top : left;
-    const end = horizontal ? bottom : right;
-    const near = horizontal ? hinge.y : hinge.x;
-    const far = near + (horizontal ? hinge.height : hinge.width);
-    const center = anchor && (horizontal ? anchor.y + (anchor.height ?? 0) / 2 : anchor.x + (anchor.width ?? 0) / 2);
-    const first = far >= end || (near > start && (center === undefined ? near - start >= end - far : center < (near + far) / 2));
-    if (horizontal) {
-      if (first) bottom = Math.min(bottom, near);
-      else top = Math.max(top, far);
-    } else if (first) right = Math.min(right, near);
-    else left = Math.max(left, far);
+  const x = Math.max(offsetLeft, content?.x ?? 0);
+  const y = Math.max(offsetTop, content?.y ?? 0);
+  const right = Math.min(offsetLeft + width, content ? content.x + content.width : Infinity);
+  const bottom = Math.min(offsetTop + height, content ? content.y + content.height : Infinity);
+  const rect = singlePane({ x, y, width: right - x, height: bottom - y }, layout?.hinge, anchor, layout?.secondHinge);
+  return { offsetLeft: rect.x, offsetTop: rect.y, width: rect.width, height: rect.height };
+}
+
+/** Place a single-surface view on the anchor's side, or in the larger pane. */
+export function singlePane(content: ViewportRect, hinge?: ViewportRect,
+  anchor?: { x: number; y: number; width?: number; height?: number }, secondHinge?: ViewportRect): ViewportRect {
+  if (!hinge) return { ...content, width: Math.max(0, content.width), height: Math.max(0, content.height) };
+  const horizontal = hinge.width > hinge.height;
+  let start = horizontal ? content.y : content.x;
+  const end = start + (horizontal ? content.height : content.width);
+  const center = anchor && (horizontal ? anchor.y + (anchor.height ?? 0) / 2 : anchor.x + (anchor.width ?? 0) / 2);
+  let bestStart = start;
+  let bestSize = 0;
+  let bestDistance = Infinity;
+  const consider = (limit: number) => {
+    const size = limit - start;
+    if (size <= 0) return;
+    const distance = center === undefined ? 0 : Math.max(0, start - center, center - limit);
+    if (distance < bestDistance || (distance === bestDistance && size > bestSize)) {
+      bestStart = start;
+      bestSize = size;
+      bestDistance = distance;
+    }
+  };
+  for (const strip of [hinge, secondHinge]) {
+    if (!strip) continue;
+    const near = horizontal ? strip.y : strip.x;
+    if (near >= end) break;
+    consider(near);
+    start = Math.max(start, near + (horizontal ? strip.height : strip.width));
   }
-  return { offsetLeft: left, offsetTop: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+  consider(end);
+  return horizontal ? { ...content, y: bestStart, height: bestSize } : { ...content, x: bestStart, width: bestSize };
 }

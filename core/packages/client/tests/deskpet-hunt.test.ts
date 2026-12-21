@@ -12,7 +12,7 @@ function fixture(lazy = false) {
   const object = document.createElement('object'); document.body.append(object);
   // Read the real fixture from disk; Vite's new URL(asset, import.meta.url)
   // transform otherwise turns this path into an HTTP URL in the jsdom run.
-  const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../public/deskpet/rootbeast-motion/rootbeast-hunt-rig.svg'), 'utf8');
+  const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../public/deskpet/rootbeast-3d/motion/mouse-hunt.svg'), 'utf8');
   const svgDocument = new DOMParser().parseFromString(source, 'image/svg+xml');
   let loaded = !lazy;
   if (lazy) object.data = 'about:blank';

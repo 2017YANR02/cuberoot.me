@@ -502,7 +502,7 @@ describe('installed App GAN lifecycle integration', () => {
 
   it.each([
     { label: 'Notifications', route: '/en/notifications' },
-    { label: 'System notification', route: '/en/notifications' },
+    { label: 'System notification', route: '/en/notifications?open=42' },
     { label: 'Competition notifications', route: '/en/notifications?settings=competition' },
     { label: 'My space', route: '/en/account', preview: true },
     { label: 'Account & security', route: '/en/account?view=signin', preview: true },
@@ -561,6 +561,18 @@ describe('installed App GAN lifecycle integration', () => {
     await send({ type: 'cuberoot:mobile:web-session-result', surface: 'account', requestId: handoff.requestId, ok: true, keepsDocument: true });
     expect(frame.getAttribute('aria-hidden')).not.toBe('true');
     expect(issueWebSessionTicket).toHaveBeenCalledOnce();
+    if (label === 'System notification') {
+      const next = { kind: 'inbox' as const, link: '/notifications', notificationId: '43', recipientUid: '7' };
+      await act(async () => tap!(next));
+      const second = container.querySelector<HTMLIFrameElement>('.web-surface--account:not([hidden]) iframe')!;
+      expect(second.src).toBe(accountOrigin + '/en/notifications?open=43');
+      await act(async () => tap!(next));
+      expect(container.querySelector('.web-surface--account iframe')).toBe(second);
+      await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Back to My account"]')!.click());
+      await act(async () => [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
+        .find(button => button.textContent?.trim() === 'Notifications')!.click());
+      expect(container.querySelector<HTMLIFrameElement>('.web-surface--account iframe')!.src).toBe(accountOrigin + '/en/notifications');
+    }
   });
 
   it('keeps the Pro loading screen through the legacy reload until membership content is ready', async () => {

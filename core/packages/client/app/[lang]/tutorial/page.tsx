@@ -383,6 +383,12 @@ function TutorialContent() {
             alt={tr({ zh: 'F2L 三步基态 A+，顶层角棱对等待放入右前槽', en: 'F2L case A+ with a pair on top ready for the front-right slot' })} />}
           title={<T zh="F2L" en="F2L" />}
           sub={<T zh="从四种三步基态开始" en="Start with four three-move cases" />} />
+        <AlgCard href="/f2l-lookahead" prefetch={false}
+          thumb={<VisualCube setup="z2 R U R' L' U2 L" view="iso"
+            stickerColors={stageStickerColors(3, resolveStageMaskFn(3, 'F2L', 'z2'))} size={112} local
+            alt={tr({ zh: '十字上方需要追踪的两组角棱', en: 'Two pairs to track above a solved cross' })} />}
+          title={<T zh="F2L 预判与控制" en="F2L Lookahead & Control" />}
+          sub={<T zh="用自己的打乱练追踪、控标态和 XCross 取舍" en="Track pairs, set up the next case and compare XCross plans" />} />
         <AlgCard href="/speed-training" prefetch={false}
           thumb={<VisualCube setup="z2 R U' R'" view="iso"
             stickerColors={stageStickerColors(3, resolveStageMaskFn(3, 'F2LPair', 'z2'))} size={112} local
@@ -400,6 +406,10 @@ function TutorialContent() {
           thumb={<div aria-hidden="true" style={{ width: 112 }} dangerouslySetInnerHTML={{ __html: renderFtoEifSvg('') }} />}
           title={<T zh="FTO 入门" en="FTO for beginners" />}
           sub={<T zh="从第一块白棱到顶层收尾，跟着六步 Ben 法复原" en="Follow six Bencisco stages from the first white edge to the last triangles" />} />
+        <AlgCard href="/tutorial/fto-beginner?step=speed" prefetch={false}
+          thumb={<div aria-hidden="true" style={{ width: 112 }} dangerouslySetInnerHTML={{ __html: renderFtoEifSvg("R U' R' U") }} />}
+          title={<T zh="FTO 进阶识别与选式" en="FTO recognition and algorithms" />}
+          sub={<T zh="同一局面练第三角四选一，再学两步和一步收尾" en="Compare four pairs in one LBT position, then learn two-look and one-look finishes" />} />
       </div>}
       {puzzle === '4x4' && <div className="tutorial-methods">
         <AlgCard href="/tutorial/4x4-84" prefetch={false}

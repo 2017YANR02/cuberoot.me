@@ -22,6 +22,7 @@ vi.mock('three', async (original) => ({
 beforeEach(() => {
   state.failRenderer = false; state.failObserve = false;
   vi.clearAllMocks();
+  vi.spyOn(HTMLCanvasElement.prototype as { getContext(type: "webgl2"): WebGL2RenderingContext | null }, "getContext").mockReturnValue({ isContextLost: () => false } as WebGL2RenderingContext);
   vi.stubGlobal('ResizeObserver', class {
     observe() { if (state.failObserve) throw new Error('observer setup failed'); }
     disconnect = state.disconnectObserver;
@@ -52,7 +53,7 @@ it('reads theme styles only on invalidation or puzzle replacement', async () => 
     expect(renderer.setHintBackdrop).toHaveBeenCalledWith('rgb(255, 255, 255)');
   } finally { mount.dispose(); }
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function scene() {
   const dispose = vi.fn();

@@ -172,6 +172,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   onSectionPauseChange?: (step: number | null) => void;
   onStepChange?: (step: number) => void;
   onReady?: () => void;
+  onMountError?: (error: unknown) => void;
   /** Only after continuous playback finishes, never on a manual seek or step. */
   onPlaybackEnd?: () => void;
   stickeringAtStep?: (step: number) => import('@cuberoot/puzzle-render-core/engine/nxn/stickering').StickeringMaskFn;
@@ -187,7 +188,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   squareStage?: boolean;
 }>(function AlgSimPlayer({
   alg, puzzle, puzzleOrder, set, additionalStickering, hiddenStickers, outlinedStickers, highlightedStickers, frontFaceArrow, moveHint, moveHintRecovery = false, stickerColorOverrides, setup, orientation = '', sceneRot, startSolved = false, autoPlay = false, playRequest = 0, loop = false, resetAfterPlayback = false, controlMode = 'full', stepMarkers, hideResetView = false, interactionMode = 'view', lockView = false, wholeCubeDrag, onUserMove, onCubeletTap, orbitSnapDegrees, orbitSnapLocked, pauseAfterSteps, waitForTurnBeforeAdvance, sectionPauseMs, onSectionPauseChange, onPlaybackInterval, separatePausesAtSteps, onStepChange, onReady, onPlaybackEnd, stickeringAtStep, highlightDaisyAlignment = false, showHands = false, moveDurationMs, size = 260, fillPane = false,
-  focusXray = false,
+  focusXray = false, onMountError,
   squareStage, stageOverlay, daisyAlignmentFace, hintFacelets = false, maxFramingEdge, lockUserTurns, allowUserLayerTurn, onBlockedUserLayerTurn, cornerSlotHint, handsVisible = true, holdReferenceThumb = false, moveHintStyle, livePosition, liveOrientation, pauseAtStart = false, pauseAtPlaybackStartSteps, setupCuts, setupCutFadeMs, setupCutFadeStickers, fadeInStickeringSteps,
 }, ref) {
   const t = useT();
@@ -1207,6 +1208,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       <SimStage square={squareStage}
         size={size}
         mount={mount}
+        onMountError={onMountError}
         onReady={() => { setReady(true); onReady?.(); }}
         onResetView={controlMode === 'none' && !hideResetView ? resetView : undefined}
         busyLabel={t('正在加载魔方', 'Loading the cube')}

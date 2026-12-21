@@ -165,6 +165,7 @@ export interface MacWatchOptions {
   specs?: readonly MacAdvSpec[];
   /** Give up after this long. cstimer waits 10s. */
   timeoutMs?: number;
+  onFailure?: (reason: 'unsupported' | 'timeout' | 'rejected', error?: unknown) => void;
   /** Observe each advertisement without exposing its manufacturer payload. */
   onAdvertisement?: (observation: MacAdvertisementObservation) => void;
 }
@@ -193,7 +194,10 @@ export function watchAdvertisementsMac(
     ? [{ brand: 'custom', cics: opts.cics, layout: opts.layout ?? 'last6-reversed' }]
     : (opts.specs ?? macAdvSpecsForDevice(device.name));
   const timeoutMs = opts.timeoutMs ?? 10000;
-  if (typeof device.watchAdvertisements !== 'function') return Promise.resolve(null);
+  if (typeof device.watchAdvertisements !== 'function') {
+    opts.onFailure?.('unsupported');
+    return Promise.resolve(null);
+  }
   return new Promise<string | null>((resolve) => {
     const abort = new AbortController();
     const startedAt = performance.now();
@@ -221,14 +225,22 @@ export function watchAdvertisementsMac(
       });
       if (mac) finish(mac);
     };
-    const timer = setTimeout(() => finish(null), timeoutMs);
+    const rejected = (error: unknown) => {
+      if (done) return;
+      opts.onFailure?.('rejected', error);
+      finish(null);
+    };
+    const timer = setTimeout(() => {
+      opts.onFailure?.('timeout');
+      finish(null);
+    }, timeoutMs);
     device.addEventListener('advertisementreceived', onAdv);
     try {
       const p = device.watchAdvertisements({ signal: abort.signal });
       // Some browsers reject when the API is gated behind a flag.
-      void Promise.resolve(p).catch(() => finish(null));
-    } catch {
-      finish(null);
+      void Promise.resolve(p).catch(rejected);
+    } catch (error) {
+      rejected(error);
     }
   });
 }

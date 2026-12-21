@@ -12,12 +12,41 @@ export const LIGHTPANDA_DENY_RULE_ID = 'rule_temp_2026_11_22_deny_lightpanda_on_
 export const OPEN_MODE_BYPASS_RULE_ID = 'rule_temp_2026_11_22_keep_other_traffic_in_open_mode_hD4mIW';
 const CHINA_EXEMPTION_RULE_ID = 'rule_china_mainland_traffic_exemption_aOC64j';
 
+// Always evaluated ahead of both incident-mode bypasses. Never feed transient
+// request bursts into the persistent IP ledger (shared networks and proxies).
+const publicPages = '^/(?:(?:zh|en)/)?(?:wca|alg|recon|forum|wiki|competitions|contests|tutorial|courses|news|docs|calc|learn|gallery|regulation|search)(?:/[^.]*)?$';
+const details = '^/api/comp/(?!access/?$)[A-Za-z0-9_-]+/?$';
+const bundles = '^/(?:_origin/)?_next/static/';
+function crawlRule(name: string, limit: number, action: 'challenge' | 'rate_limit',
+  routes: { path: string; rsc?: 'ex' | 'nex' }[]) {
+  return {
+    name, active: true,
+    description: 'All regions, per IP per minute. Short window only. Keep ahead of regional and open-mode bypasses.',
+    conditionGroup: routes.map(({ path, rsc }) => ({ conditions: [
+      { type: 'method', op: 'eq', value: 'GET' },
+      { type: 'path', op: 're', value: path },
+      ...[...TRUSTED_IPS].map(value => ({ type: 'ip_address', op: 'neq', value })),
+      ...(rsc ? [{ type: 'header', key: 'rsc', op: rsc }] : []),
+    ] })),
+    action: { mitigate: { action: 'rate_limit', actionDuration: null,
+      rateLimit: { action, algo: 'fixed_window', keys: ['ip'], limit, window: 60 } } },
+  };
+}
+export const CRAWL_RULES = [
+  crawlRule('Global crawl protection - bundles', 2000, 'rate_limit', [{ path: bundles }]),
+  crawlRule('Global crawl protection - public pages', 120, 'challenge', [{ path: publicPages, rsc: 'nex' }]),
+  crawlRule('Global crawl protection - data reads', 240, 'rate_limit', [{ path: details }, { path: publicPages, rsc: 'ex' }]),
+];
+
 export function incidentRuleLayout(rules: readonly { id: string; name?: string }[]) {
   const lightpandaIndex = rules.findIndex(rule => rule.id === LIGHTPANDA_DENY_RULE_ID);
   let chinaIndex = lightpandaIndex === -1 ? 0 : 1;
   // These owner-approved denies stay ahead of the bypasses in either mode.
   // The rolling ledger may only manage its own rules below the bypasses.
   while (/^Permanent competition history \d{2}$/.test(rules[chinaIndex]?.name ?? '')) chinaIndex++;
+  for (const rule of CRAWL_RULES) {
+    if (rules[chinaIndex]?.name === rule.name) chinaIndex++;
+  }
   const openModeIndex = lightpandaIndex === -1 ? -1 : chinaIndex + 1;
   if (lightpandaIndex > 0 || rules[chinaIndex]?.id !== CHINA_EXEMPTION_RULE_ID
     || (openModeIndex !== -1 && rules[openModeIndex]?.id !== OPEN_MODE_BYPASS_RULE_ID)) {

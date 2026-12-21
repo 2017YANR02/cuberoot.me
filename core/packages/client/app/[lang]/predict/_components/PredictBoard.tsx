@@ -35,6 +35,7 @@ import type World from '@/app/[lang]/sim/engine/world';
 import type Cube from '@/app/[lang]/sim/engine/nxn/cube';
 import type Toucher from '@/app/[lang]/sim/Toucher';
 import type { SimMount } from '@/components/sim-embed/mountSimWorld';
+import { displayStageMask, useStageDimming } from '@/lib/sim-stage-dimming';
 import { buildFaceletMap, buildReverseFaceletMap } from '@/components/sim-embed/faceletMap';
 import { ORBIT_K, orbitSceneFree, resetSceneView } from '@/app/[lang]/sim/engine/viewControls';
 import { afterFirstPaint } from '@/components/sim-embed/SimStage';
@@ -44,7 +45,7 @@ import { tr } from '@/i18n/tr';
 import { engineHomeSid } from '@/app/[lang]/sim/engine/nxn/netIndex';
 import { applyPuzzleTransparency } from '@/app/[lang]/sim/engine/coreOpacity';
 import { mirrorFaces } from '@/components/puzzle-models/mirror/mirrorGeometry';
-import { FM_OUTLINE, FM_REGULAR, FM_ORIENTED, FM_DIM, FM_IGNORED, FM_FIXED_COLOR, dimFaceletColor } from '@/app/[lang]/sim/engine/nxn/stickering';
+import { type StickeringMaskFn, FM_OUTLINE, FM_REGULAR, FM_ORIENTED, FM_DIM, FM_IGNORED, FM_FIXED_COLOR, dimFaceletColor } from '@/app/[lang]/sim/engine/nxn/stickering';
 import { PREDICT_FILL, type PredictColor } from '../_lib/colors';
 import type { PredictPuzzle } from '../_lib/puzzles';
 
@@ -98,11 +99,12 @@ interface Painter {
   /** 整盘上色。`labels[i]` = 本位第 i 格的颜色字母。 */
   colors(labels: readonly string[]): void;
   /** 三档遮罩。入参是**本位格号**,和 labels 同一个空间。 */
-  tiers(bright: readonly number[], dim: readonly number[]): void;
+  tiers(bright: readonly number[], dim: readonly number[], stageDimming: boolean): void;
 }
 
 export interface PredictBoardProps {
   puzzle: PredictPuzzle;
+  mask?: StickeringMaskFn;
   /** Mirror practice receives whole home-piece IDs rather than destination facelets. */
   mirror?: { pieces: readonly number[]; reveal: boolean };
   /** 每一格的颜色字母(本位格序)—— 整盘真实颜色,空串 = 用块自己的色。 */
@@ -123,9 +125,10 @@ export interface PredictBoardProps {
 }
 
 export default function PredictBoard({
-  puzzle, mirror, labels, bright = NO_FACELETS, dim = NO_FACELETS, onSticker,
+  puzzle, mirror, mask, labels, bright = NO_FACELETS, dim = NO_FACELETS, onSticker,
   moves = NO_MOVES, step = 0, transparent = true, viewResetSeq = 0,
 }: PredictBoardProps) {
+  const stageDimming = useStageDimming();
   const containerRef = useRef<HTMLDivElement>(null);
   const mountRef = useRef<SimMount | null>(null);
   const painterRef = useRef<Painter | null>(null);
@@ -291,15 +294,17 @@ export default function PredictBoard({
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount || !painterRef.current || !ready) return;
-    if (mirror) {
+    if (mask) {
+      (mount.world.cube as Cube).instancedRenderer.setStickering(displayStageMask(mask, stageDimming));
+    } else if (mirror) {
       const cube = mount.world.cube as Cube;
       cube.instancedRenderer.setStickering(initial => mirror.pieces.includes(initial)
         ? FM_ORIENTED : mirror.reveal ? FM_IGNORED : FM_REGULAR);
     } else {
-      painterRef.current.tiers(bright, dim);
+      painterRef.current.tiers(bright, dim, stageDimming);
     }
     mount.invalidate();
-  }, [bright, dim, ready, mirror]);
+  }, [bright, dim, ready, mirror, mask, stageDimming]);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -405,17 +410,17 @@ async function mountNxnPainter(
         cube.stick(faceletMap[i].cube, faceletMap[i].face, labels[i] ?? '');
       }
     },
-    tiers(bright, dim) {
+    tiers(bright, dim, stageDimming) {
       // 遮罩键在还原帧的贴纸上,复盘转动时高亮自己跟着块跑;上色那条路(`stick`)照旧给
       // 整盘真实颜色,两者正交。
       const full = new Set(bright.map(sid));
       const half = new Set(dim.map(sid));
-      cube.instancedRenderer.setStickering(
+      cube.instancedRenderer.setStickering(displayStageMask(
         full.size === 0 && half.size === 0 ? null : (initial, face) => {
           const s = engineHomeSid(initial, face, order);
           return full.has(s) ? FM_OUTLINE : half.has(s) ? FM_DIM : FM_IGNORED;
-        },
-      );
+        }, stageDimming,
+      ));
     },
   };
 }

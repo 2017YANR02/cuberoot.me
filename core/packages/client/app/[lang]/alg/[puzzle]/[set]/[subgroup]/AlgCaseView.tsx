@@ -23,6 +23,9 @@ import { alignAlgFile, caseAlgIssue, casePreviewSetup, commonCaseSetup, loadAlg,
 import { Fragment, useEffect, useMemo, useState, useRef, useId, type ReactNode } from 'react';
 import { useAlgCaseEntryTransition } from '@/hooks/useAlgViewTransition';
 import Link from '@/components/AppLink';
+import { recognitionCode } from '@/lib/fto-recognition';
+import { FTO_TOP_VIEW } from '@/lib/fto-eif-image';
+import { FtoSources, ftoGroupTitle } from '@/components/FtoSources';
 import { Pencil, ChevronLeft, ChevronRight, HelpCircle } from '@app-foundation/icons/lucide';
 import type { AlgCase, AlgEntry, AlgFile, AlgPuzzle, AlgSubmission } from '@cuberoot/shared';
 import { requires3x3AlgCaseSetup } from '@cuberoot/shared/alg';
@@ -453,11 +456,13 @@ export default function AlgCaseView({ puzzle, set, caseObj: caseProp, data, embe
     );
   }
 
+  const isColbt = puzzle === 'fto' && set === 'lbt'
+    && caseObj.sticker.kind === 'raw' && caseObj.sticker.attrs.group === 'colbt';
   const previewPlayerProps = (oi: number) => ({
     orientation: effectiveOrientation,
     resetAfterPlayback: canChooseSetupMode,
     sceneRot: useF2lOrientationGrid && ['FL', 'BL'].includes(shortOriName(oriNames?.[oi] ?? ''))
-      ? F2L_LEFT_SCENE_ROT : undefined,
+      ? F2L_LEFT_SCENE_ROT : isColbt ? FTO_TOP_VIEW : undefined,
     size: ALG_CASE_PREVIEW_SIZE,
   });
   const renderPreviewImage = (setup: string, alg: string, oi: number) => {
@@ -498,6 +503,8 @@ export default function AlgCaseView({ puzzle, set, caseObj: caseProp, data, embe
                 else navigation.push(`${isZh ? '/zh' : ''}${href}`);
               }} />}
           </span>}
+          {isZh && puzzle === 'fto' && (set === 'tcp' || set === '1l3t') && recognitionCode(primary)
+            && <span className="alg-meta-head-sub">{recognitionCode(primary)}</span>}
           {showSub && <span className="alg-meta-head-sub">{sub}</span>}
         </PageHeading>
         <SettingsPopover label={tr({ zh: '公式设置', en: 'Algorithm settings' })}>
@@ -761,9 +768,10 @@ export default function AlgCaseView({ puzzle, set, caseObj: caseProp, data, embe
         training={!editor}
         sq1BlackTop={sq1BlackTop} viewAngle={effectiveViewAngle} orientation={effectiveOrientation} />} metadata={<div className="alg-meta-facts">
         {editor?.subgroup ? <div className="alg-meta-subgroup-editor">{editor.subgroup}</div>
-          : caseObj.subgroup && <div className="alg-meta-row"><span className="alg-meta-key">{tr({ zh: '子集', en: 'Subset' })}</span><span className="alg-meta-val">{caseObj.subgroup}</span></div>}
+          : caseObj.subgroup && <div className="alg-meta-row"><span className="alg-meta-key">{tr({ zh: '子集', en: 'Subset' })}</span><span className="alg-meta-val">{puzzle === 'fto' ? ftoGroupTitle(set, caseObj.subgroup) : caseObj.subgroup}</span></div>}
       </div>} algorithmInfo={<AlgInformation puzzle={puzzle} algorithm={infoAlgorithm} />}
         advanced={editor && <fieldset className="alg-case-inline-fields alg-admin-modal-body" disabled={editor.busy}>{editor.advanced}</fieldset>} />}
+      {puzzle === 'fto' && <FtoSources set={set} item={caseObj} selectedAlg={infoAlgorithm} />}
     </div>
   );
 

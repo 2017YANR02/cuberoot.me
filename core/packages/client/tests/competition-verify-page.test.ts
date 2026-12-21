@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 vi.mock('nuqs', () => ({ parseAsString: {}, useQueryState: () => ['/zh'] }));
 vi.mock('@/hooks/useT', () => ({ useT: () => (zh: string) => zh }));
+vi.mock('@/hooks/useIsMobile', () => ({ useMediaQuery: () => true }));
 vi.mock('@/components/HeaderToggles', () => ({ default: () => null }));
 vi.mock('@/lib/api-base', () => ({ apiUrl: (path: string) => path }));
 import CompetitionVerifyPage from '@/app/[lang]/competition-verify/page';
@@ -44,6 +45,7 @@ it('returns an already allowed visitor without requesting or displaying a captch
     expect(fetcher).toHaveBeenCalledExactlyOnceWith('/v1/competition-access/check', expect.objectContaining({ credentials: 'include', cache: 'no-store' }));
     expect(host.querySelector('form')).toBeNull();
     expect(host.textContent).not.toContain('输入验证码');
+    expect(host.querySelector('video')).toBeNull();
   } finally { await act(async () => root.unmount()); }
 });
 
@@ -93,6 +95,7 @@ it.each(['pass', 'blocked-cookie', 'script-error', 'provider-down'] as const)('h
   try {
     await act(async () => { root.render(createElement(CompetitionVerifyPage)); });
     expect(host.querySelector('input')).toBeNull();
+    expect(host.querySelector<HTMLVideoElement>('video[playsinline][loop]')?.muted).toBe(true);
     expect(fetcher.mock.calls[1][0]).toBe('/v1/competition-access/challenge?v=2');
     const options = render.mock.calls[0][1];
     expect(options).toMatchObject({ sitekey: 'site', cData: 'nonce', action: 'competition_access', appearance: 'always' });
@@ -112,6 +115,7 @@ it.each(['pass', 'blocked-cookie', 'script-error', 'provider-down'] as const)('h
       expect(fetcher).toHaveBeenCalledTimes(4);
     } else {
       expect(remove).toHaveBeenCalledWith('widget');
+      expect(host.querySelector('video')).toBeNull();
       expect(replace).not.toHaveBeenCalled();
       if (scenario === 'blocked-cookie') expect(host.textContent).toContain('Cookie');
       else {

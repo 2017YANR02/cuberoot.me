@@ -3,7 +3,12 @@ import {
   generateChallenge, stickerFacelet, randomMoves, parseMoveInput, FACE_LETTERS, CUSTOM_MOVES_MAX,
   type PredictOptions, type PredictMode, type PieceKind,
 } from '@/app/[lang]/predict/_lib/challenge';
-import { solvedCube, applyAlg, toFacelets, CORNER_COLORS, EDGE_COLORS } from '@/lib/lsll/cube333';
+import { buildFaceletMap } from '@/components/sim-embed/faceletMap';
+import { F2L_SLOTS, PSF2L_SLOT_PAIRS } from '@/lib/f2l-slots';
+import { FM_DIM, FM_OUTLINE, FM_REGULAR } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
+import { insertions, generatePairQuiz, PAIR_COUNTS, stickers, crossMask } from '@/app/[lang]/predict/_lib/pair-quiz';
+import { getPuzzle, identityPerm } from '@/app/[lang]/predict/_lib/puzzles';
+import { cornerFaceletIdx, edgeFaceletIdx, solvedCube, applyAlg, toFacelets, CORNER_COLORS, EDGE_COLORS } from '@/lib/lsll/cube333';
 import { invertAlg } from '@/lib/cube3';
 import { orientedFaceColors, faceShowingColor, CUBE_ORIENTATIONS } from '@/lib/cube-orientation';
 
@@ -265,6 +270,67 @@ describe('generateChallenge', () => {
           }
         }
       }
+    }
+  });
+});
+
+describe('F+F', () => {
+  it('uses all 41 standard cases and covers 149 unsolved positions with U adjustments', () => {
+    const positions = new Set<string>();
+    for (const alg of insertions) {
+      let s = applyAlg(solvedCube(), invertAlg(alg));
+      expect(s.cp.slice(5)).toEqual([5, 6, 7]);
+      expect(s.co.slice(5)).toEqual([0, 0, 0]);
+      for (const i of [4, 5, 6, 7, 9, 10, 11]) expect([s.ep[i], s.eo[i]]).toEqual([i, 0]);
+      for (let n = 0; n < 4; n++) {
+        const a = s.cp.indexOf(4), b = s.ep.indexOf(8);
+        positions.add([a, s.co[a], b, s.eo[b]].join());
+        s = applyAlg(s, 'U');
+      }
+    }
+    expect(insertions).toHaveLength(41);
+    expect(positions.size).toBe(149);
+    expect(positions.has('4,0,8,0')).toBe(false);
+  });
+
+  it.each(PAIR_COUNTS)('leaves %i pairs, tracks the outlined stickers and has one visible answer', count => {
+    const random = seeded(516);
+    const cube = getPuzzle('3');
+    const map = buildFaceletMap(3);
+    for (let n = 0; n < 45; n++) {
+      const filled = PSF2L_SLOT_PAIRS[n % 6];
+      const open = F2L_SLOTS.filter(s => !filled.includes(s));
+      if (n % 12 >= 6) open.reverse();
+      const { placement, moves, slots, quiz } = generatePairQuiz(count, filled, open[0], random);
+      if (count === 2) expect([quiz.first, quiz.target]).toEqual(open);
+      // Check the cubie model independently, using the training board's sticker permutation.
+      const start = cube.apply(identityPerm(54), placement.split(' '));
+      const end = cube.apply(start, moves);
+      const home = (slot: number) => [...cornerFaceletIdx(slot + 4), ...edgeFaceletIdx(slot + 8)];
+      const solved = (state: number[], slot: number) => home(slot).every(i => state[i] === i);
+      for (const slot of [0, 1, 2, 3]) {
+        expect(solved(start, slot)).toBe(!slots.includes(slot));
+        expect(solved(end, slot)).toBe(!slots.slice(1).includes(slot));
+      }
+      const target = home(slots[1]);
+      const visible = slots.flatMap(home);
+      const trace = target.map(i => end.indexOf(i));
+      expect(trace).toEqual(stickers(quiz.options[quiz.correct]));
+      expect(quiz.colors).toEqual(target.map(i => FACE_LETTERS[Math.floor(i / 9)]));
+      expect(trace).not.toEqual(target.map(i => start.indexOf(i)));
+      const views = quiz.options.map(option => {
+        const faces = Array(27).fill('.');
+        stickers(option).forEach((i, k) => { if (i < 27) faces[i] = quiz.colors[k]; });
+        return faces.join('');
+      });
+      expect(new Set(views).size).toBe(4);
+      for (const i of [4, 5, 6, 7].flatMap(edgeFaceletIdx)) {
+        expect([start[i], end[i]]).toEqual([i, i]);
+      }
+      const fixed = [0, 1, 2, 3].filter(i => !slots.includes(i)).flatMap(home);
+      const expected = start.map((i, k) => target.includes(i) ? FM_OUTLINE : visible.includes(i)
+        ? FM_REGULAR : fixed.includes(i) ? FM_DIM : crossMask(map[k].cube, map[k].face));
+      expect(map.map(a => quiz.mask(a.cube, a.face))).toEqual(expected);
     }
   });
 });

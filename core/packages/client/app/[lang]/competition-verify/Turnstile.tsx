@@ -60,8 +60,9 @@ export function Turnstile({ challenge, onToken, onError }: {
   return <>
     <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
       onReady={() => setScript('ready')} onError={() => setScript('failed')} />
-    <h1>{t('人机验证', 'Human verification')}</h1>
-    {script === 'loading' && <p role="status">{t('正在加载验证组件…', 'Loading verification…')}</p>}
-    <div ref={container} className="competition-verification-widget" />
+    <div className="competition-verification-widget">
+      {script === 'loading' && <p role="status">{t('正在加载验证组件…', 'Loading verification…')}</p>}
+      <div ref={container} />
+    </div>
   </>;
 }

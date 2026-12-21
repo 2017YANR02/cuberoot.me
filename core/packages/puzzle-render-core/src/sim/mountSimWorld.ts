@@ -165,19 +165,23 @@ export function mountSimWorld<W extends World = World>(opts: SimMountOpts<W>): S
       world.scene.updateMatrix();
     }
 
-    const renderer = new THREE.WebGLRenderer({
+    // Acquire the real context before Three installs its creation-error logger.
+    const canvas = document.createElement('canvas');
+    const attributes: WebGLContextAttributes = {
       antialias: true,
       alpha: true,
       stencil: !!opts.drawScene,
       preserveDrawingBuffer,
-    });
+    };
+    const context = canvas.getContext('webgl2', attributes);
+    if (!context || context.isContextLost()) throw new Error('WebGL2 unavailable');
+    const renderer = new THREE.WebGLRenderer({ ...attributes, canvas, context });
     cleanups.push(() => renderer.forceContextLoss?.());
     cleanups.push(() => renderer.dispose());
     renderer.autoClear = false;
     renderer.setClearColor(0xffffff, 0);
     renderer.setPixelRatio(resolveRenderPixelRatio(window.devicePixelRatio, pixelRatioCap));
 
-    const canvas = renderer.domElement;
     canvas.style.outline = 'none';
     canvas.style.display = 'block';
     canvas.style.touchAction = 'none';

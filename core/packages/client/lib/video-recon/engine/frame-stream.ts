@@ -1,3 +1,4 @@
+import { readVideoTimeline } from '../../video-tools/video-timeline';
 import { MEDIA_CLOCK_HZ } from '../pose-fitter/runtime/reconstruction-policy.mjs';
 import type {CameraCaptureMetrics} from './camera-metrics';
 import type {InputVideoTrack, VideoSinkDecoderOptions} from 'mediabunny';
@@ -176,20 +177,26 @@ export async function openVideoFile(file: File) {
       throw new Error(
         "This browser cannot decode this video. Try an H.264 MP4.",
       );
-    const [duration, width, height] = await Promise.all([track.computeDuration(), track.getDisplayWidth(), track.getDisplayHeight()]);
-    const firstTimestamp = await track.getFirstTimestamp();
-    const metrics = await track.computeFrameRateMetrics();
+    const [timeline, width, height] = await Promise.all([readVideoTimeline(file, track.number), track.getDisplayWidth(), track.getDisplayHeight()]);
+    const duration = timeline?.duration ?? await track.computeDuration();
+    const firstTimestamp = timeline?.pts[0] ?? Math.max(0, await track.getFirstTimestamp());
+    const decoderTime = (t: number) => timeline?.decoderTime(t) ?? Math.max(firstTimestamp, t);
+    const movieTime = (t: number) => timeline ? timeline.movieTime(t) : t;
+    let sourceFps: number, samplingFps: number;
+    if (timeline) {
+      sourceFps = timeline.fps;
+      samplingFps = sourceFps <= 30.001 ? sourceFps : 0;
+    } else {
+      const metrics = await track.computeFrameRateMetrics();
+      sourceFps = metrics.averageFrameRate;
+      samplingFps = metrics.maxFrameRate <= 30.001
+        ? metrics.maxFrameRate : metrics.frameRateIsConstant ? sourceFps : 0;
+    }
     const decoderOptions = await fileDecoderOptions(track);
     const sink = new CanvasSink(track, { poolSize: 2, decoderOptions });
     const previewSink = new CanvasSink(track, { poolSize: 1, decoderOptions });
     const thumbnailSink = new CanvasSink(track, { width: 144, height: 80, fit: "cover", poolSize: 1, decoderOptions });
     let iterator = sink.canvases();
-    const samplingFps =
-      metrics.maxFrameRate <= 30.001
-        ? metrics.maxFrameRate
-        : metrics.frameRateIsConstant
-          ? metrics.averageFrameRate
-          : 0;
     let selector: FrameSelector | undefined = new FrameSelector(samplingFps);
     let minimumTimestamp = 0;
     let closed = false;
@@ -200,39 +207,44 @@ export async function openVideoFile(file: File) {
       while (!closed) {
         const { value, done } = await activeIterator.next();
         if (done || closed) return null;
-        if (value.timestamp < start - 0.0000001 || value.timestamp < 0 ||
-          (activeSelector && !activeSelector.accept(value.timestamp)))
+        const timestamp = movieTime(value.timestamp);
+        if (timestamp === null || timestamp < start - 0.0000001 || timestamp < 0 ||
+          (activeSelector && !activeSelector.accept(timestamp)))
           continue;
         const bitmap = await createImageBitmap(value.canvas);
         return {
           bitmap,
-          timestamp: value.timestamp,
+          timestamp,
           close: () => bitmap.close(),
         };
       }
       return null;
     });
+    async function preview(timestamp: number) {
+      const value = await previewSink.getCanvas(decoderTime(timestamp));
+      if (!value || closed) return null;
+      const time = movieTime(value.timestamp);
+      if (time === null || time < 0) return null;
+      return { bitmap: await createImageBitmap(value.canvas), timestamp: time };
+    }
     return {
       duration,
       videoSize: { width, height },
-      sourceFps: metrics.averageFrameRate,
+      sourceFps,
       next: () => prefetch.next(),
-      async preview(timestamp: number) {
-        const value = await previewSink.getCanvas(Math.max(timestamp, firstTimestamp));
-        if (!value || closed) return null;
-        return { bitmap: await createImageBitmap(value.canvas), timestamp: value.timestamp };
-      },
+      preview,
       // Magic Stew's trim preview batches ordered timestamps so the decoder
       // can reuse packets. Keep our strip's midpoint samples and full-size seeks.
       async *thumbnails(count: number) {
         const times = Array.from({ length: count }, (_, i) =>
-          Math.max(firstTimestamp, duration * (i + 0.5) / count));
+          decoderTime(duration * (i + 0.5) / count));
         let index = 0;
         try {
           for await (const frame of thumbnailSink.canvasesAtTimestamps(times)) {
             if (closed) return;
             // The sink reuses this canvas on the next iteration.
-            if (frame) yield { index, ...frame };
+            const timestamp = frame && movieTime(frame.timestamp);
+            if (frame && timestamp != null && timestamp >= 0) yield { index, ...frame, timestamp };
             index++;
           }
         } catch {
@@ -240,16 +252,22 @@ export async function openVideoFile(file: File) {
           for (; index < times.length && !closed; index++) {
             try {
               const frame = await thumbnailSink.getCanvas(times[index]);
-              if (frame && !closed) yield { index, ...frame };
+              const timestamp = frame && movieTime(frame.timestamp);
+              if (frame && !closed && timestamp != null && timestamp >= 0) yield { index, ...frame, timestamp };
             } catch { /* Keep the other slots usable. */ }
           }
         }
       },
       async previewAdjacent(timestamp: number, direction: -1 | 1) {
+        if (timeline) {
+          const index = timeline.frameAt(timestamp);
+          const next = direction < 0 && timestamp > timeline.pts[index] + 1e-6 ? index : index + direction;
+          return next < 0 || next >= timeline.count ? null : preview(timeline.pts[next]);
+        }
         const boundary = timestamp + direction / 1_000_000;
         if (direction < 0) {
           const value = await previewSink.getCanvas(boundary);
-          if (!value || closed) return null;
+          if (!value || closed || value.timestamp < 0) return null;
           return { bitmap: await createImageBitmap(value.canvas), timestamp: value.timestamp };
         }
         for await (const value of previewSink.canvases(boundary)) {
@@ -263,7 +281,7 @@ export async function openVideoFile(file: File) {
       seek(timestamp: number, { fullRate = false } = {}) {
         prefetch.reset();
         void iterator.return().catch(() => {});
-        iterator = sink.canvases(timestamp);
+        iterator = sink.canvases(decoderTime(timestamp));
         minimumTimestamp = timestamp;
         selector = fullRate ? undefined : new FrameSelector(samplingFps, 30, timestamp);
       },

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer';
 import AlgPlaybackControls from '@/components/AlgPlayer/AlgPlaybackControls';
 import { VisualCube } from '@/components/VisualCube';
-import { useCubeDisplay } from '@/hooks/useCubeDisplay';
+import { useClassDisplay } from '@/components/sim-embed/useClassDisplay';
 import { useT } from '@/hooks/useT';
 import { visualCubeSchemeForOrientation } from '@/lib/cube-orientation';
 import { LBL_INITIAL_VIEW, LBL_LEFT_VIEW_YAW } from '../../tutorial/lbl/content';
@@ -27,7 +27,7 @@ export default function MotionGuide({ sheet, group, title, cues, exit, ...option
   const heading = useRef<HTMLHeadingElement>(null);
   const steps = useRef<HTMLDivElement>(null);
   const player = useRef<AlgPlayerHandle>(null);
-  const display = useCubeDisplay(stage);
+  const { display, onMountError } = useClassDisplay(stage);
   const [mounted, setMounted] = useState(false);
   const ready = display === 'diagram' || mounted;
   const [point, setPoint] = useState(cuts[group]);
@@ -100,7 +100,7 @@ export default function MotionGuide({ sheet, group, title, cues, exit, ...option
     <div className={s.guide}>
       <div className={s.player}>
         <div className={s.stage} ref={stage}>
-          {display === 'sim' && <AlgPlayer ref={player} puzzle="3x3" engine="sim" set=""
+          {display === 'sim' && <AlgPlayer ref={player} onMountError={onMountError} puzzle="3x3" engine="sim" set=""
             setup={setup} orientation={grip} alg={moves.join(' ')} controlMode="none"
             sceneRot={/^L/.test(moves[0]) ? leftView : LBL_INITIAL_VIEW} interactionMode="view"
             hideResetView fillPane moveDurationMs={500} onReady={() => setMounted(true)} />}

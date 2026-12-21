@@ -4,10 +4,11 @@
  * /notifications — 站内消息收件箱。
  * 支持「全部 / 未读」切换、按类型筛选、单条点击自动已读、单条标回未读与一键全部已读。
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { installedContentUnavailable } from '@cuberoot/shared/installed-content';
 import {
   AtSign, MessageSquare, Reply, GitBranch, LogIn, Check, CheckCheck, MessagesSquare, Flag,
-  Hourglass, CircleCheck, CircleX, Plane, BellRing, CalendarPlus, CalendarCheck,
+  Hourglass, CircleCheck, CircleX, Plane, BellRing, CalendarPlus, CalendarCheck, Crown,
   FilePenLine, UserPlus, UserCheck, Settings, Mail, MailOpen,
 } from '@app-foundation/icons/lucide';
 import SearchInput from '@/components/SearchInput';
@@ -18,8 +19,10 @@ import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { Tooltip } from '@/components/Tooltip';
 import SettingsDialog from '@/components/SettingsDialog';
 import { useT } from '@/hooks/useT';
+import { safeNext } from '@/lib/safe-next';
+import { installedGenerativeAiDisabled, installedWebsiteSurface, isInstalledCommunityHref, useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { useAuthUser, authActions } from '@/lib/auth-store';
-import { useInstalledAccountDetailNavigation } from '@/lib/installed-shell-navigation';
+import { type AccountHandoff, useInstalledAccountDetailNavigation, useInstalledAccountHandoff } from '@/lib/installed-shell-navigation';
 import {
   fetchNotifications, markNotificationsRead, markNotificationsUnread, fetchEmailNotifyPref, setEmailNotifyPref,
   type SiteNotification, type NotificationKind,
@@ -70,6 +73,7 @@ const KIND_ICON: Record<NotificationKind, typeof MessageSquare> = {
   career_application: BellRing,
   trail_film_ready: BellRing,
   membership_payment: BellRing,
+  membership_granted: Crown,
   document_change: FilePenLine,
   cal_reminder: BellRing,
   cal_invite: CalendarPlus,
@@ -96,7 +100,7 @@ const CATEGORY_KINDS: Record<Exclude<NotificationCategory, 'all'>, readonly Noti
   system: [
     'forum_report', 'forum_review', 'forum_approved', 'forum_rejected', 'quiz_report', 'quiz_hidden',
     'sponsor_claim_pending', 'sponsor_claim_approved', 'sponsor_claim_rejected', 'sponsor_claim_revoked',
-    'monitor_alert', 'assistant_alert', 'career_application', 'membership_payment',
+    'monitor_alert', 'assistant_alert', 'career_application', 'membership_payment', 'membership_granted',
   ],
 };
 
@@ -113,13 +117,61 @@ export default function NotificationsPage() {
   return <NotificationsContent key={user?.uid ?? user?.wcaId ?? 'guest'} />;
 }
 
+// Only follow the authenticated inbox row's product link. A monitor alert
+// pointing back to the inbox is itself the destination.
+function notificationTarget(link: string) {
+  const path = safeNext(link.replace(/^https:\/\/cuberoot\.me(?=\/)/, ''))?.replace(/^\/(?:en|zh)(?=\/)/, '');
+  if (!path || !/^\/[a-z0-9_-]/i.test(path)
+    || /^\/(?:notifications|api|v1|auth|_next)(?:[/?#]|$)/i.test(path)
+    || installedContentUnavailable(path, installedGenerativeAiDisabled())) return null;
+  return path;
+}
+
+function OpenedNotification({ item, handoff }: { item: SiteNotification; handoff: AccountHandoff }) {
+  const target = notificationTarget(item.link);
+  const restricted = useInstalledCommunityDisabled(Boolean(target && isInstalledCommunityHref(target)));
+  const handled = useRef(false);
+  const redirected = useRef(false);
+  useEffect(() => {
+    if (!handled.current && !item.read) {
+      handled.current = true;
+      void markNotificationsRead([item.id]).then(refreshNotificationsUnread).catch(() => undefined);
+    }
+    if (restricted || redirected.current) return;
+    if (!target) {
+      if (item.kind === 'monitor_alert' && (/^https:\/\/live\.worldcubeassociation\.org\/competitions\/\d+\/rounds\/\d+$/.test(item.link)
+        || /^https:\/\/cubing\.com\/competition\/[\w-]+\/live\?eventId=[\w-]+&roundNumber=\d+$/.test(item.link))) {
+        redirected.current = true;
+        handoff.openExternal(item.link);
+      }
+      return;
+    }
+    redirected.current = true;
+    const locale = window.location.pathname.match(/^\/(?:en|zh)(?=\/)/)?.[0] ?? '';
+    handoff.replaceEntry(locale + target);
+  }, [item, handoff, restricted, target]);
+
+  if (target && !restricted) return <ContentSkeleton variant="list" />;
+  const run = item.kind === 'monitor_alert'
+    ? /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/.exec(item.excerpt) : null;
+  return (
+    <article className="ntf-detail">
+      <time className="ntf-when" dateTime={item.createdAt}>{formatWhen(item.createdAt)}</time>
+      <h2>{item.title}</h2>
+      {item.actorName && <strong>{item.actorName}</strong>}
+      <p>{run ? <>{item.excerpt.slice(0, run.index)}<a href={run[0]} target="_blank" rel="noopener noreferrer">{run[0]}</a></> : item.excerpt}</p>
+    </article>
+  );
+}
+
 function NotificationsContent() {
   const t = useT();
   const appOwnsHeader = useInstalledAccountDetailNavigation();
+  const handoff = useInstalledAccountHandoff();
 
   const user = useAuthUser();
   const login = authActions.login;
-  const [mode, setMode] = useState<'loading' | 'inbox' | 'competition'>('loading');
+  const [mode, setMode] = useState<'loading' | 'inbox' | 'competition' | number>('loading');
   const mounted = mode !== 'loading';
   const competitionOnly = mode === 'competition';
   const [items, setItems] = useState<SiteNotification[] | null>(null);
@@ -132,7 +184,13 @@ function NotificationsContent() {
   const [markingAll, setMarkingAll] = useState(false);
 
   useEffect(() => {
-    setMode(new URLSearchParams(window.location.search).get('settings') === 'competition' ? 'competition' : 'inbox');
+    const params = new URLSearchParams(window.location.search);
+    const open = params.get('open');
+    if (open && /^[1-9]\d*$/.test(open) && Number.isSafeInteger(Number(open)) && installedWebsiteSurface() === 'account') {
+      setMode(Number(open));
+    } else {
+      setMode(params.get('settings') === 'competition' ? 'competition' : 'inbox');
+    }
   }, []);
 
   const [query, setQuery] = useState('');
@@ -180,6 +238,7 @@ function NotificationsContent() {
     career_application: t('新招聘申请', 'New job application'),
     trail_film_ready: t('参赛轨迹影片已生成', 'Your competition film is ready'),
     membership_payment: t('会员收款成功', 'Membership payment received'),
+    membership_granted: t('会员已开通', 'Membership activated'),
     document_change: t('文件更新', 'File update'),
     cal_reminder: t('日程提醒', 'Event reminder'),
     cal_invite: t('日程邀请', 'Event invitation'),
@@ -199,7 +258,23 @@ function NotificationsContent() {
   const categoryKey = activeCategoryKinds.join(',');
 
   useEffect(() => {
-    if (!user || !mounted || competitionOnly) return;
+    if (typeof mode !== 'number' || !handoff || handoff.uid !== user?.uid) return;
+    let active = true;
+    setErr(null);
+    // An older API may ignore id. Never open or mark the first unrelated row.
+    void fetchNotifications(50, { id: mode }).then(rows => {
+      if (!active) return;
+      const item = rows.find(row => row.id === mode);
+      if (item) setItems([item]);
+      else setMode('inbox');
+    }).catch(error => {
+      if (active) setErr(error instanceof Error ? error.message : String(error));
+    });
+    return () => { active = false; };
+  }, [user?.uid, mode, handoff, reloadSeq]);
+
+  useEffect(() => {
+    if (!user || mode !== 'inbox') return;
     let active = true;
     setErr(null);
     setLoading(true);
@@ -245,12 +320,12 @@ function NotificationsContent() {
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('focus', refresh);
     };
-  }, [user, mounted, term, matchingKinds, before, competitionOnly, statusFilter, categoryKey, reloadSeq]);
+  }, [user, mode, term, matchingKinds, before, statusFilter, categoryKey, reloadSeq]);
 
   useEffect(() => {
-    if (!user || !mounted || competitionOnly) return;
+    if (!user || mode !== 'inbox') return;
     fetchEmailNotifyPref().then(setEmailNotify).catch(() => {});
-  }, [user, mounted, competitionOnly]);
+  }, [user, mode]);
 
   // Apply client-side safety filtering so older API deployments still honor status & category filters.
   const visibleItems = useMemo(() => {
@@ -309,6 +384,17 @@ function NotificationsContent() {
   }
 
   if (!mounted) return <div className="ntf-page" />;
+  if (typeof mode === 'number') return (
+    <div className="ntf-page" data-app-inbox="">
+      {err ? <div className="ntf-error" role="alert">
+        <span>{err}</span>
+        <button type="button" className="ntf-login-btn" onClick={() => setReloadSeq(n => n + 1)}>
+          {t('重试', 'Retry')}
+        </button>
+      </div> : items?.[0] && handoff && handoff.uid === user?.uid
+        ? <OpenedNotification item={items[0]} handoff={handoff} /> : <ContentSkeleton variant="list" />}
+    </div>
+  );
 
   const settingsButton = user && !competitionOnly && <Tooltip content={t('消息设置', 'Notification settings')}>
     {(tip) => <button {...tip} type="button" className="ntf-settings-button"

@@ -24,6 +24,8 @@ import { captureAlgCaseNavigation, useAlgViewTransition } from '@/hooks/useAlgVi
 import { parseAsBoolean, parseAsInteger, parseAsString, parseAsStringEnum } from 'nuqs';
 import { useTrainingQueryState as useQueryState, useTrainingQueryStates as useQueryStates, useTrainingRouter } from '@/lib/training-host';
 import Link from '@/components/AppLink';
+import { recognitionCode } from '@/lib/fto-recognition';
+import { FtoGuide, FtoSources, ftoGroupTitle } from './FtoSources';
 import { useTranslation } from 'react-i18next';
 import { Shuffle, Plus, AlertTriangle, HelpCircle, Pencil, Check } from '@app-foundation/icons/lucide';
 import { Tooltip } from '@/components/Tooltip';
@@ -1207,6 +1209,8 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
                 aria-label={tr({ zh: `查看 ${cardName} 详情`, en: `View ${cardName} details` })}>
               <span data-alg-shared-title={cardName} className={`alg-case-letter${set === 'zbll' ? ' alg-case-letter--zbll' : ''}`}>
                 {cardName}
+                {isZh && puzzleParam === 'fto' && set === 'tcp' && recognitionCode(cardName)
+                  && <span className="alg-case-index"> {recognitionCode(cardName)}</span>}
                 {set === 'zbll' && c.meta?.ollcp && (
                   <span className="alg-case-index"> ({displayAlgCaseName(puzzleParam, set, c.name).replace(/^ZBLL\s+/i, '').replace(/\s+/g, '')})</span>
                 )}
@@ -1694,6 +1698,7 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
         );
       })()}
 
+      {puzzleParam === 'fto' && <FtoGuide set={set} cases={data?.cases} hrefFor={caseDetailHref} />}
       {error && <div className="alg-empty">{error}</div>}
       {!data && !error && <ContentSkeleton variant={effectiveView === 'cards' ? 'cards' : 'list'} media aspectRatio="1 / 1" columns={effectiveView === 'cards' ? 4 : 1} rows={4} />}
 
@@ -1753,7 +1758,7 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
         groups={grouped.map(group => {
           const { key, subgroup, cases, paritySection, startsParitySection, sectionCaseCount } = group;
           const showHeading = grouped.length > 1 || (!subgroupParam && subgroup !== '');
-          const groupTitle = isSq1Ep
+          const groupTitle = puzzleParam === 'fto' ? ftoGroupTitle(set, subgroup) : isSq1Ep
             ? (sq1EpNumericNames
               ? `${sq1EpNumericLayerName(subgroup) ?? subgroup}.*`
               : tr({ zh: `上层 ${displayAlgCaseName(puzzleParam, set, subgroup)}`, en: `Top ${displayAlgCaseName(puzzleParam, set, subgroup)}` }))
@@ -1783,6 +1788,7 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
         })}
       />}
 
+      {puzzleParam === 'fto' && data && <FtoSources set={set} />}
       {editorState && (
         <AdminCaseEditor
           puzzle={puzzleParam as AlgPuzzle}

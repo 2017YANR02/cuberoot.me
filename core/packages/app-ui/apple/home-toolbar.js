@@ -24,9 +24,156 @@
     return schedule;
   };
 
+  // Only the iOS host opts in. "timer" is local, "competitions" accepts WCA
+  // pages in Tools, and "all" includes other pages using the versioned model.
+  const scope = new Set((globalThis.cubeRootSegmentScope ?? '').split('+'));
+  const segmentAttributes = ['data-cr-segments', 'aria-checked', 'data-overflow', 'aria-hidden', 'disabled', 'data-theme'];
+  function createSegments(local, schedule, invalidate) {
+    const competitionPage = () => !local && /^\/(?:zh\/|en\/)?wca\/comp(?:\/|$)/.test(location.pathname);
+    document.addEventListener('cuberoot:segments:v1', event => {
+      if (local || scope.has('all') || competitionPage()) event.preventDefault();
+    });
+    const segmentHosts = new Map();
+    const segmentSize = new ResizeObserver(schedule);
+    const style = document.createElement('style');
+    style.textContent = '[data-apple-segments] > :first-child{visibility:hidden}';
+    const popup = '[data-site-surface="popover"],[role=menu],[role=listbox],[role=dialog],dialog[open],.comp-filters-panel,.comp-picker-popup';
+    const symbols = { 'calendar-days': 'calendar', 'layout-grid': 'square.grid.2x2', list: 'list.bullet',
+      earth: 'globe', 'image-down': 'photo', table: 'tablecells' };
+    const ids = new WeakMap();
+    let serial = 0;
+    function showSegments(visible) {
+      if (visible && !style.isConnected && document.head) document.head.append(style);
+      for (const host of segmentHosts.values()) host.toggleAttribute('data-apple-segments', visible);
+    }
+
+    // The App and website ship independently. Only pre-v1 competition pages
+    // need the old DOM adapter. Never infer controls on other unmarked pages.
+    function legacySegments(group) {
+      const buttons = [...group.querySelectorAll('button[role=radio]')];
+      const items = buttons.map(button => {
+        const image = button.querySelector('.site-segment-label[role=img]');
+        const label = image?.getAttribute('aria-label') || button.textContent.trim();
+        const icon = Array.from(image?.querySelector('svg')?.classList ?? []).find(c => c.startsWith('lucide-'));
+        return { key: label, label, icon: icon?.slice(7) || '', disabled: button.matches(':disabled,[aria-disabled=true]') };
+      });
+      return { items, selected: buttons.findIndex(b => b.getAttribute('aria-checked') === 'true'),
+        name: group.getAttribute('aria-label') || '' };
+    }
+    function segmentModel(host) {
+      const raw = host.dataset.crSegments;
+      let model;
+      if (raw === undefined) {
+        const group = competitionPage() && host.querySelector('[role=radiogroup]');
+        if (!group) return;
+        model = legacySegments(group);
+      } else {
+        if (raw === 'web') return;
+        try { model = JSON.parse(raw); } catch { return; }
+      }
+      // Only send well-formed, bounded data from the page to UIKit.
+      if (!Array.isArray(model?.items) || model.items.length < 2 || model.items.length > 32 ||
+          !Number.isInteger(model.selected) || !model.items[model.selected] || typeof model.name !== 'string' || model.name.length > 256 ||
+          !model.items.every(item => typeof item?.key === 'string' && item.key.length <= 512 &&
+            typeof item.icon === 'string' && typeof item.label === 'string' &&
+            item.label && item.label.length <= 128 && typeof item.disabled === 'boolean')) return;
+      const items = model.items.map(({ key, label, icon, disabled }) => ({
+        key, label, disabled, symbol: Object.hasOwn(symbols, icon) ? symbols[icon] : '',
+      }));
+      return { items, selected: model.selected, name: model.name };
+    }
+
+    function segmentState(active, viewport) {
+      if (!active && !segmentHosts.size) return null;
+      const segments = [];
+      const current = new Set();
+      const competition = competitionPage();
+      if (active && (local || scope.has('all') || competition) && !document.hidden && window.visualViewport?.scale === 1) {
+        const overlays = [...document.querySelectorAll(popup)].filter(el =>
+          el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+        const root = overlays.at(-1) ?? document;
+        const selector = competition ? '[data-cr-segments],.segment-viewport' : '[data-cr-segments]';
+        for (const host of root.querySelectorAll(selector)) {
+          if (host.closest('[hidden],[inert],fieldset:disabled,[aria-hidden=true]')) continue;
+          const group = host.firstElementChild;
+          const model = group && segmentModel(host);
+          if (!model) continue;
+          const rect = group.getBoundingClientRect();
+          const outer = host.getBoundingClientRect();
+          if (!outer.width || !rect.height) continue;
+          // Fixed surfaces and nested scrollers use client coordinates. Normal
+          // document rows move with the native frame during momentum and bounce.
+          let fixed = local, clipped = false, scrollBox;
+          for (let parent = host.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+            const style = getComputedStyle(parent);
+            if (style.position === 'fixed' || style.position === 'sticky') fixed = true;
+            if (style.overflowY !== 'visible' && parent.scrollHeight > parent.clientHeight) {
+              const clip = parent.getBoundingClientRect();
+              clipped = rect.top < clip.top || rect.bottom > clip.bottom;
+              fixed = true;
+              if (clipped) break;
+              // Use the nearest scrolling panel, never the page behind a dialog.
+              if (!scrollBox && /^(auto|scroll)$/.test(style.overflowY)) {
+                scrollBox = { x: clip.x + (viewport?.x ?? 0), y: clip.y + (viewport?.y ?? 0),
+                  width: clip.width, height: clip.height };
+              }
+            }
+          }
+          if (clipped || (fixed && (rect.bottom <= 0 || rect.top >= innerHeight))) continue;
+          // Dialog transforms can finish without a resize or DOM mutation.
+          // Leave the web control in place until the panel settles.
+          if (host.closest('[role=dialog],dialog')?.getAnimations?.().some(a => a.playState === 'running')) {
+            schedule();
+            continue;
+          }
+          // Keep the host hit-testable to detect sticky headers and custom popups.
+          const y = rect.top + rect.height / 2;
+          if (y > 0 && y < innerHeight && [0.1, 0.5, 0.9].some(fraction => {
+            const x = outer.left + outer.width * fraction;
+            return x > 0 && x < innerWidth && !host.contains(document.elementFromPoint(x, y));
+          })) continue;
+          let id = ids.get(host);
+          if (!id) { id = String(++serial); ids.set(host, id); }
+          if (!segmentHosts.has(id)) {
+            segmentHosts.set(id, host);
+            segmentSize.observe(host);
+          }
+          current.add(id);
+          segments.push({ id, ...model, fixed, ...(scrollBox && { scrollBox }),
+            x: outer.x + (fixed ? 0 : scrollX), y: rect.y + (fixed ? 0 : scrollY),
+            width: outer.width, height: rect.height, contentWidth: rect.width });
+        }
+      }
+      for (const [id, host] of segmentHosts) {
+        if (current.has(id)) continue;
+        host.removeAttribute('data-apple-segments');
+        segmentSize.unobserve(host);
+        segmentHosts.delete(id);
+      }
+      if (!segments.length) return null;
+      return { segments, dark: usesDarkAppearance(getComputedStyle(document.documentElement)),
+        frameWidth: innerWidth, frameHeight: innerHeight, frameX: viewport?.x ?? 0, frameY: viewport?.y ?? 0 };
+    }
+    globalThis.cubeRootSelectSegment = (id, index, key) => {
+      const host = segmentHosts.get(id);
+      if (!host?.isConnected || !host.hasAttribute('data-apple-segments')) return;
+      // Re-read before dispatch. React may replace the choices during a gesture.
+      const item = segmentModel(host)?.items[index];
+      if (item && item.key === key && !item.disabled && !host.closest('[inert],fieldset:disabled')) {
+        const button = host.querySelectorAll('button')[index];
+        if (button && !button.matches(':disabled,[aria-disabled=true]')) button.click();
+      }
+      // A controlled page may decline the change. Restore its actual value.
+      invalidate();
+    };
+    return { measure: segmentState, show: showSegments };
+  }
+
   if (window === window.top) {
     const session = crypto.getRandomValues(new Uint32Array(4)).join('-');
     const loadedFrames = new WeakSet();
+    const timer = (scope.has('timer') || scope.has('all')) &&
+      createSegments(true, () => schedule(), () => { previous = undefined; schedule(); });
     let previous, lastWindow, epoch = 0, presentedEpoch = 0;
     let reusableViewport, reusableWindow;
     function send(child, viewport, epoch) {
@@ -45,7 +192,12 @@
       // The native toolbar is outside the scroller. Use the iframe's layout
       // position, which does not follow the web view's elastic scroll offset.
       const viewport = visible ? { x: rect.x, y: layoutTop(frame), width: rect.width, height: innerHeight } : null;
-      const key = JSON.stringify(viewport);
+      // The offline timer lives in the main document, outside the Tools iframe.
+      // Keep the two renderers mutually exclusive, including when Tools is parked.
+      const active = timer && !visible && document.querySelector('[data-cr-segments]') && document.querySelector(
+        ':is(.app-shell--timer,.app-shell--history):not(.is-solving):not([data-timer-hide-ui])');
+      const rows = timer && timer.measure(active);
+      const key = JSON.stringify(rows || viewport);
       const child = frame?.contentWindow;
       if (!force && previous === key && lastWindow === child) return;
       if (force && previous === key && lastWindow === child) {
@@ -59,7 +211,15 @@
       const reuse = Boolean(visible && key === reusableViewport && child === reusableWindow);
       if (visible) { reusableViewport = key; reusableWindow = child; }
       else send(child, null, generation);
-      const presented = native.postMessage({ session, epoch: generation, visible: Boolean(visible), reuse });
+      const presented = native.postMessage({ session, epoch: generation, visible: Boolean(visible), reuse, ...rows });
+      if (rows) {
+        presented.then(ok => {
+          if (epoch === generation) timer.show(Boolean(ok));
+        }).catch(() => {
+          if (epoch === generation) { timer.show(false); previous = undefined; }
+        });
+        return;
+      }
       if (visible) {
         const notify = () => {
           if (epoch !== generation) return;
@@ -69,7 +229,8 @@
         presented.then(notify, notify);
       } else presented.catch(() => {});
     }
-    observe(measure, ['class', 'hidden', 'style', 'open', 'inert']);
+    const schedule = observe(measure, ['class', 'hidden', 'style', 'open', 'inert', 'data-timer-hide-ui',
+      ...(timer ? segmentAttributes : [])]);
     // Switch with the shell commit, ahead of the next geometry measurement.
     new MutationObserver(records => {
       if (records.some(({ target }) => target.matches?.('.app-shell, .web-surface'))) measure();
@@ -183,87 +344,11 @@
     if (!header || header.hasAttribute('data-apple-home-toolbar') === visible) return;
     header.toggleAttribute('data-apple-home-toolbar', visible);
   }
-  // UIKit draws the controls. Glisse still owns layout, options and actions.
-  const nativeSegments = globalThis.cubeRootCompetitionSegments === true;
-  const segmentHosts = new Map();
-  const segmentSize = nativeSegments && new ResizeObserver(() => schedule());
-  const popup = '[data-site-surface="popover"],[role=menu],[role=listbox],[role=dialog],dialog[open],.comp-filters-panel,.comp-picker-popup';
-  const symbols = { 'calendar-days': 'calendar', 'layout-grid': 'square.grid.2x2', list: 'list.bullet',
-    earth: 'globe', 'image-down': 'photo', table: 'tablecells' };
-  let retries = 0;
-  function showSegments(visible) {
-    for (const host of segmentHosts.values()) host.toggleAttribute('data-apple-segments', visible);
-  }
-  function segmentItem(button) {
-    const image = button.querySelector('.site-segment-label[role=img]');
-    const label = image?.getAttribute('aria-label') || button.textContent.trim();
-    const icon = Array.from(image?.querySelector('svg')?.classList ?? []).find(c => c.startsWith('lucide-'));
-    return { label, symbol: symbols[icon?.slice(7)] || '', disabled: button.matches(':disabled,[aria-disabled=true]') };
-  }
-  function competitionState() {
-    const segments = [];
-    const current = new Set();
-    if (/^\/(?:zh\/|en\/)?wca\/comp(?:\/|$)/.test(location.pathname) && !document.hidden && window.visualViewport?.scale === 1) {
-      // Only replace controls inside the topmost surface. Web popovers must
-      // never end up underneath a UIKit control from the page behind them.
-      const overlays = [...document.querySelectorAll(popup)].filter(el =>
-        el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
-      const root = overlays.at(-1) ?? document.querySelector('.comp-globe-view') ?? document.querySelector('.calendar-page, .comp-detail-page');
-      for (const host of root?.querySelectorAll('.segment-viewport') ?? []) {
-        if (host.closest('[hidden],[inert]')) continue;
-        const group = host.querySelector('[role=radiogroup]');
-        if (!group) continue;
-        const buttons = [...group.querySelectorAll('button[role=radio]')];
-        const selected = buttons.findIndex(b => b.getAttribute('aria-checked') === 'true');
-        const rect = group.getBoundingClientRect();
-        const outer = host.getBoundingClientRect();
-        if (selected < 0 || buttons.length < 2 || !outer.width || !rect.height) continue;
-        const items = buttons.map(segmentItem);
-        if (items.some(item => !item.label)) continue;
-        const fixed = !!host.closest('.comp-globe-view,[role=dialog],dialog');
-        const clip = host.closest('.ct-scroll')?.getBoundingClientRect();
-        if (clip && (rect.top < clip.top || rect.bottom > clip.bottom)) continue;
-        // Keep the host hit-testable to detect sticky headers and custom popups.
-        const y = rect.top + rect.height / 2;
-        if (y > 0 && y < innerHeight && [0.1, 0.5, 0.9].some(fraction => {
-          const x = outer.left + outer.width * fraction;
-          return x > 0 && x < innerWidth && !host.contains(document.elementFromPoint(x, y));
-        })) continue;
-        let id = ids.get(host);
-        if (!id) { id = String(++serial); ids.set(host, id); }
-        if (!segmentHosts.has(id)) {
-          segmentHosts.set(id, host);
-          segmentSize.observe(host);
-          retries = 0;
-        }
-        current.add(id);
-        segments.push({ id, items, selected, fixed, name: group.getAttribute('aria-label') || '',
-          x: outer.x + (fixed ? 0 : scrollX), y: rect.y + (fixed ? 0 : scrollY),
-          width: outer.width, height: rect.height, contentWidth: rect.width });
-      }
-    }
-    for (const [id, host] of segmentHosts) {
-      if (current.has(id)) continue;
-      host.removeAttribute('data-apple-segments');
-      segmentSize.unobserve(host);
-      segmentHosts.delete(id);
-    }
-    if (!segments.length) return null;
-    return { segments, dark: usesDarkAppearance(getComputedStyle(document.documentElement)),
-      frameWidth: innerWidth, frameHeight: innerHeight, frameX: viewport.x, frameY: viewport.y };
-  }
-  if (nativeSegments) globalThis.cubeRootSelectCompetition = (id, index, label) => {
-    const host = segmentHosts.get(id);
-    if (!host?.isConnected || !host.hasAttribute('data-apple-segments') || host.closest('[inert]')) return;
-    const button = host.querySelectorAll('button[role=radio]')[index];
-    if (!button) return;
-    const item = segmentItem(button);
-    if (item.label === label && !item.disabled) button.click();
-  };
-
   const style = document.createElement('style');
   style.textContent = '.home-navigation[data-apple-home-toolbar] > :is(.home-navigation-brand,.home-navigation-desktop,.landing-auth,.home-navigation-toggle,.home-navigation-surface){visibility:hidden;pointer-events:none}.settings-dialog-backdrop[data-apple-home-menu]{visibility:hidden;pointer-events:none}';
-  if (nativeSegments) style.textContent += '.segment-viewport[data-apple-segments] > [role=radiogroup]{visibility:hidden}';
+  let retries = 0;
+  const webSegments = (scope.has('competitions') || scope.has('all')) &&
+    createSegments(false, () => schedule(), () => { previous = undefined; schedule(); });
   function update() {
     // A parked Tools page retains its chosen renderer until it is shown again.
     if (!viewport) return;
@@ -302,9 +387,10 @@
         dark: usesDarkAppearance(headerStyle),
         x: viewport.x + rect.x, y: viewport.y + top, width: rect.width, height: rect.height, viewportHeight: viewport.height };
     }
-    if (nativeSegments && (!home || segmentHosts.size)) {
-      const segments = competitionState();
+    if (webSegments) {
+      const segments = webSegments.measure(!home, viewport);
       if (segments) state = segments;
+      else retries = 0;
     }
     const key = JSON.stringify(state);
     if (key === previous) return;
@@ -312,13 +398,13 @@
     const version = ++revision;
     const closing = drawer && header?.hasAttribute('data-drawer-closing');
     if (!state && !closing) showNative(false);
-    if (!state?.segments) showSegments(false);
+    if (!state?.segments && webSegments) webSegments.show(false);
     if (!style.isConnected && document.head) document.head.append(style);
     native.postMessage({ ...(state ?? { clear: true }), session, epoch }).then(rendered => {
       if (version !== revision) return;
       if (closing) return;
       if (state?.segments) {
-        showSegments(Boolean(rendered));
+        webSegments.show(Boolean(rendered));
         // WebKit may create the frame's scroll view after the first layout.
         if (rendered) retries = 0;
         else if (++retries <= 5) setTimeout(() => {
@@ -329,7 +415,7 @@
       showNative(Boolean(rendered && state));
       drawer?.closest('.settings-dialog-backdrop')?.toggleAttribute('data-apple-home-menu', Boolean(rendered && state?.menu));
     }).catch(() => { if (version === revision) {
-      showSegments(false);
+      if (webSegments) webSegments.show(false);
       showNative(false);
       previous = undefined;
     } });
@@ -347,7 +433,7 @@
   };
   const schedule = observe(update, ['class', 'style', 'inert', 'open', 'aria-modal', 'hidden', 'disabled',
     'aria-label', 'aria-expanded', 'aria-current', 'aria-disabled', 'data-drawer-closing', 'data-flyout-section', 'src', 'data-floating', 'data-theme',
-    ...(nativeSegments ? ['aria-checked', 'data-overflow'] : [])]);
+    ...(webSegments ? segmentAttributes : [])]);
   window.addEventListener('message', event => {
     if (event.source !== window.parent || event.data?.type !== geometry) return;
     if (epoch !== event.data.epoch || session !== event.data.session) {
@@ -358,12 +444,12 @@
       previous = undefined;
     }
     viewport = event.data.viewport;
-    if (!viewport) showSegments(false);
+    if (!viewport && webSegments) webSegments.show(false);
     update();
   });
   window.addEventListener('pagehide', () => {
     viewport = null;
-    showSegments(false);
+    if (webSegments) webSegments.show(false);
     previous = undefined;
     revision++;
     if (session) native.postMessage({ clear: true, session, epoch }).catch(() => {});

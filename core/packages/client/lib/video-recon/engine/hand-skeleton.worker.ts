@@ -1,3 +1,4 @@
+import { readVideoTimeline } from '../../video-tools/video-timeline';
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
 import type { HandFrame, HandPacket } from './hand-skeleton';
@@ -10,7 +11,8 @@ async function track(file: File) {
   try {
     const track = await input.getPrimaryVideoTrack();
     if (!track || !await track.canDecode()) throw Error('Unsupported video');
-    const duration = await track.computeDuration();
+    const timeline = await readVideoTimeline(file, track.number);
+    const duration = timeline?.duration ?? await track.computeDuration();
     const base = new URL('../', self.location.href);
     detector = await HandLandmarker.createFromOptions(
       await FilesetResolver.forVisionTasks(new URL('runtime/hands', base).href), {
@@ -24,8 +26,8 @@ async function track(file: File) {
     let last = -Infinity;
     // Decode the actual source samples, including empty detections and variable frame intervals.
     for await (const sample of sink.canvases()) {
-      const time = sample.timestamp;
-      if (time < 0 || time <= last) continue;
+      const time = timeline ? timeline.movieTime(sample.timestamp) : sample.timestamp;
+      if (time === null || time < 0 || time <= last) continue;
       const { landmarks } = detector.detectForVideo(sample.canvas, time * 1000);
       frames.push({ time, duration: sample.duration, hands: landmarks.map(hand =>
         Float32Array.from(hand.flatMap(({ x, y }) => [x, y]))) });

@@ -18,6 +18,7 @@ self.onmessage = ({ data }: MessageEvent<SceneMessage>) => {
       if (gl) data.canvas.addEventListener('webglcontextlost', fallback);
       const ctx = gl ? createSceneGL(gl) : data.canvas.getContext('2d');
       if (!ctx || typeof requestAnimationFrame !== 'function') return fallback();
+      if (!gl && !data.demo) self.postMessage('software');
       render = createSceneRenderer(ctx);
     } else {
       render?.(data);

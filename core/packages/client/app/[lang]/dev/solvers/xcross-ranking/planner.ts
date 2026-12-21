@@ -231,7 +231,8 @@ export function choosePlans(start: State, stage: Stage, raw: MovesResult, bases:
   return plans;
 }
 
-export function makeLesson(pos: Position, stage: Stage, results: MovesResult[], fixed?: Slot[]): Lesson {
+export function makeLesson(pos: Position, stage: Stage, results: MovesResult[], fixed?: Slot[],
+  collect?: (stage: Stage, plans: Plan[]) => void): Lesson {
   if (complete(pos.start, stage, fixed)) {
     const guide = zeroPlan(pos.start, stage, fixed);
     return { pos, stage, fixed, min: 0, count: 1, guide, shortest: guide };
@@ -239,6 +240,7 @@ export function makeLesson(pos: Position, stage: Stage, results: MovesResult[], 
   let plans: Plan[] = [], simpleCross: Plan | undefined;
   for (let index = 0; index <= stage; index++) {
     plans = choosePlans(pos.start, index as Stage, results[index], plans, index === stage ? fixed : undefined);
+    collect?.(index as Stage, plans);
     if (index === 0) simpleCross = plans[0];
   }
   const guide = plans[0], min = results[stage].len;

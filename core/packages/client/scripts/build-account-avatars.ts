@@ -54,8 +54,9 @@ const presets = PET_GALLERY.flatMap(group => group.anims.flatMap(anim => {
   const path = src.split('?')[0];
   if (legacy.has(path) || seen.has(path)) return [];
   seen.add(path);
-  return [{ id: avatarId(path), petId: group.id,
-    src: group.scripted ? freezeScriptedAvatar(src) : src, sourceSrc: src, zh: anim.zh, en: anim.en }];
+  const identity = anim.legacyFile ? `/deskpet/${group.id}/${anim.legacyFile}` : path;
+  return [{ id: avatarId(identity), petId: group.id,
+    src: group.scripted ? freezeScriptedAvatar(src) : anim.posterSrc ?? src, sourceSrc: src, zh: anim.zh, en: anim.en }];
 }));
 // Existing accounts can still resolve their old Clawd avatar IDs. Keep these
 // files out of the gallery and picker, including after regenerating the list.

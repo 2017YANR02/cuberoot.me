@@ -1,4 +1,5 @@
 'use client';
+import dynamic from 'next/dynamic';
 import PageHeading from '@/components/PageHeading';
 import '@cuberoot/timer-ui/compact-select.css';
 
@@ -34,6 +35,9 @@ import { compareAlgGroupLabel } from '@/lib/alg_group_order';
 import '../alg.css';
 import './lsll.css';
 
+const SlotReview = dynamic(() => import('./SlotReview'));
+const SlotComparison = dynamic(() => import('./SlotComparison'));
+
 const KIND_LABELS: Record<CategoryKind, { zh: string; en: string }> = {
   TT: { zh: '角棱都在顶层', en: 'Corner & edge on top' },
   CS: { zh: '角在槽,棱在顶层', en: 'Corner in slot' },
@@ -47,7 +51,7 @@ export default function LsllHubPage() {
   const result = useMemo<LocateResult | null>(() => query.trim() ? locateFromScramble(query) : null, [query]);
   const [cls, setCls] = useQueryState(
     'cls',
-    parseAsStringEnum(['2', '3']).withDefault('2').withOptions({ history: 'replace' }),
+    parseAsStringEnum(['2', '3', 'htm', 'ils', 'lls']).withDefault('2').withOptions({ history: 'replace' }),
   );
   const twoLook = cls === '3';
   const suffix = twoLook ? '?cls=3' : '';
@@ -88,6 +92,10 @@ export default function LsllHubPage() {
     return st ? phiOfState(st).toString(36) : null;
   }, [result]);
 
+  if (process.env.NODE_ENV === 'development' && (cls === 'ils' || cls === 'lls'))
+    return <SlotReview key={cls} method={cls === 'ils' ? 'ILS' : 'LLS'} />;
+  if (cls === 'htm') return <SlotComparison />;
+
   return (
     <div className="alg-root">
       <div className="alg-cat-header">
@@ -107,6 +115,9 @@ export default function LsllHubPage() {
           <option value="true">{tr({ zh: '两步', en: 'Two-look' })}</option>
           <option value="false">{tr({ zh: '一步', en: 'One-look' })}</option>
         </select>
+        <Link href="/alg/lsll?cls=htm" className="btn-secondary slot-entry" prefetch={false}>
+          {tr({ zh: '末槽步数对比', en: 'Compare last slots' })}
+        </Link>
         {/* 训练走全站同一个训练器(与 /alg/3x3/zbll/run 同一个页面);不带范围 = 已收录公式那批。
             按钮样式共用 alg.css 的 `.alg-train-cta` —— 站内「训练」入口只此一款,别再自造 */}
         <Link

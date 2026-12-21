@@ -41,7 +41,7 @@ import { setWebMembershipBridge, receiveWebMembershipResult } from '@/lib/web-me
 import { setInstalledBleBridge } from '@/lib/installed-ble-bridge';
 import { applyAppearancePreferences, persistAppearancePreferences, readAppearancePreferences, APPEARANCE_CHANGE_EVENT } from '@cuberoot/app-ui/appearance';
 import type { AppearancePreferences } from '@cuberoot/shared/appearance';
-import { setInstalledShellNavigation } from '@/lib/installed-shell-navigation';
+import { setInstalledAccountHandoff, setInstalledShellNavigation } from '@/lib/installed-shell-navigation';
 import { decodeTimerPracticeSearch } from '@/lib/timer-practice-url';
 import { resolveTrainingTarget } from '@/lib/timer-training-catalog';
 
@@ -84,12 +84,13 @@ export default function MobileEmbedBridge() {
     let hostOwnsSafeTop = false;
     const stack = [window.location.href];
     let index = 0;
-    let returningHome: string | undefined;
+    let replacingEntry: string | undefined;
     let toolsRequest: MobileEmbedNavigationMessage['sessionRequest'];
     let pendingWebTicket: string | null = null;
     let webSessionGeneration = 0;
     let active = true;
     const invalidateWebSession = () => {
+      if (surface === 'account') setInstalledAccountHandoff(null);
       webSessionGeneration++;
       pendingWebTicket = null;
     };
@@ -231,10 +232,10 @@ export default function MobileEmbedBridge() {
     };
 
     const recordRoute = (href: string) => {
-      if (returningHome === href) {
+      if (replacingEntry === href) {
         stack.splice(0, stack.length, href);
         index = 0;
-        returningHome = undefined;
+        replacingEntry = undefined;
       }
       if (href === stack[index]) {
         postNavigation();
@@ -403,7 +404,7 @@ export default function MobileEmbedBridge() {
       if (back?.surface === surface) {
         if (surface === 'tools' && back.homeLanguage) {
           const home = '/' + back.homeLanguage;
-          returningHome = new URL(home, location.origin).href;
+          replacingEntry = new URL(home, location.origin).href;
           if (!restoreInstalledToolsHome(home)) routerRef.current.replace(home);
           return;
         }
@@ -435,6 +436,7 @@ export default function MobileEmbedBridge() {
       const webSession = decodeMobileEmbedWebSession(event.data);
       if (webSession?.surface !== surface || pendingWebTicket === webSession.ticket) return;
       if (surface === 'tools' && (!toolsRequest || toolsRequest.requestId !== webSession.requestId)) return;
+      if (surface === 'account') setInstalledAccountHandoff(null);
       pendingWebTicket = webSession.ticket;
       const generation = ++webSessionGeneration;
       const current = () => active && generation === webSessionGeneration;
@@ -449,6 +451,21 @@ export default function MobileEmbedBridge() {
         const ok = persisted && current() && Boolean(getSessionToken());
         if (ok) toolsRequest = undefined;
         postToParent(mobileEmbedWebSessionResultMessage(ok, webSession.requestId, true, surface));
+        if (ok && surface === 'account' && session.user.uid) {
+          setInstalledAccountHandoff({
+            uid: session.user.uid,
+            replaceEntry: path => {
+              if (!current()) return;
+              // Match router.replace in the shell's back stack. Back should
+              // never revisit an automatic notification redirect.
+              replacingEntry = new URL(path, location.origin).href;
+              routerRef.current.replace(path);
+            },
+            openExternal: href => {
+              if (current() && isMobileEmbedExternalHref(href)) postToParent(mobileEmbedExternalMessage(surface, href));
+            },
+          });
+        }
       }).catch(() => {
         if (current()) postToParent(mobileEmbedWebSessionResultMessage(false, webSession.requestId, false, surface));
       }).finally(() => {

@@ -20,12 +20,14 @@ export type Player = {
   dispose: () => void;
 };
 
-// The grid can have more live tiles than a browser allows WebGL contexts.
-// Share one WebGL2 drawing buffer. Each tile takes ownership of its completed
+// Reuse the studio across detail changes. Each view takes ownership of its completed
 // GPU frame, with no pixel readback or 2D compositing.
 function studio() {
   const output = new OffscreenCanvas(1, 1);
-  const renderer = new WebGLRenderer({ canvas: output, alpha: true, antialias: true });
+  const attributes = { alpha: true, antialias: true };
+  const context = output.getContext('webgl2', attributes);
+  if (!context) throw new Error('WebGL2 unavailable');
+  const renderer = new WebGLRenderer({ canvas: output, context, ...attributes });
   renderer.shadowMap.type = PCFShadowMap;
   return { renderer, output };
 }
@@ -37,9 +39,11 @@ let release: number | undefined;
 export function attach(canvas: HTMLCanvasElement, clip: Clip, detail: boolean, still: boolean): Player {
   const screen = canvas.getContext('bitmaprenderer');
   if (!screen) throw new Error('Bitmap presentation is unavailable');
+  // If context creation fails, the host can play the transparent film without
+  // allocating the scene's meshes and materials.
+  const { renderer, output } = shared ??= studio();
   const view = buildScene(clip.id, detail);
   const portrait = detail && clip.id === 'idle';
-  const { renderer, output } = shared ??= studio();
   window.clearTimeout(release);
   clients++;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');

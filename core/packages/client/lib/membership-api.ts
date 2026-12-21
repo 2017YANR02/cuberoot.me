@@ -19,6 +19,10 @@ export function isAutoRenewPlanSlug(slug: string): boolean {
   return AUTO_RENEW_PLAN_SLUG_SET.has(slug);
 }
 
+export function isLifetimePlan(plan: Pick<MembershipPlan, 'slug' | 'period'>): boolean {
+  return plan.period === 'lifetime' || plan.slug === 'lifetime';
+}
+
 export interface MembershipPlan {
   slug: string;
   nameZh: string;
@@ -286,11 +290,13 @@ export async function getOrderStatus(outTradeNo: string): Promise<{ status: stri
 }
 
 // ── admin ──
-export async function adminGrant(body: { wcaId: string; plan: string; name?: string; avatarUrl?: string | null }): Promise<{ membership: Membership }> {
+export async function adminGrant(body: { wcaId?: string; userId?: number; plan: string; name?: string; avatarUrl?: string | null }): Promise<{ membership: Membership }> {
   return handleApi(await sessionFetch(`${BASE}/admin/grant`, { method: 'POST', headers: authHeaders(), body: JSON.stringify(body) }));
 }
 
 export interface AdminMembership extends Membership {
+  /** Resolved CubeRoot account ID when linked to an active app_users row. */
+  userId?: number;
   /** Exact last granting order; undefined when connected to an older API. */
   payment?: {
     provider: string;

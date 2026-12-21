@@ -437,6 +437,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         guard let panel = formatPanel else { return }
         view.layoutIfNeeded()
         formatOpen = open
+        focus.isHidden = open
         formatBackdrop.isHidden = !open
         zoomStack.isHidden = open || zoomRange.lowerBound == zoomRange.upperBound || zoomButtons.isEmpty
         sourceBar.isHidden = open || startingRecording
@@ -457,6 +458,107 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
             panel.isHidden = !open
             if !startingRecording {
                 UIAccessibility.post(notification: .layoutChanged, argument: open ? panel : self.formatButton)
+            }
+        }
+    }
+
+    private let focus = ReviewCameraFocus()
+    // Capture queue only. Ignore callbacks from a previous selection, format or session.
+    private var focusGeneration = 0
+
+    private func installFocus() {
+        surface.cameraPane.addSubview(focus)
+        focus.selectPoint = { [weak self] location, hold in
+            guard let self, !self.formatOpen, self.shutter.isEnabled else { return }
+            let point = self.preview.captureDevicePointConverted(fromLayerPoint: location)
+            guard (0...1).contains(point.x), (0...1).contains(point.y),
+                  self.preview.layerRectConverted(fromMetadataOutputRect: CGRect(x: 0, y: 0, width: 1, height: 1)).contains(location)
+            else { return }
+            self.queue.async { self.meter(at: point, hold: hold) }
+        }
+        focus.changeBias = { [weak self] value in
+            guard let self else { return }
+            self.queue.async {
+                guard self.session.isRunning, (try? self.device.lockForConfiguration()) != nil else { return }
+                defer { self.device.unlockForConfiguration() }
+                let bias = min(self.device.maxExposureTargetBias, max(self.device.minExposureTargetBias, value))
+                self.device.setExposureTargetBias(bias, completionHandler: nil)
+            }
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(subjectChanged),
+            name: AVCaptureDevice.subjectAreaDidChangeNotification, object: nil)
+    }
+
+    @objc private func subjectChanged(_ note: Notification) {
+        guard let source = note.object as? AVCaptureDevice else { return }
+        queue.async {
+            guard self.device === source, self.session.isRunning, source.isSubjectAreaChangeMonitoringEnabled,
+                  (try? source.lockForConfiguration()) != nil else { return }
+            defer { source.unlockForConfiguration() }
+            self.resetMetering()
+        }
+    }
+
+    // Called with the device configuration lock held.
+    private func resetMetering() {
+        focusGeneration += 1
+        let center = CGPoint(x: 0.5, y: 0.5)
+        device.isSubjectAreaChangeMonitoringEnabled = false
+        if device.isFocusPointOfInterestSupported { device.focusPointOfInterest = center }
+        if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+        if device.isExposurePointOfInterestSupported { device.exposurePointOfInterest = center }
+        if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
+        if device.exposureTargetBias != 0 { device.setExposureTargetBias(0, completionHandler: nil) }
+        DispatchQueue.main.async { self.focus.clear() }
+    }
+
+    private func meter(at point: CGPoint, hold: Bool) {
+        guard session.isRunning, (try? device.lockForConfiguration()) != nil else { return }
+        defer { device.unlockForConfiguration() }
+        let canFocus = device.isFocusPointOfInterestSupported && device.isFocusModeSupported(.continuousAutoFocus)
+        let canExpose = device.isExposurePointOfInterestSupported && device.isExposureModeSupported(.continuousAutoExposure)
+        guard canFocus || canExpose else { return }
+        let lock = hold && canFocus && canExpose && device.isFocusModeSupported(.locked)
+            && device.isExposureModeSupported(.locked)
+        focusGeneration += 1
+        device.isSubjectAreaChangeMonitoringEnabled = !lock
+        if canFocus {
+            device.focusPointOfInterest = point
+            device.focusMode = lock && device.isFocusModeSupported(.autoFocus) ? .autoFocus : .continuousAutoFocus
+        }
+        if canExpose {
+            device.exposurePointOfInterest = point
+            device.exposureMode = lock && device.isExposureModeSupported(.autoExpose) ? .autoExpose : .continuousAutoExposure
+            device.setExposureTargetBias(0, completionHandler: nil)
+        }
+        let range: ClosedRange<Float> = canExpose
+            ? max(-3, device.minExposureTargetBias)...min(3, device.maxExposureTargetBias) : 0...0
+        DispatchQueue.main.async {
+            self.focus.show(point, at: self.preview.layerPointConverted(fromCaptureDevicePoint: point), range: range)
+        }
+        // The two one-shot modes transition to locked independently after metering.
+        if lock { confirmLock(focusGeneration, remaining: 40) }
+    }
+
+    private func confirmLock(_ generation: Int, remaining: Int) {
+        queue.asyncAfter(deadline: .now() + 0.08) {
+            guard self.focusGeneration == generation, self.session.isRunning else { return }
+            // Some formats only have continuous metering. Allow several frames for the
+            // new point to take effect and lock those channels when they settle.
+            if remaining <= 36, !self.device.isAdjustingFocus, !self.device.isAdjustingExposure,
+               self.device.focusMode == .continuousAutoFocus || self.device.exposureMode == .continuousAutoExposure,
+               (try? self.device.lockForConfiguration()) != nil {
+                if self.device.focusMode == .continuousAutoFocus { self.device.focusMode = .locked }
+                if self.device.exposureMode == .continuousAutoExposure { self.device.exposureMode = .locked }
+                self.device.unlockForConfiguration()
+            }
+            if self.device.focusMode == .locked && self.device.exposureMode == .locked {
+                DispatchQueue.main.async { self.focus.confirmLock() }
+            } else if remaining > 0 {
+                self.confirmLock(generation, remaining: remaining - 1)
+            } else if (try? self.device.lockForConfiguration()) != nil {
+                self.resetMetering()
+                self.device.unlockForConfiguration()
             }
         }
     }
@@ -563,6 +665,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         try device.lockForConfiguration()
         defer { device.unlockForConfiguration() }
         device.activeFormat = format
+        resetMetering()
         let duration = CMTime(value: 1, timescale: Int32(rate))
         device.activeVideoMinFrameDuration = duration
         device.activeVideoMaxFrameDuration = duration
@@ -724,6 +827,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         view.addSubview(surface.cameraPane)
         preview.videoGravity = .resizeAspect
         surface.cameraPane.layer.addSublayer(preview)
+        installFocus()
         configureRotation(for: device)
         let zoomDrag = UIPanGestureRecognizer(target: self, action: #selector(dragToZoom))
         zoomDrag.maximumNumberOfTouches = 1
@@ -816,6 +920,9 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         } else if connection.isVideoOrientationSupported, connection.videoOrientation != orientation {
             connection.videoOrientation = orientation
         }
+        if let point = focus.devicePoint {
+            focus.position(at: preview.layerPointConverted(fromCaptureDevicePoint: point))
+        }
     }
 
     private var orientation: AVCaptureVideoOrientation {
@@ -834,6 +941,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         let pane = bounds
         surface.cameraPane.frame = pane
         updatePreviewHole()
+        focus.frame = surface.cameraPane.bounds
         preview.frame = surface.cameraPane.bounds
         updatePreviewRotation()
         let safe = pane.intersection(view.safeAreaLayoutGuide.layoutFrame)
@@ -1127,6 +1235,10 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
             if self.restoreRecordingSoundSetting {
                 try? AVAudioSession.sharedInstance().setAllowHapticsAndSystemSoundsDuringRecording(false)
                 self.restoreRecordingSoundSetting = false
+            }
+            if (try? self.device.lockForConfiguration()) != nil {
+                self.resetMetering()
+                self.device.unlockForConfiguration()
             }
             self.session.stopRunning()
             if playStopSound, let sound = Self.stopSound { AudioServicesPlaySystemSound(sound) }

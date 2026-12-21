@@ -23,7 +23,7 @@ export function colorName(pos: Position, face: CubeFace, t: Translate) {
 }
 // Name a bottom corner using the same two side colours, in the same order,
 // as its matching edge. The physical sticker order stays in geometry.ts.
-function readingOrder(id: number): CubeFace[] {
+export function readingOrder(id: number): CubeFace[] {
   const slot = slots.find(s => s.corner === id);
   return slot ? ['D', ...faces(slot.edge)] : faces(id);
 }
