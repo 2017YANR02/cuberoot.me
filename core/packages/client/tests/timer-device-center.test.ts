@@ -36,12 +36,16 @@ describe('TimerDeviceCenter', () => {
 
     const trigger = document.body.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
     expect(document.body.textContent).not.toContain('Smart cube');
+    const startTouch = (target: Element) => target.dispatchEvent(new Event('touchstart', { bubbles: true, cancelable: true }));
+    expect(startTouch(trigger)).toBe(true);
     await act(async () => trigger.click());
     expect(document.body.textContent).toContain('Smart cube');
     expect(document.body.textContent).toContain('Stackmat');
 
     const item = [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
       .find((button) => button.textContent?.includes('Smart cube'))!;
+    expect(startTouch(item)).toBe(false);
+    // Glisse still activates the selected row itself on pointerup.
     await act(async () => item.click());
     expect(onSmartCube).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(document.body.querySelector('[role="menu"]')).toBeNull());

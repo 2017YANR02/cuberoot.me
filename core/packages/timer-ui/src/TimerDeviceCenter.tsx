@@ -86,12 +86,21 @@ export function TimerDeviceCenter({
         trigger.focus();
       }
     };
+    // Glisse selects on pointerup and may remove the card before touchend.
+    // Cancel Chromium's compatibility click while the touch still targets the card.
+    const preventMenuTapThrough = (event: TouchEvent) => {
+      if (event.cancelable && event.target instanceof Element && event.target.closest('.lg-menu-card')) {
+        event.preventDefault();
+      }
+    };
+    menu.addEventListener('touchstart', preventMenuTapThrough, { passive: false });
     document.addEventListener('keydown', escapeOutsideCard);
     syncCard();
     const observer = new MutationObserver(syncCard);
     observer.observe(menu, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-phase'] });
     return () => {
       observer.disconnect();
+      menu.removeEventListener('touchstart', preventMenuTapThrough);
       document.removeEventListener('keydown', escapeOutsideCard);
       if (triggerRef.current === trigger) triggerRef.current = null;
       trigger.removeAttribute('title');
