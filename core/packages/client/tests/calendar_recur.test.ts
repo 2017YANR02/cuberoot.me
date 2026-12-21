@@ -13,7 +13,7 @@ import {
   eventsToIcs, parseIcs, parseNumList, redactBusy, vtimezoneFor, type CalEvent,
 } from '@cuberoot/shared/calendar';
 import { wallToUtc, wallPartsIn } from '@cuberoot/shared/tz';
-import { toFcEvents } from '@/lib/calendar-format';
+import { dayKeyIn, recurrenceUntil, toFcEvents } from '@/lib/calendar-format';
 
 const NY = 'America/New_York';
 const SH = 'Asia/Shanghai';
@@ -120,6 +120,22 @@ describe('expandOccurrences —— 基本频率', () => {
 });
 
 describe('expandOccurrences —— 边界', () => {
+  it.each([
+    [SH, 7, '2026-12-21', '2026-12-21T15:59:59.000Z'],
+    ['America/Los_Angeles', 19, '2026-12-21', '2026-12-22T07:59:59.000Z'],
+    [NY, 23, '2026-03-08', '2026-03-09T03:59:59.000Z'],
+    [NY, 23, '2026-11-01', '2026-11-02T04:59:59.000Z'],
+  ] as const)('截止日按事件时区完整保留 %s %i:00 %s', (tz, h, date, iso) => {
+    const until = recurrenceUntil(tz, date);
+    expect(new Date(until).toISOString()).toBe(iso);
+    expect(dayKeyIn(tz, until)).toBe(date);
+    const [y, mo, d] = date.split('-').map(Number);
+    const start = at(tz, y, mo, d, h);
+    const rrule = formatRRule({ ...parseRRule('FREQ=DAILY')!, until });
+    expect(expandOccurrences({ rrule, start, tz, from: start, to: start + 48 * 3600_000, durationMs: 3600_000 }))
+      .toEqual([start]);
+  });
+
   it('UNTIL 是闭区间上界', () => {
     const start = at(SH, 2026, 8, 1, 9);
     const until = at(SH, 2026, 8, 3, 9);

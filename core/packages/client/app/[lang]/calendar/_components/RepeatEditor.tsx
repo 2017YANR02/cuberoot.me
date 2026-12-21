@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react';
 import { DateInput } from '@/components/DateInput';
 import { ListSelect } from '@/components/ListSelect';
 import { tr } from '@/i18n/tr';
+import { addDaysToKey, dayKeyIn, recurrenceUntil } from '@/lib/calendar-format';
 import {
   formatRRule, parseRRule, WEEKDAY_CODES, weekdayOf,
   type Freq, type RRule,
@@ -64,7 +65,7 @@ function ordinal(n: number): string {
 }
 
 /** 规则 → 一句人话(下拉摘要与只读处共用)。 */
-export function describeRule(rrule: string): string {
+export function describeRule(rrule: string, tz: string): string {
   const r = parseRRule(rrule);
   if (!r) return tr({ zh: '不重复', en: 'Does not repeat' });
   const unit: Record<Freq, { zh: string; en: string }> = {
@@ -101,7 +102,7 @@ export function describeRule(rrule: string): string {
   let end = '';
   if (r.count > 0) end = tr({ zh: `,共 ${r.count} 次`, en: `, ${r.count} times` });
   else if (r.until > 0) {
-    const key = new Date(r.until).toISOString().slice(0, 10);
+    const key = dayKeyIn(tz, r.until);
     end = tr({ zh: `,到 ${key}`, en: `, until ${key}` });
   }
   return `${every}${end}`;
@@ -141,7 +142,7 @@ export default function RepeatEditor({ value, onChange, start, tz }: Props) {
   ];
 
   const endMode = rule && rule.count > 0 ? 'count' : rule && rule.until > 0 ? 'until' : 'never';
-  const untilKey = rule && rule.until > 0 ? new Date(rule.until).toISOString().slice(0, 10) : '';
+  const untilKey = rule && rule.until > 0 ? dayKeyIn(tz, rule.until) : '';
 
   return (
     <div className="cal-repeat">
@@ -264,7 +265,7 @@ export default function RepeatEditor({ value, onChange, start, tz }: Props) {
               onChange={(m) => {
                 if (m === 'never') patch({ count: 0, until: 0 });
                 else if (m === 'count') patch({ count: 10, until: 0 });
-                else patch({ count: 0, until: start + 90 * 86_400_000 });
+                else patch({ count: 0, until: recurrenceUntil(tz, addDaysToKey(dayKeyIn(tz, start), 90)) });
               }}
             />
             {endMode === 'until' && (
@@ -272,10 +273,7 @@ export default function RepeatEditor({ value, onChange, start, tz }: Props) {
                 className="cal-date-field"
                 value={untilKey}
                 onChange={(value) => {
-                  const [y, mo, d] = value.split('-').map(Number);
-                  if (!y || !mo || !d) return;
-                  // UNTIL 取当天 23:59:59Z,保证那天的最后一次也算在内。
-                  patch({ count: 0, until: Date.UTC(y, mo - 1, d, 23, 59, 59) });
+                  if (value) patch({ count: 0, until: recurrenceUntil(tz, value) });
                 }}
               />
             )}
@@ -291,7 +289,7 @@ export default function RepeatEditor({ value, onChange, start, tz }: Props) {
             )}
           </div>
 
-          <p className="cal-repeat-summary">{describeRule(value)}</p>
+          <p className="cal-repeat-summary">{describeRule(value, tz)}</p>
         </div>
       )}
     </div>

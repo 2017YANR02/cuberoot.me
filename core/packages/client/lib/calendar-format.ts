@@ -47,6 +47,11 @@ export function addDaysToKey(key: string, days: number): string {
   return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
 }
 
+/** RRULE 的 UNTIL 包含截止日最后一秒，按事件时区的下一天零点倒推。 */
+export function recurrenceUntil(tz: string, lastDay: string): number {
+  return dayStart(tz, addDaysToKey(lastDay, 1)) - 1000;
+}
+
 /** 默认时长仅用于单击新建；全天按所在时区的日历日计算，兼容夏令时。 */
 export function defaultEventEnd(start: number, allDay: boolean, minutes: number, tz: string): number {
   return allDay

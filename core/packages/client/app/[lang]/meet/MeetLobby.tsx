@@ -122,7 +122,7 @@ export default function MeetLobby({ maxParticipants, busy, error, onCreate, onJo
       {!loading && !loadError && [...groups].map(([date, items]) => <section key={date} className="meet-agenda-day">
         <h3><CalendarDays size={16} />{date}</h3>
         {items.map(({ plan, start, end }) => <article className="meet-agenda-item" key={`${plan.id}:${start}`}>
-          <div className="meet-agenda-summary"><h4>{plan.title}{start <= now && end > now && <span className="meet-now">{t('进行中', 'In progress')}</span>}</h4><p>{clock(start)}–{toLocalIsoDate(new Date(end)) !== date && `${toLocalIsoDate(new Date(end))} `}{clock(end)}&ensp;{plan.code}{plan.rrule && ` ${describeRule(plan.rrule)}`}</p></div>
+          <div className="meet-agenda-summary"><h4>{plan.title}{start <= now && end > now && <span className="meet-now">{t('进行中', 'In progress')}</span>}</h4><p>{clock(start)}–{toLocalIsoDate(new Date(end)) !== date && `${toLocalIsoDate(new Date(end))} `}{clock(end)}&ensp;{plan.code}{plan.rrule && ` ${describeRule(plan.rrule, plan.tz)}`}</p></div>
           <div className="meet-row">
             {!past && <button type="button" className="meet-go" disabled={busy} onClick={() => onJoin(plan.code)}>{tr({ zh: '进入', en: 'Join' })}</button>}
             <button type="button" className="meet-icon-button" aria-label={tr({ zh: `复制邀请：${plan.title}`, en: `Copy invite: ${plan.title}` })} onClick={async () => {

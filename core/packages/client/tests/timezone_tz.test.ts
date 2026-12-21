@@ -91,6 +91,17 @@ describe('wallPartsIn / wallToUtc', () => {
     expect(at.toISOString()).toBe('2026-11-01T05:30:00.000Z');
   });
 
+  it.each([
+    ['Europe/Berlin', 3, 29, 2, 30, '2026-03-29T01:30:00.000Z', '03:30'],
+    ['Europe/Berlin', 10, 25, 2, 30, '2026-10-25T00:30:00.000Z', '02:30'],
+    ['Australia/Lord_Howe', 10, 4, 2, 15, '2026-10-03T15:45:00.000Z', '02:45'],
+    ['Australia/Lord_Howe', 4, 5, 1, 45, '2026-04-04T14:45:00.000Z', '01:45'],
+  ] as const)('换时向前跳，重复取较早时刻 %s %i-%i', (tz, mo, d, h, mi, iso, clock) => {
+    const at = wallToUtc(tz, { y: 2026, mo, d, h, mi, s: 0 });
+    expect(at.toISOString()).toBe(iso);
+    expect(timeKey(wallPartsIn(tz, at))).toBe(clock);
+  });
+
   it('回拨当天靠后的时刻按新偏移算(第一次估偏移会估错,必须回代验证)', () => {
     // 美东 2026-11-01 05:00 已是 EST(UTC-5)= 10:00Z。
     const at = wallToUtc('America/New_York', { y: 2026, mo: 11, d: 1, h: 5, mi: 0, s: 0 });

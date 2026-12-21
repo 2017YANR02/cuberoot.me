@@ -81,22 +81,18 @@ export function zoneOffsetMinutes(tz: string, at: Date): number {
 /**
  * 把某时区的墙上时间还原成绝对时刻。
  *
- * 先把墙上时间当 UTC 估一次偏移,再用估出来的时刻复算。两次偏移不一致只发生在换时前后,
- * 此时拿第二个候选回代验证:能还原出原墙上时间就用它(秋季回拨后的那几小时属于这类),
- * 验不过说明这个墙上时间根本不存在(春季前拨跳掉的那一小时),此时保留第一个候选 ——
- * 效果是往后推到切换后的等价时刻,和 JS Date / Temporal 的 compatible 消歧一致。
- * 重复出现的那一小时(秋季回拨)取靠前那次,同样和各家日历软件一致。
+ * 在目标日两侧取偏移，避免把本地时间当成 UTC 时恰好落在换时后的那一侧。
+ * 偏移较大对应较早的绝对时刻。它能回代就优先用它（含回拨时的重复时间），
+ * 否则取较晚的时刻（含前拨跳过的时间），与 Date 的 compatible 消歧一致。
  */
 export function wallToUtc(tz: string, p: WallParts): Date {
   const naive = Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi, p.s);
-  const off1 = zoneOffsetMinutes(tz, new Date(naive));
-  const t1 = naive - off1 * MINUTE;
-  const off2 = zoneOffsetMinutes(tz, new Date(t1));
-  if (off1 === off2) return new Date(t1);
-  const t2 = new Date(naive - off2 * MINUTE);
-  const w = wallPartsIn(tz, t2);
-  const hit = w.y === p.y && w.mo === p.mo && w.d === p.d && w.h === p.h && w.mi === p.mi;
-  return hit ? t2 : new Date(t1);
+  const before = zoneOffsetMinutes(tz, new Date(naive - DAY));
+  const after = zoneOffsetMinutes(tz, new Date(naive + DAY));
+  const larger = Math.max(before, after);
+  const early = new Date(naive - larger * MINUTE);
+  if (before === after || zoneOffsetMinutes(tz, early) === larger) return early;
+  return new Date(naive - Math.min(before, after) * MINUTE);
 }
 
 /** "UTC+8" / "UTC+5:45" / "UTC-3:30" / "UTC" */
