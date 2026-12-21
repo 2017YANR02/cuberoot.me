@@ -14,9 +14,13 @@ import PuzzlePicker, { type PuzzlePickerGroup } from '@/components/PuzzlePicker/
 import { Flag } from '@/components/Flag';
 import { SubsetColorPicker, SubsetSwatch, COLOR_LETTERS, COLOR_NAME, type ColorLetter } from '@/components/SubsetColorPicker/SubsetColorPicker';
 import { localizeCompName } from '@/lib/comp-localize';
-import { loadFlagData, flagDataVersion, compFlagIso2 } from '@/lib/country-flags';
+import { compFlagIso2 } from '@/lib/country-flags';
+import { useFlagData } from '@/hooks/useFlagData';
 import { compSourceLine } from '@/lib/comp-schedule';
-import { statsUrl } from '@/lib/stats-base';
+import {
+  collectRareScrambles, type DistributionJson, type RareEntry, type RecentScramblesHome, type RecentScramblesJson,
+} from '@cuberoot/shared/recent-scrambles';
+import { loadRecentScrambleHighlights, loadRecentScrambles, loadScrambleDistribution } from '@/lib/recent-scrambles';
 import { VARIANT_ORDER, methodStageLabel, stageLabel, stageMenuLabel, BLOCK_DATA_VARIANTS, EO_DATA_VARIANTS, EO_STAGE_VARIANT, LBL_STAGE_VARIANT, VARIANT_STAGES, LENGTH_VARIANT, uiVariantOf, uiVariantOptions, uiStagesOf, variantDataRef } from '@/lib/scramble-variants';
 import { MethodStagePicker } from '@cuberoot/timer-ui/puzzle-picker';
 import { fetchRecentScramblesEvents, type RecentScramblesEventsJson, type RecentScrMeta } from '@/lib/recent-scrambles-events';
@@ -34,29 +38,9 @@ import { usePageScrollRestoration } from '@/hooks/usePageScrollRestoration';
 
 interface Props { lang: 'zh' | 'en'; standalone?: boolean }
 
-interface ScrMeta { ci: string; cn: string; cd: string; r: string; g: string; n: number; e: string; x?: 0 | 1 }
-interface RecentScramblesJson {
-  export_date: string;
-  new_count: number;
-  scr: Record<string, string>;
-  // id -> 最优等态打乱(invert 整解最优解:与原打乱同一魔方态、步数最短)。同态 ⇒ rank 里各阶段步数不变,
-  // 故这里强制显示最优那份(同 /timer 真题的「最优打乱」)。缺的(未解 / 盲拧)回退原打乱。
-  opt?: Record<string, string>;
-  meta: Record<string, ScrMeta>;
-  // variant -> metric -> subsetKey -> step(字符串) -> [id, 取最少步的底色字母][]（每桶 ≤12 条）
-  // 例外:'333'(整解)与底色无关 -> 只有一个子集键 'ALL', 颜色字母为空串。
-  rank: Record<string, Record<string, Record<string, Record<string, [string, ColorLetter | ''][]>>>>;
-}
-
 // 整解变体:难度 = 整个 3x3 的最优 HTM, 没有「底色」这一维 -> 固定子集键(同 distribution.json)。
 const WHOLE_SOLVE = '333';
 const WHOLE_SOLVE_SUBSET = 'ALL';
-
-// 概率提示数据源 = /scramble/stats 的 distribution.json('wca' 合并池:全部 WCA 三阶打乱)。
-interface DistHist { counts: Record<string, number> }
-interface DistributionJson {
-  sets: Record<string, { variants: Record<string, { data: Record<string, Record<string, DistHist>> }> }>;
-}
 
 // 打乱长度固定且无难度数据(4/5/6/7 阶、五魔、魔表)→ 整个项目在本栏不展示。
 const HIDDEN_FIXED_LENGTH_EVENTS = new Set(['444', '555', '666', '777', 'minx', 'clock']);
@@ -112,54 +96,6 @@ function formatProb(p: number): string | null {
   return `${(p * 100).toFixed(1)}%`;
 }
 
-interface RareEntry { id: string; uiVariant: string; metric: string; step: number; color: ColorLetter | ''; subsetKey: string; p: number }
-
-// 横扫本批所有底色档的概率，同一打乱保留最低概率，按概率升序返回。
-// 精选可以保留同一打乱在不同阶段的表现，再交给精选排序去重。
-function collectRareScrambles(
-  data: RecentScramblesJson, dist: DistributionJson, deduplicate = true,
-): RareEntry[] {
-  const wcaVars = dist.sets?.wca?.variants;
-  if (!wcaVars || !data.rank) return [];
-  const best = new Map<string, RareEntry>();
-  for (const dataVariant in data.rank) {
-    const distVar = wcaVars[dataVariant];
-    if (!distVar) continue;
-    const uiVariant = uiVariantOf(dataVariant);
-    const byMetric = data.rank[dataVariant];
-    for (const metric in byMetric) {
-      const target = stageLabel(metric, false);
-      const distStageKey = Object.keys(distVar.data).find((s) => stageLabel(s, false) === target);
-      if (!distStageKey) continue;
-      const stageData = distVar.data[distStageKey];
-      const bySubset = byMetric[metric];
-      for (const sk in bySubset) {
-        const byStep = bySubset[sk];
-        if (!byStep) continue;
-        const counts = stageData?.[sk]?.counts;
-        if (!counts) continue;
-        let total = 0;
-        for (const k in counts) total += counts[k];
-        if (total <= 0) continue;
-        for (const stepStr in byStep) {
-          const entries = byStep[stepStr];
-          if (!entries?.length) continue;
-          const c = counts[stepStr] ?? 0;
-          if (c <= 0) continue;
-          const p = c / total;
-          const step = Number(stepStr);
-          for (const [id, color] of entries) {
-            const key = deduplicate ? id : `${id}:${uiVariant}:${metric}`;
-            const prev = best.get(key);
-            if (!prev || p < prev.p) best.set(key, { id, uiVariant, metric, step, color, subsetKey: sk, p });
-          }
-        }
-      }
-    }
-  }
-  return [...best.values()].sort((a, b) => a.p - b.p);
-}
-
 // 「综合」卡专用:把胜出档 subsetKey('WY'/'BGORWY'/'Y'/'ALL' …)拆成色字母。整解 'ALL' 无底色维度
 // → 空数组(不画点)。给卡片左上角画的是**整档色块**(多色档 = 扇形拼色),而非单个胜出色 —— 否则
 // 多色档也只显示一个色点,会被误读成单色底。
@@ -200,7 +136,7 @@ const langPrefix = (lang: 'zh' | 'en') => (lang === 'zh' ? '/zh' : '');
 // 比赛来源 → 该场比赛页的「打乱」视图,深链定位到这条打乱的 项目/轮次/组别/序号。
 //  - round 传 WCA round_type_id(m.r);比赛页 ?round= 认字母 id,会自动规范化成第几轮的数字。
 //  - attempt 传打乱 label:备打为 E 前缀(与 compSourceLine 同口径),否则就是序号。
-const compScrambleHref = (lp: string, m: RecentScrMeta | ScrMeta): string => {
+const compScrambleHref = (lp: string, m: RecentScrMeta): string => {
   const p = new URLSearchParams({ view: 'scramble' });
   if (m.e) p.set('event', m.e);
   if (m.r) p.set('round', m.r);
@@ -256,8 +192,8 @@ const analyzerHref = (
 };
 
 // 比赛来源行(hero / list 行尾):国旗 + 比赛名 + 项目图标 + 轮次/组别。
-function CompSource({ m, lp, isZh, row }: { m: RecentScrMeta | ScrMeta; lp: string; isZh: boolean; row?: boolean }) {
-  const iso2 = compFlagIso2(m.ci);
+function CompSource({ m, lp, isZh, row }: { m: RecentScrMeta; lp: string; isZh: boolean; row?: boolean }) {
+  const iso2 = m.countryIso2 || compFlagIso2(m.ci);
   return (
     <Link href={compScrambleHref(lp, m)} prefetch={false} className={row ? 'rs-row-comp' : 'rs-hero-src'}>
       {iso2 && <Flag iso2={iso2} spanClassName="country-flag" imgClassName="country-flag-ct" />}
@@ -273,7 +209,7 @@ function CompSource({ m, lp, isZh, row }: { m: RecentScrMeta | ScrMeta; lp: stri
 function ScrambleCard({ event, scramble, m, lp, isZh, ssTarget, color, dotColors, dotTitle, rarity, optimal, analysis, browse, onSimilar }: {
   event: string;
   scramble: string;
-  m?: RecentScrMeta | ScrMeta;
+  m?: RecentScrMeta;
   lp: string;
   isZh: boolean;
   ssTarget?: { method: string; stage: number } | null;
@@ -352,6 +288,52 @@ function ScrambleCard({ event, scramble, m, lp, isZh, ssTarget, color, dotColors
 }
 
 export default function RecentScrambles({ lang, standalone = false }: Props) {
+  return standalone ? <AllRecentScrambles lang={lang} /> : <HomeRecentScrambles lang={lang} />;
+}
+
+function NoRecentScrambles() {
+  return <p className="landing-slot-message">{tr({ zh: '暂无近期打乱', en: 'No recent scrambles available' })}</p>;
+}
+
+function HomeRecentScrambles({ lang }: Pick<Props, 'lang'>) {
+  const isZh = lang === 'zh';
+  const lp = langPrefix(lang);
+  const [snapshot, setSnapshot] = useRetainedState<RecentScramblesHome | null | undefined>('home:scrambleHighlights', undefined);
+  useFlagData(snapshot?.items.some(item => !item.meta.countryIso2) ? 'competitions' : 'names');
+  useEffect(() => {
+    let active = true;
+    void loadRecentScrambleHighlights().then(next => {
+      if (active) setSnapshot(previous => next ?? previous ?? null);
+    });
+    return () => { active = false; };
+  }, [setSnapshot]);
+
+  if (snapshot === undefined) {
+    return <div className="recent-scrambles recent-scrambles--loading" data-tour="recent-scrambles" aria-hidden="true" />;
+  }
+  if (!snapshot?.items.length) return <NoRecentScrambles />;
+  return (
+    <div className="recent-scrambles" data-tour="recent-scrambles">
+      <div className="rs-cards">
+        {snapshot.items.map(entry => {
+          const colors = subsetColorsOf(entry.subsetKey);
+          const prob = formatProb(entry.p) ?? '';
+          return (
+            <ScrambleCard key={entry.id} event="333" lp={lp} isZh={isZh}
+              scramble={entry.scramble} optimal={entry.optimal} m={entry.meta}
+              ssTarget={stageSolverTarget(entry.uiVariant, entry.metric)} color={entry.color || undefined}
+              dotColors={colors} dotTitle={colors.length ? subsetDotTitle(colors, entry.color || undefined) : undefined}
+              rarity={{ tag: rarityTag(entry.uiVariant, entry.metric, entry.step, isZh), prob }}
+              analysis={{ variant: entry.uiVariant, metric: entry.metric, step: entry.step, prob }} />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function AllRecentScrambles({ lang }: Pick<Props, 'lang'>) {
+  useFlagData('competitions');
   const isZh = lang === 'zh';
   const lp = langPrefix(lang);
   const [data, setData] = useRetainedState<RecentScramblesJson | null | undefined>('home:scrambles', undefined);
@@ -365,27 +347,14 @@ export default function RecentScrambles({ lang, standalone = false }: Props) {
     return () => { aliveRef.current = false; };
   }, []);
 
-  // 异步加载 comp-country 索引,完成后 bump version 触发重渲染拿比赛国旗 + 中文名
-  const [flagVer, setFlagVer] = useState(() => flagDataVersion());
   useEffect(() => {
-    void loadFlagData({ persons: false }).then((v) => { if (v !== flagVer) setFlagVer(v); });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    fetch(statsUrl('/stats/scramble/recent_scrambles.json'), { cache: 'no-cache' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j: RecentScramblesJson | null) => { if (aliveRef.current) setData(previous => j ?? previous ?? null); })
+    void loadRecentScrambles()
+      .then(j => { if (aliveRef.current) setData(previous => j ?? previous ?? null); })
       .catch(() => { if (aliveRef.current) setData(previous => previous ?? null); });
-  }, [setData]);
-
-  // The default rarest view needs both the scrambles and their probabilities.
-  // Fetch them together and retain the skeleton until both have settled.
-  useEffect(() => {
-    void fetch(statsUrl('/stats/scramble/distribution.json') + '?v=20260614opt')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j: DistributionJson | null) => { if (aliveRef.current) setDist(j); })
+    void loadScrambleDistribution()
+      .then(j => { if (aliveRef.current) setDist(previous => j ?? previous ?? null); })
       .catch(() => { if (aliveRef.current) setDist(previous => previous ?? null); });
-  }, [setDist]);
+  }, [setData, setDist]);
 
   // 完整浏览的其他项目在主数据到达后再加载。
   const loadExtras = useCallback(() => {
@@ -397,7 +366,7 @@ export default function RecentScrambles({ lang, standalone = false }: Props) {
   }, [setEventsJson]);
 
   useEffect(() => {
-    if (!standalone || !data) return;
+    if (!data) return;
     let idleId: number | undefined;
     const timerId = window.setTimeout(() => {
       if ('requestIdleCallback' in window) {
@@ -410,7 +379,7 @@ export default function RecentScrambles({ lang, standalone = false }: Props) {
       window.clearTimeout(timerId);
       if (idleId !== undefined && 'cancelIdleCallback' in window) window.cancelIdleCallback(idleId);
     };
-  }, [data, loadExtras, standalone]);
+  }, [data, loadExtras]);
 
   // 333 是否有数据(本批含可展示的变体)。
   const has333 = useMemo(() => {
@@ -428,52 +397,18 @@ export default function RecentScrambles({ lang, standalone = false }: Props) {
   // 可选项目 = 有数据的非 333 项目 ∪ (333 有数据则含 333)。
   const availableEvents = useMemo(() => {
     const s = new Set<string>();
-    if (!standalone) return s;
     if (has333) s.add('333');
     if (eventsJson) for (const [ev, b] of Object.entries(eventsJson.events)) {
       if (HIDDEN_FIXED_LENGTH_EVENTS.has(ev)) continue;
       if (Object.keys(b.length).length > 0 || (b.difficulty && Object.keys(b.difficulty.byStep).length > 0)) s.add(ev);
     }
     return s;
-  }, [has333, eventsJson, standalone]);
+  }, [has333, eventsJson]);
 
-  const rarest = useMemo(() => {
-    if (standalone || !data || !dist) return [];
-    // 和打乱页的三阶稀有度共用同一批数据，保留三阶单手等来源。
-    return collectRareScrambles(data, dist)
-      .filter(({ id }) => (data.opt?.[id] || data.scr[id])?.trim())
-      .slice(0, 2);
-  }, [data, dist, standalone]);
-
-  // 主数据到达前保留与成品区块一致的几何尺寸，避免动态 chunk 已到、JSON 未到时先塌陷。
-  if (data === undefined || dist === undefined) return standalone
-    ? <p className="rs-browser-note" role="status">{tr({ zh: '正在加载近期打乱…', en: 'Loading recent scrambles…' })}</p>
-    : <div className="recent-scrambles recent-scrambles--loading" data-tour="recent-scrambles" aria-hidden="true" />;
-  const empty = <p className="landing-slot-message">{tr({ zh: '暂无近期打乱', en: 'No recent scrambles available' })}</p>;
-  if (!standalone) {
-    if (!data || rarest.length === 0) return empty;
-    return (
-      <div className="recent-scrambles" data-tour="recent-scrambles">
-        <div className="rs-cards">
-          {rarest.map(entry => {
-            const optimal = data.opt?.[entry.id];
-            const colors = subsetColorsOf(entry.subsetKey);
-            const prob = formatProb(entry.p) ?? '';
-            return (
-              <ScrambleCard key={entry.id} event="333" lp={lp} isZh={isZh}
-                scramble={optimal || data.scr[entry.id]} optimal={!!optimal} m={data.meta[entry.id]}
-                ssTarget={stageSolverTarget(entry.uiVariant, entry.metric)} color={entry.color || undefined}
-                dotColors={colors} dotTitle={colors.length ? subsetDotTitle(colors, entry.color || undefined) : undefined}
-                rarity={{ tag: rarityTag(entry.uiVariant, entry.metric, entry.step, isZh), prob }}
-                analysis={{ variant: entry.uiVariant, metric: entry.metric, step: entry.step, prob }} />
-            );
-          })}
-        </div>
-      </div>
-    );
+  if (data === undefined || dist === undefined) {
+    return <p className="rs-browser-note" role="status">{tr({ zh: '正在加载近期打乱…', en: 'Loading recent scrambles…' })}</p>;
   }
-
-  if (availableEvents.size === 0) return empty;
+  if (availableEvents.size === 0) return <NoRecentScrambles />;
   const pickerGroups: readonly PuzzlePickerGroup[] = [{
     id: 'wca',
     label: tr({ zh: 'WCA 项目', en: 'WCA events' }),

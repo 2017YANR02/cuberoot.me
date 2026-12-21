@@ -5,6 +5,8 @@
 // plain 3x3 只取这里的长度桶(其打乱长度不定,12–23 步);3x3 的难度(变体×类型×底色)仍走
 // recent_scrambles.json 的富控件。
 import { statsUrl } from '@/lib/stats-base';
+import type { RecentScrMeta } from '@cuberoot/shared/recent-scrambles';
+export type { RecentScrMeta };
 
 export interface RecentEventBuckets {
   length: Record<string, string[]>; // 打乱长度 -> 该长度的样例 id(每桶 ≤12,按 id 升序)
@@ -12,10 +14,6 @@ export interface RecentEventBuckets {
     metric: string;                 // 'htm'(222/pyram/skewb + 单手/脚拧/最少步/三盲 整解最优步数口径)
     byStep: Record<string, string[]>;
   };
-}
-
-export interface RecentScrMeta {
-  ci: string; cn: string; cd: string; r: string; g: string; n: number; e: string; x?: 0 | 1;
 }
 
 export interface RecentScramblesEventsJson {
