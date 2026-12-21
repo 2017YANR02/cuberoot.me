@@ -20,7 +20,7 @@ After cheap checks pass, changes to build configuration, dependency pins, top-le
 
 Only the isolated build can reuse a success for 15 minutes despite unrelated edits. It uses the full outgoing commit, pnpm version, Node environment, dependency timestamp and build settings. The archive contains no loose files. The hook still reruns checkout-based checks, and neither local receipt affects CI.
 
-On Vercel, compile and generate run in separate processes. Keep production server source maps off on the 8 GiB builder. This trades original server stack locations for lower compiler memory usage. Reproduce server errors with maps in a standalone build. Compare the container peak after compile, generate and type checking in the deployment log. The peak is cumulative, so an unchanged reading does not measure the next stage's own usage.
+Vercel runs `next build --webpack` with one compiler worker at a time on the 8 GiB builder. Keep compilation and page generation in the same invocation so Next finalizes the proxy output once. The build omits server maps, server minification, Webpack caching and module concatenation to reduce peak memory. Browser bundles remain minified. The homepage prerender check, native TypeScript check and assistant index still run after Next. Development and the standalone deployment use Turbopack. Read the cumulative container peak in the deployment log after Next and type checking.
 
 ## Single sources
 

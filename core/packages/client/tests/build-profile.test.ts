@@ -14,7 +14,7 @@ describe('build profiling', () => {
     expect(() => buildStages({ build: 'pnpm run build:deps', 'build:deps': 'pnpm run build:deps' })).toThrow();
   });
 
-  it('runs Vercel compilation and generation separately without dropping any release checks', () => {
+  it('uses Webpack only on Vercel and preserves every release check', () => {
     const read = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
     const { scripts } = read('../package.json');
     const command = read('../vercel.json').buildCommand;
@@ -23,12 +23,13 @@ describe('build profiling', () => {
     const expected = buildStages(scripts).map(parts => parts.join(' '));
     const index = expected.indexOf('next build');
     expect(index).toBeGreaterThan(-1);
-    expected.splice(index, 1, 'next build --experimental-build-mode compile', 'next build --experimental-build-mode generate');
+    expect(command).toContain('--max-old-space-size=4900');
+    expected[index] = 'next build --webpack';
     const typecheck = expected.indexOf('pnpm run typecheck');
     expect(typecheck).toBeGreaterThan(index + 1);
     expected[typecheck] = 'pnpm run typecheck --singleThreaded --incremental false';
-    expect(buildStages(scripts, { splitNext: true }).map(parts => parts.join(' '))).toEqual(expected);
-    expect(() => buildStages({ build: 'next start' }, { splitNext: true })).toThrow('Expected a next build stage');
+    expect(buildStages(scripts, { vercel: true }).map(parts => parts.join(' '))).toEqual(expected);
+    expect(() => buildStages({ build: 'next start' }, { vercel: true })).toThrow('Expected a next build stage');
   });
 
   it('passes Turbo dependency selectors intact while rejecting shell operators', () => {

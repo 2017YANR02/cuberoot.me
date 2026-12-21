@@ -428,7 +428,7 @@ describe('精确集与 WCA 数据集的共用阶段', () => {
   const STATS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../stats/scramble');
   const PAGE = readFileSync(path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
-    '../app/[lang]/scramble/stats/page.tsx',
+    '../app/[lang]/scramble/stats/ScrambleStats.tsx',
   ), 'utf-8');
   const { half_xcross: halfSlot, ...wca } = JSON.parse(readFileSync(path.join(STATS, 'distribution.json'), 'utf-8'))
     .sets.wca.variants as Record<string, { stages: string[] }>;

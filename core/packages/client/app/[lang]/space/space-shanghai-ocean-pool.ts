@@ -5,7 +5,9 @@ import { lift } from './space-shanghai-walkway';
 import { type Apartments } from './space-shanghai-residential';
 import { plantMaterial } from './space-shanghai-planting';
 import { avenueTree } from './space-shanghai-avenue';
-import { pool } from './space-shanghai-ocean-court.json';
+import sceneData from './space-shanghai-ocean-court.json';
+
+const { pool } = sceneData;
 
 // Furnishings on the deck are movable. Keep clear of the fan canopy,
 // the south bridgehead and the indentation in the pool around the tree.

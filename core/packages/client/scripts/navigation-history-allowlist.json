@@ -185,12 +185,12 @@
     "reason": "切换分析工具"
   },
   {
-    "path": "app/[lang]/scramble/stats/page.tsx",
+    "path": "app/[lang]/scramble/stats/ScrambleStats.tsx",
     "call": "useQueryState(k('tab')) history='push'",
     "reason": "进入难度、长度或首次出现时间线内容"
   },
   {
-    "path": "app/[lang]/scramble/stats/page.tsx",
+    "path": "app/[lang]/scramble/stats/ScrambleStats.tsx",
     "call": "useQueryState(k('view')) history='push'",
     "reason": "进入难度、长度或首次出现时间线内容"
   },

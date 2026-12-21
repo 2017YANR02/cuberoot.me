@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // Read the existing build plan instead of maintaining a second command list.
 // Reject shell syntax we cannot split faithfully before executing any stage.
-export function buildStages(scripts: Record<string, string>, { splitNext = false } = {}): string[][] {
+export function buildStages(scripts: Record<string, string>, { vercel = false } = {}): string[][] {
   const expand = (script: string, expandingDeps = false): string[][] => script.split('&&').flatMap(part => {
     const command = part.trim();
     if (command === 'pnpm run build:deps' && !expandingDeps) return expand(scripts['build:deps'], true);
@@ -15,15 +15,12 @@ export function buildStages(scripts: Record<string, string>, { splitNext = false
     return [command.split(/\s+/)];
   });
   const stages = expand(scripts.build);
-  if (splitNext) {
-    // Turbopack's native allocations and loader processes can outlive compilation.
-    // On the 8 GB Vercel builder, exit that process before collecting page data.
+  if (vercel) {
+    // Webpack releases each compiler worker before page generation. A single
+    // Next invocation also keeps the proxy manifest and output names in sync.
     const index = stages.findIndex(parts => parts.join(' ') === 'next build');
     if (index < 0) throw new Error('Expected a next build stage for the Vercel build');
-    stages.splice(index, 1,
-      ['next', 'build', '--experimental-build-mode', 'compile'],
-      ['next', 'build', '--experimental-build-mode', 'generate'],
-    );
+    stages[index].push('--webpack');
     // Vercel starts without the project's tsconfig.tsbuildinfo. Check the
     // entire project including generated route types, without keeping the
     // incremental dependency graph for a subsequent run.
@@ -80,7 +77,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   // cmd.exe treats a bare ^ as an escape; keep validated arguments literal.
   const windows = process.platform === 'win32';
-  const stages = buildStages(scripts, { splitNext: process.env.VERCEL === '1' });
+  const stages = buildStages(scripts, { vercel: process.env.VERCEL === '1' });
   const result = profileBuild(stages, (command, args) => spawnSync(command, windows ? args.map(arg => `"${arg}"`) : args, {
     cwd,
     stdio: 'inherit',

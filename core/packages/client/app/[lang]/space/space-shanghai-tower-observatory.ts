@@ -4,7 +4,9 @@ import { azimuth, circle, inset, polar, radius, section, tau, turn, up } from '.
 import type { TowerKit } from './space-shanghai-tower-kit';
 import { railing, lift } from './space-shanghai-walkway';
 import type { Vec3 } from './space-state';
-import { service, view } from './space-shanghai-tower-crown.json';
+import sceneData from './space-shanghai-tower-crown.json';
+
+const { service, view } = sceneData;
 
 function viewingGallery(k: TowerKit) {
   const { g, bronze, cove, steel, porcelain }=k;

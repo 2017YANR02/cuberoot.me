@@ -5,8 +5,10 @@ import { lift, railing, spanDeck } from './space-shanghai-walkway';
 import { escalator } from './space-shanghai-tower-fittings';
 import { up } from './space-shanghai-tower-layout';
 import type { PodiumKit } from './space-shanghai-tower-podium-kit';
-import { pads } from './space-shanghai-tower-entry.json';
+import sceneData from './space-shanghai-tower-entry.json';
 import well from './space-shanghai-tower-well.json';
+
+const { pads } = sceneData;
 
 export const towerOpening=well.hole as Plan;
 const b1=-7.35,b2=-13.35;

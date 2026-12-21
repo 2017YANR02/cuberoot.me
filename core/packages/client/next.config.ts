@@ -82,10 +82,19 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["dev.cuberoot.me", "*.cuberoot.me", "*.huizhi.ink",
     ...(process.env.NEXT_PUBLIC_CUBEROOT_LAN_ORIGIN ? [new URL(process.env.NEXT_PUBLIC_CUBEROOT_LAN_ORIGIN).hostname] : [])],
 
-  // Tree-shake named exports from large libs that ship a barrel index.
-  // three / maplibre-gl / katex re-export hundreds of symbols; importing
-  // one barely-used helper drags the whole bundle. This hint tells Next
-  // to rewrite imports per-symbol so unused branches drop.
+  ...(isProd && isVercel && {
+    webpack(config, { isServer }) {
+      // sql.js bundles its browser implementation. The conditional node:fs and
+      // node:crypto imports are reachable only when running in Node.
+      if (!isServer) config.module.noParse = /[\\/]sql-asm-memory-growth\.js$/;
+      // This container builds once. Bound the live module graph and release
+      // each compiler before assembling the next bundle.
+      config.cache = false;
+      config.parallelism = 3;
+      config.optimization.concatenateModules = false;
+      return config;
+    },
+  }),
   experimental: {
     // Restoring the dev graph across workspace rebuilds can repeatedly send an
     // entry-chunk restart on HMR subscription. Keep Fast Refresh in memory.
@@ -98,16 +107,12 @@ const nextConfig: NextConfig = {
       turbopackLazyDynamicImportsSSR: true,
     }),
     optimizePackageImports: ["three", "maplibre-gl", "katex"],
-    // On Vercel's 8 GB builder, two page workers exceed memory after compilation.
+    // Build on the standard 8 GiB Vercel machine. Keep client minification.
     ...(isProd && isVercel && {
-      // The Vercel compiler can exhaust its 8 GiB container even with a
-      // single compiler task. Skip map processing and the server minifier
-      // there. Browser and edge bundles still ship minified.
       serverSourceMaps: false,
-      turbopackInputSourceMaps: false,
-      turbopackSourceMaps: false,
-      turbopackMinify: { server: false, client: true, edge: true },
-      turbopackFileSystemCacheForBuild: false,
+      webpackMemoryOptimizations: true,
+      webpackBuildWorker: true,
+      serverMinification: false,
       cpus: 1,
       staticGenerationMaxConcurrency: 2,
     }),

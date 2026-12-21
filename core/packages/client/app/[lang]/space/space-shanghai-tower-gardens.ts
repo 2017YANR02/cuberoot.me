@@ -5,9 +5,11 @@ import { plantMaterial } from './space-shanghai-planting';
 import { reflectivePool } from './space-shanghai-glass';
 import { rotaryDoor } from './space-shanghai-tower-fittings';
 import { up } from './space-shanghai-tower-layout';
-import { gardens, pool, rooms } from './space-shanghai-tower-gardens.json';
+import sceneData from './space-shanghai-tower-gardens.json';
 import type { TowerKit } from './space-shanghai-tower-kit';
 import type { Vec3 } from './space-state';
+
+const { gardens, pool, rooms } = sceneData;
 
 function indoorPlants(k: TowerKit) {
   const { g, finish }=k;

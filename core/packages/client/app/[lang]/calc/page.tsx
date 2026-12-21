@@ -47,7 +47,7 @@ type CalcTab = 'compare' | 'average';
 const getCalcLiveSnapshot = () => useCalcStore.getState().getLiveSnapshot();
 const subscribeCalcLive = (listener: () => void) => useCalcStore.subscribe(listener);
 
-export function CalcPage() {
+function CalcPage() {
   const { i18n } = useTranslation();
   const isZh = i18n.language === 'zh';
   const event = useCalcStore(s => s.event);

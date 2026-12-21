@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { C333_FIXED } from '@/app/[lang]/math/kernel/page';
+import { C333_FIXED } from '@/app/[lang]/math/kernel/fixed-center';
 
 describe('/math/kernel fixed-centre 3x3 group', () => {
   it('keeps the conventional face-turn group facts', () => {

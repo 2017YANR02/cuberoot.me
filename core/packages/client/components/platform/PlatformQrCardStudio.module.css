@@ -1117,15 +1117,15 @@
   .workbench,
   .noSelection,
   .empty,
-  :global(.platform-route-header),
-  :global(.platform-masthead),
-  :global(.platform-nav) {
+  :global(body):has(.studio) :global(.platform-route-header),
+  :global(body):has(.studio) :global(.platform-masthead),
+  :global(body):has(.studio) :global(.platform-nav) {
     display: none !important;
   }
 
-  :global(body),
-  :global(.platform-main),
-  :global(.platform-route) {
+  :global(body):has(.studio),
+  :global(.platform-main):has(.studio),
+  :global(.platform-route):has(.studio) {
     width: auto !important;
     max-width: none !important;
     margin: 0 !important;

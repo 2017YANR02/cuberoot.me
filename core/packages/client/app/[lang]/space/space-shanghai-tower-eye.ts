@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import type { Vec3 } from './space-state';
 import { localFace, wall, type Face } from './space-shanghai-block';
 import { railing } from './space-shanghai-walkway';
-import { eye } from './space-shanghai-tower-crown.json';
+import sceneData from './space-shanghai-tower-crown.json';
 import { eyeMaterial } from './space-shanghai-tower-eye-light';
 import { at, circle, tau, up } from './space-shanghai-tower-layout';
 import type { TowerKit } from './space-shanghai-tower-kit';
 import { Members } from './space-shanghai-tower-members';
+
+const { eye } = sceneData;
 
 function glassEye(k: TowerKit, brass: Members) {
   const { g }=k;

@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { gardens } from './space-shanghai-tower-gardens.json';
+import sceneData from './space-shanghai-tower-gardens.json';
 import { corners, counterclockwise, wall, type Plan } from './space-shanghai-block';
 import { azimuth, belts, circle, h, hangers, section, turn, up, zones } from './space-shanghai-tower-layout';
 import type { TowerKit } from './space-shanghai-tower-kit';
 import type { Vec3 } from './space-state';
+
+const { gardens } = sceneData;
 
 export function transferFloors(k: TowerKit) {
   const { g, truss, deck, coat, charcoal }=k;

@@ -134,7 +134,7 @@ describe('第一层已还原条件下的第二层分布', () => {
   });
 
   it('统计页只注入离线条件集，统计构建管道不伪造 WCA 数据', () => {
-    const page = read('core/packages/client/app/[lang]/scramble/stats/page.tsx');
+    const page = read('core/packages/client/app/[lang]/scramble/stats/ScrambleStats.tsx');
     expect(page).toContain("const FIRST_LAYER_SOLVED_SET_KEY = 'first_layer_solved'");
     expect(page).toContain('客户端不运行搜索');
     expect(page).toContain('FIRST_LAYER_SOLVED_SECOND_LAYER_EXAMPLES[String(selectedBin)]');

@@ -54,7 +54,7 @@ const Loading = () => <ClientLoadStatus />;
 
 // 分布区(下半区)懒载:ssr:false + 只在 LazyVisible 滚入视口后才挂,既不进首屏 bundle,
 // 也不在首屏跑分布的现场求解。
-const ScrambleStatsPage = dynamic(() => import('../stats/page'), { ssr: false, loading: Loading });
+const ScrambleStatsPage = dynamic(() => import('../stats/ScrambleStats'), { ssr: false, loading: Loading });
 
 function Cube3Loading() {
   const scramble = useSearchParams().get('scramble')?.replace(/_/g, ' ').trim() || undefined;
