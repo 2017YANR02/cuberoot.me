@@ -116,12 +116,17 @@ it.each(pageRoutes)('round-trips both languages of website route %s through the 
   }
 });
 
-it.each(Object.keys(WEB_ROUTES))('shares the current page after navigation from the %s entry', key => {
+it.each(Object.keys(WEB_ROUTES))('applies the %s entry share policy after navigation', key => {
   const path = '/zh/forum/t/42?page=2#reply-17';
   const sender = context();
   callbacks.onLoad.call(sender, { key });
   const share = callbacks.onShareAppMessage.call(sender, { webViewUrl: `https://cuberoot.me${path}` });
-  expect(share.path).toBe(`/pages/web/index?key=home&path=${encodeURIComponent(path)}`);
+  if (key === 'account-security') {
+    expect(resolveWebRouteShare(key, `https://cuberoot.me${path}`)).toBeNull();
+    expect(share.path).toBe('/pages/tools/index');
+  } else {
+    expect(share.path).toBe(`/pages/web/index?key=home&path=${encodeURIComponent(path)}`);
+  }
 });
 
 it('uses the latest query and anchor even when no title message has arrived', () => {
