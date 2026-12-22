@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { TRAINING_DIRECTORY, trainingEventForTarget, resolveTrainingTarget } from '@cuberoot/shared/timer/training-catalog';
+import { TIMER_EVENT_PICKER_ITEMS } from '@cuberoot/shared/timer/event-catalog';
+import { timerPracticeContents, selectedTimerPracticeContent } from '@cuberoot/shared/timer/practice-navigation';
+import { practiceDestination } from '@cuberoot/shared/timer/practice-destination';
+import { encodeTimerPracticeSearch } from '@cuberoot/shared/practice/timer-practice-url';
+import { caseKeysFromIds, casesInGroup } from '@cuberoot/shared/practice/trainer-case-key';
+import type { AlgCase } from '@cuberoot/shared/alg';
+
+const route = (path: string) => practiceDestination(new URL(path, 'https://cuberoot.me'));
+const cases = ['2 Adj / 0', '2 Adj / 2', '2 Opp / 0'].map((subgroup, i) => ({
+  id: i + 1, name: String(i + 1), subgroup,
+})) as AlgCase[];
+
+describe('Installed practice navigation', () => {
+  it('keeps every formula, combination and recognition route in the installed timer', () => {
+    for (const group of TRAINING_DIRECTORY) for (const item of group.items) {
+      const target = resolveTrainingTarget(item.path)!;
+      const event = trainingEventForTarget(target) ?? '333';
+      const entries = timerPracticeContents(event);
+      const entry = selectedTimerPracticeContent(entries, event, null, target);
+      expect(entry, item.path).toBeDefined();
+      if (['alg-run', 'alg-select', 'recognize', 'lsll'].includes(target.kind)) {
+        expect(route(item.path)?.mode, item.path).toBe('local');
+      }
+    }
+    for (const event of TIMER_EVENT_PICKER_ITEMS) for (const entry of timerPracticeContents(event.id)) {
+      for (const path of [entry.selectPath, entry.runPath, entry.recognizePath]) {
+        if (!path) continue;
+        expect(route(path)?.mode, path).toBe('local');
+        const encoded = encodeTimerPracticeSearch(new URLSearchParams({ training: path, 'train.mode': 'memo' }));
+        const dest = route('/zh/timer?' + encoded);
+        expect(dest?.mode, path).toBe('local');
+        if (entry.set && path === entry.runPath) {
+          expect(dest?.target?.params.set).toBe(entry.set);
+          expect(dest?.params.get('train.mode')).toBe('memo');
+        }
+      }
+    }
+  });
+  it('keeps explicit IDs and disambiguates nested groups without widening stale links', () => {
+    for (const path of ['/alg/333/lse-eolr/run?cases=1,3', '/zh/timer?content=lse-eolr&source=cases&train.cases=1,3']) {
+      expect(caseKeysFromIds(cases, route(path)!.params.get('train.cases'))).toEqual(['2 Adj / 0|1', '2 Opp / 0|3']);
+    }
+    expect(casesInGroup(cases, '2 adj/0')).toEqual([cases[0]]);
+    expect(casesInGroup(cases, '2 opp')).toEqual([cases[2]]);
+    expect(caseKeysFromIds(cases, '999')).toEqual([]);
+  });
+  it('uses the shared runtime for advanced settings, old links and rooms', () => {
+    for (const option of ['workspace=timed', 'workspace=untimed', 'multi=1', 'split=1', 'room=0123']) {
+      const next = route('/alg/3x3/zbll/run?mode=train&cases=1,3&' + option)!;
+      expect(next.mode).toBe('local');
+      expect(next.params.get('train.mode')).toBe('train');
+      expect(next.params.get('train.cases')).toBe('1,3');
+    }
+    expect(route('/timer?content=pll&source=cases&trainingRoom=0427')?.mode).toBe('local');
+  });
+  it('separates reading, drill and room links without bouncing retired URLs', () => {
+    for (const path of ['/alg', '/alg/3x3/pll', '/alg/3x3/pll/aa', '/recognize/pll/guide',
+      '/alg/3bld/lookup', '/sq1/cs/name', '/alg/unknown/pll/run', '/tutorial']) expect(route(path), path).toBeNull();
+    expect(route('/timer?content=pll&method=recognition&view=guide')?.route).toBe('/recognize/pll/guide');
+    expect(route('/timer?training=/alg/lsll/case&train.k=abc')?.mode).toBe('reference');
+    for (const path of ['/alg/roux', '/alg/3bld/edge', '/alg/sq1/train', '/notation?train=true',
+      '/alg/333/pll/run?drill=1']) expect(route(path)?.mode, path).toBe('online');
+  });
+});

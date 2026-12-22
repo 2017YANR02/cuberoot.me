@@ -44,6 +44,7 @@ import { setInstalledBleBridge } from '@/lib/installed-ble-bridge';
 import { applyAppearancePreferences, persistAppearancePreferences, readAppearancePreferences, APPEARANCE_CHANGE_EVENT } from '@cuberoot/app-ui/appearance';
 import type { AppearancePreferences } from '@cuberoot/shared/appearance';
 import { setInstalledAccountHandoff, setInstalledShellNavigation } from '@/lib/installed-shell-navigation';
+import { practiceDestination } from '@cuberoot/shared/timer/practice-destination';
 import { decodeTimerPracticeSearch } from '@/lib/timer-practice-url';
 import { resolveTrainingTarget } from '@/lib/timer-training-catalog';
 
@@ -303,10 +304,16 @@ export default function MobileEmbedBridge() {
           const next = new URL(anchor.href, window.location.href);
           const path = next.pathname.replace(/^\/(en|zh)(?=\/|$)/, '').replace(/\/$/, '') || '/';
           if (next.origin === window.location.origin) {
+            if (capabilities?.practiceNavigation && surface === 'tools' && practiceDestination(next)) {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+              postToParent({ type: 'cuberoot:mobile:practice', href: next.href });
+              return;
+            }
             if (path === '/timer') {
               const onlyTracking = [...next.searchParams.keys()].every(key => /^utm_/.test(key) || ['gclid', 'fbclid', 'msclkid'].includes(key));
               if (onlyTracking && !next.hash) destination = 'timer';
-              // The installed practice picker also uses the Tools surface for online training.
+              // Older clients still run exercises inside their website frame.
               else if (surface !== 'tools' || (!isTimerTraining(next.searchParams)
                 && !['stage', 'practice'].includes(next.searchParams.get('assess') ?? '') && !next.searchParams.get('lessonTask')
                 && !next.searchParams.has('smartCubeTask'))) destination = 'timer-external';

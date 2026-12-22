@@ -15,11 +15,11 @@ import { applyOrientation } from '@cuberoot/shared/smart-cube/orientation';
 import { timerTrainingSummaries, useTimerPracticeChoices } from '@cuberoot/timer-ui';
 import { createPortal } from 'react-dom';
 import { useTimerWcaCompetitionFilters, TimerPracticeContentPicker, TimerPracticeMethodPicker, TimerResultsBody, TimerResultsTabs, TimerSoloLayoutEditor } from '@cuberoot/timer-ui';
-import { timerBattleTrainingQuery, timerPracticeContents, selectedTimerPracticeContent, type TimerPracticeContent } from '@cuberoot/shared/timer';
+import { practiceDestination, trainingEventForTarget, type PracticeDestination, timerBattleTrainingQuery, timerPracticeContents, selectedTimerPracticeContent, type TimerPracticeContent } from '@cuberoot/shared/timer';
 import { TimerBattleRoundReplays } from '@cuberoot/timer-ui/battle-round-replays';
 import { SiteCorners } from "@2017yanr02/continuous-corners/react";
 import { shareOrDownloadBackup } from './file-export';
-import { afterTimerToolbarPaint, TimerSoloControls, TimerSoloPage, timerSoloModalState, useTimerSoloCompactLayout } from '@cuberoot/timer-ui/TimerSoloPage';
+import { TimerSoloControls, TimerSoloPage, timerSoloModalState, useTimerSoloCompactLayout } from '@cuberoot/timer-ui/TimerSoloPage';
 import { encodeGyroTrack, GyroRecorder } from '@cuberoot/shared/smart-cube/gyro-track';
 import { capturedCubeSampler } from '@cuberoot/timer-ui/video/captured-cube-replay';
 import { identity as reviewIdentity, videoRenderRotation, multiply as composeReviewRotation } from '@cuberoot/timer-ui/video/cube-replay-motion';
@@ -416,6 +416,8 @@ function HistoryTab({ active, children }: { active: boolean; children: ReactNode
 }
 
 const SITE_ORIGIN = 'https://cuberoot.me';
+
+const InstalledPractice = lazy(() => import('./InstalledPractice'));
 const LocalBattleMode = lazy(() => import('./InstalledLocalBattleMode').then(m => ({ default: m.InstalledLocalBattleMode })));
 const NetBattleMode = lazy(() => import('./BattleModes').then(m => ({ default: m.NetBattleMode })));
 const ReconstructModal = lazy(() => import('@cuberoot/timer-ui/reconstruct-modal'));
@@ -565,7 +567,18 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const [recapSolveId, setRecapSolveId] = useState<string | null>(null);
   const recapAttemptRevisionRef = useRef(0);
   const [loadError, setLoadError] = useState<Error | null>(null);
-  const [view, setView] = useState<AppView>('timer');
+  const [pageView, setView] = useState<AppView>('timer');
+  const [practice, setPractice] = useState<PracticeDestination | null>(null);
+  const practiceBack = useRef<(() => void) | null>(null);
+  const practiceRunning = useRef(false);
+  const openSoloPractice = useRef<(params: URLSearchParams) => void>(() => undefined);
+  const practiceActive = useRef(false);
+  practiceActive.current = !!practice;
+  const [onlineExercise, setOnlineExercise] = useState(false);
+  const onlineExerciseRef = useRef(false);
+  onlineExerciseRef.current = onlineExercise;
+  // Online drills reuse the authenticated website transport. The timer owns their tab and return stack.
+  const view = pageView === 'timer' && onlineExercise ? 'tools' : pageView;
   const [accountPage, setAccountPage] = useState<AccountPage>('home');
   const accountPageRef = useRef<AccountPage>('home');
   const [accountFramePage, setAccountFramePage] = useState<AccountDetailPage>('profile');
@@ -574,7 +587,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const accountDetails = isAccountDetailsPage(accountPage);
   const [accountDetailsReady, setAccountDetailsReady] = useState(false);
   const appearanceReturnRef = useRef<Exclude<AppView, 'appearance'>>('account');
-  const selectedView = view === 'appearance' ? appearanceReturnRef.current : view;
+  const selectedView = pageView === 'appearance' ? appearanceReturnRef.current : pageView;
   const shellRef = useRef<HTMLElement>(null);
   const accountScreen = view === 'account' ? accountPage
     : view === 'appearance' && selectedView === 'account' ? 'appearance' : null;
@@ -630,7 +643,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   wideLayoutRef.current = wideLayout;
   const compactSoloLayout = useTimerSoloCompactLayout();
   const dockHistory = wideLayout && view === 'history' && timerMode === 1;
-  const timerVisible = view === 'timer' || view === 'settings' || dockHistory;
+  const timerVisible = !practice && (view === 'timer' || view === 'settings' || dockHistory);
   const foldPaneVisible = Boolean(hostViewport?.hinge) && timerMode === 1 && timerVisible;
   const timerVisibleRef = useRef(timerVisible);
   timerVisibleRef.current = timerVisible;
@@ -956,10 +969,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const pendingMenuEventRef = useRef<EventId | null>(null);
   const menuEvent = pendingMenuEvent ?? activeEvent;
   const practiceContents = useMemo(() => timerPracticeContents(menuEvent), [menuEvent]);
-  const [pendingPractice, setPendingPractice] = useState<{
-    entry: TimerPracticeContent; method: 'train' | 'memo' | 'recognize'; select: boolean; route: string;
-  } | null>(null);
-  const practiceContent = pendingPractice?.entry ?? selectedTimerPracticeContent(practiceContents, menuEvent, scramble222Type, null);
+  const practiceEvent = practice?.target && trainingEventForTarget(practice.target) || menuEvent;
+  const practiceEntries = useMemo(() => timerPracticeContents(practiceEvent), [practiceEvent]);
+  const practiceContent = selectedTimerPracticeContent(practiceContents, menuEvent, scramble222Type, null);
   const byStepsSettings: TimerByStepsSettings = {
     genByStepsOn: store?.settings.genByStepsOn ?? DEFAULT_TIMER_BY_STEPS_SETTINGS.genByStepsOn,
     genStepsMetric: store?.settings.genStepsMetric ?? DEFAULT_TIMER_BY_STEPS_SETTINGS.genStepsMetric,
@@ -2130,6 +2142,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         accountManagement: true,
         // Older websites use this flag to hide the Account Settings tab.
         shellNavigation: surface !== 'account',
+        practiceNavigation: surface === 'tools',
         inlineAccountSettings: surface === 'account' ? true : undefined,
         accountDetailNavigation: surface === 'account' ? true : undefined,
         appearance: surface !== 'account' || host.accountPreviewOrigin || accountInlineSettingsRef.current
@@ -2594,11 +2607,19 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const returnToolsToHomeRef = useRef<() => void>(() => undefined);
 
   const selectPrimaryView = useCallback((next: PrimaryView) => {
-    if (timingRunningRef.current
+    if (practiceRunning.current || timingRunningRef.current
       || battleModeActiveRef.current
       || timerContextMutationBusyRef.current) {
       announce(copy.finishAttemptFirst);
       return false;
+    }
+    if (next === 'timer' && onlineExerciseRef.current && viewRef.current === 'tools') {
+      setOnlineExercise(false);
+      returnToolsToHomeRef.current();
+    }
+    if (next === 'tools' && onlineExerciseRef.current) {
+      setOnlineExercise(false);
+      if (viewRef.current !== 'tools') returnToolsToHomeRef.current();
     }
     if (next === 'tools' || next === 'competition') {
       if (viewRef.current !== next && connection === 'online' && webSurfaceStatus[next] === 'error') {
@@ -2684,7 +2705,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [view, closeAppAppearance]);
 
-  const openToolsRoute = useCallback((route: string) => {
+  const openWebsiteRoute = useCallback((route: string, exercise = false) => {
     const destination = new URL(route, SITE_ORIGIN);
     if (destination.origin !== SITE_ORIGIN || installedContentUnavailable(destination.href, host.generativeAiDisabled)
       || (!communityAvailableRef.current && isInstalledCommunityHref(destination.href))) {
@@ -2696,7 +2717,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       selectPrimaryView('timer');
       return;
     }
-    if (!selectPrimaryView('tools')) return;
+    if (exercise) {
+      cancelTimerArmRef.current();
+      setTimerMode(1);
+      setOpenedWebViews(current => ({ ...current, tools: 'visited' }));
+      setView('timer');
+    } else if (!selectPrimaryView('tools')) return;
+    setOnlineExercise(exercise);
     const path = destination.pathname.replace(/^\/(en|zh)(?=\/|$)/, '') || '/';
     const entry = path + destination.search + destination.hash;
     const href = installedWebEntryUrl(siteRouteUrl(language, entry), language);
@@ -2707,6 +2734,30 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       setWebSurfaceRevision(current => ({ ...current, tools: current.tools + 1 }));
     }
   }, [announce, copy.actionFailed, host.generativeAiDisabled, language, selectPrimaryView, toolsWebUrl]);
+
+  const openToolsRoute = useCallback((route: string) => {
+    const url = new URL(route, SITE_ORIGIN);
+    const next = url.origin === SITE_ORIGIN && practiceDestination(url);
+    if (!next || next.mode === 'reference') { openWebsiteRoute(next ? next.route : route); return; }
+    if (next.mode === 'online') {
+      if (practiceRunning.current || timingRunningRef.current || battleModeActiveRef.current || timerContextMutationBusyRef.current) {
+        announce(copy.finishAttemptFirst);
+        return;
+      }
+      if (!next.params.has('train.workspace') && next.target?.kind !== 'progress' && next.target?.kind !== 'progress-cases') setPractice(null);
+      openWebsiteRoute(next.route, true);
+      return;
+    }
+    if (!selectPrimaryView('timer')) return;
+    setOnlineExercise(false);
+    cancelTimerArmRef.current();
+    setOpenOverlay(null);
+    setTimerMode(1);
+    if (next.mode === 'solo') {
+      setPractice(null);
+      openSoloPractice.current(next.params);
+    } else setPractice(next);
+  }, [selectPrimaryView, openWebsiteRoute, announce, copy.finishAttemptFirst]);
 
   const remoteReturnRef = useRef(0);
   useEffect(() => {
@@ -2868,6 +2919,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         }
         return;
       }
+      if (event.data?.type === 'cuberoot:mobile:practice') {
+        if (!toolsSource || publicTab !== 'tools' || viewRef.current !== 'tools' || typeof event.data.href !== 'string') return;
+        let url: URL;
+        try { url = new URL(event.data.href); } catch { return; }
+        if (url.origin === SITE_ORIGIN && practiceDestination(url)) openToolsRoute(url.href);
+        return;
+      }
       const selectTab = decodeMobileEmbedSelectTab(event.data);
       const openSettings = decodeMobileEmbedOpenSettings(event.data);
       const shellAction = selectTab ?? openSettings;
@@ -3006,6 +3064,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         if (!frame || event.source !== frame.contentWindow || viewRef.current !== localSurface(external.surface)) return;
         if (installedContentUnavailable(external.href, host.generativeAiDisabled)
           || (!communityAvailableRef.current && isInstalledCommunityHref(external.href))) { announce(copy.actionFailed); return; }
+        // Library buttons using window.open or target="_blank" also belong to Timer.
+        if (external.surface === 'tools') {
+          const url = new URL(external.href);
+          if (url.origin === SITE_ORIGIN && practiceDestination(url)) {
+            openToolsRoute(url.href);
+            return;
+          }
+        }
         void host.openExternal(external.href).catch(() => announce(copy.actionFailed));
         return;
       }
@@ -3057,6 +3123,24 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         }
       }
       const previousHref = webLastHrefRef.current[navigation.surface];
+      if (navigation.surface === 'tools' && previousHref !== navigation.href) {
+        const next = practiceDestination(destination);
+        if (viewRef.current === 'tools') {
+          setOnlineExercise(next?.mode === 'online');
+          if (next?.mode === 'online') setView('timer');
+          else if (onlineExerciseRef.current) setView('tools');
+        }
+        // Router pushes and older sites can bypass the link click bridge.
+        const currentRoute = destination.pathname.replace(/^\/(zh|en)(?=\/|$)/, '') + destination.search + destination.hash;
+        if (next && next.mode !== 'online' && viewRef.current === 'tools'
+          && (next.mode !== 'reference' || next.route !== currentRoute)) {
+          openToolsRoute(destination.href);
+          if (next.mode === 'local' || next.mode === 'solo') {
+            if (navigation.depth > 0) frame.contentWindow?.postMessage(mobileEmbedBackMessage('tools'), SITE_ORIGIN);
+            else returnToolsToHomeRef.current();
+          }
+        }
+      }
       webLastHrefRef.current[navigation.surface] = navigation.href;
       if (navigation.surface === 'tools') toolsHomeNavigation.current = navigation.toolsHomeNavigation === true;
       if (host.listenDesktopNavigation && navigation.surface === 'tools') {
@@ -3105,6 +3189,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [
     announce,
     webSessionGuard,
+    openToolsRoute,
     connection,
     openedWebViews.tools,
     openedWebViews.competition,
@@ -3180,11 +3265,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     : { page: `account/${accountPage}`, parent: accountPage === 'home' ? null
       : accountPage === 'recover-password' ? 'account/sign-in' : 'account/home' };
   const toolsPreview = webPreview.tools ?? { page: 'tools/home', parent: null };
-  const timerPage = timerMode === 1 ? 'timer' : `timer/${timerMode}`;
+  const timerPage = practice ? 'timer/practice' : timerMode === 1 ? 'timer' : `timer/${timerMode}`;
   const baseView = view === 'appearance' ? appearanceReturnRef.current : view;
   const basePreview = baseView === 'account' ? accountPreview : baseView === 'tools' ? toolsPreview
     : baseView === 'competition' ? webPreview.competition ?? { page: 'competition', parent: null }
-    : baseView === 'timer' ? { page: timerPage, parent: timerMode === 1 || battleModeActive ? null : 'timer' }
+    : baseView === 'timer' ? { page: timerPage, parent: practice ? 'timer' : timerMode === 1 || battleModeActive ? null : 'timer' }
     : { page: baseView, parent: timerPage };
   const modal = openOverlay ?? (trainerSubsetOpen || (statsOpen && 'stats') || (replayBlocking && 'replay')
     || (manualEntryOpen && 'manual') || (historyModalOpen && 'history-dialog') || (layoutEditing && 'layout'));
@@ -3233,6 +3318,16 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         }
         timerModeRef.current = 1;
         setTimerMode(1);
+        return;
+      }
+      if (current === 'timer' && practiceActive.current) {
+        if (!practiceRunning.current) practiceBack.current?.();
+        return;
+      }
+      if (current === 'tools' && onlineExerciseRef.current && !webDepthRef.current.tools) {
+        setOnlineExercise(false);
+        returnToolsToHomeRef.current();
+        setView('timer');
         return;
       }
       const action = mobileBackAction({
@@ -3323,6 +3418,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
       if (current === 'appearance') return shell.querySelector('.app-appearance-settings');
       if (current === 'history') return shell.querySelector('.history-view');
+      if (current === 'timer' && practiceActive.current) return shell.querySelector('.installed-practice');
       if (current === 'timer' && timerModeRef.current !== 1 && !battleModeActiveRef.current) {
         return shell.querySelector('.view-container');
       }
@@ -3886,6 +3982,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       // A first live turn can arrive before the connected phase renders. Keep the BLE session alive.
       if (!futureHistory && !metadata?.delayed && !addingRef.current) dismissSmartCubePanel();
       anchors.current.get(id)?.move(move, timestamp);
+      if (practiceActive.current) return;
       if (trainingRef.current && !reviewCube) {
         trainingRef.current.move(id, { facelets, metadata, move, timestamp, clock });
         return;
@@ -3906,6 +4003,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
     },
     onSolved: (timestamp, clock) => {
+      if (practiceActive.current) return;
       if (trainingRef.current && !reviewCube) { trainingRef.current.solved(id, timestamp, clock); return; }
       if (id !== owner.current) return;
       if (timerModeRef.current !== 1) {
@@ -4602,31 +4700,36 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     });
   }, [activeEvent, announce, applyStoreSnapshot, beginTimerContextMutation, copy.actionFailed, copy.finishAttemptFirst, endTimerContextMutation, invalidateCurrentScramble, recoverLatestStoreSnapshot, smartCube, timer]);
 
+  openSoloPractice.current = params => {
+    const event = timerEventIdFromSelector(params.get('event') ?? '');
+    if (!event) return;
+    const source = params.get('source');
+    const entry = selectedTimerPracticeContent(timerPracticeContents(event), event, params.get('scramble222'), null);
+    if (entry?.timer?.type222) updateScramble222Type(entry.timer.type222);
+    invalidateCurrentScramble();
+    if (source === 'manual') setScrambleSource('manual');
+    else if (source === 'wca' || source === 'real') setScrambleSource('wca');
+    else if (source === 'random' || (entry && entry.id !== 'solve')) setScrambleSource('random');
+    selectTimerEvent(entry?.timer?.event ?? event);
+  };
+
   const openPractice = (entry: TimerPracticeContent, method: 'train' | 'memo' | 'recognize', select = false) => {
     if (!sourceControlsEnabled) return;
     const path = method === 'recognize' ? entry.recognizePath
       : select ? entry.selectPath ?? entry.runPath : entry.runPath ?? entry.path;
     if (!path) return;
-    const [pathname, search] = path.split('?');
-    const params = new URLSearchParams({ event: activeEvent, training: pathname });
-    for (const [key, value] of new URLSearchParams(search)) params.set(`train.${key}`, value);
-    if (method !== 'recognize') params.set('train.mode', method === 'memo' ? 'memo' : 'recap');
-    setPendingPractice({ entry, method, select, route: `/timer?${params}` });
+    const url = new URL(path, SITE_ORIGIN);
+    if (!entry.runPath && !entry.selectPath && !entry.recognizePath) { openToolsRoute(path); return; }
+    if (method !== 'recognize') url.searchParams.set('mode', method === 'memo' ? 'memo' : 'recap');
+    openToolsRoute(url.href);
   };
-  useEffect(() => {
-    if (!pendingPractice) return;
-    if (!timerVisible || view === 'settings' || !sourceControlsEnabled) { setPendingPractice(null); return; }
-    return afterTimerToolbarPaint(() => {
-      openToolsRoute(pendingPractice.route);
-      setPendingPractice(null);
-    });
-  }, [pendingPractice, timerVisible, view, sourceControlsEnabled, openToolsRoute]);
   const choosePracticeContent = (id: string) => {
     if (!sourceControlsEnabled) return;
-    const entry = practiceContents.find(item => item.id === id);
-    if (!entry || entry.id === practiceContent?.id) return;
+    const entry = (practice ? practiceEntries : practiceContents).find(item => item.id === id);
+    if (!entry || (!practice && entry.id === practiceContent?.id)) return;
     if (!entry.timer) { openPractice(entry, 'train', !!entry.selectPath); return; }
     invalidateCurrentScramble();
+    setPractice(null);
     if (entry.id !== 'solve') setScrambleSource('random');
     if (entry.timer.type222) updateScramble222Type(entry.timer.type222);
     selectTimerEvent(entry.timer.event);
@@ -5431,7 +5534,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setSearchOverlayOpen(false);
     setToolsSearchOpen(false);
   }, [view, canShowNavigation]);
-  const primaryDestination = selectedView === 'tools' || selectedView === 'account' || selectedView === 'competition' ? selectedView : 'timer';
+  const primaryDestination = activePrimaryTab;
   const keepNavigationCentered = host.floatingNavigation === 'draggable';
   const navHorizontalOffset = useTimerNavigationAvoidance(primaryNavRef,
     floatingNavigation && !sideNavigation && navigationInLayout && view === 'timer' && timerMode === 1, keepNavigationCentered);
@@ -5454,6 +5557,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     dark: appearance ? resolveAppearanceScheme(appearance, systemDark) === 'dark' : systemDark,
   }, id => {
     if (!navigationInteractive) return;
+    // Older UIKit hosts echo programmatic tab changes while the target is loading.
+    // Treating this as a second tap would immediately discard the requested route.
+    if (id === primaryDestination && view === 'tools' && toolsEntryRoute && webSurfaceStatus.tools === 'loading') return;
     if (id === 'search') activateSiteSearch(true);
     else selectPrimaryView(id);
   });
@@ -5918,6 +6024,26 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
               <span>{copy.version} {host.version}</span>
             </div>
           )} />}
+        {practice && <Suspense fallback={view === 'timer' ? loading : null}>
+          <InstalledPractice key={practice.route + '/' + (auth.session?.user.uid ?? 'guest')}
+            destination={practice} language={language} active={view === 'timer'} settings={store!.settings}
+            owner={String(auth.session?.user.uid ?? 'guest')} token={auth.session?.token}
+            facelets={smartCube.phase === 'connected' ? smartCube.facelets : null} orientation={trainingOrientation}
+            entries={practiceEntries} entry={selectedTimerPracticeContent(practiceEntries, practiceEvent, null, practice.target)}
+            nativeMenu={host.nativeTimerEventMenu} back={practiceBack} running={practiceRunning}
+            device={smartCubeDeviceCenter} updateSettings={updateSettings} blocked={timerOverlayBlocking}
+            project={<TimerPuzzlePicker nativeEventMenu={host.nativeTimerEventMenu} showArrow={false}
+              combineScrambleTypes dataNoTimer customOrderLanguage={language} groups={eventPickerGroups}
+              puzzleLabel={copy.puzzle} scrambleTypeLabel={copy.scrambleType} selectedEvent={practiceEvent}
+              onSelect={id => {
+                if (practiceRunning.current) return;
+                setPractice(null);
+                if (id === '222') updateScramble222Type('full');
+                selectTimerEvent(id);
+              }} />}
+            exit={() => setPractice(null)} tools={openToolsRoute}
+            choose={entry => choosePracticeContent(entry.id)} />
+        </Suspense>}
         {timerVisible && timerMode === 1 && (
           <TimerSoloPage keepPreviewInline={!!training} tools={{
           tool: openOverlay === TIMER_OVERLAY_IDS.bulkTool ? 'bulk' : openOverlay === TIMER_OVERLAY_IDS.bldTool ? 'bld-helper' : openOverlay === TIMER_OVERLAY_IDS.solverTool ? 'solver' : null,
@@ -5968,7 +6094,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                         disabled={!sourceControlsEnabled} language={language} onSelect={choosePracticeContent}
                         open={openOverlay === TIMER_OVERLAY_IDS.practiceContent} onOpenChange={handleTimerOverlayOpenChange} />}
                     method={practiceContent && (practiceContent.runPath || practiceContent.recognizePath) && <TimerPracticeMethodPicker nativeMenu={host.nativeTimerEventMenu}
-                        value={pendingPractice?.method ?? 'train'} recall={!!practiceContent.runPath} recognize={!!practiceContent.recognizePath}
+                        value="train" recall={!!practiceContent.runPath} recognize={!!practiceContent.recognizePath}
                         disabled={!sourceControlsEnabled} language={language}
                         open={openOverlay === TIMER_OVERLAY_IDS.practiceMethod}
                         onOpenChange={open => handleTimerOverlayOpenChange(open, { id: TIMER_OVERLAY_IDS.practiceMethod, reason: 'trigger' })}
@@ -5977,7 +6103,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                         showArrow={false}
                         language={language}
                         trainingItems={practiceContent?.selectPath ? [{ value: 'cases', label: language === 'zh' ? '选定情况' : 'Selected cases' }] : []}
-                        trainingValue={pendingPractice?.select ? 'cases' : undefined}
                         onTrainingChange={() => { if (practiceContent) openPractice(practiceContent, 'train', true); }}
                         className="shell-scramble-source-select"
                         disabled={!sourceControlsEnabled}

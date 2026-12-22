@@ -1,0 +1,54 @@
+@import "@cuberoot/timer-ui/practice/buttons.css";
+.installed-practice:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: var(--foreground);
+}
+/* Only the installed host owns the floating navigation inset and menu triggers. */
+.installed-practice .timer-training-workspace__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-evenly;
+  box-sizing: border-box;
+  flex: none;
+  z-index: 2;
+  font-size: clamp(14px, 3.8vw, 18px);
+}
+.installed-practice .timer-training-workspace__navigation { display: contents; }
+.installed-practice .timer-training-workspace__toolbar :is(.pp-trigger,.compact-select-trigger,
+  .shell-topbar-home,.practice-select,.trainer-progress-link,button[aria-expanded],.trainer-layout-toggle) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2px;
+  background: none;
+  border: 0;
+  color: inherit;
+  min-height: 36px;
+  font: inherit;
+  white-space: nowrap;
+}
+.installed-practice .practice-progress { display: inline-flex; align-items: center; gap: 3px; }
+.installed-practice .timer-training-workspace__settings { display: inline-flex; gap: 4px; align-items: center; }
+.installed-practice .shell-topbar-home img { display: block; }
+html[data-theme=dark] .installed-practice .shell-topbar-home img { filter: brightness(2); }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme=light]) .installed-practice .shell-topbar-home img { filter: brightness(2); }
+}
+
+.installed-practice .timer-training-workspace__content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: calc(8px + var(--app-nav-clearance, 0px));
+}
+.installed-practice .timer-training-workspace__content:has(.trainer-root--fixed) {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.installed-practice .trainer-root--fixed { flex: 1; min-height: 0; }
+.installed-practice .practice-scope { display: flex; justify-content: center; gap: 12px; padding: 12px; }
+.installed-practice .practice-scope select { max-width: 48%; }

@@ -423,3 +423,16 @@ it('keeps the assessment in the tools frame and applies its trusted inspection p
   await act(async () => root.render(null));
   expect(document.documentElement.dataset.installedTimerInspection).toBeUndefined();
 });
+it('hands library selections to a capable Timer and leaves reference links in Tools', async () => {
+  window.name = 'cuberoot-mobile-tools';
+  await act(async () => root.render(createElement(MobileEmbedBridge)));
+  send(mobileEmbedInitMessage('tools', { shellNavigation: true, practiceNavigation: true }));
+  vi.runAllTimers();
+  state.post.mockClear();
+  const href = retiredAlgTrainerHref('/alg/3x3/pll/run?cases=4305&mode=memo');
+  expect(click(`<a href="${href}">Training</a>`)).not.toHaveBeenCalled();
+  expect(state.post).toHaveBeenLastCalledWith({
+    type: 'cuberoot:mobile:practice', href: new URL(href, location.href).href,
+  }, origin);
+  expect(click('<a href="/zh/alg/3x3/pll">PLL</a>')).toHaveBeenCalledOnce();
+});

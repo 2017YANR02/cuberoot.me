@@ -40,6 +40,7 @@ export interface MobileEmbedInitMessage {
   bluetooth?: boolean;
   timerInspectionSec?: number;
   shellNavigation?: boolean;
+  practiceNavigation?: boolean;
   inlineAccountSettings?: boolean;
   accountDetailNavigation?: true;
   appearance?: AppearancePreferences;
@@ -223,7 +224,7 @@ export function mobileEmbedBackMessage(surface: MobileEmbedSurface, homeLanguage
 
 export function mobileEmbedInitMessage(
   surface: MobileEmbedSurface,
-  capabilities?: Pick<MobileEmbedInitMessage, 'toolsUid' | 'authProviders' | 'accountManagement' | 'appleMembership' | 'googleMembership' | 'webMembership' | 'bluetooth' | 'timerInspectionSec' | 'shellNavigation' | 'appearance' | 'chrome' | 'inlineAccountSettings' | 'accountDetailNavigation'>,
+  capabilities?: Pick<MobileEmbedInitMessage, 'toolsUid' | 'authProviders' | 'accountManagement' | 'appleMembership' | 'googleMembership' | 'webMembership' | 'bluetooth' | 'timerInspectionSec' | 'practiceNavigation' | 'shellNavigation' | 'appearance' | 'chrome' | 'inlineAccountSettings' | 'accountDetailNavigation'>,
 ): MobileEmbedInitMessage {
   return { surface, type: 'cuberoot:mobile:init', ...capabilities };
 }
@@ -365,6 +366,7 @@ export function decodeMobileEmbedInit(value: unknown): MobileEmbedInitMessage | 
     || (candidate.bluetooth !== undefined && typeof candidate.bluetooth !== 'boolean')
     || (candidate.timerInspectionSec !== undefined
       && (candidate.surface !== 'tools' || (candidate.timerInspectionSec !== 0 && candidate.timerInspectionSec !== 15)))
+    || (candidate.practiceNavigation !== undefined && typeof candidate.practiceNavigation !== 'boolean')
     || (candidate.shellNavigation !== undefined && typeof candidate.shellNavigation !== 'boolean')
     || (candidate.inlineAccountSettings !== undefined && (candidate.surface !== 'account' || typeof candidate.inlineAccountSettings !== 'boolean'))
     || (candidate.accountDetailNavigation !== undefined && (candidate.surface !== 'account' || candidate.accountDetailNavigation !== true))

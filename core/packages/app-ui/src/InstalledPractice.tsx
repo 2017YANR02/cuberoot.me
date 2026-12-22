@@ -1,0 +1,248 @@
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { algCaseHref } from '@cuberoot/shared/recon/alg-case-link';
+import { encodeTimerPracticeSearch } from '@cuberoot/shared/practice/timer-practice-url';
+import { smartCubeTargetFacelets, SOLVED_SMART_CUBE_FACELETS } from '@cuberoot/shared/smart-cube/cubie';
+import type { TimerStoreSettings, PracticeDestination, TimerPracticeContent } from '@cuberoot/shared/timer';
+import type { TimerSoloLayoutSettings } from '@cuberoot/shared/timer/solo-layout';
+import { TimerPracticeContentPicker, TimerPracticeMethodPicker } from '@cuberoot/timer-ui';
+import { VisualCube } from '@cuberoot/timer-ui/recon/visual-cube';
+import { PracticeImage } from '@cuberoot/timer-ui/practice/PracticeImage';
+import { configurePracticeUI, type PracticeUI } from '@cuberoot/timer-ui/practice/PracticeHost';
+import { LocalPracticeQuery, useQueryState } from '@cuberoot/timer-ui/practice/LocalPracticeQuery';
+import { StandardTrainer, type CaseDetailsProps, type UseTrainerCubeOpts, type PracticeCube } from '@cuberoot/timer-ui/practice/StandardTrainer';
+import TrainerSetClient from '@cuberoot/timer-ui/practice/TrainerSetClient';
+import RecognizeTrainer from '@cuberoot/timer-ui/practice/RecognizeTrainer';
+import { TrainerToolbar } from '@cuberoot/timer-ui/practice/TrainerStage';
+import { TimerState, useTrainerStore, trainerPool } from '@cuberoot/timer-ui/practice/trainer-store';
+import { configurePracticeText, tr } from '@cuberoot/timer-ui/practice/messages';
+import { LISTED_CATEGORIES, classify, unpackState, keyFromString } from '@cuberoot/timer-ui/practice/lsll/model';
+import { LSLL_ROUNDS, loadLsllCases, lsllCaseKeyString, lsllRoundScope, lsllScopeParam, parseLsllScope } from '@cuberoot/timer-ui/practice/lsll/trainer-set';
+import { assetUrl, bindPractice, installPracticeLoader } from './practice-data';
+import { mobileApiUrl } from './data/api-url';
+import './installed-practice.css';
+
+const brandMark = new URL('../../../assets/brand/CubeRoot-mark.svg', import.meta.url).href;
+installPracticeLoader();
+type Props = {
+  destination: PracticeDestination; language: 'zh' | 'en'; active: boolean; settings: TimerStoreSettings;
+  owner: string; token?: string; facelets?: string | null; orientation: string;
+  project: React.ReactNode; device: React.ReactNode; blocked: boolean;
+  updateSettings(patch: Partial<TimerSoloLayoutSettings>): void;
+  entries: readonly TimerPracticeContent[]; entry?: TimerPracticeContent;
+  nativeMenu?: React.ComponentProps<typeof TimerPracticeContentPicker>['nativeMenu'];
+  back: MutableRefObject<(() => void) | null>; running: MutableRefObject<boolean>;
+  exit(): void; tools(path: string): void; choose(entry: TimerPracticeContent): void;
+};
+type Screen = Props & {
+  params: Record<string, string>; query: URLSearchParams;
+  portals: ReturnType<PracticeUI['useTrainingHost']>;
+};
+const Context = createContext<Screen | null>(null);
+const useScreen = () => useContext(Context)!;
+function useRouter() {
+  const { tools } = useScreen();
+  return useMemo(() => ({ push: tools, replace: tools }), [tools]);
+}
+function useSettings() {
+  const { settings, orientation } = useScreen();
+  return { ...settings, preScrT: orientation };
+}
+configurePracticeUI({
+  Link({ href, prefetch: _prefetch, replace: _replace, onClick, ...attrs }) {
+    const { tools, exit } = useScreen();
+    return <a {...attrs} href={href} onClick={event => {
+      onClick?.(event);
+      if (event.defaultPrevented || !href.startsWith('/')) return;
+      event.preventDefault();
+      if (href === '/') exit(); else tools(href);
+    }} />;
+  },
+  PageBackLink({ fallback }) {
+    const { tools } = useScreen();
+    return <button onClick={() => tools(fallback)}>{tr({ zh: '返回', en: 'Back' })}</button>;
+  },
+  Sq1ToolNav: () => null,
+  VisualCube(props) { return <VisualCube {...props} language={useScreen().language} apiUrl={mobileApiUrl} />; },
+  CaseThumb({ item, orientation, fullState, puzzle, set, sticker, setup = '', alg, mask, size = 88, sq1Layer, alt }) {
+    const image = useMemo(() => ({ sticker, setup, alg, size, view: 'plan' as const,
+      renderer: sq1Layer === 'top' ? 'sq1-top-layer' as const : undefined }), [sticker, setup, alg, size, sq1Layer]);
+    return <PracticeImage item={set === 'lsll' ? item : undefined} orientation={orientation} fullState={fullState}
+      puzzle={puzzle} set={set} image={image} mask={mask} size={size} url={assetUrl} alt={alt} />;
+  },
+  Spinner: () => <progress />,
+  ClientLoadStatus: ({ label }) => <progress aria-label={label && tr(label)} />,
+  ListSelect({ value, onChange, items, className, allLabel }) {
+    return <select className={className} aria-label={allLabel} value={value} onChange={e => onChange(e.target.value)}>
+      {items.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+    </select>;
+  },
+  useTrainingParams: <T,>() => useScreen().params as T,
+  useTrainingRouter: useRouter,
+  useTrainingHost: () => useScreen().portals,
+  useTrainingSearchParams: () => useScreen().query,
+  useTrainingQueryState: useQueryState,
+  useActive: () => { const { active, blocked } = useScreen(); return active && !blocked; },
+  useSettings,
+});
+
+// Native BLE delivers absolute facelets. All draws, timing and scoring belong to the shared store.
+function useInstalledCube(opts: UseTrainerCubeOpts): PracticeCube {
+  const { facelets, orientation } = useScreen();
+  const matched = useRef(false);
+  const target = useMemo(() => opts.puzzle === '3x3' && opts.currentScramble
+    ? smartCubeTargetFacelets(opts.currentScramble, orientation) : null, [opts.puzzle, opts.currentScramble, orientation]);
+  const connected = !!target && !!facelets;
+  useEffect(() => { matched.current = false; }, [opts.currentAttempt, target]);
+  useEffect(() => {
+    const state = useTrainerStore.getState();
+    if (!opts.enabled || !facelets || !target) { matched.current = false; return; }
+    if (facelets === target && state.timerState === TimerState.NOT_RUNNING) matched.current = true;
+    else if (matched.current && facelets === SOLVED_SMART_CUBE_FACELETS) {
+      matched.current = false;
+      if (state.timerState === TimerState.RUNNING) {
+        state.stopTimer(Date.now(), 'smart-cube');
+        state.setTimerState(TimerState.NOT_RUNNING);
+      } else if (!opts.timing) state.nextScramble();
+    } else if (matched.current && opts.timing && state.timerState === TimerState.NOT_RUNNING) state.startTimer();
+  }, [facelets, target, opts.enabled, opts.timing, opts.currentAttempt]);
+  return { orientation, cube: { status: { connected } }, queue: null, armed: false,
+    reason: connected ? 'scrambling' : 'disconnected', practiceMode: 'manual', view: 'none', scrambleHint: null,
+    canAbandon: connected && matched.current, abandonAttempt() {
+      matched.current = false;
+      const state = useTrainerStore.getState();
+      state.setTimerState(TimerState.NOT_RUNNING);
+      state.nextScramble();
+    } };
+}
+
+function CaseDetails({ caseObj, puzzle, set, href, onClose }: CaseDetailsProps) {
+  const { tools } = useScreen();
+  const sent = useRef(false);
+  useEffect(() => {
+    if (sent.current) return;
+    sent.current = true;
+    onClose();
+    tools(href ?? algCaseHref(puzzle, caseObj.srcSet ?? set, caseObj));
+  }, [caseObj, puzzle, set, href, onClose, tools]);
+  return null;
+}
+
+function LsllScope() {
+  const [scope, change] = useQueryState('scope');
+  const { category, eoBad, round } = parseLsllScope(scope);
+  const [counts, setCounts] = useState<number[]>([]);
+  useEffect(() => {
+    if (!category) return;
+    let active = true;
+    void loadLsllCases(category).then(cases => {
+      if (active) setCounts([...new Set(cases.map(c => classify(unpackState(keyFromString(lsllCaseKeyString(c))!)).eoBad))].sort());
+    });
+    return () => { active = false; };
+  }, [category]);
+  return <div className="practice-scope">
+    <select aria-label="LSLL" value={category ?? 'zbls'} onChange={e => void change(e.target.value)}>
+      <option value="zbls">ZBLS + ZBLL</option>
+      {LISTED_CATEGORIES.map(c => <option key={c.slug} value={c.slug}>{c.letter}</option>)}
+    </select>
+    {category ? <select aria-label={tr({ zh: '翻棱数', en: 'Flipped edges' })} value={eoBad ?? -1}
+      onChange={e => void change(lsllScopeParam(category, Number(e.target.value)))}>
+      <option value={-1}>{tr({ zh: '全部', en: 'All' })}</option>
+      {counts.map(n => <option key={n} value={n}>EO {n}</option>)}
+    </select> : <select aria-label={tr({ zh: '轮次', en: 'Round' })} value={round}
+      onChange={e => void change(lsllRoundScope(Number(e.target.value)))}>
+      {Array.from({ length: LSLL_ROUNDS }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+    </select>}
+  </div>;
+}
+
+export default function InstalledPractice(props: Props) {
+  const { owner, token, language } = props;
+  const [ready, setReady] = useState(false);
+  useLayoutEffect(() => {
+    configurePracticeText(value => value[language]);
+    bindPractice(owner, token ?? '');
+    setReady(true);
+  }, [owner, token, language]);
+  return ready ? <ScreenContent {...props} /> : null;
+}
+
+function ScreenContent(props: Props) {
+  const section = useRef<HTMLElement>(null);
+  const { language, destination, entry, nativeMenu, active, blocked, back, running, tools } = props;
+  useLayoutEffect(() => {
+    // A Tools button retaining keyboard focus would consume Space as another tab switch.
+    if (active && !blocked) section.current?.focus({ preventScroll: true });
+  }, [active, blocked]);
+  const target = destination.target!;
+  const lsll = target.kind === 'lsll' || target.kind === 'lsll-group';
+  const picking = target.kind === 'alg-select' || lsll;
+  const recognize = target.kind === 'recognize';
+  const [query, setQuery] = useState(() => {
+    const search = new URLSearchParams();
+    for (const [key, value] of destination.params) if (key.startsWith('train.')) search.append(key.slice(6), value);
+    if (lsll) search.set('scope', target.params.group ? lsllScopeParam(target.params.group, Number(search.get('eo') ?? -1)) : search.get('scope') || 'zbls');
+    if (!search.has('mode')) search.set('mode', 'recap');
+    if (!search.has('workspace') && !search.has('multi') && !search.has('split')) search.set('workspace', 'timed');
+    return search;
+  });
+  const mode = recognize ? 'recognize' : query.get('mode') === 'memo' ? 'memo' : 'train';
+  const [settingsPortal, settings] = useState<HTMLDivElement | null>(null);
+  const [contextPortal, context] = useState<HTMLDivElement | null>(null);
+  const portals = useMemo(() => ({ settingsPortal, contextPortal }), [settingsPortal, contextPortal]);
+  const locked = useTrainerStore(s => s.timerState === TimerState.RUNNING);
+  const count = useTrainerStore(s => trainerPool(s.selected, s.scope).length);
+  const route = (path: string, method: string) => {
+    const url = new URL(path, 'https://cuberoot.me');
+    for (const key of ['scope', 'sets', 'cases', 'draw']) if (query.has(key)) url.searchParams.set(key, query.get(key)!);
+    url.searchParams.set('mode', method === 'memo' ? 'memo' : 'recap');
+    tools(url.href);
+  };
+  const select = entry?.selectPath;
+  function goBack() {
+    if (locked) return;
+    if (!picking && mode === 'train' && select) route(select, mode);
+    else props.exit();
+  }
+  useLayoutEffect(() => {
+    running.current = locked;
+    back.current = goBack;
+    return () => { running.current = false; back.current = null; };
+  });
+  const invite = new URLSearchParams({ training: target.path });
+  for (const [k, v] of query) invite.set('train.' + k, v);
+  return <Context.Provider value={{ ...props, query, portals, params: { lang: language, ...target.params, ...(lsll ? { puzzle: '3x3', set: 'lsll' } : {}) } }}>
+    <LocalPracticeQuery searchParams={query} updateUrl={next => setQuery(new URLSearchParams(next))}>
+      <section ref={section} tabIndex={-1} className="installed-practice timer-training-workspace" hidden={!active} data-timer-training>
+        <TrainerToolbar home={<button className="shell-topbar-home" aria-label={tr({ zh: '返回', en: 'Back' })} disabled={locked} onClick={goBack}>
+          <img src={brandMark} alt="" width={32} height={19} /></button>}
+          device={mode === 'train' && !picking && <div className="timer-training-workspace__settings" inert={locked}>{props.device}</div>}
+          context={<div className="timer-training-workspace__context" ref={context} />}
+          settings={<div className="timer-training-workspace__settings" ref={settings} />}>
+          <div inert={locked}>{props.project}</div>
+          <TimerPracticeContentPicker entries={props.entries} selectedId={entry?.id} label={(entry?.title ?? target.title)[language]}
+            language={language} nativeMenu={nativeMenu} disabled={locked} onSelect={id => {
+              const next = props.entries.find(e => e.id === id);
+              if (next && next !== entry) props.choose(next);
+            }} />
+          {entry?.runPath && <TimerPracticeMethodPicker language={language} nativeMenu={nativeMenu} disabled={locked}
+            value={mode} recall recognize={!!entry.recognizePath} onChange={next => {
+              if (next === mode) return;
+              if (next === 'recognize' && entry.recognizePath) tools(entry.recognizePath);
+              else if (entry.runPath) route(entry.runPath, next);
+            }} />}
+          {!recognize && !picking && select && <button className="practice-select" disabled={locked} onClick={() => route(select, mode)}
+            aria-label={tr({ zh: '选定情况', en: 'Selected cases' }) + ' (' + count + ')'}>{tr({ zh: '选定', en: 'Cases' })}</button>}
+        </TrainerToolbar>
+        <div className="timer-training-workspace__content">
+          {recognize ? <RecognizeTrainer algSetId={target.params.algSetId} guideHref={target.params.algSetId === 'sq1-shape' ? '/sq1/cs/name' : undefined} />
+            : picking ? <>{lsll && <LsllScope />}<TrainerSetClient /></>
+            : <StandardTrainer active={active && !blocked} getSettings={() => props.settings} updateSettings={props.updateSettings}
+              inviteHref={'https://cuberoot.me/timer?' + encodeTimerPracticeSearch(invite)}
+              useTrainerCube={useInstalledCube} useTimerDeviceInput={() => ({ open: blocked, active: false, bluetooth: false, stackmat: false, dialogs: null })}
+              TrainerLiveCube={IdleCube} AlgCaseMetaModal={CaseDetails} />}
+        </div>
+      </section>
+    </LocalPracticeQuery>
+  </Context.Provider>;
+}
+function IdleCube({ idle }: { idle: React.ReactNode }) { return idle; }
