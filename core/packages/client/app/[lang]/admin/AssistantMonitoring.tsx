@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { useT } from '@/hooks/useT';
 import { ClearButton } from '@/components/ClearButton';
 import { SearchInput } from '@/components/SearchInput';
-import { fetchChatMonitoring, reviewAssistantRequest, type ChatSummary, type ChatRecords, type ChatDetail, type ChatInsights, type ChatBilling } from '@/lib/admin-assistant-api';
+import { fetchChatMonitoring, reviewAssistantRequest, type ChatSummary, type ChatLatency, type ChatRecords, type ChatDetail, type ChatInsights, type ChatBilling } from '@/lib/admin-assistant-api';
 import { SkeletonBlock } from '@/components/ContentSkeleton';
 import { DashboardChart } from './Dashboard';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
@@ -61,6 +61,23 @@ export default function AssistantMonitoring() {
   const [days, setDays] = useState('30'), [status, setStatus] = useState('all');
   const [q, setQ] = useState(''), [page, setPage] = useState(1), [refresh, setRefresh] = useState(0);
   const [summary, setSummary] = useState<ChatSummary | null>(null), [records, setRecords] = useState<ChatRecords | null>(null);
+  const [showLatency,setShowLatency] = useState(false);
+  const [latency,setLatency] = useState<ChatLatency|null>(null);
+  const [latencyError,setLatencyError] = useState(false);
+  useEffect(()=>{
+    if (!showLatency) return;
+    const controller = new AbortController();
+    setLatencyError(false);
+    setLatency(null);
+    void fetchChatMonitoring<ChatLatency>('latency',{days,v:'2'},controller.signal)
+      .then(value => {
+        if (controller.signal.aborted) return;
+        if (value.targetMs && Array.isArray(value.groups)) setLatency(value);
+        else setLatencyError(true);
+      })
+      .catch(() => { if (!controller.signal.aborted) setLatencyError(true); });
+    return () => controller.abort();
+  },[showLatency,days,refresh,poll]);
   const [selected, setSelected] = useState<string | null>(null), [detail, setDetail] = useState<ChatDetail | null>(null);
   const relatedPages = [...new Map([...(detail?.response?.sources ?? []), ...(detail?.response?.actions ?? [])]
     .filter(page => isAssistantSourceHref(page.href))
@@ -210,6 +227,29 @@ export default function AssistantMonitoring() {
           </details>
         </section>
       </div>
+      <details className="admin-dashboard__table" onToggle={e=>setShowLatency(e.currentTarget.open)}>
+        <MoreToggle as="summary">{t('首问与追问耗时','First questions and follow-ups')}</MoreToggle>
+        {latencyError ? <p>{t('耗时统计加载失败','Could not load timings')}</p>
+          : latency?.groups.length === 0 ? <p>{t('所选日期内暂无对话记录','No chats in this period')}</p>
+          : latency?.targetMs ? <>
+          <p>{t('首答和完整显示从发送时算起，仅统计前台页面上报的样本。失败数包含取消和拒绝。','Visible times start at submission and include foreground samples only. Failures include cancellations and rejections.')}</p>
+          <div className="sticky-scroll admin-dashboard__table-scroll"><table className="sticky-thead">
+            <thead><tr>{[t('模式','Mode'),t('轮次','Turn'),t('请求','Requests'),t('失败','Failed'),t('服务端 P95','Server P95'),
+              t('首答样本','First samples'),t('首答 P95','First P95'),t('完整样本','Full samples'),t('完整显示 P95','Full P95'),
+              t('完整显示 P99','Full P99'),t('最慢','Max'),t('显示超过 ','Displayed over ')+seconds(latency.targetMs),
+              t('服务端超过 ','Server over ')+seconds(latency.targetMs),t('成功但无前台计时','Success without foreground timing')].map(h=><th key={h}>{h}</th>)}</tr></thead>
+            <tbody>{latency.groups.map(row=><tr key={row.mode+String(row.follow_up)}>
+              <td>{{fast:t('快速','Fast'),auto:t('自动','Auto'),deep:t('深入','Deep')}[row.mode] ?? t('未知','Unknown')}</td>
+              <td>{row.follow_up?t('追问','Follow-up'):t('首问','First')}</td>
+              <td>{number(row.requests)}</td><td>{number(row.unsuccessful)}</td><td>{seconds(row.server_p95)}</td>
+              <td>{number(row.first_samples)}</td><td>{seconds(row.first_p95)}</td><td>{number(row.visible_samples)}</td>
+              <td>{seconds(row.visible_p95)}</td><td>{seconds(row.visible_p99)}</td><td>{seconds(row.slowest)}</td>
+              <td>{row.visible_samples ? number(row.over_target) : '—'}</td>
+              <td>{row.server_p95 == null ? '—' : number(row.server_over_target)}</td><td>{number(row.missing_visible)}</td>
+            </tr>)}</tbody>
+          </table></div>
+        </> : showLatency && <p>{t('正在读取耗时统计','Loading timings')}</p>}
+      </details>
       <details className="admin-dashboard__table"><MoreToggle as="summary">{t('每日用户、状态与耗时明细', 'Daily users, outcomes and latency')}</MoreToggle><div className="sticky-scroll admin-dashboard__table-scroll"><table className="sticky-thead"><thead><tr>{[t('日期', 'Date'),t('请求', 'Requests'),t('用户', 'Users'),...statuses.map(s => labels[s]),t('平均耗时', 'Average latency'),t('P95 耗时', 'P95 latency')].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{summary.daily.map(day => <tr key={day.day}><th>{day.day}</th><td>{day.requests}</td><td>{day.users}</td>{statuses.map(s => <td key={s}>{day[s === 'error' ? 'errors' : s]}</td>)}<td>{seconds(day.avg_ms)}</td><td>{seconds(day.p95_ms)}</td></tr>)}</tbody></table></div></details>
       <h3>{t('模型用量', 'Model usage')}</h3><div className="admin-monitoring__help"><InfoTooltip icon={HelpCircle} iconSize={16} ariaLabel={t('说明', 'Details')} content={<>{t('包含同一问题的多轮和修复调用。缺失用量不是零；缓存与思考 tokens 是输入或输出的子集，不重复相加。向量区分在线查询和离线建库；实际费用以服务商账单为准。', 'Includes multiple rounds and repair calls. Missing usage is not zero. Cache/reasoning tokens are subsets, not additional totals. Embeddings distinguish online queries from offline indexing. Provider billing is authoritative.')}</>} /></div>
       <div className="admin-dashboard__table"><div className="sticky-scroll admin-dashboard__table-scroll"><table className="sticky-thead"><thead><tr>{[t('模型', 'Model'),t('类型', 'Kind'),t('调用', 'Calls'),t('思考调用', 'Thinking calls'),t('输入', 'Input'),t('输出', 'Output'),t('缓存命中', 'Cache read'),t('思考', 'Reasoning'),t('用量缺失', 'Missing usage')].map(v => <th key={v}>{v}</th>)}</tr></thead><tbody>{summary.models.map(m => <tr key={m.kind + m.model}><th>{m.model}</th><td>{({chat:t('聊天','Chat'),embedding:t('查询向量','Query embeddings'),embedding_index:t('建库向量','Index embeddings'),rerank:t('重排序','Reranking')} as Record<string,string>)[m.kind]??t('其他','Other')}</td><td>{m.calls}</td><td>{m.thinking_calls}</td><td>{number(m.input_tokens)}</td><td>{number(m.output_tokens)}</td><td>{number(m.cached_tokens)}</td><td>{number(m.reasoning_tokens)}</td><td>{m.missing_usage}</td></tr>)}</tbody></table></div></div>
@@ -283,6 +323,10 @@ export default function AssistantMonitoring() {
         <details><MoreToggle as="summary">{t('耗时与费用', 'Timing and cost')}</MoreToggle><p>{t('并行或嵌套阶段可能重叠，阶段耗时不可直接相加。', 'Parallel or nested stages may overlap; durations are not additive.')}</p>
         {(detail.metrics.timing || detail.metrics.browser) && <dl>
           {([
+            [t('提交至请求就绪','Submit to request ready'),detail.metrics.browser?.preparedMs],
+            [t('提交至入队确认','Submit to queue acceptance'),detail.metrics.browser?.acceptedMs],
+            [t('服务端准备','Server preparation'),detail.metrics.timing?.requestReadyMs],
+            [t('收到完整答案至显示','Final response to display'),detail.metrics.browser?.renderDelayMs],
             [t('收件至认领','Receipt to claim'),detail.metrics.timing?.queueWaitMs],
             [t('收件至首段可读取','Receipt to first saved answer'),detail.metrics.timing?.firstAnswerFromReceiptMs],
             [t('收件至处理结束','Receipt to finish'),detail.metrics.timing?.finishedFromReceiptMs],
