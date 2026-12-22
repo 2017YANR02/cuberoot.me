@@ -1,4 +1,4 @@
-import {afterEach,describe,it,expect} from 'vitest';
+import {afterEach,describe,it,expect,vi} from 'vitest';
 import {mkdtemp,mkdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -121,4 +121,34 @@ describe('assistant build-time public content index',()=>{
     expect(result.sections.find(section=>section.clause==='10')?.parentId).toBeUndefined();
     expect(result.sections.find(section=>section.clause==='2e10')?.parentId).toBe('2e');
   });
+});
+
+import {publicArticle} from '../lib/assistant-publications';
+it('enriches only canonical public announcements with the source language and publication date',()=>{
+  const href='/regulation/post/changes-to-the-wca-s-list-of-official-events-june-2026';
+  const zh=publicArticle({lang:'zh',href}),en=publicArticle({lang:'en',href});
+  expect(zh?.sourceUpdated).toBe('2026-06-24');
+  expect(zh?.text).toMatch(/2027\s*年\s*1\s*月\s*2\s*日/);
+  expect(en?.text).toContain('2027');
+  expect(en?.sourceVersion).not.toEqual(zh?.sourceVersion);
+  expect(publicArticle({lang:'zh',href:'/admin'+href})).toBeUndefined();
+});
+
+it('serves the live public bilingual notice through the development publication and revalidates it',async()=>{
+  vi.stubEnv('NODE_ENV','development');
+  try {
+    const {GET}=await import('../app/api/assistant-development-index/route');
+    const url='http://localhost/api/assistant-development-index';
+    const response=GET(new Request(url));
+    const {pages}=await response.json();
+    const href='/regulation/post/changes-to-the-wca-s-list-of-official-events-june-2026';
+    for(const lang of ['zh','en']){
+      expect(pages).toContainEqual(expect.objectContaining({href,lang,text:expect.stringMatching(/FTO/),sourceUpdated:'2026-06-24'}));
+    }
+    const tag=response.headers.get('etag')!;
+    expect(tag).toBeTruthy();
+    expect(GET(new Request(url,{headers:{'If-None-Match':tag}})).status).toBe(304);
+    vi.stubEnv('NODE_ENV','production');
+    expect(GET(new Request(url)).status).toBe(404);
+  } finally {vi.unstubAllEnvs();}
 });
