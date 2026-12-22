@@ -18,3 +18,14 @@
 .alg { display: block; font: 29rpx/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
 .line + .line { margin-top: 22rpx; }
 .line button { margin: 0; min-width: 80rpx; line-height: 80rpx; }
+.filters { flex-wrap: wrap; }
+.library .wall-open { font-size: 26rpx; min-height: 74rpx; margin: 0; }
+.wall-gallery { position: fixed; inset: 0; z-index: 800; background: var(--background); }
+.wall-gallery .wall-head button { padding: 10px 14px; border-radius: 999px; background: var(--muted); }
+.wall-gallery .wall-head .wall-done { background: var(--foreground); color: var(--background); }
+.wall-list { height: calc(100vh - 75px); margin-top: 75px; }
+.wall-item, .wall-item button { display: flex; align-items: center; gap: 12px; }
+.wall-item button { background: transparent; padding: 10px 16px; }
+.wall-item button:first-child { flex: 1; }
+.wall-item button:last-child { color: var(--primary); }
+.wall-item image { width: 120px; height: 72px; border-radius: 8px; }

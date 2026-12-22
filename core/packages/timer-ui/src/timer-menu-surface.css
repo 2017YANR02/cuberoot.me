@@ -59,3 +59,11 @@ body .timer-glisse-panel.timer-glisse-panel {
 .shell-device-center-item-copy[data-connected] { color: var(--signal-success); }
 
 .timer-glisse-panel > .timer-menu-highlight { z-index: -1; }
+
+/* The toolbar icon sits directly on the wallpaper. Glisse paints its own
+   sampled canvas and rim even when the button background is transparent. */
+.shell-device-center .lg-button.shell-device-center-trigger > .lg-drawn,
+.shell-device-center .lg-button.shell-device-center-trigger::before,
+.shell-device-center .lg-button.shell-device-center-trigger::after {
+  display: none;
+}

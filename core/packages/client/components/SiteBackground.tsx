@@ -1,5 +1,7 @@
 'use client';
 
+import { openInstalledAppearance, useInstalledShellNavigation } from '@/lib/installed-shell-navigation';
+
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { AppearanceBackground, AppearanceBackgroundControl } from '@cuberoot/app-ui/appearance';
@@ -103,11 +105,14 @@ export function DynamicBackgroundOptions() {
 
 /** The same expanded selector is available in every appearance menu. */
 export function SiteBackgroundControl() {
+  const installed = useInstalledShellNavigation();
   const theme = useEffectiveTheme();
+  const [, selectOther] = useHomeBackgroundChoice(theme === 'light' ? 'dark' : 'light');
   const [choice, selectBackground] = useHomeBackgroundChoice(theme);
   const language = useLang();
   useEffect(() => endBackgroundPreview, [theme]);
-  return <AppearanceBackgroundControl language={language} choice={choice} scheme={theme} assetRoot={ASSET_ROOT} dynamicOptions={<DynamicBackgroundOptions />}
+  return <AppearanceBackgroundControl managePhotos={installed ? openInstalledAppearance : undefined} language={language} choice={choice} scheme={theme} assetRoot={ASSET_ROOT} dynamicOptions={<DynamicBackgroundOptions />}
+    onApplyPhoto={both => { selectBackground('auto'); if (both) selectOther('auto'); }}
     onChange={value => { selectBackground(value); endBackgroundPreview(); }}
     onPreview={value => previewBackground(value === null ? null : { theme, choice: value })} />;
 }

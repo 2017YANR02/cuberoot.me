@@ -80,7 +80,7 @@ export default function AppearanceToggle({ className, triggerClassName, triggerL
     cancelHoverClose();
     hoverCloseTimerRef.current = window.setTimeout(() => {
       hoverCloseTimerRef.current = null;
-      if (document.querySelector('.accent-color-menu')) return;
+      if (document.querySelector('.accent-color-menu, .wall-editor[open]')) return;
       closeMenu();
     }, HOVER_CLOSE_DELAY_MS);
   };
@@ -119,7 +119,7 @@ export default function AppearanceToggle({ className, triggerClassName, triggerL
       if (ref.current && !ref.current.contains(e.target as Node)) closeMenu();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.accent-color-menu')) closeMenu();
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.accent-color-menu, .wall-editor[open]')) closeMenu();
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);

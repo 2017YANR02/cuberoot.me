@@ -335,3 +335,9 @@
   }
   /* Palette swatches remain solid to accurately compare their native colors. */
 }
+
+.ac-background-grid.site-background-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(155px, 44%), 1fr));
+  gap: 10px 12px;
+  margin-bottom: 18px;
+}

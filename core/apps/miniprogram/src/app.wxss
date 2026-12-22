@@ -1,3 +1,4 @@
+@import "./templates/wallpaper.wxss";
 page {
   --cr-light-bg: #fafafa;
   --cr-light-surface: #ffffff;

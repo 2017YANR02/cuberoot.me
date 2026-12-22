@@ -31,7 +31,7 @@
   </view>
 </template>
 <view class="native-tab-surface account-native {{isAccountDetail ? 'account-native--detail' : ''}}" style="{{appearanceStyle}}">
-<template is="native-scenery" wx:if="{{!isTimelineEntry}}" />
+<template is="native-scenery" data="{{photo: nativeWallpaper}}" wx:if="{{!isTimelineEntry}}" />
 <scroll-view class="account-scroll" scroll-y="{{true}}" scroll-x="{{false}}" enhanced="{{true}}" show-scrollbar="{{false}}" scroll-into-view="{{'account-' + accountSection}}">
 <view id="account-{{accountSection}}" />
 <view wx:if="{{isTimelineEntry}}" class="page account-entry-page">
@@ -236,6 +236,17 @@
       <switch checked="{{appearanceSettings.contrast}}" aria-label="{{copy.contrastLabel}}" bindchange="changeAppearanceContrast" />
     </view>
     <view wx:if="{{appearanceSettings.scenes.length}}" class="account-appearance-scenes">
+      <button class="account-appearance-scene wall-add" hover-class="press-feedback" bindtap="addPicture">
+        <text class="wall-plus" aria-hidden="true">+</text><text>{{wallLabels.add}}</text>
+      </button>
+      <view wx:for="{{appearanceSettings.pictures}}" wx:key="id" class="wall-photo">
+        <button class="account-appearance-scene" data-id="{{item.id}}" aria-pressed="{{item.selected}}" hover-class="press-feedback" bindtap="selectPicture">
+          <image src="{{item.path}}" mode="aspectFill" lazy-load="{{true}}" />
+          <text>{{wallLabels.photo}} {{index + 1}}</text>
+          <template wx:if="{{item.selected}}" is="account-icon" data="{{icon: 'check', scheme: appearanceScheme}}" />
+        </button>
+        <button class="wall-edit" data-edit="1" data-id="{{item.id}}" bindtap="selectPicture" hover-class="press-feedback">{{wallLabels.edit}}</button>
+      </view>
       <button wx:for="{{appearanceSettings.scenes}}" wx:key="id" class="account-appearance-scene" data-id="{{item.id}}" aria-pressed="{{item.selected}}" hover-class="press-feedback" bindtap="changeAppearanceBackground">
         <image src="{{item.image}}" mode="aspectFill" lazy-load="{{true}}" />
         <text>{{item.label}}</text>
@@ -245,6 +256,7 @@
   </block>
 </view>
 </scroll-view>
+<include src="../../templates/wallpaper-editor.wxml" />
 <view wx:if="{{agreementDialogOpen}}" class="account-consent-overlay">
   <view class="account-consent-dialog" aria-role="dialog" aria-label="{{copy.confirmAgreement}}">
     <text class="account-consent-title">{{copy.confirmAgreement}}</text>

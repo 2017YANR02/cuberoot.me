@@ -3,6 +3,8 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { HOME_BACKGROUND_ASSETS, resolveHomeBackground, type HomeBackgroundChoice } from '@cuberoot/shared/appearance';
 import './appearance-background.css';
+import { usePhoto, useWallpaperId } from './wallpaper';
+import { WallpaperImage, usePhotoPreview } from './WallpaperImage';
 
 /** One decorative layer; hosts provide asset origins, never executable code. */
 export function AppearanceBackground({ choice, scheme, assetRoot = HOME_BACKGROUND_ASSETS, enabled = true, manageDocument = true }: {
@@ -17,7 +19,10 @@ export function AppearanceBackground({ choice, scheme, assetRoot = HOME_BACKGROU
   const [failedSource, setFailedSource] = useState<string | null>(null);
   useEffect(() => { setFailedSource(null); }, [choice, scheme, assetRoot]);
   const active = enabled && scene && source !== failedSource;
-  const material = active ? scene.id : null;
+  const stored = usePhoto(useWallpaperId(scheme, choice));
+  const preview = usePhotoPreview();
+  const photo = enabled && (preview ?? stored);
+  const material = photo ? 'custom' : active ? scene.id : null;
   const imageFailed = enabled && source !== null && source === failedSource;
   useEffect(() => {
     if (!manageDocument) return;
@@ -31,6 +36,9 @@ export function AppearanceBackground({ choice, scheme, assetRoot = HOME_BACKGROU
       document.body.removeAttribute('data-site-scenery-failed');
     };
   }, [material, imageFailed, manageDocument]);
+  if (photo) return <div className="site-scenery wall-photo" aria-hidden="true">
+    <WallpaperImage photo={photo} scheme={scheme} />
+  </div>;
   if (!active || !source) return null;
   return <div className="site-scenery" aria-hidden="true"
     style={{ '--site-scene-position': scene.position } as CSSProperties}>

@@ -1,3 +1,5 @@
+<import src="../../templates/native-appearance.wxml" />
+<template is="native-scenery" data="{{photo: nativeWallpaper}}" wx:if="{{nativeWallpaper}}" />
 <view class="page policy-page" style="{{appearanceStyle}}">
   <text wx:for="{{blocks}}" wx:key="index" class="policy-block policy-{{item.kind}}" selectable="{{true}}">{{item.text}}</text>
   <view class="policy-links">

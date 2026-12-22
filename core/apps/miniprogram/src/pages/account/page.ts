@@ -1,3 +1,4 @@
+import { createWallpaperMethods, wallpaperLabels } from '../../lib/wallpaper-editor';
 import { changeSpaceFollow, clearSpaceFollows, emptySpaceFollows, refreshSpaceFollows } from '../../lib/native-space-follows';
 import { findAccentColor, HOME_BACKGROUNDS, type AppearancePreferences } from '@cuberoot/shared/appearance';
 import { appearanceOptionPatch, localAppearanceView, readLocalAppearanceSettings, saveLocalAppearanceSettings } from '../../lib/local-appearance-settings';
@@ -183,6 +184,8 @@ type AccountSection = 'home' | 'space' | 'security' | 'settings';
 interface AccountPageData {
   appearanceStyle: string;
   appearanceScheme: 'light' | 'dark';
+  wallLabels: ReturnType<typeof wallpaperLabels>;
+  wallEditor: import('../../lib/wallpaper-editor').Editor | null;
   appearanceSettings: ReturnType<typeof localAppearanceView> | null;
   accountSection: AccountSection;
   isAccountDetail: boolean;
@@ -549,7 +552,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
   data: {
     appearanceStyle: '',
     appearanceScheme: 'light',
-    appearanceSettings: null,
+    appearanceSettings: null, wallEditor: null, wallLabels: wallpaperLabels(),
     accountSection: 'home',
     isAccountDetail: false,
     showFullSpace: !isDouyinMiniProgram(),
@@ -654,7 +657,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
   refreshLocale() {
     if (this.data.isTimelineEntry) return;
     ACCOUNT_COPY = createAccountCopy();
-    this.setData({ copy: ACCOUNT_COPY,
+    this.setData({ copy: ACCOUNT_COPY, wallLabels: wallpaperLabels(),
       loginButtonBusyLabel: ACCOUNT_COPY.loginButtonBusyLabel,
       loginButtonLabel: ACCOUNT_COPY.loginButtonLabel,
       loginIntro: ACCOUNT_COPY.loginIntro, loginNote: ACCOUNT_COPY.loginNote,
@@ -1072,6 +1075,13 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
 
   hideUnavailableAvatar() { this.setData({ avatarUrl: '' }); },
 
+  ...createWallpaperMethods({
+    scheme: nativeAppearanceScheme,
+    refresh: applyNativeAppearance,
+    commit: (scheme, both) => saveLocalAppearanceSettings({ ...readLocalAppearanceSettings(),
+      ...(both ? { lightBackground: 'auto', darkBackground: 'auto' } as const
+        : { [scheme === 'light' ? 'lightBackground' : 'darkBackground']: 'auto' }) }),
+  }),
   refreshAppearanceSettings(scheme?: 'light' | 'dark') {
     if (this.data.accountSection === 'settings') this.setData({ appearanceSettings: localAppearanceView(scheme) });
   },

@@ -85,6 +85,7 @@ App({
   onLaunch() {
     setupAppUpdate();
     const api = miniProgramApi();
+    api.onWindowResize?.(() => applyNativeAppearance());
     if (typeof api.onThemeChange === 'function') api.onThemeChange(applyNativeAppearance);
   },
   onShow() { applyNativeAppearance(); },

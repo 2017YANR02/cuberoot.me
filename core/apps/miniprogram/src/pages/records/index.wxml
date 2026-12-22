@@ -1,3 +1,5 @@
+<import src="../../templates/native-appearance.wxml" />
+<template is="native-scenery" data="{{photo: nativeWallpaper}}" wx:if="{{nativeWallpaper}}" />
 <view class="records">
   <view class="scopes">
     <button hover-class="press-feedback" wx:for="{{copy.scopes}}" wx:key="*this" class="scope {{scope === index ? 'active' : ''}}" aria-pressed="{{scope === index}}" data-index="{{index}}" bindtap="changeScope">{{item}}</button>

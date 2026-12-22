@@ -173,3 +173,5 @@ export function decodeSiteSettingsPatch(input: unknown): Partial<SiteSettings> |
   const settings = decodeSiteSettings({ ...DEFAULT_SITE_SETTINGS, ...input });
   return settings && Object.fromEntries(keys.map(key => [key, settings[key]]));
 }
+
+export * from './wallpaper';

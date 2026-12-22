@@ -79,6 +79,7 @@ Page({
   sequence: 0,
   onLoad() { miniProgramApi().setNavigationBarTitle({ title: copy.title }); },
   onShow() {
+    if (typeof getApp === 'function') getApp<{ refreshWallpaper?(): void }>()?.refreshWallpaper?.();
     const id = takePlayer();
     if (!id) return;
     this.setData({ ...initial, query: id });

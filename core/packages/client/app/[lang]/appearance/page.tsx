@@ -1,9 +1,13 @@
 'use client';
 
+import { openInstalledAppearance, useInstalledShellNavigation } from '@/lib/installed-shell-navigation';
+
 // Backgrounds affect the whole site; palette previews keep their local token scope.
 
 import { useEffect, useRef, useState } from 'react';
 import { Check, Play, RotateCcw } from '@app-foundation/icons/lucide';
+import { WallpaperPicker, useWallpaperId } from '@cuberoot/app-ui/appearance';
+import { useLang } from '@/i18n/tr';
 import AppLink from '@/components/AppLink';
 import AccentColorSelect from '@/components/AccentColorSelect';
 import { HOME_SCENES, DynamicBackgroundOptions, previewBackground, endBackgroundPreview } from '@/components/SiteBackground';
@@ -65,8 +69,12 @@ export default function AppearancePage() {
   const [background, setBackground] = useHomeBackgroundChoice(effectiveTheme);
   const [preview, setPreview] = useState<(typeof HOME_BACKGROUNDS)[number] | null>(null);
   const [sceneId] = useHomeScene(effectiveTheme);
-  const activeScene = resolveHomeBackground(background, effectiveTheme);
-  const currentBackground = background === 'transparent' ? HOME_SCENES[sceneId] : activeScene;
+  const language = useLang();
+  const installed = useInstalledShellNavigation();
+  const [, setOther] = useHomeBackgroundChoice(effectiveTheme === 'light' ? 'dark' : 'light');
+  const custom = useWallpaperId(effectiveTheme, background);
+  const activeScene = custom ? undefined : resolveHomeBackground(background, effectiveTheme);
+  const currentBackground = custom ? { zh: '自定义', en: 'Custom' } : background === 'transparent' ? HOME_SCENES[sceneId] : activeScene;
   const [current, setCurrent] = useState<string | null>(null);
   const [contrast, setContrast] = useState<ContrastLevel>('normal');
   useEffect(() => endBackgroundPreview, [effectiveTheme]);
@@ -103,6 +111,8 @@ export default function AppearancePage() {
 
         <div onPointerLeave={endBackgroundPreview}>
           <div className="site-background-grid ac-background-grid">
+            <WallpaperPicker managePhotos={installed ? openInstalledAppearance : undefined} language={language} scheme={effectiveTheme} choice={background} onPreviewEnd={endBackgroundPreview}
+              onApply={both => { setBackground('auto'); if (both) setOther('auto'); }} />
             <DynamicBackgroundOptions />
             <strong className="site-background-category">{tr({ zh: '静态', en: 'Static' })}</strong>
           </div>

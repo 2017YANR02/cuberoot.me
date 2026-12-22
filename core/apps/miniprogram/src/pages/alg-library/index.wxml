@@ -1,3 +1,5 @@
+<import src="../../templates/native-appearance.wxml" />
+<template is="native-scenery" data="{{photo: nativeWallpaper}}" wx:if="{{nativeWallpaper}}" />
 <view class="library">
   <view class="controls">
     <view class="search">
@@ -11,6 +13,7 @@
       <picker mode="selector" range="{{sets}}" value="{{setIndex}}" bindchange="chooseSet">
         <view class="choice">{{sets[setIndex]}}<view class="chevron"></view></view>
       </picker>
+      <button class="wall-open" hover-class="press-feedback" bindtap="toggleGallery">{{wallLabels.title}}</button>
       <text wx:if="{{total}}" class="meta">{{total}} {{copy.label}}</text>
     </view>
   </view>
@@ -38,3 +41,21 @@
   </view>
   <button hover-class="press-feedback" wx:if="{{rows.length < total}}" bindtap="loadMore">{{copy.more}}</button>
 </view>
+
+<view wx:if="{{galleryOpen && !wallEditor}}" class="wall-gallery">
+  <view class="wall-head">
+    <button bindtap="toggleGallery">{{wallLabels.cancel}}</button>
+    <button bindtap="solidBackground">{{wallLabels.solid}}</button>
+    <button bindtap="addPicture" class="wall-done">{{wallLabels.add}}</button>
+  </view>
+  <scroll-view scroll-y="{{true}}" class="wall-list">
+    <view wx:for="{{pictures}}" wx:key="id" class="wall-item">
+      <button data-id="{{item.id}}" bindtap="selectPicture">
+        <image src="{{item.path}}" mode="aspectFill" lazy-load="{{true}}" />
+        <text>{{wallLabels.photo}} {{index + 1}} {{nativeWallpaper.path === item.path ? '✓' : ''}}</text>
+      </button>
+      <button data-id="{{item.id}}" data-edit="1" bindtap="selectPicture">{{wallLabels.edit}}</button>
+    </view>
+  </scroll-view>
+</view>
+<include src="../../templates/wallpaper-editor.wxml" />

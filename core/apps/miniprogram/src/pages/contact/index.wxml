@@ -1,3 +1,5 @@
+<import src="../../templates/native-appearance.wxml" />
+<template is="native-scenery" data="{{photo: nativeWallpaper}}" wx:if="{{nativeWallpaper}}" />
 <view class="page contact-page" style="{{appearanceStyle}}">
   <include src="../../templates/native-contact.wxml" />
   <text wx:if="{{accountError}}" class="contact-error" aria-role="alert">{{accountError}}</text>

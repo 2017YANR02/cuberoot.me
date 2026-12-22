@@ -65,6 +65,7 @@ Page({
     copy, letters: [] as string[], selected: copy.popular, query: '',
     rows: [] as typeof terms[number]['row'][], loading: false, failed: false, more: false,
   },
+  onShow() { if (typeof getApp === 'function') getApp<{ refreshWallpaper?(): void }>()?.refreshWallpaper?.(); },
   onLoad() {
     miniProgramApi().setNavigationBarTitle({ title: copy.title });
     this.showTerms();

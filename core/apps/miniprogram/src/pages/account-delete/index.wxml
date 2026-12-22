@@ -1,4 +1,6 @@
 <page-meta page-style="{{appearanceStyle}}" />
+<import src="../../templates/native-appearance.wxml" />
+<template is="native-scenery" data="{{photo: nativeWallpaper}}" wx:if="{{nativeWallpaper}}" />
 <view class="page delete-page">
   <text wx:if="{{done}}" class="page-title">{{copy.done}}</text>
   <block wx:else>

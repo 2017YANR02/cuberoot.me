@@ -115,7 +115,8 @@ async function buildProject() {
   const sourceFiles = (await walkFiles(sourceRoot)).filter(file => {
     const path = normalizedRelativePath(sourceRoot, file);
     const querySource = path.startsWith('douyin/') || isQueryPage(path);
-    return douyin ? querySource : !querySource && !path.startsWith('custom-tab-bar/');
+    const wallpaperAsset = ['templates/native-appearance.wxml', 'templates/wallpaper-editor.wxml', 'templates/wallpaper.wxss'].includes(path);
+    return douyin ? querySource || wallpaperAsset : !querySource && !path.startsWith('custom-tab-bar/');
   });
   const appConfigPath = douyin ? douyinApp : join(sourceRoot, 'app.json');
   const sourceJsonFiles = [

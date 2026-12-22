@@ -343,3 +343,7 @@
   padding: 12rpx 8rpx;
   line-height: 1.35;
 }
+
+.wall-photo { position: relative; }
+.wall-photo .wall-edit { position: absolute; top: 10px; right: 10px; padding: 5px 9px; border-radius: 999px; background: var(--cr-surface); font-size: 13px; }
+.wall-plus { display: flex; align-items: center; justify-content: center; grid-column: 1 / -1; height: 72px; font-size: 26px; }

@@ -1,3 +1,5 @@
+<import src="../../templates/native-appearance.wxml" />
+<template is="native-scenery" data="{{photo: nativeWallpaper}}" wx:if="{{nativeWallpaper}}" />
 <view class="page link-page" style="{{appearanceStyle}}">
   <text class="page-title">{{copy.title}}</text>
   <text class="link-note">{{copy.note}}</text>

@@ -1,4 +1,6 @@
 <page-meta page-style="{{appearanceStyle}}" />
+<import src="../../templates/native-appearance.wxml" />
+<template is="native-scenery" data="{{photo: nativeWallpaper}}" wx:if="{{nativeWallpaper}}" />
 <view class="page delete-page">
   <button hover-class="press-feedback" class="text-button" loading="{{busy}}" disabled="{{busy}}" bindtap="loadAccount">{{copy.reload}}</button>
   <block wx:if="{{ready}}">

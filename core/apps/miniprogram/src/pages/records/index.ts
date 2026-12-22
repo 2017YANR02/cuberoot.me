@@ -70,6 +70,7 @@ Page({
   data: { copy, scope: 0, eventIndex: 0, rows: [] as RecordsResult['rows'], loading: false, error: '', note: '' },
   sequence: 0,
   allRows: [] as RecordsResult['rows'],
+  onShow() { if (typeof getApp === 'function') getApp<{ refreshWallpaper?(): void }>()?.refreshWallpaper?.(); },
   onLoad() {
     miniProgramApi().setNavigationBarTitle({ title: copy.title });
     void this.load(0);

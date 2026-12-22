@@ -1,3 +1,4 @@
+import { gallery } from './native-wallpaper';
 import {
   ACCENT_COLORS, DEFAULT_APPEARANCE_PREFERENCES, findAccentColor, HOME_BACKGROUNDS, HOME_BACKGROUND_ASSETS,
   isHomeBackgroundChoice, isPaletteId, normalizeAppearancePreferences, PALETTES,
@@ -132,6 +133,8 @@ export function localAppearanceView(scheme = nativeAppearanceScheme()) {
   const value = readLocalAppearanceSettings();
   const list = options(value);
   const choice = resolveHomeBackground(value[backgroundKey(scheme)], scheme);
+  const photos = gallery();
+  const selected = value[backgroundKey(scheme)] === 'auto' ? photos[scheme] : undefined;
   const theme = list.theme.find(item => item.value === (value.palette ?? value.theme))!;
   const custom = value.accent?.startsWith('#') ?? false;
   const accent = list.accent.find(item => item.value === (custom ? 'custom' : value.accent))!;
@@ -141,8 +144,9 @@ export function localAppearanceView(scheme = nativeAppearanceScheme()) {
     themeIndex: list.theme.indexOf(theme),
     accentIndex: list.accent.indexOf(accent),
     backdropIndex: choice ? 1 : 0,
+    pictures: photos.items.map(({ id, path }) => ({ id, path, selected: id === selected })),
     scenes: choice ? HOME_BACKGROUNDS.map(scene => ({
-      id: scene.id, label: scene[value.locale], selected: scene.id === choice.id,
+      id: scene.id, label: scene[value.locale], selected: !selected && scene.id === choice.id,
       image: `${SITE_ORIGIN}${HOME_BACKGROUND_ASSETS}/${scene.id}-thumb.webp`,
     })) : [],
   };

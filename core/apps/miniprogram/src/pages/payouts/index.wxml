@@ -1,3 +1,5 @@
+<import src="../../templates/native-appearance.wxml" />
+<template is="native-scenery" data="{{photo: nativeWallpaper}}" wx:if="{{nativeWallpaper}}" />
 <view class="page" style="{{appearanceStyle}}">
   <view class="card">
     <view class="title">{{copy.heading}}</view>

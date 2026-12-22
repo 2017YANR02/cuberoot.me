@@ -1,3 +1,4 @@
+@import "./templates/wallpaper.wxss";
 page {
   --background: #ffffff;
   --foreground: #171717;
@@ -14,3 +15,23 @@ view, input, button { box-sizing: border-box; }
 button::after { border: none; }
 .press-feedback { opacity: 0.62; }
 .mp-fields { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4rpx 16rpx; }
+page {
+  --cr-bg: var(--background);
+  --cr-text: var(--foreground);
+  --cr-surface: var(--background);
+  --cr-line: var(--border);
+  --cr-muted: var(--muted-foreground);
+  --cr-danger: #b33a3a;
+}
+@media (prefers-color-scheme: dark) {
+  page {
+    --background: #111111;
+    --foreground: #f5f5f5;
+    --muted: #303030;
+    --muted-foreground: #a3a3a3;
+    --primary: #87b6ff;
+    --border: #404040;
+    --cr-danger: #e47777;
+  }
+}
+.wall-editor button, .wall-return, .wall-gallery button { font: inherit; margin: 0; color: var(--foreground); line-height: 1.4; }

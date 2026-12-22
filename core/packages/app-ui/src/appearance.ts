@@ -46,3 +46,6 @@ export function applyAppearancePreferences(input: AppearancePreferences): void {
   setAccentRoot(document.documentElement, findAccentColor(value.accent));
   document.documentElement.lang = value.locale === 'zh' ? 'zh-Hans' : 'en';
 }
+
+export { WallpaperPicker } from './WallpaperPicker';
+export { useWallpaperId } from './wallpaper';

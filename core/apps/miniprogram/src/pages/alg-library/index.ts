@@ -1,3 +1,5 @@
+import { createWallpaperMethods, wallpaperLabels, type Editor } from '../../lib/wallpaper-editor';
+import { gallery, setSolid, systemScheme, refreshQueryWallpaper } from '../../douyin/wallpaper';
 import { ALG_CATALOG, ALG_PUZZLES, type AlgPuzzle } from '@cuberoot/shared/alg-catalog';
 import type { AlgCase, AlgFile } from '@cuberoot/shared/alg-types';
 import { EVENT_DISPLAY_EN, EVENT_DISPLAY_ZH, toWcaEventId } from '@cuberoot/shared/wca-events';
@@ -54,15 +56,22 @@ function displayRow({ id, name, group, items }: ReturnType<typeof filter>[number
 }
 Page({
   data: {
+    wallLabels: wallpaperLabels(), wallEditor: null as Editor | null, galleryOpen: false,
+    accountSection: 'settings', isTimelineEntry: false, pictures: gallery().items,
     copy, puzzleNames, puzzleIndex: puzzles.indexOf(initial), sets: setsFor(initial),
     setIndex: ALG_CATALOG[initial].findIndex(s => s.slug === 'pll'),
     query: '', loading: true, failed: false, expanded: -1, total: 0,
     rows: [] as ReturnType<typeof displayRow>[],
     alternatives: [] as Indexed['items'],
   },
+  ...createWallpaperMethods({ scheme: systemScheme, refresh: refreshQueryWallpaper, commit: () => true }),
+  toggleGallery() { this.setData({ galleryOpen: !this.data.galleryOpen, pictures: gallery().items }); },
+  solidBackground() { setSolid(); this.refreshLocale(); },
+  refreshLocale() { this.setData({ galleryOpen: false, pictures: gallery().items }); },
   entries: [] as Indexed[],
   matches: [] as ReturnType<typeof filter>,
   requestId: 0,
+  onShow() { if (typeof getApp === 'function') getApp<{ refreshWallpaper?(): void }>()?.refreshWallpaper?.(); },
   onLoad() {
     miniProgramApi().setNavigationBarTitle({ title: copy.title });
     void this.loadSet();

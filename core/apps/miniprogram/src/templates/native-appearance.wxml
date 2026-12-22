@@ -1,3 +1,6 @@
 <template name="native-scenery">
-  <view class="native-scenery" aria-hidden="true"><view class="native-scenery-image" /></view>
+  <view wx:if="{{photo}}" class="native-wallpaper" aria-hidden="true">
+    <image src="{{photo.path}}" style="{{photo.style}}" mode="scaleToFill" />
+  </view>
+  <view wx:else class="native-scenery" aria-hidden="true"><view class="native-scenery-image" /></view>
 </template>

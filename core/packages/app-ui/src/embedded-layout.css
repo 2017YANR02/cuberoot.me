@@ -298,3 +298,7 @@ html[data-native-search-input] .landing-search-input,
 html[data-native-search-input] .landing-search-chat {
   display: none;
 }
+
+html[data-host-backdrop] :is(.site-scenery, .home-scene) {
+  display: none !important;
+}

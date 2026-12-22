@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { WallpaperPicker } from './WallpaperPicker';
+import { useWallpaperId } from './wallpaper';
 import { Check, Monitor, Moon, Sun } from 'lucide-react';
 import { HexColorPicker } from 'react-colorful';
 import { CompactSelect } from '@cuberoot/timer-ui/compact-select';
@@ -102,14 +104,17 @@ export function AppearanceBackdropControls({ language, enabled, contrast, onEnab
   </>;
 }
 
-export function AppearanceBackgroundControl({ language, choice, scheme, assetRoot = HOME_BACKGROUND_ASSETS, onChange, onPreview, dynamicOptions }: {
+export function AppearanceBackgroundControl({ language, choice, scheme, assetRoot = HOME_BACKGROUND_ASSETS, onChange, onPreview, dynamicOptions, onApplyPhoto, managePhotos }: {
   language: Language; choice: HomeBackgroundChoice; scheme: 'light' | 'dark'; assetRoot?: string; dynamicOptions?: ReactNode;
+  managePhotos?: () => void;
+  onApplyPhoto: (both: boolean) => void;
   onChange: (choice: HomeBackgroundChoice) => void; onPreview?: (choice: HomeBackgroundChoice | null) => void;
 }) {
-  const active = resolveHomeBackground(choice, scheme);
+  const active = useWallpaperId(scheme, choice) || (managePhotos && choice === 'auto') ? undefined : resolveHomeBackground(choice, scheme);
   return <div className="site-background-control" role="group" aria-label={{ zh: '全站背景', en: 'Site background' }[language]}>
     {/* Keep the last preview across the gutters between rows and columns. */}
     <div className="site-background-grid" onPointerLeave={() => onPreview?.(null)}>
+      <WallpaperPicker managePhotos={managePhotos} language={language} scheme={scheme} choice={choice} onApply={onApplyPhoto} onPreviewEnd={() => onPreview?.(null)} />
       {dynamicOptions}
       {dynamicOptions && <strong className="site-background-category">{{ zh: '静态', en: 'Static' }[language]}</strong>}
       {HOME_BACKGROUNDS.map(item => <button key={item.id} type="button"
@@ -147,6 +152,7 @@ export function AppearanceSettings({ value, effectiveTheme, onChange, onPreview,
         onContrastChange={contrast => onChange({ contrast })} />
     </div>
     {enabled && <AppearanceBackgroundControl language={value.locale} choice={choice} scheme={effectiveTheme} assetRoot={backgroundAssetRoot}
+      onApplyPhoto={both => onChange(both ? { lightBackground: 'auto', darkBackground: 'auto' } : { [backgroundKey]: 'auto' })}
       onChange={choice => onChange({ [backgroundKey]: choice })}
       onPreview={choice => onPreview?.(choice === null ? null : { [backgroundKey]: choice })} />}
   </div>;

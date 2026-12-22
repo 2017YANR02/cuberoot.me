@@ -1,2 +1,4 @@
 <page-meta page-style="{{appearanceStyle}}" />
+<import src="../../templates/native-appearance.wxml" />
+<template is="native-scenery" data="{{photo: nativeWallpaper}}" wx:if="{{nativeWallpaper}}" />
 <view class="page"><button class="text-button" hover-class="press-feedback" bindtap="returnToPage">{{label}}</button></view>

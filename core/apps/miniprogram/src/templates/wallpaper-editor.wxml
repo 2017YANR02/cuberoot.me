@@ -1,0 +1,37 @@
+<block wx:if="{{wallEditor}}">
+  <button wx:if="{{wallEditor.preview}}" class="wall-return" bindtap="pictureAction" data-action="preview">{{wallLabels.edit}}</button>
+  <view wx:else class="wall-editor" aria-role="dialog" aria-label="{{wallLabels.edit}}">
+    <view class="wall-stage" style="width:{{wallEditor.view.w}}px;height:{{wallEditor.view.h}}px" bindtouchstart="dragPicture" catchtouchmove="dragPicture" bindtouchend="dragPicture" bindtouchcancel="dragPicture">
+      <image mode="scaleToFill" src="{{wallEditor.view.path}}" style="{{wallEditor.view.style}}" />
+    </view>
+    <view class="wall-head">
+      <button bindtap="pictureAction" data-action="cancel">{{wallLabels.cancel}}</button>
+      <button bindtap="pictureAction" data-action="preview">{{wallLabels.preview}}</button>
+      <button bindtap="pictureAction" data-action="done" class="wall-done">{{wallLabels.done}}</button>
+    </view>
+    <scroll-view scroll-y="{{true}}" class="wall-panel">
+      <view class="wall-row">
+        <text>{{wallLabels.zoom}}</text>
+        <slider min="100" max="400" value="{{wallEditor.view.zoom}}" block-size="20" data-field="zoom" bindchanging="changePicture" bindchange="changePicture" />
+        <text>{{wallEditor.view.zoom}}%</text>
+      </view>
+      <view class="wall-row">
+        <text>{{wallLabels.opacity}}</text>
+        <slider min="0" max="100" value="{{wallEditor.view.opacity}}" block-size="20" data-field="opacity" bindchanging="changePicture" bindchange="changePicture" />
+        <text>{{wallEditor.view.opacity}}%</text>
+      </view>
+      <view class="wall-row">
+        <text>{{wallLabels.blur}}</text>
+        <slider min="0" max="30" value="{{wallEditor.view.blur}}" block-size="20" data-field="blur" bindchanging="changePicture" bindchange="changePicture" />
+        <text>{{wallEditor.view.blur}}px</text>
+      </view>
+      <view class="wall-both"><text>{{wallLabels.both}}</text><switch checked="{{wallEditor.both}}" bindchange="pictureAction" data-action="both" /></view>
+      <view class="wall-actions">
+        <button bindtap="addPicture">{{wallLabels.replace}}</button>
+        <button bindtap="pictureAction" data-action="rotate">{{wallEditor.view.orientation === 'portrait' ? wallLabels.landscape : wallLabels.portrait}}</button>
+        <button bindtap="pictureAction" data-action="reset">{{wallLabels.reset}}</button>
+        <button wx:if="{{wallEditor.saved}}" class="wall-remove" bindtap="pictureAction" data-action="delete">{{wallLabels.remove}}</button>
+      </view>
+    </scroll-view>
+  </view>
+</block>

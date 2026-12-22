@@ -1,3 +1,4 @@
+import { selectedPicture } from './native-wallpaper';
 import { decodeNativeAppearance, NATIVE_APPEARANCE_TOKENS, NATIVE_BACKGROUND_ASSETS, type NativeAppearance } from '@cuberoot/shared/appearance';
 import { isDouyinMiniProgram, miniProgramApi } from './platform';
 import { refreshNavigationAvatar } from './auth';
@@ -82,9 +83,11 @@ export function applyNativeAppearance(): void {
   // hidden tools WebView finally delivers its queued appearance message.
   if (typeof getCurrentPages === 'function') {
     const appearanceStyle = styleForAppearance(appearance, scheme, colors);
+    const nativeWallpaper = selectedPicture(scheme);
     refreshNavigationAvatar();
     const pages = getCurrentPages();
     for (const page of pages) {
+      if (nativeWallpaper || page.data?.nativeWallpaper) page.setData({ nativeWallpaper });
       page.setData(page.data?.nativeTimerPage || (page.data && 'appearanceScheme' in page.data)
         ? { appearanceStyle, appearanceScheme: scheme }
         : { appearanceStyle });

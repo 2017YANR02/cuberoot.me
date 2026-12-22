@@ -1,6 +1,6 @@
 <page-meta page-style="{{appearanceStyle}}" />
 <import src="../../templates/native-appearance.wxml" />
-<template is="native-scenery" />
+<template is="native-scenery" data="{{photo: nativeWallpaper}}" />
 <view class="page assistant" style="{{appearanceStyle}}">
   <view class="assistant-toolbar"><text class="page-title">{{copy.title}}</text><button hover-class="press-feedback" bindtap="newChat">{{copy.newChat}}</button></view>
   <view wx:for="{{turns}}" wx:for-item="turn" wx:for-index="t" wx:key="index" class="assistant-turn">

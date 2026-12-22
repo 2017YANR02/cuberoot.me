@@ -55,3 +55,7 @@ body[data-site-scenery]:where(:not([data-site-scenery='transparent'])) {
     --faint-foreground: color-mix(in srgb, var(--foreground) 65%, var(--background));
   }
 }
+
+body[data-site-scenery='custom'] .home-scene { display: none; }
+.site-scenery.wall-photo { background: var(--background); }
+.site-scenery.wall-photo::after { display: none; }

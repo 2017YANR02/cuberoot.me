@@ -1,6 +1,6 @@
 <page-meta page-style="{{appearanceStyle}}" />
 <import src="../../templates/native-appearance.wxml" />
-<template is="native-scenery" />
+<template is="native-scenery" data="{{photo: nativeWallpaper}}" />
 <view wx:if="{{loading}}" class="membership-loading" aria-role="status" aria-label="{{labels.loading}}">
   <image class="membership-loading-logo" src="/assets/cuberoot-logo.png" mode="aspectFit" aria-hidden="true" />
 </view>

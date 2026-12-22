@@ -1,0 +1,24 @@
+.native-wallpaper { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: var(--cr-bg); z-index: 0; }
+.native-wallpaper image { position: absolute; max-width: none; max-height: none; }
+.native-wallpaper ~ .native-tab-surface, .native-wallpaper ~ .native-timer { background: transparent; position: relative; z-index: 1; }
+.native-wallpaper ~ .library, .native-wallpaper ~ .dictionary, .native-wallpaper ~ .players, .native-wallpaper ~ .records { position: relative; z-index: 1; }
+
+.wall-editor { position: fixed; inset: 0; z-index: 900; background: var(--cr-line); font-size: 14px; }
+.wall-stage { position: absolute; inset: 0; margin: auto; overflow: hidden; background: var(--cr-bg); }
+.wall-stage image { position: absolute; max-width: none; max-height: none; }
+.wall-head, .wall-actions, .wall-both { display: flex; align-items: center; justify-content: space-between; }
+.wall-head { position: absolute; top: 12px; left: 4%; right: 4%; }
+.wall-editor button, .wall-return { border-radius: 999px; min-height: 38px; background: var(--cr-surface); padding: 0 12px; }
+.wall-editor .wall-done { background: var(--cr-text); color: var(--cr-bg); font-weight: 600; }
+.wall-editor .wall-remove { color: var(--cr-danger); }
+.wall-panel, .wall-return { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 901; }
+.wall-panel { width: 94%; max-width: 410px; max-height: calc(100vh - 90px - env(safe-area-inset-bottom)); background: var(--cr-surface); border-radius: 20px; }
+.wall-row { display: grid; grid-template-columns: 66px minmax(0,1fr) 48px; align-items: center; min-height: 38px; margin: 0 16px; }
+.wall-row:first-child { margin-top: 8px; }
+.wall-row slider { margin: 8px 12px; }
+.wall-row text:last-child { text-align: right; color: var(--cr-muted); }
+.wall-both { margin: 0 16px; }
+.wall-both switch { transform: scale(.78); transform-origin: right center; }
+.wall-actions { padding: 4px; flex-wrap: wrap; }
+.wall-actions button { padding: 0 9px; }
+@media (max-height: 500px) { .wall-panel { left: auto; right: 10px; transform: none; width: 48%; } }
