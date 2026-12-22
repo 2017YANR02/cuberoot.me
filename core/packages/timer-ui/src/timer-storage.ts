@@ -31,7 +31,7 @@ export function chunkedTimerRows(rows: TimerRows): TimerRows {
       }
       return result;
     },
-    async commit(patch) {
+    async commit(patch, valid) {
       const remove = [...patch.remove];
       const put: [string,string][] = [];
       const next = new Map(widths);
@@ -51,7 +51,7 @@ export function chunkedTimerRows(rows: TimerRows): TimerRows {
         next.set(key,n);
         put.push([key,'chunks:' + n]);
       }
-      await rows.commit({ ...patch, remove, put });
+      await rows.commit({ ...patch, remove, put }, valid);
       widths.clear();
       next.forEach((n,k) => widths.set(k,n));
     },
@@ -76,7 +76,12 @@ export function indexedTimerRows(name: string): TimerRows {
           const keys = store.getAllKeys();
           const values = store.getAll();
           tx.onabort = () => reject(tx.error);
-          tx.oncomplete = () => resolve(keys.result.map((key, i) => [String(key), values.result[i]]));
+          tx.oncomplete = () => {
+            // WebKit can materialize the whole getAll result on every property
+            // access. Hold it once so opening a long history stays linear.
+            const contents = values.result;
+            resolve(keys.result.map((key, i) => [String(key), contents[i]]));
+          };
         });
       } finally { db.close(); }
     },
@@ -143,6 +148,19 @@ export class TimerRecordStore {
   }
 
   get(key: string) { return this.rows.get(key); }
+
+  /** The decoder returns new objects and may sort old histories. Reuse its
+   * immutable rows for diffing only if the physical row order still matches. */
+  useValidatedRows(source: Snapshot, validated: TimerStoreData) {
+    if (source !== this.snapshot || source.schemaVersion !== validated.schemaVersion) return;
+    for (const [id, events] of Object.entries(source.database.dataBySession)) {
+      for (const [event, rows] of Object.entries(events)) {
+        const next = validated.database.dataBySession[id]?.[event as EventId];
+        if (!rows || !next || rows.length !== next.length || rows.some((row, i) => row.id !== next[i].id)) return;
+      }
+    }
+    this.snapshot = validated;
+  }
 
   async save(value: Snapshot, extras: Record<string, string | undefined> = {}, canCommit = () => true) {
     await this.load();

@@ -599,15 +599,21 @@ function decodeSettings(value: unknown): TimerStoreSettings | null {
   };
 }
 
-function decodeByEvent(value: unknown): TimerSolvesByEvent | null {
+function decodeByEvent(value: unknown, previous?: TimerSolvesByEvent): TimerSolvesByEvent | null {
   if (!isRecord(value)) return null;
   const decoded: TimerSolvesByEvent = {};
   for (const [rawEvent, rawSolves] of Object.entries(value)) {
     if (!isEventId(rawEvent) || !Array.isArray(rawSolves)) return null;
+    const prior = previous?.[rawEvent];
+    if (prior === rawSolves) {
+      decoded[rawEvent] = prior;
+      continue;
+    }
     const solves: Solve[] = [];
     const ids = new Set<string>();
     for (const rawSolve of rawSolves) {
-      const solve = decodeTimerSolve(rawSolve, rawEvent);
+      const priorSolve = prior?.[solves.length];
+      const solve = priorSolve && priorSolve === rawSolve ? priorSolve : decodeTimerSolve(rawSolve, rawEvent);
       if (!solve || ids.has(solve.id)) return null;
       ids.add(solve.id);
       solves.push(solve);
@@ -625,7 +631,7 @@ function safeEnvironment(environment: TimerDatabaseEnvironment): Required<TimerD
   };
 }
 
-function decodeCurrentDatabase(value: unknown): TimerDatabase | null {
+function decodeCurrentDatabase(value: unknown, previous?: TimerDatabase): TimerDatabase | null {
   if (!isRecord(value) || value.version !== TIMER_DATABASE_VERSION) return null;
   if (!Array.isArray(value.sessions) || value.sessions.length === 0) return null;
   const sessions: TimerSessionMeta[] = [];
@@ -643,7 +649,7 @@ function decodeCurrentDatabase(value: unknown): TimerDatabase | null {
   const dataBySession = Object.create(null) as Record<string, TimerSolvesByEvent>;
   for (const session of sessions) {
     if (!Object.prototype.hasOwnProperty.call(value.dataBySession, session.id)) return null;
-    const decoded = decodeByEvent(value.dataBySession[session.id]);
+    const decoded = decodeByEvent(value.dataBySession[session.id], previous?.dataBySession[session.id]);
     if (!decoded) return null;
     dataBySession[session.id] = decoded;
   }
@@ -800,6 +806,20 @@ export function decodeTimerStoreData(value: unknown): TimerStoreData | null {
     database,
     settings,
   };
+}
+
+/**
+ * Only for immutable edits of the last validated snapshot. Reuse untouched
+ * event arrays so a settings or session change never visits every solve.
+ * Disk, imports and arbitrary replacements always use decodeTimerStoreData.
+ */
+export function decodeTimerStoreUpdate(previous: TimerStoreData, next: TimerStoreData): TimerStoreData | null {
+  if (next.schemaVersion !== TIMER_STORE_SCHEMA_VERSION) return null;
+  const database = next.database === previous.database
+    ? previous.database
+    : decodeCurrentDatabase(next.database, previous.database);
+  const settings = decodeSettings(next.settings);
+  return database && settings ? { schemaVersion: TIMER_STORE_SCHEMA_VERSION, database, settings } : null;
 }
 
 export function parseTimerDatabaseJson(

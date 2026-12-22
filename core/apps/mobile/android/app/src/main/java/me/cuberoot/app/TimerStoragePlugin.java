@@ -50,7 +50,7 @@ public final class TimerStoragePlugin extends Plugin {
                 try (Cursor cursor = db.rawQuery("SELECT k,v FROM timer", null)) {
                     while (cursor.moveToNext()) rows.put(new JSONArray().put(cursor.getString(0)).put(cursor.getString(1)));
                 }
-                result.put("rows", rows.toString());
+                result.put("rows", rows);
             } else {
                 JSONObject change = new JSONObject(patch);
                 db.beginTransaction();

@@ -12,6 +12,34 @@ import { HarmonyBle, type BleEventSink, type SelectedBleDevice } from './Harmony
 import { SecureAuthStore } from './SecureAuthStore';
 
 interface TimerPatch { expected: string; revision: string; put: string[][]; remove: string[]; }
+
+// Each executeSql crosses into ArkData. Bound both the parameter count and the
+// size of batches containing split backup records. Only placeholders enter SQL.
+const TIMER_BATCH_ROWS = 128;
+const TIMER_BATCH_CHARS = 256000;
+
+async function applyTimerPatch(db: relationalStore.RdbStore, change: TimerPatch): Promise<void> {
+  for (let i = 0; i < change.remove.length; i += TIMER_BATCH_ROWS) {
+    const keys = change.remove.slice(i, i + TIMER_BATCH_ROWS);
+    const placeholders = keys.map(() => '?').join(',');
+    await db.executeSql(`DELETE FROM timer WHERE k IN (${placeholders})`, keys);
+  }
+  change.put.push(['revision', change.revision]);
+  for (let i = 0; i < change.put.length;) {
+    const placeholders: string[] = [];
+    const values: string[] = [];
+    let chars = 0;
+    while (i < change.put.length && placeholders.length < TIMER_BATCH_ROWS && chars < TIMER_BATCH_CHARS) {
+      const row = change.put[i++];
+      if (row.length !== 2) throw new Error('Invalid timer row');
+      placeholders.push('(?,?)');
+      values.push(row[0], row[1]);
+      chars += row[0].length + row[1].length;
+    }
+    await db.executeSql(`INSERT OR REPLACE INTO timer(k,v) VALUES ${placeholders.join(',')}`, values);
+  }
+}
+
 function success(): string {
   return '{"ok":true}';
 }
@@ -86,9 +114,7 @@ export class HarmonyBridge {
         const rev = current.goToNextRow() ? current.getString(0) : '';
         current.close();
         if (rev !== change.expected) throw new Error('Conflict');
-        for (const key of change.remove) await db.executeSql('DELETE FROM timer WHERE k=?', [key]);
-        change.put.push(['revision', change.revision]);
-        for (const row of change.put) await db.executeSql('INSERT OR REPLACE INTO timer(k,v) VALUES(?,?)', row);
+        await applyTimerPatch(db, change);
         db.commit();
         return success();
       } catch (_) { db.rollBack(); return failure(); }

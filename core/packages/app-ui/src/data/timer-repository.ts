@@ -15,6 +15,7 @@ import {
   createAndActivateTimerSession,
   createTimerStoreData,
   decodeTimerStoreData,
+  decodeTimerStoreUpdate,
   decodeTimerSolve,
   deleteTimerSession,
   moveTimerSolveToSession,
@@ -39,6 +40,7 @@ export interface TimerStoreDriver {
   listBackups?(): Promise<TimerLocalBackupEntry[]>;
   readBackup?(key: string): Promise<string | undefined>;
   read(): Promise<unknown | undefined>;
+  /** Last successful read or commit. Consumers must use immutable updates. */
   lastValidated?(): TimerStoreData | undefined;
   readRecovery(): Promise<unknown | undefined>;
   hasReceipt?(id: string): Promise<boolean>;
@@ -93,6 +95,28 @@ function defaultEnvironment(): TimerRepositoryEnvironment {
   };
 }
 
+function replaceEventSolves(data: TimerStoreData, sessionId: string, event: EventId, solves: Solve[]): TimerStoreData {
+  const { database } = data;
+  const { dataBySession } = database;
+  return {
+    ...data,
+    database: {
+      ...database,
+      dataBySession: { ...dataBySession, [sessionId]: { ...dataBySession[sessionId], [event]: solves } },
+    },
+  };
+}
+
+/** A received solve can have been moved to another session since delivery. */
+function locateSolve(data: TimerStoreData, id: string) {
+  for (const [sessionId, events] of Object.entries(data.database.dataBySession)) {
+    for (const solves of Object.values(events)) {
+      const solve = solves?.find(row => row.id === id);
+      if (solve && solves) return { sessionId, solves, solve };
+    }
+  }
+}
+
 /**
  * Serial repository queue prevents two nearly simultaneous stop gestures or
  * imports from reading the same snapshot and dropping one write.
@@ -111,7 +135,7 @@ export class TimerRepository {
     return task;
   }
 
-  private async loadUnlocked(): Promise<TimerStoreData> {
+  private async loadUnlocked(mode: 'snapshot' | 'detached' = 'snapshot'): Promise<TimerStoreData> {
     const raw = await this.driver.read();
     if (raw === undefined) {
       const created = createTimerStoreData(
@@ -122,7 +146,10 @@ export class TimerRepository {
       await this.driver.write(created);
       return created;
     }
-    const decoded = decodeTimerStoreData(raw);
+    // The installed driver already validates the rows during its first read.
+    // Only callers that may mutate their input need a separate object graph.
+    const cached = mode === 'snapshot' ? this.driver.lastValidated?.() : undefined;
+    const decoded = cached ?? decodeTimerStoreData(raw);
     if (!decoded) throw new CorruptTimerStoreError();
     const storedSchemaVersion = raw !== null && typeof raw === 'object'
       ? (raw as { schemaVersion?: unknown }).schemaVersion
@@ -131,11 +158,20 @@ export class TimerRepository {
     return decoded;
   }
 
-  private async writeSessionData(data: TimerStoreData, canCommit?: () => boolean): Promise<TimerStoreData> {
-    const decoded = decodeTimerStoreData(data);
+  // Queue ownership and the driver's revision check still apply. Keep raw reads
+  // and arbitrary imports separate from these immutable, in-process edits.
+  private async currentSnapshot(): Promise<TimerStoreData> {
+    return this.driver.lastValidated?.() ?? this.loadUnlocked();
+  }
+
+  private async writeSessionData(
+    data: TimerStoreData,
+    options: { previous?: TimerStoreData; canCommit?: () => boolean } = {},
+  ): Promise<TimerStoreData> {
+    const decoded = options.previous ? decodeTimerStoreUpdate(options.previous, data) : decodeTimerStoreData(data);
     if (!decoded) throw new CorruptTimerStoreError();
     try {
-      await this.driver.write(decoded, canCommit);
+      await this.driver.write(decoded, options.canCommit);
     } catch (cause) {
       throw new TimerSessionRepositoryError('write-failure', { cause });
     }
@@ -162,7 +198,7 @@ export class TimerRepository {
       settings: settingsChanged
         ? { ...data.settings, event: effectiveEvent }
         : data.settings,
-    });
+    }, { previous: data });
   }
 
   load(): Promise<TimerStoreData> {
@@ -183,37 +219,32 @@ export class TimerRepository {
     return this.run(async () => {
       const record = decodeWatchTimerRecord(input);
       if (!record || !this.driver.hasReceipt) throw new Error('Invalid or unsupported watch record');
-      const data = await this.loadUnlocked();
+      const data = await this.currentSnapshot();
       const solve = watchTimerSolve(record);
       const received = await this.driver.hasReceipt(solve.id);
-      const row = Object.values(data.database.dataBySession).flatMap(events => Object.values(events).flat())
-        .find(item => item?.id === solve.id);
-      // A restored backup may contain the solve without its transport receipt.
-      // Update feedback in either case; receipts only prevent resurrection.
-      if (row && (record.reconRevision ?? 0) > (row.watchReconRevision ?? 0)) {
-        row.reconOk = record.reconOk; row.watchReconRevision = record.reconRevision;
-        const decoded = decodeTimerStoreData(data);
-        if (!decoded) throw new CorruptTimerStoreError();
-        await this.driver.write(decoded, undefined, solve.id);
-        return decoded;
-      }
-      if (received) return data;
-      const exists = Boolean(row);
-      if (!exists) {
-        let sessionId = record.slot.sessionId;
-        if (!data.database.dataBySession[sessionId]) {
-          sessionId = `watch-recovered-${sessionId}`;
-          if (!data.database.dataBySession[sessionId]) {
-            const prefix = { en: 'Recovered ', zh: '已恢复 ' }[data.settings.language];
-            data.database.sessions.push({ id: sessionId, name: prefix + record.slot.sessionName,
-              event: solve.event, createdTs: record.ts });
-            data.database.dataBySession[sessionId] = {};
-          }
+      const match = locateSolve(data, solve.id);
+      let next = data;
+      // A restored backup may contain a solve without a receipt. Feedback can
+      // advance independently, but a deleted solve must never be resurrected.
+      if (match && (record.reconRevision ?? 0) > (match.solve.watchReconRevision ?? 0)) {
+        const updated = { ...match.solve, reconOk: record.reconOk, watchReconRevision: record.reconRevision };
+        next = replaceEventSolves(data, match.sessionId, match.solve.event,
+          match.solves.map(row => row === match.solve ? updated : row));
+      } else if (received) {
+        return data;
+      } else if (!match) {
+        const { database } = data;
+        const sessionId = database.dataBySession[record.slot.sessionId]
+          ? record.slot.sessionId : `watch-recovered-${record.slot.sessionId}`;
+        const events = database.dataBySession[sessionId];
+        if (!events) {
+          const prefix = { en: 'Recovered ', zh: '已恢复 ' }[data.settings.language];
+          const recovered = { id: sessionId, name: prefix + record.slot.sessionName, event: solve.event, createdTs: record.ts };
+          next = { ...data, database: { ...database, sessions: [...database.sessions, recovered] } };
         }
-        const events = data.database.dataBySession[sessionId];
-        events[solve.event] = [...(events[solve.event] ?? []), solve].sort((a, b) => a.ts - b.ts);
+        next = replaceEventSolves(next, sessionId, solve.event, [...(events?.[solve.event] ?? []), solve]);
       }
-      const decoded = decodeTimerStoreData(data);
+      const decoded = decodeTimerStoreUpdate(data, next);
       if (!decoded) throw new CorruptTimerStoreError();
       await this.driver.write(decoded, undefined, solve.id);
       return decoded;
@@ -230,9 +261,11 @@ export class TimerRepository {
         id: this.environment.createId(),
         ts: this.environment.now(),
       };
+      let sessionId = targetSessionId;
       for (let attempt = 0; attempt < 2; attempt += 1) {
-        const data = this.driver.lastValidated?.() ?? await this.loadUnlocked();
-        const sessionId = targetSessionId ?? data.database.activeSessionId;
+        const data = await this.currentSnapshot();
+        // A competing window can change the active session during the retry.
+        sessionId ??= data.database.activeSessionId;
         const byEvent = data.database.dataBySession[sessionId];
         if (!byEvent) throw new TimerSessionRepositoryError('unknown-session');
         const solves = byEvent[input.event] ?? [];
@@ -241,9 +274,7 @@ export class TimerRepository {
         if (!validated) throw new CorruptTimerStoreError();
         const list = [...solves, validated];
         if (solves.length && solves[solves.length - 1].ts > validated.ts) list.sort((a,b) => a.ts - b.ts);
-        const decoded = { ...data, database: { ...data.database, dataBySession: {
-          ...data.database.dataBySession, [sessionId]: { ...byEvent, [input.event]: list },
-        } } };
+        const decoded = replaceEventSolves(data, sessionId, input.event, list);
         try {
           await this.driver.write(decoded);
           return decoded;
@@ -269,92 +300,90 @@ export class TimerRepository {
     changes: Partial<Pick<Solve, 'penalty' | 'comment' | 'bld' | 'reconOk'>>,
   ): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
-      const byEvent = data.database.dataBySession[data.database.activeSessionId];
-      const solves = byEvent[event] ?? [];
-      byEvent[event] = solves.map((solve) => (
-        solve.id === id ? { ...solve, ...changes } : solve
-      ));
-      const decoded = decodeTimerStoreData(data);
-      if (!decoded) throw new CorruptTimerStoreError();
-      await this.driver.write(decoded);
-      return decoded;
+      const data = await this.currentSnapshot();
+      const { activeSessionId, dataBySession } = data.database;
+      const solves = dataBySession[activeSessionId][event] ?? [];
+      const index = solves.findIndex(solve => solve.id === id);
+      if (index === -1) return data;
+      const original = solves[index];
+      const updated = decodeTimerSolve({ ...original, ...changes, id, ts: original.ts }, event);
+      if (!updated) throw new CorruptTimerStoreError();
+      const list = solves.slice();
+      list[index] = updated;
+      const next = replaceEventSolves(data, activeSessionId, event, list);
+      await this.driver.write(next);
+      return next;
     });
   }
 
   deleteSolve(event: EventId, id: string): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
-      const byEvent = data.database.dataBySession[data.database.activeSessionId];
-      byEvent[event] = (byEvent[event] ?? []).filter((solve) => solve.id !== id);
-      const decoded = decodeTimerStoreData(data);
-      if (!decoded) throw new CorruptTimerStoreError();
-      await this.driver.write(decoded);
-      return decoded;
+      const data = await this.currentSnapshot();
+      const { activeSessionId, dataBySession } = data.database;
+      const solves = dataBySession[activeSessionId][event] ?? [];
+      const kept = solves.filter(solve => solve.id !== id);
+      if (solves.length === kept.length) return data;
+      const next = replaceEventSolves(data, activeSessionId, event, kept);
+      await this.driver.write(next);
+      return next;
     });
   }
 
   deleteSolves(sessionId: string, event: EventId, ids: readonly string[]): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
+      const data = await this.currentSnapshot();
       const byEvent = data.database.dataBySession[sessionId];
       if (!byEvent) throw new TimerSessionRepositoryError('unknown-session');
       const selected = new Set(ids);
-      byEvent[event] = (byEvent[event] ?? []).filter(solve => !selected.has(solve.id));
-      return this.writeSessionData(data);
+      const solves = byEvent[event] ?? [];
+      const kept = solves.filter(solve => !selected.has(solve.id));
+      if (kept.length === solves.length) return data;
+      return this.writeSessionData(replaceEventSolves(data, sessionId, event, kept), { previous: data });
     });
   }
 
   saveNetSolve(sessionId: string, solve: Solve): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
-      const existingSession = Object.entries(data.database.dataBySession).find(([, events]) => Object.values(events).some(solves => solves?.some(item => item.id === solve.id)));
-      const byEvent = existingSession?.[1] ?? data.database.dataBySession[sessionId];
+      const data = await this.currentSnapshot();
+      const target = locateSolve(data, solve.id)?.sessionId ?? sessionId;
+      const byEvent = data.database.dataBySession[target];
       if (!byEvent) throw new TimerSessionRepositoryError('unknown-session');
-      byEvent[solve.event] = upsertNetRecordedSolve(byEvent[solve.event] ?? [], solve);
-      return this.writeSessionData(data);
+      const solves = upsertNetRecordedSolve(byEvent[solve.event] ?? [], solve);
+      return this.writeSessionData(replaceEventSolves(data, target, solve.event, solves), { previous: data });
     });
   }
 
   saveVideoSolve(sessionId: string, solve: Solve): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
+      const data = await this.currentSnapshot();
       const byEvent = data.database.dataBySession[sessionId];
       if (!byEvent) throw new TimerSessionRepositoryError('unknown-session');
       const solves = byEvent[solve.event] ?? [];
       const previous = solves.find(item => item.id === solve.id) ?? solves.find(item =>
         item.videoReconstruction === 'solved' && !item.videoNotation && item.timeMs === solve.timeMs
         && item.scramble === solve.scramble && JSON.stringify(item.moves) === JSON.stringify(solve.moves));
-      byEvent[solve.event] = previous
+      const updated = previous
         ? solves.map(item => item === previous ? { ...item, videoNotation: solve.videoNotation, gyro: solve.gyro } : item)
         : [...restoreTimerHistorySolve(solves, solve).solves];
-      return this.writeSessionData(data);
+      return this.writeSessionData(replaceEventSolves(data, sessionId, solve.event, updated), { previous: data });
     });
   }
 
   restoreSolve(sessionId: string, solve: Solve): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
+      const data = await this.currentSnapshot();
       const byEvent = data.database.dataBySession[sessionId];
       if (!byEvent) throw new TimerSessionRepositoryError('unknown-session');
       const restored = restoreTimerHistorySolve(byEvent[solve.event] ?? [], solve);
       if (!restored.changed) return data;
-      return this.writeSessionData({
-        ...data,
-        database: {
-          ...data.database,
-          dataBySession: {
-            ...data.database.dataBySession,
-            [sessionId]: { ...byEvent, [solve.event]: restored.solves },
-          },
-        },
-      });
+      const next = replaceEventSolves(data, sessionId, solve.event, [...restored.solves]);
+      return this.writeSessionData(next, { previous: data });
     });
   }
 
   commitSeed(ticket: TimerSeedTicket, canCommit: () => boolean): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
+      const data = await this.currentSnapshot();
       if (!canCommit()) throw new Error('Seed request cancelled');
       const patch = consumeTimerSeed(data.settings, ticket);
       if (!patch) throw new Error('Seed position changed');
@@ -366,10 +395,10 @@ export class TimerRepository {
 
   updateSettings(changes: TimerSettingsUpdate): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
-      const patch = typeof changes === 'function' ? changes(data.settings) : changes;
+      const data = await this.currentSnapshot();
+      const patch = typeof changes === 'function' ? changes(structuredClone(data.settings)) : changes;
       const candidate = { ...data, settings: { ...data.settings, ...patch } };
-      const decoded = decodeTimerStoreData(candidate);
+      const decoded = decodeTimerStoreUpdate(data, candidate);
       if (!decoded) throw new CorruptTimerStoreError();
       await this.driver.write(decoded);
       return decoded;
@@ -378,7 +407,7 @@ export class TimerRepository {
 
   activateSession(sessionId: string): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
+      const data = await this.currentSnapshot();
       const mutation = activateTimerSession(data.database, sessionId);
       return this.persistSessionMutation(
         data,
@@ -391,7 +420,7 @@ export class TimerRepository {
   /** Create and activate with one queued IndexedDB write. */
   createSession(name: string, event: EventId): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
+      const data = await this.currentSnapshot();
       let sessionId = this.environment.createId();
       let created = createAndActivateTimerSession(data.database, {
         id: sessionId,
@@ -421,7 +450,7 @@ export class TimerRepository {
 
   renameSession(sessionId: string, name: string): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
+      const data = await this.currentSnapshot();
       return this.persistSessionMutation(
         data,
         renameTimerSession(data.database, sessionId, name),
@@ -431,14 +460,14 @@ export class TimerRepository {
 
   clearSession(sessionId: string): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
+      const data = await this.currentSnapshot();
       return this.persistSessionMutation(data, clearTimerSession(data.database, sessionId));
     });
   }
 
   clearSessionEvent(sessionId: string, event: EventId): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
+      const data = await this.currentSnapshot();
       return this.persistSessionMutation(
         data,
         clearTimerSessionEvent(data.database, sessionId, event),
@@ -448,7 +477,7 @@ export class TimerRepository {
 
   deleteSession(sessionId: string): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
+      const data = await this.currentSnapshot();
       const mutation = deleteTimerSession(data.database, sessionId);
       return this.persistSessionMutation(data, mutation, mutation.sessionId);
     });
@@ -456,7 +485,7 @@ export class TimerRepository {
 
   setSessionEvent(sessionId: string, event: EventId): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
+      const data = await this.currentSnapshot();
       return this.persistSessionMutation(
         data,
         associateTimerSessionEvent(data.database, sessionId, event),
@@ -466,7 +495,7 @@ export class TimerRepository {
 
   activateSessionForEvent(event: EventId): Promise<TimerRepositorySessionSelection> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
+      const data = await this.currentSnapshot();
       const mutation = activateTimerSessionForEvent(data.database, event);
       if (mutation.failure === 'no-matching-session') return { data, sessionId: null };
       const persisted = await this.persistSessionMutation(data, mutation);
@@ -481,7 +510,7 @@ export class TimerRepository {
    */
   selectEvent(event: EventId): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
+      const data = await this.currentSnapshot();
       const selected = selectTimerEventSession(
         data.database,
         event,
@@ -493,13 +522,13 @@ export class TimerRepository {
         ...data,
         database: selected.database,
         settings: { ...data.settings, event },
-      });
+      }, { previous: data });
     });
   }
 
   moveSolveToSession(solveId: string, targetSessionId: string): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
+      const data = await this.currentSnapshot();
       return this.persistSessionMutation(
         data,
         moveTimerSolveToSession(data.database, solveId, targetSessionId),
@@ -509,16 +538,16 @@ export class TimerRepository {
 
   mergeEntries(merge: (database: TimerStoreData['database']) => TimerStoreData['database'], valid: () => boolean) {
     return this.run(async () => {
-      const current = await this.loadUnlocked();
+      const current = await this.loadUnlocked('detached');
       const database = merge(current.database);
       if (database === current.database) return current;
-      return this.writeSessionData({ ...current, database }, valid);
+      return this.writeSessionData({ ...current, database }, { canCommit: valid });
     });
   }
 
   importSessions(sessions: TimerImportPlan['sessions'], canCommit: () => boolean = () => true): Promise<TimerStoreData> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
+      const data = await this.loadUnlocked('detached');
       const database = appendTimerImportSessions(data.database, sessions, { createId: this.environment.createId, now: this.environment.now, defaultName: timerDefaultSessionName(data.settings.language) });
       if (!canCommit()) throw new Error('Import cancelled');
       const next = decodeTimerStoreData({ ...data, database });
@@ -530,7 +559,7 @@ export class TimerRepository {
 
   reanalyze(sessionId: string): Promise<{ data: TimerStoreData; scanned: number; updated: number }> {
     return this.run(async () => {
-      const data = await this.loadUnlocked();
+      const data = await this.loadUnlocked('detached');
       const byEvent = data.database.dataBySession[sessionId];
       if (!byEvent) throw new TimerSessionRepositoryError('unknown-session');
       const result = reanalyzeTimerSession(byEvent);
@@ -666,14 +695,27 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 
 let installedRows: TimerRows | undefined;
-export function configureTimerStorage(rows?: TimerRows) { installedRows = rows && chunkedTimerRows(rows); }
+export function configureTimerStorage(rows?: TimerRows) { installedRows = rows; }
 
 export class IndexedDbTimerStoreDriver implements TimerStoreDriver {
   private records?: TimerRecordStore;
   private committed?: TimerStoreData;
   lastValidated() { return this.committed; }
   private get current() {
-    return this.records ??= new TimerRecordStore(installedRows ?? indexedTimerRows('cuberoot-installed-timer'));
+    return this.records ??= new TimerRecordStore(installedRows
+      ? chunkedTimerRows(installedRows) : indexedTimerRows('cuberoot-installed-timer'));
+  }
+  private async commit(data: TimerStoreData, extras: Record<string, string>, canCommit?: () => boolean) {
+    try {
+      await this.current.save(data, extras, canCommit);
+      this.committed = data;
+    } catch (error) {
+      // A conflict or a lost native acknowledgement can leave both the row
+      // revision and the decoded snapshot stale. Read back before retrying.
+      this.records = undefined;
+      this.committed = undefined;
+      throw error;
+    }
   }
   private async legacy(key: string) {
     const db = await openDatabase();
@@ -705,7 +747,10 @@ export class IndexedDbTimerStoreDriver implements TimerStoreDriver {
   async read(): Promise<unknown | undefined> {
     const stored = await this.current.load();
     if (stored) {
-      if (!this.committed) this.committed = decodeTimerStoreData(stored) ?? undefined;
+      if (!this.committed) {
+        this.committed = decodeTimerStoreData(stored) ?? undefined;
+        if (this.committed) this.current.useValidatedRows(stored, this.committed);
+      }
       return stored;
     }
     // Retain the previous store unchanged. Never initialize over unreadable data.
@@ -714,8 +759,7 @@ export class IndexedDbTimerStoreDriver implements TimerStoreDriver {
     const data = decodeTimerStoreData(raw);
     if (!data) return raw;
     const counter = await this.legacy('timer-backup-counter');
-    await this.current.save(data, { counter: String(counter ?? 0) });
-    this.committed = data;
+    await this.commit(data, { counter: String(counter ?? 0) });
     return data;
   }
 
@@ -731,8 +775,7 @@ export class IndexedDbTimerStoreDriver implements TimerStoreDriver {
     const cadence = advanceTimerAutoBackupCadence(Number(this.current.get('counter') ?? 0), added, data.settings.autoBackupEvery);
     const extras: Record<string,string> = { counter: String(cadence.next) };
     if (receipt) extras['receipt:' + receipt] = '1';
-    await this.current.save(data, extras, canCommit);
-    this.committed = data;
+    await this.commit(data, extras, canCommit);
     if (added && typeof window !== 'undefined') window.dispatchEvent(new Event('timer-saved'));
     if (cadence.due) await this.createBackup(data).catch(() => undefined);
   }
@@ -744,8 +787,7 @@ export class IndexedDbTimerStoreDriver implements TimerStoreDriver {
   }
 
   async writeWithRecovery(data: TimerStoreData, recovery: unknown, canCommit?: () => boolean): Promise<void> {
-    await this.current.save(data, { [RECOVERY_KEY]: JSON.stringify(recovery ?? null) }, canCommit);
-    this.committed = data;
+    await this.commit(data, { [RECOVERY_KEY]: JSON.stringify(recovery ?? null) }, canCommit);
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('timer-saved'));
   }
 }

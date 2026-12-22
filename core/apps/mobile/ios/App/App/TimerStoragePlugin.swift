@@ -84,7 +84,7 @@ final class TimerStoragePlugin: CAPPlugin, CAPBridgedPlugin {
                     } catch { _ = try? run("ROLLBACK"); throw error }
                 } else {
                     let rows = try run("SELECT k,v FROM timer")
-                    call.resolve(["rows": String(decoding: try JSONEncoder().encode(rows), as: UTF8.self)])
+                    call.resolve(["rows": rows])
                 }
             } catch { call.reject("Timer storage unavailable", nil, error) }
         }

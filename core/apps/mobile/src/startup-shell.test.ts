@@ -10,13 +10,15 @@ const androidActivity = readFileSync(new URL(
 ), 'utf8');
 
 describe('Mobile startup shell', () => {
-  it('shows the brand before and while the lazy application bundle loads', () => {
+  it('keeps the static launch mark while the native host prepares the timer', () => {
     expect(html).toContain('<link rel="stylesheet" href="/src/startup.css" />');
     expect(startupCss).toContain("@import '@cuberoot/app-ui/loading-brand.css'");
     expect(html).toMatch(/<main class="loading-screen"><span class="loading-brand-mark"[^>]*><img src="\/startup-mark\.svg"/);
     expect(html).toContain('<img class="loading-brand-colours" src="/startup-mark.svg"');
     expect(main).toContain("import { LoadingBrandMark } from '@cuberoot/app-ui/loading-brand'");
-    expect(main).toContain('Suspense fallback={<main className="loading-screen"><LoadingBrandMark src="/startup-mark.svg" /></main>}');
+    expect(main).toContain('mountInstalledApp(async () => {');
+    expect(main).toContain('}, <LoadingBrandMark src="/startup-mark.svg" />);');
+    expect(main).not.toContain('lazy(');
   });
 
   it('routes launcher and app links through the public notification gate', () => {
