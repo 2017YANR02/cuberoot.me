@@ -543,9 +543,9 @@ describe('WeChat GAN BLE transport', () => {
 
     expect(connection.deviceName).toBe('GAN356 i3');
     expect(rig.commandHeaders).toEqual([
-      [0x68, 4],
-      [0x68, 1],
       [0x68, 7],
+      [0x68, 1],
+      [0x68, 4],
     ]);
 
     await connection.disconnect();
@@ -557,9 +557,9 @@ describe('WeChat GAN BLE transport', () => {
 
     expect(connection.deviceName).toBe('GAN356 i');
     expect(rig.commandHeaders).toEqual([
-      [5, 0],
-      [4, 0],
       [9, 0],
+      [4, 0],
+      [5, 0],
     ]);
 
     await connection.disconnect();

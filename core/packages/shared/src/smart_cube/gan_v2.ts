@@ -39,11 +39,13 @@ export interface GanV2DecodeState {
   battery: number | null;
   badFrames: number;
   decodeFacelets?: (frame: Uint8Array) => string | null;
+  onBattery?: (level: number) => void;
   onState?: (facelets: string) => void;
 }
 
 export function createGanV2DecodeState(options: {
   decodeFacelets?: (frame: Uint8Array) => string | null;
+  onBattery?: (level: number) => void;
   onState?: (facelets: string) => void;
 } = {}): GanV2DecodeState {
   return {
@@ -53,6 +55,7 @@ export function createGanV2DecodeState(options: {
     battery: null,
     badFrames: 0,
     decodeFacelets: options.decodeFacelets ?? decodeGanV2Facelets,
+    onBattery: options.onBattery,
     onState: options.onState,
   };
 }
@@ -115,7 +118,10 @@ export function decodeGanV2Frame(
 
   if (mode === 9) {
     const battery = bit(8, 16);
-    if (battery <= 100) state.battery = battery;
+    if (battery <= 100) {
+      state.battery = battery;
+      state.onBattery?.(battery);
+    }
   }
   return [];
 }
@@ -177,3 +183,5 @@ export function decodeGanV2Facelets(frame: Uint8Array): string | null {
   const edges = Array.from({ length: 11 }, (_, i) => (bit(47 + i * 4, 51 + i * 4) << 1) | bit(91 + i, 92 + i));
   return decodeCubieFacelets(corners, edges);
 }
+
+export { scheduleGanBatteryRetry } from './gan-battery';

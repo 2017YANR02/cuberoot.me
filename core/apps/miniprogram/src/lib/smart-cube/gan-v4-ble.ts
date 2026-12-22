@@ -20,6 +20,7 @@ import {
   GAN_V2_NOTIFY_CHARACTERISTIC_UUID,
   GAN_V2_SERVICE_UUID,
   GAN_V2_WRITE_CHARACTERISTIC_UUID,
+  scheduleGanBatteryRetry,
   createGanV2BatteryCommand,
   createGanV2ResetCommand,
   createGanV2Cipher,
@@ -318,6 +319,7 @@ export async function connectGanV4(
   let disconnectPromise: Promise<void> | null = null;
   let closing = false;
   const writeQueue = createBleNativeOperationQueue(lease);
+  let cancelBatteryRetry: (() => void) | undefined;
   let lastBattery: number | null = null;
   let calibration: ReturnType<typeof createDeviceStateReset> | null = null;
   let protocolCleanup = (): void => {};
@@ -330,6 +332,7 @@ export async function connectGanV4(
       closing = true;
       active = false;
       const pendingWrites = writeQueue.drain();
+      cancelBatteryRetry?.();
       calibration?.dispose();
       protocolCleanup();
       for (const resolve of batteryWaiters) resolve(lastBattery);
@@ -621,9 +624,9 @@ export async function connectGanV4(
       });
       batteryCommand = createGanV3BatteryCommand;
       initialCommands = [
-        createGanV3HardwareInfoCommand(),
-        createGanV3FaceletsCommand(),
         createGanV3BatteryCommand(),
+        createGanV3FaceletsCommand(),
+        createGanV3HardwareInfoCommand(),
       ];
       protocolCleanup = clearIdleStateChecks;
     } else {
@@ -641,9 +644,9 @@ export async function connectGanV4(
       });
       batteryCommand = createGanV2BatteryCommand;
       initialCommands = [
-        createGanV2HardwareInfoCommand(),
-        createGanV2FaceletsCommand(),
         createGanV2BatteryCommand(),
+        createGanV2FaceletsCommand(),
+        createGanV2HardwareInfoCommand(),
       ];
     }
 
@@ -686,6 +689,10 @@ export async function connectGanV4(
     notificationsEnabled = true;
     diagnostic.info('notifications-enabled', { type: subscriptionType });
     for (const command of initialCommands) await sendCommand(command);
+    if (protocol.family !== 'v4' && !closing && lastBattery === null) {
+      cancelBatteryRetry = scheduleGanBatteryRetry({ get battery() { return lastBattery; } },
+        pending => sendCommand(batteryCommand(), pending).catch(() => {}));
+    }
     diagnostic.info('initial-commands-sent', { count: initialCommands.length });
 
     return {

@@ -9,6 +9,7 @@ import {
   GAN_V2_NOTIFY_CHARACTERISTIC_UUID,
   GAN_V2_SERVICE_UUID,
   GAN_V2_WRITE_CHARACTERISTIC_UUID,
+  scheduleGanBatteryRetry,
   createGanV2BatteryCommand,
   createGanV2Cipher,
   createGanV2DecodeState,
@@ -310,9 +311,10 @@ export class GanCubeConnection {
       await send(createGanV2FaceletsCommand());
       await send(createGanV2BatteryCommand());
     };
-    await send(createGanV2HardwareInfoCommand());
+    await send(createGanV2BatteryCommand(), false);
     await send(createGanV2FaceletsCommand());
-    await send(createGanV2BatteryCommand());
+    await send(createGanV2HardwareInfoCommand());
+    this.disposeTimers = scheduleGanBatteryRetry(decodeState, pending => send(createGanV2BatteryCommand(), false, pending));
   }
 
   private async startV3(
@@ -374,9 +376,11 @@ export class GanCubeConnection {
       await send(createGanV3FaceletsCommand());
       await send(createGanV3BatteryCommand());
     };
-    await send(createGanV3HardwareInfoCommand());
+    await send(createGanV3BatteryCommand(), false);
     await send(createGanV3FaceletsCommand());
-    await send(createGanV3BatteryCommand());
+    await send(createGanV3HardwareInfoCommand());
+    const cancelBatteryRetry = scheduleGanBatteryRetry(decodeState, pending => send(createGanV3BatteryCommand(), false, pending));
+    this.disposeTimers = () => { idleChecks.dispose(); cancelBatteryRetry(); };
   }
 
   private async startV4(device: BleDeviceRef, mac: Uint8Array, current: () => boolean): Promise<void> {

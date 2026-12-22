@@ -10,6 +10,7 @@ import {
   GAN_V2_NOTIFY_CHARACTERISTIC_UUID,
   GAN_V2_SERVICE_UUID,
   GAN_V2_WRITE_CHARACTERISTIC_UUID,
+  scheduleGanBatteryRetry,
   createGanV2BatteryCommand,
   createGanV2Cipher,
   createGanV2DecodeState,
@@ -55,7 +56,12 @@ export const ganV2Driver: CubeDriver = {
       : (nameMac ? macStringToBytes(nameMac) : new Uint8Array(6));
     const cipher = createGanV2Cipher(mac, server.device.name ?? '');
     let calibration: ReturnType<typeof createDeviceStateReset> | null = null;
+    let cancelBatteryRetry: (() => void) | undefined;
     const decodeState = createGanV2DecodeState({
+      onBattery: level => {
+        cancelBatteryRetry?.();
+        ctx?.onBattery?.(level);
+      },
       onState: (facelets) => { calibration?.observe(facelets); ctx?.onState?.(facelets); },
     });
     let keyErrorFired = false;
@@ -102,9 +108,10 @@ export const ganV2Driver: CubeDriver = {
     };
 
     if (commandChar) {
-      await sendCommand(createGanV2HardwareInfoCommand());
+      await sendCommand(createGanV2BatteryCommand(), false);
       await sendCommand(createGanV2FaceletsCommand());
-      await sendCommand(createGanV2BatteryCommand());
+      await sendCommand(createGanV2HardwareInfoCommand());
+      cancelBatteryRetry = scheduleGanBatteryRetry(decodeState, pending => sendCommand(createGanV2BatteryCommand(), false, pending));
     }
 
     let cleaned = false;
@@ -117,6 +124,7 @@ export const ganV2Driver: CubeDriver = {
     const cleanup = (): void => {
       if (cleaned) return;
       cleaned = true;
+      cancelBatteryRetry?.();
       calibration?.dispose();
       notifyChar.removeEventListener('characteristicvaluechanged', onCharacteristic);
       void notifyChar.stopNotifications().catch(() => {});

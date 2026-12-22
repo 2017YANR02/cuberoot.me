@@ -10,6 +10,7 @@ import {
   GAN_V3_NOTIFY_CHARACTERISTIC_UUID,
   GAN_V3_SERVICE_UUID,
   GAN_V3_WRITE_CHARACTERISTIC_UUID,
+  scheduleGanBatteryRetry,
   createGanV3BatteryCommand,
   createGanV3Cipher,
   createGanV3DecodeState,
@@ -72,6 +73,7 @@ export const ganV3Driver: CubeDriver = {
     };
 
     let calibration: ReturnType<typeof createDeviceStateReset> | null = null;
+    let cancelBatteryRetry: (() => void) | undefined;
     const decodeState = createGanV3DecodeState({
       requestHistory: (startMoveCounter, numberOfMoves) => {
         void sendCommand(createGanV3HistoryCommand(startMoveCounter, numberOfMoves));
@@ -79,6 +81,10 @@ export const ganV3Driver: CubeDriver = {
       onWedged: () => {
         decodeState.sync.reset();
         void sendCommand(createGanV3FaceletsCommand());
+      },
+      onBattery: level => {
+        cancelBatteryRetry?.();
+        ctx?.onBattery?.(level);
       },
       onState: (facelets) => { calibration?.observe(facelets); ctx?.onState?.(facelets); },
     });
@@ -132,9 +138,10 @@ export const ganV3Driver: CubeDriver = {
     }
 
     if (commandChar) {
-      await sendCommand(createGanV3HardwareInfoCommand());
+      await sendCommand(createGanV3BatteryCommand(), false);
       await sendCommand(createGanV3FaceletsCommand());
-      await sendCommand(createGanV3BatteryCommand());
+      await sendCommand(createGanV3HardwareInfoCommand());
+      cancelBatteryRetry = scheduleGanBatteryRetry(decodeState, pending => sendCommand(createGanV3BatteryCommand(), false, pending));
     }
 
     calibration = createDeviceStateReset({
@@ -146,6 +153,7 @@ export const ganV3Driver: CubeDriver = {
     const cleanup = (): void => {
       if (cleaned) return;
       cleaned = true;
+      cancelBatteryRetry?.();
       calibration?.dispose();
       clearIdleStateChecks();
       notifyChar.removeEventListener('characteristicvaluechanged', onCharacteristic);

@@ -240,9 +240,9 @@ describe('GanCubeConnection native service bridge', () => {
 
   it.each([
     ['v2', GAN_V2_SERVICE_UUID, GAN_V2_NOTIFY_CHARACTERISTIC_UUID, GAN_V2_WRITE_CHARACTERISTIC_UUID,
-      [createGanV2HardwareInfoCommand(), createGanV2FaceletsCommand(), createGanV2BatteryCommand()]],
+      [createGanV2BatteryCommand(), createGanV2FaceletsCommand(), createGanV2HardwareInfoCommand()]],
     ['v3', GAN_V3_SERVICE_UUID, GAN_V3_NOTIFY_CHARACTERISTIC_UUID, GAN_V3_WRITE_CHARACTERISTIC_UUID,
-      [createGanV3HardwareInfoCommand(), createGanV3FaceletsCommand(), createGanV3BatteryCommand()]],
+      [createGanV3BatteryCommand(), createGanV3FaceletsCommand(), createGanV3HardwareInfoCommand()]],
   ] as const)('selects the %s GATT service and sends its encrypted handshake', async (
     protocol,
     service,

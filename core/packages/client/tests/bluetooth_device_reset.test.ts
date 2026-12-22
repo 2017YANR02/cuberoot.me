@@ -57,6 +57,27 @@ describe('GAN device-state calibration', () => {
     } finally { session.cleanup(); }
   });
 
+  it.each(versions.slice(0, 2))('retries once and publishes late $driver.brand battery notifications', async v => {
+    vi.useFakeTimers();
+    const gatt = makeFakeGatt('GANi3XXX', { [v.driver.service]: [v.read, v.write] });
+    const cipher = v.cipher(new Uint8Array([0xab, 0x12, 0x34, 0x56, 0x78, 0x90]));
+    const onBattery = vi.fn();
+    const session = await v.driver.start(gatt.asServer, vi.fn(), { mac: 'AB:12:34:56:78:90', onBattery });
+    try {
+      const count = gatt.writes.length;
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(gatt.writes).toHaveLength(count + 1);
+      expect(gatt.writes[count].bytes).toEqual(gatt.writes[0].bytes);
+      const v2 = v.driver === ganV2Driver;
+      for (const level of [101, 74, 0]) {
+        const frame = new Uint8Array(v2 ? 20 : 16);
+        frame.set(v2 ? [0x90, level] : [0x55, 16, 1, level]);
+        gatt.char(v.driver.service, v.read).emit(cipher.encrypt(frame));
+      }
+      expect(onBattery.mock.calls).toEqual([[74], [0]]);
+    } finally { session.cleanup(); vi.useRealTimers(); }
+  });
+
   it.each(versions)('sends the DCTimer reset bytes and waits for $driver.brand confirmation', async (v) => {
     const gatt = makeFakeGatt('GAN12ui', { [v.driver.service]: [v.read, v.write] });
     const cipher = v.cipher(new Uint8Array([0xab, 0x12, 0x34, 0x56, 0x78, 0x90]));

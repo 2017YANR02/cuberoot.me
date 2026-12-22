@@ -31,6 +31,7 @@ export interface GanV3DecodeState {
   battery: number | null;
   badFrames: number;
   decodeFacelets?: (frame: Uint8Array) => string | null;
+  onBattery?: (level: number) => void;
   onState?: (facelets: string) => void;
   prevMoveLocTime: number | null;
   now: () => number;
@@ -40,6 +41,7 @@ export function createGanV3DecodeState(options: {
   decodeFacelets?: (frame: Uint8Array) => string | null;
   requestHistory?: (startMoveCnt: number, numberOfMoves: number) => void;
   onWedged?: () => void;
+  onBattery?: (level: number) => void;
   onState?: (facelets: string) => void;
   now?: () => number;
 } = {}): GanV3DecodeState {
@@ -52,6 +54,7 @@ export function createGanV3DecodeState(options: {
     battery: null,
     badFrames: 0,
     decodeFacelets: options.decodeFacelets ?? decodeGanV3Facelets,
+    onBattery: options.onBattery,
     onState: options.onState,
     prevMoveLocTime: null,
     now: options.now ?? (() => Date.now()),
@@ -144,7 +147,10 @@ export function decodeGanV3Frame(
 
   if (mode === 16) {
     const battery = frame[3];
-    if (battery <= 100) state.battery = battery;
+    if (battery <= 100) {
+      state.battery = battery;
+      state.onBattery?.(battery);
+    }
   }
   return [];
 }
@@ -201,3 +207,5 @@ export function matchesGanV3Name(name: string | undefined): boolean {
 export function createGanV3ResetCommand(): Uint8Array {
   return new Uint8Array([0x68, 0x05, 0x05, 0x39, 0x77, 0, 0, 1, 0x23, 0x45, 0x67, 0x89, 0xab, 0, 0, 0]);
 }
+
+export { scheduleGanBatteryRetry } from './gan-battery';
