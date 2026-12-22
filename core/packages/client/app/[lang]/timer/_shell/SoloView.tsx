@@ -1,9 +1,9 @@
 'use client';
 import { canRequestPageFullscreen, fullscreenElement, observeFullscreen, togglePageFullscreen } from '@/lib/page-fullscreen';
 import { timerEventNxnSize, timerManualEntryCopy } from '@cuberoot/shared/timer';
-import { useTimerLiveShare, TimerLiveShareSettings, TimerLiveShareStatus } from '@cuberoot/timer-ui/live-share';
+import { useTimerLiveShare, useTimerSessionHistory, TimerLiveShareSettings, TimerLiveShareStatus } from '@cuberoot/timer-ui/live-share';
 import { useInstalledCommunityDisabled } from '@/lib/installed-content';
-import { captureTimerLiveAttempt, timerLiveHistory, timerLiveCompletedAttempt, timerLiveSolveDetail, type TimerLiveCompletion } from '@cuberoot/shared/timer/live-share';
+import { captureTimerLiveAttempt, timerLiveCompletedAttempt, timerLiveSolveDetail, type TimerLiveCompletion } from '@cuberoot/shared/timer/live-share';
 import { applyOrientation } from '@cuberoot/shared/smart-cube/orientation';
 import { apiUrl as liveApiUrl, websocketApiUrl } from '@/lib/api-base';
 import { browserClipboardTransport, createTimerSound } from '@cuberoot/timer-ui';
@@ -17,7 +17,7 @@ import { PllChainProgress } from '../_components/PllChainProgress';
 import { usePllChain } from '../_shared/usePllChain';
 import { pllChainBeforeMove } from '@/lib/pll-chain';
 import { trackFeatureUse } from '@/lib/analytics-signal';
-import { TimerManualInput, TimerResultsTabs } from '@cuberoot/timer-ui';
+import { TimerManualInput, TimerResultsBody, TimerResultsTabs } from '@cuberoot/timer-ui';
 import { useLiveSmartCubeAttempt, TimerLiveMoveMetrics, TimerLiveSolutionPanel, TimerTrainingTimingStatus } from '@cuberoot/timer-ui';
 
 import { timerTrainingSummaries, useTimerPracticeChoices } from '@cuberoot/timer-ui';
@@ -3171,18 +3171,13 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     }
   }), [clearAll, drillTarget, event, fullscreen, handlePasteReplay, i18n, isMobile, isZh, solves.length, toggleFullscreen]);
 
-  const allSolves = useMemo(() => {
-    const out: Solve[] = [];
-    for (const list of Object.values(byEvent)) out.push(...list);
-    return out;
-  }, [byEvent]);
+  const sessionHistory = useTimerSessionHistory(byEvent);
 
   // ── Derived display (digits text + color class) ─────────────────
   const stats = useMemo(() => timerSessionSummary(solves, event), [solves, event]);
   const trainingStatistics = useMemo(() => timerTrainingSummaries(solves, event, settings.trainingStartMode),
     [solves, event, settings.trainingStartMode]);
   const inspectionLimit = guided ? timer.snapshot().inspectionSec ?? guidedInspection() : settings.inspectionSec;
-  const liveShareHistory = useMemo(() => timerLiveHistory(Object.values(byEvent).flat()), [byEvent]);
   const liveShare = useTimerLiveShare({ apiUrl: liveApiUrl, websocketUrl: websocketApiUrl('/v1/timer/live-shares/socket') }, {
     snapshot: () => {
       const machine = timer.snapshot();
@@ -3205,12 +3200,12 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
         attempt: machine.phase === 'stopped' ? timerLiveCompletedAttempt(liveCompletionRef.current, getActiveSessionId(), event) : captureTimerLiveAttempt(smartCubeAttemptProducerRef.current, machine.phase === 'running' ? {
           startedAt: attemptStartedAtRef.current, event: eventAtStartRef.current, scramble: scrambleAtStartRef.current,
           trainingStartMode: machine.trainingStartMode } : null),
-        history: liveShareHistory,
+        history: sessionHistory.live(),
       };
     },
     detail: (id, context) => {
       if (context !== getActiveSessionId()) return null;
-      const solve = Object.values(byEvent).flat().find(s => s.id === id);
+      const solve = sessionHistory.solves().find(s => s.id === id);
       return solve ? timerLiveSolveDetail(solve) : null;
     },
   }, !testing && !communityDisabled && !multiEnabled);
@@ -3320,32 +3315,20 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const renderPanelBody = (tab: PanelTab) => {
     if (tab === 'times') {
       return (
-        <>
-          <SessionSwitcher
-            query={historyQuery}
-            onQueryChange={setHistoryQuery}
-            isZh={isZh}
-            event={event}
-            open={sessionSwitcherOpen}
-            onOpenChange={setSessionSwitcherOpen}
-            onSessionsChanged={handleSessionsChanged}
-          />
-          {/* 这一档就是这些把本身:会话切换器 + 那张单子。算出来的数都在「统计」那档。 */}
-          <HistoryPanel onMigrate={guided ? undefined : () => { setMigrating(true); setSettingsOpen(true); }} onBlockingChange={setHistoryOverlayOpen}
-            minimal
-            searchQuery={historyQuery}
-            onSearchQueryChange={setHistoryQuery}
-            historyContextKey={`${activeSessionId}|${event}`}
-            solves={solves}
-            isZh={isZh}
-            rollingStatColumns={settings.statsRollingColumns}
-            onRowClick={(s, idx) => setModalSolve({ s, idx })}
-            onQuickPenalty={(id, p) => updateSolve(id, { penalty: p })}
-            onQuickDelete={(id) => deleteSolve(id)}
-            onBulkDelete={ids => { if (!deleteSessionSolves(getActiveSessionId(), event, ids)) return false; setByEvent(loadAll()); return true; }}
-            onQuickComment={(s, idx) => setModalSolve({ s, idx })}
-          />
-        </>
+        <HistoryPanel onMigrate={guided ? undefined : () => { setMigrating(true); setSettingsOpen(true); }} onBlockingChange={setHistoryOverlayOpen}
+          minimal
+          searchQuery={historyQuery}
+          onSearchQueryChange={setHistoryQuery}
+          historyContextKey={`${activeSessionId}|${event}`}
+          solves={solves}
+          isZh={isZh}
+          rollingStatColumns={settings.statsRollingColumns}
+          onRowClick={(s, idx) => setModalSolve({ s, idx })}
+          onQuickPenalty={(id, p) => updateSolve(id, { penalty: p })}
+          onQuickDelete={(id) => deleteSolve(id)}
+          onBulkDelete={ids => { if (!deleteSessionSolves(getActiveSessionId(), event, ids)) return false; setByEvent(loadAll()); return true; }}
+          onQuickComment={(s, idx) => setModalSolve({ s, idx })}
+        />
       );
     }
     if (tab === 'stats') {
@@ -3947,7 +3930,7 @@ children: <>
         </p>}
         {/* Goal pill + trainer subset + solver hints (chrome, fade while solving) */}
         <div className="shell-undersurface surface-chrome">
-          <GoalProgress solves={allSolves} goal={settings.dailySolveGoal ?? null} isZh={isZh} />
+          {!!settings.dailySolveGoal && <GoalProgress solves={sessionHistory.solves()} goal={settings.dailySolveGoal} isZh={isZh} />}
           <RoundPanel
             solves={trainingRound.solves}
             config={settings.round}
@@ -3983,7 +3966,20 @@ children: <>
           className={`timer-workspace-panel shell-panel${isDesktop ? ' shell-panel--rail' : ' shell-panel--sheet'}`}>
           <TimerResultsTabs value={visiblePanelTab} onChange={openResultsTab}
             onClose={() => setPanelTab(null)} language={isZh ? 'zh' : 'en'} />
-          <div className="shell-panel-body timer-workspace-panel-body timer-results-panel-body">{renderPanelBody(visiblePanelTab)}</div>
+          <TimerResultsBody value={visiblePanelTab} context={`${activeSessionId}|${event}`}
+            query={historyQuery} toolbar={(
+              <SessionSwitcher
+                query={historyQuery}
+                onQueryChange={setHistoryQuery}
+                isZh={isZh}
+                event={event}
+                open={sessionSwitcherOpen}
+                onOpenChange={setSessionSwitcherOpen}
+                onSessionsChanged={handleSessionsChanged}
+              />
+            )}>
+            {renderPanelBody(visiblePanelTab)}
+          </TimerResultsBody>
         </aside>
       )}
       />
@@ -4066,7 +4062,7 @@ children: <>
       })()}
 
       {replayImportOpen && <TimerReplayImportModal language={isZh ? 'zh' : 'en'} onClose={() => setReplayImportOpen(false)}
-        load={(input, signal) => readTimerReplay(input, Object.values(byEvent).flat(), { apiUrl: replayApiUrl, fetcher: fetch }, signal)}
+        load={(input, signal) => readTimerReplay(input, sessionHistory.solves(), { apiUrl: replayApiUrl, fetcher: fetch }, signal)}
         onOpen={(solve) => setReconstruction({ solve })} />}
       {reconstructSolve && (
         <ReconstructModal

@@ -366,7 +366,11 @@ export function isAuthStorageEvent(event: StorageEvent): boolean {
 }
 
 if (typeof window !== 'undefined') {
-  subscribeWebSession(user => { if (!getRolePreview()) persistSessionUser(user); });
+  subscribeWebSession((user, scope) => {
+    if (getRolePreview()) return;
+    if (scope === 'document') useAuthStore.setState({ user: null });
+    else persistSessionUser(user);
+  });
   window.addEventListener('storage', (e) => {
     if (isAuthStorageEvent(e)) {
       useAuthStore.getState().refresh();

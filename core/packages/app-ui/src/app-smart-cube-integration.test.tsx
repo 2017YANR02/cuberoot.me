@@ -15,6 +15,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InstalledAppHost, InstalledAppSmartCube, InstalledAppSmartCubeOptions } from './platform';
 import { writeRealScrambleCache } from './data/real-scramble-pool';
+import { useCompetitionEntry } from './data/competition-entry';
 import { readAppearancePreferences } from './appearance';
 
 const memory = vi.hoisted(() => ({ data: undefined as unknown,
@@ -397,6 +398,114 @@ describe('installed App GAN lifecycle integration', () => {
     expect(container.querySelector('.installed-account-signin')).toBe(form);
     expect(container.querySelector('.web-surface--account iframe')).toBeNull();
     expect(container.textContent).toContain('Account sign-in is temporarily unavailable. Try again.');
+  });
+
+  it('joins the pending competitions preload when opening the tab and cancels on account change', async () => {
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, options: RequestInit) => {
+      if (!url.includes('/person-page?')) return new Response('[]');
+      const signal = options.signal!;
+      signals.push(signal);
+      return new Promise<Response>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    }));
+    function Entry({ active, owner }: { active: boolean; owner: string }) {
+      return useCompetitionEntry(active, true, owner, '2019TEST01', 0, true) ?? null;
+    }
+    await act(async () => root.render(<Entry active={false} owner="one" />));
+    await act(async () => root.render(<Entry active owner="one" />));
+    expect(signals).toHaveLength(1);
+    expect(signals[0].aborted).toBe(false);
+    await act(async () => root.render(<Entry active owner="two" />));
+    expect(signals).toHaveLength(2);
+    expect(signals[0].aborted).toBe(true);
+  });
+
+  it('bounds public frame session recovery even when each successful exchange is followed by a new request', async () => {
+    const issueWebSessionTicket = vi.fn(async () => ({ ticket: 'a'.repeat(43), expiresIn: 90 }));
+    let network!: (online: boolean) => void;
+    const online: InstalledAppHost = { ...host, getNetworkStatus: async () => true,
+      addNetworkListener: async listener => { network = listener; return { remove: async () => undefined }; },
+      useAuth: () => ({ ...host.useAuth('en'), issueWebSessionTicket,
+        session: { token: 'test-session', user: {
+          uid: 7, wcaId: null, name: 'Test', avatar: '', avatarSource: 'auto', avatarPreset: null, isAdmin: false,
+        } } }),
+    };
+    await act(async () => root.render(<App host={online} />));
+    const select = (tab: 'competition' | 'tools' | 'timer') => act(async () => {
+      container.querySelector<HTMLButtonElement>(`.primary-nav [data-destination="${tab}"]`)!.click();
+    });
+    await select('tools');
+    const tools = container.querySelector<HTMLIFrameElement>('.web-surface[aria-label="Tools"] iframe')!;
+    const toolHref = 'https://cuberoot.me/en/wiki?q=cube';
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent('message', { origin: 'https://cuberoot.me', source: tools.contentWindow,
+        data: { type: 'cuberoot:mobile:navigation', surface: 'tools', href: toolHref, depth: 1 } }));
+    });
+    await select('competition');
+    const section = container.querySelector<HTMLElement>('.web-surface[aria-label="Competitions"]')!;
+    const frame = section.querySelector('iframe')!;
+    const send = (data: object) => act(async () => {
+      window.dispatchEvent(new MessageEvent('message', { origin: 'https://cuberoot.me', source: frame.contentWindow, data }));
+    });
+    const request = (requestId: string, uid = 7) => send({
+      type: 'cuberoot:mobile:navigation', surface: 'tools', href: frame.src, depth: 0, sessionRequest: { uid, requestId },
+    });
+    await request('different-user', 8);
+    expect(issueWebSessionTicket).not.toHaveBeenCalled();
+    for (const requestId of ['first-request', 'recovery-request']) {
+      await request(requestId);
+      await request(requestId);
+      await send({ type: 'cuberoot:mobile:web-session-result', surface: 'tools', requestId, ok: true });
+      expect(section.querySelector('.web-surface-state')).toBeNull();
+      expect(tools.isConnected).toBe(true);
+    }
+    await request('third-request');
+    await request('fourth-request');
+    expect(issueWebSessionTicket).toHaveBeenCalledTimes(2);
+    expect(section.querySelector('[role="alert"]')).not.toBeNull();
+    await act(async () => section.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+    const replacement = section.querySelector('iframe')!;
+    expect(replacement).not.toBe(frame);
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent('message', { origin: 'https://cuberoot.me', source: replacement.contentWindow,
+        data: { type: 'cuberoot:mobile:navigation', surface: 'tools', href: replacement.src, depth: 0,
+          sessionRequest: { uid: 7, requestId: 'manual-retry' } } }));
+    });
+    expect(issueWebSessionTicket).toHaveBeenCalledTimes(3);
+    await select('timer');
+    expect(replacement.isConnected).toBe(true);
+    await select('tools');
+    expect(replacement.isConnected).toBe(true);
+    expect(container.querySelector('.web-surface[aria-label="Tools"] iframe')).toBe(tools);
+    const post = vi.spyOn(tools.contentWindow!, 'postMessage');
+    const issue = () => new Promise<{ ticket: string; expiresIn: number }>(resolve => pending.push(resolve));
+    const pending: ((value: { ticket: string; expiresIn: number }) => void)[] = [];
+    issueWebSessionTicket.mockImplementation(issue);
+    const ask = (requestId: string) => act(async () => {
+      window.dispatchEvent(new MessageEvent('message', { origin: 'https://cuberoot.me', source: tools.contentWindow,
+        data: { type: 'cuberoot:mobile:navigation', surface: 'tools', href: toolHref, depth: 1, sessionRequest: { uid: 7, requestId } } }));
+    });
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await select('competition');
+      await select('tools');
+      await ask('new-visit-' + attempt);
+    }
+    expect(pending).toHaveLength(3);
+    await act(async () => { pending.forEach(resolve => resolve({ ticket: 'b'.repeat(43), expiresIn: 90 })); });
+    expect(post.mock.calls.filter(([data]) => data.ticket).map(([data]) => data.requestId)).toEqual(['new-visit-2']);
+    post.mockClear();
+    await ask('reconnect');
+    expect(pending).toHaveLength(4);
+    await act(async () => network(false));
+    await ask('offline');
+    expect(pending).toHaveLength(4);
+    await act(async () => network(true));
+    await ask('reconnect');
+    await ask('reconnect');
+    expect(pending).toHaveLength(5);
+    await act(async () => pending[3]({ ticket: 'c'.repeat(43), expiresIn: 90 }));
+    await act(async () => pending[4]({ ticket: 'd'.repeat(43), expiresIn: 90 }));
+    expect(post.mock.calls.filter(([data]) => data.ticket).map(([data]) => data.ticket)).toEqual(['d'.repeat(43)]);
   });
 
   it.each(['My space', 'Account & security'])('opens %s after one web handoff retry without losing native sign-in', async (label) => {
@@ -985,7 +1094,10 @@ describe('installed App GAN lifecycle integration', () => {
       selector.value = mode;
       selector.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    await settle();
+    // The first battle loads its module. Never exercise the solo device
+    // shortcut behind the settings panel while that transition is pending.
+    await act(async () => vi.dynamicImportSettled());
+    expect(container.querySelectorAll('.battle-player')).toHaveLength(Number(mode));
     await act(async () => container.querySelector<HTMLButtonElement>('.shell-device-center-trigger')!.click());
     // Both the chooser and the connected shortcut lead to the same operation dialog.
     await act(async () => container.querySelector<HTMLButtonElement>('[role="menuitem"]')?.click());

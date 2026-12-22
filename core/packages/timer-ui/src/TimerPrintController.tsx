@@ -10,6 +10,7 @@ import {
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactPortal,
@@ -25,7 +26,8 @@ export interface TimerPrintControllerHandle {
 export interface TimerPrintControllerProps {
   currentResult: string;
   currentScramble: string;
-  currentScrambleSource?: string;
+  /** Resolve localized metadata when print is requested, then freeze it. */
+  currentScrambleSource?: string | (() => string);
   event: EventId;
   language: 'en' | 'zh';
   onError?: () => void;
@@ -35,6 +37,7 @@ export interface TimerPrintControllerProps {
 }
 
 interface TimerPrintSnapshot extends TimerPrintControllerProps {
+  currentScrambleSource?: string;
   generatedAt: number;
   solves: Solve[];
 }
@@ -55,15 +58,18 @@ export const TimerPrintController = forwardRef<
   const latestRef = useRef(props);
   const printingRef = useRef(false);
   const [snapshot, setSnapshot] = useState<TimerPrintSnapshot | null>(null);
-  latestRef.current = props;
+  useLayoutEffect(() => { latestRef.current = props; });
 
   useImperativeHandle(ref, () => ({
     print() {
       if (printingRef.current) return;
-      printingRef.current = true;
       const latest = latestRef.current;
+      const source = latest.currentScrambleSource;
+      const currentScrambleSource = typeof source === 'function' ? source() : source;
+      printingRef.current = true;
       setSnapshot({
         ...latest,
+        currentScrambleSource,
         generatedAt: Date.now(),
         solves: latest.solves.map((solve) => ({ ...solve })),
       });

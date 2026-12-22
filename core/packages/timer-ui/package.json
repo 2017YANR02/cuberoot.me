@@ -13,7 +13,6 @@
       "cubing": "react-dom",
       "html-to-image": "browser",
       "flag-icons": "react-dom",
-      "glisse": "react-dom",
       "lucide-react": "react-dom",
       "react": "react-dom",
       "react-dom": "react-dom",
@@ -471,7 +470,6 @@
     "@cuberoot/visualcube": "workspace:*",
     "cubing": "^0.63.3",
     "flag-icons": "^7.5.0",
-    "glisse": "1.0.2",
     "uqr": "^0.1.3"
   },
   "peerDependencies": {

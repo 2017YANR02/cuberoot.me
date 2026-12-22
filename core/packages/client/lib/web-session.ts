@@ -1,7 +1,7 @@
 'use client';
 
 import { decodeWebSession, type WebSessionUser } from '@cuberoot/shared/auth/web-session';
-import { embeddedSessionHeader, enableToolsSessionScope, webSessionStorageKey } from './embedded-session-scope';
+import { embeddedSessionHeader, enableToolsSessionScope, isInstalledToolsSession, webSessionStorageKey } from './embedded-session-scope';
 import { uuidV4 } from './uuid';
 import { persistItem } from './safe-storage';
 
@@ -21,7 +21,9 @@ let legacyToken: string | null = null;
 let cached: { marker: string; uid: number; token: string; expiresAt: number } | null = null;
 let pending: { marker: string; promise: Promise<string> } | null = null;
 let mutation: Promise<unknown> = Promise.resolve();
-const listeners = new Set<(user: WebSessionUser | null) => void>();
+type SessionListener = (user: WebSessionUser | null, scope?: 'document') => void;
+const listeners = new Set<SessionListener>();
+let rejectedToolsMarker: string | undefined;
 
 export function activateToolsWebSession(): boolean {
   if (!enableToolsSessionScope()) return false;
@@ -33,7 +35,7 @@ export function activateToolsWebSession(): boolean {
   return true;
 }
 
-export function subscribeWebSession(listener: (user: WebSessionUser | null) => void): () => void {
+export function subscribeWebSession(listener: SessionListener): () => void {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
@@ -62,6 +64,7 @@ function releaseReservation(marker: string): void {
 function markerFromStorage(reserved = reservationMarker()): string {
   if (reserved && pending?.marker === reserved) return reserved;
   const active = readSessionKey(WEB_SESSION_MARKER_KEY);
+  if (active === rejectedToolsMarker) return '';
   return !reserved || reserved === active ? active : '';
 }
 function notify(user: WebSessionUser | null): void { listeners.forEach(listener => listener(user)); }
@@ -239,7 +242,16 @@ export async function getWebAccessToken(token: string): Promise<string> {
     // A rejected cookie restore leaves no usable session for this marker. Do not
     // clear cookies or touch a newer login, and keep transient failures retryable.
     if (!oldToken && response.status === 401 && expectedRevision === revision && markerFromStorage() === token) {
-      forgetLocalWebSession();
+      // The two installed public tabs share a marker but renew independently.
+      // Whether this is the first restore or a renewal, only sign out this
+      // document. Explicit logout still revokes the shared session.
+      if (isInstalledToolsSession()) {
+        cached = null;
+        rejectedToolsMarker = token;
+        listeners.forEach(listener => listener(null, 'document'));
+      } else {
+        forgetLocalWebSession();
+      }
     }
     return accept(response, token, expectedRevision);
   });

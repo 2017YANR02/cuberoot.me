@@ -64,7 +64,7 @@ describe('shared display preferences', () => {
     const css = readFileSync(new URL(import.meta.resolve('@cuberoot/timer-ui/timer-workspace.css')), 'utf8');
     expect(app).toContain('timerHidesRunningUi(timer.machine.phase, store.settings)');
     expect(app).toContain('compact={store!.settings.compactScramble}');
-    expect(app).toMatch(/<div className="surface-chrome">\s*<TimerGoalProgress[\s\S]*?<TimerRoundPanel[\s\S]*?<\/div>/);
+    expect(app).toMatch(/<div className="surface-chrome">\s*\{Boolean\(trainingSettings.dailySolveGoal\) && <TimerGoalProgress[\s\S]*?<TimerRoundPanel[\s\S]*?<\/div>/);
     const rule = css.slice(0, css.indexOf('/* Web and installed'));
     for (const target of ['.surface-chrome', '.timer-workspace-panel', '[data-timer-hide-while-running]']) expect(rule).toContain(target);
     expect(rule).toContain(".shell-rail > :not(.solver-panel[data-layout='rail'])");

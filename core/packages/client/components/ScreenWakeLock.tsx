@@ -1,11 +1,14 @@
 'use client';
 
 import { useEffect } from 'react';
+import { isInstalledWebsiteSurface } from '@/lib/installed-content';
 
 /** Keeps the screen awake while a CubeRoot page is visible, when allowed. */
 export default function ScreenWakeLock() {
   useEffect(() => {
-    if (!('wakeLock' in navigator)) return;
+    // The installed host owns the screen lock. Its cross-origin frames
+    // cannot acquire one, even if we retry on every tap or keystroke.
+    if (!('wakeLock' in navigator) || isInstalledWebsiteSurface()) return;
 
     const wakeLock = navigator.wakeLock;
     let sentinel: WakeLockSentinel | null = null;

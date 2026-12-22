@@ -16,6 +16,10 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
   const playback = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
   const loadVideo = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
   const root = createRoot(document.createElement('div'));
+  const save = vi.fn(async () => {});
+  const close = vi.fn();
+  let dismiss: (() => boolean) | null = null;
+  if (source === 'Record') vi.doMock('@cuberoot/timer-ui/video/result', () => { throw new Error('Viewer unavailable'); });
   let finish!: (value: ReviewResult) => void;
   const reconstruct = vi.fn<NativeReviewProcessing['reconstruct']>((_options, progress) => {
     if (source === 'Choose video') progress(.60);
@@ -43,7 +47,7 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
       shareTransport: { origin: 'https://cuberoot.me', apiUrl: path => 'https://api.cuberoot.me' + path, fetcher: reserve, token: () => 'test-token', copy: copyLink },
       key, language: 'en', origin: 'https://cuberoot.me', scramble: "L L' F U", appearance: null,
       cubeComparison: { capture, solveOpening, render: solve => [solve.scramble, solve.moves?.map(move => move.m).join(' ')].join(' | ') },
-      onClose() {}, onDismissChange() {}, processing,
+      onClose: close, onDismissChange: next => { dismiss = next; }, onSave: save, processing,
     })));
   try {
     await open(1);
@@ -91,8 +95,20 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     expect(ring.textContent).toBe('');
     await advance(60000);
     expect(percent()).toBe(90);
+    // The simulated clock advances analysis but does not settle the viewer import.
+    await act(async () => { await vi.dynamicImportSettled(); });
     await act(async () => finish({ text: 'R U // cross', scramble: "U' R'", timeline: [{ offset: 1, timestampMs: 1000 }], openingMs: 0 }));
     expect(document.querySelector('.video-recon-result-notation pre')?.textContent).toContain('R U');
+    expect(save).toHaveBeenCalledOnce();
+    if (source === 'Record') {
+      // The host can close a finished review even if the viewer failed.
+      await act(async () => { dismiss?.(); });
+      expect(close).toHaveBeenCalledOnce();
+      vi.doUnmock('@cuberoot/timer-ui/video/result');
+      await act(async () => { button('Reload review tools').click(); await vi.dynamicImportSettled(); });
+      expect(save).toHaveBeenCalledOnce();
+      expect(reconstruct).toHaveBeenCalledOnce();
+    }
     await advance(100);
     expect(percent()).toBeGreaterThan(90);
     expect(percent()).toBeLessThan(100);
@@ -119,6 +135,7 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     expect(document.querySelector('.recon-move-current')?.textContent).toBe('R');
     expect(document.querySelector('iframe')).toBeNull();
   } finally {
+    vi.doUnmock('@cuberoot/timer-ui/video/result');
     localStorage.removeItem('timer.videoReview.useCurrentScramble');
     await act(async () => root.unmount());
     playback.mockRestore();

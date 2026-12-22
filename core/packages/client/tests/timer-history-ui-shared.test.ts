@@ -20,6 +20,7 @@ import {
   TimerHistoryTagBadges,
   TimerHistoryTagFilter,
   TimerInfoToast,
+  TimerResultsBody,
   type TimerHistoryQuickMenuLabels,
   type TimerHistoryCompareLabels,
   type TimerHistoryRowQuickMenu,
@@ -515,6 +516,53 @@ describe('shared history tag surfaces', () => {
     expect(host.querySelectorAll('.timer-history-row')).toHaveLength(1);
     expect(host.querySelector('.timer-history-row.is-pb .time')?.textContent).toContain('9.00');
     expect(host.querySelector('[data-tag-id="pb-single"]')).toBeNull();
+  });
+
+  it('limits mounted results without losing keyboard focus or the unfiltered scroll position', async () => {
+    const solves = Array.from({ length: 500 }, (_, i) =>
+      makeSolve({ id: String(i), ts: i, comment: i === 1 ? 'needle' : '' }));
+    const hide = new Map<Element, () => void>();
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(private notify: (entries: Partial<IntersectionObserverEntry>[]) => void) {}
+      observe(element: Element) {
+        hide.set(element, () => this.notify([{ isIntersecting: false, boundingClientRect: element.getBoundingClientRect() }]));
+      }
+      disconnect() {}
+    });
+    const render = (query = '', context = 'a', stats = false) => act(async () => {
+      root.render(createElement(TimerResultsBody, {
+        value: stats ? 'stats' : 'times', context, query, toolbar: null,
+        children: stats ? 'Stats' : createElement(HistoryPanel, {
+          minimal: true, searchQuery: query, historyContextKey: context, solves, isZh: false, onRowClick: vi.fn(),
+        }),
+      }));
+    });
+    try {
+      await render();
+      const panel = host.querySelector<HTMLElement>('.timer-results-panel-body')!;
+      Object.defineProperty(panel, 'clientHeight', { value: 400 });
+      const rows = panel.querySelectorAll<HTMLButtonElement>('[data-solve-id]');
+      expect(rows.length).toBeLessThan(solves.length);
+      const first = rows[0]!;
+      first.focus();
+      const batch = [...hide.keys()].find(element => element.contains(first))!;
+      await act(async () => hide.get(batch)!());
+      expect(document.activeElement).toBe(first);
+      await act(async () => first.blur());
+      expect(first.isConnected).toBe(false);
+
+      panel.scrollTop = 850;
+      await render('needle');
+      expect(panel.scrollTop).toBe(0);
+      expect(panel.querySelector('[data-solve-id]')?.getAttribute('data-solve-id')).toBe('1');
+      await render('needle', 'a', true);
+      await render();
+      expect(panel.scrollTop).toBe(850);
+      await render('', 'b');
+      expect(panel.scrollTop).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('renders one shared header, semantic day divider, and event-aware rolling cells', async () => {

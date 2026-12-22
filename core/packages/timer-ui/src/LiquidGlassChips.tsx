@@ -1,6 +1,6 @@
 'use client';
 
-import { SegmentedControl, TabBar } from 'glisse';
+import { SegmentedControl, TabBar } from '@app-foundation/ui-controls/glisse';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useNativeSegments, type SegmentChoice as Choice } from './useNativeSegments';
 import './LiquidGlassChips.css';

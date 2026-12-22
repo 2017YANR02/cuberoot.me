@@ -233,6 +233,47 @@ describe('HttpOnly web session client', () => {
     expect(fetcher.mock.calls.map(([, init]) => init.method)).toEqual(['GET', 'GET']);
   });
 
+  it.each(['restore', 'renew'])('isolates an installed tools %s rejection from a verified sibling', async phase => {
+    vi.stubGlobal('parent', {});
+    vi.stubGlobal('name', 'cuberoot-mobile-tools');
+    vi.resetModules();
+    const visible = await import('@/lib/web-session');
+    expect(visible.activateToolsWebSession()).toBe(true);
+    const profile = 'wca_user.installed-tools';
+    const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.method === 'POST') return response(body(init).generation);
+      if (init.method === 'DELETE') return new Response(null, { status: 204 });
+      return new Response(null, { status: 401 });
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const marker = await visible.establishWebSession('tools-login-credential');
+    localStorage.setItem(profile, JSON.stringify(user));
+    vi.resetModules();
+    const sibling = await import('@/lib/web-session');
+    const auth = await import('@/lib/auth-store');
+    expect(auth.getAuthUser()?.uid).toBe(user.uid);
+    if (phase === 'renew') {
+      const short = `header.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 40 }))}.signature`;
+      fetcher.mockResolvedValueOnce(response(marker.slice('web-session:'.length), short));
+      await expect(sibling.getWebAccessToken(marker)).resolves.toBe(short);
+    }
+    const savedProfile = localStorage.getItem(profile);
+    await expect(sibling.getWebAccessToken(marker)).rejects.toThrow();
+    expect(sibling.getWebSessionMarker()).toBe('');
+    expect(auth.getAuthUser()).toBeNull();
+    await expect(sibling.getWebAccessToken(marker)).rejects.toThrow('Session changed');
+    expect(fetcher).toHaveBeenCalledTimes(phase === 'renew' ? 3 : 2);
+    expect(visible.getWebSessionMarker()).toBe(marker);
+    expect(visible.peekWebAccessToken(marker)).toBe(access);
+    expect(JSON.parse(savedProfile!).uid).toBe(user.uid);
+    expect(localStorage.getItem(profile)).toBe(savedProfile);
+    const next = await sibling.establishWebSession('second-tools-credential');
+    expect(sibling.getWebSessionMarker()).toBe(next);
+    await sibling.clearWebSession();
+    expect(visible.getWebSessionMarker()).toBe('');
+    expect(localStorage.getItem(profile)).toBeNull();
+  });
+
   it('does not clear a newer sign-in on a late rejected restore', async () => {
     const marker = `web-session:${crypto.randomUUID()}`;
     localStorage.setItem(session.WEB_SESSION_MARKER_KEY, marker);

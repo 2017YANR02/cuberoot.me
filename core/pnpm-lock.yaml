@@ -1283,9 +1283,6 @@ importers:
       flag-icons:
         specifier: ^7.5.0
         version: 7.5.0
-      glisse:
-        specifier: 1.0.2
-        version: 1.0.2(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       html-to-image:
         specifier: ^1.11.13
         version: 1.11.13

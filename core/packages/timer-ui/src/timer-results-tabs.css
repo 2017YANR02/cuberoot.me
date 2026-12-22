@@ -1,6 +1,31 @@
 @import '@cuberoot/shared/timer/results-tabs.css';
 
-.history-view.timer-workspace-panel { background: var(--card); }
+.history-view.timer-workspace-panel {
+  /* On compact screens this is the whole view, outside the dock grid. */
+  height: 100%;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--card);
+}
+
+/* Keep tabs and Close reachable even on a phone with long histories. */
+.timer-workspace-panel > .shell-panel-tabs { flex: none; }
+.timer-results-toolbar { flex: none; padding: 12px 14px 0; }
+.timer-results-toolbar + .timer-results-panel-body { padding-block-start: 0; }
+.timer-workspace-panel > .timer-results-panel-body {
+  /* Contain absolutely positioned screen-reader labels. Otherwise they extend
+     the outer app scroll range and Page Down can move the entire panel away. */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block-end: max(18px, var(--app-nav-clearance, 0px));
+}
+.timer-results-panel-body .timer-history-workspace--minimal,
+.timer-results-panel-body .timer-history-workspace--minimal .history-list { overflow: visible; }
 
 /* Site scenery also frosts individual form controls. */
 .timer-workspace-panel :is(input[type="search"], .timer-statistics-chart-select, .timer-statistics-report) {

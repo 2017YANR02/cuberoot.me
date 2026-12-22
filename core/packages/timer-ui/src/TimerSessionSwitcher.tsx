@@ -592,9 +592,11 @@ export function TimerSessionSwitcher({
 export function TimerResultsSessionBar({ language, query, onQueryChange, ...props }: TimerSessionSwitcherProps & {
   language: 'en' | 'zh'; query: string; onQueryChange(query: string): void;
 }) {
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(Boolean(query));
   const searchInput = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (searchOpen) searchInput.current?.focus(); }, [searchOpen]);
+  // Show a retained filter after returning from statistics without summoning
+  // the keyboard. Only opening the empty search field needs autofocus.
+  useEffect(() => { if (searchOpen && !query) searchInput.current?.focus(); }, [searchOpen, query]);
   const label = { en: 'Search solves', zh: '搜索成绩' }[language];
   return <TimerSessionSwitcher {...props} inlineActions hideActions={searchOpen}
     labels={{ ...props.labels, newSession: { en: 'New', zh: '新建' }[language] }}

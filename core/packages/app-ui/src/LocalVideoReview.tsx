@@ -5,8 +5,6 @@ import { ReviewCubeOrbit } from '@cuberoot/timer-ui/video/cube-orbit';
 import { measuredCubeSampler } from '@cuberoot/timer-ui/video/captured-cube-replay';
 import { identity } from '@cuberoot/timer-ui/video/cube-replay-motion';
 import type { VideoCubeEngine } from '@cuberoot/timer-ui/video/timed-cubing-cube';
-import { compactVideoScramble } from '@cuberoot/timer-ui/video/solve-notation';
-import { ReviewResultView } from '@cuberoot/timer-ui/video/result';
 import { VideoShareButton, type VideoShareTransport } from '@cuberoot/timer-ui/video/share';
 import { TimerMoviePlayer } from '@cuberoot/timer-ui/video/movie-player';
 import { ReviewFailurePanel, type ReviewFailureReport, ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, ReviewStartButton, SolveRange, useReviewScramblePreference,
@@ -89,12 +87,13 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   const [cubeView, setCubeView] = useState(identity);
   const [fittedThrough, setFittedThrough] = useState<number>();
   const [result, setResult] = useState<ReviewResult>();
+  const [viewer, setViewer] = useState<typeof import('@cuberoot/timer-ui/video/result') | null>();
   const opening = result?.notation?.inferred && result.notation.analysis.solved ? result.scramble : undefined;
   const [compact, setCompact] = useState<{opening: string; scramble: string}>();
   useEffect(() => {
     if (!opening) return;
     let active = true;
-    void compactVideoScramble(opening).then(scramble => {
+    void import('@cuberoot/timer-ui/video/solve-notation').then(m => m.compactVideoScramble(opening)).then(scramble => {
       if (active) setCompact({opening, scramble});
     }).catch(() => {});
     return () => { active = false; };
@@ -127,6 +126,13 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   function clearFailure() {
     setError('');
     setFailure(undefined);
+  }
+
+  // Keep the native picker on the original user gesture. Loading the viewer
+  // may overlap detection, but must never delay completion, saving or exit.
+  function loadViewer() {
+    setViewer(undefined);
+    void import('@cuberoot/timer-ui/video/result').then(setViewer, () => setViewer(null));
   }
 
   async function pick(source: 'library' | 'camera') {
@@ -191,6 +197,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     setFittedThrough(range.start);
     setPhase('processing');
     setPosition(range.start);
+    if (!viewer) loadViewer();
     try {
       const review = await processing.reconstruct({ session, id: clip.id, ...range, crop, language, scramble: useSelectedScramble ? selectedScramble : '' },
         fraction => {
@@ -286,7 +293,12 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
           {split && cubeComparison && clip.recordingStartedAt !== undefined && <h3>{t('视频复盘结果', 'Video reconstruction')}</h3>}
           {split ? <ReviewResultPanels movie={movie} frameProgress={frameProgress}
             movieAspect={clip.width / clip.height}>
-            {result ? <ReviewResultView shareAction={shareTransport && processing.uploadMovie && ((snapshot, identity) => <VideoShareButton
+            {result && !viewer ? <section className="video-recon-result-notation" aria-busy={viewer === undefined}>
+              <pre>{result.text}</pre>
+              {viewer === null && <button type="button" className="btn-secondary" onClick={loadViewer}>
+                {t('重新加载复盘工具', 'Reload review tools')}
+              </button>}
+            </section> : result && viewer ? <viewer.ReviewResultView shareAction={shareTransport && processing.uploadMovie && ((snapshot, identity) => <VideoShareButton
               key={JSON.stringify([clip.id, range.start, range.end, identity])} language={language} transport={shareTransport}
               snapshot={() => ({ ...snapshot(), ...range, wireframes: result.width && result.height
                 ? result.wireframes?.map(row => packWireframe(row, result.width!, result.height!, crop)) : undefined })} upload={(url, token) => processing.uploadMovie!(session, clip.id, url, token)} />)}

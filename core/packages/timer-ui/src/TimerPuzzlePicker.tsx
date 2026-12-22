@@ -1,13 +1,14 @@
 import { insideFlyoutTriangle, MENU_AIM_DELAY, type HoverPoint } from './menu-aim';
 import { TimerMenuPresence, TimerMenuSurface } from './TimerMenuSurface';
 import { methodStageLabel, variantLabel, stageMenuLabel } from '@cuberoot/shared/timer/scramble-variants';
-import { CubingIcon } from '@cuberoot/event-icon';
+import type { CubingIconProps } from '@cuberoot/event-icon';
+import { EventIcon } from '@cuberoot/event-icon/event';
 import { NxNOrderInputRow } from './NxNOrderInput';
 import { TIMER_ORDER_MIN, TIMER_ORDER_MAX, isTimerCustomCube, eventInfo } from '@cuberoot/shared/timer/types';
 import { TIMER_333_SCRAMBLE_TYPES, timerEventIdFromSelector, timerPuzzleSelection } from '@cuberoot/shared/timer';
 import { Boxes, Check, ChevronDown, ChevronRight, Star } from 'lucide-react';
 import type { NativeTimerMenu } from './native-timer-menu';
-import { createContext, memo, useContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { createContext, lazy, memo, Suspense, useContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 
 import {
   TIMER_OVERLAY_IDS,
@@ -20,8 +21,16 @@ import { SearchInput } from './SearchInput';
 import { usePopoverDismiss } from './usePopoverDismiss';
 import { usePopoverPosition } from './usePopoverPosition';
 
+// The default trigger only needs the small WCA set. Load structural puzzle
+// artwork when a non-WCA trigger or menu item is actually displayed.
+const PuzzleIcon = lazy(() => import('@cuberoot/event-icon').then(m => ({ default: m.CubingIcon })));
 // Closing a sibling menu on pointerdown must not replace the pressed SVG before click.
-const PickerIcon = memo(CubingIcon);
+const PickerIcon = memo(function PickerIcon({ icon, className }: Pick<CubingIconProps, 'icon' | 'className'>) {
+  if (icon.startsWith('event-')) return <EventIcon event={icon} ariaLabel={icon} className={className} />;
+  return <Suspense fallback={<span className={`cubing-icon ${icon} ${className}`} aria-label={icon} />}>
+    <PuzzleIcon icon={icon} className={className} />
+  </Suspense>;
+});
 
 export interface TimerPuzzlePickerItem {
   id: string;

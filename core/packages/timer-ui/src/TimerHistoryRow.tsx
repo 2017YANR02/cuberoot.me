@@ -484,6 +484,7 @@ export function TimerHistoryRow({
   return (
     <>
       <button
+        data-solve-id={solve.id}
         aria-expanded={quickEnabled ? quickMenuOpen && menuRequest !== null : undefined}
         aria-haspopup={quickEnabled ? 'menu' : undefined}
         aria-pressed={selectionMode === 'none' ? undefined : selected}

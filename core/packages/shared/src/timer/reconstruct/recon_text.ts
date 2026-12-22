@@ -56,7 +56,6 @@ import { canonicalize3x3WideMoves, timerHalfTurns, toMoveStringStrict } from '..
  */
 
 import { patternFromAlg } from '../../recon/cube3';
-import { buildCommentSuggestions, crossFamilyCancelInto } from '../../recon/popup_suggest';
 import { sliceSplitTable } from '../../recon_slice';
 import { detectStage } from '../../recon/stage_detect';
 import { solved, toFaceletString } from './state';
@@ -1601,6 +1600,9 @@ export async function buildReconText(input: ReconTextInput): Promise<ReconTextRe
       } else if (!isCfop) {
         label = span.label ?? null;
       } else {
+        // Training statistics use this module without generating annotations.
+        // Only an unlabelled CFOP line needs the algorithm lookup tables.
+        const { buildCommentSuggestions, crossFamilyCancelInto } = await import('../../recon/popup_suggest');
         // Pair rows continue the established cross. Initial cross discovery
         // and last-layer transitions retain their existing suggestion rules.
         const labelCrossFace = span.kind === 'f2l' ? crossFaceHome : undefined;

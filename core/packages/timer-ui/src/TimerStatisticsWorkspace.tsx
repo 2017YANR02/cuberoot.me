@@ -1,4 +1,4 @@
-import { Button, Select } from 'glisse';
+import { Button, Select } from '@app-foundation/ui-controls/glisse';
 import { FileChartColumn } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EventId, Solve } from '@cuberoot/shared/timer';

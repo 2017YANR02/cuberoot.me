@@ -1,12 +1,77 @@
 import { X } from 'lucide-react';
+import { Component, createContext, createRef, useMemo, type ReactNode } from 'react';
 import { TIMER_RESULTS_TABS_COPY } from '@cuberoot/shared/timer/history';
 import { useNativeSegments } from './useNativeSegments';
 import './timer-results-tabs.css';
 
+type ResultsView = 'times' | 'stats';
+
+/** One bookmark per list. Statistics owns its own scroll reset on mount. */
+type Bookmark = { top: number; row?: { id: string; offset: number } };
+const positionFor = (...key: string[]) => ({ key: JSON.stringify(key), bookmark: createRef<Bookmark>() });
+type HistoryPosition = ReturnType<typeof positionFor>;
+export const HistoryPositionContext = createContext<HistoryPosition | null | undefined>(undefined);
+
+// React calls getSnapshotBeforeUpdate before *any* DOM changes. In a layout
+// effect cleanup the incoming chart may already have moved the outgoing rows.
+class ResultsViewport extends Component<{ position: HistoryPosition | null; children: ReactNode }> {
+  private body = createRef<HTMLDivElement>();
+
+  private rows() {
+    return Array.from(this.body.current!.querySelectorAll<HTMLElement>('[data-solve-id]'));
+  }
+
+  getSnapshotBeforeUpdate(previous: Readonly<typeof this.props>) {
+    if (previous.position === this.props.position) return false;
+    const panel = this.body.current!;
+    if (previous.position && panel.clientHeight) {
+      const top = panel.getBoundingClientRect().top;
+      const edge = panel.querySelector('.timer-history-columns-head')?.getBoundingClientRect().bottom ?? top;
+      const row = panel.scrollTop > 0 && this.rows().find(item => item.getBoundingClientRect().bottom > edge);
+      previous.position.bookmark.current = {
+        top: panel.scrollTop,
+        row: row && row.dataset.solveId ? { id: row.dataset.solveId, offset: row.getBoundingClientRect().top - top } : undefined,
+      };
+    }
+    return true;
+  }
+
+  componentDidUpdate(_props: unknown, _state: unknown, changed: boolean) {
+    if (!changed) return;
+    const panel = this.body.current!;
+    const saved = this.props.position?.bookmark.current;
+    const anchor = saved?.row;
+    const target = anchor && this.rows().find(item => item.dataset.solveId === anchor.id);
+    panel.scrollTop = target && anchor
+      ? panel.scrollTop + target.getBoundingClientRect().top - panel.getBoundingClientRect().top - anchor.offset
+      : saved?.top ?? 0;
+  }
+
+  render() {
+    return <div ref={this.body} className="shell-panel-body timer-workspace-panel-body timer-results-panel-body">
+      <HistoryPositionContext.Provider value={this.props.position}>{this.props.children}</HistoryPositionContext.Provider>
+    </div>;
+  }
+}
+
+/** Keep search in reach and restore the unfiltered position when it closes.
+ * Switching sessions/events starts at the newest result again. */
+export function TimerResultsBody({ value, context, query, toolbar, children }: {
+  value: ResultsView; context: string; query: string; toolbar: ReactNode; children: ReactNode;
+}) {
+  const history = useMemo(() => positionFor(context), [context]);
+  const matches = useMemo(() => positionFor(context, query), [context, query]);
+  const position = value === 'times' ? (query.trim() ? matches : history) : null;
+  return <>
+    {value === 'times' && <div className="timer-results-toolbar">{toolbar}</div>}
+    <ResultsViewport position={position}>{children}</ResultsViewport>
+  </>;
+}
+
 /** The compact results rail has two views; statistics includes its chart. */
 export function TimerResultsTabs({ value, onChange, onClose, language }: {
-  value: 'times' | 'stats';
-  onChange(value: 'times' | 'stats'): void;
+  value: ResultsView;
+  onChange(value: ResultsView): void;
   onClose?(): void;
   language: 'en' | 'zh';
 }) {

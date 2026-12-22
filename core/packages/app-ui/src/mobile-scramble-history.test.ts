@@ -339,7 +339,7 @@ describe('mobile displayed-scramble history', () => {
     expect(historyHtml.match(/data-stat="mo3"/g)).toHaveLength(3);
     expect(historyHtml).toContain('aria-label="; mo3: 2.00, PB"');
     // Shared history accents the PB result row instead of repeating a badge.
-    const pbRows = [...historyHtml.matchAll(/<button class="([^"]*timer-history-row[^"]*)"[^>]*>([\s\S]*?)<\/button>/g)]
+    const pbRows = [...historyHtml.matchAll(/<button\b[^>]*\bclass="([^"]*timer-history-row[^"]*)"[^>]*>([\s\S]*?)<\/button>/g)]
       .filter(([, classes]) => classes.split(' ').includes('is-pb'));
     expect(pbRows).toHaveLength(1);
     expect(pbRows[0][2]).toContain('<span class="time">1.00');

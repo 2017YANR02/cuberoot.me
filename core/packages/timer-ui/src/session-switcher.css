@@ -233,6 +233,15 @@
   color: var(--faint-foreground);
 }
 
+/* On iOS a small editor can leave the entire results panel zoomed in
+   after the keyboard closes. Preserve the user's own pinch zoom. */
+@media (any-pointer: coarse) {
+  .tsession-search input,
+  .tsession-input {
+    font-size: max(16px, 1rem);
+  }
+}
+
 .tsession-input-wrap .clear-btn {
   width: 44px;
   height: 44px;

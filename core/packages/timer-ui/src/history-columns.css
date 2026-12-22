@@ -10,7 +10,7 @@
   gap: 8px;
   padding: 5px 14px;
   border-bottom: 1px solid var(--shell-divider);
-  background: transparent;
+  background: var(--card);
   color: var(--muted-foreground);
   font-size: 11px;
 }

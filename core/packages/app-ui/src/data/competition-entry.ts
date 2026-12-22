@@ -135,7 +135,7 @@ async function resolveEntry(id: string, signal: AbortSignal) {
 
 // Resolve lazily. Keep the mounted document (including its filters and scroll)
 // while returning to the same event. Never display another account's target.
-export function useCompetitionEntry(active: boolean, online: boolean, owner: string, id: string, retry: number) {
+export function useCompetitionEntry(active: boolean, online: boolean, owner: string, id: string, retry: number, preload = false) {
   const [saved, setSaved] = useState<{
     owner: string; path: string | null; checkedAt: number; changeAt: number; retry: number;
     schedule?: { id: string; activities: Activity[] };
@@ -143,8 +143,11 @@ export function useCompetitionEntry(active: boolean, online: boolean, owner: str
   const [roundTime, setRoundTime] = useState(0);
   const known = saved?.owner === owner ? saved : undefined;
   const valid = WCA_ID_REGEX.test(id);
+  // Opening a tab while its first lookup is in flight must not restart the
+  // entire set of registration, history and schedule requests.
+  const enabled = online && valid && (active || (preload && (!known || retry !== known.retry)));
   useEffect(() => {
-    if (!active || !online || !valid) return;
+    if (!enabled) return;
     let pending: AbortController | undefined;
     let stopped = false;
     const refresh = async () => {
@@ -183,7 +186,7 @@ export function useCompetitionEntry(active: boolean, online: boolean, owner: str
       pending?.abort();
       document.removeEventListener('visibilitychange', check);
     };
-  }, [active, online, owner, id, valid, known, retry]);
+  }, [enabled, owner, id, known, retry]);
   // Advance locally at round boundaries without polling or refreshing the roster.
   const round = useMemo(() => known?.schedule && scheduledEntry(
     Math.max(known.checkedAt, roundTime), known.schedule.id, known.schedule.activities,

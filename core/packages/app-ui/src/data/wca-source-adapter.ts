@@ -43,6 +43,8 @@ const scramblePromises = new Map<string, Promise<MobileWcaScrambleRow[] | null>>
 const competitionCatalog = createTimerWcaCompetitionCatalog({ statsUrl: mobileStaticUrl, fetcher: (...args) => fetch(...args) });
 export const displayMobileWcaCompetitionName = competitionCatalog.displayName;
 export const loadMobileWcaCompetitions = competitionCatalog.load;
+export const loadMobileWcaSource = competitionCatalog.loadSource;
+export const loadMobileWcaNames = competitionCatalog.loadNames;
 
 function requireScrambleRows(payload: unknown): MobileWcaScrambleRow[] {
   const rows = parseTimerWcaCompetitionScrambles(payload);

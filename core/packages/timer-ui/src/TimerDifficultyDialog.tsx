@@ -3,7 +3,7 @@ import { getUsableViewport } from './host-viewport';
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
-import { Button } from 'glisse';
+import { Button } from '@app-foundation/ui-controls/glisse';
 import { usePopoverDismiss } from './usePopoverDismiss';
 import { modalFocusableElements } from './modal-focus';
 import './timer-difficulty-dialog.css';

@@ -1,6 +1,6 @@
 'use client';
 
-import { Input, Select } from 'glisse';
+import { Input, Select } from '@app-foundation/ui-controls/glisse';
 import { ChartNoAxesColumnIncreasing, Target } from 'lucide-react';
 import { memo, useContext, useMemo, useRef, useState } from 'react';
 import type { EventId, RollingStatKey, Solve } from '@cuberoot/shared/timer';

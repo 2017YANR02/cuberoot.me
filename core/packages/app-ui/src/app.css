@@ -201,6 +201,7 @@ button {
 }
 
 .view-container {
+  position: relative;
   min-width: 0;
   min-height: 0;
   overflow-x: hidden;
@@ -216,6 +217,17 @@ button {
   min-height: 0;
   overflow: hidden;
   background: var(--background);
+}
+
+/* ArkWeb resets a frame's scroll when its parent has display:none. Keep a
+ * visited document sized but invisible, inert and outside the active layout.
+ * Speculative loads still use the native hidden behaviour. */
+.web-surface[data-visited][hidden] {
+  display: block;
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .app-shell[data-surface-top-bar] .installed-account { padding-top: var(--surface-bar-offset); }
@@ -263,7 +275,7 @@ button {
 
 .web-surface.web-surface--account:not([hidden]) { display: flex; flex-direction: column; }
 .web-surface.web-surface--account iframe { flex: 1; min-height: 0; }
-.web-surface--account iframe[aria-hidden="true"] { visibility: hidden; }
+.web-surface iframe[aria-hidden="true"] { visibility: hidden; }
 .web-surface--account iframe[hidden] { display: none; }
 .android-update-notice { flex: 0 1 auto; max-height: 45%; overflow: auto; padding: 8px 12px; border-bottom: 1px solid var(--shell-divider); }
 .android-update-notice .action-row { flex-wrap: wrap; }

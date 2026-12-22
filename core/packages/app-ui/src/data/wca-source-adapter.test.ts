@@ -21,6 +21,47 @@ afterEach(() => {
 });
 
 describe('mobile WCA competition-scramble adapter', () => {
+  it('loads only the small country map and requested translations for shared solo and battle sources', async () => {
+    vi.resetModules();
+    const fetcher = vi.fn(async (url: string) => Response.json(url.endsWith('/comp_countries.json')
+      ? { A2026: 'China', B2026: 'United States' }
+      : { 'A Open 2026': '2026WCA示例赛' }));
+    vi.stubGlobal('fetch', fetcher);
+    const { loadMobileWcaSource: load } = await import('./wca-source-adapter');
+    await expect(load('B2026', 'B Open 2026', 'en')).resolves.toEqual({
+      id: 'B2026', selectedDisplayName: 'B Open 2026', country: 'US',
+    });
+    expect(fetcher.mock.calls.map(([url]) => url.split('/').pop())).toEqual(['comp_countries.json']);
+    const [first, other] = await Promise.all([load('A2026', 'A Open 2026', 'zh'), load('B2026', 'B Open 2026', 'zh')]);
+    expect(first).toEqual({ id: 'A2026', selectedDisplayName: '示例赛2026', country: 'CN' });
+    expect(other.country).toBe('US');
+    expect(fetcher.mock.calls.map(([url]) => url.split('/').pop())).toEqual(['comp_countries.json', 'comp_names_zh.json']);
+  });
+
+  it('retries optional source data and recovers legacy id-only names from the catalog', async () => {
+    vi.resetModules();
+    let offline = true;
+    const fetcher = vi.fn(async (url: string) => {
+      if (offline) throw new Error('offline');
+      if (url.endsWith('/comp_countries.json')) return Response.json({ Example: 'Japan' });
+      if (url.endsWith('/all_past_comps.json')) return Response.json([
+        { id: 'Example', name: 'Example 2026', country: 'JP', start_date: '2026-01-01' },
+      ]);
+      return Response.json(url.endsWith('/comp_names_zh.json') ? {} : []);
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const { loadMobileWcaSource: load, loadMobileWcaCompetitions } = await import('./wca-source-adapter');
+    expect((await load('Example', 'Example 2026', 'en')).country).toBeUndefined();
+    offline = false;
+    expect((await load('Example', 'Example 2026', 'en')).country).toBe('JP');
+    await loadMobileWcaCompetitions('en');
+    fetcher.mockClear();
+    expect(await load('Example', 'Example', 'en')).toEqual({
+      id: 'Example', selectedDisplayName: 'Example 2026', country: 'JP',
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('does not fall through to the direct endpoint after cancellation', async () => {
     const controller = new AbortController();
     const fetcher = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => (

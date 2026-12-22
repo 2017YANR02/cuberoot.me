@@ -3,10 +3,12 @@ import { browserClipboardTransport } from './browser-clipboard';
 import MoreToggle from './MoreToggle';
 import type { TimerOverlayControlProps } from './timer-overlay-control';
 
-import { Fragment, useEffect, useMemo, useRef, useState, useLayoutEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
+import { Fragment, useContext, useEffect, useMemo, useRef, useState, useLayoutEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
 import LazyVisible from './recon/LazyVisible';
+import { HistoryPositionContext } from './TimerResultsTabs';
 import { X, CheckSquare, Trash2, MoreVertical } from 'lucide-react';
 import { eventInfo, type Solve, type Penalty } from '@cuberoot/shared/timer';
+import { timerPracticeLabels } from '@cuberoot/shared/timer/practice-stats';
 import {
   TIMER_HISTORY_PENALTIES,
   TIMER_HISTORY_QUICK_ACTION_COPY,
@@ -84,17 +86,34 @@ const MOBILE_QUERY = '(max-width: 480px)';
 const HISTORY_BATCH = 40;
 const HIDDEN_ROW_TAGS = new Set<TimerHistoryTagId>(['pb-single', 'pb-ao5', 'pb-ao12']);
 
-/** Defer creating the actual row components, not just their paint. The full
- * filtered list stays searchable and its original indices drive every action. */
-function HistoryRows({ solves, minimal, children }: {
-  solves: Solve[]; minimal: boolean; children: (solve: Solve) => ReactNode;
-}) {
-  if (!minimal || solves.length <= HISTORY_BATCH) return solves.map(children);
+type RowListProps = { solves: Solve[]; children: (solve: Solve) => ReactNode };
+
+function HistoryRows({ minimal, ...rows }: RowListProps & { minimal: boolean }) {
+  const position = useContext(HistoryPositionContext);
+  if (!minimal) return rows.solves.map(rows.children);
+  if (position === null) return null;
+  return <CompactHistoryRows key={position?.key} initialId={position?.bookmark.current?.row?.id} {...rows} />;
+}
+
+function RowBatch({ solves, start, children }: RowListProps & { start: number }) {
+  return solves.slice(start, start + HISTORY_BATCH).map(children);
+}
+
+/** Mount the preceding batch with a restored row. Its wrapped lines can
+ * otherwise push the row down after WebKit scrolls to the saved offset. */
+function CompactHistoryRows({ solves, children, initialId }: RowListProps & { initialId?: string }) {
+  const [initialBatch] = useState(() => {
+    const index = initialId ? solves.findIndex(solve => solve.id === initialId) : 0;
+    return Math.max(0, Math.floor(index / HISTORY_BATCH));
+  });
+  if (solves.length <= HISTORY_BATCH) return solves.map(children);
   return Array.from({ length: Math.ceil(solves.length / HISTORY_BATCH) }, (_, index) => {
     const start = index * HISTORY_BATCH;
-    const batch = solves.slice(start, start + HISTORY_BATCH);
-    return <LazyVisible key={index} initiallyVisible={index === 0} minHeight={batch.length * 44}>
-      <HistoryRows solves={batch} minimal={false}>{children}</HistoryRows>
+    const count = Math.min(solves.length - start, HISTORY_BATCH);
+    const initial = index === initialBatch || index === initialBatch - 1;
+    return <LazyVisible key={index} initiallyVisible={initial} minHeight={count * 44}
+      unmountWhenHidden scrollRoot=".timer-results-panel-body" rootMargin="900px 0px">
+      <RowBatch solves={solves} start={start}>{children}</RowBatch>
     </LazyVisible>;
   });
 }
@@ -865,8 +884,7 @@ export function TimerHistoryWorkspace({
       <div className="history-list">
         {solves.length === 0 && (
           <div className="history-empty">
-            {tr({ zh: '还没有成绩。按住空格开始计时。', en: 'No solves yet. Hold space to start.'
-            })}
+            {timerPracticeLabels(tr).empty}
             {onMigrate && <button type="button" className="hint-btn" data-no-timer onClick={onMigrate}>
               {tr({ zh: '从 csTimer 或 DCTimer 迁移', en: 'Migrate from csTimer or DCTimer' })}
             </button>}

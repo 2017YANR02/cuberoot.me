@@ -394,17 +394,8 @@
   z-index: 61;
   padding-top: var(--sat);
   padding-bottom: env(safe-area-inset-bottom);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
 }
-.shell-panel-body {
-  flex: 1;
-  min-height: 0;
-  overflow: visible;
-}
-.shell-panel--sheet .shell-panel-tabs,
-.shell-panel--sheet .shell-panel-body { flex: 0 0 auto; }
-.timer-shell .shell-panel--sheet { overflow-y: auto; }
 .shell-panel-body::-webkit-scrollbar { width: 10px; }
 .shell-panel-body::-webkit-scrollbar-track { background: transparent; }
 .shell-panel-body::-webkit-scrollbar-thumb {

@@ -17,11 +17,18 @@ describe('installed website surfaces', () => {
     expect(app.match(/<iframe/g)).toHaveLength(1);
     expect(app).toContain('MOBILE_EMBED_SURFACES.map((surface) =>');
     expect(app).toContain('<AccountHome auth={auth}');
-    expect(app).toContain("hidden={view !== surface || (surface === 'account' && !accountDetails)}");
+    expect(app).toContain("const inactive = view !== surface || (surface === 'account' && !accountDetails);");
+    expect(app).toContain('hidden={inactive}');
+    expect(app).toContain('inert={inactive}');
+    expect(app).toContain("data-visited={openedWebViews[surface] === 'visited' ? '' : undefined}");
+    const retained = css.match(/\.web-surface\[data-visited\]\[hidden\] \{([^}]+)\}/)?.[1];
+    expect(retained).toContain('display: block');
+    expect(retained).toContain('visibility: hidden');
+    expect(retained).toContain('pointer-events: none');
   });
 
   it('hides the pending Account frame and the legacy in-frame sign-in form visually', () => {
-    expect(css).toMatch(/\.web-surface--account iframe\[aria-hidden="true"\] \{ visibility: hidden; \}/);
+    expect(css).toMatch(/\.web-surface iframe\[aria-hidden="true"\] \{ visibility: hidden; \}/);
     expect(embeddedCss).toMatch(/:root\[data-native-account-detail-frame\] \.settings-panel-page \[data-mobile-auth-entry\] \{\s*display: none;/);
   });
 

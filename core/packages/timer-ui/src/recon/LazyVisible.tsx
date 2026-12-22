@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 export default function LazyVisible({
   children,
   rootMargin = '300px',
+  scrollRoot,
   minHeight = 320,
   className,
   unwrapWhenVisible = false,
@@ -27,6 +28,8 @@ export default function LazyVisible({
   children: ReactNode;
   /** 提前量:容器距视口多远就预挂(默认提前 300px,滚到时已就绪) */
   rootMargin?: string;
+  /** Apply rootMargin inside a scrolling panel as well as a full page. */
+  scrollRoot?: string;
   /** 未挂载时占位最小高度,避免滚动跳动 */
   minHeight?: number;
   className?: string;
@@ -44,6 +47,7 @@ export default function LazyVisible({
   const ref = useRef<HTMLDivElement & HTMLSpanElement>(null);
   const [show, setShow] = useState(initiallyVisible);
   const revealed = useRef(initiallyVisible);
+  const [measured, setMeasured] = useState<{ estimate: number; height: number }>();
   const onVisibleRef = useRef(onVisible);
   useEffect(() => { onVisibleRef.current = onVisible; }, [onVisible]);
 
@@ -54,35 +58,66 @@ export default function LazyVisible({
     // 老浏览器无 IntersectionObserver:直接挂载(失去懒加载但功能不丢)。
     if (typeof IntersectionObserver === 'undefined') { revealed.current = true; setShow(true); onVisibleRef.current?.(); return; }
     let disconnected = false;
+    let release: (() => void) | undefined;
     const disconnect = () => {
       if (disconnected) return;
       disconnected = true;
+      release?.();
       io.disconnect();
     };
     const io = new IntersectionObserver(
       (entries) => {
         if (disconnected) return;
-        const visible = entries.some((e) => e.isIntersecting);
+        const entry = entries[entries.length - 1];
+        const visible = entry.isIntersecting;
         if (unmountWhenHidden) {
+          release?.();
+          if (!visible && scrollRoot && el.hasChildNodes()) {
+            const height = entry.boundingClientRect.height;
+            if (height > 0) setMeasured(height === minHeight ? undefined : { estimate: minHeight, height });
+            // Focus may leave a retained row without any more intersections.
+            // Listen only while an off-screen batch still owns an interaction.
+            const busy = () => el.contains(document.activeElement) || !!el.querySelector('[aria-expanded="true"]');
+            if (busy()) {
+              const check = () => {
+                if (release !== stop || busy()) return;
+                stop();
+                setShow(false);
+              };
+              const blur = () => queueMicrotask(check);
+              const observer = new MutationObserver(check);
+              const stop = () => {
+                release = undefined;
+                observer.disconnect();
+                el.removeEventListener('focusout', blur);
+              };
+              release = stop;
+              observer.observe(el, { subtree: true, attributeFilter: ['aria-expanded'] });
+              el.addEventListener('focusout', blur);
+              return;
+            }
+          }
           setShow(visible);
-        } else if (visible) {
+        } else if (entries.some(e => e.isIntersecting)) {
           revealed.current = true;
           setShow(true);
           onVisibleRef.current?.();
           disconnect();
         }
       },
-      { rootMargin },
+      { rootMargin, root: scrollRoot ? el.closest(scrollRoot) : null },
     );
     io.observe(el);
     return disconnect;
-  }, [rootMargin, unmountWhenHidden]);
+  }, [minHeight, rootMargin, scrollRoot, unmountWhenHidden]);
 
   if (show && unwrapWhenVisible && !unmountWhenHidden) return children;
 
   const Container = inline ? 'span' : 'div';
   return (
-    <Container ref={ref} className={className} data-lazy-visible={show} style={{ ...(!show ? { minHeight } : {}), ...style }}>
+    <Container ref={ref} className={className} data-lazy-visible={show} style={{
+      ...(!show ? { minHeight: measured?.estimate === minHeight ? measured.height : minHeight } : {}), ...style,
+    }}>
       {show ? children : null}
     </Container>
   );

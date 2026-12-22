@@ -1,6 +1,6 @@
 'use client';
 
-import { Select } from 'glisse';
+import { Select } from '@app-foundation/ui-controls/glisse';
 import { useContext, useMemo, useState } from 'react';
 import type { EventId } from '@cuberoot/shared/timer';
 import {

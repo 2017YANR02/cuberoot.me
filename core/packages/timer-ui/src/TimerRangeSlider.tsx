@@ -1,4 +1,4 @@
-import { Slider } from 'glisse';
+import { Slider } from '@app-foundation/ui-controls/glisse';
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 
 export const orderedDragRange = (anchor: number, moving: number): [number, number] => (

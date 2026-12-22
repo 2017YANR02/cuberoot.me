@@ -20,6 +20,10 @@ export function webSessionStorageKey(key: string): string {
   return isolatedTools ? key + '.installed-tools' : key;
 }
 
+export function isInstalledToolsSession(): boolean {
+  return isolatedTools;
+}
+
 export function embeddedSessionHeader(): Record<string, string> {
   if (typeof window === 'undefined' || window.parent === window) return {};
   return { 'X-Web-Session-Embedded': isolatedTools ? 'tools' : '1' };

@@ -19,7 +19,7 @@ export function TimerHistoryColumnsHeader({
   resultLabel,
 }: TimerHistoryColumnsHeaderProps) {
   return (
-    <div className={['timer-history-columns-head', picker ? 'has-rolling' : ''].filter(Boolean).join(' ')}>
+    <div data-site-surface="heading" className={['timer-history-columns-head', picker ? 'has-rolling' : ''].filter(Boolean).join(' ')}>
       <span className="idx">#</span>
       <span>{resultLabel}</span>
       {picker && <div className="timer-history-columns-picker">{picker}</div>}

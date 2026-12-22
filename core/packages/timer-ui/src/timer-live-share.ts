@@ -1,9 +1,21 @@
 'use client';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { applyTimerLivePatch, createTimerLivePublisher, parseTimerLiveSession, parseTimerLiveDetail,
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { applyTimerLivePatch, createTimerLivePublisher, timerLiveHistory, parseTimerLiveSession, parseTimerLiveDetail,
   parseTimerLiveSnapshot, TIMER_LIVE_MAX_BYTES, TIMER_LIVE_PATH, TIMER_LIVE_STALE_MS,
   type TimerLiveCredential, type TimerLiveSession, type TimerLiveSnapshot, type TimerLiveSource, type TimerLiveConnection } from '@cuberoot/shared/timer/live-share';
 import type { Solve } from '@cuberoot/shared/timer';
+
+/** Most sessions never broadcast. Flatten only for a goal, replay or live
+ * request, and sort/encode the bounded history once per session change. */
+export function useTimerSessionHistory(byEvent: Readonly<Record<string, Solve[] | undefined>> | undefined) {
+  return useMemo(() => {
+    let all: Solve[] | undefined;
+    let summaries: Solve[] | undefined;
+    const solves = () => all ??= Object.values(byEvent ?? {}).flatMap(list => list ?? []);
+    const live = () => summaries ??= timerLiveHistory(solves());
+    return { solves, live };
+  }, [byEvent]);
+}
 
 export interface TimerLiveTransport {
   apiUrl(path: string): string;

@@ -104,9 +104,11 @@ describe('TimerPrintController lifecycle', () => {
     let finishTransport: (() => void) | undefined;
     const transport = vi.fn(() => new Promise<void>((resolve) => { finishTransport = resolve; }));
     const ref = createRef<TimerPrintControllerHandle>();
-    await act(async () => { root.render(createElement(TimerPrintController, { ...props(transport), ref })); });
+    const currentScrambleSource = vi.fn(() => 'Localized competition');
+    await act(async () => { root.render(createElement(TimerPrintController, { ...props(transport), currentScrambleSource, ref })); });
 
     expect(document.querySelector('.timer-print-portal')).toBeNull();
+    expect(currentScrambleSource).not.toHaveBeenCalled();
     act(() => {
       ref.current?.print();
       ref.current?.print();
@@ -116,6 +118,8 @@ describe('TimerPrintController lifecycle', () => {
     expect(document.body.classList.contains('timer-printing')).toBe(true);
     expect(document.querySelectorAll('.timer-print-portal')).toHaveLength(1);
     expect(document.querySelector('.timer-print-document')?.textContent).toContain('Practice');
+    expect(document.querySelector('.timer-print-document')?.textContent).toContain('Localized competition');
+    expect(currentScrambleSource).toHaveBeenCalledOnce();
 
     await act(async () => {
       finishTransport?.();

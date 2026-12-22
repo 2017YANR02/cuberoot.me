@@ -17,9 +17,7 @@ import { renderMegaScrambleSvg, DEFAULT_MEGA_COLORS } from '@cuberoot/puzzle-ren
 import { renderSq1ScrambleSvg, DEFAULT_SQ1_COLORS } from '@cuberoot/puzzle-render-core/sq1-svg';
 import { renderPyraminxDuoSvg, DUO_SVG_ASPECT } from '@cuberoot/puzzle-render-core/pyraminx-duo-svg';
 import { renderMagicSvg, magicSvgAspect } from '@cuberoot/puzzle-render-core/magic-svg';
-import { renderSphereScrambleSvg } from '@cuberoot/puzzle-render-core/sphere-svg';
-import { renderNativePuzzleSvg, nativePuzzleSvgAspect } from '@cuberoot/puzzle-render-core/native-puzzle-svg';
-import { isPgInteractionPuzzleId, type PgInteractionPuzzleId } from '@cuberoot/puzzle-solvers/native-puzzles';
+import { INTERACTIVE_PG_PUZZLES, isPgInteractionPuzzleId, type PgInteractionPuzzleId } from '@cuberoot/puzzle-solvers/native-puzzles';
 import { renderUnfoldedSvgForEvent } from '@cuberoot/shared/cube-unfolded-svg';
 import { isTimerCustomCube, type TimerCustomCube, rediScrambleForCubing, toCubingKilominx } from '@cuberoot/shared/timer';
 
@@ -86,7 +84,7 @@ interface PuzzleSpec {
 function planFor(event: string): PuzzleSpec | null {
   if (isTimerCustomCube(event)) return { cubingPuzzle: null, inlineSvg: event, w: 28, h: 21 };
   if (isPgInteractionPuzzleId(event)) {
-    return { cubingPuzzle: null, inlineSvg: event, w: 9 * nativePuzzleSvgAspect(event), h: 9 };
+    return { cubingPuzzle: null, inlineSvg: event, w: 9 * INTERACTIVE_PG_PUZZLES[event].aspect, h: 9 };
   }
   switch (event) {
     case '222':                                  return { cubingPuzzle: '2x2x2',     w: 8,  h: 6 };
@@ -131,7 +129,21 @@ export function timerScramblePreviewAspect(event: string, scramble = ''): number
   return plan.w / plan.h;
 }
 
-function inlinePreviewSvg(plan: PuzzleSpec | null, scramble: string): string | null {
+// Keep Three.js and puzzle geometry out of the initial timer. The plan alone
+// supplies dimensions so loading a renderer never shifts the surrounding UI.
+type SvgRenderer = (scramble: string) => string | null;
+function deferredEvent(plan: PuzzleSpec | null) {
+  const id = plan?.inlineSvg;
+  return id === 'sphere' || isPgInteractionPuzzleId(id) ? id : null;
+}
+
+async function loadSvgRenderer(id: 'sphere' | PgInteractionPuzzleId): Promise<SvgRenderer> {
+  if (id === 'sphere') return (await import('@cuberoot/puzzle-render-core/sphere-svg')).renderSphereScrambleSvg;
+  const { renderNativePuzzleSvg } = await import('@cuberoot/puzzle-render-core/native-puzzle-svg');
+  return scramble => renderNativePuzzleSvg(id, scramble);
+}
+
+function inlinePreviewSvg(plan: PuzzleSpec | null, scramble: string, renderer?: SvgRenderer): string | null {
     if (!plan?.inlineSvg) return null;
     try {
       if (isTimerCustomCube(plan.inlineSvg)) return renderUnfoldedSvgForEvent(plan.inlineSvg, scramble, { compact: true });
@@ -140,8 +152,7 @@ function inlinePreviewSvg(plan: PuzzleSpec | null, scramble: string): string | n
       if (plan.inlineSvg === 'mega') return renderMegaScrambleSvg(scramble ?? '', DEFAULT_MEGA_COLORS);
       if (plan.inlineSvg === 'pyraminx_duo') return renderPyraminxDuoSvg(scramble ?? '');
       if (plan.inlineSvg === 'magic' || plan.inlineSvg === 'mmagic') return renderMagicSvg(plan.inlineSvg, scramble ?? '');
-      if (plan.inlineSvg === 'sphere') return renderSphereScrambleSvg(scramble ?? '');
-      if (isPgInteractionPuzzleId(plan.inlineSvg)) return renderNativePuzzleSvg(plan.inlineSvg, scramble ?? '');
+      if (renderer) return renderer(scramble ?? '');
     } catch (err) {
       console.warn(`[CubingPreview] ${plan.inlineSvg} render failed`, err);
     }
@@ -153,7 +164,10 @@ function inlinePreviewSvg(plan: PuzzleSpec | null, scramble: string): string | n
 export async function renderTimerScrambleSvg(event: string, scramble: string): Promise<string | null> {
   const plan = planFor(event);
   if (!plan) return null;
-  if (plan.inlineSvg) return inlinePreviewSvg(plan, scramble);
+  if (plan.inlineSvg) {
+    const id = deferredEvent(plan);
+    return inlinePreviewSvg(plan, scramble, id ? await loadSvgRenderer(id) : undefined);
+  }
   if (!plan.cubingPuzzle) return null;
   const [{ puzzles }, { ExperimentalSVGAnimator }] = await Promise.all([import('cubing/puzzles'), import('cubing/twisty')]);
   const loader = puzzles[plan.cubingPuzzle];
@@ -181,7 +195,18 @@ export function TimerScramblePreview({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const playerRef = useRef<any>(null);
 
-  const portedSvg = useMemo(() => inlinePreviewSvg(plan, scramble), [plan, scramble]);
+  const id = deferredEvent(plan);
+  const [loaded, setLoaded] = useState<{ id: 'sphere' | PgInteractionPuzzleId; render: SvgRenderer } | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    loadSvgRenderer(id).then(render => {
+      if (!cancelled) setLoaded({ id, render });
+    }).catch(err => console.warn(`[CubingPreview] ${id} load failed`, err));
+    return () => { cancelled = true; };
+  }, [id]);
+  const renderer = loaded?.id === id ? loaded.render : undefined;
+  const portedSvg = useMemo(() => inlinePreviewSvg(plan, scramble, renderer), [plan, scramble, renderer]);
 
   // Lazy-load cubing/twisty only when we actually need it.
   useEffect(() => {
@@ -245,7 +270,7 @@ export function TimerScramblePreview({
     return <div className={className} style={{ display: 'none' }} aria-hidden />;
   }
 
-  if (plan.inlineSvg && !portedSvg) {
+  if (plan.inlineSvg && !portedSvg && (!id || renderer)) {
     return <div className={className} style={{ display: 'none' }} aria-hidden />;
   }
 
@@ -261,6 +286,8 @@ export function TimerScramblePreview({
     : height != null
     ? { height: typeof height === 'number' ? `${height}px` : height, aspectRatio: `${previewWidth} / ${plan.h}`, display: 'block' }
     : { width: previewWidth * size, height: plan.h * size, display: 'block' };
+
+  if (id && !renderer) return <div className={className} style={boxStyle} aria-hidden />;
 
   if (portedSvg) {
     // A preceding invalid Twisty alg may have hidden this reused host.
