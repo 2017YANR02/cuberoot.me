@@ -37,6 +37,7 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
  for (const name of BULK_CRAWLERS) {
    assert.ok(agentMatches(bulk, name + '/1.0'), name);
    assert.ok(agentMatches(bulk, name.toLowerCase()), name);
+   assert.ok(agentMatches(bulk, name.toUpperCase()), name);
  }
  for (const name of ["Googlebot","bingbot","GPTBot","OAI-SearchBot","ChatGPT-User","ClaudeBot","Claude-SearchBot","Claude-User","anthropic-ai","Claude-Web","meta-webindexer","meta-externalagent","meta-externalfetcher","FacebookBot","Applebot","Amazonbot","Bytespider","Baiduspider","TencentBot","AliyunBot","QwenBot","PerplexityBot","Perplexity-User","Slackbot","Twitterbot","Discordbot","DuckDuckBot","UptimeRobot"]) {
    const ua = 'Mozilla/5.0 Chrome/158.0 Safari/537.36 (compatible; ' + name + '/1.0)';
@@ -50,6 +51,8 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
  assert.ok(agentMatches(detail, 'Mozilla/5.0 Chrome/158.0 Safari/537.36'));
  for (const rule of [documents, reads]) {
    assert.ok(agentMatches(rule, 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/159.0.0.0 Safari/537.36'));
+   assert.ok(agentMatches(rule, 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/158.0.0.0'));
+   assert.ok(agentMatches(rule, 'ExampleCrawler/1.0'));
    for (const name of NORMAL_AGENTS.flatMap(s => s.slice(5,-3).split('|'))) {
      assert.equal(agentMatches(rule, 'Mozilla/5.0 (' + name.toLowerCase() + '/1.0)'), false, name);
    }
@@ -61,6 +64,12 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
  for (const path of ['/api/comp/Test', '/account', '/timer', '/competition-verify', '/_next/static/chunks/a.js']) {
    assert.equal(new RegExp(detailPages).test(path), false);
  }
+});
+test('the enabled crawl rules fit the production firewall mirror alongside the permanent deny lists', () => {
+ // Re-check the full active mirror, not only inactive drafts, before raising
+ // this local payload budget. Expanding each letter or duplicating all case
+ // variants exhausted the live project metadata allowance on 2026-12-22.
+ assert.ok(Buffer.byteLength(JSON.stringify(DISTRIBUTED_RULES)) <= 4300);
 });
 test('hard limits precede the challenge and survive cookies, source rotation and alternate data reads', () => {
  const [, , documents, reads, challenge] = DISTRIBUTED_RULES;
