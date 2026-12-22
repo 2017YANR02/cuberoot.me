@@ -107,7 +107,8 @@ export function daysBetween(a: Date, b: Date): number {
 }
 
 function competitionDays(c: Competition): number {
-  return daysBetween(parseLocalDate(c.start_date), parseLocalDate(c.end_date || c.start_date)) + 1;
+  if (!c.end_date || c.end_date === c.start_date) return 1;
+  return daysBetween(parseLocalDate(c.start_date), parseLocalDate(c.end_date)) + 1;
 }
 
 // ── 国旗 ──────────────────────────────────────────────────────────────────
@@ -521,37 +522,43 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
   const roundSortVersion = listSort?.col === 'event' ? wcifVersion : 0;
   const [cnDeadlines, setCnDeadlines] = useState<CnDeadlines | null>(null);
   const sortDeadlines = listSort?.col === 'reg' ? cnDeadlines : null;
+  // Localizing inside Array.sort repeats the same work for every comparison.
+  // Keep only the active column, and reuse it when reversing the direction.
+  const textColumn = listSort?.col;
+  const textOrder = useMemo(() => {
+    if (textColumn !== 'name' && textColumn !== 'city' && textColumn !== 'country') return null;
+    const collator = new Intl.Collator(isZh ? 'zh' : 'en', { sensitivity: 'base', numeric: true });
+    const rows = comps.map(comp => {
+      const label = textColumn === 'name' ? localizeName(comp, isZh)
+        : textColumn === 'city' ? displayCityOf(comp, isZh) : countryName(comp.country, isZh);
+      return { comp, label: label.trim() };
+    });
+    return { rows, collator };
+  }, [comps, textColumn, isZh]);
   // 缺值恒沉底，同值再按比赛日期倒序。占比与有符号指标的 0 是有效数值。
   const items = useMemo<RowItem[]>(() => {
-    const sorted = [...comps];
     const byDateDesc = (a: Competition, b: Competition) => b.start_date.localeCompare(a.start_date);
+    if (textOrder && listSort) {
+      const mul = listSort.dir === 'asc' ? 1 : -1;
+      return [...textOrder.rows].sort((a, b) =>
+        textOrder.collator.compare(a.label, b.label) * mul || byDateDesc(a.comp, b.comp)
+      ).map(({ comp }) => ({ comp, key: comp.id }));
+    }
+    const sorted = [...comps];
     if (listSort && listSort.col === 'date') {
       const mul = listSort.dir === 'asc' ? 1 : -1;
       sorted.sort((a, b) => a.start_date.localeCompare(b.start_date) * mul || a.id.localeCompare(b.id));
-    } else if (listSort && (listSort.col === 'name' || listSort.col === 'city' || listSort.col === 'country')) {
-      const mul = listSort.dir === 'asc' ? 1 : -1;
-      const keyOf = listSort.col === 'name'
-        ? (c: Competition) => localizeName(c, isZh).trim()
-        : listSort.col === 'city'
-          ? (c: Competition) => displayCityOf(c, isZh).trim()
-          : (c: Competition) => countryName(c.country, isZh).trim();
-      const collator = new Intl.Collator(isZh ? 'zh' : 'en', { sensitivity: 'base', numeric: true });
-      sorted.sort((a, b) => {
-        const cmp = collator.compare(keyOf(a), keyOf(b));
-        return cmp !== 0 ? cmp * mul : byDateDesc(a, b);
-      });
     } else if (listSort) {
       const { col, coord, event, dir } = listSort;
       const eventKey = event ? WCA_EVENT_ID_TO_SHORT[event] ?? event : undefined;
       const canBeZero = col === 'comp' && (compMetric === 'ratio' || SIGNED_METRICS.has(compMetric));
       const direction = dir === 'asc' ? 1 : -1;
       const now = Date.now();
-      const regTimes = col === 'reg'
-        ? new Map(comps.map(c => [c.id, regSortMs(c, sortDeadlines?.[c.id], now)]))
+      const dateValues = col === 'reg' || col === 'days'
+        ? new Map(comps.map(c => [c.id, col === 'days' ? competitionDays(c) : regSortMs(c, sortDeadlines?.[c.id], now)]))
         : null;
       const numericValue = (c: Competition): number | null | undefined => {
-        if (regTimes) return regTimes.get(c.id);
-        if (col === 'days') return competitionDays(c);
+        if (dateValues) return dateValues.get(c.id);
         if (col === 'event') return eventKey ? (c.rounds ?? c.planned_rounds)?.[eventKey] : undefined;
         if (compMetric === 'latlng') return coord === 'lat' || coord === 'lng' ? compCoord(c, coord) : null;
         if (compMetric === 'peopleLimit') return coord === 'limit' ? c.competitor_limit : compPeople(c);
@@ -570,7 +577,7 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
       sorted.sort(byDateDesc);
     }
     return sorted.map((c) => ({ comp: c, key: c.id }));
-  }, [comps, listSort, compMetric, isZh, compVal, roundSortVersion, sortDeadlines]);
+  }, [comps, listSort, textOrder, compMetric, compVal, roundSortVersion, sortDeadlines]);
   const yearCounts = useMemo(() => {
     const m = new Map<string, number>();
     for (const c of comps) {

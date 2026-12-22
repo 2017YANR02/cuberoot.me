@@ -21,7 +21,7 @@ import type { CSSProperties } from 'react';
 import { useQueryState, useQueryStates, parseAsStringEnum, parseAsInteger, parseAsString, parseAsArrayOf, parseAsBoolean } from 'nuqs';
 import Link from '@/components/AppLink';
 import { COMPETITION_VIEWS, loadCalendarManifest, loadCalendarMonth, type CompetitionView } from '@/lib/competition-calendar';
-import type { CalendarManifest } from '@cuberoot/shared/competition-calendar';
+import { calendarWindow, type CalendarManifest } from '@cuberoot/shared/competition-calendar';
 import PageHeading from '@/components/PageHeading';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Earth as GlobeIcon, List, BarChart3, CalendarRange, HelpCircle, Users, Gauge, Percent, CaseSensitive, MapPin, Mountain, MoveVertical, MoveHorizontal, ArrowDownAZ, ArrowDownZA } from '@app-foundation/icons/lucide';
@@ -96,7 +96,6 @@ interface UpcomingData {
 
 // ── 常量 ──────────────────────────────────────────────────────────────────
 
-const SOON_DAYS = 7;
 const MAX_TRACKS = 3;
 
 const WEEKDAY_EN = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -791,14 +790,18 @@ function CalendarPageInner() {
     return () => { cancelled = true; };
   }, [mode, allComps, data, viewMode, calendarMonth, t]);
 
+  // Once the archive is available, changing the view or month must not
+  // invalidate its derived indexes or the text search cache.
+  const sourceComps = mode !== 'all' ? data?.competitions
+    : allComps ?? (monthComps?.month === calendarMonth && viewMode !== 'list' ? monthComps.rows : null);
   const activeComps: Competition[] = useMemo(() => {
-    const base = mode === 'all' ? (allComps ?? (monthComps?.month === calendarMonth && viewMode !== 'list' ? monthComps.rows : [])) : (data?.competitions ?? []);
-    if (Object.keys(compDual).length === 0) return base;
-    return base.map(c => {
+    if (!sourceComps) return [];
+    if (Object.keys(compDual).length === 0) return sourceComps;
+    return sourceComps.map(c => {
       const full = compDual[c.id];
       return full ? { ...c, dual_events: full.map(e => WCA_EVENT_ID_TO_SHORT[e] ?? e) } : c;
     });
-  }, [mode, allComps, monthComps, calendarMonth, viewMode, data, compDual]);
+  }, [sourceComps, compDual]);
 
   const competitionDataReady = mode !== 'all' || Boolean(allComps) || (viewMode !== 'list' && monthComps?.month === calendarMonth);
 
@@ -829,10 +832,12 @@ function CalendarPageInner() {
     if (globalSummary) return globalSummary.maxDays;
     let m = 1;
     for (const c of activeComps) {
-      const d = daysBetween(parseLocalDate(c.start_date), parseLocalDate(c.end_date || c.start_date)) + 1;
+      if (!c.end_date || c.end_date === c.start_date) continue;
+      const d = daysBetween(parseLocalDate(c.start_date), parseLocalDate(c.end_date)) + 1;
+      if (d >= 6) return 6;
       if (d > m) m = d;
     }
-    return Math.min(m, 6);
+    return m;
   }, [activeComps, globalSummary]);
 
   // RegionPicker 国家列表(出现过的 iso2,按 count desc),组件保留传入顺序
@@ -928,6 +933,10 @@ function CalendarPageInner() {
 
   // NOTE: 不匹配的比赛直接从日历中消失（不再"变淡"），所以 displayedComps 走完整过滤链
   const matchesQuery = useMemo(() => competitionMatcher(compQuery), [compQuery, flagVersion]);
+  const selectedEvents = useMemo(() => Object.entries(eventFilters).map(([eid, rounds]) =>
+    [WCA_EVENT_ID_TO_SHORT[eid] ?? eid, rounds] as const), [eventFilters]);
+  const rangeFrom = viewMode === 'list' ? dateFrom : '';
+  const rangeTo = viewMode === 'list' ? dateTo : '';
   const isMatch = useCallback(
     (comp: Competition) => {
       if (!matchesQuery(comp)) return false;
@@ -935,8 +944,7 @@ function CalendarPageInner() {
       if (countryFilterSet.size > 0 && !countryFilterSet.has(comp.country.toUpperCase())) return false;
       // AND 语义：每个所选项目都必须存在；rf 是数字时还要轮次精确匹配，'any' 时只看项目存在。
       // comp.events / comp.rounds 用 short code（'3' / 'pyra'），过滤里的 eid 是 WCA 标准 ID（'333'）→ 反查。
-      for (const [eid, rf] of Object.entries(eventFilters)) {
-        const shortEid = WCA_EVENT_ID_TO_SHORT[eid] ?? eid;
+      for (const [shortEid, rf] of selectedEvents) {
         if (!(comp.events ?? []).includes(shortEid)) return false;
         if (rf === 'any') continue;
         const r = comp.rounds?.[shortEid];
@@ -947,14 +955,14 @@ function CalendarPageInner() {
         const d = daysBetween(parseLocalDate(comp.start_date), parseLocalDate(comp.end_date || comp.start_date)) + 1;
         if (d !== daysFilter) return false;
       }
-      if (viewMode === 'list' && !competitionInRange(comp.start_date,dateFrom,dateTo)) return false;
+      if ((rangeFrom || rangeTo) && !competitionInRange(comp.start_date, rangeFrom, rangeTo)) return false;
       if (cancelledFilter === 'only' && !isCancelledComp(comp, cancelledCutoffIso)) return false;
       if (debutIds && !debutIds.has(comp.id)) return false;
       if (dualOnly && !(comp.dual_events && comp.dual_events.length > 0)) return false;
       if (h2hOnly && !(comp.h2h_events && comp.h2h_events.length > 0)) return false;
       return true;
     },
-    [matchesQuery, selectedCuberCompIds, countryFilterSet, eventFilters, daysFilter, viewMode, dateFrom, dateTo, cancelledFilter, cancelledCutoffIso, debutIds, dualOnly, h2hOnly],
+    [matchesQuery, selectedCuberCompIds, countryFilterSet, selectedEvents, daysFilter, rangeFrom, rangeTo, cancelledFilter, cancelledCutoffIso, debutIds, dualOnly, h2hOnly],
   );
 
   // 中国内地比赛 WCA WCIF 多无报名数据(报名走 cubing.com),用 cn_upcoming_registrations(compId→WCA ID 列表)
@@ -965,32 +973,39 @@ function CalendarPageInner() {
     return m;
   }, [cnRegistrations]);
 
+  // After visiting the list we retain the archive. Keep its global filter options,
+  // but use the same visible window as the monthly data files for rendering.
+  const visibleComps = useMemo(() => {
+    if (viewMode === 'list') return activeComps;
+    if (viewMode === 'globe') return [];
+    const [start, end] = calendarWindow(calendarMonth);
+    return activeComps.filter(c => c.start_date <= end && (c.end_date || c.start_date) >= start);
+  }, [activeComps, calendarMonth, viewMode]);
+
   const displayedComps = useMemo(
-    () => activeComps.filter(isMatch).map((c) => {
+    () => visibleComps.filter(isMatch).map((c) => {
       const cnN = cnRegCount.get(c.id);
       return cnN && (c.registered == null || cnN > c.registered) ? { ...c, registered: cnN } : c;
     }),
-    [activeComps, isMatch, cnRegCount],
+    [visibleComps, isMatch, cnRegCount],
   );
 
-  // 卡片视图:与日历同样按当前月(start_date 落在 viewDate 当月)展示,按开始日期升序排,场数天然有界。
-  const cardComps = useMemo(() => {
-    if (viewMode !== 'card') return [];
-    const y = viewDate.getFullYear(), m = viewDate.getMonth();
-    return displayedComps
-      .filter((c) => {
-        const s = parseLocalDate(c.start_date);
-        return s.getFullYear() === y && s.getMonth() === m;
-      })
-      .sort((a, b) => a.start_date.localeCompare(b.start_date) || a.id.localeCompare(b.id));
-  }, [viewMode, displayedComps, viewDate]);
+  // Calendar bars include overlaps. Cards and the legend count starts this month.
+  const monthStarts = useMemo(() => {
+    if (viewMode !== 'calendar' && viewMode !== 'card') return [];
+    const rows = displayedComps.filter(c => c.start_date.startsWith(calendarMonth));
+    if (viewMode === 'card') rows.sort((a, b) => a.start_date.localeCompare(b.start_date) || a.id.localeCompare(b.id));
+    return rows;
+  }, [viewMode, displayedComps, calendarMonth]);
+  const monthCountries = useMemo(() => new Set(monthStarts.map(c => c.country)).size, [monthStarts]);
 
   // .calendar-page 根 ref — 用来由 CompList 按视口可视行实时设 --cl-name-width / --cl-city-width
   const pageRef = useRef<HTMLDivElement>(null);
 
   const weeks = useMemo(() => {
+    if (viewMode !== 'calendar' || calLayout !== 'comp') return [];
     return computeWeeks(viewDate.getFullYear(), viewDate.getMonth(), displayedComps, countryFilterSet);
-  }, [displayedComps, viewDate, countryFilterSet]);
+  }, [viewMode, calLayout, displayedComps, viewDate, countryFilterSet]);
 
   const compactWeeks = useMemo(() => {
     if (viewMode !== 'calendar' || calLayout !== 'country') return null;
@@ -1022,36 +1037,14 @@ function CalendarPageInner() {
     if (globalSummary) return new Map(Object.entries(globalSummary.yearMonths).map(([year, months]) => [Number(year), new Set(months)]));
     const map = new Map<number, Set<number>>();
     for (const c of activeComps) {
-      const d = parseLocalDate(c.start_date);
-      const y = d.getFullYear();
-      const mo = d.getMonth() + 1;
+      const y = Number(c.start_date.slice(0, 4));
+      const mo = Number(c.start_date.slice(5, 7));
       let set = map.get(y);
       if (!set) { set = new Set(); map.set(y, set); }
       set.add(mo);
     }
     return map;
   }, [activeComps, globalSummary]);
-
-  // NOTE: 当月摘要（基于开始日期在本月的比赛）
-  const monthStats = useMemo(() => {
-    const y = viewDate.getFullYear(), m = viewDate.getMonth();
-    const inMonth = displayedComps.filter((c) => {
-      const s = parseLocalDate(c.start_date);
-      return s.getFullYear() === y && s.getMonth() === m;
-    });
-    const countries = new Set<string>();
-    const cubers = new Set<string>();
-    const now = new Date();
-    const soonCutoff = addDays(now, SOON_DAYS);
-    let soon = 0;
-    for (const c of inMonth) {
-      countries.add(c.country);
-      for (const p of c.top_cubers) cubers.add(p.id);
-      const s = parseLocalDate(c.start_date);
-      if (s >= new Date(now.getFullYear(), now.getMonth(), now.getDate()) && s <= soonCutoff) soon++;
-    }
-    return { comps: inMonth.length, countries: countries.size, cubers: cubers.size, soon };
-  }, [displayedComps, viewDate]);
 
   /** 月份切换方向 — 触发 calendar 卷帘动画 */
   const [navDir, setNavDir] = useState<'forward' | 'back' | null>(null);
@@ -1658,17 +1651,18 @@ function CalendarPageInner() {
 
       {viewMode === 'card' && competitionDataReady && (
         <div className="comp-card-view">
-          {cardComps.length === 0 ? (
+          {monthStarts.length === 0 ? (
             <div className="comp-card-empty">{tr({ zh: '本月没有比赛', en: 'No competitions this month' })}</div>
           ) : (
             <div className="reg-cards">
-              {cardComps.map((c) => {
+              {monthStarts.map((c, index) => {
                 // 已结束→「比赛已结束」;已开赛无字段补「报名已截止」灰胶囊,避免卡片裸着没胶囊(与列表/首页同口径)。
                 const suspected = isCancelledComp(c, cancelledCutoffIso);
                 const reg = regCardPill(c, cardTodayStart, zone, suspected);
                 return (
                   <CompCardWithRounds
                     key={c.id}
+                    deferEvents={index >= 8}
                     comp={c}
                     isZh={isZh}
                     lang={isZh ? 'zh' : 'en'}
@@ -1986,8 +1980,8 @@ function CalendarPageInner() {
             </>
           )}
           <span className="month-stats">
-            <span title={t('upcoming.statComps')}><List size={14} strokeWidth={1.75} /> {monthStats.comps}</span>
-            <span title={t('upcoming.statCountries')}><GlobeIcon size={14} strokeWidth={1.75} /> {monthStats.countries}</span>
+            <span title={t('upcoming.statComps')}><List size={14} strokeWidth={1.75} /> {monthStarts.length}</span>
+            <span title={t('upcoming.statCountries')}><GlobeIcon size={14} strokeWidth={1.75} /> {monthCountries}</span>
           </span>
         </div>
       )}

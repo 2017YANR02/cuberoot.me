@@ -6,6 +6,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { Users } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
+import LazyVisible from '@/components/LazyVisible';
 import PersonLink from '@/components/PersonLink';
 import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { FollowStar } from '@/components/CompFollow';
@@ -64,12 +65,42 @@ export interface CompCardFollow {
   onRequireLogin?: () => void;
 }
 
-export function CompCard({ comp, isZh, lang, pill, registrationTiming, dimmed, follow, competitorLimit, eventRounds, topCubers, compactDetails = false, showCountryFlag = true, children }: {
+function CardEvents({ events, rounds, defer }: {
+  events: string[]; rounds?: Record<string, number> | null; defer: boolean;
+}) {
+  // Reserve each icon's actual flex slot so multi-line rows keep their height
+  // at every grid width, even when jumping straight to the last competition.
+  const icons = <EventIcons events={events} rounds={rounds} />;
+  if (!defer) return <div className="rc-events">{icons}</div>;
+  return (
+    <LazyVisible className="rc-events" minHeight={0} placeholder={events.map(eid => (
+      <span key={eid} className={rounds ? 'rc-event-slot rc-event-slot--rounds' : 'rc-event-slot'}
+        role="img" aria-label={`event-${eid} ${rounds?.[eid] ?? ''}`.trim()} />
+    ))}>
+      {icons}
+    </LazyVisible>
+  );
+}
+
+function EventIcons({ events, rounds }: { events: string[]; rounds?: Record<string, number> | null }) {
+  return events.map(eid => rounds ? (
+    <span key={eid} className="rc-event-item">
+      <CubingIcon icon={`event-${eid}`} className="rc-event" />
+      <span className={`rc-event-rounds${rounds[eid] ? '' : ' rc-event-rounds--placeholder'}`}>{rounds[eid] || '—'}</span>
+    </span>
+  ) : (
+    <CubingIcon key={eid} icon={`event-${eid}`} className="rc-event" />
+  ));
+}
+
+export function CompCard({ comp, isZh, lang, pill, registrationTiming, dimmed, follow, competitorLimit, eventRounds, topCubers, compactDetails = false, showCountryFlag = true, deferEvents = false, children }: {
   comp: CompCardComp;
   isZh: boolean;
   lang: 'zh' | 'en';
   /** Homepage cards: shorten Chinese competition names and show only name/date. */
   compactDetails?: boolean;
+  /** Keep links, text and follow controls available even when the icons are off screen. */
+  deferEvents?: boolean;
   showCountryFlag?: boolean;
   /** 报名状态 pill(调用方按各自里程碑口径算好);null/缺省则不渲染 pill */
   pill?: CompCardPill | null;
@@ -138,18 +169,7 @@ export function CompCard({ comp, isZh, lang, pill, registrationTiming, dimmed, f
           </div>}
         </div>
         {!compactDetails && events.length > 0 && (
-          <div className="rc-events">
-            {events.map((eid) => (
-              eventRounds ? (
-                <span key={eid} className="rc-event-item">
-                  <CubingIcon icon={`event-${eid}`} className="rc-event" />
-                  <span className={`rc-event-rounds${eventRounds[eid] ? '' : ' rc-event-rounds--placeholder'}`}>{eventRounds[eid] || '—'}</span>
-                </span>
-              ) : (
-                <CubingIcon key={eid} icon={`event-${eid}`} className="rc-event" />
-              )
-            ))}
-          </div>
+          <CardEvents events={events} rounds={eventRounds} defer={deferEvents} />
         )}
       </Link>
       {topCubers && topCubers.length > 0 && (

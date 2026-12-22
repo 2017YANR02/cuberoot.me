@@ -174,6 +174,9 @@
 }
 
 .rc-events {
+  --rc-icon-size: 1rem;
+  --rc-round-size: 0.65rem;
+  --rc-round-gap: 2px;
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem 0.4rem;
@@ -181,8 +184,15 @@
   color: var(--muted-foreground);
 }
 .rc-event {
-  font-size: 1rem;
+  font-size: var(--rc-icon-size, 1rem);
   line-height: 1;
+}
+.rc-event-slot {
+  width: var(--rc-icon-size);
+  height: var(--rc-icon-size);
+}
+.rc-event-slot--rounds {
+  height: calc(var(--rc-icon-size) + var(--rc-round-gap) + var(--rc-round-size));
 }
 /* 公示卡片:每个项目图标下显示轮次数 */
 .rc-event-item {
@@ -190,10 +200,10 @@
   flex-direction: column;
   align-items: center;
   line-height: 1;
-  gap: 2px;
+  gap: var(--rc-round-gap);
 }
 .rc-event-rounds {
-  font-size: 0.65rem;
+  font-size: var(--rc-round-size);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;

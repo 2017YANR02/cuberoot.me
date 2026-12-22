@@ -14,6 +14,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 
 export default function LazyVisible({
   children,
+  placeholder,
   rootMargin = '300px',
   scrollRoot,
   minHeight = 320,
@@ -26,6 +27,8 @@ export default function LazyVisible({
   onVisible,
 }: {
   children: ReactNode;
+  /** Lightweight content for responsive layouts where a fixed height would shift rows. */
+  placeholder?: ReactNode;
   /** 提前量:容器距视口多远就预挂(默认提前 300px,滚到时已就绪) */
   rootMargin?: string;
   /** Apply rootMargin inside a scrolling panel as well as a full page. */
@@ -118,7 +121,7 @@ export default function LazyVisible({
     <Container ref={ref} className={className} data-lazy-visible={show} style={{
       ...(!show ? { minHeight: measured?.estimate === minHeight ? measured.height : minHeight } : {}), ...style,
     }}>
-      {show ? children : null}
+      {show ? children : placeholder}
     </Container>
   );
 }
