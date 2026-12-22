@@ -8,16 +8,9 @@ rewrite_by_lua_block {
     ngx.req.clear_header("X-CubeRoot-Auth-Subrequest")
     ngx.req.clear_header("X-CubeRoot-Competition-Path")
     if ngx.ctx.cuberoot_crawl_check and not ngx.is_subrequest then
-        -- Ask the same verifier used by the browser. Never trust a cookie's
-        -- mere presence or send an internal non-result exemption.
-        local proof = ngx.location.capture("/_cuberoot_crawl_proof")
-        if proof.status == 204 then return end
-        ngx.header["Cache-Control"] = "private, no-store"
-        if proof.status == 403 then
-            return ngx.redirect("/competition-verify?returnTo=" .. ngx.escape_uri(ngx.var.request_uri), 307)
-        end
-        ngx.header["Retry-After"] = "5"
-        return ngx.exit(429)
+        -- Route the native auth_request through the browser verifier. Avoid
+        -- nesting Lua captures and auth_request on the same client connection.
+        ngx.var.cuberoot_crawl_gate = "1"
     end
 }
 
@@ -25,6 +18,8 @@ location = /_cuberoot_crawl_proof {
     internal;
     auth_request off;
     proxy_pass http://127.0.0.1:3001/v1/competition-access/check;
+    proxy_intercept_errors on;
+    error_page 500 502 503 504 = @cuberoot_verifier_failed;
     proxy_pass_request_headers off;
     proxy_pass_request_body off;
     proxy_set_header Content-Length "";
@@ -43,6 +38,7 @@ location = /_cuberoot_competition_access {
     internal;
     auth_request off;
     if ($cuberoot_comp_gate_scraper) { return 403; }
+    if ($cuberoot_crawl_gate) { rewrite ^ /_cuberoot_crawl_proof last; }
     if ($cuberoot_comp_check = 0) { return 204; }
     rewrite_by_lua_block {
         if ngx.var.cuberoot_comp_check == "3" then
@@ -107,6 +103,9 @@ location @cuberoot_access_denied {
             ngx.header["Retry-After"] = tonumber(ngx.var.cuberoot_auth_retry_after) or 60
             ngx.say('{"code":"competition_session_limited"}')
             return ngx.exit(429)
+        end
+        if ngx.var.cuberoot_crawl_gate == "1" then
+            return ngx.redirect("/competition-verify?returnTo=" .. ngx.escape_uri(ngx.var.request_uri), 307)
         end
         -- Preserve unrelated 403s, including the incident calculator denial.
         if ngx.var.cuberoot_comp_check == "0" then return ngx.exit(403) end

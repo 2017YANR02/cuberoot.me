@@ -56,7 +56,7 @@ assert.ok(snapshotLocation, 'static snapshot location missing');
 mkdirSync(dir + '/stats/comp', { recursive: true });
 writeFileSync(dir + '/stats/comp/A.json', '{}');
 // Keep the loopback fixture and its private cache under the invoking user's UID.
-writeFileSync(dir+'/nginx.conf',`daemon off; master_process off; pid ${dir}/nginx.pid; error_log ${dir}/error.log; events {} http { lua_package_path "/www/server/nginx/lib/lua/?.lua;;"; access_log off; proxy_cache_path ${dir}/cache keys_zone=mock:1m; set_real_ip_from 127.0.0.1; real_ip_header X-Test-IP; map $http_x_test_cn $cuberoot_cn_exempt { default 0; 1 1; } ${maps} ${scanner} server { listen 127.0.0.1:${port}; server_name cuberoot.me; if ($cuberoot_lightpanda_denied) { return 403; } ${inc} root ${dir}; ${snapshotLocation}
+writeFileSync(dir+'/nginx.conf',`daemon off; master_process off; pid ${dir}/nginx.pid; error_log ${dir}/error.log; events {} http { keepalive_requests 5000; lua_package_path "/www/server/nginx/lib/lua/?.lua;;"; access_log off; proxy_cache_path ${dir}/cache keys_zone=mock:1m; set_real_ip_from 127.0.0.1; real_ip_header X-Test-IP; map $http_x_test_cn $cuberoot_cn_exempt { default 0; 1 1; } ${maps} ${scanner} server { listen 127.0.0.1:${port}; server_name cuberoot.me; if ($cuberoot_lightpanda_denied) { return 403; } ${inc} root ${dir}; ${snapshotLocation}
   location ^~ /api/comp/ {
     proxy_cache mock;
     add_header X-Cache $upstream_cache_status;
@@ -72,7 +72,7 @@ writeFileSync(dir+'/nginx.conf',`daemon off; master_process off; pid ${dir}/ngin
   location / { content_by_lua_block { ngx.say('mock page') } } } }`);
 execFileSync('nginx',['-t','-p',dir+'/','-c',dir+'/nginx.conf']);const child=spawn('nginx',['-p',dir+'/','-c',dir+'/nginx.conf']);
 const nginxExited = once(child, 'exit');
-async function get(path,headers={}){return new Promise((resolve,reject)=> {const req=request({host:'127.0.0.1',port,path,headers:{host:'cuberoot.me',...headers}},res=>{res.resume();res.on('end',()=>resolve({status:res.statusCode,headers:res.headers}));});req.on('error',reject);req.end();});}
+async function get(path,headers={}){return new Promise((resolve,reject)=> {const req=request({host:'127.0.0.1',port,path,headers:{host:'cuberoot.me',...headers}},res=>{res.resume();res.on('end',()=>resolve({status:res.statusCode,headers:res.headers}));});req.on('error',err=>reject(new Error(path + ' ' + String(headers['user-agent'] || '') + ': ' + err.message)));req.end();});}
 try {
 for(let n=0;n<40;n++){try{await get('/ready');break;}catch{await new Promise(r=>setTimeout(r,50));}}
 for (const [agent, ip, status] of [
@@ -185,6 +185,7 @@ for (const [ip, cn] of [['113.250.213.167','1'], ['198.51.100.149','0']]) {
   const reads = verifierReads;
   for (let n=0; n<120; n++) assert.equal((await get('/zh/wiki/' + n, h)).status, 200);
   assert.equal(verifierReads, reads);
+  assert.equal((await get('/wca/persons/Anon', h)).status, 307);
   const next = await get('/wca/persons/A?x=1&b=2', { ...h, cookie: '__Secure-cuberoot_comp_manual=forged' });
   assert.equal(next.status, 307);
   assert.equal(new URL(next.headers.location, 'https://cuberoot.me').searchParams.get('returnTo'), '/wca/persons/A?x=1&b=2');
@@ -192,7 +193,7 @@ for (const [ip, cn] of [['113.250.213.167','1'], ['198.51.100.149','0']]) {
   assert.equal((await get('/forum', { ...h, cookie: '__Secure-cuberoot_comp_manual=verified' })).status, 200);
   assert.equal((await get('/forum', { ...h, 'x-test-mode': 'expired' })).status, 429);
   const verified = { ...h, cookie: '__Secure-cuberoot_comp_manual=verified' };
-  for (let n=123; n<300; n++) assert.equal((await get('/forum', verified)).status, 200);
+  for (let n=124; n<300; n++) assert.equal((await get('/forum', verified)).status, 200);
   assert.equal((await get('/forum', verified)).status, 429);
   assert.equal((await get('/v1/cubing-live-stream/Test', verified)).status, 200);
   for (let n=0; n<240; n++) assert.equal((await get('/wca', { ...h, rsc: '1' })).status, 200);
@@ -203,6 +204,38 @@ for (const [ip, cn] of [['113.250.213.167','1'], ['198.51.100.149','0']]) {
     assert.equal((await get(path, h)).status, 200, path);
   }
 }
+// Each address is below its own IP cap. A shared browser cluster requires
+// *both* breadth of target pages and distinct sources before verification.
+const client = (n, ua = 'Mozilla/5.0 Chrome/158.0.0.0 Safari/537.36') => ({
+  ...scoped, 'x-test-ip': '192.0.2.' + (n % 6 + 1), 'x-test-cn': String(n % 2), 'user-agent': ua,
+});
+for (const ua of ['ExaSearchBot', 'exasearchbot', 'SEMrushBot', 'CCBot', 'AhrefsBot']) {
+  assert.equal((await get('/robots.txt', client(0, ua))).status, 200);
+  for (const n of [0,1]) assert.equal((await get('/zh', client(n, ua + '/1.0'))).status, 403, ua);
+}
+for (const ua of ["Googlebot","bingbot","GPTBot","OAI-SearchBot","ChatGPT-User","ClaudeBot","Claude-SearchBot","Claude-User","anthropic-ai","Claude-Web","meta-webindexer","meta-externalagent","meta-externalfetcher","FacebookBot","Applebot","Amazonbot","Bytespider","Baiduspider","TencentBot","AliyunBot","QwenBot","PerplexityBot","Perplexity-User","Slackbot","Twitterbot","Discordbot","DuckDuckBot","UptimeRobot"]) {
+  for (let n=0; n<23; n++) assert.equal((await get('/zh/wca/persons/P' + n, { ...client(n, ua + '/1.0'), 'x-test-ip': '198.51.100.' + (n + 30) })).status, 200, ua);
+}
+for (let n=0; n<20; n++) assert.equal((await get('/wiki', client(n, 'AnotherBot/1.0'))).status, 200);
+assert.equal((await get('/wiki', client(21, 'AnotherBot/1.0'))).status, 429);
+for (let n=0; n<25; n++) {
+  assert.equal((await get('/wca/comp/Hot', client(n, 'Many visitors'))).status, 200);
+  assert.equal((await get('/wca/persons/P' + n, client(1, 'One reader'))).status, 200);
+}
+for (let n=0; n<17; n++) assert.equal((await get('/zh/contests/persons/P' + n, client(n))).status, 200);
+assert.equal((await get('/wca/comp/Final', client(18))).status, 307);
+assert.equal((await get('/wca/comp/Final', { ...client(18), cookie: '__Secure-cuberoot_comp_manual=verified' })).status, 200);
+assert.equal((await get('/wca/comp/Final', { ...client(19), rsc: '1' })).status, 200);
+assert.equal((await get('/zh/timer', client(19))).status, 200);
+assert.equal((await get('/_origin/_next/static/chunks/bundle.js', client(19))).status, 200);
+// Reuse one connection across the per-IP threshold with alternating proof
+// states. A short happy-path check missed a worker exit on repeated captures.
+for (let n=0; n<340; n++) {
+  const h = { ...client(1, 'Proof browser'), 'x-test-ip': '192.0.2.' + (100 + n % 2) };
+  if (n % 2) h.cookie = '__Secure-cuberoot_comp_manual=verified';
+  assert.equal((await get('/wca/persons/H' + n, h)).status, n < 240 || n % 2 ? 200 : 307);
+}
+console.log('PASS: distributed readers, major platforms, signed proofs and hot-page isolation');
 console.log('PASS: global crawl protection, proof check and per-bucket limits');
 console.log('PASS: site verification, global competition snapshots and verified access, expiry, and scoped permanent source denies');
 } finally { child.kill('SIGQUIT');await nginxExited;await new Promise(r=>auth.close(r));}

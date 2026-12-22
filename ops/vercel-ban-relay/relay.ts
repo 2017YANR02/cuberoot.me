@@ -38,13 +38,80 @@ export const CRAWL_RULES = [
   crawlRule('Global crawl protection - data reads', 240, 'rate_limit', [{ path: details }, { path: publicPages, rsc: 'ex' }]),
 ];
 
+// Keep this list in sync with nginx and the robots policy. CI compares all
+// three. The relay runs standalone on the server without the Next.js tree.
+export const BULK_CRAWLERS = [
+  'ExaSearchBot', 'Exabot', 'ExaCrawler', 'CCBot', 'Diffbot',
+  'ImagesiftBot', 'Omgilibot', 'Timpibot', 'ShapBot', 'BrightBot',
+  'Barkrowler', 'SERankingBacklinksBot', 'seranking-backlinks', 'AhrefsBot', 'AhrefsSiteAudit',
+  'SemrushBot', 'SiteAuditBot', 'MJ12bot', 'DotBot', 'DataForSeoBot',
+  'BLEXBot', 'SeekportBot', 'FirecrawlAgent', 'CrawlingAgent', 'Webzio-Extended',
+  'ScrapyBot', 'MauiBot', 'magpie-crawler', 'ia_archiver', 'ZoominfoBot',
+  'MegaIndex', 'SeobilityBot', 'SiteCheckerBot', 'SEOdiver', 'SISTRIX',
+  'serpstatbot', 'LinkpadBot', 'TurnitinBot', 'webdatacommons',
+];
+// Only exclusions from the new crawl controls. They do not grant access to
+// private data, skip authentication or bypass the existing per-IP limits.
+export const NORMAL_AGENTS = [
+  String.raw`\b(?:Googlebot|Google-InspectionTool|GoogleOther|AdsBot-Google|Mediapartners-Google|Google-Read-Aloud|Google-Extended|bingbot|BingPreview|adidxbot|msnbot|MicrosoftPreview|Applebot|Amazonbot|DuckDuckBot|DuckAssistBot|PetalBot|YandexBot)\b`,
+  String.raw`\b(?:GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-User|Claude-SearchBot|Claude-Web|anthropic-ai|PerplexityBot|Perplexity-User|meta-webindexer|meta-externalagent|meta-externalfetcher|FacebookBot|facebookexternalhit|Facebot|WhatsApp)\b`,
+  String.raw`\b(?:Bytespider|TikTokSpider|Baiduspider|BaiduSpiderRender|BaiduSpiderGPT|Sogou web spider|Sogou inst spider|TencentTraveler|TencentBot|QQBot|AlibabaBot|AliyunBot|YisouSpider|QwenBot|QuarkSpider|DingTalkBot|WeChatBot|WeixinBot)\b`,
+  String.raw`\b(?:Twitterbot|Slackbot|Discordbot|LinkedInBot|TelegramBot|SkypeUriPreview|UptimeRobot|StatusCake|Pingdom|BetterStack|GoogleAssociationService|Chrome Privacy Preserving Prefetch Proxy)\b`,
+];
+export const crawlerFamily = String.raw`\b([a-zA-Z0-9_-]{0,48}(?:bot|spider|crawler|scraper|webindexer)|ExaUser|MistralAI-User|Sogou web spider)\b`;
+export const detailPages = '^/(?:(?:zh|en)/)?(?:(?:wca|contests)/(?:comp|persons)|alg|recon)/[a-zA-Z0-9_-]+(?:/[^.]*)?$';
+// Firewall regexes are case sensitive. Expand literal letters only, keeping
+// character classes, escapes and anchors intact.
+function insensitive(pattern: string) {
+  return pattern.replace(/\\.|\[[^\]]*\]|[a-zA-Z]/g, s =>
+    s.length === 1 ? '[' + s.toLowerCase() + s.toUpperCase() + ']' : s);
+}
+const agent = (value: string, neg = false) => ({
+  type: 'user_agent', op: 're', value, ...(neg ? { neg: true } : {}),
+});
+// Bound WAF metadata. Handle arbitrary casing of Exa, use product spelling
+// and lowercase for the rest. Other self-declared crawlers share a JA4 budget.
+const bulkPattern = '\\b(?:' + [insensitive('ExaSearchBot'), 'Brightbot', ...new Set(
+  BULK_CRAWLERS.slice(1).flatMap(name => [name, name.toLowerCase()]),
+)].join('|') + ')\\b';
+const platform = 'Google|[Bb]ing|[Mm][Ss][Nn]|[Aa]d[Ii]dx|Applebot|AppleBot|[Aa]mazon|Duck|Petal|Yandex|GPT|[Cc]laude|OAI|Perplexity|Meta|[Ff]acebook|[Ff]acebot|[Bb]yte|TikTok|[Bb]aidu|Sogou|Tencent|QQ|Ali|Yisou|Qwen|Quark|DingTalk|WeChat|Weixin|Twitter|Slack|Discord|LinkedIn|Telegram|Uptime|Pingdom';
+const otherBots = '^(?!.*(?:' + platform + '|'+ platform.toLowerCase() + ')).*(?:[bB][oO][tT]|[sS]pider|[cC]rawler|[sS]craper|ExaUser)\\b';
+const read = { type: 'method', op: 'inc', value: ['GET', 'HEAD'] };
+const content = { type: 'path', op: 'neq', value: '/robots.txt' };
+function sharedLimit(action: 'challenge' | 'rate_limit', limit: number, window: number) {
+  return { mitigate: { action: 'rate_limit', actionDuration: null,
+    rateLimit: { action, algo: 'fixed_window', keys: ['ja4'], limit, window } } };
+}
+export const DISTRIBUTED_RULES = [
+  {
+    name: 'Crawl guard - bulk indexers', active: true,
+    conditionGroup: [{ conditions: [read, content, agent(bulkPattern)] }],
+    action: { mitigate: { action: 'deny', actionDuration: null } },
+  },
+  {
+    name: 'Crawl guard - other readers', active: true,
+    conditionGroup: [{ conditions: [read, content, agent(otherBots)] }],
+    action: sharedLimit('rate_limit', 20, 60),
+  },
+  {
+    name: 'Crawl guard - detail pages', active: true,
+    conditionGroup: [{ conditions: [
+      { type: 'method', op: 'eq', value: 'GET' }, { type: 'path', op: 're', value: detailPages },
+      { type: 'header', key: 'rsc', op: 'nex' }, { type: 'header', key: 'cookie', op: 'nex' },
+      { type: 'header', key: 'next-router-prefetch', op: 'nex' },
+      agent('^Mozilla/(?!.*(?:[Bb]ot|[Ss]pider|[Cc]rawler|Google|Bing|[Mm]eta-|[Cc]laude|[Aa]nthropic|[Pp]erplexity|ChatGPT|Facebook|WhatsApp|Baidu|Tencent|Yisou|Amazon|Applebot|Qwen)).*(?:Chrome|Firefox|Safari|Edg)/'),
+    ] }],
+    action: sharedLimit('challenge', 24, 300),
+  },
+];
+
 export function incidentRuleLayout(rules: readonly { id: string; name?: string }[]) {
   const lightpandaIndex = rules.findIndex(rule => rule.id === LIGHTPANDA_DENY_RULE_ID);
   let chinaIndex = lightpandaIndex === -1 ? 0 : 1;
   // These owner-approved denies stay ahead of the bypasses in either mode.
   // The rolling ledger may only manage its own rules below the bypasses.
   while (/^Permanent competition history \d{2}$/.test(rules[chinaIndex]?.name ?? '')) chinaIndex++;
-  for (const rule of CRAWL_RULES) {
+  for (const rule of [...DISTRIBUTED_RULES, ...CRAWL_RULES]) {
     if (rules[chinaIndex]?.name === rule.name) chinaIndex++;
   }
   const openModeIndex = lightpandaIndex === -1 ? -1 : chinaIndex + 1;

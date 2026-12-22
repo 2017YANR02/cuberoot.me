@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { publicBrowserRule } from './traffic-defense.ts';
-import { CRAWL_RULES, absorb, collectEvents, incidentRuleLayout, LIGHTPANDA_DENY_RULE_ID, managedRule, OPEN_MODE_BYPASS_RULE_ID, SOURCES } from './relay.ts';
+import { BULK_CRAWLERS, DISTRIBUTED_RULES, NORMAL_AGENTS, crawlerFamily, detailPages, CRAWL_RULES, absorb, collectEvents, incidentRuleLayout, LIGHTPANDA_DENY_RULE_ID, managedRule, OPEN_MODE_BYPASS_RULE_ID, SOURCES } from './relay.ts';
 const now = Date.parse('2026-09-26T07:00:00Z');
 const event = { startTime: '2026-09-26 06:55:00.000', public_ip: '198.51.100.1', ruleId: [...SOURCES][0], action: 'deny' };
 test('permanent competition denials stay outside the rolling rule range', () => {
@@ -12,9 +12,44 @@ test('permanent competition denials stay outside the rolling rule range', () => 
  assert.deepEqual(incidentRuleLayout([top, permanent, cn, open]), { chinaIndex: 2, openModeIndex: 3, firstManagedIndex: 4 });
  assert.deepEqual(incidentRuleLayout([top, cn, open]), { chinaIndex: 1, openModeIndex: 2, firstManagedIndex: 3 });
  const adaptive = CRAWL_RULES.map(({name}, i) => ({ id: String(i), name }));
+ const distributed = DISTRIBUTED_RULES.map(({name}, i) => ({id: 'guard-' + i, name}));
+ assert.equal(incidentRuleLayout([top, permanent, ...distributed, ...adaptive, cn, open]).firstManagedIndex, 10);
  assert.equal(incidentRuleLayout([top, permanent, ...adaptive, cn, open]).firstManagedIndex, 7);
  assert.throws(() => incidentRuleLayout([top, ...adaptive.reverse(), cn, open]), /rule order changed/);
  assert.throws(() => incidentRuleLayout([top, { id: 'unexpected' }, cn, open]), /rule order changed/);
+});
+test('the edge lists agree with robots and keep mainstream readers under normal access controls', async () => {
+ const { readFileSync } = await import('node:fs');
+ const { default: robots } = await import('../../core/packages/client/app/robots.ts');
+ const nginx = readFileSync(new URL('../nginx/02-scanner-ban.conf', import.meta.url), 'utf8');
+ assert.deepEqual(robots().rules.find(rule => rule.disallow === '/').userAgent, BULK_CRAWLERS);
+ for (const pattern of ['\\b(?:' + BULK_CRAWLERS.join('|') + ')\\b', ...NORMAL_AGENTS, crawlerFamily, detailPages]) {
+   assert.ok(nginx.includes('[[' + pattern + ']]'), pattern);
+ }
+ const [bulk, other, detail] = DISTRIBUTED_RULES;
+ const agentMatches = (rule, ua) => rule.conditionGroup.some(g => g.conditions
+   .filter(c => c.type === 'user_agent').every(c => new RegExp(c.value).test(ua) !== Boolean(c.neg)));
+ for (const name of BULK_CRAWLERS) {
+   assert.ok(agentMatches(bulk, name + '/1.0'), name);
+   assert.ok(agentMatches(bulk, name.toLowerCase()), name);
+ }
+ for (const name of ["Googlebot","bingbot","GPTBot","OAI-SearchBot","ChatGPT-User","ClaudeBot","Claude-SearchBot","Claude-User","anthropic-ai","Claude-Web","meta-webindexer","meta-externalagent","meta-externalfetcher","FacebookBot","Applebot","Amazonbot","Bytespider","Baiduspider","TencentBot","AliyunBot","QwenBot","PerplexityBot","Perplexity-User","Slackbot","Twitterbot","Discordbot","DuckDuckBot","UptimeRobot"]) {
+   const ua = 'Mozilla/5.0 Chrome/158.0 Safari/537.36 (compatible; ' + name + '/1.0)';
+   assert.ok(NORMAL_AGENTS.some(pattern => new RegExp(pattern, 'i').test(ua)), name);
+   for (const rule of DISTRIBUTED_RULES) assert.equal(agentMatches(rule, ua), false, name + ' ' + rule.name);
+ }
+ assert.ok(agentMatches(bulk, 'Mozilla/5.0 (compatible; ExaSearchBot/1.0; +https://crawler.exa.ai/)'));
+ assert.ok(agentMatches(other, 'ExampleCrawler/3.0'));
+ // AppleWebKit is a common browser token, not a signal that Apple runs the crawler.
+ assert.ok(agentMatches(other, 'Mozilla/5.0 AppleWebKit/537.36 (compatible; ExampleCrawler/3.0)'));
+ assert.ok(agentMatches(detail, 'Mozilla/5.0 Chrome/158.0 Safari/537.36'));
+ for (const rule of [other, detail]) assert.deepEqual(rule.action.mitigate.rateLimit.keys, ['ja4']);
+ assert.equal(detail.action.mitigate.rateLimit.action, 'challenge');
+ assert.ok(detail.conditionGroup[0].conditions.some(c => c.key === 'rsc' && c.op === 'nex'));
+ assert.ok(detail.conditionGroup[0].conditions.some(c => c.key === 'cookie' && c.op === 'nex'));
+ for (const path of ['/api/comp/Test', '/account', '/timer', '/competition-verify', '/_next/static/chunks/a.js']) {
+   assert.equal(new RegExp(detailPages).test(path), false);
+ }
 });
 test('global budgets separate documents, RSC, detail JSON and bundles without regional filters', () => {
  const matches = (path, rsc = false) => CRAWL_RULES.filter(rule => rule.conditionGroup.some(group =>
