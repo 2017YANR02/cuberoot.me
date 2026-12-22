@@ -209,6 +209,73 @@ describe('one athlete training with multiple smart cubes', () => {
     expect(h.stops).toEqual(['A:R U']);
   });
 
+  it('exchanges only the first verified column and records solves in handoff order', () => {
+    const h = harness(['A', 'B', 'C']);
+    const c = h.controller;
+    h.move('A', 'R U', 'U', 1);
+    c.setContext(ticket(2, 'F U'));
+    c.setScramblerCount(2);
+    expect(c.snapshot()).toMatchObject({ slots: ['B', 'C'], scrambleId: 'C' });
+    c.setContext(ticket(2, 'F U')); // stale render
+    c.setContext({ ...ticket(3, 'L U'), scramble: '', targetFacelets: null! });
+    expect(c.snapshot().scrambleId).toBe('C');
+    c.setContext(ticket(3, 'L U'));
+    h.move('A', 'R', "U'", 2);
+    h.move('C', 'L U', 'U', 3);
+    h.move('B', 'F U', 'U', 4);
+    expect(c.snapshot().queue).toEqual(['C', 'B']);
+    h.move('A', '', "R'", 5);
+    expect(c.snapshot()).toMatchObject({ activeId: 'C', activeFrom: 1, slots: ['B', 'A'], queue: ['B'], scrambleId: 'A' });
+    c.setContext(ticket(4, 'D U'));
+    h.move('C', 'L', "U'", 6);
+    h.move('C', '', "L'", 7);
+    expect(c.snapshot()).toMatchObject({ activeId: 'B', activeFrom: 0, slots: ['C', 'A'], scrambleId: 'C' });
+    expect(c.active()?.context?.id).toBe(2);
+    expect(h.stops).toEqual(['A:R U', 'C:L U']);
+    expect(h.nextCount()).toBe(4);
+  });
+
+  it('waits for a handoff, preserves partial progress and revokes a disturbed ready cube', () => {
+    const h = harness(['A', 'B', 'C', 'D']);
+    const c = h.controller;
+    c.setScramblerCount(2);
+    c.setContext(ticket(2, 'F U'));
+    h.move('A', 'R U', 'U', 1);
+    c.setContext(ticket(3, 'L U'));
+    h.move('C', 'L', 'L', 2);
+    const partial = c.snapshot().cubes[2].guidance;
+    h.move('A', 'R', "U'", 3);
+    h.move('A', '', "R'", 4);
+    expect(c.snapshot()).toMatchObject({ activeId: null, slots: ['C', 'B'], scrambleId: null });
+    h.move('B', 'F U', 'U', 5);
+    expect(c.snapshot()).toMatchObject({ activeId: 'B', slots: ['C', 'A'], scrambleId: 'A' });
+    expect(c.snapshot().cubes[2].guidance).toEqual(partial);
+    c.setContext(ticket(4, 'D U'));
+    h.move('C', 'L U', 'U', 6);
+    h.move('C', 'L U2', 'U', 7);
+    expect(c.snapshot()).toMatchObject({ slots: ['C', 'A'], queue: [] });
+    expect(c.snapshot().cubes[2].context?.id).toBe(3);
+    h.move('C', 'L U', "U'", 8);
+    c.setScramblerCount(1);
+    expect(c.snapshot()).toMatchObject({ slots: [], queue: ['C'], scrambleId: 'A' });
+    expect(h.displays).toEqual([4]);
+  });
+
+  it('keeps both existing columns when the third request loses its device', () => {
+    const h = harness(['A', 'B', 'C', 'D']);
+    const c = h.controller;
+    h.move('A', 'R U', 'U', 1);
+    c.setScramblerCount(3);
+    c.setContext(ticket(2, 'F U'));
+    c.setContext(ticket(3, 'L U'));
+    expect(c.snapshot()).toMatchObject({ slots: ['B', 'C', 'D'], scrambleId: 'D' });
+    c.connect('D', false);
+    c.setScramblerCount(2);
+    c.setContext(ticket(4, 'D U'));
+    expect(c.snapshot()).toMatchObject({ slots: ['B', 'C'], scrambleId: null });
+    expect(c.snapshot().cubes.map(cube => cube.context?.id)).toEqual([1, 2, 3, undefined]);
+  });
+
   it('assigns three cubes in connection order and then recycles the finished cube', () => {
     const h = harness(['A', 'B', 'C']);
     h.move('A', 'R U', 'U', 1);

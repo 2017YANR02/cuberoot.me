@@ -18,7 +18,10 @@ export interface TrainingCubeSnapshot<Context> {
 }
 export interface MultiCubeTrainingSnapshot<Context> {
   activeId: string | null;
+  activeFrom: number | null;
   scrambleId: string | null;
+  slots: (string | null)[];
+  queue: string[];
   cubes: TrainingCubeSnapshot<Context>[];
 }
 
@@ -37,9 +40,14 @@ export class MultiCubeTrainingController<
 > {
   private cubes = new Map<string, Cube<Context, Metadata>>();
   private queue: string[] = [];
+  private activeFrom: number | null = null;
   private activeId: string | null = null;
   private scrambleId: string | null = null;
   private finishedId: string | null = null;
+  // In parallel mode scrambleId is only the recipient of the generator's
+  // current ticket. The visible columns follow people across handoffs.
+  private slots: (string | null)[] = [];
+  private returnedId: string | null = null;
   private lastAssigned = -1;
   private usedTickets = new Set<Context['id']>();
   private scheduling = false;
@@ -55,7 +63,8 @@ export class MultiCubeTrainingController<
 
   snapshot(): MultiCubeTrainingSnapshot<Context> {
     return {
-      activeId: this.activeId,
+      slots: [...this.slots], queue: [...this.queue],
+      activeId: this.activeId, activeFrom: this.activeId ? this.activeFrom : null,
       scrambleId: this.scrambleId,
       cubes: [...this.cubes.values()].map(({ controller: _controller, facelets: _facelets, ...cube }) => ({ ...cube })),
     };
@@ -69,10 +78,32 @@ export class MultiCubeTrainingController<
     for (const cube of this.cubes.values()) cube.controller.dispose();
     this.cubes.clear();
     this.queue = [];
+    this.slots.fill(null);
+    this.activeFrom = null;
+    this.returnedId = null;
     this.usedTickets.clear();
     this.activeId = this.scrambleId = this.finishedId = null;
     this.lastAssigned = -1;
     if (notify) this.emit();
+  }
+
+  setScramblerCount(count: number): void {
+    const size = count > 1 ? count : 0;
+    if (size === this.slots.length) return;
+    if (this.activeFrom !== null && this.activeFrom >= size) this.activeFrom = null;
+    const wasParallel = this.slots.length > 0;
+    this.slots = Array.from({ length: size }, (_, i) => this.slots[i] ?? null);
+    if (size) {
+      if (!wasParallel) this.slots[0] = this.scrambleId;
+      // Shrinking the team must never evict a remaining column to show
+      // a request that belonged to a removed column.
+      if (this.scrambleId && !this.slots.includes(this.scrambleId)) this.scrambleId = null;
+      if (this.scrambleId && this.cubes.get(this.scrambleId)?.context?.targetFacelets) this.scrambleId = null;
+    } else {
+      this.returnedId = null;
+    }
+    this.schedule(false);
+    this.emit();
   }
 
   connect(id: string, connected: boolean): void {
@@ -126,10 +157,15 @@ export class MultiCubeTrainingController<
     const cube = this.scrambleId ? this.cubes.get(this.scrambleId) : null;
     if (!cube || (this.usedTickets.has(context.id) && cube.context?.id !== context.id)) return;
     if (cube.context === context) return;
+    if (this.slots.length && !context.targetFacelets) return;
     if (cube.context?.id !== context.id) this.usedTickets.add(context.id);
     cube.context = context;
     cube.controller.setContext(context);
     if (cube.facelets) cube.controller.syncFacelets(cube.facelets);
+    if (this.slots.length) {
+      this.scrambleId = null;
+      this.schedule(false);
+    }
     this.emit();
   }
 
@@ -226,6 +262,7 @@ export class MultiCubeTrainingController<
       cube.controller.setContext(null);
       cube.context = null;
       cube.stage = 'idle';
+      if (this.slots.length) this.returnedId = cube.id;
     }
     this.activeId = null;
     this.schedule(true);
@@ -241,6 +278,10 @@ export class MultiCubeTrainingController<
         const cube = id ? this.cubes.get(id) : null;
         if (cube?.context) {
           this.queue = this.queue.filter(key => key !== cube.id);
+          const slot = this.slots.indexOf(cube.id);
+          this.activeFrom = slot >= 0 ? slot : null;
+          if (slot >= 0) this.slots[slot] = this.returnedId;
+          this.returnedId = null;
           this.activeId = cube.id;
           cube.stage = 'active';
           this.options.onActive(cube.id, cube.context);
@@ -248,6 +289,10 @@ export class MultiCubeTrainingController<
             && this.options.timer.autoReadyOnScramble() && this.options.timer.canStartAttempt()
             && this.options.timer.isTimingEnabled()) this.options.timer.armFromCube(timestamp, source?.id === cube.id ? source.clock : undefined);
         }
+      }
+      if (this.slots.length) {
+        this.scheduleSlots();
+        return;
       }
       if (this.scrambleId) return;
       const cubes = [...this.cubes.values()];
@@ -267,6 +312,35 @@ export class MultiCubeTrainingController<
         else if (advance || this.usedTickets.size > 0) this.options.onNeedScramble();
       }
     } finally { this.scheduling = false; }
+  }
+
+  private scheduleSlots(): void {
+    const cubes = [...this.cubes.values()];
+    for (const [index, id] of this.slots.entries()) {
+      if (id && !this.cubes.get(id)?.connected) this.slots[index] = null;
+    }
+    // Keep verified cubes in their own columns until the athlete takes them.
+    // Spare cubes never displace an in-progress scramble.
+    for (const [index, id] of this.slots.entries()) {
+      if (id) continue;
+      const available = cubes.filter(c => c.connected && !this.slots.includes(c.id)
+        && c.id !== this.returnedId);
+      const cube = available.find(c => c.stage === 'preparing')
+        ?? available.find(c => c.stage === 'queued')
+        ?? available.find(c => c.stage === 'idle');
+      if (cube) this.slots[index] = cube.id;
+    }
+    for (const id of this.slots) {
+      const cube = id && this.cubes.get(id);
+      if (!cube || cube.stage === 'queued') continue;
+      cube.stage = 'preparing';
+      // The host may resolve a request asynchronously. Consume it exactly
+      // once before advancing the shared generator for the next column.
+      if (!cube.context?.targetFacelets && !this.scrambleId) {
+        this.scrambleId = cube.id;
+        if (this.usedTickets.size) this.options.onNeedScramble();
+      }
+    }
   }
 
   private emit(): void { this.options.onChange(this.snapshot()); }

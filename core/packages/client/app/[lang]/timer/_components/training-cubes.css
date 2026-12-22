@@ -118,3 +118,21 @@
 @media (prefers-reduced-motion: reduce) {
   .bt-cube-connecting { animation: none; }
 }
+
+.bt-scrambler-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+}
+.bt-scrambler-count select { font: inherit; min-width: 4em; }
+.training-scramblers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  width: 100%;
+  min-width: 0;
+  gap: 16px 24px;
+  text-align: center;
+}
+.training-scramblers > section { min-width: 0; }
+.training-manual-editor { grid-column: 1 / -1; min-width: 0; }

@@ -82,6 +82,7 @@ interface Props {
   onCancelMac?: () => void;
   onResetGyro?: () => void;
   allowDeviceCalibration?: boolean;
+  scramblers?: { count: number; onChange(count: number): void };
   connections?: readonly CubeConnectionItem[];
   selectedConnectionId?: string;
   onSelectConnection?: (id: string) => void;
@@ -166,7 +167,7 @@ function ConnectFailure({ detail, stage }: { detail: string; stage: ConnectStage
   );
 }
 
-export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cube, onClose, closeOnDisconnect, onConnect, connectAttempt, onSkipRememberedReconnect, fallbackPicker, macPrompt, onSubmitMac, onCancelMac, onResetGyro, allowDeviceCalibration = true, connections, selectedConnectionId, onSelectConnection, onConnectNext, connectingNext }: Props) {
+export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cube, onClose, closeOnDisconnect, onConnect, connectAttempt, onSkipRememberedReconnect, fallbackPicker, macPrompt, onSubmitMac, onCancelMac, onResetGyro, allowDeviceCalibration = true, scramblers, connections, selectedConnectionId, onSelectConnection, onConnectNext, connectingNext }: Props) {
   useSyncExternalStore(subscribeInstalledBleBridge, installedBleAvailable, () => false);
   useSyncExternalStore(subscribeLocalBleBridge, localBleBridgeAvailable, () => false);
   const pickingLocally = useSyncExternalStore(subscribeLocalBleBridge, localBlePickerOpen, () => false);
@@ -316,7 +317,7 @@ export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cu
         reset: allowDeviceCalibration,
       }}
       className={`timer-modal bluetooth-modal${!macPrompt && !connectError ? ' bt-connected-modal' : ''}${connections?.length ? ' bt-training-modal' : ''}`}
-      deviceSelector={connections?.length ? resetSucceeded => <ol className="bt-cube-list" aria-label={tr({ zh: '智能魔方连接顺序', en: 'Smart cubes in connection order' })}>
+      deviceSelector={connections?.length ? resetSucceeded => <><ol className="bt-cube-list" aria-label={tr({ zh: '智能魔方连接顺序', en: 'Smart cubes in connection order' })}>
         {connections.map((connection, index) => <li key={connection.id}>
           <button type="button" className="bt-cube-option" aria-pressed={selectedConnectionId === connection.id}
             aria-busy={connecting && selectedConnectionId === connection.id}
@@ -344,7 +345,14 @@ export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cu
               : <Check className="bt-cube-selected" size={16} aria-hidden="true" />}
           </button>
         </li>)}
-      </ol> : undefined}
+      </ol>
+      {scramblers && connections.length >= 3 && <label className="bt-scrambler-count">
+        {tr({ zh: '陪练人数', en: 'Scramblers' })}
+        <select value={scramblers.count} onChange={e => scramblers.onChange(Number(e.target.value))}>
+          {connections.slice(1).map((_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+        </select>
+      </label>}
+      </> : undefined}
       connectionFailure={connectError ? <ConnectFailure {...connectError} /> : undefined}
       intro={onSkipRememberedReconnect ? (
         <p className="bt-connected-help bt-reconnect-help">

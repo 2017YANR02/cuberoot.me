@@ -849,7 +849,8 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const multiEnabledRef = useRef(false);
   const multiResetPendingRef = useRef(false);
   const [multiEnabled, setMultiEnabled] = useState(false);
-  const [multiSnapshot, setMultiSnapshot] = useState<MultiCubeTrainingSnapshot<TrainingCubeContext>>({ activeId: null, scrambleId: null, cubes: [] });
+  const [scramblerCount, setScramblerCount] = useState(1);
+  const [multiSnapshot, setMultiSnapshot] = useState<MultiCubeTrainingSnapshot<TrainingCubeContext>>({ activeId: null, activeFrom: null, scrambleId: null, slots: [], queue: [], cubes: [] });
   const activeCubeIdRef = useRef(FIRST_TRAINING_CUBE);
   const cubeGyrosRef = useRef(new Map<string, { quat: Quat | null; scramble: Quat | null; calibration: Quat | null; ticketId?: string | number }>());
   const [bluetoothPanelCubeId, setBluetoothPanelCubeId] = useState(FIRST_TRAINING_CUBE);
@@ -2281,7 +2282,10 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       multiResetPendingRef.current = false;
     }
     for (const [id, cube] of connections) multiTraining.connect(id, cube.status.connected);
-    if (scrambleSourceCurrentRef.current) multiTraining.setContext(trainingContext);
+    const count = Math.max(1, Math.min(scramblerCount, connected.length - 1));
+    if (count !== scramblerCount) setScramblerCount(count);
+    multiTraining.setScramblerCount(count);
+    if (scrambleSourceCurrentRef.current && scrambleHistRef.current === scrambleHist) multiTraining.setContext(trainingContext);
     for (const cube of multiTraining.snapshot().cubes) {
       if (!cube.context) continue;
       const gyro = cubeGyrosRef.current.get(cube.id) ?? { quat: null, scramble: null, calibration: null };
@@ -2975,7 +2979,10 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   useEffect(() => { hintsOnlyRef.current = hintsSheetOpen && !otherModalOpen; }, [hintsSheetOpen, otherModalOpen]);
   // 换题(浮层里的键盘 / 手势共用):计时、预备、观察进行中不换 —— 那会把正在解的题换掉。
   const canSwitchScramble = useCallback(() => {
-    if (multiEnabledRef.current) return Boolean(multiTrainingRef.current?.snapshot().scrambleId);
+    if (multiEnabledRef.current) {
+      const snapshot = multiTrainingRef.current?.snapshot();
+      return Boolean(snapshot?.scrambleId && !snapshot.slots.length);
+    }
     return timerCanSwitchScramble(phaseRef.current);
   }, []);
   const sheetPrevScramble = useCallback(() => { if (canSwitchScramble()) prevScramble(); }, [canSwitchScramble, prevScramble]);
@@ -3480,6 +3487,28 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
                         })
                       : null;
   const scrambleStatus = scrambleStatusReason ? timerScrambleStatus(scrambleStatusReason) : null;
+  const stripStatus: React.ComponentProps<typeof TimerScrambleStrip>['status'] = scrambleStatus
+    ? scrambleStatus.retryable
+      ? {
+          kind: scrambleStatus.kind,
+          message: tr(scrambleStatus.message),
+          onRetry: retryDisplayedScramble,
+          retryLabel: tr(TIMER_SCRAMBLE_CLICK_TITLE_COPY.retry),
+        }
+      : {
+          kind: scrambleStatus.kind,
+          message: tr(scrambleStatus.message),
+          delayedAction: randomOptimalLoading ? {
+            key: `${randomOptimalKey}|${currentScrambleEntryId}|${randomOptimalRetry}`,
+            delayMs: 5000,
+            label: tr({ zh: '切换为非最优打乱', en: 'Switch to non-optimal scrambles' }),
+            onSelect: () => {
+              releaseOptimal333();
+              updateSettings({ wcaUseOptimal: false });
+            },
+          } : undefined,
+        }
+    : undefined;
   const requestedScrambleAction = timerScrambleClickEffect(
     settings.scrambleClickAction,
     displayScramble.length > 0,
@@ -3496,6 +3525,19 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     const name = listedCubes[index]?.deviceName ?? '';
     return index < 0 ? '—' : `${index + 1} ${name}`;
   };
+  const manualEditor = settings.scrambleSource === 'manual' && manualEditing ? <ManualScrambleQueueEditor
+    inputRef={manualScrambleInput} inline disabled={timer.phase !== 'idle' && timer.phase !== 'stopped'}
+    ariaLabel={tr({ zh: '手动输入打乱', en: 'Manual scramble input' })}
+    placeholder={tr({ zh: '输入打乱，回车提交', en: 'Enter scramble, press Enter to apply' })}
+    value={settings.manualScrambles}
+    onChange={manualScrambles => { updateSettings({ manualScrambles }); setManualEditing(parseManualScrambleQueue(manualScrambles).length === 0); }}
+  /> : undefined;
+  const parallel = multiEnabled && multiSnapshot.slots.length > 0;
+  const scramblerName = (index: number) => {
+    const name = index < 26 ? String.fromCharCode(65 + index) : String(index + 1);
+    return tr({ zh: `陪练 ${name}`, en: `Scrambler ${name}` });
+  };
+  const nextScrambler = multiSnapshot.slots.indexOf(multiSnapshot.queue[0]);
   const preparingCube = multiSnapshot.cubes.find(cube => cube.id === multiSnapshot.scrambleId);
   const activeTrainingCube = multiSnapshot.cubes.find(cube => cube.id === multiSnapshot.activeId);
   // Once the lesson accepts a grip or a 2×2 corner setup, matching the
@@ -3507,6 +3549,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     : scrambleGuidance;
   const bluetoothDialog = supportsSmartCube && bluetoothOpen && (
     <BluetoothModal anchorRef={bluetoothButtonRef} isZh={isZh} cube={panelCube} {...cubeConnection.modalProps}
+      scramblers={multiEnabled ? { count: scramblerCount, onChange: setScramblerCount } : undefined}
       {...trainingCubePanelProps(trainingCubes, multiEligible, bluetoothPanelCubeId, setBluetoothPanelCubeId, cubeDisplayStatus)}
       onResetGyro={() => resetSmartCubeOrientation(bluetoothPanelCubeId)}
       allowDeviceCalibration={bluetoothPanelCubeId !== activeCubeIdRef.current || timer.phase === 'idle' || timer.phase === 'stopped'}
@@ -3748,20 +3791,41 @@ scrambleSlot: isPllChain ? <>
               : <span data-no-timer>{pllChain.failed ? <button type="button" onClick={pllChain.retry}>{tr({ zh: 'PLL 加载失败，重试', en: 'PLL loading failed. Retry' })}</button> : tr({ zh: '加载中…', en: 'Loading…' })}</span>}
             {pllChain.syncState === 'error' && <span role="alert">{tr({ zh: '顺序同步失败，请重试保存', en: 'Order sync failed. Save again to retry.' })}</span>}
             </> : <>
-            {multiEnabled && <div className="training-scramble-status" data-no-timer>
+            {parallel && <div className="training-scramblers" data-no-timer>
+              {manualEditor && <div className="training-manual-editor">{manualEditor}</div>}
+              {multiSnapshot.slots.map((id, index) => {
+                const cube = multiSnapshot.cubes.find(c => c.id === id);
+                const text = cube?.context?.scramble ?? '';
+                const pending = id && id === multiSnapshot.scrambleId;
+                const position = id ? multiSnapshot.queue.indexOf(id) : -1;
+                return <section key={index} aria-label={scramblerName(index)}>
+                  <div className="training-scramble-status">
+                    <strong>{scramblerName(index)}</strong>
+                    <span>{trainingCubeLabel(id)}</span>
+                    {position >= 0 && <strong className="training-cube-status" data-status="queued">
+                      {position === 0 ? tr({ zh: '下一颗', en: 'Up next' }) : tr({ zh: '已就绪', en: 'Ready' })}
+                    </strong>}
+                  </div>
+                  <TimerScrambleStrip key={cube?.context?.id ?? 'pending'}
+                    compact={settings.compactScramble} font={settings.scrambleFont} fontScale={settings.scrambleFontScale}
+                    copiedLabel={tr({ zh: '已复制', en: 'Copied' })} timingEnabled={false}
+                    correctionActive={cube?.guidance.correctionActive} hint={cube?.guidance.hint} match={cube?.guidance.match}
+                    scramble={formatScrambleForEvent(event, normalizeWcaScramble(text) ?? text)}
+                    verificationLabels={{ copiedCorrection: tr({ zh: '已复制原打乱', en: 'Copied the scramble' }) }}
+                    fallback={tr({ zh: '等待打乱', en: 'Waiting for scramble' })}
+                    status={pending ? stripStatus : undefined}
+                  />
+                </section>;
+              })}
+            </div>}
+            {multiEnabled && !parallel && <div className="training-scramble-status" data-no-timer>
               <span>{tr({ zh: '打乱', en: 'Scramble' })}: {multiSnapshot.scrambleId ? trainingCubeLabel(multiSnapshot.scrambleId) : tr({ zh: '全部已就绪', en: 'All prepared' })}</span>
               {multiSnapshot.cubes.filter(cube => cube.stage === 'queued').map(cube => <span key={cube.id}>
                 {tr({ zh: '待练', en: 'Queued' })}: {trainingCubeLabel(cube.id)}
               </span>)}
             </div>}
-            {(!multiEnabled || Boolean(multiSnapshot.scrambleId)) && <TimerScrambleStrip
-              editor={settings.scrambleSource === 'manual' && manualEditing ? <ManualScrambleQueueEditor
-                inputRef={manualScrambleInput} inline disabled={timer.phase !== 'idle' && timer.phase !== 'stopped'}
-                ariaLabel={tr({ zh: '手动输入打乱', en: 'Manual scramble input' })}
-                placeholder={tr({ zh: '输入打乱，回车提交', en: 'Enter scramble, press Enter to apply' })}
-                value={settings.manualScrambles}
-                onChange={manualScrambles => { updateSettings({ manualScrambles }); setManualEditing(parseManualScrambleQueue(manualScrambles).length === 0); }}
-              /> : undefined}
+            {!parallel && (!multiEnabled || Boolean(multiSnapshot.scrambleId)) && <TimerScrambleStrip
+              editor={manualEditor}
               compact={settings.compactScramble}
               copiedLabel={tr({ zh: '已复制', en: 'Copied' })}
               correctionActive={displayedGuidance?.correctionActive ?? false}
@@ -3778,28 +3842,7 @@ scrambleSlot: isPllChain ? <>
                 title: tr(TIMER_WCA_SCRAMBLE_SOURCE_COPY.nonOptimalTitle),
               } : undefined}
               scramble={scrambleStatus || (multiEnabled && !multiSnapshot.scrambleId) ? '' : displayScramble}
-              status={scrambleStatus
-                ? scrambleStatus.retryable
-                  ? {
-                      kind: scrambleStatus.kind,
-                      message: tr(scrambleStatus.message),
-                      onRetry: retryDisplayedScramble,
-                      retryLabel: tr(TIMER_SCRAMBLE_CLICK_TITLE_COPY.retry),
-                    }
-                  : {
-                      kind: scrambleStatus.kind,
-                      message: tr(scrambleStatus.message),
-                      delayedAction: randomOptimalLoading ? {
-                        key: `${randomOptimalKey}|${currentScrambleEntryId}|${randomOptimalRetry}`,
-                        delayMs: 5000,
-                        label: tr({ zh: '切换为非最优打乱', en: 'Switch to non-optimal scrambles' }),
-                        onSelect: () => {
-                          releaseOptimal333();
-                          updateSettings({ wcaUseOptimal: false });
-                        },
-                      } : undefined,
-                    }
-                : undefined}
+              status={stripStatus}
               title={settings.scrambleSource === 'manual' ? tr({ zh: '编辑打乱，回车提交', en: 'Edit scramble, press Enter to apply' }) : tr(TIMER_SCRAMBLE_CLICK_TITLE_COPY[scrambleClickEffect])}
               timingEnabled={!multiEnabled && !layoutEditing && settings.scrambleSource !== 'manual' && scrambleClickEffect === 'start'}
               onActivate={layoutEditing ? undefined : settings.scrambleSource === 'manual' ? () => { if (canSwitchScramble()) focusManualScrambleEditor(manualScrambleInput, () => setManualEditing(true)); } : scrambleClickEffect === 'next' ? sheetNextScramble
@@ -3879,6 +3922,12 @@ children: <>
           {cubeConnected && lesson?.controls(resetLessonSensor)}
           {multiEnabled && <div data-no-timer>
             {tr({ zh: '计时', en: 'Timing' })}: {activeTrainingCube ? trainingCubeLabel(activeTrainingCube.id) : tr({ zh: '等待打乱完成', en: 'Waiting for a prepared cube' })}
+            {parallel && multiSnapshot.activeFrom !== null && activeTrainingCube?.stage === 'active' &&
+              <strong> {tr({ zh: `从${scramblerName(multiSnapshot.activeFrom)}接过`, en: `Take from ${scramblerName(multiSnapshot.activeFrom)}` })}</strong>}
+          </div>}
+          {parallel && multiSnapshot.queue[0] && <div data-no-timer aria-live="polite">
+            {tr({ zh: '下一颗', en: 'Up next' })} {trainingCubeLabel(multiSnapshot.queue[0])}
+            {nextScrambler >= 0 && <> {scramblerName(nextScrambler)}</>}
           </div>}
           {/* sub-content under the digits */}
           {isPllChain && cubeConnected && (timer.phase === 'idle' || timer.phase === 'stopped' || timer.phase === 'ready') && <div className="timer-live-tps">
