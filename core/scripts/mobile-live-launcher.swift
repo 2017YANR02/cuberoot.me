@@ -449,6 +449,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         web.isHidden = true
     }
     private let shortcuts = ShortcutRunner()
+    private let videoSort = VideoSort()
     private let videoUpload = VideoUpload(environment: launcherEnvironment())
     private let statsTerminal = WorkbenchTerminal(environment: launcherEnvironment())
     private let serverTerminal = LocalServerSession(environment: launcherEnvironment())
@@ -769,7 +770,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                     }) { [weak self] in
                         guard let self, [.dashboard, .localServer, .workspace].contains(self.selection.page),
                               !self.serverTerminal.running, !self.serverTerminal.busy, !self.statsTerminal.running,
-                              !self.videoUpload.running, self.shortcuts.running.isEmpty, !self.localPages.editing, self.staffLogin == nil, !self.gitSyncInFlight,
+                              !self.videoUpload.running, !self.videoSort.running, self.shortcuts.running.isEmpty, !self.localPages.editing, self.staffLogin == nil, !self.gitSyncInFlight,
                               self.employeeWorkspace.idleForUpdate, !MiniWindowsCast.shared.running,
                               WorkspaceRouter.shared.graph.sessions.isEmpty else { return nil }
                         return self.selection.page?.rawValue
@@ -1409,7 +1410,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                 } else if page == .shortcuts {
                     panel = nativePage(ShortcutsPanel(runner: shortcuts))
                 } else if page == .videoTools {
-                    panel = nativePage(VideoFPSPanel(upload: videoUpload))
+                    panel = nativePage(VideoFPSPanel(upload: videoUpload, sort: videoSort))
                 } else {
                     panel = nativePage(DesktopDevices())
                 }

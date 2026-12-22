@@ -1,0 +1,211 @@
+import AppKit
+import SwiftUI
+
+private struct VideoSortProgress: Decodable {
+    let source: String
+    let output: String
+    let state: String
+    let total: Int
+    let matched: Int
+    let unknown: Int
+    let failed: Int
+    let started: Double
+    let pid: Int32
+    let groups: [String: Int]
+    var processed: Int { matched + unknown + failed }
+    var active: Bool { state == "running" && pid > 0 && kill(pid, 0) == 0 }
+}
+
+@MainActor
+final class VideoSort: ObservableObject {
+    @Published fileprivate var progress: VideoSortProgress?
+    @Published var source: URL?
+    @Published var error = ""
+    @Published var launching = false
+    @Published var stopping = false
+    private let environment = launcherEnvironment()
+    private var root: URL? { environment["CUBEROOT_REPO"].map { URL(fileURLWithPath: $0) } }
+    private var data: URL? { root?.appendingPathComponent(".local-data/video-by-face") }
+    private var status: URL? { data?.appendingPathComponent("latest.json") }
+    var running: Bool { launching || progress?.active == true }
+    var references: URL? { data?.appendingPathComponent("person") }
+
+    func refresh() {
+        guard let status, let bytes = try? Data(contentsOf: status),
+              let value = try? JSONDecoder().decode(VideoSortProgress.self, from: bytes) else { return }
+        progress = value
+        if source == nil || value.active { source = URL(fileURLWithPath: value.source) }
+        if !value.active { stopping = false }
+    }
+
+    func select(_ url: URL) {
+        guard !running else { return }
+        error = ""
+        source = url
+    }
+
+    func choose() {
+        let picker = NSOpenPanel()
+        picker.canChooseFiles = false
+        picker.canChooseDirectories = true
+        picker.allowsMultipleSelection = false
+        picker.prompt = localized("选择视频文件夹", "Select Video Folder")
+        picker.directoryURL = source?.deletingLastPathComponent()
+        if picker.runModal() == .OK, let url = picker.url { select(url) }
+    }
+
+    func openReferences() {
+        guard let references else { return }
+        do {
+            try FileManager.default.createDirectory(at: references, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(references)
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func stop() {
+        guard let status, let progress, progress.active else { return }
+        do {
+            try Data(String(progress.pid).utf8).write(to: status.appendingPathExtension("stop"), options: .atomic)
+            stopping = true
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func start() {
+        refresh()
+        guard !running, let source, let root, let data, let status else { return }
+        let fm = FileManager.default
+        var output = source.path + " 按选手分类"
+        var index = 2
+        while fm.fileExists(atPath: output) {
+            output = source.path + " 按选手分类 " + String(index)
+            index += 1
+        }
+        let task = Process()
+        let log = data.appendingPathComponent("last-run.log")
+        do {
+            try fm.createDirectory(at: data, withIntermediateDirectories: true)
+            try Data().write(to: log, options: .atomic)
+            let handle = try FileHandle(forWritingTo: log)
+            defer { try? handle.close() }
+            task.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            task.currentDirectoryURL = root
+            task.arguments = ["node", "scripts/video-by-face/process-videos.mts", source.path,
+                              "--apply", "--workers", "3", "--output", output]
+            task.environment = environment.merging(["VIDEO_SORT_PROGRESS": status.path, "PYTHONUNBUFFERED": "1"]) { _, new in new }
+            task.standardOutput = handle
+            task.standardError = handle
+            task.terminationHandler = { [weak self] proc in
+                let code = proc.terminationStatus
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.launching = false
+                    self.refresh()
+                    self.stopping = false
+                    if code != 0 {
+                        let text = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+                        self.error = String(text.suffix(500))
+                        if self.error.isEmpty { self.error = localized("分类失败，请检查素材和照片库。", "Check your videos and reference photos.") }
+                    }
+                }
+            }
+            try task.run()
+            error = ""
+            launching = true
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+struct VideoSortPanel: View {
+    @ObservedObject var sort: VideoSort
+    @State private var confirmStop = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label(localized("按选手分类", "Sort by Competitor"), systemImage: "person.crop.rectangle.stack").font(.headline)
+                Spacer()
+                Button(localized("选手照片库", "Reference Photos")) { sort.openReferences() }
+                    .buttonStyle(.link)
+            }
+            if let source = sort.source {
+                Text(source.path).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+            }
+            HStack(spacing: 12) {
+                Button(localized("选择文件夹…", "Choose Folder…")) { sort.choose() }.disabled(sort.running)
+                if sort.running {
+                    if sort.progress?.active == true {
+                        Button(sort.stopping ? localized("正在停止", "Stopping") : localized("停止", "Stop"), role: .destructive) {
+                            confirmStop = true
+                        }.disabled(sort.stopping)
+                        .confirmationDialog(localized("停止分类并保留已有副本？", "Stop sorting and keep existing copies?"),
+                                            isPresented: $confirmStop, titleVisibility: .visible) {
+                            Button(localized("停止分类", "Stop Sorting"), role: .destructive) { sort.stop() }
+                        }
+                    } else {
+                        ProgressView().controlSize(.small)
+                        Text(localized("正在准备分类", "Preparing to sort"))
+                    }
+                } else if sort.source != nil {
+                    Button(localized("开始分类", "Start Sorting")) { sort.start() }.buttonStyle(.borderedProminent)
+                }
+                Spacer()
+                if let p = sort.progress, p.processed > 0 {
+                    Button(localized("查看结果", "Show Results")) {
+                        if !NSWorkspace.shared.open(URL(fileURLWithPath: p.output)) {
+                            sort.error = localized("无法打开结果目录，请检查磁盘连接。", "Check the drive connection.")
+                        }
+                    }
+                }
+            }
+            if let p = sort.progress, sort.source?.path == p.source, p.total > 0, !sort.launching || p.active {
+                progressView(p)
+            } else if !sort.running {
+                Text(localized("也可拖入视频文件夹。分类副本保存在原目录旁，原片和文件名保持不变。",
+                               "Drop a video folder here. Sorted copies go beside the original folder. Source files keep their names."))
+                    .foregroundStyle(.secondary)
+            }
+            if !sort.error.isEmpty {
+                Text(sort.error).font(.callout).foregroundStyle(.red).textSelection(.enabled)
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                sort.refresh()
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+    }
+
+    private func progressView(_ p: VideoSortProgress) -> some View {
+        let elapsed = Date().timeIntervalSince1970 - p.started
+        let remaining = max(0, Int(elapsed * Double(p.total - p.processed) / Double(max(1, p.processed))))
+        let percent = Double(p.processed) / Double(p.total)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("\(p.processed) / \(p.total)   \(percent.formatted(.percent))").monospacedDigit()
+                Spacer()
+                if p.active && p.processed > 0 {
+                    Text(localized("预计剩余", "Remaining") + " " + String(format: "%d:%02d", remaining / 60, remaining % 60)).monospacedDigit()
+                } else if !p.active {
+                    Text(p.state == "done" ? localized("分类完成", "Finished") : localized("已停止", "Stopped"))
+                }
+            }
+            ProgressView(value: percent)
+            HStack(spacing: 16) {
+                Text(localized("已匹配", "Matched") + " \(p.matched)")
+                Text(localized("未识别", "Unknown") + " \(p.unknown)")
+                if p.failed > 0 { Text(localized("失败", "Failed") + " \(p.failed)").foregroundStyle(.red) }
+                Spacer()
+                if !p.groups.isEmpty {
+                    Menu(localized("选手", "Competitors") + " \(p.groups.count)") {
+                        ForEach(p.groups.keys.sorted(), id: \.self) { name in
+                            Button("\(name)  \(p.groups[name] ?? 0)") {
+                                NSWorkspace.shared.open(URL(fileURLWithPath: p.output).appendingPathComponent(name))
+                            }
+                        }
+                    }.fixedSize()
+                }
+            }.foregroundStyle(.secondary)
+        }
+    }
+}

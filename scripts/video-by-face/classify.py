@@ -13,6 +13,7 @@ r"""
 """
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -420,27 +421,43 @@ def main():
     print(f"📋 模式: {'仅预览' if args.dry_run else '复制' if args.copy else '移动'}")
     print()
 
-    # 确保模型文件已下载
+    # Dev 窗口可随时切换或重新打开，原子替换让读取端始终看到完整快照。
+    stats = {"success": 0, "unknown": 0, "error": 0}
+    results = []
+    groups = {}
+    startTime = time.time()
+    progress = os.environ.get("VIDEO_SORT_PROGRESS")
+    status = Path(progress) if progress else None
+    stop = status.with_suffix(".json.stop") if status else None
+    pid = os.getpid()
+
+    def publish(state):
+        if status is None:
+            return
+        snapshot = dict(source=str(videoDir.resolve()), output=str(outputDir.absolute()),
+                        state=state, pid=pid, total=len(videos), started=startTime,
+                        matched=stats["success"], unknown=stats["unknown"],
+                        failed=stats["error"], groups=groups)
+        temp = status.with_suffix(f".{pid}.part")
+        temp.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
+        temp.replace(status)
+
+    def cancelled():
+        return stop is not None and stop.is_file() and stop.read_text().strip() == str(pid)
+
+    publish("running")
     print("🧠 初始化模型...")
     ensureModels()
-
     detector = createDetector()
     recognizer = createRecognizer()
-    print("  ✓ 模型加载完成\n")
-
-    # 构建参考人脸数据库
     refDb = buildReferenceDb(refDir, detector, recognizer)
-
     print(f"\n🚀 开始分类 {len(videos)} 个视频...\n")
-
-    # 统计结果
-    stats = {"success": 0, "unknown": 0, "error": 0}
-    results = []  # (视频名, 匹配人名, 相似度)
-    startTime = time.time()
 
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     def _classifyOne(video):
+        if cancelled():
+            return None
         try:
             # 每个 worker 用自己的 detector/recognizer (OpenCV DNN 非线程安全)
             threadDetector, threadRecognizer = _getThreadModels()
@@ -464,6 +481,8 @@ def main():
             return
         results.append((video.name, name or "❓ unknown", score))
         stats["success" if name else "unknown"] += 1
+        if name:
+            groups[name] = groups.get(name, 0) + 1
 
     # Calculate workers based on available memory
     # 预留解码器、独立模型和 4K 抽样帧空间。
@@ -479,8 +498,17 @@ def main():
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {pool.submit(_classifyOne, v): v for v in videos}
         for future in tqdm(as_completed(futures), total=len(videos), desc="分类进度", unit="个"):
-            video, name, score, error = future.result()
-            _handleResult(video, name, score, error)
+            result = future.result()
+            if result is None or cancelled():
+                for pending in futures:
+                    pending.cancel()
+                break
+            _handleResult(*result)
+            publish("running")
+
+    publish("done" if len(results) == len(videos) else "stopped")
+    if cancelled():
+        stop.unlink(missing_ok=True)
 
     elapsed = time.time() - startTime
 

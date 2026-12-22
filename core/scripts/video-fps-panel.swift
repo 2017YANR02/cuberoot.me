@@ -5,6 +5,7 @@ import SwiftUI
 struct VideoFPSPanel: View {
     private typealias Settings = VideoFPSSettings
     @ObservedObject var upload: VideoUpload
+    @ObservedObject var sort: VideoSort
     @State private var confirmStop = false
     @State private var settings = Settings()
     @State private var busy = false
@@ -85,7 +86,7 @@ struct VideoFPSPanel: View {
             }
             .padding(16)
         } else {
-            settingsPanel
+            ScrollView { settingsPanel }
         }
     }
 
@@ -109,6 +110,9 @@ struct VideoFPSPanel: View {
             if !upload.error.isEmpty {
                 Text(upload.error).textSelection(.enabled)
             }
+            Divider()
+            VideoSortPanel(sort: sort)
+            Divider()
             VStack(alignment: .leading, spacing: 14) {
                 Text(localized("访达自动标签", "Automatic Finder Tags")).font(.headline)
                 option(localized("视频帧率", "Video frame rate"), \.fps)
@@ -129,7 +133,13 @@ struct VideoFPSPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .contentShape(Rectangle())
         .dropDestination(for: URL.self) { urls, _ in
-            guard !upload.running, urls.count == 1, let file = urls.first, file.isFileURL else { return false }
+            guard urls.count == 1, let file = urls.first, file.isFileURL else { return false }
+            if (try? file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                guard !sort.running else { return false }
+                sort.select(file)
+                return true
+            }
+            guard !upload.running else { return false }
             upload.start(file: file)
             return true
         }
