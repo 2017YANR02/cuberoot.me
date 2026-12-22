@@ -127,7 +127,7 @@ export function inspectionStartTimes(question:string):number[]|undefined {
   const measured=[...question.matchAll(/(\d+(?:\.\d+)?)\s*(?:秒|seconds?\b)/gi)].map(m=>Number(m[1]));
   if(measured.length && measured.length<=12 && measured.every(n=>n<=120) && /观察|揭罩|inspection/i.test(question) && /开表|起表|开始还原|启动|\bstart(?:s|ed|ing)?\b/i.test(question)){
     const rest=question.toLowerCase().replace(/\+2(?=\s*(?:还是|或|吗|[?？]))/g,'加两秒').replace(/\d+(?:\.\d+)?\s*(?:秒|seconds?\b)/g,'')
-      .replace(/会罚几秒|开表时刻为|还只是|请给对应规则|从揭罩起算|逐把|加两秒|一个|都是|怎么判|哪条|该判什么|各|算|时(?=启动|开表)|启动|再|启动计时器|这把|给|请|和条款|条款|在|按|吗|stackmat|wca|普通|常规|三阶|比赛|决赛|平均轮|轮里|判什么|观察|揭罩|两把|才|分别|是否|超时|了吗|开表|起表|开始还原|怎么判|给规则号|要加罚|还是|dnf|请给条款|同罚|列出|分开给|判罚|规则号|用|后|到|整|和|与|的/g,'')
+      .replace(/正常流程中?|(?:其余|其他|余下)(?:操作|步骤)?都?(?:正常|合规)|处罚呢?|三阶赛|有加罚|会罚几秒|开表时刻为|还只是|请给对应规则|从揭罩起算|逐把|加两秒|一个|都是|怎么判|哪条|该判什么|各|算|时(?=启动|开表)|启动|再|启动计时器|这把|给|请|和条款|条款|在|按|吗|stackmat|wca|普通|常规|三阶|比赛|决赛|平均轮|轮里|判什么|观察|揭罩|两把|才|分别|是否|超时|了吗|开表|起表|开始还原|怎么判|给规则号|要加罚|还是|dnf|请给条款|同罚|列出|分开给|判罚|规则号|用|后|到|整|和|与|的/g,'')
       .replace(/\b(?:with|an|ordinary|normal|solve|during|i|timer|starts?|started|at|of|what|s|my|is|the|does|add|penalty|and|rule|for|a|regular|3x3|attempt|starting|inspection|which|applies)\b/g,'').replace(/[\s\p{P}]/gu,'');
     if(!rest)return measured;
   }
@@ -172,6 +172,7 @@ type InspectionScenario =
   | {kind:'head-to-head'} | {kind:'alignment';angle?:number};
 
 const rulingWords=assistantPhraseWords(`
+  正常 耗时 有罚 这个 改到 无违规 假如 紧接着 同判 前一题 结束 这层 偏到 这一层 仅
   调回 上轮 上一档 仍 有 回到 与 按 算 真正 读数 判什么 数字 同判 罚则 改变 改 仍然 多一点 判得 会改判 后来 修正 判断
   前一轮 同档 改回 当作 处理 才起表 还同判
   outcome anything try on that penalty remains any from change reads final last time one more
@@ -187,6 +188,7 @@ const rulingWords=assistantPhraseWords(`
   改读 跟 上一问 一样 停表后 一层 差 对齐 判 几 罚时 更正 偏差 还在 停稳时 恰好 上一次 相比 判罚 变不变 重测
   和 上一个 比较 一下 一 是 还
   比赛 从 裁判 揭罩 到 我 起表 一共 仅考虑 观察 超时 该 读数 其实是 罚则 有变化 再 假定 就在 和 前一把 比
+  只差 没对正 没对齐 偏 合规 该层 偏转 再停 反过来 这个 处罚 仅 多少
   改为 会不会 结论 再变 我 停表时 偏离 别的 全好 罚多少 有没有 跨过 判罚 边界 往内 一点 跟刚刚 一样吗 现在 量到 是否 不罚
   regular attempt dnf or a time penalty misread re-evaluate re evaluate precisely which side cutoff am on use did this time
   only rests away do receive set would how about dot all else equal raise does flip
@@ -203,11 +205,33 @@ const rulingWords=assistantPhraseWords(`
 `);
 function numericRuling(q:string,prior?:InspectionScenario):InspectionScenario|undefined {
   let text=q.toLowerCase().replace(/3[x×]3/g,'3x3').replace(/outer-layer/g,'outer layer').replace(/re-evaluate/g,'re evaluate');
+  if(prior?.kind==='standard' && prior.times.length===1 && !otherIncident.test(q)){
+    // A relative edit is based on the immediately preceding measurement,
+    // never on the penalty or the first measurement in the thread.
+    const delta=/^(?:再|如果|若)?(?:比上次)?(多|少|增加|减少|延长|缩短)(?:花|用|了)?\s*(\d+(?:\.\d{1,3})?)\s*秒[，, ]*(?:呢|怎么判|(?:跟|和)(?:上次|刚才|上一把)(?:的)?(?:判罚|处罚|判法)?(?:一样|相同)吗)?[。？?]?$/.exec(text.trim());
+    if(delta){
+      const change=Number(delta[2])*(/^(?:少|减少|缩短)$/.test(delta[1])?-1:1);
+      const value=(Math.round(prior.times[0]*1000)+Math.round(change*1000))/1000;
+      if(value>=0 && value<=120 && prior.times[0]===Math.round(prior.times[0]*1000)/1000)
+        return {kind:'standard',times:[value]};
+      return;
+    }
+    const edit=/^(?:跟紧邻那把比[，,]|若是|如果|那|改为|换成|(?:把|将)?(?:启动|开表|观察时间|时间)(?:换成|变为|改成|改为))\s*(\d+(?:\.\d+)?)秒(?:[就才]?(?:启动(?:计时)?|开表))?[，,]?(?:和上一把一样吗|是?同判吗|判法相同吗|怎么判|呢)?[。？?]?$/.exec(text.trim());
+    if(edit && Number(edit[1])<=120)return {kind:'standard',times:[Number(edit[1])]};
+  }
   const replace=/\breplace (\d+(?:\.\d+)?) with (?=\d)/.exec(text);
   if(replace && prior?.kind==='alignment' && Number(replace[1])===prior.angle)text=text.replace(replace[0],'');
   // A quoted +2 is the previous penalty, not a second measured angle.
   if(prior?.kind==='alignment')text=text.replace(/does the \+2 stand/g,'does it stand');
   if(prior?.kind==='standard' && prior.times.length===1) {
+    // Distinguish relative changes to the previous reading from replacements.
+    const delta=/^(?:如果|那|这次)?(?:再|比上次|比刚才)?(早|晚|提前|推迟|延后|增加|减少)\s*(\d{1,3}(?:\.\d{1,3})?)\s*秒[，, ]*(?:(?:处罚|判罚|结果|罚时)(?:会|有)?(?:变|改变|变化)吗|还同判吗|怎么判|呢)?[？?。]?$/.exec(text.trim());
+    if(delta){
+      const units=Math.round(prior.times[0]*1000)+(/早|提前|减少/.test(delta[1])?-1:1)*Math.round(Number(delta[2])*1000);
+      if(units>=0 && units<=120000)return {kind:'standard',times:[units/1000]};
+      return;
+    }
+    if(/(?:再晚|再早|推迟|延后|提前)(?!到|至)\s*\d/.test(text))return;
     const reference=/和刚才的\s*(\d+(?:\.\d+)?)\s*秒/.exec(text);
     if(reference && Number(reference[1])===prior.times[0])text=text.replace(reference[0],'');
   }
@@ -215,6 +239,15 @@ function numericRuling(q:string,prior?:InspectionScenario):InspectionScenario|un
     const adjustment=/再(多|少)\s*(\d+(?:\.\d+)?)\s*秒[,，]\s*即\s*(\d+(?:\.\d+)?)\s*秒/.exec(text);
     if(adjustment && Math.abs(prior.times[0]+(adjustment[1]==='多'?1:-1)*Number(adjustment[2])-Number(adjustment[3]))<1e-8)
       text=text.replace(adjustment[0],adjustment[3]+' 秒');
+  }
+  // A replacement is absolute when the new measurement follows 到/至.
+  // Strip only comparison operators; unsupported incidents stay unparsed.
+  if(prior?.kind==='standard' && !otherIncident.test(text)){
+    const normalized=text.replace(/(?:和|与)(?:紧邻|紧接着)?的?(?:上一|上)(?:轮|次|问|把)(?:比较|相比)?/g,'')
+      .replace(/(?:是否一样|同判吗|判罚有变化吗|判罚如何|跟前次相同吗|判罚是否改变)/g,'')
+      .replace(/(?:把|将)?(?:启动时间|观察时间|时间|观察)?(?:再往后推到|提前到|延后到|改到|换成|改为|改成|调整至)/g,'');
+    const value=/^(?:如果|那|现在是)?[，, ]*(\d{1,3}(?:\.\d+)?)秒(?:启动|开表|起表)?(?:呢)?[，,？?。 ]*$/.exec(normalized);
+    if(value && Number(value[1])<=120)return {kind:'standard',times:[Number(value[1])]};
   }
   const operands=text.replace(/3x3/g,'').match(/\d+(?:\.\d+)?/g);
   if (operands?.length!==1 || !rulingWords(text.replace(/['’]/g,' ').replace(/3x3|\d+(?:\.\d+)?/g,m=>m==='3x3'?'3x3':' ').replace(/[.;]/g,' ')))return;
@@ -266,6 +299,16 @@ export async function interpretRulingEdit(question:string, saved:{unit:'degrees'
   if(!result || typeof result!=='object' || Object.keys(result).length!==1 || !('edit' in result) || result.edit!=='measurement')return;
   return scenario;
 }
+export function hasExplicitReading(q:string,scenario:InspectionScenario){
+  const value=scenario.kind==='alignment'?scenario.angle:
+    scenario.kind==='standard' && scenario.times.length===1?scenario.times[0]:undefined;
+  if(value===undefined || headToHead.test(q) || otherIncident.test(q))return false;
+  const input=q.normalize('NFKC').replace(/3[x×]3/gi,'三阶');
+  const reading=/(\d+(?:\.\d+)?)\s*(秒|度|°|seconds?\b|degrees?\b)/i.exec(input);
+  if(!reading || Number(reading[1])!==value || /\d|[+−-]|提前|推迟|再[多少加减]|左右|大约|超过|不满|增加|减少|另外|同时|两层|多层|第二层/.test(input.replace(reading[0],'')))return false;
+  return scenario.kind==='alignment' ? /度|°|degrees?/i.test(reading[2]) : /秒|seconds?/i.test(reading[2]);
+}
+
 export function conversationRuling(question:string,history:{role:string;content:string}[], saved?:{unit:'degrees'|'seconds';value:number}) {
   // Earlier exceptions or unrelated subjects end the ordinary-rule scenario.
   let prior:InspectionScenario|undefined;
@@ -278,7 +321,7 @@ export function conversationRuling(question:string,history:{role:string;content:
   }
   const changed=prior?.kind==='standard' && /^(?:同样条件|如果|那)?(?:提前到|改为|换成|改成)(?:正好)?\s*(\d+(?:\.\d+)?)\s*秒(?:开表|启动|起表)[，, ]*(?:呢|改判什么)?[？?。，, ]*(?:按哪条判|请带上条款号)?[？?。]?$/.exec(question.trim());
   if(changed && Number(changed[1])<=120)return {current:{kind:'standard' as const,times:[Number(changed[1])]},prior};
-  const edit = prior?.kind==='standard' && /^(?:如果|那)?(?:上题|刚才|上次)?(?:改为|换成|改成)(?:观察|起表)?\s*(\d+(?:\.\d+)?)\s*秒(?:才(?:开始|起表|启动))?(?:呢|怎么判)?[？?。]?$/.exec(question.trim());
+  const edit = prior?.kind==='standard' && /^(?:如果|那)?(?:上题|刚才|上次)?(?:改为|换成|改成|提前到|延迟到)(?:观察|起表)?\s*(\d+(?:\.\d+)?)\s*秒(?:才(?:开始|起表|启动))?(?:呢|怎么判)?[？?。]?$/.exec(question.trim());
   const current=(edit ? {kind:'standard' as const,times:[Number(edit[1])]} : undefined) ?? numericRuling(question,prior)??(!history.length ? inspectionScenario(question):undefined);
   return {current,prior};
 }
@@ -704,4 +747,15 @@ export function procedureVerdict(html:string,url:string,kind:NonNullable<ReturnT
   if(kind==='moveMetrics' && /Outer Block Turn Metric/i.test(clause('E2d')) &&
       /80 moves \(including rotations\).*Execution Turn Metric/i.test(clause('E2d1')))
     return result('两种口径不同。正式成绩按 OBTM（外块转动度量）计步，整体转体不增加成绩步数。80 步上限按 ETM（执行转动度量）检查，包含整体转体，超过上限判 DNF。 '+cite('E2d')+' '+cite('E2d1'),['E2d','E2d1']);
+}
+
+export function inspectionReference(html:string,url:string){
+  const read=readVerdictClauses(html,url,'zh');
+  if(!read)return;
+  const start=read.clause('A3b2');
+  const added=read.clause('A4d1+').match(/exactly (\d+) seconds.*time penalty \(\+(\d+) seconds\) must be applied/i);
+  const invalid=read.clause('A4d2+').match(/exactly (\d+) seconds.*must be disqualified \(DNF\)/i);
+  if(!added || !invalid || !/starts timing the inspection/i.test(start) ||
+    !read.clause('A4d1').includes('within '+added[1]+' seconds') || !read.clause('A4d2').includes('within '+invalid[1]+' seconds'))return;
+  return read.result('普通轮次从裁判揭罩开始计观察时间'+read.cite('A3b2')+'，满 '+added[1]+' 秒起表且不足 '+invalid[1]+' 秒罚 +'+added[2]+' 秒'+read.cite('A4d1+')+'，满 '+invalid[1]+' 秒即为 DNF'+read.cite('A4d2+')+'。',['A3b2','A4d1+','A4d2+']);
 }

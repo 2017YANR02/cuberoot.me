@@ -131,6 +131,13 @@ function plainCubeAlg(value: string, order: CubeOrder = 3) {
 /** Accept complete sequences only. A model may label the supplied inputs, never rewrite them. */
 type SuppliedSequence = { alg: string; start: number; end: number };
 
+// Reserve a supplied operand for the verified executor even when the
+// question has additional requirements outside its operation vocabulary.
+export function hasMoveOperands(question:string){
+  return /[URFDLBMESurfdlbmesxyz]/.test(question) &&
+    !!suppliedSequences(question,cubeOrder(question))?.length;
+}
+
 function suppliedSequences(question: string, order: CubeOrder = 3) {
   const sequences: SuppliedSequence[] = [];
   let invalidQuote = false;
@@ -520,6 +527,30 @@ export function formulaConversationRequest(question: string, previous?: FormulaS
   return {kind: 'formula', alg, operations: ops, ...(retainedPair ? {lastMeasurePair: retainedPair} : {}), ...(originalAlg ? {originalAlg} : {}), ...(retainMirror ? {lastMirror} : {})};
 }
 
+// An explicit aggregate has a different operand from the last turn.
+// Accept only a contiguous, complete list of user-supplied inputs.
+export function combinedInputs(question:string,history:AssistantMessage[],scope?:FormulaScope){
+  if(!scope || !/输入|原式|原公式/.test(question) || !/拼|连|合并|串/.test(question) ||
+     !/镜像|镜面/.test(question) || /倒序|反过来|逆序|排除|除了|不含|不用|不要|输出|结果的|第/.test(question))return;
+  const count=/(?:前|上|这|以上|刚才|最近)([两二三四五六七八九2-9])(?:个|次|条|组|段)/.exec(question)?.[1];
+  if(!count)return;
+  const size=Number(count)||'〇一二三四五六七八九'.indexOf(count.replace('两','二'));
+  const turns=history.slice(-2*size);
+  if(turns.length!==2*size)return;
+  const inputs:string[]=[];
+  for(let i=0;i<turns.length;i+=2){
+    const u=turns[i],a=turns[i+1];
+    if(u.role!=='user'||a.role!=='assistant'||u.images?.length||!/^(左右|上下|前后)镜像 →/.test(a.content))return;
+    const seq=suppliedSequences(u.content);
+    if(seq?.length!==1)return;
+    inputs.push(seq[0].alg);
+  }
+  if(inputs.at(-1)!==scope.alg)return;
+  const alg=inputs.join(' ');
+  if(alg.length>600)return;
+  return {...scope,alg,originalAlg:alg};
+}
+
 /** Older sessions and stateless clients may have only the displayed history.
  * Reconstruct contiguous, answered formula turns from user operands, never
  * parse a suggested algorithm out of model prose. A topic change resets it. */
@@ -603,7 +634,7 @@ const noExplanation = /(?:不要|不用|别|无需)解释|(?:no|without) explana
 function supportedInverseWording(text:string) {
   const extra=text
     .replace(/按可执行的顺序写(?:出)?|整条|从还原态(?:开始)?做|我想|回原样|写出(?!来)|解释为什么|给一个|能直接|这段|本站|或对话内演示/g,'')
-    .replace(/三阶|魔方|求逆|逆序|逆公式|这串公式|这段转法|给我|逆操作|逆动作|逆算法|逆转法|倒放|原动作|原公式|原序列|第一步|最后一步|转多少度|多少度|转角|角度|哪个面|哪一面|哪面|面转计数|四分之一转计数|各有几步|步数|两个数都写出来|再告诉我|告诉我|只写一行|只给一行|一行|不要链接|不要解释|模拟器|播放|链接|另外|按|转的是|转的|转|把|只|请|给|和|的|是|再|并|也|都/g,'')
+    .replace(/给出|手顺|逆串|三阶|魔方|求逆|逆序|逆公式|这串公式|这段转法|给我|逆操作|逆动作|逆算法|逆转法|倒放|原动作|原公式|原序列|第一步|最后一步|转多少度|多少度|转角|角度|哪个面|哪一面|哪面|面转计数|四分之一转计数|各有几步|步数|两个数都写出来|再告诉我|告诉我|只写一行|只给一行|一行|不要链接|不要解释|模拟器|播放|链接|另外|按|转的是|转的|转|把|只|请|给|和|的|是|再|并|也|都/g,'')
     .replace(/\b(?:3[x×]3|inverse|invert|undo|moves?|algorithm|sequence|how|do|i|can|you|please|me|this|the|of|on|in|a|an|one|single|line|only|no|without|explanation|give|show|both|and|htm|qtm|counts?|original|first|last|face|angle|degrees?|describe|what|which|turns?|its|is|does|s|links?|replay|simulator)\b/gi,'')
     .replace(/[\s\p{P}]/gu,'');
   return !extra;
@@ -639,7 +670,17 @@ export async function inverseMoveAnswer(question: string, lang: 'en'|'zh', signa
       return inverseMoveAnswer(original.content.slice(0,span.start)+'`'+moves.join(' ')+'`'+original.content.slice(span.end),lang,signal,[],onVerifiedRemainder);
     }
   }
-  if (!/求逆|逆序|逆(?:公式|操作|动作|算法|转法)|倒放|倒着(?:做|拧)|\b(?:invert|inverse|undo|play backwards)\b/i.test(question)) return;
+  if(lang==='zh' && /^(?:将|把|对|再|刚才|刚|上次|刚刚|上轮|生成|得到|输出|给出|那条|这一条|这条|的|逆串|逆序|结果|手顺|本身|视为输入|当输入|[，, ])+(?:再次?|再取一次|再求一次|再做一次|求|取)求?逆(?:序|串)?(?:[，, ]*(?:直接|只)?给手顺)?[。？?]?$/.test(question)){
+    const reply=history.at(-1),source=history.at(-2);
+    if(reply?.role!=='assistant' || source?.role!=='user'||source.images?.length|| !/逆|撤销|倒放/.test(source.content))return;
+    const input=suppliedSequences(source.content);
+    if(input?.length!==1)return;
+    const reversed=invertAlg(input[0].alg).replace(/2'/g,'2');
+    const output=reply.content.trim().match(/^(?:逆序是\s*)?\x60?([URFDLB2' ]+)\x60?(?:。|$)/)?.[1]?.trim();
+    if(!output || output!==reversed)return;
+    return inverseMoveAnswer('求逆 '+output+'，只给一行。',lang,signal,[]);
+  }
+  if (!/求逆|逆串|逆序|逆(?:公式|操作|动作|算法|转法)|倒放|倒着(?:做|拧)|\b(?:invert|inverse|undo|play backwards)\b/i.test(question)) return;
   if (/(?:不要|不用|不需要|别).{0,4}(?:逆序|倒放|求逆)|\b(?:without|do not|don't) (?:undo|invert|reverse)\b/i.test(question)) return;
   const spans = suppliedSequences(question);
   const call = suppliedMoveCall(question);
@@ -725,4 +766,30 @@ async function simulateCubeMoves({ setup, algorithm, comparison, order }: Verify
     details.push(metric.toUpperCase()+' '+counts.join(' / ')+(lang==='zh'?' 步':' moves'));
   }
   return { answer: [basis[lang], outcome[lang], orientation,...details].filter(Boolean).join(' '), sources: actions.map(action => ({ ...action, read: false })), actions };
+}
+
+// Both metrics are invariant under inversion and a change of viewing
+// direction. Only reuse a history made entirely of length-preserving
+// operations. Cancellation, slicing, repetitions and new operands must
+// instead be resolved by the full verifier.
+export function faceMetric(rows:string[]){
+  if(!rows.length || rows.length>10 || rows.some(q=>q.length>180))return;
+  const requested=rows.at(-1)!;
+  const metric=requested.match(/\b[HQ]TM\b/gi);
+  if(metric?.length!==1 || !/算|步|数|长度|多少|几|呢/.test(requested))return;
+  const spans=suppliedSequences(rows[0]);
+  if(spans?.length!==1)return;
+  const [{alg,start,end}]=spans;
+  if(!/^[URFDLB](?:2'?|')?(?:\s+[URFDLB](?:2'?|')?)*$/.test(alg))return;
+  const prose=[rows[0].slice(0,start)+rows[0].slice(end),...rows.slice(1)];
+  for(const [i,line] of prose.entries()){
+    const body=line.replace(/\b[HQ]TM\b/gi,'');
+    if(/[a-z0-9]|解释|为什么|区别|过程|分别|只|仅|对比|列出|和|怎么|同时|再加|约|合并|抵消|循环|重复|简化|化简|最少|最短|打乱|复原|网页|链接|证明|手法|展开|动画|展示|执行|变成|换一|不要|举例|还有|以及|加上|去掉|删|次方|几遍|镜像/i.test(body))return;
+    if(i<prose.length-1 && !/求(?:一?次)?逆|逆序|逆公式|逆操作|[HQ]TM/i.test(line))return;
+    if(i===prose.length-1 && /求逆|逆序|逆公式|逆操作/.test(line))return;
+  }
+  const moves=alg.split(/\s+/);
+  const name=metric[0].toUpperCase();
+  const count=moves.reduce((n,m)=>n+(name==='QTM' && m.includes('2')?2:1),0);
+  return {state:{alg,metric:name,count},value:name+' 共 '+count+' 步。'};
 }

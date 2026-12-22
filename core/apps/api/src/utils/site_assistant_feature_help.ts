@@ -132,7 +132,8 @@ const detailFields: [RegExp, RegExp][] = [
 export function featureHelp(question: string, history: readonly {role: string; content: string}[], watch?: WatchCheckpoint): AssistantAnswer | undefined {
   const q = question.trim();
   if (!q || q.length > 240 || outsideSupport.test(q)) return;
-  const explicit = features.filter(feature => feature.topic.test(q));
+  const explicit = features.filter(feature => feature.topic.test(q) &&
+    (feature!==multi || !/借出|借走|分发|分组|上手时间|人均|每人分/.test(q) || /蓝牙|智能|连接|计时位/.test(q)));
   if (explicit.length > 1) return;
   // Recover a scoped question after a failed reply. An unrelated turn or a
   // substantive answer without a product source ends the chain.

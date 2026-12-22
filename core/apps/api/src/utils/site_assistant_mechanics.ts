@@ -439,6 +439,20 @@ export async function functionOrderExamples(question:string,lang:Lang) {
   return [method,...descriptions].join('\n\n');
 }
 
+// A supplied algorithm may replace an earlier operand. The new period
+// is computed from the new input only. Never append the previous word.
+export function orderOperand(question:string, hasCubeContext=false){
+  const current=question.trim().replace(/\s+/g,' ');
+  const move=/[URFDLB](?:2|')?(?: *[URFDLB](?:2|')?)*/g;
+  const tokens=current.match(move);
+  if(tokens?.length!==1 || tokens[0].length>80)return;
+  const rest=current.replace(tokens[0],'').replace(/\s+/g,'');
+  if(!/周期|(?:重复|反复).{0,10}(?:还原|复原|回到)/.test(rest))return;
+  if(!/三阶|3[x×]3/.test(rest) && !hasCubeContext)return;
+  if(rest.replace(/三阶|3[x×]3|魔方|标准|在|上|手顺|公式|转法|最小|首次|周期|起点|初始|状态|初态|原样|求|换成|换为|改为|改成|重算|重新|只|多少|几|遍|次|重复|反复|做|请|算|回到|还原|复原|是|的|这个|[，,。？！?]/g,''))return;
+  return tokens[0].match(/[URFDLB](?:2|')?/g)!.join(' ');
+}
+
 export async function directOrderAnswer(question: string, lang: Lang) {
   const normalized = question.trim().replace(/[′’]/g,"'");
   const english = /^(?:on (?:a |the )?(?:standard )?3[x×]3(?: cube)?,?\s*)?(?:what(?:'s| is) the (?:order|period|cycle length) of|how many (?:times|repetitions) (?:do I (?:repeat|apply)|does it take (?:to repeat|for)))\s+`?([URFDLB2' ]{1,80}?)`?(?:\s+(?:on (?:a |the )?(?:standard )?(?:3[x×]3(?: cube)?|rubik's cube)|to (?:return to (?:the )?(?:start|solved)|restore the cube)))?[?.!]*$/i;
@@ -446,6 +460,10 @@ export async function directOrderAnswer(question: string, lang: Lang) {
   const match = english.exec(normalized) ?? chinese.exec(normalized);
   if (!match || !/^(?:[URFDLB](?:2|')?\s*)+$/.test(match[1])) return;
   const alg=match[1].match(/[URFDLB](?:2|')?/g)!.join(' ');
+  return formatCubePeriod(alg,lang);
+}
+
+export async function formatCubePeriod(alg:string,lang:Lang){
   const order=await colourCubeOrder(alg);
   return lang==='en'?'The period of `'+alg+'` is '+order+' on a standard colour 3×3. This is the first positive repetition count that restores the starting state.'
     :'在标准六色三阶上，`'+alg+'` 的周期是 '+order+'，即首次回到起点的完整重复次数。';

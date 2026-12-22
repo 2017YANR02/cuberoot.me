@@ -76,8 +76,8 @@ const beginnerVocabulary = guideWords + followWords + `
   基本转动 只留 只做 小动作 即可 单项 先让我 再换 先练 能马上 马上 告诉我 告诉 试试 先试 基本 还是 到 拿起 单独 一个入门 小任务 完 这样 这样子 呗 改玩 改拿 搁一边 和 会 第一项 练动作 单练 最先 收到
   help could you walk first-time solver through getting started let's put big aside this time and leave make it
 `;
-const practiceWords = assistantPhraseWords(beginnerVocabulary);
-const checkWords = assistantPhraseWords(beginnerVocabulary + `
+const practiceWords = assistantPhraseWords(beginnerVocabulary + ' 仍然 仍旧 还是 依旧 换成 换到 改练 改成 自己 做对了 那我');
+const checkWords = assistantPhraseWords(beginnerVocabulary + ` 自己 那我 做对了
   需要 哪几 底层 拼出 不是 棱 拨 轴 棱块 首层 棱贴 底排 一层 到 练到 刚做的 正转 反向 退 回去 确实 做对 现象 变化 杆 匹配 插好 插好的 核查 完成了 查 朝向 排列 插入 真正 对了 不只是 怎样才 中央 那块 中心 也要 拼好 拼 外圈 哪几面 凭 完整套 看出 时候 一 凭什么 现象 练对 这次 任务 那一下 做标准 自查 几种 底下 颜色 够了 就够 那条棱 刚送下去 摆对 停手 什么样
   拼成 一来一回 转到位 拨回来 拨轮 轮 倒 哪面 上下层 长 外边 还原 区域 这一步 轮廓 哪几种
   that layer actually correct which stickers tell me finished exactly inspect centre center done undid move correctly the my
@@ -108,6 +108,23 @@ export function eventPracticeAnswer(question:string, lang:Lang, history:Assistan
   const drill = named[0] ?? prior;
   if (!drill) return;
   const remainder = target.replace(drill.name, '');
+  if(lang==='zh' && named.length===1 && /^我?对?\s*(?:魔方)?(?:很|还)?(?:陌生|不熟|不熟悉)\s*(?:请)?推荐一(?:个|项)新手练习(?:并|，)?(?:说明|解释)理由$/.test(remainder)){
+    return {answer:drill.zh[1]+'这一步有明确的检查标准，适合先把一个目标练稳。'+drill.zh[2],sources:[]};
+  }
+  // Bind action and acceptance check to the same curated drill.
+  if(lang==='zh' && named.length===1 && /(?:一项|一个|一种)/.test(target) &&
+     /练习|练法|动作/.test(target) && /检查|验收|达标/.test(target) &&
+     !remainder.replace(/(?:我想|我要|推荐|介绍|请|给我|不求快|不计时|一个|一项|一种|最|简单|基础|入门|基本|新手|初学|的|练习|练法|练|动作|并|及|和|再|说明|给出|附上|验收|检查|达标|标准|方法|条件|[ ]+)/g,'')){
+    const pair=drill.motion && /动作|基础|基本/.test(target)?drill.motion.zh:drill.zh.slice(1);
+    return {answer:pair.join('\n\n'),sources:[]};
+  }
+  if(lang==='zh' && prior && !named.length && /两句/.test(target) && /练法|做法|练习/.test(target) &&
+    /检查|验收/.test(target) && !/换成|别|不要|公式|入口|链接|时间|分钟|第.{1,2}句.{0,3}(?:检查|验收).{1,12}练法/.test(target)){
+    const pair=prior.motion?.zh.some(s=>previous?.content.includes(s)) ? prior.motion.zh : prior.zh.slice(1);
+    return {answer:pair.map(line=>line.replace(/[。；]/g,'，').replace(/，$/,'。')).join(''),sources:[]};
+  }
+  if(lang==='zh' && prior && !named.length && /(?:做法|练习).{0,6}(?:检查|验收).{0,12}两句/.test(target) && !/公式|入口|链接|时间|分钟/.test(target))
+    return {answer:drill.zh.slice(1).map(line=>line.replace(/[。；]/g,'，').replace(/，$/,'。')).join(''),sources:[]};
   // A bare request to practise a puzzle uses the verified training destinations.
   if (named.length && /^(?:我想|我要|想要|想)?(?:训练|练习)\s*$/.test(remainder.trim())) return;
   const checking = checkIntent.test(target);

@@ -47,6 +47,22 @@ export function clarifiedBlindPractice(q: string, history: AssistantMessage[]): 
   const requirements = q.includes('请给我练习建议') ? last + '。' + q : q;
   if (/(?:和|与).{0,6}(?:区别|对比)|为什么|几种|[二两三四五六七八九十2-9]\s*(?:种|项|套|个练习|条建议)|一周|几分钟|\d+\s*分钟/.test(requirements)) return;
   if (/分开计时|分段计时/.test(requirements)) return { answer: '看第一块时开始计时，闭眼准备执行时记一个分段，最后一步完成时停表。第一段是记忆用时，第二段是执行用时；分开记录两段和是否成功。', sources: [] };
+  // Local replies cover a definition, a drill or timing. Identifying a
+  // cause requires observations and a discrimination test, not a definition.
+  if(/诊断|排查|区分|怎么判断|如何判断|如何确定|分辨/.test(requirements) &&
+     /错误|失败|不足|出错|失误|记错|执行错|问题出在|不对/.test(requirements))return;
+  // Select the learning objective first. Mentioning a memorisation
+  // phase in a question does not imply a request for a memory drill.
+  if(/指什么|是什么|定义|含义|区分|分别.{0,4}说/.test(requirements) &&
+      /记忆/.test(requirements) && /执行/.test(requirements) && !/验收|练法|举例|如何练|怎么练/.test(requirements))
+    return {answer:'记忆阶段观察魔方，追踪需要复原的块并记住顺序。执行阶段遮住视线，按记住的信息实际转动魔方完成复原。',sources:[]};
+  if(/只(?:计|测|看|算)(?:算)?执行|执行(?:阶段|部分|段)?(?:怎么|如何)?计时/.test(requirements) &&
+      !/比赛|规则|判罚|公式|计划/.test(requirements))
+    return {answer:'单练执行时，先完成记忆并遮住视线，从第一次转动开始计时，到最后一步完成时停表。另记是否复原成功，这段用时不包含记忆。',sources:[]};
+  if(/指什么|是什么|定义|含义|分别|比较|哪段|时间占比/.test(requirements))return;
+  // The available exercise isolates recall. Never substitute a drill
+  // for another stage, even if that stage is mentioned as the control.
+  if(/执行/.test(requirements) && !/只(?:练|测|验|检查|看|想练)(?:习)?记忆/.test(requirements))return;
   const drill = event === '多盲' ? '给每颗魔方编号，按编号顺序分别编码，每颗放在不同的记忆地点。遮住魔方后按编号逐颗复述。' : '只打乱一颗三阶，先沿自己的缓冲块追踪棱块，把编码按字母对记下作底稿。盖住底稿，闭眼复述一次。';
   const verify = event === '多盲' ? '逐颗对照编号和原始编码，每颗顺序一致、没有串到下一颗就通过。' : '把复述的编码与底稿逐对核对，顺序一致且没有漏记、重记就通过。';
   if (!/练|验收|通过|怎么|如何|怎样|确认|自查|检查|防止|说|记录|判断/.test(requirements)) return;

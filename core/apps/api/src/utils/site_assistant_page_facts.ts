@@ -534,7 +534,7 @@ export function rankedGuideContinuation(q:string,prior:string,page:GuidePage):As
 }
 
 // A named metric accompanied by concrete observations supplies its own dataset.
-function suppliedGuideSetup(q:string) {
+export function suppliedGuideSetup(q:string) {
   return q.length<=500 && /[?？]|多少|请只|请报|告诉我|怎么算|分别|求出|分开再合计/.test(q) &&
     /(?:\d|[一二两三四五六七八九十](?:阶|把|次|站|场|赛|轮|项|个)|参赛记录是|(?:半决赛|决赛|参赛).{0,14}(?:站|另|和)|先.{1,12}(?:WR|NR|CR).{0,6}再)/i.test(q) &&
     /单场最多领奖台|单场比赛登台最多|首次破纪录即世界纪录|每场比赛平均参赛项目数|最小(?:的)?单次与平均差距|最常出现的成绩|海外参赛最多|最多海外参赛|单周内最多参加比赛数|最佳潜在\s*FMC\s*平均|去过最多国家参赛|进入决赛最多|共同登台次数|最多第四名|(?:各项目|按项目算)\s*DNF\s*(?:率|比例)|最多完成还原数|可能目击(?:过的世界)?纪录|Ao[1-4X]R/i.test(q) &&

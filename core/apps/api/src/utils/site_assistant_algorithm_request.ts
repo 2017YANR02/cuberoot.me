@@ -13,7 +13,12 @@ function mentioned(text:string,name:string) {
   const pattern=escape(name.normalize('NFKC')).replace(/\s+/g,'\\s*');
   return new RegExp(`(?<![a-z0-9+])${pattern}(?![a-z0-9+\\-])`,'i').test(text);
 }
-function setsIn(text:string,puzzle?:AlgPuzzle) {
+export function algorithmPuzzle(text:string) {
+  const size=text.match(/([2-7])\s*[x×]\s*\1|([二三四五六七2-7])\s*阶/i);
+  const n=size?.[1] ?? (size?.[2] ? String(Number(size[2]) || '零一二三四五六七'.indexOf(size[2])) : undefined);
+  return (n ? `${n}x${n}` : squareOne.test(text) ? 'sq1' : /五魔|megaminx/i.test(text) ? 'megaminx' : /金字塔|pyraminx/i.test(text) ? 'pyraminx' : /斜转|skewb/i.test(text) ? 'skewb' : /八面体|\bfto\b/i.test(text) ? 'fto' : undefined) as AlgPuzzle|undefined;
+}
+export function setsIn(text:string,puzzle?:AlgPuzzle,ordered=false) {
   const matches=Object.entries(ALG_CATALOG).flatMap(([p,sets])=>puzzle && p!==puzzle ? [] : sets.flatMap(meta=>
     [meta.slug,meta.short,meta.zh,meta.en].filter((name):name is string=>!!name).flatMap(name=>{
       // A trailing case number is allowed: OLL57 and COLL AS1 are natural inputs.
@@ -21,6 +26,7 @@ function setsIn(text:string,puzzle?:AlgPuzzle) {
       const match=new RegExp(`(?<![a-z0-9-])${pattern}(?![a-z-])`,'i').exec(text);
       return match ? [{puzzle:p as AlgPuzzle,set:meta.slug,length:match[0].length,start:match.index,end:match.index+match[0].length}] : [];
     })));
+  if(ordered)matches.sort((a,b)=>a.start-b.start || Number(b.puzzle==='3x3')-Number(a.puzzle==='3x3'));
   return [...new Map(matches.filter(m=>!matches.some(other=>other.start<=m.start && other.end>=m.end && other.length>m.length))
     .map(({start:_start,end:_end,...m})=>[`${m.puzzle}/${m.set}`,m])).values()];
 }
@@ -67,23 +73,60 @@ export function isBigCubeParity(question: string) {
     && /(?:高|大|[四五六七八九4-9])阶|[4-9]\s*[x×]\s*[4-9]|\b(?:higher[ -]order|big(?:ger)?|larger?|even[ -](?:order|layered))\s+(?:rubik.?s\s+)?cubes?\b/i.test(question);
 }
 
+// A request verb must govern the card or moves, not "a way to remember
+// the moves". Keep an explicit second request ("and show the case").
+export function asksForAlgorithmContent(text:string) {
+  return text.split(/[,，。;；!?！？\n]/).some(clause=>{
+    if(/(?:公式|手顺|算法|卡片|状态图)(?:请|麻烦)?(?:发给我|发我|给我看|列出来|有哪些|给我来一条)/.test(clause))return true;
+    clause=clause.trim();
+    const request=/(?:给我|给个|给一|发给我|发我|发一下|发一|发个|来一|来个|想看|看看|列出|展示|显示|附上|带上|提供|有哪些|^(?:请|麻烦|帮我)?(?:发(?!现|力|生)|给|看))|\b(?:show|give|list|include|see|send|want|need)\b/i.exec(clause);
+    if(!request)return false;
+    const object=clause.slice(request.index+request[0].length);
+    const item=/公式|手顺|算法|卡片|案例图|状态图|图示|(?:案例|图文)卡|\b(?:algorithms?|moves?|cards?|diagrams?)\b/i.exec(object);
+    if(!item || item.index>48)return false;
+    const modifier=object.slice(0,item.index);
+    return !/练习|练法|训练|记住|记忆|背诵|解释|讲解|分析|讲讲|为什么|如何|怎么|判断|建议|方法|计划|\b(?:practice|practise|learn|drill|remember|memorize|why|how|explain|tips?)\b/i.test(modifier)
+      && !/^(?:的)?(?:练习方法|训练方法|练法|原理|记忆方法|学习建议)/.test(object.slice(item.index+item[0].length).trim());
+  });
+}
+
+export const asksForDrill=/(?:怎么|如何|怎样)(?:去|来)?(?:练|训练)|练法|练习方法|训练方法|\b(?:how (?:can i |do i |to )?(?:practi[cs]e|train)|practice drill)\b/i;
+const drillRequest=/(?:怎么|怎样|如何|咋)(?:才能|可以|去|来)?(?:练|训练|记|学|改善|提高|判断|区分|识别)|练法|(?:训练|练习|记忆)(?:方法|建议|步骤|计划)|怎么办|不知道|总是|老是|经常|总会|总把|分不清|记不住|认不出|容易混|放错|卡住|\b(?:drills?|exercises?|keep (?:forgetting|mixing|getting)|struggl\w*|how (?:can|do|should) i (?:practi[cs]e|train|remember|improve|recognize))\b/i;
+const mechanismRequest=/原理|为什么|为何|怎么回事|怎么理解|如何理解|怎么起作用|\b(?:why|how (?:do|does).{1,60}(?:work|preserve|affect|without)|mechanism|principle)\b/i;
+
+// Short abbreviations like CS or CO need additional cube context.
+const skillNames=[...new Set(Object.values(ALG_CATALOG).flat().map(meta=>meta.slug).filter(name=>name.length>=3 && name!=='parity'))];
+export const algorithmTopic=new RegExp('(?<![a-z0-9])(?:cfop|roux|'+skillNames.map(escape).join('|')+')(?![a-z])','i');
+
+/** The same decision gates both direct catalog access and model tool use. */
+export function algorithmLearningGoal(question:string) {
+  const text=question.normalize('NFKC').trim();
+  if(!algorithmTopic.test(text) && !/公式|手顺|魔方|角块|棱块|空槽|槽位|识别|换手|\b(?:algorithms?|perms?|cubing|cube|eg[12]?)\b/i.test(text))return;
+  if(requestsDiagramInstead(text) || asksForAlgorithmContent(text))return;
+  if(mechanismRequest.test(text) && !asksForDrill.test(text))return 'principle';
+  if(asksForDrill.test(text) || drillRequest.test(text))return 'practice';
+}
+
 export async function resolveAssistantAlgorithmRequest(question:string,history:AssistantMessage[],lang:'zh'|'en',load:(puzzle:AlgPuzzle,set:string)=>Promise<AlgFile>):Promise<Resolution|undefined> {
   const text=question.normalize('NFKC').trim();
   if(!text || text.length>1000)return;
+  if(algorithmLearningGoal(text))return;
   const say=(zh:string,en:string)=>({message:lang==='zh'?zh:en});
   // Explicit negation, counts, navigation and drills do not ask for formula content.
+  // A recognition-only drill uses the shown case as a subject, not a
+  // request to fetch another algorithm or select the next case.
+  if(/认图|识别|辨认/.test(text) && /练法|练习方法|怎么练|如何练|训练方法|怎么训练/.test(text) &&
+    !/卡片|公式图|案例图|图示|画出|展示|手顺|公式表/.test(text))return;
   const diagramInstead=requestsDiagramInstead(text);
   if((excludesFormulaCards(text) && !diagramInstead) || /只(?:要|给|发).*(?:链接|入口|网址)|(?:打开|进入|跳转|在哪|哪里).*(?:页面|公式库|指南)|(?:入口|链接|网址)|(?:多少|几个|数量|总数)|\b(?:how many|count|link|url|open|navigate)\b/i.test(text))return;
-  if(/训练|练习|学习顺序|怎么记|如何记|记忆方法|\b(?:training|practice|memori[sz](?:e|ing|ation))\b/i.test(text)
-    && !/(?:给|发|列出|展示|附上|带上|show|give|list).*(?:公式|卡片|状态图|algorithms?|cards?|diagrams?)/i.test(text))return;
+  if(/训练|练习|怎么练|如何练|练(?:了|上)?\s*[一二两三四五六七八九十半\d]+\s*(?:分钟|小时)|学习顺序|怎么记|如何记|记忆方法|\b(?:training|practice|memori[sz](?:e|ing|ation))\b/i.test(text)
+    && !asksForAlgorithmContent(text) && !diagramInstead)return;
 
   // Method names in a terminology question do not select algorithm cases.
   if (/term for|name for|what.{0,16}(?:method|approach).{0,12}called|叫(?:什么|啥).{0,5}(?:方法|解法)|解法.{0,5}叫什么/i.test(text)
       && !/(?:show|give|include|list|展示|附上|列出).{0,35}(?:algorithms?|cases?|cards?|公式|卡片)/i.test(text)) return;
   const previous=displayed(history);
-  const size=text.match(/([2-7])\s*[x×]\s*\1|([二三四五六七2-7])\s*阶/i);
-  const n=size?.[1] ?? (size?.[2] ? String(Number(size[2]) || '零一二三四五六七'.indexOf(size[2])) : undefined);
-  const puzzle=(n ? `${n}x${n}` : squareOne.test(text) ? 'sq1' : /五魔|megaminx/i.test(text) ? 'megaminx' : /金字塔|pyraminx/i.test(text) ? 'pyraminx' : /斜转|skewb/i.test(text) ? 'skewb' : undefined) as AlgPuzzle|undefined;
+  const puzzle=algorithmPuzzle(text);
   // A catalog slug called "parity" is not enough to identify the puzzle.
   // Higher-order is a family, not an instruction to default to a specific size.
   if (!puzzle && isBigCubeParity(text)) return;
@@ -142,7 +185,7 @@ export async function resolveAssistantAlgorithmRequest(question:string,history:A
   const position = ordinal(ordinalSubject);
   const refer=lastOfPair || position!==undefined || /[这那](?:个|条|张)|刚才|刚刚|上(?:一)?[个条]|第\s*[一二两三四五六七八九十\d]+\s*个|\b(?:this|that|previous|first|second|third)\b/i.test(text);
   const formula=/公式|手顺|算法|(?:案例|图文)卡|case|\bcards?\b|(?:这|一)张卡|(?:卡片|的卡(?:吗|呢|给|[。！？?]|$))|状态图|\b(?:algorithms?|moves?|perms?)\b/i.test(text);
-  const want=/(?:给|发|来|要|看|有哪些|列出|展示|显示|附上|提供|怎么做|怎么拧|怎么转|如何做|如何拧)|\b(?:show|give|list|want|need|see|how.*(?:do|solve|execute))\b/i.test(text);
+  const want=asksForAlgorithmContent(text) || /想要|我要|只要|来个|给个|有哪些|怎么做|怎么拧|怎么转|如何做|如何拧|\bhow (?:do i|to) (?:solve|execute)\b/i.test(text);
   const contextual=!!previous && (previous.immediate || formula || refer) && (another||more||nextCase||refer||!!format||variantIndex!==undefined);
   if(!targets.length)return contextual ? say('你想看哪个公式集或 case？','Which algorithm set or case do you mean?') : undefined;
   if(targets.length!==1)return contextual ? say('你指的是哪个公式集或 case？请说出名称。','Which algorithm set or case do you mean? Please name it.') : undefined;
@@ -180,7 +223,7 @@ export async function resolveAssistantAlgorithmRequest(question:string,history:A
     || algorithmCaseAliases(data,c.name).some(alias=>mentioned(caseText,alias) || (perm && clean(alias)===clean(perm[1]))));
 
   const display=format ?? (!explicit && prior ? prior.display : 'both');
-  const explain=!!introSubject || !(format==='image' && /(?:练识别|猜做法|让我认|我想.{0,5}(?:认|猜)|so I can recogni[sz]e)/i.test(text)) && /解释|讲解|原理|识别|记忆|怎么记|如何记|为什么|区别|区分|认混|对比|比较|\b(?:explain|recognize|recognise|why|memorize|differences?|distinguish|compare|tell.+apart)\b/i.test(text);
+  const explain=!!introSubject || asksForDrill.test(text) || !(format==='image' && /(?:练识别|猜做法|让我认|我想.{0,5}(?:认|猜)|so I can recogni[sz]e)/i.test(text)) && /解释|讲解|原理|识别|记忆|怎么记|如何记|为什么|区别|区分|认混|对比|比较|\b(?:explain|recognize|recognise|why|memorize|differences?|distinguish|compare|tell.+apart)\b/i.test(text);
   const start=text.match(/从第\s*(\d+)\s*个\s*(?:case)?\s*开始|starting at case\s*(\d+)/i);
   if(start && (more || /继续|continue/i.test(text))) {
     const offset=Number(start[1] ?? start[2])-1;

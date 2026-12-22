@@ -195,6 +195,23 @@ function applyTurn(input:string,examples:Map<string,Example>,previous?:Example) 
 }
 
 /** Read the supplied notation literally. Keep isolated examples distinct from case lookups. */
+// Resolve identification separately from lesson navigation. The
+// geometric descriptors apply only to ordinary three-layer pieces.
+export function pieceContrast(question:string){
+  const text=question.replace(/\s/g,'');
+  const catalog={
+    中心块:'在每个面的正中央，只有一种外露颜色',
+    棱块:'在两个面的交界处，能看到两种颜色',
+    角块:'在三个面相交的顶角，能看到三种颜色'
+  };
+  const names=text.match(/中心块|棱块|角块/g) as (keyof typeof catalog)[] | null;
+  if(!names || names.length<2 || new Set(names).size!==names.length ||
+    !/(?:三阶|3[x×]3)/i.test(text) || !/怎么分|区分|区别|不同|分辨|辨认/.test(text) ||
+    !/位置/.test(text) || !/颜色|色数/.test(text) ||
+    /几|数量|多少|一共|为什么|哪个|英文|翻译|公式|步骤|复原|教程|链接|盲拧|二阶|四阶|高阶|列出|表格|打开|转动/.test(text))return;
+  return names.map(name=>name+catalog[name]).join('，')+'。';
+}
+
 // Adjacent powers of a single face can be combined without assuming a cube orientation.
 function cancelledSetup(question:string,history:readonly Message[]) {
   const pair=/^打乱\s+([URFDLB2'’′ ]+)[，,]\s*(?:用|再做)\s*([URFDLB2'’′ ]+)\s*(?:接着转)?[，,]?(?:能|可以)回到(?:起始|初始)状态吗[？?。]?$/;
@@ -215,7 +232,144 @@ function cancelledSetup(question:string,history:readonly Message[]) {
   if(next && stack.length===1)return '剩下 '+stack[0].face+['','','2',"'"][stack[0].turns]+'。';
 }
 
+// Compare powers of a single face turn modulo four. Do not reduce a
+// sequence on different axes, a slice, or an indexed algorithm.
+export function facePowers(question:string):string|undefined{
+  const q=normalize(question).replace(/\s+/g,'').replace(/^(?:在)?(?:三阶(?:魔方)?|魔方)(?:里|上|中)?/,'');
+  if(q.length>90 || !/[URFDLB]/.test(q))return;
+  // Presentation context and a request for the viewing axis do not
+  // introduce another move. Canonicalize only an isolated move token.
+  const axis=/^(?:的)?(?:公式|手顺|记号)?(?:里面|里|中)?([URFDLB]2?'?)(?:表示什么|是什么|(?:是)?转(?:多少|几)度)(?:[?？，,](?:要)?(?:对着|正对|从)哪一?面看)?[?？。]?$/.exec(q);
+  if(axis)return facePowers(axis[1]+'的方向');
+  // Canonicalize isolated notation queries before the educational or
+  // glossary readers. Both operands must be explicit bare face turns.
+  const angleOnly=/^(?:单独|只|仅)(?:转|拧|做)([URFDLB]2?'?)(?:的话)?(?:需要|要|转)?(?:多少度|几度)[?？。]?$/.exec(q);
+  if(angleOnly)return facePowers(angleOnly[1]+'的角度');
+  // Distinguish the face that defines a move from the observer's
+  // current viewpoint. For a half turn both senses are equivalent.
+  const viewpoint=/^(?:那|那么)?([URFDLB]2?'?)是(?:从|正对|面对)(自己这(?:一)?面|[上下左右前后顶底背]面)看(逆时针|顺时针)吗[?？]?$/.exec(q);
+  if(viewpoint){
+    const [,move,observer,direction]=viewpoint;
+    const face=observer.startsWith('自己')?'F':'UDLRFBUDB'['上下左右前后顶底背'.indexOf(observer[0])];
+    const opposite='DURLBF'['UDLRFB'.indexOf(move[0])];
+    if(face===move[0] || face===opposite){
+      const rule=facePowers(move+'的方向');
+      if(!rule)return;
+      if(move.includes('2'))return rule;
+      const apparent=move.includes("'")!==(face===opposite)?'逆时针':'顺时针';
+      return (direction===apparent?'是。':'不是。')+(observer.startsWith('自己')?'按标准持方，朝向自己的是前面 F。':'')+rule+(face===opposite?'从相对面看，视觉方向是'+apparent+'。':'');
+    }
+  }
+  // Adjacent named generators form a list of independent definitions
+  // when the user asks about their viewpoints, not a move sequence.
+  const axes=/^(?:的)?([URFDLB]2?'?(?:[和与跟、][URFDLB]2?'?){1,5})(?:各自|分别)?(?:从哪(?:里|边|面)看|怎么看|看哪个面|从什么方向看)[，,]?(?:各自|分别)?(?:方向|转向|顺逆时针)(?:怎么|怎样|如何|有何)(?:看|判断|区分|区别)[?？。]?$/.exec(q);
+  if(axes)return axes[1].split(/[和与跟、]/).map(token=>facePowers(token+'的方向')).join('');
+  const contrast=/^(?:在这个视角|正对该面|从该面看|从正面看)?(?:只做|转|做)?(?:一次)?([URFDLB]2?'?)(?:与|和|跟)(?:做|转|拧)?(?:一次)?([URFDLB]2?'?)[，,]?(?:的)?(?:转向|方向)(?:有什么|有何|怎么|怎样)?(?:不同|区别|区分)[？?。]?$/.exec(q);
+  if(contrast && contrast[1][0]===contrast[2][0] && !q.startsWith('从正面看'))
+    return contrast.slice(1).map(n=>facePowers(n+'的方向')).join('');
+  // Bind the reference frame to the face. From an arbitrary camera
+  // position, left/right is ambiguous, so do not infer a grip or fingertip.
+  const pair=/^(?:请|帮我|能|解释|一下|讲清楚|的|正对|三阶|顶面|底面|看|,|，)*(?:公式|手顺)?([URFDLB]'?)(?:和|与|跟)([URFDLB]'?)(?:分别|各自|各是|转九十度|要|从|正对|哪边|哪面|看|顺逆|方向|顺时针|逆时针|怎么|拧|判断|角度|几度|吗|呢|[，,？?。])+$/.exec(q);
+  if(pair && /哪边|哪面|方向|顺逆|角度|几度/.test(q)){
+    if(q.includes('顶面') && !pair.slice(1).every(m=>m.startsWith('U')) ||
+       q.includes('底面') && !pair.slice(1).every(m=>m.startsWith('D')))return;
+    const both=pair.slice(1).map(t=>facePowers(t+'的方向'));
+    if(both.every(Boolean))return both.join('');
+  }
+  const view=/^([URFDLB]2?'?)[，,]?(?:从|正对)(?:魔方的?)?([上下左右前后顶底背])面(?:外侧)?(?:正对着?)?看[，,]?是?(?:逆时针还是顺时针|顺时针还是逆时针|什么方向)[？?。]?$/.exec(q);
+  if(view && 'UDLRFBUDB'['上下左右前后顶底背'.indexOf(view[2])]===view[1][0])
+    return facePowers(view[1]+'的方向');
+  const meaning=/^(?:公式|手顺|转法|只做|只拧|转动)?(?:里|中)?的?([URFDLB]2?'?)(?:一次|，|,|的|要|需要|应该|应|怎样|怎么|如何|按|从|正对|该|哪个|哪一面|视角|判断|看|还是|[上下前后左右顶底]面|才|不容易|弄反|转动|转|拧|是|表示|朝|哪边|哪面|向|方向|角度|多少度|几度|算|顺时针|那|面|这|个|吗|[?？。])+$/.exec(q);
+  if(meaning && /方向|多少度|几度|视角/.test(q) && !/顺时针吗|逆时针吗/.test(q)){
+    const label=meaning[1];
+    const face=({U:'顶',D:'底',L:'左',R:'右',F:'前',B:'后'} as Record<string,string>)[label[0]];
+    const angle=label.includes('2')?'转180°，两种方向结果相同':label.endsWith("'")?'逆时针转90°':'顺时针转90°';
+    return '从'+face+'面外侧正对该面看，'+label+' 表示'+angle+'。';
+  }
+  function term(s:string){
+    // A face word is a redundant constraint. Never strip it unless
+    // every occurrence of the generator agrees with the named face.
+    s=s.replace(/^(?:那|若|如果)?(?:这里)?(?:换成|改成|从初始状态)?/,'');
+    const face=/^([上下左右前后])面/.exec(s);
+    if(face){
+      if(!s.includes('URFDLB'['上右前下左后'.indexOf(face[1])]))return;
+      s=s.slice(2);
+    }
+    const a=/^(?:只)?(?:连续|重复|连)?(?:做|转)?([一二两三四五六七八九]|\d{1,3})(?:次|遍|个)([URFDLB]2?'?)$/.exec(s);
+    const b=/^([URFDLB]2?'?)(?:(?:连续|重复|连)?(?:做|转)?([一二两三四五六七八九]|\d{1,3})(?:次|遍|个))?$/.exec(s);
+    const label=a?.[2]??b?.[1];
+    if(!label)return;
+    const count=a?.[1]??b?.[2]??'1';
+    const n=Number(count)||'零一二三四五六七八九'.indexOf(count.replace('两','二'));
+    if(n<1)return;
+    const amount=label.includes('2')?2:label.endsWith("'")?3:1;
+    const power=n*amount%4;
+    const rotation=['回到原位','顺时针90°','旋转180°','逆时针90°'][power];
+    return {face:label[0],power,description:(n===1?label:n+' 次 '+label)+(n>1?' 的净效果为':' ')+rotation};
+  }
+  // Reduce a comparison with the identity through the same group action
+  // used for equality, independent of word order and notation direction.
+  const initial=/^(?:如果|假如|若)?(?:改成|换成|改为)?([^，,。？?]{2,16}?)(?:呢|后)?[，,]?(?:状态|结果|魔方)?(?:和|跟|与)(?:初态|开始前|起初|原来|初始状态|原状态)(?:相比)?(?:有差异|有区别|相同|一样|一致|不同|有变化)(?:吗|么)?[？?。]?$/.exec(q);
+  const net=initial && term(initial[1]);
+  if(net)return (net.power?'不同。':'相同。')+net.description+'。';
+  // An explicit total supersedes the increment. Require a single named
+  // generator; never conflate a mixed algorithm with a repeated turn.
+  const combined=/^(?:再|又)?(?:接|做|转|重复|加)([一二两三四五六七八九]|\d{1,3})(?:次|遍|个)([URFDLB]2?'?)[，,](?:合计|总共|一共)([一二两三四五六七八九]|\d{1,3})(?:次|遍|个)(?:会怎样|会怎么样|的净效果是什么|结果如何|转了多少度)[？?。]?$/.exec(q);
+  if(combined){
+    const times=(v:string)=>Number(v)||'零一二三四五六七八九'.indexOf(v.replace('两','二'));
+    const n=times(combined[3]),extra=times(combined[1]);
+    const net=term(combined[3]+'次'+combined[2]);
+    if(net && n && extra && n>=extra)return '正对要转的面，'+net.description+'。'+
+      (net.power?'净效果相当于'+net.face+['','','2',"'"][net.power]+'。':'魔方回到这组动作开始前的状态。');
+  }
+  const restore=/^([^，,]{2,15}?)[，,]?(?:会|能|可以)(?:复原|恢复|回)(?:到)?(?:操作|动作|转动|开始)(?:开始)?前(?:的状态)?吗[?？。]?$/.exec(q);
+  if(restore){
+    const result=term(restore[1]);
+    if(result)return (result.power?'不能。':'能。')+result.description+'。';
+  }
+  const repeat=/^([URFDLB]2?'?)(?:再|又)(?:做|转|接)(?:一次|一个)?\1[，,]?(?:会|能|可以)?(?:复原|回)(?:到)?(?:这串动作|这组动作|操作|转动)?开始前(?:的状态)?吗[?？。]?$/.exec(q);
+  if(repeat){
+    const pair=term('两次'+repeat[1])!;
+    return (pair.power?'不会。':'会。')+pair.description+'。';
+  }
+  const equality=/^([^，,。？?]{1,18}?)(?:也)?(?:等于|等价于|相当于)([URFDLB]2?'?)吗[？?。]?$/.exec(q);
+  if(equality){
+    const a=term(equality[1]),b=term(equality[2]);
+    if(!a || !b)return;
+    return (a.face===b.face && a.power===b.power?'相同。':'不同。')+a.description+'，'+b.description+'。';
+  }
+  const compare=/^(?:那么|那|请问|如果|若)?(?:只做|改做|换成|改成)?([^，,。？?]{1,18})[，,]?(?:和|跟|与)([^，,。？?]{1,18}?)的?(?:最终|最后|转完的)?(?:结果|状态)?(?:(?:是一个动作|净?效果相同|净?效果一样|一样|相同|等价)吗|(?:效果)?是否(?:相同|一样|等价))[？?。，,]?(?:各是多少度|各转多少度|分别是多少度|为什么|为何|说明原因)?[？?。]?$/.exec(q);
+  if(compare){
+    const operand=(text:string)=>term(text.replace(/^(?:刚才|原来|之前)的?/,'')
+      .replace(/普通的?(?=[URFDLB]$)/,'').replace(/连着/g,'连续'));
+    const a=operand(compare[1]),b=operand(compare[2]);
+    if(!a || !b)return;
+    const same=a.power===b.power && (a.face===b.face || !a.power);
+    return (same?'净效果相同。':'净效果不同。')+'正对各自要转的面，'+a.description+'，'+b.description+'。';
+  }
+  // A return to the starting state has distance zero for any identity
+  // power. Non-identity distances depend on the requested move metric.
+  const distance=/^(?:换成|改成|只做|如果做)?([^，,。？?]{1,16})[，,](?:还)?(?:差|需要|要)几步(?:才)?(?:能)?回到(?:初始|开始时|原来|起始)的?状态[？?。]?$/.exec(q);
+  const unit=distance && term(distance[1]);
+  if(unit && !unit.power)return unit.description+'，还需要 0 步。';
+  const power=/^(?:保持(?:观察方向|视角|朝向)(?:不动|不变)[，,])?(?:改成|改为|换成|换为|同一个面|同一面|同理|那么|那|再)?[，,]?([^，,。？?]{1,18}?)[，,]?(?:(?:和|与|跟)(?:哪个|哪一|什么)(?:个)?(?:单步|动作|转动|记号)(?:相同|等价|一样)|(?:相当于|等于|等价于)(?:哪个|哪一|什么)(?:个)?(?:单步|动作|转动|半圈记号|记号)?(?:动作)?|(?:能|可以)?用(?:哪个|什么)记号(?:简写|表示)|(?:对应的?)?(?:单步|记号|动作)(?:怎么写|如何表示))[？?。]?$/.exec(q);
+  // Bind an optional face reference to the same generator and reject
+  // mismatched reference frames, even when the net power is zero.
+  const expression=/^(?:再问下|再问一下|请问)?(?:(?:只考虑|只看|正对|面向)([上下左右前后])面[，,])?(?:那|那么)?([^，,。？?]{1,18}?)(?:呢)?[，,]?(?:(?:等价于|相当于|等于)(?:什么|哪个)记号|(?:最后|最终|结果)?(?:能|会|是否|会不会)?(?:改变状态|回到?原位|回到原状|复原|抵消)(?:吗)?)[？?。]?$/.exec(q);
+  const repeated=power ? term(power[1]) : expression && term(expression[2]);
+  if(expression?.[1] && repeated && '上右前下左后'['URFDLB'.indexOf(repeated.face)]!==expression[1])return;
+  if(repeated){
+    const label=['不转',repeated.face,repeated.face+'2',repeated.face+"'"][repeated.power];
+    return '正对要转的面，'+repeated.description+'，相当于'+label+'。'+(expression && !repeated.power?'最终状态不变。':'');
+  }
+  const effect=/^([^，,。？?]{1,18}?)[，,]?(?:会是什么效果|是什么效果|转了多少度|净转角是多少|相当于什么)[？?。]?$/.exec(q);
+  const item=effect && term(effect[1]);
+  if(item)return '正对要转的面，'+item.description+'。';
+}
+
 export function notationReadingAnswer(question:string,history:readonly Message[]) {
+  const powers=facePowers(question);
+  if(powers)return powers;
   const repetitions=/^(?:在)?(?:三阶(?:魔方)?上)?(?:连续|重复)(?:做|转)\s*([一二三四五六七八九]|\d{1,3})\s*(?:次|个)\s*([URFDLB])([2'’′]?)[，,](?:最后)?(?:和|跟)(?:起始|原来|初始)状态(?:一样|相同)吗[？?。]?$/.exec(question.trim());
   if(repetitions) {
     const count=Number(repetitions[1]) || '零一二三四五六七八九'.indexOf(repetitions[1]);
@@ -233,4 +387,111 @@ export function notationReadingAnswer(question:string,history:readonly Message[]
     if (!result) examples.clear();
   }
   return result?.answer;
+}
+
+// Reconstruct a single face token from edits, then reuse the ordinary
+// interpreter. Stop on multi-token input, a change of cube, or prose that
+// could change the frame of reference.
+export function faceRevision(turns:string[]){
+  if(turns.length<2 || turns.length>6)return;
+  let label='';
+  for(const [i,t] of turns.entries()){
+    const q=normalize(t).replace(/\s/g,'');
+    if(q.length>65 || /镜像|转体|相机|逆公式|换手|不同|假设|视图|仍然|四阶|顺序|复合|手指|手法|新问题|对比|为什么|请解释|从前面看后面/.test(q))return;
+    const token=/^(?:三阶(?:魔方)?|魔方)?(?:换成|改成|换到|改为|那|如果是)?([URFDLB]2?'?)[，,]?(?:表示|朝|的|哪个|哪面|哪边|哪一面|怎么|转|拧|几度|多少度|向|方向|从|哪里|观察|才对|正对|视角|呢|看|[。？?，,])+$/i.exec(q);
+    if(token && /^[URFDLB]/.test(token[1])){
+      label=token[1];
+      continue;
+    }
+    if(!i || !label)return;
+    const edit=/^(去掉|去除|删掉|加上|加)(?:这个|那个)?撇(?:号)?(?:[，,](?:只写|只给)?(?:它|这个动作)?(?:现在)?(?:的)?(?:动作说明|方向|转法|含义))?[。？?]?$/.exec(q);
+    if(edit && !label.includes('2')){
+      const add=edit[1].startsWith('加');
+      if(add===label.endsWith("'"))return;
+      label=label[0]+(add?"'":'');
+      continue;
+    }
+    const repeat=/^(?:把)?(?:这个动作|它|刚才的动作)(?:连续|重复|连)?(?:做|转|拧)?([一二两三四五六七八九]|\d{1,3})次[，,]?(?:用|写成|给出|只写)(?:最短|最简)?记号(?:写|表示)?[。？?]?$/.exec(q);
+    if(i!==turns.length-1 || !repeat)return;
+    const count=Number(repeat[1])||'零一二三四五六七八九'.indexOf(repeat[1].replace('两','二'));
+    if(count<=0)return;
+    const power=label.includes('2')?2:label.endsWith("'")?3:1;
+    return ['不转',label[0],label[0]+'2',label[0]+"'"][(power*count)%4];
+  }
+  return facePowers(label+'怎么转几度？');
+}
+
+// Accumulate actions in the cyclic group of one face. Context is
+// constructed from operative user turns only, never from a proposed answer.
+export function faceSequence(requests:string[]){
+  if(!requests.length || requests.length>10)return;
+  let face='',residue=0;
+  for(const [i,request] of requests.entries()){
+    if(request.length>90)return;
+    const q=normalize(request).replace(/\s/g,'');
+    const token=/(?:连|连续|再|接着|又)?(?:做|转|拧|执行)([一二两三四五六七八九]|\d{1,3})(?:次|个|遍)([URFDLB])(2|'|2')?/.exec(q);
+    if(!token || i===0 && /再|接着|又/.test(q) || i>0 && !/再|接着|又/.test(token[0]))return;
+    const rest=q.replace(token[0],'');
+    if(!/^(?:请|用|最短|魔方|记号|写出|给出|的|最终|效果|相当于|等于|哪一步|什么|结果|如何|怎样|怎么写|看|正对|[前后左右顶底上下]面|时|[，,。？?])+$/.test(rest))return;
+    if(face && face!==token[2])return;
+    face=token[2];
+    const view=/([前后左右顶底上下])面/.exec(rest);
+    if(view && 'FBLRUDUD'['前后左右顶底上下'.indexOf(view[1])]!==face)return;
+    const n=Number(token[1])||'零一二三四五六七八九'.indexOf(token[1].replace('两','二'));
+    if(n<=0)return;
+    residue=(residue+n*(token[3]==="'"?3:token[3]?2:1))%4;
+  }
+  return residue===0?'空序列，回到操作前的状态。':face+['','','2',"'"][residue];
+}
+
+// Project an unambiguous, fixed-axis sequence. Observer orientation affects
+// visual direction only. Repetition changes the net amount, never the base.
+// A face turn and a change of observer are independent. Verify only an
+// explicit claim containing both, never a quotation or a net sequence.
+export function viewConflict(answer:string){
+  if(answer.length>650 || /误以为|不对|错误|不是|举例|原文|并非|反例|转体|整体|镜像/.test(answer))return false;
+  for(const m of answer.matchAll(/(?:盯着|正对|从|朝)([上下左右前后背])(?:面|侧|边)(?:正对着?)?看(?:[”」"']?的假设下?)?[，,：:、\s”」"]*([URFDLB]'?)[：:，,\s]*(?:看起来|看上去|显得|表现为|转向)?(?:是|为|呈)?(顺时针|逆时针)/g)){
+    const state=axisState(['从'+m[1]+'面看'+m[2]]);
+    if(state && state.apparent!==m[3])return true;
+  }
+  return false;
+}
+export function axisState(rows:readonly string[]){
+  const sides='UDLRFB',labels='上下左右前后';
+  let face='',base=0,repeats=1,reverse=false;
+  const tokens=/(?<![A-Za-z0-9])([UDLRFB])(2)?(')?(?![A-Za-z0-9])/g;
+  for(const q of rows){
+    if(/转体|整[颗个]|镜像|宽转|换面|多层|切片|旋转魔方|不同|比较|还是|不要|不是|忽略/.test(q))return;
+    const ops=[...q.matchAll(tokens)];
+    if(ops.length>1 || ops.some(op=>face && op[1]!==face))return;
+    const op=ops[0];
+    if(op){
+      face=op[1];
+      const amount=op[2]?2:op[3]?3:1;
+      if(/接|追加|再做/.test(q) && base){
+        if(/只做|只取|只用/.test(q)){
+          if(!/第[一1]次|[一1]次/.test(q))return;
+          repeats=1;
+        }
+        base=(base*repeats+amount)%4;
+      }else base=amount;
+      repeats=1;
+    }
+    if(!face)return;
+    const view=/(?:从|朝|在|到|正对)(?:魔方的?)?([上下左右前后背])(?:面|侧|边|方)|(?:从|回到)([顶底])/.exec(q);
+    if(view){
+      const side=view[1]==='背'?'后':view[1]??(view[2]==='顶'?'上':'下');
+      const at=sides.indexOf(face);
+      if(side!==labels[at] && side!==labels[at^1])return;
+      reverse=side===labels[at^1];
+    }
+    const n=/(?:连续|重复|连)(?:做|转|执行)?([一二两三四五六七八九1-9])次/.exec(q);
+    if(n)repeats=Number(n[1])||'零一二三四五六七八九'.indexOf(n[1].replace('两','二'));
+    if(!n && /[二两三四五六七八九\d]次/.test(q))return;
+  }
+  if(!face)return;
+  const count=base*repeats%4;
+  return {face:labels[sides.indexOf(face)]+'面',repeats,observer:reverse?'相反侧':'正对该面',
+    apparent:['无净转动','顺时针','半圈','逆时针'][reverse?(4-count)%4:count],
+    net:count===0?'回到起始状态':face+['','','2',"'"][count]};
 }
