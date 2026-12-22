@@ -208,6 +208,24 @@
       ]
     },
     {
+      "id": "assistant-daily-local-postgres",
+      "from": "apps/api/scripts/dev-assistant-daily.ts",
+      "to": "pg_ctl for the checkout-local assistant_dev database",
+      "phase": "subprocess-native",
+      "mechanism": "Read cluster status and start PostgreSQL only when pg_ctl reports the local cluster is stopped.",
+      "owner": "server",
+      "rationale": "Run owner-only development chats against a separate loopback database without production credentials.",
+      "replacement": "Remove both calls if the local workspace takes over the database lifecycle.",
+      "subprocessCalls": [
+        {"file":"apps/api/scripts/dev-assistant-daily.ts","mechanism":"execFileSync","target":"pg_ctl","count":2}
+      ],
+      "evidence": [
+        {"file":"core/apps/api/scripts/dev-assistant-daily.ts","contains":"process.env.NODE_ENV === 'production'"},
+        {"file":"core/apps/api/scripts/dev-assistant-daily.ts","contains":"execFileSync('pg_ctl',['-D',pg,'status']"},
+        {"file":"core/apps/api/scripts/dev-assistant-daily.ts","contains":"'-h 127.0.0.1 -p 55582 -k '"}
+      ]
+    },
+    {
       "id": "assistant-scramble-example-regression",
       "from": "apps/api/tests/site_assistant_community_accuracy.test.ts",
       "to": "C++17 compiler, temporary test binary and isolated Python interpreter",
