@@ -4,7 +4,10 @@
   padding: 18px max(16px, env(safe-area-inset-right)) max(24px, var(--account-nav-clearance, 0px)) max(16px, env(safe-area-inset-left));
 }
 
-.installed-account-content { width: min(100%, 480px); margin-inline: auto; }
+/* The host content rectangle already excludes the system insets and side navigation. */
+:root[data-host-viewport] .installed-account { padding-inline: 16px; }
+
+.installed-account-content { width: min(100%, var(--account-content-width)); margin-inline: auto; }
 .installed-account-header {
   display: flex;
   align-items: center;
@@ -70,6 +73,7 @@
   border: 1px solid var(--border-default);
 }
 .installed-account-identity > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.installed-account-identity > div > strong { text-wrap: balance; }
 .installed-account-membership {
   display: inline-flex;
   align-items: center;

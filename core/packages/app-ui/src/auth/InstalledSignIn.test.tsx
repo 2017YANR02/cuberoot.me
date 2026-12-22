@@ -17,6 +17,7 @@ const providers = {
   apple: true,
   googleClientId: 'google-client-id.apps.googleusercontent.com',
   googleRelayUrl: 'https://cuberoot-me.vercel.app/api/google-verify',
+  nativeSocial: { ios: { wechat: 'wxSynthetic', douyin: 'dySynthetic' } },
   social: { wechat: 'wx1', alipay: 'ali1', douyin: 'dy1' },
 };
 
@@ -234,6 +235,29 @@ describe('bundled Account sign-in', () => {
     expect(fullWidth?.dataset.mobileAuthProvider).toBe(featured);
     const tile = container.querySelector<HTMLButtonElement>(`.installed-account-social-row [data-mobile-auth-provider="${secondary}"]`);
     expect(tile).not.toBeNull();
+  });
+
+  it.each(['wechat', 'douyin'] as const)('checks native %s state and distinguishes cancellation from unavailability', async provider => {
+    const signInWithSocial = vi.fn()
+      .mockResolvedValueOnce({ cancelled: true })
+      .mockResolvedValueOnce({ code: 'wrong', state: 'other' })
+      .mockRejectedValueOnce(new Error('UNAVAILABLE'))
+      .mockImplementationOnce(async ({ state }) => ({ code: 'test', state }));
+    const { auth, request } = await render(() => Response.json(session), {
+      nativePlatform: 'ios', nativeAuth: { socialPlatform: 'ios', signInWithSocial },
+    });
+    const click = () => act(async () => { container.querySelector<HTMLButtonElement>(
+      `[data-mobile-auth-provider="${provider}"]`,
+    )!.click(); });
+    await click();
+    await click();
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    await click();
+    expect(auth.login).toHaveBeenCalledExactlyOnceWith(provider);
+    await click();
+    expect(request).toHaveBeenCalledExactlyOnceWith('/v1/auth/native-social/' + provider, { code: 'test', platform: 'ios' });
+    expect(auth.installCredentialSession).toHaveBeenCalledOnce();
   });
 
   it('completes native iOS Apple sign-in directly and falls back cleanly only when unavailable', async () => {

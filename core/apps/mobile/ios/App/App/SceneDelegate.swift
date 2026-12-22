@@ -391,11 +391,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             if URLContexts.allSatisfy({ TrackpadPresenter.handles($0.url) }) { return }
         }
         TimerStoragePlugin.accept(URLContexts)
-        let links = URLContexts.filter { !$0.url.isFileURL }
+        let links = URLContexts.filter { !$0.url.isFileURL && !NativeAuthPlugin.handle($0.url) }
         if !links.isEmpty { SceneDelegateProxy.shared.scene(scene, openURLContexts: links) }
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        if CRSocialActivity(userActivity) { return }
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
     }
 }

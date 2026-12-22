@@ -473,8 +473,8 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
         "tag": "li",
         "children": [
           {
-            "zh": "只有在你主动登录或绑定账号时，App 才会在系统浏览器打开 CubeRoot 网站的统一账号流程，使用当时已启用的邮箱、手机号或第三方登录方式。登录回到 App 时使用短时、单次使用且与本次请求绑定的换票；账号绑定在独立浏览器会话中完成。长期会话凭证不会放入网址。",
-            "en": "Only when you choose to sign in or link an account does the app open CubeRoot’s shared account flow in the system browser, using the email, phone, or third-party sign-in methods currently enabled. Sign-in returns to the app through a short-lived, single-use handoff ticket bound to that request; account linking takes place in a separate browser session. Long-lived session tokens are never placed in URLs."
+            "zh": "当你选择第三方登录时，App 会按平台和安装版本使用 Apple 系统授权、Google 登录、微信或抖音开放平台 SDK，或打开系统浏览器。相关服务通过应用标识、授权请求和回调处理登录。CubeRoot 服务器核验授权码或身份凭证，使用平台账号标识识别账号，可能获取你授权的昵称、头像或邮箱。微信 UnionID 和抖音 AlliedID 用于识别同一平台下的跨端账号。使用浏览器登录时，你可以确认账号或切换账号，App 通过短时、单次有效的票据接收登录结果。第三方账号绑定在浏览器中核对当前账号。长期会话凭证不会放入网址。",
+            "en": "When you choose a third-party sign-in method, the app may use Apple system authorization, Google Sign-In, the WeChat or Douyin SDK, or a system browser, depending on the platform and build. Providers process the app identifier, authorization request and callback. CubeRoot verifies the code or identity credential, uses provider identifiers to recognize your account and may receive a name, profile photo or email you authorize. WeChat UnionID and Douyin AlliedID help recognize accounts across platforms. Browser sign-in lets you confirm or switch accounts before the app receives a short-lived, single-use ticket. Third-party linking checks the current account in the browser. Long-lived session credentials are never placed in URLs."
           }
         ]
       },

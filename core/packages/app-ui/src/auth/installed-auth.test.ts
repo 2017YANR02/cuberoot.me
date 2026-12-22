@@ -121,7 +121,7 @@ describe('mobile auth', () => {
     );
     const { client, openBrowser, storage } = setup(fetcher);
 
-    await client.start('zh');
+    await client.start('zh', 'wechat');
     const first = new URL(openBrowser.mock.calls[0][0]);
     const pending = storage.values.get('pending_auth');
     await client.start('zh', 'wechat');
@@ -134,6 +134,16 @@ describe('mobile auth', () => {
     await expect(client.finish(
       `me.cuberoot.app://auth/callback?ticket=${TICKET}&state=${first.searchParams.get('state')}`,
     )).resolves.toMatchObject({ user: USER });
+  });
+
+  it('rejects an old browser callback after switching providers', async () => {
+    const { client, openBrowser, fetcher } = setup();
+    await client.start('zh', 'wca');
+    const state = new URL(openBrowser.mock.calls[0][0]).searchParams.get('state');
+    await client.start('zh', 'wechat');
+    expect(new URL(openBrowser.mock.calls[1][0]).searchParams.get('state')).not.toBe(state);
+    await expect(client.finish(`me.cuberoot.app://auth/callback?ticket=${TICKET}&state=${state}`)).rejects.toThrow('state mismatch');
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it('exchanges a matching callback and stores the canonical session', async () => {

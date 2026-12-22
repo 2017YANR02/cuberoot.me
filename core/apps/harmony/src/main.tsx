@@ -3,13 +3,13 @@ import { configureTimerStorage, mountInstalledApp } from '@cuberoot/app-ui';
 import '@cuberoot/app-ui/app.css';
 import { LoadingBrandMark } from '@cuberoot/app-ui/loading-brand';
 
-import { bridgeCall } from './harmony-native';
+import { bridgeCall, readTimerSnapshot } from './harmony-native';
 import { harmonyHost } from './harmony-host';
 
 void mountInstalledApp(async () => {
   const bridge = window.cubeRootHarmony;
   if (bridge) configureTimerStorage({
-    read: () => bridgeCall(bridge.timerRecords('')),
+    read: () => readTimerSnapshot(bridge),
     commit: async patch => { await bridgeCall(bridge.timerRecords(JSON.stringify(patch))); },
   });
   return harmonyHost;

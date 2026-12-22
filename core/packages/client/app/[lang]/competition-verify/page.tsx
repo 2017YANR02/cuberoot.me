@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { apiUrl } from '@/lib/api-base';
-import { safeCompetitionReturn } from '@/lib/competition-return';
+import { publicCompetitionPath, safeCompetitionReturn } from '@/lib/competition-return';
+import { isInstalledWebsiteSurface } from '@/lib/installed-content';
 import { useT } from '@/hooks/useT';
 import { useMediaQuery } from '@/hooks/useIsMobile';
 import { ClearButton } from '@/components/ClearButton';
@@ -34,6 +35,7 @@ export default function CompetitionVerifyPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [needsRefresh, setNeedsRefresh] = useState(false);
+  const [browserPath, setBrowserPath] = useState<string | null>(null);
   const [showImage, setShowImage] = useState(false);
   const [autoFailure, setAutoFailure] = useState<{ reference?: string } | null>(null);
   function automaticFailure(response?: Response) {
@@ -53,6 +55,7 @@ export default function CompetitionVerifyPage() {
     return t('当前网络 IP 被临时限制，验证码也暂时不可用。请稍后重试或联系站点管理员。', 'This network IP is temporarily blocked, including verification. Try again later or contact the site administrator.');
   }
   async function refresh(imageOnly = false, signal?: AbortSignal) {
+    setBrowserPath(null);
     setAutoFailure(null);
     setShowImage(imageOnly);
     setBusy(true); setError(''); setChallenge(null); setAnswer(''); setNeedsRefresh(false);
@@ -130,7 +133,15 @@ export default function CompetitionVerifyPage() {
       // Successful verification consumes the challenge even if storage fails.
       setNeedsRefresh(true);
       const check = await fetch(apiUrl('/v1/competition-access/check'), { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(15_000) });
-      if (!check.ok) throw new Error(t('浏览器未保存验证凭证，请允许本站 Cookie 后重试。', 'The browser did not save verification. Allow site cookies and retry.'));
+      if (check.status === 403) {
+        const path = isInstalledWebsiteSurface() && publicCompetitionPath(returnTo);
+        if (path) {
+          setBrowserPath(path);
+          throw new Error(t('App 内未能保存验证凭证。可以在浏览器中重新验证并查看比赛。', 'The app could not save your verification. Verify again in your browser to view the competition.'));
+        }
+        throw new Error(t('浏览器未保存验证凭证，请允许本站 Cookie 后重试。', 'The browser did not save verification. Allow site cookies and retry.'));
+      }
+      if (!check.ok) throw new Error(t('暂时无法确认访问状态，请重试。', 'Could not check access. Please retry.'));
       window.location.replace(safeCompetitionReturn(returnTo));
     } catch (e) { setError(userErrorMessage(e, { zh: '验证失败，请重试。', en: 'Verification failed. Please retry.' })); setBusy(false); }
   }
@@ -174,6 +185,9 @@ export default function CompetitionVerifyPage() {
         ? t('验证通过后可访问 7 天。中国大陆 IP 继续豁免。', 'Verification lasts 7 days. Mainland China IP addresses remain exempt.')
         : t('在此浏览器中，7 天内无需重复验证。', 'You will not need to verify again on this browser for 7 days.')}</p>
       </>}
+      {browserPath && <p>
+        <a className="btn-secondary" href={browserPath} target="_blank" rel="noopener noreferrer">{t('在浏览器中打开比赛', 'Open competition in browser')}</a>
+      </p>}
     </section>
   </main>;
 }

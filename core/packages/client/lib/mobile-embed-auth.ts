@@ -15,9 +15,10 @@ export function mobileEmbedSupportsApple(init: MobileEmbedInitMessage | null, ma
     && (!managingAccount || init.accountManagement === true);
 }
 
-export function isMobileEmbedAppleLink(target: EventTarget | null): boolean {
-  return target instanceof Element
-    && Boolean(target.closest('[data-mobile-account-link="apple"]'));
+export function mobileEmbedLinkProvider(target: EventTarget | null) {
+  const provider = target instanceof Element
+    ? target.closest<HTMLElement>('[data-mobile-account-link]')?.dataset.mobileAccountLink : undefined;
+  return isMobileAuthProvider(provider) ? provider : null;
 }
 
 /** Release iframe keyboard focus before its LoginForm opens the native Browser. */

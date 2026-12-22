@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+        B99100000000000000000004 = {isa = PBXBuildFile; fileRef = B99100000000000000000005; };
+        B99100000000000000000001 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = B99100000000000000000002; };
 		64BCDE17281CE94F84A20001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 64BCDE17281CE94F84A20002 /* Localizable.xcstrings */; };
 		FDEA10000000000000000002 = {isa = PBXBuildFile; fileRef = FDEA10000000000000000001; };
 
@@ -74,6 +76,7 @@ A77C00000000000000000080 = {isa = PBXBuildFile; fileRef = A77C000000000000000000
 		A77C0000000000000000004B = {isa = PBXTargetDependency; target = A77C00000000000000000050; targetProxy = A77C0000000000000000004A; };
 /* End PBXTargetDependency section */
 /* Begin PBXFileReference section */
+        B99100000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SocialLogin.m; sourceTree = "<group>"; };
 		64BCDE17281CE94F84A20002 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		FDEA10000000000000000001 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = TimerMenuIcons.xcassets; sourceTree = DERIVED_FILE_DIR; };
 
@@ -141,6 +144,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 			buildActionMask = 2147483647;
 			files = (
 				4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */,
+                B99100000000000000000001 /* GoogleSignIn in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -172,6 +176,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 			children = (
 				A99100000000000000000002 /* AppleMembershipPlugin.swift */,
 				A99500000000000000000002 /* NativeAuthPlugin.swift */,
+                B99100000000000000000005,
 				AB1400000000000000000002 /* HomeToolbar.m */,
 				AB1500000000000000000002 /* HomeMenu.m */,
                 A99200000000000000000002 /* SmartCubePickerPlugin.swift */,
@@ -224,6 +229,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 
 		FDEA10000000000000000003 /* Prepare timer menu SVGs */,
 				EB0020000000000000000009 /* Build native video reconstruction */,
+                B99100000000000000000006 /* Login SDK resources */,
 				A77C00000000000000000069 /* Reject acceptance assets in Release */,
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
@@ -236,6 +242,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 			name = App;
 			packageProductDependencies = (
 				4D22ABE82AF431CB00220026 /* CapApp-SPM */,
+                B99100000000000000000002 /* GoogleSignIn */,
 			);
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
@@ -270,6 +277,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 			);
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
+                B99100000000000000000003 /* GoogleSignIn-iOS */,
                 A77C00000000000000000063,
 				D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */,
 			);
@@ -306,6 +314,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+        B99100000000000000000006 = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = (); outputPaths = (); name = "Login SDK resources"; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "if [ \"$PLATFORM_NAME\" = iphoneos ] && [ -n \"$CR_WX_PATH\" ]; then\n  set -e\n  dst=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\n  mkdir -p \"$dst/WechatOpenSDK.bundle\"\n  cp \"$CR_WX_PATH/PrivacyInfo.xcprivacy\" \"$dst/WechatOpenSDK.bundle/\"\n  ditto \"$CR_DY_RESOURCES/DYOpenCore.bundle\" \"$dst/DYOpenCore.bundle\"\nfi\n"; };
 		FDEA10000000000000000003 = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = (); outputPaths = ("$(DERIVED_FILE_DIR)/TimerMenuIcons.xcassets", ); name = "Prepare timer menu SVGs"; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "/usr/bin/python3 \"$SRCROOT/../../scripts/build-ios-menu-icons.py\" \"$DERIVED_FILE_DIR/TimerMenuIcons.xcassets\""; };
 
         EB0020000000000000000009 = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = (); outputPaths = ("$(DERIVED_FILE_DIR)/ReviewModels", "$(DERIVED_FILE_DIR)/Review.js", "$(DERIVED_FILE_DIR)/review-native/libReview.a", ); name = "Build native video reconstruction"; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "sh \"$SRCROOT/../../scripts/build-ios-review.sh\""; };
@@ -321,6 +330,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 				A77C0000000000000000000B, A77C0000000000000000000C,
 				A99100000000000000000001 /* AppleMembershipPlugin.swift in Sources */,
 				A99500000000000000000001 /* NativeAuthPlugin.swift in Sources */,
+                B99100000000000000000004,
 				AB1400000000000000000001 /* HomeToolbar.m in Sources */,
 				AB1500000000000000000001 /* HomeMenu.m in Sources */,
                 A99200000000000000000001 /* SmartCubePickerPlugin.swift in Sources */,
@@ -493,21 +503,26 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-                CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
+                CR_LOGIN_ENTITLEMENTS = App/App.entitlements;
+                CODE_SIGN_ENTITLEMENTS = "$(CR_LOGIN_ENTITLEMENTS)";
                 APNS_ENVIRONMENT = development;
 				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = R25HL7AXXK;
-				INFOPLIST_FILE = App/Info.plist;
+				CR_LOGIN_PLIST = App/Info.plist;
+                INFOPLIST_FILE = "$(CR_LOGIN_PLIST)";
+                "GCC_PREPROCESSOR_DEFINITIONS[sdk=iphoneos*]" = ("$(inherited)", "$(CR_SOCIAL_DEFINE)");
+                "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = ("$(inherited)", "$(CR_DY_PATH)");
+                "HEADER_SEARCH_PATHS[sdk=iphoneos*]" = ("$(inherited)", "$(CR_WX_PATH)");
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.8;
+				MARKETING_VERSION = 1.0.9;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				SWIFT_OBJC_BRIDGING_HEADER = "App/App-Bridging-Header.h";
                 LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(DERIVED_FILE_DIR)/review-native");
-                OTHER_LDFLAGS = ("$(inherited)", "-lReview", "-lc++", "-lz", "-framework", "Accelerate");
+                OTHER_LDFLAGS = ("$(inherited)", "-lReview", "-lc++", "-lz", "-framework", "Accelerate", "$(CR_SOCIAL_FLAGS)");
                 PRODUCT_BUNDLE_IDENTIFIER = me.cuberoot.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
@@ -521,20 +536,25 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-                CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
+                CR_LOGIN_ENTITLEMENTS = App/App.entitlements;
+                CODE_SIGN_ENTITLEMENTS = "$(CR_LOGIN_ENTITLEMENTS)";
                 APNS_ENVIRONMENT = production;
 				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = R25HL7AXXK;
-				INFOPLIST_FILE = App/Info.plist;
+				CR_LOGIN_PLIST = App/Info.plist;
+                INFOPLIST_FILE = "$(CR_LOGIN_PLIST)";
+                "GCC_PREPROCESSOR_DEFINITIONS[sdk=iphoneos*]" = ("$(inherited)", "$(CR_SOCIAL_DEFINE)");
+                "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = ("$(inherited)", "$(CR_DY_PATH)");
+                "HEADER_SEARCH_PATHS[sdk=iphoneos*]" = ("$(inherited)", "$(CR_WX_PATH)");
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.8;
+				MARKETING_VERSION = 1.0.9;
 				SWIFT_OBJC_BRIDGING_HEADER = "App/App-Bridging-Header.h";
                 LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(DERIVED_FILE_DIR)/review-native");
-                OTHER_LDFLAGS = ("$(inherited)", "-lReview", "-lc++", "-lz", "-framework", "Accelerate");
+                OTHER_LDFLAGS = ("$(inherited)", "-lReview", "-lc++", "-lz", "-framework", "Accelerate", "$(CR_SOCIAL_FLAGS)");
                 PRODUCT_BUNDLE_IDENTIFIER = me.cuberoot.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
@@ -555,7 +575,7 @@ INFOPLIST_FILE = CubeRootWatch/Info.plist;
 INFOPLIST_KEY_WKCompanionAppBundleIdentifier = me.cuberoot.app;
 INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
 INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Connect your smart cube for automatic timing.";
-MARKETING_VERSION = 1.0.8;
+MARKETING_VERSION = 1.0.9;
 PRODUCT_BUNDLE_IDENTIFIER = me.cuberoot.app.watchkitapp;
 PRODUCT_NAME = "$(TARGET_NAME)";
 SDKROOT = watchos;
@@ -578,7 +598,7 @@ INFOPLIST_FILE = CubeRootWatch/Info.plist;
 INFOPLIST_KEY_WKCompanionAppBundleIdentifier = me.cuberoot.app;
 INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
 INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Connect your smart cube for automatic timing.";
-MARKETING_VERSION = 1.0.8;
+MARKETING_VERSION = 1.0.9;
 PRODUCT_BUNDLE_IDENTIFIER = me.cuberoot.app.watchkitapp;
 PRODUCT_NAME = "$(TARGET_NAME)";
 SDKROOT = watchos;
@@ -621,9 +641,11 @@ WATCHOS_DEPLOYMENT_TARGET = 10.0;
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+        B99100000000000000000003 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/google/GoogleSignIn-iOS.git"; requirement = {kind = exactVersion; version = 10.1.0; }; };
         A77C00000000000000000063 = {isa = XCLocalSwiftPackageReference; relativePath = WatchJS; };
 /* End XCRemoteSwiftPackageReference section */
 /* Begin XCSwiftPackageProductDependency section */
+        B99100000000000000000002 = {isa = XCSwiftPackageProductDependency; package = B99100000000000000000003; productName = GoogleSignIn; };
         A77C00000000000000000062 = {isa = XCSwiftPackageProductDependency; package = A77C00000000000000000063; productName = WatchJS; };
 		4D22ABE82AF431CB00220026 /* CapApp-SPM */ = {
 			isa = XCSwiftPackageProductDependency;

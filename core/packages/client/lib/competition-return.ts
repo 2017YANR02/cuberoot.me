@@ -6,3 +6,10 @@ export function safeCompetitionReturn(value: string | null) {
     return url.pathname + url.search + url.hash;
   } catch { return '/'; }
 }
+
+/** The browser starts its own verification. Never forward a challenge,
+ * session, query string or arbitrary redirect target from the app. */
+export function publicCompetitionPath(value: string | null): string | null {
+  const path = safeCompetitionReturn(value).split(/[?#]/, 1)[0];
+  return /^\/(?:zh\/|en\/)?wca\/comp(?:\/[A-Za-z0-9_-]+)?\/?$/.test(path) ? path : null;
+}

@@ -11,7 +11,8 @@ function capsuleMap(width: number, height: number, band: number) {
   band *= resolution;
   canvas.width = width;
   canvas.height = height;
-  const context = canvas.getContext('2d');
+  // A displacement map is exported immediately, never presented as a canvas.
+  const context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) return '';
   const pixels = context.createImageData(width, height);
   const radius = Math.min(width, height) / 2;

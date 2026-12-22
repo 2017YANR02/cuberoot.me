@@ -64,7 +64,8 @@ vi.mock('@/lib/comp-follows', async importOriginal => ({
   fetchFollows: async () => [],
 }));
 vi.mock('@/components/HeaderToggles', () => ({ default: () => null }));
-vi.mock('@/components/LandingSearch', () => ({ default: () => null }));
+const renderSearch = vi.hoisted(() => vi.fn(() => null));
+vi.mock('@/components/LandingSearch', () => ({ default: renderSearch }));
 vi.mock('@/components/persons/sections/PersonUpcomingComps', () => ({
   default: ({ wcaId, isZh }: { wcaId: string; isZh: boolean }) => createElement('section', {
     'data-testid': 'home-upcoming-comps',
@@ -239,6 +240,36 @@ describe('homepage development cards', () => {
       await act(async () => root.unmount());
       lockApi.getHomeCardLocks.mockResolvedValue({});
       auth.user = null;
+    }
+  });
+
+  it('rechecks links on focus without committing unchanged data, then applies a new lock', async () => {
+    auth.user = null;
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    renderSearch.mockClear();
+    const now = vi.spyOn(Date, 'now');
+    try {
+      await act(async () => root.render(renderLanding({ locks: {}, orders: {} })));
+      expect(host.querySelector('#card-timer')).not.toBeNull();
+      const calls = lockApi.getHomeCardLocks.mock.calls.length;
+      expect(renderSearch).toHaveBeenCalled();
+      renderSearch.mockClear();
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(lockApi.getHomeCardLocks).toHaveBeenCalledTimes(calls + 1);
+      expect(renderSearch).not.toHaveBeenCalled();
+
+      now.mockReturnValue(Date.now() + 1500);
+      lockApi.getHomeCardLocks.mockResolvedValueOnce({ timer: true });
+      await act(async () => { window.dispatchEvent(new Event('focus')); });
+      expect(host.querySelector('#card-timer')).toBeNull();
+    } finally {
+      renderSearch.mockClear();
+      now.mockRestore();
+      await act(async () => root.unmount());
     }
   });
 

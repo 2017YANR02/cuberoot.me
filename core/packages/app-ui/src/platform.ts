@@ -151,6 +151,9 @@ export interface SystemAppearanceState {
 export type InstalledNativePlatform = 'ios' | 'macos' | 'android' | 'windows' | 'harmony';
 
 export interface InstalledNativeAuth {
+  socialPlatform?: 'ios' | 'android' | 'huawei' | 'harmony';
+  signInWithSocial?(options: { provider: 'wechat' | 'douyin'; appId: string; state: string }):
+    Promise<{ code: string; state: string } | { cancelled: true }>;
   signInWithApple?(nonce: string): Promise<{ identityToken: string; authorizationCode: string } | { cancelled: true }>;
   signInWithGoogle?(options: { serverClientId: string; nonce: string }): Promise<{ idToken: string } | { cancelled: true }>;
 }

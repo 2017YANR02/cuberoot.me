@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
     <queries>
+        <package android:name="com.tencent.mm" />
+        <package android:name="com.ss.android.ugc.aweme" />
         <package android:name="com.MobileTicket" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -21,6 +23,15 @@
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false"
         tools:replace="android:usesCleartextTraffic">
+
+        <activity
+            android:name=".SocialCallback"
+            android:enabled="${nativeSocialLogin}" android:exported="false"
+            android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity-alias android:name="${applicationId}.wxapi.WXEntryActivity"
+            android:targetActivity=".SocialCallback" android:enabled="${nativeSocialLogin}" android:exported="true" />
+        <activity-alias android:name="${applicationId}.douyinapi.DouYinEntryActivity"
+            android:targetActivity=".SocialCallback" android:enabled="${nativeSocialLogin}" android:exported="true" />
 
         <activity
             android:name=".MainActivity"

@@ -1,3 +1,4 @@
+mod apple_sign_in;
 mod timer_storage;
 mod inbox_push;
 mod navigation_menu;
@@ -26,7 +27,12 @@ mod window_state;
 const SERVICE: &str = if cfg!(all(target_os = "macos", feature = "apple-iap-sandbox")) {
     "me.cuberoot.app.sandbox"
 } else if cfg!(all(target_os = "macos", debug_assertions)) {
-    "me.cuberoot.desktop.debug"
+    // Ad-hoc builds and Apple Development builds have different Keychain ACLs.
+    if option_env!("CUBEROOT_SIGNED_MAC_DEBUG").is_some() {
+        "me.cuberoot.desktop.debug.signed"
+    } else {
+        "me.cuberoot.desktop.debug"
+    }
 } else if cfg!(all(target_os = "macos", not(feature = "mac-app-store"))) {
     "me.cuberoot.desktop"
 } else {
@@ -150,9 +156,10 @@ pub fn run() {
             #[cfg(all(target_os = "macos", feature = "mac-app-store"))]
             apple_membership::listen_for_updates(_app.handle());
             #[cfg(target_os = "windows")]
-            if let Some(window) = _app.get_webview_window("main") {
+            // Caption styling is optional when the window has no native handle yet.
+            if let Some(handle) = _app.get_webview_window("main").and_then(|window| window.hwnd().ok()) {
                 use windows_sys::Win32::UI::WindowsAndMessaging::*;
-                let hwnd = window.hwnd()?.0;
+                let hwnd = handle.0;
                 // Suppress the caption icon and its fallback while keeping the large shell icon.
                 unsafe {
                     let style = GetWindowLongW(hwnd, GWL_EXSTYLE);
@@ -200,7 +207,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![timer_storage::timer_storage, inbox_push::desktop_push, inbox_push::pending_push_open, copy_text, navigation_menu::configure_navigation_menu, primary_navigation::render_primary_navigation, window_appearance::apply_window_appearance, desktop_distribution, open_auth_session, open_web_link, screen_awake::set_keep_awake, native_print::print_document, file_export::export_file, secure_storage::secure_get, secure_storage::secure_set, secure_storage::secure_remove, ble_transport::ble_initialize, ble_transport::ble_start_scan, ble_transport::ble_stop_scan, ble_transport::ble_connect, ble_transport::ble_disconnect, ble_transport::ble_services, ble_transport::ble_mtu, ble_transport::ble_read, ble_transport::ble_write, ble_transport::ble_subscribe, ble_transport::ble_unsubscribe, ble_address::ble_device_mac, browser_ble_bridge::ble_bridge_status, browser_ble_bridge::ble_bridge_trust_safari_cert, browser_ble_bridge::ble_bridge_revoke_safari_cert, apple_membership::apple_store, apple_membership::apple_membership, apple_membership::apple_membership_mode])
+        .invoke_handler(tauri::generate_handler![timer_storage::timer_storage, inbox_push::desktop_push, inbox_push::pending_push_open, copy_text, navigation_menu::configure_navigation_menu, primary_navigation::render_primary_navigation, window_appearance::apply_window_appearance, desktop_distribution, apple_sign_in::sign_in_with_apple, open_auth_session, open_web_link, screen_awake::set_keep_awake, native_print::print_document, file_export::export_file, secure_storage::secure_get, secure_storage::secure_set, secure_storage::secure_remove, ble_transport::ble_initialize, ble_transport::ble_start_scan, ble_transport::ble_stop_scan, ble_transport::ble_connect, ble_transport::ble_disconnect, ble_transport::ble_services, ble_transport::ble_mtu, ble_transport::ble_read, ble_transport::ble_write, ble_transport::ble_subscribe, ble_transport::ble_unsubscribe, ble_address::ble_device_mac, browser_ble_bridge::ble_bridge_status, browser_ble_bridge::ble_bridge_trust_safari_cert, browser_ble_bridge::ble_bridge_revoke_safari_cert, apple_membership::apple_store, apple_membership::apple_membership, apple_membership::apple_membership_mode])
         .run(context)
         .expect("error while running CubeRoot");
 }

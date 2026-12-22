@@ -78,7 +78,7 @@ export default function AuthFlowPage() {
           </div>
           <div id="app-handoff">
             <dt>App</dt>
-            <dd>{t('在「我的」登录后，打开「工具 → 日历」即可查看自己的日程。使用第三方登录时，按提示完成授权并返回 App。', 'Sign in under My account, then open Tools → Calendar to see your events. For provider sign-in, follow the authorization prompts and return to the app.')}</dd>
+            <dd>{t('在「我的」登录后，打开「工具 → 日历」即可查看自己的日程。第三方登录会打开系统授权窗口、对应应用或浏览器。在浏览器核对账号后选择继续，或退出网页账号后换号。', 'Sign in under My account, then open Tools → Calendar to see your events. Follow the prompts in the system sheet, provider app or browser. In the browser, confirm the account or sign out of the website to switch accounts.')}</dd>
           </div>
           <div id="mini">
             <dt id="mini-title">{t('微信和抖音小程序', 'WeChat and Douyin Mini Programs')}</dt>
@@ -98,7 +98,7 @@ export default function AuthFlowPage() {
       </AccountChapter>
 
       <AccountChapter id="linking" title={t('绑定与解绑', 'Link and unlink')} summary={t('给当前账号增减登录方式。', 'Add or remove sign-in methods on your current account.')}>
-        <p>{t('在「账号与安全」打开「登录方式」，选择需要绑定的方式。验证完成后，新方式和原有方式都会登录到同一个账号。', 'In Account & security, open Sign-in methods and choose a method to link. After verification, the new and existing methods sign in to the same account.')}</p>
+        <p>{t('在「账号与安全」打开「登录方式」，选择需要绑定的方式。若打开浏览器，请先确认登录的账号与 App 一致，再点击绑定。验证完成后，新方式和原有方式都会登录到同一个账号。', 'In Account & security, open Sign-in methods and choose a method to link. If a browser opens, sign in to the same account as in the app and select Link. After verification, the new and existing methods sign in to the same account.')}</p>
         <ul>
           <li>{t('只剩一个登录方式时，先添加其他方式，再解绑旧方式。', 'If only one sign-in method remains, add another before removing it.')}</li>
           <li>{t('如果新身份已属于另一个账号，请先确认两个账号都归你使用，再查看合并条件。', 'If the identity already belongs to another account, verify that both accounts are yours before considering a merge.')}</li>

@@ -2,13 +2,14 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
-vi.mock('nuqs', () => ({ parseAsString: {}, useQueryState: () => ['/zh'] }));
-vi.mock('@/hooks/useT', () => ({ useT: () => (zh: string) => zh }));
+const route = vi.hoisted(() => ({ returnTo: '/zh' }));
+vi.mock('nuqs', () => ({ parseAsString: {}, useQueryState: () => [route.returnTo] }));
+vi.mock('@/i18n/tr', () => ({ useLang: () => 'zh', tr: ({ zh }: { zh: string }) => zh }));
 vi.mock('@/hooks/useIsMobile', () => ({ useMediaQuery: () => true }));
 vi.mock('@/components/HeaderToggles', () => ({ default: () => null }));
 vi.mock('@/lib/api-base', () => ({ apiUrl: (path: string) => path }));
 import CompetitionVerifyPage from '@/app/[lang]/competition-verify/page';
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { route.returnTo = '/zh'; vi.unstubAllGlobals(); });
 it('explains an nginx IP ban without treating it as a broken image, then renders a successful retry', async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const fetcher = vi.fn()
@@ -77,12 +78,14 @@ vi.mock('next/script', async () => {
   } };
 });
 
-it.each(['pass', 'blocked-cookie', 'script-error', 'provider-down'] as const)('handles Turnstile %s without a redirect loop', async scenario => {
+it.each(['pass', 'blocked-cookie', 'blocked-app', 'script-error', 'provider-down'] as const)('handles Turnstile %s without a redirect loop', async scenario => {
   const replace = vi.fn();
   const reload = vi.fn();
   const render = vi.fn().mockReturnValue('widget');
   const remove = vi.fn();
-  vi.stubGlobal('window', { location: { replace, reload }, turnstile: { render, remove } });
+  if (scenario === 'blocked-app') route.returnTo = '/zh/wca/comp/Example2026?view=results#round';
+  vi.stubGlobal('window', { location: { replace, reload }, turnstile: { render, remove },
+    name: scenario === 'blocked-app' ? 'cuberoot-mobile-tools' : '', parent: {} });
   const denied = () => Response.json({ scope: 'competition' }, { status: 403 });
   const fetcher = vi.fn().mockResolvedValueOnce(denied())
     .mockResolvedValueOnce(Response.json({ id: 'nonce', sitekey: 'site', action: 'competition_access' }));
@@ -117,8 +120,14 @@ it.each(['pass', 'blocked-cookie', 'script-error', 'provider-down'] as const)('h
       expect(remove).toHaveBeenCalledWith('widget');
       expect(host.querySelector('video')).toBeNull();
       expect(replace).not.toHaveBeenCalled();
-      if (scenario === 'blocked-cookie') expect(host.textContent).toContain('Cookie');
-      else {
+      if (scenario === 'blocked-app') {
+        const link = host.querySelector('a[target="_blank"]');
+        expect(link?.getAttribute('href')).toBe('/zh/wca/comp/Example2026');
+        expect(replace).not.toHaveBeenCalled();
+      } else if (scenario === 'blocked-cookie') {
+        expect(host.textContent).toContain('Cookie');
+        expect(host.querySelector('a[target="_blank"]')).toBeNull();
+      } else {
         expect(host.querySelector('input')).toBeNull();
         expect(fetcher).toHaveBeenCalledTimes(scenario === 'script-error' ? 2 : 3);
         if (scenario === 'provider-down') expect(host.textContent).toContain('查询编号 456789abcdef');

@@ -4,7 +4,7 @@ const tokens = new Map<string, { value: string; expiresAt: number }>();
 
 /** 同主体网站应用与小程序的共同用户标识；各应用必须用自己的凭据查询自己的 OpenID。 */
 export async function getDouyinAlliedId(
-  application: 'website' | DouyinMiniProgramCredentials,
+  application: 'website' | DouyinMiniProgramCredentials | { kind: 'mobile'; appId: string; secret: string },
   openId: string,
 ): Promise<string | null> {
   const website = application === 'website';
@@ -31,7 +31,7 @@ export async function getDouyinAlliedId(
     };
     tokens.set(tokenKey, token);
   }
-  const path = website
+  const path = website || 'kind' in application
     ? '/api/douyin/v1/auth/get_related_id/'
     : '/api/apps/v1/auth/get_related_id/';
   const response = await fetch(`https://open.douyin.com${path}`, {

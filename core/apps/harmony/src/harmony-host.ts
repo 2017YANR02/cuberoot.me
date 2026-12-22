@@ -87,6 +87,15 @@ function useHarmonyTimerEffects(phase: TimerPhase): void {
 
 export const harmonyHost: InstalledAppHost = {
   nativePlatform: 'harmony',
+  nativeAuth: {
+    socialPlatform: 'harmony',
+    async signInWithSocial({ provider, appId, state }) {
+      if (provider !== 'wechat' || !nativeBridge().wechatLogin) throw new Error('UNAVAILABLE');
+      return bridgeCall<{ code: string; state: string } | { cancelled: true }>(
+        nativeBridge().wechatLogin(appId, state),
+      ).catch(() => { throw new Error('UNAVAILABLE'); });
+    },
+  },
   floatingNavigation: 'draggable',
   syncSystemAppearance(state) {
     const bridge = window.cubeRootHarmony;

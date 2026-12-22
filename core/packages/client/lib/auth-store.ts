@@ -238,6 +238,11 @@ export const useAuthStore = create<AuthState & AuthActions>()((set) => ({
       return;
     }
     const state = crypto.randomUUID();
+    if (intent === 'link') {
+      const uid = getAuthUser()?.uid;
+      if (!uid) throw new Error('account changed');
+      sessionStorage.setItem('wca_link_uid', String(uid));
+    } else sessionStorage.removeItem('wca_link_uid');
     sessionStorage.setItem(STATE_KEY, state);
     sessionStorage.setItem(RETURN_URL_KEY, returnTo || window.location.href);
 

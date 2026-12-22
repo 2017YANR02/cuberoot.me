@@ -32,9 +32,12 @@ function subscribe(onChange: () => void): () => void {
 const read = (): string =>
   window.location.pathname + window.location.search + window.location.hash;
 
-/** SSR / 首次 hydrate 前返回 ''(此时没有可用的 window.location)。 */
-export function useLiveUrlSuffix(): string {
-  return useSyncExternalStore(subscribe, read, () => '');
+const inactive = () => () => {};
+const empty = () => '';
+
+/** SSR、首次 hydrate 以及不需要链接时返回空字符串。 */
+export function useLiveUrlSuffix(enabled = true): string {
+  return useSyncExternalStore(enabled ? subscribe : inactive, enabled ? read : empty, empty);
 }
 
 export default useLiveUrlSuffix;

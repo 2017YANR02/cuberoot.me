@@ -3,9 +3,10 @@ import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { InstalledAuthClient } from '@cuberoot/app-ui';
 
+import { nativeAuthPlugin } from './native/native-auth';
 import { nativeMobileSecureStorage } from './native/secure-storage';
 
-export const nativeMobileAuth = new InstalledAuthClient({
+export const nativeMobileAuth: InstalledAuthClient = new InstalledAuthClient({
   storage: nativeMobileSecureStorage,
   fetcher: fetch,
   now: () => Date.now(),
@@ -22,6 +23,16 @@ export const nativeMobileAuth = new InstalledAuthClient({
     return (await CapacitorApp.getInfo()).id;
   },
   async openBrowser(url) {
+    if (Capacitor.getPlatform() === 'ios' && nativeAuthPlugin) {
+      const result = await nativeAuthPlugin.openAuthSession({ url }).catch((error: { code?: string }) => {
+        if (error.code === 'UNIMPLEMENTED' || error.code === 'UNAVAILABLE') return null;
+        throw error;
+      });
+      if (result) {
+        if ('url' in result) await nativeMobileAuth.finish(result.url);
+        return;
+      }
+    }
     await Browser.open({ url });
   },
   async closeBrowser() {

@@ -172,6 +172,8 @@ button {
 }
 
 .app-shell {
+  --account-content-width: 600px;
+  --account-frame-width: calc(var(--account-content-width) + 32px);
   display: grid;
   height: 100vh;
   height: 100dvh;
@@ -352,12 +354,23 @@ button {
   transition: opacity 150ms ease;
 }
 
+/* Each detail document and the loading skeleton include 16px on both sides. */
+.web-surface--account,
+.app-appearance-settings {
+  width: 100%;
+  max-width: var(--account-frame-width);
+  margin-inline: auto;
+}
 .web-surface.web-surface--account:not([hidden]) { display: flex; flex-direction: column; }
 .web-surface.web-surface--account iframe { flex: 1; min-height: 0; }
 .web-surface iframe[aria-hidden="true"] { visibility: hidden; }
 .web-surface iframe[aria-hidden="true"] { opacity: 0; transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .web-surface iframe { transition: none; }
+}
+/* Keep the same viewport backdrop under the title, pending state and frame. */
+body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface iframe) {
+  background: transparent;
 }
 .web-surface--account iframe[hidden] { display: none; }
 .android-update-notice,
@@ -1187,14 +1200,6 @@ button {
   flex-wrap: wrap;
   row-gap: 0;
 }
-@media (max-width: 560px) {
-  .app-shell .timer-solo-topbar:not([data-use-top-bar]) .shell-topbar-left:not([data-practice-toolbar]) > :not(.shell-topbar-diff) {
-    flex-basis: 32px;
-  }
-  .app-shell .timer-solo-topbar:not([data-use-top-bar]) .shell-topbar-left:not([data-practice-toolbar]) > :is(.timer-practice-control, .timer-scramble-source-select) {
-    min-width: max-content;
-  }
-}
 :root[data-host-viewport] .timer-stage-footer { padding-inline: 12px; padding-bottom: 10px; }
 :root[data-host-viewport] .primary-nav:not([style]) { padding: 5px 8px; }
 
@@ -1439,8 +1444,8 @@ button {
   position: fixed;
   z-index: 5;
   top: var(--host-top-bar-top);
-  left: var(--host-top-bar-left);
-  right: var(--host-top-bar-right);
+  left: max(var(--host-top-bar-left), calc(var(--host-safe-left) + (100vw - var(--host-safe-left) - var(--host-safe-right) - var(--account-frame-width)) / 2));
+  right: max(var(--host-top-bar-right), calc(var(--host-safe-right) + (100vw - var(--host-safe-left) - var(--host-safe-right) - var(--account-frame-width)) / 2));
   height: var(--host-top-bar-height);
   min-height: 0;
   padding: 0;

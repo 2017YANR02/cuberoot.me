@@ -52,11 +52,12 @@ describe('WCA canonical-only first identity callback', () => {
 
   it.each([false, true])('preserves the registration binding intent (failure: %s)', async (failure) => {
     sessionStorage.setItem('wca_oauth_intent', 'link');
+    sessionStorage.setItem('wca_link_uid', '42');
     mocks.getSessionToken.mockReturnValue('existing-session');
     if (failure) mocks.linkWca.mockRejectedValue(new Error('No WCA ID'));
     else mocks.linkWca.mockResolvedValue({ ok: true });
     await render();
-    expect(mocks.linkWca).toHaveBeenCalledExactlyOnceWith('wca-assertion', expect.any(AbortSignal));
+    expect(mocks.linkWca).toHaveBeenCalledExactlyOnceWith('wca-assertion', expect.any(AbortSignal), 42);
     expect(mocks.loginWca).not.toHaveBeenCalled();
     expect(mocks.applySession).not.toHaveBeenCalled();
     if (failure) {
@@ -64,6 +65,15 @@ describe('WCA canonical-only first identity callback', () => {
       expect(host.textContent).toContain('Link failed: No WCA ID');
       expect(host.querySelector('a')?.getAttribute('href')).toBe('/account');
     } else expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('/account?auth=mobile&next=original', undefined);
+  });
+
+  it('rejects a WCA binding after switching the browser account', async () => {
+    sessionStorage.setItem('wca_oauth_intent', 'link');
+    sessionStorage.setItem('wca_link_uid', '7');
+    mocks.getSessionToken.mockReturnValue('different-session');
+    await render();
+    expect(mocks.linkWca).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('Your account changed');
   });
 
   it('leaves no background login iframe after returning to the account page', async () => {

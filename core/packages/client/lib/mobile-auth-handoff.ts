@@ -46,6 +46,7 @@ export async function issueMobileAuthTicket(
   request: MobileAuthRequest,
   token: string,
   fetcher: typeof fetch = sessionFetch,
+  expectedUid?: number,
 ): Promise<WebSessionTicketEnvelope> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), MOBILE_TICKET_TIMEOUT_MS);
@@ -56,7 +57,7 @@ export async function issueMobileAuthTicket(
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ codeChallenge: request.codeChallenge }),
+      body: JSON.stringify({ codeChallenge: request.codeChallenge, expectedUid }),
       cache: 'no-store',
       signal: controller.signal,
     });

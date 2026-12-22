@@ -37,6 +37,7 @@ import {
 } from '@cuberoot/shared/account';
 import { ACCOUNT_AVATAR_PRESETS, getAccountAvatarPreset, DEFAULT_CLAWD_AVATAR_PRESET } from '@cuberoot/shared/account-avatar';
 import {
+  MOBILE_AUTH_PROVIDERS,
   isMobileAuthProvider,
   type MobileAuthProvider,
 } from '@cuberoot/shared/auth/web-session';
@@ -791,7 +792,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
   );
   const [film] = useQueryState('film', parseAsInteger);
   const [managedUserId] = useQueryState('user', parseAsInteger);
-  const [linkProvider] = useQueryState('link_provider', parseAsStringEnum(['apple']));
+  const [linkProvider] = useQueryState('link_provider', parseAsStringEnum([...MOBILE_AUTH_PROVIDERS]));
   const [expectedLinkUid] = useQueryState('expected_uid', parseAsInteger);
   const [miniProgramAction] = useQueryState('mini_program', parseAsStringEnum(['login']));
 
@@ -841,8 +842,8 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
   const accountHref = (nextView?: 'signin' | 'delete') => {
     const params = new URLSearchParams(embedded ? { settings: 'account' } : undefined);
     if (nextView) params.set('view', nextView);
-    if (linkProvider === 'apple') {
-      params.set('link_provider', 'apple');
+    if (linkProvider) {
+      params.set('link_provider', linkProvider);
       if (expectedLinkUid !== null) params.set('expected_uid', String(expectedLinkUid));
     }
     if (mobileAuth) {
@@ -856,7 +857,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
 
   const handleLogout = useCallback(() => {
     logout();
-    void setView(linkProvider === 'apple' ? 'signin' : null);
+    void setView(linkProvider ? 'signin' : null);
     setMode('login');
     void notifyMiniProgramLogout();
   }, [logout, setView, linkProvider]);
@@ -1032,9 +1033,9 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
         settle(info);
       }} /> : mode === 'login' ? (
         <div data-mobile-auth-entry>
-          {linkProvider === 'apple' ? <p>{t('请先在浏览器中登录与 App 相同的账号，再主动点击绑定 Apple。', 'Sign in to the same account as your app in this browser, then choose Link next to Apple.')}</p> : null}
+          {linkProvider ? <p>{t('请先在浏览器中登录与 App 相同的账号，再选择要绑定的登录方式。', 'Sign in to the same account as your app in this browser, then choose the sign-in method to link.')}</p> : null}
           <LoginForm firstPartyOnly={mobileAuth && !mobileAuthProvider}
-            autoStartProvider={mobileAuth && linkProvider !== 'apple' ? mobileAuthProvider : null}
+            autoStartProvider={mobileAuth && !linkProvider ? mobileAuthProvider : null}
             onDone={settle} />
         </div>
       ) : mode === 'onboard' ? (
@@ -1092,7 +1093,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
               <section className="account-creds">
               <h2 className="account-creds-title">{t('登录方式', 'Sign-in methods')}</h2>
               <AccountPanel
-                expectedAppleUid={linkProvider === 'apple' ? expectedLinkUid : undefined}
+                expectedLinkUid={linkProvider ? expectedLinkUid : undefined} requestedProvider={linkProvider}
                 miniProgramLogin={miniProgramAction === 'login'}
               />
               {/* 清掉 ?view= —— 否则重新登录后会莫名其妙落在登录方式视图 */}

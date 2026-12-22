@@ -66,6 +66,9 @@ describe('installed website surfaces', () => {
     expect(app).toContain("[surface]: 'error'");
     expect(app).toContain('retryWebSurface(surface)');
     expect(app).toContain("host.openExternal(surface === 'account' ? frameUrl : publicRecoveryUrl(frameUrl))");
+    expect(embeddedCss).toContain('html[data-host-backdrop] body');
+    expect(embeddedCss).toMatch(/html\[data-host-backdrop\] :is\([^)]*\.settings-panel-page\) \{\s*background: transparent/);
+    expect(css).toContain('body[data-site-scenery] :is(.web-surface, .web-surface-state, .web-surface iframe)');
     expect(css).toMatch(/\.web-surface-state \{[^}]*background: var\(--background\);/s);
   });
 

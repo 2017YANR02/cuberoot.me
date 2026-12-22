@@ -12,7 +12,7 @@ export default function LegalDocument({ kind, lang }: { kind: 'terms' | 'privacy
   const sections = terms ? TERMS_SECTIONS : PRIVACY_SECTIONS;
   const revision = terms
     ? { date: '2026-12-12', zh: '更新于 2026 年 12 月 12 日', en: 'Updated December 12, 2026' }
-    : { date: '2026-12-12', zh: '更新于 2026 年 12 月 12 日', en: 'Updated December 12, 2026' };
+    : { date: '2026-12-22', zh: '更新于 2026 年 12 月 22 日', en: 'Updated December 22, 2026' };
   const related = terms ? 'privacy' : 'terms';
   function render(node: PrivacyNode, key: number): ReactNode {
     if ('zh' in node) return node[lang];

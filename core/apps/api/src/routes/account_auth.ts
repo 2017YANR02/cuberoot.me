@@ -18,6 +18,7 @@ import type { Context } from 'hono';
 import { getAccountAvatarPreset, isClawdAvatarPreset } from '@cuberoot/shared/account-avatar';
 import { ADMIN_WCA_IDS, isAdminWcaId } from '@cuberoot/shared/admin';
 import {
+  decodeMobileAuthRequest, MOBILE_AUTH_CALLBACK_SCHEMES,
   isMobileAuthCodeChallenge,
   webSessionError,
   type WebSession,
@@ -55,7 +56,7 @@ import { PhoneCodeActionError, issuePhoneCode, loginWithPhoneCode, resetPassword
 import { googleConfigured, googleClientId, googleRelayUrl, verifyGoogleAssertion } from '../utils/google.js';
 import { AppleLoginError, appleAuthorize, appleCallbackUrl, appleConfigured, exchangeAppleCode, exchangeAppleNativeCode } from '../utils/apple_login.js';
 import {
-  socialLoginConfigured, socialAppId, socialAuthorizeUrl, exchangeSocialCode, verifySocialState,
+  socialLoginConfigured, socialAppId, nativeSocialClient, exchangeNativeSocialCode, socialAuthorizeUrl, exchangeSocialCode, verifySocialState,
   isSocialProvider, SOCIAL_PROVIDERS, type SocialProvider, type SocialUser,
 } from '../utils/social_login.js';
 import {
@@ -152,6 +153,10 @@ accountAuthRoutes.get('/auth/providers', (c) => {
     email: localDevelopment || emailConfigured(), phone: smsConfigured(), wca: !localDevelopment, apple: appleConfigured(),
     googleClientId: googleClientId(), googleRelayUrl: googleRelayUrl(),
     social,
+    nativeSocial: Object.fromEntries(['ios', 'android', 'huawei', 'harmony'].map(platform => [platform, {
+      wechat: nativeSocialClient('wechat', platform)?.appId ?? null,
+      douyin: nativeSocialClient('douyin', platform)?.appId ?? null,
+    }])),
   });
 });
 
@@ -338,7 +343,14 @@ accountAuthRoutes.get('/auth/social/authorize', async (c) => {
     if ('response' in applicant) return applicant.response;
     accountId = applicant.uid;
   }
-  const url = socialAuthorizeUrl(provider, intent, accountId);
+  // Alipay can finish in an entirely separate browser. Sign only the allowlisted
+  // PKCE challenge and callback selector, never a redirect URL or a credential.
+  const mobile = provider === 'alipay' && intent === 'login'
+    ? decodeMobileAuthRequest(c.req.query('mobile') ?? '') : null;
+  const scheme = MOBILE_AUTH_CALLBACK_SCHEMES.findIndex(value => mobile?.callbackUrl === value + '://auth/callback');
+  const handoff = mobile?.provider === 'alipay' && scheme >= 0
+    ? [scheme, mobile.language, mobile.codeChallenge, mobile.state].join('~') : undefined;
+  const url = socialAuthorizeUrl(provider, intent, accountId, handoff);
   if (!url) return c.json({ error: `${provider} not configured` }, 503);
   return c.json({ url });
 });
@@ -376,6 +388,28 @@ accountAuthRoutes.post('/auth/social/:provider', async (c) => {
   } catch {
     return c.json({ error: `invalid ${provider} code` }, 401);
   }
+  return finishSocialLogin(c, provider, g);
+});
+
+accountAuthRoutes.post('/auth/native-social/:provider', bodyLimit({ maxSize: 4096 }), async (c) => {
+  c.header('Cache-Control', 'no-store');
+  const limited = authRateLimitResponse(c);
+  if (limited) return limited;
+  const provider = c.req.param('provider');
+  if (provider !== 'wechat' && provider !== 'douyin') return c.json({ error: 'invalid provider' }, 400);
+  const body = await c.req.json<{ platform?: unknown; code?: unknown }>().catch(() => null);
+  if (!body || typeof body.platform !== 'string' || typeof body.code !== 'string' || !body.code || body.code.length > 1024) {
+    return c.json({ error: 'invalid request' }, 400);
+  }
+  if (!socialLoginConfigured(provider) || !nativeSocialClient(provider, body.platform)) {
+    return c.json({ error: 'native client unavailable' }, 503);
+  }
+  const user = await exchangeNativeSocialCode(provider, body.platform, body.code).catch(() => null);
+  if (!user) return c.json({ error: 'invalid ' + provider + ' code' }, 401);
+  return finishSocialLogin(c, provider, user);
+});
+
+async function finishSocialLogin(c: Context, provider: SocialProvider, g: SocialUser) {
   let providerUid = g.sub;
   try {
     if (provider === 'douyin') providerUid = await douyinSocialIdentityUid(g);
@@ -391,7 +425,7 @@ accountAuthRoutes.post('/auth/social/:provider', async (c) => {
   await captureAccountDevice(user.id, c.req.header('User-Agent'));
   const token = signSession({ uid: user.id, wcaId: user.wca_id, name: user.display_name });
   return c.json({ token, user: publicUser(user), isNew });
-});
+}
 
 // ── 微信小程序登录(wx.login code → code2Session → UnionID)──
 // UnionID 缺失时绝不退回 openid:两者命名空间不同,回退会给同一个人创建第二个账号。
@@ -658,9 +692,12 @@ accountAuthRoutes.post('/auth/mobile-session/ticket', async (c) => {
   const applicant = await ticketApplicant(c);
   if ('response' in applicant) return applicant.response;
 
-  const body = await c.req.json<{ codeChallenge?: unknown }>()
-    .catch(() => ({ codeChallenge: undefined }));
-  if (!isMobileAuthCodeChallenge(body.codeChallenge)) {
+  const body = await c.req.json<{ codeChallenge?: unknown; expectedUid?: unknown }>()
+    .catch(() => ({ codeChallenge: undefined, expectedUid: undefined }));
+  if (body?.expectedUid !== undefined && body.expectedUid !== applicant.uid) {
+    return c.json(webSessionError('INVALID_REQUEST', 'account changed'), 409);
+  }
+  if (!isMobileAuthCodeChallenge(body?.codeChallenge)) {
     return c.json(webSessionError('INVALID_REQUEST', 'invalid code challenge'), 400);
   }
   return c.json(await issueMobileSessionTicket(applicant.uid, body.codeChallenge));
@@ -995,7 +1032,9 @@ accountAuthRoutes.post('/auth/link/wca', async (c) => {
   c.header('Cache-Control', 'no-store');
   checkRateLimit(getIp(c));
   const uid = await requireAppUserId(c);
-  const { accessToken } = await c.req.json<{ accessToken?: string }>().catch(() => ({ accessToken: undefined }));
+  const body = await c.req.json<{ accessToken?: string; expectedUid?: number }>().catch(() => null);
+  if (body?.expectedUid !== undefined && body.expectedUid !== uid) return c.json({ error: 'account changed' }, 409);
+  const accessToken = body?.accessToken;
   if (!accessToken) return c.json({ error: 'accessToken required' }, 400);
   let me: { wca_id?: string; name?: string; country_iso2?: string; gender?: unknown; avatar?: { url?: string } };
   try {
@@ -1125,7 +1164,9 @@ accountAuthRoutes.post('/auth/link/google', async (c) => {
   checkRateLimit(getIp(c));
   const uid = await requireAppUserId(c);
   if (!googleConfigured()) return c.json({ error: 'google not configured' }, 503);
-  const { assertion } = await c.req.json<{ assertion?: string }>().catch(() => ({ assertion: undefined }));
+  const body = await c.req.json<{ assertion?: string; expectedUid?: number }>().catch(() => null);
+  if (body?.expectedUid !== undefined && body.expectedUid !== uid) return c.json({ error: 'account changed' }, 409);
+  const assertion = body?.assertion;
   if (!assertion) return c.json({ error: 'assertion required' }, 400);
   let g: { sub: string };
   try {

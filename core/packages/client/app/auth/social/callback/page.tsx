@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { applySession, getSessionToken, markPostLoginRedirect, markWcaLinkPrompt } from '@/lib/auth-store';
 import { loginSocial, linkSocial, REDIRECT_AUTH_PROVIDERS, type RedirectAuthProvider } from '@/lib/account-api';
-import { consumeAppleState, takeSocialReturnUrl, socialCallbackReturnPath } from '@/lib/social-auth';
+import { alipayReturnPath, consumeAppleState, takeSocialReturnUrl, socialCallbackReturnPath } from '@/lib/social-auth';
 import { tr } from '@/i18n/tr';
 import { authErrorText } from '@cuberoot/app-ui/account-forms';
 import { AuthCallbackStatus } from '../../_components/AuthCallbackStatus';
@@ -49,7 +49,8 @@ export default function SocialCallbackPage() {
     const intent = parts[2];
     // sessionStorage 优先；OAuth App 把回调送回新的 tab 时用同源 localStorage 兜底。
     const returnUrl = takeSocialReturnUrl();
-    const target = socialCallbackReturnPath(returnUrl, window.location.href);
+    const target = (provider === 'alipay' && intent === 'login' ? alipayReturnPath(state) : null)
+      ?? socialCallbackReturnPath(returnUrl, window.location.href);
     const targetUrl = new URL(target, window.location.href);
     // Return to the initiating account screen so a retry creates new state/PKCE.
     // Preserve native handoff and expected_uid; never replay the consumed code.

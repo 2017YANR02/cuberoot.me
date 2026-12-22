@@ -250,7 +250,7 @@ html:root .landing-page.landing-page--navigation {
   }
 
   :root:is([data-installed-account-frame], [data-native-account-frame]) .settings-panel-page > .settings-panel-content {
-    padding-inline: 20px;
+    padding-inline: 16px;
     scrollbar-gutter: auto;
   }
 
@@ -427,6 +427,13 @@ html:root .landing-page.landing-page--navigation {
 :root .settings-panel-page.settings-panel-account-detail > .settings-panel-content,
 :root[data-native-account-detail-frame] .settings-panel-page > .settings-panel-content {
   grid-area: 1 / 1;
+  padding-inline: 16px;
+  scrollbar-gutter: auto;
+}
+
+:root:is([data-installed-account-frame], [data-native-pro-frame]) :is(.mem-page, .ntf-page) {
+  padding-inline: 16px;
+  box-sizing: border-box;
 }
 
 /* A search opened over an installed tab exposes only the existing homepage composer. */
@@ -454,8 +461,17 @@ html[data-native-search-input] .landing-search-chat {
   display: none;
 }
 
+/* A trusted installed shell paints one continuous scene behind all surfaces. */
+html[data-host-backdrop],
+html[data-host-backdrop] body,
+html[data-host-backdrop] :is(.app-startup-loading, .installed-page-preview, .settings-panel-page) {
+  background: transparent !important;
+}
 html[data-host-backdrop] :is(.site-scenery, .home-scene) {
   display: none !important;
+}
+html[data-host-backdrop] .landing-page:has(> .installed-page-preview) > :not(.installed-page-preview) {
+  visibility: hidden;
 }
 
 /* Native-feeling floating pull-to-refresh pill for installed touch frames. */

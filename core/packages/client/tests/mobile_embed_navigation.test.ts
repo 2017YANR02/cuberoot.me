@@ -24,6 +24,7 @@ import { restoreInstalledToolsHome } from '@/lib/installed-tools-home';
 import MobileEmbedBridge from '@/components/MobileEmbedBridge';
 import PageBackLink from '@/components/PageBackLink';
 import { openInstalledAccount, openInstalledAppearance, useInstalledShellNavigation } from '@/lib/installed-shell-navigation';
+import { usePagePaintsBackdrop } from '@/lib/installed-content';
 import { retiredAlgTrainerHref } from '@/lib/timer-training-catalog';
 let host: HTMLDivElement; let root: Root;
 const parent = { postMessage: state.post }; const originalParent = window.parent;
@@ -119,11 +120,18 @@ it('fits tools subpages to the host bar and restores inline search only on the d
     send(mobileEmbedInitMessage('tools', { chrome: { bottom: 72 } }));
     expect(html.hasAttribute('data-installed-subpage-top')).toBe(false);
     expect(html.style.getPropertyValue('--installed-chrome-bottom')).toBe('');
+    window.history.replaceState(null, '', '/zh/wca/comp');
+    send(init);
+    expect(html.hasAttribute('data-embedded-bottom-nav')).toBe(true);
+    expect(html.style.getPropertyValue('--embedded-nav-clearance')).toBe('72px');
+    expect(html.style.getPropertyValue('--installed-chrome-bottom')).toBe('');
     window.history.replaceState(null, '', '/zh/timer?source=cases&content=zbll');
     send(init);
     expect(html.style.getPropertyValue('--installed-chrome-bottom')).toBe('72px');
     send(mobileEmbedInitMessage('tools', { chrome: { bottom: 0 } }));
     expect(html.style.getPropertyValue('--installed-chrome-bottom')).toBe('0px');
+    expect(html.hasAttribute('data-embedded-bottom-nav')).toBe(false);
+    expect(html.style.getPropertyValue('--embedded-nav-clearance')).toBe('0px');
     window.history.replaceState(null, '', '/zh/recon');
     send(init);
     expect(html.style.getPropertyValue('--installed-chrome-bottom')).toBe('');
@@ -267,6 +275,26 @@ it('applies only trusted, complete appearance messages for the current frame', a
   send(message);
   expect(localStorage.getItem('theme')).toBe('dark');
   expect(document.documentElement.dataset.theme).toBe('dark');
+});
+
+it('waits for trusted backdrop ownership and keeps the web renderer for older hosts', async () => {
+  function Backdrop() { return usePagePaintsBackdrop() ? createElement('canvas') : null; }
+  await act(async () => root.render(createElement(Fragment, null, createElement(MobileEmbedBridge), createElement(Backdrop))));
+  const hasCanvas = () => Boolean(host.querySelector('canvas'));
+  const html = document.documentElement;
+  expect(hasCanvas()).toBe(false);
+  await act(async () => send(mobileEmbedInitMessage('account'), parent, 'https://other.example'));
+  expect(hasCanvas()).toBe(false);
+  await act(async () => send(mobileEmbedInitMessage('account')));
+  expect(hasCanvas()).toBe(true);
+  await act(async () => send(mobileEmbedInitMessage('account', { hostBackdrop: true })));
+  expect(hasCanvas()).toBe(false);
+  expect(html.hasAttribute('data-host-backdrop')).toBe(true);
+  await act(async () => root.render(null));
+  expect(html.hasAttribute('data-host-backdrop')).toBe(false);
+  window.name = '';
+  await act(async () => root.render(createElement(Backdrop)));
+  expect(hasCanvas()).toBe(true);
 });
 
 it('keeps host appearance authoritative without repeat-init or notification loops', async () => {

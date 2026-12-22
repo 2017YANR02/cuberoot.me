@@ -84,6 +84,7 @@ export async function installedAuthProviders(language: SupportedLanguage, signal
     email: data?.email === true,
     phone: data?.phone === true,
     social: MOBILE_AUTH_PROVIDERS.filter(available),
+    nativeSocial: data?.nativeSocial as Record<string, Record<string, unknown>> | undefined,
     googleClientId,
     googleRelayUrl,
   };

@@ -15,6 +15,7 @@ interface CubeRootHarmonyBridge {
   exitApp(): Promise<string>;
   getNetworkStatus(): Promise<string>;
   checkStoreUpdate(): Promise<string>;
+  wechatLogin(appId: string, state: string): Promise<string>;
   openExternal(url: string): Promise<string>;
   timerRecords(patch: string): Promise<string>;
   secureGet(key: string): Promise<string>;

@@ -1,5 +1,7 @@
 # CubeRoot 移动端商店提交资料
 
+> 2026-12-22 登录增量（本地源码）。iOS 引入 Google Sign-In，iOS 和 Android 可选微信及抖音 SDK，鸿蒙引入微信 SDK，Mac App Store 版增加 Apple 登录权限。见[配置和验收清单](../product/apps/installed-login.md)。按最终构建核对第三方 SDK、隐私清单、应用信息及各渠道数据披露，特别是 iOS 同时链接的两款可选 SDK、微信剪贴板提示和 Android 合并清单。未进行签名包授权验收。
+
 > 支付渠道增量（2026-10-13，源码）：Android `play` 保留 Google Play Billing；官网 `direct` 包复用网站支付宝／微信 H5 单次购买。原生读取包内渠道配置，direct 不注册或同步 Billing（当前依赖仍打包），通过系统浏览器经商户域名收银中转页支付，回到 App 后查服务端订单；不传递账号登录凭据，不把回跳当成支付成功。订单、金额、支付方交易记录与必要网络信息的数据流已补入网站隐私政策。既有 Play 订阅须在 Play 管理，换包不取消。此增量不代表 direct 已签名、发布或完成真机支付；证据和阻塞仅在路线图记账。
 
 > 当前发行状态（2026-10-13）：所有者确认 Google Play 已成功上架。下方是旧构建的提交资料快照，其中 `NOT SUBMISSION READY` 及 `versionCode 1000` 不代表当前 Google Play 发行状态或线上版本。正式送审增量和发布证据以 [路线图](../product/apps/mobile-app-roadmap.md) 为准；本次未重新核验 Console。iOS 和后续新版本仍须按最终包独立复核。中国大陆 Android 渠道另见 [分发调研](./china-android-distribution.md)。
@@ -217,7 +219,7 @@ Credential entry for sign-in and user-selected external pages intentionally use 
 
 ## 7. 截图和素材拍摄表
 
-**下次 iOS 提审用图（2026-11-23 维护者选定）**：[商店截图定稿](app-store-screenshots/2026-11-23/)随仓库保存。直接上传对应语言（`zh-Hans`、`en-US`）和设备目录中的 PNG。每种语言含 iPhone 竖屏、13 英寸 iPad Pro 竖屏和横屏，每组按 01–05 排列。计时图放大真实比赛来源行。每种语言的 iPad 横竖屏共用同一截图组，保留旧图时按剩余名额选图。本次仅保存素材，未上传。
+**iOS 1.0.9 提审用图（2026-11-23 维护者选定）**：[商店截图定稿](app-store-screenshots/2026-11-23/)随仓库保存。直接上传对应语言（`zh-Hans`、`en-US`）和设备目录中的 PNG。每种语言含 iPhone 竖屏、13 英寸 iPad Pro 竖屏和横屏，每组按 01–05 排列。计时图放大真实比赛来源行。每种语言的 iPad 横竖屏共用同一截图组，先竖屏再横屏。2026-12-21（洛杉矶时间）已上传并回读 30 张定稿，均为 `COMPLETE`，保留原 Apple Watch 截图。
 
 至少准备一套英文和一套简体中文手机竖屏素材；最终数量和尺寸以 Play Console 当时显示的要求为准。
 

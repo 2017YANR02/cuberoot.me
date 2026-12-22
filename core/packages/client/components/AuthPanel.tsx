@@ -383,6 +383,7 @@ function LoginFormFields({
   // 切回时 refresh 拉回会话)。微信/QQ 内置浏览器直接引导去浏览器。(原 SocialPane 逻辑内联到此。)
   const socialRedirect = useSocialRedirect();
   const socialBusy = socialRedirect.busy;
+  const [browserUrl, setBrowserUrl] = useState<string>();
   const [socialLaunched, setSocialLaunched] = useState<RedirectAuthProvider | null>(null);
   const [socialError, setSocialError] = useState<string | null>(null);
   useEffect(() => {
@@ -400,7 +401,7 @@ function LoginFormFields({
     }
     try {
       const r = await socialRedirect.start(p, 'login');
-      if (r && !r.navigated) setSocialLaunched(p);
+      if (r && !r.navigated) { setBrowserUrl(r.browserUrl); setSocialLaunched(p); }
     } catch (e) {
       setSocialError(authErrorText(e instanceof Error ? e.message : String(e), t));
     }
@@ -458,8 +459,9 @@ function LoginFormFields({
       <>
         <h2 className="auth-title">{t('登录 / 注册', 'Sign in / up')}</h2>
         <div className="auth-flow">
-          <p className="auth-hint">{t(`已打开${name},请完成授权后返回本页面。`, `Opened ${name} — finish authorizing there, then return to this page.`)}</p>
+          <p className="auth-hint">{t(`请在${name}中完成授权后返回。`, `Authorize in ${name}, then return here.`)}</p>
           <button className="auth-primary" onClick={() => window.location.reload()}>{t('我已完成授权', 'I have authorized')}</button>
+          {browserUrl && <a className="auth-textbtn" href={browserUrl}>{t('未打开支付宝？使用网页授权', 'Alipay did not open? Continue in the browser')}</a>}
           <button className="auth-textbtn" onClick={() => setSocialLaunched(null)}><span aria-hidden="true">←</span> <span className="sr-only">{t('返回', 'Back')}</span></button>
         </div>
       </>
@@ -633,14 +635,14 @@ function MiniProgramLinkCodePanel({ emphasized = false }: { emphasized?: boolean
  * 账号面板:已绑定身份 + 绑定新方式 + 解绑 + 设/改密码。只渲染于账户设置。
  * 姓名与登出归宿主页头部管(那是页面级信息),这里只管凭据本身。
  */
-export function AccountPanel(props: { expectedAppleUid?: number | null; miniProgramLogin?: boolean }) {
+export function AccountPanel(props: { expectedLinkUid?: number | null; requestedProvider?: MobileAuthProvider | null; miniProgramLogin?: boolean }) {
   return <WebCredentialForms><AccountSecurity {...props} /></WebCredentialForms>;
 }
 
-function AccountSecurity({ expectedAppleUid, miniProgramLogin = false }: { expectedAppleUid?: number | null; miniProgramLogin?: boolean }) {
+function AccountSecurity({ expectedLinkUid, requestedProvider, miniProgramLogin = false }: { expectedLinkUid?: number | null; requestedProvider?: MobileAuthProvider | null; miniProgramLogin?: boolean }) {
   const lang = useLang();
   const currentUid = useAuthUser()?.uid;
-  const appleAccountMismatch = expectedAppleUid !== undefined && (!expectedAppleUid || currentUid !== expectedAppleUid);
+  const linkAccountMismatch = expectedLinkUid !== undefined && (!expectedLinkUid || currentUid !== expectedLinkUid);
   const t = (zh: string, en: string) => (lang === 'zh' ? zh : en);
   const [identities, setIdentities] = useState<Identity[] | null>(null);
   const [identityLoadFailed, setIdentityLoadFailed] = useState(false);
@@ -665,6 +667,7 @@ function AccountSecurity({ expectedAppleUid, miniProgramLogin = false }: { expec
   const [linkingGoogle, setLinkingGoogle] = useState(false);
   const socialRedirect = useSocialRedirect();
   const linkingSocial = socialRedirect.busy;
+  const [linkBrowserUrl, setLinkBrowserUrl] = useState<string>();
   const [mergeMode, setMergeMode] = useState<'keep' | 'move' | null>(null);
   const [mergeCode, setMergeCode] = useState('');
   const [generatedMergeCode, setGeneratedMergeCode] = useState('');
@@ -734,7 +737,9 @@ function AccountSecurity({ expectedAppleUid, miniProgramLogin = false }: { expec
   };
 
   // 绑完回本页(账号设置就是来处),故不传 returnTo。
-  const linkWcaStart = () => startWcaLink(() => setError(authErrorText('session storage failed', t)));
+  const linkBlocked = (provider: MobileAuthProvider) => linkAccountMismatch
+    || Boolean(requestedProvider && requestedProvider !== provider);
+  const linkWcaStart = () => !linkBlocked('wca') && getAuthUser()?.uid === currentUid && startWcaLink(() => setError(authErrorText('session storage failed', t)));
 
   const linkGoogleStart = async () => {
     const { googleClientId: clientId, googleRelayUrl: relayUrl } = avail;
@@ -743,7 +748,8 @@ function AccountSecurity({ expectedAppleUid, miniProgramLogin = false }: { expec
     setLinkingGoogle(true);
     try {
       const assertion = await requestGoogleAssertion(clientId, relayUrl);
-      await linkGoogle(assertion);
+      if (linkBlocked('google') || getAuthUser()?.uid !== currentUid) throw new Error('account changed');
+      await linkGoogle(assertion, currentUid);
       await reload();
     } catch (e) {
       setError(authErrorText(e instanceof Error ? e.message : String(e), t));
@@ -756,8 +762,8 @@ function AccountSecurity({ expectedAppleUid, miniProgramLogin = false }: { expec
   // 切回时上面的 visibilitychange 会 reload 拉到新绑定)。微信/QQ 内置浏览器直接引导去浏览器。
   const linkSocialStart = async (provider: RedirectAuthProvider) => {
     setError(null);
-    if (provider === 'apple' && expectedAppleUid !== undefined
-      && (!expectedAppleUid || getAuthUser()?.uid !== expectedAppleUid)) {
+    if (expectedLinkUid !== undefined
+      && (!expectedLinkUid || getAuthUser()?.uid !== expectedLinkUid)) {
       setError(t('浏览器账号与 App 不一致，请退出后登录 App 中的同一账号再绑定。', 'This browser account differs from the app. Sign out and sign in to the same account before linking.'));
       return;
     }
@@ -766,7 +772,9 @@ function AccountSecurity({ expectedAppleUid, miniProgramLogin = false }: { expec
       return;
     }
     try {
-      await socialRedirect.start(provider, 'link', provider === 'apple' ? expectedAppleUid ?? currentUid : undefined);
+      setLinkBrowserUrl(undefined);
+      const result = await socialRedirect.start(provider, 'link', expectedLinkUid ?? currentUid);
+      if (result?.browserUrl) setLinkBrowserUrl(result.browserUrl);
     } catch (e) {
       setError(authErrorText(e instanceof Error ? e.message : String(e), t));
     }
@@ -827,11 +835,11 @@ function AccountSecurity({ expectedAppleUid, miniProgramLogin = false }: { expec
 
   return (
     <>
-      {expectedAppleUid !== undefined ? (
-        <p className={appleAccountMismatch ? 'auth-error' : 'auth-hint'} role={appleAccountMismatch ? 'alert' : undefined}>
-          {appleAccountMismatch
+      {expectedLinkUid !== undefined ? (
+        <p className={linkAccountMismatch ? 'auth-error' : 'auth-hint'} role={linkAccountMismatch ? 'alert' : undefined}>
+          {linkAccountMismatch
             ? t('浏览器账号与 App 不一致，请退出后登录 App 中的同一账号再绑定。', 'This browser account differs from the app. Sign out and sign in to the same account before linking.')
-            : t('浏览器账号与 App 一致。请主动点击 Apple 旁的绑定按钮完成授权。', 'This browser is signed in to the same account as the app. Choose Link next to Apple to authorize linking.')}
+            : t('浏览器账号与 App 一致。请选择要绑定的登录方式。', 'This browser is signed in to the same account as the app. Choose the sign-in method to link.')}
         </p>
       ) : null}
       <MiniProgramLinkCodePanel emphasized={miniProgramLogin} />
@@ -962,7 +970,7 @@ function AccountSecurity({ expectedAppleUid, miniProgramLogin = false }: { expec
               <ProviderGlyph provider="wca" />
               <span className="auth-idprov">WCA</span>
               <div className="auth-idactions">
-                <button type="button" className="auth-link" onClick={linkWcaStart}>
+                <button type="button" className="auth-link" data-mobile-account-link="wca" disabled={linkBlocked('wca')} onClick={linkWcaStart}>
                   {t('绑定', 'Link')}
                 </button>
               </div>
@@ -973,7 +981,7 @@ function AccountSecurity({ expectedAppleUid, miniProgramLogin = false }: { expec
               <ProviderGlyph provider="google" />
               <span className="auth-idprov">Google</span>
               <div className="auth-idactions">
-                <button type="button" className="auth-link" disabled={linkingGoogle} onClick={() => void linkGoogleStart()}>
+                <button type="button" className="auth-link" data-mobile-account-link="google" disabled={linkingGoogle || linkBlocked('google')} onClick={() => void linkGoogleStart()}>
                   {linkingGoogle ? <Loader2 size={12} className="auth-spin" /> : t('绑定', 'Link')}
                 </button>
               </div>
@@ -984,7 +992,7 @@ function AccountSecurity({ expectedAppleUid, miniProgramLogin = false }: { expec
               <ProviderGlyph provider={s.key} />
               <span className="auth-idprov">{t(s.name.zh, s.name.en)}</span>
               <div className="auth-idactions">
-                <button type="button" className="auth-link" data-mobile-account-link={s.key === 'apple' ? s.key : undefined} disabled={linkingSocial === s.key || (s.key === 'apple' && appleAccountMismatch)} onClick={() => void linkSocialStart(s.key)}>
+                <button type="button" className="auth-link" data-mobile-account-link={s.key} disabled={linkingSocial === s.key || linkBlocked(s.key)} onClick={() => void linkSocialStart(s.key)}>
                   {linkingSocial === s.key ? <Loader2 size={12} className="auth-spin" /> : t('绑定', 'Link')}
                 </button>
               </div>
@@ -993,6 +1001,9 @@ function AccountSecurity({ expectedAppleUid, miniProgramLogin = false }: { expec
         </div>
       )}
 
+      {linkBrowserUrl && !linkAccountMismatch && !boundProviders.has('alipay') && <a className="auth-textbtn" href={linkBrowserUrl}>
+        {t('未打开支付宝？使用网页授权', 'Alipay did not open? Continue in the browser')}
+      </a>}
       {linkingSocial && <button type="button" className="auth-textbtn" onClick={socialRedirect.cancel}>{t('取消等待', 'Cancel waiting')}</button>}
       {linking && (
         <CodeFlow channel={linking} mode="link" onDone={() => { setLinking(null); void reload(); }} />

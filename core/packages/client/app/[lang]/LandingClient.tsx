@@ -8,7 +8,7 @@ import { isInstalledWebsiteSurface, isInstalledCommunityHref, useInstalledCommun
 
 import { rememberInstalledToolsHome } from '@/lib/installed-tools-home';
 import { useRetainedState } from '@/hooks/useRetainedState';
-import { useContentRefreshKey } from '@/hooks/useContentRefreshKey';
+import { subscribeToContentRefresh } from '@/hooks/useContentRefreshKey';
 import { usePageNoticeDismissals } from '@/hooks/usePageNoticeDismissals';
 import { useHomeScrollRestoration } from '@/hooks/useHomeScrollRestoration';
 import { applyHomeSectionOrder } from '@/lib/home-section-order';
@@ -123,6 +123,12 @@ const HISTORY_HOME_FEATURE: PageNotice = {
 
 const loadCardEditor = () => import('./LandingCardEditor');
 const prepareCardEditor = () => { void loadCardEditor().catch(() => { /* Retry on click. */ }); };
+
+// A click inside the embedded homepage can restore window focus. Revalidate
+// these small JSON responses without redrawing every link when nothing changed.
+function keepUnchanged<T extends PageNotice[] | HomeLayoutSnapshot>(previous: T | null, next: T): T {
+  return previous && JSON.stringify(previous) === JSON.stringify(next) ? previous : next;
+}
 
 interface LandingCardContentProps {
   label: string;
@@ -286,7 +292,6 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
   useEffect(() => listenForMiniProgramTabSession('tools'), []);
   const douyin = useDouyinToolSurface();
   const communityDisabled = useInstalledCommunityDisabled();
-  const contentRefreshKey = useContentRefreshKey();
   // Title is owned by page.tsx's generateMetadata (lib/page-meta.ts, key '').
   // The useDocumentTitle('', '') call that used to live here forced the tab back
   // to the bare brand after hydration, which would now overwrite that title.
@@ -351,21 +356,27 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
     let active = true;
     let managedNotices: PageNotice[] = [];
     const endsAt = Date.parse(HISTORY_HOME_FEATURE.endsAt!);
-    const refresh = () => {
-      if (active) setFeaturedNotices(Date.now() < endsAt ? [HISTORY_HOME_FEATURE, ...managedNotices] : managedNotices);
+    const publish = () => {
+      const next = Date.now() < endsAt ? [HISTORY_HOME_FEATURE, ...managedNotices] : managedNotices;
+      setFeaturedNotices(previous => keepUnchanged(previous, next));
     };
-    if (Date.now() < endsAt) refresh();
-    const expiryTimer = Date.now() < endsAt ? window.setTimeout(refresh, endsAt - Date.now()) : undefined;
-    fetchPageNotices()
-      .then((rows) => {
-        managedNotices = rows.filter((row) => row.placement === 'home_featured' && row.path === '/');
-        refresh();
-      })
-      .catch(() => {
-        if (active) setFeaturedNotices(previous => previous ?? EMPTY_NOTICES);
-      });
-    return () => { active = false; window.clearTimeout(expiryTimer); };
-  }, [contentRefreshKey, setFeaturedNotices]);
+    if (Date.now() < endsAt) publish();
+    const expiryTimer = Date.now() < endsAt ? window.setTimeout(publish, endsAt - Date.now()) : undefined;
+    const refresh = () => {
+      fetchPageNotices()
+        .then((rows) => {
+          if (!active) return;
+          managedNotices = rows.filter((row) => row.placement === 'home_featured' && row.path === '/');
+          publish();
+        })
+        .catch(() => {
+          if (active) setFeaturedNotices(previous => previous ?? EMPTY_NOTICES);
+        });
+    };
+    refresh();
+    const stop = subscribeToContentRefresh(refresh);
+    return () => { active = false; stop(); window.clearTimeout(expiryTimer); };
+  }, [setFeaturedNotices]);
 
   const t = useCallback((key: keyof typeof TEXTS) => TEXTS[key][lang], [lang]);
 
@@ -457,19 +468,21 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
       }, 8_000);
       timeout = deadline;
       getHomeLayout(request.signal).then((layout) => {
-        if (!request.signal.aborted) setHomeLayout(layout);
+        if (!request.signal.aborted) setHomeLayout(previous => keepUnchanged(previous, layout));
       }).catch(() => {
         if (!request.signal.aborted) setLocksFailed(true);
       }).finally(() => window.clearTimeout(deadline));
     };
     refresh();
+    const stop = subscribeToContentRefresh(refresh);
     window.addEventListener('online', refresh);
     return () => {
+      stop();
       controller?.abort();
       window.clearTimeout(timeout);
       window.removeEventListener('online', refresh);
     };
-  }, [locksRetry, contentRefreshKey]);
+  }, [locksRetry]);
 
   const searchCards = useMemo(
     () => SEARCH_CARDS.filter((card) => (isAdmin || locksLoaded)

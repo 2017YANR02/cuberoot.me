@@ -62,7 +62,7 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
         <header className="installed-account-header"><h1>{t('我的', 'My account')}</h1></header>
         {auth.loading ? <p className="auth-hint" role="status">{t('正在读取账号…', 'Loading account…')}</p>
           : auth.accountReadError ? (
-            <div className="installed-account-status-card">
+            <div className="installed-account-status-card" data-site-surface="panel">
               <p className="auth-error" role="alert">{t('暂时无法读取账号，请重试。', 'Could not read your account. Please retry.')}</p>
               <button className="auth-primary installed-account-login" type="button" onClick={() => void auth.retryAccountRead()}>
                 {t('重试', 'Retry')}
@@ -70,7 +70,7 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
             </div>
           )
           : session && user ? (
-            <div className="installed-account-identity">
+            <div className="installed-account-identity" data-site-surface="panel">
               {avatarUrl
                 ? <img className="installed-account-avatar" src={avatarUrl} alt="" />
                 : <span className="installed-account-avatar"><UserRound aria-hidden="true" size={25} /></span>}
@@ -80,7 +80,7 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
                 t={t} onClick={() => onNavigate('membership')} />
             </div>
           ) : (
-            <div className="installed-account-identity installed-account-guest">
+            <div className="installed-account-identity installed-account-guest" data-site-surface="panel">
               <div className="installed-account-guest-top">
                 <span className="installed-account-avatar" aria-hidden="true">
                   <UserRound aria-hidden="true" size={25} />
@@ -95,7 +95,7 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
               </button>
             </div>
           )}
-        <div className="installed-account-actions">
+        <div className="installed-account-actions" data-site-surface="panel">
           {user && <>
             <AccountAction icon={<UserRound />} label={t('我的空间', 'My space')} onClick={() => onNavigate('profile')} />
             <AccountAction icon={<Shield />} label={t('账号与安全', 'Account & security')} onClick={() => onNavigate('security')} />

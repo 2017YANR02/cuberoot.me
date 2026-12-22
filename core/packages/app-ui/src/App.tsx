@@ -417,6 +417,12 @@ function HistoryTab({ active, children }: { active: boolean; children: ReactNode
 
 const SITE_ORIGIN = 'https://cuberoot.me';
 
+// Ship the same images as the site. The glass renderer needs a local, canvas-readable
+// backdrop. Keep the thumbnails separate from startup JS and the full-size images.
+function installedBackgroundAsset(name: string): string {
+  return new URL(`../../client/public/assets/home-backgrounds/v1/${name}.webp?no-inline`, import.meta.url).href;
+}
+
 const InstalledPractice = lazy(() => import('./InstalledPractice'));
 const LocalBattleMode = lazy(() => import('./InstalledLocalBattleMode').then(m => ({ default: m.InstalledLocalBattleMode })));
 const NetBattleMode = lazy(() => import('./BattleModes').then(m => ({ default: m.NetBattleMode })));
@@ -458,6 +464,17 @@ function isNotificationsAccountPage(page: AccountPage) {
 
 function isAccountDetailsPage(page: AccountPage): page is AccountDetailPage {
   return page === 'security' || page === 'membership' || page === 'profile' || isNotificationsAccountPage(page);
+}
+
+// Legacy installs showed transparent as solid. Only an explicit scene opts in.
+function installedAppearance(value: AppearancePreferences): AppearancePreferences {
+  if (value.homeScene) return value;
+  return {
+    ...value,
+    homeScene: 'tide',
+    lightBackground: value.lightBackground === 'transparent' ? 'none' : value.lightBackground,
+    darkBackground: value.darkBackground === 'transparent' ? 'none' : value.darkBackground,
+  };
 }
 
 type AppView = 'timer' | 'tools' | 'account' | 'competition' | 'history' | 'settings' | 'appearance';
@@ -1334,7 +1351,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     // Migrate old timer preferences once; subsequent timer snapshots cannot
     // overwrite the App-level appearance (including after imports/sign-in).
     if (!appearanceRef.current) {
-      const next = readAppearancePreferences({ theme: data.settings.theme, locale: data.settings.language });
+      const next = installedAppearance(readAppearancePreferences({ theme: data.settings.theme, locale: data.settings.language }));
       // Persist the migration before a timer backup can change its legacy fields.
       // A restricted storage context must still be able to open the timer.
       try { persistAppearancePreferences(next); } catch { /* This visit keeps the recovered preferences. */ }
@@ -2141,6 +2158,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         authProviders: MOBILE_AUTH_PROVIDERS,
         toolsUid: surface !== 'account' && (toolsUid === null || view === surface) ? toolsUid : undefined,
         accountManagement: true,
+        providerLinking: true,
+        hostBackdrop: true,
         // Older websites use this flag to hide the Account Settings tab.
         shellNavigation: surface !== 'account',
         practiceNavigation: surface === 'tools',
@@ -4471,7 +4490,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const updateAppAppearance = useCallback((changes: Partial<AppearancePreferences>, fromAccount = false) => {
     const previous = appearanceRef.current;
     if (!previous) return;
-    const next = { ...previous, ...changes };
+    const next = installedAppearance({ ...previous, ...changes });
     try {
       persistAppearancePreferences(next);
       appearanceRef.current = next;
@@ -5917,9 +5936,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     >
       {signOutDialog}
       {confirmController.dialog}
-      {appearance && <AppearanceBackground
+      {appearance && <AppearanceBackground homeScene={appearance.homeScene}
         choice={resolveAppearanceScheme(appearance, systemDark) === 'dark' ? appearance.darkBackground : appearance.lightBackground}
-        scheme={resolveAppearanceScheme(appearance, systemDark)} assetRoot={`${SITE_ORIGIN}/assets/home-backgrounds/v1`} />}
+        scheme={resolveAppearanceScheme(appearance, systemDark)} backgroundAsset={installedBackgroundAsset} />}
       <SiteCorners exclude=".maplibregl-map, [data-floating-navigation] > .primary-nav, .tools-search-toggle" containers=".cg-card, .rc-card, .recon-card, .sortable-card, .timer-workspace-panel" />
       {view === 'timer' && timerMode === 1 && timer.machine.phase === 'running' && !externalActive && smartCubeAttemptDeviceRef.current && (
         <button type="button" className="smart-cube-abort" data-no-timer aria-label={copy.stopSmartCube}
@@ -6003,7 +6022,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         data-live-reconstruction={liveSolutionPanel ? '' : undefined}
         panelOpen={foldPaneVisible ? showFoldResults : dockHistory && !liveSolutionPanel} recap={visibleRecap}>
         {view === 'appearance' && appearance && <AppAppearanceSettings value={appearance}
-          effectiveTheme={resolveAppearanceScheme(appearance, systemDark)} backgroundAssetRoot={`${SITE_ORIGIN}/assets/home-backgrounds/v1`}
+          effectiveTheme={resolveAppearanceScheme(appearance, systemDark)} backgroundAsset={installedBackgroundAsset}
           onChange={updateAppAppearance} onClose={closeAppAppearance} onOpenWater={() => openToolsRoute('/water')}
           footer={(
             <div className="settings-meta">

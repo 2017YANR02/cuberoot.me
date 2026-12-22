@@ -2,6 +2,12 @@
 
 状态：`ACTIVE`。2026-11-15 按当前源码整理入口；构建、设备、审核与部署仍分别记账。
 
+2026-12-21 19:24（洛杉矶时间），上海魔方根科技有限公司 CubeRoot iOS 1.0.9（构建 16，含 Apple Watch）已提交。[审核单](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/3b86b51e-bac4-4b56-a519-14776c6dad8f)和版本均为 `WAITING_FOR_REVIEW`，发布方式为 `AFTER_APPROVAL`。保留含中国大陆、美国在内的 148 个地区。工作台版本 179 已回读送审节点，排期已达 150 项上限。
+
+- 构建基于 `aecc360594` 和当时本地改动。Apple 云签、字体检查、Mobile 类型检查通过，Apple 处理为 `VALID`，IPA SHA-256 为 `bb4d7a3bb3012d97345890d9a3c2c19c790365a1f531179e3681fe73b490dd71`。送审预检零阻塞，两款订阅缺推广图，关键词与副标题有重复。未安装到真机或通过 TestFlight 验收。
+- 审核结果待核对上述审核单。
+- 正式发布待审核通过后核验中国大陆和美国公开版本。12 月 21 日已确认 1.0.8 审核单完成，中美均于 12 月 15 日上线 1.0.8。
+
 2026-12-14 16:20（洛杉矶时间），CubeRoot iOS 1.0.8（构建 15，含 Apple Watch 伴侣）已正式送审。[Apple 审核单](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/9a763ad3-0c7c-44d2-ac49-5b493faa0c50)及版本均已回读为 `WAITING_FOR_REVIEW`，发布模式为 `AFTER_APPROVAL`。保留 148 个在售地区，含中国大陆和美国。工作台已分别保存并回读送审、待审核和待核验上线节点。审核通过后核对中美公开版本。
 
 构建基于 `c06acc32d4` 和本地 iOS、Watch 及 Mobile 包的版本号调整。Xcode 云签名、IPA 签名与字体、Mobile 类型检查和 8 项针对性测试通过。Apple 已处理为 `VALID`，IPA 送审预检零阻塞。非阻塞提示为两款订阅缺少推广图及关键词与副标题重复。构建 15 未安装到真机。

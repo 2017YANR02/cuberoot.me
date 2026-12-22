@@ -103,6 +103,18 @@ const macPrimaryNavigation: PrimaryNavigation = {
 
 export const desktopHost: InstalledAppHost = {
   nativePlatform: /Macintosh|Mac OS X/i.test(navigator.userAgent) ? 'macos' : 'windows',
+  nativeAuth: /Macintosh|Mac OS X/i.test(navigator.userAgent) ? {
+    async signInWithApple(nonce) {
+      try {
+        return await invoke<{ identityToken: string; authorizationCode: string } | { cancelled: true }>(
+          'sign_in_with_apple', { nonce },
+        );
+      } catch (error) {
+        if (String(error) === 'UNAVAILABLE') throw new Error('UNAVAILABLE');
+        throw error;
+      }
+    },
+  } : undefined,
   floatingNavigation: 'labeled',
   syncSystemAppearance(state) {
     if (!isTauri()) return;

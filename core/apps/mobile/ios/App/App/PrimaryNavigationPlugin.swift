@@ -426,7 +426,11 @@ private final class StandardNavigationTabs: UITabBarController, UITabBarControll
                 onSearch?(nil)
             }
             host.searching = false
-            onSelect?(tab.identifier)
+            // UIKit can echo selectedTab assignments. Only a user reselecting the
+            // current tab should send the shell back to that tab's root.
+            if tab.identifier != hostSelection || tab === previousTab {
+                onSelect?(tab.identifier)
+            }
         }
     }
 

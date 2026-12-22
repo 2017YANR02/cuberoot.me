@@ -42,3 +42,63 @@ int cuberoot_open_auth_session(const char *href) {
     }
     return 0;
 }
+
+typedef void (*CRAppleCompletion)(void *, const char *, const char *, int);
+
+API_AVAILABLE(macos(10.15))
+@interface CRAppleLogin : NSObject <ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding>
+@property(nonatomic, strong) NSWindow *window;
+@property(nonatomic, strong) ASAuthorizationController *controller;
+@property(nonatomic) CRAppleCompletion callback;
+@property(nonatomic) void *context;
+@end
+
+API_AVAILABLE(macos(10.15))
+static CRAppleLogin *appleLogin;
+
+@implementation CRAppleLogin
+- (ASPresentationAnchor)presentationAnchorForAuthorizationController:(ASAuthorizationController *)controller {
+    return self.window;
+}
+
+- (void)finish:(NSString *)token code:(NSString *)code cancelled:(BOOL)cancelled {
+    if (appleLogin != self) return;
+    self.callback(self.context, token.UTF8String, code.UTF8String, cancelled);
+    appleLogin = nil;
+}
+
+- (void)authorizationController:(ASAuthorizationController *)controller didCompleteWithAuthorization:(ASAuthorization *)authorization {
+    if (![authorization.credential isKindOfClass:ASAuthorizationAppleIDCredential.class]) {
+        [self finish:nil code:nil cancelled:NO]; return;
+    }
+    ASAuthorizationAppleIDCredential *credential = (ASAuthorizationAppleIDCredential *)authorization.credential;
+    NSString *token = [[NSString alloc] initWithData:credential.identityToken encoding:NSUTF8StringEncoding];
+    NSString *code = [[NSString alloc] initWithData:credential.authorizationCode encoding:NSUTF8StringEncoding];
+    [self finish:token code:code cancelled:NO];
+}
+
+- (void)authorizationController:(ASAuthorizationController *)controller didCompleteWithError:(NSError *)error {
+    [self finish:nil code:nil cancelled:[error.domain isEqualToString:ASAuthorizationErrorDomain] && error.code == ASAuthorizationErrorCanceled];
+}
+@end
+
+void cuberoot_apple_login(const char *nonce, void *context, CRAppleCompletion callback) {
+    if (@available(macOS 10.15, *)) {
+        NSWindow *window = NSApp.keyWindow ?: NSApp.mainWindow;
+        if (window && !appleLogin && [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"me.cuberoot.app"]) {
+            ASAuthorizationAppleIDRequest *request = [[ASAuthorizationAppleIDProvider new] createRequest];
+            request.requestedScopes = @[ASAuthorizationScopeEmail];
+            request.nonce = [NSString stringWithUTF8String:nonce];
+            appleLogin = [CRAppleLogin new];
+            appleLogin.window = window;
+            appleLogin.context = context;
+            appleLogin.callback = callback;
+            appleLogin.controller = [[ASAuthorizationController alloc] initWithAuthorizationRequests:@[request]];
+            appleLogin.controller.delegate = appleLogin;
+            appleLogin.controller.presentationContextProvider = appleLogin;
+            [appleLogin.controller performRequests];
+            return;
+        }
+    }
+    callback(context, NULL, NULL, 0);
+}

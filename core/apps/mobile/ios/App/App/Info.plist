@@ -43,7 +43,17 @@
 				<string>me.cuberoot.app</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.610247022671-a88ohn4dl0oahj6dta0bcth7nsou87sk</string>
+			</array>
+		</dict>
 	</array>
+	<key>GIDClientID</key>
+	<string>610247022671-a88ohn4dl0oahj6dta0bcth7nsou87sk.apps.googleusercontent.com</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

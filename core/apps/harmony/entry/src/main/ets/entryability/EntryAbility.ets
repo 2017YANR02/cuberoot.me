@@ -17,6 +17,7 @@ import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.Ab
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 
+import { WechatLogin } from '../bridge/WechatLogin';
 import { DeepLinkInbox } from '../bridge/DeepLinkInbox';
 
 const DOMAIN = 0x0000;
@@ -29,11 +30,11 @@ export default class EntryAbility extends UIAbility {
       hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
     }
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
-    DeepLinkInbox.shared().acceptWant(want);
+    if (!WechatLogin.accept(want)) DeepLinkInbox.shared().acceptWant(want);
   }
 
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
-    DeepLinkInbox.shared().acceptWant(want);
+    if (!WechatLogin.accept(want)) DeepLinkInbox.shared().acceptWant(want);
   }
 
   onDestroy(): void {

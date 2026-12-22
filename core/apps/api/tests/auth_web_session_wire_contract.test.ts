@@ -319,6 +319,16 @@ describe('auth route wire contracts', () => {
     expect(mocks.consumeWebSessionTicket).toHaveBeenCalledWith(ticket);
   });
 
+  it('does not issue an app ticket after the confirmed browser account changes', async () => {
+    mocks.requireAppUserId.mockResolvedValue(42);
+    const response = await accountAuthRoutes.request('/auth/mobile-session/ticket', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ codeChallenge, expectedUid: 73 }),
+    });
+    expect(response.status).toBe(409);
+    expect(mocks.issueMobileSessionTicket).not.toHaveBeenCalled();
+  });
+
   it('issues a PKCE-bound mobile ticket from the canonical website session', async () => {
     mocks.requireAppUserId.mockResolvedValue(42);
     mocks.issueMobileSessionTicket.mockResolvedValue({ ticket, expiresIn: 90 });

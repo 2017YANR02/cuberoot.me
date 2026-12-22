@@ -5,5 +5,5 @@
   "main": "",
   "author": "",
   "license": "",
-  "dependencies": {}
+  "dependencies": { "@tencent/wechat_open_sdk": "1.0.26" }
 }

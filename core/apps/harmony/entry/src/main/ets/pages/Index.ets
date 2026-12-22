@@ -299,6 +299,7 @@ struct Index {
             'pushStart',
             'pushStatus',
             'pushStop',
+            'wechatLogin',
             'openExternal',
             'checkStoreUpdate',
             'exportFile',

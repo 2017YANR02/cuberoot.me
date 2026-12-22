@@ -27,13 +27,16 @@ describe('shared color-neutral settings', () => {
     const root = createRoot(container); const onChange = vi.fn();
     try {
       await act(async () => root.render(<TimerColorNeutralSetting event="pll" value="none" onChange={onChange} localize={copy => copy.en} />));
-      const select = container.querySelector('select')!;
-      expect([...select.options].map(option => option.value)).toEqual(['none', 'single', 'dual', 'six']);
-      expect([...select.options].map(option => option.text)).toEqual(['Disabled', 'Single color', 'Dual color', 'Six colors']);
-      await act(async () => { select.value = 'dual'; select.dispatchEvent(new Event('change', { bubbles: true })); });
-      expect(onChange).toHaveBeenCalledWith('dual');
+      const trigger = container.querySelector<HTMLButtonElement>('[aria-haspopup="listbox"]')!;
+      for (const [index, mode] of ['none', 'single', 'dual', 'six'].entries()) {
+        await act(async () => trigger.click());
+        const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+        expect(options.map(option => option.textContent)).toEqual(['Disabled', 'Single color', 'Dual color', 'Six colors']);
+        await act(async () => options[index].click());
+        expect(onChange).toHaveBeenLastCalledWith(mode);
+      }
       await act(async () => root.render(<TimerColorNeutralSetting event="333" value="dual" onChange={onChange} localize={copy => copy.en} />));
-      expect(container.querySelector('select')).toBeNull();
+      expect(container.childElementCount).toBe(0);
     } finally { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); }
   });
 

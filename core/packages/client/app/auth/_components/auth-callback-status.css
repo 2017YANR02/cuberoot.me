@@ -98,3 +98,18 @@
 @media (prefers-reduced-motion: reduce) {
   .auth-callback-status__spinner { animation-duration: 1.6s; }
 }
+
+.auth-callback-status__continue {
+  border: 0;
+  border-radius: 999px;
+  padding: 0 22px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-callback-status__result bdi {
+  overflow-wrap: anywhere;
+}

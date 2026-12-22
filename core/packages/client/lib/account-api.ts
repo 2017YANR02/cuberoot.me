@@ -301,7 +301,7 @@ export const linkPhoneSend = (phone: string) => post<{ ok: true }>('/v1/auth/lin
 export const linkPhoneVerify = (phone: string, code: string) => post<{ ok: true; identities: Identity[] }>('/v1/auth/link/phone/verify', { phone, code }, true);
 // 换绑手机号:同 replaceEmailVerify,理由一样(0103 起手机也是一个账号一条)。
 export const replacePhoneVerify = (phone: string, code: string) => post<{ ok: true; identities: Identity[] }>('/v1/auth/phone/replace', { phone, code }, true);
-export const linkWca = (accessToken: string, signal?: AbortSignal) => post<{ ok: true; token?: string; user?: SessionUser; identities: Identity[] }>('/v1/auth/link/wca', { accessToken }, true, signal);
+export const linkWca = (accessToken: string, signal?: AbortSignal, expectedUid?: number) => post<{ ok: true; token?: string; user?: SessionUser; identities: Identity[] }>('/v1/auth/link/wca', { accessToken, expectedUid }, true, signal);
 export const unlinkIdentity = (provider: string, providerUid?: string) => post<{ ok: true; token?: string; user?: SessionUser; identities: Identity[] }>('/v1/auth/unlink', { provider, providerUid }, true);
 
 // Google(浏览器经墙外中继换来的断言 → 后端离线验签;登录/绑定各一条,同 email/phone 的两段式)
@@ -318,7 +318,7 @@ function canonicalSessionResponse(response: SessionResp): SessionResp {
 export const loginWca = (accessToken: string, signal?: AbortSignal) => postCanonicalSession('/v1/auth/exchange', { accessToken }, false, signal);
 export const completeIdentityChoice = (ticket: string, action: 'create' | 'link', expectedUid?: number, signal?: AbortSignal, acceptedPolicies?: true) =>
   postCanonicalSession('/api/identity-choice', { operation: 'complete', ticket, action, acceptedPolicies, ...(expectedUid === undefined ? {} : { expectedUid }) }, action === 'link', signal);
-export const linkGoogle = (assertion: string) => post<{ ok: true; identities: Identity[] }>('/v1/auth/link/google', { assertion }, true);
+export const linkGoogle = (assertion: string, expectedUid?: number) => post<{ ok: true; identities: Identity[] }>('/v1/auth/link/google', { assertion, expectedUid }, true);
 
 // 国内三方(微信/QQ/支付宝/抖音):授权码重定向流。浏览器跳授权页 → 回调拿 code → 交后端换身份。
 export type SocialProvider = 'wechat' | 'qq' | 'alipay' | 'douyin';
@@ -329,8 +329,8 @@ export const REDIRECT_AUTH_PROVIDERS: readonly RedirectAuthProvider[] = ['apple'
 export const loginSocial = (provider: RedirectAuthProvider, code: string, state: string, codeVerifier?: string, signal?: AbortSignal) => postCanonicalSession(provider === 'apple' ? '/v1/auth/apple' : `/v1/auth/social/${provider}`, { code, state, ...(provider === 'apple' ? { codeVerifier } : {}) }, false, signal);
 export const linkSocial = (provider: RedirectAuthProvider, code: string, state: string, codeVerifier?: string, signal?: AbortSignal) => post<{ ok: true; identities: Identity[] }>(provider === 'apple' ? '/v1/auth/link/apple' : `/v1/auth/link/social/${provider}`, { code, state, ...(provider === 'apple' ? { codeVerifier } : {}) }, true, signal);
 /** 服务端下发的授权页 URL(redirect_uri + 签名 state 均由服务端固定,保证与换 code 时一致)。 */
-export async function fetchSocialAuthorization(provider: RedirectAuthProvider, intent: 'login' | 'link', codeChallenge?: string, signal?: AbortSignal): Promise<{ url: string; siteOrigin?: string }> {
-  const path = provider === 'apple' ? `/v1/auth/apple/authorize?intent=${intent}&codeChallenge=${encodeURIComponent(codeChallenge ?? '')}` : `/v1/auth/social/authorize?provider=${provider}&intent=${intent}`;
+export async function fetchSocialAuthorization(provider: RedirectAuthProvider, intent: 'login' | 'link', codeChallenge?: string, signal?: AbortSignal, mobile?: string): Promise<{ url: string; siteOrigin?: string }> {
+  const path = provider === 'apple' ? `/v1/auth/apple/authorize?intent=${intent}&codeChallenge=${encodeURIComponent(codeChallenge ?? '')}` : `/v1/auth/social/authorize?provider=${provider}&intent=${intent}${mobile ? '&mobile=' + encodeURIComponent(mobile) : ''}`;
   const { response: res, data } = await authJson<{ url?: string; siteOrigin?: string; error?: string }>(path, {
     cache: 'no-store',
     signal,

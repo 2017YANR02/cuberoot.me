@@ -1,4 +1,5 @@
 import { relationalStore } from '@kit.ArkData';
+import zlib from '@ohos.zlib';
 import { util } from '@kit.ArkTS';
 import { picker, fileIo } from '@kit.CoreFileKit';
 import { abilityAccessCtrl, common, type Permissions } from '@kit.AbilityKit';
@@ -8,6 +9,7 @@ import { pushService } from '@kit.PushKit';
 import { vibrator } from '@kit.SensorServiceKit';
 import { window } from '@kit.ArkUI';
 
+import { WechatLogin } from './WechatLogin';
 import { DeepLinkInbox } from './DeepLinkInbox';
 import { HarmonyBle, type BleEventSink, type SelectedBleDevice } from './HarmonyBle';
 import { SecureAuthStore } from './SecureAuthStore';
@@ -19,6 +21,33 @@ interface SystemAppearance { dark?: boolean; background?: string; }
 // size of batches containing split backup records. Only placeholders enter SQL.
 const TIMER_BATCH_ROWS = 128;
 const TIMER_BATCH_CHARS = 256000;
+
+// ArkWeb copies the whole return string through the JavaScript proxy. Leave
+// small reads alone and compress large snapshots before crossing the bridge.
+async function readTimerSnapshot(db: relationalStore.RdbStore): Promise<string> {
+  // Encode one pair at a time. An aggregate over all rows can exceed the
+  // native cursor's per-row size limit, especially with a restored backup.
+  const result = await db.querySql('SELECT json_array(k,v) FROM timer');
+  const rows: string[] = [];
+  try {
+    while (result.goToNextRow()) rows.push(result.getString(0));
+    if (rows.length !== result.rowCount) throw new Error('Incomplete timer snapshot');
+  } finally { result.close(); }
+  const json = '[' + rows.join(',') + ']';
+  if (json.length >= TIMER_BATCH_CHARS) {
+    const bytes = new util.TextEncoder().encodeInto(json);
+    const buffer = bytes.buffer as ArrayBuffer;
+    const data = bytes.byteLength === buffer.byteLength
+      ? buffer : buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const zip = await zlib.createZip();
+    const output = new ArrayBuffer(await zip.compressBound(bytes.byteLength));
+    const info = await zip.compress2(output, data, zlib.CompressLevel.COMPRESS_LEVEL_BEST_SPEED);
+    if (info.status === zlib.ReturnStatus.OK && info.destLen * 4 / 3 < json.length) {
+      return successValue(new util.Base64Helper().encodeToStringSync(new Uint8Array(output, 0, info.destLen)));
+    }
+  }
+  return '{"ok":true,"value":' + json + '}';
+}
 
 async function applyTimerPatch(db: relationalStore.RdbStore, change: TimerPatch): Promise<void> {
   for (let i = 0; i < change.remove.length; i += TIMER_BATCH_ROWS) {
@@ -102,10 +131,14 @@ export class HarmonyBridge {
       const config: relationalStore.StoreConfig = { name: 'timer.db', securityLevel: relationalStore.SecurityLevel.S1 };
       const db = await relationalStore.getRdbStore(this.context, config);
       await db.executeSql('CREATE TABLE IF NOT EXISTS timer(k TEXT PRIMARY KEY,v TEXT NOT NULL)');
+      if (patch === 'read:deflate') return await readTimerSnapshot(db);
       if (!patch) {
         const result = await db.querySql('SELECT k,v FROM timer');
         const rows: string[][] = [];
-        try { while (result.goToNextRow()) rows.push([result.getString(0), result.getString(1)]); }
+        try {
+          while (result.goToNextRow()) rows.push([result.getString(0), result.getString(1)]);
+          if (rows.length !== result.rowCount) throw new Error('Incomplete timer snapshot');
+        }
         finally { result.close(); }
         return successValue(rows);
       }
@@ -234,6 +267,12 @@ export class HarmonyBridge {
       if (update.updateAvailable !== updateManager.UpdateAvailableCode.LATER_VERSION_EXIST) return successValue(null);
       return successValue({ versionName: '', url: APP_GALLERY_DETAIL } as HarmonyStoreUpdate);
     } catch (_) { return failure(); }
+  }
+
+  async wechatLogin(appId: string, state: string): Promise<string> {
+    if (!this.context) return failure();
+    const result = await WechatLogin.start(this.context, appId, state);
+    return result ? successValue(result) : failure();
   }
 
   async openExternal(url: string): Promise<string> {

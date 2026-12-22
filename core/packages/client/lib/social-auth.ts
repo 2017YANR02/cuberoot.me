@@ -8,7 +8,8 @@
 // Apple 不用该跨浏览器降级：state/verifier 必须在发起浏览器 sessionStorage 中，服务端也验证 PKCE。
 
 import { fetchSocialAuthorization, type RedirectAuthProvider } from './account-api';
-import { createAuthPkcePair, isMobileAuthCodeVerifier } from '@cuberoot/shared/auth/web-session';
+import { mobileAuthAccountHref } from './mobile-auth-handoff';
+import { MOBILE_AUTH_CALLBACK_SCHEMES, decodeMobileAuthRequest, createAuthPkcePair, isMobileAuthCodeVerifier } from '@cuberoot/shared/auth/web-session';
 import { useAuthStore } from './auth-store';
 
 // 回跳目标页(best-effort;跨浏览器上下文丢失时回调兜底回首页)。
@@ -97,7 +98,22 @@ export function socialCallbackReturnPath(returnUrl: string | null, currentHref: 
 /** startSocialLogin 结果:navigated=true 整页已跳授权页(页面即将卸载,spinner 保持到离开);
  *  navigated=false 只是用 `alipays://` scheme 唤起了 App,**当前页不卸载**,调用方须收起 spinner
  *  改提示「已打开支付宝,授权完返回本页」。 */
-export interface StartSocialResult { navigated: boolean }
+export interface StartSocialResult { navigated: boolean; browserUrl?: string }
+
+/** Reconstruct only a local account URL. The API verifies the signed state before login. */
+export function alipayReturnPath(state: string): string | null {
+  const [nonce, provider, intent] = state.split('.');
+  if (provider !== 'alipay' || intent !== 'login') return null;
+  const fields = nonce.split('~');
+  if (fields.length !== 5) return null;
+  const [, index, lang, code_challenge, requestState] = fields;
+  const scheme = MOBILE_AUTH_CALLBACK_SCHEMES[Number(index)];
+  if (!scheme || !/^\d$/.test(index) || !['en', 'zh'].includes(lang)) return null;
+  const request = decodeMobileAuthRequest(new URLSearchParams({
+    callback_url: scheme + '://auth/callback', code_challenge, state: requestState, lang, provider,
+  }).toString());
+  return request ? mobileAuthAccountHref(request) : null;
+}
 
 /** iPhone/iPad desktop-site mode reports a macOS UA, so use touch + CSS screen size. */
 export function prefersWechatMiniProgramLogin(): boolean {
@@ -129,7 +145,11 @@ export async function startSocialLogin(provider: RedirectAuthProvider, intent: '
     }
   };
   checkAccount();
-  const { url, siteOrigin } = await fetchSocialAuthorization(provider, intent, pkce?.codeChallenge, signal);
+  const next = new URLSearchParams(window.location.search).get('next');
+  const mobile = provider === 'alipay' && intent === 'login' && next?.startsWith('/auth/mobile?')
+    ? next.slice('/auth/mobile?'.length) : undefined;
+  const { url, siteOrigin } = await fetchSocialAuthorization(provider, intent, pkce?.codeChallenge, signal,
+    ...(mobile ? [mobile] : []));
   checkAccount();
   if (provider === 'apple') {
     const canonicalEntry = appleCanonicalEntry(siteOrigin, window.location.href);
@@ -145,7 +165,7 @@ export async function startSocialLogin(provider: RedirectAuthProvider, intent: '
   const target = alipayMobileWakeUrl(provider, url);
   const navigated = target === url; // 被包成 alipays:// scheme 时页面不卸载(只唤起 App)
   window.location.href = target;
-  return { navigated };
+  return navigated ? { navigated } : { navigated, browserUrl: url };
 }
 
 /** 是否在微信/QQ 等 App 内置浏览器里。这些 webview 里发起支付宝授权,回调会落到系统浏览器

@@ -76,6 +76,8 @@ function CodeCells({ value, onChange, disabled }: {
       <input
         ref={ref}
         className="auth-otp-native"
+        name="one-time-code"
+        enterKeyHint="done"
         inputMode="numeric"
         autoComplete="one-time-code"
         pattern="\d*"

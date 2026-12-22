@@ -79,6 +79,9 @@ android {
     sourceSets.debug.assets.srcDir layout.buildDirectory.dir(previewWeights ? 'generated/previewReviewAssets' : 'generated/reviewAssets')
     sourceSets.release.assets.srcDir layout.buildDirectory.dir('generated/releaseReviewAssets')
     packaging { jniLibs { useLegacyPackaging = true } }
+    def socialLogin = project.findProperty('nativeSocialLogin') == 'true'
+    sourceSets.main.java.srcDir(socialLogin ? 'src/social/java' : 'src/noSocial/java')
+    defaultConfig.manifestPlaceholders.nativeSocialLogin = socialLogin.toString()
     sourceSets.main.java.srcDir(hmsPush ? 'src/hms/java' : 'src/noHms/java')
     if (hmsPush) sourceSets.release.manifest.srcFile 'src/hms/AndroidManifest.xml'
     androidResources { noCompress += ['bin'] }
@@ -161,6 +164,11 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation "androidx.webkit:webkit:$androidxWebkitVersion"
     implementation 'androidx.window:window-java:1.5.1'
+    if (project.findProperty('nativeSocialLogin') == 'true') {
+        implementation 'com.tencent.mm.opensdk:wechat-sdk-android:6.8.44'
+        implementation 'com.bytedance.ies.ugc.aweme:opensdk-china-external:0.2.0.10'
+        implementation 'com.bytedance.ies.ugc.aweme:opensdk-common:0.2.0.10'
+    }
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

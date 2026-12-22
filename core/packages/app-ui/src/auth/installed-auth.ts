@@ -24,6 +24,7 @@ const REFRESH_BEFORE_MS = 30 * 24 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 12_000;
 
 interface PendingMobileAuth {
+  provider?: MobileAuthProvider | null;
   codeVerifier: string;
   createdAt: number;
   state: string;
@@ -58,6 +59,7 @@ function decodePending(value: string | null): PendingMobileAuth | null {
       return null;
     }
     return {
+      provider: pending.provider,
       codeVerifier: pending.codeVerifier,
       createdAt: pending.createdAt,
       state: pending.state,
@@ -252,8 +254,11 @@ export class InstalledAuthClient {
     await this.storageWrites;
     let pending = decodePending(await this.runtime.storage.getItem(PENDING_KEY));
     if (pending && this.runtime.now() - pending.createdAt > PENDING_TTL_MS) pending = null;
+    // A late callback from a different provider must never complete the latest request.
+    if (pending && (pending.provider ?? null) !== provider) pending = null;
     const created = !pending;
     pending ??= {
+      provider,
       codeVerifier: encodeAuthRandomValue(this.runtime.randomBytes(32)),
       createdAt: this.runtime.now(),
       state: encodeAuthRandomValue(this.runtime.randomBytes(32)),

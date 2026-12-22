@@ -74,7 +74,7 @@ describe('shared timer sound', () => {
       expect(warm).toHaveBeenCalledOnce();
       expect(volume.disabled).toBe(false);
       expect(previewButton.disabled).toBe(false);
-      expect(container.querySelector<HTMLSelectElement>('[data-setting-id="settings.sound.voice-inspection"] select')!.disabled).toBe(true);
+      expect(container.querySelector<HTMLButtonElement>('[data-setting-id="settings.sound.voice-inspection"] [aria-haspopup="listbox"]')!.disabled).toBe(true);
       await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Test"]')!.click());
       expect(preview).toHaveBeenCalledOnce();
     } finally { await act(async () => root.unmount()); container.remove(); }

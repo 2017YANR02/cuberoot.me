@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { isMobileEmbedAppleLink, mobileEmbedAccountAuthRequest, mobileEmbedSupportsApple } from '@/lib/mobile-embed-auth';
+import { mobileEmbedLinkProvider, mobileEmbedAccountAuthRequest, mobileEmbedSupportsApple } from '@/lib/mobile-embed-auth';
 import {
   decodeMobileEmbedAccountManage, decodeMobileEmbedAccountManageResult, decodeMobileEmbedInit,
   mobileEmbedAccountManageMessage, mobileEmbedAccountManageResultMessage, mobileEmbedInitMessage,
@@ -25,12 +25,15 @@ describe('mobile Account login delegation', () => {
 
   it('keeps account linking separate from login and passes no session tokens', () => {
     document.body.innerHTML = '<button data-mobile-account-link="apple"><span id="link">Link</span></button>';
-    expect(isMobileEmbedAppleLink(document.getElementById('link'))).toBe(true);
+    expect(mobileEmbedLinkProvider(document.getElementById('link'))).toBe('apple');
     expect(mobileEmbedAccountAuthRequest(document.getElementById('link'))).toBeNull();
     const request = mobileEmbedAccountManageMessage(42, 'request-1234');
     expect(decodeMobileEmbedAccountManage({ ...request, token: 'must-never-cross' })).toEqual(request);
     expect(request.intent).toBe('link');
-    for (const invalid of [{ expectedUid: 0 }, { expectedUid: 1.2 }, { provider: 'google' }, { intent: 'login' }, { requestId: '' }]) {
+    for (const provider of ['wca', 'wechat', 'douyin', 'alipay', 'google', 'qq']) {
+      expect(decodeMobileEmbedAccountManage({ ...request, provider })?.provider).toBe(provider);
+    }
+    for (const invalid of [{ expectedUid: 0 }, { expectedUid: 1.2 }, { provider: 'unknown' }, { intent: 'login' }, { requestId: '' }]) {
       expect(decodeMobileEmbedAccountManage({ ...request, ...invalid })).toBeNull();
     }
     const result = mobileEmbedAccountManageResultMessage(false, request.requestId);

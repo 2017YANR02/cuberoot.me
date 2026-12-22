@@ -99,6 +99,7 @@ function applyInit(data, origin) {
   appliedPath = pathname;
   shellOrigin = origin;
   root.toggleAttribute('data-installed-embed', true);
+  root.toggleAttribute('data-host-backdrop', data.hostBackdrop === true);
   if (surface === 'tools' && new URL(location.href).searchParams.get('navigationSearch') === '1') {
     root.setAttribute('data-search-overlay-origin', origin);
   }

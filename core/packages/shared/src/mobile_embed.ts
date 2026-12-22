@@ -34,6 +34,7 @@ export interface MobileEmbedInitMessage {
   toolsUid?: number | null;
   authProviders?: readonly MobileAuthProvider[];
   accountManagement?: boolean;
+  providerLinking?: true;
   appleMembership?: boolean;
   googleMembership?: boolean;
   webMembership?: boolean;
@@ -43,6 +44,7 @@ export interface MobileEmbedInitMessage {
   practiceNavigation?: boolean;
   inlineAccountSettings?: boolean;
   accountDetailNavigation?: true;
+  hostBackdrop?: true;
   appearance?: AppearancePreferences;
   chrome?: MobileEmbedChrome;
 }
@@ -107,7 +109,7 @@ export function decodeMobileEmbedOpenSettings(value: unknown): MobileEmbedOpenSe
 export interface MobileEmbedAccountManageMessage {
   surface: 'account';
   type: 'cuberoot:mobile:account-manage';
-  provider: 'apple';
+  provider: MobileAuthProvider;
   intent: 'link';
   expectedUid: number;
   requestId: string;
@@ -224,13 +226,13 @@ export function mobileEmbedBackMessage(surface: MobileEmbedSurface, homeLanguage
 
 export function mobileEmbedInitMessage(
   surface: MobileEmbedSurface,
-  capabilities?: Pick<MobileEmbedInitMessage, 'toolsUid' | 'authProviders' | 'accountManagement' | 'appleMembership' | 'googleMembership' | 'webMembership' | 'bluetooth' | 'timerInspectionSec' | 'practiceNavigation' | 'shellNavigation' | 'appearance' | 'chrome' | 'inlineAccountSettings' | 'accountDetailNavigation'>,
+  capabilities?: Pick<MobileEmbedInitMessage, 'toolsUid' | 'authProviders' | 'accountManagement' | 'providerLinking' | 'appleMembership' | 'googleMembership' | 'webMembership' | 'bluetooth' | 'timerInspectionSec' | 'practiceNavigation' | 'shellNavigation' | 'hostBackdrop' | 'appearance' | 'chrome' | 'inlineAccountSettings' | 'accountDetailNavigation'>,
 ): MobileEmbedInitMessage {
   return { surface, type: 'cuberoot:mobile:init', ...capabilities };
 }
 
-export function mobileEmbedAccountManageMessage(expectedUid: number, requestId: string): MobileEmbedAccountManageMessage {
-  return { surface: 'account', type: 'cuberoot:mobile:account-manage', provider: 'apple', intent: 'link', expectedUid, requestId };
+export function mobileEmbedAccountManageMessage(expectedUid: number, requestId: string, provider: MobileAuthProvider = 'apple'): MobileEmbedAccountManageMessage {
+  return { surface: 'account', type: 'cuberoot:mobile:account-manage', provider, intent: 'link', expectedUid, requestId };
 }
 
 export function mobileEmbedAccountManageResultMessage(ok: boolean, requestId: string): MobileEmbedAccountManageResultMessage {
@@ -370,8 +372,10 @@ export function decodeMobileEmbedInit(value: unknown): MobileEmbedInitMessage | 
     || (candidate.shellNavigation !== undefined && typeof candidate.shellNavigation !== 'boolean')
     || (candidate.inlineAccountSettings !== undefined && (candidate.surface !== 'account' || typeof candidate.inlineAccountSettings !== 'boolean'))
     || (candidate.accountDetailNavigation !== undefined && (candidate.surface !== 'account' || candidate.accountDetailNavigation !== true))
+    || (candidate.hostBackdrop !== undefined && candidate.hostBackdrop !== true)
     || (candidate.appearance !== undefined && !decodeAppearancePreferences(candidate.appearance))
     || (candidate.chrome !== undefined && !isMobileEmbedChrome(candidate.chrome))
+    || (candidate.providerLinking !== undefined && candidate.providerLinking !== true)
     || (candidate.accountManagement !== undefined && typeof candidate.accountManagement !== 'boolean')) {
     return null;
   }
@@ -382,10 +386,10 @@ export function decodeMobileEmbedAccountManage(value: unknown): MobileEmbedAccou
   if (!value || typeof value !== 'object') return null;
   const candidate = value as Partial<MobileEmbedAccountManageMessage>;
   if (candidate.type !== 'cuberoot:mobile:account-manage' || candidate.surface !== 'account'
-    || candidate.provider !== 'apple' || candidate.intent !== 'link'
+    || !isMobileAuthProvider(candidate.provider) || candidate.intent !== 'link'
     || !Number.isSafeInteger(candidate.expectedUid) || (candidate.expectedUid ?? 0) <= 0
     || !isMobileEmbedRequestId(candidate.requestId)) return null;
-  return mobileEmbedAccountManageMessage(candidate.expectedUid!, candidate.requestId);
+  return mobileEmbedAccountManageMessage(candidate.expectedUid!, candidate.requestId, candidate.provider);
 }
 
 export function decodeMobileEmbedAccountManageResult(value: unknown): MobileEmbedAccountManageResultMessage | null {

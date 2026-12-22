@@ -3,7 +3,7 @@ import type { MobileAuthProvider, PendingIdentity, WebSession } from '@cuberoot/
 import type { SupportedLanguage } from '../copy';
 import type { InstalledAppAuth, InstalledNativeAuth, InstalledNativePlatform } from '../platform';
 import {
-  accountChoiceCopy, accountLinkTarget, authErrorText, providerGlyphs, CredentialFormsProvider, FirstPartyLogin, RegistrationConsent,
+  rememberBrowserPassword, accountChoiceCopy, accountLinkTarget, authErrorText, providerGlyphs, CredentialFormsProvider, FirstPartyLogin, RegistrationConsent,
   type CredentialFormPort,
 } from './account-forms';
 import {
@@ -25,7 +25,7 @@ function isNativeUnavailable(cause: unknown): boolean {
   if (!cause || typeof cause !== 'object') return false;
   const code = 'code' in cause ? String((cause as { code?: unknown }).code) : '';
   const message = cause instanceof Error ? cause.message : '';
-  return code === 'UNAVAILABLE' || message === 'UNAVAILABLE';
+  return code === 'UNAVAILABLE' || code === 'UNIMPLEMENTED' || message === 'UNAVAILABLE';
 }
 
 const PROVIDER_NAMES = {
@@ -52,7 +52,7 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
   nativeAuth?: InstalledNativeAuth;
 }) {
   const t = (zh: string, en: string) => ({ zh, en })[language];
-  const [providers, setProviders] = useState<Providers>({ email: true, phone: true, social: ['wca'], googleClientId: null, googleRelayUrl: null });
+  const [providers, setProviders] = useState<Providers>({ email: true, phone: true, social: ['wca'], nativeSocial: undefined, googleClientId: null, googleRelayUrl: null });
   const [choice, setChoice] = useState<AccountChoice | null>(null);
   const choiceCopy = choice && accountChoiceCopy(choice.provider, t);
   const [error, setError] = useState('');
@@ -109,6 +109,7 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
   const verifyExisting = choice?.stage === 'authenticate';
   const existingOnly = verifyExisting ? { existingOnly: true } : {};
   const port: CredentialFormPort = {
+    rememberPassword: rememberBrowserPassword,
     sendEmailCode: (email) => accountRequest('/email/send', language, { body: { email } }),
     verifyEmailCode: (email, code, options) => credentialSession('/email/verify', language, {
       email, code, ...existingOnly, ...(options.existingOnly ? { existingOnly: true } : {}),
@@ -197,6 +198,19 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
   };
   const signInWithProvider = (provider: MobileAuthProvider) => {
     if (nativeBusy || auth.busy || saving) return;
+    const platform = nativeAuth?.socialPlatform;
+    const appId = platform && providers.nativeSocial?.[platform]?.[provider];
+    if ((provider === 'wechat' || provider === 'douyin') && nativeAuth?.signInWithSocial
+      && typeof appId === 'string' && /^[a-zA-Z0-9_-]{6,128}$/.test(appId)) {
+      void runNativeProvider(provider, async signal => {
+        const state = (await generateHashedNonce()).slice(0, 32);
+        const result = await nativeAuth.signInWithSocial!({ provider, appId, state });
+        if ('cancelled' in result) return null;
+        if (!result.code || result.state !== state) throw new Error('invalid authorization state');
+        return credentialSession('/native-social/' + provider, language, { code: result.code, platform }, signal);
+      });
+      return;
+    }
     if (provider === 'apple' && nativeAuth?.signInWithApple) {
       void runNativeProvider('apple', async (signal) => {
         const nonce = await generateHashedNonce();
@@ -227,7 +241,7 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
   };
 
   const runNativeProvider = async (
-    provider: 'apple' | 'google',
+    provider: 'apple' | 'google' | 'wechat' | 'douyin',
     authenticate: (signal: AbortSignal) => Promise<WebSession | null>,
   ) => {
     if (nativeRequest.current) return;

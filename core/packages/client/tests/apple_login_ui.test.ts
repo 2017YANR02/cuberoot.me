@@ -174,8 +174,8 @@ describe('canonical Apple login and identity UI', () => {
     expect(host.querySelector('[data-mobile-account-link="apple"]')).not.toBeNull();
   });
 
-  it.each([7, null])('blocks App linking when browser authentication does not match expected uid %s', async (expectedAppleUid) => {
-    await act(async () => root.render(createElement(AccountPanel, { expectedAppleUid })));
+  it.each([7, null])('blocks App linking when browser authentication does not match expected uid %s', async (expectedLinkUid) => {
+    await act(async () => root.render(createElement(AccountPanel, { expectedLinkUid })));
     expect(host.textContent).toContain('This browser account differs from the app');
     const button = host.querySelector<HTMLButtonElement>('[data-mobile-account-link="apple"]');
     expect(button?.disabled).toBe(true);
@@ -184,7 +184,7 @@ describe('canonical Apple login and identity UI', () => {
   });
 
   it('requires a real user click after independently authenticating the matching browser account', async () => {
-    await act(async () => root.render(createElement(AccountPanel, { expectedAppleUid: 42 })));
+    await act(async () => root.render(createElement(AccountPanel, { expectedLinkUid: 42 })));
     expect(mocks.startSocialLogin).not.toHaveBeenCalled();
     await act(async () => host.querySelector<HTMLButtonElement>('[data-mobile-account-link="apple"]')?.click());
     expect(mocks.startSocialLogin).toHaveBeenCalledExactlyOnceWith('apple', 'link', 42, expect.any(AbortSignal));

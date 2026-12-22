@@ -51,10 +51,13 @@ export default function AuthCallbackPage() {
     // 一次性读取并清空所有 OAuth 会话标记 —— 无论走哪条早退分支(error / 无 token / state
     // 不匹配)都不残留脏 intent。否则一次中断的绑定会把 intent='link' 卡在 sessionStorage,
     // 误导下一次普通 WCA 登录走 link 路径、无 jwt 时静默失败(用户走完授权却仍是登出态)。
+    let expectedUid: number;
     let savedState: string | null;
     let intent: string | null;
     let returnUrl: string | null;
     try {
+      expectedUid = Number(sessionStorage.getItem('wca_link_uid'));
+      sessionStorage.removeItem('wca_link_uid');
       savedState = sessionStorage.getItem('wca_oauth_state');
       intent = sessionStorage.getItem('wca_oauth_intent');
       returnUrl = sessionStorage.getItem('wca_return_url');
@@ -113,7 +116,7 @@ export default function AuthCallbackPage() {
 
     // 「绑定 WCA」意图:当前已登录(邮箱/手机账号),把 WCA 加为身份而非重新登录。
     if (intent === 'link') {
-      await handleWcaLink(accessToken, returnUrl, signal);
+      await handleWcaLink(accessToken, returnUrl, signal, expectedUid);
       return;
     }
 
@@ -144,11 +147,17 @@ export default function AuthCallbackPage() {
     }
   }
 
-  async function handleWcaLink(accessToken: string, returnUrl: string | null, signal: AbortSignal) {
+  async function handleWcaLink(accessToken: string, returnUrl: string | null, signal: AbortSignal, expectedUid: number) {
     try {
       const jwt = getSessionToken();
       if (!jwt) throw new Error(tr({ zh: '登录状态已失效，请重新登录后绑定。', en: 'Your session has expired. Sign in again before linking.' }));
-      const result = await linkWca(accessToken, signal);
+      if (!expectedUid || getAuthUser()?.uid !== expectedUid) {
+        throw new Error(tr({ zh: '当前账号已更改，请重新确认绑定。', en: 'Your account changed. Start linking again.' }));
+      }
+      const result = await linkWca(accessToken, signal, expectedUid);
+      if (getAuthUser()?.uid !== expectedUid) {
+        throw new Error(tr({ zh: '当前账号已更改，请重新确认绑定。', en: 'Your account changed. Start linking again.' }));
+      }
       if (!mounted.current || signal.aborted) return;
       if (result.token && result.user && !(await applySession(result.token, result.user, () => mounted.current && !signal.aborted))) {
         throw new Error(tr({ zh: '无法保存账号状态，请重试。', en: 'Could not save your account session. Please retry.' }));

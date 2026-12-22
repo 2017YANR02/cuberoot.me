@@ -9,6 +9,9 @@ const macDebug = process.platform === 'darwin' && (!target || target.endsWith('a
 const env = { ...process.env };
 if (macDebug && !args.includes('--no-sign')) {
   env.APPLE_SIGNING_IDENTITY = 'Apple Development';
+  env.CUBEROOT_SIGNED_MAC_DEBUG = '1';
+} else {
+  delete env.CUBEROOT_SIGNED_MAC_DEBUG;
 }
 const certificate = env.WINDOWS_CERTIFICATE_THUMBPRINT;
 const windowsBuild = process.platform === 'win32' && (!target || target.includes('-windows-')) && args[0] === 'build';

@@ -31,12 +31,12 @@ import {
   type MobileEmbedNavigationMessage,
 } from '@cuberoot/shared/mobile-embed';
 import { applySession, clearInstalledFrameSession, getRolePreview, getSessionToken, authActions, getAuthUser, subscribeAuthUser, subscribeExplicitAuthLogout } from '@/lib/auth-store';
-import { EMBEDDED_ACCOUNT_UNAUTHORIZED, blurMobileEmbedAuthEntry, isMobileEmbedAppleLink, mobileEmbedAccountAuthRequest, mobileEmbedSupportsApple } from '@/lib/mobile-embed-auth';
+import { EMBEDDED_ACCOUNT_UNAUTHORIZED, blurMobileEmbedAuthEntry, mobileEmbedLinkProvider, mobileEmbedAccountAuthRequest, mobileEmbedSupportsApple } from '@/lib/mobile-embed-auth';
 import { activateToolsWebSession } from '@/lib/web-session';
 import { exchangeWebSessionTicket } from '@/lib/web-session-handoff';
 import { tr } from '@/i18n/tr';
 import { installedContentUnavailable } from '@cuberoot/shared/installed-content';
-import { installedCommunityDisabled, isInstalledCommunityHref } from '@/lib/installed-content';
+import { installedCommunityDisabled, isInstalledCommunityHref, setInstalledHostBackdrop } from '@/lib/installed-content';
 import { setAppleMembershipBridge, receiveAppleMembershipResult } from '@/lib/apple-membership-bridge';
 import { setStoreMembershipBridge } from '@/lib/store-membership-bridge';
 import { setWebMembershipBridge, receiveWebMembershipResult } from '@/lib/web-membership-bridge';
@@ -133,8 +133,8 @@ export default function MobileEmbedBridge() {
       en: 'Could not open the system browser. Check that the app is still signed in to this account and retry.',
     }));
     const upgradeRequired = () => showNoticeRef.current(tr({
-      zh: '请先更新 CubeRoot App，再使用 Apple 登录或绑定 Apple。',
-      en: 'Update the CubeRoot app before signing in with or linking Apple.',
+      zh: '请先更新 CubeRoot App，再使用此登录或绑定方式。',
+      en: 'Update the CubeRoot app before using this sign-in or linking method.',
     }));
 
     const postToParent = (message: object) => {
@@ -210,6 +210,12 @@ export default function MobileEmbedBridge() {
         document.documentElement.removeAttribute('data-installed-subpage-top');
       }
       document.documentElement.toggleAttribute('data-installed-tools-insets', surface === 'tools' && chrome?.insetByHost === true);
+      // WebView hosts without the native layout script still overlay their
+      // navigation on child pages, including competition search and tools.
+      const bottom = chrome?.bottom;
+      document.documentElement.toggleAttribute('data-embedded-bottom-nav', Boolean(bottom));
+      if (bottom != null) rootStyle.setProperty('--embedded-nav-clearance', `${bottom}px`);
+      else rootStyle.removeProperty('--embedded-nav-clearance');
       // The fixed trainer needs the measured overlap even in shells without the injected layout script.
       const usesBottom = frameHome || (surface === 'tools' && pathname === '/timer');
       for (const [side, value] of Object.entries({
@@ -263,12 +269,13 @@ export default function MobileEmbedBridge() {
 
     const delegateAccountInteraction = (event: MouseEvent | KeyboardEvent): boolean => {
       if (surface !== 'account') return false;
-      const linking = isMobileEmbedAppleLink(event.target);
+      const linking = mobileEmbedLinkProvider(event.target);
       const authRequest = mobileEmbedAccountAuthRequest(event.target);
       if (!linking && !authRequest) return false;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if ((linking || authRequest?.provider === 'apple') && !mobileEmbedSupportsApple(capabilities, linking)) {
+      if ((linking && linking !== 'apple' && !capabilities?.providerLinking)
+        || ((linking === 'apple' || authRequest?.provider === 'apple') && !mobileEmbedSupportsApple(capabilities, Boolean(linking)))) {
         upgradeRequired();
         return true;
       }
@@ -282,7 +289,7 @@ export default function MobileEmbedBridge() {
           managementFailed();
         }, 15_000);
         pendingManagement = { requestId, timeout };
-        postToParent(mobileEmbedAccountManageMessage(uid, requestId));
+        postToParent(mobileEmbedAccountManageMessage(uid, requestId, linking));
       } else if (authRequest) {
         // Pointer focus happens before click. Do not leave the iframe keyboard
         // active behind Browser, where it would return after canceling sign-in.
@@ -356,7 +363,7 @@ export default function MobileEmbedBridge() {
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (surface !== 'account' || event.key === 'Tab' || event.key === 'Escape') return;
-      if (isMobileEmbedAppleLink(event.target) && event.key !== 'Enter' && event.key !== ' ') return;
+      if (mobileEmbedLinkProvider(event.target) && event.key !== 'Enter' && event.key !== ' ') return;
       delegateAccountInteraction(event);
     };
     const onMessage = (event: MessageEvent) => {
@@ -382,6 +389,7 @@ export default function MobileEmbedBridge() {
           }
         }
         capabilities = init;
+        setInstalledHostBackdrop(init.hostBackdrop === true);
         if (init.timerInspectionSec !== undefined) {
           document.documentElement.dataset.installedTimerInspection = String(init.timerInspectionSec);
         } else {
@@ -539,11 +547,14 @@ export default function MobileEmbedBridge() {
       active = false;
       delete document.documentElement.dataset.installedTimerInspection;
       document.documentElement.removeAttribute('data-installed-top-bar');
+      document.documentElement.removeAttribute('data-embedded-bottom-nav');
+      rootStyle.removeProperty('--embedded-nav-clearance');
       document.documentElement.removeAttribute('data-installed-subpage-top');
       if (surface === 'tools') {
         document.documentElement.removeAttribute('data-installed-tools-insets');
         applyToolsSearch(undefined, false);
       }
+      setInstalledHostBackdrop(null);
       if (surface === 'account') document.documentElement.removeAttribute('data-installed-account-frame');
       for (const side of ['left', 'right', 'bottom']) rootStyle.removeProperty(`--installed-chrome-${side}`);
       if (hostOwnsSafeTop) rootStyle.setProperty('--sat', previousSafeTop, previousSafeTopPriority);

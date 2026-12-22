@@ -89,9 +89,10 @@ function stateSig(payload: string, linkAccountId?: number): string {
   const message = linkAccountId === undefined ? payload : `account-link:${linkAccountId}:${payload}`;
   return createHmac('sha256', JWT_SECRET).update(message).digest('base64url').slice(0, 27);
 }
-export function signSocialState(provider: SocialProvider | 'apple', intent: SocialIntent, appleCodeChallenge?: string, accountId?: number): string {
+export function signSocialState(provider: SocialProvider | 'apple', intent: SocialIntent, appleCodeChallenge?: string, accountId?: number, handoff?: string): string {
   let nonce = provider === 'apple' && appleCodeChallenge
     ? appleCodeChallenge : randomBytes(provider === 'apple' ? 32 : 16).toString('base64url');
+  if (provider === 'alipay' && intent === 'login' && handoff) nonce += '~' + handoff;
   if (provider === 'apple' && intent === 'link' && accountId) nonce += `~${accountId}`;
   const exp = Math.floor(Date.now() / 1000) + STATE_TTL_SEC;
   const payload = `${nonce}.${provider}.${intent}.${exp}`;
@@ -117,10 +118,10 @@ export function verifySocialState(state: string, expectProvider: SocialProvider 
 }
 
 /** 服务端下发的授权页 URL(内部生成签名 state,redirect_uri 与各平台后台配置逐字一致)。未配返 null。 */
-export function socialAuthorizeUrl(provider: SocialProvider, intent: SocialIntent, accountId?: number): string | null {
+export function socialAuthorizeUrl(provider: SocialProvider, intent: SocialIntent, accountId?: number, handoff?: string): string | null {
   if (!socialLoginConfigured(provider) || (intent === 'link' && accountId === undefined)) return null;
   const redirect = encodeURIComponent(provider === 'douyin' ? DOUYIN_REDIRECT : SOCIAL_REDIRECT);
-  const st = encodeURIComponent(signSocialState(provider, intent, undefined, accountId));
+  const st = encodeURIComponent(signSocialState(provider, intent, undefined, accountId, handoff));
   if (provider === 'wechat') {
     // 网站应用扫码登录;#wechat_redirect 结尾为微信强制要求。
     return `https://open.weixin.qq.com/connect/qrconnect?appid=${WECHAT_APP_ID}&redirect_uri=${redirect}&response_type=code&scope=snsapi_login&state=${st}#wechat_redirect`;
@@ -134,7 +135,25 @@ export function socialAuthorizeUrl(provider: SocialProvider, intent: SocialInten
   return `https://open.douyin.com/platform/oauth/connect/?client_key=${encodeURIComponent(DOUYIN_LOGIN_CLIENT_KEY)}&response_type=code&scope=user_info&redirect_uri=${redirect}&state=${st}`;
 }
 
-/** 用回调 code 换取用户身份(登录/绑定共用)。任一步失败即抛异常。 */
+/** Keep mobile credentials separate from website and Mini Program credentials. */
+export function nativeSocialClient(provider: 'wechat' | 'douyin', platform: string) {
+  if (!['ios', 'android', 'huawei', 'harmony'].includes(platform)) return null;
+  if (provider === 'douyin' && platform === 'harmony') return null;
+  const prefix = provider === 'wechat' ? 'WECHAT_MOBILE' : 'DOUYIN_MOBILE';
+  const key = prefix + '_' + platform.toUpperCase();
+  const appId = process.env[key + '_ID']?.trim();
+  const secret = process.env[key + '_SECRET']?.trim();
+  if (!appId || !secret || !/^[a-zA-Z0-9_-]{6,128}$/.test(appId)
+    || appId === socialAppId(provider)) return null;
+  return { appId, secret };
+}
+
+export async function exchangeNativeSocialCode(provider: 'wechat' | 'douyin', platform: string, code: string) {
+  const client = nativeSocialClient(provider, platform);
+  if (!client) throw new Error('native client unavailable');
+  return provider === 'wechat' ? exchangeWechat(code, client.appId, client.secret) : exchangeDouyin(code, client);
+}
+
 export async function exchangeSocialCode(provider: SocialProvider, code: string): Promise<SocialUser> {
   if (provider === 'wechat') return exchangeWechat(code);
   if (provider === 'qq') return exchangeQq(code);
@@ -143,10 +162,10 @@ export async function exchangeSocialCode(provider: SocialProvider, code: string)
 }
 
 // UnionID 只在同一超管账号范围内稳定；跨网站应用和小程序须另取同主体 AlliedID。
-async function exchangeDouyin(code: string): Promise<SocialUser> {
+async function exchangeDouyin(code: string, mobile?: { appId: string; secret: string }): Promise<SocialUser> {
   const tokenBody = new URLSearchParams({
-    client_key: DOUYIN_LOGIN_CLIENT_KEY,
-    client_secret: DOUYIN_LOGIN_CLIENT_SECRET,
+    client_key: mobile?.appId ?? DOUYIN_LOGIN_CLIENT_KEY,
+    client_secret: mobile?.secret ?? DOUYIN_LOGIN_CLIENT_SECRET,
     code,
     grant_type: 'authorization_code',
   });
@@ -169,19 +188,21 @@ async function exchangeDouyin(code: string): Promise<SocialUser> {
   if (!profile.union_id) throw new Error('douyin unionid required');
   let alliedId: string | null = null;
   try {
-    alliedId = await getDouyinAlliedId('website', openId);
-  } catch (error) {
+    alliedId = await getDouyinAlliedId(mobile ? { ...mobile, kind: 'mobile' } : 'website', openId);
+  } catch {
     // AlliedID 能力尚未开通或临时不可用时，网站原有 UnionID 登录仍可用。
-    console.warn('[auth] douyin website allied id unavailable:', error instanceof Error ? error.message : 'unknown');
+    console.warn('[auth] douyin allied id unavailable');
   }
+  // A mobile client may have a different administrator and UnionID namespace.
+  if (mobile && !alliedId) throw new Error('douyin mobile allied id required');
   return { sub: profile.union_id, name: profile.nickname || undefined, avatar: profile.avatar || undefined,
     ...(alliedId ? { alliedId } : {}) };
 }
 
 // ─────────────────────────── 微信 ───────────────────────────
-async function exchangeWechat(code: string): Promise<SocialUser> {
+async function exchangeWechat(code: string, appId = WECHAT_APP_ID, secret = WECHAT_APP_SECRET): Promise<SocialUser> {
   const tk = await getJson<{ access_token?: string; openid?: string; unionid?: string; errcode?: number }>(
-    `https://api.weixin.qq.com/sns/oauth2/access_token?appid=${WECHAT_APP_ID}&secret=${WECHAT_APP_SECRET}&code=${encodeURIComponent(code)}&grant_type=authorization_code`,
+    `https://api.weixin.qq.com/sns/oauth2/access_token?appid=${encodeURIComponent(appId)}&secret=${encodeURIComponent(secret)}&code=${encodeURIComponent(code)}&grant_type=authorization_code`,
   );
   if (!tk.access_token || !tk.openid) throw new Error('wechat token exchange failed');
   // 网站应用与小程序共用 provider='wechat',必须统一存 UnionID。回退 openid 会把同一人拆成两个账号。

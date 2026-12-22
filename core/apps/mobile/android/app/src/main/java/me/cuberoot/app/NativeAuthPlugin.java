@@ -27,6 +27,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Native Google Sign-In via Android Jetpack Credential Manager. */
 @CapacitorPlugin(name = "NativeAuth")
 public class NativeAuthPlugin extends Plugin {
+    @PluginMethod
+    public void signInWithSocial(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null || activity.isDestroyed()) {
+            call.reject("UNAVAILABLE", "UNAVAILABLE");
+            return;
+        }
+        activity.runOnUiThread(() -> SocialCallback.start(activity, call));
+    }
+
     private static final String TAG = "NativeAuth";
     private final AtomicBoolean inFlight = new AtomicBoolean(false);
 

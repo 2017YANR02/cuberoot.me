@@ -216,7 +216,7 @@ Each Android client identifies a package and signing certificate. These five ent
 - **Play** uses hybrid signing. [Play Console signing keys](https://play.google.com/console/u/1/developers/6323828446405834634/app/4976362312165645983/keymanagement) lists the current traditional and post-quantum certificates separately. Both were registered. Whether Google sign-in uses the PQC entry remains unverified. The previous certificate showed 0% installs and was left unregistered. Recheck the actual signer when investigating older installs.
 - **Direct and Huawei Android** use the upload certificate in the inspected APKs (Direct 1.0.11 and Huawei 1.0.14). The [Huawei release suffix](android/app/build.gradle) requires its own registration. Other stores can reuse Direct only when both package and certificate match.
 - **Debug** matched the local 1.0.9-debug APK. A different machine or regenerated debug keystore can change the fingerprint.
-- **iOS and iPadOS** expose only Apple through the [native auth bridge](src/native/native-auth.ts). Google uses the browser flow. Revisit an iOS OAuth client and callback scheme when adding native Google sign-in.
+- **iOS and iPadOS** use Google Sign-In through the [native auth bridge](src/native/native-auth.ts) when the iOS OAuth client and its reversed scheme are configured. The Web client remains the server audience. See the [platform configuration checklist](../../../docs/product/apps/installed-login.md) for the Xcode settings and browser fallback.
 - **HarmonyOS NEXT, macOS and Windows** use the shared external flow for Google. A matching bundle name alone does not justify an Android registration. Verify each host's browser return and session restore.
 
 #### Checks before distribution
