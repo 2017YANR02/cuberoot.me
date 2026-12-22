@@ -3,7 +3,7 @@ import { act, createElement, Fragment } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import NotificationsPage from '@/app/[lang]/notifications/page';
-import { setInstalledShellNavigation } from '@/lib/installed-shell-navigation';
+import { setInstalledAccountHandoff, setInstalledShellNavigation } from '@/lib/installed-shell-navigation';
 import MobileEmbedBridge from '@/components/MobileEmbedBridge';
 import { mobileEmbedExternalMessage, mobileEmbedInitMessage, mobileEmbedWebSessionMessage } from '@cuberoot/shared/mobile-embed';
 
@@ -77,6 +77,39 @@ it.each([
     await act(async () => root.unmount());
     host.remove();
     window.name = '';
+    window.history.replaceState(null, '', previous);
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(['', '?settings=competition'])('waits for the current App session on every visit (%s)', async query => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('parent', { postMessage: vi.fn() });
+  const previous = location.href;
+  const name = window.name;
+  window.name = 'cuberoot-mobile-account';
+  window.history.replaceState(null, '', '/zh/notifications' + query);
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const handoff = { uid: user.uid, replaceEntry: vi.fn(), openExternal: vi.fn() };
+  fetchNotifications.mockClear();
+  try {
+    await act(async () => root.render(createElement(NotificationsPage)));
+    for (let visit = 1; visit <= 2; visit++) {
+      await act(async () => setInstalledAccountHandoff({ ...handoff, uid: user.uid + 1 }));
+      expect(fetchNotifications).toHaveBeenCalledTimes(query ? 0 : visit - 1);
+      expect(host.querySelector('[data-competition-preferences], .ntf-search')).toBeNull();
+      await act(async () => setInstalledAccountHandoff({ ...handoff }));
+      expect(fetchNotifications).toHaveBeenCalledTimes(query ? 0 : visit);
+      expect(host.querySelector(query ? '[data-competition-preferences]' : '.ntf-search')).not.toBeNull();
+      await act(async () => setInstalledAccountHandoff(null));
+      expect(host.querySelector('[data-competition-preferences], .ntf-search')).toBeNull();
+    }
+  } finally {
+    await act(async () => root.unmount());
+    setInstalledAccountHandoff(null);
+    host.remove();
+    window.name = name;
     window.history.replaceState(null, '', previous);
     vi.unstubAllGlobals();
   }

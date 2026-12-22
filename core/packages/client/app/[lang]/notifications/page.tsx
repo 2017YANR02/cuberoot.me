@@ -114,7 +114,13 @@ function formatWhen(iso: string): string {
 
 export default function NotificationsPage() {
   const user = useAuthUser();
-  return <NotificationsContent key={user?.uid ?? user?.wcaId ?? 'guest'} />;
+  const handoff = useInstalledAccountHandoff();
+  // A cached profile can belong to the same UID while the App is replacing
+  // its session. Mount all protected reads only after this frame's handoff.
+  if (installedWebsiteSurface() === 'account' && (!handoff || handoff.uid !== user?.uid)) {
+    return <div className="ntf-page" />;
+  }
+  return <NotificationsContent key={user?.uid ?? user?.wcaId ?? 'guest'} handoff={handoff} />;
 }
 
 // Only follow the authenticated inbox row's product link. A monitor alert
@@ -164,10 +170,9 @@ function OpenedNotification({ item, handoff }: { item: SiteNotification; handoff
   );
 }
 
-function NotificationsContent() {
+function NotificationsContent({ handoff }: { handoff: AccountHandoff | null }) {
   const t = useT();
   const appOwnsHeader = useInstalledAccountDetailNavigation();
-  const handoff = useInstalledAccountHandoff();
 
   const user = useAuthUser();
   const login = authActions.login;
