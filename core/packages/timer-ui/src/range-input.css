@@ -54,6 +54,23 @@
   cursor: not-allowed;
 }
 
+/* Use WebKit controls for iOS settings only. Playback and dual ranges keep their own tracks. */
+:root[data-ios-controls] input[switch] {
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+:root[data-ios-controls] :is(.settings-row-control-input, .timer-battle-appearance input, .timer-battle-hold-control input)[type='range'] {
+  -webkit-appearance: auto;
+  appearance: auto;
+  height: 32px;
+  accent-color: var(--accent);
+}
+:root[data-ios-controls] :is(.settings-row-control-input, .timer-battle-appearance input, .timer-battle-hold-control input)[type='range']::-webkit-slider-runnable-track,
+:root[data-ios-controls] :is(.settings-row-control-input, .timer-battle-appearance input, .timer-battle-hold-control input)[type='range']::-webkit-slider-thumb {
+  all: revert;
+}
+
 /* ── 进度 / 播放 scrubber 皮肤(第二层)────────────────────────────────────────
    在上面的基础皮肤之上,只把灰轨换成 accent 进度填充(--pct);把手 / 尺寸 / 圆角全部
    沿用基础皮肤,所以 scrubber 和普通滑杆看起来是同一套,只多了「已播放」那截 accent。

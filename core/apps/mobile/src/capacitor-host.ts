@@ -33,6 +33,7 @@ import {
 
 const platform = Capacitor.getPlatform();
 const isIos = platform === 'ios';
+if (isIos) document.documentElement.setAttribute('data-ios-controls', '');
 const backPreview = Capacitor.isPluginAvailable('BackPreview')
   ? registerPlugin<{ update(state: Parameters<NonNullable<InstalledAppHost['setBackPreview']>>[0] & { left?: number; right?: number; bottom?: number }): Promise<void> }>('BackPreview')
   : undefined;

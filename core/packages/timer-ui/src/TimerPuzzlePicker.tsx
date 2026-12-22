@@ -7,8 +7,8 @@ import { NxNOrderInputRow } from './NxNOrderInput';
 import { TIMER_ORDER_MIN, TIMER_ORDER_MAX, isTimerCustomCube, eventInfo } from '@cuberoot/shared/timer/types';
 import { TIMER_333_SCRAMBLE_TYPES, timerEventIdFromSelector, timerPuzzleSelection } from '@cuberoot/shared/timer';
 import { Boxes, Check, ChevronDown, ChevronRight, Star } from 'lucide-react';
-import type { NativeTimerMenu } from './native-timer-menu';
-import { createContext, lazy, memo, Suspense, useContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { NativeTimerMenuContext, type NativeTimerMenu } from './native-timer-menu';
+import { lazy, memo, Suspense, useContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 
 import {
   TIMER_OVERLAY_IDS,
@@ -256,7 +256,8 @@ export function TimerPuzzlePicker({
   const selectedItem = groups
     .flatMap((group) => group.items)
     .find((item) => item.id === resolved?.parentId || item.id === selectedPuzzle || item.children?.some(child => child.id === selectedPuzzle));
-  const useSystemPicker = nativeEventMenu && !discovery;
+  const hostMenu = useContext(NativeTimerMenuContext);
+  const systemPicker = !discovery && !submenuFooter && (nativeEventMenu ?? hostMenu);
   const selectedChild = selectedItem?.children?.find(item => item.id === selectedPuzzle);
   const custom = customOrderLanguage && isTimerCustomCube(selectedPuzzle) ? eventInfo(selectedPuzzle) : null;
   const order = custom ? Number(custom.id.slice(3)) : TIMER_ORDER_MIN;
@@ -402,10 +403,10 @@ export function TimerPuzzlePicker({
         if (submenuId) closeSubmenu();
         else close('escape', true);
       }}>
-      {useSystemPicker ? (
-        <button type="button" className="pp-trigger timer-native-menu-trigger" aria-haspopup="menu"
-          aria-label={puzzleLabel} disabled={disabled} onClick={async event => {
-            const id = await nativeEventMenu(event.currentTarget, {
+      {systemPicker ? (
+        <button type="button" ref={triggerRef} className={`${pill ? 'compact-select-trigger' : 'pp-trigger'} timer-native-menu-trigger`} aria-haspopup="menu"
+          aria-label={pill ? triggerLabel ?? selectedChoice?.label ?? puzzleLabel : puzzleLabel} disabled={disabled} onClick={async event => {
+            const id = await systemPicker(event.currentTarget, {
               groups,
               selected: selectedPuzzle,
               ...(customOrderLanguage && { orderInput: {
@@ -453,7 +454,7 @@ export function TimerPuzzlePicker({
         {showArrow && <ChevronDown className={pill ? `compact-select-arrow${open ? ' open' : ''}` : 'pp-trigger-chevron'} size={14} aria-hidden="true" />}
       </button>
       )}
-      <TimerMenuPresence>{open && !useSystemPicker && (
+      <TimerMenuPresence>{open && !systemPicker && (
         <TimerMenuSurface anchorRef={triggerRef} className={`pp-popup${dataNoTimer ? ' pp-popup--timer' : ''}${customOrderLanguage ? ' pp-popup--orders' : ''}${hasSubmenus ? ' pp-popup--nested' : ''}${discovery ? ' pp-popup--discovery' : ''}${searchOnly ? ' pp-popup--search-only' : ''}`} id={popupId} ref={panelRef} role="menu"
           popover="manual" style={panelStyle} onScrollCapture={resetAim}
           data-site-surface={hasSubmenus || searchOnly ? 'popover' : undefined}
@@ -623,15 +624,12 @@ export function methodStageMenu({ method, stage, methods, stagesOf, stagesDisabl
   };
 }
 
-export const StageSolverNativeMenuContext = createContext<NativeTimerMenu | undefined>(undefined);
-
 export function MethodStagePicker({ onSelect, disabled, openOnHover = true, ...props }: MethodStageProps & {
   onSelect(method: string, stage: string): void;
   disabled?: boolean;
   openOnHover?: boolean;
 }) {
-  const nativeEventMenu = useContext(StageSolverNativeMenuContext);
-  return <MethodMenu nativeEventMenu={nativeEventMenu} {...methodStageMenu(props)} disabled={disabled} openOnHover={openOnHover}
+  return <MethodMenu {...methodStageMenu(props)} disabled={disabled} openOnHover={openOnHover}
     onSelect={id => { const [nextMethod, nextStage] = JSON.parse(id) as [string, string]; onSelect(nextMethod, nextStage); }}
   />;
 }

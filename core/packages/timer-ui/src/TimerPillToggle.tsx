@@ -17,6 +17,12 @@ export function TimerPillToggle({
 }: TimerPillToggleProps) {
   const ref = useRef<HTMLButtonElement>(null);
   const drag = useRef<{ moved: boolean; startX: number } | null>(null);
+  // WKWebView exposes the system switch on supported iOS versions.
+  if (typeof document !== 'undefined' && document.documentElement.hasAttribute('data-ios-controls')
+    && 'switch' in HTMLInputElement.prototype) {
+    return <input type="checkbox" {...{ switch: '' }} role="switch" aria-label={ariaLabel}
+      checked={value} disabled={disabled} onChange={event => onChange(event.currentTarget.checked)} />;
+  }
   const valueFromX = (clientX: number): boolean => {
     const element = ref.current;
     if (!element) return value;

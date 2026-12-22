@@ -20,8 +20,13 @@ export function useSignOutConfirmation(
   };
   return {
     requestSignOut: () => {
-      dialog.current?.showModal();
-      cancel.current?.focus();
+      const panel = dialog.current;
+      if (!panel) return;
+      // Let WebKit focus the dialog before it can pick the destructive first button.
+      const ios = panel.ownerDocument.documentElement.hasAttribute('data-ios-controls');
+      panel.autofocus = ios;
+      panel.showModal();
+      if (!ios) cancel.current?.focus();
     },
     // Replacing the dialog discards an outstanding confirmation on account change.
     signOutDialog: <dialog key={account} ref={dialog} aria-labelledby={title}

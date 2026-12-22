@@ -5,7 +5,7 @@
 import CubeColorChip from './CubeColorChip';
 import { CompactSelect } from './CompactSelect';
 import type { TimerSettingCopy } from '@cuberoot/shared/timer';
-import { CUBE_COLOR_LETTER_FOR_FACE, CUBE_COLOR_NAMES, type CubeFace } from '@cuberoot/puzzle-render-core/support/cube-colors';
+import { CUBE_COLOR_LETTER_FOR_FACE, CUBE_COLOR_NAMES, CUBE_FILL, type CubeFace } from '@cuberoot/puzzle-render-core/support/cube-colors';
 import { CUBE_ORIENTATIONS, orientedFaceColors } from '@cuberoot/shared/timer';
 
 const FACE_ORDER = ['U', 'D', 'R', 'L', 'B', 'F'] as const;
@@ -49,6 +49,7 @@ export default function CubeOrientationSelect({
     const colorOption = (face: CubeFace) => ({
       label: <CubeColorChip localize={tr} colors={CUBE_COLOR_LETTER_FOR_FACE[face]} />,
       tooltip: tr(CUBE_COLOR_NAMES[face]),
+      nativeOption: { label: tr(CUBE_COLOR_NAMES[face]), colors: [CUBE_FILL[face]] },
     });
     const bottomOption = colorOption(bottom);
     const frontOption = colorOption(front);

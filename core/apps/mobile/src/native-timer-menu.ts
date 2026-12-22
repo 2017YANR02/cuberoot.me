@@ -3,7 +3,8 @@ import type { DifficultyHost, NativeTimerMenu } from '@cuberoot/timer-ui';
 
 const plugin = registerPlugin<{
   focusManualScrambleInput(): Promise<void>;
-  present(options: object): Promise<{ id?: string }>;
+  // UIKit dismissal completes the Capacitor call without a payload.
+  present(options: object): Promise<{ id: string } | undefined>;
   needsTouchAnchors(): Promise<{ needed: boolean }>;
   setTouchAnchors(options: { anchors: object[] }): Promise<void>;
   addListener(name: 'requestMenu', callback: (event: { key: number }) => void): Promise<PluginListenerHandle>;
@@ -69,7 +70,7 @@ export const presentTimerMenu: NativeTimerMenu = async (anchor, config) => {
   const result = await plugin.present({ key: anchorKeys.get(anchor), groups: config.groups, selected: config.selected, orderInput: config.orderInput,
     dark: isDark(anchor),
     x: rect.x, y: rect.y, width: rect.width, height: rect.height });
-  return result.id;
+  return result?.id;
 };
 
 const difficulty = registerPlugin<{

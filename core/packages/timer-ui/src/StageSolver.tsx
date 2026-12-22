@@ -26,14 +26,15 @@ import { createPortal } from 'react-dom';
 import { Info, X, SlidersHorizontal, ArrowLeft, ArrowRight, ChevronDown, GraduationCap } from 'lucide-react';
 import { SolverStudyLinkContext } from './solver-trigger-context';
 import { CompactSelect } from './CompactSelect';
-import { MethodStagePicker, StageSolverNativeMenuContext } from './TimerPuzzlePicker';
+import { NativeTimerMenuContext } from './native-timer-menu';
+import { MethodStagePicker } from './TimerPuzzlePicker';
 import { Spinner } from './Spinner';
 import CuberReconPlayer from './CuberReconPlayer';
 import type { ReconPlayerHandle } from './recon/ReconPlayerBase';
 import { SubsetColorPicker, useSubsetSelection, COLOR_NAME, type ColorLetter } from './TimerColorSubsetPicker';
 import { CUBE_FILL, CUBE_ON_FILL, CUBE_COLOR_LETTER_FOR_FACE, type CubeFace } from '@cuberoot/puzzle-render-core/support/cube-colors';
 import { solverStageMask } from '@cuberoot/puzzle-render-core/engine/nxn/solverStageMask';
-import { orientedFaceColors } from '@cuberoot/shared/timer';
+import { orientedFaceColors, TIMER_COLOR_HEX, type TimerColorLetter } from '@cuberoot/shared/timer';
 import CubeColorChip from './CubeColorChip';
 import { useModalBackdrop } from './useModalDismiss';
 import { TimerRoomDialog } from './TimerRoomDialog';
@@ -206,11 +207,17 @@ function SlotChipSelect({
 }) {
   const items = [
     { value: '', label: autoLabel, ariaLabel: autoLabel },
-    ...options.map(option => ({
-      value: option.value,
-      label: <SlotChips viewIdx={viewIdx} slots={option.slots} complement={complement} />,
-      ariaLabel: option.slots.map(slot => SLOT_LABELS[slot]).join(' '),
-    })),
+    ...options.map(option => {
+      const ariaLabel = option.slots.map(slot => SLOT_LABELS[slot]).join(' ');
+      const colors = viewIdx == null ? undefined : orderSlotChips(option.slots).flatMap(slot =>
+        [...stageSlotColors(viewIdx, slot)].map(letter => TIMER_COLOR_HEX[letter as TimerColorLetter]));
+      return {
+        value: option.value,
+        label: <SlotChips viewIdx={viewIdx} slots={option.slots} complement={complement} />,
+        ariaLabel,
+        nativeOption: { label: ariaLabel, colors },
+      };
+    }),
   ];
   const current = items.find(item => item.value === value) ?? items[0];
   return (
@@ -227,7 +234,7 @@ function splitYPreRotation(lead: string) {
 }
 
 function HalfSlotPicker({ menu, onChange }: { menu: HalfSlotMenu; onChange(value: string): void }) {
-  const nativeMenu = useContext(StageSolverNativeMenuContext);
+  const nativeMenu = useContext(NativeTimerMenuContext);
   const items = menu.options.map(o => ({
     value: o.value, ariaLabel: o.ariaLabel ?? o.label,
     label: <span className="stsv-slot-chips">{o.chips?.map(colors =>

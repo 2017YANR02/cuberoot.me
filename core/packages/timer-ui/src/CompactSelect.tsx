@@ -2,7 +2,9 @@
 
 import { TimerMenuPresence, TimerMenuSurface } from './TimerMenuSurface';
 import { ChevronDown } from 'lucide-react';
+import { NativeTimerMenuContext, type TimerMenuChoice } from './native-timer-menu';
 import {
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -19,6 +21,7 @@ import { Tooltip } from './Tooltip';
 export interface CompactSelectItem<T extends string | number> {
   value: T;
   label: ReactNode;
+  nativeOption?: Pick<TimerMenuChoice, 'label' | 'colors'>;
   ariaLabel?: string;
   /** Hover/focus name for icon-only options. */
   tooltip?: string;
@@ -133,6 +136,14 @@ export function CompactSelect<T extends string | number>({
   const previousOpenRef = useRef(open);
   const close = () => setOpen(false);
   const hasPanelContent = panelContent != null;
+  const nativeMenu = useContext(NativeTimerMenuContext);
+  const nativePending = useRef(false);
+  // UIKit scrolls long menus. Only use a custom panel for interactions it cannot represent.
+  const presentMenu = nativeMenu && !selectedValues && !onPreview && !footer && !panelContainer
+    && !hasPanelContent && !openOnHover
+    && items.length > 0
+    && items.every(item => !item.gridPosition && (item.nativeOption || typeof item.label === 'string' || typeof item.label === 'number'))
+    ? nativeMenu : undefined;
   const keepEditorFocus = (event: { preventDefault: () => void }) => {
     const focused = document.activeElement;
     if (preserveFocus && (focused instanceof HTMLTextAreaElement
@@ -213,9 +224,33 @@ export function CompactSelect<T extends string | number>({
       id={id}
       disabled={disabled}
       type="button"
-      className={['compact-select-trigger', unstyledTrigger && 'compact-select-trigger--unstyled', triggerClassName].filter(Boolean).join(' ')}
-      onClick={event => {
+      className={['compact-select-trigger', presentMenu && !open && 'timer-native-menu-trigger', unstyledTrigger && 'compact-select-trigger--unstyled', triggerClassName].filter(Boolean).join(' ')}
+      onClick={async event => {
         if (disabled) return;
+        if (presentMenu && !open) {
+          if (nativePending.current) return;
+          const anchor = event.currentTarget;
+          nativePending.current = true;
+          let id: string | undefined;
+          try {
+            id = await presentMenu(anchor, {
+              groups: [{ label: '', items: items.map((item, index) => ({
+                id: String(index), label: item.nativeOption?.label ?? String(item.label),
+                colors: item.nativeOption?.colors, disabled: item.disabled,
+                accessibilityLabel: item.ariaLabel ?? item.tooltip ?? item.title,
+              })) }],
+              selected: String(items.findIndex(item => item.value === value)),
+            });
+          } catch {
+            if (anchor.isConnected && !anchor.disabled) setOpen(true);
+            return;
+          } finally {
+            nativePending.current = false;
+          }
+          const item = id === undefined ? undefined : items[Number(id)];
+          if (item && !item.disabled && anchor.isConnected && !anchor.disabled) onChange(item.value);
+          return;
+        }
         focusOptionOnOpen.current = keyboardListNavigation && !open && event.detail === 0;
         setOpen(current => !current);
       }}
@@ -228,7 +263,7 @@ export function CompactSelect<T extends string | number>({
       aria-label={ariaLabel}
       aria-description={valueText}
       aria-expanded={open && !disabled}
-      aria-haspopup={hasPanelContent ? 'dialog' : 'listbox'}
+      aria-haspopup={hasPanelContent ? 'dialog' : presentMenu && !open ? 'menu' : 'listbox'}
       title={title}
     >
       <span className="compact-select-current">{label}</span>
@@ -273,6 +308,7 @@ export function CompactSelect<T extends string | number>({
         event.preventDefault();
         event.stopPropagation();
         if (!open) {
+          if (presentMenu) { triggerRef.current?.click(); return; }
           focusOptionOnOpen.current = true;
           setOpen(true);
           return;

@@ -1,3 +1,7 @@
+import { createContext } from 'react';
+
+export const NativeTimerMenuContext = createContext<NativeTimerMenu | undefined>(undefined);
+
 export interface TimerMenuChoice {
   id: string;
   label: string;

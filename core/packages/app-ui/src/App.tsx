@@ -1,4 +1,3 @@
-import { StageSolverNativeMenuContext } from '@cuberoot/timer-ui/puzzle-picker';
 import { StartupUpdateNotice } from './StartupUpdateNotice';
 import { BrowserBleBridgeSettings } from './BrowserBleBridgeSettings';
 import { isTimerCustomCube, timerEventNxnSize } from '@cuberoot/shared/timer';
@@ -290,6 +289,7 @@ import {
   type TimerWcaSourceLabels,
   type TimerWcaDifficultyLabels,
   TimerSmartCubeSettingsFields,
+  NativeTimerMenuContext,
   useAutoReady,
 } from '@cuberoot/timer-ui';
 import {
@@ -5359,7 +5359,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const shellHeight = contentRect ? Math.max(1, Math.min(contentRect.y + contentRect.height, shellBottom) - shellTop) : Math.max(1, shellBottom);
   const shellViewport = mobileShellViewportLayout(shellHeight);
   const solverHintPanel = hasStageSolver ? <Suspense fallback={<Spinner label={{ en: 'Loading', zh: '加载中' }[language]} />}>
-    <StageSolverNativeMenuContext.Provider value={host.nativeTimerEventMenu}>
     <StageSolverDialog renderLink={(path, label, content) => renderToolsLink(path, content, { 'aria-label': label })}
       official={scrambleSource === 'wca' ? currentReal : null} suppressRail={timer.machine.phase === 'running' && !idleSolverWide.current && !foldPaneVisible} dockSelection={foldPaneVisible ? {
         open: foldSolverOpen,
@@ -5374,10 +5373,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       onScrambleChange={sourceControlsEnabled && timerCanSwitchScramble(timer.machine.phase) ? value => updateManualScrambles(value, true) : undefined}
       autoCollapseOnReady={timer.machine.phase === 'ready' && smartCube.phase === 'connected'}
       onPrevScramble={previousDisplayedScramble} onNextScramble={nextDisplayedScramble} />
-    </StageSolverNativeMenuContext.Provider>
   </Suspense> : null;
 
   return (
+    <NativeTimerMenuContext.Provider value={host.nativeTimerEventMenu}>
     <main
       ref={shellRef}
       className={`app-shell app-shell--${dockHistory || view === 'settings' ? 'timer' : view}${shellViewport.classNameSuffix}${fullscreen ? ' app-shell--timer-fullscreen' : ''}${timer.machine.phase === 'running' ? ' is-solving' : ''}`}
@@ -6887,5 +6886,6 @@ children: <>
         void repository.load().then(data => storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot)).catch(() => announce(copy.actionFailed));
       }} />
     </main>
+    </NativeTimerMenuContext.Provider>
   );
 }
