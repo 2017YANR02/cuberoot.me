@@ -1,6 +1,7 @@
 'use client';
 import { ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
 import { useExplicitEnglishPath } from '@/hooks/useExplicitEnglishPath';
+import { assistantEntryAccess, saveChatReturn } from '@/lib/assistant-entry';
 import { assistantAuthContinuation, assistantReturnPath, canUseAssistant } from '@/lib/assistant-auth-continuation';
 import { installedGenerativeAiDisabled, useInstalledGenerativeAiDisabled } from '@/lib/installed-content';
 import { THEMES } from '@/lib/deskpet-themes';
@@ -47,7 +48,7 @@ import { reconPathSeg } from '@/lib/recon-seo';
 import { localizeCity } from '@/lib/city-localize';
 import { formatDateRangeIso } from '@/lib/wca-date';
 import {
-  useSiteSearch,
+  useSiteSearch, searchKnownAlgSets,
   METRIC_LABEL_OVERRIDE,
   INITIAL_RENDER_CAP,
   type SiteSearchCard,
@@ -451,6 +452,8 @@ export default function LandingSearch({
     if (turn.endState!=='complete' || turn.targetId || turn.partial || result?.navigation!=='open'
       || result.actions?.length!==1 || !action || !isAssistantNavigationTarget(action.href)
       || !result.sources.some(s=>s.id===action.id && s.href===action.href)) return;
+    if(assistantEntryAccess(action.href,getAuthUser())!=='available')return;
+    saveChatReturn(conversation.id);
     router.push(langPrefix+action.href);
   },[assistantTurns,conversation?.active,router,langPrefix]);
   useEffect(()=>{
@@ -632,7 +635,7 @@ export default function LandingSearch({
         delivery={key,id:messageId ?? crypto.randomUUID(),input:{question,images:saved,references,lang,provider,thinking:assistantThinking,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,history}};
         if(epoch!==submissionEpoch.current || assistantOwner(getAuthUser())!==ownerAtSubmit)return false;
         pendingDelivery.current=delivery;
-        onConversationChange?.({delivery,images:saved});
+        onConversationChange?.(images.length ? {delivery,images:saved} : {delivery});
       }
       if(epoch!==submissionEpoch.current || assistantOwner(getAuthUser())!==ownerAtSubmit)return false;
       if (!_replaceLast && !images.length && !references.length && conversation?.active && !document.hidden
@@ -640,9 +643,10 @@ export default function LandingSearch({
         && (assistantOpenTarget(question) || assistantTrainingLinkMode(question)==='open')) {
         navigationRequest.current={messageId:delivery.id,conversationId:id,href:window.location.href};
       }
+      const preparedMs = Math.round(performance.now()-submitStarted);
       await assistantQueueRequest(id,'messages',{id:delivery.id,mode,input:delivery.input},AbortSignal.any([controller.signal,AbortSignal.timeout(20_000)]));
       if(epoch!==submissionEpoch.current || assistantOwner(getAuthUser())!==ownerAtSubmit)return false;
-      if(mode==='queue' || !queueSnapshot?.activeId)browserTiming.current={messageId:delivery.id,started:submitStarted,timing:{wasHidden:document.hidden,transport:'json'}};
+      if(mode==='queue' || !queueSnapshot?.activeId)browserTiming.current={messageId:delivery.id,started:submitStarted,timing:{preparedMs,acceptedMs:Math.round(performance.now()-submitStarted),wasHidden:document.hidden,transport:'json'}};
       if (conversation?.id) assistantAuthContinuation.clear(conversation.id);
       queueActivity.current=true;
       setQueueRefresh(value=>value+1);
@@ -858,9 +862,57 @@ export default function LandingSearch({
     </section>
   ) : null;
 
+  // Keep the full catalog for explicit expansion. A sentence in the composer
+  // should never turn the message log into a search results page.
+  // Exact local names should be available before remote results arrive, so
+  // the first keyboard target stays stable on a slow preview connection.
+  const knownSets=useMemo(()=>conversation?.active && q && q.length<=55 ? searchKnownAlgSets(q) : [],[conversation?.active,q]);
+  function suggestions() {
+    if (!conversation?.active || assistantBusy || !q) return;
+    const term=query.trim().toLowerCase();
+    const sets=[...knownSets,...algSetMatches];
+    const hits = [
+      ...cardMatches.slice(0,4).map(c=>({href:c.href, label:tr({zh:c.nameZh,en:c.nameEn}), kind:tr({zh:'页面',en:'Page'}), exact:[c.nameZh,c.nameEn].some(v=>v.toLowerCase()===term)})),
+      ...toolMatches.slice(0,4).map(c=>({href:c.path, label:tr(c), kind:tr({zh:'工具',en:'Tool'}), exact:[c.zh,c.en].some(v=>v.toLowerCase()===term)})),
+      ...lookupMatches.slice(0,3).map(c=>({href:hrefWithQuery(c.path,c.extraQuery),label:tr(c),kind:tr({zh:'查询',en:'Lookup'}),exact:false})),
+      ...formulaMatches.slice(0,3).map(c=>({href:c.href,label:c.name+'  '+c.formula,kind:tr({zh:'公式',en:'Algorithm'}),exact:c.name.toLowerCase()===term})),
+      ...sets.map(c=>({href:c.path,label:tr({zh:c.nameZh,en:c.nameEn}),kind:tr({zh:'公式库',en:'Algorithms'}),
+        exact:[c.setSlug,c.nameZh,c.nameEn].some(v=>v.toLowerCase()===term)})),
+      ...personMatches.slice(0,yearMatch?0:3).map(p=>({href:'/wca/persons/'+p.wcaId,
+        label:<><WcaPersonTeamBadge wcaId={p.wcaId} linked={false}/><Flag iso2={p.iso2} className="country-flag"/>{displayCuberName(p.name,isZh)} <small>{p.wcaId}</small></>,
+        kind:tr({zh:'选手',en:'Competitor'}),exact:p.wcaId.toLowerCase()===term || displayCuberName(p.name,isZh).toLowerCase()===term})),
+      ...compMatches.slice(0,3).map(c=>({...compLinkProps(c.id),label:<CompCell compId={c.id} compName={c.name} isZh={isZh} date={c.start_date} noFlag/>,
+        kind:tr({zh:'比赛',en:'Competition'}),exact:c.id.toLowerCase()===term})),
+      ...platformMatches.slice(0,3).map(c=>({href:c.href,label:tr({zh:c.titleZh || c.titleEn,en:c.titleEn || c.titleZh}),kind:tr({zh:'课程与商城',en:'Learning & shop'}),exact:false})),
+      ...glossaryMatches.slice(0,3).map(c=>({href:'/wiki#'+c.slug,label:c.head,kind:tr({zh:'词典',en:'Glossary'}),exact:c.head.toLowerCase()===term})),
+      ...reconMatches.slice(0,3).map(c=>({href:'/recon/'+reconPathSeg(c),label:displayCuberName(c.person,isZh)+' '+c.valueStr,kind:tr({zh:'复盘',en:'Reconstruction'}),exact:false})),
+    ];
+    const seen=new Set<string>();
+    const top=hits.sort((a,b)=>Number(b.exact)-Number(a.exact)).filter(item=>{
+      if (seen.has(item.href) || assistantEntryAccess(item.href,assistantUser)!=='available') return false;
+      seen.add(item.href);
+      return true;
+    }).slice(0,3);
+    if(!totalCount && !top.length && !yearMatch) return;
+    const sentence=term.length>55 || /[?？。！!]|^(?:帮我|请问|为什么|我想|怎么|how |why |what |can you )/i.test(term);
+    if(sentence && !top[0]?.exact) return;
+    return <div className="assistant-suggestions" data-site-surface="popover">
+      <details>
+      <summary><Search size={15} aria-hidden/>{tr({zh:'站内搜索',en:'Site search'})}
+        <span>{tr({zh:'查看全部',en:'Show all'})}</span><span>{tr({zh:'收起',en:'Show less'})}</span>
+      </summary>
+      {searchResults}
+      {(translationSearchError || forumSearchError || platformSearchError || formulaSearchError) &&
+        <small role="status">{tr({zh:'部分站内结果暂不可用',en:'Some results are unavailable'})}</small>}
+    </details>
+      <div className="assistant-quick-links">{top.map(({href,label,kind})=>
+        <Link key={href} href={href} prefetch={false} onClick={closeAfter}><span>{label}</span><small>{kind}</small></Link>)}</div>
+    </div>;
+  }
+
   const searchResults = (
 <div className={conversation ? "site-assistant-search-results" : "landing-search-panel"}>
-          {(formulaMatches.length > 0 || formulaSearchPending || formulaSearchError) && (
+          {(formulaMatches.length > 0 || formulaSearchPending || (!conversation && formulaSearchError)) && (
             <section className="landing-search-section">
               <div className="landing-search-section-header">
                 <Library size={14} strokeWidth={1.75} />
@@ -880,7 +932,7 @@ export default function LandingSearch({
                 })}
               </div>
               {formulaSearchPending && <p role="status">{tr({ zh: '正在查找公式…', en: 'Searching algorithms…' })}</p>}
-              {formulaSearchError && <p role="status">{tr({ zh: '部分公式暂时无法查询。', en: 'Some algorithms could not be searched.' })}</p>}
+              {!conversation && formulaSearchError && <p role="status">{tr({ zh: '部分公式暂时无法查询。', en: 'Some algorithms could not be searched.' })}</p>}
             </section>
           )}
           {yearMatch && (
@@ -1032,7 +1084,7 @@ export default function LandingSearch({
             </section>
           )}
 
-          {(translationMatches.length > 0 || translationSearchError) && (
+          {(translationMatches.length > 0 || (!conversation && translationSearchError)) && (
             <section className="landing-search-section landing-search-translations">
               <div className="landing-search-section-header">
                 <BookA size={14} strokeWidth={1.75} />
@@ -1041,7 +1093,7 @@ export default function LandingSearch({
                   {tr({ zh: '更多译文', en: 'More translations' })} →
                 </Link>
               </div>
-              {translationSearchError && <p role="status">{tr({ zh: '译文查询暂时不可用，其他搜索不受影响。', en: 'Translation search is unavailable. Other searches are still available.' })}</p>}
+              {!conversation && translationSearchError && <p role="status">{tr({ zh: '译文查询暂时不可用，其他搜索不受影响。', en: 'Translation search is unavailable. Other searches are still available.' })}</p>}
               {translationStale && <p role="status">{tr({ zh: '译文同步数据较旧，请核对官方出处。', en: 'The translation snapshot is older. Check the official source.' })}</p>}
               <div className="landing-search-grid">
                 {translationMatches.map(match => <Link
@@ -1056,7 +1108,7 @@ export default function LandingSearch({
             </section>
           )}
 
-          {(forumMatches.length > 0 || forumSearchError) && (
+          {(forumMatches.length > 0 || (!conversation && forumSearchError)) && (
             <section className="landing-search-section">
               <div className="landing-search-section-header">
                 <MessageSquare size={14} strokeWidth={1.75} />
@@ -1068,7 +1120,7 @@ export default function LandingSearch({
                   onClick={closeAfter}
                 />}
               </div>
-              {forumSearchError && <p role="status">{tr({ zh: '论坛搜索暂时不可用。', en: 'Forum search is temporarily unavailable.' })}</p>}
+              {!conversation && forumSearchError && <p role="status">{tr({ zh: '论坛搜索暂时不可用。', en: 'Forum search is temporarily unavailable.' })}</p>}
               <div className="landing-search-grid">
                 {forumMatches.map(thread => <Link
                   key={thread.id}
@@ -1092,9 +1144,9 @@ export default function LandingSearch({
               抑制这些泛文本匹配类,否则 tagline/术语里碰巧含 "2026" 的会混进来 */}
           {!yearMatch && (
           <>
-          {(platformMatches.length > 0 || platformSearchError) && <section className="landing-search-section">
+          {(platformMatches.length > 0 || (!conversation && platformSearchError)) && <section className="landing-search-section">
             <div className="landing-search-section-header"><Library size={14} strokeWidth={1.75} /><h3>{tr({ zh: '课程、活动与商城', en: 'Courses, events and shop' })}</h3></div>
-            {platformSearchError && <p role="status">{tr({ zh: '课程与商城搜索暂时不可用，其他结果仍可浏览。', en: 'Course and shop search is temporarily unavailable. Other results are still available.' })}</p>}
+            {!conversation && platformSearchError && <p role="status">{tr({ zh: '课程与商城搜索暂时不可用，其他结果仍可浏览。', en: 'Course and shop search is temporarily unavailable. Other results are still available.' })}</p>}
             <div className="landing-search-grid">{platformMatches.slice(0, 12).map(item => <Link key={item.type + ':' + item.id} href={item.href} prefetch={false} className="landing-search-item" onClick={closeAfter}>
               <span className="landing-search-item-name">{tr({ zh: item.titleZh || item.titleEn, en: item.titleEn || item.titleZh })}</span>
             </Link>)}</div>
@@ -1343,11 +1395,17 @@ export default function LandingSearch({
         </div>
   );
 
-  const assistantView = <Suspense fallback={<LoadingIndicator />}><SiteAssistantDialog searchTarget={conversation?.searchTarget} practiceChatId={conversation?.id} onAlgorithmChange={(index,artifact,card,expected,next)=>setAssistantTurns(turns=>turns.map((turn,i)=> {
+  const assistantView = <Suspense fallback={<LoadingIndicator />}><SiteAssistantDialog
+    savedAnswers={conversation?.active ? currentChat?.savedAnswers : undefined}
+    onSaveAnswer={conversation?.active ? key=>assistantConversations.toggleAnswer(conversation.owner,conversation.id,key) : undefined}
+    searchTarget={conversation?.searchTarget} practiceChatId={conversation?.id}
+    onCountChange={(index,expected,result)=>setAssistantTurns(turns=>turns.map((turn,i)=>
+      i===index && turn.result===expected ? {...turn,result} : turn))}
+    onAlgorithmChange={(index,artifact,card,expected,next)=>setAssistantTurns(turns=>turns.map((turn,i)=> {
     if(i!==index || !turn.result) return turn;
     const result=replaceAssistantAlgorithm(turn.result,artifact,card,expected,next);
     return result===turn.result ? turn : {...turn,result};
-  }))} onAnswerRevealed={onAnswerRevealed} onBranch={index => { assistantConversations.branch(owner, crypto.randomUUID(), assistantTurns.slice(0, index + 1)); router.push(`${langPrefix}/chat`); }} searchResults={conversation?.active && query.trim() && !assistantBusy ? searchResults : undefined} embedded={!!conversation} active={conversation?.active ?? true} key={`${assistantUser?.uid ?? "guest"}:${assistantUser?.wcaId ?? ""}`} images={assistantImages} onImagesChange={setAssistantImages} provider={assistantProvider} providers={providers} onProviderChange={setAssistantProvider} thinking={assistantThinking} onThinkingChange={setAssistantThinking} lang={lang} draft={assistantDraft} onDraftChange={value => { rememberDraft(value); setAssistantDraft(value); }} authSendLabel={assistantAllowed ? undefined : authSendLabel} authPlaceholder={assistantAllowed ? undefined : authPlaceholder} authNotice={authNotice} onAuthSend={beginAssistantAuth} turns={assistantTurns} onFeedback={(id,value)=>setAssistantTurns(turns=>turns.map(turn=>turn.requestId===id?{...turn,feedback:value}:turn))} status={assistantStatus} busy={assistantBusy} stopping={assistantStopping} paused={queueSnapshot?.paused} recovering={queueSnapshot?.recovering} activeMessageId={queueSnapshot?.activeId} newChatMessageId={conversation?.initial.newChatMessageId} onResume={resumeAssistant} stopUnconfirmed={stopUnconfirmed} error={assistantError} onAsk={askAssistant} onStop={()=>{submissionEpoch.current++;void stopAssistant();}} onClose={closeAssistant} onNew={() => { submissionEpoch.current++; assistantConversation.current = null; setDurableId(null);setQueueSnapshot(undefined);pendingDelivery.current=undefined;setAssistantBusy(false);setAssistantStopping(false);setStopUnconfirmed(false); setAssistantDraft(''); setAssistantImages([]); setAssistantTurns([]); setAssistantAnswer(null); setAssistantError(null); }} /></Suspense>;
+  }))} onAnswerRevealed={onAnswerRevealed} onBranch={index => { assistantConversations.branch(owner, crypto.randomUUID(), assistantTurns.slice(0, index + 1)); router.push(`${langPrefix}/chat`); }} searchResults={suggestions()} embedded={!!conversation} active={conversation?.active ?? true} key={`${assistantUser?.uid ?? "guest"}:${assistantUser?.wcaId ?? ""}`} images={assistantImages} onImagesChange={setAssistantImages} provider={assistantProvider} providers={providers} onProviderChange={setAssistantProvider} thinking={assistantThinking} onThinkingChange={setAssistantThinking} lang={lang} draft={assistantDraft} onDraftChange={value => { rememberDraft(value); setAssistantDraft(value); }} authSendLabel={assistantAllowed ? undefined : authSendLabel} authPlaceholder={assistantAllowed ? undefined : authPlaceholder} authNotice={authNotice} onAuthSend={beginAssistantAuth} turns={assistantTurns} onFeedback={(id,value)=>setAssistantTurns(turns=>turns.map(turn=>turn.requestId===id?{...turn,feedback:value}:turn))} status={assistantStatus} busy={assistantBusy} stopping={assistantStopping} paused={queueSnapshot?.paused} recovering={queueSnapshot?.recovering} activeMessageId={queueSnapshot?.activeId} newChatMessageId={conversation?.initial.newChatMessageId} onResume={resumeAssistant} stopUnconfirmed={stopUnconfirmed} error={assistantError} onAsk={askAssistant} onStop={()=>{submissionEpoch.current++;void stopAssistant();}} onClose={closeAssistant} onNew={() => { submissionEpoch.current++; assistantConversation.current = null; setDurableId(null);setQueueSnapshot(undefined);pendingDelivery.current=undefined;setAssistantBusy(false);setAssistantStopping(false);setStopUnconfirmed(false); setAssistantDraft(''); setAssistantImages([]); setAssistantTurns([]); setAssistantAnswer(null); setAssistantError(null); }} /></Suspense>;
   if (conversation) return searchOnly ? null : assistantView;
 
   return (

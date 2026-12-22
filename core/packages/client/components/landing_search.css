@@ -304,7 +304,7 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
 }
 
 .landing-search-mic.landing-search-send,
-.site-assistant-compose button[type="submit"].site-assistant-send {
+:is(.site-assistant-compose, .site-assistant-choice-custom) button[type="submit"].site-assistant-send {
   background: var(--user-accent, color-mix(in srgb, var(--signal-info) 55%, black));
   color: var(--user-accent-foreground, var(--destructive-foreground));
 }
@@ -312,7 +312,7 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
 .landing-search-mic.landing-search-send { margin: -4px -8px -4px 0; }
 
 .landing-search-input:focus-within .landing-search-mic.landing-search-send,
-.site-assistant-input:focus-within button[type="submit"].site-assistant-send {
+:is(.site-assistant-input, .site-assistant-choice-custom):focus-within button[type="submit"].site-assistant-send {
   background: var(--user-accent, color-mix(in srgb, var(--signal-info) 78%, black));
 }
 
@@ -335,7 +335,7 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
 }
 
 .landing-search-input:focus-within .landing-search-mic.landing-search-send:hover:not(:disabled),
-.site-assistant-input:focus-within button[type="submit"].site-assistant-send:hover:not(:disabled) {
+:is(.site-assistant-input, .site-assistant-choice-custom):focus-within button[type="submit"].site-assistant-send:hover:not(:disabled) {
   background: var(--user-accent, color-mix(in srgb, var(--signal-info) 88%, black));
 }
 

@@ -21,6 +21,9 @@ export interface AssistantConversation {
   title?: string;
   snapshot: AssistantConversationSnapshot;
   pinned?: boolean;
+  activityAt?: number;
+  parentId?: string;
+  savedAnswers?: string[];
   unreadReply?: boolean;
   responding?: 'thinking' | 'writing';
   pending?: { question: string; images: AssistantImage[]; messageId?: string; references?:AssistantReference[] };
@@ -73,11 +76,21 @@ export function createAssistantConversations() {
         const recent=JSON.parse(localStorage.getItem(`cuberoot-assistant-recent:${owner}`) || '[]');
         const saved=[...(Array.isArray(pinned)?pinned.map(item=>({...item,pinned:true})):[]),...(Array.isArray(recent)?recent:[])];
         if (!Array.isArray(saved)) return;
-        const conversations = saved.filter(item => item && typeof item.id === 'string' && item.snapshot && Array.isArray(item.snapshot.turns)).map(item => ({ ...item, pending: undefined, responding: undefined }));
+        const conversations = saved.filter(item => item && typeof item.id === 'string' && item.snapshot && Array.isArray(item.snapshot.turns)).map(item => ({ ...item,
+          savedAnswers:Array.isArray(item.savedAnswers) ? item.savedAnswers.filter((id:unknown)=>typeof id==='string') : undefined,
+          pending: undefined, responding: undefined }));
         const current = read(owner);
         const existing = new Set(current.conversations.map(item => item.id));
         if (conversations.length) write(owner, { ...current, activeId: current.activeId || conversations[0].id, conversations: [...current.conversations, ...conversations.filter(item => !existing.has(item.id))] });
       } catch { /* Ignore unavailable or malformed storage. */ }
+    },
+    toggleAnswer(owner:string, id:string, key:string) {
+      const current=read(owner);
+      const chat=current.conversations.find(item=>item.id===id);
+      if (!chat || !key) return;
+      const saved=new Set(chat.savedAnswers ?? []);
+      if(saved.has(key)) saved.delete(key); else saved.add(key);
+      write(owner,{...current,conversations:current.conversations.map(item=>item===chat ? {...item,savedAnswers:[...saved]} : item)});
     },
     setPinned(owner: string, id: string, pinned: boolean) {
       const current = read(owner);
@@ -94,13 +107,13 @@ export function createAssistantConversations() {
     create(owner: string, id: string, draft = '', report?: ReplayReply) {
       const current = read(owner);
       if (current.conversations.some(item => item.id === id)) return;
-      const conversation: AssistantConversation = { id, snapshot: { draft, images: [], turns: [], conversationId: null, ...(report && { replayDraft: { question: draft, report } }) } };
+      const conversation: AssistantConversation = { id, activityAt:Date.now(), snapshot: { draft, images: [], turns: [], conversationId: null, ...(report && { replayDraft: { question: draft, report } }) } };
       write(owner, { ...current, activeId: id, conversations: [...current.conversations, conversation] });
     },
     branch(owner: string, id: string, turns: AssistantTurn[]) {
       const current = read(owner);
       if (!turns.length || current.conversations.some(item => item.id === id)) return;
-      const conversation: AssistantConversation = { id, snapshot: {
+      const conversation: AssistantConversation = { id, activityAt:Date.now(), parentId:current.activeId, snapshot: {
         draft: '', images: [], turns: structuredClone(turns), conversationId: null,
       } };
       write(owner, { ...current, activeId: id, open: true, opened: true, conversations: [...current.conversations, conversation] });
@@ -154,8 +167,21 @@ export function createAssistantConversations() {
       const current = read(owner);
       const found = current.conversations.find(item => item.id === id);
       if (!found || (found.snapshot.draft === snapshot.draft && found.snapshot.images === snapshot.images && found.snapshot.turns === snapshot.turns && found.snapshot.conversationId === snapshot.conversationId && found.snapshot.delivery === snapshot.delivery && found.snapshot.newChatMessageId === snapshot.newChatMessageId && found.snapshot.replayDraft === snapshot.replayDraft)) return;
-      write(owner, { ...current, conversations: current.conversations.map(item => item.id === id ? { ...item, snapshot } : item) });
+      const last=snapshot.turns.at(-1);
+      const activityAt=last && found.snapshot.turns.at(-1)!==last
+        ? Math.max(found.activityAt ?? 0,last.createdAt ?? found.activityAt ?? Date.now()) : found.activityAt;
+      write(owner, { ...current, conversations: current.conversations.map(item => item.id === id ? { ...item, activityAt, snapshot } : item) });
     },
   };
 }
 export const assistantConversations = createAssistantConversations();
+
+export function conversationGroup(chat:AssistantConversation,now=new Date()) {
+  if (chat.pinned) return 'pinned';
+  const date=chat.activityAt ?? chat.snapshot.turns.at(-1)?.createdAt;
+  if (!date) return 'older';
+  const midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  if(date>=midnight.getTime()) return 'today';
+  if(date>=midnight.setDate(midnight.getDate()-1)) return 'yesterday';
+  return date>=midnight.setDate(midnight.getDate()-5) ? 'week' : 'older';
+}

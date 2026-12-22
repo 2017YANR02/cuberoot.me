@@ -49,6 +49,9 @@ export function useAssistantProvider(active: boolean) {
   }, [active, refreshProviders]);
   const choose = (ids: readonly AssistantProvider[]) => ids.includes(selected) ? selected : ids[0] ?? 'bailian';
   async function providerForSend(): Promise<AssistantProvider> {
+    // Refresh can take seconds after a focus change. Only an explicit, previously
+    // confirmed domestic selection is independent of refreshed region eligibility.
+    if (selected === 'bailian' && lastConfirmed.current.includes(selected)) return selected;
     let pending;
     let ids;
     do {
