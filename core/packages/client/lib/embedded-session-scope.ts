@@ -26,5 +26,8 @@ export function isInstalledToolsSession(): boolean {
 
 export function embeddedSessionHeader(): Record<string, string> {
   if (typeof window === 'undefined' || window.parent === window) return {};
+  // An internal dialog shares the site's storage marker and must restore the
+  // matching cookie. Cross-origin parents cannot expose a frameElement.
+  if (!isolatedTools && window.frameElement?.getAttribute('data-web-session') === 'site') return {};
   return { 'X-Web-Session-Embedded': isolatedTools ? 'tools' : '1' };
 }

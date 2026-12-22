@@ -58,7 +58,7 @@ export default function FrameSession({ person, row, close, details, saved }: {
   return <dialog className="trv-session" ref={dialog} onCancel={e => { e.preventDefault(); if (!busy) close(); }}
     aria-label={t('私密数帧', 'Private frame review')}>
     <iframe title={t('数帧', 'Framecount')} ref={frame} src={'/' + lang + '/frame-count'} referrerPolicy="no-referrer"
-      data-review-label={person + '  ' + label(row)}
+      data-web-session="site" data-review-label={person + '  ' + label(row)}
       data-review-time={row.seconds ?? (row.value > 0 && !['333fm', '333mbf', '333mbo'].includes(row.eventId) ? (row.value / 100).toFixed(2) : '')} />
     {error && <button type="button" role="alert" className="trv-session-error" onClick={() => setError('')}>{error} ×</button>}
     <button type="button" className="btn-secondary trv-return" onClick={close} disabled={busy}>

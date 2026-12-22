@@ -13,6 +13,23 @@ beforeEach(async () => {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('HttpOnly web session client', () => {
+  it('restores the website cookie in the private frame counter without signing out the results page', async () => {
+    const generation = crypto.randomUUID();
+    const marker = 'web-session:' + generation;
+    localStorage.setItem(session.WEB_SESSION_MARKER_KEY, marker);
+    const frame = document.createElement('iframe');
+    frame.dataset.webSession = 'site';
+    vi.stubGlobal('parent', {});
+    vi.stubGlobal('frameElement', frame);
+    vi.resetModules();
+    const child = await import('@/lib/web-session');
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) =>
+      new Headers(init.headers).has('X-Web-Session-Embedded')
+        ? new Response(null, { status: 401 }) : response(generation));
+    await expect(child.getWebAccessToken(marker)).resolves.toBe(access);
+    expect(session.getWebSessionMarker()).toBe(marker);
+  });
+
   it('keeps a background timer from restoring the tools login before its cookie arrives', async () => {
     const previous = crypto.randomUUID();
     localStorage.setItem(session.WEB_SESSION_MARKER_KEY, 'web-session:' + previous);
