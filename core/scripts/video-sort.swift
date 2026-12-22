@@ -4,15 +4,17 @@ import SwiftUI
 private struct VideoSortProgress: Decodable {
     let source: String
     let output: String
+    let mode: String?
     let state: String
     let total: Int
     let matched: Int
     let unknown: Int
+    let trashed: Int?
     let failed: Int
     let started: Double
     let pid: Int32
     let groups: [String: Int]
-    var processed: Int { matched + unknown + failed }
+    var processed: Int { matched + unknown + failed + (trashed ?? 0) }
     var active: Bool { state == "running" && pid > 0 && kill(pid, 0) == 0 }
 }
 
@@ -23,12 +25,24 @@ final class VideoSort: ObservableObject {
     @Published var error = ""
     @Published var launching = false
     @Published var stopping = false
+    @Published private(set) var review: VideoReview?
     private let environment = launcherEnvironment()
     private var root: URL? { environment["CUBEROOT_REPO"].map { URL(fileURLWithPath: $0) } }
     private var data: URL? { root?.appendingPathComponent(".local-data/video-by-face") }
     private var status: URL? { data?.appendingPathComponent("latest.json") }
     var running: Bool { launching || progress?.active == true }
     var references: URL? { data?.appendingPathComponent("person") }
+
+    func openReview() {
+        if let review { review.show(); return }
+        refresh()
+        guard !running, let root, let progress, progress.unknown > 0 else { return }
+        let panel = VideoReview(root: root, output: URL(fileURLWithPath: progress.output),
+                                environment: environment, refresh: { [weak self] in self?.refresh() },
+                                onClose: { [weak self] in self?.review = nil })
+        review = panel
+        panel.show()
+    }
 
     func refresh() {
         guard let status, let bytes = try? Data(contentsOf: status),
@@ -72,7 +86,7 @@ final class VideoSort: ObservableObject {
 
     func start() {
         refresh()
-        guard !running, let source, let root, let data, let status else { return }
+        guard !running, review == nil, let source, let root, let data, let status else { return }
         let fm = FileManager.default
         var output = source.path + " 按选手分类"
         var index = 2
@@ -90,7 +104,7 @@ final class VideoSort: ObservableObject {
             task.executableURL = URL(fileURLWithPath: "/usr/bin/env")
             task.currentDirectoryURL = root
             task.arguments = ["node", "scripts/video-by-face/process-videos.mts", source.path,
-                              "--apply", "--workers", "3", "--output", output]
+                              "--apply", "--move", "--workers", "3", "--output", output]
             task.environment = environment.merging(["VIDEO_SORT_PROGRESS": status.path, "PYTHONUNBUFFERED": "1"]) { _, new in new }
             task.standardOutput = handle
             task.standardError = handle
@@ -137,7 +151,7 @@ struct VideoSortPanel: View {
                         Button(sort.stopping ? localized("正在停止", "Stopping") : localized("停止", "Stop"), role: .destructive) {
                             confirmStop = true
                         }.disabled(sort.stopping)
-                        .confirmationDialog(localized("停止分类并保留已有副本？", "Stop sorting and keep existing copies?"),
+                        .confirmationDialog(localized("停止分类并保留已整理的视频？", "Stop sorting and keep the videos already sorted?"),
                                             isPresented: $confirmStop, titleVisibility: .visible) {
                             Button(localized("停止分类", "Stop Sorting"), role: .destructive) { sort.stop() }
                         }
@@ -146,7 +160,10 @@ struct VideoSortPanel: View {
                         Text(localized("正在准备分类", "Preparing to sort"))
                     }
                 } else if sort.source != nil {
-                    Button(localized("开始分类", "Start Sorting")) { sort.start() }.buttonStyle(.borderedProminent)
+                    Button(localized("移动分类", "Move and Sort")) { sort.start() }.buttonStyle(.borderedProminent)
+                        .disabled(sort.review != nil)
+                        .help(localized("将原片直接移到旁边的分类目录，保留文件名，不创建副本。",
+                                        "Move originals to a sibling folder. Keep file names and create no copies."))
                 }
                 Spacer()
                 if let p = sort.progress, sort.source?.path == p.source, p.matched + p.unknown > 0, !sort.launching || p.active {
@@ -160,8 +177,8 @@ struct VideoSortPanel: View {
             if let p = sort.progress, sort.source?.path == p.source, p.total > 0, !sort.launching || p.active {
                 progressView(p)
             } else if !sort.running {
-                Text(localized("也可拖入视频文件夹。分类副本保存在原目录旁，原片和文件名保持不变。",
-                               "Drop a video folder here. Sorted copies go beside the original folder. Source files keep their names."))
+                Text(localized("也可拖入视频文件夹。原片直接移到旁边的分类目录，保留文件名，不创建副本。",
+                               "Drop a video folder here. Originals move to a sibling folder with their names unchanged."))
                     .foregroundStyle(.secondary)
             }
             if !sort.error.isEmpty {
@@ -193,7 +210,16 @@ struct VideoSortPanel: View {
             ProgressView(value: percent)
             HStack(spacing: 16) {
                 Text(localized("已匹配", "Matched") + " \(p.matched)")
-                Text(localized("未识别", "Unknown") + " \(p.unknown)")
+                if !sort.running && p.unknown > 0 {
+                    Button { sort.openReview() } label: {
+                        Label(localized("复核未识别", "Review Unmatched") + " \(p.unknown)", systemImage: "person.text.rectangle")
+                    }.buttonStyle(.link).fixedSize()
+                } else {
+                    Text(localized("未识别", "Unknown") + " \(p.unknown)")
+                }
+                if let count = p.trashed, count > 0 {
+                    Text(localized("已移到废纸篓", "Trashed") + " \(count)")
+                }
                 if p.failed > 0 { Text(localized("失败", "Failed") + " \(p.failed)").foregroundStyle(.red) }
                 Spacer()
                 if !p.groups.isEmpty {

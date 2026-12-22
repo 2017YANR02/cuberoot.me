@@ -746,6 +746,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             } else if CommandLine.arguments.contains("--video-tools") {
                 selection.page = .videoTools
                 open(.videoTools)
+                if CommandLine.arguments.contains("--review-unknown") { videoSort.openReview() }
             } else if CommandLine.arguments.contains("--desktop-devices") {
                 selection.page = .desktopDevices
                 open(.desktopDevices)
@@ -773,7 +774,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                     }) { [weak self] in
                         guard let self, [.dashboard, .localServer, .workspace].contains(self.selection.page),
                               !self.serverTerminal.running, !self.serverTerminal.busy, !self.statsTerminal.running,
-                              !self.videoUpload.running, !self.videoSort.running, self.shortcuts.running.isEmpty, !self.localPages.editing, self.staffLogin == nil, !self.gitSyncInFlight,
+                              !self.videoUpload.running, !self.videoSort.running, self.videoSort.review == nil, self.shortcuts.running.isEmpty, !self.localPages.editing, self.staffLogin == nil, !self.gitSyncInFlight,
                               self.employeeWorkspace.idleForUpdate, !MiniWindowsCast.shared.running,
                               WorkspaceRouter.shared.graph.sessions.isEmpty else { return nil }
                         return self.selection.page?.rawValue
