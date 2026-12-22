@@ -5,7 +5,7 @@ import { competitionBound, competitionCountries, competitionInRange, competition
 
 describe('assistant destination access', () => {
   const member = { wcaId: '', isAdmin: false };
-  it.each(['/admin/users', '/zh/platform/admin/courses?edit=true', '/org', '/learn', '/platform', '/courses'])(
+  it.each(['/admin/users', '/zh/platform/admin/courses?edit=true', '/org', '/learn', '/platform', '/courses', '/zh/courses', '/bp', '/en/daily/1'])(
     'keeps an unauthorized open request for %s in chat', href => {
       expect(assistantEntryAccess(href, null)).toBe('login');
       expect(assistantEntryAccess(href, member)).toBe('restricted');

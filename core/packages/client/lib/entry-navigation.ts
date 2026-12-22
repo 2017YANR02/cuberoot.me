@@ -316,6 +316,16 @@ export function installEntryNavigation(): () => void {
   };
 }
 
+// Update only the current entry, preserving router state and the URL.
+export function updateEntryMetadata(key: 'cuberootChatReturn', value: object | undefined): void {
+  try {
+    const state = { ...window.history.state };
+    if (value === undefined) delete state[key];
+    else state[key] = value;
+    window.history.replaceState(state, '');
+  } catch { /* Navigation remains available when history storage is disabled. */ }
+}
+
 /** Restore a previously visited route in the current iframe entry. WKWebView
  * can delegate history traversal to the native main-frame handler. Replay the
  * browser's original state intact so the router restores its cached page. */

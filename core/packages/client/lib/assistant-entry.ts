@@ -1,5 +1,6 @@
-import { SITE_DIRECTORY_GROUPS } from '@cuberoot/shared/site-directory';
+import { ADMIN_INTERNAL_ROUTES, SITE_DIRECTORY_GROUPS } from '@cuberoot/shared/site-directory';
 import { hasAdminAccess, type WcaUser } from './auth-store';
+import { updateEntryMetadata } from './entry-navigation';
 
 const lockedEntries = new Set<string>(SITE_DIRECTORY_GROUPS.flatMap(group => group.entries
   .filter(entry => ('lockedForNonAdmin' in entry && entry.lockedForNonAdmin) || ('adminOnly' in entry && entry.adminOnly))
@@ -11,6 +12,7 @@ export function assistantEntryAccess(href: string, user: Pick<WcaUser, 'wcaId' |
   const path = local.split(/[?#]/, 1)[0].replace(/\/$/, '');
   const workspace = /^\/admin\/team(?:\/|$)/.test(path);
   const restricted = !workspace && (/^\/(?:platform\/)?admin(?:\/|$)/.test(path)
+    || ADMIN_INTERNAL_ROUTES.some(root => path === root || path.startsWith(root + '/'))
     || lockedEntries.has(path) || lockedEntries.has(local));
   const personal = path === '/notifications' || path === '/forum/mine'
     || (path === '/recon' && new URLSearchParams(local.split('?')[1]?.split('#')[0]).get('favorites') === 'true')
@@ -40,12 +42,10 @@ export function saveChatReturn(chat: string, log?: HTMLElement | null, target?: 
     chat, message: row?.dataset.chatMessage, top: log?.scrollTop ?? 0,
     offset: row && log ? row.offsetTop - log.scrollTop : 0,
   };
-  try { window.history.replaceState({ ...window.history.state, [key]: point }, ''); } catch { /* Navigation remains available. */ }
+  updateEntryMetadata(key, point);
 }
 
 export function clearChatReturn() {
   if (!chatReturnPoint()) return;
-  const state = { ...window.history.state };
-  delete state[key];
-  try { window.history.replaceState(state, ''); } catch { /* History storage may be disabled. */ }
+  updateEntryMetadata(key, undefined);
 }
