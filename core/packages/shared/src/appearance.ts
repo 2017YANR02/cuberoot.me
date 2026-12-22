@@ -15,6 +15,7 @@ export interface AppearancePreferences {
   accent: AccentId | null;
   lightBackground: HomeBackgroundChoice;
   darkBackground: HomeBackgroundChoice;
+  homeScene?: HomeScene;
 }
 
 export const DEFAULT_APPEARANCE_PREFERENCES: Readonly<AppearancePreferences> = {
@@ -24,6 +25,7 @@ export const DEFAULT_APPEARANCE_PREFERENCES: Readonly<AppearancePreferences> = {
 
 export function normalizeAppearancePreferences(value?: Partial<AppearancePreferences> | null): AppearancePreferences {
   return {
+    ...(value?.homeScene === 'tiles' || value?.homeScene === 'tide' ? { homeScene: value.homeScene } : {}),
     locale: value?.locale === 'zh' ? 'zh' : 'en',
     theme: value?.theme === 'light' || value?.theme === 'dark' ? value.theme : 'system',
     palette: isPaletteId(value?.palette) ? value.palette : null,
@@ -40,6 +42,7 @@ export function decodeAppearancePreferences(value: unknown): AppearancePreferenc
   if (!['en', 'zh'].includes(p.locale) || !['system', 'light', 'dark'].includes(p.theme)
     || !(p.palette === null || isPaletteId(p.palette)) || !['normal', 'soft'].includes(p.contrast)
     || !(p.accent === null || findAccentColor(p.accent))
+    || (p.homeScene !== undefined && p.homeScene !== 'tiles' && p.homeScene !== 'tide')
     || !isHomeBackgroundChoice(p.lightBackground) || !isHomeBackgroundChoice(p.darkBackground)) return null;
   return normalizeAppearancePreferences(p);
 }

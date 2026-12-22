@@ -10,6 +10,9 @@ export { Glass, SegmentedControl as GlassSegmentedControl, TabBar as GlassTabBar
 export { animateGlassMorph } from '@app-foundation/ui-controls/glass-morph';
 export { runViewTransition } from './view-transition';
 export { setAccentRoot } from './appearance-accent';
+export { SceneOptions, HOME_SCENES } from './scenes/SceneOptions';
+export { useDropSound } from './scenes/drop-sound';
+export { SceneCanvas } from './scenes/SceneCanvas';
 export { AppearanceBackground } from './AppearanceBackground';
 export { AppearanceSettings, AppearanceThemeControl, AppearanceAccentControl, AppearanceBackgroundControl, AppearanceBackdropControls } from './AppearanceSettings';
 export { AppAppearanceSettings } from './AppAppearanceSettings';

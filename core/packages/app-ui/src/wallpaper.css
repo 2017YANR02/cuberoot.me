@@ -1,4 +1,4 @@
-.wall-add, .wall-thumb > button:last-child, .wall-editor button {
+.wall-add, .wall-thumb > button:last-child, :is(.wall-editor, .wall-top, .wall-actions) > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -76,7 +76,7 @@ dialog.wall-editor {
   border-inline: 1px solid var(--border-strong);
   z-index: 1;
 }
-.wall-editor button {
+:is(.wall-editor, .wall-top, .wall-actions) > button {
   border-radius: 999px;
   min-height: 38px;
   min-width: 40px;
@@ -95,7 +95,7 @@ dialog.wall-editor {
 .wall-top button, .wall-panel, .wall-editor .wall-back { background: var(--popover); box-shadow: 0 2px 16px color-mix(in srgb, var(--foreground) 10%, transparent); }
 .wall-editor .wall-done { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
 .wall-editor .wall-delete { color: var(--destructive); }
-.wall-editor button:hover { filter: brightness(.94); }
+:is(.wall-editor, .wall-top, .wall-actions) > button:hover { filter: brightness(.94); }
 .wall-panel {
   bottom: calc(14px + env(safe-area-inset-bottom));
   width: min(390px, 94vw);

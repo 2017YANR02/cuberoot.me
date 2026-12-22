@@ -599,7 +599,7 @@ export const APP_BOOT_EARLY_SCRIPT = `(function () {
     // Background rendering has a canvas fallback. A worker import can still
     // report to window during teardown while the page is starting.
     if (item.url && item.url.indexOf('/turbopack-worker-') !== -1 &&
-        /importScripts.*packages_client_components_home-scene_worker_ts_/.test(item.message)) return false;
+        /importScripts.*packages_(?:client_components|app-ui_src_scenes)_home-scene_worker_ts_/.test(item.message)) return false;
     var combined = item.name + ' ' + item.message + ' ' + (item.url || '');
     if (/_next\\/static\\/chunks/i.test(combined)) return true;
     return /ChunkLoadError|Failed to load chunk|Loading chunk|dynamically imported module|module script|CSS_CHUNK_LOAD_FAILED/i.test(combined);

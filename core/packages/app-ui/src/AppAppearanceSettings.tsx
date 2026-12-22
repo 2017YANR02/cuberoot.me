@@ -30,7 +30,7 @@ export function AppAppearanceSettings({ onClose, footer, ...props }: AppearanceS
     </header>
     <div className="app-appearance-settings-scroll settings-typography">
       <div className="app-appearance-settings-sections">
-        <section className="app-appearance-settings-card" aria-label={generalTitle}>
+        <section className="app-appearance-settings-card" data-site-surface="panel" aria-label={generalTitle}>
           <h2 className="app-appearance-settings-section-title">{generalTitle}</h2>
           <div className="appearance-setting-rows">
             <div className="app-appearance-settings-language accent-color-select">
@@ -47,7 +47,7 @@ export function AppAppearanceSettings({ onClose, footer, ...props }: AppearanceS
             </div>
           </div>
         </section>
-        <section className="app-appearance-settings-card" aria-label={appearanceTitle}>
+        <section className="app-appearance-settings-card" data-site-surface="panel" aria-label={appearanceTitle}>
           <h2 className="app-appearance-settings-section-title">{appearanceTitle}</h2>
           <AppearanceSettings {...props} />
         </section>

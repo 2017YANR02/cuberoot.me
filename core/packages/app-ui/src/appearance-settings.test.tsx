@@ -10,11 +10,12 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 const click = async (element: Element) => { await act(async () => (element as HTMLElement).click()); };
 const option = (label: string) => [...document.querySelectorAll('.compact-select-option')].find(el => el.textContent === label)!;
 
@@ -32,11 +33,15 @@ it('switches palette to explicit system/light/dark through the same controlled U
 it('edits only the current scheme background and keeps the selected thumbnail accessible', async () => {
   const change = vi.fn();
   await act(async () => root.render(<AppearanceSettings value={{ ...DEFAULT_APPEARANCE_PREFERENCES, darkBackground: '03' }}
-    effectiveTheme="dark" onChange={change} backgroundAssetRoot="https://cuberoot.me/assets/home-backgrounds/v1" />));
+    effectiveTheme="dark" onChange={change} backgroundAsset={name => `https://cuberoot.me/assets/home-backgrounds/v1/${name}.webp`} />));
   const buttons = host.querySelectorAll('.site-background-option');
-  expect(buttons[2].getAttribute('aria-pressed')).toBe('true');
-  expect(buttons[0].querySelector('img')?.src).toBe('https://cuberoot.me/assets/home-backgrounds/v1/01.webp');
-  await click(buttons[0]);
+  const tiles = [...buttons].find(button => button.textContent === 'Tiles')!;
+  await click(tiles);
+  expect(change).toHaveBeenLastCalledWith({ darkBackground: 'transparent', homeScene: 'tiles' });
+  const images = [...buttons].filter(button => button.querySelector('img'));
+  expect(images[2].getAttribute('aria-pressed')).toBe('true');
+  expect(images[0].querySelector('img')?.src).toBe('https://cuberoot.me/assets/home-backgrounds/v1/01-thumb.webp');
+  await click(images[0]);
   expect(change).toHaveBeenLastCalledWith({ darkBackground: '01' });
   const solidButton = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Backdrop"] button')]
     .find(button => button.textContent === 'Solid color')!;

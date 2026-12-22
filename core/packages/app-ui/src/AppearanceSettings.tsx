@@ -1,15 +1,18 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { publicBackgroundAsset } from './background-asset';
 import { WallpaperPicker } from './WallpaperPicker';
 import { useWallpaperId } from './wallpaper';
-import { Check, Monitor, Moon, Sun } from 'lucide-react';
+import { SceneOptions } from './scenes/SceneOptions';
+import { useDropSound } from './scenes/drop-sound';
+import { Check, Monitor, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
 import { HexColorPicker } from 'react-colorful';
 import { CompactSelect } from '@cuberoot/timer-ui/compact-select';
 import BoolToggle from '@cuberoot/timer-ui/bool-toggle';
 import LiquidGlassChips from '@cuberoot/timer-ui/liquid-glass-chips';
 import {
-  ACCENT_COLORS, findAccentColor, PALETTES, HOME_BACKGROUNDS, HOME_BACKGROUND_ASSETS,
+  ACCENT_COLORS, findAccentColor, PALETTES, HOME_BACKGROUNDS,
   resolveHomeBackground, type AccentId, type AppearancePreferences, type HomeBackgroundChoice,
 } from '@cuberoot/shared/appearance';
 import '@cuberoot/timer-ui/compact-select.css';
@@ -112,8 +115,8 @@ export function AppearanceBackdropControls({ language, enabled, contrast, onEnab
   </>;
 }
 
-export function AppearanceBackgroundControl({ language, choice, scheme, assetRoot = HOME_BACKGROUND_ASSETS, onChange, onPreview, dynamicOptions, onApplyPhoto, managePhotos }: {
-  language: Language; choice: HomeBackgroundChoice; scheme: 'light' | 'dark'; assetRoot?: string; dynamicOptions?: ReactNode;
+export function AppearanceBackgroundControl({ language, choice, scheme, backgroundAsset = publicBackgroundAsset, onChange, onPreview, dynamicOptions, onApplyPhoto, managePhotos }: {
+  language: Language; choice: HomeBackgroundChoice; scheme: 'light' | 'dark'; backgroundAsset?: typeof publicBackgroundAsset; dynamicOptions?: ReactNode;
   managePhotos?: () => void;
   onApplyPhoto: (both: boolean) => void;
   onChange: (choice: HomeBackgroundChoice) => void; onPreview?: (choice: HomeBackgroundChoice | null) => void;
@@ -130,7 +133,7 @@ export function AppearanceBackgroundControl({ language, choice, scheme, assetRoo
       onPointerEnter={event => { if (event.pointerType !== 'touch') onPreview?.(item.id); }}
       onFocus={() => onPreview?.(item.id)} onBlur={() => onPreview?.(null)}
       onClick={() => onChange(item.id)}>
-      <img src={`${assetRoot}/${item.id}.webp`} alt="" width={1672} height={941} loading="lazy" decoding="async" />
+      <img src={backgroundAsset(`${item.id}-thumb`)} alt="" width={160} height={90} loading="lazy" decoding="async" />
       <span className="site-background-caption"><span>{item[language]}</span>
         <span className="site-background-check">{active?.id === item.id && <Check size={13} />}</span></span>
     </button>)}</div>
@@ -142,14 +145,17 @@ export interface AppearanceSettingsProps {
   effectiveTheme: 'light' | 'dark';
   onChange: (patch: Patch) => void;
   onPreview?: Preview;
-  backgroundAssetRoot?: string;
+  backgroundAsset?: typeof publicBackgroundAsset;
+  onOpenWater?: () => void;
 }
 
 /** Controlled controls shared by the website and installed clients; hosts own persistence. */
-export function AppearanceSettings({ value, effectiveTheme, onChange, onPreview, backgroundAssetRoot }: AppearanceSettingsProps) {
+export function AppearanceSettings({ value, effectiveTheme, onChange, onPreview, backgroundAsset, onOpenWater }: AppearanceSettingsProps) {
   const backgroundKey = effectiveTheme === 'dark' ? 'darkBackground' : 'lightBackground';
   const choice = value[backgroundKey];
-  const enabled = !!resolveHomeBackground(choice, effectiveTheme);
+  const enabled = choice !== 'none';
+  const [sound, toggleSound] = useDropSound();
+  const SoundIcon = sound ? Volume2 : VolumeX;
   return <div className="appearance-settings-body">
     <div className="appearance-setting-rows">
       <AppearanceThemeControl language={value.locale} theme={value.theme} palette={value.palette} onChange={onChange} onPreview={onPreview} />
@@ -159,8 +165,17 @@ export function AppearanceSettings({ value, effectiveTheme, onChange, onPreview,
         onEnabledChange={enabled => onChange({ [backgroundKey]: enabled ? readRememberedAppearanceBackground(effectiveTheme) : 'none' })}
         onContrastChange={contrast => onChange({ contrast })} />
     </div>
-    {enabled && <AppearanceBackgroundControl language={value.locale} choice={choice} scheme={effectiveTheme} assetRoot={backgroundAssetRoot}
+    {enabled && <AppearanceBackgroundControl language={value.locale} choice={choice} scheme={effectiveTheme} backgroundAsset={backgroundAsset}
       onApplyPhoto={both => onChange(both ? { lightBackground: 'auto', darkBackground: 'auto' } : { [backgroundKey]: 'auto' })}
+      dynamicOptions={<SceneOptions language={value.locale} theme={effectiveTheme} scene={value.homeScene ?? 'tide'} choice={choice}
+        onSelect={homeScene => onChange({ [backgroundKey]: 'transparent', homeScene })}
+        onPreview={homeScene => onPreview?.(homeScene ? { [backgroundKey]: 'transparent', homeScene } : null)}>
+        {onOpenWater && <button type="button" className="scene-demo-link" onClick={onOpenWater}>
+          {{ zh: '双源干涉', en: 'Wave interference' }[value.locale]}
+        </button>}
+        <button type="button" className="water-sound" aria-label={{ zh: '水滴声', en: 'Water drop sounds' }[value.locale]}
+          aria-pressed={sound} onClick={toggleSound}><SoundIcon size={18} aria-hidden /></button>
+      </SceneOptions>}
       onChange={choice => onChange({ [backgroundKey]: choice })}
       onPreview={choice => onPreview?.(choice === null ? null : { [backgroundKey]: choice })} />}
   </div>;

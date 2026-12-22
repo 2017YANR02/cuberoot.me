@@ -14,6 +14,10 @@ export function readAppearancePreferences(fallback: Partial<AppearancePreference
     try { saved = localStorage.getItem(key); } catch { /* Defaults remain usable. */ }
     if (saved !== null && saved !== undefined) value[field] = saved;
   }
+  try {
+    const scene = localStorage.getItem(`${HOME_BACKGROUND_KEY}.scene`);
+    if (scene) value.homeScene = scene;
+  } catch { /* Use this visit's preference. */ }
   return normalizeAppearancePreferences(value);
 }
 
@@ -21,12 +25,13 @@ export function readAppearancePreferences(fallback: Partial<AppearancePreference
 export function persistAppearancePreferences(input: AppearancePreferences): void {
   const value = normalizeAppearancePreferences(input);
   const entries: [string, string | null][] = Object.entries(keys)
-    .map(([field, key]) => [key, value[field as keyof AppearancePreferences]]);
+    .map(([field, key]) => [key, value[field as keyof typeof keys]]);
+  if (value.homeScene) entries.push([`${HOME_BACKGROUND_KEY}.scene`, value.homeScene]);
   for (const scheme of ['light', 'dark'] as const) {
     const next = value[scheme === 'light' ? 'lightBackground' : 'darkBackground'];
     const old = localStorage.getItem(`${HOME_BACKGROUND_KEY}.${scheme}`);
-    const remembered = resolveHomeBackground(next, scheme) ? next
-      : isHomeBackgroundChoice(old) && resolveHomeBackground(old, scheme) ? old : null;
+    const remembered = (next === 'transparent' && value.homeScene) || resolveHomeBackground(next, scheme) ? next
+      : isHomeBackgroundChoice(old) && (resolveHomeBackground(old, scheme) || (old === 'transparent' && value.homeScene)) ? old : null;
     if (remembered) entries.push([`${HOME_BACKGROUND_KEY}.last-image.${scheme}`, remembered]);
   }
   const previous = entries.map(([key]) => [key, localStorage.getItem(key)] as const);
@@ -48,7 +53,7 @@ export function persistAppearancePreferences(input: AppearancePreferences): void
 export function readRememberedAppearanceBackground(scheme: 'light' | 'dark'): HomeBackgroundChoice {
   try {
     const saved = localStorage.getItem(`${HOME_BACKGROUND_KEY}.last-image.${scheme}`);
-    if (isHomeBackgroundChoice(saved) && resolveHomeBackground(saved, scheme)) return saved;
+    if (isHomeBackgroundChoice(saved) && (saved === 'transparent' || resolveHomeBackground(saved, scheme))) return saved;
   } catch { /* The first enabled scene uses the automatic scheme default. */ }
   return 'auto';
 }

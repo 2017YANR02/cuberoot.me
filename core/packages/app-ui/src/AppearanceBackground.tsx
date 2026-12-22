@@ -1,28 +1,34 @@
 'use client';
 
 import { useEffect, useState, type CSSProperties } from 'react';
-import { HOME_BACKGROUND_ASSETS, resolveHomeBackground, type HomeBackgroundChoice } from '@cuberoot/shared/appearance';
+import { publicBackgroundAsset } from './background-asset';
+import { resolveHomeBackground, type HomeBackgroundChoice, type HomeScene } from '@cuberoot/shared/appearance';
+import { SceneCanvas } from './scenes/SceneCanvas';
 import './appearance-background.css';
 import { usePhoto, useWallpaperId } from './wallpaper';
 import { WallpaperImage, usePhotoPreview } from './WallpaperImage';
 
 /** One decorative layer; hosts provide asset origins, never executable code. */
-export function AppearanceBackground({ choice, scheme, assetRoot = HOME_BACKGROUND_ASSETS, enabled = true, manageDocument = true }: {
+export function AppearanceBackground({ choice, scheme, homeScene, backgroundAsset = publicBackgroundAsset, enabled = true, manageDocument = true, paint = true }: {
   choice: HomeBackgroundChoice;
+  homeScene?: HomeScene;
   scheme: 'light' | 'dark';
-  assetRoot?: string;
+  backgroundAsset?: typeof publicBackgroundAsset;
   enabled?: boolean;
   manageDocument?: boolean;
+  /** Keep document material tokens when an installed host paints the image. */
+  paint?: boolean;
 }) {
   const scene = resolveHomeBackground(choice, scheme);
-  const source = scene ? `${assetRoot.replace(/\/$/, '')}/${scene.id}.webp` : null;
+  const source = scene ? backgroundAsset(scene.id) : null;
   const [failedSource, setFailedSource] = useState<string | null>(null);
-  useEffect(() => { setFailedSource(null); }, [choice, scheme, assetRoot]);
+  useEffect(() => { setFailedSource(null); }, [choice, scheme, backgroundAsset]);
   const active = enabled && scene && source !== failedSource;
-  const stored = usePhoto(useWallpaperId(scheme, choice));
+  const dynamic = enabled && choice === 'transparent' ? homeScene : undefined;
+  const stored = usePhoto(useWallpaperId(scheme, enabled && paint ? choice : 'none'));
   const preview = usePhotoPreview();
   const photo = enabled && (preview ?? stored);
-  const material = photo ? 'custom' : active ? scene.id : null;
+  const material = photo ? 'custom' : active ? scene.id : dynamic ?? null;
   const imageFailed = enabled && source !== null && source === failedSource;
   useEffect(() => {
     if (!manageDocument) return;
@@ -36,9 +42,11 @@ export function AppearanceBackground({ choice, scheme, assetRoot = HOME_BACKGROU
       document.body.removeAttribute('data-site-scenery-failed');
     };
   }, [material, imageFailed, manageDocument]);
+  if (!paint) return null;
   if (photo) return <div className="site-scenery wall-photo" aria-hidden="true">
     <WallpaperImage photo={photo} scheme={scheme} />
   </div>;
+  if (dynamic) return <SceneCanvas scene={dynamic} />;
   if (!active || !source) return null;
   return <div className="site-scenery" aria-hidden="true"
     style={{ '--site-scene-position': scene.position } as CSSProperties}>

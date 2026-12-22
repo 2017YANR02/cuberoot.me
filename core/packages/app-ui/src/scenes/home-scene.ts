@@ -1,5 +1,5 @@
 import type { HomeScene } from '@cuberoot/shared/appearance';
-import { readDropSound } from '@/hooks/useHomeBackgroundChoice';
+import { readDropSound } from './drop-sound';
 import { createDropSound } from './home-water-sound';
 import type { WaterSource } from './home-water';
 import { createSceneRenderer, type SceneEvent, type SceneMessage } from './home-scene-renderer';
@@ -118,7 +118,7 @@ export function mountHomeScene(canvas: HTMLCanvasElement, scene: HomeScene, retr
     cancelPress();
     const target = e.target;
     if (!e.isTrusted || !e.isPrimary || e.defaultPrevented || !(target instanceof Element)) return;
-    if (demo ? target !== canvas : !target.closest('.landing-page') || target.closest('.water-sound')) return;
+    if (demo ? target !== canvas : !target.closest('.landing-page, .app-shell--appearance, .app-shell--account') || target.closest('.water-sound')) return;
     // Foreground controls get the drop, but retain their own long-press and drag behavior.
     soundOnly = !demo && !!target.closest(
       'a,button,input,textarea,select,label,summary,video,audio,[contenteditable],[role="button"],[role="dialog"],[role="menu"],.card,.landing-card,.appearance-menu',

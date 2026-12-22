@@ -1,23 +1,21 @@
 'use client';
 
 import { openInstalledAppearance, useInstalledShellNavigation } from '@/lib/installed-shell-navigation';
+import { usePagePaintsBackdrop } from '@/lib/installed-content';
 
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { AppearanceBackground, AppearanceBackgroundControl } from '@cuberoot/app-ui/appearance';
-import { Check } from '@app-foundation/icons/lucide';
+import { SceneOptions } from '@cuberoot/app-ui/appearance';
+export { HOME_SCENES } from '@cuberoot/app-ui/appearance';
 import type { HomeScene } from '@cuberoot/shared/appearance';
-import dynamic from 'next/dynamic';
 import { useHomeBackgroundChoice, useHomeScene } from '@/hooks/useHomeBackgroundChoice';
-import { HOME_BACKGROUND_ASSETS as ASSET_ROOT, type HomeBackgroundChoice } from '@/lib/home-backgrounds';
+import type { HomeBackgroundChoice } from '@/lib/home-backgrounds';
 import { tr, useLang } from '@/i18n/tr';
 import { useEffectiveTheme } from '@/lib/theme';
 import AppLink from './AppLink';
 import WaterSoundButton from './WaterSoundButton';
 import './site-background.css';
-
-// Keep the scene renderers out of the global shell until the gallery opens.
-const HomeSceneThumbnail = dynamic(() => import('./HomeSceneThumbnail'));
 
 const BACKGROUND_PREVIEW_EVENT = 'site-background-preview';
 type BackgroundPreview = { theme: 'light' | 'dark'; choice: HomeBackgroundChoice; scene?: HomeScene } | null;
@@ -38,6 +36,7 @@ export function useBackgroundPreview(theme: 'light' | 'dark') {
 
 /** One document-level landscape; preference and assets retain their existing keys. */
 export default function SiteBackground({ manageDocument = true }: { manageDocument?: boolean } = {}) {
+  const paint = usePagePaintsBackdrop();
   const [ready, setReady] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [savedChoice] = useHomeBackgroundChoice(theme);
@@ -69,38 +68,20 @@ export default function SiteBackground({ manageDocument = true }: { manageDocume
     };
   }, [pathname]);
 
-  return <AppearanceBackground choice={choice} scheme={theme} enabled={ready && !pathname?.startsWith('/auth/')} manageDocument={manageDocument} />;
+  return <AppearanceBackground choice={choice} scheme={theme} enabled={ready && !pathname?.startsWith('/auth/')}
+    paint={paint} manageDocument={manageDocument} />;
 }
-
-export const HOME_SCENES = {
-  tide: { zh: '水光', en: 'Water' },
-  tiles: { zh: '方糖', en: 'Tiles' },
-} as const;
 
 export function DynamicBackgroundOptions() {
   const theme = useEffectiveTheme();
   const language = useLang();
   const [scene, selectScene] = useHomeScene(theme);
   const [choice] = useHomeBackgroundChoice(theme);
-  return <>
-    <div className="site-background-category site-background-dynamic">
-      <strong>{tr({ zh: '动态', en: 'Dynamic' })}</strong>
-      <AppLink href="/water" onClick={endBackgroundPreview}>{tr({ zh: '双源干涉', en: 'Wave interference' })}</AppLink>
-      <WaterSoundButton />
-    </div>
-    {(['tide', 'tiles'] as const).map(id => {
-      const selected = choice === 'transparent' && scene === id;
-      const preview = () => previewBackground({ theme, choice: 'transparent', scene: id });
-      return <button key={id} type="button" className="site-background-option" aria-pressed={selected}
-        onPointerEnter={event => { if (event.pointerType !== 'touch') preview(); }}
-        onFocus={preview} onBlur={endBackgroundPreview}
-        onClick={() => { selectScene(id); endBackgroundPreview(); }}>
-        <HomeSceneThumbnail scene={id} scheme={theme} />
-        <span className="site-background-caption">{HOME_SCENES[id][language]}
-          <span className="site-background-check">{selected && <Check size={13} />}</span></span>
-      </button>;
-    })}
-  </>;
+  return <SceneOptions language={language} theme={theme} scene={scene} choice={choice}
+    onSelect={selectScene} onPreview={id => previewBackground(id ? { theme, scene: id, choice: 'transparent' } : null)}>
+    <AppLink href="/water" onClick={endBackgroundPreview}>{tr({ zh: '双源干涉', en: 'Wave interference' })}</AppLink>
+    <WaterSoundButton />
+  </SceneOptions>;
 }
 
 /** The same expanded selector is available in every appearance menu. */
@@ -111,7 +92,7 @@ export function SiteBackgroundControl() {
   const [choice, selectBackground] = useHomeBackgroundChoice(theme);
   const language = useLang();
   useEffect(() => endBackgroundPreview, [theme]);
-  return <AppearanceBackgroundControl managePhotos={installed ? openInstalledAppearance : undefined} language={language} choice={choice} scheme={theme} assetRoot={ASSET_ROOT} dynamicOptions={<DynamicBackgroundOptions />}
+  return <AppearanceBackgroundControl managePhotos={installed ? openInstalledAppearance : undefined} language={language} choice={choice} scheme={theme} dynamicOptions={<DynamicBackgroundOptions />}
     onApplyPhoto={both => { selectBackground('auto'); if (both) selectOther('auto'); }}
     onChange={value => { selectBackground(value); endBackgroundPreview(); }}
     onPreview={value => previewBackground(value === null ? null : { theme, choice: value })} />;

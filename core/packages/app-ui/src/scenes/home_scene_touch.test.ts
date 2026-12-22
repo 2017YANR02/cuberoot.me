@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SceneEvent } from '@/components/home-scene-renderer';
+import type { SceneEvent } from './home-scene-renderer';
 
 const received: SceneEvent[] = [];
 const playSound = vi.fn();
 
-vi.mock('@/hooks/useHomeBackgroundChoice', () => ({
+vi.mock('./drop-sound', () => ({
   readDropSound: () => true,
 }));
 
-vi.mock('@/components/home-water-sound', () => ({
+vi.mock('./home-water-sound', () => ({
   createDropSound: () => ({
     play: playSound,
     close: vi.fn(),
@@ -17,17 +17,17 @@ vi.mock('@/components/home-water-sound', () => ({
   }),
 }));
 
-vi.mock('@/components/home-scene-renderer', () => ({
+vi.mock('./home-scene-renderer', () => ({
   createSceneRenderer: () => (event: SceneEvent) => {
     received.push(event);
   },
 }));
 
-vi.mock('@/components/home-tiles', () => ({
+vi.mock('./home-tiles', () => ({
   tilePalette: () => ({ red: '#f00', blue: '#00f', dpr: 2 }),
 }));
 
-import { mountHomeScene } from '@/components/home-scene';
+import { mountHomeScene } from './home-scene';
 
 function wrapTrusted(listener: EventListenerOrEventListenerObject): EventListener {
   return (event: Event) => {

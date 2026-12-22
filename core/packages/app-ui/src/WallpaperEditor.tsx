@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Eye, RotateCcw, Smartphone, Monitor, Trash2 } from 'lucide-react';
+import { useTimerConfirm } from '@cuberoot/timer-ui';
 import { center, defaults, moveWallpaper, importPhoto, photoTypes, updatePhoto, type Adjustments, type Draft, type Scheme } from './wallpaper';
 import { previewPhoto, useViewport, WallpaperImage } from './WallpaperImage';
 
@@ -13,6 +14,7 @@ export function WallpaperEditor({ initial, scheme, language, close, apply }: {
   initial: Draft; scheme: Scheme; language: 'zh' | 'en'; close: () => void; apply: (id: string, both: boolean) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const confirm = useTimerConfirm();
   const stage = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const tap = useRef<{ point: Point; time: number } | null>(null);
@@ -67,7 +69,12 @@ export function WallpaperEditor({ initial, scheme, language, close, apply }: {
     return () => el.removeEventListener('wheel', wheel);
   });
   async function save(remove = false) {
-    if (remove && !window.confirm(t('从本机删除这张背景图片？', 'Delete this photo from device backgrounds?'))) return;
+    if (remove && !await confirm({
+      message: t('从本机删除这张背景图片？', 'Delete this photo from device backgrounds?'),
+      confirmLabel: t('删除', 'Delete'),
+      destructive: true,
+      portalTarget: dialog.current,
+    })) return;
     setBusy(true);
     try {
       const other = scheme === 'light' ? 'dark' : 'light';
