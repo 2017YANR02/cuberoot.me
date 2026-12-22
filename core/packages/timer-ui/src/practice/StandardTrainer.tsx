@@ -1808,19 +1808,27 @@ export function StandardTrainer<C extends PracticeCube>({
                 </select>}
                 {!isMemo && (
                   <>
-                    <select
-                      disabled={splitActive || !!room || timerState !== TimerState.NOT_RUNNING}
-                      value={String(mode === 'recap')}
-                      onChange={event => { const covered = event.currentTarget.value === 'true'; const next = covered ? 'recap' : 'train';
-                        lastTrainingMode.current = next;
-                        if (trainingHost) void setModeParam(next);
-                        setMode(next); }}
-                      aria-label={tr({ zh: '出题方式', en: 'Draw mode' })}
-                      className="native-select"
-                    >
-                      <option value="true">{tr({ zh: '覆盖', en: 'Coverage' })}</option>
-                      <option value="false">{tr({ zh: '随机', en: 'Random' })}</option>
-                    </select>
+                    <div className="trainer-draw-control">
+                      <select
+                        disabled={splitActive || !!room || timerState !== TimerState.NOT_RUNNING}
+                        value={String(mode === 'recap')}
+                        onChange={event => { const covered = event.currentTarget.value === 'true'; const next = covered ? 'recap' : 'train';
+                          lastTrainingMode.current = next;
+                          if (trainingHost) void setModeParam(next);
+                          setMode(next); }}
+                        aria-label={tr({ zh: '出题方式', en: 'Draw mode' })}
+                        className="native-select"
+                      >
+                        <option value="true">{tr({ zh: '覆盖', en: 'Coverage' })}</option>
+                        <option value="false">{tr({ zh: '随机', en: 'Random' })}</option>
+                      </select>
+                      {mode === 'recap' && (
+                        <Tooltip openOnClick content={tr({ zh: '覆盖:每轮每个选中 case 各出一次,全部完成后开始下一轮', en: 'Coverage: show every selected case once per round, then start the next round' })}>
+                          {tip => <button {...tip} type="button" className="trainer-opts-help-icon" data-no-timer
+                            aria-label={tr({ zh: '出题方式说明', en: 'About draw modes' })}><HelpCircle size={15} /></button>}
+                        </Tooltip>
+                      )}
+                    </div>
                     {probSupported && mode === 'train' && (
                       <div className="trainer-opts-row">
                         <span className="trainer-opts-label">{tr({ zh: '概率', en: 'Odds' })}</span>
@@ -1866,10 +1874,6 @@ export function StandardTrainer<C extends PracticeCube>({
                         >
                           <RotateCcw size={13} /> {tr({ zh: '重置', en: 'Reset' })}
                         </button>
-                        <Tooltip openOnClick content={tr({ zh: '覆盖:每轮每个选中 case 各出一次,全部完成后开始下一轮', en: 'Coverage: show every selected case once per round, then start the next round' })}>
-                          {tip => <button {...tip} type="button" className="trainer-opts-help-icon" data-no-timer
-                            aria-label={tr({ zh: '出题方式说明', en: 'About draw modes' })}><HelpCircle size={15} /></button>}
-                        </Tooltip>
                       </>
                     )}
                   </>
@@ -2120,11 +2124,20 @@ export function StandardTrainer<C extends PracticeCube>({
                 )}
                 {/* 计时练的这几把也算复习。 */}
                 {timing && (
-                  <BoolToggle
-                    value={srsFromSolves}
-                    onChange={setSrsFromSolves}
-                    label={tr({ zh: '成绩计入记忆', en: 'Solves feed memory' })}
-                  />
+                  <div className="trainer-draw-control">
+                    <BoolToggle
+                      value={srsFromSolves}
+                      onChange={setSrsFromSolves}
+                      label={tr({ zh: '成绩计入记忆', en: 'Solves feed memory' })}
+                    />
+                    <Tooltip openOnClick content={tr({
+                        zh: 'DNF 记「忘了」,明显慢于本场中位数记「犹豫」,正常记「记得」,明显快记「秒答」。同一个 case 每到期一次只计一把,连做十把不会把间隔吹上天',
+                        en: 'A DNF counts as “forgot”, clearly slower than your session median as “hard”, normal as “good”, clearly faster as “easy”. Each case counts once per time it comes due, so ten reps in a row can’t inflate the interval',
+                      })}>
+                      {tip => <button {...tip} type="button" className="trainer-opts-help-icon" data-no-timer
+                        aria-label={tr({ zh: '成绩计入记忆说明', en: 'About solves feeding memory' })}><HelpCircle size={15} /></button>}
+                    </Tooltip>
+                  </div>
                 )}
                 {/* 三条一屏时「上一个」整屏回看,改叫「上三个」。 */}
                 {!splitActive && (
@@ -2160,15 +2173,6 @@ export function StandardTrainer<C extends PracticeCube>({
                     ? tr({ zh: `至少选择 ${doubleZbll ? 4 : 2} 个 case 才能分屏`, en: `Select at least ${doubleZbll ? 4 : 2} cases to use split view` })
                     : tr({ zh: '先离开多设备房间，再开启单屏分工', en: 'Leave the multi-device room before starting a shared-screen drill' })}
                 </div>
-              )}
-              {timing && (
-                <Tooltip openOnClick content={tr({
-                    zh: 'DNF 记「忘了」,明显慢于本场中位数记「犹豫」,正常记「记得」,明显快记「秒答」。同一个 case 每到期一次只计一把,连做十把不会把间隔吹上天',
-                    en: 'A DNF counts as “forgot”, clearly slower than your session median as “hard”, normal as “good”, clearly faster as “easy”. Each case counts once per time it comes due, so ten reps in a row can’t inflate the interval',
-                  })}>
-                  {tip => <button {...tip} type="button" className="trainer-opts-btn is-ghost" data-no-timer
-                    aria-label={tr({ zh: '成绩计入记忆说明', en: 'About solves feeding memory' })}><HelpCircle size={15} /></button>}
-                </Tooltip>
               )}
               {/* 合练和双底不使用单套公式集的 PDF 契约。 */}
               {PdfButton && !isMix && !doubleZbll && printableCases.length > 0 && (

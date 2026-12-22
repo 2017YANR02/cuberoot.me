@@ -2,37 +2,16 @@
 
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { TimerPreScrambleSettings, TimerSmartCubeSettingsFields } from '@cuberoot/timer-ui';
+import { TrainerCubeSettings } from '@cuberoot/timer-ui/practice/TrainerCubeSettings';
 import { WebTimerDeviceCenter, useBluetoothButtonRef, useWebCubePicker } from '@/app/[lang]/timer/_shared/WebTimerDevices';
-import BoolToggle from '@/components/BoolToggle';
 import '@/components/wca-source.css';
 import '@cuberoot/timer-ui/timer-settings-panel.css';
 import { updateSettings, useSettings } from '@/app/[lang]/timer/_lib/settings';
 import BluetoothModal from '@/components/BluetoothModal';
-import { tr } from '@/i18n/tr';
 import { mayUseMiniProgramBridge } from '@/lib/bluetooth';
 import { trainingCubePanelProps } from '@/app/[lang]/timer/_shared/useTrainingCubes';
 import { useSmartCubeConnection } from '@/lib/bluetooth/useSmartCubeConnection';
-import type { CubeStep } from '@cuberoot/shared/timer/reconstruct/steps';
 import type { TrainerCubeState } from './useTrainerCube';
-import TrainerCubeViewPicker from './TrainerCubeViewPicker';
-
-/** What each finish line is called, in the words the alg library already uses. */
-function stepLabel(step: CubeStep): string {
-  switch (step) {
-    case 'solved': return tr({ zh: '整体还原', en: 'a full solve' });
-    case 'oll': return tr({ zh: '顶层全部朝上', en: 'the last layer oriented' });
-    case 'ocll': return tr({ zh: '顶层角块朝上', en: 'the last-layer corners oriented' });
-    case 'eoll': return tr({ zh: '顶层棱块朝上', en: 'the last-layer edges oriented' });
-    case 'cpll': return tr({ zh: '顶层角块归位', en: 'the last-layer corners placed' });
-    case 'f2l': return tr({ zh: '前两层完成', en: 'the first two layers' });
-    case 'cross': return tr({ zh: '十字完成', en: 'the cross' });
-    case 'fb': return tr({ zh: '第一块完成', en: 'the first block' });
-    case 'sb': return tr({ zh: '第二块完成', en: 'the second block' });
-    case 'cll': return tr({ zh: 'CLL 完成', en: 'CLL' });
-    case 'cmll': return tr({ zh: 'CMLL 完成', en: 'CMLL' });
-  }
-}
 
 interface Props {
   supported: boolean;
@@ -46,7 +25,7 @@ interface Props {
 }
 
 export default function SmartCubeRow({ supported, externalTimerActive, state, isZh, open, onOpenChange, devicePortal, settingsPortal }: Props) {
-  const { cube, pool, activeId, stopStep, reason, view, setView, macPrompt, submitMac, cancelMac, practiceMode } = state;
+  const { cube, pool, activeId, reason, view, macPrompt, submitMac, cancelMac } = state;
   const settings = useSettings();
   const mode = view === 'timer' ? settings.liveCubeView : view;
   const triggerRef = useBluetoothButtonRef();
@@ -65,36 +44,8 @@ export default function SmartCubeRow({ supported, externalTimerActive, state, is
       if (!cube.status.connected) connection.start();
     }}
   />;
-  const trainerControls = <>
-    <div className="settings-row">
-      <span>{tr({ zh: '打乱方式', en: 'Scramble mode' })}</span>
-      <select className="settings-row-control-select" aria-label={tr({ zh: '智能魔方打乱方式', en: 'Smart cube scramble mode' })}
-        value={practiceMode} disabled={reason === 'running'}
-        onChange={event => state.setPracticeMode(event.target.value === 'virtual' ? 'virtual' : 'manual')}>
-        <option value="manual">{tr({ zh: '手动打乱', en: 'Manual scramble' })}</option>
-        <option value="virtual">{tr({ zh: '免打乱', en: 'Virtual scramble' })}</option>
-      </select>
-    </div>
-    <div className="settings-row">
-      <span>{tr({ zh: '训练视图', en: 'Training view' })}</span>
-      <TrainerCubeViewPicker value={view} onChange={setView} />
-    </div>
-    {!externalTimerActive && cube.status.connected && <div className="trainer-opts-help">
-      {tr({
-        zh: `第一下转动开始计时，${stepLabel(stopStep ?? 'solved')}后停表`,
-        en: `The first turn starts the clock. It stops at ${stepLabel(stopStep ?? 'solved')}.`,
-      })}
-    </div>}
-  </>;
-  const controls = <TimerSmartCubeSettingsFields trainerControls={trainerControls} value={settings} localize={tr}
-      onChange={patch => {
-        if (patch.liveCubeView !== undefined || patch.liveCubeFinish !== undefined) setView('timer');
-        updateSettings(patch);
-      }}
-      renderBooleanControl={({ value, onChange, label, disabled }) =>
-        <BoolToggle value={value} onChange={onChange} label={label} disabled={disabled} />}
-      orientationControl={<TimerPreScrambleSettings only="training" value={settings} onChange={updateSettings} localize={tr} />}
-    />;
+  const controls = <TrainerCubeSettings state={state} settings={settings} updateSettings={updateSettings}
+    externalTimerActive={externalTimerActive} />;
   return <>
     {supported && pool.connections}
     {supported && open && <BluetoothModal

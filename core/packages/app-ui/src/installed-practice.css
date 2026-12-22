@@ -52,3 +52,13 @@ html[data-theme=dark] .installed-practice .shell-topbar-home img { filter: brigh
 .installed-practice .trainer-root--fixed { flex: 1; min-height: 0; }
 .installed-practice .practice-scope { display: flex; justify-content: center; gap: 12px; padding: 12px; }
 .installed-practice .practice-scope select { max-width: 48%; }
+.installed-practice .timer-training-workspace__content:has(.practice-loading) {
+  position: relative;
+  padding-block: 0;
+}
+.installed-practice .practice-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}

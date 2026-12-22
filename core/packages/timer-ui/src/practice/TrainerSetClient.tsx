@@ -25,7 +25,8 @@ import { sortAlgItemsBySignedLabel } from './alg_group_order';
 import { CaseTreePicker, TrainerMarkBadge } from './trainer-components';
 import MixSetPicker from './MixSetPicker';
 import SetProgressStrip from './SetProgressStrip';
-import { ListSelect } from './PracticeHost';
+import { CompactSelect } from '../CompactSelect';
+import '../compact-select.css';
 import { resolveAlgPuzzle } from '@cuberoot/shared/timer/training-events';
 import { useAlgSrs } from './alg-srs-store';
 import './trainer.css';
@@ -268,6 +269,12 @@ export default function TrainerSetClient() {
     },
   ];
 
+  const filters = [
+    { value: 'all', label: tr({ zh: '全部情况', en: 'All cases' }) },
+    { value: 'none', label: tr({ zh: '未学', en: 'Unlearned' }) },
+    { value: 'learning', label: MARK_STATUS_LABEL.learning() },
+    { value: 'mastered', label: MARK_STATUS_LABEL.mastered() },
+  ];
   return (
     <div className="trainer-root trainer-select">
       <div className="trainer-topbar">
@@ -297,24 +304,21 @@ export default function TrainerSetClient() {
 
       <div className="trainer-marks-toolbar">
         <div className="trainer-marks-tool">
-          <ListSelect
+          <CompactSelect showArrow
             className="trainer-filter-select"
             value={markFilter}
             onChange={next => setMarkFilter(next === 'all' ? null : next as MarkFilter)}
-            items={[
-              { value: 'all', label: tr({ zh: '全部情况', en: 'All cases' }) },
-              { value: 'none', label: tr({ zh: '未学', en: 'Unlearned' }) },
-              { value: 'learning', label: MARK_STATUS_LABEL.learning() },
-              { value: 'mastered', label: MARK_STATUS_LABEL.mastered() },
-            ]}
-            allLabel={tr({ zh: '全部情况', en: 'All cases' })}
-            clearable={false}
+            items={filters}
+            label={filters.find(item => item.value === markFilter)?.label}
+            ariaLabel={tr({ zh: '全部情况', en: 'All cases' })}
           />
         </div>
         <div className="trainer-marks-tool">
-          <ListSelect
+          <CompactSelect showArrow
             className="trainer-brush-select"
-            items={brushItems}
+            items={brushItems.map(item => ({ ...item, ariaLabel: item.label,
+              label: <span className="trainer-brush-option">{item.icon}{item.label}</span> }))}
+            label={brushItems.find(item => item.value === (brush ?? 'off'))?.label}
             value={brush ?? 'off'}
             onChange={next => {
               if (next === 'select-unmastered') {
@@ -327,8 +331,7 @@ export default function TrainerSetClient() {
               }
               setBrush(next === 'off' ? null : next as TrainerMarkBrush);
             }}
-            allLabel={tr({ zh: '选情况', en: 'Pick cases' })}
-            clearable={false}
+            ariaLabel={tr({ zh: '选情况', en: 'Pick cases' })}
           />
         </div>
       </div>

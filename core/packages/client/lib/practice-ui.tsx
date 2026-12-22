@@ -9,12 +9,11 @@ import { CaseThumb } from '@/components/CaseThumb';
 import { VisualCube } from '@/components/VisualCube';
 import { Spinner } from '@/components/Spinner/Spinner';
 import { ClientLoadStatus } from '@/components/StartupStatus';
-import { ListSelect } from '@/components/ListSelect';
 import { useSettings } from '@/app/[lang]/timer/_lib/settings';
 import { useTrainingParams, useTrainingRouter, useTrainingHost, useTrainingSearchParams, useTrainingQueryState } from './training-host';
 
 configurePracticeUI({
-  Link, PageBackLink, Sq1ToolNav, CaseThumb, VisualCube, Spinner, ClientLoadStatus, ListSelect,
+  Link, PageBackLink, Sq1ToolNav, CaseThumb, VisualCube, Spinner, ClientLoadStatus,
   useSettings, useTrainingParams, useTrainingRouter, useTrainingHost,
   useTrainingSearchParams, useTrainingQueryState,
 });

@@ -1,9 +1,16 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { algCaseHref } from '@cuberoot/shared/recon/alg-case-link';
 import { encodeTimerPracticeSearch } from '@cuberoot/shared/practice/timer-practice-url';
-import { smartCubeTargetFacelets, SOLVED_SMART_CUBE_FACELETS } from '@cuberoot/shared/smart-cube/cubie';
+import { createPortal } from 'react-dom';
+import { applyCubieAlg, cubieStateFromFacelets, cubieToFacelets } from '@cuberoot/shared/smart-cube/cubie';
+import { orientCubeFacelets } from '@cuberoot/shared/timer';
+import { FaceletsCube } from '@cuberoot/timer-ui/FaceletsCube';
+import LiveCubeState, { type LiveCubeStateProps } from '@cuberoot/timer-ui/LiveCubeState';
+import { Spinner } from '@cuberoot/timer-ui/Spinner';
+import { useCubePreferences } from '@cuberoot/timer-ui/practice/cube-preferences';
+import { TrainerCubeSettings } from '@cuberoot/timer-ui/practice/TrainerCubeSettings';
+import { autoStopStep, caseTargetFacelets, trainerPhysicalScramble, trainerStepComplete } from '@cuberoot/timer-ui/practice/smartcube';
 import type { TimerStoreSettings, PracticeDestination, TimerPracticeContent } from '@cuberoot/shared/timer';
-import type { TimerSoloLayoutSettings } from '@cuberoot/shared/timer/solo-layout';
 import { TimerPracticeContentPicker, TimerPracticeMethodPicker } from '@cuberoot/timer-ui';
 import { VisualCube } from '@cuberoot/timer-ui/recon/visual-cube';
 import { PracticeImage } from '@cuberoot/timer-ui/practice/PracticeImage';
@@ -27,7 +34,9 @@ type Props = {
   destination: PracticeDestination; language: 'zh' | 'en'; active: boolean; settings: TimerStoreSettings;
   owner: string; token?: string; facelets?: string | null; orientation: string;
   project: React.ReactNode; device: React.ReactNode; blocked: boolean;
-  updateSettings(patch: Partial<TimerSoloLayoutSettings>): void;
+  turn: MutableRefObject<((move: string, facelets: string, at: number) => void) | null>;
+  gyro: Pick<LiveCubeStateProps, 'quatRef' | 'sensorBasis' | 'mirror' | 'calibrateToken'>;
+  updateSettings(patch: Partial<TimerStoreSettings>): void;
   entries: readonly TimerPracticeContent[]; entry?: TimerPracticeContent;
   nativeMenu?: React.ComponentProps<typeof TimerPracticeContentPicker>['nativeMenu'];
   back: MutableRefObject<(() => void) | null>; running: MutableRefObject<boolean>;
@@ -69,13 +78,10 @@ configurePracticeUI({
     return <PracticeImage item={set === 'lsll' ? item : undefined} orientation={orientation} fullState={fullState}
       puzzle={puzzle} set={set} image={image} mask={mask} size={size} url={assetUrl} alt={alt} />;
   },
-  Spinner: () => <progress />,
-  ClientLoadStatus: ({ label }) => <progress aria-label={label && tr(label)} />,
-  ListSelect({ value, onChange, items, className, allLabel }) {
-    return <select className={className} aria-label={allLabel} value={value} onChange={e => onChange(e.target.value)}>
-      {items.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-    </select>;
-  },
+  Spinner,
+  ClientLoadStatus: ({ label }) => <div className="practice-loading">
+    <Spinner size={26} label={tr(label ?? { zh: '加载中', en: 'Loading' })} />
+  </div>,
   useTrainingParams: <T,>() => useScreen().params as T,
   useTrainingRouter: useRouter,
   useTrainingHost: () => useScreen().portals,
@@ -85,34 +91,85 @@ configurePracticeUI({
   useSettings,
 });
 
-// Native BLE delivers absolute facelets. All draws, timing and scoring belong to the shared store.
-function useInstalledCube(opts: UseTrainerCubeOpts): PracticeCube {
-  const { facelets, orientation } = useScreen();
-  const matched = useRef(false);
-  const target = useMemo(() => opts.puzzle === '3x3' && opts.currentScramble
-    ? smartCubeTargetFacelets(opts.currentScramble, orientation) : null, [opts.puzzle, opts.currentScramble, orientation]);
-  const connected = !!target && !!facelets;
-  useEffect(() => { matched.current = false; }, [opts.currentAttempt, target]);
-  useEffect(() => {
-    const state = useTrainerStore.getState();
-    if (!opts.enabled || !facelets || !target) { matched.current = false; return; }
-    if (facelets === target && state.timerState === TimerState.NOT_RUNNING) matched.current = true;
-    else if (matched.current && facelets === SOLVED_SMART_CUBE_FACELETS) {
-      matched.current = false;
-      if (state.timerState === TimerState.RUNNING) {
-        state.stopTimer(Date.now(), 'smart-cube');
-        state.setTimerState(TimerState.NOT_RUNNING);
-      } else if (!opts.timing) state.nextScramble();
-    } else if (matched.current && opts.timing && state.timerState === TimerState.NOT_RUNNING) state.startTimer();
-  }, [facelets, target, opts.enabled, opts.timing, opts.currentAttempt]);
-  return { orientation, cube: { status: { connected } }, queue: null, armed: false,
-    reason: connected ? 'scrambling' : 'disconnected', practiceMode: 'manual', view: 'none', scrambleHint: null,
-    canAbandon: connected && matched.current, abandonAttempt() {
-      matched.current = false;
+// Consume every turn before React can coalesce multiple BLE notifications.
+function useInstalledCube(opts: UseTrainerCubeOpts) {
+  const { facelets, orientation, turn, active, blocked } = useScreen();
+  const preferences = useCubePreferences();
+  const virtual = preferences.practiceMode === 'virtual';
+  const scramble = useMemo(() => opts.puzzle === '3x3' && opts.currentScramble
+    ? trainerPhysicalScramble(opts.currentScramble, orientation) : null, [opts.puzzle, opts.currentScramble, orientation]);
+  const target = useMemo(() => caseTargetFacelets(scramble), [scramble]);
+  const stopStep = useMemo(() => autoStopStep(opts.puzzle, opts.sessionSet, opts.currentCase,
+    caseTargetFacelets(opts.currentScramble)), [opts.puzzle, opts.sessionSet, opts.currentCase, opts.currentScramble]);
+  const connected = !!facelets;
+  const enabled = active && !blocked && opts.enabled && connected && preferences.practiceLoaded && !!target;
+  const [preview, setPreview] = useState({ position: '', moves: [] as string[], armed: false });
+  const attempt = useRef(preview);
+  function sync(position: string, moves: string[], armed: boolean) {
+    attempt.current = { position, moves, armed };
+    setPreview(attempt.current);
+  }
+  useLayoutEffect(() => {
+    sync(virtual ? target ?? '' : '', [], enabled && virtual);
+  }, [enabled, virtual, target, opts.currentAttempt]);
+  useLayoutEffect(() => {
+    if (!enabled || !target) return;
+    if (!virtual && facelets === target && !attempt.current.armed) sync(target, [], true);
+    turn.current = (move, physical, at) => {
+      const { position, armed, moves } = attempt.current;
+      if (!armed) {
+        if (!virtual && physical === target) sync(target, [], true);
+        return;
+      }
+      const base = virtual ? cubieStateFromFacelets(position) : null;
+      const next = base ? cubieToFacelets(applyCubieAlg(base, move)) : physical;
+      const store = useTrainerStore.getState();
+      if (!moves.length && opts.timing && (store.timerState === TimerState.NOT_RUNNING
+        || store.timerState === TimerState.STOPPING)) store.startTimer(at);
+      if (!trainerStepComplete(stopStep ?? 'solved', next, orientation)) {
+        sync(next, [...moves, move], true);
+        return;
+      }
+      sync('', [], false);
+      if (!opts.timing) store.nextScramble();
+      else if (useTrainerStore.getState().timerState === TimerState.RUNNING) {
+        store.stopTimer(at, 'smart-cube');
+        store.setTimerState(TimerState.NOT_RUNNING);
+      }
+    };
+    return () => { turn.current = null; };
+  }, [turn, enabled, virtual, target, facelets, stopStep, orientation, opts.timing, opts.currentAttempt]);
+  return { ...preferences, orientation, stopStep, cube: { status: { connected } }, queue: null,
+    armed: preview.armed, position: preview.position || facelets, moves: preview.armed ? [...(scramble?.split(/\s+/) ?? []), ...preview.moves] : [],
+    reason: !connected ? 'disconnected' : !target ? 'unreadable-case' : preview.moves.length ? 'running' : preview.armed ? 'ready' : 'scrambling',
+    scrambleHint: null, canAbandon: connected && preview.armed, abandonAttempt() {
+      sync('', [], false);
       const state = useTrainerStore.getState();
       state.setTimerState(TimerState.NOT_RUNNING);
       state.nextScramble();
-    } };
+    } } satisfies PracticeCube & typeof preferences & { stopStep: typeof stopStep; position?: string | null; moves: string[] };
+}
+
+type InstalledCube = ReturnType<typeof useInstalledCube>;
+function CubeSettings({ state, supported, settingsPortal, externalTimerActive }: {
+  state: InstalledCube; supported: boolean; settingsPortal?: HTMLElement | null; externalTimerActive: boolean;
+}) {
+  const { settings, updateSettings } = useScreen();
+  return supported && settingsPortal ? createPortal(<TrainerCubeSettings state={state} settings={settings}
+    updateSettings={updateSettings} externalTimerActive={externalTimerActive} />, settingsPortal) : null;
+}
+
+function CubePreview({ state, idle }: { state: InstalledCube; idle: React.ReactNode }) {
+  const { settings, gyro } = useScreen();
+  if (!state.position || state.view === 'none') return idle;
+  const view = state.view;
+  return <div className="trainer-live-cube" data-no-timer>
+    {view === 'qcube' || view === 'qlast' || view === 'q2look'
+      ? <FaceletsCube fd={orientCubeFacelets(state.position, state.orientation).toLowerCase()} size={140} view={view} />
+      : <div className="timer-live-cube"><LiveCubeState {...gyro} useGyro={settings.gyroEnabled}
+          mode={!state.armed ? '2d' : view === 'timer' ? settings.liveCubeView : '3d'} finish={settings.liveCubeFinish}
+          displayOrientation={state.orientation} facelets={state.position} moves={state.moves} algAnchored={state.armed} /></div>}
+  </div>;
 }
 
 function CaseDetails({ caseObj, puzzle, set, href, onClose }: CaseDetailsProps) {
@@ -239,10 +296,9 @@ function ScreenContent(props: Props) {
             : <StandardTrainer active={active && !blocked} getSettings={() => props.settings} updateSettings={props.updateSettings}
               inviteHref={'https://cuberoot.me/timer?' + encodeTimerPracticeSearch(invite)}
               useTrainerCube={useInstalledCube} useTimerDeviceInput={() => ({ open: blocked, active: false, bluetooth: false, stackmat: false, dialogs: null })}
-              TrainerLiveCube={IdleCube} AlgCaseMetaModal={CaseDetails} />}
+              SmartCubeRow={CubeSettings} TrainerLiveCube={CubePreview} AlgCaseMetaModal={CaseDetails} />}
         </div>
       </section>
     </LocalPracticeQuery>
   </Context.Provider>;
 }
-function IdleCube({ idle }: { idle: React.ReactNode }) { return idle; }

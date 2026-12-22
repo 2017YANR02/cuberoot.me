@@ -881,7 +881,14 @@ describe('installed App GAN lifecycle integration', () => {
     expect(saved()).toHaveLength(0);
   });
 
-  it('opens recall in Tools with the selected content and full training parameters', async () => {
+  it.each(['Recall', 'manual', 'virtual'])('opens recall or the installed trainer in Timer for PLL (%s)', async method => {
+    const { useTrainerStore } = await import('@cuberoot/timer-ui/practice/trainer-store');
+    useTrainerStore.getState().resetProfile();
+    const item = { name: 'Aa', subgroup: 'Adj', sticker: { kind: 'raw', tag: '', attrs: {} },
+      setup: 'R U', algs: [[{ alg: "U' R'" }]] };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => String(url).includes('/alg/sets/3x3/pll')
+      ? Response.json({ puzzle: '3x3', set: 'pll', cases: [item] }) : new Response('{}', { status: 503 })));
+    if (method !== 'Recall') localStorage.setItem('guest:trainer:smart-cube-practice', method);
     const openExternal = vi.spyOn(host, 'openExternal');
     const clickText = async (selector: string, text: string) => {
       const button = [...document.querySelectorAll<HTMLButtonElement>(selector)].find(node => node.textContent?.trim() === text)!;
@@ -894,19 +901,34 @@ describe('installed App GAN lifecycle integration', () => {
     await settle();
     expect((memory.data as TimerStoreData).settings.event).toBe('pll');
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Question source"]')!.click());
-    await clickText('[role="option"]', 'Manual input');
-    expect((memory.data as TimerStoreData).settings.event).toBe('pll');
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Practice method"]')!.click());
-    await clickText('[role="option"]', 'Recall');
-    await vi.waitFor(async () => { await settle(); expect(container.querySelector('iframe')).not.toBeNull(); });
-    const frame = container.querySelector<HTMLIFrameElement>('iframe')!;
-    expect(frame.closest<HTMLElement>('.web-surface')?.hidden).toBe(false);
+    if (method === 'Recall') {
+      await clickText('[role="option"]', 'Manual input');
+      await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Practice method"]')!.click());
+      await clickText('[role="option"]', 'Recall');
+    } else {
+      await clickText('[role="option"]', 'Selected cases');
+      await vi.waitFor(async () => { await settle(); expect(container.querySelector('.trainer-start-btn')).toBeTruthy(); });
+      await act(async () => container.querySelector<HTMLButtonElement>('.trainer-start-btn')!.click());
+    }
+    await vi.waitFor(async () => {
+      await settle();
+      expect(container.querySelector(method === 'Recall' ? '.srs-root' : '.trainer-timer')).toBeTruthy();
+    });
+    expect(container.querySelector('.installed-practice')?.closest('[hidden]')).toBeNull();
+    expect(container.querySelector('.web-surface:not([hidden])')).toBeNull();
     expect(openExternal).not.toHaveBeenCalled();
-    const url = new URL(frame.src);
-    expect(url.pathname).toContain('/timer');
-    expect(url.searchParams.get('event')).toBe('pll');
-    expect(url.searchParams.get('training')).toBe('/alg/3x3/pll/run');
-    expect(url.searchParams.get('train.mode')).toBe('memo');
+    if (method === 'Recall') return;
+    await act(async () => useTrainerStore.setState({ currentScramble: 'R U' }));
+    await settle();
+    if (method === 'manual') {
+      await act(async () => move('R', 1_200));
+      await act(async () => move('U', 1_500));
+      expect(useTrainerStore.getState().solves).toHaveLength(0);
+    }
+    await act(async () => move("U'", 2_000));
+    await act(async () => move("R'", 2_500));
+    expect(useTrainerStore.getState().solves).toMatchObject([{ ms: 500 }]);
+    expect(saved()).toHaveLength(0);
   });
 
   it('edits and persists layout while blocking cube auto-start, and Back exits editing', async () => {

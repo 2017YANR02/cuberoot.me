@@ -16,7 +16,8 @@ import type { BluetoothCubeHandle } from '@/lib/bluetooth';
 import { installFakeCube } from '@/lib/bluetooth/fake_cube';
 import type { CubeStep } from '@cuberoot/shared/timer/reconstruct/steps';
 import type { Quat } from '@cuberoot/shared/smart-cube/orientation';
-import { persistItem } from '@/lib/safe-storage';
+import { useCubePreferences, type TrainerCubePracticeMode, type TrainerCubeView } from '@cuberoot/timer-ui/practice/cube-preferences';
+export type { TrainerCubePracticeMode, TrainerCubeView };
 import { TimerState, useTrainerStore } from '@/lib/trainer-store';
 import { autoStopStep, caseTargetFacelets, puzzleHasSmartCube, trainerPhysicalScramble, trainerStepComplete, TRAINER_CUBE_ORIENTATION } from './smartcube';
 import { fromFaceletString, toFaceletString } from '@cuberoot/shared/timer/reconstruct/state';
@@ -32,9 +33,7 @@ export type TrainerCubeReason =
   | 'no-case' | 'unreadable-case' | 'not-aimed'
   | 'settling' | 'scrambling' | 'ready' | 'running';
 
-export type TrainerCubePracticeMode = 'virtual' | 'manual';
 
-export type TrainerCubeView = 'timer' | 'none' | '3d' | 'qcube' | 'qlast' | 'q2look';
 
 export interface TrainerCubeState {
   orientation: string;
@@ -147,8 +146,6 @@ function toEpochMs(perfMs: number): number {
  * the cube come to rest. A visible wait beats a drill that silently won't start.
  */
 const SETTLE_MS = 500;
-const VIEW_KEY = 'trainer:smart-cube-view';
-const PRACTICE_KEY = 'trainer:smart-cube-practice';
 
 export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
   const { gyroEnabled = true, autoCalibrateGyro = false, enabled, timing, puzzle, sessionSet, currentCase, currentScramble, currentKey, currentAttempt } = opts;
@@ -163,8 +160,7 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
   const idleOrientation = useRef(selectedOrientation);
   if (timerState !== TimerState.RUNNING) idleOrientation.current = selectedOrientation;
   const orientation = idleOrientation.current;
-  const [practiceMode, setPracticeModeState] = useState<TrainerCubePracticeMode>('manual');
-  const [practiceLoaded, setPracticeLoaded] = useState(false);
+  const { practiceMode, setPracticeMode: setPracticeModeState, practiceLoaded, view, setView } = useCubePreferences();
   const practiceRef = useRef(practiceMode);
   practiceRef.current = practiceMode;
   const manualRunningRef = useRef(false);
@@ -174,11 +170,6 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
     solve: async state => (await import('@/lib/kociemba/random_state')).solve333(state),
     onChange: setPhysical,
   }), []);
-  useEffect(() => {
-    try { if (localStorage.getItem(PRACTICE_KEY) === 'virtual') setPracticeModeState('virtual'); } catch { /* Storage unavailable. */ }
-    setPracticeLoaded(true);
-  }, []);
-
   const [manualHint, setManualHint] = useState<SmartCubeScrambleHint | null>(null);
   const [guidance] = useState(() => createSmartCubeGuidanceController({
     onChange: state => setManualHint(state.hint),
@@ -224,19 +215,6 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
   const quatRef = useRef<Quat | null>(null);
   const [calibrateNonce, setCalibrateNonce] = useState(0);
   const calibrate = useCallback(() => setCalibrateNonce(n => n + 1), []);
-  const [view, setViewState] = useState<TrainerCubeView>('timer');
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(VIEW_KEY);
-      if (saved === 'none' || saved === '3d' || saved === 'qcube'
-        || saved === 'qlast' || saved === 'q2look') setViewState(saved);
-    } catch { /* Storage can be unavailable in private/restricted contexts. */ }
-  }, []);
-  const setView = useCallback((next: TrainerCubeView) => {
-    setViewState(next);
-    persistItem(VIEW_KEY, next);
-  }, []);
-
   const beginSettle = useCallback(() => {
     settlingRef.current = true;
     setSettling(true);
@@ -399,8 +377,7 @@ export function useTrainerCube(opts: UseTrainerCubeOpts): TrainerCubeState {
       || manualRunningRef.current || (armedRef.current && movesRef.current.length)) return;
     setAimed(false);
     setPracticeModeState(next);
-    persistItem(PRACTICE_KEY, next);
-  }, [setAimed]);
+  }, [setAimed, setPracticeModeState]);
 
   /**
    * Aim the cube at the case on screen.

@@ -572,6 +572,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const practiceBack = useRef<(() => void) | null>(null);
   const practiceRunning = useRef(false);
   const openSoloPractice = useRef<(params: URLSearchParams) => void>(() => undefined);
+  const practiceTurn = useRef<((move: string, facelets: string, at: number) => void) | null>(null);
   const practiceActive = useRef(false);
   practiceActive.current = !!practice;
   const [onlineExercise, setOnlineExercise] = useState(false);
@@ -3982,7 +3983,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       // A first live turn can arrive before the connected phase renders. Keep the BLE session alive.
       if (!futureHistory && !metadata?.delayed && !addingRef.current) dismissSmartCubePanel();
       anchors.current.get(id)?.move(move, timestamp);
-      if (practiceActive.current) return;
+      if (practiceActive.current) {
+        if (id === owner.current && !futureHistory && !metadata?.delayed && facelets) practiceTurn.current?.(move, facelets, performance.timeOrigin + timestamp);
+        return;
+      }
       if (trainingRef.current && !reviewCube) {
         trainingRef.current.move(id, { facelets, metadata, move, timestamp, clock });
         return;
@@ -6024,11 +6028,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
               <span>{copy.version} {host.version}</span>
             </div>
           )} />}
-        {practice && <Suspense fallback={view === 'timer' ? loading : null}>
+        {practice && <Suspense fallback={view === 'timer' ? <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>{loading}</div> : null}>
           <InstalledPractice key={practice.route + '/' + (auth.session?.user.uid ?? 'guest')}
+            turn={practiceTurn} gyro={{ quatRef: smartCubeQuatRef, sensorBasis: sensorBasisForBrand(smartCube.model),
+              mirror: mirrorForBrand(smartCube.model), calibrateToken: smartCubeCalibration }}
             destination={practice} language={language} active={view === 'timer'} settings={store!.settings}
             owner={String(auth.session?.user.uid ?? 'guest')} token={auth.session?.token}
-            facelets={smartCube.phase === 'connected' ? smartCube.facelets : null} orientation={trainingOrientation}
+            facelets={smartCube.phase === 'connected' ? smartCube.facelets : null} orientation={store!.settings.preScrT}
             entries={practiceEntries} entry={selectedTimerPracticeContent(practiceEntries, practiceEvent, null, practice.target)}
             nativeMenu={host.nativeTimerEventMenu} back={practiceBack} running={practiceRunning}
             device={smartCubeDeviceCenter} updateSettings={updateSettings} blocked={timerOverlayBlocking}

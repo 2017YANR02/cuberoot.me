@@ -23,10 +23,6 @@ export interface PracticeUI {
   }>;
   Spinner: ComponentType<{ size: number }>;
   ClientLoadStatus: ComponentType<{ label?: { zh: string; en: string } }>;
-  ListSelect: ComponentType<{
-    value: string; onChange(value: string): void; items: { value: string; label: string }[];
-    clearable: boolean; allLabel: string; className: string;
-  }>;
   useTrainingParams<T extends Record<string, string | string[]>>(): T;
   useTrainingRouter(): { push(path: string): void; replace(path: string): void };
   useTrainingHost(): {
@@ -44,7 +40,6 @@ let ui: PracticeUI;
 export function configurePracticeUI(bindings: PracticeUI) { ui = bindings; }
 export default function Link(props: PracticeLinkProps) { return <ui.Link {...props} />; }
 export function CaseThumb(props: React.ComponentProps<PracticeUI['CaseThumb']>) { return <ui.CaseThumb {...props} />; }
-export function ListSelect(props: React.ComponentProps<PracticeUI['ListSelect']>) { return <ui.ListSelect {...props} />; }
 export function VisualCube(props: VisualCubeProps) { return <ui.VisualCube {...props} />; }
 export function PageBackLink(props: { fallback: string }) { return <ui.PageBackLink {...props} />; }
 export function Sq1ToolNav(props: { contained: boolean }) { return <ui.Sq1ToolNav {...props} />; }
