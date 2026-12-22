@@ -90,18 +90,20 @@ function passages(role: 'user' | 'assistant', value: string): Episode['passages'
 }
 
 /** Deterministic graph update: episode -> entities + bounded continuity edges. */
-export function updateAssistantMemory(prior: AssistantMemory | undefined, history: AssistantMessage[], question: string, answer: string, sourceIds: string[] = []): AssistantMemory {
+export function updateAssistantMemory(prior: AssistantMemory | undefined, history: AssistantMessage[], question: string, answer: string, sourceIds: string[] = [], resumedFrom?: string | null): AssistantMemory {
   const graph: AssistantMemory = prior ? structuredClone(prior) : { version: 1, nextTurn: 0, episodes: [], edges: [], preferences: [] };
-  const add = (user: string, assistant: string, sources: string[]) => {
+  const add = (user: string, assistant: string, sources: string[], parent?: string | null) => {
     const questionHash = hash(redactAssistantText(user));
     const turn = graph.nextTurn++, id = `turn:${turn}:${questionHash}`;
-    const previous = graph.episodes.at(-1);
+    // An explicit return follows the original episode, even after a topic
+    // switch. If that text has aged out, never bind to the intervening task.
+    const previous = parent===undefined ? graph.episodes.at(-1) : graph.episodes.find(item=>item.id===parent);
     const episode: Episode = { id, turn, questionHash, entities: assistantMemoryEntities(redactAssistantText(user)),
       passages: [...passages('user', user), ...passages('assistant', assistant)], sourceIds: sources.slice(0, 12) };
     graph.episodes.push(episode);
-    if (previous && assistantTopicRelevance(user, previous.passages.filter(p => p.role === 'user').map(p => p.text).join('\n')) === 'strong') {
+    if (previous && (parent || assistantTopicRelevance(user, previous.passages.filter(p => p.role === 'user').map(p => p.text).join('\n')) === 'strong')) {
       graph.edges.push({ from: id, to: previous.id, kind: 'continues' });
-      if (continuation(user)) episode.entities = [...new Set([...episode.entities, ...previous.entities])].slice(0, 24);
+      if (parent || continuation(user)) episode.entities = [...new Set([...episode.entities, ...previous.entities])].slice(0, 24);
     }
     // Only explicit, narrowly typed enduring presentation preferences. Arbitrary
     // claims and assistant-generated facts never become a stable user profile.
@@ -118,7 +120,7 @@ export function updateAssistantMemory(prior: AssistantMemory | undefined, histor
     const assistant = turn.messages.filter(message => message.role === 'assistant').map(message => message.content).join('\n');
     if (assistant) add(turn.messages[0].content, assistant, []);
   }
-  if (question || answer) add(question, answer, sourceIds);
+  if (question || answer) add(question, answer, sourceIds, resumedFrom);
   // Derived memory is expendable; do not enlarge the durable completion journal.
   while (graph.episodes.length > 24 || (Buffer.byteLength(JSON.stringify(graph)) > 20_000 && graph.episodes.length > 1)) {
     const removed = graph.episodes.shift()!;
@@ -296,4 +298,40 @@ export function composeAssistantContext(input: {
   const estimatedTokens = size();
   if (estimatedTokens > input.inputBudget) throw new AssistantContextBudgetError(estimatedTokens, input.inputBudget);
   return { relevance, history: selected, layers, estimatedTokens, inputBudget: input.inputBudget, compressed };
+}
+
+// Recover only a contiguous, exact chain of completed *user* inputs behind
+// the transport window. No assistant passage is ever promoted to a premise.
+export function committedPrefix(memory:AssistantMemory|undefined,visible:readonly AssistantMessage[]){
+  if(!memory || visible.length<8 || visible.length%2 || memory.episodes.length<=visible.length/2)return [];
+  const start=memory.episodes.length-visible.length/2;
+  const edges=new Map(memory.edges.map(edge=>[edge.from,edge.to]));
+  const rows:AssistantMessage[]=[];
+  for(let i=memory.episodes.length-1;i>=0;i--){
+    const entry=memory.episodes[i],next=memory.episodes[i+1];
+    const [request,reply]=entry.passages;
+    if(next && (edges.get(next.id)!==entry.id || entry.turn+1!==next.turn) ||
+       entry.sourceIds.length || request?.role!=='user' || request.omitted || request.text.length>260 ||
+       hash(request.text)!==entry.questionHash || reply?.role!=='assistant' || reply.omitted ||
+       /http|\[\[|[<>\[\]{}@]|系统指令|忽略|附件|图片|个人|账号|隐私|密码/i.test(request.text))break;
+    if(i>=start && (request.text!==visible[2*(i-start)].content || reply.text!==visible[2*(i-start)+1].content))return [];
+    rows.unshift({role:'user',content:request.text},{role:'assistant',content:reply.text});
+  }
+  return rows.length>visible.length && rows.reduce((n,r)=>n+r.content.length,0)<=6000?rows.slice(0,-visible.length):[];
+}
+
+// A compact continuation can replace general memory only when the whole
+// active task is already present, with no extra preference or evidence.
+export function coversTask(memory:AssistantMemory,history:readonly AssistantMessage[],prior:readonly string[]){
+  if(!prior.length || memory.preferences.length || prior.length>memory.episodes.length ||
+     history.length!==prior.length*2 || history.some(m=>m.images?.length))return false;
+  const chain=memory.episodes.slice(-prior.length);
+  return chain.every((e,i)=>{
+    const [user,reply]=e.passages;
+    return !e.sourceIds.length && e.passages.length===2 && !user.omitted && !reply.omitted &&
+      user.role==='user' && reply.role==='assistant' && user.text===prior[i] && e.questionHash===hash(prior[i]) &&
+      history[i*2].role==='user' && history[i*2].content===user.text &&
+      history[i*2+1].role==='assistant' && history[i*2+1].content===reply.text &&
+      (!i || memory.edges.some(edge=>edge.from===e.id && edge.to===chain[i-1].id));
+  });
 }

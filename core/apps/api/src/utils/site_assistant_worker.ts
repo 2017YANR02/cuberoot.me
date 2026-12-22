@@ -1,3 +1,6 @@
+import { previousCatalogScope } from './site_assistant_competition_scope.js';
+import { calculationHistory } from './site_assistant_recovery.js';
+import { assistantTrace } from './site_assistant_trace.js';
 import { assistantProviderAllowed } from './site_assistant_region.js';
 import { assistantOpenAIRegionAllowed } from '@cuberoot/shared/site-assistant-openai';
 import { restoreAssistantContext } from './site_assistant_context.js';
@@ -12,7 +15,7 @@ import { withAssistantProgress } from './site_assistant_progress.js';
 import { assistantFailureCode, AssistantFailure } from './site_assistant_diagnostics.js';
 import { resolveAssistantImages, readAssistantAttachment } from './site_assistant_attachments.js';
 import { reserveAssistantQuestion } from './site_assistant_quota.js';
-import { recordAssistantPersistedAnswer, startAssistantMonitor } from './site_assistant_monitor.js';
+import { recordAssistantRoute, recordAssistantPersistedAnswer, startAssistantMonitor } from './site_assistant_monitor.js';
 import { assistantToolOutcome } from './site_assistant_evidence.js';
 import { getUserById } from './account.js';
 
@@ -41,17 +44,19 @@ export function createAssistantQueueWorker(deps:{
     try {
       for(let pass=0;pass<10;pass++) {
         const started=performance.now();
+        const trace=assistantTrace(started);
         const current=await deps.store.inspect(claim);
         revision=current.revision;
         if(current.paused || lifetime.signal.aborted) {await deps.store.finish(claim,revision);return;}
-        const wcaId=await deps.authorize(claim.uid);
+        const wcaId=await trace.measure('auth',()=>deps.authorize(claim.uid));
         const inputs=current.messages.map(message=>message.payload);
         const input=inputs[0];
         const question=inputs.length===1?input.question:input.question+'\n\n'+inputs.slice(1).map((update,index)=>`[User update ${index+1}; later updates take precedence]\n${update.question}`).join('\n\n');
         const refreshRequested=/重新(?:查|读|获取)|重查|刷新|实时|最新|不要复用|\b(?:recheck|refresh|live|latest|fetch again|read again|up.to.date)\b/i.test(question);
         const references=inputs.flatMap(value=>value.references ?? []);
         const savedImages=inputs.flatMap(value=>value.images ?? []);
-        const historyRows=(await deps.store.history(claim)).reverse();
+        const rows=(await trace.measure('restore',()=>deps.store.history(claim))).reverse();
+        const {completed:historyRows,question:effective}=calculationHistory(rows,{...input,question,images:savedImages,references});
         let history=boundAssistantHistory(historyRows.length ? historyRows.flatMap(row=>[
           {role:'user' as const,images:[row.payload,...row.updates].flatMap(value=>value.images ?? []),content:[row.payload,...row.updates].map(value=>value.question+(value.references?.length?'\nUser-provided quotes (unverified): '+JSON.stringify(value.references):'')).join('\n[Later user update]\n')},
           {role:'assistant' as const,content:row.answer?assistantAnswerHistory(row.answer,'https://cuberoot.me'):''},
@@ -63,7 +68,13 @@ export function createAssistantQueueWorker(deps:{
           return {role:message.role,content:message.content+'\n[Earlier images omitted; request them again if needed.]'};
         }).reverse();
         const parentId=historyRows.at(-1)?.request_id;
-        const priorContext=parentId?await restoreAssistantContext(query,claim.uid,claim.conversationId,parentId).catch(()=>undefined):undefined;
+        const last=rows.at(-1), earlier=rows.at(-2);
+        const previousCompetition=last?.state==='completed' && !last.updates.length && inputs.length===1 &&
+          !references.length && !savedImages.length && !last.payload.references?.length && !last.payload.images?.length
+          ? previousCatalogScope(last.answer,earlier?.state==='completed' && !earlier.updates.length &&
+            !earlier.payload.references?.length && !earlier.payload.images?.length ? earlier.answer : undefined) : undefined;
+        const receivedAt = new Date(claim.message.created_at).getTime();
+        const startedAtMs = Number.isFinite(receivedAt) ? Math.min(started, performance.now() - (Date.now() - receivedAt)) : started;
         // Every update contributes user content and must permit the same downstream provider.
         const visitorCountry = current.messages.every(m => assistantOpenAIRegionAllowed(m.country))
           ? current.messages[0].country ?? undefined : undefined;
@@ -75,11 +86,17 @@ export function createAssistantQueueWorker(deps:{
         if(!config && !championWindow && !(inputs.length===1 && canReadPublicResult({...input,history})))throw new AssistantFailure('provider_unavailable');
         const step=new AbortController();
         const signal=AbortSignal.any([lifetime.signal,step.signal,AbortSignal.timeout(assistantTimeoutMs(input.thinking)-2000)]);
-        const images=await resolveAssistantImages(claim.uid,savedImages,deps.attachment ?? readAssistantAttachment);
-        const resolvedHistory=await Promise.all(history.map(async message=>({...message,...(message.images?{images:await resolveAssistantImages(claim.uid,message.images,deps.attachment ?? readAssistantAttachment)}:{})})));
+        // The claim has been authorized. Context and owned image reads are independent.
+        const attachment = deps.attachment ?? readAssistantAttachment;
+        const [priorContext,images,resolvedHistory] = await trace.measure('restore',()=>Promise.all([
+          parentId ? restoreAssistantContext(query,claim.uid,claim.conversationId,parentId).catch(()=>undefined) : undefined,
+          resolveAssistantImages(claim.uid,savedImages,attachment),
+          Promise.all(history.map(async message=>message.images
+            ? {...message, images:await resolveAssistantImages(claim.uid,message.images,attachment)} : message)),
+        ]));
         signal.throwIfAborted();
-        if(!(await deps.reserve()).allowed)throw new AssistantFailure('daily_limit');
-        const monitor=await deps.monitor?.({uid:claim.uid,startedAt:started,poolStartMs:claim.poolStartMs,receivedAt:new Date(claim.message.created_at).getTime(),claimedAt:new Date(claim.message.updated_at).getTime(),question,lang:input.lang,model:config?.model ?? 'wca-results',streaming:true,imageCount:images.length,historyCount:history.length,conversationId:claim.conversationId,parentId:parentId ?? undefined,thinking:input.thinking});
+        if(!(await trace.measure('quota',()=>deps.reserve())).allowed)throw new AssistantFailure('daily_limit');
+        const monitor=await deps.monitor?.({trace,uid:claim.uid,startedAt:started,poolStartMs:claim.poolStartMs,receivedAt,claimedAt:new Date(claim.message.updated_at).getTime(),question,lang:input.lang,model:config?.model ?? 'wca-results',streaming:true,imageCount:images.length,historyCount:history.length,conversationId:claim.conversationId,parentId:parentId ?? undefined,thinking:input.thinking});
         if(monitor)await deps.store.update(claim,{requestId:monitor.id});
         let lastDraftWrite=-Infinity;
         const emit=async(event:AssistantStreamEvent)=>{
@@ -111,7 +128,7 @@ export function createAssistantQueueWorker(deps:{
           await boundary();
           if (current.messages.length > 1) await deps.store.acknowledge(claim,revision);
           let checkpointWrite=Promise.resolve();
-          const run=()=>withAssistantExecution({boundary,messages:inputs.map(value=>value.question),bindings:JSON.stringify({lang:input.lang,timeZone:input.timeZone,day:new Date().toISOString().slice(0,10),wcaId}),scope:JSON.stringify({question,lang:input.lang,history,references,images:savedImages,priorContext}),tool:async(_call,key,read)=>{
+          const run=()=>withAssistantExecution({boundary,messages:inputs.map(value=>value.question),bindings:JSON.stringify({lang:input.lang,timeZone:input.timeZone,day:new Date().toISOString().slice(0,10),wcaId}),scope:JSON.stringify({question:effective,lang:input.lang,history,references,images:savedImages,priorContext}),tool:async(_call,key,read)=>{
             const cached=checkpoints[key];
             if(!refreshRequested && cached && Date.now()-cached.at<300_000 && Date.now()>=cached.at)return markAssistantToolReused(structuredClone(cached.result));
             const result=await read();
@@ -133,13 +150,16 @@ export function createAssistantQueueWorker(deps:{
             }
             return result;
           }},()=>withAssistantProgress(emit,signal,started,()=>{
-            if(championWindow)return runRecentChampionQuery(championWindow,input.lang,signal,emit);
-            return deps.answer(question,input.lang,config,signal,undefined,resolvedHistory,wcaId,emit,input.timeZone,images,input.thinking,{ viewerUserId: claim.uid },priorContext,references);
+            if(championWindow) {
+              recordAssistantRoute({level:'L1',intent:'results',basis:'handler'});
+              return runRecentChampionQuery(championWindow,input.lang,signal,emit);
+            }
+            return deps.answer(effective,input.lang,config,signal,undefined,resolvedHistory,wcaId,emit,input.timeZone,images,input.thinking,{ viewerUserId: claim.uid, startedAtMs, previousCompetition },priorContext,references);
           },Math.max(0,...progress.map(p=>p.id))));
           monitor?.ready?.();
           const answer:AssistantAnswer=await (monitor?monitor.run(run):run());
           signal.throwIfAborted();
-          const outcome=await deps.store.finish(claim,revision,answer);
+          const outcome=await trace.measure('persist',()=>deps.store.finish(claim,revision,answer));
           if(outcome==='completed')monitor?.text?.(answer.answer);
           await monitor?.finish(outcome==='completed'?'success':'cancelled',undefined,outcome==='completed'?answer:undefined);
           if(outcome==='steered')continue;

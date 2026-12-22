@@ -1,3 +1,4 @@
+import { assistantTrace } from '../utils/site_assistant_trace.js';
 import { canReadPublicResult } from '../utils/site_assistant.js';
 import { RateLimitError } from '../utils/rate_limit.js';
 import { createAssistantSpeechRoutes } from './site_assistant_speech.js';
@@ -10,6 +11,7 @@ import { getIp } from '../utils/analytics_helpers.js';
 import { resolveIpCountry } from '../utils/ip_geolocation.js';
 import { assistantProviderAllowed } from '../utils/site_assistant_region.js';
 import { z } from 'zod';
+import { competitionHostRegion } from '../utils/site_assistant_competition_scope.js';
 import { answerSiteQuestion, assistantConfig } from '../utils/site_assistant.js';
 import { standaloneChampionWindow } from '../utils/site_assistant_champions.js';
 import { reserveAssistantQuestion } from '../utils/site_assistant_quota.js';
@@ -207,8 +209,33 @@ export function createSiteAssistantRoutes(deps: { answer: typeof answerSiteQuest
     const { providers } = await providerAccess(c);
     return c.json({ providers });
   });
+  // A filter edit is a read, not another conversation message. Only allow
+  // canonical host/year counts, without a model, chat history or queue writes.
+  routes.get('/site-assistant/competition-count', async c => {
+    c.header('Cache-Control','private, no-store');
+    let user;
+    try { user=await deps.authenticate(c); } catch { return c.json({error:'login_required'},401); }
+    const input=z.object({year:z.coerce.number().int().min(1980).max(2099),place:z.string().min(1).max(64),lang:z.enum(['zh','en'])}).strict().safeParse(c.req.query());
+    if(!input.success)return c.json({error:'invalid_scope'},400);
+    const {year,place,lang}=input.data;
+    const region=competitionHostRegion(place);
+    if(!region)return c.json({error:'invalid_scope'},400);
+    try {
+      checkRateLimit(String(user.uid),{bucket:'assistant-count',max:30});
+      const signal=AbortSignal.any([c.req.raw.signal,AbortSignal.timeout(15000)]);
+      const result=await deps.answer(year+' 年'+region.zh+'有多少场 WCA 比赛？',lang,null,signal);
+      const count=result.sources[0]?.statistics?.competitionCount;
+      if(result.sources.length!==1 || count?.host!==region.id || count.from!==year+'-01-01' || count.before!==(year+1)+'-01-01')
+        return c.json({error:'unavailable'},503);
+      return c.json({answer:result.answer,sources:result.sources,artifacts:[]});
+    } catch(error) {
+      if(error instanceof RateLimitError)return c.json({error:'busy'},429);
+      return c.json({error:'unavailable'},503);
+    }
+  });
   routes.post('/site-assistant', async c => {
     const requestStarted = performance.now();
+    const trace=assistantTrace(requestStarted);
     const parsed = inputSchema.safeParse(await c.req.json().catch(error => {
       if (error instanceof SyntaxError) return null;
       throw error;
@@ -247,7 +274,7 @@ export function createSiteAssistantRoutes(deps: { answer: typeof answerSiteQuest
     let monitor: Awaited<ReturnType<typeof startAssistantMonitor>> | undefined;
     let priorContext: AssistantContext | undefined;
     const answer = (user: Awaited<ReturnType<typeof deps.authenticate>>, emit?: (event: AssistantStreamEvent) => Promise<void>) => {
-      const run = () => withAssistantProgress(emit, signal, requestStarted, () => deps.answer(parsed.data.question, parsed.data.lang, config, signal, undefined, history, user.wcaId, emit, parsed.data.timeZone, images, parsed.data.thinking, { viewerUserId: user.uid }, priorContext, parsed.data.references));
+      const run = () => withAssistantProgress(emit, signal, requestStarted, () => deps.answer(parsed.data.question, parsed.data.lang, config, signal, undefined, history, user.wcaId, emit, parsed.data.timeZone, images, parsed.data.thinking, { viewerUserId: user.uid, startedAtMs: requestStarted }, priorContext, parsed.data.references));
       return monitor ? monitor.run(run) : run();
     };
     const failure = async (error: unknown) => {
@@ -259,7 +286,7 @@ export function createSiteAssistantRoutes(deps: { answer: typeof answerSiteQuest
     // Controlled runs retain ownership until their execution promise settles.
     const deadline = <T,>(work:()=>Promise<T>) => parsed.data.runId ? work() : assistantDeadline(work,signal);
     try { return await assistantStage('total',()=>deadline(async()=>{
-      const user = await assistantStage('auth',()=>deps.authenticate(c));
+      const user = await assistantStage('auth',()=>trace.measure('auth',()=>deps.authenticate(c)));
       signal.throwIfAborted();
       if(parsed.data.runId && parsed.data.conversationId) {
         if(!await runs.start(user.uid,parsed.data.conversationId,parsed.data.runId)) return c.json({error:'busy'},409);
@@ -273,11 +300,12 @@ export function createSiteAssistantRoutes(deps: { answer: typeof answerSiteQuest
         ...(message.images ? { images: await resolveAssistantImages(user.uid, message.images, readAttachment) } : {}),
       })));
       signal.throwIfAborted();
-      try { monitor = await deps.monitor?.({ uid: user.uid, startedAt: requestStarted, question: parsed.data.question, lang: parsed.data.lang, model: config?.model ?? 'wca-results', streaming: !!c.req.header('Accept')?.includes('text/event-stream'), imageCount: (parsed.data.images?.length ?? 0) + history.reduce((n, m) => n + (m.images?.length ?? 0), 0), historyCount: history.length, conversationId: parsed.data.conversationId, parentId: parsed.data.parentId, retryOf: parsed.data.retryOf, thinking: parsed.data.thinking }); } catch(error) { recordingFailed=true;throw error; }
+      try { monitor = await deps.monitor?.({ trace, uid: user.uid, startedAt: requestStarted, question: parsed.data.question, lang: parsed.data.lang, model: config?.model ?? 'wca-results', streaming: !!c.req.header('Accept')?.includes('text/event-stream'), imageCount: (parsed.data.images?.length ?? 0) + history.reduce((n, m) => n + (m.images?.length ?? 0), 0), historyCount: history.length, conversationId: parsed.data.conversationId, parentId: parsed.data.parentId, retryOf: parsed.data.retryOf, thinking: parsed.data.thinking }); } catch(error) { recordingFailed=true;throw error; }
       if (monitor?.id) c.header('X-Assistant-Request-Id', monitor.id);
       if(parsed.data.conversationId && parsed.data.parentId) {
-        priorContext=await restoreAssistantContext(deps.contextQuery ?? query,user.uid,parsed.data.conversationId,parsed.data.parentId).catch(()=>undefined);
-        if (priorContext?.memory) history=await restoreAssistantHistory(deps.contextQuery ?? query,user.uid,parsed.data.conversationId,parsed.data.parentId,history).catch(()=>history);
+        const {conversationId,parentId}=parsed.data;
+        priorContext=await trace.measure('restore',()=>restoreAssistantContext(deps.contextQuery ?? query,user.uid,conversationId,parentId)).catch(()=>undefined);
+        if (priorContext?.memory) history=await trace.measure('restore',()=>restoreAssistantHistory(deps.contextQuery ?? query,user.uid,conversationId,parentId,history)).catch(()=>history);
       }
       signal.throwIfAborted();
       const now = deps.now();
@@ -290,7 +318,7 @@ export function createSiteAssistantRoutes(deps: { answer: typeof answerSiteQuest
         return c.json({ error: 'busy' }, 429);
       }
       clients.set(accountKey, (clients.get(accountKey) ?? 0) + 1);
-      const quota = await assistantStage('quota',()=>deps.reserve());
+      const quota = await assistantStage('quota',()=>trace.measure('quota',()=>deps.reserve()));
       signal.throwIfAborted();
       if (!quota.allowed) {
         c.header('Retry-After', String(quota.retryAfter));
@@ -377,10 +405,14 @@ export function createSiteAssistantRoutes(deps: { answer: typeof answerSiteQuest
   const eventSchema = z.discriminatedUnion('type', [
     z.object({ type: z.literal('timing'), timing: z.object({
       firstProgressMs: z.number().int().min(0).max(600_000).optional(), firstAnswerMs: z.number().int().min(0).max(600_000).optional(),
+      preparedMs: z.number().int().min(0).max(600_000).optional(),
+      acceptedMs: z.number().int().min(0).max(600_000).optional(),
       firstVisibleAnswerMs: z.number().int().min(0).max(600_000).optional(),
       responseMs: z.number().int().min(0).max(600_000), visibleMs: z.number().int().min(0).max(600_000), renderDelayMs: z.number().int().min(0).max(600_000),
       wasHidden: z.boolean(), transport: z.enum(['sse','json']),
     }).strict().refine(t => (t.firstVisibleAnswerMs===undefined || t.firstVisibleAnswerMs<=t.visibleMs) && t.visibleMs >= t.responseMs && t.renderDelayMs === t.visibleMs - t.responseMs
+      && (t.acceptedMs === undefined || t.acceptedMs <= t.responseMs)
+      && (t.preparedMs === undefined || t.preparedMs <= (t.acceptedMs ?? t.responseMs))
       && (t.firstAnswerMs === undefined || t.firstAnswerMs <= t.responseMs) && (t.firstProgressMs === undefined || t.firstProgressMs <= t.responseMs)) }).strict(),
     z.object({ type: z.literal('feedback'), value: z.enum(['helpful','incorrect','irrelevant','bad_source','bad_link','other']).nullable() }).strict(),
     z.object({ type: z.literal('click'), kind: z.enum(['action','source']), id: z.string().min(1).max(200) }).strict(),

@@ -1,7 +1,7 @@
 import { assistantExecutionBoundary } from './site_assistant_execution.js';
 import type { AssistantErrorCode, AssistantProgress } from '@cuberoot/shared/site-assistant';
 import { currentDiagnosticRequestId, diagnosticLog } from '../observability/request.js';
-import { recordAssistantStage } from './site_assistant_monitor.js';
+import { recordAssistantStage, startAssistantPhase } from './site_assistant_monitor.js';
 import { startAssistantProgress } from './site_assistant_progress.js';
 
 export interface AssistantModelDiagnostic {
@@ -39,10 +39,12 @@ export async function assistantStage<T>(stage: 'auth' | 'quota' | 'model' | 'rev
   let code: AssistantErrorCode | undefined;
   let upstreamStatus: number | undefined;
   const progress = await startAssistantProgress(stage, tool, activity, toolArgs);
+  const end = startAssistantPhase(stage);
   let result: T | undefined;
   try { result = await run(); return result; }
   catch (error) { code = assistantFailureCode(error); upstreamStatus=error instanceof AssistantFailure?error.upstreamStatus:undefined; throw error; }
   finally {
+    end?.();
     const durationMs = Math.round(performance.now() - started);
     recordAssistantStage(stage, durationMs, !!code, tool);
     diagnosticLog('site_assistant_stage', { requestId, stage, phase: 'end', round, durationMs, code: code ?? 'ok', upstreamStatus }, !!code);

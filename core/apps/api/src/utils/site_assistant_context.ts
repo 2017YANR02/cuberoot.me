@@ -1,3 +1,8 @@
+import { semanticJournal, type Journal } from './site_assistant_semantic_state.js';
+import {isDeepStrictEqual} from 'node:util';
+import {undoRequest} from './site_assistant_branch.js';
+import {unavailableReply} from './site_assistant_response_scope.js';
+import {bookmark,canBookmark} from './site_assistant_state.js';
 import { roundRowSchema } from './site_assistant_round.js';
 import { z } from 'zod';
 import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
@@ -28,7 +33,53 @@ const sheetTime=z.number().int().positive().max(999999);
 const sheetReading=z.object({regular:z.tuple([sheetTime,sheetTime]),oh:z.tuple([sheetTime,sheetTime])}).strict();
 const practiceTime = z.number().int().positive().max(9_999_999);
 const practiceAthlete = z.object({name:z.string().min(1).max(20),times:z.array(practiceTime).min(1).max(500)}).strict();
+const termCode=z.string().regex(/^[EC][OP]$/);
+const measures=z.array(z.enum(['attempts','people','events'])).min(1).max(3).optional();
+const boundary=z.enum(['strict','inclusive','ask']);
+// An attempt keeps its input position even when it is discarded in the mean.
+const solveToken=z.string().max(12).regex(/^(?:DN[FS]|\d+(?:\.\d{1,3})?)$/i)
+  .refine(v=>/^DN/i.test(v) || (Number(v)>0 && Number(v)<=86400));
+const fiveSolves=z.array(solveToken).length(5);
+const catalogueSet=z.enum(['OLL','PLL']);
+const standardLabel=z.string().regex(/^(?:PEP|RFC) (?:0|[1-9]\d{0,4})$/);
+const sampleValues=z.array(z.number().int().min(0).max(999999)).min(3).max(20);
+const headcount=z.number().int().min(0).max(10_000_000);
+const cohort=z.string().regex(/^[\p{Script=Han}A-Za-z]{1,12}$/u);
 const queryScopeSchema=z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('population'),labels:z.tuple([cohort,cohort]),total:headcount,a:headcount,b:headcount,shared:headcount,
+    measure:z.enum(['union','intersection','neither','exclusive','first','second']),format:z.enum(['count','number','fraction'])}).strict()
+    .refine(s=>s.labels[0]!==s.labels[1] && s.total>0 && s.shared<=Math.min(s.a,s.b) && s.a+s.b-s.shared<=s.total),
+  z.object({kind:z.literal('sample'),original:sampleValues,values:sampleValues,
+    pending:z.object({old:z.number().int().min(0).max(999999),next:z.number().int().min(0).max(999999)}).strict().optional(),
+    measures:z.array(z.enum(['mean','median','range','sum'])).min(1).max(4)}).strict()
+    .refine(s=>s.original.length===s.values.length && new Set(s.measures).size===s.measures.length)
+    .refine(s=>!s.pending || s.pending.old!==s.pending.next && s.values.filter(v=>v===s.pending?.old).length>=2),
+  z.object({kind:z.literal('ao5'),original:fiveSolves,inputs:fiveSolves,metric:z.enum(['trimmed','mean','first-three']).optional(),
+    pending:z.object({old:solveToken,next:solveToken,scalar:z.literal(true).optional()}).strict().optional()}).strict().refine(s=>{
+      if(!s.pending)return true;
+      const comparable=(v:string)=>/^dn/i.test(v)?v.toUpperCase():Number(v);
+      const old=comparable(s.pending.old);
+      return old!==comparable(s.pending.next) && s.inputs.filter(v=>comparable(v)===old).length>1;
+    }),
+  z.object({kind:z.literal('catalogue-pair'),pair:z.tuple([catalogueSet,catalogueSet]),
+    selected:catalogueSet.optional(),reduced:z.boolean()}).strict().refine(s=>s.pair[0]!==s.pair[1]),
+  z.object({kind:z.literal('standard-pair'),choosing:z.literal(true).optional(),reversed:z.literal(true).optional(),bare:z.literal(true).optional(),labels:z.tuple([standardLabel,standardLabel]),
+    selected:z.union([z.literal(0),z.literal(1)]).optional(),
+    field:z.enum(['title','authors','created','published','version','status','category']).optional()}).strict()
+    .refine(s=>s.labels[0]!==s.labels[1] && (!s.choosing || s.selected===undefined && !!s.field)),
+  z.object({kind:z.literal('publisher'),href:z.string().url().max(300)}).strict(),
+  z.object({kind:z.literal('bulletins'),list:z.array(z.string().regex(/^news:[a-z0-9-]{1,200}$/)).max(10),
+    active:z.array(z.string().regex(/^news:[a-z0-9-]{1,200}$/)).max(3),zone:z.string().max(80)}).strict(),
+  z.object({kind:z.literal('annual-pending'),year:z.number().int().min(1900).max(2099).optional(),
+    cutoff:z.number().int().positive().max(8640000).optional(),boundary,measures}).strict()
+    .refine(s=>!s.year || !s.cutoff),
+  z.object({kind:z.literal('annual-attempts'),year:z.number().int().min(1900).max(2099),
+    cutoff:z.number().int().positive().max(8640000),boundary,measures}).strict(),
+  z.object({kind:z.literal('term-pair'),form:z.enum(['short','full']).optional(),pair:z.tuple([termCode,termCode]),
+    selected:termCode.optional(),choosing:z.boolean().optional(),reversed:z.boolean()}).strict()
+    .refine(s=>s.pair[0]!==s.pair[1] && (!s.selected || (!s.choosing && s.pair.includes(s.selected)))),
+  z.object({kind:z.literal('annual-pair'),year:z.number().int().min(1900).max(2099),
+    ids:z.tuple([wcaIdSchema,wcaIdSchema]),reversed:z.boolean().optional(),view:z.enum(['best','stability','both','rounds'])}).strict(),
   z.object({kind:z.literal('formula'), alg:z.string().min(1).max(600), originalAlg:z.string().min(1).max(600).optional(),
     lastMeasurePair:z.array(z.enum(['moved','cycles','period'])).length(2).optional(),
     lastMirror:z.object({alg:z.string().min(1).max(600),plane:z.enum(['M','E','S'])}).strict().optional(),
@@ -42,24 +93,56 @@ const queryScopeSchema=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('win'), subject:wcaIdSchema, first:wcaIdSchema, event:z.enum(WCA_EVENT_ORDER).optional()}).strict(),
   z.object({kind:z.literal('record'), event:z.enum(WCA_EVENT_ORDER), asOf:z.string().refine(isValidIsoDate),
     metric:z.enum(['single','average']).optional()}).strict(),
-  z.object({kind:z.literal('results-sheet'), sheets:z.array(sheetReading).min(1).max(2), selected:z.number().int().min(0).max(1).optional(), event:z.enum(['regular','oh'])}).strict(),
+  z.object({kind:z.literal('results-sheet'), sheets:z.array(sheetReading).min(1).max(2), selected:z.number().int().min(0).max(1).optional(), event:z.enum(['regular','oh'])}).strict().refine(s=>s.selected===undefined || s.selected<s.sheets.length),
   z.object({kind:z.literal('ruling'), unit:z.enum(['seconds','degrees']), value:z.number().nonnegative().max(120)}).strict(),
   z.object({kind:z.literal('practice-pair'),rows:z.tuple([practiceAthlete,practiceAthlete]),
-    minuend:z.string().max(20),racer:z.string().max(20),metric:z.enum(['net','wins']),skipTies:z.boolean(),plus:z.boolean()}).strict(),
+    reversed:z.boolean().optional(),minuend:z.string().max(20),racer:z.string().max(20),metric:z.enum(['net','wins']),skipTies:z.boolean(),plus:z.boolean()}).strict()
+      .refine(s=>s.rows[0].name!==s.rows[1].name && s.rows[0].times.length===s.rows[1].times.length &&
+        !!(s.metric==='wins'?s.racer:s.minuend) &&
+        [s.racer,s.minuend].every(name=>!name || s.rows.some(row=>row.name===name))),
   z.object({kind:z.literal('practice-target'),times:z.array(practiceTime.nullable()).min(1).max(500),
     limit:practiceTime,inclusive:z.boolean(),width:z.number().int().min(1).max(500),
-    compactRanges:z.boolean().optional(),metric:z.enum(['both','windows','ranges','groups','range-windows','segment-windows']),
+    pendingNumber:z.number().int().min(1).max(500).optional(),
+    compactRanges:z.boolean().optional(),metric:z.enum(['both','windows','intervals','starts','ranges','groups','range-windows','segment-windows']),
     combinedMetric:z.enum(['both','range-windows','segment-windows']).optional()}).strict(),
   z.object({kind:z.literal('training-menu'), entries:z.array(z.object({
     menuNumber:z.number().int().nonnegative(),paths:z.array(z.string().startsWith('/').max(160)).min(1).max(12),
   }).strict()).min(1).max(16)}).strict(),
   z.object({kind:z.literal('calendar'), ids:z.array(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/)).min(1).max(20),
-    ordinal:z.number().int().min(1).max(20).optional(), facets:z.object({listEvents:z.boolean(),registration:z.boolean(),listLocation:z.boolean().optional()}).optional()}).strict(),
+    ordinal:z.number().int().min(1).max(20).optional(), facets:z.object({listEvents:z.boolean(),registration:z.boolean(),listLocation:z.boolean().optional()}).optional()}).strict().refine(s=>!s.ordinal || s.ordinal<=s.ids.length),
 ]);
 export type QueryScope=z.infer<typeof queryScopeSchema>;
+export const validTaskScope=(scope:unknown):scope is QueryScope=>queryScopeSchema.safeParse(scope).success;
+// A bookmark is executable task state only. Never archive page URLs, model
+// drafts, attachments, credentials or a cached answer as reusable evidence.
+function revisable(s:QueryScope){
+  return s.kind==='practice-pair' || s.kind==='practice-target' && !s.pendingNumber ||
+    (s.kind==='sample'||s.kind==='ao5') && !s.pending;
+}
+function sameDataset(a:QueryScope,b:QueryScope){
+  switch(a.kind){
+    case 'ao5':case 'sample':return b.kind===a.kind && isDeepStrictEqual(a.original,b.original);
+    case 'practice-target':return b.kind===a.kind && isDeepStrictEqual(a.times,b.times);
+    case 'practice-pair':return b.kind===a.kind && a.rows.every(row=>b.rows.some(peer=>isDeepStrictEqual(row,peer)));
+    default:return false;
+  }
+}
+const failedTurns=new WeakSet<AssistantAnswer>();
+const parents=new WeakMap<AssistantAnswer,{prior:AssistantContext;undo:boolean}>();
+const topicSchema = z.object({
+  scope: queryScopeSchema.refine(canBookmark),
+  episodeId: z.string().max(40).optional(),
+}).strict();
+const maxTopics = 6;
+const maxTopicBytes = 12_000;
 const contextSchema = z.object({ version: z.literal(ASSISTANT_CONTEXT_VERSION), createdAt: z.string().datetime(), expiresAt: z.string().datetime(),
   sources: z.array(sourceSchema).max(12), observations: z.array(observationSchema).max(6), memory: assistantMemorySchema.optional(),
+  journal:semanticJournal.optional(),
   queryScope:queryScopeSchema.optional(),
+  // Only typed, locally reproducible inputs. No answers, identities or URLs.
+  interrupted:z.literal(true).optional(),
+  revisions:z.array(queryScopeSchema.refine(revisable)).max(16).optional(),
+  topics:z.array(topicSchema).max(maxTopics).optional(),
   scenario: z.object({key:z.string().regex(/^[0-9a-f]{64}$/), log:z.string().max(10000)}).strict().optional(),
 }).strict();
 export type AssistantContext = z.infer<typeof contextSchema>;
@@ -68,12 +151,38 @@ export interface AssistantObservation { call: AssistantToolCall; result: ToolRes
 const answerContexts = new WeakMap<AssistantAnswer, AssistantContext>();
 export const assistantAnswerContext = (answer: AssistantAnswer) => answerContexts.get(answer);
 
+// Evict inactive tasks before sacrificing an active query or source data.
+function trimTopics(context:AssistantContext) {
+  if (!context.topics) return;
+  while (context.topics.length && (context.topics.length>maxTopics ||
+      Buffer.byteLength(JSON.stringify(context.topics))>maxTopicBytes ||
+      Buffer.byteLength(JSON.stringify(context))>ASSISTANT_CONTEXT_MAX_BYTES))
+    context.topics.pop();
+  if (!context.topics.length) delete context.topics;
+}
+
 // Keep the identity or order established by this answer, never cached standings or availability.
 export function rememberQueryScope(answer:AssistantAnswer,scope:QueryScope) {
   const context=answerContexts.get(answer);
+  if(failedTurns.has(answer))return answer;
   const valid=queryScopeSchema.safeParse(scope);
   if (context && valid.success) {
-    const next={...context,queryScope:valid.data};
+    const next={...context,queryScope:valid.data,topics:context.topics?.filter(t=>t.scope.kind!==valid.data.kind)};
+    delete next.journal;
+    const entry=parents.get(answer);
+    const parent=entry?.prior;
+    const old=parent?.queryScope;
+    if(old && sameDataset(old,valid.data) && revisable(old) && revisable(valid.data)){
+      const versions=parent?.revisions?.slice()??[];
+      if(entry?.undo && isDeepStrictEqual(versions.at(-1),valid.data))
+        versions.pop();
+      else if(!isDeepStrictEqual(old,valid.data))versions.push(old);
+      while(versions.length>16 || Buffer.byteLength(JSON.stringify(versions))>12000)versions.shift();
+      if(versions.length)next.revisions=versions;
+    }
+    if(Buffer.byteLength(JSON.stringify(next))>ASSISTANT_CONTEXT_MAX_BYTES)delete next.revisions;
+    if (!next.topics) delete next.topics;
+    trimTopics(next);
     if (Buffer.byteLength(JSON.stringify(next))<=ASSISTANT_CONTEXT_MAX_BYTES) answerContexts.set(answer,next);
   }
   return answer;
@@ -82,22 +191,56 @@ export function rememberQueryScope(answer:AssistantAnswer,scope:QueryScope) {
 /** Attach only a server-validated worked example to the private conversation state. */
 export function rememberScenarioLog(answer:AssistantAnswer, scenario:NonNullable<AssistantContext['scenario']>) {
   const context=answerContexts.get(answer);
-  if(context && scenario.log.length<=10000 && Buffer.byteLength(JSON.stringify({...context,scenario}))<=ASSISTANT_CONTEXT_MAX_BYTES)
-    answerContexts.set(answer,{...context,scenario});
+  if(context && scenario.log.length<=10000) {
+    const next={...context,scenario,topics:context.topics?.slice()};
+    delete next.journal;
+    trimTopics(next);
+    if(Buffer.byteLength(JSON.stringify(next))<=ASSISTANT_CONTEXT_MAX_BYTES) answerContexts.set(answer,next);
+  }
   return answer;
 }
 
 /** Extend the existing private JSON snapshot; never expose memory in answers,
  * shares or accept a client-provided graph. Ordinary chat now retains context too. */
-export function rememberAssistantConversation(answer: AssistantAnswer, question: string, history: AssistantMessage[], prior?: AssistantContext, now = Date.now()) {
+export function rememberAssistantConversation(answer: AssistantAnswer, question: string, history: AssistantMessage[], prior?: AssistantContext, now = Date.now(), resumedFrom?: string | null) {
   const validPrior = prior ? parseAssistantContext(prior, now) : undefined;
+  if(unavailableReply(answer.answer) && !answer.artifacts?.length && !answer.actions?.length){
+    failedTurns.add(answer);
+    if(validPrior){
+      // Preserve only a typed calculation, without stale retrieval results,
+      // drafts or the failed user mutation. Keep the original expiry.
+      const {version,createdAt,expiresAt,queryScope,revisions}=validPrior;
+      answerContexts.set(answer,queryScope && revisable(queryScope)
+        ? {version,createdAt,expiresAt,queryScope,revisions,sources:[],observations:[],interrupted:true}
+        : validPrior);
+    }
+    else answerContexts.delete(answer);
+    return answer;
+  }
+  if(validPrior && !resumedFrom){
+    parents.set(answer,{prior:validPrior,undo:undoRequest.test(question.trim())});
+  }
   const evidence = answerContexts.get(answer);
   const context: AssistantContext = { ...(evidence ?? { version: ASSISTANT_CONTEXT_VERSION,
     createdAt: new Date(now).toISOString(), expiresAt: new Date(now + ASSISTANT_CONTEXT_TTL_MS).toISOString(), sources: [], observations: [] }),
     // Carrying a graph must not keep its old private content alive indefinitely.
     ...(validPrior ? { createdAt: validPrior.createdAt, expiresAt: validPrior.expiresAt } : {}),
-    memory: updateAssistantMemory(validPrior?.memory, history, question, answer.answer, answer.sources.map(source => source.id)),
+    memory: updateAssistantMemory(validPrior?.memory, history, question, answer.answer, answer.sources.map(source => source.id), resumedFrom),
   };
+  delete context.journal;
+  delete context.queryScope;
+  delete context.revisions;
+  delete context.scenario;
+  const active = validPrior?.queryScope;
+  const topics = (validPrior?.topics ?? []).filter(item=>item.scope.kind!==active?.kind);
+  const scope=active && bookmark(active);
+  if(scope){
+    const episodeId=validPrior.memory?.episodes.at(-1)?.id;
+    const item = {scope,episodeId};
+    if (Buffer.byteLength(JSON.stringify(item))<=maxTopicBytes) topics.unshift(item);
+  }
+  context.topics = topics;
+  trimTopics(context);
   while (Buffer.byteLength(JSON.stringify(context)) > ASSISTANT_CONTEXT_MAX_BYTES && context.memory!.episodes.length > 1) {
     const removed = context.memory!.episodes.shift()!;
     context.memory!.edges = context.memory!.edges.filter(edge => edge.from !== removed.id && edge.to !== removed.id);
@@ -105,8 +248,6 @@ export function rememberAssistantConversation(answer: AssistantAnswer, question:
   // Source-backed snapshots keep priority over optional derived memory at the
   // persistence boundary. Neither the journal nor the 30-day retention expands.
   if (Buffer.byteLength(JSON.stringify(context)) > ASSISTANT_CONTEXT_MAX_BYTES) delete context.memory;
-  delete context.queryScope; // A topic switch must end implicit references.
-  delete context.scenario; // Only an answer that applied the matching example may bind the next turn.
   answerContexts.set(answer, context);
   return answer;
 }
@@ -197,6 +338,10 @@ export function parseAssistantContext(value: unknown, now = Date.now()): Assista
   if (!parsed.success) return;
   const context = parsed.data, created = Date.parse(context.createdAt), expires = Date.parse(context.expiresAt);
   if (created > now || expires <= now || expires - created > ASSISTANT_CONTEXT_TTL_MS || created >= expires) return;
+  if(context.journal && (context.interrupted || context.queryScope || context.scenario || context.sources.length || context.observations.length))return;
+  if(context.interrupted && (!context.queryScope || !revisable(context.queryScope) || context.memory ||
+     context.sources.length || context.observations.length || context.scenario || context.topics))return;
+  if(context.revisions?.some(v=>!context.queryScope || !sameDataset(v,context.queryScope)))return;
   const ids = new Set(context.sources.map(source => source.id));
   if (context.observations.some(item => item.sourceIds.some(id => !ids.has(id)))) return;
   return context;
@@ -364,4 +509,13 @@ export function resolveAssistantSnapshotAnswer(question: string, context?: Assis
       return { answer, source };
     }
   }
+}
+
+export function commitTaskJournal(answer: AssistantAnswer, journal: Journal) {
+  const context = answerContexts.get(answer);
+  if (!context || failedTurns.has(answer) || answer.sources.length || answer.artifacts?.length ||
+      answer.actions?.length || answer.clarificationOptions?.length) return answer;
+  const next = parseAssistantContext({...context, journal});
+  if (next) answerContexts.set(answer,next);
+  return answer;
 }

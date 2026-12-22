@@ -321,10 +321,17 @@ export function glossaryItemPreview(item:string, result:ToolResult, lang:'en'|'z
 }
 
 /** An exact localized entry can supply the definition in a two-part request. */
-export function glossaryDefinitionExcerpt(term:string, result:ToolResult, lang:'zh'|'en', oneSentence=false):AssistantAnswer|undefined {
-  const data=result.evidence as {entries?:Array<GlossaryEntry & {sourceId:string}>;total?:number;truncated?:boolean;contextIncomplete?:boolean;unmatchedTerms?:string[];notEvidence?:boolean};
-  if(data?.total!==1 || data.entries?.length!==1 || data.truncated || data.contextIncomplete || data.notEvidence || data.unmatchedTerms?.length)return;
+export function glossaryDefinitionExcerpt(term:string, result:ToolResult, lang:'zh'|'en', oneSentence=false, includeHeading=false):AssistantAnswer|undefined {
+  const data=result.evidence as {entries?:Array<GlossaryEntry & {sourceId:string;expandedEnglish?:string;expansionSourceIds?:string[]}>;total?:number;truncated?:boolean;contextIncomplete?:boolean;unmatchedTerms?:string[];notEvidence?:boolean};
+  if(data?.total!==1 || !data.entries?.length || data.truncated || data.contextIncomplete || data.notEvidence || data.unmatchedTerms?.length)return;
   const row=data.entries[0], subject=glossaryText(term);
+  if (includeHeading && data.entries.some(item=>item.source==='user')) return;
+  // Extra entries may only be the verified one-hop expansion of this heading.
+  const ids = row.expansionSourceIds;
+  if (data.entries.length > 1 && (!includeHeading || !row.expandedEnglish || !ids ||
+      ids.length !== data.entries.length || data.entries.some(item=>!ids.includes(item.sourceId)))) return;
+  const linked = data.entries.slice(1).map(item=>result.sources.find(s=>s.read && s.id===item.sourceId));
+  if (linked.some(s=>!s)) return;
   const heads=[row.headEn,row.headZh,row.head].filter((s):s is string=>!!s).map(glossaryText);
   const names=[...heads.flatMap(head=>[head,head.split('(',1)[0].trim()]),...declaredGlossaryAliases(row)];
   const key=glossaryNotationKey(term);
@@ -338,6 +345,9 @@ export function glossaryDefinitionExcerpt(term:string, result:ToolResult, lang:'
   const entryBody=(row.headEn==='King of All-Rounder'
     ? rawBody?.split(/\r?\n(?:国家|洲际|世界)全能王/u,1)[0] : rawBody)?.replace(/\r?\n/g,' ');
   let body=entryBody?.replace(/\s+https?:\/\/[^\s<>\[\]]+$/iu,'').trim();
+  if (lang==='en' && row.headEn==='Inspection') {
+    body=body?.replace(/ In WCA competitions, the maximum inspection time is 15 seconds\.$/,'');
+  }
   if (lang==='zh' && body) {
     // A term definition does not need a glossary editor's old assessment of
     // the strongest current practitioner, or a simplified event-rule example.
@@ -373,12 +383,30 @@ export function glossaryDefinitionExcerpt(term:string, result:ToolResult, lang:'
       body=clauses.slice(0,2).join('，')+'。';
     }
   }
-  const title=(lang==='zh'?row.headZh:row.headEn)?.trim();
+  let title=(lang==='zh'?row.headZh:row.headEn)?.trim();
+  if (includeHeading && title && row.headEn) {
+    const label = row.expandedEnglish ? row.headEn.split('(')[0].trim()+' ('+row.expandedEnglish+')' : row.headEn;
+    title = lang==='zh' && label!==title ? label+'（'+title+'）' : label;
+    // Old bilingual import split 'WCA' onto the end of the English text.
+    if (row.bodyEn==='One of WCA events  WCA' && row.bodyZh==='项目之一') {
+      body = row.expandedEnglish==='Multi-Blindfolded'
+        ? {zh:'在一次尝试中盲拧多个魔方的 WCA 比赛项目。',en:'A WCA event in which you solve multiple cubes blindfolded in one attempt.'}[lang]
+        : {zh:'WCA 比赛项目之一。',en:'One of the WCA events.'}[lang];
+    }
+    // An adjustment heading can describe the move without a separate body.
+    // Do not infer mechanics from an arbitrary untranslated abbreviation.
+    if (!body && !row.body?.trim() && !row.bodyEn?.trim() && !row.bodyZh?.trim() &&
+        /^A[UD]F \(Adjust [UD] Face\)$/.test(label) && /^用[UD]调整[顶底]层$/.test(row.headZh ?? '')) {
+      title = label.split(' ')[0];
+      body = lang==='zh' ? label.slice(title.length+2,-1)+'，即'+row.headZh+'。' : label.slice(title.length+2,-1)+'.';
+    }
+  }
   if(!body || !title || !source || body.length>400 || /^(?:see\b|refer to\b|cf\.|参见|详见|另见)/iu.test(body))return;
   // Allow notation such as [A:B], but no links, embedded markup or citation tokens.
-  const prose=(title+' '+body).replace(/\[[A-Za-z\d'′ ,:]+\]/gu,'').replace(/#[0-9a-f]{6}\b/giu,'');
+  const prose=(title.replace(/\(n>\d+\)/g,'')+' '+body).replace(/\[[A-Za-z\d'′ ,:]+\]/gu,'').replace(/#[0-9a-f]{6}\b/giu,'');
   if(/[\[\]<>|`*_\\#\r\n]|https?:\/\//iu.test(prose))return;
-  return {answer:title+(lang==='zh'?'：':': ')+body+' [['+source.id+']]',sources:[source],artifacts:[]};
+  const sources=[source,...linked.filter(s=>s!==undefined)];
+  return {answer:title+(lang==='zh'?'：':': ')+body+sources.map(s=>' [['+s.id+']]').join(''),sources,artifacts:[]};
 }
 
 /** Close only explicitly used derived names over their already-read sources. */
@@ -746,10 +774,17 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
   if (call.tool === 'news') return readAssistantNews(call, lang, read, timeZone);
   const label = (zh: string, en: string) => ({ zh, en })[lang];
   const name = (raw: string) => displayCuberName(raw, lang === 'zh');
-  const compNames = lang === 'zh' && !(call.tool==='records' && call.asOf) && ['records','rankings','competitions'].includes(call.tool) ? await read(`${stat}/comp_names_zh.json`).catch(() => ({})) : {};
+  // Translation is independent of scores and dates. Start it in the same
+  // batch and keep the original competition name if the dictionary fails.
+  let compNames: Record<string,string> = {};
+  const loadNames = async () => {
+    if (lang === 'zh' && !(call.tool==='records' && call.asOf)) {
+      compNames = await read(`${stat}/comp_names_zh.json`).catch(() => ({}));
+    }
+  };
   const compName = (id:string, raw:string, date?:string) => localizeCompName(id,raw,lang === 'zh',{date,resolveNameZh:n=>compNames[n] ?? n});
   const out: ToolResult = { evidence: null, sources: [], artifacts: [] };
-  const table = (title: string, columns: string[], rows: string[][], links?: string[], columnKinds?: AssistantTable['columnKinds'], cellLinks?: AssistantTable['cellLinks'], identity?: Pick<AssistantTable,'titleHref'|'personCountries'>) => out.artifacts.push({ kind:'table', title, columns, rows, links, ...identity, ...(columnKinds ? {columnKinds} : {}), ...(cellLinks ? {cellLinks} : {}) });
+  const table = (title: string, columns: string[], rows: string[][], links?: string[], columnKinds?: AssistantTable['columnKinds'], cellLinks?: AssistantTable['cellLinks'], identity?: Pick<AssistantTable,'titleHref'|'personCountries'|'standings'>) => out.artifacts.push({ kind:'table', title, columns, rows, links, ...identity, ...(columnKinds ? {columnKinds} : {}), ...(cellLinks ? {cellLinks} : {}) });
   const freshness = async () => (await read(`${api}/wca/historical-ranks/meta`)).lastImportedAt;
   if (call.tool === 'statistics') {
     const entries=call.id===fourthsId ? [{id:fourthsId,titleEn:'Most 4th places',titleZh:'最多第四名'}] : (await read(stat+'/index.json')).categories.flatMap((c:any)=>c.stats);
@@ -825,7 +860,10 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       })));
     }
   } else if (call.tool === 'records') {
-    const data = await read(`${stat}/records/history/${call.region === 'world' ? 'world' : `country/${call.region}`}.json`);
+    const [data] = await Promise.all([
+      read(`${stat}/records/history/${call.region === 'world' ? 'world' : `country/${call.region}`}.json`),
+      loadNames(),
+    ]);
     if (call.asOf && (!isValidIsoDate(data.updated) || data.updated<call.asOf || !Array.isArray(data.rows) || !data.rows.length)) throw new Error('Record history does not cover cutoff');
     const rows = selectCurrentRecords((data.rows as WcaRecordRow[]).filter(r => r.e === call.event
       && (!call.asOf || r.d<=call.asOf) && (!call.metric || r.t===(call.metric==='single'?'s':'a'))));
@@ -860,7 +898,7 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       [label('选手','Person'),'WCA ID',label('国家或地区','Country or region')],
       rows.map(r => [name(r.name),r.wcaId,r.country]),rows.map(r => `/wca/persons/${r.wcaId}`),['text','text','country']);
   } else if (call.tool === 'person_competitions') {
-    const [data, updated] = await Promise.all([read(url(`${api}/wca/person-page`, {wcaId:call.wcaId})), freshness()]);
+    const [data, updated] = await Promise.all([read(url(`${api}/wca/person-page`, {wcaId:call.wcaId})), freshness(), call.view==='latest' && loadNames()]);
     const title = name(data.profile.person.name);
     // Results contain multiple events/rounds per competition. Count each ID
     // once, including DNF results; unrelated competition metadata is not attendance.
@@ -930,7 +968,7 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     const officialUrl='https://www.worldcubeassociation.org/api/v0/persons/'+call.wcaId;
     const official=preferOfficialProfile && !call.progress ? await read(officialUrl).catch(()=>undefined) : undefined;
     const verified=official?.person?.wca_id===call.wcaId && typeof official.person.name==='string' && official.personal_records && typeof official.personal_records==='object';
-    const [data, updated] = verified ? [{profile:official},undefined] : await Promise.all([read(url(`${api}/wca/person-page`, { wcaId:call.wcaId })), freshness()]);
+    const [data, updated] = verified ? [{profile:official},undefined] : await Promise.all([read(url(`${api}/wca/person-page`, { wcaId:call.wcaId })), freshness(), call.progress && loadNames()]);
 
     const profile = data.profile;
     const title = name(profile.person.name);
@@ -963,7 +1001,7 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     ]))}));
     const eventLabels = lang === 'zh' ? EVENT_DISPLAY_ZH : EVENT_DISPLAY_EN;
     const eventNames = Object.fromEntries(selected.map(row => [row.event, eventLabels[row.event] ?? row.event]));
-    out.evidence = { updated, wcaId:call.wcaId, name:title, event:call.event, ...(call.event === 'all' ? {eventNames} : {}), ...(call.metric ? {metric:call.metric} : {country:profile.person.country_iso2,competitionCount:profile.competition_count,medals:profile.medals,historicalRecordBreaks:profile.records}), ...(rankings ? {rankScope:region,rankField} : {}), personalRecords:records };
+    out.evidence = { updated, wcaId:call.wcaId, name:title, event:call.event, ...(call.event === 'all' ? {eventNames} : {}), ...(call.metric ? {metric:call.metric} : {country:profile.person.country_iso2,competitionCount:profile.competition_count,medals:profile.medals,historicalRecordBreaks:profile.records}), ...(rankings ? {rankScope:region,rankField,...(national ? {country} : {})} : {}), personalRecords:records };
     const href = `/wca/persons/${call.wcaId}`;
     if (verified) out.sources.push(source('wca-profile:'+call.wcaId,'WCA '+title,'https://www.worldcubeassociation.org/persons/'+call.wcaId));
     const sourceId = national ? `person:${call.wcaId}:${call.event}:${call.metric ?? 'both'}:rank:${region}` : call.metric || !rankings ? `person:${call.wcaId}:${call.event}:${call.metric ?? 'both'}:${rankings?'ranks':'no-ranks'}:${call.progress?'progress':'current'}` : `person:${call.wcaId}`;
@@ -975,13 +1013,26 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       [title, eventName, call.metric ? metricName : label('单次和平均','Single and average'),
         rankings ? rankLabel : '',
         call.progress ? label('按比赛开始日期记录刷新个人最佳的轮次','Personal best improvements by competition start date') : label('已公布的个人最佳成绩','Published personal bests')].filter(Boolean).join(' / '), updated)));
+    const standings: AssistantTable['standings'] = {initial:national?'country':'world', ranks:{}};
+    if (rankings && selected.length===1 && call.event!=='all') {
+      for (const metric of metrics) {
+        const pb=profile.personal_records[selected[0].event]?.[metric];
+        if (!pb || !(pb.best>0)) continue;
+        const ranks: NonNullable<typeof standings.ranks.single>={};
+        for (const scope of ['world','continent','country'] as const) {
+          const value=pb[scope+'_rank'];
+          if (Number.isSafeInteger(value) && value>0) ranks[scope]=value;
+        }
+        if (Object.keys(ranks).length) standings.ranks[metric]=ranks;
+      }
+    }
     if (call.metric && !rankings && !call.progress && call.event!=='all') {
       const raw = profile.personal_records?.[call.event]?.[call.metric]?.best;
       const formatted = raw>0 ? formatWcaResult(raw,call.event,call.metric) + (call.event==='333fm' ? label(' 步',' moves') : !['333mbf','333mbo'].includes(call.event) && raw<6000 ? label(' 秒',' seconds') : '') : '';
       out.factualSummary = raw>0
         ? formatted
         : label(`${title}没有已导入的${eventName}有效${metricName}成绩。`,`${title} has no imported valid ${eventName} ${metricName} result.`);
-    } else table(title, [label('项目','Event'),...metrics.flatMap(metric=>[metric==='single'?label('单次','Single'):label('平均','Average'),...(rankings?[rankLabel]:[])])], records.map(record=>[eventNames[record.event],...metrics.flatMap(metric=>[String((record as Record<string,unknown>)[metric] ?? '—'),...(rankings?[String((record as Record<string,unknown>)[metric+'Rank'] ?? '—')]:[])])]),undefined,undefined,undefined,{titleHref:'/wca/persons/'+call.wcaId});
+    } else table(title, [label('项目','Event'),...metrics.flatMap(metric=>[metric==='single'?label('单次','Single'):label('平均','Average'),...(rankings?[rankLabel]:[])])], records.map(record=>[eventNames[record.event],...metrics.flatMap(metric=>[String((record as Record<string,unknown>)[metric] ?? '—'),...(rankings?[String((record as Record<string,unknown>)[metric+'Rank'] ?? '—')]:[])])]),undefined,undefined,undefined,{titleHref:'/wca/persons/'+call.wcaId,...(Object.keys(standings.ranks).length ? {standings} : {})});
     if(call.event==='all') out.factualSummary=label(`已列出${title}全部 ${selected.length} 个有成绩项目的官方个人最佳成绩。`,`Showing ${title}'s official personal bests for all ${selected.length} events with results.`);
     if (call.rankRegion && rankings) {
       out.factualSummary = selected.length
@@ -1020,7 +1071,10 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       out.evidence = {...out.evidence as object, progress:out.artifacts.filter(a=>a.kind==='progress').map(a=>({title:a.title,metric:a.metric,recordPoints:a.points.length,improvementsAfterFirst:Math.max(0,a.points.length-1),first:a.points[0],current:a.points.at(-1),recent:a.points.slice(-5)})), progressionBasis:'Strict round-best PR. Dates are competition start dates, not necessarily the date the solve occurred. Same-day competition order is unknown. The first point is the first valid round result, not the final PR at the end of the first competition. PR points alone do not establish consistency or stability.'};
     }
   } else if (call.tool === 'rankings') {
-    const data = await read(url(`${api}/wca/historical-ranks`, {event:call.event,type:call.type,country:call.country,year:call.year ?? new Date().getUTCFullYear(),size:call.limit,page:1,includeVersion:1}));
+    const [data] = await Promise.all([
+      read(url(`${api}/wca/historical-ranks`, {event:call.event,type:call.type,country:call.country,year:call.year ?? new Date().getUTCFullYear(),size:call.limit,page:1,includeVersion:1})),
+      loadNames(),
+    ]);
     const updated = 'lastImportedAt' in data ? data.lastImportedAt : await freshness();
     const rows = data.rows.map((r:any)=>[String(r.rank),name(r.name),r.wcaId,formatWcaResult(r.value,call.event,call.type),r.iso2,compName(r.compId,r.compName,r.compDate),r.compDate]);
     const year=call.year ?? new Date().getUTCFullYear();
@@ -1036,20 +1090,22 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     const displayRows = hasVenue ? rows.map((row:string[],i:number)=>[...row,competitionPlace(data.rows[i].compCity || '',data.rows[i].compCountry || '',lang)]) : rows;
     table(label('排名','Rankings'),[label('名次','Rank'),label('选手','Person'),'WCA ID',label('成绩','Result'),label('代表国家或地区','Representing'),label('比赛','Competition'),label('日期','Date'),...(hasVenue ? [label('举办地','Venue city')] : [])],displayRows,undefined,['text','text','text','text','country','text','date',...(hasVenue ? ['text' as const] : [])],data.rows.map((r:any)=>[null,`/wca/persons/${r.wcaId}`,`/wca/persons/${r.wcaId}`,null,null,r.compId ? `/wca/comp/${r.compId}` : null,null]));
   } else if (call.tool === 'competitions') {
-    const [upcoming,countries]=await Promise.all([
-      read(`${stat}/all_upcoming_comps.json`),
-      call.continent ? read('https://www.worldcubeassociation.org/api/v0/countries') : undefined,
-    ]);
-    const continentId=call.continent && '_'+CONTINENT_NAMES[call.continent].en;
-    const hostCountries=continentId ? new Set((countries as Array<{iso2:string;continent_id:string}>)
-      .filter(country=>country.continent_id===continentId).map(country=>country.iso2)) : undefined;
-    if (hostCountries?.size===0 && upcoming.length) throw new Error('WCA host continent unavailable');
     // WC editions use canonical WCA IDs even when their names change. An
     // explicit edition is historical discovery, not an upcoming-only query.
     const worldQuery=/^(?:wc|世锦赛|世界(?:魔方)?锦标赛|(?:rubik'?s?\s+)?(?:wca\s+)?world\s+(?:cube\s+|rubik'?s?\s+cube\s+)?championships?)(?:\s*(?:19|20)\d{2})*$/i.test(call.query.trim());
     const years:string[]=worldQuery ? call.query.match(/(?:19|20)\d{2}/g) ?? [] : [];
     const upcomingOnly=call.upcoming && years.length===0 && !(call.from && call.from<today) && !(call.to && call.to<today);
-    const all = upcomingOnly ? upcoming : mergeCompetitionIndexes(await read(`${stat}/all_past_comps.json`),upcoming);
+    const [upcoming,countries,past]=await Promise.all([
+      read(`${stat}/all_upcoming_comps.json`),
+      call.continent ? read('https://www.worldcubeassociation.org/api/v0/countries') : undefined,
+      upcomingOnly ? undefined : read(`${stat}/all_past_comps.json`),
+      loadNames(),
+    ]);
+    const continentId=call.continent && '_'+CONTINENT_NAMES[call.continent].en;
+    const hostCountries=continentId ? new Set((countries as Array<{iso2:string;continent_id:string}>)
+      .filter(country=>country.continent_id===continentId).map(country=>country.iso2)) : undefined;
+    if (hostCountries?.size===0 && upcoming.length) throw new Error('WCA host continent unavailable');
+    const all = upcomingOnly ? upcoming : mergeCompetitionIndexes(past,upcoming);
     const q=call.query.toLocaleLowerCase().replace(/\s/g,'');
     const cityKey = (value: string) => value.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, '').replace(/市$/, '');
     const city = call.city && cityKey(call.city);
@@ -1120,8 +1176,16 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     const allEntries:GlossaryEntry[]=data.sections.flatMap((section:{entries:GlossaryEntry[]})=>section.entries);
     const term = /^sub[ -]?\d+(?:\.\d+)?(?:秒)?$/i.test(call.query.trim()) ? 'Sub-T' : call.query;
     const matches=glossaryMatches(allEntries,term);
-    const resolved=glossaryExpansions(allEntries,matches.entries);
-    const sourceVersion = createHash('sha256').update(JSON.stringify(resolved.entries.map(entry =>
+    // Older bilingual imports include the opening parenthesis in headEn
+    // and swap the Chinese steps. Never pass contradictory translations
+    // as quoted evidence. Preserve the source digest before projection.
+    const original=glossaryExpansions(allEntries,matches.entries);
+    const resolved={...original,entries:original.entries.map(entry=>{
+      const canonical=/^(CFOP\s*\(Cross-F2L-OLL-PLL\))/i.exec(entry.head??'')?.[1];
+      if(!canonical || !/顶层排列\s*[-–—]\s*顶层色向/.test(entry.head??''))return entry;
+      return {...entry,head:canonical,headEn:canonical,headZh:null};
+    })};
+    const sourceVersion = createHash('sha256').update(JSON.stringify(original.entries.map(entry =>
       [entry.id,entry.updatedAt,entry.head,entry.headEn,entry.headZh,entry.body,entry.bodyEn,entry.bodyZh]))).digest('hex');
     out.evidence={sourceVersion,entries:resolved.entries.map(entry=>({id:entry.id,updatedAt:entry.updatedAt,sourceId:`wiki:${entry.id}`,head:entry.head,body:entry.body,headEn:entry.headEn,headZh:entry.headZh,bodyEn:entry.bodyEn,bodyZh:entry.bodyZh,source:entry.source,
       ...resolved.expansions.get(entry.id),
