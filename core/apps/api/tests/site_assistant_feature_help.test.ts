@@ -1,3 +1,4 @@
+import { requestedAssistantEvidence } from '../src/utils/site_assistant.js';
 import { watchScenario, type WatchCheckpoint } from '../src/utils/site_assistant_feature_scenarios.js';
 import { describe, expect, it } from 'vitest';
 import { assistantAnswerHistory } from '@cuberoot/shared/site-assistant';
@@ -55,8 +56,7 @@ describe('feature-specific answers outside the training catalog', () => {
 });
 
 describe('training statistics and the published catalog', () => {
-  it('identifies the product even when a question mentions generating or refreshing', async () => {
-    const { requestedAssistantEvidence } = await import('../src/utils/site_assistant');
+  it('identifies the product even when a question mentions generating or refreshing', () => {
     for (const q of ['三盲打乱列表的训练统计会把生成的十条都算十次完成吗？', '训练统计在同一个浏览器开两个标签页，记录要刷新才能更新吗？']) {
       expect(requestedAssistantEvidence(q)).not.toBe('statistics_metadata');
       expect(featureHelp(q, [])?.sources[0].href).toContain('training-statistics.md');
@@ -397,8 +397,7 @@ describe('training, workspace and shop guides', () => {
     expect(featureHelp(question, [])).toBeUndefined();
   });
 
-  it('keeps local cache questions out of the maintenance route', async () => {
-    const { requestedAssistantEvidence } = await import('../src/utils/site_assistant.js');
+  it('keeps local cache questions out of the maintenance route', () => {
     for (const question of ['双底 ZBLL 清理本站浏览器数据以后，原先的离线包还在吗？', '双底 ZBLL 打乱是每次现求解还是离线查题库？']) {
       expect(requestedAssistantEvidence(question)).not.toBe('statistics_metadata');
       expect(featureHelp(question, [])?.answer).toContain('重新缓存');

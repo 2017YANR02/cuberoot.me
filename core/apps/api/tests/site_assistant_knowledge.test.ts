@@ -1,3 +1,4 @@
+import { answerSiteQuestion } from '../src/utils/site_assistant.js';
 import { afterEach,describe,it,expect,vi } from 'vitest';
 import { embedKnowledge } from '../src/utils/site_assistant_embedding.js';
 import { expandKnowledge, chunkKnowledge, knowledgeIndexSchema, knowledgeTokens, lexicalKnowledge, knowledgeGeneration, readKnowledgeIndex } from '../src/utils/site_assistant_knowledge.js';
@@ -153,7 +154,6 @@ it('preserves the subject of a date and finds a less common topic before limitin
 });
 
 it('supplies a verified notice with its own date to the first model call on a development index',async()=>{
-  const {answerSiteQuestion}=await import('../src/utils/site_assistant.js');
   const {modelResponse}=await import('./fixtures/site_assistant_model.js');
   const href='/regulation/post/events';
   const corpus={...index,onDemand:true,pages:[{lang:'zh',href,title:'官方项目变更',sourceUpdated:'2026-06-24',

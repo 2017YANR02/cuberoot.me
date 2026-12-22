@@ -1,3 +1,4 @@
+import { answerSiteQuestion } from '../src/utils/site_assistant.js';
 import {describe,it,expect} from 'vitest';
 import {claimPlan,continuationSpan,exceedsCommitment,executionSnapshot,interpretEvent} from '../src/utils/site_assistant_execution_snapshot.js';
 import {understandTurn} from '../src/utils/site_assistant_contract.js';
@@ -204,7 +205,6 @@ describe('committed evidence and topic boundaries',()=>{
     expect(unresolvedFields(['楼层待定','如果楼层定在3楼呢？'])).toEqual(new Set(['楼层']));
   });
   it('does not send an empty translation to an inference writer',async()=>{
-    const {answerSiteQuestion}=await import('../src/utils/site_assistant.js');
     const response=await answerSiteQuestion('译成英文，不要解释','zh',null,AbortSignal.timeout(3000));
     expect(response.answer).toContain('原文');
   });

@@ -1,3 +1,4 @@
+import { canReadPublicResult } from '../src/utils/site_assistant.js';
 import { expect, it } from 'vitest';
 import { assistantAnswerHistory, assistantAnswerText, type AssistantAnswer } from '@cuberoot/shared/site-assistant';
 import { bilingualCardTerm, quotedTableReply } from '../src/utils/site_assistant_quoted_table.js';
@@ -31,8 +32,7 @@ it('keeps supported profile-link presentation while preserving additional lookup
   expect(isPerformanceRequest(base+'请给出两人的冠军次数。',[])).toBe(false);
 });
 
-it('uses the chosen complete reply at the worker gate and ignores incomplete quotes', async()=>{
-  const {canReadPublicResult}=await import('../src/utils/site_assistant.js');
+it('uses the chosen complete reply at the worker gate and ignores incomplete quotes', ()=>{
   const selectedText=assistantAnswerText(ranking,'https://cuberoot.me');
   const input={question:'上表第二名的姓名和成绩',history:[],references:[
     {messageId:'old',messageVersion:1,role:'assistant' as const,sourceStatus:'complete' as const,selectedText}]};
