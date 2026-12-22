@@ -63,7 +63,7 @@ export default function Overview({ person, records, edit }: { person: string; re
           if (!next.delete(key)) next.add(key);
           setSelected(next);
         }} />
-        <button onClick={() => edit(row)}><small>{row.date}</small><strong>{label(row)}</strong>
+        <button className="trv-open" onClick={() => edit(row)}><small>{row.date}</small><strong>{label(row)}</strong>
           <span>{tr(states[row.state])}</span><span>{row.issues.map(i => tr(issues[i])).join(', ')}</span>
           {row.start != null && <small>#{row.start} – #{row.end}</small>}
           <small>{t('附件', 'Files')} {row.files.length}</small>

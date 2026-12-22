@@ -32,7 +32,7 @@ function Preview({ file, discard, enlarge, register }: { file: Media; register: 
     return () => { controller.abort(); if (href) URL.revokeObjectURL(href); };
   }, [file, show, register, image]);
   return <div className="trv-file">
-    {url ? image ? <button type="button" onClick={enlarge} aria-label={t('查看大图', 'Enlarge image')}>
+    {url ? image ? <button type="button" className="trv-thumbnail" onClick={enlarge} aria-label={t('查看大图', 'Enlarge image')}>
       <img src={url} alt={caption} /></button> : <video controls preload="metadata" src={url} />
       : !show ? <button className="btn-secondary" type="button" onClick={() => setShow(true)}>{t('查看视频', 'Load video')}</button>
         : failed ? t('读取失败', 'Load failed') : t('正在读取…', 'Loading…')}

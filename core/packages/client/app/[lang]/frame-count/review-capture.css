@@ -4,8 +4,8 @@
 }
 .fc-private-review span { color:var(--muted-foreground); margin-inline-end:auto; }
 .fc-private-review strong { font-variant-numeric:tabular-nums; }
-.fc-private-review button { font-size:inherit; }
-.fc-private-review button:disabled { opacity:.5; cursor:default; }
+.fc-private-review :is(.btn-primary, .btn-secondary) { font-size:inherit; }
+.fc-private-review :is(.btn-primary, .btn-secondary):disabled { opacity:.5; cursor:default; }
 .frame-count-page:has(.fc-private-review) .fc-solve-header > .fc-solve-btn,
 .frame-count-page:has(.fc-private-review) .fc-offline-link { display:none; }
 .frame-count-page:has(.fc-private-review) .fc-solve-header { display:flex; justify-content:space-between; }

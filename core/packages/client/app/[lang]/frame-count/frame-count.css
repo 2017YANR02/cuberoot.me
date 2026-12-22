@@ -683,7 +683,7 @@
   white-space: nowrap;
   pointer-events: none;
 }
-.fc-seek-solve button {
+:is(.fc-seek-number, .fc-seek-point) {
   position: absolute;
   transform: translateX(-50%);
   display: grid;
@@ -731,7 +731,7 @@
   background: var(--mark-color);
   color: var(--player-base);
 }
-.fc-seek-solve button:focus-visible { outline: 2px solid var(--player-ink); }
+:is(.fc-seek-number, .fc-seek-point):focus-visible { outline: 2px solid var(--player-ink); }
 .fc-seek-marks + .lesson-video-progress .fc-seek-preview { bottom: calc(100% + 22px); }
 .fc-seek-marks:has(.fc-seek-number) + .lesson-video-progress .fc-seek-preview { bottom: calc(100% + 42px); }
 
@@ -1037,7 +1037,7 @@
   color: var(--muted-foreground);
 }
 .fc-solve-shift span { margin-inline-end: auto; }
-.fc-solve-shift button {
+.fc-solve-shift-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1051,8 +1051,8 @@
   font: inherit;
   cursor: pointer;
 }
-.fc-solve-shift button:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 14%, transparent); }
-.fc-solve-shift button:disabled { opacity: .4; cursor: default; }
+.fc-solve-shift-action:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 14%, transparent); }
+.fc-solve-shift-action:disabled { opacity: .4; cursor: default; }
 
 /* WCA 公式提示 — 在 marks 列表底部 */
 .fc-wca-hint {

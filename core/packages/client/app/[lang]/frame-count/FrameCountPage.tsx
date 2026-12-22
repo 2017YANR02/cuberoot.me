@@ -2611,7 +2611,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
                     {([-1, 1] as const).map(direction => {
                       const left = direction === -1;
                       const label = t(left ? 'frameCount.shortcutsModal.action.shiftSolveLeft' : 'frameCount.shortcutsModal.action.shiftSolveRight');
-                      return <button key={direction} type="button" aria-label={label}
+                      return <button key={direction} type="button" className="fc-solve-shift-action" aria-label={label}
                         aria-keyshortcuts={left ? 'Shift+ArrowLeft' : 'Shift+ArrowRight'}
                         title={`${label} (Shift + ${left ? '←' : '→'})`}
                         disabled={!!shiftPreview || direction < shiftBounds.min || direction > shiftBounds.max}
