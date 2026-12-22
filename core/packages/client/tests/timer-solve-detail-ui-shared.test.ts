@@ -62,7 +62,7 @@ describe('shared timer solve detail UI', () => {
     expect(document.body.textContent).toContain('#3 10.00');
     expect(document.body.textContent).not.toContain('Raw time');
     expect(document.querySelector('time')?.textContent).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
-    expect(document.querySelector('h2 + .timer-solve-detail-penalty select')).not.toBeNull();
+    expect(document.querySelector('h2 + .timer-solve-detail-penalty .compact-select-trigger')).not.toBeNull();
     expect(document.querySelector('textarea')?.placeholder).toBe('Comment');
     expect(document.body.textContent).toContain("R U R'");
     expect(document.body.textContent).toContain('Stage splits');
@@ -76,17 +76,19 @@ describe('shared timer solve detail UI', () => {
     expect(document.body.textContent).toContain('0.33 tps');
     expect(document.activeElement).toBe(document.body.querySelector('[role="dialog"]'));
 
-    const penalty = document.body.querySelector<HTMLSelectElement>('[data-history-action-id="solve.detail.penalty"]')!;
+    const penalty = document.body.querySelector<HTMLButtonElement>('[data-history-action-id="solve.detail.penalty"]')!;
+    await act(async () => penalty.click());
     await act(async () => {
-      penalty.value = '+2';
-      penalty.dispatchEvent(new Event('change', { bubbles: true }));
+      [...document.body.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+        .find((option) => option.textContent === '+2')!.click();
     });
     expect(onChangePenalty).toHaveBeenCalledWith('+2');
 
-    const move = document.body.querySelector<HTMLSelectElement>('[data-history-action-id="solve.detail.move-session"]')!;
+    const move = document.body.querySelector<HTMLButtonElement>('[data-history-action-id="solve.detail.move-session"]')!;
+    await act(async () => move.click());
     await act(async () => {
-      move.value = 'session-2';
-      move.dispatchEvent(new Event('change', { bubbles: true }));
+      [...document.body.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+        .find((option) => option.textContent === 'OH practice')!.click();
     });
     expect(onMoveToSession).toHaveBeenCalledWith('session-2');
 
@@ -227,7 +229,7 @@ describe('shared timer solve detail UI', () => {
     ]);
     expect(document.body.textContent).not.toContain('total');
     expect(document.body.querySelector('[data-history-action-id="solve.detail.move-session"]')).toBeNull();
-    expect(document.body.querySelector<HTMLSelectElement>('[data-history-action-id="solve.detail.penalty"]')?.disabled).toBe(true);
+    expect(document.body.querySelector<HTMLButtonElement>('[data-history-action-id="solve.detail.penalty"]')?.disabled).toBe(true);
     expect(document.body.querySelector<HTMLTextAreaElement>('[data-history-action-id="solve.detail.comment"]')?.disabled).toBe(true);
     expect(document.body.querySelector<HTMLButtonElement>('[data-history-action-id="solve.detail.delete"]')?.disabled).toBe(true);
   });
@@ -247,7 +249,7 @@ describe('shared timer solve detail UI', () => {
     })));
 
     const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!;
-    const first = dialog.querySelector<HTMLSelectElement>('[data-history-action-id="solve.detail.penalty"]')!;
+    const first = dialog.querySelector<HTMLButtonElement>('[data-history-action-id="solve.detail.penalty"]')!;
     const last = dialog.querySelector<HTMLButtonElement>('[data-history-action-id="solve.detail.close"]')!;
     expect(document.activeElement).toBe(dialog);
     dialog.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Tab', shiftKey: true }));

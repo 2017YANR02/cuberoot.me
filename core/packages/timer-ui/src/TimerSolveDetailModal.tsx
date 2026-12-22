@@ -30,6 +30,8 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
+import { CompactSelect } from './CompactSelect';
+import './compact-select.css';
 import { modalFocusableElements } from './modal-focus';
 import { TIMER_USE_SCRAMBLE_COPY } from './scramble/action-copy';
 import { TimerHistoryCommentEditor } from './TimerHistoryRow';
@@ -316,21 +318,27 @@ export function TimerSolveDetailModal({
   };
 
   const penalty = (
-    <label className="timer-solve-detail-penalty">
-      <select
-        aria-label={localize(COPY.penalty)}
-        data-history-action-id="solve.detail.penalty"
+    <span className="timer-solve-detail-penalty">
+      <CompactSelect<Penalty>
+        ariaLabel={localize(COPY.penalty)}
+        dataNoTimer
         disabled={action('solve.detail.penalty').disabled}
-        onChange={(event) => onChangePenalty?.(event.target.value as Penalty)}
+        items={[
+          { value: 'ok', label: localize(COPY.noPenalty), ariaLabel: localize(COPY.noPenalty) },
+          { value: '+2', label: '+2' },
+          { value: 'DNF', label: 'DNF' },
+          { value: 'DNS', label: 'DNS' },
+        ]}
+        label={solve.penalty === 'ok' ? '✓' : solve.penalty}
+        mobileSheet
+        onChange={(next) => onChangePenalty?.(next)}
+        showArrow
         title={localize(COPY.penaltyHelp)}
+        triggerData={{ 'data-history-action-id': 'solve.detail.penalty' }}
         value={solve.penalty}
-      >
-        <option value="ok" aria-label={localize(COPY.noPenalty)}>✓</option>
-        <option value="+2">+2</option>
-        <option value="DNF">DNF</option>
-        <option value="DNS">DNS</option>
-      </select>
-    </label>
+        valueText={solve.penalty === 'ok' ? localize(COPY.noPenalty) : solve.penalty}
+      />
+    </span>
   );
 
   const stageRows = timerSolveDetailStageRows(solve);
@@ -433,20 +441,22 @@ export function TimerSolveDetailModal({
 
   const move = action('solve.detail.move-session').visible ? (
     <section className="timer-solve-detail-section">
-      <label className="timer-solve-detail-move">
+      <div className="timer-solve-detail-move">
         <span>{localize(COPY.moveToSession)}</span>
-        <select
-          data-history-action-id="solve.detail.move-session"
+        <CompactSelect<string>
+          ariaLabel={localize(COPY.moveToSession)}
+          dataNoTimer
           disabled={action('solve.detail.move-session').disabled}
-          onChange={(event) => {
-            if (event.target.value) onMoveToSession?.(event.target.value);
+          items={moveTargets.map((target) => ({ value: target.id, label: target.name }))}
+          label={localize(COPY.chooseSession)}
+          mobileSheet
+          onChange={(id) => {
+            if (id) onMoveToSession?.(id);
           }}
-          value=""
-        >
-          <option value="">{localize(COPY.chooseSession)}</option>
-          {moveTargets.map((target) => <option key={target.id} value={target.id}>{target.name}</option>)}
-        </select>
-      </label>
+          showArrow
+          triggerData={{ 'data-history-action-id': 'solve.detail.move-session' }}
+        />
+      </div>
     </section>
   ) : null;
 
@@ -481,12 +491,14 @@ export function TimerSolveDetailModal({
       >
         {full ? (
           <>
-            <header className="timer-solve-detail-full-head">
+            <header className={`timer-solve-detail-full-head${replayWindow ? '' : ' timer-solve-detail-full-head--record'}`}>
               <div className="timer-solve-detail-inner">
-                <h2 id={titleId}>{title ?? `#${index + 1}`}</h2>
-                {(!replayWindow || (Number.isFinite(solve.ts) && solve.ts > 0)) && (
-                  <time dateTime={new Date(solve.ts).toISOString()}>{formatDate(solve.ts)}</time>
-                )}
+                <div className="timer-solve-detail-meta">
+                  <h2 id={titleId}>{title ?? `#${index + 1}`}</h2>
+                  {(!replayWindow || (Number.isFinite(solve.ts) && solve.ts > 0)) && (
+                    <time dateTime={new Date(solve.ts).toISOString()}>{formatDate(solve.ts)}</time>
+                  )}
+                </div>
                 {!replayWindow && penalty}
                 {fullHeaderActions && (
                   <div className="timer-solve-detail-header-actions">{fullHeaderActions}</div>

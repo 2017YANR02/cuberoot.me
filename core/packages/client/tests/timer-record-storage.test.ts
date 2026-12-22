@@ -65,6 +65,15 @@ it('writes only one new row and the header, rejects stale writers, and reassembl
   expect(after?.database).toEqual(database);
 });
 
+it('rejects an orphaned backup or duplicate records instead of treating damaged data as a new store', async () => {
+  const commit = vi.fn();
+  const orphan = chunkedTimerRows({ read: async () => [['@0:recovery', 'fragment']], commit });
+  await expect(new TimerRecordStore(orphan).load()).rejects.toThrow('Missing timer row');
+  const duplicate = chunkedTimerRows({ read: async () => [['revision', 'a'], ['revision', 'b']], commit });
+  await expect(new TimerRecordStore(duplicate).load()).rejects.toThrow('Duplicate timer row');
+  expect(commit).not.toHaveBeenCalled();
+});
+
 it('deduplicates by full result including metadata and keeps separate identical attempts',() => {
   const source = parseCstimerExport(JSON.stringify({ session1:[[[0,10245],'R','',1],[[0,10245],'R','',1],[[0,10245],'R','different',1]] }));
   const preview = previewTimerMigration(planTimerImport(source,{'1':'333'}),legacy());

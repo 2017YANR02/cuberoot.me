@@ -125,11 +125,6 @@
     --timer-topbar-control-size: 44px;
     gap: 0;
   }
-  .shell-topbar.timer-solo-topbar .shell-topbar-left > :not(.shell-topbar-diff) {
-    flex: 1 1 0;
-    min-width: 0;
-    margin-inline: 0;
-  }
   .shell-topbar.timer-solo-topbar .timer-practice-control :is(.timer-practice-control, .pp, .timer-scramble-source-select) {
     width: 100%;
     min-width: 0;
@@ -190,6 +185,7 @@
 .shell-topbar.timer-solo-topbar[data-use-top-bar] .shell-topbar-left {
   grid-column: 1;
   width: max-content;
+  column-gap: clamp(12px, 3vw, 24px);
   flex-wrap: nowrap;
   justify-self: center;
 }
@@ -219,4 +215,77 @@
 ) {
   width: var(--timer-topbar-icon-size);
   height: var(--timer-topbar-icon-size);
+}
+
+/* Keep icons at heading size while giving toolbar labels a little more room. */
+:is(.shell-topbar.timer-solo-topbar .shell-topbar-left, .timer-training-workspace .timer-training-workspace__navigation) {
+  --timer-toolbar-heading: var(--page-heading-font-size, 24px);
+  --timer-topbar-label-size: max(16px, var(--timer-toolbar-heading) - 2px);
+
+  @media (max-width: 600px) {
+    --timer-toolbar-heading: var(--page-heading-font-size, 22px);
+  }
+
+  & :is(
+    .shell-players-select, .timer-scramble-source-trigger, .timer-difficulty-trigger,
+    .settings-row-tight-group, .timer-practice-control, .pp-trigger, .pp-trigger-label,
+    .compact-select-trigger, .timer-practice-settings__action
+  ) {
+    font-size: var(--timer-topbar-label-size);
+    font-weight: 300;
+  }
+
+  & :is(
+    .solver-light-trigger, .timer-solo-control, .tb-btn, .shell-device-center-trigger,
+    .settings-popover-trigger, .more-menu-btn, .pp-trigger-icon, .trainer-layout-toggle
+  ) {
+    font-size: var(--timer-toolbar-heading);
+    font-weight: 300;
+  }
+}
+
+:is(.shell-topbar.timer-solo-topbar .shell-topbar-left, .timer-training-workspace .timer-training-workspace__navigation)
+.timer-practice-control :is(.pp-trigger, .compact-select-trigger, .timer-scramble-source-trigger, .timer-practice-settings__action),
+.shell-topbar.timer-solo-topbar .shell-topbar-left :is(.timer-scramble-source-trigger, .timer-difficulty-trigger):not(:disabled) {
+  color: var(--muted-foreground);
+  &:is(:hover, :focus-visible):not(:disabled) { color: var(--foreground); }
+}
+.timer-training-workspace__navigation .pp-trigger .pp-trigger-icon {
+  color: inherit;
+}
+
+:is(.shell-topbar.timer-solo-topbar .shell-topbar-left, .timer-training-workspace .timer-training-workspace__navigation)
+:is(.tb-btn, .solver-light-trigger, .timer-solo-control, .shell-device-center-trigger, .settings-popover-trigger, .more-menu-btn, .trainer-layout-toggle) > svg {
+  width: 1em;
+  height: 1em;
+}
+
+.timer-workspace .shell-topbar.timer-solo-topbar:not([data-use-top-bar]) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.timer-workspace .timer-solo-topbar:not([data-use-top-bar]) .shell-topbar-left {
+  justify-self: stretch;
+  justify-content: space-evenly;
+  column-gap: 0;
+}
+.shell-topbar.timer-solo-topbar .shell-topbar-left > :not(.shell-topbar-diff),
+.timer-training-workspace .timer-training-workspace__navigation > .timer-practice-control {
+  flex: 0 0 auto;
+  margin-inline: 0;
+}
+:is(.shell-topbar.timer-solo-topbar .shell-topbar-left, .timer-training-workspace .timer-training-workspace__navigation) :is(
+  .pp-trigger, .compact-select-trigger, .timer-scramble-source-trigger, .timer-difficulty-trigger,
+  .timer-camera-toggle, .solver-light-trigger, .timer-solo-control, .shell-device-center, .shell-device-center-trigger
+) {
+  inline-size: max-content;
+  min-inline-size: 0;
+  padding-inline: 0;
+  border-inline-width: 0;
+}
+
+.timer-workspace .timer-solo-topbar:not([data-use-top-bar]) {
+  box-sizing: border-box;
+  min-block-size: calc(48px + var(--toolbar-safe-top, 0px));
+  padding-block: var(--toolbar-safe-top, 0px) 0;
+  align-items: center;
 }

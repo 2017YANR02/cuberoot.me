@@ -45,7 +45,7 @@ export default function LazyVisible({
   style?: CSSProperties;
   /** Restore an already visited section on a client-side route return. */
   initiallyVisible?: boolean;
-  onVisible?: () => void;
+  onVisible?: (entry?: IntersectionObserverEntry) => void;
 }) {
   const ref = useRef<HTMLDivElement & HTMLSpanElement>(null);
   const [show, setShow] = useState(initiallyVisible);
@@ -101,10 +101,10 @@ export default function LazyVisible({
             }
           }
           setShow(visible);
-        } else if (entries.some(e => e.isIntersecting)) {
+        } else if (visible) {
           revealed.current = true;
           setShow(true);
-          onVisibleRef.current?.();
+          onVisibleRef.current?.(entry);
           disconnect();
         }
       },

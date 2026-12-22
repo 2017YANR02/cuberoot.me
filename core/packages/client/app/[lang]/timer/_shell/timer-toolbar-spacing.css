@@ -1,17 +1,11 @@
+@import '@cuberoot/timer-ui/timer-solo-page.css';
+
 /* Reserve horizontal space between controls once, including nested practice pickers. */
 .shell-topbar.timer-solo-topbar .shell-topbar-left,
 .shell-topbar.timer-solo-topbar .shell-topbar-left[data-practice-toolbar],
 .timer-training-workspace .timer-training-workspace__navigation {
   column-gap: var(--page-toolbar-gap);
   flex-wrap: nowrap;
-}
-.timer-workspace .shell-topbar.timer-solo-topbar:not([data-use-top-bar]) {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-}
-.timer-workspace .timer-solo-topbar:not([data-use-top-bar]) .shell-topbar-left {
-  justify-self: stretch;
-  justify-content: space-evenly;
-  column-gap: 0;
 }
 /* Space the home link and the controls as one row so both outer gaps match. */
 @media (min-width: 561px) {
@@ -28,20 +22,6 @@
   .timer-workspace .timer-solo-topbar:not([data-topbar-actions]) .shell-topbar-right:empty {
     display: none;
   }
-}
-.shell-topbar.timer-solo-topbar .shell-topbar-left > :not(.shell-topbar-diff),
-.timer-training-workspace .timer-training-workspace__navigation > .timer-practice-control {
-  flex: 0 0 auto;
-  margin-inline: 0;
-}
-:is(.shell-topbar.timer-solo-topbar .shell-topbar-left, .timer-training-workspace .timer-training-workspace__navigation) :is(
-  .pp-trigger, .compact-select-trigger, .timer-scramble-source-trigger, .timer-difficulty-trigger,
-  .timer-camera-toggle, .solver-light-trigger, .timer-solo-control, .shell-device-center, .shell-device-center-trigger
-) {
-  inline-size: max-content;
-  min-inline-size: 0;
-  padding-inline: 0;
-  border-inline-width: 0;
 }
 @media (max-width: 767px) {
   .timer-training-workspace__toolbar:not(:has(.timer-training-workspace__settings)) .timer-training-workspace__navigation { display: flex; }
@@ -65,7 +45,7 @@
     width: 32px;
   }
   .timer-training-workspace__navigation :is(.trainer-progress-link, .trainer-recap-progress) {
-    font-size: var(--page-heading-font-size);
+    font-size: var(--timer-topbar-label-size, var(--page-heading-font-size));
     font-weight: 300;
     line-height: 1.2;
   }
@@ -90,8 +70,7 @@
 }
 
 /* A shared content row keeps both sides centered below any safe-area inset. */
-:is(.timer-workspace .timer-solo-topbar:not([data-use-top-bar]),
-    .timer-workspace:has(.timer-solver-rail .solver-panel[data-open='true']) .timer-solver-rail .solver-panel-headrow,
+:is(.timer-workspace:has(.timer-solver-rail .solver-panel[data-open='true']) .timer-solver-rail .solver-panel-headrow,
     .solver-sheet-head,
     .timer-training-workspace__toolbar) {
   box-sizing: border-box;

@@ -85,6 +85,11 @@ export interface TimerHistoryWorkspaceProps {
 
 const MOBILE_QUERY = '(max-width: 480px)';
 const HISTORY_BATCH = 40;
+const HISTORY_BATCHES_PER_GROUP = 24;
+const HISTORY_ROW_HEIGHT = 44;
+const HISTORY_BATCH_HEIGHT = HISTORY_BATCH * HISTORY_ROW_HEIGHT;
+const HISTORY_ROOT = '.timer-results-panel-body';
+const HISTORY_MARGIN = '900px 0px';
 const HIDDEN_ROW_TAGS = new Set<TimerHistoryTagId>(['pb-single', 'pb-ao5', 'pb-ao12']);
 
 type RowListProps = { solves: Solve[]; children: (solve: Solve) => ReactNode };
@@ -100,6 +105,37 @@ function RowBatch({ solves, start, children }: RowListProps & { start: number })
   return solves.slice(start, start + HISTORY_BATCH).map(children);
 }
 
+/** A long history needs only a few observed groups on open. When jumping a
+ * long distance, mount the intersecting batches in the same frame as their
+ * group. Keep measured batch heights after the rows themselves leave view. */
+function HistoryGroup({ solves, children, first, last, initialBatch }: RowListProps & {
+  first: number; last: number; initialBatch: number;
+}) {
+  // Include the preceding group when restoring its neighbour's first batch.
+  const initial = first <= initialBatch && initialBatch <= last;
+  const [range, setRange] = useState(initial ? [initialBatch - 1, initialBatch] : null);
+  const height = (Math.min(solves.length, last * HISTORY_BATCH) - first * HISTORY_BATCH) * HISTORY_ROW_HEIGHT;
+  function reveal(entry?: IntersectionObserverEntry) {
+    if (!entry) { setRange([first, last - 1]); return; }
+    const { top, bottom } = entry.intersectionRect;
+    const start = entry.boundingClientRect.top;
+    const batch = (y: number) => first + Math.floor((y - start) / HISTORY_BATCH_HEIGHT);
+    setRange([Math.max(first, batch(top)), Math.min(last - 1, batch(bottom))]);
+  }
+  return <LazyVisible initiallyVisible={initial} minHeight={height}
+    unwrapWhenVisible scrollRoot={HISTORY_ROOT} rootMargin={HISTORY_MARGIN} onVisible={reveal}>
+    {range && Array.from({ length: last - first }, (_, offset) => {
+      const index = first + offset;
+      const start = index * HISTORY_BATCH;
+      const count = Math.min(solves.length - start, HISTORY_BATCH);
+      return <LazyVisible key={index} initiallyVisible={range[0] <= index && index <= range[1]}
+        minHeight={count * HISTORY_ROW_HEIGHT} unmountWhenHidden scrollRoot={HISTORY_ROOT} rootMargin={HISTORY_MARGIN}>
+        <RowBatch solves={solves} start={start}>{children}</RowBatch>
+      </LazyVisible>;
+    })}
+  </LazyVisible>;
+}
+
 /** Mount the preceding batch with a restored row. Its wrapped lines can
  * otherwise push the row down after WebKit scrolls to the saved offset. */
 function CompactHistoryRows({ solves, children, initialId }: RowListProps & { initialId?: string }) {
@@ -108,14 +144,13 @@ function CompactHistoryRows({ solves, children, initialId }: RowListProps & { in
     return Math.max(0, Math.floor(index / HISTORY_BATCH));
   });
   if (solves.length <= HISTORY_BATCH) return solves.map(children);
-  return Array.from({ length: Math.ceil(solves.length / HISTORY_BATCH) }, (_, index) => {
-    const start = index * HISTORY_BATCH;
-    const count = Math.min(solves.length - start, HISTORY_BATCH);
-    const initial = index === initialBatch || index === initialBatch - 1;
-    return <LazyVisible key={index} initiallyVisible={initial} minHeight={count * 44}
-      unmountWhenHidden scrollRoot=".timer-results-panel-body" rootMargin="900px 0px">
-      <RowBatch solves={solves} start={start}>{children}</RowBatch>
-    </LazyVisible>;
+  const batches = Math.ceil(solves.length / HISTORY_BATCH);
+  return Array.from({ length: Math.ceil(batches / HISTORY_BATCHES_PER_GROUP) }, (_, group) => {
+    const first = group * HISTORY_BATCHES_PER_GROUP;
+    const last = Math.min(first + HISTORY_BATCHES_PER_GROUP, batches);
+    return <HistoryGroup key={first} solves={solves} first={first} last={last} initialBatch={initialBatch}>
+      {children}
+    </HistoryGroup>;
   });
 }
 

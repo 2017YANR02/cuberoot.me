@@ -20,6 +20,8 @@ import './timer-confirm-dialog.css';
 
 export interface TimerConfirmOptions {
   message: string;
+  /** A modal <dialog> makes portals outside it inert. */
+  portalTarget?: HTMLDialogElement | null;
   title?: string;
   confirmLabel?: string;
   cancelLabel?: string;
@@ -47,20 +49,15 @@ function normalizeConfirmInput(input: TimerConfirmInput): TimerConfirmOptions {
   return typeof input === 'string' ? { message: input } : input;
 }
 
-export interface TimerConfirmDialogProps {
+export interface TimerConfirmDialogProps extends TimerConfirmOptions {
   language: 'en' | 'zh';
-  message: string;
-  title?: string;
-  confirmLabel?: string;
-  cancelLabel?: string;
-  destructive?: boolean;
-  alertOnly?: boolean;
   onResolve(accepted: boolean): void;
 }
 
 export function TimerConfirmDialog({
   language,
   message,
+  portalTarget,
   title,
   confirmLabel,
   cancelLabel,
@@ -202,7 +199,7 @@ export function TimerConfirmDialog({
         </div>
       </div>
     </div>,
-    document.body,
+    portalTarget ?? document.body,
   );
 }
 
@@ -249,12 +246,7 @@ export function useTimerConfirmController(language: 'en' | 'zh', onHaptic?: Time
     <TimerConfirmDialog
       key={active.id}
       language={language}
-      message={active.options.message}
-      title={active.options.title}
-      confirmLabel={active.options.confirmLabel}
-      cancelLabel={active.options.cancelLabel}
-      destructive={active.options.destructive}
-      alertOnly={active.options.alertOnly}
+      {...active.options}
       onResolve={handleResolve}
     />
   ) : null;

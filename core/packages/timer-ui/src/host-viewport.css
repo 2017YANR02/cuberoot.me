@@ -57,6 +57,12 @@
 :root[data-host-viewport]:not([data-host-pane]) .settings-layout {
   padding: 0 var(--host-safe-right) var(--host-safe-bottom) var(--host-safe-left);
 }
+@media (min-width: 721px) {
+  :root[data-host-viewport]:not([data-host-pane]) .settings-global-reset {
+    left: calc(var(--host-safe-left) + 12px);
+    bottom: calc(var(--host-safe-bottom) + 16px);
+  }
+}
 /* A dock starts inside the safe content rect. Full-page headers start at the window edge. */
 :root[data-host-top-bar] .timer-workspace[data-solver-top-bar] > .timer-solver-rail .solver-panel[data-open='true'] .solver-panel-headrow {
   --bar-frame-left: var(--host-top-bar-content-left);

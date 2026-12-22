@@ -50,7 +50,11 @@ export function usePanelClamp(
       }
       const trigger = triggerRef?.current;
       const top = viewport.offsetTop + MARGIN;
-      const bottom = viewport.offsetTop + viewport.height - MARGIN;
+      // Floating app controls cover the bottom of an embedded page. Intersect
+      // that boundary with the keyboard/pane instead of counting either twice.
+      const inset = parseFloat(root.style.getPropertyValue('--embedded-nav-clearance')) || 0;
+      const edge = viewport.offsetTop + viewport.height;
+      const bottom = (inset > 0 ? Math.min(edge, window.innerHeight - inset) : edge) - MARGIN;
       if (!trigger) {
         if (!folded) return;
         if (el.offsetHeight > bottom - top) {

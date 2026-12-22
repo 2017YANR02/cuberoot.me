@@ -13,7 +13,11 @@ export function chunkedTimerRows(rows: TimerRows): TimerRows {
   const part = (key: string, i: number) => '@' + i + ':' + key;
   return {
     async read() {
-      const all = new Map(await rows.read());
+      const raw = await rows.read();
+      // Ordinary solves fit in one row. Let TimerRecordStore index them once.
+      if (!raw.some(([key, value]) => key.startsWith('@') || value.startsWith('chunks:'))) return raw;
+      const all = new Map(raw);
+      if (all.size !== raw.length) throw new Error('Duplicate timer row');
       const result: [string,string][] = [];
       for (const [key, content] of all) {
         if (key.startsWith('@')) continue;
@@ -29,6 +33,7 @@ export function chunkedTimerRows(rows: TimerRows): TimerRows {
         widths.set(key, n);
         result.push([key,joined]);
       }
+      if (!result.length) throw new Error('Missing timer row');
       return result;
     },
     async commit(patch, valid) {
@@ -121,7 +126,9 @@ export class TimerRecordStore {
 
   async load(): Promise<Snapshot | undefined> {
     if (this.ready) return this.snapshot;
-    const rows = new Map(await this.backend.read());
+    const source = await this.backend.read();
+    const rows = new Map(source);
+    if (rows.size !== source.length) throw new Error('Duplicate timer row');
     const header = rows.get('header');
     if (rows.size && (!header || !rows.get('revision'))) throw new Error('Incomplete timer store');
     if (header) {

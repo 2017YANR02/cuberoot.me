@@ -99,9 +99,9 @@
 
 .timer-solve-detail-result h2 { margin: 0; }
 
-.timer-solve-detail-result .timer-solve-detail-penalty select {
-  background: none;
-  border: 0;
+.timer-solve-detail-result .timer-solve-detail-penalty .compact-select-trigger {
+  background: transparent;
+  border-color: transparent;
 }
 
 .timer-solve-detail-date {
@@ -136,23 +136,22 @@
   font-size: 12px;
 }
 
-.timer-solve-detail-penalty select,
-.timer-solve-detail-move select {
+.timer-solve-detail-penalty .compact-select-trigger,
+.timer-solve-detail-move .compact-select-trigger {
   min-width: 0;
-  padding: 6px 8px;
+  padding: 6px 12px;
   border: 1px solid var(--border-default);
-  border-radius: 4px;
+  border-radius: 999px;
   background: var(--background);
   color: var(--foreground);
   font: inherit;
+  font-weight: 500;
 }
 
-.timer-solve-detail-penalty select {
-  appearance: none;
+.timer-solve-detail-penalty .compact-select-trigger {
   min-inline-size: 44px;
-  padding-inline: 4px;
-  text-align: center;
-  text-align-last: center;
+  padding-inline: 10px;
+  justify-content: center;
 }
 
 .timer-solve-detail-move,
@@ -162,7 +161,8 @@
   gap: 6px;
 }
 
-.timer-solve-detail-move select,
+.timer-solve-detail-move .compact-select,
+.timer-solve-detail-move .compact-select-trigger,
 .timer-solve-detail-comment textarea {
   width: 100%;
 }
@@ -426,10 +426,7 @@
   gap: 8px 12px;
 }
 
-.timer-solve-detail-modal--full:not(.timer-solve-detail-modal--bounded) .timer-solve-detail-inner:has(> .timer-solve-detail-header-actions) {
-  flex-wrap: nowrap;
-  column-gap: clamp(3px, 1vw, 12px);
-}
+.timer-solve-detail-meta { display: contents; }
 .timer-solve-detail-full-head .timer-solve-detail-header-actions { margin-inline-start: auto; }
 .timer-solve-detail-header-actions + .timer-solve-detail-close { margin-left: 0; flex: none; }
 .timer-solve-detail-full-head h2 { margin: 0; }
@@ -458,6 +455,61 @@
 }
 .timer-solve-detail-header-actions .timer-solve-detail-action:active {
   transform: translateY(1px);
+}
+
+/* Size the header against the usable pane, including on folded screens. */
+.timer-solve-detail-full-head--record {
+  container: solve-header / inline-size;
+}
+.timer-solve-detail-full-head--record .timer-solve-detail-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px 8px;
+  padding-bottom: 6px;
+  --detail-action-size: 44px;
+  --detail-action-padding: 8px;
+}
+.timer-solve-detail-full-head--record .timer-solve-detail-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.timer-solve-detail-full-head--record time { text-wrap: balance; }
+.timer-solve-detail-full-head .timer-solve-detail-header-actions:empty { display: none; }
+.timer-solve-detail-full-head--record .timer-solve-detail-header-actions {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
+  font-size: 14px;
+}
+.timer-solve-detail-full-head--record .timer-solve-detail-header-actions > .timer-solve-detail-action {
+  min-height: var(--detail-action-size);
+  padding-inline: var(--detail-action-padding);
+}
+.timer-solve-detail-full-head--record .timer-solve-detail-header-actions > .timer-solve-detail-header-action--icon {
+  width: var(--detail-action-size);
+  height: var(--detail-action-size);
+  padding: 0;
+}
+@container solve-header (max-width: 315px) {
+  .timer-solve-detail-full-head .timer-solve-detail-header-actions {
+    --detail-action-padding: 6px;
+    gap: 4px;
+  }
+}
+@container solve-header (min-width: 800px) {
+  .timer-solve-detail-full-head .timer-solve-detail-inner {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    padding-bottom: 0;
+    --detail-action-size: 36px;
+    --detail-action-padding: 10px;
+  }
+  .timer-solve-detail-full-head .timer-solve-detail-inner > .timer-solve-detail-header-actions {
+    grid-area: 1 / 3;
+    justify-content: flex-end;
+  }
+  .timer-solve-detail-full-head .timer-solve-detail-close { grid-column: 4; }
 }
 
 .timer-solve-detail-full-body {
@@ -495,8 +547,8 @@
   }
   .timer-solve-detail-action,
   .timer-solve-detail-close,
-  .timer-solve-detail-penalty select,
-  .timer-solve-detail-move select { min-height: 44px; }
+  .timer-solve-detail-penalty .compact-select-trigger,
+  .timer-solve-detail-move .compact-select-trigger { min-height: 44px; }
   .timer-solve-detail-close { width: 44px; height: 44px; }
   .timer-solve-detail-header-actions .timer-solve-detail-header-action--icon {
     width: 44px;
