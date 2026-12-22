@@ -1,5 +1,6 @@
 import { SITE_DIRECTORY_GROUPS } from './site_directory';
 import { PAGE_META } from './page_catalog';
+import { ALG_CATALOG, ALG_PUZZLES } from './alg_catalog';
 
 /** Versioned, bounded vocabulary shared by the browser and ingestion API. */
 export const HOME_ANALYTICS_LAYOUT = 'home-2026-11-17';
@@ -7,6 +8,8 @@ export const HOME_ANALYTICS_LAYOUT = 'home-2026-11-17';
 const HOME_ANALYTICS_LAYOUTS = ['home-2026-11-03', HOME_ANALYTICS_LAYOUT] as const;
 export const ANALYTICS_RETENTION_DAYS = 30;
 export const ANALYTICS_BATCH_SIZE = 20;
+/** Page rows kept per report; the long tail beyond it is dropped and flagged as truncated. */
+export const ANALYTICS_REPORT_PAGE_ROWS = 2000;
 export const ANALYTICS_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const ANALYTICS_EVENTS = ['web.page_view', 'web.page_engaged', 'web.feature_interaction', 'web.entry_impression', 'web.entry_click', 'web.feature_use'] as const;
 export const ANALYTICS_ACTIONS = ['timer_solve', 'scramble_generate', 'solver_result', 'sim_move', 'alg_play', 'recon_play'] as const;
@@ -67,6 +70,27 @@ const catalog = Object.keys(PAGE_META).map(key => `/${key}`).filter(path => path
   pattern: new RegExp(`^${route.split('/').map(segment => segment.startsWith('[') ? '[^/]+' : segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('/')}$`),
 })).sort((a, b) => Number(a.route.includes('[')) - Number(b.route.includes('[')) || b.route.length - a.route.length);
 
+// Algorithm sets come from the bounded static catalog, so each puzzle/set can be
+// reported separately: /alg/3x3, /alg/3x3/oll and /alg/3x3/oll/:detail (cases,
+// subgroups and practice modes). Unknown slugs stay in the generic /alg/:detail.
+const algSets = new Map<string, Set<string>>(ALG_PUZZLES.map(puzzle => [puzzle, new Set(ALG_CATALOG[puzzle]?.map(set => set.slug))]));
+const algRoute = (path: string): string | null => {
+  const [, root, puzzle, set, ...rest] = path.split('/');
+  if (root !== 'alg' || !puzzle || !algSets.has(puzzle)) return null;
+  if (!set) return `/alg/${puzzle}`;
+  if (!algSets.get(puzzle)!.has(set)) return null;
+  return rest.length ? `/alg/${puzzle}/${set}/:detail` : `/alg/${puzzle}/${set}`;
+};
+
+/** Display name for a per-set algorithm route, e.g. "3x3 OLL" or "3x3 OLL cases". */
+export function algAnalyticsRouteLabel(route: string): { zh: string; en: string } | null {
+  if (algRoute(route.replace(/\/:detail$/, '/x')) !== route) return null;
+  const [, , puzzle, set, detail] = route.split('/');
+  const meta = set ? ALG_CATALOG[puzzle as keyof typeof ALG_CATALOG]?.find(item => item.slug === set) : undefined;
+  const base = { zh: `${puzzle}${meta ? ` ${meta.zh}` : ''}`, en: `${puzzle}${meta ? ` ${meta.en}` : ''}` };
+  return detail ? { zh: `${base.zh} 情况与练习`, en: `${base.en} cases and practice` } : base;
+}
+
 /** Never return IDs, user text, query strings or unknown path segments. */
 export function analyticsPage(pathname: string): { route: string; feature: string } | null {
   const path = pathname.split(/[?#]/)[0]!.replace(/^\/(?:zh|en)(?=\/|$)/, '').replace(/\/$/, '') || '/';
@@ -74,6 +98,8 @@ export function analyticsPage(pathname: string): { route: string; feature: strin
   if (path === '/') return { route: '/', feature: 'home' };
   const known = catalog.find(item => item.pattern.test(path));
   if (known) return { route: known.route, feature: known.feature };
+  const alg = algRoute(path);
+  if (alg) return { route: alg, feature: featureFor(path) };
   const match = routes.find(item => path === item.route || path.startsWith(`${item.route}/`));
   return match ? { route: path === match.route ? match.route : `${match.route}/:detail`, feature: match.feature } : { route: '/other', feature: 'other' };
 }
@@ -81,6 +107,7 @@ export function analyticsPage(pathname: string): { route: string; feature: strin
 export function validAnalyticsPage(route: string, feature: string): boolean {
   if (route === '/' && feature === 'home' || route === '/other' && feature === 'other') return true;
   return catalog.some(item => item.route === route && item.feature === feature)
+    || (algRoute(route.replace(/\/:detail$/, '/x')) === route && featureFor(route) === feature)
     || routes.some(item => item.feature === feature && (route === item.route || route === `${item.route}/:detail`));
 }
 

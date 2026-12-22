@@ -8,8 +8,41 @@ vi.mock('@/lib/session-fetch', () => ({ sessionFetch: network }));
 vi.mock('@/lib/api-base', () => ({ apiUrl: (path: string) => path }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
 import { analyticsEntryTarget, analyticsNavigate, analyticsSnapshot, flushAnalytics, initializeAnalytics, trackAnalytics, trackPageInteraction, stopAnalytics, trackFeatureUse } from '@/lib/product-analytics';
-import { observeAnalyticsEntries } from '@/components/ProductAnalytics';
-import { HOME_ANALYTICS_LAYOUT, validAnalyticsEvent } from '@cuberoot/shared/product-analytics';
+import { observeAnalyticsEntries, isContentInteraction } from '@/components/ProductAnalytics';
+import { HOME_ANALYTICS_LAYOUT, algAnalyticsRouteLabel, analyticsPage, validAnalyticsEvent } from '@cuberoot/shared/product-analytics';
+
+it('reports algorithm sets separately while keeping unknown slugs generic', () => {
+  expect(analyticsPage('/zh/alg/3x3')).toEqual({ route: '/alg/3x3', feature: 'algdb' });
+  expect(analyticsPage('/alg/3x3/oll')).toEqual({ route: '/alg/3x3/oll', feature: 'algdb' });
+  expect(analyticsPage('/en/alg/3x3/pll/ua?x=1')).toEqual({ route: '/alg/3x3/pll/:detail', feature: 'algdb' });
+  expect(analyticsPage('/alg/3x3/zbll/u/12')).toEqual({ route: '/alg/3x3/zbll/:detail', feature: 'algdb' });
+  // Static catalog pages keep their own rows; unknown slugs never become route values.
+  expect(analyticsPage('/alg/3x3/cross')?.route).toBe('/alg/3x3/cross');
+  expect(analyticsPage('/alg/3bld/comm')?.route).toBe('/alg/3bld/comm');
+  expect(analyticsPage('/alg/3x3/private-slug')).toEqual({ route: '/alg/:detail', feature: 'algdb' });
+  expect(analyticsPage('/alg/unknown/oll')).toEqual({ route: '/alg/:detail', feature: 'algdb' });
+  expect(algAnalyticsRouteLabel('/alg/3x3/oll')).toEqual({ zh: '3x3 OLL', en: '3x3 OLL' });
+  expect(algAnalyticsRouteLabel('/alg/3x3/pll/:detail')?.zh).toBe('3x3 PLL 情况与练习');
+  expect(algAnalyticsRouteLabel('/alg/:detail')).toBeNull();
+  const event = {
+    id: '00000000-0000-4000-8000-000000000001', viewId: '00000000-0000-4000-8000-000000000002',
+    name: 'web.page_view', occurredAt: new Date().toISOString(), feature: 'algdb',
+    language: 'zh', deviceClass: 'mobile', entryPoint: 'direct',
+  };
+  for (const route of ['/alg/3x3', '/alg/3x3/oll', '/alg/3x3/oll/:detail', '/alg/:detail']) expect(validAnalyticsEvent({ ...event, route })).toBe(true);
+  for (const route of ['/alg/3x3/private-slug', '/alg/3x3/:detail', '/alg/3x3/oll/ua']) expect(validAnalyticsEvent({ ...event, route })).toBe(false);
+});
+
+it('counts in-content interactions on pages without <main>, but not global chrome or links', () => {
+  document.body.innerHTML = `<div data-analytics-content><div class="page-notice-wrap" data-analytics-disabled="true"><button id="notice"></button></div>
+    <header><button id="head"></button></header><table><tr><td id="cell"><button id="tab"></button></td></tr></table><a id="link" href="/x"><span id="inner"></span></a></div>
+    <div id="outside"><button id="pet"></button></div>`;
+  const el = (id: string) => document.getElementById(id);
+  expect(isContentInteraction(el('tab'))).toBe(true);
+  expect(isContentInteraction(el('cell'))).toBe(true);
+  for (const id of ['notice', 'head', 'inner', 'pet']) expect(isContentInteraction(el(id))).toBe(false);
+  document.body.innerHTML = '';
+});
 
 it('accepts old open-page and current layout events during a rollout, but rejects unknown layouts', () => {
   const event = {

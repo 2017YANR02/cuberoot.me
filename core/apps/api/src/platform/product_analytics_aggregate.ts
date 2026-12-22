@@ -1,5 +1,5 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import type { AnalyticsReportAudience, ProductAnalyticsReport } from '@cuberoot/shared/product-analytics';
+import { ANALYTICS_REPORT_PAGE_ROWS, type AnalyticsReportAudience, type ProductAnalyticsReport } from '@cuberoot/shared/product-analytics';
 
 export interface AnalyticsEventRow {
   id: string;
@@ -91,7 +91,7 @@ export function createProductAnalyticsAggregate() {
       COUNT(DISTINCT ${SUBJECT}) FILTER (WHERE event_name = 'web.feature_use') AS usingSubjects,
       COUNT(*) FILTER (WHERE event_name = 'web.feature_use') AS uses
       FROM events WHERE ${WINDOW} AND ${ACTIVITY}
-      GROUP BY route, feature, device, language ORDER BY views DESC, route, feature, device, language LIMIT 1000`).all(params) as ProductAnalyticsReport['pages'];
+      GROUP BY route, feature, device, language ORDER BY views DESC, route, feature, device, language LIMIT ${ANALYTICS_REPORT_PAGE_ROWS}`).all(params) as ProductAnalyticsReport['pages'];
 
     const features = db.prepare(`SELECT feature, ${VIEWS},
       COUNT(DISTINCT session) AS sessions, ${ACTIVITY_SESSIONS}
@@ -129,7 +129,7 @@ export function createProductAnalyticsAggregate() {
 
     return {
       days, audience, timezone: 'UTC', coverage: 'default_web', retentionDays: 30,
-      truncated: pages.length === 1000 || entries.length === 1000,
+      truncated: pages.length === ANALYTICS_REPORT_PAGE_ROWS || entries.length === 1000,
       summary: {
         events: Number(summary.events), sessions: Number(summary.sessions), accountUsers: Number(summary.accountUsers),
         anonymousSessions: Number(summary.anonymousSessions),

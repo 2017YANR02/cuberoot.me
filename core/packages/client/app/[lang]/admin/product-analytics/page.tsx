@@ -8,7 +8,7 @@ import AdminSectionNavigation from '../AdminSectionNavigation';
 import AssistantMonitoring from '../AssistantMonitoring';
 import { DashboardChart } from '../Dashboard';
 import { HelpCircle, RefreshCw } from '@app-foundation/icons/lucide';
-import { ANALYTICS_ACTION_FEATURES, type AnalyticsReportAudience, type ProductAnalyticsReport } from '@cuberoot/shared/product-analytics';
+import { ANALYTICS_ACTION_FEATURES, algAnalyticsRouteLabel, type AnalyticsReportAudience, type ProductAnalyticsReport } from '@cuberoot/shared/product-analytics';
 import { PAGE_META } from '@cuberoot/shared/page-catalog';
 import { listSiteDirectoryEntries, SITE_DIRECTORY_TEXTS } from '@cuberoot/shared/site-directory';
 import AppLink from '@/components/AppLink';
@@ -148,7 +148,7 @@ function ProductAnalyticsContent() {
         </div>
         {data.summary.events === 0 ? <p className="admin-dashboard__empty">{t('此时间范围内暂无使用数据。', 'No activity in this period.')}</p>
           : <AnalyticsTable key={`${view}:${days}:${audience}:${refresh}`} data={data} view={view} viewControl={<CompactSelect value={view} onChange={setView} items={viewItems} label={viewItems.find(item => item.value === view)!.label} ariaLabel={t('统计视图', 'Report view')} />} />}
-        {data.truncated && <p role="status">{t('结果达到 1,000 行上限，请缩短时间范围或筛选人群。', 'Results reached the 1,000-row limit. Narrow the period or audience.')}</p>}
+        {data.truncated && <p role="status">{t('结果达到行数上限，较少访问的项目未列出。请缩短时间范围或筛选人群。', 'Results reached the row limit; less-visited items are omitted. Narrow the period or audience.')}</p>}
 
       </>}
       <details className="admin-dashboard__table product-analytics__definitions"><MoreToggle as="summary">{t('指标口径与覆盖范围', 'Definitions and coverage')}</MoreToggle>
@@ -183,7 +183,7 @@ function AnalyticsTable({ data, view, viewControl }: { data: ProductAnalyticsRep
   } else if (view === 'pages') {
     headers = [t('页面', 'Page'), t('屏幕', 'Screen'), t('语言', 'Language'), 'PV', t('会话', 'Sessions'), t('有效阅读率', 'Engaged rate'), t('交互会话', 'Interaction sessions'), t('使用会话', 'Using sessions'), t('使用率', 'Usage rate')];
     rows = data.pages.map(row => {
-      const title = PAGE_META[row.route.slice(1)]?.title;
+      const title = PAGE_META[row.route.slice(1)]?.title ?? algAnalyticsRouteLabel(row.route);
       const measured = measuredFeatures.has(row.feature);
       return { key: `${row.route}:${row.device}:${row.language === 'zh' ? t('中文', 'Chinese') : t('英文', 'English')}`, chartLabel: `${title ? t(title.zh, title.en) : featureName(row.feature)} ${deviceName(row.device)} ${row.language === 'zh' ? t('中文', 'Chinese') : t('英文', 'English')}`, volume: row.views, rate: measured && row.sessions ? row.usingSessions / row.sessions : -1,
         cells: [<span key="page">{title ? t(title.zh, title.en) : featureName(row.feature)}</span>, deviceName(row.device), row.language === 'zh' ? t('中文', 'Chinese') : 'English', row.views, row.sessions,

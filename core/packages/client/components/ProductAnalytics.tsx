@@ -81,6 +81,12 @@ export function observeAnalyticsEntries(root: Document = document): () => void {
   };
 }
 
+/** Page content (not global chrome or navigation). Pages without <main> are covered by the layout's content marker. */
+export function isContentInteraction(target: Element | null): boolean {
+  return !!target?.closest('main, [role="main"], [data-analytics-content]')
+    && !target.closest('a, nav, header, footer, [data-analytics-disabled="true"]');
+}
+
 /** Mounted once; returns no SSR markup and never reads URL query contents. */
 export default function ProductAnalytics() {
   const pathname = usePathname();
@@ -111,8 +117,7 @@ export default function ProductAnalytics() {
       interacted = true; activityPending = true;
       const target = event.target instanceof Element ? event.target : null;
       // Count in-content controls/canvas/keyboard, never global chrome or navigation.
-      if (event.type !== 'scroll' && target?.closest('main, [role="main"]')
-        && !target.closest('a, nav, header, footer, [data-analytics-disabled="true"]')) trackPageInteraction();
+      if (event.type !== 'scroll' && isContentInteraction(target)) trackPageInteraction();
     };
     document.addEventListener('pointerdown', interact, { passive: true });
     document.addEventListener('keydown', interact);
