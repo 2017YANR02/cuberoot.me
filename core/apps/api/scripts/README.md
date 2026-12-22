@@ -149,6 +149,26 @@ endpoint instead. In production the same menu item calls the online
 
 ## Local chat API verification
 
+For a machine with a provisioned, isolated daily database, the ordinary
+`cuberoot` launcher watches the assistant API when the ignored
+`.local-data/assistant-daily/owner` file contains the one permitted WCA ID.
+Pair this with the client settings below. The HTTPS preview proxies only
+`/v1/site-assistant` and its children through the website, including streams.
+Do not configure an explicit loopback browser origin for a remote phone.
+
+The daily listener verifies the existing session through the normal account
+API before mapping the verified ID pair locally. It never needs the production
+JWT secret. Its private directory contains a PostgreSQL cluster in `pg/`
+(loopback port 55582, database `assistant_dev`), a local signing secret in
+`jwt`, the `daily_assistant` password in `app-pass` and an `outbox/`.
+It uses the model settings in the API's ignored `.env`. Only public catalog
+reads go through port 3000. Chat records and quotas are local. To disable
+automatic startup, remove the owner marker from this configuration and
+restore the client settings as described below. Full `cuberoot local` and
+production deployments do not use this mode.
+
+For a standalone API with its own local login:
+
 `pnpm --filter @cuberoot/server exec tsx scripts/dev-assistant.ts` (from `core/`)
 loads the real chat routes, model transport and monitoring without unrelated API
 background jobs. It binds to `127.0.0.1:3002` by default (`PORT` can override it).

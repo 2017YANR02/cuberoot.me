@@ -2,7 +2,7 @@ import { apiUrl, assistantStreamApiUrl } from './api-base';
 import { authHeaders, handleApi } from './admin-api';
 import { sessionFetch } from '@/lib/session-fetch';
 import type { AssistantBrowserTiming, AssistantProvider } from '@cuberoot/shared/site-assistant';
-import type { AssistantRunState } from '@cuberoot/shared/site-assistant';
+import type { AssistantAnswer, AssistantRunState } from '@cuberoot/shared/site-assistant';
 import { SITE_ASSISTANT_ARTIFACT_FORMAT, SITE_ASSISTANT_BODY_BYTES, SITE_ASSISTANT_MAX_IMAGES, SITE_ASSISTANT_HISTORY_MESSAGE_MAX_LENGTH, boundAssistantHistory, type AssistantMessage, type AssistantImage, type AssistantThinkingMode } from '@cuberoot/shared/site-assistant';
 
 interface AssistantRequest {
@@ -110,4 +110,14 @@ export async function cancelAssistantRun(id: string, conversationId: string, fet
     signal.throwIfAborted();
     response=await fetcher(url,{headers:authHeaders(),signal,cache:'no-store'});
   }
+}
+
+export async function queryCompetitionCount(year:number,place:string,lang:'zh'|'en',signal:AbortSignal) {
+  const params=new URLSearchParams({year:String(year),place,lang});
+  const url=assistantStreamApiUrl()+'/competition-count?'+params;
+  const response=await sessionFetch(url,{headers:authHeaders(false),signal:AbortSignal.any([signal,AbortSignal.timeout(18000)])});
+  const result=await handleApi<AssistantAnswer>(response);
+  const count=result.sources?.[0]?.statistics?.competitionCount;
+  if(!result.answer || !count?.host || count.from!==year+'-01-01' || !Number.isSafeInteger(count.total))throw new Error('invalid_count');
+  return result;
 }
