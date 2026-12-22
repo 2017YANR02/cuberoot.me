@@ -148,7 +148,7 @@ struct MiniStudioPanel: View {
 
     private var connecting: Bool {
         enabled && !paused && studio &&
-            (["ready", "connecting", "disabled", "paused"].contains(report?.phase ?? "") ||
+            (["ready", "connecting", "retry", "disabled", "paused"].contains(report?.phase ?? "") ||
              (report?.phase == "book" && allowWithBook))
     }
 

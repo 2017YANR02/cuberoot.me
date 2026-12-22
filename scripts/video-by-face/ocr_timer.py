@@ -78,7 +78,7 @@ _DIGIT_MAP = {
 
 
 def extractLastFrames(
-    videoPath: Path, seconds: float = 2.0, count: int = 5
+    videoPath: Path, seconds: float = 2.0, count: int = 5, *, timestamps: list[float] | None = None
 ) -> list[np.ndarray]:
     """
     从视频最后 N 秒中截取帧，末尾更密集。
@@ -135,6 +135,8 @@ def extractLastFrames(
             break
         if frameIdx in positions:
             frames.append(frame)
+            if timestamps is not None:
+                timestamps.append(frameIdx / fps)
             if len(frames) >= count:
                 break  # 采到足够帧就停，不读后面多余的帧
 
@@ -564,7 +566,7 @@ def assembleTime(digits: list[str | None]) -> str | None:
 # ---------- 主入口 ----------
 
 
-def _recognizeFrame(frame: np.ndarray) -> str | None:
+def _recognizeFrame(frame: np.ndarray, *, strictSpacing: bool = False) -> str | None:
     """
     对单帧进行完整的计时器识别流程。
 
@@ -587,6 +589,21 @@ def _recognizeFrame(frame: np.ndarray) -> str | None:
         return None
 
     roi, roiMask, digitBboxes = detection
+
+    if strictSpacing and len(digitBboxes) >= 4:
+        # 大显旁边的红色衣物有时会被读作末位 1。只保留紧凑、独立的一组数字。
+        height = float(np.median([b[3] for b in digitBboxes]))
+        groups = [[]]
+        for box in digitBboxes:
+            if groups[-1]:
+                x, _, w, _ = groups[-1][-1]
+                if box[0] - x - w > height * 0.8:
+                    groups.append([])
+            groups[-1].append(box)
+        valid = [group for group in groups if len(group) >= 4]
+        if len(valid) != 1:
+            return None
+        digitBboxes = valid[0]
 
     # 计算平均数字宽度 (用于 "1" 的宽高比预判)
     avgW = sum(d[2] for d in digitBboxes) / len(digitBboxes)

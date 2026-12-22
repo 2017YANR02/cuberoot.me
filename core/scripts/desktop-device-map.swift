@@ -500,6 +500,16 @@ struct DesktopDeviceMap: View {
             if hover != nil { hover = nil; overClose = false }
             return
         }
+        // Pending controls are already visible. Hit-test the whole button,
+        // including the area outside the cable's narrower hover stroke.
+        for route in wiring.routes() where waiting(route) && disconnect(route) != nil {
+            let center = cableAnchor(route, width)
+            if hypot(point.x - center.x, point.y - center.y) <= 16 {
+                if hover != route { hover = route }
+                if !overClose { overClose = true }
+                return
+            }
+        }
         if let hover {
             let center = cableAnchor(hover, width)
             let distance = hypot(point.x - center.x, point.y - center.y)
@@ -523,7 +533,8 @@ struct DesktopDeviceMap: View {
     }
 
     private func closeButton(_ route: DisplayRoute, _ action: Disconnect, _ width: CGFloat) -> some View {
-        let color: Color = overClose ? .red : route.source.routeColor
+        let highlighted = hover == route && overClose
+        let color: Color = highlighted ? .red : route.source.routeColor
         return Button {
             selection = nil
             hover = nil
@@ -532,15 +543,15 @@ struct DesktopDeviceMap: View {
         } label: {
             Image(systemName: "xmark")
                 .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(overClose ? Color.white : Color.primary)
+                .foregroundStyle(highlighted ? Color.white : Color.primary)
                 .frame(width: 24, height: 24)
-                .background(Circle().fill(overClose ? color : surface))
+                .background(Circle().fill(highlighted ? color : surface))
                 .overlay(Circle().strokeBorder(color, lineWidth: 2))
                 .frame(width: 32, height: 32)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(pending[route.screen] == route.source ? action.label : blocked(action.fallback) ?? action.label)
+        .accessibilityLabel(waiting(route) ? localized("取消连接", "Cancel connection") : blocked(action.fallback) ?? action.label)
         .position(cableAnchor(route, width))
     }
 
@@ -729,7 +740,7 @@ struct DesktopDeviceMap: View {
                             .contextMenu { modeMenu(mode) }
                             .accessibilityLabel(route.source.routeName + " → " + route.screen.name)
                     }
-                    if removed && close == nil {
+                    if removed && close == nil && !waiting(route) {
                         changeBadge(route, adding: false, width: width)
                     }
                 }
@@ -758,11 +769,17 @@ struct DesktopDeviceMap: View {
                             .position(cableAnchor(route,width,fixed:true,preview:preview))
                     }
                 }
-                // Keep the button mounted and clickable above its own preview.
-                if let hover, let close {
-                    if let mode = displayMode?(hover), !waiting(hover) {
+                // A request can outlive selection, hover and even the open page.
+                // Only actual sessions have a cancel action, never drag previews.
+                if let hover, let close, !waiting(hover) {
+                    if let mode = displayMode?(hover) {
                         closeButton(hover,close,width).contextMenu { modeMenu(mode) }
                     } else { closeButton(hover,close,width) }
+                }
+                ForEach(current.filter(waiting), id: \.self) { route in
+                    if let cancel = disconnect(route) {
+                        closeButton(route,cancel,width)
+                    }
                 }
                 ForEach(outputs, id: \.self) { tile(.screen($0), width, preview: preview) }
                 ForEach(Self.computers, id: \.self) { tile(.computer($0), width, preview: preview) }

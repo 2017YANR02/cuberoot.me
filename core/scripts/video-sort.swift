@@ -26,6 +26,7 @@ final class VideoSort: ObservableObject {
     @Published var launching = false
     @Published var stopping = false
     @Published private(set) var review: VideoReview?
+    @Published private(set) var timer: VideoTimerReview?
     private let environment = launcherEnvironment()
     private var root: URL? { environment["CUBEROOT_REPO"].map { URL(fileURLWithPath: $0) } }
     private var data: URL? { root?.appendingPathComponent(".local-data/video-by-face") }
@@ -33,10 +34,29 @@ final class VideoSort: ObservableObject {
     var running: Bool { launching || progress?.active == true }
     var references: URL? { data?.appendingPathComponent("person") }
 
+    func openTimer() {
+        if let timer { timer.show(); return }
+        refresh()
+        guard !running, review == nil, let root else { return }
+        let picker = NSOpenPanel()
+        picker.canChooseDirectories = true
+        picker.canChooseFiles = false
+        picker.prompt = localized("识别成绩", "Read Times")
+        picker.message = localized("只识别所选文件夹中的视频，不包含子文件夹。", "Read videos directly in this folder only.")
+        picker.directoryURL = progress.map { URL(fileURLWithPath: $0.output) }.flatMap {
+            FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
+        } ?? source
+        guard picker.runModal() == .OK, let folder = picker.url else { return }
+        timer = VideoTimerReview(root: root, folder: folder, environment: environment) { [weak self] in
+            self?.timer = nil
+        }
+        timer?.show()
+    }
+
     func openReview() {
         if let review { review.show(); return }
         refresh()
-        guard !running, let root, let progress, progress.unknown > 0 else { return }
+        guard !running, timer == nil, let root, let progress, progress.unknown > 0 else { return }
         let panel = VideoReview(root: root, output: URL(fileURLWithPath: progress.output),
                                 environment: environment, refresh: { [weak self] in self?.refresh() },
                                 onClose: { [weak self] in self?.review = nil })
@@ -86,7 +106,7 @@ final class VideoSort: ObservableObject {
 
     func start() {
         refresh()
-        guard !running, review == nil, let source, let root, let data, let status else { return }
+        guard !running, review == nil, timer == nil, let source, let root, let data, let status else { return }
         let fm = FileManager.default
         var output = source.path + " 按选手分类"
         var index = 2
@@ -161,7 +181,7 @@ struct VideoSortPanel: View {
                     }
                 } else if sort.source != nil {
                     Button(localized("移动分类", "Move and Sort")) { sort.start() }.buttonStyle(.borderedProminent)
-                        .disabled(sort.review != nil)
+                        .disabled(sort.review != nil || sort.timer != nil)
                         .help(localized("将原片直接移到旁边的分类目录，保留文件名，不创建副本。",
                                         "Move originals to a sibling folder. Keep file names and create no copies."))
                 }
@@ -213,7 +233,7 @@ struct VideoSortPanel: View {
                 if !sort.running && p.unknown > 0 {
                     Button { sort.openReview() } label: {
                         Label(localized("复核未识别", "Review Unmatched") + " \(p.unknown)", systemImage: "person.text.rectangle")
-                    }.buttonStyle(.link).fixedSize()
+                    }.buttonStyle(.link).fixedSize().disabled(sort.timer != nil)
                 } else {
                     Text(localized("未识别", "Unknown") + " \(p.unknown)")
                 }

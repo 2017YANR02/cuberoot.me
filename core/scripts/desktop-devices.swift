@@ -198,6 +198,10 @@ struct DesktopDevices: View {
         if projection.active { return localized("Windows 投到 Studio Display", "Windows on Studio Display") }
         // The agent can still report the previous lease for one refresh after it closes.
         if phase == "projecting" { return localized("正在恢复原模式", "Restoring previous mode") }
+        // The control link can retry independently after casting was cancelled.
+        if mode == "off" && ["starting", "connecting", "waiting"].contains(phase) {
+            return localized("未投屏", "Not casting")
+        }
         switch phase {
         case "live": return localized("第三屏", "Mac extended display")
         case "off": return localized("独立 Windows", "Windows only")
@@ -475,7 +479,8 @@ struct DesktopDevices: View {
                 pending[.windows] = .book
             } else if let request = windowsRequest, windowsSource != request.source {
                 pending[.windows] = request.source
-            } else if !miniCast.active && mode != "off" && (phase == "starting" || phase == "connecting") {
+            } else if !miniCast.active && mode != "off" &&
+                        (phase == "starting" || phase == "connecting" || (phase == "waiting" && mode == "on")) {
                 pending[.windows] = .book
             }
         }
@@ -549,18 +554,27 @@ struct DesktopDevices: View {
         return nil
     }
 
+    // Cancel the agent's extension preference as well as the UI request.
+    // A warm return may still be waiting for first paint with the picker disabled.
+    private func stopWindowsExtension() {
+        if mode != "off" { set("mode", "off") }
+        guard mode == "off" else { return }
+        windowsRequest = nil
+        if bookMirror { set("book-mirror","0") }
+        miniCast.stop()
+    }
+
     private func chooseWindows(_ choice: String) {
         guard !castControlsDisabled, !transferring else { return }
         if choice == "mini" { windowsRequest = nil; miniCast.start(); return }
-        guard ["auto", "on", "off"].contains(choice) else { return }
+        if choice == "off" { stopWindowsExtension(); return }
+        guard choice == "auto" || choice == "on" else { return }
         // End capture before clearing its mirror choice to avoid briefly
         // attaching a third screen when disconnecting a mirror session.
         if choice != mode { set("mode", choice) }
         guard mode == choice else { return }
-        if choice == "off" && bookMirror { set("book-mirror","0") }
         // Bridge the agent's reporting interval. Only a real report can confirm a route.
-        let target: DesktopComputer = choice == "off" ? .windows : .book
-        windowsRequest = choice == "auto" || windowsSource == target ? nil : (target, Date().addingTimeInterval(3))
+        windowsRequest = choice == "auto" || windowsSource == .book ? nil : (.book, Date().addingTimeInterval(3))
         if choice == "on" { miniCast.extend() }
         else { miniCast.stop() }
     }
@@ -678,11 +692,15 @@ struct DesktopDevices: View {
     private func disconnectAction(_ route: DisplayRoute) -> DesktopDeviceMap.Disconnect? {
         if route.screen == .studio && directStudio { return nil }
         if pendingSources[route.screen] == route.source {
-            if route.screen == .windows && route.source != .mini { return nil }
-            let fallback = DisplayRoute(source: route.screen == .studio ? .book : (mode == "off" ? .windows : .book),
+            let resumeBook = route.source == .mini && mode != "off"
+            let fallback = DisplayRoute(source: route.screen == .studio || resumeBook ? .book : .windows,
                                         screen: route.screen)
             return .init(fallback: fallback, label: localized("取消连接", "Cancel connection")) {
+                guard pendingSources[route.screen] == route.source else { return nil }
+                if route.screen == .windows && transferring { return transferHint }
+                scene = nil
                 if route.screen == .studio { showStudio(.book) }
+                else if route.source == .book { stopWindowsExtension() }
                 else { miniCast.stop() }
                 return nil
             }

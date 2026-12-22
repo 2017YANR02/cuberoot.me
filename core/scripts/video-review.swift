@@ -366,7 +366,7 @@ private actor ReviewThumbnails {
     static let shared = ReviewThumbnails()
     private var pending: Task<CGImage?, Never>?
 
-    func image(_ url: URL, time: Double?) async -> CGImage? {
+    func image(_ url: URL, time: Double?, exact: Bool) async -> CGImage? {
         guard !Task.isCancelled else { return nil }
         let previous = pending
         let task = Task<CGImage?, Never> {
@@ -375,7 +375,11 @@ private actor ReviewThumbnails {
             let asset = AVURLAsset(url: url)
             let generator = AVAssetImageGenerator(asset: asset)
             generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 352, height: 198)
+            generator.maximumSize = exact ? CGSize(width: 640, height: 360) : CGSize(width: 352, height: 198)
+            if exact {
+                generator.requestedTimeToleranceBefore = .zero
+                generator.requestedTimeToleranceAfter = .zero
+            }
             let duration = try? await asset.load(.duration)
             let seconds = time ?? min(3, (duration?.seconds ?? 0) * 0.35)
             let point = CMTime(seconds: seconds.isFinite ? seconds : 0, preferredTimescale: 600)
@@ -411,9 +415,11 @@ private struct ReviewPreview: NSViewRepresentable {
     }
 }
 
-private struct ReviewClipButton: View {
+struct ReviewClipButton: View {
     let url: URL
-    let clip: ReviewList.Clip
+    let title: String
+    let time: Double?
+    var exact = false
     @State private var frame: CGImage?
     @State private var playing = false
     var body: some View {
@@ -427,14 +433,14 @@ private struct ReviewClipButton: View {
                 Image(systemName: "play.fill").font(.body).frame(width: 28, height: 28)
                     .background(.regularMaterial, in: Circle())
             }
-            .frame(width: 128, height: 72).clipped().clipShape(RoundedRectangle(cornerRadius: 7))
+            .frame(width: exact ? 224 : 128, height: exact ? 126 : 72).clipped().clipShape(RoundedRectangle(cornerRadius: 7))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(localized("播放", "Play") + " " + clip.title)
-        .help(clip.file)
-        .task(id: clip.id) { frame = await ReviewThumbnails.shared.image(url, time: clip.hint?.time) }
+        .accessibilityLabel(localized("播放", "Play") + " " + title)
+        .help(url.lastPathComponent)
+        .task(id: url) { frame = await ReviewThumbnails.shared.image(url, time: time, exact: exact) }
         .popover(isPresented: $playing) {
-            ReviewPreview(url: url, start: clip.hint?.time).frame(width: 568, height: 320)
+            ReviewPreview(url: url, start: time).frame(width: 568, height: 320)
         }
     }
 }
@@ -551,7 +557,7 @@ private struct VideoReviewPanel: View {
         let options = candidates.isEmpty ? review.roster.people : candidates
         let url = review.url(clip)
         return HStack(spacing: 14) {
-            ReviewClipButton(url: url, clip: clip)
+            ReviewClipButton(url: url, title: clip.title, time: clip.hint?.time)
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
                     Text(clip.title).font(.headline).lineLimit(1).truncationMode(.middle)

@@ -113,6 +113,18 @@ struct VideoFPSPanel: View {
             Divider()
             VideoSortPanel(sort: sort)
             Divider()
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(localized("按成绩改名", "Rename by Time"), systemImage: "stopwatch").font(.headline)
+                    Text(localized("读取大显，按拍摄顺序命名，如 1 6.578.MP4。", "Read the display and number videos in recording order, e.g. 1 6.578.MP4."))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(sort.timer == nil ? localized("选择文件夹…", "Choose Folder…") : localized("查看成绩", "Review Times")) {
+                    sort.openTimer()
+                }.disabled(sort.running || sort.review != nil)
+            }
+            Divider()
             VStack(alignment: .leading, spacing: 14) {
                 Text(localized("访达自动标签", "Automatic Finder Tags")).font(.headline)
                 option(localized("视频帧率", "Video frame rate"), \.fps)

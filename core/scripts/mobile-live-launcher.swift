@@ -76,6 +76,13 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
         case .links: "link"
         }
     }
+    /// Maintainer-only utilities, grouped under the collapsed "Tools" sidebar item.
+    var isTool: Bool {
+        switch self {
+        case .desktopDevices, .videoTools, .shortcuts, .scrambleStats, .links: true
+        default: false
+        }
+    }
 }
 
 @MainActor
@@ -368,6 +375,12 @@ private struct WindowDragButton: View {
 private struct WorkbenchSidebar: View {
     @ObservedObject var selection: SidebarSelection
     let open: (WorkbenchPage) -> Void
+    // Personal utilities for the lead maintainer live under a collapsed "Tools" group so teammates see a short list.
+    @AppStorage("CubeRootDevSidebarToolsExpanded") private var toolsExpanded = false
+
+    private var pages: [WorkbenchPage] {
+        WorkbenchPage.allCases.filter { $0 != .scrambleStats || ScrambleStatsPanel.available }
+    }
 
     var body: some View {
         List(selection: Binding(
@@ -378,19 +391,26 @@ private struct WorkbenchSidebar: View {
                 open(page)
             }
         )) {
-            ForEach(WorkbenchPage.allCases.filter { $0 != .scrambleStats || ScrambleStatsPanel.available }) { page in
-                let emphasized = selection.page == page && selection.emphasized
+            ForEach(pages.filter { !$0.isTool }) { page in row(page) }
+            DisclosureGroup(isExpanded: $toolsExpanded) {
+                ForEach(pages.filter(\.isTool)) { page in row(page) }
+            } label: {
                 Label {
-                    Text(page.name)
-                        .foregroundStyle(emphasized ? Color.white : Color(nsColor: .labelColor))
+                    Text(localized("工具", "Tools"))
+                        .foregroundStyle(Color(nsColor: .labelColor))
                 } icon: {
-                    Image(systemName: page.icon)
-                        .foregroundStyle(emphasized ? Color.white : Color.accentColor)
+                    Image(systemName: "wrench.and.screwdriver")
+                        .foregroundStyle(Color.accentColor)
                 }
-                .tag(page)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture { withAnimation { toolsExpanded.toggle() } }
+                .accessibilityAddTraits(.isButton)
             }
         }
         .listStyle(.sidebar)
+        .onAppear(perform: revealSelectedTool)
+        .onChange(of: selection.page) { _ in revealSelectedTool() }
         .modifier(WorkbenchScrollIndicator())
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
@@ -407,6 +427,23 @@ private struct WorkbenchSidebar: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
         }
+    }
+
+    private func row(_ page: WorkbenchPage) -> some View {
+        let emphasized = selection.page == page && selection.emphasized
+        return Label {
+            Text(page.name)
+                .foregroundStyle(emphasized ? Color.white : Color(nsColor: .labelColor))
+        } icon: {
+            Image(systemName: page.icon)
+                .foregroundStyle(emphasized ? Color.white : Color.accentColor)
+        }
+        .tag(page)
+    }
+
+    // Launch flags and live-update restores can land on a tool page; keep its row visible.
+    private func revealSelectedTool() {
+        if selection.page?.isTool == true, !toolsExpanded { toolsExpanded = true }
     }
 
     private func resource(_ zh: String, _ en: String, _ path: String) -> some View {
@@ -774,7 +811,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                     }) { [weak self] in
                         guard let self, [.dashboard, .localServer, .workspace].contains(self.selection.page),
                               !self.serverTerminal.running, !self.serverTerminal.busy, !self.statsTerminal.running,
-                              !self.videoUpload.running, !self.videoSort.running, self.videoSort.review == nil, self.shortcuts.running.isEmpty, !self.localPages.editing, self.staffLogin == nil, !self.gitSyncInFlight,
+                              !self.videoUpload.running, !self.videoSort.running, self.videoSort.review == nil, self.videoSort.timer == nil, self.shortcuts.running.isEmpty, !self.localPages.editing, self.staffLogin == nil, !self.gitSyncInFlight,
                               self.employeeWorkspace.idleForUpdate, !MiniWindowsCast.shared.running,
                               WorkspaceRouter.shared.graph.sessions.isEmpty else { return nil }
                         return self.selection.page?.rawValue
