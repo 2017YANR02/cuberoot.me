@@ -23,14 +23,12 @@
     <view class="scores" wx:for="{{detail.bests}}" wx:key="event">
       <text>{{item.label}}</text><text class="value">{{item.single}}</text><text class="rank">{{item.singleRank}}</text><text class="value">{{item.average}}</text><text class="rank">{{item.averageRank}}</text>
     </view>
-    <view class="heading">{{copy.competitions}} ({{detail.history.length}})</view>
-    <block wx:for="{{detail.history}}" wx:key="id">
-      <view wx:if="{{index < limit}}" class="competition">
-        <view>{{item.name}}</view>
-        <text class="muted">{{item.detail}}</text>
-      </view>
-    </block>
-    <button hover-class="press-feedback" wx:if="{{limit < detail.history.length}}" class="action" bindtap="showMore">{{copy.more}}</button>
+    <view class="heading">{{copy.competitions}} ({{detail.historyCount}})</view>
+    <view wx:for="{{detail.history}}" wx:key="id" class="competition">
+      <view>{{item.name}}</view>
+      <text class="muted">{{item.detail}}</text>
+    </view>
+    <button hover-class="press-feedback" wx:if="{{detail.history.length < detail.historyCount}}" class="action" bindtap="showMore">{{copy.more}}</button>
   </block>
   <block wx:else>
     <view class="heading" wx:if="{{!matches.length}}">{{copy.examples}}</view>

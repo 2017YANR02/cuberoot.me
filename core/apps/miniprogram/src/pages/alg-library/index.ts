@@ -4,6 +4,7 @@ import { EVENT_DISPLAY_EN, EVENT_DISPLAY_ZH, toWcaEventId } from '@cuberoot/shar
 import { getMiniProgramLocale, tr } from '../../lib/i18n';
 import { miniProgramApi } from '../../lib/platform';
 import { publicQuery } from '../../lib/public-query';
+import { appendRows } from '../../lib/append-rows';
 
 const locale = getMiniProgramLocale();
 const copy = {
@@ -48,12 +49,15 @@ function filter(rows: Indexed[], query: string) {
 }
 
 const initial = '3x3';
+function displayRow({ id, name, group, items }: ReturnType<typeof filter>[number]) {
+  return { id, name, group, count: items.length, alg: items[0].alg };
+}
 Page({
   data: {
     copy, puzzleNames, puzzleIndex: puzzles.indexOf(initial), sets: setsFor(initial),
     setIndex: ALG_CATALOG[initial].findIndex(s => s.slug === 'pll'),
     query: '', loading: true, failed: false, expanded: -1, total: 0,
-    rows: [] as { id: number; name: string; group: string; count: number; alg: string }[],
+    rows: [] as ReturnType<typeof displayRow>[],
     alternatives: [] as Indexed['items'],
   },
   entries: [] as Indexed[],
@@ -97,15 +101,13 @@ Page({
   clear() { this.search(''); },
   search(query: string) {
     this.matches = filter(this.entries, query);
-    this.setData({ query, expanded: -1, alternatives: [], total: this.matches.length, rows: [] });
-    this.loadMore();
+    this.setData({ query, expanded: -1, alternatives: [], total: this.matches.length,
+      rows: this.matches.slice(0, pageSize).map(displayRow) });
   },
   loadMore() {
     const start = this.data.rows.length;
     if (start >= this.matches.length) return;
-    const rows = this.matches.slice(start, start + pageSize).map(({id, name, group, items}) =>
-      ({id, name, group, count: items.length, alg: items[0].alg}));
-    this.setData({ rows: this.data.rows.concat(rows) });
+    this.setData(appendRows(start, this.matches.slice(start, start + pageSize).map(displayRow)));
   },
   onReachBottom() { this.loadMore(); },
   toggle(e: WechatMiniprogram.TouchEvent) {

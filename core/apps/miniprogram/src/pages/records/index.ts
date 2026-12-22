@@ -90,8 +90,13 @@ Page({
   refresh() { void this.load(this.data.scope); },
   async load(scope: number) {
     const seq = ++this.sequence;
-    this.allRows = [];
-    this.setData({ scope, loading: true, rows: [], note: '', error: '' });
+    if (scope === this.data.scope) {
+      // Leave the last confirmed rows and update date readable during refresh.
+      this.setData({ loading: true, error: '' });
+    } else {
+      this.allRows = [];
+      this.setData({ scope, loading: true, rows: [], note: '', error: '' });
+    }
     try {
       const { rows, note } = await loadRecords(scopes[scope]);
       if (seq !== this.sequence) return;

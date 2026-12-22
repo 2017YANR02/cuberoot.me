@@ -1,6 +1,7 @@
 import { getMiniProgramLocale, tr } from '../../lib/i18n';
 import { miniProgramApi } from '../../lib/platform';
 import { publicQuery } from '../../lib/public-query';
+import { appendRows } from '../../lib/append-rows';
 
 interface Term {
   id: number;
@@ -59,6 +60,7 @@ let terms = normalize({ sections: common.map(([abbr, en, zh], i) => ({
   entries: [{ id: -i - 1, source: 'seed', head: abbr + ' (' + en + ') ' + zh, body: '', bodyEn: '', bodyZh: '' }],
 })) });
 Page({
+  matches: [] as typeof terms,
   data: {
     copy, letters: [] as string[], selected: copy.popular, query: '',
     rows: [] as typeof terms[number]['row'][], loading: false, failed: false, more: false,
@@ -75,14 +77,13 @@ Page({
       const fetched = normalize(await publicQuery<{sections: Section[]}>('/wiki/terms'));
       if (!fetched.length) throw new Error('Empty glossary');
       terms = fetched;
-      this.setData({ loading: false, letters: [copy.popular, copy.all, ...new Set(terms.map(t => t.letter))] });
-      this.showTerms();
+      this.showTerms({ loading: false, letters: [copy.popular, copy.all, ...new Set(terms.map(t => t.letter))] });
     } catch {
       this.setData({ loading: false, failed: true });
     }
   },
-  showTerms(limit = batch) {
-    const { query, selected } = this.data;
+  showTerms(changes: { query?: string; selected?: string; loading?: boolean; letters?: string[] } = {}) {
+    const { query, selected } = { ...this.data, ...changes };
     const q = query.trim().toLowerCase();
     let matches = terms;
     if (q) {
@@ -93,23 +94,24 @@ Page({
     } else if (selected !== copy.all) {
       matches = terms.filter(t => t.letter === selected);
     }
-    this.setData({ rows: matches.slice(0, limit).map(t => t.row), more: matches.length > limit });
+    this.matches = matches;
+    this.setData({ ...changes, rows: matches.slice(0, batch).map(t => t.row), more: matches.length > batch });
   },
   input(e: WechatMiniprogram.Input) {
-    this.setData({ query: e.detail.value });
-    this.showTerms();
+    this.showTerms({ query: e.detail.value });
   },
   clear() {
-    this.setData({ query: '' });
-    this.showTerms();
+    this.showTerms({ query: '' });
   },
   choose(e: WechatMiniprogram.TouchEvent) {
-    this.setData({ selected: e.currentTarget.dataset.letter, query: '' });
+    this.showTerms({ selected: e.currentTarget.dataset.letter, query: '' });
     miniProgramApi().pageScrollTo?.({ scrollTop: 0, duration: 0 });
-    this.showTerms();
   },
   loadMore() {
-    if (this.data.more) this.showTerms(this.data.rows.length + batch);
+    if (!this.data.more) return;
+    const start = this.data.rows.length;
+    const rows = this.matches.slice(start, start + batch).map(t => t.row);
+    this.setData({ ...appendRows(start, rows), more: start + rows.length < this.matches.length });
   },
   onReachBottom() { this.loadMore(); },
 });

@@ -9,7 +9,7 @@
     <button hover-class="press-feedback" class="refresh" bindtap="refresh" disabled="{{loading}}">{{copy.refresh}}</button>
   </view>
   <view wx:if="{{note}}" class="note">{{note}}</view>
-  <view wx:if="{{loading || error || !rows.length}}" class="state">{{loading ? copy.loading : (error || copy.empty)}}</view>
+  <view wx:if="{{error || !rows.length}}" class="state">{{loading ? copy.loading : (error || copy.empty)}}</view>
   <view wx:for="{{rows}}" wx:key="id" class="record">
     <view class="line">
       <view class="event mp-fields"><text>{{item.label}}</text><text>{{item.type}}</text><text class="tag" wx:if="{{item.tag}}">{{item.tag}}</text></view>

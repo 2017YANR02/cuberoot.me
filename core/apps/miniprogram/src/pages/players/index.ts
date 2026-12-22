@@ -8,6 +8,7 @@ import { WCA_ID_REGEX } from '@cuberoot/shared/wca-person';
 import { getMiniProgramLocale, tr } from '../../lib/i18n';
 import { miniProgramApi } from '../../lib/platform';
 import { publicQuery } from '../../lib/public-query';
+import { appendRows } from '../../lib/append-rows';
 
 interface Match { wcaId: string; name: string; iso2: string }
 interface Best { best: number; world_rank: number | null }
@@ -50,7 +51,10 @@ const examples: Match[] = [
 function identity(item: Match) {
   return { wcaId: item.wcaId, name: displayCuberName(item.name, zh), region: countryName(item.iso2, zh) };
 }
-function summarize(id: string, { profile, comps }: PersonPage) {
+function historyRow(comp: PersonPage['comps'][number]) {
+  return { id: comp.id, name: comp.name, detail: [formatDateRangeIso(comp.start_date, comp.end_date), comp.city].filter(Boolean).join(' ') };
+}
+function summarize(id: string, profile: PersonPage['profile'], comps: PersonPage['comps']) {
   const bests = WCA_EVENT_ORDER.flatMap(event => {
     const pr = profile.personal_records[event];
     if (!pr) return [];
@@ -61,18 +65,17 @@ function summarize(id: string, { profile, comps }: PersonPage) {
       singleRank: pr.single?.world_rank || '—', averageRank: pr.average?.world_rank || '—',
     }];
   });
-  const history = comps.slice().sort((a, b) => b.start_date.localeCompare(a.start_date)).map(comp => ({
-    id: comp.id, name: comp.name, detail: [formatDateRangeIso(comp.start_date, comp.end_date), comp.city].filter(Boolean).join(' '),
-  }));
-  return { ...identity({ wcaId: id, name: profile.person.name, iso2: profile.person.country_iso2 }), bests, history };
+  return { ...identity({ wcaId: id, name: profile.person.name, iso2: profile.person.country_iso2 }),
+    bests, history: comps.slice(0, 10).map(historyRow), historyCount: comps.length };
 }
 
 const initial = {
-  loading: false, notice: '', retry: false, selected: '', limit: 10,
+  loading: false, notice: '', retry: false, selected: '',
   matches: [] as ReturnType<typeof identity>[], detail: null as ReturnType<typeof summarize> | null,
 };
 Page({
   data: { copy, examples: examples.map(identity), query: '', ...initial },
+  competitions: [] as PersonPage['comps'],
   sequence: 0,
   onLoad() { miniProgramApi().setNavigationBarTitle({ title: copy.title }); },
   onShow() {
@@ -115,7 +118,9 @@ Page({
       const id = q.toUpperCase();
       if (WCA_ID_REGEX.test(id)) {
         const response = await publicQuery<PersonPage>('/wca/person-page?wcaId=' + id);
-        if (seq === this.sequence) this.setData({ detail: summarize(id, response), loading: false });
+        if (seq !== this.sequence) return;
+        this.competitions = response.comps.slice().sort((a, b) => b.start_date.localeCompare(a.start_date));
+        this.setData({ detail: summarize(id, response.profile, this.competitions), loading: false });
       } else {
         const people = await publicQuery<Match[]>('/recon/search-solvers?q=' + encodeURIComponent(q));
         if (seq !== this.sequence) return;
@@ -126,5 +131,10 @@ Page({
       if (seq === this.sequence) this.setData({ loading: false, retry: true, notice: copy.error });
     }
   },
-  showMore() { this.setData({ limit: this.data.limit + 20 }); },
+  showMore() {
+    const detail = this.data.detail;
+    if (!detail || detail.history.length >= detail.historyCount) return;
+    const start = detail.history.length;
+    this.setData(appendRows(start, this.competitions.slice(start, start + 20).map(historyRow), 'detail.history'));
+  },
 });
