@@ -106,6 +106,15 @@ describe('assistant resilience',()=>{
     expect(fetcher.mock.calls.map(([url])=>new URL(String(url)).hostname)).toEqual(
       ['fixture.example',...(allowed ? ['api.deepseek.com','fixture.vercel.app'] : [])]);
   });
+  it('counts queue wait before retrying a transient failure in any mode',async()=>{
+    for (const mode of ['fast','auto','deep'] as const) {
+      const fetcher=vi.fn<typeof fetch>().mockResolvedValue(new Response('',{status:429,headers:{'retry-after':'1'}}));
+      await expect(answerSiteQuestion('Explain rain.','en',config,AbortSignal.timeout(5000),withCatalog(fetcher),
+        [],undefined,undefined,'UTC',[],mode,{startedAtMs:performance.now()-4000}))
+        .rejects.toMatchObject({code:'model_rate_limited',upstreamStatus:429,retryAfterMs:1000});
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    }
+  });
   it('honors a long Retry-After without retrying early',async()=>{
     const fetcher=vi.fn<typeof fetch>().mockResolvedValue(new Response('',{status:429,headers:{'retry-after':'60'}}));
     await expect(answerSiteQuestion('Explain rain.','en',config,AbortSignal.timeout(5000),withCatalog(fetcher))).rejects.toMatchObject({code:'model_rate_limited',upstreamStatus:429,retryAfterMs:60000});
@@ -416,3 +425,30 @@ describe('assistant resilience',()=>{
 });
 
 const withCatalog = (fetcher: typeof fetch): typeof fetch => (url, init) => String(url)==='https://static.cuberoot.me/stats/index.json' ? Promise.resolve(Response.json({categories:[]})) : fetcher(url,init);
+
+it('overlaps independent public record reads and preserves their citation order', async()=>{
+  const calls=[{tool:'records',event:'444',region:'world',metric:'single'},
+    {tool:'records',event:'444',region:'CN',metric:'single'}];
+  const answer={answerKind:'grounded',answer:'Global 20.00 [[records:world:444]], China 25.00 [[records:CN:444]].',
+    sourceIds:['records:world:444','records:CN:444']};
+  let open!:()=>void;
+  const gate=new Promise<void>(resolve=>{open=resolve;});
+  const reads:string[]=[];
+  let models=0;
+  const fetcher=vi.fn<typeof fetch>(async url=>{
+    const href=String(url);
+    if (href.endsWith('/chat/completions')) return model(models++===0?calls:answer);
+    if (!href.includes('/records/history/')) throw Error('unexpected read');
+    const world=href.endsWith('/world.json');
+    reads.push(world?'world':'CN');
+    if(world)await gate;
+    return Response.json({updated:'2026-12-01',rows:[{e:'444',t:'s',v:world?2000:2500,l:world?'WR':'NR',
+      p:world?'2011TEST91':'2011TEST92',pn:'Test',pc:world?'US':'CN',c:'Sample2026',cn:'Sample',cc:'CN',d:'2026-01-02'}]});
+  });
+  const task=answerSiteQuestion('Compare the 4x4 single record worldwide with the Chinese record.','en',config,
+    AbortSignal.timeout(5000),withCatalog(fetcher));
+  try {await vi.waitFor(()=>expect(reads).toEqual(['world','CN']));}
+  finally {open();}
+  const result=await task;
+  expect(result.sources.map(s=>s.id)).toEqual(answer.sourceIds);
+});

@@ -104,7 +104,7 @@ describe('annual WCA attempt counts', () => {
     expect(await performanceAnswer('去年只看上海',history,'2026-12-06',async()=>[],noQuery)).toBeUndefined();
   });
 
-  it.each(['我今年有多少个 sub3？', '今年四阶有多少个 sub3？', '今年有多少人 sub3？',
+  it.each(['我今年有多少个 sub3？', '今年四阶有多少个 sub3？', '今年有哪些人 sub3？',
     '今年中国有多少个 sub3？', '今年三阶平均有多少个 sub3？', '今年有多少个 sub3，分别是谁？',
     '今年有多少个 sub3 分钟？', '三阶2.99秒算不算sub3？', '今年有多少个低于3秒的视频？',
   ])('preserves other scopes: %s', question => {
@@ -130,7 +130,7 @@ it('compares public round results after a missing import and distinguishes unava
 // Opt-in PostgreSQL check uses only a connection-local temporary table; it
 // neither needs WCA data nor changes application tables or schemas.
 const enabled=process.env.ASSISTANT_PEOPLE_PG_TEST==='1';
-const db=postgres({host:'127.0.0.1',port:Number(process.env.ASSISTANT_PEOPLE_PG_PORT ?? 5433),username:'postgres',password:'dev',database:'postgres',max:1});
+const db=postgres({host:'127.0.0.1',port:Number(process.env.ASSISTANT_PEOPLE_PG_PORT ?? 5433),username:'postgres',password:process.env.ASSISTANT_PEOPLE_PG_PASSWORD ?? 'dev',database:'postgres',max:1});
 const run:QueryRunner=async<T>(text:string,params:unknown[]=[])=>{
   let index=0;
   return await db.unsafe(text.replace(/\?/g,()=>`$${++index}`),params as never[]) as unknown as T[];
@@ -157,12 +157,15 @@ describe.skipIf(!enabled)('assistant name search PostgreSQL semantics',()=>{
       ('2015WANY01','333','2026-03-01',300,510,ARRAY[300,540,600]),
       ('2013MAZH01','333','2025-02-01',270,490,ARRAY[270,280,290])`;
     const lookup = (name:string) => findAssistantPeople(name,run);
-    await db`CREATE TEMP TABLE wca_results_flat AS SELECT event_id, comp_date, false AS is_avg, best AS value, attempts FROM wca_person_results`;
-    await db`INSERT INTO wca_results_flat VALUES
+    await db`CREATE TEMP TABLE wca_results_flat AS SELECT event_id, comp_date, false AS is_avg, best AS value, attempts, wca_id, 'SameEvent' AS comp_id FROM wca_person_results`;
+    await db`INSERT INTO wca_results_flat(event_id,comp_date,is_avg,value,attempts) VALUES
       ('333','2026-02-01',true,270,ARRAY[280,299,300,-1,0]),
       ('222','2026-02-01',false,150,ARRAY[150,-2])`;
     const count = await performanceAnswer('今年三阶单次有多少把低于3秒？',[],'2026-06-01',lookup,run);
     expect(count?.answer).toContain('共有 2 把');
+    expect((await performanceAnswer('今年有多少人 sub3？',[],'2026-06-01',lookup,run))?.answer).toContain('共有 1 名选手');
+    const all=await performanceAnswer('今年三阶不超过3秒的有几把、多少人、多少场比赛？',[],'2026-06-01',lookup,run);
+    expect(all?.answer).toContain('共有 4 把、2 名选手、1 场比赛');
     for (const [question, expected] of [
       ['今年有多少个 sub3？', '共有 2 把'], ['去年有多少个 sub3？', '共有 3 把'],
       ['今年有多少个 sub2.80？', '共有 0 把'], ['2024年有多少个 sub3？', '暂时无法统计'],

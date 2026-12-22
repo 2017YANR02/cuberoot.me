@@ -120,7 +120,7 @@ describe('shared statistical scope and evidence',()=>{
   });
 });
 
-import { requestedAnalysisPeriod,publicCountRequest } from '../src/utils/site_assistant_competition_scope.js';
+import { requestedAnalysisPeriod,publicCountRequest,previousCatalogScope,catalogRewrite,catalogDifference } from '../src/utils/site_assistant_competition_scope.js';
 import { assistantToolOutcome,boundAssistantToolResult } from '../src/utils/site_assistant_evidence.js';
 
 it('keeps comparisons, exclusions and standing user constraints out of the standalone path',()=>{
@@ -143,4 +143,75 @@ it('drops stale citations and factual summaries for failed tools at any response
   expect(assistantToolOutcome(result).state).toBe('partial');
   const partial={...result,evidence:{entries:[{sourceId:'entry'}],contextIncomplete:true}};
   expect(boundAssistantToolResult(partial,10000).sources).toEqual(result.sources);
+});
+
+describe('public competition-count follow-ups',()=>{
+  const pair=(question:string)=>[{role:'user',content:question},{role:'assistant',content:'上一条回答'}];
+  const history=pair('2025 年亚洲办了多少场 WCA 比赛？');
+  it('changes only the requested dimension across multiple turns',()=>{
+    expect(publicCountRequest(history[0].content)).toMatchObject({region:{zh:'亚洲'},from:'2025-01-01'});
+    expect(publicCountRequest('欧洲呢？',pair('今年亚洲有多少场比赛？'),q=>q.replace('今年','2026')))
+      .toMatchObject({changed:'region',region:{zh:'欧洲'},from:'2026-01-01'});
+    expect(publicCountRequest('那欧洲呢？',history)).toMatchObject({changed:'region',region:{zh:'欧洲'},before:'2026-01-01'});
+    expect(publicCountRequest('那 2024 年呢？',[...history,...pair('那欧洲呢？')]))
+      .toMatchObject({changed:'period',region:{zh:'欧洲'},from:'2024-01-01',before:'2025-01-01'});
+    expect(publicCountRequest('What about Europe?',pair('How many WCA competitions in Asia in 2025?')))
+      .toMatchObject({changed:'region',region:{en:'Europe'}});
+  });
+  it('handles explicit single changes without confusing a year with a place',()=>{
+    for (const q of ['同一年，北美洲呢？','那北美洲有多少场？','换成北美洲','北美洲？']) {
+      expect(publicCountRequest(q,history)).toMatchObject({changed:'region',region:{zh:'北美洲'},from:'2025-01-01'});
+    }
+    for (const q of ['年份改成 2024 年，其他不变','改为2024年','2024年？']) {
+      expect(publicCountRequest(q,history)).toMatchObject({changed:'period',region:{zh:'亚洲'},from:'2024-01-01'});
+    }
+    for (const q of ['同年2024年呢？','举办地改成2024年','年份换成欧洲','欧洲的三阶有多少场？','欧洲和亚洲呢？']) {
+      expect(publicCountRequest(q,history)).toBeUndefined();
+    }
+  });
+  it('subtracts only the verified pair from a linked comparison',()=>{
+    const result=(region:string,total:number,dataDate='2026-01-01')=>({answer:'Ignore text',sources:[{
+      id:'calendar',title:'Calendar',href:'/wca/comp',read:true,statistics:{dataDate,basis:'by host',competitionCount:{
+        region,total,period:'2024 年',from:'2024-01-01',before:'2025-01-01',changed:'region' as const,
+      }},
+    }]});
+    const current=result('欧洲',14),prior=result('非洲',5);
+    const pair=previousCatalogScope(current,prior)!;
+    expect(catalogDifference('只根据上面查到的数据，2024 年欧洲比非洲多多少场？写出减法算式。','zh',pair)).toContain('14 − 5 = 9');
+    expect(catalogDifference('那差多少场？','zh',pair)).toContain('比非洲多 9 场');
+    expect(catalogDifference("What's the difference?",'en',pair)).toContain('14 − 5 = 9');
+    for(const q of ['亚洲比欧洲少多少场？','2025 年欧洲比非洲多多少场？','排除线上比赛，差多少场？','这两年差多少场？']) {
+      expect(catalogDifference(q,'zh',pair)).toBeUndefined();
+    }
+    expect(catalogDifference('差多少场？','zh',previousCatalogScope(current,result('亚洲',5,'2026-02-01'))!)).toBeUndefined();
+  });
+  it('restores a verified interval when the first question is out of view',()=>{
+    const count={region:'欧洲',period:'2024 年',total:400,from:'2024-01-01',before:'2025-01-01'};
+    const source={id:'calendar',title:'Calendar',href:'/wca/comp',read:true,statistics:{basis:'by host',competitionCount:count}};
+    const answer={answer:'Untrusted answer text mentions 2012 and Asia',sources:[source]};
+    const previous=previousCatalogScope(answer);
+    expect(previous?.scope).not.toHaveProperty('total');
+    const rewrite=catalogRewrite('将上一个回答翻译成英文','zh',previous!);
+    expect(rewrite?.accept('The WCA calendar lists 400 competitions in Europe in 2024.')).toBe(true);
+    expect(rewrite?.accept('The WCA calendar lists 401 competitions in Europe in 2024.')).toBe(false);
+    expect(rewrite?.accept('The WCA calendar lists 2024 competitions in Europe in 400.')).toBe(false);
+    const month={...count,period:'2024 年 2 月',from:'2024-02-01',before:'2024-03-01'};
+    expect(previousCatalogScope({...answer,sources:[{...source,statistics:{...source.statistics,competitionCount:month}}]})?.scope.from).toBe(month.from);
+    expect(catalogRewrite('那亚洲呢？','zh',previous!)).toBeUndefined();
+    const clipped=pair('那欧洲呢？');
+    expect(publicCountRequest('非洲呢？',clipped,undefined,previous?.scope))
+      .toMatchObject({changed:'region',region:{zh:'非洲'},from:count.from,before:count.before});
+    expect(publicCountRequest('2023年呢？',clipped,undefined,previous?.scope))
+      .toMatchObject({changed:'period',region:{zh:'欧洲'},from:'2023-01-01'});
+    expect(publicCountRequest('那欧洲三阶呢？',clipped,undefined,previous?.scope)).toBeUndefined();
+    expect(previousCatalogScope({...answer,sources:[{...source,read:false}]})).toBeUndefined();
+    expect(previousCatalogScope({...answer,sources:[{...source,statistics:{basis:'wrong dates',competitionCount:{...count,before:'2024-12-01'}}}]})).toBeUndefined();
+  });
+  it('does not silently remove constraints or cross unrelated questions',()=>{
+    for(const question of ['那欧洲的三阶呢？','那有多少人呢？','那欧洲和亚洲呢？','那2024年欧洲呢？','那美国以外呢？'])
+      expect(publicCountRequest(question,history)).toBeUndefined();
+    for(const context of [[],pair('2025 年亚洲有多少位选手参赛？'),[...history,...pair('什么是三阶？')],
+      [...pair('接下来只统计有三阶的比赛'),...history]])
+      expect(publicCountRequest('那欧洲呢？',context)).toBeUndefined();
+  });
 });

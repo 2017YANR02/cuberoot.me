@@ -72,6 +72,25 @@ describe('personal formula reviews', () => {
 });
 
 describe('personal course and training follow-through', () => {
+  it('resumes only visible lessons and distinguishes inaccessible history from an empty account', async()=>{
+    const db = vi.mocked(query).mockReset();
+    const ask = () => answerSiteQuestion('我想继续看上次的课','zh',null,AbortSignal.timeout(3000),vi.fn(),[],
+      undefined,undefined,'UTC',[],'auto',{viewerUserId:123});
+    db.mockResolvedValueOnce([{...lesson}]);
+    const resume=await ask();
+    expect(resume.actions?.[0]).toMatchObject({title:'继续学习',href:`/platform/courses/${lesson.course_id}/learn/${lesson.lesson_id}?t=91`});
+    db.mockResolvedValueOnce([{course_id:null,has_history:true}]);
+    const blocked=await ask();
+    expect(blocked.answer).toContain('无法访问');
+    expect(blocked.actions?.map(a=>a.href)).toEqual(['/platform/account/courses','/platform/courses']);
+    db.mockResolvedValueOnce([{course_id:null,has_history:false}]);
+    expect((await ask()).answer).toContain('没有可继续');
+    db.mockResolvedValueOnce([{...lesson,lesson_id:null}]);
+    const done=await ask();
+    expect(done.answer).toContain('全部完成');
+    expect(done.actions?.some(a=>a.href.includes('/learn/'))).toBe(false);
+  });
+
   const question = '我 F2L 哪些公式常忘？按我的课程进度，下一课学什么？';
   it('answers both questions with the authenticated viewer’s own records and usable destinations', async () => {
     const db = vi.mocked(query).mockReset().mockImplementation(async sql => sql.includes('platform_lesson_progress')

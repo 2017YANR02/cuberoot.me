@@ -9,6 +9,13 @@ const first = '1. 蓝色标签表示等待。';
 const full = first + '\n2. 红色标签表示停止。';
 
 describe('per-request coverage and claim citations', () => {
+  it('distinguishes instructions to cite a short explanation from a second question',()=>{
+    const prompt='单次成绩和平均成绩有什么区别？';
+    expect(assistantAnswerRequirements(prompt+'请用两句话解释，附上可以点击核对的 WCA 官方规则来源。')).toEqual([]);
+    expect(assistantAnswerRequirements(prompt+'请解释并给出 WCA 官方规则来源。')).toEqual([]);
+    expect(assistantAnswerRequirements(prompt+'请解释 DNF 并给出 WCA 官方规则来源。')).toHaveLength(2);
+    expect(assistantAnswerRequirements(prompt+'请用两句话解释 DNF 的含义。')).toHaveLength(2);
+  });
   it('repairs an omitted item in the normal answer path using the same evidence', async () => {
     const fetcher = vi.fn<typeof fetch>().mockImplementationOnce(async () => modelResponse({answerKind:'general', answer:first}))
       .mockImplementationOnce(async (_url, init) => {
@@ -187,4 +194,103 @@ it('accepts a verified title list and checks the measurements in each following 
   expect(assistantClaimIssue(intro+'前者持续 12 seconds [[wiki:1]]，后者持续 2 seconds [[wiki:2]]。',ids,passages)).toBeUndefined();
   expect(assistantClaimIssue(intro+'前者持续 2 seconds [[wiki:1]]，后者持续 2 seconds [[wiki:2]]。',ids,passages)).toBe('claim_wrong_source');
   expect(assistantClaimIssue('“Red 红色” [[wiki:1]]，见 [[wiki:2]]。',ids,passages)).toBe('claim_wrong_source');
+});
+
+describe('quantity coverage in compound requests',()=>{
+  it.each([
+    ['今年三阶单次有多少把，涉及几场比赛？',2],
+    ['哪位选手领先，快了几秒？',2],
+    ['2025年有多少人达标，2026年有多少人达标？',2],
+    ['能把“有多少人，涉及几场比赛”译成英文吗？',0],
+    ['如果成绩低于 3 秒，能算几把？',0],
+  ] as const)('distinguishes conditions from additional requests in %s',(q,count)=>{
+    expect(assistantAnswerRequirements(q)).toHaveLength(count);
+  });
+  it.each(['2025 年的 3×3 数据见下表','涉及 2 名选手','3x3x3','查阅 [[web:123]]','2026-03-11','详见 https://example.org/333','2019WANY36'])('does not use %s for a competition count',text=>{
+    expect(missingAssistantRequirements(['谁更快？','涉及几场比赛？'],'1. 小明更快。\n2. '+text)).toEqual([2]);
+  });
+  it.each(['共三场','共有 6 场比赛','12','尚无完整数据，无法核实场数。'])('accepts an explicit count or a scoped gap: %s',text=>{
+    expect(missingAssistantRequirements(['谁更快？','涉及几场比赛？'],'1. 小明更快。\n2. '+text)).toEqual([]);
+  });
+  it('repairs a numeric label that does not answer the second question',async()=>{
+    const question='请分别说明：1）第一组有多少名参赛者？2）第二组有多少名参赛者？';
+    const full='1. 第一组有九名参赛者。\n2. 第二组有 12 名参赛者。';
+    const fetcher=vi.fn<typeof fetch>()
+      .mockImplementationOnce(async()=>modelResponse({answerKind:'general',answer:'1. 第一组有九名参赛者。\n2. 2025 年的第 2 组。'}))
+      .mockImplementationOnce(async()=>modelResponse({answerKind:'general',answer:full}));
+    const result=await answerSiteQuestion(question,'zh',config,AbortSignal.timeout(5000),fetcher);
+    expect(result.answer).toBe(full);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+});
+
+import {personalRecordClaimIssue} from '../src/utils/site_assistant_fastest_pb.js';
+import {runDataTool,toolCallSchema} from '../src/utils/site_assistant_tools.js';
+import {checkedDelivery} from '../src/utils/site_assistant_delivery.js';
+
+it('keeps multiple requested measures even in one numbered part',()=>{
+  const parts=['有多少名选手，涉及几场比赛？','最快几秒？'];
+  expect(missingAssistantRequirements(parts,'1. 共 3 人。\n2. 7.50 秒。')).toEqual([1]);
+  expect(missingAssistantRequirements(parts,'1. 共 3 人，涉及 2 场比赛。\n2. 7.50 秒。')).toEqual([]);
+  expect(assistantAnswerRequirements('How many competitors and how many competitions?')).toHaveLength(2);
+  expect(assistantAnswerRequirements('多少人和多少场比赛？')).toHaveLength(2);
+  expect(assistantAnswerRequirements('翻译“几个人和多少场比赛？”')).toEqual([]);
+});
+
+it('aligns event, metric and rank against the cited profile across identical digits',async()=>{
+  const call=toolCallSchema.parse({tool:'person',wcaId:'2019TEST01',event:'all'});
+  if(call.tool!=='person')throw Error();
+  const result=await runDataTool(call,'zh',async()=>({profile:{person:{name:'Test'},personal_records:{
+    '222':{single:{best:237,world_rank:100},average:{best:348,world_rank:200}},
+    '333':{single:{best:750,world_rank:99},average:{best:803,world_rank:300}},
+  }}}));
+  const check=(answer:string)=>personalRecordClaimIssue(answer,result.sources.map(s=>s.id),[{call,result}]);
+  expect(check('二阶单次 2.37 秒，三阶平均 8.03 秒。')).toBeUndefined();
+  expect(check('三阶单次 2.37 秒。')).toBe('profile_time_conflict');
+  expect(check('2x2 average is 2.37 seconds.')).toBe('profile_time_conflict');
+  expect(check('三阶（222）单次 2.37 秒')).toBe('profile_event_conflict');
+  expect(check('最快的是三阶（222）的 2.37 秒。')).toBe('profile_event_conflict');
+  expect(check('最快的是二阶（222）的 2.37 秒。')).toBeUndefined();
+  expect(check('二阶单次世界排名第 200 名')).toBe('profile_rank_conflict');
+  expect(check('二阶单次中国排名第 100 名')).toBe('profile_rank_scope');
+  expect(check('两项单次相差 5.13 秒。')).toBeUndefined();
+});
+
+it('reduces only an explicitly requested single fraction using exact integers',()=>{
+  for(const [input,output] of [['-18/24','-3/4'],['0/6','0'],['8/2','4'],['99999999999999999999/3','33333333333333333333']]){
+    expect(checkedDelivery('只给最简分数',{answer:input,sources:[]},vi.fn()).answer).toBe(output);
+    expect(checkedDelivery('按原样写',{answer:input,sources:[]},vi.fn()).answer).toBe(input);
+  }
+});
+
+it('repairs a personal best copied from a different event using the original public profile',async()=>{
+  const requests:string[]=[];
+  const person='2019TEST01';
+  const read=vi.fn(async()=>Response.json({profile:{person:{name:'Test'},personal_records:{
+    '222':{single:{best:237}},'333':{single:{best:750}},
+  }}}));
+  const fetcher:typeof fetch=async(url,init)=>{
+    if(String(url).includes('/person-page'))return read();
+    if(!String(url).startsWith(config.baseUrl))return Response.json({categories:[]});
+    requests.push(String(init?.body));
+    if(requests.length===1)return modelResponse({calls:[{tool:'person',event:'333',wcaId:person}]});
+    return modelResponse({answerKind:'grounded',answer:requests.length===2?'三阶单次 2.37 秒。':'三阶单次 7.50 秒。',sourceIds:['person:'+person]});
+  };
+  const result=await answerSiteQuestion('2019TEST01 的三阶 PB','zh',config,AbortSignal.timeout(5000),fetcher);
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(requests.at(-1)).toContain('SAME row of personalRecords');
+  expect(result.answer).toContain('7.50');
+  expect(result.answer).not.toContain('2.37');
+});
+
+it('does not treat another national ranking as a Chinese ranking',async()=>{
+  for(const country of ['US','CN'])for(const metric of ['single',undefined]){
+    const call=toolCallSchema.parse({tool:'person',wcaId:'2019TEST01',event:'333',metric,rankRegion:'national'});
+    if(call.tool!=='person')throw Error();
+    const result=await runDataTool(call,'zh',async()=>({profile:{person:{name:'Test',country_iso2:country},
+      personal_records:{'333':{single:{best:750,country_rank:16}}}}}));
+    const check=(text:string)=>personalRecordClaimIssue(text,result.sources.map(s=>s.id),[{call,result}]);
+    expect(check('三阶单次国内排名第 16 名')).toBeUndefined();
+    expect(check('三阶单次中国排名第 16 名')).toBe(country==='CN'?undefined:'profile_rank_scope');
+  }
 });

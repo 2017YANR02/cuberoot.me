@@ -145,3 +145,29 @@ describe('capability descriptions and ordered menu references',()=>{
     expect(link.answer).toBe('[[nav:/timer]]');
   });
 });
+
+it('uses refreshed public titles only for an exact registered destination',async()=>{
+  const answer=async(question:string,title:string,lang:'zh'|'en')=>{
+    const fetcher=vi.fn<typeof fetch>(async url=>{
+      expect(String(url)).toMatch(/assistant\/pages.json$/);
+      return Response.json({updated:'2026-12-16T00:00:00.000Z',pages:[{lang,href:'/timer',title,text:''}]});
+    });
+    const reply=await answerSiteQuestion(question,lang,null,AbortSignal.timeout(3000),fetcher);
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(reply.navigation).toBe('link');
+    expect(reply.actions?.map(a=>a.href)).toEqual(['/timer']);
+    expect(reply.sources[0].read).toBe(false);
+  };
+  await answer('本站有没有定时操练这个工具？','定时操练','zh');
+  await answer('Does CubeRoot have a timed drills page?','Timed drills','en');
+});
+it('does not turn a conditional claim, ambiguous title or private page into a feature link',async()=>{
+  const {publishedFeatureLink,publishedFeatureSubject}=await import('../src/utils/site_assistant_navigation.js');
+  const page={lang:'zh' as const, title:'专项练习',href:'/timer'};
+  expect(publishedFeatureLink('专项练习','zh',[page,{...page,href:'/sim'}])).toBeUndefined();
+  expect(publishedFeatureSubject('网站有专项练习以及自动转发功能吗？')).toBeUndefined();
+  expect(publishedFeatureLink('自动转发','zh',[page])).toBeUndefined();
+  for(const href of ['/admin','/dev/abc','/teachers','//external.example','/nonexistent']){
+    expect(publishedFeatureLink('专项练习','zh',[{...page,href}])).toBeUndefined();
+  }
+});

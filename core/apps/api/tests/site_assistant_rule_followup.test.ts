@@ -14,6 +14,24 @@ beforeEach(()=>{vi.spyOn(console,'log').mockImplementation(()=>{});vi.spyOn(cons
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllEnvs();});
 
 describe('saved official rule follow-ups',()=>{
+  it.each([
+    '三阶比赛里，单次成绩和平均成绩有什么区别？请用两句话解释，附上可以点击核对的 WCA 官方规则来源。',
+    '三阶比赛里，五次取平均有一次 DNF，平均成绩还有效吗？请解释并给出 WCA 官方规则来源。',
+  ])('reads official scoring clauses before composing the answer to %s',async prompt=>{
+    const fetcher=vi.fn<typeof fetch>(async(input,init)=>{
+      if(String(input)===WCA_REGULATIONS_URL)return new Response('<html><body><ul><li id="9f">Results<ul><li id="9f6">Best of X uses the best attempt.</li><li id="9f8">Average of 5 discards the best and worst attempts.</li><li id="9f9">One DNF may count as the worst attempt.</li></ul></li></ul></body></html>');
+      expect(String(input).startsWith(config.baseUrl)).toBe(true);
+      const evidence=wireEvidence(JSON.parse(String(init?.body)));
+      expect(evidence[0].data.pages[0].content).toContain('discards the best and worst');
+      if(prompt.includes('DNF')){
+        expect(evidence[0].data.pages[0].content).toContain('One DNF');
+        return modelResponse({answerKind:'grounded',answer:'另外四次有效时可以算平均。一次 DNF 可作为最差成绩去掉[[wca:regulations:9]]。',sourceIds:['wca:regulations:9']});
+      }
+      return modelResponse({answerKind:'grounded',answer:'单次取最好的一次。五次平均去掉最好和最差的成绩[[wca:regulations:9]]。',sourceIds:['wca:regulations:9']});
+    });
+    const result=await answerSiteQuestion(prompt,'zh',config,AbortSignal.timeout(5000),fetcher);
+    expect(result.sources).toContainEqual(expect.objectContaining({href:WCA_REGULATIONS_URL+'#9f',read:true}));
+  });
   it('uses a trusted source and prior clause query, not the previous answer',()=>{
     expect(regulationFollowUpRead(question,'zh',context())).toMatchObject({tool:'pages',pageIds:['wca:regulations:A'],query:expect.stringContaining(question)});
     expect(regulationFollowUpRead('如果 15 秒后下雨会怎样？','zh',context())).toBeUndefined();

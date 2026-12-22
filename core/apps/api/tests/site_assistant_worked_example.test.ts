@@ -42,6 +42,22 @@ describe('labelled, user-supplied times', () => {
     expect(scoreSeriesAnswer('按算术平均比较', [paper])).toContain('小夏更快');
     expect(scoreSeriesAnswer('小冬最后那把抄错了，是 4 秒。沿用刚选的标准呢？', [paper, user('按算术平均比较')])).toContain('小冬更快');
   });
+  it('routes rosters through the same conversation guard as live chat and respects subtraction order', () => {
+    const rows=user('名册：蓝 8.5、8.9，红 8.8、9.6，单位秒。低于9秒一共有几把？');
+    const people=user('换成按不同选手人数统计。');
+    const edit=user('红的8.8改为9.0，人头数变多少？');
+    const history=[rows,assistant('3 把'),people,assistant('2 位'),edit,assistant('1 位')];
+    expect(exampleConversation(rows.content,[])).toEqual([]);
+    const ask=(q:string)=>{
+      const context=exampleConversation(q,history);
+      expect(context).toHaveLength(history.length);
+      return scoreSeriesAnswer(q,context!);
+    };
+    expect(ask('原先的人数减去现在的人数，只写整数。')).toBe('1');
+    expect(ask('更正后的人数减掉更正前的人数，只给数字。')).toBe('-1');
+    expect(ask('改成低于 8 秒，人数是多少？')).toBeUndefined();
+    expect(ask('现在的人数和把数分别多少？')).toBeUndefined();
+  });
   it('counts each qualifying solve or each distinct person and preserves the original version', () => {
     const rows = user('名册：黑 6.3、7.6，白 7.9、8.2，单位秒。低于8秒共几把？');
     const select = user('按不同选手人数计。');

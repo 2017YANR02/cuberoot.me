@@ -9,6 +9,22 @@ vi.mock(import('../src/utils/site_assistant_people.js'),async original=>({
 const config={key:'test-secret',baseUrl:'https://model.example/v1',model:'qwen3.8-flash'};
 
 describe('assistant task and guide navigation',()=>{
+  it('returns a menu of the selected pages with localized names, without repeated prose or raw paths',async()=>{
+    const ids=['page:/recognize/pll/guide','page:/recognize/pll','alg:3x3:pll'];
+    const fetcher=vi.fn<typeof fetch>(async(input,init)=>{
+      if(String(input).includes('/assistant/pages.json'))return Response.json({
+        pages:[],destinations:['/recognize/pll','/recognize/pll/guide'].map(href=>({lang:'zh',href,title:href.slice(1).replaceAll('/',' ')})),
+      });
+      const evidence=wireEvidence(JSON.parse(String(init?.body)));
+      if(!evidence.length)return modelResponse({calls:[{tool:'navigation',kind:'all',query:'PLL'}]});
+      return modelResponse({answerKind:'general',answer:ids.map(id=>'页面 [['+id+']]').join('、'),sourceIds:ids});
+    });
+    const result=await answerSiteQuestion('请把 PLL 识别指南、PLL 识别训练和三阶 PLL 公式库的入口都给我，我自己选。','zh',config,AbortSignal.timeout(5000),fetcher);
+    expect(result.navigation).toBe('choose');
+    expect(result.actions?.map(action=>action.id)).toEqual(ids);
+    expect(result.actions?.map(action=>action.title)).toEqual(['PLL 识别指南','PLL 识别训练','三阶PLL公式']);
+    expect(result.answer).toBe(ids.map((id,i)=>`${i+1}. [[${id}]]`).join('\n'));
+  });
   it.each(['wrong-kind','extra-read','verbose-general'] as const)('finishes a verified entry without a content dependency: %s',async mode=>{
     const id='page:/alg/3bld/lookup';
     let requests=0;

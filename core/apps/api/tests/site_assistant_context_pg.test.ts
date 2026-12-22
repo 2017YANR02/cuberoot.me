@@ -4,7 +4,7 @@ import postgres from 'postgres';
 import {beforeAll,afterAll,describe,it,expect} from 'vitest';
 import type {QueryRunner} from '../src/db/connection.js';
 import {createSiteAssistantRoutes} from '../src/routes/site_assistant.js';
-import {rememberAssistantContext,rememberAssistantConversation,assistantAnswerContext,restoreAssistantContext,restoreAssistantHistory,type AssistantContext} from '../src/utils/site_assistant_context.js';
+import {rememberAssistantContext,rememberQueryScope,rememberAssistantConversation,assistantAnswerContext,restoreAssistantContext,restoreAssistantHistory,type AssistantContext} from '../src/utils/site_assistant_context.js';
 import {startAssistantMonitor,cleanAssistantMonitoring} from '../src/utils/site_assistant_monitor.js';
 import {applyAssistantCompletion} from '../src/utils/site_assistant_outbox.js';
 
@@ -67,6 +67,7 @@ describe.skipIf(!enabled)('private context PostgreSQL and route lifecycle',()=>{
       const question=`F2L training ${index}`;
       const monitor=await startAssistantMonitor({uid:7,question,lang:'en',model:'fixture',streaming:false,imageCount:0,historyCount:0,conversationId,parentId},run);
       const result=rememberAssistantConversation({answer:`Step ${index}`,sources:[]},question,[],prior);
+      if(index===0)rememberQueryScope(result,{kind:'formula',alg:'F R',operations:['M']});
       await monitor.finish('success',undefined,result);
       prior=assistantAnswerContext(result);parentId=monitor.id;ids.push(monitor.id);
     }
@@ -78,6 +79,10 @@ describe.skipIf(!enabled)('private context PostgreSQL and route lifecycle',()=>{
     expect(JSON.stringify(restored)).not.toContain('SIBLING_PRIVATE');
     const graph=await restoreAssistantContext(run,7,conversationId,parentId);
     expect(graph?.memory?.episodes).toHaveLength(7);
+    expect(graph?.topics).toEqual([{scope:{kind:'formula',alg:'F R',operations:['M']},episodeId:graph?.memory?.episodes[0].id}]);
+    expect(await restoreAssistantContext(run,8,conversationId,parentId)).toBeUndefined();
+    expect(await restoreAssistantContext(run,7,randomUUID(),parentId)).toBeUndefined();
+    expect((await restoreAssistantContext(run,7,conversationId,sibling.id))?.topics).toBeUndefined();
     expect(JSON.stringify(graph)).not.toContain('SIBLING_PRIVATE');
     // A fresh row must not physically retain a copied graph past its own TTL.
     await db`UPDATE site_assistant_requests SET assistant_context=jsonb_set(assistant_context,'{expiresAt}',to_jsonb(${new Date(Date.now()-1000).toISOString()}::text)) WHERE id=${ids[2]}`;
@@ -95,6 +100,37 @@ describe.skipIf(!enabled)('private context PostgreSQL and route lifecycle',()=>{
     await cleanAssistantMonitoring(run);
     expect(await restoreAssistantContext(run,7,conversationId,parentId)).toBeUndefined();
     expect((await db`SELECT assistant_context FROM site_assistant_requests WHERE id=${parentId!}`)[0].assistant_context).toBeNull();
+  });
+  it.each(['fast','auto','deep'] as const)('reopens an interrupted calculation over SSE in %s with only the parent ID',async thinking=>{
+    const {answerSiteQuestion}=await import('../src/utils/site_assistant.js');
+    const app=createSiteAssistantRoutes({
+      config:()=>({key:'fixture',baseUrl:'https://model.invalid',model:'fixture'}),now:Date.now,
+      authenticate:async()=>({uid:7}),reserve:async()=>({allowed:true,retryAfter:0}),
+      contextQuery:run,monitor:input=>startAssistantMonitor(input,run),
+      answer:(...args)=>{
+        args[4]=async()=>{throw Error('unexpected remote call');};
+        return answerSiteQuestion(...args);
+      },
+    });
+    const conversationId=randomUUID();
+    let parentId:string|undefined;
+    for(const [question,expected] of [
+      ['训练成绩（秒）：9、10、DNF、9、10、9。每把不超过10秒，相邻2把全部达标算一个窗口，只报总数。','3'],
+      ["做 `F R` 的左右镜像。","F' L'"],
+      ['说回达标窗口，每窗连看3把。','1'],
+      ['给每段起止和本段窗口数，按 起-止:窗口数。','1-2:0,4-6:1'],
+    ]) {
+      const response=await app.request('/site-assistant',{method:'POST',headers:{'Content-Type':'application/json',Accept:'text/event-stream'},
+        body:JSON.stringify({question,lang:'zh',thinking,conversationId,parentId})});
+      const events=await response.text();
+      expect(response.status,events).toBe(200);
+      expect(events).toContain('"type":"done"');
+      expect(events).not.toMatch(/"topics"|"queryScope"|"episodeId"/);
+      parentId=response.headers.get('X-Assistant-Request-Id')!;
+      const [row]=await db`SELECT answer FROM site_assistant_requests WHERE id=${parentId}`;
+      if(expected.length===1)expect(row.answer).toBe(expected);
+      else expect(row.answer).toContain(expected);
+    }
   });
   it('cascades account deletion and does not resurrect memory from a delayed completion',async()=>{
     const monitor=await startAssistantMonitor({uid:8,question:'Fixture',lang:'en',model:'fixture',streaming:false,imageCount:0,historyCount:0},run);
