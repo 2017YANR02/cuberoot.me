@@ -388,9 +388,9 @@ body:has(.site-assistant-compose [aria-describedby]) > .site-tooltip { z-index:1
 .assistant-batch { flex-direction:column; align-items:flex-start; gap:12px; }
 .assistant-batch-settings { flex-wrap:wrap; gap:10px; }
 .assistant-batch-count { border-radius:24px; background:var(--muted); }
-.assistant-batch-count button { display:grid; place-items:center; width:44px; height:44px; color:inherit; background:none; border:0; border-radius:50%; cursor:pointer; }
-.assistant-batch-count button:disabled { opacity:.4; cursor:default; }
-.assistant-batch-count input { width:4.5ch; padding:0; min-height:36px; background:none; color:inherit; border:0; font:inherit; font-size:1rem; font-variant-numeric:tabular-nums; text-align:center; }
+.assistant-batch-adjust { display:grid; place-items:center; width:44px; height:44px; color:inherit; background:none; border:0; border-radius:50%; cursor:pointer; }
+.assistant-batch-adjust:disabled { opacity:.4; cursor:default; }
+.assistant-batch-input { width:4.5ch; padding:0; min-height:36px; background:none; color:inherit; border:0; font:inherit; font-size:1rem; font-variant-numeric:tabular-nums; text-align:center; }
 .assistant-batch-count :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .assistant-batch [role=status] { color:var(--muted-foreground); font-size:.875rem; }
 .assistant-destination {
@@ -585,11 +585,11 @@ body:has(.deskpet-search-workspace:not([inert])) .chat-route-placeholder { displ
 .assistant-trend-summary strong { font-size:1.25rem; }
 .assistant-point a { color:var(--foreground); text-underline-offset:3px; overflow-wrap:anywhere; }
 .assistant-trend-controls,.assistant-count-query { gap:6px; color:var(--foreground); }
-.assistant-trend-controls > button,.assistant-query-retry {
+.assistant-trend-toggle,.assistant-query-retry {
   font:inherit; color:var(--muted-foreground); border:0; border-radius:16px; background:transparent;
   padding:5px 10px; min-height:36px; cursor:pointer;
 }
-.assistant-trend-controls > button:is(:hover,[aria-pressed=true]),.assistant-query-retry:enabled {
+.assistant-trend-toggle:is(:hover,[aria-pressed=true]),.assistant-query-retry:enabled {
   color:var(--foreground); background:var(--accent-soft);
 }
 .assistant-query-retry:disabled { cursor:default; }
@@ -603,7 +603,7 @@ body:has(.deskpet-search-workspace:not([inert])) .chat-route-placeholder { displ
 .assistant-count-history text { fill:var(--muted-foreground); }
 .site-assistant-table .assistant-month th { padding-block:12px 6px; color:var(--muted-foreground); text-align:start; font-size:.8125rem; }
 @media (pointer:coarse) {
-  .assistant-trend-controls > button,.assistant-query-retry,.assistant-quick-links a { min-height:44px; }
+  .assistant-trend-toggle,.assistant-query-retry,.assistant-quick-links a { min-height:44px; }
 }
 @media (prefers-reduced-motion:no-preference) {
   .site-assistant-dialog :is(.assistant-suggestions,.assistant-point,.rr-timeline-player,.assistant-count-history),

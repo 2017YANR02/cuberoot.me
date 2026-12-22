@@ -92,8 +92,8 @@ export default function AssistantResultTrend({chart, previous, alternate, peers,
       {(points.length>1 || years>0) && <LiquidGlassChips<number> ariaLabel={tr({zh:'截至最新成绩的时间范围',en:'Period ending on the latest result'})}
         items={[{value:1,label:tr({zh:'一年',en:'1Y'})},{value:3,label:tr({zh:'三年',en:'3Y'})},{value:0,label:tr({zh:'全部',en:'All'})}]}
         value={years} onChange={n=>{setYears(n);inspect(undefined);}}/>}
-      {!!others.length && <button type="button" aria-pressed={compare} onClick={()=>{setCompare(!compare);inspect(undefined);}}>{tr({zh:'对比',en:'Compare'})}</button>}
-      {canPlot && <button type="button" aria-pressed={expanded} onClick={()=>enlarge(!expanded)}>
+      {!!others.length && <button className="assistant-trend-toggle" type="button" aria-pressed={compare} onClick={()=>{setCompare(!compare);inspect(undefined);}}>{tr({zh:'对比',en:'Compare'})}</button>}
+      {canPlot && <button className="assistant-trend-toggle" type="button" aria-pressed={expanded} onClick={()=>enlarge(!expanded)}>
         {expanded ? tr({zh:'缩小',en:'Collapse'}) : tr({zh:'放大',en:'Enlarge'})}</button>}
     </div>
     {groups.length>1 && <div className="assistant-trend-legend">{groups.map((g,i)=>rows.some(r=>r.series===i) &&

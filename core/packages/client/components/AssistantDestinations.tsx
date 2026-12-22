@@ -207,11 +207,11 @@ function BatchDestination({item, preset, requestId}: {
         label={order(size)} onChange={setSize} keyboardListNavigation
         items={BATCH_CUBE_SIZES.map(value=>({value,label:order(value)}))}/>
       <div className="assistant-batch-count">
-        <button type="button" aria-label={tr({zh:'减少一条',en:'One fewer scramble'})} disabled={count<=1} onClick={()=>change(-1)}><Minus size={16}/></button>
-        <input inputMode="numeric" aria-label={tr({zh:'打乱数量',en:'Scramble count'})} value={draft}
+        <button className="assistant-batch-adjust" type="button" aria-label={tr({zh:'减少一条',en:'One fewer scramble'})} disabled={count<=1} onClick={()=>change(-1)}><Minus size={16}/></button>
+        <input className="assistant-batch-input" inputMode="numeric" aria-label={tr({zh:'打乱数量',en:'Scramble count'})} value={draft}
           onFocus={e=>e.currentTarget.select()} onChange={e=>setDraft(e.target.value)}
           aria-invalid={!href} onKeyDown={e=>{if(e.key==='Escape')setDraft(String(preset.count));}}/>
-        <button type="button" aria-label={tr({zh:'增加一条',en:'One more scramble'})} disabled={count>=BATCH_SCRAMBLE_MAX} onClick={()=>change(1)}><Plus size={16}/></button>
+        <button className="assistant-batch-adjust" type="button" aria-label={tr({zh:'增加一条',en:'One more scramble'})} disabled={count>=BATCH_SCRAMBLE_MAX} onClick={()=>change(1)}><Plus size={16}/></button>
       </div>
     </div>
     {href ? <AssistantDestination item={{...item,href,title}} layout="pill" kind="action" requestId={requestId}/>
