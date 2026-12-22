@@ -80,6 +80,12 @@ import { shouldAutoRecap } from '@cuberoot/shared/timer/reconstruct/recap';
 import { Spinner } from '@cuberoot/timer-ui/Spinner';
 import { isWcaIdFormat, ownerKey } from '@cuberoot/shared/account';
 import type { SmartCubeGuidanceState } from '@cuberoot/shared/smart-cube/scramble-guidance';
+import { TrainingPreview } from './smart-cube/TrainingPreview';
+import { useCubePool } from './smart-cube/use-cube-pool';
+import { ConnectNextCube, MultiCubeTrainingController, TrainingCubeSelector, trainingCubeStatusLabel,
+  type MultiCubeTrainingSnapshot, type TrainingCubeStatus } from '@cuberoot/timer-ui/training-cubes';
+import type { InstalledAppSmartCubeOptions, InstalledSmartCubeMoveMetadata } from './platform';
+import type { SmartCubeSoloTimerContext, SmartCubeSoloTimerControllerOptions } from '@cuberoot/shared/smart-cube/solo-timer';
 import { SmartCubeSoloTimerController } from '@cuberoot/shared/smart-cube/solo-timer';
 import {
   decodeMobileEmbedAuthClear,
@@ -1391,6 +1397,15 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       : timerByStepsIdentity(event, 'random', byStepsSettingsRef.current)}`);
   }, [randomOptimalAuthPending, randomOptimalKey, randomOptimalRequested, realSpecFor]);
 
+  type CubeTicket = SmartCubeSoloTimerContext & { entry: MobileScrambleHistoryEntry };
+  const trainingRef = useRef<MultiCubeTrainingController<CubeTicket, InstalledSmartCubeMoveMetadata> | null>(null);
+  const [training, setTraining] = useState<MultiCubeTrainingSnapshot<CubeTicket> | null>(null);
+  const [scramblers, setScramblers] = useState(1);
+  const [soloGuidance, setSmartCubeGuidance] = useState<SmartCubeGuidanceState>({
+    correctionActive: false, hint: null, match: null,
+  });
+  const preparing = training?.cubes.find(cube => cube.id === training.scrambleId);
+  const smartCubeGuidance = training ? preparing?.guidance ?? { correctionActive: false, hint: null, match: null } : soloGuidance;
   const writeScrambleHistory = useCallback((next: ScrambleHistory<MobileScrambleHistoryEntry>) => {
     scrambleHistoryRef.current = next;
     setScrambleHistory(next);
@@ -1400,7 +1415,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     // A displayed-slot change is an attempt boundary. Match Web by cancelling
     // every pre-run phase before a later pointer/key release can start another
     // history entry.
-    cancelTimerArmRef.current();
+    if (!trainingRef.current) cancelTimerArmRef.current();
     writeScrambleHistory(next);
   }, [writeScrambleHistory]);
 
@@ -1421,11 +1436,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const currentScrambleEntry = scrambleHistory.list[scrambleHistory.idx] ?? null;
   const scramble = currentScrambleEntry?.scramble ?? '';
-  const [smartCubeGuidance, setSmartCubeGuidance] = useState<SmartCubeGuidanceState>({
-    correctionActive: false,
-    hint: null,
-    match: null,
-  });
   const scrambleCaseId = currentScrambleEntry?.caseId ?? null;
   const currentReal = currentScrambleEntry?.currentReal ?? null;
   // Printing still includes the source when the on-screen flag is hidden.
@@ -3388,7 +3398,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       return;
     }
     const { bld, stages } = splitResult;
-    advanceDisplayedScramble();
+    const multiAttempt = Boolean(trainingRef.current);
+    if (!multiAttempt) advanceDisplayedScramble();
     const revision = storeSnapshotGateRef.current.beginMutation();
     const solve: Omit<Solve, 'id' | 'ts'> = {
       ...(attempt.caseId ? { caseId: attempt.caseId } : {}),
@@ -3410,13 +3421,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     void repository.addSolve(solve, sessionId).then((data) => {
       storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot);
       markSavedWcaSolve(solve, ownerAtSaveStart);
-      if (recapRevision === recapAttemptRevisionRef.current
+      if (!multiAttempt && recapRevision === recapAttemptRevisionRef.current
         && storeRef.current?.database.activeSessionId === sessionId
         && activeEventRef.current === solve.event && viewRef.current === 'timer'
         && storeRef.current?.settings.autoOpenSolution && solve.device && solve.moves?.length) {
         setSolverOpenRequest(value => value + 1);
       }
-      if (recapRevision === recapAttemptRevisionRef.current
+      if (!multiAttempt && recapRevision === recapAttemptRevisionRef.current
         && storeRef.current?.database.activeSessionId === sessionId
         && activeEventRef.current === solve.event && viewRef.current === 'timer'
         && shouldAutoRecap(solve, storeRef.current?.settings ?? {})) {
@@ -3476,7 +3487,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       timerPhaseRef.current = transition.state.phase;
       onTimerSoundTransition(transition);
     },
-    canStart: attemptCanStart,
+    canStart: training ? Boolean(training.activeId) : attemptCanStart,
     enabled: view !== 'settings' && timerVisible
       && timerMode === 1
       && timingEnabled
@@ -3489,7 +3500,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     onStart: (startedAtMs, cubeStart) => {
       recapAttemptRevisionRef.current++;
       setRecapSolveId(null);
-      const entry = scrambleHistoryRef.current.list[scrambleHistoryRef.current.idx];
+      const entry = trainingRef.current ? trainingRef.current.active()?.context?.entry
+        : scrambleHistoryRef.current.list[scrambleHistoryRef.current.idx];
       if (!entry
         || entry.availability !== 'ready'
         || entry.event !== activeEventRef.current
@@ -3653,7 +3665,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const trainingOrientation = timerSmartCubeTrainingOrientation(activeEvent, store?.settings.preScrT);
   const previousTrainingOrientationRef = useRef(trainingOrientation);
-  useLayoutEffect(() => { smartCubeReferenceRef.current = null; }, [scramble, trainingOrientation]);
+  useLayoutEffect(() => { if (!trainingRef.current) smartCubeReferenceRef.current = null; }, [scramble, trainingOrientation]);
   useLayoutEffect(() => {
     if (previousTrainingOrientationRef.current !== trainingOrientation) {
       previousTrainingOrientationRef.current = trainingOrientation;
@@ -3670,7 +3682,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     solve: solveMobileSmartCubeAnchor,
     onChange: setSmartCubeAnchor,
   }));
-  const smartCubeSoloController = useMemo(() => new SmartCubeSoloTimerController({
+  const cubeTimerOptions = useMemo<SmartCubeSoloTimerControllerOptions<InstalledSmartCubeMoveMetadata>>(() => ({
     armFromCube: (timestamp, clock) => {
       const armed = timerRef.current.armFromCube(timestamp, clock);
       if (armed) timerPhaseRef.current = trainingTimingMode()
@@ -3678,9 +3690,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         : (storeRef.current?.settings.inspectionSec ?? 0) > 0 ? 'inspecting' : 'ready';
       return armed;
     },
-    autoReadyOnScramble: () => trainingTimingMode() ? trainingTimingMode() !== 'manual'
+    autoReadyOnScramble: () => trainingRef.current ? true : trainingTimingMode() ? trainingTimingMode() !== 'manual'
       : storeRef.current?.settings.bluetoothAutoReady === 'scrambled',
-    canStartAttempt: () => attemptCanStartRef.current,
+    canStartAttempt: () => trainingRef.current ? Boolean(trainingRef.current.active()?.context) && !layoutEditingRef.current : attemptCanStartRef.current,
     isExternalTimerActive: () => externalActiveRef.current || externalAttemptRef.current !== null,
     getPhase: () => timerPhaseRef.current,
     correctionLimit: () => storeRef.current?.settings.smartCubeCorrectionLimit,
@@ -3709,9 +3721,55 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       return stopped;
     },
   }), [attemptSplitRecorder]);
-  const smartCube = host.useSmartCube({
+  const smartCubeSoloController = useMemo(() => new SmartCubeSoloTimerController(cubeTimerOptions), [cubeTimerOptions]);
+  const nextCubeScramble = useRef(nextScramble);
+  nextCubeScramble.current = nextScramble;
+  const poses = useRef(new Map<string, { current: Quat | null }>());
+  function poseFor(id: string) {
+    let pose = poses.current.get(id);
+    if (!pose) { pose = { current: null }; poses.current.set(id, pose); }
+    return pose;
+  }
+  const owner = useRef('cube-1');
+  const cubeDevices = useRef(new Map<string, Solve['device']>());
+  const anchors = useRef(new Map<string, LiveSmartCubeAnchor>());
+  const [calibrations, setCalibrations] = useState<Record<string, number>>({});
+  const addingRef = useRef(false);
+  const [multi] = useState(() => new MultiCubeTrainingController<CubeTicket, InstalledSmartCubeMoveMetadata>({
+    timer: cubeTimerOptions,
+    onChange: setTraining,
+    onActive(id) {
+      // A BLE notification can contain both the handoff and the next turn.
+      // Update the recorder's device before React publishes the new active slot.
+      owner.current = id;
+      connectedSmartCubeRef.current = cubeDevices.current.get(id);
+      smartCubeQuatRef.current = poseFor(id).current;
+      smartCubeReferenceRef.current = smartCubeQuatRef.current;
+      calibrationReferenceRef.current = null;
+      setSmartCubeCalibration(n => n + 1);
+    },
+    onNeedScramble() { nextCubeScramble.current(scrambleSourceRef.current, activeEventRef.current); },
+    onDisplay({ entry }) {
+      const history = scrambleHistoryRef.current;
+      const idx = history.list.findIndex(item => item.id === entry.id);
+      writeScrambleHistory(idx < 0 ? histPush(history, entry) : { list: history.list, idx });
+    },
+    onCancelArm() { timerRef.current.cancelArm(); timerPhaseRef.current = 'idle'; },
+  }));
+  useEffect(() => () => multi.reset(false), [multi]);
+  const dismissSmartCubePanel = useCallback(() => {
+    if (openOverlayRef.current !== TIMER_OVERLAY_IDS.smartCubeDevice) return;
+    openOverlayRef.current = null;
+    setOpenOverlay(current => current === TIMER_OVERLAY_IDS.smartCubeDevice ? null : current);
+  }, []);
+  const pool = useCubePool(host, (id): InstalledAppSmartCubeOptions => ({
     language,
     onConnectionEvent: (event) => {
+      if (event.kind === 'disconnected') {
+        poseFor(id).current = null;
+        if (id === owner.current) smartCubeQuatRef.current = null;
+      }
+      if (id !== owner.current) return;
       if (timerModeRef.current !== 1 && (event.kind === 'disconnected' || event.kind === 'error')) {
         battleSmartCubeHandlersRef.current?.onConnectionLost?.();
       }
@@ -3719,6 +3777,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       else if (event.kind === 'error') announce(copy.smartCubeError);
     },
     onGyro: (quaternion, timestamp) => {
+      poseFor(id).current = quaternion;
+      if (id !== owner.current) return;
       smartCubeQuatRef.current = quaternion;
       if (storeRef.current?.settings.recordGyro) reviewCube?.pose(quaternion, timestamp);
       if (timerModeRef.current !== 1) battleSmartCubeHandlersRef.current?.onGyro?.(quaternion, timestamp);
@@ -3729,6 +3789,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     },
     onMove: (move, timestamp, facelets, metadata, clock) => {
       const futureHistory = metadata?.futureHistory === true;
+      // A first live turn can arrive before the connected phase renders. Keep the BLE session alive.
+      if (!futureHistory && !metadata?.delayed && !addingRef.current) dismissSmartCubePanel();
+      anchors.current.get(id)?.move(move, timestamp);
+      if (trainingRef.current && !reviewCube) {
+        trainingRef.current.move(id, { facelets, metadata, move, timestamp, clock });
+        return;
+      }
+      if (id !== owner.current) return;
       smartCubeAnchorController.move(move, timestamp);
       if (timerModeRef.current !== 1) {
         if (!futureHistory) battleSmartCubeHandlersRef.current?.onMove(move, timestamp, facelets, clock);
@@ -3744,13 +3812,80 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
     },
     onSolved: (timestamp, clock) => {
+      if (trainingRef.current && !reviewCube) { trainingRef.current.solved(id, timestamp, clock); return; }
+      if (id !== owner.current) return;
       if (timerModeRef.current !== 1) {
         battleSmartCubeHandlersRef.current?.onSolved(timestamp, clock);
         return;
       }
       if (!reviewCube) smartCubeSoloController.solved(timestamp, clock);
     },
-  });
+  }));
+  const eligible = timerMode === 1 && (activeEvent === '333' || timerSupportsTrainingTiming(activeEvent))
+    && !store?.settings.manualInput;
+  addingRef.current = Boolean(pool.adding);
+  const panelCube = pool.panel.cube;
+  const primary = pool.connected[0] ?? pool.slots[0];
+  const activeSlot = pool.slots.find(slot => slot.id === training?.activeId) ?? primary;
+  const smartCube = activeSlot.cube;
+  if (!trainingRef.current && owner.current !== activeSlot.id) {
+    owner.current = activeSlot.id;
+    smartCubeQuatRef.current = poseFor(activeSlot.id).current;
+    smartCubeReferenceRef.current = null;
+    calibrationReferenceRef.current = null;
+  }
+  const trainingKey = JSON.stringify([activeEvent, activeScrambleIdentity, trainingOrientation,
+    store?.settings.cnMode, store?.settings.trainingStartMode, store?.database.activeSessionId]);
+  const lastTrainingKey = useRef(trainingKey);
+  const ticket = useMemo(() => currentScrambleEntry && slotMatchesActiveSource && attemptCanStart ? {
+    entry: currentScrambleEntry, event: currentScrambleEntry.event, id: currentScrambleEntry.id,
+    scramble, targetFacelets: smartCubeTarget, orientation: trainingOrientation, cnMode: store?.settings.cnMode,
+  } : null, [currentScrambleEntry, slotMatchesActiveSource, attemptCanStart, scramble, smartCubeTarget, trainingOrientation, store?.settings.cnMode]);
+  useLayoutEffect(() => {
+    // Extra sessions publish in child layout effects. Read their live handles,
+    // not the preceding render's facelets, when validating a ready ticket.
+    if (!trainingRef.current && pool.registry.current.size < 2) return;
+    const slots = [...pool.registry.current];
+    const connected = slots.filter(([, cube]) => cube.phase === 'connected');
+    const running = timer.machine.phase === 'running';
+    if (trainingRef.current && !running && (!eligible || !connected.length || trainingKey !== lastTrainingKey.current)) {
+      multi.reset(false);
+      trainingRef.current = null;
+      setTraining(null);
+      timer.cancelArm();
+    }
+    if (!running) lastTrainingKey.current = trainingKey;
+    if (!eligible) return;
+    const starting = !trainingRef.current && connected.length > 1 && !running;
+    const restoreReady = starting && ['inspecting', 'ready', 'holding'].includes(timer.machine.phase);
+    if (starting) {
+      smartCubeSoloController.setConnected(false);
+      timer.cancelArm();
+      timerPhaseRef.current = 'idle';
+      trainingRef.current = multi;
+      setRecapSolveId(null);
+    }
+    if (!trainingRef.current) return;
+    cubeDevices.current.clear();
+    for (const [id, cube] of connected) {
+      cubeDevices.current.set(id, { model: cube.model ?? 'gan-v4', name: cube.deviceName });
+    }
+    for (const cube of multi.snapshot().cubes) {
+      if (!pool.registry.current.has(cube.id)) multi.connect(cube.id, false);
+    }
+    for (const [id, cube] of slots) multi.connect(id, cube.phase === 'connected');
+    const count = Math.max(1, Math.min(scramblers, connected.length - 1));
+    if (count !== scramblers) setScramblers(count);
+    multi.setScramblerCount(count);
+    if (ticket && scrambleHistoryRef.current === scrambleHistory) multi.setContext(ticket);
+    for (const [id, cube] of connected) if (cube.facelets) multi.syncFacelets(id, cube.facelets);
+    if (restoreReady) multi.restoreReady(primary.id);
+    if (!running && multi.active()?.stage === 'running') multi.finishActive();
+    if (running && multi.active()?.stage === 'active') multi.startExternal();
+    if (!running && !timerOverlayBlocking && timerVisible && view !== 'settings') multi.resume();
+  }, [pool.revision, pool.registry, pool.first.phase, pool.first.facelets, pool.first.model, pool.first.deviceName,
+    primary.id, timer.machine.phase, timer.cancelArm, timerOverlayBlocking, timerVisible, view, eligible, trainingKey,
+    smartCubeSoloController, multi, scramblers, ticket, scrambleHistory, timingEnabled]);
   connectedSmartCubeRef.current = smartCube.phase === 'connected' && smartCube.deviceName
     ? { model: smartCube.model ?? 'gan-v4', name: smartCube.deviceName }
     : undefined;
@@ -3763,7 +3898,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [smartCube.phase]);
   if (smartCube.facelets) smartCubeLastFaceletsRef.current = smartCube.facelets;
   useAutoReady({
-    enabled: view !== 'settings' && timerVisible && timerMode === 1 && smartCube.phase === 'connected' && timingEnabled
+    enabled: !training && view !== 'settings' && timerVisible && timerMode === 1 && smartCube.phase === 'connected' && timingEnabled
       && !externalActive
       && !trainingTimingMode()
       && attemptCanStart
@@ -3805,7 +3940,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   useLayoutEffect(() => {
     const connected = smartCube.phase === 'connected';
-    smartCubeSoloController.setConnected(connected);
+    smartCubeSoloController.setConnected(connected && !trainingRef.current);
     if (!connected) {
       timer.cancelArm();
       smartCubeQuatRef.current = null;
@@ -3813,14 +3948,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       calibrationReferenceRef.current = null;
     }
     return () => smartCubeSoloController.setConnected(false);
-  }, [smartCube.phase, smartCubeSoloController, timer.cancelArm]);
+  }, [smartCube.phase, smartCubeSoloController, timer.cancelArm, !!training]);
 
   useLayoutEffect(() => {
-    smartCubeSoloController.setRunning(timer.machine.phase === 'running');
+    smartCubeSoloController.setRunning(!trainingRef.current && timer.machine.phase === 'running');
   }, [smartCubeSoloController, timer.machine.phase]);
 
   useLayoutEffect(() => {
-    if (smartCube.facelets) smartCubeSoloController.syncFacelets(smartCube.facelets);
+    if (!trainingRef.current && smartCube.facelets) smartCubeSoloController.syncFacelets(smartCube.facelets);
   }, [
     currentScrambleEntry?.id,
     scramble,
@@ -3834,27 +3969,27 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const closeSmartCubeDevice = useCallback(() => {
     externalOperationRef.current++;
-    if (smartCube.phase === 'requesting' || smartCube.phase === 'connecting') void smartCube.disconnect();
-    void smartCube.stopScan?.();
-    setOpenOverlay((current) => {
-      const next = current === TIMER_OVERLAY_IDS.smartCubeDevice ? null : current;
-      openOverlayRef.current = next;
-      return next;
-    });
-  }, [smartCube]);
+    if (panelCube.phase === 'requesting' || panelCube.phase === 'connecting') void panelCube.disconnect();
+    void panelCube.stopScan?.();
+    if (pool.adding && panelCube.phase !== 'connected') pool.remove(pool.adding);
+    dismissSmartCubePanel();
+  }, [panelCube, dismissSmartCubePanel, pool]);
 
   const connectSmartCube = useCallback(async (deviceId?: string) => {
     const token = ++externalOperationRef.current;
     try {
       await revokeToolsBle();
       if (token !== externalOperationRef.current) return;
-      const name = await smartCube.connect(deviceId);
+      const name = await panelCube.connect(deviceId);
+      if (token !== externalOperationRef.current) return;
       announce(copy.smartCubeConnected(name));
     } catch (error) {
-      if (!isBluetoothSelectionCancelled(error)) announce(copy.smartCubeError);
+      if (isBluetoothSelectionCancelled(error)) {
+        if (pool.adding && token === externalOperationRef.current) pool.remove(pool.adding);
+      } else announce(copy.smartCubeError);
       throw error;
     }
-  }, [announce, copy, smartCube, revokeToolsBle]);
+  }, [announce, copy, panelCube, pool, revokeToolsBle]);
 
   useEffect(() => {
     if (view !== 'tools') void revokeToolsBle();
@@ -3863,7 +3998,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const prepareToolsBleRef = useRef(async () => {});
   prepareToolsBleRef.current = async () => {
     externalOperationRef.current++;
-    await smartCube.disconnect();
+    await pool.disconnectAll();
+    poses.current.clear();
     await external.timer.disconnect();
     external.stackmat.stop();
   };
@@ -3909,8 +4045,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     external.resolveMac(null);
     if (!external.timer.status.connected) void external.timer.disconnect();
     if (!external.stackmat.status.listening) external.stackmat.stop();
-    if (smartCube.phase === 'requesting' || smartCube.phase === 'connecting') void smartCube.disconnect();
-    void smartCube.stopScan?.();
+    if (panelCube.phase === 'requesting' || panelCube.phase === 'connecting') void panelCube.disconnect();
+    void panelCube.stopScan?.();
+    if (pool.adding && panelCube.phase !== 'connected') pool.remove(pool.adding);
   };
 
   const scanSmartCubes = useCallback(async () => {
@@ -3918,32 +4055,45 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     try {
       await revokeToolsBle();
       if (token !== externalOperationRef.current || viewRef.current === 'tools' || viewRef.current === 'competition' || viewRef.current === 'account') return;
-      await smartCube.scanDevices?.();
+      await panelCube.scanDevices?.();
     } catch (error) {
       if (!isBluetoothSelectionCancelled(error)) announce(copy.smartCubeError);
       throw error;
     }
-  }, [announce, copy.smartCubeError, smartCube, revokeToolsBle]);
+  }, [announce, copy.smartCubeError, panelCube, revokeToolsBle]);
 
   const disconnectSmartCube = useCallback(async () => {
     if (timerModeRef.current !== 1) battleSmartCubeHandlersRef.current?.onConnectionLost?.();
-    await smartCube.disconnect();
+    await panelCube.disconnect();
+    poses.current.delete(pool.panel.id);
+    pool.remove(pool.panel.id);
     announce(copy.smartCubeDisconnected);
-  }, [announce, copy.smartCubeDisconnected, smartCube]);
+  }, [announce, copy.smartCubeDisconnected, panelCube, pool]);
 
   const resetSmartCubeState = useCallback(async () => {
-    if (smartCube.resetDeviceState) await smartCube.resetDeviceState();
-    else smartCube.resetState?.();
-  }, [smartCube]);
+    if (panelCube.resetDeviceState) await panelCube.resetDeviceState();
+    else panelCube.resetState?.();
+  }, [panelCube]);
 
   const openSmartCubeDevice = useCallback(() => {
     openOverlayRef.current = TIMER_OVERLAY_IDS.smartCubeDevice;
     setOpenOverlay(TIMER_OVERLAY_IDS.smartCubeDevice);
-    if (smartCube.phase === 'idle' || smartCube.phase === 'error') {
-      if (smartCube.scanDevices) void scanSmartCubes().catch(() => undefined);
+    if (panelCube.phase === 'idle' || panelCube.phase === 'error') {
+      if (panelCube.scanDevices) void scanSmartCubes().catch(() => undefined);
       else void connectSmartCube().catch(() => undefined);
     }
-  }, [connectSmartCube, scanSmartCubes, smartCube]);
+  }, [connectSmartCube, scanSmartCubes, panelCube]);
+  const startedPicker = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pool.adding) { startedPicker.current = null; return; }
+    if (!eligible || openOverlay !== TIMER_OVERLAY_IDS.smartCubeDevice) {
+      pool.remove(pool.adding);
+      return;
+    }
+    if (pool.adding !== pool.panel.id || startedPicker.current === pool.adding) return;
+    startedPicker.current = pool.adding;
+    void (panelCube.scanDevices ? scanSmartCubes() : connectSmartCube()).catch(() => undefined);
+  }, [pool, eligible, openOverlay, panelCube, scanSmartCubes, connectSmartCube]);
 
   useEffect(() => {
     metronome.setMetronomeHold('timer', timerMode === 1
@@ -4345,7 +4495,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         applyStoreSnapshot(latest);
       });
       if (committed && !timerSupportsSmartCubeAutoTiming(nextEvent) && smartCube.phase === 'connected') {
-        void smartCube.disconnect();
+        void pool.disconnectAll();
       }
     }).catch(async () => {
       await recoverLatestStoreSnapshot(revision).catch(() => undefined);
@@ -5344,37 +5494,67 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setExternalConnectAttempt(null);
     setOpenOverlay(null);
   };
+  const cubeRows = pool.connected.map(({ id, cube }) => {
+    const stage = training?.cubes.find(item => item.id === id)?.stage;
+    const ownsTimer = training ? training.activeId === id : activeSlot.id === id;
+    const status: TrainingCubeStatus = ownsTimer && timer.machine.phase === 'running' ? 'running'
+      : ownsTimer && timer.machine.phase === 'inspecting' ? 'inspecting'
+      : ownsTimer && ['ready', 'holding'].includes(timer.machine.phase) ? 'active'
+      : stage ?? (eligible ? 'idle' : 'connected');
+    return { id, name: cube.deviceName, battery: cube.status?.battery ?? null, status,
+      statusLabel: trainingCubeStatusLabel(status)[language] };
+  });
+  const showCubeList = panelCube.phase === 'connected' && (eligible || pool.connected.length > 1);
+  const canCalibrate = pool.panel.id !== activeSlot.id || ['idle', 'stopped'].includes(timer.machine.phase);
+  const cubeLabel = (id: string | null) => {
+    const index = cubeRows.findIndex(row => row.id === id);
+    return index < 0 ? '' : (index + 1) + ' ' + cubeRows[index].name;
+  };
   const renderSmartCubeDevice = (holderControl?: ReactNode, title?: string) => openOverlay === TIMER_OVERLAY_IDS.smartCubeDevice && (
     <TimerSmartCubeDeviceModal
+      key={pool.panel.id}
       anchorRef={bluetoothButtonRef}
+      className={showCubeList ? 'bluetooth-modal bt-training-modal' : undefined}
+      closeOnDisconnect={pool.connected.length < 2}
+      deviceSelector={showCubeList ? resetSucceeded => <TrainingCubeSelector
+        language={language} connections={cubeRows} selectedConnectionId={pool.panel.id}
+        resetSucceeded={resetSucceeded} onSelectConnection={pool.select}
+        scramblers={training ? { count: scramblers, onChange: setScramblers } : undefined}
+      /> : undefined}
+      actionsStart={showCubeList && eligible && !pool.adding && timer.machine.phase !== 'running'
+        ? <ConnectNextCube language={language} onClick={pool.add} /> : undefined}
       title={title}
-      availableDevices={smartCube.availableDevices}
-      macPrompt={smartCube.macPrompt ?? undefined}
+      availableDevices={panelCube.availableDevices}
+      macPrompt={panelCube.macPrompt ?? undefined}
       capabilities={{
         ...timerDeviceRegistry.get('smart-cube')?.capabilities,
-        gyro: Boolean(smartCube.quaternion),
-        scan: Boolean(smartCube.scanDevices),
+        gyro: canCalibrate && Boolean(panelCube.quaternion),
+        reset: canCalibrate,
+        scan: Boolean(panelCube.scanDevices),
       }}
-      connectionFailure={smartCube.phase === 'error'
-        ? <p className="timer-smart-cube-device__failure">{smartCube.error || copy.smartCubeError}</p>
+      connectionFailure={panelCube.phase === 'error'
+        ? <p className="timer-smart-cube-device__failure">{panelCube.error || copy.smartCubeError}</p>
         : undefined}
       footer={holderControl}
       language={language}
       onClose={closeSmartCubeDevice}
       onConnect={connectSmartCube}
       onDisconnect={disconnectSmartCube}
-      onResetGyro={smartCube.quaternion ? resetSmartCubeOrientation : undefined}
-      onResetState={smartCube.resetState ? resetSmartCubeState : undefined}
-      onScan={smartCube.scanDevices ? scanSmartCubes : undefined}
-      scanning={smartCube.scanning}
+      onResetGyro={panelCube.quaternion ? () => {
+        if (pool.panel.id === owner.current) resetSmartCubeOrientation();
+        setCalibrations(previous => ({ ...previous, [pool.panel.id]: (previous[pool.panel.id] ?? 0) + 1 }));
+      } : undefined}
+      onResetState={panelCube.resetState ? resetSmartCubeState : undefined}
+      onScan={panelCube.scanDevices ? scanSmartCubes : undefined}
+      scanning={panelCube.scanning}
       snapshot={{
-        battery: smartCube.status?.battery,
-        deviceName: smartCube.deviceName,
-        hasGyro: Boolean(smartCube.quaternion),
-        lastMove: smartCube.lastMove,
-        phase: smartCube.phase,
-        protocol: smartCube.status?.protocol ?? smartCube.model,
-        solved: smartCube.solved,
+        battery: panelCube.status?.battery,
+        deviceName: panelCube.deviceName,
+        hasGyro: Boolean(panelCube.quaternion),
+        lastMove: panelCube.lastMove,
+        phase: panelCube.phase,
+        protocol: panelCube.status?.protocol ?? panelCube.model,
+        solved: panelCube.solved,
       }}
     />
   );
@@ -5470,6 +5650,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     <NativeTimerMenuContext.Provider value={host.nativeTimerEventMenu}>
     <TimerHapticContext.Provider value={triggerHaptic}>
     <TimerConfirmContext.Provider value={confirmController.confirm}>
+    {pool.links}
     <main
       ref={shellRef}
       className={`app-shell app-shell--${dockHistory || view === 'settings' ? 'timer' : view}${shellViewport.classNameSuffix}${fullscreen ? ' app-shell--timer-fullscreen' : ''}${timer.machine.phase === 'running' ? ' is-solving' : ''}`}
@@ -5621,7 +5802,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
             </div>
           )} />}
         {timerVisible && timerMode === 1 && (
-          <TimerSoloPage tools={{
+          <TimerSoloPage keepPreviewInline={!!training} tools={{
           tool: openOverlay === TIMER_OVERLAY_IDS.bulkTool ? 'bulk' : openOverlay === TIMER_OVERLAY_IDS.bldTool ? 'bld-helper' : openOverlay === TIMER_OVERLAY_IDS.solverTool ? 'solver' : null,
           event: activeEvent,
           scramble: scramble,
@@ -5909,9 +6090,27 @@ ariaLabel: copy.timer,
 colorClass: `${timerColorClass} tf-${store!.settings.timerFont}`,
 fontScale: store!.settings.timerFontScale,
 cornerAspect: smartCube.phase === 'connected' || smartCubeAttemptDeviceRef.current ? undefined : timerCubePreviewAspect(activeEvent, scramble),
-cornerSlot: smartCube.phase === 'connected' || smartCubeAttemptDeviceRef.current ? (
+cornerSlot: training && pool.connected.length > 0 ? (
+                  <div className="training-cube-previews" data-no-timer>
+                    {pool.connected.map(({ id, cube }, index) => <figure className="training-cube-preview" key={id}>
+                      <div className="timer-live-cube">
+                        <TrainingPreview id={id} anchors={anchors.current} deviceName={cube.deviceName}
+                          facelets={cube.facelets} language={language} displayOrientation={trainingOrientation}
+                          mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish}
+                          useGyro={store!.settings.gyroEnabled} quatRef={poseFor(id)}
+                          calibrateToken={calibrations[id] ?? 0}
+                          sensorBasis={sensorBasisForBrand(cube.model)} mirror={mirrorForBrand(cube.model)} />
+                      </div>
+                      <figcaption className="training-cube-caption">
+                        <span className="training-cube-identity"><span className="bt-cube-number">{index + 1}</span>
+                          <span className="training-cube-name">{cube.deviceName}</span></span>
+                        <span className="training-cube-status" data-status={cubeRows[index].status}>{cubeRows[index].statusLabel}</span>
+                      </figcaption>
+                    </figure>)}
+                  </div>
+                ) : smartCube.phase === 'connected' || smartCubeAttemptDeviceRef.current ? (
                   <div className="timer-live-cube">
-                    <LiveCubeState
+                    <LiveCubeState deviceName={smartCube.deviceName}
                       algAnchored={smartCubeAnchor.algAnchored}
                       displayOrientation={trainingOrientation}
                       calibrateToken={smartCubeCalibration}
@@ -5952,8 +6151,40 @@ interactive: scrambleReady && !store!.settings.manualInput,
 onContextMenu: (event) => event.preventDefault(),
 phase: timer.machine.phase,
 // The manual editor shows the queue, while the strip carries live cube guidance.
-scrambleSlot: (scrambleSource !== 'manual' || fullscreen || smartCubeGuidance.hint || smartCubeScrambleMatch !== null) && (
-                  <TimerScrambleStrip compact={store!.settings.compactScramble}
+scrambleSlot: (training || scrambleSource !== 'manual' || fullscreen || smartCubeGuidance.hint || smartCubeScrambleMatch !== null) && (
+                  <>
+                  {training && <div className="training-scramble-status" data-no-timer>
+                    {!training.slots.length && <span>{({ zh: '打乱', en: 'Scramble' })[language]}: {training.scrambleId
+                      ? cubeLabel(training.scrambleId) : ({ zh: '全部已就绪', en: 'All prepared' })[language]}</span>}
+                    {!training.slots.length && training.queue.map(id => <span key={id}>
+                      {({ zh: '待练', en: 'Queued' })[language]}: {cubeLabel(id)}
+                    </span>)}
+                    <span>{({ zh: '计时', en: 'Timing' })[language]}: {training.activeId ? cubeLabel(training.activeId)
+                      : ({ zh: '等待打乱完成', en: 'Waiting for scramble' })[language]}</span>
+                  </div>}
+                  {training && training.slots.length > 1 ? <div className="training-scramblers" data-no-timer>
+                    {training.slots.map((id, index) => {
+                      const slot = training.cubes.find(item => item.id === id);
+                      if (!slot || !id) return null;
+                      const position = training.queue.indexOf(id);
+                      const name = index < 26 ? String.fromCharCode(65 + index) : String(index + 1);
+                      return <section key={id}>
+                        <div className="training-scramble-status">
+                          <strong>{({ zh: `陪练 ${name}`, en: `Scrambler ${name}` })[language]}</strong>
+                          <span>{cubeLabel(id)}</span>
+                          {position >= 0 && <strong className="training-cube-status" data-status="queued">
+                            {(position === 0 ? { zh: '下一颗', en: 'Up next' } : { zh: '已就绪', en: 'Ready' })[language]}
+                          </strong>}
+                        </div>
+                        <TimerScrambleStrip compact={store!.settings.compactScramble} font={store!.settings.scrambleFont}
+                          fontScale={store!.settings.scrambleFontScale} copiedLabel={copy.copied}
+                          correctionActive={slot.guidance.correctionActive} hint={slot.guidance.hint} match={slot.guidance.match}
+                          scramble={slot.context?.scramble ?? ''} fallback={trainingCubeStatusLabel('idle')[language]} fallbackKind="empty"
+                          verificationLabels={{ copiedCorrection: copy.scrambleCorrectionCopied, correction: copy.scrambleCorrection,
+                            correctionTitle: copy.scrambleCorrectionTitle, mismatch: copy.scrambleMismatch, ready: copy.scrambleReady }} />
+                      </section>;
+                    })}
+                  </div> : (!training || training.scrambleId) && <TimerScrambleStrip compact={store!.settings.compactScramble}
                     font={store!.settings.scrambleFont}
                     fontScale={store!.settings.scrambleFontScale}
                     copiedLabel={copy.copied}
@@ -6071,7 +6302,8 @@ scrambleSlot: (scrambleSource !== 'manual' || fullscreen || smartCubeGuidance.hi
                         />
                       </InstalledWcaScrambleSource>
                     )}
-                  </TimerScrambleStrip>
+                  </TimerScrambleStrip>}
+                  </>
                 ),
 surfaceRef: surfaceRef,
 cubeFooter: timer.machine.phase === 'running' && liveSolve && <div ref={setLiveStageTarget} className="timer-live-stage" data-no-timer />,
@@ -6192,7 +6424,7 @@ children: <>
                 isExtra={x === 1} href={siteRouteUrl(language, path)} onNavigate={() => openToolsRoute(path)} />;
             }}
             renderLiveCube={facelets => <div className="timer-live-cube" data-no-timer>
-              <LiveCubeState facelets={facelets} algAnchored={smartCubeAnchor.algAnchored} moves={smartCubeAnchor.moves}
+              <LiveCubeState deviceName={smartCube.deviceName} facelets={facelets} algAnchored={smartCubeAnchor.algAnchored} moves={smartCubeAnchor.moves}
                 liveSource={smartCubeAnchorController} calibrateToken={smartCubeCalibration}
                 calibrationReference={calibrationReferenceRef.current} language={language}
                 mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish} useGyro={store!.settings.gyroEnabled}

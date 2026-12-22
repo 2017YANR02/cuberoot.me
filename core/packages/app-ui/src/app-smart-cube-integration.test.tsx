@@ -63,6 +63,8 @@ const stackmatSource: StackmatMicSource = {
   subscribeSnapshot: () => () => {}, listInputDevices: async () => [],
   snapshot: () => ({phase:'idle', ms:0, listening:stackmatListening, signalLevel:0, signalPresent:false, noise:0, stateByte:'', unit:0, deviceId:''}),
 };
+let extraRadio: { options?: InstalledAppSmartCubeOptions; state: InstalledAppSmartCube;
+  update?: (cube: InstalledAppSmartCube) => void } | undefined;
 const host: InstalledAppHost = {
   createStackmatSource: () => stackmatSource,
   addBackButtonListener: async (listener) => {
@@ -83,11 +85,19 @@ const host: InstalledAppHost = {
     retryAccountRead: async () => undefined,
   }),
   useSmartCube: (callbacks) => {
-    options = callbacks;
+    const [extra] = useState(() => extraRadio);
     const [state, setState] = useState<InstalledAppSmartCube>(() => ({
       connect: async () => 'GAN16ui', disconnect: async () => undefined,
       deviceName: '', facelets: '', lastMove: '', phase: 'idle',
     }));
+    const [other, update] = useState(extra?.state);
+    if (extra && other) {
+      extra.options = callbacks;
+      extra.update = update;
+      extra.state = other;
+      return other;
+    }
+    options = callbacks;
     setRadio = setState;
     radio = state;
     return state;
@@ -110,6 +120,7 @@ const move = (token: string, at: number) => {
 const settle = async () => { await act(async () => { await new Promise((done) => setTimeout(done, 30)); }); };
 
 beforeEach(async () => {
+  extraRadio = undefined;
   memory.fixup.mockReset().mockResolvedValue(null);
   stackmatListening = false;
   now = 1_000;
@@ -1129,6 +1140,104 @@ describe('installed App GAN lifecycle integration', () => {
     expect(scanDevices).toHaveBeenCalledOnce();
   });
 
+  it('preserves the first device through native picker cancellation and separate scrambler connections', async () => {
+    const firstDisconnect = vi.fn(async () => undefined);
+    await act(async () => setRadio({ ...radio, disconnect: firstDisconnect }));
+    await act(async () => container.querySelector<HTMLButtonElement>('.shell-device-center-trigger')!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('[role="menuitem"]')?.click());
+    const add = async () => {
+      await act(async () => document.querySelector<HTMLButtonElement>('.bt-cube-add')!.click());
+      await settle();
+    };
+    extraRadio = { state: { ...radio, phase: 'idle', deviceName: '',
+      connect: async () => { throw new DOMException('Cancelled', 'AbortError'); } } };
+    await add();
+    expect(document.querySelectorAll('.bt-cube-option')).toHaveLength(1);
+    const extraDisconnect = vi.fn(async () => undefined);
+    for (const name of ['GANi3', 'GAN16ui_2']) {
+      extraRadio = { state: { ...radio, phase: 'idle', deviceName: '', disconnect: extraDisconnect,
+        connect: async () => {
+          extraRadio!.update!({ ...extraRadio!.state, phase: 'connected', deviceName: name });
+          return name;
+        } } };
+      await add();
+    }
+    expect(document.querySelectorAll('.bt-cube-option')).toHaveLength(3);
+    const count = document.querySelector<HTMLSelectElement>('.bt-scrambler-count select')!;
+    await act(async () => { count.value = '2'; count.dispatchEvent(new Event('change', { bubbles: true })); });
+    await settle();
+    expect(document.querySelectorAll('.training-scramblers section')).toHaveLength(2);
+    await act(async () => document.querySelectorAll<HTMLButtonElement>('.bt-cube-option')[1].click());
+    await act(async () => document.querySelector<HTMLButtonElement>('.timer-smart-cube-device__action--danger')!.click());
+    await settle();
+    expect(extraDisconnect).toHaveBeenCalledOnce();
+    expect(firstDisconnect).not.toHaveBeenCalled();
+    expect([...document.querySelectorAll('.bt-cube-name')].map(node => node.textContent)).toEqual(['GAN16ui', 'GAN16ui_2']);
+  });
+
+  it('queues a second GAN without recording its scramble on the running cube', async () => {
+    const scanDevices = vi.fn(async () => undefined);
+    const disconnect = vi.fn(async () => undefined);
+    extraRadio = { state: { phase: 'idle', deviceName: '', facelets: '', lastMove: '', scanDevices, disconnect,
+      availableDevices: [{ id: 'second', name: 'GANi3', rssi: -51 }],
+      connect: async id => {
+        expect(id).toBe('second');
+        extraRadio!.update!({ ...extraRadio!.state, phase: 'connected', deviceName: 'GANi3', facelets: SOLVED_3X3 });
+        return 'GANi3';
+      } } };
+    await act(async () => container.querySelector<HTMLButtonElement>('.shell-device-center-trigger')!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('[role="menuitem"]')?.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('.bt-cube-add')!.click());
+    expect(scanDevices).toHaveBeenCalledOnce();
+    await act(async () => document.querySelector<HTMLButtonElement>('.timer-smart-cube-device__device')!.click());
+    await settle();
+    expect([...document.querySelectorAll('.bt-cube-name')].map(node => node.textContent)).toEqual(['GAN16ui', 'GANi3']);
+    expect(document.querySelectorAll('.training-cube-preview')).toHaveLength(2);
+    await act(async () => move('R', 1000));
+    await settle();
+    expect(phase).toBe('ready');
+    await act(async () => move('U', 2000));
+    expect(phase).toBe('running');
+    const turnSecond = (token: string, at: number) => {
+      now = at;
+      const facelets = cubeMove(extraRadio!.state.facelets, token);
+      extraRadio!.update!({ ...extraRadio!.state, lastMove: token, facelets });
+      extraRadio!.options!.onMove(token, at, facelets);
+    };
+    await act(async () => turnSecond('F', 2100));
+    expect(phase).toBe('running');
+    await act(async () => move("U'", 2250));
+    await act(async () => move("R'", 2500));
+    await act(async () => options.onSolved?.(2500));
+    await settle();
+    expect(saved()[0]).toMatchObject({ scramble: 'R', device: { name: 'GAN16ui' },
+      moves: [{ m: 'U' }, { m: "U'" }, { m: "R'" }] });
+    expect(phase).toBe('ready');
+    await act(async () => turnSecond('U', 3000));
+    await act(async () => turnSecond("U'", 3250));
+    await act(async () => turnSecond("F'", 3500));
+    await act(async () => extraRadio!.options!.onSolved?.(3500));
+    await settle();
+    expect(saved()).toHaveLength(2);
+    expect(saved()[1]).toMatchObject({ scramble: 'F', device: { name: 'GANi3' } });
+    expect(disconnect).not.toHaveBeenCalled();
+  });
+
+  it('dismisses the cube panel on a live turn without disconnecting or swallowing repeated moves', async () => {
+    const disconnect = vi.fn(async () => undefined);
+    await act(async () => setRadio({ ...radio, disconnect, lastMove: 'R' }));
+    await act(async () => container.querySelector<HTMLButtonElement>('.shell-device-center-trigger')!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('[role="menuitem"]')?.click());
+    const panel = () => document.querySelector('.timer-smart-cube-device__modal');
+    expect(panel()).not.toBeNull();
+    await act(async () => options.onMove('R', 800, radio.facelets, { futureHistory: true }));
+    await act(async () => options.onMove('R', 900, radio.facelets, { delayed: true }));
+    expect(panel()).not.toBeNull();
+    await act(async () => move('R', 1000));
+    expect(panel()).toBeNull();
+    expect(disconnect).not.toHaveBeenCalled();
+  });
+
   it('opens the shared device modal and routes reset, disconnect, and Android Back', async () => {
     const connect = vi.fn(async () => 'GAN16ui');
     const disconnect = vi.fn(async () => undefined);
@@ -1164,7 +1273,7 @@ describe('installed App GAN lifecycle integration', () => {
     const dialog = document.querySelector<HTMLElement>('.timer-smart-cube-device__modal')!;
     expect(dialog.textContent).toContain('GAN16ui');
     expect(dialog.textContent).not.toContain('Connected, unsolved');
-    expect(dialog.querySelector('.timer-smart-cube-device__battery')?.getAttribute('aria-label')).toBe('Battery 72%');
+    expect(dialog.querySelector('.bt-cube-battery')?.getAttribute('aria-label')).toBe('Battery 72%');
     expect(dialog.textContent).not.toContain('gan-v4');
     expect(dialog.textContent).not.toContain('Last move');
     const button = (label: string) => [...dialog.querySelectorAll<HTMLButtonElement>('button')]

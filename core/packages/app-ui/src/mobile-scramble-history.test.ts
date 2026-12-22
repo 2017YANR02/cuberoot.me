@@ -350,7 +350,10 @@ describe('mobile displayed-scramble history', () => {
     expect(app).toContain('<TimerHistoryWorkspace');
     expect(app).toContain('<TimerSolveDetailModal');
     expect(app).toContain('<TimerCubePreview');
-    expect(app).toContain("cornerSlot: smartCube.phase === 'connected'");
+    expect(app).toContain("cornerSlot: training && pool.connected.length > 0");
+    expect(app).toContain('keepPreviewInline={!!training}');
+    expect(app).toContain('<TrainingPreview');
+    expect(app).toContain(") : smartCube.phase === 'connected' || smartCubeAttemptDeviceRef.current");
     expect(app).toContain(') : store!.settings.showCubePreview && !store!.settings.soloLayout.hideCubePreview && scrambleReady');
     expect(app).toContain('<LiveCubeState');
     expect(app).toContain('<TimerSoloPage'); // Shared TimingSurface owns the input-safe preview frame.

@@ -229,7 +229,7 @@ export function useInstalledSmartCube(
           (devices) => {
             if (!current()) return;
             scannedDevicesRef.current = new Map(devices.map((device) => [device.id, device]));
-            setAvailableDevices(devices);
+            setAvailableDevices(devices.filter(device => !occupiedCubeIds.has(device.id.toLowerCase())));
           },
         );
         if (!current()) {

@@ -34,9 +34,9 @@ describe('Mobile capability surface guard', () => {
     expect(app).toContain('<TimerSmartCubeDeviceModal');
     expect(app).toContain('onConnect={connectSmartCube}');
     expect(app).toContain('onDisconnect={disconnectSmartCube}');
-    expect(app).toContain('onResetState={smartCube.resetState ? resetSmartCubeState : undefined}');
+    expect(app).toContain('onResetState={panelCube.resetState ? resetSmartCubeState : undefined}');
     expect(app).toContain('openOverlayRef.current = TIMER_OVERLAY_IDS.smartCubeDevice');
-    expect(app).toContain("if (smartCube.phase === 'idle' || smartCube.phase === 'error')");
+    expect(app).toContain("if (panelCube.phase === 'idle' || panelCube.phase === 'error')");
     expect(app).toContain('void connectSmartCube().catch(() => undefined)');
     expect(app).toContain('onSelect: openSmartCubeDevice');
     expect(app).not.toContain('onConnect={toggleSmartCube}');
@@ -67,7 +67,7 @@ describe('Mobile capability surface guard', () => {
 
   it('routes Solo smart-cube timing through the shared controller', () => {
     const onMove = app.match(/onMove: \(move, timestamp, facelets, metadata, clock\) => \{[\s\S]*?(?=\n    onSolved:)/)?.[0];
-    const controller = app.match(/new SmartCubeSoloTimerController\(\{[\s\S]*?\n  \}\), \[attemptSplitRecorder\]\)/)?.[0];
+    const controller = app.match(/const cubeTimerOptions = useMemo<SmartCubeSoloTimerControllerOptions[\s\S]*?\n  \}\), \[attemptSplitRecorder\]\)/)?.[0];
 
     expect(onMove).toBeDefined();
     expect(controller).toBeDefined();
@@ -78,9 +78,12 @@ describe('Mobile capability surface guard', () => {
     expect(onMove).toContain('smartCubeAnchorController.move(move, timestamp)');
     expect(onMove!.indexOf('smartCubeAnchorController.move(move, timestamp)'))
       .toBeLessThan(onMove!.indexOf('smartCubeSoloController.move'));
-    expect(controller).toContain('canStartAttempt: () => attemptCanStartRef.current');
+    expect(controller).toMatch(/canStartAttempt: .*trainingRef\.current\.active\(\).*: attemptCanStartRef\.current/);
+    expect(onMove).toContain('trainingRef.current.move(id, { facelets, metadata, move, timestamp, clock })');
+    expect(app).toContain('new SmartCubeSoloTimerController(cubeTimerOptions)');
+    expect(app).toContain('timer: cubeTimerOptions');
     expect(controller).toContain('isTimingEnabled: () => timingEnabledRef.current');
-    expect(controller).toMatch(/autoReadyOnScramble: \(\) => trainingTimingMode\(\) \? trainingTimingMode\(\) !== 'manual'\s*: storeRef\.current\?\.settings\.bluetoothAutoReady === 'scrambled'/);
+    expect(controller).toMatch(/autoReadyOnScramble: \(\) => trainingRef\.current \? true : trainingTimingMode\(\) \? trainingTimingMode\(\) !== 'manual'\s*: storeRef\.current\?\.settings\.bluetoothAutoReady === 'scrambled'/);
     expect(controller).toContain('startFromCube: (timestamp, clock) => timerRef.current.startFromCube(timestamp, clock)');
     expect(controller).toContain('smartCubeAttemptProducerRef.current.recordMove(move, timestamp, clock)');
     expect(controller).toContain('attemptSplitRecorder.observeMoves');
@@ -89,8 +92,8 @@ describe('Mobile capability surface guard', () => {
     expect(app).toMatch(/smartCubeAttemptProducerRef\.current\.begin\(startedAtMs, connectedSmartCubeRef\.current,\s*storeRef\.current\?\.settings\.recordGyro && reference && initial\s*\? \{ reference, initial, orientation: timerSmartCubeTrainingOrientation\(activeEvent, storeRef\.current\?\.settings\.preScrT\) \}\s*: undefined, cubeStart\)/);
     expect(app).toContain('new SmartCubeSoloTimerController');
     expect(app).toContain('id: currentScrambleEntry.id');
-    expect(app).toContain('smartCubeSoloController.setConnected(connected)');
-    expect(app).toContain("smartCubeSoloController.setRunning(timer.machine.phase === 'running')");
+    expect(app).toContain('smartCubeSoloController.setConnected(connected && !trainingRef.current)');
+    expect(app).toContain("smartCubeSoloController.setRunning(!trainingRef.current && timer.machine.phase === 'running')");
     expect(app).toContain('smartCubeSoloController.syncFacelets(smartCube.facelets)');
     expect(app).toMatch(/syncFacelets\(smartCube\.facelets\);[\s\S]*?currentScrambleEntry\?\.id,[\s\S]*?smartCube\.phase,[\s\S]*?smartCubeTarget,[\s\S]*?timer\.machine\.phase,[\s\S]*?timerMode,/);
     expect(app).toContain('hint={smartCubeGuidance.hint}');
