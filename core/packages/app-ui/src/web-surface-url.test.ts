@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { installedWebEntryUrl } from './web-surface-url';
+import { installedWebEntryUrl, publicRecoveryUrl } from './web-surface-url';
 
 describe('installed website language entry', () => {
   it.each([
@@ -25,5 +25,18 @@ describe('installed website language entry', () => {
     expect(url.searchParams.has('lang')).toBe(false);
     expect(url.hash).toBe('#results');
     expect(installedWebEntryUrl(url.href, 'en')).toBe(url.href);
+  });
+});
+
+describe('external recovery after an unreachable public entry', () => {
+  it.each(['/zh', '/en/', '/zh/wca/comp', '/en/wca/comp/Example2026'])('keeps the public path %s', path => {
+    expect(publicRecoveryUrl('https://cuberoot.me' + path)).toBe('https://next.cuberoot.me' + path);
+  });
+
+  it.each([
+    'https://cuberoot.me/zh/account', 'https://cuberoot.me/en?route=private', 'https://cuberoot.me/en#private',
+    'https://dev.cuberoot.me/zh', 'https://cuberoot.me/zh/wca/comp/Example2026/registrations',
+  ])('never moves private or non-production navigation %s', href => {
+    expect(publicRecoveryUrl(href)).toBe(href);
   });
 });

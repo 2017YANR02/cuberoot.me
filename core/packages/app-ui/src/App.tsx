@@ -385,7 +385,7 @@ import { receivePdfExport } from './file-export';
 import { NavigationSearchOverlay } from './NavigationSearchOverlay';
 import { COMPETITION_CENTER, useCompetitionEntry } from './data/competition-entry';
 import { createWebSessionGuard, scheduleWebPreload, startWebSurfaceHandshake } from './web-surface-handshake';
-import { installedWebEntryUrl } from './web-surface-url';
+import { installedWebEntryUrl, publicRecoveryUrl } from './web-surface-url';
 import { useDraggablePrimaryNavigation, usePrimaryNavigation, useTimerNavigationAvoidance } from './use-primary-navigation';
 import { NavigationDragLens } from './NavigationDragLens';
 import { PrimaryNavigationOptics } from './PrimaryNavigationOptics';
@@ -2337,22 +2337,32 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     return true;
   }, [retryWebSurface, toolsWebUrl]);
 
-  const beginWebSurfaceHandshake = useCallback((surface: WebSurface) => {
+  const beginWebSurfaceHandshake = useCallback((surface: WebSurface, entryLoaded = false) => {
     clearWebSurfaceHandshake(surface);
     if (connection !== 'online') return;
     webHandshakeRetryRef.current[surface] = startWebSurfaceHandshake(
       () => postWebSurfaceInit(surface),
       MOBILE_EMBED_INIT_RETRY_MS,
       MOBILE_EMBED_INIT_RETRIES,
-      surface === 'account' || host.generativeAiDisabled ? () => {
-        if (webBridgeReadyRef.current[surface]
+      () => {
+        if (webBridgeReadyRef.current[surface] || webSurfaceLoadedRef.current[surface]
           || (surface === 'account' && !isAccountDetailsPage(accountPageRef.current))) return;
         if (surface === 'tools' && recoverToolsHome()) return;
         setWebSurfaceStatus((current) => current[surface] === 'loading'
           ? { ...current, [surface]: 'error' } : current);
+      },
+      entryLoaded && surface !== 'account' ? {
+        origin: SITE_ORIGIN,
+        onUnavailable: () => {
+          if (webBridgeReadyRef.current[surface]) return;
+          // A delayed genuine navigation acknowledgment can still recover the view.
+          clearWebSurfaceHandshake(surface);
+          setWebSurfaceStatus(current => current[surface] === 'loading'
+            ? { ...current, [surface]: 'error' } : current);
+        },
       } : undefined,
     );
-  }, [clearWebSurfaceHandshake, connection, host.generativeAiDisabled, postWebSurfaceInit, recoverToolsHome]);
+  }, [clearWebSurfaceHandshake, connection, postWebSurfaceInit, recoverToolsHome]);
 
   const recoverAccountHandoff = useCallback(() => {
     if (accountHandoffRetriedRef.current || !authSessionRef.current) return false;
@@ -2385,6 +2395,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (connection === 'online'
         && openedWebViews[surface]
         && webSurfaceStatus[surface] === 'loading'
+        && (surface === 'account' || !webHandshakeRetryRef.current[surface])
         && webFrameRefs.current[surface]) {
         beginWebSurfaceHandshake(surface);
       } else if (connection !== 'online') {
@@ -2459,7 +2470,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setWebSurfaceStatus(current => current.competition === 'loading' ? current : { ...current, competition: 'loading' });
   }, [competitionKey, competitionWebUrl, clearWebSurfaceHandshake]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    clearWebSurfaceHandshake('tools');
     toolsHomeRetryUsed.current = false;
     webLastHrefRef.current.tools = toolsWebUrl;
     desktopToolsHistory.current = [];
@@ -2471,7 +2483,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setWebSurfaceReloadUrl((current) => current.tools === null
       ? current
       : { ...current, tools: null });
-  }, [toolsWebUrl]);
+  }, [clearWebSurfaceHandshake, toolsWebUrl]);
 
   useEffect(() => {
     if (restoredAccountUrlRef.current === accountWebUrl) {
@@ -6581,7 +6593,8 @@ children: <>
                       >{copy.retry}</button>
                       <button
                         className="secondary-action"
-                        onClick={() => void host.openExternal(frameUrl).catch(() => announce(copy.actionFailed))}
+                        onClick={() => void host.openExternal(surface === 'account' ? frameUrl : publicRecoveryUrl(frameUrl))
+                          .catch(() => announce(copy.actionFailed))}
                         type="button"
                       >{copy.openFullSite}</button>
                     </div>
@@ -6635,13 +6648,17 @@ children: <>
                     webSurfaceLoadedRef.current[surface] = false;
                     return;
                   }
-                  if (host.generativeAiDisabled) {
+                  // A new entry must prove it is the website. After a trusted
+                  // entry, individual legacy tool documents can lack a bridge.
+                  const initialEntry = !webSurfaceLoadedRef.current[surface];
+                  if (initialEntry || host.generativeAiDisabled) {
                     webSurfaceLoadedRef.current[surface] = false;
-                    setWebSurfaceStatus((current) => ({ ...current, [surface]: 'loading' }));
+                    setWebSurfaceStatus(current => current[surface] === 'loading'
+                      ? current : { ...current, [surface]: 'loading' });
                   } else {
                     markWebSurfaceLoaded(surface);
                   }
-                  beginWebSurfaceHandshake(surface);
+                  beginWebSurfaceHandshake(surface, initialEntry);
                 }}
                 onError={() => {
                   if (parked || connection !== 'online') return;

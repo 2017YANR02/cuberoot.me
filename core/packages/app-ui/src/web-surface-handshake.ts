@@ -1,3 +1,5 @@
+import { fetchInstalledCommunityAvailability, INSTALLED_COMMUNITY_POLICY_PATH } from '@cuberoot/shared/installed-content';
+
 /**
  * A WebView can accept a ticket, lose its cookie and request a fresh ticket
  * with a new ID immediately. Allow one recovery per frame and account within
@@ -53,11 +55,14 @@ export function startWebSurfaceHandshake(
   retryMs: number,
   maxAttempts: number,
   onExhausted?: () => void,
+  unconfirmedEntry?: { origin: string; onUnavailable: () => void },
 ): () => void {
   let attempts = 0;
+  let probe: AbortController | undefined;
   let timer: ReturnType<typeof globalThis.setInterval> | null = null;
   let deadline: ReturnType<typeof globalThis.setTimeout> | undefined;
   const stop = () => {
+    probe?.abort();
     if (timer !== null) globalThis.clearInterval(timer);
     timer = null;
     globalThis.clearTimeout(deadline);
@@ -65,6 +70,17 @@ export function startWebSurfaceHandshake(
   const send = () => {
     attempts += 1;
     postInit();
+    // Browsers dispatch iframe load even for a 503. Only check the credential-free
+    // endpoint if a loaded entry still hasn't responded after two messages.
+    if (unconfirmedEntry && attempts === 3) {
+      probe = new AbortController();
+      const { signal } = probe;
+      void fetchInstalledCommunityAvailability(unconfirmedEntry.origin + INSTALLED_COMMUNITY_POLICY_PATH, signal)
+        .then(result => {
+          // Both true and false are valid replies. This is never a permission check.
+          if (!signal.aborted && result === null) unconfirmedEntry.onUnavailable();
+        });
+    }
     if (attempts >= maxAttempts) {
       stop();
       // Give the final message the same response window as earlier attempts.

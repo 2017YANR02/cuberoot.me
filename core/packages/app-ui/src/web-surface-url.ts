@@ -15,3 +15,12 @@ export function installedWebEntryUrl(href: string, language: SupportedLanguage):
   url.searchParams.delete('lang');
   return url.href;
 }
+
+/** Only the external browser may use the other production line. Never send
+ * app credentials, preview links or private navigation state to another origin. */
+export function publicRecoveryUrl(href: string): string {
+  const url = new URL(href);
+  if (url.origin !== 'https://cuberoot.me' || url.search || url.hash || url.username || url.password
+    || !/^\/(?:en|zh)(?:\/wca\/comp(?:\/[a-zA-Z0-9]+)?)?\/?$/.test(url.pathname)) return href;
+  return new URL(url.pathname, 'https://next.cuberoot.me').href;
+}

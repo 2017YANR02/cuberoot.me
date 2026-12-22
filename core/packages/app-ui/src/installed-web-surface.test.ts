@@ -65,8 +65,46 @@ describe('installed website surfaces', () => {
     expect(app).not.toContain('MOBILE_EMBED_READY_TIMEOUT_MS');
     expect(app).toContain("[surface]: 'error'");
     expect(app).toContain('retryWebSurface(surface)');
-    expect(app).toContain('host.openExternal(frameUrl)');
+    expect(app).toContain("host.openExternal(surface === 'account' ? frameUrl : publicRecoveryUrl(frameUrl))");
     expect(css).toMatch(/\.web-surface-state \{[^}]*background: var\(--background\);/s);
+  });
+
+  it('only probes a silent loaded entry and cancels it when a genuine response arrives', async () => {
+    vi.useFakeTimers();
+    const request = vi.fn().mockResolvedValue(new Response('Service unavailable', { status: 503 }));
+    vi.stubGlobal('fetch', request);
+    try {
+      const entry = { origin: 'https://cuberoot.me', onUnavailable: vi.fn() };
+      const start = () => startWebSurfaceHandshake(vi.fn(), 400, 25, undefined, entry);
+      const healthy = start();
+      await vi.advanceTimersByTimeAsync(400);
+      healthy();
+      await vi.advanceTimersByTimeAsync(800);
+      expect(request).not.toHaveBeenCalled();
+
+      const failed = start();
+      await vi.advanceTimersByTimeAsync(800);
+      expect(request).toHaveBeenCalledOnce();
+      expect(entry.onUnavailable).toHaveBeenCalledOnce();
+      failed();
+
+      request.mockResolvedValueOnce(new Response(JSON.stringify({ available: false })));
+      const restricted = start();
+      await vi.advanceTimersByTimeAsync(800);
+      restricted();
+      expect(entry.onUnavailable).toHaveBeenCalledOnce();
+
+      let resolve!: (value: Response) => void;
+      request.mockReturnValueOnce(new Promise<Response>(done => { resolve = done; }));
+      const slow = start();
+      await vi.advanceTimersByTimeAsync(800);
+      slow();
+      resolve(new Response(null, { status: 503 }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(entry.onUnavailable).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('bounds handshake retries and lets a trusted acknowledgement stop them', () => {
