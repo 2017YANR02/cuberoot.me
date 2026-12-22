@@ -149,7 +149,7 @@ struct VideoSortPanel: View {
                     Button(localized("开始分类", "Start Sorting")) { sort.start() }.buttonStyle(.borderedProminent)
                 }
                 Spacer()
-                if let p = sort.progress, p.processed > 0 {
+                if let p = sort.progress, sort.source?.path == p.source, p.matched + p.unknown > 0, !sort.launching || p.active {
                     Button(localized("查看结果", "Show Results")) {
                         if !NSWorkspace.shared.open(URL(fileURLWithPath: p.output)) {
                             sort.error = localized("无法打开结果目录，请检查磁盘连接。", "Check the drive connection.")
@@ -182,7 +182,7 @@ struct VideoSortPanel: View {
         let percent = Double(p.processed) / Double(p.total)
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("\(p.processed) / \(p.total)   \(percent.formatted(.percent))").monospacedDigit()
+                Text("\(p.processed) / \(p.total)   \(percent.formatted(.percent.precision(.fractionLength(0...1))))").monospacedDigit()
                 Spacer()
                 if p.active && p.processed > 0 {
                     Text(localized("预计剩余", "Remaining") + " " + String(format: "%d:%02d", remaining / 60, remaining % 60)).monospacedDigit()

@@ -743,6 +743,9 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
             if communicationPreviewURL != nil {
                 selection.page = .communication
                 open(.communication)
+            } else if CommandLine.arguments.contains("--video-tools") {
+                selection.page = .videoTools
+                open(.videoTools)
             } else if CommandLine.arguments.contains("--desktop-devices") {
                 selection.page = .desktopDevices
                 open(.desktopDevices)
