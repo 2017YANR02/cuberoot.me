@@ -2398,7 +2398,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       data-no-timer
       title={tr({ zh: '智能魔方实时状态（每次拧动同步）', en: 'Live smart-cube state (updates per move)' })}
     >
-      <LiveCubeState
+      <LiveCubeState deviceName={bluetoothCube.status.deviceName}
         enableDevSource={fakeCubeEnabled}
         key={bluetoothCube.status.deviceId || bluetoothCube.status.deviceName}
         facelets={bluetoothCube.facelets}

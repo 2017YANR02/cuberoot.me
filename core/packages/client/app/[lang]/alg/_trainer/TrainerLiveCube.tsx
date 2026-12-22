@@ -61,7 +61,7 @@ export default function TrainerLiveCube({
         />
       ) : visual === 'idle' ? idle : (
         <div className="timer-live-cube">
-          <LiveCubeState
+          <LiveCubeState deviceName={practiceMode === 'virtual' ? undefined : cube.status.deviceName}
             key={cube.status.deviceId || cube.status.deviceName}
             facelets={cube.facelets}
             moves={log}

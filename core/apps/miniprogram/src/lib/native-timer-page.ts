@@ -438,6 +438,7 @@ interface NativePage {
   liveCubeFailed?: boolean;
   liveCubeTicket?: number;
   liveCubeFacelets?: string;
+  liveCubeDeviceName?: string;
   previewController?: AbortController;
   detailPreviewController?: AbortController;
   draft?: string;
@@ -1027,6 +1028,8 @@ function refreshLiveCube(p: NativePage, timer: NativeTimer) {
     if (!timer.cubeConnected || viewMode !== '3d') p.liveCubeFailed = false;
     return;
   }
+  if (p.liveCubeWanted && p.liveCubeDeviceName !== timer.cubeDeviceName) stopLiveCube(p);
+  p.liveCubeDeviceName = timer.cubeDeviceName;
   if (p.liveCubeView) {
     if (p.liveCubeFacelets !== facelets) {
       p.liveCubeFacelets = facelets; p.liveCubeView.reset(facelets);
@@ -1041,6 +1044,7 @@ function refreshLiveCube(p: NativePage, timer: NativeTimer) {
     if (!current()) return;
     const unavailable = () => { if (current()) { p.liveCubeFailed = true; stopLiveCube(p); } };
     void mountNativeTimerCubeView({ createSelectorQuery: p.createSelectorQuery!.bind(p) }, '#nt-live-cube-canvas', unavailable, {
+      deviceName: timer.cubeDeviceName,
       finish: timer.settings.liveCubeFinish,
     }).then(view => {
       if (!current()) { view?.dispose(); return; }

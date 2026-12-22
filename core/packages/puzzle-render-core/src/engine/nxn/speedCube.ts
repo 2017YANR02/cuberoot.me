@@ -88,6 +88,16 @@ export interface SpeedCubeOptions {
   part?: InspectionPart;
 }
 
+/** Only model-specific advertisements identify a mold. WCU_MY3 and
+ * QY-QYSC are protocol families shared by multiple products. */
+export function liveSpeedCubeOptions(deviceName?: string | null, finish?: 'original' | 'uv' | 'matte'): SpeedCubeOptions | null {
+  const name = deviceName?.trim() ?? '';
+  const model = /^GAN[ _-]*16[ _-]*ui(?=$|[ _(-]|[0-9a-f]{4}$)/i.test(name) ? 'gan16-ui'
+    : /^XMD-TornadoV4-i(?:$|[-_ (])/i.test(name) ? 'tornado-v4-ai' : undefined;
+  if (model) return { finish: finish === 'matte' ? 'matte' : 'uv', spread: 0, maglev: maglevSettings({ model }) };
+  return finish && finish !== 'original' ? { finish, spread: 0 } : null;
+}
+
 const axes = ['x', 'y', 'z'] as const;
 const paint = ['paintX', 'paintY', 'paintZ'];
 

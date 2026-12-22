@@ -1674,7 +1674,7 @@ export function NetBattleMode({
   const amAdmin = isNetAdmin(room, credentials.playerId);
   const ownLiveCubeSlot = (cubeConnected || cubeAttemptRef.current) && lastCubeFaceletsRef.current ? (
     <div className="shell-corner-net"><div className="shell-corner-net-imgbox"><div className="timer-live-cube" data-no-timer>
-      <LiveCubeState facelets={smartCube?.facelets || lastCubeFaceletsRef.current}
+      <LiveCubeState deviceName={smartCube?.deviceName} facelets={smartCube?.facelets || lastCubeFaceletsRef.current}
         moves={[...liveAnchorSnapshot.moves]} algAnchored={liveAnchorSnapshot.algAnchored} liveSource={liveAnchor}
         mode={smartCubeSettings.liveCubeView} finish={smartCubeSettings.liveCubeFinish} language={language} useGyro={smartCubeSettings.gyroEnabled}
         quatRef={smartCubeSettings.gyroEnabled ? liveQuatRef : undefined}

@@ -460,7 +460,7 @@ export function TimerArea({ playerId, rotated, hideScramble, cellClass, layoutEd
         scrambleSlot: !hideScramble && <ScramblePanel ids={[playerId]} part="text" cube={cube} />,
         cornerAspect: timerCubePreviewAspect(battleToTimerEvent(store.puzzleIds[playerId]), store.scrambles[playerId]),
         cornerSlot: cube?.facelets && store.showImage ? <div className="timer-live-cube" data-no-timer>
-          <LiveCubeState facelets={cube.facelets} moves={cube.live.moves} algAnchored={cube.live.algAnchored}
+          <LiveCubeState deviceName={cube.status.deviceName} facelets={cube.facelets} moves={cube.live.moves} algAnchored={cube.live.algAnchored}
             liveSource={cube.live.anchor} mode={settings.liveCubeView} finish={settings.liveCubeFinish} useGyro={settings.gyroEnabled}
             quatRef={cube.quatRef} calibrateToken={calibrateToken}
             sensorBasis={sensorBasisForBrand(cube.status.brand)} mirror={mirrorForBrand(cube.status.brand)} />

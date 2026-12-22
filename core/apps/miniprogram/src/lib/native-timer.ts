@@ -195,6 +195,7 @@ export class NativeTimer {
   onPersistedSolve?: () => void;
   onCubeMove?: (move: string, facelets: string, timestamp: number) => void;
   onCubePose?: (pose: Quat | null) => void;
+  get cubeDeviceName() { return this.device?.name; }
   get cubePose() {
     return this.settings.gyroEnabled && this.cubeQuaternion
       ? applyOrientation(this.cubeQuaternion, this.cubeDisplayReference ?? null, {

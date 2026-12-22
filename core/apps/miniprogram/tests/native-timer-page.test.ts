@@ -387,7 +387,7 @@ describe('native timer source sheet lifecycle', () => {
     timer.receiveCube({ type: 'state', facelets });
     const liveCubeView = { dispose: vi.fn(), reset: vi.fn() };
     Object.assign(page, {
-      liveCubeView, liveCubeWanted: true, liveCubeFacelets: facelets, createSelectorQuery: vi.fn(),
+      liveCubeView, liveCubeWanted: true, liveCubeFacelets: facelets, liveCubeDeviceName: timer.cubeDeviceName, createSelectorQuery: vi.fn(),
       cubeDeviceSnapshot: { phase: 'connected', deviceName: 'QiYi', battery: 5 },
     });
     page.setData({ liveCanvas: true, liveCanvasReady: true });

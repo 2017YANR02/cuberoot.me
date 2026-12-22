@@ -1203,7 +1203,7 @@ export default function NetBattleView({ playersControl, presenceControl, onPrese
           data-no-timer
           title={tr({ zh: '智能魔方实时状态（每次拧动同步）', en: 'Live smart-cube state (updates per move)' })}
         >
-          <LiveCubeState
+          <LiveCubeState deviceName={bluetoothCube.status.deviceName}
             key={bluetoothCube.status.deviceId || bluetoothCube.status.deviceName}
             facelets={bluetoothCube.facelets}
             moves={[...liveMoves]}

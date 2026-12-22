@@ -61,7 +61,7 @@ function useLocalBattleCubeSlot(index: number, createTransport: () => BleTranspo
     cube,
     calibrate: () => setCalibration(value => value + 1),
     renderLiveCube: (facelets: string) => <div className="timer-live-cube" data-no-timer>
-      <LiveCubeState facelets={facelets} algAnchored={snapshot.algAnchored} moves={snapshot.moves}
+      <LiveCubeState deviceName={cube.deviceName} facelets={facelets} algAnchored={snapshot.algAnchored} moves={snapshot.moves}
         liveSource={anchor} calibrateToken={calibration} language={language}
         mode={display?.liveCubeView} finish={display?.liveCubeFinish} useGyro={display?.gyroEnabled}
         quatRef={quatRef} sensorBasis={sensorBasisForBrand(cube.model)} mirror={mirrorForBrand(cube.model)} />

@@ -33,7 +33,7 @@ export default function TrainingCubePreview({ id, number, cube, name, status, or
   const quatRef = useMemo(() => ({ get current() { return gyros.current.get(id)?.quat ?? null; } }), [gyros, id]);
   return <figure className="training-cube-preview" data-cube-id={id}>
     <div className="timer-live-cube">
-      <LiveCubeState facelets={cube.facelets} moves={moves} algAnchored={algAnchored} liveSource={anchor}
+      <LiveCubeState deviceName={cube.status.deviceName} facelets={cube.facelets} moves={moves} algAnchored={algAnchored} liveSource={anchor}
         mode={mode} finish={finish} displayOrientation={orientation} useGyro={useGyro} quatRef={useGyro ? quatRef : undefined}
         calibrateToken={calibrateToken}
         calibrationReference={gyros.current.get(id)?.calibration}

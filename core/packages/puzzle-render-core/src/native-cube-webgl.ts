@@ -1,5 +1,5 @@
 import { AmbientLight, DirectionalLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
-import { setSpeedCube } from './engine/nxn/speedCube';
+import { liveSpeedCubeOptions, setSpeedCube } from './engine/nxn/speedCube';
 import { SIZE } from './engine/define';
 import tweener from './engine/tweener';
 import { createNativeCubeScene } from './native-cube-scene';
@@ -51,9 +51,8 @@ export function createNativeCubeWebgl(
     renderer = new WebGLRenderer({ canvas: rendererCanvas, context, alpha: true, antialias: true });
     renderer.setClearColor(0, 0);
     const cube = engine = createNativeCubeScene(options?.solverBackdrop);
-    if (options?.finish && options.finish !== 'original') {
-      setSpeedCube(cube.cube, { finish: options.finish, spread: 0 });
-    }
+    const speed = liveSpeedCubeOptions(options?.deviceName, options?.finish);
+    if (speed) setSpeedCube(cube.cube, speed);
     const wasPaused = tweener.paused;
     tweener.paused = true;
     restoreTweenClock = () => { tweener.paused = wasPaused; };

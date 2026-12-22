@@ -9,6 +9,7 @@ export interface NativeCubeCanvas {
 }
 
 export interface NativeCubeWebglOptions {
+  deviceName?: string;
   finish?: 'original' | 'uv' | 'matte';
   solverBackdrop?: string;
 }
