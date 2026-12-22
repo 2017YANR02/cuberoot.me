@@ -1,4 +1,4 @@
-export { ASSISTANT_FEATURE_LINKS, ASSISTANT_MODE_DESTINATIONS, isAssistantNavigationTarget } from './site_assistant_destinations';
+export { BATCH_CUBE_SIZES, BATCH_SCRAMBLE_MAX, batchScrambleHref, batchScrambleParams, batchScramblePreset, ASSISTANT_FEATURE_LINKS, ASSISTANT_MODE_DESTINATIONS, isAssistantNavigationTarget } from './site_assistant_destinations';
 import { isValidIsoDate } from './iso-date';
 import { WCA_EVENT_ORDER } from './wca_events';
 
@@ -24,7 +24,20 @@ export type AssistantErrorCode = 'conversation_full' | 'steering_full' | 'provid
 export interface AssistantSource {
   id: string; title: string; href: string; read: boolean;
   /** Scope of the executed statistics query and its dataset date, when known. */
-  statistics?: { basis: string; dataDate?: string };
+  statistics?: {
+    basis: string; dataDate?: string;
+    /** Verified catalog count. The interval ends just before "before". */
+    competitionCount?: {
+      region: string; period: string; from: string; before: string; total: number;
+      /** WCA host ISO2, continent ID or "world". Older replies have no stable identifier. */
+      host?: string;
+      /** Aggregates from the same deduplicated catalog. Event coverage excludes unknown schedules. */
+      byHost?: Record<string,number>;
+      byEvent?: Record<string,number>;
+      eventCoverage?: number;
+      changed?: 'period' | 'region';
+    };
+  };
 }
 /** Render only adapter-verified source metadata. Never apply this to model-authored links. */
 export function isAssistantSourceHref(href: string): boolean {
@@ -41,6 +54,11 @@ export interface AssistantTable {
   kind: 'table'; title: string; columns: string[]; rows: string[][];
   /** Profile whose results this table contains, even when its rows are events. */
   titleHref?: string;
+  /** Verified standings for a single event, keyed by metric rather than translated columns. */
+  standings?: {
+    initial: 'world' | 'country';
+    ranks: Partial<Record<'single' | 'average', Partial<Record<'world' | 'continent' | 'country', number>>>>;
+  };
   /** Represented country at the time of a result, aligned with the rows. */
   personCountries?: Array<string | null>;
   /** One canonical source link for each row, supplied by the data adapter. */
@@ -52,7 +70,7 @@ export interface AssistantTable {
 }
 export interface AssistantChart {
   kind: 'progress'; title: string; event: string; metric: 'single' | 'average';
-  points: Array<{ date: string; value: number; label: string; person: string }>;
+  points: Array<{ date: string; value: number; label: string; person: string; competition?: string; compId?: string }>;
 }
 export interface AssistantAlgorithmCard {
   caseId?: number; name: string; href: string;
@@ -288,7 +306,16 @@ const linkedPageWords=assistantPhraseWords(`
 
 /** A training link may be selected semantically on the server. Navigation
  * still requires an affirmative user command on the client. */
+// The client must authorize the same explicit command the server resolves.
+// References to a previous message are modifiers, not permission by themselves.
+export function namedRecognitionOpen(question:string){
+  const q=question.normalize('NFKC').toLowerCase().replace(/[。.!！?？\s]+$/u,'').replace(/\s+/g,'');
+  const hit=/^(?:请|现在|这次|那就|直接|帮我)*(?:打开|进入|去|跳到|跳转到)(?:(?:上面|刚才|前面|之前)(?:提到|说|提)?的?)?(?:那个)?(?:三阶)?(pll|oll)的?识别(?:训练|练习)(?:页|页面|入口|训练器)?$/.exec(q);
+  return hit?.[1];
+}
+
 export function assistantTrainingLinkMode(question:string) {
+  if(namedRecognitionOpen(question))return 'open';
   const q=question.normalize('NFKC').trim().toLowerCase();
   if(q.length>220 || /为什么|如果|假如|比如|区别|解释|会怎样|怎么(?:练|做)|第一步|如何练|然后再|并说|\b(?:if|why|explain|difference between|how (?:do|does|to))\b|[“「]/i.test(q))return;
   const link=/网址|链接|地址|书签|入口|(?:菜单|清单).{0,12}发我|另起.{0,6}菜单|(?:另列|另做|再做).{0,8}(?:清单|菜单)|(?:给|列).{0,9}(?:公式库|公式页|识别训练)(?:的)?(?:菜单|清单)|(?:想留|列).{0,12}公式页|列.{0,15}(?:公式库|识别工具|直达)|\b(?:bookmarks?|links?|urls?|address|numbered menu|separate menu|paste choice)\b/i.test(q);
@@ -423,9 +450,23 @@ export interface CompetitionTrip {
   airport?: CompetitionTransfer & { departAfter?: string };
   mode: 'air' | 'rail' | 'both';
 }
+/** Timed attempts in input order, including failures. Decimal seconds preserve input precision. */
+export interface AssistantAverage {
+  inputs: string[];
+  trimmed: boolean;
+}
 export interface AssistantAnswer {
+  averages?: AssistantAverage[];
   trip?: CompetitionTrip;
-  clarificationOptions?: Array<{ label: string; reply: string; compose?: boolean }>;
+  clarificationOptions?: Array<{
+    label: string;
+    reply: string;
+    description?: string;
+    recommended?: boolean;
+    compose?: boolean;
+    /** For a fill-in choice, append the entered value to reply. Older choices use an editable draft. */
+    placeholder?: string;
+  }>;
   navigation?: 'choose' | 'link' | 'open';
   answer: string; sources: AssistantSource[]; artifacts?: AssistantArtifact[];
   /** Verified destinations selected from site catalogs or public data adapters. */
@@ -483,6 +524,8 @@ export interface AssistantProgress {
 }
 /** Browser-reported durations from submission, separate from server measurements. */
 export interface AssistantBrowserTiming {
+  preparedMs?: number;
+  acceptedMs?: number;
   firstProgressMs?: number;
   firstAnswerMs?: number;
   firstVisibleAnswerMs?: number;
