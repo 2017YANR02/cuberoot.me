@@ -60,22 +60,15 @@ export const NORMAL_AGENTS = [
 ];
 export const crawlerFamily = String.raw`\b([a-zA-Z0-9_-]{0,48}(?:bot|spider|crawler|scraper|webindexer)|ExaUser|MistralAI-User|Sogou web spider)\b`;
 export const detailPages = '^/(?:(?:zh|en)/)?(?:(?:wca|contests)/(?:comp|persons)|alg|recon)/[a-zA-Z0-9_-]+(?:/[^.]*)?$';
-// Firewall regexes are case sensitive. Expand literal letters only, keeping
-// character classes, escapes and anchors intact.
-function insensitive(pattern: string) {
-  return pattern.replace(/\\.|\[[^\]]*\]|[a-zA-Z]/g, s =>
-    s.length === 1 ? '[' + s.toLowerCase() + s.toUpperCase() + ']' : s);
-}
-const agent = (value: string, neg = false) => ({
-  type: 'user_agent', op: 're', value, ...(neg ? { neg: true } : {}),
-});
-// Bound WAF metadata. Handle arbitrary casing of Exa, use product spelling
-// and lowercase for the rest. Other self-declared crawlers share a JA4 budget.
-const bulkPattern = '\\b(?:' + [insensitive('ExaSearchBot'), 'Brightbot', ...new Set(
-  BULK_CRAWLERS.slice(1).flatMap(name => [name, name.toLowerCase()]),
-)].join('|') + ')\\b';
-const platform = 'Google|[Bb]ing|[Mm][Ss][Nn]|[Aa]d[Ii]dx|Applebot|AppleBot|[Aa]mazon|Duck|Petal|Yandex|GPT|[Cc]laude|OAI|Perplexity|Meta|[Ff]acebook|[Ff]acebot|[Bb]yte|TikTok|[Bb]aidu|Sogou|Tencent|QQ|Ali|Yisou|Qwen|Quark|DingTalk|WeChat|Weixin|Twitter|Slack|Discord|LinkedIn|Telegram|Uptime|Pingdom';
-const otherBots = '^(?!.*(?:' + platform + '|'+ platform.toLowerCase() + ')).*(?:[bB][oO][tT]|[sS]pider|[cC]rawler|[sS]craper|ExaUser)\\b';
+// Scoped PCRE modifiers also work in the Node 24 contract tests. Keep a single
+// spelling of each token so the active rules fit Vercel's metadata mirror.
+const agent = (value: string) => ({ type: 'user_agent', op: 're', value });
+const bulkPattern = '\\b(?i:' + BULK_CRAWLERS.join('|') + ')\\b';
+// Match crawler product families at token boundaries. AppleWebKit, for
+// example, is used by ordinary browsers and must not match Applebot.
+const platform = 'Google|Bing|msnbot|adidx|MicrosoftPreview|Applebot|Amazon|Duck|Petal|Yandex|GPTBot|OAI-|ChatGPT|Claude|anthropic|Perplexity|meta-|Facebook|Facebot|WhatsApp|Bytespider|TikTok|Baidu|Sogou|Tencent|QQBot|Alibaba|Aliyun|Yisou|Qwen|Quark|DingTalk|WeChat|Weixin|Twitter|Slack|Discord|LinkedIn|Telegram|Skype|Uptime|StatusCake|Pingdom|BetterStack|Chrome Privacy';
+const nonPlatform = '^(?!.*\\b(?i:' + platform + '))';
+const otherBots = nonPlatform + '.*(?i:bot|spider|crawler|scraper|webindexer|ExaUser|MistralAI-User)\\b';
 const read = { type: 'method', op: 'inc', value: ['GET', 'HEAD'] };
 const content = { type: 'path', op: 'neq', value: '/robots.txt' };
 function sharedLimit(action: 'challenge' | 'rate_limit', limit: number, window: number) {
@@ -83,11 +76,8 @@ function sharedLimit(action: 'challenge' | 'rate_limit', limit: number, window: 
     rateLimit: { action, algo: 'fixed_window', keys: ['ja4'], limit, window } } };
 }
 // Two independent ceilings, evaluated before the challenge. A solved challenge,
-// a session cookie or a different IP must never reset either counter. Use the
-// actual product tokens, not broad substrings like "Apple" or "Google".
-const nonPlatform = NORMAL_AGENTS.map(pattern => agent('^(?!.*' + insensitive(pattern) + ').*$'));
-export const detailData = details;
-const detailOrData = '(?:' + detailPages + '|' + detailData + ')';
+// a session cookie or a different IP must never reset either counter.
+const detailOrData = detailPages + '|' + details;
 export const CEILINGS = [
   {
     name: 'Crawl guard - document ceiling', active: true,
@@ -95,7 +85,7 @@ export const CEILINGS = [
       read, { type: 'path', op: 're', value: detailPages },
       { type: 'header', key: 'rsc', op: 'nex' },
       { type: 'header', key: 'next-router-prefetch', op: 'nex' },
-      ...nonPlatform,
+      agent(nonPlatform + '.*$'),
     ] }],
     action: sharedLimit('rate_limit', 48, 300),
   },
@@ -104,7 +94,7 @@ export const CEILINGS = [
     // These headers change the allowance, never disable rate limiting.
     name: 'Crawl guard - detail read ceiling', active: true,
     conditionGroup: [{ conditions: [
-      read, { type: 'path', op: 're', value: detailOrData }, ...nonPlatform,
+      read, { type: 'path', op: 're', value: detailOrData }, agent(nonPlatform + '.*$'),
     ] }],
     action: sharedLimit('rate_limit', 180, 300),
   },
