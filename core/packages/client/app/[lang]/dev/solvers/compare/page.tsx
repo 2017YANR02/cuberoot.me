@@ -1,6 +1,7 @@
 'use client';
 
-import { ArrowUpRight, ChevronRight, Download } from '@app-foundation/icons/lucide';
+import MoreToggle from '@/components/MoreToggle';
+import { ArrowUpRight, Download } from '@app-foundation/icons/lucide';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
 import DevTopbar from '../../_shared/DevTopbar';
 import AppLink from '@/components/AppLink';
@@ -150,7 +151,7 @@ export default function SolverComparisonPage() {
     <RecentComparisonSection result={RECENT_RESULTS.aliyun} />
 
     <details className="compare-history">
-      <summary><ChevronRight size={16} aria-hidden="true" />{t('此前的 Opt8 优化实验，阿里云，2026-11-09', 'Earlier Opt8 experiments, Alibaba Cloud, 2026-11-09')}</summary>
+      <MoreToggle as="summary" chevron="right" chevronFirst>{t('此前的 Opt8 优化实验，阿里云，2026-11-09', 'Earlier Opt8 experiments, Alibaba Cloud, 2026-11-09')}</MoreToggle>
       <p className="compare-muted">{t('WCA 第 1–100 题，4 线程，每版一轮、不预热。原版', 'WCA cases 1–100, 4 threads, one pass per version, no warmup. Baseline:')} {RECENT_RESULTS.opt8Experiments.baselineSeconds.toFixed(2)} s{t('；下列候选均未上线。', '; none of these candidates was promoted.')}</p>
       <div className="compare-table-wrap"><table>
         <thead><tr><th>{t('候选', 'Candidate')}</th><th>{t('100 题耗时', 'Time for 100 cases')}</th><th>{t('耗时变化', 'Time change')}</th></tr></thead>

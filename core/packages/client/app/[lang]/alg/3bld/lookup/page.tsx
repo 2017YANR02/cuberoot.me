@@ -20,7 +20,7 @@
 
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
-import MoreToggle from '@/components/MoreToggle';
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import PageHeading from '@/components/PageHeading';
 import { useCallback, useEffect, useMemo, useState, type JSX } from 'react';
 import { parseAsStringEnum } from 'nuqs';
@@ -219,17 +219,17 @@ function UserList({
   const [open, setOpen] = useState(false);
   return (
     <div className="bld-db-users">
-      <button
+      <MoreToggle
         type="button"
         className="bld-db-users-btn"
-        aria-expanded={open}
+        expanded={open}
         onClick={() => setOpen((v) => !v)}
         title={tr({ zh: '谁在用这条', en: 'Who uses this' })}
       >
         <Users size={13} />
         {users.length}
-      </button>
-      {open && (
+      </MoreToggle>
+      <MoreTogglePanel expanded={open}>
         <ul className="bld-db-users-list">
           {users.map((name) => {
             const href = sourceLink(sourceUrl, name, type);
@@ -249,7 +249,7 @@ function UserList({
             );
           })}
         </ul>
-      )}
+      </MoreTogglePanel>
     </div>
   );
 }

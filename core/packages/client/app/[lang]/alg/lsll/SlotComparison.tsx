@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { invertMoveString } from '@cuberoot/shared/alg-notation';
@@ -78,10 +79,10 @@ export default function SlotComparison() {
           </tr>)}</tbody>
       </table>
       <div className="slot-toolbar">
-        <button className="btn-secondary slot-entry" aria-expanded={expanded} onClick={() => {
+        <MoreToggle className="btn-secondary slot-entry" expanded={expanded} onClick={() => {
           if (expanded && ![...goals, 15].includes(mask)) select(2);
           setExpanded(!expanded);
-        }}>{expanded ? t('收起组合', 'Hide combinations') : t('全部 15 种目标', 'All 15 targets')}</button>
+        }}>{expanded ? t('收起组合', 'Hide combinations') : t('全部 15 种目标', 'All 15 targets')}</MoreToggle>
         <span>{t('按出现概率加权', 'Weighted by frequency')} ({rows.length} {t('种情况', 'cases')}, {active.total} {t('个状态', 'states')})</span>
       </div>
 

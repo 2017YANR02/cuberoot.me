@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { Suspense } from 'react';
 import { parseAsBoolean, useQueryState } from 'nuqs';
 import { CircleUserRound, LayoutDashboard } from '@app-foundation/icons/lucide';
@@ -35,10 +36,10 @@ function CompetitionLobby() {
 
   const failedRoles = [organizer, supervisor, applicant].filter(role => role.failed);
   const actions = <>
-    {user ? <button type="button" className="competition-secondary competition-lobby-personal"
-      aria-controls={MY_COMPETITIONS_PANEL_ID} aria-expanded={personalOpen} onClick={() => { void setPersonalOpen(!personalOpen); }}>
+    {user ? <MoreToggle type="button" className="competition-secondary competition-lobby-personal"
+      aria-controls={MY_COMPETITIONS_PANEL_ID} expanded={personalOpen} onClick={() => { void setPersonalOpen(!personalOpen); }}>
       <CircleUserRound size={16} aria-hidden="true" />{t('我的比赛', 'My competitions')}
-    </button> : <AppLink href={`/account${nextQuery(currentPath)}`} prefetch={false} className="competition-secondary competition-lobby-personal">
+    </MoreToggle> : <AppLink href={`/account${nextQuery(currentPath)}`} prefetch={false} className="competition-secondary competition-lobby-personal">
       {t('登录', 'Sign in')}
     </AppLink>}
   </>;

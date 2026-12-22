@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { Check, Copy, Download, Sparkles } from '@app-foundation/icons/lucide';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -552,7 +553,7 @@ function TeacherProfileMcpKeys({ teacherId, active, onBusyChange }: {
       </> : <pre className="teacher-ai-code"><code>{configuration(format, displayToken)}</code></pre>}
       <p className="teacher-ai-note">{t('粘贴到 AI 工具的 MCP 设置中即可。', 'Paste this into your AI tool’s MCP settings.')}</p>
       <details className="teacher-ai-details">
-        <summary tabIndex={0}>{t('自定义名称、权限与有效期', 'Customize key name, permissions and expiry')}</summary>
+        <MoreToggle as="summary" tabIndex={0}>{t('自定义名称、权限与有效期', 'Customize key name, permissions and expiry')}</MoreToggle>
         <div className="teacher-ai-key-fields">
           <label><span>{t('名称备注（可选）', 'Key name (optional)')}</span>
             <input value={label} className="directory-field-control teacher-ai-key-name" maxLength={80}
@@ -609,7 +610,7 @@ function TeacherProfileMcpKeys({ teacherId, active, onBusyChange }: {
         {t('点击上方按钮即可自动生成第一把密钥。', 'Use the button above to generate your first key.')}
       </p>}
       {history.length > 0 && <details className="teacher-ai-details">
-        <summary tabIndex={0}>{t(`历史记录（${history.length} 条已失效）`, `History (${history.length} inactive)`)}</summary>
+        <MoreToggle as="summary" tabIndex={0}>{t(`历史记录（${history.length} 条已失效）`, `History (${history.length} inactive)`)}</MoreToggle>
         <ul className="teacher-ai-token-list">{history.map(record => tokenRow(record, true))}</ul>
       </details>}
     </section>

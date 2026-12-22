@@ -165,9 +165,9 @@ export default function Lookahead() {
         getLabel={v => <span>{v === 'learn' ? <BookOpen size={16} /> : <Dumbbell size={16} />}
           {v === 'learn' ? t('教程', 'Learn') : t('训练', 'Practise')}</span>} />
       <div className="la-tools">
-        <button className="xc-custom" type="button" aria-expanded={editing} aria-controls="la-editor" onClick={() => setEditor(editing ? undefined : 'input')}>
+        <MoreToggle className="xc-custom" type="button" expanded={editing} aria-controls="la-editor" onClick={() => setEditor(editing ? undefined : 'input')}>
           <Pencil size={15} />{t('输入打乱', 'My scramble')}
-        </button>
+        </MoreToggle>
         <button className="xc-custom" type="button" disabled={busy} onClick={() => void shuffle()}>
           <Shuffle size={16} />{busy ? t('打乱中', 'Shuffling') : t('随机一把', 'Random')}
         </button>

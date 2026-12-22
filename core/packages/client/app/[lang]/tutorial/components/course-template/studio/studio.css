@@ -59,8 +59,11 @@
 }
 .studio-outline-chapter { font-weight: 700; }
 .studio-outline-chevron { flex: none; }
-.studio-outline [aria-expanded='false'] > .studio-outline-chevron,
-.studio-stage-shots:not([open]) > summary > .studio-outline-chevron { rotate: -90deg; }
+.studio-outline [aria-expanded='false'] > .studio-outline-chevron { rotate: -90deg; }
+.studio-stage-shots > summary > .more-toggle-chevron { --more-toggle-angle: 0deg; margin-inline-start: 0; transform: rotate(-90deg); }
+.studio-stage-shots[open] > summary > .more-toggle-chevron,
+.studio-toolbar .more-toggle[aria-expanded=true] > .more-toggle-chevron,
+.studio-fold.more-toggle[aria-expanded=true] > .more-toggle-chevron { transform: rotate(0); }
 .studio-outline-section { padding-inline-start: 1.4rem; color: var(--muted-foreground); }
 .studio-outline-section[aria-current='true'] { color: var(--foreground); font-weight: 650; }
 .studio-stage-label { display: block; margin: .2rem 0 .25rem 2.35rem; padding: .15rem .5rem; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer; font: inherit; }

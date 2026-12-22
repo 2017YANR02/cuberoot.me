@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { Camera, Film, Maximize, Timer, Upload, Video } from '@app-foundation/icons/lucide';
 import { HandSkeletonToggle } from './HandSkeletonToggle';
@@ -732,12 +733,12 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
           <strong>{!detector && !cameraConnected
             ? t('无法使用摄像头。请检查相机权限，或选择已有视频。', 'Camera unavailable. Check camera permission or choose an existing video.')
             : t('无法处理当前画面。', 'Could not process the current source.')}</strong>
-          <details><summary>{t('技术详情', 'Technical details')}</summary>{mediaError}</details>
+          <details><MoreToggle as="summary">{t('技术详情', 'Technical details')}</MoreToggle>{mediaError}</details>
         </div>}
         {!finishedTake && workspace && view?.status === 'error' && <div className="video-recon-error" role="alert">
           <strong>{t('无法初始化检测器。', 'Could not initialize the detector.')}</strong>
           <p>{t('请检查模型资源是否可以加载，然后重试。', 'Check that the model files can be loaded, then try again.')}</p>
-          <details><summary>{t('技术详情', 'Technical details')}</summary>{view.error}</details>
+          <details><MoreToggle as="summary">{t('技术详情', 'Technical details')}</MoreToggle>{view.error}</details>
           <button type="button" className="btn-secondary" onClick={() => void workspace.loadModel()}>{t('重新加载检测器', 'Reload detector')}</button>
         </div>}
       </section>

@@ -1,10 +1,11 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import PhotoAlgorithmCards, { Swatch } from './PhotoAlgorithmCards';
 import PhotoLoading from './PhotoLoading';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { CompactSelect } from '@/components/CompactSelect';
 import { tr } from '@/i18n/tr';
 import { COLOR_NAMES, COLOR_ORDER, type CubeColor, type PhotoRecognition } from '@/lib/cube-photo/recognize';
@@ -108,7 +109,7 @@ export default function PhotoResults({ workers, pixels, corners, width, height, 
     {current?.error && !sets.length && <p className="cube-photo-error" role="alert">{tr({ zh: '识别未完成，请重试。', en: 'Analysis did not finish. Please retry.' })}</p>}
     {lookupError && <button className="cube-photo-retry" onClick={() => setRetry(v => v + 1)}><RotateCcw size={15} />{tr({ zh: '重试检索', en: 'Retry lookup' })}</button>}
     {recognition && <details className="cube-photo-details" open={recognition.status !== 'ok' || undefined}>
-      <summary><ChevronDown size={16} />{tr({ zh: '颜色校正', en: 'Color correction' })}</summary>
+      <MoreToggle as="summary" chevronFirst>{tr({ zh: '颜色校正', en: 'Color correction' })}</MoreToggle>
       <div className="cube-photo-color-grids">{(puzzleSize === 4 ? [{ face: 'U', start: 0, count: 16 }, { face: 'F', start: 16, count: 4 }, { face: 'R', start: 20, count: 4 }] : puzzleSize === 2 ? [{ face: 'U', start: 0, count: 4 }, { face: 'F', start: 4, count: 4 }, { face: 'R', start: 8, count: 4 }] : [{ face: 'U', start: 0, count: 9 }, { face: 'F', start: 9, count: 3 }, { face: 'R', start: 12, count: 3 }]).map(({ face, start, count }) => <div key={face}>
         <h4>{face}</h4><div className="cube-photo-color-grid" style={{ gridTemplateColumns: `repeat(${puzzleSize}, 28px)` }}>{recognition.samples.slice(start, start + count).map((sample, offset) => <CompactSelect key={offset}
           className={`cube-photo-color${sample.reliable ? '' : ' is-uncertain'}${sample.corrected ? ' is-corrected' : ''}`}

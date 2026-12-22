@@ -1,3 +1,4 @@
+import MoreToggle from '@/components/MoreToggle';
 import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import BoolToggle from '@/components/BoolToggle';
@@ -105,7 +106,7 @@ function FrameVisibility({ timeline }: { timeline: VideoTimeline | null }) {
         )}</p>
       )}
       <details className="fc-info-note">
-        <summary>{t('如何判断隐藏帧？', 'How are hidden frames detected?')}</summary>
+        <MoreToggle as="summary">{t('如何判断隐藏帧？', 'How are hidden frames detected?')}</MoreToggle>
         {t(
           '工具读取视频轨的剪辑列表，逐帧核对显示时间戳。落在所有播放区间之外的帧记为隐藏帧。解码时仍可用它们作参考。',
           'The tool checks each presentation timestamp against the video track’s edit list. Frames outside all playback intervals are hidden but may still be needed for decoding.',

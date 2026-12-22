@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { useMemo, useState } from 'react';
 import type { AlgCase } from '@cuberoot/shared/alg-types';
 import { useT } from '@/hooks/useT';
@@ -18,7 +19,7 @@ export function FtoRecognition({ set, cases, hrefFor }: {
   const selected = choices.find(c => c.letter === shape);
   if (choices.length !== 12) return null;
   return <details className="fto-recognition">
-    <summary>{set === '1lp' ? t('对照 12 种黄色形状', 'Compare all 12 yellow shapes') : t('看图查三位编号', 'Find a case by shape')}</summary>
+    <MoreToggle as="summary">{set === '1lp' ? t('对照 12 种黄色形状', 'Compare all 12 yellow shapes') : t('看图查三位编号', 'Find a case by shape')}</MoreToggle>
     <p>{set === '1lp'
       ? t('按原表编号点图看公式。6c 已经配好，直接进入 TCP。', 'Choose a shape by its sheet number. 6c is already paired and opens TCP.')
       : t('先选黄色形状，再按中心和角的排列找编号。图下的数字对应 1LP 原表。', 'Choose a yellow shape, then match centers and corners. Numbers refer to the 1LP sheet.')}</p>

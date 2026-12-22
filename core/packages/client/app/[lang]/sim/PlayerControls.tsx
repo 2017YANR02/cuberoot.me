@@ -1,4 +1,5 @@
 'use client';
+import MoreToggle from '@/components/MoreToggle';
 import HumanoitControls from './HumanoitControls';
 import { Tooltip } from '@/components/Tooltip';
 import { useCopy } from '@/hooks/useCopy';
@@ -3674,10 +3675,10 @@ export default function PlayerControls({
             onRetry={() => world?.hands?.retryLoad()} t={t} />
         )}
         {!isTwistyMode && kbVariant === 'alg' && onLibraryPick && <>
-          <button type="button" className="vkb-toggle" aria-expanded={keyboardLibrary}
+          <MoreToggle type="button" className="vkb-toggle" expanded={keyboardLibrary}
             onClick={() => setKeyboardLibrary(value => !value)}>
             {t('从公式库插入', 'Insert from library')}
-          </button>
+          </MoreToggle>
           {keyboardLibrary && <AlgsPanel insert activePuzzle={puzzleKind} onSelect={insertLibraryAlg} />}
         </>}
         {!isTwistyMode && (kbVariant === 'alg' || kbVariant === 'marks') && (

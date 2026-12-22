@@ -1,5 +1,5 @@
+import MoreToggle from '@/components/MoreToggle';
 import { Fragment, useId, useState } from 'react';
-import { ChevronDown } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
 import { coordinate, stickerStyle, useRelationName, useSideName } from './Board';
 import { sharedClues } from './judgment';
@@ -59,11 +59,11 @@ export default function TwoClues({ target, other, focus, reference, visible }: C
     <dl className={s.outcomes}>
       {rows.map(item => <div key={item.relation}>
         <dt>{relation(item.relation)}</dt>
-        <dd>{item.proof ? <button className={`${s.buttonControl} ${s.copy}`} type="button" aria-expanded={open === item.relation}
+        <dd>{item.proof ? <MoreToggle className={`${s.buttonControl} ${s.copy}`} type="button" expanded={open === item.relation}
           aria-controls={id} aria-label={t(`两种都可能，${relation(item.relation)}的例子`, `Either case, example with ${relation(item.relation)}`)}
           onClick={() => setOpen(open === item.relation ? null : item.relation)}>
-          {t('两种都可能', 'Either case')} <ChevronDown size={14} aria-hidden />
-        </button> : item.cases.length === 2 ? t('两种都可能', 'Either case')
+          {t('两种都可能', 'Either case')}
+        </MoreToggle> : item.cases.length === 2 ? t('两种都可能', 'Either case')
           : item.cases[0] ?? t('两种都不符', 'Neither case')}</dd>
       </div>)}
     </dl>

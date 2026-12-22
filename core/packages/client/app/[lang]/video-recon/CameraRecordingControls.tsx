@@ -1,3 +1,4 @@
+import MoreToggle from '@/components/MoreToggle';
 import { useEffect, useId, useState } from 'react';
 import { requestVideoCamera } from '@/lib/video-recon/engine/camera-source';
 import { Camera, CircleX, Download, RefreshCw, Square, Video } from '@app-foundation/icons/lucide';
@@ -228,7 +229,7 @@ export function CameraRecordingControls({
         : inferenceFailure === 'no_supported_opening'
           ? t('无法从画面确认起始状态和完整动作。', 'The opening state and full move sequence could not be verified from the video.')
           : t('实时复盘未完成。', 'Live reconstruction did not finish.')}</p>
-      {searchError && <details><summary>{t('技术详情', 'Technical details')}</summary>{searchError}</details>}
+      {searchError && <details><MoreToggle as="summary">{t('技术详情', 'Technical details')}</MoreToggle>{searchError}</details>}
     </div>}
   </section>;
 }

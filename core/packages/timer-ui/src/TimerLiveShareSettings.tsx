@@ -3,6 +3,7 @@ import { useClipboardFeedback } from './browser-clipboard';
 import { useEffect, useState } from 'react';
 import { TIMER_LIVE_SHARE_COPY as labels, timerLiveWatchUrl } from '@cuberoot/shared/timer/live-share';
 import type { TimerLiveShareController } from './timer-live-share';
+import MoreToggle, { MoreTogglePanel } from './MoreToggle';
 import { RoomQrCode } from './RoomQrModal';
 import './timer-live-share.css';
 
@@ -30,7 +31,7 @@ export function TimerLiveShareSettings({ controller: c, watchBase, language, cop
       {!c.session ? <button type="button" className="hint-btn" disabled={c.busy || c.paused} onClick={() => void c.start()}>
         {c.busy ? tr(labels.creating) : tr(labels.create)}</button> : <>
         <button type="button" className="hint-btn" disabled={c.busy || c.paused} onClick={() => { if (url) void copyLink(url); }}>{feedback?.copied ? tr(labels.copied) : tr(labels.copy)}</button>
-        <button type="button" className="hint-btn" disabled={c.paused} aria-expanded={qr} onClick={() => setQr(!qr)}>{tr(labels.qr)}</button>
+        <MoreToggle className="hint-btn" disabled={c.paused} expanded={qr} onClick={() => setQr(!qr)}>{tr(labels.qr)}</MoreToggle>
         <button type="button" className="hint-btn" disabled={c.busy} onClick={() => void c.stop()}>{tr(labels.end)}</button>
       </>}
     </div>
@@ -41,6 +42,6 @@ export function TimerLiveShareSettings({ controller: c, watchBase, language, cop
     {(c.error || feedback?.copied === false) && <p role="alert">{c.paused && c.session
       ? tr(labels.revokeError)
       : tr(labels.error)}</p>}
-    {qr && url && !c.paused && <RoomQrCode url={url} />}
+    {url && !c.paused && <MoreTogglePanel expanded={qr}><RoomQrCode url={url} /></MoreTogglePanel>}
   </section>;
 }

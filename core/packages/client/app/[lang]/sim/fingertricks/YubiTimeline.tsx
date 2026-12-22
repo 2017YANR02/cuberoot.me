@@ -1,5 +1,6 @@
+import MoreToggle from '@/components/MoreToggle';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
-import { ChevronDown, ChevronUp, Eraser, LockKeyhole, Minus, Pencil, Plus, Redo2, Undo2 } from '@app-foundation/icons/lucide';
+import { Eraser, LockKeyhole, Minus, Pencil, Plus, Redo2, Undo2 } from '@app-foundation/icons/lucide';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useFingerT as useT } from './finger-locale';
@@ -255,8 +256,8 @@ export function YubiTimeline({ ctl, view, frame, jump, settings, configure, yubi
         configure({ height }); return height;
       }}/>}
     <div className="ft-time-head">
-      <button data-finger-control data-ft-button onClick={() => configure({ collapsed: open })} aria-expanded={open}>
-        {open ? <ChevronDown size={16}/> : <ChevronUp size={16}/>}{t('指法时间轴', 'Finger timeline')}</button>
+      <MoreToggle chevron="up" chevronFirst data-finger-control data-ft-button onClick={() => configure({ collapsed: open })} expanded={open}>
+        {t('指法时间轴', 'Finger timeline')}</MoreToggle>
       <button data-finger-control data-ft-button title={t('撤销', 'Undo')} onClick={undo} disabled={!undo || busy}><Undo2 size={16}/></button>
       <button data-finger-control data-ft-button title={t('重做', 'Redo')} onClick={redo} disabled={!redo || busy}><Redo2 size={16}/></button>
       <button data-finger-control data-ft-button aria-label={editLabel} title={editLabel} disabled={busy} onClick={e => edit(items[current], e.currentTarget)}><Pencil size={15}/></button>

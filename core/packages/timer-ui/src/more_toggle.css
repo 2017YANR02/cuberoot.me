@@ -15,7 +15,8 @@
 }
 :where(.more-toggle):hover { color: var(--accent); }
 .more-toggle-chevron { transition: transform 0.18s ease; }
-.more-toggle.is-open > .more-toggle-chevron { transform: rotate(180deg); }
+.more-toggle-chevron[data-direction="right"] { --more-toggle-angle: 90deg; }
+.more-toggle.is-open > .more-toggle-chevron { transform: rotate(var(--more-toggle-angle, 180deg)); }
 
 /* Keep native keyboard activation; replace browser and page-specific markers. */
 summary.more-toggle-summary { list-style: none; cursor: pointer; }
@@ -24,8 +25,8 @@ summary.more-toggle-summary::marker { content: ''; }
 summary.more-toggle-summary::before,
 summary.more-toggle-summary::after { content: none !important; display: none !important; }
 .more-toggle-chevron { flex-shrink: 0; display: inline-block; vertical-align: middle; }
-.more-toggle-summary > .more-toggle-chevron { margin-inline-start: 0.3rem; }
-details[open] > .more-toggle-summary > .more-toggle-chevron { transform: rotate(180deg); }
+.more-toggle-summary > .more-toggle-chevron:last-child { margin-inline-start: 0.3rem; }
+details[open] > .more-toggle-summary > .more-toggle-chevron { transform: rotate(var(--more-toggle-angle, 180deg)); }
 
 /* Native disclosures opt in through their direct MoreToggle summary. */
 @media screen and (prefers-reduced-motion: no-preference) {
@@ -76,7 +77,8 @@ details[open] > .more-toggle-summary > .more-toggle-chevron { transform: rotate(
 }
 .more-toggle-panel[data-axis="horizontal"][data-animate="false"] { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  .more-toggle-chevron, .more-toggle-panel, .more-toggle-panel[data-axis="horizontal"] { transition: none; animation: none; }
+  .more-toggle-chevron { transition: none !important; }
+  .more-toggle-panel, .more-toggle-panel[data-axis="horizontal"] { transition: none; animation: none; }
   .more-toggle-panel[data-open="true"] > .more-toggle-panel-content { overflow: visible; }
   .more-toggle-panel[data-axis="horizontal"][data-open="false"] { display: none; }
   .more-toggle-panel[data-axis="horizontal"][data-open="true"] { clip-path: none; }

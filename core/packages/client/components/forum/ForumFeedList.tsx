@@ -1,10 +1,11 @@
 'use client';
 
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { forumDistributionUrl } from '@cuberoot/shared/forum';
 import { ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
-import { ChevronRight, Eye, Heart, MessageCircle } from '@app-foundation/icons/lucide';
+import { Eye, Heart, MessageCircle } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
 import PersonLink from '@/components/PersonLink';
 import { tr, useLang } from '@/i18n/tr';
@@ -166,21 +167,18 @@ export function ForumFeedList<T extends ForumFeedThread>({ threads, compact = fa
                 >
                   <MessageCircle size={14} aria-hidden="true" />
                   <span className="community-feed-count" aria-hidden="true">{formatCount(thread.replyCount, lang)}</span>
-                </Link> : <button
+                </Link> : <MoreToggle chevron="right"
                   type="button"
                   id={`${repliesId}-trigger-${thread.id}`}
                   className="community-feed-meta-action"
                   aria-label={tr({ zh: `${expanded[thread.id] ? '收起' : '展开'} ${thread.replyCount} 条回复`, en: `${expanded[thread.id] ? 'Collapse' : 'Expand'} ${thread.replyCount} replies` })}
-                  aria-expanded={!!expanded[thread.id]}
+                  expanded={!!expanded[thread.id]}
                   aria-controls={`${repliesId}-${thread.id}`}
                   onClick={() => setExpanded(previous => ({ ...previous, [thread.id]: !previous[thread.id] }))}
                 >
                   <MessageCircle size={14} aria-hidden="true" />
-                  <span className="community-feed-reply-count" aria-hidden="true">
-                    <span className="community-feed-count">{formatCount(thread.replyCount, lang)}</span>
-                    <ChevronRight className="community-feed-reply-chevron" size={12} />
-                  </span>
-                </button>}
+                  <span className="community-feed-count" aria-hidden="true">{formatCount(thread.replyCount, lang)}</span>
+                </MoreToggle>}
                 <Link
                   href={`/forum/t/${thread.id}`}
                   prefetch={false}
@@ -192,25 +190,20 @@ export function ForumFeedList<T extends ForumFeedThread>({ threads, compact = fa
                   <span className="community-feed-count" aria-hidden="true">{formatCount(thread.viewCount, lang)}</span>
                 </Link>
               </div>
-              {!compact && thread.replyCount > 0 && <div
+              {!compact && thread.replyCount > 0 && <MoreTogglePanel
                 id={`${repliesId}-${thread.id}`}
-                className="community-feed-replies-panel"
-                data-open={!!expanded[thread.id]}
-                aria-hidden={!expanded[thread.id]}
-                inert={!expanded[thread.id]}
+                expanded={!!expanded[thread.id]}
               >
-                <div className="community-feed-replies-clip">
-                  {expanded[thread.id] !== undefined && <ForumFeedReplies
-                    key={`${thread.id}:${ownerKey}:${isAdmin}`}
-                    threadId={thread.id}
-                    open={!!expanded[thread.id]}
-                    onCollapse={() => {
-                      setExpanded(previous => ({ ...previous, [thread.id]: false }));
-                      document.getElementById(`${repliesId}-trigger-${thread.id}`)?.focus({ preventScroll: true });
-                    }}
-                  />}
-                </div>
-              </div>}
+                <ForumFeedReplies
+                  key={`${thread.id}:${ownerKey}:${isAdmin}`}
+                  threadId={thread.id}
+                  open={!!expanded[thread.id]}
+                  onCollapse={() => {
+                    setExpanded(previous => ({ ...previous, [thread.id]: false }));
+                    document.getElementById(`${repliesId}-trigger-${thread.id}`)?.focus({ preventScroll: true });
+                  }}
+                />
+              </MoreTogglePanel>}
             </div>
           </article>
         );

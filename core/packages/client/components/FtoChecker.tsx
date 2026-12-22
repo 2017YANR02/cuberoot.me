@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { useHashHighlight } from '@/hooks/useHashHighlight';
 import { useRef, useState } from 'react';
 import type { AlgCase } from '@cuberoot/shared/alg-types';
@@ -25,7 +26,7 @@ export function FtoChecker(props: Props) {
     },
   });
   return <details id="fto-check" ref={panel} className="fto-checker">
-    <summary>{t('用这张图校验公式', 'Check an algorithm against this diagram')}</summary>
+    <MoreToggle as="summary">{t('用这张图校验公式', 'Check an algorithm against this diagram')}</MoreToggle>
     <CheckForm key={props.initial} {...props} />
   </details>;
 }

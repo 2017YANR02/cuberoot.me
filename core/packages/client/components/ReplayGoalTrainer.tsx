@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import dynamic from 'next/dynamic';
 import { reviewCamera } from '@cuberoot/timer-ui/reconstruct/replay-view';
 import { useEffect, useRef, useState } from 'react';
@@ -99,12 +100,12 @@ export default function ReplayGoalTrainer({owner, set, caseId, session}: {owner:
         <ReplayPracticeCube setup={viewSetup} slot={session.slot} set={set} size={160} alt={t('当前练习局面','Current practice position')}/>}
       {goal!=='recognition' && line && !attempt && <div className="rr-actions"><button className="rr-action" type="button" aria-pressed={stepping}
         onClick={()=>{setStep(0);setStepping(!stepping);}}>{stepping?t('收起逐步跟练','Close walkthrough'):t('逐步跟练','Step through')}</button></div>}
-      {goal!=='recognition' && <><details><summary>{t('起始打乱','Starting scramble')}</summary><code>{inViewerGrip(setup, session.slot) ?? setup}</code></details>
+      {goal!=='recognition' && <><details><MoreToggle as="summary">{t('起始打乱','Starting scramble')}</MoreToggle><code>{inViewerGrip(setup, session.slot) ?? setup}</code></details>
         {line && <p>{route==='reference'?t('参考解','Reference'):route==='recorded'?t('原解','Recorded'):t('练习路线','Practice moves')}{session.slot && shownLine && t('（当前视角）',' (as viewed)')}&ensp;<code>{(shownLine ?? line).split(/\s+/).map((m,i)=><span key={i}>{i>0?' ':''}{drill.entryAfter===i && <b> | </b>}{stepping && step===i+1 ? <strong aria-current="step"><u>{m}</u></strong> : m}</span>)}</code>
           {route==='recorded' && drill.recordedTurns!=null && ' '+drill.recordedTurns+' HTM'}
           {route==='reference' && drill.referenceTurns!=null && ' '+drill.referenceTurns+' HTM'}
           {drill.entryAfter!=null && <small>{t(' ｜ 后进入目标段',' Target stage begins after |')}</small>}</p>}</>}
-      {goal!=='recognition' && <details><summary>{t('智能魔方转动间隔','Smart cube turn intervals')}</summary>
+      {goal!=='recognition' && <details><MoreToggle as="summary">{t('智能魔方转动间隔','Smart cube turn intervals')}</MoreToggle>
         <p>{t('连接后记录首末转动用时和最长相邻转动间隔。','Connect to measure first-to-last turn time and the longest gap between turns.')}</p>
         <button className="rr-action" type="button" disabled={!!attempt} onClick={()=>cube.status.connected?cube.disconnect():void cube.connect().catch(()=>
           setFeedback(t('连接未完成，可继续手动计时。','Connection incomplete. Manual timing is available.')))}>

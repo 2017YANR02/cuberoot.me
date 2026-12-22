@@ -1,4 +1,5 @@
 'use client';
+import MoreToggle from '@/components/MoreToggle';
 import { ClearButton } from '@/components/ClearButton';
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
@@ -763,8 +764,8 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
   const cueProperties = !!(timelineCue || selectedCallout);
   const panelTitle = cueProperties ? timelineCue?.kind === 'highlight'
     ? t('高亮设置', 'Highlight settings') : t('气泡设置', 'Callout settings') : propertiesLabel;
-  const panelButton = (!currentCase || cueProperties) && <button type="button" className="studio-button"
-    aria-expanded={inspector} onClick={() => setInspector(!inspector)}>{tr(propertiesLabel)}<ChevronDown size={14} /></button>;
+  const panelButton = (!currentCase || cueProperties) && <MoreToggle type="button" className="studio-button"
+    expanded={inspector} onClick={() => setInspector(!inspector)}>{tr(propertiesLabel)}</MoreToggle>;
   const workspace = <>
       <section className="studio-workspace" aria-label={tr(t('编辑画布', 'Editing canvas'))}>
         <div className="studio-switch studio-language" aria-label={tr(t('文案语言', 'Copy language'))}>
@@ -916,8 +917,8 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
                 {[.5, 1, 1.5, 2].map(value => <option key={value} value={value}>{value}×</option>)}
               </select>
             </div>
-            <button type="button" className="studio-button studio-fold" aria-expanded={!folded} onClick={() => setFolded(!folded)}>
-              <ChevronDown size={16} />{tr(t('时间轴', 'Timeline'))}</button>
+            <MoreToggle chevronFirst type="button" className="studio-button studio-fold" expanded={!folded} onClick={() => setFolded(!folded)}>
+              {tr(t('时间轴', 'Timeline'))}</MoreToggle>
             <button className="studio-button" onClick={() => startCapture('setup')}>{tr(t('设置状态', 'Set up cube'))}</button>
             <button className="studio-button" onClick={() => startCapture('moves')}>{tr(t('录制动作', 'Record moves'))}</button>
             <button className="studio-button" onClick={() => saveView('opening')}>{tr(t('设为开场视角', 'Set opening view'))}</button>
@@ -1102,8 +1103,8 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
         <StudioIconButton onClick={() => undo()} disabled={!history.past.length} label={t('撤销', 'Undo')}><Undo2 size={18} /></StudioIconButton>
         <StudioIconButton onClick={() => undo(true)} disabled={!history.future.length} label={t('重做', 'Redo')}><Redo2 size={18} /></StudioIconButton>
         <span className="studio-divider" />
-        <button className="studio-button" aria-expanded={outline} onClick={() => setOutline(!outline)}>
-          <ChevronDown size={15} />{tr(t('目录', 'Outline'))}</button>
+        <MoreToggle chevronFirst className="studio-button" expanded={outline} onClick={() => setOutline(!outline)}>
+          {tr(t('目录', 'Outline'))}</MoreToggle>
         {section?.kind === 'animation' && <>
           <button className="studio-button studio-add" onClick={() => addScene()}><Plus size={17} />{tr(t('新增镜头', 'Add scene'))}</button>
           <StudioIconButton onClick={() => addScene(true)} disabled={!scene} label={t('复制镜头', 'Duplicate scene')}><Copy size={17} /></StudioIconButton>
@@ -1188,7 +1189,7 @@ export default function TutorialStudio({ course, source, initialSelection, onExi
                   onClick={() => selectScene(index)}>{tr(label, language)}</button>}
                 {active && (sceneEnd - index === 1 ? renderShot(shot, index)
                   : <details className="studio-stage-shots">
-                    <summary><ChevronDown className="studio-outline-chevron" size={15} aria-hidden="true" />{tr(t('阶段内镜头', 'Scenes in this stage'))}</summary>
+                    <MoreToggle as="summary" chevronFirst>{tr(t('阶段内镜头', 'Scenes in this stage'))}</MoreToggle>
                     {part.scenes.slice(index, sceneEnd).map((entry, offset) => renderShot(entry, index + offset))}
                   </details>)}
               </div>;

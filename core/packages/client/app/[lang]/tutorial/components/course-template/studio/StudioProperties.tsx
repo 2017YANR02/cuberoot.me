@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Box, Camera, CircleDot, Plus, Trash2 } from '@app-foundation/icons/lucide';
 import AlgInput, { type AlgInputHandle } from '@/components/AlgInput';
@@ -176,7 +177,7 @@ function SupplementFields({ value, language, update }: {
   const count = value?.moves.trim().split(/\s+/).filter(Boolean).length ?? 0;
   const pause = value?.pause;
   return <details className="studio-details studio-inspector-group">
-    <summary>{tr(t('补充演示', 'Supplementary demo'))}</summary>
+    <MoreToggle as="summary">{tr(t('补充演示', 'Supplementary demo'))}</MoreToggle>
     <Toggle label={t('在说明下方显示演示按钮', 'Show a demo button below the caption')} checked={!!value}
       onChange={checked => update(checked ? { label: t('查看补充演示', 'Watch supplementary demo'), moves: '', note: t('', '') } : undefined)} />
     {value && <>
@@ -293,7 +294,7 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
       {scene && !isFto && <button className="studio-button studio-block-button" disabled={captureActive} onClick={() => onCapture('moves')}>
         <CircleDot size={16} />{tr(t('录制动作', 'Record moves'))}</button>}
       <details className="studio-details">
-        <summary>{tr(t('状态记号与动作', 'State notation and moves'))}</summary>
+        <MoreToggle as="summary">{tr(t('状态记号与动作', 'State notation and moves'))}</MoreToggle>
         {(isFto || !scene || scene.setup !== undefined) && <AlgField normalize={normalize} label={t('起始状态', 'Opening state')}
           value={scene?.setup ?? section?.demo.setup ?? ''}
           onChange={value => scene && (!isFto || scene.setup !== undefined) ? setScene({ setup: String(value) }) : setDemo({ setup: String(value) })} />}
@@ -322,7 +323,7 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
       <button className="studio-button studio-block-button" onClick={() => onSaveView(scene?.inspection ? 'inspection' : 'opening')}>
         <Camera size={16} />{tr(t('保存当前视角', 'Save current view'))}</button>
       <details className="studio-details">
-        <summary>{tr(t('视角与转场', 'Camera and transition'))}</summary>
+        <MoreToggle as="summary">{tr(t('视角与转场', 'Camera and transition'))}</MoreToggle>
         <ViewFields value={(isFto ? section?.demo.sceneRot : scene?.sceneRotBeforeTurn ?? section?.demo.sceneRot) ?? HOME_SCENE_ROT} update={sceneRot => scene && !isFto ? setScene({ sceneRotBeforeTurn: sceneRot }) : setDemo({ sceneRot })} />
         {scene && !isFto && <>
           <Toggle label={t('先转体观察再播放', 'Inspect before playing')} checked={!!scene.inspection}
@@ -343,7 +344,7 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
     </section>}
     {scene && !isFto && <SupplementFields value={scene.supplement} language={language} update={supplement => setScene({ supplement })} />}
     {scene && <details className="studio-details studio-inspector-group">
-      <summary>{tr(t('说明、阶段标题与气泡', 'Copy, stage titles, and callouts'))}</summary>
+      <MoreToggle as="summary">{tr(t('说明、阶段标题与气泡', 'Copy, stage titles, and callouts'))}</MoreToggle>
       <TextField label={t('镜头说明', 'Scene copy')} value={scene.note} language={language} multiline onChange={note => setScene({ note })} />
       <Toggle label={t('用此镜头开始新阶段', 'Start a new stage here')} checked={!!scene.stageTitle}
         onChange={checked => setScene({ stageTitle: checked ? { label: scene.title } : undefined })} />
@@ -393,7 +394,7 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
       <OrderActions level="scene" {...action} />
     </details>}
     {scene && !isFto && <details className="studio-details studio-inspector-group">
-      <summary>{tr(t('镜头着色', 'Scene coloring'))}</summary>
+      <MoreToggle as="summary">{tr(t('镜头着色', 'Scene coloring'))}</MoreToggle>
       <Toggle label={t('覆盖前一镜头的着色', 'Override previous coloring')} checked={!!scene.focus}
         onChange={checked => setScene({ focus: checked ? allPieces : undefined })} />
       {scene.focus && <FocusFields focus={scene.focus} update={focus => setScene({ focus })} />}
@@ -401,7 +402,7 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
         onChange={revealFocus => setScene({ revealFocus })} />
     </details>}
     {section && <details className="studio-details studio-inspector-group" open={!scene || undefined}>
-      <summary>{tr(t('小节设置', 'Section settings'))}</summary>
+      <MoreToggle as="summary">{tr(t('小节设置', 'Section settings'))}</MoreToggle>
       <Field label={t('画面类型', 'Screen type')}>
         <select className="studio-input" value={section.kind} onChange={event => {
           const kind = event.target.value as StudioSection['kind'];
@@ -449,12 +450,12 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
           onChange={setup => editSection(item => ({ ...item, after: { ...item.after, setup: String(setup) } }))} />
         {isFto && <>
           <FtoFocusField value={section.demo.ftoFocusStickers} onChange={ftoFocusStickers => setDemo({ ftoFocusStickers })} />
-          <details className="studio-details"><summary>{tr(t('目标状态着色', 'Goal state coloring'))}</summary>
+          <details className="studio-details"><MoreToggle as="summary">{tr(t('目标状态着色', 'Goal state coloring'))}</MoreToggle>
             <FtoFocusField value={section.after.ftoFocusStickers}
               onChange={ftoFocusStickers => editSection(item => ({ ...item, after: { ...item.after, ftoFocusStickers } }))} />
           </details>
         </>}
-        {!isFto && <details className="studio-details"><summary>{tr(t('目标状态着色', 'Goal state coloring'))}</summary>
+        {!isFto && <details className="studio-details"><MoreToggle as="summary">{tr(t('目标状态着色', 'Goal state coloring'))}</MoreToggle>
           <FocusFields focus={section.after.focus} update={focus => editSection(item => ({ ...item, after: { ...item.after, focus } }))} /></details>}
       </>}
       {section.kind === 'gallery' && <>
@@ -533,7 +534,7 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
             <button className="studio-button" onClick={() => patch({
               focus: {}, hideUnselected: true, opacity: diagram.opacity === 1 ? .5 : diagram.opacity,
             })}>{tr(t('只显示手涂贴纸', 'Show only painted stickers'))}</button>
-            <details className="studio-details"><summary>{tr(t('选择保留原色的块', 'Pieces to keep in color'))}</summary>
+            <details className="studio-details"><MoreToggle as="summary">{tr(t('选择保留原色的块', 'Pieces to keep in color'))}</MoreToggle>
               <FocusFields focus={diagram.focus} update={focus => patch({ focus })} />
             </details>
           </div>;
@@ -562,7 +563,7 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
             </select>
           </Field>}
           <AlgField normalize={normalize} label={t('卡片魔方状态', 'Card cube state')} value={card.setup} onChange={setup => changeCard(card.id, { setup: String(setup) })} />
-          {!isFto && <details className="studio-details"><summary>{tr(t('卡片着色', 'Card coloring'))}</summary>
+          {!isFto && <details className="studio-details"><MoreToggle as="summary">{tr(t('卡片着色', 'Card coloring'))}</MoreToggle>
             <FocusFields focus={card.focus} update={focus => changeCard(card.id, { focus })} /></details>}
           <button className="studio-button" onClick={() => editSection(item => ({ ...item, cards: item.cards.filter(value => value.id !== card.id) }))}>
             {tr(t('删除卡片', 'Remove card'))}</button>
@@ -572,7 +573,7 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
         }] }))}><Plus size={15} />{tr(t('新增卡片', 'Add card'))}</button>
       </>}
       {!isFto && section.kind !== 'gallery' && section.kind !== 'cards' && section.kind !== 'reading' && <details className="studio-details">
-        <summary>{tr(t('默认着色与案例切换', 'Default coloring and case transitions'))}</summary>
+        <MoreToggle as="summary">{tr(t('默认着色与案例切换', 'Default coloring and case transitions'))}</MoreToggle>
         <FocusFields focus={section.demo.focus} update={focus => setDemo({ focus })} />
         {section.kind === 'animation' && <>
           <Toggle label={t('指定切换时淡出淡入的色块', 'Choose which stickers fade during a cut')} checked={!!section.demo.setupCutFadeFocus}
@@ -581,7 +582,7 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
         </>}
       </details>}
       {(section.kind === 'reading' || (isFto && section.kind === 'animation')) && <details className="studio-details">
-        <summary>{tr(t('小节链接', 'Section links'))}</summary>
+        <MoreToggle as="summary">{tr(t('小节链接', 'Section links'))}</MoreToggle>
         {section.links?.map((link, index) => <div className="studio-cue" key={index}>
           <TextField label={t('链接文字', 'Link text')} value={link.label} language={language}
             onChange={label => editSection(item => ({ ...item, links: item.links?.map((entry, i) => i === index ? { ...entry, label } : entry) }))} />
@@ -605,7 +606,7 @@ export function StudioProperties({ chapter, section, scene, language, editChapte
       <OrderActions level="section" {...action} />
     </details>}
     {chapter && <details className="studio-details studio-inspector-group" open={!section || undefined}>
-      <summary>{tr(t('章节设置', 'Chapter settings'))}</summary>
+      <MoreToggle as="summary">{tr(t('章节设置', 'Chapter settings'))}</MoreToggle>
       <TextField label={t('章节标题', 'Chapter title')} value={chapter.title} language={language}
         onChange={title => editChapter(item => ({ ...item, title }))} />
       <OrderActions level="chapter" {...action} />

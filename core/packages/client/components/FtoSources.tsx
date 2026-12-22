@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import type { AlgCase, AlgEntry } from '@cuberoot/shared/alg-types';
 import { tr } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
@@ -75,7 +76,7 @@ function Credits({ entries }: { entries: AlgEntry[] }) {
     {entries.map(({ alg, ftoSources }) => ftoSources?.length ? <li key={alg}>
       <code>{alg}</code>
       <details>
-        <summary>{t('原式与出处', 'Originals and credits')} ({ftoSources.length})</summary>
+        <MoreToggle as="summary">{t('原式与出处', 'Originals and credits')} ({ftoSources.length})</MoreToggle>
         {ftoSources.map(({ source, raw, prefix, suffix }, i) => <div key={i} className="fto-original">
           <span><Source source={source} /></span>
           <span>{source.startsWith('LowCubes/') ? 'EIF' : 'CIF'} <code>{raw}</code>

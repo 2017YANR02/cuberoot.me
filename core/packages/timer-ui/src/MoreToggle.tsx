@@ -1,34 +1,45 @@
 'use client';
 
 import { useState, type ComponentPropsWithRef } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react';
 import './more_toggle.css';
 
 type MotionProps = { animate?: boolean };
 
-export type ButtonProps = Omit<ComponentPropsWithRef<'button'>, 'onToggle'> & MotionProps & {
+type TriggerProps = MotionProps & {
+  /** Direction when closed. Right and up both open towards the content below. */
+  chevron?: 'down' | 'right' | 'up';
+  chevronFirst?: boolean;
+};
+
+function triggerContent({ children, chevron = 'down', chevronFirst }: TriggerProps & { children?: React.ReactNode }) {
+  const Icon = chevron === 'right' ? ChevronRight : chevron === 'up' ? ChevronUp : ChevronDown;
+  const icon = <Icon size={15} className="more-toggle-chevron" data-direction={chevron} aria-hidden="true" />;
+  return chevronFirst ? <>{icon}{children}</> : <>{children}{icon}</>;
+}
+
+export type ButtonProps = Omit<ComponentPropsWithRef<'button'>, 'onToggle'> & TriggerProps & {
   as?: 'button';
   expanded: boolean;
   onToggle?: () => void;
 };
-export type SummaryProps = ComponentPropsWithRef<'summary'> & MotionProps & {
+export type SummaryProps = ComponentPropsWithRef<'summary'> & TriggerProps & {
   as: 'summary';
 };
 
 /** Shared disclosure trigger. Summary keeps native details semantics and needs no state. */
 export default function MoreToggle(props: ButtonProps | SummaryProps) {
   if (props.as === 'summary') {
-    const { as: _as, children, className, animate = true, ...rest } = props;
+    const { as: _as, children, chevron, chevronFirst, className, animate = true, ...rest } = props;
     return <summary {...rest} data-animate={animate} className={`more-toggle-summary${className ? ` ${className}` : ''}`}>
-      {children}<ChevronDown size={15} className="more-toggle-chevron" aria-hidden="true" />
+      {triggerContent({ children, chevron, chevronFirst })}
     </summary>;
   }
-  const { as: _as, expanded, onToggle, onClick, children, className, animate = true, ...rest } = props;
+  const { as: _as, expanded, onToggle, onClick, children, chevron, chevronFirst, className, animate = true, ...rest } = props;
   return <button {...rest} data-animate={animate} type={props.type ?? 'button'}
     className={`more-toggle${expanded ? ' is-open' : ''}${className ? ` ${className}` : ''}`}
     onClick={onClick ?? onToggle} aria-expanded={expanded}>
-    {children}
-    <ChevronDown size={15} className="more-toggle-chevron" aria-hidden="true" />
+    {triggerContent({ children, chevron, chevronFirst })}
   </button>;
 }
 

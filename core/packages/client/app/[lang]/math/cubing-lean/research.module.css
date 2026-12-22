@@ -108,8 +108,8 @@
 .result small { display: block; color: var(--subtle); font-size: .75rem; margin-top: auto; }
 .proofToggle { gap: 8px; min-height: 40px; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 6px; color: var(--ink); background: transparent; font-size: .85rem; font-weight: 600; }
 .result .proofToggle { margin-top: 15px; width: 100%; }
-.proofToggle .chevron, .experiment .chevron { margin-left: auto; }
-.proofToggle[aria-expanded="true"] .chevron, .experiment[open] .chevron { transform: rotate(180deg); }
+.proofToggle :global(.more-toggle-chevron), .experiment :global(.more-toggle-chevron) { margin-left: auto; }
+.proofToggle[aria-expanded="true"] :global(.more-toggle-chevron), .experiment[open] :global(.more-toggle-chevron) { transform: rotate(180deg); }
 .resultSource { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
 .section p.note { margin: 14px 0 17px; font-size: .86rem; }
 .code { margin: 12px 0; border-radius: 9px; border: 1px solid var(--rule); overflow: hidden; background: var(--wash); }

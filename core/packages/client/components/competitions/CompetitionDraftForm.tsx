@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, Check, ChevronDown } from '@app-foundation/icons/lucide';
+import { ArrowRight, Check } from '@app-foundation/icons/lucide';
 import { WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import AppLink from '@/components/AppLink';
 import MoreToggle from '@/components/MoreToggle';
@@ -381,10 +381,10 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
   const showScheduleError = !!error && error === scheduleIssue;
   const summary = <aside className="competition-draft-summary" data-expanded={fixedSummary || summaryOpen || undefined} data-fixed={fixedSummary || undefined}>
     <h2>{summaryLabel}</h2>
-    {!fixedSummary && <button type="button" className="competition-summary-toggle" aria-expanded={summaryOpen} aria-controls={summaryId}
+    {!fixedSummary && <MoreToggle type="button" className="competition-summary-toggle" expanded={summaryOpen} aria-controls={summaryId}
       onClick={() => setSummaryOpen(value => !value)}>
-      {summaryLabel}<ChevronDown size={18} aria-hidden />
-    </button>}
+      {summaryLabel}
+    </MoreToggle>}
     <div id={summaryId} className="competition-summary-content">
       <strong>{primaryTitle.trim() || alternateTitle.trim() || t('未命名比赛', 'Untitled competition')}</strong>
       {organizerName && <p>{organizerName}</p>}

@@ -1,9 +1,37 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 
 describe('MoreToggle disclosure semantics', () => {
+  it('keeps the original chevron direction and position for specialized triggers', () => {
+    const html = renderToStaticMarkup(createElement(MoreToggle, {
+      as: 'summary', chevron: 'right', chevronFirst: true,
+    }, 'History'));
+    expect(html).toContain('data-direction="right"');
+    expect(html).toContain('</svg>History</summary>');
+    expect(html.match(/<svg/g)).toHaveLength(1);
+  });
+  it('reserves raw summaries for action popovers', () => {
+    const unexpected: string[] = [];
+    for (const dir of ['app', 'components', '../app-ui/src', '../timer-ui/src']) {
+      const base = resolve(import.meta.dirname, '..', dir);
+      for (const name of readdirSync(base, { recursive: true, encoding: 'utf8' })) {
+        if (!name.endsWith('.tsx')) continue;
+        const file = `${dir}/${name.replaceAll('\\', '/')}`;
+        if (file === '../timer-ui/src/MoreToggle.tsx') continue;
+        const source = readFileSync(resolve(base, name), 'utf8');
+        for (const [line] of source.matchAll(/<summary\b[^\n]*/g)) {
+          if (file.endsWith('/music/page.tsx') && line.includes('<MoreHorizontal ')) continue;
+          if (file.endsWith('/TeacherDirectoryEditor.tsx') && line.includes('className="platform-button"')) continue;
+          unexpected.push(file);
+        }
+      }
+    }
+    expect(unexpected).toEqual([]);
+  });
   it('keeps summary as a direct native details child without a nested button', () => {
     const html = renderToStaticMarkup(createElement('details', { open: true },
       createElement(MoreToggle, { as: 'summary', className: 'section-title' }, 'Advanced'),

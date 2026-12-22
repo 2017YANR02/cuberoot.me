@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { useRef, useState, type FormEvent } from 'react';
 import { Check, Copy, Pencil, Undo2 } from '@app-foundation/icons/lucide';
 import { useCopy } from '@/hooks/useCopy';
@@ -156,7 +157,7 @@ function Report({ match, edit, makeup }: { match: Match; edit: (index: number) =
         <div className={c.row}><span>{t('上轮平衡顺序后', 'Previous, order balanced')}</span><b>{summary(previous)}</b></div>
         <div className={c.row}><span>{t('本轮平衡顺序后', 'Current, order balanced')}</span><b>{summary(report)}</b></div>
         <details className={s.previous}>
-          <summary>{t('上轮成绩和打乱', 'Previous times and scrambles')}</summary>
+          <MoreToggle as="summary">{t('上轮成绩和打乱', 'Previous times and scrambles')}</MoreToggle>
           <p>{completion(previous.failed, previous.rows.length)}</p>
           <p>{reviewNote(previous.sensitivity)}</p>
           {lines(previous.rows).map((line, i) => <p key={i}>{line}</p>)}

@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { Fragment, useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ComponentProps, type ComponentType, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Check, Lightbulb, RotateCcw } from '@app-foundation/icons/lucide';
 import { Color } from 'three';
@@ -1233,10 +1234,10 @@ function Practice({ section, puzzle, orientation }: { section: CourseSection; pu
       <button type="button" className="course-control" onClick={() => { setReady(false); setHistory([]); reset(value => value + 1); }}>
         <RotateCcw size={16} aria-hidden="true" />{tr(labels.restart)}
       </button>
-      <button type="button" className="course-control" aria-expanded={showHint} disabled={finished} onClick={() => setShowHint(value => !value)}>
+      <MoreToggle type="button" className="course-control" expanded={showHint} disabled={finished} onClick={() => setShowHint(value => !value)}>
         <Lightbulb size={16} aria-hidden="true" />
         {tr(showHint ? { zh: '关闭提示', en: 'Hide hint' } : { zh: '获取提示', en: 'Show hint' })}
-      </button>
+      </MoreToggle>
     </div>
   </>;
 }

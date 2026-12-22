@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { readExecution, useRecordedGroups } from '@/lib/replay-recorded-segment';
 import { practiceSlot, whiteBottomScramble } from '@/lib/replay-practice-view';
 import { recordingRotation, reviewAlg, reviewCamera } from '@cuberoot/timer-ui/reconstruct/replay-view';
@@ -224,21 +225,21 @@ export default function ReplayStageCard({id, stage: source, origin, playing, tog
     {finding && <p>{finding}</p>}
     {stage.instruction && <p>{stage.instruction}</p>}
     <div className="rr-actions">
-      {hasPlayer && <button className="rr-action" type="button" aria-expanded={playing} onClick={toggle}>{playing ? t('收起模拟','Close simulation')
-        : reference ? t('模拟对比','Compare solutions') : t('跟练本段原解','Rehearse recorded moves')}</button>}
+      {hasPlayer && <MoreToggle className="rr-action" type="button" expanded={playing} onClick={toggle}>{playing ? t('收起模拟','Close simulation')
+        : reference ? t('模拟对比','Compare solutions') : t('跟练本段原解','Rehearse recorded moves')}</MoreToggle>}
       {(stage.slot || stage.formula) && <StagePractice stage={stage} origin={origin}/>}
       {stage.key === 'cross' && <AppLink className="site-assistant-action" target="_blank" rel="noopener noreferrer" href="/alg/3x3/cross">{t('练十字','Practise cross')}</AppLink>}
     </div>
-    {origin && (stage.fingerprint || stage.formula) && <details onToggle={e=>setChooseGoal(e.currentTarget.open)}><summary>{t('选择练法','Choose a drill')}</summary>
+    {origin && (stage.fingerprint || stage.formula) && <details onToggle={e=>setChooseGoal(e.currentTarget.open)}><MoreToggle as="summary">{t('选择练法','Choose a drill')}</MoreToggle>
       <div className="rr-actions">{chooseGoal && (['recognition','execution','transition','routes'] as const)
         .filter(goal => goal==='routes' ? original && reference && stage.setup : goal==='transition' ? stage.clips?.some(c=>c.kind==='transition') : true)
         .map(goal=><StagePractice key={goal} stage={stage} origin={origin} goal={goal}/>)}</div></details>}
-    {!!stage.clips?.length && <details><summary>{t('衔接与停顿回放','Transitions and pauses')}{!!stage.gapCount && t(` ${stage.gapCount} 处超过 0.5 秒`,` ${stage.gapCount} gaps over 0.5 s`)}</summary>
+    {!!stage.clips?.length && <details><MoreToggle as="summary">{t('衔接与停顿回放','Transitions and pauses')}{!!stage.gapCount && t(` ${stage.gapCount} 处超过 0.5 秒`,` ${stage.gapCount} gaps over 0.5 s`)}</MoreToggle>
       <div className="rr-actions">{stage.clips.map(c => simulate(c.kind === 'transition' ? t('从上一段连做','Play from previous stage') :
         t(`第 ${c.first}–${c.last} 步 ${seconds(c.ms)} 秒`,`Moves ${c.first}–${c.last} ${seconds(c.ms)} s`),c.setup,c.alg,c.startMs!=null && c.endMs!=null ? t(
           `原记录 ${seconds(c.startMs)}–${seconds(c.endMs)} 秒 ${c.kind==='transition'?'跨段衔接':c.beforeExecution?'起手前':'执行中'}`,
           `Recorded ${seconds(c.startMs)}–${seconds(c.endMs)} s ${c.kind==='transition'?'transition':c.beforeExecution?'stage entry':'during execution'}`) : undefined, stage.slot, true))}</div></details>}
-    {!!stage.alternatives?.length && stage.setup && <details><summary>{t('比较其他空槽','Compare other open slots')}</summary>
+    {!!stage.alternatives?.length && stage.setup && <details><MoreToggle as="summary">{t('比较其他空槽','Compare other open slots')}</MoreToggle>
       <p>{t('先从本段起点选一对，再查看各槽的路线。每条参考都保留十字和已完成的槽。','Choose your next pair from the stage start, then check the routes. Every line preserves the cross and completed slots.')}</p>
       <div className="rr-actions">{stage.alternatives.map(a => simulate(`${a.slot} ${a.turns} HTM`,stage.setup!,a.alg,undefined,a.slot))}</div>
       <small>{t('复做 5 次，每次先报出想选的槽，再看路线。记录所选路线的步数和下一对起手前用时。','Repeat five times. Name the slot before revealing the routes. Log its insertion count and the next pair’s entry time.')}</small></details>}

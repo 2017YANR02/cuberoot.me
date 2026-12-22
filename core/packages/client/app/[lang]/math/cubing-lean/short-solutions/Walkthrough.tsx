@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { useState } from 'react';
 import { ArrowRight, ArrowUpRight } from '@app-foundation/icons/lucide';
 import CubeModel from './CubeModel';
@@ -81,7 +82,7 @@ export default function Walkthrough({ onExplore }: { onExplore: () => void }) {
     </div>
     <div className={s.lessonText}>
       <div aria-live="polite" aria-atomic="true"><h2>{stages[step].title}</h2><p>{stages[step].body}</p>
-        {step === 1 && <details><summary>{t('为什么要留三对？可以换三对留吗？', 'Why keep three? Which three can stay?')}</summary>
+        {step === 1 && <details><MoreToggle as="summary">{t('为什么要留三对？可以换三对留吗？', 'Why keep three? Which three can stay?')}</MoreToggle>
           <p>{t('这组六对中，留哪三对都可以。数量按复原步数上限 k 来定，通用算法留 k + 2 对。本例 k = 1，一步最多用到一对，留下三对就至少有两对没用过。', 'Any three of the six can stay. The general rule keeps k + 2 pairs for a limit of k moves. Here k = 1. One move can touch at most one pair, leaving at least two of the three untouched.')}</p>
           <p>{t('为什么是两对？每张贴纸有行、列两个坐标，可能对应两个不同的深度。证明用这两对分别代替被删掉的深度，核对小魔方的解法搬回大魔方后，每张贴纸都能复原。这个数量足以保证结论，论文没有证明它最少。', 'A sticker has a row and a column, which may lie at different depths. The proof uses the two untouched pairs to stand in for missing depths when checking that the lifted solution restores every sticker. This is a sufficient count; the paper does not claim it is minimal.')}</p>
         </details>}

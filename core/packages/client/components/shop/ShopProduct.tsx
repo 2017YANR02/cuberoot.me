@@ -1,8 +1,9 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import PageBackLink from '@/components/PageBackLink';
 import { useEffect, useState, ViewTransition } from 'react';
-import { ArrowRight, ChevronDown, ShoppingBag } from '@app-foundation/icons/lucide';
+import { ArrowRight, ShoppingBag } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
@@ -72,11 +73,11 @@ function ProductDetails({ product, definition }: { product: PlatformEntity; defi
       {preview ? <div className="shop-add-row"><button className="shop-control shop-button shop-button-primary" type="button" disabled>{t('待开售', 'Coming soon')}</button></div> : <div className="shop-add-row"><label className="shop-quantity"><span>{t('数量', 'Quantity')}</span><input className="shop-control shop-quantity-input" type="number" min={1} max={variant?.available || 1} step={1} value={quantity} onChange={event => { setQuantity(Number(event.target.value)); setAdded(false); }} /></label><button className="shop-control shop-button shop-button-primary" type="button" disabled={!variant?.purchasable || !Number.isInteger(quantity) || quantity < 1 || quantity > variant.available} onClick={add}><ShoppingBag size={18} aria-hidden />{t('加入购物车', 'Add to bag')}</button></div>}
       {message && <div className="shop-add-feedback" role="status"><span>{message}</span>{added && <AppLink href={`${SHOP_ROOT}/cart`} prefetch={false}>{t('查看购物车', 'View bag')}<ArrowRight size={16} aria-hidden /></AppLink>}</div>}
       {!preview && <PlatformFavoriteButton definition={definition} targetType="product" entityId={product.id} />}
-      <details className="shop-disclosure"><summary>{t('配送与售后', 'Delivery & support')}<ChevronDown size={17} aria-hidden /></summary><p>{commerceText(presentation, 'shipping', t) || t('具体配送范围与时效请在购买前联系客服确认。发货进度可在订单详情查看。', 'Contact us to confirm delivery coverage and timing before purchase. Dispatch updates appear in your order details.')}</p><AppLink href={`${SHOP_ROOT}/help`} prefetch={false}>{t('查看购物帮助', 'View shopping help')}</AppLink></details>
+      <details className="shop-disclosure"><MoreToggle as="summary">{t('配送与售后', 'Delivery & support')}</MoreToggle><p>{commerceText(presentation, 'shipping', t) || t('具体配送范围与时效请在购买前联系客服确认。发货进度可在订单详情查看。', 'Contact us to confirm delivery coverage and timing before purchase. Dispatch updates appear in your order details.')}</p><AppLink href={`${SHOP_ROOT}/help`} prefetch={false}>{t('查看购物帮助', 'View shopping help')}</AppLink></details>
     </div></div>
     <section className="shop-product-description">
       {Array.isArray(features) && features.length > 0 && <ul className="shop-features">{features.map((item, index) => <li key={index}>{String(item)}</li>)}</ul>}
-      <details className="shop-disclosure" open><summary>{preview ? t('设计故事', 'The design') : t('商品详情', 'Product details')}<ChevronDown size={17} aria-hidden /></summary><div className="shop-description">{renderArticleMarkdown(commerceText(data as Record<string, unknown>, 'description', t))}{variant?.sku && <p className="shop-muted">SKU: {variant.sku}</p>}</div></details>
+      <details className="shop-disclosure" open><MoreToggle as="summary">{preview ? t('设计故事', 'The design') : t('商品详情', 'Product details')}</MoreToggle><div className="shop-description">{renderArticleMarkdown(commerceText(data as Record<string, unknown>, 'description', t))}{variant?.sku && <p className="shop-muted">SKU: {variant.sku}</p>}</div></details>
     </section>
     {Array.isArray(data.related) && data.related.length > 0 && <section className="shop-related"><h2>{t('继续发现', 'Keep exploring')}</h2>{data.related.map(raw => { const item = shopRecord(raw); return <AppLink key={String(item.id)} href={productHref({ id: String(item.id), title: '', data: item })} prefetch={false}>{commerceText(item, 'title', t)}<ArrowRight size={16} aria-hidden /></AppLink>; })}</section>}
   </>;

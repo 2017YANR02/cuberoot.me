@@ -970,7 +970,7 @@ function SessionDetailContent({
                   <div className="org-row-main">
                     <div className="org-heading-row"><strong>{session.attendance.find((item) => item.id === attempt.sourceAttendanceId)?.displayName || attempt.studentId}</strong><span className="org-status">{makeupAttemptStatusLabel(attempt.status, t)}</span></div>
                     <p>{attempt.reason}</p>
-                    {platform ? <details className="org-row-meta"><summary>{t('课次编号', 'Lesson number')}</summary>{attempt.targetSessionId}</details>
+                    {platform ? <details className="org-row-meta"><MoreToggle as="summary">{t('课次编号', 'Lesson number')}</MoreToggle>{attempt.targetSessionId}</details>
                       : <p className="org-row-meta">{t('补课课次：', 'Make-up lesson:')} {attempt.targetSessionId}</p>}
                     {attempt.resolutionReason && <p className="org-row-meta">{t('结果：', 'Resolution:')} {attempt.resolutionReason}</p>}
                   </div>

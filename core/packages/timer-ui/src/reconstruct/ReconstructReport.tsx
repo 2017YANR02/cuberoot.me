@@ -32,6 +32,7 @@
 
 'use client';
 
+import MoreToggle from '../MoreToggle';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
@@ -484,7 +485,7 @@ function ReconstructReportBody({
     'assistant-action':assistantAction,
     analysis:<>{analysisBlock}
       {training && <details>
-        <summary>{tr({zh:'CFOP 分析与训练', en:'CFOP analysis and training'})}</summary>
+        <MoreToggle as="summary">{tr({zh:'CFOP 分析与训练', en:'CFOP analysis and training'})}</MoreToggle>
         {training}
       </details>}
       {scoreable && method === 'cfop' && solve.penalty !== 'DNS' && solve.reconOk !== false && slots && host.renderPairPlayer &&

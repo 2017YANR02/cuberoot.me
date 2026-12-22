@@ -1,4 +1,5 @@
-import { ArrowLeft, ChevronDown, Code2, Download } from '@app-foundation/icons/lucide';
+import MoreToggle from '@/components/MoreToggle';
+import { ArrowLeft, Code2, Download } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import HeaderToggles from '@/components/HeaderToggles';
 import JsonLd, { SITE_URL } from '@/components/JsonLd';
@@ -35,7 +36,7 @@ export default function PaperReader({ lang, paper, manuscript }: { lang: string;
       </div>
     </div>
     <details className={s.contents}>
-      <summary>{l.contents}<ChevronDown size={15}/></summary>
+      <MoreToggle as="summary">{l.contents}</MoreToggle>
       <nav aria-label={l.contents} lang="en">{manuscript.sections.map(section =>
         <a key={section.id} href={'#' + section.id}>{section.title}</a>)}</nav>
     </details>

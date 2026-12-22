@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_TIMER_BACKUP_BYTES, eventInfo, TIMER_EVENT_PICKER_GROUPS, summarizeTimerDatabase, type TimerDatabase, type EventId } from '@cuberoot/shared/timer';
 import { planTimerImport, previewTimerMigration, type TimerImportSession, type TimerImportPlan } from '@cuberoot/shared/timer/import-timer';
 import { parseCstimerExport } from '@cuberoot/shared/timer/import-cstimer';
+import MoreToggle from './MoreToggle';
 import { TimerPuzzlePicker } from './TimerPuzzlePicker';
 
 export interface TimerImportSettingsProps {
@@ -96,9 +97,18 @@ export function TimerImportSettings({ language, database, web, disabled = false,
     {persistent !== undefined && <p>{persistent ? tr({zh:'浏览器已允许持久存储。清除网站数据仍会删除成绩。', en:'Persistent storage granted. Clearing site data still deletes solves.'}) :
       tr({zh:'浏览器可能在空间不足时清理数据，请定期导出备份。',en:'Storage may be cleared when space is low. Export backups regularly.'})}</p>}
     {!sessions.length && <div className="migration-help">
-      <details><summary>csTimer</summary><p>{tr({ en: 'Export all data to a file in csTimer. Choose the downloaded .txt or .json file here.', zh: '在 csTimer 中将全部数据导出到文件，然后选择下载的 .txt 或 .json 文件。' })}</p></details>
-      <details><summary>DCTimer</summary><p>{tr({ en: 'On Android, export the database from the DCTimer menu and select the .db file. On iPhone or iPad, look in Files for DCTimer² and choose spdcube.sqlite.', zh: '安卓在 DCTimer 菜单中导出数据库，选择 .db 文件。iPhone 或 iPad 在「文件」中找到 DCTimer²，选择 spdcube.sqlite。' })}</p></details>
-      <details><summary>{tr({ en: 'CubeRoot backup', zh: '魔方根备份' })}</summary><p>{tr({ en: 'Choose a CubeRoot JSON backup. Restoring it replaces all groups after confirmation.', zh: '选择魔方根 JSON 备份，确认恢复后将替换全部分组。' })}</p></details>
+      <details>
+        <MoreToggle as="summary">csTimer</MoreToggle>
+        <p>{tr({ en: 'Export all data to a file in csTimer. Choose the downloaded .txt or .json file here.', zh: '在 csTimer 中将全部数据导出到文件，然后选择下载的 .txt 或 .json 文件。' })}</p>
+      </details>
+      <details>
+        <MoreToggle as="summary">DCTimer</MoreToggle>
+        <p>{tr({ en: 'On Android, export the database from the DCTimer menu and select the .db file. On iPhone or iPad, look in Files for DCTimer² and choose spdcube.sqlite.', zh: '安卓在 DCTimer 菜单中导出数据库，选择 .db 文件。iPhone 或 iPad 在「文件」中找到 DCTimer²，选择 spdcube.sqlite。' })}</p>
+      </details>
+      <details>
+        <MoreToggle as="summary">{tr({ en: 'CubeRoot backup', zh: '魔方根备份' })}</MoreToggle>
+        <p>{tr({ en: 'Choose a CubeRoot JSON backup. Restoring it replaces all groups after confirmation.', zh: '选择魔方根 JSON 备份，确认恢复后将替换全部分组。' })}</p>
+      </details>
     </div>}
     {!!sessions.length && <>
       <strong>{source}　{tr({ en: `${sessions.length} groups, ${plan.solveCount} solves`, zh: `${sessions.length} 个分组，${plan.solveCount} 条成绩` })}</strong>

@@ -28,8 +28,8 @@
 .cube-photo-details summary { list-style: none; display: flex; gap: 6px; align-items: center; cursor: pointer; font-size: 13px; width: fit-content; }
 .cube-photo-details summary::-webkit-details-marker { display: none; }
 .cube-photo-details summary::marker { content: ''; }
-.cube-photo-details summary svg { transform: rotate(-90deg); transition: transform .15s; }
-.cube-photo-details[open] summary svg { transform: rotate(0); }
+.cube-photo-details > summary > .more-toggle-chevron { --more-toggle-angle: 0deg; transform: rotate(-90deg); transition: transform .15s; }
+.cube-photo-details[open] summary > .more-toggle-chevron { transform: rotate(0); }
 .cube-photo-workspace.has-photo { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; gap: 28px; }
 .cube-photo-results { min-width: 0; }
 .cube-photo-loading { color: var(--muted-foreground); font-size: 14px; }
@@ -59,18 +59,12 @@
 .cube-photo-expand:hover, .cube-photo-copy:hover { color: var(--foreground); }
 .cube-photo-expand svg { transition: transform .22s ease; }
 .cube-photo-expand[aria-expanded="true"] svg { transform: rotate(180deg); }
-.cube-photo-alternatives { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows .22s ease, opacity .18s ease, visibility 0s .22s; }
-.cube-photo-alternatives.is-open { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition-delay: 0s; }
-.cube-photo-alternatives-inner { min-height: 0; overflow: hidden; }
 .cube-photo-alternatives-content { padding-top: 14px; color: var(--muted-foreground); font-size: 13px; }
 .cube-photo-alternative-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
 .cube-photo-alternative-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
 .cube-photo-alternative-list li + li { border-top: 1px solid var(--border-default); padding-top: 14px; }
 .cube-photo-alternative-list code { color: var(--foreground); }
 .cube-photo-copy { margin-top: 1px; }
-@media (prefers-reduced-motion: reduce) {
-  .cube-photo-expand svg, .cube-photo-alternatives { transition: none; }
-}
 .cube-photo-color-grids { display: flex; gap: 18px; margin: 12px 0; }
 .cube-photo-color-grids h4 { margin: 0 0 6px; font-size: 13px; }
 .cube-photo-color-grid { display: grid; grid-template-columns: repeat(3, 28px); gap: 3px; }

@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import ReconRankings from './ReconRankings';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { currentEntryHref } from '@/lib/entry-navigation';
@@ -990,9 +991,9 @@ export default function ReconListPage() {
           <span className="recon-stats-count">
             {t('recon.count', { count: filtered.length })}
           </span>
-          <button className="recon-ranking-toggle" aria-expanded={rankings} onClick={() => setRankings(!rankings)}>
+          <MoreToggle className="recon-ranking-toggle" expanded={rankings} onClick={() => setRankings(!rankings)}>
             <BarChart3 size={16} aria-hidden="true" />{tr({ zh: '排行榜', en: 'Rankings' })}
-          </button>
+          </MoreToggle>
           {isAdmin ? (
             <Link
               href="/recon/ground-truth"
@@ -1011,7 +1012,7 @@ export default function ReconListPage() {
         </Link>
       </div>
 
-      {rankings && !loading && !error && <ReconRankings solves={allSolves} isZh={isZh} />}
+      {!loading && !error && <MoreTogglePanel expanded={rankings}><ReconRankings solves={allSolves} isZh={isZh} /></MoreTogglePanel>}
       {curationError && <p role="alert">{curationError}</p>}
       {/* 工具栏：WCA 筛选 + 计数 + 登录；filter 全在表头 popover */}
       <div className="recon-toolbar">

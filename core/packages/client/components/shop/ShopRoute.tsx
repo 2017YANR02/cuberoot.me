@@ -1,10 +1,10 @@
 'use client';
 
 // Next App Router supplies React's ViewTransition runtime; installed React types expose it here.
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import type {} from 'react/canary';
 import { useId, useState, ViewTransition } from 'react';
 import PageBackLink from '@/components/PageBackLink';
-import { ChevronDown } from '@app-foundation/icons/lucide';
 import dynamic from 'next/dynamic';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
@@ -39,10 +39,10 @@ function ShopHelp() {
       const triggerId = `${groupId}-question-${index}`;
       const panelId = `${groupId}-answer-${index}`;
       return <div key={index} className="shop-help-item" data-open={open}>
-        <h2><button id={triggerId} type="button" className="shop-control shop-help-trigger" aria-expanded={open} aria-controls={panelId} onClick={() => setExpanded(current => current === index ? null : index)}>{title}<ChevronDown size={18} aria-hidden /></button></h2>
-        <div id={panelId} className="shop-help-answer" role="region" aria-labelledby={triggerId} aria-hidden={!open} inert={!open}>
-          <div><p>{body}</p></div>
-        </div>
+        <h2><MoreToggle id={triggerId} type="button" className="shop-control shop-help-trigger" expanded={open} aria-controls={panelId} onClick={() => setExpanded(current => current === index ? null : index)}>{title}</MoreToggle></h2>
+        <MoreTogglePanel keepMounted expanded={open} id={panelId} className="shop-help-answer" role="region" aria-labelledby={triggerId}>
+          <p>{body}</p>
+        </MoreTogglePanel>
       </div>;
     })}
     <AppLink className="shop-button shop-button-primary" href="/contact" prefetch={false}>{t('联系客服', 'Contact us')}</AppLink>

@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
@@ -2028,15 +2029,15 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
       <Film size={14} />
       {videoPickerLabel}
     </button>
-    {canReviewVideo && <button type="button" className="submit-reuse-btn" ref={videoLinkButton}
-      aria-expanded={videoLinkOpen} aria-controls={videoLinkOpen ? videoLinkId : undefined} disabled={saving}
+    {canReviewVideo && <MoreToggle type="button" className="submit-reuse-btn" ref={videoLinkButton}
+      expanded={videoLinkOpen} aria-controls={videoLinkOpen ? videoLinkId : undefined} disabled={saving}
       onClick={() => {
         setVideoUploadError('');
         setVideoLinkDraft(videoLinkOpen ? undefined : draftIdentity);
       }}>
       <Link2 size={14} aria-hidden />
       {tr({ zh: '粘贴链接复盘', en: 'Reconstruct from a link' })}
-    </button>}
+    </MoreToggle>}
     {selectedVideo && (canReviewVideo || captionText) && <button type="button" className="submit-reuse-btn" disabled={saving}
       onClick={() => setVideoReview({ video: selectedVideo, draft: draftIdentity, scramble: videoScramble })}>
       {tr({ zh: '查看视频复盘', en: 'Review video reconstruction' })}

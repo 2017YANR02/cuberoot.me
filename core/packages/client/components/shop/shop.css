@@ -165,9 +165,6 @@
 .shop-help-trigger { display: flex; align-items: center; justify-content: space-between; gap: 15px; width: 100%; padding: 0; border: 0; background: none; color: var(--foreground); font-size: 14px; font-weight: 500; line-height: 1.5; text-align: left; cursor: pointer; }
 .shop-help-trigger svg { flex-shrink: 0; transition: transform .28s ease; }
 .shop-help-item[data-open=true] .shop-help-trigger svg { transform: rotate(180deg); }
-.shop-help-answer { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows .28s ease, opacity .2s ease, visibility 0s .28s; }
-.shop-help-item[data-open=true] .shop-help-answer { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition-delay: 0s; }
-.shop-help-answer > div { min-height: 0; overflow: hidden; }
 .shop-help-answer p { padding-top: 16px; font-size: 13px; line-height: 1.85; color: var(--muted-foreground); }
 @media (max-width: 1000px) {
   .shop-header { gap: 20px; } .shop-utilities { gap: 13px; } .shop-category-nav { gap: 24px; }

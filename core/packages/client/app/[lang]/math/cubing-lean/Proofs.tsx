@@ -1,8 +1,9 @@
 'use client';
 
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { useEffect, useState } from 'react';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
-import { ArrowRight, ArrowUpRight, BookOpen, Boxes, CheckCheck, ChevronDown, Code2, Copy, Download, GitBranch, GitPullRequest, ShieldCheck, Terminal } from '@app-foundation/icons/lucide';
+import { ArrowRight, ArrowUpRight, BookOpen, Boxes, CheckCheck, Code2, Copy, Download, GitBranch, GitPullRequest, ShieldCheck, Terminal } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import PageBackLink from '@/components/PageBackLink';
 import HeaderToggles from '@/components/HeaderToggles';
@@ -84,9 +85,9 @@ function ProofBody({ name, project }: {name: string; project: string}) {
 
 function ProofToggle({ name, open, toggle }: {name: string; open: boolean; toggle: () => void}) {
   const t = useT();
-  return <button className={s.proofToggle} type="button" onClick={toggle} aria-expanded={open} aria-controls={`source-${name}`}>
-    <Code2 size={17} />{t('Lean 证明', 'Lean proof')}<ChevronDown size={15} className={s.chevron} />
-  </button>;
+  return <MoreToggle className={s.proofToggle} type="button" onClick={toggle} expanded={open} aria-controls={`source-${name}`}>
+    <Code2 size={17} />{t('Lean 证明', 'Lean proof')}
+  </MoreToggle>;
 }
 
 export default function Proofs({ revision }: {revision: string}) {
@@ -126,7 +127,7 @@ export default function Proofs({ revision }: {revision: string}) {
               <small>{t('Demaine 等', 'Demaine et al.')}</small>
               <ProofToggle name="paper2011" open={diameterProof==='paper2011'} toggle={() => switchProof('paper2011')} />
             </article>
-            <div id="source-paper2011" className={s.resultSource} hidden={diameterProof !== 'paper2011'}><ProofBody name="paper2011" project={project} /></div>
+            <MoreTogglePanel keepMounted id="source-paper2011" className={s.resultSource} expanded={diameterProof === 'paper2011'}><ProofBody name="paper2011" project={project} /></MoreTogglePanel>
             <article className={s.result}>
               <div className={s.resultHead}><span>2026</span><a href="https://arxiv.org/abs/2611.11018">{t('预印本', 'Preprint')}<ArrowUpRight /></a></div>
               <h3>{t('收紧上界系数', 'Sharper upper coefficient')}</h3>
@@ -135,7 +136,7 @@ export default function Proofs({ revision }: {revision: string}) {
               <small>Mrzyglocki, Rokicki, Perroni-Scharf &amp; Demaine</small>
               <ProofToggle name="paper2026" open={diameterProof==='paper2026'} toggle={() => switchProof('paper2026')} />
             </article>
-            <div id="source-paper2026" className={s.resultSource} hidden={diameterProof !== 'paper2026'}><ProofBody name="paper2026" project={project} /></div>
+            <MoreTogglePanel keepMounted id="source-paper2026" className={s.resultSource} expanded={diameterProof === 'paper2026'}><ProofBody name="paper2026" project={project} /></MoreTogglePanel>
           </div>
           <p className={s.note}>{t('下界来自可达配色计数，', 'Counting reachable colourings gives ')}<TeX src={String.raw`C=\tfrac14\log_2\!\big(24!/(4!)^6\big)`} withMathML />{t('。本库用 2026 年的上界推出 2011 年结论的上界。', '. The library derives the 2011 upper bound from the stronger 2026 result.')}</p>
           <CountingExample />
@@ -156,7 +157,7 @@ export default function Proofs({ revision }: {revision: string}) {
           </aside>
           <div className={s.rowActions}><ProofToggle name="every_even_cube" open={commProof} toggle={() => setCommProof(!commProof)} />
             <a href={`${project}/CubeComm/README.md`}>{t('模型与文献', 'Model and references')}<ArrowUpRight /></a></div>
-          <div id="source-every_even_cube" hidden={!commProof}><ProofBody name="every_even_cube" project={project} /></div>
+          <MoreTogglePanel keepMounted id="source-every_even_cube" expanded={commProof}><ProofBody name="every_even_cube" project={project} /></MoreTogglePanel>
         </section>
         <section id="short-solutions" className={s.section}>
           <h2>{t('高阶魔方的短解', 'Short solutions on large cubes')}</h2>

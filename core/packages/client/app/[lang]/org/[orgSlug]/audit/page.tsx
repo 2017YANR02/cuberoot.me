@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { useCallback, useContext, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -10,7 +11,7 @@ import {
   type TeachingAuditEvent,
   type TeachingAuditOutcome,
 } from '@cuberoot/shared/teaching';
-import { ChevronRight, Download } from '@app-foundation/icons/lucide';
+import { Download } from '@app-foundation/icons/lucide';
 import { PlatformNavigationContext } from '@/lib/platform-navigation-context';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import SearchInput from '@/components/SearchInput';
@@ -177,13 +178,12 @@ function AuditRow({ event }: { event: TeachingAuditEvent }) {
   const label = eventNames.get(event.action);
   const related = relatedItems.get(event.entityType);
   return <details className="org-audit-event">
-    <summary>
+    <MoreToggle as="summary" chevron="right">
       <strong>{label ? t(...label) : t('其他操作', 'Other activity')}</strong>
       <span>{event.actorDisplayName}{event.actorRole && <> {teachingRoleLabel(event.actorRole, t)}</>}</span>
       <time dateTime={event.createdAt}>{teachingDateTime(event.createdAt)}</time>
       <span data-outcome={event.outcome}>{auditOutcomeLabel(event.outcome, t)}</span>
-      <ChevronRight size={16} aria-hidden />
-    </summary>
+    </MoreToggle>
     <dl>
       <dt>{t('相关内容', 'Related item')}</dt><dd>{related ? t(...related) : t('其他记录', 'Other record')}</dd>
       {event.entityId && <><dt>{t('相关编号', 'Item number')}</dt><dd>{event.entityId}</dd></>}

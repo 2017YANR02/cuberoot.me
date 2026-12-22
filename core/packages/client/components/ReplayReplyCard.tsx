@@ -62,7 +62,7 @@ function Pair({stage, action, target, rotation}: {stage: Stage; rotation?: strin
       {stage.setup && !playing && <VisualCube scheme={visualCubeSchemeForOrientation('')} setup={[reviewAlg(stage.setup, '', rotation).setup, reviewSlotYaw[stage.slot ?? '']].filter(Boolean).join(' ')} view="iso" size={48} local alt={t('同一起始局面','Shared starting position')}/>}
       <span><strong>{line.label}&ensp;{t(`${line.count} 步`,`${line.count} moves`)}</strong><code dir="ltr">{line.alg}</code></span>
       {stage.setup && playing && line.alg && <Player puzzle="3x3" set="" sceneRot={reviewCamera(stage.slot)} {...reviewAlg(stage.setup, line.alg, rotation)} size={170} moveDurationMs={450}/>}</div>)}</div>
-    <div className="rr-actions">{stage.setup && <button className="rr-action" type="button" aria-expanded={playing} onClick={()=>setPlaying(!playing)}>{playing ? t('收起回放','Close players') : t('对照回放','Compare playback')}</button>}{action}</div>
+    <div className="rr-actions">{stage.setup && <MoreToggle className="rr-action" type="button" expanded={playing} onClick={()=>setPlaying(!playing)}>{playing ? t('收起回放','Close players') : t('对照回放','Compare playback')}</MoreToggle>}{action}</div>
   </section>;
 }
 

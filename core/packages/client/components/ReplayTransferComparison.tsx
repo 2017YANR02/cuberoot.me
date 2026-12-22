@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import { MIN_TRANSFER_SOLVES, transferReading, executionExamples } from '@cuberoot/timer-ui/reconstruct/replay-coaching';
@@ -49,15 +50,15 @@ export default function ReplayTransferComparison({summary,origin}: Pick<ReplayRe
         {periods.map(([key, period, label]) => period.count < MIN_TRANSFER_SOLVES && <p key={key}>
           <strong>{t(label+'样本不足',label+' limited sample')}</strong>
           {t('，至少需要 '+MIN_TRANSFER_SOLVES+' 局同公式记录。',' At least '+MIN_TRANSFER_SOLVES+' matching solves needed.')}</p>)}
-        {examples.length>0 && <div className="rr-actions"><button className="rr-action" type="button" aria-expanded={openPair===stage.key+role+name}
+        {examples.length>0 && <div className="rr-actions"><MoreToggle className="rr-action" type="button" expanded={openPair===stage.key+role+name}
           onClick={()=>{setSelected(undefined);setOpenPair(openPair===stage.key+role+name ? undefined : stage.key+role+name);}}>
           {openPair===stage.key+role+name ? t('收起对照','Close comparison') : t('并排回放','Compare replays')}&ensp;{examples[0].label} / {examples[1].label}&ensp;{examples[0].slot}
-        </button></div>}
+        </MoreToggle></div>}
         {origin && set && caseId && openPair!==stage.key+role+name && (reading || after.count>=MIN_TRANSFER_SOLVES) && <div className="rr-actions"><StagePractice stage={stage} origin={origin} exact={{set,id:caseId,name}}
           executionHit={examples[1]} slot={examples[1]?.slot ?? stage.slot} practiceRole={role} goal={examples.length || after.executionMs!=null && before.executionMs!=null && after.executionMs>before.executionMs ? 'execution' : 'recognition'}/></div>}
         <GuidedResults goals={goals}/>
-        {previousRounds?.map(({start,comparison:c},i)=><details key={start} className="rr-prior-round"><summary>
-          {t('第 '+(i+1)+' 轮','Round '+(i+1))}&ensp;{t('练后命中 '+c.after.count+' 局',c.after.count+' matching solves after practice')}</summary>
+        {previousRounds?.map(({start,comparison:c},i)=><details key={start} className="rr-prior-round"><MoreToggle as="summary">
+          {t('第 '+(i+1)+' 轮','Round '+(i+1))}&ensp;{t('练后命中 '+c.after.count+' 局',c.after.count+' matching solves after practice')}</MoreToggle>
           <p>{t('练前 → 练后','Before → after')}&ensp;{c.before.count} → {c.after.count} {t('局','solves')}</p>
           <p>{t('起手前中位数','Median entry')} {seconds(c.before.recognitionMs)} → {seconds(c.after.recognitionMs)} s
             {' '}{t('执行中位数','Median execution')} {seconds(c.before.executionMs)} → {seconds(c.after.executionMs)} s</p>
@@ -66,7 +67,7 @@ export default function ReplayTransferComparison({summary,origin}: Pick<ReplayRe
             onClick={()=>show(hit)}>▷ {seconds(hit.timeMs)} s {hit.label} {hit.slot}</button>)}</div>
         </details>)}
         {periods.map(([key, period, label]) => period.hits.length > 0 && <details key={key} open={key === 'after'}>
-          <summary>{t(label+'命中记录',label+' matching segments')}&ensp;{period.hits.length}</summary>
+          <MoreToggle as="summary">{t(label+'命中记录',label+' matching segments')}&ensp;{period.hits.length}</MoreToggle>
           <div className="rr-actions">{period.hits.map(hit => {
             const title = caseName+' '+seconds(hit.timeMs)+' s '+hit.label+' '+hit.slot;
             return <button className="rr-action" key={hit.solveId+':'+hit.range.firstMoveIndex} type="button"

@@ -1,3 +1,4 @@
+import MoreToggle from '@/components/MoreToggle';
 import { movieTrack } from '@/lib/video-tools/movie-layout';
 import SettingsDialog from '@/components/SettingsDialog';
 import type { SourceCrop } from '@/lib/video-recon/engine/source-crop';
@@ -316,7 +317,7 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
       {fallback && <span className="video-recon-muted">{t('转体改写未通过状态校验，以下使用固定朝向。',
         'The reoriented moves failed state verification. The steps below use a fixed orientation.')}</span>}
       {!fallback && observation.uncertain.length > 0 && <details className="video-recon-muted">
-        <summary>{t('有些区间的转体待核对', 'Some intervals need rotation review')}</summary>
+        <MoreToggle as="summary">{t('有些区间的转体待核对', 'Some intervals need rotation review')}</MoreToggle>
         <div className="video-recon-actions">
           {observation.uncertain.map(({ startMs, endMs }, index) => (
             <button type="button" className="btn-secondary" key={index} onClick={() => onSeek(start + startMs / 1000)}>

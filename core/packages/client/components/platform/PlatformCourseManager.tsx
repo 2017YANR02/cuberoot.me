@@ -203,9 +203,9 @@ function PlatformManagedLessonEditor({ definition, course, lesson, busy, runActi
     {course.status === 'draft' ? <p className="platform-authoring-hint">
       {t('发布本节课时将同时发布课程。', 'Publishing this lesson will also publish the course.')}
     </p> : <InstructorPublicationState entity={lesson} />}
-    <button className="platform-button" type="button" disabled={!!busy} aria-expanded={replaceVideo} onClick={() => { setReplaceVideo(value => !value); setUpload(undefined); setDuration(null); }}>
+    <MoreToggle className="platform-button" type="button" disabled={!!busy} expanded={replaceVideo} onClick={() => { setReplaceVideo(value => !value); setUpload(undefined); setDuration(null); }}>
       {replaceVideo ? t('取消视频更改', 'Cancel video change') : platformLessonHasVideo(lesson.data) === false ? t('添加课时视频', 'Add lesson video') : t('替换课时视频', 'Replace lesson video')}
-    </button>
+    </MoreToggle>
     {replaceVideo && <>
       <PlatformLessonVideoUpload courseId={courseId} video={upload} disabled={!!busy}
         onVideoChange={(next, same) => { setUpload(next); if (!same) setDuration(null); }} onDuration={setDuration} />

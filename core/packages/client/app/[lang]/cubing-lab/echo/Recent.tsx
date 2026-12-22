@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { useRef, useState } from 'react';
 import { History, Shuffle } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
@@ -39,20 +40,20 @@ export default function Recent({ sheets, resume, clear, review }: {
   }
   return <div className={s.recent}>
     <div className={c.actions}>
-      <button className={c.plain} ref={toggle} aria-expanded={open}
+      <MoreToggle className={c.plain} ref={toggle} expanded={open}
         onClick={() => open ? close() : setOpen(true)}>
         <History size={16} />{t('最近练习', 'Recent practice')}
-      </button>
+      </MoreToggle>
       <button className={c.plain} onClick={review}>
         <Shuffle size={16} />{t(`看图抽练 ${sheets.length+1} 条`, `Review ${sheets.length+1} in random order`)}
       </button>
     </div>
-    {open && <div className={c.section}>
+    <MoreTogglePanel expanded={open}><div className={c.section}>
       {sheets.map(sheet => <Item key={sheet.moves.join(' ')} sheet={sheet}
         resume={() => { if (resume(sheet)) close(); }} />)}
       <div><ClearPractice records={sheets} label={t('清空其他练习', 'Clear other exercises')}
         message={t('只保留当前公式和它的练习进度。', 'Only the current algorithm and its progress will remain.')}
         clear={clear} /></div>
-    </div>}
+    </div></MoreTogglePanel>
   </div>;
 }

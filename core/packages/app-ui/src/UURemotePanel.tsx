@@ -1,3 +1,4 @@
+import MoreToggle from '@cuberoot/timer-ui/MoreToggle';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { InstalledAppHost } from './platform';
 import type { UURemoteClient } from './uu-remote';
@@ -73,7 +74,9 @@ export function UURemotePanel({ host, language }: { host: InstalledAppHost; lang
     return client.subscribe(update);
   }, [host.uuRemote]);
   return <details className="uu-remote-panel" ref={details}>
-    <summary>{text.title}</summary>
+    <MoreToggle as="summary" chevron="right" className="uu-remote-panel-summary">
+      <span>{text.title}</span>
+    </MoreToggle>
     {host.uuRemote ? <>
       <p>{text.help}</p>
       <RemoteControls client={host.uuRemote} language={language} />

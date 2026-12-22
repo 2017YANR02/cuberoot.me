@@ -1,9 +1,10 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import PageBackLink from '@/components/PageBackLink';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
-import { ArrowRight, ChevronDown, LockKeyhole, ShoppingBag, Trash2 } from '@app-foundation/icons/lucide';
+import { ArrowRight, LockKeyhole, ShoppingBag, Trash2 } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
@@ -151,7 +152,7 @@ function CheckoutForm({ cart, valid, physical }: { cart: CartLine[]; valid: bool
   if (!user) return <div className="shop-checkout-login" data-site-surface="panel"><h2>{t('登录后继续结算', 'Sign in to checkout')}</h2><p>{t('购物车会保留在此浏览器中。', 'Your bag will stay in this browser.')}</p><AppLink className="shop-button shop-button-primary" href={`/account${nextQuery(`${lang === 'zh' ? '/zh' : ''}${SHOP_ROOT}/checkout`)}`} prefetch={false}>{t('登录 CubeRoot', 'Sign in to CubeRoot')}<ArrowRight size={17} aria-hidden /></AppLink></div>;
   return <section className="shop-checkout-form"><fieldset disabled={busy === 'order'}>
     {physical && <section><h2><span>01</span>{t('收货地址', 'Shipping address')}</h2>{addresses.length > 0 && <div className="shop-addresses">{addresses.map(item => { const data = item.data ?? {}; return <label key={item.id} className="shop-address" data-selected={item.id === addressId}><input className="shop-control shop-address-input" type="radio" name="shipping-address" checked={item.id === addressId} onChange={() => setAddressId(item.id)} /><span><strong>{String(data.recipientName ?? item.title)}&ensp;{String(data.phone ?? '')}</strong><span>{[data.countryCode, data.region, data.city, data.addressLine1, data.addressLine2, data.postalCode].filter(Boolean).join(' ')}</span></span></label>; })}</div>}
-      <details className="shop-disclosure" open={addresses.length === 0 ? true : undefined}><summary>{addresses.length ? t('新增或管理地址', 'Add or manage addresses') : t('添加收货地址', 'Add a shipping address')}<ChevronDown size={18} aria-hidden /></summary><PlatformShippingAddressManager key={userKey} definition={ADDRESS_ROUTE} params={{}} busy={busy} runAction={addressAction} onAddresses={acceptAddresses} /></details>
+      <details className="shop-disclosure" open={addresses.length === 0 ? true : undefined}><MoreToggle as="summary">{addresses.length ? t('新增或管理地址', 'Add or manage addresses') : t('添加收货地址', 'Add a shipping address')}</MoreToggle><PlatformShippingAddressManager key={userKey} definition={ADDRESS_ROUTE} params={{}} busy={busy} runAction={addressAction} onAddresses={acceptAddresses} /></details>
     </section>}
     <section><h2><span>{physical ? '02' : '01'}</span>{t('确认金额', 'Review your total')}</h2><label className="shop-coupon"><span>{t('优惠码（选填）', 'Coupon code (optional)')}</span><input className="shop-control shop-coupon-input" value={coupon} onChange={event => setCoupon(event.target.value)} maxLength={64} autoCapitalize="characters" autoComplete="off" /></label><button type="button" className="shop-control shop-button" disabled={!canQuote || !!busy} onClick={() => { void review(); }}>{busy === 'quote' ? t('正在确认…', 'Confirming…') : t('确认金额与优惠', 'Confirm total & discounts')}</button>
       {confirmed && quote && <div className="shop-quote" aria-live="polite"><div><span>{t('商品金额', 'Subtotal')}</span><span>{commerceMoney(quote.value.subtotalAmountMinor, quote.value.currency)}</span></div><div><span>{t('优惠', 'Discount')}</span><span>−{commerceMoney(quote.value.discountAmountMinor, quote.value.currency)}</span></div><div className="shop-quote-total"><strong>{t('应付金额', 'Total')}</strong><strong>{commerceMoney(quote.value.totalAmountMinor, quote.value.currency)}</strong></div>{quote.value.member && <p>{t('已应用课程会员价格。', 'Course membership pricing applied.')}</p>}</div>}

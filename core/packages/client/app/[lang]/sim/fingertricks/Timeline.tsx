@@ -1,5 +1,6 @@
+import MoreToggle from '@/components/MoreToggle';
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { ChevronDown, ChevronUp, Eraser, LockKeyhole, Minus, Pencil, Plus, Redo2, Undo2 } from '@app-foundation/icons/lucide';
+import { Eraser, LockKeyhole, Minus, Pencil, Plus, Redo2, Undo2 } from '@app-foundation/icons/lucide';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useFingerT as useT } from './finger-locale';
 import { grips } from '../grips/catalog';
@@ -120,10 +121,9 @@ export function Timeline(props: Props) {
   }
   return <section className="ft-time">
     <div className="ft-time-head">
-      <button data-finger-control data-ft-button onClick={() => setOpen(!open)} aria-expanded={open}>
-        {open ? <ChevronDown size={16}/> : <ChevronUp size={16}/>}
+      <MoreToggle chevron="up" chevronFirst data-finger-control data-ft-button onClick={() => setOpen(!open)} expanded={open}>
         {t('指法时间轴', 'Finger timeline')}
-      </button>
+      </MoreToggle>
       <button data-finger-control data-ft-button disabled={!undo} onClick={undo} title={t('撤销', 'Undo')}><Undo2 size={16}/></button>
       <button data-finger-control data-ft-button disabled={!redo} onClick={redo} title={t('重做', 'Redo')}><Redo2 size={16}/></button>
       <button data-finger-control data-ft-button aria-label={editLabel} title={editLabel} onClick={e => edit(current, e.currentTarget)}><Pencil size={15}/></button>

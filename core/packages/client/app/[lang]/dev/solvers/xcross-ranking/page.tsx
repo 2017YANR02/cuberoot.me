@@ -8,7 +8,7 @@ import { ArrowRight, Check, ChevronLeft, ChevronRight, CircleHelp, Pencil, Play,
 import DevTopbar from '../../_shared/DevTopbar';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import Link from '@/components/AppLink';
-import { MoreTogglePanel } from '@/components/MoreToggle';
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { Tooltip } from '@/components/Tooltip';
 import { useT } from '@/hooks/useT';
 import { formatMoves } from '@cuberoot/puzzle-solvers/kociemba/cube';
@@ -343,10 +343,10 @@ function Classroom() {
           <LiquidGlassChips<Stage> value={stage} items={[0, 1, 2]} onChange={selectStage} ariaLabel={t('选择学习阶段', 'Choose a stage')}
             getLabel={i => i === 0 ? t('十字', 'Cross') : i === 1 ? 'XCross' : 'XXCross'} />
         </div>
-        <button type="button" className="xc-custom" aria-expanded={!!editor} aria-controls="xc-editor"
+        <MoreToggle type="button" className="xc-custom" expanded={!!editor} aria-controls="xc-editor"
           onClick={() => editor ? setEditor(undefined) : showEditor(current || match ? 'new' : 'edit')}>
           <Pencil size={16} />{t('输入打乱', 'My scramble')}
-        </button>
+        </MoreToggle>
       </DevTopbar>
     </div>
     <MoreTogglePanel expanded={!!editor} id="xc-editor">

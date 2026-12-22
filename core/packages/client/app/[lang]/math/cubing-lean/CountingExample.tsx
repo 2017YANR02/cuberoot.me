@@ -1,7 +1,8 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { useState } from 'react';
-import { ChartNoAxesColumnIncreasing, ChevronDown } from '@app-foundation/icons/lucide';
+import { ChartNoAxesColumnIncreasing } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
 import s from './research.module.css';
 
@@ -28,8 +29,8 @@ export default function CountingExample() {
     { label: t('预算内走法数的上界', 'Upper bound on move sequences'), bits: wordBits },
   ];
   return <details className={s.experiment}>
-    <summary><ChartNoAxesColumnIncreasing size={19} /><span>{t('计数实验', 'Counting experiment')}</span>
-      <span className={s.summaryHint}>{t('调节阶数与步数', 'Vary size and move budget')}</span><ChevronDown size={16} className={s.chevron} /></summary>
+    <MoreToggle as="summary"><ChartNoAxesColumnIncreasing size={19} /><span>{t('计数实验', 'Counting experiment')}</span>
+      <span className={s.summaryHint}>{t('调节阶数与步数', 'Vary size and move budget')}</span></MoreToggle>
     <div className={s.experimentBody}>
       <p>{t('如果可达状态比步数限制内的转法还多，就一定有状态需要更多步才能复原。', 'If reachable states outnumber the available move sequences, at least one state needs more moves.')}</p>
       <div className={s.sliders}>

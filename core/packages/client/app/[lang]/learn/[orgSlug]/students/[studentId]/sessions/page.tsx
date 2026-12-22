@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useParams } from 'next/navigation';
@@ -216,12 +217,12 @@ function SessionsContent({ orgSlug, studentId, page, isSelf }: {
                       : attendanceLabel(session.attendance.status, t)}
                   </div>}
                 </div>
-                <button
+                <MoreToggle
                   type="button"
                   className={`school-leave-toggle ${canRequestLeave(session) && selectedSessionId !== session.id ? 'btn-primary' : 'btn-secondary'}`}
                   aria-controls={selectedSessionId === session.id ? 'school-leave-editor' : undefined}
                   disabled={saving}
-                  aria-expanded={selectedSessionId === session.id}
+                  expanded={selectedSessionId === session.id}
                   onClick={() => {
                     if ((reason || cancelReason) && !window.confirm(t('放弃还没提交的内容？', 'Discard your unsent changes?'))) return;
                     setReason('');
@@ -232,7 +233,7 @@ function SessionsContent({ orgSlug, studentId, page, isSelf }: {
                   }}
                 >
                   {selectedSessionId === session.id ? t('收起', 'Close') : canRequestLeave(session) ? t('请假', 'Request leave') : t('请假记录', 'Leave history')}
-                </button>
+                </MoreToggle>
               </article>
               {selectedSessionId === session.id && leavePanel}
             </Fragment>

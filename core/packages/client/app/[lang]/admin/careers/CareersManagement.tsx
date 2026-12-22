@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { useEffect, useState } from 'react';
 import { CAREER_WORK_ARRANGEMENTS, type CareerWorkArrangementId } from '@cuberoot/shared/careers';
 import { tr } from '@/i18n/tr';
@@ -155,7 +156,7 @@ export default function CareersManagement() {
             {item.website && <><dt>{t('个人网站', 'Personal website')}</dt><dd><ApplicationExternalLink value={item.website} /></dd></>}
             {item.channel && <><dt>{t('招聘渠道', 'Source')}</dt><dd>{item.channel}</dd></>}
           </dl>
-          <div className="careers-admin-files"><button className="careers-admin-action" type="button" aria-expanded={previewId === item.id} onClick={() => setPreviewId(previewId === item.id ? null : item.id)}>{previewId === item.id ? t('收起预览', 'Close preview') : t('预览简历', 'Preview resume')}</button><button className="careers-admin-action" type="button" onClick={() => void download(item.id, 'resume', item.resume_name)}>{t('下载简历', 'Download resume')}: <span className="careers-admin-filename">{item.resume_name}</span></button>{item.photo_name && <button className="careers-admin-action" type="button" onClick={() => void download(item.id, 'photo', item.photo_name!)}>{t('下载照片', 'Download photo')}: <span className="careers-admin-filename">{item.photo_name}</span></button>}<button type="button" className="careers-admin-action careers-admin-delete" disabled={deleting !== null} onClick={() => void remove(item.id)}>{deleting === item.id ? t('正在删除…', 'Deleting…') : t('删除申请', 'Delete application')}</button></div>
+          <div className="careers-admin-files"><MoreToggle className="careers-admin-action" type="button" expanded={previewId === item.id} onClick={() => setPreviewId(previewId === item.id ? null : item.id)}>{previewId === item.id ? t('收起预览', 'Close preview') : t('预览简历', 'Preview resume')}</MoreToggle><button className="careers-admin-action" type="button" onClick={() => void download(item.id, 'resume', item.resume_name)}>{t('下载简历', 'Download resume')}: <span className="careers-admin-filename">{item.resume_name}</span></button>{item.photo_name && <button className="careers-admin-action" type="button" onClick={() => void download(item.id, 'photo', item.photo_name!)}>{t('下载照片', 'Download photo')}: <span className="careers-admin-filename">{item.photo_name}</span></button>}<button type="button" className="careers-admin-action careers-admin-delete" disabled={deleting !== null} onClick={() => void remove(item.id)}>{deleting === item.id ? t('正在删除…', 'Deleting…') : t('删除申请', 'Delete application')}</button></div>
           {previewId === item.id && <ResumePreview key={item.id} application={item} />}
         </article>)}
         <nav className="careers-admin-pages" aria-label={t('申请分页', 'Application pages')}><button className="careers-admin-page-button" type="button" disabled={offset === 0} onClick={() => setOffset(value => Math.max(0, value - 50))}>{t('上一页', 'Previous')}</button><button className="careers-admin-page-button" type="button" disabled={!hasMore} onClick={() => setOffset(value => value + 50)}>{t('下一页', 'Next')}</button></nav>

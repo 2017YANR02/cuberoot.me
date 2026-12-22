@@ -212,38 +212,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.community-feed-reply-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  min-width: calc(2ch + 14px);
-}
-.community-feed-reply-count > .community-feed-count { min-width: 0; }
-
-.community-feed-replies-panel {
-  display: grid;
-  grid-template-rows: 0fr;
-  visibility: hidden;
-  transition: grid-template-rows 200ms ease, visibility 0s 200ms;
-}
-
-.community-feed-replies-panel[data-open="true"] {
-  grid-template-rows: 1fr;
-  visibility: visible;
-  transition-delay: 0s;
-}
-
-.community-feed-replies-clip {
-  min-height: 0;
-  overflow: hidden;
-}
-
-.community-feed-reply-chevron { transition: transform 200ms ease; }
-.community-feed-meta-action[aria-expanded="true"] .community-feed-reply-chevron { transform: rotate(90deg); }
+.community-feed-meta-action > .more-toggle-chevron { width: 12px; height: 12px; transition: transform 200ms ease; }
+.community-feed-meta-action[aria-expanded="true"] > .more-toggle-chevron { transform: rotate(90deg); }
 
 @media (prefers-reduced-motion: reduce) {
-  .community-feed-replies-panel,
-  .community-feed-reply-chevron,
+  .community-feed-meta-action > .more-toggle-chevron,
   .community-feed-heart { transition: none; }
   .community-feed-reaction-action:active:not(:disabled) .community-feed-heart { transform: none; }
 }

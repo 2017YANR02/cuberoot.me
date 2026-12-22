@@ -1,7 +1,8 @@
 'use client';
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { useId, useState } from 'react';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
-import { ChevronDown, Copy } from 'lucide-react';
+import { Copy } from 'lucide-react';
 import { AlgorithmReplyCard } from '@/components/AlgorithmReplyCard';
 import { useCopy } from '@/hooks/useCopy';
 import { tr } from '@/i18n/tr';
@@ -39,12 +40,12 @@ export default function PhotoAlgorithmCards({ stateKey, sets, results, error = f
         return <article key={set} className="cube-photo-formula" data-site-surface="panel" data-alg-set={set}>
           {match ? <AlgorithmReplyCard thumbnailAlg={match.thumbnail?.alg ?? match.body ?? match.alg} card={{puzzle:match.puzzle ?? '3x3', set, name:match.name, href:match.href, alg:match.alg, setup:match.thumbnail?.setup, sticker:match.thumbnail?.sticker ?? {kind:'raw',tag:'',attrs:{}}}} title={<>{!match.name.toLowerCase().startsWith(label.toLowerCase()) && label}<span className="cube-photo-case-name">{match.name}</span></>} suffix={<small>{match.turns} STM</small>}/> : <><h3>{label}</h3><p className="cube-photo-note">{tr(result?.status === 'error' || error ? {zh:'公式库加载失败，请重试。',en:'Could not load the algorithm library. Retry.'} : result?.status === 'missing' ? {zh:'未找到匹配公式',en:'No matching algorithm found.'} : {zh:'检索中…',en:'Searching…'})}</p></>}
           {key && alternatives.length > 0 && <>
-            <button className="cube-photo-expand" id={toggleId} aria-expanded={open} aria-controls={panelId}
+            <MoreToggle chevronFirst className="cube-photo-expand" id={toggleId} expanded={open} aria-controls={panelId}
               onClick={() => setExpanded(open ? null : key)}>
-              <ChevronDown size={15} />{open ? tr({ zh: '收起', en: 'Collapse' }) : tr({ zh: '展开', en: 'Expand' })}
-            </button>
-            <div className={`cube-photo-alternatives${open ? ' is-open' : ''}`} id={panelId} role="region" aria-labelledby={toggleId} aria-hidden={!open} inert={!open}>
-              <div className="cube-photo-alternatives-inner"><div className="cube-photo-alternatives-content">
+              {open ? tr({ zh: '收起', en: 'Collapse' }) : tr({ zh: '展开', en: 'Expand' })}
+            </MoreToggle>
+            <MoreTogglePanel keepMounted expanded={open} id={panelId} role="region" aria-labelledby={toggleId}>
+              <div className="cube-photo-alternatives-content">
                 <ul className="cube-photo-alternative-list">{alternatives.map((alternative, index) => {
                     const copyKey = `${set}:${index}`;
                     return <li key={alternative.alg}>
@@ -54,8 +55,8 @@ export default function PhotoAlgorithmCards({ stateKey, sets, results, error = f
                       </button>
                     </li>;
                   })}</ul>
-              </div></div>
-            </div>
+              </div>
+            </MoreTogglePanel>
           </>}
         </article>;
       })}

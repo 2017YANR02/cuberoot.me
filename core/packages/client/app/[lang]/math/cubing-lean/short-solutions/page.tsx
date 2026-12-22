@@ -1,5 +1,6 @@
 'use client';
 
+import MoreToggle from '@/components/MoreToggle';
 import { useMemo, useState } from 'react';
 import CubeModel from './CubeModel';
 import { ArrowLeft, ArrowUpRight, BookOpen } from '@app-foundation/icons/lucide';
@@ -77,7 +78,7 @@ export default function ShortSolutions() {
       <Walkthrough onExplore={() => { applyExample(examples[1]); setExplore(true); }} />
       <section className={s.takeaway}><h2>{t('什么时候用得上？', 'When is this useful?')}</h2>
         <p>{t('只拿到打乱后的魔方，不知道别人转过什么，也可以用这个方法。比如要找 4 步以内的解：先根据颜色排除 4 步内无法复原的状态，再到缩小后的魔方上找解。这里的“4 步”限制的是复原，打乱可以有任意多步。', 'You only need the scrambled colours, even if you never saw the scramble. Suppose you want a solution in at most four moves. The colour check can rule some positions out immediately. For the rest, you can search the reduced cube. The limit is on solving moves. The scramble can be any length.')}</p>
-        <details><summary>{t('为什么偏偏删图里这几层？', 'How did it pick those layers?')}</summary>
+        <details><MoreToggle as="summary">{t('为什么偏偏删图里这几层？', 'How did it pick those layers?')}</MoreToggle>
           <p>{t('从上下两端各往里数第二层，这两层算一对。第三层和倒数第三层又是一对。程序试着把两对的位置互换，左右、前后也照样换。如果六个面每一格的颜色都和原来一样，这两对就可以互相代替。只看正面都是绿色还不够。', 'Pair the second layer from the bottom with the second from the top. Pair the third with the third from the other end, and so on. Try exchanging two pairs, making the same exchange left to right and front to back. The pairs count as interchangeable only if every sticker on all six faces still has its original colour.')}</p>
           <p>{t('在这个一步的例子里，有六对可以互换。程序留下其中三对，把另外三对去掉。一对有两层，所以 16 层减去 6 层，还剩 10 层。', 'In this one-move example six pairs are interchangeable. The program keeps three of them and drops the other three. Each pair accounts for two layers, so sixteen layers become ten.')}</p>
           <AppLink href={kernelPaper.href}>{t('看论文里的证明', 'Read the proof in the paper')} ↗</AppLink>
@@ -119,7 +120,7 @@ export default function ShortSolutions() {
         <div className={s.layerMap} aria-label={t('层号对应表', 'Layer number mapping')}>
           {numbers(n).map(i => {const rank = small.kept.indexOf(i); return <div key={i} data-removed={rank < 0 || undefined}><span>{i+1}</span><strong>{rank < 0 ? '×' : rank+1}</strong></div>;})}
         </div>
-        <details><summary>{t('检查六个面的颜色，查看论文中的上界', 'Check the colours and the size bound')}</summary>
+        <details><MoreToggle as="summary">{t('检查六个面的颜色，查看论文中的上界', 'Check the colours and the size bound')}</MoreToggle>
           <p>{t(`把原魔方六个面上的多余行列拿走，再和小魔方执行打乱后的颜色逐格对照。${small.matched} / ${total} 张贴纸颜色相同。`, `Remove the extra rows and columns from the six original faces and compare with the scrambled smaller cube. The colours agree on ${small.matched} of ${total} stickers.`)}</p>
           <p>{t(`论文用 k 表示允许的复原步数。取 k = ${k} 时，输出的魔方最多是 4k + 7 = ${4*k+7} 阶。这次实际得到 ${m} 阶。`, `In the paper k is your move limit. At k = ${k}, the output size is at most 4k + 7 = ${4*k+7}. This cube has size ${m}.`)}</p>
         <p><AppLink href={kernelPaper.href}>{t('阅读定理与完整证明', 'Read the theorem and proof')} ↗</AppLink></p>
