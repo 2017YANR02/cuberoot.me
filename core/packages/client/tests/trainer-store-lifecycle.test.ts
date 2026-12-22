@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AlgCase } from '@cuberoot/shared/alg';
-import type { ClaimBatchResult } from '@/lib/trainer-room-api';
+import type { ClaimBatchResult } from '@cuberoot/timer-ui/practice/trainer-room-api';
 
-vi.mock('@/lib/trainer-room-api', () => ({
+vi.mock('@cuberoot/timer-ui/practice/trainer-room-api', () => ({
   createRoom: vi.fn(), getRoom: vi.fn(), claimRoomBatch: vi.fn(), nextRoundRoom: vi.fn(),
 }));
 vi.mock('@/lib/deskpet', () => ({ petReact: vi.fn() }));
-vi.mock('@/lib/trainer-scramble', async importOriginal => ({
-  ...await importOriginal<typeof import('@/lib/trainer-scramble')>(),
+vi.mock('@cuberoot/timer-ui/practice/trainer-scramble', async importOriginal => ({
+  ...await importOriginal<typeof import('@cuberoot/timer-ui/practice/trainer-scramble')>(),
   cstimerStyleScramble: vi.fn(async () => null),
 }));
 
@@ -28,8 +28,8 @@ globals.localStorage = makeStorage();
 
 const { useTrainerStore, TimerState } = await import('@/lib/trainer-store');
 const { caseKey } = await import('@/lib/trainer-case-key');
-const api = await import('@/lib/trainer-room-api');
-const { cstimerStyleScramble } = await import('@/lib/trainer-scramble');
+const api = await import('@cuberoot/timer-ui/practice/trainer-room-api');
+const { cstimerStyleScramble } = await import('@cuberoot/timer-ui/practice/trainer-scramble');
 const state = useTrainerStore.getState;
 const cases = ['A', 'B', 'C', 'D', 'E', 'F'].map(name => ({
   subgroup: 'T', name, standard: "R U R' U'", setup: "U R U' R'",

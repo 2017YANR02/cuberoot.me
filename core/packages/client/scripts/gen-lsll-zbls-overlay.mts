@@ -1,6 +1,6 @@
 /*
  * gen-lsll-zbls-overlay — 把 zbls 公式集(3x3/zbls,305 案)映射到 LSLL canonical key,
- * 产出 `lib/lsll/zbls_algs.json`:{ [base36Key]: [{ name, subgroup, slug, algCount }] }。
+ * 产出 `../timer-ui/src/practice/lsll/zbls_algs.json`:{ [base36Key]: [{ name, subgroup, slug, algCount }] }。
  *
  * 用途:LSLL case 页(/alg/lsll/case?k=)对最常见那批 case 交叉链接到已建好的 zbls 库案例
  * (那里有正确的图 + 精选公式 + 训练器)——单一数据源不复制公式,只做指向。
@@ -30,7 +30,7 @@ const { buildCaseSlugMap } = require('../lib/alg_case_link.ts') as typeof import
 type Cube333 = import('../lib/lsll/cube333.ts').Cube333;
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const OUT = path.join(HERE, '..', 'lib', 'lsll', 'zbls_algs.json');
+const OUT = path.join(HERE, '..', '..', 'timer-ui', 'src', 'practice', 'lsll', 'zbls_algs.json');
 const API = 'https://api.cuberoot.me/v1/alg/sets/3x3/zbls';
 
 const kpuzzle = await cube3x3x3.kpuzzle();

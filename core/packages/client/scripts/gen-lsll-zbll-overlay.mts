@@ -1,6 +1,6 @@
 /*
  * gen-lsll-zbll-overlay — 把站内 ZBLL 库(3x3/zbll 472 案 + 3x3/pll 21 案)映射到
- * LSLL canonical key,产出 `lib/lsll/zbll_algs.json`:{ [base36Key]: [{ set, name, subgroup, slug, algCount }] }。
+ * LSLL canonical key,产出 `../timer-ui/src/practice/lsll/zbll_algs.json`:{ [base36Key]: [{ set, name, subgroup, slug, algCount }] }。
  *
  * 用途:LSLL 三类(两步路线 = ZBLS case × ZBLL case)的**后半段**要能点进公式库。
  * 与 `gen-lsll-zbls-overlay.mts` 是一对:那边管前半段(ZBLS),这边管后半段(ZBLL)。
@@ -32,7 +32,7 @@ const { buildCaseSlugMap } = require('../lib/alg_case_link.ts') as typeof import
 type Cube333 = import('../lib/lsll/cube333.ts').Cube333;
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const OUT = path.join(HERE, '..', 'lib', 'lsll', 'zbll_algs.json');
+const OUT = path.join(HERE, '..', '..', 'timer-ui', 'src', 'practice', 'lsll', 'zbll_algs.json');
 const API = 'https://api.cuberoot.me/v1/alg/sets/3x3';
 const SETS = ['zbll', 'pll'] as const;
 

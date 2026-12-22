@@ -5,6 +5,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { parseAsString, useQueryState, useQueryStates } from 'nuqs';
 
+// A moved module must never let the room fixtures reach a live service.
+beforeEach(() => {
+  vi.stubGlobal('fetch', () => { throw new Error('Unexpected network request in trainer room test'); });
+});
+
 const { navigation, copied, memoryRendered, cubeConnection } = vi.hoisted(() => ({
   navigation: { search: '', pathname: '/zh/alg/3x3/pll/run' }, copied: vi.fn(),
   memoryRendered: vi.fn(), cubeConnection: { connected: false, canAbandon: false, abandonAttempt: vi.fn() },
@@ -20,11 +25,11 @@ vi.mock('next/link', () => ({
   useLinkStatus: () => ({ pending: false }),
   default: ({ children, ...props }: { children: ReactNode; href: string }) => createElement('a', props, children),
 }));
-vi.mock('@/lib/trainer-room-api', () => ({ createRoom: vi.fn(), getRoom: vi.fn(), claimRoomBatch: vi.fn(), nextRoundRoom: vi.fn() }));
-vi.mock('@/lib/trainer-scramble', async original => ({
-  ...await original<typeof import('@/lib/trainer-scramble')>(), cstimerStyleScramble: vi.fn(async () => null),
+vi.mock('@cuberoot/timer-ui/practice/trainer-room-api', () => ({ createRoom: vi.fn(), getRoom: vi.fn(), claimRoomBatch: vi.fn(), nextRoundRoom: vi.fn() }));
+vi.mock('@cuberoot/timer-ui/practice/trainer-scramble', async original => ({
+  ...await original<typeof import('@cuberoot/timer-ui/practice/trainer-scramble')>(), cstimerStyleScramble: vi.fn(async () => null),
 }));
-vi.mock('@/hooks/useCopy', () => ({ useCopy: () => ({ copied: false, copy: copied }) }));
+vi.mock('@cuberoot/timer-ui/practice/useCopy', () => ({ useCopy: () => ({ copied: false, copy: copied }) }));
 vi.mock('@/lib/deskpet', () => ({ petReact: vi.fn() }));
 type DeviceEvent = { state: string; solveTime?: number };
 const timers = vi.hoisted(() => ({
@@ -44,7 +49,7 @@ vi.mock('@/app/[lang]/timer/_lib/stackmat', () => ({
     return { status: { listening: timers.active } };
   },
 }));
-vi.mock('@/components/TrainingSettings', () => ({
+vi.mock('@cuberoot/timer-ui/practice/TrainingSettings', () => ({
   SettingsPopover: ({ children, label, triggerClassName, open, onOpenChange }: {
     children: ReactNode; label: string; triggerClassName?: string;
     open?: boolean; onOpenChange?: (open: boolean) => void;
@@ -64,28 +69,28 @@ vi.mock('@/app/[lang]/alg/_trainer/useTrainerCube', () => ({
     abandonAttempt: cubeConnection.abandonAttempt,
   }),
 }));
-vi.mock('@/app/[lang]/alg/_trainer/trainer-components', () => ({
+vi.mock('@cuberoot/timer-ui/practice/trainer-components', () => ({
   TimerDisplay: () => null, ScrambleHeader: () => null, SolveCard: () => null,
   StatsList: () => null, HistoryList: () => null, CaseMarkBar: () => null, DoubleZbllThumb: () => null,
 }));
 vi.mock('@/components/CaseThumb', () => ({ CaseThumb: () => null }));
 vi.mock('@/components/AlgCaseMetaModal', () => ({ default: () => null }));
 vi.mock('@/components/AlgPdfButton', () => ({ default: () => null }));
-vi.mock('@/components/RoomQrModal', () => ({ RoomQrModal: () => null }));
-vi.mock('@/app/[lang]/alg/_trainer/MemoryTrainer', () => ({ default: (props: { paused: boolean }) => {
+vi.mock('@cuberoot/timer-ui/practice/RoomQrModal', () => ({ RoomQrModal: () => null }));
+vi.mock('@cuberoot/timer-ui/practice/MemoryTrainer', () => ({ default: (props: { paused: boolean }) => {
   memoryRendered(props);
   return null;
 } }));
 vi.mock('@/app/[lang]/alg/_trainer/SmartCubeRow', () => ({ default: () => null }));
 vi.mock('@/app/[lang]/alg/_trainer/TrainerLiveCube', () => ({ default: () => null }));
-vi.mock('@/app/[lang]/alg/[puzzle]/[set]/run/TrainerSplitScreen', () => ({ default: () => null }));
+vi.mock('@cuberoot/timer-ui/practice/TrainerSplitScreen', () => ({ default: () => null }));
 
 import TrainerRunClient from '@/app/[lang]/alg/[puzzle]/[set]/run/TrainerRunClient';
 import { TrainingHostProvider } from '@/lib/training-host';
 import { trainingQueryKey } from '@/lib/timer-training-location';
 import { TimerState, useTrainerStore } from '@/lib/trainer-store';
 import { caseKey } from '@/lib/trainer-case-key';
-import * as roomApi from '@/lib/trainer-room-api';
+import * as roomApi from '@cuberoot/timer-ui/practice/trainer-room-api';
 import type { AlgCase } from '@cuberoot/shared/alg';
 
 const cases: AlgCase[] = [{

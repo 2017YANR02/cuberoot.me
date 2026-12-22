@@ -1,0 +1,225 @@
+.trainer-set-block {
+  margin-bottom: 18px;
+  background: color-mix(in srgb, var(--foreground) 3%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+/* CSS-drawn tri-state checkbox (replaces native <input> so it can live inside the
+   <button> rows). iOS Safari only reliably fires tap→click on native interactive
+   elements, so every toggle row is a real <button>. */
+.trainer-checkbox {
+  flex: none;
+  display: inline-block;
+  width: 15px; height: 15px;
+  box-sizing: border-box;
+  border: 1.5px solid color-mix(in srgb, var(--foreground) 40%, transparent);
+  border-radius: 4px;
+  position: relative;
+}
+.trainer-checkbox.is-checked,
+.trainer-checkbox.is-indeterminate {
+  background: var(--tr-sel);
+  border-color: var(--tr-sel);
+}
+.trainer-checkbox.is-checked::after {
+  content: ''; position: absolute;
+  left: 4px; top: 1px; width: 4px; height: 8px;
+  border: solid #fff; border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.trainer-checkbox.is-indeterminate::after {
+  content: ''; position: absolute;
+  left: 3px; top: 6px; width: 7px; height: 2px;
+  background: #fff; border-radius: 1px;
+}
+
+/* Toggle rows are <button>; strip the UA chrome, keep the original layout. */
+.trainer-set-header,
+.trainer-bulk-toggle {
+  appearance: none; -webkit-appearance: none;
+  background: none; border: none; color: inherit;
+  font: inherit; text-align: left;
+}
+.trainer-set-header {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; padding: 0;
+  font-size: 1.1rem; font-weight: 600;
+  margin-bottom: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+.trainer-top-groups {
+  display: grid;
+  align-items: start;
+  gap: 12px 20px;
+}
+.trainer-picker-column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.trainer-picker-column > .trainer-subgroup {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 0;
+  background: none;
+  border: 0;
+}
+.trainer-top-groups .trainer-subgroup-header { margin-bottom: 0; min-height: 56px; cursor: pointer; gap: 0; }
+.trainer-top-groups .trainer-bulk-toggle {
+  flex: 0 0 36px;
+  justify-content: center;
+  align-self: stretch;
+  min-height: 44px;
+}
+.trainer-group-expand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  padding: 4px 8px 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.trainer-group-expand > span { flex-shrink: 0; }
+.trainer-group-chevron { margin-left: auto; flex: none; color: var(--muted-foreground); transition: transform 180ms ease; }
+.trainer-group-expand[aria-expanded="true"] > .trainer-group-chevron { transform: rotate(90deg); }
+.trainer-group-expand:hover { color: var(--accent); }
+.trainer-top-groups .trainer-sub-subgroup-row {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  margin: 8px 0 0;
+  gap: 4px;
+}
+.trainer-top-groups .trainer-sub-subgroup,
+.trainer-top-groups .trainer-sub-subgroup.is-expanded {
+  min-width: 0;
+  flex: auto;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.trainer-top-groups .trainer-sub-subgroup-header { margin: 0; gap: 0; }
+.trainer-sub-subgroup-header .trainer-group-expand { min-height: 48px; }
+.trainer-top-groups .trainer-case-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+  padding: 8px 2px;
+}
+.trainer-top-groups .trainer-case-cell { min-width: 0; padding: 6px 2px; }
+@media (max-width: 560px) {
+  .trainer-picker-column { gap: 4px; }
+}
+.trainer-set-block:has(:focus-visible) .trainer-group-chevron { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .trainer-group-chevron { transition: none; }
+}
+.trainer-set-header .trainer-checkbox { width: 16px; height: 16px; }
+.trainer-subgroup {
+  margin: 12px 0;
+  background: color-mix(in srgb, var(--foreground) 2%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground) 6%, transparent);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.trainer-subgroup-header {
+  display: flex; align-items: center; gap: 8px;
+  font-weight: 600; font-size: 0.95rem;
+  margin-bottom: 10px; user-select: none;
+}
+/* The bulk-select button (checkbox + thumb + label + count) inside a header row. */
+.trainer-bulk-toggle {
+  display: inline-flex; align-items: center; gap: 8px;
+  flex: 1; min-width: 0;
+  padding: 0; cursor: pointer; user-select: none;
+}
+.trainer-subgroup-header .trainer-checkbox { width: 14px; height: 14px; }
+.trainer-chevron-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px;
+  background: transparent; border: none; color: var(--muted-foreground);
+  cursor: pointer; padding: 0;
+}
+.trainer-chevron-btn:hover { color: var(--foreground); }
+/* Sub-subgroup row container — horizontal flex-wrap of sub chips
+   (e.g. ZBLL U → U1..U6 in one or two rows). Expanded sub takes full row. */
+.trainer-sub-subgroup-row {
+  display: flex; flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 8px 0 8px 24px;
+}
+.trainer-sub-subgroup {
+  flex: 0 1 auto;
+  padding: 6px 10px;
+  background: color-mix(in srgb, var(--foreground) 2%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground) 6%, transparent);
+  border-radius: 6px;
+  min-width: 150px;
+}
+.trainer-sub-subgroup.is-expanded {
+  flex: 1 0 100%;
+  background: color-mix(in srgb, var(--foreground) 3%, transparent);
+  border-color: color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+.trainer-sub-subgroup-header {
+  display: flex; align-items: center; gap: 6px;
+  font-weight: 500; font-size: 0.85rem;
+  cursor: pointer; user-select: none;
+  color: var(--muted-foreground);
+}
+.trainer-sub-subgroup.is-expanded .trainer-sub-subgroup-header {
+  margin-bottom: 8px;
+}
+.trainer-sub-subgroup-header .trainer-checkbox {
+  width: 13px; height: 13px;
+}
+.trainer-case-grid {
+  display: flex; flex-wrap: wrap; gap: 10px;
+}
+.trainer-case-cell {
+  appearance: none; -webkit-appearance: none;
+  font: inherit; color: inherit;
+  display: flex; flex-direction: column; align-items: center;
+  gap: 4px;
+  padding: 6px 8px 8px;
+  background: color-mix(in srgb, var(--foreground) 2%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+  min-width: 92px;
+}
+/* Hover only on real pointers — iOS Safari "sticky hover" after a tap would
+   otherwise paint the last-tapped cell grey and read as a (wrong) selection. */
+@media (hover: hover) {
+  .trainer-case-cell:hover {
+    border-color: color-mix(in srgb, var(--foreground) 30%, transparent);
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  }
+}
+.trainer-case-cell.is-selected {
+  border-color: color-mix(in srgb, var(--tr-sel) 60%, transparent);
+  background: color-mix(in srgb, var(--tr-sel) 8%, transparent);
+}
+.trainer-case-cell-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.trainer-case-cell-thumb {
+  pointer-events: none;
+  position: relative;
+}
+
+.trainer-select .trainer-set-block { padding: 0; border: 0; background: none; }
+.trainer-select .trainer-set-header { min-height: 40px; }
+.trainer-select .trainer-group-name { flex-shrink: 1; min-width: 0; overflow-wrap: anywhere; }
+.trainer-select .trainer-case-cell-name { max-width: 100%; overflow-wrap: anywhere; }
+.trainer-root.trainer-select .trainer-checkbox::after { border-color: var(--accent-foreground); }
+.trainer-root.trainer-select .trainer-checkbox.is-indeterminate::after { background: var(--accent-foreground); }

@@ -1,0 +1,123 @@
+'use client';
+
+import { useLayoutEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import type { TimerSoloLayoutSettings } from '@cuberoot/shared/timer/solo-layout';
+import { TimerSoloLayoutEditor } from '../TimerSoloLayoutEditor';
+import MoreToggle from '../MoreToggle';
+import { formatTimerTimingDisplay, type TimerStoreSettings, type Penalty } from '@cuberoot/shared/timer';
+import { SegmentTime } from '../SegmentTime';
+import { TimerScrambleHintText, type TimerScrambleHint } from '../TimerScrambleStrip';
+import './trainer-stage.css';
+
+export function TrainerTimer({ state, ms, penalty, settings, interaction, font = 'lcd' }: {
+  state: 'holding' | 'ready' | 'running' | 'stopping' | 'idle' | 'stopped' | 'inspecting';
+  ms: number;
+  penalty?: Penalty;
+  settings: Pick<TimerStoreSettings, 'hideTime' | 'precision' | 'runningPrecision'>;
+  interaction?: React.HTMLAttributes<HTMLDivElement>;
+  font?: string;
+}) {
+  const cls = state === 'holding' ? 'is-awaiting' : state === 'stopped' ? 'is-idle' : 'is-' + state;
+  const showResult = state === 'idle' || state === 'stopped' || state === 'stopping';
+  const isDnf = showResult && penalty === 'DNF';
+  const { hideTime, precision, runningPrecision } = settings;
+  const text = formatTimerTimingDisplay({
+    timingEnabled: true, hideTime, precision, runningPrecision,
+    phase: showResult ? 'stopped' : state === 'running' ? 'running' : 'ready',
+    displayMs: ms, lastPenalty: penalty ?? null, inspectionDisplayMs: 0, inspectionLimitSec: 0,
+  });
+  // 分钟冒号统一走 SegmentTime(Segment7 的 ':' 是横杠,换成 CSS 两点),与 /timer 共用。
+  return (
+    <div {...interaction} className={`trainer-timer tf-${font} ${cls}${isDnf ? ' is-dnf' : ''}`}>
+      <SegmentTime text={text} />
+    </div>
+  );
+}
+
+/** 打乱正文。label(如「已复制」反馈)可选 —— 没有就只渲染打乱本身。 */
+export function ScrambleHeader({ scramble, label, font = 'sans', placeholder, hint, concealed = false }: {
+  scramble: string;
+  hint?: TimerScrambleHint | null;
+  concealed?: boolean;
+  label?: string;
+  font?: string;
+  /** 打乱还没有时摆什么(虚拟集的打乱是现算的,要等上一两秒 —— 空着一条杠像坏了)。 */
+  placeholder?: string;
+}) {
+  const textRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const text = textRef.current;
+    if (!text || text.scrollHeight <= text.clientHeight) return;
+    const current = text.querySelector('[data-hint="correction"], [data-hint="current"]');
+    if (!current) {
+      text.scrollTop = 0;
+      return;
+    }
+    // Keep long corrections in view without scrolling the timer or its ancestors.
+    const box = text.getBoundingClientRect();
+    const move = current.getBoundingClientRect();
+    if (move.top < box.top || move.bottom > box.bottom) {
+      text.scrollTop += move.top - box.top - (box.height - move.height) / 2;
+    }
+  }, [scramble, hint]);
+  return (
+    <div data-timer-hide-ui={concealed ? '' : undefined}>
+      {label && <div className="trainer-scramble-label" data-timer-hide-while-running>{label}</div>}
+      <div ref={textRef} className={`trainer-scramble-text sf-${font}`} data-timer-hide-while-running>
+        {hint ? <TimerScrambleHintText hint={hint} /> : scramble || placeholder || '—'}
+      </div>
+    </div>
+  );
+}
+
+const TRAINER_LAYOUT_REGIONS = { scrambleGap: '.trainer-scramble-line', timerGap: '.trainer-timer', cubeGap: '.trainer-layout-cube:not(:empty)' };
+
+export function trainerLayoutStyle(settings: TimerSoloLayoutSettings) {
+  return {
+      '--trainer-cube-scale': settings.soloLayout.cubeScale,
+      '--trainer-scramble-scale': settings.scrambleFontScale,
+      '--trainer-timer-scale': settings.timerFontScale,
+      '--trainer-cube-gap': `${settings.soloLayout.cubeGap}px`,
+      '--trainer-scramble-gap': `${settings.soloLayout.scrambleGap}px`,
+      '--trainer-timer-gap': `${settings.soloLayout.timerGap}px`,
+    } as CSSProperties;
+}
+
+// Keep portals in their hosts, while sharing control order and the responsive toolbar.
+export function TrainerToolbar({ home, device, children, context, settings }: {
+  home: ReactNode; device: ReactNode; children: ReactNode; context: ReactNode; settings: ReactNode;
+}) {
+  return <div className="timer-training-workspace__toolbar" data-no-timer>
+    {home}
+    <div className="timer-training-workspace__navigation">{device}{children}{context}{settings}</div>
+  </div>;
+}
+
+export function TrainerResultsToggle({ language, expanded, disabled, onClick }: {
+  language: 'zh' | 'en'; expanded: boolean; disabled: boolean; onClick(): void;
+}) {
+  const label = language === 'zh' ? '成绩' : 'Results';
+  return <MoreToggle className="trainer-progress-link timer-training-stats-toggle" data-no-timer
+    expanded={expanded} aria-controls={expanded ? 'trainer-results' : undefined}
+    aria-label={expanded ? language === 'zh' ? '收起成绩' : 'Collapse results' : label}
+    disabled={disabled} onClick={onClick}>
+    {expanded ? language === 'zh' ? '收起' : 'Collapse' : label}
+  </MoreToggle>;
+}
+
+export function TrainerRun({ stageRef, head, children, editor, left, right, sidebar, live, pending, surface }: {
+  stageRef: RefObject<HTMLDivElement | null>; head: ReactNode; children: ReactNode;
+  editor?: Omit<ComponentProps<typeof TimerSoloLayoutEditor>, 'surfaceRef' | 'regionSelectors'>;
+  left?: boolean; right?: boolean; sidebar?: ReactNode; live?: boolean; pending?: boolean;
+  surface?: React.HTMLAttributes<HTMLDivElement>;
+}) {
+  return <div className={`trainer-run${left ? ' has-left' : ''}${right ? ' has-right' : ''}`}>
+    <div {...surface} data-layout-editing={editor ? '' : undefined} ref={stageRef} className={`trainer-stage${pending ? ' is-loading' : ''}`}
+      data-live-practice={live ? '' : undefined} aria-busy={pending}>
+      <div className="trainer-stage-head">{head}</div>
+      <div className="trainer-stage-body">{children}</div>
+    </div>
+    {editor && <TimerSoloLayoutEditor {...editor} surfaceRef={stageRef} regionSelectors={TRAINER_LAYOUT_REGIONS} />}
+    {sidebar}
+  </div>;
+}

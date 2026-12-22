@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AlgCase } from '@cuberoot/shared/alg';
 const orientation = vi.hoisted(() => ({ swapped: false }));
-vi.mock('@/lib/double-zbll', () => ({
+vi.mock('@cuberoot/timer-ui/practice/double-zbll', () => ({
   doubleZbllSupports: () => true,
   doubleZbllTrainingPair: (top: string, bottom: string) => ({ key: orientation.swapped ? bottom : top,
     bottomKey: orientation.swapped ? top : bottom, scramble: `${top}/${bottom}${orientation.swapped ? '/z2' : ''}` }),

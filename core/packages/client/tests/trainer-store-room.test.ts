@@ -1,17 +1,24 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+
+// A moved module must never let the room fixtures reach a live service.
+beforeEach(() => {
+  vi.stubGlobal('fetch', () => { throw new Error('Unexpected network request in trainer room test'); });
+});
+
+afterEach(() => { vi.unstubAllGlobals(); });
 
 // 回归:训练器「在线协同房间」的客户端状态机(mock 掉 trainer-room-api,只验 store 逻辑)。
 //  1) 建房 → 领第一题落 current,recap.pos = 全局领取序号(合并进度);
 //  2) nextScramble 换题:手上有预取就同步扶正(不等网络),补领丢后台,推进 roomClaimed;
-//  3) 队列领完 → recapRoundDone(真·全队同时结束);
+//  3) 队列领完 → recapRoundDone(全队同时结束);
 //  4) continueRecapRound → 开下一轮再领第一题;
 //  5) leaveRoom → 回本机模式。
 //
 // 领取数(roomClaimed / sim.idx)一律比「屏上摆着的」多一屏:单条多 1 条、三条一屏多 3 条 ——
 // 那就是预取,别当成漏领或重复领。
 
-vi.mock('@/lib/double-zbll', async importOriginal => ({
-  ...await importOriginal<typeof import('@/lib/double-zbll')>(),
+vi.mock('@cuberoot/timer-ui/practice/double-zbll', async importOriginal => ({
+  ...await importOriginal<typeof import('@cuberoot/timer-ui/practice/double-zbll')>(),
   loadDoubleZbll: vi.fn(async () => ({})),
   doubleZbllTrainingPair: vi.fn((key: string, bottomKey: string) => ({ key, bottomKey, scramble: "R U R'" })),
 }));
@@ -36,7 +43,7 @@ const sim = { code: '0427', order: 'shuffle' as 'seq' | 'shuffle', round: 1, tot
 /** >0 时接下来这么多次 claim 抛 429(模拟限流);vi.mock 提升到顶层,用 var 让工厂能读到。 */
 // eslint-disable-next-line no-var
 var claimFail = 0;
-vi.mock('@/lib/trainer-room-api', () => ({
+vi.mock('@cuberoot/timer-ui/practice/trainer-room-api', () => ({
   createRoom: vi.fn(async (puzzle: string, set: string, order: 'seq' | 'shuffle', keys: string[], start = 0) => {
     sim.order = order; sim.round = 1; sim.total = keys.length; sim.keys = keys; sim.idx = start;
     return { code: sim.code, puzzle, set, order, round: 1, total: keys.length, claimed: start };
@@ -64,7 +71,7 @@ vi.mock('@/lib/trainer-room-api', () => ({
 
 const { useTrainerStore } = await import('@/lib/trainer-store');
 const { caseKey } = await import('@/lib/trainer-case-key');
-const { createRoom, getRoom, claimRoomBatch } = await import('@/lib/trainer-room-api');
+const { createRoom, getRoom, claimRoomBatch } = await import('@cuberoot/timer-ui/practice/trainer-room-api');
 type AlgCase = import('@cuberoot/shared').AlgCase;
 
 const mkCase = (name: string): AlgCase => ({
@@ -425,7 +432,7 @@ describe('trainer-store online room', () => {
     await flush();
     expect(useTrainerStore.getState().peek?.key).toBe(K[1]);  // 建房就多领一条揣手里
 
-    const api = await import('@/lib/trainer-room-api');
+    const api = await import('@cuberoot/timer-ui/practice/trainer-room-api');
     const deferred: { resolve?: (r: unknown) => void } = {};
     const pending = new Promise<never>(r => { deferred.resolve = r as unknown as (v: unknown) => void; });
     vi.mocked(api.claimRoomBatch).mockImplementationOnce(() => pending);

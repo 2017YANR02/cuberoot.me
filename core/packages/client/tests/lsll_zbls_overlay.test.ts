@@ -6,7 +6,7 @@
  *  3. 每条 ref 结构完整(name / subgroup / slug / algCount)。
  */
 import { describe, expect, it } from 'vitest';
-import overlay from '@/lib/lsll/zbls_algs.json';
+import overlay from '@cuberoot/timer-ui/practice/lsll/zbls_algs.json';
 import { keyFromString, keyToString, decodeKey, canonicalKey } from '@/lib/lsll/model';
 
 const entries = Object.entries(overlay as Record<string, { name: string; subgroup: string; slug: string; algCount: number }[]>);

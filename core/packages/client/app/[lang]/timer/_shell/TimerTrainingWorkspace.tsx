@@ -7,6 +7,7 @@ import { useQueryState } from 'nuqs';
 import { tr } from '@/i18n/tr';
 import AppLink from '@/components/AppLink';
 import { parseTrainingAssignmentDestination } from '@/lib/training-evidence';
+import { TrainerToolbar } from '@cuberoot/timer-ui/practice/TrainerStage';
 import PageBackLink from '@/components/PageBackLink';
 import { TIMER_TRAINING_HELP } from '@/lib/timer-training-help';
 import { resolveTrainingTarget } from '@/lib/timer-training-catalog';
@@ -50,17 +51,12 @@ export default function TimerTrainingWorkspace() {
 
   return (
     <main className="timer-training-workspace" data-timer-training>
-      {/* This non-sticky toolbar must not create a backdrop root: its menu needs
-          to blur and cover the training cards outside the toolbar. */}
-      <div className="timer-training-workspace__toolbar" data-no-timer>
-        <PageBackLink fallback="/" className="tb-btn shell-topbar-home" data-no-timer />
-        <div className="timer-training-workspace__navigation">
-        {target?.kind === 'alg-run' && <div className="timer-training-workspace__settings" ref={setDevicePortal} />}
+      <TrainerToolbar home={<PageBackLink fallback="/" className="tb-btn shell-topbar-home" data-no-timer />}
+        device={target?.kind === 'alg-run' && <div className="timer-training-workspace__settings" ref={setDevicePortal} />}
+        context={target?.kind === 'alg-run' && <div className="timer-training-workspace__context" ref={setContextPortal} />}
+        settings={target?.kind === 'alg-run' && <div className="timer-training-workspace__settings" ref={setSettingsPortal} />}>
         <TimerTrainingMenu />
-        {target?.kind === 'alg-run' && <div className="timer-training-workspace__context" ref={setContextPortal} />}
-        {target?.kind === 'alg-run' && <div className="timer-training-workspace__settings" ref={setSettingsPortal} />}
-        </div>
-      </div>
+      </TrainerToolbar>
       {homework?.assignmentId && target?.kind.startsWith('alg-') && <div className="timer-training-homework" data-no-timer>
         <span>{target.kind === 'alg-run'
           ? tr({ zh: '计时完成后，成绩会自动交给老师。', en: 'Timed results go to your teacher automatically.' })

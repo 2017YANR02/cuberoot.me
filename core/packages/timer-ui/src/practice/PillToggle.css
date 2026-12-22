@@ -1,0 +1,88 @@
+.pill-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 28px;
+  /* 保留 BoolToggle 的无文字滑轨，尺寸由 --switch 指定。 */
+  min-width: 0;
+  padding: 0 14px 0 32px;
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  border-radius: 999px;
+  color: var(--text-sub, var(--muted-foreground));
+  font-size: 13px;
+  cursor: pointer;
+  /* 横向拖动滑钮由组件接管,纵向留给页面滚动;同时禁掉移动端长按选字 / 高亮 */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background 0.18s, color 0.18s, border-color 0.18s;
+}
+
+.pill-toggle.is-on {
+  /* Opening color follows the theme or the independently selected accent. */
+  background: var(--toggle-on);
+  border-color: var(--toggle-on);
+  color: var(--toggle-on-foreground, color-mix(in srgb, var(--toggle-on) 20%, black));
+  padding: 0 32px 0 14px;
+  justify-content: flex-start;
+}
+
+/* disabled = 功能对当前上下文不可用 → 置灰 + 不可点(hover 不再加深边框)。 */
+.pill-toggle:disabled { opacity: 0.4; cursor: not-allowed; }
+.pill-toggle:disabled:hover { border-color: color-mix(in srgb, var(--foreground) 12%, transparent); }
+
+.pill-toggle:hover { border-color: color-mix(in srgb, var(--foreground) 24%, transparent); }
+.pill-toggle.is-on:hover {
+  background: var(--toggle-on);
+  border-color: var(--toggle-on);
+}
+
+.pill-toggle-dot {
+  position: absolute;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  transform: translateY(-50%);
+  transition: left 0.18s;
+  left: 4px;
+}
+
+.pill-toggle.is-on .pill-toggle-dot {
+  background: var(--toggle-thumb-on, #fff);
+  left: calc(100% - 24px);
+}
+
+/* ── BoolToggle 使用的无文字 iOS 风开关──
+   固定尺寸滑轨；开启色走 var(--toggle-on)。 */
+.pill-toggle--switch {
+  min-width: 0;
+  width: 38px;
+  height: 22px;
+  padding: 0;
+  justify-content: flex-start;
+}
+.pill-toggle--switch.is-on {
+  /* Same selected color as the labeled toggle. */
+  background: var(--toggle-on);
+  border-color: var(--toggle-on);
+  padding: 0;
+  justify-content: flex-start;
+}
+.pill-toggle--switch.is-on:hover {
+  background: var(--toggle-on);
+  border-color: var(--toggle-on);
+}
+.pill-toggle--switch .pill-toggle-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  left: 2px;
+}
+.pill-toggle--switch.is-on .pill-toggle-dot {
+  left: calc(100% - 20px);
+}

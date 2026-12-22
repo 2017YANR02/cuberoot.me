@@ -1,0 +1,377 @@
+@import './algorithm-modal.css';
+.trainer-scramble-text {
+  font-size: 1.6rem;
+  /* 常规字重:与字体选择器预览(400)一致;LiberationMono 只有 Regular 档,
+     600 会触发假加粗合成,笔画发糊。 */
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  margin: 8px 0 0;
+  color: var(--foreground);
+}
+/* 打乱字体档位(sf-sans = 默认继承站字体) */
+.trainer-scramble-text.sf-mono { font-family: var(--font-mono); }
+.trainer-scramble-text.sf-liberation { font-family: 'LiberationMono', var(--font-mono);
+}
+.trainer-timer {
+  font-family: 'Segment7Standard', 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', monospace;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  font-size: 6rem;
+  line-height: 1.1;
+  margin: 28px 0 12px;
+}
+/* 计时字体档位(tf-lcd = 默认,与 /timer 的 .timer-display 同一款 Segment7)。
+   其余三款均为站内已自托管字体(fonts.css / globals.css 注册),不引外链。 */
+.trainer-timer.tf-mono { font-family: var(--font-mono); font-weight: 600; }
+.trainer-timer.tf-liberation { font-family: 'LiberationMono', var(--font-mono); font-weight: 600; }
+.trainer-timer.tf-sans { font-family: var(--font-sans); font-weight: 700; }
+.trainer-timer.is-awaiting { color: var(--signal-warning); }
+.trainer-timer.is-ready    { color: var(--signal-success); }
+.trainer-timer.is-running  { color: var(--foreground); }
+.trainer-timer.is-stopping,
+.trainer-timer.is-idle     { color: var(--foreground); }
+.trainer-timer.is-dnf      { color: var(--faint-foreground); }
+
+.timer-training-workspace__toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+}
+
+/* Keep portal targets mounted while the trainer loads its controls. */
+.timer-training-workspace__toolbar:has(+ .timer-training-workspace__content > .app-startup-page) {
+  visibility: hidden;
+}
+
+.timer-training-workspace__navigation {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.timer-training-workspace__toolbar > .shell-topbar-home {
+  justify-self: start;
+  flex-shrink: 0;
+}
+/* Portal wrappers must not group controls into a single flex item. */
+.timer-training-workspace__context,
+.timer-training-workspace .settings-popover-context,
+.settings-popover-context .trainer-top-actions {
+  display: contents;
+}
+@media (max-width: 767px) {
+  .timer-training-workspace__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-evenly;
+    gap: 3px;
+    padding-inline: 4px;
+    --page-heading-font-size: clamp(16px, 4.2vw, 22px);
+  }
+  .timer-training-workspace__navigation {
+    display: contents;
+  }
+  .timer-training-workspace__toolbar .timer-practice-control,
+  .timer-training-workspace__toolbar .timer-training-workspace__settings {
+    flex-shrink: 0;
+  }
+  /* Wrap progress with its count, and the two settings actions together. */
+  .timer-training-workspace__toolbar .timer-training-workspace__context,
+  .timer-training-workspace__toolbar .timer-training-workspace__settings:has(.trainer-layout-toggle) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .timer-training-workspace__toolbar .timer-practice-control,
+  .timer-training-workspace__toolbar .trainer-progress-link,
+  .timer-training-workspace__toolbar .trainer-recap-progress,
+  .timer-training-workspace__toolbar .alg-pdf-btn {
+    font-size: 14px;
+  }
+  .timer-training-workspace__toolbar .trainer-round-input {
+    width: 3.5em;
+    padding-inline: 2px;
+  }
+  .timer-training-workspace__toolbar .pp-trigger-label {
+    white-space: nowrap;
+  }
+}
+
+/* The training toolbar hosts the same TimerDeviceCenter as /timer's topbar.
+   Keep its chrome contract here because the trainer surface is outside the
+   timer shell's `.shell-topbar` scope. */
+.timer-training-workspace__toolbar {
+  --timer-topbar-control-size: 32px;
+}
+.timer-training-workspace__toolbar .shell-device-center {
+  position: relative;
+  inset: auto;
+  transform: none;
+  translate: none;
+  width: var(--timer-topbar-control-size);
+  height: var(--timer-topbar-control-size);
+  min-height: var(--timer-topbar-control-size);
+  flex: 0 0 var(--timer-topbar-control-size);
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--foreground);
+}
+.timer-training-workspace__toolbar .shell-device-center-trigger {
+  width: var(--timer-topbar-control-size);
+  height: var(--timer-topbar-control-size);
+  min-height: var(--timer-topbar-control-size);
+  opacity: 0.8;
+  transition: opacity 150ms ease;
+}
+.timer-training-workspace__toolbar .shell-device-center-trigger:hover,
+.timer-training-workspace__toolbar .shell-device-center-trigger:focus-visible,
+.timer-training-workspace__toolbar .shell-device-center-trigger[aria-expanded='true'] {
+  opacity: 1;
+}
+.timer-training-workspace__toolbar .shell-device-center-menu {
+  /* anchored-panel: clamped (TimerDeviceCenter uses usePanelClamp). */
+  top: calc(100% + 6px);
+  bottom: auto;
+  left: 0;
+  right: auto;
+  width: max-content;
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+}
+
+
+.trainer-root.trainer-root--fixed {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 8px 16px;
+  display: flex;
+  flex-direction: column;
+  --trainer-figure-height: min(140px, 23dvh);
+}
+.trainer-root--fixed.trainer-root--multi {
+  --trainer-figure-height: min(100px, 12dvh);
+}
+.trainer-root--fixed > .trainer-topbar {
+  order: 2;
+  justify-content: center;
+  margin-bottom: 0;
+  flex-shrink: 0;
+  min-height: 32px;
+}
+.trainer-root--fixed .timer-training-stats-toggle {
+  min-width: 44px;
+  min-height: 44px;
+}
+.trainer-root--fixed > .trainer-run {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: safe center;
+  overflow-y: auto;
+}
+.trainer-root--fixed .trainer-run > .trainer-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0;
+  flex-shrink: 0;
+}
+.trainer-root--fixed .trainer-stage :is(img, svg):not(.lucide) {
+  max-height: var(--trainer-figure-height);
+  max-width: 100%;
+  object-fit: contain;
+}
+.trainer-root--fixed .trainer-stage .puzzle-art {
+  max-height: var(--trainer-figure-height);
+  max-width: var(--trainer-figure-height);
+}
+.trainer-root--fixed .trainer-stage .trainer-scramble-text {
+  font-size: calc(clamp(16px, 3.4dvh, 28px) * var(--trainer-scramble-scale, 1));
+  margin-block: 8px;
+}
+
+.trainer-stage {
+  text-align: center;
+  padding: 12px 20px;
+  /* iOS Safari 长按会触发文本选择 / 放大镜,影响计时手感;
+     stage(打乱+按钮+大计时数字)整块禁掉。sidebar 不动以便复制成绩 scramble。
+     touch-action:none 让按住拖动走 pointermove(径向轮盘),不被滚动吞掉。 */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+
+.trainer-stage-thumb {
+  display: flex; justify-content: center;
+  margin: 0 0 4px;
+}
+
+.trainer-root--adjustable .trainer-stage { position: relative; }
+.trainer-root--adjustable .trainer-layout-cube {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  margin-top: var(--trainer-cube-gap);
+  zoom: var(--trainer-cube-scale);
+}
+.trainer-root--adjustable .trainer-layout-cube:empty { display: none; }
+.trainer-root--adjustable .trainer-scramble-line {
+  position: relative;
+  margin-top: var(--trainer-scramble-gap);
+}
+.trainer-root--adjustable .trainer-timer {
+  position: relative;
+  margin-top: var(--trainer-timer-gap);
+  zoom: var(--trainer-timer-scale);
+}
+.trainer-root--adjustable:not(.trainer-root--fixed) .trainer-stage .trainer-scramble-text {
+  font-size: calc(1.6rem * var(--trainer-scramble-scale));
+}
+.trainer-root--adjustable .trainer-stage[data-layout-editing] { padding: 54px 16px 18px; touch-action: pan-y; }
+
+/* 关掉打乱图后，学习星标与公式共用一行；整组居中，星标紧贴公式左侧。 */
+.trainer-scramble-line {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+}
+.trainer-scramble-line > .trainer-mark-bar { flex: 0 0 auto; }
+.trainer-scramble-line > [data-timer-hide-ui],
+.trainer-scramble-line > div:not(.solo-layout-handles) { min-width: 0; }
+/* 有星标时这一行已自带垂直节奏，去掉公式原本为图片预留的上边距。 */
+.trainer-scramble-line:has(> .trainer-mark-bar) .trainer-scramble-text { margin-top: 0; }
+
+.timer-training-stats-toggle {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.timer-training-stats-toggle:disabled {
+  cursor: default;
+}
+
+
+.trainer-progress-link {
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--muted-foreground);
+  text-decoration: none;
+}
+/* Anchor editing actions above the first row, clear of floating navigation. */
+.trainer-stage[data-layout-editing] > .solo-layout-toolbar { top: 2px; bottom: auto; }
+.trainer-root--fixed > .trainer-topbar { display: flex; align-items: center; }
+.trainer-root--fixed .trainer-stage { container-type: inline-size; }
+.trainer-root--fixed .trainer-timer { font-size: min(6rem, 23cqw); white-space: nowrap; }
+.trainer-root--fixed .trainer-timer:has(.timer-colon) { font-size: min(6rem, 16cqw); }
+
+.trainer-root--fixed.trainer-root--multi .trainer-stage .trainer-scramble-text {
+  font-size: calc(clamp(14px, 2.5dvh, 22px) * var(--trainer-scramble-scale, 1));
+  margin-block: 4px;
+}
+.trainer-root--fixed .trainer-scramble-multi {
+  gap: 8px;
+}
+.trainer-root--fixed .trainer-scramble-row {
+  display: grid;
+  grid-template-columns: minmax(28px, 1fr) var(--trainer-figure-height) minmax(28px, 1fr);
+  justify-items: center;
+  gap: 4px;
+}
+.trainer-root--fixed .trainer-scramble-row > :not(.trainer-scramble-line) {
+  grid-area: 1 / 2;
+}
+.trainer-root--fixed .trainer-scramble-row > .trainer-stage-marks {
+  grid-area: 1 / 1;
+  align-self: center;
+  justify-self: end;
+}
+.trainer-root--fixed .trainer-scramble-row > .trainer-scramble-line {
+  grid-area: 2 / 1 / auto / -1;
+}
+.trainer-root--fixed .alg-admin-modal-backdrop:has(> .trainer-review-dialog) {
+  box-sizing: border-box;
+  padding-bottom: var(--trainer-bottom-inset);
+}
+.trainer-root--fixed .trainer-review-dialog {
+  max-height: 90%;
+}
+.trainer-review-dialog .trainer-stats-card {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+.trainer-review-dialog .alg-admin-modal-head {
+  border-bottom: 0;
+}
+.trainer-review-dialog .alg-admin-modal-body {
+  gap: 20px;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 380px) {
+  .timer-training-workspace__toolbar {
+    gap: 2px;
+    --timer-topbar-control-size: 26px;
+  }
+  .timer-training-workspace__toolbar .pp-trigger {
+    padding-inline: 0;
+  }
+  .timer-training-workspace__toolbar .trainer-round-input {
+    width: 3ch;
+  }
+  .timer-training-workspace__toolbar .trainer-recap-round {
+    margin-right: 2px;
+  }
+}
+
+/* Keep the selection hierarchy without nesting large framed panels. */
+.timer-training-workspace .trainer-set-block,
+.timer-training-workspace .trainer-subgroup {
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.timer-training-workspace__settings {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Give both trailing actions the same spacing as the other toolbar controls. */
+.timer-training-workspace__settings:has(.trainer-layout-toggle),
+.timer-training-workspace__settings .trainer-opts:has(.trainer-layout-toggle) {
+  display: contents;
+}
+
+.timer-training-workspace__settings .settings-popover-panel.trainer-opts-panel {
+  /* anchored-panel: clamped (SettingsPopover retains usePanelClamp in its portal) */
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+
+.settings-popover-context .trainer-recap-progress {
+  position: static;
+  inset: auto;
+  transform: none;
+  translate: none;
+  margin: 0;
+}

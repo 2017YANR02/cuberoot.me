@@ -16,8 +16,8 @@ import {
   phiOfState, zblsCaseByCode, zblsLibRefs, zbllLibRefs,
   zblsCardFacelets, zbllCardFacelets,
 } from '@/lib/lsll/class3';
-import zblsOverlay from '@/lib/lsll/zbls_algs.json';
-import zbllOverlay from '@/lib/lsll/zbll_algs.json';
+import zblsOverlay from '@cuberoot/timer-ui/practice/lsll/zbls_algs.json';
+import zbllOverlay from '@cuberoot/timer-ui/practice/lsll/zbll_algs.json';
 
 const zblsDb = zblsOverlay as Record<string, { name: string; subgroup: string }[]>;
 const zbllDb = zbllOverlay as Record<string, { set: string; name: string; slug: string; algCount: number }[]>;
