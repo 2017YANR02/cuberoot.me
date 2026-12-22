@@ -1,12 +1,11 @@
 'use client';
 
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Solve } from '@cuberoot/shared/timer/types';
 import CfopPersonalBaseline, { trainingPriorityName } from './CfopPersonalBaseline';
 import type { CfopHistoryAnalysis } from './cfop-personal-baseline';
 import { Clock3, GitCompareArrows, Play } from 'lucide-react';
 import { CompactSelect } from '../CompactSelect';
-import MoreToggle, { MoreTogglePanel } from '../MoreToggle';
 import { cfopPracticeSolveId, cfopTrainingHref, selectCfopReplayStage, type CfopDiagnosis, type CfopReplayGoal, type CfopReplayRange } from './cfop-diagnosis';
 import type { ReplayReportEvidence, ReplayTrainingEvidence, ReconstructHost, ReconstructLocalize } from './ReconstructHost';
 import { CfopStageTable, CfopEvidence, CfopPracticePlan, cfopIssueLabels, cfopPracticeInstruction, cfopSeconds } from './CfopAnalysisDetails';
@@ -32,10 +31,8 @@ export default function CfopReplayDiagnosis({ diagnosis, tr, onReplay, onCompare
   current: Solve;
   renderRetest?: ReconstructHost['renderPracticeRetest'];
 }) {
-  const [open, setOpen] = useState(false);
   const [goal, setGoal] = useState<CfopReplayGoal>(() => selectCfopReplayStage(diagnosis.stages, 'recognitionMs') ? 'recognitionMs' : 'stepMs');
   const [phase, setPhase] = useState('whole');
-  const panelId = useId();
   const [baseline, setBaseline] = useState<CfopHistoryAnalysis | null>(null);
   const lastLayer = diagnosis.stages.filter(stage => stage.training === 'oll' || stage.training === 'pll');
   const canShowOll = !diagnosis.issue && lastLayer.some(stage => stage.formula?.set === 'oll');
@@ -46,7 +43,7 @@ export default function CfopReplayDiagnosis({ diagnosis, tr, onReplay, onCompare
   }, [canShowOll, canShowPll, prepareFormula]);
   const requested = diagnosis.stages.find(stage => stage.column.key === phase || (stage.column.key==='zbll' && (phase==='oll' || phase==='pll')));
   const phaseLabel = phase === 'whole' ? tr({zh:'整局复盘',en:'Whole solve'}) : requested?.column.label ?? tr({zh:'推荐阶段',en:'Recommended'});
-  const selected = open && phase !== 'whole' && (requested
+  const selected = phase !== 'whole' && (requested
     ? Number.isFinite(requested.column[goal]) && { stage: requested, tied: false }
     : selectCfopReplayStage(diagnosis.stages, goal));
   const stageTraining = (training: 'cross' | 'f2l' | 'oll' | 'pll' | 'zbll') =>
@@ -133,10 +130,7 @@ export default function CfopReplayDiagnosis({ diagnosis, tr, onReplay, onCompare
 
   return <section className="cfop-analysis" data-no-timer>
     {followUp(undefined, historyNotes, undefined, undefined, {...evidence, wholeSolve:true, observation:undefined, observationNote:undefined})}
-    <MoreToggle expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)} animate={false}>
-      {tr({ zh: '阶段回看与个人基线', en: 'Stage review and personal baseline' })}
-    </MoreToggle>
-    <MoreTogglePanel id={panelId} expanded={open} animate={false} contentClassName="cfop-layout">
+    <div className="cfop-layout">
       {diagnosis.issue && <p className="cfop-note" role="status">{tr({
         zh: `${tr(cfopIssueLabels[diagnosis.issue])}。请先核对原局动作。`,
         en: `${tr(cfopIssueLabels[diagnosis.issue])}. Check the original moves first.`,
@@ -286,6 +280,6 @@ export default function CfopReplayDiagnosis({ diagnosis, tr, onReplay, onCompare
       {currentStage && renderRetest ? renderRetest({key: JSON.stringify([planSolve,currentStage.column.key,goal]), practiceScope, label: currentStage.column.label,
         set: currentStage.training, metric: goal === 'turns' || goal === 'stepMs' ? 'total' : goal === 'recognitionMs' ? 'recognition' : 'execution',
         formula: currentStage.formula}, ask) : phase !== 'whole' && <div className="cfop-follow-up">{ask()}</div>}
-    </MoreTogglePanel>
+    </div>
   </section>;
 }

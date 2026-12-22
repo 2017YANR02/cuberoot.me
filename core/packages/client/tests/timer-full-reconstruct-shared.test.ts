@@ -87,7 +87,7 @@ describe('the complete shared reconstruction report', () => {
     expect([...container.querySelectorAll('.sa-table thead th')].map(el=>el.textContent)).toEqual(['','Time','Recognition','Execution','Turns']);
   });
 
-  it('keeps live steps visible across final remount while collapsed references load separately', async () => {
+  it('keeps live steps visible across final remount while reference details load separately', async () => {
     const live = { ...solve, id: 'live-attempt' };
     await act(async () => root.render(createElement(ReconstructReport, { solve: live, isZh: false, host, live: true })));
     await vi.waitFor(() => expect(container.querySelector('.sml-line')).not.toBeNull());
@@ -113,13 +113,13 @@ describe('the complete shared reconstruction report', () => {
     expect(container.textContent).not.toContain('Some analysis could not load');
     expect(container.textContent).not.toContain('Reference lines could not load');
     await act(async () => publish!({ ...initial!, provisional: false }));
-    const referenceToggle = [...container.querySelectorAll('button')].find(element => element.textContent?.includes('Reference lines'))!;
-    expect(referenceToggle).toBeDefined();
-    await act(async () => referenceToggle.click());
-    expect(container.textContent).toContain('Computing reference lines…');
+    const referenceButton = [...container.querySelectorAll('button')].find(element => element.textContent?.includes('Reference lines'))!;
+    expect(referenceButton).toBeDefined();
+    await act(async () => referenceButton.click());
+    expect(document.querySelector('.rc-detail-dialog--references')?.textContent).toContain('Computing reference lines…');
     expect(container.querySelector('.sml-moves')?.textContent).toBe(lines);
     await act(async () => publish!({ ...initial!, provisional: false, reference: { stages: [], refTurns: 1, userTurns: 2, delta: 1 }, status: 'complete' }));
-    expect(container.textContent).not.toContain('Computing reference lines…');
+    expect(document.querySelector('.rc-detail-dialog--references')?.textContent).not.toContain('Computing reference lines…');
     expect(container.querySelector('.sml-moves')?.textContent).toBe(lines);
   });
 

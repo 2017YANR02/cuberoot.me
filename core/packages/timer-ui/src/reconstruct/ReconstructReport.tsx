@@ -32,7 +32,6 @@
 
 'use client';
 
-import MoreToggle from '../MoreToggle';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
@@ -245,7 +244,6 @@ function ReconstructReportBody({
     ? snapshotReconNotation(reconText) : null, [live, solve.event, method, analysis?.status, analysis?.provisional, reconText]);
   useEffect(() => { onReviewSnapshot?.(reviewSnapshot); }, [onReviewSnapshot, reviewSnapshot]);
 
-  // 回放固定展示；折叠只留给「参考解法」和「原始动作序列」这类附加内容。
   const [reportUI, setReportUI] = useState(initialReportUI);
 
   const dt = new Date(solve.ts);
@@ -447,15 +445,22 @@ function ReconstructReportBody({
     }, true, pairPending, pairTraining);
   };
   const assistantAction = assistantDraft();
-  const training = diagnosis && host.renderAssistantTrainingLink ? <CfopReplayDiagnosis
+  const closeDetail = () => setReportUI(state => reduceReportUI(state, { type: 'dialog' }));
+  const training = diagnosis && host.renderAssistantTrainingLink && (stageSegs || walk) && solve.bld?.memoMs == null ? <CfopReplayDiagnosis
     key={solve.id}
     diagnosis={diagnosis}
     tr={tr}
-    onReplay={range => replayRange.current?.(range)}
+    onReplay={range => {
+      closeDetail();
+      replayRange.current?.(range);
+    }}
     onCompare={host.renderPairPlayer && scoreable && slots ? slot => {
+      closeDetail();
       selectPair(slot);
-      pairPanel.current?.focus({preventScroll: true});
-      pairPanel.current?.scrollIntoView({block: 'center'});
+      requestAnimationFrame(() => {
+        pairPanel.current?.focus({preventScroll: true});
+        pairPanel.current?.scrollIntoView({block: 'center'});
+      });
     } : undefined}
     renderTrainingLink={host.renderAssistantTrainingLink}
     prepareFormula={host.prepareAssistantFormula}
@@ -466,7 +471,7 @@ function ReconstructReportBody({
 
   const extras=reportNotationExtras(solve,playbackRecon,initialReportUI(solve.reconOk),tr,{recordGyro:host.recordGyro,canEnableGyro:Boolean(host.onEnableGyro),canFeedback:Boolean(onReconFeedback)});
   const composition=reportComposition({solve,recon:reconText,analysis:analysis??null,hasAnalysis:Boolean(analysisInput),scoreable,state:reportUI,tr,
-    hideActions,hasTable:Boolean(stageSegs||walk),hasMeta:false,autoMemoMs,hasBldMemo:Boolean(bldMemo),hasAssistantAction:Boolean(assistantAction && !playbackRecon)});
+    hasCfopTraining:Boolean(training),hideActions,hasTable:Boolean(stageSegs||walk),hasMeta:false,autoMemoMs,hasBldMemo:Boolean(bldMemo),hasAssistantAction:Boolean(assistantAction && !playbackRecon)});
   const summary = reportSummary(solve, { stm: stmCount, tps: stmTps, fluency }, tr,
     hideDate ? undefined : { short: solveDate, full: `${solveDate} ${dt.toLocaleTimeString()}` });
   const document=resolveReportSlots(composition,{
@@ -483,11 +488,8 @@ function ReconstructReportBody({
       : <ReportContent node={summary} dispatch={() => {}} />,
     actions:<ReconstructActions host={host} solve={solve} onUseScramble={onUseScramble} placement="report" snapshot={reviewSnapshot}/>,
     'assistant-action':assistantAction,
+    'cfop-training': training,
     analysis:<>{analysisBlock}
-      {training && <details>
-        <MoreToggle as="summary">{tr({zh:'CFOP 分析与训练', en:'CFOP analysis and training'})}</MoreToggle>
-        {training}
-      </details>}
       {scoreable && method === 'cfop' && solve.penalty !== 'DNS' && solve.reconOk !== false && slots && host.renderPairPlayer &&
         stageSegs?.solvedEndIdx === moves.length - 1 &&
         <div ref={pairPanel} tabIndex={-1}><CfopPairComparison solve={solve} rotation={reviewRotation} slots={slots} references={analysis?.slotReference ?? null}

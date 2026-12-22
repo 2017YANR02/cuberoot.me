@@ -1279,9 +1279,7 @@
             <button class="nt-control" bindtap="copyRecap" hover-class="press-feedback">{{copy.recapCopy}}</button>
             <button class="nt-control" bindtap="copyRecap" data-kind="link" hover-class="press-feedback">{{copy.recapLink}}</button>
           </view>
-          <button wx:for="{{recapRows}}" wx:key="index" class="nt-result nt-recap-row" bindtap="seekRecapRow" data-index="{{index}}" hover-class="press-feedback">
-            <text>{{item.index}}</text><text>{{item.move}}</text><text>{{item.time}}</text><text>{{item.gapTime}}</text>
-          </button>
+          <button class="nt-control" bindtap="toggleRecapMoves" hover-class="press-feedback">{{copy.recapMoves}} ({{recapRows.length}})</button>
         </block>
       </block>
       <block wx:elif="{{sheet === 'import'}}">
@@ -1356,6 +1354,18 @@
         <view class="nt-orientation-chip" aria-hidden="true"><view style="background:{{item.top}}" /><view style="background:{{item.front}}" /></view><text>{{item.label}}</text>
       </button>
     </scroll-view>
+  </view>
+  <view wx:if="{{sheet === 'recap' && recapMovesOpen}}" id="nt-recap-moves-backdrop" class="nt-backdrop nt-bulk-backdrop" bindtap="toggleRecapMoves">
+    <view class="nt-sheet nt-bulk-dialog" aria-role="dialog" aria-label="{{copy.recapMoves}}">
+      <view class="nt-bulk-head"><text>{{copy.recapMoves}} ({{recapRows.length}})</text>
+        <button class="nt-bulk-dismiss" bindtap="toggleRecapMoves" aria-label="{{copy.close}}" hover-class="press-feedback"><template is="nt-solver-icon" data="{{icon: 'x'}}" /></button>
+      </view>
+      <scroll-view scroll-y="{{true}}" class="nt-sheet-content nt-bulk-content">
+          <button wx:for="{{recapRows}}" wx:key="index" class="nt-result nt-recap-row" bindtap="seekRecapRow" data-index="{{index}}" hover-class="press-feedback">
+            <text>{{item.index}}</text><text>{{item.move}}</text><text>{{item.time}}</text><text>{{item.gapTime}}</text>
+          </button>
+      </scroll-view>
+    </view>
   </view>
   <view wx:if="{{sheet === 'settings' && settingsCategory === 'sound' && inspectionAlertsHelp}}" class="nt-settings-popover-layer">
     <view class="nt-settings-popover-dismiss" bindtap="closeInspectionAlertsHelp" />

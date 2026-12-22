@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Solve } from '@cuberoot/shared/timer/types';
 import MoreToggle, { MoreTogglePanel } from '../MoreToggle';
 import { TimerRoomDialog } from '../TimerRoomDialog';
@@ -35,7 +35,7 @@ function HistoricalSegment({ solve, range, tr, onClose }: {
   const player = useRef<((range: CfopReplayRange) => void) | null>(null);
   useEffect(() => { player.current?.(range); }, [range]);
   const language = tr({ zh: 'zh' as const, en: 'en' as const });
-  return <TimerRoomDialog title={tr({ zh: '原局回放', en: 'Original solve replay' })} className="reconstruct-modal"
+  return <TimerRoomDialog title={tr({ zh: '原局回放', en: 'Original solve replay' })} className="reconstruct-modal" overlayClassName="rc-detail-overlay"
     language={language} onClose={onClose}>
     <p>{tr({ zh: `${seconds(range.startMs)}–${seconds(range.endMs)} 秒`, en: `${seconds(range.startMs)}–${seconds(range.endMs)} s` })}</p>
     <PlaybackPanel method="cfop" event={solve.event} scramble={solve.scramble} moves={solve.moves ?? []} totalMs={solve.timeMs}
@@ -54,7 +54,8 @@ export default function CfopPersonalBaseline({ history, current, tr, renderTrain
   renderFormula?: ReconstructHost['renderAssistantFormula'];
   renderPairTraining?: ReconstructHost['renderPairTraining'];
 }) {
-  const [open, setOpen] = useState(false);
+  // Defer history work until first use, then keep the measured contents during collapse.
+  const [open, setOpen] = useState<boolean | null>(null);
   const [showSamples, setShowSamples] = useState(true);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [analysis, setAnalysis] = useState<{ solves: Solve[]; result: ReturnType<typeof analyzeCfopHistory> } | null>(null);
@@ -62,7 +63,8 @@ export default function CfopPersonalBaseline({ history, current, tr, renderTrain
   const panelId = useId();
   const samplePanelId = useId();
   const resultRef = useRef<HTMLDivElement>(null);
-  const candidates = open || analysis ? cfopBaselineCandidates(history, current) : [];
+  const visited = open !== null;
+  const candidates = useMemo(() => visited ? cfopBaselineCandidates(history, current) : [], [visited, history, current]);
   const chosen = candidates.filter(solve => selected.has(solve.id));
   const result = analysis?.solves.length === chosen.length && analysis.solves.every((solve, i) => solve === chosen[i])
     ? analysis.result : null;
@@ -71,7 +73,8 @@ export default function CfopPersonalBaseline({ history, current, tr, renderTrain
     if (result && !showSamples) resultRef.current?.focus({ preventScroll: true });
   }, [result, showSamples]);
   const replaySolve = replay && result ? chosen.find(solve => solve.id === replay.solveId) : undefined;
-  const date = open ? new Intl.DateTimeFormat(tr({ zh: 'zh-CN', en: 'en-US' }), { dateStyle: 'short', timeStyle: 'short' }) : null;
+  const locale = tr({ zh: 'zh-CN', en: 'en-US' });
+  const date = useMemo(() => visited ? new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' }) : null, [visited, locale]);
   const updateSelection = (next: ReadonlySet<string>) => {
     setSelected(next);
     setAnalysis(null);
@@ -87,41 +90,44 @@ export default function CfopPersonalBaseline({ history, current, tr, renderTrain
   const time = (ms: number) => tr({ zh: `${seconds(ms)} 秒`, en: `${seconds(ms)} s` });
 
   return <section className="cfop-history">
-    <MoreToggle expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)} animate={false}>
+    <MoreToggle expanded={open === true} aria-controls={panelId} onClick={() => setOpen(value => !value)}>
       {tr({ zh: '用近期复盘建立个人基线', en: 'Build a personal baseline from recent solves' })}
     </MoreToggle>
-    <MoreTogglePanel expanded={open} id={panelId} animate={false} contentClassName="cfop-layout">
+    <MoreTogglePanel expanded={open === true} id={panelId}>
+      <div className="cfop-layout">
         {candidates.length ? <>
-          <MoreToggle expanded={showSamples} aria-controls={samplePanelId} onToggle={() => setShowSamples(value => !value)} animate={false}>
+          <MoreToggle expanded={showSamples} aria-controls={samplePanelId} onToggle={() => setShowSamples(value => !value)}>
             {tr({ zh: `复盘样本 已选 ${chosen.length} / ${candidates.length} 局`, en: `Solves ${chosen.length} of ${candidates.length} selected` })}
           </MoreToggle>
-          <MoreTogglePanel expanded={showSamples} id={samplePanelId} animate={false} contentClassName="cfop-layout">
-            <p className="cfop-note">{tr({
-              zh: `从当前计时会话中选择你自己的近期复盘，最多 ${CFOP_BASELINE_LIMIT} 局。至少需要 ${CFOP_BASELINE_MIN} 局有效三阶 CFOP 记录。同类局面按相同分段口径比较。`,
-              en: `Choose up to ${CFOP_BASELINE_LIMIT} of your recent solves from this timer session. At least ${CFOP_BASELINE_MIN} valid 3×3 CFOP solves are needed. Matching positions use the same stage timing rules.`,
-            })}</p>
-            <div className="cfop-baseline-options" role="group" aria-label={tr({ zh: '近期复盘', en: 'Recent solves' })}>
-              {candidates.map(solve => <label key={solve.id}>
-                {/* allow-checkbox: selecting individual solves for comparison, not changing a setting */}
-                <input type="checkbox" checked={selected.has(solve.id)} onChange={event => {
-                  const next = new Set(selected);
-                  if (event.target.checked) next.add(solve.id);
-                  else next.delete(solve.id);
-                  updateSelection(next);
-                }}/>{' '}
-                {date?.format(solve.ts)}&ensp;{time(solve.timeMs)}
-                {solve.penalty === '+2' && ' (+2)'}{solve.id === current.id && ' ' + tr({ zh: '本局', en: 'This solve' })}
-              </label>)}
-            </div>
-            <div className="cfop-actions">
-              <button type="button" className="rc-action rc-action--ghost" onClick={() => updateSelection(new Set(
-                chosen.length === candidates.length ? [] : candidates.map(solve => solve.id),
-              ))}>{tr(chosen.length === candidates.length
-                ? { zh: '清除选择', en: 'Clear selection' }
-                : { zh: '选择当前列表', en: 'Select the listed solves' })}</button>
-              <button type="button" className="rc-action" disabled={!chosen.length} onClick={analyze}>
-                {tr({ zh: '分析所选复盘', en: 'Analyze selected solves' })}
-              </button>
+          <MoreTogglePanel expanded={showSamples} id={samplePanelId}>
+            <div className="cfop-layout">
+              <p className="cfop-note">{tr({
+                zh: `从当前计时会话中选择你自己的近期复盘，最多 ${CFOP_BASELINE_LIMIT} 局。至少需要 ${CFOP_BASELINE_MIN} 局有效三阶 CFOP 记录。同类局面按相同分段口径比较。`,
+                en: `Choose up to ${CFOP_BASELINE_LIMIT} of your recent solves from this timer session. At least ${CFOP_BASELINE_MIN} valid 3×3 CFOP solves are needed. Matching positions use the same stage timing rules.`,
+              })}</p>
+              <div className="cfop-baseline-options" role="group" aria-label={tr({ zh: '近期复盘', en: 'Recent solves' })}>
+                {candidates.map(solve => <label key={solve.id}>
+                  {/* allow-checkbox: selecting individual solves for comparison, not changing a setting */}
+                  <input type="checkbox" checked={selected.has(solve.id)} onChange={event => {
+                    const next = new Set(selected);
+                    if (event.target.checked) next.add(solve.id);
+                    else next.delete(solve.id);
+                    updateSelection(next);
+                  }}/>{' '}
+                  {date?.format(solve.ts)}&ensp;{time(solve.timeMs)}
+                  {solve.penalty === '+2' && ' (+2)'}{solve.id === current.id && ' ' + tr({ zh: '本局', en: 'This solve' })}
+                </label>)}
+              </div>
+              <div className="cfop-actions">
+                <button type="button" className="rc-action rc-action--ghost" onClick={() => updateSelection(new Set(
+                  chosen.length === candidates.length ? [] : candidates.map(solve => solve.id),
+                ))}>{tr(chosen.length === candidates.length
+                  ? { zh: '清除选择', en: 'Clear selection' }
+                  : { zh: '选择当前列表', en: 'Select the listed solves' })}</button>
+                <button type="button" className="rc-action" disabled={!chosen.length} onClick={analyze}>
+                  {tr({ zh: '分析所选复盘', en: 'Analyze selected solves' })}
+                </button>
+              </div>
             </div>
           </MoreTogglePanel>
         </> : <p className="cfop-note">{tr({ zh: '没有可选择的近期复盘。', en: 'There are no recent solves to select.' })}</p>}
@@ -214,6 +220,7 @@ export default function CfopPersonalBaseline({ history, current, tr, renderTrain
             })}</ol>}
           </>}
         </div>}
+      </div>
     </MoreTogglePanel>
     {replay && replaySolve && <HistoricalSegment solve={replaySolve} range={replay.range} tr={tr} onClose={() => setReplay(null)}/>}
   </section>;

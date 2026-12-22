@@ -8,15 +8,15 @@ const tr=<T>(value:{zh:T;en:T})=>value.en;
 const solve:Solve={id:'contract',ts:1,timeMs:600,event:'333',penalty:'ok',scramble:'R U',moves:[{m:'R',ts:100},{m:'U',ts:300},{m:'R',ts:500}]};
 const base=()=>({solve,recon:null,analysis:null,hasAnalysis:true,scoreable:true,state:initialReportUI(),tr,hasTable:true,hasMeta:false,autoMemoMs:null,hasBldMemo:false});
 describe('one report contract across renderers',()=>{
-  it('serializes the same order, fallback and disclosure state, including future shared content',()=>{
+  it('serializes the same order, fallback and dialog state, including future shared content',()=>{
     const input=base();const root=reportComposition(input);
-    expect(root.children!.map(n=>n.id)).toEqual(['summary','actions','scramble','playback','analysis-status','analysis','references','raw']);
+    expect(root.children!.map(n=>n.id)).toEqual(['summary','actions','scramble','playback','analysis-status','analysis','detail-actions']);
     const slots={'raw-list':textNode('future-row','Added once in shared content')};
-    expect(resolveReportSlots(root,slots)!.children!.at(-1)!.children).toEqual([]);
-    input.state=reduceReportUI(input.state,{type:'disclosure',key:'raw'});
+    expect(resolveReportSlots(root,slots)!.children!.at(-1)!.children!.at(-1)!.children).toEqual([]);
+    input.state=reduceReportUI(input.state,{type:'dialog',key:'raw'});
     const document=resolveReportSlots(reportComposition(input),slots)!;
     expect(JSON.parse(JSON.stringify(document))).toEqual(document);
-    expect(document.children!.at(-1)!.children).toEqual([slots['raw-list']]);
+    expect(document.children!.at(-1)!.children!.at(-1)!.children).toEqual([slots['raw-list']]);
   });
   it('lists stages as rows, keeps only one stage open, folds reference deltas into turns and preserves percentages',()=>{
     const column:Col={key:'cross',label:'Cross',chip:null,tone:0,recognitionMs:100,executionMs:200,stepMs:300,cumulativeMs:300,turns:2,refTurns:2,refUserTurns:2,refDelta:0,refSolution:'R U',avgMs:400,skipped:false,endIdx:1};

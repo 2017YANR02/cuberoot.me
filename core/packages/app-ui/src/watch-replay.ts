@@ -210,7 +210,7 @@ export function createWatchReplay(scene: ReturnType<typeof createNativeCubeScene
         scene.pose(notationQuaternion([prepared.view.rotation, ...(analysis.text?.rotations ?? []).filter(r=>r.tMs<=timeMs).map(r=>r.token)].join(' ')));
       }
       const rawIndex=index?moves[index-1].rawAfter:0;
-      const key=[revision,index,playing,speed,posed,ui.simplified,ui.feedback,ui.openColumn,JSON.stringify(ui.expanded)].join('|');
+      const key=[revision,index,playing,speed,posed,ui.simplified,ui.feedback,ui.openColumn,ui.dialog].join('|');
       const documentChanged=key!==documentKey;
       if(documentChanged){
         const notation=reportNotation(analysis.text,method,ui,tr,{copyMode:'system',prepared:notationPrepared,currentIdx:rawIndex,canSeek:true,cases:commentCases,

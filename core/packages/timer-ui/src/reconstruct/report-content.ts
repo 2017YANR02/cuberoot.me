@@ -20,7 +20,8 @@ export interface ReportNode {
   notation?: { line: string; crossColor: import('@cuberoot/shared/timer').TimerColorLetter | null;
     links: import('@cuberoot/shared/recon/comment-links').ReconCommentLink[];
     colorHrefs: Record<string, string>; inspectionColors?: string; diagramId?: string };
-  id: string; kind: 'group' | 'text' | 'button' | 'toggle' | 'select' | 'disclosure' | 'table' | 'slot' | 'color' | 'moves' | 'bar';
+  id: string; kind: 'group' | 'text' | 'button' | 'toggle' | 'select' | 'dialog' | 'table' | 'slot' | 'color' | 'moves' | 'bar';
+  shortText?: string;
   tag?: 'div'|'span'|'dl'|'dt'|'dd'|'fragment'; text?: string; className?: string; layout?: 'row' | 'flow'; title?: string; icon?: string;
   children?: ReportNode[]; action?: ReportAction; disabled?: boolean; selected?: boolean;
   value?: number | boolean | string; options?: { value: number; label: string }[];
@@ -31,13 +32,13 @@ export interface ReportNode {
   tokens?: {token:string;before:ReportAction;after:ReportAction}[];
 }
 export interface ReportUIState {
-  expanded: Record<string, boolean>; openColumn: string | null; simplified: boolean;
+  dialog: string | null; openColumn: string | null; simplified: boolean;
   feedback: boolean | null; copied: string | null;
 }
-export const initialReportUI = (feedback?: boolean): ReportUIState => ({expanded:{},openColumn:null,simplified:true,feedback:feedback ?? null,copied:null});
+export const initialReportUI = (feedback?: boolean): ReportUIState => ({dialog:null,openColumn:null,simplified:true,feedback:feedback ?? null,copied:null});
 export function reduceReportUI(state: ReportUIState, action: ReportAction): ReportUIState {
   switch(action.type) {
-    case 'disclosure': return {...state,expanded:{...state.expanded,[action.key!]:!state.expanded[action.key!]}};
+    case 'dialog': return {...state,dialog:action.key ?? null};
     case 'column': return {...state,openColumn:state.openColumn===action.key?null:action.key!};
     case 'simplified': return {...state,simplified:typeof action.value==='boolean'?action.value:!state.simplified};
     case 'feedback': return {...state,feedback:state.feedback===action.value?null:Boolean(action.value)};
@@ -216,18 +217,28 @@ export function reportNoGyro(recordGyro:boolean,canEnable:boolean,tr:Reconstruct
     canEnable&&buttonNode('enable-gyro',tr({zh:'开启录姿态',en:'Record orientation'}),{type:'enable-gyro'},'rc-nogyro-fix'),
   ],'rc-nogyro');
 }
+// Keep the training dialog available for redesign without exposing its entry in reports.
+const SHOW_CFOP_TRAINING = false;
+
 export interface ReportCompositionInput {
   solve:Solve; recon:ReconTextResult|null; analysis:AnalysisSnapshot|null; hasAnalysis:boolean; scoreable:boolean;
   state:ReportUIState; tr:ReconstructLocalize; hideActions?:boolean; hasTable:boolean; hasMeta:boolean;
   autoMemoMs:number|null; hasBldMemo:boolean;
   trainingSummary?: boolean;
   hasAssistantAction?: boolean;
+  hasCfopTraining?: boolean;
 }
 /** Composition is shared too. Slots refer to shared content builders or platform drawing. */
 export function reportComposition(input:ReportCompositionInput):ReportNode {
   const {solve,recon,analysis,hasAnalysis,scoreable,state,tr}=input;
   const slot=(id:string):ReportNode=>({id,kind:'slot'});
-  const disclosure=(id:string,title:string,children:(ReportNode|null|false)[]):ReportNode=>({...groupNode(id,children,'reconstruct-section reconstruct-section-collapsible'),kind:'disclosure',text:title,selected:!!state.expanded[id],action:{type:'disclosure',key:id}});
+  const dialog = (id: string, title: string, shortText: string, children: (ReportNode | null | false)[]): ReportNode => ({
+    ...groupNode(id, children), kind: 'dialog', text: title, shortText,
+    selected: state.dialog === id, action: { type: 'dialog', key: id },
+  });
+  const count = solve.moves?.length ?? 0;
+  const raw = dialog('raw', tr({ zh: `动作序列 (${count})`, en: `Move stream (${count})` }),
+    tr({ zh: `动作 (${count})`, en: `Moves (${count})` }), [slot('raw-list')]);
   const report = groupNode('report',[
     slot('summary'),!input.hideActions&&slot('actions'),input.hasAssistantAction&&slot('assistant-action'),
     Boolean(solve.scramble?.trim())&&!recon?.lines.length&&groupNode('scramble',[textNode('label',tr({zh:'打乱',en:'Scramble'}),'rc-scramble-label'),textNode('text',solve.scramble,'rc-scramble-text')],'rc-scramble'),
@@ -235,22 +246,28 @@ export function reportComposition(input:ReportCompositionInput):ReportNode {
     Boolean(solve.moves?.length)&&timerEventNxnSize(solve.event)!=null&&slot('playback'),
     hasAnalysis&&(!analysis?.text||analysis.provisional)&&analysis?.status!=='complete'&&textNode('analysis-status',analysis?.status==='error'?tr({zh:'部分复盘分析未能加载，请重新打开重试。',en:'Some analysis could not load. Reopen this report to retry.'}):analysis?.provisional?tr({zh:'正在补齐最后的步骤…',en:'Updating the final steps…'}):tr({zh:'正在分析复盘…',en:'Analyzing solve…'})),
     input.hasTable&&solve.bld?.memoMs==null&&slot('analysis'),input.hasMeta&&solve.bld?.memoMs==null&&slot('meta'),
-    (scoreable||!!analysis?.reference)&&disclosure('references',tr({zh:'参考解法',en:'Reference lines'}),[
-      !!analysis?.reference&&slot('reference-list'),
-      (!analysis?.reference||analysis.status==='error')&&textNode('reference-status',analysis?.status==='error'?tr({zh:'参考解法未能加载，请重新打开重试。',en:'Reference lines could not load. Reopen this report to retry.'}):analysis?.status==='complete'?tr({zh:'暂无参考解法。',en:'No reference lines available.'}):tr({zh:'正在计算参考解法…',en:'Computing reference lines…'})),
-    ]),
-    disclosure('raw',tr({zh:`动作序列 (${solve.moves?.length??0})`,en:`Move stream (${solve.moves?.length??0})`}),[slot('raw-list')]),
+    groupNode('detail-actions', [
+      (scoreable || !!analysis?.reference) && dialog('references', tr({ zh: '参考解法', en: 'Reference lines' }), tr({ zh: '参考解法', en: 'Solutions' }), [
+        !!analysis?.reference && slot('reference-list'),
+        (!analysis?.reference || analysis.status === 'error') && textNode('reference-status', analysis?.status === 'error'
+          ? tr({ zh: '参考解法未能加载，请重新打开重试。', en: 'Reference lines could not load. Reopen this report to retry.' })
+          : analysis?.status === 'complete' ? tr({ zh: '暂无参考解法。', en: 'No reference lines available.' })
+          : tr({ zh: '正在计算参考解法…', en: 'Computing reference lines…' })),
+      ]),
+      raw,
+      SHOW_CFOP_TRAINING && input.hasCfopTraining && dialog('cfop', tr({ zh: 'CFOP 分析与训练', en: 'CFOP analysis and training' }), 'CFOP', [slot('cfop-training')]),
+    ], 'rc-detail-actions'),
   ],'rc-report');
   if (input.trainingSummary) report.children = [
     slot('training-summary'), ...(!input.hideActions ? [slot('actions')] : []),
     slot('playback'),
-    disclosure('raw', tr({ zh: `动作序列 (${solve.moves?.length ?? 0})`, en: `Move stream (${solve.moves?.length ?? 0})` }), [slot('raw-list')]),
+    raw,
   ];
   return report;
 }
 export function resolveReportSlots(node:ReportNode,slots:Record<string,ReportNode|null>):ReportNode|null {
   if(node.kind==='slot'&&Object.hasOwn(slots,node.id))return slots[node.id];
-  if(node.kind==='disclosure'&&!node.selected)return {...node,children:[]};
+  if(node.kind==='dialog'&&!node.selected)return {...node,children:[]};
   return {...node,children:node.children?.map(child=>resolveReportSlots(child,slots)).filter((n):n is ReportNode=>n!==null)};
 }
 export function reportMeta(inspectionMs:number|null,_putDownMs:number|null,tr:ReconstructLocalize) {

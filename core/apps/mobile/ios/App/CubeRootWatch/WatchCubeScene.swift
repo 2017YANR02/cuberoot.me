@@ -51,6 +51,7 @@ struct ReportNode: Decodable, Identifiable {
     struct BarSegment: Decodable, Identifiable { let id: String; let fraction: Double; let tone: Int; let label: String }
     struct Option: Decodable { let value: Double; let label: String }
     let id: String; let kind: String
+    var shortText: String?
     var text: String?; var className: String?; var layout: String?; var title: String?; var icon: String?
     var children: [ReportNode]?; var action: ReportAction?; var disabled: Bool?; var selected: Bool?
     var value: ReportValue?; var options: [Option]?; var columns: [ReportNode]?; var rows: [Row]?

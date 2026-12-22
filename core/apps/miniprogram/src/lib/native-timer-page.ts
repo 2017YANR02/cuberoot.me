@@ -353,6 +353,7 @@ function buildCopy(language: MiniProgramLocale) {
   detail: tr({ en: 'Result details', zh: '成绩详情' }),
   recap: tr({ en: 'Solve report', zh: '复盘' }),
   replayInput: Object.fromEntries(Object.entries(TIMER_REPLAY_INPUT_COPY).map(([key, label]) => [key, tr(label)])),
+  recapMoves: tr({ en: 'Move stream', zh: '动作序列' }),
   recapCopy: tr({ en: 'Copy moves', zh: '复制动作' }),
   recapLink: tr({ en: 'Copy replay link', zh: '复制回放链接' }),
   recapTurns: tr({ en: 'Moves', zh: '步数' }),
@@ -3946,7 +3947,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const replay = p.replaySolve;
       const solve = replay ?? t?.records.find(row => row.id === p.resultId), generation = p.sheetGeneration;
       if (!solve?.moves?.length || p.sheet !== 'recap') return;
-      this.setData({ recapLoading: true, recapFrame: null, recapPlaying: false, formError: '' });
+      this.setData({ recapLoading: true, recapMovesOpen: false, recapFrame: null, recapPlaying: false, formError: '' });
       const current = () => p.active && p.sheet === 'recap' && p.sheetGeneration === generation
         && (replay ? p.replaySolve === replay : p.resultId === solve.id);
       try {
@@ -4001,13 +4002,17 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       showRecapFrame(p, p.recap.seek(e.detail.value));
       this.setData({ recapPlaying: false });
     },
+    toggleRecapMoves(e: WechatMiniprogram.TouchEvent) {
+      if (e.currentTarget.id === 'nt-recap-moves-backdrop' && e.target.id !== e.currentTarget.id) return;
+      this.setData({ recapMovesOpen: !this.data.recapMovesOpen });
+    },
     seekRecapRow(e: WechatMiniprogram.TouchEvent) {
       const p = this as unknown as NativePage, index = Number(e.currentTarget.dataset.index);
       if (p.sheet !== 'recap' || !p.recap || !Number.isInteger(index) || index < 0 || index >= p.recap.rows.length) return;
       if (p.recapAnimation) clearInterval(p.recapAnimation);
       p.recapAnimation = undefined;
       showRecapFrame(p, p.recap.seekRaw(index));
-      this.setData({ recapPlaying: false });
+      this.setData({ recapPlaying: false, recapMovesOpen: false });
     },
     toggleRecapPlayback() {
       const p = this as unknown as NativePage, report = p.recap;

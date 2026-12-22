@@ -53,22 +53,49 @@
   margin-bottom: 6px;
 }
 
-.reconstruct-section-header {
+.rc-detail-actions {
+  container-type: inline-size;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  background: transparent;
-  border: none;
-  padding: 0;
-  margin: 0 0 6px 0;
-  color: inherit;
-  cursor: pointer;
-  text-align: left;
-  font-family: inherit;
+  align-items: stretch;
+  gap: 6px;
+  margin-block: 12px;
 }
-.reconstruct-section-title-inline {
-  margin-bottom: 0;
+.rc-detail-button {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--shell-chip);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.rc-detail-button .rc-detail-short { display: none; }
+@container (max-width: 360px) {
+  .rc-detail-actions .rc-detail-button > span:first-child { display: none; }
+  .rc-detail-actions .rc-detail-button .rc-detail-short { display: inline; }
+}
+.rc-detail-button:hover { background: var(--shell-hover); }
+.rc-detail-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.timer-room-overlay.rc-detail-overlay { z-index: 101; }
+.timer-room-dialog.rc-detail-dialog--raw { width: min(100%, 480px); }
+.timer-room-dialog.rc-detail-dialog--cfop { width: min(100%, 880px); }
+.rc-detail-dialog .reconstruct-move-list { max-height: none; overflow: visible; }
+.rc-detail-dialog .reconstruct-move-header { position: sticky; top: -16px; background: var(--card); }
+.rc-detail-dialog .reconstruct-ref-list { font-size: 13px; }
+.rc-detail-dialog .reconstruct-ref-row { padding-block: 6px; }
+@media (max-width: 480px) {
+  .rc-detail-button { min-height: 44px; padding-inline: 7px; font-size: 12px; }
+  .rc-detail-dialog .reconstruct-ref-row { grid-template-columns: auto 1fr; gap: 4px 10px; }
+  .rc-detail-dialog .reconstruct-ref-alg { grid-column: 1 / -1; }
 }
 
 .reconstruct-empty {
@@ -463,19 +490,6 @@
   /* 两栏挤到一起谁都读不了 —— 落成上下两段。 */
   .reconstruct-playback.has-side { grid-template-columns: 1fr; }
   .reconstruct-playback-side { max-height: none; }
-}
-
-@media (max-width: 768px) {
-  .reconstruct-section-header {
-    min-height: 44px;
-    padding: 4px 8px;
-    margin-bottom: 4px;
-    border-radius: 4px;
-  }
-  .reconstruct-section-header:hover,
-  .reconstruct-section-header:active {
-    background: var(--muted);    background: color-mix(in srgb, var(--foreground) 6%, transparent);
-  }
 }
 
 @media (max-width: 480px) {

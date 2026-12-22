@@ -170,7 +170,6 @@ struct WatchTimerView: View {
     }
 }
 
-/** watchOS has no SwiftUI DisclosureGroup; retain the report's disclosure interaction. */
 /// SwiftUI's equivalent of the report's inline wrapping. All notation and grouping
 /// arrive from StepMoveList's shared projection; this only measures native views.
 private struct WatchReportFlow: Layout {
@@ -302,12 +301,19 @@ private struct WatchReportNodeView: View {
                 if item.kind == "moves" { Text(item.text ?? "").font(.caption.monospaced()) }
                 else { child(item).font(.caption.monospaced()) }
             } })
-        case "disclosure":
-            return AnyView(VStack(alignment: .leading, spacing: 8) {
-                Button { if let action = node.action { dispatch(action) } } label: {
-                    HStack { Text(node.text ?? ""); Spacer(); Image(systemName: node.selected == true ? "chevron.down" : "chevron.right") }
-                }.buttonStyle(.plain)
-                if node.selected == true { ForEach(node.children ?? []) { child($0) } }
+        case "dialog":
+            return AnyView(Button {
+                if let action = node.action { dispatch(action) }
+            } label: {
+                Text(node.shortText ?? node.text ?? "").font(.caption).multilineTextAlignment(.center)
+            }
+            .accessibilityLabel(Text(node.text ?? ""))
+            .sheet(isPresented: Binding(get: { node.selected == true }, set: { presented in
+                if !presented { dispatch(ReportAction(type: "dialog")) }
+            })) {
+                ScrollView {
+                    ForEach(node.children ?? []) { child($0) }
+                }.navigationTitle(node.text ?? "")
             })
         case "table":
             return AnyView(ScrollView(.horizontal) {
@@ -329,6 +335,9 @@ private struct WatchReportNodeView: View {
             default: return AnyView(EmptyView())
             }
         default:
+            if node.id == "detail-actions" {
+                return AnyView(HStack(spacing: 4) { ForEach(node.children ?? []) { child($0) } })
+            }
             if node.layout == "flow" { return AnyView(WatchReportFlow { ForEach(fragments(node.children ?? [])) { child($0) } }) }
             if node.layout == "row" { return AnyView(ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: 6) { ForEach(node.children ?? []) { child($0).fixedSize(horizontal: true, vertical: false) } }

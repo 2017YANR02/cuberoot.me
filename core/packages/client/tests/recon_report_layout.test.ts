@@ -20,14 +20,16 @@ const reconstruction: ReconTextResult = {
 };
 
 function report(recon: ReconTextResult | null) {
-  return reportComposition({ solve, recon, analysis: null, hasAnalysis: false, scoreable: true,
+  return reportComposition({ solve, recon, analysis: null, hasAnalysis: false, scoreable: true, hasCfopTraining: true,
     state: initialReportUI(), tr: en, hasTable: true, hasMeta: false, autoMemoMs: null, hasBldMemo: false });
 }
 
 it('shows playback before analysis, followed by references and the raw move stream', () => {
   const sections = report(reconstruction).children!;
-  expect(sections.filter(section => ['playback', 'analysis', 'references', 'raw'].includes(section.id))
-    .map(section => section.id)).toEqual(['playback', 'analysis', 'references', 'raw']);
+  expect(sections.slice(-3).map(section => section.id)).toEqual(['playback', 'analysis', 'detail-actions']);
+  expect(sections.at(-1)!.children!.map(node => [node.id, node.kind])).toEqual([
+    ['references', 'dialog'], ['raw', 'dialog'],
+  ]);
   expect(sections.find(section => section.id === 'playback')?.kind).toBe('slot');
 });
 

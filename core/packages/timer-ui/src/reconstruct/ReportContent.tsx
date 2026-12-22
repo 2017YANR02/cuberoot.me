@@ -1,5 +1,5 @@
 'use client';
-import MoreToggle from '../MoreToggle';
+import { TimerRoomDialog } from '../TimerRoomDialog';
 import { createElement, type ReactNode } from 'react';
 import { Copy, Forward, ThumbsUp, ThumbsDown, ChevronRight, SkipBack, SkipForward, ChevronLeft, Play, Pause, ArrowRightLeft } from 'lucide-react';
 import { CopySuccessIcon } from '../CopySuccessIcon';
@@ -62,7 +62,17 @@ export default function ReportContent({node,dispatch,slots={}}:{node:ReportNode|
     }
     case 'toggle':return <Toggle value={Boolean(node.value)} label={node.text} onChange={value=>node.action&&dispatch({...node.action,value})}/>;
     case 'select':return <label className={node.className}>{node.text}<select value={String(node.value)} onChange={e=>node.action&&dispatch({...node.action,value:Number(e.target.value)})}>{node.options?.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>;
-    case 'disclosure':return <div className={node.className}><MoreToggle type="button" className="reconstruct-section-header" expanded={Boolean(node.selected)} onClick={()=>node.action&&dispatch(node.action)}><span className="reconstruct-section-title reconstruct-section-title-inline">{node.text}</span></MoreToggle>{node.selected&&children}</div>;
+    case 'dialog': return <>
+      <button type="button" className="rc-detail-button" aria-haspopup="dialog" aria-label={node.text} title={node.text}
+        onClick={() => node.action && dispatch(node.action)}>
+        <span>{node.text}</span><span className="rc-detail-short">{node.shortText}</span>
+      </button>
+      {node.selected && <TimerRoomDialog title={node.text ?? ''} language={host.localize<'zh' | 'en'>({ zh: 'zh', en: 'en' })}
+        overlayClassName="rc-detail-overlay" className={`rc-detail-dialog rc-detail-dialog--${node.id}`}
+        onClose={() => dispatch({ type: 'dialog' })}>
+        <div className="rc-report">{children}</div>
+      </TimerRoomDialog>}
+    </>;
     case 'table':return <div className="sa-scroll"><table className={node.className}><thead><tr><th scope="col" className="sa-rowhead"/>{node.columns?.map(column=><th key={column.id} scope="col" data-tone={column.tone} data-open={column.selected?'':undefined} className={column.className==='sa-total-col'?'sa-total-col':undefined}>{render(column)}</th>)}</tr></thead><tbody>{node.rows?.map(row=>{const clickable=Boolean(row.head?.action)&&!row.head?.disabled;const rowClass=[row.className,clickable?'sa-row-clickable':''].filter(Boolean).join(' ')||undefined;return <tr key={row.id} className={rowClass} data-tone={row.tone} data-open={row.selected?'':undefined} onClick={clickable?event=>{if(!(event.target as Element|null)?.closest('button, a'))dispatch(row.head!.action!);}:undefined}><th scope="row" className="sa-rowhead" data-tone={row.tone}>{row.head?render(row.head):row.label}</th>{row.cells.map((cell,i)=><td key={cell.id} title={cell.title} data-open={row.selected||node.columns?.[i]?.selected?'':undefined} className={node.columns?.[i]?.className}>{render(cell)}</td>)}</tr>;})}</tbody></table></div>;
     case 'group':return node.tag==='fragment'?<>{children}</>:createElement(node.tag??'div',{className:node.className,title:node.title,'data-state':node.state,'data-stage':node.stage},children);
   }
