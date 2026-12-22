@@ -1,6 +1,36 @@
 import {expect,it,vi} from 'vitest';
-import {suppliedAverageAnswer,suppliedTrainingComparison,suppliedTargetMean} from '../src/utils/site_assistant_calculation.js';
+import {checkedRoundAnswer,resolveAo5,suppliedAverageAnswer,suppliedTrainingComparison,suppliedTargetMean} from '../src/utils/site_assistant_calculation.js';
 import {answerSiteQuestion,canReadPublicResult} from '../src/utils/site_assistant.js';
+
+it('applies an inline penalty before trimming a practice round and preserves attempt order for edits',async()=>{
+  const q='我在练习中有 5 次成绩，分别为 10.00、12.00、DNF、13.00、14.00（+2）。我的平均成绩是多少？';
+  const fetcher=vi.fn<typeof fetch>().mockRejectedValue(new Error('No reads expected'));
+  const result=await answerSiteQuestion(q,'zh',{key:'test',baseUrl:'https://model.example/v1',model:'fixture'},AbortSignal.timeout(5000),fetcher);
+  expect(result.averages).toEqual([{inputs:['10.00','12.00','DNF','13.00','16.00'],trimmed:true}]);
+  expect(result.answer).toContain('13.67');
+  expect(fetcher).not.toHaveBeenCalled();
+  const initial=resolveAo5(q,[],'zh')!;
+  for(const last of ['14.00','16.00']){
+    expect(checkedRoundAnswer(initial.answer,initial.review!,'10,12,DNF,13,'+last,'zh')).toBe(initial.answer);
+  }
+  expect(checkedRoundAnswer(initial.answer,initial.review!,'10,DNF,12,13,14','zh')).toContain('按原始把序');
+  const next=resolveAo5('第三把改为11秒，重算',[],'zh',initial.scope);
+  expect(next?.scope.inputs).toEqual(['10.00','12.00','11','13.00','16.00']);
+  expect(next?.answer).toContain('12.00');
+});
+
+it.each([
+  ['Ao5: 9.00 (+2), 10.00, 11.00, 12.00, 13.00','11.33'],
+  ['5 把成绩分别是 9.00（＋2 秒）、DNF、DNS、12.00、13.00，平均成绩是多少？','Ao5 = DNF'],
+  ['我在训练中有五次成绩，分别是10.00、12.00、DNF、13.00、14.00。我的平均成绩是多少？','13.00'],
+])('recognises complete timed practice lists: %s',(q,expected)=>{
+  expect(resolveAo5(q,[],'zh')?.answer).toContain(expected);
+});
+
+it('adds each marked penalty once, including on non-trimmed and longer averages',()=>{
+  expect(suppliedAverageAnswer('What is the Mo3 of 8.00 (+2), 9.00 and 10.00 (+2)?','en')).toBe('Mo3 = 10.33 s');
+  expect(suppliedAverageAnswer('Ao12: 7.00, 8.00 (+2), 9, 10, 11, 12, 13, 14, 15, 16, 17, DNF','zh')).toBe('Ao12 = 12.70 秒');
+});
 
 it.each([
  ['五次成绩是12秒、13秒、14秒、15秒和DNF，ao5是多少？','ao5 = 14.00 秒'],

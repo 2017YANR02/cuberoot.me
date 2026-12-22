@@ -192,7 +192,11 @@ export function AverageCalculation({details,revision}:{details:AverageDetails;re
   const method=tr(details.trimmed ? {zh:n+' 次去尾平均',en:'Average of '+n} : {zh:n+' 次算术平均',en:'Mean of '+n});
   return <section className="assistant-ao5">
     <div className="assistant-trend-heading"><h4>{revision===undefined ? method :
-      tr(revision===0 ? {zh:'修改前',en:'Before'} : {zh:'修改后',en:'After'})}</h4></div>
+      tr(revision===0 ? {zh:'修改前',en:'Before'} : {zh:'修改后',en:'After'})}</h4>
+      {details.penalties.map(({index,raw,adjusted})=><small key={index}>
+        {tr({zh:'第 '+(index+1)+' 把',en:'Attempt '+(index+1)})} {raw} + 2 = {adjusted} {tr({zh:'秒',en:'s'})}
+      </small>)}
+    </div>
     <AverageSteps details={details}/>
   </section>;
 }

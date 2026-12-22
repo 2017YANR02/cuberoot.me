@@ -1,4 +1,4 @@
-import {assistantPhraseWords,type AssistantAnswer} from '@cuberoot/shared/site-assistant';
+import {assistantPhraseWords,readPracticeAttempts,type AssistantAnswer} from '@cuberoot/shared/site-assistant';
 import {averageOfN,meanOfN,timedAverageBreakdown} from '@cuberoot/shared/timer/stats';
 import type {QueryScope} from './site_assistant_context.js';
 import type {Solve} from '@cuberoot/shared/timer/types';
@@ -348,6 +348,18 @@ export function resolveAo5(question:string,history:{role:string;content:string}[
   const current={role:'user',content:request};
   for(const message of saved?[current]:[...history,current]) {
     if(message.role!=='user')continue;
+    const practice=readPracticeAttempts(message.content);
+    if(practice){
+      if(!practice.trimmed || practice.inputs.length!==5){
+        times=undefined;
+        continue;
+      }
+      times=practice.inputs;
+      original=practice.original;
+      untrimmed=false;
+      before=previous=undefined;
+      continue;
+    }
     // Normalize an attempt exactly once, including while replaying
     // user history after a path that did not persist a round snapshot.
     let q=message.content.trim()
@@ -597,6 +609,13 @@ export function checkedRoundAnswer(answer:string,review:RoundReview,
   const {inputs,before}=review;
   const values=extraction?.trim().split(/[,，、\s]+/);
   if(values?.length===5 && values.every((v,i)=>sameSolve(v,inputs[i])))return answer;
+  // A reader can transcribe the raw times before penalties. Accept that order
+  // only when the same complete request also reproduces the adjusted round.
+  if(!before && values?.length===5){
+    const practice=readPracticeAttempts(review.question);
+    if(practice?.inputs.length===5 && values.every((v,i)=>
+      sameSolve(v,practice.original[i]) && sameSolve(inputs[i],practice.inputs[i])))return answer;
+  }
   const changes=inputs.flatMap((v,i)=>before && !sameSolve(v,before[i])?
     [(lang==='zh'?'第 '+(i+1)+' 把':'#'+(i+1))+' '+before[i]+' → '+v]:[]);
   // The answer itself includes the entire sequence before trimming.
@@ -652,6 +671,14 @@ function roundFromTokens(answer:string,tokens:string[]):AveragePlan {
 // A complete, explicitly sized training window. Edits to an Ao5 stay
 // with resolveAo5 so its original order is available on subsequent turns.
 function trainingWindow(question:string,lang:'zh'|'en'):AveragePlan|undefined {
+  const practice=readPracticeAttempts(question);
+  if(practice){
+    const {inputs,trimmed}=practice;
+    const answer=trainingResult(inputs,trimmed,lang);
+    if(trimmed && inputs.length===5)
+      return {answer,round:{answer,scope:{kind:'ao5',inputs,original:practice.original}}};
+    return {answer,averages:[{inputs,trimmed}]};
+  }
   const match=/^(?:请|帮我|请帮我)?(?:算一下|计算|求|算)?\s*([am]o)([1-9]\d{0,3})\s*[:：]\s*(.+?)[?？。]?$/i.exec(question.trim());
   if(!match)return;
   const trimmed=match[1].toLowerCase()==='ao',n=Number(match[2]);
@@ -659,10 +686,14 @@ function trainingWindow(question:string,lang:'zh'|'en'):AveragePlan|undefined {
   const inputs=timedInputs(match[3].split(/\s*[,，、]\s*|\s+(?=\d|DN[FS])/i));
   if(inputs.length!==n || !inputs.every(v=>/^DN[FS]$/i.test(v) ||
       (/^\d{1,5}(?:\.\d{1,3})?$/.test(v) && Number(v)>0 && Number(v)<=86400)))return;
+  return {answer:trainingResult(inputs,trimmed,lang),averages:[{inputs,trimmed}]};
+}
+
+function trainingResult(inputs:string[],trimmed:boolean,lang:'zh'|'en'){
   const ms=inputs.map(v=>/^DN/i.test(v)?Infinity:Math.round(Number(v)*1000));
   const {averageMs}=timedAverageBreakdown(ms,trimmed);
   const value=Number.isFinite(averageMs)?(averageMs/1000).toFixed(2)+{zh:' 秒',en:' s'}[lang]:'DNF';
-  return {answer:(trimmed?'Ao':'Mo')+n+' = '+value,averages:[{inputs,trimmed}]};
+  return (trimmed?'Ao':'Mo')+inputs.length+' = '+value;
 }
 
 export function suppliedAveragePlan(question:string,lang:'zh'|'en'):AveragePlan|undefined {

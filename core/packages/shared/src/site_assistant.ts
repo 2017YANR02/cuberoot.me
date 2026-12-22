@@ -6,6 +6,7 @@ export const SITE_ASSISTANT_DAILY_LIMIT = 1000;
 /** Explicit opt-in keeps older clients on their supported table presentation. */
 export const SITE_ASSISTANT_ARTIFACT_FORMAT = 'algorithms-v1';
 export { resolveAssistantTime, resolveAssistantYears } from './site_assistant_time';
+export { readPracticeAttempts } from './site_assistant_attempts';
 export const SITE_ASSISTANT_TIMEOUT_MS = 60_000;
 export { SITE_ASSISTANT_QUESTION_MAX_LENGTH, SITE_ASSISTANT_HISTORY_MESSAGE_MAX_LENGTH, SITE_ASSISTANT_ANSWER_MAX_LENGTH } from './site_assistant_limits';
 export type AssistantThinkingMode = 'auto' | 'fast' | 'deep';

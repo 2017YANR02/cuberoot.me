@@ -1252,6 +1252,29 @@ it('highlights only a verified count and disables read-only filters',async()=>{
   expect(document.querySelectorAll('.assistant-count-value')).toHaveLength(1);
 });
 
+it('renders the same verified penalty card for historical prose and structured replies',async()=>{
+  const question='我在练习中有 5 次成绩，分别为 10.00、12.00、DNF、13.00、14.00（+2）。我的平均成绩是多少？';
+  const result={answer:'去掉 DNF（最差）和 10.00（最好），取中间三项：12.00 + 13.00 + 16.00 = 41.00，除以 3 ≈ **13.67**。',sources:[]};
+  const structured={answer:'按原始把序计算，未按快慢重新编号。\n10.00, 12.00, DNF, 13.00, 16.00 → Ao5 = 13.67 秒。',sources:[],averages:[{inputs:['10.00','12.00','DNF','13.00','16.00'],trimmed:true}]};
+  await render(result,{turns:[
+    {question,result},{question,result:structured},
+    {question,result:{...result,answer:'平均为 13.00 秒'}},
+    {question:question.replace('（+2）','+2'),result},
+    {question:question.replace('DNF','DNF（+2）'),result},
+    {question:question.replace('5 次','6 次'),result},
+  ]});
+  const cards=document.querySelectorAll('.assistant-ao5');
+  expect(cards).toHaveLength(2);
+  expect(document.body.textContent).not.toContain('未按快慢重新编号');
+  expect(document.body.textContent).toContain('Ao5 = 13.67 秒');
+  for(const card of cards){
+    expect(card.textContent).toContain('14.00 + 2 = 16.00');
+    expect(Array.from(card.querySelectorAll('li[data-dropped=true] strong'),n=>n.textContent)).toEqual(['10.00','DNF']);
+    expect(card.querySelector('.assistant-ao5-equation span')?.textContent).toBe('(12.00 + 13.00 + 16.00) ÷ 3');
+    expect(card.querySelector('.assistant-ao5-equation strong')?.textContent).toBe('13.67 秒');
+  }
+});
+
 it('shows exact dropped attempts on a saved reply, a DNF edit and a tied round',async()=>{
   const question='如果这 5 把中的 9.21 秒为 DNF，平均成绩又是多少呢？';
   const result={answer:'五个成绩为：DNF、8.64、6.53、7.62、6.44。平均 = (6.53 + 7.62 + 8.64) ÷ 3 ≈ 7.60 秒',sources:[]};

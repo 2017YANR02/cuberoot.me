@@ -2282,7 +2282,7 @@ const averages:Record<string,Capability<AverageInput>>={
       const review=round?.review;
       if(deep && compose && round && !review){
         const extracted=await compose(
-          'Extract five attempts in order from the request, preserving DNF and DNS. Reply with five comma-separated results only.',
+          'Extract five attempts in order from the request, preserving DNF and DNS. Apply a parenthesized (+2) once to the preceding time. Reply with five comma-separated results only.',
           {request:task.evidenceQuestion});
         if(!extracted)return;
         return calculated(checkedRoundAnswer(answer,{question:task.evidenceQuestion,inputs:round.scope.inputs},extracted,lang));
@@ -2290,7 +2290,7 @@ const averages:Record<string,Capability<AverageInput>>={
       if(!round && deep && compose && !await verifyEvidence(compose,{question:task.evidenceQuestion,answer}))return;
       if(!review || !deep || !compose)return calculated(answer);
       const extracted=await compose(
-        'Independently reconstruct the five attempts in original order. Start from before. An explicit replacement time always takes precedence, including after 恢复. Only an undo without a new value copies from original. Unmentioned or excluded positions stay unchanged. Do not calculate the average. Reply with five comma-separated times, DNF or DNS only.',
+        'Independently reconstruct the five attempts in original order. Start from before when provided. Apply a parenthesized (+2) in the request once to the preceding time. An explicit replacement time always takes precedence, including after 恢复. Only an undo without a new value copies from original. Unmentioned or excluded positions stay unchanged. Do not calculate the average. Reply with five comma-separated times, DNF or DNS only.',
         independentRoundInputs(review));
       // Always check the sequence, but never append commentary to a number-only answer.
       const checked=checkedRoundAnswer(answer,review,extracted,lang);
