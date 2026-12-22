@@ -118,6 +118,7 @@
   :root[data-host-compact-pane] .settings-layout { display: flex; flex-direction: column; }
   :root[data-host-compact-pane] .settings-category-rail,
   :root[data-host-compact-pane] .settings-layout::before { display: none; }
+  :root[data-host-compact-pane] .settings-category-rail { border-bottom: 0; }
   :root[data-host-compact-pane] .settings-main { width: 100%; margin: 0; padding: 8px 16px; }
   :root[data-host-compact-pane] .settings-modal .settings-row-boolean {
     grid-template-columns: minmax(0, 1fr) auto;

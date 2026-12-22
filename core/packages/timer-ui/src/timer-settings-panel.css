@@ -385,6 +385,7 @@
 @media (max-width: 720px) {
   .settings-modal-head { flex-wrap: nowrap; gap: 8px; }
   .settings-modal-head > h2 { flex: none; }
+  .settings-category-rail { border-bottom: 0; }
   .settings-modal .settings-category-picker { flex: 0 1 auto; min-width: 0; }
   .settings-modal .settings-category-select { min-width: 0; max-width: 100%; }
   .settings-modal .settings-global-reset { position: static; inset: auto; transform: none; flex: none; margin-left: auto; }
