@@ -30,7 +30,7 @@ export default function FrameCountAboutPage() {
     <details className="report-details">
       <MoreToggle as="summary">{t('快捷键、保存与计时方式', 'Shortcuts, saving and timing methods')}</MoreToggle>
       <div className="report-detail-body">
-        <p>{t('K 播放或暂停；逗号 / 句号逐帧后退或前进；M 添加标记。完整键位表在工具内。', 'K plays or pauses; comma / period step backward or forward; M adds a mark. The tool lists all shortcuts.')}</p>
+        <p>{t('按空格或 K 播放或暂停。按逗号或句号逐帧后退或前进，按 M 添加标记。完整键位表在工具内。', 'Press Space or K to play or pause. Use the comma or period key to step backward or forward one frame. Press M to add a mark. The tool lists all shortcuts.')}</p>
         <p>{t('起点反推支持帧率法与帧时间戳法；时间戳法需要可用的逐帧数据。帧率法包含对计时器百分位截断的处理，因此不等同于简单的秒数乘帧率。', 'Start estimation supports frame-rate and frame-timestamp methods; the latter needs per-frame data. The frame-rate method accounts for centisecond truncation, so it is not just time multiplied by frame rate.')}</p>
         <p>{t('视频处理在本地进行。保存标记需允许访问视频所在文件夹，并确认工具显示保存成功。解码与导出能力取决于浏览器、编码格式和设备。', 'Video processing is local. Saving marks requires access to the video folder; check that the tool reports a successful save. Decoding and export depend on the browser, codec and device.')}</p>
       </div>

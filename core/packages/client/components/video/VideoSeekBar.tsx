@@ -16,12 +16,13 @@ interface Props {
   currentTime: string;
   playButton: ReactNode;
   filmstrip?: ReactNode;
+  seekMarkers?: ReactNode;
   renderSeekPreview?: (position: number) => ReactNode;
   children?: ReactNode;
   onSeek: (position: number) => void;
 }
 
-export function VideoSeekBar({ position, total, buffered, step, time, currentTime, playButton, filmstrip, renderSeekPreview, onSeek, children }: Props) {
+export function VideoSeekBar({ position, total, buffered, step, time, currentTime, playButton, filmstrip, seekMarkers, renderSeekPreview, onSeek, children }: Props) {
   const t = useT();
   const range = useRef<HTMLInputElement>(null);
   const toolbarClip = useRef<HTMLDivElement>(null);
@@ -124,6 +125,7 @@ export function VideoSeekBar({ position, total, buffered, step, time, currentTim
         <button type="button" className="lesson-video-button lesson-video-icon"
           aria-label={t('收起缩略图', 'Collapse thumbnails')} onClick={close}><X aria-hidden /></button>
       </div>}
+      {reveal === 0 && seekMarkers}
       <div className="lesson-video-progress"
         onPointerEnter={updateHover} onPointerMove={updateHover} onPointerLeave={() => setHoverPosition(null)}>
         {reveal === 0 && hoverPosition !== null && renderSeekPreview?.(hoverPosition)}

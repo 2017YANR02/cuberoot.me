@@ -584,6 +584,8 @@
         "addSolve": "添加 Solve",
         "prevMarkCross": "上一个 mark (跨 solve)",
         "nextMarkCross": "下一个 mark (跨 solve)",
+        "shiftSolveLeft": "整把左移 1 帧",
+        "shiftSolveRight": "整把右移 1 帧",
         "prevSolve": "上一个 Solve",
         "nextSolve": "下一个 Solve",
         "playPause": "播放 / 暂停",

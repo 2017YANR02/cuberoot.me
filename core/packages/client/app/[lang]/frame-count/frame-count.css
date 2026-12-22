@@ -323,7 +323,7 @@
   padding: 0;
 }
 .fc-video-surface .lesson-video-toolbar svg { filter: drop-shadow(0 1px 2px var(--fc-control-bg)); }
-.fc-video-surface .lesson-video-left svg { fill: currentColor; }
+.fc-video-surface .fc-volume svg { fill: currentColor; }
 .fc-video-surface .lesson-video-toolbar .lesson-video-time {
   display: flex;
   align-items: center;
@@ -429,7 +429,7 @@
   height: var(--fc-video-fit-height);
 }
 
-.fc-video-wrapper.fc-pannable { cursor: grab; }
+.fc-video-wrapper.fc-pannable { cursor: pointer; }
 .fc-video-wrapper.fc-panning  { cursor: grabbing; }
 
 
@@ -637,6 +637,104 @@
 .fc-file-input { display: none; }
 
 /* ── 控制栏 ── */
+/* 普通播放条的分段位于滑块热区上方，进度条本身始终可以拖动。 */
+.fc-seek-marks { position: relative; }
+.fc-seek-solve {
+  --mark-color: var(--player-ink);
+  --mark-shadow: color-mix(in srgb, var(--player-base) 65%, transparent);
+  position: absolute;
+  inset-inline: 0;
+  height: 0;
+}
+.fc-seek-solve[data-active=true] {
+  --mark-color: color-mix(in srgb, var(--signal-warning) 64%, var(--player-ink));
+}
+.fc-seek-interval {
+  position: absolute;
+  bottom: 0;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+.fc-seek-interval::before {
+  content: '';
+  width: 100%;
+  height: 2px;
+  background: var(--mark-color);
+  box-shadow: 0 1px 3px var(--mark-shadow), 0 0 1px var(--player-base);
+  pointer-events: none;
+}
+.fc-seek-interval:hover::before,
+.fc-seek-solve:has(.fc-seek-offset) .fc-seek-interval::before { height: 4px; }
+.fc-seek-marks:has(.fc-seek-offset) { cursor: ew-resize; }
+.fc-seek-offset {
+  position: absolute;
+  bottom: 18px;
+  transform: translateX(-50%);
+  background: var(--mark-shadow);
+  color: var(--player-ink);
+  padding: 3px 9px;
+  border-radius: 999px;
+  font: 600 12px/1.3 var(--font-sans, system-ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.fc-seek-solve button {
+  position: absolute;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  cursor: pointer;
+}
+.fc-seek-point { bottom: 0; background: transparent; touch-action: none; }
+.fc-seek-point::before {
+  content: '';
+  position: absolute;
+  width: 2px;
+  height: 14px;
+  top: 50%;
+  background: var(--mark-color);
+  box-shadow: 0 0 2px var(--mark-shadow);
+  pointer-events: none;
+}
+.fc-seek-point::after {
+  content: '';
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--mark-color);
+  box-shadow: 0 0 0 1px var(--mark-shadow), 0 1px 4px var(--mark-shadow);
+}
+.fc-seek-point:is(:hover, :focus-visible, [aria-current=true])::after {
+  box-shadow: 0 0 0 2px var(--player-base), 0 0 0 3px var(--mark-color);
+}
+.fc-seek-number {
+  bottom: 18px;
+  font: 650 12px/1 var(--font-sans, system-ui);
+  color: var(--player-ink);
+  background: var(--mark-shadow);
+  box-shadow: 0 1px 3px var(--mark-shadow);
+}
+.fc-seek-number:is([aria-pressed=true], :hover, :focus-visible) {
+  background: var(--mark-color);
+  color: var(--player-base);
+}
+.fc-seek-solve button:focus-visible { outline: 2px solid var(--player-ink); }
+.fc-seek-marks + .lesson-video-progress .fc-seek-preview { bottom: calc(100% + 22px); }
+.fc-seek-marks:has(.fc-seek-number) + .lesson-video-progress .fc-seek-preview { bottom: calc(100% + 42px); }
+
 .fc-seek-preview {
   --preview-width: min(100%, clamp(194px, 36cqw, 280px));
   position: absolute;
@@ -928,6 +1026,33 @@
 }
 .fc-mark-total .fc-mark-idx { font-weight: 600; color: var(--muted-foreground); }
 .fc-mark-total .fc-mark-diff { color: var(--accent); font-weight: 600; }
+
+.fc-solve-shift {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  font-size: .78rem;
+  color: var(--muted-foreground);
+}
+.fc-solve-shift span { margin-inline-end: auto; }
+.fc-solve-shift button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.fc-solve-shift button:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 14%, transparent); }
+.fc-solve-shift button:disabled { opacity: .4; cursor: default; }
 
 /* WCA 公式提示 — 在 marks 列表底部 */
 .fc-wca-hint {

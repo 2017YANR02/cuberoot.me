@@ -11,9 +11,9 @@ import { copyClipboardText } from '@/lib/clipboard';
 import {
   ChevronDown, ChevronsUp, Keyboard as IconKeyboard, Upload as IconUpload,
   Download as IconExport,
-  ArrowRight, CirclePlus, Volume1, Volume2, VolumeX, X,
+  ArrowLeft, ArrowRight, CirclePlus, Volume1, Volume2, VolumeX, X,
 } from '@app-foundation/icons/lucide';
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
+import { memo, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { VideoCropSelection } from '@/components/VideoCropSelection';
 import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, videoImageTransformCss } from '@/components/VideoImageTools';
 import { VideoSourceFilmstrip } from '@/components/video/VideoSourceFilmstrip';
@@ -159,6 +159,142 @@ function formatTime(seconds: number): string {
   return negative ? `-${formatted}` : formatted;
 }
 
+// 整把共用一个整数偏移量，边界只截一次，不能逐个截断标记。
+function solveShiftBounds(solve: Solve, lastFrame: number) {
+  let min = -lastFrame;
+  let max = lastFrame;
+  for (const { frame } of solve.marks) {
+    min = Math.max(min, -frame);
+    max = Math.min(max, lastFrame - frame);
+  }
+  return { min, max };
+}
+
+// 播放条以最后一帧为右端点。标记与滑块使用同一坐标，独立于展开后的裁剪时间轴。
+const SolveSeekMarkers = memo(function SolveSeekMarkers({ solves, active, selected, lastFrame, onJump, onShift, shiftOffset }: {
+  solves: Solve[];
+  active: number;
+  selected: number | null;
+  lastFrame: number;
+  onJump: (solve: number, mark: number) => void;
+  onShift: (index: number, frames: number, preview: boolean, mark?: number) => void;
+  shiftOffset: number | null;
+}) {
+  const { t } = useTranslation();
+  const rail = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const node = rail.current;
+    if (!node || solves.length < 2) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [solves.length]);
+
+  const drag = useRef<{
+    id: number; index: number; mark?: number; x: number; framesPerPixel: number; delta: number | null;
+  } | null>(null);
+  function startDrag(event: React.PointerEvent, index: number, mark?: number) {
+    const track = rail.current;
+    if (!track || !event.isPrimary || event.button !== 0 || drag.current) return;
+    event.preventDefault();
+    const framesPerPixel = lastFrame / track.getBoundingClientRect().width;
+    // 区间越过另一把时会重新排序，在固定的轨道上捕获指针。
+    track.setPointerCapture(event.pointerId);
+    drag.current = { id: event.pointerId, index, mark, x: event.clientX, framesPerPixel, delta: mark === undefined ? 0 : null };
+    if (mark === undefined) onShift(index, 0, true);
+  }
+
+  function trackDrag(event: React.PointerEvent) {
+    const start = drag.current;
+    if (!start || start.id !== event.pointerId) return;
+    const distance = event.clientX - start.x;
+    const delta = Math.round(distance * start.framesPerPixel);
+    const commit = event.type === 'pointerup';
+    // 很短的区间可能全被标记点覆盖。轻点仍然定位，拖动则以该点为预览帧。
+    if (start.mark !== undefined && start.delta === null && (Math.abs(distance) < 3 || delta === 0)) {
+      if (commit) {
+        drag.current = null;
+        onJump(start.index, start.mark);
+      }
+      return;
+    }
+    if (!commit && delta === start.delta) return;
+    start.delta = delta;
+    if (commit) drag.current = null;
+    onShift(start.index, delta, !commit, start.mark);
+  }
+
+  function cancelDrag() {
+    const start = drag.current;
+    if (!start) return;
+    drag.current = null;
+    if (start.delta !== null) onShift(start.index, 0, false, start.mark);
+  }
+
+  useEffect(() => {
+    if (shiftOffset === null) return;
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') cancelDrag();
+    };
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [shiftOffset, onShift]);
+
+  function jump(event: React.MouseEvent<HTMLButtonElement>, solve: number, mark: number) {
+    // 鼠标定位后把空格键交还给播放器，键盘激活时保留焦点。
+    if (event.detail > 0) event.currentTarget.blur();
+    onJump(solve, mark);
+  }
+
+  const numbered = solves.length > 1;
+  const bands = solves.flatMap((solve, index) => {
+    const points = solve.marks.flatMap(({ frame }, mark) =>
+      frame >= 0 && frame <= lastFrame ? [{ frame, mark, x: frame / Math.max(1, lastFrame) }] : []
+    ).sort((a, b) => a.frame - b.frame);
+    if (!points.length) return [];
+    return [{ solve, index, points, start: points[0].x, end: points[points.length - 1].x }];
+  }).sort((a, b) => a.start - b.start);
+
+  // 还原区间相交或编号太近时错行，始终保持时间点的横坐标不变。
+  const ends: number[] = [];
+  return <div className="fc-seek-marks" ref={rail} onPointerMove={trackDrag} onPointerUp={trackDrag}
+    onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}>
+    {bands.map(({ solve, index, points, start, end }) => {
+      const center = (start + end) / 2;
+      const gap = width ? 24 / width : 0;
+      let row = 0;
+      while (ends[row] > start - gap) row++;
+      ends[row] = end;
+      const shifting = index === active && shiftOffset !== null;
+      const tip = t('frameCount.solves.bandTip', { name: solve.name, count: points.length });
+      return <div key={index} className="fc-seek-solve" data-active={active === index}
+        style={{ bottom: row * 40 }}>
+        {end > start && <span className="fc-seek-interval"
+          title={tr({ zh: '拖动平移整把，Shift + ← / → 微调一帧', en: 'Drag to move the solve. Shift + ← / → moves one frame.' })}
+          style={{ left: `${start * 100}%`, width: `${(end - start) * 100}%` }}
+          onPointerDown={event => startDrag(event, index)} />}
+        {shifting && <span className="fc-seek-offset" style={{ left: `clamp(28px, ${center * 100}%, 100% - 28px)` }}>
+          {shiftOffset > 0 ? '+' : ''}{shiftOffset} {tr({ zh: '帧', en: 'f' })}
+        </span>}
+        {numbered && !shifting && <button type="button" className="fc-seek-number" title={tip} aria-label={tip}
+          aria-pressed={active === index} style={{ left: `clamp(2px, ${center * 100}%, 100% - 2px)` }}
+          onClick={event => jump(event, index, points[0].mark)}>{index + 1}</button>}
+        {points.map(({ frame, mark, x }, i) => {
+          // 相邻点很近时平分点击区域，避免后一个按钮挡住前一个。
+          const spacing = Math.min(x - (points[i - 1]?.x ?? -1), (points[i + 1]?.x ?? 2) - x);
+          const label = `${solve.name} ${t('frameCount.marks.triTip', { i: mark, frame })}`;
+          return <button key={mark} type="button" className="fc-seek-point"
+            title={label} aria-label={label} aria-current={active === index && selected === mark}
+            style={{ left: `${x * 100}%`, maxWidth: `${spacing * 100}%` }}
+            onPointerDown={event => { if (end > start) startDrag(event, index, mark); }}
+            onClick={event => { if (event.detail === 0 || end === start) jump(event, index, mark); }} />;
+        })}
+      </div>;
+    })}
+  </div>;
+});
+
 function FrameSeekPreview({ src, seconds, label, videoStyle, thumbnail, exact }: {
   src: string; seconds: number; label: string; videoStyle: React.CSSProperties;
   thumbnail: ImageBitmap | null; exact: boolean;
@@ -262,6 +398,7 @@ const PLAYBACK_RATES = ['frame', 0.25, 0.5, 1, 1.5, 2] as const;
 type PlaybackRate = typeof PLAYBACK_RATES[number];
 
 // action/section 字段是 i18n key 后缀, 在 'frameCount.shortcutsModal.section.*' / 'action.*' 下
+const PLAY_PAUSE_KEYS = [' ', 'K'] as const;
 const SHORTCUTS = [
   { section: 'marking' },
   { action: 'addSplitMark', keys: ['M'] },
@@ -271,8 +408,10 @@ const SHORTCUTS = [
   { section: 'navigation' },
   { action: 'prevSolve', keys: ['←'] },
   { action: 'nextSolve', keys: ['→'] },
+  { action: 'shiftSolveLeft', keys: ['Shift', '←'] },
+  { action: 'shiftSolveRight', keys: ['Shift', '→'] },
   { section: 'playback' },
-  { action: 'playPause', keys: ['K'] },
+  { action: 'playPause', keys: PLAY_PAUSE_KEYS, alternatives: true },
   { action: 'forward1', keys: ['D', '.'], alternatives: true },
   { action: 'back1', keys: ['A', ','], alternatives: true },
   { action: 'forward10', keys: ['E'] },
@@ -319,7 +458,7 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
                     {j > 0 && <span style={{ color: 'var(--muted-foreground)', margin: '0 2px' }}>
                       {'alternatives' in item ? tr({ zh: '或', en: 'or' }) : '+'}
                     </span>}
-                    <kbd className="fc-kbd">{k}</kbd>
+                    <kbd className="fc-kbd">{k === ' ' ? tr({ zh: '空格', en: 'Space' }) : k}</kbd>
                   </span>
                 ))}
               </span>
@@ -338,6 +477,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
   const { t } = useTranslation();
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const firstFramePlay = useRef<Promise<void> | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -364,6 +504,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
   // WebCodecs 帧缓冲 canvas
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const videoPress = useRef<{ x: number; y: number } | null>(null);
   const [useCanvasDisplay, setUseCanvasDisplay] = useState(false);
   // 诊断: useCanvasDisplay 每次变化时,打印状态和 canvas 尺寸
   useEffect(() => {
@@ -387,6 +528,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
 
   // 播放速率
   const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(1);
+  const speedOpenedByPointer = useRef(false);
   const frameMode = playbackRate === 'frame';
   // 倍速默认静音，手动选择后沿用用户设置。逐帧预览仍独立静音。
   const [muteOverride, setMuteOverride] = useState<boolean | null>(null);
@@ -524,7 +666,12 @@ export default function FrameCountPage({ active, onReconstruct }: {
 
   // ── 计算值 ──
 
-  const activeSolve = solves[activeSolveIdx] || solves[0];
+  // 拖动只改变预览，松手后再交给原有的标记文件保存逻辑。
+  const [shiftPreview, setShiftPreview] = useState<{ index: number; solve: Solve; offset: number } | null>(null);
+  const visibleSolves = useMemo(() => shiftPreview
+    ? solves.map((solve, i) => i === shiftPreview.index ? shiftPreview.solve : solve)
+    : solves, [solves, shiftPreview]);
+  const activeSolve = visibleSolves[activeSolveIdx] || visibleSolves[0];
   const solveTimeNum = parseFloat(solveTime) || 0;
   // wcaFrames unused — superseded by startFramePreview.framesBack
   // const wcaFrames = solveTimeNum > 0 && videoFps > 0 ? timeToFrames(solveTimeNum, videoFps) : 0;
@@ -683,6 +830,13 @@ export default function FrameCountPage({ active, onReconstruct }: {
     
     cancelAnimationFrame(seekRafRef.current);
 
+    // 播放中跳到标记或拖动进度条时由视频继续出画，缓存帧只用于暂停预览。
+    if (!video.paused && !firstFramePlay.current) {
+      setUseCanvasDisplay(false);
+      video.currentTime = timeline?.midpoint(f) ?? (f + 0.5) / videoFps;
+      return;
+    }
+
     if (frameBufferReady) {
       // Tier 1: WebCodecs 绝对索引渲染（无视底层游标）
       // 先看缓存:命中直接渲染;未命中先用 video 元素粗略 seek 提供即时反馈
@@ -776,20 +930,22 @@ export default function FrameCountPage({ active, onReconstruct }: {
   // 同步 ref（播放、拖动等路径更新帧号时）
   useEffect(() => { currentFrameRef.current = currentFrame; }, [currentFrame]);
 
+  // 最后一帧的中点仍早于媒体结尾。自然播完和手动定位到底都应一次重播。
+  const sourceEnd = totalFrames - 1;
+  const lastFrame = Math.min(trimEnd || totalFrames, sourceEnd);
+  const replay = !playing && totalFrames > 0 && currentFrame >= (frameMode ? lastFrame : sourceEnd);
+  const playbackTimeFrame = replay && currentFrame >= sourceEnd ? totalFrames : currentFrame;
+
   const stepFrames = useCallback((n: number) => {
     const video = videoRef.current;
-    if (!video || videoFps <= 0) return;
+    if (!video || videoFps <= 0 || lastFrame < 0) return;
 
+    pendingDragPlayback.current?.abort();
     setFramePlaying(false);
     // 统一用 seek — play+pause 方式在高帧率视频下不精确
     video.pause();
     setIsPlaying(false);
-    // 上界: trim 激活时用 effEnd, 否则用 totalFrames-1 (防止越界黑屏)
-    const effEnd = trimEnd || totalFrames;
-    const hardMax = totalFrames > 0 ? totalFrames - 1 : Infinity;
-    const upperBound = (trimStart > 0 || effEnd < totalFrames) ? effEnd : hardMax;
-    const lowerBound = trimStart > 0 ? trimStart : 0;
-    currentFrameRef.current = Math.max(lowerBound, Math.min(upperBound, currentFrameRef.current + n));
+    currentFrameRef.current = Math.max(trimStart, Math.min(lastFrame, currentFrameRef.current + n));
     // 立即更新 UI 帧号（不等 seek 完成）
     setCurrentFrame(currentFrameRef.current);
     
@@ -834,16 +990,22 @@ export default function FrameCountPage({ active, onReconstruct }: {
         doSeek();
       }
     }
-  }, [timeline, videoFps, trimStart, trimEnd, totalFrames, frameBufferReady, getFrame, prefetch]);
+  }, [timeline, videoFps, trimStart, lastFrame, frameBufferReady, getFrame, prefetch]);
 
   const stepSeconds = useCallback((s: number) => {
     const video = videoRef.current;
     if (!video || videoFps <= 0) return;
-    const newTime = Math.max(0, video.currentTime + s);
+    const newTime = Math.max(0, Math.min(video.duration, video.currentTime + s));
+    const target = timeline?.frameAt(newTime) ?? Math.floor(newTime * videoFps);
+    if (video.paused) {
+      setFramePlaying(false);
+      seekToFrame(target);
+      return;
+    }
     video.currentTime = newTime;
-    setCurrentFrame(timeline?.frameAt(newTime) ?? Math.floor(newTime * videoFps));
+    setCurrentFrame(Math.min(sourceEnd, target));
     setUseCanvasDisplay(false);
-  }, [timeline, videoFps]);
+  }, [timeline, videoFps, sourceEnd, seekToFrame]);
 
   function changeVolume(level: number) {
     const video = videoRef.current;
@@ -857,7 +1019,6 @@ export default function FrameCountPage({ active, onReconstruct }: {
   }
 
   // 逐帧时保持媒体暂停，按源帧索引定位，变帧率视频也不会跳帧。
-  const lastFrame = Math.min(trimEnd || totalFrames, totalFrames - 1);
   useEffect(() => {
     if (!active || !framePlaying || !frameMode || videoFps <= 0 || totalFrames <= 0) return;
     const timer = window.setTimeout(() => {
@@ -871,24 +1032,31 @@ export default function FrameCountPage({ active, onReconstruct }: {
   const startPlayback = useCallback((video: HTMLVideoElement) => {
     cancelAnimationFrame(seekRafRef.current);
     setUseCanvasDisplay(false);
+    setIsPlaying(true);
     void video.play().catch(() => setIsPlaying(false));
   }, []);
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || cropMode || decoderDead || holdPlayingRef.current) return;
+    pendingDragPlayback.current?.abort();
     if (frameMode) {
-      if (!framePlaying && (currentFrameRef.current >= lastFrame || currentFrameRef.current < trimStart)) {
-        seekToFrame(trimStart);
-      }
+      if (replay || (!framePlaying && currentFrameRef.current < trimStart)) seekToFrame(trimStart);
       setFramePlaying(!framePlaying);
-    } else if (video.paused) {
+    } else if (video.paused || video.ended || firstFramePlay.current) {
+      if (replay || video.ended) {
+        currentFrameRef.current = 0;
+        setCurrentFrame(0);
+        video.currentTime = 0;
+      }
+      // 用户接管首帧预加载，避免预加载完成后又暂停。
+      firstFramePlay.current = null;
       video.muted = playbackMuted;
       startPlayback(video);
     } else {
       video.pause();
     }
-  }, [frameMode, framePlaying, lastFrame, trimStart, seekToFrame, playbackMuted, startPlayback]);
+  }, [cropMode, decoderDead, frameMode, framePlaying, replay, trimStart, seekToFrame, playbackMuted, startPlayback]);
 
   function changeRate(rate: PlaybackRate) {
     const video = videoRef.current;
@@ -896,7 +1064,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
     setPlaybackRate(rate);
     if (rate === 'frame') {
       pendingDragPlayback.current?.abort();
-      setFramePlaying(!video.paused);
+      setFramePlaying(!video.paused && !firstFramePlay.current);
       video.pause();
       video.muted = true;
       seekToFrame(currentFrameRef.current);
@@ -910,6 +1078,8 @@ export default function FrameCountPage({ active, onReconstruct }: {
 
   useLayoutEffect(() => {
     if (active) return;
+    setShiftPreview(null);
+    firstFramePlay.current = null;
     setFramePlaying(false);
     holdPlayingRef.current = false;
     trimDragRef.current = null;
@@ -954,14 +1124,11 @@ export default function FrameCountPage({ active, onReconstruct }: {
 
   const addMark = useCallback(() => {
     // 防止重复标记同一帧
-    if (solves[activeSolveIdx]?.marks.some(m => m.frame === currentFrame)) return;
-    setSolves(prev => {
-      const next = [...prev];
-      const solve = { ...next[activeSolveIdx] };
-      solve.marks = [...solve.marks, { frame: currentFrame }].sort((a, b) => a.frame - b.frame);
-      next[activeSolveIdx] = solve;
-      return next;
-    });
+    const previous = solves[activeSolveIdx].marks;
+    if (previous.some(m => m.frame === currentFrame)) return;
+    const marks = [...previous, { frame: currentFrame }].sort((a, b) => a.frame - b.frame);
+    setSolves(prev => prev.map((solve, i) => i === activeSolveIdx ? { ...solve, marks } : solve));
+    if (selectedMarkIdx !== null) setSelectedMarkIdx(marks.indexOf(previous[selectedMarkIdx]));
     showToast(t('frameCount.toast.markAdded', { frame: currentFrame }));
     // WCA 自动跳转：填写了 Time 且当前 solve 尚无 mark 时，标记 End Frame 后自动跳转到 Start Frame 并自动 Add
     if (solveTimeNum > 0 && videoFps > 0 && solves[activeSolveIdx]?.marks.length === 0) {
@@ -988,7 +1155,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
         return next;
       });
     }
-  }, [activeSolveIdx, currentFrame, solves, showToast, solveTimeNum, videoFps, seekToFrame, startFrameMethod, timeline, t]);
+  }, [activeSolveIdx, selectedMarkIdx, currentFrame, solves, showToast, solveTimeNum, videoFps, seekToFrame, startFrameMethod, timeline, t]);
 
   const removeMark = useCallback((idx: number) => {
     setSolves(prev => {
@@ -1028,17 +1195,47 @@ export default function FrameCountPage({ active, onReconstruct }: {
     });
   }, [activeSolveIdx]);
 
-  const updateMark = useCallback(() => {
-    if (selectedMarkIdx === null) return;
-    setSolves(prev => {
-      const next = [...prev];
-      const solve = { ...next[activeSolveIdx] };
-      solve.marks = solve.marks.map((m, i) => i === selectedMarkIdx ? { frame: currentFrame } : m).sort((a, b) => a.frame - b.frame);
-      next[activeSolveIdx] = solve;
-      return next;
-    });
-    showToast(t('frameCount.toast.markUpdated', { i: selectedMarkIdx, frame: currentFrame }));
-  }, [activeSolveIdx, selectedMarkIdx, currentFrame, showToast, t]);
+  const frameMarked = activeSolve.marks.some(m => m.frame === currentFrame);
+  function updateMark() {
+    if (selectedMarkIdx === null || frameMarked) return;
+    const moved = { frame: currentFrame };
+    const marks = activeSolve.marks.map((m, i) => i === selectedMarkIdx ? moved : m).sort((a, b) => a.frame - b.frame);
+    const nextIndex = marks.indexOf(moved);
+    setSolves(prev => prev.map((solve, i) => i === activeSolveIdx ? { ...solve, marks } : solve));
+    setSelectedMarkIdx(nextIndex);
+    showToast(t('frameCount.toast.markUpdated', { i: nextIndex, frame: currentFrame }));
+  }
+
+  const jumpToMark = useCallback((solve: number, mark: number) => {
+    setActiveSolveIdx(solve);
+    setSelectedMarkIdx(mark);
+    seekToFrame(solves[solve].marks[mark].frame);
+  }, [solves, seekToFrame]);
+
+  const shiftSolve = useCallback((index: number, frames: number, preview = false, markIndex?: number) => {
+    const solve = solves[index];
+    if (!solve || solve.marks.length < 2 || sourceEnd < 0) return;
+    const { min, max } = solveShiftBounds(solve, sourceEnd);
+    if (min > 0 || max < 0) return;
+    const offset = Math.max(min, Math.min(max, Math.round(frames)));
+    const shifted = { ...solve, marks: solve.marks.map(({ frame }) => ({ frame: frame + offset })) };
+    const anchor = markIndex ?? (index === activeSolveIdx && selectedMarkIdx !== null ? selectedMarkIdx
+      : solve.marks.reduce((best, mark, i) => Math.abs(mark.frame - currentFrameRef.current)
+        < Math.abs(solve.marks[best].frame - currentFrameRef.current) ? i : best, 0));
+
+    pendingDragPlayback.current?.abort();
+    videoRef.current?.pause();
+    setFramePlaying(false);
+    setActiveSolveIdx(index);
+    setSelectedMarkIdx(anchor);
+    setShiftPreview(preview ? { index, solve: shifted, offset } : null);
+    if (!preview && offset !== 0) {
+      setSolves(prev => prev.map((item, i) => i === index && item === solve ? shifted : item));
+    }
+    seekToFrame(shifted.marks[anchor].frame);
+  }, [solves, sourceEnd, activeSolveIdx, selectedMarkIdx, seekToFrame]);
+
+  const shiftBounds = solveShiftBounds(activeSolve, sourceEnd);
 
   // 上/下键跨 Solve 切换 mark
   const navigateMarkGlobal = useCallback((dir: 1 | -1) => {
@@ -1065,10 +1262,8 @@ export default function FrameCountPage({ active, onReconstruct }: {
       : Math.max(0, Math.min(allMarks.length - 1, curGlobalIdx + dir));
 
     const target = allMarks[nextGlobalIdx];
-    setActiveSolveIdx(target.solveIdx);
-    setSelectedMarkIdx(target.markIdx);
-    seekToFrame(target.frame);
-  }, [solves, activeSolveIdx, selectedMarkIdx, seekToFrame]);
+    jumpToMark(target.solveIdx, target.markIdx);
+  }, [solves, activeSolveIdx, selectedMarkIdx, jumpToMark]);
 
   // ── 视频帧同步 ──
 
@@ -1116,6 +1311,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       // Let the video element decode its first frame before WebCodecs reads the new blob.
       setVideoFirstFrameReady(false);
       setFramePlaying(false);
+      firstFramePlay.current = null;
       setVideoSrc(URL.createObjectURL(file));
       setSource({ file, timeline: clock });
       setVideoName(file.name);
@@ -1147,6 +1343,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       : [{ name: 'Solve 1', marks: [], time: defaultTime }];
     loadedSolvesRef.current = finalSolves;
     loadedMethodRef.current = method;
+    setShiftPreview(null);
     setSolves(finalSolves);
     setActiveSolveIdx(0);
     setSelectedMarkIdx(null);
@@ -1344,13 +1541,31 @@ export default function FrameCountPage({ active, onReconstruct }: {
       return e.key.toLowerCase();
     };
     const onKeyDown = (e: KeyboardEvent) => {
+      if (shiftPreview) { e.preventDefault(); return; }
       const target = e.target;
       const key = shortcutKey(e);
       if (target instanceof HTMLElement && target.isContentEditable) return;
       if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
+      if (e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && (key === 'arrowleft' || key === 'arrowright')) {
+        if (e.defaultPrevented || e.isComposing || (target instanceof HTMLInputElement && target.type !== 'range')) return;
+        if (target instanceof Element && target.closest('[role="dialog"], [role="menu"]')) return;
+        e.preventDefault();
+        shiftSolve(activeSolveIdx, key === 'arrowleft' ? -1 : 1);
+        return;
+      }
+      if (PLAY_PAUSE_KEYS.some(binding => binding.toLowerCase() === key)) {
+        if (!videoRef.current || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (target instanceof HTMLInputElement && target.type !== 'range') return;
+        // 空格保留按钮的原生激活行为，避免同时触发播放和点击。
+        if (target instanceof Element && target.closest('[role="dialog"], [role="menu"]')) return;
+        if (key === ' ' && target instanceof Element && target.closest('button, [role="button"], [role="tab"]')) return;
+        e.preventDefault();
+        if (!e.repeat) togglePlay();
+        return;
+      }
       // 点击播放进度条后仍允许逐帧，方向键等继续由滑块处理。
       if (target instanceof HTMLInputElement &&
-          (target.type !== 'range' || !['.', ',', 'd', 'a'].includes(key))) return;
+          (target.type !== 'range' || !['.', ',', 'd', 'a', 'm'].includes(key))) return;
 
       // 长按 D/A：流畅播放
       if (!frameMode && e.repeat && (key === 'd' || key === '.' || key === 'a' || key === ',')) {
@@ -1448,16 +1663,14 @@ export default function FrameCountPage({ active, onReconstruct }: {
             };
             stepBack();
           } else {
-            video.play();
-            setIsPlaying(true);
-            setUseCanvasDisplay(false);
+            // 长按前进到末尾应停住，不能触发浏览器的自动重播。
+            if (currentFrameRef.current < sourceEnd && !video.ended) startPlayback(video);
           }
         }
         return;
       }
 
       switch (key) {
-        case 'k': e.preventDefault(); togglePlay(); break;
         case 'd': case '.': e.preventDefault(); stepFrames(1); break;
         case 'a': case ',': e.preventDefault(); stepFrames(-1); break;
         case 'e': e.preventDefault(); stepFrames(10); break;
@@ -1498,7 +1711,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
             video.addEventListener('seeked', () => setUseCanvasDisplay(false), { once: true });
             video.currentTime = timeline?.midpoint(f) ?? f / videoFps;
           } else {
-            const f = timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps);
+            const f = Math.min(sourceEnd, timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps));
             currentFrameRef.current = f;
             setCurrentFrame(f);
           }
@@ -1517,7 +1730,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [timeline, active, frameMode, togglePlay, stepFrames, stepSeconds, currentFrame, addMark, addSolve, copyToClipboard, videoFps, totalFrames, frameBufferReady, getFrame, prefetch, useCanvasDisplay, navigateMarkGlobal, solves.length, t]);
+  }, [shiftPreview, shiftSolve, activeSolveIdx, timeline, active, frameMode, sourceEnd, startPlayback, togglePlay, stepFrames, stepSeconds, currentFrame, addMark, addSolve, copyToClipboard, videoFps, totalFrames, frameBufferReady, getFrame, prefetch, useCanvasDisplay, navigateMarkGlobal, solves.length, t]);
 
   // Shift+滚轮逐帧
   useEffect(() => {
@@ -1637,18 +1850,14 @@ export default function FrameCountPage({ active, onReconstruct }: {
             cancelAnimationFrame(seekRafRef.current);
             // 关键: video.currentTime 是异步的, 若在 seek 未完成时切到 video 显示,
             // 浏览器会出现短暂黑屏. 等 seeked 触发后再切, canvas 期间继续显示已画的帧
-            const startPlayback = () => {
-              v.play().catch(() => {});
-              setIsPlaying(true);
-              setUseCanvasDisplay(false);
-            };
+            const resume = () => startPlayback(v);
             if (v.seeking) {
               pendingDragPlayback.current?.abort();
               const playback = new AbortController();
               pendingDragPlayback.current = playback;
-              v.addEventListener('seeked', startPlayback, { once: true, signal: playback.signal });
+              v.addEventListener('seeked', resume, { once: true, signal: playback.signal });
             } else {
-              startPlayback();
+              resume();
             }
           }
         }
@@ -1667,7 +1876,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       window.removeEventListener('pointercancel', onUp);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [timeline, active, totalFrames, trimStart, trimEnd, videoFps, seekToFrame, seekToFrameRough, beginDragOverlay, playbackMuted]);
+  }, [timeline, active, totalFrames, trimStart, trimEnd, videoFps, seekToFrame, seekToFrameRough, beginDragOverlay, playbackMuted, startPlayback]);
 
   // ── Export logic ──
   const handleExport = useCallback(async () => {
@@ -1853,7 +2062,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    const onPlay = () => setIsPlaying(true);
+    const onPlay = () => { if (!firstFramePlay.current) setIsPlaying(true); };
     const onPause = () => setIsPlaying(false);
     const syncVideoAspect = () => {
       if (video.videoWidth && video.videoHeight) setVideoAspect(video.videoWidth / video.videoHeight);
@@ -1867,9 +2076,17 @@ export default function FrameCountPage({ active, onReconstruct }: {
       syncVideoAspect();
       if (videoFps > 0 && isFinite(video.duration)) setTotalFrames(timeline?.count ?? Math.round(video.duration * videoFps));
       if (video.readyState >= 2) { setVideoFirstFrameReady(true); return; }
+      if (!video.paused) return;
       const p = video.play();
       if (p && typeof p.then === 'function') {
-        p.then(() => video.pause()).catch(() => {
+        firstFramePlay.current = p;
+        p.then(() => {
+          if (firstFramePlay.current !== p) return;
+          firstFramePlay.current = null;
+          video.pause();
+        }).catch(() => {
+          if (firstFramePlay.current !== p) return;
+          firstFramePlay.current = null;
           try { if (video.currentTime === 0) video.currentTime = 0.001; } catch { /* ignore */ }
         });
       }
@@ -1953,7 +2170,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
               type="button"
               className={`fc-mark-tri ${selectedMarkIdx === i ? 'selected' : ''}`}
               style={{ left: `${pct}%` }}
-              onClick={() => { setSelectedMarkIdx(i); seekToFrame(m.frame); }}
+              onClick={() => jumpToMark(activeSolveIdx, i)}
               title={t('frameCount.marks.triTip', { i, frame: m.frame })}
             >▼</button>
           );
@@ -2122,12 +2339,36 @@ export default function FrameCountPage({ active, onReconstruct }: {
                   className={`fc-video-wrapper${cropMode ? '' : viewport.zoomed ? ' fc-panning' : ' fc-pannable'}`}
                   style={viewport.style}
                   {...viewport.interaction}
+                  onPointerDown={event => {
+                    videoPress.current = !cropMode && event.isPrimary && event.button === 0
+                      ? { x: event.clientX, y: event.clientY } : null;
+                  }}
+                  onPointerMove={event => {
+                    const start = videoPress.current;
+                    if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) videoPress.current = null;
+                  }}
+                  onPointerCancel={() => { videoPress.current = null; }}
+                  onClick={event => {
+                    const press = videoPress.current;
+                    videoPress.current = null;
+                    if (press && !(event.target as Element).closest('button, a, input')) togglePlay();
+                  }}
                 >
                   <div className="fc-video-media">
                     <video
                       ref={videoRef}
                       src={videoSrc}
-                      onLoadedMetadata={event => { event.currentTarget.volume = volume; }}
+                      onLoadedMetadata={event => {
+                        event.currentTarget.volume = volume;
+                        if (playbackRate !== 'frame') event.currentTarget.playbackRate = playbackRate;
+                      }}
+                      onEnded={event => {
+                        // 后台播放或最后一个视频帧回调缺失时，仍把游标落到最后一帧。
+                        if (!event.currentTarget.ended || sourceEnd < 0) return;
+                        setIsPlaying(false);
+                        currentFrameRef.current = sourceEnd;
+                        setCurrentFrame(sourceEnd);
+                      }}
                       preload="auto"
                       playsInline
                       muted
@@ -2166,6 +2407,9 @@ export default function FrameCountPage({ active, onReconstruct }: {
                   </div>
                 </div>
                 {!cropMode && !decoderDead && <VideoPlaybackControls key={videoSrc} filmstrip={filmstrip}
+                  seekMarkers={totalFrames > 0 && solves.some(solve => solve.marks.length > 0) &&
+                    <SolveSeekMarkers solves={visibleSolves} active={activeSolveIdx} selected={selectedMarkIdx}
+                      lastFrame={sourceEnd} onJump={jumpToMark} onShift={shiftSolve} shiftOffset={shiftPreview?.offset ?? null} />}
                   renderSeekPreview={frame => {
                     if (videoFps <= 0) return null;
                     const start = frameTime(frame);
@@ -2174,13 +2418,17 @@ export default function FrameCountPage({ active, onReconstruct }: {
                       thumbnail={cached ?? getKeyFrameThumb(frame)} exact={!!cached}
                       label={formatTime(start)} videoStyle={getVideoStyle()} />;
                   }}
-                  visibility={playbackVisibility} playing={playing}
-                  position={currentFrame} total={Math.max(0, totalFrames - 1)} step={1} currentTime={videoFps > 0 ? formatPlaybackTime(frameTime(currentFrame)) : ''}
+                  visibility={playbackVisibility} playing={playing} replay={replay} keepVisible={!playing}
+                  position={currentFrame} total={Math.max(0, sourceEnd)} step={1}
+                  currentTime={videoFps > 0 ? formatPlaybackTime(frameTime(playbackTimeFrame)) : ''}
                   durationTime={videoFps > 0 ? formatPlaybackTime(frameTime(totalFrames)) : ''}
                   afterPlay={<div className="fc-volume" data-label={volumeLabel}>
                     <button type="button" className="lesson-video-button lesson-video-icon"
                       disabled={frameMode} aria-label={playbackMuted ? tr({ zh: '取消静音', en: 'Unmute' }) : tr({ zh: '静音', en: 'Mute' })}
-                      onClick={() => changeVolume(playbackMuted ? volume : 0)}>
+                      onClick={event => {
+                        changeVolume(playbackMuted ? volume : 0);
+                        if (event.detail > 0) event.currentTarget.blur();
+                      }}>
                       {playbackMuted ? <VolumeX aria-hidden /> : volume < 0.5 ? <Volume1 aria-hidden /> : <Volume2 aria-hidden />}
                     </button>
                     <input className="lesson-video-range" type="range" disabled={frameMode} aria-label={volumeLabel}
@@ -2188,17 +2436,20 @@ export default function FrameCountPage({ active, onReconstruct }: {
                       style={{ '--volume': `${audibleVolume * 100}%` } as React.CSSProperties}
                       onChange={event => changeVolume(event.currentTarget.valueAsNumber)} />
                   </div>}
-                  onPlay={togglePlay} onSeek={frame => {
-                    const video = videoRef.current;
-                    if (video && !video.paused && videoFps > 0) {
-                      video.currentTime = timeline?.midpoint(frame) ?? (frame + 0.5) / videoFps;
-                    } else {
-                      seekToFrame(frame);
-                    }
-                  }}
+                  onPlay={togglePlay} onSeek={seekToFrame}
                   actions={<>
-                    <VideoFrameStepButtons onStep={stepFrames} active={active} showShortcuts />
-                    <span className="fc-speed">
+                    <VideoFrameStepButtons onStep={stepFrames} active={active} showShortcuts
+                      atStart={currentFrame <= trimStart} atEnd={currentFrame >= lastFrame} />
+                    <span className="fc-speed"
+                      onPointerDown={() => { speedOpenedByPointer.current = true; }}
+                      onKeyDown={() => { speedOpenedByPointer.current = false; }}
+                      onBlur={() => { speedOpenedByPointer.current = false; }}
+                      onChange={event => {
+                        // 鼠标选完后释放焦点，恢复数帧快捷键。键盘操作保留焦点提示。
+                        if (speedOpenedByPointer.current && event.target instanceof HTMLSelectElement) {
+                          event.target.blur();
+                        }
+                      }}>
                       <span aria-hidden>{frameMode ? tr({ zh: '逐帧', en: '1 fps' }) : `${playbackRate}×`}</span>
                       <PlaybackSpeedSelect label={tr({ zh: '播放倍速', en: 'Playback speed' })}
                         value={playbackRate} options={PLAYBACK_RATES} onChange={changeRate}
@@ -2276,9 +2527,9 @@ export default function FrameCountPage({ active, onReconstruct }: {
             <div data-site-surface="panel" className="fc-panel fc-marks-panel">
               {/* Mark 操作按钮 */}
               <div className="fc-mark-actions">
-                <button className="fc-action-btn" onClick={addMark} disabled={!videoSrc || activeSolve.marks.some(m => m.frame === currentFrame)}>{t('frameCount.marks.add')}</button>
+                <button className="fc-action-btn" onClick={addMark} disabled={!videoSrc || frameMarked}>{t('frameCount.marks.add')}</button>
                 <button className="fc-action-btn" onClick={() => selectedMarkIdx !== null && removeMark(selectedMarkIdx)} disabled={selectedMarkIdx === null}>{t('frameCount.marks.remove')}</button>
-                <button className="fc-action-btn" title={t('frameCount.marks.updateTip')} onClick={updateMark} disabled={selectedMarkIdx === null}>{t('frameCount.marks.update')}</button>
+                <button className="fc-action-btn" title={t('frameCount.marks.updateTip')} onClick={updateMark} disabled={selectedMarkIdx === null || frameMarked}>{t('frameCount.marks.update')}</button>
               </div>
               <div className="fc-marks-list">
                 {marksWithDiffs.length === 0 && (
@@ -2295,7 +2546,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
                   <div key={i}>
                     <div
                       className={`fc-mark-row ${selectedMarkIdx === i ? 'selected' : ''}`}
-                      onClick={() => { setSelectedMarkIdx(i); seekToFrame(m.frame); }}
+                      onClick={() => jumpToMark(activeSolveIdx, i)}
                     >
                       <span className="fc-mark-idx">{i}:</span>
                       <span className="fc-mark-time">{formatTime(frameTime(m.frame))}</span>
@@ -2310,6 +2561,27 @@ export default function FrameCountPage({ active, onReconstruct }: {
                   <div className="fc-mark-total">
                     <span className="fc-mark-idx">{t('frameCount.marks.total')}</span>
                     <span className="fc-mark-diff">{totalMarkFrames}f ({totalMarkTime.toFixed(3)}s)</span>
+                  </div>
+                )}
+                {activeSolve.marks.length >= 2 && (
+                  <div className="fc-solve-shift">
+                    <span>{tr({ zh: '整把平移', en: 'Move solve' })}</span>
+                    {([-1, 1] as const).map(direction => {
+                      const left = direction === -1;
+                      const label = t(left ? 'frameCount.shortcutsModal.action.shiftSolveLeft' : 'frameCount.shortcutsModal.action.shiftSolveRight');
+                      return <button key={direction} type="button" aria-label={label}
+                        aria-keyshortcuts={left ? 'Shift+ArrowLeft' : 'Shift+ArrowRight'}
+                        title={`${label} (Shift + ${left ? '←' : '→'})`}
+                        disabled={!!shiftPreview || direction < shiftBounds.min || direction > shiftBounds.max}
+                        onClick={event => {
+                          if (event.detail > 0) event.currentTarget.blur();
+                          shiftSolve(activeSolveIdx, direction);
+                        }}>
+                        {left && <ArrowLeft size={14} aria-hidden />}
+                        {tr({ zh: '1 帧', en: '1 frame' })}
+                        {!left && <ArrowRight size={14} aria-hidden />}
+                      </button>;
+                    })}
                   </div>
                 )}
                 {startFramePreview && (

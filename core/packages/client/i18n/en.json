@@ -584,6 +584,8 @@
         "addSolve": "Add Solve",
         "prevMarkCross": "Prev mark (cross-solve)",
         "nextMarkCross": "Next mark (cross-solve)",
+        "shiftSolveLeft": "Move solve one frame earlier",
+        "shiftSolveRight": "Move solve one frame later",
         "prevSolve": "Prev Solve",
         "nextSolve": "Next Solve",
         "playPause": "Play / Pause",

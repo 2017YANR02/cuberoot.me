@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { Pause, Play, Settings } from '@app-foundation/icons/lucide';
+import { Pause, Play, RotateCcw, Settings } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
 import { VideoSeekBar } from './VideoSeekBar';
 import './lesson-video-player.css';
@@ -41,6 +41,7 @@ export function VideoSettingsButton({ open, ...props }: ComponentProps<'button'>
 
 interface Props {
   playing: boolean;
+  replay?: boolean;
   label?: string;
   visibility: ReturnType<typeof useVideoControlsVisibility>;
   keepVisible?: boolean;
@@ -56,19 +57,20 @@ interface Props {
   afterPlay?: ReactNode;
   afterTime?: ReactNode;
   filmstrip?: ReactNode;
+  seekMarkers?: ReactNode;
   renderSeekPreview?: ComponentProps<typeof VideoSeekBar>['renderSeekPreview'];
   actions: ReactNode;
 }
 
-export function VideoPlaybackControls({ playing, label, visibility, keepVisible, position, total, buffered = 0,
-  step, currentTime, durationTime, onSeek, onPlay, playDisabled, afterPlay, afterTime, filmstrip, renderSeekPreview, actions }: Props) {
+export function VideoPlaybackControls({ playing, replay = false, label, visibility, keepVisible, position, total, buffered = 0,
+  step, currentTime, durationTime, onSeek, onPlay, playDisabled, afterPlay, afterTime, filmstrip, seekMarkers, renderSeekPreview, actions }: Props) {
   const t = useT();
   const [hovered, setHovered] = useState(false);
-  const playLabel = playing ? t('暂停', 'Pause') : t('播放', 'Play');
+  const playLabel = playing ? t('暂停', 'Pause') : replay ? t('重播', 'Replay') : t('播放', 'Play');
   const time = currentTime && durationTime ? `${currentTime} / ${durationTime}` : currentTime;
   const playButton = <button type="button" className="lesson-video-button lesson-video-icon"
     aria-label={playLabel} onClick={onPlay} disabled={playDisabled}>
-    {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
+    {playing ? <Pause fill="currentColor" /> : replay ? <RotateCcw aria-hidden /> : <Play fill="currentColor" />}
   </button>;
   return <div className="video-player-bottom-overlay lesson-video-controls" role="group" aria-label={label ?? t('视频播放控件', 'Video playback controls')}
     data-visible={visibility.visible || hovered || !!keepVisible}
@@ -76,7 +78,7 @@ export function VideoPlaybackControls({ playing, label, visibility, keepVisible,
     onPointerMove={event => event.stopPropagation()}
     onPointerLeave={() => { setHovered(false); visibility.reveal(); }}>
     <VideoSeekBar position={position} total={total} buffered={buffered} step={step} time={time} currentTime={currentTime} playButton={playButton}
-      filmstrip={filmstrip} renderSeekPreview={renderSeekPreview} onSeek={onSeek}>
+      filmstrip={filmstrip} seekMarkers={seekMarkers} renderSeekPreview={renderSeekPreview} onSeek={onSeek}>
       <div className="lesson-video-toolbar">
         <div className="lesson-video-left">
           {playButton}
