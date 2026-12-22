@@ -28,7 +28,6 @@ function formatBadge(count: number, mode: 'geo' | 'winrate', prob?: number): str
 
 export function SimButtons() {
   const state = useCalcStore();
-  const sc = state.solveCount();
 
   // NOTE: 徽章状态 — 每个按钮旁的计数/胜率显示
   const [badgeA, setBadgeA] = useState<{ text: string; color: string } | null>(null);
@@ -45,26 +44,9 @@ export function SimButtons() {
 
   // NOTE: rand-fill — 只填空格，全满时覆盖所有
   const handleRandFill = useCallback(() => {
-    // NOTE: 只检查已启用行是否全满（原版 app.js#238-245）
-    let allFilled = true;
-    for (let p = 0; p < 2; p++) {
-      if (!state.playerEnabled[p]) continue;
-      for (let t = 0; t < sc; t++) {
-        if (!state.times[state.seedOn + p][t]) { allFilled = false; break; }
-      }
-      if (!allFilled) break;
-    }
-
-    for (let p = 0; p < 2; p++) {
-      if (!state.playerEnabled[p]) continue;
-      for (let t = 0; t < sc; t++) {
-        if (!allFilled && state.times[state.seedOn + p][t]) continue;
-        const cs = sampleOneSolve(p);
-        state.updateTime(state.seedOn + p, t, cs);
-      }
-    }
+    state.fillAttempts(sampleOneSolve);
     state.saveToUrl();
-  }, [state, sc]);
+  }, [state]);
 
   // NOTE: 🎯 A / 🎯 B — 单选手模拟
   const handleSimPlayer = useCallback((p: number) => {
@@ -109,16 +91,11 @@ export function SimButtons() {
 
   // NOTE: 清空当前 seed 对（原版 app.js#210-223）
   const clearAll = useCallback(() => {
-    for (let p = 0; p < 2; p++) {
-      const absIdx = state.seedOn + p;
-      for (let t = 0; t < sc; t++) {
-        state.updateTime(absIdx, t, 0);
-      }
-    }
+    state.updatePair(() => 0);
     state.clearTargetAvgs();
     state.saveToUrl();
     hideBadges();
-  }, [state, sc, hideBadges]);
+  }, [state, hideBadges]);
 
   return (
     <>

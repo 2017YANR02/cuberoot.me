@@ -190,10 +190,8 @@ export function simulateForPlayer(p: number): SimResult {
   }
 
   if (result) {
-    const n = solveCountForEvent(state.event);
-    for (let t = 0; t < n; t++) {
-      state.updateTime(state.seedOn + p, t, result.solves[t]);
-    }
+    const { solves } = result;
+    state.updatePair((player, t, old) => player === p ? solves[t] : old);
   }
 
   const out: SimResult = { mode: 'geo' };
@@ -239,11 +237,8 @@ export function simulateRace(): SimResult {
 
   // NOTE: 写入最后一轮的 solves
   if (lastSolvesA && lastSolvesB) {
-    const n = solveCountForEvent(state.event);
-    for (let t = 0; t < n; t++) {
-      state.updateTime(state.seedOn + 0, t, lastSolvesA[t]);
-      state.updateTime(state.seedOn + 1, t, lastSolvesB[t]);
-    }
+    const pair = [lastSolvesA, lastSolvesB];
+    state.updatePair((p, t) => pair[p][t]);
   }
 
   const total = winsA + winsB;

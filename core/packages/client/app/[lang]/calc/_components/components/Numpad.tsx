@@ -92,7 +92,7 @@ function tryAutoAdvance(rawVal: string, p: number, t: number) {
   const s = useCalcStore.getState();
   // NOTE: 多盲得分模式下禁用（得分通常 1~2 位数）
   if (isMbfForEvent(s.event)) return;
-  if (!shouldAutoAdvance(rawVal)) return;
+  if (!shouldAutoAdvance(rawVal, s.event)) return;
 
   const val = rawVal.trim();
   const absIdx = s.seedOn + p;
@@ -119,20 +119,24 @@ export function Numpad({ onEnsureWrTop2Loaded }: NumpadProps = {}) {
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [clearMode, setClearMode] = useState(false);
 
+  useEffect(() => { undoStack.length = 0; }, [state.event]);
+
   const isMbf = isMbfForEvent(state.event);
 
   // NOTE: 获取当前聚焦的 time-cell input 元素
-  const getFocusedInput = useCallback((): HTMLInputElement | null => {
+  const getFocusedInput = useCallback((startEntry = false): HTMLInputElement | null => {
     const el = document.activeElement;
     if (el instanceof HTMLInputElement && el.classList.contains('time-cell')) {
       return el;
     }
-    // fallback — 用 store.focusedCell 找对应的 DOM input
-    const [fp, ft] = useCalcStore.getState().focusedCell;
-    if (fp >= 0 && ft >= 0) {
+    // 数字键与滚轮、DNF 共用首个空格。退格和回车不能自行选中成绩。
+    const store = useCalcStore.getState();
+    const [fp, ft] = startEntry && store.focusedCell[0] < 0
+      ? store.getFirstUnfilledTime(false) : store.focusedCell;
+    if (fp >= 0 && ft >= -1) {
       navigateToCell(fp, ft);
       const el2 = document.activeElement;
-      if (el2 instanceof HTMLInputElement) return el2;
+      if (el2 instanceof HTMLInputElement && el2.classList.contains('time-cell')) return el2;
     }
     return null;
   }, []);
@@ -155,7 +159,7 @@ export function Numpad({ onEnsureWrTop2Loaded }: NumpadProps = {}) {
 
   // ── 数字键 ──
   const pressDigit = useCallback((digit: string) => {
-    const input = getFocusedInput();
+    const input = getFocusedInput(true);
     if (!input) return;
     if (navigator.vibrate) navigator.vibrate(10);
     const start = input.selectionStart ?? input.value.length;
@@ -175,7 +179,7 @@ export function Numpad({ onEnsureWrTop2Loaded }: NumpadProps = {}) {
     if (p < 0) return;
     if (t < 0) {
       // tavg：与 #1~#5 同样的触发规则,提交到 targetAvg
-      if (shouldAutoAdvance(input.value)) {
+      if (shouldAutoAdvance(input.value, state.event)) {
         const s = useCalcStore.getState();
         const isMbf2 = isMbfForEvent(s.event);
         if (isMbf2) return;
@@ -188,12 +192,12 @@ export function Numpad({ onEnsureWrTop2Loaded }: NumpadProps = {}) {
     } else {
       tryAutoAdvance(input.value, p, t);
     }
-  }, [getFocusedInput, getFocusedPT]);
+  }, [getFocusedInput, getFocusedPT, state.event]);
 
   // ── 小数点/冒号切换 ──
   // NOTE: ·: 按钮 — 末尾是 . 则替换为 :，否则追加 .（原版 L752-762）
   const pressDot = useCallback(() => {
-    const input = getFocusedInput();
+    const input = getFocusedInput(true);
     if (!input) return;
     if (navigator.vibrate) navigator.vibrate(10);
     // 全选时先清空
@@ -214,13 +218,7 @@ export function Numpad({ onEnsureWrTop2Loaded }: NumpadProps = {}) {
   const pressBackspace = useCallback(() => {
     if (clearMode) {
       const s = useCalcStore.getState();
-      const sc = s.solveCount();
-      for (let p = 0; p < 2; p++) {
-        if (!s.playerEnabled[p]) continue;
-        for (let t = 0; t < sc; t++) {
-          s.updateTime(s.seedOn + p, t, 0);
-        }
-      }
+      s.updatePair((p, _t, old) => s.playerEnabled[p] ? 0 : old);
       s.saveToUrl();
       setClearMode(false);
       return;
@@ -299,25 +297,7 @@ export function Numpad({ onEnsureWrTop2Loaded }: NumpadProps = {}) {
     if (onEnsureWrTop2Loaded) await onEnsureWrTop2Loaded();
     // 拿最新 state — 上面 await 期间 store 可能已被 setTargetAvg 等改过
     const s = useCalcStore.getState();
-    const sc = s.solveCount();
-    let allFilled = true;
-    for (let p = 0; p < 2; p++) {
-      if (!s.playerEnabled[p]) continue;
-      for (let t = 0; t < sc; t++) {
-        if (!s.times[s.seedOn + p][t]) { allFilled = false; break; }
-      }
-      if (!allFilled) break;
-    }
-    for (let p = 0; p < 2; p++) {
-      if (!s.playerEnabled[p]) continue;
-      for (let t = 0; t < sc; t++) {
-        if (!allFilled && s.times[s.seedOn + p][t]) continue;
-        const val = sampleKDE(s.event, p);
-        if (val && val > 0) {
-          s.updateTime(s.seedOn + p, t, val);
-        }
-      }
-    }
+    s.fillAttempts(p => sampleKDE(s.event, p));
     s.saveToUrl();
     setTimeout(updateTarget, 50);
   }, [onEnsureWrTop2Loaded, updateTarget]);

@@ -41,9 +41,9 @@ export function setCurrentEvent(id: string): void { currentEvent = id; }
 
 // NOTE: 统一值 clamp — 根据当前项目查表选择上下限
 // 0 = 未填，DNF = 特殊标记，均不 clamp
-export function clampValue(val: number): number {
+export function clampValue(val: number, event = currentEvent): number {
   if (val === 0 || val >= DNF_VALUE) return val;
-  const lim = EVENT_LIMITS[currentEvent];
+  const lim = EVENT_LIMITS[event];
   if (lim) return Math.max(lim[0], Math.min(val, lim[1]));
   return Math.max(MIN_TIME_VALUE, Math.min(val, MAX_TIME_VALUE));
 }

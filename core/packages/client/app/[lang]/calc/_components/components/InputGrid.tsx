@@ -261,7 +261,7 @@ export function InputGrid({
       }
       if (isTavg) {
         // tavg 自动跳格 — 与 #1~#5 同样的触发规则
-        if (shouldAutoAdvance(input.value)) {
+        if (shouldAutoAdvance(input.value, state.event)) {
           commitTavg(p, input.value);
           const nxt = nextCell(p, -1);
           if (nxt) navigateToCell(nxt[0], nxt[1]);

@@ -187,28 +187,10 @@ function CalcPage() {
       return;
     }
 
-
-
-    // NOTE: 清除个人数据覆盖 — 不同项目的 KDE 数据不通用
-    for (let pi = 0; pi < 2; pi++) {
-      clearPlayerOverride(pi);
-      setAvatarState(prev => {
-        const next = [...prev];
-        next[pi] = { active: false, avatarUrl: '' };
-        return next;
-      });
-    }
-
-    // NOTE: 清空成绩并 resize — 原版 app.js#147-152
-    // 切项目 = 回到空白状态,不再 auto rand-fill / 填 Target / 激活头像;
-    // 用户需要 demo 数据再点 "🎲 World TOP 2" 按钮
-    const s0 = useCalcStore.getState();
-    const sc = solveCountForEvent(event);
-    for (let p = 0; p < s0.times.length; p++) {
-      for (let t = 0; t < s0.times[p].length; t++) s0.updateTime(p, t, 0);
-    }
-    s0.resizeTimes(sc);
-    s0.clearTargetAvgs();
+    // 不同项目的选手分布不能混用。成绩、焦点和格数由 setEvent 一次重置。
+    clearPlayerOverride(0);
+    clearPlayerOverride(1);
+    setAvatarState([{ active: false }, { active: false }]);
     // NOTE: 同步 URL 中的 event= 参数
     useCalcStore.getState().saveToUrl();
   }, [event]);
@@ -408,24 +390,7 @@ function CalcPage() {
 
   // NOTE: rand-fill 辅助 — 只填空格子，原版 app.js#226-260
   const doRandFill = useCallback(() => {
-    const s = useCalcStore.getState();
-    const sc = s.solveCount();
-    // NOTE: 检查已启用行是否全满
-    let allFilled = true;
-    for (let p = 0; p < 2; p++) {
-      if (!s.playerEnabled[p]) continue;
-      for (let t = 0; t < sc; t++) {
-        if (!s.times[s.seedOn + p][t]) { allFilled = false; break; }
-      }
-      if (!allFilled) break;
-    }
-    for (let p = 0; p < 2; p++) {
-      if (!s.playerEnabled[p]) continue;
-      for (let t = 0; t < sc; t++) {
-        if (!allFilled && s.times[s.seedOn + p][t]) continue;
-        s.updateTime(s.seedOn + p, t, sampleOneSolve(p));
-      }
-    }
+    useCalcStore.getState().fillAttempts(sampleOneSolve);
   }, []);
 
   const handleSearchPlayer = useCallback((p: number) => {

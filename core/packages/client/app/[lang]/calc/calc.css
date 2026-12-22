@@ -760,6 +760,26 @@
 /* NOTE: 输入格改弹性宽度，手机端自动缩小 */
 @media (max-width: 640px) {
 
+    /* Keep the keypad within reach above the app bar. Shorter screens
+       still scroll, with a full-size last row clear of the overlay. */
+    .calc-page {
+        padding-bottom: max(env(safe-area-inset-bottom, 0px),
+            var(--installed-chrome-bottom, var(--native-embed-bottom, 0px)));
+    }
+
+    .calc-page #numpad-grid {
+        grid-auto-rows: clamp(44px, 6.5svh, 72px);
+    }
+
+    .calc-page .np-btn {
+        padding-block: 0;
+        line-height: 1;
+    }
+
+    .calc-page .calc-compare:not(.calc-compare--viewer) .hth-chart {
+        max-height: clamp(110px, 24svh, 260px);
+    }
+
     /* NOTE: 图表撑满屏幕左右 — 取消 max-width 并用负边距抵消 .hth-app 的 8px padding */
     .calc-page #chart-container {
         max-width: none;

@@ -61,6 +61,8 @@ export interface CalcState {
 
   // ── Actions ──
   updateTime: (playerIdx: number, solveIdx: number, value: number) => void;
+  updatePair: (edit: (player: number, solve: number, previous: number) => number) => void;
+  fillAttempts: (sample: (player: number) => number | null) => void;
   updateSort: () => void;
   setEvent: (id: string) => void;
   setNames: (idx: number, name: string) => void;
@@ -68,7 +70,6 @@ export interface CalcState {
   setSeedOn: (seed: number) => void;
   addSeedPair: () => void;
   resetAll: () => void;
-  resizeTimes: (newLen: number) => void;
   setTimeLive: (player: number, solve: number) => void;
   setTimeLiveStart: (ts: number) => void;
   getTargetAvg: (seedIdx: number) => number;
@@ -87,6 +88,16 @@ export interface CalcState {
   getRankOf: (p: number) => number;
   getValidsCount: () => number;
   setFocusedCell: (p: number, t: number) => void;
+}
+
+// 一次编辑只发布一次成绩与对应的名次，避免直播和图表读到半轮数据。
+function rankedTimes(event: string, times: number[][]) {
+  setMoveCntMode(event === '333fm');
+  const desc = isMbfForEvent(event);
+  setMbfMode(desc);
+  const avgs = times.map(row => getAverage(row, false));
+  const singles = times.map(row => getBestSingle(row, desc));
+  return { times, sortedCache: getSortedIndices(avgs, singles, desc) };
 }
 
 // NOTE: URL 数据同步 debounce
@@ -113,29 +124,53 @@ export const useCalcStore = create<CalcState>((set, get) => ({
 
   // ── Actions ──
 
-  updateTime: (playerIdx, solveIdx, value) => {
-    set(s => {
-      const newTimes = s.times.map(row => [...row]);
-      newTimes[playerIdx][solveIdx] = value;
-      return { times: newTimes };
-    });
-    get().updateSort();
-  },
+  updateTime: (playerIdx, solveIdx, value) => set(s => {
+    const row = s.times[playerIdx];
+    if (!row || solveIdx < 0 || solveIdx >= row.length || row[solveIdx] === value) return s;
+    const times = s.times.slice();
+    times[playerIdx] = row.slice();
+    times[playerIdx][solveIdx] = value;
+    return rankedTimes(s.event, times);
+  }),
 
-  updateSort: () => {
+  updatePair: (edit) => set(s => {
+    const times = s.times.slice();
+    for (const player of [0, 1]) {
+      const index = s.seedOn + player;
+      const row = times[index];
+      const next = row.map((value, solve) => edit(player, solve, value));
+      if (next.some((value, solve) => value !== row[solve])) times[index] = next;
+    }
+    return times[s.seedOn] === s.times[s.seedOn] && times[s.seedOn + 1] === s.times[s.seedOn + 1]
+      ? s : rankedTimes(s.event, times);
+  }),
+
+  // 仅填启用行的空格，全部填满时才整组重抽。
+  fillAttempts: sample => {
     const s = get();
-    // NOTE: 每次排序前同步计算引擎的项目模式标志
-    setMoveCntMode(s.event === '333fm');
-    setMbfMode(s.event === '333mbf' || s.event === '333mbo');
-
-    const desc = isMbfForEvent(s.event);
-    const avgs = s.times.map(t => getAverage(t, false));
-    const singles = s.times.map(t => getBestSingle(t, desc));
-    const sortedCache = getSortedIndices(avgs, singles, desc);
-    set({ sortedCache });
+    const full = s.playerEnabled.every((enabled, p) => !enabled || s.times[s.seedOn + p].every(Boolean));
+    s.updatePair((p, _t, old) => {
+      if (!s.playerEnabled[p] || (!full && old)) return old;
+      const value = sample(p);
+      return value && value > 0 ? value : old;
+    });
   },
 
-  setEvent: (id) => set({ event: id }),
+  updateSort: () => set(s => rankedTimes(s.event, s.times)),
+
+  // 手动切项目时一次换掉整轮。链接和直播走各自的恢复入口，保留已有成绩。
+  setEvent: event => set(s => {
+    if (event === s.event) return s;
+    const count = solveCountForEvent(event);
+    return {
+      event,
+      ...rankedTimes(event, s.times.map(() => new Array<number>(count).fill(0))),
+      focusedCell: [-1, -1],
+      timeLive: [-1, -1],
+      timeLiveStart: -1,
+      targetAvgs: {},
+    };
+  }),
   setNames: (idx, name) => {
     set(s => {
       const newNames = [...s.names];
@@ -151,7 +186,10 @@ export const useCalcStore = create<CalcState>((set, get) => ({
       const enabledCount = newEnabled.filter(v => v).length;
       if (newEnabled[p] && enabledCount <= 1) return s; // 还原勾选
       newEnabled[p] = !newEnabled[p];
-      return { playerEnabled: newEnabled };
+      return {
+        playerEnabled: newEnabled,
+        focusedCell: !newEnabled[p] && s.focusedCell[0] === p ? [-1, -1] : s.focusedCell,
+      };
     });
   },
 
@@ -167,37 +205,21 @@ export const useCalcStore = create<CalcState>((set, get) => ({
       ];
       const sc = solveCountForEvent(s.event);
       const newTimes = [...s.times, new Array(sc).fill(0), new Array(sc).fill(0)];
-      return { names: newNames, times: newTimes };
+      return { names: newNames, ...rankedTimes(s.event, newTimes) };
     });
-    get().updateSort();
   },
 
   resetAll: () => {
     const sc = solveCountForEvent(get().event);
     set({
-      times: [new Array(sc).fill(0) as number[], new Array(sc).fill(0) as number[]],
+      ...rankedTimes(get().event, [new Array<number>(sc).fill(0), new Array<number>(sc).fill(0)]),
+      focusedCell: [-1, -1],
       names: ['Name A', 'Name B'],
       seedOn: 0,
       timeLive: [-1, -1],
       timeLiveStart: -1,
       targetAvgs: {},
     });
-    get().updateSort();
-  },
-
-  resizeTimes: (newLen) => {
-    set(s => {
-      const newTimes = s.times.map(arr => {
-        if (arr.length < newLen) {
-          return [...arr, ...new Array(newLen - arr.length).fill(0)];
-        } else if (arr.length > newLen) {
-          return arr.slice(0, newLen);
-        }
-        return [...arr];
-      });
-      return { times: newTimes };
-    });
-    get().updateSort();
   },
 
   setTimeLive: (player, solve) => set({ timeLive: [player, solve] }),
@@ -229,7 +251,7 @@ export const useCalcStore = create<CalcState>((set, get) => ({
     if (!next) return false;
     set({
       event: next.event,
-      times: next.times,
+      ...rankedTimes(next.event, next.times),
       names: next.names,
       seedOn: next.seedOn,
       playerEnabled: next.playerEnabled,
@@ -238,7 +260,6 @@ export const useCalcStore = create<CalcState>((set, get) => ({
       timeLiveStart: -1,
       focusedCell: [-1, -1],
     });
-    get().updateSort();
     return true;
   },
 
@@ -334,7 +355,7 @@ export const useCalcStore = create<CalcState>((set, get) => ({
     }
     set({
       event,
-      times,
+      ...rankedTimes(event, times),
       names,
       seedOn: 0,
       playerEnabled: [true, params.has('t1') || params.has('name1')],
@@ -343,7 +364,6 @@ export const useCalcStore = create<CalcState>((set, get) => ({
       timeLiveStart: -1,
       focusedCell: [-1, -1],
     });
-    get().updateSort();
   },
 
   // ── 查询辅助 ──
