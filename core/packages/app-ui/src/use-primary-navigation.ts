@@ -17,6 +17,7 @@ interface NavigationDrag {
   maxTravel: number;
   startX: number;
   travel: number;
+  hoveredDestination: string | null;
 }
 
 function positionNavigationLens(nav: HTMLElement, travel: number) {
@@ -34,6 +35,7 @@ function clearNavigationDrag({ nav, pointerId, holdTimer }: NavigationDrag) {
 export function useDraggablePrimaryNavigation(
   enabled: boolean,
   select: (destination: NavigationId) => void,
+  onSlotChange?: () => void,
 ): HTMLAttributes<HTMLElement> | undefined {
   const drag = useRef<NavigationDrag | null>(null);
   const handledPointer = useRef(false);
@@ -86,11 +88,13 @@ export function useDraggablePrimaryNavigation(
         maxTravel: bounds.width - slot.width,
         startX: event.clientX,
         travel,
+        hoveredDestination: button.dataset.destination ?? null,
         // A tap should slide the settled lens without flashing the held glass.
         holdTimer: window.setTimeout(() => {
           if (drag.current !== active) return;
           positionNavigationLens(nav, travel);
           nav.setAttribute('data-lens-pressed', '');
+          onSlotChange?.();
         }, 120),
       };
       drag.current = active;
@@ -107,6 +111,15 @@ export function useDraggablePrimaryNavigation(
       }
       const travel = Math.max(0, Math.min(active.maxTravel, active.travel + delta));
       positionNavigationLens(active.nav, travel);
+      const hovered = Array.from(active.nav.querySelectorAll<HTMLButtonElement>(':scope > button[data-destination]')).find(item => {
+        const { left, right } = item.getBoundingClientRect();
+        return event.clientX >= left && event.clientX < right;
+      });
+      const nextDestination = hovered && !hovered.disabled ? (hovered.dataset.destination ?? null) : null;
+      if (nextDestination && nextDestination !== active.hoveredDestination) {
+        active.hoveredDestination = nextDestination;
+        onSlotChange?.();
+      }
     },
     onPointerUp: finish,
     onPointerCancel: finish,

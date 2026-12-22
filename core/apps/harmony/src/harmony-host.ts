@@ -6,6 +6,7 @@ import {
   useInstalledSmartCube,
   type InstalledAppHost,
   type InstalledAuthPort,
+  type TimerHapticCue,
 } from '@cuberoot/app-ui';
 import { createInstalledInboxPush, useInboxPushAuth } from '@cuberoot/app-ui/inbox-push';
 import { parseNotificationOpenUrl } from '@cuberoot/shared/notification-push';
@@ -72,12 +73,30 @@ const inboxPush = createInstalledInboxPush({
 const requestHarmonyScreenWakeLock = createNativeScreenWakeLock(
   (enabled) => bridgeCall<void>(nativeBridge().setKeepScreenOn(String(enabled))),
 );
+function playHarmonyUiHaptic(kind: 'selection' | 'impact' | 'warning'): void {
+  const bridge = window.cubeRootHarmony;
+  if (!bridge?.triggerHaptic) return;
+  void bridgeCall<void>(bridge.triggerHaptic(kind)).catch(() => undefined);
+}
+async function playHarmonyTimerHaptic(cue: TimerHapticCue): Promise<void> {
+  playHarmonyUiHaptic(cue === 'ready' ? 'impact' : 'selection');
+}
 function useHarmonyTimerEffects(phase: TimerPhase): void {
-  useInstalledTimerEffects(phase, undefined, requestHarmonyScreenWakeLock);
+  useInstalledTimerEffects(phase, playHarmonyTimerHaptic, requestHarmonyScreenWakeLock);
 }
 
 export const harmonyHost: InstalledAppHost = {
   nativePlatform: 'harmony',
+  floatingNavigation: 'draggable',
+  syncSystemAppearance(state) {
+    const bridge = window.cubeRootHarmony;
+    if (!bridge?.syncSystemAppearance) return;
+    void bridgeCall<void>(bridge.syncSystemAppearance(JSON.stringify({
+      dark: state.dark,
+      background: state.background,
+    }))).catch(() => undefined);
+  },
+  triggerHaptic: playHarmonyUiHaptic,
   createBleTransport: () => new HarmonyBleTransport(),
   multipleSmartCubes: true,
   createStackmatSource: createStackmatMicSource,

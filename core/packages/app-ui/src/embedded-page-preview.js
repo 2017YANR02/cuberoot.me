@@ -22,6 +22,15 @@
         // Directory aliases such as /alg resolve to their default child.
         if (location.pathname === destinationPath || location.pathname.startsWith(destinationPath + '/')) {
           destinationPath = location.pathname;
+          if (sourcePath && typeof Element.prototype.animate === 'function'
+            && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+            const incoming = document.querySelector('[data-installed-route]') || document.querySelector('main');
+            incoming?.animate(
+              [{ transform: 'translateX(14px)' }, { transform: 'none' }],
+              { duration: 180, easing: 'cubic-bezier(0.2, 0.7, 0.25, 1)' },
+            );
+          }
+          sourcePath = undefined;
         } else clear();
       }
     }

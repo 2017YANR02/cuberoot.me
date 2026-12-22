@@ -93,7 +93,9 @@ import {
   decodeMobileEmbedAppearance,
   decodeMobileEmbedAuthRequest,
   decodeMobileEmbedExternal,
+  decodeMobileEmbedHaptic,
   decodeMobileEmbedNavigation,
+  decodeMobileEmbedPullRefresh,
   decodeMobileEmbedSelectTab,
   decodeMobileEmbedOpenSettings,
   mobileEmbedAppearanceMessage,
@@ -104,6 +106,7 @@ import {
   mobileEmbedAccountManageResultMessage,
   mobileEmbedBackMessage,
   mobileEmbedInitMessage,
+  mobileEmbedScrollTopMessage,
   mobileEmbedWebSessionMessage,
   type MobileEmbedSurface,
   type MobileEmbedChrome,
@@ -306,6 +309,7 @@ import {
   Video,
   Search,
   UserRound,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
@@ -594,25 +598,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     return () => animations.forEach(animation => animation.cancel());
   }, [accountScreen]);
   const activePrimaryTab: PrimaryView = selectedView === 'tools' || selectedView === 'account' || selectedView === 'competition' ? selectedView : 'timer';
-  const previousPrimaryViewRef = useRef<PrimaryView>(activePrimaryTab);
-  useLayoutEffect(() => {
-    const previous = previousPrimaryViewRef.current;
-    previousPrimaryViewRef.current = activePrimaryTab;
-    if (previous === activePrimaryTab
-      || typeof window.Element.prototype.animate !== 'function'
-      || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const target = activePrimaryTab === 'timer'
-      ? shellRef.current?.querySelector('.timer-solo-page, .battle-mode')
-      : activePrimaryTab === 'account'
-        ? shellRef.current?.querySelector('.installed-account-content, .web-surface--account:not([hidden])')
-        : shellRef.current?.querySelector('.web-surface:not([hidden])');
-    if (!target) return;
-    const animation = target.animate(
-      [{ opacity: 0.72, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }],
-      { duration: 160, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
-    );
-    return () => animation.cancel();
-  }, [activePrimaryTab]);
   const [settingsCategory, setSettingsCategory] = useState<TimerSettingCategoryId>('timer');
   const [timerMode, setTimerMode] = useState<TimerPlayersValue>(1);
   useEffect(() => {
@@ -686,6 +671,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const nativeSearchActive = useRef(false);
   const [nativeSearchQuery, setNativeSearchQuery] = useState<string | null>(null);
   const [searchOverlayOpen, setSearchOverlayOpen] = useState(false);
+  const [searchOverlayMounted, setSearchOverlayMounted] = useState(false);
+  useEffect(() => {
+    if (searchOverlayOpen) setSearchOverlayMounted(true);
+  }, [searchOverlayOpen]);
   const [toolsSearchOpen, setToolsSearchOpen] = useState(false);
   const [dockedKeyboardTop, setDockedKeyboardTop] = useState<number | null>(null);
   const [searchViewportTop, setSearchViewportTop] = useState(0);
@@ -1987,8 +1976,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const previousDisplayedScramble = useCallback(() => {
     if (!canSwitchScramble()) return;
     const previous = histBack(scrambleHistoryRef.current);
-    if (previous) displayScrambleHistory(previous);
-  }, [canSwitchScramble, displayScrambleHistory]);
+    if (previous) {
+      triggerHaptic('selection');
+      displayScrambleHistory(previous);
+    }
+  }, [canSwitchScramble, displayScrambleHistory, triggerHaptic]);
 
   const advanceDisplayedScramble = useCallback(() => {
     const forward = histForward(scrambleHistoryRef.current);
@@ -2000,8 +1992,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [displayScrambleHistory, nextScramble]);
 
   const nextDisplayedScramble = useCallback(() => {
-    if (canSwitchScramble()) advanceDisplayedScramble();
-  }, [advanceDisplayedScramble, canSwitchScramble]);
+    if (canSwitchScramble()) {
+      triggerHaptic('selection');
+      advanceDisplayedScramble();
+    }
+  }, [advanceDisplayedScramble, canSwitchScramble, triggerHaptic]);
 
   const announce = useCallback((message: string) => {
     setToast(message);
@@ -2235,6 +2230,15 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       && document.frame === webFrameRefs.current.account?.contentWindow
       && accountEntryUrl(document.page) === webLastHrefRef.current.account;
 
+    if (previousPage === 'home' && isNotificationsAccountPage(page) && page === accountFramePage && !notificationRoute
+      && connection === 'online' && accountDetailsReady && webSurfaceStatus.account === 'ready' && !!token
+      && accountSyncedTokenRef.current === token && Boolean(webFrameRefs.current.account?.contentWindow)
+      && accountEntryUrl(page) === webLastHrefRef.current.account) {
+      accountPageRef.current = page;
+      setAccountPage(page);
+      return;
+    }
+
     if (isAccountDetailsPage(page) && !isNotificationsAccountPage(page) && !isNotificationsAccountPage(accountFramePage) && (page === 'membership') !== (accountFramePage === 'membership')) {
       const parked = parkedAccountSessionRef.current;
       const savedFrame = parkedAccountFrame;
@@ -2405,7 +2409,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           clearAccountSyncTimeout();
           accountSyncInFlightRef.current = null;
         }
-        if (openedWebViews[surface]) {
+        if (openedWebViews[surface] && !webSurfaceLoadedRef.current[surface]) {
           setWebSurfaceStatus((current) => current[surface] === 'loading'
             ? current
             : { ...current, [surface]: 'loading' });
@@ -2587,6 +2591,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     (zh, en) => ({ zh, en })[language], currentWcaOwnerKey, logoutEverywhere,
   );
 
+  const returnToolsToHomeRef = useRef<() => void>(() => undefined);
+
   const selectPrimaryView = useCallback((next: PrimaryView) => {
     if (timingRunningRef.current
       || battleModeActiveRef.current
@@ -2604,11 +2610,54 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         return { ...current, [next]: 'visited' };
       });
     }
-    if (next === 'account' && viewRef.current === 'account') navigateAccount('home');
-    if (viewRef.current !== next) triggerHaptic('selection');
+    if (viewRef.current === next) {
+      const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (next === 'account') {
+        if (accountPageRef.current !== 'home') {
+          triggerHaptic('selection');
+          navigateAccount('home');
+        } else {
+          const scroller = shellRef.current?.querySelector<HTMLElement>('.view-container');
+          scroller?.scrollTo?.({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+        }
+      } else if (next === 'tools') {
+        let onToolsHome = false;
+        try {
+          onToolsHome = isEmbeddedHomeRoute('tools', new URL(webLastHrefRef.current.tools || '/', SITE_ORIGIN).pathname);
+        } catch {
+          onToolsHome = false;
+        }
+        if (webDepthRef.current.tools > 0 || !onToolsHome) {
+          triggerHaptic('selection');
+          returnToolsToHomeRef.current();
+        } else {
+          webFrameRefs.current.tools?.contentWindow?.postMessage(mobileEmbedScrollTopMessage('tools'), SITE_ORIGIN);
+        }
+      } else if (next === 'competition') {
+        if (webDepthRef.current.competition > 0) {
+          triggerHaptic('selection');
+          if (webDepthRef.current.competition === 1 && webBridgeReadyRef.current.competition) {
+            webFrameRefs.current.competition?.contentWindow?.postMessage(mobileEmbedBackMessage('tools'), SITE_ORIGIN);
+          } else {
+            webDepthRef.current.competition = 0;
+            clearWebSurfaceHandshake('competition');
+            webBridgeReadyRef.current.competition = false;
+            webSurfaceLoadedRef.current.competition = false;
+            setWebSurfaceStatus(current => ({ ...current, competition: 'loading' }));
+            setWebSurfaceReloadUrl(current => ({ ...current, competition: null }));
+            setWebSurfaceRevision(current => ({ ...current, competition: current.competition + 1 }));
+          }
+        } else {
+          webFrameRefs.current.competition?.contentWindow?.postMessage(mobileEmbedScrollTopMessage('tools'), SITE_ORIGIN);
+        }
+      }
+      setView(next);
+      return true;
+    }
+    triggerHaptic('selection');
     setView(next);
     return true;
-  }, [announce, connection, copy.finishAttemptFirst, navigateAccount, retryWebSurface, triggerHaptic,
+  }, [announce, clearWebSurfaceHandshake, connection, copy.finishAttemptFirst, navigateAccount, retryWebSurface, triggerHaptic,
     webSurfaceStatus.tools, webSurfaceStatus.competition]);
 
   const openAppAppearance = useCallback(() => {
@@ -2922,6 +2971,35 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         return;
       }
 
+      const hapticRequest = decodeMobileEmbedHaptic(event.data);
+      if (hapticRequest) {
+        const frame = webFrameRefs.current[localSurface(hapticRequest.surface)];
+        if (frame && event.source === frame.contentWindow && viewRef.current === localSurface(hapticRequest.surface)) {
+          triggerHaptic(hapticRequest.kind);
+        }
+        return;
+      }
+      const pullRefresh = decodeMobileEmbedPullRefresh(event.data);
+      if (pullRefresh) {
+        const targetSurface = localSurface(pullRefresh.surface);
+        const frame = webFrameRefs.current[targetSurface];
+        if (!frame || event.source !== frame.contentWindow || viewRef.current !== targetSurface) return;
+        if (connection !== 'online') {
+          announce(copy.offline);
+          return;
+        }
+        if (targetSurface === 'competition' && webDepthRef.current.competition === 0) {
+          clearWebSurfaceHandshake('competition');
+          webBridgeReadyRef.current.competition = false;
+          webSurfaceLoadedRef.current.competition = false;
+          setWebSurfaceStatus(current => ({ ...current, competition: 'loading' }));
+          setWebSurfaceReloadUrl(current => ({ ...current, competition: null }));
+          setWebSurfaceRevision(current => ({ ...current, competition: current.competition + 1 }));
+        } else {
+          retryWebSurface(targetSurface);
+        }
+        return;
+      }
       const external = decodeMobileEmbedExternal(event.data);
       if (external) {
         const frame = webFrameRefs.current[localSurface(external.surface)];
@@ -3045,6 +3123,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     clearAccountSyncTimeout,
     copy.actionFailed,
     copy.authError,
+    copy.offline,
     finishWebSurfaceHandshake,
     floatingNavigation,
     navigateAccount,
@@ -3053,6 +3132,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     revealAccountWebSession,
     selectPrimaryView,
     openAppAppearance,
+    retryWebSurface,
+    triggerHaptic,
     host,
     syncAccountWebSession,
     webSurfaceOrigin,
@@ -3092,6 +3173,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setWebSurfaceReloadUrl(previous => ({ ...previous, tools: installedWebEntryUrl(siteUrl(language), language) }));
     setWebSurfaceRevision(previous => ({ ...previous, tools: previous.tools + 1 }));
   }, [language]);
+  returnToolsToHomeRef.current = returnToolsToHome;
 
   const accountPreview = isAccountDetailsPage(accountPage) && webPreview.account
     ? webPreview.account
@@ -4552,6 +4634,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const updateSolve = useCallback((solve: Solve, changes: Partial<Pick<Solve, 'penalty' | 'comment' | 'bld' | 'reconOk'>>) => {
     const last = solvesRef.current[solvesRef.current.length - 1];
+    if (changes.penalty && changes.penalty !== solve.penalty) {
+      triggerHaptic(changes.penalty === 'DNF' || changes.penalty === 'DNS' ? 'warning' : 'selection');
+    }
     if (last?.id === solve.id && changes.penalty) setLastPenalty(changes.penalty);
     const revision = storeSnapshotGateRef.current.beginMutation();
     void repository.updateSolve(solve.event, solve.id, changes)
@@ -4562,7 +4647,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         void recoverLatestStoreSnapshot(revision).catch(() => undefined);
         announce(copy.actionFailed);
       });
-  }, [announce, applyStoreSnapshot, copy.actionFailed, recoverLatestStoreSnapshot]);
+  }, [announce, applyStoreSnapshot, copy.actionFailed, recoverLatestStoreSnapshot, triggerHaptic]);
 
   const useReconstructionScramble = useCallback((text: string) => {
     if (!timerCanSwitchScramble(timerPhaseRef.current) || timerContextMutationBusy) {
@@ -4689,6 +4774,22 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const visibleRecap = foldPaneVisible && (foldSolverOpen || view === 'history') ? null : liveSolutionPanel ?? solveRecap;
   const showFoldResults = foldPaneVisible && (!foldSolverOpen || tripleFold) && !visibleRecap && (view === 'history' || !foldResultsDismissed);
   const showHistoryPanel = foldPaneVisible ? showFoldResults : view === 'history' && !liveSolutionPanel;
+  const previousCompactHistoryRef = useRef(false);
+  useLayoutEffect(() => {
+    const compactHistory = showHistoryPanel && !wideLayout && !foldPaneVisible;
+    const wasOpen = previousCompactHistoryRef.current;
+    previousCompactHistoryRef.current = compactHistory;
+    if (!compactHistory || wasOpen
+      || typeof window.Element.prototype.animate !== 'function'
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const panel = shellRef.current?.querySelector('.history-view');
+    if (!panel) return;
+    const animation = panel.animate(
+      [{ transform: 'translateX(18px)' }, { transform: 'none' }],
+      { duration: 190, easing: 'cubic-bezier(0.2, 0.7, 0.25, 1)' },
+    );
+    return () => animation.cancel();
+  }, [showHistoryPanel, wideLayout, foldPaneVisible]);
   function closeResultsPanel() {
     historyWorkspaceRef.current?.dismiss();
     if (foldPaneVisible) {
@@ -5358,7 +5459,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   });
   const glassNavigation = (keepNavigationCentered || labeledCapsule) && !nativeNavigation;
   const draggableNavigation = glassNavigation && !sideNavigation;
-  const navigationDragHandlers = useDraggablePrimaryNavigation(draggableNavigation && navigationInteractive, selectPrimaryView);
+  const navigationDragHandlers = useDraggablePrimaryNavigation(
+    draggableNavigation && navigationInteractive,
+    selectPrimaryView,
+    () => triggerHaptic('selection'),
+  );
 
   const desktopCommand = useRef<(command: string) => void>(() => {});
   useLayoutEffect(() => {
@@ -6549,7 +6654,11 @@ children: <>
           const frameUrl = webSurfaceReloadUrl[surface] ?? canonicalUrl;
           // The website handles floating pet taps. Native navigation keeps its own search.
           const restrictAssistant = host.generativeAiDisabled && !(surface === 'tools' && host.toolsPetChat);
-          const showState = connection !== 'online' || status !== 'ready' || (surface === 'account' && (!accountDetailsReady || accountSyncedTokenRef.current !== auth.session?.token));
+          const hasLoadedContent = status === 'ready' && (surface !== 'account'
+            || (accountDetailsReady && accountSyncedTokenRef.current === auth.session?.token));
+          const showOfflineBanner = connection === 'offline' && hasLoadedContent;
+          const showState = (connection !== 'online' && !hasLoadedContent) || status !== 'ready'
+            || (surface === 'account' && (!accountDetailsReady || accountSyncedTokenRef.current !== auth.session?.token));
           const loading = connection !== 'offline' && status !== 'error';
           const stateLabel = connection === 'offline'
             ? copy.offline
@@ -6573,6 +6682,12 @@ children: <>
                     : accountPage === 'membership' ? ({ zh: '会员中心', en: 'Membership' })[language]
                       : ({ zh: '我的空间', en: 'My space' })[language]}</strong>
                 </header>
+              )}
+              {showOfflineBanner && view === surface && (
+                <div className="web-surface-offline-banner" role="status" aria-live="polite">
+                  <WifiOff size={14} aria-hidden="true" />
+                  <span>{copy.offlineLoadedBanner}</span>
+                </div>
               )}
               {showState && view === surface && (
                 <div className={`web-surface-state${loading ? ' web-surface-state--loading' : ''}`} role={status === 'error' ? 'alert' : 'status'}>
@@ -7101,7 +7216,9 @@ children: <>
       </nav>
 
       {floatingNavigation && searchButton}
-      {searchOverlayOpen && canShowNavigation && <NavigationSearchOverlay exportPdf={host.exportPdf}
+      {(searchOverlayMounted || searchOverlayOpen) && <NavigationSearchOverlay
+        open={searchOverlayOpen && canShowNavigation}
+        exportPdf={host.exportPdf}
         url={installedWebEntryUrl(siteUrl(language), language)} restricted={Boolean(host.generativeAiDisabled)}
         appearance={appearance ?? undefined} label={copy.siteSearch} loading={copy.checking}
         error={connection === 'offline' ? copy.offline : copy.actionFailed} retry={copy.retry}

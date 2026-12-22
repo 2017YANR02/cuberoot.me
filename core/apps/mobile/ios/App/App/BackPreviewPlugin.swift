@@ -36,9 +36,8 @@ final class BackPreviewPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizerD
         // cross-origin iframes. The observer never claims or delays a touch.
         let tap = BackPreviewTap { [weak self] in self?.capture() }
         web.addGestureRecognizer(tap)
-        for name in [UIApplication.didEnterBackgroundNotification, UIApplication.didReceiveMemoryWarningNotification] {
-            NotificationCenter.default.addObserver(self, selector: #selector(clearFrames), name: name, object: nil)
-        }
+        // Keep cached snapshots across brief app switches; evict only on memory pressure or layout/scope changes.
+        NotificationCenter.default.addObserver(self, selector: #selector(clearFrames), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
     }
 
     @objc func update(_ call: CAPPluginCall) {

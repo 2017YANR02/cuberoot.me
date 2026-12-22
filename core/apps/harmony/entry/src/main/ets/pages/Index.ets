@@ -134,12 +134,38 @@ struct Index {
     }
   };
 
+  private mainWindow: appWindow.Window | undefined = undefined;
+  private readonly updateSafeArea = (): void => {
+    if (!this.webReady || !this.mainWindow) return;
+    try {
+      const system = this.mainWindow.getWindowAvoidArea(appWindow.AvoidAreaType.TYPE_SYSTEM);
+      const nav = this.mainWindow.getWindowAvoidArea(appWindow.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+      const top = Math.round(px2vp(system.topRect.height));
+      const bottom = Math.round(px2vp(Math.max(system.bottomRect.height, nav.bottomRect.height)));
+      const left = Math.round(px2vp(system.leftRect.width));
+      const right = Math.round(px2vp(system.rightRect.width));
+      const script =
+        `(() => { const s = document.documentElement.style;` +
+        `s.setProperty('--safe-area-inset-top', '${top}px');` +
+        `s.setProperty('--safe-area-inset-bottom', '${bottom}px');` +
+        `s.setProperty('--safe-area-inset-left', '${left}px');` +
+        `s.setProperty('--safe-area-inset-right', '${right}px'); })();`;
+      this.controller.runJavaScript(script).catch(() => undefined);
+    } catch (_) {}
+  };
+
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    // Ask ArkUI to fit the WebView to the usable window even in split screen.
+    // Enable edge-to-edge immersion and feed exact system avoid areas into CSS.
     try {
       const main = context.windowStage.getMainWindowSync();
-      main.setWindowLayoutFullScreen(false).catch(() => undefined);
+      this.mainWindow = main;
+      main.setWindowLayoutFullScreen(true).catch(() => undefined);
+      main.setWindowSystemBarProperties({
+        statusBarColor: '#00000000',
+        navigationBarColor: '#00000000',
+      }).catch(() => undefined);
+      main.on('avoidAreaChange', this.updateSafeArea);
       if (display.isFoldable()) {
         main.setPreferredOrientation(appWindow.Orientation.AUTO_ROTATION_RESTRICTED).catch(() => undefined);
       }
@@ -158,6 +184,8 @@ struct Index {
 
   aboutToDisappear(): void {
     this.webReady = false;
+    try { this.mainWindow?.off('avoidAreaChange', this.updateSafeArea); } catch (_) {}
+    this.mainWindow = undefined;
     try { display.off('foldStatusChange', this.updateFold); } catch (_) {}
     try { display.off('foldDisplayModeChange', this.updateFold); } catch (_) {}
     this.mediaEpoch++;
@@ -278,6 +306,8 @@ struct Index {
             'getNetworkStatus',
             'setBackHandlerReady',
             'setKeepScreenOn',
+            'syncSystemAppearance',
+            'triggerHaptic',
             'bleInitialize',
             'bleRequestDevice',
             'bleStartScan',
@@ -307,6 +337,7 @@ struct Index {
         })
         .onPageEnd(() => {
           this.webReady = true;
+          this.updateSafeArea();
           this.updateFold();
           this.dispatch('cuberoot:launch-url', true);
           this.emitNetwork();

@@ -104,6 +104,7 @@ fn main() {
             .file("src/primary_navigation.m")
             .file("src/tools_search.m")
             .file("src/screen_awake.m")
+            .file("src/window_appearance.m")
             .flag("-fobjc-arc")
             .compile("cuberoot_ble_address");
         println!("cargo:rustc-link-lib=framework=CoreBluetooth");
@@ -123,6 +124,7 @@ fn main() {
         println!("cargo:rerun-if-changed=src/primary_navigation.m");
         println!("cargo:rerun-if-changed=src/tools_search.m");
         println!("cargo:rerun-if-changed=src/ble_address.m");
+        println!("cargo:rerun-if-changed=src/window_appearance.m");
         if env::var_os("CARGO_FEATURE_MAC_APP_STORE").is_some() {
             build_mac_swift("apple_membership", "CubeRootAppleMembership", &["src/apple_membership.swift"], &[]);
             println!("cargo:rustc-link-lib=framework=StoreKit");

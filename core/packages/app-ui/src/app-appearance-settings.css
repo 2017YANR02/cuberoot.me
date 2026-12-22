@@ -24,6 +24,11 @@
   color: var(--foreground);
   font: inherit;
   cursor: pointer;
+  transition: background-color 110ms ease, transform 110ms ease;
+}
+.accent-color-select-value .compact-select-trigger:active:not(:disabled) {
+  background: var(--shell-hover, var(--muted));
+  transform: scale(0.97);
 }
 
 .accent-color-label { display: flex; align-items: center; gap: 18px; }
@@ -132,6 +137,17 @@
 .site-background-option:hover,
 .site-background-option[aria-pressed='true'] {
   color: var(--accent);
+}
+.site-background-option:active:not(:disabled) {
+  transform: scale(0.97);
+  opacity: 0.86;
+}
+@media (prefers-reduced-motion: reduce) {
+  .accent-color-select-value .compact-select-trigger:active:not(:disabled),
+  .site-background-option:active:not(:disabled),
+  .app-appearance-settings-back:active {
+    transform: none;
+  }
 }
 
 

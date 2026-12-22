@@ -74,7 +74,9 @@
   flex-direction: column;
 }
 .settings-modal:focus { outline: none; }
+.settings-sheet-grabber { display: none; }
 .settings-modal-head {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;
@@ -96,6 +98,11 @@
 .settings-modal .settings-header-button:not(:disabled):hover {
   background: var(--shell-hover);
   color: var(--foreground);
+}
+.settings-modal .settings-header-button:not(:disabled):active {
+  background: var(--shell-hover);
+  color: var(--foreground);
+  transform: scale(0.93);
 }
 .settings-modal .settings-header-button .clear-btn-icon { width: 14px; height: 14px; }
 .settings-layout {
@@ -127,6 +134,10 @@
   cursor: pointer;
 }
 .settings-category-button:hover { background: var(--shell-hover); color: var(--foreground); }
+.settings-category-button:active:not(:disabled) {
+  background: var(--shell-hover);
+  transform: scale(0.96);
+}
 .settings-category-button[data-active='true'] {
   background: var(--timer-settings-section-bg, var(--muted));
   color: var(--foreground);
@@ -303,6 +314,8 @@
   }
   .settings-modal-head, .settings-layout { grid-area: 1 / 1; }
   .settings-modal-head {
+    /* Anchor the sidebar reset to the full dialog, outside the short header. */
+    position: static;
     align-self: start;
     z-index: 1;
     border-bottom: 0;
@@ -320,8 +333,21 @@
 }
 
 @media (max-width: 720px) {
+  .settings-sheet-grabber {
+    display: block;
+    position: absolute;
+    top: max(6px, var(--sat, env(safe-area-inset-top, 0px)));
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    margin-left: -18px;
+    border-radius: 999px;
+    background: var(--border-strong);
+    pointer-events: none;
+  }
   .settings-modal-head {
-    padding: max(10px, var(--sat, env(safe-area-inset-top))) 16px 8px;
+    padding: max(18px, calc(var(--sat, env(safe-area-inset-top, 0px)) + 12px)) 16px 8px;
+    touch-action: none;
   }
   .settings-modal .settings-header-button {
     width: 44px;
@@ -485,5 +511,10 @@
 .settings-modal .timer-settings-action svg { flex: none; color: var(--muted-foreground); }
 .settings-modal .timer-settings-action + .timer-settings-action { border-top: 1px solid var(--border-default); }
 .settings-modal .timer-settings-action:hover:not(:disabled) { background: var(--muted); }
+.settings-modal .timer-settings-action:active:not(:disabled) { opacity: 0.72; }
 .settings-modal .timer-settings-action:disabled { opacity: .45; cursor: not-allowed; }
 .settings-modal .timer-settings-action-danger { width: 100%; color: var(--destructive); }
+@media (prefers-reduced-motion: reduce) {
+  .settings-modal .settings-header-button:not(:disabled):active,
+  .settings-category-button:active:not(:disabled) { transform: none; }
+}

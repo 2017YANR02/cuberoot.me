@@ -207,8 +207,139 @@ window.addEventListener('message', ({ source, origin, data }) => {
     document.querySelector('.site-search-page .landing-search-field')?.focus();
     return;
   }
+  if (data.type === 'cuberoot:mobile:scroll-top') {
+    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const behavior = reduced ? 'auto' : 'smooth';
+    const scroller = document.querySelector('.settings-panel-page > .settings-panel-content')
+      || document.scrollingElement || document.documentElement;
+    if (scroller && typeof scroller.scrollTo === 'function' && scroller.scrollTop > 0) {
+      scroller.scrollTo({ top: 0, behavior });
+    } else if (typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior });
+    }
+    return;
+  }
   if (data.type === 'cuberoot:mobile:init') {
     lastInit = data;
     applyInit(data, origin);
   }
 });
+
+// Native-feeling pull-to-refresh for installed touch surfaces (Tools, Competitions, Account details).
+if (typeof document.addEventListener === 'function' && typeof window.getComputedStyle === 'function') {
+  const root = document.documentElement;
+  if (!root.hasAttribute('data-installed-pull-refresh')) {
+    root.setAttribute('data-installed-pull-refresh', '');
+    let pullState = null;
+    let indicator = null;
+    let refreshTimer = 0;
+
+    const ensureIndicator = () => {
+      if (indicator?.isConnected) return indicator;
+      indicator = document.createElement('div');
+      indicator.className = 'installed-pull-refresh';
+      indicator.setAttribute('aria-hidden', 'true');
+      indicator.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>';
+      (document.body || root).append(indicator);
+      return indicator;
+    };
+
+    const clearIndicator = () => {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = 0;
+      if (!indicator) return;
+      indicator.removeAttribute('data-pulling');
+      indicator.removeAttribute('data-ready');
+      indicator.removeAttribute('data-refreshing');
+      indicator.style.removeProperty('--pull-y');
+      indicator.style.removeProperty('--pull-progress');
+      indicator.style.removeProperty('--pull-rotate');
+    };
+
+    const isAtScrollTop = (target) => {
+      const docTop = document.scrollingElement?.scrollTop ?? window.scrollY ?? 0;
+      if (docTop > 1) return false;
+      let node = target instanceof Element ? target : null;
+      while (node && node !== document.body && node !== root) {
+        const overflowY = getComputedStyle(node).overflowY;
+        if ((overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay')
+          && node.scrollHeight > node.clientHeight + 1 && node.scrollTop > 1) {
+          return false;
+        }
+        node = node.parentElement;
+      }
+      return true;
+    };
+
+    document.addEventListener('touchstart', event => {
+      if (!shellOrigin || event.touches.length !== 1 || root.hasAttribute('data-search-overlay-origin')) return;
+      if (indicator?.hasAttribute('data-refreshing')) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [aria-modal="true"], dialog[open], canvas, .sim-page, .landing-search, [data-no-pull-refresh]')) return;
+      if (!isAtScrollTop(target)) return;
+      const touch = event.touches[0];
+      pullState = { startX: touch.clientX, startY: touch.clientY, active: false, ready: false };
+    }, { capture: true, passive: true });
+
+    document.addEventListener('touchmove', event => {
+      if (!pullState || event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      const dx = touch.clientX - pullState.startX;
+      const dy = touch.clientY - pullState.startY;
+      if (!pullState.active) {
+        if (dy < 10) {
+          if (dy < -6 || Math.abs(dx) > 12) pullState = null;
+          return;
+        }
+        if (dy <= Math.abs(dx) * 1.4 || !isAtScrollTop(event.target)) {
+          pullState = null;
+          return;
+        }
+        pullState.active = true;
+      }
+      if (dy <= 0) {
+        clearIndicator();
+        pullState = null;
+        return;
+      }
+      if (event.cancelable) event.preventDefault();
+      const pull = Math.min(76, Math.round(Math.pow(dy, 0.82) * 1.45));
+      const progress = Math.min(1, pull / 56);
+      const ready = progress >= 1;
+      if (ready && !pullState.ready) {
+        pullState.ready = true;
+        window.parent.postMessage({ type: 'cuberoot:mobile:haptic', surface, kind: 'selection' }, shellOrigin);
+      } else if (!ready && pullState.ready) {
+        pullState.ready = false;
+      }
+      const el = ensureIndicator();
+      el.setAttribute('data-pulling', '');
+      el.toggleAttribute('data-ready', ready);
+      el.style.setProperty('--pull-y', `${pull}px`);
+      el.style.setProperty('--pull-progress', progress.toFixed(3));
+      el.style.setProperty('--pull-rotate', `${Math.round(progress * 270)}deg`);
+    }, { capture: true, passive: false });
+
+    const endPull = (cancelled) => {
+      const state = pullState;
+      pullState = null;
+      if (!state?.active) return;
+      if (!cancelled && state.ready && shellOrigin) {
+        const el = ensureIndicator();
+        el.removeAttribute('data-pulling');
+        el.setAttribute('data-refreshing', '');
+        el.style.setProperty('--pull-y', '48px');
+        el.style.setProperty('--pull-progress', '1');
+        window.parent.postMessage({ type: 'cuberoot:mobile:haptic', surface, kind: 'impact' }, shellOrigin);
+        window.parent.postMessage({ type: 'cuberoot:mobile:pull-refresh', surface }, shellOrigin);
+        refreshTimer = window.setTimeout(clearIndicator, 6000);
+        return;
+      }
+      clearIndicator();
+    };
+
+    document.addEventListener('touchend', () => endPull(false), { capture: true, passive: true });
+    document.addEventListener('touchcancel', () => endPull(true), { capture: true, passive: true });
+    window.addEventListener('pagehide', clearIndicator);
+  }
+}

@@ -97,3 +97,30 @@ it.each([
     platform.mockRestore();
   }
 });
+
+it('forwards the active app theme color to the in-app browser toolbar when available', async () => {
+  const originalDocument = globalThis.document;
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      head: {
+        querySelector: (selector: string) =>
+          selector === 'meta[name="theme-color"][data-app-theme]'
+            ? { content: '#171717' }
+            : null,
+      },
+    },
+  });
+  try {
+    await openNativeExternal('https://www.worldcubeassociation.org/');
+    expect(ports.browser).toHaveBeenCalledExactlyOnceWith({
+      url: 'https://www.worldcubeassociation.org/',
+      toolbarColor: '#171717',
+    });
+  } finally {
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: originalDocument,
+    });
+  }
+});

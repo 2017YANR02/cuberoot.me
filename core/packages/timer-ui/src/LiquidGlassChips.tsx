@@ -2,6 +2,7 @@
 
 import { SegmentedControl, TabBar } from '@app-foundation/ui-controls/glisse';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useTimerHaptic } from './timer-haptics';
 import { useNativeSegments, type SegmentChoice as Choice } from './useNativeSegments';
 import './LiquidGlassChips.css';
 
@@ -22,6 +23,7 @@ type Props<T extends Key> = Choices<T> & {
 };
 
 export default function LiquidGlassChips<T extends Key>(props: Props<T>) {
+  const haptic = useTimerHaptic();
   const options: readonly Choice<T>[] = props.getLabel
     ? props.items.map(item => ({ value: item, label: props.getLabel(item) }))
     : props.items;
@@ -106,7 +108,10 @@ export default function LiquidGlassChips<T extends Key>(props: Props<T>) {
         value={props.value == null ? null : JSON.stringify(props.value)}
         onValueChange={key => {
           const option = options.find(item => JSON.stringify(item.value) === key);
-          if (option && !option.disabled && !control.current?.closest('fieldset:disabled')) props.onChange(option.value);
+          if (option && !option.disabled && !control.current?.closest('fieldset:disabled')) {
+            if (option.value !== props.value) haptic('selection');
+            props.onChange(option.value);
+          }
         }}
         onClick={props.onCommit && (event => {
           if (!event.defaultPrevented && (event.target as Element).closest('button:enabled')) props.onCommit?.();

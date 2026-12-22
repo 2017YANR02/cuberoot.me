@@ -441,4 +441,148 @@ describe('installed app native feel polish', () => {
     expect(container.querySelector('.installed-account h1')?.textContent).toBe('My account');
     expect(shell.hasAttribute('data-navigation-covered')).toBe(false);
   });
+
+  it('preserves already-loaded online surfaces offline with a non-blocking banner, handles pull-refresh/haptics, and supports active-tab re-tap', async () => {
+    let networkListener: ((connected: boolean) => void) | null = null;
+    await act(async () => root.render(
+      <App host={createHost({
+        getNetworkStatus: async () => true,
+        addNetworkListener: async (listener) => {
+          networkListener = listener;
+          return { remove: async () => { if (networkListener === listener) networkListener = null; } };
+        },
+      })} />,
+    ));
+    await act(async () => { await new Promise(done => setTimeout(done, 40)); });
+
+    // Open Tools while online and complete the embedded navigation handshake
+    const toolsTab = container.querySelector<HTMLButtonElement>('.primary-nav button[data-destination="tools"]')!;
+    await act(async () => toolsTab.click());
+    const toolsSurface = container.querySelector<HTMLElement>('.web-surface[aria-label="Tools"]')!;
+    const toolsFrame = toolsSurface.querySelector<HTMLIFrameElement>('iframe')!;
+    const posted: unknown[] = [];
+    const postSpy = vi.fn((msg: unknown) => { posted.push(msg); });
+    Object.defineProperty(toolsFrame, 'contentWindow', {
+      configurable: true,
+      value: { postMessage: postSpy },
+    });
+
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent('message', {
+        origin: 'https://cuberoot.me',
+        source: toolsFrame.contentWindow,
+        data: { type: 'cuberoot:mobile:navigation', surface: 'tools', href: 'https://cuberoot.me/en', depth: 0 },
+      }));
+    });
+    expect(toolsFrame.getAttribute('aria-hidden')).toBe('false');
+    expect(toolsSurface.querySelector('.web-surface-state')).toBeNull();
+
+    // Forward embedded haptic message to native host
+    haptics = [];
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent('message', {
+        origin: 'https://cuberoot.me',
+        source: toolsFrame.contentWindow,
+        data: { type: 'cuberoot:mobile:haptic', surface: 'tools', kind: 'impact' },
+      }));
+    });
+    expect(haptics).toContain('impact');
+
+    // Re-tapping active Tools tab at root posts scroll-top to the embedded frame
+    posted.length = 0;
+    await act(async () => toolsTab.click());
+    expect(posted).toContainEqual({ type: 'cuberoot:mobile:scroll-top', surface: 'tools' });
+
+    // Dropping offline keeps the already-loaded Tools page visible with a floating banner
+    await act(async () => { networkListener?.(false); });
+    expect(toolsFrame.getAttribute('aria-hidden')).toBe('false');
+    expect(toolsSurface.querySelector('.web-surface-state')).toBeNull();
+    expect(toolsSurface.querySelector('.web-surface-offline-banner')?.textContent).toContain('Offline');
+
+    // Opening Competitions while offline (never loaded) still shows the full offline blocker
+    const compTab = container.querySelector<HTMLButtonElement>('.primary-nav button[data-destination="competition"]')!;
+    await act(async () => compTab.click());
+    const compSurface = container.querySelector<HTMLElement>('.web-surface[aria-label="Competitions"]')!;
+    expect(compSurface.querySelector('.web-surface-state')).not.toBeNull();
+    expect(compSurface.querySelector('.web-surface-offline-banner')).toBeNull();
+
+    // Returning online clears the offline banner on Tools
+    await act(async () => toolsTab.click());
+    await act(async () => { networkListener?.(true); });
+    expect(toolsSurface.querySelector('.web-surface-offline-banner')).toBeNull();
+  });
+
+  it('guards sheet drag against inner scrollers, applies upward rubber-band resistance, fades backdrop, and exposes Timer Settings sheet handle', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width: 720px') || query.includes('max-width: 640px'),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    await act(async () => root.render(<App host={createHost()} />));
+    await act(async () => { await new Promise(done => setTimeout(done, 40)); });
+
+    // Open Timer Settings on mobile viewport -> has mobile sheet grabber handle
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')!.click());
+    const settingsModal = document.querySelector<HTMLElement>('.settings-modal')!;
+    const settingsHead = document.querySelector<HTMLElement>('.settings-modal-head')!;
+    const settingsOverlay = document.querySelector<HTMLElement>('.timer-settings-overlay')!;
+    expect(settingsHead.hasAttribute('data-sheet-handle')).toBe(true);
+    expect(settingsHead.querySelector('.settings-sheet-grabber')).not.toBeNull();
+
+    const originalOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get() { return this === settingsModal ? 500 : 0; },
+    });
+    settingsOverlay.style.backgroundColor = 'rgba(0, 0, 0, 0.7)';
+    try {
+      const makeTouch = (type: string, clientY: number) => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'touches', { value: type === 'touchend' ? [] : [{ clientX: 180, clientY }] });
+        return event;
+      };
+
+      // Dragging upward from the header applies clamped rubber-band resistance
+      await act(async () => {
+        settingsHead.dispatchEvent(makeTouch('touchstart', 300));
+        settingsHead.dispatchEvent(makeTouch('touchmove', 200));
+      });
+      const upwardTranslate = settingsModal.style.translate;
+      expect(upwardTranslate).toMatch(/^0 -\d+(\.\d+)?px$/);
+      const upwardPx = Math.abs(parseFloat(upwardTranslate.split(' ')[1] ?? '0'));
+      expect(upwardPx).toBeGreaterThan(0);
+      expect(upwardPx).toBeLessThanOrEqual(18);
+      await act(async () => {
+        settingsHead.dispatchEvent(makeTouch('touchend', 200));
+      });
+
+      // Dragging downward fades the backdrop scrim proportionally
+      await act(async () => {
+        settingsHead.dispatchEvent(makeTouch('touchstart', 200));
+        settingsHead.dispatchEvent(makeTouch('touchmove', 450));
+      });
+      expect(settingsModal.style.translate).toBe('0 250px');
+      const scrimMatch = settingsOverlay.style.backgroundColor.match(/rgba?\([^,]+,[^,]+,[^,]+,\s*([0-9.]+)\)/);
+      expect(scrimMatch).not.toBeNull();
+      expect(parseFloat(scrimMatch![1])).toBeLessThan(0.7);
+      await act(async () => {
+        settingsHead.dispatchEvent(makeTouch('touchcancel', 450));
+      });
+
+      // Dragging inside a scrolled inner panel does not hijack sheet translation
+      const settingsMain = document.querySelector<HTMLElement>('.settings-main')!;
+      Object.defineProperty(settingsMain, 'scrollTop', { configurable: true, value: 120 });
+      Object.defineProperty(settingsMain, 'scrollHeight', { configurable: true, value: 900 });
+      Object.defineProperty(settingsMain, 'clientHeight', { configurable: true, value: 300 });
+      settingsMain.style.overflowY = 'auto';
+      settingsModal.style.translate = '';
+      await act(async () => {
+        settingsMain.dispatchEvent(makeTouch('touchstart', 200));
+        settingsMain.dispatchEvent(makeTouch('touchmove', 340));
+      });
+      expect(settingsModal.style.translate).toBe('');
+    } finally {
+      if (originalOffsetHeight) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originalOffsetHeight);
+    }
+  });
 });

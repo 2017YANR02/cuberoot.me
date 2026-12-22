@@ -1,4 +1,5 @@
 import { sessionAvatarUrl } from '@cuberoot/shared/account-avatar';
+import { useTimerHaptic } from '@cuberoot/timer-ui';
 import { Bell, ChevronLeft, ChevronRight, LogOut, Settings, Shield, UserRound } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { COPY, type SupportedLanguage } from '../copy';
@@ -15,8 +16,9 @@ type LocalAccountPage = 'home' | 'sign-in' | 'recover-password' | 'guest-competi
 export type AccountPage = LocalAccountPage | 'profile' | 'security' | 'membership' | 'notifications' | 'competition-announcements';
 
 export function AccountBack({ language, onBack, label }: { language: SupportedLanguage; label?: string; onBack: () => void }) {
+  const haptic = useTimerHaptic();
   return <button className="installed-account-back" aria-label={label ?? { zh: '返回「我的」', en: 'Back to My account' }[language]}
-    type="button" onClick={onBack}><ChevronLeft aria-hidden="true" size={22} /></button>;
+    type="button" onClick={() => { haptic('selection'); onBack(); }}><ChevronLeft aria-hidden="true" size={22} /></button>;
 }
 
 export function AccountHome({ auth, language, page, onNavigate, onSettings, onLogout, openPolicy, nativePlatform, nativeAuth }: {
@@ -31,6 +33,7 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
   nativeAuth?: InstalledNativeAuth;
 }) {
   const t = (zh: string, en: string) => ({ zh, en })[language];
+  const haptic = useTimerHaptic();
   const session = auth.session;
   const user = session?.user;
   const avatarUrl = sessionAvatarUrl(user, 'https://cuberoot.me', false);
@@ -87,7 +90,7 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
                   <span>{t('同步成绩、云备份与比赛提醒', 'Sync solves, cloud backup, and competition alerts')}</span>
                 </div>
               </div>
-              <button className="auth-primary installed-account-signin-cta" type="button" onClick={() => onNavigate('sign-in')}>
+              <button className="auth-primary installed-account-signin-cta" type="button" onClick={() => { haptic('selection'); onNavigate('sign-in'); }}>
                 {t('登录 / 注册', 'Sign in / Register')}
               </button>
             </div>
@@ -140,13 +143,15 @@ function InstalledMembership({ token, t, onClick }: { token: string; t: AccountT
       request = undefined;
     };
   }, [token]);
-  return <button className="installed-account-membership" type="button" onClick={onClick}>
+  const haptic = useTimerHaptic();
+  return <button className="installed-account-membership" type="button" onClick={() => { haptic('selection'); onClick(); }}>
     <AccountMembershipLabel membership={membership} t={t} />
   </button>;
 }
 
 function AccountAction({ icon, label, onClick, disabled }: { icon: ReactNode; label: string; onClick: () => void; disabled?: boolean }) {
-  return <button type="button" className="installed-account-action" onClick={onClick} disabled={disabled}>
+  const haptic = useTimerHaptic();
+  return <button type="button" className="installed-account-action" onClick={() => { haptic('selection'); onClick(); }} disabled={disabled}>
     <span aria-hidden="true">{icon}</span>
     {label}
     <ChevronRight aria-hidden="true" size={16} />

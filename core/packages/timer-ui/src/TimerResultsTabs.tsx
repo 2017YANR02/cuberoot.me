@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { Component, createContext, createRef, useMemo, type ReactNode } from 'react';
 import { TIMER_RESULTS_TABS_COPY } from '@cuberoot/shared/timer/history';
+import { useTimerHaptic } from './timer-haptics';
 import { useNativeSegments } from './useNativeSegments';
 import './timer-results-tabs.css';
 
@@ -76,6 +77,7 @@ export function TimerResultsTabs({ value, onChange, onClose, language }: {
   language: 'en' | 'zh';
 }) {
   const name = language === 'zh' ? '成绩视图' : 'Results view';
+  const haptic = useTimerHaptic();
   const options = (['times', 'stats'] as const).map(tab => ({ value: tab, label: TIMER_RESULTS_TABS_COPY[tab][language] }));
   const viewport = useNativeSegments(options, value, name);
   return <div className="shell-panel-tabs">
@@ -84,7 +86,10 @@ export function TimerResultsTabs({ value, onChange, onClose, language }: {
         {options.map(({ value: tab, label }) => (
           <button key={tab} type="button" role="radio" aria-checked={value === tab}
             tabIndex={value === tab ? 0 : -1} className={value === tab ? 'shell-panel-tab active' : 'shell-panel-tab'}
-            onClick={() => onChange(tab)}
+            onClick={() => {
+              if (tab !== value) haptic('selection');
+              onChange(tab);
+            }}
             onKeyDown={event => {
               if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
               event.preventDefault();

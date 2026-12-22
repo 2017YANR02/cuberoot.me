@@ -170,6 +170,24 @@ export interface MobileEmbedExternalMessage {
   type: 'cuberoot:mobile:external';
 }
 
+export interface MobileEmbedPullRefreshMessage {
+  surface: MobileEmbedSurface;
+  type: 'cuberoot:mobile:pull-refresh';
+}
+
+export type MobileEmbedHapticKind = 'selection' | 'impact' | 'warning';
+
+export interface MobileEmbedHapticMessage {
+  kind: MobileEmbedHapticKind;
+  surface: MobileEmbedSurface;
+  type: 'cuberoot:mobile:haptic';
+}
+
+export interface MobileEmbedScrollTopMessage {
+  surface: MobileEmbedSurface;
+  type: 'cuberoot:mobile:scroll-top';
+}
+
 export function mobileEmbedSurfaceFromFrameName(value: string): MobileEmbedSurface | null {
   if (value === MOBILE_EMBED_FRAME_NAMES.tools || value === MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES.tools) return 'tools';
   if (value === MOBILE_EMBED_FRAME_NAMES.account || value === MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES.account) return 'account';
@@ -256,6 +274,21 @@ export function mobileEmbedExternalMessage(
   href: string,
 ): MobileEmbedExternalMessage {
   return { href, surface, type: 'cuberoot:mobile:external' };
+}
+
+export function mobileEmbedPullRefreshMessage(surface: MobileEmbedSurface): MobileEmbedPullRefreshMessage {
+  return { surface, type: 'cuberoot:mobile:pull-refresh' };
+}
+
+export function mobileEmbedHapticMessage(
+  surface: MobileEmbedSurface,
+  kind: MobileEmbedHapticKind,
+): MobileEmbedHapticMessage {
+  return { kind, surface, type: 'cuberoot:mobile:haptic' };
+}
+
+export function mobileEmbedScrollTopMessage(surface: MobileEmbedSurface): MobileEmbedScrollTopMessage {
+  return { surface, type: 'cuberoot:mobile:scroll-top' };
 }
 
 // The optional fragment requests an app launch. Older shells still have a
@@ -419,6 +452,37 @@ export function decodeMobileEmbedExternal(value: unknown): MobileEmbedExternalMe
     return null;
   }
   return candidate as MobileEmbedExternalMessage;
+}
+
+export function decodeMobileEmbedPullRefresh(value: unknown): MobileEmbedPullRefreshMessage | null {
+  if (!value || typeof value !== 'object') return null;
+  const candidate = value as Partial<MobileEmbedPullRefreshMessage>;
+  if (candidate.type !== 'cuberoot:mobile:pull-refresh'
+    || (candidate.surface !== 'tools' && candidate.surface !== 'account')) {
+    return null;
+  }
+  return mobileEmbedPullRefreshMessage(candidate.surface);
+}
+
+export function decodeMobileEmbedHaptic(value: unknown): MobileEmbedHapticMessage | null {
+  if (!value || typeof value !== 'object') return null;
+  const candidate = value as Partial<MobileEmbedHapticMessage>;
+  if (candidate.type !== 'cuberoot:mobile:haptic'
+    || (candidate.surface !== 'tools' && candidate.surface !== 'account')
+    || (candidate.kind !== 'selection' && candidate.kind !== 'impact' && candidate.kind !== 'warning')) {
+    return null;
+  }
+  return mobileEmbedHapticMessage(candidate.surface, candidate.kind);
+}
+
+export function decodeMobileEmbedScrollTop(value: unknown): MobileEmbedScrollTopMessage | null {
+  if (!value || typeof value !== 'object') return null;
+  const candidate = value as Partial<MobileEmbedScrollTopMessage>;
+  if (candidate.type !== 'cuberoot:mobile:scroll-top'
+    || (candidate.surface !== 'tools' && candidate.surface !== 'account')) {
+    return null;
+  }
+  return mobileEmbedScrollTopMessage(candidate.surface);
 }
 
 function isMobileEmbedRequestId(value: unknown): value is string {

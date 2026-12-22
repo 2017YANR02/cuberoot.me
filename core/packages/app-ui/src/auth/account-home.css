@@ -87,6 +87,11 @@
   cursor: pointer;
 }
 .installed-account-membership:is(:hover, :focus-visible) > span { text-decoration: underline; text-underline-offset: 3px; }
+.installed-account-membership:active { opacity: 0.7; transform: scale(0.96); }
+@media (prefers-reduced-motion: reduce) {
+  .installed-account-membership:active,
+  .installed-account-back:active { transform: none; }
+}
 .installed-account-identity > div > span { color: var(--muted-foreground); font-size: 0.9rem; }
 .installed-account-avatar {
   display: grid;

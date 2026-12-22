@@ -25,6 +25,7 @@
 }
 
 .timer-history-row:hover { background: var(--shell-hover); }
+.timer-history-row:active { background: var(--shell-hover); }
 
 .timer-history-row .idx {
   color: var(--faint-foreground);
@@ -139,7 +140,8 @@
 }
 
 .timer-history-quick-item:hover:not(:disabled),
-.timer-history-quick-item:focus-visible { background: var(--shell-hover); }
+.timer-history-quick-item:focus-visible,
+.timer-history-quick-item:active:not(:disabled) { background: var(--shell-hover); }
 
 .timer-history-quick-item:disabled {
   opacity: 0.45;

@@ -14,6 +14,7 @@ import {
   decodeMobileEmbedBack,
   decodeMobileEmbedInit,
   decodeMobileEmbedAppearance,
+  decodeMobileEmbedScrollTop,
   decodeMobileEmbedWebSession,
   isMobileEmbedExternalHref,
   mobileEmbedAuthClearMessage,
@@ -405,6 +406,16 @@ export default function MobileEmbedBridge() {
         window.clearTimeout(pendingManagement.timeout);
         pendingManagement = null;
         if (!managementResult.ok) managementFailed();
+        return;
+      }
+      const scrollTop = decodeMobileEmbedScrollTop(event.data);
+      if (scrollTop?.surface === surface) {
+        const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const behavior: ScrollBehavior = reduced ? 'auto' : 'smooth';
+        const scroller = document.querySelector<HTMLElement>('.settings-panel-page > .settings-panel-content')
+          || document.scrollingElement || document.documentElement;
+        if (scroller && scroller.scrollTop > 0) scroller.scrollTo({ top: 0, behavior });
+        else window.scrollTo({ top: 0, behavior });
         return;
       }
       const back = decodeMobileEmbedBack(event.data);

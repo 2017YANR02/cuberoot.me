@@ -5,6 +5,7 @@ import { abilityAccessCtrl, common, type Permissions } from '@kit.AbilityKit';
 import { notificationManager } from '@kit.NotificationKit';
 import { updateManager } from '@kit.AppGalleryKit';
 import { pushService } from '@kit.PushKit';
+import { vibrator } from '@kit.SensorServiceKit';
 import { window } from '@kit.ArkUI';
 
 import { DeepLinkInbox } from './DeepLinkInbox';
@@ -12,6 +13,7 @@ import { HarmonyBle, type BleEventSink, type SelectedBleDevice } from './Harmony
 import { SecureAuthStore } from './SecureAuthStore';
 
 interface TimerPatch { expected: string; revision: string; put: string[][]; remove: string[]; }
+interface SystemAppearance { dark?: boolean; background?: string; }
 
 // Each executeSql crosses into ArkData. Bound both the parameter count and the
 // size of batches containing split backup records. Only placeholders enter SQL.
@@ -277,6 +279,44 @@ export class HarmonyBridge {
       return success();
     } catch (_) {
       return failure();
+    }
+  }
+
+  async syncSystemAppearance(payload: string): Promise<string> {
+    if (!this.context) return failure();
+    try {
+      const parsed = JSON.parse(payload) as SystemAppearance;
+      const dark = parsed.dark === true;
+      const bg = typeof parsed.background === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.background)
+        ? parsed.background : (dark ? '#000000' : '#fafafa');
+      const mainWindow = await window.getLastWindow(this.context);
+      await mainWindow.setWindowBackgroundColor(bg);
+      await mainWindow.setWindowSystemBarProperties({
+        statusBarColor: '#00000000',
+        navigationBarColor: '#00000000',
+        statusBarContentColor: dark ? '#FFFFFFFF' : '#FF000000',
+        navigationBarContentColor: dark ? '#FFFFFFFF' : '#FF000000',
+      });
+      return success();
+    } catch (_) {
+      return failure();
+    }
+  }
+
+  async triggerHaptic(kind: string): Promise<string> {
+    const effectId = kind === 'warning' ? 'haptic.effect.hard'
+      : kind === 'impact' ? 'haptic.effect.sharp' : 'haptic.effect.soft';
+    const fallbackMs = kind === 'warning' ? 28 : kind === 'impact' ? 16 : 10;
+    try {
+      await vibrator.startVibration({ type: 'preset', effectId, count: 1 }, { usage: 'touch' });
+      return success();
+    } catch (_) {
+      try {
+        await vibrator.startVibration({ type: 'time', duration: fallbackMs }, { usage: 'touch' });
+        return success();
+      } catch (__) {
+        return failure();
+      }
     }
   }
 

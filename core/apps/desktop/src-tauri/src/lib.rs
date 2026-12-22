@@ -20,6 +20,8 @@ mod file_export;
 mod native_print;
 mod primary_navigation;
 mod apple_membership;
+mod window_appearance;
+mod window_state;
 
 const SERVICE: &str = if cfg!(all(target_os = "macos", feature = "apple-iap-sandbox")) {
     "me.cuberoot.app.sandbox"
@@ -160,6 +162,10 @@ pub fn run() {
                         SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
                 }
             }
+            if let Some(window) = _app.get_webview_window("main") {
+                window_appearance::setup(&window);
+                window_state::restore(&window);
+            }
             #[cfg(target_os = "macos")]
             if let Some(window) = _app.get_webview_window("main") {
                 window.with_webview(|view| {
@@ -184,6 +190,7 @@ pub fn run() {
             }
         })
         .on_window_event(|_window, event| {
+            window_state::handle_event(_window, event);
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 let _ = screen_awake::apply(false);
                 browser_ble_bridge::shutdown();
@@ -193,7 +200,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![timer_storage::timer_storage, inbox_push::desktop_push, inbox_push::pending_push_open, copy_text, navigation_menu::configure_navigation_menu, primary_navigation::render_primary_navigation, desktop_distribution, open_auth_session, open_web_link, screen_awake::set_keep_awake, native_print::print_document, file_export::export_file, secure_storage::secure_get, secure_storage::secure_set, secure_storage::secure_remove, ble_transport::ble_initialize, ble_transport::ble_start_scan, ble_transport::ble_stop_scan, ble_transport::ble_connect, ble_transport::ble_disconnect, ble_transport::ble_services, ble_transport::ble_mtu, ble_transport::ble_read, ble_transport::ble_write, ble_transport::ble_subscribe, ble_transport::ble_unsubscribe, ble_address::ble_device_mac, browser_ble_bridge::ble_bridge_status, browser_ble_bridge::ble_bridge_trust_safari_cert, browser_ble_bridge::ble_bridge_revoke_safari_cert, apple_membership::apple_store, apple_membership::apple_membership, apple_membership::apple_membership_mode])
+        .invoke_handler(tauri::generate_handler![timer_storage::timer_storage, inbox_push::desktop_push, inbox_push::pending_push_open, copy_text, navigation_menu::configure_navigation_menu, primary_navigation::render_primary_navigation, window_appearance::apply_window_appearance, desktop_distribution, open_auth_session, open_web_link, screen_awake::set_keep_awake, native_print::print_document, file_export::export_file, secure_storage::secure_get, secure_storage::secure_set, secure_storage::secure_remove, ble_transport::ble_initialize, ble_transport::ble_start_scan, ble_transport::ble_stop_scan, ble_transport::ble_connect, ble_transport::ble_disconnect, ble_transport::ble_services, ble_transport::ble_mtu, ble_transport::ble_read, ble_transport::ble_write, ble_transport::ble_subscribe, ble_transport::ble_unsubscribe, ble_address::ble_device_mac, browser_ble_bridge::ble_bridge_status, browser_ble_bridge::ble_bridge_trust_safari_cert, browser_ble_bridge::ble_bridge_revoke_safari_cert, apple_membership::apple_store, apple_membership::apple_membership, apple_membership::apple_membership_mode])
         .run(context)
         .expect("error while running CubeRoot");
 }

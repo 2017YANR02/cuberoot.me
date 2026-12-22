@@ -62,5 +62,9 @@ export async function openNativeExternal(href: string): Promise<void> {
     }
     return;
   }
-  await Browser.open({ url: url.href });
+  const themeColor = typeof document !== 'undefined'
+    ? document.head?.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-app-theme]')?.content?.trim()
+    : undefined;
+  const toolbarColor = themeColor && /^#[0-9a-f]{6}$/i.test(themeColor) ? themeColor : undefined;
+  await Browser.open(toolbarColor ? { url: url.href, toolbarColor } : { url: url.href });
 }

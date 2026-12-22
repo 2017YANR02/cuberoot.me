@@ -4,8 +4,11 @@ import {
   decodeMobileEmbedAuthClear,
   decodeMobileEmbedBack,
   decodeMobileEmbedExternal,
+  decodeMobileEmbedHaptic,
   decodeMobileEmbedInit,
   decodeMobileEmbedNavigation,
+  decodeMobileEmbedPullRefresh,
+  decodeMobileEmbedScrollTop,
   decodeMobileEmbedWebSession,
   decodeMobileEmbedWebSessionResult,
   MOBILE_EMBED_FRAME_NAMES,
@@ -13,8 +16,11 @@ import {
   mobileEmbedAuthClearMessage,
   mobileEmbedBackMessage,
   mobileEmbedExternalMessage,
+  mobileEmbedHapticMessage,
   mobileEmbedInitMessage,
   mobileEmbedNavigationMessage,
+  mobileEmbedPullRefreshMessage,
+  mobileEmbedScrollTopMessage,
   mobileEmbedWebSessionMessage,
   mobileEmbedWebSessionResultMessage,
   mobileEmbedSurfaceFromFrameName,
@@ -39,6 +45,14 @@ describe('mobile embed navigation contract', () => {
     expect(decodeMobileEmbedInit(init)).toEqual(init);
     const external = mobileEmbedExternalMessage('tools', 'https://github.com/2017YANR02');
     expect(decodeMobileEmbedExternal(external)).toEqual(external);
+    const pullRefresh = mobileEmbedPullRefreshMessage('tools');
+    expect(decodeMobileEmbedPullRefresh(pullRefresh)).toEqual(pullRefresh);
+    const accountPullRefresh = mobileEmbedPullRefreshMessage('account');
+    expect(decodeMobileEmbedPullRefresh(accountPullRefresh)).toEqual(accountPullRefresh);
+    const haptic = mobileEmbedHapticMessage('tools', 'impact');
+    expect(decodeMobileEmbedHaptic(haptic)).toEqual(haptic);
+    const scrollTop = mobileEmbedScrollTopMessage('tools');
+    expect(decodeMobileEmbedScrollTop(scrollTop)).toEqual(scrollTop);
   });
 
   it('supports native detail navigation only for an Account frame', () => {
@@ -112,6 +126,19 @@ describe('mobile embed navigation contract', () => {
       href: 'blob:https://cuberoot.me/cube-image',
       surface: 'tools',
       type: 'cuberoot:mobile:external',
+    })).toBeNull();
+    expect(decodeMobileEmbedPullRefresh({
+      surface: 'invalid',
+      type: 'cuberoot:mobile:pull-refresh',
+    })).toBeNull();
+    expect(decodeMobileEmbedHaptic({
+      kind: 'heavy',
+      surface: 'tools',
+      type: 'cuberoot:mobile:haptic',
+    })).toBeNull();
+    expect(decodeMobileEmbedScrollTop({
+      surface: 'other',
+      type: 'cuberoot:mobile:scroll-top',
     })).toBeNull();
   });
 });

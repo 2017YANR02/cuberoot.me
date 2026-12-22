@@ -104,6 +104,13 @@ const macPrimaryNavigation: PrimaryNavigation = {
 export const desktopHost: InstalledAppHost = {
   nativePlatform: /Macintosh|Mac OS X/i.test(navigator.userAgent) ? 'macos' : 'windows',
   floatingNavigation: 'labeled',
+  syncSystemAppearance(state) {
+    if (!isTauri()) return;
+    void invoke<void>('apply_window_appearance', {
+      dark: state.dark,
+      background: state.background,
+    }).catch(() => undefined);
+  },
   async listenDesktopNavigation(language, listener) {
     if (!isTauri()) return { remove: async () => {} };
     const unlisten = await listen<Parameters<typeof listener>[0]>('desktop-navigation', event => listener(event.payload), { target: 'main' });

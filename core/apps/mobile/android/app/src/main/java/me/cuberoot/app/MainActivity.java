@@ -65,8 +65,19 @@ public final class MainActivity extends Activity {
                 == PackageManager.PERMISSION_GRANTED) {
             next.setAction("me.cuberoot.IMPORT_TIMER").setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         }
+        next.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
         startActivity(next);
         finish();
+        if (Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0);
+        } else {
+            suppressLegacyTransition();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void suppressLegacyTransition() {
+        overridePendingTransition(0, 0);
     }
 
     @Override protected void onNewIntent(Intent intent) {

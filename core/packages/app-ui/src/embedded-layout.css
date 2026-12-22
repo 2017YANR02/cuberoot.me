@@ -39,6 +39,97 @@
   overscroll-behavior-y: contain;
 }
 
+/* Suppress unintended text selection and long-press URL callouts on interactive
+   chrome inside installed apps while keeping articles, formulas, and inputs selectable. */
+:root:is(
+  [data-installed-surface="true"],
+  [data-installed-embed],
+  [data-embedded-bottom-nav],
+  [data-native-tools-insets],
+  [data-installed-tools-insets],
+  [data-native-embed-top],
+  [data-installed-top-bar],
+  [data-native-account-frame],
+  [data-installed-account-frame]
+) :is(
+  button,
+  [role="button"],
+  nav,
+  header,
+  summary,
+  a.landing-card,
+  .home-navigation,
+  .settings-panel-nav,
+  .comp-card,
+  [role="tablist"],
+  [role="radiogroup"]
+) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Instant tactile press response for embedded cards and navigation items. */
+:root:is(
+  [data-installed-surface="true"],
+  [data-installed-embed],
+  [data-embedded-bottom-nav],
+  [data-native-tools-insets],
+  [data-installed-tools-insets],
+  [data-native-embed-top],
+  [data-installed-top-bar],
+  [data-native-account-frame],
+  [data-installed-account-frame]
+) :is(a.landing-card, .comp-card, .home-navigation a, .home-navigation button, .settings-panel-nav button) {
+  transition: transform 110ms ease, opacity 110ms ease, background-color 110ms ease;
+}
+
+:root:is(
+  [data-installed-surface="true"],
+  [data-installed-embed],
+  [data-embedded-bottom-nav],
+  [data-native-tools-insets],
+  [data-installed-tools-insets],
+  [data-native-embed-top],
+  [data-installed-top-bar],
+  [data-native-account-frame],
+  [data-installed-account-frame]
+) :is(a.landing-card, .comp-card):active {
+  transform: scale(0.98);
+  opacity: 0.88;
+}
+
+:root:is(
+  [data-installed-surface="true"],
+  [data-installed-embed],
+  [data-embedded-bottom-nav],
+  [data-native-tools-insets],
+  [data-installed-tools-insets],
+  [data-native-embed-top],
+  [data-installed-top-bar],
+  [data-native-account-frame],
+  [data-installed-account-frame]
+) :is(.home-navigation a, .home-navigation button, .settings-panel-nav button):active:not(:disabled) {
+  transform: scale(0.95);
+  opacity: 0.78;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:is(
+    [data-installed-surface="true"],
+    [data-installed-embed],
+    [data-embedded-bottom-nav],
+    [data-native-tools-insets],
+    [data-installed-tools-insets],
+    [data-native-embed-top],
+    [data-installed-top-bar],
+    [data-native-account-frame],
+    [data-installed-account-frame]
+  ) :is(a.landing-card, .comp-card, .home-navigation a, .home-navigation button, .settings-panel-nav button):active {
+    transform: none;
+  }
+}
+
 /* Installed clients own account, membership and legal links in the native shell.
    Never hide these on the standalone website. */
 :root:is(
@@ -365,4 +456,64 @@ html[data-native-search-input] .landing-search-chat {
 
 html[data-host-backdrop] :is(.site-scenery, .home-scene) {
   display: none !important;
+}
+
+/* Native-feeling floating pull-to-refresh pill for installed touch frames. */
+@keyframes installed-pull-spin {
+  to { transform: rotate(360deg); }
+}
+:root:is([data-installed-surface="true"], [data-installed-embed]) .installed-pull-refresh {
+  position: fixed;
+  top: calc(var(--sat, 0px) + var(--tools-top-offset, 0px) + 6px);
+  left: 50%;
+  z-index: 1100;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin-left: -19px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: var(--popover);
+  color: var(--muted-foreground);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 16%);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-28px) scale(0.8);
+  transition: transform 200ms cubic-bezier(.2, .8, .2, 1), opacity 180ms ease, color 140ms ease;
+}
+@supports (color: color-mix(in srgb, black, white)) and ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root:is([data-installed-surface="true"], [data-installed-embed]) .installed-pull-refresh {
+    background: var(--glass-popover-bg, color-mix(in srgb, var(--popover) 84%, transparent));
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border-color: var(--glass-edge, var(--border-default));
+  }
+}
+:root:is([data-installed-surface="true"], [data-installed-embed]) .installed-pull-refresh[data-pulling] {
+  opacity: var(--pull-progress, 0);
+  transform: translateY(calc(var(--pull-y, 0px) - 28px)) scale(calc(0.82 + var(--pull-progress, 0) * 0.18));
+  transition: color 140ms ease;
+}
+:root:is([data-installed-surface="true"], [data-installed-embed]) .installed-pull-refresh[data-ready],
+:root:is([data-installed-surface="true"], [data-installed-embed]) .installed-pull-refresh[data-refreshing] {
+  color: var(--accent);
+}
+:root:is([data-installed-surface="true"], [data-installed-embed]) .installed-pull-refresh[data-pulling] > svg {
+  transform: rotate(var(--pull-rotate, 0deg));
+}
+:root:is([data-installed-surface="true"], [data-installed-embed]) .installed-pull-refresh[data-refreshing] {
+  opacity: 1;
+  transform: translateY(16px) scale(1);
+}
+:root:is([data-installed-surface="true"], [data-installed-embed]) .installed-pull-refresh[data-refreshing] > svg {
+  animation: installed-pull-spin 720ms linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:is([data-installed-surface="true"], [data-installed-embed]) .installed-pull-refresh {
+    transition: opacity 120ms ease;
+  }
+  :root:is([data-installed-surface="true"], [data-installed-embed]) .installed-pull-refresh[data-pulling] > svg {
+    transform: none;
+  }
 }

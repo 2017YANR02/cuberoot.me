@@ -129,6 +129,48 @@ button {
   border: 0;
 }
 
+/* Native app chrome must never accidentally highlight text or trigger browser callouts on long press.
+   Actual readable/copyable fields explicitly opt back into text selection. */
+.app-shell :is(
+  button,
+  [role="button"],
+  nav,
+  header,
+  summary,
+  .primary-nav,
+  .shell-stat-rail,
+  .shell-panel-tabs,
+  .installed-account-identity,
+  .installed-account-action,
+  .settings-category-button,
+  .settings-row-label,
+  .app-appearance-settings-section-title,
+  .site-background-option
+) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.app-shell :is(img, svg) {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+
+.app-shell :is(
+  input,
+  textarea,
+  [contenteditable="true"],
+  .scramble-moves,
+  .solve-detail-scramble,
+  .solve-detail-comment,
+  .sa-code
+) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
 .app-shell {
   display: grid;
   height: 100vh;
@@ -266,17 +308,57 @@ button {
   justify-content: center;
 }
 
+.web-surface-offline-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 32px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: var(--popover);
+  color: var(--foreground);
+  font-size: 0.78rem;
+  font-weight: 550;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 16%);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.web-surface--account > .web-surface-offline-banner {
+  top: 60px;
+}
+@supports (color: color-mix(in srgb, black, white)) and ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .web-surface-offline-banner {
+    background: var(--glass-popover-bg, color-mix(in srgb, var(--popover) 84%, transparent));
+    border-color: var(--glass-edge, var(--border-default));
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+}
+
 .web-surface iframe {
   display: block;
   width: 100%;
   height: 100%;
   border: 0;
   background: var(--background);
+  opacity: 1;
+  transition: opacity 150ms ease;
 }
 
 .web-surface.web-surface--account:not([hidden]) { display: flex; flex-direction: column; }
 .web-surface.web-surface--account iframe { flex: 1; min-height: 0; }
 .web-surface iframe[aria-hidden="true"] { visibility: hidden; }
+.web-surface iframe[aria-hidden="true"] { opacity: 0; transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .web-surface iframe { transition: none; }
+}
 .web-surface--account iframe[hidden] { display: none; }
 .android-update-notice,
 .uu-remote-panel {
@@ -329,9 +411,16 @@ button {
   align-items: center;
   gap: 3px;
   padding: 0 5px;
+  border-radius: 8px;
   color: var(--foreground);
   font-size: 0.84rem;
   white-space: nowrap;
+  transition: background-color 110ms ease, opacity 110ms ease, transform 110ms ease;
+}
+
+.timer-toolbar-control:active:not(:disabled) {
+  background: var(--shell-hover);
+  transform: scale(0.96);
 }
 
 .timer-toolbar-event > .cubing-icon {
@@ -1040,10 +1129,18 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .surface-chrome,
   .toast,
-  .primary-nav button {
+  .primary-nav button,
+  .timer-toolbar-control,
+  .tools-search-toggle {
     transition: none;
   }
-  .primary-nav button:active:not(:disabled) {
+  .primary-nav button:active:not(:disabled),
+  .timer-toolbar-control:active:not(:disabled),
+  .tools-search-toggle:active:not(:disabled),
+  .choice-button:active:not(:disabled),
+  .text-action:active:not(:disabled),
+  .secondary-action:active:not(:disabled),
+  .primary-action:active:not(:disabled) {
     transform: none;
   }
 }
@@ -1292,6 +1389,10 @@ button {
   border-radius: 50%;
   color: var(--foreground);
   cursor: pointer;
+  transition: transform 110ms ease, opacity 110ms ease;
+}
+.tools-search-toggle:active:not(:disabled) {
+  transform: scale(0.93);
 }
 .app-shell:not([data-floating-navigation]) > .primary-nav {
   z-index: 7;
@@ -1435,6 +1536,11 @@ button {
   position: absolute;
   inset: 0;
   z-index: 6;
+}
+.navigation-search-overlay[hidden] {
+  display: flex;
+  visibility: hidden;
+  pointer-events: none;
 }
 .navigation-search-results {
   position: relative;

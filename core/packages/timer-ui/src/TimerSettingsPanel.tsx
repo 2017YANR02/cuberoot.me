@@ -6,6 +6,7 @@ import { Bluetooth, ChevronRight, Database, Dices, Keyboard, LayoutTemplate, Pal
 import { TIMER_SETTING_ACTION_CATEGORY, TIMER_SETTING_CATEGORY_CONTRACTS, type TimerSettingCategoryId } from '@cuberoot/shared/timer';
 import type { TimerMoreMenuItem } from './TimerMoreMenu';
 import { useDialogMotion } from './useDialogMotion';
+import { useBottomSheetDrag } from './useBottomSheetDrag';
 import { useTimerHaptic } from './timer-haptics';
 import { Tooltip } from './Tooltip';
 import { useModalDismiss } from './useModalDismiss';
@@ -41,7 +42,8 @@ export function TimerSettingsPanel({ language, activeCategory, onCategoryChange,
   const railRef = useRef<HTMLElement>(null);
   const titleId = useId();
   const haptic = useTimerHaptic();
-  const { motionRef, close } = useDialogMotion(onClose);
+  const { motionRef, close } = useDialogMotion(onClose, { sheet: true });
+  const sheetDrag = useBottomSheetDrag({ sheetRef: dialogRef, onClose: close, mediaQuery: '(max-width: 720px)' });
   const backdrop = useModalDismiss(close);
   const items = TIMER_SETTING_CATEGORY_CONTRACTS.filter(category => !categories || categories.includes(category.id));
   const label = (en: string, zh: string) => language === 'zh' ? zh : en;
@@ -70,7 +72,7 @@ export function TimerSettingsPanel({ language, activeCategory, onCategoryChange,
   return createPortal(
     <div ref={motionRef} className="timer-settings-overlay" data-no-timer {...backdrop}>
       <div ref={dialogRef} className="timer-modal settings-modal" data-af-glass-optics="frosted" data-site-surface="panel" role="dialog" aria-modal="true"
-        aria-labelledby={titleId} tabIndex={-1} onKeyDown={event => {
+        aria-labelledby={titleId} tabIndex={-1} {...sheetDrag} onKeyDown={event => {
           if (event.key !== 'Tab' || !dialogRef.current) return;
           const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>(
             'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])',
@@ -81,7 +83,8 @@ export function TimerSettingsPanel({ language, activeCategory, onCategoryChange,
             event.preventDefault(); last.focus();
           } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
         }}>
-        <header className="settings-modal-head">
+        <header className="settings-modal-head" data-sheet-handle>
+          <span className="settings-sheet-grabber" aria-hidden="true" />
           <h2 id={titleId}>{label('Settings', '设置')}</h2>
           {resetControl && <div className="settings-global-reset">{resetControl}</div>}
           <div className="settings-header-actions">

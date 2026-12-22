@@ -8,6 +8,7 @@ import { receivePdfExport } from './file-export';
 import type { InstalledAppHost } from './platform';
 
 interface Props {
+  open?: boolean;
   exportPdf?: InstalledAppHost['exportPdf'];
   url: string;
   restricted: boolean;
@@ -29,6 +30,7 @@ interface Props {
 
 // Keep the active tab mounted. Only a chosen result goes through normal App navigation.
 export function NavigationSearchOverlay(props: Props) {
+  const open = props.open !== false;
   const pageQuery = props.nativeQuery?.trim();
   const frame = useRef<HTMLIFrameElement>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -36,10 +38,19 @@ export function NavigationSearchOverlay(props: Props) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const latest = useRef(props);
   const origin = new URL(props.url).origin;
+  const prevUrlRef = useRef(`${props.url}|${props.restricted}`);
+  useEffect(() => {
+    const sig = `${props.url}|${props.restricted}`;
+    if (prevUrlRef.current === sig) return;
+    prevUrlRef.current = sig;
+    setHydrated(false);
+    setStatus('loading');
+    setAttempt(n => n + 1);
+  }, [props.url, props.restricted]);
   const postInit = () => {
     const { appearance, keyboard } = latest.current;
     frame.current?.contentWindow?.postMessage(mobileEmbedInitMessage('tools', {
-      appearance, chrome: { bottom: 0, toolsSearch: { expanded: true, keyboard: keyboard || undefined } },
+      appearance, chrome: { bottom: 0, toolsSearch: { expanded: latest.current.open !== false, keyboard: keyboard || undefined } },
     }), origin);
   };
   useLayoutEffect(() => { latest.current = props; });
@@ -49,22 +60,31 @@ export function NavigationSearchOverlay(props: Props) {
   }, [attempt, origin, status, hydrated]);
   useEffect(() => {
     if (status === 'ready') postInit();
-  }, [props.keyboard, props.appearance, status]);
+  }, [open, props.keyboard, props.appearance, status]);
   // The first paint can contain the server-rendered field. Activate the keyboard
   // after the site bridge has hydrated and the visible frame owns the real input.
   useEffect(() => {
-    if (status !== 'ready' || !hydrated) return;
+    if (!open || status !== 'ready' || !hydrated) return;
     const message = props.nativeQuery === null ? { type: 'cuberoot:mobile:focus-navigation-search' }
       : { surface: 'tools', type: 'cuberoot:mobile:native-search-input', query: props.nativeQuery };
     frame.current?.contentWindow?.postMessage(message, origin);
-  }, [status, hydrated, origin, props.nativeQuery]);
+  }, [open, status, hydrated, origin, props.nativeQuery]);
+  useEffect(() => {
+    if (!open && status === 'error') {
+      setHydrated(false);
+      setStatus('loading');
+      setAttempt(n => n + 1);
+    }
+  }, [open, status]);
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== origin) return;
       if (receivePdfExport(event, latest.current.exportPdf)) return;
       const { onDismiss, onNavigate, onExternal } = latest.current;
       if (event.data?.type === 'cuberoot:mobile:search-overlay-ready') setStatus('ready');
-      else if (event.data?.type === 'cuberoot:mobile:search-overlay-close') onDismiss();
+      else if (event.data?.type === 'cuberoot:mobile:search-overlay-close') {
+        if (latest.current.open !== false) onDismiss();
+      }
       else {
         const external = decodeMobileEmbedExternal(event.data);
         if (external) { onDismiss(); onExternal(external.href); return; }
@@ -82,7 +102,7 @@ export function NavigationSearchOverlay(props: Props) {
       }
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') latest.current.onDismiss();
+      if (event.key === 'Escape' && latest.current.open !== false) latest.current.onDismiss();
     };
     window.addEventListener('message', receive);
     window.addEventListener('keydown', escape);
@@ -93,12 +113,12 @@ export function NavigationSearchOverlay(props: Props) {
   }, [origin]);
   const src = new URL(props.url);
   src.searchParams.set('navigationSearch', '1');
-  return <div className="navigation-search-overlay" data-no-timer style={{ bottom: props.clearance }}
+  return <div className="navigation-search-overlay" data-no-timer hidden={!open} inert={!open} style={{ bottom: props.clearance }}
     onClick={event => { if (event.target === event.currentTarget) props.onDismiss(); }}>
     <div className="navigation-search-results" onClick={event => {
       if (event.target === event.currentTarget) props.onDismiss();
     }}>
-      {status !== 'ready' && (props.nativeQuery === null || pageQuery) && <div className="navigation-search-status" role="status">
+      {open && status !== 'ready' && (props.nativeQuery === null || pageQuery) && <div className="navigation-search-status" role="status">
         {status === 'loading' ? props.loading : <>{props.error} <button type="button" onClick={() => {
           setHydrated(false);
           setStatus('loading');
@@ -108,10 +128,10 @@ export function NavigationSearchOverlay(props: Props) {
       <iframe key={attempt} ref={frame} src={src.href} title={props.label}
         name={(props.restricted ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES).tools}
         allow="clipboard-write; microphone; focus-without-user-activation https://cuberoot.me"
-        data-ready={status === 'ready' && (props.nativeQuery === null || Boolean(pageQuery) && hydrated) || undefined} onLoad={postInit}
+        data-ready={open && status === 'ready' && (props.nativeQuery === null || Boolean(pageQuery) && hydrated) || undefined} onLoad={postInit}
         onError={() => setStatus('error')} />
     </div>
-    {pageQuery && props.onFindOnPage && <button type="button" className="navigation-page-find"
+    {open && pageQuery && props.onFindOnPage && <button type="button" className="navigation-page-find"
       onClick={() => { void props.onFindOnPage?.(pageQuery).catch(props.onFindError); }}>
       {props.findLabel}
     </button>}

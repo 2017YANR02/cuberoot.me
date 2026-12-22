@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useRef, type ReactNode } from 'react';
+import { useTimerHaptic } from '@cuberoot/timer-ui';
 import LiquidGlassChips from '@cuberoot/timer-ui/liquid-glass-chips';
 import { ChevronLeft } from 'lucide-react';
 import { AppearanceSettings, type AppearanceSettingsProps } from './AppearanceSettings';
 
 /** App-level settings page matching the website's General + Appearance sections. */
 export function AppAppearanceSettings({ onClose, footer, ...props }: AppearanceSettingsProps & { onClose: () => void; footer?: ReactNode }) {
+  const haptic = useTimerHaptic();
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -22,7 +24,7 @@ export function AppAppearanceSettings({ onClose, footer, ...props }: AppearanceS
 
   return <section className="app-appearance-settings" aria-label={pageTitle}>
     <header className="app-appearance-settings-header app-subpage-header">
-      <button className="app-appearance-settings-back app-subpage-back" type="button" onClick={onClose}
+      <button className="app-appearance-settings-back app-subpage-back" type="button" onClick={() => { haptic('selection'); onClose(); }}
         aria-label={{ zh: '返回', en: 'Back' }[locale]}><ChevronLeft aria-hidden="true" size={22} /></button>
       <h1 ref={headingRef} tabIndex={-1} className="app-appearance-settings-title app-subpage-title">{pageTitle}</h1>
     </header>

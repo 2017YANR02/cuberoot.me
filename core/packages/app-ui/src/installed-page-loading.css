@@ -22,6 +22,11 @@
   content: var(--installed-page-title, '');
 }
 
+@keyframes installed-skeleton-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.92; }
+}
+
 .installed-page-skeleton::after,
 :root[data-installed-surface="true"] .app-startup-loading::after {
   content: '';
@@ -36,6 +41,14 @@
     linear-gradient(currentColor, currentColor) left 124px / 36% 12px,
     linear-gradient(currentColor, currentColor) left 146px / 68% 8px;
   background-repeat: no-repeat;
+  animation: installed-skeleton-pulse 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .installed-page-skeleton::after,
+  :root[data-installed-surface="true"] .app-startup-loading::after {
+    animation: none;
+  }
 }
 
 /* Keep the previous screen usable until the router switches its content. */
