@@ -14,6 +14,7 @@ import { CaseThumb } from './CaseThumb';
 import MoreToggle from './MoreToggle';
 import { isReplayReturnPath } from '@/lib/replay-training-session';
 import { recordingRotation, reviewAlg, reviewCamera, reviewSlotYaw } from '@cuberoot/timer-ui/reconstruct/replay-view';
+import ReplayStageOverview from './ReplayStageOverview';
 import ReplayTimeline from './ReplayTimeline';
 import ReplayTransferComparison from './ReplayTransferComparison';
 import ReplayStageCard from './ReplayStageCard';
@@ -96,6 +97,16 @@ export default function ReplayReplyCard({report,recordedAction,retestAction,chil
     : evidence?.wholeSolve ? t('整局复盘','Whole-solve review')
     : priority && stage ? t(`回看${name}，长期练${priority.name}`,`Review ${name} Practise ${priority.name}`)
     : t(`${name ?? ''} 复盘分析`,`${name ?? ''} solve review`);
+  const reviewStage = (s:Stage) => {
+    setPlayingStage(s.key);
+    requestAnimationFrame(() => {
+      const target = document.getElementById(cardId+'-'+s.key);
+      if (!target) return;
+      target.tabIndex = -1;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'start', behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+    });
+  };
   const rows=(label:string,times:string[],key:string)=><tr key={key}><th scope="row">{label}</th><td>{times.join(' ') || '—'}</td></tr>;
   return <section className="replay-reply" aria-label={t('复盘报告','Solve report')}>
     <div className="rr-kicker">{t('智能复盘','Solve review')}&ensp;{summary.method}</div>
@@ -103,18 +114,21 @@ export default function ReplayReplyCard({report,recordedAction,retestAction,chil
       <strong className="rr-time">{seconds(summary.timeMs)} <small>{t('秒','s')} {summary.penalty!=='ok' && summary.penalty}</small></strong></header>
     {hasTraining && <div className="rr-switch" role="group" aria-label={t('报告视图','Report view')}>{(['analysis','training'] as const).map(v=><button className="rr-view-choice" key={v} type="button" aria-pressed={v===view}
       onClick={()=>setView(v)}>{v==='analysis' ? t('本局分析','Solve analysis') : t('训练复测','Practice and retest')}</button>)}</div>}
-    {view==='analysis' && coach && stages.length>0 && <ReplayTimeline report={report} coach={coach} compare={s=>{
-      setPlayingStage(s.key);
-      requestAnimationFrame(() => document.getElementById(cardId+'-'+s.key)?.scrollIntoView({block:'start'}));
-    }}/>}
+    {view==='analysis' && <>
+      {coach && coach.priority && <p>{coach.priority}</p>}
+      {coach && stages.length>0 ?
+        <ReplayTimeline report={report} coach={coach} compare={reviewStage} focusLabel={stage?.label}/> :
+        <ReplayStageOverview summary={summary} focus={stage?.label} review={evidence?.wholeSolve ? reviewStage : undefined}/>}
+    </>}
     <ReplayTransferComparison summary={summary} origin={report.origin}/>
     {view==='analysis' ? <>
-      {evidence?.wholeSolve && <section className="rr-panel" data-site-surface="panel" data-report-section={t('分段总览','Stage overview')}>
+      {evidence?.wholeSolve && <section className="rr-panel" data-site-surface="panel">
         {coach && <>
           {coach.strength && <p><strong>{t('做得好','Strength')}&ensp;</strong>{coach.strength}</p>}{coach.timing && <p>{coach.timing}</p>}</>}
         {summary.stm != null && summary.tps != null && <p>{summary.stm} STM {summary.tps.toFixed(2)} TPS</p>}
         {summary.stages.length === 0 && <p>{summary.notes?.join(' ') || t('没有可靠的分阶段用时。','Reliable stage timings are unavailable.')}</p>}
-        {!!summary.stages.length && <CfopStageTable stages={summary.stages} tr={copy => t(copy.zh, copy.en)}/>}
+        {!!summary.stages.length && <details data-report-section={t('分段明细','Stage details')}><MoreToggle as="summary" animate={false}>{t('分段明细','Stage details')}</MoreToggle>
+          <CfopStageTable stages={summary.stages} tr={copy => t(copy.zh, copy.en)}/></details>}
          {!!evidence.excluded?.length && <p>{t('未计入用时比较','Excluded from timing comparisons')}&ensp;{evidence.excluded.join(', ')}</p>}
         {!!evidence.freePairs && <p>{t(`十字已带入 ${evidence.freePairs} 对 F2L，用时计入十字。`,`${evidence.freePairs} F2L pairs were solved with the cross.`)}</p>}
         {!!evidence.skipped?.length && <p>{t('跳过阶段','Skipped stages')}&ensp;{evidence.skipped.join(', ')}</p>}
@@ -131,9 +145,7 @@ export default function ReplayReplyCard({report,recordedAction,retestAction,chil
             [t(`以往 ${priority.earlierCount} 局`,`Earlier ${priority.earlierCount}`),priority.earlier]]}/>
             <p>{t(`近期有 ${priority.slowerCount}/${priority.recentCount} 局超过慢速门槛。`,`${priority.slowerCount} of the last ${priority.recentCount} exceeded the slowdown threshold.`)}</p><p>{priority.instruction}</p></>
             : <p>{evidence?.historyFinding ?? t('选择个人历史后，可判断问题是否重复出现。','Select personal history to check whether the issue recurs.')}</p>}</article></div>
-      {!evidence?.wholeSolve && stages.length>0 && <section className="rr-panel" data-site-surface="panel"><div className="rr-heading"><h4>{t('分段总览','Stage overview')}</h4><small>{t('阶段用时 秒','Stage times, s')}</small></div>
-        <div className="rr-legend">{stages.map(s=><span data-current={s===stage} key={s.label} style={{flexGrow:s.stepMs ?? 0}}><i aria-hidden="true"/><b>{s.label==='Cross' ? t('十字','Cross') : s.label}</b> {((s.stepMs ?? 0)/1000).toFixed(2)}</span>)}</div>
-        {!!evidence?.excluded?.length && <p>{t(`下列阶段已从用时比较中排除：${evidence.excluded.join("、")}`,`Excluded from timing comparisons: ${evidence.excluded.join(", ")}`)}</p>}</section>}
+      {!evidence?.wholeSolve && !!evidence?.excluded?.length && <p>{t(`下列阶段已从用时比较中排除：${evidence.excluded.join("、")}`,`Excluded from timing comparisons: ${evidence.excluded.join(", ")}`)}</p>}
       {!evidence?.wholeSolve && stage?.zbll && <ReplayStageCard stage={stage} origin={report.origin} cfop={cfop} rotation={rotation} playing={playingStage===stage.key}
         toggle={() => setPlayingStage(playingStage===stage.key ? undefined : stage.key)}/>}
       {pair && stage ? <Pair stage={stage} rotation={rotation} action={recordedAction} target={cases?.recorded}/> : !stage?.zbll && recordedAction}

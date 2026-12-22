@@ -423,7 +423,10 @@ function ReconstructReportBody({
       fingerprint: pair?.caseFingerprint, formula, retestCaseKey,
     } : undefined;
     return host.renderAssistantAction({
-      reviewRotation, focus, evidence: evidence ?? (!focus ? {wholeSolve:true} : undefined),
+      reviewRotation, focus, evidence: evidence ?? (!focus ? {
+        wholeSolve:true, freePairs:diagnosis?.freePairs, skipped:diagnosis?.skipped,
+        excluded:diagnosis?.issue ? wholeStages.map(s => s.label) : diagnosis?.limited.map(s => s.label),
+      } : undefined),
       notes: diagnosis && [
         ...trainingNotes,
         ...(pair && analysisInput?.scoreable && !pairPending && pair.refTurns == null

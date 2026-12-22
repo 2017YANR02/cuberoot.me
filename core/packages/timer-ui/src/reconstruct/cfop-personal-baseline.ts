@@ -7,6 +7,7 @@ import { detectSolveMethod } from '@cuberoot/shared/timer/reconstruct/method-wal
 import { buildCfopDiagnosis, type CfopDataIssue, type CfopFormulaTarget, type CfopReplayRange } from './cfop-diagnosis';
 import { identifyReplayZbll, type ReplayZbll } from './replay-zbll';
 import type { AlgFile } from '@cuberoot/shared/alg';
+import { replayStageRows, type ReplayStageMedian } from './replay-coaching';
 import { buildCfopColumns } from './report-columns';
 
 export const CFOP_BASELINE_LIMIT = 24;
@@ -71,7 +72,7 @@ export function cfopBaselineCandidates(history: readonly Solve[], current: Solve
   }).sort((left, right) => right.ts - left.ts || right.id.localeCompare(left.id)).slice(0, CFOP_BASELINE_LIMIT);
 }
 
-function assessSolve(solve: Solve, segments = computeStageSegments(solve.scramble, solve.moves ?? [], solve.timeMs), zbll?: ReplayZbll): { observations: Observation[]; issues: CfopHistoryIssue[] } {
+function assessSolve(solve: Solve, segments = computeStageSegments(solve.scramble, solve.moves ?? [], solve.timeMs), zbll?: ReplayZbll): { observations: Observation[]; issues: CfopHistoryIssue[]; timings?:ReturnType<typeof replayStageRows> } {
   if (solve.reconOk === false) return { observations: [], issues: ['marked-incorrect'] };
   const { scramble, timeMs } = solve;
   const moves = solve.moves ?? [];
@@ -105,13 +106,47 @@ function assessSolve(solve: Solve, segments = computeStageSegments(solve.scrambl
   });
   const issues = [...new Set<CfopHistoryIssue>(diagnosis.limited.flatMap(stage => stage.issues))];
   if (!observations.length && !issues.length) issues.push('no-comparable-stage');
-  return { observations, issues };
+  const excluded = diagnosis.limited.map(s => s.label);
+  const timings = replayStageRows(columns.filter(c => !c.skipped), excluded, diagnosis.freePairs)
+    .filter(row => row.comparable && !(row.label === 'OLL' && diagnosis.skipped.includes('PLL')));
+  return { observations, issues, timings };
 }
 
 function median(values: number[]) {
   const sorted = values.slice().sort((left, right) => left - right);
   const half = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+}
+
+const fingerprint = (solve: Solve) => replayFingerprint({event: solve.event, scramble: solve.scramble, totalMs: solve.timeMs, moves: solve.moves ?? []});
+
+// Recent stage timings are descriptive, separate from case-matched training priorities.
+export function recentStageMedians(history:readonly Solve[], current:Solve) {
+  const earlier = history.filter(s => s.id !== current.id && s.ts < current.ts && s.reconOk !== false);
+  const samples = new Map<string, ReturnType<typeof replayStageRows>>();
+  const currentKey = fingerprint(current);
+  const seen = new Set<string>();
+  for (const solve of cfopBaselineCandidates(earlier, current)) {
+    const key = fingerprint(solve);
+    if (key === currentKey || seen.has(key)) continue;
+    const {timings} = assessSolve(solve);
+    if (!timings?.length) continue;
+    for (const timing of timings) {
+      const group = samples.get(timing.label) ?? [];
+      group.push(timing);
+      samples.set(timing.label, group);
+    }
+    seen.add(key);
+    if (seen.size === 20) break;
+  }
+  const medians:Record<string,ReplayStageMedian> = {};
+  for (const [label, group] of samples) {
+    if (group.length < MIN_BASELINE) continue;
+    const split = (key:Signal) => group.every(row => row[key] != null) ? median(group.map(row => row[key]!)) : null;
+    medians[label] = {count:group.length, stepMs:median(group.map(row => row.stepMs)),
+      recognitionMs:split('recognitionMs'), executionMs:split('executionMs')};
+  }
+  return medians;
 }
 
 type Measurements = Record<Signal, number[]>;
@@ -139,7 +174,6 @@ export function analyzeCfopHistory(history: readonly Solve[], current: Solve, se
     }
   }
   const comparisons: Array<{ situation: Situation; signal: Signal; baselineMs: number; thresholdMs: number; recentMs: number; baselineCount: number; recentCount: number; slowerCount: number; otherRecentCount: number; otherSlowerCount: number; repeated: boolean }> = [];
-  const fingerprint = (solve: Solve) => replayFingerprint({event: solve.event, scramble: solve.scramble, totalMs: solve.timeMs, moves: solve.moves ?? []});
   const identity = fingerprint(current);
   const currentIndex = selected.findIndex(solve => solve.id === current.id || (solve.scramble === current.scramble && fingerprint(solve) === identity));
   const currentId = selected[currentIndex]?.id ?? current.id;

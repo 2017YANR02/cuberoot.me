@@ -1,5 +1,5 @@
 import type { ReplayPairTrainingInput, ReconstructAssistantSummary } from '@cuberoot/timer-ui/reconstruct-report';
-import { compareF2lTraining, trainingRounds, type TrainingInterval, practiceTransfer, type TransferTarget } from '@cuberoot/timer-ui/reconstruct/cfop-personal-baseline';
+import { recentStageMedians, compareF2lTraining, trainingRounds, type TrainingInterval, practiceTransfer, type TransferTarget } from '@cuberoot/timer-ui/reconstruct/cfop-personal-baseline';
 import { algCaseDetailHref, buildCaseSlugMap } from './alg_case_link';
 import { loadLibrarySource } from './alg-library-cache';
 import { f2lCaseIndex } from './recon-f2l-links';
@@ -15,6 +15,10 @@ type Result = NonNullable<Stage['transfer']>[number];
 export async function withPracticeTransfer(owner:string, summary:ReconstructAssistantSummary, context:ReplayPairTrainingInput) {
   if (!context.origin || !summary.evidence?.wholeSolve) return summary;
   const {solve,scope} = context.origin;
+  if (context.history?.length && summary.method?.toUpperCase() === 'CFOP' && solve.reconOk !== false) {
+    const stageMedians = recentStageMedians(context.history, solve);
+    if (Object.keys(stageMedians).length) summary = {...summary, evidence:{...summary.evidence, stageMedians}};
+  }
   const scoped = new Map<string,Stage>();
   for (const stage of summary.stages) {
     if (stage.key) scoped.set(JSON.stringify([scope,stage.key]),stage);

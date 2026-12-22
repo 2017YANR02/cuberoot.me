@@ -5,6 +5,32 @@ import type { ReconstructAssistantSummary } from './ReconstructHost';
 export const MIN_TRANSFER_SOLVES = 3;
 
 type Stage = ReconstructAssistantSummary['stages'][number];
+type Timing = Pick<Stage, 'label' | 'stepMs' | 'recognitionMs' | 'executionMs'>;
+export type ReplayStageMedian = Omit<Timing, 'label' | 'stepMs'> & {stepMs:number; count:number};
+
+export function replayStageRows<T extends Timing>(stages:readonly T[], excluded:readonly string[] = [], freePairs = 0) {
+  const pair = /^F[1-4]$/;
+  const complete = stages.filter(s => pair.test(s.label)).length + freePairs === 4;
+  const groups = new Map<string,T[]>();
+  for (const stage of stages) {
+    const label = complete && pair.test(stage.label) ? 'F2L' : stage.label;
+    const parts = groups.get(label) ?? [];
+    parts.push(stage);
+    groups.set(label, parts);
+  }
+  return [...groups].flatMap(([label, parts]) => {
+    // Sum each solve before taking medians. Never treat an unknown pair as zero.
+    if (parts.some(p => p.stepMs == null || !Number.isFinite(p.stepMs) || p.stepMs < 0)) return [];
+    const timed = parts.filter(p => p.stepMs! > 0);
+    if (!timed.length) return [];
+    const sum = (key:'recognitionMs'|'executionMs') => timed.every(p => p[key] != null && Number.isFinite(p[key]) && p[key]! >= 0)
+      ? timed.reduce((ms,p) => ms + p[key]!,0) : null;
+    return [{label, parts:timed, stepMs:timed.reduce((ms,p) => ms + p.stepMs!,0),
+      recognitionMs:sum('recognitionMs'), executionMs:sum('executionMs'),
+      comparable:!excluded.includes(label) && !parts.some(p => excluded.includes(p.label))}];
+  });
+}
+
 export function reviewClips(stage:CfopReplayStage, scramble:string, moves:SolveMove[]): Pick<Stage,'clips'|'gapCount'> {
   const clips: NonNullable<Stage['clips']> = [];
   const tokens = (first:number, last:number) => moves.slice(first,last+1).map(move=>move.m).join(' ');

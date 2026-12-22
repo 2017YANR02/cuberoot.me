@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { decodeReplayParam } from '@cuberoot/shared/timer/replay-decode';
 import type { Solve } from '@cuberoot/shared/timer/types';
-import { analyzeCfopHistory, cfopBaselineCandidates, compareF2lTraining } from '@cuberoot/timer-ui/reconstruct/cfop-personal-baseline';
+import { analyzeCfopHistory, cfopBaselineCandidates, compareF2lTraining, recentStageMedians } from '@cuberoot/timer-ui/reconstruct/cfop-personal-baseline';
+import { replayStageRows } from '@cuberoot/timer-ui/reconstruct/replay-coaching';
 import snapshot from './fixtures/recon-ground-truth.json';
 
 const replay = decodeReplayParam(snapshot.fixtures.find(row => row.id === '2464')!.replay)!;
@@ -144,4 +145,25 @@ describe('F2L practice transfer', () => {
     expect(group.after.reviewed).toBe(26);
     expect(empty.after).toMatchObject({count:0, recognitionMs:null, executionMs:null, hits:[]});
   });
+});
+
+it('uses at most twenty earlier valid solves and requires five samples per stage', () => {
+  const valid = Array.from({length:20}, (_,i) => attempt(i + 10, i + 10));
+  const rejected: Solve[] = [current, attempt(9), attempt(101,200), {...valid[1],id:'duplicate'}, {...attempt(99), penalty:'DNF'},
+    {...attempt(98), reconOk:false}, {...attempt(97), event:'333oh'}, valid[0]];
+  expect(recentStageMedians([...valid.slice(0,4),...rejected],current)).toEqual({});
+  const medians = recentStageMedians([...valid, ...rejected, attempt(1,3000)],current);
+  expect(medians.F2L.count).toBe(20);
+  expect(medians.F2L.stepMs).toBeGreaterThan(0);
+  expect(recentStageMedians(valid.map(s => attempt(s.ts,1000+s.ts)),current).F2L.stepMs)
+    .toBe(medians.F2L.stepMs + 1000);
+});
+
+it('does not count free pairs twice or infer missing timings', () => {
+  const parts = [2,3,4].map(n => ({
+    label:'F'+n, stepMs:1100, recognitionMs:n === 3 ? null : 500, executionMs:600,
+  }));
+  expect(replayStageRows(parts,[],1)).toMatchObject([{label:'F2L',stepMs:3300,recognitionMs:null,executionMs:1800}]);
+  expect(replayStageRows(parts).map(r => r.label)).toEqual(['F2','F3','F4']);
+  expect(replayStageRows([...parts,{...parts[0],label:'F1',stepMs:null}])).toEqual([]);
 });
