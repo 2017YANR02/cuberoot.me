@@ -1,15 +1,13 @@
 import { ALG_CATALOG } from './alg_catalog';
 import type { AssistantAnswer } from './site_assistant';
+import type { ReplayF2lCases } from './practice/replay-training';
+
+export type { ReplayF2lCases } from './practice/replay-training';
 
 const header = /^(?:计时器复盘摘要|Timer replay summary)\r?\n/;
 const stageHeader = /^(?:(CFOP|ROUX|ZZ|Petrus|LBL)\s*)?(?:阶段\s*\(计时器推断\)|stages \(inferred by timer\))$/i;
 const stageLine = /^- ([\p{L}\p{N} /+×-]{1,30}?) (\d+\.\d{3}) (?:秒|s)(?:, (?:起手前 |识别 |time before execution |recognition )(\d+\.\d{3}) (?:秒|s))?(?:, (?:执行 |execution )(\d+\.\d{3}) (?:秒|s))?(?:, (\d+) (?:步|turns?) \(HTM\))?(?:, (?:回放截至 |playback through )(\d+\.\d{3}) (?:秒|s))?$/iu;
 const unavailable = /^(?:没有可靠的分阶段用时。|Reliable stage timings are unavailable\.)$/;
-
-export interface ReplayF2lCases {
-  recorded?: { set: 'f2l' | 'adv-f2l' | 'oll' | 'pll' | 'zbll'; id: number };
-  retest?: { set: 'f2l' | 'adv-f2l'; id: number };
-}
 
 export const wholeReplayPrompt = {
   zh: '请复盘整局，列出全部可用阶段的用时与步数，并指出最值得回看的阶段。',

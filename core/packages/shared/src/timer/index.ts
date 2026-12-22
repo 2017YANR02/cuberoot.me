@@ -100,3 +100,4 @@ export * from './record-badge';
 export * from './reanalyze';
 
 export * from './competition-timing';
+export * from './practice-destination';

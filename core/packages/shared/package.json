@@ -18,6 +18,13 @@
       "micromark-extension-gfm": "runtime-neutral"
     },
     "runtime": {
+      "./timer/practice-destination": "runtime-neutral",
+      "./practice/replay-training": "runtime-neutral",
+      "./practice/trainer-case-key": "runtime-neutral",
+      "./practice/alg-srs": "runtime-neutral",
+      "./practice/alg_zbll_subgroups": "runtime-neutral",
+      "./practice/platform-stage-url": "runtime-neutral",
+      "./practice/timer-practice-url": "runtime-neutral",
       "./wca-stat-catalog": "runtime-neutral",
       "./bld/read-engine": "runtime-neutral",
       "./bld/lettering": "runtime-neutral",
@@ -365,6 +372,13 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./timer/practice-destination": "./src/timer/practice-destination.ts",
+    "./practice/replay-training": "./src/practice/replay-training.ts",
+    "./practice/trainer-case-key": "./src/practice/trainer-case-key.ts",
+    "./practice/alg-srs": "./src/practice/alg-srs.ts",
+    "./practice/alg_zbll_subgroups": "./src/practice/alg_zbll_subgroups.ts",
+    "./practice/platform-stage-url": "./src/practice/platform-stage-url.ts",
+    "./practice/timer-practice-url": "./src/practice/timer-practice-url.ts",
     "./double-zbll": {
       "node": "./dist/double_zbll.js",
       "default": "./src/double_zbll.ts"

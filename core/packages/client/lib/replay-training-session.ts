@@ -1,18 +1,17 @@
 import type { ReplayPairTrainingInput } from '@cuberoot/timer-ui/reconstruct-report';
 import { encodeReplayUrl } from '@/app/[lang]/timer/_lib/share/encode';
-import type { ReplayF2lCases } from '@cuberoot/shared/site-assistant-replay';
+import type { PracticeRole, ReplayAttemptSource, ReplayF2lCases } from '@cuberoot/shared/practice/replay-training';
 import { practiceSlot, scopedPracticeSlot } from './replay-practice-view';
 import type { F2lSlotId } from '@cuberoot/shared/timer/reconstruct/f2l-slots';
 import { persistItem } from './safe-storage';
 
-export type PracticeRole = keyof ReplayF2lCases;
+export type { PracticeRole, ReplayAttemptSource };
 export type PracticeGoal = 'recognition' | 'execution' | 'transition' | 'routes';
 export type GuidedDrill = {goal: PracticeGoal; whiteBottom?:boolean; sourceStage?:string; setup?:string; original?:string; reference?:string; entryAfter?:number; recordedTurns?:number; referenceTurns?:number};
 export const goalLabels = {
   recognition:{zh:'识别',en:'recognition'}, execution:{zh:'执行',en:'execution'},
   transition:{zh:'衔接',en:'transition'}, routes:{zh:'路线对比',en:'route comparison'},
 };
-export type ReplayAttemptSource = { scope: string; role: PracticeRole };
 export interface ReplayTrainingSession {
   owner: string;
   scope: string;
