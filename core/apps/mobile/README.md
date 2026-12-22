@@ -193,7 +193,38 @@ Keep these boundaries:
 - Source now synchronizes a restored native session into the Account iframe with a 90-second web-session ticket, propagates iframe logout/deletion back to secure storage, and propagates the App settings logout into the iframe. These are still separate storage contexts: deployment plus real-account E2E is required, a pre-existing iframe-only session is not adopted automatically, and logout performed directly in an external Browser cannot notify a sleeping App. Long-lived JWTs must never enter URLs or `postMessage`.
 - The canonical Account tab intentionally exposes every provider the website exposes. Because this includes Google/WeChat-style primary-account login, iOS App Store release is blocked until the canonical website `LoginForm` and backend provide a verified equivalent login satisfying current Apple Guideline 4.8 (prefer Sign in with Apple), without building an iOS-only form or hiding providers to claim parity.
 - Login does not imply cloud sync. Timer records, comments, and settings still remain local until the roadmap's merge, conflict, deletion, and multi-device sync design is implemented and tested.
-- Release and debug callbacks are `me.cuberoot.app://auth/callback` and `me.cuberoot.app.debug://auth/callback`. Keep the shared allowlist, Android manifest, iOS URL types, and Capacitor application IDs aligned.
+- Browser callbacks use `me.cuberoot.app://auth/callback` for standard release, `me.cuberoot.app.debug://auth/callback` for Android debug and `me.cuberoot.app.huawei://auth/callback` for Huawei Android release. Keep the shared allowlist, Android manifest, iOS URL types, and Capacitor application IDs aligned.
+
+### Google sign-in across installed clients
+
+In [Google Auth Platform](https://console.cloud.google.com/auth/clients?project=project-f1300a56-30f8-42e7-8ca), select **My First Project** (project number `610247022671`, ID `project-f1300a56-30f8-42e7-8ca`). The [audience](https://console.cloud.google.com/auth/audience?project=project-f1300a56-30f8-42e7-8ca) was External and In production on 2026-12-22. The existing **Web 客户端 1** ID is `610247022671-3pqkeqkbkdq7dog6c9ubvfvploc94p9h.apps.googleusercontent.com`.
+
+**Use the Web client ID for Android's `serverClientId` and token audience.** [InstalledSignIn](../../packages/app-ui/src/auth/InstalledSignIn.tsx) passes the provider's Web ID and a nonce to [Credential Manager](android/app/src/main/java/me/cuberoot/app/NativeAuthPlugin.java). The [verification relay](../../packages/client/app/api/google-verify/route.ts) verifies the ID token and returns a short-lived assertion for the [account API](../api/src/utils/google.ts). Check that `GET /v1/auth/providers` returns the expected `googleClientId` and `googleRelayUrl`. The API needs `GOOGLE_CLIENT_ID`, `GOOGLE_RELAY_URL` and `GOOGLE_RELAY_SECRET`. The relay must use the same effective Web ID and shared secret. Keep the secret server-side.
+
+#### Android OAuth registrations
+
+Each Android client identifies a package and signing certificate. These five entries were created and read back on 2026-12-22. The last column links to the full public client ID in Google Cloud.
+
+| Client | Installed package | Certificate SHA-1 | Client ID |
+| --- | --- | --- | --- |
+| CubeRoot Android Debug | `me.cuberoot.app.debug` | `C5:8D:5B:D2:B7:DD:78:A5:96:8B:BC:57:DB:9B:EB:81:0C:47:AA:AB` | [610247022671-lil7i6kmh1ifspa280r38coavb7tkeg0.apps.googleusercontent.com](https://console.cloud.google.com/auth/clients/610247022671-lil7i6kmh1ifspa280r38coavb7tkeg0.apps.googleusercontent.com?project=project-f1300a56-30f8-42e7-8ca) |
+| CubeRoot Android Play | `me.cuberoot.app` | `1C:92:76:71:2D:E8:95:9D:2A:2F:5F:D2:C6:74:08:46:4C:D2:60:77` | [610247022671-pf4ocu28s5456s8jqk32qngtpmid4pfv.apps.googleusercontent.com](https://console.cloud.google.com/auth/clients/610247022671-pf4ocu28s5456s8jqk32qngtpmid4pfv.apps.googleusercontent.com?project=project-f1300a56-30f8-42e7-8ca) |
+| CubeRoot Android Play PQC | `me.cuberoot.app` | `05:03:8D:B6:26:BE:5A:5E:FB:2A:60:D8:5B:E2:44:B4:91:04:33:9E` | [610247022671-hjegut1mc2e6iqgr2t38n7c7l06gfb1m.apps.googleusercontent.com](https://console.cloud.google.com/auth/clients/610247022671-hjegut1mc2e6iqgr2t38n7c7l06gfb1m.apps.googleusercontent.com?project=project-f1300a56-30f8-42e7-8ca) |
+| CubeRoot Android Direct | `me.cuberoot.app` | `0B:BD:24:B0:9C:B4:A3:6F:78:9D:00:6A:42:80:0C:14:7B:92:44:3F` | [610247022671-50pjvakdldp06t763k3od5h646lpi06o.apps.googleusercontent.com](https://console.cloud.google.com/auth/clients/610247022671-50pjvakdldp06t763k3od5h646lpi06o.apps.googleusercontent.com?project=project-f1300a56-30f8-42e7-8ca) |
+| CubeRoot Android Huawei | `me.cuberoot.app.huawei` | `0B:BD:24:B0:9C:B4:A3:6F:78:9D:00:6A:42:80:0C:14:7B:92:44:3F` | [610247022671-2brlo15mdq9tq4fnbg9fb8rao7kqt7tf.apps.googleusercontent.com](https://console.cloud.google.com/auth/clients/610247022671-2brlo15mdq9tq4fnbg9fb8rao7kqt7tf.apps.googleusercontent.com?project=project-f1300a56-30f8-42e7-8ca) |
+
+- **Play** uses hybrid signing. [Play Console signing keys](https://play.google.com/console/u/1/developers/6323828446405834634/app/4976362312165645983/keymanagement) lists the current traditional and post-quantum certificates separately. Both were registered. Whether Google sign-in uses the PQC entry remains unverified. The previous certificate showed 0% installs and was left unregistered. Recheck the actual signer when investigating older installs.
+- **Direct and Huawei Android** use the upload certificate in the inspected APKs (Direct 1.0.11 and Huawei 1.0.14). The [Huawei release suffix](android/app/build.gradle) requires its own registration. Other stores can reuse Direct only when both package and certificate match.
+- **Debug** matched the local 1.0.9-debug APK. A different machine or regenerated debug keystore can change the fingerprint.
+- **iOS and iPadOS** expose only Apple through the [native auth bridge](src/native/native-auth.ts). Google uses the browser flow. Revisit an iOS OAuth client and callback scheme when adding native Google sign-in.
+- **HarmonyOS NEXT, macOS and Windows** use the shared external flow for Google. A matching bundle name alone does not justify an Android registration. Verify each host's browser return and session restore.
+
+#### Checks before distribution
+
+1. Inspect the final APK with Android SDK Build Tools. Run `aapt dump badging app.apk` for the package and `apksigner verify --print-certs app.apk` for the signer SHA-1. For Play, check a Play-installed build. An upload certificate or a hash of the APK file cannot establish the Play signer.
+2. Match the pair against the table and live project before adding a client. If another project owns it, record the exact error and investigate ownership. Preserve existing clients and consent settings.
+3. Verify account selection, cancellation, sign-in, restart and sign-out on real devices for each channel. With Google Play services unavailable, verify the browser callback and an alternative login method. The shared UI falls back on `UNAVAILABLE` and stops on cancellation. Check the [callback allowlist](../../packages/shared/src/auth/web_session.ts) if the browser cannot return.
+4. If the account picker succeeds but the session fails, check the deployed provider response, relay audience, nonce and assertion validation. Keep tokens and secrets out of logs. The console and APK checks above did not validate production environment values or real-device sign-in.
 
 ## iOS release with asc
 
@@ -250,7 +281,8 @@ The Play upload artifact is `app/build/outputs/bundle/release/app-release.aab`. 
 ## Permanent identifiers
 
 - App name: `CubeRoot`
-- Release Android application ID: `me.cuberoot.app`
+- Play and direct Android application ID: `me.cuberoot.app`
+- Huawei Android release application ID: `me.cuberoot.app.huawei`
 - Debug Android application ID: `me.cuberoot.app.debug`
 - Web output: `dist/`
 
