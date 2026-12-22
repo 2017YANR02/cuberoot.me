@@ -102,7 +102,7 @@ const nextConfig: NextConfig = {
       // This container builds once. Bound the live module graph and release
       // each compiler before assembling the next bundle.
       config.cache = false;
-      config.parallelism = 3;
+      config.parallelism = 2;
       config.optimization.concatenateModules = false;
       return config;
     },

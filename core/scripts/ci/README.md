@@ -20,7 +20,9 @@ After cheap checks pass, changes to build configuration, dependency pins, top-le
 
 Only the isolated build can reuse a success for 15 minutes despite unrelated edits. It uses the full outgoing commit, pnpm version, Node environment, dependency timestamp and build settings. The archive contains no loose files. The hook still reruns checkout-based checks, and neither local receipt affects CI.
 
-Vercel runs `next build --webpack` with one compiler worker at a time on the 8 GiB builder. Keep compilation and page generation in the same invocation so Next finalizes the proxy output once. The build omits server maps, server minification, Webpack caching and module concatenation to reduce peak memory. Browser bundles remain minified. The homepage prerender check, native TypeScript check and assistant index still run after Next. Development and the standalone deployment use Turbopack. Read the cumulative container peak in the deployment log after Next and type checking.
+Vercel runs `next build --webpack` with one compiler worker at a time on the 8 GiB builder. Keep compilation and page generation in the same invocation so Next finalizes the proxy output once. The build omits server maps, server minification, Webpack caching and module concatenation to reduce peak memory. Browser bundles remain minified. The homepage prerender check, native TypeScript check and assistant index still run after Next. Development and the standalone deployment use Turbopack. Read the cumulative container peak in the deployment log after Next and each type check. This includes the filesystem cache and other processes.
+
+On Vercel, run the application and test TypeScript programs sequentially so each releases its heap before the next stage. Both extend the normal client config. The application keeps Next's generated route types, and the tests also check the application modules they import. Keep their combined root files identical to the normal config. The Go memory limit applies to tsgo and is a soft target. Local development and standalone builds keep the single full check.
 
 ## Single sources
 

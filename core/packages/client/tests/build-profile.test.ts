@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { matchesGlob, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import ts from 'typescript';
 import { buildStages, profileBuild } from '../scripts/profile-build.mts';
 
 describe('build profiling', () => {
@@ -44,13 +45,30 @@ describe('build profiling', () => {
     const expected = buildStages(scripts).map(parts => parts.join(' '));
     const index = expected.indexOf('next build');
     expect(index).toBeGreaterThan(-1);
-    expect(command).toContain('--max-old-space-size=4900');
+    expect(command).toContain('--max-old-space-size=4200');
     expected[index] = 'next build --webpack';
     const typecheck = expected.indexOf('pnpm run typecheck');
     expect(typecheck).toBeGreaterThan(index + 1);
-    expected[typecheck] = 'pnpm run typecheck --singleThreaded --incremental false';
+    const check = 'pnpm run typecheck --singleThreaded --incremental false --project';
+    expected.splice(typecheck, 1, check + ' tsconfig.vercel-app.json', check + ' tsconfig.vercel-tests.json');
+    expect(() => buildStages({ build: 'next build' }, { vercel: true })).toThrow('Expected a typecheck stage');
     expect(buildStages(scripts, { vercel: true }).map(parts => parts.join(' '))).toEqual(expected);
     expect(() => buildStages({ build: 'next start' }, { vercel: true })).toThrow('Expected a next build stage');
+  });
+
+  it('keeps every original typecheck root in the two Vercel programs', () => {
+    const client = fileURLToPath(new URL('../', import.meta.url));
+    const roots = (name: string) => {
+      const config = ts.getParsedCommandLineOfConfigFile(resolve(client, name), {}, {
+        ...ts.sys,
+        onUnRecoverableConfigFileDiagnostic: diagnostic => { throw new Error(String(diagnostic.messageText)); },
+      });
+      expect(config?.errors).toEqual([]);
+      return config!.fileNames;
+    };
+    const app = roots('tsconfig.vercel-app.json');
+    const tests = roots('tsconfig.vercel-tests.json');
+    expect(new Set([...app, ...tests])).toEqual(new Set(roots('tsconfig.json')));
   });
 
   it('passes Turbo dependency selectors intact while rejecting shell operators', () => {

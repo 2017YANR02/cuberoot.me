@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "ignoreCommand": "node ../../scripts/vercel-ignore-build.ts",
   "installCommand": "cd ../.. && corepack pnpm --version && corepack pnpm install --frozen-lockfile",
-  "buildCommand": "TURBO_TASKS_AVAILABLE_PARALLELISM=1 RAYON_NUM_THREADS=1 MIMALLOC_PURGE_DELAY=0 MALLOC_ARENA_MAX=2 NODE_OPTIONS=\"$NODE_OPTIONS --max-old-space-size=4900 --max-semi-space-size=8\" pnpm run build:profile",
+  "buildCommand": "TURBO_TASKS_AVAILABLE_PARALLELISM=1 RAYON_NUM_THREADS=1 MIMALLOC_PURGE_DELAY=0 MALLOC_ARENA_MAX=2 NODE_OPTIONS=\"$NODE_OPTIONS --max-old-space-size=4200 --max-semi-space-size=8\" pnpm run build:profile",
   "functions": {
     "app/api/page-access/route.ts": {
       "regions": [

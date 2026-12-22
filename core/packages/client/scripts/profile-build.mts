@@ -21,11 +21,15 @@ export function buildStages(scripts: Record<string, string>, { vercel = false } 
     const index = stages.findIndex(parts => parts.join(' ') === 'next build');
     if (index < 0) throw new Error('Expected a next build stage for the Vercel build');
     stages[index].push('--webpack');
-    // Vercel starts without the project's tsconfig.tsbuildinfo. Check the
-    // entire project including generated route types, without keeping the
-    // incremental dependency graph for a subsequent run.
-    const check = stages.find(parts => parts.join(' ') === 'pnpm run typecheck');
-    if (check && scripts.typecheck === 'tsgo --noEmit') check.push('--singleThreaded', '--incremental', 'false');
+    // Release the application checker (including Next's generated routes)
+    // before loading test fixtures. Imported application code is checked again
+    // in the test program. Both processes must succeed before publication.
+    const check = stages.findIndex(parts => parts.join(' ') === 'pnpm run typecheck');
+    if (check < 0) throw new Error('Expected a typecheck stage for the Vercel build');
+    if (scripts.typecheck === 'tsgo --noEmit') {
+      const args = [...stages[check], '--singleThreaded', '--incremental', 'false', '--project'];
+      stages.splice(check, 1, [...args, 'tsconfig.vercel-app.json'], [...args, 'tsconfig.vercel-tests.json']);
+    }
   }
   return stages;
 }
@@ -82,6 +86,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     cwd,
     stdio: 'inherit',
     shell: windows,
+    // tsgo uses Go's heap, independent of the Node heap used by Webpack.
+    ...(process.env.VERCEL === '1' && command === 'pnpm' && args[1] === 'typecheck' && {
+      env: { ...process.env, GOMEMLIMIT: '4500MiB', GOMAXPROCS: '4' },
+    }),
   }), markdown => {
     console.log(markdown);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown);
