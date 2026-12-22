@@ -4,7 +4,7 @@ import {
   type BluetoothCubeHandle,
 } from '@/lib/bluetooth';
 import { trainingCubeStatusLabel, type TrainingCubeStatus } from '../_lib/training-cube-status';
-import '../_components/training-cubes.css';
+import '@cuberoot/timer-ui/training-cubes';
 import { tr } from '@/i18n/tr';
 
 type CubeOptions = NonNullable<Parameters<typeof useBluetoothCube>[0]>;

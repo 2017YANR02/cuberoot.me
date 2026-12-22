@@ -62,7 +62,7 @@ export function observeSoloSpacing(stage: HTMLElement, layout: SoloLayout) {
     frame = null;
     if (!stage.clientHeight || measurement() === lastMeasurement) return;
     fitSoloSpacing(stage, layout);
-    const scramble = stage.querySelector<HTMLElement>('.scramble-text');
+    const scramble = stage.querySelector<HTMLElement>('.training-scramble-status, .scramble-text');
     if (scramble?.getClientRects().length) {
       // Recover the unshifted position inside the scroller after fitting gaps.
       // Keep a saved upward offset from placing any moves above its top edge.

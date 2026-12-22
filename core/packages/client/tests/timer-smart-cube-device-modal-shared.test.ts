@@ -266,8 +266,10 @@ describe('shared smart-cube device modal', () => {
 
   it('keeps the Web adapter on the shared status and recovery surface', () => {
     const source = readFileSync('components/BluetoothModal.tsx', 'utf8');
-    expect(source).toContain("import { BatteryLevelIcon, TimerSmartCubeDeviceModal } from '@cuberoot/timer-ui';");
+    expect(source).toContain("import { TimerSmartCubeDeviceModal } from '@cuberoot/timer-ui';");
     expect(source).toContain('<TimerSmartCubeDeviceModal');
+    expect(source).toContain('<TrainingCubeSelector');
+    expect(source).toContain('<ConnectNextCube');
     expect(source).toContain('instructions: macBody');
     expect(source).not.toContain('data-mac-input');
     expect(source).not.toContain('useModalBackdrop');

@@ -298,8 +298,8 @@ describe('mobile displayed-scramble history', () => {
     expect(canvasTags![0]).toContain('{...canvas}');
     expect(canvasTags![0]).toContain('surfaceRef={canvasRef}');
     expect(canvasTags![0]).toContain('layout="solo"');
-    expect(canvasTags![0]).toContain('previewHost={previewHost}');
-    expect(page).toContain('previewHostRef={timing.cornerSlot ? setPreviewHost : undefined}');
+    expect(canvasTags![0]).toContain('previewHost={keepPreviewInline ? null : previewHost}');
+    expect(page).toContain('previewHostRef={timing.cornerSlot && !keepPreviewInline ? setPreviewHost : undefined}');
     expect(app.match(/<TimerDeviceCenter/g)).toHaveLength(1);
     expect(app).not.toContain('app-shell--device-footer');
     expect(css).not.toContain('touch-action: pan-y');

@@ -10,7 +10,8 @@
  *    cube reset action with installed apps.
  */
 
-import { BatteryLevelIcon, TimerSmartCubeDeviceModal } from '@cuberoot/timer-ui';
+import { ConnectNextCube, TrainingCubeSelector, type CubeConnectionItem } from '@cuberoot/timer-ui/training-cubes';
+import { TimerSmartCubeDeviceModal } from '@cuberoot/timer-ui';
 import type { TimerSmartCubeAvailableDevice, TimerSmartCubeDeviceModalProps } from '@cuberoot/timer-ui';
 import {
   createTimerDeviceRegistry,
@@ -36,19 +37,11 @@ import {
 } from '@/lib/bluetooth';
 import { formatBluetoothError, isBluetoothSelectionCancelled } from '@cuberoot/shared/user-error';
 import type { BluetoothCubeHandle, ConnectStage, ConnectPickOptions } from '@/lib/bluetooth';
-import { BadgeCheck, Check, ExternalLink, LoaderCircle, Plus } from '@app-foundation/icons/lucide';
+import { ExternalLink } from '@app-foundation/icons/lucide';
 import { bluetoothConnectionLog } from '@/lib/bluetooth/connection-log';
 import { copyClipboardText } from '@/lib/clipboard';
 import { tr } from '@/i18n/tr';
 import '@cuberoot/timer-ui/external';
-
-interface CubeConnectionItem {
-  id: string;
-  name: string;
-  battery: number | null;
-  status: string;
-  statusLabel: string;
-}
 
 interface Props {
   title?: string;
@@ -132,7 +125,7 @@ const WEB_TIMER_DEVICE_REGISTRY = createTimerDeviceRegistry({
 function CopyConnectionLog() {
   const [copied, setCopied] = useState<boolean | null>(null);
   if (!bluetoothConnectionLog()) return null;
-  return <button type="button" className="modal-action-btn" onClick={async () => {
+  return <button type="button" className="bt-copy-log" onClick={async () => {
     setCopied(await copyClipboardText(bluetoothConnectionLog()));
   }}>
     {copied === true ? tr({ zh: '已复制连接日志', en: 'Connection log copied' })
@@ -322,42 +315,14 @@ export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cu
         reset: allowDeviceCalibration,
       }}
       className={`timer-modal bluetooth-modal${!macPrompt && !connectError ? ' bt-connected-modal' : ''}${connections?.length ? ' bt-training-modal' : ''}`}
-      deviceSelector={connections?.length ? resetSucceeded => <><ol className="bt-cube-list" aria-label={tr({ zh: '智能魔方连接顺序', en: 'Smart cubes in connection order' })}>
-        {connections.map((connection, index) => <li key={connection.id}>
-          <button type="button" className="bt-cube-option" aria-pressed={selectedConnectionId === connection.id}
-            aria-busy={connecting && selectedConnectionId === connection.id}
-            disabled={connecting || connectingNext} onClick={() => {
-              setConnectError(null);
-              setNextError(null);
-              onSelectConnection?.(connection.id);
-            }}>
-            <span className="bt-cube-number">{index + 1}</span>
-            <span className="bt-cube-info">
-              <strong className="bt-cube-name">{connection.name || tr({ zh: '智能魔方', en: 'Smart cube' })}</strong>
-              <span className="bt-cube-meta">
-                <span className="training-cube-status" data-status={connection.status}>
-                  {connecting && selectedConnectionId === connection.id
-                    ? tr({ zh: '连接中…', en: 'Connecting…' }) : connection.statusLabel}
-                </span>
-                {connection.status !== 'disconnected' && connection.battery !== null && <span className="bt-cube-battery"
-                  data-low={connection.battery <= 20} aria-label={tr({ zh: `电量 ${connection.battery}%`, en: `Battery ${connection.battery}%` })}>
-                  <BatteryLevelIcon level={connection.battery} width={18} height={12} />{connection.battery}%
-                </span>}
-              </span>
-            </span>
-            {resetSucceeded && selectedConnectionId === connection.id
-              ? <BadgeCheck className="bt-cube-selected" size={16} aria-hidden="true" />
-              : <Check className="bt-cube-selected" size={16} aria-hidden="true" />}
-          </button>
-        </li>)}
-      </ol>
-      {scramblers && connections.length >= 3 && <label className="bt-scrambler-count">
-        {tr({ zh: '陪练人数', en: 'Scramblers' })}
-        <select value={scramblers.count} onChange={e => scramblers.onChange(Number(e.target.value))}>
-          {connections.slice(1).map((_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
-        </select>
-      </label>}
-      </> : undefined}
+      deviceSelector={connections?.length ? resetSucceeded => <TrainingCubeSelector
+        connections={connections} language={language} selectedConnectionId={selectedConnectionId}
+        connecting={connecting} connectingNext={connectingNext} resetSucceeded={resetSucceeded}
+        scramblers={scramblers} onSelectConnection={id => {
+          setConnectError(null);
+          setNextError(null);
+          onSelectConnection?.(id);
+        }} /> : undefined}
       connectionFailure={connectError ? <ConnectFailure {...connectError} /> : undefined}
       intro={onSkipRememberedReconnect ? (
         <p className="bt-connected-help bt-reconnect-help">
@@ -373,7 +338,7 @@ export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cu
         empty: tr({ zh: '没有其他已授权的智能魔方', en: 'No other smart cubes have been authorized' }),
       } : undefined}
       onScan={fallbackPicker ? () => runConnect(() => fallbackPicker.connect()) : undefined}
-      actionsStart={onConnectNext ? <button type="button" className="timer-smart-cube-device__connect bt-connect-btn bt-cube-add" disabled={connectingNext || connecting} aria-busy={connectingNext}
+      actionsStart={onConnectNext ? <ConnectNextCube language={language} connectingNext={connectingNext} connecting={connecting}
           onClick={() => {
             setNextError(null);
             void onConnectNext().catch(error => {
@@ -381,11 +346,7 @@ export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cu
                 setNextError(formatBluetoothError(error, language, 'smart-cube'));
               }
             });
-          }}>
-          {connectingNext ? <LoaderCircle className="bt-cube-connecting" size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
-          {connectingNext ? tr({ zh: '连接中…', en: 'Connecting…' })
-            : tr({ zh: '连接下一个', en: 'Connect next' })}
-        </button> : undefined}
+          }} /> : undefined}
       footer={nextError ? <><p className="bt-cube-error" role="alert">{nextError}</p><CopyConnectionLog /></>
         : !connecting && canConnect && (!connected || process.env.NODE_ENV === 'development')
           ? <CopyConnectionLog /> : undefined}

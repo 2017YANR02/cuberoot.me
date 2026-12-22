@@ -53,6 +53,7 @@ export interface TimerSoloPageProps {
   resizeLabel?: string;
   topbar: Omit<TimerTopbarProps, 'actions'> & { liveStatus?: string };
   stage: Omit<TimerStageLayoutProps, 'children'>;
+  keepPreviewInline?: boolean;
   timing: Omit<ComponentProps<typeof TimingSurface>, 'layout'>;
   solver?: ReactNode;
   capturePreview?: ReactNode;
@@ -64,7 +65,7 @@ export interface TimerSoloPageProps {
 }
 /** Canonical Solo view. Routing, stores and device transports stay with hosts;
  * this component owns responsive placement and renders exactly one solver. */
-export function TimerSoloPage({ title, resizeLabel = 'Resize panel', topbar, stage, timing, solver, capturePreview, afterTiming, narrowRecap, hints, history, tools }: TimerSoloPageProps) {
+export function TimerSoloPage({ title, resizeLabel = 'Resize panel', topbar, stage, timing, keepPreviewInline, solver, capturePreview, afterTiming, narrowRecap, hints, history, tools }: TimerSoloPageProps) {
   const host = useHostViewportLayout();
   const hinge = host?.hinge;
   const wide = useTimerWideLayout();
@@ -83,11 +84,11 @@ export function TimerSoloPage({ title, resizeLabel = 'Resize panel', topbar, sta
       actions={topbar.liveStatus && <span role="status" className="timer-live-watch-status">{topbar.liveStatus}</span>}
       className={`timer-solo-topbar${stage.fullscreen ? ' timer-solo-topbar--fullscreen' : ''}${topbar.className ? ` ${topbar.className}` : ''}`}
       controls={<>{solver && <span className="solver-trigger-slot" ref={setSolverTriggerSlot} />}{topbar.controls}</>} />
-    <TimerStageLayout {...stage} inputRef={surfaceRef} previewHostRef={timing.cornerSlot ? setPreviewHost : undefined}
+    <TimerStageLayout {...stage} inputRef={surfaceRef} previewHostRef={timing.cornerSlot && !keepPreviewInline ? setPreviewHost : undefined}
       inputHandlers={{ onContextMenu, onMouseDown, onMouseUp, onPointerDown, onPointerUp, onPointerCancel }}
       className={`timer-solo-main timer-workspace-main timer-solver-stage${stage.className ? ` ${stage.className}` : ''}`}>
       {title && <h1 className="sr-only">{title}</h1>}
-      <TimingSurface {...canvas} surfaceRef={canvasRef} layout="solo" previewHost={previewHost} />
+      <TimingSurface {...canvas} surfaceRef={canvasRef} layout="solo" previewHost={keepPreviewInline ? null : previewHost} />
       {capturePreview && <div className="timer-solo-capture-preview" data-no-timer>{capturePreview}</div>}
       {!wide && narrowRecap && <div data-no-timer style={{ display: 'contents' }}>{narrowRecap}</div>}
       <div className="timer-solo-after-timing surface-chrome" data-no-timer hidden={stage.fullscreen}>

@@ -3621,7 +3621,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       />
 
       {/* ── Topbar ──────────────────────────────────────────── */}
-      <TimerSoloPage resizeLabel={tr({ zh: '拖动调整侧栏宽度', en: 'Drag to resize panel' })} tools={{
+      <TimerSoloPage keepPreviewInline={showTrainingCubes} resizeLabel={tr({ zh: '拖动调整侧栏宽度', en: 'Drag to resize panel' })} tools={{
           tool: tool,
           event: event,
           scramble: scramble,

@@ -76,6 +76,7 @@
   align-items: stretch;
 }
 .training-scramble-status {
+  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -87,34 +88,57 @@
 }
 .training-scramble-status > span { min-width: 0; overflow-wrap: anywhere; }
 
-.timing-surface--solo .timing-surface-sub:has(.training-cube-previews) {
+/* A group needs the full stage width and its own caption height, even
+   when the workspace normally fits a single fixed-aspect preview. */
+.timer-workspace .timing-surface--solo :is(.timing-surface-sub, .timing-surface-cube, .timing-surface-cube-frame):has(.training-cube-previews) {
   width: 100%;
   max-width: 100%;
-}
-.timing-surface--solo .timing-surface-cube-frame:has(.training-cube-previews) {
-  --cube-h: min(160px, 18dvh, 30vw);
-  width: 100%;
   height: auto;
+  max-height: none;
+  flex: none;
   aspect-ratio: auto;
 }
+.timer-workspace .timing-surface--solo .timing-surface-cube-frame:has(> .training-cube-previews) {
+  --solo-region-offset-y: max(0px, var(--solo-cube-offset-y, 0px));
+}
 .training-cube-previews {
+  container-type: inline-size;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: start;
   width: 100%;
   min-width: 0;
-  gap: 16px;
-  padding: 8px 2px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: thin;
+  gap: 16px 10px;
+  padding-block: 8px;
   box-sizing: border-box;
 }
-.training-cube-preview { flex: 0 0 calc(var(--cube-h) * 1.4); min-width: 0; margin: 0; }
-.training-cube-preview:first-child { margin-left: auto; }
-.training-cube-preview:last-child { margin-right: auto; }
-.training-cube-preview .timer-live-cube { height: var(--cube-h); }
-.training-cube-caption { display: grid; justify-items: center; gap: 3px; margin-top: 10px; }
-.training-cube-identity { display: flex; align-items: center; gap: 6px; max-width: 100%; }
-.training-cube-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.training-cube-preview {
+  container-type: inline-size;
+  flex: 1 1 118px;
+  max-width: 224px;
+  min-width: 0;
+  margin: 0;
+}
+/* Keep an odd last cube the same size as the pair above it. */
+@container (246px <= width < 374px) {
+  .training-cube-preview:not(:only-child) { max-width: calc((100% - 10px) / 2); }
+}
+.training-cube-preview .timer-live-cube {
+  --cube-h: min(76cqw, calc(min(160px, 18dvh) * var(--solo-cube-scale, 1)));
+  height: var(--cube-h);
+}
+.training-cube-preview .timer-live-cube svg { max-width: 100%; }
+.training-cube-caption {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 3px;
+  margin-top: 8px;
+  text-align: center;
+}
+.training-cube-identity { display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
+.training-cube-name { min-width: 0; overflow-wrap: anywhere; font-size: 12px; line-height: 1.4; }
 @media (prefers-reduced-motion: reduce) {
   .bt-cube-connecting { animation: none; }
 }

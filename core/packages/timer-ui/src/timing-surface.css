@@ -386,11 +386,11 @@ body .timing-surface .timer-display input.timer-manual-input:invalid { border-bo
 }
 
 /* Relative offsets keep each region's space in the layout when it moves. */
-.timing-surface--solo :is(.scramble-text, .scramble-src-row, .timer-display-wrap, .timing-surface-cube-frame) {
+.timing-surface--solo :is(.training-scramble-status, .scramble-text, .scramble-src-row, .timer-display-wrap, .timing-surface-cube-frame) {
   position: relative;
   top: calc(var(--solo-region-offset-y, 0px) * var(--solo-apply-offsets, 1));
 }
-.timing-surface--solo .scramble-text {
+.timing-surface--solo :is(.training-scramble-status, .scramble-text) {
   --solo-region-offset-y: max(var(--solo-scramble-min-offset-y, var(--solo-scramble-offset-y, 0px)), var(--solo-scramble-offset-y, 0px));
 }
 .timing-surface--solo .scramble-src-row { --solo-region-offset-y: var(--solo-source-offset-y, 0px); }
