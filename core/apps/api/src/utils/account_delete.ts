@@ -215,6 +215,8 @@ export const NOT_USER_OWNED: Readonly<Record<string, string>> = {
   recon_favorites: '私有复盘收藏通过 user_id 外键随 app_users 级联删',
   user_pets: '私人宠物领养与养成数据通过 user_id 外键随 app_users 级联删',
   drive_members: '网盘访问权限随 app_users 级联删',
+  timing_reviews: '仅归审查人所有，随其账号级联删除，不属于被审查选手',
+  timing_review_chunks: '仅归审查人所有，随其账号或审查记录级联删除',
   drive_nodes: '私有网盘元数据随 app_users 级联删,磁盘实体文件由注销流程清理',
   drive_uploads: '未完成上传随 app_users 级联删,临时文件由注销流程清理',
   drive_compressions: '压缩任务随原片级联删,请求者账号删除时置空',
