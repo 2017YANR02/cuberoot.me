@@ -5,6 +5,7 @@
  * 数帧工具 — ReconViewer 风格，支持多 Solve 和 Split Mark。
  * 加载本地视频，逐帧控制，标记帧，计算精确时间差。
  */
+import ReviewCapture, { useReviewTarget } from './ReviewCapture';
 import { inlineReviewVideoProps } from '@cuberoot/timer-ui/video/movie-player';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { copyClipboardText } from '@/lib/clipboard';
@@ -477,6 +478,8 @@ export default function FrameCountPage({ active, onReconstruct }: {
   const { t } = useTranslation();
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const reviewTarget = useReviewTarget();
+  const [capturing, setCapturing] = useState(false);
   const firstFramePlay = useRef<Promise<void> | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -598,6 +601,9 @@ export default function FrameCountPage({ active, onReconstruct }: {
     };
   }, [active]);
   // solveTime 派生自当前 active solve 的 time 字段 (每个 solve 自己的 time)
+  useEffect(() => {
+    if (reviewTarget) setSolves([{ name: 'Solve 1', marks: [], time: reviewTarget.time }]);
+  }, [reviewTarget]);
   const solveTime = solves[activeSolveIdx]?.time ?? '';
   const setSolveTime = useCallback((v: string) => {
     setSolves(prev => prev.map((s, i) => i === activeSolveIdx ? { ...s, time: v } : s));
@@ -1096,6 +1102,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
   const renumberSolves = (list: Solve[]) => list.map((s, i) => ({ ...s, name: `Solve ${i + 1}` }));
 
   const addSolve = useCallback(() => {
+    if (reviewTarget) return;
     setSolves(prev => {
       const next = renumberSolves([...prev, { name: '', marks: [], time: '' }]);
       setActiveSolveIdx(next.length - 1);
@@ -1103,7 +1110,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
     });
     setSelectedMarkIdx(null);
     showToast(t('frameCount.toast.solveAdded'));
-  }, [showToast, t]);
+  }, [reviewTarget, showToast, t]);
 
   const removeSolve = useCallback(() => {
     if (solves.length <= 1) {
@@ -1214,7 +1221,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
 
   const shiftSolve = useCallback((index: number, frames: number, preview = false, markIndex?: number) => {
     const solve = solves[index];
-    if (!solve || solve.marks.length < 2 || sourceEnd < 0) return;
+    if (!solve || solve.marks.length < 2 || sourceEnd < 0 || capturing) return;
     const { min, max } = solveShiftBounds(solve, sourceEnd);
     if (min > 0 || max < 0) return;
     const offset = Math.max(min, Math.min(max, Math.round(frames)));
@@ -1233,7 +1240,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       setSolves(prev => prev.map((item, i) => i === index && item === solve ? shifted : item));
     }
     seekToFrame(shifted.marks[anchor].frame);
-  }, [solves, sourceEnd, activeSolveIdx, selectedMarkIdx, seekToFrame]);
+  }, [solves, sourceEnd, capturing, activeSolveIdx, selectedMarkIdx, seekToFrame]);
 
   const shiftBounds = solveShiftBounds(activeSolve, sourceEnd);
 
@@ -1338,6 +1345,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       }
     }
 
+    if (reviewTarget) defaultTime = reviewTarget.time;
     const finalSolves = initialSolves && initialSolves.length > 0
       ? initialSolves.map((s, i) => i === 0 && !hasTimes && !s.time ? { ...s, time: defaultTime } : s)
       : [{ name: 'Solve 1', marks: [], time: defaultTime }];
@@ -1357,7 +1365,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       setVideoFps(detected && detected > 0 ? detected : 60);
     }
     setReadyFile(file);
-  }, [videoSrc]);
+  }, [videoSrc, reviewTarget]);
 
   const rememberDirectory = useCallback(async (dir: FileSystemDirectoryHandle) => {
     const promoted = await fsPromoteDir(rememberedDirsRef.current, dir);
@@ -1455,11 +1463,12 @@ export default function FrameCountPage({ active, onReconstruct }: {
     if (file.name.startsWith('._')) return;
     await saveQueueRef.current;
     await restoringDirsRef.current;
-    if (await tryLoadViaRememberedDir(file)) return;
+    // A private session never reads or overwrites the original video's sidecar.
+    if (!reviewTarget && await tryLoadViaRememberedDir(file)) return;
     setSaveTarget(null);
     setSaveStatus('permission');
     await loadFile(file);
-  }, [loadFile, tryLoadViaRememberedDir]);
+  }, [loadFile, tryLoadViaRememberedDir, reviewTarget]);
 
   // 启动时恢复记忆的目录列表(不 prompt 权限,等用户操作时再请求)
   useEffect(() => {
@@ -1504,6 +1513,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
   }, [importVideo]);
 
   useEffect(() => {
+    if (window.frameElement?.hasAttribute('data-review-label')) return;
     const pending = consumePendingVideo();
     if (pending) void importVideo(pending);
   }, [importVideo]);
@@ -1541,7 +1551,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       return e.key.toLowerCase();
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (shiftPreview) { e.preventDefault(); return; }
+      if (capturing || shiftPreview) { e.preventDefault(); return; }
       const target = e.target;
       const key = shortcutKey(e);
       if (target instanceof HTMLElement && target.isContentEditable) return;
@@ -1730,7 +1740,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [shiftPreview, shiftSolve, activeSolveIdx, timeline, active, frameMode, sourceEnd, startPlayback, togglePlay, stepFrames, stepSeconds, currentFrame, addMark, addSolve, copyToClipboard, videoFps, totalFrames, frameBufferReady, getFrame, prefetch, useCanvasDisplay, navigateMarkGlobal, solves.length, t]);
+  }, [capturing, shiftPreview, shiftSolve, activeSolveIdx, timeline, active, frameMode, sourceEnd, startPlayback, togglePlay, stepFrames, stepSeconds, currentFrame, addMark, addSolve, copyToClipboard, videoFps, totalFrames, frameBufferReady, getFrame, prefetch, useCanvasDisplay, navigateMarkGlobal, solves.length, t]);
 
   // Shift+滚轮逐帧
   useEffect(() => {
@@ -2245,10 +2255,42 @@ export default function FrameCountPage({ active, onReconstruct }: {
       hidden={!active}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
+      onDrop={capturing ? e => e.preventDefault() : handleDrop}
     >
       {/* ── 主体：视频 + 右侧面板 ── */}
-      <div className="fc-main">
+      {reviewTarget && <ReviewCapture label={reviewTarget.label} solve={activeSolve} fps={videoFps}
+        method={startFrameMethod} total={totalFrames} busy={capturing} setBusy={setCapturing}
+        ready={!!videoFile && videoFile === readyFile && !cropMode && !decoderDead && !playing}
+        seek={async (frame, index) => {
+          const video = videoRef.current;
+          if (!video || !video.paused) throw new Error('Pause first');
+          setSelectedMarkIdx(index);
+          seekToFrame(frame);
+          const until = performance.now() + 8000;
+          while (performance.now() < until) {
+            await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+            if (!video.isConnected || currentFrameRef.current !== frame || !video.paused) throw new Error('Frame changed');
+            if (frameBufferReady) {
+              const bitmap = getFrame(frame);
+              if (!bitmap) continue;
+              // Repaint the exact indexed frame even if a previous scrub left a preview on top.
+              const canvas = canvasRef.current;
+              if (!canvas) throw new Error('Missing frame surface');
+              canvas.width = bitmap.width;
+              canvas.height = bitmap.height;
+              canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+              setUseCanvasDisplay(true);
+              return;
+            }
+            if (!video.seeking && video.readyState >= 2 && video.videoWidth > 0
+              && (timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps)) === frame) {
+              setUseCanvasDisplay(false);
+              return;
+            }
+          }
+          throw new Error('Frame not ready');
+        }} />}
+      <div className="fc-main" inert={capturing}>
         {/* 左侧：视频区域 */}
         <div className="fc-video-col">
           {/* 视频和工具栏已覆盖面板，避免播放时逐帧合成整块背景滤镜。 */}
@@ -2469,7 +2511,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
             <input ref={fileInputRef} type="file" accept="video/*" className="fc-file-input fc-page-input" onChange={handleFileSelect} />
           </div>
 
-          {canReconstruct && <div data-site-surface="panel" className="fc-panel fc-controls-wrap">
+          {!reviewTarget && canReconstruct && <div data-site-surface="panel" className="fc-panel fc-controls-wrap">
             <button type="button" className="btn-secondary fc-reconstruct-btn" onClick={reconstruct}>
               {tr({ zh: '复盘此区间', en: 'Reconstruct this range' })}<ArrowRight size={16} aria-hidden />
             </button>
@@ -2512,7 +2554,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
               </div>
             </div>
 
-            {videoFile && (saveTarget?.file !== videoFile || saveStatus === 'error') && (
+            {!reviewTarget && videoFile && (saveTarget?.file !== videoFile || saveStatus === 'error') && (
               <div className="fc-save-status" role="status">
                 {saveTarget?.file === videoFile
                   ? tr({ zh: '标记保存失败。请重新选择视频所在文件夹以重试。', en: 'Saving failed. Choose the video folder again to retry.' })

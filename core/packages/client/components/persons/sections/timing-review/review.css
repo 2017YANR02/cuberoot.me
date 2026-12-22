@@ -1,0 +1,40 @@
+.trv { display:grid; gap:14px; min-width:0; color:var(--foreground); font-size:14px; line-height:1.45; }
+.trv-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; overflow-wrap:anywhere; }
+.wp-tab-body > .trv-bar { margin:0 0 14px; font-size:13px; color:var(--muted-foreground); }
+.trv-bar strong { margin-inline-end:auto; }
+.trv-bar > .btn-primary { margin-inline-start:auto; }
+.trv fieldset { display:grid; border:0; padding:0; min-width:0; gap:14px; margin:0; }
+.trv :is(label:not(:has(button)),.trv-file) { display:grid; gap:5px; min-width:0; font-size:13px; }
+.trv :is(input:not([type=checkbox]),textarea,select) {
+  color:var(--foreground); background:var(--muted); border:1px solid var(--border-default);
+  border-radius:10px; padding:8px 10px; min-width:0; max-width:100%; font:inherit; resize:vertical;
+}
+.trv button { font-size:inherit; cursor:pointer; }
+.trv button:disabled { cursor:default; opacity:.55; }
+.trv button[aria-pressed=true].btn-secondary { color:var(--accent); background:var(--accent-soft); box-shadow:inset 0 0 0 1px var(--accent); }
+.trv-remove,.trv [role=alert] { color:var(--destructive); }
+.trv-remove { background:none; border:none; padding:4px 0; }
+.trv-grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); align-items:center; }
+.settings-dialog:has(.trv-editor) { width:min(100%,740px); }
+.settings-dialog:has(.trv-large) { width:min(100%,1500px); }
+.trv-large img,.trv-file :is(img,video) { display:block; width:100%; border-radius:8px; }
+.trv-file > button:has(img) { padding:0; background:none; border:0; cursor:zoom-in; }
+.trv-file .trv-bar { justify-content:space-between; font-size:12px; }
+.trv-file span { overflow-wrap:anywhere; }
+.trv-session[open] { position:fixed; display:flex; flex-direction:column; background:var(--background); color:var(--foreground);
+  inset:0; padding:0; margin:0; width:100%; height:100dvh; max-width:none; max-height:none; border:none; }
+body:has(.trv-session[open]) { overflow:hidden; }
+.trv-session iframe { border:none; flex:1; min-height:0; width:100%; }
+.trv-return { align-self:flex-end; order:-1; margin:6px 12px 0; font-size:13px; }
+.trv-session-error { order:-1; color:var(--destructive); padding:8px; background:var(--card); border:none; }
+.wp-attempts-flow button.trv-attempt { border:0; background:none; font:inherit; padding:0; color:inherit; cursor:pointer; }
+.wp-attempts-flow button.trv-attempt:is(:hover,[data-status]) { color:var(--accent); box-shadow:inset 0 -2px var(--accent); }
+.wp-attempts-flow button.trv-attempt[data-status=clear] { color:var(--signal-success); box-shadow:inset 0 -2px currentColor; }
+.trv-attempt sup { margin-left:2px; }
+.trv-list { display:grid; gap:0; }
+.trv-item { display:flex; align-items:center; gap:12px; border-top:1px solid var(--border-default); }
+.trv-item button { padding:12px 0; background:none; color:inherit; text-align:start; border:0;
+  display:flex; flex:1; flex-wrap:wrap; gap:6px 14px; overflow-wrap:anywhere; align-items:center; }
+.trv-item button:hover strong { color:var(--accent); }
+.trv-item strong { margin-inline-end:auto; font-variant-numeric:tabular-nums; }
+.trv-item small { color:var(--muted-foreground); }
