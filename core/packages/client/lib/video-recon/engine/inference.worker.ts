@@ -39,6 +39,14 @@ interface OrtStage extends StageSurface {
   gpuBuffer?: GPUBuffer;
   gpuTensor?: Ort.Tensor;
   gpuShape?: string;
+  graph?: {
+    device: GPUDevice;
+    input?: Ort.Tensor;
+    output: Ort.Tensor;
+    buffer: GPUBuffer;
+    readback: GPUBuffer;
+    baseUrl: string;
+  };
 }
 type Stage = OrtStage | (StageSurface & { fallback: () => Promise<OrtStage> });
 let pose: Stage | undefined;
@@ -52,7 +60,7 @@ const tracker = new RoiTracker();
 const observations = new RecordedFrameObservations();
 const send = (message: WorkerResponse) => scope.postMessage(message);
 
-async function loadSession(baseUrl: string, variant: ModelVariant, reportBytes: (bytes: number) => void) {
+async function loadSession(baseUrl: string, variant: ModelVariant, reportBytes: (bytes: number) => void, capture: boolean) {
   const { bytes, sha256 } = await loadModelBytes(baseUrl, variant, reportBytes);
   const identity = { file: variant.file, size: variant.size, bytes: bytes.byteLength, sha256 };
   reportBytes(identity.bytes);
@@ -60,6 +68,7 @@ async function loadSession(baseUrl: string, variant: ModelVariant, reportBytes: 
     const session = await ort.InferenceSession.create(bytes, {
       executionProviders: [backend],
       graphOptimizationLevel: "all",
+      ...(capture && { enableGraphCapture: true }),
     });
     return { session, identity };
   } finally {
@@ -83,8 +92,26 @@ async function loadStage(
   baseUrl: string,
   variant: ModelVariant,
   reportBytes: (bytes: number) => void,
+  capture = false,
 ): Promise<OrtStage> {
-  const { session, identity } = await loadSession(baseUrl, variant, reportBytes);
+  const { session, identity } = await loadSession(baseUrl, variant, reportBytes, capture);
+  if (capture) {
+    // Only the fixed-size pose network can bind the same GPU buffers on
+    // every run. Capture the first real input, not a temporary CPU tensor.
+    try {
+      const device = await ort.env.webgpu.device;
+      const gpu = await (await import("./gpu-preprocess")).GpuPreprocessor.create(device);
+      const dims = variant.outputShape;
+      const size = dims.reduce((n, d) => n * d, Float32Array.BYTES_PER_ELEMENT);
+      const buffer = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+      const readback = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const output = ort.Tensor.fromGpuBuffer(buffer, { dataType: "float32", dims });
+      return { ...stageSurface(variant), session, identity, gpu, graph: { baseUrl, device, buffer, readback, output } };
+    } catch (error) {
+      await session.release();
+      throw error;
+    }
+  }
   const input = new ort.Tensor(
     "float32",
     new Float32Array(3 * variant.size ** 2),
@@ -242,6 +269,39 @@ async function runStage(
     ]);
     profile.tensorMs = performance.now() - mark;
   }
+  if (stage.graph) {
+    const { device, buffer, readback, output, baseUrl } = stage.graph;
+    try {
+      if (gpu) {
+        stage.graph.input ??= input;
+        if (stage.graph.input !== input) throw new Error("Pose input buffer changed");
+        mark = performance.now();
+        await stage.session.run({ [variant.inputName]: input }, { [variant.outputName]: output });
+        const encoder = device.createCommandEncoder();
+        encoder.copyBufferToBuffer(buffer, 0, readback, 0, buffer.size);
+        device.queue.submit([encoder.finish()]);
+        await readback.mapAsync(GPUMapMode.READ);
+        try {
+          const data = new Float32Array(readback.getMappedRange()).slice();
+          profile.graphCapture = true;
+          profile.inferenceMs = performance.now() - mark;
+          return { data, dims: variant.outputShape, ms: profile.inferenceMs, profile };
+        } finally {
+          readback.unmap();
+        }
+      }
+      input.dispose();
+    } catch (error) {
+      console.warn("Pose graph replay failed, retrying the same frame.", error);
+    }
+    // CPU inputs (transparent stills) and unsupported GPU paths must never
+    // replay stale bindings. Keep the current bitmap and tracker intact.
+    await stage.session.release().catch(() => {});
+    buffer.destroy();
+    readback.destroy();
+    pose = await loadStage(baseUrl, variant, () => {});
+    return runStage(pose, bitmap, t, preserveAlpha);
+  }
   let outputs: Ort.InferenceSession.ReturnType | undefined;
   let resultData: Float32Array;
   let dims: readonly number[];
@@ -310,7 +370,12 @@ scope.onmessage = async ({ data }) => {
         };
         report(totalBytes);
       } else {
-        pose = await loadStage(data.baseUrl, variant, received => report(bboxBytes + received));
+        const progress = (received: number) => report(bboxBytes + received);
+        const capture = backend === "webgpu" && preprocessing === "gpu" && /Android/i.test(navigator.userAgent);
+        pose = await loadStage(data.baseUrl, variant, progress, capture).catch(error => {
+          if (!capture) throw error;
+          return loadStage(data.baseUrl, variant, progress);
+        });
       }
       tracker.reset();
       send({

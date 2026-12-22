@@ -284,8 +284,13 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
     const move = timeline.findLast(item => item.offset <= offset);
     onSeek(start + (move?.timestampMs ?? openingMs) / 1000);
   } };
+  const createVideo = creation && !editing && verifiedDraft?.cues?.length ? () => {
+    creation.pause();
+    setCreating({ draft: verifiedDraft, track: movieTrack(shareMovie?.wireframes?.()) });
+  } : undefined;
   const shareButton = shareMovie && result && !editing && <VideoShareButton
     key={JSON.stringify([shareMovie.file.name, shareMovie.file.lastModified, start, end, displayScramble, solution, openingRotation])}
+    onCreateVideo={creation && !solutionOnly ? createVideo ?? null : undefined}
     language={language} transport={{ apiUrl: directApiUrl, fetcher: sessionFetch, token: getSessionToken, origin: window.location.origin }}
     snapshot={() => ({
       text: solution, scramble: displayScramble, captionHeader, timeline, openingMs, rawScramble: scramble, rawMoves: observation.moves,
@@ -330,9 +335,9 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
         formattedText={clipboard} sourceText={sourceText} copyKey={view === 'source' ? sourceText : clipboard}
         imageRef={imageRef} imageName="video-recon" onEdit={editing ? undefined : () => setEdit({ result, text: solution, timeline })}>
         {shareButton}
-        {creation && !editing && verifiedDraft?.cues?.length ? <button type="button" className="btn-primary"
-          onClick={() => { creation.pause();
-            setCreating({ draft: verifiedDraft, track: movieTrack(shareMovie?.wireframes?.()) }); }}>{t('制作视频', 'Make video')}</button> : null}
+        {!shareMovie && createVideo && <button type="button" className="btn-primary" onClick={createVideo}>
+          {t('制作视频', 'Make video')}
+        </button>}
       </ReconNotationToolbar>
       {creation && !editing && !verifiedDraft?.cues?.length && <p className="video-recon-muted">
         {t('解法或分段时间不完整，暂时无法制作视频。', 'Video creation needs a verified solution and stage timings.')}

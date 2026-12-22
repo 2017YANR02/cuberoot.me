@@ -76,6 +76,22 @@ export class FramePresenter {
       overlay?.(context, width, height);
       return;
     }
+    const framing = this.framing;
+    // On a stable, uncropped canvas both draws finish in the same JS task.
+    // Keep the raw frame for redraws, but skip the full-size intermediate blit.
+    if (overlay && !framing && target.width === width && target.height === height) {
+      const ctx = target.getContext("2d")!;
+      ctx.save();
+      try {
+        ctx.globalCompositeOperation = "copy";
+        ctx.drawImage(source, 0, 0, width, height);
+        ctx.globalCompositeOperation = "source-over";
+        overlay(ctx, width, height);
+      } finally {
+        ctx.restore();
+      }
+      return;
+    }
     let image = source;
     if (overlay) {
       if (
@@ -92,7 +108,6 @@ export class FramePresenter {
     }
     // Only this final blit touches the visible frame. Resizing happens after
     // composition too, so a new source size cannot clear the old view early.
-    const framing = this.framing;
     const crop = cropPixels(framing, width, height);
     const targetWidth = crop?.width ?? width, targetHeight = crop?.height ?? height;
     if (target.width !== targetWidth) target.width = targetWidth;

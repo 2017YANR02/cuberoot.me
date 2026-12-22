@@ -83,16 +83,20 @@ export function ReviewDetails({ view, elapsed, onSeek, lastMoveTime }: {
   const count = issues.length;
   const label = t('问题帧', 'Problem frames');
   const title = t('复盘详情', 'Reconstruction details');
-  const duration = elapsed && (elapsed.complete ? t(`复盘用时 ${seconds(elapsed.totalMs)} 秒`, `Reconstruction time ${seconds(elapsed.totalMs)} s`)
-    : t(`分析用时 ${seconds(elapsed.totalMs)} 秒`, `Analysis time ${seconds(elapsed.totalMs)} s`));
+  // Reserve the result button while the detector runs so wrapped controls stay put.
+  const duration = (value: string) => !elapsed || elapsed.complete ? t(`复盘用时 ${value} 秒`, `Reconstruction time ${value} s`)
+    : t(`分析用时 ${value} 秒`, `Analysis time ${value} s`);
+  const elapsedLabel = elapsed && duration(seconds(elapsed.totalMs));
   const skipped = view.searchResult?.skipped_spans;
   return <>
-    <button data-review-button className="btn-secondary review-details-trigger" type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-      <span>{label} {count}</span>{duration && <span>{duration}</span>}
+    <button data-review-button className="btn-secondary review-details-trigger" type="button" aria-haspopup="dialog"
+      style={elapsed ? undefined : { visibility: 'hidden' }} onClick={() => setOpen(true)}>
+      <span aria-hidden="true">{label} 000 {duration('000.00')}</span>
+      <span>{label} {count} {elapsedLabel}</span>
     </button>
     {open && <SettingsDialog label={title} heading panelClassName="review-details-panel" onClose={() => setOpen(false)}>
       {close => <div className="video-recon-modal-body review-details">
-        {elapsed && <div className="video-recon-actions"><strong>{duration}</strong>
+        {elapsed && <div className="video-recon-actions"><strong>{elapsedLabel}</strong>
           <span className="video-recon-muted">{t(`点击开始后 ${seconds(elapsed.processingMs)} 秒`, `${seconds(elapsed.processingMs)} s after starting`)}</span>
         </div>}
         {!view.cubeSolved && <ReviewFailure view={view} lastMoveTime={lastMoveTime} />}

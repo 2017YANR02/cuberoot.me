@@ -637,7 +637,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   const presenter = new FramePresenter();
   const hands = new HandSkeleton(status => {
     state.handStatus = status;
-    redrawOverlay();
+    // A running review already paints the latest landmarks on each frame.
+    // Keep immediate feedback for toggles, completion and paused previews.
+    if (!state.running || typeof status !== 'number' || status === 0) redrawOverlay();
   });
   let timer = 0,
     generation = 0,

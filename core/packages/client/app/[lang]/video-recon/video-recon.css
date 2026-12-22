@@ -83,6 +83,24 @@
   line-height: 1.35;
 }
 
+.video-hand-label { position: relative; }
+.video-hand-label small {
+  position: absolute;
+  inset: 100% 0 auto;
+  text-align: center;
+  font-size: 0.6875rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.video-recon-page .review-details-trigger {
+  display: inline-grid;
+  padding-inline: 8px;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.review-details-trigger > span { grid-area: 1 / 1; }
+.review-details-trigger > [aria-hidden] { visibility: hidden; }
+
 .video-recon-modes button[aria-pressed='true'] {
   border-color: var(--accent);
   color: var(--accent);
@@ -544,6 +562,15 @@
 }
 
 @media (max-width: 720px) {
+  /* Let the view selector shrink before wrapping any toolbar icons. */
+  .video-recon-notation > .detail-notation-toolbar:not(:has(> [role="status"])) {
+    flex-wrap: nowrap;
+  }
+
+  .video-recon-notation > .detail-notation-toolbar > :is(.detail-source-copy, .compact-select) {
+    flex-shrink: 0;
+  }
+
   .video-recon-columns {
     grid-template-columns: minmax(0, 1fr);
   }

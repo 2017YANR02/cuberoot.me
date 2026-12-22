@@ -43,15 +43,26 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
   horizontal[id.y * p.view.x + id.x] = vec4<f32>(sum, 0.0);
 }
 `;
-const verticalShader =
-  params +
+const writeNormalized = `
+  let at = id.y * p.inputSize.x + id.x;
+  let plane = p.inputSize.x * p.inputSize.y;
+  // A 256-value LUT preserves Math.fround(byte / 255) exactly, independently
+  // of GPU division/reciprocal accuracy. This writes NCHW directly for ORT.
+  output[at] = normalized[rgb.r];
+  output[plane + at] = normalized[rgb.g];
+  output[plane * 2u + at] = normalized[rgb.b];
+`;
+function verticalShader(direct: boolean) {
+  return params +
   `
 struct Tap { index: u32, weight: f32 }
 @group(0) @binding(0) var<storage, read> horizontal: array<vec4<f32>>;
 @group(0) @binding(1) var<uniform> p: Params;
 @group(0) @binding(2) var<storage, read> offsets: array<u32>;
 @group(0) @binding(3) var<storage, read> taps: array<Tap>;
-@group(0) @binding(4) var<storage, read_write> pixels: array<vec4<u32>>;
+${direct ? `@group(0) @binding(4) var<storage, read_write> output: array<f32>;
+@group(0) @binding(5) var<storage, read> normalized: array<f32>;`
+: "@group(0) @binding(4) var<storage, read_write> pixels: array<vec4<u32>>;"}
 fn roundEven(v: vec3<f32>) -> vec3<u32> {
   let base = vec3<u32>(floor(v));
   let fraction = v - floor(v);
@@ -70,9 +81,10 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
   // Preserve OpenCV's existing half-up rounding for the exact 2x case.
   // Crop dimensions are never snapped or changed to enter this case.
   if (p.fast2 != 0u) { rgb = min(vec3<u32>(floor(sum + 0.5)), vec3<u32>(255u)); }
-  pixels[id.y * p.view.x + id.x] = vec4<u32>(rgb, 255u);
+  ${direct ? writeNormalized : "pixels[id.y * p.view.x + id.x] = vec4<u32>(rgb, 255u);"}
 }
 `;
+}
 function linearShader(textureSource: boolean) {
   return (
     params +
@@ -107,13 +119,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     // interpolation and final 8-bit rounding without float32 precision loss.
     rgb = (top * yy.z + bottom * yy.w + vec3<u32>(2097152u)) >> vec3<u32>(22u);
   }
-  let at = id.y * p.inputSize.x + id.x;
-  let plane = p.inputSize.x * p.inputSize.y;
-  // A 256-value LUT preserves Math.fround(byte / 255) exactly, independently
-  // of GPU division/reciprocal accuracy. This writes NCHW directly for ORT.
-  output[at] = normalized[rgb.r];
-  output[plane + at] = normalized[rgb.g];
-  output[plane * 2u + at] = normalized[rgb.b];
+  ${writeNormalized}
 }
 `
   );
@@ -140,6 +146,7 @@ export class GpuPreprocessor {
     private readonly device: GPUDevice,
     private readonly hPipeline: GPUComputePipeline,
     private readonly vPipeline: GPUComputePipeline,
+    private readonly directPipeline: GPUComputePipeline,
     private readonly posePipeline: GPUComputePipeline,
     private readonly bboxPipeline: GPUComputePipeline,
   ) {
@@ -160,13 +167,14 @@ export class GpuPreprocessor {
           entryPoint: "main",
         },
       });
-    const [h, v, pose, bbox] = await Promise.all([
+    const [h, v, direct, pose, bbox] = await Promise.all([
       pipeline(horizontalShader),
-      pipeline(verticalShader),
+      pipeline(verticalShader(false)),
+      pipeline(verticalShader(true)),
       pipeline(linearShader(false)),
       pipeline(linearShader(true)),
     ]);
-    return new GpuPreprocessor(device, h, v, pose, bbox);
+    return new GpuPreprocessor(device, h, v, direct, pose, bbox);
   }
   private upload(data: Uint32Array | Float32Array) {
     const buffer = this.device.createBuffer({
@@ -299,6 +307,9 @@ export class GpuPreprocessor {
       pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8));
       pass.end();
     };
+    // The exported 256px pose model already matches the area-resized view.
+    // Write its rounded bytes through the same lookup table without a second resize.
+    const direct = isPose && vw === t.inputWidth && vh === t.inputHeight;
     if (isPose) {
       const bytes = vw * height * 16;
       if (!this.horizontal || bytes > this.horizontal.size) {
@@ -308,7 +319,7 @@ export class GpuPreprocessor {
           usage: GPUBufferUsage.STORAGE,
         });
       }
-      if (!this.viewPixels || vw * vh * 16 > this.viewPixels.size) {
+      if (!direct && (!this.viewPixels || vw * vh * 16 > this.viewPixels.size)) {
         this.viewPixels?.destroy();
         this.viewPixels = device.createBuffer({
           size: vw * vh * 16,
@@ -330,19 +341,20 @@ export class GpuPreprocessor {
         height,
       );
       execute(
-        this.vPipeline,
+        direct ? this.directPipeline : this.vPipeline,
         [
           { buffer: this.horizontal! },
           { buffer: this.uniform },
           { buffer: ys.offsets },
           { buffer: ys.taps },
-          { buffer: this.viewPixels! },
+          { buffer: direct ? this.input! : this.viewPixels! },
+          ...(direct ? [{ buffer: this.normalized }] : []),
         ],
         vw,
         vh,
       );
     }
-    execute(
+    if (!direct) execute(
       isPose ? this.posePipeline : this.bboxPipeline,
       [
         isPose ? { buffer: this.viewPixels! } : this.texture!.createView(),

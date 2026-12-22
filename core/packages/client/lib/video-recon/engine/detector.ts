@@ -12,6 +12,7 @@ export {
 export interface StageTimings {
   preprocessing?: "cpu" | "gpu";
   gpuSubmitMs?: number;
+  graphCapture?: boolean;
   pixelReadMs: number;
   resizeMs: number;
   tensorMs: number;

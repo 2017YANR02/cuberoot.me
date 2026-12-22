@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { browserClipboardTransport, useClipboardFeedback } from '../browser-clipboard';
+import { CompactSelect } from '../CompactSelect';
 import { CopySuccessIcon } from '../CopySuccessIcon';
 import { Spinner } from '../Spinner';
 import { Tooltip } from '../Tooltip';
@@ -14,7 +15,9 @@ export interface VideoShareTransport {
   origin: string;
 }
 
-export function VideoShareButton({ transport, snapshot, upload, language }: {
+export function VideoShareButton({ transport, snapshot, upload, language, onCreateVideo }: {
+  /** Omit for share-only views. Null keeps creation visible while the draft is unavailable. */
+  onCreateVideo?: (() => void) | null;
   transport: VideoShareTransport; snapshot(): VideoReviewSnapshot;
   upload(url: string, token: string): Promise<number>; language: 'zh' | 'en';
 }) {
@@ -82,13 +85,27 @@ export function VideoShareButton({ transport, snapshot, upload, language }: {
     } finally { pending.current = false; setBusy(false); }
   }
   const copiedLabel = t('分享链接已复制', 'Share link copied');
-  const label = busy ? t('正在生成链接...', 'Generating link...') : feedback?.copied ? copiedLabel : t('分享复盘和原视频', 'Share review and original video');
+  const menu = onCreateVideo !== undefined;
+  const label = busy ? t('正在生成链接...', 'Generating link...') : feedback?.copied ? copiedLabel
+    : menu ? t('分享', 'Share') : t('分享复盘和原视频', 'Share review and original video');
+  const icon = busy ? <Spinner size={14} /> : feedback?.copied ? <CopySuccessIcon size={14} /> : <Share2 size={14} aria-hidden />;
   return <>
-    <Tooltip content={label}>{tip => (
+    {menu ? <CompactSelect<'link' | 'video'>
+      unstyledTrigger triggerClassName="detail-source-copy" showArrow={false} mobileSheet keyboardListNavigation
+      label={icon} ariaLabel={label} title={label} disabled={busy}
+      items={[
+        { value: 'link', label: t('分享链接', 'Share link') },
+        { value: 'video', label: t('制作视频', 'Make video'), disabled: !onCreateVideo },
+      ]}
+      onChange={action => {
+        if (action === 'link') void share();
+        else onCreateVideo?.();
+      }}
+    /> : <Tooltip content={label}>{tip => (
       <button {...tip} type="button" className="detail-source-copy" aria-label={label} aria-busy={busy} aria-disabled={busy} onClick={() => void share()}>
-        {busy ? <Spinner size={14} /> : feedback?.copied ? <CopySuccessIcon size={14} /> : <Share2 size={14} aria-hidden />}
+        {icon}
       </button>
-    )}</Tooltip>
+    )}</Tooltip>}
     {link && feedback?.copied === false && <>
       <span role="status">{t('复制下方链接即可分享', 'Copy the link below to share')}</span>
       <input readOnly aria-label={t('分享链接', 'Share link')} value={link} onFocus={e => e.target.select()} />

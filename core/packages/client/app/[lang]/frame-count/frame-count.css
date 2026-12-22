@@ -84,6 +84,12 @@
   width: min(100%, 400px);
   justify-self: center;
 }
+@media (max-width: 720px) {
+  /* Keep the cube anchored to the player when live moves become the full analysis. */
+  .fc-review[data-mode="detector"] .video-recon-results {
+    grid-template-areas: "source" "cube" "notation";
+  }
+}
 @media (min-width: 769px) {
   .fc-review[data-mode="detector"] .video-recon-results {
     --video-stage-height: clamp(180px, min(48dvh, 100dvh - 348px), 560px);

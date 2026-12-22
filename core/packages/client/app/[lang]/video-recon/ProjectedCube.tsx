@@ -1,4 +1,5 @@
 import { ReviewCubeOrbit } from '@cuberoot/timer-ui/video/cube-orbit';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { useCopy } from '@/hooks/useCopy';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
@@ -62,6 +63,9 @@ export function ProjectedCube({ engine, onEngineChange, solidFoundation = false,
   const setup = useMemo(() => initialGripMoves(timeline, notationView), [timeline, notationView]);
   const algorithm = [...setup, ...tokens.map(token => token.move)].join(' ');
   const { copy, feedback } = useCopy({ scope: algorithm, persist: 'all' });
+  // During mobile analysis draw each measured pose once. Intermediate
+  // animation frames compete with the next detector pass on the same GPU.
+  const mobile = useIsMobile();
   const activeFrame = tokens.findLast(token => token.frame <= sourceFrame)?.frame;
 
   const sample = useCallback((frame: number) => projectedCubeAtFrame(timeline,frame), [timeline]);
@@ -88,7 +92,7 @@ export function ProjectedCube({ engine, onEngineChange, solidFoundation = false,
   return <div className="video-recon-cube">
     <ReviewCubeOrbit engine={engine} onEngineChange={onEngineChange} solidFoundation={solidFoundation} t={t}
       pose={pose} live={live} sourceTimestamp={sourceTimestamp} clockFps={clockFps} reviewPlayback={reviewPlayback}
-      sample={timeline.length ? sample : undefined} transitionFor={layerTransition} transitionMs={live ? timing.frameIntervalMs : timing.transitionMs}
+      sample={timeline.length ? sample : undefined} transitionFor={live && mobile ? undefined : layerTransition} transitionMs={live ? timing.frameIntervalMs : timing.transitionMs}
       orientation={orientation} setOrientation={setOrientation} openingView={openingView.current} />
     {(live || analysis || sourceNotation || children) && <section className="video-recon-result-notation" aria-label={t('复盘结果', 'Reconstruction')}>
       {live ? <LiveVideoNotation key={JSON.stringify([liveScramble, solveStart])}

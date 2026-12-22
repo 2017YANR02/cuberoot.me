@@ -12,7 +12,9 @@ export function HandSkeletonToggle({ status, onChange, disabled }: {
   const active = status === 'ready' || typeof status === 'number';
   return <>
     <BoolToggle value={active} onChange={onChange} disabled={disabled} ariaLabel={label}
-      label={typeof status === 'number' ? `${label} ${status}%` : label} />
+      label={<span className="video-hand-label">{label}
+        {typeof status === 'number' && <small>{status}%</small>}
+      </span>} />
     {status === 'error' && <span role="alert" className="video-recon-muted">
       {t('手指识别失败，请重新开启或更换视频。', 'Hand tracking failed. Turn it on again or try another video.')}
     </span>}

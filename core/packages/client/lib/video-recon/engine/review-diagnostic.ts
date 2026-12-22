@@ -31,6 +31,7 @@ export function reviewIssues(rows: readonly SavedVideoResult[], result: MoveSear
 // These are cumulative durations. Decoding, inference and fitting can overlap.
 // A retry can reuse earlier observations, which should not count as new work.
 export function reviewProfile(rows: readonly SavedVideoResult[], startedAt: number) {
+  let graphRuns = 0;
   let frames = 0, bboxRuns = 0, poseRuns = 0, bbox = 0, pose = 0, acquire = 0, pacing = 0, detector = 0;
   let provider: string | undefined;
   for (const { result } of rows) {
@@ -39,12 +40,13 @@ export function reviewProfile(rows: readonly SavedVideoResult[], startedAt: numb
     frames++;
     if (result.bboxMs != null) { bboxRuns++; bbox += result.bboxMs; }
     if (result.poseMs != null) { poseRuns++; pose += result.poseMs; }
+    if (result.profile?.pose?.graphCapture) graphRuns++;
     provider ??= result.profile?.pose?.executionProvider;
     acquire += p.acquireMs ?? 0;
     pacing += p.pacingMs ?? 0;
     detector += p.detectorCompletedAtMs - p.detectorStartedAtMs;
   }
-  return { frames, provider, bboxRuns, poseRuns, bboxMs: Math.round(bbox), poseMs: Math.round(pose),
+  return { frames, provider, bboxRuns, poseRuns, ...(graphRuns && { graphRuns }), bboxMs: Math.round(bbox), poseMs: Math.round(pose),
     acquireMs: Math.round(acquire), pacingMs: Math.round(pacing), detectorMs: Math.round(detector) };
 }
 

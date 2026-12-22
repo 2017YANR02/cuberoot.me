@@ -715,7 +715,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
             <BoolToggle label={t('跳过问题帧（实验）', 'Skip problem frames (experimental)')}
               value={view.skipFailedSpans && !view.initialScramble.trim()} disabled={!!view.initialScramble.trim()}
               onChange={workspace.setSkipFailedSpans} />}
-          {reviewing && !submitReview && !timerSource && <ReviewDetails key={fileReviewId} view={view}
+          {showResults && !submitReview && !timerSource && <ReviewDetails key={fileReviewId} view={view}
             elapsed={elapsed?.id === fileReviewId ? elapsed : undefined} onSeek={workspace.requestReview} lastMoveTime={lastMoveTime} />}
           {!captions && restartButton}
           {switchSourceActions}

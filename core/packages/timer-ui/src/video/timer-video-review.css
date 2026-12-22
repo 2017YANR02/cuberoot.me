@@ -384,12 +384,14 @@
 
 .timer-video-review [data-live-review] > .video-recon-camera-layout[hidden] { display: none; }
 .installed-video-review.is-viewfinder > .timer-video-review { flex: 1; min-height: 0; }
-.video-recon-page .video-recon-source-panel > .review-result-running {
-  /* Reserve the rotating 48px sprite plus the 1px outside edge, even at the corners. */
-  --runner-space: 49px;
-  position: relative;
-  margin: var(--runner-space) auto;
-  width: min(calc(100% - 2 * var(--runner-space)), calc(var(--video-stage-height, 55vh) * var(--video-frame-aspect, 1)));
+/* Keep the player at its final dimensions. The runner follows the inside
+   of the frame without reserving space in the source panel. */
+.video-recon-page .video-recon-player-frame .video-analysis-runner {
+  offset-path: inset(24px round 12px);
+  offset-rotate: auto 180deg;
+}
+.video-recon-page .video-recon-player-frame .video-analysis-runner img {
+  transform: translate(-50%, -50%);
 }
 .timer-video-review .review-result-running .video-frame-progress-ring { --ring-inset: -1px; }
 
