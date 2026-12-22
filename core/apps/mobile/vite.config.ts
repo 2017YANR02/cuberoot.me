@@ -7,6 +7,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { timerDeviceMenuIcons, timerDeviceMenuIconSize } from '@cuberoot/timer-ui/timer-device-menu-icons';
 import { defineConfig } from 'vite';
+import { installedAppOutput } from '../../scripts/installed-vite.mjs';
 
 const resolve = createRequire(import.meta.url).resolve;
 const brandPath = fileURLToPath(new URL('../../assets/brand/CubeRoot-mark.svg', import.meta.url));
@@ -33,6 +34,7 @@ export default defineConfig({
       : { '@cuberoot/timer-ui/typography.css': resolve('@cuberoot/timer-ui/typography-compact.css') },
   },
   build: {
+    rolldownOptions: { output: installedAppOutput },
     // iOS is a separate CSS target from desktop Safari (e.g. -webkit-text-size-adjust).
     cssTarget: ['chrome103', 'safari15', 'ios15'],
     target: 'chrome103',

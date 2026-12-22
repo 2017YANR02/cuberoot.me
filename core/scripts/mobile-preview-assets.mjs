@@ -43,7 +43,7 @@ export function syncPreviewWeb({ mobile, cache, platform, run }) {
   const stamp = join(cache, 'capacitor-' + platform + '.sha256');
   const inputs = [import.meta.filename,
     ...['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches', 'tsconfig.base.json',
-      'assets/brand', 'scripts/build-cubing-worker.mjs', 'scripts/copy-stage-solver-assets.mts',
+      'assets/brand', 'packages/client/public/assets/home-backgrounds/v1', 'scripts/build-cubing-worker.mjs', 'scripts/copy-stage-solver-assets.mts', 'scripts/installed-vite.mts',
       '../tools/cstimer-scramble', ...STAGE_SOLVER_ASSETS.map(name => '../tools/solver/rust-cross/' + name)]
       .map(path => resolve(core, path)),
     ...['src', 'public', 'index.html', 'vite.config.ts', 'capacitor.config.ts', 'package.json',

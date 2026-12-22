@@ -20,7 +20,8 @@ const reviewInputs = [
   client + 'lib/video-recon/pose-fitter', client + 'public/vendor/video-recon/pose/geometry*.json',
 ];
 // Vite emits these files into Capacitor's native bundle during cap sync.
-const capacitorAssets = [mobile + 'vite.config.ts', 'assets/brand/CubeRoot-mark.svg',
+const capacitorAssets = [mobile + 'vite.config.ts', 'scripts/installed-vite.mts', 'assets/brand/CubeRoot-mark.svg',
+  client + 'public/assets/home-backgrounds/v1/*.webp',
   'packages/app-ui/src/embedded-layout.*', 'packages/app-ui/src/embedded-top-row.js',
   'packages/app-ui/src/embedded-search-overlay.js'];
 const platformInputs = {

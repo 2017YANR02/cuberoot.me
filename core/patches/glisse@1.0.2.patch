@@ -1,0 +1,64 @@
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1505,0 +1506 @@
++let linkingGlass = false;
+@@ -1532,0 +1534,20 @@
++	// Querying LINK_STATUS too early can block input for the whole driver compile.
++	const parallel = gl.getExtension("KHR_parallel_shader_compile");
++	if (parallel && typeof requestAnimationFrame === "function") {
++		linkingGlass = true;
++		const poll = () => {
++			try {
++				if (!gl.isContextLost()) {
++					if (!gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) return requestAnimationFrame(poll);
++					shared$1 = finishGlass(canvas, gl, pen, program);
++				}
++			} catch {}
++			linkingGlass = false;
++			tell();
++		};
++		requestAnimationFrame(poll);
++		return null;
++	}
++	return finishGlass(canvas, gl, pen, program);
++}
++function finishGlass(canvas, gl, pen, program) {
+@@ -3561,0 +3583,2 @@
++	// Keep the CSS surface until the shared program is ready. Do not compile a second lens.
++	if (linkingGlass && MEDIA.test(source.tagName)) return NONE;
+@@ -3716 +3739 @@
+-			if (found === source && !bare) return void (left && !left.isConnected && hold(source));
++			if (found === source && !bare && fitting !== NONE) return void (left && !left.isConnected && hold(source));
+diff --git a/dist/index.cjs b/dist/index.cjs
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -1506,0 +1507 @@
++let linkingGlass = false;
+@@ -1533,0 +1535,20 @@
++	// Querying LINK_STATUS too early can block input for the whole driver compile.
++	const parallel = gl.getExtension("KHR_parallel_shader_compile");
++	if (parallel && typeof requestAnimationFrame === "function") {
++		linkingGlass = true;
++		const poll = () => {
++			try {
++				if (!gl.isContextLost()) {
++					if (!gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) return requestAnimationFrame(poll);
++					shared$1 = finishGlass(canvas, gl, pen, program);
++				}
++			} catch {}
++			linkingGlass = false;
++			tell();
++		};
++		requestAnimationFrame(poll);
++		return null;
++	}
++	return finishGlass(canvas, gl, pen, program);
++}
++function finishGlass(canvas, gl, pen, program) {
+@@ -3562,0 +3584,2 @@
++	// Keep the CSS surface until the shared program is ready. Do not compile a second lens.
++	if (linkingGlass && MEDIA.test(source.tagName)) return NONE;
+@@ -3717 +3740 @@
+-			if (found === source && !bare) return void (left && !left.isConnected && hold(source));
++			if (found === source && !bare && fitting !== NONE) return void (left && !left.isConnected && hold(source));

@@ -21,11 +21,12 @@ packageExtensionsChecksum: sha256-1U/6Y3WntbPpDziXsm+/Fb56O387oglad0xk5s/pn/k=
 patchedDependencies:
   '@2017yanr02/continuous-corners@0.3.2': 123f405e83a5685d7449c446a9d4e470cbf9b2daf9448dc1051700cf8cc28ea5
   '@app-foundation/navigation-ui@0.2.9': 460614bb91f5e34679bced38d8640d84817bae86d56c2a8d01d775a4e411abfe
-  '@app-foundation/ui-controls@0.2.13': 8e06c3a5fa1149649577db7fc52e1f884f3b872b8dc3c54f9857658b49e47eae
+  '@app-foundation/ui-controls@0.2.13': 3ce5be10541552982c32d0a6df021a8db611d0847e0f59e15cfeabee8e63aa9d
   '@app-foundation/workspace-policy@0.1.0': 5ce2edfb78beaeed3d5ceea263ec0e8bd2c08e563bcb0932efe34011f394b583
   '@app-foundation/workspace-ui@0.1.0': 6d55af8fe957e65627da32c60e5db9b0b6f36095f37aaf4bf31d99d846736266
   '@ffmpeg/ffmpeg@0.12.15': d090b58375aee305ddf5682a64c6ff2ea4397b71a6469fc4f7156fa2863b8d1d
   cubing@0.63.3: 026724bd89e53a602c720d772bbd4c11ebe3c4040d840ba0c7df469b5244c9f6
+  glisse@1.0.2: eb7ced6ed6ef5fd6cdca51fc71d3ca83423288cbecc20bc28843cc5d70c6397b
   next@16.4.6: f875e221f7f5ee62851d1067a4459518c2b46a681f248d6d0654fcc54bce4a1b
   wx-to-tt@0.3.0-beta.3: 111e6a7835324d3221f89b15b1bf005abbaaa6e95272e1c3ba4ad75a80baf537
 
@@ -605,7 +606,7 @@ importers:
         version: file:vendor/continuous-corners-0.3.2.tgz(patch_hash=123f405e83a5685d7449c446a9d4e470cbf9b2daf9448dc1051700cf8cc28ea5)(react@19.2.4)
       '@app-foundation/ui-controls':
         specifier: file:../../vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz
-        version: file:vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz(patch_hash=8e06c3a5fa1149649577db7fc52e1f884f3b872b8dc3c54f9857658b49e47eae)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+        version: file:vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz(patch_hash=3ce5be10541552982c32d0a6df021a8db611d0847e0f59e15cfeabee8e63aa9d)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       '@cuberoot/puzzle-solvers':
         specifier: workspace:*
         version: link:../puzzle-solvers
@@ -1259,7 +1260,7 @@ importers:
         version: file:vendor/app-foundation/app-foundation-navigation-ui-0.2.9.tgz(patch_hash=460614bb91f5e34679bced38d8640d84817bae86d56c2a8d01d775a4e411abfe)(@2017yanr02/continuous-corners@file:vendor/continuous-corners-0.3.2.tgz(patch_hash=123f405e83a5685d7449c446a9d4e470cbf9b2daf9448dc1051700cf8cc28ea5)(react@19.2.4))(react@19.2.4)
       '@app-foundation/ui-controls':
         specifier: file:../../vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz
-        version: file:vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz(patch_hash=8e06c3a5fa1149649577db7fc52e1f884f3b872b8dc3c54f9857658b49e47eae)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+        version: file:vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz(patch_hash=3ce5be10541552982c32d0a6df021a8db611d0847e0f59e15cfeabee8e63aa9d)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       '@cuberoot/event-icon':
         specifier: workspace:*
         version: link:../event-icon
@@ -7152,9 +7153,9 @@ snapshots:
 
   '@app-foundation/sms@https://github.com/2017YANR02/app-foundation/releases/download/v0.3.1/app-foundation-sms-0.1.1.tgz': {}
 
-  '@app-foundation/ui-controls@file:vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz(patch_hash=8e06c3a5fa1149649577db7fc52e1f884f3b872b8dc3c54f9857658b49e47eae)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
+  '@app-foundation/ui-controls@file:vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz(patch_hash=3ce5be10541552982c32d0a6df021a8db611d0847e0f59e15cfeabee8e63aa9d)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
     dependencies:
-      glisse: 1.0.2(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      glisse: 1.0.2(patch_hash=eb7ced6ed6ef5fd6cdca51fc71d3ca83423288cbecc20bc28843cc5d70c6397b)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       react: 19.2.4
       react-dom: 19.2.4(react@19.2.4)
 
@@ -10220,7 +10221,7 @@ snapshots:
 
   gl-matrix@3.4.4: {}
 
-  glisse@1.0.2(react-dom@19.2.4(react@19.2.4))(react@19.2.4):
+  glisse@1.0.2(patch_hash=eb7ced6ed6ef5fd6cdca51fc71d3ca83423288cbecc20bc28843cc5d70c6397b)(react-dom@19.2.4(react@19.2.4))(react@19.2.4):
     dependencies:
       react: 19.2.4
       react-dom: 19.2.4(react@19.2.4)

@@ -75,3 +75,21 @@ diff --git a/dist/GlassOptics.js b/dist/GlassOptics.js
              visible.delete(surface);
 +            pending.delete(surface);
              clear(surface);
+diff --git a/src/studio-lens.ts b/src/studio-lens.ts
+--- a/src/studio-lens.ts
++++ b/src/studio-lens.ts
+@@ -39,3 +39,4 @@
+   canvas.height = Math.min(height, 224);
+-  const context = canvas.getContext("2d");
++  // These maps go straight from ImageData to PNG. Avoid a synchronous GPU readback.
++  const context = canvas.getContext("2d", { willReadFrequently: true });
+   if (!context) return null;
+diff --git a/dist/studio-lens.js b/dist/studio-lens.js
+--- a/dist/studio-lens.js
++++ b/dist/studio-lens.js
+@@ -34,3 +34,4 @@
+     canvas.height = Math.min(height, 224);
+-    const context = canvas.getContext("2d");
++    // These maps go straight from ImageData to PNG. Avoid a synchronous GPU readback.
++    const context = canvas.getContext("2d", { willReadFrequently: true });
+     if (!context)
