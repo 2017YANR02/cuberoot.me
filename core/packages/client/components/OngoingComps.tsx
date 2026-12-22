@@ -6,6 +6,7 @@
 // Data: recent_past_comps.json + all_upcoming_comps.json; full history remains
 // lazy behind homepage search input.
 import LiquidGlassChips from '@/components/LiquidGlassChips';
+import LazyVisible from '@/components/LazyVisible';
 import { useRetainedState } from '@/hooks/useRetainedState';
 import { useEffect, useMemo, useState } from 'react';
 import Link from '@/components/AppLink';
@@ -240,7 +241,10 @@ export default function OngoingComps({ lang, compFollows, records }: Props) {
           value={active} onChange={setTab} />
         <span className="ongoing-comps-scope">{pickScope(active)}</span>
       </div>
-      <div className={`ongoing-comps-groups scroll-panel${groups.length > 0 ? ' is-flow' : ''}`}>
+      {/* The country table above can fill a screen. Keep the scope controls
+          accessible, then mount the feed once as it approaches the viewport. */}
+      <LazyVisible className={`ongoing-comps-groups scroll-panel${groups.length > 0 ? ' is-flow' : ''}`}
+        minHeight={240} rootMargin="200px 0px">
         {active === 'announced' ? (
           <div className="reg-comps">
             <div className="reg-cards">
@@ -275,7 +279,7 @@ export default function OngoingComps({ lang, compFollows, records }: Props) {
             </div>
           </div>
         ))}
-      </div>
+      </LazyVisible>
     </div>
   );
   return <>{countryList}{activity}</>;

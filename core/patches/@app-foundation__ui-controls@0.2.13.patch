@@ -1,0 +1,77 @@
+diff --git a/src/GlassOptics.tsx b/src/GlassOptics.tsx
+--- a/src/GlassOptics.tsx
++++ b/src/GlassOptics.tsx
+@@ -113,2 +113,3 @@
+     const tracked = new Set<HTMLElement>();
++    const pending = new Set<HTMLElement>();
+     let frame = 0;
+@@ -120,2 +121,11 @@
+       frame = requestAnimationFrame(() => {
++        // Measure the entire batch before creating or removing any SVG filters.
++        // Interleaving DOM writes with offsetWidth forces layout for each lens.
++        const sizes = new Map<HTMLElement, StudioLensSize | null>();
++        for (const surface of pending) {
++          const active = visible.has(surface) && !transparency.matches && surface.getAttribute(opticsAttribute) !== "frosted";
++          sizes.set(surface, active ? getSize(surface) : null);
++        }
++        pending.clear();
++        for (const [surface, size] of sizes) apply(surface, size);
+         frame = 0;
+@@ -183,4 +193,7 @@
+     function update(surface: HTMLElement) {
+-      if (transparency.matches || surface.getAttribute(opticsAttribute) === "frosted" || !visible.has(surface)) return clear(surface);
+-      const size = getSize(surface);
++      if (!visible.has(surface) && !attached.has(surface)) return;
++      pending.add(surface);
++      writeStyles();
++    }
++    function apply(surface: HTMLElement, size: StudioLensSize | null) {
+       if (!size) return clear(surface);
+@@ -193,3 +206,2 @@
+       attached.set(surface, key);
+-      writeStyles();
+     }
+@@ -221,2 +233,3 @@
+       visible.delete(surface);
++      pending.delete(surface);
+       clear(surface);
+diff --git a/dist/GlassOptics.js b/dist/GlassOptics.js
+--- a/dist/GlassOptics.js
++++ b/dist/GlassOptics.js
+@@ -105,2 +105,3 @@
+         const tracked = new Set();
++        const pending = new Set();
+         let frame = 0;
+@@ -112,2 +113,12 @@
+             frame = requestAnimationFrame(() => {
++                // Measure the entire batch before creating or removing any SVG filters.
++                // Interleaving DOM writes with offsetWidth forces layout for each lens.
++                const sizes = new Map();
++                for (const surface of pending) {
++                    const active = visible.has(surface) && !transparency.matches && surface.getAttribute(opticsAttribute) !== "frosted";
++                    sizes.set(surface, active ? getSize(surface) : null);
++                }
++                pending.clear();
++                for (const [surface, size] of sizes)
++                    apply(surface, size);
+                 frame = 0;
+@@ -180,5 +191,8 @@
+         function update(surface) {
+-            if (transparency.matches || surface.getAttribute(opticsAttribute) === "frosted" || !visible.has(surface))
+-                return clear(surface);
+-            const size = getSize(surface);
++            if (!visible.has(surface) && !attached.has(surface))
++                return;
++            pending.add(surface);
++            writeStyles();
++        }
++        function apply(surface, size) {
+             if (!size)
+@@ -194,3 +208,2 @@
+             attached.set(surface, key);
+-            writeStyles();
+         }
+@@ -225,2 +238,3 @@
+             visible.delete(surface);
++            pending.delete(surface);
+             clear(surface);
