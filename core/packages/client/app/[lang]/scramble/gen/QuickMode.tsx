@@ -14,6 +14,7 @@ import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { RefreshCw, Download, Image as ImageIcon, ImageOff, ChevronDown } from '@app-foundation/icons/lucide';
 import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
 import EventScrambleOptions from './EventScrambleOptions';
+import { BATCH_SCRAMBLE_MAX } from '@cuberoot/shared/site-assistant';
 import NumberCommitInput from '@/components/NumberCommitInput';
 import { useIvyMode } from '@/hooks/useIvyMode';
 import { useRediMode } from '@/lib/scramble-redi-mode';
@@ -42,7 +43,6 @@ const CSTIMER_EVENT_ORDER: ReadonlyArray<string> = CSTIMER_EVENTS.map((e) => e.i
 const SHAPE_MOD_EVENT_ORDER: ReadonlyArray<string> = SHAPE_MOD_EVENTS.map((e) => e.id);
 const NATIVE_SCRAMBLE_EVENT_ORDER: ReadonlyArray<string> = NATIVE_SCRAMBLE_EVENTS.map((e) => e.id);
 const COUNT_PRESETS = [1, 5, 12, 25, 50, 100, 200, 1000];
-const COUNT_MAX = 1000;
 
 /** ms → "1234ms" / "1.2s" / "12.3s" — keep narrow for inline sheet headers. */
 function formatMs(ms: number): string {
@@ -54,6 +54,7 @@ function formatMs(ms: number): string {
 type SubMode = 'batch' | 'paste';
 
 interface Props {
+  preset?: { size: number; count: number };
   t: (zh: string, en: string) => string;
   /** 由 GenPage 的顶层 tab 决定:'gen' = 批量, 'text' = 输入 */
   subMode: SubMode;
@@ -65,11 +66,11 @@ interface Props {
   onSq1CompactChange: (v: boolean) => void;
 }
 
-export default function QuickMode({ t, subMode, showPreview, onTogglePreview, sq1Compact, onSq1CompactChange }: Props) {
+export default function QuickMode({ t, subMode, preset, showPreview, onTogglePreview, sq1Compact, onSq1CompactChange }: Props) {
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
-  const [events, setEvents] = useState<Set<string>>(() => new Set(['333']));
-  const [count, setCount] = useState<number>(5);
+  const [events, setEvents] = useState<Set<string>>(() => new Set([String(preset?.size ?? 3).repeat(3)]));
+  const [count, setCount] = useState<number>(preset?.count ?? 5);
   const [generated, setGenerated] = useState<Record<string, string[]>>({});
   const [pasteTexts, setPasteTexts] = useState<Record<string, string>>({});
   const [failedEvents, setFailedEvents] = useState<string[]>([]);
@@ -423,7 +424,7 @@ export default function QuickMode({ t, subMode, showPreview, onTogglePreview, sq
             <div ref={countComboRef} className="gen-count-combo">
               <NumberCommitInput
                 min={1}
-                max={COUNT_MAX}
+                max={BATCH_SCRAMBLE_MAX}
                 value={count}
                 onCommit={setCount}
                 className="gen-count-input gen-count-input--combo"

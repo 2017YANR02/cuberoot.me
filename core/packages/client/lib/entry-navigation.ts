@@ -68,12 +68,16 @@ function snapshot(url: URL): string | null {
     if (platformPath === '/platform' && key === 'view') continue;
     const recentFilter = pathname === '/scramble' && RECENT_SCRAMBLE_KEYS.has(key);
     const algFilter = pathname.startsWith('/alg/') && ALG_LIBRARY_KEYS.has(key);
-    const competitionFilter = (pathname === '/wca/comp' && (key === 'month' || key === 'cuber'))
+    const competitionFilter = (pathname === '/wca/comp' && ['month', 'cuber', 'from', 'to', 'basis'].includes(key))
       || (pathname === '/competitions' && ['mode', 'device', 'status', 'mine'].includes(key));
+    const toolFilter = (pathname === '/scramble/gen' && ['mode', 'batchEvent', 'count'].includes(key))
+      || (pathname === '/timer' && ['players', 'content', 'source'].includes(key))
+      || (pathname === '/recon' && key === 'favorites' && value === 'true')
+      || (/^\/tutorial\/(?:lbl|f2l)$/.test(pathname) && key === 'step' && /^lesson-\d+$/.test(value));
     const platformFilter = platformPath && platformSelection(platformPath, key, value);
     const videoMode = key === 'mode' && VIDEO_TOOL_DOCUMENT.test(pathname)
       && (value === 'detector' || value === 'record');
-    if ((STATE_KEYS.has(key) || recentFilter || algFilter || competitionFilter || platformFilter || videoMode) && value.length <= 200) clean.searchParams.append(key, value);
+    if ((STATE_KEYS.has(key) || recentFilter || algFilter || competitionFilter || toolFilter || platformFilter || videoMode) && value.length <= 200) clean.searchParams.append(key, value);
   }
   if (/^#[a-zA-Z0-9_%:/.-]{1,160}$/.test(url.hash)) clean.hash = url.hash;
   return pathOf(clean);

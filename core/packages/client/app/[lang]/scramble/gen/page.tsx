@@ -14,7 +14,8 @@ import { ClientLoadStatus } from '@/components/StartupStatus';
 import PageHeading from '@/components/PageHeading';
 import { Suspense, useEffect, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQueryState, parseAsString } from 'nuqs';
+import { batchScrambleParams } from '@cuberoot/shared/site-assistant';
+import { useQueryState, useQueryStates, parseAsString } from 'nuqs';
 import Link from '@/components/AppLink';
 import { Shuffle, HelpCircle } from '@app-foundation/icons/lucide';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
@@ -112,6 +113,8 @@ function GenPageInner() {
     'mode',
     parseAsString.withDefault('').withOptions({ history: 'replace', scroll: false }),
   );
+  const [{ batchEvent, count }] = useQueryStates({ batchEvent: parseAsString, count: parseAsString });
+  const preset = batchScrambleParams(batchEvent, count);
   const aliased = (LEGACY_MODE_ALIAS[rawMode] ?? rawMode) as Mode;
   const mode: Mode = VALID_MODES.has(aliased) ? aliased : 'comp';
 
@@ -164,7 +167,7 @@ function GenPageInner() {
         <div style={{ display: mode === 'comp' ? 'block' : 'none' }}>
           <TNoodleMode t={t} isZh={isZh} showPreview={showPreview} onTogglePreview={() => setShowPreview(!showPreview)} compHeaderSlot={compHeaderSlot} sq1Compact={sq1Compact} onSq1CompactChange={setSq1Compact} />
         </div>
-        {mode === 'batch' && <QuickMode t={t} subMode="batch" showPreview={showPreview} onTogglePreview={() => setShowPreview(!showPreview)} sq1Compact={sq1Compact} onSq1CompactChange={setSq1Compact} />}
+        {mode === 'batch' && <QuickMode key={preset ? `${preset.size}-${preset.count}` : "batch"} preset={preset} t={t} subMode="batch" showPreview={showPreview} onTogglePreview={() => setShowPreview(!showPreview)} sq1Compact={sq1Compact} onSq1CompactChange={setSq1Compact} />}
         {mode === 'paste' && <QuickMode t={t} subMode="paste" showPreview={showPreview} onTogglePreview={() => setShowPreview(!showPreview)} sq1Compact={sq1Compact} onSq1CompactChange={setSq1Compact} />}
       </main>
     </div>

@@ -25,6 +25,8 @@ import * as OpenCC from 'opencc-js';
 import { localizeCity } from '@/lib/city-localize';
 import { localizeCompName as localizeSharedCompName } from '@cuberoot/shared/comp-localize';
 import { compNameZh } from '@/lib/country-flags';
+import { competitionInRange } from '@/lib/competition-scope';
+import { countryToIso2 } from '@cuberoot/shared/country-flag';
 import { countryName } from '@/lib/country-name';
 import { statsUrl, staticUrl } from '@/lib/stats-base';
 import { persistItem } from '@/lib/safe-storage';
@@ -679,7 +681,11 @@ async function loadPastCoordMap(): Promise<Map<string, WcaCompDetail>> {
   return m;
 }
 
-export default function GlobeMapClient({ embedded = false }: { embedded?: boolean } = {}) {
+type GlobeRange = [string, string] | null;
+export default function GlobeMapClient({ embedded = false, countries, regionLabel, clearRegion, range, onRangeChange }: {
+  embedded?: boolean; countries?: ReadonlySet<string>; regionLabel?:string; clearRegion?:()=>void;
+  range?:GlobeRange; onRangeChange?:(range:GlobeRange)=>void;
+} = {}) {
   const { t, i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
   // 嵌入 /wca/comp 的 view=globe 时,标题归 comp 管(保持「比赛」),不覆盖成「地球」
@@ -750,11 +756,14 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
   const currentYear = now.getFullYear();
   const CURRENT_YM = `${currentYear}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const MONTH_FLOOR = `${HISTORY_ABSOLUTE_MIN}-01`; // 1982-01
-  const [includePast, setIncludePast] = useState(false);
+  const [includePast, setIncludePast] = useState(Boolean(range));
   const [pastComps, setPastComps] = useState<PastCompRecord[] | null>(null);
   const [pastLoading, setPastLoading] = useState(false);
   // 年+月时间窗口(YYYY-MM);null = 全范围不过滤。作用于历史+近期比赛。
-  const [monthRange, setMonthRange] = useState<[string, string] | null>(null);
+  const [localRange, setLocalRange] = useState<GlobeRange>(null);
+  const monthRange = range === undefined ? localRange : range;
+  const setMonthRange = onRangeChange ?? setLocalRange;
+  const inRegion = useCallback((country:string) => !countries?.size || countries.has(countryToIso2(country).toUpperCase()),[countries]);
   const [monthPickerOpen, setMonthPickerOpen] = useState<'from' | 'to' | null>(null);
   const monthFromBtnRef = useRef<HTMLButtonElement>(null);
   const monthToBtnRef = useRef<HTMLButtonElement>(null);
@@ -861,7 +870,7 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
       return false;
     };
     for (const c of (comps ?? [])) {
-      if (isHit(c.id, c.name, c.city, c.country)) {
+      if (inRegion(c.country) && isHit(c.id, c.name, c.city, c.country)) {
         seen.add(c.id);
         matches.push({ id: c.id, name: c.name, city: c.city, country: c.country, lng: c.longitude_degrees, lat: c.latitude_degrees, date: c.start_date, tag: 'upcoming' });
       }
@@ -869,7 +878,7 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
     for (const c of (pastComps ?? [])) {
       if (seen.has(c.id)) continue;
       if (c.latitude_degrees == null || c.longitude_degrees == null) continue;
-      if (isHit(c.id, c.name, c.city, c.country)) {
+      if (inRegion(c.country) && isHit(c.id, c.name, c.city, c.country)) {
         matches.push({ id: c.id, name: c.name, city: c.city, country: c.country, lng: c.longitude_degrees, lat: c.latitude_degrees, date: c.start_date, tag: 'past' });
       }
     }
@@ -878,7 +887,7 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
       return b.date.localeCompare(a.date);
     });
     return matches.slice(0, 8);
-  }, [searchQuery, comps, pastComps, localizeCompName]);
+  }, [searchQuery, comps, pastComps, localizeCompName, inRegion]);
   // 一旦开始搜索就把历史比赛拉进来(才能搜到 past comp);loadPastCompsOnce 整页只下一次
   useEffect(() => {
     if (searchQuery.trim().length < 2 || pastComps !== null || pastLoading) return;
@@ -946,16 +955,19 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
     const map = mapRef.current;
     if (!map) return;
     setMode('upcoming');
-    if (c.tag === 'past') {
-      setIncludePast(true);
+    if (c.tag === 'past') setIncludePast(true);
+    if (c.tag === 'past' || includePast) {
       const ym = c.date.slice(0, 7); // YYYY-MM
       // 若已设了窗口,扩展到包含该场;null(全范围)无需动
-      setMonthRange((r) => (r ? [r[0] <= ym ? r[0] : ym, r[1] >= ym ? r[1] : ym] : r));
+      if (monthRange && !competitionInRange(c.date,...monthRange)) {
+        const [from,to] = monthRange;
+        setMonthRange([from && c.date < from ? ym : from, to && c.date.slice(0,to.length) > to ? ym : to]);
+      }
     }
     map.easeTo({ center: [c.lng, c.lat], zoom: 8, duration: 800 });
     setSearchOpen(false);
     setSearchQuery(c.name);
-  }, []);
+  }, [monthRange,setMonthRange,includePast]);
 
   const [drawMode, setDrawMode] = useState<DrawMode>('none');
   const [drawPoints, setDrawPoints] = useState<[number, number][]>([]);
@@ -1036,14 +1048,8 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
   const activeRange = includePast ? monthRange : null;
 
   const filteredComps = useMemo(() => {
-    const all = comps ?? [];
-    if (!activeRange) return all;
-    const [m0, m1] = activeRange;
-    return all.filter((c) => {
-      const ym = c.start_date.slice(0, 7);
-      return ym >= m0 && ym <= m1;
-    });
-  }, [comps, activeRange]);
+    return (comps ?? []).filter(c=>inRegion(c.country) && (!activeRange || competitionInRange(c.start_date,...activeRange)));
+  }, [comps, activeRange, inRegion]);
 
   const upcomingStats = useMemo(() => {
     const countries = new Set(filteredComps.map((c) => c.country));
@@ -1117,11 +1123,9 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
     const range = activeRange;
     return pastComps.filter((c): c is PastCompRecord & { latitude_degrees: number; longitude_degrees: number } => {
       if (c.latitude_degrees == null || c.longitude_degrees == null) return false;
-      if (!range) return true;
-      const ym = c.start_date.slice(0, 7);
-      return ym >= range[0] && ym <= range[1];
+      return inRegion(c.country) && (!range || competitionInRange(c.start_date,...range));
     });
-  }, [pastComps, activeRange]);
+  }, [pastComps, activeRange, inRegion]);
 
   const combinedCountries = useMemo(() => {
     const s = new Set<string>();
@@ -1363,6 +1367,27 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
     });
     return { type: 'FeatureCollection' as const, features };
   }, [filteredComps, filteredPast, includePast]);
+
+  // Frame a scoped entry once. Changing dates or panning afterwards must
+  // not reset the user's camera.
+  const frameRegion = useRef(Boolean(countries?.size && range));
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!frameRegion.current || !map || !mapLoaded || !comps || (includePast && !pastComps)) return;
+    frameRegion.current = false;
+    if (!countries?.size || mode !== 'upcoming' || !upcomingGeojson.features.length || map.isMoving()) return;
+    const bounds = new maplibregl.LngLatBounds();
+    const wrapped = new maplibregl.LngLatBounds();
+    for (const { geometry } of upcomingGeojson.features) {
+      const [lng, lat] = geometry.coordinates;
+      if (lng == null || lat == null) continue;
+      bounds.extend([lng, lat]);
+      wrapped.extend([lng < 0 ? lng + 360 : lng, lat]);
+    }
+    if (bounds.isEmpty()) return;
+    const span = (box: maplibregl.LngLatBounds) => box.getEast() - box.getWest();
+    map.fitBounds(span(wrapped) < span(bounds) ? wrapped : bounds, { padding: 38, maxZoom: 7, duration: 0 });
+  }, [mapLoaded, comps, includePast, pastComps, countries, mode, upcomingGeojson]);
 
   const pastStats = useMemo(() => {
     const countries = new Set(filteredPast.map((c) => c.country));
@@ -3313,6 +3338,9 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
             <BoolToggle value={includePast} onChange={setIncludePast} label={t('globe.includePast')} />
           </span>
         )}
+        {mode === 'upcoming' && regionLabel && <div className="month-range">
+          <span>{regionLabel}</span><ClearButton onClick={()=>clearRegion?.()} isZh={isZh} variant="standalone" />
+        </div>}
         {mode === 'upcoming' && includePast && (
           <div className="month-range" title={tr({ zh: '按年月过滤比赛', en: 'Filter competitions by month'
         })}>
@@ -3324,7 +3352,7 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
               aria-expanded={monthPickerOpen === 'from'}
               aria-label={tr({ zh: '起始年月', en: 'From month' })}
             >
-              {monthRange ? monthRange[0] : tr({ zh: '起始', en: 'From' })}
+              {monthRange?.[0] ? monthRange[0] : tr({ zh: '起始', en: 'From' })}
             </button>
             <span className="date-range-sep">~</span>
             <button
@@ -3336,7 +3364,7 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
               aria-label={tr({ zh: '结束年月', en: 'To month'
             })}
             >
-              {monthRange ? monthRange[1] : tr({ zh: '结束', en: 'To'
+              {monthRange?.[1] ? monthRange[1] : tr({ zh: '结束', en: 'To'
                                               })}
             </button>
             {monthRange && (
@@ -3791,7 +3819,7 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
       {(monthPickerOpen === 'from' || monthPickerOpen === 'to') && (() => {
         const which = monthPickerOpen;
         const cur = monthRange ?? [monthBounds.min, monthBounds.max];
-        const val = which === 'from' ? cur[0] : cur[1];
+        const val = which === 'from' ? cur[0] || monthBounds.min : cur[1] || monthBounds.max;
         const anchorRef = which === 'from' ? monthFromBtnRef : monthToBtnRef;
         return (
           <YearMonthPickerPopover
@@ -3801,12 +3829,9 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
             anchor={anchorRef.current?.getBoundingClientRect() ?? null}
             onCommit={(yy, mm) => {
               const ym = `${yy}-${String(mm).padStart(2, '0')}`;
-              setMonthRange((r) => {
-                const base = r ?? [monthBounds.min, monthBounds.max];
-                return which === 'from'
-                  ? [ym, ym > base[1] ? ym : base[1]]
-                  : [ym < base[0] ? ym : base[0], ym];
-              });
+              setMonthRange(which === 'from'
+                ? [ym, cur[1] && ym > cur[1] ? ym : cur[1]]
+                : [ym < cur[0].slice(0,7) ? ym : cur[0], ym]);
               setMonthPickerOpen(null);
             }}
             isZh={isZh}

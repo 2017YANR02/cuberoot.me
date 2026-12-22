@@ -54,7 +54,8 @@ import { useFlagData } from '@/hooks/useFlagData';
 import { personFlagIso2, countryToIso2 } from '@/lib/country-flags';
 import { CANCELLED_BUFFER_DAYS, defaultCancelledCutoffIso, isCancelledComp, competitionCountryOptions, competitionMatcher } from '@/lib/comp-search';
 import { countryName } from '@/lib/country-name';
-import { expandCountrySelection } from '@/lib/continent';
+import { CONTINENT_NAMES, isContinentCode } from '@/lib/continent';
+import { competitionBound, competitionCountries, competitionInRange } from '@/lib/competition-scope';
 import { fetchCompRounds } from '@/lib/comp-wcif';
 import { statsUrl } from '@/lib/stats-base';
 import { ClearButton } from '@/components/ClearButton';
@@ -614,9 +615,17 @@ function CalendarPageInner() {
     { year: parseAsInteger, month: parseAsInteger },
     { history: 'replace', scroll: false },
   );
-  // 列表视图下的年月范围过滤（YYYY-MM 字符串；不合规或空 = 不参与过滤）
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  const [bounds, setBounds] = useQueryStates({
+    from: parseAsString.withDefault(''), to: parseAsString.withDefault(''),
+    basis: parseAsStringEnum(['wca']),
+  }, { history: 'replace', scroll: false });
+  const dateFrom = competitionBound(bounds.from);
+  const dateTo = competitionBound(bounds.to);
+  const globeRange = useMemo<[string,string] | null>(() =>
+    dateFrom || dateTo ? [dateFrom, dateTo] : null, [dateFrom, dateTo]);
+  const changeGlobeRange = useCallback((range: [string,string] | null) => {
+    void setBounds({from:range?.[0] || null, to:range?.[1] || null});
+  }, [setBounds]);
   // 列表 sticky 年份（chip 行左侧 cell 显示）；CompList 滚动时回调更新
   const [currentYear, setCurrentYear] = useState<{ year: string; count: number } | null>(null);
   // 列表整场列显示哪个 metric（实际人数/上限/满员率/不显示）。replace 不堆历史。
@@ -795,13 +804,10 @@ function CalendarPageInner() {
 
   // NOTE: 选中国家时整段隐藏其他国家（不是变淡）；country picker / yearMonthsMap 仍用 activeComps
   // 多选 token: 国家 iso2(小写) 或大洲 code(大写)。expandCountrySelection 把大洲展开为下属国家。
-  const countryFilterSet = useMemo(
-    () => {
-      const expanded = expandCountrySelection(countryFilters);
-      return new Set(Array.from(expanded).map((s) => s.toUpperCase()));
-    },
-    [countryFilters],
-  );
+  const countryFilterSet = useMemo(() => competitionCountries(countryFilters, bounds.basis === 'wca'),
+    [countryFilters, bounds.basis]);
+  const regionLabel = countryFilters.map(token=>isContinentCode(token)
+    ? CONTINENT_NAMES[token][isZh ? 'zh' : 'en'] : countryName(token,isZh)).join(', ');
   // 每个项目在 activeComps 里实际出现过的最大轮次数。chip 循环时按这个上限截断，
   // 例如 FMC 最多 3 轮就只到 3，避免选出"FMC=4"这种永远空的过滤。
   const maxRoundsByEid = useMemo(() => {
@@ -941,11 +947,7 @@ function CalendarPageInner() {
         const d = daysBetween(parseLocalDate(comp.start_date), parseLocalDate(comp.end_date || comp.start_date)) + 1;
         if (d !== daysFilter) return false;
       }
-      if (viewMode === 'list' && (validYM(dateFrom) || validYM(dateTo))) {
-        const ym = comp.start_date.slice(0, 7);
-        if (validYM(dateFrom) && ym < dateFrom) return false;
-        if (validYM(dateTo) && ym > dateTo) return false;
-      }
+      if (viewMode === 'list' && !competitionInRange(comp.start_date,dateFrom,dateTo)) return false;
       if (cancelledFilter === 'only' && !isCancelledComp(comp, cancelledCutoffIso)) return false;
       if (debutIds && !debutIds.has(comp.id)) return false;
       if (dualOnly && !(comp.dual_events && comp.dual_events.length > 0)) return false;
@@ -1415,7 +1417,7 @@ function CalendarPageInner() {
             </button>
             {(dateFrom || dateTo) && (
               <ClearButton
-                onClick={() => { setDateFrom(''); setDateTo(''); }}
+                onClick={() => { void setBounds({from:null,to:null}); }}
                 isZh={isZh}
                 variant="standalone"
               />
@@ -1848,7 +1850,8 @@ function CalendarPageInner() {
 
       {viewMode === 'globe' && (
         <div className="comp-globe-view">
-          <GlobeMapClient embedded />
+          <GlobeMapClient embedded countries={countryFilterSet} regionLabel={regionLabel}
+            clearRegion={()=>void setCountryFilters([])} range={globeRange} onRangeChange={changeGlobeRange} />
         </div>
       )}
 
@@ -1883,9 +1886,9 @@ function CalendarPageInner() {
         const cur = pickerOpen === 'from' ? dateFrom : dateTo;
         const validYears = [...yearMonthsMap.keys()].sort((a, b) => a - b);
         const fallbackY = validYears.length > 0 ? validYears[validYears.length - 1] : new Date().getFullYear();
-        const y = validYM(cur) ? Number(cur.slice(0, 4)) : fallbackY;
-        const m = validYM(cur) ? Number(cur.slice(5, 7)) : 1;
-        const setter = pickerOpen === 'from' ? setDateFrom : setDateTo;
+        const y = validYM(cur.slice(0,7)) ? Number(cur.slice(0, 4)) : fallbackY;
+        const m = validYM(cur.slice(0,7)) ? Number(cur.slice(5, 7)) : 1;
+        const field = pickerOpen === 'from' ? 'from' : 'to';
         const anchorRef = pickerOpen === 'from' ? fromBtnRef : toBtnRef;
         return (
           <YearMonthPickerPopover
@@ -1894,7 +1897,7 @@ function CalendarPageInner() {
             yearMonthsMap={yearMonthsMap}
             anchor={anchorRef.current?.getBoundingClientRect() ?? null}
             onCommit={(yy, mm) => {
-              setter(`${yy}-${String(mm).padStart(2, '0')}`);
+              void setBounds({[field]:`${yy}-${String(mm).padStart(2, '0')}`});
               setPickerOpen(null);
             }}
             isZh={isZh}
