@@ -93,8 +93,14 @@ for(const [path,zh,en] of [
 ]) register('/platform/'+path,{zh,en});
 // Allow only the landing pages, never a dynamic legacy lesson, upload or
 // private document. The client checks the current account before navigation.
-for(const path of ['learn','org','platform','tutorial-legacy','video-recon-about'] as const)
-  register('/'+path,PAGE_META[path].title);
+for(const path of ['learn','org','platform','tutorial-legacy','video-recon-about'] as const) {
+  const href='/'+path;
+  // Only add spoken labels to an already approved landing page. A changed
+  // catalog heading must neither hide the menu label nor expose its children.
+  const aliases=SITE_DIRECTORY_GROUPS.flatMap(group=>group.entries.flatMap(entry=>
+    entry.internal && entry.href===href ? Object.values(SITE_DIRECTORY_TEXTS[entry.nameKey]) : []));
+  register(href,PAGE_META[path].title,aliases);
+}
 register('/jsonEditor', {zh:'JSON 编辑器', en:'JSON editor'});
 register('/admin/team', PAGE_META.workspace.title);
 register('/teachers/edit', PAGE_META['teachers-edit'].title);
@@ -913,6 +919,13 @@ export function assistantNavigationRequest(question:string,history:AssistantMess
 }
 
 function navigationAnswer(paths:string[],lang:Lang,open:boolean,{approximate=false,hypothetical=false,enumeration=false}={}):AssistantAnswer {
+  // A timer preset can share a name with a standalone trainer. An explicit
+  // open command prefers that trainer. Keep both options for link requests.
+  if(open && !approximate && !enumeration && !hypothetical && paths.length>1) {
+    const pages=paths.filter(path=>!path.startsWith('/timer?training='));
+    const page=pages.length===1 && PAGE_META[pages[0].slice(1)];
+    if(page && paths.every(path=>destinations.get(path)?.[lang]===page.title[lang])) paths=pages;
+  }
   const actions=paths.map(href=>({id:'nav:'+href,title:destinations.get(href)![lang],href}));
   const choose=approximate || actions.length>1;
   if (hypothetical) {

@@ -169,7 +169,7 @@ describe('catalog navigation by goal and by link',()=>{
     expect(answer.actions).toBeUndefined();
   });
   it.each([
-    ['打开学习中心','/learn'],['打开我的企业','/org'],['打开魔方根 CubeRoot — 课程与学习','/platform'],
+    ['打开学习中心','/learn'],['打开机构学习','/learn'],['打开我的企业','/org'],['打开魔方根 CubeRoot — 课程与学习','/platform'],
     ['打开旧版魔方教程','/tutorial-legacy'],['打开视频复盘说明','/video-recon-about'],
   ])('resolves the named landing page before the client access check: %s',(q,path)=>{
     expect(assistantNavigationRequest(q,[],'zh')?.actions?.map(action=>action.href)).toEqual([path]);

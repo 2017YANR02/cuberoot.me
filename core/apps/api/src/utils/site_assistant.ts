@@ -5242,6 +5242,12 @@ The user explicitly wants to choose before proceeding. This turn is ONLY a prefe
         if(subject)add(parent.id,subject,parent.href);
       }
     }
+    // Rank by the same localized titles presented to the visitor. Otherwise
+    // siblings whose slugs share a topic can crowd out an explicitly named guide.
+    for (const entry of entries.values()) {
+      const label=assistantDestinationTitle(entry.href,entry.title,lang);
+      if (label!==entry.title) add(entry.id,label,entry.href);
+    }
     const asksForGuide=/指南|教程|帮助|说明|\b(?:guide|tutorial|instructions|manual|help)\b/i.test(question+' '+call.query);
     const tokenize = (text:string) => [...new Set((text.toLowerCase().match(/[a-z0-9]+|[\u3400-\u9fff]+/g) ?? []).flatMap(token=>
       /^[\u3400-\u9fff]+$/.test(token) && token.length>1 ? Array.from({length:token.length-1},(_,i)=>token.slice(i,i+2)) : [token]))]
