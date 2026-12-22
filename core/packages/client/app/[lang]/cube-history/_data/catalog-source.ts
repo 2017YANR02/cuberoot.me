@@ -1,21 +1,19 @@
-import gan from './gan.json';
-import ganSmart from './gan-smart.json';
-import moyu from './moyu-yj.json';
-import moyuVariants from './moyu-yj-variants.json';
-import other from './qiyi-other.json';
-import qiyi from './qiyi-xman.json';
-import historical from './historical.json';
-import historicalBrands from './historical-brands.json';
-import historicalCollectibles from './historical-collectibles.json';
+import { readFileSync } from 'node:fs';
 import type { Dataset } from './types';
 
-// JSON stays portable. The research contract is checked by cube-history.test.ts.
-const datasets = [historical, historicalBrands, historicalCollectibles, gan, ganSmart, moyu, moyuVariants, other, qiyi] as Dataset[];
+// Only the catalog generator and research tests need these raw records.
+// Preserve the publication order without inferring types for every JSON literal.
+const datasets = [
+  'historical', 'historical-brands', 'historical-collectibles', 'gan', 'gan-smart',
+  'moyu-yj', 'moyu-yj-variants', 'qiyi-other', 'qiyi-xman',
+].map(name => JSON.parse(readFileSync(new URL(`./${name}.json`, import.meta.url), 'utf8')) as Dataset);
+
+export const researchCubes = datasets.flatMap(dataset => dataset.cubes);
 // Both language editions use mainland-China CNY quotes only. Filter before any
 // view, evidence filter, coverage count or JSON export consumes the catalog.
 // Keep original research observations in the datasets; never convert an
 // overseas amount or change its market to manufacture a domestic quote.
-export const CUBES = datasets.flatMap(dataset => dataset.cubes).map(cube => ({
+export const CUBES = researchCubes.map(cube => ({
   ...cube,
   prices: cube.prices.filter(price => price.region === 'CN' && price.currency === 'CNY'),
 }));

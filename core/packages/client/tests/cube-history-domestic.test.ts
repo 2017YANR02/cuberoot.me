@@ -3,19 +3,8 @@ import { CUBES, SOURCE_BY_ID } from '../app/[lang]/cube-history/_data/catalog';
 import { BRANDS } from '../app/[lang]/cube-history/_data/labels';
 import { EMPTY_FILTERS, matchesCube } from '../app/[lang]/cube-history/_data/query';
 import { preferredPrice } from '../app/[lang]/cube-history/_data/prices';
-import gan from '../app/[lang]/cube-history/_data/gan.json';
-import ganSmart from '../app/[lang]/cube-history/_data/gan-smart.json';
-import moyu from '../app/[lang]/cube-history/_data/moyu-yj.json';
-import moyuVariants from '../app/[lang]/cube-history/_data/moyu-yj-variants.json';
-import other from '../app/[lang]/cube-history/_data/qiyi-other.json';
-import qiyi from '../app/[lang]/cube-history/_data/qiyi-xman.json';
-import historical from '../app/[lang]/cube-history/_data/historical.json';
-import historicalBrands from '../app/[lang]/cube-history/_data/historical-brands.json';
-import historicalCollectibles from '../app/[lang]/cube-history/_data/historical-collectibles.json';
-import type { Dataset } from '../app/[lang]/cube-history/_data/types';
+import { researchCubes as original } from '../app/[lang]/cube-history/_data/catalog-source';
 
-const original = ([historical, historicalBrands, historicalCollectibles, gan, ganSmart,
-  moyu, moyuVariants, other, qiyi] as Dataset[]).flatMap(dataset => dataset.cubes);
 const publicById = new Map(CUBES.map(cube => [cube.id, cube]));
 const domesticPrices = (cube: (typeof original)[number]) =>
   cube.prices.filter(price => price.region === 'CN' && price.currency === 'CNY');
