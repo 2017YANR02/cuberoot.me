@@ -266,6 +266,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'system', m: 'GET', p: '/v1/admin/assistant/insights', g: 'admin', c: 'no-store', zh: '评价、检索、费用、告警、匿名汇总与访问审计', en: 'Feedback, retrieval, cost, alerts, anonymous totals and access audit' },
   { d: 'system', m: 'GET', p: '/v1/admin/assistant/health', g: 'admin', c: 'no-store', zh: '监控后台心跳及活动告警', en: 'Monitoring heartbeat and active alerts' },
   { d: 'system', m: 'POST', p: '/v1/admin/assistant/requests/:id/review', g: 'admin', c: 'no-store', zh: '管理员复核与处理记录', en: 'Admin review and resolution' },
+  { d: 'system', m: 'GET', p: '/v1/site-assistant/competition-count', g: 'login', c: 'no-store', zh: '按年份和举办地统计 WCA 比赛场数', en: 'Count WCA competitions by year and host region' },
   { d: 'system', m: 'POST', p: '/v1/site-assistant/attachments', g: 'login', c: 'no-store', zh: '保存私有会话图片，按账号与会话去重', en: 'Save owner-scoped conversation images with deduplication' },
   { d: 'system', m: 'GET', p: '/v1/site-assistant/attachments/:id', g: 'login', c: 'no-store', zh: '仅附件所有者读取图片', en: 'Read an image owned by the signed-in account' },
   { d: 'system', m: 'DELETE', p: '/v1/site-assistant/attachments/:id', g: 'login', c: 'no-store', zh: '软删除自己的图片附件', en: 'Soft-delete an owned image attachment' },
