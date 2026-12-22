@@ -1390,13 +1390,11 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
     gap: 5px;
 }
 
-/* footer 内 ThemeToggle / WcaAuth 裸样式(去边框 / 圆框,与 LangToggle 文字风对齐) */
 .landing-page .landing-membership-icon {
-    font-size: 16px;
-    font-weight: 700;
     color: var(--accent);
 }
 
+/* footer 内 ThemeToggle / WcaAuth 裸样式(去边框 / 圆框,与 LangToggle 文字风对齐) */
 .landing-page .footer .theme-toggle-inline {
     border: none;
     padding: 4px 6px;

@@ -75,7 +75,9 @@ body .landing-page.landing-page--navigation {
 .home-navigation-desktop { flex: 1; min-width: 0; }
 .home-navigation-actions { flex: 0 0 auto; margin-inline-start: auto; }
 .home-navigation .af-nav-menu { display: flex; justify-content: center; gap: 2px; }
-.home-navigation .af-nav-link { margin-block: 0; padding-inline: 10px; font-size: 16px; font-weight: 300; line-height: 1.4; height: 44px; }
+.home-navigation .af-nav-link,
+.landing-page .landing-membership-icon { font-size: 16px; font-weight: 300; }
+.home-navigation .af-nav-link { margin-block: 0; padding-inline: 10px; line-height: 1.4; height: 44px; }
 .home-navigation .af-nav-row[data-active="true"] .af-nav-link,
 .home-navigation .af-nav-link[aria-current] { font-weight: 400; }
 .home-navigation-desktop .af-nav-link:hover { background: transparent; }
