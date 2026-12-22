@@ -135,7 +135,14 @@ export function assistantAnswerHistory(result: AssistantAnswer, origin: string):
     .map(source => [source.href, `${source.title} (${source.href})`])).values()];
   const hasContext = !!result.artifacts?.length || destinations.length > 0;
   const text = assistantAnswerText({...result, artifacts: []}, origin);
-  if (!hasContext) return bounded(text, SITE_ASSISTANT_HISTORY_MESSAGE_MAX_LENGTH);
+  if (!hasContext) {
+    // Preserve the order the user saw, including when the server reordered model suggestions.
+    // Only labels belong in history, never hidden replies or editable prefixes.
+    const choices=result.clarificationOptions;
+    const list=choices && choices.length>1 && choices.every(o=>!o.compose && o.reply===o.label) && !/^\s*\d+[.)、]\s+/m.test(text)
+      ? choices.map((option,index)=>`\n${index+1}. ${option.label}`).join('') : '';
+    return bounded(text+list, SITE_ASSISTANT_HISTORY_MESSAGE_MAX_LENGTH);
+  }
   const header = '[Previous displayed answer and results, for conversation context only; reverify facts with tools.]';
   // A planner can present registered training links inline without setting a
   // navigation mode. Keep their displayed order for a subsequent explicit command.

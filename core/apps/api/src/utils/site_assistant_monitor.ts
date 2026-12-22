@@ -1,3 +1,5 @@
+import type { AssistantRoute } from './site_assistant_routing.js';
+import { assistantTrace, type AssistantPhase } from './site_assistant_trace.js';
 import { redactAssistantText } from './site_assistant_privacy.js';
 export { redactAssistantText } from './site_assistant_privacy.js';
 import { mkdirSync, openSync, writeFileSync, fsyncSync, closeSync, renameSync } from 'node:fs';
@@ -10,7 +12,7 @@ import postgres from 'postgres';
 import { databaseSettings } from '../db/settings.js';
 import type { QueryRunner } from '../db/connection.js';
 import { assistantOutboxDirectory, replayAssistantFaults, applyAssistantCompletion, saveAssistantCompletion, removeAssistantCompletion, replayAssistantCompletions } from './site_assistant_outbox.js';
-import { assistantAnswerContext } from './site_assistant_context.js';
+import { assistantAnswerContext, type QueryScope } from './site_assistant_context.js';
 import { assistantPrice } from './site_assistant_pricing.js';
 import { checkAssistantAlerts, archiveAssistantDays } from './site_assistant_monitor_jobs.js';
 import { currentDiagnosticRequestId, diagnosticLog } from '../observability/request.js';
@@ -26,6 +28,14 @@ const write: QueryRunner = async <T>(statement: string, params: unknown[] = []) 
 };
 export type AssistantModelPurpose = 'generation' | 'review' | 'transport_retry' | 'format_repair';
 export interface AssistantMetrics {
+  route?: AssistantRoute;
+  turn?: {
+    from?: QueryScope['kind'];
+    to?: QueryScope['kind'];
+    operation: 'request'|'resume'|'edit'|'ask';
+    outcome?: 'failed'|'clarification'|'answered'|'empty';
+  };
+  trace?: ReturnType<ReturnType<typeof assistantTrace>['snapshot']>;
   reviewChecks?: Array<{ before?: string; after?: string; textChanged: boolean }>;
   answerRejections?: Array<{ reason: string }>;
   planChecks?: Array<{ phase:'draft'|'repair'; reason?:string; words:number; minimum?:number; maximum?:number }>;
@@ -43,6 +53,19 @@ export interface AssistantMetrics {
   cost?: { grossCny: number; unpricedCalls: number };
 }
 const scope = new AsyncLocalStorage<AssistantMetrics>();
+const traces = new WeakMap<AssistantMetrics, ReturnType<typeof assistantTrace>>();
+export function recordAssistantRoute({intent,level,basis}: AssistantRoute) {
+  const metrics = scope.getStore();
+  if (metrics) metrics.route = {intent,level,basis};
+}
+export function recordAssistantTurn(turn: Pick<NonNullable<AssistantMetrics['turn']>,'from'|'operation'>) {
+  const metrics = scope.getStore();
+  if (metrics) metrics.turn = turn;
+}
+export function startAssistantPhase(phase: AssistantPhase) {
+  const metrics = scope.getStore();
+  return metrics && traces.get(metrics)?.begin(phase);
+}
 // Record categories, never the wording of a rejected claim or user-supplied term.
 export function recordAssistantReviewCheck(before: string | undefined, after: string | undefined, textChanged: boolean) {
   const metrics = scope.getStore();
@@ -84,10 +107,12 @@ export function recordAssistantStage(name: string, ms: number, failed: boolean, 
 const token = (value?: number) => Number.isSafeInteger(value) && value! >= 0 ? value! : null;
 export function recordAssistantModel(model: string, thinking: boolean, origin = '', step: { round?: number; attempt?: number; purpose?: AssistantModelPurpose; promptFingerprint?: string; configurationFingerprint?: string } = {}) {
   const started = performance.now();
+  const endProvider = startAssistantPhase('provider');
   const entry: AssistantMetrics['models'][number] = { model, thinking, ...step, input: null, output: null, cached: null, reasoning: null };
   scope.getStore()?.models.push(entry);
   const finish = (usage?: LanguageModelUsage, failure?: AssistantMetrics['models'][number]['failure']) => {
-    entry.durationMs = Math.max(0, Math.round(performance.now() - started));
+    endProvider?.();
+    entry.durationMs ??= Math.max(0, Math.round(performance.now() - started));
     if (usage) {
       entry.input = token(usage.inputTokens); entry.output = token(usage.outputTokens);
       entry.cached = token(usage.inputTokenDetails?.cacheReadTokens); entry.reasoning = token(usage.outputTokenDetails?.reasoningTokens);
@@ -184,11 +209,13 @@ function failed() {
   }
   diagnosticLog('assistant_monitor_write_failed', { failedWrites: health.failedWrites }, true);
 }
-export interface AssistantMonitorInput { uid: number | null; question: string; lang: string; model: string; streaming: boolean; imageCount: number; historyCount: number; startedAt?: number; receivedAt?:number; claimedAt?:number; poolStartMs?:number; conversationId?: string; parentId?: string; retryOf?: string; scope?: 'chat' | 'index'; thinking?: AssistantThinkingMode }
+export interface AssistantMonitorInput { trace?:ReturnType<typeof assistantTrace>; uid: number | null; question: string; lang: string; model: string; streaming: boolean; imageCount: number; historyCount: number; startedAt?: number; receivedAt?:number; claimedAt?:number; poolStartMs?:number; conversationId?: string; parentId?: string; retryOf?: string; scope?: 'chat' | 'index'; thinking?: AssistantThinkingMode }
 export async function startAssistantMonitor(input: AssistantMonitorInput, run: QueryRunner = write) {
   const id = randomUUID(), started = input.startedAt ?? performance.now();
   const startedAt = new Date(Date.now() - (performance.now() - started)).toISOString();
   const metrics: AssistantMetrics = { stages: {}, models: [], embeddings: [], searches: [], reranks: [], tools: {}, retrievals: [], policy: { version: ASSISTANT_POLICY_VERSION, thinking: input.thinking ?? 'auto', ...(/^[a-f0-9]{7,40}$/.test(process.env.SITE_ASSISTANT_RELEASE_SHA ?? '')?{release:process.env.SITE_ASSISTANT_RELEASE_SHA}:{}) } };
+  const trace = input.trace ?? assistantTrace(started);
+  traces.set(metrics, trace);
   if(input.receivedAt!==undefined && input.claimedAt!==undefined)metrics.timing={version:1,receivedAt:input.receivedAt,claimedAt:input.claimedAt,poolStartMs:input.poolStartMs,queueWaitMs:Math.max(0,input.claimedAt-input.receivedAt)};
   let firstAnswer: number | null = null, partial = '', finished = false;
   // Admission is durable before consuming quota or calling a paid model.
@@ -200,7 +227,10 @@ export async function startAssistantMonitor(input: AssistantMonitorInput, run: Q
     id,
     ready() { (metrics.timing ??= { version: 1 }).requestReadyMs = Math.max(0, Math.round(performance.now() - started)); },
     progress() { (metrics.timing ??= { version: 1 }).firstProgressMs ??= Math.max(0, Math.round(performance.now() - started)); },
-    run<T>(callback: () => Promise<T>) { return scope.run(metrics, callback); },
+    async run<T>(callback: () => Promise<T>) {
+      const end = trace.begin('dispatch');
+      try { return await scope.run(metrics, callback); } finally { end(); }
+    },
     text(answer: string) {
       if (!answer.trim()) return;
       firstAnswer ??= Math.round(performance.now() - started);
@@ -215,6 +245,13 @@ export async function startAssistantMonitor(input: AssistantMonitorInput, run: Q
         if (status==='success' && result?.answer.trim()) metrics.timing.firstAnswerFromReceiptMs ??=metrics.timing.finishedFromReceiptMs;
       }
       if (status === 'success') (metrics.timing ??= { version: 1 }).responseReadyMs = duration;
+      if (metrics.turn) {
+        metrics.turn.to = result && assistantAnswerContext(result)?.queryScope?.kind;
+        metrics.turn.outcome = status !== 'success' ? 'failed' :
+          result?.clarificationOptions?.length ? 'clarification' :
+          result?.answer.trim() || result?.artifacts?.length || result?.actions?.length ? 'answered' : 'empty';
+      }
+      metrics.trace = trace.snapshot();
       const calls = [...metrics.models, ...metrics.embeddings, ...metrics.searches, ...metrics.reranks];
       metrics.cost = { grossCny: calls.reduce((n, call) => n + (call.grossCny ?? 0), 0), unpricedCalls: calls.filter(call => call.grossCny == null).length };
       const snapshot = JSON.parse(JSON.stringify(metrics));

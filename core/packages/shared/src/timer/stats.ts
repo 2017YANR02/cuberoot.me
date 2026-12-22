@@ -64,6 +64,16 @@ function sortedAverage(sorted: number[], trim: number): number {
   return sum / (end - trim);
 }
 
+/** Keep the original indices for display. Stable ties discard only the
+ * specified number of attempts, even if every time is identical. */
+export function timedAverageBreakdown(times: number[], trimmed: boolean) {
+  const trim = trimmed ? trimCount(times.length) : 0;
+  const order = times.map((_, i) => i).sort((a, b) => times[a] - times[b]);
+  const dropped = new Set([...order.slice(0, trim), ...order.slice(order.length - trim)]);
+  const averageMs = roundTimedAverageMs(trimmed ? trimmedMean(times) : mean(times));
+  return { dropped, averageMs };
+}
+
 function mean(times: number[]): number {
   if (times.length === 0) return NaN;
   if (times.some(t => t === Infinity)) return Infinity;

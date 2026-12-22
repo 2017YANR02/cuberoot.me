@@ -1,3 +1,4 @@
+import {listIssue,requestedListSize} from './site_assistant_delivery.js';
 import { contradictsMechanicsProof } from './site_assistant_mechanics.js';
 import { scenarioRequestedParts } from './site_assistant_policy.js';
 
@@ -23,9 +24,18 @@ export function assistantAnswerRequirements(question: string): string[] {
     const items = markers.map((m, i) => text.slice(m.index + m[0].length, markers[i + 1]?.index).trim());
     if (items.every(Boolean) && items.length <= 12) return items;
   }
+  // Several counted requests may share a sentence. Do not split a list
+  // of constraints, alternatives or examples inside a quotation.
+  const lists=text.split(/(?:[，,；;。、]\s*|\band\s+|(?:以及|和)\s*)(?=(?:另外|另|再|并|然后|还|接着|同时|请|then |also )*(?:给|列|提供|推荐|写|list\b|give\b|provide\b|suggest\b|[两二三四五六七八九十1-9]|two\b|three\b|four\b|five\b|six\b|seven\b|eight\b|nine\b|ten\b))/i).map(part=>part.trim());
+  if(lists.length>1 && lists.length<=12 && lists.every(countedPartSize))return lists;
   const parts = text.split(/(?<=[?？!！。；;])\s*|(?<=\.)\s+(?=[A-Z])|\n+/u).flatMap(sentence => {
-    if (scalarReplyFormat.exec(sentence.trim())?.index === 0) return [];
+    if (scalarReplyFormat.exec(sentence.trim())?.index === 0 ||
+        /^(?:please )?(?:give|state|report|return|write|output|show) (?:only|just) (?:the )?(?:new |updated |final )?(?:number|value|result|count|answer)[.!]?$/i.test(sentence.trim())) return [];
     if (/^(?:请)?(?:用|以|按照|按).{0,20}(?:格式|输出|回答|列出)|^(?:please )?(?:cite|format|respond|answer in|use (?:a table|json))\b/i.test(sentence.trim())) return [];
+    // A length and citation instruction qualifies the preceding question.
+    // Source verification still applies to the answer itself.
+    if (/^(?:请)?用[一两二三四五六七八九十\d]+句话?(?:解释|概括|说明)(?:一下)?(?:[，,]?(?:并)?(?:附上|注明|标明|给出)[^，,。？?!！；;]{0,30}(?:来源|链接|出处))?[。！!]?$/u.test(sentence.trim())) return [];
+    if (/^(?:请)?(?:解释|说明)(?:一下)?[，,]?并(?:给出|附上|注明|提供)\s*(?:WCA\s*)?(?:官方)?(?:规则)?(?:来源|链接|出处)[。！!]?$/iu.test(sentence.trim())) return [];
     // Background prose can contain "I can" or "when I look" without
     // assigning another task. Keep direct questions and explicit requests.
     if (/^(?:I |my |the |we )/i.test(sentence.trim()) && /\.\s*$/.test(sentence)
@@ -42,6 +52,12 @@ export function assistantAnswerRequirements(question: string): string[] {
       && !/^\s*(?:what|how|why|which|where|when (?:is|are|does|do|will)|can (?:you|I)|is (?:it|there))\b/i.test(clause)
       && !/\b(?:please|I (?:also )?(?:want|need|ask|wonder)|I(?:'m| am) (?:asking|wondering|looking for)|(?:would|I'd) (?:particularly )?like|must|make sure|be sure|include|provide|explain|give me|tell me)\b/i.test(requestWords)
       && !/(?:^|[:;]\s*|\band (?:then |also )?)(?:\s*(?:also|then|please)\s+)?\s*(?:find|show|describe|compare|calculate|derive|prove|define|demonstrate|construct|list|give|suggest|identify|check|determine|use|write|address|assess|evaluate|return|report|recommend|state|summarize|verify)\b/i.test(clause)) return [];
+    // A comma can separate independent quantities even without a question
+    // mark. Leave premises, alternative thresholds and quoted examples intact.
+    const quantities = clause.split(/[，,、]|(?:以及|和|并且|还有|(?<!涉)及|与|\band\b)\s*(?=(?:涉及|共有|包含|一共|总共|覆盖|有)?(?:多少|几|how many\b))/iu).map(part=>part.trim());
+    if (quantities.length > 1 && quantities.every(part =>
+      requestedUnit(part) || /谁|哪位|哪个|哪场|哪里|如何|为什么|怎么/.test(part))
+      && quantities.some(part=>requestedUnit(part))) return quantities;
     const questions = scenarioRequestedParts(clause);
     // In "given X can ..., we would ..., but what about Y?" the first
     // two clauses are premises of one question, not separately owed answers.
@@ -51,21 +67,84 @@ export function assistantAnswerRequirements(question: string): string[] {
       return [sentence.trim()];
     }
     if (questions.length) return questions;
+    if (requestedUnit(clause)) return [clause.trim()];
     return /^(?:另外|同时|再|请|给出|列出|解释|比较|说明|计算|(?:also |then |please )?(?:give|list|explain|compare|calculate|suggest|include|describe)\b)/i.test(sentence.trim()) ? [sentence.trim()] : [];
   });
+  // A measure is the requested representation of the quantity, not
+  // a second independent task requiring a duplicate numbered answer.
+  if(parts.length===2 && /^(?:怎么|如何)(?:量化|衡量|度量)/.test(parts[0]) &&
+    /^(?:请)?(?:给出?|定|设计|举出?)一(?:个|项)(?:可量化的?|数值|具体的?)?指标[。！？?!]?$/.test(parts[1]))return [];
   return parts.length >= 2 && parts.length <= 12 ? parts : [];
+}
+
+// A bare count inherits a verb only after an explicit list request. Keep
+// the original wording for evidence matching and reject trailing constraints.
+export function countedPartSize(item:string,index:number,items:readonly string[]){
+  const explicit=requestedListSize(item);
+  if(explicit || !index || !requestedListSize(items[0]))return explicit;
+  if(/^(?:[两二三四五六七八九十2-9]|10)\s*[个条点项种]\s*[\p{Script=Han}]{0,10}(?:建议|办法|方法|练法|理由|方案|例子|注意事项|优点|缺点|步骤)[。！？.!?]?$/u.test(item))return requestedListSize('给'+item);
+  if(/^(?:[a-z]+|[2-9]|10)\s+(?:tips|suggestions|reasons|examples|ways|steps)[.!?]?$/i.test(item))return requestedListSize('give '+item);
+}
+
+export function countedPartsGuide(items:string[]){
+  if(items.length<2)return;
+  const counts=items.flatMap((item,i)=>{
+    const size=countedPartSize(item,i,items);
+    return size?['part '+(i+1)+' = '+size]:[];
+  });
+  if(counts.length)return 'Number the outer answers in order. For counted parts use distinct indented dash bullets, one per line. Required counts: '+counts.join(', ')+'. Keep any explicit format instead.';
 }
 
 const marker = /\[\[([^\]\n]+)\]\]/g;
 const clean = (s: string) => s.replace(marker, '').replace(/[\s\p{P}*]+/gu, '').toLowerCase();
 
+// Only enforce units explicitly requested. Bare numeric answers are fine;
+// project numbers, ordinal labels, dates and unrelated totals are not counts.
+function requestedUnit(item:string) {
+  const unit=/(?:多少|(?<!第|前|后|每|这|那|最近|最初|最后)几)(秒|轮|把|场|次|人|(?:名|位|个)?(?:选手|参赛者|运动员|人))/.exec(item)?.[1];
+  if (unit) return unit.length>1 ? '人' : unit;
+  const en=/\bhow many (seconds|rounds|competitions|attempts|people|competitors)\b/i.exec(item)?.[1];
+  return en && ({seconds:'秒',rounds:'轮',competitions:'场',attempts:'把',people:'人',competitors:'人'} as Record<string,string>)[en.toLowerCase()];
+}
+const amountUnits:Record<string,RegExp>={
+  '秒':/^(?:秒|s(?:ec(?:onds?)?)?\b)/i,
+  '人':/^(?:人|名|位|people\b|competitors?\b|participants?\b)/i,
+  '轮':/^(?:轮|rounds?\b)/i,
+  '把':/^(?:把|次|attempts?\b|solves?\b)/i,
+  '次':/^(?:次|把|attempts?\b|times\b)/i,
+  '场':/^(?:场|项赛事|competitions?\b|tournaments?\b)/i,
+};
+function requiredUnits(item:string){
+  // One numbered request may contain several independent dimensions.
+  // An alternative ("or") means the user did not require both.
+  if(/或者|还是|或|\bor\b/i.test(item))return [requestedUnit(item)].filter(Boolean) as string[];
+  const units=item.split(/[，,、]|以及|和|并且|还有|(?<!涉)及|与|\band\b/iu).map(requestedUnit);
+  return [...new Set(units.filter((unit):unit is string=>!!unit))];
+}
+function containsAmount(text:string,unit:string,allowBare=true) {
+  const claim=text.normalize('NFKC').replace(marker,'').replace(/https?:\/\/\S+|\d{4}[A-Z]{4}\d{2}/giu,'')
+    .replace(/\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d+\s*[x×]\s*\d+(?:\s*[x×]\s*\d+)?|\d{4}\s*年|第\s*\d+\s*(?:组|项|个|名|轮|场|位|行|次|把)?/giu,' ')
+    .replace(/[*_`]/g,'').trim();
+  if (/无法|缺少|尚无|未能|不确定|没有|\b(?:none|unknown|unavailable|unverified|not verified|cannot)\b/iu.test(claim)) return true;
+  if (unit==='秒' && /相同|持平|并列|\btied\b/i.test(claim)) return true;
+  for (const m of claim.matchAll(/\d+(?:,\d{3})*(?:\.\d+)?|[零〇一二两三四五六七八九十百千万]+|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten)\b/giu)) {
+    const tail=claim.slice(m.index+m[0].length).trimStart();
+    if (amountUnits[unit].test(tail) || (allowBare && /^[.。!！]?$/u.test(tail) &&
+        (!m.index || /[:=]|为|有|是|共|计|差|\b(?:is|are|was|were)\b/i.test(claim.slice(0,m.index).trimEnd().slice(-4))))) return true;
+  }
+  return false;
+}
+
 // Accept ordered answer sections or private verbatim excerpts when the visitor
 // asks for prose/table formatting. Never accept a repeated quote or an echoed ask.
 export function missingAssistantRequirements(items: string[], answer: string, excerpts?: string[]) {
   if (!items.length) return [];
-  const headings = [...answer.matchAll(/(?:^|\n)\s*(?:\*\*)?[(（]?(\d{1,2})[.、)）]\s*/gu)];
+  const candidates = [...answer.matchAll(/(?:^|\n)([ \t]*)(?:\*\*)?[(（]?(\d{1,2})(?:\.(?!\d)|[、)）])[ \t]*/gu)];
+  // An indented sublist can restart at 1 without opening another answer.
+  const indent=candidates.reduce((min,m)=>Math.min(min,m[1].length),Infinity);
+  const headings=candidates.filter(m=>m[1].length===indent);
   const numbered = headings.length > 0 && headings.every((m,i) =>
-    Number(m[1]) >= 1 && Number(m[1]) <= items.length && (!i || Number(m[1]) > Number(headings[i-1][1])));
+    Number(m[2]) >= 1 && Number(m[2]) <= items.length && (!i || Number(m[2]) > Number(headings[i-1][2])));
   const seen = new Set<string>();
   // An ordinary sentence can already supply an identifiable answer, including
   // a scoped gap. Require a distinct subject shared with this request only.
@@ -74,14 +153,32 @@ export function missingAssistantRequirements(items: string[], answer: string, ex
   const subjects = items.map(item => words(item).filter(w => !stop.test(w)));
   const sentences = answer.split(/(?<=[。！？!?；;])|(?<=\.)\s+|\n+/u).map(s => s.trim()).filter(Boolean);
   return items.flatMap((item, i) => {
-    const position = numbered ? headings.findIndex(m => Number(m[1]) === i + 1) : -1;
+    const units=requiredUnits(item);
+    const completeAmount=(text:string)=>units.every(unit=>containsAmount(text,unit,units.length===1));
+    const position = numbered ? headings.findIndex(m => Number(m[2]) === i + 1) : -1;
+    // A bare explanation request has no lexical subject. Match a
+    // distinct causal sentence after the primary answer instead of
+    // demanding that it literally repeat the word "explain".
+    const explanation=i>0 && /^(?:请|并|再)?(?:解释|说明)(?:一下|原因|理由)?[。？！?]?$|^(?:please )?explain(?: why)?[.!?]?$/i.test(item.trim());
+    const reason=explanation && !numbered && !excerpts?.[i] ? sentences.slice(1).find(s=>
+      clean(s).length>=8 && !seen.has(clean(s)) &&
+      /因为|原[因理]在于|这是由于|所以|导致|意味着|\bbecause\b|\btherefore\b/i.test(s) &&
+      !/为什么|无法解释|没有原因|原因未知|因为什么|[?？]/.test(s)) : undefined;
     const excerpt = position >= 0
       ? answer.slice(headings[position].index + headings[position][0].length, headings[position+1]?.index).trim()
-      : excerpts?.[i]?.trim() ?? (!numbered ? sentences.find(s => !seen.has(clean(s))
-        && (!/how many|how much/i.test(item) || /\d|unknown|unverified|not verified/i.test(s))
+      : excerpts?.[i]?.trim() ?? reason ?? (!numbered ? sentences.find(s => !seen.has(clean(s))
+        && completeAmount(s)
         && subjects[i].some(word => !subjects.some((list,j) => i!==j && list.includes(word)) && words(s).includes(word))) : undefined);
     const value = clean(excerpt ?? '');
     if (!excerpt || !answer.includes(excerpt) || !value || clean(item) === value || seen.has(value)) return [i + 1];
+    // A label, progress update or citation number is not a quantitative answer.
+    // An explicit evidence gap can be delivered but must not be invented as zero.
+    if (/^(?:正在(?:查询|计算|检索|处理中)|请稍候|稍后补充|待补充|loading|pending|tbd)$/iu.test(value)) return [i+1];
+    if (!completeAmount(excerpt)) return [i+1];
+    // Do not count the enclosing answer number as a suggestion. An excerpt
+    // supplied for custom formatting may cover only part of a prose answer.
+    const count=countedPartSize(item,i,items);
+    if(count && listIssue(count,excerpt,position>=0))return [i+1];
     seen.add(value);
     return [];
   });

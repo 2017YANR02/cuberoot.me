@@ -41,3 +41,23 @@ describe('assistant evaluation boundaries', () => {
     expect(evaluateStructure(cases[0], 200, { answer: 'hello' }, ['pages']).failures).toEqual(['unnecessary_tool']);
   });
 });
+
+import {evaluateBrowserHoldout} from '../scripts/assistant-evaluation.js';
+
+it('gates the full first-send bank on reviewed content, timeouts and provider reasoning',()=>{
+  const bank=Array.from({length:100},(_,i)=>({id:i+1,q:'Q'+i,gold:'G'+i,turn:i%4+1,thinking:['fast','auto','deep'][i%3]}));
+  const rows=bank.map(c=>({...c,phase:'blind',first:120,full:5000,body:c.gold,error:'',local:true,review:'correct',
+    requestId:String(c.id),actualMode:c.thinking,reasoning:c.thinking==='deep'?18:0,modelCalls:1}));
+  expect(evaluateBrowserHoldout(bank,rows)).toMatchObject({passed:true,correct:100,deepReasoned:33,initial:{count:25},followUp:{count:75}});
+  expect(()=>evaluateBrowserHoldout(bank,[...rows,rows[0]])).toThrow(/Repeat/);
+  expect(evaluateBrowserHoldout(bank,rows.slice(1))).toMatchObject({passed:false,missing:[1]});
+  expect(evaluateBrowserHoldout(bank,rows.map(r=>({...r,reasoning:0})))).toMatchObject({passed:false,deepReasoned:0});
+  expect(evaluateBrowserHoldout(bank,rows.map(r=>({...r,phase:'rerun'})))).toMatchObject({correct:100,passed:false,firstSend:false});
+  expect(evaluateBrowserHoldout(bank,[...rows.slice(0,-1),{...rows.at(-1),phase:'repair'}]).passed).toBe(false);
+  rows[0].review=rows[1].review='incorrect';
+  expect(evaluateBrowserHoldout(bank,rows).passed).toBe(true);
+  rows[2].review='incorrect';
+  expect(evaluateBrowserHoldout(bank,rows).passed).toBe(false);
+  const timeout={...rows[0],first:null,full:60000,error:'timeout'};
+  expect(evaluateBrowserHoldout(bank,[timeout,...rows.slice(1)])).toMatchObject({passed:false,slow:[1],initial:{maxMs:60000}});
+});

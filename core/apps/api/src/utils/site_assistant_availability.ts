@@ -159,6 +159,20 @@ function resolveFeatures(topic:string, lookup:(s:string)=>ReadonlySet<string>|un
   return [...unique.values()];
 }
 
+export function featureReply(lang:keyof Label,destinations:ReadonlyMap<string,Label>,features:Feature[],intro:Label={zh:'有。',en:'Yes.'}):AssistantAnswer|undefined {
+  const actions:NonNullable<AssistantAnswer['actions']>=[];
+  const lines:string[]=[];
+  for(const {path,hint} of features) {
+    const title=destinations.get(path);
+    if(!title || !isAssistantNavigationTarget(path) || (path!=='/dev/changelog' && /^\/(?:admin|dev|teachers)(?:\/|$)/.test(path)))return;
+    const action={id:'nav:'+path,href:path,title:title[lang]};
+    actions.push(action);
+    lines.push((features.length>1?actions.length+'. ':'')+'[['+action.id+']]'+(hint?' '+hint[lang]:''));
+  }
+  return {answer:[intro[lang],...lines].filter(Boolean).join('\n'),actions,
+    sources:actions.map(action=>({...action,read:false})),navigation:actions.length>1?'choose':'link'};
+}
+
 // Use only exact public catalog matches for generic existence questions.
 // In particular, a page title in a longer claim is not proof of that claim.
 export function siteFeatureAnswer(
@@ -168,19 +182,7 @@ export function siteFeatureAnswer(
   if(question.length>220 || /翻译|改写|引用|“|「|比赛中|为什么|开发|源码|\b(?:translate|rewrite|why)\b/i.test(question))return;
   const q=question.normalize('NFKC').trim().replace(/[。?!.]+$/u,'').toLowerCase();
   const compact=q.replace(/\s+/g,'');
-  function reply(features:Feature[],intro:Label={zh:'有。',en:'Yes.'}):AssistantAnswer|undefined {
-    const actions:NonNullable<AssistantAnswer['actions']>=[];
-    const lines:string[]=[];
-    for(const {path,hint} of features) {
-      const title=destinations.get(path);
-      if(!title || !isAssistantNavigationTarget(path) || (path!=='/dev/changelog' && /^\/(?:admin|dev|teachers)(?:\/|$)/.test(path)))return;
-      const action={id:'nav:'+path,href:path,title:title[lang]};
-      actions.push(action);
-      lines.push((features.length>1?actions.length+'. ':'')+'[['+action.id+']]'+(hint?' '+hint[lang]:''));
-    }
-    return {answer:[intro[lang],...lines].filter(Boolean).join('\n'),actions,
-      sources:actions.map(action=>({...action,read:false})),navigation:actions.length>1?'choose':'link'};
-  }
+  const reply=(features:Feature[],intro?:Label)=>featureReply(lang,destinations,features,intro);
   if(/^(?:change|switch)(?: (?:the |your )?language)? to english$/.test(q))
     return {answer:'I can reply in English. To change the website language, open Settings (设置), select Language (语言) and choose English.',sources:[]};
   if(/^(?:请|为我|帮我)?(?:解释|介绍)(?:一下)?wca(?:的)?(?:比赛|竞赛)?规则$/.test(compact))

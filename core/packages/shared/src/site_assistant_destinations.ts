@@ -41,6 +41,22 @@ export const ASSISTANT_MODE_DESTINATIONS = [
   ['/scramble/solver?event=333','三阶魔方求解器','3x3 cube solver'],
 ] as const;
 
+export const BATCH_SCRAMBLE_MAX = 1000;
+export const BATCH_CUBE_SIZES = [2,3,4,5,6,7] as const;
+export function batchScrambleHref(size:number,count:number) {
+  if (!BATCH_CUBE_SIZES.some(n=>n===size) || !Number.isInteger(count) || count<1 || count>BATCH_SCRAMBLE_MAX) return;
+  // The competition tab already owns "event" even while hidden.
+  return `/scramble/gen?mode=batch&batchEvent=${size.toString().repeat(3)}&count=${count}`;
+}
+export function batchScrambleParams(event:string|null,count:string|null) {
+  if (event && count && /^([2-7])\1\1$/.test(event) && /^[1-9]\d{0,3}$/.test(count) && +count<=BATCH_SCRAMBLE_MAX)
+    return {size:Number(event[0]), count:Number(count)};
+}
+export function batchScramblePreset(href:string) {
+  const match=/^\/scramble\/gen\?mode=batch&batchEvent=(\d+)&count=(\d+)$/.exec(href);
+  if (match) return batchScrambleParams(match[1],match[2]);
+}
+
 const modes = new Set<string>([
   ...ASSISTANT_MODE_DESTINATIONS.map(([href]) => href),
   ...ASSISTANT_FEATURE_LINKS.map(([href]) => href).filter(href => href.includes('?')),
@@ -49,5 +65,6 @@ const modes = new Set<string>([
     && !('adminOnly' in entry && entry.adminOnly)).map(entry => entry.href)),
 ]);
 export function isAssistantNavigationTarget(href:string) {
-  return /^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\/?$/.test(href) || modes.has(href);
+  return /^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\/?$/.test(href) || modes.has(href)
+    || /^\/sim\?puzzle=[2-7]$/.test(href) || !!batchScramblePreset(href);
 }

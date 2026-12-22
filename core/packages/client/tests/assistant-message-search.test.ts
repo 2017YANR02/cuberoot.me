@@ -21,3 +21,13 @@ describe('loaded chat message search', () => {
     expect(findAssistantMessages(turns, ' ')).toEqual([]);
   });
 });
+
+it('filters loaded messages by role, attachment and stable answer key with or without a search term',()=>{
+  const result={answer:'三阶成绩',sources:[]};
+  const turns=[{messageId:'plain',question:'三阶单次',result},{messageId:'photo',question:'这是什么？',imagesExpired:true,result}];
+  expect(findAssistantMessages(turns,'三阶','user').map(h=>h.key)).toEqual(['plain']);
+  expect(findAssistantMessages(turns,'','images').map(h=>h.key)).toEqual(['photo']);
+  expect(findAssistantMessages(turns,'三阶','assistant')).toHaveLength(2);
+  expect(findAssistantMessages(turns,'','saved',['photo'])).toMatchObject([{key:'photo',role:'assistant',index:1,after:'三阶成绩'}]);
+  expect(findAssistantMessages(turns,'无关','saved',['plain'])).toEqual([]);
+});

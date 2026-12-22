@@ -7,7 +7,7 @@ import { SITE_ASSISTANT_QUESTION_MAX_LENGTH, type AssistantAnswer } from '@cuber
 vi.mock('next/link',()=>({useLinkStatus:()=>({pending:false}),default:({children,prefetch:_prefetch,...props}:AnchorHTMLAttributes<HTMLAnchorElement> & {children?:ReactNode;prefetch?:boolean})=>createElement('a',props,children)}));
 vi.mock('next/navigation',()=>({useParams:()=>({lang:'zh'}),usePathname:()=>'/zh/chat'}));
 vi.mock('@/hooks/useSpeechToText',()=>({useSpeechToText:()=>({listening:false,start:vi.fn(),stop:vi.fn()})}));
-vi.mock('@/lib/site-assistant-request',()=>({sendAssistantEvent:vi.fn().mockResolvedValue({ok:true})}));
+vi.mock('@/lib/site-assistant-request',()=>({queryCompetitionCount:vi.fn(),sendAssistantEvent:vi.fn().mockResolvedValue({ok:true})}));
 vi.mock('@/lib/comp-city',()=>({getCanonicalCompCityLabels:async()=>new Map([['HF2026','Hefei']])}));
 vi.mock('@/lib/wca-team-directory',()=>{
   const teams=[{id:7,name:'GAN'}];
@@ -20,6 +20,7 @@ vi.mock('@/lib/country-flags',()=>({
   loadFlagData:vi.fn(async()=>1),compFlagIso2:(id:string)=>id==='WC2025'?'us':id==='HF2026'?'cn':'tw',
   personFlagIso2:()=>'cn',compNameZh:()=>null,compNameEnFromZh:()=>null,
 }));
+import { useAuthStore } from '@/lib/auth-store';
 import SiteAssistantDialog from '@/components/SiteAssistantDialog';
 import { loadFlagData } from '@/lib/country-flags';
 import { changeAppLanguage } from '@/i18n/i18n-client';
@@ -61,31 +62,86 @@ it('lets the user clarify by typing or by choosing the intended competitor', asy
   const reply = '对比今年2015WANY01和耿暄一的三阶平均';
   const {onAsk} = await render({answer:'你指哪位选手？', sources:[], clarificationOptions:[{label:'候选选手（2015WANY01）', reply}]});
   const group = document.querySelector('[role="group"][aria-label="补充问题"]')!;
-  const [candidate, other] = group.querySelectorAll('button');
+  const candidate = group.querySelector('button')!;
+  const other = group.querySelector('textarea')!;
   candidate.focus();
   await act(async () => { candidate.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true})); });
   expect(document.activeElement).toBe(other);
   await act(async () => { other.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true})); });
   expect(document.activeElement).toBe(candidate);
   expect(onAsk).not.toHaveBeenCalled();
-  await act(async () => other.click());
-  expect(document.activeElement).toBe(document.querySelector('textarea'));
-  expect(onAsk).not.toHaveBeenCalled();
   await act(async () => candidate.click());
   expect(onAsk).toHaveBeenCalledExactlyOnceWith(reply);
 });
 
-it('lets a user finish an identity option before sending it and preserves an edited draft',async()=>{
+async function typeReply(field:HTMLTextAreaElement, value:string) {
+  await act(async()=>{
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(field,value);
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+}
+
+it('keeps the main draft isolated and lets a user edit a legacy clarification in place',async()=>{
   const result={answer:'请提供选手姓名或 WCA ID。',sources:[],clarificationOptions:[{label:'填写姓名',reply:'选手是',compose:true}]};
-  const {onAsk,onDraftChange}=await render(result);
+  const {onAsk,onDraftChange,onImagesChange}=await render(result,{draft:'主草稿'});
   const choice=document.querySelector<HTMLButtonElement>('.site-assistant-choice')!;
+  const field=document.querySelector<HTMLTextAreaElement>('.site-assistant-choice-custom textarea')!;
   await act(async()=>choice.click());
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe('选手是');
   expect(onAsk).not.toHaveBeenCalled();
-  expect(onDraftChange).toHaveBeenCalledWith('选手是');
-  const second=await render(result,{draft:'已输入的选手姓名'});
-  const buttons=document.querySelectorAll<HTMLButtonElement>('.site-assistant-choice:not(.site-assistant-choice-custom)');
-  await act(async()=>buttons[buttons.length-1].click());
-  expect(second.onDraftChange).not.toHaveBeenCalled();
+  await typeReply(field,'选手是王艺衡');
+  await act(async()=>field.form!.requestSubmit());
+  expect(onAsk).toHaveBeenCalledExactlyOnceWith('选手是王艺衡');
+  expect(onDraftChange).not.toHaveBeenCalled();
+  expect(onImagesChange).not.toHaveBeenCalled();
+});
+
+it('requires an explicit sign-in and send action for a guest choice',async()=>{
+  const onAuthSend=vi.fn();
+  const {onAsk}=await render({answer:'哪一年？',sources:[],clarificationOptions:[{label:'去年',reply:'去年'}]},
+    {authSendLabel:'登录并发送',onAuthSend});
+  await act(async()=>document.querySelector<HTMLButtonElement>('.site-assistant-choice')!.click());
+  expect(onAuthSend).not.toHaveBeenCalled();
+  const send=document.querySelector<HTMLButtonElement>('.site-assistant-choice-custom [type=submit]')!;
+  expect(send.textContent).toBe('登录并发送');
+  await act(async()=>send.click());
+  expect(onAuthSend).toHaveBeenCalledExactlyOnceWith('去年',[],[]);
+  expect(onAsk).not.toHaveBeenCalled();
+});
+
+it('restores a free reply on Escape and mode changes, and keeps a failed response for retry',async()=>{
+  const onAsk=vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  await render({answer:'哪位选手？',sources:[],clarificationOptions:[{
+    label:'按编号查询',recommended:true,description:'避免重名',placeholder:'填写编号',reply:'查询编号 ',compose:true,
+  }]},{onAsk});
+  const field=document.querySelector<HTMLTextAreaElement>('.site-assistant-choice-custom textarea')!;
+  const send=field.form!.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  const key=(key:string,extra:KeyboardEventInit={})=>act(async()=>{
+    field.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...extra}));
+  });
+  expect(send.disabled).toBe(true);
+  field.focus();
+  await typeReply(field,'自定义要求');
+  await key('Enter',{isComposing:true});
+  await key('Enter',{shiftKey:true});
+  await key('Escape');
+  expect(document.activeElement).not.toBe(field);
+  expect(field.value).toBe('自定义要求');
+  await act(async()=>document.querySelector<HTMLButtonElement>('.site-assistant-choice')!.click());
+  expect(field.placeholder).toBe('填写编号');
+  expect(send.disabled).toBe(true);
+  await typeReply(field,'2019WANY36');
+  await act(async()=>document.querySelector<HTMLButtonElement>('.site-assistant-choice-clear')!.click());
+  expect(field.value).toBe('自定义要求');
+  await key('Enter');
+  expect(onAsk).toHaveBeenCalledExactlyOnceWith('自定义要求');
+  expect(field.value).toBe('自定义要求');
+  await act(async()=>document.querySelector<HTMLButtonElement>('.site-assistant-choice')!.click());
+  expect(field.value).toBe('2019WANY36');
+  await act(async()=>{send.click();send.click();});
+  expect(onAsk).toHaveBeenCalledTimes(2);
+  expect(onAsk).toHaveBeenLastCalledWith('查询编号 2019WANY36');
 });
 
 it('indexes rendered sections per completed mobile answer, including repeated headings', async () => {
@@ -485,6 +541,65 @@ describe('assistant linked table presentation',()=>{
     expect(document.querySelector('a[href="https://example.com"]')).toBeNull();
     expect(document.querySelector('pre code')?.textContent).toContain('| --- | --- |');
   });
+  it.each(['[[pll]]','先看侧面色块。','先看侧面色块。 [[pll]]'])('shows a single verified training destination once for %s',async answer=>{
+    const pll={id:'pll',title:'PLL 识别训练',href:'/recognize/pll',read:false};
+    await render({answer,sources:[pll],actions:[pll],navigation:'link'});
+    const pill=document.querySelector('.site-assistant-navigation .is-pill');
+    expect(pill?.textContent).toBe('开始 PLL 识别训练');
+    expect(pill?.getAttribute('href')).toBe('/zh/recognize/pll');
+    expect(document.querySelector('.site-assistant-citation')).toBeNull();
+    expect(document.querySelector('.site-assistant-prose')?.textContent ?? '').toBe(answer.startsWith('先看')?'先看侧面色块。':'');
+  });
+  it('keeps a read guide in an explicit destination menu alongside the exercise',async()=>{
+    const links=[
+      {id:'guide',title:'PLL 识别指南',href:'/recognize/pll/guide',read:true},
+      {id:'trainer',title:'PLL 识别训练',href:'/recognize/pll',read:false},
+    ];
+    await render({answer:'1. [[guide]]\n2. [[trainer]]',navigation:'choose',sources:links,actions:links});
+    expect(document.querySelectorAll('.site-assistant-navigation .is-row')).toHaveLength(2);
+    expect(document.querySelector('.site-assistant-citation')).toBeNull();
+  });
+  it('keeps solver guidance and folds only the extra verified destinations',async()=>{
+    const links=[
+      {id:'cube',title:'全局求解',href:'/scramble/solver',read:false},
+      {id:'stage',title:'阶段求解',href:'/solver',read:false},
+      {id:'timer',title:'计时器',href:'/timer',read:false},
+    ];
+    await render({answer:'请选择要打开的入口。\n\n1. [[cube]] — 求整个魔方的解。\n2. [[stage]] — 单独分析十字。\n3. [[timer]]',
+      navigation:'choose',sources:links,actions:[...links,links[0],{id:'bad',title:'不可用',href:'javascript:void(0)'}]});
+    const nav=document.querySelector('.site-assistant-navigation')!;
+    expect(document.querySelector('.site-assistant-prose')?.textContent).toBe('请选择要打开的入口。');
+    expect([...nav.querySelectorAll('.is-row small')].map(n=>n.textContent)).toEqual(['求整个魔方的解。','单独分析十字。']);
+    const toggle=nav.querySelector('button')!;
+    expect(toggle.textContent).toContain('更多入口（1）');
+    await act(async()=>toggle.click());
+    expect([...nav.querySelectorAll('a')].map(a=>a.getAttribute('href'))).toEqual(['/zh/scramble/solver','/zh/solver','/zh/timer']);
+    await act(async()=>toggle.click());
+    expect(nav.querySelector('[aria-hidden="true"][inert]')?.textContent).toContain('计时器');
+  });
+  it('keeps the original URL, target and click event for a training case',async()=>{
+    const action={id:'train:case:pll',title:'练习 PLL',href:'/timer?content=pll'};
+    const result={answer:'[[train:case:pll]]',sources:[{...action,read:false}],actions:[action]};
+    await render(result,{turns:[{question:'练习',requestId:'training-link',result}]});
+    const link=document.querySelector<HTMLAnchorElement>('.site-assistant-navigation a')!;
+    expect(link.textContent).toBe(action.title);
+    expect(link.getAttribute('href')).toBe('/zh/timer?content=pll');
+    expect(link.target).toBe('_blank');
+    link.addEventListener('click',event=>event.preventDefault());
+    await act(async()=>link.click());
+    expect(sendAssistantEvent).toHaveBeenCalledWith('training-link',{type:'click',kind:'action',id:action.id});
+    expect(result.answer).toBe('[[train:case:pll]]');
+  });
+  it('separates appended guide links while preserving an embedded citation',async()=>{
+    const links=[
+      {id:'guide',title:'PLL 指南',href:'/recognize/pll/guide',read:false},
+      {id:'practice',title:'PLL 识别训练',href:'/recognize/pll',read:false},
+    ];
+    await render({answer:'参照 [[guide]] 观察色块。 [[guide]] [[practice]]',sources:links,actions:links});
+    expect(document.querySelector('.site-assistant-prose')?.textContent).toBe('参照 PLL 指南 观察色块。');
+    expect(document.querySelectorAll('a[href="/zh/recognize/pll/guide"]')).toHaveLength(1);
+    expect(document.querySelector('.site-assistant-navigation a')?.getAttribute('href')).toBe('/zh/recognize/pll');
+  });
   it.each([false,true])('omits actions already shown as citations (explicit: %s)',async(explicit)=>{
     const person={id:'person:2017YANR02',title:'颜瑞民',href:'/wca/persons/2017YANR02',read:true};
     await render({
@@ -705,9 +820,22 @@ it('renders verified public source metadata while rejecting private addresses an
     {id:'bad',title:'Bad source',href:'https://localhost/private',read:true},
   ]});
   expect(document.querySelector('a[href="https://www.worldcubeassociation.org/posts/example"]')).not.toBeNull();
-  expect(document.querySelector('a[href="https://docs.example.org/guide"]')).not.toBeNull();
+  const external=document.querySelector('a[href="https://docs.example.org/guide"]');
+  expect(external?.getAttribute('target')).toBe('_blank');
+  expect(external?.getAttribute('rel')).toBe('noopener noreferrer');
+  expect(external?.querySelector('svg')).not.toBeNull();
   expect(document.querySelector('a[href*="localhost"]')).toBeNull();
   expect(document.querySelector('a[href*="unverified.example"]')).toBeNull();
+});
+
+it('keeps the WCA clause anchor and moves sentence punctuation ahead of the compact citation',async()=>{
+  const source={id:'wca:regulations:9',title:'WCA Regulations — Article 9',href:'https://www.worldcubeassociation.org/regulations#9f',read:true};
+  await render({answer:'取剩余三次的平均[[wca:regulations:9]]。',sources:[source]});
+  const link=document.querySelector<HTMLAnchorElement>('.site-assistant-citation')!;
+  expect(link.href).toBe(source.href);
+  expect(link.textContent).toBe('WCA 规则第 9 条');
+  expect(link.previousSibling?.textContent).toBe('取剩余三次的平均。');
+  expect(link.target).toBe('_blank');
 });
 
 it('groups verified statistics sources by scope and dataset date',async()=>{
@@ -723,6 +851,7 @@ it('groups verified statistics sources by scope and dataset date',async()=>{
   expect(evidence.textContent).toContain(stats.dataDate);
   expect(evidence.querySelectorAll('strong')).toHaveLength(1);
   expect(evidence.querySelectorAll('details li a')).toHaveLength(2);
+  expect(evidence.querySelector('summary')?.textContent).toBe('来源（2）');
   expect(evidence.textContent).not.toMatch(/unread|unsafe/);
 });
 
@@ -772,4 +901,416 @@ it('renders the overnight itinerary as linked cards and keeps the copy text out 
   await act(async () => directions.querySelector('summary')!.click());
   expect(directions.open).toBe(true);
   expect(directions.querySelectorAll('li')).toHaveLength(2);
+});
+
+it('keeps one citation per destination without merging distinct clause anchors',async()=>{
+  const base={id:'first',title:'WCA',href:'https://www.worldcubeassociation.org/regulations#9f',read:true};
+  await render({answer:'第一段：[[first]]。\n\n第二段[[alias]]。[[other]]\n\n来源：[[first]]',
+    sources:[base,{...base,id:'alias'},{...base,id:'other',href:base.href+'9'}]});
+  const prose=document.querySelector('.site-assistant-prose')!;
+  expect(Array.from(prose.querySelectorAll('a'),a=>a.href)).toEqual([base.href,base.href+'9']);
+  expect(prose.querySelectorAll('p')).toHaveLength(2);
+  expect(prose.textContent).not.toContain('：。');
+});
+
+it('keeps distinct scope information while citing a profile only once',async()=>{
+  const profile={id:'p',title:'选手甲',href:'/wca/persons/2017WANY29',read:true};
+  await render({answer:'成绩[[p]]。[[q]]\n\n来源：选手甲档案 /wca/persons/2017WANY29。\n\n数据来源：选手甲（/wca/persons/2017WANY29）。\n\n无平均成绩。数据来源为本站中选手甲的 WCA 个人主页 [[p]]。\n\n来源：选手甲档案，数据仅含决赛。[[p]]\n\n数据来源的页面是选手甲的 WCA 个人页面。[[p]]',
+    sources:[{...profile,statistics:{basis:'个人最佳',dataDate:'2026-07-02'}},
+      {...profile,id:'q',statistics:{basis:'按开赛日期统计',dataDate:'2026-07-02'}}],
+    artifacts:[{kind:'table',title:profile.title,titleHref:profile.href,columns:['项目','单次','世界排名','平均','世界排名'],
+      rows:[['三阶','6.42','111','8.16','222']]}]});
+  expect(document.querySelectorAll('a[href*="/persons/2017WANY29"]')).toHaveLength(1);
+  expect(Array.from(document.querySelectorAll('.site-assistant-prose p'),p=>p.textContent))
+    .toEqual(['成绩。','无平均成绩。','来源：选手甲档案，数据仅含决赛。']);
+  expect(document.querySelectorAll('.assistant-personal-bests dt')).toHaveLength(2);
+  expect(document.querySelector('.assistant-personal-bests')?.textContent).toContain('6.42 秒');
+  const scope=document.querySelector('.assistant-answer-evidence')!.textContent!;
+  expect(scope).toContain('个人最佳');
+  expect(scope).toContain('按开赛日期统计');
+  expect(scope.match(/2026-07-02/g)).toHaveLength(1);
+});
+
+it('breaks dense paragraphs at sentences without editing dates, code, or the text itself',async()=>{
+  const body='2026-02-02 的成绩是 9.23 秒。'+'实际用时以正式轮次成绩为准。'.repeat(12);
+  await render({answer:body+'\n\n`10.02 秒`',sources:[]});
+  const text=document.querySelector('.site-assistant-prose')!;
+  expect(text.querySelectorAll('p').length).toBeGreaterThan(2);
+  expect(text.textContent).toContain(body);
+  expect(text.querySelector('strong')?.textContent).toBe('9.23 秒');
+  expect(text.querySelector('code')?.textContent).toBe('10.02 秒');
+  expect(text.querySelector('code strong')).toBeNull();
+});
+
+it('only discards equivalent PR rows including units and an explanation for missing averages',async()=>{
+  const table={kind:'table' as const,title:'选手甲',titleHref:'/wca/persons/2017WANY29',
+    columns:['项目','单次','世界排名','平均','世界排名'],
+    rows:[['三阶','6.42','111','8.16','222'],['最少步','28','50','—','—']]};
+  const grid=['| 项目 | 个人最好单次 | 单次世界排名 | 平均最佳 | 平均世界排名 |',
+    '|---|---|---|---|---|','| 三阶 | 6.42 秒 | 111 | 8.16 秒 | 222 |','| 最少步 | 28 步 | 50 | —（无平均成绩） | — |'].join('\n');
+  await render({answer:grid+'\n\n'+grid.replace('111','112'),sources:[],artifacts:[table]});
+  expect(document.querySelectorAll('.site-assistant-prose table')).toHaveLength(1);
+  expect(document.querySelector('.site-assistant-prose table')?.textContent).toContain('112');
+  expect(document.querySelectorAll('.assistant-profile-grid tbody tr')).toHaveLength(2);
+});
+
+describe('verified follow-up comparisons',()=>{
+  function count(region:string,total:number,changed?:'region'|'period',year=2025,dataDate='2026-01-01'):AssistantAnswer {
+    return {answer:'统计结果',sources:[{id:'catalog',title:'WCA',href:'/wca/comp',read:true,
+      statistics:{basis:'按开赛日期',dataDate,competitionCount:{
+        from:year+'-01-01',before:(year+1)+'-01-01',region,total,period:year+' 年',changed,
+      }}}]};
+  }
+  it('compares verified counts including zero without recapping the questions',async()=>{
+    const turns=[
+      {question:'2025 年亚洲有多少场比赛？',result:count('亚洲',3)},
+      {question:'那欧洲呢？',result:count('欧洲',0,'region')},
+      {question:'那 2024 年呢？',result:count('欧洲',1,'period',2024)},
+    ];
+    await render(turns[0].result,{turns});
+    expect(document.body.textContent).not.toMatch(/沿用|相较上一问|起始问题|查看前文/);
+    const figures=document.querySelectorAll('.assistant-count-compare');
+    expect(figures[0].textContent).toContain('比亚洲少 3 场');
+    expect(figures[1].textContent).toContain('比 2025 年多 1 场');
+    expect((figures[0].querySelector('.assistant-count-track > span') as HTMLElement).style.width).toBe('0%');
+  });
+  it('switches the comparison locally and limits each axis to matching counts',async()=>{
+    const turns=[
+      {question:'2025 年亚洲有多少场比赛？',result:count('亚洲',6)},
+      {question:'那欧洲呢？',result:count('欧洲',3,'region')},
+      {question:'同年，非洲呢？',result:count('非洲',9,'region')},
+      {question:'改成 2024 年',result:count('非洲',11,'period',2024)},
+      {question:'那亚洲呢？',result:count('亚洲',18,'region',2024)},
+      {question:'将上一个回答翻译成英文',result:{answer:'18 competitions',sources:[]}},
+    ];
+    const props=await render(turns[0].result,{turns});
+    const figures=document.querySelectorAll('.assistant-count-compare');
+    expect(figures[1].querySelectorAll('.assistant-count-row')).toHaveLength(3);
+    expect(figures[1].textContent).toContain('比欧洲多 6 场');
+    const asia=figures[1].querySelectorAll('button')[1];
+    await act(async()=>asia.click());
+    expect(asia.getAttribute('aria-pressed')).toBe('true');
+    expect(figures[1].textContent).toContain('比亚洲多 3 场');
+    expect(figures[0].textContent).toContain('比亚洲少 3 场');
+    expect(figures[2].querySelectorAll('.assistant-count-row')).toHaveLength(2);
+    expect(figures[3].textContent).not.toContain('欧洲');
+    expect(document.querySelectorAll('.site-assistant-prose')[5].textContent).toContain('18 competitions');
+    expect(document.body.textContent).not.toMatch(/沿用|相较上一问|起始问题|查看前文/);
+    expect(props.onAsk).not.toHaveBeenCalled();
+  });
+  it('keeps a selected quote in the question only and goes straight to the reply',async()=>{
+    const result={answer:'欧洲共 3 场。',sources:[]};
+    await render(result,{turns:[
+      {question:'欧洲有多少场？',messageId:'source',result},
+      {question:'把上一句翻译成英文',references:[{messageId:'source:assistant',messageVersion:1,role:'assistant',
+        selectedText:result.answer,sourceStatus:'complete'}],result:{answer:'3 competitions in Europe.',sources:[]}},
+    ]});
+    const last=document.querySelectorAll('.site-assistant-turn')[1];
+    expect(last.querySelector('.site-assistant-question .site-assistant-quote-text')?.textContent).toBe(result.answer);
+    expect(last.querySelector('.site-assistant-prose')?.textContent).toContain('3 competitions in Europe.');
+    expect(last.textContent).not.toMatch(/查看前文|起始问题|上一问|沿用/);
+  });
+  it('skips different snapshots, combined changes, unrelated queries and incomplete responses',async()=>{
+    const first={question:'原问题',result:count('亚洲',8)};
+    const next={question:'那欧洲呢？',result:count('欧洲',9,'region')};
+    await render(first.result,{turns:[
+      first,{...next,result:count('欧洲',9,'region',2024)},first,{...next,result:count('欧洲',9,'region',2025,'2026-02-02')},
+      first,{...next,result:count('欧洲',9)},first,{...next,partial:true},next,
+    ]});
+    expect(document.querySelector('.assistant-count-compare')).toBeNull();
+  });
+});
+
+it('offers a local Ao5 example without rewriting a reply or sending a new message',async()=>{
+  const answer={answer:'五次取平均时，一次 DNF 可去掉。',sources:[]};
+  const props=await render(answer,{turns:[
+    {question:'五次里有一次 DNF，平均成绩还有效吗？',result:answer},
+    {question:'那两次 DNF 呢？',result:answer},
+    {question:'五次 9.20、8.80、9.60、9.40、DNF 怎么算？',result:answer},
+    {question:'三次平均有 DNF 呢？',result:answer},
+  ]});
+  const samples=document.querySelectorAll('.assistant-ao5');
+  expect(samples).toHaveLength(2);
+  expect(samples[0].querySelectorAll('li[data-dropped=true]')).toHaveLength(2);
+  expect(samples[0].querySelector('.assistant-ao5-equation')?.textContent).toContain('9.40 秒');
+  expect(samples[1].querySelector('.assistant-ao5-equation')?.textContent).toContain('DNF');
+  await act(async()=>samples[0].querySelectorAll('button')[1].click());
+  expect(samples[0].querySelector('.assistant-ao5-equation')?.textContent).toContain('DNF');
+  expect(props.onAsk).not.toHaveBeenCalled();
+});
+
+describe('feature destination controls',()=>{
+  const preset={id:'batch',href:'/scramble/gen?mode=batch&batchEvent=444&count=12',title:'生成 12 条四阶打乱',read:false};
+  it('changes the active batch link without mutating the stored answer',async()=>{
+    await render({answer:'[[batch]]',sources:[preset],actions:[preset],navigation:'link'});
+    const nav=document.querySelector('.assistant-batch')!;
+    expect(nav.querySelector('input')?.value).toBe('12');
+    await act(async()=>nav.querySelector<HTMLButtonElement>('button[aria-label="增加一条"]')!.click());
+    expect(nav.querySelector('a')?.getAttribute('href')).toBe('/zh/scramble/gen?mode=batch&batchEvent=444&count=13');
+    expect(preset.href).toContain('count=12');
+  });
+  it('respects a link-only request',async()=>{
+    const response:AssistantAnswer={answer:'[[batch]]',sources:[preset],actions:[preset],navigation:'link'};
+    await render(response,{turns:[{question:'只给我12条四阶打乱的链接，不要打开',result:response}]});
+    expect(document.querySelector('.assistant-batch')).toBeNull();
+    expect(document.querySelector('.site-assistant-navigation a')?.getAttribute('href')).toBe('/zh'+preset.href);
+  });
+  it('distinguishes one device from separate devices',async()=>{
+    const links=[{id:'two',href:'/timer?players=2',title:'双人计时',read:false},{id:'net',href:'/timer?players=net',title:'联机对战',read:false}];
+    await render({answer:'1. [[two]]\n2. [[net]]',sources:links,actions:links,navigation:'choose'});
+    const rows=document.querySelectorAll('.site-assistant-navigation small');
+    expect(rows[0].textContent).toContain('共用一台设备');
+    expect(rows[1].textContent).toContain('各用一台设备');
+  });
+  it('offers guests a sign-in link with a fixed return page and no draft text',async()=>{
+    const props=await render(result,{turns:[],authSendLabel:'登录并发送',draft:'打开我的课程笔记'});
+    const a=document.querySelector('.site-assistant-compose nav a');
+    expect(a?.textContent).toContain('登录后查看');
+    expect(a?.getAttribute('href')).toBe('/zh/account?next=%2Fzh%2Fplatform%2Faccount%2Fnotes');
+    expect(props.onAsk).not.toHaveBeenCalled();
+  });
+});
+
+describe('contextual destinations',()=>{
+  it('shows the two global views only for finished verified competition counts',async()=>{
+    const source={id:'wca:competition-catalog',title:'比赛目录',href:'https://www.worldcubeassociation.org/competitions',read:true,
+      statistics:{basis:'按举办地统计',competitionCount:{region:'亚洲',period:'2025 年',from:'2025-01-01',before:'2026-01-01',total:471}}};
+    const data={answer:'共有 471 场。',sources:[source]};
+    await render(data,{turns:[{question:'亚洲有几场？',result:data},
+      {question:'欧洲呢？',result:{...data,sources:[{...source,read:false}]}},
+      {question:'北美洲呢？',result:data,partial:true}]});
+    expect(Array.from(document.querySelectorAll('.assistant-data-links a'),a=>a.getAttribute('href')))
+      .toEqual(['/zh/wca/comp?view=list','/zh/wca/comp?view=globe']);
+  });
+
+  it('carries the verified host and interval into both competition views',async()=>{
+    const source={id:'wca:competition-catalog',title:'比赛目录',href:'https://www.worldcubeassociation.org/competitions',read:true,
+      statistics:{basis:'按举办地统计',competitionCount:{host:'_Asia',region:'亚洲',period:'2025 年',from:'2025-01-01',before:'2026-01-01',total:471}}};
+    await render({answer:'共有 471 场。',sources:[source]});
+    expect(Array.from(document.querySelectorAll('.assistant-data-links a'),a=>a.getAttribute('href')))
+      .toEqual(['list','globe'].map(view=>'/zh/wca/comp?view='+view+'&country=AS&basis=wca&from=2025-01&to=2025-12'));
+  });
+
+  it('only links profile tabs when the verified table identifies the same person',async()=>{
+    const href='/wca/persons/2017WANY29';
+    const data:AssistantAnswer={answer:'个人最佳',sources:[{id:'person:2017WANY29',title:'选手',href,read:true,statistics:{basis:'个人最佳'}}],
+      artifacts:[{kind:'table',title:'成绩',titleHref:href,columns:['项目','单次'],rows:[['三阶','6.42']]}]};
+    await render(data,{turns:[{question:'成绩',result:data},
+      {question:'另一个人',result:{...data,sources:[{...data.sources[0],href:'/wca/persons/2024LUUZ11'}]}}]});
+    expect(Array.from(document.querySelectorAll('.assistant-data-links a'),a=>a.getAttribute('href')))
+      .toEqual(['/zh'+href+'?tab=events','/zh'+href+'?tab=milestones']);
+  });
+
+  it('offers chapters for a tutorial but leaves a link-only request alone',async()=>{
+    const item={id:'tutorial',href:'/tutorial/lbl',title:'层先法',read:false};
+    const data:AssistantAnswer={answer:'[[tutorial]]',navigation:'link',sources:[item],actions:[item]};
+    await render(data,{turns:[{question:'我想学层先法',result:data},{question:'只给我层先法的链接',result:data}]});
+    expect(document.querySelectorAll('[aria-label="选择教程章节"]')).toHaveLength(1);
+    expect(document.querySelectorAll('a[href="/zh/tutorial/lbl"]')).toHaveLength(2);
+  });
+
+  it('preserves the lesson position before and after signing in',async()=>{
+    const course={id:'my-learning-progress',title:'我的课程',href:'/platform/account/courses',read:true};
+    const lesson={id:'my-next-lesson',title:'继续学习',href:'/platform/courses/test/learn/pairs?t=91',read:true};
+    await render({answer:'进度 42%。 [[my-learning-progress]] 接着学。 [[my-next-lesson]]',sources:[course,lesson],actions:[lesson,course]});
+    const loggedOut = document.querySelector<HTMLAnchorElement>('.site-assistant-navigation a')!;
+    expect(new URL(loggedOut.href).pathname).toBe('/zh/account');
+    expect(new URL(loggedOut.href).searchParams.get('next')).toBe('/zh/platform/courses/test/learn/pairs?t=91');
+    const previous = useAuthStore.getState().user;
+    try {
+      await act(async()=>useAuthStore.setState({user:{wcaId:'',name:'test',country:'',avatar:'',avatarSource:'auto',avatarPreset:null,isAdmin:false}}));
+      expect(document.querySelectorAll('a[href*="pairs?t=91"]')).toHaveLength(1);
+      expect(document.querySelector('.site-assistant-navigation a')?.textContent).toContain('继续学习');
+    } finally {
+      await act(async()=>useAuthStore.setState({user:previous}));
+    }
+  });
+});
+
+it('opens real steps on a long request and returns to a collapsed duration when finished',async()=>{
+  const turn={question:'查成绩',requestId:'long',createdAt:Date.now()-7500,progress:[
+    {id:1,phase:'model' as const,state:'complete' as const,elapsedMs:0},
+    {id:2,phase:'tool' as const,tool:'person',state:'running' as const,elapsedMs:1400},
+  ]};
+  const props=await render({answer:'',sources:[]},{turns:[turn],busy:true});
+  const toggle=()=>document.querySelector<HTMLButtonElement>('.site-assistant-progress .more-toggle')!;
+  expect(toggle().textContent).toContain('已完成 1 步');
+  await act(async()=>toggle().click());
+  expect(document.querySelectorAll('.site-assistant-progress-steps li')).toHaveLength(2);
+  await act(async()=>roots.at(-1)!.render(createElement(SiteAssistantDialog,{...props,busy:false,
+    turns:[{...turn,endState:'complete',finishedAt:turn.createdAt+8000,result:{answer:'完成',sources:[]}}]})));
+  expect(toggle().getAttribute('aria-expanded')).toBe('false');
+  expect(toggle().textContent).toBe('用时 8秒');
+});
+
+it('keeps a single teaching row separate from the explanation and citations',async()=>{
+  const action={id:'coach:/recognize/oll',href:'/recognize/oll',title:'OLL 识别训练'};
+  const {onAsk}=await render({answer:'先看侧面贴纸。',actions:[action],sources:[]});
+  const links=document.querySelectorAll('.site-assistant-navigation[data-coaching] a');
+  expect(links).toHaveLength(1);
+  expect(links[0].getAttribute('href')).toBe('/zh/recognize/oll');
+  expect(links[0].querySelector('small')?.textContent).toContain('区分');
+  expect(document.querySelector('.site-assistant-prose')?.textContent).toBe('先看侧面贴纸。');
+  expect(onAsk).not.toHaveBeenCalled();
+});
+
+function countReply(year=2025,region='亚洲',total=471):AssistantAnswer {
+  const count={host:region==='亚洲'?'_Asia':'_Europe',region,period:year+' 年',from:year+'-01-01',before:(year+1)+'-01-01',total};
+  const source={id:'catalog',title:'比赛目录',href:'/wca/comp',read:true,statistics:{basis:'按举办地统计',competitionCount:count}};
+  return {answer:`${year} 年${region}已收录的 WCA 比赛共有 ${total} 场。`,sources:[source]};
+}
+
+async function chooseFilter(label:string,value:string) {
+  await act(async()=>document.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click());
+  await act(async()=>Array.from(document.querySelectorAll<HTMLElement>('[role=option]')).find(n=>n.textContent===value)!.click());
+}
+
+it('keeps the comparison and live filters distinct on a saved follow-up',async()=>{
+  const first=countReply();
+  const follow=countReply(2025,'欧洲',500);
+  follow.sources[0].statistics!.competitionCount!.changed='region';
+  const errors=vi.spyOn(console,'error');
+  try {
+    await render(first,{turns:[
+      {requestId:'first',question:'2025 年亚洲有多少场比赛？',result:first},
+      {requestId:'second',question:'那欧洲呢？',result:follow},
+    ],onCountChange:vi.fn()});
+    expect(document.querySelector('.assistant-count-compare')?.textContent).toContain('比亚洲多 29 场');
+    expect(document.querySelectorAll('[aria-label="举办地"]')).toHaveLength(2);
+    expect(errors.mock.calls.flat().join(' ')).not.toContain('same key');
+  } finally {
+    errors.mockRestore();
+  }
+});
+
+it('queries immediately and applies only the last year and host selection in place',async()=>{
+  const {queryCompetitionCount}=await import('@/lib/site-assistant-request');
+  const first=Promise.withResolvers<AssistantAnswer>();
+  const second=Promise.withResolvers<AssistantAnswer>();
+  const query=vi.mocked(queryCompetitionCount).mockReset().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  const onCountChange=vi.fn();
+  const props=await render(countReply(),{onCountChange,draft:'草稿'});
+  expect(document.body.textContent).not.toContain('新查询');
+  await chooseFilter('开赛年份','2025');
+  expect(query).not.toHaveBeenCalled();
+  await chooseFilter('开赛年份','2024');
+  expect(query).toHaveBeenCalledWith(2024,'亚洲','zh',expect.any(AbortSignal));
+  expect(document.body.textContent).toContain('查询中');
+  await chooseFilter('举办地','欧洲');
+  expect(query.mock.calls[0][3].aborted).toBe(true);
+  expect(query).toHaveBeenLastCalledWith(2024,'欧洲','zh',expect.any(AbortSignal));
+  const next=countReply(2024,'欧洲',500);
+  await act(async()=>second.resolve(next));
+  await act(async()=>first.resolve(countReply(2024)));
+  expect(onCountChange).toHaveBeenCalledExactlyOnceWith(0,props.turns[0].result,next);
+  expect(props.onAsk).not.toHaveBeenCalled();
+  expect(props.onDraftChange).not.toHaveBeenCalled();
+});
+
+it('cancels a pending edit when switching back to the visible result',async()=>{
+  const {queryCompetitionCount}=await import('@/lib/site-assistant-request');
+  const request=Promise.withResolvers<AssistantAnswer>();
+  const query=vi.mocked(queryCompetitionCount).mockReset().mockReturnValueOnce(request.promise);
+  const onCountChange=vi.fn();
+  await render(countReply(),{onCountChange});
+  await chooseFilter('举办地','欧洲');
+  await chooseFilter('举办地','亚洲');
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(query.mock.calls[0][3].aborted).toBe(true);
+  await act(async()=>request.reject(new Error('cancelled')));
+  expect(document.body.textContent).not.toMatch(/查询中|查询失败/);
+  expect(onCountChange).not.toHaveBeenCalled();
+});
+
+it('restores displayed filters after failure and retries without submitting a turn',async()=>{
+  const {queryCompetitionCount}=await import('@/lib/site-assistant-request');
+  const onCountChange=vi.fn();
+  const props=await render(countReply(),{onCountChange,draft:'草稿'});
+  const next=countReply(2025,'欧洲',500);
+  const query=vi.mocked(queryCompetitionCount).mockReset().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(next);
+  await chooseFilter('举办地','欧洲');
+  expect(document.body.textContent).toContain('查询失败');
+  expect(document.body.textContent).toContain('471');
+  expect(document.querySelector('[aria-label="举办地"]')?.textContent).toContain('亚洲');
+  expect(onCountChange).not.toHaveBeenCalled();
+  await act(async()=>document.querySelector<HTMLButtonElement>('.assistant-query-retry')!.click());
+  expect(query).toHaveBeenCalledTimes(2);
+  expect(query).toHaveBeenLastCalledWith(2025,'欧洲','zh',expect.any(AbortSignal));
+  expect(onCountChange).toHaveBeenCalledWith(0,props.turns[0].result,next);
+  expect(props.onAsk).not.toHaveBeenCalled();
+  expect(props.onDraftChange).not.toHaveBeenCalled();
+});
+
+it('highlights only a verified count and disables read-only filters',async()=>{
+  const result=countReply();
+  const props=await render(result);
+  expect(document.querySelector('.assistant-count-value')?.textContent).toBe('471');
+  expect(document.querySelector<HTMLButtonElement>('[aria-label="举办地"]')!.disabled).toBe(true);
+  expect(document.querySelector<HTMLButtonElement>('[aria-label="开赛年份"]')!.disabled).toBe(true);
+  expect(props.onAsk).not.toHaveBeenCalled();
+  await render({...result,answer:'比赛共有 472 场。'});
+  expect(document.querySelectorAll('.assistant-count-value')).toHaveLength(1);
+});
+
+it('renders the same verified penalty card for historical prose and structured replies',async()=>{
+  const question='我在练习中有 5 次成绩，分别为 10.00、12.00、DNF、13.00、14.00（+2）。我的平均成绩是多少？';
+  const result={answer:'去掉 DNF（最差）和 10.00（最好），取中间三项：12.00 + 13.00 + 16.00 = 41.00，除以 3 ≈ **13.67**。',sources:[]};
+  const structured={answer:'按原始把序计算，未按快慢重新编号。\n10.00, 12.00, DNF, 13.00, 16.00 → Ao5 = 13.67 秒。',sources:[],averages:[{inputs:['10.00','12.00','DNF','13.00','16.00'],trimmed:true}]};
+  await render(result,{turns:[
+    {question,result},{question,result:structured},
+    {question,result:{...result,answer:'平均为 13.00 秒'}},
+    {question:question.replace('（+2）','+2'),result},
+    {question:question.replace('DNF','DNF（+2）'),result},
+    {question:question.replace('5 次','6 次'),result},
+  ]});
+  const cards=document.querySelectorAll('.assistant-ao5');
+  expect(cards).toHaveLength(2);
+  expect(document.body.textContent).not.toContain('未按快慢重新编号');
+  expect(document.body.textContent).toContain('Ao5 = 13.67 秒');
+  for(const card of cards){
+    expect(card.textContent).toContain('14.00 + 2 = 16.00');
+    expect(Array.from(card.querySelectorAll('li[data-dropped=true] strong'),n=>n.textContent)).toEqual(['10.00','DNF']);
+    expect(card.querySelector('.assistant-ao5-equation span')?.textContent).toBe('(12.00 + 13.00 + 16.00) ÷ 3');
+    expect(card.querySelector('.assistant-ao5-equation strong')?.textContent).toBe('13.67 秒');
+  }
+});
+
+it('shows exact dropped attempts on a saved reply, a DNF edit and a tied round',async()=>{
+  const question='如果这 5 把中的 9.21 秒为 DNF，平均成绩又是多少呢？';
+  const result={answer:'五个成绩为：DNF、8.64、6.53、7.62、6.44。平均 = (6.53 + 7.62 + 8.64) ÷ 3 ≈ 7.60 秒',sources:[]};
+  const structured=(inputs:string[],trimmed=true)=>({answer:'计算完成',sources:[],averages:[{inputs,trimmed}]});
+  await render(result,{turns:[
+    {question,result},
+    {question,result:structured(['DNF','8.64','6.53','7.62','6.44'])},
+    {question:'算一下 Ao5',result:structured(['8','8','8','8','8'])},
+    {question:'再把第二把改成 DNS',result:structured(['DNF','DNS','6.53','7.62','6.44'])},
+    {question:'普通平均',result:structured(['9','10','11'],false)},
+    {question,result,partial:true},
+    {question:'三阶成绩平均排名',result:{answer:'成绩为 8.00、9.00、10.00，平均 9.00 秒',sources:[]}},
+    {question,result:{...result,answer:result.answer.replace('7.60','8.60')}},
+  ]});
+  const rows=document.querySelectorAll('.assistant-ao5');
+  expect(rows).toHaveLength(5);
+  const dropped=(i:number)=>Array.from(rows[i].querySelectorAll('li')).flatMap((li,j)=>li.dataset.dropped==='true'?[j]:[]);
+  for(const i of [0,1]){
+    expect(dropped(i)).toEqual([0,4]);
+    expect(rows[i].querySelector('.assistant-ao5-equation span')?.textContent).toBe('(8.64 + 6.53 + 7.62) ÷ 3');
+    expect(rows[i].querySelector('.assistant-ao5-equation strong')?.textContent).toBe('7.60 秒');
+  }
+  expect(dropped(2)).toEqual([0,4]);
+  expect(dropped(3)).toEqual([1,4]);
+  expect(rows[3].querySelector('.assistant-ao5-equation strong')?.textContent).toBe('DNF');
+  expect(dropped(4)).toEqual([]);
+  expect(rows[4].querySelector('.assistant-ao5-equation strong')?.textContent).toBe('10.00 秒');
+});
+
+it('keeps the comparison but lists the five attempts only once, and respects a result-only request',async()=>{
+  const inputs=['DNF','8.64','6.53','7.62','6.44'];
+  const result={answer:'平均不变。DNF, 8.64, 6.53, 7.62, 6.44 → Ao5 = 7.60 秒。去掉 6.44 和 DNF，计入 6.53、7.62、8.64。',sources:[],averages:[{inputs,trimmed:true}]};
+  await render(result,{turns:[
+    {question:'第一把改成 DNF',result},
+    {question:'只给数字',result:{...result,answer:'7.60'}},
+  ]});
+  expect(document.querySelectorAll('.assistant-ao5')).toHaveLength(1);
+  expect(document.querySelector('.site-assistant-prose')?.textContent).toBe('平均不变。Ao5 = 7.60 秒。');
 });

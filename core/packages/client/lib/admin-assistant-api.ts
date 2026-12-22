@@ -21,12 +21,21 @@ export interface ChatRecord {
   id: string; user_id: string | null; started_at: string; status: string; error_code: string | null; lang: string; model: string;
   streaming: boolean; image_count: number; history_count: number; duration_ms: number | null; first_answer_ms: number | null; question: string | null;
 }
+export interface ChatLatency {
+  targetMs: number;
+  groups: Array<{
+    mode: string; follow_up: boolean; requests: number; unsuccessful: number;
+    first_samples: number; visible_samples: number; over_target: number; server_over_target: number; missing_visible: number;
+    server_p95: number|null; first_p95: number|null; visible_p95: number|null;
+    visible_p99: number|null; slowest: number|null;
+  }>;
+}
 export interface ChatDetail extends ChatRecord {
   review_note: string | null; reviewed_by: string | null; reviewed_at: string | null; clicked_actions: Record<string,boolean>;
   content_expired: boolean; answer: string | null; response: Omit<AssistantAnswer, 'answer'> | null;
   metrics: { stages?: Record<string, { calls: number; ms: number; errors: number }>; tools?: Record<string, number>;
-    timing?: { queueWaitMs?:number; firstAnswerFromReceiptMs?:number; finishedFromReceiptMs?:number };
-    browser?: { firstVisibleAnswerMs?:number; visibleMs?:number; wasHidden?:boolean };
+    timing?: { requestReadyMs?:number; queueWaitMs?:number; firstAnswerFromReceiptMs?:number; finishedFromReceiptMs?:number };
+    browser?: { preparedMs?:number; acceptedMs?:number; renderDelayMs?:number; firstVisibleAnswerMs?:number; visibleMs?:number; wasHidden?:boolean };
     policy?: { version?:string; release?:string };
     models?: Array<{ model: string; thinking: boolean; input: number | null; output: number | null; cached: number | null; reasoning: number | null; cacheAdjustedCny?: {min:number;max:number}|null }> };
 }

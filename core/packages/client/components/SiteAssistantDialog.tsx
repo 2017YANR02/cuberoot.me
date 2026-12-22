@@ -1,12 +1,15 @@
 'use client';
 
+import { chatReturnPoint, clearChatReturn, saveChatReturn } from '@/lib/assistant-entry';
+import AssistantReplyDetails, { AverageCalculation } from './AssistantReplyDetails';
+import { answerAverages, compactAverageText } from '@/lib/assistant-average';
 import { useAssistantTextReveal } from '@/hooks/useAssistantTextReveal';
 import { SiteGlassLayer } from '@/components/SiteGlassLayer';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { useAssistantSearchJump } from '@/hooks/useAssistantSearchJump';
 import { turnSearchKey, type AssistantMessageLocation } from '@/lib/assistant-message-search';
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { MouseEvent, ReactNode, RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import remarkGfm from 'remark-gfm';
 // Keep Markdown off the homepage's initial path. Resolve it while the visitor
 // composes so the first verified answer can paint with its citation links.
@@ -17,22 +20,23 @@ const loadMarkdown = () => import('react-markdown').then(module => {
   return module;
 }).catch(() => ({ default: ({ children }: { children?: string | null }) => <>{children}</> }));
 const DeferredMarkdown = lazy(loadMarkdown);
-const WrHistoryChart = lazy(() => import('@/components/wca-stats/WrHistoryChart').catch(() => ({ default: () => null })));
 import { useCopy } from '@/hooks/useCopy';
 import { createPortal } from 'react-dom';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { ArrowUp, ArrowDown, ArrowRight, Check, Copy, Pencil, Maximize2, Minimize2, MessageSquarePlus, Image as ImageIcon, Plus, Mic, Square, Quote, X } from '@app-foundation/icons/lucide';
-import { progressChartHeading } from '@/lib/assistant-chart-heading';
+import { compactResultSummary, groupAssistantResults } from '@/lib/assistant-reply-layout';
+import AssistantResultTrend from './AssistantResultTrend';
 import { SITE_ASSISTANT_MAX_IMAGES, SITE_ASSISTANT_QUESTION_MAX_LENGTH, isAssistantSourceHref, type AssistantImage, type AssistantAnswer, type AssistantChart, type AssistantArtifact, type AssistantStatus, type AssistantErrorCode, type ChatProvider, type AssistantThinkingMode } from '@cuberoot/shared/site-assistant';
 import { ASSISTANT_ERROR_TEXT } from '@/lib/site-assistant-errors';
 import { authActions } from '@/lib/auth-store';
-import { formatWcaResult } from '@/lib/wca-format-result';
 import { useDialogMotion, useModalDismiss } from '@/hooks/useModalDismiss';
+import { AssistantDataLinks, AssistantDestination, AssistantDestinations, AssistantGuestDestination, separateDestinations } from './AssistantDestinations';
+import { AssistantClarification } from './AssistantClarification';
 import { CompetitionTripCard } from './CompetitionTripCard';
 import { speechInputError } from '@/lib/speech-input-error';
 import { useSpeechToText } from '@/hooks/useSpeechToText';
 import { Tooltip } from '@/components/Tooltip';
-import { sendAssistantEvent, type AssistantFeedback } from '@/lib/site-assistant-request';
+import type { AssistantFeedback } from '@/lib/site-assistant-request';
 import PhotoChatResult from './cube-photo/PhotoChatResult';
 import AssistantAlgorithmCards from './AssistantAlgorithmCards';
 import type { AssistantAlgorithmCard } from '@cuberoot/shared/site-assistant';
@@ -53,8 +57,7 @@ import { tr, useLang } from '@/i18n/tr';
 import { ResultsTable } from './wca-results/ResultsTable';
 import './site_assistant.css';
 import AssistantAnswerActions from './AssistantAnswerActions';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
-import { assistantAnswerLinks, markdownResultsTable, remarkAssistantLinks } from '@/lib/assistant-answer-links';
+import { assistantAnswerLinks, markdownResultsTable, rehypeAssistantParagraphs, remarkAnswerLayout, remarkAssistantLinks } from '@/lib/assistant-answer-links';
 import { assistantProgressView } from '@/lib/assistant-progress';
 import { assistantProgressScope } from '@cuberoot/shared/site-assistant';
 import { eventDisplayName } from '@/lib/wca-events';
@@ -67,6 +70,9 @@ export interface AssistantTurn { replayReport?: ReplayReply; serverAnswerUpdated
 interface Props {
   practiceChatId?: string;
   searchTarget?: AssistantMessageLocation;
+  savedAnswers?:string[];
+  onSaveAnswer?:(key:string)=>void;
+  onCountChange?:(index:number,expected:AssistantAnswer,next:AssistantAnswer)=>void;
   onAlgorithmChange?:(turn:number, artifact:number, card:number, expected:AssistantAlgorithmCard, next:AssistantAlgorithmCard)=>void;
   onAnswerRevealed?:(id:string,text:string)=>void;
   embedded?:boolean; active?:boolean; searchResults?:ReactNode; onBranch?:(index:number)=>void;
@@ -175,16 +181,6 @@ function statusLabel(status:AssistantStatus) {
   if(status.phase==='querying') return tr(QUERY_LABELS[status.tool ?? ''] ?? {zh:'正在查询资料',en:'Looking up sources'});
   return tr(status.phase==='writing' ? {zh:'正在生成回答',en:'Writing answer'} : {zh:'正在思考',en:'Thinking'});
 }
-function sourceLinkProps(href:string) {
-  return href.startsWith('https://') ? {target:'_blank',rel:'noopener noreferrer'} : {};
-}
-// Solver documents require their own COOP/COEP headers; soft navigation cannot apply them.
-function openSolverDocument(event:MouseEvent<HTMLAnchorElement>) {
-  if (/^\/(?:zh\/)?scramble\/solver(?:\?|$)/.test(new URL(event.currentTarget.href).pathname) && event.button===0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-    event.preventDefault();
-    window.location.assign(event.currentTarget.href);
-  }
-}
 function AssistantExecutionProgress({turn,busy,status,stopping,lang}:{turn:AssistantTurn;busy:boolean;status:AssistantStatus;stopping?:boolean;lang:'zh'|'en'}) {
   const [expanded,setExpanded]=useState(false);
   const [now,setNow]=useState(Date.now);
@@ -214,8 +210,8 @@ function AssistantExecutionProgress({turn,busy,status,stopping,lang}:{turn:Assis
   const summary=stopping ? tr({zh:'正在停止',en:'Stopping'}) : busy ? current ? stepTitle(current,true) : statusLabel(status)
     : interrupted ? stepTitle(current,false)+' '+tr(turn.deliveryError==='timeout'?{zh:'超时',en:'Timed out'}:{zh:'未完成',en:'Could not complete'})
     : tr(turn.endState==='complete' || (turn.result && !turn.partial) ? {zh:'处理完成',en:'Completed'} : turn.endState==='stopped' ? {zh:'已停止',en:'Stopped'} : {zh:'处理未完成',en:'Could not complete'});
-  const heading=!stopping && evidenceSummary && (!busy || current?.phase==='model' && current.activity!=='write' && !turn.partial)
-    ? evidenceSummary : summary;
+  const heading=!stopping && !busy && evidenceSummary ? evidenceSummary : summary;
+  const completed=steps.filter(step=>step.state==='complete').length;
   const elapsed=Math.max(0,((busy ? now : turn.finishedAt ?? turn.createdAt ?? now)-(turn.createdAt ?? now))/1000);
   const elapsedLabel=tr({zh:`用时 ${elapsed.toFixed(0)}秒`,en:`Took ${elapsed.toFixed(0)}s`});
   const duration=<span className="site-assistant-progress-time">{elapsedLabel}</span>;
@@ -228,8 +224,12 @@ function AssistantExecutionProgress({turn,busy,status,stopping,lang}:{turn:Assis
         ? <MoreToggle expanded={expanded} onToggle={()=>setExpanded(!expanded)} aria-controls={panelId}
             aria-label={tr({zh:`处理过程，${elapsedLabel}`,en:`Activity, ${elapsedLabel}`})}>{duration}</MoreToggle>
         : duration}
+      {busy && !stopping && steps.length>0 && elapsed>=6 &&
+        <MoreToggle expanded={expanded} aria-controls={panelId} onToggle={()=>setExpanded(!expanded)}>
+          {completed ? tr({zh:`已完成 ${completed} 步`,en:`${completed} steps completed`}) : tr({zh:'查看处理过程',en:'View activity'})}
+        </MoreToggle>}
     </div>
-    {!busy && !!steps.length && <MoreTogglePanel id={panelId} expanded={expanded}>
+    {!!steps.length && (!busy || expanded) && <MoreTogglePanel id={panelId} expanded={expanded}>
       {turn.endState==='error' && <p>{heading}</p>}
       <ol className="site-assistant-progress-steps">{steps.map(step=>{
         const state=step.state==='running' && !busy ? 'stopped' : step.state;
@@ -253,30 +253,57 @@ function AssistantAnswerPaint({text,animate,requestId,onComplete,complete}:{text
 function answerPresentation(result:AssistantAnswer,partial?:boolean) {
   const sources=result.sources.filter(source=>isAssistantSourceHref(source.href));
   // Do not flash incomplete citation syntax as provider chunks arrive.
-  const text=(partial ? result.answer : assistantTableProse(result)).replace(/\[\[[^\]\n]*\]?$/, '').replace(/\[$/, '');
+  // The catalog emits the same sentence for text clients and the expandable scope.
+  const stats=!partial && sources.length===1 ? sources[0].statistics : undefined;
+  const prose=partial ? result.answer : compactResultSummary(result,assistantTableProse(result));
+  const body=stats?.competitionCount && stats.basis ? prose.replace(stats.basis,'') : prose;
+  const text=body.replace(/\[\[[^\]\n]*\]?$/, '').replace(/\[$/, '');
   const tableLinks=new Set(result.artifacts?.flatMap(a=>a.kind==='table' ? assistantTableHrefs(linkAssistantTable(a,sources)) : []));
   const linkedInTable=sources.length===1 && tableLinks.has(assistantEntityHref(sources[0].href));
   const withFallback=!partial && !text.includes('[[') && sources.length===1 && !linkedInTable ? text+`[[${sources[0].id}]]` : text;
   return {sources,text,withFallback,tableLinks};
 }
-export function SiteAssistantAnswerText({result,partial,requestId,shared=false,animate=false,onRevealComplete}:{result:AssistantAnswer;partial?:boolean;requestId?:string;shared?:boolean;animate?:boolean;onRevealComplete?:(id:string,text:string)=>void}) {
+type AnswerTextProps={result:AssistantAnswer;paintText?:string;partial?:boolean;requestId?:string;shared?:boolean;animate?:boolean;onRevealComplete?:(id:string,text:string)=>void};
+export function SiteAssistantAnswerText({question='',result,paintText=result.answer,...props}:AnswerTextProps & {question?:string}) {
+  const averages=props.partial ? [] : answerAverages(question,result);
+  const display=averages.length===1 ? {...result,answer:compactAverageText(result.answer)} : result;
+  return <>
+    <AssistantProse {...props} result={display} paintText={paintText}/>
+    {averages.map((details,i)=><AverageCalculation key={i} details={details} revision={averages.length>1 ? i : undefined}/>)}
+  </>;
+}
+
+function AssistantProse({result,paintText=result.answer,partial,requestId,shared=false,animate=false,onRevealComplete}:AnswerTextProps) {
   const lang=useLang();
   if (result.trip && !partial) return <>
     <CompetitionTripCard trip={result.trip} sources={result.sources}/>
-    <AssistantAnswerPaint text={result.answer} animate={animate} requestId={requestId} complete onComplete={onRevealComplete}/>
+    <AssistantAnswerPaint text={paintText} animate={animate} requestId={requestId} complete onComplete={onRevealComplete}/>
   </>;
   const Markdown=readyMarkdown ?? DeferredMarkdown;
-  const {sources,text,withFallback}=answerPresentation(result,partial);
+  const {sources,text,withFallback,tableLinks}=answerPresentation(result,partial);
   const resolveLink=assistantAnswerLinks(result);
-  const markdown=withFallback.replace(/\[\[([^\]\n]+)\]\]/g,(_marker,id:string)=>{
+  const count=!partial && result.sources.length===1 && result.sources[0].read
+    ? result.sources[0].statistics?.competitionCount : undefined;
+  const body=count && Number.isSafeInteger(count.total) && count.total>=0
+    ? withFallback.replace(/(比赛共有 |lists )(\d+)(?= 场| WCA competitions?\b)/, (text,prefix,value)=>
+        Number(value)===count.total ? prefix+'**'+value+'**' : text)
+    : withFallback;
+  const markdown=body.replace(/(比赛共有 \*\*\d+\*\*) 场/,'$1\u00a0场').replace(/([：:]?)\[\[([^\]\n]+)\]\]([。！？]?)/g,(_marker,colon:string,id:string,stop:string)=>{
     const index=sources.findIndex(source=>source.id===id);
-    return index<0 ? '' : `[${index+1}](#assistant-source-${index})`;
+    if(index<0)return stop || colon;
+    const marker=`[${index+1}](#assistant-source-${index})`;
+    // Keep sentence punctuation with the text when a citation wraps as a unit.
+    if (sources[index].href.startsWith('https://')) {
+      return (stop || colon)+marker;
+    }
+    return colon+marker+stop;
   });
-  if (!markdown) return <AssistantAnswerPaint text={result.answer} animate={animate} requestId={requestId} complete={!partial} onComplete={onRevealComplete}/>;
-  return <div className="site-assistant-prose"><Suspense fallback={<p>{text.replace(/\[\[[^\]\n]+\]\]/g, '')}</p>}><Markdown skipHtml remarkPlugins={[remarkGfm,remarkAssistantLinks(resolveLink)]}
+  if (!markdown) return <AssistantAnswerPaint text={paintText} animate={animate} requestId={requestId} complete={!partial} onComplete={onRevealComplete}/>;
+  return <div className="site-assistant-prose"><Suspense fallback={<p>{text.replace(/\[\[[^\]\n]+\]\]/g, '')}</p>}><Markdown skipHtml rehypePlugins={[rehypeAssistantParagraphs]} remarkPlugins={[remarkGfm,remarkAssistantLinks(resolveLink),remarkAnswerLayout(sources,tableLinks)]}
     allowedElements={['p','strong','em','del','code','pre','ul','ol','li','blockquote','h1','h2','h3','h4','hr','br','a','span','table','thead','tbody','tr','th','td']}
-    components={{table:({children,node})=>{
+    components={{strong:({children})=><strong className={count && children===String(count.total) ? 'assistant-count-value' : undefined}>{children}</strong>,table:({children,node})=>{
       const table=markdownResultsTable(node,result,shared);
+      if (table === null) return null;
       return table ? <AssistantResultsTable table={table} lang={lang}/> : <div className="site-assistant-table"><ResultsTable>{children}</ResultsTable></div>;
     },a:({href,children,node})=>{
       const id=node?.properties.dataAssistantPerson;
@@ -285,28 +312,21 @@ export function SiteAssistantAnswerText({result,partial,requestId,shared=false,a
       const source=match ? sources[Number(match[1])] : undefined;
       const destination=href ? resolveLink(href) : undefined;
       if (source?.id.startsWith('photo:') && /^\/alg\/[^/]+\/[^/]+\/[^/?#]+/.test(source.href)) return <ReconCaseLink className="site-assistant-citation" href={source.href} title={source.title}>{source.title}</ReconCaseLink>;
-      if (!source && destination) return <Link className="site-assistant-inline-link" href={destination.href} {...sourceLinkProps(destination.href)} prefetch={false} onClick={event=>{if(requestId)void sendAssistantEvent(requestId,{type:'click',kind:'source',id:destination.id}).catch(()=>{});openSolverDocument(event);}}>{children}</Link>;
-      return source ? <Link className="site-assistant-citation" href={source.href} {...sourceLinkProps(source.href)} onClick={event=>{if(requestId)void sendAssistantEvent(requestId,{type:'click',kind:'source',id:source.id}).catch(()=>{});openSolverDocument(event);}} prefetch={false} title={source.title} aria-label={tr({zh:`来源：${source.title}`,en:`Source: ${source.title}`})}>{source.title}</Link> : shared && href && isAssistantSourceHref(href) ? <Link href={href} {...sourceLinkProps(href)} prefetch={false}>{children}</Link> : <>{children}</>;
-    }}}>{markdown}</Markdown><AssistantAnswerPaint text={result.answer} animate={animate} requestId={requestId} complete={!partial} onComplete={onRevealComplete}/></Suspense></div>;
+      if (source) return <AssistantDestination item={source} kind="source" layout="citation" requestId={requestId}/>;
+      if (destination) return <AssistantDestination item={destination} kind="source" layout="inline" requestId={requestId}>{children}</AssistantDestination>;
+      return shared && href && isAssistantSourceHref(href) ? <Link href={href} {...(href.startsWith('https://') ? {target:'_blank',rel:'noopener noreferrer'} : {})} prefetch={false}>{children}</Link> : <>{children}</>;
+    }}}>{markdown}</Markdown><AssistantAnswerPaint text={paintText} animate={animate} requestId={requestId} complete={!partial} onComplete={onRevealComplete}/></Suspense></div>;
 
-}
-function Progress({chart, previous}:{chart:AssistantChart; previous?:AssistantArtifact}) {
-  // Raw WCA values drive geometry; formatted labels are only for display.
-  const points=chart.points.map(p=>({date:p.date,y:chart.event==='333fm' && chart.metric==='single' ? p.value : chart.event==='333mbf' || chart.event==='333mbo' ? p.value : p.value/100,person:p.person,label:p.label}));
-  return <section className="site-assistant-chart"><h4>{progressChartHeading(chart, previous)}</h4>
-    {chart.event!=='333mbf' && chart.event!=='333mbo' && <Suspense fallback={<LoadingIndicator />}><WrHistoryChart rawPoints={points} /></Suspense>}
-    <details><MoreToggle as="summary">{tr({zh:'查看成绩数据',en:'View result data'})}</MoreToggle><div className="site-assistant-table"><table><thead><tr><th>{tr({zh:'日期',en:'Date'})}</th><th>{tr({zh:'成绩',en:'Result'})}</th></tr></thead><tbody>{chart.points.map((p,i)=><tr key={i}><td>{p.date}</td><td>{formatWcaResult(p.value,chart.event,chart.metric)}</td></tr>)}</tbody></table></div></details>
-  </section>;
 }
 function AssistantModal({ children, onClose, motionRef }: { children: ReactNode; onClose: () => void; motionRef: RefObject<HTMLDivElement | null> }) {
   const backdrop = useModalDismiss(onClose);
   return createPortal(<div ref={motionRef} className="site-assistant-backdrop" {...backdrop}>{children}</div>, document.body);
 }
 
-export function SiteAssistantResult({artifact, lang, sources, previous}: {previous?: AssistantArtifact; sources?:AssistantAnswer['sources'];artifact: NonNullable<AssistantAnswer['artifacts']>[number]; lang: 'en' | 'zh'}) {
+export function SiteAssistantResult({artifact, lang, sources, previous, alternate, peers, identified}: {identified?:boolean; peers?: AssistantArtifact[]; alternate?: AssistantChart; previous?: AssistantArtifact; sources?:AssistantAnswer['sources'];artifact: NonNullable<AssistantAnswer['artifacts']>[number]; lang: 'en' | 'zh'}) {
   if (artifact.kind === 'table') return <AssistantResultsTable table={artifact} sources={sources} lang={lang}/>;
   if (artifact.kind === 'algorithms') return <AssistantAlgorithmCards result={artifact}/>;
-  return artifact.kind === 'cube-photo' ? <PhotoChatResult result={artifact}/> : <Progress chart={artifact} previous={previous}/>;
+  return artifact.kind === 'cube-photo' ? <PhotoChatResult result={artifact}/> : <AssistantResultTrend identified={identified} peers={peers} chart={artifact} previous={previous} alternate={alternate}/>;
 }
 
 // These are service filings, not the application's own registration.
@@ -329,8 +349,10 @@ function AssistantModelFilings() {
   </div>;
 }
 
-export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthSend,authSendLabel,authPlaceholder,authNotice,onAlgorithmChange,onAnswerRevealed,turns,draft,images,onImagesChange:setImages,onDraftChange:setDraft,provider,providers=[],onProviderChange,thinking,onThinkingChange,status={phase:'planning'},busy,paused=false,recovering=false,activeMessageId,newChatMessageId,onResume,stopping=false,stopUnconfirmed=false,error,lang,onAsk,onStop,onClose:onClosed,onNew,onFeedback,embedded=false,active=true,searchResults,onBranch}:Props) {
+export default function SiteAssistantDialog({savedAnswers,onSaveAnswer,searchTarget,practiceChatId,onAuthSend,authSendLabel,authPlaceholder,authNotice,onCountChange,onAlgorithmChange,onAnswerRevealed,turns,draft,images,onImagesChange:setImages,onDraftChange:setDraft,provider,providers=[],onProviderChange,thinking,onThinkingChange,status={phase:'planning'},busy,paused=false,recovering=false,activeMessageId,newChatMessageId,onResume,stopping=false,stopUnconfirmed=false,error,lang,onAsk,onStop,onClose:onClosed,onNew,onFeedback,embedded=false,active=true,searchResults,onBranch}:Props) {
   useEffect(()=>{if(active && !readyMarkdown)void loadMarkdown();},[active]);
+  const [dismissedSearch,dismissSearch]=useState('');
+  const suggestions=useRef<HTMLDivElement>(null);
   const [deliveryMode,setDeliveryMode]=useState<'steer'|'queue'|'parallel'>('steer');
   const isRunning=(turn:AssistantTurn,index:number)=>busy && (activeMessageId?turn.messageId===activeMessageId:index===turns.length-1);
   const { motionRef, close: onClose } = useDialogMotion(onClosed, { enabled: !embedded });
@@ -462,12 +484,12 @@ export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthS
   useLayoutEffect(()=>{
     const previous=previousTurns.current;
     previousTurns.current=turns;
+    const node=messages.current;
+    if(node && cardScroll.current!==null) { node.scrollTop=cardScroll.current; cardScroll.current=null; return; }
     if (!follow.current && turns!==previous && (turns.length>previous.length || turns.some((turn,index)=>{
       const result=turn.result, old=previous[index]?.result;
       return result && (result.answer!==old?.answer || result.artifacts?.length!==old?.artifacts?.length);
     }))) setUnreadContent(true);
-    const node=messages.current;
-    if(node && cardScroll.current!==null) { node.scrollTop=cardScroll.current; cardScroll.current=null; return; }
     if(node && follow.current) {
       if (turns.at(-1)?.replayReport) {
         const turn = node.querySelectorAll('.site-assistant-turn')[turns.length - 1];
@@ -479,9 +501,34 @@ export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthS
     const node=input.current;
     if(node) { node.style.height='auto'; node.style.height=`${Math.min(node.scrollHeight,180)}px`; }
   },[draft,expanded]);
+  useLayoutEffect(()=>{
+    const point=active && practiceChatId ? chatReturnPoint() : undefined;
+    const log=messages.current;
+    if(!point || point.chat!==practiceChatId || !log || !turns.length)return;
+    const row=point.message ? Array.from(log.querySelectorAll<HTMLElement>('[data-chat-message]'))
+      .find(node=>node.dataset.chatMessage===point.message) : undefined;
+    if(point.message && !row)return;
+    const frame=requestAnimationFrame(()=>{
+      if(!log.isConnected || !log.clientHeight)return;
+      clearChatReturn();
+      if(!point.message && point.top===0)return;
+      // offsetTop stays in layout pixels during the chat entrance transform.
+      log.scrollTop=row ? row.offsetTop-point.offset : point.top;
+      follow.current=log.scrollHeight-log.scrollTop-log.clientHeight<=2;
+      setShowLatest(!follow.current);
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[active,practiceChatId,turns]);
   const isEditing=editing!==null;
   useEffect(()=>{if(!active)return;if(isEditing)editInput.current?.focus();else if(!window.matchMedia?.('(pointer: coarse)').matches)input.current?.focus();},[isEditing,active]);
-  const scrollLatest=()=>{follow.current=true;setShowLatest(false);setUnreadContent(false);const node=messages.current;if(node)node.scrollTop=node.scrollHeight;};
+  const scrollLatest=()=>{
+    follow.current=true;setShowLatest(false);setUnreadContent(false);
+    const node=messages.current;
+    if(!node)return;
+    if(!busy && node.scrollTo && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+      node.scrollTo({top:node.scrollHeight,behavior:'smooth'});
+    else node.scrollTop=node.scrollHeight;
+  };
   const modeLabel=deliveryMode==='parallel'?tr({zh:'在新对话并行处理',en:'Send in a new chat'}):deliveryMode==='steer'?tr({zh:'调整当前任务',en:'Adjust current task'}):tr({zh:'加入队列',en:'Add to queue'});
   const showDeliveryAction=busy && !paused && !authSendLabel && (!!draft.trim() || images.length>0);
   const sendLabel=authSendLabel ?? (paused ? tr({zh:'在新对话提问',en:'Ask in a new chat'}) : busy ? modeLabel : tr({zh:'发送',en:'Send'}));
@@ -504,6 +551,24 @@ export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthS
       if(accepted!==false){if(input.current?.value===draft)setDraft('');setImages([]);setReference(current=>current===reference?null:current);setImageError(null);}
       else if(question!==draft && input.current?.value===draft)setDraft(question);
     } finally {submitLock.current=false;setSubmitting(false);}
+  };
+  const replyToClarification = async (question: string) => {
+    if (!question || question.length > SITE_ASSISTANT_QUESTION_MAX_LENGTH || submitLock.current) return false;
+    if (authSendLabel) {
+      onAuthSend?.(question, [], []);
+      return false;
+    }
+    submitLock.current = true;
+    setSubmitting(true);
+    scrollLatest();
+    stop();
+    try {
+      // This reply belongs to the clarification. Leave the main draft, files and quote alone.
+      return await onAsk(question) !== false;
+    } finally {
+      submitLock.current = false;
+      setSubmitting(false);
+    }
   };
   const exampleButton=(example:Example)=>{
     const question=tr(example);
@@ -555,7 +620,35 @@ export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthS
     {paused && !stopping && <p role="status">{tr({zh:'任务和队列已暂停',en:'Task and queue paused'})}</p>}
     {recoveryAction()}
   </div>;
+  const showSearch=!!searchResults && dismissedSearch!==draft && editing===null && !recovery && !reference && !images.length;
+  useEffect(()=>{
+    if(!showSearch) return;
+    function outside(event:PointerEvent) {
+      const target=event.target as Node;
+      if(!suggestions.current?.contains(target) && !composer.current?.contains(target)) dismissSearch(draft);
+    }
+    document.addEventListener('pointerdown',outside);
+    return ()=>document.removeEventListener('pointerdown',outside);
+  },[showSearch,draft]);
   const content=<div ref={dialog} className={`site-assistant-dialog${expanded ? ' is-expanded' : ''}${embedded ? ' site-assistant-embedded' : ''}`} role={embedded ? "region" : "dialog"} aria-modal={embedded ? undefined : true} aria-label={embedded ? tr({zh:'聊天内容',en:'Conversation'}) : undefined} aria-labelledby={embedded ? undefined : titleId} onKeyDown={event=>{
+      const panel=suggestions.current;
+      if(panel && panel.getClientRects().length && !event.nativeEvent.isComposing && (event.target===input.current || panel.contains(event.target as Node))) {
+        if(event.key==='Escape'){
+          event.preventDefault();event.stopPropagation();dismissSearch(draft);input.current?.focus();return;
+        }
+        if((event.key==='ArrowUp' || event.key==='ArrowDown') && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
+          const field=input.current;
+          const up=event.key==='ArrowUp';
+          if(event.target===field && field && (field.selectionStart!==field.selectionEnd ||
+            (up ? field.selectionStart!==0 : field.selectionEnd!==draft.length) && draft.includes('\n')))return;
+          const options=Array.from(panel.querySelectorAll<HTMLElement>('a[href],summary,button:not(:disabled)')).filter(item=>item.getClientRects().length);
+          const first=options.findIndex(item=>item.closest('.assistant-quick-links'));
+          if(first>0) options.push(...options.splice(0,first));
+          const index=options.indexOf(event.target as HTMLElement);
+          event.preventDefault();
+          (options[index<0 ? up ? options.length-1 : 0 : index+(up?-1:1)] ?? field)?.focus();
+        }
+      }
       if(embedded || event.key!=='Tab')return;
       const focusable=dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],textarea:not(:disabled),select:not(:disabled),summary');
       if(!focusable?.length)return;
@@ -569,8 +662,13 @@ export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthS
         <button className="site-assistant-action site-assistant-expand" type="button" onClick={()=>setExpanded(value=>!value)} title={tr(expanded?{zh:'退出全屏',en:'Exit full screen'}:{zh:'全屏',en:'Full screen'})} aria-label={tr(expanded?{zh:'退出全屏',en:'Exit full screen'}:{zh:'全屏',en:'Full screen'})}>{expanded?<Minimize2 size={19}/>:<Maximize2 size={19}/>}</button>
         <ClearButton variant="standalone" className="site-assistant-action site-assistant-close" onClick={onClose} ariaLabel={tr({zh:'关闭',en:'Close'})}/>
       </header>}
-      <div className="site-assistant-body"><div ref={messages} onScroll={()=>{const node=messages.current;if(node && turns.length){follow.current=node.scrollHeight-node.scrollTop-node.clientHeight<=2;setShowLatest(!follow.current);if(follow.current)setUnreadContent(false);}}} className="site-assistant-messages" onPointerUp={readSelection} onKeyUp={readSelection} role="log" aria-live="polite">
-        {!turns.length && !searchResults && <div className="site-assistant-examples">
+      <div className="site-assistant-body"><div ref={messages} onClickCapture={event=>{
+        if(!active || !practiceChatId || event.button!==0 || event.altKey || event.ctrlKey || event.shiftKey || event.metaKey)return;
+        const link=(event.target as Element).closest<HTMLAnchorElement>('a[href]');
+        if(link && link.target!=='_blank' && !link.hasAttribute('download') && link.origin===location.origin && link.pathname!==location.pathname)
+          saveChatReturn(practiceChatId,event.currentTarget,link);
+      }} onScroll={()=>{const node=messages.current;if(node && turns.length){follow.current=node.scrollHeight-node.scrollTop-node.clientHeight<=2;setShowLatest(!follow.current);if(follow.current)setUnreadContent(false);}}} className="site-assistant-messages" onPointerUp={readSelection} onKeyUp={readSelection} role="log" aria-live="polite">
+        {!turns.length && <div className="site-assistant-examples">
           <h3>{tr({zh:'你想了解什么？',en:'What would you like to know?'})}</h3>
           {authSendLabel && <p className="site-assistant-examples-intro">{tr({zh:'文字问题可在账号验证后自动发送。',en:'Text questions can be sent automatically after account verification.'})}</p>}
           <div className="site-assistant-example-groups site-assistant-featured">{QUESTION_EXAMPLES.flatMap(group=>group.questions.filter(example=>example.featured).map(exampleButton))}</div>
@@ -585,7 +683,9 @@ export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthS
           const animate = !!turn.requestId && !initialAnswers.has(turn.requestId);
           const revealDone = !turn.partial;
           const hasPartialContent = !!turn.result?.answer.trim() || !!turn.result?.artifacts?.length;
-          const presentation=turn.result ? answerPresentation(turn.result,turn.partial) : null;
+          const navigation = revealDone && turn.result && !turn.replayReport ? separateDestinations(turn.result) : undefined;
+          const visibleResult = navigation?.result ?? turn.result;
+          const presentation = visibleResult ? answerPresentation(visibleResult, turn.partial) : null;
           const citedLinks=new Set(presentation?.sources.filter(source=>presentation.withFallback.includes(`[[${source.id}]]`)).map(source=>source.href));
           const seenActions=new Set<string>();
           const actions=turn.result?.actions?.filter(action=>{
@@ -597,24 +697,19 @@ export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthS
           const recorded = report && actions.find(action=>action.id.startsWith('replay:practice:recorded:'));
           const retest = report && actions.find(action=>action.id.startsWith('replay:practice:retest:'));
           const remainingActions = actions.filter(action=>action!==recorded && action!==retest);
-          const actionLink = (action: (typeof actions)[number]) => {
-            const practice = action.id.startsWith('replay:practice:');
-            const role = practice && /^replay:practice:(recorded|retest):[0-9]+$/.exec(action.id)?.[1];
+          const practiceLink = (action: (typeof actions)[number]) => {
+            const role = /^replay:practice:(recorded|retest):[0-9]+$/.exec(action.id)?.[1];
             const href = role && practiceChatId ? action.href + '&replayPractice=' + encodeURIComponent(practiceChatId + '.' + role) : action.href;
-            return <Link key={action.id} className="site-assistant-action" href={href}
-              {...(practice || action.id.startsWith('train:case:') ? {target:'_blank', rel:'noopener noreferrer'} : sourceLinkProps(action.href))}
-              onClick={event=>{if(turn.requestId)void sendAssistantEvent(turn.requestId,{type:'click',kind:'action',id:action.id}).catch(()=>{});openSolverDocument(event);}}
-              prefetch={false}>{practice ? action.title : tr({zh:`打开 ${action.title}`,en:`Open ${action.title}`})}</Link>;
+            return <AssistantDestination item={{...action,href}} kind="action" layout="practice" requestId={turn.requestId}/>;
           };
           const choices = revealDone && i === turns.length - 1 && !busy && !paused && editing === null ? turn.result?.clarificationOptions : undefined;
-          const candidateRows=turn.result?.artifacts?.some(a=>a.kind==='table' && a.columns.includes('WCA ID') &&
-            !!choices && a.rows.length===choices.length && a.rows.every((row,i)=>choices[i].label.includes(row[a.columns.indexOf('WCA ID')])));
           // Text-only clients keep numbered candidates in history. The active web reply renders the same list as buttons.
           const numberedList = choices?.map((option,index)=>'\n'+(index+1)+'. '+option.label).join('');
-          const displayResult = numberedList && turn.result?.answer.endsWith(numberedList)
-            ? {...turn.result,answer:turn.result.answer.slice(0,-numberedList.length)} : turn.result;
-          const answerText = displayResult && <SiteAssistantAnswerText result={displayResult} partial={turn.partial} requestId={turn.requestId} animate={animate} onRevealComplete={onRevealComplete}/>;
-          return <section className="site-assistant-turn" id={titleId+'-turn-'+i} key={turn.messageId ?? i}>{editing!==null && i===turns.length-1 ? <form className="site-assistant-edit" onSubmit={event=>{event.preventDefault();if((editing.trim()||turn.images?.length)&&editing.trim().length<=SITE_ASSISTANT_QUESTION_MAX_LENGTH&&!busy){turn.references?.length ? onAsk(editing.trim(),true,turn.images,turn.references) : onAsk(editing.trim(),true,turn.images);setEditing(null);}}}>
+          const displayResult = numberedList && visibleResult?.answer.endsWith(numberedList)
+            ? {...visibleResult,answer:visibleResult.answer.slice(0,-numberedList.length)} : visibleResult;
+          // Acknowledge the original answer even when destinations or choices render separately.
+          const answerText = displayResult && <SiteAssistantAnswerText question={turn.question} result={displayResult} paintText={turn.result?.answer} partial={turn.partial} requestId={turn.requestId} animate={animate} onRevealComplete={onRevealComplete}/>;
+          return <section className="site-assistant-turn" data-chat-message={turn.messageId ?? turn.requestId} id={titleId+'-turn-'+i} key={turn.messageId ?? i}>{editing!==null && i===turns.length-1 ? <form className="site-assistant-edit" onSubmit={event=>{event.preventDefault();if((editing.trim()||turn.images?.length)&&editing.trim().length<=SITE_ASSISTANT_QUESTION_MAX_LENGTH&&!busy){turn.references?.length ? onAsk(editing.trim(),true,turn.images,turn.references) : onAsk(editing.trim(),true,turn.images);setEditing(null);}}}>
           {!!turn.images?.length && renderImages(turn.images)}<textarea autoComplete="off" ref={editInput} className="site-assistant-draft" aria-label={tr({zh:'编辑问题',en:'Edit question'})} value={editing} maxLength={SITE_ASSISTANT_QUESTION_MAX_LENGTH} rows={3} onChange={event=>setEditing(event.target.value)}/>
           <div className="site-assistant-edit-actions">{editing && <ClearButton variant="standalone" onClick={()=>setEditing('')}/>}<button type="button" className="site-assistant-action" onClick={()=>setEditing(null)}>{tr({zh:'取消',en:'Cancel'})}</button><button type="submit" className="site-assistant-action site-assistant-send" disabled={busy||editing.trim().length>SITE_ASSISTANT_QUESTION_MAX_LENGTH||(!editing.trim()&&!turn.images?.length)}>{tr({zh:'发送',en:'Send'})}</button></div>
         </form> : <div className="site-assistant-question">{turn.imagesExpired && <p className="site-assistant-note">{tr({zh:'较早的图片已释放，需要时请重新添加。',en:'Earlier images have been released. Attach them again if needed.'})}</p>}{!!turn.images?.length && renderImages(turn.images)}{turn.references?.map((item,j)=><div key={j}>{quoteCard(item)}</div>)}{report ? <details><MoreToggle as="summary">{tr({zh:'查看本次复盘提问',en:'View replay question'})}</MoreToggle><h3 data-assistant-message="user" data-turn={i}>{turn.question}</h3></details> : turn.question && <h3 data-assistant-message="user" data-turn={i}>{turn.question}</h3>}<div className="site-assistant-question-actions">{turn.question && <Tooltip content={tr({zh:'引用问题',en:'Quote question'})}>{tip=><button {...tip} className="site-assistant-action" type="button" aria-label={tr({zh:'引用问题',en:'Quote question'})} onClick={()=>useQuote(quote(turn,i,'user'))}><Quote size={15}/></button>}</Tooltip>}<button className="site-assistant-action" type="button" onClick={()=>{if(navigator.clipboard)copy(turn.question,`question-${i}`);}} title={tr(copiedKey===`question-${i}`?{zh:'已复制',en:'Copied'}:{zh:'复制问题',en:'Copy question'})}>{copiedKey===`question-${i}`?<CopySuccessIcon size={15} />:<Copy size={15}/>}</button>{i===turns.length-1 && <button className="site-assistant-action" type="button" disabled={busy} onClick={()=>{stop();setEditing(turn.question);}} title={tr({zh:'编辑问题',en:'Edit question'})}><Pencil size={15}/></button>}</div></div>}
@@ -629,51 +724,43 @@ export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthS
           {turn.deliveryState==='error' && turn.deliveryError && (turn!==recoveryTurn || recoveryError!==turn.deliveryError) && <p className="site-assistant-note" role="alert">{tr(ASSISTANT_ERROR_TEXT[turn.deliveryError])}</p>}
           {((isRunning(turn,i)) || !!turn.progress?.length || !!turn.endState) && <AssistantExecutionProgress key={turn.createdAt ?? turn.requestId ?? i} turn={turn} busy={isRunning(turn,i)} stopping={stopping && isRunning(turn,i)} status={status} lang={lang}/>}
           {turn.result && (revealDone || hasPartialContent) && <AssistantAnswerBody turn={i} enabled={active && revealDone} report={!!report} onNavigate={()=>{follow.current=false;}}>{report ? <Suspense fallback={<p role="status">{tr({zh:'正在打开复盘报告…',en:'Opening solve report…'})}</p>}><ReplayReplyCard report={report}
-            recordedAction={recorded && actionLink(recorded)} retestAction={retest && actionLink(retest)}>{answerText}</ReplayReplyCard></Suspense> : !choices?.length && answerText}
-          {!!choices?.length &&
-            <div className="site-assistant-clarification" data-site-surface="panel" role="group"
-              aria-label={tr({zh:'补充问题',en:'Clarify your question'})} aria-describedby={titleId+'-clarification-'+i}>
-              <div className="site-assistant-clarification-prompt" id={titleId+'-clarification-'+i}>{report ? tr({zh:'补充问题',en:'Clarify your question'}) : answerText}</div>
-              <div className="site-assistant-clarification-options" onKeyDown={event=>{
-                if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-                const buttons = Array.from(event.currentTarget.querySelectorAll('button'));
-                const current = buttons.findIndex(button=>button===event.target);
-                if (current < 0) return;
-                event.preventDefault();
-                const step = event.key === 'ArrowDown' ? 1 : -1;
-                buttons[(current + step + buttons.length) % buttons.length].focus();
-              }}>
-                {choices.map((option,index) => (
-                  <button key={option.reply} className="site-assistant-choice" type="button"
-                    aria-label={candidateRows ? option.label : undefined} onClick={()=>{
-                      if (!option.compose) { onAsk(option.reply); return; }
-                      if (!draft.trim() || choices.some(choice=>choice.compose && choice.reply===draft)) setDraft(option.reply);
-                      input.current?.focus();
-                    }}>
-                    <span className="site-assistant-choice-number" aria-hidden="true">{index+1}</span>
-                    <span>{candidateRows ? tr({zh:'选第 '+(index+1)+' 位',en:'Select #'+(index+1)}) : option.label}</span>
-                    <ArrowRight size={16} aria-hidden="true" className="site-assistant-choice-arrow"/>
-                  </button>
-                ))}
-                <button className="site-assistant-choice site-assistant-choice-custom" type="button" onClick={()=>input.current?.focus()}>
-                  <Pencil size={15} aria-hidden="true"/><span>{tr({zh:'自行输入',en:'Type my answer'})}</span>
-                </button>
-              </div>
-            </div>}
-          {revealDone && !!remainingActions.length && <div className="site-assistant-response-actions site-assistant-navigation">{remainingActions.map(actionLink)}</div>}
-          {turn.result.artifacts?.map((a,j)=>!revealDone && a.kind!=='algorithms' ? null : a.kind==='algorithms'?<AssistantAlgorithmCards key={j} result={a} onAsk={busy ? undefined : question=>onAsk(question)} onChange={onAlgorithmChange && !turn.partial ? (card,expected,next)=>changeAlgorithm(i,j,card,expected,next) : undefined}/>:<SiteAssistantResult key={j} artifact={a} previous={turn.result?.artifacts?.[j-1]} sources={turn.result?.sources} lang={lang}/>)}
+            recordedAction={recorded && practiceLink(recorded)} retestAction={retest && practiceLink(retest)}>{answerText}</ReplayReplyCard></Suspense> : !choices?.length && <AssistantReplyDetails turns={turns} index={i}
+              onQuery={!onCountChange || busy || editing!==null || submitting || stopping || stopUnconfirmed ? undefined : next=>{
+                if(!turn.result)return;
+                cardScroll.current=messages.current?.scrollTop ?? null;
+                onCountChange(i,turn.result,next);
+              }}>{answerText}</AssistantReplyDetails>}
+          {!!choices?.length && <AssistantClarification
+            key={turn.requestId ?? turn.messageId ?? i}
+            prompt={report ? tr({zh:'补充问题',en:'Clarify your question'}) : answerText}
+            choices={choices} authLabel={authSendLabel} onReply={replyToClarification}
+            disabled={submitting || stopping || stopUnconfirmed || processingImages}
+          />}
+          {groupAssistantResults(turn.result.artifacts).map(({artifact:a,index:j,alternate})=>!revealDone && a.kind!=='algorithms' ? null : a.kind==='algorithms'?<AssistantAlgorithmCards key={j} result={a} onAsk={busy ? undefined : question=>onAsk(question)} onChange={onAlgorithmChange && !turn.partial ? (card,expected,next)=>changeAlgorithm(i,j,card,expected,next) : undefined}/>:<SiteAssistantResult peers={turn.result?.artifacts} key={j} artifact={a} alternate={alternate} identified={j===0 && a.kind==='progress' && presentation?.withFallback.trim()==='[['+presentation?.sources[0]?.id+']]' && presentation?.sources[0]?.title===a.points[0]?.person} previous={turn.result?.artifacts?.[j-1]} sources={turn.result?.sources} lang={lang}/>)}
+          {revealDone && !!remainingActions.length && <AssistantDestinations key={turn.requestId ?? i} actions={remainingActions} linksOnly={/(?:只|仅).{0,24}(?:链接|入口|地址|网址)|\b(?:just|only)\b.*\blink\b/i.test(turn.question)} requestId={turn.requestId} descriptions={navigation?.descriptions}/>}
+          {revealDone && !report && !turn.deliveryError && (!turn.endState || turn.endState==='complete') && <AssistantDataLinks result={turn.result}/>}
         </AssistantAnswerBody>}
-          {turn.result && revealDone && !(isRunning(turn,i)) && <AssistantAnswerActions key={turn.requestId ?? i} turn={turn} lang={lang} active={active} onFeedback={onFeedback} onQuote={()=>useQuote(quote(turn,i,'assistant'))} onRetry={i===turns.length-1 && !recovery && !busy && editing===null ? ()=>turn.references?.length ? onAsk(turn.question,true,turn.images,turn.references) : onAsk(turn.question,true,turn.images) : undefined} onBranch={onBranch && !turn.partial && !busy ? ()=>onBranch(i) : undefined} preview={<><SiteAssistantAnswerText result={turn.result}/>{turn.result.artifacts?.map((a,j)=><SiteAssistantResult key={j} artifact={a} previous={turn.result?.artifacts?.[j-1]} sources={turn.result?.sources} lang={lang}/>)}</>}/>}
+          {turn.result && revealDone && !(isRunning(turn,i)) && <AssistantAnswerActions
+            saved={savedAnswers?.includes(turnSearchKey(turn,i))}
+            onSave={onSaveAnswer && !turn.partial && (turn.messageId || turn.requestId || turn.createdAt) ? ()=>onSaveAnswer(turnSearchKey(turn,i)) : undefined}
+            linkedSources={new Set([...presentation?.tableLinks ?? [], ...citedLinks])} key={turn.requestId ?? i} turn={turn} lang={lang} active={active} onFeedback={onFeedback} onQuote={()=>useQuote(quote(turn,i,'assistant'))} onRetry={i===turns.length-1 && !recovery && !busy && editing===null ? ()=>turn.references?.length ? onAsk(turn.question,true,turn.images,turn.references) : onAsk(turn.question,true,turn.images) : undefined} onBranch={onBranch && !turn.partial && !busy ? ()=>onBranch(i) : undefined} preview={<><SiteAssistantAnswerText question={turn.question} result={turn.result}/>{groupAssistantResults(turn.result.artifacts).map(({artifact:a,index:j,alternate})=><SiteAssistantResult key={j} artifact={a} alternate={alternate} previous={turn.result?.artifacts?.[j-1]} sources={turn.result?.sources} lang={lang}/>)}</>}/>}
           {turn.partial && hasPartialContent && !(isRunning(turn,i)) && <p className="site-assistant-incomplete">{tr({zh:'回答未完成',en:'Answer incomplete'})}</p>}
           {turn===recoveryTurn && recovery}
         </section>;})}
         {!recoveryTurn && recovery}
       </div>
-      {showLatest && turns.length>0 && <button className="site-assistant-action site-assistant-latest" type="button" onClick={scrollLatest} aria-label={tr(unreadContent ? {zh:'有新内容，回到最新消息',en:'New content, jump to latest'} : {zh:'回到最新消息',en:'Jump to latest'})}><ArrowDown size={18}/>{unreadContent && <span>{tr({zh:'有新内容',en:'New content'})}</span>}</button>}</div>
+      {showLatest && turns.length>0 && <button className="site-assistant-action site-assistant-latest" type="button" onClick={scrollLatest} aria-label={tr(unreadContent ? {zh:'有新内容，回到最新消息',en:'New content, jump to latest'} : {zh:'回到最新消息',en:'Jump to latest'})}><ArrowDown size={18}/>{unreadContent && <span>{tr({zh:'有新内容',en:'New content'})}</span>}</button>}
+      {showSearch && <div className="assistant-suggestion-anchor" ref={suggestions} onClickCapture={event=>{
+        if(practiceChatId && (event.target as Element).closest('a[href]'))saveChatReturn(practiceChatId,messages.current);
+      }}>
+        {searchResults}
+        <ClearButton variant="standalone" className="assistant-search-close" ariaLabel={tr({zh:'关闭搜索建议',en:'Dismiss suggestions'})} onClick={()=>{dismissSearch(draft);input.current?.focus();}}/>
+      </div>}
+      </div>
       {selection && <button type="button" className="site-assistant-action site-assistant-quote-selection" onPointerDown={event=>event.preventDefault()} onClick={()=>useQuote(selection)}><Quote size={16}/>{tr({zh:'引用所选内容',en:'Quote selected text'})}</button>}
-      {editing===null && !recovery && searchResults}
       <form ref={composer} className="site-assistant-compose" onDragOver={event=>{if(event.dataTransfer.types.includes('Files'))event.preventDefault();}} onDrop={event=>{event.preventDefault();void addImages(Array.from(event.dataTransfer.files));}} onSubmit={e=>{e.preventDefault();submit();}}><div className="site-assistant-input agent-composer-surface af-glass-surface" data-af-glass-optics="frosted">
         <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={event=>{const question=pickerQuestion.current;pickerQuestion.current=null;const files=Array.from(event.target.files ?? []);event.target.value='';void addImages(files,question);}}/>
+        {authSendLabel && !authNotice && !reference && !images.length && <AssistantGuestDestination draft={draft}/>}
         {reference && quoteCard(reference,true)}
         {!!images.length && renderImages(images,true)}
         {listening && <div className="site-assistant-voice-status">
@@ -692,7 +779,7 @@ export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthS
             label={<Plus size={20}/>} ariaLabel={tr({zh:'添加附件',en:'Add attachments'})}
             items={[{value:'images',label:<span className="site-assistant-attachment-option"><span className="site-assistant-attachment-icon" aria-hidden="true"><ImageIcon size={22}/></span>{tr({zh:'照片',en:'Photos'})}</span>}]}
             onChange={()=>{pickerQuestion.current=null;imageInput.current?.click();}} disabled={submitting||editing!==null||processingImages||images.length>=SITE_ASSISTANT_MAX_IMAGES}/>
-          <textarea autoComplete="off" className="site-assistant-draft" onPaste={event=>{const files=Array.from(event.clipboardData.files);if(files.length){event.preventDefault();void addImages(files);}}} ref={input} aria-label={tr({zh:'继续提问',en:'Ask a follow-up'})} placeholder={authPlaceholder ?? tr(paused ? {zh:'提问将开启新对话',en:'Ask to start a new chat'} : {zh:'随心输入',en:'Type anything'})} maxLength={SITE_ASSISTANT_QUESTION_MAX_LENGTH} rows={1} disabled={editing!==null} value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&!window.matchMedia?.('(pointer: coarse)').matches){e.preventDefault();submit();}}}/>
+          <textarea autoComplete="off" className="site-assistant-draft" onPaste={event=>{const files=Array.from(event.clipboardData.files);if(files.length){event.preventDefault();void addImages(files);}}} ref={input} aria-label={tr({zh:'继续提问',en:'Ask a follow-up'})} placeholder={authPlaceholder ?? tr(paused ? {zh:'提问将开启新对话',en:'Ask to start a new chat'} : {zh:'随心输入',en:'Type anything'})} maxLength={SITE_ASSISTANT_QUESTION_MAX_LENGTH} rows={1} disabled={editing!==null} value={draft} onChange={e=>{dismissSearch('');setDraft(e.target.value);}} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&!window.matchMedia?.('(pointer: coarse)').matches){e.preventDefault();submit();}}}/>
           <div className="site-assistant-input-actions">
             {!busy && <AssistantComposerSettings provider={provider} thinking={thinking} providers={providers}
               onProviderChange={onProviderChange} onThinkingChange={onThinkingChange} />}

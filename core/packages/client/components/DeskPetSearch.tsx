@@ -10,7 +10,7 @@ import { Spinner } from '@/components/Spinner/Spinner';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback, useSyncExternalStore } from 'react';
 import { SidebarToggle } from '@app-foundation/navigation-ui';
 import '@app-foundation/navigation-ui/navigation.css';
-import { Check, Lock, LockOpen, ArrowLeft, ArrowRight, Pencil, Trash2, RotateCcw, Maximize2, Coffee, Sun, Home, Sparkles, Shuffle, MessageSquare, SquarePen, Pin, Search, AudioLines, Settings, PawPrint, Bell, Ellipsis, X } from '@app-foundation/icons/lucide';
+import { Check, Lock, LockOpen, ArrowLeft, ArrowRight, Pencil, Trash2, RotateCcw, Maximize2, Coffee, Sun, Home, Sparkles, Shuffle, Trophy, ChartLine, History, GitBranch, MessageSquare, SquarePen, Pin, Search, AudioLines, Settings, PawPrint, Bell, Ellipsis, X } from '@app-foundation/icons/lucide';
 import type { DeskPetEntry } from '@cuberoot/shared/deskpet';
 import { CompactSelect } from '@/components/CompactSelect';
 import { SearchInput } from '@/components/SearchInput';
@@ -20,8 +20,9 @@ import { useIsMobile } from '@/hooks/useIsMobile';
 import { useDialogMotion, useModalDismiss } from '@/hooks/useModalDismiss';
 import CubeRootLogo from '@/components/CubeRootLogo';
 import AssistantConversationView from '@/components/AssistantConversationView';
-import { assistantConversations, assistantOwner, type AssistantConversation } from '@/lib/assistant-conversations';
-import { findAssistantMessages, type AssistantMessageLocation, type AssistantMessageHit } from '@/lib/assistant-message-search';
+import { chatReturnPoint, clearChatReturn } from '@/lib/assistant-entry';
+import { conversationGroup, assistantConversations, assistantOwner, type AssistantConversation } from '@/lib/assistant-conversations';
+import { turnSearchKey, type AssistantSearchScope, findAssistantMessages, type AssistantMessageLocation, type AssistantMessageHit } from '@/lib/assistant-message-search';
 import ChatAccountMenu from '@/components/ChatAccountMenu';
 import DonateModal from '@/components/DonateModal';
 import FeedbackModal from '@/components/FeedbackModal';
@@ -125,6 +126,12 @@ body:has(.deskpet-navigation .appearance-menu) .accent-color-menu{z-index:100030
 .deskpet-chat-section{margin:10px 10px 4px;font-size:.8rem;color:var(--muted-foreground);}
 .deskpet-chat-complete{display:block;width:8px;height:8px;border-radius:50%;background:var(--accent);}
 .deskpet-chat-status{display:flex;align-items:center;justify-content:center;flex:0 0 18px;margin-left:auto;}
+.deskpet-outline summary{padding:8px 14px;cursor:pointer;color:var(--muted-foreground);font-size:.875rem;}
+@media(prefers-reduced-motion:no-preference){
+  .deskpet-chat-row .af-nav-link{transition:background-color 160ms ease-out,color 160ms ease-out;}
+  .deskpet-message-hit{animation:deskpet-hit-appear 160ms ease-out;}
+  @keyframes deskpet-hit-appear{from{opacity:.3;transform:translateY(2px)}}
+}
 .deskpet-chat-row{display:flex;align-items:center;min-width:0;}
 .deskpet-chat-row-actions{display:flex;align-items:center;flex:none;}
 .deskpet-chat-row .af-nav-link{flex:1;min-width:0;}
@@ -491,13 +498,35 @@ export default function DeskPetSearch({
     if (!assistantConversations.read(owner).conversations.length) assistantConversations.create(owner, crypto.randomUUID());
   }, [owner]);
 
+  // On a full document return the workspace only knows the recent chats,
+  // whose order need not match the chat that launched the tool.
+  useEffect(() => {
+    if(!open)return;
+    const point=chatReturnPoint();
+    if(point)assistantConversations.select(owner,point.chat);
+  },[open,owner]);
+
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
   );
   const [activeModal, setActiveModal] = useState<'pet' | 'feedback' | 'donate' | null>(null);
+  const [scope,setScope]=useState<AssistantSearchScope>('all');
+  const hold=useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const held=useRef<string | null>(null);
+  function cancelHold() {clearTimeout(hold.current);}
+  useEffect(()=>cancelHold,[]);
   const [chatSearchOpen, setChatSearchOpen] = useState(false);
   const [chatSearch, setChatSearch] = useState('');
-  useEffect(() => { setChatSearch(''); setChatSearchOpen(false); setMessageJump(null); }, [owner]);
+  useEffect(() => { setChatSearch(''); setChatSearchOpen(false); setScope('all'); setMessageJump(null); }, [owner]);
+  // A new branch may not match the filter used to find its parent.
+  const lastChat=useRef(chats.activeId);
+  useEffect(()=>{
+    if(chats.activeId===lastChat.current) return;
+    lastChat.current=chats.activeId;
+    if(chats.conversations.at(-1)?.id===chats.activeId && chats.conversations.at(-1)?.parentId){
+      setChatSearch(''); setScope('all'); setChatSearchOpen(false);
+    }
+  },[chats.activeId,chats.conversations]);
   const [editingChat, setEditingChat] = useState<{ id: string; title: string } | null>(null);
   useEffect(() => { if (mobile) setSidebarOpen(false); }, [mobile]);
 
@@ -519,12 +548,14 @@ export default function DeskPetSearch({
   };
 
   const newChat = () => {
+    clearChatReturn();
     assistantConversations.create(owner, crypto.randomUUID());
     if (window.matchMedia('(max-width:767px)').matches) setSidebarOpen(false);
   };
   const [messageJump, setMessageJump] = useState<{ owner: string; chatId: string; location: AssistantMessageLocation } | null>(null);
   const selectChat = (id: string, hit?: AssistantMessageLocation) => {
     setMessageJump(hit ? { owner, chatId: id, location: { ...hit } } : null);
+    clearChatReturn();
     assistantConversations.select(owner, id);
     if (window.matchMedia('(max-width:767px)').matches) setSidebarOpen(false);
   };
@@ -553,13 +584,28 @@ export default function DeskPetSearch({
     return chat?.snapshot.turns[0]?.question || chat?.snapshot.draft.trim() || t('新聊天', 'New chat');
   };
   const term = chatSearch.trim();
+  const filtering=chatSearchOpen && (!!term || scope!=='all');
+  const filters=[
+    {value:'all',label:t('全部','All')},{value:'user',label:t('问题','Questions')},{value:'assistant',label:t('回答','Answers')},
+    {value:'images',label:t('含图片','With images')},{value:'saved',label:t('收藏的回答','Bookmarked answers')},
+  ] as const;
+  const groups=[
+    ['pinned',t('置顶','Pinned')],['today',t('今天','Today')],['yesterday',t('昨天','Yesterday')],
+    ['week',t('近七天','Last 7 days')],['older',t('更早','Earlier')],
+  ];
+  function chatIcon(chat:AssistantConversation) {
+    const turn=chat.snapshot.turns.at(-1);
+    const Icon=turn?.replayReport ? History : turn?.result?.sources.some(source=>source.statistics?.competitionCount) ? Trophy :
+      turn?.result?.artifacts?.some(a=>a.kind==='progress' || (a.kind==='table' && a.standings)) ? ChartLine : chat.parentId ? GitBranch : MessageSquare;
+    return <Icon size={18}/>;
+  }
   const bodyMatches = useMemo<Map<string, AssistantMessageHit[]>>(() => {
-    if (!term || !chatSearchOpen || !sidebarOpen) return new Map();
-    return new Map(chats.conversations.map(chat => [chat.id, findAssistantMessages(chat.snapshot.turns, term)]));
-  }, [chats.conversations, term, chatSearchOpen, sidebarOpen]);
+    if (!filtering || !sidebarOpen) return new Map();
+    return new Map(chats.conversations.map(chat => [chat.id, findAssistantMessages(chat.snapshot.turns,term,scope,chat.savedAnswers)]));
+  }, [chats.conversations, term, scope, filtering, sidebarOpen]);
   const visibleChats = chats.conversations.filter(chat => {
     const hasContent = chat.snapshot.turns.length || chat.snapshot.draft.trim() || chat.snapshot.images.length || chat.title;
-    return hasContent && (!term || chatTitle(chat).toLocaleLowerCase().includes(term.toLocaleLowerCase()) || bodyMatches.get(chat.id)?.length);
+    return hasContent && (!filtering || scope==='all' && chatTitle(chat).toLocaleLowerCase().includes(term.toLocaleLowerCase()) || bodyMatches.get(chat.id)?.length);
   });
   const currentCharacter = characters.find(item => item.id === character);
 
@@ -593,6 +639,8 @@ export default function DeskPetSearch({
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open], .chat-account-menu')) return;
+      if (e.key === 'Escape' && e.target instanceof HTMLTextAreaElement && e.target.closest('.site-assistant-choice-custom')) return;
+      if (e.key === 'Escape' && e.target instanceof Element && e.target.closest('.site-assistant-dialog:has(.assistant-suggestion-anchor)')) return;
       if (e.key === 'Escape' && editingChat) {
         e.preventDefault();
         e.stopPropagation();
@@ -706,16 +754,19 @@ export default function DeskPetSearch({
                   panelContent={unreadReplies.length ? undefined : <p className="deskpet-reply-empty">{tr({ zh: '暂无未读回答', en: 'No unread replies' })}</p>}
                   onChange={id => selectChat(id)} />
                 <span className="sr-only" role="status">{unreadReplies.length > 0 ? tr({ zh: `有 ${unreadReplies.length} 个聊天的回答已完成`, en: `${unreadReplies.length} conversations have new replies` }) : ''}</span>
-                <button type="button" className="deskpet-chat-action" aria-label={t('搜索聊天', 'Search conversations')} aria-expanded={chatSearchOpen} onClick={() => { setChatSearchOpen(value => !value); setChatSearch(''); }}><Search size={18} /></button>
+                <button type="button" className="deskpet-chat-action" aria-label={t('搜索聊天', 'Search conversations')} aria-expanded={chatSearchOpen} onClick={() => { setChatSearchOpen(value => !value); setChatSearch(''); setScope('all'); }}><Search size={18} /></button>
               </div>
               {chatSearchOpen && <SearchInput className="deskpet-chat-search" value={chatSearch} onChange={setChatSearch} placeholder={t('搜索聊天', 'Search conversations')} />}
-              {chatSearchOpen && <p className="deskpet-search-scope">{tr({ zh: '搜索标题和已加载的问答', en: 'Search chat titles and loaded messages' })}</p>}
+              {chatSearchOpen && <CompactSelect<AssistantSearchScope> showArrow popupClassName="deskpet-chat-menu"
+                ariaLabel={t('筛选聊天','Filter conversations')} value={scope} onChange={setScope} label={filters.find(item=>item.value===scope)?.label} items={filters}/>}
+              {chatSearchOpen && <p className="deskpet-search-scope">{scope==='all' ? tr({ zh: '搜索标题和已加载的问答', en: 'Search chat titles and loaded messages' }) :
+                tr({zh:'仅搜索已加载的消息',en:'Loaded messages only'})}</p>}
               <button type="button" className="af-nav-link" onClick={newChat}>
                 <span className="af-nav-icon" aria-hidden="true"><SquarePen size={18} /></span><span>{t('新聊天', 'New chat')}</span>
               </button>
-              {[true, false].map(pinned => {
-                const items = visibleChats.filter(chat => !!chat.pinned === pinned).reverse();
-                return items.length ? <div key={String(pinned)}><div className="deskpet-chat-section">{pinned ? t('置顶', 'Pinned') : t('最近', 'Recent')}</div>{items.map(chat => <div key={chat.id}><div className="deskpet-chat-row">
+              {groups.map(([group,label]) => {
+                const items = visibleChats.filter(chat => conversationGroup(chat)===group).reverse().sort((a,b)=>(b.activityAt ?? 0)-(a.activityAt ?? 0));
+                return items.length ? <div key={group}><div className="deskpet-chat-section">{label}</div>{items.map(chat => <div key={chat.id}><div className="deskpet-chat-row">
                   {editingChat?.id === chat.id ? <form className="deskpet-chat-rename" onSubmit={event => {
                     event.preventDefault();
                     if (!editingChat.title.trim()) return;
@@ -730,7 +781,21 @@ export default function DeskPetSearch({
                     <Tooltip content={tr({ zh: '保存名称', en: 'Save name' })}>{tip => <button {...tip} type="submit" className="deskpet-chat-action" disabled={!editingChat.title.trim()} aria-label={tr({ zh: '保存名称', en: 'Save name' })}><Check size={18} aria-hidden /></button>}</Tooltip>
                     <Tooltip content={tr({ zh: '取消重命名', en: 'Cancel rename' })}>{tip => <button {...tip} type="button" className="deskpet-chat-action" aria-label={tr({ zh: '取消重命名', en: 'Cancel rename' })} onClick={() => setEditingChat(null)}><X size={18} aria-hidden /></button>}</Tooltip>
                   </form> : <>
-                    <button type="button" className="af-nav-link" aria-current={chat.id === chats.activeId ? 'page' : undefined} onClick={() => selectChat(chat.id, bodyMatches.get(chat.id)?.[0])}><span className="af-nav-icon" aria-hidden="true"><MessageSquare size={18} /></span><span className="deskpet-chat-title">{chatTitle(chat)}</span>{(chat.responding || chat.pending || chat.unreadReply) && <span className="deskpet-chat-status">{chat.responding || chat.pending
+                    <button type="button" className="af-nav-link" aria-current={chat.id === chats.activeId ? 'page' : undefined} onPointerDown={event=>{
+                        cancelHold(); held.current=null;
+                        if(event.pointerType!=='touch') return;
+                        const row=event.currentTarget.closest('.deskpet-chat-row');
+                        hold.current=setTimeout(()=>{
+                          const menu=row?.querySelector<HTMLButtonElement>('.deskpet-chat-row-actions button');
+                          if(menu?.isConnected){held.current=chat.id;menu.click();}
+                        },500);
+                      }}
+                      onPointerCancel={cancelHold} onPointerMove={cancelHold} onPointerUp={cancelHold}
+                      onContextMenu={event=>{if(held.current===chat.id) event.preventDefault();}}
+                      onClick={event=>{
+                        if(event.detail && held.current===chat.id){held.current=null;return;}
+                        selectChat(chat.id, bodyMatches.get(chat.id)?.[0]);
+                      }}><span className="af-nav-icon" aria-hidden="true">{chatIcon(chat)}</span><span className="deskpet-chat-title">{chatTitle(chat)}</span>{(chat.responding || chat.pending || chat.unreadReply) && <span className="deskpet-chat-status">{chat.responding || chat.pending
                       ? <Spinner size={16} label={chat.responding === 'writing' ? t('回答输出中', 'Writing answer') : t('思考中', 'Thinking')} />
                       : chat.unreadReply ? <span className="deskpet-chat-complete" role="img" aria-label={t('回答已完成，未读', 'Answer complete, unread')} />
                         : null}</span>}</button>
@@ -743,6 +808,20 @@ export default function DeskPetSearch({
                     </div>
                   </>}
                 </div>
+                  {!filtering && chat.id===chats.activeId && chat.parentId && chats.conversations.some(c=>c.id===chat.parentId) &&
+                    <button type="button" className="deskpet-message-hit" onClick={()=>selectChat(chat.parentId!)}>
+                      <GitBranch size={15} aria-hidden/>{t('返回原对话','Go to original chat')}
+                    </button>}
+                  {!filtering && chat.id===chats.activeId && chat.snapshot.turns.length>=5 &&
+                    <details className="deskpet-outline"><summary>{t('对话目录','Conversation outline')}</summary>
+                      {chat.snapshot.turns.map((turn,index)=>{
+                        const key=turnSearchKey(turn,index);
+                        return <button type="button" key={key} className="deskpet-message-hit"
+                          onClick={()=>selectChat(chat.id,{key,index,role:'user',match:''})}>
+                          <span className="deskpet-hit-role">{index+1}</span><span className="deskpet-hit-snippet">{turn.question || t('图片提问','Image question')}</span>
+                        </button>;
+                      })}
+                    </details>}
                   {bodyMatches.get(chat.id)?.map(hit => <button key={hit.index + ':' + hit.role} type="button" className="deskpet-message-hit" onClick={() => selectChat(chat.id, hit)}>
                     <span className="sr-only">{chatTitle(chat)}　</span>
                     <span className="deskpet-hit-role">{tr(hit.role === 'user' ? { zh: '问题', en: 'Question' } : { zh: '回答', en: 'Answer' })}</span>
@@ -750,7 +829,7 @@ export default function DeskPetSearch({
                   </button>)}
                 </div>)}</div> : null;
               })}
-              {term && !visibleChats.length && <p className="deskpet-search-scope" role="status">{tr({ zh: '没有找到匹配的聊天或消息', en: 'No matching chats or messages' })}</p>}
+              {filtering && !visibleChats.length && <p className="deskpet-search-scope" role="status">{tr({ zh: '没有找到匹配的聊天或消息', en: 'No matching chats or messages' })}</p>}
             </nav>
             <div className="deskpet-sidebar-footer">
               <ChatAccountMenu

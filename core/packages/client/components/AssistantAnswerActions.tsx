@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
-import { Copy, ThumbsUp, ThumbsDown, Volume2, Square, Share, RefreshCw, Ellipsis, GitBranch, FileText, Quote, SlidersHorizontal } from '@app-foundation/icons/lucide';
+import { Bookmark, Copy, ThumbsUp, ThumbsDown, Volume2, Square, Share, RefreshCw, Ellipsis, GitBranch, FileText, Quote, SlidersHorizontal } from '@app-foundation/icons/lucide';
 import { CompactSelect } from '@/components/CompactSelect';
 import { AssistantAnswerEvidence } from './AssistantAnswerEvidence';
 import { Tooltip } from '@/components/Tooltip';
@@ -25,8 +25,9 @@ function menuLabel(icon: ReactNode, text: string) {
   return <span className="assistant-menu-label">{icon}{text}</span>;
 }
 
-export default function AssistantAnswerActions({ turn, lang, active, onRetry, onBranch, onQuote, onFeedback, preview }: {
-  turn: AssistantTurn; lang: 'zh' | 'en'; active: boolean; onRetry?: () => void; onBranch?: () => void; onQuote?: () => void;
+export default function AssistantAnswerActions({ saved,onSave,linkedSources, turn, lang, active, onRetry, onBranch, onQuote, onFeedback, preview }: {
+  saved?:boolean; onSave?:()=>void;
+  linkedSources?: Set<string>; turn: AssistantTurn; lang: 'zh' | 'en'; active: boolean; onRetry?: () => void; onBranch?: () => void; onQuote?: () => void;
   onFeedback: (id: string, value: AssistantFeedback | null) => void; preview: ReactNode;
 }) {
   const { copied, copy } = useCopy();
@@ -127,7 +128,7 @@ export default function AssistantAnswerActions({ turn, lang, active, onRetry, on
   };
   const timestamp = turn.createdAt ? new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(turn.createdAt) : null;
   return <>
-    <AssistantAnswerEvidence sources={turn.result?.sources ?? []}/>
+    <AssistantAnswerEvidence linkedSources={linkedSources} sources={turn.result?.sources ?? []}/>
     <div className="site-assistant-response-actions assistant-answer-toolbar">
       <Action label={tr(copied ? { zh: '已复制', en: 'Copied' } : { zh: '复制', en: 'Copy' })} onClick={() => copy(assistantNotice[lang] + '\n\n' + exportText())}>{copied ? <CopySuccessIcon size={18} /> : <Copy size={18}/>}</Action>
       {onQuote && <Action label={tr({zh:'引用回答',en:'Quote answer'})} onClick={onQuote}><Quote size={18}/></Action>}
@@ -148,6 +149,8 @@ export default function AssistantAnswerActions({ turn, lang, active, onRetry, on
             { value: 'helpful', disabled: pending, label: menuLabel(<ThumbsUp size={18}/>, tr({ zh: '回复优秀', en: 'Good response' })) },
             { value: 'other', disabled: pending, label: menuLabel(<ThumbsDown size={18}/>, tr({ zh: '回复不佳', en: 'Bad response' })) },
           ] : []),
+          ...(onSave ? [{value:'save',label:menuLabel(<Bookmark size={18} fill={saved?'currentColor':'none'}/>,
+            saved ? tr({zh:'取消收藏回答',en:'Remove bookmark'}) : tr({zh:'收藏回答',en:'Bookmark answer'}))}] : []),
           ...(onBranch ? [{ value: 'branch', label: menuLabel(<GitBranch size={18}/>, tr({ zh: '创建对话分支', en: 'Branch in new chat' })) }] : []),
           { value: 'pdf', disabled: pdfBusy, label: menuLabel(<FileText size={18}/>, tr({ zh: '转换为 PDF', en: 'Export as PDF' })) },
           ...(timestamp ? [{ value: 'time', disabled: true, label: <span className="assistant-menu-time">{timestamp}</span> }] : []),
@@ -156,6 +159,7 @@ export default function AssistantAnswerActions({ turn, lang, active, onRetry, on
           switch (value) {
             case 'share': setShareOpen(true); break;
             case 'retry': stop(); onRetry?.(); break;
+            case 'save': onSave?.(); break;
             case 'branch': stop(); onBranch?.(); break;
             case 'pdf': void pdf(); break;
             case 'helpful': case 'other': void saveFeedback(value); break;

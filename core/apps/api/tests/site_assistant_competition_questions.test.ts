@@ -8,11 +8,12 @@ import {upcomingDirectoryRequest} from '../src/utils/site_assistant_competition_
 const id = '2019TEST01';
 const ask = (q:string, fetcher:typeof fetch, viewer?:string) => answerSiteQuestion(q,'zh',null,AbortSignal.timeout(5000),fetcher,[],viewer,undefined,'UTC',[],'fast');
 
-it('serves the newcomer checklist without model or page reads',async()=>{
+it.each(['fast','auto','deep'] as const)('serves the newcomer checklist without model or page reads in %s',async thinking=>{
   const question = '第一次参加比赛需要注意些什么';
-  expect(canReadPublicResult({question,history:[],provider:'openai',thinking:'fast'})).toBe(true);
+  expect(canReadPublicResult({question,history:[],provider:'openai',thinking})).toBe(true);
   const fetcher=vi.fn();
-  expect((await ask(question,fetcher)).answer).toMatch(/报名.*分组[\s\S]+裁判[\s\S]+签字/);
+  expect((await answerSiteQuestion(question,'zh',{key:'fixture',baseUrl:'https://model.invalid/v1',model:'qwen3.8-flash'},
+    AbortSignal.timeout(5000),fetcher,[],undefined,undefined,'UTC',[],thinking)).answer).toMatch(/报名.*分组[\s\S]+裁判[\s\S]+签字/);
   expect(fetcher).not.toHaveBeenCalled();
   expect(firstCompetitionGuide('第一次参加比赛需要注意些什么，上海报名费是多少？','zh')).toBeUndefined();
 });
@@ -82,6 +83,7 @@ it('keeps a reconstruction in scope only for questions it covers',()=>{
 
 it('keeps both current PBs and world ranks together without dropping narrower constraints',()=>{
   const q='耿暄一的三阶个人最好单次和平均各是多少？请给出对应世界排名和数据来源。';
+  expect(namedBestWithWorldRanks('耿暄一的三阶单次和平均成绩、世界排名分别是多少？请给出来源。')).toEqual({name:'耿暄一',event:'333',view:'records'});
   expect(namedBestWithWorldRanks(q)).toEqual({name:'耿暄一',event:'333',view:'records'});
   expect(canReadPublicResult({question:q,provider:'bailian',thinking:'fast',history:[]})).toBe(true);
   for (const other of [q.replace('世界排名','全国排名'),q.replace('个人最好','去年年底的个人最好'),q+'也列出每次比赛。'])

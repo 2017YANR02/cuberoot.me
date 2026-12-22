@@ -39,6 +39,10 @@ const localAssistantOrigin = process.env.NODE_ENV === 'development'
     (localDomains.includes('site-assistant') ? domainOrigin('site-assistant') : undefined)
   : undefined;
 
+// Loopback belongs to the dev machine, not the phone opening its HTTPS preview.
+// Keep explicit browser origins and the full local workspace's routing intact.
+const proxyAssistant = !!localAssistantOrigin && !process.env.NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN;
+
 if (process.env.NODE_ENV === 'development') {
   const source = process.env.NEXT_PUBLIC_STATS_SOURCE;
   if (source && source !== 'local' && source !== 'published') {
@@ -51,7 +55,7 @@ const nextConfig: NextConfig = {
   ...(!isProd && process.env.CUBEROOT_LOCAL_WORKSPACE === '1' && { devIndicators: false as const }),
   env: {
     ...(previewFto && { CUBEROOT_FTO_PREVIEW: ftoPreviewDir }),
-    ...(localAssistantOrigin && { NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN: localAssistantOrigin }),
+    ...(localAssistantOrigin && { NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN: proxyAssistant ? "/" : localAssistantOrigin }),
     NEXT_PUBLIC_BOOT_ROUTE: isVercel ? 'vercel' : 'origin',
     NEXT_PUBLIC_BOOT_RELEASE: (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '').slice(0, 12),
   },
@@ -463,7 +467,7 @@ const nextConfig: NextConfig = {
     // these requests from the website server's own outbound IP.
     const assistantOrigin = localAssistantOrigin || 'https://api.cuberoot.me';
     return [
-      ...['/v1/site-assistant', '/v1/site-assistant/providers', '/v1/site-assistant/conversations/:conversation/messages'].map(source => ({
+      ...(proxyAssistant ? [] : ['/v1/site-assistant', '/v1/site-assistant/providers', '/v1/site-assistant/conversations/:conversation/messages']).map(source => ({
         source, destination: assistantOrigin.replace(/\/$/, '') + source, permanent: false,
       })),
       // Back-compat for the earlier Next route shape /tutorial/p/<slug>.

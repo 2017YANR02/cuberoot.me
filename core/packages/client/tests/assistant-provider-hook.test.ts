@@ -32,6 +32,20 @@ it('keeps discovery separate from chat and removes OpenAI when eligibility chang
   await act(async () => window.dispatchEvent(new Event('focus')));
   expect(host.textContent).toBe('bailian'); expect(state!.openaiAvailable).toBe(false);
 });
+it('sends a confirmed Bailian selection without blocking on a focus refresh', async () => {
+  fetcher.mockResolvedValueOnce(Response.json({providers:['bailian','openai']}));
+  await act(async () => root.render(createElement(View, { active: true })));
+  await act(async () => state.setProvider('bailian'));
+  let resolve!: (response: Response) => void;
+  fetcher.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  const sent = vi.fn();
+  const sending = state.providerForSend().then(sent);
+  await Promise.resolve();
+  expect(sent).toHaveBeenCalledWith('bailian');
+  await act(async () => resolve(Response.json({providers:['bailian']})));
+  await sending;
+});
 it('does not query while inactive and fails closed on discovery errors', async () => {
   await act(async () => root.render(createElement(View, { active: false })));
   expect(fetcher).not.toHaveBeenCalled();

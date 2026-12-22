@@ -20,21 +20,30 @@ export function assistantPublicReadUrl(input: string, localWeb: boolean, apiPort
 export function publishedPageReader<T>() {
   let cached: {etag: string; data: T} | undefined;
   let pending: Promise<T> | undefined;
-  return (request: (etag?: string) => Promise<Response>, decode: (response: Response) => Promise<T>): Promise<T> => {
-    if (pending) return pending;
-    const previous = cached;
+  let generation=0, refreshing=false;
+  return (request: (etag?: string) => Promise<Response>, decode: (response: Response) => Promise<T>, refresh=false): Promise<T> => {
+    // An explicit refresh must not subscribe to a validation that began
+    // before publication. Older callers can finish but cannot republish.
+    if (pending && (!refresh || refreshing)) return pending;
+    const id=++generation;
+    refreshing=refresh;
+    const previous = refresh ? undefined : cached;
     pending = (async () => {
       const response = await request(previous?.etag);
-      if (response.status === 304 && previous) return previous.data;
+      if (response.status === 304 && previous) {
+        const tag=response.headers.get('etag');
+        if(tag && tag.replace(/^W\//,'')!==previous.etag.replace(/^W\//,''))throw new Error('Mismatched knowledge revision');
+        return previous.data;
+      }
       if (!response.ok) throw new Error('Published knowledge unavailable: ' + response.status);
       const data = await decode(response);
       const etag = response.headers.get('etag');
-      cached = etag ? {etag, data} : undefined;
+      if(id===generation)cached = etag ? {etag, data} : undefined;
       return data;
     })().catch(error => {
-      cached = undefined;
+      if(id===generation)cached = undefined;
       throw error;
-    }).finally(() => { pending = undefined; });
+    }).finally(() => { if(id===generation)pending = undefined; });
     return pending;
   };
 }

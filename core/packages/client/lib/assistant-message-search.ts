@@ -34,13 +34,18 @@ function searchableAnswer(result: NonNullable<AssistantTurn['result']>, partial:
   return text;
 }
 
-export function findAssistantMessages(turns: AssistantTurn[], query: string): AssistantMessageHit[] {
+export type AssistantSearchScope='all'|'user'|'assistant'|'images'|'saved';
+export function findAssistantMessages(turns: AssistantTurn[], query: string, scope:AssistantSearchScope='all', saved:string[]=[]): AssistantMessageHit[] {
   const term = query.trim().replace(/\s+/g, ' ');
-  if (!term) return [];
+  if (!term && scope==='all') return [];
   const literal = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu');
   const hits: AssistantMessageHit[] = [];
   function collect(key: string, index: number, role: AssistantMessageHit['role'], body: string) {
     const text = body.replace(/\s+/g, ' ').trim();
+    if (!term) {
+      hits.push({key,index,role,match:'',before:'',after:text.slice(0,60)+(text.length>60 ? '…' : '')});
+      return;
+    }
     const match = literal.exec(text);
     if (!match) return;
     const start = Math.max(0, match.index - 12);
@@ -53,8 +58,10 @@ export function findAssistantMessages(turns: AssistantTurn[], query: string): As
   }
   turns.forEach((turn, index) => {
     const key = turnSearchKey(turn, index);
-    collect(key, index, 'user', turn.question);
-    if (turn.result) {
+    if (scope==='saved' && !saved.includes(key)) return;
+    if (scope==='images' && !turn.images?.length && !turn.imagesExpired) return;
+    if (scope!=='assistant' && scope!=='saved') collect(key,index,'user',turn.question);
+    if (turn.result && scope!=='user' && (scope!=='images' || term)) {
       collect(key, index, 'assistant', searchableAnswer(turn.result, !!turn.partial));
     }
   });

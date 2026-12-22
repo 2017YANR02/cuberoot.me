@@ -27,6 +27,8 @@ describe.skipIf(!enabled)('assistant pgvector snapshot lifecycle',()=>{
   it('retrieves Chinese lexical and semantic passages, with language and source filters',async()=>{
     const result=await indexKnowledge(db,corpus,'fixture:512',signal(),embedding);
     expect(result.embedded).toBe(3);
+    expect(await retrieveKnowledge(db,{corpusHash:knowledgeGeneration(corpus),identity:'fixture:512',
+      releaseId:'different-publication',lang:'zh',query:'训练',hrefs:[]},signal())).toEqual([]);
     expect((await search())[0].href).toBe('/timer');
     expect((await search(corpus,'比赛',vector(1)))[0].href).toBe('/wca');
     expect((await search(corpus,'练习',vector(0),['/wca'])).map(hit=>hit.href)).toEqual(['/wca']);

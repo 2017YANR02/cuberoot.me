@@ -325,6 +325,18 @@ it('does not infer a person-level statistic from person and competition links',a
   }
 });
 
+it('localizes PR points before shortening the year and keeps unmapped names',async()=>{
+  const comps=['Tianjin Open 2024','Singapore Mini 2024'].map((name,i)=>({id:'C'+i,name,start_date:'2024-01-0'+(i+1)}));
+  const data={profile:{person:{name:'Test'},personal_records:{333:{single:{best:700}}}},comps,
+    results:comps.map((c,i)=>({competition_id:c.id,event_id:'333',round_type_id:'f',best:800-i*100,average:0}))};
+  for(const lang of ['zh','en'] as const){
+    const result=await runDataTool({tool:'person',wcaId:'2012PARK03',event:'333',progress:true},lang,
+      async url=>url.endsWith('/comp_names_zh.json')?{'Tianjin Open 2024':'2024WCA天津魔方公开赛'}:url.includes('/meta')?{lastImportedAt:'2026-09-28'}:data);
+    const chart=result.artifacts.find(a=>a.kind==='progress');
+    expect(chart?.points.map(p=>p.competition)).toEqual([lang==='zh'?'天津公开赛':'Tianjin Open','Singapore Mini']);
+  }
+});
+
 it('PR charts use positive strict improvements and retain the actual final average',async()=>{
   const rows=[{best:800,average:1000},{best:-1,average:0},{best:800,average:900},{best:700,average:950},{best:600,average:850}].map((r,i)=>({...r,event_id:'333',round_type_id:'f',competition_id:`C${i}`}));
   const data={profile:{person:{name:'Test'},personal_records:{333:{single:{best:600},average:{best:850}}}},results:rows,comps:rows.map((r,i)=>({id:r.competition_id,start_date:`2026-01-0${i+1}`}))};

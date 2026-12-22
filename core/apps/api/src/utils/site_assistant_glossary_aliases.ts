@@ -97,3 +97,15 @@ export function glossaryWritingRequest(question:string) {
   if(!/^(?:rewrite … (?:as (?:a |one )?(?:polite|formal|short|concise) (?:english |chinese )?(?:request|sentence)|(?:more )?(?:politely|formally|concisely))|translate … (?:into|to) (?:english|chinese)|(?:把|将)\s*…\s*(?:翻译?成(?:英文|英语|中文|汉语)|改写(?:成|为)(?:一句)?(?:更)?(?:礼貌|简短|正式)的?(?:请求|句子)))[.!。！]?$/iu.test(template))return;
   return {term, definition, writing, instruction:template, text:operand[0].slice(1,-1)};
 }
+
+/** Bare dictionary questions only. Extra instructions and comparisons belong to
+ * the normal planner. The caller still has to verify a unique published entry. */
+export function simpleGlossarySubject(question: string) {
+  const q = question.trim().normalize('NFKC').replace(/[?!.。]+$/, '').trim();
+  const term = /^(?:请问\s*)?(.+?)\s*(?:是(?:什么|啥)(?:意思|含义)?|指的是?什么|什么意思|啥意思|怎么理解)$/.exec(q)?.[1]
+    ?? /^(?:请问\s*)?(?:什么是|什么叫|解释一下|解释下)\s*(.+)$/.exec(q)?.[1]
+    ?? /^[Ww]hat (?:is|are) ([A-Z0-9]{2,12})$/.exec(q)?.[1]
+    ?? /^(?:please\s+)?(?:what does (.+?) mean|(?:define|what is the meaning of) (.+))$/i.exec(q)?.slice(1).find(Boolean);
+  if (!term || term.length > 60 || /\b(?:and|or|vs|versus|then|also)\b/i.test(term)) return;
+  if (/^[a-z0-9][a-z0-9'-]*(?: +[a-z0-9][a-z0-9'-]*){0,4}$/i.test(term) && /[a-z]/i.test(term)) return term;
+}

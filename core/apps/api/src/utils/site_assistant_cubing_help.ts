@@ -55,8 +55,8 @@ export function squareOnePractice(question: string, lang: Lang, history: Assista
 const beginnerLessons = {
   start: {
     step: 'structure', section: 'overview', title: { zh: '三阶层先法 引言', en: '3×3 beginner method Introduction' },
-    hint: { zh: '先找一块带白色、只有两种颜色的块。这是棱块，只有一格颜色的是中心块。',
-      en: 'First find a piece with white and one other color. That is an edge. A one-color piece is a center.' },
+    hint: { zh: '先找一块带白色、只有两种颜色的块。这是棱块，只有一格颜色的是中心块。把黄色中心朝上，试着把四块白棱的白色贴纸围到黄心四周，拼出小花。',
+      en: 'First find a piece with white and one other color. That is an edge. A one-color piece is a center. Hold the yellow center on top and bring the four white edge stickers around it to make a daisy.' },
   },
   daisy: {
     step: 'daisy', section: 'overview', title: { zh: '三阶层先法 做小花', en: '3×3 beginner method Make the daisy' },
@@ -120,6 +120,8 @@ export function beginnerLessonAnswer(question: string, lang: Lang, linkOnly: boo
     lesson = 'notation';
     hint = { zh: '先停一下，保持魔方朝向。确定最后转了哪一层、向哪边时，把那一层向反方向转同样的角度。记不清的话，你最后看到哪一层动了？',
       en: 'Pause and keep the cube oriented the same way. If you know the last layer and direction you turned, undo it by turning that layer back by the same amount. If you’re unsure, which layer did you last see move?' }[lang];
+  } else if (/^(?:我)?(?:想|打算|准备)?从(?:零|头)(?:开始)?(?:学习?|练习)?(?:三阶(?:魔方)?|3[x×]3(?:魔方)?|魔方),?(?:应该|该|要)?(?:先(?:学|练|做)什么|从哪[里儿]?开始|怎么(?:学|练|开始))?(?:呢|好)?$/i.test(text.replace(/\s+/g, ''))) {
+    lesson = 'start';
   } else if (!/(?:怎么|如何|为什么|哪里|在哪|哪一|哪步|第一步|下一步|接下来|对不上|入口|链接|教程|教我|\b(?:how|where|what|why|tutorial|lesson|link|show|next)\b)/i.test(text)) {
     return;
   } else if (/白(?:色)?(?:的)?(?:那(?:一|个))?面.{0,12}(?:拼满|拼好|齐了|好了)|白色(?:已经|都)?拼满|(?:拼满|拼好)了?白(?:色)?面|(?:white (?:face|side)|[ao]ne white face).{0,18}(?:done|solved|complete|filled)|(?:solved|finished|made) (?:the |a |my )?white (?:face|side)|底层角块|第一层(?:的)?(?:角块|怎么拼|怎么做|教程)|\bbottom corners\b/i.test(text)) {
@@ -365,9 +367,10 @@ export function checkedFaceColourAnswer(question: string, lang: Lang): Assistant
 // Stable mechanics for explanatory turns. Supply facts to the composer rather
 // than classifying a mixed question as fully answered by a single keyword.
 export function cubeConceptFacts(question: string): string | undefined {
-  const bigCube=/(?:[4-9]\s*[x×]\s*[4-9]|[四五六七八九高大][阶階]|big cubes?|higher.order cubes?)/i.test(question) && /parity|edge|wing|cent[er]{2}|reduc|降[阶階]|配[棱边邊]|奇偶/i.test(question);
+  const bigCube=/(?:[4-9]\s*[x×]\s*[4-9]|[4-9四五六七八九高大]\s*[阶階]|big cubes?|higher.order cubes?)/i.test(question) && /parity|edge|wing|cent[er]{2}|reduc|降[阶階]|配[棱边邊]|奇偶/i.test(question);
   if (!bigCube && !/魔方|三阶|四阶|[2345]\s*[x×]\s*[2345]|\bcub(?:e|es|ing)\b|rubik|speedcub|tetrad twist|\b(?:CFOP|F2L|OLL|PLL)\b/i.test(question)) return;
-  const facts: string[] = bigCube ? [reductionFacts.en] : [];
+  const facts: string[] = bigCube ? [reductionFacts.en,
+    'A flipped composite edge on a reduced 4x4 can result from legal moves exchanging its two wings. It is not a single wing flipping in place or proof of faulty assembly. Group by BOTH colours.'] : [];
   if (/commutator|交换子|任意阶|n[×*x]n/i.test(question)) facts.push('A commutator can move pieces outside the intersection of its operands’ supports. Test the full permutation on each affected orbit before claiming that it isolates a cycle. For reduction, solve centres and pair each dedge before treating the puzzle as a 3×3; address wing parity where applicable.');
   if (/memori[sz]|memor[yia]|背公式/i.test(question) && /minimum|fewest|least|最少/i.test(question)) facts.push('Distinguish a fixed generating set from memorised algorithms with free setups, inverses or regrips. A cyclic subgroup argument applies to powers of a single fixed element, not all of its conjugates. A construction gives an upper bound unless shorter alternatives are ruled out. Pure three-cycles cannot fix odd permutations alone.');
   if (/打乱|scrambl/i.test(question)) facts.push('A random-state generator samples a legal state and produces moves to reach it. Repeating a fixed sequence from solved always gives the same state. Appearance or a skipped step does not establish randomness.');

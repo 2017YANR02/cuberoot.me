@@ -1,3 +1,4 @@
+import {publicArticle} from '../lib/assistant-publications';
 import timeline from '../app/[lang]/dev/architecture/timeline_commits.json';
 import { readdir, readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -163,6 +164,17 @@ async function main() {
   const xml=sitemapFile?await readFile(sitemapFile,'utf8'):'';
   const discovered=discoverPublicPages(xml,labels,rendered);
   pages.push(...discovered);
+  for (const page of pages) {
+    const article=publicArticle(page);
+    if (!article) continue;
+    // Preserve structured SSR excerpts and supplemental material if available.
+    if(!page.text) Object.assign(page,article);
+    else {
+      page.sourceType='reference';
+      page.sourceUpdated ??= article.sourceUpdated;
+      page.sourceVersion ??= article.sourceVersion;
+    }
+  }
   for(const lang of ['zh','en'] as const) {
     const href='/timer';
     const text=TIMER_TRAINING_HELP.paragraphs.map(p=>p[lang]).join('\n\n');

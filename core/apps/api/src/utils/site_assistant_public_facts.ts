@@ -1,3 +1,4 @@
+import {startAssistantPhase} from './site_assistant_monitor.js';
 import {createHash} from 'node:crypto';
 import type {AssistantAnswer} from '@cuberoot/shared/site-assistant';
 import {forecastRequest,readForecast,type WeatherRequest} from './site_assistant_weather.js';
@@ -18,7 +19,7 @@ export function publicFactRequest(question:string):Request|undefined {
     const names=tokens.filter(t=>!/^(?:npm|pypi|python|node|node\.js|latest|license|version)$/i.test(t));
     if(names.length!==1 || names[0].length>150 || registry==='pypi' && names[0].includes('/')) return;
     const rest=question.replace(names[0],'').replace(/(?:麻烦|请问|请|帮我|能否|想知道|查查)/g,'').replace(/npm|pypi|latest|license|python|node(?:\.js)?/gi,'');
-    if(!/^(?:上|的|现在|是|哪一版|当前|版|版本|标签|号|目前|查一下|查下|查|包|帮我|确认|最新|发布|和|许可证|分别|什么|多少|去|核对|顺便|告诉我|它|想装|在|要求|范围|以及|对|有|吗|[，、,。？?\s])+$/u.test(rest)) return;
+    if(!/^(?:上|从|的|现在|是|哪一版|当前|版|版本|标签|号|目前|查一下|查下|查|包|帮我|确认|最新|发布|和|许可证|分别|什么|多少|去|核对|顺便|告诉我|它|想装|在|要求|范围|以及|对|有|吗|[，、,。？?\s])+$/u.test(rest)) return;
     return {kind:registry,name:names[0].toLowerCase(),license:/licen[cs]e|许可证/i.test(question),runtime:registry==='pypi'?/要求|范围|requires.python/i.test(question):/node/i.test(question)};
   }
   if (/银行假日|bank holidays?/i.test(question)) {
@@ -60,12 +61,13 @@ function originalReader(fetcher:typeof fetch,signal:AbortSignal) {
     const hit=cache.get(url);
     if(hit && hit.until>Date.now())return hit.text;
     const serial=new URL(url).hostname==='api.crossref.org';
-    if(serial)await acquireCrossref(signal);
+    const end=startAssistantPhase('source');
+    if(serial)await acquireCrossref(signal).catch(error=>{end?.();throw error;});
     try {
       const queuedHit=serial && cache.get(url);
       if(queuedHit && queuedHit.until>Date.now())return queuedHit.text;
       return await load(url,limit,attemptMs ? AbortSignal.any([signal,AbortSignal.timeout(attemptMs)]) : signal);
-    }finally{if(serial)releaseCrossref();}
+    }finally{end?.();if(serial)releaseCrossref();}
   };
   async function load(url:string,limit:number,signal:AbortSignal) {
     const response=await fetcher(url,{signal,credentials:'omit',redirect:'error'});

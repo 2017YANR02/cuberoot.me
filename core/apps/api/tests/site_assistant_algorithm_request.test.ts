@@ -2,7 +2,8 @@ import {describe,expect,it,vi} from 'vitest';
 import type {AlgFile} from '@cuberoot/shared/alg';
 import {assistantAnswerHistory,type AssistantMessage} from '@cuberoot/shared/site-assistant';
 import {algorithmCards} from '../src/utils/site_assistant_algorithms.js';
-import {resolveAssistantAlgorithmRequest} from '../src/utils/site_assistant_algorithm_request.js';
+import {algorithmLearningGoal,resolveAssistantAlgorithmRequest} from '../src/utils/site_assistant_algorithm_request.js';
+import {techniqueContext} from '../src/utils/site_assistant_capabilities.js';
 import {answerSiteQuestion} from '../src/utils/site_assistant.js';
 import {modelResponse} from './fixtures/site_assistant_model.js';
 
@@ -17,7 +18,56 @@ function history(file=pll,selection:Parameters<typeof algorithmCards>[1]={puzzle
 }
 
 describe('natural-language formula requests',()=>{
-  it.each(['用中文给番茄炒蛋写三条简短步骤，不加标题。','现在只用一句中文解释 F2L，不要展开步骤。'])('does not prefetch a library for a general request after a formula topic: %s',async question=>{
+  it.each([
+    ['我现在在练习 F2L 时，发现我不知道该将公式放入哪个空槽中，该怎么办？','practice'],
+    ['练习 OLL 时，我发现背了公式还是认不出顶面，怎么练才能改善？','practice'],
+    ['我发现 COLL 公式总是记混，给我一个具体的练习方法','practice'],
+    ['请给我一个记住 OLL 公式的训练方法','practice'],
+    ['I keep forgetting OLL algorithms. How can I practise recognition?','practice'],
+    ['我发现 PLL 公式可以移动顶层的块，为什么不会打乱前两层？','principle'],
+    ['给我讲解一下为什么 F2L 的公式能保留十字？','principle'],
+    ['How do PLL algorithms work without disrupting the first two layers?','principle'],
+  ])('does not read a catalog for coaching or mechanics, even after a case: %s',async(question,goal)=>{
+    const read=vi.fn(load);
+    expect(algorithmLearningGoal(question)).toBe(goal);
+    for(const messages of [[],history()]){
+      expect(await resolveAssistantAlgorithmRequest(question,messages,'zh',read)).toBeUndefined();
+    }
+    expect(read).not.toHaveBeenCalled();
+  });
+  it.each(['我发现 PLL 公式很多','我现在练习 OLL 时，发现公式容易忘','我想打开 PLL 识别训练','只给我 OLL 识别训练的链接，不要自动打开'])('does not treat a mention or a destination as a set request: %s',async question=>{
+    expect(await resolveAssistantAlgorithmRequest(question,[],'zh',load)).toBeUndefined();
+  });
+  it.each(['练 COLL 时发现我把几条公式记混了，有没有具体练法？','练 CMLL 时总把两条公式记混，怎么练？','OLLCP 的手顺老是记不住，如何练习？'])('routes catalog topics to the coach when practice is requested: %s',question=>{
+    expect(techniqueContext([],question)).toBe(true);
+  });
+  it('preserves a real request for a case alongside coaching',async()=>{
+    expect(await resolveAssistantAlgorithmRequest('练习 PLL 的时候，给我一个 T 公式作为例子，并解释怎么练',[],'zh',load))
+      .toMatchObject({selection:{set:'pll',caseId:902},explain:true});
+    expect(await resolveAssistantAlgorithmRequest('我发现 PLL 很难，请发给我 PLL 公式',[],'zh',load))
+      .toMatchObject({selection:{set:'pll',limit:24}});
+  });
+  it('pairs the case with a drill without guessing diagram features',async()=>{
+    const fetcher=vi.fn<typeof fetch>(async url=>String(url).endsWith('/3x3/pll')
+      ? Response.json(pll) : new Response('unavailable',{status:400}));
+    const answer=await answerSiteQuestion('练习 PLL 的时候，给我一个 T 公式作为例子，并解释怎么练。','zh',config,AbortSignal.timeout(5000),fetcher);
+    expect(answer.artifacts).toMatchObject([{kind:'algorithms',cards:[{name:'T'}]}]);
+    expect(answer.answer).toContain('慢做');
+    expect(answer.answer).not.toContain('暂未生成');
+  });
+  it('keeps recognition coaching after a card without sending the user to a page',async()=>{
+    const answer=await answerSiteQuestion('这条公式我已经会了，但看图总是认不出，怎么练识别？','zh',null,AbortSignal.timeout(3000),fetch,history());
+    expect(answer.answer).toMatch(/遮住.*区分.*看答案/);
+    expect(answer.navigation).toBeUndefined();
+    expect(answer.artifacts?.length??0).toBe(0);
+  });
+  it('offers a concrete comparison drill alongside the optional recognition link',async()=>{
+    const answer=await answerSiteQuestion('我总是分不清两个 PLL 怎么练','zh',null,AbortSignal.timeout(3000));
+    expect(answer.navigation).toBe('link');
+    expect(answer.actions?.[0].href).toBe('/recognize/pll');
+    expect(answer.answer).toMatch(/区分.*对照|区分.*看答案/);
+  });
+  it.each(['用中文给番茄炒蛋写三条简短步骤，不加标题。','现在只用一句中文解释 F2L，不要展开步骤。','只练五分钟，可以怎么做？','怎么练才好？'])('does not prefetch a library for a general request after a formula topic: %s',async question=>{
     const read=vi.fn(load);
     const previous:AssistantMessage[]=[{role:'user',content:'继续讨论PLL训练。'},{role:'assistant',content:'训练安排如下。'}];
     expect(await resolveAssistantAlgorithmRequest(question,previous,'zh',read)).toBeUndefined();

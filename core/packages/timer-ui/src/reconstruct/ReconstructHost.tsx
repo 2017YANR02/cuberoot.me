@@ -35,6 +35,7 @@ export interface ReplayTrainingEvidence {
 }
 export interface ReplayReportEvidence {
   wholeSolve?: boolean;
+  stageMedians?: Record<string, import('./replay-coaching').ReplayStageMedian>;
   freePairs?: number;
   skipped?: string[];
   selected?: number;

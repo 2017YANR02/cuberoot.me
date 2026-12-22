@@ -1,6 +1,7 @@
 // Shared foreground entry for localhost, existing FRP, and per-device SSH previews.
 // Default: stop this checkout's previous session, clear its cache and start fresh.
 import { spawn, spawnSync, execFileSync, type StdioOptions } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -186,6 +187,22 @@ export async function main() {
       }));
       if (ended) return;
       console.log('Local API connected to PostgreSQL at 127.0.0.1:5433/cuberoot_db');
+    }
+    if (!localDb && existsSync(join(core, '../.local-data/assistant-daily/owner'))) {
+      const ready = async () => {
+        const response = await fetch('http://127.0.0.1:3002/health', {signal:AbortSignal.timeout(1500)});
+        const info = response.ok && await response.json();
+        return info.backend === 'local-assistant' && info.daily === true;
+      };
+      if (!await listening(3002)) {
+        start(process.execPath, ['--watch','--import','tsx','scripts/dev-assistant.ts','--daily'], join(core,'apps/api'), env);
+        const deadline = Date.now()+15000;
+        while (!ended && Date.now()<deadline && !await listening(3002)) {
+          await new Promise(resolve=>setTimeout(resolve,250));
+        }
+      }
+      if (ended) return;
+      if (!await ready()) throw Error('Expected the owner-restricted daily assistant on port 3002');
     }
     start(command.command, command.args, command.cwd, env);
     console.log(`Starting ${url} — keep this terminal open; Ctrl+C stops this server.`);

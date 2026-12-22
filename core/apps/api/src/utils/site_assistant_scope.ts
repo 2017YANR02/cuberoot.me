@@ -64,10 +64,10 @@ export function namedBestWithWorldRanks(question:string) {
   const metrics = text.slice(index+event.label.length).trim();
   const subject = /^(?:请(?:查询|列出)|查询|列出)?\s*([\p{Script=Han}]{2,8}|[\p{Script=Latin}\d][\p{Script=Latin}\d .'’-]{2,55})的\s*$/iu.exec(prefix);
   if (!subject || /^(?:我的?|我们|自己的?)$/u.test(subject[1])) return;
-  const rankRequest = /(?:请)?(?:同时)?(?:给出|提供|列出|附上|以及|及|和)?(?:对应|各自|其)?的?世界排名(?:(?:和|及|与|并(?:给出|注明|提供))(?:数据)?来源)?$/u.exec(metrics);
+  const rankRequest = /(?:请)?(?:同时)?(?:给出|提供|列出|附上|以及|及|和)?(?:对应|各自|其)?的?世界排名(?:(?:各|分别)?(?:是多少|多少))?(?:[?,。]?请?(?:和|及|与|并?(?:给出|附上|注明|提供))(?:数据)?来源)?$/u.exec(metrics);
   if (!rankRequest) return;
   const bests = metrics.slice(0,rankRequest.index).trim();
-  if (!/^(?:个人)?(?:最好|最佳)?(?:成绩)?(?:单次[和及与]平均|平均[和及与]单次)(?:成绩)?(?:各|分别)?(?:是多少|是什么|多少)?[?。,;\s]*$/u.test(bests)) return;
+  if (!/^(?:个人)?(?:最好|最佳)?(?:成绩)?(?:单次[和及与]平均|平均[和及与]单次)(?:成绩)?(?:各|分别)?(?:是多少|是什么|多少)?[?。、,;\s]*$/u.test(bests)) return;
   return {name:subject[1].trim(),event:event.event,view:'records' as const};
 }
 

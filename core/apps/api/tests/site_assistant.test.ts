@@ -23,6 +23,24 @@ const ask = () => new Request('https://api.example/site-assistant', {
   body: JSON.stringify({ question: '怎么数帧？', lang: 'zh' }),
 });
 
+it('reads a fixed year and host without reserving a model turn or accepting arbitrary prompts',async()=>{
+  const source={id:'catalog',title:'目录',href:'/wca/comp',read:true,statistics:{basis:'按开赛年份',
+    competitionCount:{host:'_Asia',region:'亚洲',period:'2025 年',total:471,from:'2025-01-01',before:'2026-01-01'}}};
+  const answer=vi.fn<typeof answerSiteQuestion>().mockResolvedValue({answer:'471 场',sources:[source]});
+  const reserve=vi.fn();
+  const api=createSiteAssistantRoutes({answer,reserve,config:()=>config,now:()=>0});
+  const get=(place:string,year=2025)=>api.request('/site-assistant/competition-count?'+new URLSearchParams({place,year:String(year),lang:'zh'}));
+  expect((await get('invalid')).status).toBe(400);
+  expect((await get('亚洲',20000)).status).toBe(400);
+  expect(answer).not.toHaveBeenCalled();
+  const response=await get('亚洲');
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({answer:'471 场',sources:[source]});
+  expect(answer.mock.calls[0].slice(0,3)).toEqual(['2025 年亚洲有多少场 WCA 比赛？','zh',null]);
+  expect((await get('欧洲')).status).toBe(503);
+  expect(reserve).not.toHaveBeenCalled();
+});
+
 describe('site assistant grounding', () => {
   it.each([
     ['我该如何复原一颗三阶魔方？', 'zh', 'structure&section=overview', '先做小花和白十字'],
@@ -73,6 +91,15 @@ describe('site assistant grounding', () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(modelResponse({answerKind:'general',answer:'你想比较哪个方面？',sourceIds:[],clarificationChoices:choices}));
     const result = await answerSiteQuestion('帮我选个比较的角度','zh',config,AbortSignal.timeout(5000),fetcher);
     expect(result.clarificationOptions,JSON.stringify(result)).toEqual(choices.map(label=>({label,reply:label})));
+  });
+  it('asks for a decision before planning and reorders model replies using the stated goal',async()=>{
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValue(modelResponse({answerKind:'general',answer:'想要哪种活动？',
+      needsClarification:true,sourceIds:[],clarificationChoices:['魔方表演','破冰游戏','破冰游戏。','自行输入']}));
+    const result=await answerSiteQuestion('魔方社希望大家认识彼此，先让我挑一个活动方向。','zh',config,AbortSignal.timeout(5000),fetcher);
+    expect(result.clarificationOptions).toEqual([{label:'破冰游戏',reply:'破冰游戏',recommended:true},{label:'魔方表演',reply:'魔方表演'}]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const body=JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+    expect(body.tools?.length??0).toBe(0);
   });
   it('renders an editable choice when the model requests a detail without supplying alternatives',async()=>{
     const fetcher=vi.fn<typeof fetch>().mockResolvedValue(modelResponse({answerKind:'general',answer:'需要知道你的比较标准。',needsClarification:true,sourceIds:[]}));
@@ -193,7 +220,7 @@ describe('site assistant grounding', () => {
     const result=await answerSiteQuestion('解释 CFOP，然后给我一个 OLL 公式库入口','zh',config,AbortSignal.timeout(5000),fetcher);
     expect(model).toHaveBeenCalledTimes(2);
     expect(result.answer).toContain(explanation);
-    expect(result.sources).toEqual([{id:'alg:3x3:oll',title:'3x3 OLL',href:'/alg/3x3/oll',read:false}]);
+    expect(result.sources).toEqual([{id:'alg:3x3:oll',title:'三阶OLL公式',href:'/alg/3x3/oll',read:false}]);
     expect(result.actions?.map(action=>action.href)).toEqual(['/alg/3x3/oll']);
   });
   it('does not promote unused retrieved sources into citations on a general answer',async()=>{
@@ -240,10 +267,9 @@ describe('site assistant grounding', () => {
       .mockResolvedValueOnce(modelResponse({calls:[{tool:'glossary',query:'CFOP'}]}))
       .mockResolvedValueOnce(Response.json({sections:[{entries:[{id:92,headEn:'CFOP',bodyEn:'A solving method.'}]}]}))
       .mockResolvedValueOnce(modelResponse({answerKind:'grounded',answer:'The source says this.',sourceIds:['invented']}))
-      .mockResolvedValueOnce(modelResponse({answerKind:'grounded',answer:'CFOP is a solving method.',sourceIds:['wiki:92']}))
       .mockResolvedValueOnce(modelResponse({answerKind:'grounded',answer:'CFOP is a solving method.',sourceIds:['wiki:92']}));
     const result=await answerSiteQuestion('What does the glossary say about CFOP?','en',config,AbortSignal.timeout(5000),fetcher);
-    expect(fetcher).toHaveBeenCalledTimes(5);
+    expect(fetcher).toHaveBeenCalledTimes(4);
     expect(result.answer).toBe('CFOP is a solving method. [[wiki:92]]');
     expect(result.sources.map(source=>source.id)).toEqual(['wiki:92']);
     expect(JSON.parse(String(fetcher.mock.calls[3][1]?.body)).messages.at(-1).content).toContain('Repair the answer citations');
@@ -723,10 +749,12 @@ describe('site assistant grounding', () => {
     const question='只有一间教室。侧厅仅供寄存，主持人只有一位。你会怎么安排两组？如果晚到，怎样调整？';
     const draft='两组分时进教室，由同一人主持。\n\n晚到则缩短交接，时间仍不足就另约时段。';
     const fetcher=vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(modelResponse({answerKind:'general',answer:draft}))
       .mockResolvedValueOnce(modelResponse({answerKind:'general',answer:draft}));
     const result=await answerSiteQuestion(question,'zh',{...config,model:'deepseek-flash',baseUrl:'https://api.deepseek.com'},AbortSignal.timeout(5000),fetcher,[],undefined,undefined,'UTC',[],'deep');
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const body=JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+    expect(body.thinking.type).toBe('enabled');
+    expect(JSON.parse(body.messages.at(-1).content).requestedParts).toHaveLength(2);
     expect(result.answer).toBe(draft+'\n\n侧厅仅供寄存。');
     const {exclusiveUseClauses,fixedScenarioReservation,scenarioRequestedParts}=await import('../src/utils/site_assistant_policy.js');
     expect(scenarioRequestedParts('先用 A 还是 B？下一步呢？')).toEqual(['先用 A 还是 B','下一步呢']);
@@ -1251,4 +1279,18 @@ it('retains an independent writing request after reading exact reconstruction la
   expect(result.answer).toContain('请把魔方递给我');
   expect(result.answer).toContain('[[recon:76123]]');
   expect(model).toHaveBeenCalledTimes(1);
+});
+
+it.each(['我选第二个。请用两句话说怎么玩。','练 OLL 公式的识别速度'])('passes the chosen preference as data without looking up a formula: %s',async question=>{
+  const goal='我认图慢，先让我挑一个训练方向。';
+  const selectedLabel='练 OLL 公式的识别速度';
+  const history=[{role:'user' as const,content:goal},{role:'assistant' as const,content:'选哪个？\n1. PLL 认图\n2. '+selectedLabel}];
+  const answer='先观察顶层图案，想好对应的 OLL。再核对有没有认错。';
+  const fetcher=vi.fn<typeof fetch>().mockResolvedValue(modelResponse({answerKind:'general',answer,sourceIds:[]}));
+  const result=await answerSiteQuestion(question,'zh',config,AbortSignal.timeout(5000),fetcher,history);
+  expect(result.answer).toBe(answer);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  const body=JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+  expect(body.tools?.length??0).toBe(0);
+  expect(JSON.parse(body.messages.at(-1).content)).toMatchObject({question,originalGoal:goal,selectedLabel});
 });

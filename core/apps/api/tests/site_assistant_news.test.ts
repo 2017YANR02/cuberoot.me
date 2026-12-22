@@ -28,3 +28,42 @@ describe('assistant official news',()=>{
     for(const href of ['//evil.example','/\\evil.example','javascript:alert(1)','https://www.worldcubeassociation.org.evil.example/posts/x','https://user@www.worldcubeassociation.org/posts/x','https://127.0.0.1/private','https://www.worldcubeassociation.org/posts/x?token=secret']) expect(isAssistantSourceHref(href)).toBe(false);
   });
 });
+
+it('uses the dated official feed directly when links are requested, without consuming other news prompts',async()=>{
+  const {answerSiteQuestion}=await import('../src/utils/site_assistant.js');
+  const {recentHeadlineCount,WCA_NEWS_URL}=await import('../src/utils/site_assistant_news.js');
+  for(const q of ['WCA 最新三条新闻还有哪些没提到？','总结 WCA 最新两条公告','WCA 最近3条公告，解释报名变化','WCA 最新11条公告','最新赛事新闻'])
+    expect(recentHeadlineCount(q)).toBeUndefined();
+  const urls:string[]=[];
+  const reply=await answerSiteQuestion('请列出 WCA 最新三条官方公告，附上日期和链接。','zh',
+    {key:'fixture',baseUrl:'https://model.example/v1',model:'fixture'},AbortSignal.timeout(5000),async input=>{
+      urls.push(String(input));
+      return new Response(feed(item('first','2026-11-01')+item('second','2026-11-02')));
+    });
+  expect(urls).toEqual([WCA_NEWS_URL]);
+  expect(reply.answer).toContain('仅列出 2 条');
+  expect(reply.answer).toContain('2026-11-02');
+  expect(reply.sources.map(s=>s.id)).toEqual(['news:second','news:first']);
+});
+
+it('keeps references tied to post IDs as the feed rolls, and checks the actual passage',async()=>{
+  const {answerBulletin, recentHeadlineCount}=await import('../src/utils/site_assistant_news.js');
+  expect(recentHeadlineCount('帮我列 WCA 最新的七条官方公告，日期和链接都带上。')).toBe(7);
+  const prior={kind:'bulletins' as const,list:['news:first','news:second'],active:[],zone:'UTC'};
+  const posts=parseAssistantNews(feed(item('new','2026-10-06')+item('first','2026-10-05')+item('second','2026-10-04','<p>Named Lee as leader.</p>')));
+  const ask=(n:number,quote:string)=>answerBulletin('Who was named in the second item?',[],'en',async()=>posts,'UTC',prior,
+    async()=>JSON.stringify({answer:'Lee',sources:[{n,quote}]}));
+  expect((await ask(1,'Named Lee'))?.result.sources.map(s=>s.id)).toEqual(['news:second']);
+  expect(await ask(1,'Named someone else')).toBeUndefined();
+  expect(await ask(2,'Official announcement.')).toBeUndefined();
+  expect(await answerBulletin('第2条说了什么？',[],'zh',async()=>posts.slice(0,2),'UTC',prior,async()=>{throw Error('missing source')})).toBeUndefined();
+});
+
+it('accepts two supported details from one source and verifies both',async()=>{
+  const {answerBulletin}=await import('../src/utils/site_assistant_news.js');
+  const posts=parseAssistantNews(feed(item('event','2026-10-04','<p>Fourth edition held in Lima.</p>')));
+  const summarize=(quote:string)=>answerBulletin('WCA 公告里第几届？',[],'zh',async()=>posts,'UTC',undefined,
+    async()=>JSON.stringify({answer:'第四届',sources:[{n:1,quote:'Fourth'},{n:1,quote}]}));
+  expect((await summarize('Lima'))?.result.sources).toHaveLength(1);
+  expect(await summarize('London')).toBeUndefined();
+});

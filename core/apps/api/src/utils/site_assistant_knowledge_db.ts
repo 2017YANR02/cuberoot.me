@@ -1,3 +1,4 @@
+import {asksAboutOfficialChange,rankNotices} from './site_assistant_publication_time.js';
 import { recordAssistantRetrieval } from './site_assistant_monitor.js';
 import { assistantRerankConfig, rerankKnowledge } from './site_assistant_rerank.js';
 import postgres, { type Sql } from 'postgres';
@@ -92,7 +93,7 @@ export async function rollbackKnowledge(db:Sql, expectedCurrent:string, targetGe
 }
 
 /** Both rankings operate on the current complete snapshot and language/source filter. */
-export async function retrieveKnowledge(db: Sql, input: { corpusHash: string; identity: string; generation?:string; lang: 'zh'|'en'; query: string; hrefs: string[]; vector?: number[]; limit?: number; includeDeveloper?: boolean }, signal: AbortSignal): Promise<KnowledgeChunk[]> {
+export async function retrieveKnowledge(db: Sql, input: { corpusHash: string; identity: string; generation?:string; releaseId?:string; lang: 'zh'|'en'; query: string; hrefs: string[]; vector?: number[]; limit?: number; includeDeveloper?: boolean }, signal: AbortSignal): Promise<KnowledgeChunk[]> {
   signal.throwIfAborted();
   const tokens = knowledgeQueryTokens(input.query, input.lang);
   const tsquery = tokens.map(token => `'${token.replace(/'/g,"''")}'`).join(' | ');
@@ -102,6 +103,7 @@ export async function retrieveKnowledge(db: Sql, input: { corpusHash: string; id
       SELECT c.* FROM site_assistant_knowledge_chunks c JOIN site_assistant_knowledge_state s USING(generation)
       WHERE s.singleton AND s.corpus_hash=${input.corpusHash} AND s.embedding_identity=${input.identity}
         AND s.generation=${input.generation ?? knowledgeHash(`${KNOWLEDGE_VERSION}:${input.identity}:${input.corpusHash}`)}
+        AND (${input.releaseId===undefined} OR s.release_id=${input.releaseId??null})
         AND s.chunk_version=${KNOWLEDGE_VERSION} AND s.chunk_count>0
         AND c.lang=${input.lang} AND (${input.hrefs.length === 0} OR c.href=ANY(${input.hrefs}::text[]))
         AND (${input.includeDeveloper !== false} OR c.href !~ '^/dev(/|[?#]|$)')
@@ -124,7 +126,11 @@ export async function retrieveKnowledge(db: Sql, input: { corpusHash: string; id
 }
 
 export function knowledgeIndexStatus(index:KnowledgeIndex,identity:string,state:Record<string,any>|undefined) {
-  const expectedGeneration=knowledgeHash(`${KNOWLEDGE_VERSION}:${identity}:${knowledgeGeneration(index)}`);
+  return statusForCorpus(index,identity,state,knowledgeGeneration(index));
+}
+
+function statusForCorpus(index:KnowledgeIndex,identity:string,state:Record<string,any>|undefined,corpusHash:string) {
+  const expectedGeneration=knowledgeHash(`${KNOWLEDGE_VERSION}:${identity}:${corpusHash}`);
   const reason=!state?'index_missing':state.generation!==expectedGeneration || state.chunk_version!==KNOWLEDGE_VERSION?'index_mismatch':index.releaseId && state.release_id!==index.releaseId?'release_mismatch':!(state.chunk_count>0)?'index_incomplete':undefined;
   return {indexReady:!reason,reason,generation:state?.generation,expectedGeneration,releaseId:state?.release_id ?? undefined,expectedReleaseId:index.releaseId,coverage:knowledgeCoverage(index)};
 }
@@ -136,13 +142,13 @@ export async function hybridKnowledge(index: KnowledgeIndex, query: string, lang
   try {
     const corpusHash=knowledgeGeneration(index);
     const [state]=await db`SELECT corpus_hash,embedding_identity,generation,release_id,chunk_version,coverage,chunk_count FROM site_assistant_knowledge_state WHERE singleton`;
-    const status=knowledgeIndexStatus(index,config.identity,state);
+    const status=statusForCorpus(index,config.identity,state,corpusHash);
     if(!status.indexReady || state?.corpus_hash!==corpusHash || state?.embedding_identity!==config.identity) { recordAssistantRetrieval({ mode: 'fallback',...status, reason: status.reason ?? 'index_mismatch', hits: [] }); return []; }
     let vector: number[] | undefined;
     try { [vector] = await embedKnowledge([knowledgeQuery(query)], signal); } catch { signal.throwIfAborted(); }
     let rerank = false;
     try { rerank = !!assistantRerankConfig(); } catch { /* Invalid optional config preserves baseline retrieval. */ }
-    const candidates = await retrieveKnowledge(db, { corpusHash, identity: config.identity, generation:state.generation, query, lang, hrefs, vector, limit: 40, includeDeveloper }, signal);
+    const candidates = await retrieveKnowledge(db, { corpusHash, identity: config.identity, generation:state.generation, releaseId:index.releaseId, query, lang, hrefs, vector, limit: 40, includeDeveloper }, signal);
     const ranked = rerank ? await rerankKnowledge(query, candidates, signal) : candidates;
     const documentIds=[...new Set(ranked.map(c=>c.documentId))];
     const sectionIds=[...new Set(ranked.flatMap(c=>[c.sectionId,c.parentId,...(c.relatedIds ?? [])]).filter((id):id is string=>!!id))];
@@ -153,7 +159,19 @@ export async function hybridKnowledge(index: KnowledgeIndex, query: string, lang
           OR metadata->'relatedIds' ?| ${sectionIds}::text[]
           OR metadata->>'sourceType'='rule' AND substring(metadata->>'clause' FROM '^[A-Za-z]?[0-9]+[a-z]?')=ANY(${families}::text[]))
       ORDER BY document_id,id LIMIT 200` : [];
-    const hits=expandKnowledge(ranked,related.map(row=>({...row,...row.metadata})) as KnowledgeChunk[]);
+    // A re-index or rollback can finish while an external reranker runs.
+    // Reject the entire stale result, including related passages.
+    signal.throwIfAborted();
+    if(ranked.length){
+      const [stillActive]=await db`SELECT 1 FROM site_assistant_knowledge_state
+        WHERE singleton AND generation=${state.generation} AND release_id IS NOT DISTINCT FROM ${state.release_id??null}
+        AND chunk_count=${state.chunk_count} AND chunk_version=${KNOWLEDGE_VERSION}`;
+      if(!stillActive){
+        recordAssistantRetrieval({mode:'fallback',...status,indexReady:false,reason:'index_mismatch',hits:[]});
+        return [];
+      }
+    }
+    const hits=expandKnowledge(asksAboutOfficialChange(query)?rankNotices(ranked,query):ranked,related.map(row=>({...row,...row.metadata})) as KnowledgeChunk[]);
     if(related.length===200)for(const hit of hits)hit.relatedOmitted=true;
     recordAssistantRetrieval({ mode: vector ? 'hybrid' : 'database_lexical',...status, ...(vector ? {} : { reason: 'embedding_unavailable' }), hits });
     return hits;

@@ -287,3 +287,30 @@ it('allows a plain numeric Bailian reply without forcing a JSON object',async()=
   expect(request).not.toHaveProperty('response_format');
   expect(result.answer).toBe('26.91');
 });
+
+it('keeps resolved inputs separate from stale history even after a warm context selection',async()=>{
+  const qwen={...config,model:'qwen3.8-flash',baseUrl:'https://dashscope.aliyuncs.com/compatible-mode/v1'};
+  const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(response({content:'{"answerKind":"general","answer":"OK","sourceIds":[]}'}))
+    .mockResolvedValueOnce(response({content:'-18.50'}))
+    .mockResolvedValueOnce(response({content:'{"answer":"计算完毕。"}'}));
+  const past=[{role:'user' as const,content:'旧数据 987'},{role:'assistant' as const,content:'旧稿 999'}];
+  const model=createAssistantModel(qwen,fetcher,AbortSignal.timeout(2000),'',past);
+  const base={...options,allowTools:false,finalOnly:true,allowGeneralText:true};
+  await model.complete(base);
+  const answer=await model.complete({...base,isolated:'calculation',context:{...options.context,calculationInputs:['1.50-20']}});
+  expect(answer).toMatchObject({answerKind:'general',answer:'-18.50',sourceIds:[]});
+  const request=(index:number)=>JSON.parse(String(fetcher.mock.calls[index][1]?.body));
+  expect(request(1).enable_thinking).toBe(true);
+  expect(JSON.stringify(request(1).messages)).toContain('1.50-20');
+  expect(JSON.stringify(request(1).messages)).not.toMatch(/987|999/);
+  expect((await model.complete({...base,isolated:true})).answer).toBe('计算完毕。');
+  expect(JSON.stringify(request(2).messages)).toContain('987');
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+it.each(['{"answer":"可用。","tool":"pages"}','{"answer":"未完。"', '{"answer":"参考 https://example.test。"}','19.00 或 20.00','[123]'])('does not infer a closed result from %s',async content=>{
+  const qwen={...config,model:'qwen3.8-flash',baseUrl:'https://dashscope.aliyuncs.com/compatible-mode/v1'};
+  const fetcher=vi.fn<typeof fetch>().mockResolvedValue(response({content}));
+  await expect(createAssistantModel(qwen,fetcher,AbortSignal.timeout(2000),'').complete({
+    ...options,allowTools:false,finalOnly:true,isolated:'calculation',allowGeneralText:true,
+  })).rejects.toThrow();
+});

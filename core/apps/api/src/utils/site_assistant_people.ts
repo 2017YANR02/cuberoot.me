@@ -142,6 +142,31 @@ export async function resolveDirectoryPeople(index: () => Promise<ExactMatches>,
   catch { return []; }
 }
 
+/** Ranking for the chooser only. Give WCA its entire deadline, but overlap a
+ * slow lookup with the mirror so a timeout does not start another full wait. */
+export async function preferOfficialRank(official: () => Promise<number | null>,
+    mirror: () => Promise<number | null>, signal: AbortSignal) {
+  signal.throwIfAborted();
+  let backup: Promise<number | null> | undefined;
+  const startBackup = () => {
+    if (!signal.aborted && !backup) {
+      backup = mirror();
+      // The official response may succeed after this one fails.
+      void backup.catch(() => {});
+    }
+  };
+  const timer = setTimeout(startBackup, 600);
+  try {
+    return await official();
+  } catch {
+    signal.throwIfAborted();
+    startBackup();
+    return await backup!;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Cached index hits avoid a WCA search. On a cold download allow a second
  * exact-name source to make progress, without promoting a phonetic match. */
 export async function resolveWinName(index:()=>ReturnType<typeof findAssistantPeople>,

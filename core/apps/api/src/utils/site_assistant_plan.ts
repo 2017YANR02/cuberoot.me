@@ -416,6 +416,9 @@ export function assistantPlanTimeBounds(question:string) {
 
 /** Extract only explicit exact counts; a maximum/minimum is not an exact count. */
 export function assistantPlanShape(question:string) {
+  // Count the requested deliverable, not activities mentioned as context.
+  if(/(?:自检|检查|判断|验收|评估|判定).{0,12}(?:标准|依据|指标)|(?:练习|训练)时.{0,12}(?:标准|指标)/.test(question) &&
+      !/计划|安排|分钟|活动|步骤|方案|一套|分配|设计|练习方法/.test(question))return;
   const handPractice=assistantHandContactPracticeRequest(question);
   const sheetParagraph=oneParagraphRequested.test(question) && /\b(?:word|translation|vocabulary) sheet\b/i.test(question)
     && /\b(?:cover|hide)\b/i.test(question);

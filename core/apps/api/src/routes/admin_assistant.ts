@@ -1,3 +1,4 @@
+import { ASSISTANT_TARGET_MS } from '../utils/site_assistant_latency.js';
 import { readDeepSeekBalance, summarizeProviderCosts, type BillingCallGroup } from '../utils/site_assistant_billing.js';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -87,6 +88,78 @@ export function createAdminAssistantRoutes(options: { authorize?: (c: Context) =
   routes.get('/admin/assistant/latency', async c => {
     const parsed=filters.shape.days.safeParse(c.req.query('days'));
     if (!parsed.success) return c.json({error:'Invalid days'},400);
+    // Keep the release/route report stable for existing diagnostic clients.
+    // A hidden tab can suspend painting. Missing timings and unsuccessful
+    // requests stay visible, never count either as meeting the delivery target.
+    const byTask = c.req.query('v') === '4';
+    if (byTask || c.req.query('v') === '3') {
+      const dimensions = byTask ? ',intent,prior_scope,next_scope,operation,outcome' : '';
+      // Fixed JSON paths only. Per-phase wall times overlap and must not be summed.
+      const phases = ['auth','restore','quota','interpret','dispatch','tool','page','data','source','provider','review','assemble','persist'];
+      const timings = phases.map(key =>
+        `percentile_cont(0.95) WITHIN GROUP (ORDER BY (phases#>>'{${key},ms}')::int) AS ${key}_p95_ms`);
+      const groups = await run(`WITH samples AS (
+        SELECT status,error_code,
+          metrics#>>'{route,intent}' AS intent,metrics#>>'{turn,from}' AS prior_scope,
+          metrics#>>'{turn,to}' AS next_scope,metrics#>>'{turn,operation}' AS operation,
+          metrics#>>'{turn,outcome}' AS outcome,metrics#>>'{policy,release}' AS release,
+          COALESCE(metrics#>>'{policy,thinking}','unknown') AS mode,
+          COALESCE(metrics#>>'{route,level}','unknown') AS level,
+          (history_count>0 OR parent_id IS NOT NULL) AS follow_up,
+          (retry_of IS NOT NULL) AS retry,
+          metrics#>'{trace,phases}' AS phases,
+          (metrics#>>'{timing,queueWaitMs}')::int AS queue_ms,
+          COALESCE((metrics#>>'{timing,finishedFromReceiptMs}')::int,duration_ms) AS server_ms,
+          CASE WHEN metrics#>>'{browser,wasHidden}'='false' THEN
+            (metrics#>>'{browser,firstVisibleAnswerMs}')::int END AS first_ms,
+          CASE WHEN metrics#>>'{browser,wasHidden}'='false' THEN
+            (metrics#>>'{browser,visibleMs}')::int END AS visible_ms,
+          jsonb_array_length(metrics->'models') AS calls,
+          (metrics#>>'{cost,grossCny}')::numeric AS gross,
+          (metrics#>>'{cost,unpricedCalls}')::int AS unpriced
+        FROM site_assistant_requests WHERE scope='chat' AND status<>'running' AND ${windowSql}
+      ) SELECT release,mode,level,follow_up,retry${dimensions},count(*)::int AS requests,
+        count(*) FILTER (WHERE status<>'success')::int AS unsuccessful,
+        count(*) FILTER (WHERE error_code='timeout')::int AS timeouts,
+        count(*) FILTER (WHERE status='success' ${byTask ? "AND outcome IN ('answered','clarification') " : ''}AND visible_ms<=?)::int AS delivered_in_target,
+        count(*) FILTER (WHERE visible_ms>?)::int AS over_target,
+        count(phases)::int AS traced,count(first_ms)::int AS first_samples,count(visible_ms)::int AS visible_samples,
+        count(*) FILTER (WHERE visible_ms IS NULL)::int AS missing_visible,
+        sum(calls)::int AS model_calls,sum(gross)::float8 AS gross_cny,sum(unpriced)::int AS unpriced_calls,
+        percentile_cont(0.95) WITHIN GROUP (ORDER BY queue_ms) AS queue_p95_ms,
+        percentile_cont(0.95) WITHIN GROUP (ORDER BY server_ms) AS server_p95_ms,
+        percentile_cont(0.95) WITHIN GROUP (ORDER BY first_ms) AS first_p95_ms,
+        percentile_cont(0.95) WITHIN GROUP (ORDER BY visible_ms) AS visible_p95_ms,
+        ${byTask ? 'percentile_cont(0.99) WITHIN GROUP (ORDER BY first_ms) AS first_p99_ms, percentile_cont(0.99) WITHIN GROUP (ORDER BY visible_ms) AS visible_p99_ms, max(visible_ms) AS slowest_visible_ms,' : ''}
+        ${timings.join(',')}
+      FROM samples GROUP BY release,mode,level,follow_up,retry${dimensions} ORDER BY release,mode,level,follow_up,retry${dimensions}`,
+        [parsed.data,ASSISTANT_TARGET_MS,ASSISTANT_TARGET_MS]);
+      return c.json({days:parsed.data,targetMs:ASSISTANT_TARGET_MS,groups});
+    }
+    if (c.req.query('v') === '2') {
+      const groups = await run(`WITH samples AS (
+        SELECT status, COALESCE(metrics#>>'{policy,thinking}','unknown') AS mode,
+          (history_count > 0 OR parent_id IS NOT NULL) AS follow_up,
+          (metrics#>>'{timing,finishedFromReceiptMs}')::int AS server_ms,
+          CASE WHEN metrics#>>'{browser,wasHidden}'='false' THEN
+            (metrics#>>'{browser,firstVisibleAnswerMs}')::int END AS first_ms,
+          CASE WHEN metrics#>>'{browser,wasHidden}'='false' THEN
+            (metrics#>>'{browser,visibleMs}')::int END AS visible_ms
+        FROM site_assistant_requests WHERE scope='chat' AND status<>'running' AND ${windowSql}
+      ) SELECT mode,follow_up,count(*)::int AS requests,
+        count(*) FILTER (WHERE status<>'success')::int AS unsuccessful,
+        count(first_ms)::int AS first_samples,count(visible_ms)::int AS visible_samples,
+        count(*) FILTER (WHERE visible_ms>?)::int AS over_target,
+        count(*) FILTER (WHERE server_ms>?)::int AS server_over_target,
+        count(*) FILTER (WHERE status='success' AND visible_ms IS NULL)::int AS missing_visible,
+        percentile_cont(0.95) WITHIN GROUP (ORDER BY server_ms) AS server_p95,
+        percentile_cont(0.95) WITHIN GROUP (ORDER BY first_ms) AS first_p95,
+        percentile_cont(0.95) WITHIN GROUP (ORDER BY visible_ms) AS visible_p95,
+        percentile_cont(0.99) WITHIN GROUP (ORDER BY visible_ms) AS visible_p99,
+        max(visible_ms) AS slowest
+      FROM samples GROUP BY mode,follow_up ORDER BY mode,follow_up`,[parsed.data,ASSISTANT_TARGET_MS,ASSISTANT_TARGET_MS]);
+      return c.json({days:parsed.data,targetMs:ASSISTANT_TARGET_MS,groups});
+    }
     const groups=await run(`WITH samples AS (
       SELECT id,status,metrics->'policy'->>'release' AS release,metrics->'policy'->>'version' AS policy,
         CASE WHEN metrics->'tools'->>'analysis_query' IS NOT NULL THEN 'analysis'

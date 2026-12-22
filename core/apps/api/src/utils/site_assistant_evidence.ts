@@ -41,7 +41,9 @@ export function boundAssistantEvidence(input:unknown,budget:number):unknown {
   }
   if(Array.isArray(base.originals) && Array.isArray(base.verifiedSourceIds)) {
     const retained=new Set(base.originals.flatMap(item=>item && typeof item==='object' && 'id' in item?[item.id]:[]));
-    base.verifiedSourceIds=base.verifiedSourceIds.filter(id=>retained.has(id));
+    const verified=base.verifiedSourceIds.filter(id=>retained.has(id));
+    if(verified.length!==base.verifiedSourceIds.length)delete base.verifiedCount;
+    base.verifiedSourceIds=verified;
   }
   if('rows'in base)base.returnedRows=(base.rows as unknown[]).length;
   return base;

@@ -105,24 +105,27 @@ it('uses the verified grouping entry for the first part and preserves other look
 });
 
 it.each([
-  ['Search the glossary for Unknownterm.', ['deliberate','glossary']],
-  ['Search the forum for “Recognition”.', ['deliberate','forum']],
+  ['Search the glossary for Unknownterm.', '/wiki/terms'],
+  ['Search the forum for “Recognition”.', '/forum/search'],
   ['Search the glossary for Unknownterm and find a forum thread.', undefined],
-] as const)('offers the appropriate first tool set and opens the catalog after a miss: %s',async(question,expected)=>{
+] as const)('reads an explicit single source first, preserves discovery after a miss: %s',async(question,expected)=>{
   const menus:string[][]=[];
+  const order:string[]=[];
   const fetcher=vi.fn<typeof fetch>(async(input,init)=>{
+    order.push(String(input));
     if(String(input).endsWith('/wiki/terms'))return Response.json({sections:[]});
     if(String(input).includes('/forum/search'))return Response.json({threads:[]});
     const wire=JSON.parse(String(init?.body));
     menus.push((wire.tools??[]).map((t:any)=>t.function.name).sort());
-    if(menus.length===1)return modelResponse([{tool:expected?.includes('forum')?'forum':'glossary',query:'Unknownterm'}]);
+    if(!expected && menus.length===1)return modelResponse([{tool:'glossary',query:'Unknownterm'}]);
     return modelResponse({answer:'The requested term could not be verified.',sourceIds:[]});
   });
   await answerSiteQuestion(question,'en',config,AbortSignal.timeout(4000),fetcher);
-  if(expected)expect(menus[0]).toEqual(expected);
-  else expect(menus[0]).toEqual(expect.arrayContaining(['forum','glossary','pages','person']));
-  expect(menus[1]).toEqual(expect.arrayContaining(['forum','glossary','pages','person']));
-  expect(menus[1]).not.toContain('analysis_query');
+  expect(order[0]).toContain(expected??'/chat/completions');
+  if(expected)expect(order.filter(url=>url.includes(expected))).toHaveLength(1);
+  const afterMiss=menus[expected?0:1];
+  expect(afterMiss).toEqual(expect.arrayContaining(['forum','glossary','pages','person']));
+  expect(afterMiss).not.toContain('analysis_query');
 });
 
 it('resolves a heading-only property question with its reason and zero model calls',async()=>{

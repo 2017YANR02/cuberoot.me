@@ -111,3 +111,42 @@ describe('phase three independent failure isolation',()=>{
     expect(bounded.originals).toHaveLength(1);expect(bounded.verifiedSourceIds).toEqual(['one']);
   });
 });
+
+it('does not let a single-source shortcut or a draft claim independent confirmation',async()=>{
+  vi.stubEnv('SITE_ASSISTANT_WEB_ENABLED','1');vi.stubEnv('SITE_ASSISTANT_WEB_API_KEY','synthetic-key');vi.stubEnv('SITE_ASSISTANT_WEB_BASE_URL','https://dashscope.aliyuncs.com/compatible-mode/v1');
+  let calls=0;
+  const url='https://peps.python.org/pep-0008/';
+  const frame={output:{search_info:{search_results:[{index:1,title:'Style guide',url}]},choices:[{message:{content:[{text:JSON.stringify({relevant:true,summary:'Style guide [ref_1].'})}]},finish_reason:'stop'}]}};
+  const fetcher=vi.fn<typeof fetch>(async input=>{
+    if(String(input).startsWith(config.baseUrl))return ++calls===1?modelResponse([{tool:'web_search',query:'PEP 8 style guide'}]):modelResponse({answerKind:'general',answer:'两家机构已经证实。',sourceIds:[]});
+    return String(input).startsWith('https://dashscope.aliyuncs.com')?new Response('data:'+JSON.stringify(frame)+'\n\n',{headers:{'content-type':'text/event-stream'}}):response('<main><h1 class="page-title">PEP 8 - Style Guide</h1></main>');
+  });
+  const answer=await answerSiteQuestion('联网查询 PEP 8 的标题，请用两个独立来源核实。','zh',config,AbortSignal.timeout(4000),fetcher);
+  expect(answer.answer).toContain('独立来源有 1 个');
+  expect(answer.sources.map(s=>s.href)).toEqual([url]);
+});
+
+it('keeps deep primary reasoning for cross-publisher searches and repairs a missing citation',async()=>{
+  vi.stubEnv('SITE_ASSISTANT_WEB_ENABLED','1');vi.stubEnv('SITE_ASSISTANT_WEB_API_KEY','synthetic-key');vi.stubEnv('SITE_ASSISTANT_WEB_BASE_URL','https://dashscope.aliyuncs.com/compatible-mode/v1');
+  const config={key:'test-only',baseUrl:'https://dashscope.aliyuncs.com/compatible-mode/v1',model:'qwen3.8-flash'};
+  const urls=['https://www.iana.org/help/example-domains','https://www.rfc-editor.org/rfc/rfc2606.html'];
+  const frame={output:{search_info:{search_results:urls.map((url,i)=>({index:i+1,title:'Source '+i,url}))},choices:[{message:{content:[{text:JSON.stringify({relevant:true,summary:'Example domains [ref_1] [ref_2].'})}]},finish_reason:'stop'}]}};
+  const bodies:any[]=[];
+  const fetcher=vi.fn<typeof fetch>(async(input,init)=>{
+    const url=String(input);
+    if(url.startsWith(config.baseUrl)) {
+      const body=JSON.parse(String(init?.body));
+      bodies.push(body);
+      if(bodies.length===1)return modelResponse([{tool:'web_search',query:'example domains reserved RFC 2606 IANA'}]);
+      const sourceIds=wireEvidence(body).flatMap((item:any)=>item.data?.verifiedSourceIds??[]).slice(0,bodies.length===2?1:2);
+      return modelResponse({answerKind:'grounded',answer:'example.org 保留用于文档示例。'+sourceIds.map((id:string)=>'[['+id+']]').join(''),sourceIds});
+    }
+    if(url.startsWith('https://dashscope.aliyuncs.com'))return new Response('data:'+JSON.stringify(frame)+'\n\n',{headers:{'content-type':'text/event-stream'}});
+    return response('<html><body><main><p>'+new URL(url).hostname+' reserves example.org for documentation examples.</p></main></body></html>');
+  });
+  const answer=await answerSiteQuestion('请联网用两个独立来源交叉验证 example.org 是否保留用于示例。','zh',config,AbortSignal.timeout(4000),fetcher,[],undefined,undefined,'UTC',[],'deep');
+  expect(bodies.slice(0,2).map(body=>body.enable_thinking)).toEqual([true,true]);
+  expect(bodies.length).toBeGreaterThanOrEqual(3);
+  expect(answer.answer).toContain('保留用于文档示例');
+  expect(answer.sources.map(s=>s.href).sort()).toEqual(urls.sort());
+});

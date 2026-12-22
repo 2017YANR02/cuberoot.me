@@ -1,5 +1,6 @@
 import type { AssistantAnswer, AssistantMessage } from '@cuberoot/shared/site-assistant';
 
+import {mutatesOrder} from './site_assistant_transition.js';
 interface Row { name: string; seconds?: number }
 interface List { label: string; rows: Row[] }
 
@@ -66,6 +67,8 @@ export function suppliedListAnswer(q: string, history: AssistantMessage[]): Assi
   const follow = /同一行|刚才的行号|继续刚才|还是那行|^我选.{1,10}表[。！]?$/u.test(q);
   if (!ordinal.length && !follow && !/谁(?:最|更)?快/.test(q)) return;
   const previous = recentListTurns(history);
+  // A static index cannot answer a mutation or read a stale position.
+  if(mutatesOrder(q) || !suppliedLists(q).length && previous.some(mutatesOrder))return;
   let lists = suppliedLists(q);
   const useHistory = !lists.length;
   const missingNewList = /(?:新(?:的)?|另(?:一张|一份))(?:名单|列表|表).{0,10}(?:没|未)|(?:不用|不要用|别用)(?:上次|之前|旧)[^。]{0,4}(?:名单|表)/.test(q);

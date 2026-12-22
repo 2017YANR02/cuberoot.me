@@ -24,6 +24,28 @@ export function helpReference(question:string,history:AssistantMessage[],today:s
   }
   if (/^(?:explain (?:in (?:one|a single) English sentence )?what DNF means in (?:speedcubing|cubing)|what does DNF mean in (?:speedcubing|cubing))$/i.test(q))
     return {answer:lang==='en'?'DNF stands for “Did Not Finish” and means the attempt did not produce a valid result.':'DNF 是 Did Not Finish 的缩写，表示该次尝试没有取得有效成绩。',sources:[]};
+  // A free-text clarification can replace a lookup with a terminology question.
+  // Keep supplied data, compound requests and source lookups on the normal path.
+  const terms=q.replace(/^(?:我)?(?:其实)?(?:想知道|想了解|想问|请)?(?:用一句话)?(?:简单)?(?:解释|介绍|说明)?(?:一下)?(?:比赛成绩里(?:的)?)?\s*/,'')
+    .replace(/[？?，,。]\s*(?:用一句话|简单)(?:解释|说明)(?:一下)?$/,'').trim();
+  if(/^(?:DNF\s*(?:和|与|、|and)\s*DNS|DNS\s*(?:和|与|、|and)\s*DNF)(?:分别是什么意思|有什么区别|的区别)?$/i.test(terms))
+    return {answer:{
+      zh:'DNF（Did Not Finish）表示这次尝试没有取得有效成绩，DNS（Did Not Start）表示选手有资格进行这次尝试，但没有开始。',
+      en:'DNF (Did Not Finish) means an attempt had no valid result, while DNS (Did Not Start) means the competitor was eligible for the attempt but did not start it.',
+    }[lang],sources:[]};
+  const rankingDefinition={
+    zh:'同一项目中，单次排名看每位选手最好的一次有效成绩，平均排名看每位选手最好的一轮有效平均成绩。',
+    en:'For the same event, single rankings use each competitor’s best valid attempt, while average rankings use their best valid round average or mean.',
+  };
+  if(/^(?:单次排名和平均排名|平均排名和单次排名)(?:有什么区别|有何区别|的区别|有什么不同)$|^what(?:'s| is) the difference between single and average rankings?$/i.test(terms))
+    return {answer:rankingDefinition[lang],sources:[]};
+  const previous=history.at(-1);
+  if(previous?.role==='assistant' && Object.values(rankingDefinition).includes(previous.content.trim()) &&
+    /^(?:(?:可以|能|请|再)?(?:举|给|用)(?:一?个)?(?:具体|简单)?例子(?:解释|说明)?(?:一下)?(?:刚才的区别|两者的区别)?(?:吗|吧)?|(?:can you |please )?give (?:me )?an example)$/i.test(q))
+    return {answer:{
+      zh:'假设某位选手只参加过一轮三阶比赛，五次成绩是 8、9、10、11、12 秒。单次排名直接取最快的 8 秒。计算五次平均时去掉最快的 8 秒和最慢的 12 秒，剩下三次取平均，所以平均排名用 10 秒。',
+      en:'Suppose a competitor has only one 3×3 round, with times of 8, 9, 10, 11 and 12 seconds. The single ranking uses the fastest attempt, 8 seconds. For the average of five, drop 8 and 12 and average 9, 10 and 11. The average ranking uses 10 seconds.',
+    }[lang],sources:[]};
   const lastUser=history.filter(message=>message.role==='user').at(-1)?.content ?? '';
   const options=(answer:string, pairs:Array<[string,string,boolean?]>):AssistantAnswer=>({
     answer,sources:[],clarificationOptions:pairs.map(([label,reply,compose])=>({label,reply,compose})),

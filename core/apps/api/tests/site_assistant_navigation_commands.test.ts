@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ASSISTANT_FEATURE_LINKS, ASSISTANT_MODE_DESTINATIONS, isAssistantNavigationTarget, assistantAnswerHistory, type AssistantMessage } from '@cuberoot/shared/site-assistant';
 import { answerSiteQuestion } from '../src/utils/site_assistant.js';
-import { assistantNavigationRequest } from '../src/utils/site_assistant_navigation.js';
+import { SITE_DIRECTORY_GROUPS, SITE_DIRECTORY_TEXTS } from '@cuberoot/shared/site-directory';
+import { assistantNavigationRequest, resolveToolGoal, resolveTrainingLinks } from '../src/utils/site_assistant_navigation.js';
 
 describe('spoken and typed site navigation',()=>{
   it.each([
+    ['我想看公开复盘','/recon','link'],
+    ['我想看看我收藏的课程','/platform/account/favorites','link'],
+    ['我想从零开始学层先法','/tutorial/lbl','link'],
+    ['我想看看 F2L 教程','/tutorial/f2l','link'],
     ['打开 ZBLL 识别','/recognize/zbll','open'],
     ['我想练习 ZBLL，打开训练页面。','/alg/3x3/zbll/select','open'],
     ['哪里可以打开二阶求解器？','/scramble/solver?event=222','link'],
@@ -150,4 +155,165 @@ describe('spoken and typed site navigation',()=>{
   it.each(['三盲是什么意思','三毛是什么意思','不要打开计时器','打开计时器以后怎么操作','我想知道计时器为什么不准','我想知道怎么让朋友帮我打开双人计时','我想翻译这句话，帮我打开双人计时','我想跟朋友讨论一下，别帮我打开双人计时','三阶梯ll公式训练是什么意思','双人计时比单人计时多了什么'])('keeps %s in chat',q=>{
     expect(assistantNavigationRequest(q,[],'zh')).toBeUndefined();
   });
+});
+
+describe('catalog navigation by goal and by link',()=>{
+  it('prefers a full page name over a matching training keyword',async()=>{
+    const answer=await answerSiteQuestion('打开 Square-1 形状名称','zh',null,AbortSignal.timeout(3000));
+    expect(answer.actions?.map(a=>a.href)).toEqual(['/sq1/cs/name']);
+    expect(answer.navigation).toBe('open');
+  });
+  it.each([['编辑协作文档','文档链接'],['Pro 支付','套餐']])('requests the missing object for %s',async(name,reason)=>{
+    const answer=await answerSiteQuestion('只给我'+name+'的链接，不要打开','zh',null,AbortSignal.timeout(3000));
+    expect(answer.answer).toContain(reason);
+    expect(answer.actions).toBeUndefined();
+  });
+  it.each([
+    ['打开学习中心','/learn'],['打开机构学习','/learn'],['打开我的企业','/org'],['打开魔方根 CubeRoot — 课程与学习','/platform'],
+    ['打开旧版魔方教程','/tutorial-legacy'],['打开视频复盘说明','/video-recon-about'],
+  ])('resolves the named landing page before the client access check: %s',(q,path)=>{
+    expect(assistantNavigationRequest(q,[],'zh')?.actions?.map(action=>action.href)).toEqual([path]);
+  });
+  it('keeps link requests in chat across directory, tool and mode names',()=>{
+    const entries=SITE_DIRECTORY_GROUPS.flatMap(group=>group.entries.filter(entry=>
+      entry.internal && !('adminOnly' in entry && entry.adminOnly) && !('lockedForNonAdmin' in entry && entry.lockedForNonAdmin))
+      .map(entry=>[entry.href,SITE_DIRECTORY_TEXTS[entry.nameKey].zh,SITE_DIRECTORY_TEXTS[entry.nameKey].en]));
+    for(const [href,zh,en] of [...entries,...ASSISTANT_FEATURE_LINKS,...ASSISTANT_MODE_DESTINATIONS]){
+      const english='Just give me the link to '+en+', do not open it';
+      const links=assistantNavigationRequest(english,[],'en');
+      expect(links?.actions?.map(action=>action.href),english).toContain(href);
+      expect(links?.navigation,english).not.toBe('open');
+      const q='只给我'+zh+'的链接，不要打开';
+      const answer=assistantNavigationRequest(q,[],'zh');
+      expect(answer?.actions?.map(action=>action.href),q).toContain(href);
+      expect(answer?.navigation,q).not.toBe('open');
+      expect(answer?.sources.some(s=>s.href===href),q).toBe(true);
+    }
+  });
+  it.each([
+    ['打开三阶两步 PLL 公式训练','2-look-pll'],['请帮我打开两步 OLL 的训练页面','2-look-oll'],
+    ['打开三阶 CMLL 公式训练','cmll'],['打开三阶2 步 OLL公式训练','2-look-oll'],
+  ])('uses the case selector even when a model reader is available: %s',async(q,slug)=>{
+    const read=vi.fn(async()=>null);
+    const answer=await resolveTrainingLinks(q,[],'zh',read);
+    expect(answer?.navigation).toBe('open');
+    expect(answer?.actions?.map(a=>a.href)).toEqual(['/alg/3x3/'+slug+'/select']);
+    expect(read).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['我想跟朋友比一把，怎么计时？',['/timer?players=2','/timer?players=net']],
+    ['我想在屏幕上试试二阶魔方。',['/sim?puzzle=2','/scramble/solver?event=222']],
+  ] as const)('offers the two relevant paths when the goal is unclear: %s',async(q,hrefs)=>{
+    const answer=await answerSiteQuestion(q,'zh',null,AbortSignal.timeout(3000));
+    expect(answer.navigation).toBe('choose');
+    expect(answer.actions?.map(a=>a.href)).toEqual(hrefs);
+  });
+  it.each([
+    ['接着看我上次的课程笔记。','/platform/account/notes'],
+    ['帮我生成 20 条三阶打乱。','/scramble/gen?mode=batch&batchEvent=333&count=20'],
+    ['我想在屏幕上转一转二阶魔方','/sim?puzzle=2'],
+    ['我想跟室友比一把，我们就一台手机','/timer?players=2'],
+    ['我想和外地朋友一起计时','/timer?players=net'],
+    ['只要链接，不要打开比赛地球仪','/wca/comp?view=globe'],
+    ['在地图上看看最近的比赛','/wca/comp?view=globe'],
+    ['我想把视频里的转动识别成公式','/frame-count?mode=detector'],
+    ['我有一段视频想知道用了几秒','/frame-count'],
+    ['想看一下我收藏过的复盘','/recon?favorites=true'],
+    ['只给我发帖的链接，不要打开','/forum/new'],
+    ['怎么把打乱一次性打印在纸上给裁判','/scramble/gen?mode=comp'],
+    ['给我一个三阶求解的链接，不用跳转','/scramble/solver?event=333'],
+    ['我总是分不清两个 PLL 怎么练','/recognize/pll'],
+    ['我想练习三阶 PLL 公式','/alg/3x3/pll/select'],
+    ['PLL 的公式在哪里','/alg/3x3/pll'],
+    ['只给我三阶两步 PLL 的训练链接，不要打开','/alg/3x3/2-look-pll/select'],
+    ["Just send me the link to the two-player timer, don't open it.",'/timer?players=2'],
+  ])('returns a link without redirecting for %s',async(q,href)=>{
+    const answer=await answerSiteQuestion(q,'zh',null,AbortSignal.timeout(3000),async()=>{throw Error('unexpected request')});
+    expect(answer.navigation).toBe('link');
+    expect(answer.actions?.map(a=>a.href)).toEqual([href]);
+  });
+  it('uses the second displayed option without inheriting an open command',()=>{
+    const menu=assistantNavigationRequest('打开对战计时',[],'zh')!;
+    const history:AssistantMessage[]=[{role:'assistant',content:assistantAnswerHistory(menu,'https://cuberoot.me')}];
+    const result=assistantNavigationRequest('发我第二个的链接，不要打开',history,'zh');
+    expect(result?.actions).toEqual([menu.actions![1]]);
+    expect(result?.navigation).toBe('link');
+    expect(assistantNavigationRequest('打开 PLL 公式库和识别训练',[],'zh')?.actions?.map(a=>a.href))
+      .toEqual(['/alg/3x3/pll','/recognize/pll']);
+  });
+  it('keeps model choices limited to matching registered public tools',async()=>{
+    const q='我想看视频里的转动步骤，可以用哪个工具？';
+    const answer=await resolveToolGoal(q,'zh',async()=>({index:1}));
+    expect(answer?.actions?.map(a=>a.href)).toEqual(['/frame-count?mode=detector']);
+    expect(answer?.navigation).toBe('link');
+    for(const value of [null,{index:-1},{index:60},{index:1,href:'/admin'},{index:'1'}]){
+      expect(await resolveToolGoal(q,'zh',async()=>value)).toBeUndefined();
+    }
+    const read=vi.fn(async()=>({index:0}));
+    for(const text of ['不要给我视频工具链接','如果说“打开视频”，会去哪个页面？','这个计时器为什么不准，应该选哪个功能？']){
+      expect(await resolveToolGoal(text,'zh',read)).toBeUndefined();
+    }
+    expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe('parameterized feature destinations',()=>{
+  const previous=(question:string,history:AssistantMessage[]=[]):AssistantMessage[]=>{
+    const answer=assistantNavigationRequest(question,history,'zh')!;
+    return [...history,{role:'user',content:question},{role:'assistant',content:assistantAnswerHistory(answer,'https://cuberoot.me')}];
+  };
+  it.each([
+    ['生成 20 条三阶打乱','333',20],['一次生成四阶打乱12条','444',12],
+    ['生成二阶 5 条打乱','222',5],['只给我 12 条 4x4 打乱的链接，不要打开','444',12],
+    ['Generate 10 2x2 scrambles','222',10],['帮我生成1000条七阶打乱','777',1000],
+  ])('preserves the event and count for %s',(question,event,count)=>{
+    const answer=assistantNavigationRequest(String(question),[],'zh')!;
+    const href='/scramble/gen?mode=batch&batchEvent='+event+'&count='+count;
+    expect(answer.navigation).toBe('link');
+    expect(answer.actions?.map(a=>a.href)).toEqual([href]);
+    expect(answer.sources[0].href).toBe(href);
+    expect(isAssistantNavigationTarget(href)).toBe(true);
+  });
+  it.each(['224&count=1','333&count=-1','444&count=1001','333&count=1.5','333&count=0','333&count=2&next=/admin'])('rejects malformed parameters %s',params=>{
+    expect(isAssistantNavigationTarget('/scramble/gen?mode=batch&batchEvent='+params)).toBe(false);
+  });
+  it('carries the parameters into a model-selected tool without accepting arbitrary URLs',async()=>{
+    const read=vi.fn(async()=>({index:1}));
+    const result=await resolveToolGoal('我想一次生成12条四阶打乱，该用哪个工具？','zh',read);
+    expect(result?.actions?.[0].href).toBe('/scramble/gen?mode=batch&batchEvent=444&count=12');
+    expect(result?.navigation).toBe('link');
+  });
+  it('keeps the last tool and edits only the requested parameter',()=>{
+    const first=previous('帮我生成20条三阶打乱');
+    const second=previous('改成8条',first);
+    expect(assistantNavigationRequest('换成二阶',second,'zh')?.actions?.[0].href).toBe('/scramble/gen?mode=batch&batchEvent=222&count=8');
+    const sim=previous('我想自己转',previous('我想在屏幕上试试二阶魔方'));
+    expect(assistantNavigationRequest('换成四阶',sim,'zh')?.actions?.[0].href).toBe('/sim?puzzle=4');
+    expect(assistantNavigationRequest('改成8条',sim,'zh')?.actions).toBeUndefined();
+    expect(assistantNavigationRequest('换成二阶',previous('打开计时器',second),'zh')?.actions).toBeUndefined();
+  });
+  it('resolves a device answer only in the matching menu',()=>{
+    const history=previous('我想跟朋友比一把，怎么计时？');
+    expect(assistantNavigationRequest('我们只有一部手机',history,'zh')?.actions?.[0].href).toBe('/timer?players=2');
+    expect(assistantNavigationRequest('我们各用一台手机',history,'zh')?.actions?.[0].href).toBe('/timer?players=net');
+    expect(assistantNavigationRequest('我们各用一台手机',[],'zh')?.actions).toBeUndefined();
+  });
+});
+
+it('keeps video analysis separate from browsing published reconstructions',async()=>{
+  const answer=await resolveToolGoal('我有一段复盘录像，想把里面的转动还原成公式，用哪个工具？','zh',async(_,context)=>{
+    expect(context.catalog).not.toContainEqual([expect.any(Number),'复盘']);
+    return {index:1};
+  });
+  expect(answer?.actions?.[0].href).toBe('/frame-count?mode=detector');
+  expect(answer?.navigation).toBe('link');
+});
+
+it('keeps replay choices addressable in the same order',()=>{
+  const reply=assistantNavigationRequest('我想复盘',[],'zh')!;
+  expect(reply.actions?.map(a=>a.href)).toEqual(['/recon','/frame-count?mode=detector','/recon?favorites=true']);
+  const history:AssistantMessage[]=[{role:'user',content:'我想复盘'},{role:'assistant',content:assistantAnswerHistory(reply,'https://cuberoot.me')}];
+  const next=assistantNavigationRequest('发我第三个的链接，不要打开',history,'zh');
+  expect(next?.actions?.[0].href).toBe('/recon?favorites=true');
+  expect(next?.navigation).toBe('link');
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createAssistantConversations } from '@/lib/assistant-conversations';
+import { conversationGroup, createAssistantConversations } from '@/lib/assistant-conversations';
 import { formatReplayAssistantDraft } from '@/lib/assistant-replay-draft';
 import { defaultReplayAnswer } from '@cuberoot/shared/site-assistant-replay';
 
@@ -252,4 +252,30 @@ it('submits an independent chat while the original chat keeps its running task',
   expect(store.read('owner').conversations[1].snapshot.turns).toEqual([]);
   expect(store.takeSubmission('owner','parallel')).toMatchObject({messageId:'new-message',references:[reference]});
   expect(store.read('another-owner').conversations).toHaveLength(0);
+});
+
+it('keeps bookmarks scoped to one chat and preserves the branch origin without copying bookmarks',()=>{
+  const store=createAssistantConversations();
+  store.create('alice','one');
+  store.patch('alice','one',{turns:[{question:'三阶',messageId:'m1',result:{answer:'答',sources:[]}}]});
+  store.toggleAnswer('alice','one','m1');
+  store.patch('alice','one',{draft:'draft'});
+  const original=store.read('alice').conversations[0];
+  expect(original.savedAnswers).toEqual(['m1']);
+  store.branch('alice','two',original.snapshot.turns);
+  expect(store.read('alice').conversations[1].parentId).toBe('one');
+  expect(store.read('alice').conversations[1].savedAnswers).toBeUndefined();
+  expect(store.read('bob').conversations).toEqual([]);
+  store.toggleAnswer('alice','one','m1');
+  expect(store.read('alice').conversations[0].savedAnswers).toEqual([]);
+});
+
+it('uses calendar days for sidebar groups and never repeats a pinned chat',()=>{
+  const store=createAssistantConversations();
+  store.create('user','one');
+  const now=new Date(2026,0,2,0,5);
+  const chat=store.read('user').conversations[0];
+  expect([0,1,2,6,7].map(offset=>conversationGroup({...chat,activityAt:new Date(2026,0,2-offset).getTime()},now)))
+    .toEqual(['today','yesterday','week','week','older']);
+  expect(conversationGroup({...chat,pinned:true},now)).toBe('pinned');
 });

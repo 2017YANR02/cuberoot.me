@@ -4,7 +4,7 @@ vi.mock('../src/utils/site_assistant_monitor.js', async importOriginal => {
   const original = await importOriginal<typeof import('../src/utils/site_assistant_monitor.js')>();
   return { ...original, recordAssistantModel: () => monitor.model, recordAssistantSearch: () => monitor.search, recordAssistantRetrieval: monitor.retrieval };
 });
-import { readAssistantWebSources, assistantSearchProtectedTerms, assistantWebAvailable, assistantWebConfig, searchAssistantWeb } from '../src/utils/site_assistant_web.js';
+import { assistantWebRequirement, verifiedWebCoverage, assistantWebReadable, createWebOriginals, readAssistantWebSources, assistantSearchProtectedTerms, assistantWebAvailable, assistantWebConfig, searchAssistantWeb } from '../src/utils/site_assistant_web.js';
 
 const controller = () => new AbortController();
 const config = () => {
@@ -165,4 +165,147 @@ describe('assistant public web search', () => {
     await expect(searchAssistantWeb(call, 'en', { signal: abort.signal, fetcher })).rejects.toThrow('User cancelled');
     expect(fetcher).not.toHaveBeenCalled();
   });
+});
+
+it('starts the next official page as soon as one slot frees and preserves citation order', async () => {
+  const urls = [1,2,3,4].map(i => ({href:'https://www.worldcubeassociation.org/posts/update-'+i,id:'web:'+i,title:'News'}));
+  const started:string[]=[];
+  const slow = Promise.withResolvers<void>();
+  const third = Promise.withResolvers<void>();
+  const pending = readAssistantWebSources(urls, {
+    signal:AbortSignal.timeout(3000),
+    fetcher:async url=>{
+      started.push(String(url));
+      if(url===urls[0].href) await slow.promise;
+      if(url===urls[2].href) third.resolve();
+      return new Response('<article><p>Updated official training schedule and competition dates.</p></article>',{headers:{'content-type':'text/html'}});
+    },
+  });
+  expect(started).toEqual([urls[0].href,urls[1].href]);
+  const free = await Promise.race([third.promise.then(()=>true),new Promise(resolve=>setTimeout(()=>resolve(false),150))]);
+  slow.resolve();
+  const results=await pending;
+  expect(free).toBe(true);
+  expect(results.map(r=>r.id)).toEqual(urls.map(s=>s.id));
+  expect(results.map(r=>r.status)).toEqual(['read','read','read','not_attempted']);
+});
+
+it('reuses successful originals within an answer but independently checks dates, source IDs and failures',async()=>{
+  const href='https://www.worldcubeassociation.org/posts/revision';
+  const html='<script type="application/ld+json">{"@type":"Article","datePublished":"2026-02-01"}</script><article><p>The schedule has been revised following the request.</p></article>';
+  const fetcher=vi.fn<typeof fetch>().mockRejectedValueOnce(new Error('transient'))
+    .mockImplementation(async()=>new Response(html,{headers:{'content-type':'text/html'}}));
+  const documents=createWebOriginals();
+  const read=async(id:string,from:string,scope=documents)=>(await readAssistantWebSources([{href,id,title:'News'}],{
+    signal:AbortSignal.timeout(3000),documents:scope,fetcher,from,
+  }))[0];
+  expect((await read('a','2026-01-01')).status).toBe('temporary_failure');
+  expect(await read('b','2026-01-01')).toMatchObject({id:'b',admissible:true});
+  expect(await read('c','2026-03-01')).toMatchObject({id:'c',admissible:false});
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  await read('d','2026-03-01',createWebOriginals());
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it('shares only exact official feed entries and never infers the event day from publication',async()=>{
+  const url='https://www.worldcubeassociation.org/posts/';
+  const sources=['a','b','c'].map(id=>({id,href:url+id,title:'Duplicate title'}));
+  const read=vi.fn(async()=>sources.slice(0,2).map(({title,href,id})=>({
+    title,href,publishedAt:'2026-10-19T01:00:00Z',text:'Official description '+id,
+  })));
+  const fetcher=vi.fn<typeof fetch>(async()=>new Response('<html><body></body></html>',{headers:{'content-type':'text/html'}}));
+  const options={documents:createWebOriginals(),signal:AbortSignal.timeout(3000),fetcher,
+    news:{read,timeZone:'America/Los_Angeles'},from:'2026-10-18',to:'2026-10-18'};
+  const posts=await readAssistantWebSources(sources,options);
+  expect(read).toHaveBeenCalledOnce();
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(posts[1]).toMatchObject({admissible:true,publishedAt:'2026-10-18',eventAt:null,contentTruncated:true,
+    passages:[{text:'Official description b',locator:'rss:description'}]});
+  expect(posts[2].status).toBe('temporary_failure');
+  const [event]=await readAssistantWebSources([sources[1]],{...options,dateBasis:'event'});
+  expect(event.status).toBe('temporary_failure');
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+describe('controlled publisher discovery and independent evidence',()=>{
+  const pep='https://peps.python.org/pep-0008/';
+  const iana='https://www.iana.org/help/example-domains';
+  const python='https://www.python.org/downloads/release/python-3130/';
+  const nasa='https://science.nasa.gov/mission/hubble/';
+  const web=(href:string)=>({id:href,href,title:'Fixture'});
+  const response=(body:string)=>new Response('<html><body><main>'+body+'</main></body></html>',{headers:{'Content-Type':'text/html'}});
+  afterEach(()=>vi.unstubAllEnvs());
+
+  it.each([
+    ['找两家独立来源核实',2,true],['至少三个来源',3,false],['two independent sources',2,true],
+    ['请交叉验证',2,true],['不用交叉验证',1,false],['把第二个来源翻译成英文',1,false],
+  ])('interprets the requested source scope %s',(question,minimum,independent)=>{
+    expect(assistantWebRequirement(String(question))).toEqual({minimum,independent});
+  });
+
+  it('rejects private paths, credentials, fragments and cross-publisher redirects without following',async()=>{
+    for(const href of ['/internal',iana+'?token=test',pep+'#author',nasa.replace('https://','https://test@'),python+'other'])
+      expect(assistantWebReadable(href)).toBe(false);
+    for(const href of [iana,'https://www.worldcubeassociation.org/posts/post']) {
+      const fetcher=vi.fn<typeof fetch>(async()=>Response.redirect(pep,302));
+      const [result]=await readAssistantWebSources([web(href)],{signal:controller().signal,fetcher});
+      expect(result.status).toBe('temporary_failure');
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(fetcher.mock.calls[0][1]).toMatchObject({redirect:'manual',credentials:'omit'});
+    }
+  });
+
+  it('rejects mismatched document numbers and does not guess dates',async()=>{
+    const results=await readAssistantWebSources([web(pep),web(iana)],{signal:controller().signal,
+      fetcher:async()=>response('<h1 class="page-title">PEP 9 - Other document</h1><p>Unrelated body</p>'),from:'2025-01-01'});
+    expect(results[0].status).toBe('temporary_failure');
+    expect(results[1]).toMatchObject({status:'read',admissible:false,inWindow:null});
+  });
+
+  it('reselects original passages by query without another download or leaking contact data',async()=>{
+    const fetcher=vi.fn<typeof fetch>(async()=>response('<p>unrelated content</p>'.repeat(20)+'<p>shortened notation</p><p>indentation example a@test.org</p><p hidden>confidential</p>'));
+    const options={signal:controller().signal,fetcher,documents:createWebOriginals()};
+    for(const keywords of ['indentation','notation']) {
+      const [result]=await readAssistantWebSources([web(pep)],{...options,keywords});
+      expect(result.status).toBe('read');
+      if(result.status==='read') {
+        expect(result.passages).toHaveLength(12);
+        expect(result.passages.at(-1)?.text).toContain(keywords);
+        expect(JSON.stringify(result.passages)).not.toMatch(/confidential|@test/);
+      }
+    }
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('prioritizes independent publishers and counts only cited distinct original evidence across searches',async()=>{
+    const options={signal:controller().signal,requirement:assistantWebRequirement('two independent sources'),
+      fetcher:async(input:RequestInfo | URL)=>response('<p>'+ (String(input)===nasa ? iana : String(input))+'</p>')};
+    const originals=await readAssistantWebSources([pep,python,iana,nasa].map(web),options);
+    expect(originals.map(row=>row.href)).toEqual([pep,iana,nasa,python]);
+    const other=await readAssistantWebSources([web(python)],options);
+    const evidence=[{originals},{originals:other},{originals}];
+    const cited=new Set([pep,python,iana,nasa]);
+    expect(verifiedWebCoverage(evidence,cited,false)).toBe(3);
+    expect(verifiedWebCoverage(evidence,cited,true)).toBe(2);
+    expect(verifiedWebCoverage(evidence,new Set([pep,python]),true)).toBe(1);
+    expect(verifiedWebCoverage(evidence,new Set([iana,nasa]),true)).toBe(1);
+  });
+
+  it('marks two Python pages as partial when explicitly asked for independent sources',async()=>{
+    config();
+    const fetcher=vi.fn<typeof fetch>(async input=>String(input).startsWith('https://dashscope.')
+      ?stream(frames([source(1,pep),source(2,python)],'Python docs [ref_1] and [ref_2].'))
+      :response('<p>Python source '+String(input)+'</p>'));
+    const answer=await searchAssistantWeb({...call,query:'Python documentation'},'en',{signal:controller().signal,fetcher,requirement:{minimum:2,independent:true}});
+    expect(answer.evidence).toMatchObject({status:'partial',verifiedCount:1});
+    expect(answer.sources.filter(row=>row.read)).toHaveLength(2);
+  });
+});
+
+it('begins all three independent downloads together, preserving the requested source order',async()=>{
+  const hrefs=['https://peps.python.org/pep-0008/','https://www.iana.org/help/example-domains','https://science.nasa.gov/mission/hubble/'];
+  const fetcher=vi.fn<typeof fetch>(async input=>new Response('<main><p>Public evidence from '+input+'</p></main>',{headers:{'Content-Type':'text/html'}}));
+  const pending=readAssistantWebSources(hrefs.map(href=>({href,id:href,title:href})),{signal:controller().signal,fetcher});
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect((await pending).map(row=>row.href)).toEqual(hrefs);
 });

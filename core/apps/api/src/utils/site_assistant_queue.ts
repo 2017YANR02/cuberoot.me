@@ -206,7 +206,7 @@ export function assistantQueueStore(run:QueryRunner=query, transaction:QueueTran
       }));
     },
     async history(claim:AssistantClaim) {
-      return run<Message & {updates:AssistantDurableInput[]}>("SELECT m.*,COALESCE((SELECT jsonb_agg(u.payload ORDER BY u.sequence) FROM site_assistant_messages u WHERE u.target_id=m.id),'[]'::jsonb) AS updates FROM site_assistant_messages m WHERE m.conversation_id=? AND m.sequence<? AND m.target_id IS NULL AND m.state='completed' ORDER BY m.sequence DESC LIMIT 5",[claim.conversationId,claim.message.sequence]);
+      return run<Message & {updates:AssistantDurableInput[]}>("SELECT m.*,COALESCE((SELECT jsonb_agg(u.payload ORDER BY u.sequence) FROM site_assistant_messages u WHERE u.target_id=m.id),'[]'::jsonb) AS updates FROM site_assistant_messages m WHERE m.conversation_id=? AND m.sequence<? AND m.target_id IS NULL AND m.state IN ('completed','error','stopped') ORDER BY m.sequence DESC LIMIT 10",[claim.conversationId,claim.message.sequence]);
     },
     async prune() {
       // Retain paused/recoverable tasks for 30 days, never prune a live lease.

@@ -1,6 +1,7 @@
+import { assistantToolKey } from './site_assistant_policy.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
-import type { AssistantToolCall, ToolResult } from './site_assistant_tools.js';
+import type { AssistantToolCall, ToolResult, runDataTool } from './site_assistant_tools.js';
 
 export class AssistantSteered extends Error {}
 export interface AssistantExecution {
@@ -16,7 +17,7 @@ export const assistantExecutionMessages = () => execution.getStore()?.messages;
 export const assistantExecutionBoundary = () => execution.getStore()?.boundary();
 /** Keep a bounded set of independent reads in flight. Consume outcomes in
  * planner order so completion order never changes citations or tool IDs. */
-export async function readAssistantBatch<T, R>(items: readonly T[], concurrency: 2 | 4,
+export async function readAssistantBatch<T, R>(items: readonly T[], concurrency: 2 | 3 | 4,
   read: (item: T) => Promise<R>, signal?: AbortSignal): Promise<PromiseSettledResult<R>[]> {
   const results = new Array<PromiseSettledResult<R>>(items.length);
   let next = 0;
@@ -30,6 +31,69 @@ export async function readAssistantBatch<T, R>(items: readonly T[], concurrency:
   await Promise.all(Array.from({length: Math.min(concurrency, items.length)}, worker));
   signal?.throwIfAborted();
   return results;
+}
+
+// Only adjacent, validated public lookups may share a wave. Resolve the
+// wave lazily so a preceding identity lookup can stop to ask the user first.
+// Unknown tools, web budgets, private data and schema-dependent calls are barriers.
+export function independentReadBatch(calls: readonly (AssistantToolCall | undefined)[], start:number,
+  resolvedPeople:ReadonlySet<string>, called:ReadonlySet<string>, unavailable:ReadonlySet<string>) {
+  const batch=new Map<string,Parameters<typeof runDataTool>[0]>();
+  for (const call of calls.slice(start,start+4)) {
+    if (!call || unavailable.has(call.tool)) break;
+    switch (call.tool) {
+      case 'person':
+      case 'person_competitions':
+      case 'person_countries':
+        if (!resolvedPeople.has(call.wcaId)) return batch;
+        break;
+      case 'competitions':
+      case 'rankings':
+      case 'records':
+      case 'glossary':
+      case 'recon':
+        break;
+      default: return batch;
+    }
+    const key=assistantToolKey(call);
+    if (!called.has(key)) batch.set(key,call);
+  }
+  return batch;
+}
+
+// One set of reads per turn. A short preview shares the download with a
+// required lookup, but neither subscriber owns the other one's deadline.
+export function createTurnReader<T>(turn:AbortSignal,load:(url:string,signal:AbortSignal)=>Promise<T>) {
+  type Entry={work:Promise<T>;controller:AbortController;waiting:number;settled:boolean};
+  const entries=new Map<string,Entry>();
+  function start(url:string):Entry {
+    const controller=new AbortController();
+    const signal=AbortSignal.any([turn,controller.signal]);
+    const entry:Entry={controller,waiting:0,settled:false,work:Promise.resolve().then(()=>{
+      signal.throwIfAborted();
+      return load(url,signal);
+    }).finally(()=>{entry.settled=true;})};
+    entries.set(url,entry);
+    return entry;
+  }
+  return async (url:string,caller=turn):Promise<T>=>{
+    const signal=caller===turn?turn:AbortSignal.any([turn,caller]);
+    signal.throwIfAborted();
+    const entry=entries.get(url)??start(url);
+    if(entry.settled)return entry.work;
+    entry.waiting++;
+    return new Promise<T>((resolve,reject)=>{
+      const cancel=()=>{
+        if(--entry.waiting===0 && !entry.settled){
+          entries.delete(url);
+          entry.controller.abort(signal.reason);
+        }
+        reject(signal.reason);
+      };
+      signal.addEventListener('abort',cancel,{once:true});
+      entry.work.then(resolve,reject).finally(()=>signal.removeEventListener('abort',cancel));
+    });
+  };
 }
 
 // Share capacity, never responses, across requests to the same public origin.

@@ -85,13 +85,33 @@ describe.skipIf(!enabled)('assistant analysis PostgreSQL isolation and calculati
       expect(read).toHaveBeenCalledTimes(2);
     } finally { await db.unsafe('ALTER SCHEMA assistant_public_offline RENAME TO assistant_public'); }
   });
+  it('only attaches schedules for matching IDs, hosts and start dates in the counted snapshot',async()=>{
+    const question='2026 年亚洲有多少场 WCA 比赛？';
+    const scope=publicCountRequest(question,[])!;
+    const read=async(url:string)=>url.endsWith('all_upcoming_comps.json') ? [] : [
+      {id:'A',country:'CN',start_date:'2026-01-01',events:['3','333','2']},
+      {id:'B',country:'JP',start_date:'2026-02-02',events:['4']},
+      {id:'D',country:'JP',start_date:'2026-02-01',events:['5']},
+    ];
+    const count=async(reader:typeof read)=> (await publicCountAnswer(scope,'zh',signal(),{question,normalizedQuestion:question},reader)).sources[0].statistics?.competitionCount;
+    expect(await count(read)).toMatchObject({total:2,byHost:{CN:1,JP:1},byEvent:{333:1,222:1},eventCoverage:1});
+    const offline=await count(async()=>{throw Error('Offline');});
+    expect(offline).toMatchObject({total:2,byHost:{CN:1,JP:1}});
+    expect(offline).not.toHaveProperty('byEvent');
+  });
+  // The only additional public reads allowed are the two event calendars.
+  function calendarReader(unexpected:typeof fetch):typeof fetch {
+    return (input,init)=>/^https:\/\/static\.cuberoot\.me\/stats\/all_(past|upcoming)_comps\.json$/.test(String(input))
+      && (!init?.method || init.method==='GET') ? Promise.resolve(Response.json([])) : unexpected(input,init);
+  }
   it('streams the same verified annual count for two viewers in auto and deep, without a model',async()=>{
     vi.useFakeTimers({toFake:['Date']});
     try {
       // Shanghai is already in 2026, while UTC is still in 2025.
       vi.setSystemTime(new Date('2025-12-31T23:30:00Z'));
       const question='今年亚洲有多少场比赛', timeZone='Asia/Shanghai';
-      const fetcher=vi.fn<typeof fetch>();
+      const unexpected=vi.fn<typeof fetch>();
+      const fetcher=calendarReader(unexpected);
       const outputs=new Set<string>();
       for(const [uid,wcaId] of [[1,'2000TEST01'],[2,'2000TEST02']] as const) for(const mode of ['auto','deep'] as const) {
         expect(canReadPublicResult({question,provider:'openai',timeZone,history:[]})).toBe(true);
@@ -118,7 +138,7 @@ describe.skipIf(!enabled)('assistant analysis PostgreSQL isolation and calculati
         expect(unavailable.answer).toContain('暂时无法核实');
         expect(unavailable.answer).not.toContain('0 场');
       } finally { await db`UPDATE meta_historical SET updated_at=${saved[0].updated_at} WHERE key='last_imported_at'`; }
-      expect(fetcher).not.toHaveBeenCalled();
+      expect(unexpected).not.toHaveBeenCalled();
     } finally {vi.useRealTimers();}
   });
   it('answers four public count units with the same evidence for both accounts and modes',async()=>{
@@ -137,7 +157,8 @@ describe.skipIf(!enabled)('assistant analysis PostgreSQL isolation and calculati
       ['How many different countries or regions hosted competitions in Asia from 2026-01-01 to 2026-02-02?','2 distinct host countries or regions'],
     ];
     try {
-      const fetcher=vi.fn<typeof fetch>();
+      const unexpected=vi.fn<typeof fetch>();
+      const fetcher=calendarReader(unexpected);
       for (const [question,expected] of questions) {
         const replies=new Set<string>();
         for (const uid of [1,2]) for (const mode of ['auto','deep'] as const) {
@@ -152,7 +173,7 @@ describe.skipIf(!enabled)('assistant analysis PostgreSQL isolation and calculati
         }
         expect(replies.size,question).toBe(1);
       }
-      expect(fetcher).not.toHaveBeenCalled();
+      expect(unexpected).not.toHaveBeenCalled();
     } finally {vi.useRealTimers();}
   });
   it('distinguishes a missing host-country mapping from a verified empty region',async()=>{

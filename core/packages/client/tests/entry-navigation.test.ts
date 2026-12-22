@@ -88,6 +88,18 @@ describe('local entry navigation', () => {
     go('/contact');
     expect(back()).toBe('/shop');
   });
+
+  it.each([
+    '/zh/wca/comp?view=globe&country=AS&basis=wca&from=2025-01&to=2025-12',
+    '/scramble/gen?mode=batch&batchEvent=444&count=20',
+    '/zh/timer?players=net', '/timer?content=pll&source=cases&view=select',
+    '/zh/recon?favorites=true', '/tutorial/lbl?step=lesson-3', '/zh/platform/courses/a/learn/b?t=91',
+  ])('preserves scoped tool state on return to %s', source => {
+    visit(source + '&draft=ignored');
+    go('/zh/contact');
+    expect(back()).toBe(source);
+  });
+
   it('preserves recent-scramble filters and loaded count only on that page', () => {
     const source = '/zh/scramble?view=custom&method=eo&stage=xc&colors=W&moves=4&match=max&count=48&scope=recent';
     visit(source);

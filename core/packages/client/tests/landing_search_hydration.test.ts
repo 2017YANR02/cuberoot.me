@@ -56,7 +56,8 @@ vi.mock('@/hooks/useSpeechToText', () => ({
 vi.mock('@/hooks/useAssistantProvider', () => ({
   useAssistantProvider: () => ({ provider: 'bailian', providerForSend: async () => 'bailian', setProvider: vi.fn(), providers: ['bailian'], refreshProviders: vi.fn() }),
 }));
-vi.mock('@/lib/site-search', () => ({
+vi.mock('@/lib/site-search', async importOriginal => ({
+  searchKnownAlgSets: (await importOriginal<typeof import('@/lib/site-search')>()).searchKnownAlgSets,
   INITIAL_RENDER_CAP: 10,
   METRIC_LABEL_OVERRIDE: {},
   useSiteSearch: (query: string, _mode: string, options: { cards: Array<{ id: string }> }) => ({

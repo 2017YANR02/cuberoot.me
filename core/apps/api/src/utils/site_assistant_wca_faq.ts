@@ -40,7 +40,8 @@ function newcomerTopic(question:string, followUp=false):GuideTopic | undefined {
 export function firstCompetitionGuide(question:string, lang:Lang, history:readonly {role:string;content:string}[]=[]):AssistantAnswer | undefined {
   let continued=false;
   for (const turn of history) if (turn.role==='user') continued=!!newcomerTopic(turn.content,continued);
-  const topic=newcomerTopic(question,continued);
+  const topic=newcomerTopic(question,continued) ?? (lang==='zh' && finishProcedure(
+    [...history.filter(m=>m.role==='user').map(m=>m.content),question])?'signing':undefined);
   if (!topic) return;
   const zhPacking = '带上各报名项目用的合规魔方，以及能核验姓名、出生日期和代表国家或地区的证件或照片。出发前看主办方的签到说明。';
   const enPacking = 'Bring a legal puzzle for each event and documents or photos that verify your name, date of birth and citizenship. Check the organizer’s check-in instructions.';
@@ -207,4 +208,64 @@ export function ukGuideAnswer(html: string, url: string, question: string): Assi
   if (!body || body.length > 5500) return;
   const source = { id:'ukca:'+new URL(url).pathname.replace(/^\/parents-guide-/,''), href:url, title:heading, read:true };
   return {answer:paragraphs.map(line=>line+' [['+source.id+']]').join('\n\n'), sources:[source]};
+}
+
+// Training a routine is not adjudicating an incident. These are drills for
+// ordinary speedsolving, with references to the site's bilingual rulebook.
+const rehearsal={
+  start:{
+    zh:'起表前不能先拿住魔方。先确认计时器已归零。掌心朝下，双手手指接触两侧感应区，等就绪指示亮起再移开双手。确认显示从零开始走时，再碰魔方。可以先不拿魔方，单独练习起表。',
+    en:'Do not hold the puzzle while starting the timer. Reset the timer. Put your fingers on both sensors with palms facing down. Wait for the ready signal, then lift your hands. Check that time starts running before touching the puzzle. Practise this without a puzzle first.'
+  },
+  stop:{
+    zh:'先完全放开魔方，再用双手掌心向下平放在感应区停表。停表时手里还握着魔方，动作就不对。确认计时停止，保持魔方原样，等裁判检查。',
+    en:'Release the puzzle completely before stopping the timer with both hands flat on the sensors, palms down. Still holding it when you stop is incorrect. Check that the timer has stopped and leave the puzzle untouched for the judge.'
+  },
+  overview:{
+    zh:'可以这样模拟一轮普通速拧比赛。请同伴扮演裁判，模拟叫号、交魔方打乱、到位和确认准备好。揭罩后先观察，不转动魔方。按下面的顺序练习起表和停表，最后核对记录的成绩和判罚，再签字。',
+    en:'Rehearse an ordinary speedsolving attempt with a friend acting as judge. Practise responding to your group call, handing in your puzzle, taking your seat and confirming readiness. Inspect without turning after the cover comes off. Practise starting and stopping as below, then check the time and any penalties before signing.'
+  }
+};
+export function competitionRehearsal(q:string,lang:Lang,prior:readonly string[]):AssistantAnswer|undefined{
+  const exclude=/判罚|罚时|规则|条款|争议|成绩有效|DNF|\+2|计时软件|网页|功能|哪里|链接|打开|型号|报名|设备|手机|盲拧|多盲|最少步|单手|双人|上传|蓝牙|故障|图片|视频|原文|为什么|[0-9]|regulation|penalty|blindfold|one.hand|website/i;
+  const practice=/练|模拟|熟悉|自查|演练|rehears|practi[sc]/i;
+  const competition=/参赛|比赛|赛前|竞赛|速拧赛|WCA|competition/i;
+  const outside=(line:string)=>exclude.test(line.replace(/(?:双手(?:按|停表)?还是单手|单手(?:按|停表)?还是双手)/g,'双手'));
+  const timerAction=/起表|停表|开表|按停|停好|开始计时|停止计时|计时器启动/;
+  // A follow-up can narrow a referenced drill to a section. The
+  // section selector cannot grant a topic, remove a safety exclusion,
+  // or inherit coverage from an intervening unrelated practice.
+  const section=(text:string)=>text.length<52 &&
+    /只|仅|单独|专门/.test(text) && /保留|练习|只练|只看|只讲|提取|留下/.test(text) &&
+    /计时器|计时操作|起停|起表|停表/.test(text) &&
+    !/不|别|再|另外|同时|软件|手机|如何|怎么|改|删除|去掉|其他|比较|如果|分析|重写|英文|译/.test(text);
+  const narrowed=prior.length>0 && section(q) && !outside(q);
+  const detail=timerAction.test(q) && prior.length>0 && /手|指|感应|按|接触|裁判|检查|松开|拿|抓|碰|握|魔方/.test(q);
+  if((!practice.test(q) && !detail && !narrowed) || outside(q) || q.length>95)return;
+  let relevant=competition.test(q);
+  for(const line of prior.slice(-4).reverse()){
+    if(relevant)break;
+    if(!(practice.test(line) || timerAction.test(line) || section(line)) || outside(line) || /换个问题|换话题/.test(line))return;
+    relevant=competition.test(line);
+  }
+  if(!relevant)return;
+  const start=/起表|启动计时|开始计时|开表|start(?:ing)?.{0,8}timer/i.test(q);
+  const stop=/停表|停好|按停|停止计时|收尾|stop(?:ping)?.{0,8}timer/i.test(q);
+  const both=narrowed && !start && !stop;
+  const overview=!narrowed && /流程|过程|程序|模拟一|全程|routine|procedure/i.test(q) && competition.test(q);
+  if(!start && !stop && !overview && !both || /物品|要带|路线|时长|时间|几点|紧张|证件|怎么选|区别|对比|多久|复盘|手法|提速|准备什么/.test(q))return;
+  const sections:string[]=[],ids:string[]=[];
+  if(overview)sections.push(rehearsal.overview[lang]);
+  if(start || overview || both){sections.push(rehearsal.start[lang]);ids.push('A4b','A4d');}
+  if(stop || overview || both){sections.push(rehearsal.stop[lang]);ids.push('A6c','A6d');}
+  return {answer:sections.join('\n\n')+' '+ids.map(id=>'[[wca:clause:'+id+']]').join(' '),
+    sources:ids.map(id=>({id:'wca:clause:'+id,href:'/regulation/full#'+id,title:'WCA '+id,read:true}))};
+}
+
+export function finishProcedure(rows:readonly string[]){
+  return rows.length>1 && rows.length<=8 && /比赛|参赛|竞赛/.test(rows[0]) &&
+    /停表|结束计时|按停/.test(rows.join(' ')) &&
+    rows.slice(1).every(q=>/停表|按|手|拿|碰|检查|裁判|签字|成绩单|记分|计分/.test(q)) &&
+    !/罚|规则|申诉|盲|设备|设置|故障|成绩有效|条款|DNF|链接|对决|视频|跳转|换个问题/i.test(rows.join(' ')) &&
+    /签[名字]|记分|计分|成绩单|确认成绩|检查.{0,6}(对齐|魔方)|拿起|触碰/.test(rows.at(-1)!);
 }
