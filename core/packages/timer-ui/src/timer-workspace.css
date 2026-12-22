@@ -63,6 +63,24 @@
 }
 .timer-workspace[data-wide-layout] .timer-workspace-panel-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .timer-workspace[data-wide-layout] .shell-recap-rail { min-width: 0; min-height: 0; display: flex; }
+@media (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .timer-workspace > .shell-recap-rail[data-recap-motion] {
+    transition: opacity 180ms ease-out, translate 180ms ease-out, visibility 180ms;
+  }
+  .timer-workspace > .shell-recap-rail[data-recap-motion='closing'] {
+    opacity: 0;
+    translate: 18px 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition-duration: 140ms;
+  }
+  @starting-style {
+    .timer-workspace > .shell-recap-rail[data-recap-motion='open'] {
+      opacity: 0;
+      translate: 18px 0;
+    }
+  }
+}
 .timer-workspace[data-wide-layout] .shell-recap-rail > .shell-recap { flex: 1; min-width: 0; height: 100%; border-top: 0; }
 .timer-workspace[data-wide-layout] .shell-recap-rail .reconstruct-playback.has-side { grid-template-columns: minmax(0, 1fr); }
 .timer-workspace[data-wide-layout] .shell-recap-rail .reconstruct-stage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

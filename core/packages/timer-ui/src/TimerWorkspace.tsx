@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import './timer-workspace.css';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
 import '@app-foundation/navigation-ui/resize-divider.css';
@@ -26,6 +26,7 @@ export function useTimerWideLayout({ useHostContent = true }: { useHostContent?:
 
 export function TimerWorkspace({ active = true, portraitSolver = false, panelOpen = false, recap, soloLayout, resizeLabel = 'Resize panel', children, className = '', style, ...props }: HTMLAttributes<HTMLDivElement> & {
   portraitSolver?: boolean;
+  'data-live-reconstruction'?: string;
   active?: boolean; panelOpen?: boolean; recap?: ReactNode; resizeLabel?: string;
   /** Opt into the same bounded Solo canvas on Web and installed hosts. */
   soloLayout?: SoloLayout;
@@ -38,7 +39,26 @@ export function TimerWorkspace({ active = true, portraitSolver = false, panelOpe
   const hinge = active && soloLayout ? host?.hinge : undefined;
   const second = host?.secondHinge;
   const stacked = host && hinge && hinge.width > hinge.height;
-  const recapOpen = active && wide && !panelOpen && Boolean(recap);
+  const canShowRecap = active && wide && !panelOpen;
+  const recapOpen = canShowRecap && Boolean(recap);
+  const animateRecap = canShowRecap && Boolean(soloLayout) && !hinge && props['data-live-reconstruction'] == null;
+  const [lastRecap, setLastRecap] = useState<ReactNode>(null);
+  const railRef = useRef<HTMLElement>(null);
+  if (animateRecap && recap && lastRecap !== recap) setLastRecap(recap);
+  if (!animateRecap && lastRecap) setLastRecap(null);
+  const closing = !recapOpen && Boolean(animateRecap && lastRecap);
+  const railVisible = recapOpen || closing;
+  useLayoutEffect(() => {
+    if (!closing) return;
+    // Only retain the outgoing solve while the rail itself is fading.
+    const fade = railRef.current?.getAnimations?.().find(animation =>
+      'transitionProperty' in animation && animation.transitionProperty === 'opacity');
+    if (!fade) return setLastRecap(null);
+    let cancelled = false;
+    const finish = () => { if (!cancelled) setLastRecap(null); };
+    void fade.finished.then(finish, finish);
+    return () => { cancelled = true; };
+  }, [closing]);
   const workspaceRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const stage = workspaceRef.current?.querySelector<HTMLElement>('.timer-solo-main');
@@ -58,7 +78,7 @@ export function TimerWorkspace({ active = true, portraitSolver = false, panelOpe
     for (const panel of workspace.querySelectorAll('.timer-solver-rail, .timer-workspace-panel')) observer.observe(panel);
     constrain();
     return () => observer.disconnect();
-  }, [active, wide, panelOpen, recapOpen, hinge, hostLandscape]);
+  }, [active, wide, panelOpen, railVisible, hinge, hostLandscape]);
   return <div {...props} ref={workspaceRef} className={`${className}${active ? ' timer-workspace timer-no-selection' : ''}`}
     style={{ ...style, ...(hinge && host && {
       '--timer-first-pane': `${stacked ? hinge.y - host.content.y : hinge.x - host.content.x}px`,
@@ -89,12 +109,13 @@ export function TimerWorkspace({ active = true, portraitSolver = false, panelOpe
     data-fit-viewport={soloLayout ? '' : undefined} data-spacing-flow={expandedSpacing ? '' : undefined}
     data-portrait-solver={portraitSolver ? '' : undefined}
     data-wide-layout={wide || portraitSolver ? '' : undefined}
-    data-panel-open={active && (panelOpen || recapOpen) ? '' : undefined} data-recap-open={recapOpen ? '' : undefined}>
+    data-panel-open={active && (panelOpen || railVisible) ? '' : undefined} data-recap-open={railVisible ? '' : undefined}>
     {children}
     {active && wide && !hinge && (panelOpen || recapOpen) && <TimerWorkspaceDivider side="right" label={resizeLabel} />}
-    {recapOpen && (
-      <aside className="timer-workspace-panel shell-panel--rail shell-recap-rail" data-site-surface="panel" data-no-timer>
-        {recap}
+    {railVisible && (
+      <aside ref={railRef} inert={closing} data-recap-motion={animateRecap ? (closing ? 'closing' : 'open') : undefined}
+        className="timer-workspace-panel shell-panel--rail shell-recap-rail" data-site-surface="panel" data-no-timer>
+        {closing ? lastRecap : recap}
       </aside>
     )}
   </div>;
