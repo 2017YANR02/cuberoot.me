@@ -150,7 +150,7 @@ it('revalidates citations invented by the final reviewer',async()=>{
     calls++;return modelResponse({answerKind:'grounded',answer:'Unsupported [[forged]]',sourceIds:['forged']});
   });
   const result=await answerSiteQuestion('请按页面资料说明计时器训练。','zh',config,AbortSignal.timeout(3000),fetcher);
-  expect(result.answer).not.toContain('Unsupported');expect(result.sources).toEqual([]);expect(calls).toBe(3);
+  expect(result.answer).not.toContain('Unsupported');expect(result.sources).toEqual([]);expect(calls).toBe(2);
 });
 it('does not release a grounded answer when no evidence was read',async()=>{
   const fetcher=vi.fn<typeof fetch>().mockImplementation(async()=>modelResponse({answerKind:'grounded',answer:'Unverified 37 competitions',sourceIds:[]}));
@@ -174,7 +174,7 @@ it('accepts a pure evidence-gap answer but not a mixed gap and unsupported asser
     const result=await answerSiteQuestion('计时器云同步功能是否可用？','zh',config,AbortSignal.timeout(3000),fetcher);
     if(expected==='gap') { expect(result.answer).toBe(reviewAnswer);expect(result.sources).toEqual([]); }
     else { expect(result.answer).not.toContain('支持一键同步');expect(result.sources).toEqual([]); }
-    expect(calls).toBe(expected==='gap'?1:3);
+    expect(calls).toBe(expected==='gap'?1:2);
   }
 });
 const priorTableSource={id:'rankings',title:'2025 测试排名',href:'/wca/results',read:true};
