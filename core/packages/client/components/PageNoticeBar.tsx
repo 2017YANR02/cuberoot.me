@@ -185,7 +185,7 @@ export default function PageNoticeBar() {
 
   return (
     <>
-      {hasBanner && <div className="page-notice-wrap" data-home={onHome || undefined} ref={wrapRef}>
+      {hasBanner && <div className="page-notice-wrap" data-home={onHome || undefined} data-analytics-disabled="true" ref={wrapRef}>
         {membershipReminder}
         {visible.map(({ notice: n, canDismiss }) => {
           const Icon = iconFor(n);

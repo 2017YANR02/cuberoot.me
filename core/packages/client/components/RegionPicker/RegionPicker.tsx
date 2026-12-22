@@ -11,7 +11,7 @@ import { isContinentCode, type ContinentCode } from '@/lib/continent';
 import './region_picker.css';
 import { tr } from '@/i18n/tr';
 import { ClearButton } from '@/components/ClearButton';
-import { CountryPinButton } from '@/components/CountryPinButton';
+import { CountryPinButton, useCountryPinLoginHref } from '@/components/CountryPinButton';
 import { usePinnedCountries } from '@/hooks/usePinnedCountries';
 import { partitionPinnedCountries } from '@/lib/pinned-countries';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
@@ -60,9 +60,14 @@ export function RegionPicker(props: RegionPickerProps) {
   const { isZh, className, restrictTo, allLabel, searchPlaceholder } = props;
   const isMulti = props.multi === true;
 
-  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<'browse' | 'search' | null>(null);
+  const open = mode !== null;
+  // iPad WebKit reports a finger tap as "touch" on pointerdown but "mouse"
+  // on click. Let people browse before bringing up the software keyboard.
+  const directPointer = useRef(false);
   const [q, setQ] = useState('');
   const [pins, togglePin] = usePinnedCountries();
+  const pinLoginHref = useCountryPinLoginHref(open);
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   usePanelClamp(open, panelRef);
@@ -70,7 +75,7 @@ export function RegionPicker(props: RegionPickerProps) {
   useEffect(() => {
     if (!open) return;
     const handler = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      if (!rootRef.current?.contains(event.target as Node)) setMode(null);
     };
     document.addEventListener('pointerdown', handler);
     return () => document.removeEventListener('pointerdown', handler);
@@ -153,7 +158,7 @@ export function RegionPicker(props: RegionPickerProps) {
     );
   }, [countries, ql, isZh, q]);
 
-  const closeAndClear = () => { setOpen(false); setQ(''); };
+  const closeAndClear = () => { setMode(null); setQ(''); };
   const { pinned, others } = partitionPinnedCountries(countriesFiltered, pins, iso => iso);
   const selectSingle = (v: string) => {
     if (!isMulti) (props as SingleProps).onChange(v);
@@ -217,13 +222,19 @@ export function RegionPicker(props: RegionPickerProps) {
         <Flag iso2={iso} spanClassName="country-flag" imgClassName="country-flag-ct" />
         <span>{countryName(iso, isZh)}</span>
       </button>
-      <CountryPinButton name={countryName(iso, isZh)} pinned={pins.includes(iso)} onToggle={() => togglePin(iso)} />
+      <CountryPinButton loginHref={pinLoginHref} name={countryName(iso, isZh)} pinned={pins.includes(iso)} onToggle={() => togglePin(iso)} />
     </div>
   );
 
   return (
     <div ref={rootRef} className={`region-picker${className ? ` ${className}` : ''}`}>
-      <button type="button" className="region-picker-trigger" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+      <button type="button" className="region-picker-trigger" aria-expanded={open}
+        onPointerDown={event => { directPointer.current = event.pointerType === 'touch' || event.pointerType === 'pen'; }}
+        onClick={event => {
+          const browse = event.detail > 0 && directPointer.current;
+          directPointer.current = false;
+          setMode(open ? null : browse ? 'browse' : 'search');
+        }}>
         {triggerIcon}
         <span className="region-picker-label">{triggerLabel}</span>
         <ChevronDown size={14} className="region-picker-caret" aria-hidden="true" />
@@ -237,7 +248,7 @@ export function RegionPicker(props: RegionPickerProps) {
             {/* allow-manual-search: Options filter while typing; Enter selects a matching region. */}
             <input
               autoComplete="off"
-              autoFocus
+              autoFocus={mode === 'search'}
               className="region-picker-search-input"
               value={q}
               onChange={(e) => setQ(e.target.value)}

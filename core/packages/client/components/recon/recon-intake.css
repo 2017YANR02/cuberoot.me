@@ -13,6 +13,18 @@
   font-weight: 600;
 }
 .rc-actions > .ri-action { margin-block: 0; }
+.timer-solve-detail-header-actions > .ri-action {
+  margin-block: 0;
+  flex-wrap: wrap;
+}
+.timer-solve-detail-header-actions > .ri-action > .ri-button {
+  min-height: var(--detail-action-size, 44px);
+  padding: 6px var(--detail-action-padding, 8px);
+  border: 0;
+  border-radius: 999px;
+  background: var(--shell-chip);
+  white-space: nowrap;
+}
 .rc-actions > .ri-action > .ri-button {
   padding: 5px 12px; font-size: 13px; font-weight: 500; white-space: nowrap;
 }

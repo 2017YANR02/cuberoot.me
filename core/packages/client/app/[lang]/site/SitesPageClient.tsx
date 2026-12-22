@@ -50,7 +50,7 @@ import { useIsAdmin } from '@/lib/auth-store';
 import { firstGlyph } from '@/lib/first-glyph';
 import BackHome from '@/components/BackHome';
 import { ClearButton } from '@/components/ClearButton';
-import { CountryPinButton } from '@/components/CountryPinButton';
+import { CountryPinButton, useCountryPinLoginHref } from '@/components/CountryPinButton';
 import { usePinnedCountries } from '@/hooks/usePinnedCountries';
 import { partitionPinnedCountries } from '@/lib/pinned-countries';
 import PersonLink from '@/components/PersonLink';
@@ -1118,6 +1118,7 @@ function SitesPageInner({ initialSites = null, initialTopics = null }: SitesPage
   }], [methodOptions, lang]);
 
   const [countryPins, toggleCountryPin] = usePinnedCountries();
+  const pinLoginHref = useCountryPinLoginHref();
   const countryPickerGroups = useMemo<readonly PuzzlePickerGroup[]>(() => {
     const { pinned, others } = partitionPinnedCountries(countryOptions, countryPins, option => option.id);
     return [{
@@ -1699,7 +1700,7 @@ function SitesPageInner({ initialSites = null, initialTopics = null }: SitesPage
                 <PuzzlePicker
                   isZh={lang === 'zh'}
                   groups={countryPickerGroups}
-                  itemAction={item => <CountryPinButton name={item.label} pinned={countryPins.includes(item.id)} onToggle={() => toggleCountryPin(item.id)} />}
+                  itemAction={item => <CountryPinButton loginHref={pinLoginHref} name={item.label} pinned={countryPins.includes(item.id)} onToggle={() => toggleCountryPin(item.id)} />}
                   placeholderLabel={TEXTS.countries[lang]}
                   showTriggerIcon={false}
                   showItemIcons={false}

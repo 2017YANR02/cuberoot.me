@@ -3,7 +3,8 @@ import { act, createElement, type AnchorHTMLAttributes, type ReactNode } from 'r
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { usePinnedCountries } from '@/hooks/usePinnedCountries';
-import { CountryPinButton } from '@/components/CountryPinButton';
+import { CountryPinButton, useCountryPinLoginHref } from '@/components/CountryPinButton';
+import { RegionPicker } from '@/components/RegionPicker/RegionPicker';
 import { loadFlagData } from '@/lib/country-flags';
 import { loadIpCountry } from '@/lib/ip-country';
 import { changeAppLanguage } from '@/i18n/i18n-client';
@@ -47,6 +48,46 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); });
+
+it('opens a region list without the touch keyboard and keeps guest links current through shallow navigation', async () => {
+  document.body.append(host);
+  try {
+    const onChange = vi.fn();
+    const add = vi.spyOn(document, 'addEventListener');
+    await act(async () => root.render(createElement(RegionPicker, {
+      value: 'world', isZh: true, onChange, restrictTo: ['au', 'cn', 'us'],
+    })));
+    const trigger = host.querySelector<HTMLButtonElement>('.region-picker-trigger')!;
+    const input = () => host.querySelector<HTMLInputElement>('.region-picker-search-input')!;
+    const open = async (pointerType: string, detail: number) => {
+      await act(async () => {
+        if (pointerType) trigger.dispatchEvent(Object.assign(new Event('pointerdown', { bubbles: true }), { pointerType }));
+        // iPad WebKit synthesizes a mouse click after a touch pointerdown.
+        trigger.dispatchEvent(Object.assign(new MouseEvent('click', { bubbles: true, detail }), { pointerType: 'mouse' }));
+      });
+    };
+    await open('touch', 1);
+    expect(input()).toBeTruthy();
+    expect(document.activeElement).not.toBe(input());
+    const links = host.querySelectorAll<HTMLAnchorElement>('.country-pin-button');
+    expect(links).toHaveLength(3);
+    expect(add.mock.calls.filter(([type]) => type === 'focusin')).toHaveLength(1);
+    const current = '/zh/wca/comp?country=au#calendar';
+    window.history.replaceState({}, '', current);
+    await act(async () => links[0].dispatchEvent(new Event('pointerdown', { bubbles: true })));
+    for (const link of links) expect(new URL(link.href).searchParams.get('next')).toBe(current);
+    await act(async () => trigger.click());
+    await open('mouse', 1);
+    expect(document.activeElement).toBe(input());
+    await act(async () => trigger.click());
+    await open('', 0);
+    expect(document.activeElement).toBe(input());
+    expect(onChange).not.toHaveBeenCalled();
+  } finally {
+    vi.restoreAllMocks();
+    host.remove();
+  }
+});
 
 it('limits writes to the current account, supports accounts without WCA, and remembers an unpinned default', async () => {
   localStorage.setItem('cuberoot-pinned-countries', '["us"]');
@@ -154,7 +195,11 @@ it('uses a real localized login link preserving filters for guests, and a toggle
   window.history.replaceState({}, '', returnTo);
   const onToggle = vi.fn();
   const onSelect = vi.fn();
-  const view = () => createElement('div', { onClick: onSelect }, createElement(CountryPinButton, { name: '中国', pinned: false, onToggle }));
+  function Menu() {
+    const loginHref = useCountryPinLoginHref();
+    return createElement('div', { onClick: onSelect }, createElement(CountryPinButton, { loginHref, name: '中国', pinned: false, onToggle }));
+  }
+  const view = () => createElement(Menu);
   await act(async () => root.render(view()));
   const link = host.querySelector('a')!;
   expect(link.getAttribute('href')).toBe(`/zh/account?next=${encodeURIComponent(returnTo)}`);

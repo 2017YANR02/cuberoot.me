@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 vi.mock('@/components/Flag', () => ({ Flag: () => null }));
-vi.mock('@/components/CountryPinButton', () => ({ CountryPinButton: () => null }));
+vi.mock('@/components/CountryPinButton', () => ({ CountryPinButton: () => null, useCountryPinLoginHref: () => null }));
 vi.mock('@/hooks/usePinnedCountries', () => ({ usePinnedCountries: () => [[], vi.fn()] }));
 vi.mock('@/hooks/usePanelClamp', () => ({ usePanelClamp: vi.fn() }));
 vi.mock('@/i18n/tr', () => ({ tr: ({ en }: { en: string }) => en }));

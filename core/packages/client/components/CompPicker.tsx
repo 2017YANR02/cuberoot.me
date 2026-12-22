@@ -1,8 +1,9 @@
 'use client';
 // Competition search input — ported from packages/client-vite/src/components/CompPicker.tsx.
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Flag } from './Flag';
+import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { useFlagData } from '@/hooks/useFlagData';
 import { competitionSuggestions, loadCompetitionSearch, isCancelledComp, type Comp, type CompetitionSuggestionFilters } from '@/lib/comp-search';
 import { localizeCompName } from '@/lib/comp-localize';
@@ -32,6 +33,7 @@ interface Props extends CompetitionSuggestionFilters {
   inputClassName?: string;
   value: string;
   onChange: (val: string) => void;
+  onFocus?: () => void;
   onPick: (comp: Comp) => void;
   placeholder?: string;
   isZh?: boolean;
@@ -61,7 +63,7 @@ export function CompPickerSummary({ comp, isZh }: { comp: Comp; isZh: boolean })
   </>;
 }
 
-export function CompPicker({ inputId, inputClassName, value, onChange, onPick, placeholder, isZh, className, disableSuggestions, presets, onUrlPaste, hideFuture, hideNotEnded, hideCancelled, restrictComps }: Props) {
+export function CompPicker({ inputId, inputClassName, value, onChange, onFocus, onPick, placeholder, isZh, className, disableSuggestions, presets, onUrlPaste, hideFuture, hideNotEnded, hideCancelled, restrictComps }: Props) {
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState<Comp[]>([]);
   const [focused, setFocused] = useState(false);
@@ -69,29 +71,9 @@ export function CompPicker({ inputId, inputClassName, value, onChange, onPick, p
   const wrapRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
 
-  // Keep the popup fully on-screen while still showing complete comp names. It
-  // grows to its content width (max-content, capped so it always fits the
-  // viewport); if anchoring at the input's left edge would push the right edge
-  // off-screen (e.g. recon's narrow, right-offset 比赛 column), slide the whole
-  // popup left rather than narrowing it — but never past the viewport's left
-  // margin. Pure CSS can't read the input's offset, so measure it here.
-  useLayoutEffect(() => {
-    const pop = popupRef.current;
-    const wrap = wrapRef.current;
-    if (!open || !pop || !wrap) return;
-    const apply = () => {
-      pop.style.left = '0px';
-      pop.style.maxWidth = `${Math.min(480, window.innerWidth - 16)}px`;
-      const wrapLeft = wrap.getBoundingClientRect().left;
-      const w = pop.getBoundingClientRect().width;
-      const overflow = wrapLeft + w - (window.innerWidth - 8);
-      const shift = overflow > 0 ? Math.min(overflow, wrapLeft - 8) : 0;
-      pop.style.left = `${-shift}px`;
-    };
-    apply();
-    window.addEventListener('resize', apply);
-    return () => window.removeEventListener('resize', apply);
-  }, [open, results, presets]);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const showDropdown = open && (Boolean(presets?.length) || (!disableSuggestions && results.length > 0));
+  usePanelClamp(showDropdown, popupRef, inputRef);
 
   const displayValue = (() => {
     if (!isZh || focused || !value) return value;
@@ -133,6 +115,7 @@ export function CompPicker({ inputId, inputClassName, value, onChange, onPick, p
   return (
     <div ref={wrapRef} className={`comp-picker ${className ?? ''}`.trim()}>
       <input
+        ref={inputRef}
         id={inputId}
         type="text"
         className={['comp-picker-input', value ? 'comp-picker-input--with-clear' : '', inputClassName].filter(Boolean).join(' ')}
@@ -146,7 +129,12 @@ export function CompPicker({ inputId, inputClassName, value, onChange, onPick, p
           onChange(v);
           setOpen(true);
         }}
-        onFocus={() => { setFocused(true); setOpen(true); if (!disableSuggestions && !restrictComps) void loadCompetitionSearch().catch(() => {}); }}
+        onFocus={() => {
+          setFocused(true);
+          setOpen(true);
+          onFocus?.();
+          if (!disableSuggestions && !restrictComps) void loadCompetitionSearch().catch(() => {});
+        }}
         onBlur={() => { setFocused(false); }}
         placeholder={placeholder}
         autoComplete="off"
@@ -158,7 +146,7 @@ export function CompPicker({ inputId, inputClassName, value, onChange, onPick, p
           preserveFocus
         />
       )}
-      {open && ((presets && presets.length > 0) || (!disableSuggestions && results.length > 0)) && (
+      {showDropdown && (
         <div ref={popupRef} className="comp-picker-popup">
           {presets?.map((p, i) => (
             <button

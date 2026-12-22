@@ -764,7 +764,7 @@
        still scroll, with a full-size last row clear of the overlay. */
     .calc-page {
         padding-bottom: max(env(safe-area-inset-bottom, 0px),
-            var(--installed-chrome-bottom, var(--native-embed-bottom, 0px)));
+            var(--embedded-nav-clearance, var(--installed-chrome-bottom, var(--native-embed-bottom, 0px))));
     }
 
     .calc-page #numpad-grid {

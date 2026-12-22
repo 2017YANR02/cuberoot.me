@@ -18,9 +18,9 @@ body .record-select-item { color: var(--foreground); }
 
 /* Keep the check column stable across rows, even for multiline labels and
    the hidden copies used to measure nested menus. Skip action-only popups,
-   fixed grids and the appearance picker, which already has this column. */
+   fixed grids and pickers with their own check. Bottom sheets mark the trailing edge. */
 body :is(
-  .compact-select-popup:not(.accent-color-menu, .cube-orientation-grid, .deskpet-character-menu,
+  .compact-select-popup:not(.compact-select-sheet, .accent-color-menu, .cube-orientation-grid, .deskpet-character-menu,
     .hl-moves-menu, .stsv-solution-menu, .stsv-half-piece-menu)
     :is(.compact-select-option[aria-selected], .compact-select-option[aria-pressed], .account-location-option),
   .list-select-item, .region-picker-item, .record-select-item, .gen-count-combo-option, .more-menu-item,

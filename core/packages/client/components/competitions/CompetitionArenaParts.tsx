@@ -368,7 +368,7 @@ export function ArenaLocalCube({ cube, project, scramble, replay, advance }: {
       </Tooltip>
     </div>}>
     <CompetitionStageReplay source={device.connected ? replay : null} advance={device.connected ? advance : undefined} subscribe={cube.subscribeReplayTurns}>
-      <LiveCubeState facelets={ready ? cube.cube.facelets : SOLVED_SMART_CUBE_FACELETS}
+      <LiveCubeState deviceName={device.deviceName} facelets={ready ? cube.cube.facelets : SOLVED_SMART_CUBE_FACELETS}
         moves={ready ? cube.anchor.moves : NO_MOVES} algAnchored={true} liveSource={ready ? cube.anchor.anchor : undefined}
         mode="3d" language={language} quatRef={cube.quatRef}
         useGyro={ready && cube.hasGyro} calibrateToken={cube.calibration} mirror={mirrorForBrand(device.brand)}

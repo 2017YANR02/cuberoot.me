@@ -20,11 +20,10 @@ export default function DrawCompetitionPicker({
   isZh: boolean;
 }) {
   const [comps, setComps] = useState<Comp[]>([]);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">(
-    "loading",
-  );
+  const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (!attempt) return;
     const abort = new AbortController();
     setStatus("loading");
     void (async () => {
@@ -69,6 +68,7 @@ export default function DrawCompetitionPicker({
         inputClassName="draw-input"
         value={value}
         onChange={onChange}
+        onFocus={() => setAttempt((n) => n || 1)}
         isZh={isZh}
         restrictComps={comps}
         placeholder={tr({ zh: "搜索比赛", en: "Search competitions" })}

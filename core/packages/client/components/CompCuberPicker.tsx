@@ -15,6 +15,7 @@ import { extractCompIdFromUrl } from './CompPicker';
 import { loadCompetitionSearch, searchComps, isCancelledComp, type Comp } from '@/lib/comp-search';
 import { compLinkProps } from '@/lib/comp-link';
 import { personFlagIso2 } from '@/lib/country-flags';
+import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { useFlagData } from '@/hooks/useFlagData';
 import { localizeCompName } from '@/lib/comp-localize';
 import { localizeCity } from '@/lib/city-localize';
@@ -173,6 +174,11 @@ export function CompCuberPicker({
   };
 
   // 选了选手 → 展示 chip(与 WcaPersonPicker 一致),清掉则回到输入框
+  const popupRef = useRef<HTMLDivElement>(null);
+  const showDropdown = !cuber && open && query.trim() !== ''
+    && (cuberResults.length > 0 || compResults.length > 0 || loading);
+  usePanelClamp(showDropdown, popupRef, inputRef);
+
   if (cuber) {
     return (
       <div ref={wrapRef} className={`comp-picker ${className ?? ''}`.trim()}>
@@ -190,9 +196,6 @@ export function CompCuberPicker({
       </div>
     );
   }
-
-  const showDropdown = open && query.trim() !== ''
-    && (cuberResults.length > 0 || compResults.length > 0 || loading);
 
   return (
     <div ref={wrapRef} className={`comp-picker ${className ?? ''}`.trim()}>
@@ -229,7 +232,7 @@ export function CompCuberPicker({
         />
       )}
       {showDropdown && (
-        <div className="comp-picker-popup">
+        <div ref={popupRef} className="comp-picker-popup">
           {compResults.length > 0 && (
             <div className="cuber-search-section">
               <div className="cuber-search-section-label">{tr({ zh: '比赛', en: 'Competitions'

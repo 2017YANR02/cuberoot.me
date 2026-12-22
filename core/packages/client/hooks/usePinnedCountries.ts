@@ -32,17 +32,20 @@ function subscribe(notify: () => void) {
   };
 }
 
-export function usePinnedCountries() {
+const inactive = () => () => {};
+
+export function usePinnedCountries(enabled = true) {
   const user = useAuthUser();
-  const key = pinnedCountriesKey(user);
-  const wcaId = user?.wcaId.trim().toUpperCase() ?? '';
+  const key = enabled ? pinnedCountriesKey(user) : null;
+  const wcaId = enabled ? user?.wcaId?.trim().toUpperCase() ?? '' : '';
   const [, setFlagVersion] = useState(0);
   const [ipCountry, setIpCountry] = useState('');
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     void loadIpCountry().then(country => { if (!cancelled) setIpCountry(country); });
     return () => { cancelled = true; };
-  }, []);
+  }, [enabled]);
   useEffect(() => {
     if (!wcaId) return;
     let cancelled = false;
@@ -51,7 +54,7 @@ export function usePinnedCountries() {
   }, [wcaId]);
 
   const snapshot = useCallback(() => key ? read(key) : null, [key]);
-  const raw = useSyncExternalStore(subscribe, snapshot, () => null);
+  const raw = useSyncExternalStore(enabled ? subscribe : inactive, snapshot, () => null);
   const country = wcaId ? personFlagIso2(wcaId) : '';
   // Identity defaults remain available independently of manual menu preferences.
   const defaultCountries = useMemo(() => resolvePinnedCountries(null, country, ipCountry), [country, ipCountry]);

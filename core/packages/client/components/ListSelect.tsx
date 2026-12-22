@@ -14,7 +14,7 @@ import { Flag } from '@/components/Flag';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { tr } from '@/i18n/tr';
 import './ListSelect.css';
-import { CountryPinButton } from '@/components/CountryPinButton';
+import { CountryPinButton, useCountryPinLoginHref } from '@/components/CountryPinButton';
 import { usePinnedCountries } from '@/hooks/usePinnedCountries';
 import { partitionPinnedCountries } from '@/lib/pinned-countries';
 
@@ -75,8 +75,9 @@ interface ListSelectProps {
 }
 
 export function ListSelect({ portal = false, popupClassName = 'wca-relation-filter-popup', showArrow = true, hideSelectedLabel = false, selectedLabel, items, value, onChange, allLabel, className, searchable, onOpen, clearable = true, maxVisible, searchPlaceholder, pinCountries = false, disabled = false, ariaLabel }: ListSelectProps) {
-  const [pins, togglePin] = usePinnedCountries();
+  const [pins, togglePin] = usePinnedCountries(pinCountries);
   const [open, setOpen] = useState(false);
+  const pinLoginHref = useCountryPinLoginHref(pinCountries && (open || portal));
   const [query, setQuery] = useState('');
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const ref = useRef<HTMLDivElement>(null);
@@ -173,7 +174,7 @@ export function ListSelect({ portal = false, popupClassName = 'wca-relation-filt
     return <Fragment key={`item:${item.value}`}>
       {item.separatorBefore && <div className="list-select-separator" aria-hidden />}
       {pinCountries && item.country && !item.disabled ? <div className="country-pin-row">{button}
-        <CountryPinButton name={item.label} pinned={pins.includes(item.country.toLowerCase())} onToggle={() => togglePin(item.country!)} />
+        <CountryPinButton loginHref={pinLoginHref} name={item.label} pinned={pins.includes(item.country.toLowerCase())} onToggle={() => togglePin(item.country!)} />
       </div> : button}
     </Fragment>;
   };
