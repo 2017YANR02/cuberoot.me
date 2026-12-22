@@ -82,6 +82,33 @@ function sharedLimit(action: 'challenge' | 'rate_limit', limit: number, window: 
   return { mitigate: { action: 'rate_limit', actionDuration: null,
     rateLimit: { action, algo: 'fixed_window', keys: ['ja4'], limit, window } } };
 }
+// Two independent ceilings, evaluated before the challenge. A solved challenge,
+// a session cookie or a different IP must never reset either counter. Use the
+// actual product tokens, not broad substrings like "Apple" or "Google".
+const nonPlatform = NORMAL_AGENTS.map(pattern => agent('^(?!.*' + insensitive(pattern) + ').*$'));
+export const detailData = details;
+const detailOrData = '(?:' + detailPages + '|' + detailData + ')';
+export const CEILINGS = [
+  {
+    name: 'Crawl guard - document ceiling', active: true,
+    conditionGroup: [{ conditions: [
+      read, { type: 'path', op: 're', value: detailPages },
+      { type: 'header', key: 'rsc', op: 'nex' },
+      { type: 'header', key: 'next-router-prefetch', op: 'nex' },
+      ...nonPlatform,
+    ] }],
+    action: sharedLimit('rate_limit', 48, 300),
+  },
+  {
+    // Higher allowance for legitimate Next.js prefetches, RSC and data loads.
+    // These headers change the allowance, never disable rate limiting.
+    name: 'Crawl guard - detail read ceiling', active: true,
+    conditionGroup: [{ conditions: [
+      read, { type: 'path', op: 're', value: detailOrData }, ...nonPlatform,
+    ] }],
+    action: sharedLimit('rate_limit', 180, 300),
+  },
+];
 export const DISTRIBUTED_RULES = [
   {
     name: 'Crawl guard - bulk indexers', active: true,
@@ -93,6 +120,7 @@ export const DISTRIBUTED_RULES = [
     conditionGroup: [{ conditions: [read, content, agent(otherBots)] }],
     action: sharedLimit('rate_limit', 20, 60),
   },
+  ...CEILINGS,
   {
     name: 'Crawl guard - detail pages', active: true,
     conditionGroup: [{ conditions: [

@@ -48,7 +48,10 @@ let inc=readFileSync(process.argv[3] || 'ops/nginx/competition-access.inc','utf8
 const limitsPath = process.argv[2] || 'ops/nginx/01-traffic-limits.conf';
 const scannerPath = join(dirname(limitsPath), limitsPath.endsWith('.new') ? '02-scanner-ban.conf.new' : '02-scanner-ban.conf');
 writeFileSync(dir + '/bans.tsv', '');
-const scanner = readFileSync(scannerPath, 'utf8').replaceAll('/var/lib/cuberoot-scanner/bans.tsv', dir + '/bans.tsv');
+// Deterministic clock in the isolated fixture only. Exercise the actual
+// window boundary without risking a real 5-minute rollover during the test.
+const scanner = readFileSync(scannerPath, 'utf8').replaceAll('/var/lib/cuberoot-scanner/bans.tsv', dir + '/bans.tsv')
+  .replace('local now = ngx.time()', 'local now = 1800000010 + (tonumber(ngx.var.http_x_test_elapsed) or 0)');
 const staticPath = join(dirname(limitsPath), limitsPath.endsWith('.new') ? 'static.cuberoot.me.conf.new' : 'static.cuberoot.me.conf');
 const staticVhost = readFileSync(staticPath, 'utf8');
 const snapshotLocation = staticVhost.match(/    location \^~ \/stats\/comp\/ \{[^}]+\}/)?.[0];
@@ -72,7 +75,7 @@ writeFileSync(dir+'/nginx.conf',`daemon off; master_process off; pid ${dir}/ngin
   location / { content_by_lua_block { ngx.say('mock page') } } } }`);
 execFileSync('nginx',['-t','-p',dir+'/','-c',dir+'/nginx.conf']);const child=spawn('nginx',['-p',dir+'/','-c',dir+'/nginx.conf']);
 const nginxExited = once(child, 'exit');
-async function get(path,headers={}){return new Promise((resolve,reject)=> {const req=request({host:'127.0.0.1',port,path,headers:{host:'cuberoot.me',...headers}},res=>{res.resume();res.on('end',()=>resolve({status:res.statusCode,headers:res.headers}));});req.on('error',err=>reject(new Error(path + ' ' + String(headers['user-agent'] || '') + ': ' + err.message)));req.end();});}
+async function get(path,headers={},method='GET'){return new Promise((resolve,reject)=> {const req=request({method,host:'127.0.0.1',port,path,headers:{host:'cuberoot.me',...headers}},res=>{res.resume();res.on('end',()=>resolve({status:res.statusCode,headers:res.headers}));});req.on('error',err=>reject(new Error(path + ' ' + String(headers['user-agent'] || '') + ': ' + err.message)));req.end();});}
 try {
 for(let n=0;n<40;n++){try{await get('/ready');break;}catch{await new Promise(r=>setTimeout(r,50));}}
 for (const [agent, ip, status] of [
@@ -218,7 +221,7 @@ for (const ua of ["Googlebot","bingbot","GPTBot","OAI-SearchBot","ChatGPT-User",
 }
 for (let n=0; n<20; n++) assert.equal((await get('/wiki', client(n, 'AnotherBot/1.0'))).status, 200);
 assert.equal((await get('/wiki', client(21, 'AnotherBot/1.0'))).status, 429);
-for (let n=0; n<25; n++) {
+for (let n=0; n<60; n++) {
   assert.equal((await get('/wca/comp/Hot', client(n, 'Many visitors'))).status, 200);
   assert.equal((await get('/wca/persons/P' + n, client(1, 'One reader'))).status, 200);
 }
@@ -228,6 +231,35 @@ assert.equal((await get('/wca/comp/Final', { ...client(18), cookie: '__Secure-cu
 assert.equal((await get('/wca/comp/Final', { ...client(19), rsc: '1' })).status, 200);
 assert.equal((await get('/zh/timer', client(19))).status, 200);
 assert.equal((await get('/_origin/_next/static/chunks/bundle.js', client(19))).status, 200);
+// Rotate IPs, locale, browser build and host. Even a good proof cannot reset
+// the shared counter, and blocked requests must not reach the verifier.
+const verified = n => ({
+  ...client(n, 'Mozilla/5.0 (X11; Linux x86_64) Chrome/159.0.0.' + n),
+  host: ['cuberoot.me','next.cuberoot.me','www.cuberoot.me'][n%3],
+  cookie: '__Secure-cuberoot_comp_manual=verified',
+});
+for (let n=0; n<48; n++) {
+  assert.equal((await get((n%2 ? '/zh/wca/persons/' : '/en/contests/persons/')+n,verified(n))).status,200);
+}
+const beforeHard = verifierReads;
+for (const method of ['GET','HEAD']) {
+  const over = await get('/wca/persons/Over',verified(49),method);
+  assert.equal(over.status,429);
+  assert.equal(over.headers['retry-after'],'290');
+  assert.match(over.headers['cache-control'],/no-store/);
+}
+assert.equal(verifierReads,beforeHard);
+assert.equal((await get('/wca/persons/Over',{...verified(49),'x-test-elapsed':'290'})).status,200);
+assert.equal((await get('/zh/timer',verified(50))).status,200);
+assert.equal((await get('/wca/persons/Over',client(3,'Unrelated browser'))).status,200);
+for (let n=0; n<181; n++) {
+  const h={...verified(n), 'user-agent':'Second browser', 'x-test-ip':'203.0.113.'+(n%12+1)};
+  const path = n%3 === 0 ? '/api/comp/Event'+n : '/alg/3x3/'+n;
+  if (n%3 === 1) h.rsc='1';
+  if (n%3 === 2) h['next-router-prefetch']='1';
+  assert.equal((await get(path,h)).status,n<180?200:429,path);
+}
+console.log('PASS: post-proof ceilings, mixed detail and data reads, bounded cooldown');
 // Reuse one connection across the per-IP threshold with alternating proof
 // states. A short happy-path check missed a worker exit on repeated captures.
 for (let n=0; n<340; n++) {

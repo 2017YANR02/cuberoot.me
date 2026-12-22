@@ -13,7 +13,12 @@ test('permanent competition denials stay outside the rolling rule range', () => 
  assert.deepEqual(incidentRuleLayout([top, cn, open]), { chinaIndex: 1, openModeIndex: 2, firstManagedIndex: 3 });
  const adaptive = CRAWL_RULES.map(({name}, i) => ({ id: String(i), name }));
  const distributed = DISTRIBUTED_RULES.map(({name}, i) => ({id: 'guard-' + i, name}));
- assert.equal(incidentRuleLayout([top, permanent, ...distributed, ...adaptive, cn, open]).firstManagedIndex, 10);
+ assert.equal(incidentRuleLayout([top, permanent, ...distributed, ...adaptive, cn, open]).firstManagedIndex, 12);
+ // During the two-step WAF rollout the old, one-ceiling and final layouts
+ // must all keep the IP relay below the open-mode bypass.
+ for (const partial of [distributed.filter(r => !r.name.endsWith('ceiling')), distributed.filter(r => !r.name.endsWith('read ceiling'))]) {
+   assert.equal(incidentRuleLayout([top, permanent, ...partial, ...adaptive, cn, open]).firstManagedIndex, 7 + partial.length);
+ }
  assert.equal(incidentRuleLayout([top, permanent, ...adaptive, cn, open]).firstManagedIndex, 7);
  assert.throws(() => incidentRuleLayout([top, ...adaptive.reverse(), cn, open]), /rule order changed/);
  assert.throws(() => incidentRuleLayout([top, { id: 'unexpected' }, cn, open]), /rule order changed/);
@@ -26,7 +31,7 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
  for (const pattern of ['\\b(?:' + BULK_CRAWLERS.join('|') + ')\\b', ...NORMAL_AGENTS, crawlerFamily, detailPages]) {
    assert.ok(nginx.includes('[[' + pattern + ']]'), pattern);
  }
- const [bulk, other, detail] = DISTRIBUTED_RULES;
+ const [bulk, other, documents, reads, detail] = DISTRIBUTED_RULES;
  const agentMatches = (rule, ua) => rule.conditionGroup.some(g => g.conditions
    .filter(c => c.type === 'user_agent').every(c => new RegExp(c.value).test(ua) !== Boolean(c.neg)));
  for (const name of BULK_CRAWLERS) {
@@ -43,12 +48,45 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
  // AppleWebKit is a common browser token, not a signal that Apple runs the crawler.
  assert.ok(agentMatches(other, 'Mozilla/5.0 AppleWebKit/537.36 (compatible; ExampleCrawler/3.0)'));
  assert.ok(agentMatches(detail, 'Mozilla/5.0 Chrome/158.0 Safari/537.36'));
+ for (const rule of [documents, reads]) {
+   assert.ok(agentMatches(rule, 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/159.0.0.0 Safari/537.36'));
+   for (const name of NORMAL_AGENTS.flatMap(s => s.slice(5,-3).split('|'))) {
+     assert.equal(agentMatches(rule, 'Mozilla/5.0 (' + name.toLowerCase() + '/1.0)'), false, name);
+   }
+ }
  for (const rule of [other, detail]) assert.deepEqual(rule.action.mitigate.rateLimit.keys, ['ja4']);
  assert.equal(detail.action.mitigate.rateLimit.action, 'challenge');
  assert.ok(detail.conditionGroup[0].conditions.some(c => c.key === 'rsc' && c.op === 'nex'));
  assert.ok(detail.conditionGroup[0].conditions.some(c => c.key === 'cookie' && c.op === 'nex'));
  for (const path of ['/api/comp/Test', '/account', '/timer', '/competition-verify', '/_next/static/chunks/a.js']) {
    assert.equal(new RegExp(detailPages).test(path), false);
+ }
+});
+test('hard limits precede the challenge and survive cookies, source rotation and alternate data reads', () => {
+ const [, , documents, reads, challenge] = DISTRIBUTED_RULES;
+ assert.match(challenge.name, /detail pages/);
+ const matches = (rule, path, headers = {}, method = 'GET') => rule.conditionGroup.some(group =>
+   group.conditions.every(c => {
+     if (c.type === 'method') return c.op === 'inc' && c.value.includes(method);
+     if (c.type === 'path') return new RegExp(c.value).test(path);
+     if (c.type === 'user_agent') return new RegExp(c.value).test('Mozilla/5.0 Chrome/159.0.0.0');
+     if (c.type === 'header') return c.op === 'nex' && !(c.key in headers);
+     assert.fail(c.type);
+   }));
+ for (const [rule,limit] of [[documents,48],[reads,180]]) {
+   assert.deepEqual(rule.action.mitigate.rateLimit, {action:'rate_limit',algo:'fixed_window',keys:['ja4'],limit,window:300});
+   for (const path of ['/wca/persons/A','/zh/contests/persons/B','/en/wca/comp/C/result/333','/alg/3x3','/recon/4']) {
+     assert.ok(matches(rule,path,{cookie:'proof=verified'}));
+     assert.ok(matches(rule,path,{},'HEAD'));
+     assert.ok(!matches(rule,path,{},'POST'));
+   }
+   for (const path of ['/api/comp/access','/account','/zh/timer','/competition-verify','/robots.txt','/_next/static/chunks/a.js']) {
+     assert.ok(!matches(rule,path),path);
+   }
+ }
+ for (const [path,headers] of [['/api/comp/Event',{}],['/wca/persons/A',{rsc:'1'}],['/wca/persons/A',{'next-router-prefetch':'1'}]]) {
+   assert.ok(!matches(documents,path,headers));
+   assert.ok(matches(reads,path,headers));
  }
 });
 test('global budgets separate documents, RSC, detail JSON and bundles without regional filters', () => {
