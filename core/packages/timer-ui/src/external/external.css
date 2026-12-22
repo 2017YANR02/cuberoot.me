@@ -73,6 +73,33 @@
 .bluetooth-modal h2 { padding-right: 38px; }
 .timer-modal .bt-timer-heading { display: flex; align-items: center; gap: 6px; }
 .bt-timer-heading svg { flex: none; }
+.timer-smart-cube-device__modal.bluetooth-modal.bt-timer-modal {
+  width: min(360px, calc(100vw - 16px));
+}
+.bt-timer-modal .bt-timer-content,
+.bt-timer-modal .bt-timer-content > .modal-section,
+.bt-timer-content [role="list"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.bt-timer-content [role="list"] { gap: 8px; }
+.bt-timer-modal .bt-timer-content p { margin: 0; }
+.bt-timer-modal .bt-timer-content .bt-tip {
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.bt-timer-modal .bt-connect-btn {
+  min-height: 40px;
+  justify-content: center;
+  max-width: 100%;
+}
+.bt-timer-modal .bt-connect-btn:disabled { cursor: default; }
+.bt-timer-content [role="listitem"] .bt-connect-btn { width: 100%; }
 .bluetooth-modal h3 { margin: 0 0 8px; font-size: 14px; }
 .bluetooth-modal .bt-modal-close {
   position: absolute;
@@ -80,6 +107,23 @@
   right: 12px;
   width: 32px;
   height: 32px;
+}
+.bluetooth-modal .bt-copy-log {
+  display: block;
+  margin: 10px auto 0;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.bluetooth-modal .bt-copy-log:is(:hover, :focus-visible) {
+  color: var(--foreground);
+  background: var(--shell-hover);
 }
 .bluetooth-modal .bt-warn {
   background: color-mix(in srgb, var(--signal-warning) 8%, transparent);

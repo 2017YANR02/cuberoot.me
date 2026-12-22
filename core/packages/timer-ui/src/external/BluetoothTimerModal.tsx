@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useState, type RefObject } from 'react';
 import { ClearButton } from '../ClearButton';
 import { Bluetooth, ExternalLink } from 'lucide-react';
-import { useDeviceModal } from './use-device-modal';
+import '../smart-cube-device-modal.css';
+import { TimerSmartCubeDeviceModal } from '../TimerSmartCubeDeviceModal';
 import type { ExternalTimerLocalize } from './types';
 import { normalizeMac } from '@cuberoot/shared/timer/external/mac';
 import { formatBluetoothError, isBluetoothSelectionCancelled } from '@cuberoot/shared/user-error';
@@ -13,7 +14,7 @@ import { formatMs } from '@cuberoot/shared/timer';
 
 export interface BluetoothTimerModalProps {
   localize: ExternalTimerLocalize;
-  compact?: boolean;
+  anchorRef?: RefObject<HTMLButtonElement | null>;
   devices?: readonly {id: string; name: string; rssi?: number}[];
   onSelectDevice?(id: string): void;
   supported?: boolean;
@@ -34,16 +35,13 @@ function connectErrorMessage(err: unknown, tr: ExternalTimerLocalize): string {
 
 export default function BluetoothTimerModal({
   timer, devices, onSelectDevice,
-  localize: tr, compact = false, supported = true, advice,
+  localize: tr, anchorRef, supported = true, advice,
   connectAttempt,
   macPrompt,
   onSubmitMac,
   onCancelMac,
   onClose,
 }: BluetoothTimerModalProps) {
-  const titleId = useId();
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-  const isMobile = compact;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [macInput, setMacInput] = useState('');
@@ -79,7 +77,7 @@ export default function BluetoothTimerModal({
     } finally {
       setBusy(false);
     }
-  }, [timer]);
+  }, [timer, tr]);
 
   useEffect(() => {
     if (!connectAttempt) return;
@@ -111,32 +109,23 @@ export default function BluetoothTimerModal({
     onSubmitMac(normalized);
   }, [macInput, onSubmitMac]);
 
-
-
-  const backdrop = useDeviceModal(dialogRef, close);
   return (
-    <div data-no-timer {...backdrop} className="timer-modal-overlay" style={isMobile ? { padding: 8 } : undefined}>
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        data-site-surface="popover" className="timer-modal bluetooth-modal bt-timer-modal" data-af-glass-optics="frosted"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        style={isMobile ? { padding: 14, maxWidth: '100%', maxHeight: '90dvh' } : undefined}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <h2 id={titleId} className="bt-timer-heading">
-          <Bluetooth size={20} />
-          {tr(copy.title)}
-        </h2>
-
+    <TimerSmartCubeDeviceModal
+      popover
+      anchorRef={anchorRef}
+      className="timer-modal bluetooth-modal bt-timer-modal"
+      language={tr({ zh: 'zh', en: 'en' }) === 'zh' ? 'zh' : 'en'}
+      title={tr(copy.title)}
+      snapshot={{ phase: connected ? 'connected' : busy ? 'connecting' : 'idle' }}
+      onClose={close}
+      overrideBody={<div className="bt-timer-content">
         {macPrompt && (
           <div className="modal-section">
-            <p style={{ marginTop: 0 }}>
+            <p>
               {tr(bluetoothTimerMacInstructions(macPrompt.deviceName))}
             </p>
             <input
+              data-autofocus
               value={macInput}
               onChange={(event) => {
                 setMacInput(event.target.value);
@@ -155,7 +144,7 @@ export default function BluetoothTimerModal({
             <p className="bt-tip">
               {tr(copy.macTip)}
             </p>
-            <div className="modal-actions" style={isMobile ? { flexDirection: 'column', alignItems: 'stretch' } : undefined}>
+            <div className="modal-actions">
               <button className="primary modal-action-btn" onClick={submitMac}>
                 {tr(copy.submitMac)}
               </button>
@@ -185,7 +174,7 @@ export default function BluetoothTimerModal({
 
         {!macPrompt && supported && !connected && (
           <div className="modal-section">
-            <p style={{ marginTop: 0 }}>
+            <p>
               {tr(copy.instructions)}
             </p>
             <p className="bt-tip">
@@ -212,7 +201,7 @@ export default function BluetoothTimerModal({
                   {tr({ zh: '已连接', en: 'Connected' })}
                 </span>
               </div>
-              <dl style={{ margin: '10px 0 0', display: 'grid', gridTemplateColumns: 'max-content max-content', gap: '4px 14px' }}>
+              <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'max-content minmax(0, 1fr)', gap: '4px 14px' }}>
                 <dt className="bt-label">{tr(copy.device)}</dt>
                 <dd style={{ margin: 0 }}>{tr(BLUETOOTH_TIMER_KIND_LABELS[timer.status.kind])}</dd>
                 <dt className="bt-label">{tr(copy.state)}</dt>
@@ -229,19 +218,14 @@ export default function BluetoothTimerModal({
           </>
         )}
 
-        {!macPrompt && (
-          <div className="modal-actions" style={isMobile ? { flexDirection: 'column', alignItems: 'stretch' } : undefined}>
-            {connected && (
-              <button className="danger modal-action-btn" onClick={timer.disconnect}>
-                {tr({ zh: '断开', en: 'Disconnect' })}
-              </button>
-            )}
-            <button className="modal-action-btn" onClick={close}>
-              {tr({ zh: '关闭', en: 'Close' })}
+        {!macPrompt && connected && (
+          <div className="modal-actions">
+            <button className="danger modal-action-btn" onClick={timer.disconnect}>
+              {tr({ zh: '断开', en: 'Disconnect' })}
             </button>
           </div>
         )}
-      </div>
-    </div>
+      </div>}
+    />
   );
 }

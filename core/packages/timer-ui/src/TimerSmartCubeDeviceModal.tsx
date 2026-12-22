@@ -39,6 +39,7 @@ export type TimerSmartCubeAvailableDevice = TimerDeviceAvailableDevice;
 
 export interface TimerSmartCubeDeviceModalProps {
   anchorRef?: RefObject<HTMLButtonElement | null>;
+  popover?: boolean;
   anchorAlign?: 'start' | 'end';
   availableDevices?: readonly TimerSmartCubeAvailableDevice[];
   devicePickerLabels?: { scan: string; empty: string };
@@ -74,6 +75,7 @@ type DeviceAction = 'connect' | 'disconnect' | 'reset' | null;
 /** Shared smart-cube status and recovery surface. Hosts only provide transport actions. */
 export function TimerSmartCubeDeviceModal({
   anchorRef,
+  popover = false,
   anchorAlign = 'start',
   availableDevices,
   devicePickerLabels,
@@ -98,7 +100,7 @@ export function TimerSmartCubeDeviceModal({
   snapshot,
   title,
 }: TimerSmartCubeDeviceModalProps) {
-  const anchored = Boolean(anchorRef?.current);
+  const anchored = popover || Boolean(anchorRef?.current);
   const { motionRef, close: onClose } = useDialogMotion(onClosed, { sheet: !anchored });
   const copy = TIMER_SMART_CUBE_DEVICE_COPY[language];
   const [macInput, setMacInput] = useState('');
@@ -137,7 +139,16 @@ export function TimerSmartCubeDeviceModal({
     const position = () => {
       const panel = dialogRef.current;
       const anchor = anchorRef?.current;
-      if (!panel || !anchor) return;
+      if (!panel) return;
+      if (!anchor) {
+        // A native menu can open the device panel without a DOM trigger.
+        const viewport = getUsableViewport();
+        panel.style.left = `${viewport.offsetLeft + 8}px`;
+        panel.style.top = `${viewport.offsetTop + 8}px`;
+        panel.style.maxWidth = `${Math.max(0, viewport.width - 16)}px`;
+        panel.style.maxHeight = `${Math.max(0, viewport.height - 16)}px`;
+        return;
+      }
       const rect = anchor.getBoundingClientRect();
       const viewport = getUsableViewport(rect);
       const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;

@@ -6770,7 +6770,7 @@ children: <>
       {(timerMode === 1 || timerMode === 'net') && renderSmartCubeDevice()}
 
       {openOverlay === TIMER_OVERLAY_IDS.smartTimerDevice && <BluetoothTimerModal
-        localize={value => value[language]} compact={!wideLayout}
+        anchorRef={bluetoothButtonRef} localize={value => value[language]}
         devices={external.devices} onSelectDevice={external.selectDevice}
         timer={{...external.timer, connect: connectExternalTimer}} macPrompt={external.macPrompt}
         connectAttempt={externalConnectAttempt?.kind === 'smart-timer' ? externalConnectAttempt.promise : null}

@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { TimerPreScrambleSettings, TimerSmartCubeSettingsFields } from '@cuberoot/timer-ui';
-import { WebTimerDeviceCenter, useWebCubePicker } from '@/app/[lang]/timer/_shared/WebTimerDevices';
+import { WebTimerDeviceCenter, useBluetoothButtonRef, useWebCubePicker } from '@/app/[lang]/timer/_shared/WebTimerDevices';
 import BoolToggle from '@/components/BoolToggle';
 import '@/components/wca-source.css';
 import '@cuberoot/timer-ui/timer-settings-panel.css';
@@ -49,7 +49,7 @@ export default function SmartCubeRow({ supported, externalTimerActive, state, is
   const { cube, pool, activeId, stopStep, reason, view, setView, macPrompt, submitMac, cancelMac, practiceMode } = state;
   const settings = useSettings();
   const mode = view === 'timer' ? settings.liveCubeView : view;
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useBluetoothButtonRef();
   const connection = useSmartCubeConnection(pool.first, cancelMac);
   useEffect(() => {
     if (macPrompt) onOpenChange(true);

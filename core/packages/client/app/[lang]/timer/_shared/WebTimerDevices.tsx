@@ -28,6 +28,7 @@ interface Input {
 }
 
 function useDeviceSession() {
+  const bluetoothButtonRef = useRef<HTMLButtonElement>(null);
   const input = useRef<Input | null>(null);
   const [bluetoothTimerOpen, setBluetoothTimerOpen] = useState(false);
   const [bluetoothTimerConnectAttempt, setBluetoothTimerConnectAttempt] = useState<Promise<void> | null>(null);
@@ -100,7 +101,7 @@ function useDeviceSession() {
   const dialogs = open ? <>
     {stackmatOpen && <StackmatModal stackmat={stackmat} connectAttempt={stackmatConnectAttempt}
       onClose={() => { setStackmatOpen(false); setStackmatConnectAttempt(null); }} />}
-    {bluetoothTimerOpen && <BluetoothTimerModal timer={bluetoothTimer} connectAttempt={bluetoothTimerConnectAttempt}
+    {bluetoothTimerOpen && <BluetoothTimerModal anchorRef={bluetoothButtonRef} timer={bluetoothTimer} connectAttempt={bluetoothTimerConnectAttempt}
       macPrompt={macPrompt} onSubmitMac={resolveMac} onCancelMac={() => resolveMac(null)}
       onClose={() => {
         resolveMac(null);
@@ -112,7 +113,7 @@ function useDeviceSession() {
   const bluetooth = bluetoothTimer.status.connected;
   const listening = stackmat.status.listening;
   return useMemo(() => ({
-    input, dialogs, connectStackmat, connectExternalBluetooth, connectPickedTimer,
+    input, dialogs, bluetoothButtonRef, connectStackmat, connectExternalBluetooth, connectPickedTimer,
     open, bluetooth, stackmat: listening,
   }), [dialogs, connectStackmat, connectExternalBluetooth, connectPickedTimer, open, bluetooth, listening]);
 }
@@ -128,6 +129,10 @@ function DeviceSession({ children }: { children: ReactNode }) {
 export function WebTimerDevices({ children }: { children: ReactNode }) {
   const parent = useContext(Devices);
   return parent ? children : <DeviceSession>{children}</DeviceSession>;
+}
+
+export function useBluetoothButtonRef() {
+  return useContext(Devices)!.bluetoothButtonRef;
 }
 
 export function useTimerDeviceInput(handlers: Input) {

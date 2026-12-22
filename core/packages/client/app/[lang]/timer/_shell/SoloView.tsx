@@ -2868,7 +2868,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
   const [migrating, setMigrating] = useState(false);
   const closeSettings = useCallback(() => { setSettingsOpen(false); setMigrating(false); }, []);
   const [bluetoothOpen, setBluetoothOpen] = useState(false);
-  const bluetoothButtonRef = useRef<HTMLButtonElement>(null);
+  const bluetoothButtonRef = devices.bluetoothButtonRef;
   const cancelCubeMac = useCallback(() => {
     if (macResolverRef.current) resolveMac(null);
   }, [resolveMac]);

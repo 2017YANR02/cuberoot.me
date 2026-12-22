@@ -68,12 +68,14 @@ describe('BluetoothTimerModal', () => {
       }));
     });
 
-    expect(host.textContent).toContain('QY-Timer');
-    expect(host.textContent).toContain('QY-Adapter');
-    expect(host.textContent).toContain('GAN Timer');
+    expect(document.querySelector('.bt-timer-modal.timer-smart-cube-device__popover')).toBeTruthy();
+    expect(document.querySelector('[aria-modal="true"], .timer-modal-overlay')).toBeNull();
+    expect(document.body.textContent).toContain('QY-Timer');
+    expect(document.body.textContent).toContain('QY-Adapter');
+    expect(document.body.textContent).toContain('GAN Timer');
 
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('.bt-connect-btn')?.click();
+      document.body.querySelector<HTMLButtonElement>('.bt-connect-btn')?.click();
     });
     expect(timer.connect).toHaveBeenCalledOnce();
   });
@@ -101,12 +103,12 @@ describe('BluetoothTimerModal', () => {
       }));
     });
 
-    expect(host.textContent).toContain('QY-Timer-V003');
-    expect(host.textContent).toContain('Connected');
-    expect(host.textContent).toContain('Stopped');
+    expect(document.body.textContent).toContain('QY-Timer-V003');
+    expect(document.body.textContent).toContain('Connected');
+    expect(document.body.textContent).toContain('Stopped');
 
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('button.danger')?.click();
+      document.body.querySelector<HTMLButtonElement>('button.danger')?.click();
     });
     expect(disconnect).toHaveBeenCalledOnce();
   });
@@ -125,6 +127,6 @@ describe('BluetoothTimerModal', () => {
       }));
     });
 
-    expect(host.querySelector<HTMLInputElement>('input')?.value).toBe('CC:A1:00:00:8F:2A');
+    expect(document.body.querySelector<HTMLInputElement>('input')?.value).toBe('CC:A1:00:00:8F:2A');
   });
 });
