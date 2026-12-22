@@ -8,7 +8,7 @@ import { assistantStage } from './site_assistant_diagnostics.js';
 
 const outside = /查(?:一下)?(?:官网|官方|数据库)|本人账号|绑定|世界纪录|WCA\s*ID|实时|赛事目录|报名链接|网址|创作|编程|代码|用表格|JSON|诊断|用药|处方|投资|贷款|罚则|规则条款|联网/i;
 const units = /单次|平均成绩|秒|分钟|小时|元|岁|人(?:到场|参加|数)|把|完成率|第[一二12]行|\d{1,2}[:：]\d{2}|手顺|词卡/;
-const anchors = /(?:社团|校赛|记分|练习|训练|两队|队员|参赛|三阶|二阶|分段|观察|名单|纸上|计时|队|入组|未满|到场|练了|练\s*\d|达标|甲场|乙场)/;
+const anchors = /(?:社团|校赛|记分|练习|训练|两队|队员|参赛|三阶|二阶|分段|观察|名[单册]|成绩表|计分表|纸上|计时|队|入组|未满|到场|练了|练\s*\d|达标|甲场|乙场)/;
 const worksheets = /手表|待确认|回执|同步|备份|待重试/;
 function startsExample(q: string) {
   return !outside.test(q) && !worksheets.test(q) && (
@@ -118,8 +118,8 @@ Track the exact row, name, ID (including zeros), original order, metric, selecte
 If the user is choosing a definition, boundary, comparison metric, reference, or denominator, and multiple reasonable choices would change the result, do not silently choose. Return {"kind":"clarify","text":"一个具体的问题","choices":["作为用户我会选的口径","另一项具体口径"]}. A generic ordinal can mean the original row or the ranked place after sorting. For two identical names, resolve the team before applying a change unless the current request unambiguously identifies one. Each choice must clearly name the actual competing referents or metrics in this example. Never repeat a clarification once the latest user chooses a criterion. An answer like “按算术平均比较” resolves the earlier question even if it repeats a label verbatim. Report the computed result for every side. Natural speed ranking means lower time is faster. An unqualified gap (差多少, 领先多少) is a nonnegative magnitude; directional 减 means signed subtraction. First compute the actual winner; mention that name consistently once. Conversely if the user specifies the criterion or asks a definite calculation, answer immediately. If only the data change, carry the previous criterion forward.
 Otherwise return {"kind":"answer","text":"..."}. Insert arithmetic as {{(a+b)/c}} using literal decimal operands, + - * / and parentheses. The server evaluates expressions. Verify which quantities belong to each person/row and the sign of subtraction. For 数字/整数/纯数字/数值 only, return only the expression or numeral in text, no units, markdown or commentary. Preserve a requested % sign or literal ID. Never reference a public leaderboard for a supplied example. Only return the JSON object.`;
 
-export async function answerWorkedExample(question: string, context: AssistantMessage[], config: AssistantConfig, signal: AbortSignal, fetcher: typeof fetch): Promise<AssistantAnswer | undefined> {
-  const model = createAssistantModel(config, fetcher, AbortSignal.any([signal, AbortSignal.timeout(8000)]), '');
+export async function answerWorkedExample(question: string, context: AssistantMessage[], config: AssistantConfig, signal: AbortSignal, fetcher: typeof fetch, createModel=createAssistantModel): Promise<AssistantAnswer | undefined> {
+  const model = createModel(config, fetcher, AbortSignal.any([signal, AbortSignal.timeout(8000)]), '');
   try {
     const numeric = /(?:只|仅)(?:发|写|要|给|填|报|输出)(?:一个)?(?:数值|数字|整数|百分数|把数|数)(?:[。！？?]|$)|纯数字/.test(question);
     const previousAnswer = context.at(-1);

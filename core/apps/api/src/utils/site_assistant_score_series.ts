@@ -26,7 +26,8 @@ export function scoreSeriesAnswer(question: string, history: AssistantMessage[])
   const edits = turns.slice(index + 1);
   // Unrecognised edits must go back to the contextual answer path.
   for (const turn of edits) {
-    if (!/改为|改成|抄错|更正/.test(turn)) continue;
+    // References to the versions before/after a correction do not edit a row.
+    if (!/改为|改成|抄错|更正(?![前后])/.test(turn)) continue;
     const row = rows.filter(r => turn.includes(r.name));
     const values = turn.match(new RegExp(number, 'g'))?.map(Number) ?? [];
     if (row.length !== 1) return;
@@ -37,19 +38,30 @@ export function scoreSeriesAnswer(question: string, history: AssistantMessage[])
     times[pos] = values.at(-1)!;
   }
   const brief = /(?:只|仅)(?:写|填|给|发|要|报)(?:整数|数字|数值|数)/.test(question);
-  const threshold = turns[index].match(/(?:低于|小于|sub\s*-?)(\d+(?:\.\d+)?)/i);
+  const threshold = turns[index].match(/(?:低于|小于|sub\s*-?)\s*(\d+(?:\.\d+)?)/i);
   if (threshold && !edits.some(t => /含等|等于也|不超过|大于/.test(t))) {
     const limit = Number(threshold[1]);
-    const selectedUnit = turns.slice(index).reverse().find(t => /人数|人头|不同选手|每人最多|成绩把数|共几把|多少把|按把数/.test(t));
-    const people = !!selectedUnit && /人数|人头|不同选手|每人最多/.test(selectedUnit);
+    const byPerson = /人数|人头|不同选手|每人最多|几人|几位|多少人|多少位/;
+    const bySolve = /把数|成绩数|几把|多少把/;
+    const selectedUnit = turns.slice(index).reverse().find(t => byPerson.test(t) || bySolve.test(t));
+    if (!selectedUnit || (byPerson.test(selectedUnit) && bySolve.test(selectedUnit))) return;
+    if (edits.some(t => /低于|小于|sub\s*-?\d|门槛|阈值|至少\s*[2-9两二]|新增|补录|删掉/i.test(t))) return;
+    const people = byPerson.test(selectedUnit);
     const count = (data: Row[]) => people ? data.filter(r => r.times.some(t => t < limit)).length : data.flatMap(r => r.times).filter(t => t < limit).length;
-    if (/多少|几把|几人|计|统计|共|人头/.test(question)) {
+    if (/另外|为什么|分别|列出|哪些|以及|并且|并给|顺便/.test(question)) return;
+    if (/减去|减掉/.test(question)) {
+      const parts = question.split(/减去|减掉/);
+      if (parts.length !== 2) return;
+      const version = (part: string) => {
+        const before = /原先|原版|原来|更正前|修改前/.test(part);
+        const after = /现在|这次|更正后|修改后/.test(part);
+        if (before !== after) return count(before ? initial : rows);
+      };
+      const left = version(parts[0]), right = version(parts[1]);
+      return left !== undefined && right !== undefined ? display(left - right) : undefined;
+    }
+    if (/多少|几把|几人|几位|计|共|人头|人数|按把数/.test(question)) {
       const n = count(rows);
-      if (/减去|减掉/.test(question)) {
-        if (/原先|原版|原来/.test(question) && /现在|这次/.test(question)) return display(count(initial) - n);
-        return;
-      }
-      if (/另外|为什么|分别|名单|列出|哪些|以及|并且|并给|顺便/.test(question)) return;
       return brief ? display(n) : people ? `共有 ${n} 位选手至少有一把低于 ${limit} 秒。` : `共有 ${n} 把成绩低于 ${limit} 秒。`;
     }
   }
