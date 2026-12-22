@@ -1,3 +1,4 @@
+import {asksAboutOfficialChange,rankNotices} from './site_assistant_publication_time.js';
 import { createHash } from 'node:crypto';
 import { RecursiveCharacterTextSplitter } from '@langchain/textsplitters';
 import MiniSearch from 'minisearch';
@@ -32,9 +33,37 @@ const segmenters = { zh: new Intl.Segmenter('zh', { granularity: 'word' }), en: 
 export function knowledgeTokens(text: string, lang: 'zh' | 'en') {
   return [...segmenters[lang].segment(text.toLowerCase())].filter(part => part.isWordLike).map(part => part.segment);
 }
+type Page = KnowledgeIndex['pages'][number];
+const serializePage = (page:Page) => JSON.stringify([page.lang,page.href,page.title,page.text,
+  page.sourceType,page.sourceVersion,page.sourceUpdated,page.sections]);
+
+// Cache only validated immutable snapshots. A transport or a development
+// editor may reuse the same wrapper AND mutate a nested section in place.
+// An object identity, release label or timestamp alone is not a content key.
+const publishedHashes = new WeakMap<KnowledgeIndex, string>();
+export function validatedPublication(raw:object) {
+  if(publishedHashes.has(raw as KnowledgeIndex))return raw as KnowledgeIndex;
+  // The schema constructs a fresh tree. Do not freeze caller-owned data.
+  const index=knowledgeIndexSchema.parse(raw);
+  for(const page of index.pages){
+    for(const section of page.sections??[]){
+      if(section.path)Object.freeze(section.path);
+      if(section.relatedIds)Object.freeze(section.relatedIds);
+      Object.freeze(section);
+    }
+    if(page.sections)Object.freeze(page.sections);
+    Object.freeze(page);
+  }
+  Object.freeze(index.pages);
+  Object.freeze(index);
+  publishedHashes.set(index,knowledgeGeneration(index));
+  return index;
+}
 export function knowledgeGeneration(index: KnowledgeIndex) {
-  // Timestamp changes alone do not invalidate embeddings or the lexical cache.
-  return knowledgeHash(JSON.stringify(index.pages.map(page => [page.lang, page.href, page.title, page.text,page.sourceType,page.sourceVersion,page.sourceUpdated,page.sections]).sort((a,b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))));
+  // Preserve the existing byte format for the PostgreSQL generation pointer.
+  // Serialize each page once, not repeatedly inside the sort comparator.
+  return publishedHashes.get(index) ?? knowledgeHash('['+index.pages.map(serializePage)
+    .sort((a,b)=>a.localeCompare(b)).join(',')+']');
 }
 export function knowledgeCoverage(index:KnowledgeIndex) {
   return {pages:index.pages.length,bodyPages:index.pages.filter(p=>p.text.trim() || p.sections?.some(s=>s.text.trim())).length,navigationOnly:index.pages.filter(p=>!p.text.trim() && !p.sections?.some(s=>s.text.trim())).length,structuredPages:index.pages.filter(p=>p.sections?.length).length,datedPages:index.pages.filter(p=>p.sourceUpdated).length};
@@ -104,15 +133,16 @@ export async function chunkKnowledge(index: KnowledgeIndex): Promise<KnowledgeCh
 }
 
 /** Add clause parents, explicit references and exceptions before filling unrelated hits. */
-export function expandKnowledge(hits:KnowledgeChunk[],chunks:KnowledgeChunk[],limit=6) {
+export function expandKnowledge(hits:KnowledgeChunk[],chunks:KnowledgeChunk[]|((documentId:string)=>KnowledgeChunk[]),limit=6) {
   const selected:KnowledgeChunk[]=[],seen=new Set<string>();
-  const add=(c:KnowledgeChunk)=>{if(selected.length<limit && !seen.has(c.id)){seen.add(c.id);selected.push({...c});}};
+  const add=(c:KnowledgeChunk)=>{if(selected.length<limit && !seen.has(c.id)){seen.add(c.id);selected.push(structuredClone(c));}};
   const seedSections=new Set<string>(),seedContent=new Set<string>();
-  const seeds=hits.filter(hit=>{
+  const seeds:KnowledgeChunk[]=[];
+  for(const hit of hits){
     const section=`${hit.documentId}:${hit.sectionId ?? hit.id}`,content=`${hit.documentId}:${hit.fingerprint}`;
-    if(seedSections.has(section) || seedContent.has(content))return false;
-    seedSections.add(section);seedContent.add(content);return true;
-  });
+    if(seedSections.has(section) || seedContent.has(content))continue;
+    seedSections.add(section);seedContent.add(content);seeds.push(hit);
+  }
   const continuations:KnowledgeChunk[]=[];
   const relatedByHit=new Map<string,KnowledgeChunk[]>();
   for(const hit of seeds) {
@@ -120,7 +150,8 @@ export function expandKnowledge(hits:KnowledgeChunk[],chunks:KnowledgeChunk[],li
     add(hit);
     const family=(clause?:string)=>clause?.match(/^([A-Za-z]?\d+[a-z]?)/)?.[1];
     const priority=(c:KnowledgeChunk)=>c.sectionId===hit.parentId?0:hit.relatedIds?.includes(c.sectionId ?? '') || c.relatedIds?.includes(hit.sectionId ?? '')?1:c.parentId===hit.sectionId?2:c.sectionId===hit.sectionId?4:3;
-    const related=chunks.filter(c=>c.documentId===hit.documentId && c.id!==hit.id && (c.sectionId===hit.sectionId || c.sectionId===hit.parentId || c.parentId===hit.sectionId || hit.relatedIds?.includes(c.sectionId ?? '') || c.relatedIds?.includes(hit.sectionId ?? '') || hit.sourceType==='rule' && hit.clause && family(hit.clause)===family(c.clause))).sort((a,b)=>priority(a)-priority(b));
+    const siblings=typeof chunks==='function'?chunks(hit.documentId):chunks;
+    const related=siblings.filter(c=>c.documentId===hit.documentId && c.id!==hit.id && (c.sectionId===hit.sectionId || c.sectionId===hit.parentId || c.parentId===hit.sectionId || hit.relatedIds?.includes(c.sectionId ?? '') || c.relatedIds?.includes(hit.sectionId ?? '') || hit.sourceType==='rule' && hit.clause && family(hit.clause)===family(c.clause))).sort((a,b)=>priority(a)-priority(b));
     for(const chunk of related)if(chunk.sectionId!==hit.sectionId)add(chunk);else continuations.push(chunk);
     relatedByHit.set(hit.id,related);
   }
@@ -129,24 +160,84 @@ export function expandKnowledge(hits:KnowledgeChunk[],chunks:KnowledgeChunk[],li
   return selected;
 }
 
-let lexicalCache: { generation: string; chunks: KnowledgeChunk[]; search: Record<'zh'|'en', MiniSearch<KnowledgeChunk>> } | undefined;
+function createSearch(language:'zh'|'en') {
+  return new MiniSearch<KnowledgeChunk>({ fields: ['title','content','sectionTitle','sectionPath'],extractField:(chunk,field)=>field==='sectionPath'?chunk.sectionPath?.join(' '):chunk[field as keyof KnowledgeChunk] as string, storeFields: ['href'], tokenize: text => knowledgeTokens(text, language), searchOptions: { boost: { title: 3,sectionTitle:5,sectionPath:2 }, prefix: false, fuzzy: false } });
+}
+
+type LexicalState = {
+  generation:string;
+  pages:Map<string,{digest:string; chunks:KnowledgeChunk[]}>;
+  byId:Map<string,KnowledgeChunk>;
+  search:Record<'zh'|'en',MiniSearch<KnowledgeChunk>>;
+};
+let lexical: LexicalState | undefined;
+
+// Stage all changed documents before touching the live index. Deletions and
+// sections that became navigation-only must disappear even without additions.
+async function updateLexical(index:KnowledgeIndex,generation:string) {
+  if (lexical?.generation===generation) return lexical;
+  const pages:LexicalState['pages']=new Map();
+  const changed:Page[]=[];
+  for(const page of index.pages) {
+    const key=page.lang+':'+page.href;
+    if(pages.has(key))throw new Error('Duplicate knowledge document');
+    const digest=knowledgeHash(serializePage(page));
+    const previous=lexical?.pages.get(key);
+    if(previous?.digest===digest)pages.set(key,previous);
+    else {
+      pages.set(key,{digest,chunks:[]});
+      changed.push(page);
+    }
+  }
+  const inserts=await chunkKnowledge({...index,pages:changed});
+  for(const chunk of inserts)pages.get(chunk.documentId)!.chunks.push(chunk);
+  let count=0;
+  for(const page of pages.values())count+=page.chunks.length;
+  if(count>30000)throw new Error('Knowledge corpus exceeds the configured chunk budget');
+  const byId=lexical?.byId ?? new Map<string,KnowledgeChunk>();
+  const search=lexical?.search ?? {zh:createSearch('zh'),en:createSearch('en')};
+  try {
+    for(const [key,page] of lexical?.pages ?? []) {
+      if(pages.get(key)===page)continue;
+      for(const chunk of page.chunks) {
+        search[chunk.lang].remove(chunk);
+        byId.delete(chunk.id);
+      }
+    }
+    for(const chunk of inserts) {
+      search[chunk.lang].add(chunk);
+      byId.set(chunk.id,chunk);
+    }
+    return lexical={generation,pages,byId,search};
+  } catch(error) {
+    // Never serve a partially applied MiniSearch mutation.
+    lexical=undefined;
+    throw error;
+  }
+}
+
+let writing = Promise.resolve();
+const builds = new Map<string,Promise<LexicalState>>();
 export const isDeveloperKnowledge = (href: string) => /^\/dev(?:\/|[?#]|$)/.test(href);
 export async function lexicalKnowledge(index: KnowledgeIndex, query: string, lang: 'zh'|'en', hrefs: string[] = [], includeDeveloper = true) {
-  const generation = knowledgeGeneration(index);
-  if (lexicalCache?.generation !== generation) {
-    const chunks = await chunkKnowledge(index);
-    const create = (language: 'zh'|'en') => {
-      const search = new MiniSearch<KnowledgeChunk>({ fields: ['title','content','sectionTitle','sectionPath'],extractField:(chunk,field)=>field==='sectionPath'?chunk.sectionPath?.join(' '):chunk[field as keyof KnowledgeChunk] as string, storeFields: ['href'], tokenize: text => knowledgeTokens(text, language), searchOptions: { boost: { title: 3,sectionTitle:5,sectionPath:2 }, prefix: false, fuzzy: false } });
-      search.addAll(chunks.filter(chunk => chunk.lang === language));
-      return search;
-    };
-    lexicalCache = { generation, chunks, search: { zh: create('zh'), en: create('en') } };
+  const generation=knowledgeGeneration(index);
+  // Serialise publication, not warm queries. No await between selecting a
+  // matching generation and copying hits, including when releases overlap.
+  while(lexical?.generation!==generation) {
+    let build=builds.get(generation);
+    if(!build) {
+      build=writing.then(()=>updateLexical(index,generation)).finally(()=>builds.delete(generation));
+      builds.set(generation,build);
+      writing=build.then(()=>{},()=>{});
+    }
+    await build;
   }
-  const { chunks, search } = lexicalCache;
+  const {pages,byId,search}=lexical;
   const allowed = (href: string) => (includeDeveloper || !isDeveloperKnowledge(href)) && (!hrefs.length || hrefs.includes(href));
   const ids = search[lang].search(knowledgeQueryTokens(query,lang).join(' '), { filter: result => allowed(result.href) }).map(hit => hit.id);
   // Explicit source reads can return a source even if the paraphrased query has no lexical match.
-  const byId=new Map(chunks.map(chunk=>[chunk.id,chunk]));
-  const hits=ids.length ? ids.flatMap(id => byId.get(id) ?? []) : hrefs.length ? chunks.filter(chunk => chunk.lang === lang && allowed(chunk.href)) : [];
-  return expandKnowledge(hits,chunks.filter(c=>c.lang===lang && allowed(c.href)));
+  const hits=ids.length ? ids.flatMap(id=>byId.get(id) ?? []) :
+    hrefs.filter(allowed).flatMap(href=>pages.get(lang+':'+href)?.chunks ?? []);
+  // Read sibling chunks only for selected sources in this generation.
+  return expandKnowledge(asksAboutOfficialChange(query)?rankNotices(hits,query):hits,id=>pages.get(id)?.chunks ?? []);
 }
