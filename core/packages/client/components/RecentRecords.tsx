@@ -32,6 +32,10 @@ export interface RecentRecord {
   attemptResult: number;
   personName: string;
   countryIso2: string;
+  /** WCA Live entry time (ISO), or the competition start date for inferred records. */
+  recordedAt?: string;
+  /** Previous record of the same level, when the baseline predates the competition. */
+  previousResult?: number;
   formattedCn: string;
   formattedEn: string;
 }

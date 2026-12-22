@@ -17,7 +17,7 @@ import type { RecordEvent } from '../utils/record_format.js';
 import { extractInferredRecords, adjudicateExternalRecord, type InferredRecord } from './cubing_live.js';
 import { query } from '../db/connection.js';
 import { wcaFetch } from '../utils/wca_source.js';
-import { recordLevelRank, resolveFeedTag } from '../utils/current_records.js';
+import { previousRecordValue, recordLevelRank, resolveFeedTag } from '../utils/current_records.js';
 import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 
 // WCA Live 展示顺序(scoretaking.ex list_recent_records):
@@ -48,6 +48,10 @@ export interface RecentRecord {
   countryIso2: string;
   countryName: string;
   competitionId: string;
+  /** WCA Live 录入成绩的时间(ISO);中国比赛推断纪录只有开赛日 yyyy-mm-dd. */
+  recordedAt?: string;
+  /** 被刷新的上一条同级纪录;基线不早于本场或缺失时省略. */
+  previousResult?: number;
   /** 与 /v1/wca/format-record 同模板的纪录快讯文案(本地渲染) */
   formattedCn: string;
   formattedEn: string;
@@ -103,6 +107,7 @@ const QUERY = `
       type
       attemptResult
       result {
+        enteredAt
         person {
           name
           country { iso2 name }
@@ -110,7 +115,7 @@ const QUERY = `
         round {
           competitionEvent {
             event { id name }
-            competition { id wcaId name }
+            competition { id wcaId name startDate }
           }
         }
       }
@@ -124,11 +129,12 @@ interface RawRecord {
   type: string;
   attemptResult: number;
   result: {
+    enteredAt?: string | null;
     person: { name: string; country: { iso2: string; name: string } };
     round: {
       competitionEvent: {
         event: { id: string; name: string };
-        competition: { id: string; wcaId: string; name: string };
+        competition: { id: string; wcaId: string; name: string; startDate?: string | null };
       };
     };
   };
@@ -267,6 +273,9 @@ async function buildInferredRecords(): Promise<RecentRecord[]> {
       countryIso2: rec.personIso2,
       countryName: '',
       competitionId: rec.compId,
+      recordedAt: rec.startDate ?? undefined,
+      previousResult: previousRecordValue(rec.tag, rec.attemptResult, rec.eventId,
+        rec.type === 'average', rec.personIso2, rec.startDate),
       formattedCn: f.cn,
       formattedEn: f.en,
     });
@@ -310,6 +319,10 @@ async function fetchOnce(): Promise<void> {
       countryIso2: r.result.person.country.iso2,
       countryName: r.result.person.country.name,
       competitionId: r.result.round.competitionEvent.competition.wcaId,
+      recordedAt: r.result.enteredAt ?? undefined,
+      previousResult: previousRecordValue(tag, r.attemptResult, r.result.round.competitionEvent.event.id,
+        r.type === 'average', r.result.person.country.iso2 || '',
+        r.result.round.competitionEvent.competition.startDate),
       formattedCn: formatted.cn,
       formattedEn: formatted.en,
     });

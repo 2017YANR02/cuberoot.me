@@ -416,6 +416,27 @@ export function refutesTag(
   return value > scope.value;
 }
 
+/** 新纪录刷新前的基线成绩,供资讯页显示「原纪录」和提升幅度.
+ *  基线必须严格早于本场开赛日;同日或之后的基线可能就是这条新纪录本身. */
+export function previousRecordValue(
+  tag: string,
+  value: number,
+  eventId: string,
+  isAvg: boolean,
+  iso2: string,
+  compDate: string | null | undefined,
+): number | undefined {
+  const recs = peekCurrentRecords();
+  if (!recs || !compDate || value <= 0) return undefined;
+  const countryId = recs.iso2ToCountryId.get((iso2 || '').toLowerCase());
+  const u: MinimalUser | undefined = countryId
+    ? { region: '', countryId, continentId: recs.countryIdToContinent.get(countryId) }
+    : undefined;
+  const scope = scopeOfTag(tag, `${eventId}|${isAvg ? '1' : '0'}`, u, recs);
+  if (!scope?.value || !scope.at || scope.at >= compDate || scope.value <= value) return undefined;
+  return scope.value;
+}
+
 /** 纪录级别序:WR > 洲际(CR 及 AsR/ER/NAR/SAR/AfR/OcR)> NR.数字越大级别越低.
  *  首页纪录列表排序与下面的降级判定共用这一份. */
 export function recordLevelRank(tag: string): number {

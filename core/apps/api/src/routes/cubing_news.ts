@@ -21,12 +21,17 @@ function createSourceHandler<T>(load: () => Promise<T[]>, interval = 300_000) {
   let cached: { items: T[]; fetchedAt: number } | undefined;
   let pending: Promise<void> | undefined;
   let retryAfter = 0;
+  let failures = 0;
   async function refresh() {
     try {
       const items = await load();
       cached = { items, fetchedAt: Date.now() };
+      failures = 0;
     } catch {
-      retryAfter = Date.now() + 60_000;
+      // Back off up to six hours. A publisher that blocks our server (SpeedSolving's
+      // Cloudflare returns 403 since 2026-12) must not receive a request every minute.
+      retryAfter = Date.now() + Math.min(60_000 * 2 ** failures, 21_600_000);
+      failures += 1;
     } finally {
       pending = undefined;
     }
@@ -54,6 +59,12 @@ const forumSections = new Map([
 ]);
 
 // Use public headlines and permalinks only. Drop user profiles, post bodies and embedded markup.
+// Article bodies are read only to estimate reading time; no body text leaves the server.
+function readingMinutes(html: unknown) {
+  if (typeof html !== 'string') return undefined;
+  const words = html.replace(/<[^>]*>/g, ' ').match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0;
+  return words >= 80 ? Math.max(1, Math.round(words / 230)) : undefined;
+}
 function headlines(xml: string, forum: boolean) {
   if (/<!DOCTYPE|<!ENTITY/i.test(xml) || XMLValidator.validate(xml) !== true) throw new Error('Invalid feed');
   const data = new XMLParser({ processEntities: false, parseTagValue: false }).parse(xml);
@@ -77,7 +88,8 @@ function headlines(xml: string, forum: boolean) {
       : 'news';
     if (!section) continue;
     seen.add(href);
-    news.push({ title, href, publishedAt: new Date(date).toISOString(), section });
+    const minutes = forum ? undefined : readingMinutes(row.content);
+    news.push({ title, href, publishedAt: new Date(date).toISOString(), section, ...(minutes ? { minutes } : {}) });
   }
   return news.sort((a,b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 20);
 }

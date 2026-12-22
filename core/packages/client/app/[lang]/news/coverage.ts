@@ -1,7 +1,7 @@
 import type { Story } from './Desk';
 
 type Translate = (zh: string, en: string) => string;
-export type Headline = { title: string; publishedAt: string; href: string; section: string };
+export type Headline = { title: string; publishedAt: string; href: string; section: string; minutes?: number };
 
 // Dated source notes written for these specific articles. Never match by keywords or position.
 export function reportsFromChina(t: Translate, items: Headline[]): Story[] {
@@ -76,7 +76,7 @@ export function publicStories(items: Headline[], forum: boolean, t: Translate): 
     const date = item.publishedAt;
     const tag = forum ? t('论坛讨论', 'Discussion') : t('专题文章', 'Feature');
     return [{ id, date, title: note?.[0] ?? item.title, summary: note?.[1] ?? '', category: item.section, tag,
-      sources: [{ id, date, name, title: item.title, url: url.href }] }];
+      minutes: item.minutes, sources: [{ id, date, name, title: item.title, url: url.href }] }];
   });
 }
 
