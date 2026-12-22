@@ -18,6 +18,7 @@ const FACES: DevFace[] = [
     id: 'system', name: { zh: '系统', en: 'System' }, icon: Network,
     entries: [
       { href: '/dev/architecture', name: { zh: '架构', en: 'Architecture' }, description: { zh: 'Web、客户端、服务与共享能力之间的关系', en: 'How the web, clients, services and shared capabilities fit together' } },
+      { href: '/dev/architecture#platforms', name: { zh: '各端实现', en: 'Platforms' }, description: { zh: '对照网站、App 和小程序的导航、计时、工具、赛事与账号页面', en: 'Compare navigation, timer, tools, competitions and account pages across web, apps and mini programs' } },
       { href: '/dev/infrastructure', name: { zh: '基础设施', en: 'Infrastructure' }, description: { zh: '生产环境、请求路径、发布、监控与恢复', en: 'Production systems, request routing, releases, monitoring and recovery' } },
       { href: '/dev/dns-routing', name: { zh: '域名与路由', en: 'DNS & routing' }, description: { zh: '同一个网址为何连接不同服务器', en: 'Why one address can connect to different servers' } },
       { href: '/dev/auth', name: { zh: '账号全流程', en: 'Account lifecycle' }, description: { zh: '跨端登录、绑定、合并与注销', en: 'Sign-in, linking, merging and deletion across platforms' } },

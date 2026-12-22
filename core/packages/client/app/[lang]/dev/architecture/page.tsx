@@ -6,6 +6,7 @@ import { LangCtx, L } from '../_lib/Lang';
 import type { Lang } from '../_lib/Lang';
 import ArchitectureAtlas from './_components/ArchitectureAtlas';
 import ArchitectureDecisions from './_components/ArchitectureDecisions';
+import PlatformPages from './_components/PlatformPages';
 import ArchNav from './_components/ArchNav';
 import CodeLanguageHistory from './_components/code-history/CodeLanguageHistory';
 import './architecture.css';
@@ -31,9 +32,17 @@ export default function ArchitecturePage() {
           <ArchitectureAtlas lang={lang} />
         </section>
 
-        <section className="arch-sec arch-sec--wide" id="decisions">
+        <section className="arch-sec arch-sec--wide" id="platforms">
           <div className="arch-sec-head">
             <span className="arch-sec-num">02</span>
+            <h2 className="arch-sec-title" id="platforms-title"><L zh="各端页面实现" en="Pages by platform" /></h2>
+          </div>
+          <PlatformPages />
+        </section>
+
+        <section className="arch-sec arch-sec--wide" id="decisions">
+          <div className="arch-sec-head">
+            <span className="arch-sec-num">03</span>
             <h2 className="arch-sec-title"><L zh="技术决策" en="Technical decisions" /></h2>
           </div>
           <ArchitectureDecisions />
@@ -41,7 +50,7 @@ export default function ArchitecturePage() {
 
         <section className="arch-sec arch-sec--wide" id="code-history">
           <div className="arch-sec-head">
-            <span className="arch-sec-num">03</span>
+            <span className="arch-sec-num">04</span>
             <h2 className="arch-sec-title"><L zh="代码语言历史" en="Code language history" /></h2>
           </div>
           <CodeLanguageHistory />

@@ -1770,3 +1770,81 @@
     background: transparent;
   }
 }
+
+.arch-page #platforms { scroll-margin-top: 96px; }
+.arch-platforms .arch-table { min-width: 960px; }
+.arch-platforms th:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+  box-shadow: 1px 0 var(--rule);
+}
+.arch-platforms th[scope="row"] { vertical-align: top; }
+.arch-platforms small {
+  display: block;
+  font-weight: 400;
+  color: var(--ink-dim);
+  white-space: normal;
+}
+.arch-platforms tbody tr:last-child th { border-bottom: none; }
+.arch-platform-notes { margin: 32px 0 0; }
+.arch-platform-notes > div {
+  display: grid;
+  grid-template-columns: minmax(10rem, 18%) 1fr;
+  gap: 16px;
+  margin-top: 16px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.arch-platform-notes dt { font-weight: 600; }
+.arch-platform-notes dd { margin: 0; color: var(--ink-dim); }
+@media (max-width: 720px) {
+  .arch-platforms th:first-child { width: 124px; white-space: normal; }
+  .arch-platform-notes > div { grid-template-columns: 1fr; gap: 4px; }
+}
+
+#platforms {
+  --method-local: var(--signal-success);
+  --method-embed: var(--signal-info);
+  --method-web: color-mix(in srgb, var(--article-blue) 55%, var(--signal-danger));
+  --method-native: var(--signal-warning);
+  --method-mini: var(--accent);
+  --method-absent: var(--faint-foreground);
+}
+#platforms [data-method="local"] { --method: var(--method-local); }
+#platforms [data-method="embed"] { --method: var(--method-embed); }
+#platforms [data-method="web"] { --method: var(--method-web); }
+#platforms [data-method="native"] { --method: var(--method-native); }
+#platforms [data-method="mini"] { --method: var(--method-mini); }
+#platforms [data-method="absent"] { --method: var(--method-absent); }
+#platforms [data-secondary="local"] { --second: var(--method-local); }
+#platforms [data-secondary="native"] { --second: var(--method-native); }
+#platforms [data-secondary="embed"] { --second: var(--method-embed); }
+#platforms [data-method] {
+  background-color: color-mix(in srgb, var(--method) 14%, transparent);
+  color: color-mix(in srgb, var(--method) 24%, var(--ink));
+}
+.arch-platforms td[data-secondary] {
+  background-image: linear-gradient(110deg, transparent 68%, color-mix(in srgb, var(--second) 34%, var(--bg)) 68%);
+}
+.arch-platforms td[data-method="absent"] { color: var(--ink-dim); }
+.arch-methods {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 16px 24px;
+  margin: 0 0 24px;
+}
+.arch-methods dt {
+  display: inline-block;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-inline-start: 3px solid var(--method);
+}
+.arch-methods dd,
+.arch-platform-ideas { color: var(--ink-dim); font-size: 14px; line-height: 1.65; margin: 5px 0 0; }
+.arch-platform-heading { margin: 32px 0 12px; font: 600 19px/1.4 var(--sans); }
+.arch-platform-ideas { list-style: decimal; padding-inline-start: 1.5em; }
+.arch-platform-ideas li + li { margin-top: 8px; }
+.arch-platform-ideas li::marker { color: var(--hot); font-weight: 600; }
+.arch-platform-heading + .arch-platform-notes { margin-top: 0; }
