@@ -51,7 +51,11 @@ export function prepareLocalDev(workspace: string, stdio: StdioOptions = 'inheri
     ['scripts/copy-maplibre-assets.mts'],
     ['scripts/build-cubing-worker.mjs', 'packages/client/public/cubing-chunks'],
   ]) execFileSync(process.execPath, args, { cwd: workspace, stdio, timeout: 120000 });
-  return { command: process.execPath, args: [turbo, 'watch', 'dev:serve', '--filter=@cuberoot/client', '--concurrency=2', '--ui=stream', '--env-mode=loose'], cwd: workspace };
+  // Turbo watch can block startup on macOS when FSEvents falls back to polling the whole checkout.
+  const scoped = process.platform === 'darwin';
+  const args = [turbo, scoped ? 'run' : 'watch', 'dev:serve', '--filter=@cuberoot/client', '--concurrency=2', '--ui=stream', '--env-mode=loose'];
+  if (scoped) args.push('--', '--watch-builds');
+  return { command: process.execPath, args, cwd: workspace };
 }
 export async function main() {
   const { values, positionals } = parseArgs({

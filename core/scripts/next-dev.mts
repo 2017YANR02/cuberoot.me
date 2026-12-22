@@ -46,7 +46,7 @@ export function structureSnapshot(roots: string[]): string {
   return entries.sort().join('\n');
 }
 
-export function watchStructure(getRoots: () => string[], changed: () => void, failed: (error: Error) => void, delay = 700) {
+export function watchStructure(getRoots: () => string[], changed: () => void, failed: (error: Error) => void, delay = 700, rebuild?: () => void) {
   let watchers: FSWatcher[] = [], timer: ReturnType<typeof setTimeout> | undefined, closed = false;
   let roots = getRoots(), snapshot = structureSnapshot(roots);
   function schedule() {
@@ -72,9 +72,11 @@ export function watchStructure(getRoots: () => string[], changed: () => void, fa
   function attach() {
     watchers.forEach(w => w.close()); watchers = [];
     for (const root of roots) {
+      const builds = rebuild && JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts?.['dev:build'];
       const add = (path: string, recursive: boolean) => {
         const watcher = watch(path, { recursive }, (event, name) => {
           if (name && String(name).split(/[\\/]/).some(ignored)) return;
+          if (builds && !name?.endsWith('.tsbuildinfo')) rebuild();
           if (event === 'rename' || !name || String(name) === 'package.json') schedule();
         });
         watcher.on('error', failed); watchers.push(watcher);
@@ -97,7 +99,8 @@ export async function runNextDev(options: { client?: string; roots?: () => strin
   let child: ChildProcess | undefined, stopping = false, restarting = false;
   type RestartReason = 'structure' | 'nightly';
   let pending: RestartReason | undefined;
-  const args = options.args ?? process.argv.slice(2);
+  const cli = options.args ?? process.argv.slice(2);
+  const args = cli.filter(arg => arg !== '--watch-builds');
   // Keep Next in the task's process group for the local DB launcher shutdown.
   const detached = process.platform !== 'win32' && process.env.CUBEROOT_LOCAL_DB !== '1';
   function launch() {
@@ -169,7 +172,29 @@ export async function runNextDev(options: { client?: string; roots?: () => strin
     close();
     await stopChild();
   }
-  const stopWatching = watchStructure(options.roots ?? (() => clientWorkspaces(core)), () => void restart('structure'), fail);
+  // Reuse the source watchers. Coalesce saves during a build into one follow-up run.
+  let build: ChildProcess | undefined, buildTimer: ReturnType<typeof setTimeout> | undefined;
+  let dirty = false;
+  function scheduleBuild() {
+    dirty = true;
+    clearTimeout(buildTimer);
+    if (build || stopping) return;
+    buildTimer = setTimeout(() => {
+      dirty = false;
+      build = spawn(process.execPath, [
+        join(core, 'node_modules/turbo/bin/turbo'), 'run', 'dev:build', '--filter=@cuberoot/client...', '--concurrency=2',
+      ], { cwd: core, stdio: 'inherit' });
+      build.once('error', fail);
+      build.once('close', code => {
+        build = undefined;
+        if (stopping) return;
+        if (code !== 0) console.warn('[dev:build] Dependency build failed. Save again to retry.');
+        if (dirty) scheduleBuild();
+      });
+    }, 350);
+  }
+  const stopWatching = watchStructure(options.roots ?? (() => clientWorkspaces(core)),
+    () => void restart('structure'), fail, 700, cli.includes('--watch-builds') ? scheduleBuild : undefined);
   // Beijing is UTC+8. Skip missed runs after sleep, regardless of the host timezone.
   let lastNightly = '';
   const nightly = setInterval(() => {
@@ -184,6 +209,8 @@ export async function runNextDev(options: { client?: string; roots?: () => strin
   function close() {
     clearInterval(nightly);
     stopWatching();
+    clearTimeout(buildTimer);
+    build?.kill();
   }
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => void shutdown());
   launch();

@@ -32,7 +32,7 @@ lock="$applications/.cuberoot-dev-install.lock"
 : >> "$lock"
 # A running installer must never hold a Finder launch behind a Swift build.
 if [[ "$automatic" == --if-needed && -x "$app/Contents/MacOS/Launch" ]]; then
-  zsystem flock -t 0 -f lock_fd "$lock" || exit 0
+  zsystem flock -t 0 -f lock_fd "$lock" 2>/dev/null || exit 0
 else
   zsystem flock -t 120 -f lock_fd "$lock"
 fi

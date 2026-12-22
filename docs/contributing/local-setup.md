@@ -19,7 +19,7 @@ pnpm setup:local
 - `setup:local` 复用 `build:deps` 构建共享模块，随后使用锁定的 `@app-foundation/devsite` 安装并登记终端快捷命令。共享源码由 App Foundation 的 `tools/devsite/` 维护，版本包随 CubeRoot 分发。新员工只需克隆 CubeRoot。
 - 已有 `cuberoot` 登记时保留原配置，包括维护者的 `https://dev.cuberoot.me`；已有 Mac `devsite` 时调用其 `add` 子命令，不替换它。已有 Windows devsite 时复用匹配的启动器登记。遇到未登记的同名命令、其他仓库目录或不匹配的启动器时停止，不覆盖原配置。
 - 配置沿用 `~/.config/devsite/projects.json`；新启动器位于 `~/.local/share/devsite/devsite.ts`。Mac 命令在 `~/.local/bin`，安装器为默认 zsh 追加相应 PATH；其他 shell 自行把此目录加入 PATH。Windows 命令在 `%APPDATA%\npm`，若未在 PATH，按安装输出通过 Windows「环境变量 → 用户变量 → Path」添加并重开终端。安装器不修改系统 PATH 或执行策略。
-- 注册的启动入口为 `node core/scripts/local-dev.mts`（实际绝对路径由安装器记录），默认先停止本 checkout 的旧开发会话、清理 Next 开发缓存，再复用既有资源生成器和 Turbo watch 启动新服务，终端持续显示日志。无法核实归属的端口进程保留并报错。已有独立隧道的设备通过 `--url` 指定预览网址；完成 SSH 接入的设备通过 `--preview 设备标识` 复用同一启动入口。
+- 注册的启动入口为 `node core/scripts/local-dev.mts`（实际绝对路径由安装器记录），默认先停止本 checkout 的旧开发会话、清理 Next 开发缓存，再复用既有资源生成器和 Turbo 启动新服务（Mac 用 `turbo run` 和下述源码监听自动重建依赖，其他平台用 `turbo watch`），终端持续显示日志。无法核实归属的端口进程保留并报错。已有独立隧道的设备通过 `--url` 指定预览网址；完成 SSH 接入的设备通过 `--preview 设备标识` 复用同一启动入口。
 - Node 或仓库移动后需维护登记；新增其他项目继续用 `devsite add 名称 目录 网址 -- 启动命令`，启动命令负责打开就绪网页。当前 TS 版支持 `add/list/run`；已有维护者版命令保持原样。
 - 本地前端默认代理线上 API，不是隔离测试库；写入操作按负责人安排执行。无需分发管理员密钥、数据库密码或现有 FRP 令牌。
 - 本轮不配置 DNS、HTTPS、隧道或登录自启；跨设备预览按 [开发预览接入](dev-preview-onboarding.md) 单独办理。

@@ -180,8 +180,8 @@ async function stopPortOwner(owner: Process) {
   }
 }
 
-const clientWatch = /^(?:(?:\S*\/)?node\s+)?(?:\S*\/)?turbo watch dev:serve\s+.*--filter(?:=|\s+)@cuberoot\/client(?:\s|$)/;
-const defaultNextWatch = /^(?:\S*\/)?node\s+(?:\S*\/)?next-dev\.mts$/;
+const clientWatch = /^(?:(?:\S*\/)?node\s+)?(?:\S*\/)?turbo (?:watch|run) dev:serve\s+.*--filter(?:=|\s+)@cuberoot\/client(?:\s|$)/;
+const defaultNextWatch = /^(?:\S*\/)?node\s+(?:\S*\/)?next-dev\.mts(?: --watch-builds)?$/;
 
 async function stopPreviousDev(workspace: string, client: string, reclaimPort: boolean, listenerOnly = false) {
   const pids = listeningPids();
