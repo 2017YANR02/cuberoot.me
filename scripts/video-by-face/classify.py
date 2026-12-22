@@ -28,6 +28,9 @@ import cv2
 import numpy as np
 from tqdm import tqdm
 
+from result_cache import PHOTO_EXTENSIONS, ResultCache, fileStamp
+from review import _move, safeFolder
+
 # NOTE: OpenCV 的 imread/VideoCapture 在 Windows 上不支持非 ASCII 路径（如中文）
 # 必须用 np.fromfile + imdecode 绕过
 
@@ -225,7 +228,7 @@ def buildReferenceDb(
         photos = [
             f
             for f in personDir.iterdir()
-            if f.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+            if f.is_file() and f.suffix.lower() in PHOTO_EXTENSIONS
         ]
 
         if not photos:
@@ -288,21 +291,13 @@ def matchFace(
     return None, bestScore
 
 
-def classifyVideo(
-    videoPath: Path,
+def scoreFrames(
+    frames: list[np.ndarray],
     refDb: dict[str, list[np.ndarray]],
     detector: cv2.FaceDetectorYN,
     recognizer: cv2.FaceRecognizerSF,
     threshold: float,
-    samples: int = 3,
-    min_matches: int = 1,
-) -> tuple[str | None, float]:
-    """
-    对单个视频进行人脸分类。
-
-    以同一选手达标的帧数优先，相同票数再比较最高相似度。
-    """
-    frames = extractFrames(videoPath, count=samples)
+) -> tuple[dict[str, list[float]], float]:
     if not frames:
         raise ValueError("视频解码失败")
 
@@ -317,13 +312,44 @@ def classifyVideo(
         bestScore = max(bestScore, score)
         if name:
             votes.setdefault(name, []).append(score)
+    return votes, bestScore
 
+
+def classifyVideo(
+    videoPath: Path,
+    refDb: dict[str, list[np.ndarray]],
+    detector: cv2.FaceDetectorYN,
+    recognizer: cv2.FaceRecognizerSF,
+    threshold: float,
+    samples: int = 3,
+    min_matches: int = 1,
+    sampler=None,
+) -> tuple[str | None, float, str]:
+    """就近取样只接受明确多数，其他情况用原时间点重新独立投票。"""
+    if sampler and videoPath.suffix.lower() in {".mp4", ".mov"}:
+        try:
+            frames = sampler(videoPath, samples)
+        except Exception as error:
+            print(f"  ⚠ {videoPath.name} 改用常规解码 ({error})")
+            frames = []
+        if len(frames) == samples:
+            votes, _ = scoreFrames(frames, refDb, detector, recognizer, threshold)
+            for name, scores in votes.items():
+                others = sum(len(v) for k, v in votes.items() if k != name)
+                if (len(scores) > samples // 2 and others <= 1
+                        and sum(s >= threshold + 0.10 for s in scores) >= min_matches):
+                    return name, max(scores), "native"
+        del frames
+
+    votes, bestScore = scoreFrames(
+        extractFrames(videoPath, count=samples), refDb, detector, recognizer, threshold
+    )
     if not votes:
-        return None, bestScore
+        return None, bestScore, "exact"
     winner = max(votes, key=lambda name: (len(votes[name]), max(votes[name])))
     if len(votes[winner]) < min_matches:
-        return None, bestScore
-    return winner, max(votes[winner])
+        return None, bestScore, "exact"
+    return winner, max(votes[winner]), "exact"
 
 
 def fileVideo(video: Path, dest: Path, copy: bool) -> None:
@@ -331,7 +357,7 @@ def fileVideo(video: Path, dest: Path, copy: bool) -> None:
     if dest.parent.is_symlink() or os.path.lexists(dest):
         raise FileExistsError(f"拒绝覆盖或写入链接: {dest}")
     if not copy:
-        shutil.move(str(video), str(dest))
+        _move(video, dest)
     elif sys.platform == "darwin":
         # 同卷 APFS 优先写时复制，保留时间戳，副本可独立剪辑。
         subprocess.run(["/bin/cp", "-cnp", str(video.resolve()), str(dest.absolute())], check=True)
@@ -369,7 +395,9 @@ def main():
         # NOTE: SFace 余弦相似度范围 0~1，同一人通常 >0.4，不同人 <0.3
         help="匹配阈值 (默认: 0.35, 越高越严格, 建议范围 0.25~0.50)",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--move", action="store_true", help="在同一磁盘内直接移动原片，不创建副本")
+    mode.add_argument(
         "--copy",
         action="store_true",
         help="复制视频而非移动 (默认: 移动)",
@@ -381,9 +409,30 @@ def main():
     )
 
     parser.add_argument("--workers", type=int, help="并发视频上限")
+    parser.add_argument("--exact", action="store_true", help="只在原定时间点抽帧")
+    parser.add_argument("--no-cache", action="store_true", help="跳过本地结果缓存的读写")
+    parser.add_argument("--review", choices=("list", "apply", "trash-copy", "trash-both", "trash-original"),
+                        help="列出、归档或将一段待复核视频移到废纸篓")
     parser.add_argument("--samples", type=int, default=3, help="每段抽帧数")
     parser.add_argument("--min-matches", type=int, default=1, help="同一选手至少匹配几帧")
     args = parser.parse_args()
+    if args.review:
+        from review import review
+        try:
+            if args.review != "list" and args.dry_run:
+                parser.error("复核写入不能同时指定 --dry-run")
+            selections = json.load(sys.stdin) if args.review != "list" else None
+            if args.review != "list" and not isinstance(selections, dict):
+                parser.error("需要复核清单")
+            trash = args.review if args.review.startswith("trash-") else None
+            def report(percent):
+                print(f"compare {percent}", flush=True)
+            result = review(DATA_DIR, Path(args.video_dir), VIDEO_EXTENSIONS, fileStamp, selections, trash=trash,
+                            onCompare=report if os.environ.get("VIDEO_REVIEW_PROGRESS") == "1" else None)
+            print(json.dumps(result, ensure_ascii=False))
+        except (OSError, ValueError) as exc:
+            sys.exit(str(exc))
+        return
     if not 1 <= args.min_matches <= args.samples <= 30 or not 0 < args.threshold <= 1:
         parser.error("要求 1 <= min-matches <= samples <= 30 且 0 < threshold <= 1")
     if args.workers is not None and args.workers < 1:
@@ -414,6 +463,12 @@ def main():
         print(f"❌ 目录中没有视频文件: {videoDir}")
         sys.exit(1)
 
+    if args.move and not args.dry_run:
+        if not args.output_dir or os.path.lexists(outputDir):
+            parser.error("移动分类需要新的输出目录，请检查目标路径")
+        if outputDir.parent.stat().st_dev != videoDir.stat().st_dev:
+            parser.error("请在同一磁盘上直接移动原片")
+
     print(f"🎬 找到 {len(videos)} 个视频文件")
     print(f"📁 参考照片目录: {refDir}")
     print(f"📁 输出目录: {outputDir}")
@@ -436,6 +491,7 @@ def main():
             return
         snapshot = dict(source=str(videoDir.resolve()), output=str(outputDir.absolute()),
                         state=state, pid=pid, total=len(videos), started=startTime,
+                        mode="preview" if args.dry_run else "copy" if args.copy else "move",
                         matched=stats["success"], unknown=stats["unknown"],
                         failed=stats["error"], groups=groups)
         temp = status.with_suffix(f".{pid}.part")
@@ -448,9 +504,39 @@ def main():
     publish("running")
     print("🧠 初始化模型...")
     ensureModels()
-    detector = createDetector()
-    recognizer = createRecognizer()
-    refDb = buildReferenceDb(refDir, detector, recognizer)
+    # 直接执行旧版移动命令时仍逐段按原时间点识别。
+    optimized = args.dry_run or args.copy or args.move
+    native = (optimized and not args.exact and sys.platform == "darwin"
+              and args.samples == 5 and args.min_matches == 2)
+    cache = None
+    hits = {}
+    stamps = {video: fileStamp(video) for video in videos}
+    if optimized and not args.no_cache:
+        try:
+            cache = ResultCache(
+                DATA_DIR / "results", videoDir, refDir, [YUNET_PATH, SFACE_PATH],
+                (args.samples, args.min_matches, args.threshold, native),
+            )
+            for video in videos:
+                result = cache.lookup(video, stamps[video])
+                if result is not None:
+                    hits[video] = result
+        except OSError as error:
+            print(f"  ⚠ 无法读取缓存，重新识别 ({error})")
+            cache = None
+            hits.clear()
+
+    sampler = None
+    refDb = {}
+    if len(hits) < len(videos):
+        if native:
+            try:
+                from mac_samples import sampleFrames
+                sampler = sampleFrames
+            except ImportError as error:
+                print(f"  ⚠ 改用常规解码 ({error})")
+        refDb = buildReferenceDb(refDir, createDetector(), createRecognizer())
+    print(f"  复用已有结果 {len(hits)}/{len(videos)}")
     print(f"\n🚀 开始分类 {len(videos)} 个视频...\n")
 
     from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -459,26 +545,41 @@ def main():
         if cancelled():
             return None
         try:
+            if video in hits:
+                return video, *hits[video], "cached", None
             # 每个 worker 用自己的 detector/recognizer (OpenCV DNN 非线程安全)
             threadDetector, threadRecognizer = _getThreadModels()
-            name, score = classifyVideo(
+            name, score, method = classifyVideo(
                 video, refDb, threadDetector, threadRecognizer, args.threshold,
-                args.samples, args.min_matches,
+                args.samples, args.min_matches, sampler,
             )
-            return video, name, score, None
+            return video, name, score, method, None
         except Exception as e:
-            return video, None, 0.0, e
+            return video, None, 0.0, None, e
 
-    def _handleResult(video, name, score, error):
-        if error is None and not args.dry_run:
+    methods = {"cached": 0, "native": 0, "exact": 0}
+
+    if args.move and not args.dry_run:
+        outputDir.mkdir()
+
+    def _handleResult(video, name, score, method, error):
+        if error is None:
             try:
-                fileVideo(video, outputDir / (name or "unknown") / video.name, args.copy)
+                if name is not None and not safeFolder(name):
+                    raise OSError("无效的选手目录名")
+                if video.is_symlink() or fileStamp(video) != stamps[video]:
+                    raise OSError("分类期间原片已变更，请重新运行")
+                if not args.dry_run:
+                    fileVideo(video, outputDir / (name or "unknown") / video.name, args.copy)
             except (OSError, subprocess.CalledProcessError) as exc:
                 error = exc
         if error is not None:
             results.append((video.name, f"❌ 错误: {error}", 0.0))
             stats["error"] += 1
             return
+        if cache and method != "cached":
+            cache.record(video, stamps[video], name, score)
+        methods[method] += 1
         results.append((video.name, name or "❓ unknown", score))
         stats["success" if name else "unknown"] += 1
         if name:
@@ -506,6 +607,11 @@ def main():
             _handleResult(*result)
             publish("running")
 
+    if cache:
+        try:
+            cache.save()
+        except OSError as error:
+            print(f"  ⚠ 无法保存分类缓存 ({error})")
     publish("done" if len(results) == len(videos) else "stopped")
     if cancelled():
         stop.unlink(missing_ok=True)
@@ -526,12 +632,14 @@ def main():
         items = grouped[personName]
         print(f"\n👤 {personName} ({len(items)} 个视频):")
         for videoName, score in sorted(items):
-            print(f"   {videoName}  (相似度: {score:.3f})")
+            detail = "人工确认" if score is None else f"相似度: {score:.3f}"
+            print(f"   {videoName}  ({detail})")
 
     print(f"\n{'=' * 70}")
     print(f"✅ 成功匹配: {stats['success']}")
     print(f"❓ 未识别:   {stats['unknown']}")
     print(f"❌ 出错:     {stats['error']}")
+    print(f"复用结果 {methods['cached']}，系统快速识别 {methods['native']}，原时间点识别 {methods['exact']}")
     print(f"⏱  总耗时:   {elapsed:.1f} 秒")
     print(f"{'=' * 70}")
 
