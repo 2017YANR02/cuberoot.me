@@ -1204,13 +1204,16 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
       {showBeian && (
         <div className="beian">
           <IcpRegistration number="沪ICP备2025130431号" />
-          <span className="beian-sep">|</span>
-          <PublicSecurityRegistration
-            number="沪公网安备31010902100930号"
-            code="31010902100930"
-            badgeSrc={typeof beianBadge === "string" ? beianBadge : beianBadge.src}
-            className="beian-mps"
-          />
+          {/* Loading the badge after hostname detection must not hide the page. */}
+          <Suspense fallback={null}>
+            <span className="beian-sep">|</span>
+            <PublicSecurityRegistration
+              number="沪公网安备31010902100930号"
+              code="31010902100930"
+              badgeSrc={typeof beianBadge === "string" ? beianBadge : beianBadge.src}
+              className="beian-mps"
+            />
+          </Suspense>
         </div>
       )}
       </div>

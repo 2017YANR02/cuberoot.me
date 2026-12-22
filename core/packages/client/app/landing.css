@@ -237,6 +237,11 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
         column-gap: var(--landing-hero-column-gap);
         max-width: calc(49.25rem + var(--landing-hero-column-gap));
     }
+    /* The left slot can briefly be empty while the reconstruction hydrates. */
+    .landing-page .landing-home-hero > .hero-grids {
+        grid-column: 2;
+        grid-row: 1;
+    }
     .landing-page .tr-primary .recon-card-media {
         /* Keep the cover full-width when Safari caps its aspect-ratio height. */
         width: 100%;

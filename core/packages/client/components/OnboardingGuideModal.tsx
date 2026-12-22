@@ -2,6 +2,7 @@
 
 import './onboarding-guide.css';
 import { useT } from '@/hooks/useT';
+import { useMediaQuery } from '@/hooks/useIsMobile';
 import { TEXTS } from '@/lib/landing-sections';
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import {
@@ -14,12 +15,14 @@ interface Step {
   Icon: LucideIcon;
   title: Copy;
   body: Copy;
+  hoverBody?: Copy;
 }
 
 const navigation = { zh: '网站导航', en: 'Site navigation' };
 const steps: Step[] = [
   { selector: '.home-navigation-desktop', Icon: Menu, title: navigation,
-    body: { zh: '悬停展开训练、学习等栏目的快捷入口，点击栏目查看总览。', en: 'Hover over a section such as Training or Learn for shortcuts, or select it to see the overview.' } },
+    body: { zh: '点击顶部栏目，查看该栏目的所有功能。', en: 'Tap a section at the top to see all its features.' },
+    hoverBody: { zh: '悬停在栏目上可展开快捷入口，点击栏目查看总览。', en: 'Hover over a section for shortcuts, or click it for an overview.' } },
   { selector: ':root[data-embedded-search-button] .home-navigation-toggle', Icon: Menu, title: navigation,
     body: { zh: '在「工具」页打开菜单查找功能，从底部切换到「计时」或「我的」。', en: 'Open the menu in Tools to browse features. Use the bottom bar to switch to Timer or Account.' } },
   { selector: ':root:not([data-embedded-search-button]) .home-navigation-toggle', Icon: Menu, title: navigation,
@@ -47,6 +50,7 @@ export default function OnboardingGuideModal({ open, onClose }: Props) {
 
 function Tour({ onClose }: Pick<Props, 'onClose'>) {
   const t = useT();
+  const canHover = useMediaQuery('(hover: hover) and (pointer: fine)');
   const dialog = useRef<HTMLDialogElement>(null);
   const bounds = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -134,6 +138,7 @@ function Tour({ onClose }: Pick<Props, 'onClose'>) {
   }, [selected, active]);
 
   const current = active === undefined ? undefined : steps[active];
+  const body = (canHover && current?.hoverBody) || current?.body;
   const StepIcon = current?.Icon ?? Menu;
   const isFirst = step === 0;
   const isLast = step === total - 1;
@@ -150,7 +155,7 @@ function Tour({ onClose }: Pick<Props, 'onClose'>) {
       <div className="onboarding-guide-highlight" aria-hidden="true"
         style={{ left: x, top: y, width: w, height: h, borderRadius: layout.radius }} />
       <div ref={bounds} className="onboarding-guide-bounds">
-        {current && <div ref={panel} className="onboarding-guide-card" data-af-glass-optics="frosted" data-site-surface="popover"
+        {current && body && <div ref={panel} className="onboarding-guide-card" data-af-glass-optics="frosted" data-site-surface="popover"
           style={{ left: layout.left, top: layout.top, maxHeight: layout.maxHeight || undefined }}>
           <div className="onboarding-guide-heading">
             <span className="onboarding-guide-icon"><StepIcon size={20} strokeWidth={1.8} aria-hidden="true" /></span>
@@ -160,7 +165,7 @@ function Tour({ onClose }: Pick<Props, 'onClose'>) {
           <div className="onboarding-guide-copy" aria-live="polite" aria-atomic="true">
             <div key={active} className="onboarding-guide-step-copy">
               <h2>{t(current.title.zh, current.title.en)}</h2>
-              <p>{t(current.body.zh, current.body.en)}</p>
+              <p>{t(body.zh, body.en)}</p>
             </div>
           </div>
           <div className="onboarding-guide-progress" role="progressbar" aria-label={t('导览进度', 'Tour progress')} aria-valuemin={1} aria-valuemax={total} aria-valuenow={step + 1}>
