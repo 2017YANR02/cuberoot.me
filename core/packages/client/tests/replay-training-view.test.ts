@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { AlgFile } from '@cuberoot/shared/alg';
 import { applyScramble } from '@cuberoot/shared/timer/reconstruct/state';
 import { isSlotSolved } from '@cuberoot/shared/timer/reconstruct/f2l-slots';
 import { reviewAlg, recordingRotation } from '@cuberoot/timer-ui/reconstruct/replay-view';
 import { inPracticeSlot, inViewerGrip, whiteBottomScramble } from '@/lib/replay-practice-view';
 import { verifiedPracticeFormula } from '@/lib/replay-formula-training';
 import workbook from './fixtures/recon-workbook/4a6aW4XJ_5E.json';
-import libraries from './fixtures/recon-workbook/libraries.json';
+import { libraries } from './recon-workbook-libraries';
 
 describe('training from the 9.569 s review', () => {
   const solve = workbook.recording;
@@ -15,8 +14,8 @@ describe('training from the 9.569 s review', () => {
 
   it.each([['oll', 47, 'OLL 7'], ['pll', 55, 'Ga']] as const)('resolves the actual %s stage in the training library', async (set, index, name) => {
     const {setup} = reviewAlg(at(index), '', rotation, true);
-    expect(await verifiedPracticeFormula(set, setup, libraries[set] as AlgFile)).toEqual({set, caseName:name});
-    expect(await verifiedPracticeFormula(set, 'z2', libraries[set] as AlgFile)).toBeUndefined();
+    expect(await verifiedPracticeFormula(set, setup, libraries[set])).toEqual({set, caseName:name});
+    expect(await verifiedPracticeFormula(set, 'z2', libraries[set])).toBeUndefined();
     expect(applyScramble(3, 'z2 ' + whiteBottomScramble(setup))).toEqual(applyScramble(3,setup));
   });
 

@@ -2,15 +2,14 @@ import { expect, it } from 'vitest';
 import { computeStageSegments } from '@cuberoot/shared/timer/reconstruct/stage-segments';
 import { applyScramble } from '@cuberoot/shared/timer/reconstruct/state';
 import { isSolved } from '@cuberoot/shared/timer/reconstruct/cfop-detect';
-import type { AlgFile } from '@cuberoot/shared/alg';
 import { identifyReplayZbll } from '@cuberoot/timer-ui/reconstruct/analysis-runner';
 import { practiceTransfer } from '@cuberoot/timer-ui/reconstruct/cfop-personal-baseline';
 import type { Solve } from '@cuberoot/shared/timer/types';
 import ub4 from './fixtures/recon-workbook/ghlip__YsRw.json';
 import pib6 from './fixtures/recon-workbook/wK8NnBt_kHU.json';
-import libraries from './fixtures/recon-workbook/libraries.json';
+import { libraries } from './recon-workbook-libraries';
 
-const load = async (set:string) => libraries[set as keyof typeof libraries] as unknown as AlgFile;
+const load = async (set:string) => libraries[set];
 function classify(solve:Pick<Solve,'scramble'|'timeMs'> & {moves:NonNullable<Solve['moves']>}) {
   const segs = computeStageSegments(solve.scramble, solve.moves, solve.timeMs)!;
   return identifyReplayZbll({...solve,segs},load);

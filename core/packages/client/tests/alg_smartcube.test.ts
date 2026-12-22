@@ -27,7 +27,7 @@ import { describe, it, expect } from 'vitest';
 import { ALG_CATALOG } from '@cuberoot/shared';
 import ollData from '@cuberoot/shared/data/oll.json';
 import pllData from '@cuberoot/shared/data/pll.json';
-import zbllData from '@cuberoot/shared/data/zbll.json';
+import { zbllCases } from './zbll-fixture';
 import zblsData from '@cuberoot/shared/data/zbls.json';
 import ollDbSetups from './fixtures/oll_db_setups.json';
 
@@ -150,9 +150,8 @@ function pllWalks(): Walk[] {
 function zbllWalks(): Walk[] {
   const step = algSetStep('3x3', 'zbll')!;
   // ZBLL keeps its scrambles bucketed by length ({"15": [...], "14": [...]}).
-  const cases = zbllData as unknown as Record<string, { algs: string[]; scrambles?: Record<string, string[]> }>;
   const out: Walk[] = [];
-  for (const [name, entry] of Object.entries(cases)) {
+  for (const [name, entry] of Object.entries(zbllCases)) {
     const scr = Object.values(entry.scrambles ?? {}).flat()[0];
     const alg = entry.algs?.[0];
     if (!scr || !alg) continue;
@@ -437,7 +436,7 @@ describe('corpus', () => {
     expect(Object.keys(OLL_ALGS)).toHaveLength(57);
     expect(Object.keys(OLL_SETUPS)).toHaveLength(57);
     expect(Object.keys(pllData)).toHaveLength(21);
-    expect(Object.keys(zbllData).length).toBeGreaterThan(400);
+    expect(Object.keys(zbllCases).length).toBeGreaterThan(400);
     expect(Object.keys(zblsData).length).toBeGreaterThan(250);
   });
 });

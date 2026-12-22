@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import ollMap from '@cuberoot/shared/data/oll.json';
 import pllMap from '@cuberoot/shared/data/pll.json';
-import zbllMap from '@cuberoot/shared/data/zbll.json';
+import { zbllCases } from './zbll-fixture';
 import { invertAlg } from '@cuberoot/shared/alg-transform';
 import { normalizeWcaScramble } from '@cuberoot/shared/normalize-wca-scramble';
 import {
@@ -56,7 +56,7 @@ describe('shared Timer trainer providers', () => {
       Object.entries(pllMap).map(([id, item]) => [id, item.noAuf]),
     );
     expect(ZBLL_CASES.map(({ name, solutionAlg }) => [name, solutionAlg])).toEqual(
-      Object.entries(zbllMap).map(([id, item]) => [item.key || id, item.algs[0]]),
+      Object.entries(zbllCases).map(([id, item]) => [item.key || id, item.algs[0]]),
     );
     expect(OLL_CASES).toHaveLength(57);
     expect(PLL_CASES).toHaveLength(21);

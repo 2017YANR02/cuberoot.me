@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { AlgFile } from '@cuberoot/shared/alg';
 import { cfopFormulaTarget } from '@cuberoot/timer-ui/reconstruct/cfop-diagnosis';
 import { preferredAlgRef, preferredAlgSlot } from '@/lib/alg-preferred-algs';
 import { replayFormulaCard, replayFormulaTrainingHref, summarizeReplayRetest } from '@/lib/replay-formula-training';
 import { retiredAlgTrainerHref } from '@/lib/timer-training-catalog';
 import { trainingSearchParams } from '@/lib/timer-training-location';
 import { caseKeysFromIds } from '@/lib/trainer-case-key';
-import libraries from './fixtures/recon-workbook/libraries.json';
+import { libraries } from './recon-workbook-libraries';
 
-const oll = libraries.oll as AlgFile;
-const pll = libraries.pll as AlgFile;
+const oll = libraries.oll;
+const pll = libraries.pll;
 
 describe('replay formula training', () => {
   it('resolves exact OLL numbers and normalizes recognized PLL aliases using the existing library', () => {
