@@ -6,9 +6,11 @@
 import React, { useRef, useEffect, useCallback, useMemo } from 'react';
 
 interface DataPoint {
+  series?: number;
   x: number;     // NOTE: 年份小数（如 2024.5）
   y: number;     // NOTE: 秒数
   person: string;
+  detail?: string;
   imp: string;    // NOTE: Improvement 百分比
   label: string;  // NOTE: 格式化成绩字符串
 }
@@ -16,7 +18,9 @@ interface DataPoint {
 interface Props {
   rows?: unknown[][];
   header?: { key: string; label: string }[];
-  rawPoints?: Array<{ date: string; y: number; person: string; label: string }>;
+  rawPoints?: Array<{ date: string; y: number; person: string; label: string; detail?: string; series?: number }>;
+  onPointSelect?: (index:number)=>void;
+  expanded?:boolean;
   isZh?: boolean;
 }
 
@@ -132,19 +136,19 @@ function extractPoints(rows: unknown[][], header: { key: string; label: string }
   return points;
 }
 
-export default function WrHistoryChart({ rows, header, rawPoints, isZh: _isZh }: Props) {
+export default function WrHistoryChart({ rows, header, rawPoints, onPointSelect, expanded, isZh: _isZh }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
 
-  const points = useMemo(() => rawPoints ? rawPoints.map(p => ({ x: parseDate(p.date), y: p.y, person: p.person, label: p.label, imp: '' })) : extractPoints(rows ?? [], header ?? []), [rows, header, rawPoints]);
+  const points = useMemo(() => rawPoints ? rawPoints.map(p => ({ x: parseDate(p.date), y: p.y, person: p.person, label: p.label, imp: '', detail:p.detail, series:p.series })) : extractPoints(rows ?? [], header ?? []), [rows, header, rawPoints]);
 
   const render = useCallback(() => {
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
     if (!canvas || !wrap || points.length < 2) return;
 
-    const CHART_H = window.innerWidth < 600 ? 140 : 180;
+    const CHART_H = expanded ? Math.min(420,window.innerHeight*.45) : window.innerWidth < 600 ? 140 : 180;
     const dpr = window.devicePixelRatio || 1;
     const w = wrap.clientWidth;
     if (w <= 0) return;
@@ -171,9 +175,12 @@ export default function WrHistoryChart({ rows, header, rawPoints, isZh: _isZh }:
     const areaBottom = `color-mix(in srgb, ${accent} 1%, transparent)`;
     const dotColor = `color-mix(in srgb, ${accent} 78%, white)`;
 
+    const multi = points.some(p=>p.series);
     let xMin = points[0].x, xMax = points[points.length - 1].x;
     let yMin = Infinity, yMax = -Infinity;
     for (const p of points) {
+      if (p.x < xMin) xMin=p.x;
+      if (p.x > xMax) xMax=p.x;
       if (p.y < yMin) yMin = p.y;
       if (p.y > yMax) yMax = p.y;
     }
@@ -191,16 +198,25 @@ export default function WrHistoryChart({ rows, header, rawPoints, isZh: _isZh }:
     // Grid
     ctx.strokeStyle = gridColor;
     ctx.lineWidth = 1;
-    const yStep = yRange > 60 ? 20 : yRange > 20 ? 10 : yRange > 8 ? 2 : yRange > 3 ? 1 : 0.5;
+    const yStep = rawPoints && yRange<1 ? (yRange<=.05 ? .01 : yRange<=.12 ? .02 : yRange<=.25 ? .05 : yRange<=.6 ? .1 : .2) : yRange > 60 ? 20 : yRange > 20 ? 10 : yRange > 8 ? 2 : yRange > 3 ? 1 : 0.5;
     ctx.fillStyle = accentText;
     ctx.font = '10px system-ui, sans-serif';
     ctx.textAlign = 'right';
     for (let v = Math.ceil(yMin / yStep) * yStep; v <= yMax; v += yStep) {
       const py = yPx(v);
       ctx.beginPath(); ctx.moveTo(PAD.left, py); ctx.lineTo(PAD.left + plotW, py); ctx.stroke();
-      ctx.fillText(yStep < 1 ? v.toFixed(1) : Math.round(v).toString(), PAD.left - 5, py + 3);
+      ctx.fillText(yStep < 1 ? v.toFixed(yStep<.1 ? 2 : 1) : Math.round(v).toString(), PAD.left - 5, py + 3);
     }
-    const yearStart = Math.ceil(xMin);
+    if (rawPoints && xMax-xMin<1) {
+      const dates=rawPoints.map(p=>p.date).sort();
+      ctx.textAlign='left';
+      ctx.fillText(dates[0],PAD.left,CHART_H-5);
+      if (dates[0]!==dates.at(-1) && plotW>130) {
+        ctx.textAlign='right';
+        ctx.fillText(dates.at(-1)!,w-PAD.right,CHART_H-5);
+      }
+    }
+    const yearStart = rawPoints && xMax-xMin<1 ? Infinity : Math.ceil(xMin);
     const yearEnd = Math.floor(xMax);
     const xStep = (yearEnd - yearStart) > 15 ? 5 : (yearEnd - yearStart) > 8 ? 2 : 1;
     ctx.textAlign = 'center';
@@ -220,27 +236,28 @@ export default function WrHistoryChart({ rows, header, rawPoints, isZh: _isZh }:
     const grad = ctx.createLinearGradient(0, PAD.top, 0, PAD.top + plotH);
     grad.addColorStop(0, areaTop);
     grad.addColorStop(1, areaBottom);
-    ctx.fillStyle = grad;
-    ctx.fill();
+    if (!multi) {ctx.fillStyle = grad; ctx.fill();}
 
-    // Line
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 1.8;
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(xPx(points[0].x), yPx(points[0].y));
-    for (let i = 1; i < points.length; i++) ctx.lineTo(xPx(points[i].x), yPx(points[i].y));
-    ctx.stroke();
-
-    // Data points
-    ctx.fillStyle = dotColor;
-    for (const p of points) {
-      ctx.beginPath(); ctx.arc(xPx(p.x), yPx(p.y), 2.5, 0, Math.PI * 2); ctx.fill();
+    const colors=[accent,tok('--signal-info',accentText),tok('--signal-success',accentText),accentText];
+    for(const series of new Set(points.map(p=>p.series ?? 0))) {
+      const line=multi ? points.filter(p=>(p.series ?? 0)===series) : points;
+      ctx.strokeStyle=colors[series];
+      ctx.lineWidth=1.8;
+      ctx.lineJoin='round';
+      if(multi) ctx.setLineDash([[],[6,3],[2,3],[7,3,2,3]][series]);
+      ctx.beginPath();
+      ctx.moveTo(xPx(line[0].x),yPx(line[0].y));
+      for(const p of line.slice(1))ctx.lineTo(xPx(p.x),yPx(p.y));
+      ctx.stroke();
+      ctx.fillStyle=multi ? colors[series] : dotColor;
+      for (const p of line) {
+        ctx.beginPath(); ctx.arc(xPx(p.x), yPx(p.y), 2.5, 0, Math.PI * 2); ctx.fill();
+      }
     }
 
     // Store scale functions for tooltip
     (canvas as any)._chartScale = { xPx, yPx, w, points };
-  }, [points]);
+  }, [points, expanded, rawPoints]);
 
   useEffect(() => {
     render();
@@ -270,7 +287,7 @@ export default function WrHistoryChart({ rows, header, rawPoints, isZh: _isZh }:
     };
   }, [render]);
 
-  const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handleMouseMove = useCallback((e: Pick<React.MouseEvent<HTMLCanvasElement>, 'clientX' | 'clientY'>, select=false) => {
     const canvas = canvasRef.current;
     const tipEl = tipRef.current;
     if (!canvas || !tipEl) return;
@@ -304,6 +321,11 @@ export default function WrHistoryChart({ rows, header, rawPoints, isZh: _isZh }:
       if (dy < bestYDist) { bestYDist = dy; bestY = i; }
     }
     const p = scale.points[bestY];
+    if (select && onPointSelect) {
+      onPointSelect(bestY);
+      tipEl.style.display = 'none';
+      return;
+    }
 
     // NOTE: 收集同日期同成绩的所有点（如同场并列 WR：Szymon + Anonymous 都是 19）
     const sameGroup = (scale.points as DataPoint[]).filter(
@@ -312,7 +334,7 @@ export default function WrHistoryChart({ rows, header, rawPoints, isZh: _isZh }:
     let html = `${p.label} `;
     html += sameGroup
       .map((pt: DataPoint) => {
-        let line = pt.person || '';
+        let line = pt.detail || pt.person || '';
         if (pt.imp) line += ` ↓${pt.imp}`;
         return line;
       })
@@ -320,12 +342,13 @@ export default function WrHistoryChart({ rows, header, rawPoints, isZh: _isZh }:
       .join(' ');
     tipEl.textContent = html;
     tipEl.style.display = 'block';
+    tipEl.style.left = '0';
     const tipW = tipEl.offsetWidth || 100;
     let left = mx + 8;
     if (left + tipW > scale.w - 4) left = mx - tipW - 8;
     tipEl.style.left = Math.max(4, left) + 'px';
-    tipEl.style.top = (scale.yPx(p.y) - 28) + 'px';
-  }, []);
+    tipEl.style.top = Math.max(0, scale.yPx(p.y) - tipEl.offsetHeight - 6) + 'px';
+  }, [onPointSelect]);
 
   const handleMouseLeave = useCallback(() => {
     if (tipRef.current) tipRef.current.style.display = 'none';
@@ -337,19 +360,20 @@ export default function WrHistoryChart({ rows, header, rawPoints, isZh: _isZh }:
     <div ref={wrapRef} className="wr-chart-wrap" style={{ position: 'relative', marginBottom: 16 }}>
       <canvas ref={canvasRef}
         onMouseMove={handleMouseMove}
+        onClick={onPointSelect ? e=>handleMouseMove(e,true) : undefined}
         onMouseLeave={handleMouseLeave}
         onTouchStart={e => {
           const touch = e.touches[0];
           const canvas = canvasRef.current;
           if (!canvas) return;
-          handleMouseMove({ clientX: touch.clientX, clientY: touch.clientY, target: canvas } as any);
-          e.preventDefault();
+          handleMouseMove({ clientX: touch.clientX, clientY: touch.clientY });
         }}
       />
       <div ref={tipRef} className="wr-chart-tooltip" style={{
         position: 'absolute', background: 'var(--popover)', color: 'var(--foreground)',
         padding: '4px 8px', borderRadius: 4, fontSize: 11, pointerEvents: 'none',
         display: 'none', whiteSpace: 'nowrap', zIndex: 10,
+        ...(rawPoints && {whiteSpace:'normal', width:'max-content', maxWidth:'calc(100% - 8px)', boxSizing:'border-box', overflowWrap:'anywhere'}),
       }} />
     </div>
   );

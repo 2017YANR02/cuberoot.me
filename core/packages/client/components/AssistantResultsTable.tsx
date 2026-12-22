@@ -4,8 +4,10 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { isAssistantSourceHref, type AssistantTable, type AssistantSource } from '@cuberoot/shared/site-assistant';
 import { assistantEntityParts, competitionPlace, isCompetitionDirectoryTable, visibleAssistantTable, presentCompetitionTable } from '@cuberoot/shared/site-assistant-competition-table';
 import { loadPersonsIndex } from '@cuberoot/shared/persons-index';
+import { profileMetrics, profileUnit } from '@/lib/assistant-reply-layout';
 import { tr } from '@/i18n/tr';
 import { countryToIso2 } from '@cuberoot/shared/country-flag';
+import LiquidGlassChips from './LiquidGlassChips';
 import Link from '@/components/AppLink';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { Flag } from '@/components/Flag';
@@ -89,21 +91,60 @@ export default function AssistantResultsTable({table, lang, sources}: {table: As
     return <Link href={href} prefetch={false} {...(href.startsWith('https://') && {target:'_blank', rel:'noopener noreferrer'})}>{text}</Link>;
   }
 
+  const [rankScope,setRankScope]=useState<'world'|'continent'|'country'>();
   if (!a.columns.length) return null;
-  return <section>
-    {a.title && <h4>{a.titleHref ? linkedValue(a.title, a.titleHref) : a.title}</h4>}
+  const metrics = profileMetrics(a);
+  const title = a.titleHref ? linkedValue(a.title, a.titleHref) : a.title;
+  const attribution = metrics && sources?.some(s=>s.read && s.href===a.titleHref)
+    ? <small className="assistant-profile-source">{tr({zh:'来源 WCA 选手档案',en:'Source: WCA profile'})}</small> : null;
+  if (metrics && a.rows.length === 1) {
+    const row = a.rows[0];
+    const {ranks,initial}=a.standings ?? {};
+    const labels={
+      world:tr({zh:'世界排名',en:'World rank'}), continent:tr({zh:'洲际排名',en:'Continental rank'}),
+      country:tr({zh:'全国排名',en:'National rank'}),
+    };
+    const scopes=(['world','continent','country'] as const).filter(scope=>scope===initial ||
+      Object.values(ranks ?? {}).some(data=>data?.[scope]));
+    const selected=rankScope && scopes.includes(rankScope) ? rankScope : initial;
+    const switchable=scopes.length>1 && metrics.every(metric=>metric.rank!==undefined);
+    return <section className="assistant-personal-bests">
+      <h4>{title} <span className="assistant-event-name">{row[0]}</span>{attribution}</h4>
+      {switchable && selected && <LiquidGlassChips ariaLabel={tr({zh:'排名范围',en:'Ranking scope'})}
+        items={scopes.map(value=>({value,label:labels[value]}))} value={selected} onChange={setRankScope}/>}
+      <dl>{metrics.map(({column,rank})=>{
+        const metric=/^(单次|single)$/i.test(a.columns[column]) ? 'single' : 'average';
+        const unit=profileUnit(row[0],row[column]);
+        return <div key={column}>
+          <dt>{a.columns[column]}</dt>
+          <dd>{row[column]}{unit && <small> {tr(unit)}</small>}</dd>
+          {rank !== undefined && <dd className="assistant-standing">{switchable && selected && selected!==initial ? labels[selected] : a.columns[rank]} <b>{switchable && selected && selected!==initial ? ranks?.[metric]?.[selected] ?? '—' : row[rank]}</b></dd>}
+        </div>;
+      })}</dl>
+    </section>;
+  }
+  const months=directory && dateColumn>=0 ? a.rows.map(row=>/^\d{4}-\d{2}(?=-|$)/.exec(row[dateColumn])?.[0]) : [];
+  const byMonth=months.length>=4 && months[0]!==months.at(-1) &&
+    months.every((month,i)=>!!month && (!i || month>=months[i-1]!));
+  const numeric = a.columns.map((_,j)=>metrics ? j>0 : a.columnKinds?.[j]!=='date' && a.rows.length>0 &&
+    a.rows.every(row=>/^(?:[+-]?[0-9][0-9,.:]*%?|DNF|DNS|—|-|)$/.test(row[j] ?? '')) &&
+    a.rows.some(row=>/[0-9]/.test(row[j] ?? '')));
+  return <section className={metrics ? 'assistant-profile-grid' : undefined}>
+    {a.title && <h4>{title}{attribution}</h4>}
     <div className="site-assistant-table"><ResultsTable>
-      <thead><tr>{a.columns.map((column,j) => <th key={j} scope="col">{column}</th>)}</tr></thead>
+      <thead><tr>{a.columns.map((column,j) => <th key={j} scope="col" className={numeric[j] ? 'assistant-number' : undefined}>{column}</th>)}</tr></thead>
       <tbody>{grid.map((row,i) => {
         const country = a.personCountries?.[i] || a.rows[i][countryColumn];
         const hasPerson = row.flat().some(({href}) => href && personPath.test(href));
-        return <tr key={i}>{row.map((parts,j) => {
+        return <Fragment key={i}>
+          {byMonth && months[i]!==months[i-1] && <tr className="assistant-month"><th colSpan={a.columns.length}>{months[i]}</th></tr>}
+          <tr>{row.map((parts,j) => {
           const kind = a.columnKinds?.[j];
-          return <td key={j} className={kind==='date' ? 'site-assistant-date' : kind==='country' ? 'site-assistant-country' : undefined}>
+          return <td key={j} className={numeric[j] ? 'assistant-number' : kind==='date' ? 'site-assistant-date' : kind==='country' ? 'site-assistant-country' : undefined}>
             {parts.map(({href,text},k) => <Fragment key={k}>{href ? linkedValue(text,href,country,a.rows[i][dateColumn])
               : kind==='country' && text ? <>{!hasPerson && <Flag iso2={text} spanClassName="country-flag" imgClassName="country-flag-ct"/>} {countryName(countryToIso2(text) || text,zh)}</> : text}</Fragment>)}
           </td>;
-        })}</tr>;
+        })}</tr></Fragment>;
       })}</tbody>
     </ResultsTable></div>
   </section>;

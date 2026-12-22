@@ -2,37 +2,57 @@
 
 import { isAssistantSourceHref, type AssistantSource } from '@cuberoot/shared/site-assistant';
 import { tr } from '@/i18n/tr';
-import AppLink from './AppLink';
+import { AssistantDestination } from './AssistantDestinations';
 import MoreToggle from './MoreToggle';
 
-function SourceLink({ source }: { source: AssistantSource }) {
-  return source.href.startsWith('/')
-    ? <AppLink href={source.href} prefetch={false}>{source.title}</AppLink>
-    : <a href={source.href} target="_blank" rel="noopener noreferrer">{source.title}</a>;
+// The log's scroll-padding already accounts for the floating composer.
+// Measure after the native details transition, including reduced-motion mode.
+async function revealScope(panel: HTMLDetailsElement) {
+  const log=panel.closest('.site-assistant-messages');
+  if (!panel.open || !log) return;
+  const before=log.scrollTop;
+  // Chrome exposes the ::details-content transition on the subtree.
+  const transitions=panel.getAnimations?.({subtree:true}).filter(animation=>
+    animation.effect?.getComputedTiming().endTime!==Infinity) ?? [];
+  await Promise.allSettled(transitions.map(animation=>animation.finished));
+  if (!panel.isConnected || !panel.open || log.scrollTop!==before) return;
+  const evidence=panel.closest('aside');
+  evidence?.scrollIntoView?.({block:'nearest',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
 }
 
-export function AssistantAnswerEvidence({ sources }: { sources: AssistantSource[] }) {
-  const groups = new Map<string, { basis: string; date?: string; sources: AssistantSource[] }>();
+export function AssistantAnswerEvidence({ sources, linkedSources }: { sources: AssistantSource[]; linkedSources?: Set<string> }) {
+  const groups = new Map<string,Set<string>>();
+  const remaining: AssistantSource[]=[];
+  const seen = new Set(linkedSources);
   for (const source of sources) {
-    const stats = source.statistics;
+    const stats=source.statistics;
     if (!source.read || !stats?.basis || !isAssistantSourceHref(source.href)) continue;
-    const key = JSON.stringify([stats.basis, stats.dataDate]);
-    const group = groups.get(key) ?? { basis: stats.basis, date: stats.dataDate, sources: [] };
-    if (!group.sources.some(item => item.href === source.href)) group.sources.push(source);
-    groups.set(key, group);
+    const date=stats.dataDate ?? '';
+    const bases=groups.get(date) ?? new Set<string>();
+    bases.add(stats.basis);
+    groups.set(date,bases);
+    if (!seen.has(source.href)) remaining.push(source);
+    seen.add(source.href);
   }
   if (!groups.size) return null;
-  const scopeLabel = tr({ zh: '统计口径', en: 'Scope' });
-  const sourceLabel = tr({ zh: '来源', en: 'Source' });
-  return <aside className="assistant-answer-evidence" aria-label={scopeLabel}>
-    {Array.from(groups, ([key, group]) => <div key={key}>
-      <p><strong>{scopeLabel}</strong> {group.basis}</p>
-      {group.date && <p>{tr({ zh: '数据更新于', en: 'Data updated' })} {group.date}</p>}
-      {group.sources.length === 1
-        ? <p>{sourceLabel} <SourceLink source={group.sources[0]}/></p>
-        : <details><MoreToggle as="summary">{sourceLabel} ({group.sources.length})</MoreToggle>
-          <ul>{group.sources.map(source => <li key={source.href}><SourceLink source={source}/></li>)}</ul>
-        </details>}
-    </div>)}
+  const commonDate=groups.size===1 ? groups.keys().next().value : undefined;
+  const scope=tr({zh:'统计口径', en:'Scope'});
+  const updated=tr({zh:'数据更新于',en:'Data updated'});
+  return <aside className="assistant-answer-evidence" aria-label={scope}>
+    <div className="assistant-scope">
+      <details onToggle={event=>void revealScope(event.currentTarget)}>
+        <MoreToggle as="summary">{remaining.length>1
+          ? tr({zh:`来源（${remaining.length}）`,en:`Sources (${remaining.length})`}) : scope}</MoreToggle>
+        {remaining.length>1 && <ul>{remaining.map(source=><li key={source.href}>
+          <AssistantDestination item={source} kind="source" layout="row"/>
+        </li>)}</ul>}
+        {Array.from(groups,([date,bases])=><div key={date}>
+          {groups.size>1 && date && <p>{updated} {date}</p>}
+          {Array.from(bases,basis=><p key={basis}>{remaining.length>1 && <strong>{scope} </strong>}{basis}</p>)}
+        </div>)}
+      </details>
+      {commonDate && <span>{updated} {commonDate}</span>}
+    </div>
+    {remaining.length===1 && <p>{tr({zh:'来源',en:'Source'})} <AssistantDestination item={remaining[0]} kind="source" layout="citation"/></p>}
   </aside>;
 }
