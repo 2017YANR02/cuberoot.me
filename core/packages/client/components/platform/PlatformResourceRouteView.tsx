@@ -13,6 +13,7 @@ import { COMPETITIONS_PATH } from '@/lib/competition-links';
 import { parseAsFloat, parseAsInteger, parseAsString, parseAsStringEnum, useQueryStates } from 'nuqs';
 import AppLink from '@/components/AppLink';
 import Paginator from '@/components/wca-stats/Paginator';
+import { userErrorMessage } from '@/lib/user-error';
 import { CompactSelect } from '@/components/CompactSelect';
 import SearchInput from '@/components/SearchInput';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
@@ -614,7 +615,7 @@ export function PlatformResourceRouteView({
           setActionMessage(action === 'save-instructor-course'
             ? t('课程创建未完成，请重试。已填写的资料仍在。', 'Course creation was interrupted. Try again. Your entries are still here.')
             : t('课时保存未完成，请重试。已填写的内容仍在。', 'Saving was interrupted. Try again. Your entries are still here.'));
-        } else setActionMessage(reason instanceof Error ? reason.message : t('操作失败。', 'Action failed.'));
+        } else setActionMessage(userErrorMessage(reason, { zh: '操作失败，请稍后重试。', en: 'Action failed. Please try again.' }));
       }
     } finally {
       if (instructorCourseEditor) editorWriting.current = false;

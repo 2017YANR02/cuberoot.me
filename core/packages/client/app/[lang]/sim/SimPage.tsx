@@ -12,6 +12,7 @@
  */
 
 import { Tooltip } from '@/components/Tooltip';
+import { userErrorMessage } from '@/lib/user-error';
 import { AppFailure } from '@/components/StartupStatus';
 import { writeClipboardText } from '@/lib/clipboard';
 import MoreToggle from '@/components/MoreToggle';
@@ -3212,7 +3213,7 @@ export default function SimPage() {
       if (!snapshotRef.current) throw new Error(t('魔方尚未就绪', 'The puzzle is not ready'));
       replaceDrawing(await snapshotRef.current());
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('无法读取动画状态', 'Unable to read the animation state'));
+      setError(userErrorMessage(cause, { zh: '无法读取动画状态，请重试。', en: 'Unable to read the animation state.' }));
     } finally {
       importing.current = false;
       setBusy(false);

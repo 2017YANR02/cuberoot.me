@@ -26,18 +26,18 @@
   min-width: 0;
 }
 
-.timer-random-difficulty-select {
-  align-self: flex-start;
+.timer-random-difficulty-select .compact-select-trigger {
   width: fit-content;
   min-width: 0;
   max-width: 100%;
-  padding: 4px 8px;
-  border: 1px solid var(--input, var(--border-default));
-  border-radius: 4px;
+  padding: 5px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
   background: var(--background);
   color: var(--foreground);
   font: inherit;
   font-size: 13px;
+  font-weight: 500;
 }
 
 .timer-random-difficulty-range {
@@ -112,7 +112,7 @@
 }
 
 @media (max-width: 768px) {
-  .timer-random-difficulty-select { font-size: 16px; }
+  .timer-random-difficulty-select .compact-select-trigger { font-size: 15px; }
 }
 
 @media (max-width: 480px), (max-height: 420px) {

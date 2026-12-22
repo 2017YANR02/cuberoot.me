@@ -3,7 +3,7 @@ import { Bell, ChevronLeft, ChevronRight, LogOut, Settings, Shield, UserRound } 
 import { useEffect, useState, type ReactNode } from 'react';
 import { COPY, type SupportedLanguage } from '../copy';
 import { mobileApiUrl } from '../data/api-url';
-import type { InstalledAppAuth } from '../platform';
+import type { InstalledAppAuth, InstalledNativeAuth, InstalledNativePlatform } from '../platform';
 import { AccountMembershipLabel, type AccountMembership } from './AccountMembershipLabel';
 import type { AccountTranslate } from './credential-forms';
 import { GuestCompetitionPreferences } from './GuestCompetitionPreferences';
@@ -19,7 +19,7 @@ export function AccountBack({ language, onBack, label }: { language: SupportedLa
     type="button" onClick={onBack}><ChevronLeft aria-hidden="true" size={22} /></button>;
 }
 
-export function AccountHome({ auth, language, page, onNavigate, onSettings, onLogout, openPolicy }: {
+export function AccountHome({ auth, language, page, onNavigate, onSettings, onLogout, openPolicy, nativePlatform, nativeAuth }: {
   auth: InstalledAppAuth;
   language: SupportedLanguage;
   page: LocalAccountPage;
@@ -27,6 +27,8 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
   onSettings: () => void;
   onLogout: () => void;
   openPolicy: (policy: 'terms' | 'privacy') => void;
+  nativePlatform?: InstalledNativePlatform;
+  nativeAuth?: InstalledNativeAuth;
 }) {
   const t = (zh: string, en: string) => ({ zh, en })[language];
   const session = auth.session;
@@ -39,19 +41,15 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
     const guestAnnouncements = page === 'guest-competition-announcements';
     const recovering = page === 'recover-password';
     const title = guestAnnouncements ? COPY[language].competitionAnnouncements
-      : recovering ? t('找回密码', 'Reset password') : t('我的', 'My account');
+      : recovering ? t('找回密码', 'Reset password') : t('登录', 'Sign in');
     return <section className="installed-account" aria-label={title}>
       <div className="installed-account-content">
         <header className="installed-account-header">
-          {page !== 'sign-in' && <AccountBack language={language} label={recovering ? t('返回登录', 'Back to sign-in') : undefined} onBack={() => onNavigate(recovering ? 'sign-in' : 'home')} />}
+          <AccountBack language={language} label={recovering ? t('返回登录', 'Back to sign-in') : undefined} onBack={() => onNavigate(recovering ? 'sign-in' : 'home')} />
           <h1>{title}</h1>
         </header>
         {guestAnnouncements ? <GuestCompetitionPreferences language={language} />
-          : <InstalledSignIn recovering={recovering} onRecoveryChange={open => onNavigate(open ? 'recover-password' : 'sign-in')} auth={auth} language={language} onClose={() => onNavigate('home')} openPolicy={openPolicy} />}
-        {page === 'sign-in' && <div className="installed-account-actions">
-          {announcementsAction}
-          {settingsAction}
-        </div>}
+          : <InstalledSignIn recovering={recovering} onRecoveryChange={open => onNavigate(open ? 'recover-password' : 'sign-in')} auth={auth} language={language} onClose={() => onNavigate('home')} openPolicy={openPolicy} nativePlatform={nativePlatform} nativeAuth={nativeAuth} />}
       </div>
     </section>;
   }
@@ -61,7 +59,7 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
         <header className="installed-account-header"><h1>{t('我的', 'My account')}</h1></header>
         {auth.loading ? <p className="auth-hint" role="status">{t('正在读取账号…', 'Loading account…')}</p>
           : auth.accountReadError ? (
-            <div>
+            <div className="installed-account-status-card">
               <p className="auth-error" role="alert">{t('暂时无法读取账号，请重试。', 'Could not read your account. Please retry.')}</p>
               <button className="auth-primary installed-account-login" type="button" onClick={() => void auth.retryAccountRead()}>
                 {t('重试', 'Retry')}
@@ -78,7 +76,22 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
               <InstalledMembership key={`${user.uid}:${user.wcaId ?? ''}`} token={session.token}
                 t={t} onClick={() => onNavigate('membership')} />
             </div>
-          ) : null}
+          ) : (
+            <div className="installed-account-identity installed-account-guest">
+              <div className="installed-account-guest-top">
+                <span className="installed-account-avatar" aria-hidden="true">
+                  <UserRound aria-hidden="true" size={25} />
+                </span>
+                <div className="installed-account-guest-copy">
+                  <strong>{t('登录 CubeRoot', 'Sign in to CubeRoot')}</strong>
+                  <span>{t('同步成绩、云备份与比赛提醒', 'Sync solves, cloud backup, and competition alerts')}</span>
+                </div>
+              </div>
+              <button className="auth-primary installed-account-signin-cta" type="button" onClick={() => onNavigate('sign-in')}>
+                {t('登录 / 注册', 'Sign in / Register')}
+              </button>
+            </div>
+          )}
         <div className="installed-account-actions">
           {user && <>
             <AccountAction icon={<UserRound />} label={t('我的空间', 'My space')} onClick={() => onNavigate('profile')} />

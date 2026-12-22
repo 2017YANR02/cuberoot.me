@@ -10,6 +10,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { userErrorMessage } from '@/lib/user-error';
 import { useTranslation } from 'react-i18next';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
 import {
@@ -118,7 +119,7 @@ export default function PersonDetailClient() {
     // 直播·非官方行在官方收录后会被服务端删掉,只认库里那份会让那场比赛短暂整场消失。
     fetchWcaPerson(wcaId, (p) => { if (!cancelled) setProfile(p); })
       .then((p) => { if (!cancelled) setProfile(p); })
-      .catch((e) => { if (!cancelled) setError(String(e?.message ?? e)); });
+      .catch((e) => { if (!cancelled) setError(userErrorMessage(e, { zh: '选手信息加载失败，请重试。', en: 'Could not load person details.' })); });
     fetchWcaPersonResults(wcaId, (r) => { if (!cancelled) setResults(r); })
       .then((r) => { if (!cancelled) setResults(r); })
       .catch(() => { /* keep degraded UI */ });

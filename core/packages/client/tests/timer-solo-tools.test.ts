@@ -99,12 +99,15 @@ it('bulk Back closes its picker before the tool; dragging out does not dismiss',
 it('BLD preserves per-cube selection and resets it for a new scramble', async () => {
   const props = { event: '333mbld' as const, scramble: 'Solve 1 of 2: R\nSolve 2 of 2: U', isZh: false, onClose: vi.fn() };
   await act(async () => root.render(createElement(Bld, props)));
-  const select = document.querySelector<HTMLSelectElement>('#bldh-solve')!;
-  expect(select.options).toHaveLength(2);
-  await act(async () => { select.value = '1'; select.dispatchEvent(new Event('change', { bubbles: true })); });
-  expect(select.value).toBe('1');
+  const trigger = document.querySelector<HTMLButtonElement>('#bldh-solve')!;
+  expect(trigger.textContent).toBe('1 / 2');
+  await act(async () => trigger.click());
+  const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+  expect(options).toHaveLength(2);
+  await act(async () => options[1]!.click());
+  expect(trigger.textContent).toBe('2 / 2');
   await act(async () => root.render(createElement(Bld, { ...props, scramble: 'Solve 1 of 2: F\nSolve 2 of 2: L' })));
-  expect(select.value).toBe('0');
+  expect(trigger.textContent).toBe('1 / 2');
 });
 it('Solo keeps one solver host mounted across viewport changes, preserving source/timing/footer order', async () => {
   const props = { topbar: { controls: createElement('button', null, 'source') },

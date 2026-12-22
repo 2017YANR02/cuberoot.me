@@ -1,0 +1,134 @@
+package me.cuberoot.app;
+
+import android.app.Activity;
+import android.util.Log;
+import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
+import androidx.credentials.Credential;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.GetCredentialCancellationException;
+import androidx.credentials.exceptions.GetCredentialException;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** Native Google Sign-In via Android Jetpack Credential Manager. */
+@CapacitorPlugin(name = "NativeAuth")
+public class NativeAuthPlugin extends Plugin {
+    private static final String TAG = "NativeAuth";
+    private final AtomicBoolean inFlight = new AtomicBoolean(false);
+
+    private static boolean isGenuineUserCancellation(@NonNull GetCredentialException error) {
+        if (!(error instanceof GetCredentialCancellationException)) return false;
+        String message = error.getMessage();
+        if (message == null || message.trim().isEmpty()) return true;
+        String lower = message.toLowerCase(Locale.ROOT);
+        // GMS / Credential Manager sometimes wraps config or server failures (e.g. missing SHA-1 / 28444)
+        // in GetCredentialCancellationException; fall back to browser sign-in instead of failing silently.
+        return !lower.contains("28444")
+            && !lower.contains("28436")
+            && !lower.contains("[16]")
+            && !lower.contains("developer console")
+            && !lower.contains("reauth")
+            && !lower.contains("caller")
+            && !lower.contains("configuration")
+            && !lower.contains("network")
+            && !lower.contains("cannot find")
+            && !lower.contains("failed to launch");
+    }
+
+    @PluginMethod
+    public void signInWithGoogle(PluginCall call) {
+        Activity activity = getActivity();
+        String serverClientId = call.getString("serverClientId", "");
+        String nonce = call.getString("nonce", "");
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            call.reject("Activity unavailable", "UNAVAILABLE");
+            return;
+        }
+        if (serverClientId == null || serverClientId.trim().isEmpty() || nonce == null || nonce.trim().length() < 32) {
+            call.reject("Invalid Google sign-in arguments", "INVALID_ARGUMENT");
+            return;
+        }
+        if (!inFlight.compareAndSet(false, true)) {
+            call.reject("Sign-in already in progress", "BUSY");
+            return;
+        }
+
+        GetSignInWithGoogleOption googleOption = new GetSignInWithGoogleOption.Builder(serverClientId.trim())
+            .setNonce(nonce.trim())
+            .build();
+        GetCredentialRequest request = new GetCredentialRequest.Builder()
+            .addCredentialOption(googleOption)
+            .build();
+
+        try {
+            CredentialManager manager = CredentialManager.create(activity);
+            manager.getCredentialAsync(
+                activity,
+                request,
+                null,
+                ContextCompat.getMainExecutor(activity),
+                new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                    @Override
+                    public void onResult(@NonNull GetCredentialResponse response) {
+                        inFlight.set(false);
+                        Credential credential = response.getCredential();
+                        if (credential instanceof CustomCredential
+                            && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
+                            try {
+                                GoogleIdTokenCredential google = GoogleIdTokenCredential.createFrom(credential.getData());
+                                String idToken = google.getIdToken();
+                                if (idToken == null || idToken.isEmpty()) {
+                                    Log.w(TAG, "Google sign-in returned empty ID token");
+                                    call.reject("Empty Google ID token", "UNAVAILABLE");
+                                    return;
+                                }
+                                JSObject result = new JSObject();
+                                result.put("idToken", idToken);
+                                call.resolve(result);
+                                return;
+                            } catch (Exception error) {
+                                Log.w(TAG, "Failed to parse Google ID token credential: " + error.getClass().getSimpleName());
+                                call.reject("Invalid Google credential", "UNAVAILABLE");
+                                return;
+                            }
+                        }
+                        Log.w(TAG, "Unexpected credential type: " + credential.getType());
+                        call.reject("Unexpected credential type", "UNAVAILABLE");
+                    }
+
+                    @Override
+                    public void onError(@NonNull GetCredentialException error) {
+                        inFlight.set(false);
+                        Log.w(TAG, "Google sign-in error: " + error.getClass().getSimpleName()
+                            + " type=" + error.getType() + " message=" + error.getMessage());
+                        if (isGenuineUserCancellation(error)) {
+                            JSObject result = new JSObject();
+                            result.put("cancelled", true);
+                            call.resolve(result);
+                            return;
+                        }
+                        call.reject(error.getMessage() != null ? error.getMessage() : "Google sign-in unavailable", "UNAVAILABLE");
+                    }
+                }
+            );
+        } catch (RuntimeException error) {
+            inFlight.set(false);
+            Log.w(TAG, "CredentialManager invocation failed: " + error.getClass().getSimpleName() + " " + error.getMessage());
+            call.reject(error.getMessage() != null ? error.getMessage() : "Google sign-in unavailable", "UNAVAILABLE");
+        }
+    }
+}

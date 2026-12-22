@@ -13,6 +13,7 @@ import { authHeaders, handleApi } from '@/lib/admin-api';
 import { executePlatformAction, PlatformPermissionError } from '@/lib/platform-gateway';
 import type { PlatformRouteDefinition } from '@/lib/platform-types';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { userErrorMessage } from '@/lib/user-error';
 
 type Props = {
   definition: PlatformRouteDefinition;
@@ -74,7 +75,7 @@ function AuthenticatedFavorite({ definition, targetType, entityId, iconOnly, col
         const result = await handleApi<{ items: { id: string; targetType: string }[] }>(response);
         if (!controller.signal.aborted) setActive(result.items.some(item => item.id === entityId && item.targetType === targetType));
       } catch (reason) {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : t('无法读取收藏状态。', 'Could not load saved status.'));
+        if (!controller.signal.aborted) setError(userErrorMessage(reason, { zh: '无法读取收藏状态，请重试。', en: 'Could not load saved status.' }));
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -93,7 +94,7 @@ function AuthenticatedFavorite({ definition, targetType, entityId, iconOnly, col
     } catch (reason) {
       if (mounted.current) {
         if (reason instanceof PlatformPermissionError && reason.status === 401) setSignIn(true);
-        setError(reason instanceof Error ? reason.message : t('收藏未更新，请重试。', 'Could not update saved status. Try again.'));
+        setError(userErrorMessage(reason, { zh: '收藏未更新，请重试。', en: 'Could not update saved status. Try again.' }));
       }
     } finally {
       mutationPending.current = false;

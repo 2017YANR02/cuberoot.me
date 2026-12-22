@@ -10,6 +10,7 @@ import { useLang } from '@/i18n/tr';
 import { localizeCompName } from '@/lib/comp-localize';
 import { cachedTrip, loadTrip, tripUrl } from '@/lib/competition-trip';
 import { formatDateRangeIso } from '@/lib/wca-date';
+import { formatUserError } from '@cuberoot/shared/user-error';
 import { CompetitionTripCard, TripHeader, type TripPreview } from './CompetitionTripCard';
 import { TripSkeleton } from './CompetitionTripLoader';
 
@@ -63,7 +64,7 @@ export default function CompetitionTripDialog({ compId, initialOrigin, preview, 
       } else if (data.error === 'invalid_city') {
         setError(t('未识别出发城市，请输入城市名，例如上海。', 'Enter a recognized departure city, such as Shanghai.'));
       } else {
-        setError(data.message || t('暂时查不到行程，请重试。', 'Trip unavailable. Please try again.'));
+        setError(formatUserError(data.message, lang, { zh: '暂时查不到行程，请重试。', en: 'Trip unavailable. Please try again.' }));
       }
     }).catch(() => {
       if (!active) return;

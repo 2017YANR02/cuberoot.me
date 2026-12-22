@@ -1552,6 +1552,10 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
 html[data-installed-surface="true"] .landing-page {
     --home-content-reveal: none;
 }
+html[data-installed-surface="true"] .landing-page > .home-navigation :is(.landing-auth-btn, .landing-membership-icon),
+html[data-installed-surface="true"] .landing-page > .landing-footer-layout {
+    display: none;
+}
 @keyframes home-content-reveal {
     from { opacity: 0; }
     to { opacity: 1; }

@@ -13,6 +13,7 @@
 //      北京时间的会自动落到当地钟点上,事件本身不动。
 
 import BackHome from '@/components/BackHome';
+import { userErrorMessage } from '@/lib/user-error';
 import MoreToggle from '@/components/MoreToggle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryState, parseAsString, parseAsStringEnum } from 'nuqs';
@@ -763,7 +764,7 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
       {communityDisabled && share?.enabled && <div role="status">
         <p>{tr({ zh: '关闭对外展示后即可编辑。', en: 'Turn off public sharing to edit.' })}</p>
         <button type="button" className="cal-btn" onClick={() => {
-          void store.updateShare({ enabled: false }).catch((error: Error) => setToast(error.message));
+          void store.updateShare({ enabled: false }).catch((error: unknown) => setToast(userErrorMessage(error)));
         }}>{tr({ zh: '关闭对外展示', en: 'Turn off public sharing' })}</button>
       </div>}
       {settingsSection && (
@@ -907,10 +908,10 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
           onToggle={store.toggleHidden}
           onAdd={() => { if (!sharedCalendarWriteBlocked()) void store.addCalendar({
             name: tr({ zh: '新日历', en: 'New calendar' }), color: 'flamingo', tz: displayTz,
-          }).catch((e: Error) => setToast(e.message)); }}
-          onRename={(id, name) => { if (!sharedCalendarWriteBlocked()) void store.patchCalendar(id, { name }).catch((e: Error) => setToast(e.message)); }}
-          onRecolor={(id, color) => { if (!sharedCalendarWriteBlocked()) void store.patchCalendar(id, { color }).catch((e: Error) => setToast(e.message)); }}
-          onRemove={(id) => void store.removeCalendar(id).catch((e: Error) => setToast(e.message))}
+          }).catch((e: unknown) => setToast(userErrorMessage(e))); }}
+          onRename={(id, name) => { if (!sharedCalendarWriteBlocked()) void store.patchCalendar(id, { name }).catch((e: unknown) => setToast(userErrorMessage(e))); }}
+          onRecolor={(id, color) => { if (!sharedCalendarWriteBlocked()) void store.patchCalendar(id, { color }).catch((e: unknown) => setToast(userErrorMessage(e))); }}
+          onRemove={(id) => void store.removeCalendar(id).catch((e: unknown) => setToast(userErrorMessage(e)))}
           onOpenInvite={openSavedEvent}
         />
         </div>
@@ -1019,7 +1020,7 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
           onSave={onSave}
           onDelete={onDelete}
           onRespond={dialog.readOnly ? (status) => {
-            void store.respond(dialog.id, status).then(() => setDialog(null)).catch((e: Error) => setToast(e.message));
+            void store.respond(dialog.id, status).then(() => setDialog(null)).catch((e: unknown) => setToast(userErrorMessage(e)));
           } : undefined}
           onClose={() => setDialog(null)}
         />

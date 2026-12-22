@@ -1,4 +1,5 @@
 import BoolToggle from './BoolToggle';
+import { CompactSelect } from './CompactSelect';
 import './compact-select.css';
 
 import { useEffect, useState } from 'react';
@@ -73,11 +74,17 @@ export function TimerGoalSettings({ value: s, onChange: updateSettings, localize
           {trainingTiming && timerSupportsTrainingTiming(event) && <TimerSettingRow
             field={timerSettingFieldContract('settings.training.start-mode')}
             label={tr(timerSettingFieldContract('settings.training.start-mode').copy)}>
-            <select className="settings-row-control-select" value={s.trainingStartMode}
-              aria-label={tr(timerSettingFieldContract('settings.training.start-mode').copy)}
-              onChange={event => updateSettings({ trainingStartMode: event.target.value as TimerTrainingSettings['trainingStartMode'] })}>
-              {TRAINING_START_MODES.map(mode => <option key={mode} value={mode}>{tr(TRAINING_START_MODE_COPY[mode])}</option>)}
-            </select>
+            <CompactSelect
+              className="settings-row-compact-select"
+              value={s.trainingStartMode}
+              label={tr(TRAINING_START_MODE_COPY[s.trainingStartMode])}
+              ariaLabel={tr(timerSettingFieldContract('settings.training.start-mode').copy)}
+              items={TRAINING_START_MODES.map(mode => ({ value: mode, label: tr(TRAINING_START_MODE_COPY[mode]) }))}
+              onChange={trainingStartMode => updateSettings({ trainingStartMode })}
+              mobileSheet
+              showArrow
+              dataNoTimer
+            />
             <span className="hint">{tr({ zh: '连接智能魔方时生效。观察包含起手 U 调整，公式主体开始后计为执行；不使用 WCA 观察处罚。', en: 'Applies with a connected smart cube. Observation includes leading U adjustments; execution begins with the algorithm. No WCA inspection penalties.' })}</span>
           </TimerSettingRow>}
           <TimerSettingRow field={timerSettingFieldContract('settings.training.target-time')} label={tr(timerSettingFieldContract('settings.training.target-time').copy)}>
@@ -151,16 +158,25 @@ export function TimerRoundSettings({ value: s, onChange, localize: tr }: Omit<Pr
           {s.round.on && (
             <>
           <TimerSettingRow field={timerSettingFieldContract('settings.training.round-format')} label={tr(timerSettingFieldContract('settings.training.round-format').copy)}>
-            <select
-              className="settings-row-control-select"
-              aria-label={tr(timerSettingFieldContract('settings.training.round-format').copy)}
-              value={s.round.format}
-              onChange={(e) => onChange({ format: e.target.value as RoundFormat })}
-            >
-              {timerRoundFormatChoices(s.round.format).map(option => (
-                <option key={option.value} value={option.value}>{tr(option.copy)}</option>
-              ))}
-            </select>
+            {(() => {
+              const formatItems = timerRoundFormatChoices(s.round.format).map(option => ({
+                value: option.value as RoundFormat,
+                label: tr(option.copy),
+              }));
+              return (
+                <CompactSelect<RoundFormat>
+                  className="settings-row-compact-select"
+                  ariaLabel={tr(timerSettingFieldContract('settings.training.round-format').copy)}
+                  value={s.round.format}
+                  label={formatItems.find(item => item.value === s.round.format)?.label ?? formatItems[0].label}
+                  items={formatItems}
+                  onChange={format => onChange({ format })}
+                  mobileSheet
+                  showArrow
+                  dataNoTimer
+                />
+              );
+            })()}
           </TimerSettingRow>
           <TimerSettingRow field={timerSettingFieldContract('settings.training.round-cutoff')} label={tr(timerSettingFieldContract('settings.training.round-cutoff').copy)}>
             <input
@@ -188,15 +204,20 @@ export function TimerRoundSettings({ value: s, onChange, localize: tr }: Omit<Pr
               onKeyDown={(e) => { if (e.key === 'Enter') commitRoundLimitField('limitMs', (e.target as HTMLInputElement).value); }}
             />
             <span data-setting-id="settings.training.round-cumulative">
-              <select
-                value={String(s.round.cumulative)}
-                onChange={event => { const v = event.currentTarget.value === 'true'; onChange({ cumulative: v }); }}
-                aria-label={settingLabel('settings.training.round-cumulative')}
-                className="settings-row-control-select"
-              >
-                <option value="true">{tr(TIMER_TRAINING_COPY.cumulative)}</option>
-                <option value="false">{tr(TIMER_TRAINING_COPY.perAttempt)}</option>
-              </select>
+              <CompactSelect<'true' | 'false'>
+                value={String(s.round.cumulative) as 'true' | 'false'}
+                label={s.round.cumulative ? tr(TIMER_TRAINING_COPY.cumulative) : tr(TIMER_TRAINING_COPY.perAttempt)}
+                items={[
+                  { value: 'true', label: tr(TIMER_TRAINING_COPY.cumulative) },
+                  { value: 'false', label: tr(TIMER_TRAINING_COPY.perAttempt) },
+                ]}
+                onChange={value => onChange({ cumulative: value === 'true' })}
+                ariaLabel={settingLabel('settings.training.round-cumulative')}
+                className="settings-row-compact-select"
+                mobileSheet
+                showArrow
+                dataNoTimer
+              />
             </span>
           </TimerSettingRow>
             </>

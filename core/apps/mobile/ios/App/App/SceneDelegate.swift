@@ -200,9 +200,11 @@ final class CubeRootBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(NativeFilesPlugin())
         bridge?.registerPluginInstance(ScreenAwakePlugin())
         bridge?.registerPluginInstance(AppleMembershipPlugin())
+        bridge?.registerPluginInstance(NativeAuthPlugin())
         bridge?.registerPluginInstance(RecordPushPlugin())
         bridge?.registerPluginInstance(WatchTimerPlugin())
         bridge?.registerPluginInstance(SmartCubePickerPlugin())
+        bridge?.registerPluginInstance(SystemAppearancePlugin())
         bridge?.registerPluginInstance(TimerMenuPlugin())
         bridge?.registerPluginInstance(TimerDifficultyPlugin())
     }
@@ -424,5 +426,43 @@ final class ScreenAwakePlugin: CAPPlugin, CAPBridgedPlugin {
     deinit {
         NotificationCenter.default.removeObserver(self)
         DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+}
+
+@objc(SystemAppearancePlugin)
+final class SystemAppearancePlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "SystemAppearancePlugin"
+    let jsName = "SystemAppearance"
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "apply", returnType: CAPPluginReturnPromise)]
+
+    @objc func apply(_ call: CAPPluginCall) {
+        let dark = call.getBool("dark") ?? false
+        let hex = call.getString("background")
+        DispatchQueue.main.async {
+            if let controller = self.bridge?.viewController {
+                controller.overrideUserInterfaceStyle = dark ? .dark : .light
+                if let color = Self.parseHexColor(hex) {
+                    controller.view.backgroundColor = color
+                    if let webView = self.bridge?.webView {
+                        webView.backgroundColor = color
+                        webView.scrollView.backgroundColor = color
+                    }
+                }
+                controller.setNeedsStatusBarAppearanceUpdate()
+            }
+            call.resolve()
+        }
+    }
+
+    private static func parseHexColor(_ value: String?) -> UIColor? {
+        guard let raw = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              raw.hasPrefix("#"), raw.count == 7,
+              let rgb = UInt32(raw.dropFirst(), radix: 16) else { return nil }
+        return UIColor(
+            red: CGFloat((rgb >> 16) & 0xFF) / 255.0,
+            green: CGFloat((rgb >> 8) & 0xFF) / 255.0,
+            blue: CGFloat(rgb & 0xFF) / 255.0,
+            alpha: 1.0
+        )
     }
 }

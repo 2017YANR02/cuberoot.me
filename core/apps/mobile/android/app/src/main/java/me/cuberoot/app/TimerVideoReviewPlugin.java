@@ -2,7 +2,7 @@ package me.cuberoot.app;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -58,7 +58,8 @@ public class TimerVideoReviewPlugin extends Plugin {
         super.load();
         modelDirectory = ReviewModels.external(getContext()) ? null : "";
     }
-    private AlertDialog modelDialog;
+    private Dialog modelDialog;
+    private CubeRootSheetDialog.ProgressHandle modelProgress;
     private ReviewEngine.Preparation preparing;
     private String warmSession;
     private ReviewEngine.Preparation warmModels;
@@ -66,9 +67,16 @@ public class TimerVideoReviewPlugin extends Plugin {
     private MediaActionSound shutterSounds;
     private ReviewCaptureFits cameraFits;
     private void dismissModels() {
-        AlertDialog dialog = modelDialog;
+        Dialog dialog = modelDialog;
         modelDialog = null;
-        if (dialog != null) getActivity().runOnUiThread(dialog::dismiss);
+        CubeRootSheetDialog.ProgressHandle progress = modelProgress;
+        modelProgress = null;
+        if (dialog != null || progress != null) {
+            getActivity().runOnUiThread(() -> {
+                if (progress != null) progress.dismiss();
+                if (dialog != null && dialog.isShowing()) dialog.dismiss();
+            });
+        }
     }
     private void endPicker() {
         dismissModels();
@@ -166,8 +174,8 @@ public class TimerVideoReviewPlugin extends Plugin {
                             if (percent == last) return;
                             last = percent;
                             getActivity().runOnUiThread(() -> {
-                                if (picking == call && modelDialog != null)
-                                    modelDialog.setMessage(getContext().getString(R.string.review_model_progress, percent));
+                                if (picking == call && modelProgress != null)
+                                    modelProgress.update(getContext().getString(R.string.review_model_progress, percent), percent);
                             });
                         }
                     });
@@ -181,25 +189,33 @@ public class TimerVideoReviewPlugin extends Plugin {
         });
     }
 
-    private AlertDialog.Builder modelPrompt(PluginCall call) {
-        dismissModels();
-        return new AlertDialog.Builder(getActivity())
-            .setNegativeButton(android.R.string.cancel, (d, w) -> cancelModels(call))
-            .setOnCancelListener(d -> cancelModels(call));
-    }
-
     private synchronized void promptModels(PluginCall call, long bytes) {
         if (picking != call) return;
-        modelDialog = modelPrompt(call).setTitle(R.string.review_model_title)
-            .setMessage(bytes == 0 ? getContext().getString(R.string.review_model_error)
-                : getContext().getString(R.string.review_model_message, bytes / 1e6))
-            .setPositiveButton(bytes == 0 ? R.string.review_model_retry : R.string.review_model_download,
-                (d, w) -> checkModels(call, bytes > 0)).show();
+        dismissModels();
+        modelDialog = CubeRootSheetDialog.showAlertCard(
+            getActivity(),
+            getContext().getString(R.string.review_model_title),
+            bytes == 0 ? getContext().getString(R.string.review_model_error)
+                : getContext().getString(R.string.review_model_message, bytes / 1e6),
+            false,
+            getContext().getString(bytes == 0 ? R.string.review_model_retry : R.string.review_model_download),
+            () -> checkModels(call, bytes > 0),
+            getContext().getString(android.R.string.cancel),
+            () -> cancelModels(call),
+            () -> cancelModels(call)
+        );
     }
 
     private synchronized void showProgress(PluginCall call) {
         if (picking != call) return;
-        modelDialog = modelPrompt(call).setMessage(getContext().getString(R.string.review_model_progress, 0)).show();
+        dismissModels();
+        modelProgress = CubeRootSheetDialog.showProgressCard(
+            getActivity(),
+            getContext().getString(R.string.review_model_title),
+            getContext().getString(R.string.review_model_progress, 0),
+            getContext().getString(android.R.string.cancel),
+            () -> cancelModels(call)
+        );
     }
 
     private synchronized void modelsReady(PluginCall call, String directory) {

@@ -135,8 +135,33 @@ interface PrimaryNavigationState {
   dark: boolean;
 }
 
+export interface SystemAppearanceState {
+  dark: boolean;
+  background: string;
+  popover: string;
+  foreground: string;
+  muted: string;
+  mutedForeground: string;
+  primary: string;
+  primaryForeground: string;
+  accent: string;
+  border: string;
+}
+
+export type InstalledNativePlatform = 'ios' | 'macos' | 'android' | 'windows' | 'harmony';
+
+export interface InstalledNativeAuth {
+  signInWithApple?(nonce: string): Promise<{ identityToken: string; authorizationCode: string } | { cancelled: true }>;
+  signInWithGoogle?(options: { serverClientId: string; nonce: string }): Promise<{ idToken: string } | { cancelled: true }>;
+}
+
 export interface InstalledAppHost {
+  nativePlatform?: InstalledNativePlatform;
+  nativeAuth?: InstalledNativeAuth;
   deferToolsUntilOpened?: boolean;
+  toolsPreloadDelayMs?: number;
+  syncSystemAppearance?(state: SystemAppearanceState): void;
+  triggerHaptic?(kind: 'selection' | 'impact' | 'warning'): void;
   nativeDifficulty?: import('@cuberoot/timer-ui').DifficultyHost;
   focusManualScrambleInput?(): Promise<void>;
   nativeTimerEventMenu?: import('@cuberoot/timer-ui').NativeTimerMenu;

@@ -1612,7 +1612,7 @@ export function NetBattleMode({
     return <TimerNetBattlePage language={language} className="battle-mode battle-mode--net" ariaLabel={copy.battleOnlineTitle}
       video={video} unavailable={copy.battleOnlineUnavailable} topbar={{
         controls: <TimerPlayersSelect
-          ariaLabel={copy.onePlayer} onlineLabel={copy.online} onChange={changeMode}
+          ariaLabel={{ en: 'Players', zh: '人数' }[language]} onlineLabel={copy.online} onChange={changeMode}
           playerLabel={copy.players} value="net" />
       }} />;
   }
@@ -1622,7 +1622,7 @@ export function NetBattleMode({
       topbar={{
         controls: (
           <TimerPlayersSelect
-            ariaLabel={copy.onePlayer}
+            ariaLabel={{ en: 'Players', zh: '人数' }[language]}
             disabled={busy}
             onlineLabel={copy.online}
             onChange={changeMode}
@@ -1725,7 +1725,7 @@ export function NetBattleMode({
             selectedEvent: netEventToSelectorId(event)
           }} locked={!!currentResult || !inRoundRoster} />
           <TimerPlayersSelect
-            ariaLabel={copy.onePlayer}
+            ariaLabel={{ en: 'Players', zh: '人数' }[language]}
             disabled={active}
             onlineLabel={copy.online}
             onChange={changeMode}

@@ -1,7 +1,6 @@
 package me.cuberoot.app;
 
 import android.annotation.SuppressLint;
-import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
@@ -13,7 +12,6 @@ import android.bluetooth.le.ScanSettings;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
-import android.widget.ArrayAdapter;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -40,8 +38,7 @@ public class SmartCubePickerPlugin extends Plugin {
     private final List<String> deviceRows = new ArrayList<>();
     private final Map<String, DeviceCandidate> devicesByAddress = new LinkedHashMap<>();
 
-    private AlertDialog dialog;
-    private ArrayAdapter<String> listAdapter;
+    private CubeRootSheetDialog.DevicePickerSheet sheet;
     private BluetoothLeScanner scanner;
     private ScanCallback scanCallback;
     private Runnable scanTimeout;
@@ -109,20 +106,15 @@ public class SmartCubePickerPlugin extends Plugin {
         deviceRows.clear();
         devicesByAddress.clear();
 
-        listAdapter = new ArrayAdapter<>(
+        String scanningLabel = call.getString("scanning", "Scanning for a smart cube...");
+        sheet = CubeRootSheetDialog.showDevicePickerSheet(
             getActivity(),
-            android.R.layout.simple_selectable_list_item,
-            deviceRows
+            scanningLabel,
+            scanningLabel,
+            call.getString("cancel", "Cancel"),
+            this::selectDevice,
+            () -> rejectCurrent("Smart cube selection cancelled", null)
         );
-        dialog = new AlertDialog.Builder(getActivity())
-            .setTitle(call.getString("scanning", "Scanning for a smart cube..."))
-            .setAdapter(listAdapter, (ignored, index) -> selectDevice(index))
-            .setNegativeButton(call.getString("cancel", "Cancel"), (ignored, which) -> {
-                rejectCurrent("Smart cube selection cancelled", null);
-            })
-            .setOnCancelListener(ignored -> rejectCurrent("Smart cube selection cancelled", null))
-            .create();
-        dialog.show();
 
         scanCallback = createScanCallback();
         ScanSettings settings = new ScanSettings.Builder()
@@ -139,8 +131,9 @@ public class SmartCubePickerPlugin extends Plugin {
         scanTimeout = () -> {
             if (pendingCall == null) return;
             stopScan();
-            if (dialog != null) {
-                dialog.setTitle(devices.isEmpty() ? noDeviceFoundLabel : availableDevicesLabel);
+            if (sheet != null) {
+                sheet.setTitle(devices.isEmpty() ? noDeviceFoundLabel : availableDevicesLabel, false);
+                if (devices.isEmpty()) sheet.setEmptyMessage(noDeviceFoundLabel);
             }
         };
         mainHandler.postDelayed(scanTimeout, SCAN_DURATION_MS);
@@ -194,8 +187,10 @@ public class SmartCubePickerPlugin extends Plugin {
             devicesByAddress.put(addressKey, candidate);
             devices.add(candidate);
             deviceRows.add(name);
-            if (dialog != null) dialog.setTitle(availableDevicesLabel);
-            if (listAdapter != null) listAdapter.notifyDataSetChanged();
+            if (sheet != null) {
+                sheet.setTitle(availableDevicesLabel, scanning);
+                sheet.setDevices(deviceRows);
+            }
         } catch (SecurityException error) {
             rejectCurrent("Bluetooth permission is required", error);
         }
@@ -240,12 +235,11 @@ public class SmartCubePickerPlugin extends Plugin {
         PluginCall call = pendingCall;
         pendingCall = null;
         stopScan();
-        if (dialog != null) {
-            AlertDialog currentDialog = dialog;
-            dialog = null;
-            if (currentDialog.isShowing()) currentDialog.dismiss();
+        if (sheet != null) {
+            CubeRootSheetDialog.DevicePickerSheet currentSheet = sheet;
+            sheet = null;
+            currentSheet.dismiss();
         }
-        listAdapter = null;
         devices.clear();
         deviceRows.clear();
         devicesByAddress.clear();

@@ -11,6 +11,7 @@ let root: Root;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
@@ -37,8 +38,9 @@ it('edits only the current scheme background and keeps the selected thumbnail ac
   expect(buttons[0].querySelector('img')?.src).toBe('https://cuberoot.me/assets/home-backgrounds/v1/01.webp');
   await click(buttons[0]);
   expect(change).toHaveBeenLastCalledWith({ darkBackground: '01' });
-  const select = host.querySelector('select')!;
-  await act(async () => { select.value = 'solid'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+  const solidButton = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Backdrop"] button')]
+    .find(button => button.textContent === 'Solid color')!;
+  await click(solidButton);
   expect(change).toHaveBeenLastCalledWith({ darkBackground: 'none' });
 });
 
@@ -69,11 +71,12 @@ it('focuses the page heading while nested Escape dismisses only its own menu', a
   await click(host.querySelector('[aria-label="Back"]')!); expect(close).toHaveBeenCalledOnce();
 });
 
-it('changes App language through the shared menu without a second stored language model', async () => {
+it('changes App language through the shared segmented control without a second stored language model', async () => {
   const change = vi.fn();
   await act(async () => root.render(<AppAppearanceSettings value={DEFAULT_APPEARANCE_PREFERENCES} effectiveTheme="light"
     onChange={change} onClose={() => {}} />));
-  await click(host.querySelector('[aria-label="Language"]')!);
-  await click(option('简体中文'));
+  const zhChip = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Language"] button')]
+    .find(button => button.textContent?.trim() === '中')!;
+  await click(zhChip);
   expect(change).toHaveBeenLastCalledWith({ locale: 'zh' });
 });

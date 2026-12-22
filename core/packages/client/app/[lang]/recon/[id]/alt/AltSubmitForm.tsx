@@ -4,6 +4,7 @@
 // main recon submit form (ReconSubmitForm) so both stay UI/UX-identical.
 
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { userErrorMessage } from '@/lib/user-error';
 import PageHeading from '@/components/PageHeading';
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
@@ -66,7 +67,7 @@ export default function AltSubmitForm({ parentId, editIdx }: Props) {
         }
         setLoading(false);
       })
-      .catch((e: Error) => { if (!cancelled) { setError(e.message); setLoading(false); } });
+      .catch((e: unknown) => { if (!cancelled) { setError(userErrorMessage(e, { zh: '复盘加载失败，请重试。', en: 'Could not load reconstruction.' })); setLoading(false); } });
     return () => { cancelled = true; };
   }, [parentId, isEditing, editIdx, t]);
 

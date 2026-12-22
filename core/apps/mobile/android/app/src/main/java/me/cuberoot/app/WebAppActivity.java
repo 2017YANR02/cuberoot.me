@@ -36,9 +36,12 @@ public class WebAppActivity extends BridgeActivity {
         if (Build.VERSION.SDK_INT >= 34) registerPlugin(BackPreviewPlugin.class);
         registerPlugin(RecordPushPlugin.class);
         registerPlugin(SmartCubePickerPlugin.class);
+        registerPlugin(SystemAppearancePlugin.class);
+        registerPlugin(NativeAuthPlugin.class);
         registerPlugin(DistributionPlugin.class);
         if ("play".equals(BuildConfig.DISTRIBUTION)) registerPlugin(GoogleMembershipPlugin.class);
         super.onCreate(savedInstanceState);
+        CubeRootTheme.applyWindowChrome(this, bridge != null ? bridge.getWebView() : null);
     }
 
     @Override
@@ -54,6 +57,7 @@ public class WebAppActivity extends BridgeActivity {
         }
         installEmbeddedLayout();
         super.load();
+        CubeRootTheme.applyWindowChrome(this, bridge != null ? bridge.getWebView() : null);
         if (Build.VERSION.SDK_INT >= 34) installBackMotion();
     }
 

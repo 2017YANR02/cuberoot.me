@@ -1,9 +1,11 @@
 .shell-panel-tabs {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 10px 12px;
+  min-height: 52px;
+  gap: 8px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--border-default);
+  box-sizing: border-box;
 }
 .shell-panel-modes {
   display: flex;
@@ -36,14 +38,21 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 999px;
   background: transparent;
   color: var(--muted-foreground);
   cursor: pointer;
 }
 .shell-panel-close:hover { background: var(--muted); color: var(--foreground); }
+
+@media (max-width: 640px) {
+  .shell-panel-close {
+    width: 44px;
+    height: 44px;
+  }
+}
 
 .timer-results-panel-body { padding: 12px 14px 18px; }

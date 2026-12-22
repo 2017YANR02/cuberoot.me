@@ -18,6 +18,7 @@ import type { PlatformActionId, PlatformEntity } from '@/lib/platform-types';
 import { PlatformShippingAddressManager } from '@/components/platform/PlatformShippingAddressManager';
 import { commerceMoney } from '@/lib/platform-commerce-format';
 import { ShopProductImage } from './ShopProductImage';
+import { userErrorMessage } from '@/lib/user-error';
 
 type ResolvedLine = { line: CartLine; product?: PlatformEntity; variant?: ShopVariant };
 const ADDRESS_ROUTE = PLATFORM_ROUTES.find(item => item.id === 'account-shipping')!;
@@ -121,7 +122,7 @@ function CheckoutForm({ cart, valid, physical }: { cart: CartLine[]; valid: bool
     if (submitting.current) return;
     setBusy(action); setError(''); setQuote(null);
     try { return await executePlatformAction(ADDRESS_ROUTE, { action, resourceId: id, payload: input }); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : t('地址保存失败', 'Could not save the address')); }
+    catch (reason) { setError(userErrorMessage(reason, { zh: '地址保存失败，请重试。', en: 'Could not save the address. Please retry.' })); }
     finally { setBusy(null); }
   };
   async function review() {
@@ -132,7 +133,7 @@ function CheckoutForm({ cart, valid, physical }: { cart: CartLine[]; valid: bool
     try {
       const result = await quotePlatformOrder(payload.items, coupon, controller.signal);
       if (!controller.signal.aborted && signatureRef.current === requestedSignature) setQuote({ value: result, signature: requestedSignature });
-    } catch (reason) { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : t('金额确认失败，请重试。', 'Could not confirm the total. Try again.')); }
+    } catch (reason) { if (!controller.signal.aborted) setError(userErrorMessage(reason, { zh: '金额确认失败，请重试。', en: 'Could not confirm the total. Try again.' })); }
     finally { if (!controller.signal.aborted) setBusy(null); }
   }
   async function placeOrder() {
@@ -146,7 +147,7 @@ function CheckoutForm({ cart, valid, physical }: { cart: CartLine[]; valid: bool
       removePurchasedShopItems(cart);
       try { sessionStorage.removeItem(ATTEMPT_KEY); } catch { /* Optional persistence. */ }
       router.push(`${lang === 'zh' ? '/zh' : ''}/platform/orders/${encodeURIComponent(id)}`);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : t('订单未确认，请重试。', 'Order not confirmed. Please retry.')); }
+    } catch (reason) { setError(userErrorMessage(reason, { zh: '订单未确认，请重试。', en: 'Order not confirmed. Please retry.' })); }
     finally { submitting.current = false; setBusy(null); }
   }
   if (!user) return <div className="shop-checkout-login" data-site-surface="panel"><h2>{t('登录后继续结算', 'Sign in to checkout')}</h2><p>{t('购物车会保留在此浏览器中。', 'Your bag will stay in this browser.')}</p><AppLink className="shop-button shop-button-primary" href={`/account${nextQuery(`${lang === 'zh' ? '/zh' : ''}${SHOP_ROOT}/checkout`)}`} prefetch={false}>{t('登录 CubeRoot', 'Sign in to CubeRoot')}<ArrowRight size={17} aria-hidden /></AppLink></div>;

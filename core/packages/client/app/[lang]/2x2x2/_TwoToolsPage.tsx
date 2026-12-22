@@ -1,6 +1,7 @@
 'use client';
 
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { userErrorMessage } from '@/lib/user-error';
 import { useCopy } from '@/hooks/useCopy';
 import MoreToggle from '@/components/MoreToggle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -102,7 +103,7 @@ export default function TwoToolsPage() {
     setLoadingData(true);
     Promise.all(METHOD_SPECS.map((spec) => loadAlg('2x2', spec.slug)))
       .then((files) => { if (!cancelled) setCases(algCases(files)); })
-      .catch((error) => { if (!cancelled) setDataError(error instanceof Error ? error.message : String(error)); })
+      .catch((error) => { if (!cancelled) setDataError(userErrorMessage(error, { zh: '二阶数据加载失败，请重试。', en: 'Could not load 2x2 data.' })); })
       .finally(() => { if (!cancelled) setLoadingData(false); });
     return () => { cancelled = true; };
   }, []);

@@ -1,6 +1,7 @@
 'use client';
 
 import { currentEntryHref } from '@/lib/entry-navigation';
+import { userErrorMessage } from '@/lib/user-error';
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
 import { FilePlus2, FileText, LogIn, Sheet, Trash2, Upload } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
@@ -36,7 +37,7 @@ export default function DocumentsPage() {
     void fetchDocumentLibrary('all').then((library) => {
       if (!cancelled) setResult({ user, ...library });
     }).catch((cause: Error) => {
-      if (!cancelled) setError(cause.message);
+      if (!cancelled) setError(userErrorMessage(cause, { zh: '文档加载失败，请重试。', en: 'Could not load documentation.' }));
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [user]);

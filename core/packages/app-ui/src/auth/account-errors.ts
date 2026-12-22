@@ -1,6 +1,7 @@
+import { formatUserError } from '@cuberoot/shared/user-error';
 import type { AccountTranslate } from './credential-forms';
 
-/** 把后端英文错误串 / HTTP 码翻成给用户看的本地化文案;未识别的原样回退。 */
+/** 把后端英文错误串 / HTTP 码翻成给用户看的本地化文案;未识别的走安全兜底,绝不裸露英文报错。 */
 export function authErrorText(raw: string, t: AccountTranslate): string {
   if (raw === 'invalid account session') return t('登录响应无效，请重新登录。', 'The sign-in response was invalid. Sign in again.');
   if (raw === 'account changed; sign in again') return t('当前账号已更改，请重新登录并确认。', 'Your account changed. Sign in and confirm again.');
@@ -40,5 +41,9 @@ export function authErrorText(raw: string, t: AccountTranslate): string {
   if (m.startsWith('apple linking requires canonical site: ')) return t('请先在以下网站登录已有账号，再绑定 Apple：', 'Sign in to your existing account on this site before linking Apple: ') + raw.slice('Apple linking requires canonical site: '.length);
   if (/invalid (wechat|qq|alipay|google|apple) (code|token|authorization|credential)/.test(m)) return t('第三方登录失败,请重试', 'Third-party sign-in failed — please try again');
   if (m.includes('apple service unavailable') || m.includes('account service unavailable') || m.includes('http 404') || /http 5\d\d/.test(m)) return t('服务暂时不可用,请稍后重试', 'Service temporarily unavailable — please try again');
-  return raw;
+  const language = t('zh', 'en') === 'zh' ? 'zh' : 'en';
+  return formatUserError(raw, language, {
+    zh: '操作失败，请稍后重试。',
+    en: 'Action failed. Please try again.',
+  });
 }

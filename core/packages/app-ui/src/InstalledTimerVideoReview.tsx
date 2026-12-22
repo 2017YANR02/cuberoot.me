@@ -2,7 +2,7 @@ import type { NativeReviewProcessing, ReviewResult } from '@cuberoot/timer-ui/vi
 import { LocalVideoReview } from './LocalVideoReview';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppearancePreferences } from '@cuberoot/shared/appearance';
-import { TimerRoomDialog } from '@cuberoot/timer-ui';
+import { TimerRoomDialog, useTimerConfirm } from '@cuberoot/timer-ui';
 
 import { ReviewCubeResult, type RecordingWindow, type ReviewCubeComparison } from '@cuberoot/timer-ui/video/review-cube';
 
@@ -37,7 +37,25 @@ function EmbeddedReview({cubeComparison, language, origin, scramble, appearance,
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
   const [viewfinder, setViewfinder] = useState(false);
-  const canClose = useCallback(() => !busy.current || window.confirm({ zh: '结束当前录制或分析并关闭？', en: 'End the current recording or analysis and close?' }[language]), [language]);
+  const confirmDialog = useTimerConfirm();
+  const closingConfirmRef = useRef(false);
+  const canClose = useCallback(() => {
+    if (!busy.current) return true;
+    if (closingConfirmRef.current) return false;
+    closingConfirmRef.current = true;
+    void confirmDialog({
+      message: { zh: '结束当前录制或分析并关闭？', en: 'End the current recording or analysis and close?' }[language],
+      destructive: true,
+      confirmLabel: { zh: '结束并关闭', en: 'End & close' }[language],
+    }).then(accepted => {
+      closingConfirmRef.current = false;
+      if (accepted) {
+        busy.current = false;
+        onClose();
+      }
+    });
+    return false;
+  }, [confirmDialog, language, onClose]);
   const dismiss = useCallback(() => {
     if (viewfinder && formatOpen) frame.current?.contentWindow?.postMessage({ type: 'cuberoot:video-review:close-format' }, origin);
     else if (canClose()) onClose();

@@ -7,6 +7,8 @@ import { NativeDifficultyDialog, type DifficultyHost } from './NativeDifficultyD
 import { SubsetColorPicker, type TimerUiLanguage } from './TimerColorSubsetPicker';
 import { MethodMenu, methodStageMenu } from './TimerPuzzlePicker';
 import { DifficultyClose, DifficultyFooter, DifficultySurface, difficultyActions, difficultyCloseLabel } from './TimerDifficultyDialog';
+import { CompactSelect } from './CompactSelect';
+import './compact-select.css';
 import { TimerDifficultyHelp } from './TimerDifficultyHelp';
 import { TimerDifficultySlider, type TimerDifficultyRange } from './TimerRangeSlider';
 
@@ -104,11 +106,20 @@ export function TimerDifficultyEditor({ nativeDifficulty, anchorRef, language, v
         case 'fields': return <Fragment key={row.kind}>
           <DifficultyClose label={row.close} onClose={onClose} />
           {row.fields.length > 0 && <div className={prefix + '-options'}>{row.fields.map(field =>
-            <Fragment key={field.id}>{field.render ? field.render(disabled || !!field.disabled) :
-              <select className={prefix + '-select'} aria-label={field.ariaLabel} value={field.value}
-                disabled={disabled || field.disabled} onChange={event => field.onSelect(event.target.value)}>
-                {field.options.map(option => <option key={option.id} value={option.id} disabled={option.disabled}>{option.label}</option>)}
-              </select>}</Fragment>
+            <Fragment key={field.id}>{field.render ? field.render(disabled || !!field.disabled) : (
+              <CompactSelect
+                className={prefix + '-select'}
+                ariaLabel={field.ariaLabel ?? field.id}
+                value={field.value}
+                label={field.options.find(option => option.id === field.value)?.label ?? field.value}
+                items={field.options.map(option => ({ value: option.id, label: option.label, disabled: option.disabled }))}
+                disabled={disabled || field.disabled}
+                onChange={field.onSelect}
+                mobileSheet
+                showArrow
+                dataNoTimer
+              />
+            )}</Fragment>
           )}</div>}
         </Fragment>;
         case 'range': return <div key={row.kind} className={prefix + '-range'}>

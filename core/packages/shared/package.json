@@ -358,7 +358,8 @@
       "./pyra-notation": "runtime-neutral",
       "./draw": "runtime-neutral",
       "./draw/words": "runtime-neutral",
-      "./draw/controller": "runtime-neutral"
+      "./draw/controller": "runtime-neutral",
+      "./user-error": "runtime-neutral"
     }
   },
   "main": "./src/index.ts",
@@ -1250,6 +1251,11 @@
       "types": "./src/draw/controller.ts",
       "node": "./dist/draw/controller.js",
       "default": "./src/draw/controller.ts"
+    },
+    "./user-error": {
+      "types": "./src/user-error.ts",
+      "node": "./dist/user-error.js",
+      "default": "./src/user-error.ts"
     }
   },
   "scripts": {

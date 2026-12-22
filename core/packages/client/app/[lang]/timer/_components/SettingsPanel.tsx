@@ -18,7 +18,7 @@ import { ChevronRight } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import type { MoreMenuItem } from './MoreMenu';
 import { getSettings, resetSettings, updateSettings, useSettings } from '../_lib/settings';
-import { TimerKeymapSettings, TimerGoalSettings, TimerRoundSettings, TimerSettingsPanel } from '@cuberoot/timer-ui';
+import { TimerKeymapSettings, TimerGoalSettings, TimerRoundSettings, TimerSettingsPanel, useTimerConfirm } from '@cuberoot/timer-ui';
 import { warmupSound, play, playInspectionBeep } from '../_lib/sound';
 import { isVoiceAvailable } from '../_lib/sound/voice';
 import { resetTimerSyncSeed } from '@cuberoot/shared/timer/sync-seed';
@@ -243,6 +243,7 @@ export default function SettingsPanel({ migrate, assessment, layoutAction, onClo
     syncSeedDraft: s.syncSeed ?? '',
     activeSyncSeed: s.syncSeed,
   });
+  const confirmDialog = useTimerConfirm();
   function settingState(id: TimerSettingFieldId) {
     const state = settingStates.find((field) => field.id === id);
     if (!state) throw new Error(`Missing timer setting state: ${id}`);
@@ -254,7 +255,7 @@ export default function SettingsPanel({ migrate, assessment, layoutAction, onClo
       layoutAction={layoutAction} actions={actions} renderActionLink={props => <AppLink {...props} prefetch={false} />}
       playersControl={playersControl}
       presenceControl={presenceControl}
-      resetControl={!assessment && <TimerResetSettings onReset={resetSettings} confirmReset={message => confirm(message)} localize={tr} />}
+      resetControl={!assessment && <TimerResetSettings onReset={resetSettings} localize={tr} />}
       activeCategory={activeCategory} onCategoryChange={setActiveCategory} onClose={onClose}>
         <TimerTimingSettingsSections
           timingRequired={assessment}
@@ -368,7 +369,11 @@ export default function SettingsPanel({ migrate, assessment, layoutAction, onClo
         })}
         >
           {canUndo && <button className="hint-btn" type="button" onClick={async () => {
-            if (!confirm(tr({zh:'恢复到上次导入前？之后的成绩和修改会被替换。', en:'Restore the state before the last import? This replaces later solves and edits.'}))) return;
+            if (!await confirmDialog({
+              message: tr({zh:'恢复到上次导入前？之后的成绩和修改会被替换。', en:'Restore the state before the last import? This replaces later solves and edits.'}),
+              destructive: true,
+              confirmLabel: tr({ zh: '恢复', en: 'Restore' }),
+            })) return;
             try { await undoTimerImport(); setCanUndo(false); setUndoFailed(false); onDataReplaced?.(); }
             catch { setUndoFailed(true); }
           }}>{tr({ zh:'撤销上次导入',en:'Undo last import' })}</button>}
@@ -380,7 +385,11 @@ export default function SettingsPanel({ migrate, assessment, layoutAction, onClo
           }} importBackup={async (text, canCommit) => {
             const preview = inspectImportJson(text);
             if (!preview) throw new Error('Invalid backup');
-            if (!confirm(tr({ en: 'Importing replaces all current solves. Continue?', zh: '导入会覆盖当前全部成绩，是否继续？' }))) return false;
+            if (!await confirmDialog({
+              message: tr({ en: 'Importing replaces all current solves. Continue?', zh: '导入会覆盖当前全部成绩，是否继续？' }),
+              destructive: true,
+              confirmLabel: tr({ zh: '导入', en: 'Import' }),
+            })) return false;
             if (!await restoreTimerJson(text, canCommit)) throw new Error('Import failed');
             setCanUndo(true);
             onDataReplaced?.();

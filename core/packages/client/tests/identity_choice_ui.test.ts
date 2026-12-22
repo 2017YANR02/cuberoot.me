@@ -48,6 +48,8 @@ function stubIdentityRequests(fallback = vi.fn(async (_input: RequestInfo | URL,
 beforeEach(async () => {
   stubIdentityRequests();
   vi.clearAllMocks(); vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   sessionStorage.clear(); clearIdentityChoice();
   window.history.replaceState({}, '', '/account');
   mocks.user = null; mocks.language = 'en'; mocks.credentials = false;
@@ -68,7 +70,7 @@ const fill = async (selector: string, value: string) => {
   });
 };
 const enterCredential = async (provider: 'email' | 'phone') => {
-  if (provider === 'phone') await act(async () => button('Use phone number').click());
+  if (provider === 'phone') await act(async () => button('Phone').click());
   await fill(`input[type="${provider === 'email' ? 'email' : 'tel'}"]`, provider === 'email' ? 'new@example.test' : '13800138000');
   await act(async () => button('Send code').click());
   await fill('input[autocomplete="one-time-code"]', '123456');

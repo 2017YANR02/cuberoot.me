@@ -6,7 +6,8 @@ import '@cuberoot/app-ui/embedded-search-overlay.js';
 import { isToolsHomePath, restoreInstalledToolsHome } from '@/lib/installed-tools-home';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { TimerConfirmDialog } from '@cuberoot/timer-ui/confirm-dialog';
 import {
   decodeMobileEmbedAuthClear,
   decodeMobileEmbedAccountManageResult,
@@ -71,6 +72,9 @@ export default function MobileEmbedBridge() {
   const routerRef = useRef(router);
   routerRef.current = router;
   const recordRouteRef = useRef<((href: string) => void) | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const showNoticeRef = useRef((message: string) => { setNotice(message); });
+  showNoticeRef.current = (message: string) => { setNotice(message); };
 
   useEffect(() => {
     if (window.parent === window) return;
@@ -122,11 +126,11 @@ export default function MobileEmbedBridge() {
     const restoreHostAppearance = () => { if (hostAppearance) applyHostAppearance(hostAppearance); };
     let pendingManagement: { requestId: string; timeout: number } | null = null;
 
-    const managementFailed = () => window.alert(tr({
+    const managementFailed = () => showNoticeRef.current(tr({
       zh: '未能打开系统浏览器，请确认 App 仍登录当前账号后重试。',
       en: 'Could not open the system browser. Check that the app is still signed in to this account and retry.',
     }));
-    const upgradeRequired = () => window.alert(tr({
+    const upgradeRequired = () => showNoticeRef.current(tr({
       zh: '请先更新 CubeRoot App，再使用 Apple 登录或绑定 Apple。',
       en: 'Update the CubeRoot app before signing in with or linking Apple.',
     }));
@@ -329,7 +333,7 @@ export default function MobileEmbedBridge() {
       const next = new URL(anchor.href, window.location.href);
       if ((installedCommunityDisabled() && isInstalledCommunityHref(next.href)) || installedContentUnavailable(next.href, generativeAiDisabled)) {
         event.preventDefault(); event.stopImmediatePropagation();
-        window.alert(tr({ zh: '此内容暂不在 App 中提供。', en: 'This content is not available in the app.' }));
+        showNoticeRef.current(tr({ zh: '此内容暂不在 App 中提供。', en: 'This content is not available in the app.' }));
         return;
       }
       if (next.origin !== window.location.origin || anchor.target === '_blank') {
@@ -552,5 +556,13 @@ export default function MobileEmbedBridge() {
     return () => window.clearTimeout(timeout);
   }, [pathname]);
 
-  return null;
+  return notice ? (
+    <TimerConfirmDialog
+      language={tr({ zh: 'zh', en: 'en' }) === 'zh' ? 'zh' : 'en'}
+      confirmLabel={tr({ zh: '知道了', en: 'OK' })}
+      message={notice}
+      alertOnly
+      onResolve={() => setNotice(null)}
+    />
+  ) : null;
 }

@@ -1,5 +1,6 @@
 'use client';
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { userErrorMessage } from '@/lib/user-error';
 import { VariantSelect } from '@/components/VariantSelect';
 import '@cuberoot/timer-ui/compact-select.css';
 
@@ -206,7 +207,7 @@ export default function PuzzleDistView({ isZh, puzzleKey }: { isZh: boolean; puz
     let alive = true;
     fetchPuzzleDistribution()
       .then((d) => { if (alive) setJson(d); })
-      .catch((e) => { if (alive) setError(String(e)); });
+      .catch((e) => { if (alive) setError(userErrorMessage(e, { zh: '分布数据加载失败，请重试。', en: 'Could not load distribution data.' })); });
     fetchPuzzleExamples()
       .then((d) => { if (alive) setExamples(d.puzzles); })
       .catch(() => { /* 示例缺失不阻塞直方图 */ });

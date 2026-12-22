@@ -40,17 +40,17 @@
   margin-top: 6px;
 }
 
-.timer-wca-difficulty-select {
-  align-self: flex-start;
+.timer-wca-difficulty-select .compact-select-trigger {
   min-width: 0;
   max-width: 100%;
-  padding: 4px 8px;
-  border: 1px solid var(--input, var(--border-default));
-  border-radius: 4px;
+  padding: 5px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
   background: var(--background);
   color: var(--foreground);
   font: inherit;
   font-size: 13px;
+  font-weight: 500;
 }
 
 .timer-wca-difficulty-range {
@@ -68,7 +68,7 @@
 }
 
 @media (max-width: 768px) {
-  .timer-wca-difficulty-select { font-size: 16px; }
+  .timer-wca-difficulty-select .compact-select-trigger { font-size: 15px; }
 }
 
 @media (max-width: 340px) {

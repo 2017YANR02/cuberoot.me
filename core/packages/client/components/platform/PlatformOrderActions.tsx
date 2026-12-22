@@ -13,6 +13,7 @@ import { PlatformFavoriteButton } from './PlatformFavoriteButton';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { type FieldSpec, type CommonProps } from './PlatformActionTypes';
 import { text, field } from './PlatformFormDefinitions';
+import { userErrorMessage } from '@/lib/user-error';
 import { DomainForm, ActionButton } from './PlatformForm';
 import { PlatformShippingAddressManager } from './PlatformShippingAddressManager';
 import { PlatformMembershipCatalog } from './PlatformMembershipCatalog';
@@ -42,7 +43,7 @@ function PlatformOrderRefunds({ entity, orderId, admin = false, manualFallback, 
     setLoading(true);
     const refresh = async () => {
       try { const result = await listCompetitionOrderRefunds(orderId); if (active) { setItems(result.items); setError(''); } }
-      catch (error) { if (active) setError(error instanceof Error ? error.message : t('退款状态加载失败。', 'Could not load refund status.')); }
+      catch (error) { if (active) setError(userErrorMessage(error, { zh: '退款状态加载失败，请重试。', en: 'Could not load refund status.' })); }
       finally { if (active) setLoading(false); }
     };
     void refresh();

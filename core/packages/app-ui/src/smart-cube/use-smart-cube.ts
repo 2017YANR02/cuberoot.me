@@ -8,6 +8,7 @@ import { GAN_V4_SERVICE_UUID } from '@cuberoot/shared/smart-cube/gan-v4';
 import { MOYU32_SERVICE_UUID } from '@cuberoot/shared/smart-cube/moyu32';
 import { QIYI_SERVICE_UUID } from '@cuberoot/shared/smart-cube/qiyi';
 import { normalizeMac } from '@cuberoot/shared/timer/external/mac';
+import { formatBluetoothError, isBluetoothSelectionCancelled } from '@cuberoot/shared/user-error';
 import { SmartCubeSessionController, SMART_CUBE_RECONNECT_DELAYS } from '@cuberoot/shared/smart-cube/session';
 import type { TimerDeviceConnectionEvent } from '@cuberoot/shared/timer/device-contract';
 import type { GyroQuaternion, GyroVelocity } from '@cuberoot/shared/smart-cube/gan-crypto';
@@ -216,6 +217,7 @@ export function useInstalledSmartCube(
     if (!current()) return;
     scannedDevicesRef.current = new Map();
     setAvailableDevices([]);
+    setError(null);
     setScanning(true);
     setPhase((value) => value === 'error' ? 'idle' : value);
     const startup = (async () => {
@@ -247,7 +249,13 @@ export function useInstalledSmartCube(
       } catch (error) {
         if (current()) {
           setScanning(false);
-          setPhase('error');
+          if (isBluetoothSelectionCancelled(error)) {
+            setError(null);
+            setPhase('idle');
+          } else {
+            setError(formatBluetoothError(error, language, 'smart-cube'));
+            setPhase('error');
+          }
         }
         throw error;
       }
@@ -438,30 +446,30 @@ export function useInstalledSmartCube(
       return device.name;
     } catch (error) {
       if (current()) {
-        onConnectionEventRef.current?.({
-          kind: 'error',
-          error: {
-            code: 'connection-failed',
-            message: error instanceof Error ? error.message : String(error),
-            retryable: true,
-          },
-        });
+        const cancelled = isBluetoothSelectionCancelled(error);
+        if (!cancelled) {
+          onConnectionEventRef.current?.({
+            kind: 'error',
+            error: {
+              code: 'connection-failed',
+              message: error instanceof Error ? error.message : String(error),
+              retryable: true,
+            },
+          });
+        }
         const cleanup = disconnectSession();
         const cleanupGeneration = generationRef.current;
         await cleanup;
         // Disconnect permits retry immediately. Its asynchronous transport
         // cleanup must not mark a newer connection (or unmounted host) failed.
         if (generationRef.current === cleanupGeneration) {
-          const detail = error instanceof Error ? error.message : String(error);
-          const explanations: Record<string, { en: string; zh: string }> = {
-            'Smart cube already in use': { en: 'This smart cube is already in use.', zh: '这颗智能魔方已被使用。' },
-            'Bluetooth device selection already in progress': { en: 'Finish selecting the current Bluetooth device first.', zh: '请先完成当前的蓝牙设备选择。' },
-            'Cube MAC address required': { en: 'Enter the cube’s real Bluetooth MAC address to connect.', zh: '连接需要这颗魔方的真实蓝牙 MAC 地址。' },
-            'Cube did not return a valid state; check the MAC address': { en: 'No valid cube state received. Check the MAC address and reconnect.', zh: '未收到有效魔方状态，请核对 MAC 地址后重新连接。' },
-            'Cube protocol error; check the MAC address': { en: 'Cube data could not be decoded. Check the MAC address and reconnect.', zh: '无法解码魔方数据，请核对 MAC 地址后重新连接。' },
-          };
-          setError(explanations[detail]?.[language] ?? detail);
-          setPhase('error');
+          if (cancelled) {
+            setError(null);
+            setPhase('idle');
+          } else {
+            setError(formatBluetoothError(error, language, 'smart-cube'));
+            setPhase('error');
+          }
         }
       }
       throw error;

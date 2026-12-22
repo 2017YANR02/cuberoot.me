@@ -46,7 +46,7 @@ import { WebTimerDevices, WebTimerDeviceCenter, useTimerDeviceInput, useWebCubeP
 import { timerHidesRunningUi, upsertNetRecordedSolve, timerSupportsTrainingTiming, type SolveResult } from '@cuberoot/shared/timer';
 import { useTimerRound, TimerTargetTime, useTimerTargetFeedback } from '@cuberoot/timer-ui';
 
-import { TimerWorkspace, useTimerWideLayout } from '@cuberoot/timer-ui';
+import { TimerWorkspace, useTimerConfirm, useTimerWideLayout } from '@cuberoot/timer-ui';
 
 /**
  * SoloView — the redesigned Solo timer (Phase 1 shell).
@@ -2708,14 +2708,21 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     });
   }, [solves, event, deleteSolve, isZh]);
 
+  const confirmDialog = useTimerConfirm();
   const clearAll = useCallback(() => {
     if (!solves.length) return;
     const evName = eventInfo(event);
     const name = tr({ en: evName?.nameEn ?? event, zh: evName?.nameZh ?? event });
-    if (!confirm(tr(timerClearCurrentEventConfirmation(name, solves.length)))) return;
-    setByEvent(prev => ({ ...prev, [event]: [] }));
-    setLastPenalty(null);
-  }, [event, isZh, solves.length]);
+    void confirmDialog({
+      message: tr(timerClearCurrentEventConfirmation(name, solves.length)),
+      destructive: true,
+      confirmLabel: tr({ zh: '清空', en: 'Clear' }),
+    }).then(accepted => {
+      if (!accepted) return;
+      setByEvent(prev => ({ ...prev, [event]: [] }));
+      setLastPenalty(null);
+    });
+  }, [confirmDialog, event, isZh, solves.length]);
 
   // Penalties are now direct radial-gesture directions (↗ OK · ↑ +2 · ↖ DNF ·
   // ↓ delete), so the old swipe-up action sheet was removed. gestureActionsRef

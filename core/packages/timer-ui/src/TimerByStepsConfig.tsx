@@ -1,4 +1,5 @@
 import BoolToggle from './BoolToggle';
+import { CompactSelect } from './CompactSelect';
 import './compact-select.css';
 import {
   stepMetricsFor,
@@ -63,22 +64,24 @@ export function TimerByStepsConfig({
           <BoolToggle label={labels.bySteps} value={settings.genByStepsOn} onChange={genByStepsOn => onChange({ genByStepsOn })} ariaLabel={labels.byStepsAriaLabel} disabled={disabled} />
         </span>
         {settings.genByStepsOn && (
-          <select
-            aria-label={labels.metricAriaLabel}
-            className="timer-by-steps-metric settings-row-control-select"
+          <CompactSelect
+            ariaLabel={labels.metricAriaLabel}
+            className="timer-by-steps-metric settings-row-compact-select"
+            dataNoTimer
             disabled={disabled}
-            onChange={(changeEvent) => onChange({
-              genStepsMetric: changeEvent.target.value,
+            items={metrics.map((metric) => ({
+              value: metric.key,
+              label: labels.metricOptions[metric.key] ?? metric.key,
+            }))}
+            label={labels.metricOptions[selection.metric] ?? selection.metric}
+            mobileSheet
+            onChange={(genStepsMetric) => onChange({
+              genStepsMetric,
               genSteps: [],
             })}
+            showArrow
             value={selection.metric}
-          >
-            {metrics.map((metric) => (
-              <option key={metric.key} value={metric.key}>
-                {labels.metricOptions[metric.key] ?? metric.key}
-              </option>
-            ))}
-          </select>
+          />
         )}
       </div>
       {settings.genByStepsOn && (

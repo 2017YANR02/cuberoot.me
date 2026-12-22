@@ -160,7 +160,7 @@ for (const [host, url] of [['Android', process.env.TIMER_APP_URL], ['Harmony', p
           const close = page.locator('.settings-modal-close');
           await close.waitFor();
           expect((await close.boundingBox())!.x).toBeGreaterThanOrEqual(start + gap);
-          expect(await page.locator('.settings-category-select').isVisible()).toBe(true);
+          expect(await page.locator('.settings-category-rail').isVisible()).toBe(true);
           const form = page.locator('.settings-main');
           // The modal can still be scaling into place when the close button appears.
           await expect.poll(async () => (await form.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(width - start - gap - 4);

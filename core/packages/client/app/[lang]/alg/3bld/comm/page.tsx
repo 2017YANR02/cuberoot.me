@@ -1,5 +1,6 @@
 'use client';
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { userErrorMessage } from '@/lib/user-error';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import PageHeading from '@/components/PageHeading';
 import '@cuberoot/timer-ui/compact-select.css';
@@ -119,7 +120,7 @@ export default function CommLibraryPage(): JSX.Element {
         setFiles({ corner, edge });
         setAssoc((a.default ?? a) as AssocMap);
       } catch (e) {
-        if (alive) setError(String(e));
+        if (alive) setError(userErrorMessage(e, { zh: '公式数据加载失败，请重试。', en: 'Could not load commutator data.' }));
       }
     })();
     return () => {

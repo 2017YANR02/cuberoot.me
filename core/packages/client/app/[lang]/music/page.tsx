@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { userErrorMessage } from '@/lib/user-error';
 import {
   Check, ChevronDown, Disc3, Download, ImagePlus, ListMusic, MoreHorizontal, Music2, Pause, Pencil, Play, Repeat, Repeat1,
   Shuffle, SkipBack, SkipForward, TextQuote, Trash2, Upload, Volume2,
@@ -110,7 +111,7 @@ function MusicUploadDialog({ onClose, onUploaded }: {
       onUploaded(track);
       ref.current?.close();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : tr({ zh: '上传失败', en: 'Upload failed' }));
+      setError(userErrorMessage(cause, { zh: '上传失败，请重试。', en: 'Upload failed. Please try again.' }));
     } finally {
       setBusy(false);
     }
@@ -362,7 +363,7 @@ export default function MusicPage() {
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setActionMessage('downloaded');
     } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : tr({ zh: '下载失败', en: 'Download failed' }));
+      setActionError(userErrorMessage(cause, { zh: '下载失败，请重试。', en: 'Download failed. Please try again.' }));
       setActionMessage('error');
     } finally {
       setDownloading(false);
@@ -382,7 +383,7 @@ export default function MusicPage() {
       await loadMusicLibrary(true);
       setActionMessage('deleted');
     } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : tr({ zh: '删除失败', en: 'Delete failed' }));
+      setActionError(userErrorMessage(cause, { zh: '删除失败，请重试。', en: 'Delete failed. Please try again.' }));
       setActionMessage('error');
     } finally {
       setDeleting(false);

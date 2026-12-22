@@ -1,5 +1,6 @@
 'use client';
 import { browserClipboardTransport } from './browser-clipboard';
+import { useTimerConfirm } from './TimerConfirmDialog';
 import MoreToggle from './MoreToggle';
 import type { TimerOverlayControlProps } from './timer-overlay-control';
 
@@ -413,13 +414,13 @@ export function TimerHistoryWorkspace({
     setBulkSelected(new Set());
   };
 
+  const confirmDialog = useTimerConfirm();
   const handleBulkDelete = async () => {
     if (!onBulkDelete) return;
     const ids = Array.from(bulkSelected).filter(id => solves.some(solve => solve.id === id));
     if (ids.length === 0) return;
     const msg = (tr({zh: `确认删除选中的 ${ids.length} 条成绩？此操作无法撤销。`, en: `Delete ${ids.length} selected solve${ids.length === 1 ? '' : 's'}? This cannot be undone.`}));
-    // eslint-disable-next-line no-alert
-    if (!window.confirm(msg)) return;
+    if (!await confirmDialog({ message: msg, destructive: true, confirmLabel: tr({ zh: '删除', en: 'Delete' }) })) return;
     const operation = ++generation.current; setDeleting(true); setDeleteError(false);
     try {
       const committed = await onBulkDelete(ids);

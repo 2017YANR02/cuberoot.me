@@ -1,6 +1,7 @@
 'use client';
 
 import { togglePageFullscreen } from '@/lib/page-fullscreen';
+import { userErrorMessage } from '@/lib/user-error';
 import { copyClipboardText } from '@/lib/clipboard';
 import PageBackLink from '@/components/PageBackLink';
 import { restrictDocumentOutput } from '@/lib/document-output';
@@ -116,7 +117,7 @@ export default function SpreadsheetEditorPage() {
       if (format === 'xlsx') await exportSpreadsheetXlsx(title, sheets);
       else if (format === 'csv') await exportSpreadsheetCsv(title, active, sheets);
       else await exportSpreadsheetPdf(title, active, sheets);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : tr({ zh: '导出失败', en: 'Export failed' })); }
+    } catch (cause) { setError(userErrorMessage(cause, { zh: '导出失败，请重试。', en: 'Export failed. Please try again.' })); }
     finally { setExporting(false); }
   };
   const printFile = async () => {
@@ -135,7 +136,7 @@ export default function SpreadsheetEditorPage() {
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (cause) {
       preview?.close();
-      setError(cause instanceof Error ? cause.message : tr({ zh: '打印预览失败', en: 'Print preview failed' }));
+      setError(userErrorMessage(cause, { zh: '打印预览失败，请重试。', en: 'Print preview failed. Please try again.' }));
     } finally { setExporting(false); }
   };
   return <main className={`sheet-workspace${details ? '' : ' is-gate'}`}>

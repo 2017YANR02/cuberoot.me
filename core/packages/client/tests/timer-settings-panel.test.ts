@@ -32,15 +32,15 @@ it.each(['en', 'zh'] as const)('shares rail/dropdown selection, dismissal and fo
     const dialog = document.querySelector<HTMLElement>('.settings-modal')!;
     expect(document.activeElement).toBe(dialog);
     expect(document.body.style.overflow).toBe('hidden');
-    const select = dialog.querySelector<HTMLSelectElement>('select')!;
-    expect([...select.options].map(option => option.value)).toEqual(['timer', 'appearance', 'data']);
+    expect(dialog.querySelector('select.settings-category-select')).toBeNull();
     const nav = dialog.querySelectorAll<HTMLButtonElement>('.settings-category-button');
+    expect([...nav].map(button => button.dataset.category)).toEqual(['timer', 'appearance', 'data']);
     await act(async () => nav[1].click());
-    expect(select.value).toBe('appearance');
+    expect(nav[1].getAttribute('aria-current')).toBe('page');
     expect(dialog.querySelector('input')!.value).toBe('appearance');
     const main = dialog.querySelector('.settings-main')!;
     main.scrollTop = 200;
-    await act(async () => { select.value = 'data'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+    await act(async () => nav[2].click());
     expect(nav[2].getAttribute('aria-current')).toBe('page');
     expect(main.scrollTop).toBe(0);
     expect(dialog.querySelector('input')!.value).toBe('data');
@@ -84,8 +84,8 @@ it('opens a categorized tool after closing settings and keeps unavailable action
   try {
     await act(async () => root.render(createElement(Harness)));
     expect(document.querySelector('.timer-settings-actions')).toBeNull();
-    const select = document.querySelector<HTMLSelectElement>('.settings-category-select')!;
-    await act(async () => { select.value = 'data'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+    const dataBtn = document.querySelector<HTMLButtonElement>('.settings-category-button[data-category="data"]')!;
+    await act(async () => dataBtn.click());
     const tools = [...document.querySelectorAll<HTMLButtonElement>('.timer-settings-action')];
     expect(tools.map(button => button.textContent)).toEqual(['Manual entry', 'Print']);
     expect(document.querySelector<HTMLButtonElement>('.timer-settings-action-danger')?.disabled).toBe(true);

@@ -17,7 +17,9 @@ import {
 } from '@cuberoot/shared/timer';
 import { TIMER_SMART_CUBE_AUTO_READY_COPY } from '@cuberoot/shared/timer/auto-ready';
 import { useEffect, useState, type ReactNode } from 'react';
+import { CompactSelect } from './CompactSelect';
 import { TimerBooleanSettingRow, TimerSettingRow, TimerSettingsSection, type TimerBooleanControlProps } from './TimerTimingSettingsSections';
+import './compact-select.css';
 
 export interface TimerSmartCubeSettingsFieldsProps {
   value: TimerSmartCubeSettings;
@@ -41,18 +43,40 @@ export function TimerSmartCubeLiveViewSetting({ value, localize, onChange }: {
 }) {
   const liveView = field('liveCubeView');
   const finish = field('liveCubeFinish');
+  const viewItems = TIMER_SMART_CUBE_LIVE_VIEWS.map(view => ({
+    value: view,
+    label: localize(TIMER_SMART_CUBE_LIVE_VIEW_COPY[view]),
+  }));
+  const finishItems = LIVE_CUBE_FINISHES.map(key => ({
+    value: key,
+    label: localize(LIVE_CUBE_FINISH_COPY[key]),
+  }));
   return <>
     <TimerSettingRow field={liveView} label={localize(liveView.copy)}>
-      <select className="settings-row-control-select" aria-label={localize(TIMER_SMART_CUBE_LIVE_VIEW_LABEL)} value={value.liveCubeView}
-        onChange={(event) => onChange({ liveCubeView: normalizeTimerSmartCubeSettings({ liveCubeView: event.target.value }).liveCubeView })}>
-        {TIMER_SMART_CUBE_LIVE_VIEWS.map((view) => <option key={view} value={view}>{localize(TIMER_SMART_CUBE_LIVE_VIEW_COPY[view])}</option>)}
-      </select>
+      <CompactSelect
+        className="settings-row-compact-select"
+        ariaLabel={localize(TIMER_SMART_CUBE_LIVE_VIEW_LABEL)}
+        value={value.liveCubeView}
+        label={viewItems.find(item => item.value === value.liveCubeView)?.label ?? viewItems[0].label}
+        items={viewItems}
+        mobileSheet
+        showArrow
+        dataNoTimer
+        onChange={next => onChange({ liveCubeView: normalizeTimerSmartCubeSettings({ liveCubeView: next }).liveCubeView })}
+      />
     </TimerSettingRow>
     {value.liveCubeView === '3d' && <TimerSettingRow field={finish} label={localize(finish.copy)}>
-      <select className="settings-row-control-select" aria-label={localize(finish.copy)} value={value.liveCubeFinish}
-        onChange={event => onChange({ liveCubeFinish: normalizeTimerSmartCubeSettings({ liveCubeFinish: event.target.value }).liveCubeFinish })}>
-        {LIVE_CUBE_FINISHES.map(key => <option key={key} value={key}>{localize(LIVE_CUBE_FINISH_COPY[key])}</option>)}
-      </select>
+      <CompactSelect
+        className="settings-row-compact-select"
+        ariaLabel={localize(finish.copy)}
+        value={value.liveCubeFinish}
+        label={finishItems.find(item => item.value === value.liveCubeFinish)?.label ?? finishItems[0].label}
+        items={finishItems}
+        mobileSheet
+        showArrow
+        dataNoTimer
+        onChange={next => onChange({ liveCubeFinish: normalizeTimerSmartCubeSettings({ liveCubeFinish: next }).liveCubeFinish })}
+      />
     </TimerSettingRow>}
   </>;
 }
@@ -78,10 +102,20 @@ export function TimerSmartCubeSettingsFields({ value, localize, onChange, render
     <>
       <TimerSettingsSection title={localize(TIMER_SMART_CUBE_SECTION_COPY.ready)}>
       {trainerControls ?? <TimerSettingRow field={autoReady} label={localize(autoReady.copy)}>
-        <select className="settings-row-control-select" aria-label={localize(autoReady.copy)} value={settings.bluetoothAutoReady}
-          onChange={(event) => onChange({ bluetoothAutoReady: normalizeTimerSmartCubeSettings({ bluetoothAutoReady: event.target.value }).bluetoothAutoReady })}>
-          {TIMER_SMART_CUBE_AUTO_READY_MODES.map((mode) => <option key={mode} value={mode}>{localize(TIMER_SMART_CUBE_AUTO_READY_COPY[mode])}</option>)}
-        </select>
+        <CompactSelect
+          className="settings-row-compact-select"
+          ariaLabel={localize(autoReady.copy)}
+          value={settings.bluetoothAutoReady}
+          label={localize(TIMER_SMART_CUBE_AUTO_READY_COPY[settings.bluetoothAutoReady])}
+          items={TIMER_SMART_CUBE_AUTO_READY_MODES.map(mode => ({
+            value: mode,
+            label: localize(TIMER_SMART_CUBE_AUTO_READY_COPY[mode]),
+          }))}
+          mobileSheet
+          showArrow
+          dataNoTimer
+          onChange={mode => onChange({ bluetoothAutoReady: normalizeTimerSmartCubeSettings({ bluetoothAutoReady: mode }).bluetoothAutoReady })}
+        />
       </TimerSettingRow>}
       <TimerSettingRow field={correctionLimit} label={localize(correctionLimit.copy)}>
         <input className="settings-row-control-input" type="number" min={correctionLimit.value.min} max={correctionLimit.value.max} step={1}

@@ -4,6 +4,7 @@
 // 数据源:stats/top10_history.json(主索引) + stats/top10_history/{eventId}.json(per-event lazy)
 // 当前仅作 wr_metric ranking 面板的嵌入(embedded)使用。
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { userErrorMessage } from '@/lib/user-error';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import Link from '@/components/AppLink';
@@ -170,7 +171,7 @@ export default function Top10HistoryPage({
     fetch(statsUrl('/stats/top10_history.json'))
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then((j: Top10Index) => setIndex(j))
-      .catch(e => setError(String(e?.message || e)));
+      .catch(e => setError(userErrorMessage(e, { zh: '历史排名加载失败，请重试。', en: 'Could not load historical rankings.' })));
   }, []);
 
   // 外部控制 eventId / metric 同步

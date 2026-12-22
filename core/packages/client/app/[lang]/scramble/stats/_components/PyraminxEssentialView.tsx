@@ -1,5 +1,6 @@
 'use client';
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { userErrorMessage } from '@/lib/user-error';
 import '@cuberoot/timer-ui/compact-select.css';
 
 // 金字塔全空间精确枚举视图 —— 不含小角(tips)的完整状态空间 933,120 态、去重后 39,035 个本质状态
@@ -46,7 +47,7 @@ export default function PyraminxEssentialView({ isZh, pop }: { isZh: boolean; po
 
   useEffect(() => {
     let alive = true;
-    fetchPyramEssential().then((d) => { if (alive) setData(d); }).catch((e) => { if (alive) setError(String(e)); });
+    fetchPyramEssential().then((d) => { if (alive) setData(d); }).catch((e) => { if (alive) setError(userErrorMessage(e, { zh: '数据加载失败，请重试。', en: 'Could not load data.' })); });
     return () => { alive = false; };
   }, []);
 
@@ -55,7 +56,7 @@ export default function PyraminxEssentialView({ isZh, pop }: { isZh: boolean; po
     setCasesLoading(true);
     fetchPyramEssentialCases()
       .then((d) => setCases(d.rows))
-      .catch((e) => setCasesError(String(e)))
+      .catch((e) => setCasesError(userErrorMessage(e, { zh: '样例加载失败，请重试。', en: 'Could not load cases.' })))
       .finally(() => setCasesLoading(false));
   };
 

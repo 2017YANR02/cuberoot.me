@@ -20,6 +20,7 @@ import {
 import { createPortal } from 'react-dom';
 
 import { ClearButton } from './ClearButton';
+import { CompactSelect } from './CompactSelect';
 import { modalFocusableElements } from './modal-focus';
 
 export interface TimerDrillPickerProps {
@@ -165,15 +166,19 @@ export function TimerDrillPicker({
 
         <div className="timer-drill-picker__toolbar">
           <span data-drill-type={type}>
-            <select
-              value={String(type === 'oll')}
-              onChange={event => { const oll = event.currentTarget.value === 'true'; selectType(oll ? 'oll' : 'pll'); }}
-              aria-label={copy.typeLabel[language]}
-              className="native-select"
-            >
-              <option value="true">{"OLL"}</option>
-              <option value="false">{"PLL"}</option>
-            </select>
+            <CompactSelect<TimerDrillType>
+              ariaLabel={copy.typeLabel[language]}
+              dataNoTimer
+              items={[
+                { value: 'oll', label: 'OLL' },
+                { value: 'pll', label: 'PLL' },
+              ]}
+              label={type === 'oll' ? 'OLL' : 'PLL'}
+              mobileSheet
+              onChange={selectType}
+              showArrow
+              value={type}
+            />
           </span>
           {activeCase && (
             <button

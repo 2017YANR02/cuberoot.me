@@ -2,15 +2,12 @@ package me.cuberoot.app;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.Html;
-import android.text.method.LinkMovementMethod;
-import android.widget.TextView;
 import androidx.core.splashscreen.SplashScreen;
 
 /** Keep the public component used by existing Getui intents. Only start WebView after the local choice. */
@@ -23,6 +20,7 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         SplashScreen.installSplashScreen(this);
         super.onCreate(state);
+        CubeRootTheme.applyWindowChrome(this, null);
         requesting = state != null && state.getBoolean("requesting");
         if (requesting) return;
         var prefs = getSharedPreferences("record_push", MODE_PRIVATE);
@@ -87,14 +85,16 @@ public final class MainActivity extends Activity {
         Runnable later = () -> { deferred = true; skip.run(); };
         String message = activity.getString(R.string.record_push_consent);
         if (BuildConfig.HMS_PUSH) message += "<br><br>" + activity.getString(R.string.record_push_hms_consent);
-        AlertDialog dialog = new AlertDialog.Builder(activity)
-            .setTitle(R.string.record_push_title)
-            .setMessage(Html.fromHtml(message, Html.FROM_HTML_MODE_LEGACY))
-            .setPositiveButton(R.string.record_push_enable, (d, which) -> accept.run())
-            .setNegativeButton(R.string.record_push_later, (d, which) -> later.run())
-            .setOnCancelListener(d -> later.run())
-            .show();
-        TextView text = dialog.findViewById(android.R.id.message);
-        if (text != null) text.setMovementMethod(LinkMovementMethod.getInstance());
+        CubeRootSheetDialog.showAlertCard(
+            activity,
+            activity.getString(R.string.record_push_title),
+            Html.fromHtml(message, Html.FROM_HTML_MODE_LEGACY),
+            true,
+            activity.getString(R.string.record_push_enable),
+            accept,
+            activity.getString(R.string.record_push_later),
+            later,
+            later
+        );
     }
 }

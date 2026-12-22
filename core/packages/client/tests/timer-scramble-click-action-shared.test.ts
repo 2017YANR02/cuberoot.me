@@ -33,23 +33,20 @@ describe('shared scramble click action setting', () => {
     })));
 
     const row = host.querySelector('[data-setting-id="settings.appearance.scramble-click-action"]');
-    const select = host.querySelector<HTMLSelectElement>('select');
+    const trigger = host.querySelector<HTMLButtonElement>('.compact-select-trigger')!;
     expect(row?.textContent).toContain('Scramble click action');
-    expect(select?.getAttribute('aria-labelledby')).toBe(
-      row?.querySelector('.settings-row-label')?.id,
-    );
-    expect([...select!.options].map((option) => [option.value, option.textContent])).toEqual([
-      ['start', 'Start timing'],
-      ['none', 'Nothing'],
-      ['next', 'Next scramble'],
-      ['copy', 'Copy to clipboard'],
-    ]);
-    expect(select?.value).toBe('copy');
+    expect(trigger.getAttribute('aria-label')).toBe('Scramble click action');
+    expect(trigger.textContent).toBe('Copy to clipboard');
 
-    act(() => {
-      select!.value = 'next';
-      select!.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    act(() => trigger.click());
+    const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    expect(options.map((option) => option.textContent)).toEqual([
+      'Start timing',
+      'Nothing',
+      'Next scramble',
+      'Copy to clipboard',
+    ]);
+    act(() => options[2].click());
     expect(onChange).toHaveBeenCalledWith('next');
 
     act(() => root.render(createElement(TimerScrambleClickActionSetting, {
@@ -58,7 +55,8 @@ describe('shared scramble click action setting', () => {
       value: 'none',
     })));
     expect(row?.textContent).toContain('点击打乱条');
-    expect([...select!.options].map((option) => option.textContent)).toEqual([
+    act(() => host.querySelector<HTMLButtonElement>('.compact-select-trigger')!.click());
+    expect([...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].map((option) => option.textContent)).toEqual([
       '开始计时', '无操作', '换下一个', '复制到剪贴板',
     ]);
   });
@@ -87,13 +85,12 @@ describe('shared scramble click action setting', () => {
     act(() => root.render(createElement(TimerScrambleClickActionSetting, {
       allowCopy: false, localize: (copy) => copy.en, onChange, value: 'none',
     })));
-    const select = host.querySelector('select')!;
-    expect([...select.options].map((option) => option.value)).toEqual(['start', 'none', 'next']);
-    expect(select.value).toBe('none');
-    act(() => {
-      select.value = 'next';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    const trigger = host.querySelector<HTMLButtonElement>('.compact-select-trigger')!;
+    expect(trigger.textContent).toBe('Nothing');
+    act(() => trigger.click());
+    const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    expect(options.map((option) => option.textContent)).toEqual(['Start timing', 'Nothing', 'Next scramble']);
+    act(() => options[2].click());
     expect(onChange).toHaveBeenCalledWith('next');
   });
 

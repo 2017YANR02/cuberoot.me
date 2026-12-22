@@ -121,8 +121,13 @@ describe('shared Timer Timing settings UI', () => {
       ]);
 
     const enabled = host.querySelector<HTMLElement>('[data-setting-id="settings.timer.enabled"]')!;
-    expect([...enabled.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Timed', 'Untimed', 'Manual']);
-    expect(enabled.querySelector('button[data-selected]')?.textContent).toBe('Timed');
+    const enabledTrigger = enabled.querySelector<HTMLButtonElement>('.compact-select-trigger')!;
+    expect(enabledTrigger.textContent).toBe('Timed');
+    await act(async () => enabledTrigger.click());
+    expect([...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].map(option => option.textContent))
+      .toEqual(['Timed', 'Untimed', 'Manual']);
+    expect(document.querySelector('[role="option"][aria-selected="true"]')?.textContent).toBe('Timed');
+    await act(async () => enabledTrigger.click());
     expect(host.querySelector('.settings-section-note')).toBeNull();
     expect(enabled.parentElement?.className).toBe('settings-section');
     expect(enabled.querySelector('[role="switch"]')).toBeNull();
@@ -154,18 +159,23 @@ describe('shared Timer Timing settings UI', () => {
     expect(holdGroup.getAttribute('role')).toBe('group');
     expect(document.getElementById(holdGroup.getAttribute('aria-labelledby')!)).not.toBeNull();
 
-    const running = host.querySelector<HTMLSelectElement>(
-      '[data-setting-id="settings.timer.running-precision"] select',
+    const runningTrigger = host.querySelector<HTMLButtonElement>(
+      '[data-setting-id="settings.timer.running-precision"] .compact-select-trigger',
     )!;
-    const result = host.querySelector<HTMLSelectElement>(
-      '[data-setting-id="settings.timer.result-precision"] select',
+    const resultTrigger = host.querySelector<HTMLButtonElement>(
+      '[data-setting-id="settings.timer.result-precision"] .compact-select-trigger',
     )!;
-    expect([...running.options].map((option) => [option.value, option.text])).toEqual([
-      ['0', 'x'], ['1', 'x.x'], ['2', 'x.xx'], ['3', 'x.xxx'],
-    ]);
-    expect([...result.options].map((option) => [option.value, option.text])).toEqual([
-      ['2', 'x.xx'], ['3', 'x.xxx'],
-    ]);
+    expect(runningTrigger.textContent).toBe('x.xxx');
+    await act(async () => runningTrigger.click());
+    expect([...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].map((button) => button.textContent))
+      .toEqual(['x', 'x.x', 'x.xx', 'x.xxx']);
+    await act(async () => runningTrigger.click());
+
+    expect(resultTrigger.textContent).toBe('x.xxx');
+    await act(async () => resultTrigger.click());
+    expect([...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].map((button) => button.textContent))
+      .toEqual(['x.xx', 'x.xxx']);
+    await act(async () => resultTrigger.click());
   });
 
   it('localizes every shared field and section without a host-owned copy list', async () => {
@@ -187,9 +197,15 @@ describe('shared Timer Timing settings UI', () => {
         `[data-setting-id="${id}"] [role="switch"]`,
       )!.click());
     };
-    const modes = host.querySelectorAll<HTMLButtonElement>('[data-setting-id="settings.timer.enabled"] button');
-    await act(async () => modes[1].click());
-    await act(async () => modes[2].click());
+    const pickCompactOption = async (id: string, text: string) => {
+      const trigger = host.querySelector<HTMLButtonElement>(`[data-setting-id="${id}"] .compact-select-trigger`)!;
+      await act(async () => trigger.click());
+      const option = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+        .find(button => button.textContent === text)!;
+      await act(async () => option.click());
+    };
+    await pickCompactOption('settings.timer.enabled', 'Untimed');
+    await pickCompactOption('settings.timer.enabled', 'Manual');
     await clickSwitch('settings.timer.inspection');
     await clickSwitch('settings.timer.auto-session-for-event');
     await clickSwitch('settings.timer.auto-event-for-session');
@@ -207,18 +223,8 @@ describe('shared Timer Timing settings UI', () => {
     expect(onChange).not.toHaveBeenCalledWith({ holdMs: 50 });
     await act(async () => hold.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
 
-    const running = host.querySelector<HTMLSelectElement>(
-      '[data-setting-id="settings.timer.running-precision"] select',
-    )!;
-    const result = host.querySelector<HTMLSelectElement>(
-      '[data-setting-id="settings.timer.result-precision"] select',
-    )!;
-    await act(async () => {
-      running.value = '0';
-      running.dispatchEvent(new Event('change', { bubbles: true }));
-      result.value = '2';
-      result.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await pickCompactOption('settings.timer.running-precision', 'x');
+    await pickCompactOption('settings.timer.result-precision', 'x.xx');
 
     expect(onChange.mock.calls.map(([patch]) => patch)).toEqual([
       { timingEnabled: false, manualInput: false },
@@ -241,9 +247,12 @@ describe('shared Timer Timing settings UI', () => {
 
   it.each([[false, '不计时'], [true, '手动']] as const)('restores manualInput=%s and can switch back to timed', async (manualInput, selected) => {
     const onChange = await render({ localize: localizeZh, value: { ...DEFAULT_TIMER_TIMING_SETTINGS, timingEnabled: false, manualInput } });
-    const row = host.querySelector('[data-setting-id="settings.timer.enabled"]')!;
-    expect(row.querySelector('button[data-selected]')?.textContent).toBe(selected);
-    await act(async () => row.querySelector('button')!.click());
+    const trigger = host.querySelector<HTMLButtonElement>('[data-setting-id="settings.timer.enabled"] .compact-select-trigger')!;
+    expect(trigger.textContent).toBe(selected);
+    await act(async () => trigger.click());
+    const timedOption = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+      .find(option => option.textContent === '计时')!;
+    await act(async () => timedOption.click());
     expect(onChange).toHaveBeenCalledWith({ timingEnabled: true, manualInput: false });
   });
 });

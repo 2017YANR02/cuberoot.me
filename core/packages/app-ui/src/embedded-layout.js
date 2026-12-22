@@ -98,6 +98,7 @@ function applyInit(data, origin) {
   const root = document.documentElement;
   appliedPath = pathname;
   shellOrigin = origin;
+  root.toggleAttribute('data-installed-embed', true);
   if (surface === 'tools' && new URL(location.href).searchParams.get('navigationSearch') === '1') {
     root.setAttribute('data-search-overlay-origin', origin);
   }

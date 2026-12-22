@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ClearButton } from '@cuberoot/timer-ui/clear-button';
+import LiquidGlassChips from '@cuberoot/timer-ui/liquid-glass-chips';
 import type { WebSession, WebSessionUser } from '@cuberoot/shared/auth/web-session';
 import { CredentialUsername, PasswordInput } from './PasswordInput';
 import { authErrorText } from './account-errors';
@@ -106,9 +107,10 @@ function CodeCells({ value, onChange, disabled }: {
  *   replace  换掉当前账号已有的那条(邮箱 / 手机号)—— 发码与 link 同一条链路,只有最后落库不同
  *   reset    仅手机找回密码;验证码和登录用途隔离,验证后签出 10 分钟重置授权
  */
-export function CodeFlow({ channel, mode, onDone, identifier }: {
+export function CodeFlow({ channel, mode, onDone, identifier, hint }: {
   channel: Channel; mode: 'login' | 'link' | 'replace' | 'reset'; onDone: OnSignedIn;
   identifier?: { value: string; change: (value: string) => void };
+  hint?: string;
 }) {
   const { t, port, autoFocus } = useCredentialForms();
   const targetId = useId();
@@ -232,6 +234,7 @@ export function CodeFlow({ channel, mode, onDone, identifier }: {
           ) : input}
           {target && !busy && <ClearButton variant="standalone" ariaLabel={t('清除并忘记账号', 'Clear and forget account')} onClick={() => { setTarget(''); if (mode === 'login' || mode === 'reset') rememberLogin(channel, ''); }} />}
           </div>
+          {hint && <p className="auth-field-hint">{hint}</p>}
           {error && <p className="auth-error">{error}</p>}
           <button className="auth-primary" disabled={!target || busy} onClick={() => void send()}>
             {busy ? <Loader2 size={ICON} className="auth-spin" /> : null}
@@ -260,8 +263,7 @@ export function CodeFlow({ channel, mode, onDone, identifier }: {
  * 邮箱验证码登录(受控 email,发码 → 输码 → 校验)。默认方式,passwordless(Vercel/Notion 风)。
  * reset=true 时是「忘记密码」进来的:同一套验证码,只是验完不关窗,交由上层引导设新密码。
  */
-function EmailCodeFlow({ email, setEmail, onDone, toPassword, reset, alternatives }: {
-  alternatives?: ReactNode;
+function EmailCodeFlow({ email, setEmail, onDone, toPassword, reset }: {
   email: string; setEmail: (v: string) => void; onDone: OnSignedIn; toPassword: () => void; reset?: boolean;
 }) {
   const { t, port, autoFocus } = useCredentialForms();
@@ -329,10 +331,9 @@ function EmailCodeFlow({ email, setEmail, onDone, toPassword, reset, alternative
           {busy ? <Loader2 size={ICON} className="auth-spin" /> : null}
           {reset ? t('继续', 'Continue') : t('登录', 'Sign in')}
         </button>
-        <button className="auth-textbtn" disabled={busy} onClick={() => { setStep('input'); setCode(''); setError(null); }}>
+        <button type="button" className="auth-textbtn auth-footer-action" disabled={busy} onClick={() => { setStep('input'); setCode(''); setError(null); }}>
           {t('换邮箱 / 重新发送', 'Change email / resend')}
         </button>
-        {!reset && alternatives}
       </div>
     );
   }
@@ -340,7 +341,7 @@ function EmailCodeFlow({ email, setEmail, onDone, toPassword, reset, alternative
     <div className="auth-flow">
       {reset && (
         <p className="auth-hint">
-          {t('给你的邮箱发一个验证码,验证后即可设置新密码。', "We'll email you a code — verify it and you can set a new password.")}
+          {t('给你的邮箱发一个验证码，验证后即可设置新密码。', "We'll email you a code — verify it and you can set a new password.")}
         </p>
       )}
       <label className="auth-label auth-identifier-label" htmlFor={emailId}>{t('邮箱', 'Email')}</label>
@@ -370,12 +371,9 @@ function EmailCodeFlow({ email, setEmail, onDone, toPassword, reset, alternative
         {busy ? <Loader2 size={ICON} className="auth-spin" /> : null}
         {t('发送验证码', 'Send code')}
       </button>
-      <div className="auth-method-actions">
-        <button className="auth-textbtn" onClick={toPassword}>
-          {reset ? t('返回密码登录', 'Back to password sign-in') : t('用密码登录', 'Sign in with a password')}
-        </button>
-        {!reset && alternatives}
-      </div>
+      <button type="button" className="auth-textbtn auth-footer-action" onClick={toPassword}>
+        {reset ? t('返回密码登录', 'Back to password sign-in') : t('用密码登录', 'Sign in with a password')}
+      </button>
     </div>
   );
 }
@@ -444,7 +442,14 @@ function EmailPasswordFlow({ email, setEmail, onDone, toCode, onForgot, username
         />
         {email && !busy && <ClearButton ariaLabel={t('清除并忘记账号', 'Clear and forget account')} onClick={() => { setEmail(''); rememberLogin(rememberAs, ''); }} />}
       </div>
-      <label className="auth-label" htmlFor={passwordId}>{t('密码', 'Password')}</label>
+      <div className="auth-label-row">
+        <label className="auth-label auth-identifier-label" htmlFor={passwordId}>{t('密码', 'Password')}</label>
+        {onForgot && (
+          <button type="button" className="auth-inline-link" onClick={onForgot}>
+            {t('忘记密码？', 'Forgot your password?')}
+          </button>
+        )}
+      </div>
       <PasswordInput t={t}
         id={passwordId}
         className="auth-input"
@@ -459,8 +464,11 @@ function EmailPasswordFlow({ email, setEmail, onDone, toCode, onForgot, username
         {busy ? <Loader2 size={ICON} className="auth-spin" /> : null}
         {t('登录', 'Sign in')}
       </button>
-      {toCode && <button type="button" className="auth-textbtn" onClick={toCode}>{t('用邮箱验证码登录', 'Email me a code instead')}</button>}
-      {onForgot && <button type="button" className="auth-textbtn" onClick={onForgot}>{t('忘记密码?', 'Forgot your password?')}</button>}
+      {toCode && (
+        <button type="button" className="auth-textbtn auth-footer-action" onClick={toCode}>
+          {t('用邮箱验证码登录', 'Email me a code instead')}
+        </button>
+      )}
     </form>
   );
 }
@@ -499,8 +507,8 @@ function PasswordRecovery({ channel, username, onDone, children }: {
   </div>;
 }
 
-function EmailAuth({ onDone, alternatives, existingOnly, recovering, onRecoveryChange, usernameOnly }: RecoveryNavigation & {
-  onDone: OnSignedIn; alternatives: ReactNode; existingOnly: boolean; usernameOnly: boolean;
+function EmailAuth({ onDone, existingOnly, recovering, onRecoveryChange, usernameOnly }: RecoveryNavigation & {
+  onDone: OnSignedIn; existingOnly: boolean; usernameOnly: boolean;
 }) {
   const [email, setEmail] = useState('');
   useEffect(() => { setEmail(readRememberedLogin(usernameOnly ? 'username' : 'email')); }, [usernameOnly]);
@@ -509,15 +517,13 @@ function EmailAuth({ onDone, alternatives, existingOnly, recovering, onRecoveryC
   if (recovering) return <PasswordRecovery username={email} channel="email" onDone={onDone}>{onVerified =>
     <EmailCodeFlow reset email={email} setEmail={setEmail} onDone={onVerified} toPassword={() => onRecoveryChange(false)} />
   }</PasswordRecovery>;
-  if (password) return <>
+  if (password) return (
     <EmailPasswordFlow email={email} setEmail={setEmail} onDone={onDone}
       toCode={() => setPassword(false)} onForgot={() => onRecoveryChange(true)} />
-    {alternatives}
-  </>;
+  );
   return <>
     {!existingOnly && <RegistrationHint />}
-    <EmailCodeFlow email={email} setEmail={setEmail} onDone={onDone}
-      alternatives={alternatives} toPassword={() => setPassword(true)} />
+    <EmailCodeFlow email={email} setEmail={setEmail} onDone={onDone} toPassword={() => setPassword(true)} />
   </>;
 }
 
@@ -526,16 +532,17 @@ function PhoneAuth({ onDone, recovering, onRecoveryChange }: RecoveryNavigation 
   const [phone, setPhone] = useState('');
   useEffect(() => { setPhone(readRememberedLogin('phone')); }, []);
   const identifier = { value: phone, change: setPhone };
-  if (recovering) return <PasswordRecovery username={phone} channel="phone" onDone={onDone}>{onVerified => <>
-    <p className="auth-hint">{t('给已绑定的手机号发一个验证码，验证后即可设置新密码。', "We'll text your linked phone number a code to reset your password.")}</p>
-    <CodeFlow channel="phone" mode="reset" identifier={identifier} onDone={onVerified} />
-    <button className="auth-textbtn" onClick={() => onRecoveryChange(false)}>{t('返回手机号登录', 'Back to phone sign-in')}</button>
-  </>}</PasswordRecovery>;
-  return <>
-    <CodeFlow channel="phone" mode="login" identifier={identifier} onDone={onDone} />
-    <p className="auth-hint">{t('目前仅支持中国大陆手机号(+86)。', 'Mainland China (+86) numbers only for now.')}</p>
-    <button className="auth-textbtn" onClick={() => onRecoveryChange(true)}>{t('用手机号重置密码', 'Reset password with phone')}</button>
-  </>;
+  const regionHint = t('目前仅支持中国大陆手机号 (+86)', 'Mainland China (+86) numbers only for now.');
+  if (recovering) return <PasswordRecovery username={phone} channel="phone" onDone={onDone}>{onVerified => (
+    <div className="auth-flow">
+      <p className="auth-hint">{t('给已绑定的手机号发一个验证码，验证后即可设置新密码。', "We'll text your linked phone number a code to reset your password.")}</p>
+      <CodeFlow channel="phone" mode="reset" identifier={identifier} hint={regionHint} onDone={onVerified} />
+      <button type="button" className="auth-textbtn auth-footer-action" onClick={() => onRecoveryChange(false)}>
+        {t('返回登录', 'Back to sign-in')}
+      </button>
+    </div>
+  )}</PasswordRecovery>;
+  return <CodeFlow channel="phone" mode="login" identifier={identifier} hint={regionHint} onDone={onDone} />;
 }
 
 /**
@@ -647,17 +654,32 @@ export function FirstPartyLogin({ email, phone, onDone, existingOnly = false, us
   const { t } = useCredentialForms();
   const [preferred, setPreferred] = useState<Channel>('email');
   const channel = email && (!phone || preferred === 'email') ? 'email' : phone ? 'phone' : null;
-  const switchChannel = email && phone && (
-    <button type="button" className="auth-textbtn auth-cred-switch"
-      onClick={() => setPreferred(channel === 'email' ? 'phone' : 'email')}>
-      {channel === 'email' ? t('用手机号登录', 'Use phone number') : t('用邮箱登录', 'Use email')}
-    </button>
+  if (!usernameOnly && !channel) return null;
+  const showChannelSwitch = !usernameOnly && email && phone;
+  return (
+    <>
+      {showChannelSwitch && (
+        <div className="auth-channel-bar">
+          <LiquidGlassChips<Channel>
+            value={channel}
+            onChange={setPreferred}
+            ariaLabel={recovery.recovering ? t('找回密码方式', 'Password recovery method') : t('登录方式', 'Sign-in method')}
+            className="auth-channel-switch"
+            items={[
+              { value: 'email', label: t('邮箱', 'Email') },
+              { value: 'phone', label: t('手机号', 'Phone') },
+            ]}
+          />
+        </div>
+      )}
+      {usernameOnly || channel === 'email' ? (
+        <EmailAuth {...recovery} existingOnly={existingOnly} onDone={onDone} usernameOnly={usernameOnly} />
+      ) : (
+        <>
+          {!existingOnly && !recovery.recovering && <RegistrationHint />}
+          <PhoneAuth {...recovery} onDone={onDone} />
+        </>
+      )}
+    </>
   );
-  if (usernameOnly || channel === 'email') return <EmailAuth {...recovery} existingOnly={existingOnly} onDone={onDone} alternatives={switchChannel} usernameOnly={usernameOnly} />;
-  if (channel === 'phone') return <>
-    {!existingOnly && !recovery.recovering && <RegistrationHint />}
-    <PhoneAuth {...recovery} onDone={onDone} />
-    {!recovery.recovering && switchChannel}
-  </>;
-  return null;
 }

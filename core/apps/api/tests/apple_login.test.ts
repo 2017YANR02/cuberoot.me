@@ -163,4 +163,30 @@ describe('Apple code exchange and revocation', () => {
     await expect(apple.revokeAppleIdentities([{ provider: 'apple', provider_uid: identity.sub,
       apple_refresh_token_encrypted: identity.encryptedToken, apple_token_key_version: 1 }])).rejects.toThrow('unavailable');
   });
+
+  it('verifies native Apple identity token, exchanges authorization code under bundle ID, and revokes under the same bundle ID', async () => {
+    const nativeClientId = 'me.cuberoot.app';
+    const nativeNonce = createHash('sha256').update('native-raw-nonce').digest('hex');
+    const nativeIdToken = identityToken(nativeNonce, { aud: nativeClientId });
+    fetchMock.mockImplementation(async (url: string) => new Response(JSON.stringify(url.endsWith('/keys')
+      ? { keys: [jwk] }
+      : { id_token: nativeIdToken, refresh_token: 'native-refresh-credential' })));
+    const identity = await apple.exchangeAppleNativeCode('native-auth-code', nativeIdToken, nativeNonce);
+    expect(identity.sub).toBe('test-apple-sub');
+    const tokenCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/auth/token'))!;
+    expect(tokenCall[1].body.get('client_id')).toBe(nativeClientId);
+    expect(tokenCall[1].body.get('redirect_uri')).toBeNull();
+    const secret = jwt.verify(tokenCall[1].body.get('client_secret'), ec.publicKey, {
+      algorithms: ['ES256'], issuer: 'TESTTEAM01', audience: appleIssuer, subject: nativeClientId,
+    });
+    expect(typeof secret).toBe('object');
+
+    fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
+    await apple.revokeAppleIdentities([{
+      provider: 'apple', provider_uid: identity.sub,
+      apple_refresh_token_encrypted: identity.encryptedToken, apple_token_key_version: identity.keyVersion,
+    }]);
+    expect(fetchMock.mock.lastCall?.[0]).toBe(`${appleIssuer}/auth/revoke`);
+    expect(fetchMock.mock.lastCall?.[1].body.get('client_id')).toBe(nativeClientId);
+  });
 });

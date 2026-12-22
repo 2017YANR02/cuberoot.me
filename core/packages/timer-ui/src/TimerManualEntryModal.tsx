@@ -24,7 +24,10 @@ import {
 } from 'react';
 
 import { modalFocusableElements } from './modal-focus';
+import { useBottomSheetDrag } from './useBottomSheetDrag';
+import { useDialogMotion } from './useDialogMotion';
 import { useModalDismiss } from './useModalDismiss';
+import './timer-bottom-sheet.css';
 
 export type TimerManualEntryLabels = TimerManualEntryCopy;
 
@@ -172,7 +175,9 @@ export function TimerManualEntryModal({
   const penaltyName = useId();
   onCloseRef.current = onClose;
   const dismiss = useCallback(() => onCloseRef.current(), []);
-  const backdrop = useModalDismiss(dismiss);
+  const { motionRef, close: requestClose } = useDialogMotion(dismiss, { sheet: true });
+  const backdrop = useModalDismiss(requestClose);
+  const sheetDrag = useBottomSheetDrag({ sheetRef: dialogRef, onClose: requestClose });
 
   useEffect(() => {
     setDraft((current) => ({ ...current, currentScramble, event }));
@@ -234,7 +239,7 @@ export function TimerManualEntryModal({
     keyboardEvent.stopPropagation();
     if (keyboardEvent.key === 'Escape') {
       keyboardEvent.preventDefault();
-      onCloseRef.current();
+      requestClose();
       return;
     }
     if (keyboardEvent.key !== 'Tab' || !dialogRef.current) return;
@@ -255,17 +260,22 @@ export function TimerManualEntryModal({
     <div
       className="timer-manual-entry__overlay"
       data-no-timer
+      ref={motionRef}
       {...backdrop}
     >
       <div
         aria-labelledby={titleId}
         aria-modal="true"
         className="timer-manual-entry__dialog"
+        data-site-surface="popover"
+        data-af-glass-optics="frosted"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={onDialogKeyDown}
         ref={dialogRef}
         role="dialog"
+        {...sheetDrag}
       >
+        <div className="timer-sheet-handle" data-sheet-handle aria-hidden="true" />
         <h2 id={titleId}>{labels.title}</h2>
 
         {validation.kind === 'fmc' ? (
@@ -454,7 +464,7 @@ export function TimerManualEntryModal({
           >
             {labels.save}
           </button>
-          <button className="timer-manual-entry__action" onClick={onClose} type="button">{labels.cancel}</button>
+          <button className="timer-manual-entry__action" onClick={requestClose} type="button">{labels.cancel}</button>
         </div>
       </div>
     </div>

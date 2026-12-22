@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { useTimerConfirm } from './TimerConfirmDialog';
 import { parseTimerDatabaseJson, type TimerDatabase } from '@cuberoot/shared/timer/persistence';
 import type { TimerSyncEntry, createTimerBackupClient } from '@cuberoot/shared/timer/backup-client';
 import { indexedTimerRows } from './timer-storage';
@@ -148,6 +149,7 @@ export function useTimerSync(host: SyncHost) {
 
 export function TimerSyncControl({ uid, language }: { uid?: number; language:'en'|'zh' }) {
   const tr = (text:{en:string;zh:string}) => text[language];
+  const confirmDialog = useTimerConfirm();
   const [on,setOn] = useState(enabled(uid));
   const [status,setStatus] = useState(latest);
   useEffect(() => {
@@ -161,13 +163,19 @@ export function TimerSyncControl({ uid, language }: { uid?: number; language:'en
     <div className="migration-actions">
       <strong>{tr({ zh:'跨设备同步',en:'Sync across devices' })}</strong>
       <button type="button" aria-pressed={on} onClick={() => {
-        if (!on && !window.confirm(tr({ zh:'将本机全部成绩和备注上传到当前账号，并合入其他设备的新成绩？修改和删除只影响本机。',en:'Upload all local solves and notes to this account and add new solves from other devices? Edits and deletions stay local.' }))) return;
-        try {
-          if (on) localStorage.removeItem(enabledKey);
-          else localStorage.setItem(enabledKey,String(uid));
-          setOn(!on);
-          window.dispatchEvent(new Event(changed));
-        } catch { setStatus('pending'); }
+        const apply = () => {
+          try {
+            if (on) localStorage.removeItem(enabledKey);
+            else localStorage.setItem(enabledKey,String(uid));
+            setOn(!on);
+            window.dispatchEvent(new Event(changed));
+          } catch { setStatus('pending'); }
+        };
+        if (on) { apply(); return; }
+        void confirmDialog({
+          message: tr({ zh:'将本机全部成绩和备注上传到当前账号，并合入其他设备的新成绩？修改和删除只影响本机。',en:'Upload all local solves and notes to this account and add new solves from other devices? Edits and deletions stay local.' }),
+          confirmLabel: tr({ zh:'开启同步', en:'Turn on' }),
+        }).then(accepted => { if (accepted) apply(); });
       }}>{on ? tr({zh:'关闭同步',en:'Turn off'}) : tr({zh:'开启同步',en:'Turn on'})}</button>
     </div>
     <p>{tr({ zh:'自动合并新增成绩。修改和删除仅在本机生效。', en:'New solves merge automatically. Edits and deletions stay local.' })}</p>

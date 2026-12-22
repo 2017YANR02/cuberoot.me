@@ -1,12 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MobileAuthProvider, PendingIdentity, WebSession } from '@cuberoot/shared/auth/web-session';
 import type { SupportedLanguage } from '../copy';
-import type { InstalledAppAuth } from '../platform';
+import type { InstalledAppAuth, InstalledNativeAuth, InstalledNativePlatform } from '../platform';
 import {
   accountChoiceCopy, accountLinkTarget, authErrorText, providerGlyphs, CredentialFormsProvider, FirstPartyLogin, RegistrationConsent,
   type CredentialFormPort,
 } from './account-forms';
-import { accountRequest, credentialSession, installedAuthProviders, InstalledAccountChoiceRequired } from './credential-api';
+import {
+  accountRequest, credentialSession, exchangeGoogleIdTokenForAssertion, installedAuthProviders, InstalledAccountChoiceRequired,
+} from './credential-api';
+
+async function generateHashedNonce(): Promise<string> {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  const raw = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  if (crypto.subtle?.digest) {
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+    return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return raw;
+}
+
+function isNativeUnavailable(cause: unknown): boolean {
+  if (!cause || typeof cause !== 'object') return false;
+  const code = 'code' in cause ? String((cause as { code?: unknown }).code) : '';
+  const message = cause instanceof Error ? cause.message : '';
+  return code === 'UNAVAILABLE' || message === 'UNAVAILABLE';
+}
 
 const PROVIDER_NAMES = {
   apple: ['Apple', 'Apple'],
@@ -21,24 +41,28 @@ const PROVIDER_NAMES = {
 type AccountChoice = PendingIdentity & { stage: 'choose' | 'authenticate' | 'confirm'; expiresAt: number };
 type Providers = Awaited<ReturnType<typeof installedAuthProviders>>;
 
-export function InstalledSignIn({ auth, language, onClose, openPolicy, recovering, onRecoveryChange }: {
+export function InstalledSignIn({ auth, language, onClose, openPolicy, recovering, onRecoveryChange, nativePlatform, nativeAuth }: {
   recovering: boolean;
   onRecoveryChange: (open: boolean) => void;
   auth: InstalledAppAuth;
   language: SupportedLanguage;
   onClose: () => void;
   openPolicy: (policy: 'terms' | 'privacy') => void;
+  nativePlatform?: InstalledNativePlatform;
+  nativeAuth?: InstalledNativeAuth;
 }) {
   const t = (zh: string, en: string) => ({ zh, en })[language];
-  const [providers, setProviders] = useState<Providers>({ email: true, phone: true, social: ['wca'] });
+  const [providers, setProviders] = useState<Providers>({ email: true, phone: true, social: ['wca'], googleClientId: null, googleRelayUrl: null });
   const [choice, setChoice] = useState<AccountChoice | null>(null);
   const choiceCopy = choice && accountChoiceCopy(choice.provider, t);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [nativeBusy, setNativeBusy] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const candidate = useRef<WebSession | null>(null);
   const active = useRef(true);
   const completion = useRef<AbortController | null>(null);
+  const nativeRequest = useRef<AbortController | null>(null);
   const externalChoice = useRef(false);
 
   useEffect(() => {
@@ -46,6 +70,7 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
     return () => {
       active.current = false;
       completion.current?.abort();
+      nativeRequest.current?.abort();
       candidate.current = null;
     };
   }, []);
@@ -171,41 +196,139 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
     else candidate.current = null;
   };
   const signInWithProvider = (provider: MobileAuthProvider) => {
+    if (nativeBusy || auth.busy || saving) return;
+    if (provider === 'apple' && nativeAuth?.signInWithApple) {
+      void runNativeProvider('apple', async (signal) => {
+        const nonce = await generateHashedNonce();
+        const credential = await nativeAuth.signInWithApple!(nonce);
+        if ('cancelled' in credential) return null;
+        return credentialSession('/apple/native', language, {
+          code: credential.authorizationCode,
+          identityToken: credential.identityToken,
+          nonce,
+        }, signal);
+      });
+      return;
+    }
+    if (provider === 'google' && nativeAuth?.signInWithGoogle && providers.googleClientId && providers.googleRelayUrl) {
+      const serverClientId = providers.googleClientId;
+      const relayUrl = providers.googleRelayUrl;
+      void runNativeProvider('google', async (signal) => {
+        const nonce = await generateHashedNonce();
+        const credential = await nativeAuth.signInWithGoogle!({ serverClientId, nonce });
+        if ('cancelled' in credential) return null;
+        const assertion = await exchangeGoogleIdTokenForAssertion(relayUrl, credential.idToken, nonce, signal);
+        return credentialSession('/google', language, { assertion }, signal);
+      });
+      return;
+    }
     externalChoice.current = verifyExisting;
     void auth.login(provider);
   };
 
+  const runNativeProvider = async (
+    provider: 'apple' | 'google',
+    authenticate: (signal: AbortSignal) => Promise<WebSession | null>,
+  ) => {
+    if (nativeRequest.current) return;
+    const controller = new AbortController();
+    nativeRequest.current = controller;
+    const isCurrent = () => active.current && !controller.signal.aborted;
+    setNativeBusy(true);
+    setError('');
+    try {
+      const session = await authenticate(controller.signal);
+      if (!isCurrent() || !session) return;
+      candidate.current = { token: session.token, user: session.user };
+      completeCredentials();
+    } catch (cause) {
+      if (!isCurrent()) return;
+      if (isNativeUnavailable(cause)) {
+        externalChoice.current = verifyExisting;
+        void auth.login(provider);
+        return;
+      }
+      if (cause instanceof InstalledAccountChoiceRequired) {
+        try {
+          await port.handleChoice(cause, controller.signal);
+        } catch (choiceError) {
+          if (isCurrent()) showError(choiceError);
+        }
+        return;
+      }
+      showError(cause);
+    } finally {
+      if (nativeRequest.current === controller) nativeRequest.current = null;
+      if (active.current) setNativeBusy(false);
+    }
+  };
+
+  const resolvedPlatform: InstalledNativePlatform | null = nativePlatform
+    ?? (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent) ? 'android'
+      : typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Macintosh|Mac OS X/i.test(navigator.userAgent) ? 'ios'
+        : null);
+  const preferredFeatured: MobileAuthProvider = resolvedPlatform === 'android' ? 'google' : 'apple';
+  const featuredProvider: MobileAuthProvider | null = providers.social.includes(preferredFeatured)
+    ? preferredFeatured
+    : null;
+  const otherSocialProviders = providers.social.filter((provider) => provider !== featuredProvider);
+  const hasFirstParty = providers.email || providers.phone;
+  const FeaturedGlyph = featuredProvider ? providerGlyphs[featuredProvider] : null;
+  const socialDisabled = auth.busy || nativeBusy || saving;
+
   const forms = <CredentialFormsProvider t={t} port={port}>
-    <FirstPartyLogin recovering={recovering} onRecoveryChange={open => {
-      if (!open) candidate.current = null;
-      onRecoveryChange(open);
-    }} existingOnly={verifyExisting} key={verifyExisting ? 'existing' : 'sign-in'} email={providers.email} phone={providers.phone} onDone={completeCredentials} />
+    {(hasFirstParty || verifyExisting) && (
+      <div className="installed-account-signin-card">
+        {verifyExisting && <p className="auth-hint installed-account-verify-hint">{choiceCopy?.verify}</p>}
+        <FirstPartyLogin recovering={recovering} onRecoveryChange={open => {
+          if (!open) candidate.current = null;
+          onRecoveryChange(open);
+        }} existingOnly={verifyExisting} key={verifyExisting ? 'existing' : 'sign-in'} email={providers.email} phone={providers.phone} onDone={completeCredentials} />
+      </div>
+    )}
     {!recovering && providers.social.length > 0 && (
-      <>
-        {(providers.email || providers.phone) && <div className="auth-divider"><span>{t('或', 'or')}</span></div>}
-        <div className="auth-sso-list">
-          {providers.social.map((provider) => {
-            const Glyph = providerGlyphs[provider];
-            return (
-              <button key={provider} data-mobile-auth-provider={provider} className="auth-sso" type="button"
-                disabled={auth.busy} onClick={() => signInWithProvider(provider)}>
-                <Glyph size={16} />
-                {provider === 'apple' ? t('通过 Apple 登录', 'Sign in with Apple')
-                  : t(`用 ${PROVIDER_NAMES[provider][0]} 登录`, `Continue with ${PROVIDER_NAMES[provider][1]}`)}
-              </button>
-            );
-          })}
-        </div>
-      </>
+      <div className="installed-account-social">
+        {hasFirstParty && <div className="auth-divider"><span>{t('其他登录方式', 'Or continue with')}</span></div>}
+        {featuredProvider && FeaturedGlyph && (
+          <button key={featuredProvider} data-mobile-auth-provider={featuredProvider} className="auth-sso" type="button"
+            disabled={socialDisabled} onClick={() => signInWithProvider(featuredProvider)}>
+            <FeaturedGlyph size={17} />
+            {featuredProvider === 'apple'
+              ? t('通过 Apple 登录', 'Sign in with Apple')
+              : t(`用 ${PROVIDER_NAMES[featuredProvider][0]} 登录`, `Continue with ${PROVIDER_NAMES[featuredProvider][1]}`)}
+          </button>
+        )}
+        {otherSocialProviders.length > 0 && (
+          <div className="installed-account-social-row">
+            {otherSocialProviders.map((provider) => {
+              const Glyph = providerGlyphs[provider];
+              const name = PROVIDER_NAMES[provider][language === 'zh' ? 0 : 1];
+              return (
+                <button key={provider} data-mobile-auth-provider={provider} className="installed-account-social-tile"
+                  type="button" disabled={socialDisabled} onClick={() => signInWithProvider(provider)}>
+                  <span className="installed-account-social-icon" aria-hidden="true">
+                    <Glyph size={22} />
+                  </span>
+                  <span className="installed-account-social-name">
+                    <span className="sr-only">{language === 'zh' ? '用 ' : 'Continue with '}</span>
+                    {name}
+                    {language === 'zh' && <span className="sr-only"> 登录</span>}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
     )}
   </CredentialFormsProvider>;
 
   return (
     <div className="installed-account-signin" aria-busy={saving}>
-      {saving ? <p className="auth-hint" role="status">{t('正在登录…', 'Signing in…')}</p>
-        : saveFailed ? <button className="auth-primary" type="button" onClick={() => void saveSession()}>{t('重试', 'Retry')}</button>
+      {saving ? <div className="installed-account-signin-card"><p className="auth-hint" role="status">{t('正在登录…', 'Signing in…')}</p></div>
+        : saveFailed ? <div className="installed-account-signin-card"><button className="auth-primary installed-account-signin-cta" type="button" onClick={() => void saveSession()}>{t('重试', 'Retry')}</button></div>
         : choice?.stage === 'choose' ? (
-          <div className="auth-flow">
+          <div className="installed-account-signin-card auth-flow">
             <h2 className="auth-title">{t('你有 CubeRoot 账号吗？', 'Do you have a CubeRoot account?')}</h2>
             <p className="auth-hint">{choiceCopy?.keepAccount}</p>
             <button className="auth-primary" type="button" onClick={() => setChoice({ ...choice, stage: 'authenticate' })}>
@@ -218,7 +341,7 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
             </>} />
           </div>
         ) : choice?.stage === 'confirm' ? (
-          <div className="auth-flow">
+          <div className="installed-account-signin-card auth-flow">
             <h2 className="auth-title">{choiceCopy?.title}</h2>
             <p className="auth-hint">{candidate.current && accountLinkTarget(candidate.current.user.name, candidate.current.user.uid)}</p>
             <button className="auth-primary" type="button" onClick={() => void saveSession('link')}>{t('确认绑定', 'Confirm linking')}</button>
@@ -229,13 +352,14 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
             }}>{t('使用其他账号', 'Use another account')}</button>
           </div>
         ) : (
-          <>
-            {verifyExisting && <p className="auth-hint">{choiceCopy?.verify}</p>}
-            {forms}
-          </>
+          forms
         )}
-      {choice && !saving && <button className="auth-textbtn" type="button" onClick={clearChoice}>{t('取消', 'Cancel')}</button>}
-      {error && <p className="auth-error" role="alert">{error}</p>}
+      {choice && !saving && <button className="auth-textbtn installed-account-cancel" type="button" onClick={clearChoice}>{t('取消', 'Cancel')}</button>}
+      {(error || auth.error) && (
+        <p className="auth-error installed-account-signin-error" role="alert">
+          {error || t('无法打开登录页面，请稍后重试。', 'Could not open the sign-in page. Please try again.')}
+        </p>
+      )}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 // Ported from packages/client-vite/src/pages/calendar/use_calendar_data.ts.
 import { useEffect, useState } from 'react';
 import { statsUrl } from '@/lib/stats-base';
+import { userErrorMessage } from '@/lib/user-error';
 
 export interface PastComp {
   id: string;
@@ -92,7 +93,7 @@ export function useDayMatches(date: Date) {
         out.sort((a, b) => a.yearsAgo - b.yearsAgo || a.comp.id.localeCompare(b.comp.id));
         setMatches(out);
       })
-      .catch((e) => { if (!cancelled) setError(String(e?.message ?? e)); });
+      .catch((e) => { if (!cancelled) setError(userErrorMessage(e, { zh: '比赛列表加载失败，请重试。', en: 'Could not load competitions.' })); });
     return () => { cancelled = true; };
   }, [target, targetYear]);
 

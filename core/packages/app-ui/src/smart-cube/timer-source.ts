@@ -8,7 +8,8 @@ import type { ExternalTimerSourceOptions } from '@cuberoot/timer-ui/external';
 import type { BleTransport, BleDeviceRef, BleDevicePickerLabels, BleRequestOptions } from './transport';
 
 /** Native transport lifecycle; protocol sessions and React controller are shared with Web. */
-export function createNativeTimerSource(transport: BleTransport, labels: BleDevicePickerLabels, options: ExternalTimerSourceOptions & { onDevices?: (devices: readonly BleDeviceRef[], select: (id: string) => void) => void }): ExternalTimerSource {
+export function createNativeTimerSource(transport: BleTransport, labelsSource: BleDevicePickerLabels | (() => BleDevicePickerLabels), options: ExternalTimerSourceOptions & { onDevices?: (devices: readonly BleDeviceRef[], select: (id: string) => void) => void }): ExternalTimerSource {
+  const resolveLabels = () => (typeof labelsSource === 'function' ? labelsSource() : labelsSource);
   const bus = createExternalTimerBus();
   let device: BleDeviceRef | null = null;
   let connected = false;
@@ -92,6 +93,7 @@ export function createNativeTimerSource(transport: BleTransport, labels: BleDevi
         if(token !== generation) return;
         await transport.initialize();
         if(token !== generation) return;
+        const labels = resolveLabels();
         const request: BleRequestOptions = {namePrefix: 'GAN', namePrefixes: [...GAN_TIMER_NAME_PREFIXES, ...QIYI_TIMER_NAME_PREFIXES], optionalServices: [GAN_TIMER_SERVICE,QIYI_TIMER_SERVICE], captureManufacturerData: true, pickerLabels: labels};
         let picked: BleDeviceRef | null;
         if (transport.scanDevices && options.onDevices) {

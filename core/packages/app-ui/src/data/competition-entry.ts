@@ -135,7 +135,14 @@ async function resolveEntry(id: string, signal: AbortSignal) {
 
 // Resolve lazily. Keep the mounted document (including its filters and scroll)
 // while returning to the same event. Never display another account's target.
-export function useCompetitionEntry(active: boolean, online: boolean, owner: string, id: string, retry: number, preload = false) {
+export function useCompetitionEntry(
+  active: boolean,
+  online: boolean,
+  owner: string,
+  id: string,
+  retry: number,
+  preload = false,
+) {
   const [saved, setSaved] = useState<{
     owner: string; path: string | null; checkedAt: number; changeAt: number; retry: number;
     schedule?: { id: string; activities: Activity[] };

@@ -11,6 +11,7 @@
 // Per-puzzle differences live in EnumSpec (see enumerated-specs.ts).
 
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { userErrorMessage } from '@/lib/user-error';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
@@ -127,7 +128,7 @@ function useDistData(source: JsSource | JsonSource): DistData {
     fetch(statsUrl(source.url) + `?v=${source.v}`)
       .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<DistJson>; })
       .then((d) => { if (alive) setJson(d); })
-      .catch((e) => { if (alive) setError(String(e)); });
+      .catch((e) => { if (alive) setError(userErrorMessage(e, { zh: '分布数据加载失败，请重试。', en: 'Could not load distribution data.' })); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jsonUrl, jsonV]);

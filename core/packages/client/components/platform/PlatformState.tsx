@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowRight, BookOpen, Bookmark, Inbox, LockKeyhole, Map,
 import { Spinner } from '@/components/Spinner/Spinner';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
+import { userErrorMessage } from '@/lib/user-error';
 
 type StateKind = 'loading' | 'empty' | 'error' | 'permission';
 
@@ -62,9 +63,10 @@ export function PlatformState({
       title: t('服务暂不可用', 'Service unavailable'),
       detail: message === 'Could not restore your session.'
         ? t('登录状态暂时无法恢复，请重试。', 'Could not restore your session. Please retry.')
-        : !message || /^(?:TypeError: )?(?:Failed to fetch|Load failed|NetworkError|Network request failed)/i.test(message)
-          ? t('暂时无法加载，请检查网络后重试。', 'Check your connection and try again.')
-          : message,
+        : userErrorMessage(message, {
+            zh: '暂时无法加载，请检查网络后重试。',
+            en: 'Check your connection and try again.',
+          }),
     },
     permission: {
       Icon: LockKeyhole,

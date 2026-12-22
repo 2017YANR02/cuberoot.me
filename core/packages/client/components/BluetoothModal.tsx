@@ -29,12 +29,12 @@ import {
   BluetoothConnectError,
   CONNECT_STAGE_LABEL,
   clientEnvironmentLabel,
-  describeError,
   detectBluetoothEnv,
   detectClientEnvironment,
   envAdvice,
   mayUseMiniProgramBridge,
 } from '@/lib/bluetooth';
+import { formatBluetoothError, isBluetoothSelectionCancelled } from '@cuberoot/shared/user-error';
 import type { BluetoothCubeHandle, ConnectStage, ConnectPickOptions } from '@/lib/bluetooth';
 import { BadgeCheck, Check, ExternalLink, LoaderCircle, Plus } from '@app-foundation/icons/lucide';
 import { bluetoothConnectionLog } from '@/lib/bluetooth/connection-log';
@@ -141,14 +141,12 @@ function CopyConnectionLog() {
   </button>;
 }
 
-function ConnectFailure({ detail, stage }: { detail: string; stage: ConnectStage | null }) {
+function ConnectFailure({ message, stage }: { message: string; stage: ConnectStage | null }) {
   return (
     <div className="modal-section bt-warn" role="alert">
       <h3 className="bt-warn-title">{tr({ zh: '连接失败', en: 'Connection failed' })}</h3>
       {stage && <p>{tr(CONNECT_STAGE_LABEL[stage])}</p>}
-      <p>{detail.startsWith('TimeoutError:') ? tr({
-        zh: '连接超时，请转动魔方唤醒后重试。', en: 'Connection timed out. Turn the cube to wake it up and try again.',
-      }) : detail}</p>
+      <p>{message}</p>
       <p>{tr({ zh: '暂只支持智能三阶魔方，二阶和异形智能魔方暂不支持', en: 'Only smart 3x3 cubes are supported. Smart 2x2 and shape-mod cubes are not currently supported.' })}</p>
       {SUPPORTED_CUBE_GROUPS.map(group => (
         <div key={group.en}>
@@ -177,9 +175,10 @@ export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cu
     }
   }, []);
   const [connecting, setConnecting] = useState(Boolean(connectAttempt) && !cube.status.connected);
-  const [connectError, setConnectError] = useState<{ stage: ConnectStage | null; detail: string } | null>(null);
+  const [connectError, setConnectError] = useState<{ stage: ConnectStage | null; message: string } | null>(null);
   const [macAddressCopied, setMacAddressCopied] = useState(false);
   const [nextError, setNextError] = useState<string | null>(null);
+  const language: 'zh' | 'en' = isZh ? 'zh' : 'en';
 
   const runConnect = async (start: () => Promise<void>): Promise<void> => {
     setConnectError(null);
@@ -188,11 +187,13 @@ export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cu
       await start();
     } catch (err) {
       // NO_WEB_BLUETOOTH already has its own section above (envAdvice) — don't
-      // say it twice.
+      // say it twice. Picker cancellation returns cleanly to idle.
       if ((err as { kind?: unknown } | null)?.kind === 'no-web-bluetooth') return;
-      setConnectError(err instanceof BluetoothConnectError
-        ? { stage: err.stage, detail: err.detail }
-        : { stage: null, detail: describeError(err) });
+      if (isBluetoothSelectionCancelled(err)) return;
+      setConnectError({
+        stage: err instanceof BluetoothConnectError ? err.stage : null,
+        message: formatBluetoothError(err, language, 'smart-cube'),
+      });
     } finally {
       setConnecting(false);
     }
@@ -209,16 +210,20 @@ export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cu
       },
       (err: unknown) => {
         if (!active) return;
-        if ((err as { kind?: unknown } | null)?.kind !== 'no-web-bluetooth') {
-          setConnectError(err instanceof BluetoothConnectError
-            ? { stage: err.stage, detail: err.detail }
-            : { stage: null, detail: describeError(err) });
+        if (
+          (err as { kind?: unknown } | null)?.kind !== 'no-web-bluetooth'
+          && !isBluetoothSelectionCancelled(err)
+        ) {
+          setConnectError({
+            stage: err instanceof BluetoothConnectError ? err.stage : null,
+            message: formatBluetoothError(err, language, 'smart-cube'),
+          });
         }
         setConnecting(false);
       },
     );
     return () => { active = false; };
-  }, [connectAttempt]);
+  }, [connectAttempt, language]);
 
   // Keep the connection attempt alive without stacking two device dialogs.
   if (pickingLocally) return null;
@@ -369,7 +374,14 @@ export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cu
       } : undefined}
       onScan={fallbackPicker ? () => runConnect(() => fallbackPicker.connect()) : undefined}
       actionsStart={onConnectNext ? <button type="button" className="timer-smart-cube-device__connect bt-connect-btn bt-cube-add" disabled={connectingNext || connecting} aria-busy={connectingNext}
-          onClick={() => { setNextError(null); void onConnectNext().catch(error => setNextError(describeError(error))); }}>
+          onClick={() => {
+            setNextError(null);
+            void onConnectNext().catch(error => {
+              if (!isBluetoothSelectionCancelled(error)) {
+                setNextError(formatBluetoothError(error, language, 'smart-cube'));
+              }
+            });
+          }}>
           {connectingNext ? <LoaderCircle className="bt-cube-connecting" size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
           {connectingNext ? tr({ zh: '连接中…', en: 'Connecting…' })
             : tr({ zh: '连接下一个', en: 'Connect next' })}

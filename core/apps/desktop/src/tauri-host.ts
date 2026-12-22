@@ -102,6 +102,7 @@ const macPrimaryNavigation: PrimaryNavigation = {
 };
 
 export const desktopHost: InstalledAppHost = {
+  nativePlatform: /Macintosh|Mac OS X/i.test(navigator.userAgent) ? 'macos' : 'windows',
   floatingNavigation: 'labeled',
   async listenDesktopNavigation(language, listener) {
     if (!isTauri()) return { remove: async () => {} };

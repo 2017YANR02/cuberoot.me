@@ -47,7 +47,13 @@ export default function CubeOrientationSelect({
   if (layout === 'bottom' || layout === 'bottom-front') {
     const { D: bottom, F: front } = orientedFaceColors(value);
     const colorOption = (face: CubeFace) => ({
-      label: <CubeColorChip localize={tr} colors={CUBE_COLOR_LETTER_FOR_FACE[face]} />,
+      triggerLabel: <CubeColorChip localize={tr} colors={CUBE_COLOR_LETTER_FOR_FACE[face]} />,
+      label: (
+        <span className="cube-orientation-option">
+          <CubeColorChip localize={tr} colors={CUBE_COLOR_LETTER_FOR_FACE[face]} />
+          <span>{tr(CUBE_COLOR_NAMES[face])}</span>
+        </span>
+      ),
       tooltip: tr(CUBE_COLOR_NAMES[face]),
       nativeOption: { label: tr(CUBE_COLOR_NAMES[face]), colors: [CUBE_FILL[face]] },
     });
@@ -58,8 +64,10 @@ export default function CubeOrientationSelect({
       <div>
         <span>{tr({ zh: '底色', en: 'Bottom' })}</span>
         <CompactSelect<CubeFace> ariaLabel={tr({ zh: '选择底色', en: 'Choose bottom color' })}
-          value={bottom} label={bottomOption.label} valueText={bottomOption.tooltip}
+          className="settings-row-compact-select"
+          value={bottom} label={bottomOption.triggerLabel} valueText={bottomOption.tooltip}
           items={FACE_ORDER.map(face => ({ value: face, ...colorOption(face) }))}
+          mobileSheet showArrow dataNoTimer
           onChange={face => {
             const choices = ORIENTATIONS.filter(option => option.colors.D === face);
             const next = choices.find(option => option.colors.F === front) ?? choices[0];
@@ -69,9 +77,11 @@ export default function CubeOrientationSelect({
       {layout === 'bottom-front' && <div>
         <span>{tr({ zh: '前色', en: 'Front' })}</span>
         <CompactSelect ariaLabel={tr({ zh: '选择前色', en: 'Choose front color' })}
-          value={value} label={frontOption.label} valueText={frontOption.tooltip}
+          className="settings-row-compact-select"
+          value={value} label={frontOption.triggerLabel} valueText={frontOption.tooltip}
           items={ORIENTATIONS.filter(option => option.colors.D === bottom)
             .map(option => ({ value: option.value, ...colorOption(option.colors.F) }))}
+          mobileSheet showArrow dataNoTimer
           onChange={onChange} />
       </div>}
     </div>;
@@ -80,9 +90,10 @@ export default function CubeOrientationSelect({
   const ORIENTATION_ITEMS = orientationItems(tr, grid);
   const current = ORIENTATION_ITEMS.find((option) => option.value === value);
   const items = current || grid ? ORIENTATION_ITEMS : [...ORIENTATION_ITEMS, { value, label: value }];
+  const settingsSelect = className === 'settings-row-compact-select';
   return (
     <CompactSelect
-      className="cube-orientation-select"
+      className={`cube-orientation-select${settingsSelect ? ' settings-row-compact-select' : ''}`}
       variant={variant}
       popupClassName={grid ? 'cube-orientation-grid' : undefined}
       items={items}
@@ -92,7 +103,10 @@ export default function CubeOrientationSelect({
       ariaLabel={ariaLabel ?? title ?? tr({ en: 'Cube orientation', zh: '魔方朝向' })}
       valueText={current?.textValue ?? value}
       triggerTooltip={title}
-      triggerClassName={className}
+      triggerClassName={settingsSelect ? undefined : className}
+      mobileSheet={!grid}
+      showArrow={!grid && variant !== 'plain'}
+      dataNoTimer
     />
   );
 }

@@ -209,6 +209,7 @@ describe('mobile visible viewport layout', () => {
     expect(app).toContain('<TimerSettingsPanel');
     expect(css).not.toContain('.settings-view');
     expect(settingsCss).toContain('overflow-wrap: anywhere;');
-    expect(settingsCss).toMatch(/@media \(max-width: 720px\)[\s\S]*\.settings-category-rail \{ display: none; \}/);
+    expect(settingsCss).toMatch(/@media \(max-width: 720px\)[\s\S]*\.settings-category-rail \{[\s\S]*margin: 0;[\s\S]*overflow-x: auto;/);
+    expect(settingsCss).not.toMatch(/^\.settings-category-rail \{ margin-bottom: 60px; \}/m);
   });
 });

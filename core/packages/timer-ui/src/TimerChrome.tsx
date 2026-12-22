@@ -4,6 +4,8 @@ import { TIMER_RESULTS_TABS_COPY, toggleTimerResultsPanel } from '@cuberoot/shar
 import { TIMER_SOLO_STAT_RAIL_KEYS, timerSoloStatRailRows } from '@cuberoot/shared/timer/solo-layout';
 import { Bluetooth, ChartColumn, Mic } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { CompactSelect } from './CompactSelect';
+import './compact-select.css';
 import type { ViewportRect } from './host-viewport';
 
 export type TimerPlayersValue = 1 | 2 | 3 | 4 | 'net';
@@ -44,24 +46,25 @@ export function TimerPlayersSelect({
     );
   }
 
+  const items: { value: TimerPlayersValue; label: string }[] = [
+    ...([1, 2, 3, 4] as const).map((count) => ({ value: count as TimerPlayersValue, label: playerLabel(count) })),
+    ...(onlineAvailable ? [{ value: 'net' as const, label: onlineLabel }] : []),
+  ];
+
   return (
-    <select
-      aria-label={ariaLabel}
-      className={`shell-players-select${className ? ` ${className}` : ''}`}
-      data-no-timer
+    <CompactSelect<TimerPlayersValue>
+      ariaLabel={ariaLabel}
+      className={`shell-players-select settings-row-compact-select${className ? ` ${className}` : ''}`}
+      dataNoTimer
       disabled={disabled}
-      onChange={(event) => {
-        const next = event.target.value;
-        onChange?.(next === 'net' ? 'net' : Number(next) as 1 | 2 | 3 | 4);
-      }}
+      items={items}
+      label={value === 'net' ? onlineLabel : playerLabel(value)}
+      mobileSheet
+      onChange={(next) => onChange?.(next)}
+      showArrow
       title={ariaLabel}
       value={value}
-    >
-      {([1, 2, 3, 4] as const).map((count) => (
-        <option key={count} value={count}>{playerLabel(count)}</option>
-      ))}
-      {onlineAvailable && <option value="net">{onlineLabel}</option>}
-    </select>
+    />
   );
 }
 

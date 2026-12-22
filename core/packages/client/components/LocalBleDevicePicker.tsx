@@ -2,6 +2,7 @@
 
 import { TimerSmartCubeDeviceModal } from '@cuberoot/timer-ui';
 import type { TimerSmartCubeAvailableDevice } from '@cuberoot/timer-ui';
+import { formatBluetoothError, isBluetoothSelectionCancelled } from '@cuberoot/shared/user-error';
 import { tr } from '@/i18n/tr';
 
 export interface LocalBleDevicePickerProps {
@@ -26,6 +27,9 @@ export default function LocalBleDevicePicker({
   onCancel,
 }: LocalBleDevicePickerProps) {
   const language = tr<'en' | 'zh'>({ en: 'en', zh: 'zh' });
+  const visibleError = error && !isBluetoothSelectionCancelled(error)
+    ? formatBluetoothError(error, language, 'bluetooth')
+    : null;
 
   return (
     <TimerSmartCubeDeviceModal
@@ -38,9 +42,9 @@ export default function LocalBleDevicePicker({
         gyro: false,
       }}
       className="timer-modal bluetooth-modal"
-      connectionFailure={error ? (
+      connectionFailure={visibleError ? (
         <div className="modal-section bt-warn" role="alert">
-          <p>{error}</p>
+          <p>{visibleError}</p>
         </div>
       ) : undefined}
       devicePickerLabels={{
@@ -89,7 +93,7 @@ export default function LocalBleDevicePicker({
         deviceName: null,
         hasGyro: false,
         lastMove: null,
-        phase: error ? 'error' : 'idle',
+        phase: visibleError ? 'error' : 'idle',
         protocol: null,
         solved: null,
       }}

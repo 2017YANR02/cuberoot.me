@@ -21,7 +21,7 @@ export function useDialogMotion(onClose: () => void, {
     if (fallback.current !== null) clearTimeout(fallback.current);
     fallback.current = null;
   }, []);
-  const play = useCallback((exit: boolean, from?: { panel: Keyframe; scrim: string }) => {
+  const play = useCallback((exit: boolean, from?: { panel: Keyframe; scrim: string; to?: Keyframe; duration?: number; easing?: string }) => {
     const root = motionRef.current;
     if (!root || !latest.current.enabled || typeof root.animate !== 'function' || typeof window.matchMedia !== 'function'
       || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return [];
@@ -29,14 +29,14 @@ export function useDialogMotion(onClose: () => void, {
     if (!(panel instanceof HTMLElement)) return [];
     const sheetMotion = latest.current.sheet && window.matchMedia('(max-width: 900px)').matches;
     const rest = latest.current.curtain ? { clipPath: 'inset(0 0 0 0)' } : { translate: '0 0', scale: '1' };
-    const offset = latest.current.curtain ? { clipPath: 'inset(0 0 100% 0)' } : {
+    const offset = from?.to ?? (latest.current.curtain ? { clipPath: 'inset(0 0 100% 0)' } : {
       translate: latest.current.drawer ? '-100% 0' : sheetMotion ? '0 100%' : '0 8px',
       scale: latest.current.drawer || sheetMotion ? '1' : '.985',
-    };
+    });
     const options: KeyframeAnimationOptions = {
-      duration: latest.current.duration ?? (latest.current.drawer ? 240 : exit ? 160 : 180),
-      easing: latest.current.curtain ? 'cubic-bezier(.4,0,.2,1)'
-        : latest.current.drawer ? 'ease' : exit ? 'ease-in' : 'cubic-bezier(.2,.8,.2,1)',
+      duration: from?.duration ?? latest.current.duration ?? (latest.current.drawer ? 240 : exit ? 160 : 180),
+      easing: from?.easing ?? (latest.current.curtain ? 'cubic-bezier(.4,0,.2,1)'
+        : latest.current.drawer ? 'ease' : exit ? 'ease-in' : 'cubic-bezier(.2,.8,.2,1)'),
       fill: exit ? 'forwards' : 'none',
     };
     const running = [panel.animate(exit ? [from?.panel ?? rest, offset] : [offset, rest], options)];
@@ -68,12 +68,47 @@ export function useDialogMotion(onClose: () => void, {
     latest.current.onCloseStart?.();
     setIsClosing(true);
     const root = motionRef.current;
-    const panel = root?.firstElementChild;
-    let from: { panel: Keyframe; scrim: string } | undefined;
-    if (latest.current.sheet && root && panel instanceof HTMLElement
-      && animations.current.some(animation => animation.playState === 'running')) {
+    const panel = latest.current.surface ? root : root?.firstElementChild;
+    let from: { panel: Keyframe; scrim: string; to?: Keyframe; duration?: number; easing?: string } | undefined;
+    if (latest.current.sheet && root && panel instanceof HTMLElement) {
       const style = getComputedStyle(panel);
-      from = { panel: { translate: style.translate, scale: style.scale }, scrim: getComputedStyle(root).backgroundColor };
+      const inlineTranslate = panel.style.translate?.trim();
+      const hasDragOffset = Boolean(
+        inlineTranslate
+        && inlineTranslate !== 'none'
+        && inlineTranslate !== '0 0'
+        && inlineTranslate !== '0px'
+        && inlineTranslate !== '0px 0px',
+      );
+      const midEnter = animations.current.some(animation => animation.playState === 'running');
+      if (hasDragOffset || midEnter) {
+        const currentTranslate = hasDragOffset
+          ? inlineTranslate
+          : (style.translate && style.translate !== 'none' ? style.translate : '0 0');
+        const currentScale = style.scale && style.scale !== 'none' ? style.scale : '1';
+        let to: Keyframe | undefined;
+        let duration: number | undefined;
+        let easing: string | undefined;
+        if (hasDragOffset) {
+          const match = /([+-]?\d+(?:\.\d+)?)px\s*$/.exec(currentTranslate);
+          const draggedPx = match ? Math.max(0, Number(match[1])) : 0;
+          const height = panel.offsetHeight || panel.getBoundingClientRect().height || 0;
+          if (height > 0) {
+            to = { translate: `0 ${Math.ceil(Math.max(height, draggedPx + 1)) + 24}px`, scale: '1' };
+          }
+          const remaining = height > 0 ? Math.max(0.25, Math.min(1, 1 - draggedPx / height)) : 0.7;
+          const baseDuration = latest.current.duration ?? 200;
+          duration = Math.max(90, Math.round(baseDuration * remaining));
+          easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+        }
+        from = {
+          panel: { translate: currentTranslate, scale: currentScale },
+          scrim: getComputedStyle(root).backgroundColor,
+          to,
+          duration,
+          easing,
+        };
+      }
     }
     cancel();
     const running = play(true, from);
@@ -91,7 +126,8 @@ export function useDialogMotion(onClose: () => void, {
     };
     if (!running.length) { finish(); return; }
     // A bounded fallback also covers a background tab with suspended animations.
-    fallback.current = setTimeout(finish, (latest.current.duration ?? (latest.current.drawer ? 240 : 160)) + 60);
+    const exitDuration = from?.duration ?? latest.current.duration ?? (latest.current.drawer ? 240 : 160);
+    fallback.current = setTimeout(finish, exitDuration + 60);
     void Promise.allSettled(running.map(animation => animation.finished)).then(finish);
   }, [cancel, play]);
   return { motionRef, close, isClosing };

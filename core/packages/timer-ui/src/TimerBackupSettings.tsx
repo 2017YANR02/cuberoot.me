@@ -1,5 +1,6 @@
 'use client';
 import { TimerSyncControl } from './TimerSync';
+import { useTimerConfirm } from './TimerConfirmDialog';
 import MoreToggle from './MoreToggle';
 import { TimerSettingsSection } from './TimerTimingSettingsSections';
 import './timer-data-settings.css';
@@ -20,6 +21,7 @@ export interface TimerBackupSettingsProps {
 }
 export function TimerBackupSettings({ language, every, onEveryChange, local, owner, uid, login, cloud, disabled = false }: TimerBackupSettingsProps) {
   const tr = <T,>(text: { en: T; zh: T }) => text[language];
+  const confirmDialog = useTimerConfirm();
   const [everyInput, setEveryInput] = useState(String(every));
   useEffect(() => setEveryInput(String(every)), [every]);
   const commitEvery = () => {
@@ -59,8 +61,14 @@ export function TimerBackupSettings({ language, every, onEveryChange, local, own
       <div className="modal-actions"><button type="button" className="hint-btn" data-setting-id="settings.data.local-backup-create" disabled={blocked} onClick={() => void run(async () => { await local.create(); if (entries) setEntries(await local.list()); return tr({ en: 'Local backup created', zh: '已写入本机备份' }); })}>{tr({ en: 'Back up now', zh: '立即备份' })}</button>
       <MoreToggle expanded={entries !== null} type="button" className="hint-btn" data-setting-id="settings.data.local-backup-list" disabled={blocked} onClick={() => void run(async () => { setEntries(entries ? null : await local.list()); return ''; })}>{entries ? tr({ en: 'Hide backups', zh: '收起备份' }) : tr({ en: 'View backups', zh: '查看备份' })}</MoreToggle></div>
       {entries && <div className="settings-backup-list">{!entries.length && <p>{tr({ en: 'No local backups yet', zh: '还没有本机备份' })}</p>}{entries.map(entry => <div className="settings-backup-row" key={entry.key}><span>{new Date(entry.ts).toLocaleString()}&ensp;{(entry.size / 1024).toFixed(1)} KB</span><button type="button" className="hint-btn" data-setting-id="settings.data.local-backup-restore" disabled={blocked} onClick={() => {
-        if (!window.confirm(tr({ en: 'Restore this backup and replace all current solves?', zh: '确认用此备份覆盖当前全部成绩？' }))) return;
-        void run(async canCommit => { await local.restore(entry.key, canCommit); setEntries(null); return tr({ en: 'Local backup restored', zh: '已恢复本机备份' }); });
+        void confirmDialog({
+          message: tr({ en: 'Restore this backup and replace all current solves?', zh: '确认用此备份覆盖当前全部成绩？' }),
+          destructive: true,
+          confirmLabel: tr({ en: 'Restore', zh: '恢复' }),
+        }).then(accepted => {
+          if (!accepted) return;
+          void run(async canCommit => { await local.restore(entry.key, canCommit); setEntries(null); return tr({ en: 'Local backup restored', zh: '已恢复本机备份' }); });
+        });
       }}>{tr({ en: 'Restore', zh: '恢复' })}</button></div>)}</div>}
     </TimerSettingsSection>
     <TimerSettingsSection title={tr({ en: 'Cloud backup', zh: '云备份' })}>
@@ -69,8 +77,14 @@ export function TimerBackupSettings({ language, every, onEveryChange, local, own
         <div className="settings-cloud-backup-row">
         <div className="modal-actions"><button type="button" className="hint-btn" data-setting-id="settings.data.cloud-upload" disabled={blocked} onClick={() => void run(async () => { const current = generation.current; await cloud.upload(); const next = await cloud.meta(); if (current === generation.current) setMeta(next); return tr({ en: 'Uploaded to cloud', zh: '已上传到云端' }); })}>{tr({ en: 'Upload', zh: '上传' })}</button>
         <button type="button" className="hint-btn" data-setting-id="settings.data.cloud-restore" disabled={blocked} onClick={() => {
-          if (!window.confirm(tr({ en: 'Replace all local solves with the cloud backup?', zh: '确认用云备份覆盖当前全部成绩？' }))) return;
-          void run(async canCommit => await cloud.restore(canCommit) ? tr({ en: 'Restored from cloud', zh: '已从云端恢复' }) : tr({ en: 'No cloud backup yet', zh: '云端暂无备份' }));
+          void confirmDialog({
+            message: tr({ en: 'Replace all local solves with the cloud backup?', zh: '确认用云备份覆盖当前全部成绩？' }),
+            destructive: true,
+            confirmLabel: tr({ en: 'Restore', zh: '恢复' }),
+          }).then(accepted => {
+            if (!accepted) return;
+            void run(async canCommit => await cloud.restore(canCommit) ? tr({ en: 'Restored from cloud', zh: '已从云端恢复' }) : tr({ en: 'No cloud backup yet', zh: '云端暂无备份' }));
+          });
         }}>{tr({ en: 'Restore', zh: '恢复' })}</button></div>
         <div className="settings-cloud-backup-info">
         <p className="hint">{meta?.exists ? tr({ en: `Cloud: ${meta.solveCount ?? 0} solves`, zh: `云端 ${meta.solveCount ?? 0} 条成绩` }) : tr({ en: 'No cloud backup loaded', zh: '尚未读取到云备份' })}

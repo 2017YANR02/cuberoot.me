@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useMemo, type MutableRefObject } from 'react';
+import { userErrorMessage } from '@/lib/user-error';
 import { Move } from 'cubing/alg';
 import { parseNativePuzzleAlg } from '@cuberoot/puzzle-solvers/native-puzzle-model';
 import type { PgInteractionPuzzleId } from '@cuberoot/puzzle-solvers/native-puzzles';
@@ -334,7 +335,7 @@ export default function TwistySection({
             onUserMoveRef.current?.(text);
             return orig(mv, opts);
           }).catch((error: unknown) => {
-            if (playerInstRef.current === player) setPgInputError(String(error));
+            if (playerInstRef.current === player) setPgInputError(userErrorMessage(error, { zh: '魔方状态解析失败，请检查输入。', en: 'Could not parse cube notation. Check your input.' }));
           });
         }
         try { onUserMoveRef.current?.(text); } catch { /* swallow */ }
@@ -558,7 +559,7 @@ export default function TwistySection({
       player.experimentalSetupAlg = error ? '' : scramble;
       player.alg = error ? '' : alg;
     }).catch((error: unknown) => {
-      if (current && playerInstRef.current === player) setPgInputError(String(error));
+      if (current && playerInstRef.current === player) setPgInputError(userErrorMessage(error, { zh: '魔方状态解析失败，请检查输入。', en: 'Could not parse cube notation. Check your input.' }));
     });
     return () => { current = false; };
   }, [alg, scramble, puzzleDescription, playerNonce, nativeInputValid, nativePuzzleId]);

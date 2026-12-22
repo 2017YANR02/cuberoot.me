@@ -1,5 +1,6 @@
 'use client';
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { userErrorMessage } from '@/lib/user-error';
 import PageHeading from '@/components/PageHeading';
 import '@cuberoot/timer-ui/compact-select.css';
 
@@ -481,14 +482,14 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
         return r.json();
       })
       .then(setData)
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(userErrorMessage(e, { zh: '打乱统计加载失败，请重试。', en: 'Could not load scramble statistics.' })));
   }, []);
 
   useEffect(() => {
     fetch(statsUrl('/stats/scramble/event_lengths.json'))
       .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then(setLengthsData)
-      .catch((e) => setLengthsError(String(e)));
+      .catch((e) => setLengthsError(userErrorMessage(e, { zh: '打乱长度分布加载失败，请重试。', en: 'Could not load scramble length data.' })));
   }, []);
 
   // 「下载全部」manifest(std 变体哪些阶段有全量语料 gz);缺失静默不显示按钮。
@@ -770,7 +771,7 @@ export default function ScrambleStatsPage({ embedded = false }: { embedded?: boo
         .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
         .then((j) => setAvgShards((mm) => ({ ...mm, [key]: j })))
         .then(() => setAvgExLoading(false))
-        .catch((e) => { setAvgExError(String(e)); setAvgExLoading(false); setAvgShards((mm) => { const n = { ...mm }; delete n[key]; return n; }); });
+        .catch((e) => { setAvgExError(userErrorMessage(e, { zh: '样例加载失败，请重试。', en: 'Could not load examples.' })); setAvgExLoading(false); setAvgShards((mm) => { const n = { ...mm }; delete n[key]; return n; }); });
       return { ...m, [key]: null };
     });
   };

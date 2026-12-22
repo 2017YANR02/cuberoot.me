@@ -1,7 +1,7 @@
 'use client';
 
 import { TimerMenuPresence, TimerMenuSurface } from './TimerMenuSurface';
-import { ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import { NativeTimerMenuContext, type TimerMenuChoice } from './native-timer-menu';
 import {
   useContext,
@@ -14,9 +14,14 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
+import { useBottomSheetDrag, useIsMobileSheet } from './useBottomSheetDrag';
+import { useDialogMotion } from './useDialogMotion';
+import { useModalBackdrop } from './useModalDismiss';
 import { usePopoverDismiss } from './usePopoverDismiss';
 import { POPOVER_GAP as PANEL_GAP, usePopoverPosition, type PopoverAvoid } from './usePopoverPosition';
+import { useTimerHaptic } from './timer-haptics';
 import { Tooltip } from './Tooltip';
+import './timer-bottom-sheet.css';
 
 export interface CompactSelectItem<T extends string | number> {
   value: T;
@@ -50,6 +55,7 @@ export interface CompactSelectProps<T extends string | number> {
   title?: string;
   className?: string;
   triggerClassName?: string;
+  triggerData?: Record<`data-${string}`, string | undefined>;
   triggerTooltip?: string;
   /** Keep menu behavior while the host supplies the trigger's complete appearance. */
   unstyledTrigger?: boolean;
@@ -81,6 +87,72 @@ export interface CompactSelectProps<T extends string | number> {
   onOpenChange?: (open: boolean) => void;
   /** Host-owned persistent panel, instead of an anchored popup. */
   panelContainer?: HTMLElement | null;
+  /** On narrow mobile viewports (<= 640px), open options in a swipe-to-dismiss bottom sheet. */
+  mobileSheet?: boolean;
+}
+
+function CompactSelectSheet({
+  ariaLabel,
+  className,
+  dataNoTimer,
+  selectedValues,
+  onClose,
+  onEscapeClose,
+  children,
+}: {
+  ariaLabel: string;
+  className: string;
+  dataNoTimer: boolean;
+  selectedValues?: readonly unknown[];
+  onClose: () => void;
+  onEscapeClose?: () => void;
+  children: ReactNode;
+}) {
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const { motionRef, close } = useDialogMotion(onClose, { sheet: true });
+  const backdrop = useModalBackdrop(close);
+  const sheetDrag = useBottomSheetDrag({ sheetRef, onClose: close });
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+        onEscapeClose?.();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [close, onEscapeClose]);
+
+  return (
+    <div
+      ref={motionRef}
+      className="compact-select-sheet-overlay"
+      data-no-timer={dataNoTimer ? '' : undefined}
+      {...backdrop}
+    >
+      <div
+        ref={sheetRef}
+        className={className}
+        data-site-surface="popover"
+        data-af-glass-optics="frosted"
+        role="listbox"
+        aria-multiselectable={selectedValues ? true : undefined}
+        aria-label={ariaLabel}
+        data-no-timer={dataNoTimer ? '' : undefined}
+        onClick={event => event.stopPropagation()}
+        {...sheetDrag}
+      >
+        <div className="timer-sheet-handle" data-sheet-handle aria-hidden="true" />
+        <div className="compact-select-sheet-header">
+          <h3 className="compact-select-sheet-title">{ariaLabel}</h3>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -103,6 +175,7 @@ export function CompactSelect<T extends string | number>({
   title,
   className,
   triggerClassName,
+  triggerData,
   triggerTooltip,
   unstyledTrigger = false,
   preserveFocus = false,
@@ -122,6 +195,7 @@ export function CompactSelect<T extends string | number>({
   open: controlledOpen,
   onOpenChange,
   panelContainer,
+  mobileSheet = false,
 }: CompactSelectProps<T>) {
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
@@ -130,6 +204,8 @@ export function CompactSelect<T extends string | number>({
     if (controlledOpen === undefined) setInternalOpen(next);
     onOpenChange?.(value);
   };
+  const haptic = useTimerHaptic();
+  const isMobileViewport = useIsMobileSheet();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const focusOptionOnOpen = useRef(false);
@@ -144,6 +220,7 @@ export function CompactSelect<T extends string | number>({
     && items.length > 0
     && items.every(item => !item.gridPosition && (item.nativeOption || typeof item.label === 'string' || typeof item.label === 'number'))
     ? nativeMenu : undefined;
+  const useSheet = Boolean(mobileSheet && isMobileViewport && !panelContainer && !hasPanelContent);
   const keepEditorFocus = (event: { preventDefault: () => void }) => {
     const focused = document.activeElement;
     if (preserveFocus && (focused instanceof HTMLTextAreaElement
@@ -151,7 +228,22 @@ export function CompactSelect<T extends string | number>({
       event.preventDefault();
     }
   };
-  usePopoverDismiss(open && !panelContainer, close, panelRef, triggerRef);
+  usePopoverDismiss(open && !panelContainer && !useSheet, close, panelRef, triggerRef);
+
+  useEffect(() => {
+    if (!open || panelContainer || useSheet) return;
+    // Capture Escape before any enclosing dialog (e.g. TimerSettingsPanel) so
+    // the first Escape closes only the open menu and restores trigger focus.
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener('keydown', onEscape, true);
+    return () => document.removeEventListener('keydown', onEscape, true);
+  }, [open, panelContainer, useSheet]);
 
   useEffect(() => {
     const wasOpen = previousOpenRef.current;
@@ -203,7 +295,7 @@ export function CompactSelect<T extends string | number>({
   }, [open, dismissOnMouseLeave, side]);
 
   const panelStyle = usePopoverPosition({
-    open: open && !panelContainer, triggerRef, panelRef, contentAnchorRef, align, side, viewportBottomInset, avoid,
+    open: open && !panelContainer && !useSheet, triggerRef, panelRef, contentAnchorRef, align, side, viewportBottomInset, avoid,
     contentKey: String(items.length) + ':' + hasPanelContent,
   });
 
@@ -220,6 +312,7 @@ export function CompactSelect<T extends string | number>({
   const trigger = (tip: HTMLAttributes<HTMLElement> = {}) => (
     <button
       {...tip}
+      {...triggerData}
       ref={triggerRef}
       id={id}
       disabled={disabled}
@@ -326,6 +419,49 @@ export function CompactSelect<T extends string | number>({
         ? <Tooltip content={triggerTooltip} disabled={disabled || open}>{trigger}</Tooltip>
         : trigger()}
 
+      {useSheet ? (
+        open && !disabled && typeof document !== 'undefined' && createPortal(
+          <CompactSelectSheet
+            ariaLabel={ariaLabel}
+            className={['compact-select-popup', 'compact-select-sheet', popupClassName].filter(Boolean).join(' ')}
+            dataNoTimer={dataNoTimer}
+            selectedValues={selectedValues}
+            onClose={close}
+            onEscapeClose={() => triggerRef.current?.focus({ preventScroll: true })}
+          >
+            <div className="compact-select-options">
+              {items.map(item => {
+                const active = selectedValues ? selectedValues.includes(item.value) : item.value === value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    role="option"
+                    aria-label={item.ariaLabel ?? item.tooltip ?? item.title}
+                    aria-selected={active}
+                    title={item.title}
+                    className={`compact-select-option${active ? ' active' : ''}`}
+                    disabled={item.disabled}
+                    onClick={() => {
+                      if (item.disabled) return;
+                      haptic?.('selection');
+                      onChange(item.value);
+                      close();
+                    }}
+                  >
+                    <span className="compact-select-option-label">{item.label}</span>
+                    {active && (
+                      <Check size={18} className="compact-select-option-check" aria-hidden="true" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {footer?.(close)}
+          </CompactSelectSheet>,
+          triggerRef.current?.closest('dialog') ?? document.body,
+        )
+      ) : (
       <TimerMenuPresence animate={toolbarMenu}>{open && !disabled && typeof document !== 'undefined' && createPortal(
         <Panel {...(toolbarMenu ? { anchorRef: triggerRef } : {})}
           ref={panelRef}
@@ -369,6 +505,7 @@ export function CompactSelect<T extends string | number>({
                   onClick={event => {
                     if (item.disabled) return;
                     if (keyboardListNavigation && event.detail === 0) triggerRef.current?.focus();
+                    haptic?.('selection');
                     onChange(item.value);
                     if (!panelContainer) close();
                   }}
@@ -387,6 +524,7 @@ export function CompactSelect<T extends string | number>({
         // shared, viewport-clamped popup in its trigger's top-layer surface.
         panelContainer ?? triggerRef.current?.closest('dialog, [role="dialog"]') ?? document.body,
       )}</TimerMenuPresence>
+      )}
     </div>
   );
 }

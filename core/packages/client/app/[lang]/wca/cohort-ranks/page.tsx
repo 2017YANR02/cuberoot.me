@@ -10,6 +10,7 @@ import Paginator from '@/components/wca-stats/Paginator';
 import WcaEventSelector from '@/components/WcaEventSelector';
 import { Flag } from '@/components/Flag';
 import { formatWcaResult } from '@/lib/wca-format-result';
+import { userErrorMessage } from '@/lib/user-error';
 import { apiUrl } from '@/lib/api-base';
 import RegionCountrySelect from '@/components/wca-stats/RegionCountrySelect';
 import { useCountries } from '@/components/wca-stats/useCountries';
@@ -80,7 +81,7 @@ function CohortRanksPageInner() {
     fetch(apiUrl(`/v1/wca/cohort-ranks?${qs.toString()}`))
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then(result => { if (active) setData(result); })
-      .catch(e => { if (active) setError(e.message); })
+      .catch(e => { if (active) setError(userErrorMessage(e, { zh: '排名加载失败，请重试。', en: 'Could not load rankings.' })); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [cohort, event, type, country, page, size]);

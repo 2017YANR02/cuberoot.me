@@ -3,19 +3,30 @@
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { InstalledNativeAuth, InstalledNativePlatform } from '../platform';
 import { InstalledSignIn } from './InstalledSignIn';
 
 const session = {
   token: 'synthetic-credential-session-for-tests',
   user: { uid: 42, name: 'Test account', wcaId: null, avatar: '', avatarSource: 'auto', avatarPreset: null, isAdmin: false },
 };
-const providers = { email: true, phone: true, wca: true, apple: true };
+const providers = {
+  email: true,
+  phone: true,
+  wca: true,
+  apple: true,
+  googleClientId: 'google-client-id.apps.googleusercontent.com',
+  googleRelayUrl: 'https://cuberoot-me.vercel.app/api/google-verify',
+  social: { wechat: 'wx1', alipay: 'ali1', douyin: 'dy1' },
+};
 
 let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -41,27 +52,32 @@ function enter(selector: string, value: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-async function render(handler: (path: string, body: Record<string, unknown>) => Response) {
+async function render(
+  handler: (path: string, body: Record<string, unknown>) => Response,
+  options: { nativePlatform?: InstalledNativePlatform; nativeAuth?: InstalledNativeAuth; authError?: boolean } = {},
+) {
   const request = vi.fn(handler);
-  vi.stubGlobal('fetch', vi.fn(async (href: string, init: RequestInit) => {
+  const fetchSpy = vi.fn(async (href: string, init: RequestInit) => {
     const path = new URL(href).pathname;
     if (path === '/v1/auth/providers') return Response.json(providers);
     return request(path, JSON.parse(String(init.body)));
-  }));
+  });
+  vi.stubGlobal('fetch', fetchSpy);
   const auth = {
     installCredentialSession: vi.fn(async () => true), issueWebSessionTicket: vi.fn(),
     login: vi.fn(async () => undefined), logout: vi.fn(async () => undefined),
     refreshAccountSession: vi.fn(async () => undefined), retryAccountRead: vi.fn(async () => undefined),
-    busy: false, error: false, accountReadError: false, loading: false, session: null,
+    busy: false, error: Boolean(options.authError), accountReadError: false, loading: false, session: null,
   };
   const onClose = vi.fn();
   function SignIn() {
     const [recovering, setRecovering] = useState(false);
     return <InstalledSignIn recovering={recovering} onRecoveryChange={setRecovering} auth={auth}
-      language="en" onClose={onClose} openPolicy={vi.fn()} />;
+      language="en" onClose={onClose} openPolicy={vi.fn()}
+      nativePlatform={options.nativePlatform} nativeAuth={options.nativeAuth} />;
   }
   await act(async () => root.render(<SignIn />));
-  return { auth, onClose, request };
+  return { auth, onClose, request, fetchSpy };
 }
 
 describe('bundled Account sign-in', () => {
@@ -113,7 +129,7 @@ describe('bundled Account sign-in', () => {
     { channel: 'phone', selector: 'input[type=tel]', target: '13000000000' },
   ] as const)('verifies a $channel code inside the app', async ({ channel, selector, target }) => {
     const { auth, request } = await render(path => Response.json(path.endsWith('/send') ? { ok: true } : session));
-    if (channel === 'phone') await act(async () => { button('Use phone number').click(); });
+    if (channel === 'phone') await act(async () => { button('Phone').click(); });
     await act(async () => { enter(selector, target); });
     await act(async () => { button('Send code').click(); });
     await act(async () => { enter('input[autocomplete=one-time-code]', '123456'); });
@@ -123,6 +139,34 @@ describe('bundled Account sign-in', () => {
     ]);
     expect(auth.installCredentialSession).toHaveBeenCalledExactlyOnceWith(session, expect.any(Function));
     expect(auth.login).not.toHaveBeenCalled();
+  });
+
+  it('uses a top channel switcher, inline forgot-password link, and at most one centered footer action per state', async () => {
+    const { request } = await render(() => Response.json({ ok: true }));
+    expect(container.querySelector('.auth-channel-switch')).not.toBeNull();
+    expect(container.querySelectorAll('.auth-footer-action')).toHaveLength(1);
+    expect(container.querySelector('.auth-footer-action')?.textContent).toBe('Sign in with a password');
+
+    // Password state places Forgot password inline on the password label row and keeps only one footer link
+    await act(async () => { button('Sign in with a password').click(); });
+    expect(container.querySelector('.auth-label-row .auth-inline-link')?.textContent).toBe('Forgot your password?');
+    expect(container.querySelectorAll('.auth-footer-action')).toHaveLength(1);
+    expect(container.querySelector('.auth-footer-action')?.textContent).toBe('Email me a code instead');
+
+    // Phone state keeps the top switcher and places the region note under the input with no stray footer buttons
+    await act(async () => { button('Phone').click(); });
+    expect(container.querySelector('input[type=tel]')).not.toBeNull();
+    expect(container.querySelector('.auth-field-hint')?.textContent).toContain('+86');
+    expect(container.querySelectorAll('.auth-footer-action')).toHaveLength(0);
+
+    // Password recovery still allows switching to Phone in the top segmented switcher to send a reset code
+    await act(async () => { button('Email').click(); });
+    await act(async () => { button('Sign in with a password').click(); });
+    await act(async () => { button('Forgot your password?').click(); });
+    await act(async () => { button('Phone').click(); });
+    await act(async () => { enter('input[type=tel]', '13000000000'); });
+    await act(async () => { button('Send code').click(); });
+    expect(request).toHaveBeenLastCalledWith('/v1/auth/phone/send', { phone: '13000000000', purpose: 'password_reset' });
   });
 
   it('requires an explicit account choice before registering a new identifier', async () => {
@@ -178,5 +222,93 @@ describe('bundled Account sign-in', () => {
       ticket, action: 'link', expectedUid: session.user.uid,
     });
     expect(auth.installCredentialSession).toHaveBeenCalledExactlyOnceWith(session, expect.any(Function));
+  });
+
+  it.each([
+    ['ios', 'apple', 'google'],
+    ['macos', 'apple', 'google'],
+    ['android', 'google', 'apple'],
+  ] as const)('features %s first on %s and puts %s in the compact icon row', async (nativePlatform, featured, secondary) => {
+    await render(() => Response.json({ ok: true }), { nativePlatform });
+    const fullWidth = container.querySelector<HTMLButtonElement>('.installed-account-social > .auth-sso');
+    expect(fullWidth?.dataset.mobileAuthProvider).toBe(featured);
+    const tile = container.querySelector<HTMLButtonElement>(`.installed-account-social-row [data-mobile-auth-provider="${secondary}"]`);
+    expect(tile).not.toBeNull();
+  });
+
+  it('completes native iOS Apple sign-in directly and falls back cleanly only when unavailable', async () => {
+    const signInWithApple = vi.fn()
+      .mockResolvedValueOnce({ cancelled: true as const })
+      .mockResolvedValueOnce({ identityToken: 'apple-jwt', authorizationCode: 'apple-code' })
+      .mockRejectedValueOnce(Object.assign(new Error('UNAVAILABLE'), { code: 'UNAVAILABLE' }));
+    const { auth, onClose, request } = await render(() => Response.json(session), {
+      nativePlatform: 'ios',
+      nativeAuth: { signInWithApple },
+    });
+
+    // Cancelled native sheet does not show an error or open the browser
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-mobile-auth-provider="apple"]')!.click(); });
+    expect(request).not.toHaveBeenCalled();
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+
+    // Successful native sheet exchanges at /v1/auth/apple/native directly
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-mobile-auth-provider="apple"]')!.click(); });
+    expect(request).toHaveBeenCalledWith('/v1/auth/apple/native', expect.objectContaining({
+      code: 'apple-code',
+      identityToken: 'apple-jwt',
+      nonce: expect.stringMatching(/^[0-9a-f]{64}$/),
+    }));
+    expect(auth.installCredentialSession).toHaveBeenCalledExactlyOnceWith(session, expect.any(Function));
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledOnce();
+
+    // Unavailable native capability falls back to the browser handoff
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-mobile-auth-provider="apple"]')!.click(); });
+    expect(auth.login).toHaveBeenCalledExactlyOnceWith('apple');
+  });
+
+  it('completes native Android Google sign-in via relay assertion and falls back cleanly when unavailable', async () => {
+    const signInWithGoogle = vi.fn()
+      .mockResolvedValueOnce({ cancelled: true as const })
+      .mockResolvedValueOnce({ idToken: 'google-id-token' })
+      .mockRejectedValueOnce(Object.assign(new Error('UNAVAILABLE'), { code: 'UNAVAILABLE' }));
+    const { auth, onClose, request, fetchSpy } = await render((path) => {
+      if (path === '/api/google-verify') return Response.json({ assertion: 'relay-signed-assertion' });
+      return Response.json(session);
+    }, {
+      nativePlatform: 'android',
+      nativeAuth: { signInWithGoogle },
+    });
+
+    // Cancelled sheet stays quiet
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-mobile-auth-provider="google"]')!.click(); });
+    expect(request).not.toHaveBeenCalled();
+    expect(auth.login).not.toHaveBeenCalled();
+
+    // Successful sheet posts idToken to relay, then assertion to /v1/auth/google
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-mobile-auth-provider="google"]')!.click(); });
+    expect(signInWithGoogle).toHaveBeenLastCalledWith({
+      serverClientId: providers.googleClientId,
+      nonce: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+    expect(fetchSpy).toHaveBeenCalledWith(providers.googleRelayUrl, expect.objectContaining({ method: 'POST' }));
+    expect(request).toHaveBeenNthCalledWith(1, '/api/google-verify', expect.objectContaining({
+      idToken: 'google-id-token',
+      nonce: expect.stringMatching(/^[0-9a-f]{64}$/),
+    }));
+    expect(request).toHaveBeenNthCalledWith(2, '/v1/auth/google', { assertion: 'relay-signed-assertion' });
+    expect(auth.installCredentialSession).toHaveBeenCalledExactlyOnceWith(session, expect.any(Function));
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledOnce();
+
+    // Unavailable native GMS falls back to browser handoff
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-mobile-auth-provider="google"]')!.click(); });
+    expect(auth.login).toHaveBeenCalledExactlyOnceWith('google');
+  });
+
+  it('surfaces host browser sign-in failures instead of failing silently', async () => {
+    await render(() => Response.json({ ok: true }), { authError: true });
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Could not open the sign-in page');
   });
 });

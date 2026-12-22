@@ -4,6 +4,8 @@ import {
   effectiveStackmatInput, STACKMAT_GENERATIONS, STACKMAT_G5_SKINS, STACKMAT_G5_SKIN_LABELS,
   type StackmatDisplaySettings, type TimerDisplayMode,
 } from '@cuberoot/shared/timer/stackmat-display';
+import { CompactSelect } from '../CompactSelect';
+import '../compact-select.css';
 
 const COPY = {
   en: {
@@ -33,30 +35,58 @@ export function TimerDisplayModeSetting({ language, settings, onChange }: {
       value: `stackmat-g${generation}` as const, label: copy.generations[generation - 1],
     })),
   ];
+  const skinItems = STACKMAT_G5_SKINS.map(value => ({
+    value,
+    label: STACKMAT_G5_SKIN_LABELS[value][language],
+  }));
+  const inputItems: { value: typeof stackmatInputMode; label: string }[] = [
+    { value: 'normal', label: copy.normal },
+    { value: '2-pad', label: '2-Pad' },
+    ...(timerDisplayMode === 'stackmat-g5' ? [{ value: '4-pad' as const, label: '4-Pad' }] : []),
+  ];
   return <><div className="settings-row">
     <span className="settings-row-label">{copy.mode}</span>
     <span className="settings-row-control">
-      <select className="settings-row-control-select" aria-label={copy.mode} value={timerDisplayMode}
-        onChange={event => onChange({ timerDisplayMode: event.currentTarget.value as TimerDisplayMode })}>
-        {items.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-      </select>
+      <CompactSelect<TimerDisplayMode>
+        className="settings-row-compact-select"
+        ariaLabel={copy.mode}
+        value={timerDisplayMode}
+        label={items.find(item => item.value === timerDisplayMode)?.label ?? items[0].label}
+        items={items}
+        mobileSheet
+        showArrow
+        dataNoTimer
+        onChange={next => onChange({ timerDisplayMode: next })}
+      />
     </span>
   </div>
     {timerDisplayMode === 'stackmat-g5' && (
       <div className="settings-row"><span className="settings-row-label">{copy.design}</span>
-        <span className="settings-row-control"><select className="settings-row-control-select" aria-label={copy.design}
-          value={stackmatSkin} onChange={event => onChange({ stackmatSkin: event.currentTarget.value as typeof stackmatSkin })}>
-          {STACKMAT_G5_SKINS.map(value => <option key={value} value={value}>{STACKMAT_G5_SKIN_LABELS[value][language]}</option>)}
-        </select></span></div>
+        <span className="settings-row-control"><CompactSelect
+          className="settings-row-compact-select"
+          ariaLabel={copy.design}
+          value={stackmatSkin}
+          label={skinItems.find(item => item.value === stackmatSkin)?.label ?? skinItems[0].label}
+          items={skinItems}
+          mobileSheet
+          showArrow
+          dataNoTimer
+          onChange={next => onChange({ stackmatSkin: next })}
+        /></span></div>
     )}
     {timerDisplayMode.startsWith('stackmat-g') && <>
       <div className="settings-row"><span className="settings-row-label">{copy.input}</span>
-        <span className="settings-row-control"><select className="settings-row-control-select" aria-label={copy.input}
-          value={stackmatInputMode} onChange={event => onChange({ stackmatInputMode: event.currentTarget.value as typeof stackmatInputMode })}>
-          <option value="normal">{copy.normal}</option>
-          <option value="2-pad">2-Pad</option>
-          {timerDisplayMode === 'stackmat-g5' && <option value="4-pad">4-Pad</option>}
-        </select></span></div>
+        <span className="settings-row-control"><CompactSelect
+          className="settings-row-compact-select"
+          ariaLabel={copy.input}
+          value={stackmatInputMode}
+          label={inputItems.find(item => item.value === stackmatInputMode)?.label ?? inputItems[0].label}
+          items={inputItems}
+          mobileSheet
+          showArrow
+          dataNoTimer
+          onChange={next => onChange({ stackmatInputMode: next })}
+        /></span></div>
       {stackmatInputMode !== 'normal' && <p className="hint">{stackmatInputMode === '4-pad' ? copy.pad4 : copy.pad2}</p>}
     </>}
   </>;

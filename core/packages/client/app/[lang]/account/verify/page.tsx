@@ -14,6 +14,7 @@ import { getSessionToken, useAuthUser } from '@/lib/auth-store';
 import { extractChineseName } from '@/lib/cuber-name-display';
 import './verify.css';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { userErrorMessage } from '@/lib/user-error';
 
 type Status = { attemptId: string | null; expiresAt: string | null; canCheck: boolean; sessionChanged: boolean; enabled: boolean; consentVersion: string; status: string; verifiedAt: string | null; idLast4: string | null };
 type DeviceWindow = Window & { getMetaInfo?: () => unknown };
@@ -107,7 +108,7 @@ export default function FaceVerificationPage() {
       if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Invalid verification URL');
       window.location.assign(url.href);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('认证未能发起。', 'Unable to start verification.'));
+      setError(userErrorMessage(e, { zh: '认证未能发起，请稍后重试。', en: 'Unable to start verification. Please try again.' }));
       if (getSessionToken() === startingToken) {
         try { const current = await request<Status>(); if (getSessionToken() === startingToken) setStatus(current); } catch { /* Keep the original start error. */ }
       }
@@ -123,7 +124,7 @@ export default function FaceVerificationPage() {
       if (getSessionToken() === token) { setStatus(next); if (action === 'cancel') setConsent(false); }
     } catch (e) {
       if (getSessionToken() === token) {
-        setError(e instanceof Error ? e.message : t('查询失败，请稍后重试。', 'Unable to check. Try again later.'));
+        setError(userErrorMessage(e, { zh: '查询失败，请稍后重试。', en: 'Unable to check. Try again later.' }));
         try { const next = await request<Status>(); if (getSessionToken() === token) setStatus(next); } catch { /* Keep the actionable error. */ }
       }
     } finally { setBusy(false); }

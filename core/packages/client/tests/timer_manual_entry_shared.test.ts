@@ -492,8 +492,8 @@ describe('website manual-entry adapter', () => {
     expect(css).toContain('env(safe-area-inset-bottom)');
     expect(css).toContain('max-height: min(80vh, calc(100% - 40px));');
     expect(css).toMatch(/@supports \(height: 100dvh\)[\s\S]*?max-height: min\(80dvh, calc\(100% - 40px\)\);/);
-    expect(css).toMatch(/@media \(max-width: 480px\)[\s\S]*?max-height: min\(95vh, 100%\);/);
-    expect(css).toMatch(/@media \(max-width: 480px\)[\s\S]*?max-height: min\(95dvh, 100%\);/);
+    expect(css).toMatch(/@media \(max-width: 640px\)[\s\S]*?max-height: 88vh;/);
+    expect(css).toMatch(/@media \(max-width: 640px\)[\s\S]*?max-height: 88dvh;/);
     expect(css).toMatch(/\.timer-manual-entry__input,[\s\S]*?\.timer-manual-entry__textarea \{[\s\S]*?min-height: 44px;[\s\S]*?font-size: 16px;/);
     expect(css).toMatch(/@media \(max-width: 340px\)[\s\S]*?grid-template-columns: minmax\(0, 1fr\);/);
   });

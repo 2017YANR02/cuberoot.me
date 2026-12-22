@@ -1,5 +1,6 @@
 'use client';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
+import { userErrorMessage } from '@/lib/user-error';
 import '@cuberoot/timer-ui/compact-select.css';
 
 /**
@@ -378,7 +379,7 @@ function AllResultsPageInner() {
       fetch(apiUrl(`/v1/wca/historical-ranks?${qs.toString()}`), { signal: controller.signal })
         .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
         .then((j: { rows: PersonRow[]; total: number }) => { if (!controller.signal.aborted) setData({ mode: 'persons', rows: j.rows, total: j.total }); })
-        .catch(e => { if (!controller.signal.aborted) setError(e.message); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+        .catch(e => { if (!controller.signal.aborted) setError(userErrorMessage(e, { zh: '成绩加载失败，请重试。', en: 'Could not load results.' })); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     } else if (show === 'persons') {
       qs.set('group', 'person'); qs.set('basis', basis); qs.set('year', String(year));
       if (month > 0) qs.set('month', String(month));
@@ -386,7 +387,7 @@ function AllResultsPageInner() {
       fetch(apiUrl(`/v1/wca/all-results?${qs.toString()}`), { signal: controller.signal })
         .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
         .then((j: { rows: PersonRow[]; total: number }) => { if (!controller.signal.aborted) setData({ mode: 'persons', rows: j.rows, total: j.total }); })
-        .catch(e => { if (!controller.signal.aborted) setError(e.message); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+        .catch(e => { if (!controller.signal.aborted) setError(userErrorMessage(e, { zh: '成绩加载失败，请重试。', en: 'Could not load results.' })); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     } else {
       qs.set('basis', basis);
       if (year > 0) qs.set('year', String(year));
@@ -395,7 +396,7 @@ function AllResultsPageInner() {
       fetch(apiUrl(`/v1/wca/all-results?${qs.toString()}`), { signal: controller.signal })
         .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
         .then((j: { rows: ResultRow[]; total: number }) => { if (!controller.signal.aborted) setData({ mode: 'results', rows: j.rows, total: j.total }); })
-        .catch(e => { if (!controller.signal.aborted) setError(e.message); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+        .catch(e => { if (!controller.signal.aborted) setError(userErrorMessage(e, { zh: '成绩加载失败，请重试。', en: 'Could not load results.' })); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }
     return () => controller.abort();
   }, [view, mode, show, basis, singleEvent, effType, country, gender, year, month, qFromUrl, qMode, page, size, teamFilter, teacherFilter]);
@@ -408,7 +409,7 @@ function AllResultsPageInner() {
     fetch(statsUrl('/stats/name_stats.json?v=2'))
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then((j: NameStatsPayload) => setNameStats(j))
-      .catch(e => setError(e.message)).finally(() => setLoading(false));
+      .catch(e => setError(userErrorMessage(e, { zh: '成绩加载失败，请重试。', en: 'Could not load results.' }))).finally(() => setLoading(false));
   }, [view, mode, nameStats]);
 
   // 空态「名录」:全选手 A-Z(按 首字母 / 名字长度 排序,可叠加国家)
@@ -430,7 +431,7 @@ function AllResultsPageInner() {
         if ((j.team ?? '') !== teamFilter) throw new Error('Team filter response mismatch');
         if (!controller.signal.aborted) setDirData({ rows: j.rows, total: j.total });
       })
-      .catch(e => { if (!controller.signal.aborted) { setDirData(null); setError(e.message); } })
+      .catch(e => { if (!controller.signal.aborted) { setDirData(null); setError(userErrorMessage(e, { zh: '地区列表加载失败，请重试。', en: 'Could not load regions.' })); } })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [view, mode, psort, pdir, pname, plmin, plmax, country, gender, page, size, teamFilter]);
@@ -454,7 +455,7 @@ function AllResultsPageInner() {
     qs.set('v', '4');
     fetch(apiUrl(`/v1/wca/sum-of-ranks?${qs.toString()}`), { signal: controller.signal })
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then(j => { if (!controller.signal.aborted) setSorData(j); }).catch(e => { if (!controller.signal.aborted) setError(e.message); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+      .then(j => { if (!controller.signal.aborted) setSorData(j); }).catch(e => { if (!controller.signal.aborted) setError(userErrorMessage(e, { zh: '成绩加载失败，请重试。', en: 'Could not load results.' })); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [view, mode, type, country, sorEventsParam, hidePodium, ssort, sdir, page, size, teamFilter, teacherFilter]);
 

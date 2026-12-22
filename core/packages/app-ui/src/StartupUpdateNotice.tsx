@@ -97,7 +97,7 @@ export function StartupUpdateNotice({ host, language, suppressed, bottomInset }:
   return <aside className="timer-info-toast" data-no-timer role="status"
     style={{ '--timer-info-toast-bottom-inset': bottomInset + 'px' } as CSSProperties}>
     <span className="timer-info-toast-message">{failed ? copy.failed : [copy.available, update.versionName].filter(Boolean).join(' ')}</span>
-    <button type="button" className="timer-info-toast-undo" onClick={() => defer(update)}>{copy.later}</button>
-    <button type="button" className="timer-info-toast-undo" onClick={() => void openUpdate(update.url)}>{copy.open}</button>
+    <button type="button" className="timer-info-toast-secondary" onClick={() => defer(update)}>{copy.later}</button>
+    <button type="button" className="timer-info-toast-primary" onClick={() => void openUpdate(update.url)}>{copy.open}</button>
   </aside>;
 }

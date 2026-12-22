@@ -7,6 +7,7 @@ import { Check, Monitor, Moon, Sun } from 'lucide-react';
 import { HexColorPicker } from 'react-colorful';
 import { CompactSelect } from '@cuberoot/timer-ui/compact-select';
 import BoolToggle from '@cuberoot/timer-ui/bool-toggle';
+import LiquidGlassChips from '@cuberoot/timer-ui/liquid-glass-chips';
 import {
   ACCENT_COLORS, findAccentColor, PALETTES, HOME_BACKGROUNDS, HOME_BACKGROUND_ASSETS,
   resolveHomeBackground, type AccentId, type AppearancePreferences, type HomeBackgroundChoice,
@@ -39,6 +40,7 @@ export function AppearanceThemeControl({ language, theme, palette, onChange, onP
   return <div className="accent-color-select"><span>{label}</span>
     <CompactSelect className="accent-color-select-value" popupClassName="settings-typography accent-color-menu"
       ariaLabel={label} value={value} label={options.find(item => item.value === value)?.label}
+      mobileSheet showArrow
       items={options.map(item => ({ value: item.value, label: <span className="accent-color-option">
         <Check className="accent-color-check" aria-hidden="true" />{item.label}</span> }))}
       onPreview={selected => onPreview?.(selected === null ? null : patch(selected))}
@@ -67,6 +69,7 @@ export function AppearanceAccentControl({ language, value, onChange, onPreview }
   return <div className="accent-color-select"><span>{label}</span><div className="accent-color-controls">
     <CompactSelect className="accent-color-select-value" popupClassName="settings-typography accent-color-menu"
       label={colorLabel(current)} value={custom ? 'custom' : value ?? ''} ariaLabel={label}
+      mobileSheet showArrow
       items={options.map(option => ({ value: option.value, label: <span className="accent-color-option">
         <Check className="accent-color-check" aria-hidden="true" />{colorLabel(option)}</span> }))}
       onPreview={selected => onPreview?.(selected === null ? undefined : resolve(selected))}
@@ -93,12 +96,17 @@ export function AppearanceBackdropControls({ language, enabled, contrast, onEnab
   language: Language; enabled: boolean; contrast: AppearancePreferences['contrast'];
   onEnabledChange: (enabled: boolean) => void; onContrastChange: (value: AppearancePreferences['contrast']) => void;
 }) {
-  return <><label className="appearance-background-row"><span>{{ zh: '底图', en: 'Backdrop' }[language]}</span>
-    <select className="appearance-background-select" value={enabled ? 'image' : 'solid'}
-      onChange={event => onEnabledChange(event.target.value === 'image')}>
-      <option value="solid">{{ zh: '纯色', en: 'Solid color' }[language]}</option>
-      <option value="image">{{ zh: '背景', en: 'Background' }[language]}</option>
-    </select></label>
+  const backdropLabel = { zh: '底图', en: 'Backdrop' }[language];
+  return <><div className="appearance-background-row"><span>{backdropLabel}</span>
+    <LiquidGlassChips
+      ariaLabel={backdropLabel}
+      value={enabled ? 'image' : 'solid'}
+      items={[
+        { value: 'solid' as const, label: { zh: '纯色', en: 'Solid color' }[language] },
+        { value: 'image' as const, label: { zh: '背景', en: 'Background' }[language] },
+      ]}
+      onChange={mode => onEnabledChange(mode === 'image')}
+    /></div>
     <BoolToggle value={contrast === 'soft'} onChange={enabled => onContrastChange(enabled ? 'soft' : 'normal')}
       label={{ zh: '低对比度', en: 'Low contrast' }[language]} />
   </>;

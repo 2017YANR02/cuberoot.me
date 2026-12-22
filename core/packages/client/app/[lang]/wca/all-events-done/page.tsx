@@ -10,6 +10,7 @@ import { WcaStatsPageHeader } from '@/components/wca-stats/WcaStatsPageHeader';
 import Paginator from '@/components/wca-stats/Paginator';
 import { useFlagData } from '@/hooks/useFlagData';
 import { CompCell } from '@/components/CompCell/CompCell';
+import { userErrorMessage } from '@/lib/user-error';
 import { Flag } from '@/components/Flag';
 import { apiUrl } from '@/lib/api-base';
 import RegionCountrySelect from '@/components/wca-stats/RegionCountrySelect';
@@ -73,7 +74,7 @@ function AllEventsDonePageInner() {
     fetch(apiUrl(`/v1/wca/all-events-done?${qs.toString()}`))
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then(result => { if (active) setData(result); })
-      .catch(e => { if (active) setError(e.message); })
+      .catch(e => { if (active) setError(userErrorMessage(e, { zh: '数据加载失败，请重试。', en: 'Could not load data.' })); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [country, onlyDone, order, page, size]);

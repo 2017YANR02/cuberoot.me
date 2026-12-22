@@ -13,6 +13,7 @@ import { loadPlatformLessonMedia, platformMediaBrowserUrl, PlatformPermissionErr
 import { type PlatformEntity } from '@/lib/platform-types';
 import { platformCourseCheckoutHref, platformLessonShareUrl } from '@/lib/platform-routes';
 import { PlatformLessonCoverEditor } from './PlatformLessonCoverEditor';
+import { userErrorMessage } from '@/lib/user-error';
 import { useSignedLessonMedia } from './useSignedLessonMedia';
 import { PlatformClassroom } from './PlatformClassroom';
 import { LessonVideoPlayer } from '@/components/video/LessonVideoPlayer';
@@ -79,7 +80,7 @@ function LessonMedia({ lessonId, title, courseId, enrollmentMode, courseCover, a
     useSignedLessonMedia(load, onVideoElement);
   if (error instanceof PlatformPermissionError) return <LessonGate status={error.status} courseId={courseId} enrollmentMode={enrollmentMode} courseCover={courseCover} />;
   if (error) return <div className="platform-domain-note">
-    <p>{t('课时媒体暂时无法加载：', 'Lesson media could not be loaded: ')}{error.message}</p>
+    <p>{userErrorMessage(error, { zh: '课时媒体暂时无法加载，请稍后重试。', en: 'Lesson media could not be loaded. Please try again.' })}</p>
     <button type="button" className="platform-action-link" onClick={retry}>{t('重新加载播放器', 'Reload player')}</button>
   </div>;
   if (!media) return <p className="platform-domain-note">{t('正在取得课时媒体访问权限。', 'Requesting lesson media access.')}</p>;

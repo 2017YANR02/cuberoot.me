@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from '@app-foundation/icons/lucide';
 import PageBackLink from '@/components/PageBackLink';
+import { userErrorMessage } from '@/lib/user-error';
 import { ListSelect } from '@/components/ListSelect';
 import { UserContactLink } from '@/components/UserIdLabel';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -62,7 +63,7 @@ export default function SharedCalendarClient() {
     const now = Date.now();
     fetchPublicCalendar(token, now - 200 * DAY, now + 400 * DAY)
       .then(setData)
-      .catch((e: Error) => setError(e.message));
+      .catch((e: unknown) => setError(userErrorMessage(e, { zh: '分享日历加载失败，请重试。', en: 'Could not load the shared calendar.' })));
   }, [token]);
 
   const viewerTz = useMemo(() => {

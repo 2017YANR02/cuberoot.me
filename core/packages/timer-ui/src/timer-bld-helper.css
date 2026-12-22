@@ -86,14 +86,19 @@
   color: var(--muted-foreground);
 }
 
-.bld-helper-cfg-field .bld-helper-cfg-select,
+.bld-helper-cfg-field .bld-helper-cfg-select .compact-select-trigger,
 .bld-helper-input-wrap .bld-helper-input {
   background: var(--input);
   color: var(--foreground);
   border: 1px solid var(--border-default);
-  border-radius: 4px;
-  padding: 5px 8px;
+  border-radius: 999px;
+  padding: 5px 10px;
   font-size: 13px;
+  font-weight: 500;
+}
+.bld-helper-input-wrap .bld-helper-input {
+  border-radius: 8px;
+  font-weight: 400;
 }
 
 .bld-helper-input-wrap {

@@ -26,11 +26,12 @@
   overflow-wrap: anywhere;
 }
 
-.timer-info-toast-undo {
+.timer-info-toast-undo,
+.timer-info-toast-secondary {
   flex: 0 0 auto;
-  padding: 4px;
+  padding: 5px 8px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 999px;
   background: transparent;
   color: var(--accent);
   font: inherit;
@@ -38,7 +39,26 @@
   cursor: pointer;
 }
 
-.timer-info-toast-undo:hover { background: var(--shell-hover); }
+.timer-info-toast-secondary {
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.timer-info-toast-primary {
+  flex: 0 0 auto;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.timer-info-toast-undo:hover,
+.timer-info-toast-secondary:hover { background: var(--shell-hover); }
+.timer-info-toast-primary:hover { opacity: 0.86; }
 
 @media (max-width: 360px) {
   .timer-info-toast {

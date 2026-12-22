@@ -1,15 +1,13 @@
 'use client';
 
 /**
- * TimerFontPicker — 计时数字字体下拉选择器。原生 <select> 的 option 无法跨浏览器
- * 按字体渲染,故用自定义 trigger + popup(交互同 ListSelect:点击外部关闭),
- * 每个菜单项直接用对应字体渲染 0123456789,所见即所得。
- * 共享于 /timer 设置面板与 /alg 训练器 run 页;四档 id 与两边的持久化字段一致。
+ * TimerFontPicker — 计时数字字体选择器。每个选项直接用对应字体渲染示例字符，
+ * 所见即所得；基于 CompactSelect，桌面端为毛玻璃浮层，移动端收口为统一底部抽屉。
+ * 共享于 /timer 设置面板与 /alg 训练器 run 页；四档 id 与两边的持久化字段一致。
  */
 
-import { useEffect, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
-import { usePanelClamp } from './usePanelClamp';
+import { CompactSelect } from './CompactSelect';
+import './compact-select.css';
 import './timing-surface.css';
 import './scramble-strip.css';
 import './timer-font-picker.css';
@@ -54,73 +52,42 @@ export default function TimerFontPicker({
   /** 预览字重。默认按各档计时数字的字重(600/700);打乱字体按实际渲染字重传(如 400)。 */
   previewWeight?: number;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  usePanelClamp(open, panelRef, triggerRef);
-
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    // Safari and accessibility activation need not focus the clicked button.
-    // The open menu owns Escape even when focus remains in its parent dialog.
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      setOpen(false);
-      triggerRef.current?.focus({ preventScroll: true });
-    };
-    document.addEventListener('mousedown', handler);
-    document.addEventListener('keydown', onEscape, true);
-    return () => {
-      document.removeEventListener('mousedown', handler);
-      document.removeEventListener('keydown', onEscape, true);
-    };
-  }, [open]);
-
   const shown = options ? OPTIONS.filter(o => options.includes(o.id)) : OPTIONS;
   const current = shown.find(o => o.id === value) ?? shown[0];
+  const resolvedAriaLabel = ariaLabel ?? { zh: '计时器字体', en: 'Timer font' }[language];
 
   return (
-    <div ref={ref} className="tfp">
-      <button
-        ref={triggerRef}
-        type="button"
-        className="tfp-trigger"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={ariaLabel ?? { zh: '计时器字体', en: 'Timer font' }[language]}
-        onClick={() => setOpen(o => !o)}
-      >
-        <span className="tfp-digits" style={timerFontPreviewStyle(current.id, previewWeight)}>
-          {preview}
+    <CompactSelect<TimerFontOptionId>
+      className="tfp settings-row-compact-select"
+      triggerClassName="tfp-trigger"
+      popupClassName="tfp-popup"
+      ariaLabel={resolvedAriaLabel}
+      value={current.id}
+      valueText={current.label[language]}
+      label={(
+        <span className="tfp-preview">
+          <span className="tfp-digits" style={timerFontPreviewStyle(current.id, previewWeight)}>
+            {preview}
+          </span>
+          <span className="tfp-name">{current.label[language]}</span>
         </span>
-        <span className="tfp-name">{current.label[language]}</span>
-        <ChevronDown size={14} className="tfp-chevron" />
-      </button>
-      {open && (
-        <div ref={panelRef} className="tfp-popup" role="listbox" aria-label={ariaLabel}>
-          {shown.map(o => (
-            <button
-              key={o.id}
-              type="button"
-              role="option"
-              aria-selected={value === o.id}
-              className={`tfp-item${value === o.id ? ' is-active' : ''}`}
-              onClick={() => { onChange(o.id); setOpen(false); }}
-            >
-              <span className="tfp-digits" style={timerFontPreviewStyle(o.id, previewWeight)}>
-                {preview}
-              </span>
-              <span className="tfp-name">{o.label[language]}</span>
-            </button>
-          ))}
-        </div>
       )}
-    </div>
+      items={shown.map(o => ({
+        value: o.id,
+        ariaLabel: o.label[language],
+        label: (
+          <span className="tfp-item-content">
+            <span className="tfp-digits" style={timerFontPreviewStyle(o.id, previewWeight)}>
+              {preview}
+            </span>
+            <span className="tfp-name">{o.label[language]}</span>
+          </span>
+        ),
+      }))}
+      onChange={onChange}
+      mobileSheet
+      showArrow
+      dataNoTimer
+    />
   );
 }

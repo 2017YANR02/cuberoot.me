@@ -12,6 +12,7 @@
  * Ported from packages/client-vite/src/pages/memo/colpi/ColpiPage.tsx.
  */
 import LiquidGlassChips from '@/components/LiquidGlassChips';
+import { userErrorMessage } from '@/lib/user-error';
 import { ChevronDown } from '@app-foundation/icons/lucide';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useParams, usePathname } from 'next/navigation';
@@ -155,7 +156,7 @@ export default function ColpiClient() {
       setWordsByPair(bulk);
       setRecent(rec);
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : String(e));
+      setLoadError(userErrorMessage(e, { zh: '编码表加载失败，请重试。', en: 'Could not load letter scheme.' }));
     } finally {
       setLoading(false);
     }
@@ -369,7 +370,7 @@ export default function ColpiClient() {
       setFormCategory('unspecified');
       showToast(tr({ zh: '已提交', en: 'Submitted' }));
     } catch (e) {
-      showToast(e instanceof Error ? e.message : String(e));
+      showToast(userErrorMessage(e, { zh: '操作失败，请重试。', en: 'Action failed. Please try again.' }));
     }
   };
 
@@ -401,7 +402,7 @@ export default function ColpiClient() {
       showToast(tr({ zh: '已保存', en: 'Saved'
     }));
     } catch (e) {
-      showToast(e instanceof Error ? e.message : String(e));
+      showToast(userErrorMessage(e, { zh: '操作失败，请重试。', en: 'Action failed. Please try again.' }));
     }
   };
 
@@ -418,7 +419,7 @@ export default function ColpiClient() {
       showToast(tr({ zh: '已删除', en: 'Deleted'
     }));
     } catch (e) {
-      showToast(e instanceof Error ? e.message : String(e));
+      showToast(userErrorMessage(e, { zh: '操作失败，请重试。', en: 'Action failed. Please try again.' }));
     }
   };
 
@@ -435,7 +436,7 @@ export default function ColpiClient() {
         updateScoreLocal(w.id, r.score, r.myVote);
       }
     } catch (e) {
-      showToast(e instanceof Error ? e.message : String(e));
+      showToast(userErrorMessage(e, { zh: '操作失败，请重试。', en: 'Action failed. Please try again.' }));
     }
   };
 

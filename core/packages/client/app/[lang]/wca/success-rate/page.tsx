@@ -10,6 +10,7 @@ import Paginator from '@/components/wca-stats/Paginator';
 import WcaEventSelector from '@/components/WcaEventSelector';
 import { Flag } from '@/components/Flag';
 import { apiUrl } from '@/lib/api-base';
+import { userErrorMessage } from '@/lib/user-error';
 import RegionCountrySelect from '@/components/wca-stats/RegionCountrySelect';
 import { useCountries } from '@/components/wca-stats/useCountries';
 import '../_wca_stats_extra.css';
@@ -72,7 +73,7 @@ function SuccessRatePageInner() {
     fetch(apiUrl(`/v1/wca/success-rate?${qs.toString()}`), { signal: controller.signal })
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then(j => { if (!controller.signal.aborted) setData(j); })
-      .catch(e => { if (!controller.signal.aborted) setError(e.message); })
+      .catch(e => { if (!controller.signal.aborted) setError(userErrorMessage(e, { zh: '数据加载失败，请重试。', en: 'Could not load data.' })); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [event, country, minAttempted, page, size]);

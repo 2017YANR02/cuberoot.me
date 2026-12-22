@@ -249,8 +249,9 @@ describe('Apple installed iframe bridge', () => {
     send(mobileEmbedInitMessage('account'));
     const item = button('<div data-mobile-auth-entry><button data-mobile-auth-provider="apple">Apple</button></div>');
     const handler = vi.fn(); item.addEventListener('click', handler);
-    mocks.post.mockClear(); item.click();
-    expect(mocks.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Update the CubeRoot app'));
+    mocks.post.mockClear(); act(() => { item.click(); });
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Update the CubeRoot app');
+    expect(mocks.alert).not.toHaveBeenCalled();
     expect(mocks.post).not.toHaveBeenCalled();
     expect(handler).not.toHaveBeenCalled();
   });
@@ -271,7 +272,8 @@ describe('Apple installed iframe bridge', () => {
     expect(JSON.stringify(request)).not.toContain('iframe-session');
     expect(handler).not.toHaveBeenCalled();
     send(mobileEmbedAccountManageResultMessage(true, request.requestId));
-    vi.advanceTimersByTime(15_000);
+    act(() => { vi.advanceTimersByTime(15_000); });
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
     expect(mocks.alert).not.toHaveBeenCalled();
   });
 
@@ -279,7 +281,8 @@ describe('Apple installed iframe bridge', () => {
     send(mobileEmbedInitMessage('account', { authProviders: ['apple'], accountManagement: true }));
     button('<button data-mobile-account-link="apple">Link</button>').click();
     send(mobileEmbedAccountManageResultMessage(true, 'different-request'));
-    vi.advanceTimersByTime(15_000);
-    expect(mocks.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Could not open the system browser'));
+    act(() => { vi.advanceTimersByTime(15_000); });
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Could not open the system browser');
+    expect(mocks.alert).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { userErrorMessage } from '@/lib/user-error';
 import type { AlgCase, AlgEntry, AlgFile, AlgPuzzle } from '@cuberoot/shared/alg';
 import { useSimText as useT } from './useSimText';
 import { algLibraryKey, loadLibrarySource, subscribeAlgLibrary } from '@/lib/alg-library-cache';
@@ -40,7 +41,7 @@ export function useSimAlgSet(puzzle: AlgPuzzle | undefined, set: string, open: b
             return;
           }
         }
-        setError(err instanceof Error ? err.message : String(err));
+        setError(userErrorMessage(err, { zh: '公式生成失败，请重试。', en: 'Could not generate algorithm options.' }));
       }
     }
     void refresh();

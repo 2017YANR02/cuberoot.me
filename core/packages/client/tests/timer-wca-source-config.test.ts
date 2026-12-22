@@ -221,7 +221,7 @@ describe('shared controlled WCA source UI', () => {
     await act(async () => root.render(createElement(Harness, { sourceAdapter, competitionFilters })));
     expect([...document.querySelectorAll('[role="option"]')].map((el) => el.textContent))
       .toEqual(['usRecent Open 2026-08-29~30', 'USBoundary Open 2026-08-23~24']);
-    expect(host.querySelector('select[aria-label="Real-scramble range"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Real-scramble range"]')).toBeNull();
     const input = host.querySelector<HTMLInputElement>('input[aria-label="Search competition"]')!;
     await act(async () => setSearchValue(input, 'OtherCountry'));
     expect(document.querySelectorAll('[role="option"]')).toHaveLength(0);
@@ -272,26 +272,31 @@ describe('shared controlled WCA source UI', () => {
       document.querySelector<HTMLButtonElement>('[role="option"]')!.click();
     });
     await vi.waitFor(() => expect(host.textContent).toContain('示例公开赛 2026'));
-    await vi.waitFor(() => expect(host.querySelector('select[aria-label="Round"]')).not.toBeNull());
+    await vi.waitFor(() => expect(host.querySelector('button[aria-label="Round"]')).not.toBeNull());
 
-    const round = host.querySelector<HTMLSelectElement>('select[aria-label="Round"]')!;
-    expect([...round.options].map((option) => option.value)).toEqual(['', '1', 'f']);
+    const round = host.querySelector<HTMLButtonElement>('button[aria-label="Round"]')!;
+    await act(async () => round.click());
+    expect([...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].map((option) => option.textContent))
+      .toEqual(['All', 'round-1', 'round-f']);
     await act(async () => {
-      round.value = '1';
-      round.dispatchEvent(new Event('change', { bubbles: true }));
+      [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+        .find((option) => option.textContent === 'round-1')!.click();
     });
-    const group = host.querySelector<HTMLSelectElement>('select[aria-label="Group"]')!;
-    expect([...group.options].map((option) => option.value)).toEqual(['', 'A', 'AA']);
+    const group = host.querySelector<HTMLButtonElement>('button[aria-label="Group"]')!;
+    await act(async () => group.click());
+    expect([...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].map((option) => option.textContent))
+      .toEqual(['All', 'Group A', 'Group AA']);
     await act(async () => {
-      group.value = 'AA';
-      group.dispatchEvent(new Event('change', { bubbles: true }));
+      [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+        .find((option) => option.textContent === 'Group AA')!.click();
     });
-    expect(group.value).toBe('AA');
+    expect(group.textContent).toBe('Group AA');
 
-    const mode = host.querySelector<HTMLSelectElement>('select[aria-label="Real-scramble range"]')!;
+    const mode = host.querySelector<HTMLButtonElement>('button[aria-label="Real-scramble range"]')!;
+    await act(async () => mode.click());
     await act(async () => {
-      mode.value = 'date';
-      mode.dispatchEvent(new Event('change', { bubbles: true }));
+      [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+        .find((option) => option.textContent === 'Date')!.click();
     });
     expect(host.querySelector('input[aria-label="Date range"]')).not.toBeNull();
   });
@@ -349,7 +354,7 @@ describe('shared controlled WCA source UI', () => {
     });
     await vi.waitFor(() => expect(loadCompetitionScrambles).toHaveBeenCalledTimes(2));
     await vi.waitFor(() => expect(
-      host.querySelector('select[aria-label="Round"]'),
+      host.querySelector('button[aria-label="Round"]'),
     ).not.toBeNull());
   });
 

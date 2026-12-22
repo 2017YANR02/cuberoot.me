@@ -15,6 +15,7 @@ import AppLink from '@/components/AppLink';
 import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { submitFeedback, uploadFeedbackImage, uploadFeedbackVideo } from '@/lib/feedback-api';
 import { prepareImageUpload } from '@/lib/image-upload';
+import { formatUserError } from '@cuberoot/shared/user-error';
 import './feedback-modal.css';
 
 interface Props {
@@ -150,7 +151,7 @@ export default function FeedbackModal({ lang, onClose: onClosed, embedded = fals
       try { window.dispatchEvent(new CustomEvent('clawd:state', { detail: 'happy' })); } catch { /* noop */ }
       setTimeout(onClose, 1800);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(formatUserError(e, lang, { zh: '提交失败，请稍后重试。', en: 'Could not send feedback. Please try again.' }));
       setSubmitting(false);
     }
   };

@@ -369,9 +369,8 @@ describe('installed App GAN lifecycle integration', () => {
     expect(container.querySelector('.app-shell--appearance')).not.toBeNull();
     expect(container.querySelector('iframe')).toBeNull();
 
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Language"]')!.click());
-    const chinese = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
-      .find(option => option.textContent?.trim() === '简体中文')!;
+    const chinese = [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Language"] button')]
+      .find(option => option.textContent?.trim() === '中')!;
     await act(async () => chinese.click());
     expect(readAppearancePreferences().locale).toBe('zh');
     expect(localStorage.getItem('trainer-lang')).toBe('zh');
@@ -388,6 +387,9 @@ describe('installed App GAN lifecycle integration', () => {
     };
     await act(async () => root.render(<App host={accountHost} />));
     await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Me"]')!.click());
+    const signInCta = container.querySelector<HTMLButtonElement>('.installed-account-signin-cta')!;
+    expect(signInCta).not.toBeNull();
+    await act(async () => signInCta.click());
     const form = container.querySelector('.installed-account-signin')!;
     expect(form).not.toBeNull();
     expect(form.querySelector('input')).not.toBeNull();
@@ -1069,10 +1071,10 @@ describe('installed App GAN lifecycle integration', () => {
       window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ', bubbles: true }));
     });
     expect(phase).toBe('idle');
-    const category = dialog.querySelector<HTMLSelectElement>('.settings-category-select')!;
-    await act(async () => { category.value = 'appearance'; category.dispatchEvent(new Event('change', { bubbles: true })); });
+    const appearanceBtn = dialog.querySelector<HTMLButtonElement>('.settings-category-button[data-category="appearance"]')!;
+    await act(async () => appearanceBtn.click());
     await act(async () => dialog.querySelector<HTMLButtonElement>('.tfp-trigger')!.click());
-    const sans = [...document.querySelectorAll<HTMLButtonElement>('.tfp-item')].find(node => node.textContent?.includes('SF Pro'))!;
+    const sans = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(node => node.textContent?.includes('SF Pro'))!;
     await act(async () => sans.click());
     await settle();
     expect((memory.data as TimerStoreData).settings.timerFont).toBe('sans');
@@ -1089,11 +1091,11 @@ describe('installed App GAN lifecycle integration', () => {
     const resetState = vi.fn();
     await act(async () => setRadio({ ...radio, disconnect, resetState }));
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Settings"]')!.click());
-    const selector = document.querySelector<HTMLSelectElement>('.settings-modal .shell-players-select')!;
-    await act(async () => {
-      selector.value = mode;
-      selector.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    const trigger = document.querySelector<HTMLButtonElement>('.settings-modal .shell-players-select .compact-select-trigger')!;
+    await act(async () => trigger.click());
+    const option = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+      .find((node) => node.textContent === `${mode}P`)!;
+    await act(async () => option.click());
     // The first battle loads its module. Never exercise the solo device
     // shortcut behind the settings panel while that transition is pending.
     await act(async () => vi.dynamicImportSettled());
@@ -1266,11 +1268,15 @@ describe('installed App GAN lifecycle integration', () => {
     const clipboard = vi.spyOn(host, 'writeClipboardText');
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Settings"]')!.click());
     const dialog = document.querySelector<HTMLElement>('.settings-modal')!;
-    const category = dialog.querySelector<HTMLSelectElement>('.settings-category-select')!;
-    await act(async () => { category.value = 'appearance'; category.dispatchEvent(new Event('change', { bubbles: true })); });
-    const select = dialog.querySelector<HTMLSelectElement>('[data-setting-id="settings.appearance.scramble-click-action"] select')!;
-    expect(select.value).toBe('start');
-    await act(async () => { select.value = action; select.dispatchEvent(new Event('change', { bubbles: true })); });
+    const appearanceBtn = dialog.querySelector<HTMLButtonElement>('.settings-category-button[data-category="appearance"]')!;
+    await act(async () => appearanceBtn.click());
+    const clickActionTrigger = dialog.querySelector<HTMLButtonElement>('[data-setting-id="settings.appearance.scramble-click-action"] .compact-select-trigger')!;
+    expect(clickActionTrigger.textContent).toBe('Start timing');
+    await act(async () => clickActionTrigger.click());
+    const actionLabel = { copy: 'Copy to clipboard', none: 'Nothing', next: 'Next scramble' }[action];
+    const actionOption = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+      .find(node => node.textContent === actionLabel)!;
+    await act(async () => actionOption.click());
     await settle();
     await act(async () => dialog.querySelector<HTMLButtonElement>('.settings-modal-close')!.click());
     const moves = container.querySelector<HTMLElement>('.scramble-moves')!;
@@ -1506,11 +1512,8 @@ it('blocks cube starts in full statistics and Back closes the dialog before hist
 it('opens a tool from the gear, blocks cube starts, and routes Back through its nested picker', async () => {
   expect(container.querySelector('.more-menu-btn')).toBeNull();
   await act(async () => container.querySelector<HTMLButtonElement>('.timer-solo-topbar .settings-popover-trigger')!.click());
-  const categories = document.querySelector<HTMLSelectElement>('.settings-category-select')!;
-  await act(async () => {
-    categories.value = 'scramble';
-    categories.dispatchEvent(new Event('change', { bubbles: true }));
-  });
+  const scrambleBtn = document.querySelector<HTMLButtonElement>('.settings-category-button[data-category="scramble"]')!;
+  await act(async () => scrambleBtn.click());
   await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.timer-settings-action')].find(button => button.textContent === 'Bulk scrambles')!.click());
   await vi.waitFor(async () => { await settle(); expect(document.querySelector('.bulk-scramble-modal')).not.toBeNull(); });
   expect(document.querySelector('.settings-modal')).toBeNull();

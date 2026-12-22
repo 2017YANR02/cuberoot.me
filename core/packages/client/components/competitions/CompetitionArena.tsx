@@ -23,6 +23,7 @@ import {
   type CompetitionBracketMatch, type CompetitionBracketStanding, type CompetitionRegistration, type CompetitionSolveMetrics, type OnlineCompetition,
 } from '@/lib/online-competition-api';
 import { persistItem } from '@/lib/safe-storage';
+import { userErrorMessage } from '@/lib/user-error';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
 import '@app-foundation/navigation-ui/resize-divider.css';
 import { useCompetitionCube } from './useCompetitionCube';
@@ -68,7 +69,7 @@ function useReady(enabled: boolean, ready: (key: string) => Promise<unknown>, re
       if (!active || sending) return;
       sending = true;
       try { await action(key); if (active) { setError(''); refresh(); } }
-      catch (cause) { if (active) setError(cause instanceof Error ? cause.message : String(cause)); }
+      catch (cause) { if (active) setError(userErrorMessage(cause, { zh: '操作未完成，请稍后重试。', en: 'Action failed. Please try again.' })); }
       finally { sending = false; }
     };
     void submit();

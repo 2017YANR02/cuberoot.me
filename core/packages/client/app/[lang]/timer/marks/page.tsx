@@ -24,6 +24,7 @@ import { useFlagData } from '@/hooks/useFlagData';
 import { compFlagIso2 } from '@/lib/country-flags';
 import { compSourceLine } from '@/lib/comp-schedule';
 import { tr } from '@/i18n/tr';
+import { useTimerConfirmController } from '@cuberoot/timer-ui';
 import { fetchRecentMarks, deleteMarkById, type RecentMark } from '../_lib/marks';
 import { formatMs } from '../_lib/stats';
 import './marks.css';
@@ -38,6 +39,7 @@ function fmtDate(epochSec: number): string {
 function MarksFeed() {
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
+  const confirmController = useTimerConfirmController(tr({ zh: 'zh', en: 'en' }));
   const user = useAuthUser();
   // 所有权键(与服务端一致):非 WCA 账号也能筛「只看我的」/ 删自己的标记。展示链接仍用真实 wcaId。
   const myKey = user ? computeOwnerKey(user.uid, user.wcaId) : '';
@@ -107,16 +109,26 @@ function MarksFeed() {
       ? tr({ zh: '删除这条标记?', en: 'Delete this mark?' })
       : tr({ zh: `以管理员身份删除 ${displayCuberName(m.name, isZh) || m.wcaId} 的这条标记?`,
              en: `Delete ${displayCuberName(m.name, isZh) || m.wcaId}'s mark as admin?` });
-    if (!window.confirm(msg)) return;
+    const confirmed = await confirmController.confirm({
+      message: msg,
+      confirmLabel: tr({ zh: '删除', en: 'Delete' }),
+      cancelLabel: tr({ zh: '取消', en: 'Cancel' }),
+      destructive: true,
+    });
+    if (!confirmed) return;
     setDeleting(m.id);
     try {
       await deleteMarkById(m.id);
       setMarks((cur) => (cur ?? []).filter((x) => x.id !== m.id));
     } catch {
-      window.alert(tr({ zh: '删除失败,稍后再试。', en: 'Delete failed — try again.' }));
+      await confirmController.confirm({
+        message: tr({ zh: '删除失败，稍后再试。', en: 'Delete failed — try again.' }),
+        confirmLabel: tr({ zh: '知道了', en: 'OK' }),
+        alertOnly: true,
+      });
     }
     setDeleting(null);
-  }, [user, isZh]);
+  }, [confirmController, user, myKey, isZh]);
 
   return (
     <div className="scrmarks-page">
@@ -225,6 +237,7 @@ function MarksFeed() {
                               })}
         </button>
       )}
+      {confirmController.dialog}
     </div>
   );
 }

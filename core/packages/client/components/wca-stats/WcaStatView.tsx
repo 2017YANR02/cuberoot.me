@@ -11,6 +11,7 @@
 // render helpers, and the 8 sub-view components live in the sibling
 // WcaStatView.{types,cells,views} modules (split out 2026-07 — no behavior change).
 import BoolToggle from '@/components/BoolToggle';
+import { userErrorMessage } from '@/lib/user-error';
 import PageHeading from '@/components/PageHeading';
 import { SearchInput } from '@/components/SearchInput';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
@@ -142,7 +143,7 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
       })
       .catch(err => {
         if (!active) return;
-        setError(err.message);
+        setError(userErrorMessage(err, { zh: '统计数据加载失败，请重试。', en: 'Could not load statistics. Please try again.' }));
         setLoading(false);
       });
     return () => { active = false; };

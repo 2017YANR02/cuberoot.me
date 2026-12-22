@@ -371,4 +371,27 @@ describe('useInstalledSmartCube', () => {
     expect(cube.lastMove).toBe('');
     expect(cube.facelets).toBe('');
   });
+
+  it('returns to idle without an error message when the user cancels the native picker', async () => {
+    await act(async () => { await cube.disconnect(); });
+    vi.mocked(transport.requestDevice).mockRejectedValueOnce(new Error('Smart cube selection cancelled'));
+    await act(async () => { await cube.connect().catch(() => undefined); });
+    expect(cube.phase).toBe('idle');
+    expect(cube.error).toBeNull();
+  });
+
+  it('never leaks raw English native Bluetooth errors in Chinese mode', async () => {
+    await act(async () => { await cube.disconnect(); });
+    function ZhHarness() {
+      cube = useInstalledSmartCube(() => transport, { language: 'zh', onMove: state.onMove, onSolved: state.onSolved });
+      useEffect(() => undefined);
+      return <output>{`${cube.phase}:${cube.error ?? ''}`}</output>;
+    }
+    await act(async () => root.render(<ZhHarness />));
+    vi.mocked(transport.requestDevice).mockRejectedValueOnce(new Error('GATT Server is disconnected'));
+    await act(async () => { await cube.connect().catch(() => undefined); });
+    expect(cube.phase).toBe('error');
+    expect(cube.error).toMatch(/[\u4e00-\u9fff]/);
+    expect(cube.error).not.toMatch(/GATT|disconnected/i);
+  });
 });

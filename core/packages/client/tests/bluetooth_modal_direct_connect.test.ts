@@ -195,13 +195,14 @@ describe('BluetoothModal direct connection attempt', () => {
     expect(modal().querySelector('.bt-connect-btn')).toBeNull();
 
     await act(async () => {
-      rejectAttempt(new BluetoothConnectError('picker', '用户取消选择'));
+      rejectAttempt(new BluetoothConnectError('gatt', new Error('GATT Server is disconnected')));
       await connectAttempt.catch(() => {});
     });
 
     const failure = modal().querySelector('[role="alert"]')?.textContent ?? '';
     expect(failure).toContain('Connection failed');
-    expect(failure).toContain('用户取消选择');
+    expect(failure).toContain('Bluetooth connection failed');
+    expect(failure).not.toContain('GATT Server is disconnected');
     expect(failure).not.toContain('This device model is not currently supported');
     expect(failure).toContain('Only smart 3x3 cubes are supported');
     for (const model of ['GAN356 i Carry', 'GAN Mini ui FreePlay', 'GAN12 ui FreePlay', 'V10 AI / V11 AI', 'Super WeiLong V2', 'QYSC', 'Tornado V4', 'GoCube / GoCube Edge', 'Rubik’s Connected', 'GiiKER i3']) {
@@ -211,7 +212,32 @@ describe('BluetoothModal direct connection attempt', () => {
     expect(modal().textContent).toContain('Retry connection');
   });
 
-  it('preserves the native privacy error when retrying a connection', async () => {
+  it('returns cleanly to idle without showing an error when the user cancels device selection', async () => {
+    let rejectAttempt!: (reason: unknown) => void;
+    const connectAttempt = new Promise<void>((_resolve, reject) => {
+      rejectAttempt = reject;
+    });
+
+    await act(async () => {
+      root.render(createElement(BluetoothModal, {
+        isZh: true,
+        cube: disconnectedCube,
+        onClose: vi.fn(),
+        onConnect: vi.fn(() => Promise.resolve()),
+        connectAttempt,
+      }));
+    });
+
+    await act(async () => {
+      rejectAttempt(new BluetoothConnectError('picker', 'Smart cube selection cancelled'));
+      await connectAttempt.catch(() => {});
+    });
+
+    expect(modal().querySelector('[role="alert"]')).toBeNull();
+    expect(modal().textContent).not.toContain('Smart cube selection cancelled');
+  });
+
+  it('localizes the native privacy error cleanly for both English and Chinese users', async () => {
     const privacyError = '小程序尚未在隐私协议中声明蓝牙用途，请联系开发者';
     await act(async () => {
       root.render(createElement(BluetoothModal, {
@@ -223,9 +249,21 @@ describe('BluetoothModal direct connection attempt', () => {
     });
     const connect = modal().querySelector<HTMLButtonElement>('.bt-connect-btn')!;
     await act(async () => connect.click());
-    const failure = modal().querySelector('[role="alert"]')?.textContent ?? '';
-    expect(failure).toContain(privacyError);
-    expect(failure).not.toContain('This device model is not currently supported');
+    const enFailure = modal().querySelector('[role="alert"]')?.textContent ?? '';
+    expect(enFailure).toContain('Bluetooth usage is not yet declared in the mini program privacy settings.');
+    expect(enFailure).not.toContain(privacyError);
+
+    await act(async () => {
+      root.render(createElement(BluetoothModal, {
+        isZh: true,
+        cube: disconnectedCube,
+        onClose: vi.fn(),
+        onConnect: vi.fn(async () => { throw new Error(privacyError); }),
+      }));
+    });
+    await act(async () => modal().querySelector<HTMLButtonElement>('.bt-connect-btn')!.click());
+    const zhFailure = modal().querySelector('[role="alert"]')?.textContent ?? '';
+    expect(zhFailure).toContain(privacyError);
   });
 
   it('keeps the essential connected-cube facts and recovery actions', async () => {
@@ -326,11 +364,11 @@ describe('BluetoothModal direct connection attempt', () => {
     ]);
     expect(actions.style.flexDirection).toBe('');
     const mobileActionRule = sharedDeviceCss.match(
-      /@media\s*\(max-width:\s*480px\)[\s\S]*?\.timer-smart-cube-device__action\s*\{([^}]*)\}/,
+      /@media\s*\(max-width:\s*640px\)[\s\S]*?\.timer-smart-cube-device__action\s*\{([^}]*)\}/,
     )?.[1] ?? '';
     expect(mobileActionRule).toContain('flex: 1 1 auto;');
     expect(mobileActionRule).toContain('min-width: max-content;');
-    expect(mobileActionRule).toContain('padding: 7px 8px;');
+    expect(mobileActionRule).toContain('padding: 7px 12px;');
     expect(mobileActionRule).toContain('white-space: nowrap;');
   });
 
@@ -425,7 +463,7 @@ describe('BluetoothModal direct connection attempt', () => {
     expect(add.textContent).toBe('Connect next');
     await act(async () => add.click());
     expect(onConnectNext).toHaveBeenCalledOnce();
-    expect(modal().querySelector('[role="alert"]')?.textContent).toBe('Error: The second cube could not connect');
+    expect(modal().querySelector('[role="alert"]')?.textContent).toBe('Could not connect to the smart cube. Wake it, keep it nearby, and try again.');
     expect(modal().textContent).toContain('GAN16ui');
     expect(disconnect).not.toHaveBeenCalled();
   });

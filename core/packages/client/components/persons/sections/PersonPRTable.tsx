@@ -10,6 +10,7 @@ import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { fetchPersonBestRanks, fetchPersonSor, fetchPersonSubset, fetchPlayerBest, type WcaPersonProfile, type WcaResultRow, type PersonBestRanksResponse, type PersonSorResponse, type SorMetricCell, type SorMetricBest } from '@/lib/wca-person-api';
 import { ClearButton } from '@/components/ClearButton';
+import { userErrorMessage } from '@/lib/user-error';
 import { countryName } from '@/lib/country-name';
 import { countPodiumByEvent } from '../logic/podium';
 import { isMbldEvent, computeMbfMo3 } from '@/lib/mbf-average';
@@ -76,7 +77,7 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
     setHistLoading(true);
     fetchPersonBestRanks(profile.person.wca_id)
       .then((j) => { setHist(j); setHistError(null); })
-      .catch((e) => setHistError(String(e?.message ?? e)))
+      .catch((e) => setHistError(userErrorMessage(e, { zh: '历史排名加载失败，请重试。', en: 'Could not load historical ranks.' })))
       .finally(() => setHistLoading(false));
   }, [mode, hist, histLoading, profile.person.wca_id]);
 

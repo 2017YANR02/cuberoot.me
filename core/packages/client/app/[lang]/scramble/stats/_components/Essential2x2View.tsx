@@ -1,5 +1,6 @@
 'use client';
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { userErrorMessage } from '@/lib/user-error';
 import { VariantSelect } from '@/components/VariantSelect';
 import '@cuberoot/timer-ui/compact-select.css';
 
@@ -119,7 +120,7 @@ export default function Essential2x2View({ isZh, view }: { isZh: boolean; view: 
 
   useEffect(() => {
     let alive = true;
-    fetchEssential2x2().then((d) => { if (alive) setData(d); }).catch((e) => { if (alive) setError(String(e)); });
+    fetchEssential2x2().then((d) => { if (alive) setData(d); }).catch((e) => { if (alive) setError(userErrorMessage(e, { zh: '数据加载失败，请重试。', en: 'Could not load data.' })); });
     return () => { alive = false; };
   }, []);
 
@@ -128,7 +129,7 @@ export default function Essential2x2View({ isZh, view }: { isZh: boolean; view: 
     setCasesLoading(true);
     fetchEssential2x2Cases()
       .then((d) => setCases(d.rows))
-      .catch((e) => setCasesError(String(e)))
+      .catch((e) => setCasesError(userErrorMessage(e, { zh: '样例加载失败，请重试。', en: 'Could not load cases.' })))
       .finally(() => setCasesLoading(false));
   };
 

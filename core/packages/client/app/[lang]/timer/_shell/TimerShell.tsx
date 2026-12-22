@@ -25,7 +25,7 @@ import AppLink from '@/components/AppLink';
  * links must not briefly mount the ordinary timer and its input listeners.
  */
 
-import { TimerNetOutboxNotice } from '@cuberoot/timer-ui';
+import { TimerConfirmProvider, TimerNetOutboxNotice } from '@cuberoot/timer-ui';
 import { netRecordingOutbox, timerWriteFailed, exportJson } from '../_lib/storage/db';
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -216,8 +216,9 @@ export default function TimerShell() {
       onSheetOpenChange={open => { if (!open) router.replace(pathname || '/timer'); }} />
     </SolverTargetContext.Provider>;
   }
+  const timerLanguage = tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh';
   if (training) {
-    return <WebTimerDevices><TimerTrainingWorkspace /></WebTimerDevices>;
+    return <TimerConfirmProvider language={timerLanguage}><WebTimerDevices><TimerTrainingWorkspace /></WebTimerDevices></TimerConfirmProvider>;
   }
 
   // After mount, if
@@ -226,31 +227,31 @@ export default function TimerShell() {
   // remounts the page — each view owns its own engine state.
   if (mounted && isNet) {
     return (
-      <>{notice}<NetBattleView
+      <TimerConfirmProvider language={timerLanguage}>{notice}<NetBattleView
         playersControl={playersControl}
         presenceControl={presenceControl}
         onPresenceChange={setPresenceReport}
         onExitNet={() => { void setRoomParam(null); void setPlayersParam(1); }}
-      /></>
+      /></TimerConfirmProvider>
     );
   }
   if (mounted && playerCount >= 2) {
     return (
-      <>{notice}<BattleView
+      <TimerConfirmProvider language={timerLanguage}>{notice}<BattleView
         playerCount={playerCount}
         playersControl={playersControl}
         onPracticeSelect={selectBattlePractice}
         presenceControl={presenceControl}
         onPresenceChange={setPresenceReport}
-      /></>
+      /></TimerConfirmProvider>
     );
   }
 
   return (
-    <WebTimerDevices>{notice}<SoloView
+    <TimerConfirmProvider language={timerLanguage}><WebTimerDevices>{notice}<SoloView
       playersControl={douyin ? null : playersControl}
       presenceControl={presenceControl}
       onPresenceChange={setPresenceReport}
-    /></WebTimerDevices>
+    /></WebTimerDevices></TimerConfirmProvider>
   );
 }

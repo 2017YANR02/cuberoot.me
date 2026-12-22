@@ -22,6 +22,8 @@ import {
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { CompactSelect } from './CompactSelect';
+import './compact-select.css';
 import { Spinner } from './Spinner';
 
 import {
@@ -533,18 +535,23 @@ export function TimerWcaSourceConfig({
     <div className="timer-wca-source-config" data-no-timer>
       {!settings.wcaComp && competitionFilters?.render(availableCountries)}
       <div className="timer-wca-source-toprow">
-        {!competitionFilters && <select
-          aria-label={labels.sourceMode}
-          className="timer-wca-source-select"
-          disabled={disabled}
-          onChange={(event) => onChange({
-            wcaScrambleMode: event.target.value as TimerWcaSourceMode,
-          })}
-          value={mode}
-        >
-          <option value="comp">{labels.comp}</option>
-          <option value="date">{labels.date}</option>
-        </select>}
+        {!competitionFilters && (
+          <CompactSelect<TimerWcaSourceMode>
+            ariaLabel={labels.sourceMode}
+            className="timer-wca-source-select"
+            dataNoTimer
+            disabled={disabled}
+            items={[
+              { value: 'comp', label: labels.comp },
+              { value: 'date', label: labels.date },
+            ]}
+            label={mode === 'comp' ? labels.comp : labels.date}
+            mobileSheet
+            onChange={(wcaScrambleMode) => onChange({ wcaScrambleMode })}
+            showArrow
+            value={mode}
+          />
+        )}
         {mode === 'date' && renderDateRange({
           ariaLabel: labels.dateRange,
           disabled,
@@ -741,34 +748,42 @@ export function TimerWcaSourceConfig({
 
       {mode === 'comp' && settings.wcaComp && options.hasEvent && (
         <div className="timer-wca-round-groups">
-          <label>
+          <div className="timer-wca-round-group-field">
             <span>{labels.round}</span>
-            <select
-              aria-label={labels.round}
+            <CompactSelect<string>
+              ariaLabel={labels.round}
+              className="timer-wca-source-select"
+              dataNoTimer
               disabled={disabled}
-              onChange={(event) => onChange({ wcaRound: event.target.value, wcaGroup: '' })}
+              items={[
+                { value: '', label: labels.all },
+                ...options.rounds.map((round) => ({ value: round, label: roundLabel(round) })),
+              ]}
+              label={settings.wcaRound ? roundLabel(settings.wcaRound) : labels.all}
+              mobileSheet
+              onChange={(wcaRound) => onChange({ wcaRound, wcaGroup: '' })}
+              showArrow
               value={settings.wcaRound}
-            >
-              <option value="">{labels.all}</option>
-              {options.rounds.map((round) => (
-                <option key={round} value={round}>{roundLabel(round)}</option>
-              ))}
-            </select>
-          </label>
-          <label>
+            />
+          </div>
+          <div className="timer-wca-round-group-field">
             <span>{labels.group}</span>
-            <select
-              aria-label={labels.group}
+            <CompactSelect<string>
+              ariaLabel={labels.group}
+              className="timer-wca-source-select"
+              dataNoTimer
               disabled={disabled || options.groups.length === 0}
-              onChange={(event) => onChange({ wcaGroup: event.target.value })}
+              items={[
+                { value: '', label: labels.all },
+                ...options.groups.map((group) => ({ value: group, label: labels.groupOption(group) })),
+              ]}
+              label={settings.wcaGroup ? labels.groupOption(settings.wcaGroup) : labels.all}
+              mobileSheet
+              onChange={(wcaGroup) => onChange({ wcaGroup })}
+              showArrow
               value={settings.wcaGroup}
-            >
-              <option value="">{labels.all}</option>
-              {options.groups.map((group) => (
-                <option key={group} value={group}>{labels.groupOption(group)}</option>
-              ))}
-            </select>
-          </label>
+            />
+          </div>
         </div>
       )}
     </div>

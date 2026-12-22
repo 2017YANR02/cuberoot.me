@@ -23,6 +23,7 @@ import {
 import { createPortal } from 'react-dom';
 
 import { ClearButton } from './ClearButton';
+import { useTimerConfirm } from './TimerConfirmDialog';
 import { modalFocusableElements } from './modal-focus';
 import { usePopoverDismiss } from './usePopoverDismiss';
 import {
@@ -124,10 +125,6 @@ const VIEWPORT_MARGIN = 8;
 const PANEL_GAP = 6;
 const MIN_PANEL_HEIGHT = 96;
 
-function defaultConfirm(message: string): boolean {
-  return window.confirm(message);
-}
-
 /**
  * Named-session control shared by Web, Android, and iOS. The host owns only
  * persistence; this component owns the exact dropdown, draft, focus, and
@@ -137,7 +134,7 @@ export function TimerSessionSwitcher({
   inlineActions = false, hideActions = false, trailing,
   activeSessionId,
   className,
-  confirm = defaultConfirm,
+  confirm,
   event,
   host,
   labels,
@@ -147,6 +144,10 @@ export function TimerSessionSwitcher({
   open: controlledOpen,
   viewportBottomInset = 0,
 }: TimerSessionSwitcherProps) {
+  const confirmDialog = useTimerConfirm();
+  const confirmAction = useCallback((message: string, confirmLabel: string) => (
+    confirm ? confirm(message) : confirmDialog({ message, destructive: true, confirmLabel })
+  ), [confirm, confirmDialog]);
   const [open, changeOpen] = useTimerOverlayControl({
     id: TIMER_OVERLAY_IDS.sessionSwitcher,
     onOpenChange,
@@ -355,7 +356,7 @@ export function TimerSessionSwitcher({
 
   const handleClear = (session: TimerSessionMeta) => {
     void run('clear', async () => {
-      if (!await confirm(labels.clearConfirmation(session.name))) return false;
+      if (!await confirmAction(labels.clearConfirmation(session.name), labels.clear)) return false;
       await host.clear(session.id);
     });
   };
@@ -363,7 +364,7 @@ export function TimerSessionSwitcher({
   const handleDelete = (session: TimerSessionMeta) => {
     if (sessions.length <= 1) return;
     void run('delete', async () => {
-      if (!await confirm(labels.deleteConfirmation(session.name))) return false;
+      if (!await confirmAction(labels.deleteConfirmation(session.name), labels.deleteSession)) return false;
       await host.delete(session.id);
     }, () => { successFocusRef.current = 'active'; });
   };

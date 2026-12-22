@@ -14,7 +14,9 @@ import { createPortal } from 'react-dom';
 import { normalizeMac } from '@cuberoot/shared/timer/external/mac';
 import { TIMER_SMART_CUBE_DEVICE_COPY, timerSmartCubeBatteryPercent, timerSmartCubeSignalLabel } from '@cuberoot/shared/timer/device-contract';
 import { useDialogMotion } from './useDialogMotion';
+import { useBottomSheetDrag } from './useBottomSheetDrag';
 import { useModalBackdrop } from './useModalDismiss';
+import './timer-bottom-sheet.css';
 import { ClearButton } from './ClearButton';
 import { Tooltip } from './Tooltip';
 import { usePanelClamp } from './usePanelClamp';
@@ -96,7 +98,8 @@ export function TimerSmartCubeDeviceModal({
   snapshot,
   title,
 }: TimerSmartCubeDeviceModalProps) {
-  const { motionRef, close: onClose } = useDialogMotion(onClosed);
+  const anchored = Boolean(anchorRef?.current);
+  const { motionRef, close: onClose } = useDialogMotion(onClosed, { sheet: !anchored });
   const copy = TIMER_SMART_CUBE_DEVICE_COPY[language];
   const [macInput, setMacInput] = useState('');
   const [macError, setMacError] = useState(false);
@@ -115,7 +118,6 @@ export function TimerSmartCubeDeviceModal({
   const resetSucceeded = connected && feedback === 'reset';
   const ConnectedIcon = resetSucceeded ? BadgeCheck : CircleCheck;
   const deviceName = snapshot.deviceName?.trim();
-  const anchored = Boolean(anchorRef?.current);
   const canConnect = capabilities ? capabilities.connect === true : onConnect !== undefined;
   const canDisconnect = capabilities ? capabilities.disconnect === true : onDisconnect !== undefined;
   const canReset = capabilities ? capabilities.reset === true : onResetState !== undefined;
@@ -127,6 +129,7 @@ export function TimerSmartCubeDeviceModal({
     || snapshot.phase === 'connecting';
   const closeBlocked = action === 'disconnect' || action === 'reset';
   closeBlockedRef.current = closeBlocked;
+  const sheetDrag = useBottomSheetDrag({ sheetRef: dialogRef, onClose: () => onCloseRef.current(), disabled: anchored || closeBlocked });
   const backdropProps = useModalBackdrop(() => onCloseRef.current(), closeBlocked);
   usePopoverDismiss(anchored && !closeBlocked, () => onCloseRef.current(), dialogRef, anchorRef);
   useLayoutEffect(() => {
@@ -316,7 +319,9 @@ export function TimerSmartCubeDeviceModal({
         ref={dialogRef}
         role="dialog"
         tabIndex={-1}
+        {...(anchored ? {} : sheetDrag)}
       >
+        {!anchored && <div className="timer-sheet-handle" data-sheet-handle aria-hidden="true" />}
         <button
           aria-label={copy.close}
           className="timer-smart-cube-device__close bt-modal-close"

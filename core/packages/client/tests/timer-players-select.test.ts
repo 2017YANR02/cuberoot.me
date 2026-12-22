@@ -22,9 +22,9 @@ describe('shared timer players select', () => {
     vi.restoreAllMocks();
   });
 
-  it('exposes every player mode and emits the selected value', () => {
+  it('exposes every player mode and emits the selected value', async () => {
     const onChange = vi.fn<(value: TimerPlayersValue) => void>();
-    act(() => {
+    await act(async () => {
       root.render(createElement(TimerPlayersSelect, {
         ariaLabel: 'Players',
         onlineLabel: 'Online',
@@ -34,20 +34,22 @@ describe('shared timer players select', () => {
       }));
     });
 
-    const select = host.querySelector('select');
-    expect(select).not.toBeNull();
-    expect([...select!.options].map((option) => option.textContent)).toEqual(['1P', '2P', '3P', '4P', 'Online']);
+    const trigger = host.querySelector<HTMLButtonElement>('.shell-players-select .compact-select-trigger');
+    expect(trigger).not.toBeNull();
+    expect(host.querySelector('select')).toBeNull();
+    expect(trigger!.textContent).toBe('1P');
 
-    act(() => {
-      select!.value = '3';
-      select!.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await act(async () => trigger!.click());
+    const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    expect(options.map((option) => option.textContent)).toEqual(['1P', '2P', '3P', '4P', 'Online']);
+
+    await act(async () => options[2]!.click());
     expect(onChange).toHaveBeenCalledWith(3);
 
-    act(() => {
-      select!.value = 'net';
-      select!.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await act(async () => trigger!.click());
+    const online = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+      .find((option) => option.textContent === 'Online')!;
+    await act(async () => online.click());
     expect(onChange).toHaveBeenLastCalledWith('net');
   });
 
@@ -63,6 +65,7 @@ describe('shared timer players select', () => {
     });
 
     expect(host.querySelector('select')).toBeNull();
+    expect(host.querySelector('.compact-select-trigger')).toBeNull();
     expect(host.querySelector('.shell-players-select--readonly')?.textContent).toBe('1P');
   });
 });

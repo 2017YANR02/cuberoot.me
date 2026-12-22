@@ -1,6 +1,7 @@
 import { StartupUpdateNotice } from './StartupUpdateNotice';
 import { BrowserBleBridgeSettings } from './BrowserBleBridgeSettings';
 import { isTimerCustomCube, timerEventNxnSize } from '@cuberoot/shared/timer';
+import { isBluetoothSelectionCancelled } from '@cuberoot/shared/user-error';
 import { AppearanceBackground, AppAppearanceSettings, runViewTransition, applyAppearancePreferences, persistAppearancePreferences, readAppearancePreferences } from './appearance';
 import { resolveAppearanceScheme, type AppearancePreferences } from '@cuberoot/shared/appearance';
 import { cubingAnnouncementLink } from '@cuberoot/shared/notification-push';
@@ -289,12 +290,14 @@ import {
   type TimerWcaSourceLabels,
   type TimerWcaDifficultyLabels,
   TimerSmartCubeSettingsFields,
+  TimerConfirmContext,
   NativeTimerMenuContext,
+  TimerHapticContext,
+  useTimerConfirmController,
   useAutoReady,
 } from '@cuberoot/timer-ui';
 import {
   Video,
-  Settings as SettingsIcon,
   Search,
   UserRound,
   X,
@@ -380,6 +383,7 @@ import { installedWebEntryUrl } from './web-surface-url';
 import { useDraggablePrimaryNavigation, usePrimaryNavigation, useTimerNavigationAvoidance } from './use-primary-navigation';
 import { NavigationDragLens } from './NavigationDragLens';
 import { PrimaryNavigationOptics } from './PrimaryNavigationOptics';
+import { readSystemAppearance, syncThemeColorMeta } from './system-appearance';
 import {
   solveMobileRandomDifficultyCase,
   solveMobileSmartCubeFixup,
@@ -412,7 +416,6 @@ const StageSolverDialog = lazy(() => import('./StageSolverDialog'));
 const SolveRecap = lazy(() => import('@cuberoot/timer-ui/solve-recap'));
 const MOBILE_EMBED_SURFACES = ['tools', 'account', 'competition'] as const;
 type WebSurface = typeof MOBILE_EMBED_SURFACES[number];
-type PublicPage = false | 'preloaded' | 'visited';
 function otherPublicTab(tab: 'tools' | 'competition') {
   return tab === 'tools' ? 'competition' : 'tools';
 }
@@ -449,6 +452,7 @@ type AppView = 'timer' | 'tools' | 'account' | 'competition' | 'history' | 'sett
 type PrimaryView = Extract<AppView, 'timer' | 'tools' | 'account' | 'competition'>;
 type ConnectionState = 'checking' | 'offline' | 'online';
 type WebSurfaceStatus = 'loading' | 'ready' | 'error';
+type PublicPage = false | 'preloaded' | 'visited';
 
 function siteUrl(language: SupportedLanguage): string {
   return language === 'zh' ? `${SITE_ORIGIN}/zh` : `${SITE_ORIGIN}/`;
@@ -583,6 +587,26 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     ));
     return () => animations.forEach(animation => animation.cancel());
   }, [accountScreen]);
+  const activePrimaryTab: PrimaryView = selectedView === 'tools' || selectedView === 'account' || selectedView === 'competition' ? selectedView : 'timer';
+  const previousPrimaryViewRef = useRef<PrimaryView>(activePrimaryTab);
+  useLayoutEffect(() => {
+    const previous = previousPrimaryViewRef.current;
+    previousPrimaryViewRef.current = activePrimaryTab;
+    if (previous === activePrimaryTab
+      || typeof window.Element.prototype.animate !== 'function'
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const target = activePrimaryTab === 'timer'
+      ? shellRef.current?.querySelector('.timer-solo-page, .battle-mode')
+      : activePrimaryTab === 'account'
+        ? shellRef.current?.querySelector('.installed-account-content, .web-surface--account:not([hidden])')
+        : shellRef.current?.querySelector('.web-surface:not([hidden])');
+    if (!target) return;
+    const animation = target.animate(
+      [{ opacity: 0.72, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 160, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+    );
+    return () => animation.cancel();
+  }, [activePrimaryTab]);
   const [settingsCategory, setSettingsCategory] = useState<TimerSettingCategoryId>('timer');
   const [timerMode, setTimerMode] = useState<TimerPlayersValue>(1);
   useEffect(() => {
@@ -804,7 +828,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const topbarPickerOpen = openOverlay === TIMER_OVERLAY_IDS.practiceContent
     || openOverlay === TIMER_OVERLAY_IDS.practiceMethod
     || openOverlay === TIMER_OVERLAY_IDS.puzzlePicker
-    || openOverlay === TIMER_OVERLAY_IDS.scrambleSource;
+    || openOverlay === TIMER_OVERLAY_IDS.scrambleSource
+    || openOverlay === TIMER_OVERLAY_IDS.smartCubeDevice
+    || openOverlay === TIMER_OVERLAY_IDS.smartTimerDevice;
   const videoReviewOpen = openOverlay === TIMER_OVERLAY_IDS.videoReview;
   const [localReviewDialogVisible, setLocalReviewDialogVisible] = useState(false);
   const videoReviewCoversNavigation = videoReviewOpen && (!host.videoReviewProcessing || localReviewDialogVisible);
@@ -837,6 +863,43 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const fallbackLanguage = preferredLanguage();
   const language = appearance?.locale ?? store?.settings.language ?? fallbackLanguage;
   const copy = COPY[language];
+  const triggerHaptic = useCallback((kind: 'selection' | 'impact' | 'warning') => {
+    host.triggerHaptic?.(kind);
+  }, [host]);
+  const confirmController = useTimerConfirmController(language, triggerHaptic);
+  const confirmControllerRef = useRef(confirmController);
+  confirmControllerRef.current = confirmController;
+  const effectiveDark = appearance ? resolveAppearanceScheme(appearance, systemDark) === 'dark' : systemDark;
+  const syncNativeSystemAppearance = useCallback((dark: boolean) => {
+    const resolved = readSystemAppearance(dark);
+    syncThemeColorMeta(resolved.background);
+    host.syncSystemAppearance?.(resolved);
+  }, [host]);
+  const rootMatchesAppearance = useCallback((pref: AppearancePreferences | null): boolean => {
+    if (!pref || typeof document === 'undefined') return true;
+    const root = document.documentElement;
+    if (pref.palette) {
+      if (root.dataset.palette !== pref.palette) return false;
+    } else {
+      if (root.dataset.palette) return false;
+      const expectedTheme = pref.theme === 'light' || pref.theme === 'dark' ? pref.theme : undefined;
+      if (root.dataset.theme !== expectedTheme) return false;
+    }
+    return (pref.contrast === 'soft') === (root.dataset.contrast === 'soft');
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    const sync = () => {
+      if (cancelled) return;
+      if (!rootMatchesAppearance(appearanceRef.current)) return;
+      syncNativeSystemAppearance(effectiveDark);
+    };
+    const frame = requestAnimationFrame(sync);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
+  }, [effectiveDark, appearance?.palette, appearance?.accent, appearance?.contrast, appearance?.theme, rootMatchesAppearance, syncNativeSystemAppearance]);
   const toolsWebUrl = installedWebEntryUrl(toolsEntryRoute
     ? siteRouteUrl(language, toolsEntryRoute)
     : siteUrl(language), language);
@@ -851,8 +914,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const auth = host.useAuth(language);
   const competitionWcaId = auth.session?.user.wcaId?.trim().toUpperCase() ?? '';
   const competitionOwner = String(auth.session?.user.uid ?? 'guest') + '/' + competitionWcaId;
-  const competitionEntry = useCompetitionEntry(view === 'competition', connection === 'online',
-    competitionOwner, competitionWcaId, webSurfaceRevision.competition, Boolean(openedWebViews.competition && !auth.loading));
+  const competitionEntry = useCompetitionEntry(
+    view === 'competition',
+    connection === 'online',
+    competitionOwner,
+    competitionWcaId,
+    webSurfaceRevision.competition,
+    openedWebViews.competition && !auth.loading,
+  );
   const competitionWebUrl = installedWebEntryUrl(siteRouteUrl(language, competitionEntry || COMPETITION_CENTER), language);
   const competitionKey = competitionOwner + '/' + competitionWebUrl;
   const accountAvatar = useMemo(() => sessionAvatarUrl(auth.session?.user, SITE_ORIGIN, false), [auth.session?.user]);
@@ -2225,12 +2294,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     if (accountDetails && !auth.loading && !auth.session) navigateAccount('home');
   }, [accountDetails, auth.loading, auth.session, navigateAccount]);
 
-  useLayoutEffect(() => {
-    if (view === 'account' && accountPage === 'home' && !auth.loading && !auth.accountReadError && !auth.session) {
-      navigateAccount('sign-in');
-    }
-  }, [view, accountPage, auth.loading, auth.accountReadError, auth.session, navigateAccount]);
-
   const retryWebSurface = useCallback((surface: WebSurface, automaticAccountRetry = false) => {
     clearWebSurfaceHandshake(surface);
     webBridgeReadyRef.current[surface] = false;
@@ -2298,13 +2361,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     )
   ), []);
   useEffect(() => {
-    if (preloadAllowed && !openedWebViews.tools) return preloadWebSurface('tools', 0);
-  }, [preloadAllowed, openedWebViews.tools, preloadWebSurface]);
+    if (preloadAllowed && !openedWebViews.tools) return preloadWebSurface('tools', host.toolsPreloadDelayMs ?? 0);
+  }, [preloadAllowed, openedWebViews.tools, host.toolsPreloadDelayMs, preloadWebSurface]);
   useEffect(() => {
     if (!preloadAllowed || auth.loading || !openedWebViews.tools || openedWebViews.competition) return;
-    const base = 650;
+    const base = host.toolsPreloadDelayMs || 650;
     return preloadWebSurface('competition', webSurfaceStatus.tools === 'ready' ? Math.min(350, base) : base + 900);
-  }, [preloadAllowed, auth.loading, openedWebViews.tools, openedWebViews.competition, webSurfaceStatus.tools, preloadWebSurface]);
+  }, [preloadAllowed, auth.loading, openedWebViews.tools, openedWebViews.competition, host.toolsPreloadDelayMs,
+    webSurfaceStatus.tools, preloadWebSurface]);
 
   useEffect(() => {
     for (const surface of MOBILE_EMBED_SURFACES) {
@@ -2519,9 +2583,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       });
     }
     if (next === 'account' && viewRef.current === 'account') navigateAccount('home');
+    if (viewRef.current !== next) triggerHaptic('selection');
     setView(next);
     return true;
-  }, [announce, connection, copy.finishAttemptFirst, navigateAccount, retryWebSurface, webSurfaceStatus.tools, webSurfaceStatus.competition]);
+  }, [announce, connection, copy.finishAttemptFirst, navigateAccount, retryWebSurface, triggerHaptic,
+    webSurfaceStatus.tools, webSurfaceStatus.competition]);
 
   const openAppAppearance = useCallback(() => {
     if (timingRunningRef.current || battleModeActiveRef.current || timerContextMutationBusyRef.current) {
@@ -2530,8 +2596,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }
     if (viewRef.current !== 'appearance') appearanceReturnRef.current = viewRef.current;
     cancelTimerArmRef.current();
+    triggerHaptic('selection');
     setView('appearance');
-  }, [announce, copy.finishAttemptFirst]);
+  }, [announce, copy.finishAttemptFirst, triggerHaptic]);
 
   const closeAppAppearance = useCallback(() => setView(appearanceReturnRef.current), []);
   useEffect(() => {
@@ -3006,7 +3073,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const accountPreview = isAccountDetailsPage(accountPage) && webPreview.account
     ? webPreview.account
-    : { page: `account/${accountPage}`, parent: accountPage === 'home' || accountPage === 'sign-in' ? null
+    : { page: `account/${accountPage}`, parent: accountPage === 'home' ? null
       : accountPage === 'recover-password' ? 'account/sign-in' : 'account/home' };
   const toolsPreview = webPreview.tools ?? { page: 'tools/home', parent: null };
   const timerPage = timerMode === 1 ? 'timer' : `timer/${timerMode}`;
@@ -3020,7 +3087,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const previewPage = view === 'appearance' ? 'appearance' : modal ? `${basePreview.page}/${modal}` : basePreview.page;
   const previewParent = view === 'appearance' || modal ? basePreview.page : basePreview.parent;
   const systemPreviewParent = !modal && (((view === 'tools' || view === 'competition') && webDepthRef.current[view] === 0)
-    || (view === 'account' && (accountPage === 'home' || accountPage === 'sign-in'))) ? 'timer' : previewParent;
+    || (view === 'account' && accountPage === 'home')) ? 'timer' : previewParent;
   const previewScope = String(auth.session?.user.uid ?? 'guest') + '/' + language;
   const cacheable = !(view === 'account' && (accountPage === 'sign-in' || accountPage === 'recover-password'));
   const previewReady = store !== null;
@@ -3034,9 +3101,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     let removeListener: (() => Promise<void>) | undefined;
     void host.addBackButtonListener((source) => {
       if (!active) return;
+      if (confirmControllerRef.current.dismiss()) return;
       if (toolsBlePickerRef.current) { toolsBlePickerRef.current.cancel(); return; }
       const current = viewRef.current;
-      if (current === 'account' && accountPageRef.current !== 'home' && accountPageRef.current !== 'sign-in' && webDepthRef.current.account === 0) {
+      if (current === 'account' && accountPageRef.current !== 'home' && webDepthRef.current.account === 0) {
         navigateAccount(accountPageRef.current === 'recover-password' ? 'sign-in' : 'home');
         return;
       }
@@ -3146,7 +3214,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         return shell.querySelector('.web-surface:not([hidden])');
       }
       if (current === 'account') {
-        if (accountPageRef.current === 'home' || accountPageRef.current === 'sign-in') return null;
+        if (accountPageRef.current === 'home') return null;
         return shell.querySelector('.installed-account, .web-surface--account:not([hidden])');
       }
       if (current === 'appearance') return shell.querySelector('.app-appearance-settings');
@@ -3783,7 +3851,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const name = await smartCube.connect(deviceId);
       announce(copy.smartCubeConnected(name));
     } catch (error) {
-      announce(copy.smartCubeError);
+      if (!isBluetoothSelectionCancelled(error)) announce(copy.smartCubeError);
       throw error;
     }
   }, [announce, copy, smartCube, revokeToolsBle]);
@@ -3852,7 +3920,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (token !== externalOperationRef.current || viewRef.current === 'tools' || viewRef.current === 'competition' || viewRef.current === 'account') return;
       await smartCube.scanDevices?.();
     } catch (error) {
-      announce(copy.smartCubeError);
+      if (!isBluetoothSelectionCancelled(error)) announce(copy.smartCubeError);
       throw error;
     }
   }, [announce, copy.smartCubeError, smartCube, revokeToolsBle]);
@@ -4064,7 +4132,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const animate = previous.theme !== next.theme || previous.palette !== next.palette
         || (previous.accent !== next.accent && !next.accent?.startsWith('#')) || previous.contrast !== next.contrast;
       runViewTransition(() => {
-        if (appearanceRef.current === next) applyAppearancePreferences(next);
+        if (appearanceRef.current === next) {
+          applyAppearancePreferences(next);
+          syncNativeSystemAppearance(resolveAppearanceScheme(next, systemDark) === 'dark');
+        }
       }, animate, 'appearance');
       if (next.locale !== previous.locale) {
         setAccountFrameLocale(current => fromAccount ? current ?? previous.locale : null);
@@ -4079,7 +4150,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         updateSettings({ theme: next.theme, language: next.locale });
       }
     } catch { announce(copy.actionFailed); }
-  }, [announce, copy.actionFailed, updateSettings, webSurfaceOrigin]);
+  }, [announce, copy.actionFailed, syncNativeSystemAppearance, systemDark, updateSettings, webSurfaceOrigin]);
 
   useEffect(() => {
     const receiveAccountAppearance = (event: MessageEvent) => {
@@ -4661,7 +4732,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     void (async () => {
       const text = await file.text();
       const preview = await repository.previewImport(text);
-      if (!window.confirm(copy.importConfirm(preview.incoming.solveCount, preview.current.solveCount))) return;
+      if (!await confirmControllerRef.current.confirm({
+        message: copy.importConfirm(preview.incoming.solveCount, preview.current.solveCount),
+        destructive: true,
+        confirmLabel: { zh: '导入', en: 'Import' }[language],
+      })) return;
       if (timer.machine.phase === 'running') {
         announce(copy.finishAttemptFirst);
         return;
@@ -4681,28 +4756,35 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     }).finally(() => {
       if (ownsContextMutation) endTimerContextMutation();
     });
-  }, [announce, beginTimerContextMutation, commitImportedStore, copy.actionFailed, copy.finishAttemptFirst, copy.importConfirm, copy.importTooLarge, endTimerContextMutation, recoverLatestStoreSnapshot, timer.cancelArm, timer.machine.phase]);
+  }, [announce, beginTimerContextMutation, commitImportedStore, copy.actionFailed, copy.finishAttemptFirst, copy.importConfirm, copy.importTooLarge, endTimerContextMutation, language, recoverLatestStoreSnapshot, timer.cancelArm, timer.machine.phase]);
 
   const undoImport = useCallback(() => {
-    if (!window.confirm(copy.undoImportConfirm)) return;
-    if (timer.machine.phase === 'running') {
-      announce(copy.finishAttemptFirst);
-      return;
-    }
-    if (!beginTimerContextMutation()) return;
-    timer.cancelArm();
-    const revision = storeSnapshotGateRef.current.beginMutation();
-    void repository.restoreImportRecovery().then((data) => {
-      commitImportedStore(revision, data);
-      setCanUndoImport(false);
-      announce(COPY[data.settings.language].undoImportSuccess);
-    }).catch(async () => {
-      await recoverLatestStoreSnapshot(revision).catch(() => undefined);
-      announce(copy.actionFailed);
-    }).finally(() => {
-      endTimerContextMutation();
-    });
-  }, [announce, beginTimerContextMutation, commitImportedStore, copy.actionFailed, copy.finishAttemptFirst, copy.undoImportConfirm, endTimerContextMutation, recoverLatestStoreSnapshot, timer.cancelArm, timer.machine.phase]);
+    void (async () => {
+      if (!await confirmControllerRef.current.confirm({
+        message: copy.undoImportConfirm,
+        destructive: true,
+        confirmLabel: { zh: '恢复', en: 'Restore' }[language],
+      })) return;
+      if (timer.machine.phase === 'running') {
+        announce(copy.finishAttemptFirst);
+        return;
+      }
+      if (!beginTimerContextMutation()) return;
+      timer.cancelArm();
+      const revision = storeSnapshotGateRef.current.beginMutation();
+      try {
+        const data = await repository.restoreImportRecovery();
+        commitImportedStore(revision, data);
+        setCanUndoImport(false);
+        announce(COPY[data.settings.language].undoImportSuccess);
+      } catch {
+        await recoverLatestStoreSnapshot(revision).catch(() => undefined);
+        announce(copy.actionFailed);
+      } finally {
+        endTimerContextMutation();
+      }
+    })();
+  }, [announce, beginTimerContextMutation, commitImportedStore, copy.actionFailed, copy.finishAttemptFirst, copy.undoImportConfirm, endTimerContextMutation, language, recoverLatestStoreSnapshot, timer.cancelArm, timer.machine.phase]);
 
   const openExternal = useCallback((event: ReactMouseEvent<HTMLAnchorElement>) => {
     if (!host.isInstalled()) return;
@@ -4747,17 +4829,25 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     if (!store || solves.length === 0) return;
     const eventName = timerEventPickerName(activeEvent, language);
     const confirmation = timerClearCurrentEventConfirmation(eventName, solves.length)[language];
-    if (!window.confirm(confirmation)) return;
-    if (!beginTimerContextMutation()) return;
-    timer.cancelArm();
-    const sessionId = store.database.activeSessionId;
-    void commitSessionMutation(() => repository.clearSessionEvent(sessionId, activeEvent))
-      .then(() => {
+    void (async () => {
+      if (!await confirmControllerRef.current.confirm({
+        message: confirmation,
+        destructive: true,
+        confirmLabel: { zh: '清空', en: 'Clear' }[language],
+      })) return;
+      if (!beginTimerContextMutation()) return;
+      timer.cancelArm();
+      const sessionId = store.database.activeSessionId;
+      try {
+        await commitSessionMutation(() => repository.clearSessionEvent(sessionId, activeEvent));
         setLastResult(null);
         setLastPenalty(null);
-      })
-      .catch(() => announce(copy.actionFailed))
-      .finally(endTimerContextMutation);
+      } catch {
+        announce(copy.actionFailed);
+      } finally {
+        endTimerContextMutation();
+      }
+    })();
   }, [
     activeEvent,
     announce,
@@ -4970,8 +5060,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   });
 
   const hideRunningChrome = timerMode === 1 && store && timerHidesRunningUi(timer.machine.phase, store.settings);
+  const signingIn = view === 'account' && (accountPage === 'sign-in' || accountPage === 'recover-password');
   const canShowNavigation = Boolean(store && !fullscreen && !hideRunningChrome && (!floatingNavigation
-    || (view !== 'settings' && !timerCoversNavigation && !manualEntryOpen && !toolsBlePicker)));
+    || (view !== 'settings' && !signingIn && !timerCoversNavigation && !manualEntryOpen && !toolsBlePicker)));
   const hasInlineToolsSearch = Boolean(floatingNavigation && (toolsSearchReady || webChrome.tools) && canShowNavigation && view === 'tools'
     && connection === 'online' && webSurfaceStatus.tools === 'ready'
     && isEmbeddedHomeRoute('tools', new URL(webLastHrefRef.current.tools || toolsWebUrl, SITE_ORIGIN).pathname));
@@ -5019,7 +5110,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     });
   }, [host, toolsSearchExpanded]);
   const [accountInputViewport, setAccountInputViewport] = useState<number | null>(null);
-  const signingIn = view === 'account' && (accountPage === 'sign-in' || accountPage === 'recover-password');
   useEffect(() => {
     if (!signingIn || host.addDockedKeyboardListener) return;
     const focused = () => {
@@ -5032,6 +5122,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         setAccountInputViewport(null);
       }
     };
+    focused();
     document.addEventListener('focusin', focused);
     document.addEventListener('focusout', blurred);
     return () => {
@@ -5358,7 +5449,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const shellBottom = searchKeyboardVisible ? dockedKeyboardTop : viewportHeight;
   const shellHeight = contentRect ? Math.max(1, Math.min(contentRect.y + contentRect.height, shellBottom) - shellTop) : Math.max(1, shellBottom);
   const shellViewport = mobileShellViewportLayout(shellHeight);
-  const solverHintPanel = hasStageSolver ? <Suspense fallback={<Spinner label={{ en: 'Loading', zh: '加载中' }[language]} />}>
+  const solverHintPanel = hasStageSolver ? <Suspense fallback={loading}>
     <StageSolverDialog renderLink={(path, label, content) => renderToolsLink(path, content, { 'aria-label': label })}
       official={scrambleSource === 'wca' ? currentReal : null} suppressRail={timer.machine.phase === 'running' && !idleSolverWide.current && !foldPaneVisible} dockSelection={foldPaneVisible ? {
         open: foldSolverOpen,
@@ -5377,6 +5468,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   return (
     <NativeTimerMenuContext.Provider value={host.nativeTimerEventMenu}>
+    <TimerHapticContext.Provider value={triggerHaptic}>
+    <TimerConfirmContext.Provider value={confirmController.confirm}>
     <main
       ref={shellRef}
       className={`app-shell app-shell--${dockHistory || view === 'settings' ? 'timer' : view}${shellViewport.classNameSuffix}${fullscreen ? ' app-shell--timer-fullscreen' : ''}${timer.machine.phase === 'running' ? ' is-solving' : ''}`}
@@ -5415,6 +5508,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       } as CSSProperties}
     >
       {signOutDialog}
+      {confirmController.dialog}
       {appearance && <AppearanceBackground
         choice={resolveAppearanceScheme(appearance, systemDark) === 'dark' ? appearance.darkBackground : appearance.lightBackground}
         scheme={resolveAppearanceScheme(appearance, systemDark)} assetRoot={`${SITE_ORIGIN}/assets/home-backgrounds/v1`} />}
@@ -5502,7 +5596,30 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         panelOpen={foldPaneVisible ? showFoldResults : dockHistory && !liveSolutionPanel} recap={visibleRecap}>
         {view === 'appearance' && appearance && <AppAppearanceSettings value={appearance}
           effectiveTheme={resolveAppearanceScheme(appearance, systemDark)} backgroundAssetRoot={`${SITE_ORIGIN}/assets/home-backgrounds/v1`}
-          onChange={updateAppAppearance} onClose={closeAppAppearance} />}
+          onChange={updateAppAppearance} onClose={closeAppAppearance} onOpenWater={() => openToolsRoute('/water')}
+          footer={(
+            <div className="settings-meta">
+              <a className="site-link" href={siteRouteUrl(language, '/terms')} onClick={event => {
+                event.preventDefault();
+                openToolsRoute('/terms');
+              }}>
+                {{ zh: '用户协议', en: 'User agreement' }[language]}
+              </a>
+              <a className="site-link" href={privacyUrl(language)} onClick={event => {
+                event.preventDefault();
+                openToolsRoute('/privacy');
+              }}>
+                {copy.privacy}
+              </a>
+              <a className="site-link" href="mailto:yrmfxc@gmail.com" onClick={openExternal}>{copy.support}</a>
+              {host.icpFilingNumber && (
+                <a className="site-link" href="https://beian.miit.gov.cn/" onClick={openExternal} rel="noreferrer" target="_blank">
+                  {copy.icpFiling} {host.icpFilingNumber}<span aria-hidden="true">↗</span>
+                </a>
+              )}
+              <span>{copy.version} {host.version}</span>
+            </div>
+          )} />}
         {timerVisible && timerMode === 1 && (
           <TimerSoloPage tools={{
           tool: openOverlay === TIMER_OVERLAY_IDS.bulkTool ? 'bulk' : openOverlay === TIMER_OVERLAY_IDS.bldTool ? 'bld-helper' : openOverlay === TIMER_OVERLAY_IDS.solverTool ? 'solver' : null,
@@ -6172,6 +6289,7 @@ children: <>
           <div style={{ '--account-nav-clearance': `${embeddedBottom}px` } as CSSProperties}>
             <AccountHome auth={auth} language={language} page={accountPage} onNavigate={navigateAccount}
               onSettings={openAppAppearance} onLogout={requestSignOut}
+              nativePlatform={host.nativePlatform} nativeAuth={host.nativeAuth}
               openPolicy={(policy) => void host.openExternal(siteRouteUrl(language, `/${policy}`)).catch(() => announce(copy.actionFailed))} />
           </div>
         )}
@@ -6418,6 +6536,7 @@ children: <>
         {view === 'settings' && (
           <TimerSettingsPanel language={language} activeCategory={settingsCategory}
             onCategoryChange={setSettingsCategory} onClose={() => setView('timer')}
+            resetControl={<TimerResetSettings disabled={!sourceControlsEnabled} onReset={resetSettingsToDefaults} localize={value => value[language]} />}
             layoutAction={timerMode === 1 ? {
               disabled: (timer.machine.phase !== 'idle' && timer.machine.phase !== 'stopped') || timerContextMutationBusy,
               onSelect: () => { layoutEditingRef.current = true; setLayoutEditing(true); },
@@ -6425,7 +6544,7 @@ children: <>
             actions={moreItems}
             playersControl={
               <TimerPlayersSelect
-                ariaLabel={copy.onePlayer}
+                ariaLabel={{ en: 'Players', zh: '人数' }[language]}
                 disabled={timer.machine.phase !== 'idle'
                   && timer.machine.phase !== 'stopped'}
                 onlineLabel={copy.online}
@@ -6445,22 +6564,14 @@ children: <>
             categories={[
               'timer', 'smart-cube', 'scramble', 'training', 'appearance', 'sound', 'data', 'advanced',
             ]}>
-            {settingsCategory === 'appearance' && <>
-            <div className="settings-group">
-              <button type="button" className="settings-row" onClick={openAppAppearance}>
-                <span className="settings-row-label">{copy.appAppearance}</span>
-                <SettingsIcon aria-hidden="true" size={20} />
-              </button>
-            </div>
-
+            {settingsCategory === 'appearance' && (
             <TimerSoloAppearanceSections language={language} value={store!.settings} onChange={updateSettings}
               renderBooleanControl={({ disabled, label, onChange, value }) => (
                 <TimerPillToggle ariaLabel={label} disabled={disabled} onChange={onChange} value={value} />
               )}
               rankings={<TimerRankSettings language={language} scopes={store!.settings.rankScopes} country={store!.settings.rankCountry} accountCountry={rankAccountCountry} onScopes={rankScopes => updateSettings({ rankScopes })} onCountry={rankCountry => updateSettings({ rankCountry })} login={!activeAuthSession ? () => { if (selectPrimaryView('account')) navigateAccount('sign-in'); } : undefined} />}
             />
-
-            </>}
+            )}
             <TimerTimingSettingsSections active={settingsCategory === 'timer'}
               liveShare={communityAvailable && <TimerLiveShareSettings controller={liveShare} language={language} copy={text => host.writeClipboardText(text)}
                 watchBase={`${SITE_ORIGIN}${language === 'zh' ? '/zh' : ''}/timer/watch`} />}
@@ -6577,61 +6688,6 @@ children: <>
             {trainerSubsetOpen && <TimerTrainerSubsetModal kind={trainerSubsetOpen} language={language} value={store!.settings[trainerSubsetOpen === 'oll' ? 'ollSubset' : 'pllSubset']} onClose={() => setTrainerSubsetOpen(null)} onSave={value => updateSettings(trainerSubsetOpen === 'oll' ? { ollSubset: value } : { pllSubset: value })} />}
             {settingsCategory === 'advanced' && <TimerSyncSeedSettings value={store!.settings} language={language} disabled={!sourceControlsEnabled} onReset={seed => updateSettings(current => resetTimerSyncSeed(current, seed))} />}
             {settingsCategory === 'advanced' && <TimerKeymapSettings value={store!.settings.keymap} onChange={update => updateSettings(current => ({ keymap: update(current.keymap) }))} localize={value => value[language]} />}
-            {settingsCategory === 'advanced' && <TimerResetSettings disabled={!sourceControlsEnabled} onReset={resetSettingsToDefaults} confirmReset={message => window.confirm(message)} localize={value => value[language]} />}
-            {settingsCategory === 'advanced' && <>
-            <div className="settings-section">
-              <h2>{copy.account}</h2>
-              {auth.loading ? <p>{copy.checking}</p> : auth.session ? (
-                <>
-                  <p>
-                    {copy.signedInAs}: <strong>{auth.session.user.name || `#${auth.session.user.uid}`}</strong>
-                    {auth.session.user.wcaId ? ` (${auth.session.user.wcaId})` : ''}
-                  </p>
-                  <p>{copy.localDataNotSynced}</p>
-                  <div className="action-row">
-                    <a
-                      className="site-link"
-                      href={accountUrl(language)}
-                      onClick={event => {
-                        event.preventDefault();
-                        selectPrimaryView('account');
-                      }}
-                      rel="noreferrer"
-                    >
-                      {copy.manageAccount}
-                    </a>
-                    <a
-                      className="site-link"
-                      href={accountUrl(language, 'delete')}
-                      onClick={openExternal}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      {copy.deleteAccount}<span aria-hidden="true">↗</span>
-                    </a>
-                    <button
-                      className="secondary-action"
-                      disabled={auth.busy}
-                      onClick={requestSignOut}
-                      type="button"
-                    >{copy.signOut}</button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p>{copy.accountDetail}</p>
-                  <button
-                    className="primary-action"
-                    disabled={auth.busy}
-                    onClick={() => { if (selectPrimaryView('account')) navigateAccount('sign-in'); }}
-                    type="button"
-                  >{auth.busy ? copy.signingIn : copy.signIn}</button>
-                </>
-              )}
-              {auth.error ? <p role="alert">{copy.authError}</p> : null}
-            </div>
-
-            </>}
             {settingsCategory === 'data' && <>
             <div className="settings-section">
               <h2>{copy.data}</h2>
@@ -6663,7 +6719,11 @@ children: <>
                 setCanUndoImport(true);
               }} importBackup={async (text, canCommit) => {
                 const preview = await repository.previewImport(text);
-                if (!window.confirm(copy.importConfirm(preview.incoming.solveCount, preview.current.solveCount))) return false;
+                if (!await confirmControllerRef.current.confirm({
+                  message: copy.importConfirm(preview.incoming.solveCount, preview.current.solveCount),
+                  destructive: true,
+                  confirmLabel: { zh: '导入', en: 'Import' }[language],
+                })) return false;
                 if (!beginTimerContextMutation()) throw new Error('Timer busy');
                 timer.cancelArm();
                 const revision = storeSnapshotGateRef.current.beginMutation();
@@ -6683,34 +6743,6 @@ children: <>
               <TimerExportSettings onExport={exportFormat} localize={value => value[language]} />
             </div>
 
-            </>}
-            {settingsCategory === 'advanced' && <>
-            <div className="settings-section">
-              <h2>{copy.fullSite}</h2>
-              <p>{copy.fullSiteDetail}</p>
-              <a className="site-link" href={siteUrl(language)} onClick={event => {
-                event.preventDefault();
-                openToolsRoute('/');
-              }}>
-                {copy.openFullSite}
-              </a>
-            </div>
-
-            <div className="settings-section settings-meta">
-              <a className="site-link" href={privacyUrl(language)} onClick={event => {
-                event.preventDefault();
-                openToolsRoute('/privacy');
-              }}>
-                {copy.privacy}
-              </a>
-              <a className="site-link" href="mailto:yrmfxc@gmail.com" onClick={openExternal}>{copy.support}</a>
-              {host.icpFilingNumber && (
-                <a className="site-link" href="https://beian.miit.gov.cn/" onClick={openExternal} rel="noreferrer" target="_blank">
-                  {copy.icpFiling} {host.icpFilingNumber}<span aria-hidden="true">↗</span>
-                </a>
-              )}
-              <span>{copy.version} {host.version}</span>
-            </div>
             </>}
           </TimerSettingsPanel>
         )}
@@ -6886,6 +6918,8 @@ children: <>
         void repository.load().then(data => storeSnapshotGateRef.current.commitIfLatest(revision, data, applyStoreSnapshot)).catch(() => announce(copy.actionFailed));
       }} />
     </main>
+    </TimerConfirmContext.Provider>
+    </TimerHapticContext.Provider>
     </NativeTimerMenuContext.Provider>
   );
 }

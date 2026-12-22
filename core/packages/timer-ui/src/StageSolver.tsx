@@ -43,6 +43,7 @@ import { createRustCrossPool, FR_NOT_HTR, HTR_NOT_DR, HTR2_NOT_HTR, type MovesTi
 import { onXCrossProgress, type XCrossProgress } from './stage-solver/rust-cross-tables';
 import { getRustCrossPool, dropRustCrossPool, isRustCrossPoolReady, poolSizeForDevice } from './stage-solver/rust-cross-pool';
 import { normalizeWcaScramble as normalizeScramble } from '@cuberoot/shared/normalize-wca-scramble';
+import { formatUserError } from '@cuberoot/shared/user-error';
 import { rankXCrossSolutions } from './stage-solver/xcross-ranking';
 import {
   STAGE_SOLVER_FULL_CUBE_PREFERENCE as FULL_CUBE_PREFERENCE, STAGE_SOLVER_MASK_LABEL,
@@ -535,7 +536,15 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
       setStatus('loading');
       pool.ready
         .then(() => { if (!cancelled) setStatus('ready'); })
-        .catch((e) => { if (!cancelled) { setStatus('error'); setErrMsg(e?.message || String(e)); } });
+        .catch((e) => {
+          if (!cancelled) {
+            setStatus('error');
+            setErrMsg(formatUserError(e, lang, {
+              zh: '求解器加载失败，请重试。',
+              en: 'Could not load the solver. Please try again.',
+            }));
+          }
+        });
     }
     return () => { cancelled = true; };
   }, [need, poolSize, retryTick]);
@@ -793,7 +802,12 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
         }));
       }
     } catch (e) {
-      if (movesReq.current === my) setErrMsg(String(e));
+      if (movesReq.current === my) {
+        setErrMsg(formatUserError(e, lang, {
+          zh: '求解失败，请重试。',
+          en: 'Could not find a solution. Please try again.',
+        }));
+      }
     } finally {
       if (movesReq.current === my) setMovesLoading(false);
     }

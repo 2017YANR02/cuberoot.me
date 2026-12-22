@@ -119,9 +119,11 @@ describe('shared training settings and persisted runtime', () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '12.5');
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
-      const select = container.querySelector<HTMLSelectElement>('[data-setting-id="settings.training.round-cumulative"] select')!;
-      select.value = 'true';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
+      container.querySelector<HTMLButtonElement>('[data-setting-id="settings.training.round-cumulative"] .compact-select-trigger')!.click();
+    });
+    await act(async () => {
+      [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+        .find((option) => option.textContent === 'cumulative')!.click();
     });
     expect(pending).toHaveLength(2);
     const limit = container.querySelector<HTMLInputElement>('[data-setting-id="settings.training.round-time-limit"] input')!;

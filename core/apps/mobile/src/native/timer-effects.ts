@@ -1,5 +1,5 @@
 import { registerPlugin } from '@capacitor/core';
-import { Haptics, ImpactStyle } from '@capacitor/haptics';
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import {
   createNativeScreenWakeLock,
   startTimerScreenWakeLock,
@@ -27,6 +27,15 @@ export async function playTimerHaptic(cue: TimerHapticCue): Promise<void> {
   } catch {
     // Timing remains fully usable when a device has no haptic engine.
   }
+}
+
+export function playUiHaptic(kind: 'selection' | 'impact' | 'warning'): void {
+  const run = kind === 'selection'
+    ? Haptics.selectionChanged()
+    : kind === 'warning'
+      ? Haptics.notification({ type: NotificationType.Warning })
+      : Haptics.impact({ style: ImpactStyle.Light });
+  void run.catch(() => undefined);
 }
 
 const screenAwake = registerPlugin<{ setKeepAwake(options: { enabled: boolean }): Promise<void> }>('ScreenAwake');

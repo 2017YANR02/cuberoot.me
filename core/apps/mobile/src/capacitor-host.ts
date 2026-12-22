@@ -5,6 +5,9 @@ import { primaryNavigation } from './primary-navigation';
 import { timerManualEntry } from './timer-manual-entry';
 import { addDockedKeyboardListener } from './viewport-layout';
 import { addNotificationOpenListener } from './native/notification-open';
+import { syncMobileSystemAppearance } from './native/system-appearance';
+import { createMobileNativeAuth } from './native/native-auth';
+import { playUiHaptic } from './native/timer-effects';
 import { watchTimerPort } from './watch-timer';
 import { uuRemote } from './uu-remote';
 import { exportNativeFile, exportNativePdf } from './native-export';
@@ -52,7 +55,12 @@ const androidUpdateInfo: NonNullable<InstalledAppHost['getAndroidUpdateInfo']> =
 };
 
 export const capacitorHost: InstalledAppHost = {
-  deferToolsUntilOpened: platform === 'android',
+  nativePlatform: isIos ? 'ios' : platform === 'android' ? 'android' : undefined,
+  nativeAuth: createMobileNativeAuth(),
+  get deferToolsUntilOpened() { return platform === 'android' && usesAppGalleryUpdates(); },
+  toolsPreloadDelayMs: platform === 'android' ? 650 : undefined,
+  syncSystemAppearance: syncMobileSystemAppearance,
+  triggerHaptic: playUiHaptic,
   nativeDifficulty: isIos && Capacitor.isPluginAvailable('TimerDifficulty') ? nativeDifficulty : undefined,
   focusManualScrambleInput: hasTimerMenu ? focusManualScrambleInput : undefined,
   nativeTimerEventMenu: hasTimerMenu ? presentTimerMenu : undefined,

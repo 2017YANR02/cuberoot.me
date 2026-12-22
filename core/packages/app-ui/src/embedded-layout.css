@@ -1,3 +1,67 @@
+/* Remove browser tap highlight and bounce leak strictly on installed-app embedded surfaces.
+   This stylesheet is also imported by the standalone website, so every embedded-only rule
+   must be gated behind an installed/embedded root attribute. */
+:root:is(
+  [data-installed-surface="true"],
+  [data-installed-embed],
+  [data-embedded-bottom-nav],
+  [data-native-tools-insets],
+  [data-installed-tools-insets],
+  [data-native-embed-top],
+  [data-installed-top-bar],
+  [data-native-account-frame],
+  [data-installed-account-frame]
+),
+:root:is(
+  [data-installed-surface="true"],
+  [data-installed-embed],
+  [data-embedded-bottom-nav],
+  [data-native-tools-insets],
+  [data-installed-tools-insets],
+  [data-native-embed-top],
+  [data-installed-top-bar],
+  [data-native-account-frame],
+  [data-installed-account-frame]
+) body {
+  -webkit-tap-highlight-color: transparent;
+}
+:root:is(
+  [data-installed-surface="true"],
+  [data-installed-embed],
+  [data-embedded-bottom-nav],
+  [data-native-tools-insets],
+  [data-installed-tools-insets],
+  [data-native-embed-top],
+  [data-installed-top-bar],
+  [data-native-account-frame],
+  [data-installed-account-frame]
+) body {
+  overscroll-behavior-y: contain;
+}
+
+/* Installed clients own account, membership and legal links in the native shell.
+   Never hide these on the standalone website. */
+:root:is(
+  [data-installed-surface="true"],
+  [data-installed-embed],
+  [data-embedded-bottom-nav],
+  [data-native-tools-insets],
+  [data-installed-tools-insets],
+  [data-native-embed-top],
+  [data-installed-top-bar]
+) .landing-page > .home-navigation :is(.landing-auth-btn, .landing-membership-icon),
+:root:is(
+  [data-installed-surface="true"],
+  [data-installed-embed],
+  [data-embedded-bottom-nav],
+  [data-native-tools-insets],
+  [data-installed-tools-insets],
+  [data-native-embed-top],
+  [data-installed-top-bar]
+) .landing-page > .landing-footer-layout {
+  display: none !important;
+}
+
 /* Override the scroll-dependent offset on website builds bundled by older hosts. */
 html:root .landing-page.landing-page--navigation {
   --home-navigation-top: var(--sat, 0px);

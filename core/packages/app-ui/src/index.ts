@@ -18,11 +18,14 @@ export type {
   InstalledAppAuth,
   InstalledAppHost,
   InstalledAppListener,
+  InstalledNativeAuth,
+  InstalledNativePlatform,
   InstalledAppNetBattle,
   InstalledAppNetBattleSessionStore,
   InstalledAppSmartCube,
   InstalledAppSmartCubeDevice,
   InstalledAppSmartCubeOptions,
+  SystemAppearanceState,
 } from './platform';
 export type {
   BleDevicePickerLabels,

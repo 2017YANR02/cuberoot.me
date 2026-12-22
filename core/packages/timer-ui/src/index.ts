@@ -392,3 +392,26 @@ export { TimerRemoteLiveCube } from './TimerRemoteLiveCube';
 
 export { timerTrainingSummaries, useTimerPracticeChoices } from './training-statistics';
 export { getUsableViewport, singlePane, setHostViewportLayout, useHostViewportLayout, observeFoldFrame, type FoldFrame, type HostViewportLayout, type ViewportRect } from './host-viewport';
+export {
+  TimerConfirmContext,
+  TimerConfirmDialog,
+  TimerConfirmProvider,
+  useTimerConfirm,
+  useTimerConfirmController,
+  type TimerConfirmDialogProps,
+  type TimerConfirmFn,
+  type TimerConfirmInput,
+  type TimerConfirmOptions,
+} from './TimerConfirmDialog';
+import './timer-bottom-sheet.css';
+export {
+  useBottomSheetDrag,
+  useIsMobileSheet,
+  type BottomSheetDragOptions,
+} from './useBottomSheetDrag';
+export {
+  TimerHapticContext,
+  useTimerHaptic,
+  type TimerHapticKind,
+  type TimerHapticTrigger,
+} from './timer-haptics';

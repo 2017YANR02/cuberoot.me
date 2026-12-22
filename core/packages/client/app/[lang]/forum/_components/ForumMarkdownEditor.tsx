@@ -17,6 +17,7 @@
  * Controlled value/onChange only — title, forum picker and submit stay in the page (/forum/new).
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { userErrorMessage } from '@/lib/user-error';
 import dynamic from 'next/dynamic';
 import {
   AtSign, Bold, Heading, Highlighter, Info, Image as ImageIcon, Rows3, Play, Box,
@@ -477,7 +478,7 @@ export const ForumMarkdownEditor = forwardRef<ForumEditorHandle, ForumMarkdownEd
             insertImageMarkdown(img.url, alt);
           }
         } catch (e) {
-          setError(e instanceof Error ? e.message : String(e));
+          setError(userErrorMessage(e, { zh: '操作失败，请重试。', en: 'Action failed. Please try again.' }));
         } finally {
           setPendingBatches(n => n - 1);
         }

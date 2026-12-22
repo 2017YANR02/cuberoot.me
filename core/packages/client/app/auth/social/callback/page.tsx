@@ -10,6 +10,7 @@ import { applySession, getSessionToken, markPostLoginRedirect, markWcaLinkPrompt
 import { loginSocial, linkSocial, REDIRECT_AUTH_PROVIDERS, type RedirectAuthProvider } from '@/lib/account-api';
 import { consumeAppleState, takeSocialReturnUrl, socialCallbackReturnPath } from '@/lib/social-auth';
 import { tr } from '@/i18n/tr';
+import { authErrorText } from '@cuberoot/app-ui/account-forms';
 import { AuthCallbackStatus } from '../../_components/AuthCallbackStatus';
 import { AccountChoiceRequired, getIdentityChoice, identityChoiceEntryPath, rememberIdentityChoice, updateIdentityChoice } from '@/lib/identity-choice';
 
@@ -91,7 +92,10 @@ export default function SocialCallbackPage() {
         }
         return;
       }
-      setErrorMsg(e instanceof Error ? e.message : tr({ zh: '登录失败,请重试', en: 'Login failed, please retry' }));
+      setErrorMsg(authErrorText(
+        e instanceof Error ? e.message : String(e),
+        (zh, en) => tr({ zh, en }),
+      ));
       return;
     }
 

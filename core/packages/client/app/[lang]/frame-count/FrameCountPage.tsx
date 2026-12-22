@@ -7,6 +7,7 @@
  */
 import ReviewCapture, { useReviewTarget } from './ReviewCapture';
 import { inlineReviewVideoProps } from '@cuberoot/timer-ui/video/movie-player';
+import { userErrorMessage } from '@/lib/user-error';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { copyClipboardText } from '@/lib/clipboard';
 import {
@@ -2042,7 +2043,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
       showToast(t('frameCount.toast.exportComplete'));
     } catch (err) {
       console.error('Export failed:', err);
-      showToast(t('frameCount.toast.exportFailed', { msg: err instanceof Error ? err.message : String(err) }));
+      showToast(t('frameCount.toast.exportFailed', { msg: userErrorMessage(err, { zh: '请稍后重试', en: 'Please try again' }) }));
     } finally {
       setExporting(false);
       setExportProgress(0);
@@ -2062,7 +2063,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
         showToast(t('frameCount.toast.encodePngFailed'));
       }
     } catch (error) {
-      showToast(t('frameCount.toast.frameCaptureFailed', { msg: error instanceof Error ? error.message : String(error) }));
+      showToast(t('frameCount.toast.frameCaptureFailed', { msg: userErrorMessage(error, { zh: '请稍后重试', en: 'Please try again' }) }));
     }
   }, [videoFile, useCanvasDisplay, currentFrame, showToast, t]);
 

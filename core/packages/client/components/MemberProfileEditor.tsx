@@ -9,6 +9,7 @@ import { listMyGalleryPhotos, setGalleryVisibility, type GalleryStatus } from '@
 import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 import GalleryImage from '@/components/GalleryImage';
 import { setMyProfileIntro, type EditableMemberProfile } from '@/lib/membership-api';
+import { userErrorMessage } from '@/lib/user-error';
 import './member-profile-editor.css';
 
 const MAX_LENGTH = 1000;
@@ -111,7 +112,7 @@ export default function MemberProfileEditor({ profile, onSaved }: {
       onSaved(next, result.profileImageIds);
       setSaved(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(userErrorMessage(cause, { zh: '保存失败，请稍后重试。', en: 'Could not save changes. Please try again.' }));
     } finally {
       setSaving(false);
     }

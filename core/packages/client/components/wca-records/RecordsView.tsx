@@ -1,6 +1,7 @@
 'use client';
 
 import LiquidGlassChips from '@/components/LiquidGlassChips';
+import { userErrorMessage } from '@/lib/user-error';
 import { selectCurrentRecords } from '@cuberoot/shared/wca-records';
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -141,7 +142,7 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
         return r.json();
       })
       .then((j: Bundle) => { if (!controller.signal.aborted) setBundle(j); })
-      .catch(err => { if (!controller.signal.aborted) setError(err.message); })
+      .catch(err => { if (!controller.signal.aborted) setError(userErrorMessage(err, { zh: '纪录加载失败，请重试。', en: 'Could not load records. Please try again.' })); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [region, gender, sorScope]);

@@ -13,13 +13,15 @@ export function useExternalDevices(host: InstalledAppHost, language: SupportedLa
   const resolver = useRef<((value: string | null) => void) | null>(null);
   const resolveMac = useCallback((value: string | null) => { resolver.current?.(value); resolver.current = null; setMacPrompt(null); }, []);
   useEffect(() => () => { resolver.current?.(null); }, []);
+  const languageRef = useRef(language);
+  languageRef.current = language;
   const timer = useBluetoothTimer(options => {
     if (!host.createBleTransport) return {kind:'unknown', deviceName:'', connected:false, state:'DISCONNECT', lastTimeMs:0, subscribe: createExternalTimerBus().subscribe, connect: async () => { throw new Error('Bluetooth unavailable'); }, disconnect: async () => {}};
     const copy = {
       en: {availableDevices:'Available timers',cancel:'Cancel',noDeviceFound:'No timer found',scanning:'Scanning…'},
       zh: {availableDevices:'可用计时器',cancel:'取消',noDeviceFound:'未找到计时器',scanning:'搜索中…'},
     };
-    return createNativeTimerSource(host.createBleTransport(), copy[language], {...options, onDevices: (items, select) => { setDevices(items); selectDeviceRef.current = select; }});
+    return createNativeTimerSource(host.createBleTransport(), () => copy[languageRef.current], {...options, onDevices: (items, select) => { setDevices(items); selectDeviceRef.current = select; }});
   }, {
     onNeedMac: (deviceName, suggestedMac) => new Promise(resolve => { resolver.current?.(null); resolver.current = resolve; setMacPrompt({deviceName,suggestedMac}); }),
     onEvent: event => onEvent('smart-timer', event),

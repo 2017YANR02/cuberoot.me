@@ -7,6 +7,7 @@
  * 写一个 spec + 路由页复用(见 solver/VARIANT_PLAYBOOK.md §8)。
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { userErrorMessage } from '@/lib/user-error';
 import { useQueryState, parseAsString } from 'nuqs';
 import { useTranslation } from 'react-i18next';
 import { Spinner } from '@/components/Spinner/Spinner';
@@ -121,7 +122,7 @@ export function PuzzleOptimalSolver({ spec, topSlot, hidePanel }: PuzzleOptimalS
         })
         .catch((e) => {
           if (seq.current !== id) return;
-          setError(String(e?.message ?? e));
+          setError(userErrorMessage(e, { zh: '求解失败，请重试。', en: 'Could not solve. Please try again.' }));
           setSolving(false);
         });
     }, 250);

@@ -1,3 +1,4 @@
+import { CompactSelect } from './CompactSelect';
 import './compact-select.css';
 
 import { EventIcon } from '@cuberoot/event-icon/event';
@@ -61,17 +62,18 @@ export function TimerScramble222Config({
       {showSpecialTypes && (
         <span className="timer-222-type-group">
           <span className="timer-222-type-label">{labels.type}</span>
-          <select
-            aria-label={labels.typeAriaLabel}
+          <CompactSelect<Scramble222Type>
+            ariaLabel={labels.typeAriaLabel}
             className="timer-222-type-select"
+            dataNoTimer
             disabled={disabled}
-            onChange={(event) => onTypeChange(event.target.value as Scramble222Type)}
+            items={typeOptions.map((option) => ({ value: option, label: labels.typeOptions[option] }))}
+            label={labels.typeOptions[activeType]}
+            mobileSheet
+            onChange={onTypeChange}
+            showArrow
             value={activeType}
-          >
-            {typeOptions.map((option) => (
-              <option key={option} value={option}>{labels.typeOptions[option]}</option>
-            ))}
-          </select>
+          />
         </span>
       )}
       {(!showSpecialTypes || activeType === DEFAULT_SCRAMBLE_222_TYPE || showModeWithSpecialType) && (
@@ -82,16 +84,21 @@ export function TimerScramble222Config({
               {labels.modeLabel}
             </span>
           )}
-          <select
+          <CompactSelect<Scramble222Mode>
+            ariaLabel={labels.modeAriaLabel}
+            className="timer-222-mode-select"
+            dataNoTimer
             disabled={disabled}
-            value={String(mode === 'optimal')}
-            onChange={event => { const optimal = event.currentTarget.value === 'true'; onModeChange(optimal ? 'optimal' : 'wca'); }}
-            aria-label={labels.modeAriaLabel}
-            className="native-select"
-          >
-            <option value="true">{labels.optimal}</option>
-            <option value="false">{labels.wca11Move}</option>
-          </select>
+            items={[
+              { value: 'optimal', label: labels.optimal },
+              { value: 'wca', label: labels.wca11Move },
+            ]}
+            label={mode === 'optimal' ? labels.optimal : labels.wca11Move}
+            mobileSheet
+            onChange={onModeChange}
+            showArrow
+            value={mode}
+          />
         </div>
       )}
     </>

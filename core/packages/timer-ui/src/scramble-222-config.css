@@ -15,16 +15,18 @@
   white-space: nowrap;
 }
 
-.timer-222-type-select {
+.timer-222-type-select .compact-select-trigger,
+.timer-222-mode-select .compact-select-trigger {
   min-width: 0;
   max-width: 100%;
-  padding: 4px 8px;
-  border: 1px solid var(--input, var(--border-default));
-  border-radius: 4px;
+  padding: 5px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
   background: var(--background);
   color: var(--foreground);
   font: inherit;
   font-size: 13px;
+  font-weight: 500;
 }
 
 .timer-222-mode-row {
@@ -150,7 +152,8 @@
 }
 
 @media (max-width: 768px) {
-  .timer-222-type-select { font-size: 16px; }
+  .timer-222-type-select .compact-select-trigger,
+  .timer-222-mode-select .compact-select-trigger { font-size: 15px; }
 }
 
 @media (max-width: 360px) {

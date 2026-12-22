@@ -1827,7 +1827,11 @@ function Competition({ rawSlug, pathname, resultPath }: {
             <Flag iso2={compInfo.country_iso2} className="comp-flag comp-title-flag" />
             {localizeCompName(slug, decodeEntities(compInfo.name), isZh, { date: compInfo.start_date, explicitNameZh: cubingZh?.nameZh })}
           </span>
-          {wcaLink}
+          {wcaLink && (
+            <span className="comp-title-actions">
+              <span className="comp-title-icons">{wcaLink}</span>
+            </span>
+          )}
         </PageHeading>
       </header>
     );
@@ -1957,6 +1961,19 @@ function Competition({ rawSlug, pathname, resultPath }: {
     },
   ];
 
+  const showSourceToggle = isAdmin && data.availableSources && data.availableSources.length > 1;
+  const showAlertMeta = Boolean(error || blocked || wsStatus === 'blocked' || data.stale || (data.partial && partialFailed));
+  const showAdminLiveMeta = isAdmin && !isWca;
+  const showRefreshBtn = !isWca || data.stale || Boolean(error) || blocked || waitingForResults || (data.partial && partialFailed);
+  const hasDetailMetaRow = Boolean(showSourceToggle || showAlertMeta || showAdminLiveMeta);
+  const refreshButton = showRefreshBtn ? (
+    <button type="button" className="comp-refresh-btn" onClick={refresh} disabled={refreshing} title={tr({ zh: '刷新', en: 'Refresh'
+    })} aria-label={tr({ zh: '刷新', en: 'Refresh'
+    })}>
+      <RefreshCw size={14} className={refreshing ? 'is-spinning' : ''} />
+    </button>
+  ) : null;
+
   return (
     <div className="comp-detail-page">
       <div className="comp-table-section">
@@ -1978,7 +1995,7 @@ function Competition({ rawSlug, pathname, resultPath }: {
               const cubingUrl = `https://cubing.com/competition/${cubingSlug}${notStartedYet ? '' : '/live'}`;
               return (
                 <>
-                  {/* 旗+比赛名成组:窄屏 h1 flex-wrap 时整组占满第一行、图标落第二行,旗不与名分家 */}
+                  {/* 旗+比赛名成组:窄屏固定独占第一行、与左侧返回箭头首行对齐 */}
                   <span className="comp-title-main">
                     {iso2 && <Flag iso2={iso2} className="comp-flag comp-title-flag" />}
                     <button
@@ -1994,88 +2011,91 @@ function Competition({ rawSlug, pathname, resultPath }: {
                     </button>
                     {nameCopied && <CopySuccessIcon size={18} className="comp-title-name-check" />}
                   </span>
-                  {wcaLink}
-                  {/* WCA Live 没有独立 logo(与 WCA 主站几乎一致),用 lucide Radio 表「实时成绩」。
-                      中国比赛走 cubing.com 直播,没有 WCA Live 页面,故 CN 不显示此图标;
-                      比赛还没开始时 WCA Live 页面也不存在,同样不显示。 */}
-                  {iso2 !== 'cn' && !notStartedYet && (
-                    <a href={wcaLiveUrl} target="_blank" rel="noopener noreferrer" className="comp-title-icon comp-title-icon-lucide" title="WCA Live" aria-label="WCA Live">
-                      <Radio size={18} />
-                    </a>
-                  )}
-                  {iso2 === 'cn' && (
-                    <a href={cubingUrl} target="_blank" rel="noopener noreferrer" className="comp-title-icon" title="cubing.com">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src="/icons/upstream/cubingcom.ico" alt="cubing.com" />
-                    </a>
-                  )}
-                  <FollowStar
-                    variant="inline"
-                    compId={slug}
-                    followed={follows.has(slug)}
-                    onToggle={toggleFollow}
-                    loggedIn={followLoggedIn}
-                    onRequireLogin={login}
-                  />
-                  {!compInfo?.cancelled_at && <CompetitionCalendarButton key={slug} competition={{
-                    id: slug,
-                    title: resolveCompName(slug, decodeEntities(data.name), isZh, { explicitNameZh: cubingZh?.nameZh }),
-                    startDate: compInfo?.provisional ? '' : compInfo?.start_date ?? '',
-                    endDate: compInfo?.end_date ?? '',
-                    location: resolveCompLocation(compInfo, cubingZh, isZh).text,
-                  }} />}
-                  <DisplayTimeZoneSelect compact venueZone={venue?.slug === slug ? venue?.zone : undefined}
-                    onOpen={() => setZoneMenuSlug(slug)} />
-                  {myRegistrationNumber !== null && (
-                    <RegistrationNumber key={`registration-${slug}`} number={myRegistrationNumber} cubingSlug={cubingSlug} />
-                  )}
+                  <span className="comp-title-actions">
+                    <span className="comp-title-icons">
+                      {wcaLink}
+                      {/* WCA Live 没有独立 logo(与 WCA 主站几乎一致),用 lucide Radio 表「实时成绩」。
+                          中国比赛走 cubing.com 直播,没有 WCA Live 页面,故 CN 不显示此图标;
+                          比赛还没开始时 WCA Live 页面也不存在,同样不显示。 */}
+                      {iso2 !== 'cn' && !notStartedYet && (
+                        <a href={wcaLiveUrl} target="_blank" rel="noopener noreferrer" className="comp-title-icon comp-title-icon-lucide" title="WCA Live" aria-label="WCA Live">
+                          <Radio size={18} />
+                        </a>
+                      )}
+                      {iso2 === 'cn' && (
+                        <a href={cubingUrl} target="_blank" rel="noopener noreferrer" className="comp-title-icon" title="cubing.com">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src="/icons/upstream/cubingcom.ico" alt="cubing.com" />
+                        </a>
+                      )}
+                      <FollowStar
+                        variant="inline"
+                        compId={slug}
+                        followed={follows.has(slug)}
+                        onToggle={toggleFollow}
+                        loggedIn={followLoggedIn}
+                        onRequireLogin={login}
+                      />
+                      {!compInfo?.cancelled_at && <CompetitionCalendarButton key={slug} competition={{
+                        id: slug,
+                        title: resolveCompName(slug, decodeEntities(data.name), isZh, { explicitNameZh: cubingZh?.nameZh }),
+                        startDate: compInfo?.provisional ? '' : compInfo?.start_date ?? '',
+                        endDate: compInfo?.end_date ?? '',
+                        location: resolveCompLocation(compInfo, cubingZh, isZh).text,
+                      }} />}
+                    </span>
+                    <span className="comp-title-tools">
+                      <DisplayTimeZoneSelect compact venueZone={venue?.slug === slug ? venue?.zone : undefined}
+                        onOpen={() => setZoneMenuSlug(slug)} />
+                      {myRegistrationNumber !== null && (
+                        <RegistrationNumber key={`registration-${slug}`} number={myRegistrationNumber} cubingSlug={cubingSlug} />
+                      )}
+                      {!hasDetailMetaRow && refreshButton}
+                    </span>
+                  </span>
                 </>
               );
             })()}
           </PageHeading>
-          <div className="comp-detail-meta">
-            {isAdmin && data.availableSources && data.availableSources.length > 1 && (
-              <div className="comp-source-toggle" role="group" aria-label={tr({ zh: '数据源', en: 'Data source'
-            })}>
-                {data.availableSources.map(s => {
-                  const label = s === 'wca' || s === 'wca_db' ? 'WCA' : s === 'wca_live' ? 'WCA Live' : 'cubing.com';
-                  return (
-                    <button
-                      key={s}
-                      type="button"
-                      className={`comp-source-btn${data.source === s ? ' is-active' : ''}`}
-                      onClick={() => { setSourceParam(s); }}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            {(error || blocked || wsStatus === 'blocked' || data.stale || (data.partial && partialFailed)) && (
-              <span role="status" className="comp-detail-fetched">
-                {error || (blocked || wsStatus === 'blocked'
-                  ? tr({ zh: '自动更新已暂停', en: 'Automatic updates paused' })
-                  : data.partial && partialFailed ? tr({ zh: '仅显示部分成绩', en: 'Showing partial results' })
-                    : tr({ zh: '上次更新', en: 'Last update' }))}
-                {' '}{formatCompDateTime(data.stale ? data.fetchedAt : data.latestRoundAt ?? data.fetchedAt, zone)}
-              </span>
-            )}
-            {isAdmin && !isWca && !error && !blocked && !data.stale && wsStatus !== 'blocked' && (
-              <span className="comp-detail-fetched">
-                {tr({ zh: '更新于', en: 'Updated'
-                })} {new Date(data.latestRoundAt ?? data.fetchedAt).toLocaleTimeString(isZh ? 'zh-CN' : 'en-US', { timeZone: zone })}
-              </span>
-            )}
-            {isAdmin && !isWca && <LiveIndicator status={wsStatus} isZh={isZh} source={isWcaLive ? 'wca_live' : 'cubing'} />}
-            {(!isWca || data.stale || error || blocked || waitingForResults || (data.partial && partialFailed)) && (
-              <button type="button" className="comp-refresh-btn" onClick={refresh} disabled={refreshing} title={tr({ zh: '刷新', en: 'Refresh'
-            })} aria-label={tr({ zh: '刷新', en: 'Refresh'
-            })}>
-                <RefreshCw size={14} className={refreshing ? 'is-spinning' : ''} />
-              </button>
-            )}
-          </div>
+          {hasDetailMetaRow && (
+            <div className="comp-detail-meta">
+              {showSourceToggle && (
+                <div className="comp-source-toggle" role="group" aria-label={tr({ zh: '数据源', en: 'Data source'
+              })}>
+                  {data.availableSources!.map(s => {
+                    const label = s === 'wca' || s === 'wca_db' ? 'WCA' : s === 'wca_live' ? 'WCA Live' : 'cubing.com';
+                    return (
+                      <button
+                        key={s}
+                        type="button"
+                        className={`comp-source-btn${data.source === s ? ' is-active' : ''}`}
+                        onClick={() => { setSourceParam(s); }}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {showAlertMeta && (
+                <span role="status" className="comp-detail-fetched">
+                  {error || (blocked || wsStatus === 'blocked'
+                    ? tr({ zh: '自动更新已暂停', en: 'Automatic updates paused' })
+                    : data.partial && partialFailed ? tr({ zh: '仅显示部分成绩', en: 'Showing partial results' })
+                      : tr({ zh: '上次更新', en: 'Last update' }))}
+                  {' '}{formatCompDateTime(data.stale ? data.fetchedAt : data.latestRoundAt ?? data.fetchedAt, zone)}
+                </span>
+              )}
+              {showAdminLiveMeta && !showAlertMeta && (
+                <span className="comp-detail-fetched">
+                  {tr({ zh: '更新于', en: 'Updated'
+                  })} {new Date(data.latestRoundAt ?? data.fetchedAt).toLocaleTimeString(isZh ? 'zh-CN' : 'en-US', { timeZone: zone })}
+                </span>
+              )}
+              {showAdminLiveMeta && <LiveIndicator status={wsStatus} isZh={isZh} source={isWcaLive ? 'wca_live' : 'cubing'} />}
+              {refreshButton}
+            </div>
+          )}
         </header>
 
         {cancellation}

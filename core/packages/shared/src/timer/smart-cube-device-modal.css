@@ -358,26 +358,34 @@
   .timer-smart-cube-device__state.is-ok { animation: none; }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .timer-smart-cube-device__overlay {
-    align-items: stretch;
-    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
-      max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    align-items: flex-end;
+    padding: max(16px, var(--sat, env(safe-area-inset-top))) 0 0;
   }
 
-  .timer-smart-cube-device__modal {
+  .timer-smart-cube-device__modal:not(.timer-smart-cube-device__popover) {
     width: 100%;
-    max-height: min(95dvh, 100%);
-    align-self: center;
-    padding: 14px;
-    border-radius: 6px;
+    max-width: 520px;
+    max-height: 85vh;
+    align-self: flex-end;
+    padding: 14px 16px max(18px, env(safe-area-inset-bottom));
+    border-bottom: 0;
+    border-radius: 24px 24px 0 0;
+  }
+
+  @supports (height: 100dvh) {
+    .timer-smart-cube-device__modal:not(.timer-smart-cube-device__popover) {
+      max-height: 85dvh;
+    }
   }
 
   .timer-smart-cube-device__close {
-    top: 8px;
-    right: 8px;
+    top: 12px;
+    right: 10px;
     width: 44px;
     height: 44px;
+    border-radius: 999px;
   }
 
   .timer-smart-cube-device__modal h2,
@@ -400,13 +408,14 @@
     min-height: 62px;
     padding-right: 4px;
     padding-left: 4px;
+    border-radius: 12px;
   }
   .timer-smart-cube-device__action {
     flex: 1 1 auto;
     min-width: max-content;
-    min-height: 36px;
-    padding: 7px 8px;
-    font-size: 13px;
+    min-height: 40px;
+    padding: 7px 12px;
+    font-size: 14px;
     white-space: nowrap;
   }
 }

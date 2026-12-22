@@ -1,4 +1,5 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { useTimerHaptic } from './timer-haptics';
 import './scramble-222-config.css';
 
 export interface TimerPillToggleProps {
@@ -16,12 +17,17 @@ export function TimerPillToggle({
   value,
 }: TimerPillToggleProps) {
   const ref = useRef<HTMLButtonElement>(null);
+  const haptic = useTimerHaptic();
   const drag = useRef<{ moved: boolean; startX: number } | null>(null);
+  const emitChange = (next: boolean) => {
+    haptic('selection');
+    onChange(next);
+  };
   // WKWebView exposes the system switch on supported iOS versions.
   if (typeof document !== 'undefined' && document.documentElement.hasAttribute('data-ios-controls')
     && 'switch' in HTMLInputElement.prototype) {
     return <input type="checkbox" {...{ switch: '' }} role="switch" aria-label={ariaLabel}
-      checked={value} disabled={disabled} onChange={event => onChange(event.currentTarget.checked)} />;
+      checked={value} disabled={disabled} onChange={event => emitChange(event.currentTarget.checked)} />;
   }
   const valueFromX = (clientX: number): boolean => {
     const element = ref.current;
@@ -39,13 +45,13 @@ export function TimerPillToggle({
     if (!state.moved && Math.abs(event.clientX - state.startX) > 3) state.moved = true;
     if (!state.moved) return;
     const next = valueFromX(event.clientX);
-    if (next !== value) onChange(next);
+    if (next !== value) emitChange(next);
   };
   const onPointerUp = (event: ReactPointerEvent<HTMLButtonElement>) => {
     const state = drag.current;
     drag.current = null;
     try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* unsupported WebView */ }
-    if (state && !state.moved) onChange(!value);
+    if (state && !state.moved) emitChange(!value);
   };
   const onPointerCancel = (event: ReactPointerEvent<HTMLButtonElement>) => {
     drag.current = null;
@@ -59,7 +65,7 @@ export function TimerPillToggle({
       className={`timer-222-mode-toggle timer-222-mode-toggle--switch${value ? ' is-on' : ''}`}
       disabled={disabled}
       onClick={(event) => {
-        if (event.detail === 0) onChange(!value);
+        if (event.detail === 0) emitChange(!value);
       }}
       onPointerCancel={onPointerCancel}
       onPointerDown={onPointerDown}

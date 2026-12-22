@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  appleConfigured: vi.fn(), appleAuthorize: vi.fn(), appleCallbackUrl: vi.fn(), exchangeAppleCode: vi.fn(),
+  appleConfigured: vi.fn(), appleAuthorize: vi.fn(), appleCallbackUrl: vi.fn(), exchangeAppleCode: vi.fn(), exchangeAppleNativeCode: vi.fn(),
   loginWithIdentity: vi.fn(), addIdentity: vi.fn(),
   getIdentities: vi.fn(), requireAppUserId: vi.fn(), captureAccountDevice: vi.fn(), signSession: vi.fn(),
 }));
@@ -27,6 +27,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.appleConfigured.mockReturnValue(true);
   mocks.exchangeAppleCode.mockResolvedValue(credential);
+  mocks.exchangeAppleNativeCode.mockResolvedValue(credential);
   mocks.loginWithIdentity.mockResolvedValue({ user, isNew: true });
   mocks.addIdentity.mockResolvedValue('ok');
   mocks.getIdentities.mockResolvedValue([{ provider: 'apple', providerUid: credential.sub }]);
@@ -85,5 +86,12 @@ describe('canonical Apple account endpoints', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(mocks.loginWithIdentity).not.toHaveBeenCalled();
     expect((await request('/auth/apple/callback')).status).toBe(400);
+  });
+  it('completes native Apple sign-in and stores the revocable credential before issuing a session', async () => {
+    const response = await request('/auth/apple/native', { code: 'native-code', identityToken: 'id-token', nonce: 'n'.repeat(64) });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ token: 'canonical-cuberoot-session', user, isNew: true });
+    expect(mocks.exchangeAppleNativeCode).toHaveBeenCalledWith('native-code', 'id-token', 'n'.repeat(64));
+    expect(mocks.loginWithIdentity).toHaveBeenCalledWith('apple', credential.sub, { name: '' }, credential, { createIfMissing: false });
   });
 });

@@ -174,29 +174,31 @@
   opacity: 0.65;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .timer-manual-entry__overlay {
-    align-items: stretch;
-    padding: var(--sat, env(safe-area-inset-top)) env(safe-area-inset-right)
-      env(safe-area-inset-bottom) env(safe-area-inset-left);
+    align-items: flex-end;
+    padding: max(16px, var(--sat, env(safe-area-inset-top))) 0 0;
   }
 
   .timer-manual-entry__dialog {
     width: 100%;
-    max-height: min(95vh, 100%);
-    align-self: center;
-    padding: 14px;
-    border-radius: 6px;
+    max-width: 520px;
+    max-height: 88vh;
+    align-self: flex-end;
+    padding: 14px 16px max(18px, env(safe-area-inset-bottom));
+    border-bottom: 0;
+    border-radius: 24px 24px 0 0;
   }
 
   @supports (height: 100dvh) {
-    .timer-manual-entry__dialog { max-height: min(95dvh, 100%); }
+    .timer-manual-entry__dialog { max-height: 88dvh; }
   }
 
   .timer-manual-entry__input,
   .timer-manual-entry__textarea {
     min-height: 44px;
     padding: 10px 12px;
+    border-radius: 12px;
     font-size: 16px;
   }
 

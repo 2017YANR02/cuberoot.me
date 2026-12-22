@@ -6,6 +6,7 @@ import { Bluetooth, ExternalLink } from 'lucide-react';
 import { useDeviceModal } from './use-device-modal';
 import type { ExternalTimerLocalize } from './types';
 import { normalizeMac } from '@cuberoot/shared/timer/external/mac';
+import { formatBluetoothError, isBluetoothSelectionCancelled } from '@cuberoot/shared/user-error';
 import { BLUETOOTH_TIMER_DIALOG_COPY as copy, BLUETOOTH_TIMER_KIND_LABELS, BLUETOOTH_TIMER_STATE_LABELS, bluetoothTimerMacInstructions } from '@cuberoot/shared/timer/device-contract';
 import type { BluetoothTimerHandle } from './use-bluetooth-timer';
 import { formatMs } from '@cuberoot/shared/timer';
@@ -27,20 +28,8 @@ export interface BluetoothTimerModalProps {
 }
 
 function connectErrorMessage(err: unknown, tr: ExternalTimerLocalize): string {
-  const e = err instanceof Error ? err : new Error(String(err));
-  if (e.name === 'SecurityError') {
-    return tr({
-      zh: '浏览器不允许访问蓝牙。请确认页面使用 HTTPS，并检查网站权限。',
-      en: 'The browser blocked Bluetooth. Make sure the page uses HTTPS and check site permissions.',
-    });
-  }
-  if (e.name === 'NetworkError') {
-    return tr({
-      zh: '蓝牙连接失败。请确认计时器已开机、靠近设备，并且没有连接到其他 App。',
-      en: 'Bluetooth connection failed. Keep the timer powered on and nearby, and disconnect it from other apps.',
-    });
-  }
-  return tr({ zh: `连接失败：${e.message}`, en: `Connection failed: ${e.message}` });
+  const language = tr({ zh: 'zh', en: 'en' }) === 'zh' ? 'zh' : 'en';
+  return formatBluetoothError(err, language, 'smart-timer');
 }
 
 export default function BluetoothTimerModal({
@@ -81,7 +70,10 @@ export default function BluetoothTimerModal({
     try {
       await timer.connect();
     } catch (err) {
-      if ((err as { kind?: unknown } | null)?.kind !== 'no-web-bluetooth') {
+      if (
+        (err as { kind?: unknown } | null)?.kind !== 'no-web-bluetooth'
+        && !isBluetoothSelectionCancelled(err)
+      ) {
         setError(connectErrorMessage(err, tr));
       }
     } finally {
@@ -98,7 +90,10 @@ export default function BluetoothTimerModal({
       () => { if (active) setBusy(false); },
       (reason: unknown) => {
         if (!active) return;
-        if ((reason as { kind?: unknown } | null)?.kind !== 'no-web-bluetooth') {
+        if (
+          (reason as { kind?: unknown } | null)?.kind !== 'no-web-bluetooth'
+          && !isBluetoothSelectionCancelled(reason)
+        ) {
           setError(connectErrorMessage(reason, tr));
         }
         setBusy(false);

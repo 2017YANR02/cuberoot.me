@@ -1,4 +1,5 @@
 import BoolToggle from './BoolToggle';
+import { CompactSelect } from './CompactSelect';
 import { timerSettingFieldContract, type TimerSoundSettings as Value, type TimerSettingCopy } from '@cuberoot/shared/timer';
 import { TIMER_INSPECTION_VOICE_COPY, TIMER_SOUND_SETTINGS_COPY } from '@cuberoot/shared/timer/sound-feedback';
 import { TimerBooleanSettingRow, TimerSettingRow } from './TimerTimingSettingsSections';
@@ -11,6 +12,11 @@ export function TimerSoundSettings({ value, onChange, localize: tr, voiceAvailab
   voiceAvailable: boolean; onWarmup(): void; onPreview(): void;
 }) {
   const [enabled, volume, voice] = TIMER_SOUND_SETTING_FIELD_IDS.map(timerSettingFieldContract);
+  const voiceItems = (Object.entries(TIMER_INSPECTION_VOICE_COPY) as [Value['voiceInspection'], TimerSettingCopy][]).map(([id, copy]) => ({
+    value: id,
+    label: tr(copy),
+  }));
+  const currentVoice = voiceItems.find(item => item.value === value.voiceInspection) ?? voiceItems[0];
   return <>
     <TimerBooleanSettingRow field={enabled} label={tr(enabled.copy)} value={value.soundsEnabled}
       onChange={soundsEnabled => { if (soundsEnabled) onWarmup(); onChange({ soundsEnabled }); }}
@@ -26,11 +32,18 @@ export function TimerSoundSettings({ value, onChange, localize: tr, voiceAvailab
         aria-label={tr(TIMER_SOUND_SETTINGS_COPY.test)} onClick={() => { onWarmup(); onPreview(); }}>♪</button>
     </TimerSettingRow>
     <TimerSettingRow field={voice} label={tr(voice.copy)}>
-      <select className="settings-row-control-select" aria-label={tr(voice.copy)} value={value.voiceInspection}
+      <CompactSelect
+        className="settings-row-compact-select"
+        ariaLabel={tr(voice.copy)}
+        value={value.voiceInspection}
+        label={currentVoice.label}
+        items={voiceItems}
         disabled={!value.soundsEnabled || !voiceAvailable}
-        onChange={e => { onWarmup(); onChange({ voiceInspection: e.target.value as Value['voiceInspection'] }); }}>
-        {Object.entries(TIMER_INSPECTION_VOICE_COPY).map(([value, copy]) => <option key={value} value={value}>{tr(copy)}</option>)}
-      </select>
+        mobileSheet
+        showArrow
+        dataNoTimer
+        onChange={voiceInspection => { onWarmup(); onChange({ voiceInspection }); }}
+      />
       {!voiceAvailable && <span className="hint">{tr(TIMER_SOUND_SETTINGS_COPY.voiceUnavailable)}</span>}
     </TimerSettingRow>
   </>;

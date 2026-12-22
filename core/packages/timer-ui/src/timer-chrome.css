@@ -38,27 +38,45 @@
 
 /* One shared players control for Web and Capacitor. Hosts own mode routing;
    the visible control and its option contract must not drift between apps. */
-.shell-players-select {
+.shell-players-select--readonly,
+.shell-players-select .compact-select-trigger {
   height: 32px;
-  padding: 0 8px;
+  padding: 0 10px;
   border: 1px solid var(--shell-divider, var(--border-strong));
-  border-radius: 9px;
+  border-radius: 999px;
   outline: none;
   background: var(--shell-chip, var(--background));
   color: var(--foreground);
   cursor: pointer;
   font-size: 13px;
+  font-weight: 500;
 }
 
-.shell-topbar-left .shell-players-select {
+.shell-topbar-left .shell-players-select--readonly,
+.shell-topbar-left .shell-players-select .compact-select-trigger {
   padding-inline: 4px;
   border-color: transparent;
   background: transparent;
 }
 
+.settings-modal .shell-players-select.settings-row-compact-select .compact-select-trigger {
+  height: auto;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-color: var(--border-default);
+  background: var(--background);
+  font-size: 16px;
+}
+
+@media (max-width: 540px) {
+  .settings-modal .shell-players-select.settings-row-compact-select .compact-select-trigger {
+    min-height: 44px;
+  }
+}
+
 /* One text line and control height keep native selects, SVGs and button labels
    centered on the same toolbar axis, independent of component stylesheet order. */
-.shell-topbar .shell-topbar-left .shell-players-select,
+.shell-topbar .shell-topbar-left .shell-players-select--readonly,
 .shell-topbar .shell-topbar-left .pp-trigger,
 .shell-topbar .shell-topbar-left .compact-select-trigger,
 .shell-topbar .shell-topbar-left .timer-difficulty-trigger,

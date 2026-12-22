@@ -53,7 +53,7 @@ import { EmailCodeActionError, issueEmailCode, loginWithEmailCode, bindEmailWith
 import { smsConfigured } from '../utils/sms.js';
 import { PhoneCodeActionError, issuePhoneCode, loginWithPhoneCode, resetPasswordWithPhoneCode, bindPhoneWithCode } from '../utils/phone_code_auth.js';
 import { googleConfigured, googleClientId, googleRelayUrl, verifyGoogleAssertion } from '../utils/google.js';
-import { AppleLoginError, appleAuthorize, appleCallbackUrl, appleConfigured, exchangeAppleCode } from '../utils/apple_login.js';
+import { AppleLoginError, appleAuthorize, appleCallbackUrl, appleConfigured, exchangeAppleCode, exchangeAppleNativeCode } from '../utils/apple_login.js';
 import {
   socialLoginConfigured, socialAppId, socialAuthorizeUrl, exchangeSocialCode, verifySocialState,
   isSocialProvider, SOCIAL_PROVIDERS, type SocialProvider, type SocialUser,
@@ -221,6 +221,28 @@ async function completeAppleLogin(c: Context, intent: 'login' | 'link'): Promise
 }
 accountAuthRoutes.post('/auth/apple', bodyLimit({ maxSize: 4096 }), (c) => completeAppleLogin(c, 'login'));
 accountAuthRoutes.post('/auth/link/apple', bodyLimit({ maxSize: 4096 }), (c) => completeAppleLogin(c, 'link'));
+accountAuthRoutes.post('/auth/apple/native', bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
+  c.header('Cache-Control', 'no-store');
+  const rateLimited = authRateLimitResponse(c, { bucket: 'apple-exchange', max: 30 });
+  if (rateLimited) return rateLimited;
+  if (!appleConfigured()) return c.json({ error: 'apple not configured' }, 503);
+  const body = await c.req.json<{ code?: unknown; identityToken?: unknown; nonce?: unknown }>().catch((error: unknown) => {
+    if (!(error instanceof SyntaxError)) throw error;
+    return {} as { code?: unknown; identityToken?: unknown; nonce?: unknown };
+  });
+  if (!body || typeof body.code !== 'string' || typeof body.identityToken !== 'string' || typeof body.nonce !== 'string') {
+    return c.json({ error: 'code, identityToken and nonce required' }, 400);
+  }
+  let identity;
+  try { identity = await exchangeAppleNativeCode(body.code, body.identityToken, body.nonce); }
+  catch (error) { return appleErrorResponse(c, error); }
+  const result = await beginIdentityLogin({ provider: 'apple', providerUid: identity.sub, profile: { name: '' }, appleCredential: identity });
+  if ('pending' in result) return c.json(result, 409);
+  const { user, isNew } = result;
+  await captureAccountDevice(user.id, c.req.header('User-Agent'));
+  const token = signSession({ uid: user.id, wcaId: user.wca_id, name: user.display_name });
+  return c.json({ token, user: publicUser(user), isNew });
+});
 
 function identityChoiceErrorResponse(c: Context, error: unknown) {
   if (!(error instanceof IdentityChoiceError)) {

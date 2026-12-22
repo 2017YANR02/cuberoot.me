@@ -1,6 +1,7 @@
 'use client';
 
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { userErrorMessage } from '@/lib/user-error';
 import { useEffect, useMemo, useState } from 'react';
 import { useTrainingParams as useParams, useTrainingQueryState as useQueryState } from '@/lib/training-host';
 import { parseAsBoolean } from 'nuqs';
@@ -109,7 +110,7 @@ export default function RecognitionGuideClient() {
       })
       .catch((reason: unknown) => {
         if (!active) return;
-        setError(reason instanceof Error ? reason.message : tr({ zh: '加载失败', en: 'Failed to load cases' }));
+        setError(userErrorMessage(reason, { zh: '公式加载失败，请重试。', en: 'Failed to load cases.' }));
       });
     return () => { active = false; };
   }, [setId, reloadKey]);

@@ -38,14 +38,28 @@
   }
 }
 .settings-header-actions { display: flex; flex: none; align-items: center; margin: 0 -8px 0 auto; }
-.settings-header-button { display: grid; place-items: center; border: 0; border-radius: 6px; cursor: pointer; }
+.settings-header-button { display: grid; place-items: center; border: 0; border-radius: 999px; cursor: pointer; }
 .settings-modal .settings-section h2 { margin: 0 0 6px; font-size: 18px; }
 .settings-modal .settings-row-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .settings-modal :is(.settings-row-control-input, .settings-row-control-select) { max-width: 100%; }
 .settings-modal .settings-row-control-input:where(:not([type="range"])),
 .settings-modal .settings-row-control-select {
-  border: 1px solid var(--input); border-radius: 4px;
-  padding: 4px 8px; background: var(--background); color: var(--foreground); font: inherit;
+  border: 1px solid var(--input); border-radius: 10px;
+  padding: 5px 10px; background: var(--background); color: var(--foreground); font: inherit;
+}
+.settings-modal .settings-row-compact-select {
+  max-width: 100%;
+  align-self: center;
+}
+.settings-modal .settings-row-compact-select .compact-select-trigger {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 500;
 }
 /* --- SettingsPanel --- */
 .timer-modal.settings-modal {
@@ -64,11 +78,13 @@
   flex: none;
   display: flex;
   align-items: center;
+  min-height: 52px;
   gap: 12px;
-  padding: 12px 20px;
+  padding: 8px 20px;
   border-bottom: 1px solid var(--border-default);
+  box-sizing: border-box;
 }
-.timer-modal .settings-modal-head h2 { margin: 0; font-size: 20px; }
+.timer-modal .settings-modal-head h2 { margin: 0; font-size: 18px; font-weight: 600; }
 
 .settings-modal .settings-header-button {
   width: 40px;
@@ -212,10 +228,6 @@
   padding: 10px 0;
   font-size: inherit;
 }
-.settings-modal .settings-row[data-setting-id="settings.timer.enabled"] {
-  grid-template-columns: max-content minmax(0, 1fr);
-  column-gap: 8px;
-}
 .settings-modal .settings-row-boolean { align-items: center; }
 .settings-modal .settings-row-boolean .settings-row-control { justify-content: flex-end; }
 .settings-modal .settings-row-hint { grid-column: 1 / -1; margin: 0; color: var(--muted-foreground); font-size: 14px; line-height: 1.5; }
@@ -297,7 +309,7 @@
     pointer-events: none;
   }
   .settings-modal-head :is(.settings-header-actions, .settings-global-reset) { pointer-events: auto; }
-  .settings-category-rail { grid-area: 1 / 1; margin-top: calc(48px + var(--host-safe-top, 0px)); }
+  .settings-category-rail { grid-area: 1 / 1; margin-top: calc(48px + var(--host-safe-top, 0px)); margin-bottom: 60px; }
   .settings-main {
     grid-area: 1 / 2;
     --settings-actions-space: 96px;
@@ -309,25 +321,45 @@
 
 @media (max-width: 720px) {
   .settings-modal-head {
-    padding: max(14px, var(--sat, env(safe-area-inset-top))) 16px 12px;
+    padding: max(10px, var(--sat, env(safe-area-inset-top))) 16px 8px;
   }
   .settings-modal .settings-header-button {
     width: 44px;
     height: 44px;
   }
-  .settings-layout { display: flex; flex-direction: column; }
-  .settings-category-rail { display: none; }
-  .settings-category-picker {
-    display: flex;
+  .settings-layout { display: flex; flex-direction: column; min-height: 0; }
+  .settings-category-rail {
+    flex: none;
+    margin: 0;
+    padding: 8px 14px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  .settings-category-rail::-webkit-scrollbar { display: none; }
+  .settings-category-nav {
+    flex-direction: row;
     align-items: center;
-    gap: 10px;
-    width: fit-content;
-    color: var(--muted-foreground);
+    gap: 6px;
+    width: max-content;
+  }
+  .settings-category-button {
+    flex: none;
+    width: auto;
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 999px;
     font-size: 14px;
+    white-space: nowrap;
+    gap: 6px;
+  }
+  .settings-category-button[data-active='true'] {
+    background: var(--primary);
+    color: var(--primary-foreground);
   }
   .settings-main {
     flex: 1;
-    padding: 8px 18px env(safe-area-inset-bottom, 0px);
+    padding: 12px 16px max(16px, env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -345,6 +377,7 @@
   .settings-modal .settings-row-control input[type="number"],
   .settings-modal .settings-row-control input[type="text"]:not(.country-input-field),
   .settings-modal .settings-row-control-select,
+  .settings-modal .settings-row-compact-select .compact-select-trigger,
   .settings-modal .settings-row-control .hint-btn {
     min-height: 44px;
   }
@@ -379,15 +412,11 @@
 .settings-global-reset { position: absolute; left: 12px; bottom: 16px; }
 .settings-modal .settings-global-reset .settings-reset-row { margin: 0; padding: 0; border: 0; }
 .settings-modal .settings-global-reset .reset-defaults-btn { border: 0; }
-/* Keep the scroll viewport above the 44px reset button and its 16px bottom
-   inset. Padding only extends scrollable content, which can pass behind it. */
-.settings-category-rail { margin-bottom: 60px; }
+/* Keep desktop sidebar clearance above the 44px reset button inside @media (min-width: 721px). */
 @media (max-width: 720px) {
   .settings-modal-head { flex-wrap: nowrap; gap: 8px; }
   .settings-modal-head > h2 { flex: none; }
   .settings-category-rail { border-bottom: 0; }
-  .settings-modal .settings-category-picker { flex: 0 1 auto; min-width: 0; }
-  .settings-modal .settings-category-select { min-width: 0; max-width: 100%; }
   .settings-modal .settings-global-reset { position: static; inset: auto; transform: none; flex: none; margin-left: auto; }
   .settings-modal .settings-global-reset .reset-defaults-btn { min-height: 44px; padding: 6px 4px; white-space: nowrap; }
   .settings-modal .settings-global-reset + .settings-header-actions { margin-left: 0; }
@@ -421,7 +450,7 @@
 .settings-modal .tfp { min-width: 0; max-width: 100%; }
 .settings-modal .tfp-name { opacity: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .settings-modal .tfp-digits { font-size: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.settings-modal .tfp-trigger { min-height: 36px; max-width: 100%; border-radius: 4px; }
+.settings-modal .tfp-trigger { min-height: 36px; max-width: 100%; }
 @media (max-width: 540px) {
   .settings-modal .tfp-trigger { min-height: 44px; }
 }

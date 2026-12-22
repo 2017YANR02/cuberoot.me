@@ -6,6 +6,7 @@
  * Ported from packages/client-vite/src/pages/recon/AltViewPage.tsx.
  */
 import PageHeading from '@/components/PageHeading';
+import { userErrorMessage } from '@/lib/user-error';
 import { useEffect, useState, useRef, useMemo } from 'react';
 import Link from '@/components/AppLink';
 import { useParams } from 'next/navigation';
@@ -49,7 +50,7 @@ export default function ReconAltViewClient() {
     if (!parentId) return;
     getRecon(Number(parentId))
       .then(p => { setParent(p); setLoading(false); })
-      .catch((e: Error) => { setError(e.message); setLoading(false); });
+      .catch((e: unknown) => { setError(userErrorMessage(e, { zh: '解法加载失败，请重试。', en: 'Could not load alternative solution.' })); setLoading(false); });
   }, [parentId]);
 
   const idx = altIdxStr ? Number(altIdxStr) : -1;

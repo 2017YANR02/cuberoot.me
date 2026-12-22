@@ -1,0 +1,118 @@
+/* Shared swipe-down bottom sheet geometry and grabber handle for mobile viewports. */
+
+.timer-sheet-handle {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .timer-sheet-handle {
+    display: block;
+    width: 38px;
+    height: 5px;
+    margin: -4px auto 12px;
+    border-radius: 999px;
+    background: var(--border-strong);
+    cursor: grab;
+    flex: none;
+    touch-action: none;
+  }
+}
+
+.compact-select-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: max(16px, var(--sat, env(safe-area-inset-top, 0px))) 0 0;
+  background: var(--modal-overlay, var(--foreground));
+  overscroll-behavior: contain;
+}
+
+@supports (color: color-mix(in srgb, black, white)) {
+  .compact-select-sheet-overlay {
+    background: var(--modal-overlay, color-mix(in srgb, var(--foreground) 42%, transparent));
+  }
+}
+
+.compact-select-popup.compact-select-sheet {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  display: flex;
+  flex-direction: column;
+  align-self: flex-end;
+  width: 100%;
+  max-width: 520px;
+  max-height: 78vh;
+  margin: 0;
+  padding: 12px 12px max(16px, env(safe-area-inset-bottom, 0px));
+  border: 1px solid var(--border-default);
+  border-bottom: 0;
+  border-radius: 24px 24px 0 0;
+  background: var(--popover);
+  color: var(--foreground);
+  box-shadow: 0 -8px 28px var(--border-strong);
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  visibility: visible;
+}
+
+@supports (color: color-mix(in srgb, black, white)) {
+  .compact-select-popup.compact-select-sheet {
+    box-shadow: 0 -10px 36px color-mix(in srgb, var(--foreground) 18%, transparent);
+  }
+}
+
+@supports (height: 100dvh) {
+  .compact-select-popup.compact-select-sheet {
+    max-height: 78dvh;
+  }
+}
+
+.compact-select-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px 10px;
+}
+
+.compact-select-sheet-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.compact-select-popup.compact-select-sheet .compact-select-options {
+  gap: 4px;
+}
+
+.compact-select-popup.compact-select-sheet .compact-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.compact-select-popup.compact-select-sheet .compact-select-option-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.compact-select-popup.compact-select-sheet .compact-select-option-check {
+  flex: none;
+  color: var(--accent);
+}

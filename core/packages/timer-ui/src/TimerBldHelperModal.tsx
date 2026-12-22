@@ -19,6 +19,8 @@ import { useEffect, useMemo, useState, type JSX } from 'react';
 
 import { ClearButton } from './ClearButton';
 import BoolToggle from './BoolToggle';
+import { CompactSelect } from './CompactSelect';
+import './compact-select.css';
 import { codereader } from '@cuberoot/shared/bld/read-engine';
 import { useBldConfigStore, useBldConfigHydrated } from './bld-config-store';
 import type { LetterCell, CodeReadResult } from '@cuberoot/shared/bld/types';
@@ -129,41 +131,51 @@ export default function TimerBldHelperModal({ scramble, event, isZh, onClose }: 
                 <div className="bld-helper-cfg-field">
                   <label htmlFor="bldh-solve">{tr({ zh: '第几个', en: 'Cube'
                   })}</label>
-                  <select
+                  <CompactSelect<number>
+                    ariaLabel={tr({ zh: '第几个', en: 'Cube' })}
                     className="bld-helper-cfg-select"
+                    dataNoTimer
                     id="bldh-solve"
+                    items={solves.map((_, i) => ({ value: i, label: `${i + 1} / ${solves.length}` }))}
+                    label={`${solveIdx + 1} / ${solves.length}`}
+                    mobileSheet
+                    onChange={setSolveIdx}
+                    showArrow
                     value={solveIdx}
-                    onChange={(e) => setSolveIdx(Number(e.target.value))}
-                  >
-                    {solves.map((_, i) => (
-                      <option key={i} value={i}>{i + 1} / {solves.length}</option>
-                    ))}
-                  </select>
+                  />
                 </div>
               )}
               <div className="bld-helper-cfg-field">
                 <label htmlFor="bldh-cbuf">{tr({ zh: '角缓冲', en: 'Corner buffer'
                 })}</label>
-                <select
+                <CompactSelect<string>
+                  ariaLabel={tr({ zh: '角缓冲', en: 'Corner buffer' })}
                   className="bld-helper-cfg-select"
+                  dataNoTimer
                   id="bldh-cbuf"
+                  items={CORNER_BUFFERS.map((b) => ({ value: b, label: b }))}
+                  label={config.cBuf}
+                  mobileSheet
+                  onChange={(cBuf) => setConfig({ cBuf })}
+                  showArrow
                   value={config.cBuf}
-                  onChange={(e) => setConfig({ cBuf: e.target.value })}
-                >
-                  {CORNER_BUFFERS.map((b) => <option key={b} value={b}>{b}</option>)}
-                </select>
+                />
               </div>
               <div className="bld-helper-cfg-field">
                 <label htmlFor="bldh-ebuf">{tr({ zh: '棱缓冲', en: 'Edge buffer'
                 })}</label>
-                <select
+                <CompactSelect<string>
+                  ariaLabel={tr({ zh: '棱缓冲', en: 'Edge buffer' })}
                   className="bld-helper-cfg-select"
+                  dataNoTimer
                   id="bldh-ebuf"
+                  items={EDGE_BUFFERS.map((b) => ({ value: b, label: b }))}
+                  label={config.eBuf}
+                  mobileSheet
+                  onChange={(eBuf) => setConfig({ eBuf })}
+                  showArrow
                   value={config.eBuf}
-                  onChange={(e) => setConfig({ eBuf: e.target.value })}
-                >
-                  {EDGE_BUFFERS.map((b) => <option key={b} value={b}>{b}</option>)}
-                </select>
+                />
               </div>
               <MoreToggle
                 type="button"

@@ -9,6 +9,7 @@ import { useMediaQuery } from '@/hooks/useIsMobile';
 import { ClearButton } from '@/components/ClearButton';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { Turnstile, type TurnstileChallenge } from './Turnstile';
+import { userErrorMessage } from '@/lib/user-error';
 import './verification.css';
 
 interface ImageChallenge { id: string; image: string }
@@ -81,7 +82,7 @@ export default function CompetitionVerifyPage() {
       setChallenge(next);
       setShowImage('image' in next);
     } catch (e) {
-      if (!signal?.aborted) setError(e instanceof Error ? e.message : t('加载失败，请重试。', 'Loading failed. Please retry.'));
+      if (!signal?.aborted) setError(userErrorMessage(e, { zh: '加载失败，请重试。', en: 'Loading failed. Please retry.' }));
     } finally { if (!signal?.aborted) setBusy(false); }
   }
   useEffect(() => {
@@ -131,7 +132,7 @@ export default function CompetitionVerifyPage() {
       const check = await fetch(apiUrl('/v1/competition-access/check'), { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(15_000) });
       if (!check.ok) throw new Error(t('浏览器未保存验证凭证，请允许本站 Cookie 后重试。', 'The browser did not save verification. Allow site cookies and retry.'));
       window.location.replace(safeCompetitionReturn(returnTo));
-    } catch (e) { setError(e instanceof Error ? e.message : t('验证失败，请重试。', 'Verification failed. Please retry.')); setBusy(false); }
+    } catch (e) { setError(userErrorMessage(e, { zh: '验证失败，请重试。', en: 'Verification failed. Please retry.' })); setBusy(false); }
   }
   const automaticCheck = !showImage && !error && !autoFailure;
   return <main className="competition-verification">

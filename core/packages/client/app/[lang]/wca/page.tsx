@@ -11,6 +11,7 @@
  * TODO: port useSiteSearch + SEARCH_CARDS once LandingPage is migrated.
  */
 import { useEffect, useRef, useState } from 'react';
+import { userErrorMessage } from '@/lib/user-error';
 import Link from '@/components/AppLink';
 import PageHeading from '@/components/PageHeading';
 import { useTranslation } from 'react-i18next';
@@ -93,7 +94,7 @@ export default function WcaStatsIndex() {
       })
       .catch(err => {
         if (err.name === 'AbortError') return;
-        setError(err.message);
+        setError(userErrorMessage(err, { zh: 'WCA 统计加载失败，请重试。', en: 'Could not load WCA statistics.' }));
         setLoading(false);
       });
     return () => ac.abort();

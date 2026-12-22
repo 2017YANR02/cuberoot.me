@@ -27,6 +27,7 @@ import '../compact-select.css';
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import LiquidGlassChips from '../LiquidGlassChips';
 
 import { useWorkspaceText } from './localization';
 
@@ -169,15 +170,15 @@ export default function DailyStatsPanel({ solves, event }: Props) {
             {tr({ zh: `全部 ${days.length} 天`, en: `All ${days.length} days` })}
           </span>
         )}
-        <select
-          value={String(wholeDay)}
-          onChange={event => setWholeDay(event.currentTarget.value === 'true')}
-          aria-label={tr({ zh: '按天看还是看全部', en: 'Per day or all-time' })}
-          className="native-select"
-        >
-          <option value="true">{tr({ zh: '日', en: 'Day' })}</option>
-          <option value="false">{tr({ zh: '总', en: 'All' })}</option>
-        </select>
+        <LiquidGlassChips<'day' | 'all'>
+          ariaLabel={tr({ zh: '按天看还是看全部', en: 'Per day or all-time' })}
+          items={[
+            { value: 'day', label: tr({ zh: '日', en: 'Day' }) },
+            { value: 'all', label: tr({ zh: '总', en: 'All' }) },
+          ]}
+          value={wholeDay ? 'day' : 'all'}
+          onChange={mode => setWholeDay(mode === 'day')}
+        />
       </div>
 
       {/* 「总」那一档没有「上一次」可比,第三列整个不发 —— 留一列空的在那儿只是

@@ -17,6 +17,7 @@
  */
 
 import LiquidGlassChips from '@/components/LiquidGlassChips';
+import { userErrorMessage } from '@/lib/user-error';
 import BoolToggle from '@/components/BoolToggle';
 import { CompactSelect } from '@/components/CompactSelect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -244,7 +245,7 @@ export default function ChainExplorer({ scramble, lang }: Props) {
       setListSols(data.solutions ?? []);
     } catch (e) {
       if (!ctrl.signal.aborted && reqRef.current === my) {
-        setErrMsg(e instanceof Error ? e.message : String(e));
+        setErrMsg(userErrorMessage(e, { zh: '计算失败，请重试。', en: 'Calculation failed. Please try again.' }));
       }
     } finally {
       if (reqRef.current === my) setListLoading(false);
@@ -295,7 +296,7 @@ export default function ChainExplorer({ scramble, lang }: Props) {
       }
     } catch (e) {
       if (!ctrl.signal.aborted && reqRef.current === my) {
-        setErrMsg(e instanceof Error ? e.message : String(e));
+        setErrMsg(userErrorMessage(e, { zh: '计算失败，请重试。', en: 'Calculation failed. Please try again.' }));
       }
     } finally {
       if (reqRef.current === my) { setStreaming(false); setProgress(null); }

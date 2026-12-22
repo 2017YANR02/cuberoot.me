@@ -103,7 +103,7 @@
   min-width: 0;
 }
 /* A wide window can leave only a phone-sized pane for settings. Keep the
- * category picker and actions above the form, including on older WebViews. */
+ * category pill strip and actions above the form, including on older WebViews. */
 @media (min-width: 721px) {
   :root[data-host-compact-pane] .timer-settings-overlay .settings-modal { display: flex; }
   :root[data-host-compact-pane] .settings-modal-head {
@@ -111,14 +111,39 @@
     pointer-events: auto;
     gap: 8px;
   }
-  :root[data-host-compact-pane] .settings-category-picker { display: flex; min-width: 0; }
-  :root[data-host-compact-pane] .settings-category-select { min-width: 0; max-width: 100%; }
   :root[data-host-compact-pane] .settings-global-reset { position: static; margin-left: auto; }
   :root[data-host-compact-pane] .settings-global-reset + .settings-header-actions { margin-left: 0; }
-  :root[data-host-compact-pane] .settings-layout { display: flex; flex-direction: column; }
-  :root[data-host-compact-pane] .settings-category-rail,
+  :root[data-host-compact-pane] .settings-layout { display: flex; flex-direction: column; min-height: 0; }
   :root[data-host-compact-pane] .settings-layout::before { display: none; }
   :root[data-host-compact-pane] .settings-category-rail { border-bottom: 0; }
+  :root[data-host-compact-pane] .settings-category-rail {
+    flex: none;
+    margin: 0;
+    padding: 8px 14px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  :root[data-host-compact-pane] .settings-category-nav {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    width: max-content;
+  }
+  :root[data-host-compact-pane] .settings-category-button {
+    flex: none;
+    width: auto;
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 14px;
+    white-space: nowrap;
+    gap: 6px;
+  }
+  :root[data-host-compact-pane] .settings-category-button[data-active='true'] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
   :root[data-host-compact-pane] .settings-main { width: 100%; margin: 0; padding: 8px 16px; }
   :root[data-host-compact-pane] .settings-modal .settings-row-boolean {
     grid-template-columns: minmax(0, 1fr) auto;

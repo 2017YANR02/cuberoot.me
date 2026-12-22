@@ -6,6 +6,7 @@
 //   取数(逐比赛日帧)+ 播放控制 + banner/note。数据源:stats/sor_over_time.json(索引)
 //   + stats/sor_over_time/{scope}.json(per-scope lazy)。
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import { userErrorMessage } from '@/lib/user-error';
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Play, Pause } from '@app-foundation/icons/lucide';
@@ -103,7 +104,7 @@ export default function SorRace({ metric, region }: { metric: Metric; region: st
     fetch(statsUrl('/stats/sor_over_time.json?v=day1'))
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then((j: SorIndex) => setIndex(j))
-      .catch(e => setError(String(e?.message || e)));
+      .catch(e => setError(userErrorMessage(e, { zh: '排名演化加载失败，请重试。', en: 'Could not load ranking history.' })));
   }, []);
 
   const scopeKey = useMemo(() => {

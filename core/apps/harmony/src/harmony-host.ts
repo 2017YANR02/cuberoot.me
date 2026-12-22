@@ -77,6 +77,7 @@ function useHarmonyTimerEffects(phase: TimerPhase): void {
 }
 
 export const harmonyHost: InstalledAppHost = {
+  nativePlatform: 'harmony',
   createBleTransport: () => new HarmonyBleTransport(),
   multipleSmartCubes: true,
   createStackmatSource: createStackmatMicSource,

@@ -229,7 +229,7 @@ function RemovePasswordForm({ username, needCurrent, onDone, onCancel }: {
  * 登录 / 注册表单。`onDone(info)` 在拿到会话后触发 —— 账户设置用它决定去哪:新注册且没绑 WCA
  * 的先做一步引导,否则回跳 ?next=。
  */
-export function LoginForm(props: { firstPartyOnly?: boolean; onDone: OnSignedIn }) {
+export function LoginForm(props: { firstPartyOnly?: boolean; autoStartProvider?: MobileAuthProvider | null; onDone: OnSignedIn }) {
   const pending = useIdentityChoice();
   return pending ? <IdentityChoicePanel pending={pending} firstPartyOnly={props.firstPartyOnly} onDone={props.onDone} /> : <LoginFormFields {...props} />;
 }
@@ -310,9 +310,11 @@ export function IdentityChoicePanel({ pending, firstPartyOnly = false, onDone, o
 function LoginFormFields({
   existingOnly = false,
   firstPartyOnly = false,
+  autoStartProvider = null,
   onDone,
 }: {
   firstPartyOnly?: boolean;
+  autoStartProvider?: MobileAuthProvider | null;
   onDone: OnSignedIn;
   existingOnly?: boolean;
 }) {
@@ -404,6 +406,50 @@ function LoginFormFields({
     }
   };
 
+  // App 端点击第三方登录拉起浏览器后，自动直接发起对应的授权重定向，避免用户再手动点第二次。
+  // 用 sessionStorage 按本次请求参数做一次性守卫：从第三方返回/取消时不再循环自动跳走。
+  const isRedirectAutoProvider = (p: MobileAuthProvider | null): p is Exclude<MobileAuthProvider, 'google'> =>
+    p === 'wca' || p === 'apple' || p === 'wechat' || p === 'qq' || p === 'alipay' || p === 'douyin';
+  const [autoDismissed, setAutoDismissed] = useState(false);
+  const autoTriggered = useRef(false);
+  const canAutoStart = !localUsernameLogin && !recovering && !firstPartyOnly && !autoDismissed
+    && isRedirectAutoProvider(autoStartProvider)
+    && (() => {
+      if (typeof window === 'undefined') return false;
+      try {
+        return !sessionStorage.getItem(`mobile_auto_provider:${window.location.search}`);
+      } catch {
+        return false;
+      }
+    })();
+  const autoProviderAvailable = !providers ? null
+    : autoStartProvider === 'wca' ? avail.wca
+    : autoStartProvider === 'apple' ? avail.apple
+    : isRedirectAutoProvider(autoStartProvider) ? Boolean(avail.social[autoStartProvider]) : false;
+
+  useEffect(() => {
+    if (!canAutoStart || !isRedirectAutoProvider(autoStartProvider) || autoProviderAvailable !== true || autoTriggered.current) return;
+    autoTriggered.current = true;
+    try {
+      sessionStorage.setItem(`mobile_auto_provider:${window.location.search}`, '1');
+    } catch { /* ignore private storage */ }
+    if (autoStartProvider === 'wca') {
+      try {
+        sessionStorage.removeItem('wca_oauth_intent');
+        authActions.loginWithWca();
+      } catch {
+        setAutoDismissed(true);
+        setSocialError(authErrorText('session storage failed', t));
+      }
+      return;
+    }
+    void startSocial(autoStartProvider).then(() => {
+      // If startSocial returned without unloading (error or blocked webview), drop the handoff spinner.
+      setAutoDismissed(true);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canAutoStart, autoStartProvider, autoProviderAvailable]);
+
   // 手机支付宝唤起 App 后当前页留存:改成「返回本页」提示态,切回时上面的 visibilitychange 会 refresh。
   if (socialLaunched) {
     const meta = SOCIALS.find((s) => s.key === socialLaunched)!;
@@ -415,6 +461,35 @@ function LoginFormFields({
           <p className="auth-hint">{t(`已打开${name},请完成授权后返回本页面。`, `Opened ${name} — finish authorizing there, then return to this page.`)}</p>
           <button className="auth-primary" onClick={() => window.location.reload()}>{t('我已完成授权', 'I have authorized')}</button>
           <button className="auth-textbtn" onClick={() => setSocialLaunched(null)}><span aria-hidden="true">←</span> <span className="sr-only">{t('返回', 'Back')}</span></button>
+        </div>
+      </>
+    );
+  }
+
+  if (canAutoStart && autoProviderAvailable !== false && !socialError) {
+    const labelMap: Record<Exclude<MobileAuthProvider, 'google'>, [string, string]> = {
+      wca: ['WCA', 'WCA'],
+      apple: ['Apple', 'Apple'],
+      wechat: ['微信', 'WeChat'],
+      qq: ['QQ', 'QQ'],
+      alipay: ['支付宝', 'Alipay'],
+      douyin: ['抖音', 'Douyin'],
+    };
+    const [zhName, enName] = labelMap[autoStartProvider];
+    return (
+      <>
+        <h2 className="auth-title">{t('正在跳转授权', 'Continuing sign-in')}</h2>
+        <div className="auth-flow">
+          <p className="auth-hint" role="status">
+            <Loader2 size={ICON} className="auth-spin" style={{ verticalAlign: 'text-bottom', marginInlineEnd: 6 }} />
+            {t(`正在前往 ${zhName} 完成授权…`, `Opening ${enName} to finish signing in…`)}
+          </p>
+          <button type="button" className="auth-textbtn auth-footer-action" onClick={() => {
+            socialRedirect.cancel();
+            setAutoDismissed(true);
+          }}>
+            {t('改用其他方式登录', 'Use another sign-in method')}
+          </button>
         </div>
       </>
     );

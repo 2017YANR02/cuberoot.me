@@ -6,6 +6,7 @@ import { Bluetooth, ChevronRight, Database, Dices, Keyboard, LayoutTemplate, Pal
 import { TIMER_SETTING_ACTION_CATEGORY, TIMER_SETTING_CATEGORY_CONTRACTS, type TimerSettingCategoryId } from '@cuberoot/shared/timer';
 import type { TimerMoreMenuItem } from './TimerMoreMenu';
 import { useDialogMotion } from './useDialogMotion';
+import { useTimerHaptic } from './timer-haptics';
 import { Tooltip } from './Tooltip';
 import { useModalDismiss } from './useModalDismiss';
 import './timer-settings-panel.css';
@@ -37,7 +38,9 @@ export function TimerSettingsPanel({ language, activeCategory, onCategoryChange,
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLDivElement>(null);
+  const railRef = useRef<HTMLElement>(null);
   const titleId = useId();
+  const haptic = useTimerHaptic();
   const { motionRef, close } = useDialogMotion(onClose);
   const backdrop = useModalDismiss(close);
   const items = TIMER_SETTING_CATEGORY_CONTRACTS.filter(category => !categories || categories.includes(category.id));
@@ -52,6 +55,8 @@ export function TimerSettingsPanel({ language, activeCategory, onCategoryChange,
   };
   useEffect(() => {
     if (mainRef.current) mainRef.current.scrollTop = 0;
+    const activeButton = railRef.current?.querySelector<HTMLButtonElement>('.settings-category-button[data-active="true"]');
+    activeButton?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [activeCategory]);
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -78,12 +83,6 @@ export function TimerSettingsPanel({ language, activeCategory, onCategoryChange,
         }}>
         <header className="settings-modal-head">
           <h2 id={titleId}>{label('Settings', '设置')}</h2>
-            <label className="settings-category-picker">
-              <select className="settings-category-select" aria-label={label('Settings categories', '设置分类')} value={activeCategory}
-                onChange={event => onCategoryChange(event.target.value as TimerSettingCategoryId)}>
-                {items.map(category => <option key={category.id} value={category.id}>{category.label[language]}</option>)}
-              </select>
-            </label>
           {resetControl && <div className="settings-global-reset">{resetControl}</div>}
           <div className="settings-header-actions">
             {layoutAction && <Tooltip content={layoutLabel} placement="bottom">{tip => (
@@ -96,14 +95,18 @@ export function TimerSettingsPanel({ language, activeCategory, onCategoryChange,
           </div>
         </header>
         <div className="settings-layout">
-          <aside className="settings-category-rail" aria-label={label('Settings categories', '设置分类')}>
+          <aside ref={railRef} className="settings-category-rail" aria-label={label('Settings categories', '设置分类')}>
             <nav className="settings-category-nav">
               {items.map(category => {
                 const Icon = icons[category.id];
                 return <button key={category.id} type="button" className="settings-category-button"
+                  data-category={category.id}
                   data-active={activeCategory === category.id ? 'true' : undefined}
                   aria-current={activeCategory === category.id ? 'page' : undefined}
-                  onClick={() => onCategoryChange(category.id)}><Icon size={16} aria-hidden /><span>{category.label[language]}</span></button>;
+                  onClick={() => {
+                    if (category.id !== activeCategory) haptic?.('selection');
+                    onCategoryChange(category.id);
+                  }}><Icon size={16} aria-hidden /><span>{category.label[language]}</span></button>;
               })}
             </nav>
 

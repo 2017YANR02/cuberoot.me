@@ -12,17 +12,18 @@
   flex-wrap: wrap;
 }
 
-.timer-wca-source-select,
-.timer-wca-round-groups select {
-  align-self: flex-start;
+.timer-wca-source-select .compact-select-trigger {
   width: fit-content;
   max-width: 100%;
-  padding: 4px 8px;
-  border: 1px solid var(--input);
-  border-radius: 4px;
+  min-height: 36px;
+  padding: 5px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
   background: var(--background);
   color: var(--foreground);
   font: inherit;
+  font-weight: 500;
+  line-height: 1.2;
 }
 
 .timer-wca-competition {
@@ -50,7 +51,6 @@
   font: inherit;
 }
 
-.timer-wca-source-select,
 .timer-wca-competition-input {
   box-sizing: border-box;
   min-height: 36px;
@@ -269,14 +269,14 @@
   margin: 6px 0;
 }
 
-.timer-wca-round-groups label {
+.timer-wca-round-groups .timer-wca-round-group-field {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
 }
 
-.timer-wca-round-groups label > span {
+.timer-wca-round-groups .timer-wca-round-group-field > span {
   color: var(--muted-foreground);
 }
 

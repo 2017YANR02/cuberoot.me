@@ -230,7 +230,11 @@
       "./video/crop-selection": "react-dom",
       "./video/crop-bounds": "runtime-neutral",
       "./video/wireframe": "react-dom",
-      "./video/tools.css": "asset"
+      "./video/tools.css": "asset",
+      "./confirm-dialog": "react-dom",
+      "./timer-haptics": "react-dom",
+      "./bottom-sheet": "react-dom",
+      "./timer-bottom-sheet.css": "asset"
     }
   },
   "exports": {
@@ -445,7 +449,11 @@
     "./video/captured-cube-replay": "./src/video/captured-cube-replay.ts",
     "./video/cube-orbit": "./src/video/ReviewCubeOrbit.tsx",
     "./video/solve-notation": "./src/video/solve-notation.ts",
-    "./video/notation-controls": "./src/video/ReviewNotationControls.tsx"
+    "./video/notation-controls": "./src/video/ReviewNotationControls.tsx",
+    "./confirm-dialog": "./src/TimerConfirmDialog.tsx",
+    "./timer-haptics": "./src/timer-haptics.ts",
+    "./bottom-sheet": "./src/useBottomSheetDrag.ts",
+    "./timer-bottom-sheet.css": "./src/timer-bottom-sheet.css"
   },
   "sideEffects": [
     "./src/index.ts",

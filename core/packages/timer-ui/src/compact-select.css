@@ -109,9 +109,9 @@ select {
 }
 
 /* anchored-panel: clamped (body portal + visualViewport bounds in component) */
-.compact-select-popup {
+.compact-select-popup:not(.compact-select-sheet) {
   position: fixed;
-  z-index: 200;
+  z-index: 1100;
   display: flex;
   width: max-content;
   max-width: calc(100vw - 16px);
@@ -171,11 +171,13 @@ select {
 
 .stsv-half-slot-menu .compact-select-option.active,
 .compact-select-option:hover,
+.compact-select-sheet .compact-select-option:active:not(:disabled),
 .compact-select-option:focus-visible {
   background: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 
-.compact-select-option.active {
+/* Sheet rows already indicate selection with a trailing check. */
+.compact-select-option.active:where(:not(.compact-select-sheet *)) {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
@@ -218,6 +220,7 @@ select {
 }
 .cube-orientation-fields { display: grid; gap: 12px; }
 .cube-orientation-fields > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.cube-orientation-option { display: inline-flex; align-items: center; gap: 8px; }
 
 .compact-select-popup.timer-toolbar-menu .compact-select-option {
   font-size: 15px;

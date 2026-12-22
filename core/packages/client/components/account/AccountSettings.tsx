@@ -1033,7 +1033,9 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
       }} /> : mode === 'login' ? (
         <div data-mobile-auth-entry>
           {linkProvider === 'apple' ? <p>{t('请先在浏览器中登录与 App 相同的账号，再主动点击绑定 Apple。', 'Sign in to the same account as your app in this browser, then choose Link next to Apple.')}</p> : null}
-          <LoginForm firstPartyOnly={mobileAuth && !mobileAuthProvider} onDone={settle} />
+          <LoginForm firstPartyOnly={mobileAuth && !mobileAuthProvider}
+            autoStartProvider={mobileAuth && linkProvider !== 'apple' ? mobileAuthProvider : null}
+            onDone={settle} />
         </div>
       ) : mode === 'onboard' ? (
         /* 注册流程的最后一步。这里不渲染账号页本体(名字、卡片)—— 人还在「注册」这件事里,

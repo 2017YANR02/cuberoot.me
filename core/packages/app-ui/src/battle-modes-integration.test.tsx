@@ -154,19 +154,18 @@ describe('installed app multiplayer modes', () => {
     expect(host.querySelectorAll('.battle-player')).toHaveLength(2);
     expect(host.querySelectorAll('.timing-surface--local')).toHaveLength(2);
     expect(host.querySelectorAll('.timing-surface-scramble-top')).toHaveLength(2);
-    const selector = host.querySelector<HTMLSelectElement>('.shell-players-select')!;
-    expect(Array.from(selector.options).map((option) => option.value)).toEqual(['1', '2', '3', '4', 'net']);
+    const trigger = host.querySelector<HTMLButtonElement>('.shell-players-select .compact-select-trigger')!;
+    await act(async () => trigger.click());
+    const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    expect(options.map((option) => option.textContent)).toEqual(['1P', '2P', '3P', '4P', 'Online']);
 
-    await act(async () => {
-      selector.value = '4';
-      selector.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await act(async () => options[3]!.click());
     expect(onModeChange).toHaveBeenCalledWith(4);
 
-    await act(async () => {
-      selector.value = 'net';
-      selector.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await act(async () => trigger.click());
+    const online = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+      .find((option) => option.textContent === 'Online')!;
+    await act(async () => online.click());
     expect(onModeChange).toHaveBeenCalledWith('net');
     expect(host.querySelector('a[href*="timer"]')).toBeNull();
   });
@@ -986,13 +985,16 @@ describe('installed app multiplayer modes', () => {
     });
     await act(async () => hold.blur());
     await click('Sounds');
-    const select = (setting: string, value: string) => act(async () => {
-      const input = dialog.querySelector<HTMLSelectElement>('[data-setting-id="' + setting + '"] select')!;
-      input.value = value;
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await select('settings.sound.voice-inspection', 'en-female');
-    await select('settings.smart-cube.live-view', '3d');
+    const select = async (setting: string, label: string) => {
+      const trigger = dialog.querySelector<HTMLButtonElement>('[data-setting-id="' + setting + '"] [aria-haspopup="listbox"]')!;
+      await act(async () => trigger.click());
+      const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+      const option = options.find(node => node.textContent === label);
+      expect(option).toBeDefined();
+      await act(async () => option!.click());
+    };
+    await select('settings.sound.voice-inspection', 'English (female)');
+    await select('settings.smart-cube.live-view', 'cuberoot.js');
     expect(patches.mock.calls).toEqual([
       [{ inspectionSec: 15 }], [{ holdMs: 450 }], [{ soundsEnabled: true }], [{ voiceInspection: 'en-female' }], [{ liveCubeView: '3d' }],
     ]);

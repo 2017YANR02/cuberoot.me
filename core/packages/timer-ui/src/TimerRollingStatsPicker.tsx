@@ -69,10 +69,15 @@ export function TimerRollingStatsPicker({
         return (
           <CompactSelect
             key={current}
-            className="rolling-stats-column-select"
+            className={variant === 'settings'
+              ? 'rolling-stats-column-select settings-row-compact-select'
+              : 'rolling-stats-column-select'}
             triggerClassName={variant === 'header' ? 'hao-head' : undefined}
             popupClassName="rolling-stats-menu"
             variant={variant === 'settings' ? 'pill' : 'plain'}
+            showArrow={variant === 'settings'}
+            mobileSheet
+            dataNoTimer
             label={current}
             items={rollingStatReplacementOptions(columns).map(key => ({ value: key, label: key }))}
             onChange={replacement => replaceColumn(current, replacement)}

@@ -43,6 +43,7 @@
 		E120BC562FE993A70072D4E8 /* BackPreviewPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E120BC552FE993A50072D4E8 /* BackPreviewPlugin.swift */; };
 		C8EB6190265E48FEB8931501 /* PairedPreviewProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8EB6190265E48FEB8931502 /* PairedPreviewProxy.swift */; };
 		A99100000000000000000001 /* AppleMembershipPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99100000000000000000002 /* AppleMembershipPlugin.swift */; };
+		A99500000000000000000001 /* NativeAuthPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99500000000000000000002 /* NativeAuthPlugin.swift */; };
 		AB1400000000000000000001 /* HomeToolbar.m in Sources */ = {isa = PBXBuildFile; fileRef = AB1400000000000000000002 /* HomeToolbar.m */; };
 		AB1500000000000000000001 /* HomeMenu.m in Sources */ = {isa = PBXBuildFile; fileRef = AB1500000000000000000002 /* HomeMenu.m */; };
 		A77C0000000000000000000B /* WatchTimerWire.swift */ = {isa = PBXBuildFile; fileRef = A77C00000000000000000001; };
@@ -115,6 +116,7 @@ A77C00000000000000000080 = {isa = PBXBuildFile; fileRef = A77C000000000000000000
 		C8EB6190265E48FEB8931502 /* PairedPreviewProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairedPreviewProxy.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		A99100000000000000000002 /* AppleMembershipPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleMembershipPlugin.swift; sourceTree = "<group>"; };
+		A99500000000000000000002 /* NativeAuthPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAuthPlugin.swift; sourceTree = "<group>"; };
 		AB1400000000000000000002 /* HomeToolbar.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = HomeToolbar.m; path = "../../../../../packages/app-ui/apple/HomeToolbar.m"; sourceTree = "<group>"; };
 		AB1500000000000000000002 /* HomeMenu.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = HomeMenu.m; path = "../../../../../packages/app-ui/apple/HomeMenu.m"; sourceTree = "<group>"; };
 		A77C00000000000000000001 /* WatchTimerWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchTimerWire.swift; path = WatchShared/WatchTimerWire.swift; sourceTree = SOURCE_ROOT; };
@@ -169,6 +171,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 			isa = PBXGroup;
 			children = (
 				A99100000000000000000002 /* AppleMembershipPlugin.swift */,
+				A99500000000000000000002 /* NativeAuthPlugin.swift */,
 				AB1400000000000000000002 /* HomeToolbar.m */,
 				AB1500000000000000000002 /* HomeMenu.m */,
                 A99200000000000000000002 /* SmartCubePickerPlugin.swift */,
@@ -317,6 +320,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				A77C0000000000000000000B, A77C0000000000000000000C,
 				A99100000000000000000001 /* AppleMembershipPlugin.swift in Sources */,
+				A99500000000000000000001 /* NativeAuthPlugin.swift in Sources */,
 				AB1400000000000000000001 /* HomeToolbar.m in Sources */,
 				AB1500000000000000000001 /* HomeMenu.m in Sources */,
                 A99200000000000000000001 /* SmartCubePickerPlugin.swift in Sources */,

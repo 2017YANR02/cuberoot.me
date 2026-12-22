@@ -14,10 +14,13 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Mic } from 'lucide-react';
 import { ClearButton } from '../ClearButton';
+import { CompactSelect } from '../CompactSelect';
+import '../compact-select.css';
 import { useDeviceModal } from './use-device-modal';
 import type { ExternalTimerLocalize } from './types';
 
 import { formatMs } from '@cuberoot/shared/timer';
+import { formatMicrophoneError } from '@cuberoot/shared/user-error';
 import type { StackmatHandle, StackmatInputDevice } from './use-stackmat';
 import { STACKMAT_DIALOG_COPY as copy, STACKMAT_HEALTH_LABELS, STACKMAT_PHASE_LABELS, stackmatHealth, type StackmatHealth } from '@cuberoot/shared/timer/external/stackmat-state';
 
@@ -42,18 +45,8 @@ const HEALTH_COLOR: Record<StackmatHealth, string> = {
 };
 
 function micErrorMessage(err: unknown, tr: ExternalTimerLocalize): string {
-  const detail = typeof err === 'object' && err !== null
-    ? err as { name?: unknown; message?: unknown }
-    : null;
-  const name = typeof detail?.name === 'string' ? detail.name : '';
-  const message = typeof detail?.message === 'string' ? detail.message : String(err);
-  return name === 'NotAllowedError'
-    ? tr({ zh: '麦克风权限被拒绝。请在系统或网站权限设置中允许后重试。', en: 'Microphone access was denied. Allow it in system or site permissions and retry.' })
-    : name === 'NotFoundError'
-      ? tr({ zh: '没有找到音频输入设备。', en: 'No audio input device found.' })
-      : message === 'mic-not-supported'
-        ? tr({ zh: '当前环境无法采集麦克风，请检查系统权限；网页需使用 HTTPS。', en: 'Microphone capture is unavailable. Check system permissions; web pages require HTTPS.' })
-        : tr({ zh: `麦克风启用失败：${message}`, en: `Mic error: ${message}` });
+  const language = tr({ zh: 'zh', en: 'en' }) === 'zh' ? 'zh' : 'en';
+  return formatMicrophoneError(err, language);
 }
 
 export default function StackmatModal({ stackmat, onClose, connectAttempt, localize: tr, compact = false }: StackmatModalProps) {
@@ -225,26 +218,36 @@ export default function StackmatModal({ stackmat, onClose, connectAttempt, local
           )}
         </div>
 
-        {listening && (
-          <div className="modal-section">
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>
-                {tr(copy.input)}
-              </span>
-              <select
-                value={status.deviceId}
-                disabled={busy}
-                onChange={(e) => { void onPickDevice(e.target.value); }}
-                style={{ width: 'fit-content', maxWidth: '100%', fontSize: 14, padding: '4px 6px' }}
-              >
-                <option value="">{tr(copy.defaultInput)}</option>
-                {devices.filter(d => d.deviceId && d.deviceId !== 'default').map((d) => (
-                  <option key={d.deviceId} value={d.deviceId}>{d.label}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-        )}
+        {listening && (() => {
+          const inputItems = [
+            { value: '', label: tr(copy.defaultInput) },
+            ...devices
+              .filter(d => d.deviceId && d.deviceId !== 'default')
+              .map(d => ({ value: d.deviceId, label: d.label })),
+          ];
+          const currentInput = inputItems.find(item => item.value === status.deviceId) ?? inputItems[0];
+          return (
+            <div className="modal-section">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>
+                  {tr(copy.input)}
+                </span>
+                <CompactSelect<string>
+                  ariaLabel={tr(copy.input)}
+                  className="settings-row-compact-select"
+                  dataNoTimer
+                  disabled={busy}
+                  items={inputItems}
+                  label={currentInput.label}
+                  mobileSheet
+                  onChange={(deviceId) => { void onPickDevice(deviceId); }}
+                  showArrow
+                  value={status.deviceId}
+                />
+              </div>
+            </div>
+          );
+        })()}
 
         {error && (
           <div className="modal-section">

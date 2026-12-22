@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { userErrorMessage } from '@/lib/user-error';
 
 export function useCompetitionSnapshot<T extends { serverNow: string }>(id: string | null, load: (id: string) => Promise<T>, interval = 1200) {
   const [snapshot, setSnapshot] = useState<{ id: string; value: T; offset: number } | null>(null);
@@ -25,7 +26,7 @@ export function useCompetitionSnapshot<T extends { serverNow: string }>(id: stri
           setError('');
         }
       } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : String(cause));
+        if (active) setError(userErrorMessage(cause, { zh: '赛况同步失败，正在重试。', en: 'Could not refresh competition status.' }));
       } finally {
         pending = false;
         if (queued) void get();

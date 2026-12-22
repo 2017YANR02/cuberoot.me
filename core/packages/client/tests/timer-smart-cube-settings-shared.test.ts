@@ -118,22 +118,44 @@ describe('shared smart-cube controls and auto-ready subscription', () => {
       renderBooleanControl: ({ label, value, onChange: toggle }) => createElement('button', { type: 'button', role: 'switch', 'aria-checked': value, 'aria-label': label, onClick: () => toggle(!value) }),
     })));
     expect([...host.querySelectorAll<HTMLElement>('[data-setting-id]')].map((row) => row.dataset.settingId)).toEqual(TIMER_SMART_CUBE_SETTING_FIELD_IDS);
-    const [ready, view, finish] = [...host.querySelectorAll('select')];
-    expect([...ready.options].map((option) => option.value)).toEqual(TIMER_SMART_CUBE_AUTO_READY_MODES);
-    expect([...view.options].map((option) => option.value)).toEqual(TIMER_SMART_CUBE_LIVE_VIEWS);
-    expect(view.options[0].text).toBe('cuberoot.js');
-    expect([...finish.options].map(option => option.value)).toEqual(['original', 'uv', 'matte']);
-    await act(async () => { finish.value = 'matte'; finish.dispatchEvent(new Event('change', { bubbles: true })); });
+    const pickFromRow = async (settingId: string, optionLabel: string) => {
+      const trigger = host.querySelector<HTMLButtonElement>(`[data-setting-id="${settingId}"] .compact-select-trigger`)!;
+      await act(async () => trigger.click());
+      const option = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+        .find(node => node.textContent === optionLabel)!;
+      await act(async () => option.click());
+    };
+    const readOptionsFromRow = async (settingId: string) => {
+      const trigger = host.querySelector<HTMLButtonElement>(`[data-setting-id="${settingId}"] .compact-select-trigger`)!;
+      await act(async () => trigger.click());
+      const labels = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].map(node => node.textContent);
+      await act(async () => trigger.click());
+      return labels;
+    };
+    expect(await readOptionsFromRow('settings.smart-cube.auto-ready')).toHaveLength(TIMER_SMART_CUBE_AUTO_READY_MODES.length);
+    const viewLabels = await readOptionsFromRow('settings.smart-cube.live-view');
+    expect(viewLabels).toHaveLength(TIMER_SMART_CUBE_LIVE_VIEWS.length);
+    expect(viewLabels[0]).toBe('cuberoot.js');
+    expect(await readOptionsFromRow('settings.smart-cube.live-finish')).toEqual(
+      lang === 'zh' ? ['原版', '亮面 UV', '磨砂（雾面）'] : ['Original', 'Glossy UV', 'Matte'],
+    );
+    await pickFromRow('settings.smart-cube.live-finish', lang === 'zh' ? '磨砂（雾面）' : 'Matte');
     expect(onChange).toHaveBeenLastCalledWith({ liveCubeFinish: 'matte' });
-    for (const value of TIMER_SMART_CUBE_AUTO_READY_MODES) {
-      await act(async () => { ready.value = value; ready.dispatchEvent(new Event('change', { bubbles: true })); });
+    const autoReadyCases: readonly [string, string][] = lang === 'zh'
+      ? [['scrambled', '打乱正确'], ['still', '无操作 2 秒'], ['double-flick', "来回转动（U U'）"]]
+      : [['scrambled', 'When scrambled'], ['still', 'Idle for 2 seconds'], ['double-flick', "Turn and return (U U')"]];
+    for (const [value, label] of autoReadyCases) {
+      await pickFromRow('settings.smart-cube.auto-ready', label);
       expect(onChange).toHaveBeenLastCalledWith({ bluetoothAutoReady: value });
     }
-    for (const value of TIMER_SMART_CUBE_LIVE_VIEWS) {
-      await act(async () => { view.value = value; view.dispatchEvent(new Event('change', { bubbles: true })); });
+    const viewCases: readonly [string, string][] = lang === 'zh'
+      ? [['3d', 'cuberoot.js'], ['twizzle', 'cubing.js'], ['q2look', 'q2Look'], ['net', '展开图'], ['2d', '立体图']]
+      : [['3d', 'cuberoot.js'], ['twizzle', 'cubing.js'], ['q2look', 'q2Look'], ['net', 'Net'], ['2d', 'Isometric']];
+    for (const [value, label] of viewCases) {
+      await pickFromRow('settings.smart-cube.live-view', label);
       expect(onChange).toHaveBeenLastCalledWith({ liveCubeView: value });
     }
-    const [viewGyro, calibration, liveAnalysis, recap, solution] = [...host.querySelectorAll('button')];
+    const [viewGyro, calibration, liveAnalysis, recap, solution] = [...host.querySelectorAll<HTMLButtonElement>('button[role="switch"]')];
     expect(host.textContent).toContain(lang === 'zh'
       ? '仅桌面窗口自动展开，移动端请手动打开解法。'
       : 'Auto-opens on desktop only; open solutions manually on mobile.');

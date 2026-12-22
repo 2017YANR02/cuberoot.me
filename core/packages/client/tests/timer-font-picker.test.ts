@@ -51,25 +51,52 @@ it.each(['trigger', 'option', 'dialog'])('Escape from the open font %s closes on
 it('keeps the font menu above a low trigger and scrollable in a short viewport', async () => {
   vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(320);
   vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(240);
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(180);
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
-    const style = getComputedStyle(this);
-    const extra = style.boxSizing === 'border-box' ? 0 : [style.paddingTop, style.paddingBottom,
-      style.borderTopWidth, style.borderBottomWidth].reduce((sum, value) => sum + (parseFloat(value) || 0), 0);
-    return Math.min(160, (parseFloat(this.style.maxHeight) || 160) + extra);
+  const originalScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+  const originalScrollWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+  Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+    configurable: true,
+    get() { return (this as HTMLElement).classList?.contains('compact-select-popup') ? 180 : 0; },
+  });
+  Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+    configurable: true,
+    get() { return (this as HTMLElement).classList?.contains('compact-select-popup') ? 220 : 0; },
   });
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    if (this === document.documentElement) return { left: 0, right: 320 } as DOMRect;
-    if (this.classList.contains('tfp-trigger')) return { left: 100, top: 170, bottom: 190 } as DOMRect;
-    return { left: 100, top: 196 + (parseFloat(this.style.marginTop) || 0) } as DOMRect;
+    if (this.classList.contains('tfp-trigger')) {
+      return { x: 100, y: 170, left: 100, top: 170, right: 260, bottom: 190, width: 160, height: 20, toJSON: () => ({}) } as DOMRect;
+    }
+    return { x: 100, y: 8, left: 100, top: 8, right: 280, bottom: 164, width: 180, height: 156, toJSON: () => ({}) } as DOMRect;
   });
-  await act(async () => root.render(createElement(TimerFontPicker, { value: 'lcd', onChange: vi.fn() })));
+  try {
+    await act(async () => root.render(createElement(TimerFontPicker, { value: 'lcd', onChange: vi.fn() })));
+    await act(async () => host.querySelector<HTMLButtonElement>('.tfp-trigger')!.click());
+    await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
+    const menu = document.querySelector<HTMLElement>('[role="listbox"]')!;
+    expect(menu).not.toBeNull();
+    expect(menu.style.visibility).toBe('visible');
+    expect(Number.parseFloat(menu.style.top)).toBeGreaterThanOrEqual(8);
+    expect(Number.parseFloat(menu.style.top) + Number.parseFloat(menu.style.maxHeight)).toBeLessThanOrEqual(166);
+    expect(menu.querySelectorAll('[role="option"]')).toHaveLength(4);
+  } finally {
+    if (originalScrollWidth) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', originalScrollWidth);
+    if (originalScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', originalScrollHeight);
+  }
+});
+
+it('opens font choices in the unified mobile bottom sheet on narrow viewports', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('max-width: 640px'),
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  const change = vi.fn();
+  await act(async () => root.render(createElement(TimerFontPicker, { value: 'lcd', language: 'zh', onChange: change })));
   await act(async () => host.querySelector<HTMLButtonElement>('.tfp-trigger')!.click());
-  const menu = host.querySelector<HTMLElement>('[role="listbox"]')!;
-  expect(menu.style.overflowY).toBe('auto');
-  expect(menu.offsetHeight).toBe(156);
-  expect(menu.getBoundingClientRect().top).toBe(8);
-  window.dispatchEvent(new Event('resize'));
-  expect(menu.getBoundingClientRect().top).toBe(8);
-  expect(menu.querySelectorAll('[role="option"]')).toHaveLength(4);
+  const sheet = document.querySelector<HTMLElement>('.compact-select-popup.compact-select-sheet.tfp-popup');
+  expect(sheet).not.toBeNull();
+  expect(sheet!.querySelector('.timer-sheet-handle')).not.toBeNull();
+  const options = [...sheet!.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+  expect(options).toHaveLength(4);
+  await act(async () => options[1]!.click());
+  expect(change).toHaveBeenCalledWith('mono');
 });

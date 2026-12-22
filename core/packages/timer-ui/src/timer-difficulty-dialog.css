@@ -34,8 +34,8 @@
   + :is(.timer-random-difficulty-range, .timer-wca-difficulty-range) {
   margin-block-start: 12px;
 }
-.timer-difficulty-dialog :is(.pp-trigger, .timer-random-difficulty-select, .timer-wca-difficulty-select) {
-  font-size: 16px;
+.timer-difficulty-dialog :is(.pp-trigger, .timer-random-difficulty-select .compact-select-trigger, .timer-wca-difficulty-select .compact-select-trigger) {
+  font-size: 15px;
   line-height: 1.3;
 }
 .timer-difficulty-dialog .pp-trigger--active {

@@ -10,6 +10,7 @@ import { Suspense, useEffect, useState } from 'react';
 import PersonLink from '@/components/PersonLink';
 import { useQueryStates, parseAsString } from 'nuqs';
 import { useTranslation } from 'react-i18next';
+import { userErrorMessage } from '@/lib/user-error';
 import { WcaStatsPageHeader } from '@/components/wca-stats/WcaStatsPageHeader';
 import WcaEventSelector from '@/components/WcaEventSelector';
 import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
@@ -76,7 +77,7 @@ function GrandSlamPageInner() {
     fetch(url)
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then((j: { rows: GsRow[] }) => setRows(j.rows))
-      .catch(e => setError(e.message))
+      .catch(e => setError(userErrorMessage(e, { zh: '数据加载失败，请重试。', en: 'Could not load data.' })))
       .finally(() => setLoading(false));
   }, [event, onlyFirst, hasWr]);
 

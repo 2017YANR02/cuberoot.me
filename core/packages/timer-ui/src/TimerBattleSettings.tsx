@@ -1,8 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { isLocalBattleAssignableKey, type TimerSettingCategoryId } from '@cuberoot/shared/timer';
 import BoolToggle from './BoolToggle';
+import { CompactSelect } from './CompactSelect';
+import './compact-select.css';
 import { TimerBattleLayoutControls } from './TimerBattleLayout';
 import type { ComponentProps } from 'react';
+import { useTimerConfirm } from './TimerConfirmDialog';
 import { TimerSettingsPanel } from './TimerSettingsPanel';
 
 interface Setting<T> { value: T; onChange(value: T): void }
@@ -49,6 +52,7 @@ export function TimerBattleKeyBindings({ language, keys, onChange }: { language:
 }
 export function TimerBattleSettings({ language, layout, onClose, keys, onKeyChange, precision, inspection, hold, preview, hideTime, syncStart, source, children, onReset }: TimerBattleSettingsProps) {
   const copy = COPY[language];
+  const confirmDialog = useTimerConfirm();
   const [resetting, setResetting] = useState(false);
   const [category, setCategory] = useState<TimerSettingCategoryId>('timer');
   const categories: TimerSettingCategoryId[] = ['timer'];
@@ -58,8 +62,49 @@ export function TimerBattleSettings({ language, layout, onClose, keys, onKeyChan
   return <TimerSettingsPanel language={language} onClose={onClose} categories={categories}
     activeCategory={category} onCategoryChange={setCategory}>
     {category === 'timer' && <div className="settings-section timer-battle-settings">
-      {precision && <label>{copy.precision}<select value={precision.value} onChange={(event) => precision.onChange(Number(event.target.value))}>{(precision.options ?? [0, 1, 2, 3]).map((value) => <option value={value} key={value}>{(10 ** -value).toFixed(value)}s</option>)}</select></label>}
-      {inspection && <label>{copy.inspection}<select value={inspection.value} onChange={(event) => inspection.onChange(Number(event.target.value))}>{(inspection.options ?? [0, 15]).map((value) => <option value={value} key={value}>{value === 0 ? copy.off : value === 9999 ? '∞' : `${value}s`}</option>)}</select></label>}
+      {precision && (() => {
+        const items = (precision.options ?? [0, 1, 2, 3]).map((value) => ({ value, label: `${(10 ** -value).toFixed(value)}s` }));
+        return (
+          <div className="settings-row">
+            <span className="settings-row-label">{copy.precision}</span>
+            <span className="settings-row-control">
+              <CompactSelect<number>
+                className="settings-row-compact-select"
+                ariaLabel={copy.precision}
+                value={precision.value}
+                label={items.find(item => item.value === precision.value)?.label ?? `${(10 ** -precision.value).toFixed(precision.value)}s`}
+                items={items}
+                onChange={precision.onChange}
+                mobileSheet
+                showArrow
+                dataNoTimer
+              />
+            </span>
+          </div>
+        );
+      })()}
+      {inspection && (() => {
+        const formatInspection = (value: number) => value === 0 ? copy.off : value === 9999 ? '∞' : `${value}s`;
+        const items = (inspection.options ?? [0, 15]).map((value) => ({ value, label: formatInspection(value) }));
+        return (
+          <div className="settings-row">
+            <span className="settings-row-label">{copy.inspection}</span>
+            <span className="settings-row-control">
+              <CompactSelect<number>
+                className="settings-row-compact-select"
+                ariaLabel={copy.inspection}
+                value={inspection.value}
+                label={formatInspection(inspection.value)}
+                items={items}
+                onChange={inspection.onChange}
+                mobileSheet
+                showArrow
+                dataNoTimer
+              />
+            </span>
+          </div>
+        );
+      })()}
       {hold && <label>{copy.hold}<span className="timer-battle-hold-control"><span>{(hold.value / 1000).toFixed(2)}s</span><input type="range" disabled={hold.disabled} min={0} max={1000} step={50} value={hold.value} onChange={(event) => hold.onChange(Number(event.target.value))} /></span></label>}
       {syncStart && <BoolToggle label={copy.sync} {...syncStart} />}
       {hideTime && <BoolToggle label={copy.hide} {...hideTime} />}
@@ -72,7 +117,7 @@ export function TimerBattleSettings({ language, layout, onClose, keys, onKeyChan
       {children}
     </div>}
     {category === 'data' && onReset && <div className="timer-battle-settings-reset"><p>{copy.resetHint}</p><button type="button" disabled={resetting} onClick={async () => {
-        if (!window.confirm(copy.confirm)) return;
+        if (!await confirmDialog({ message: copy.confirm, destructive: true, confirmLabel: copy.reset })) return;
         setResetting(true);
         try { await onReset(); onClose(); } catch { /* Host reports persistence failure. */ }
         finally { setResetting(false); }

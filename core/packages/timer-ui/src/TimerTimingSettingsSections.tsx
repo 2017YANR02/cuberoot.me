@@ -13,7 +13,8 @@ import {
   type TimerSettingFieldId,
   type TimerTimingSettings,
 } from '@cuberoot/shared/timer';
-import LiquidGlassChips from './LiquidGlassChips';
+import { CompactSelect } from './CompactSelect';
+import './compact-select.css';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 
 export interface TimerBooleanControlProps {
@@ -223,11 +224,18 @@ export function TimerTimingSettingsSections({
       <TimerSettingsSection title={basicOnly ? undefined : localize(TIMER_TIMING_SECTION_COPY.timing)}>
         {!timingRequired && !basicOnly && (
           <TimerSettingRow field={TIMING_FIELDS.timingEnabled} label={label(TIMING_FIELDS.timingEnabled)}>
-            <LiquidGlassChips
+            <CompactSelect
+              className="settings-row-compact-select"
               ariaLabel={label(TIMING_FIELDS.timingEnabled)}
-              items={TIMER_INPUT_MODES}
-              getLabel={mode => localize(TIMER_INPUT_MODE_COPY[mode])}
+              items={TIMER_INPUT_MODES.map(mode => ({
+                value: mode,
+                label: localize(TIMER_INPUT_MODE_COPY[mode]),
+              }))}
+              label={localize(TIMER_INPUT_MODE_COPY[timerInputMode(settings)])}
               value={timerInputMode(settings)}
+              mobileSheet
+              showArrow
+              dataNoTimer
               onChange={mode => onChange(timerInputModePatch(mode))}
             />
           </TimerSettingRow>
@@ -270,32 +278,40 @@ export function TimerTimingSettingsSections({
             field={TIMING_FIELDS.runningPrecision}
             label={label(TIMING_FIELDS.runningPrecision)}
           >
-            <select
-              className="settings-row-control-select"
-              aria-label={label(TIMING_FIELDS.runningPrecision)}
-              onChange={(event) => onChange({
-                runningPrecision: normalizeTimerRunningPrecision(Number(event.target.value)),
-              })}
+            <CompactSelect
+              className="settings-row-compact-select"
+              ariaLabel={label(TIMING_FIELDS.runningPrecision)}
+              items={RUNNING_PRECISION_VALUES.map(precision => ({
+                value: precision,
+                label: precisionLabel(precision),
+              }))}
+              label={precisionLabel(settings.runningPrecision)}
               value={settings.runningPrecision}
-            >
-              {RUNNING_PRECISION_VALUES.map((precision) => (
-                <option key={precision} value={precision}>{precisionLabel(precision)}</option>
-              ))}
-            </select>
+              mobileSheet
+              showArrow
+              dataNoTimer
+              onChange={precision => onChange({
+                runningPrecision: normalizeTimerRunningPrecision(precision),
+              })}
+            />
           </TimerSettingRow>
           <TimerSettingRow field={TIMING_FIELDS.precision} label={label(TIMING_FIELDS.precision)}>
-            <select
-              className="settings-row-control-select"
-              aria-label={label(TIMING_FIELDS.precision)}
-              onChange={(event) => onChange({
-                precision: normalizeTimerResultPrecision(Number(event.target.value)),
-              })}
+            <CompactSelect
+              className="settings-row-compact-select"
+              ariaLabel={label(TIMING_FIELDS.precision)}
+              items={RESULT_PRECISION_VALUES.map(precision => ({
+                value: precision,
+                label: precisionLabel(precision),
+              }))}
+              label={precisionLabel(settings.precision)}
               value={settings.precision}
-            >
-              {RESULT_PRECISION_VALUES.map((precision) => (
-                <option key={precision} value={precision}>{precisionLabel(precision)}</option>
-              ))}
-            </select>
+              mobileSheet
+              showArrow
+              dataNoTimer
+              onChange={precision => onChange({
+                precision: normalizeTimerResultPrecision(precision),
+              })}
+            />
           </TimerSettingRow>
         </TimerSettingsSection>
         <TimerSettingsSection title={localize(TIMER_TIMING_SECTION_COPY.eventsAndSessions)}>

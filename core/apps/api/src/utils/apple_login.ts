@@ -34,9 +34,11 @@ function appleConfig(requireEnabled = true) {
       throw new Error('Disabled');
     }
     const clientId = process.env.APPLE_CLIENT_ID?.trim() ?? '';
+    const nativeClientId = process.env.APPLE_NATIVE_CLIENT_ID?.trim() || 'me.cuberoot.app';
     const teamId = process.env.APPLE_TEAM_ID?.trim() ?? '';
     const keyId = process.env.APPLE_KEY_ID?.trim() ?? '';
-    if (!/^[A-Za-z0-9.-]+$/.test(clientId) || !/^[A-Z0-9]{10}$/.test(teamId)
+    if (!/^[A-Za-z0-9.-]+$/.test(clientId) || !/^[A-Za-z0-9.-]+$/.test(nativeClientId)
+      || !/^[A-Z0-9]{10}$/.test(teamId)
       || !/^[A-Z0-9]{10}$/.test(keyId)) throw new Error('Missing Apple configuration');
     const privateKey = createPrivateKey((process.env.APPLE_PRIVATE_KEY ?? '').replace(/\\n/g, '\n'));
     if (privateKey.asymmetricKeyType !== 'ec' || privateKey.asymmetricKeyDetails?.namedCurve !== 'prime256v1') {
@@ -46,7 +48,7 @@ function appleConfig(requireEnabled = true) {
     if (new URL(redirectUri).pathname !== '/v1/auth/apple/callback') throw new Error('Invalid Apple callback');
     const siteOrigin = httpsUrl(process.env.PUBLIC_SITE_ORIGIN || 'https://cuberoot.me', true);
     const tokenKey = parsePrivateDataKey(process.env.APPLE_TOKEN_ENCRYPTION_KEY_V1?.trim() ?? '');
-    return { clientId, teamId, keyId, privateKey, redirectUri, siteOrigin, tokenKey };
+    return { clientId, nativeClientId, teamId, keyId, privateKey, redirectUri, siteOrigin, tokenKey };
   } catch {
     throw new AppleLoginError('not-configured');
   }
@@ -90,10 +92,10 @@ export function appleCallbackUrl(fields: Record<string, unknown>): string {
   return target.href;
 }
 
-function clientSecret(config: ReturnType<typeof appleConfig>): string {
+function clientSecret(config: ReturnType<typeof appleConfig>, subject = config.clientId): string {
   return jwt.sign({}, config.privateKey, {
     algorithm: 'ES256', keyid: config.keyId, issuer: config.teamId,
-    audience: ISSUER, subject: config.clientId, expiresIn: 300,
+    audience: ISSUER, subject, expiresIn: 300,
   });
 }
 
@@ -169,6 +171,42 @@ export async function exchangeAppleCode(code: string, state: string, intent: Soc
   };
 }
 
+/** Verify a native iOS/macOS Sign in with Apple credential and exchange its single-use
+ *  authorization code for a revocable refresh token bound to the app Bundle ID. */
+export async function exchangeAppleNativeCode(code: string, identityToken: string, nonce: string): Promise<{
+  sub: string; encryptedToken: Buffer; keyVersion: number;
+}> {
+  const config = appleConfig();
+  if (!code || code.length > 2048 || !identityToken || identityToken.length > 8192
+    || !/^[A-Za-z0-9_-]{32,128}$/.test(nonce)) {
+    throw new AppleLoginError('invalid-credential');
+  }
+  const identity = await verifyAppleIdentityToken(identityToken, nonce, config.nativeClientId);
+  const response = await fetch(`${ISSUER}/auth/token`, {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: config.nativeClientId,
+      client_secret: clientSecret(config, config.nativeClientId),
+      code,
+      grant_type: 'authorization_code',
+    }),
+  });
+  if (!response.ok) throw new AppleLoginError(response.status >= 500 ? 'unavailable' : 'invalid-credential');
+  const tokens = await response.json() as { id_token?: unknown; refresh_token?: unknown };
+  if (typeof tokens.id_token !== 'string' || typeof tokens.refresh_token !== 'string'
+    || !tokens.refresh_token || tokens.refresh_token.length > 8192) {
+    throw new AppleLoginError('invalid-credential');
+  }
+  const exchanged = await verifyAppleIdentityToken(tokens.id_token, nonce, config.nativeClientId);
+  if (exchanged.sub !== identity.sub) throw new AppleLoginError('invalid-credential');
+  return {
+    sub: identity.sub,
+    encryptedToken: encryptPrivateData({ sub: identity.sub, clientId: config.nativeClientId, refreshToken: tokens.refresh_token }, config.tokenKey, AAD),
+    keyVersion: TOKEN_KEY_VERSION,
+  };
+}
+
 export interface AppleRevocationIdentity {
   provider: string;
   provider_uid: string;
@@ -187,13 +225,14 @@ export async function revokeAppleIdentities(identities: readonly AppleRevocation
       throw new AppleLoginError('unavailable');
     }
     const data = decryptPrivateData(identity.apple_refresh_token_encrypted, config.tokenKey, AAD);
-    if (data.sub !== identity.provider_uid || data.clientId !== config.clientId || typeof data.refreshToken !== 'string') {
+    const allowedClient = data.clientId === config.clientId || data.clientId === config.nativeClientId;
+    if (data.sub !== identity.provider_uid || !allowedClient || typeof data.clientId !== 'string' || typeof data.refreshToken !== 'string') {
       throw new AppleLoginError('unavailable');
     }
     const response = await fetch(`${ISSUER}/auth/revoke`, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ client_id: config.clientId, client_secret: clientSecret(config),
+      body: new URLSearchParams({ client_id: data.clientId, client_secret: clientSecret(config, data.clientId),
         token: data.refreshToken, token_type_hint: 'refresh_token' }),
     });
     if (!response.ok) throw new AppleLoginError('unavailable');
