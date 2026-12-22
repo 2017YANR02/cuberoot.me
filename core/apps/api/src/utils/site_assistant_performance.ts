@@ -1,3 +1,5 @@
+import { isValidIsoDate } from '@cuberoot/shared/iso-date';
+import { thresholdRequest, thresholdClarification, annualIntent, type AnnualMeasure, type AnnualState, type AnnualPair } from './site_assistant_annual_scope.js';
 import { formatWcaResult } from '@cuberoot/shared/wca-format-result';
 import { displayCuberName } from '@cuberoot/shared/cuber-name-display';
 import type { AssistantAnswer, AssistantMessage } from '@cuberoot/shared/site-assistant';
@@ -9,6 +11,7 @@ import type { findAssistantPeople } from './site_assistant_people.js';
 const name = '(?:[\\p{Script=Han}]{2,4}|\\d{4}[A-Z]{4}\\d{2})';
 const pair = new RegExp('^(?:请|帮我)?(?:对比|比较)(?:一下|下)?\\s*(今年|去年|\\d{4}年)\\s*(' + name + ')\\s*(?:和|与|、)\\s*(' + name + ')的三阶(?:魔方)?平均(?:成绩|表现)?[。？?]?$','u');
 function performancePair(question:string) {
+  question=question.replace(/3[x×]3(?:[x×]3)?/giu,'三阶').replace(/(平均.*)$/u,tail=>tail.replace(/谁更稳(?:定)?|更稳定|稳定性|标准差/gu,''));
   // An unresolved pronoun next to a conjunction is not a Chinese name.
   // comparisonFollowUp handles it when the previous pair establishes both IDs.
   if (/[他她]\s*[和跟与对、]|[和跟与对、]\s*[他她]/u.test(question)) return;
@@ -160,64 +163,6 @@ export async function interpretPerformanceFollowUp(question: string, history: As
   return `对比${years[0]}${ids[0]}和${opponent}的三阶平均`;
 }
 
-// Only consume a complete annual attempt-count request. A named competitor,
-// different event, average, regional filter or second question needs its own scope.
-function annualThresholdCount(question: string) {
-  const q = question.normalize('NFKC').trim();
-  if (!/sub|WCA|三阶|3[x×]3|单次|魔方|成绩/i.test(q)) return;
-  const period = /今年|去年|(?:19|20)\d{2}年/u.exec(q);
-  const cutoff = /(?:sub\s*-?\s*(\d+(?:\.\d{1,2})?)(?:\s*秒)?|(?:低于|小于|不到)\s*(\d+(?:\.\d{1,2})?)\s*秒)/iu.exec(q);
-  const quantity = /(?:多少|几)(?:个|把|次|条|笔)?/u.exec(q);
-  const target = cutoff ?? /达标|破线/u.exec(q);
-  if (!target || !quantity) return;
-  const remainder = q.replace(target[0], '').replace(period?.[0] ?? '', '').replace(quantity[0], '')
-    .replace(/请问|请|帮我|统计一下|统计|查一下|全球|全世界|世界范围内|WCA|正式|官方|比赛|三阶|3[x×]3|魔方|单次|成绩|一共|共有|总共|总计|有|的|在|中|了|呢|[\s,，。?？]/giu, '');
-  if (remainder) return;
-  const seconds = cutoff?.[1] ?? cutoff?.[2];
-  if (seconds !== undefined && (Number(seconds) <= 0 || Number(seconds) > 86400)) return;
-  return {period: period?.[0], seconds};
-}
-
-const countQuestion = (period: string, seconds?: string) =>
-  seconds ? `${period}全球三阶单次有多少把低于${seconds}秒？` : `${period}全球三阶单次有多少把达标？`;
-const yearPrompt = (seconds?: string) =>
-  `你想统计哪一年的全球三阶${seconds ? ' sub' + seconds + ' ' : '达标'}成绩？也可以输入具体年份。`;
-const cutoffPrompt = (period: string) => `${period}的全球三阶单次，低于多少秒算达标？也可以输入其他秒数。`;
-
-function thresholdClarification(period?: string, seconds?: string): AssistantAnswer {
-  const options = period ? ['3', '5', '10'].map(value => ({label: '低于 ' + value + ' 秒', reply: countQuestion(period,value)})) :
-    ['今年','去年'].map(year => ({label: year, reply: countQuestion(year,seconds)}));
-  return {answer: period ? cutoffPrompt(period) : yearPrompt(seconds), clarificationOptions: options, sources: []};
-}
-
-function thresholdRequest(question: string, history: AssistantMessage[]) {
-  const current = annualThresholdCount(question);
-  const last = history.at(-1);
-  if (last?.role === 'assistant') {
-    // Recover only the missing field from a prompt our own count flow emitted.
-    // A full replacement question or additional filters keep their own scope.
-    const prompt = last.content.trim();
-    const known = /按已导入的 WCA 比赛成绩，(\d{4} 年)全球三阶有效单次严格低于 (\d+(?:\.\d+)?) 秒的共有/.exec(prompt);
-    if (current && known) return {period:current.period ?? known[1].replace(' ',''), seconds:current.seconds ?? known[2]};
-    const priorSeconds = /全球三阶 sub([0-9.]+) 成绩/u.exec(prompt)?.[1];
-    const priorPeriod = /^(今年|去年|(?:19|20)\d{2}年)的全球三阶单次/u.exec(prompt)?.[1];
-    const answer = question.normalize('NFKC').trim().replace(/[。!?？！]$/u, '');
-    const ordinal = /^(?:我?选)?第([一二三四五六七八九1-9])(?:个|项)?$/u.exec(answer)?.[1];
-    const index = ordinal ? ('一二三四五六七八九'.includes(ordinal) ? '一二三四五六七八九'.indexOf(ordinal) : Number(ordinal)-1) : -1;
-    if (prompt === yearPrompt(priorSeconds)) {
-      const value = ['今年','去年'][index] ?? /^(?:只看|就看|看|选|按)?(今年|去年|(?:19|20)\d{2}年?)(?:算|统计)?$/u.exec(answer)?.[1];
-      if (value) return {period: value.replace(/(\d)$/u,'$1年'), seconds: priorSeconds};
-      if (ordinal || /^(?:不确定|没想好|再说一次)$/u.test(answer)) return {period:undefined, seconds:priorSeconds};
-    }
-    if (priorPeriod && prompt === cutoffPrompt(priorPeriod)) {
-      const value = ['3','5','10'][index] ?? /^(?:sub\s*-?\s*|低于\s*|小于\s*|不到\s*)?(\d+(?:\.\d{1,2})?)\s*秒?$/iu.exec(answer)?.[1];
-      if (value && Number(value)>0 && Number(value)<=86400) return {period:priorPeriod,seconds:value};
-      if (value || ordinal || /^(?:不确定|没想好|再说一次)$/u.test(answer)) return {period:priorPeriod,seconds:undefined};
-    }
-  }
-  return current;
-}
-
 // Explicitly counts results, so repeated solves by the same person remain eligible.
 const seasonExtremes=/^(?:请列出|列出|查一下)?\s*(今年|去年|(?:19|20)\d{2}年)\s*(?:全球)?三阶(?:魔方)?(单次最快|平均最快|平均最慢)的?\s*([1-9]\d?|十)\s*(?:个|条|笔)?成绩[。？！?\s]*$/u;
 
@@ -226,25 +171,28 @@ export function isPerformanceRequest(question: string, history: AssistantMessage
   return seasonExtremes.test(resolved) || !!performancePair(selectedSubject(resolved,history)) || !!comparisonFollowUp(resolved,history) || refersToPair.test(resolved) || !!thresholdRequest(resolved,history);
 }
 
-type AnnualScore = {id:string; best:number; rounds:number};
+type AnnualScore = {id:string; best:number; rounds:number; spread?:number | null};
 type PersonResultsPage = {wcaId?:string; results?:{event_id:string; date:string; average:number}[]};
 
 function publishedAnnualScore(page:PersonResultsPage, id:string, year:number): AnnualScore | undefined {
   if (page.wcaId !== id || !Array.isArray(page.results) || !page.results.length) return;
-  let rounds = 0;
+  let rounds = 0, mean = 0, m2 = 0;
   let best = 0;
   for (const row of page.results) {
     if (!row || typeof row.event_id !== 'string') return;
     if (row.event_id !== '333') continue;
-    if (typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) return;
+    if (typeof row.date !== 'string' || !isValidIsoDate(row.date)) return;
     if (!row.date.startsWith(year+'-')) continue;
     if (!Number.isSafeInteger(row.average)) return;
     if (row.average > 0) {
       rounds++;
+      const shift=row.average-mean;
+      mean+=shift/rounds;
+      m2+=shift*(row.average-mean);
       best = best ? Math.min(best,row.average) : row.average;
     }
   }
-  return {id,best,rounds};
+  return {id,best,rounds,spread:rounds>1?Math.sqrt(m2/rounds):undefined};
 }
 
 type ResultsPage = {
@@ -292,7 +240,8 @@ async function seasonExtremesAnswer(year:number, metric:string, limit:number, re
 
 // A sorted prefix is sufficient only if it reaches the cutoff, or exhausts the
 // entire year. Each row contains one round; several of its attempts can count.
-function countPublishedAttempts(page: ResultsPage, year: number, cutoff: number) {
+type Counts = { n:number; people?:number; events?:number };
+function countPublishedAttempts(page: ResultsPage, year: number, cutoff: number, measures:AnnualMeasure[]):Counts|undefined {
   const {rows, total, size} = page;
   if (page.event !== '333' || page.type !== 'single' || page.year !== year || page.page !== 1 ||
       page.country !== '' || page.month !== 0 || page.q !== '' || page.gender !== 'all' ||
@@ -300,6 +249,7 @@ function countPublishedAttempts(page: ResultsPage, year: number, cutoff: number)
       typeof total !== 'number' || !Number.isSafeInteger(total) || total <= 0 ||
       size !== 100 || !Array.isArray(rows) || rows.length !== Math.min(total, size)) return;
 
+  const people = new Set<string>(), events = new Set<string>();
   let count = 0;
   let previous = 0;
   for (const [index, row] of rows.entries()) {
@@ -309,94 +259,195 @@ function countPublishedAttempts(page: ResultsPage, year: number, cutoff: number)
     if (row.value >= cutoff) continue;
     if (!Array.isArray(row.attempts) || !row.attempts.includes(row.value) ||
         !row.attempts.every(value => Number.isSafeInteger(value) && (value <= 0 || value >= row.value))) return;
+    if (measures.includes('people')) {
+      if (!row.wcaId || !/^\d{4}[A-Z]{4}\d{2}$/.test(row.wcaId)) return;
+      people.add(row.wcaId);
+    }
+    if (measures.includes('events')) {
+      if (!row.compId?.trim()) return;
+      events.add(row.compId);
+    }
     count += row.attempts.filter(value => value > 0 && value < cutoff).length;
   }
-  if (previous >= cutoff || rows.length === total) return count;
+  if (previous >= cutoff || rows.length === total) return {n:count,people:people.size,events:events.size};
 }
 
-async function countImportedAttempts(year: number, cutoff: number, run: QueryRunner) {
+async function countImportedAttempts(year:number, cutoff:number, run:QueryRunner, measures:AnnualMeasure[]):Promise<Counts|undefined> {
   const bounds = [year+'-01-01',(year+1)+'-01-01'];
-  const rows = await run<{n:number}>(`SELECT COUNT(*)::int AS n FROM wca_results_flat r
-    CROSS JOIN LATERAL unnest(r.attempts) AS a(value)
-    WHERE r.event_id='333' AND r.is_avg=false AND r.comp_date >= ? AND r.comp_date < ?
-      AND r.value > 0 AND r.value < ? AND a.value > 0 AND a.value < ?`,
-    [...bounds,cutoff,cutoff]);
-  if (!rows.length) return;
-  if (rows[0].n > 0) return rows[0].n;
+  // Each qualifying round contributes one or more attempts. Count distinct
+  // identities on rounds, before expansion; never group by name or date.
+  const people=measures.includes('people'), events=measures.includes('events');
+  const [row] = await run<Counts>(`WITH candidates AS (
+    SELECT value,attempts${people?',wca_id':''}${events?',comp_id':''} FROM wca_results_flat
+    WHERE event_id='333' AND is_avg=false AND comp_date>=? AND comp_date<? AND value>0 AND value<?
+  ) SELECT CASE WHEN BOOL_OR(attempts IS NULL OR NOT (value=ANY(attempts))
+      OR array_position(attempts,NULL) IS NOT NULL OR a.minimum<value
+      ${people?"OR NULLIF(trim(wca_id),'') IS NULL":''}
+      ${events?"OR NULLIF(trim(comp_id),'') IS NULL":''}) THEN NULL
+    ELSE COALESCE(SUM(a.hits),0)::int END AS n
+    ${people?', COUNT(DISTINCT wca_id)::int AS people':''}
+    ${events?', COUNT(DISTINCT comp_id)::int AS events':''}
+    FROM candidates CROSS JOIN LATERAL (
+      SELECT MIN(t) AS minimum, COUNT(*) FILTER (WHERE t<?) AS hits
+      FROM unnest(attempts) AS u(t) WHERE t>0
+    ) a`,[...bounds,cutoff,cutoff]);
+  if (!row || !Number.isSafeInteger(row.n) || row.n<0) return;
+  for (const key of measures) {
+    const n=key==='attempts'?row.n:row[key];
+    if (n===undefined || !Number.isSafeInteger(n) || n<0 || n>row.n || (!n && row.n)) return;
+  }
+  if (row.n > 0) return row;
   const available = await run(`SELECT 1 FROM wca_results_flat WHERE event_id='333' AND is_avg=false
     AND comp_date >= ? AND comp_date < ? LIMIT 1`, bounds);
-  if (available.length) return 0;
+  if (available.length) return row;
+}
+
+// Interpret once at the turn boundary. The executor receives identities or
+// unresolved names separately from year and view, never a rewritten prompt.
+export function performanceIntent(question:string,history:AssistantMessage[],previous?:AnnualState['previous']){
+  const extremes=seasonExtremes.exec(question.trim());
+  if(extremes)return {kind:'extremes' as const,period:extremes[1],metric:extremes[2],limit:extremes[3]==='十'?10:Number(extremes[3])};
+  const revision=annualIntent(question,history,previous);
+  if(revision?.kind==='threshold')return revision;
+  if(revision?.kind==='comparison'){
+    const {period,ids,view,reversed}=revision.pair;
+    return {kind:'comparison' as const,period,subjects:ids,view,reversed};
+  }
+  const follow=refersToPair.test(question);
+  const continued=comparisonFollowUp(question,history);
+  let original=continued ?? selectedSubject(question,history);
+  if(follow && !continued){
+    let index=history.length-1;
+    while(index>=0 && history[index].role!=='user')index--;
+    original=index<0?'':resumeCompetitorSelection(history[index].content,history.slice(0,index));
+  }
+  const match=performancePair(original);
+  if(!match){
+    if(follow && !history.length)return {kind:'missing-pair' as const};
+    return;
+  }
+  const period=(follow && question.match(/今年|去年/)?.[0]) || match[1];
+  const view:AnnualPair['view']=/平均.*(?:谁更稳|更稳定|稳定性|标准差)/.test(question)?'both':'best';
+  return {kind:'comparison' as const,period,subjects:[match[2],match[3]] as [string,string],view,reversed:false};
 }
 
 export async function performanceAnswer(question: string, history: AssistantMessage[], today: string,
   lookup: (name: string) => ReturnType<typeof findAssistantPeople>, run: QueryRunner = query,
-  readPublic?: (url:string)=>Promise<ResultsPage & PersonResultsPage>): Promise<AssistantAnswer | undefined> {
+  readPublic?: (url:string)=>Promise<ResultsPage & PersonResultsPage>, state: AnnualState = {},
+  intent=performanceIntent(question,history,state.previous)): Promise<AssistantAnswer | undefined> {
   const yearOf = (period: string) => period === '今年' ? Number(today.slice(0,4)) : period === '去年' ? Number(today.slice(0,4))-1 : Number(period.slice(0,4));
-  const extremes=seasonExtremes.exec(question.trim());
-  if(extremes && readPublic) {
-    const year=yearOf(extremes[1]),limit=extremes[3]==='十'?10:Number(extremes[3]);
-    return seasonExtremesAnswer(year,extremes[2],limit,readPublic).catch(()=>({answer:`暂时无法读取 ${year} 年三阶比赛成绩，无法核实这份榜单。`,sources:[]}));
+  if(!intent)return;
+  if(intent.kind==='missing-pair')return {answer:'你想比较哪两位选手？请给出两人的姓名或 WCA ID，以及想看的项目。',sources:[]};
+  if(intent.kind==='extremes'){
+    if(!readPublic)return;
+    const year=yearOf(intent.period);
+    return seasonExtremesAnswer(year,intent.metric,intent.limit,readPublic).catch(()=>({answer:`暂时无法读取 ${year} 年三阶比赛成绩，无法核实这份榜单。`,sources:[]}));
   }
-  const count = thresholdRequest(question,history);
-  if (count) {
-    if (!count.period || !count.seconds) return thresholdClarification(count.period,count.seconds);
-    const year = yearOf(count.period);
-    const centiseconds = Math.round(Number(count.seconds)*100);
-    let n = await countImportedAttempts(year,centiseconds,run).catch(()=>undefined);
-    let href = 'https://www.worldcubeassociation.org/export/results';
-    if (n === undefined && readPublic) {
-      href = `https://api.cuberoot.me/v1/wca/all-results?event=333&type=single&year=${year}&group=result&size=100`;
-      n = await readPublic(href).then(page=>countPublishedAttempts(page, year, centiseconds)).catch(()=>undefined);
+  if (intent.kind==='threshold') {
+    const {count}=intent;
+    if (!count.period || !count.seconds) {
+      state.next={kind:'annual-pending',year:count.period?yearOf(count.period):undefined,
+        cutoff:count.seconds?Math.round(Number(count.seconds)*100):undefined,
+        boundary:count.boundary ?? 'strict',measures:count.measures};
+      return thresholdClarification(count);
     }
-    if (n === undefined) return {answer:`暂时无法统计 ${year} 年全球三阶单次低于 ${count.seconds} 秒的总把数：尚未取得覆盖全部达标成绩的逐把数据。`,sources:[]};
-    return {answer:`按已导入的 WCA 比赛成绩，${year} 年全球三阶有效单次严格低于 ${count.seconds} 秒的共有 ${n} 把，同一选手的不同还原分别计数。 [[wca:results-export]]`,sources:[
-      {id:'wca:results-export',title:'WCA 三阶比赛成绩',href,read:true,statistics:{basis:`${year} 年三阶有效单次，严格低于 ${count.seconds} 秒，每把分别计数。`}}]};
+    const year = yearOf(count.period);
+    const cutoff = Math.round(Number(count.seconds)*100);
+    const measures:AnnualMeasure[]=count.measures ?? ['attempts'];
+    state.next={kind:'annual-attempts',year,cutoff,boundary:count.boundary ?? 'strict',measures:count.measures};
+    if (count.boundary==='ask') return thresholdClarification(count);
+    const operator=count.boundary==='inclusive'?'不超过':'严格低于';
+    // Both the SQL and public-page readers use an exclusive integer bound.
+    const centiseconds = cutoff+(count.boundary==='inclusive'?1:0);
+    let counts = await countImportedAttempts(year,centiseconds,run,measures).catch(()=>undefined);
+    let href = 'https://www.worldcubeassociation.org/export/results';
+    if (counts === undefined && readPublic) {
+      href = `https://api.cuberoot.me/v1/wca/all-results?event=333&type=single&year=${year}&group=result&size=100`;
+      counts = await readPublic(href).then(page=>countPublishedAttempts(page, year, centiseconds, measures)).catch(()=>undefined);
+    }
+    const basis=`${year} 年全球三阶有效单次${operator} ${count.seconds} 秒`;
+    if (!counts) return {answer:`暂时无法统计${basis}的结果，尚未取得覆盖全部达标成绩的完整数据。`,sources:[]};
+    const parts:string[]=[], rules:string[]=[];
+    if (measures.includes('attempts')) { parts.push(counts.n+' 把'); rules.push('每把分别计数'); }
+    if (measures.includes('people')) { parts.push(counts.people+' 名选手'); rules.push('按选手去重'); }
+    if (measures.includes('events')) { parts.push(counts.events+' 场比赛'); rules.push('按比赛去重'); }
+    const explanation=measures.length===1 && measures[0]==='attempts'?'，同一选手的不同还原分别计数':'';
+    return {answer:`按已导入的 WCA 比赛成绩，${basis}的共有 ${parts.join('、')}${explanation}。 [[wca:results-export]]`,sources:[
+      {id:'wca:results-export',title:'WCA 三阶比赛成绩',href,read:true,statistics:{basis:basis+'，'+rules.join('，')+'。'}}]};
   }
-  const follow = refersToPair.test(question);
-  const continued = comparisonFollowUp(question,history);
-  let original = continued ?? selectedSubject(question,history);
-  if (follow && !continued) {
-    let index = history.length - 1;
-    while (index >= 0 && history[index].role !== 'user') index--;
-    original = index < 0 ? '' : resumeCompetitorSelection(history[index].content,history.slice(0,index));
-  }
-  const match = performancePair(original);
-  if (!match) {
-    if (follow && !history.length) return {answer:'你想比较哪两位选手？请给出两人的姓名或 WCA ID，以及想看的项目。',sources:[]};
-    return;
-  }
-  const year = yearOf((follow && question.match(/今年|去年/)?.[0]) || match[1]);
+  const {period,subjects,view,reversed}=intent;
+  const year=yearOf(period);
   // Submit a self-contained comparison when either name needs a choice.
-  const request = `对比${match[1]}${match[2]}和${match[3]}的三阶平均`;
+  const request = '对比'+period+subjects.join('和')+'的三阶平均'+(view==='both'?'，谁更快、更稳定？':'');
   const people = [];
-  for (const subject of match.slice(2)) {
-    const matches = await lookup(subject);
+  // Resolve both names concurrently, but always clarify the first ambiguous
+  // subject in question order, even when the other lookup fails first.
+  const resolve = async (name: string) => {
+    try { return {matches: await lookup(name)} as const; }
+    catch (error) { return {error} as const; }
+  };
+  const pending = new Map([...new Set(subjects)].map(name => [name, resolve(name)]));
+  for (const subject of subjects) {
+    const result = await pending.get(subject)!;
+    if ('error' in result) throw result.error;
+    const matches = /^\d{4}[A-Z]{4}\d{2}$/.test(subject)
+      ? result.matches.filter(p=>p.wcaId===subject)
+      : result.matches;
     if (!matches.length) return {answer:`没有查到「${subject}」的 WCA 选手资料。能提供姓名的另一种写法或 WCA ID 吗？`,sources:[]};
     const sources = matches.map(p=>({id:'person:'+p.wcaId,title:p.name,href:'/wca/persons/'+p.wcaId,read:true}));
     const choice = clarifyCompetitor({sources,evidence:matches,artifacts:[]},subject,request,'zh');
     if (choice) return choice;
     people.push(matches[0]);
   }
-  const rows = await run<AnnualScore>(`SELECT wca_id AS id, MIN(average) AS best, COUNT(*)::int AS rounds
+  const ids:[string,string]=[people[0].wcaId,people[1].wcaId];
+  if (ids[0]===ids[1]) return {answer:'这两个名字指向同一位选手。另一位选手的姓名或 WCA ID 是什么？',sources:[]};
+  state.next={kind:'annual-pair',year,ids,view,...(reversed ? {reversed:true} : {})};
+  const rows = await run<AnnualScore>(`SELECT wca_id AS id, MIN(average) AS best, COUNT(*)::int AS rounds, STDDEV_POP(average)::float8 AS spread
     FROM wca_person_results WHERE event_id='333' AND average>0 AND wca_id IN (?,?)
     AND comp_date>=? AND comp_date<? GROUP BY wca_id`,[people[0].wcaId,people[1].wcaId,year+'-01-01',(year+1)+'-01-01']).catch(()=>undefined);
-  const scores = await Promise.all(people.map(async person=>{
+  const scores = await Promise.all(people.map(async (person):Promise<AnnualScore|undefined>=>{
     const id = person.wcaId;
     const local = rows?.find(row=>row.id===id);
-    if (local) return local;
+    if (local && Number.isSafeInteger(local.rounds) && local.rounds>0 && Number.isSafeInteger(local.best) && local.best>0) return local;
+    if (local && !readPublic) return;
     if (!readPublic) return rows ? {id,best:0,rounds:0} : undefined;
     return readPublic('https://api.cuberoot.me/v1/wca/person-page?wcaId='+id)
       .then(page=>publishedAnnualScore(page,id,year)).catch(()=>undefined);
   }));
   const names = people.map(person=>displayCuberName(person.name,true));
   const links = people.map(person=>'/wca/persons/'+person.wcaId);
-  let conclusion = scores.includes(undefined) ? '未能取得完整的逐轮成绩，暂时无法比较两人的年度最佳平均。' : '已导入的当年成绩不足以比较两人的最佳平均。';
-  if (scores[0]?.rounds && scores[1]?.rounds) {
-    const delta = scores[0].best - scores[1].best;
-    conclusion = delta === 0 ? '两人的年度最佳平均相同。' : `${names[delta<0 ? 0 : 1]}的年度最佳平均快 ${(Math.abs(delta)/100).toFixed(2)} 秒。`;
+  const showBest=view==='best' || view==='both';
+  const showStability=view==='stability' || view==='both';
+  const title=year+' 年三阶比赛平均成绩';
+  const conclusions:string[]=[];
+  if (showBest) {
+    if (scores[0]?.rounds && scores[1]?.rounds) {
+      const delta=scores[0].best-scores[1].best;
+      conclusions.push(delta===0 ? '两人的年度最佳平均相同。' :
+        names[delta<0?0:1]+'的年度最佳平均快 '+(Math.abs(delta)/100).toFixed(2)+' 秒。');
+    } else conclusions.push(scores.includes(undefined) ? '未能取得完整的逐轮成绩，暂时无法比较两人的年度最佳平均。' : '已导入的当年成绩不足以比较两人的最佳平均。');
   }
-  return {answer:conclusion,sources:people.map((p,i)=>({id:'person:'+p.wcaId,title:names[i],href:links[i],read:true,statistics:{basis:`${year} 年三阶正式比赛中每位选手最快的有效轮次平均。`}})),
-    artifacts:[{kind:'table',title:`${year} 年三阶比赛平均成绩`,columns:['选手','最快轮次平均（秒）','有效轮次数'],
-      rows:names.map((name,i)=>[name,scores[i]?.rounds ? (scores[i]!.best/100).toFixed(2) : '—',scores[i] ? String(scores[i]!.rounds) : '—']),
-      links,personCountries:people.map(p=>p.country)}]};
+  // Compare at the same precision shown in the table. Neither missing rows
+  // nor the zero population deviation of one observation indicate stability.
+  const deviations=scores.map(s=>s && s.rounds>=2 && typeof s.spread==='number' &&
+    Number.isFinite(s.spread) && s.spread>=0 ? (s.spread/100).toFixed(3) : undefined);
+  if (showStability) {
+    const [a,b]=deviations;
+    if (a===undefined || b===undefined) conclusions.push('每人至少需要两轮可核实的有效平均，现有数据不足以比较稳定性。');
+    else if (a===b) conclusions.push('按有效轮次平均的总体标准差，两人的稳定性在表中精度下相同。');
+    else conclusions.push('按有效轮次平均的总体标准差，'+names[Number(a)<Number(b)?0:1]+'更稳定，标准差小 '+
+      Math.abs(Number(a)-Number(b)).toFixed(3)+' 秒。');
+  }
+  if (view==='rounds' && scores.includes(undefined)) conclusions.push('未能核实的轮次数用横线标记。');
+  const longTime=scores.some(s=>s && s.best>=6000);
+  const columns=['选手',...(showBest?[longTime?'最快轮次平均':'最快轮次平均（秒）']:[]),'有效轮次数',
+    ...(showStability?['总体标准差（秒）']:[])];
+  const tableRows=names.map((name,i)=>{
+    const s=scores[i];
+    return [name,...(showBest?[s?.rounds?formatWcaResult(s.best,'333','average'):'—']:[]),
+      s?String(s.rounds):'—',...(showStability?[deviations[i] ?? '—']:[])];
+  });
+  return {answer:conclusions.join('') || title,sources:people.map((p,i)=>({id:'person:'+p.wcaId,title:names[i],href:links[i],read:true,
+    statistics:{basis:title+'，按比赛开始日期统计有效轮次。'+(showStability?'标准差采用总体标准差，数值越小越稳定。':'')}})),
+    artifacts:[{kind:'table',title,columns,rows:tableRows,links,personCountries:people.map(p=>p.country)}]};
 }

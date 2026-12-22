@@ -1,3 +1,4 @@
+import type {AssistantObservation} from './site_assistant_context.js';
 import { EVENT_DISPLAY_EN, EVENT_DISPLAY_ZH, WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { parseTimeToken } from '@cuberoot/shared/timer/average-calculator';
 
@@ -73,4 +74,60 @@ export function fastestPbSummary(columns: readonly string[], rows: readonly stri
       : `${winners.join(' and ')} ${winners.length > 1 ? 'tie for' : 'has'} the fastest ${metric} at ${formatted}${unit}.`);
   }
   return lines.join(' ');
+}
+
+// Bind assertions to the same event, person and metric used to build the
+// table. Never validate a result by looking for a matching number anywhere.
+const eventAliases=new Map<string,string>();
+for(const event of WCA_EVENT_ORDER){
+  for(const label of [EVENT_DISPLAY_ZH[event],EVENT_DISPLAY_EN[event]]){
+    if(label)eventAliases.set(label.toLowerCase(),event);
+  }
+  if(/^([2-7])\1\1$/.test(event)){
+    for(const sep of ['x','×'])eventAliases.set(event[0]+sep+event[0],event);
+  }
+}
+const eventPattern=[...eventAliases.keys()].sort((a,b)=>b.length-a.length)
+  .map(label=>label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
+const eventCodes=new RegExp('('+eventPattern+')\\s*[(](222|333|444|555|666|777)[)]','gi');
+const metricClaims=new RegExp('('+eventPattern+')\\s*(?:[(]([2-7]{3})[)])?(?:的|个人|最佳|最好|最快|官方|PB|PR|best|personal|\\s){0,20}(单次|平均|single|average)'+
+  '\\s*(?:成绩|用时|个人最佳|PB|PR)?\\s*(世界排名|全国排名|国内排名|中国排名|world rank|national rank)?\\s*(?:为|是|[:=]|is|was)?\\s*(?:第|#)?\\s*((?:\\d+:){0,2}\\d+(?:\\.\\d+)?)\\s*(秒|s\\b|seconds?\\b|名|位)?','gi');
+
+export function personalRecordClaimIssue(answer:string,selected:string[],observations:AssistantObservation[]) {
+  const cited=new Set(selected);
+  const profiles=observations.flatMap(({call,result})=>{
+    if(call.tool!=='person' || call.progress || !result.sources.some(s=>s.read && cited.has(s.id)))return [];
+    const data=result.evidence as {personalRecords?:Record<string,unknown>[];name?:string;rankScope?:string;country?:string};
+    if(!Array.isArray(data?.personalRecords))return [];
+    return [{id:call.wcaId,name:data.name,region:data.rankScope==='national' ? data.country ?? 'national' : data.rankScope,records:data.personalRecords}];
+  });
+  if(!profiles.length)return;
+  for(const clause of answer.normalize('NFKC').replace(/[*_`]/g,'').split(/[。！？；;，,\n]|\.\s/)){
+    for(const [,label,code] of clause.matchAll(eventCodes)){
+      if(code!==eventAliases.get(label.toLowerCase()))return 'profile_event_conflict';
+    }
+    const named=profiles.filter(p=>clause.includes(p.id) || p.name && clause.includes(p.name));
+    const possible=named.length?named:profiles;
+    if(new Set(possible.map(p=>p.id)).size!==1)continue;
+    for(const [,label,code,metric,rank,value,unit] of clause.matchAll(metricClaims)){
+      const event=eventAliases.get(label.toLowerCase())!;
+      if(code && code!==event)return 'profile_event_conflict';
+      if(['333fm','333mbf','333mbo'].includes(event))continue;
+      const field=/^(?:单次|single)$/i.test(metric)?'single':'average';
+      const rows=possible.flatMap(p=>p.records.filter(r=>r.event===event).map(r=>({row:r,region:p.region})));
+      if(!rows.length)continue;
+      if(rank){
+        const world=/世界|world/i.test(rank);
+        const candidates=rows.filter(({region})=>rank==='中国排名' ? region==='CN'
+          : world ? region==='world' : region && region!=='world');
+        if(!candidates.length)return 'profile_rank_scope';
+        if(!candidates.some(r=>Number(r.row[field+'Rank'])===Number(value)))return 'profile_rank_conflict';
+      }else if((unit && !/名|位/.test(unit)) || value.includes(':')){
+        // Whole seconds in prose are not compact timer input.
+        const time=parseTimeToken(/[.:]/.test(value)?value:value+'.00');
+        const known=rows.filter(r=>field in r.row);
+        if(known.length && !known.some(r=>time!==null && time>0 && parseTimeToken(String(r.row[field]))===time))return 'profile_time_conflict';
+      }
+    }
+  }
 }

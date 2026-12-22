@@ -1,38 +1,84 @@
+import { toWcaEventId, WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import {countryName} from '@cuberoot/shared/country-name';
 import type { AssistantAnswer } from '@cuberoot/shared/site-assistant';
 import { mergeCompetitionIndexes } from '@cuberoot/shared/competition-index';
 import { isValidIsoDate } from '@cuberoot/shared/iso-date';
 import { competitionHostRegion, type PublicCountRequest } from './site_assistant_competition_scope.js';
 import { assistantStage } from './site_assistant_diagnostics.js';
-import { runAnalysisQuery } from './site_assistant_analysis_db.js';
+import { executeAnalysis, runAnalysisQuery } from './site_assistant_analysis_db.js';
 import type { AnalysisExpr, AnalysisGoal } from './site_assistant_analysis.js';
 
-type CompetitionRow = {id:string; start_date:string; country:string; end_date?:string; name?:string; competitors?:number};
+type CompetitionRow = {events?:unknown;id:string; start_date:string; country:string; end_date?:string; name?:string; competitors?:number};
+function countDetails(scope:PublicCountRequest,lang:'zh'|'en',total:number) {
+  const {region,from,before,changed}=scope;
+  return {host:region.id,region:region[lang],period:scope[lang],from,before,total,changed};
+}
 function isCatalog(value:unknown):value is CompetitionRow[] {
   return Array.isArray(value) && value.every(row=>row && typeof row.id==='string' &&
     typeof row.start_date==='string' && isValidIsoDate(row.start_date) && typeof row.country==='string' && row.country.length>0);
 }
 
+function breakdown(matches:CompetitionRow[]) {
+  const count=matches.length;
+  const byHost:Record<string,number>={};
+  const byEvent:Record<string,number>={};
+  let eventCoverage=0;
+  for (const row of matches) {
+    if (/^[A-Z]{2}$/.test(row.country)) byHost[row.country]=(byHost[row.country] ?? 0)+1;
+    const events=Array.isArray(row.events) ? row.events.map(id=>typeof id==='string' ? toWcaEventId(id) : '') : [];
+    if (!events.length || !events.every(id=>WCA_EVENT_ORDER.some(event=>event===id))) {
+      continue;
+    }
+    eventCoverage++;
+    for (const id of new Set(events)) byEvent[id]=(byEvent[id] ?? 0)+1;
+  }
+  return {
+    ...(Object.keys(byHost).length>1 && Object.values(byHost).reduce((a,b)=>a+b,0)===count && {byHost}),
+    ...(eventCoverage>0 && {byEvent,eventCoverage}),
+  };
+}
+
+const base='https://static.cuberoot.me/stats/';
+async function schedules(read:(url:string)=>Promise<unknown>) {
+  const [past,upcoming]=await Promise.all([read(base+'all_past_comps.json'),read(base+'all_upcoming_comps.json')]);
+  if (isCatalog(past) && past.length && isCatalog(upcoming)) return mergeCompetitionIndexes(past,upcoming);
+}
+
 async function catalogCount(scope:PublicCountRequest,lang:'zh'|'en',read:(url:string)=>Promise<unknown>):Promise<AssistantAnswer|undefined> {
-  const base='https://static.cuberoot.me/stats/';
-  const [past,upcoming,countries]=await Promise.all([read(base+'all_past_comps.json'),read(base+'all_upcoming_comps.json'),
+  const [catalog,countries]=await Promise.all([schedules(read),
     scope.region.kind==='continent' ? read('https://www.worldcubeassociation.org/api/v0/countries') : undefined]);
-  if (!isCatalog(past) || !past.length || !isCatalog(upcoming)) return;
+  if (!catalog) return;
   let hosts:Set<string>|undefined;
   if (scope.region.kind==='continent') {
     if (!Array.isArray(countries) || !countries.every(c=>typeof c?.iso2==='string' && typeof c.continent_id==='string')) return;
     hosts=new Set(countries.filter(c=>c.continent_id===scope.region.id).map(c=>c.iso2));
     if (!hosts.size) return;
   } else if (scope.region.kind==='country') hosts=new Set([scope.region.id]);
-  const count=mergeCompetitionIndexes(past,upcoming).filter(c=>c.start_date>=scope.from && c.start_date<scope.before && (!hosts || hosts.has(c.country))).length;
+  const matches=catalog.filter(c=>c.start_date>=scope.from && c.start_date<scope.before && (!hosts || hosts.has(c.country)));
+  const count=matches.length;
   const zh=lang==='zh';
-  const source={id:'wca:competition-catalog',title:zh?'WCA 比赛目录':'WCA competition catalog',href:'https://www.worldcubeassociation.org/competitions',read:true};
-  return {answer:(zh ? `${scope.zh}${scope.region.zh}已收录的 WCA 比赛共有 ${count} 场。按举办地和开赛日期统计，同一赛事只计一次，含目录中已公布的后续赛程。` :
-    `The published calendar lists ${count} WCA competitions starting in ${scope.region.en} during ${scope.en}. Each competition is counted once by host location and start date, including scheduled competitions.`)+' [['+source.id+']]',sources:[source],artifacts:[]};
+  const basis=zh ? '按举办地和开赛日期统计，同一赛事只计一次，包含已公布的后续赛程，未排除已取消的比赛。' :
+    'Each competition is counted once by host location and start date, including future listings and any cancelled competitions still in the catalog.';
+  const source={id:'wca:competition-catalog',title:zh?'WCA 比赛目录':'WCA competition catalog',
+    href:'https://www.worldcubeassociation.org/competitions',read:true,
+    statistics:{basis,competitionCount:{...countDetails(scope,lang,count),...breakdown(matches)}}};
+  const summary=zh ? `${scope.zh}${scope.region.zh}已收录的 WCA 比赛共有 ${count} 场。` :
+    `The published calendar lists ${count} WCA competitions starting in ${scope.region.en} during ${scope.en}. `;
+  return {answer:summary+basis+' [['+source.id+']]',sources:[source],artifacts:[]};
 }
 
 export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en', signal:AbortSignal, context:{question:string;normalizedQuestion:string},read?:(url:string)=>Promise<unknown>):Promise<AssistantAnswer> {
   const {region,metric,from,before}=scope;
+  const fromCatalog=async()=>{
+    const count=read && await catalogCount(scope,lang,read).catch(()=>undefined);
+    signal.throwIfAborted();
+    return count;
+  };
+  const unavailable=()=>({answer:lang==='zh'?'暂时无法核实该范围的统计结果，请稍后重试。':'The count is temporarily unavailable. Please try again later.',sources:[],artifacts:[]});
+  if (metric==='competitions' && read && process.env.NODE_ENV!=='production' &&
+      process.env.CUBEROOT_LOCAL_DB==='1' && process.env.SITE_ASSISTANT_PUBLISHED_CALENDAR==='1') {
+    return await assistantStage('tool',fromCatalog,0,'analysis_query') ?? unavailable();
+  }
   const measure={
     competitions:{column:'c.id',zh:'WCA 比赛场数',en:'WCA competitions',unit:'场'},
     persons:{column:'r.wca_id',zh:'不同参赛选手数',en:'distinct competitors',unit:'人'},
@@ -56,7 +102,10 @@ export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en'
   if (metric==='persons') joins.push({dataset:'results',as:'r',type:'inner',on:{op:'=',args:[{col:'r.comp_id'},{col:'c.id'}]}});
   const query={from:{dataset:'competitions',as:'c'},joins,where:{op:'and',args:filters},
     select:[{as:'count',label:heading,expr:{fn:'count',distinct:true,args:[{col:measure.column}]}}]};
-  const result = await assistantStage('tool',()=>runAnalysisQuery({goal, query, title, description:title},lang,signal,new Set(),undefined,context),0,'analysis_query');
+  let listings:CompetitionRow[]=[];
+  const execute:typeof executeAnalysis=(compiled,deadline,checkedGoal)=>
+    executeAnalysis(compiled,deadline,checkedGoal,rows=>{listings=rows;});
+  const result = await assistantStage('tool',()=>runAnalysisQuery({goal, query, title, description:title},lang,signal,new Set(),execute,context),0,'analysis_query');
   const table = result?.artifacts.find(a=>a.kind==='table');
   const count = table?.rows[0]?.[0];
   const evidence = (result?.evidence ?? {}) as {
@@ -67,13 +116,22 @@ export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en'
   const verified=evidence.validation?.status==='program_checks_passed' && !evidence.validation.notes.length
     && evidence.columns?.length===1 && evidence.columns[0].countMeasure===metric && evidence.truncated===false;
   if (!verified || !source || !evidence.importedAt || table?.rows.length!==1 || !/^\d+$/.test(count ?? '')) {
-    if (metric==='competitions' && read && evidence.projectionUnavailable) {
-      const count=await catalogCount(scope,lang,read).catch(()=>undefined);
-      signal.throwIfAborted();
-      if (count) return count;
-    }
-    return {answer:lang==='zh'?'暂时无法核实该范围的统计结果，请稍后重试。':'The count is temporarily unavailable. Please try again later.',sources:[],artifacts:[]};
+    if (metric==='competitions' && evidence.projectionUnavailable) return await fromCatalog() ?? unavailable();
+    return unavailable();
   }
+  // A schedule supplements a counted competition only when its identity, date
+  // and host agree. Missing or stale schedules cannot change the verified total.
+  if (metric==='competitions' && listings.length===Number(count) && new Set(listings.map(r=>r.id)).size===listings.length) {
+    if (read && listings.length) {
+      const catalog=await schedules(read).catch(()=>undefined);
+      signal.throwIfAborted();
+      const index=new Map(catalog?.map(row=>[row.id,row]));
+      for (const row of listings) {
+        const match=index.get(row.id);
+        if (match?.start_date===row.start_date && match.country===row.country) row.events=match.events;
+      }
+    }
+  } else listings=[];
   const date = evidence.importedAt.slice(0,10);
   const zh=metric==='competitions' ? `${scope.zh}${region.zh}收录的 WCA 比赛共有 ${count} 场` : `${scope.zh}${region.zh} WCA 比赛的${measure.zh}为 ${count} ${measure.unit}`;
   const statusNote=metric==='persons' ? (lang==='zh'?'选手按有成绩记录的 WCA ID 去重。':' Competitors are counted by distinct WCA IDs in published round results.')
@@ -86,8 +144,14 @@ export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en'
   const basis=lang==='zh' ? `${region.zh}，按比赛开始日期从 ${from} 至 ${before} 前统计${measure.zh}。`
     : `${measure.en} in ${region.en}, for competitions starting on or after ${from} and before ${before}.`;
   const sourceTitle=lang==='zh' ? 'WCA 比赛目录' : 'WCA competition catalog';
-  return {answer:answer+countBasis+statusNote+countryNote+' [['+source.id+']]',sources:[{
-    ...source,title:sourceTitle,statistics:{basis:basis+countBasis+statusNote+countryNote,dataDate:date},
+  const method=basis+countBasis+statusNote+countryNote;
+  // Keep text-only clients self-contained. The chat renders the exact method
+  // separately in its scope disclosure, just like the published calendar.
+  const prose=metric!=='competitions' ? answer+statusNote+countryNote :
+    (lang==='zh' ? zh+'。' : `The WCA calendar lists ${count} ${unit} starting in ${region.en} during ${scope.en}. `)+method;
+  return {answer:prose+' [['+source.id+']]',sources:[{
+    ...source,title:sourceTitle,statistics:{basis:method,dataDate:date,
+      ...(metric==='competitions' && {competitionCount:{...countDetails(scope,lang,Number(count)),...breakdown(listings)}})},
   }],artifacts:[]};
 }
 

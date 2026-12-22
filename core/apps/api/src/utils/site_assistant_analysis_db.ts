@@ -11,14 +11,18 @@ export function describeAnalysis(datasets:AnalysisDataset[]):ToolResult {
 }
 let active=0;
 export type CompiledAnalysis = ReturnType<typeof compileAnalysis>;
+export type CompetitionListing = {id:string; country:string; start_date:string};
 export interface AnalysisRows { rows:Record<string,unknown>[]; importedAt:string|null }
 
 /** Fresh, independent connection; never queues behind or changes the business pool. */
-export async function executeAnalysis<Query extends Pick<CompiledAnalysis,'sql'|'params'|'datasets'>>(query:Query,signal:AbortSignal,goal?:AnalysisGoal):Promise<AnalysisRows> {
+export async function executeAnalysis<Query extends Pick<CompiledAnalysis,'sql'|'params'|'datasets'>>(query:Query,signal:AbortSignal,goal?:AnalysisGoal, collectListings?:(list:CompetitionListing[])=>void):Promise<AnalysisRows> {
   signal.throwIfAborted();
   if(active>=2)throw new AnalysisInputError('Analysis is busy. Do not retry in this answer; ask the visitor to try later.');
   active++;
   const db=postgres({...databaseSettings(),max:1,connect_timeout:2,idle_timeout:1,prepare:false,
+    // This compiler passes scalar parameters and reads scalar or JSON fields.
+    // Avoid a detached array-type discovery query racing cancellation.
+    fetch_types:false,
     // postgres.js omits falsy startup values; the string preserves the zero limit.
     connection:{application_name:'cuberoot-assistant-analysis',default_transaction_read_only:true,statement_timeout:4000,lock_timeout:500,work_mem:'4MB',max_parallel_workers_per_gather:'0',search_path:'pg_catalog'},
   });
@@ -60,6 +64,20 @@ export async function executeAnalysis<Query extends Pick<CompiledAnalysis,'sql'|
       signal.throwIfAborted();
       const rows=await run(query.sql,query.params);
       signal.throwIfAborted();
+      // Only the fixed calendar count requests this projection. Keep individual IDs
+      // out of the model's evidence and use the very same read-only snapshot.
+      if (collectListings && goal?.metric==='competitions' && goal.time?.basis==='competition_start') {
+        const location=goal.location;
+        const continent=location && 'continentIds' in location;
+        const host=location && (continent ? location.continentIds[0] : location.countryIds[0]);
+        const listings=await run(`SELECT DISTINCT c.id,c.country_iso2 AS country,to_char(c.start_date,'YYYY-MM-DD') AS start_date
+          FROM assistant_public.competitions c
+          ${continent?'JOIN assistant_public.countries h ON h.id=c.country_id':''}
+          WHERE c.start_date >= $1 AND c.start_date < $2
+          ${host?(continent?'AND h.continent_id=$3':'AND c.country_iso2=$3'):''}
+          LIMIT 10001`,[goal.time.from,goal.time.before,...(host?[host]:[])]);
+        if (listings.length<=10000) collectListings(listings.map(r=>({id:r.id,country:r.country,start_date:r.start_date})));
+      }
       return {rows:[...rows],importedAt};
     }) as AnalysisRows;
   } finally {

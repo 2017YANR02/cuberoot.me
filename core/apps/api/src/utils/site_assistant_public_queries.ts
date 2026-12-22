@@ -1,3 +1,4 @@
+import { EVENT_DISPLAY_ZH, WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { isValidIsoDate } from '@cuberoot/shared/iso-date';
 import { eventForLabel, roundEventMentions, scopeWords, normalizeEventReplacement, singleRoundEvent } from './site_assistant_event_scope.js';
 import { displayCuberName } from '@cuberoot/shared/cuber-name-display';
@@ -142,23 +143,35 @@ function datedRecord(question:string,today:string) {
   return {tool:'records' as const,event,region:'world',asOf,metric};
 }
 
-// Recognize only a fully consumed global request. Unknown qualifiers, proper names,
-// event names, explicit years and compound questions stay with the planner.
-/** Only carry the event through adjacent metric switches, never a dated or regional record. */
+/** Resolve only fully consumed, current world-record requests. Walk adjacent
+ * changes back to a self-contained request, never across a dated or local one. */
 export function currentTimedRecord(question:string,history:History) {
-  const metricOnly=/^(?:那|换成|改看)?(平均|单次)呢?$/;
-  let metric:string|undefined;
-  for(const message of [{role:'user',content:question},...history.slice().reverse()]){
-    if(message.role!=='user')continue;
-    const q=message.content.normalize('NFKC').replace(/\s/g,'').replace(/[。?!]+$/,'');
-    const follow=metricOnly.exec(q);
-    if(follow){metric??=follow[1];continue;}
-    const match=/^(?:目前|现在|当前)?([二三四五六七]阶)(?:魔方)?的?(单次|平均)世界[纪记]录(?:是多少|多少秒|是多少秒)$/.exec(q);
-    if(!match)return;
-    const event=eventForLabel(match[1]);
-    if(!event)return;
-    const kind=metric??match[2];
-    return {event,metric:kind==='平均'?'average' as const:'single' as const,title:match[1]+kind+'世界纪录'};
+  let event: (typeof WCA_TIMED_EVENT_ORDER)[number] | undefined;
+  let kind: '单次' | '平均' | undefined;
+  for (const message of [{role:'user',content:question},...history.slice().reverse()]) {
+    if (message.role!=='user') continue;
+    const original=message.content.normalize('NFKC').replace(/\s+/g,'').replace(/[。?!]+$/,'');
+    const q=original.replace(/^(?:请问|请帮我查(?:一下)?|帮我查(?:一下)?|想知道|我想知道)?(?:现在|目前|当前)?/,'')
+      .replace(/(?:现在|目前|当前)?(?:是多少秒?|多少秒?|是?几秒|是?由谁保持的?|是谁保持的?|是谁的|谁保持的?)?呢?$/,'');
+    const world=/世界[纪记]录|WR/i.test(q);
+    if (!world && !/^(?:再)?(?:那|改|换|看|只看|单次|平均)|呢$/.test(original)) return;
+    const body=q.replace(/^(?:那)?(?:再)?(?:换成|换到|改成|改为|改看|只看|看看|换|看)?/,'')
+      .replace(/(世界[纪记]录|WR)的?(单次|平均)$/i,'$2$1')
+      .replace(/(?:世界[纪记]录|WR)$/i,'').replace(/的$/,'');
+    const metric=/(单次|平均)$/.exec(body)?.[1];
+    const label=body.replace(/(?:单次|平均)$/,'').replace(/的$/,'');
+    if (!label && !metric) return;
+    if (label) {
+      const id=eventForLabel(label) ?? eventForLabel(label.replace(/(?:魔方)?(?:速拧)?$/,''));
+      const timed=WCA_TIMED_EVENT_ORDER.find(value=>value===id);
+      if (!timed) return;
+      event??=timed;
+    }
+    if (metric) kind??=metric==='平均'?'平均':'单次';
+    if (world) {
+      if (!label || !metric || !event || !kind) return;
+      return {event,metric:kind==='平均'?'average' as const:'single' as const,title:EVENT_DISPLAY_ZH[event]+kind+'世界纪录'};
+    }
   }
 }
 
@@ -212,14 +225,19 @@ export function needsScopedLeaderboard(question:string,kind:'fourths'|'annual') 
 // deadline; cancellation of one visitor never cancels another visitor's read.
 export function publicReadCache<T>(ttl: number) {
   let value: { result:T; expires:number }|undefined;
-  let pending: Promise<T>|undefined;
-  return (load:()=>Promise<T>)=>{
-    if (value && value.expires>Date.now()) return Promise.resolve(value.result);
-    pending ??= load().then(result=>{
-      value={result,expires:Date.now()+ttl};
+  let pending: {work:Promise<T>;refresh:boolean}|undefined;
+  return (load:()=>Promise<T>, refresh=false)=>{
+    if (!refresh && value && value.expires>Date.now()) return Promise.resolve(value.result);
+    if (pending && (!refresh || pending.refresh)) return pending.work;
+    // An explicit recheck supersedes earlier reads. Late results may
+    // satisfy their original subscriber but cannot overwrite newer data.
+    value=undefined;
+    const work=load().then(result=>{
+      if (pending?.work===work && ttl>0) value={result,expires:Date.now()+ttl};
       return result;
-    }).finally(()=>{pending=undefined;});
-    return pending;
+    }).finally(()=>{if(pending?.work===work)pending=undefined;});
+    pending={work,refresh};
+    return work;
   };
 }
 export const cachedFourths=publicReadCache<unknown>(60_000);

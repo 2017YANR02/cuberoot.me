@@ -180,11 +180,34 @@ async function loadOfficialHistory(id:string,read:JsonReader,event?:string,calen
   const name=results[0]?.name ?? knownName ?? (await read(official))?.person?.name;
   if (typeof name!=='string') throw Error('Unidentified competitor');
   if (!winningIds.size) return compactHistory(name,results,[],true);
-  const index=await indexRead;
-  const known=index ? [...winningIds].flatMap(id=>index.get(id) ?? []) : [];
-  const comps=known.length===winningIds.size ? known : await loadCalendar();
+  const comps=await winningCalendar(winningIds,indexRead,loadCalendar);
   if (!Array.isArray(comps)) throw Error('Incomplete official calendar');
   return compactHistory(name,results,comps,true);
+}
+
+/** The index is normally already warm. If it stalls, let the official calendar
+ * run too. Neither source may win a race by omitting a just-posted victory. */
+async function winningCalendar(ids:Set<string>, index:Promise<CompetitionDates|undefined>|undefined,
+    official:()=>Promise<Competition[]>) {
+  if (!index) return official();
+  const known=index.then(map=>map && [...ids].flatMap(id=>map.get(id) ?? []));
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  const early=await Promise.race([known,new Promise<null>(resolve=>{
+    timer=setTimeout(()=>resolve(null),250);
+  })]).finally(()=>clearTimeout(timer));
+  if (early!==null) return early?.length===ids.size ? early : official();
+
+  const calendar=official();
+  const complete=(rows:Competition[]|undefined)=>{
+    const dated=new Set(rows?.filter(c=>isValidIsoDate(c.start_date)).map(c=>c.id));
+    if (!rows || [...ids].some(id=>!dated.has(id))) throw Error('Missing winning dates');
+    return rows;
+  };
+  try { return await Promise.any([known.then(complete),calendar.then(complete)]); }
+  catch {
+    // Preserve the existing missing-date warning when neither is complete.
+    return calendar;
+  }
 }
 
 function compactHistory(name:string,results:ResultRow[],competitions:Competition[],officialResults:boolean) {
