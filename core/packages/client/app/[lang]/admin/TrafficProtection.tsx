@@ -128,7 +128,7 @@ export function TrafficProtection({ range, points, names, refresh, describe, tic
         {values.map((value,i) => {
           const p = points[i];
           const label = describe(p) + '　' + (value ? number(blocks(value)) + ' ' + units : missing);
-          return <button key={p.end} type="button" title={label} aria-label={label} disabled={!value}
+          return <button key={p.end} className="traffic-guard__bar" type="button" title={label} aria-label={label} disabled={!value}
             aria-pressed={p === current} data-partial={p.covered[source] > 0 && p.covered[source] < p.end - p.start || undefined}
             onClick={() => setSelected(p === current ? null : p.end)}>
             {value && blocks(value) > 0 && <span style={{height: percent(blocks(value),max)}}>

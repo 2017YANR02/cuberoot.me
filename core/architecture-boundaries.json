@@ -1148,7 +1148,7 @@
     },
     {
       "id": "local-admin-traffic",
-      "from": "packages/client/lib/admin-traffic*.server.ts",
+      "from": "packages/client/lib/admin-traffic*.server.ts, packages/client/lib/admin-protection.server.ts",
       "to": "ssh, vercel",
       "phase": "subprocess-native",
       "mechanism": "Development-only authenticated administrator route. Fixed SSH alias and commands, installed Vercel CLI path or PATH fallback. No shell or user-supplied command.",
@@ -1156,6 +1156,18 @@
       "rationale": "Read aggregate traffic in local development without exporting provider credentials.",
       "replacement": "Use a server-side aggregate endpoint if enabled outside development.",
       "subprocessCalls": [
+        {
+          "file": "packages/client/lib/admin-protection.server.ts",
+          "mechanism": "execFile",
+          "target": "ssh",
+          "count": 1
+        },
+        {
+          "file": "packages/client/lib/admin-protection.server.ts",
+          "mechanism": "execFile",
+          "target": "<dynamic>",
+          "count": 1
+        },
         {
           "file": "packages/client/lib/admin-traffic.server.ts",
           "mechanism": "execFile",
@@ -1176,6 +1188,14 @@
         }
       ],
       "evidence": [
+        {
+          "file": "core/packages/client/lib/admin-protection.server.ts",
+          "contains": "process.env.NODE_ENV !== 'development'"
+        },
+        {
+          "file": "core/packages/client/lib/admin-protection.server.ts",
+          "contains": "existsSync(cli) ? cli : 'vercel'"
+        },
         {
           "file": "core/packages/client/app/api/admin/traffic/route.ts",
           "contains": "process.env.NODE_ENV !== 'development'"

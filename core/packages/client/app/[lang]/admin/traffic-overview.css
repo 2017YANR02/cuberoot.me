@@ -157,7 +157,7 @@
   background: linear-gradient(var(--border-default) 1px, transparent 1px) 0 0 / 100% 33.333%;
   border-bottom: 1px solid var(--border-strong);
 }
-.traffic-guard__chart > button {
+.traffic-guard__bar {
   min-width: 0;
   flex: 1;
   display: flex;
@@ -167,15 +167,15 @@
   background: transparent;
   cursor: pointer;
 }
-.traffic-guard__chart > button:is(:enabled:hover, [aria-pressed="true"]) {
+.traffic-guard__bar:is(:enabled:hover, [aria-pressed="true"]) {
   background: color-mix(in srgb, var(--guard-limit) 13%, transparent);
 }
-.traffic-guard__chart > button[aria-pressed="true"] { box-shadow: inset 0 -2px var(--guard-limit); }
-.traffic-guard__chart > button:disabled { cursor: default; }
-.traffic-guard__chart > button:is(:disabled, [data-partial]) {
+.traffic-guard__bar[aria-pressed="true"] { box-shadow: inset 0 -2px var(--guard-limit); }
+.traffic-guard__bar:disabled { cursor: default; }
+.traffic-guard__bar:is(:disabled, [data-partial]) {
   background-image: repeating-linear-gradient(-45deg, transparent 0 5px, var(--border-default) 5px 6px);
 }
-.traffic-guard__chart button > span {
+.traffic-guard__bar > span {
   display: flex;
   align-items: end;
   width: 100%;
