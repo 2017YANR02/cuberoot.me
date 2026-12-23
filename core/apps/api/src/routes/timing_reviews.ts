@@ -7,7 +7,7 @@ import { insertNotifications } from '../utils/notify.js';
 import { ADMIN_WCA_IDS } from '@cuberoot/shared/admin';
 import {
   A6C_PENALTIES, REVIEW_CHUNK, REVIEW_ISSUES, REVIEW_MAX_FILE, REVIEW_MAX_FILES, REVIEW_MIMES, REVIEW_STATES,
-  cleanPair, resolveA6cPenalty, reviewKey, type ReportFacts, type ReportLine, type PublicReport, type ReviewFile, type ReviewData, type TimingReview,
+  cleanPair, resolveA6cPenalty, reviewKey, type GrantedPhoto, type PhotoSharingStatus, type ReportFacts, type ReportLine, type PublicReport, type ReviewFile, type ReviewData, type TimingReview,
 } from '@cuberoot/shared/timing-review';
 import { query, withTransaction, type QueryRunner } from '../db/connection.js';
 import { checkRateLimit } from '../utils/rate_limit.js';
@@ -18,7 +18,7 @@ export const timingReviewRoutes = new Hono<ReviewEnv>();
 
 // Only current first-party sessions, never API keys or preview identities.
 // Re-read the binding instead of trusting a previously issued token's WCA ID.
-const requireLinkedAccount: MiddlewareHandler<ReviewEnv> = async (c, next) => {
+const requireAccount = (linked: boolean): MiddlewareHandler<ReviewEnv> => async (c, next) => {
   c.header('Cache-Control', 'private, no-store');
   c.header('X-Content-Type-Options', 'nosniff');
   c.header('Cross-Origin-Resource-Policy', 'same-site');
@@ -32,18 +32,19 @@ const requireLinkedAccount: MiddlewareHandler<ReviewEnv> = async (c, next) => {
   if (!Number.isSafeInteger(uid) || uid <= 0 || !session.exp || 'previewId' in session) {
     return c.json({ error: 'Forbidden' }, 403);
   }
-  const [owner] = await query<{ wca_id: string }>(
+  const [owner] = await query<{ wca_id: string | null }>(
     'SELECT wca_id FROM app_users WHERE id=? AND merged_into_user_id IS NULL AND NOT forum_banned',
     [uid],
   );
-  if (!owner?.wca_id || !isWcaIdFormat(owner.wca_id) || session.wcaId !== owner.wca_id) {
+  if (!owner || (linked && (!owner.wca_id || !isWcaIdFormat(owner.wca_id) || session.wcaId !== owner.wca_id))) {
     return c.json({ error: 'Forbidden' }, 403);
   }
   c.set('reviewOwner', uid);
-  c.set('signer', owner.wca_id);
+  c.set('signer', owner.wca_id ?? '');
   await next();
 };
-timingReviewRoutes.use('/timing-reviews/*', requireLinkedAccount);
+timingReviewRoutes.use('/timing-reviews/*', requireAccount(true));
+timingReviewRoutes.use('/timing-photos/*', requireAccount(false));
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
 const person = z.string().regex(/^\d{4}[A-Z0-9]{4}\d{2}$/);
@@ -86,6 +87,87 @@ interface Row { publication?: TimingReview['publication']; id: string; entry: Re
 function serialize(row: Row): TimingReview {
   return { ...row.entry, publication: row.publication ?? undefined, version: row.version, updatedAt: row.updated_at.toISOString() };
 }
+
+// An owner approves the exact image set shown in the preview, across all subjects.
+// The revision also changes if a file is replaced between preview and confirmation.
+const ownedPhotos = `WITH photos AS (
+  SELECT c.owner_user_id, c.file_id, c.created_at
+  FROM timing_reviews r CROSS JOIN LATERAL jsonb_array_elements(r.entry->'files') f
+  JOIN timing_review_chunks c ON c.file_id=(f->>'id')::uuid AND c.part=0
+  WHERE r.owner_user_id=? AND c.owner_user_id=r.owner_user_id AND c.review_id=r.id
+    AND f->>'mime' IN ('image/png','image/jpeg','image/webp')
+), preview AS (
+  SELECT count(*)::int AS count,
+    encode(sha256(convert_to(coalesce(string_agg(file_id::text || extract(epoch FROM created_at)::text, ',' ORDER BY file_id), ''),'UTF8')), 'hex') AS revision
+  FROM photos
+)`;
+
+timingReviewRoutes.get('/timing-reviews/shares/photos', async c => {
+  const owner = c.get('reviewOwner');
+  const [preview] = await query<Pick<PhotoSharingStatus, 'count' | 'revision'>>(
+    ownedPhotos + ' SELECT * FROM preview', [owner]);
+  const viewers = await query<{ uid: string; count: number }>(`SELECT viewer_user_id AS uid, count(*)::int AS count
+    FROM timing_photo_shares WHERE owner_user_id=? GROUP BY viewer_user_id ORDER BY viewer_user_id`, [owner]);
+  return c.json({ ...preview, viewers: viewers.map(v => ({ uid: Number(v.uid), count: v.count })) } satisfies PhotoSharingStatus);
+});
+
+// Keep recipient IDs out of URLs, notifications and public report data.
+const recipient = z.object({ uid: z.int().positive() });
+timingReviewRoutes.put('/timing-reviews/shares/photos', small, async c => {
+  const owner = c.get('reviewOwner');
+  checkRateLimit(String(owner), { bucket: 'timing-photo-share', max: 30 });
+  const body = recipient.extend({ revision: z.string().regex(/^[a-f0-9]{64}$/) }).strict()
+    .safeParse(await c.req.json().catch(() => null));
+  if (!body.success || body.data.uid === owner) return c.json({ error: 'Invalid recipient' }, 400);
+  const { uid, revision } = body.data;
+  const [result] = await query<{ active: boolean; current: boolean }>(ownedPhotos + `,
+    viewer AS (SELECT id FROM app_users WHERE id=? AND merged_into_user_id IS NULL AND NOT forum_banned),
+    confirmed AS (SELECT 1 FROM preview WHERE revision=? AND count>0),
+    granted AS (
+      INSERT INTO timing_photo_shares (owner_user_id,viewer_user_id,file_id)
+      SELECT p.owner_user_id,v.id,p.file_id FROM photos p CROSS JOIN viewer v CROSS JOIN confirmed
+      ON CONFLICT DO NOTHING
+    )
+    SELECT EXISTS(SELECT FROM viewer) AS active, EXISTS(SELECT FROM confirmed) AS current`, [owner, uid, revision]);
+  if (!result.active) return c.json({ error: 'Recipient unavailable' }, 404);
+  if (!result.current) return c.json({ error: 'Photos changed' }, 409);
+  return c.json({ ok: true });
+});
+
+timingReviewRoutes.delete('/timing-reviews/shares/photos', small, async c => {
+  const body = recipient.strict().safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: 'Invalid recipient' }, 400);
+  await query('DELETE FROM timing_photo_shares WHERE owner_user_id=? AND viewer_user_id=?',
+    [c.get('reviewOwner'), body.data.uid]);
+  return c.json({ ok: true });
+});
+
+timingReviewRoutes.get('/timing-photos/inbox', async c => {
+  const photos = await query<GrantedPhoto>(`SELECT s.id AS "shareId", r.subject_id AS subject,
+    r.entry->>'compId' AS "compId", r.entry->>'eventId' AS "eventId", r.entry->>'round' AS round,
+    (r.entry->>'attempt')::int AS attempt, (r.entry->>'value')::int AS value, r.entry->>'date' AS date,
+    (f->>'size')::int AS size, f->>'mime' AS mime
+    FROM timing_photo_shares s
+    JOIN timing_review_chunks c ON (c.owner_user_id,c.file_id,c.part)=(s.owner_user_id,s.file_id,0)
+    JOIN timing_reviews r ON r.id=c.review_id AND r.owner_user_id=s.owner_user_id
+    CROSS JOIN LATERAL jsonb_array_elements(r.entry->'files') WITH ORDINALITY AS files(f,idx)
+    WHERE s.viewer_user_id=? AND (f->>'id')::uuid=s.file_id AND f->>'mime' IN ('image/png','image/jpeg','image/webp')
+    ORDER BY date DESC, subject, r.attempt_key, idx`, [c.get('reviewOwner')]);
+  return c.json(photos);
+});
+
+// A share UUID is a lookup key, never a bearer capability. Recheck on every part.
+timingReviewRoutes.get('/timing-photos/files/:file/:part', async c => {
+  const path = filePath.safeParse(c.req.param());
+  if (!path.success) return c.json({ error: 'Invalid photo' }, 400);
+  const [chunk] = await query<{ content: Buffer }>(`SELECT c.content FROM timing_photo_shares s
+    JOIN timing_review_chunks c ON c.owner_user_id=s.owner_user_id AND c.file_id=s.file_id
+    WHERE s.viewer_user_id=? AND s.id=? AND c.part=? AND c.review_id IS NOT NULL`,
+    [c.get('reviewOwner'), path.data.file, path.data.part]);
+  if (!chunk) return c.json({ error: 'Not found' }, 404);
+  c.header('Content-Type', 'application/octet-stream');
+  return c.body(new Uint8Array(chunk.content));
+});
 
 timingReviewRoutes.get('/timing-reviews/:person', async c => {
   const subject = c.req.param('person');
@@ -248,11 +330,11 @@ timingReviewRoutes.get('/timing-reviews/report/:person', async c => {
     CASE WHEN r.owner_user_id=? THEN r.entry ELSE p.snapshot END AS source, r.owner_user_id=? AS mine
     FROM timing_reviews r LEFT JOIN timing_reports p ON p.review_id=r.id
     WHERE subject_id=? AND (r.owner_user_id=? OR p.id IS NOT NULL)`, [owner, owner, subject, owner]);
-  // Only the owner's results grid requests clear checks. Issue reports stay unchanged.
+  // Only the owner's results grid requests private, non-penalty marks.
   const includeClear = c.req.query('includeClear') === '1';
   const lines: ReportLine[] = rows.filter(({ source, mine }) => source.state === 'clear'
     ? includeClear && mine && source.start != null && source.end != null && source.end > source.start
-    : source.issues.length > 0)
+    : source.issues.length > 0 || (includeClear && mine && source.state === 'inconclusive'))
     .map(({ source, mine }) => ({ ...facts(source), state: mine ? source.state : 'published' }));
   return c.json(lines);
 });

@@ -81,3 +81,16 @@ export interface TimingReview extends ReviewData {
   version: number;
   updatedAt: string;
 }
+
+export interface PhotoSharingStatus {
+  count: number;
+  revision: string;
+  viewers: { uid: number; count: number }[];
+}
+// Recipient projection excludes account IDs, original file names, notes and review IDs.
+export type GrantedPhoto = ReviewAttempt & {
+  subject: string;
+  shareId: string;
+  size: number;
+  mime: Extract<ReviewFile['mime'], `image/${string}`>;
+};
