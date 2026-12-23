@@ -176,7 +176,7 @@ export function TrafficOverview(live: ReturnType<typeof useTrafficSnapshot>) {
       </h3>
       <div className="traffic-view__updated">
         {end && <span>{beijing(end).slice(5, 10)} {clock(end)} {t('北京时间', 'UTC+8')}</span>}
-        <button type="button" onClick={live.reload} disabled={loading}>
+        <button className="traffic-view__action" type="button" onClick={live.reload} disabled={loading}>
           <RefreshCw size={14}/>{loading ? t('更新中', 'Updating') : t('刷新流量', 'Refresh traffic')}
         </button>
       </div>
@@ -209,7 +209,7 @@ export function TrafficOverview(live: ReturnType<typeof useTrafficSnapshot>) {
           names[source] + ' 在这段时间里只记录了 ' + hours(coverage) + '，都在同一根柱子里。其他时段缺少记录，流量未知。',
           'Only ' + hours(coverage) + ' of ' + names[source] + ' data are available, all in one bar. Traffic in the other intervals is unknown.'
         )}</span>
-        {showDay && <button type="button" onClick={() => { setRange('1d'); select(null); }}>
+        {showDay && <button className="traffic-view__action" type="button" onClick={() => { setRange('1d'); select(null); }}>
           {t('查看最近 24 小时', 'Show last 24 hours')}
         </button>}
       </div>}
@@ -225,7 +225,7 @@ export function TrafficOverview(live: ReturnType<typeof useTrafficSnapshot>) {
         {multiple && <span className="traffic-view__ratio">{t('区间均值的 ' + multiple + ' 倍', multiple + '× the period average')}</span>}
         {!recent && item?.requests != null && point.covered[source] < WIDTH[range] &&
           <span className="traffic-view__ratio">{t('仅记录 ', 'Only ') + hours(point.covered[source])}</span>}
-        {peak >= 0 && !singleBar && <button type="button" onClick={() => select(null)} disabled={index === peak}>
+        {peak >= 0 && !singleBar && <button className="traffic-view__action" type="button" onClick={() => select(null)} disabled={index === peak}>
           {index !== peak ? t('查看最高值', 'Show highest') : hourly
             ? t('小时均值最高', 'Highest hourly average')
             : complete ? t('区间峰值', 'Peak') : t('已记录最高值', 'Highest recorded')}

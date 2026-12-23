@@ -1,4 +1,5 @@
 'use client';
+import MoreToggle from '@/components/MoreToggle';
 import { currentEntryHref } from '@/lib/entry-navigation';
 import './settings-typography.css';
 import { Spinner } from '@/components/Spinner/Spinner';
@@ -813,7 +814,7 @@ export default function DeskPetSearch({
                       <GitBranch size={15} aria-hidden/>{t('返回原对话','Go to original chat')}
                     </button>}
                   {!filtering && chat.id===chats.activeId && chat.snapshot.turns.length>=5 &&
-                    <details className="deskpet-outline"><summary>{t('对话目录','Conversation outline')}</summary>
+                    <details className="deskpet-outline"><MoreToggle as="summary">{t('对话目录','Conversation outline')}</MoreToggle>
                       {chat.snapshot.turns.map((turn,index)=>{
                         const key=turnSearchKey(turn,index);
                         return <button type="button" key={key} className="deskpet-message-hit"

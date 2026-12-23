@@ -327,7 +327,7 @@ export function Desk({ brand, headline, channels, items, pending, warning, stora
           style={{ "--ticker-duration": flash.length * 6 + "s" } as CSSProperties}>
           {[0, 1].map(copyIndex => <ul key={copyIndex} className={styles.tickerList} aria-hidden={copyIndex === 1 || undefined}>
             {flash.map(item => <li key={item.id}>
-              <button tabIndex={copyIndex === 1 ? -1 : undefined} onClick={() => show(item)}>
+              <button className={styles.tickerItem} tabIndex={copyIndex === 1 ? -1 : undefined} onClick={() => show(item)}>
                 {item.performance ? <>{person(item.performance)}<span>{item.performance.event}</span>
                   <strong>{item.performance.result}</strong>{badge(item.performance)}</> : item.title}
                 {item.date && <time dateTime={item.date}>{ago(item.date)}</time>}

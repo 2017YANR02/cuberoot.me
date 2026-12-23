@@ -687,7 +687,7 @@
     min-width: 0;
     box-sizing: border-box;
   }
-  .comp-result-controls > button { flex: none; }
+  .comp-result-controls > .comp-select:not(.comp-filter-select) { flex: none; }
 }
 
 /* ── Table ─────────────────────────────────────────────────────────── */

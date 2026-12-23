@@ -1,3 +1,4 @@
+import { workspaceFixturePath } from './workspace-fixture-path';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createElement } from 'react';
@@ -16,12 +17,11 @@ describe('MoreToggle disclosure semantics', () => {
   });
   it('reserves raw summaries for action popovers', () => {
     const unexpected: string[] = [];
-    for (const dir of ['app', 'components', '../app-ui/src', '../timer-ui/src']) {
-      const base = resolve(import.meta.dirname, '..', dir);
+    for (const [dir, base] of [['app',resolve(import.meta.dirname,'../app')], ['components',resolve(import.meta.dirname,'../components')], ['app-ui',workspaceFixturePath('@cuberoot/app-ui','src')], ['timer-ui',workspaceFixturePath('@cuberoot/timer-ui','src')]]) {
       for (const name of readdirSync(base, { recursive: true, encoding: 'utf8' })) {
         if (!name.endsWith('.tsx')) continue;
         const file = `${dir}/${name.replaceAll('\\', '/')}`;
-        if (file === '../timer-ui/src/MoreToggle.tsx') continue;
+        if (file === 'timer-ui/MoreToggle.tsx') continue;
         const source = readFileSync(resolve(base, name), 'utf8');
         for (const [line] of source.matchAll(/<summary\b[^\n]*/g)) {
           if (file.endsWith('/music/page.tsx') && line.includes('<MoreHorizontal ')) continue;

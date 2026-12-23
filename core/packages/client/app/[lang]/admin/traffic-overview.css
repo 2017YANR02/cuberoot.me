@@ -20,7 +20,7 @@
   font-size: .875rem;
   line-height: 1.5;
 }
-.traffic-view__updated button, .traffic-view__readout button {
+.traffic-view__updated .traffic-view__action, .traffic-view__readout .traffic-view__action {
   border: none;
   display: inline-flex;
   align-items: center;
@@ -33,7 +33,7 @@
   font-size: .875rem;
   cursor: pointer;
 }
-.traffic-view__updated button:disabled, .traffic-view__readout button:disabled { cursor: default; }
+.traffic-view__updated .traffic-view__action:disabled, .traffic-view__readout .traffic-view__action:disabled { cursor: default; }
 .traffic-view :is(button, input):focus-visible { outline: 2px solid var(--signal-info); outline-offset: 3px; }
 .traffic-view__caption { margin-top: 8px; text-wrap: pretty; }
 .traffic-view__ranges { display: flex; margin-top: 16px; }
@@ -65,8 +65,8 @@
 .traffic-view__readout { gap: 8px 14px; margin: 20px 0 12px; font-size: .9375rem; }
 .traffic-view__readout b { color: var(--traffic-color); font-size: 1.1rem; }
 .traffic-view__ratio { color: var(--muted-foreground); font-size: .875rem; }
-.traffic-view__readout button { margin-inline-start: auto; }
-.traffic-view__readout button:disabled {
+.traffic-view__readout .traffic-view__action { margin-inline-start: auto; }
+.traffic-view__readout .traffic-view__action:disabled {
   opacity: 1;
   color: color-mix(in srgb, var(--traffic-color) 72%, var(--foreground));
   background: color-mix(in srgb, var(--traffic-color) 12%, transparent);

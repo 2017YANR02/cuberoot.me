@@ -13,7 +13,7 @@
   overflow-wrap: anywhere;
 }
 .desk :where(h1,h2,h3,p,ul) { margin: 0; line-height: inherit; color: inherit; }
-.desk :where(.icon,.storyTitle,.remove,.record,.stat,.tickerLabel,.tickerList button,.unread) {
+.desk :where(.icon,.storyTitle,.remove,.record,.stat,.tickerLabel,.tickerList .tickerItem,.unread) {
   appearance: none;
   padding: 0;
   border: none;
@@ -23,7 +23,7 @@
   text-align: start;
   cursor: pointer;
 }
-.desk :is(.icon,.storyTitle,.web a,.source a,.side a,.tickerList button):is(:hover,:focus-visible),
+.desk :is(.icon,.storyTitle,.web a,.source a,.side a,.tickerList .tickerItem):is(:hover,:focus-visible),
 .desk .icon[aria-pressed="true"] { color: var(--accent); }
 .desk :is(:global(.btn-primary),:global(.btn-secondary)) {
   display: inline-flex;
@@ -89,7 +89,7 @@
 @keyframes ticker { to { transform: translateX(-50%); } }
 .tickerList { display: flex; padding: 0; list-style: none; }
 .tickerList li { padding-inline: 14px 22px; }
-.desk .tickerList button {
+.desk .tickerList .tickerItem {
   display: inline-flex;
   align-items: center;
   gap: 6px;

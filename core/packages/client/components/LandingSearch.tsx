@@ -1,4 +1,5 @@
 'use client';
+import MoreToggle from '@/components/MoreToggle';
 import { ForumAiNotice } from '@/components/forum/ForumAiDisclosure';
 import { useExplicitEnglishPath } from '@/hooks/useExplicitEnglishPath';
 import { assistantEntryAccess, saveChatReturn } from '@/lib/assistant-entry';
@@ -898,9 +899,9 @@ export default function LandingSearch({
     if(sentence && !top[0]?.exact) return;
     return <div className="assistant-suggestions" data-site-surface="popover">
       <details>
-      <summary><Search size={15} aria-hidden/>{tr({zh:'站内搜索',en:'Site search'})}
+      <MoreToggle as="summary"><Search size={15} aria-hidden/>{tr({zh:'站内搜索',en:'Site search'})}
         <span>{tr({zh:'查看全部',en:'Show all'})}</span><span>{tr({zh:'收起',en:'Show less'})}</span>
-      </summary>
+      </MoreToggle>
       {searchResults}
       {(translationSearchError || forumSearchError || platformSearchError || formulaSearchError) &&
         <small role="status">{tr({zh:'部分站内结果暂不可用',en:'Some results are unavailable'})}</small>}
