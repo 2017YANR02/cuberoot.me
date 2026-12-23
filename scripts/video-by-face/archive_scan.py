@@ -2,12 +2,13 @@
 
 import contextlib
 import hashlib
-import io
 import json
 import re
 import sqlite3
 import subprocess
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import psutil
@@ -48,26 +49,68 @@ def check_memory(baseline):
         or state["swap"] != baseline["swap"]
         or state["pressure"] != 1
         or state["available"] < 2 * GIB
-        or state["rss"] > 3 * GIB
+        or state["rss"] > baseline.get("rss_limit", 3 * GIB)
     ):
         raise RuntimeError(f"内存保护停止，保留已完成的识别记录 {state}")
     return state
 
 
+def scan_workers(baseline, count):
+    # 4K 解码、抽帧和检测器按每路 2 GiB 预算，进程另留 1 GiB，系统至少留 2 GiB。
+    if not baseline or count < 1:
+        return 1
+    check_memory(baseline)
+    slots = (baseline["available"] // GIB - 3) // 2
+    if slots < 1:
+        raise RuntimeError("内存余量不足，暂缓视频识别")
+    workers = min(count, 4, slots, max(1, (psutil.cpu_count(logical=False) or 1) // 4))
+    baseline["rss_limit"] = (1 + 2 * workers) * GIB
+    return workers
+
+
+def scan_files(files, analyze, baseline, workers, stopped):
+    """按输入顺序交付，限制在途任务。模型实例和 SQLite 连接属于各自线程。"""
+    cv2.setNumThreads(2)  # 全局配置只在启动线程池前修改。
+    if sys.platform == "darwin":
+        import mac_samples  # noqa: F401  主线程预加载 PyObjC
+    state = threading.local()
+    references = {}
+    lock = threading.Lock()
+
+    def run(path):
+        if stopped():
+            return None
+        if not hasattr(state, "scanner"):
+            state.scanner = Scanner(baseline, references, lock)
+        return analyze(path, state.scanner)
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for i in range(0, len(files), workers * 2):
+            if stopped():
+                break
+            check_memory(baseline)
+            for result in pool.map(run, files[i:i + workers * 2]):
+                if result is not None:
+                    yield result
+
+
 class Scanner:
-    def __init__(self):
+    def __init__(self, baseline=None, references=None, lock=None):
         ROOT.mkdir(exist_ok=True, parents=True)
         self.db = sqlite3.connect(ROOT / "evidence.sqlite")
         self.db.execute("CREATE TABLE IF NOT EXISTS evidence (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         self.refs = None
-        self.baseline = memory()
+        self.baseline = memory() if baseline is None else baseline
+        self.references = references if references is not None else {}
+        self.lock = lock or threading.Lock()
         if self.baseline and (self.baseline["available"] < 5 * GIB or self.baseline["pressure"] != 1):
             raise RuntimeError("内存余量不足，暂缓视频识别")
         refs = classify.REFERENCES_DIR
         files = sorted((str(p.relative_to(refs)), stamp(p)) for p in refs.glob("*/*") if p.is_file())
         models = [stamp(p) for p in (classify.YUNET_PATH, classify.SFACE_PATH) if p.is_file()]
         self.version = "5-" + hashlib.sha256(str((files, models, cv2.__version__)).encode()).hexdigest()
-        cv2.setNumThreads(2)
+        if references is None:
+            cv2.setNumThreads(2)
 
     def faces(self, path):
         if self.refs is None:
@@ -79,8 +122,14 @@ class Scanner:
             ):
                 self.det = classify.createDetector()
                 self.rec = classify.createRecognizer()
-                with contextlib.redirect_stdout(io.StringIO()), contextlib.suppress(SystemExit):
-                    self.refs = classify.buildReferenceDb(classify.REFERENCES_DIR, self.det, self.rec)
+                with self.lock:
+                    if self.version not in self.references:
+                        with contextlib.suppress(SystemExit):
+                            self.refs = classify.buildReferenceDb(
+                                classify.REFERENCES_DIR, self.det, self.rec, log=lambda *_: None
+                            )
+                        self.references[self.version] = self.refs
+                    self.refs = self.references[self.version]
         if not self.refs:
             return {}, 0
         frames = []

@@ -29,7 +29,7 @@ import numpy as np
 from tqdm import tqdm
 
 from result_cache import PHOTO_EXTENSIONS, ResultCache, fileStamp
-from review import _move, safeFolder
+from review import move_video, safeFolder
 
 # NOTE: OpenCV 的 imread/VideoCapture 在 Windows 上不支持非 ASCII 路径（如中文）
 # 必须用 np.fromfile + imdecode 绕过
@@ -202,6 +202,7 @@ def buildReferenceDb(
     refDir: Path,
     detector: cv2.FaceDetectorYN,
     recognizer: cv2.FaceRecognizerSF,
+    *, log=print,
 ) -> dict[str, list[np.ndarray]]:
     """
     为每位选手的参考照片计算人脸嵌入向量。
@@ -212,10 +213,10 @@ def buildReferenceDb(
     personDirs = [d for d in refDir.iterdir() if d.is_dir()]
 
     if not personDirs:
-        print(f"❌ 参考照片目录为空: {refDir}")
+        log(f"❌ 参考照片目录为空: {refDir}")
         sys.exit(1)
 
-    print(f"📷 加载参考照片 ({len(personDirs)} 人)...")
+    log(f"📷 加载参考照片 ({len(personDirs)} 人)...")
 
     for personDir in sorted(personDirs):
         name = personDir.name
@@ -227,18 +228,18 @@ def buildReferenceDb(
         ]
 
         if not photos:
-            print(f"  ⚠ {name}: 没有找到照片，跳过")
+            log(f"  ⚠ {name}: 没有找到照片，跳过")
             continue
 
         for photo in photos:
             img = imreadUnicode(photo)
             if img is None:
-                print(f"  ⚠ {name}/{photo.name}: 无法读取图片")
+                log(f"  ⚠ {name}/{photo.name}: 无法读取图片")
                 continue
 
             face = detectLargestFace(img, detector)
             if face is None:
-                print(f"  ⚠ {name}/{photo.name}: 未检测到人脸")
+                log(f"  ⚠ {name}/{photo.name}: 未检测到人脸")
                 continue
 
             emb = extractEmbedding(img, face, recognizer)
@@ -246,12 +247,12 @@ def buildReferenceDb(
 
         if embeddings:
             db[name] = embeddings
-            print(f"  ✓ {name}: {len(embeddings)} 张照片已加载")
+            log(f"  ✓ {name}: {len(embeddings)} 张照片已加载")
         else:
-            print(f"  ✗ {name}: 所有照片都无法提取人脸")
+            log(f"  ✗ {name}: 所有照片都无法提取人脸")
 
     if not db:
-        print("❌ 没有成功加载任何参考照片")
+        log("❌ 没有成功加载任何参考照片")
         sys.exit(1)
 
     return db
@@ -372,7 +373,7 @@ def fileVideo(video: Path, dest: Path, copy: bool) -> None:
     if dest.parent.is_symlink() or os.path.lexists(dest):
         raise FileExistsError(f"拒绝覆盖或写入链接: {dest}")
     if not copy:
-        _move(video, dest)
+        move_video(video, dest)
     elif sys.platform == "darwin":
         # 同卷 APFS 优先写时复制，保留时间戳，副本可独立剪辑。
         subprocess.run(["/bin/cp", "-cnp", str(video.resolve()), str(dest.absolute())], check=True)

@@ -5,8 +5,10 @@ import hashlib
 import io
 import json
 import os
+import re
 import sys
 import unicodedata
+from contextlib import ExitStack
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -112,6 +114,66 @@ def _move(src: Path, dest: Path):
         except OSError:
             dest.unlink()
             raise
+
+
+def companions(src: Path, dest: Path):
+    """Only couple files identifiable by the source video, never a directory-wide guess."""
+    pairs = []
+    for suffix in (".splits.txt", "-proj.llc", ".srt", ".vtt", ".ass"):
+        full = suffix == ".splits.txt"
+        p = src.with_name((src.name if full else src.stem) + suffix)
+        if not os.path.lexists(p):
+            continue
+        d = dest.with_name((dest.name if full else dest.stem) + suffix)
+        if p.is_symlink() or not p.is_file():
+            raise ValueError(f"请检查配套文件 {p}")
+        original = updated = None
+        if suffix == "-proj.llc":
+            original = p.read_bytes()
+            text = original.decode("utf-8-sig")
+            # LosslessCut writes JSON5. Preserve all other text, including the frame tags.
+            field = re.search(r"""(?m)(?:^|[{,])\s*["']?mediaFileName["']?\s*:\s*(["'])(.*?)\1\s*[,}]""", text)
+            if not field:
+                raise ValueError(f"无法确认工程引用 {p}")
+            name = field[2]
+            if "\\" in name:
+                if field[1] == "'":
+                    name = name.replace(r"\'", "'").replace('"', r'\"')
+                name = json.loads('"' + name + '"')
+            if name != src.name:
+                if Path(name).name == name and (p.parent / name).is_file():
+                    continue  # MOV and MP4 can share the same stem.
+                raise ValueError(f"工程引用与视频不符 {p}")
+            if name != dest.name:
+                a, b = field.span(2)
+                value = json.dumps(dest.name, ensure_ascii=False)[1:-1].replace("'", r"\u0027")
+                updated = (text[:a] + value + text[b:]).encode("utf-8-sig" if original.startswith(b"\xef\xbb\xbf") else "utf-8")
+        elif not full and any(v != src and v.stem == src.stem and v.suffix.lower() in
+                              {".mp4", ".mov", ".mkv", ".m4v", ".avi", ".mxf"} for v in src.parent.iterdir()):
+            continue
+        if p != d and os.path.lexists(d):
+            raise FileExistsError(f"目标已存在配套文件 {d}")
+        pairs.append((p, d, original, updated))
+    return pairs
+
+
+def move_video(src: Path, dest: Path, *, pairs=None, move=_move):
+    """Move the video and its companions together. Return an undo for the enclosing batch."""
+    if pairs is None:
+        pairs = companions(src, dest)
+    with ExitStack() as undo:
+        move(src, dest)
+        undo.callback(move, dest, src)
+        for p, d, original, updated in pairs:
+            if p != d:
+                move(p, d)
+                undo.callback(move, d, p)
+            if updated is not None:
+                if d.is_symlink() or d.read_bytes() != original:
+                    raise ValueError(f"工程已变动 {d}")
+                _write(d, updated)
+                undo.callback(_write, d, original)
+        return undo.pop_all().close
 
 
 def _trashItem(path: Path) -> Path:
@@ -247,7 +309,7 @@ def review(data: Path, output: Path, extensions: set[str], stamp, selections=Non
         updates[manifest] = _manifest(manifest.read_bytes(), assignments, trashed, both, moving)
     updates[status] = _json(progress)
     previous = {p: p.read_bytes() if p.exists() else None for p in updates}
-    moved, written = [], []
+    moved, written, undo_videos = [], [], []
     try:
         if trashed:
             token = _clipID(trashed, stamp(src), stamp(target))
@@ -263,8 +325,7 @@ def review(data: Path, output: Path, extensions: set[str], stamp, selections=Non
             dest.parent.mkdir(exist_ok=True)
             if dest.parent.is_symlink():
                 raise ValueError("不能写入链接目录")
-            _move(pending / filename, dest)
-            moved.append((dest, pending / filename))
+            undo_videos.append(move_video(pending / filename, dest))
         for path, content in updates.items():
             if status.read_bytes() != original:
                 raise ValueError("已有新任务，请重新打开复核窗口")
@@ -278,6 +339,11 @@ def review(data: Path, output: Path, extensions: set[str], stamp, selections=Non
                     path.unlink(missing_ok=True)
                 else:
                     _write(path, previous[path])
+            except OSError as exc:
+                errors.append(str(exc))
+        for undo in reversed(undo_videos):
+            try:
+                undo()
             except OSError as exc:
                 errors.append(str(exc))
         for dest, previousPath in reversed(moved):

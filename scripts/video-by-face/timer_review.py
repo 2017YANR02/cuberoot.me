@@ -10,7 +10,7 @@ from collections import Counter
 from pathlib import Path
 
 from ocr_timer import VIDEO_EXTENSIONS, _recognizeFrame, extractLastFrames
-from review import _move, _write
+from review import _write, move_video
 
 
 TIME = re.compile(r"(?:[1-9][0-9]?_[0-5][0-9]|[1-5]?[0-9])\.[0-9]{2,3}")
@@ -103,16 +103,15 @@ def apply(folder, changes):
     done = []
     try:
         for src, dst in moves:
-            _move(src, dst)
-            done.append((src, dst))
+            done.append(move_video(src, dst))
         if manifest:
             path, original, updated = manifest
             if path.read_bytes() != original:
                 raise ValueError("分类清单已变化，请重新识别")
             _write(path, updated)
     except BaseException:
-        for src, dst in reversed(done):
-            _move(dst, src)
+        for undo in reversed(done):
+            undo()
         raise
     return len(done)
 

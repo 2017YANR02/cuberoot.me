@@ -16,8 +16,8 @@ from pathlib import Path
 from archive_match import OTHER, ROUND, SCORE, SKIP, calibrate, complete, prepare
 from archive_report import render
 from archive_results import calendar, find_comp, folder, results
-from archive_scan import ROOT, Scanner, check_memory, memory, stamp
-from review import _move, _write
+from archive_scan import ROOT, check_memory, memory, scan_files, scan_workers, stamp
+from review import _write, companions, move_video
 
 EXT = {".mp4", ".mov", ".m4v", ".mxf", ".avi", ".mkv", ".mts", ".m2ts", ".webm", ".wmv", ".flv"}
 stop = False
@@ -187,10 +187,18 @@ def move_one(r, journal, blocked, cross=False):
         not cross or sys.platform != "darwin" or shutil.disk_usage(parent).free < r["bytes"] + 2**30
     ):
         raise ValueError("跨盘移动缺少授权或空间不足")
+    pairs = companions(src, dst) if src.suffix.lower() in EXT else []
+    for p, d, _, _ in pairs:
+        check(p, blocked)
+        check(d, blocked)
+        if time.time() - p.stat().st_mtime < 90:
+            raise ValueError("配套文件最近仍在写入 " + str(p))
+    linked = [{"src": str(p), "dst": str(d), "stamp": stamp(p)} for p, d, _, _ in pairs]
     note(
         journal,
         {
             "action": "intent",
+            "companions": linked,
             "src": src,
             "dst": dst,
             "stamp": r["stamp"],
@@ -203,11 +211,18 @@ def move_one(r, journal, blocked, cross=False):
     if different:
         from Foundation import NSFileManager
 
-        ok, error = NSFileManager.defaultManager().moveItemAtPath_toPath_error_(str(src), str(dst), None)
-        if not ok:
-            raise OSError(str(error))
+        def transfer(source, target):
+            ok, error = NSFileManager.defaultManager().moveItemAtPath_toPath_error_(str(source), str(target), None)
+            if not ok:
+                raise OSError(str(error))
+
+        move_video(src, dst, pairs=pairs, move=transfer)
     else:
-        _move(src, dst)
+        move_video(src, dst, pairs=pairs)
+    for item in linked:
+        item["newStamp"] = stamp(Path(item["dst"]))
+    if linked:
+        r["companions"] = linked
     if (
         os.path.lexists(src)
         or not dst.is_file()
@@ -220,6 +235,7 @@ def move_one(r, journal, blocked, cross=False):
         journal,
         {
             "action": "moved",
+            "companions": linked,
             "src": src,
             "dst": dst,
             "stamp": r["stamp"],
@@ -340,10 +356,10 @@ def run(args):
             raise ValueError("尚无可核对的比赛成绩")
         files = list(inventory(directory))
         job.total = len(files)
-        scanner = Scanner()
-        for p in files:
-            if stop:
-                break
+        workers = scan_workers(job.base, len(files))
+        job.notes.append(f"并行识别 {workers} 路，按顺序移动。")
+
+        def analyze(p, scanner):
             uid = stamp(p)
             row = {
                 "src": str(p),
@@ -380,8 +396,11 @@ def run(args):
                     prepare(p, row, info, scanner.scan(p, need_face=not row.get("hint")), index)
             except (OSError, ValueError) as e:
                 row.update(status="跳过", reason=str(e))
+            return row
+
+        for row in scan_files(files, analyze, job.base, workers, lambda: stop):
             job.rows.append(row)
-            job.report("识别选手和大显，核对官方把次")
+            job.report(f"{workers} 路识别选手和大显，核对官方把次")
         if not stop:
             job.notes.extend(calibrate([r for r in job.rows if r["status"] == "未处理"], index, c))
             complete([r for r in job.rows if r["status"] == "未处理"], index)
