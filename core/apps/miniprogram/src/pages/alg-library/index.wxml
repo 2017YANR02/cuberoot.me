@@ -44,17 +44,17 @@
 
 <view wx:if="{{galleryOpen && !wallEditor}}" class="wall-gallery">
   <view class="wall-head">
-    <button bindtap="toggleGallery">{{wallLabels.cancel}}</button>
-    <button bindtap="solidBackground">{{wallLabels.solid}}</button>
-    <button bindtap="addPicture" class="wall-done">{{wallLabels.add}}</button>
+    <button hover-class="press-feedback" bindtap="toggleGallery">{{wallLabels.cancel}}</button>
+    <button hover-class="press-feedback" bindtap="solidBackground">{{wallLabels.solid}}</button>
+    <button hover-class="press-feedback" bindtap="addPicture" class="wall-done">{{wallLabels.add}}</button>
   </view>
   <scroll-view scroll-y="{{true}}" class="wall-list">
     <view wx:for="{{pictures}}" wx:key="id" class="wall-item">
-      <button data-id="{{item.id}}" bindtap="selectPicture">
+      <button hover-class="press-feedback" data-id="{{item.id}}" bindtap="selectPicture">
         <image src="{{item.path}}" mode="aspectFill" lazy-load="{{true}}" />
         <text>{{wallLabels.photo}} {{index + 1}} {{nativeWallpaper.path === item.path ? '✓' : ''}}</text>
       </button>
-      <button data-id="{{item.id}}" data-edit="1" bindtap="selectPicture">{{wallLabels.edit}}</button>
+      <button hover-class="press-feedback" data-id="{{item.id}}" data-edit="1" bindtap="selectPicture">{{wallLabels.edit}}</button>
     </view>
   </scroll-view>
 </view>
