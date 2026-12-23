@@ -35,6 +35,7 @@ import { GestureWheel, useGestureWheel } from '@cuberoot/timer-ui';
 import { useCopy } from './useCopy';
 import { shouldIgnoreTimerTarget } from '@cuberoot/timer-ui';
 import BoolToggle from './BoolToggle';
+import { trainingCubeMask } from '@cuberoot/puzzle-render-core/alg-thumb-plan';
 import { CaseThumb } from './PracticeHost';
 import { casesInGroup, caseKey, caseKeysFromIds, findCaseByKey } from '@cuberoot/shared/practice/trainer-case-key';
 import { canonicalZbllSubgroupSlug } from '@cuberoot/shared/practice/alg_zbll_subgroups';
@@ -231,7 +232,7 @@ type Ports<C extends PracticeCube> = {
   }): { open: boolean; active: boolean; bluetooth: boolean; stackmat: boolean; dialogs: ReactNode };
   SmartCubeRow?: ComponentType<{ supported: boolean; externalTimerActive: boolean; isZh: boolean; open: boolean;
     state: C; onOpenChange(open: boolean): void; devicePortal?: HTMLElement | null; settingsPortal?: HTMLElement | null }>;
-  TrainerLiveCube: ComponentType<{ state: C; idle: ReactNode }>;
+  TrainerLiveCube: ComponentType<{ state: C; idle: ReactNode; trainingMask: ReturnType<typeof trainingCubeMask> }>;
   AlgCaseMetaModal: ComponentType<CaseDetailsProps>;
   PdfButton?: ComponentType<{ options: TrainerSheetOptions; title: string }>;
   replayOrigin?: { slot?: F2lSlotId; id: string; returnPath: string };
@@ -1290,6 +1291,9 @@ export function StandardTrainer<C extends PracticeCube>({
     setNotRunning: () => useTrainerStore.getState().setTimerState(TimerState.NOT_RUNNING),
   });
 
+  const currentBottomKey = hist.list[hist.idx]?.bottomKey;
+  const trainingMask = useMemo(() => puzzle === '3x3' && cubeCase && !currentBottomKey
+    ? trainingCubeMask(setSlug, cubeCase) : undefined, [puzzle, setSlug, cubeCase, currentBottomKey]);
   const showLiveTrainerCube = trainerCube.armed
     || (trainerCube.practiceMode === 'manual' && cubeConnected);
   const showStageCube = showStageThumb || (showLiveTrainerCube && trainerCube.view !== 'none');
@@ -1475,7 +1479,6 @@ export function StandardTrainer<C extends PracticeCube>({
   const prevCase = prevKey ? findCaseByKey(cases, prevKey) ?? null : null;
   const prevSolveScramble = prevHistEntry?.scramble ?? null;
   const prevBottomKey = prevHistEntry?.bottomKey;
-  const currentBottomKey = hist.list[hist.idx]?.bottomKey;
   const currentBottomCase = currentBottomKey ? findCaseByKey(cases, currentBottomKey) : undefined;
   const prevHeader = tr({ zh: '上一个', en: 'Previous' });
   // 三条一屏时「上一个」= 上一屏那三条(点一次跨 3 格,所以回看的单位也是一屏三条),
@@ -2288,7 +2291,7 @@ export function StandardTrainer<C extends PracticeCube>({
                     ) : showStageThumb && row.c && (
                       <CaseThumb
                         puzzle={puzzle}
-                        set={setSlug}
+                        set={row.c.srcSet ?? setSlug}
                         sticker={row.c.sticker}
                         alg={row.c.algs.flat()[0]?.alg ?? row.c.standard ?? ''}
                         setup={row.s ?? row.c.setup}
@@ -2342,15 +2345,13 @@ export function StandardTrainer<C extends PracticeCube>({
             <>
               <div className="trainer-layout-cube" data-timer-hide-while-running>{showStageCube && currentCase && currentBottomCase && currentScramble ? (
                 showLiveTrainerCube
-                  ? <TrainerLiveCube state={trainerCube}
+                  ? <TrainerLiveCube state={trainerCube} trainingMask={trainingMask}
                       idle={<DoubleZbllThumb orientation={trainerCube.orientation} top={currentCase} bottom={currentBottomCase} scramble={currentScramble} />} />
                   : <DoubleZbllThumb top={currentCase} bottom={currentBottomCase} scramble={currentScramble} />
               ) : showStageCube && currentCase && (
                 <div className="trainer-figure">
                   <CaseMarkBar k={caseKey(currentCase)} onlyActive />
-                  {/* 出题时出识别图,动手之后才换实时那颗 —— 换的时机归 TrainerLiveCube 管,
-                      见它的头注。没瞄准(还没把这题喂给魔方)时也是识别图:那会儿魔方上的
-                      状态根本不是这题。 */}
+                  {/* 合练按当前题的来源选择实况遮罩，跟随计时器只决定显示方式。 */}
                   {showStageCube && currentScramble && (
                     <div className="trainer-stage-thumb">
                       {(() => {
@@ -2360,7 +2361,7 @@ export function StandardTrainer<C extends PracticeCube>({
                           <CaseThumb local
                             orientation={cubeConnected ? trainerCube.orientation : undefined}
                             puzzle={puzzle}
-                            set={setSlug}
+                            set={currentCase.srcSet ?? setSlug}
                             sticker={currentCase.sticker}
                             alg={currentCase.algs.flat()[0]?.alg ?? currentCase.standard ?? ''}
                             setup={currentScramble}
@@ -2368,7 +2369,7 @@ export function StandardTrainer<C extends PracticeCube>({
                           />
                         );
                         return showLiveTrainerCube
-                          ? <TrainerLiveCube state={trainerCube} idle={thumb} />
+                          ? <TrainerLiveCube state={trainerCube} trainingMask={trainingMask} idle={thumb} />
                           : thumb;
                       })()}
                     </div>

@@ -7,6 +7,7 @@ import { buildSimpleOptions, Face, Masking, makeMasking, renderFromSimpleQuery }
 import {
   caseThumbPlan,
   cubeThumbParams,
+  trainingCubeMask,
   DEFAULT_ALG_CUBE_ORIENTATION,
   supportsCaseViewAngle,
   supportsCubeOrientation,
@@ -28,6 +29,21 @@ const FACE = {
   ul: 'bbrrrrrrr',
   ur: 'boooooooo',
 };
+
+it('uses the recognition mask for the current exercise, including mixed sources and per-case overrides', () => {
+  expect(trainingCubeMask('333')).toBeUndefined();
+  expect(trainingCubeMask('lsll')).toBeUndefined();
+  expect(trainingCubeMask('f2l')).toBe(Masking.F2L);
+  expect(trainingCubeMask('oll')).toBe(Masking.OLL);
+  expect(trainingCubeMask('zbls')).toBe(Masking.VH);
+  expect(trainingCubeMask('pll')).toBe(Masking.LL);
+  expect(trainingCubeMask('mix', { srcSet: 'zbls', sticker: { kind: 'f2l', fl: '' } })).toBe(Masking.VH);
+  for (const mask of [Masking.OELL, Masking.OCLL]) {
+    expect(trainingCubeMask('mix', { srcSet: '2-look-oll', sticker: { ...FACE, mask } })).toBe(mask);
+  }
+  expect(trainingCubeMask('eo4a', { sticker: { ...FACE, mask: 'eo_orbit' } })).toBe(Masking.EO_ORBIT);
+  expect(trainingCubeMask('eo4a', { sticker: { kind: 'f2l', fl: '' } })).toBe(Masking.F2L);
+});
 
 function input(puzzle: AlgPuzzle, set = 'shape'): CaseThumbPlanInput {
   return { puzzle, set, sticker: RAW, alg: '', setup: '' };

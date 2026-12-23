@@ -85,6 +85,7 @@ import type { TimerScrambleRequest } from '@cuberoot/shared/timer';
 import { ReviewCubeCapture } from '@cuberoot/timer-ui/video/review-cube';
 import type { LiveSmartCubeAnchor } from '@cuberoot/shared/smart-cube/anchor';
 import { useLiveCubeAnchor } from '../_shared/useLiveCubeAnchor';
+import { trainingCubeMask } from '@cuberoot/puzzle-render-core/alg-thumb-plan';
 import TrainingCubePreview from '../_components/TrainingCubePreview';
 import type { TrainingCubeStatus } from '../_lib/training-cube-status';
 import {
@@ -1926,6 +1927,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
     if (source) previewAnchorsRef.current.set(id, source);
     else previewAnchorsRef.current.delete(id);
   }, []);
+  const trainingMask = useMemo(() => trainingCubeMask(event), [event]);
   const trainingOrientation = timerSmartCubeTrainingOrientation(event, settings.preScrT);
   const previousTrainingOrientationRef = useRef(trainingOrientation);
   useLayoutEffect(() => { if (!multiEnabledRef.current) scrambleGyroRef.current = null; }, [scramble, trainingOrientation]);
@@ -2388,7 +2390,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
       aria-label={tr({ zh: '已连接智能魔方实时状态，按连接顺序排列', en: 'Connected smart cubes in connection order' })}>
       {connectedCubes.map(({ id, cube, deviceName, number }) => <TrainingCubePreview key={id}
         id={id} number={number} cube={cube} name={deviceName} status={cubeDisplayStatus(id, true)}
-        orientation={trainingOrientation} mode={settings.liveCubeView} finish={settings.liveCubeFinish} useGyro={settings.gyroEnabled}
+        orientation={trainingOrientation} trainingMask={trainingMask} mode={settings.liveCubeView} finish={settings.liveCubeFinish} useGyro={settings.gyroEnabled}
         calibrateToken={cubeCalibrateTokens[id] ?? 0}
         gyros={cubeGyrosRef} onSource={registerPreviewAnchor} />)}
     </div>
@@ -2406,6 +2408,7 @@ function SoloTimer({ playersControl, presenceControl, onPresenceChange, assessme
         liveSource={liveAnchor}
         algAnchored={algAnchored}
         displayOrientation={trainingOrientation}
+        trainingMask={trainingMask}
         // 陀螺仪只决定这颗魔方**朝哪儿**,不决定它是什么状态 —— 没有姿态流
         // 的魔方照样该用 3D:贴纸一模一样准,而且每拧一手能把那一层转给你看,
         // 展开图做不到。没姿态就用引擎自己的等轴视角,不假装在跟手。

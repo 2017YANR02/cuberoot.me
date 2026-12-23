@@ -719,7 +719,7 @@ export default function SimAppearancePanel({
                     { value: 'site', label: t('魔方根', 'CubeRoot') },
                     { value: 'gan', label: 'GAN' },
                     ...(factoryMark ? [{ value: 'factory' as const, label: t('跟随型号', 'Match model') }] : []),
-                    { value: 'custom', label: canUseCustomLogo ? t('自定义', 'Custom') : t('自定义（会员）', 'Custom (members)') },
+                    { value: 'custom', label: canUseCustomLogo ? t('自定义', 'Custom') : t('自定义（Pro）', 'Custom (Pro)') },
                   ]}
                   value={(settings.logo === 'custom' && !canUseCustomLogo) || (settings.logo === 'factory' && !factoryMark)
                     ? 'none' : settings.logo}

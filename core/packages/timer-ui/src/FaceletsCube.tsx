@@ -7,9 +7,14 @@
  */
 import { useMemo } from 'react';
 import { renderCubeSVG } from '@cuberoot/visualcube';
+import { CUBE_FILL } from '@cuberoot/puzzle-render-core/support/cube-colors';
 
-export function FaceletsCube({ fd, size = 88, alt = 'Cube state', view, fill = false }: {
+// Device facelets already carry physical colors after the grip is applied.
+const DEVICE_COLORS = [CUBE_FILL.U, CUBE_FILL.R, CUBE_FILL.F, CUBE_FILL.D, CUBE_FILL.L, CUBE_FILL.B];
+
+export function FaceletsCube({ fd, size = 88, alt = 'Cube state', view, fill = false, deviceColors = false }: {
   fd: string;
+  deviceColors?: boolean;
   size?: number;
   alt?: string;
   /** plan 或 csTimer 风格的 qCube / qLast / q2Look 平面投影;省略 = 立体图。 */
@@ -25,9 +30,10 @@ export function FaceletsCube({ fd, size = 88, alt = 'Cube state', view, fill = f
   const svg = useMemo(
     () => renderCubeSVG({
       width: size, height: size, cubeSize: 3, facelets: fd.split(''),
+      ...(deviceColors ? { colorScheme: DEVICE_COLORS } : {}),
       ...(view === 'plan' || view === 'qcube' || view === 'qlast' || view === 'q2look' ? { view } : {}),
     }),
-    [fd, size, view],
+    [fd, size, view, deviceColors],
   );
   return (
     <span

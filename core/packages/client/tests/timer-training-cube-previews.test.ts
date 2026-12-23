@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Masking } from '@cuberoot/visualcube';
 import { act, createElement, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -31,6 +32,7 @@ it('keeps each preview in connection order with independent moves and live senso
   const render = (ids = ['one', 'two']) => root.render(createElement(StrictMode, null, ids.map(id => {
     const index = id === 'one' ? 0 : 1;
     return createElement(TrainingCubePreview, { key: id, id, number: index + 1, name: `GAN ${id}`, cube: cubes[index],
+      trainingMask: index === 0 ? Masking.OLL : Masking.VH,
       status: index === 0 ? 'running' : 'preparing', orientation: index === 0 ? '' : 'x', mode: '3d', useGyro: true, calibrateToken: 0, gyros, onSource });
   })));
   try {
@@ -40,6 +42,8 @@ it('keeps each preview in connection order with independent moves and live senso
     expect(host.textContent).toContain('Scrambling');
     expect(views.get('')?.algAnchored).toBe(true);
     expect(views.get('x')?.algAnchored).toBe(true);
+    expect(views.get('')?.trainingMask).toBe(Masking.OLL);
+    expect(views.get('x')?.trainingMask).toBe(Masking.VH);
     const secondSource = sources.get('two');
     await act(async () => {
       sources.get('two')!.move('R', 20);

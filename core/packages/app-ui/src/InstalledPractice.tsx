@@ -3,9 +3,8 @@ import { algCaseHref } from '@cuberoot/shared/recon/alg-case-link';
 import { encodeTimerPracticeSearch } from '@cuberoot/shared/practice/timer-practice-url';
 import { createPortal } from 'react-dom';
 import { applyCubieAlg, cubieStateFromFacelets, cubieToFacelets } from '@cuberoot/shared/smart-cube/cubie';
-import { orientCubeFacelets } from '@cuberoot/shared/timer';
 import { FaceletsCube } from '@cuberoot/timer-ui/FaceletsCube';
-import LiveCubeState, { type LiveCubeStateProps } from '@cuberoot/timer-ui/LiveCubeState';
+import LiveCubeState, { liveCubeFacelets, type LiveCubeStateProps } from '@cuberoot/timer-ui/LiveCubeState';
 import { Spinner } from '@cuberoot/timer-ui/Spinner';
 import { useCubePreferences } from '@cuberoot/timer-ui/practice/cube-preferences';
 import { TrainerCubeSettings } from '@cuberoot/timer-ui/practice/TrainerCubeSettings';
@@ -159,16 +158,17 @@ function CubeSettings({ state, supported, settingsPortal, externalTimerActive }:
     updateSettings={updateSettings} externalTimerActive={externalTimerActive} />, settingsPortal) : null;
 }
 
-function CubePreview({ state, idle }: { state: InstalledCube; idle: React.ReactNode }) {
+function CubePreview({ state, idle, trainingMask }: { state: InstalledCube; idle: React.ReactNode; trainingMask: LiveCubeStateProps['trainingMask'] }) {
   const { settings, gyro } = useScreen();
   if (!state.position || state.view === 'none') return idle;
   const view = state.view;
   return <div className="trainer-live-cube" data-no-timer>
     {view === 'qcube' || view === 'qlast' || view === 'q2look'
-      ? <FaceletsCube fd={orientCubeFacelets(state.position, state.orientation).toLowerCase()} size={140} view={view} />
+      ? <FaceletsCube fd={liveCubeFacelets(state.position, state.orientation, trainingMask).toLowerCase()}
+          deviceColors={!!trainingMask} size={140} view={view} />
       : <div className="timer-live-cube"><LiveCubeState {...gyro} useGyro={settings.gyroEnabled}
           mode={!state.armed ? '2d' : view === 'timer' ? settings.liveCubeView : '3d'} finish={settings.liveCubeFinish}
-          displayOrientation={state.orientation} facelets={state.position} moves={state.moves} algAnchored={state.armed} /></div>}
+          trainingMask={trainingMask} displayOrientation={state.orientation} facelets={state.position} moves={state.moves} algAnchored={state.armed} /></div>}
   </div>;
 }
 

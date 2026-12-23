@@ -109,7 +109,7 @@ export function TimerMenuSurface({ children, className, ref, anchorRef, onPointe
       panel.style.removeProperty('transform-origin');
     };
   }, [anchorRef, leaving, finishExit]);
-  return <div {...props} ref={ref} data-corner-shape="native" className={`timer-glisse-panel ${className ?? ''}`}
+  return <div {...props} ref={ref} data-corner-shape="native" data-af-glass-optics="frosted" className={`timer-glisse-panel ${className ?? ''}`}
     onPointerMove={event => { if (event.pointerType !== 'touch') highlight(event.currentTarget, event.target); onPointerMove?.(event); }}
     onFocus={event => { highlight(event.currentTarget, event.target); onFocus?.(event); }}
     onPointerLeave={event => { highlight(event.currentTarget, null); onPointerLeave?.(event); }}

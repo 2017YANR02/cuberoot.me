@@ -10,13 +10,14 @@ import { trainingCubeStatusLabel, type TrainingCubeStatus } from '../_lib/traini
 type Quaternion = NonNullable<LiveCubeStateProps['quat']>;
 export interface TrainingCubeGyro { quat: Quaternion | null; calibration: Quaternion | null }
 
-export default function TrainingCubePreview({ id, number, cube, name, status, orientation, mode, finish, useGyro, calibrateToken, gyros, onSource }: {
+export default function TrainingCubePreview({ id, number, cube, name, status, orientation, trainingMask, mode, finish, useGyro, calibrateToken, gyros, onSource }: {
   id: string;
   number: number;
   cube: BluetoothCubeHandle;
   name: string;
   status: TrainingCubeStatus;
   orientation: string;
+  trainingMask: LiveCubeStateProps['trainingMask'];
   mode: LiveCubeStateProps['mode'];
   finish?: LiveCubeStateProps['finish'];
   useGyro: boolean;
@@ -34,7 +35,7 @@ export default function TrainingCubePreview({ id, number, cube, name, status, or
   return <figure className="training-cube-preview" data-cube-id={id}>
     <div className="timer-live-cube">
       <LiveCubeState deviceName={cube.status.deviceName} facelets={cube.facelets} moves={moves} algAnchored={algAnchored} liveSource={anchor}
-        mode={mode} finish={finish} displayOrientation={orientation} useGyro={useGyro} quatRef={useGyro ? quatRef : undefined}
+        mode={mode} finish={finish} displayOrientation={orientation} trainingMask={trainingMask} useGyro={useGyro} quatRef={useGyro ? quatRef : undefined}
         calibrateToken={calibrateToken}
         calibrationReference={gyros.current.get(id)?.calibration}
         sensorBasis={sensorBasisForBrand(cube.status.brand)} mirror={mirrorForBrand(cube.status.brand)} />

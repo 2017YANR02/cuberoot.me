@@ -8,7 +8,7 @@
     "runtime": {
       ".": "mixed",
       "./render": "runtime-neutral",
-      "./svg": "mixed"
+      "./svg": "runtime-neutral"
     }
   },
   "main": "./dist/index.js",

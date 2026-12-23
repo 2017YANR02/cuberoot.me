@@ -81,7 +81,7 @@ it('recalibrates only the selected training preview while both cubes remain stat
   const onSource = vi.fn();
   const render = (firstToken: number, secondToken: number, count = 2) => act(async () => root.render(createElement('div', null,
     ['one', 'two'].slice(0, count).map((id, index) => createElement(TrainingCubePreview, {
-      key: id, id, number: index + 1, name: id,
+      key: id, id, number: index + 1, name: id, trainingMask: undefined,
       cube: { status: { deviceId: id, brand: 'gan-v4', connected: true }, facelets: SOLVED_3X3 } as BluetoothCubeHandle,
       status: index === 0 ? 'running' : 'preparing', orientation: '', mode: '3d', useGyro: true,
       calibrateToken: index === 0 ? firstToken : secondToken, gyros, onSource,

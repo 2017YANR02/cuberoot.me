@@ -1134,7 +1134,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
     ? renderStudyLink('/dev/solvers/xcross-ranking?' + new URLSearchParams({
         stage: stageKey, bottom: FACE_LETTER[FACES[selFace].face], scramble: normScramble, ...studySlots,
       }), t('跟练这把打乱，打开十字课堂', 'Cross Lab, practice this scramble'),
-      <><GraduationCap size={18} aria-hidden />{t('跟练这把', 'Cross Lab')}</>)
+      <><GraduationCap size={18} aria-hidden />{t('课堂', 'Cross Lab')}</>)
     : null;
   const mask = useMemo(() => inlineSolutions && !showFullCube && selectedCandidate && selFace !== null
     ? solverStageMask(stageKey, selectedCandidate, normScramble, FACES[selFace].face, half) : null,

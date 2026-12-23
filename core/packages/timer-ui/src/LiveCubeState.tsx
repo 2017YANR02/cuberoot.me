@@ -56,10 +56,16 @@ import './live-cube.css';
 import { readDevQuatSource } from './dev-quat-source';
 import { FaceletsCube } from './FaceletsCube';
 import type { LiveSmartCubeDisplaySource } from '@cuberoot/shared/smart-cube/anchor';
-import { orientCubeFacelets, type LiveCubeFinish } from '@cuberoot/shared/timer';
+import type { LiveCubeFinish } from '@cuberoot/shared/timer';
 import { normalizeWcaScramble } from '@cuberoot/shared/normalize-wca-scramble';
 import { invertAlg } from '@cuberoot/shared/alg-transform';
+import { timerHalfTurns } from '@cuberoot/shared/alg-notation';
+import type { Masking } from '@cuberoot/visualcube';
+import { liveCubeFacelets } from './live-cube-mask';
+export { liveCubeFacelets } from './live-cube-mask';
+export { trainingCubeMask } from '@cuberoot/puzzle-render-core/alg-thumb-plan';
 import { CUBE_FILL } from '@cuberoot/puzzle-render-core/support/cube-colors';
+import { FM_IGNORED, FM_REGULAR } from '@cuberoot/puzzle-render-core/support/sticker-mask';
 import { renderCubeNetSvg } from '@cuberoot/puzzle-render-core/support/cube-net-svg';
 import {
   mirrorForBrand, sensorBasisForBrand,
@@ -101,6 +107,8 @@ export interface LiveCubeStateProps {
   resetViewOnRelease?: boolean;
   /** Fixed training grip, applied to presentation only. */
   displayOrientation?: string;
+  /** VisualCube mask from the active training case, independent of the renderer. */
+  trainingMask?: Masking;
   language?: 'en' | 'zh';
   /** Host enables only in its development build. Never poll synthetic data by default. */
   enableDevSource?: boolean;
@@ -171,6 +179,7 @@ export default function LiveCubeState(props: LiveCubeStateProps): JSX.Element {
     enableDevSource = false,
     useGyro = true,
     displayOrientation = '',
+    trainingMask,
     facelets,
     moves,
     liveSource,
@@ -200,14 +209,16 @@ export default function LiveCubeState(props: LiveCubeStateProps): JSX.Element {
     if (algAnchored) lastVerifiedMoves.current = moves;
   }, [algAnchored, moves]);
   const renderedMoves = algAnchored ? moves : lastVerifiedMoves.current;
+  // cubing.js inverts z2 to z2'. The grip parser accepts canonical half turns.
+  const inverseGrip = useMemo(() => timerHalfTurns(invertAlg(displayOrientation)), [displayOrientation]);
   const displayMoves = useMemo(() => {
     if (liveSource && wants3d) return renderedMoves;
     if (!renderedMoves || !displayOrientation) return renderedMoves;
-    const local = normalizeWcaScramble(`${invertAlg(displayOrientation)} ${renderedMoves.join(' ')}`);
+    const local = normalizeWcaScramble(`${inverseGrip} ${renderedMoves.join(' ')}`);
     return local === null ? renderedMoves : `${displayOrientation} ${local}`.trim().split(/\s+/);
-  }, [renderedMoves, displayOrientation, liveSource, wants3d]);
+  }, [renderedMoves, displayOrientation, inverseGrip, liveSource, wants3d]);
   const displayFacelets = useMemo(() => facelets && !wants3d
-    ? orientCubeFacelets(facelets, displayOrientation) : null, [facelets, displayOrientation, wants3d]);
+    ? liveCubeFacelets(facelets, displayOrientation, trainingMask) : null, [facelets, displayOrientation, trainingMask, wants3d]);
 
   // The single decision, taken once and reported, so the owner draws the
   // calibrate button against what is on screen rather than what was asked for.
@@ -236,6 +247,10 @@ export default function LiveCubeState(props: LiveCubeStateProps): JSX.Element {
         moves={displayMoves!}
         liveSource={liveSource}
         gyroOrientation={displayOrientation}
+        stickering={trainingMask}
+        // The move log starts with the display grip. Map the case mask back
+        // into the physical frame before applying that rotation.
+        stickeringOrientation={trainingMask ? inverseGrip : undefined}
         quat={liveQuat}
         quatRef={useGyro ? quatRef : undefined}
         orientationTauMs={orientationTauMs}
@@ -259,11 +274,10 @@ export default function LiveCubeState(props: LiveCubeStateProps): JSX.Element {
   // first facelet snapshot doesn't shove the rest of the column down.
   if (!displayFacelets) return <span style={{ display: 'block', height: '100%' }} />;
   const alt = tr({ zh: '智能魔方当前状态', en: 'Current smart-cube state' });
-  if (view === 'q2look') return <FaceletsCube fd={displayFacelets.toLowerCase()} alt={alt} view="q2look" fill />;
-  // Only an explicit '2d' asks for the isometric still. A '3d' request that got
-  // this far has an un-anchored state, and the flat view it falls back
-  // to is the net — the one that shows all six faces.
-  if (view === '2d') return <FaceletsCube fd={displayFacelets.toLowerCase()} alt={alt} fill />;
+  if (view === 'q2look' || view === '2d') return (
+    <FaceletsCube fd={displayFacelets.toLowerCase()} alt={alt} fill
+      view={view === 'q2look' ? view : 'iso'} deviceColors={!!trainingMask} />
+  );
   return <CubeNet facelets={displayFacelets} alt={alt} />;
 }
 
@@ -278,7 +292,8 @@ export default function LiveCubeState(props: LiveCubeStateProps): JSX.Element {
  */
 function CubeNet({ facelets, alt }: { facelets: string; alt: string }) {
   const svg = useMemo(
-    () => renderCubeNetSvg({ serialized: facelets.toUpperCase(), order: 3, faceColors: CUBE_FILL }),
+    () => renderCubeNetSvg({ serialized: facelets.toUpperCase(), order: 3, faceColors: CUBE_FILL,
+      stickering: facelets.includes('o') ? Array.from(facelets, c => c === 'o' ? FM_IGNORED : FM_REGULAR) : undefined }),
     [facelets],
   );
   return (

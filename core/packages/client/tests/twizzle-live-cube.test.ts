@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Masking } from '@cuberoot/visualcube';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -50,6 +51,30 @@ async function expectState(alg: string, player = players.at(-1)!) {
       .isIdentical(kpuzzle.defaultPattern().applyAlg(alg))).toBe(true);
   });
 }
+
+it('masks the physical front layer for an x-grip F2L preview', async () => {
+  await act(async () => root.render(createElement(LiveCubeState, {
+    mode: 'twizzle', facelets: null, moves: ['R'], algAnchored: true, displayOrientation: 'x', trainingMask: Masking.F2L,
+  })));
+  await vi.waitFor(() => expect(probe.mount).toHaveBeenCalledOnce());
+  const { orbits } = await players[0].experimentalModel.twistySceneModel.stickeringMask.get();
+  expect(orbits.CENTERS.pieces[2]?.facelets[0]).toBe('ignored');
+  expect(orbits.CENTERS.pieces[0]?.facelets[0]).toBe('regular');
+  for (const orbit of ['EDGES', 'CORNERS']) {
+    expect(orbits[orbit].pieces.filter(piece => piece?.facelets[0] === 'ignored')).toHaveLength(4);
+  }
+});
+
+it.each([Masking.OLL, Masking.VH])('shows only the top sticker of the UF edge in %s with an x grip', async trainingMask => {
+  await act(async () => root.render(createElement(LiveCubeState, {
+    mode: 'twizzle', facelets: null, moves: ['R'], algAnchored: true, displayOrientation: 'x', trainingMask,
+  })));
+  await vi.waitFor(() => expect(probe.mount).toHaveBeenCalledOnce());
+  const { orbits } = await players[0].experimentalModel.twistySceneModel.stickeringMask.get();
+  expect(orbits.EDGES.pieces[0]?.facelets).toEqual(['ignored', 'regular']);
+  expect(orbits.CORNERS.pieces[0]?.facelets).toEqual(['ignored', trainingMask === Masking.OLL ? 'regular' : 'ignored', 'ignored']);
+  expect(orbits.CENTERS.pieces[2]?.facelets[0]).toBe('regular');
+});
 
 it('keeps every burst turn, solved boundary and reconnect in one player without parent renders', async () => {
   const anchor = new LiveSmartCubeAnchor({ solve: async () => 'F', onChange() {} });

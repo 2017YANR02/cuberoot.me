@@ -1,5 +1,7 @@
 'use client';
 
+import { trainingCubeMask } from '@cuberoot/puzzle-render-core/alg-thumb-plan';
+import { findCaseByKey } from '@cuberoot/shared/practice/trainer-case-key';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { MultiCubeTrainingController, type MultiCubeTrainingSnapshot } from '@/app/[lang]/timer/_lib/multi-cube-training';
 import type { useTrainingCubes } from '@/app/[lang]/timer/_shared/useTrainingCubes';
@@ -14,6 +16,7 @@ import { caseTargetFacelets, trainerPhysicalScramble, trainerStepComplete } from
 
 interface Ticket extends SmartCubeSoloTimerContext {
   entry: TrainerHistEntry;
+  trainingMask: ReturnType<typeof trainingCubeMask>;
 }
 export type TrainerCubeQueue = MultiCubeTrainingSnapshot<Ticket>;
 type Pool = ReturnType<typeof useTrainingCubes>;
@@ -114,7 +117,9 @@ export function useTrainerCubeQueue(pool: Pool, options: {
         const targetFacelets = caseTargetFacelets(physical);
         if (!targetFacelets) break;
         assigned.set(entry, id);
+        const item = findCaseByKey(st.cases, entry.key);
         queue.setContext({ id: ++serial.current, entry, event: '333', targetFacelets,
+          trainingMask: entry.bottomKey ? undefined : trainingCubeMask(st.set ?? '', item),
           orientation: options.orientation, scramble: purifyScramble('3x3', entry.scramble) });
         if (options.virtual && handle.hijackTo(targetFacelets)) {
           settling.current.set(id, performance.now() + 500);

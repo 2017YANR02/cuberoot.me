@@ -13,6 +13,7 @@ import {
 } from '@cuberoot/shared/smart-cube/orientation';
 import { LiveOrientationFollow } from './live-orientation-follow';
 import { rotationQuaternionForToken } from '@cuberoot/shared/timer/reconstruct/rotation-detect';
+import { twizzleTrainingMask } from './live-cube-mask';
 import './live-cube.css';
 
 /** The same cubing.js Cube3D renderer and append animation used by Twizzle.
@@ -45,8 +46,10 @@ export default function TwizzleCubeView(props: SimCubeViewProps) {
     void (async () => {
       const host = hostRef.current;
       if (!host) return;
+      const mask = twizzleTrainingMask(props.stickering, props.gyroOrientation ?? '');
       mounted = await mountTwistyPlayer(host, {
         puzzle: '3x3x3', visualization: '3D', alg: '',
+        ...(mask && { experimentalStickeringMaskOrbits: mask }),
         controlPanel: 'none', background: 'none', hintFacelets: 'none', backView: 'none',
         experimentalSetupAnchor: 'start', cameraLatitude: 30, cameraLongitude: 30,
         experimentalDragInput: 'auto', experimentalMovePressInput: 'none',
@@ -189,7 +192,7 @@ export default function TwizzleCubeView(props: SimCubeViewProps) {
       updateMoves.current = null;
       mounted?.dispose();
     };
-  }, [attempt, props.liveSource, props.gyroOrientation]);
+  }, [attempt, props.liveSource, props.gyroOrientation, props.stickering]);
 
   useEffect(() => {
     if (!props.liveSource) updateMoves.current?.(props.moves);

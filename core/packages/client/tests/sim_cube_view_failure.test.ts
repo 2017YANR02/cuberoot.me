@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 
+import { Masking } from '@cuberoot/visualcube';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SimCubeView from '@cuberoot/timer-ui/SimCubeView';
-import LiveCubeState from '@cuberoot/timer-ui/LiveCubeState';
+import LiveCubeState, { liveCubeFacelets } from '@cuberoot/timer-ui/LiveCubeState';
+import Cube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
+import { FM_IGNORED, type StickeringMaskFn } from '@cuberoot/puzzle-render-core/support/sticker-mask';
+import { CUBE_ORIENTATIONS } from '@cuberoot/shared/timer';
 import { LiveSmartCubeAnchor } from '@cuberoot/shared/smart-cube/anchor';
 import { SOLVED_3X3 } from '@cuberoot/puzzle-solvers/timer-333-cube';
 
@@ -13,6 +17,7 @@ const state = vi.hoisted(() => ({
   dispose: vi.fn(),
   push: vi.fn(),
   setup: vi.fn(),
+  setStickering: vi.fn(),
   setQuaternion: vi.fn(),
 }));
 vi.mock('@cuberoot/puzzle-render-core/sim/mountSimWorld', () => ({ mountSimWorld: state.mount }));
@@ -30,7 +35,7 @@ beforeEach(() => {
     puzzleKind: 3,
     controller: { turnsLocked: false, dragEmpty: 'orbit', onOrbit: null, touch: vi.fn(() => true) },
     scene: { rotation: { x: 0.4, y: -0.6, z: 0, set(x: number, y: number, z: number) { Object.assign(this, { x, y, z }); } }, updateMatrix() {} },
-    cube: { quaternion: { set: state.setQuaternion }, updateMatrix() {}, twister: { push: state.push, setup: state.setup, backlog: 0, remainingTicks: 0, accelerateRealtime() {} }, instancedRenderer: { setStickering() {} } },
+    cube: { order: 3, quaternion: { set: state.setQuaternion }, updateMatrix() {}, twister: { push: state.push, setup: state.setup, backlog: 0, remainingTicks: 0, accelerateRealtime() {} }, instancedRenderer: { setStickering: state.setStickering } },
     } };
   });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
@@ -39,6 +44,36 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await act(async () => root.unmount());
   host.remove(); vi.unstubAllGlobals();
+});
+
+it.each([
+  [Masking.F2L, 21], [Masking.OLL, 45], [Masking.VH, 16], [Masking.LL, 33], [Masking.CMLL, 13],
+] as const)('matches flat and 3D %s stickers in every grip and clears them on leaving training', async (preset, hidden) => {
+  const cube = new Cube(3);
+  const moves = ['R', 'U', "R'"];
+  cube.twister.setup(moves.join(' '));
+  const facelets = cube.serialize();
+  const draw = (displayOrientation: string, trainingMask: Masking | undefined) => act(async () => root.render(
+    createElement(LiveCubeState, { mode: '3d', moves, facelets, algAnchored: true, displayOrientation, trainingMask }),
+  ));
+  try {
+    for (const { value } of CUBE_ORIENTATIONS) {
+      state.setStickering.mockClear();
+      await draw(value, preset);
+      await vi.waitFor(() => expect(state.setStickering).toHaveBeenCalledWith(expect.any(Function)));
+      const mask: StickeringMaskFn = state.setStickering.mock.calls.at(-1)![0];
+      cube.twister.setup(state.setup.mock.calls.at(-1)![0]);
+      const codes = cube.serializeStickering(mask);
+      expect(codes.filter(code => code === FM_IGNORED)).toHaveLength(hidden);
+      const displayed = [...cube.serialize()].map((color, i) => codes[i] === FM_IGNORED ? 'o' : color).join('');
+      expect(displayed, value).toBe(liveCubeFacelets(facelets, value, preset));
+      if (!value && preset === Masking.OLL) expect(displayed.replaceAll('o', '')).toBe('U'.repeat(9));
+      if (!value && preset === Masking.F2L) expect(displayed.slice(0, 9)).toMatch(/[URFDLB]/);
+    }
+    await draw(CUBE_ORIENTATIONS.at(-1)!.value, undefined);
+    expect(state.setStickering).toHaveBeenLastCalledWith(null);
+    expect(liveCubeFacelets(facelets, '')).toBe(facelets);
+  } finally { cube.dispose(); }
 });
 
 describe('the single live/replay 3D failure surface', () => {

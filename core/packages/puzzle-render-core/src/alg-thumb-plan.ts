@@ -6,9 +6,10 @@
  * puzzle renderer, view, mask, or colour scheme represents a case. Both ask
  * this module for the same plan and only adapt that plan to their output API.
  */
-import { requires3x3AlgCaseSetup, type AlgPuzzle } from '@cuberoot/shared/alg-catalog';
-import type { AlgSticker } from '@cuberoot/shared/alg-types';
-import type { PlanSimplifyOptions } from '@cuberoot/visualcube';
+import { ALG_3X3_TOP_LAYER_SET, requires3x3AlgCaseSetup, type AlgPuzzle } from '@cuberoot/shared/alg-catalog';
+import type { AlgCase, AlgSticker } from '@cuberoot/shared/alg-types';
+import type { Masking, PlanSimplifyOptions } from '@cuberoot/visualcube';
+import { buildSimpleOptions } from '@cuberoot/visualcube/svg';
 import { toWca as toWcaSkewb, invert as invertSkewbAlg } from '@cuberoot/shared/skewb-notation';
 import { invertSq1Alg } from '@cuberoot/shared/sq1-notation';
 import { renderSkewbPyramidSvgParametric } from '@cuberoot/shared/skewb-pyramid-svg';
@@ -83,9 +84,9 @@ export function supportsCubeOrientation(puzzle: AlgPuzzle, params: CubeThumbPara
 function pickView(
   puzzle: AlgPuzzle,
   set: string,
-  sticker: AlgSticker,
+  sticker?: AlgSticker,
 ): 'f2l' | 'oll' | 'pll' | 'pll-iso' {
-  if (puzzle === '3x3' && sticker.kind === 'f2l') return 'f2l';
+  if (puzzle === '3x3' && (sticker?.kind === 'f2l' || (!sticker && set === 'f2l'))) return 'f2l';
   if (set === 'oll' || set === '2-look-oll' || set === 'oll-parity') return 'oll';
   return 'pll';
 }
@@ -94,7 +95,7 @@ function pickView(
 export function cubeThumbParams(
   puzzle: AlgPuzzle,
   set: string,
-  sticker: AlgSticker,
+  sticker?: AlgSticker,
   maskOverride?: string,
 ): CubeThumbParams {
   const puzzleSize = PUZZLE_SIZE[puzzle];
@@ -117,7 +118,7 @@ export function cubeThumbParams(
   if (puzzle === '3x3' && set === 'ollcp') {
     return { view: 'pll', mask: 'ollcp', hideGreySides: true, puzzleSize };
   }
-  if (sticker.kind === 'face' && sticker.mask) {
+  if (sticker?.kind === 'face' && sticker.mask) {
     const hideGreySides = CORNER_LL_MASK_NAMES.has(sticker.mask) || set === '2-look-oll' || undefined;
     return {
       view: pickView(puzzle, set, sticker),
@@ -133,6 +134,18 @@ export function cubeThumbParams(
   if (cornerMask) return { view: 'pll', mask: cornerMask, hideGreySides: true, puzzleSize };
   const view = pickView(puzzle, set, sticker);
   return { view, hideGreySides: view === 'oll', puzzleSize };
+}
+
+/**
+ * Use the same explicit or view-implied mask as the current recognition card.
+ * Standalone timer events have no case metadata. Only matching 3x3 library
+ * sets may use the thumbnail fallback (otherwise even a full solve gets LL).
+ */
+export function trainingCubeMask(set: string, item?: Pick<AlgCase, 'srcSet' | 'sticker'>): Masking | undefined {
+  const source = item?.srcSet ?? set;
+  if (!Object.prototype.hasOwnProperty.call(ALG_3X3_TOP_LAYER_SET, source)) return undefined;
+  const { view, mask } = cubeThumbParams('3x3', source, item?.sticker);
+  return buildSimpleOptions({ view, mask }).mask;
 }
 
 type AlgDriver = { alg: string; case?: never } | { case: string; alg?: never };

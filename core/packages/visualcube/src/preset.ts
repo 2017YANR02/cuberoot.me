@@ -8,7 +8,7 @@
 import { Face, Masking } from './cube/constants.ts';
 import { renderUnfoldedSvg } from '@cuberoot/shared/cube-unfolded-svg';
 import type { ICubeOptions } from './cube/options.ts';
-import { renderCubeSVG } from './index.ts';
+import { renderCubeSVG } from './render.ts';
 import { parseColorScheme } from './cube/parsing/colorScheme.ts';
 import { parseFaceletColors } from './cube/parsing/faceletColors.ts';
 

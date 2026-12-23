@@ -74,7 +74,7 @@ import {
 import { SmartCubeAttemptProducer } from '@cuberoot/shared/timer/smart-cube-attempt';
 import { useLiveSmartCubeAttempt, TimerLiveSolutionPanel, TimerTrainingTimingStatus } from '@cuberoot/timer-ui';
 import { sensorBasisForBrand, mirrorForBrand, type Quat } from '@cuberoot/shared/smart-cube/orientation';
-import LiveCubeState from '@cuberoot/timer-ui/LiveCubeState';
+import LiveCubeState, { trainingCubeMask } from '@cuberoot/timer-ui/LiveCubeState';
 import { encodeReplayUrl } from '@cuberoot/shared/timer/replay-encode';
 import { shouldAutoRecap } from '@cuberoot/shared/timer/reconstruct/recap';
 import { Spinner } from '@cuberoot/timer-ui/Spinner';
@@ -3873,6 +3873,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     return () => document.removeEventListener('pointerdown', onDocumentPointerDown);
   }, [timer.pressDown]);
 
+  const trainingMask = useMemo(() => trainingCubeMask(activeEvent), [activeEvent]);
   const trainingOrientation = timerSmartCubeTrainingOrientation(activeEvent, store?.settings.preScrT);
   const previousTrainingOrientationRef = useRef(trainingOrientation);
   useLayoutEffect(() => { if (!trainingRef.current) smartCubeReferenceRef.current = null; }, [scramble, trainingOrientation]);
@@ -6362,7 +6363,7 @@ cornerSlot: training && pool.connected.length > 0 ? (
                     {pool.connected.map(({ id, cube }, index) => <figure className="training-cube-preview" key={id}>
                       <div className="timer-live-cube">
                         <TrainingPreview id={id} anchors={anchors.current} deviceName={cube.deviceName}
-                          facelets={cube.facelets} language={language} displayOrientation={trainingOrientation}
+                          facelets={cube.facelets} language={language} displayOrientation={trainingOrientation} trainingMask={trainingMask}
                           mode={store!.settings.liveCubeView} finish={store!.settings.liveCubeFinish}
                           useGyro={store!.settings.gyroEnabled} quatRef={poseFor(id)}
                           calibrateToken={calibrations[id] ?? 0}
@@ -6380,6 +6381,7 @@ cornerSlot: training && pool.connected.length > 0 ? (
                     <LiveCubeState deviceName={smartCube.deviceName}
                       algAnchored={smartCubeAnchor.algAnchored}
                       displayOrientation={trainingOrientation}
+                      trainingMask={trainingMask}
                       calibrateToken={smartCubeCalibration}
                       calibrationReference={calibrationReferenceRef.current}
                       facelets={smartCube.facelets || (smartCubeAttemptDeviceRef.current ? smartCubeLastFaceletsRef.current : null)}

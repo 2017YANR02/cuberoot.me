@@ -9,19 +9,19 @@ import { FaceletsCube } from '@/components/FaceletsCube';
 import { tr } from '@/i18n/tr';
 import { mirrorForBrand, sensorBasisForBrand } from '@cuberoot/shared/smart-cube/orientation';
 import type { TrainerCubeState } from './useTrainerCube';
-import { orientCubeFacelets } from '@cuberoot/shared/timer';
+import { liveCubeFacelets, type LiveCubeStateProps } from '@cuberoot/timer-ui/LiveCubeState';
 import { pickTrainerLiveVisual } from './trainer-live-view';
 
 export default function TrainerLiveCube({
-  state, idle,
+  state, idle, trainingMask,
 }: {
   state: TrainerCubeState;
+  trainingMask: LiveCubeStateProps['trainingMask'];
   /** 关闭实况或等待状态时显示的情况图。 */
   idle: ReactNode;
 }) {
   const { calibrateNonce, calibrate, gyroEnabled } = state;
   const { cube, moves, quatRef, view, practiceMode, physicalMoves, physicalScramble } = state;
-  const displayFacelets = cube.facelets ? orientCubeFacelets(cube.facelets, state.orientation) : null;
   const visual = pickTrainerLiveVisual(view, !!cube.facelets);
   const flatView = visual === 'qcube' || visual === 'qlast' || visual === 'q2look'
     ? visual
@@ -42,19 +42,24 @@ export default function TrainerLiveCube({
   }, [state.previewAnchors]);
   if (state.queue && visual !== 'idle') return (
     <div className="trainer-live-cube training-cube-previews" data-no-timer>
-      {state.pool.connectedHandles.map(({ id, cube: handle, deviceName }, index) => (
-        <TrainingCubePreview key={id} id={id} number={index + 1} cube={handle} name={deviceName}
-          status={state.queue?.cubes.find(c => c.id === id)?.stage ?? 'connected'}
-          orientation={state.orientation} mode={mode} finish={liveCubeFinish} useGyro={gyroEnabled}
-          calibrateToken={calibrateNonce} gyros={state.gyros} onSource={register} />
-      ))}
+      {state.pool.connectedHandles.map(({ id, cube: handle, deviceName }, index) => {
+        const slot = state.queue?.cubes.find(c => c.id === id);
+        return (
+          <TrainingCubePreview key={id} id={id} number={index + 1} cube={handle} name={deviceName}
+            status={slot?.stage ?? 'connected'}
+            orientation={state.orientation} trainingMask={slot?.context ? slot.context.trainingMask : trainingMask}
+            mode={mode} finish={liveCubeFinish} useGyro={gyroEnabled}
+            calibrateToken={calibrateNonce} gyros={state.gyros} onSource={register} />
+        );
+      })}
     </div>
   );
   return (
     <div className="trainer-live-cube" data-no-timer>
       {flatView && cube.facelets ? (
         <FaceletsCube
-          fd={displayFacelets!.toLowerCase()}
+          fd={liveCubeFacelets(cube.facelets, state.orientation, trainingMask).toLowerCase()}
+          deviceColors={!!trainingMask}
           view={flatView}
           size={140}
           alt={tr({ zh: '智能魔方实时状态', en: 'Live smart-cube state' })}
@@ -67,6 +72,7 @@ export default function TrainerLiveCube({
             moves={log}
             algAnchored={practiceMode === 'virtual' || physicalMoves !== null}
             displayOrientation={state.orientation}
+            trainingMask={trainingMask}
             mode={mode}
             finish={liveCubeFinish}
             useGyro={gyroEnabled}
