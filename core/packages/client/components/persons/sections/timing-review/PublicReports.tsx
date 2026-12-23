@@ -1,13 +1,12 @@
 'use client';
 import { useEffect, useState } from 'react';
-import type { PublicReport } from '@cuberoot/shared/timing-review';
+import type { CountedAttempt, PublicReport } from '@cuberoot/shared/timing-review';
+import AppLink from '@/components/AppLink';
+import { apiUrl } from '@/lib/api-base';
 import ReviewAccess, { useReviewAccount } from './ReviewAccess';
-import SharedFrame from './SharedFrame';
 import { readShared } from './review';
-import { formatWcaResult } from '@/lib/wca-format-result';
 import { useT } from '@/hooks/useT';
-import { tr } from '@/i18n/tr';
-import { issueLabel, summarizeIssues } from './judging';
+import { Judgment, Measurement } from './ReviewResult';
 import './review.css';
 
 export default function PublicReports({ path }: { path: string }) {
@@ -18,40 +17,33 @@ export default function PublicReports({ path }: { path: string }) {
   </>;
 }
 
-function SharedReports({ path }: { path: string }) {
+export function SharedReports({ path, initial }: { path: string; initial?: CountedAttempt }) {
   const t = useT();
-  const [reports, setReports] = useState<PublicReport[]>([]);
+  const [reports, setReports] = useState<PublicReport[]>(initial ? [initial] : []);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    setReports([]);
     readShared(path, signal).then(res => res.json()).then(data => {
       if (!signal.aborted && Array.isArray(data)) setReports(data);
     }).catch(() => {});
     return () => controller.abort();
   }, [path]);
   if (!reports.length) return null;
-  return <section className="trv-public">
-    <strong>{t('数帧举报', 'Frame count reports')}</strong>
-    <small>{t('用户提交，判罚以官方处理为准。', 'User reports. Official decisions take precedence.')}</small>
-    {reports.map((row, i) => {
-      const { rules, recommendation } = summarizeIssues(row);
-      return <div key={i}>
-        <span>{row.reporter || t('匿名', 'Anonymous')}  {formatWcaResult(row.value, row.eventId, 'single')}</span>
-        <span>{rules} {row.issues.map(issue => tr(issueLabel(row, issue))).join(', ')}</span>
-        <span>{t('建议判罚', 'Suggested penalty')} {recommendation || t('待定', 'TBD')}</span>
-        <span>{t('起表', 'Start')} #{row.start}  {t('拍表', 'Stop')} #{row.end}</span>
-        {row.notes && <span className="trv-public-notes">{row.notes}</span>}
-        {row.images && <div className="trv-shared-frames">{['start','stop'].map(end => {
-          const image = 'image/' + row.images + '/' + end;
-          const alt = end === 'start' ? t('起表帧', 'Start frame') : t('拍表帧', 'Stop frame');
-          return <SharedFrame key={image} source={image} alt={alt} />;
-        })}</div>}
-        {!!row.attachments?.length && <div className="trv-shared-frames">
-          {row.attachments.map(file => <SharedFrame key={file.reportId + '/' + file.index} source={file}
-            alt={(file.mime.startsWith('video/') ? t('查看视频', 'View video') : t('查看图片', 'View image')) + ' ' + (file.index + 1)} />)}
-        </div>}
-      </div>;
-    })}
+  return <section className={initial ? 'trv' : 'trv trv-public'}>
+    {!initial && <strong>{t('数帧结果', 'Frame count results')}</strong>}
+    {reports.map((row, i) => <div key={i} className="trv">
+      <Measurement row={row} />
+      {row.reporter && <div>{t('举报人', 'Reporter')} <AppLink href={'/wca/persons/' + row.reporter}>{row.reporter}</AppLink></div>}
+      {row.screenshots && <div className="trv-grid">
+        {row.screenshots.slots.map(slot => {
+          const src = apiUrl('/v1/timing-reports/image/' + row.screenshots!.id + '/' + slot);
+          const alt = slot.endsWith('start') ? t('起表帧', 'Start frame') : t('拍表帧', 'Stop frame');
+          return <div className="trv-file" key={slot}>
+            <a href={src} target="_blank" rel="noreferrer"><img src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" /></a>
+          </div>;
+        })}
+      </div>}
+      {!!row.issues?.length && <Judgment row={row} />}
+    </div>)}
   </section>;
 }

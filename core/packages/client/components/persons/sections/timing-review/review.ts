@@ -3,7 +3,7 @@ import { apiUrl } from '@/lib/api-base';
 import { authHeaders } from '@/lib/admin-api';
 import { getAuthUser, getRolePreview } from '@/lib/auth-store';
 import { sessionFetch } from '@/lib/session-fetch';
-import { resolveA6cPenalty, REVIEW_CHUNK, REVIEW_MAX_FILES, type GrantedPhoto, type PhotoSharingStatus, type PublicationAction, type ReportLine, type ReviewAttempt, type ReviewFile, type SharedAttachment, type TimingReview } from '@cuberoot/shared/timing-review';
+import { resolveA6cPenalty, REVIEW_CHUNK, REVIEW_MAX_FILES, type ShareRecipient, type GrantedMedia, type GrantedReview, type GrantedPhoto, type PhotoSharingStatus, type PublicationAction, type ReportLine, type ReviewAttempt, type ReviewFile, type TimingReview } from '@cuberoot/shared/timing-review';
 import { formatWcaResult } from '@/lib/wca-format-result';
 
 import { EVENT_ZH, EVENT_EN } from '@/lib/event-constants';
@@ -28,7 +28,7 @@ export function label(a: ReviewAttempt, competitionName: CompetitionName) {
 export class ReviewError extends Error {
   constructor(public status: number) { super(String(status)); }
 }
-async function call(path: string, signal: AbortSignal, method = 'GET', body?: BodyInit, route: 'timing-reviews' | 'timing-reports' | 'timing-photos' = 'timing-reviews', priority?: RequestPriority) {
+async function call(path: string, signal: AbortSignal, method = 'GET', body?: BodyInit, route: 'timing-reviews' | 'timing-photos' = 'timing-reviews', priority?: RequestPriority) {
   const user = getAuthUser();
   if (!user?.uid || (route !== 'timing-photos' && !isWcaIdFormat(user.wcaId)) || getRolePreview()) throw new ReviewError(403);
   const res = await sessionFetch(apiUrl('/v1/' + route + '/' + path), {
@@ -51,16 +51,22 @@ function normalizeReview(row: TimingReview): TimingReview {
   // Keep manual notes for records without a mapped rule.
   return summary.rules ? { ...selection, ...summary } : selection;
 }
+export async function searchRecipients(query: string, signal: AbortSignal): Promise<ShareRecipient[]> {
+  return (await call('shares/search', signal, 'POST', JSON.stringify({ query }))).json();
+}
 export async function photoSharing(signal: AbortSignal): Promise<PhotoSharingStatus> {
   return (await call('shares/photos', signal)).json();
 }
-export async function changePhotoSharing(uid: number, signal: AbortSignal, revision?: string) {
-  await call('shares/photos', signal, revision ? 'PUT' : 'DELETE', JSON.stringify({ uid, revision }));
+export async function changePhotoSharing(uid: number, signal: AbortSignal, action: 'ongoing' | 'revoke') {
+  const grant = action === 'ongoing';
+  await call('shares/photos', signal, grant ? 'PUT' : 'DELETE', JSON.stringify(grant ? { uid, scope: action } : { uid }));
 }
-export async function receivedPhotos(signal: AbortSignal): Promise<GrantedPhoto[]> {
-  return (await call('inbox', signal, 'GET', undefined, 'timing-photos')).json();
+export async function receivedContent(signal: AbortSignal, filter?: { person: string; attempt: string }): Promise<{ photos: GrantedPhoto[]; reviews: GrantedReview[] }> {
+  const params = new URLSearchParams({ ongoing: '1', ...filter });
+  const data = await (await call('inbox?' + params, signal, 'GET', undefined, 'timing-photos')).json();
+  return Array.isArray(data) ? { photos: data, reviews: [] } : data;
 }
-export async function readFile(f: ReviewFile | SharedAttachment | GrantedPhoto, signal: AbortSignal, priority?: RequestPriority) {
+export async function readFile(f: ReviewFile | GrantedPhoto | GrantedMedia, signal: AbortSignal, priority?: RequestPriority) {
   const chunks: ArrayBuffer[] = [];
   const count = Math.ceil(f.size / REVIEW_CHUNK);
   let next = 0;
@@ -68,11 +74,10 @@ export async function readFile(f: ReviewFile | SharedAttachment | GrantedPhoto, 
     while (next < count) {
       signal.throwIfAborted();
       const i = next++;
-      const response = 'reportId' in f
-        ? await readShared('attachment/' + f.reportId + '/' + f.index + '/' + i, signal)
-        : 'shareId' in f
-          ? await call('files/' + f.shareId + '/' + i, signal, 'GET', undefined, 'timing-photos')
-          : await call('files/' + f.id + '/' + i, signal, 'GET', undefined, 'timing-reviews', priority);
+      let response: Response;
+      if ('grantId' in f) response = await call('media/' + f.grantId + '/' + f.fileId + '/' + i, signal, 'GET', undefined, 'timing-photos');
+      else if ('shareId' in f) response = await call('files/' + f.shareId + '/' + i, signal, 'GET', undefined, 'timing-photos');
+      else response = await call('files/' + f.id + '/' + i, signal, 'GET', undefined, 'timing-reviews', priority);
       const buffer = await response.arrayBuffer();
       if (buffer.byteLength !== Math.min(REVIEW_CHUNK, f.size - i * REVIEW_CHUNK)) throw new ReviewError(422);
       chunks[i] = buffer;
@@ -172,22 +177,18 @@ async function uploadFiles(uploads: { id: string; file: File }[], signal: AbortS
 }
 
 export async function save(person: string, row: TimingReview, additions: File[], signal: AbortSignal,
-  options: { images?: ReviewImages; progress?: (percent: number) => void; publicationAction?: PublicationAction; sharedUploads?: File[]; captureId?: string } = {}): Promise<TimingReview> {
-  const { progress, captureId, sharedUploads } = options;
-  const publicationAction = options.publicationAction?.action === 'publish'
-    ? { ...options.publicationAction, fileIds: [...options.publicationAction.fileIds ?? []] }
-    : options.publicationAction;
+  options: { images?: ReviewImages; progress?: (percent: number) => void; publicationAction?: PublicationAction; captureId?: string } = {}): Promise<TimingReview> {
+  const { progress, captureId, publicationAction } = options;
   const files = [...row.files];
   if (files.length + additions.length > REVIEW_MAX_FILES) throw new ReviewError(413);
   const uploads = additions.map(file => ({ file, id: crypto.randomUUID() }));
   for (const { file: f, id } of uploads) {
-    if (publicationAction?.action === 'publish' && sharedUploads?.includes(f)) publicationAction.fileIds.push(id);
     files.push({ id, captureId, size: f.size, mime: f.type as ReviewFile['mime'], name: f.name });
   }
   if (uploads.length) await uploadFiles(uploads, signal, progress);
   const result: TimingReview = await (await call(encodeURIComponent(person), signal, 'PUT',
     JSON.stringify({ ...row, files, publicationAction }))).json();
-  if (publicationAction && !!result.publication !== (publicationAction.action === 'publish')) throw new ReviewError(502);
+  if (publicationAction && !!result.publication !== (publicationAction.action !== 'withdraw')) throw new ReviewError(502);
   // These exact bytes are already here when FrameSession opens the saved review.
   if (!signal.aborted) uploads.forEach(({ id, file }) => options.images?.remember(id, file));
   return normalizeReview(result);
@@ -207,11 +208,7 @@ export async function loadReport(person: string, signal: AbortSignal, scope: 'pu
 }
 
 export async function readShared(path: string, signal: AbortSignal) {
-  // Keep existing signed-in readers working while the API rolls out public reads.
-  const user = getAuthUser();
-  if (user?.uid && isWcaIdFormat(user.wcaId) && !getRolePreview()) {
-    return call(path, signal, 'GET', undefined, 'timing-reports');
-  }
+  // Public results do not depend on account state or session refresh.
   const response = await fetch(apiUrl('/v1/timing-reports/' + path), {
     signal, credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
   });

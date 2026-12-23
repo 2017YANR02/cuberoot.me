@@ -55,37 +55,51 @@ export function resolveA6cPenalty(row: Pick<ReviewData, 'issues' | 'a6cPenalty'>
   return row.recommendation === '+' + seconds ? '+2' : undefined;
 }
 
-// This explicit allowlist is shared by the per-attempt view and the admin report.
+// Only structured results are public. Never spread an entry or its files into a response.
 export type ReportFacts = ReviewAttempt & Pick<ReviewData, 'start' | 'end' | 'issues' | 'a6cPenalty'>;
-export type SharedAttachment = Pick<ReviewFile, 'mime' | 'size'> & { reportId: string; index: number };
-export type PublicReport = ReportFacts & {
-  reporter: string | null; images: string | null; notes?: string; attachments?: SharedAttachment[];
-};
-export type ReportLine = ReportFacts & { state: ReviewData['state'] | 'published' };
+export type ReportLine = ReportFacts & { state: ReviewData['state'] | 'published'; reporter?: string | null };
+export type CountedAttempt = ReportLine & Partial<Pick<ReviewData, 'fps' | 'seconds' | 'method'>>;
+export type PublicReport = CountedAttempt & { screenshots?: { id: string; slots: ScreenshotSlot[] } };
 export type PublicationAction = {
-  action: 'publish'; named: boolean; images: boolean; notes?: boolean; fileIds?: string[];
+  action: 'publish' | 'visibility'; named: boolean; screenshots: boolean;
 } | { action: 'withdraw' };
 
-export function cleanPair(row: Pick<ReviewData, 'files' | 'start' | 'end'>) {
-  // Never combine frames from different captures, even when their numbers coincide.
-  const captureId = row.files.slice().reverse().find(f => f.captureId)?.captureId;
-  if (!captureId) return null;
-  const find = (name: string) => row.files.find(f => f.captureId === captureId && f.mime === 'image/png' && f.name === name);
-  const start = find('video-start-' + row.start + '.png');
-  const stop = find('video-stop-' + row.end + '.png');
-  return start && stop ? { start, stop } : null;
+export const SCREENSHOT_SLOTS = ['start', 'stop', 'page-start', 'page-stop'] as const;
+export type ScreenshotSlot = typeof SCREENSHOT_SLOTS[number];
+
+// Only use generated PNGs for the current frame numbers and capture. Old page
+// captures may predate captureId. Never include supplemental uploads.
+export function reviewScreenshots(row: Pick<ReviewData, 'files' | 'start' | 'end'>) {
+  const shots: Partial<Record<ScreenshotSlot, string>> = {};
+  if (row.start == null || row.end == null) return shots;
+  const files = row.files.filter(f => f.mime === 'image/png' && /^(video-)?(start|stop)-[0-9]+[.]png$/.test(f.name));
+  const capture = files.at(-1)?.captureId;
+  for (const slot of SCREENSHOT_SLOTS) {
+    const start = slot.endsWith('start');
+    const name = (slot.startsWith('page-') ? '' : 'video-') + (start ? 'start-' + row.start : 'stop-' + row.end) + '.png';
+    const file = files.filter(f => f.captureId === capture && f.name === name).at(-1);
+    if (file) shots[slot] = file.id;
+  }
+  return shots;
 }
 
 export interface TimingReview extends ReviewData {
-  publication?: { reporter: string | null; images: boolean; notes?: boolean; fileIds?: string[] };
+  publication?: { reporter: string | null; screenshots: boolean };
   version: number;
   updatedAt: string;
+}
+
+export interface ShareRecipient {
+  uid: number;
+  name: string;
+  wcaId: string | null;
+  wcaName: string | null;
 }
 
 export interface PhotoSharingStatus {
   count: number;
   revision: string;
-  viewers: { uid: number; count: number }[];
+  viewers: { uid: number; count: number; ongoing?: true }[];
 }
 // Recipient projection excludes account IDs, original file names, notes and review IDs.
 export type GrantedPhoto = ReviewAttempt & {
@@ -94,3 +108,6 @@ export type GrantedPhoto = ReviewAttempt & {
   size: number;
   mime: Extract<ReviewFile['mime'], `image/${string}`>;
 };
+
+export type GrantedMedia = Pick<ReviewFile, 'mime' | 'size'> & { grantId: string; fileId: string };
+export type GrantedReview = ReviewAttempt & { subject: string; notes: string; files: GrantedMedia[] };

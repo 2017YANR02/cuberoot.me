@@ -1,15 +1,13 @@
 'use client';
 import { useCallback, useEffect, useId, useState, useRef } from 'react';
-import { cleanPair, type PublicationAction, REVIEW_MIMES, REVIEW_MAX_FILE, REVIEW_MAX_FILES,
-  type A6cPenalty, type ReviewFile, type TimingReview } from '@cuberoot/shared/timing-review';
+import { reviewScreenshots, type PublicationAction, REVIEW_MIMES, REVIEW_MAX_FILE, REVIEW_MAX_FILES,
+  type ReviewFile, type TimingReview } from '@cuberoot/shared/timing-review';
 import SettingsDialog from '@/components/SettingsDialog';
-import { Tooltip } from '@/components/Tooltip';
-import MoreToggle from '@/components/MoreToggle';
-import { generalIssues, issuePhases, rulesFor, summarizeIssues, toggleIssue } from './judging';
+import { Measurement, Judgment } from './ReviewResult';
+import { summarizeIssues } from './judging';
 import BoolToggle from '@/components/BoolToggle';
 import { useT } from '@/hooks/useT';
-import { tr } from '@/i18n/tr';
-import { captureName, type CompetitionName, type ReviewImages, issues, label, readFile, save, remove, ReviewError } from './review';
+import { captureName, type CompetitionName, type ReviewImages, label, readFile, save, remove, ReviewError } from './review';
 
 type Media = ReviewFile | File;
 function isVideoFrame(file: Media) {
@@ -109,42 +107,23 @@ export default function Editor({ imageCache, person, initial, close, update, cou
   const [deleting, confirmDelete] = useState(false);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
-  const dirty = initial !== row || !!files.length;
+  const [named, setNamed] = useState(!!initial.publication?.reporter);
+  const [screenshots, setScreenshots] = useState(!!initial.publication?.screenshots);
+  const hasScreenshots = Object.keys(reviewScreenshots(row)).length > 0;
+  const changed = named !== !!initial.publication?.reporter || screenshots !== !!initial.publication?.screenshots;
+  const dirty = changed || initial !== row || !!files.length;
   const saveHintId = useId();
   const saveHint = deleting ? t('请先取消删除，再保存', 'Cancel deletion before saving.')
     : !initial.version || dirty ? ''
     : row.issues.length ? t('已保存，暂无更改', 'Saved. No changes to save.')
     : t('暂无更改。选择上方判罚或修改观察记录后可保存。', 'No changes. Select a penalty above or edit your observations to save.');
-  const [named, setNamed] = useState(false);
-  const [share, setShare] = useState(false);
-  const [shareNotes, setShareNotes] = useState(false);
-  const [publish, setPublish] = useState(false);
-  const [attempted, setAttempted] = useState(false);
-  function changePublication(next: boolean) {
-    setPublish(next);
-    setAttempted(false);
-    if (!next) {
-      setNamed(false);
-      setShare(false);
-      setShareNotes(false);
-      setGroups({ pages: false, pictures: false, videos: false });
-    }
-  }
-  const [groups, setGroups] = useState({ pages: false, pictures: false, videos: false });
-  const selected = (file: Media) => {
-    const kind = mediaGroup(file);
-    return kind !== 'frames' && groups[kind];
-  };
-  const sharedFiles = row.files.filter(selected);
-  const sharedUploads = files.filter(selected);
-  const sharedCount = sharedFiles.length + sharedUploads.length;
-  const pair = cleanPair(row);
-  const published = initial.publication;
   const publishHint = !row.value ? t('缺少成绩', 'Missing result')
     : row.state === 'clear' ? t('未见异常，无法举报', 'Marked clear')
     : row.start == null || row.end == null ? t('请先数帧', 'Set start and stop frames')
     : !row.issues.length ? t('请先在上方选择至少一项判罚', 'Select at least one penalty above') : '';
-  async function submit(deletion = false, publicationAction?: PublicationAction) {
+  async function submit(deletion = false, report = false) {
+    const publicationAction: PublicationAction | undefined = report ? { action: 'publish', named, screenshots }
+      : !changed ? undefined : named || screenshots ? { action: 'visibility', named, screenshots } : { action: 'withdraw' };
     if (saving) return;
     setError('');
     setSaving(true);
@@ -153,7 +132,7 @@ export default function Editor({ imageCache, person, initial, close, update, cou
       if (deletion) {
         await remove(person, initial, signal);
         update(initial, true);
-      } else update(await save(person, row, files, signal, { images: imageCache, progress, publicationAction, sharedUploads }));
+      } else update(await save(person, row, files, signal, { images: imageCache, progress, publicationAction }));
     } catch (e) {
       if (signal.aborted) return;
       setSaving(false);
@@ -186,31 +165,11 @@ export default function Editor({ imageCache, person, initial, close, update, cou
   }, []);
   const preview = (f: Media) => <Preview key={'id' in f ? f.id : files.indexOf(f) + f.name}
     imageCache={imageCache} file={f} phone={isVideoFrame(f) && phone} register={register} enlarge={() => setZoom(f)} discard={() => {
-      if (isVideoFrame(f)) setShare(false);
+      if ('id' in f && captureName.test(f.name)) setScreenshots(false);
       if ('id' in f) set({ ...row, files: row.files.filter(item => item !== f) });
       else setFiles(files.filter(item => item !== f));
     }} />;
   const title = t('数帧', 'Frame count');
-  const table = rulesFor(row.date);
-  const undecided = t('待定', 'TBD');
-  const release = table.earlyStop;
-  function issueButton(issue: TimingReview['issues'][number], choice?: A6cPenalty) {
-    const { code, penalty, detail } = table[issue];
-    const checked = row.issues.includes(issue) && (!choice || (row.a6cPenalty ?? release.penalty) === choice);
-    const exception = choice === release.exception;
-    return <Tooltip key={issue + (choice ?? '')} content={tr(detail).replace(/。|\. /g, end => end.trimEnd() + '\n').trim()}>{tip =>
-      <button {...tip} type="button" className="btn-secondary" aria-pressed={checked}
-        onKeyDown={event => { if (event.key === 'Escape' && tip['aria-describedby']) event.preventDefault(); }}
-        onClick={() => {
-          const selection = toggleIssue(row, issue, choice);
-          set({ ...row, ...selection, state: selection.issues.length ? 'suspected' : 'pending',
-            ...summarizeIssues(selection) });
-        }}>
-        {code && <span>{code}</span>}<b>{choice ?? penalty ?? undecided}</b>
-        {tr(exception ? release.exceptionLabel : issues[issue])}
-      </button>}
-    </Tooltip>;
-  }
   return <SettingsDialog label={zoom ? zoom.name : title}
     heading={zoom ? true : <button className="btn-secondary" type="button" disabled={dirty || saving} onClick={count}>
       {t('开始数帧', 'Count frames')}
@@ -233,13 +192,7 @@ export default function Editor({ imageCache, person, initial, close, update, cou
     <form className="trv" autoComplete="off" onSubmit={e => { e.preventDefault(); if (!saveHint) void submit(); }}>
       <fieldset disabled={saving}>
         <div className="trv-bar"><strong>{label(row, competitionName)}</strong>{row.date && <time>{row.date}</time>}</div>
-        {row.state === 'inconclusive' && <strong>{t('? 未知', '? Unknown')}</strong>}
-        {row.start != null && row.end != null && <div className="trv-bar">
-          {row.state === 'clear' && <strong className="trv-clear-label">{t('✓ 未见异常', '✓ No issues')}</strong>}
-          <span>{t('起表', 'Start')} #{row.start}</span><span>{t('拍表', 'Stop')} #{row.end}</span>
-          <span>{row.end - row.start} {t('帧', 'frames')}</span>{row.fps != null && <span>{row.fps.toFixed(2)} fps</span>}
-          {row.seconds && <span>{row.seconds}s</span>}{row.method === 'timestamp' && <span>{t('时间戳', 'Timestamp')}</span>}
-        </div>}
+        <Measurement row={row} />
         {!!clean.length && <>
           <div className="trv-bar">
             <strong>{t('纯画面', 'Video frames')}</strong>
@@ -267,105 +220,29 @@ export default function Editor({ imageCache, person, initial, close, update, cou
               add.some(f => !f.size || !REVIEW_MIMES.some(m => m === f.type))) {
               setError(t('请检查格式、大小和数量，最多 12 个附件', 'Check type, size and count. Up to 12 files.'));
             } else {
-              // New files never inherit consent from a previously selected group.
-              const next = { ...groups };
-              for (const file of add) {
-                const kind = mediaGroup(file);
-                if (kind !== 'frames') next[kind] = false;
-              }
-              setGroups(next);
               setFiles([...files, ...add]);
               setError('');
             }
           }} /></label>
-        {issuePhases.map(({ label, items }) => (
-          <div className="trv-phase" key={label.en} role="group" aria-label={tr(label)}>
-            <strong>{tr(label)}</strong>
-            <div className="trv-issues">
-              {items.map(issue => issue === 'earlyStop'
-                ? [issueButton(issue, release.penalty), issueButton(issue, release.exception)]
-                : issueButton(issue))}
-            </div>
-            {items.includes('earlyStop') && <small>
-              {t('A6c 二选一。', 'Choose one A6c outcome. ')}{tr(release.condition)}
-            </small>}
-          </div>
-        ))}
-        <div className="trv-bar">
-          <div className="trv-issues">{generalIssues.map(issue => issueButton(issue))}</div>
-          <div className="trv-verdict" role="status" aria-atomic="true">
-            <span>{t('相关条款', 'Regulations')} <strong>{row.rules || '—'}</strong></span>
-            <span>{t('建议判罚', 'Suggested penalty')} <strong>{row.recommendation || (row.issues.length ? undecided : '—')}</strong></span>
-          </div>
-        </div>
-        <details className="trv-guide">
-          <MoreToggle as="summary">{t('判罚说明', 'Penalty guide')}</MoreToggle>
-          <div>
-            {issuePhases.map(({ label, items }) => (
-              <section key={label.en}>
-                <strong>{tr(label)}</strong>
-                {items.map(issue => {
-                  const { code, penalty, detail } = table[issue];
-                  return <p key={issue}><strong>{code} {issue === 'earlyStop' ? release.penalty + ' / ' + release.exception : penalty} {tr(issues[issue])}</strong> {tr(detail)}</p>;
-                })}
-              </section>
-            ))}
-            <p><strong>A6b1 / A6b2 {t('跳停', 'Timer stops early')}</strong> {t(
-              '还原完成前跳停，读数小于 0.06 秒时应给予额外尝试。若 WCA 代表认定是故意停表或操作异常所致，则无需给予。读数大于或等于 0.06 秒时判 DNF，若代表认为计时器可能故障且选手并非故意停表，可给予额外尝试。',
-              'Before the puzzle is solved, a stop below 0.06 s requires an extra attempt unless the WCA Delegate finds a deliberate stop or unusual timer use. At 0.06 s or above, the result is DNF unless the Delegate grants an extra attempt for a possible malfunction without a deliberate stop.')}</p>
-            <p><strong>11f {t('视频证据', 'Video evidence')}</strong> {t(
-              '原则上按原速查看。慢放或逐帧分析须符合 11f1。11f2b 仅允许据此追加 A3c1、A4b 或 A4b1 的判罚，不能仅凭逐帧画面追加停表罚时。',
-              'Review at normal speed unless 11f1 allows slower playback. Under 11f2b, only A3c1, A4b and A4b1 penalties may be added from slow motion or frame analysis alone.')}</p>
-          </div>
-        </details>
+        <Judgment row={row} onChange={selection => {
+          set({ ...row, ...selection, state: selection.issues.length ? 'suspected' : 'pending', ...summarizeIssues(selection) });
+        }} />
         <label>{t('观察记录', 'Observations')}
           <textarea rows={3} maxLength={10000} value={row.notes} onChange={e => {
-            setShareNotes(false);
             set({ ...row, notes: e.target.value });
           }} />
         </label>
         <section className="trv trv-publish" aria-label={t('举报', 'Report')}>
-          {published && <div className="trv-bar">
-            <small>{[t('已公开', 'Published'), published.reporter || t('匿名', 'Anonymous'), published.images && t('含纯画面', 'With frames'),
-              published.notes && t('含备注', 'With notes'), !!published.fileIds?.length && t('附件', 'Files') + ' ' + published.fileIds.length].filter(Boolean).join('  ')}</small>
-            <button type="button" className="trv-remove" disabled={dirty}
-              onClick={() => void submit(false, { action: 'withdraw' })}>{t('撤回举报', 'Withdraw report')}</button>
-          </div>}
           <div className="trv-bar">
-            <BoolToggle label={t('公开', 'Public')} value={publish} onChange={changePublication} />
-            <BoolToggle label={t('已提交 WCA', 'Submitted to WCA')} value={row.submitted} onChange={submitted => set({ ...row, submitted })} />
-            {publish && <button type="button" className="btn-secondary trv-submit-report"
-              disabled={deleting || (share && (!pair || !urls.has(pair.start) || !urls.has(pair.stop)))}
-              onClick={() => {
-                setAttempted(true);
-                if (publishHint) return;
-                void submit(false, { action: 'publish', named, images: !!pair && share,
-                  notes: shareNotes, fileIds: sharedFiles.map(f => f.id) });
-              }}>
-              {published ? t('更新举报', 'Update report') : t('提交举报', 'Submit report')}</button>}
+            <BoolToggle label={t('公开举报人 ID', 'Show reporter ID')} value={named} onChange={setNamed} />
+            <BoolToggle label={t('公开视频截图', 'Show video screenshots')} value={screenshots}
+              disabled={!hasScreenshots} onChange={setScreenshots} />
           </div>
-          {publish && <div className="trv-bar trv-extras" role="group" aria-label={t('可选内容', 'Optional details')}>
-            <small>{t('附带', 'Include')}</small>
-            <button type="button" className="btn-secondary" aria-pressed={named}
-              onClick={() => setNamed(!named)}>{t('我的 WCA ID', 'My WCA ID')}</button>
-            {pair && <button type="button" className="btn-secondary" aria-pressed={share}
-              onClick={() => setShare(!share)}>{t('纯画面', 'Video frames')}</button>}
-            {(['pages', 'pictures', 'videos'] as const).map(kind => media.some(file => mediaGroup(file) === kind) &&
-              <button key={kind} type="button" className="btn-secondary" aria-pressed={groups[kind]}
-                onClick={() => setGroups({ ...groups, [kind]: !groups[kind] })}>
-                {kind === 'pages' ? t('整页截图', 'Page captures') : headings[kind]}
-              </button>)}
-            {!!row.notes.trim() && <button type="button" className="btn-secondary" aria-pressed={shareNotes}
-              onClick={() => setShareNotes(!shareNotes)}>{t('观察记录', 'Observations')}</button>}
-          </div>}
-          {attempted && publishHint && <small role="alert">{publishHint}</small>}
-          {sharedCount > 0 && <small>{t('原始附件可能含身份信息，请检查画面、声音和元数据。', 'Check original files for identifying visuals, audio and metadata.')}</small>}
-          {pair && share && <>
-            <small>{t('将附上这两张原图，请检查水印和拍摄角度。', 'Both original frames will be shared. Check watermarks and camera angles.')}</small>
-            <div className="trv-shared-frames">
-              {[pair.start, pair.stop].map(f => urls.get(f) && <img key={f.id} src={urls.get(f)} alt={f.name} />)}
-            </div>
-          </>}
+          <div className="trv-bar">
+            <BoolToggle label={t('已提交 WCA', 'Submitted to WCA')} value={row.submitted} onChange={submitted => set({ ...row, submitted })} />
+            {!publishHint && <button type="button" className="btn-secondary trv-submit-report" disabled={deleting}
+              onClick={() => void submit(false, true)}>{t('提交举报', 'Submit report')}</button>}
+          </div>
         </section>
         {error && <span role="alert">{error}</span>}
         <div className="trv-bar">

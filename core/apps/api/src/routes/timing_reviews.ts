@@ -1,15 +1,14 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
-import { createRequire } from 'node:module';
 import { isWcaIdFormat } from '@cuberoot/shared/account';
 import { insertNotifications } from '../utils/notify.js';
 import { ADMIN_WCA_IDS } from '@cuberoot/shared/admin';
 import {
   A6C_PENALTIES, REVIEW_CHUNK, REVIEW_ISSUES, REVIEW_MAX_FILE, REVIEW_MAX_FILES, REVIEW_MIMES, REVIEW_STATES,
-  cleanPair, resolveA6cPenalty, reviewKey, type GrantedPhoto, type PhotoSharingStatus, type ReportFacts, type ReportLine, type PublicReport, type ReviewFile, type ReviewData, type TimingReview,
+  SCREENSHOT_SLOTS, reviewScreenshots, resolveA6cPenalty, reviewKey, type CountedAttempt, type ShareRecipient, type GrantedPhoto, type GrantedReview, type PhotoSharingStatus, type ReportFacts, type ReportLine, type PublicReport, type ReviewData, type TimingReview,
 } from '@cuberoot/shared/timing-review';
-import { query, withTransaction, type QueryRunner } from '../db/connection.js';
+import { query, withTransaction } from '../db/connection.js';
 import { checkRateLimit } from '../utils/rate_limit.js';
 import { verifySession } from '../utils/session.js';
 
@@ -55,8 +54,9 @@ const frame = z.int().min(0).max(2147483647).nullable();
 const review = attempt.extend({
   publicationAction: z.discriminatedUnion('action', [
     z.object({ action: z.literal('withdraw') }),
-    z.object({ action: z.literal('publish'), named: z.boolean(), images: z.boolean(),
-      notes: z.boolean().default(false), fileIds: z.array(z.uuidv4()).max(REVIEW_MAX_FILES).default([]) }),
+    z.object({ action: z.literal('visibility'), named: z.boolean(), screenshots: z.boolean() }).strict(),
+    z.object({ action: z.literal('publish'), named: z.boolean(), screenshots: z.boolean().default(false),
+      images: z.literal(false).optional(), notes: z.literal(false).optional(), fileIds: z.array(z.never()).max(0).optional() }).strict(),
   ]).optional(),
   date: z.union([z.iso.date(), z.literal('')]), value: z.int().min(-2).max(2147483647),
   state: z.enum(REVIEW_STATES), issues: z.array(z.enum(REVIEW_ISSUES)).max(REVIEW_ISSUES.length),
@@ -76,12 +76,11 @@ const review = attempt.extend({
 const filePath = z.object({ file: z.uuidv4(), part: z.coerce.number().int().min(0).max(255) });
 const small = bodyLimit({ maxSize: 128 * 1024, onError: c => c.json({ error: 'Too large' }, 413) });
 
-type Snapshot = ReportFacts & {
-  reporter: string | null; notes?: string; attachments?: Pick<ReviewFile, 'id' | 'mime' | 'size'>[];
-};
-type Published = { snapshot: Snapshot; images: boolean };
-function publication({ snapshot, images }: Published): TimingReview['publication'] {
-  return { reporter: snapshot.reporter, images, notes: !!snapshot.notes, fileIds: snapshot.attachments?.map(f => f.id) ?? [] };
+type Published = { snapshot: ReportFacts & {
+  reporter: string | null; shots?: ReturnType<typeof reviewScreenshots>;
+} };
+function publication({ snapshot }: Published): TimingReview['publication'] {
+  return { reporter: snapshot.reporter, screenshots: !!snapshot.shots };
 }
 interface Row { publication?: TimingReview['publication']; id: string; entry: ReviewData; version: number; updated_at: Date }
 function serialize(row: Row): TimingReview {
@@ -106,9 +105,41 @@ timingReviewRoutes.get('/timing-reviews/shares/photos', async c => {
   const owner = c.get('reviewOwner');
   const [preview] = await query<Pick<PhotoSharingStatus, 'count' | 'revision'>>(
     ownedPhotos + ' SELECT * FROM preview', [owner]);
-  const viewers = await query<{ uid: string; count: number }>(`SELECT viewer_user_id AS uid, count(*)::int AS count
-    FROM timing_photo_shares WHERE owner_user_id=? GROUP BY viewer_user_id ORDER BY viewer_user_id`, [owner]);
-  return c.json({ ...preview, viewers: viewers.map(v => ({ uid: Number(v.uid), count: v.count })) } satisfies PhotoSharingStatus);
+  const viewers = await query<{ uid: string; count: number; ongoing: boolean }>(`
+    SELECT viewer_user_id AS uid, count(*)::int AS count, false AS ongoing FROM timing_photo_shares
+    WHERE owner_user_id=? GROUP BY viewer_user_id
+    UNION ALL
+    SELECT viewer_user_id, 0, true FROM timing_review_shares WHERE owner_user_id=?
+    ORDER BY uid`, [owner, owner]);
+  return c.json({ ...preview, viewers: viewers.map(v => ({
+    uid: Number(v.uid), count: v.ongoing ? preview.count : v.count, ongoing: v.ongoing ? true as const : undefined,
+  })) } satisfies PhotoSharingStatus);
+});
+
+// Search only public identities. Keep the query out of URLs and never return
+// private profile names, contact details, or another owner's sharing status.
+const recipientSearch = z.object({ query: z.string().trim().min(1).max(80) }).strict();
+timingReviewRoutes.post('/timing-reviews/shares/search', small, async c => {
+  const owner = c.get('reviewOwner');
+  checkRateLimit(String(owner), { bucket: 'timing-share-search', max: 60 });
+  const body = recipientSearch.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: 'Invalid search' }, 400);
+  const term = body.data.query.replace(/^(?:cuberoot\s*id|wca\s*id|id)\s*[:：#]?\s*(?=\d)/i, '').replace(/^#(?=\d)/, '');
+  const uid = /^\d+$/.test(term) && Number.isSafeInteger(Number(term)) ? Number(term) : null;
+  const rows = await query<Omit<ShareRecipient, 'uid'> & { uid: string }>(`
+    WITH search AS (SELECT ?::bigint AS uid, lower(?::text) AS term)
+    SELECT u.id AS uid, u.display_name AS name, u.wca_id AS "wcaId", w.name AS "wcaName"
+    FROM app_users u LEFT JOIN wca_users w ON w.wca_id=u.wca_id CROSS JOIN search q
+    WHERE u.id<>? AND u.merged_into_user_id IS NULL AND NOT u.forum_banned
+      AND NOT EXISTS (SELECT FROM user_blocks b WHERE
+        (b.blocker_user_id=u.id AND b.blocked_user_id=?) OR (b.blocker_user_id=? AND b.blocked_user_id=u.id))
+      AND (u.id=q.uid OR strpos(lower(u.display_name),q.term)>0 OR strpos(lower(u.wca_id),q.term)>0
+        OR strpos(lower(w.name),q.term)>0)
+    ORDER BY CASE WHEN u.id=q.uid THEN 0 WHEN lower(u.wca_id)=q.term THEN 1
+      WHEN lower(u.display_name)=q.term OR lower(w.name)=q.term THEN 2
+      WHEN starts_with(lower(u.display_name),q.term) OR starts_with(lower(w.name),q.term) THEN 3 ELSE 4 END,
+      lower(u.display_name),u.id LIMIT 12`, [uid, term, owner, owner, owner]);
+  return c.json(rows.map(row => ({ ...row, uid: Number(row.uid) })));
 });
 
 // Keep recipient IDs out of URLs, notifications and public report data.
@@ -116,9 +147,26 @@ const recipient = z.object({ uid: z.int().positive() });
 timingReviewRoutes.put('/timing-reviews/shares/photos', small, async c => {
   const owner = c.get('reviewOwner');
   checkRateLimit(String(owner), { bucket: 'timing-photo-share', max: 30 });
-  const body = recipient.extend({ revision: z.string().regex(/^[a-f0-9]{64}$/) }).strict()
-    .safeParse(await c.req.json().catch(() => null));
+  // Old clients only consented to a fixed set of images. Never infer ongoing access from a revision.
+  const body = z.union([
+    recipient.extend({ scope: z.literal('ongoing') }).strict(),
+    recipient.extend({ revision: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
+  ]).safeParse(await c.req.json().catch(() => null));
   if (!body.success || body.data.uid === owner) return c.json({ error: 'Invalid recipient' }, 400);
+  if ('scope' in body.data) {
+    const viewer = body.data.uid;
+    const [result] = await query<{ active: boolean }>(`
+      WITH eligible AS (SELECT id FROM app_users WHERE id=? AND merged_into_user_id IS NULL AND NOT forum_banned),
+      granted AS (
+        INSERT INTO timing_review_shares (owner_user_id,viewer_user_id)
+        SELECT ?,id FROM eligible ON CONFLICT DO NOTHING
+      ), upgraded AS (
+        DELETE FROM timing_photo_shares WHERE owner_user_id=? AND viewer_user_id IN (SELECT id FROM eligible)
+      )
+      SELECT EXISTS(SELECT FROM eligible) AS active`, [viewer, owner, owner]);
+    if (!result.active) return c.json({ error: 'Recipient unavailable' }, 404);
+    return c.json({ ok: true });
+  }
   const { uid, revision } = body.data;
   const [result] = await query<{ active: boolean; current: boolean }>(ownedPhotos + `,
     viewer AS (SELECT id FROM app_users WHERE id=? AND merged_into_user_id IS NULL AND NOT forum_banned),
@@ -126,6 +174,7 @@ timingReviewRoutes.put('/timing-reviews/shares/photos', small, async c => {
     granted AS (
       INSERT INTO timing_photo_shares (owner_user_id,viewer_user_id,file_id)
       SELECT p.owner_user_id,v.id,p.file_id FROM photos p CROSS JOIN viewer v CROSS JOIN confirmed
+      WHERE NOT EXISTS (SELECT FROM timing_review_shares s WHERE s.owner_user_id=p.owner_user_id AND s.viewer_user_id=v.id)
       ON CONFLICT DO NOTHING
     )
     SELECT EXISTS(SELECT FROM viewer) AS active, EXISTS(SELECT FROM confirmed) AS current`, [owner, uid, revision]);
@@ -137,12 +186,24 @@ timingReviewRoutes.put('/timing-reviews/shares/photos', small, async c => {
 timingReviewRoutes.delete('/timing-reviews/shares/photos', small, async c => {
   const body = recipient.strict().safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: 'Invalid recipient' }, 400);
-  await query('DELETE FROM timing_photo_shares WHERE owner_user_id=? AND viewer_user_id=?',
-    [c.get('reviewOwner'), body.data.uid]);
+  const owner = c.get('reviewOwner');
+  const viewer = body.data.uid;
+  await query(`WITH revoked AS (
+    DELETE FROM timing_review_shares WHERE owner_user_id=? AND viewer_user_id=?
+  ) DELETE FROM timing_photo_shares WHERE owner_user_id=? AND viewer_user_id=?`,
+    [owner, viewer, owner, viewer]);
   return c.json({ ok: true });
 });
 
 timingReviewRoutes.get('/timing-photos/inbox', async c => {
+  const subject = c.req.query('person');
+  const key = c.req.query('attempt');
+  const scoped = subject !== undefined || key !== undefined;
+  if (scoped && (!person.safeParse(subject).success || !key || !/^[a-zA-Z0-9_-]{1,100}(?:[|][a-zA-Z0-9_-]{1,100}){2}[|](?:[1-9][0-9]?|100)$/.test(key))) {
+    return c.json({ error: 'Invalid attempt' }, 400);
+  }
+  const filter = scoped ? 'AND r.subject_id=? AND r.attempt_key=?' : '';
+  const params = scoped ? [c.get('reviewOwner'), subject!, key!] : [c.get('reviewOwner')];
   const photos = await query<GrantedPhoto>(`SELECT s.id AS "shareId", r.subject_id AS subject,
     r.entry->>'compId' AS "compId", r.entry->>'eventId' AS "eventId", r.entry->>'round' AS round,
     (r.entry->>'attempt')::int AS attempt, (r.entry->>'value')::int AS value, r.entry->>'date' AS date,
@@ -152,8 +213,21 @@ timingReviewRoutes.get('/timing-photos/inbox', async c => {
     JOIN timing_reviews r ON r.id=c.review_id AND r.owner_user_id=s.owner_user_id
     CROSS JOIN LATERAL jsonb_array_elements(r.entry->'files') WITH ORDINALITY AS files(f,idx)
     WHERE s.viewer_user_id=? AND (f->>'id')::uuid=s.file_id AND f->>'mime' IN ('image/png','image/jpeg','image/webp')
-    ORDER BY date DESC, subject, r.attempt_key, idx`, [c.get('reviewOwner')]);
-  return c.json(photos);
+    ${filter} ORDER BY date DESC, subject, r.attempt_key, idx`, params);
+  if (c.req.query('ongoing') !== '1') return c.json(photos);
+  // Resolve current records at read time, including notes-only reviews. Never send
+  // the owner, recipient list, original names, or the rest of the private entry.
+  const reviews = await query<GrantedReview>(`SELECT r.subject_id AS subject,
+    r.entry->>'compId' AS "compId", r.entry->>'eventId' AS "eventId", r.entry->>'round' AS round,
+    (r.entry->>'attempt')::int AS attempt, (r.entry->>'value')::int AS value, r.entry->>'date' AS date,
+    r.entry->>'notes' AS notes,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('grantId', s.id, 'fileId', f->>'id',
+      'size', f->'size', 'mime', f->>'mime') ORDER BY idx)
+      FROM jsonb_array_elements(r.entry->'files') WITH ORDINALITY AS files(f,idx)), '[]'::jsonb) AS files
+    FROM timing_review_shares s JOIN timing_reviews r ON r.owner_user_id=s.owner_user_id
+    WHERE s.viewer_user_id=? AND (jsonb_array_length(r.entry->'files')>0 OR trim(r.entry->>'notes')<>'')
+    ${filter} ORDER BY date DESC, subject, r.attempt_key`, params);
+  return c.json({ photos, reviews });
 });
 
 // A share UUID is a lookup key, never a bearer capability. Recheck on every part.
@@ -169,10 +243,22 @@ timingReviewRoutes.get('/timing-photos/files/:file/:part', async c => {
   return c.body(new Uint8Array(chunk.content));
 });
 
+timingReviewRoutes.get('/timing-photos/media/:grant/:file/:part', async c => {
+  const path = filePath.extend({ grant: z.uuidv4() }).safeParse(c.req.param());
+  if (!path.success) return c.json({ error: 'Invalid file' }, 400);
+  const [chunk] = await query<{ content: Buffer }>(`SELECT c.content FROM timing_review_shares s
+    JOIN timing_review_chunks c ON c.owner_user_id=s.owner_user_id
+    WHERE s.viewer_user_id=? AND s.id=? AND c.file_id=? AND c.part=? AND c.review_id IS NOT NULL`,
+    [c.get('reviewOwner'), path.data.grant, path.data.file, path.data.part]);
+  if (!chunk) return c.json({ error: 'Not found' }, 404);
+  c.header('Content-Type', 'application/octet-stream');
+  return c.body(new Uint8Array(chunk.content));
+});
+
 timingReviewRoutes.get('/timing-reviews/:person', async c => {
   const subject = c.req.param('person');
   if (!person.safeParse(subject).success) return c.json({ error: 'Invalid subject' }, 400);
-  const rows = await query<Row & Published>(`SELECT r.*, p.snapshot, p.start_png IS NOT NULL AS images
+  const rows = await query<Row & Published>(`SELECT r.*, p.snapshot
     FROM timing_reviews r LEFT JOIN timing_reports p ON p.review_id=r.id
     WHERE owner_user_id=? AND subject_id=? ORDER BY updated_at DESC`,
     [c.get('reviewOwner'), subject]);
@@ -242,25 +328,18 @@ timingReviewRoutes.put('/timing-reviews/:person', small, async c => {
       await q(`DELETE FROM timing_review_chunks WHERE review_id=? AND NOT EXISTS
         (SELECT FROM jsonb_array_elements(?::text::jsonb) f WHERE (f->>'id')::uuid = file_id)`,
         [row.id, JSON.stringify(entry.files)]);
-      // Only an explicit action replaces a snapshot. Rotate its URL even on a named-to-anonymous edit.
+      // Visibility never gates the result itself. Changing consent rotates all old image URLs.
       if (publicationAction) {
         await q('DELETE FROM timing_reports WHERE review_id=?', [row.id]);
-        if (publicationAction.action === 'publish') {
+        if (publicationAction.action !== 'withdraw') {
           const reporter = publicationAction.named ? c.get('signer') : null;
-          const pair = publicationAction.images ? cleanPair(entry) : null;
-          if (publicationAction.images && !pair) throw new IncompleteUpload();
-          const first = pair ? await publicPng(q, owner, row.id, pair.start) : null;
-          const last = pair ? await publicPng(q, owner, row.id, pair.stop) : null;
-          const attachments = entry.files.filter(f => publicationAction.fileIds.includes(f.id))
-            .map(({ id, mime, size }) => ({ id, mime, size }));
-          if (attachments.length !== publicationAction.fileIds.length) throw new IncompleteUpload();
-          const snapshot: Snapshot = { ...facts(entry), reporter,
-            notes: publicationAction.notes ? entry.notes.trim() || undefined : undefined,
-            attachments: attachments.length ? attachments : undefined };
-          await q(`INSERT INTO timing_reports(review_id,snapshot,start_png,stop_png)
-            VALUES (?,?::text::jsonb,?,?)`, [row.id, JSON.stringify(snapshot), first, last]);
-          row.publication = publication({ snapshot, images: !!pair });
-          await insertNotifications({
+          const shots = publicationAction.screenshots ? reviewScreenshots(entry) : undefined;
+          if (shots && !Object.keys(shots).length) throw new IncompleteUpload();
+          const snapshot = { ...facts(entry), reporter, shots };
+          await q(`INSERT INTO timing_reports(review_id,snapshot)
+            VALUES (?,?::text::jsonb)`, [row.id, JSON.stringify(snapshot)]);
+          row.publication = publication({ snapshot });
+          if (publicationAction.action === 'publish') await insertNotifications({
             recipients: [...ADMIN_WCA_IDS], kind: 'timing_report', actorKey: '', actorName: '',
             title: subject, excerpt: [entry.compId, entry.eventId, 'R' + entry.round, 'A' + entry.attempt].join(' '),
             link: '/wca/persons/' + subject + '#r-' + [entry.compId, entry.eventId, entry.round].join('-'),
@@ -269,13 +348,15 @@ timingReviewRoutes.put('/timing-reviews/:person', small, async c => {
         }
       } else {
         const [current] = await q<Published>(
-          'SELECT snapshot, start_png IS NOT NULL AS images FROM timing_reports WHERE review_id=?', [row.id]);
-        // Remove deleted grants atomically. Rotate URLs so an old slot cannot serve another file.
-        const shared = current?.snapshot.attachments;
-        if (shared?.some(f => !entry.files.some(file => file.id === f.id))) {
-          current.snapshot.attachments = shared.filter(f => entry.files.some(file => file.id === f.id));
-          await q('UPDATE timing_reports SET id=gen_random_uuid(), snapshot=?::text::jsonb WHERE review_id=?',
-            [JSON.stringify(current.snapshot), row.id]);
+          'SELECT snapshot FROM timing_reports WHERE review_id=?', [row.id]);
+        if (current?.snapshot.shots) {
+          const approved = current.snapshot.shots;
+          const active = reviewScreenshots(entry);
+          if (SCREENSHOT_SLOTS.some(slot => approved[slot] !== active[slot])) {
+            // Recounting must never publish replacement images automatically.
+            delete current.snapshot.shots;
+            await q("UPDATE timing_reports SET id=gen_random_uuid(), snapshot=snapshot-'shots' WHERE review_id=?", [row.id]);
+          }
         }
         if (current) row.publication = publication(current);
       }
@@ -303,40 +384,34 @@ function facts(row: ReportFacts): ReportFacts {
   return { compId, eventId, round, attempt, date, value, issues, a6cPenalty, start, end };
 }
 
-// Clean frame pairs are always re-encoded without source metadata.
-async function publicPng(q: QueryRunner, owner: number, reviewId: string, file: ReviewFile) {
-  if (file.size > 48 * REVIEW_CHUNK) throw new IncompleteUpload();
-  const parts = await q<{ content: Buffer }>(`SELECT content FROM timing_review_chunks
-    WHERE owner_user_id=? AND review_id=? AND file_id=? ORDER BY part`, [owner, reviewId, file.id]);
-  try {
-    // Resolve the native decoder from this release's photo runtime. A static
-    // import would inline the package in the API bundle without its platform binary.
-    const worker = new URL(import.meta.url.endsWith('/server.bundle.js')
-      ? './photo-runtime/worker.mjs' : '../../dist/photo-runtime/worker.mjs', import.meta.url);
-    const sharp = createRequire(worker)('sharp') as typeof import('sharp').default;
-    const image = sharp(Buffer.concat(parts.map(p => p.content)), { limitInputPixels: 36_000_000 });
-    if ((await image.metadata()).format !== 'png') throw new IncompleteUpload();
-    return await image.png().toBuffer();
-  } catch {
-    throw new IncompleteUpload();
-  }
+// All readers see the same saved measurements. Free text, uploads, grants and
+// account IDs are excluded by construction, including on historical entries.
+async function results(subject: string, key?: string): Promise<PublicReport[]> {
+  const rows = await query<{ entry: ReviewData; snapshot: Published['snapshot'] | null; id: string }>(
+    `SELECT r.entry, p.id, p.snapshot FROM timing_reviews r LEFT JOIN timing_reports p ON p.review_id=r.id
+     WHERE r.subject_id=? ${key ? 'AND r.attempt_key=?' : ''}
+       AND ((r.entry->>'end')::int > (r.entry->>'start')::int OR r.entry->>'state'='inconclusive')
+     ORDER BY r.entry->>'date' DESC, r.attempt_key, (jsonb_array_length(r.entry->'issues') > 0) DESC,
+       (r.entry->>'end' IS NOT NULL) DESC, r.updated_at DESC, r.id`, key ? [subject, key] : [subject]);
+  return rows.map(({ entry, snapshot, id }) => {
+    const { fps, seconds, method } = entry;
+    const state = entry.issues.length ? 'suspected' : entry.state;
+    const slots = SCREENSHOT_SLOTS.filter(slot => snapshot?.shots?.[slot]);
+    return { ...facts(entry), state, fps, seconds, method, reporter: snapshot?.reporter ?? null,
+      screenshots: key && slots.length ? { id, slots } : undefined };
+  });
+}
+
+function reportLines(rows: CountedAttempt[]): ReportLine[] {
+  return rows.filter(r => r.issues.length && r.start != null && r.end != null)
+    .map(r => ({ ...facts(r), state: r.state, reporter: r.reporter }));
 }
 
 timingReviewRoutes.get('/timing-reviews/report/:person', async c => {
   const subject = c.req.param('person');
   if (!person.safeParse(subject).success) return c.json({ error: 'Invalid subject' }, 400);
-  const owner = c.get('reviewOwner');
-  const rows = await query<{ source: ReviewData; mine: boolean }>(`SELECT
-    CASE WHEN r.owner_user_id=? THEN r.entry ELSE p.snapshot END AS source, r.owner_user_id=? AS mine
-    FROM timing_reviews r LEFT JOIN timing_reports p ON p.review_id=r.id
-    WHERE subject_id=? AND (r.owner_user_id=? OR p.id IS NOT NULL)`, [owner, owner, subject, owner]);
-  // Only the owner's results grid requests private, non-penalty marks.
-  const includeClear = c.req.query('includeClear') === '1';
-  const lines: ReportLine[] = rows.filter(({ source, mine }) => source.state === 'clear'
-    ? includeClear && mine && source.start != null && source.end != null && source.end > source.start
-    : source.issues.length > 0 || (includeClear && mine && source.state === 'inconclusive'))
-    .map(({ source, mine }) => ({ ...facts(source), state: mine ? source.state : 'published' }));
-  return c.json(lines);
+  const rows = await results(subject);
+  return c.json(c.req.query('includeClear') === '1' ? rows : reportLines(rows));
 });
 
 timingReviewRoutes.use('/timing-reports/*', async (c, next) => {
@@ -347,52 +422,41 @@ timingReviewRoutes.use('/timing-reports/*', async (c, next) => {
   await next();
 });
 
-// Public summaries can only read the last intentionally published snapshot.
-// Never return account identifiers, notes or attachments in the summary.
+timingReviewRoutes.get('/timing-reports/:person/attempts', async c => {
+  const subject = c.req.param('person');
+  if (!person.safeParse(subject).success) return c.json({ error: 'Invalid subject' }, 400);
+  const attempts = new Map<string, CountedAttempt>();
+  for (const row of await results(subject)) {
+    const key = reviewKey(row);
+    if (!attempts.has(key)) attempts.set(key, row);
+  }
+  return c.json([...attempts.values()]);
+});
+
 timingReviewRoutes.get('/timing-reports/:person', async c => {
   const subject = c.req.param('person');
   if (!person.safeParse(subject).success) return c.json({ error: 'Invalid subject' }, 400);
-  const rows = await query<Pick<Published, 'snapshot'>>(
-    `SELECT p.snapshot FROM timing_reports p JOIN timing_reviews r ON r.id=p.review_id
-      WHERE r.subject_id=?`, [subject]);
-  return c.json(rows.map(({ snapshot }): ReportLine => ({ ...facts(snapshot), state: 'published' })));
+  return c.json(reportLines(await results(subject)));
 });
 
 timingReviewRoutes.get('/timing-reports/:person/:compId/:eventId/:round/:attempt', async c => {
   const path = z.object({ person, compId: id, eventId: id, round: id, attempt: z.coerce.number().int().min(1).max(100) })
     .safeParse(c.req.param());
   if (!path.success) return c.json({ error: 'Invalid attempt' }, 400);
-  const rows = await query<Published & { id: string }>(
-    `SELECT p.id, p.snapshot, p.start_png IS NOT NULL AS images
-     FROM timing_reports p JOIN timing_reviews r ON p.review_id=r.id
-     WHERE r.subject_id=? AND r.attempt_key=?`, [path.data.person, reviewKey(path.data)]);
-  return c.json(rows.map(({ id, snapshot, images }): PublicReport => ({
-    ...facts(snapshot), reporter: snapshot.reporter, images: images ? id : null, notes: snapshot.notes,
-    attachments: snapshot.attachments?.map(({ size, mime }, index) => ({ reportId: id, index, size, mime })),
-  })));
+  return c.json(await results(path.data.person, reviewKey(path.data)));
 });
 
-// Only resolve a slot inside a live publication. Never accept a private file ID from the viewer.
-timingReviewRoutes.get('/timing-reports/attachment/:id/:index/:part', async c => {
-  const path = z.object({ id: z.uuidv4(), index: z.coerce.number().int().min(0).max(REVIEW_MAX_FILES - 1),
-    part: filePath.shape.part }).safeParse(c.req.param());
-  if (!path.success) return c.json({ error: 'Invalid attachment' }, 400);
-  const [row] = await query<{ content: Buffer }>(`SELECT c.content FROM timing_reports p
-    JOIN timing_review_chunks c ON c.review_id=p.review_id
-      AND c.file_id=(p.snapshot->'attachments'->CAST(? AS integer)->>'id')::uuid
-    WHERE p.id=? AND c.part=?`, [path.data.index, path.data.id, path.data.part]);
-  if (!row) return c.json({ error: 'Not found' }, 404);
-  c.header('Content-Type', 'application/octet-stream');
-  c.header('Content-Disposition', 'attachment');
-  return c.body(new Uint8Array(row.content));
-});
-
-timingReviewRoutes.get('/timing-reports/image/:id/:end', async c => {
-  const path = z.object({ id: z.uuidv4(), end: z.enum(['start', 'stop']) }).safeParse(c.req.param());
-  if (!path.success) return c.json({ error: 'Invalid image' }, 400);
-  const column = path.data.end === 'start' ? 'start_png' : 'stop_png';
-  const [row] = await query<{ content: Buffer | null }>(`SELECT ${column} AS content FROM timing_reports WHERE id=?`, [path.data.id]);
-  if (!row?.content) return c.json({ error: 'Not found' }, 404);
+// Only a slot explicitly approved for this report may resolve to a PNG. Legacy
+// public attachments, user-supplied file IDs and grant IDs are never accepted.
+timingReviewRoutes.get('/timing-reports/image/:id/:slot', async c => {
+  const path = z.object({ id: z.uuidv4(), slot: z.enum(SCREENSHOT_SLOTS) }).safeParse(c.req.param());
+  if (!path.success) return c.json({ error: 'Not found' }, 404);
+  const parts = await query<{ content: Buffer }>(`SELECT c.content FROM timing_reports p
+    JOIN timing_review_chunks c ON c.review_id=p.review_id AND c.file_id=(p.snapshot->'shots'->>CAST(? AS text))::uuid
+    WHERE p.id=? ORDER BY c.part`, [path.data.slot, path.data.id]);
+  if (!parts.length || parts.length > 48) return c.json({ error: 'Not found' }, 404);
+  const data = Buffer.concat(parts.map(part => part.content));
+  if (!data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return c.json({ error: 'Not found' }, 404);
   c.header('Content-Type', 'image/png');
-  return c.body(new Uint8Array(row.content));
+  return c.body(new Uint8Array(data));
 });

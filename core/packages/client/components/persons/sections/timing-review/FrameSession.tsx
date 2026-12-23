@@ -46,7 +46,7 @@ export default function FrameSession({ imageCache, person, row, close, details, 
           noFrames && row.start != null && t('清除原帧号', 'Clear previous marks'),
           mark === 'clear' && uploads.length !== row.files.length && t('删除数帧截图', 'Delete frame captures'),
           (row.issues.length || row.rules || row.recommendation) && t('清除判罚', 'Clear penalties'),
-          row.publication && t('撤回举报', 'Withdraw the report'),
+          row.publication && t('取消公开举报人 ID 和截图', 'Hide reporter ID and screenshots'),
         ].filter(Boolean);
         if (changes.length) {
           source.postMessage({ type: 'review-retry', warning: changes.join(t('、', ', ')) + t('？', '?') }, location.origin);

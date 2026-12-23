@@ -7,6 +7,7 @@ import { useT } from '@/hooks/useT';
 import { copyClipboardText } from '@/lib/clipboard';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { formatWcaResult } from '@/lib/wca-format-result';
+import AppLink from '@/components/AppLink';
 import MoreToggle from '@/components/MoreToggle';
 import { type CompetitionName, eventName, loadReport, states } from './review';
 import { issueLabel, summarizeIssues } from './judging';
@@ -58,8 +59,7 @@ export default function AutoReport({ person, name, records, competitionName }: {
   if (!data) return <p>{t('正在生成数帧报告…', 'Preparing frame count report…')}</p>;
   if (!data.length) return <section className="trv trv-report">
     <strong>{t('自动报告', 'Automatic report')}</strong>
-    <small>{!personal ? t('暂无公开的数帧报告。', 'No published frame counts yet.') : t('选中判罚项目并保存后，疑点会自动汇总到这里。其他用户主动公开的举报也会列入报告。',
-      'Save an attempt with a selected issue to include it here. Reports shared by other users also appear here.')}</small>
+    <small>{t('暂无可显示的判罚建议', 'No suggested penalties to show.')}</small>
   </section>;
   const count = new Set(data.map(reviewKey)).size;
   const lines = [[displayCuberName(name, isZh), person, t('数帧报告', 'Frame count report')].join('  '),
@@ -85,10 +85,7 @@ export default function AutoReport({ person, name, records, competitionName }: {
       <span role="status">{feedback}</span>
       <button type="button" className="btn-primary" onClick={copy}>{t('复制报告', 'Copy report')}</button>
     </div>
-    <small>{!personal ? t('仅显示公开的数帧结果。建议判罚供参考，最终以官方处理为准。',
-      'Published frame counts only. Official decisions take precedence over suggestions.')
-      : t('汇总自己的数帧疑点和其他用户公开的举报。建议判罚供参考，最终以官方处理为准。',
-      'Your flagged attempts and reports shared by others. Official decisions take precedence over suggestions.')}</small>
+    <small>{t('建议判罚仅供参考，最终以官方处理为准。', 'Official decisions take precedence over suggested penalties.')}</small>
     <div className="trv-report-scroll">
       <table aria-label={t('自动报告', 'Automatic report')}>
         <thead><tr>
@@ -103,7 +100,7 @@ export default function AutoReport({ person, name, records, competitionName }: {
             </div></th></tr>}
             <tr>
               <td>{attempt}</td><td>{result}</td><td><b>{rules}</b> {names}</td>
-              <td><strong>{adjusted}</strong></td><td>{frames || '—'}</td><td>{status}</td>
+              <td><strong>{adjusted}</strong></td><td>{frames || '—'}</td><td>{status}{row.reporter && <> <AppLink href={'/wca/persons/' + row.reporter}>{row.reporter}</AppLink></>}</td>
             </tr>
           </tbody>)}
       </table>

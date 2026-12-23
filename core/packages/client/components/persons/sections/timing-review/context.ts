@@ -1,12 +1,13 @@
 import { createContext } from 'react';
-import type { ReviewAttempt } from '@cuberoot/shared/timing-review';
+import type { CountedAttempt, ReviewAttempt } from '@cuberoot/shared/timing-review';
 
-export type ReviewMarker = { clear?: string; unknown?: string; issue?: string };
+export type ReviewMarker = { clear?: string; unknown?: string; issue?: string; counted?: CountedAttempt };
 
 export const ReviewContext = createContext<{
   person: string;
   markers: ReadonlyMap<string, ReviewMarker>;
-  open?: (attempt: ReviewAttempt, signal: AbortSignal) => Promise<void>;
+  canEdit: boolean;
+  open: (attempt: ReviewAttempt, signal: AbortSignal) => Promise<void>;
 } | null>(null);
 
 export const states = {

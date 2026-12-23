@@ -33,7 +33,6 @@ export default function Overview({ person, records, edit, competitionName }: { c
     } catch { if (!signal.aborted) setError(true); }
     finally { setBusy(false); }
   }
-  if (!records.length) return <p>{t('还没有数帧记录。在成绩中选择一把即可开始数帧。', 'No frame counts yet. Select an attempt to start counting frames.')}</p>;
   return <div className="trv">
     <div className="trv-bar">
       <button className="btn-secondary" aria-pressed={!state} onClick={() => setState('')}>{t('全部', 'All')} {records.length}</button>

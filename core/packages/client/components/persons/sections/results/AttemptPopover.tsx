@@ -213,13 +213,15 @@ export function AttemptPopover({
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const marker = bodyProps.reviewTarget?.marker;
-  const description = marker && [marker.clear, marker.unknown, marker.issue].filter(Boolean).join(' / ');
+  const counted = marker?.counted;
+  const marked = marker?.issue || (counted && counted.state !== 'clear' && counted.state !== 'inconclusive');
+  const description = marker?.issue || marker?.clear || marker?.unknown || (counted && tr({ zh: '已数帧', en: 'Counted' }));
 
   return (
     <>
       <button
         type="button"
-        className={`${cls ?? ''} ${hasRecon ? reconClassName : plainClassName}${marker?.issue ? ' trv-marked' : ''}`}
+        className={`${cls ?? ''} ${hasRecon ? reconClassName : plainClassName}${marked ? ' trv-marked' : ''}`}
         style={triggerReset}
         aria-description={description}
         title={description ?? tr({ zh: '点击查看 / 复盘 / 编辑', en: 'Click to view / reconstruct / edit' })}
@@ -372,7 +374,7 @@ function AttemptPopoverBody({
             <X size={16} />
           </button>
         </div>
-        {reportPath && <Suspense fallback={null}><PublicReports path={reportPath} /></Suspense>}
+        {reportPath && !reviewTarget?.marker?.counted && <Suspense fallback={null}><PublicReports path={reportPath} /></Suspense>}
         {/* ① 复盘 + 动画演示(内嵌播放器 + 解法);没复盘 → 去复盘 */}
         {showReconSection ? (
           <div style={reconSectionStyle}>
@@ -537,7 +539,7 @@ function AttemptPopoverBody({
             {tr({ zh: '编辑变更记录…', en: 'Edit change record…' })}
           </button>
         )}
-        {reviewTarget && review?.open && review.person === reviewTarget.personId && (
+        {reviewTarget && review && (review.canEdit || reviewTarget.marker?.counted) && review.person === reviewTarget.personId && (
           <button type="button" className="wp-att-menu-action" style={actionStyle}
             disabled={busy || reviewState === 'loading'} onClick={openReview}>
             <span>{reviewState === 'loading' ? tr({ zh: '正在读取数帧记录…', en: 'Loading frame count…' })
@@ -546,7 +548,8 @@ function AttemptPopoverBody({
             {reviewTarget.marker && <small className="trv-marker-label">
               {reviewTarget.marker.clear && <span className="trv-clear-label">{reviewTarget.marker.clear}</span>}
               {reviewTarget.marker.unknown && <span className="trv-unknown">? {reviewTarget.marker.unknown}</span>}
-              {reviewTarget.marker.issue}
+              {reviewTarget.marker.issue ?? (reviewTarget.marker.counted && !reviewTarget.marker.clear && !reviewTarget.marker.unknown
+                ? tr({ zh: '已数帧', en: 'Counted' }) : null)}
             </small>}
             <ChevronRight size={15} style={{ flexShrink: 0, opacity: 0.55 }} />
           </button>

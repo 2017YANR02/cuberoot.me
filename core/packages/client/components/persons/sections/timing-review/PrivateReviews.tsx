@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { reviewKey, type ReportLine, type TimingReview } from '@cuberoot/shared/timing-review';
+import { reviewKey, type CountedAttempt, type ReportLine, type TimingReview } from '@cuberoot/shared/timing-review';
 import type { WcaCompetition } from '@/lib/wca-person-api';
 import { localizeCompName } from '@/lib/comp-localize';
 import { useFlagData } from '@/hooks/useFlagData';
@@ -14,6 +14,7 @@ import PhotoSharing from './PhotoSharing';
 import Editor from './Editor';
 import FrameSession from './FrameSession';
 import Overview from './Overview';
+import CountedAttempts, { AttemptDetails, useCountedAttempts } from './CountedAttempts';
 import AutoReport from './AutoReport';
 import './review.css';
 
@@ -22,6 +23,9 @@ export default function PersonReviews({ canEdit, person, personName, overview, c
   person: string; overview: boolean; children: ReactNode; onResults: () => void;
 }) {
   const t = useT();
+  const [revision, setRevision] = useState(0);
+  const counted = useCountedAttempts(person, revision);
+  const [details, view] = useState<CountedAttempt | null>(null);
   const [retry, setRetry] = useState(0);
   const [failed, setFailed] = useState(false);
   const [images] = useState(() => new ReviewImages());
@@ -29,7 +33,7 @@ export default function PersonReviews({ canEdit, person, personName, overview, c
   const [editor, edit] = useState<TimingReview | null>(null);
   const [frame, count] = useState<TimingReview | null>(null);
   const isZh = useLang() === 'zh';
-  useFlagData(overview || editor || frame ? 'names' : false);
+  useFlagData(overview || details || editor || frame ? 'names' : false);
   const names = useMemo(() => new Map([...(liveComps ?? []), ...(comps ?? [])].map(c => [c.id, c.name])), [comps, liveComps]);
   const competitionName: CompetitionName = ({ compId, date }) =>
     localizeCompName(compId, names.get(compId) || compId, isZh, { date });
@@ -43,10 +47,11 @@ export default function PersonReviews({ canEdit, person, personName, overview, c
     }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
   }, [person, overview, retry, canEdit]);
-  // One summary request for the entire table. Attachments and notes stay lazy.
+  // Fall back to the report while the new list API rolls out.
   const [report, setReport] = useState<ReportLine[]>([]);
+  const needReport = counted.failed;
   useEffect(() => {
-    if (overview) return;
+    if (overview || !needReport) return;
     let request: AbortController | undefined;
     function refresh() {
       request?.abort();
@@ -58,46 +63,53 @@ export default function PersonReviews({ canEdit, person, personName, overview, c
     refresh();
     window.addEventListener('focus', refresh);
     return () => { request?.abort(); window.removeEventListener('focus', refresh); };
-  }, [person, overview, canEdit]);
+  }, [person, overview, canEdit, needReport]);
   const markers = useMemo(() => {
     const labels = new Map<string, ReviewMarker>();
-    const rows = records ? [...records, ...report.filter(r => r.state === 'published')] : report;
+    const rows = needReport ? (records ?? report) : counted.attempts ?? [];
     for (const row of rows) {
       const key = reviewKey(row);
-      if (row.state === 'inconclusive' && !row.issues.length && canEdit) {
-        labels.set(key, { ...labels.get(key), unknown: t('未知', 'Unknown') });
-        continue;
+      if (labels.has(key)) continue;
+      const mark: ReviewMarker = { counted: row };
+      if (row.state === 'clear') mark.clear = t('已数帧，未见异常', 'Frame count checked, no issues found');
+      else if (row.state === 'inconclusive') mark.unknown = t('未知', 'Unknown');
+      else if (row.issues?.length) {
+        const { rules, recommendation } = summarizeIssues(row);
+        mark.issue = t('判罚建议', 'Suggested penalty') + ': ' + (recommendation || t('待定', 'TBD')) + (rules ? ' (' + rules + ')' : '');
       }
-      if (row.state === 'clear') {
-        if (canEdit && row.start != null && row.end != null && row.end > row.start) {
-          labels.set(key, { ...labels.get(key), clear: t('已数帧，未见异常', 'Frame count checked, no issues found') });
-        }
-        continue;
-      }
-      if (!row.issues.length) continue;
-      const { rules, recommendation } = summarizeIssues(row);
-      const source = row.state === 'published' ? t('用户举报', 'User report') : t('判罚建议', 'Suggested penalty');
-      const label = `${source}: ${recommendation || t('待定', 'TBD')}${rules ? ` (${rules})` : ''}`;
-      const previous = labels.get(key);
-      labels.set(key, { ...previous, issue: [previous?.issue, label].filter(Boolean).join(' / ') });
+      labels.set(key, mark);
     }
     return labels;
-  }, [records, report, canEdit, t]);
+  }, [counted.attempts, records, report, needReport, t]);
   const context = useMemo(() => ({
     markers,
     person,
-    open: !canEdit ? undefined : async (attempt: Parameters<typeof newEntry>[0], signal: AbortSignal) => {
-      // Reading ordinary results should never fetch the user's private archive.
-      const rows = records ?? await load(person, signal);
-      if (signal.aborted) return;
-      if (!records) setRecords(rows);
+    canEdit,
+    open: async (attempt: Parameters<typeof newEntry>[0], signal: AbortSignal) => {
       const key = reviewKey(attempt);
+      const summary = markers.get(key)?.counted;
+      if (!canEdit) {
+        if (summary) view(summary);
+        return;
+      }
+      const rows = records ?? await load(person, signal).catch(error => {
+        if (!summary) throw error;
+        return null;
+      });
+      if (signal.aborted) return;
+      if (!rows) {
+        if (summary) view(summary);
+        return;
+      }
+      if (!records) setRecords(rows);
       const existing = rows.find(row => reviewKey(row) === key);
       if (existing) edit(existing);
+      else if (summary) view(summary);
       else count(newEntry(attempt));
     },
   }), [person, records, markers, canEdit]);
   function update(r: TimingReview, deleted = false) {
+    setRevision(n => n + 1);
     const previous = editor ?? frame;
     for (const f of previous?.files ?? []) {
       if (deleted || !r.files.some(next => next.id === f.id)) images.forget(f.id);
@@ -118,10 +130,19 @@ export default function PersonReviews({ canEdit, person, personName, overview, c
         <PhotoSharing canEdit={canEdit} competitionName={competitionName} />
         {canEdit && feedback}
       </div>
-      {(!canEdit || records) && <AutoReport person={person} name={personName} competitionName={competitionName} records={records ?? undefined} />}
+      <CountedAttempts {...counted} competitionName={competitionName} view={view} />
+      {(!canEdit || records || failed) && <AutoReport person={person} name={personName} competitionName={competitionName} records={records ?? undefined} />}
       {!canEdit && <ReviewAccess />}
-      {records && <Overview person={person} competitionName={competitionName} records={records} edit={edit} />}
+      {!!records?.length && <section className="trv">
+        <strong>{t('我的记录', 'My reviews')}</strong>
+        <Overview person={person} competitionName={competitionName} records={records} edit={edit} />
+      </section>}
     </> : <ReviewContext.Provider value={context}>{children}</ReviewContext.Provider>}
+    {details && <AttemptDetails person={person} row={details} competitionName={competitionName} close={() => view(null)}
+      start={canEdit && records && !records.some(r => reviewKey(r) === reviewKey(details)) ? () => {
+        view(null);
+        count(newEntry(details));
+      } : undefined} />}
     {editor && <Editor imageCache={images} person={person} competitionName={competitionName} initial={editor} close={() => edit(null)} update={update}
       count={() => { count(editor); edit(null); }} />}
     {frame && <FrameSession imageCache={images} person={person} competitionName={competitionName} row={frame} close={() => count(null)}

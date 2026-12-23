@@ -216,6 +216,7 @@ export const NOT_USER_OWNED: Readonly<Record<string, string>> = {
   user_pets: '私人宠物领养与养成数据通过 user_id 外键随 app_users 级联删',
   drive_members: '网盘访问权限随 app_users 级联删',
   timing_photo_shares: '数帧图片私密共享授权随共享方分块或接收方账号外键级联删除（0438）',
+  timing_review_shares: '数帧持续共享授权随共享方或接收方账号外键级联删除（0439）',
   timing_reports: '举报快照与公开图片随提交者的数帧记录级联删除',
   timing_reviews: '仅归审查人所有，随其账号级联删除，不属于被审查选手',
   timing_review_chunks: '仅归审查人所有，随其账号或审查记录级联删除',
