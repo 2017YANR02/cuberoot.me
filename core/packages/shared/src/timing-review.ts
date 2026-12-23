@@ -50,7 +50,7 @@ export type PublicationAction = { action: 'publish'; named: boolean; images: boo
 
 export function cleanPair(row: Pick<ReviewData, 'files' | 'start' | 'end'>) {
   // Never combine frames from different captures, even when their numbers coincide.
-  const captureId = row.files.findLast(f => f.captureId)?.captureId;
+  const captureId = row.files.slice().reverse().find(f => f.captureId)?.captureId;
   if (!captureId) return null;
   const find = (name: string) => row.files.find(f => f.captureId === captureId && f.mime === 'image/png' && f.name === name);
   const start = find('video-start-' + row.start + '.png');
