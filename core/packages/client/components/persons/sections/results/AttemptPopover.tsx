@@ -163,7 +163,10 @@ const videoAddBtnStyle: CSSProperties = {
   background: 'var(--accent)', color: 'var(--accent-foreground, #fff)', border: 'none', borderRadius: 6,
 };
 
+const PublicReports = lazy(() => import('../timing-review/PublicReports'));
+
 interface AttemptPopoverProps {
+  reportPath?: string;
   value: number;
   eventId: string;
   penalty?: number;
@@ -236,7 +239,7 @@ export function AttemptPopover({
 // ── 懒挂载层:承载复盘 / 编辑 / 视频 / 定位的全部重逻辑 ──────────────────
 // 仅在对应那把成绩被点开时挂载;卸载即清空全部编辑/复盘 state(无需手动 reset)。
 function AttemptPopoverBody({
-  anchorRef, onClose,
+  anchorRef, onClose, reportPath,
   value, eventId, penalty, penaltyNote, reconHref, hasRecon, reconId,
   canEdit, isAdmin, isOwner, onEdit, onSetOriginal, onSetPenalty, onEditRecord, video,
 }: Omit<AttemptPopoverProps, 'cls' | 'oldValues' | 'rankBadge' | 'reconClassName' | 'plainClassName' | 'showOldBelow'> & {
@@ -391,6 +394,7 @@ function AttemptPopoverBody({
             <X size={16} />
           </button>
         </div>
+        {reportPath && <Suspense fallback={null}><PublicReports path={reportPath} /></Suspense>}
         {/* ① 复盘 + 动画演示(内嵌播放器 + 解法);没复盘 → 去复盘 */}
         {showReconSection ? (
           <div style={reconSectionStyle}>

@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { REVIEW_ISSUES, REVIEW_STATES, reviewKey, type TimingReview } from '@cuberoot/shared/timing-review';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
-import { label, issues, states, eventName } from './review';
+import { type CompetitionName, label, issues, states, eventName } from './review';
 
-export default function Overview({ person, records, edit }: { person: string; records: TimingReview[]; edit: (row: TimingReview) => void }) {
+export default function Overview({ person, records, edit, competitionName }: { competitionName: CompetitionName; person: string; records: TimingReview[]; edit: (row: TimingReview) => void }) {
   const t = useT();
   const [state, setState] = useState('');
   const [search, setSearch] = useState('');
@@ -19,7 +19,7 @@ export default function Overview({ person, records, edit }: { person: string; re
   useEffect(() => () => controller.current?.abort(), []);
   const filtered = records.filter(r => (!state || r.state === state) && (!event || event === r.eventId)
     && (!issue || r.issues.some(i => i === issue)) && (!submission || (submission === 'sent') === r.submitted)
-    && [r.date, label(r), r.notes, r.rules, r.outcome].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
+    && [r.date, r.compId, label(r, competitionName), r.notes, r.rules, r.recommendation].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
   const subset = filtered.filter(r => selected.has(reviewKey(r)));
   const exportRows = selected.size ? subset : filtered;
   async function download(format: 'md' | 'xlsx' | 'pdf') {
@@ -28,11 +28,11 @@ export default function Overview({ person, records, edit }: { person: string; re
     const { signal } = controller.current = new AbortController();
     try {
       const { exportReviews } = await import('./export');
-      await exportReviews(format, person, exportRows, signal);
+      await exportReviews(format, person, exportRows, signal, competitionName);
     } catch { if (!signal.aborted) setError(true); }
     finally { setBusy(false); }
   }
-  if (!records.length) return <p>{t('还没有私密记录。在成绩中选择一把即可开始数帧。', 'No private reviews yet. Select an attempt to start counting frames.')}</p>;
+  if (!records.length) return <p>{t('还没有数帧记录。在成绩中选择一把即可开始数帧。', 'No frame counts yet. Select an attempt to start counting frames.')}</p>;
   return <div className="trv">
     <div className="trv-bar">
       <button className="btn-secondary" aria-pressed={!state} onClick={() => setState('')}>{t('全部', 'All')} {records.length}</button>
@@ -45,8 +45,8 @@ export default function Overview({ person, records, edit }: { person: string; re
         <option value="">{t('所有项目', 'All events')}</option>
         {[...new Set(records.map(r => r.eventId))].map(e => <option key={e} value={e}>{eventName(e)}</option>)}
       </select>
-      <select aria-label={t('核对项', 'Issue')} value={issue} onChange={e => setIssue(e.target.value)}>
-        <option value="">{t('全部核对项', 'All issues')}</option>
+      <select aria-label={t('判罚项目', 'Issue')} value={issue} onChange={e => setIssue(e.target.value)}>
+        <option value="">{t('全部判罚项目', 'All issues')}</option>
         {REVIEW_ISSUES.map(i => <option key={i} value={i}>{tr(issues[i])}</option>)}
       </select>
       <select aria-label={t('提交状态', 'Submission')} value={submission} onChange={e => setSubmission(e.target.value)}>
@@ -58,12 +58,12 @@ export default function Overview({ person, records, edit }: { person: string; re
       const key = reviewKey(row);
       return <div key={key} className="trv-item">
         {/* allow-checkbox: 批量选择本次导出记录 */}
-        <input type="checkbox" aria-label={t('选择', 'Select') + ' ' + label(row)} checked={selected.has(key)} onChange={() => {
+        <input type="checkbox" aria-label={t('选择', 'Select') + ' ' + label(row, competitionName)} checked={selected.has(key)} onChange={() => {
           const next = new Set(selected);
           if (!next.delete(key)) next.add(key);
           setSelected(next);
         }} />
-        <button className="trv-open" onClick={() => edit(row)}><small>{row.date}</small><strong>{label(row)}</strong>
+        <button className="trv-open" onClick={() => edit(row)}><small>{row.date}</small><strong>{label(row, competitionName)}</strong>
           <span>{tr(states[row.state])}</span><span>{row.issues.map(i => tr(issues[i])).join(', ')}</span>
           {row.start != null && <small>#{row.start} – #{row.end}</small>}
           <small>{t('附件', 'Files')} {row.files.length}</small>
@@ -77,7 +77,7 @@ export default function Overview({ person, records, edit }: { person: string; re
       {(['md','xlsx','pdf'] as const).map(f => <button className="btn-secondary" disabled={busy || !exportRows.length} key={f} onClick={() => download(f)}>
         {f === 'pdf' ? t('打印 / PDF（含截图）', 'Print / PDF with images') : f.toUpperCase()}</button>)}
     </div>
-    <small>{t('导出文件包含私密资料，请妥善保管。', 'Exports contain private data. Keep them secure.')}</small>
+    <small>{t('请妥善保管导出的记录和附件。', 'Keep exported records and attachments secure.')}</small>
     {error && <span role="alert">{t('导出失败，请重试', 'Export failed. Try again.')}</span>}
   </div>;
 }

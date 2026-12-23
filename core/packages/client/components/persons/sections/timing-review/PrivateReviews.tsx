@@ -1,16 +1,22 @@
 'use client';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { reviewKey, type TimingReview } from '@cuberoot/shared/timing-review';
+import type { WcaCompetition } from '@/lib/wca-person-api';
+import { localizeCompName } from '@/lib/comp-localize';
+import { useFlagData } from '@/hooks/useFlagData';
+import { useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
 import BoolToggle from '@/components/BoolToggle';
-import { ReviewContext } from './context';
-import { newEntry, load } from './review';
+import { ReviewContext, ReviewToolsContext } from './context';
+import { newEntry, load, type CompetitionName } from './review';
 import Editor from './Editor';
 import FrameSession from './FrameSession';
 import Overview from './Overview';
+import AutoReport from './AutoReport';
 import './review.css';
 
-export default function PrivateReviews({ person, overview, children, onResults }: {
+export default function PrivateReviews({ person, personName, overview, children, onResults, comps, liveComps }: {
+  personName: string; comps: WcaCompetition[] | null; liveComps?: WcaCompetition[] | null;
   person: string; overview: boolean; children: ReactNode; onResults: () => void;
 }) {
   const t = useT();
@@ -21,6 +27,11 @@ export default function PrivateReviews({ person, overview, children, onResults }
   const [editor, edit] = useState<TimingReview | null>(null);
   const [frame, count] = useState<TimingReview | null>(null);
   const active = overview || enabled;
+  const isZh = useLang() === 'zh';
+  useFlagData(active ? 'names' : false);
+  const names = useMemo(() => new Map([...(liveComps ?? []), ...(comps ?? [])].map(c => [c.id, c.name])), [comps, liveComps]);
+  const competitionName: CompetitionName = ({ compId, date }) =>
+    localizeCompName(compId, names.get(compId) || compId, isZh, { date });
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
@@ -45,22 +56,30 @@ export default function PrivateReviews({ person, overview, children, onResults }
     edit(null);
     count(null);
   }
+  const feedback = failed ? <>
+    <span role="alert">{t('无法读取数帧记录，请检查登录状态和服务连接', 'Frame counts unavailable. Check your session and connection.')}</span>
+    <button type="button" className="btn-secondary" onClick={() => setRetry(n => n + 1)}>{t('重试', 'Retry')}</button>
+  </> : !records ? t('正在读取…', 'Loading…') : null;
   return <>
-    <div className="trv trv-bar">
-      {overview ? <button type="button" className="btn-secondary" onClick={() => { setEnabled(true); onResults(); }}>
-        {t('从成绩选择一把', 'Select an attempt from results')}</button>
-        : <BoolToggle value={enabled} onChange={setEnabled} label={t('私密数帧', 'Private frame review')} />}
-      {active && (failed ? <>
-        <span role="alert">{t('无法读取私密记录，请检查登录状态和服务连接', 'Private reviews unavailable. Check your session and connection.')}</span>
-        <button type="button" className="btn-secondary" onClick={() => setRetry(n => n + 1)}>{t('重试', 'Retry')}</button>
-      </> : !records ? t('正在读取…', 'Loading…') : !overview &&
-        t('点成绩开始数帧，点已标记的成绩查看记录', 'Select a time to count frames or a marked time to view its review'))}
-    </div>
-    {overview && records && <Overview person={person} records={records} edit={edit} />}
-    {!overview && <ReviewContext.Provider value={context}>{children}</ReviewContext.Provider>}
-    {editor && <Editor person={person} initial={editor} close={() => edit(null)} update={update}
+    {overview ? <>
+      <div className="trv trv-bar">
+        <button type="button" className="btn-secondary" onClick={() => { setEnabled(true); onResults(); }}>
+          {t('从成绩选择一把', 'Select an attempt from results')}</button>
+        {feedback}
+      </div>
+      {records && <AutoReport person={person} name={personName} competitionName={competitionName} records={records} />}
+      {records && <Overview person={person} competitionName={competitionName} records={records} edit={edit} />}
+    </> : <ReviewToolsContext.Provider value={
+      <div className="trv-bar trv-tools">
+        {enabled && feedback}
+        <BoolToggle value={enabled} onChange={setEnabled} label={t('数帧', 'Frame count')} />
+      </div>
+    }>
+      <ReviewContext.Provider value={context}>{children}</ReviewContext.Provider>
+    </ReviewToolsContext.Provider>}
+    {editor && <Editor person={person} competitionName={competitionName} initial={editor} close={() => edit(null)} update={update}
       count={() => { count(editor); edit(null); }} />}
-    {frame && <FrameSession person={person} row={frame} close={() => count(null)}
+    {frame && <FrameSession person={person} competitionName={competitionName} row={frame} close={() => count(null)}
       details={() => { edit(frame); count(null); }}
       saved={row => { update(row); edit(row); }} />}
   </>;

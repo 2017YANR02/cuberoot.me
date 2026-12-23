@@ -4,7 +4,7 @@
 //   2. 趋势 (成绩趋势折线 + 排名历史曲线,两图叠放)
 //   3. 分布 动态分布可视化 (DistributionViz)
 
-import { memo, useState, useEffect, useMemo, useCallback, useId } from 'react';
+import { memo, useState, useEffect, useMemo, useContext, useCallback, useId } from 'react';
 import { useResultMetricTransition } from './useResultMetricTransition';
 import Link from '@/components/AppLink';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -29,6 +29,7 @@ import { useAoxrWorldRecords } from '../../logic/use-aoxr-records';
 import { ROUND_ORDER, PERSON_ROUND_HINT, resultRoundLabel, resultPlacement, roundClass } from '@/lib/wca-round-meta';
 import { attemptHistoryStyle, AttemptsList } from './AttemptsList';
 import { AverageValueCell } from './AverageValueCell';
+import { ReviewToolsContext } from '../timing-review/context';
 import { AttemptRanksToggle } from './AttemptRanksToggle';
 import { computeReconTimingMean, findReconForAttempt, rowHasReconStats, computeReconRoundAvg, type ReconAttemptInfo } from '@/lib/recon-attempt-lookup';
 import { AvgDec } from '@/components/wca-results/AvgDec';
@@ -82,6 +83,7 @@ type ReconFilter = 'all' | 'recon' | 'timing';
 const PREVIEW_COMPETITION_LIMIT = 10;
 
 export default function ByEventView({ profile, results, comps, reconLookup, eventId, isZh, showAttemptRanks = true, onToggleAttemptRanks, femaleRecordLookup }: Props) {
+  const reviewTools = useContext(ReviewToolsContext);
   const t = (zh: string, en: string) => (isZh ? zh : en);
   // 3 选一:成绩(轮次表)/ 趋势(成绩+排名两图)/ 分布。
   // 默认落「成绩」—— 打开项目即见结果表,且 #r- 深链锚点所在的表默认已挂载。
@@ -148,6 +150,7 @@ export default function ByEventView({ profile, results, comps, reconLookup, even
           className={`wp-subsubtab-btn ${view === 'distviz' ? 'is-active' : ''}`}
           onClick={() => setView('distviz')}
         >{t('分布', 'Distribution')}</button>
+        {reviewTools}
       </div>
 
       {view === 'trend' && (

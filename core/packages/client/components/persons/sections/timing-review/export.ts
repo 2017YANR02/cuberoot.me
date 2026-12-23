@@ -1,16 +1,17 @@
 import type { TimingReview } from '@cuberoot/shared/timing-review';
 import { formatWcaResult } from '@/lib/wca-format-result';
-import { issues, states, readFile } from './review';
+import { type CompetitionName, issues, states, readFile } from './review';
 
 const both = (pair: {zh: string; en: string}) => pair.zh + ' / ' + pair.en;
-const headers = ['WCA ID','日期 / Date','比赛 / Competition','项目 / Event','轮次 / Round','把次 / Attempt','成绩 / Result',
-  '核对状态 / Review status','核对项 / Issues','条款 / Rules','建议判罚 / Suggested penalty','起表帧 / Start','拍表帧 / Stop',
-  'FPS','输入秒数 / Seconds','方法 / Method','观察记录 / Observations','提交 / Submitted','官方结果及来源 / Official outcome and source',
-  '附件 / Files'];
-export async function exportReviews(format: 'md' | 'xlsx' | 'pdf', person: string, rows: TimingReview[], signal: AbortSignal) {
-  const values = rows.map(r => [person,r.date,r.compId,r.eventId,r.round,r.attempt,formatWcaResult(r.value,r.eventId,'single'),
-    both(states[r.state]),r.issues.map(i => both(issues[i])).join(', '),r.rules,r.recommendation,r.start,r.end,r.fps,
-    r.seconds,r.method,r.notes,r.submitted ? '是 / Yes' : '否 / No',r.outcome,r.files.map(f => f.name).join(', ')]);
+const columns = ['WCA ID','日期 / Date','比赛 / Competition','比赛 ID / Competition ID','项目 / Event','轮次 / Round','把次 / Attempt','成绩 / Result',
+  '数帧状态 / Status','判罚项目 / Issues','条款 / Rules','建议判罚 / Suggested penalty','起表帧 / Start','拍表帧 / Stop',
+  'FPS','输入秒数 / Seconds','方法 / Method','观察记录 / Observations','提交 / Submitted'];
+export async function exportReviews(format: 'md' | 'xlsx' | 'pdf', person: string, rows: TimingReview[], signal: AbortSignal, competitionName: CompetitionName) {
+  const withOutcome = rows.some(r => r.outcome);
+  const headers = [...columns, ...(withOutcome ? ['官方结果及来源 / Official outcome and source'] : []), '附件 / Files'];
+  const values = rows.map(r => [person,r.date,competitionName(r),r.compId,r.eventId,r.round,r.attempt,formatWcaResult(r.value,r.eventId,'single'),
+    both(states[r.state]),r.issues.map(i => both(issues[i])).join(', '),r.rules,r.recommendation,r.start,r.end,r.fps?.toFixed(2),
+    r.seconds,r.method,r.notes,r.submitted ? '是 / Yes' : '否 / No',...(withOutcome ? [r.outcome] : []),r.files.map(f => f.name).join(', ')]);
   const text = values.map(fields => fields.map((v,i) => v != null && v !== '' ? headers[i] + '    ' + v : '').filter(Boolean).join('\n'));
   signal.throwIfAborted();
   if (format === 'pdf') {
@@ -55,7 +56,7 @@ export async function exportReviews(format: 'md' | 'xlsx' | 'pdf', person: strin
   }
   signal.throwIfAborted();
   const link = document.createElement('a');
-  link.download = person + '-private.' + format;
+  link.download = person + '-frame-count.' + format;
   link.href = URL.createObjectURL(blob);
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);

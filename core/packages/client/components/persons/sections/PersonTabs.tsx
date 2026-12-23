@@ -2,8 +2,7 @@
 // 选手页主导航；成绩内部负责按项目 / 按比赛切换。
 // URL 通过 ?tab= 持久化.
 
-import { isAdminWcaId } from '@cuberoot/shared/admin';
-import { useAuthUser, getRolePreview } from '@/lib/auth-store';
+import ReviewAccess, { useReviewAccount } from './timing-review/ReviewAccess';
 import { useQueryState, parseAsStringEnum } from 'nuqs';
 import { Suspense, lazy, useState, useMemo, useEffect } from 'react';
 import type { WcaPersonProfile, WcaResultRow, WcaCompetition } from '@/lib/wca-person-api';
@@ -27,8 +26,8 @@ const MilestonesTab = lazy(() => import('./MilestonesTab'));
 const LitCitiesTab = lazy(() => import('./LitCitiesTab'));
 const MiscTab = lazy(() => import('./MiscTab'));
 
-type TabKey = 'group-awards' | 'results' | 'records' | 'podiums' | 'events' | 'milestones' | 'cities' | 'misc';
-const TAB_KEYS: TabKey[] = ['results', 'records', 'podiums', 'group-awards', 'events', 'milestones', 'cities', 'misc'];
+type TabKey = 'group-awards' | 'results' | 'records' | 'podiums' | 'events' | 'milestones' | 'cities' | 'misc' | 'reviews';
+const TAB_KEYS: TabKey[] = ['results', 'records', 'podiums', 'group-awards', 'events', 'milestones', 'cities', 'misc', 'reviews'];
 
 interface Props {
   profile: WcaPersonProfile;
@@ -44,11 +43,8 @@ interface Props {
 
 export default function PersonTabs({ profile, results, comps, liveResults, liveComps, reconLookup, isZh, femaleRecordLookup }: Props) {
   const t = useT();
-  const user = useAuthUser();
-  const privateKey = user?.uid && isAdminWcaId(user.wcaId) && !getRolePreview()
-    ? [user.uid, profile.person.wca_id].join('/') : null;
-  const [reviewTab, setReviewTab] = useState<string | null>(null);
-  const reviewing = !!privateKey && reviewTab === privateKey;
+  const user = useReviewAccount();
+  const privateKey = user ? [user.uid, user.wcaId, profile.person.wca_id].join('/') : null;
   const awards = useGroupAwards('persons', profile.person.wca_id);
   const hasAwards = !!awards.data?.rows.length;
   // tab 切换 push 进历史 → 后退能在选手页 tab 间返回(nuqs 自动同步,无需手写 popstate)
@@ -56,7 +52,7 @@ export default function PersonTabs({ profile, results, comps, liveResults, liveC
     'tab',
     parseAsStringEnum<TabKey>(TAB_KEYS).withDefault('results').withOptions({ history: 'push' }),
   );
-  useEffect(() => { setReviewTab(null); }, [privateKey, active]);
+  const reviewing = active === 'reviews';
   // 内容为空的 tab 置灰提示。首条有效官方成绩就是 PR,无需重复跑完整排名计算。
   const recordsEmpty = useMemo(
     () => !!results && !results.some((r) => !r.live && (r.best > 0 || r.average > 0)),
@@ -93,23 +89,21 @@ export default function PersonTabs({ profile, results, comps, liveResults, liveC
     events: t('项目统计', 'Event Stats'),
     milestones: t('里程碑', 'Milestones'),
     cities: t('点亮城市', 'Cities'),
+    reviews: t('数帧', 'Frame count'),
     misc: t('杂项', 'Misc'),
   };
 
   const resultsPanel = <ResultsTab profile={profile} results={results} comps={comps} liveResults={liveResults} liveComps={liveComps} reconLookup={reconLookup} isZh={isZh} femaleRecordLookup={femaleRecordLookup} />;
   return (
     <section className="wp-card wp-tabs-card">
-      <ProfileTabs<TabKey | 'reviews'> active={reviewing ? 'reviews' : effectiveActive} onChange={key => {
-        setReviewTab(key === 'reviews' ? privateKey : null);
-        if (key !== 'reviews') void setActive(key);
-      }} items={[...visibleTabs.map(value => ({ value, label: labels[value], disabled: tabEmpty(value) })),
-        ...(privateKey ? [{ value: 'reviews' as const, label: t('私密核对', 'Private reviews') }] : [])]} />
+      <ProfileTabs<TabKey> active={effectiveActive} onChange={key => void setActive(key)}
+        items={visibleTabs.map(value => ({ value, label: labels[value], disabled: tabEmpty(value) }))} />
       <div className="wp-tab-body">
         <Suspense fallback={<ContentSkeleton variant="table" />}>
           {privateKey && (reviewing || effectiveActive === 'results')
-            ? <PrivateReviews key={privateKey} person={profile.person.wca_id} overview={reviewing}
-                onResults={() => { setReviewTab(null); void setActive('results'); }}>{resultsPanel}</PrivateReviews>
-            : effectiveActive === 'results' && resultsPanel}
+            ? <PrivateReviews key={privateKey} personName={profile.person.name} person={profile.person.wca_id} overview={reviewing} comps={comps} liveComps={liveComps}
+                onResults={() => void setActive('results')}>{resultsPanel}</PrivateReviews>
+            : reviewing ? <ReviewAccess /> : effectiveActive === 'results' && resultsPanel}
           {!reviewing && <>
           {effectiveActive === 'records' && <RecordsTab profile={profile} results={results} comps={comps} isZh={isZh} />}
           {effectiveActive === 'podiums' && hasPodiums && <ChampionshipPodiumsTab rows={podiumRows!} isZh={isZh} />}

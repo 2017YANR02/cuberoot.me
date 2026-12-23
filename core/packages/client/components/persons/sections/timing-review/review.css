@@ -1,5 +1,8 @@
 .trv { display:grid; gap:14px; min-width:0; color:var(--foreground); font-size:14px; line-height:1.45; }
 .trv-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; overflow-wrap:anywhere; }
+.trv-bar.trv-tools { margin-inline-start:auto; align-self:center; justify-content:flex-end; font-size:13px; color:var(--muted-foreground); }
+.trv-editor > div { align-self:stretch; min-width:0; }
+.trv-grid:empty { display:none; }
 .wp-tab-body > .trv-bar { margin:0 0 14px; font-size:13px; color:var(--muted-foreground); }
 .trv-bar strong { margin-inline-end:auto; }
 .trv-bar > .btn-primary { margin-inline-start:auto; }
@@ -38,3 +41,57 @@ body:has(.trv-session[open]) { overflow:hidden; }
 .trv-open:hover strong { color:var(--accent); }
 .trv-item strong { margin-inline-end:auto; font-variant-numeric:tabular-nums; }
 .trv-item small { color:var(--muted-foreground); }
+
+.trv-issues {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,204px),1fr));
+  gap:8px;
+}
+.trv-issues .btn-secondary {
+  display:flex; align-items:center; justify-content:center; gap:8px;
+  min-height:40px; padding:8px 12px; font-variant-numeric:tabular-nums;
+}
+.trv-issues .btn-secondary span { color:var(--muted-foreground); font-size:13px; }
+.trv-issues .btn-secondary:is([aria-pressed=true],:focus-visible) span,
+.trv-issues .btn-secondary:focus-visible, .trv-guide summary:is(:hover,:focus-visible) { color:var(--accent); }
+.trv-verdict { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px 16px; font-size:13px; }
+.trv-verdict span,.trv-guide { color:var(--muted-foreground); }
+.trv-verdict strong { margin-inline-start:6px; font-size:14px; color:var(--foreground); overflow-wrap:anywhere; }
+.trv-guide { font-size:13px; line-height:1.55; }
+.trv-guide summary { width:fit-content; }
+.trv-guide div { display:grid; gap:8px; padding-top:8px; }
+.trv-guide p { margin:0; }
+.trv-guide strong { color:var(--foreground); margin-inline-end:4px; }
+.trv-archive .trv-grid { padding-top:10px; }
+.trv-archive summary { width:fit-content; font-size:13px; }
+.trv-archive summary:is(:hover,:focus-visible) { color:var(--accent); }
+.trv-file .trv-bar > a.btn-secondary { margin-inline-start:auto; padding:5px 12px; text-decoration:none; }
+.trv fieldset > small { color:var(--muted-foreground); }
+.trv-publish { border-block:1px solid var(--border-default); padding-block:12px; }
+.trv-publish .trv { margin-top:10px; gap:10px; }
+.trv-publish small,.trv-report small { color:var(--muted-foreground); font-size:13px; }
+.trv-publish button.btn-secondary { margin-inline-start:auto; }
+.trv-report { margin-bottom:16px; }
+.trv-report pre { max-height:44vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; margin:0; font:inherit; font-variant-numeric:tabular-nums; }
+.trv-public,.trv-public > div { display:grid; gap:4px; white-space:normal; overflow-wrap:anywhere; }
+.trv-public { padding:0 14px 12px; text-align:start; font-size:13px; }
+.trv-public small { color:var(--muted-foreground); }
+.trv-public > div { border-top:1px solid var(--border-default); padding-top:8px; margin-top:4px; }
+.trv-shared-frames { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.trv-shared-frames img { width:100%; display:block; border-radius:6px; cursor:zoom-in; }
+.trv-publish .trv-shared-frames { max-width:360px; }
+.trv-publish .trv-shared-frames img { cursor:default; }
+.trv-access { padding-block:18px; justify-items:start; }
+.trv-access > strong,.trv-report .trv-bar > strong { font-size:18px; }
+.trv-access .btn-primary { margin-inline-start:0; }
+.trv-report { gap:10px; border-bottom:1px solid var(--border-default); padding-bottom:18px; margin-block:18px; }
+.trv-report-scroll { overflow:auto; max-height:48vh; }
+.trv-report table { width:100%; font-variant-numeric:tabular-nums; border-spacing:0; font-size:13px; }
+.trv-report :is(th,td) { text-align:start; white-space:nowrap; padding:10px 12px; }
+.trv-report thead th,.trv-report time { color:var(--muted-foreground); font-weight:400; }
+.trv-report tbody th { background:var(--muted); }
+.trv-report tbody td { border-bottom:1px solid var(--border-default); }
+.trv-report td strong { color:var(--accent); }
+.trv-report time { margin-inline-start:auto; }
+.trv-report summary { width:fit-content; font-size:13px; }
+.trv-report pre { padding-block-start:12px; }

@@ -121,6 +121,7 @@ export function AttemptsList({
         ) : (
           <AttemptPopover
             key={i}
+            reportPath={[personId, compId, eventId, roundTypeId, i + 1].map(encodeURIComponent).join('/')}
             value={a}
             eventId={eventId}
             penalty={pen}
