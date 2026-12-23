@@ -12,6 +12,10 @@
   padding-block: 12px;
   margin-block: -12px;
   overscroll-behavior-inline: contain;
+  --segment-mask: linear-gradient(to right, transparent, black min(25%, var(--segment-left, 0px)),
+    black calc(100% - min(25%, var(--segment-right, 0px))), transparent);
+  -webkit-mask-image: var(--segment-mask);
+  mask-image: var(--segment-mask);
 }
 .site-segment-label {
   display: flex;

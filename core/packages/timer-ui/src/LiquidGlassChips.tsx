@@ -39,6 +39,11 @@ export default function LiquidGlassChips<T extends Key>(props: Props<T>) {
     if (!labels.length) return;
     const nativeWidth = parseFloat(getComputedStyle(bar).getPropertyValue('--lg-tab-width'));
     if (!nativeWidth) return;
+    const updateEdges = () => {
+      const remaining = host.scrollWidth - host.clientWidth - host.scrollLeft;
+      host.style.setProperty('--segment-left', `${Math.max(0, Math.min(28, host.scrollLeft))}px`);
+      host.style.setProperty('--segment-right', `${Math.max(0, Math.min(28, remaining))}px`);
+    };
     const fit = () => {
       const minimum = Math.ceil(Math.max(...labels.map(label => label.offsetWidth))) + 12;
       const preferred = Math.max(nativeWidth, minimum);
@@ -50,7 +55,9 @@ export default function LiquidGlassChips<T extends Key>(props: Props<T>) {
       if (slot === nativeWidth) bar.style.removeProperty('--lg-tab-width');
       else bar.style.setProperty('--lg-tab-width', `${slot}px`);
       host.toggleAttribute('data-overflow', minimum * labels.length > available);
+      updateEdges();
     };
+    host.addEventListener('scroll', updateEdges, { passive: true });
     fit();
     // Font changes can resize both the labels and their observed parent.
     // Keep the first layout synchronous, then batch later writes outside observer delivery.
@@ -64,6 +71,9 @@ export default function LiquidGlassChips<T extends Key>(props: Props<T>) {
     observer.observe(host);
     labels.forEach(label => observer.observe(label));
     return () => {
+      host.removeEventListener('scroll', updateEdges);
+      host.style.removeProperty('--segment-left');
+      host.style.removeProperty('--segment-right');
       observer.disconnect();
       if (frame) cancelAnimationFrame(frame);
       host.style.removeProperty('width');
@@ -78,8 +88,9 @@ export default function LiquidGlassChips<T extends Key>(props: Props<T>) {
     if (!host?.hasAttribute('data-overflow') || !button) return;
     const bounds = host.getBoundingClientRect();
     const selected = button.getBoundingClientRect();
-    if (selected.left < bounds.left) host.scrollLeft += selected.left - bounds.left;
-    else if (selected.right > bounds.right) host.scrollLeft += selected.right - bounds.right;
+    const inset = Math.min(28, Math.max(0, (bounds.width - selected.width) / 2));
+    if (selected.left < bounds.left + inset) host.scrollLeft += selected.left - bounds.left - inset;
+    else if (selected.right > bounds.right - inset) host.scrollLeft += selected.right - bounds.right + inset;
   }, [keys, props.value]);
 
   // Glisse 1.0 accepts labels and keys. Preserve the native disabled button
