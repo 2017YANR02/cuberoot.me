@@ -12,10 +12,11 @@
  *  只登记路径 + 描述,不写 Demo。
  * ────────────────────────────────────────────────────────────────────────── */
 
-import { useState, useEffect, type ReactNode } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { tr } from '@/i18n/tr';
+import OverlayScrollbar from '@/components/OverlayScrollbar';
 import ChatBubbleDemo from './_chat-bubble-demo';
 import BoolToggle from '@/components/BoolToggle';
 import TrainingNavButton from '@/components/TrainingNavButton';
@@ -3371,6 +3372,59 @@ export const CATALOG: ComponentEntry[] = [
     zh: `无 UI:把 <meta name="theme-color"> 同步成页面实际背景色,让 iOS Safari 顶 / 底栏配色匹配,路由或主题变化时更新。`,
     en: `No UI: keeps the theme-color meta tag in sync with the page's real background so iOS Safari's chrome matches, updating on route or theme changes.`,
     note: { zh: `纯副作用组件,return null,无任何视觉输出。`, en: `Side-effect-only component that returns null with no visual output.` },
+  },
+  {
+    name: 'OverlayScrollbar',
+    import: "import OverlayScrollbar from '@/components/OverlayScrollbar';",
+    category: 'display',
+    zh: '苹果风格悬浮滚动指示条:隐藏原生滚动条轨道与占位竖线,仅在上下滚动时于圆角内侧浮现细胶囊,静止后平滑淡出;支持拖拽滑块,作为兄弟节点挂载不破坏子元素布局。',
+    en: 'Apple-style transient overlay scrollbar: hides the native track and gutter so rounded surfaces stay clean, fades in a slim pill only while scrolling, supports thumb dragging, and mounts as a sibling without altering child selectors.',
+    usage: `<div style={{ position: 'relative' }}>
+  <div ref={scrollRef} className="overlay-scroll-target" style={{ maxHeight: 240, overflowY: 'auto' }}>
+    {content}
+  </div>
+  <OverlayScrollbar targetRef={scrollRef} />
+</div>`,
+    Demo: function OverlayScrollbarDemo() {
+      const ref = useRef<HTMLDivElement>(null);
+      return (
+        <div style={{ position: 'relative', width: '100%', maxWidth: 320 }}>
+          <div
+            ref={ref}
+            className="overlay-scroll-target"
+            style={{
+              maxHeight: 160,
+              overflowY: 'auto',
+              padding: 12,
+              borderRadius: 12,
+              border: '1px solid var(--border-default)',
+              background: 'var(--card)',
+              display: 'grid',
+              gap: 8,
+            }}
+          >
+            {Array.from({ length: 10 }, (_, idx) => (
+              <div
+                key={idx}
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  background: 'var(--muted)',
+                  fontSize: 13,
+                }}
+              >
+                {tr({ zh: `示例条目 ${idx + 1}`, en: `Sample item ${idx + 1}` })}
+              </div>
+            ))}
+          </div>
+          <OverlayScrollbar targetRef={ref} />
+        </div>
+      );
+    },
+    note: {
+      zh: '实现位于 @cuberoot/timer-ui/overlay-scrollbar,已接入共享 SettingsDialog;forced-colors 下保留原生滚动条,prefers-reduced-motion 下关闭淡入淡出过渡。',
+      en: 'Implemented in @cuberoot/timer-ui/overlay-scrollbar and wired into shared SettingsDialog; preserves native scrollbars under forced-colors and disables fade transitions under prefers-reduced-motion.',
+    },
   },
   {
     name: 'StickyScrollGuard',

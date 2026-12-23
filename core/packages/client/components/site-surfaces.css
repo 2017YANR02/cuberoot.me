@@ -124,7 +124,7 @@ body[data-site-scenery] :is(
   .wp-member-dialog,
   .wp-achievement-card,
   .wp-rce-modal,
-  .pp-popup,
+  .pp-popup:not(:where(.timer-glisse-panel)),
   .recon-autofill,
   .record-select-popup,
   .stsv-slotsel-panel,

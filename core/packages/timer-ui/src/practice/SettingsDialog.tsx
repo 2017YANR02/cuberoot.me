@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { ClearButton } from './ClearButton';
+import OverlayScrollbar from '../OverlayScrollbar';
 import { useDialogMotion, useModalDismiss } from './useModalDismiss';
 import { tr } from './messages';
 import './training-settings.css';
@@ -37,6 +38,7 @@ export default function SettingsDialog({ ref, label, heading = false, panelClass
   const owner = portalContainer?.ownerDocument ?? document;
   const backdropProps = useModalDismiss(onClose, dismissDisabled, owner);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const previousFocus = owner.activeElement;
     const Element = owner.defaultView?.HTMLElement ?? HTMLElement;
@@ -60,12 +62,13 @@ export default function SettingsDialog({ ref, label, heading = false, panelClass
             event.preventDefault(); first?.focus();
           }
         }}>
-        <div className={`settings-popover-panel settings-dialog-panel${panelClassName ? ` ${panelClassName}` : ''}`} data-site-surface={surface} data-af-glass-optics={surface === 'solid' ? undefined : glassOptics ?? 'frosted'}>
+        <div ref={panelRef} className={`settings-popover-panel settings-dialog-panel overlay-scroll-target${panelClassName ? ` ${panelClassName}` : ''}`} data-site-surface={surface} data-af-glass-optics={surface === 'solid' ? undefined : glassOptics ?? 'frosted'}>
           {heading ? <header className="settings-dialog-heading">{heading === true ? <h2>{label}</h2> : heading}
             {renderCloseButton ? renderCloseButton(onClose, isClosing) : <ClearButton variant="standalone" ariaLabel={tr({ zh: '关闭', en: 'Close' })} disabled={dismissDisabled} onClick={onClose} />}
           </header> : <ClearButton variant="standalone" className="settings-dialog-close" ariaLabel={tr({ zh: '关闭', en: 'Close' })} disabled={dismissDisabled} onClick={onClose} />}
           {typeof children === 'function' ? children(onClose) : children}
         </div>
+        <OverlayScrollbar targetRef={panelRef} />
       </div>
     </div>, portalContainer ?? document.body,
   );

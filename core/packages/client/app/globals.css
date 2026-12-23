@@ -110,16 +110,26 @@ option {
 
 html {
   background: var(--background);
-  scrollbar-gutter: stable;
   /* 微信内置浏览器 / iOS WebView 会在横竖屏切换或用户「调整字体」时自动放大文字,撑爆紧凑布局。
      先压住 iOS 自动放大;微信安卓手动放大走 WebView textZoom,CSS 拦不住,需要时再上 JS 兜底。 */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
 
-/* Keep the native scrollbar's geometry stable as its colors change. */
+/* Hide the root native scrollbar so full-bleed pages, fixed dialogs and iframes
+   never get a reserved right-edge gutter strip or jump between short/tall routes.
+   SiteScrollbars renders a floating Apple-style indicator only while scrolling. */
 @media not all and (forced-colors: active) {
-  :where(html, body, body *) {
+  html {
+    scrollbar-width: none;
+  }
+  html::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  :where(body, body *) {
     scrollbar-color: transparent transparent !important;
   }
   [data-site-scroll-active] {
@@ -127,12 +137,12 @@ html {
   }
 
   @supports not (scrollbar-color: transparent transparent) {
-    :where(:not([data-site-scroll-active]))::-webkit-scrollbar,
-    :where(:not([data-site-scroll-active]))::-webkit-scrollbar-thumb,
-    :where(:not([data-site-scroll-active]))::-webkit-scrollbar-track,
-    :where(:not([data-site-scroll-active]))::-webkit-scrollbar-track-piece,
-    :where(:not([data-site-scroll-active]))::-webkit-scrollbar-corner,
-    :where(:not([data-site-scroll-active]))::-webkit-scrollbar-button {
+    :where(body :not([data-site-scroll-active]))::-webkit-scrollbar,
+    :where(body :not([data-site-scroll-active]))::-webkit-scrollbar-thumb,
+    :where(body :not([data-site-scroll-active]))::-webkit-scrollbar-track,
+    :where(body :not([data-site-scroll-active]))::-webkit-scrollbar-track-piece,
+    :where(body :not([data-site-scroll-active]))::-webkit-scrollbar-corner,
+    :where(body :not([data-site-scroll-active]))::-webkit-scrollbar-button {
       background: transparent !important;
       border-color: transparent !important;
       box-shadow: none !important;

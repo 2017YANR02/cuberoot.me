@@ -66,6 +66,7 @@
 .settings-dialog-backdrop-sheet > .settings-dialog { width: 100%; }
 
 .settings-dialog {
+  position: relative;
   width: min(100%, 420px);
   outline: none;
 }

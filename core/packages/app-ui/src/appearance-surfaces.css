@@ -49,9 +49,11 @@ body[data-site-scenery] .timer-modal.settings-modal {
    surfaces with their own optical layer keep their respective renderers. */
 body[data-site-scenery] :is([data-af-glass-optics='frosted'], [data-site-surface='dialog']):not(.af-glass-surface) {
   --af-glass-border-image: none;
+  --af-glass-border-clip: padding-box;
   --af-glass-border-color: var(--border-default);
   --af-studio-filter: var(--af-glass-frost, none);
   background-image: none;
+  background-clip: padding-box;
   border-color: var(--border-default);
   -webkit-backdrop-filter: var(--af-glass-frost, none);
   backdrop-filter: var(--af-glass-frost, none);
