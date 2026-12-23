@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import type * as GeoJSON from 'geojson';
 import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { countryName } from '@cuberoot/shared/country-name';
 import { tr, useLang } from '@/i18n/tr';
