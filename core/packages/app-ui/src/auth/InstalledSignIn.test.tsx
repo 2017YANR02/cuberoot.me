@@ -46,6 +46,18 @@ function button(text: string) {
   return item;
 }
 
+// Web Crypto completes outside React's act queue. Wait for each native
+// request and the button to settle before simulating another user action.
+async function clickNative(provider: string, native: ReturnType<typeof vi.fn>, attempt: number) {
+  const control = () => container.querySelector<HTMLButtonElement>(`[data-mobile-auth-provider="${provider}"]`)!;
+  expect(control().disabled).toBe(false);
+  await act(async () => {
+    control().click();
+    await vi.waitFor(() => expect(native).toHaveBeenCalledTimes(attempt));
+  });
+  await vi.waitFor(() => expect(control().disabled).toBe(false));
+}
+
 function enter(selector: string, value: string) {
   const input = container.querySelector<HTMLInputElement>(selector);
   if (!input) throw new Error(`Missing input ${selector}`);
@@ -249,16 +261,13 @@ describe('bundled Account sign-in', () => {
     const { auth, request } = await render(() => Response.json(session), {
       nativePlatform: 'ios', nativeAuth: { socialPlatform: 'ios', signInWithSocial },
     });
-    const click = () => act(async () => { container.querySelector<HTMLButtonElement>(
-      `[data-mobile-auth-provider="${provider}"]`,
-    )!.click(); });
-    await click();
-    await click();
+    await clickNative(provider, signInWithSocial, 1);
+    await clickNative(provider, signInWithSocial, 2);
     expect(auth.login).not.toHaveBeenCalled();
     expect(request).not.toHaveBeenCalled();
-    await click();
+    await clickNative(provider, signInWithSocial, 3);
     expect(auth.login).toHaveBeenCalledExactlyOnceWith(provider);
-    await click();
+    await clickNative(provider, signInWithSocial, 4);
     expect(request).toHaveBeenCalledExactlyOnceWith('/v1/auth/native-social/' + provider, { code: 'test', platform: 'ios' });
     expect(auth.installCredentialSession).toHaveBeenCalledOnce();
   });
@@ -274,15 +283,13 @@ describe('bundled Account sign-in', () => {
     });
 
     // Cancelled native sheet does not show an error or open the browser
-    await act(async () => { container.querySelector<HTMLButtonElement>('[data-mobile-auth-provider="apple"]')!.click(); });
-    await vi.waitFor(() => expect(signInWithApple).toHaveBeenCalledTimes(1));
+    await clickNative('apple', signInWithApple, 1);
     expect(request).not.toHaveBeenCalled();
     expect(auth.login).not.toHaveBeenCalled();
     expect(container.querySelector('[role="alert"]')).toBeNull();
 
     // Successful native sheet exchanges at /v1/auth/apple/native directly
-    await act(async () => { container.querySelector<HTMLButtonElement>('[data-mobile-auth-provider="apple"]')!.click(); });
-    await vi.waitFor(() => expect(signInWithApple).toHaveBeenCalledTimes(2));
+    await clickNative('apple', signInWithApple, 2);
     expect(request).toHaveBeenCalledWith('/v1/auth/apple/native', expect.objectContaining({
       code: 'apple-code',
       identityToken: 'apple-jwt',
@@ -293,8 +300,7 @@ describe('bundled Account sign-in', () => {
     expect(onClose).toHaveBeenCalledOnce();
 
     // Unavailable native capability falls back to the browser handoff
-    await act(async () => { container.querySelector<HTMLButtonElement>('[data-mobile-auth-provider="apple"]')!.click(); });
-    await vi.waitFor(() => expect(signInWithApple).toHaveBeenCalledTimes(3));
+    await clickNative('apple', signInWithApple, 3);
     expect(auth.login).toHaveBeenCalledExactlyOnceWith('apple');
   });
 
@@ -312,12 +318,12 @@ describe('bundled Account sign-in', () => {
     });
 
     // Cancelled sheet stays quiet
-    await act(async () => { container.querySelector<HTMLButtonElement>('[data-mobile-auth-provider="google"]')!.click(); });
+    await clickNative('google', signInWithGoogle, 1);
     expect(request).not.toHaveBeenCalled();
     expect(auth.login).not.toHaveBeenCalled();
 
     // Successful sheet posts idToken to relay, then assertion to /v1/auth/google
-    await act(async () => { container.querySelector<HTMLButtonElement>('[data-mobile-auth-provider="google"]')!.click(); });
+    await clickNative('google', signInWithGoogle, 2);
     expect(signInWithGoogle).toHaveBeenLastCalledWith({
       serverClientId: providers.googleClientId,
       nonce: expect.stringMatching(/^[0-9a-f]{64}$/),
@@ -333,7 +339,7 @@ describe('bundled Account sign-in', () => {
     expect(onClose).toHaveBeenCalledOnce();
 
     // Unavailable native GMS falls back to browser handoff
-    await act(async () => { container.querySelector<HTMLButtonElement>('[data-mobile-auth-provider="google"]')!.click(); });
+    await clickNative('google', signInWithGoogle, 3);
     expect(auth.login).toHaveBeenCalledExactlyOnceWith('google');
   });
 
