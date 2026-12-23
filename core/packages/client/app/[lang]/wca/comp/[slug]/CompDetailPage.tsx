@@ -24,7 +24,7 @@ import { usePathname } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsString, parseAsStringEnum } from 'nuqs';
 import { useTranslation } from 'react-i18next';
-import { X as XIcon, RefreshCw, Info, Copy, Radio, ArrowUp, ArrowDown, Ban, Download, Calculator, TrainFront } from '@app-foundation/icons/lucide';
+import { X as XIcon, RefreshCw, Info, Copy, Radio, ArrowUp, ArrowDown, Ban, Download, Calculator, TrainFront, Ellipsis } from '@app-foundation/icons/lucide';
 import { Flag } from '@/components/Flag';
 import { RecordBadge } from '@/components/RecordBadge';
 import { RecentRecordsList } from '@/components/RecentRecords';
@@ -1775,7 +1775,7 @@ function Competition({ rawSlug, pathname, resultPath }: {
   const wcaLink = slug && (
     <a href={`https://www.worldcubeassociation.org/competitions/${encodeURIComponent(slug)}`} target="_blank" rel="noopener noreferrer" className="comp-title-icon" title="WCA">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/icons/upstream/wca.svg" alt="WCA" />
+      <img src="/icons/upstream/wca.svg" alt="" /> WCA
     </a>
   );
   const scheduleContent = (name: string) => schedView === 'poster' ? (
@@ -1827,11 +1827,7 @@ function Competition({ rawSlug, pathname, resultPath }: {
             <Flag iso2={compInfo.country_iso2} className="comp-flag comp-title-flag" />
             {localizeCompName(slug, decodeEntities(compInfo.name), isZh, { date: compInfo.start_date, explicitNameZh: cubingZh?.nameZh })}
           </span>
-          {wcaLink && (
-            <span className="comp-title-actions">
-              <span className="comp-title-icons">{wcaLink}</span>
-            </span>
-          )}
+          {wcaLink && <CompetitionActions key={slug}>{wcaLink}</CompetitionActions>}
         </PageHeading>
       </header>
     );
@@ -1966,11 +1962,12 @@ function Competition({ rawSlug, pathname, resultPath }: {
   const showAdminLiveMeta = isAdmin && !isWca;
   const showRefreshBtn = !isWca || data.stale || Boolean(error) || blocked || waitingForResults || (data.partial && partialFailed);
   const hasDetailMetaRow = Boolean(showSourceToggle || showAlertMeta || showAdminLiveMeta);
+  const refreshLabel = tr({ zh: '刷新', en: 'Refresh' });
   const refreshButton = showRefreshBtn ? (
-    <button type="button" className="comp-refresh-btn" onClick={refresh} disabled={refreshing} title={tr({ zh: '刷新', en: 'Refresh'
-    })} aria-label={tr({ zh: '刷新', en: 'Refresh'
-    })}>
+    <button type="button" className="comp-refresh-btn" onClick={refresh} disabled={refreshing}
+      title={refreshLabel} aria-label={refreshLabel}>
       <RefreshCw size={14} className={refreshing ? 'is-spinning' : ''} />
+      {!hasDetailMetaRow && refreshLabel}
     </button>
   ) : null;
 
@@ -1995,7 +1992,6 @@ function Competition({ rawSlug, pathname, resultPath }: {
               const cubingUrl = `https://cubing.com/competition/${cubingSlug}${notStartedYet ? '' : '/live'}`;
               return (
                 <>
-                  {/* 旗+比赛名成组:窄屏固定独占第一行、与左侧返回箭头首行对齐 */}
                   <span className="comp-title-main">
                     {iso2 && <Flag iso2={iso2} className="comp-flag comp-title-flag" />}
                     <button
@@ -2011,48 +2007,44 @@ function Competition({ rawSlug, pathname, resultPath }: {
                     </button>
                     {nameCopied && <CopySuccessIcon size={18} className="comp-title-name-check" />}
                   </span>
-                  <span className="comp-title-actions">
-                    <span className="comp-title-icons">
-                      {wcaLink}
-                      {/* WCA Live 没有独立 logo(与 WCA 主站几乎一致),用 lucide Radio 表「实时成绩」。
-                          中国比赛走 cubing.com 直播,没有 WCA Live 页面,故 CN 不显示此图标;
-                          比赛还没开始时 WCA Live 页面也不存在,同样不显示。 */}
-                      {iso2 !== 'cn' && !notStartedYet && (
-                        <a href={wcaLiveUrl} target="_blank" rel="noopener noreferrer" className="comp-title-icon comp-title-icon-lucide" title="WCA Live" aria-label="WCA Live">
-                          <Radio size={18} />
-                        </a>
-                      )}
-                      {iso2 === 'cn' && (
-                        <a href={cubingUrl} target="_blank" rel="noopener noreferrer" className="comp-title-icon" title="cubing.com">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src="/icons/upstream/cubingcom.ico" alt="cubing.com" />
-                        </a>
-                      )}
-                      <FollowStar
-                        variant="inline"
-                        compId={slug}
-                        followed={follows.has(slug)}
-                        onToggle={toggleFollow}
-                        loggedIn={followLoggedIn}
-                        onRequireLogin={login}
-                      />
-                      {!compInfo?.cancelled_at && <CompetitionCalendarButton key={slug} competition={{
-                        id: slug,
-                        title: resolveCompName(slug, decodeEntities(data.name), isZh, { explicitNameZh: cubingZh?.nameZh }),
-                        startDate: compInfo?.provisional ? '' : compInfo?.start_date ?? '',
-                        endDate: compInfo?.end_date ?? '',
-                        location: resolveCompLocation(compInfo, cubingZh, isZh).text,
-                      }} />}
-                    </span>
-                    <span className="comp-title-tools">
-                      <DisplayTimeZoneSelect compact venueZone={venue?.slug === slug ? venue?.zone : undefined}
-                        onOpen={() => setZoneMenuSlug(slug)} />
-                      {myRegistrationNumber !== null && (
-                        <RegistrationNumber key={`registration-${slug}`} number={myRegistrationNumber} cubingSlug={cubingSlug} />
-                      )}
-                      {!hasDetailMetaRow && refreshButton}
-                    </span>
-                  </span>
+                  <CompetitionActions key={slug}>
+                    {wcaLink}
+                    {/* WCA Live 没有独立 logo(与 WCA 主站几乎一致),用 lucide Radio 表「实时成绩」。
+                        中国比赛走 cubing.com 直播,没有 WCA Live 页面,故 CN 不显示此图标;
+                        比赛还没开始时 WCA Live 页面也不存在,同样不显示。 */}
+                    {iso2 !== 'cn' && !notStartedYet && (
+                      <a href={wcaLiveUrl} target="_blank" rel="noopener noreferrer" className="comp-title-icon comp-title-icon-lucide" title="WCA Live" aria-label="WCA Live">
+                        <Radio size={18} aria-hidden /> WCA Live
+                      </a>
+                    )}
+                    {iso2 === 'cn' && (
+                      <a href={cubingUrl} target="_blank" rel="noopener noreferrer" className="comp-title-icon" title="cubing.com">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src="/icons/upstream/cubingcom.ico" alt="" /> cubing.com
+                      </a>
+                    )}
+                    <FollowStar
+                      variant="menu"
+                      compId={slug}
+                      followed={follows.has(slug)}
+                      onToggle={toggleFollow}
+                      loggedIn={followLoggedIn}
+                      onRequireLogin={login}
+                    />
+                    {!compInfo?.cancelled_at && <CompetitionCalendarButton showLabel competition={{
+                      id: slug,
+                      title: resolveCompName(slug, decodeEntities(data.name), isZh, { explicitNameZh: cubingZh?.nameZh }),
+                      startDate: compInfo?.provisional ? '' : compInfo?.start_date ?? '',
+                      endDate: compInfo?.end_date ?? '',
+                      location: resolveCompLocation(compInfo, cubingZh, isZh).text,
+                    }} />}
+                    <DisplayTimeZoneSelect compact venueZone={venue?.slug === slug ? venue?.zone : undefined}
+                      onOpen={() => setZoneMenuSlug(slug)} />
+                    {myRegistrationNumber !== null && (
+                      <RegistrationNumber key={`registration-${slug}`} number={myRegistrationNumber} cubingSlug={cubingSlug} />
+                    )}
+                    {!hasDetailMetaRow && refreshButton}
+                  </CompetitionActions>
                 </>
               );
             })()}
@@ -2110,8 +2102,8 @@ function Competition({ rawSlug, pathname, resultPath }: {
               { value: 'result', label: isZh ? '成绩' : isWca ? 'Results' : 'Live' },
               { value: 'psych', label: tr({ zh: '预排名', en: 'Psych Sheet' }) },
               { value: 'schedule', label: tr({ zh: '赛程', en: 'Schedule' }) },
-              ...(showSimilarTab ? [{ value: 'similar' as const, label: tr({ zh: '相似比赛', en: 'Similar' }) }] : []),
               ...(showScramblesTab ? [{ value: 'scramble' as const, label: tr({ zh: '打乱', en: 'Scrambles' }) }] : []),
+              ...(showSimilarTab ? [{ value: 'similar' as const, label: tr({ zh: '相似比赛', en: 'Similar' }) }] : []),
             ] as const} value={viewParam} onChange={onChangeView} />
           {isSchedule && (
             <ScheduleControls
@@ -2272,7 +2264,7 @@ function Competition({ rawSlug, pathname, resultPath }: {
               })}</p>
             )}
             {(!isWca || hasMyResults || !showCombined) && (
-              <div className="comp-selectors">
+              <div className="comp-selectors comp-result-controls">
                 {!showCombined && <SearchInput
                   value={resultSearch}
                   onChange={value => void setResultSearch(value)}
@@ -2434,6 +2426,32 @@ function renderWcaText(text: string): React.ReactNode {
   return out.length ? out : text;
 }
 
+function CompetitionActions({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLSpanElement>(null);
+  const label = tr({ zh: '更多比赛操作', en: 'More competition actions' });
+  usePanelClamp(open, panel, trigger);
+  usePopoverDismiss(open, () => setOpen(false), panel, trigger);
+  useEffect(() => {
+    if (open) panel.current?.querySelector<HTMLElement>('a, button:enabled')?.focus({ preventScroll: true });
+  }, [open]);
+  return <span className="comp-title-actions">
+    <button ref={trigger} type="button" className="comp-title-more" aria-label={label}
+      aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+      <Ellipsis size={21} aria-hidden />
+    </button>
+    {/* Keep the calendar mounted so a pending sign-in can finish with the menu closed. */}
+    <span ref={panel} hidden={!open} className="compact-select-popup comp-title-menu"
+      role="dialog" aria-label={label} data-site-surface="popover" data-af-glass-optics="frosted"
+      onClick={event => {
+        if (event.target instanceof Element && event.target.closest('a')) setOpen(false);
+      }}>
+      {children}
+    </span>
+  </span>;
+}
+
 function RegistrationNumber({ number, cubingSlug }: { number: number; cubingSlug: string }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -2448,7 +2466,7 @@ function RegistrationNumber({ number, cubingSlug }: { number: number; cubingSlug
   return <span className="info-tooltip">
     <button ref={triggerRef} type="button" className="comp-registration-number"
       aria-label={`${label}: ${number}`} aria-expanded={open} aria-haspopup="dialog"
-      onClick={() => setOpen(value => !value)}>{number}</button>
+      onClick={() => setOpen(value => !value)}>{label} {number}</button>
     {open && <div ref={panelRef} className="info-tooltip-pop comp-registration-pop" data-site-surface="popover" data-af-glass-optics="frosted" role="dialog" aria-label={label}>
       <div>{label}</div>
       <a ref={linkRef} className="comp-info-link" href={`https://cubing.com/competition/${cubingSlug}/registration`}

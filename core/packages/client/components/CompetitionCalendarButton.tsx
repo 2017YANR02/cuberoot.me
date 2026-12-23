@@ -16,7 +16,7 @@ import AppLink from './AppLink';
 
 const INTENT_KEY = 'competition-calendar-intent';
 
-export function CompetitionCalendarButton({ competition, cancelled = false }: { competition: CompetitionCalendarInput; cancelled?: boolean }) {
+export function CompetitionCalendarButton({ competition, cancelled = false, showLabel = false }: { competition: CompetitionCalendarInput; cancelled?: boolean; showLabel?: boolean }) {
   const user = useAuthUser();
   const router = useRouter();
   const owner = user?.wcaId || (user?.uid ? `u${user.uid}` : '');
@@ -107,7 +107,7 @@ export function CompetitionCalendarButton({ competition, cancelled = false }: { 
         prefetch={false} aria-label={completedLabel}
         className="comp-title-icon comp-title-icon-lucide comp-calendar-button">
         <CalendarCheck size={18} aria-hidden="true" />
-        {note && <span className="comp-calendar-note">{note}</span>}
+        {showLabel ? completedLabel : note && <span className="comp-calendar-note">{note}</span>}
       </AppLink>}</Tooltip>
       <span role="status" className="sr-only">{completedLabel}</span>
     </>;
@@ -135,6 +135,7 @@ export function CompetitionCalendarButton({ competition, cancelled = false }: { 
         router.push(`${prefix}/account${nextQuery(window.location.pathname + window.location.search + window.location.hash)}`);
       }}>
       {status === 'busy' || status === 'checking' ? <Loader2 size={18} /> : <CalendarDays size={18} />}
+      {showLabel && label}
     </button>}</Tooltip>
     <span role="status" className={status === 'error' ? 'comp-calendar-error' : 'sr-only'}>
       {status === 'error' ? tr({ zh: '添加失败，请重试', en: 'Could not add. Please retry.' }) : ''}

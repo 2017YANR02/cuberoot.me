@@ -195,17 +195,82 @@
   height: 22px;
   flex-shrink: 0;
 }
-/* 旗 + 比赛名成组:桌面观感不变(gap 与 h1 一致),窄屏独占第一行与返回箭头首行对齐 */
+.page-heading > h1.comp-detail-title { flex-wrap: nowrap; }
 .comp-title-main {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
 }
-.comp-title-actions,
-.comp-title-icons,
-.comp-title-tools {
-  display: contents;
+.comp-title-actions {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  font: 400 .9rem/1.4 var(--font-sans);
+  letter-spacing: normal;
+}
+.comp-title-more {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-block: -7px;
+  padding: 0;
+  color: var(--foreground);
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.comp-title-more:is(:hover, [aria-expanded=true]) { background: var(--menu-row-hover); }
+.compact-select-popup.comp-title-menu {
+  /* anchored-panel: clamped (usePanelClamp in CompetitionActions) */
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  visibility: visible;
+  width: min(230px, calc(100vw - 24px));
+  padding: 6px;
+  gap: 2px;
+  border-radius: 16px;
+  box-sizing: border-box;
+  text-align: start;
+}
+.comp-title-menu.compact-select-popup[hidden] { display: none; }
+.comp-title-menu :is(.comp-title-icon, .follow-star, .comp-refresh-btn, .comp-registration-number, .display-time-zone .list-select-trigger) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 42px;
+  padding: 8px 12px;
+  margin: 0;
+  gap: 12px;
+  border: none;
+  border-radius: 10px;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--foreground);
+  text-align: start;
+  text-decoration: none;
+}
+.comp-title-menu :is(.comp-title-icon, .follow-star, .comp-refresh-btn, .comp-registration-number):hover { background: var(--menu-row-hover); }
+.comp-title-menu .follow-star.is-on { color: var(--accent); }
+.comp-title-menu :is(img, svg) { flex: none; }
+.comp-title-menu .comp-title-icon img { width: 18px; height: 18px; }
+.comp-title-menu .display-time-zone { width: 100%; }
+.comp-detail-title .comp-title-menu .display-time-zone .list-select-current { flex: 1; gap: 12px; }
+.comp-title-menu:has(.list-select-popup) { width: min(340px, calc(100vw - 24px)); }
+.comp-detail-title .comp-title-menu .display-time-zone .list-select-popup,
+.comp-title-menu .info-tooltip-pop.comp-registration-pop {
+  position: static;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  transform: none;
+  box-shadow: none;
+  border: 0;
 }
 .comp-detail-title-name {
   color: inherit;
@@ -615,16 +680,14 @@
 .comp-select:disabled { opacity: 0.5; cursor: not-allowed; }
 
 @media (max-width: 640px) {
-  .comp-selectors:has(> .search-input):has(> .comp-filter-select) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .comp-selectors > .search-input,
-  .comp-selectors > .comp-filter-select {
+  .comp-result-controls { flex-wrap: nowrap; }
+  .comp-result-controls > .search-input,
+  .comp-result-controls > .comp-filter-select {
+    flex: 1 1 0;
     min-width: 0;
-    width: 100%;
     box-sizing: border-box;
   }
+  .comp-result-controls > button { flex: none; }
 }
 
 /* ── Table ─────────────────────────────────────────────────────────── */
@@ -1585,33 +1648,8 @@ td.is-pr {
     padding: 20px 12px 80px;
   }
   .comp-page-title { font-size: 1.4rem; }
-  /* 窄屏方案 A:第一行固定为旗+比赛名（与返回箭头首行对齐），第二行独立为左右呼应的工具条 */
   .comp-detail-header .page-heading { --page-heading-font-size: 20px; }
-  .comp-detail-title { font-size: 1.25rem; flex-wrap: wrap; row-gap: 8px; }
-  .comp-title-main { flex: 1 0 100%; min-height: 28px; }
-  .comp-title-actions {
-    flex: 1 0 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .comp-title-icons {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin-left: -4px;
-  }
-  .comp-title-tools {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-left: auto;
-  }
-  .comp-title-tools .display-time-zone .list-select-trigger {
-    padding: 4px 6px;
-  }
+  .comp-title-main { min-height: 28px; }
   .comp-detail-title-name { font-size: clamp(1rem, 4.4vw, 1.25rem); }
   .comp-input-row { flex-direction: column; }
   .comp-go-btn { justify-content: center; }

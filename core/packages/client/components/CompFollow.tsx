@@ -61,11 +61,11 @@ export function FollowStar({ compId, followed, onToggle, variant = 'corner', log
   compId: string;
   followed: boolean;
   onToggle: (id: string) => void;
-  variant?: 'corner' | 'chip' | 'inline';
+  variant?: 'corner' | 'chip' | 'inline' | 'menu';
   loggedIn?: boolean;
   onRequireLogin?: () => void;
 }) {
-  const iconSize = variant === 'chip' ? 13 : variant === 'inline' ? 16 : 15;
+  const iconSize = variant === 'menu' ? 18 : variant === 'chip' ? 13 : variant === 'inline' ? 16 : 15;
   const title = !loggedIn
     ? tr({ zh: '登录后关注', en: 'Sign in to follow' })
     : followed
@@ -85,6 +85,7 @@ export function FollowStar({ compId, followed, onToggle, variant = 'corner', log
       }}
     >
       <Star size={iconSize} fill={followed ? 'currentColor' : 'none'} aria-hidden="true" />
+      {variant === 'menu' && title}
     </button>
   );
 }
