@@ -408,9 +408,10 @@ def detectTimerROI(
     maxX = max(d[0] + d[2] for d in bestRow)
     maxY = max(d[1] + d[3] for d in bestRow)
 
+    # 首位 1 容易被红色阈值或横向闭运算滤掉，左侧多留一个数位供独立复读。
     padX = int((maxX - minX) * 0.08)
     padY = int((maxY - minY) * 0.15)
-    x1 = max(0, minX - padX)
+    x1 = max(0, minX - max(padX, maxY - minY))
     y1 = max(0, minY - padY)
     x2 = min(imgW, maxX + padX)
     y2 = min(imgH, maxY + padY)
@@ -626,8 +627,13 @@ def _recognizeFrame(frame: np.ndarray, *, strictSpacing: bool = False) -> str | 
         digit = recognizeDigit(digitMask, bboxW=w, bboxH=h, avgW=avgW)
         digits.append(digit)
 
-    # 用固定规则组装 (小数点在最后3位前)
-    return assembleTime(digits)
+    value = assembleTime(digits)
+    if value and len(digits) == 4:
+        # 仅在同一行实际读到首位且其余数字完全相符时采用完整值。
+        full = _readDarkPanel(roi, cropped=True)
+        if full == "1" + value:
+            return full
+    return value
 
 
 def _panelDigit(mask: np.ndarray, avg: float) -> str | None:
@@ -646,8 +652,8 @@ def _panelDigit(mask: np.ndarray, avg: float) -> str | None:
     return recognizeDigit(mask, w, h, avg)
 
 
-def _readDarkPanel(frame: np.ndarray, *, narrow: bool = False) -> str | None:
-    """只在常规读数不稳定时，寻找黑底、等间距的独立红色数字行。"""
+def _readDarkPanel(frame: np.ndarray, *, narrow: bool = False, cropped: bool = False) -> str | None:
+    """寻找黑底、等间距的独立红色数字行，支持在局部区域复读首位。"""
     height = frame.shape[0]
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
     # 侧拍时相邻 LED 的光晕会连到一起，只取高亮核心，闭运算只沿竖向。
@@ -657,12 +663,14 @@ def _readDarkPanel(frame: np.ndarray, *, narrow: bool = False) -> str | None:
     )
     min_pitch, max_pitch = (0.23, 0.55) if narrow else (0.31, 1.19)
     # 只跨过上下两段间的小缝。斜拍时多个窄数字可能挨得很近，保留各自的轮廓。
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (1 if narrow else 3, max(3, round(height * 0.006) | 1)))
+    gap = round(height * (0.09 if cropped else 0.006)) | 1
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (1 if narrow else 3, max(3, gap)))
     mask = cv2.morphologyEx(red, cv2.MORPH_CLOSE, kernel)
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     boxes = sorted(
         (x, y, w, h) for x, y, w, h in map(cv2.boundingRect, contours)
-        if 0.018 * height < h < 0.26 * height and 0.13 * h < w < 0.92 * h
+        if (0.5 * height < h < height if cropped else 0.018 * height < h < 0.26 * height)
+        and 0.13 * h < w < 0.92 * h
     )
     rows = []
     for x, y, w, h in boxes:

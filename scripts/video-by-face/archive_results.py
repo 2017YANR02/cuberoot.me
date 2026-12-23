@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from archive_scan import DATA
 from fetch_competition import EVENT_NAME, match_key, safe_name
-from review import _write
+from review import _write, displayName
 
 EVENTS = {**EVENT_NAME, "333oh": "OH", "333bf": "3BLD", "444bf": "4BLD", "555bf": "5BLD"}
 ZONE = ZoneInfo("Asia/Shanghai")
@@ -107,6 +107,25 @@ def live(c):
     return rows
 
 
+def reference_names(ref_dir, people):
+    """照片目录名映射到本场规范姓名。仅唯一匹配，兼容姓氏首字母和组合重音。"""
+    by_name = defaultdict(set)
+    for person in people:
+        by_name[key(displayName(person))].add(person)
+    names = {}
+    for path in ref_dir.iterdir():
+        if path.is_dir():
+            matches = by_name.get(key(displayName(path.name)))
+            if matches and len(matches) == 1:
+                names[path.name] = next(iter(matches))
+    return names
+
+
+def competed(attempts):
+    # 0 和 DNS (-2) 都不是参赛证据，DNF (-1) 是。
+    return any(v == -1 or v > 0 for v in attempts or () if isinstance(v, int))
+
+
 def results(c):
     cid = c["id"]
     if not re.fullmatch("[A-Za-z0-9]+", cid):
@@ -141,7 +160,7 @@ def results(c):
         if r["competition_id"] == cid
         and r["event_id"] in EVENTS
         and r["event_id"] not in ("333fm", "333mbf", "333ft")
-        and r.get("attempts")
+        and competed(r.get("attempts"))
     ]
     # Use the same formatter as CubeRoot's result pages.
     script = """import {formatWcaResult as fmt} from './core/packages/shared/src/wca_format_result.ts';

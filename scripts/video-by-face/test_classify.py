@@ -37,6 +37,68 @@ class SamplingTest(unittest.TestCase):
             score.assert_called_once()
 
 
+class CompetitionFaceTest(unittest.TestCase):
+    def test_center_crop_maps_box_and_landmarks_back_without_resizing_height(self):
+        import numpy as np
+        frame = np.zeros((500, 1000, 3), np.uint8)
+        side = np.array([[700, 20, 80, 80] + [0] * 10 + [0.9]], dtype=float)
+        center = np.array([[110, 60, 160, 180] + [180, 150] * 5 + [0.9]], dtype=float)
+        with patch.object(classify, "_subjects", side_effect=[side, center]):
+            result = classify._videoSubjects(frame, None, 1)
+        self.assertEqual(result[0, :6].tolist(), [410, -10, 160, 180, 480, 80])
+
+    def test_count_close_alternative_once_per_primary_face(self):
+        refs = {"甲": [0.59, 0.58], "乙": [0.54], "丙": [0.50]}
+        rec = Mock()
+        rec.match.side_effect = lambda emb, ref, mode: ref
+        alternatives = {}
+        with patch.object(classify, "_videoSubjects", return_value=[1, 2]), patch.object(classify, "extractEmbedding"):
+            classify.scoreFrames([None] * 5, refs, None, rec, 0.38, multiple=True, alternatives=alternatives)
+        self.assertEqual(alternatives, {"甲": {"乙": 5}})
+        refs["乙"] = [0.48]
+        refs["丙"] = [0.40]
+        self.assertIsNone(classify.matchFace(None, refs, rec, 0.38)[2])
+
+    def test_roster_tiebreak_is_not_a_face_vote(self):
+        from archive_match import prepare, likely_player
+        for roster, count, peak, expected in [
+            ("乙", 4, 0.64, "乙"), ("甲乙", 5, 0.64, "甲"), ("", 4, 0.64, "甲"),
+            ("乙", 2, 0.64, ""), ("乙", 4, 0.80, ""),
+        ]:
+            with self.subTest(roster=roster, count=count, peak=peak):
+                results = [dict(player=n, rounds=[]) for n in roster]
+                ev = dict(faces={"甲": [0.62] * 4 + [peak]}, alternatives={"甲": {"乙": count}})
+                row = {}
+                prepare(Path("/比赛/甲/片段.MP4"), row, {}, ev, results)
+                self.assertEqual(likely_player(row, results)[0], expected)
+                self.assertNotIn("乙", row["faces"])
+                self.assertNotIn("number", row)
+
+
+    def test_pending_folder_conflict_requires_face_and_score(self):
+        from archive_match import prepare
+        idx = [dict(player=p, rounds=[], event="333", n=3, label="3x3 R3", id=p,
+                    source="WCA", values=[t]) for p, t in [("甲", 776), ("乙", 478)]]
+        path = Path("/比赛/甲/7.917 待核 原片.MP4")
+        for count, expected in [(3, "甲"), (4, "乙")]:
+            row = {}
+            evidence = dict(display="4.789", reads=["4.789"] * count, faces={"乙": [0.65] * 5})
+            prepare(path, row, {}, evidence, idx)
+            self.assertEqual(row.get("player") or row["hint"], expected)
+
+    def test_off_roster_never_wins_from_old_folder_or_votes(self):
+        from archive_match import likely_player
+        from archive_results import competed
+        self.assertFalse(competed([0, -2, None]))
+        self.assertTrue(competed([-1, 0]))
+        index = [dict(player="乙", rounds=[])]
+        old = dict(hint="甲", candidate="甲", faces=["甲"], votes={"甲": [0.9] * 5},
+                   extraVotes={"甲": [0.85]}, runnerUp="甲")
+        self.assertEqual(likely_player(old, index)[0], "")
+        old["votes"]["乙"] = [0.57] * 3
+        self.assertEqual(likely_player(old, index)[0], "乙")
+
+
 class CacheTest(unittest.TestCase):
     def setUp(self):
         scratch = Path(__file__).resolve().parents[2] / ".tmp" / "scratch"
@@ -58,6 +120,21 @@ class CacheTest(unittest.TestCase):
     def cache(self, threshold=0.4):
         return ResultCache(self.root / "results", self.root, self.root / "person",
                            [self.model], (5, 2, threshold, True))
+
+    def test_competition_specific_library_and_cache(self):
+        from archive_results import reference_names
+        excluded = self.root / "person/乙"
+        excluded.mkdir()
+        (excluded / "照.jpg").write_bytes(b"ignored")
+        names = reference_names(self.root / "person", {"J甲"})
+        self.assertEqual(names, {"甲": "J甲"})
+        with patch.object(classify, "imreadUnicode") as load, patch.object(classify, "detectLargestFace"), \
+                patch.object(classify, "extractEmbedding"):
+            db = classify.buildReferenceDb(self.root / "person", None, None, names=names, log=lambda _: None)
+        load.assert_called_once_with(self.photo)
+        self.assertEqual(set(db), {"J甲"})
+        args = (self.root / "results", self.root, self.root / "person", [self.model], ())
+        self.assertNotEqual(ResultCache(*args, names=names).path, ResultCache(*args, names={"乙": "乙"}).path)
 
     def test_only_reuse_unchanged_inputs(self):
         self.assertEqual(self.cache().lookup(self.video, self.stamp), ("甲", 0.6))

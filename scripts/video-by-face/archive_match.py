@@ -44,13 +44,20 @@ def person_hint(path, people):
 
 def likely_player(row, results):
     """仅决定存放目录，不据此推断项目或把次。"""
+    people = {r["player"] for r in results}
+
+    def eligible(name):
+        return bool(name) and (not people or name in people)
+
     for field, reason in (("hint", "原选手目录"), ("candidate", "已有候选")):
-        if row.get(field):
+        if eligible(row.get(field)):
             return row[field], reason
 
-    faces = row.get("faces", [])
+    faces = [name for name in row.get("faces", []) if eligible(name)]
     if len(faces) == 1:
         return faces[0], "单一选手线索"
+    if eligible(row.get("runnerUp")):
+        return row["runnerUp"], "多帧次选与本场名单相符"
 
     # 同一场的公开成绩与时间窗可以帮助区分同框选手。没有拍摄时间时不靠成绩猜人。
     ts = row.get("ts")
@@ -62,7 +69,7 @@ def likely_player(row, results):
     extra = row.get("extraVotes", {})
     ranked = []
     for name in set(faces) | votes.keys() | extra.keys():
-        if faces and name not in faces:
+        if not eligible(name) or (faces and name not in faces):
             continue
         # 两组可能采到同一帧，只用较强一组的重复次数。
         windows = [votes.get(name, []), extra.get(name, [])]
@@ -85,6 +92,26 @@ def prepare(path, record, meta, evidence, results):
     votes = evidence.get("faces", {})
     strong = {name for name, scores in votes.items() if reliableFace(scores)}
     faces = {p for name in strong for p in people if key(name) == key(p)}
+    # 同一个主脸被反复误判时，单看得票数会放大偏差。仅在首选不在本场
+    # 成绩表、没有明确强匹配、也没有其他可靠人脸时考虑同一位次选。
+    alternatives = evidence.get("alternatives", {})
+    record["alternatives"] = alternatives
+    record.pop("runnerUp", None)
+    if not hint and not faces and len(strong) == 1:
+        first = next(iter(strong))
+        if max(votes[first]) < 0.70:
+            close = {key(name) for name, count in alternatives.get(first, {}).items() if count >= 3}
+            runners = {p for p in people if key(p) in close}
+            if len(runners) == 1:
+                record["runnerUp"] = next(iter(runners))
+    # 旧待核目录可能来自误识别。只有主脸、停表和本场单次共同否定旧姓名才改用新候选。
+    if hint and "待核" in path.stem and hint not in faces and len(faces) == len(strong) == 1:
+        reading = evidence.get("display")
+        if (reading and evidence.get("reads", []).count(reading) >= 4
+                and sum(v >= 0.55 for v in votes[next(iter(strong))]) >= 3
+                and {r["player"] for r in results if r["player"] in faces | {hint}
+                     and cs(reading) in r["values"]} == faces):
+            hint = ""
     ts = datetime.fromisoformat(meta["date"]).timestamp() if meta.get("date") else 0
     ts += record.get("clockCorrectionHours", 0) * 3600
     duration = evidence.get("duration") or meta.get("duration", 0)
@@ -147,6 +174,10 @@ def prepare(path, record, meta, evidence, results):
     choices = []
     candidates = [r for r in results if not hint or r["player"] == hint]
     counts = Counter(t for t in record["reads"] if t)
+    # 次选只能用于分目录。至少三次一致的停表读数才参与本段成绩核对，
+    # 不写入首选人脸票，也不作为校时或推算其他把次的人脸依据。
+    if record.get("runnerUp") and evidence.get("display") and counts[reading] >= 3:
+        faces = {record["runnerUp"]}
     # 单帧候选还需同一选手的相邻把次印证。
     readings = (
         [reading]
@@ -199,7 +230,10 @@ def prepare(path, record, meta, evidence, results):
         if delta > 1800 and ts and r["rounds"]:
             record["reason"] = "读数与赛程冲突，待校准时钟或复核轮次"
             return
-        why = ("原选手目录" if hint else "人脸") + "与" + record["origin"] + "交叉核对"
+        identity = "原选手目录" if hint else "人脸"
+        if record.get("runnerUp"):
+            identity = "多帧次选及本场名单"
+        why = identity + "与" + record["origin"] + "交叉核对"
         if delta <= 600:
             why += "，符合赛程"
         assign(record, r, i, t, why)
@@ -539,6 +573,7 @@ def calibrate(rows, results, competition):
             if not row.get("player"):
                 evidence = {
                     "faces": row.get("votes", {}),
+                    "alternatives": row.get("alternatives", {}),
                     "reads": row.get("reads", []),
                     "display": row["display"] if row["origin"] == "大显" else "",
                 }

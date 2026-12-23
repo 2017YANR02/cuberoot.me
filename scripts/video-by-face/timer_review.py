@@ -46,6 +46,26 @@ def _before_crop(values, times, shortened):
     return None
 
 
+def _central_stop(path, oriented):
+    """片尾有邻台干扰时，复读中央区域最后一段连续停表。"""
+    times = []
+    frames = extractLastFrames(path, 0.76, 42, timestamps=times)
+    values = []
+    for frame in frames:
+        image = oriented(frame)
+        w = image.shape[1]
+        values.append(_readDarkPanel(image[:, w // 4:3 * w // 4]))
+    last = next((i for i in reversed(range(len(values))) if values[i] is not None), -1)
+    if last < 3 or not valid(values[last]):
+        return None
+    first = last
+    while first and values[first - 1] == values[last]:
+        first -= 1
+    if last - first >= 3 and times[last] - times[first] >= 0.14:
+        return values[last], times[last], values
+    return None
+
+
 def display_evidence(path, rotation=0):
     """取末尾密集帧，只建议重复且稳定的非零成绩，并把对应帧交给播放器。"""
     timestamps = []
@@ -67,7 +87,17 @@ def display_evidence(path, rotation=0):
     end = timestamps[-1] if timestamps else None
     i = stable_index(reads)
     if i is not None:
-        return reads[i], timestamps[i], reads, end
+        value = reads[i]
+        parts = value.split("_")
+        seconds = float(parts[-1]) + (60 * int(parts[0]) if len(parts) == 2 else 0)
+        # 邻台的固定读数可能在主计时器走动时反复出现，累计三票并不能证明停表。
+        if seconds > end + 0.15 and any(valid(v) and v != value for v in reads):
+            del frames
+            stop = _central_stop(path, oriented)
+            if stop:
+                return (*stop, end)
+            return "", end, reads, end
+        return value, timestamps[i], reads, end
 
     # 只补读失败片段。两个采样窗口会重叠，独立计票，不能重复计算同一帧。
     tail = [_readDarkPanel(oriented(frame)) for frame in frames[-6:]]

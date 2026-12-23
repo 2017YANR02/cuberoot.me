@@ -144,6 +144,33 @@ def _subjects(img, detector, limit):
     return subjects
 
 
+def _videoSubjects(frame, detector, limit):
+    """边缘人物可能是裁判。给画面上沿留白，补查被顶边截到的低头主脸。"""
+    faces = _subjects(frame, detector, limit)
+    h, w = frame.shape[:2]
+    if w <= h or any(0.32 * w <= x + fw / 2 <= 0.68 * w for x, _, fw, *_ in faces):
+        return faces
+    left = int(w * 0.30)
+    crop = frame[:int(h * 0.70), left:w-left]
+    scale = min(1.0, 512 / crop.shape[1])
+    small = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    pad = small.shape[0] // 5
+    padded = cv2.copyMakeBorder(small, pad, 0, 0, 0, cv2.BORDER_REPLICATE)
+    center = _subjects(padded, detector, 1)
+    if len(center):
+        face = center[0]
+        face[1] -= pad
+        face[5:14:2] -= pad
+        face[:14] /= scale
+        face[0:2] += (left, 0)
+        face[4:14:2] += left
+        area = max((f[2] * f[3] for f in faces), default=0)
+        if (face[-1] >= 0.8 and face[2] >= w * 0.09 and face[2] * face[3] > 1.4 * area
+                and face[1] + face[3] / 2 > 0):
+            return center
+    return faces
+
+
 def detectLargestFace(img: np.ndarray, detector: cv2.FaceDetectorYN) -> np.ndarray | None:
     faces = _subjects(img, detector, 1)
     return faces[0] if len(faces) else None
@@ -202,7 +229,7 @@ def buildReferenceDb(
     refDir: Path,
     detector: cv2.FaceDetectorYN,
     recognizer: cv2.FaceRecognizerSF,
-    *, log=print,
+    *, log=print, names=None,
 ) -> dict[str, list[np.ndarray]]:
     """
     为每位选手的参考照片计算人脸嵌入向量。
@@ -210,7 +237,7 @@ def buildReferenceDb(
     返回: {人名: [embedding1, embedding2, ...], ...}
     """
     db = {}
-    personDirs = [d for d in refDir.iterdir() if d.is_dir()]
+    personDirs = [d for d in refDir.iterdir() if d.is_dir() and (names is None or d.name in names)]
 
     if not personDirs:
         log(f"❌ 参考照片目录为空: {refDir}")
@@ -219,7 +246,7 @@ def buildReferenceDb(
     log(f"📷 加载参考照片 ({len(personDirs)} 人)...")
 
     for personDir in sorted(personDirs):
-        name = personDir.name
+        name = personDir.name if names is None else names[personDir.name]
         embeddings = []
         photos = [
             f
@@ -246,7 +273,7 @@ def buildReferenceDb(
             embeddings.append(emb)
 
         if embeddings:
-            db[name] = embeddings
+            db.setdefault(name, []).extend(embeddings)
             log(f"  ✓ {name}: {len(embeddings)} 张照片已加载")
         else:
             log(f"  ✗ {name}: 所有照片都无法提取人脸")
@@ -263,28 +290,22 @@ def matchFace(
     refDb: dict[str, list[np.ndarray]],
     recognizer: cv2.FaceRecognizerSF,
     threshold: float,
-) -> tuple[str | None, float]:
-    """
-    将一个人脸嵌入向量与参考数据库对比。
-
-    返回: (匹配的人名或None, 最高相似度)
-    """
-    bestName = None
-    bestScore = 0.0
-
-    for name, refEmbeddings in refDb.items():
-        for refEmb in refEmbeddings:
-            # FR_COSINE 返回余弦相似度，范围 [-1, 1]
-            score = recognizer.match(
-                embedding, refEmb, cv2.FaceRecognizerSF_FR_COSINE
-            )
-            if score > bestScore:
-                bestScore = score
-                bestName = name
-
-    if bestScore >= threshold:
-        return bestName, bestScore
-    return None, bestScore
+) -> tuple[str | None, float, str | None]:
+    """每人只取最高分，保留同一张脸上分数接近的另一位选手。"""
+    best = second = None
+    score = runner = 0.0
+    for name, refs in refDb.items():
+        value = max(
+            (recognizer.match(embedding, ref, cv2.FaceRecognizerSF_FR_COSINE) for ref in refs),
+            default=0.0,
+        )
+        if value > score:
+            second, runner = best, score
+            best, score = name, value
+        elif value > runner:
+            second, runner = name, value
+    close = runner >= max(threshold, 0.49) and score - runner <= 0.10
+    return best if score >= threshold else None, score, second if close else None
 
 
 def scoreFrames(
@@ -293,7 +314,7 @@ def scoreFrames(
     detector: cv2.FaceDetectorYN,
     recognizer: cv2.FaceRecognizerSF,
     threshold: float,
-    *, multiple: bool = False,
+    *, multiple: bool = False, alternatives=None,
 ) -> tuple[dict[str, list[float]], float]:
     if not frames:
         raise ValueError("视频解码失败")
@@ -301,11 +322,15 @@ def scoreFrames(
     bestScore = 0.0
     for frame in frames:
         perFrame = {}
-        for rank, face in enumerate(_subjects(frame, detector, 2 if multiple else 1)):
+        for rank, face in enumerate(_videoSubjects(frame, detector, 2 if multiple else 1)):
             if rank and perFrame and max(perFrame.values())>=0.60:
                 break
             emb = extractEmbedding(frame, face, recognizer)
-            name, score = matchFace(emb, refDb, recognizer, threshold)
+            name, score, second = matchFace(emb, refDb, recognizer, threshold)
+            # 只统计主脸，每个采样点一票，避免旁人或多张参考照重复计数。
+            if rank == 0 and alternatives is not None and second:
+                counts = alternatives.setdefault(name, {})
+                counts[second] = counts.get(second, 0) + 1
             bestScore = max(bestScore, score)
             if name:
                 perFrame[name] = max(perFrame.get(name, 0.0), score)
@@ -318,16 +343,22 @@ def reliableFace(scores):
     return max(scores, default=0) >= 0.56 or sum(s >= 0.46 for s in scores) >= 2
 
 
-def scoreOriented(frames, refDb, detector, recognizer, threshold, *, multiple=False):
+def scoreOriented(frames, refDb, detector, recognizer, threshold, *, multiple=False, alternatives=None):
     """正向未命中时复用同一批帧。角度只用于识别，不改视频。"""
-    votes, score = scoreFrames(frames, refDb, detector, recognizer, threshold, multiple=multiple)
+    votes, score = scoreFrames(
+        frames, refDb, detector, recognizer, threshold, multiple=multiple, alternatives=alternatives
+    )
     if len(frames) < 3 or any(reliableFace(v) for v in votes.values()):
         return votes, score, 0
     from orient_videos import ROTATE_CODES, frameOrientation
     rotation = frameOrientation([frames[0], frames[len(frames)//2], frames[-1]]).rotation or 0
     if rotation:
+        if alternatives is not None:
+            alternatives.clear()
         upright = [cv2.rotate(frame, ROTATE_CODES[rotation]) for frame in frames]
-        votes, score = scoreFrames(upright, refDb, detector, recognizer, threshold, multiple=multiple)
+        votes, score = scoreFrames(
+            upright, refDb, detector, recognizer, threshold, multiple=multiple, alternatives=alternatives
+        )
     return votes, score, rotation
 
 
@@ -379,6 +410,24 @@ def fileVideo(video: Path, dest: Path, copy: bool) -> None:
         subprocess.run(["/bin/cp", "-cnp", str(video.resolve()), str(dest.absolute())], check=True)
     else:
         shutil.copy2(video, dest)
+
+
+def competitionPhotos(directory, refDir):
+    """单独分类也按比赛筛库。没有比赛上下文的相机卡目录仍支持通用分类。"""
+    import re
+
+    event = next((p for p in (directory, *directory.parents) if re.fullmatch(r"\d{6} .+", p.name)), None)
+    if event is None:
+        return None
+    from archive_results import calendar, find_comp, reference_names, results
+
+    comp = find_comp(event.name, calendar())
+    if not comp:
+        raise ValueError("无法确认比赛，请核对目录的比赛全名后再分类")
+    names = reference_names(refDir, {r["player"] for r in results(comp)})
+    if not names:
+        raise ValueError("没有可核对的本场选手照片，原片保持不动")
+    return names
 
 
 def main():
@@ -517,6 +566,12 @@ def main():
     def cancelled():
         return stop is not None and stop.is_file() and stop.read_text().strip() == str(pid)
 
+    try:
+        names = competitionPhotos(videoDir.resolve(), refDir)
+    except (ValueError, OSError) as error:
+        sys.exit(str(error))
+    if names is not None:
+        print(f"本场照片库匹配 {len(names)} 个目录")
     publish("running")
     print("🧠 初始化模型...")
     ensureModels()
@@ -531,11 +586,11 @@ def main():
         try:
             cache = ResultCache(
                 DATA_DIR / "results", videoDir, refDir, [YUNET_PATH, SFACE_PATH],
-                (args.samples, args.min_matches, args.threshold, native),
+                (args.samples, args.min_matches, args.threshold, native), names=names,
             )
             for video in videos:
                 result = cache.lookup(video, stamps[video])
-                if result is not None:
+                if result is not None and (names is None or result[0] is None or result[0] in names.values()):
                     hits[video] = result
         except OSError as error:
             print(f"  ⚠ 无法读取缓存，重新识别 ({error})")
@@ -551,7 +606,7 @@ def main():
                 sampler = sampleFrames
             except ImportError as error:
                 print(f"  ⚠ 改用常规解码 ({error})")
-        refDb = buildReferenceDb(refDir, createDetector(), createRecognizer())
+        refDb = buildReferenceDb(refDir, createDetector(), createRecognizer(), names=names)
     print(f"  复用已有结果 {len(hits)}/{len(videos)}")
     print(f"\n🚀 开始分类 {len(videos)} 个视频...\n")
 

@@ -68,7 +68,7 @@ def scan_workers(baseline, count):
     return workers
 
 
-def scan_files(files, analyze, baseline, workers, stopped):
+def scan_files(files, analyze, baseline, workers, stopped, *, names=None):
     """按输入顺序交付，限制在途任务。模型实例和 SQLite 连接属于各自线程。"""
     cv2.setNumThreads(2)  # 全局配置只在启动线程池前修改。
     if sys.platform == "darwin":
@@ -81,7 +81,7 @@ def scan_files(files, analyze, baseline, workers, stopped):
         if stopped():
             return None
         if not hasattr(state, "scanner"):
-            state.scanner = Scanner(baseline, references, lock)
+            state.scanner = Scanner(baseline, references, lock, names=names)
         return analyze(path, state.scanner)
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -95,7 +95,7 @@ def scan_files(files, analyze, baseline, workers, stopped):
 
 
 class Scanner:
-    def __init__(self, baseline=None, references=None, lock=None):
+    def __init__(self, baseline=None, references=None, lock=None, *, names=None):
         ROOT.mkdir(exist_ok=True, parents=True)
         self.db = sqlite3.connect(ROOT / "evidence.sqlite")
         self.db.execute("CREATE TABLE IF NOT EXISTS evidence (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
@@ -106,9 +106,12 @@ class Scanner:
         if self.baseline and (self.baseline["available"] < 5 * GIB or self.baseline["pressure"] != 1):
             raise RuntimeError("内存余量不足，暂缓视频识别")
         refs = classify.REFERENCES_DIR
-        files = sorted((str(p.relative_to(refs)), stamp(p)) for p in refs.glob("*/*") if p.is_file())
+        self.names = names
+        folders = refs.glob("*") if names is None else (refs / name for name in names)
+        files = sorted((str(p.relative_to(refs)), stamp(p)) for d in folders for p in d.glob("*") if p.is_file())
         models = [stamp(p) for p in (classify.YUNET_PATH, classify.SFACE_PATH) if p.is_file()]
-        self.version = "5-" + hashlib.sha256(str((files, models, cv2.__version__)).encode()).hexdigest()
+        roster = sorted(names.items()) if names is not None else None
+        self.version = "9-" + hashlib.sha256(str((roster, files, models, cv2.__version__)).encode()).hexdigest()
         if references is None:
             cv2.setNumThreads(2)
 
@@ -116,7 +119,8 @@ class Scanner:
         if self.refs is None:
             self.refs = {}
             if (
-                classify.REFERENCES_DIR.is_dir()
+                self.names != {}
+                and classify.REFERENCES_DIR.is_dir()
                 and classify.YUNET_PATH.exists()
                 and classify.SFACE_PATH.exists()
             ):
@@ -126,12 +130,12 @@ class Scanner:
                     if self.version not in self.references:
                         with contextlib.suppress(SystemExit):
                             self.refs = classify.buildReferenceDb(
-                                classify.REFERENCES_DIR, self.det, self.rec, log=lambda *_: None
+                                classify.REFERENCES_DIR, self.det, self.rec, log=lambda *_: None, names=self.names
                             )
                         self.references[self.version] = self.refs
                     self.refs = self.references[self.version]
         if not self.refs:
-            return {}, 0
+            return {}, 0, {}
         frames = []
         if sys.platform == "darwin" and path.suffix.lower() in (".mp4", ".mov"):
             from mac_samples import sampleFrames
@@ -140,10 +144,11 @@ class Scanner:
                 frames = sampleFrames(path, 5)
         if not frames:
             frames = classify.extractFrames(path, 5)
+        alternatives = {}
         votes, _, rotation = classify.scoreOriented(
-            frames, self.refs, self.det, self.rec, 0.38, multiple=True
+            frames, self.refs, self.det, self.rec, 0.38, multiple=True, alternatives=alternatives
         )
-        return {k: [round(s, 3) for s in v] for k, v in votes.items()}, rotation
+        return {k: [round(s, 3) for s in v] for k, v in votes.items()}, rotation, alternatives
 
     def cached(self, path, kind, read):
         original = stamp(path)
@@ -179,26 +184,21 @@ class Scanner:
                 for f in frames
             ]
 
-        return self.cached(path, f"phone3-{rotation}", sample)
+        return self.cached(path, f"phone4-{rotation}", sample)
 
     def scan(self, path, *, need_face=True):
-        faces, rotation = self.cached(path, self.version, self.faces) if need_face else ({}, 0)
+        faces, rotation, alternatives = self.cached(path, self.version, self.faces) if need_face else ({}, 0, {})
 
         suffix = f"-{rotation}" if rotation else ""
 
         def timer(p):
-            # 本次只增加漏读时的补查，已有稳定结果可继续复用。
-            for version in ("timer6", "timer5"):
-                old = self.db.execute("SELECT value FROM evidence WHERE key=?", (f"{version}{suffix}:{stamp(p)}",)).fetchone()
-                if old and (previous := json.loads(old[0])).get("display"):
-                    return previous
             value, _, reads, duration = display_evidence(p, rotation)
             if not reads:
                 raise ValueError("无法解码视频")
             return {"reads": reads, "display": value, "duration": round(duration, 3)}
 
-        result = self.cached(path, "timer7" + suffix, timer)
-        result.update(faces=faces, rotation=rotation)
+        result = self.cached(path, "timer9" + suffix, timer)
+        result.update(faces=faces, rotation=rotation, alternatives=alternatives)
         return result
 
 

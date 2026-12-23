@@ -30,14 +30,14 @@ def _digest(path: Path) -> str:
 
 class ResultCache:
     def __init__(self, directory: Path, source: Path, refs: Path, models: list[Path],
-                 settings: tuple):
+                 settings: tuple, *, names=None):
         # 用照片内容识别同名替换，视频只查元数据，避免为查缓存通读整块硬盘。
-        people = sorted(p for p in refs.iterdir() if p.is_dir())
-        self.names = {p.name for p in people}
+        people = sorted(p for p in refs.iterdir() if p.is_dir() and (names is None or p.name in names))
+        self.names = {p.name for p in people} if names is None else set(names.values())
         photos = [(p.name, f.name, _digest(f)) for p in people for f in sorted(p.iterdir())
                   if f.is_file() and f.suffix.lower() in PHOTO_EXTENSIONS]
         code = [Path(__file__).with_name(name) for name in ("classify.py", "mac_samples.py", "orient_videos.py")]
-        signature = [str(source.resolve()), settings, cv2.__version__, np.__version__,
+        signature = [str(source.resolve()), settings, sorted(names.items()) if names is not None else None, cv2.__version__, np.__version__,
                      platform.system(), platform.release(), photos,
                      [_digest(f) for f in models + code]]
         key = hashlib.sha256(json.dumps(signature).encode()).hexdigest()

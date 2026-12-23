@@ -15,7 +15,8 @@ from pathlib import Path
 
 from archive_match import OTHER, ROUND, SCORE, SKIP, calibrate, complete, likely_player, prepare
 from archive_report import render
-from archive_results import calendar, find_comp, folder, results
+from archive_results import calendar, find_comp, folder, reference_names, results
+from classify import REFERENCES_DIR
 from archive_scan import ROOT, check_memory, memory, scan_files, scan_workers, stamp
 from review import _write, companions, move_video
 from timer_review import stable_index, valid
@@ -101,7 +102,7 @@ def inventory(directory):
 
 def need_scan(src):
     return (
-        not SCORE.match(src.stem)
+        (not SCORE.match(src.stem) or "待核" in src.stem)
         and not ROUND.match(src.parent.name)
         and not any(OTHER.fullmatch(p) for p in src.parts)
         and not re.search("导出|avg|花絮|练习|烧烤|旅行|旅游|合集|剪辑", src.stem, re.IGNORECASE)
@@ -131,7 +132,8 @@ def target(row, directory):
         dest = directory / folder_name
         display = row.get("display")
         if row.get("origin") == "大显" and valid(display) and not src.stem.startswith(display + " 待核 "):
-            return dest / f"{display} 待核 {src.name}"
+            original = re.sub(r"^\d+(?:_\d+)?\.\d{2,3} 待核 ", "", src.name)
+            return dest / f"{display} 待核 {original}"
         return dest / src.name
     dest = directory / row["player"] / row["round"]
     if row.get("existing") or row.get("preserve"):
@@ -143,6 +145,7 @@ def target(row, directory):
 def plan(rows, directory, blocked, results=()):
     check(directory, blocked)
     reserved = set()
+    roster = {r["player"] for r in results}
     for r in rows:
         src = Path(r["src"])
         if r.get("status") in ("跳过", "失败"):
@@ -150,6 +153,10 @@ def plan(rows, directory, blocked, results=()):
         if not r.get("special") and not r.get("player"):
             r["player"], source = likely_player(r, results)
             r["reason"] = source + "，" + r.get("reason", "")
+        # 旧清单、人工调整后的路径和缓存也须遵守同一份名单。
+        if results and not r.get("special") and r.get("player") not in roster:
+            r.update(player="", hint="", candidate="", round="", number=None,
+                     reason="没有本场在册选手证据，保留在其他")
         dst = target(r, directory)
         check(src, blocked)
         check(dst, blocked)
@@ -359,6 +366,9 @@ def run(args):
         index = results(c)
         if not index:
             raise ValueError("尚无可核对的比赛成绩")
+        people = {r["player"] for r in index}
+        names = reference_names(REFERENCES_DIR, people) if REFERENCES_DIR.is_dir() else {}
+        job.notes.append(f"本场有出赛记录的选手 {len(people)} 人，匹配照片目录 {len(names)} 个。")
         files = list(inventory(directory))
         job.total = len(files)
         workers = scan_workers(job.base, len(files))
@@ -406,7 +416,7 @@ def run(args):
                 row.update(status="跳过", reason=str(e))
             return row
 
-        for row in scan_files(files, analyze, job.base, workers, lambda: stop):
+        for row in scan_files(files, analyze, job.base, workers, lambda: stop, names=names):
             job.rows.append(row)
             job.report(f"{workers} 路识别选手和大显，核对官方把次")
         if not stop:
