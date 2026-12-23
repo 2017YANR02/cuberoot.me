@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type DOMAttributes, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DOMAttributes, type RefObject } from 'react';
 
-import { bindTrackpadZoom } from '@/lib/cube-trackpad';
+import { bindTrackpadZoom, isTrackpadSwipe } from '@/lib/cube-trackpad';
 
 type Point = { x: number; y: number };
 type View = { zoom: number; pan: Point };
@@ -16,6 +16,8 @@ export function useVideoViewport(
 ) {
   const [view, setView] = useState(DEFAULT_VIEW);
   const latest = useRef(view);
+  const renderedPan = useRef(view.pan);
+  useLayoutEffect(() => { renderedPan.current = view.pan; }, [view.pan]);
   const drag = useRef<Point | null>(null);
   const pinch = useRef<{ distance: number; anchor: Point; view: View } | null>(null);
 
@@ -40,36 +42,35 @@ export function useVideoViewport(
   }
 
   function anchorAt(bounds: DOMRect, point: Point) {
-    const { pan } = latest.current;
+    // Several pinch events can arrive before React commits. Undo only the pan
+    // already reflected in getBoundingClientRect(), not the pending updates.
+    const pan = renderedPan.current;
     return { x: point.x - bounds.left - bounds.width / 2 + pan.x, y: point.y - bounds.top - bounds.height / 2 + pan.y };
   }
 
   useEffect(() => {
     const target = element.current;
     if (!target || !enabled || cropping) return;
-    function onWheel(event: WheelEvent) {
-      if (event.shiftKey || event.defaultPrevented || !target) return;
+    // Pinching uses the browser's scale ratio in both players. Only ordinary
+    // scrolling follows the player's wheel policy and per-event limit.
+    return bindTrackpadZoom(target, (factor, point) => {
+      if (pinch.current) return; // Touchscreen pinch uses the two touch points below.
+      const bounds = target.getBoundingClientRect();
+      const anchor = anchorAt(bounds, {
+        x: point.clientX ?? bounds.left + bounds.width / 2,
+        y: point.clientY ?? bounds.top + bounds.height / 2,
+      });
+      scaleFrom(latest.current, latest.current.zoom * factor, anchor);
+    }, event => {
       if (wheelZoom === 'modified' && !event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
       event.stopPropagation();
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? target.clientHeight : 1);
       if (!Number.isFinite(delta) || !delta) return;
-      const factor = Math.exp(-Math.max(-100, Math.min(100, delta)) * 0.001);
+      const pixels = isTrackpadSwipe(event) ? delta * 2 : delta;
+      const factor = Math.exp(-Math.max(-100, Math.min(100, pixels)) * 0.001);
       scaleFrom(latest.current, latest.current.zoom * factor, anchorAt(target.getBoundingClientRect(), { x: event.clientX, y: event.clientY }));
-    }
-    if (wheelZoom === 'modified') {
-      return bindTrackpadZoom(target, (factor, point) => {
-        if (pinch.current) return; // Touchscreen pinch uses the two touch points below.
-        const bounds = target.getBoundingClientRect();
-        const anchor = anchorAt(bounds, {
-          x: point.clientX ?? bounds.left + bounds.width / 2,
-          y: point.clientY ?? bounds.top + bounds.height / 2,
-        });
-        scaleFrom(latest.current, latest.current.zoom * factor, anchor);
-      }, onWheel);
-    }
-    target.addEventListener('wheel', onWheel, { passive: false });
-    return () => target.removeEventListener('wheel', onWheel);
+    }, event => !(event instanceof WheelEvent && event.shiftKey));
   }, [element, enabled, cropping, wheelZoom]);
 
   function panTo(point: Point) {
