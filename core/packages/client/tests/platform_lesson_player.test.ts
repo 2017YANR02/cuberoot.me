@@ -721,7 +721,7 @@ it('switches videos in place, resets position, rejects stale IDs and ignores abo
     load.mockRejectedValueOnce(new Error('Access denied'));
     await act(async () => lessonButtons[2].click());
     expect(host.querySelector('video')).toBeNull();
-    expect(host.textContent).toContain('Access denied');
+    expect(host.textContent).toContain('You do not have permission to perform');
     await renderRoute(async () => root.render(createElement(PlatformDomainContent, { ...props, entity: { id: 'empty', data: { lessons: [] } } as unknown as PlatformEntity })));
     expect(host.querySelector('video')).toBeNull();
     expect(host.textContent).toContain('暂无课时');

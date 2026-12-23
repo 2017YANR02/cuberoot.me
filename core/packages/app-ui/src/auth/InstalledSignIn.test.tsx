@@ -272,12 +272,14 @@ describe('bundled Account sign-in', () => {
 
     // Cancelled native sheet does not show an error or open the browser
     await act(async () => { container.querySelector<HTMLButtonElement>('[data-mobile-auth-provider="apple"]')!.click(); });
+    await vi.waitFor(() => expect(signInWithApple).toHaveBeenCalledTimes(1));
     expect(request).not.toHaveBeenCalled();
     expect(auth.login).not.toHaveBeenCalled();
     expect(container.querySelector('[role="alert"]')).toBeNull();
 
     // Successful native sheet exchanges at /v1/auth/apple/native directly
     await act(async () => { container.querySelector<HTMLButtonElement>('[data-mobile-auth-provider="apple"]')!.click(); });
+    await vi.waitFor(() => expect(signInWithApple).toHaveBeenCalledTimes(2));
     expect(request).toHaveBeenCalledWith('/v1/auth/apple/native', expect.objectContaining({
       code: 'apple-code',
       identityToken: 'apple-jwt',
@@ -289,6 +291,7 @@ describe('bundled Account sign-in', () => {
 
     // Unavailable native capability falls back to the browser handoff
     await act(async () => { container.querySelector<HTMLButtonElement>('[data-mobile-auth-provider="apple"]')!.click(); });
+    await vi.waitFor(() => expect(signInWithApple).toHaveBeenCalledTimes(3));
     expect(auth.login).toHaveBeenCalledExactlyOnceWith('apple');
   });
 

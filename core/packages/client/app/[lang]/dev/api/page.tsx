@@ -340,6 +340,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'auth', m: 'POST', p: '/v1/auth/admin/users/:userId/impersonation', g: 'admin', c: 'no-store', zh: '超级管理员记录查看原因并开启只读代看会话', en: 'Super administrators record a reason and open a read-only account viewing session' },
   { d: 'auth', m: 'POST', p: '/v1/auth/apple/callback', g: 'public', c: 'no-store', zh: '接收 Apple form_post 并回到唯一第三方授权回调页，不在 URL 传递会话', en: 'Receive Apple form_post and return to the canonical social callback without a session in the URL' },
   { d: 'auth', m: 'POST', p: '/v1/auth/apple', g: 'public', c: 'no-store', zh: '校验 Apple 授权码、签名与 nonce，登录同一 CubeRoot 账号', en: 'Verify Apple code, signature and nonce, then sign in to the canonical CubeRoot account' },
+  { d: 'auth', m: 'POST', p: '/v1/auth/native-social/:provider', g: 'public', c: 'no-store', zh: '校验原生客户端的微信或抖音授权码并登录', en: 'Sign in with a WeChat or Douyin authorization code from a native app' },
   { d: 'auth', m: 'POST', p: '/v1/auth/apple/native', g: 'public', c: 'no-store', zh: '校验 iOS/macOS 原生 Apple 登录令牌与授权码，换取可吊销凭证并登录或进入账号选择', en: 'Verify native iOS/macOS Apple identity token and authorization code, store a revocable token, and sign in or start account selection' },
   { d: 'auth', m: 'POST', p: '/v1/auth/link/apple', g: 'login', c: 'no-store', zh: '核对浏览器 PKCE 与发起时签名 uid，将已验证 Apple 身份绑定到同一账号', en: 'Verify browser PKCE and the signed initiating uid, then link the verified Apple identity to that same account' },
   { d: 'auth', m: 'POST', p: '/v1/auth/email/send', g: 'public', zh: '发邮箱验证码(登录/注册)', en: 'Send email login code' },

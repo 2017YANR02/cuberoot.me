@@ -8,7 +8,7 @@ vi.mock('@/lib/auth-store', async importOriginal => ({
   ...(await importOriginal<typeof import('@/lib/auth-store')>()),
   useAuthUser: () => mocks.user.current,
 }));
-vi.mock('@/i18n/tr', () => ({ useLang: () => 'zh' }));
+vi.mock('@/i18n/tr', () => ({ useLang: () => 'zh', tr: (copy: {zh:string}) => copy.zh }));
 vi.mock('@/hooks/useT', () => { const t = (zh: string) => zh; return { useT: () => t }; });
 vi.mock('@/components/AppLink', () => ({ default: (props: AnchorHTMLAttributes<HTMLAnchorElement>) => createElement('a', props) }));
 vi.mock('@/lib/api-base', () => ({ apiUrl: (path: string) => path }));
@@ -46,7 +46,7 @@ it('keeps the saved state when mutation fails and permits retry', async () => {
     await act(async () => root.render(createElement(PlatformFavoriteButton, { definition: {} as PlatformRouteDefinition, entityId, targetType: 'news' })));
     await act(async () => host.querySelector('button')!.click());
     expect(host.querySelector('button')?.getAttribute('aria-pressed')).toBe('false');
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Save failed');
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('收藏未更新，请重试。');
     await act(async () => host.querySelector('button')!.click());
     expect(host.querySelector('button')?.getAttribute('aria-pressed')).toBe('true');
   } finally { await act(async () => root.unmount()); }

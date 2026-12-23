@@ -2427,7 +2427,8 @@ it('shows instructor data only after a successful instructor response and handle
   state.user = { uid: 2 };
   state.learning.mockRejectedValueOnce(new Error('Instructor access required'));
   await render('instructor');
-  expect(host.textContent).toContain('Instructor access required');
+  expect(host.textContent).toContain('讲师工作台服务暂不可用');
+  expect(host.textContent).not.toContain('Instructor access required');
   expect(host.textContent).not.toContain('课程管理');
 });
 
