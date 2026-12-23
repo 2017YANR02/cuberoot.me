@@ -488,10 +488,13 @@ const TABLES: Table[] = [
 
   // ── user artifacts ──────────────────────────────────────
   { name: 'timer_live_shares', domain: 'studio', origin: '0330', purpose: { zh: '临时计时器实时分享权限与生命周期', en: 'Temporary timer live-sharing capabilities and lifecycle' } },
-  { name: 'timing_reviews', domain: 'studio', origin: '0436', purpose: { zh: '超级管理员私密逐把核对', en: 'Superadmin private attempt reviews' }, cols: [
+  { name: 'timing_reports', domain: 'studio', origin: '0437', purpose: { zh: '主动公开的逐把举报快照及可选纯画面', en: 'Published attempt reports and optional frames' }, cols: [
+    { name: 'id (PK), review_id, snapshot JSONB, start_png, stop_png' },
+  ] },
+  { name: 'timing_reviews', domain: 'studio', origin: '0436', purpose: { zh: '个人逐把数帧记录', en: 'Private frame counts per user' }, cols: [
     { name: 'id (PK), owner_user_id, subject_id, attempt_key, entry JSONB, version, updated_at' },
   ] },
-  { name: 'timing_review_chunks', domain: 'studio', origin: '0436', naturalKey: true, purpose: { zh: '私密核对附件分块', en: 'Private review attachment chunks' }, cols: [
+  { name: 'timing_review_chunks', domain: 'studio', origin: '0436', naturalKey: true, purpose: { zh: '个人数帧附件分块', en: 'Private review attachment chunks' }, cols: [
     { name: '(owner_user_id, file_id, part) PK, review_id, content, created_at' },
   ] },
   { name: 'timer_sync', domain: 'studio', origin: '0435', purpose: { zh: '按账号追加同步计时成绩', en: 'Per-account incremental timer solves' }, cols: [
@@ -727,6 +730,7 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 421, slug: 'workspace_meetings', desc: { zh: '归档微信输入法会议纪要，支持团队检索和共同编辑。', en: 'Archive WeType summaries for team search and editing.' } },
   { n: 422, slug: 'membership_lifetime_free', desc: { zh: '将个人永久会员方案设为永久免费且仅限管理员手动开通。', en: 'Configure the personal lifetime membership plan as permanently free and admin-granted only.' } },
   { n: 423, slug: 'restore_pro_benefits', desc: { zh: '恢复独立的 Pro 权益条目，保留管理员的自定义内容。', en: 'Restore individual Pro benefits and preserve admin edits.' } },
+  { n: 437, slug: 'timing_reports', desc: { zh: '数帧举报快照及公开画面', en: 'Published frame count snapshots and images' } },
   { n: 436, slug: 'timing_reviews', desc: { zh: '超级管理员私密核对和附件', en: 'Private superadmin reviews and attachments' } },
   { n: 435, slug: 'timer_sync', desc: { zh: '按账号同步新增计时成绩', en: 'Sync new timer solves by account' } },
   { n: 424, slug: 'verified_fto_stages', desc: { zh: '更新已校验的 FTO 分阶段公式。', en: 'Update verified algorithms for FTO stages.' } },

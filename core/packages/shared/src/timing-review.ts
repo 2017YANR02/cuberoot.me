@@ -24,6 +24,7 @@ export interface ReviewFile {
   name: string;
   size: number;
   mime: typeof REVIEW_MIMES[number];
+  captureId?: string;
 }
 
 export interface ReviewData extends ReviewAttempt {
@@ -41,7 +42,24 @@ export interface ReviewData extends ReviewAttempt {
   outcome: string;
   files: ReviewFile[];
 }
+// This explicit allowlist is shared by the per-attempt view and the admin report.
+export type ReportFacts = ReviewAttempt & Pick<ReviewData, 'start' | 'end' | 'issues'>;
+export type PublicReport = ReportFacts & { reporter: string | null; images: string | null };
+export type ReportLine = ReportFacts & { state: ReviewData['state'] | 'published' };
+export type PublicationAction = { action: 'publish'; named: boolean; images: boolean } | { action: 'withdraw' };
+
+export function cleanPair(row: Pick<ReviewData, 'files' | 'start' | 'end'>) {
+  // Never combine frames from different captures, even when their numbers coincide.
+  const captureId = row.files.findLast(f => f.captureId)?.captureId;
+  if (!captureId) return null;
+  const find = (name: string) => row.files.find(f => f.captureId === captureId && f.mime === 'image/png' && f.name === name);
+  const start = find('video-start-' + row.start + '.png');
+  const stop = find('video-stop-' + row.end + '.png');
+  return start && stop ? { start, stop } : null;
+}
+
 export interface TimingReview extends ReviewData {
+  publication?: { reporter: string | null; images: boolean };
   version: number;
   updatedAt: string;
 }

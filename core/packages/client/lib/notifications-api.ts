@@ -15,6 +15,7 @@ export type NotificationKind =
   | 'instructor_approved' | 'instructor_rejected'
   | 'comp_reg'
   | 'comp_announcement' | CompetitionMilestone
+  | 'timing_report'
   | 'quiz_report'
   | 'quiz_hidden'
   | 'sponsor_claim_pending'

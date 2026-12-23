@@ -48,6 +48,7 @@ export type NotificationKind =
   | 'wca_record' | 'wca_result_change'
   | 'membership_payment' | 'membership_granted' | 'career_application' | 'trail_film_ready'
   | 'document_change'
+  | 'timing_report'
   | 'quiz_report' | 'quiz_hidden'
   | 'cal_reminder' | 'cal_invite' | 'cal_rsvp'
   | 'teaching_message'
@@ -110,6 +111,7 @@ const KIND_TEXT: Record<NotificationKind, Record<MailLang, string>> = {
   membership_payment: { zh: '会员收款成功', en: 'Membership payment received' },
   membership_granted: { zh: '会员已开通', en: 'Membership activated' },
   document_change: { zh: '修改了你关注的协作文件', en: 'updated a collaborative file you follow' },
+  timing_report: { zh: '数帧举报', en: 'Frame count report' },
   quiz_report: { zh: '举报了一道社区题', en: 'reported a community quiz question' },
   quiz_hidden: { zh: '下架了你出的题', en: 'took down one of your questions' },
   // 日程提醒没有「谁」触发,actorName 传空串 —— 标题行只剩下面这句(subject 已 trim)。
