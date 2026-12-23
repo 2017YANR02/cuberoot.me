@@ -1,3 +1,5 @@
+'use client';
+
 import './practice-text';
 import { configurePracticeServices } from '@cuberoot/timer-ui/practice/services';
 import { resetLsllProgressOnce } from '@cuberoot/timer-ui/practice/trainer-marks';
