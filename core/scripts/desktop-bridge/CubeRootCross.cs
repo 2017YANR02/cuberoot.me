@@ -1016,6 +1016,29 @@ partial class Cross : Form {
     volatile bool driving;
     readonly object pointerLock=new object();
     volatile bool pointerEnabled;
+    // The video can stay connected on another desktop. Only the visible
+    // surface owns the mouse. Never enable independent drag/clipboard here.
+    volatile bool localPointer;
+    readonly System.Windows.Forms.Timer surfaceTimer=new System.Windows.Forms.Timer();
+    int lastSurface;
+    bool LocalSurface(){
+        if(!ViewerVisible||!input||(state!=1&&state!=2)||changingDesk||Foreground||
+           controls||projecting||!DesktopAvailable())return false;
+        int cloak;
+        return WindowState==FormWindowState.Minimized||
+            (DwmGetWindowAttribute(Handle,14,out cloak,4)==0&&(cloak&2)!=0);
+    }
+    void CheckSurface(){
+        bool local=LocalSurface();
+        if(local!=localPointer){
+            if(!local)EndPointer();
+            else localPointer=true;
+        }else if(!local||unchecked(Environment.TickCount-lastSurface)<350)return;
+        lastSurface=Environment.TickCount;
+        Send(local?"local-pointer":"viewer");
+    }
+    bool AcceptPointer {get{return connected&&!projecting&&
+        ((state==3&&pointerEnabled)||(localPointer&&input&&ViewerVisible&&(state==1||state==2)));}}
     volatile int pressed;
     static void MouseFlag(uint flags,int data=0){mouse_event(flags,0,0,data,UIntPtr.Zero);}
     void Buttons(int next){
@@ -1026,7 +1049,7 @@ partial class Cross : Form {
         pressed=next;
     }
     void EndPointer(){
-        lock(pointerLock){pointerEnabled=false;driving=false;Buttons(0);}
+        lock(pointerLock){localPointer=pointerEnabled=false;driving=false;Buttons(0);}
         if(InvokeRequired){
             if(!quitting)BeginInvoke((Action)(()=>{spot.Restore();CancelDrag();}));
         }else {spot.Restore();CancelDrag();}
@@ -1035,7 +1058,7 @@ partial class Cross : Form {
         // Keep UI dispatch outside pointerLock. The UI thread also stops sharing.
         bool restore=false;
         lock(pointerLock){
-            if(!pointerEnabled||state!=3||projecting||!connected)return;
+            if(!AcceptPointer)return;
             if(Number(packet,0)==-1){
                 Buttons(0);
                 // On reconnect there is no last shared position. Park only if
@@ -1043,8 +1066,8 @@ partial class Cross : Form {
                 Point last=driving?lastShared:Cursor.Position;
                 driving=false;
                 BeginInvoke((Action)(()=>{
-                    if(pointerEnabled&&!driving&&state==3&&!projecting&&connected&&!quitting&&
-                       !shown&&routePad==null)spot.Park(last);
+                    if(AcceptPointer&&!driving&&!quitting&&routePad==null&&
+                       (!shown||(localPointer&&LocalSurface())))spot.Park(last);
                 }));
                 return;
             }
@@ -1052,7 +1075,7 @@ partial class Cross : Form {
         }
         if(restore)Invoke((Action)spot.Restore);
         lock(pointerLock){
-            if(!pointerEnabled||state!=3||projecting||!connected)return;
+            if(!AcceptPointer)return;
             int x=Number(packet,0),y=Number(packet,4),b=Number(packet,8),v=Number(packet,12),h=Number(packet,16);
             if(x<0||x>=1920||y<0||y>=1080||b<0||b>7||v< -1200||v>1200||h< -1200||h>1200)
                 throw new InvalidDataException();
@@ -1060,6 +1083,14 @@ partial class Cross : Form {
             lastShared=new Point(r.Left+x*(r.Width-1)/1919,r.Top+y*(r.Height-1)/1079);
             if(!SetCursorPos(lastShared.X,lastShared.Y)){
                 EndPointer();Send("blocked");return;
+            }
+            // Touchpad desktop gestures can leave CURSOR_SUPPRESSED set.
+            // SetCursorPos alone moves an invisible cursor until mouse input.
+            if(restore){
+                var info=new CursorInfo{size=Marshal.SizeOf(typeof(CursorInfo))};
+                if(GetCursorInfo(ref info)&&(info.flags&2)!=0)
+                    mouse_event(0x8001,(uint)(((long)(lastShared.X-r.Left)*65536+32768)/r.Width),
+                        (uint)(((long)(lastShared.Y-r.Top)*65536+32768)/r.Height),0,UIntPtr.Zero);
             }
             driving=true;Buttons(b);
             if(v!=0)MouseFlag(0x800,v);
@@ -1209,7 +1240,7 @@ partial class Cross : Form {
                             pointerEnabled=true;Send("pointer");continue;
                         }
                         if(n>0&&n<=20){
-                            EndPointer();
+                            if(!localPointer||(n!=17&&n!=18))EndPointer();
                             lastBeat=Environment.TickCount;
                             ChangeSource(n&15,(n&16)!=0);
                             continue;
@@ -1719,7 +1750,10 @@ partial class Cross : Form {
             if(connected&&!projecting)Send("p");
         };
         timer.Start();
-        Activated+=(s,e)=>{RememberViewerPoint();if(shown&&!quitting){MarkFullscreen(true);TopMost=true;RefreshCursor();}};
+        surfaceTimer.Interval=80;
+        surfaceTimer.Tick+=(s,e)=>CheckSurface();
+        surfaceTimer.Start();
+        Activated+=(s,e)=>{if(localPointer)CheckSurface();RememberViewerPoint();if(shown&&!quitting){MarkFullscreen(true);TopMost=true;RefreshCursor();}};
         MouseEnter+=(s,e)=>RefreshCursor();MouseLeave+=(s,e)=>CursorMode(false);
         Deactivate+=(s,e)=>{EndRouteControl();Forward("r");CursorMode(false);if(shown)ReleaseFullscreen();};
         FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing&&!quitting){e.Cancel=true;SelectMode("off");}};
@@ -1733,7 +1767,7 @@ partial class Cross : Form {
         var listener=new Thread(Listen){IsBackground=true};listener.Start();
     }
     protected override void Dispose(bool disposing){
-        if(disposing)StopRoutes();
+        if(disposing){surfaceTimer.Dispose();StopRoutes();}
         quitting=true;
         if(disposing){if(shown)ReleaseFullscreen();EndPointer();spot.Dispose();dragTimer.Dispose();edge.Dispose();badge.Dispose();StopProject();if(hotkey)UnregisterHotKey(Handle,1);CursorMode(false);icon.Dispose();timer.Dispose();back.Dispose();}
         base.Dispose(disposing);

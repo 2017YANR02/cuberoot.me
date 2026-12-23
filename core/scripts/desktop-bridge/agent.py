@@ -234,6 +234,8 @@ def run():
     paused=threading.Event()
     pump=None
     layout=edges=None
+    local_until=0
+    pointer_state=''
     last=time.monotonic()
     lastBeat=-1
     viewer=False
@@ -265,6 +267,8 @@ def run():
                 stop(edges)
                 stop(layout)
                 layout=edges=None
+                local_until=0
+                pointer_state=''
                 if prepared is None:prepared=prepare_display()
                 if not parked(link,events,viewer):break
                 paused.clear()
@@ -306,20 +310,43 @@ def run():
                     try:
                         if not mirrored:
                             layout=sp.Popen([home/'DisplayLayout'],stdin=sp.DEVNULL,stdout=sp.DEVNULL)
-                            edges=sp.Popen([home/'Pointer','--extended'],stdin=sp.DEVNULL,stdout=sp.DEVNULL)
+                            edges=sp.Popen([home/'Pointer','--extended'],stdin=sp.PIPE,stdout=sp.PIPE)
+                            threading.Thread(target=pointerReader,args=(edges,events),daemon=True).start()
                     except OSError as exc:
                         print('Display layout unavailable:',exc,file=sys.stderr)
                 phase=('connecting' if not viewer else 'off' if current=='off' else 'permission' if not ready
                        else 'live' if received else 'starting')
-                status(phase,frames,mirror=mirrored)
+                status(phase,frames,pointer_state if now<local_until else '',mirror=mirrored)
                 frames=0
             try:line=events.get(timeout=.012)
             except queue.Empty:continue
+            if isinstance(line,tuple):
+                owner,message=line
+                if owner is not edges:continue
+                if message in (b'end',b'release'):
+                    fields=(-1,0,0,0,0)
+                    pointer_state='local' if message==b'release' and now<local_until else ''
+                elif now<local_until and re.fullmatch(rb'm( -?[0-9]{1,4}){5}',message):
+                    fields=tuple(map(int,message.split()[1:]))
+                    pointer_state='remote'
+                else:continue
+                with lock:
+                    link.stdin.write(struct.pack('!6i',6,*fields))
+                    link.stdin.flush()
+                continue
             if line in (None,b"ended"):
                 break
             last=time.monotonic()
             if line==b'hello':
                 viewer=True;lastBeat=-1
+            elif edges and line in (b'local-pointer',b'viewer'):
+                local=line==b'local-pointer' and allowed() and get('share-pointer','1')=='1'
+                local_until=last+1.15 if local else 0
+                pointer_state=(pointer_state or 'local') if local else ''
+                try:
+                    edges.stdin.write(b'.' if local else b'-')
+                    edges.stdin.flush()
+                except BrokenPipeError:pass
             elif line in (b'auto',b'on',b'off'):
                 save('mode',line.decode());lastBeat=-1
                 if line==b'off':save('book-mirror','0')

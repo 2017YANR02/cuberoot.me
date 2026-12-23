@@ -105,6 +105,23 @@ static void verifySplitEdge(void){
         assert(CGPointEqualToPoint(CGEventGetLocation(e),p));
         assert(CGPointEqualToPoint(warped,y>=1440&&y<1870?p:CGPointZero));
     }
+    // A local desktop does not tear down the virtual display. The same
+    // motion must be native again as soon as the receiver stops renewing.
+    for(int y=1000;y<=1640;y+=640){
+        CGPoint entry=CGPointMake(y<1440?-4:251,y);
+        CGEventSetLocation(e,entry);
+        CGEventSetIntegerValueField(e,kCGMouseEventDeltaX,-4);
+        localUntil=now()+1;
+        assert(!crossExtension(NULL,kCGEventMouseMoved,e,NULL)&&remote);
+        assert(CGPointEqualToPoint(pos,CGPointMake(1916,y-790)));
+        CGEventRef excluded=CGEventCreateCopy(e);
+        CGEventSetIntegerValueField(excluded,kCGEventSourceUserData,0x4352505402LL);
+        assert(crossExtension(NULL,kCGEventMouseMoved,excluded,NULL)==excluded&&!remote);
+        CFRelease(excluded);
+        assert(!crossExtension(NULL,kCGEventMouseMoved,e,NULL)&&remote);
+        localUntil=0;
+        assert(crossExtension(NULL,kCGEventMouseMoved,e,NULL)==e&&!remote);
+    }
     // Independent Windows uses the same segments, even after macOS
     // relocates the built-in panel when the virtual display goes away.
     n=2;rects[2].origin.x=373;passageCount=0;

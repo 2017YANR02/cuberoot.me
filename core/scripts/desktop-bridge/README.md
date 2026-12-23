@@ -2,7 +2,9 @@
 
 完整工作台的界面和 Mac 共享文件夹传输在 ../file-transfers.swift，由「安装 CubeRoot Dev.command」与 ../desktop-devices.swift 一同编译。分享版用同一组件和单独的 SwiftUI 入口，构建时用 SHARE 隔离个人桥接与传输记录。运行 zsh core/scripts/build-share.command 绝对输出目录（须为已存在的空目录），在生成的 App 旁附上分享版使用说明和拖放自测页面。该构建只使用本地签名，未公证，不含内部工作台。
 
-本目录的桥接代码仅供原有专用有线工作站维护，依赖已部署的 CubeRoot Display、当前用户的 SSH 别名和已配置的 Mac mini SMB 环境。不要把这里的连接设置和程序打包给客户。安装器会重启本机服务，必须先确认没有传输、投屏或跨屏指针活动。修改前备份两端现有版本。
+本目录的桥接代码仅供原有专用有线工作站维护，依赖已部署的 CubeRoot Display、当前用户的 SSH 别名和已配置的 Mac mini SMB 环境。不要把这里的连接设置和程序打包给客户。
+
+维护者已长期授权 AI 在自用设备联调时主动断开、重连、切换画面和键鼠、安装本地更新并短暂重启桥接程序。Windows 正在显示本机桌面或用作扩展屏时也适用，无需再次请示。先读 `~/Documents/Sync/电脑连接指南.md`，记录当前画面、布局和输入状态，备份两端版本，避开传输、拖动和同事正在使用的输入。安装器会重启本机服务，按需先释放控制并暂停投屏，完成后恢复原场景和前台桌面。系统授权、提交、推送和发布另行处理。
 
 Windows 接收器沿用 CubeRootCross 登录任务。在已配对的 Windows 上用 .NET Framework 4.x 编译五个源文件，备份并验证后更新原任务使用的程序，保持普通用户交互会话。Mac 端 install-agent.py 只适用于已有 Display.app 的工作站。不要单独升级任一端的传输协议。
 
@@ -72,6 +74,8 @@ Pro 的安装器通过 build-display.sh 编译 FastDisplay，依赖 Homebrew 的
 Windows 屏幕的绿线表示 Alienware 本机桌面。连接 MacBook Pro 或 Mac Mini 后，接收器将 Mac 画面全屏放到单独的 Windows 虚拟桌面，保留绿线和 Mac 连线。在 Alienware 触控板上三指或四指左右滑动，或按 Win + Ctrl + 左右方向键切换。也可以在图中重新连接已显示的来源来切换桌面。点击 Mac 连线上的叉号才结束投屏。
 
 切换应用和切换桌面要分别验收。在 Mac 全屏所在桌面激活一个普通 Windows 窗口，接收器应自动最小化，窗口外露出 Windows 本机桌面，view status 返回 local。检查 Mac 端仍在传输画面。切到相邻桌面再切回，或在任务栏点投屏窗口，应恢复 Mac 全屏。用户主动最小化时保留其选择。
+
+扩展屏保持连接时，`phase=live` 只表示画面还在传输。用 `view status` 核对前台桌面。显示 Windows 本机桌面且允许共享时，接收器发送 `local-pointer` 心跳，Pointer 按虚拟屏坐标把鼠标交给 Windows。切回 Mac 画面或心跳失效时释放按键并恢复原生移动。分别从 Studio Display 和 Pro 内屏移入并返回，核对 Windows 实际光标位置和可见性，尤其要检查触控板切换桌面后首次移入。
 
 接收器在当前用户会话里保存两个桌面的 ID，重连复用。只移动接收器自己的窗口，不关闭用户桌面。通过 win SSH 别名调用接收器的 view status、view local、view mac 可核对和切换当前桌面。验收覆盖连接、两个方向切换和重连。检查 Windows 本机桌面可用、Mac 全屏覆盖任务栏，切换时扩展屏保持在线。在 Windows 设置的「蓝牙和设备 → 触摸板」里核对三指和四指的轻扫都已分配到「切换桌面并显示桌面」。此偏好按 Windows 用户保存，也会影响未投屏时的横滑。
 

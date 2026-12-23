@@ -311,6 +311,33 @@ static bool enter(CGPoint p,int dx,int dy){
     return true;
 }
 #include "drag.h"
+static bool buttonOrWheel(CGEventType t,CGEventRef e){
+    int v=0,h=0;
+    switch(t){
+    case kCGEventLeftMouseDown:buttons|=1;break;
+    case kCGEventLeftMouseUp:buttons&=~1;break;
+    case kCGEventRightMouseDown:buttons|=2;break;
+    case kCGEventRightMouseUp:buttons&=~2;break;
+    case kCGEventOtherMouseDown:case kCGEventOtherMouseUp:
+        if(CGEventGetIntegerValueField(e,kCGMouseEventButtonNumber)==2){
+            if(t==kCGEventOtherMouseDown)buttons|=4;else buttons&=~4;
+        }
+        break;
+    case kCGEventScrollWheel:{
+        bool smooth=CGEventGetIntegerValueField(e,kCGScrollWheelEventIsContinuous);
+        if(mini){
+            v=(int)CGEventGetIntegerValueField(e,smooth?kCGScrollWheelEventPointDeltaAxis1:kCGScrollWheelEventDeltaAxis1)*(smooth?1:12);
+            h=(int)CGEventGetIntegerValueField(e,smooth?kCGScrollWheelEventPointDeltaAxis2:kCGScrollWheelEventDeltaAxis2)*(smooth?1:12);
+            break;
+        }
+        v=(int)CGEventGetIntegerValueField(e,smooth?kCGScrollWheelEventPointDeltaAxis1:kCGScrollWheelEventDeltaAxis1)*(smooth?4:120);
+        h=-(int)CGEventGetIntegerValueField(e,smooth?kCGScrollWheelEventPointDeltaAxis2:kCGScrollWheelEventDeltaAxis2)*(smooth?4:120);
+        break;
+    }
+    default:return false;
+    }
+    move(MAX(-1200,MIN(1200,v)),MAX(-1200,MIN(1200,h)));return true;
+}
 static CGEventRef handle(CGEventTapProxy proxy,CGEventType t,CGEventRef e,void *ctx){
     if(t==kCGEventTapDisabledByTimeout||t==kCGEventTapDisabledByUserInput){
         if(inbound)finishIncoming(NULL);
@@ -370,29 +397,8 @@ static CGEventRef handle(CGEventTapProxy proxy,CGEventType t,CGEventRef e,void *
     if(mini&&(t==kCGEventLeftMouseDown||t==kCGEventRightMouseDown||t==kCGEventOtherMouseDown)){
         clickCount=(int)MAX(1,MIN(3,CGEventGetIntegerValueField(e,kCGMouseEventClickState)));
     }
-    int v=0,h=0;
-    switch(t){
-    case kCGEventLeftMouseDown:buttons|=1;break;
-    case kCGEventLeftMouseUp:buttons&=~1;break;
-    case kCGEventRightMouseDown:buttons|=2;break;
-    case kCGEventRightMouseUp:buttons&=~2;break;
-    case kCGEventOtherMouseDown:case kCGEventOtherMouseUp:
-        if(CGEventGetIntegerValueField(e,kCGMouseEventButtonNumber)==2){
-            if(t==kCGEventOtherMouseDown)buttons|=4;else buttons&=~4;
-        }
-        break;
-    case kCGEventScrollWheel:{
-        bool smooth=CGEventGetIntegerValueField(e,kCGScrollWheelEventIsContinuous);
-        if(mini){
-            v=(int)CGEventGetIntegerValueField(e,smooth?kCGScrollWheelEventPointDeltaAxis1:kCGScrollWheelEventDeltaAxis1)*(smooth?1:12);
-            h=(int)CGEventGetIntegerValueField(e,smooth?kCGScrollWheelEventPointDeltaAxis2:kCGScrollWheelEventDeltaAxis2)*(smooth?1:12);
-            break;
-        }
-        v=(int)CGEventGetIntegerValueField(e,smooth?kCGScrollWheelEventPointDeltaAxis1:kCGScrollWheelEventDeltaAxis1)*(smooth?4:120);
-        h=-(int)CGEventGetIntegerValueField(e,smooth?kCGScrollWheelEventPointDeltaAxis2:kCGScrollWheelEventDeltaAxis2)*(smooth?4:120);
-        break;
-    }
-    default:{
+    if(buttonOrWheel(t,e))return NULL;
+    {
         double x=pos.x+dx,y=pos.y+dy;
         // A different exit can lead to a different screen than the entry.
         // At a corner keep the entry edge if both would match.
@@ -440,8 +446,8 @@ static CGEventRef handle(CGEventTapProxy proxy,CGEventType t,CGEventRef e,void *
             edgeSent=time;move(0,0);
             dragSend([NSString stringWithFormat:@"edge %d",current.side]);return NULL;
         }
-    }}
-    move(MAX(-1200,MIN(1200,v)),MAX(-1200,MIN(1200,h)));return NULL;
+    }
+    move(0,0);return NULL;
 }
 // Profiles use saved positions, but the Mac desktop may have a different
 // origin while Windows is independent. Map each seam back to live coordinates.
@@ -555,11 +561,42 @@ static void refreshExtension(void){
         }
     }
 }
+// Keep the virtual display as the native position and swipe target while
+// Windows is visible. Consume its clicks before a hidden Mac app sees them.
+static double localUntil;
+static void endLocalPointer(void){
+    if(remote)sendLine("release\n");
+    remote=false;buttons=0;
+}
+static CGEventRef localPointerEvent(CGEventType type,CGEventRef e){
+    CGPoint p=CGEventGetLocation(e);
+    int64_t scope=CGEventGetIntegerValueField(e,kCGEventSourceUserData);
+    bool excluded=(scope&~3LL)==0x4352505400LL && !(scope&1);
+    if(!extensionID||now()>=localUntil||returnChord()||
+       (!buttons&&(excluded||!CGRectContainsPoint(extensionBounds,p)))){
+        endLocalPointer();
+        return e;
+    }
+    // A gesture begun in a Mac window must also finish there.
+    if(!buttons&&(type==kCGEventLeftMouseDragged||type==kCGEventRightMouseDragged||
+       type==kCGEventOtherMouseDragged||type==kCGEventLeftMouseUp||
+       type==kCGEventRightMouseUp||type==kCGEventOtherMouseUp))return e;
+    remote=true;
+    pos=CGPointMake(clamp(p.x-extensionBounds.origin.x,1919),clamp(p.y-extensionBounds.origin.y,1079));
+    if(!buttonOrWheel(type,e)){
+        CGWarpMouseCursorPosition(CGPointMake(extensionBounds.origin.x+pos.x,extensionBounds.origin.y+pos.y));
+        move(0,0);
+    }
+    return NULL;
+}
 static CGEventRef crossExtension(CGEventTapProxy proxy,CGEventType type,CGEventRef e,void *ctx){
     if(type==kCGEventTapDisabledByTimeout||type==kCGEventTapDisabledByUserInput){
+        endLocalPointer();
         if(tap)CGEventTapEnable(tap,true);
         return e;
     }
+    if(type!=kCGEventMouseMoved&&type!=kCGEventLeftMouseDragged&&
+       type!=kCGEventRightMouseDragged&&type!=kCGEventOtherMouseDragged)return localPointerEvent(type,e);
     CGPoint pt=CGEventGetLocation(e);
     for(int i=0;i<passageCount;i++){
         Passage p=passages[i];
@@ -591,19 +628,21 @@ static CGEventRef crossExtension(CGEventTapProxy proxy,CGEventType type,CGEventR
         CGEventSetLocation(e,dest);
         break;
     }
-    return e;
+    return localPointerEvent(type,e);
 }
 static void updateExtension(void){
     refreshExtension();
-    bool needed=false;
+    bool needed=extensionID&&now()<localUntil;
+    if(!needed)endLocalPointer();
     for(int i=0;i<passageCount;i++)if(passages[i].gap>0)needed=true;
     if(tap){
         if(CGEventTapIsEnabled(tap)!=needed)CGEventTapEnable(tap,needed);
         return;
     }
     if(!needed||!AXIsProcessTrusted())return;
-    CGEventMask moves=CGEventMaskBit(kCGEventMouseMoved)|CGEventMaskBit(kCGEventLeftMouseDragged)|
-                      CGEventMaskBit(kCGEventRightMouseDragged)|CGEventMaskBit(kCGEventOtherMouseDragged);
+    CGEventMask moves=CGEventMaskBit(kCGEventScrollWheel)|CGEventMaskBit(kCGEventOtherMouseDown)|
+                      CGEventMaskBit(kCGEventOtherMouseUp)|CGEventMaskBit(kCGEventOtherMouseDragged);
+    for(int i=kCGEventLeftMouseDown;i<=kCGEventRightMouseDragged;i++)moves|=CGEventMaskBit(i);
     tap=CGEventTapCreate(kCGSessionEventTap,kCGTailAppendEventTap,kCGEventTapOptionDefault,moves,crossExtension,NULL);
     if(!tap)return;
     CFRunLoopSourceRef source=CFMachPortCreateRunLoopSource(NULL,tap,0);
@@ -612,6 +651,15 @@ static void updateExtension(void){
 }
 static int runExtension(void){
     pid_t parent=getppid();
+    fcntl(1,F_SETFL,O_NONBLOCK);
+    dispatch_source_t input=dispatch_source_create(DISPATCH_SOURCE_TYPE_READ,0,0,dispatch_get_main_queue());
+    dispatch_source_set_event_handler(input,^{
+        char b[64];ssize_t n=read(0,b,sizeof b);
+        if(n<=0)exit(0);
+        localUntil=b[n-1]=='.'?now()+1.15:0;
+        updateExtension();
+    });
+    dispatch_resume(input);
     updateExtension();
     watchWindowsSwipes();
     [NSTimer scheduledTimerWithTimeInterval:.4 repeats:YES block:^(NSTimer *timer){
@@ -619,6 +667,7 @@ static int runExtension(void){
         @autoreleasepool{updateExtension();}
     }];
     CFRunLoopRun();
+    dispatch_source_cancel(input);
     return 0;
 }
 int main(int argc,char **argv){@autoreleasepool{
