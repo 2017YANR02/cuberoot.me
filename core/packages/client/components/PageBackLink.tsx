@@ -34,7 +34,7 @@ export default function PageBackLink({ fallback = '/', className, label, acceptE
   const ariaLabel = label ?? (back && !goesHome ? undefined : rest['aria-label']) ?? (
     goesHome ? tr({ zh: '返回首页', en: 'Back to home' }) : tr({ zh: '返回上一层', en: 'Back to previous page' })
   );
-  const props = { ...rest, className: ['back-home', className].filter(Boolean).join(' '), prefetch,
+  const props = { ...rest, className: ['back-home', 'touch-target', className].filter(Boolean).join(' '), prefetch,
     'aria-label': ariaLabel };
   const content = label ? <><ArrowLeft size={16} aria-hidden="true" /><span className="sr-only">{label}</span></>
     : goesHome ? <CubeRootLogoImage /> : <ChevronLeft size={16} aria-hidden="true" />;

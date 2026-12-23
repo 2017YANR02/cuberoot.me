@@ -1,6 +1,7 @@
 import { CompactSelect } from './CompactSelect';
 import './compact-select.css';
 import './timer-practice-controls.css';
+import './touch-target.css';
 
 export type TimerPracticeMethod = 'train' | 'recognize' | 'memo';
 export function TimerPracticeMethodPicker({ nativeMenu, value, recall, recognize, disabled, language, onChange, open, onOpenChange }: {
@@ -20,7 +21,7 @@ export function TimerPracticeMethodPicker({ nativeMenu, value, recall, recognize
     .filter(id => id === 'train' || (id === 'recognize' ? recognize : recall))
     .map(value => ({ value, label: labels[value] }));
   if (nativeMenu) return <span className="timer-practice-control"><button type="button"
-    className="pp-trigger timer-native-menu-trigger" data-no-timer aria-haspopup="menu" disabled={disabled}
+    className="pp-trigger touch-target timer-native-menu-trigger" data-no-timer aria-haspopup="menu" disabled={disabled}
     onClick={async event => {
       const next = await nativeMenu(event.currentTarget, { selected: value,
         groups: [{ label: '', items: methods.map(item => ({ id: item.value, label: item.label })) }] });

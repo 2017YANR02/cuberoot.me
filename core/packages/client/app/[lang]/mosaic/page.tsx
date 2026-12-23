@@ -75,7 +75,7 @@ export default function MosaicPage() {
               {t('mosaic.name')}
               <Link
                 href="/mosaic-about"
-                className="mosaic-title-help"
+                className="mosaic-title-help touch-target"
                 title={tr({ zh: '这页是干啥的?', en: 'What is this page?'
                 })}
                 aria-label={tr({ zh: '查看说明', en: 'About this page'

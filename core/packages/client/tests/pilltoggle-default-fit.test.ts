@@ -11,8 +11,8 @@ describe.each([['Web', BoolToggle], ['Shared', SharedBoolToggle]] as const)('%s 
     const html = renderToStaticMarkup(createElement(Component, {
       value, onChange: () => {}, label: 'Show history', disabled: true,
     }));
-    expect(html).toContain('class="bool-toggle-label"');
-    expect(html.indexOf('class="bool-toggle-label"')).toBeLessThan(html.indexOf('role="switch"'));
+    expect(html).toMatch(/class="[^"]*\bbool-toggle-label\b[^"]*"/);
+    expect(html.indexOf('bool-toggle-label')).toBeLessThan(html.indexOf('role="switch"'));
     expect(html).toContain(`aria-checked="${value}"`);
     expect(html).toContain('aria-label="Show history"');
     expect(html).toContain('disabled=""');

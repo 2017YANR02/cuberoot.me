@@ -1,0 +1,17 @@
+/* Touch target for compact controls (Apple HIG Layout, 44pt minimum).
+   On touch screens the tappable region grows to at least 44x44 around the
+   control; its appearance and layout stay unchanged. Larger controls keep
+   their own size, because each inset is clamped at 0.
+   :where() keeps the positioning weightless, so any existing position rule
+   (absolute, sticky, fixed) still applies and remains the containing block. */
+@media (pointer: coarse) {
+  :where(.touch-target) {
+    position: relative;
+  }
+  .touch-target::after {
+    content: '';
+    position: absolute;
+    inset-block: min(0px, (100% - 44px) / 2);
+    inset-inline: min(0px, (100% - 44px) / 2);
+  }
+}

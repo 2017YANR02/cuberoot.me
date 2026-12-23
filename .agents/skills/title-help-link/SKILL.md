@@ -10,7 +10,7 @@ description: "Use when adding or editing a help icon beside a page title and its
 ## 入口
 
 - 复用 `@app-foundation/icons/lucide` 的 `HelpCircle`，通常 18–20px、strokeWidth 1.75。
-- 站内链接使用 `@/components/AppLink` 与 `href`；保留双语 `aria-label`。需要悬停提示时复用 `Tooltip`，不另造提示气泡。
+- 站内链接使用 `@/components/AppLink` 与 `href`；保留双语 `aria-label`。类名带 `touch-target`，触屏点击区域扩到 44×44（`touch-target-guard.test.ts`）。需要悬停提示时复用 `Tooltip`，不另造提示气泡。
 - 沿用已有说明页 URL；新增时通常使用 `/<sourceRoute>-about`，按参数的说明沿用所属模块路由。不要为了统一命名搬动既有路由。
 - 独立说明内容不塞入源页面的 tooltip、popover 或 modal。源页的问号即入口，无需重复加入全站导航。
 
@@ -18,7 +18,7 @@ description: "Use when adding or editing a help icon beside a page title and its
 import Link from '@/components/AppLink';
 import { HelpCircle } from '@app-foundation/icons/lucide';
 
-<Link href="/calc-about" aria-label={t('查看说明', 'About this page')}>
+<Link href="/calc-about" className="calc-title-help touch-target" aria-label={t('查看说明', 'About this page')}>
   <HelpCircle size={18} strokeWidth={1.75} />
 </Link>
 ```

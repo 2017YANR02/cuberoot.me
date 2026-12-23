@@ -66,7 +66,7 @@ export default function VideoToolsPage({ title }: { title: string }) {
       <h1 className="fc-title">
         {title}
         <Tooltip content={help}>{tip => <Link {...tip}
-          href={editing ? '/frame-count-about' : '/video-recon-about'} className="fc-title-help" aria-label={help}>
+          href={editing ? '/frame-count-about' : '/video-recon-about'} className="fc-title-help touch-target" aria-label={help}>
           <HelpCircle size={18} strokeWidth={1.75} aria-hidden />
         </Link>}</Tooltip>
       </h1>

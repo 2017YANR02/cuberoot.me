@@ -5,6 +5,7 @@
 // 既能点击切换,也能拖动滑钮(圆形)横向滑过中点切换 —— 指针落点 > 容器中线 = on。
 import { useRef } from 'react';
 import './PillToggle.css';
+import '../touch-target.css';
 
 interface Props {
   value: boolean;
@@ -56,7 +57,7 @@ export default function PillToggle({ value, onChange, ariaLabel, className, disa
       disabled={disabled}
       aria-checked={value}
       aria-label={ariaLabel}
-      className={`pill-toggle pill-toggle--switch${value ? ' is-on' : ''}${className ? ` ${className}` : ''}`}
+      className={`pill-toggle pill-toggle--switch touch-target${value ? ' is-on' : ''}${className ? ` ${className}` : ''}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

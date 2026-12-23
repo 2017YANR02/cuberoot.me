@@ -602,7 +602,7 @@ export default function BatchSolverPage() {
               <AppLink
                 {...tip}
                 href="/scramble/batch-solver-about"
-                className="bsv-title-help"
+                className="bsv-title-help touch-target"
                 aria-label={t('查看使用指南', 'Open batch solver guide')}
               >
                 <HelpCircle size={18} strokeWidth={1.75} />

@@ -35,7 +35,7 @@ function NemesizerInner() {
         <PageHeading backHref="/wca"><svg className="nemesizer-brand-logo" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="6" fill="var(--accent)" /><path d="M5 23V16H11V12H17V8H23V23Z" fill="var(--accent-foreground)" /></svg>{tr({ zh: '宿敌', en: 'Nemesizer' })}
         <Link
           href="/nemesizer-about"
-          className="wse-title-help"
+          className="wse-title-help touch-target"
           prefetch={false}
           title={tr({ zh: '这页是干啥的?', en: 'What is this page?'
         })}

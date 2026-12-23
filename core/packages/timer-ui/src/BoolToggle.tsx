@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react';
 import { TimerPillToggle } from './TimerPillToggle';
 import './bool-toggle.css';
+import './touch-target.css';
 
 export interface BoolToggleProps {
   /** Website adapter preserves its existing switch styling. */
@@ -26,7 +27,7 @@ export default function BoolToggle({ value, onChange, label, disabled, className
       {/* 文字也可点切换;键盘 / 读屏走 switch 本体,故 tabIndex=-1 + aria-hidden 避免双控件。 */}
       <button
         type="button"
-        className="bool-toggle-label"
+        className="bool-toggle-label touch-target"
         tabIndex={-1}
         aria-hidden
         disabled={disabled}

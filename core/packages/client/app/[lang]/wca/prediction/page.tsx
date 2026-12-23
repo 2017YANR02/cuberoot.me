@@ -306,7 +306,7 @@ export default function PredictionPage() {
             })}
             <Link
               href="/wca/prediction-about"
-              className="pred-title-help"
+              className="pred-title-help touch-target"
               title={tr({ zh: '这页是干啥的?', en: 'What is this page?'
             })}
               aria-label={tr({ zh: '查看说明', en: 'About this page'

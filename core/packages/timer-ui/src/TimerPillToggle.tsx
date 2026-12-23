@@ -1,6 +1,7 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTimerHaptic } from './timer-haptics';
 import './scramble-222-config.css';
+import './touch-target.css';
 
 export interface TimerPillToggleProps {
   ariaLabel: string;
@@ -62,7 +63,7 @@ export function TimerPillToggle({
     <button
       aria-checked={value}
       aria-label={ariaLabel}
-      className={`timer-222-mode-toggle timer-222-mode-toggle--switch${value ? ' is-on' : ''}`}
+      className={`timer-222-mode-toggle timer-222-mode-toggle--switch touch-target${value ? ' is-on' : ''}`}
       disabled={disabled}
       onClick={(event) => {
         if (event.detail === 0) emitChange(!value);

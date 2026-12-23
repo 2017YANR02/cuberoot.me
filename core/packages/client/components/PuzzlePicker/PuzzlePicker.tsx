@@ -284,7 +284,7 @@ export default function PuzzlePicker({
       <button
         ref={triggerRef}
         type="button"
-        className={`pp-trigger${hasSelection ? ' pp-trigger--active' : ''}`}
+        className={`pp-trigger touch-target${hasSelection ? ' pp-trigger--active' : ''}`}
         aria-label={triggerLabel}
         aria-expanded={open}
         aria-haspopup="menu"

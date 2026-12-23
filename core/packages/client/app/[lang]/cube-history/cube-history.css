@@ -493,6 +493,8 @@ section[aria-labelledby='ch-catalog-heading'] > .ch-section-heading { justify-co
   font-weight: 550;
 }
 .ch-event-picker .pp-trigger::after {
+  /* This picker draws its chevron here, in flow; it keeps the visual size. */
+  position: static;
   content: '';
   width: 7px;
   height: 7px;

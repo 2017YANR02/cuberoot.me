@@ -143,7 +143,7 @@ function GenPageInner() {
             {t('打乱生成器', 'Scramble Generator')}
             <Link
               href="/scramble/gen-about"
-              className="gen-title-help"
+              className="gen-title-help touch-target"
               title={t('生成器是怎么工作的?', 'How does the generator work?')}
               aria-label={t('查看打乱生成器说明', 'About the scramble generator')}
             >

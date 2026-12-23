@@ -17,6 +17,7 @@ import {
   useTimerOverlayControl,
 } from './timer-overlay-control';
 import { CompactSelect } from './CompactSelect';
+import './touch-target.css';
 import { SearchInput } from './SearchInput';
 import { usePopoverDismiss } from './usePopoverDismiss';
 import { usePopoverPosition } from './usePopoverPosition';
@@ -404,7 +405,7 @@ export function TimerPuzzlePicker({
         else close('escape', true);
       }}>
       {systemPicker ? (
-        <button type="button" ref={triggerRef} className={`${pill ? 'compact-select-trigger' : 'pp-trigger'} timer-native-menu-trigger`} aria-haspopup="menu"
+        <button type="button" ref={triggerRef} className={`${pill ? 'compact-select-trigger' : 'pp-trigger touch-target'} timer-native-menu-trigger`} aria-haspopup="menu"
           aria-label={pill ? triggerLabel ?? selectedChoice?.label ?? puzzleLabel : puzzleLabel} disabled={disabled} onClick={async event => {
             const id = await systemPicker(event.currentTarget, {
               groups,
@@ -424,7 +425,7 @@ export function TimerPuzzlePicker({
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={triggerLabel ?? selectedChoice?.label ?? puzzleLabel}
-        className={pill ? 'compact-select-trigger' : `pp-trigger${selectedItem ? ' pp-trigger--active' : ''}`}
+        className={pill ? 'compact-select-trigger' : `pp-trigger touch-target${selectedItem ? ' pp-trigger--active' : ''}`}
         disabled={disabled}
         onPointerEnter={event => {
           if (!openOnHover || disabled || event.pointerType !== 'mouse' || open) return;

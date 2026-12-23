@@ -271,6 +271,12 @@ export interface CiGuard {
 
 export const CI_GUARDS_UI: CiGuard[] = [
   {
+    id: 'touch-target',
+    test: 'touch-target-guard.test.ts',
+    zh: { title: '紧凑控件触控热区', desc: '返回、项目选择、布尔开关和标题问号等紧凑控件挂共享 touch-target 类。触屏设备上点击区域扩到至少 44×44，外观和布局不变（Apple 人机界面指南「布局」）。CI 核对共享组件和全部标题问号入口。' },
+    en: { title: 'Touch targets on compact controls', desc: 'Compact controls such as Back, puzzle pickers, Boolean switches and title help icons use the shared touch-target class. On touch screens the tap area grows to at least 44×44 without changing appearance or layout (Apple HIG Layout). CI checks the shared components and every title help link.' },
+  },
+  {
     id: 'auth-render-imports',
     test: 'auth-render-imports.test.ts',
     zh: { title: '登录态首屏一致性', desc: 'ESLint no-restricted-imports 限制页面、组件与 hooks 导入 useAuthStore / isAdmin，统一使用 useAuthUser / useIsAdmin。命令走 authActions，异步账号核对用 getAuthUser；这些命令接口不能用于渲染。lint:auth 接入 CI，首屏回归验证游客、用户、管理员及会话变化。' },

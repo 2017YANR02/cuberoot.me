@@ -187,7 +187,7 @@ export default function MccPage() {
               <AppLink
                 {...tip}
                 href="/scramble/mcc-about"
-                className="mcc-title-help"
+                className="mcc-title-help touch-target"
                 aria-label={t('查看计分说明', 'Open scoring guide')}
               >
                 <HelpCircle size={18} strokeWidth={1.75} />
