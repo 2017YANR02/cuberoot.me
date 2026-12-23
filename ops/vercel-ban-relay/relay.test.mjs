@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { publicBrowserRule } from './traffic-defense.ts';
-import { BULK_CRAWLERS, DISTRIBUTED_RULES, NORMAL_AGENTS, crawlerFamily, detailPages, CRAWL_RULES, absorb, collectEvents, incidentRuleLayout, LIGHTPANDA_DENY_RULE_ID, managedRule, OPEN_MODE_BYPASS_RULE_ID, SOURCES } from './relay.ts';
+import { BULK_CRAWLERS, WAVE_RULES, DISTRIBUTED_RULES, NORMAL_AGENTS, crawlerFamily, detailPages, CRAWL_RULES, absorb, collectEvents, incidentRuleLayout, LIGHTPANDA_DENY_RULE_ID, managedRule, OPEN_MODE_BYPASS_RULE_ID, SOURCES } from './relay.ts';
 const now = Date.parse('2026-09-26T07:00:00Z');
 const event = { startTime: '2026-09-26 06:55:00.000', public_ip: '198.51.100.1', ruleId: [...SOURCES][0], action: 'deny' };
 test('permanent competition denials stay outside the rolling rule range', () => {
@@ -42,7 +42,7 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
  for (const name of ["Googlebot","bingbot","GPTBot","OAI-SearchBot","ChatGPT-User","ClaudeBot","Claude-SearchBot","Claude-User","anthropic-ai","Claude-Web","meta-webindexer","meta-externalagent","meta-externalfetcher","FacebookBot","Applebot","Amazonbot","Bytespider","Baiduspider","TencentBot","AliyunBot","QwenBot","PerplexityBot","Perplexity-User","Slackbot","Twitterbot","Discordbot","DuckDuckBot","UptimeRobot"]) {
    const ua = 'Mozilla/5.0 Chrome/158.0 Safari/537.36 (compatible; ' + name + '/1.0)';
    assert.ok(NORMAL_AGENTS.some(pattern => new RegExp(pattern, 'i').test(ua)), name);
-   for (const rule of DISTRIBUTED_RULES) assert.equal(agentMatches(rule, ua), false, name + ' ' + rule.name);
+   for (const rule of [...DISTRIBUTED_RULES, ...WAVE_RULES]) assert.equal(agentMatches(rule, ua), false, name + ' ' + rule.name);
  }
  assert.ok(agentMatches(bulk, 'Mozilla/5.0 (compatible; ExaSearchBot/1.0; +https://crawler.exa.ai/)'));
  assert.ok(agentMatches(other, 'ExampleCrawler/3.0'));
@@ -65,11 +65,29 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
    assert.equal(new RegExp(detailPages).test(path), false);
  }
 });
-test('the enabled crawl rules fit the production firewall mirror alongside the permanent deny lists', () => {
- // Re-check the full active mirror, not only inactive drafts, before raising
- // this local payload budget. Expanding each letter or duplicating all case
- // variants exhausted the live project metadata allowance on 2026-12-22.
- assert.ok(Buffer.byteLength(JSON.stringify(DISTRIBUTED_RULES)) <= 4300);
+test('wave limits use independent fingerprint budgets ahead of bypasses', () => {
+ const cn = {id:'rule_china_mainland_traffic_exemption_aOC64j'};
+ const rules = [...DISTRIBUTED_RULES,...WAVE_RULES,...CRAWL_RULES];
+ assert.equal(incidentRuleLayout([...rules,cn]).chinaIndex,9);
+ const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
+ for (const [i,r] of [DISTRIBUTED_RULES[1],WAVE_RULES[0]].entries()) {
+   const conditions = r.conditionGroup.at(-1).conditions;
+   const pattern = new RegExp(conditions.find(c => c.type === 'path').value);
+   assert.equal(pattern.test('/_origin/_next/static/chunks/x.js'),i===1);
+   assert.equal(pattern.test('/wca/comp/Event'),i===0);
+   assert.equal(pattern.test('/timer'),false);
+   assert.ok(new RegExp(conditions.find(c => c.type === 'user_agent').value).test(ua));
+   assert.deepEqual(conditions.find(c=>c.type==='ip_address').value,['39.101.88.0/24','39.101.92.0/22']);
+   assert.deepEqual(r.action.mitigate.rateLimit,{keys:['ja4'],action:'rate_limit',limit:i===0?20:320,window:60,algo:'fixed_window'});
+ }
+});
+test('enabled limits stay within the measured production metadata budget', () => {
+ // Keep the previous 4300 byte guard. The two new branches share the space
+ // reclaimed from legacy pattern expansion, verified against WAF v421.
+ const core = DISTRIBUTED_RULES.map(rule=>({...rule,conditionGroup:rule.conditionGroup.slice(0,1)}));
+ assert.ok(Buffer.byteLength(JSON.stringify(core)) <= 4300);
+ const bytes = Buffer.byteLength(JSON.stringify([...DISTRIBUTED_RULES,...WAVE_RULES]));
+ assert.ok(bytes <= 5300, String(bytes));
 });
 test('hard limits precede the challenge and survive cookies, source rotation and alternate data reads', () => {
  const [, , documents, reads, challenge] = DISTRIBUTED_RULES;

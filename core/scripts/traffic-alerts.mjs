@@ -236,24 +236,32 @@ async function edge(start, end) {
   if (results[0].status === 'fulfilled') {
     const x = results[0].value;
     const idx = x.rules.findIndex((r) => r.active && r.action?.mitigate?.action === 'bypass');
-    const names = ['bulk indexers', 'other readers', 'document ceiling', 'detail read ceiling', 'detail pages'];
-    const limits = [null, 20, 48, 180, 24];
+    const names = ['bulk indexers', 'other readers', 'document ceiling', 'detail read ceiling', 'detail pages', 'Pool assets'];
+    const limits = [null, 20, 48, 180, 24, 320];
     out.version = x.version;
     let last = -1;
     out.valid =
       !!x.firewallEnabled &&
       names.every((name, i) => {
-        const pos = x.rules.findIndex((r) => r.name === 'Crawl guard - ' + name);
+        const pos = x.rules.findIndex((r) => r.name === (i === 5 ? name : 'Crawl guard - ' + name));
         const r = x.rules[pos],
           m = r?.action?.mitigate;
         if (pos <= last || (idx >= 0 && pos >= idx)) return false;
+        if (i === 1 || i === 5) {
+          const expected = ['39.101.88.0/24', '39.101.92.0/22'];
+          const pool = r.conditionGroup?.find(g => g.conditions.some(c => c.type === 'ip_address'
+            && c.op === 'inc' && !c.neg && c.value?.length === expected.length && expected.every(net => c.value.includes(net))));
+          if (!pool?.conditions.some(c => c.type === 'user_agent' && c.op === 're' && !c.neg)
+            || !pool.conditions.some(c => c.type === 'path' && c.op === 're' && !c.neg
+              && String(c.value).includes(i === 1 ? 'persons' : '_next/static'))) return false;
+        }
         last = pos;
         return (
           r.valid !== false &&
           r.active &&
           (!i
             ? m?.action === 'deny'
-            : m?.rateLimit?.window === (i === 1 ? 60 : 300) &&
+            : m?.rateLimit?.window === (i === 1 || i === 5 ? 60 : 300) &&
               m?.rateLimit?.limit === limits[i] &&
               m?.rateLimit?.action === (i === 4 ? 'challenge' : 'rate_limit') &&
               m?.rateLimit?.keys?.includes('ja4'))

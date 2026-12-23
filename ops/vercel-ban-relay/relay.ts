@@ -99,6 +99,16 @@ export const CEILINGS = [
     action: sharedLimit('rate_limit', 180, 300),
   },
 ];
+// A short shared budget for the five rotating /24s. Match conventional
+// desktop Chrome signatures, excluding named crawlers and preview clients.
+const pool = { type: 'ip_address', op: 'inc', value: ['39.101.88.0/24', '39.101.92.0/22'] };
+const desktop = agent('^Mozilla/5\\.0 \\((Windows NT [\\d.; Winx]+|X11; Linux x86_64)\\) AppleWebKit/[\\d.]+ \\(KHTML, like Gecko\\) Chrome/[\\d.]+ Safari/[\\d.]+$');
+export const WAVE_RULES = [{
+  name: 'Pool assets', active: true,
+  conditionGroup: [{ conditions: [pool, { type: 'path', op: 're', value: '^/((_origin/)?_next/static|deskpet|icons)/' }, desktop] }],
+  action: sharedLimit('rate_limit', 320, 60),
+}];
+
 export const DISTRIBUTED_RULES = [
   {
     name: 'Crawl guard - bulk indexers', active: true,
@@ -107,7 +117,10 @@ export const DISTRIBUTED_RULES = [
   },
   {
     name: 'Crawl guard - other readers', active: true,
-    conditionGroup: [{ conditions: [read, content, agent(otherBots)] }],
+    conditionGroup: [
+      { conditions: [read, content, agent(otherBots)] },
+      { conditions: [read, pool, { type: 'path', op: 're', value: '^/((zh/|en/)?((wca|contests)/(persons|comp)|alg|recon)/|api/comp/(?!access))' }, desktop] },
+    ],
     action: sharedLimit('rate_limit', 20, 60),
   },
   ...CEILINGS,
@@ -129,7 +142,7 @@ export function incidentRuleLayout(rules: readonly { id: string; name?: string }
   // These owner-approved denies stay ahead of the bypasses in either mode.
   // The rolling ledger may only manage its own rules below the bypasses.
   while (/^Permanent competition history \d{2}$/.test(rules[chinaIndex]?.name ?? '')) chinaIndex++;
-  for (const rule of [...DISTRIBUTED_RULES, ...CRAWL_RULES]) {
+  for (const rule of [...DISTRIBUTED_RULES, ...WAVE_RULES, ...CRAWL_RULES]) {
     if (rules[chinaIndex]?.name === rule.name) chinaIndex++;
   }
   const openModeIndex = lightpandaIndex === -1 ? -1 : chinaIndex + 1;
