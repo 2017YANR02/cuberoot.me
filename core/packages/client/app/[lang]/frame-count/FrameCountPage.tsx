@@ -404,6 +404,10 @@ type PlaybackRate = typeof PLAYBACK_RATES[number];
 
 // action/section 字段是 i18n key 后缀, 在 'frameCount.shortcutsModal.section.*' / 'action.*' 下
 const PLAY_PAUSE_KEYS = [' ', 'K'] as const;
+const FRAME_STEPS = new Map([
+  ['q', -10], ['a', -1], [',', -1],
+  ['e', 10], ['d', 1], ['.', 1],
+]);
 const SHORTCUTS = [
   { section: 'marking' },
   { action: 'addSplitMark', keys: ['M'] },
@@ -1621,12 +1625,14 @@ export default function FrameCountPage({ active, cutting, onReconstruct }: {
         if (!e.repeat) togglePlay();
         return;
       }
-      // 点击播放进度条后仍允许逐帧，方向键等继续由滑块处理。
+      // 进度条聚焦时沿用全部跳帧键，方向键等继续由滑块处理。
+      const frameStep = FRAME_STEPS.get(key);
       if (target instanceof HTMLInputElement &&
-          (target.type !== 'range' || !['.', ',', 'd', 'a', 'm'].includes(key))) return;
+          (target.type !== 'range' || (frameStep === undefined && key !== 'm'))) return;
+      if (frameStep !== undefined && (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey)) return;
 
       // 长按 D/A：流畅播放
-      if (!frameMode && e.repeat && (key === 'd' || key === '.' || key === 'a' || key === ',')) {
+      if (!frameMode && e.repeat && (frameStep === 1 || frameStep === -1)) {
         e.preventDefault();
         const video = videoRef.current;
         if (video && !holdPlayingRef.current) {
@@ -1634,7 +1640,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct }: {
           video.muted = true;
           // 打断 stepFrames 的 seeked 链，避免冲突
           seekingRef.current = false;
-          if (key === 'a' || key === ',') {
+          if (frameStep === -1) {
             // 向后：WebCodecs 帧缓冲 + seeked 链 fallback
             // 关键：保持统一节奏，不在 rAF 和 seeked 之间交替
             let hitCount = 0, missCount = 0;
@@ -1728,11 +1734,12 @@ export default function FrameCountPage({ active, cutting, onReconstruct }: {
         return;
       }
 
+      if (frameStep !== undefined) {
+        e.preventDefault();
+        stepFrames(frameStep);
+        return;
+      }
       switch (key) {
-        case 'd': case '.': e.preventDefault(); stepFrames(1); break;
-        case 'a': case ',': e.preventDefault(); stepFrames(-1); break;
-        case 'e': e.preventDefault(); stepFrames(10); break;
-        case 'q': e.preventDefault(); stepFrames(-10); break;
         case 'm': e.preventDefault(); addMark(); break;
         case '+': case '=': e.preventDefault(); addSolve(); break;
         case 'l': e.preventDefault(); stepSeconds(1); break;
@@ -1754,8 +1761,8 @@ export default function FrameCountPage({ active, cutting, onReconstruct }: {
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      const key = shortcutKey(e);
-      if ((key === 'd' || key === '.' || key === 'a' || key === ',') && holdPlayingRef.current) {
+      const frameStep = FRAME_STEPS.get(shortcutKey(e));
+      if ((frameStep === 1 || frameStep === -1) && holdPlayingRef.current) {
         holdPlayingRef.current = false;
         const video = videoRef.current;
         if (video) {
