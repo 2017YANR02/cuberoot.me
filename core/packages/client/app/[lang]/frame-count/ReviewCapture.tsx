@@ -89,6 +89,7 @@ export default function ReviewCapture({ label, solve, fps, method, total, getCro
   const [step, setStep] = useState<SaveStep>();
   const [error, setError] = useState('');
   const [warning, setWarning] = useState('');
+  const [pendingMark, setPendingMark] = useState<'review-clear' | 'review-unknown'>('review-clear');
   const start = solve.marks[0]?.frame;
   const end = solve.marks.at(-1)?.frame;
   const valid = ready && start != null && end != null && start < end && end < total;
@@ -107,12 +108,13 @@ export default function ReviewCapture({ label, solve, fps, method, total, getCro
     return () => window.removeEventListener('message', onSaveMessage);
   }, [setBusy, t]);
 
-  function markClear() {
-    if (!valid || busy) return;
+  function mark(type: typeof pendingMark) {
+    if (busy || !ready || (type === 'review-clear' && !valid)) return;
+    setPendingMark(type);
     setError('');
     setBusy(true);
     setStep({ kind: 'saving' });
-    window.parent.postMessage({ type: 'review-clear', start, end, fps, method,
+    window.parent.postMessage({ type, start: valid ? start : null, end: valid ? end : null, fps, method,
       seconds: Number(solve.time) || null, confirmed: !!warning }, location.origin);
     setWarning('');
   }
@@ -170,14 +172,17 @@ export default function ReviewCapture({ label, solve, fps, method, total, getCro
     </div>}
     {!busy && (warning ? <>
       <button type="button" className="btn-secondary" onClick={() => setWarning('')}>{t('取消', 'Cancel')}</button>
-      <button type="button" className="fc-confirm-clear" disabled={!valid} onClick={markClear}>
-        {t('确认未见异常', 'Confirm clear')}</button>
+      <button type="button" className="fc-confirm-clear" disabled={!ready || (pendingMark === 'review-clear' && !valid)} onClick={() => mark(pendingMark)}>
+        {pendingMark === 'review-unknown' ? t('确认未知', 'Confirm unknown') : t('确认未见异常', 'Confirm clear')}</button>
     </> : <>
       {!solve.marks.length && <button type="button" className="btn-secondary" onClick={() => window.parent.postMessage({ type: 'review-details' }, location.origin)}>
         {t('仅填记录', 'Notes only')}</button>}
-      <button type="button" className="btn-secondary fc-mark-clear" disabled={!valid} onClick={markClear}
+      <button type="button" className="btn-secondary fc-mark-clear" disabled={!valid} onClick={() => mark('review-clear')}
         title={t('保存帧号，不留截图', 'Save frame numbers without screenshots')}>
         <Check size={16} strokeWidth={2.5} aria-hidden />{t('未见异常', 'No issues')}</button>
+      <button type="button" className="btn-secondary" disabled={!ready} onClick={() => mark('review-unknown')}
+        title={t('画面遮挡，无法判断', 'Obstructed view, unable to judge')}>
+        <span aria-hidden>?</span> {t('未知', 'Unknown')}</button>
       <button type="button" className="btn-primary" disabled={!valid} onClick={capture}>
         {error ? t('重试', 'Retry') : t('保存', 'Save')}</button>
     </>)}

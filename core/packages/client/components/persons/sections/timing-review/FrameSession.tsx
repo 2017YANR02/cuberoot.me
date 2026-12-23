@@ -30,19 +30,21 @@ export default function FrameSession({ imageCache, person, row, close, details, 
       if (!source || event.source !== source || event.origin !== location.origin || saving) return;
       const data = event.data;
       if (data?.type === 'review-details') return callbacks.current.details();
-      const clear = data?.type === 'review-clear';
-      if (!clear && data?.type !== 'review-frames') return;
+      const mark = data?.type === 'review-clear' ? 'clear' : data?.type === 'review-unknown' ? 'inconclusive' : null;
+      if (!mark && data?.type !== 'review-frames') return;
       const { first, last, start, end, fps, seconds, method } = data;
-      if ((!clear && ![first?.page, last?.page, first?.video, last?.video].every(isPng))
-        || !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start) {
+      const noFrames = mark === 'inconclusive' && start === null && end === null;
+      if ((!mark && ![first?.page, last?.page, first?.video, last?.video].every(isPng))
+        || (!noFrames && (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start))) {
         setError(t('请检查起表和拍表帧后重新保存', 'Check the start and stop frames and retry.'));
         source.postMessage({ type: 'review-retry' }, location.origin);
         return;
       }
       const uploads = row.files.filter(f => !(f.mime === 'image/png' && captureName.test(f.name)));
-      if (clear && data.confirmed !== true) {
+      if (mark && data.confirmed !== true) {
         const changes = [
-          uploads.length !== row.files.length && t('删除数帧截图', 'Delete frame captures'),
+          noFrames && row.start != null && t('清除原帧号', 'Clear previous marks'),
+          mark === 'clear' && uploads.length !== row.files.length && t('删除数帧截图', 'Delete frame captures'),
           (row.issues.length || row.rules || row.recommendation) && t('清除判罚', 'Clear penalties'),
           row.publication && t('撤回举报', 'Withdraw the report'),
         ].filter(Boolean);
@@ -60,11 +62,12 @@ export default function FrameSession({ imageCache, person, row, close, details, 
       const cancel = () => attempt.abort();
       controller.signal.addEventListener('abort', cancel, { once: true });
       let timer = window.setTimeout(cancel, 45_000);
-      let committing = clear;
+      let committing = !!mark;
       try {
-        const timed = { ...row, start, end, fps, seconds, method };
-        if (clear) {
-          const next = await save(person, { ...timed, files: uploads, state: 'clear', issues: [],
+        const timed = noFrames ? { ...row, start, end, fps: null, seconds: null, method: undefined }
+          : { ...row, start, end, fps, seconds, method };
+        if (mark) {
+          const next = await save(person, { ...timed, files: mark === 'clear' ? uploads : row.files, state: mark, issues: [],
             rules: '', recommendation: '', a6cPenalty: undefined }, [], attempt.signal,
             { publicationAction: row.publication ? { action: 'withdraw' } : undefined });
           if (!controller.signal.aborted) callbacks.current.saved(next);
@@ -72,7 +75,7 @@ export default function FrameSession({ imageCache, person, row, close, details, 
         }
         // Replace previous generated clean frames in the same save. Keep page captures and user uploads.
         const files = row.files.filter(f => !(f.captureId && /^video-(start|stop)-\d+\.png$/.test(f.name)));
-        const next = await save(person, { ...timed, files, state: row.state === 'clear' ? 'pending' : row.state }, [
+        const next = await save(person, { ...timed, files, state: row.state === 'clear' || row.state === 'inconclusive' ? 'pending' : row.state }, [
           new File([first.page], 'start-' + start + '.png', { type: 'image/png' }),
           new File([last.page], 'stop-' + end + '.png', { type: 'image/png' }),
           new File([first.video], 'video-start-' + start + '.png', { type: 'image/png' }),

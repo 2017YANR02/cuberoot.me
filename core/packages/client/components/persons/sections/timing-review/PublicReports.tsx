@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
-import type { PublicReport, SharedAttachment } from '@cuberoot/shared/timing-review';
+import type { PublicReport } from '@cuberoot/shared/timing-review';
 import ReviewAccess, { useReviewAccount } from './ReviewAccess';
-import { readFile, readShared } from './review';
+import SharedFrame from './SharedFrame';
+import { readShared } from './review';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
@@ -15,33 +16,6 @@ export default function PublicReports({ path }: { path: string }) {
     <SharedReports key={path} path={path} />
     {!user && <ReviewAccess compact />}
   </>;
-}
-
-function SharedFrame({ source, alt }: { source: string | SharedAttachment; alt: string }) {
-  const t = useT();
-  const [load, setLoad] = useState(typeof source === 'string');
-  const [url, setUrl] = useState('');
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (!load) return;
-    const controller = new AbortController();
-    let href = '';
-    const media = typeof source === 'string' ? readShared(source, controller.signal).then(res => res.blob())
-      : readFile(source, controller.signal);
-    media.then(blob => {
-      if (controller.signal.aborted) return;
-      href = URL.createObjectURL(blob);
-      setUrl(href);
-    }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
-    return () => { controller.abort(); if (href) URL.revokeObjectURL(href); };
-  }, [source, load]);
-  if (!load && typeof source !== 'string') return <button type="button" className="btn-secondary" onClick={() => setLoad(true)}>
-    {alt} ({(source.size / 1048576).toFixed(1)} MiB)</button>;
-  if (!url) return <small>{failed ? t('读取失败', 'Load failed') : t('正在读取…', 'Loading…')}</small>;
-  if (typeof source !== 'string' && source.mime.startsWith('video/')) {
-    return <video controls playsInline preload="metadata" src={url} aria-label={alt} />;
-  }
-  return <a href={url} target="_blank" rel="noreferrer"><img alt={alt} src={url} /></a>;
 }
 
 function SharedReports({ path }: { path: string }) {

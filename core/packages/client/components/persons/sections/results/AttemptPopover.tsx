@@ -16,11 +16,11 @@ import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib
 // 性能:选手页一张表可有数千把成绩,若每把都常驻整套弹窗 state(~12 useState + 3 useEffect + 视频/复盘等重逻辑),
 // 整表 re-render(reconLookup / changeMap / livePrRanks 陆续到达)
 // 就要 reconcile 数千个重组件 → 100~350ms 长任务、鼠标一顿一顿。故拆成两层:
-//   · <AttemptPopover>(常驻)= 极轻触发 <button>,只持 open + anchorRef,无 recon/编辑 state;
+//   · <AttemptPopover>(常驻)= 极轻触发 <button>,只持 open,无 recon/编辑 state;
 //   · <AttemptPopoverBody>(懒挂载)= 点开那一把才挂,承载复盘/编辑/视频/定位全部重逻辑。
 // 公开 API 不变(选手页 AttemptsList / comp 页 CompDetailPage 均无需改动)。
 
-import { lazy, Suspense, useContext, useState, useRef, useEffect, useCallback, useLayoutEffect, type CSSProperties, type RefObject } from 'react';
+import { lazy, Suspense, useContext, useState, useRef, useEffect, useCallback, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronRight, X } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
@@ -78,12 +78,13 @@ const triggerReset: CSSProperties = {
 
 const backdropStyle: CSSProperties = { position: 'fixed', inset: 0, zIndex: 199, background: 'transparent' };
 const boxStyle: CSSProperties = {
-  position: 'fixed', transform: 'translateX(-50%)', zIndex: 200,
+  position: 'fixed', top: '50dvh', left: '50vw', transform: 'translate(-50%, -50%)',
+  boxSizing: 'border-box', zIndex: 200,
   width: `min(${BASE_W}px, calc(100vw - ${2 * MARGIN}px))`,
   padding: 6, display: 'flex', flexDirection: 'column', gap: 2,
   border: '1px solid var(--border-default)', borderRadius: 12,
   boxShadow: '0 12px 32px rgba(0, 0, 0, 0.34)', textAlign: 'left', whiteSpace: 'normal', cursor: 'default',
-  maxHeight: 'calc(100vh - 16px)', overflowY: 'auto',
+  maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto', overscrollBehavior: 'contain',
 };
 // 关闭条:sticky 顶到弹窗内滚动容器顶,负边距铺满内边距、popover 背景遮住下滚内容;× 靠右。
 const closeBarStyle: CSSProperties = {
@@ -202,34 +203,32 @@ interface AttemptPopoverProps {
 }
 
 // ── 常驻层:极轻触发 <button> ──────────────────────────────────────────
-// 只持 open + anchorRef(2 个 hook),不碰复盘/编辑 state、不读 localStorage。关闭时 DOM/开销与一段
+// 只持 open,不碰复盘/编辑 state、不读 localStorage。关闭时 DOM/开销与一段
 // 静态成绩几乎无异;数千把成绩同表也不再拖垮 reconcile。点开才挂 <AttemptPopoverBody>。
 export function AttemptPopover({
   value, penalty, format, cls, oldValues, rankBadge, hasRecon,
   reconClassName = 'wp-att-recon', plainClassName = 'wp-att-tonew', showOldBelow = true,
   ...bodyProps
 }: AttemptPopoverProps) {
-  const anchorRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const marker = bodyProps.reviewTarget?.marker;
-  const description = marker && [marker.clear, marker.issue].filter(Boolean).join(' / ');
+  const description = marker && [marker.clear, marker.unknown, marker.issue].filter(Boolean).join(' / ');
 
   return (
     <>
       <button
         type="button"
-        ref={anchorRef}
         className={`${cls ?? ''} ${hasRecon ? reconClassName : plainClassName}${marker?.issue ? ' trv-marked' : ''}`}
         style={triggerReset}
         aria-description={description}
         title={description ?? tr({ zh: '点击查看 / 复盘 / 编辑', en: 'Click to view / reconstruct / edit' })}
         onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}
       >{marker?.clear && <Check className="trv-check" size={12} strokeWidth={2.5} aria-hidden />}
+        {marker?.unknown && <span className="trv-check trv-unknown" aria-hidden>?</span>}
         <SolveValue value={value} penalty={penalty} format={format} note={(penalty ?? 0) > 0 ? bodyProps.penaltyNote : undefined} />{rankBadge}{showOldBelow && <AttemptBelow oldValues={oldValues} format={format} />}</button>
       {open && (
         <AttemptPopoverBody
-          anchorRef={anchorRef}
           onClose={close}
           value={value}
           penalty={penalty}
@@ -245,14 +244,12 @@ export function AttemptPopover({
 // ── 懒挂载层:承载复盘 / 编辑 / 视频 / 定位的全部重逻辑 ──────────────────
 // 仅在对应那把成绩被点开时挂载;卸载即清空全部编辑/复盘 state(无需手动 reset)。
 function AttemptPopoverBody({
-  anchorRef, onClose, reviewTarget,
+  onClose, reviewTarget,
   value, eventId, penalty, penaltyNote, reconHref, hasRecon, reconId,
   canEdit, isAdmin, isOwner, onEdit, onSetOriginal, onSetPenalty, onEditRecord, video,
 }: Omit<AttemptPopoverProps, 'cls' | 'oldValues' | 'rankBadge' | 'reconClassName' | 'plainClassName' | 'showOldBelow'> & {
-  anchorRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 }) {
-  const popRef = useRef<HTMLDivElement>(null);
   const review = useContext(ReviewContext);
   const reportPath = reviewTarget && [reviewTarget.personId, reviewTarget.compId, eventId, reviewTarget.round, reviewTarget.attempt]
     .map(encodeURIComponent).join('/');
@@ -277,24 +274,6 @@ function AttemptPopoverBody({
 
   const pn = penalty ?? 0;
 
-  // 初始定位在挂载前同步算好(anchor 按钮此刻已在 DOM),避免首帧闪现在错位处。
-  const computePos = useCallback((measured?: number): { top: number; left: number } | null => {
-    const el = anchorRef.current;
-    if (typeof window === 'undefined' || !el) return null;
-    const r = el.getBoundingClientRect();
-    const effW = Math.min(BASE_W, window.innerWidth - 2 * MARGIN);
-    const halfW = effW / 2;
-    const h = measured ?? popRef.current?.offsetHeight ?? 280; // 首帧估值,挂载后用实测高度
-    const left = Math.min(Math.max(r.left + r.width / 2, halfW + MARGIN), window.innerWidth - halfW - MARGIN);
-    let top = r.bottom + 6;
-    if (top + h > window.innerHeight - MARGIN) {
-      const above = r.top - 6 - h;
-      top = above >= MARGIN ? above : Math.max(MARGIN, window.innerHeight - h - MARGIN);
-    }
-    return { top, left };
-  }, [anchorRef]);
-
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(() => computePos());
   const [mode, setMode] = useState<'orig' | 'next' | 'penalty'>('orig');
   const [orig, setOrig] = useState('');
   const [next, setNext] = useState('');
@@ -305,11 +284,6 @@ function AttemptPopoverBody({
   const [justAdded, setJustAdded] = useState<string[]>([]);
   const [vidInput, setVidInput] = useState('');
   const [vidBusy, setVidBusy] = useState(false);
-
-  const reposition = useCallback(() => {
-    const p = computePos();
-    if (p) setPos(p);
-  }, [computePos]);
 
   const reason = penaltyNote?.trim();
   const maxPenaltyCount = maxPenaltySteps(eventId, value);
@@ -341,30 +315,11 @@ function AttemptPopoverBody({
     return () => { alive = false; };
   }, [reconId]);
 
-  // 挂载后用实测高度重新定位(翻转/夹取);滚动/缩放跟随;Esc 关闭。
-  useLayoutEffect(() => {
-    reposition();
-    // 复盘代码异步加载完成后内容会增高，重新钳住弹窗位置。
-    const observer = new ResizeObserver(() => reposition());
-    if (popRef.current) observer.observe(popRef.current);
-    const onMove = () => reposition();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('scroll', onMove, true);
-    window.addEventListener('resize', onMove);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('scroll', onMove, true);
-      window.removeEventListener('resize', onMove);
-      window.removeEventListener('keydown', onKey);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reposition]);
-
-  // 编辑模式切换、复盘/视频加载后高度变化 → 重新定位(翻转/夹取)。
   useEffect(() => {
-    reposition();
-  }, [mode, reposition, reconSolve, justAdded.length, showVideoSection]);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const addVideo = async () => {
     const u = vidInput.trim();
@@ -408,11 +363,10 @@ function AttemptPopoverBody({
     }
   };
 
-  if (!pos) return null;
   return createPortal(
     <>
       <div style={backdropStyle} onClick={onClose} />
-      <div ref={popRef} data-site-surface="popover" data-af-glass-optics="frosted" style={{ ...boxStyle, top: pos.top, left: pos.left }} role="dialog" onClick={(e) => e.stopPropagation()}>
+      <div data-site-surface="popover" data-af-glass-optics="frosted" style={boxStyle} role="dialog" onClick={(e) => e.stopPropagation()}>
         <div data-site-surface="heading" style={closeBarStyle}>
           <button type="button" style={closeBtnStyle} onClick={onClose} aria-label={tr({ zh: '关闭', en: 'Close' })}>
             <X size={16} />
@@ -591,6 +545,7 @@ function AttemptPopoverBody({
               : tr({ zh: '数帧', en: 'Count frames' })}</span>
             {reviewTarget.marker && <small className="trv-marker-label">
               {reviewTarget.marker.clear && <span className="trv-clear-label">{reviewTarget.marker.clear}</span>}
+              {reviewTarget.marker.unknown && <span className="trv-unknown">? {reviewTarget.marker.unknown}</span>}
               {reviewTarget.marker.issue}
             </small>}
             <ChevronRight size={15} style={{ flexShrink: 0, opacity: 0.55 }} />

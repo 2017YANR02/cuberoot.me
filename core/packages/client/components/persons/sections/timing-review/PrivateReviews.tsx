@@ -10,6 +10,7 @@ import { ReviewContext, type ReviewMarker } from './context';
 import { summarizeIssues } from './judging';
 import { newEntry, load, loadReport, ReviewImages, type CompetitionName } from './review';
 import ReviewAccess from './ReviewAccess';
+import PhotoSharing from './PhotoSharing';
 import Editor from './Editor';
 import FrameSession from './FrameSession';
 import Overview from './Overview';
@@ -63,6 +64,10 @@ export default function PersonReviews({ canEdit, person, personName, overview, c
     const rows = records ? [...records, ...report.filter(r => r.state === 'published')] : report;
     for (const row of rows) {
       const key = reviewKey(row);
+      if (row.state === 'inconclusive' && !row.issues.length && canEdit) {
+        labels.set(key, { ...labels.get(key), unknown: t('未知', 'Unknown') });
+        continue;
+      }
       if (row.state === 'clear') {
         if (canEdit && row.start != null && row.end != null && row.end > row.start) {
           labels.set(key, { ...labels.get(key), clear: t('已数帧，未见异常', 'Frame count checked, no issues found') });
@@ -71,8 +76,8 @@ export default function PersonReviews({ canEdit, person, personName, overview, c
       }
       if (!row.issues.length) continue;
       const { rules, recommendation } = summarizeIssues(row);
-      const source = row.state === 'published' ? t('用户举报', 'User report') : t('数帧建议', 'Frame count suggestion');
-      const label = [source, rules, recommendation || t('待定', 'TBD')].filter(Boolean).join(' ');
+      const source = row.state === 'published' ? t('用户举报', 'User report') : t('判罚建议', 'Suggested penalty');
+      const label = `${source}: ${recommendation || t('待定', 'TBD')}${rules ? ` (${rules})` : ''}`;
       const previous = labels.get(key);
       labels.set(key, { ...previous, issue: [previous?.issue, label].filter(Boolean).join(' / ') });
     }
@@ -110,6 +115,7 @@ export default function PersonReviews({ canEdit, person, personName, overview, c
       <div className="trv trv-bar">
         <button type="button" className="btn-secondary" onClick={onResults}>
           {t('从成绩选择一把', 'Select an attempt from results')}</button>
+        <PhotoSharing canEdit={canEdit} competitionName={competitionName} />
         {canEdit && feedback}
       </div>
       {(!canEdit || records) && <AutoReport person={person} name={personName} competitionName={competitionName} records={records ?? undefined} />}
@@ -120,6 +126,6 @@ export default function PersonReviews({ canEdit, person, personName, overview, c
       count={() => { count(editor); edit(null); }} />}
     {frame && <FrameSession imageCache={images} person={person} competitionName={competitionName} row={frame} close={() => count(null)}
       details={() => { edit(frame); count(null); }}
-      saved={row => { update(row); if (row.state !== 'clear') edit(row); }} />}
+      saved={row => { update(row); if (row.state !== 'clear' && row.state !== 'inconclusive') edit(row); }} />}
   </>;
 }

@@ -211,7 +211,11 @@ export default function Editor({ imageCache, person, initial, close, update, cou
       </button>}
     </Tooltip>;
   }
-  return <SettingsDialog label={zoom ? zoom.name : title} heading panelClassName={zoom ? 'trv-large' : 'trv-editor'} dismissDisabled={saving} onClose={close}
+  return <SettingsDialog label={zoom ? zoom.name : title}
+    heading={zoom ? true : <button className="btn-secondary" type="button" disabled={dirty || saving} onClick={count}>
+      {t('开始数帧', 'Count frames')}
+    </button>}
+    panelClassName={zoom ? 'trv-large' : 'trv-editor'} dismissDisabled={saving} onClose={close}
     onBeforeClose={() => {
       if (zoom) { setZoom(null); return false; }
       return !saving && (!dirty || window.confirm(t('放弃未保存的更改？', 'Discard unsaved changes?')));
@@ -228,13 +232,13 @@ export default function Editor({ imageCache, person, initial, close, update, cou
     <div hidden={!!zoom}>
     <form className="trv" autoComplete="off" onSubmit={e => { e.preventDefault(); if (!saveHint) void submit(); }}>
       <fieldset disabled={saving}>
-        <div className="trv-bar"><strong>{label(row, competitionName)}</strong>{row.date && <time>{row.date}</time>}
-          <button className="btn-secondary" type="button" disabled={dirty} onClick={count}>{t('开始数帧', 'Count frames')}</button></div>
+        <div className="trv-bar"><strong>{label(row, competitionName)}</strong>{row.date && <time>{row.date}</time>}</div>
+        {row.state === 'inconclusive' && <strong>{t('? 未知', '? Unknown')}</strong>}
         {row.start != null && row.end != null && <div className="trv-bar">
           {row.state === 'clear' && <strong className="trv-clear-label">{t('✓ 未见异常', '✓ No issues')}</strong>}
           <span>{t('起表', 'Start')} #{row.start}</span><span>{t('拍表', 'Stop')} #{row.end}</span>
           <span>{row.end - row.start} {t('帧', 'frames')}</span>{row.fps != null && <span>{row.fps.toFixed(2)} fps</span>}
-          {row.seconds && <span>{row.seconds}s</span>}{row.method && <span>{row.method === 'timestamp' ? t('时间戳', 'Timestamp') : 'FPS'}</span>}
+          {row.seconds && <span>{row.seconds}s</span>}{row.method === 'timestamp' && <span>{t('时间戳', 'Timestamp')}</span>}
         </div>}
         {!!clean.length && <>
           <div className="trv-bar">

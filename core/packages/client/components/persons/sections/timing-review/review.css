@@ -8,6 +8,7 @@
   position:absolute; inset-inline-end:100%; top:50%; transform:translateY(-50%);
   color:var(--signal-success); opacity:.8; pointer-events:none;
 }
+.wp-att .trv-unknown, .trv-marker-label .trv-unknown { display:block; color:var(--muted-foreground); font-size:12px; }
 .trv { display:grid; gap:14px; min-width:0; color:var(--foreground); font-size:14px; line-height:1.45; }
 .trv-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; overflow-wrap:anywhere; }
 .trv-editor > div { align-self:stretch; min-width:0; }

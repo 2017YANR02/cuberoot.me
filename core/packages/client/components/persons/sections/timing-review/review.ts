@@ -3,7 +3,7 @@ import { apiUrl } from '@/lib/api-base';
 import { authHeaders } from '@/lib/admin-api';
 import { getAuthUser, getRolePreview } from '@/lib/auth-store';
 import { sessionFetch } from '@/lib/session-fetch';
-import { resolveA6cPenalty, REVIEW_CHUNK, REVIEW_MAX_FILES, type PublicationAction, type ReportLine, type ReviewAttempt, type ReviewFile, type SharedAttachment, type TimingReview } from '@cuberoot/shared/timing-review';
+import { resolveA6cPenalty, REVIEW_CHUNK, REVIEW_MAX_FILES, type GrantedPhoto, type PhotoSharingStatus, type PublicationAction, type ReportLine, type ReviewAttempt, type ReviewFile, type SharedAttachment, type TimingReview } from '@cuberoot/shared/timing-review';
 import { formatWcaResult } from '@/lib/wca-format-result';
 
 import { EVENT_ZH, EVENT_EN } from '@/lib/event-constants';
@@ -28,9 +28,9 @@ export function label(a: ReviewAttempt, competitionName: CompetitionName) {
 export class ReviewError extends Error {
   constructor(public status: number) { super(String(status)); }
 }
-async function call(path: string, signal: AbortSignal, method = 'GET', body?: BodyInit, route: 'timing-reviews' | 'timing-reports' = 'timing-reviews', priority?: RequestPriority) {
+async function call(path: string, signal: AbortSignal, method = 'GET', body?: BodyInit, route: 'timing-reviews' | 'timing-reports' | 'timing-photos' = 'timing-reviews', priority?: RequestPriority) {
   const user = getAuthUser();
-  if (!user?.uid || !isWcaIdFormat(user.wcaId) || getRolePreview()) throw new ReviewError(403);
+  if (!user?.uid || (route !== 'timing-photos' && !isWcaIdFormat(user.wcaId)) || getRolePreview()) throw new ReviewError(403);
   const res = await sessionFetch(apiUrl('/v1/' + route + '/' + path), {
     method, headers: authHeaders(typeof body === 'string'), signal, body, priority,
     cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
@@ -51,7 +51,16 @@ function normalizeReview(row: TimingReview): TimingReview {
   // Keep manual notes for records without a mapped rule.
   return summary.rules ? { ...selection, ...summary } : selection;
 }
-export async function readFile(f: ReviewFile | SharedAttachment, signal: AbortSignal, priority?: RequestPriority) {
+export async function photoSharing(signal: AbortSignal): Promise<PhotoSharingStatus> {
+  return (await call('shares/photos', signal)).json();
+}
+export async function changePhotoSharing(uid: number, signal: AbortSignal, revision?: string) {
+  await call('shares/photos', signal, revision ? 'PUT' : 'DELETE', JSON.stringify({ uid, revision }));
+}
+export async function receivedPhotos(signal: AbortSignal): Promise<GrantedPhoto[]> {
+  return (await call('inbox', signal, 'GET', undefined, 'timing-photos')).json();
+}
+export async function readFile(f: ReviewFile | SharedAttachment | GrantedPhoto, signal: AbortSignal, priority?: RequestPriority) {
   const chunks: ArrayBuffer[] = [];
   const count = Math.ceil(f.size / REVIEW_CHUNK);
   let next = 0;
@@ -61,7 +70,9 @@ export async function readFile(f: ReviewFile | SharedAttachment, signal: AbortSi
       const i = next++;
       const response = 'reportId' in f
         ? await readShared('attachment/' + f.reportId + '/' + f.index + '/' + i, signal)
-        : await call('files/' + f.id + '/' + i, signal, 'GET', undefined, 'timing-reviews', priority);
+        : 'shareId' in f
+          ? await call('files/' + f.shareId + '/' + i, signal, 'GET', undefined, 'timing-photos')
+          : await call('files/' + f.id + '/' + i, signal, 'GET', undefined, 'timing-reviews', priority);
       const buffer = await response.arrayBuffer();
       if (buffer.byteLength !== Math.min(REVIEW_CHUNK, f.size - i * REVIEW_CHUNK)) throw new ReviewError(422);
       chunks[i] = buffer;
