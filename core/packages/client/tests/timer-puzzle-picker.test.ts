@@ -220,7 +220,7 @@ describe('shared timer puzzle picker', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it('shows the selected child icon and name while keeping its family active', () => {
+  it('shows the selected child icon and name while keeping its family active', async () => {
     const onSelect = vi.fn();
     const groups = [{ id: 'families', label: 'Families', items: [{
       id: 'minxes', label: 'Minxes', iconClass: 'event-minx', children: [
@@ -231,7 +231,7 @@ describe('shared timer puzzle picker', () => {
     const render = (selectedEvent: string, showItemIcons = true) => act(() => root.render(createElement(TimerPuzzlePicker, {
       groups, selectedEvent, onSelect, showItemIcons, puzzleLabel: 'Puzzle',
     })));
-    render('kilominx');
+    await act(async () => { render('kilominx'); await vi.dynamicImportSettled(); });
     const trigger = host.querySelector<HTMLButtonElement>('.pp-trigger')!;
     expect(trigger.getAttribute('aria-label')).toBe('Kilominx');
     expect(trigger.querySelector('.unofficial-kilominx svg')).not.toBeNull();

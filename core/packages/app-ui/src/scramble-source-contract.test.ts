@@ -181,7 +181,7 @@ describe('mobile scramble-source parity contract', () => {
     expect(app).toContain('const attemptCanStart = timerCanStartAttempt({');
     expect(app).toContain("scrambleAvailability === 'loading' ? 'loading' : 'unavailable'");
     expect(app).toContain('sourceMatches: slotMatchesActiveSource');
-    expect(app).toContain('canStart: attemptCanStart');
+    expect(app).toContain('canStart: training ? Boolean(training.activeId) : attemptCanStart');
     expect(app).toContain("scrambleSource === 'manual' && scramble.length === 0");
     expect(app).toContain("activeEvent === 'custom' && scramble.length === 0");
     expect(app).toContain("? '—'");
@@ -345,9 +345,9 @@ describe('mobile scramble-source parity contract', () => {
 
   it('disables global timer input when hidden, in settings, or behind overlays or context writes', () => {
     expect(app).toContain("const dockHistory = wideLayout && view === 'history' && timerMode === 1;");
-    expect(app).toContain("const timerVisible = view === 'timer' || view === 'settings' || dockHistory;");
+    expect(app).toContain("const timerVisible = !practice && (view === 'timer' || view === 'settings' || dockHistory);");
     expect(app).toMatch(
-      /canStart: attemptCanStart,[\s\S]*?enabled: view !== 'settings' && timerVisible\s+&& timerMode === 1\s+&& timingEnabled\s+&& !manualEntryOpen\s+&& !timerOverlayBlocking\s+&& !timerContextMutationBusy/,
+      /canStart: training \? Boolean\(training\.activeId\) : attemptCanStart,[\s\S]*?enabled: view !== 'settings' && timerVisible\s+&& timerMode === 1\s+&& timingEnabled\s+&& !manualEntryOpen\s+&& !timerOverlayBlocking\s+&& !timerContextMutationBusy/,
     );
     expect(app).toContain('&& !manualEntryOpen');
     expect(app).toContain('&& !timerOverlayBlocking');

@@ -8,6 +8,7 @@ import {
   TimerRandomDifficultyCaseBar,
   TimerRandomDifficultyConfig,
 } from '@cuberoot/timer-ui';
+import { EO_AXIS_LABELS } from '@cuberoot/shared/timer/random-difficulty';
 import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -77,7 +78,7 @@ describe('shared random-difficulty timer UI', () => {
       .find(button => button.getAttribute('aria-label') === 'White')!;
     await act(async () => white.click());
     await choose('Standard', 'XC');
-    expect(document.querySelector('select[aria-label="F2L slot"]')).not.toBeNull();
+    expect(document.querySelector('button[aria-label="F2L slot"]')).not.toBeNull();
     expect(JSON.parse(host.querySelector('output')!.textContent!).genDiffColors).toBe('BGORWY');
     await apply();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -118,12 +119,12 @@ describe('shared random-difficulty timer UI', () => {
     await act(async () => root.render(createElement(ConfigHarness)));
     await open();
     await choose('EO', 'EO');
-    const axis = document.querySelector<HTMLSelectElement>('select[aria-label="EO axis"]')!;
-    expect([...axis.options].map(option => option.value)).toEqual(['best', '2', '1', '0']);
-    await act(async () => {
-      axis.value = '2';
-      axis.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    const axis = document.querySelector<HTMLButtonElement>('button[aria-label="EO axis"]')!;
+    await act(async () => axis.click());
+    const options = [...document.querySelectorAll<HTMLButtonElement>('.compact-select-option')];
+    expect(options.map(item => item.textContent)).toEqual(['Best axis for colours',
+      ...([2, 1, 0] as const).map(i => 'Fixed ' + EO_AXIS_LABELS[i] + ' axis')]);
+    await act(async () => options[1].click());
     expect(document.querySelector('.subset-picker-mode')).toBeNull();
     for (const slider of document.querySelectorAll<HTMLInputElement>('input[type="range"]')) {
       expect(slider.min).toBe('0');
@@ -135,7 +136,7 @@ describe('shared random-difficulty timer UI', () => {
       genDiffVariant: 'eoline', genDiffStage: 'eo', genDiffEoAxis: 2,
     });
     await open();
-    expect(document.querySelector<HTMLSelectElement>('select[aria-label="EO axis"]')!.value).toBe('2');
+    expect(document.querySelector('button[aria-label="EO axis"]')?.textContent).toContain('Fixed ' + EO_AXIS_LABELS[2] + ' axis');
   });
 
   it('cancels edits on Escape and can explicitly remove the difficulty filter', async () => {

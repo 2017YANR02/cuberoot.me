@@ -92,7 +92,7 @@ describe('Mobile shared keyboard integration', () => {
     expect(app).toContain('keymap: keymapRef.current');
     expect(app).toContain('target: timerKeyboardTargetContext(event.target)');
     expect(app).toContain('const attemptCanStart = timerCanStartAttempt({');
-    expect(app).toContain('canStart: attemptCanStart');
+    expect(app).toContain('canStart: training ? Boolean(training.activeId) : attemptCanStart');
     expect(controller).toContain('timerCanHandleAttemptPress(machineRef.current.phase, canStartRef.current, smartCubeActiveRef.current?.())');
     expect(app).toContain('smartCubeActive: () => Boolean(connectedSmartCubeRef.current || smartCubeAttemptDeviceRef.current)');
     for (const id of [

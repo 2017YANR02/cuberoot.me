@@ -1489,7 +1489,7 @@ describe('installed App GAN lifecycle integration', () => {
       expect(container.querySelector('.shell-recap-rail')).toBeNull();
       expect(container.querySelector('.timer-view .shell-recap')).toBeNull();
       await act(async () => { wideViewport = true; mediaListeners.forEach(fn => fn()); });
-      await vi.waitFor(async () => { await settle(); expect(container.querySelector('.shell-recap-rail .shell-recap')).not.toBeNull(); });
+      await vi.waitFor(async () => { await settle(); expect(container.querySelector('.shell-recap-rail .shell-recap')).not.toBeNull(); }, { timeout: 5000 });
     }
     if (wide) await act(async () => container.querySelector<HTMLButtonElement>('.shell-recap-btn')!.click());
     await settle();

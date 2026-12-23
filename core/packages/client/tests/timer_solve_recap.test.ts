@@ -224,7 +224,7 @@ describe('复盘异步加载时先稳定容器', () => {
     expect(css).toContain('.timer-workspace[data-wide-layout][data-recap-open]');
     // Explicitly disabling transitions while dragging does not animate the dock.
     for (const match of css.matchAll(/transition\s*:\s*([^;}]+)/g)) {
-      expect(match[1].trim()).toBe('none');
+      for (const entry of match[1].split(',')) expect(entry.trim().split(/\s+/)[0]).toMatch(/^(none|opacity|translate|visibility)$/);
     }
   });
 

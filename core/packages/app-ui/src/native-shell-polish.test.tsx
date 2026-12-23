@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { readdirSync, readFileSync } from 'node:fs';
+import { resolveWorkspacePath } from '../../../scripts/resolve-workspace-path.mjs';
 import { join, resolve } from 'node:path';
 import { createTimerStoreData, type TimerStoreData } from '@cuberoot/shared/timer';
 import { act, useState } from 'react';
@@ -309,7 +310,7 @@ describe('installed app native feel polish', () => {
     const battleSource = readFileSync(resolve(process.cwd(), 'src/BattleModes.tsx'), 'utf8');
     expect(battleSource).not.toMatch(/<TimerPlayersSelect[\s\S]*?ariaLabel=\{copy\.onePlayer\}/);
 
-    const timerUiSrc = resolve(process.cwd(), '../timer-ui/src');
+    const timerUiSrc = resolve(process.cwd(), '../..', resolveWorkspacePath('@cuberoot/timer-ui'), 'src');
     const unifiedSheetFiles = [
       'TimerTimingSettingsSections.tsx',
       'TimerChrome.tsx',
