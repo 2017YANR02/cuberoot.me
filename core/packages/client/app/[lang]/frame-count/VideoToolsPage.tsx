@@ -1,7 +1,7 @@
 'use client';
 
 import LiquidGlassChips from '@/components/LiquidGlassChips';
-import { Film, HelpCircle, MonitorDown, Timer } from '@app-foundation/icons/lucide';
+import { Film, HelpCircle, MonitorDown, Scissors, Timer } from '@app-foundation/icons/lucide';
 import dynamic from 'next/dynamic';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -18,7 +18,7 @@ const VideoReconWorkspace = dynamic(
   () => import('../video-recon/VideoReconClient').then(module => module.VideoReconWorkspace),
   { loading: VideoToolsLoading },
 );
-const MODES = ['frames', 'detector', 'record'] as const;
+const MODES = ['frames', 'cut', 'detector', 'record'] as const;
 type Mode = (typeof MODES)[number];
 const subscribe = () => () => undefined;
 const clientSnapshot = () => true;
@@ -39,33 +39,34 @@ export default function VideoToolsPage({ title }: { title: string }) {
   const mode = hydrated ? requestedMode : 'frames';
   const [hasOpenedFrames, setHasOpenedFrames] = useState(false);
   const [hasOpenedRecon, setHasOpenedRecon] = useState(false);
-  const [lastReconMode, setLastReconMode] = useState<Exclude<Mode, 'frames'>>('detector');
+  const [lastReconMode, setLastReconMode] = useState<Exclude<Mode, 'frames' | 'cut'>>('detector');
   const [handoff, setHandoff] = useState<VideoReconHandoff>();
   const [timerBusy, setTimerBusy] = useState(false);
-  const counting = mode === 'frames';
+  const editing = mode === 'frames' || mode === 'cut';
 
   useEffect(() => {
     if (!hydrated) return;
-    if (counting) setHasOpenedFrames(true);
+    if (editing) setHasOpenedFrames(true);
     else {
       setHasOpenedRecon(true);
       setLastReconMode(mode);
     }
-  }, [counting, hydrated, mode]);
+  }, [editing, hydrated, mode]);
 
-  const help = counting ? t('逐帧计时说明', 'Frame-by-frame timing guide') : t('视频复盘说明', 'Video reconstruction guide');
+  const help = editing ? t('逐帧计时说明', 'Frame-by-frame timing guide') : t('视频复盘说明', 'Video reconstruction guide');
   const tabs = [
     { value: 'frames' as const, label: t('数帧', 'framecount'), Icon: Timer },
+    { value: 'cut' as const, label: t('裁切', 'Cut'), Icon: Scissors },
     { value: lastReconMode, label: t('视频复盘', 'Video reconstruction'), Icon: Film },
   ];
 
-  return <main className={counting ? 'video-tools-page frame-count-page' : 'video-tools-page'}>
+  return <main className={editing ? 'video-tools-page frame-count-page' : 'video-tools-page'}>
     <header className="fc-header">
       <PageBackLink />
       <h1 className="fc-title">
         {title}
         <Tooltip content={help}>{tip => <Link {...tip}
-          href={counting ? '/frame-count-about' : '/video-recon-about'} className="fc-title-help" aria-label={help}>
+          href={editing ? '/frame-count-about' : '/video-recon-about'} className="fc-title-help" aria-label={help}>
           <HelpCircle size={18} strokeWidth={1.75} aria-hidden />
         </Link>}</Tooltip>
       </h1>
@@ -73,22 +74,22 @@ export default function VideoToolsPage({ title }: { title: string }) {
           <LiquidGlassChips
             ariaLabel={title}
             items={tabs.map(({ value, label, Icon }) => ({ value, label: <><Icon size={16} aria-hidden />{label}</> }))}
-            value={counting ? 'frames' : lastReconMode}
-            onChange={value => { if (counting !== (value === 'frames')) void setMode(value); }}
+            value={mode}
+            onChange={value => { if (value !== mode) void setMode(value); }}
           />
         </fieldset>
       <Link className="fc-offline-link" href="/download#frame-count-desktop" aria-label={t('离线桌面版', 'Offline desktop app')}>
         <MonitorDown size={15} strokeWidth={1.75} aria-hidden />
         <span>{t('离线桌面版', 'Offline desktop app')}</span>
       </Link>
-      {!counting && <HeaderToggles />}
+      {!editing && <HeaderToggles />}
     </header>
-    {(counting || hasOpenedFrames) && <FrameCountPage active={counting} onReconstruct={next => {
+    {(editing || hasOpenedFrames) && <FrameCountPage active={editing} cutting={mode === 'cut'} onReconstruct={next => {
       setHandoff(next);
       void setMode('detector');
     }} />}
-    <div className="fc-review" data-mode={mode} hidden={counting}>
-      {(!counting || hasOpenedRecon) && <VideoReconWorkspace mode={counting ? null : mode}
+    <div className="fc-review" data-mode={mode} hidden={editing}>
+      {(!editing || hasOpenedRecon) && <VideoReconWorkspace mode={editing ? null : mode}
         handoff={handoff} onModeChange={setMode} onTimerBusyChange={setTimerBusy} />}
       <aside className="fc-panel fc-review-guide" data-site-surface="panel">
         <div className="fc-marks-empty">

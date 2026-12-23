@@ -76,7 +76,7 @@ function snapshot(url: URL): string | null {
       || (/^\/tutorial\/(?:lbl|f2l)$/.test(pathname) && key === 'step' && /^lesson-\d+$/.test(value));
     const platformFilter = platformPath && platformSelection(platformPath, key, value);
     const videoMode = key === 'mode' && VIDEO_TOOL_DOCUMENT.test(pathname)
-      && (value === 'detector' || value === 'record');
+      && (value === 'cut' || value === 'detector' || value === 'record');
     if ((STATE_KEYS.has(key) || recentFilter || algFilter || competitionFilter || toolFilter || platformFilter || videoMode) && value.length <= 200) clean.searchParams.append(key, value);
   }
   if (/^#[a-zA-Z0-9_%:/.-]{1,160}$/.test(url.hash)) clean.hash = url.hash;
