@@ -6,6 +6,8 @@ import { parseAsStringEnum, useQueryState } from 'nuqs';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import { HelpCircle, RefreshCw } from '@app-foundation/icons/lucide';
 import { DashboardChart } from './DashboardChart';
+import { TrafficOverview, useTrafficSnapshot } from './TrafficOverview';
+import { hourTotal } from '@/lib/admin-traffic';
 export { DashboardChart } from './DashboardChart';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
@@ -19,6 +21,10 @@ export default function Dashboard() {
   const t = useT();
   const [range, setRange] = useQueryState('days', parseAsStringEnum(['7', '30', '90']).withDefault('30'));
   const [refresh, setRefresh] = useState(0);
+  const localTraffic = process.env.NODE_ENV === 'development';
+  const live = useTrafficSnapshot(refresh);
+  const webTotal = hourTotal(live.points, 'web');
+  const apiTotal = hourTotal(live.points, 'api');
   const [loading, setLoading] = useState(true);
   const [users, setUsers] = useState<AdminUsersResponse | null>(null);
   const [data, setData] = useState<AdminDashboardData | null>(null);
@@ -86,10 +92,16 @@ export default function Dashboard() {
     <div className="admin-dashboard__metrics">
       <AppLink href="/admin/users" prefetch={false} data-site-surface="panel"><span>{t('累计用户', 'Total users')}</span><strong>{count(users?.summary.totalUsers)}</strong><small>{users ? `${t('今日注册', 'Registered today')} ${count(users.summary.registeredToday)}` : unavailable}</small></AppLink>
       <AppLink href="/admin/users" prefetch={false} data-site-surface="panel"><span>{t(`最近 ${loadedRange} 天注册`, `Registrations last ${loadedRange} days`)}</span><strong>{count(registrations?.reduce((sum, row) => sum + row.count, 0))}</strong></AppLink>
-      <div data-site-surface="panel"><span>{t('小时请求', 'Hourly requests')} <InfoTooltip icon={HelpCircle} iconSize={15} ariaLabel={t('请求统计说明', 'About request counts')} content={t('最近完整小时内已接入服务器的请求，含静态资源及自动化访问，不代表访客数。', 'Requests from connected servers in the latest complete hour, including assets and automated traffic; not visitor counts.')} /></span><strong>{count(requests)}</strong><small>{traffic?.stale ? t('历史快照，报表已过期', 'Historical snapshot, report is stale') : traffic ? null : unavailable}</small></div>
+      {localTraffic ? <div data-site-surface="panel">
+        <span>{t('阿里云小时请求', 'Aliyun requests, 1h')} <InfoTooltip icon={HelpCircle} iconSize={15} ariaLabel={t('统计说明', 'About these metrics')}
+          content={t('最近一小时网页和 API 的请求总数，包含自动化访问。Vercel 另计。', 'Web and API requests in the last hour, including automated traffic. Vercel is counted separately.')} /></span>
+        <strong>{webTotal != null && apiTotal != null ? count(webTotal + apiTotal) : live.loading ? <SkeletonBlock className="admin-dashboard__number-skeleton" /> : '—'}</strong>
+        <small>{live.failed ? t('流量更新失败', 'Update failed') : t('网页和 API', 'Web and API')}</small>
+      </div> : <div data-site-surface="panel"><span>{t('小时请求', 'Hourly requests')} <InfoTooltip icon={HelpCircle} iconSize={15} ariaLabel={t('请求统计说明', 'About request counts')} content={t('最近完整小时内已接入服务器的请求，含静态资源及自动化访问，不代表访客数。', 'Requests from connected servers in the latest complete hour, including assets and automated traffic; not visitor counts.')} /></span><strong>{count(requests)}</strong><small>{traffic?.stale ? t('历史快照，报表已过期', 'Historical snapshot, report is stale') : traffic ? null : unavailable}</small></div>}
       <div data-site-surface="panel"><span>{t('待处理', 'Pending')} <InfoTooltip icon={HelpCircle} iconSize={15} ariaLabel={t('待办统计说明', 'About pending counts')} content={t('反馈、论坛审核、举报及赞助认领；不含未读公式投稿。', 'Feedback, moderation, reports and sponsorship claims; excludes unread algorithm submissions.')} /></span><strong>{count(pendingTotal)}</strong></div>
     </div>
-    <div className="admin-dashboard__grid">
+    {localTraffic && <TrafficOverview {...live} />}
+    <div className={localTraffic ? 'admin-dashboard__grid admin-dashboard__grid--traffic' : 'admin-dashboard__grid'}>
       <section className="admin-dashboard__panel" data-site-surface="panel"><h3>{t('用户增长', 'User growth')} <InfoTooltip icon={HelpCircle} iconSize={15} ariaLabel={t('会员统计', 'Membership totals')} content={users?.membershipSummary ? t('当前有效会员：个人 ' + count(users.membershipSummary.activePersonal) + '，企业 ' + count(users.membershipSummary.activeEnterprise), 'Currently active members: personal ' + count(users.membershipSummary.activePersonal) + ', enterprise ' + count(users.membershipSummary.activeEnterprise)) : t('会员统计暂不可用', 'Membership totals unavailable')} /></h3>
         {registrations?.length ? <DashboardChart label={t('每日注册与新增会员', 'Daily registrations and new memberships')} labels={growthDates} series={[
           { name: t('注册', 'Registrations'), type: 'bar', data: registrations.map(row => row.count) },
@@ -97,16 +109,15 @@ export default function Dashboard() {
         ]} /> : loading && !users ? <SkeletonBlock className="admin-dashboard__chart admin-dashboard__chart-placeholder" /> : <p className="admin-dashboard__empty">{unavailable}</p>}
         <AppLink href="/admin/users" prefetch={false}>{t('查看用户与增长', 'View users and growth')}</AppLink>
       </section>
-      <section className="admin-dashboard__panel" data-site-surface="panel"><h3>{t('服务器请求', 'Server requests')} <InfoTooltip icon={HelpCircle} iconSize={15} ariaLabel={t('统计说明', 'About these metrics')} content={t('最近一次小时报表，不受趋势范围影响。请求包括静态资源与自动化访问，不等于 PV / UV。Vercel 独立线路未接入。', 'Latest hourly report, independent of the trend period. Includes assets and automated requests; not PV / UV. Vercel-only traffic is not connected.')} /></h3>
+      {!localTraffic && <section className="admin-dashboard__panel" data-site-surface="panel"><h3>{t('服务器请求', 'Server requests')} <InfoTooltip icon={HelpCircle} iconSize={15} ariaLabel={t('统计说明', 'About these metrics')} content={t('最近一次小时报表，不受趋势范围影响。请求包括静态资源与自动化访问，不等于 PV / UV。Vercel 独立线路未接入。', 'Latest hourly report, independent of the trend period. Includes assets and automated requests; not PV / UV. Vercel-only traffic is not connected.')} /></h3>
         {traffic ? <>
           {traffic.stale && <p className="admin-dashboard__notice">{t('报表已超过 3 小时未更新，以下为历史快照。', 'Report is over 3 hours old. These are historical counts.')}</p>}
-          {observed.length > 0 && <DashboardChart label={t('各入口请求数', 'Requests by entry point')} labels={observed.map(s => ({ nginx: t('主站服务器', 'Main server'), next: t('预览服务器', 'Preview server'), api: 'API', vercel: 'Vercel' })[s.source] ?? s.source)} series={[{ name: t('请求数', 'Requests'), type: 'bar', data: observed.map(s => s.requests) }, { name: t('异常 5xx', 'Unexpected 5xx'), type: 'bar', data: observed.map(s => s.unexpected5xx) }]} />}
+          {observed.length > 0 && <DashboardChart label={t('各入口请求数', 'Requests by entry point')} labels={observed.map(s => ({ nginx: t('主站服务器', 'Main server'), next: t('阿里云直连', 'Aliyun direct'), api: 'API', vercel: 'Vercel' })[s.source] ?? s.source)} series={[{ name: t('请求数', 'Requests'), type: 'bar', data: observed.map(s => s.requests) }, { name: t('异常 5xx', 'Unexpected 5xx'), type: 'bar', data: observed.map(s => s.unexpected5xx) }]} />}
 
         </> : loading ? <SkeletonBlock className="admin-dashboard__chart admin-dashboard__chart-placeholder" /> : <p className="admin-dashboard__empty">{ t('尚无可用的流量报表，请稍后刷新或查看小时报表。', 'No traffic report available. Refresh later or open the hourly reports.')}</p>}
         <details className="admin-overview__disclosure"><MoreToggle as="summary">{t('报表与覆盖范围', 'Report and coverage')}</MoreToggle>{traffic && <>          <p>{traffic.windowStart.replace('T', ' ').slice(0, 16)} — {traffic.windowEnd.replace('T', ' ').slice(0, 16)} UTC</p>          {traffic.sources.filter(s => s.coverage === 'not_connected').map(s => <p key={s.source}>{({ nginx: t('网站服务器', 'Web server'), next: t('网页服务', 'Page server'), api: t('接口服务', 'API server'), vercel: 'Vercel' } as Record<string, string>)[s.source] ?? t('其他来源', 'Other source')}&ensp;{t('未接入', 'Not connected')}</p>)}</>}<a href="https://github.com/2017YANR02/cuberoot.me/actions/workflows/traffic_monitor.yml" target="_blank" rel="noreferrer">{t('查看小时报表', 'View hourly reports')}</a></details>
-      </section>
-    </div>
-    <div className="admin-dashboard__grid">
+      </section>}
+
       {(showOrders || showSponsors) && <section className="admin-dashboard__panel" data-site-surface="panel">
         {showOrders && <>
           <h3>{t('订单收退款', 'Order cash flow')} <InfoTooltip icon={HelpCircle} iconSize={15} ariaLabel={t('统计说明', 'About these metrics')} content={t('按实际收款与成功退款日期统计，未扣手续费、分成及拒付，不代表利润。', 'By receipt and successful refund date, before fees, revenue shares and chargebacks. Not profit.')} /></h3>

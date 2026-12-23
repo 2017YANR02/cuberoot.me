@@ -1,0 +1,128 @@
+.traffic-view {
+  container-type: inline-size;
+  margin-bottom: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.traffic-view [data-source="cdn"], .traffic-view[data-source="cdn"] { --traffic-color: var(--signal-info); }
+.traffic-view [data-source="web"], .traffic-view[data-source="web"] { --traffic-color: var(--signal-success); }
+.traffic-view [data-source="api"], .traffic-view[data-source="api"] { --traffic-color: var(--accent); }
+.traffic-view__header, .traffic-view__updated, .traffic-view__readout, .admin-dashboard .traffic-view h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.traffic-view__header { justify-content: space-between; }
+.traffic-view__updated, .traffic-view__caption, .traffic-view__ticks, .traffic-view__details dt,
+.traffic-view__meta, .traffic-view__coverage {
+  color: var(--muted-foreground);
+  font-size: .875rem;
+  line-height: 1.5;
+}
+.traffic-view__updated button, .traffic-view__readout button {
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--muted);
+  color: var(--foreground);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: .875rem;
+  cursor: pointer;
+}
+.traffic-view__updated button:disabled, .traffic-view__readout button:disabled { cursor: default; }
+.traffic-view :is(button, input):focus-visible { outline: 2px solid var(--signal-info); outline-offset: 3px; }
+.traffic-view__caption { margin-top: 8px; text-wrap: pretty; }
+.traffic-view__ranges { display: flex; margin-top: 16px; }
+.traffic-view__range { display: block; width: max(52px, calc(100cqi / 6 - 13px)); }
+.traffic-view__meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 14px; }
+.traffic-view__coverage { margin-bottom: 12px; }
+.traffic-view__sources { display: flex; width: 100%; margin-top: 14px; }
+.traffic-view__sources .lg-segmented { --lg-tab-height: 104px; }
+.traffic-view__sources .site-segment-label { white-space: normal; }
+.traffic-view__total {
+  display: grid;
+  width: max(82px, calc(100cqi / 3 - 13px));
+  text-align: center;
+  gap: 4px;
+  padding: 9px 0;
+  justify-items: center;
+  font-size: .9375rem;
+  font-weight: 500;
+  line-height: 1.24;
+}
+.traffic-view__total strong {
+  color: color-mix(in srgb, var(--traffic-color) 83%, var(--foreground));
+  font-size: clamp(1.35rem, 4.2cqi, 2rem);
+  letter-spacing: -.025em;
+  font-weight: 650;
+}
+.traffic-view__total small { font-size: .8125rem; font-weight: 400; }
+.traffic-view__sources [data-selected] .traffic-view__total strong { color: inherit; }
+.traffic-view__readout { gap: 8px 14px; margin: 20px 0 12px; font-size: .9375rem; }
+.traffic-view__readout b { color: var(--traffic-color); font-size: 1.1rem; }
+.traffic-view__ratio { color: var(--muted-foreground); font-size: .875rem; }
+.traffic-view__readout button { margin-inline-start: auto; }
+.traffic-view__readout button:disabled {
+  opacity: 1;
+  color: color-mix(in srgb, var(--traffic-color) 72%, var(--foreground));
+  background: color-mix(in srgb, var(--traffic-color) 12%, transparent);
+}
+.traffic-view__plot {
+  display: flex;
+  position: relative;
+  height: clamp(135px, 22cqi, 212px);
+  border-bottom: 1px solid var(--border-strong);
+  background: linear-gradient(var(--border-default) 1px, transparent 1px) 0 0 / 100% 25%;
+}
+.traffic-view[data-range="2h"] .traffic-view__plot::before {
+  content: "";
+  position: absolute;
+  inset: 0 50% 0 auto;
+  border-left: 1px dashed var(--border-strong);
+  pointer-events: none;
+}
+.traffic-view__plot > div {
+  flex: 1;
+  display: flex;
+  align-items: end;
+  cursor: pointer;
+  padding-inline: clamp(1px, .33cqi, 4px);
+}
+.traffic-view__plot > div > span {
+  width: 100%;
+  background: color-mix(in srgb, var(--traffic-color) 60%, transparent);
+  border-radius: 4px 4px 0 0;
+}
+.traffic-view__plot [data-picked] > span { background: var(--traffic-color); }
+.traffic-view__plot [data-partial] > span {
+  background-image: repeating-linear-gradient(-45deg, transparent 0 4px, var(--border-strong) 4px 6px);
+}
+.traffic-view__plot [data-gap] { background: repeating-linear-gradient(-45deg, transparent 0 5px, var(--border-default) 5px 6px); }
+.traffic-view__ticks { display: flex; justify-content: space-between; padding-top: 6px; }
+.traffic-view__slider { display: block; width: 100%; margin: 8px 0 14px; accent-color: var(--traffic-color); cursor: pointer; }
+.traffic-view__details {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-default);
+  margin: 0;
+}
+.traffic-view__details dd { font-size: 1.125rem; margin: 3px 0 0; font-weight: 600; }
+.admin-overview .admin-dashboard__grid--traffic { align-items: start; }
+@container (max-width: 570px) {
+  .traffic-view:is([data-range="3d"], [data-range="7d"]) .traffic-view__ticks span:nth-child(even) { display: none; }
+}
+@container (max-width: 470px) {
+  .traffic-view__range { font-size: .8125rem; width: max(40px, calc(100cqi / 6 - 13px)); }
+  .traffic-view__sources .lg-segmented { --lg-tab-height: 94px; }
+  .traffic-view__total { font-size: .8125rem; }
+  .traffic-view__total strong { font-size: 1.125rem; }
+  .traffic-view__total small, .traffic-view__ticks { font-size: .75rem; }
+  .traffic-view__readout { gap: 6px; font-size: .875rem; }
+  .traffic-view__details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
