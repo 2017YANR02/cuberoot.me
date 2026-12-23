@@ -66,7 +66,7 @@
 | commit/push/PR、CI、部署、数据库迁移 | [发布契约](docs/contributing/release.md) |
 | DNS 分流、Nginx、`next.cuberoot.me` 的用途与依赖 | [生产域名与直连线路](docs/contributing/release.md#生产域名与直连线路) |
 | 审批、备案、主体迁移、商店送审与上架 | [合规入口与工作台更新规则](docs/compliance/README.md) |
-| React/CSS、组件/交互、[密码保存与自动填充](docs/contributing/frontend.md#密码保存与自动填充)、[分段选择器](docs/contributing/frontend.md#分段选择器)、身份展示、日期展示、主题、图片、导航 | [前端规范](docs/contributing/frontend.md) |
+| React/CSS、组件/交互、[密码保存与自动填充](docs/contributing/frontend.md#密码保存与自动填充)、[分段选择器](docs/contributing/frontend.md#分段选择器)、身份展示、日期展示、主题、图片、[图片压缩](docs/contributing/frontend.md#图片压缩)、导航 | [前端规范](docs/contributing/frontend.md) |
 | 投屏、外接显示器、iOS 场景与窗口、网页全屏、带叠层的视频播放 | [屏幕镜像与外屏验收](docs/contributing/frontend.md#屏幕镜像与外屏验收) |
 | URL/路由、SSR/SSG、标题/metadata/SEO、API 地址/缓存、nuqs | [网址与渲染](docs/contributing/routing.md) |
 | 中英文文案、魔方术语（双向先查本站 /wiki 词典）、WCA 翻译/规则引用、违禁词 | [多语言与翻译](docs/contributing/localization.md) |

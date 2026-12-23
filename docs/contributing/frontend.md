@@ -93,6 +93,12 @@
   - 改公式行组件或布局 CSS 时运行 `pnpm --filter @cuberoot/client test:alg-layout`。实测宽窄屏、触屏、分组、长公式和加粗坐标。本地 Chrome，CI Playwright Chromium，无需 Next 或数据库。
 - **魔方静态图（2026-10-16）**。`/alg`、`/recon`、`/timer` 及同类页复用 `CaseThumb`、`VisualCube` 或计时器绘图器。少量图用 `local`，长列表、选择网格、旧成绩加 `loading="lazy"`。参数、回归及网络图例外见 [visualcube](../../.agents/skills/visualcube/SKILL.md)。
 
+## 图片压缩
+
+- 网页保存照片或截图时优先复用 [image-compression.ts](../../core/packages/client/lib/image-compression.ts) 的 `compressImage(source, options)`。传入 Canvas、File 或 Blob，返回压缩后的 Blob。默认长边最多 2048 像素，等比缩小，质量 0.90，优先 WebP，浏览器不支持时用 JPEG。文件名后缀和上传类型跟随返回的 `blob.type`。
+- 数帧纯画面用质量 0.90，整页截图用 0.86。需要 Base64 和预览地址的上传表单复用 [image-upload.ts](../../core/packages/client/lib/image-upload.ts) 的 `prepareImageUpload`。两条路径共用缩放和格式检测，选择一条即可，避免重复压缩。
+- 需要透明通道、动画或逐像素保真的素材保留对应格式。压缩工具只处理本地像素，上传、可见性和授权由业务入口管理。
+
 ## 主题/颜色
 
 - 写 CSS 色值前读 [theme-tokens](../../.agents/skills/theme-tokens/SKILL.md)，禁硬码灰阶。
