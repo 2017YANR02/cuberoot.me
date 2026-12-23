@@ -69,6 +69,35 @@ API_AVAILABLE(macos(11.0), ios(15.0))
 @property(nonatomic) BOOL fixed;
 @end
 @implementation CRSegmentRow
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGRect bounds = self.bounds;
+    CGFloat width = bounds.size.width;
+    if (width <= 0 || self.contentSize.width <= width + 1) {
+        self.layer.mask = nil;
+        return;
+    }
+    // The mask follows the viewport, including during momentum and elastic overscroll.
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    CAGradientLayer *fade = (CAGradientLayer *)self.layer.mask;
+    if (!fade) {
+        fade = [CAGradientLayer layer];
+        fade.startPoint = CGPointMake(0, 0.5);
+        fade.endPoint = CGPointMake(1, 0.5);
+        id clear = (__bridge id)UIColor.clearColor.CGColor;
+        id solid = (__bridge id)UIColor.blackColor.CGColor;
+        fade.colors = @[clear, solid, solid, clear];
+        self.layer.mask = fade;
+    }
+    fade.frame = bounds;
+    CGFloat edge = MIN(28, width / 4);
+    CGFloat left = MAX(0, CGRectGetMinX(bounds));
+    CGFloat right = MAX(0, self.contentSize.width - CGRectGetMaxX(bounds));
+    fade.locations = @[@0, @(MIN(edge, left) / width), @(1 - MIN(edge, right) / width), @1];
+    [CATransaction commit];
+}
+
 // The overlay is a sibling of the web scroller. A vertical gesture starting on
 // a row should move the document, while horizontal gestures stay with the row.
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
@@ -168,9 +197,11 @@ API_AVAILABLE(macos(11.0), ios(15.0))
     if (!self.scrollEnabled) self.contentOffset = CGPointZero;
     self.control.frame = CGRectMake(0, 0, width, box.size.height);
     self.control.selectedSegmentIndex = index;
-    if (reveal && self.scrollEnabled) {
+    if (reveal && self.scrollEnabled && index >= 0) {
         CGFloat slot = width / items.count;
-        [self scrollRectToVisible:CGRectMake(slot * index, 0, slot, box.size.height) animated:NO];
+        CGFloat inset = MIN(28, MAX(0, (box.size.width - slot) / 2));
+        CGRect target = CGRectInset(CGRectMake(slot * index, 0, slot, box.size.height), -inset, 0);
+        [self scrollRectToVisible:CGRectIntersection(target, self.control.frame) animated:NO];
     }
 }
 @end

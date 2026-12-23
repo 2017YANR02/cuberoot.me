@@ -267,11 +267,20 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
 
 /// The shared WebView owns the product surfaces. Forward touches outside
 /// UIKit's navigation controls to that WebView, including taps on search results.
+@available(iOS 26, *)
 private final class NavigationHostView: UIView {
     weak var content: UIView?
     // UIKit adds its own outer margins around the pill and search button.
     var compactWidth: CGFloat = 0 { didSet { if oldValue != compactWidth { setNeedsLayout() } } }
     var searching = false { didSet { if oldValue != searching { setNeedsLayout() } } }
+
+    // Both native search bars share this responder chain. Login fields live in the sibling WebView.
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        if builder.system == .context {
+            builder.remove(menu: .autoFill)
+        }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()

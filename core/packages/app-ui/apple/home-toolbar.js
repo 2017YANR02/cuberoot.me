@@ -25,7 +25,7 @@
   };
 
   // Only the iOS host opts in. "timer" is local, "competitions" accepts WCA
-  // pages in Tools, and "all" includes other pages using the versioned model.
+  // competition pages, and "all" includes other pages using the versioned model.
   const scope = new Set((globalThis.cubeRootSegmentScope ?? '').split('+'));
   const segmentAttributes = ['data-cr-segments', 'aria-checked', 'data-overflow', 'aria-hidden', 'disabled', 'data-theme'];
   function createSegments(local, schedule, invalidate) {
@@ -184,16 +184,20 @@
       for (let ancestor = element; ancestor; ancestor = ancestor.offsetParent) top += ancestor.offsetTop;
       return top;
     }
+    // Parked surfaces retain their dimensions and may share a frame name.
+    // Only the foreground document can own UIKit controls.
+    const surfaceFrame = '.web-surface:not([hidden]):not([inert]) > iframe:not([hidden]):not([inert]):not([aria-hidden="true"])';
+    const activeFrame = () => document.querySelector(surfaceFrame);
     function measure(force = false) {
-      const frame = document.querySelector('.web-surface iframe[name^="cuberoot-mobile-tools"]');
+      const frame = activeFrame();
       const rect = frame?.getBoundingClientRect();
-      const visible = frame?.closest('.app-shell--tools .web-surface:not([hidden])') && rect?.width > 0 && rect.height > 0 && !document.hidden &&
+      const visible = rect?.width > 0 && rect.height > 0 && !document.hidden &&
         document.elementFromPoint(rect.x + rect.width / 2, rect.y + Math.min(rect.height / 2, 30)) === frame;
       // The native toolbar is outside the scroller. Use the iframe's layout
       // position, which does not follow the web view's elastic scroll offset.
       const viewport = visible ? { x: rect.x, y: layoutTop(frame), width: rect.width, height: innerHeight } : null;
-      // The offline timer lives in the main document, outside the Tools iframe.
-      // Keep the two renderers mutually exclusive, including when Tools is parked.
+      // The offline timer lives in the main document, outside the embedded page.
+      // Keep the two renderers mutually exclusive, including when a page is parked.
       const active = timer && !visible && document.querySelector('[data-cr-segments]') && document.querySelector(
         ':is(.app-shell--timer,.app-shell--history):not(.is-solving):not([data-timer-hide-ui])');
       const rows = timer && timer.measure(active);
@@ -204,6 +208,7 @@
         if (!viewport || presentedEpoch === epoch) send(child, viewport, epoch);
         return;
       }
+      const switching = visible && lastWindow && lastWindow !== child;
       const generation = ++epoch;
       if (lastWindow && lastWindow !== child) send(lastWindow, null, generation);
       lastWindow = child;
@@ -226,10 +231,13 @@
           presentedEpoch = generation;
           send(child, viewport, generation);
         };
-        presented.then(notify, notify);
+        // Both documents can occupy identical bounds. Wait for the visibility
+        // change to paint before UIKit matches a scroller by those bounds.
+        const ready = switching ? () => requestAnimationFrame(() => requestAnimationFrame(notify)) : notify;
+        presented.then(ready, ready);
       } else presented.catch(() => {});
     }
-    const schedule = observe(measure, ['class', 'hidden', 'style', 'open', 'inert', 'data-timer-hide-ui',
+    const schedule = observe(measure, ['class', 'hidden', 'style', 'open', 'inert', 'aria-hidden', 'data-timer-hide-ui',
       ...(timer ? segmentAttributes : [])]);
     // Switch with the shell commit, ahead of the next geometry measurement.
     new MutationObserver(records => {
@@ -237,7 +245,7 @@
     }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
     document.addEventListener('load', event => {
       const frame = event.target;
-      if (!frame.matches?.('iframe[name^="cuberoot-mobile-tools"]')) return;
+      if (!frame.matches?.('.web-surface > iframe')) return;
       if (!loadedFrames.has(frame)) { loadedFrames.add(frame); return; }
       if (reusableWindow !== frame.contentWindow) return;
       // A WindowProxy survives a new document. Reuse only within the same page.
@@ -248,13 +256,13 @@
     }, true);
     window.addEventListener('message', event => {
       if (event.origin === site && event.data?.type === request &&
-          event.source === document.querySelector('iframe[name^="cuberoot-mobile-tools"]')?.contentWindow) measure(true);
+          event.source === activeFrame()?.contentWindow) measure(true);
     });
     measure();
     return;
   }
 
-  if (location.origin !== site || !/^cuberoot-mobile-tools(?:-no-generative-ai)?$/.test(window.name)) return;
+  if (location.origin !== site || window.parent !== window.top) return;
   const selector = ':scope > .home-navigation-brand, :scope > .home-navigation-desktop button, :scope > .landing-auth :is(a,button), :scope > .home-navigation-toggle';
   const ids = new WeakMap();
   let serial = 0, revision = 0, previous, header, viewport, session, epoch = 0;
@@ -350,7 +358,7 @@
   const webSegments = (scope.has('competitions') || scope.has('all')) &&
     createSegments(false, () => schedule(), () => { previous = undefined; schedule(); });
   function update() {
-    // A parked Tools page retains its chosen renderer until it is shown again.
+    // A parked page retains its chosen renderer until it is shown again.
     if (!viewport) return;
     const next = document.querySelector('.landing-page > .home-navigation');
     if (header !== next) { showNative(false); header = next; }

@@ -16,7 +16,6 @@ it('reuses the native toolbar only when the same Tools frame returns to the same
   const shell = { offsetTop: 62, offsetParent: null };
   const frame = {
     contentWindow: child,
-    closest: () => visible,
     offsetTop: 0,
     offsetParent: shell,
     getBoundingClientRect: () => ({ x: 0, y: visualTop, width, height: 870 }),
@@ -25,7 +24,7 @@ it('reuses the native toolbar only when the same Tools frame returns to the same
   const win = Object.assign(host, { top: host, webkit: { messageHandlers: { cubeRootHomeToolbar: native } } });
   runInNewContext(script, {
     window: win, crypto, innerHeight: 932,
-    document: { querySelector: () => frame, elementFromPoint: () => frame, addEventListener() {} },
+    document: { querySelector: () => frame, elementFromPoint: () => visible ? frame : null, addEventListener() {} },
     MutationObserver: class { constructor(callback: MutationCallback) { observers.push(callback); } observe() {} },
   });
   const commitTab = () => observers[1]([{ target: { matches: () => true } } as unknown as MutationRecord], {} as MutationObserver);
@@ -129,4 +128,45 @@ it('keeps the same native toolbar position during both directions of rubber-band
   win.dispatchEvent(new Event('resize'));
   frame!();
   expect(native.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ y: 82 }));
+});
+
+it.each(['tools', 'competition', 'new-surface'])('routes native segments to the visible frame regardless of entry (%s)', async entry => {
+  const doc = document.implementation.createHTMLDocument();
+  Object.defineProperty(doc, 'hidden', { value: false });
+  doc.body.innerHTML = `<main class="app-shell app-shell--${entry}">
+    <section class="web-surface" hidden><iframe name="cuberoot-mobile-tools"></iframe></section>
+    <section class="web-surface"><iframe hidden name="parked"></iframe><iframe name="${entry}"></iframe></section>
+  </main>`;
+  const [parked, , active] = Array.from(doc.querySelectorAll('iframe'));
+  const child = { postMessage: vi.fn() };
+  const other = { postMessage: vi.fn() };
+  Object.defineProperty(active, 'contentWindow', { value: child });
+  Object.defineProperty(parked, 'contentWindow', { value: other });
+  active.getBoundingClientRect = parked.getBoundingClientRect = () => new DOMRect(0, 0, 402, 874);
+  doc.elementFromPoint = () => active.parentElement!.hidden ? parked : active;
+  const win = new EventTarget();
+  const native = { postMessage: vi.fn(async () => true) };
+  Object.assign(win, { top: win, webkit: { messageHandlers: { cubeRootHomeToolbar: native } } });
+  const frames: FrameRequestCallback[] = [];
+  runInNewContext(script, {
+    window: win, document: doc, crypto, innerHeight: 874, cubeRootSegmentScope: 'competitions',
+    requestAnimationFrame: (callback: FrameRequestCallback) => frames.push(callback),
+    MutationObserver: class { observe() {} },
+  });
+  await Promise.resolve();
+  expect(child.postMessage).toHaveBeenCalledWith(expect.objectContaining({
+    viewport: { x: 0, y: 0, width: 402, height: 874 },
+  }), site);
+  expect(other.postMessage).not.toHaveBeenCalled();
+
+  active.parentElement!.hidden = true;
+  parked.parentElement!.hidden = false;
+  win.dispatchEvent(new Event('resize'));
+  frames.shift()!(0);
+  await Promise.resolve();
+  expect(child.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ viewport: null }), site);
+  frames.shift()!(16);
+  expect(other.postMessage).not.toHaveBeenCalled();
+  frames.shift()!(32);
+  expect(other.postMessage).toHaveBeenCalledWith(expect.objectContaining({ epoch: 2, viewport: expect.any(Object) }), site);
 });
