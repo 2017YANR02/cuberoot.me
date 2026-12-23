@@ -56,7 +56,6 @@ struct DeviceScene: Codable, Identifiable {
     var bookMirror: Bool?
     var useViewerAudio: Bool?
     var windowsInput: Bool?
-    var windowsWindowed: Bool?
     var pointer: Bool?
     var miniPointer: Bool?
     var miniInput: Bool?

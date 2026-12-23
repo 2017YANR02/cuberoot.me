@@ -435,6 +435,17 @@ partial class Cross {
             Input e=new Input();e.type=1;e.payload.kb.key=(ushort)key;e.payload.kb.flags=up?2u:0u;
             return e;
         }
+        public static bool DesktopShortcut(Keys key){
+            if(key!=Keys.D&&key!=Keys.Left&&key!=Keys.Right)return false;
+            if(!DesktopAvailable()||Control.MouseButtons!=MouseButtons.None||Control.ModifierKeys!=Keys.None||
+               GetAsyncKeyState((int)Keys.LWin)<0||GetAsyncKeyState((int)Keys.RWin)<0)return false;
+            Input[] keys={Key(Keys.LWin,false),Key(Keys.ControlKey,false),Key(key,false),
+                Key(key,true),Key(Keys.ControlKey,true),Key(Keys.LWin,true)};
+            int size=Marshal.SizeOf(typeof(Input));
+            uint sent=SendInput((uint)keys.Length,keys,size);
+            if(sent>0&&sent<keys.Length)SendInput(3,new[]{keys[3],keys[4],keys[5]},size);
+            return sent==keys.Length;
+        }
         static bool ReadyToPaste(IntPtr foreground,uint version){
             return foreground==GetForegroundWindow()&&version==GetClipboardSequenceNumber()&&
                 Control.ModifierKeys==Keys.None&&GetAsyncKeyState((int)Keys.LWin)>=0&&GetAsyncKeyState((int)Keys.RWin)>=0&&

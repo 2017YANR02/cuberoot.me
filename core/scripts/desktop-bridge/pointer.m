@@ -519,12 +519,13 @@ static bool safe(void){
 // where two Mac screens share a Windows edge but one is inset.
 static CGDirectDisplayID extensionID;
 static CGRect extensionBounds;
+#include "desktop-swipe.h"
 static void refreshExtension(void){
     CGDirectDisplayID ids[32];
     uint32_t count=0;
     passageCount=0;
     extensionID=0;
-    if(CGGetActiveDisplayList(32,ids,&count)!=kCGErrorSuccess||count<3||count>=32)return;
+    if(CGGetActiveDisplayList(32,ids,&count)!=kCGErrorSuccess||count<2||count>=32)return;
     for(int i=0;i<count;i++){
         CGDirectDisplayID d=ids[i];
         if(CGDisplayIsAsleep(d)||CGDisplayIsInMirrorSet(d))return;
@@ -532,6 +533,7 @@ static void refreshExtension(void){
     }
     if(!extensionID)return;
     extensionBounds=CGDisplayBounds(extensionID);
+    if(count<3)return;
     for(int i=0;i<count;i++)if(ids[i]!=extensionID&&!sidecar(ids[i]))
         addFacing(ids[i],CGDisplayBounds(ids[i]),extensionBounds);
     finishPassages();
@@ -611,6 +613,7 @@ static void updateExtension(void){
 static int runExtension(void){
     pid_t parent=getppid();
     updateExtension();
+    watchWindowsSwipes();
     [NSTimer scheduledTimerWithTimeInterval:.4 repeats:YES block:^(NSTimer *timer){
         if(parent==1||getppid()!=parent)exit(0);
         @autoreleasepool{updateExtension();}

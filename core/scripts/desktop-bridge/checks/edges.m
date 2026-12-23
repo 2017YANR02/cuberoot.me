@@ -64,6 +64,28 @@ static void verifyPair(void){
     assert(passageFor(1)->side==3&&passageFor(2)->side==0&&!passageFor(3));
     assert(passages[preferred].side==0&&passageFor(1)->bounds.size.width==373);
 }
+static PadSample swipeSample(int n,float x,float y){
+    PadSample p={.n=n};
+    for(int i=0;i<n;i++)p.touches[i]=(PadContact){.x=x+i*.05,.y=y,.path=i+1,.state=4};
+    return p;
+}
+static void verifyDesktopSwipe(void){
+    for(int i=2;i<=4;i++){
+        PadSwipe s={0};
+        assert(!swipeStep(&s,swipeSample(i,.25,.2)));
+        int half=swipeStep(&s,swipeSample(i,.40,.2));
+        assert(half==(i>2?PadCenter+48:0));
+        assert(swipeStep(&s,swipeSample(i,.40,.2))==half);
+        assert(swipeStep(&s,swipeSample(i,.25,.2))==(i>2?PadCenter:0));
+        assert(swipeStep(&s,swipeSample(0,0,0))==(i>2?PadEnd:0));
+        assert(!swipeStep(&s,swipeSample(i,.65,.2)));
+        assert(swipeStep(&s,swipeSample(i,.5,.2))==(i>2?PadCenter-48:0));
+        assert(swipeStep(&s,swipeSample(0,0,0))==(i>2?PadEnd:0));
+        assert(!swipeStep(&s,swipeSample(i,.45,.3)));
+        assert(!swipeStep(&s,swipeSample(i,.43,.65)));
+        assert(!swipeStep(&s,swipeSample(i,.2,.65)));
+    }
+}
 static void verifySplitEdge(void){
     n=3;fakeVendor[3]=0x4567;fakeModel[3]=877;serial[3]=121207;
     rects[2].origin.x=251;
@@ -197,6 +219,7 @@ int main(){@autoreleasepool{
     assert(remoteKey(NULL,kCGEventKeyDown,z,NULL)==NULL&&!remote);
     assert(remoteKey(NULL,kCGEventKeyDown,z,NULL)==z);
     CFRelease(z);controlPressed=mini=false;
+    verifyDesktopSwipe();
     verifySplitEdge();
-    printf("PASS hide before handoff, split edge in both modes, profiles, change during capture, both entries, 12 return paths, native seam, Ctrl+Z, image paste, Ctrl+Esc, timeout and corner\n");
+    printf("PASS desktop swipes, hide before handoff, split edge in both modes, profiles, change during capture, both entries, 12 return paths, native seam, Ctrl+Z, image paste, Ctrl+Esc, timeout and corner\n");
 }}

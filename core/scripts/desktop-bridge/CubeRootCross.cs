@@ -46,6 +46,7 @@ partial class Cross : Form {
     }
     [STAThread] static int Main(string[] args){
         if(args.Length==2 && args[0]=="view")return ViewCommand(args[1]);
+        if(args.Length==1&&args[0]=="swipe")return RouteBridge(SwipePipe);
         if(args.Length==1&&args[0]=="route")return RouteBridge(RouteName);
         if(args.Length==1&&args[0]=="images")return RouteBridge(ImagePipe);
         if(args.Length==1 && (args[0]=="bridge"||args[0]=="warm")){try{return Bridge(PipeName+(args[0]=="warm"?".Mini":""));}catch{return 1;}}
@@ -70,7 +71,8 @@ partial class Cross : Form {
     readonly object gate=new object();
     NamedPipeServerStream channel;
     volatile bool connected, input, quitting;
-    bool shown,hideCursor;
+    volatile bool shown;
+    bool hideCursor;
     volatile int state;
     int lastBeat=Environment.TickCount;
     int clickCount=1;
@@ -1093,9 +1095,8 @@ partial class Cross : Form {
     void RefreshCursor(){
         // Both video sources composite the Mac cursor. Focus gates input,
         // but even a view-only or inactive viewer must not draw a second cursor.
-        bool here=ViewerVisible&&OverViewer&&(!windowed||
-            (Foreground&&InputEnabled&&Fit(ClientSize,back.Size).Contains(PointToClient(Cursor.Position))));
-        CursorMode(!windowed&&here&&!MiniVisible&&InputEnabled&&Foreground);
+        bool here=ViewerVisible&&OverViewer&&!changingDesk;
+        CursorMode(here&&!MiniVisible&&InputEnabled&&Foreground);
         if(here)SetCursor(IntPtr.Zero);
     }
     void FocusViewer(){
@@ -1255,13 +1256,248 @@ partial class Cross : Form {
          catch(InvalidCastException){marked=false;}
         finally{if(shell!=null)Marshal.ReleaseComObject(shell);}
     }
-    // Presentation belongs to the receiver, independent of capture, mirror
-    // choice and input permissions. Changing it must not recycle the stream.
-    bool windowed;
-    Rectangle savedWindow;
+    // Keep the two desktops separate from video transport. Switching desktops
+    // never releases the capture or changes the Mac's display arrangement.
+    [ComImport,Guid("A5CD92FF-29BE-454C-8D04-D82879FB3F1B"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface DesktopManager {
+        [PreserveSig] int IsWindowOnCurrentVirtualDesktop(IntPtr hwnd,out int current);
+        [PreserveSig] int GetWindowDesktopId(IntPtr hwnd,out Guid id);
+        [PreserveSig] int MoveWindowToDesktop(IntPtr hwnd,ref Guid id);
+    }
+    sealed class Desks {
+        public Guid current;
+        public List<Guid> ids=new List<Guid>();
+        public static Desks Read(){
+            const string key=@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops";
+            var active=Microsoft.Win32.Registry.GetValue(key,"CurrentVirtualDesktop",null) as byte[];
+            var list=Microsoft.Win32.Registry.GetValue(key,"VirtualDesktopIDs",null) as byte[];
+            if(active==null||active.Length!=16||list==null||list.Length%16!=0)return null;
+            var result=new Desks{current=new Guid(active)};
+            var id=new byte[16];
+            for(int i=0;i<list.Length;i+=16){
+                Buffer.BlockCopy(list,i,id,0,16);
+                result.ids.Add(new Guid(id));
+            }
+            return result.ids.Contains(result.current)?result:null;
+        }
+    }
+    readonly string deskFile=Path.Combine(Path.GetDirectoryName(Application.ExecutablePath),"viewer-desktops.txt");
+    Guid localDesk,macDesk;
+    bool changingDesk,parkedForApp,leftWhileParked;
+    int viewGeneration;
+    bool PlaceOnMac(){
+        var type=Type.GetTypeFromCLSID(new Guid("AA509086-5CA9-4C25-8F95-589D3C07B48A"));
+        var manager=(DesktopManager)Activator.CreateInstance(type);
+        try{
+            Guid id;
+            if(manager.GetWindowDesktopId(Handle,out id)!=0||id!=macDesk){
+                var target=macDesk;
+                if(manager.MoveWindowToDesktop(Handle,ref target)!=0)return false;
+            }
+            int visible;
+            return manager.IsWindowOnCurrentVirtualDesktop(Handle,out visible)==0&&visible!=0;
+        }finally{Marshal.ReleaseComObject(manager);}
+    }
+    // Windows exposes movement of our own window via COM. Ask the shell to
+    // create/switch desktops with its ordinary shortcuts. Check each transition
+    // before proceeding and never close or repurpose a user's other desktop.
+    async Task<byte> SelectDesk(int op){
+        if(!ViewerVisible||changingDesk)return 2;
+        int generation=viewGeneration;
+        changingDesk=true;
+        try{
+            var desks=Desks.Read();
+            if(desks==null)return 2;
+            if(op==0)return (byte)(desks.current==macDesk?(WindowState==FormWindowState.Minimized?0:1):desks.current==localDesk?0:2);
+            if(Control.MouseButtons!=MouseButtons.None||!DesktopAvailable())return 2;
+            Forward("r");CursorMode(false);
+            if(op==2&&!desks.ids.Contains(macDesk)){
+                if(File.Exists(deskFile)){
+                    var pair=File.ReadAllLines(deskFile);
+                    if(pair.Length==2){Guid.TryParse(pair[0],out localDesk);Guid.TryParse(pair[1],out macDesk);}
+                }
+                if(!desks.ids.Contains(macDesk)){
+                    localDesk=desks.current;
+                    if(!TypedText.DesktopShortcut(Keys.D))return 2;
+                    var before=desks;
+                    for(int i=0;i<35;i++){
+                        await Task.Delay(50);
+                        if(generation!=viewGeneration||!ViewerVisible)return 2;
+                        desks=Desks.Read();
+                        if(desks!=null&&!before.ids.Contains(desks.current)&&desks.ids.Count==before.ids.Count+1)break;
+                    }
+                    if(desks==null||before.ids.Contains(desks.current)||desks.ids.Count!=before.ids.Count+1)return 2;
+                    macDesk=desks.current;
+                    try{File.WriteAllLines(deskFile,new[]{localDesk.ToString(),macDesk.ToString()});}catch(IOException){}
+                }
+            }
+            Guid goal=op==1?localDesk:macDesk;
+            if(!desks.ids.Contains(goal))return 2;
+            for(int step=0;desks.current!=goal&&step<8;step++){
+                int index=desks.ids.IndexOf(desks.current),next=desks.ids.IndexOf(goal);
+                if(index<0||next<0)return 2;
+                Guid expected=desks.ids[index+Math.Sign(next-index)];
+                if(!TypedText.DesktopShortcut(next<index?Keys.Left:Keys.Right))return 2;
+                for(int i=0;i<22;i++){
+                    await Task.Delay(50);
+                    if(generation!=viewGeneration||!ViewerVisible)return 2;
+                    desks=Desks.Read();
+                    if(desks!=null&&desks.current==expected)break;
+                }
+                if(desks==null||desks.current!=expected)return 2;
+                await Task.Delay(200);
+                desks=Desks.Read();
+                if(generation!=viewGeneration||!ViewerVisible||desks==null||desks.current!=expected)return 2;
+            }
+            if(desks.current!=goal)return 2;
+            if(op==1){
+                if(parkedForApp)leftWhileParked=true;
+                return 0;
+            }
+            if(!PlaceOnMac())return 2;
+            RestoreViewer();
+            return 1;
+        }catch(Exception e){Report("desktop "+e.GetType().Name);return 2;}
+        finally{changingDesk=false;}
+    }
+    async void OpenMacDesk(){
+        if(await SelectDesk(2)==2&&ViewerVisible)Report("desktop unavailable; staying full screen");
+    }
+    void ReturnToLocal(){
+        if(changingDesk||!Foreground||localDesk==Guid.Empty)return;
+        try{
+            var desks=Desks.Read();
+            if(desks==null||desks.current!=macDesk||!desks.ids.Contains(localDesk))return;
+            int delta=desks.ids.IndexOf(localDesk)-desks.ids.IndexOf(macDesk);
+            if(Math.Abs(delta)==1)TypedText.DesktopShortcut(delta<0?Keys.Left:Keys.Right);
+        }catch(Exception e){Report("desktop return "+e.GetType().Name);}
+    }
+    // A separate ordered SSH stream avoids waiting behind video or launching
+    // a new process per swipe. Only a horizontal four-contact gesture is valid.
+    const string SwipePipe=PipeName+".Swipe";
+    sealed class DesktopPad : IDisposable {
+        [StructLayout(LayoutKind.Sequential)] struct PadParams {
+            public uint type,count,feedback;
+            public IntPtr monitor;
+            public uint width,height,options;
+        }
+        [StructLayout(LayoutKind.Sequential)] struct Contact {
+            public uint pointerType,id,frame,flags;
+            public IntPtr device,window;
+            public Point pixel,location,rawPixel,rawLocation;
+            public uint time,history;
+            public int input;
+            public uint keys;
+            public ulong performance;
+            public uint button;
+        }
+        [StructLayout(LayoutKind.Sequential)] struct Touch {
+            public uint type;
+            public Contact contact;
+            public uint flags,mask;
+            public Rectangle rect,rawRect;
+            public uint orientation,pressure;
+        }
+        [DllImport("user32.dll",SetLastError=true)] static extern IntPtr CreateSyntheticPointerDevice2(ref PadParams p);
+        [DllImport("user32.dll",SetLastError=true)] static extern bool InjectSyntheticPointerInput(IntPtr d,[In] Touch[] contacts,uint n);
+        [DllImport("user32.dll")] static extern void DestroySyntheticPointerDevice(IntPtr d);
+        const uint touchpad=5, confidence=0x4000, down=0x10006, move=0x20006, up=0x40000;
+        readonly Touch[] fingers=new Touch[4];
+        readonly IntPtr device;
+        int x;
+        public bool active {get;private set;}
+        public DesktopPad(){
+            // Hundredths of a millimetre. Physical size + gesture-only excludes clicks.
+            var p=new PadParams{type=touchpad,count=4,feedback=3,width=16000,height=9000,options=3};
+            device=CreateSyntheticPointerDevice2(ref p);
+            if(device==IntPtr.Zero)throw new System.ComponentModel.Win32Exception();
+        }
+        void Frame(int offset,uint phase){
+            for(int i=0;i<fingers.Length;i++){
+                fingers[i].type=touchpad;
+                fingers[i].contact=new Contact{pointerType=touchpad,id=(uint)i+1,flags=phase|confidence,
+                    location=new Point(6000+i*1300+offset,3800)};
+            }
+            if(!InjectSyntheticPointerInput(device,fingers,4))throw new System.ComponentModel.Win32Exception();
+            x=offset;active=phase!=up;
+        }
+        public void Start(){Frame(0,down);}
+        public void Move(int offset){Frame(offset,move);}
+        public void Hold(){Frame(x,move);}
+        public void Finish(bool cancel){
+            if(!active)return;
+            if(cancel&&x!=0)Move(0);
+            Frame(x,up);
+        }
+        public void Dispose(){
+            try{Finish(true);}finally{DestroySyntheticPointerDevice(device);}
+        }
+    }
+    int SwipeDirection(){
+        if(!ViewerVisible||MiniVisible||!InputEnabled||changingDesk||Control.MouseButtons!=MouseButtons.None||
+           Control.ModifierKeys!=Keys.None||!DesktopAvailable())return 0;
+        var desks=Desks.Read();
+        if(desks==null||!desks.ids.Contains(localDesk)||!desks.ids.Contains(macDesk))return 0;
+        int order=desks.ids.IndexOf(macDesk)-desks.ids.IndexOf(localDesk);
+        if(Math.Abs(order)!=1)return 0;
+        return desks.current==macDesk?order:desks.current==localDesk?-order:0;
+    }
+    void TrackSwipe(Stream pipe,DesktopPad pad){
+        // 250 begin, 1..241 signed displacement centred on 121, 251 lift,
+        // 252 cancel. Absolute positions allow coalescing after a delayed read.
+        var buffer=new byte[256];
+        int last=0,direction=0;
+        while(!quitting){
+            var read=pipe.ReadAsync(buffer,0,buffer.Length);
+            while(pad.active&&!read.Wait(10)){
+                if(unchecked(Environment.TickCount-last)>300||!ViewerVisible||!InputEnabled||MiniVisible){
+                    pad.Finish(true);direction=0;
+                }else pad.Hold();
+            }
+            int count=read.GetAwaiter().GetResult();
+            if(count==0)return;
+            last=Environment.TickCount;
+            for(int i=0;i<count;i++){
+                int value=buffer[i];
+                if(value==250){
+                    pad.Finish(true);
+                    direction=(int)Invoke((Func<int>)SwipeDirection);
+                }else if(value==251||value==252||!ViewerVisible||!InputEnabled||MiniVisible){
+                    pad.Finish(value!=251||!ViewerVisible||!InputEnabled||MiniVisible);
+                    direction=0;
+                }else if(direction!=0&&value>=1&&value<=241){
+                    while(i+1<count&&buffer[i+1]>=1&&buffer[i+1]<=241)value=buffer[++i];
+                    int x=(value-121)*45;
+                    if(!pad.active){
+                        if(x*direction<=0)continue;
+                        pad.Start();
+                    }
+                    pad.Move(x*direction<0?0:x);
+                }
+            }
+        }
+    }
+    void ListenSwipe(){
+        var acl=UserPipeSecurity();
+        while(!quitting){
+            try{
+                using(var ack=new NamedPipeServerStream(SwipePipe+"Ack",PipeDirection.Out,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,256,256,acl))
+                using(var pipe=new NamedPipeServerStream(SwipePipe,PipeDirection.In,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,256,256,acl)){
+                    pipe.WaitForConnection();ack.WaitForConnection();
+                    if(!Owned(pipe,ack))continue;
+                    using(var pad=new DesktopPad()){
+                        ack.WriteByte(1);
+                        TrackSwipe(pipe,pad);
+                    }
+                }
+            }catch(Exception e){
+                if(!quitting){Report("swipe "+e.Message);Thread.Sleep(500);}
+            }
+        }
+    }
     const string ViewPipe=PipeName+".View";
     static int ViewCommand(string action){
-        int op=Array.IndexOf(new[]{"status","window","full"},action);
+        int op=Array.IndexOf(new[]{"status","local","mac"},action);
         if(op<0)return 2;
         try{
             using(var pipe=new NamedPipeClientStream(".",ViewPipe,PipeDirection.InOut,PipeOptions.Asynchronous,TokenImpersonationLevel.Identification)){
@@ -1269,8 +1505,8 @@ partial class Cross : Form {
                 pipe.WriteByte((byte)op);
                 byte[] reply=new byte[1];
                 var read=pipe.ReadAsync(reply,0,1);
-                if(!read.Wait(3000)||read.Result!=1||reply[0]>1)return 3;
-                Console.WriteLine(reply[0]==1?"window":"full");
+                if(!read.Wait(5500)||read.Result!=1||reply[0]>1)return 3;
+                Console.WriteLine(reply[0]==1?"mac":"local");
                 return 0;
             }
         }catch(Exception){return 1;}
@@ -1285,40 +1521,16 @@ partial class Cross : Form {
                     var read=pipe.ReadAsync(data,0,1);
                     if(!read.Wait(2000)||read.Result!=1||data[0]>2)continue;
                     int op=data[0];
-                    byte result=(byte)Invoke((Func<byte>)(()=>{
-                        if(op!=0 && windowed!=(op==1)){
-                            if(switching||projecting||Control.MouseButtons!=MouseButtons.None)return 2;
-                            if(shown){Forward("r");CursorMode(false);}
-                            if(shown&&windowed&&WindowState==FormWindowState.Normal)savedWindow=Bounds;
-                            windowed=op==1;
-                            if(shown){PresentViewer();Invalidate();RefreshCursor();}
-                        }
-                        return (byte)(windowed?1:0);
-                    }));
+                    var work=(Task<byte>)Invoke((Func<Task<byte>>)(()=>SelectDesk(op)));
+                    byte result=work.GetAwaiter().GetResult();
                     pipe.WriteByte(result);
                 }
             }catch(Exception){if(!quitting)Thread.Sleep(200);}
         }
     }
     void PresentViewer(){
-        if(windowed){
-            ReleaseFullscreen();
-            bool reset=!shown||FormBorderStyle==FormBorderStyle.None;
-            FormBorderStyle=FormBorderStyle.Sizable;
-            Text=MiniVisible?"Mac Mini":"MacBook Pro";
-            if(reset){
-                WindowState=FormWindowState.Normal;
-                var work=Screen.PrimaryScreen.WorkingArea;
-                var size=SizeFromClientSize(Fit(new Size(work.Width*2/3,work.Height*2/3),back.Size).Size);
-                Bounds=!savedWindow.IsEmpty&&work.Contains(savedWindow)?savedWindow:
-                    new Rectangle(work.Left+12,work.Top+12,size.Width,size.Height);
-            }
-            if(!shown){Show();shown=true;}
-            geometry=null;
-            return;
-        }
-        FormBorderStyle=FormBorderStyle.None;
-        Text=DisplayName;
+        bool opening=!shown;
+        Text=MiniVisible?"Mac Mini":"MacBook Pro";
         if(WindowState!=FormWindowState.Normal)WindowState=FormWindowState.Normal;
         Bounds=Screen.PrimaryScreen.Bounds;
         if(!shown){Show();shown=true;Activate();}
@@ -1326,6 +1538,7 @@ partial class Cross : Form {
         MarkFullscreen(true);
         TopMost=true;
         if(MiniVisible||InputEnabled)FocusViewer();
+        if(opening){viewGeneration++;BeginInvoke((Action)OpenMacDesk);}
     }
     [StructLayout(LayoutKind.Sequential)]
     struct WindowRect { public int left,top,right,bottom; }
@@ -1361,11 +1574,56 @@ partial class Cross : Form {
             return;
         }
     }
+    void RestoreViewer(){
+        parkedForApp=leftWhileParked=false;
+        if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
+        FocusViewer();
+        if(Foreground){MarkFullscreen(true);TopMost=true;RefreshCursor();}
+    }
+    [DllImport("user32.dll",EntryPoint="GetWindowLongW")]
+    static extern int WindowFlags(IntPtr hwnd,int index);
+    [DllImport("dwmapi.dll")]
+    static extern int DwmGetWindowAttribute(IntPtr hwnd,int attribute,out int value,int size);
+    // An app switch can leave a full-screen video behind a local window on
+    // the very same desktop. Park only our viewer. Ignore task view, menus,
+    // notifications, our own UI and windows on a different virtual desktop.
+    bool LocalAppInFront(){
+        var h=GetForegroundWindow();
+        if(h==IntPtr.Zero||h==Handle||!IsWindowVisible(h)||Control.MouseButtons!=MouseButtons.None)return false;
+        uint pid,own;
+        if(GetWindowThreadProcessId(h,out pid)==0||GetWindowThreadProcessId(Handle,out own)==0||pid==own)return false;
+        const int caption=0x00c00000,toolWindow=0x80,appWindow=0x40000;
+        int ex=WindowFlags(h,-20);
+        if((ex&toolWindow)!=0||((WindowFlags(h,-16)&caption)!=caption&&(ex&appWindow)==0))return false;
+        int cloak;
+        return DwmGetWindowAttribute(Handle,14,out cloak,4)==0&&cloak==0&&
+            DwmGetWindowAttribute(h,14,out cloak,4)==0&&cloak==0&&GetForegroundWindow()==h;
+    }
     void CheckFullscreen(){
-        if(!shown||switching||!Visible||WindowState==FormWindowState.Minimized)return;
+        if(!shown||switching||changingDesk||!Visible)return;
+        if(WindowState==FormWindowState.Minimized){
+            // Restore on a native swipe away and back, never on a timer
+            // while the user is working in another app on the same desk.
+            if(parkedForApp&&macDesk!=Guid.Empty){
+                var desks=Desks.Read();
+                if(desks==null||!desks.ids.Contains(macDesk))return;
+                if(desks.current!=macDesk)leftWhileParked=true;
+                else if(leftWhileParked&&Control.MouseButtons==MouseButtons.None&&DesktopAvailable())RestoreViewer();
+            }
+            return;
+        }
+        parkedForApp=leftWhileParked=false;
+        if(LocalAppInFront()){
+            ReleaseFullscreen();
+            CursorMode(false);
+            parkedForApp=true;
+            WindowState=FormWindowState.Minimized;
+            geometry=null;
+            return;
+        }
         var r=Screen.PrimaryScreen.Bounds;
-        if(!windowed&&Bounds!=r)Bounds=r;
-        if(!windowed&&TopMost&&ViewerVisible)KeepVideoVisible(Handle,r);
+        if(Bounds!=r)Bounds=r;
+        if(TopMost&&ViewerVisible)KeepVideoVisible(Handle,r);
         // Probe actual window coverage, including the taskbar band. No pixels,
         // titles or other application identifiers are stored.
         bool covered=true,taskbar=false;
@@ -1389,7 +1647,7 @@ partial class Cross : Form {
         }
         // Restore only when Explorer has raised its bar above the active viewer.
         // Never take focus back from Alt+Tab or another application.
-        if(!windowed&&taskbar&&(ActiveForm==this||TopMost)){
+        if(taskbar&&(ActiveForm==this||TopMost)){
             MarkFullscreen(true);
             TopMost=false;TopMost=true;
         }
@@ -1401,7 +1659,7 @@ partial class Cross : Form {
     void Dismiss(){
         if(shown)EndRouteControl();
         if(shown&&OverViewer)SetCursor(Cursors.Default.Handle);
-        if(shown&&windowed&&WindowState==FormWindowState.Normal)savedWindow=Bounds;
+        if(shown){viewGeneration++;parkedForApp=leftWhileParked=false;ReturnToLocal();}
         if(shown){shown=false;ReleaseFullscreen();Hide();using(var g=Graphics.FromImage(back))g.Clear(Color.Black);}
         CursorMode(false);
     }
@@ -1461,11 +1719,12 @@ partial class Cross : Form {
             if(connected&&!projecting)Send("p");
         };
         timer.Start();
-        Activated+=(s,e)=>{RememberViewerPoint();if(shown&&!quitting&&!windowed){MarkFullscreen(true);TopMost=true;RefreshCursor();}};
+        Activated+=(s,e)=>{RememberViewerPoint();if(shown&&!quitting){MarkFullscreen(true);TopMost=true;RefreshCursor();}};
         MouseEnter+=(s,e)=>RefreshCursor();MouseLeave+=(s,e)=>CursorMode(false);
         Deactivate+=(s,e)=>{EndRouteControl();Forward("r");CursorMode(false);if(shown)ReleaseFullscreen();};
         FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing&&!quitting){e.Cancel=true;SelectMode("off");}};
         InitDrag();
+        new Thread(ListenSwipe){IsBackground=true}.Start();
         new Thread(ListenView){IsBackground=true}.Start();
         new Thread(ListenMini){IsBackground=true}.Start();
         var images=new Thread(ListenImages){IsBackground=true};
@@ -1483,7 +1742,7 @@ partial class Cross : Form {
         var dest=Fit(ClientSize,back.Size);
         if(!dest.IsEmpty)DrawPixels(e.Graphics,back,dest);
     }
-    bool ActiveInput {get{return shown&&!switching&&InputEnabled&&connected&&Foreground;}}
+    bool ActiveInput {get{return shown&&!changingDesk&&!switching&&InputEnabled&&connected&&Foreground;}}
     int Mods {get{return (ModifierKeys.HasFlag(Keys.Shift)?1:0)|(ModifierKeys.HasFlag(Keys.Control)?2:0)|(ModifierKeys.HasFlag(Keys.Alt)?4:0);}}
     // A keyboard explicitly routed elsewhere must not modify clicks here.
     int ViewerPointerMods {get{return routeKeys==null?Mods:0;}}
@@ -1502,7 +1761,7 @@ partial class Cross : Form {
         if(!ActiveInput)return;
         var dest=Fit(ClientSize,back.Size);
         // Don't initiate a click in a letterbox. Always deliver button-up for drags.
-        if(dest.IsEmpty||((type==1||type==3||(windowed&&type==0&&e.Button==MouseButtons.None))&&!dest.Contains(e.Location)))return;
+        if(dest.IsEmpty||((type==1||type==3)&&!dest.Contains(e.Location)))return;
         int x=Math.Min(back.Width-1,Math.Max(0,(e.X-dest.Left)*back.Width/dest.Width));
         int y=Math.Min(back.Height-1,Math.Max(0,(e.Y-dest.Top)*back.Height/dest.Height));
         Forward("m "+x+" "+y+" "+type+" "+ViewerPointerMods+" "+clickCount);
@@ -1515,6 +1774,7 @@ partial class Cross : Form {
         return type==0&&(!previous.HasValue||previous.Value==current);
     }
     protected override bool ProcessCmdKey(ref Message msg,Keys data){
+        if(changingDesk)return base.ProcessCmdKey(ref msg,data);
         if(data==(Keys.Alt|Keys.F4)){SelectMode("off");return true;}
         if(shown&&Foreground&&RouteKey(data,true))return true;
         if(ActiveInput&&data!=(Keys.Alt|Keys.Tab)){
@@ -1524,14 +1784,13 @@ partial class Cross : Form {
         }
         return base.ProcessCmdKey(ref msg,data);
     }
-    protected override void OnKeyDown(KeyEventArgs e){if(shown&&Foreground&&RouteKey(e.KeyData,true)){e.Handled=true;return;}if(ActiveInput){Forward("k "+e.KeyValue+" 1 "+Mods);e.Handled=true;}}
-    protected override void OnKeyUp(KeyEventArgs e){if(shown&&Foreground&&RouteKey(e.KeyData,false)){e.Handled=true;return;}if(ActiveInput){Forward("k "+e.KeyValue+" 0 "+Mods);e.Handled=true;}}
+    protected override void OnKeyDown(KeyEventArgs e){if(changingDesk)return;if(shown&&Foreground&&RouteKey(e.KeyData,true)){e.Handled=true;return;}if(ActiveInput){Forward("k "+e.KeyValue+" 1 "+Mods);e.Handled=true;}}
+    protected override void OnKeyUp(KeyEventArgs e){if(changingDesk)return;if(shown&&Foreground&&RouteKey(e.KeyData,false)){e.Handled=true;return;}if(ActiveInput){Forward("k "+e.KeyValue+" 0 "+Mods);e.Handled=true;}}
     protected override void WndProc(ref Message msg){
-        if(msg.Msg==0xff&&shown&&Foreground&&(!windowed||OverViewer))RouteDelta(msg.LParam);
+        if(msg.Msg==0xff&&shown&&Foreground&&!changingDesk)RouteDelta(msg.LParam);
         if(msg.Msg==0x20e&&shown&&Foreground&&RouteScroll(-(short)(msg.WParam.ToInt64()>>16),0))return;
         // WM_SETCURSOR, HTCLIENT. The next window supplies its own cursor.
-        if(msg.Msg==0x20&&(msg.LParam.ToInt64()&65535)==1&&ViewerVisible&&
-            (!windowed||(Foreground&&InputEnabled&&Fit(ClientSize,back.Size).Contains(PointToClient(Cursor.Position))))){
+        if(msg.Msg==0x20&&(msg.LParam.ToInt64()&65535)==1&&ViewerVisible&&!changingDesk){
             SetCursor(IntPtr.Zero);msg.Result=new IntPtr(1);return;
         }
         if(msg.Msg==0x312&&msg.WParam.ToInt32()==1){Toggle();return;}

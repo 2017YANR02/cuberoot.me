@@ -927,7 +927,6 @@ private extension DesktopDevices {
               let win = book ? windowsSource : localWindows else { return nil }
         var saved = DeviceScene(name:"",windows:win,studio:book ? sources[.studio] : studioHost,
                                 studioCable:studioHost,mode:mode,layout:SceneLayout.capture())
-        if win != .windows { saved.windowsWindowed = WindowsPresentation.shared.windowed }
         if book {
             saved.fullScreen = miniDesktop.fullScreen
             saved.quality = quality
@@ -972,17 +971,8 @@ private extension DesktopDevices {
         lastChange = nil
         scene = selected
         sceneStarted = Date()
-        if let windowed = selected.windowsWindowed, selected.keepDisplays != true {
-            nextStage(-1)
-            WindowsPresentation.shared.request(windowed) {
-                guard scene?.id == selected.id else { return }
-                nextStage(0)
-                advanceScene()
-            }
-        } else {
-            nextStage(0)
-            advanceScene()
-        }
+        nextStage(0)
+        advanceScene()
     }
     func nextStage(_ number: Int) { stage = number; stageDate = Date() }
 
@@ -993,10 +983,6 @@ private extension DesktopDevices {
         if transferring || Date().timeIntervalSince(sceneStarted) > 28 {
             scene = nil
             router.message = transferring ? transferHint : localized("部分设备未就绪，已停止切换。","Some devices are unavailable. Stopped switching.")
-            return
-        }
-        if stage == -1 {
-            if !WindowsPresentation.shared.changing { scene = nil; router.message = WindowsPresentation.shared.error }
             return
         }
         if !Self.hasDisplay {

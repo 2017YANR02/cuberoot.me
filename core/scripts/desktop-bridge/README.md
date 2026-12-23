@@ -69,9 +69,15 @@ Pro 的安装器通过 build-display.sh 编译 FastDisplay，依赖 Homebrew 的
 
 切到 Mini 时，工作台同时持有 standby.lock 和 project.lock。主通道的模式 12 关闭第三屏输入，并让接收器通知 Mini 发完整帧。收到绘制回执、确认虚拟屏已移除后才能启用 Mini 键鼠。Mini 视频通道经 mini-input 协商后，10 表示只看，11 表示允许前台键鼠。两者都带 Mini 光标。切回时先释放鼠标，再激活预备进程创建的第三屏。仅持有 project.lock 时仍独占投屏，禁止反向共享和第三屏同时运行。检查两次往返，确认待命时能关掉开关、断开后不会保留隐形桌面。last-mini、last-third 和 last-pointer 分别记录最近的画面回执或指针通道就绪耗时，不记录屏幕或按键内容。
 
-在「屏幕」连线图给 Windows 屏幕接上 Alienware 和一台 Mac，Windows 保留本机桌面，Mac 画面在可拖动、缩放的窗口中显示。移除绿色连线切到 Mac 全屏，重新连入 Alienware 可恢复窗口。移除 Mac 连线按原有规则结束投屏或返回待命的第三屏。两台 Mac 仍共用一个视频接收窗口，切换 Mac 只替换该窗口的来源。
+Windows 屏幕的绿线表示 Alienware 本机桌面。连接 MacBook Pro 或 Mac Mini 后，接收器将 Mac 画面全屏放到单独的 Windows 虚拟桌面，保留绿线和 Mac 连线。在 Alienware 触控板上三指或四指左右滑动，或按 Win + Ctrl + 左右方向键切换。也可以在图中重新连接已显示的来源来切换桌面。点击 Mac 连线上的叉号才结束投屏。
 
-窗口模式由 Windows 登录会话中的 CubeRootCross 管理。两台 Mac 通过已有的 win SSH 别名运行接收器的 view status、view window 或 view full，沿用当前用户的命名管道授权。切换窗口模式不重建扩展屏。验收时检查两种接入顺序、两条线分别断开、窗口缩放和焦点切换，确认 Windows 任务栏可用且窗口不会自动回到全屏。
+切换应用和切换桌面要分别验收。在 Mac 全屏所在桌面激活一个普通 Windows 窗口，接收器应自动最小化，窗口外露出 Windows 本机桌面，view status 返回 local。检查 Mac 端仍在传输画面。切到相邻桌面再切回，或在任务栏点投屏窗口，应恢复 Mac 全屏。用户主动最小化时保留其选择。
+
+接收器在当前用户会话里保存两个桌面的 ID，重连复用。只移动接收器自己的窗口，不关闭用户桌面。通过 win SSH 别名调用接收器的 view status、view local、view mac 可核对和切换当前桌面。验收覆盖连接、两个方向切换和重连。检查 Windows 本机桌面可用、Mac 全屏覆盖任务栏，切换时扩展屏保持在线。在 Windows 设置的「蓝牙和设备 → 触摸板」里核对三指和四指的轻扫都已分配到「切换桌面并显示桌面」。此偏好按 Windows 用户保存，也会影响未投屏时的横滑。
+
+MacBook Pro 扩展到 Windows 时，鼠标停在 Windows 屏幕上，Mac 触控板三指或四指向右滑回本机 Windows，向左滑回 Mac。Pointer --extended 通过 MultitouchSupport 读取触点，只在这块扩展屏上通过常驻的 SSH swipe 通道转发横向位移。MultitouchSupport 属于 macOS 私有接口，系统更新后需用实体触控板验证。两指滚动、竖滑和其他显示器保留系统行为。
+
+接收端只在本机 Windows 与 Mac 虚拟桌面相邻时启用跟手切换。Windows 通过 CreateSyntheticPointerDevice2 的纯手势模式接收四指水平位移，由系统处理停顿、回滑和松手。两端同时更新 Pointer 和 CubeRootCross。通道使用单字节，250 开始，1 到 241 表示绝对位置（121 为原点），251 抬手，252 取消。Windows 端超过 300 毫秒收不到更新会撤销动作。验证时分别从两个桌面滑到中间停一秒，回滑到起点抬手，再滑到底抬手，并确认鼠标和桌面焦点。
 
 Windows 全屏接收的 Mini 镜像及 MacBook Pro 扩展画面已包含远端光标。验收时让后台标准对话框（#32770）置顶遮住画面中央。保持接收器在前台且松开鼠标，检查一个轮询周期内投屏恢复、弹窗留在后方，远端光标能在原遮挡区移入、移出。切换到 Windows 应用或按住鼠标时，接收器不得抢回焦点或遮住正在操作的对话框。
 
