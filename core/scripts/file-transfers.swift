@@ -530,6 +530,14 @@ private final class TransferDragSurface: NSView {
     var dragged: () -> Void = {}
     private let resize = NSButton()
     private let close = NSButton()
+    weak var queueArea: NSView?
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        // Pass just the disclosure and its scroll area through to SwiftUI.
+        if let area = queueArea, area.window === window,
+           area.bounds.contains(area.convert(point, from: superview)) { return nil }
+        return super.hitTest(point)
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -605,8 +613,21 @@ private final class TransferDragSurface: NSView {
     }
 }
 
+private struct TransferQueueArea: NSViewRepresentable {
+    let surface: TransferDragSurface
+    func makeNSView(context: Context) -> NSView {
+        let area = NSView()
+        surface.queueArea = area
+        return area
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
 private struct TransferProgressView: View {
     let rows: [TransferItem]
+    let surface: TransferDragSurface
+    var queueExpanded = false
+    var toggleQueue: () -> Void = {}
     var remaining: [String: String] = [:]
     var compact = false
     var body: some View {
@@ -636,14 +657,16 @@ private struct TransferProgressView: View {
     }
 
     private var details: some View {
-        VStack(spacing: 12) {
-            ForEach(rows.prefix(4)) { row in
+        let queued = rows.filter { $0.status == "queued" }
+        let visible = rows.filter { $0.status != "queued" }.prefix(4)
+        return VStack(spacing: 12) {
+            ForEach(visible) { row in
                 VStack(spacing: 6) {
                     if let summary = row.itemSummary {
                         HStack {
                             Text(summary).font(.caption).foregroundStyle(.secondary)
                             Spacer()
-                        }.padding(.trailing, row.id == rows.first?.id ? 46 : 0)
+                    }.padding(.trailing, row.id == visible.first?.id ? 46 : 0)
                     }
                     HStack(spacing: 8) {
                         Image(systemName: row.action == "finder" ? "arrow.left.arrow.right" : row.status == "complete" ? "checkmark.circle.fill" : (row.incoming ? "arrow.down.circle" : "arrow.up.circle"))
@@ -655,7 +678,7 @@ private struct TransferProgressView: View {
                             Text(eta).font(.caption).foregroundStyle(.secondary).fixedSize()
                         }
                         if row.status == "running" && row.total > 0 && row.estimatingTotal != true { Text(row.percentage).fixedSize() }
-                    }.padding(.trailing, row.id == rows.first?.id && row.itemSummary == nil ? 46 : 0)
+                    }.padding(.trailing, row.id == visible.first?.id && row.itemSummary == nil ? 46 : 0)
                     if row.total > 0 {
                         ProgressView(value: row.fraction).controlSize(.small)
                     } else if row.active {
@@ -668,14 +691,41 @@ private struct TransferProgressView: View {
                     }.font(.callout).foregroundStyle(.secondary)
                 }
             }
-            if rows.count > 4 {
+            if rows.count > 4 || !queued.isEmpty {
                 let completed = rows.filter { $0.status == "complete" }.count
-                let queued = rows.filter { $0.status == "queued" }.count
-                HStack {
-                    Text(tr("已完成 \(completed) / \(rows.count) 项","\(completed) of \(rows.count) copied"))
-                    Spacer()
-                    if queued > 0 { Text(tr("\(queued) 项排队中","\(queued) queued")) }
-                }.font(.callout).foregroundStyle(.secondary)
+                VStack(spacing: 8) {
+                    HStack {
+                        Text(tr("已完成 \(completed) / \(rows.count) 项","\(completed) of \(rows.count) copied"))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        if !queued.isEmpty {
+                            Button(action: toggleQueue) {
+                                HStack(spacing: 5) {
+                                    Text(tr("\(queued.count) 项排队中","\(queued.count) queued"))
+                                    Image(systemName: queueExpanded ? "chevron.up" : "chevron.down")
+                                        .font(.caption.bold()).accessibilityHidden(true)
+                                }.frame(minHeight: 22).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                            .accessibilityValue(queueExpanded ? tr("已展开","Expanded") : tr("已收起","Collapsed"))
+                        }
+                    }.padding(.trailing, visible.isEmpty ? 46 : 0)
+                    if queueExpanded && !queued.isEmpty {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(queued) { row in
+                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                        Image(systemName: row.incoming ? "arrow.down.circle" : "arrow.up.circle")
+                                            .foregroundStyle(.secondary)
+                                        Text(row.name).fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
+                                    .help(row.path)
+                                }
+                            }.padding(.trailing, 10)
+                        }.frame(height: min(260, CGFloat(queued.count) * 26 + 8))
+                    }
+                }.font(.callout).background(TransferQueueArea(surface: surface))
             }
         }
     }
@@ -687,8 +737,9 @@ private struct TransferProgressView: View {
 private final class TransferPanel {
     private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                 backing: .buffered, defer: true)
-    private let host = NSHostingView(rootView: TransferProgressView(rows: []))
     private let surface = TransferDragSurface(frame: .zero)
+    private lazy var host = NSHostingView(rootView: TransferProgressView(rows: [], surface: surface))
+    private var queueExpanded = false
     private var moved = false
     private var estimates = TransferEstimates()
     private var watched = Set<String>()
@@ -822,9 +873,14 @@ private final class TransferPanel {
     }
 
     private func display(_ rows: [TransferItem]) {
+        if !rows.contains(where: { $0.status == "queued" }) { queueExpanded = false }
         var remaining = [String: String]()
-        for row in rows.prefix(4) { remaining[row.id] = estimates.remaining(row) }
-        render(TransferProgressView(rows: rows, remaining: remaining, compact: surface.compact))
+        for row in rows.lazy.filter({ $0.status != "queued" }).prefix(4) { remaining[row.id] = estimates.remaining(row) }
+        render(TransferProgressView(rows: rows, surface: surface, queueExpanded: queueExpanded, toggleQueue: { [weak self] in
+            guard let self else { return }
+            self.queueExpanded.toggle()
+            self.display(self.host.rootView.rows)
+        }, remaining: remaining, compact: surface.compact))
     }
 
     private func render(_ view: TransferProgressView) {

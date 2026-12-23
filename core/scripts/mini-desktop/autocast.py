@@ -252,6 +252,23 @@ def maintain(channel, bridge, expected, lease):
 ERRORS = (OSError, EOFError, ValueError, subprocess.SubprocessError)
 
 
+def maintain_primary(worker, state):
+    # Run independently of viewer sessions and of the Windows auto-cast toggle.
+    if worker is not None and worker.poll() is not None:
+        worker = None
+    if state == 'waiting':  # transient display enumeration failure
+        return worker
+    if state != 'display' or (HOME / 'disable-headless-5k').exists():
+        if worker is not None:
+            worker.stdin.close()
+        return None
+    if worker is None:
+        worker = subprocess.Popen([str(APP / 'Contents/Helpers/MiniPrimary')],
+                                  stdin=subprocess.PIPE, bufsize=0)
+    worker.stdin.write(b'.')
+    return worker
+
+
 def main():
     os.umask(0o077)
     HOME.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -271,6 +288,7 @@ def main():
         except ERRORS:
             wired = False
         save('check.json', dict(localSession=ok, wiredReceiver=wired, time=time.time()))
+    primary = None
     previous = ''
     since = 0
     retry = 0
@@ -279,6 +297,10 @@ def main():
     while True:
         try:
             state = topology()
+            try:
+                primary = maintain_primary(primary, state)
+            except OSError:
+                primary = None
             now = time.monotonic()
             if previous != state:
                 previous, since, retry, backoff = state, now, 0, 3

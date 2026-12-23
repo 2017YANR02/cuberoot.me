@@ -45,6 +45,7 @@ partial class Cross : Form {
         return 0;
     }
     [STAThread] static int Main(string[] args){
+        if(args.Length==2 && args[0]=="view")return ViewCommand(args[1]);
         if(args.Length==1&&args[0]=="route")return RouteBridge(RouteName);
         if(args.Length==1&&args[0]=="images")return RouteBridge(ImagePipe);
         if(args.Length==1 && (args[0]=="bridge"||args[0]=="warm")){try{return Bridge(PipeName+(args[0]=="warm"?".Mini":""));}catch{return 1;}}
@@ -142,7 +143,7 @@ partial class Cross : Form {
                         area=area.IsEmpty?rect:Rectangle.Union(area,rect);
                     }
                 }
-                if(!shown || switching)PresentFullscreen();
+                if(!shown || switching)PresentViewer();
                 if(ClientSize==back.Size)Invalidate(area);else Invalidate();
                 Update();
                 bool refresh=geometry==null;
@@ -1092,8 +1093,9 @@ partial class Cross : Form {
     void RefreshCursor(){
         // Both video sources composite the Mac cursor. Focus gates input,
         // but even a view-only or inactive viewer must not draw a second cursor.
-        bool here=ViewerVisible&&OverViewer;
-        CursorMode(here&&!MiniVisible&&InputEnabled&&Foreground);
+        bool here=ViewerVisible&&OverViewer&&(!windowed||
+            (Foreground&&InputEnabled&&Fit(ClientSize,back.Size).Contains(PointToClient(Cursor.Position))));
+        CursorMode(!windowed&&here&&!MiniVisible&&InputEnabled&&Foreground);
         if(here)SetCursor(IntPtr.Zero);
     }
     void FocusViewer(){
@@ -1253,7 +1255,70 @@ partial class Cross : Form {
          catch(InvalidCastException){marked=false;}
         finally{if(shell!=null)Marshal.ReleaseComObject(shell);}
     }
-    void PresentFullscreen(){
+    // Presentation belongs to the receiver, independent of capture, mirror
+    // choice and input permissions. Changing it must not recycle the stream.
+    bool windowed;
+    Rectangle savedWindow;
+    const string ViewPipe=PipeName+".View";
+    static int ViewCommand(string action){
+        int op=Array.IndexOf(new[]{"status","window","full"},action);
+        if(op<0)return 2;
+        try{
+            using(var pipe=new NamedPipeClientStream(".",ViewPipe,PipeDirection.InOut,PipeOptions.Asynchronous,TokenImpersonationLevel.Identification)){
+                pipe.Connect(2000);
+                pipe.WriteByte((byte)op);
+                byte[] reply=new byte[1];
+                var read=pipe.ReadAsync(reply,0,1);
+                if(!read.Wait(3000)||read.Result!=1||reply[0]>1)return 3;
+                Console.WriteLine(reply[0]==1?"window":"full");
+                return 0;
+            }
+        }catch(Exception){return 1;}
+    }
+    void ListenView(){
+        var acl=UserPipeSecurity();
+        while(!quitting){
+            try{
+                using(var pipe=new NamedPipeServerStream(ViewPipe,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,256,256,acl)){
+                    pipe.WaitForConnection();
+                    byte[] data=new byte[1];
+                    var read=pipe.ReadAsync(data,0,1);
+                    if(!read.Wait(2000)||read.Result!=1||data[0]>2)continue;
+                    int op=data[0];
+                    byte result=(byte)Invoke((Func<byte>)(()=>{
+                        if(op!=0 && windowed!=(op==1)){
+                            if(switching||projecting||Control.MouseButtons!=MouseButtons.None)return 2;
+                            if(shown){Forward("r");CursorMode(false);}
+                            if(shown&&windowed&&WindowState==FormWindowState.Normal)savedWindow=Bounds;
+                            windowed=op==1;
+                            if(shown){PresentViewer();Invalidate();RefreshCursor();}
+                        }
+                        return (byte)(windowed?1:0);
+                    }));
+                    pipe.WriteByte(result);
+                }
+            }catch(Exception){if(!quitting)Thread.Sleep(200);}
+        }
+    }
+    void PresentViewer(){
+        if(windowed){
+            ReleaseFullscreen();
+            bool reset=!shown||FormBorderStyle==FormBorderStyle.None;
+            FormBorderStyle=FormBorderStyle.Sizable;
+            Text=MiniVisible?"Mac Mini":"MacBook Pro";
+            if(reset){
+                WindowState=FormWindowState.Normal;
+                var work=Screen.PrimaryScreen.WorkingArea;
+                var size=SizeFromClientSize(Fit(new Size(work.Width*2/3,work.Height*2/3),back.Size).Size);
+                Bounds=!savedWindow.IsEmpty&&work.Contains(savedWindow)?savedWindow:
+                    new Rectangle(work.Left+12,work.Top+12,size.Width,size.Height);
+            }
+            if(!shown){Show();shown=true;}
+            geometry=null;
+            return;
+        }
+        FormBorderStyle=FormBorderStyle.None;
+        Text=DisplayName;
         if(WindowState!=FormWindowState.Normal)WindowState=FormWindowState.Normal;
         Bounds=Screen.PrimaryScreen.Bounds;
         if(!shown){Show();shown=true;Activate();}
@@ -1299,8 +1364,8 @@ partial class Cross : Form {
     void CheckFullscreen(){
         if(!shown||switching||!Visible||WindowState==FormWindowState.Minimized)return;
         var r=Screen.PrimaryScreen.Bounds;
-        if(Bounds!=r)Bounds=r;
-        if(TopMost&&ViewerVisible)KeepVideoVisible(Handle,r);
+        if(!windowed&&Bounds!=r)Bounds=r;
+        if(!windowed&&TopMost&&ViewerVisible)KeepVideoVisible(Handle,r);
         // Probe actual window coverage, including the taskbar band. No pixels,
         // titles or other application identifiers are stored.
         bool covered=true,taskbar=false;
@@ -1324,7 +1389,7 @@ partial class Cross : Form {
         }
         // Restore only when Explorer has raised its bar above the active viewer.
         // Never take focus back from Alt+Tab or another application.
-        if(taskbar&&(ActiveForm==this||TopMost)){
+        if(!windowed&&taskbar&&(ActiveForm==this||TopMost)){
             MarkFullscreen(true);
             TopMost=false;TopMost=true;
         }
@@ -1336,6 +1401,7 @@ partial class Cross : Form {
     void Dismiss(){
         if(shown)EndRouteControl();
         if(shown&&OverViewer)SetCursor(Cursors.Default.Handle);
+        if(shown&&windowed&&WindowState==FormWindowState.Normal)savedWindow=Bounds;
         if(shown){shown=false;ReleaseFullscreen();Hide();using(var g=Graphics.FromImage(back))g.Clear(Color.Black);}
         CursorMode(false);
     }
@@ -1395,11 +1461,12 @@ partial class Cross : Form {
             if(connected&&!projecting)Send("p");
         };
         timer.Start();
-        Activated+=(s,e)=>{RememberViewerPoint();if(shown&&!quitting){MarkFullscreen(true);TopMost=true;RefreshCursor();}};
+        Activated+=(s,e)=>{RememberViewerPoint();if(shown&&!quitting&&!windowed){MarkFullscreen(true);TopMost=true;RefreshCursor();}};
         MouseEnter+=(s,e)=>RefreshCursor();MouseLeave+=(s,e)=>CursorMode(false);
         Deactivate+=(s,e)=>{EndRouteControl();Forward("r");CursorMode(false);if(shown)ReleaseFullscreen();};
         FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing&&!quitting){e.Cancel=true;SelectMode("off");}};
         InitDrag();
+        new Thread(ListenView){IsBackground=true}.Start();
         new Thread(ListenMini){IsBackground=true}.Start();
         var images=new Thread(ListenImages){IsBackground=true};
         images.SetApartmentState(ApartmentState.STA);images.Start();
@@ -1435,7 +1502,7 @@ partial class Cross : Form {
         if(!ActiveInput)return;
         var dest=Fit(ClientSize,back.Size);
         // Don't initiate a click in a letterbox. Always deliver button-up for drags.
-        if(dest.IsEmpty||((type==1||type==3)&&!dest.Contains(e.Location)))return;
+        if(dest.IsEmpty||((type==1||type==3||(windowed&&type==0&&e.Button==MouseButtons.None))&&!dest.Contains(e.Location)))return;
         int x=Math.Min(back.Width-1,Math.Max(0,(e.X-dest.Left)*back.Width/dest.Width));
         int y=Math.Min(back.Height-1,Math.Max(0,(e.Y-dest.Top)*back.Height/dest.Height));
         Forward("m "+x+" "+y+" "+type+" "+ViewerPointerMods+" "+clickCount);
@@ -1460,10 +1527,11 @@ partial class Cross : Form {
     protected override void OnKeyDown(KeyEventArgs e){if(shown&&Foreground&&RouteKey(e.KeyData,true)){e.Handled=true;return;}if(ActiveInput){Forward("k "+e.KeyValue+" 1 "+Mods);e.Handled=true;}}
     protected override void OnKeyUp(KeyEventArgs e){if(shown&&Foreground&&RouteKey(e.KeyData,false)){e.Handled=true;return;}if(ActiveInput){Forward("k "+e.KeyValue+" 0 "+Mods);e.Handled=true;}}
     protected override void WndProc(ref Message msg){
-        if(msg.Msg==0xff&&shown&&Foreground)RouteDelta(msg.LParam);
+        if(msg.Msg==0xff&&shown&&Foreground&&(!windowed||OverViewer))RouteDelta(msg.LParam);
         if(msg.Msg==0x20e&&shown&&Foreground&&RouteScroll(-(short)(msg.WParam.ToInt64()>>16),0))return;
         // WM_SETCURSOR, HTCLIENT. The next window supplies its own cursor.
-        if(msg.Msg==0x20&&(msg.LParam.ToInt64()&65535)==1&&ViewerVisible){
+        if(msg.Msg==0x20&&(msg.LParam.ToInt64()&65535)==1&&ViewerVisible&&
+            (!windowed||(Foreground&&InputEnabled&&Fit(ClientSize,back.Size).Contains(PointToClient(Cursor.Position))))){
             SetCursor(IntPtr.Zero);msg.Result=new IntPtr(1);return;
         }
         if(msg.Msg==0x312&&msg.WParam.ToInt32()==1){Toggle();return;}

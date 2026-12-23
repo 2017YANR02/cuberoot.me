@@ -20,6 +20,7 @@ struct MiniStudioPanel: View {
         let fps: Int?
         let inputDenied: Bool?
     }
+    @State private var headless5K = !Self.exists("disable-headless-5k")
     @State private var enabled = !Self.exists("disabled")
     @State private var paused = Self.exists("paused")
     @State private var allowWithBook = Self.exists("allow-with-book")
@@ -30,6 +31,7 @@ struct MiniStudioPanel: View {
     private let refresh = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private func update() {
+        headless5K = !Self.exists("disable-headless-5k")
         enabled = !Self.exists("disabled")
         paused = Self.exists("paused")
         allowWithBook = Self.exists("allow-with-book")
@@ -189,6 +191,10 @@ struct MiniStudioPanel: View {
             if !showsMap {
                 Label("Mac Mini → Alienware", systemImage: "rectangle.on.rectangle").font(.title3.bold())
             }
+            setting(localized("未接显示器时使用 5K 主桌面", "Use a 5K desktop without a monitor"), value: headless5K) {
+                mark("disable-headless-5k", !$0)
+            }
+            .help(localized("断开投屏后仍保留桌面。切换此设置可能中断当前画面。", "Keeps the desktop after disconnecting. Changing this may interrupt the current session."))
             setting(localized("自动使用 Windows 屏幕", "Use the Windows display automatically"), value: enabled) { on in
                 previous = nil
                 if on { mark("paused", false) }

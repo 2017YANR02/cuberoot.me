@@ -180,7 +180,7 @@ final class MiniHost: NSObject, NSApplicationDelegate {
         if candidates.count == 1 {
             id = candidates[0]
         } else {
-            guard NSScreen.screens.count == 1, let created = MiniCreateExtension(false) else {
+            guard NSScreen.screens.count == 1, let created = MiniCreateOutput(.windows) else {
                 throw CocoaError(.featureUnsupported)
             }
             extensionScreen = created
@@ -213,12 +213,19 @@ final class MiniHost: NSObject, NSApplicationDelegate {
     // The independent Windows output may have been connected first.
     @MainActor private func headlessPrimary(_ id: CGDirectDisplayID) -> Bool {
         guard id == CGMainDisplayID(), CGDisplayIsActive(id) != 0,
-              CGDisplayVendorNumber(id) == 0x896, CGDisplayModelNumber(id) == 31821,
-              CGDisplayIsInMirrorSet(id) == 0 else { return false }
-        return NSScreen.screens.allSatisfy { screen in
+              CGDisplayIsBuiltin(id) == 0, CGDisplayIsInMirrorSet(id) == 0 else { return false }
+        let vendor = CGDisplayVendorNumber(id), model = CGDisplayModelNumber(id)
+        let screens = NSScreen.screens
+        // With no panel or BetterDisplay, macOS replaces its "unkn"/"virt"
+        // desktop when another display appears. Capture it before creating any output.
+        if MiniSystemDesktop(id) {
+            return screens.count == 1 &&
+                screens.first?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 == id
+        }
+        guard MiniMatches(id, .primary) || (vendor == 0x896 && model == 31821) else { return false }
+        return screens.allSatisfy { screen in
             guard let other = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 else { return false }
-            return other == id || (CGDisplayVendorNumber(other) == 0x4567 &&
-                CGDisplayModelNumber(other) == 878 && CGDisplaySerialNumber(other) == 121208 &&
+            return other == id || (MiniMatches(other, .windows) &&
                 CGDisplayIsInMirrorSet(other) == 0)
         }
     }
@@ -227,7 +234,7 @@ final class MiniHost: NSObject, NSApplicationDelegate {
     // reuse each other's canvas or capture the Mini's primary desktop.
     @MainActor private func createOutput(studio: Bool) async throws -> CGDirectDisplayID {
         let main = CGMainDisplayID()
-        guard let output = MiniCreateExtension(studio) else { throw CocoaError(.featureUnsupported) }
+        guard let output = MiniCreateOutput(studio ? .studio : .windows) else { throw CocoaError(.featureUnsupported) }
         extensionScreen = output
         let id = output.displayID
         for _ in 0..<40 {
@@ -318,6 +325,18 @@ final class MiniHost: NSObject, NSApplicationDelegate {
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(stop), name: .init("com.apple.screenIsLocked"), object: nil)
         Task { @MainActor [self] in
             do {
+                // During login or unplug, let the supervisor replace the temporary
+                // desktop before either stream binds to its short-lived display ID.
+                let studioFolder = folder.appendingPathComponent("Studio")
+                if MiniSystemDesktop(CGMainDisplayID()),
+                   FileManager.default.fileExists(atPath: studioFolder.appendingPathComponent("display.json").path),
+                   !FileManager.default.fileExists(atPath: studioFolder.appendingPathComponent("disable-headless-5k").path) {
+                    for _ in 0..<30 {
+                        if !MiniSystemDesktop(CGMainDisplayID()) { break }
+                        try await Task.sleep(for: .milliseconds(100))
+                    }
+                    guard !closing else { return }
+                }
                 attachedStudio = windows ? pairedScreen() : nil
                 if localStudio && (attachedStudio == nil || !sessionUnlocked()) { report("display"); stop(); return }
                 display = CGMainDisplayID()

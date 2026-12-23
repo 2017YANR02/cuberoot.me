@@ -83,17 +83,36 @@ static BOOL hexID(NSString *s){
     if(!bad)bad=[[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"] invertedSet];
     return s.length==32&&[s rangeOfCharacterFromSet:bad].location==NSNotFound;
 }
-static NSError *copyFile(NSString *cmd,NSString *token,NSURL *file,NSString *group){
-    NSTask *t=[NSTask new];
-    t.executableURL=[NSURL fileURLWithPath:@"/usr/bin/python3"];
-    t.arguments=@[@"transfer.py",cmd,token,file.path,group];
-    t.standardInput=NSFileHandle.fileHandleWithNullDevice;
-    t.standardOutput=NSFileHandle.fileHandleWithNullDevice;
-    NSError *err=nil;
-    if(![t launchAndReturnError:&err])return err;
-    [t waitUntilExit];
-    if(!t.terminationStatus)return nil;
-    return [NSError errorWithDomain:@"CubeRoot" code:1 userInfo:@{NSLocalizedDescriptionKey:@"跨屏复制失败，请检查连接和目标文件夹。"}];
+// Publish at drop time, before waiting for a worker. The worker pool spans
+// multiple drags, so its limit must never hide a later batch from the panel.
+static NSBlockOperation *registerCopy(NSString *action,NSString *token,NSURL *file,NSString *group,void (^done)(BOOL)){
+    NSString *path=[NSString stringWithFormat:@"Transfers/%@.json",token];
+    NSDictionary *row=@{@"id":token,@"action":action,@"name":file.lastPathComponent,@"path":file.path,
+        @"peer":@"Alienware M17 R4",@"done":@0,@"total":@0,@"result":@"",@"error":@"",@"speed":@0,
+        @"pid":@(getpid()),@"updated":@(NSDate.date.timeIntervalSince1970),@"status":@"queued",
+        @"batch":group,@"stream":@YES,@"named":@([action isEqual:@"pull"]),@"awaitingWorker":@YES};
+    NSData *data=[NSJSONSerialization dataWithJSONObject:row options:0 error:nil];
+    [NSFileManager.defaultManager createDirectoryAtPath:@"Transfers" withIntermediateDirectories:YES
+        attributes:@{NSFilePosixPermissions:@0700} error:nil];
+    if(![data writeToFile:path options:NSDataWritingWithoutOverwriting error:nil])return nil;
+    NSBlockOperation *copy=[NSBlockOperation blockOperationWithBlock:^{
+        NSTask *t=[NSTask new];
+        t.executableURL=[NSURL fileURLWithPath:@"/usr/bin/python3"];
+        t.arguments=@[@"transfer.py",@"start",token];
+        t.standardInput=NSFileHandle.fileHandleWithNullDevice;
+        t.standardOutput=NSFileHandle.fileHandleWithNullDevice;
+        BOOL launched=[t launchAndReturnError:nil];
+        if(launched)[t waitUntilExit];
+        BOOL success=launched&&t.terminationStatus==0;
+        if(!success&&[[NSData dataWithContentsOfFile:path] isEqual:data]){
+            NSMutableDictionary *failed=[row mutableCopy];
+            failed[@"status"]=@"failed";
+            [failed removeObjectForKey:@"awaitingWorker"];
+            [[NSJSONSerialization dataWithJSONObject:failed options:0 error:nil] writeToFile:path atomically:YES];
+        }
+        done(success);
+    }];
+    return copy;
 }
 @interface CRGate : NSView<NSDraggingDestination>
 @property(copy) NSString *first;
@@ -215,8 +234,7 @@ static void edgesOn(void){
 // originated in Explorer. Keep one visible, non-activating preview during handoff.
 static NSArray *offeredFiles;
 static NSString *originalOffer;
-static NSURL *destination;
-static double acceptedAt,nextFolder;
+static double acceptedAt;
 static NSPoint firstPoint;
 static BOOL travelled;
 static id attribute(AXUIElementRef obj,CFStringRef key){
@@ -463,30 +481,95 @@ static void deliverChat(NSArray<NSURL *> *urls,NSDictionary *target,NSInteger pr
     [view addSubview:text];[hint orderFrontRegardless];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,2400*NSEC_PER_MSEC),dispatch_get_main_queue(),^{[hint close];});
 }
-static NSURL *folderAt(NSPoint point){
-    NSURL *desktop=[NSFileManager.defaultManager URLsForDirectory:NSDesktopDirectory inDomains:NSUserDomainMask].firstObject;
+static NSURL *finderDirectory(id value){
+    NSURL *url=[value isKindOfClass:NSURL.class]?value:
+        ([value isKindOfClass:NSString.class]?[NSURL URLWithString:value]:nil);
+    // Finder often supplies a file reference (file:///.file/id=...). Freeze
+    // its path now, before appending any of the offered names.
+    if(!url.isFileURL)return nil;
+    url=url.filePathURL;
+    BOOL directory=NO;
+    return url.path.length&&[NSFileManager.defaultManager fileExistsAtPath:url.path isDirectory:&directory]&&directory?url:nil;
+}
+// The visible tab's path bar is a list directly inside a split group.
+// Never walk the potentially huge file list or use a global window title.
+// A selection can append another item after the current directory.
+static NSURL *finderPathBar(id group,NSString *title,int depth){
+    for(id child in chatAttr(group,kAXChildrenAttribute)){
+        if(depth&&chatRole(child,@"AXSplitGroup")){
+            NSURL *url=finderPathBar(child,title,depth-1);
+            if(url)return url;
+        }else if(chatRole(child,@"AXList")&&!chatAttr(child,kAXSubroleAttribute)){
+            id match=nil;
+            for(id part in chatAttr(child,kAXChildrenAttribute)){
+                if(!chatRole(part,@"AXStaticText")||![chatAttr(part,kAXValueAttribute) isEqual:title])continue;
+                if(match)return nil;
+                match=part;
+            }
+            if(match)return finderDirectory(chatAttr(match,kAXURLAttribute));
+        }
+    }
+    return nil;
+}
+static NSAppleEventDescriptor *finderObject(OSType kind,OSType form,NSAppleEventDescriptor *key,NSAppleEventDescriptor *parent){
+    if(!parent)return nil;
+    NSAppleEventDescriptor *object=[NSAppleEventDescriptor recordDescriptor];
+    [object setDescriptor:[NSAppleEventDescriptor descriptorWithTypeCode:kind] forKeyword:keyAEDesiredClass];
+    [object setDescriptor:[NSAppleEventDescriptor descriptorWithEnumCode:form] forKeyword:keyAEKeyForm];
+    [object setDescriptor:key forKeyword:keyAEKeyData];
+    [object setDescriptor:parent forKeyword:keyAEContainer];
+    return [object coerceToDescriptorType:typeObjectSpecifier];
+}
+static NSURL *finderWindowDirectory(id window,NSInteger number,pid_t pid){
+    NSURL *dir=finderDirectory(chatAttr(window,kAXDocumentAttribute));
+    if(dir)return dir;
+    NSString *title=chatAttr(window,kAXTitleAttribute);
+    if(title.length)dir=finderPathBar(window,title,3);
+    if(dir||number<=0)return dir;
+    // Hidden path bar or ambiguous selection. Query only this on-screen
+    // window ID, and only if Finder automation is already authorized.
+    // Finder.sdef: URL of target of Finder window id <number>.
+    NSAppleEventDescriptor *browser=finderObject('brow',formUniqueID,
+        [NSAppleEventDescriptor descriptorWithInt32:(int32_t)number],[NSAppleEventDescriptor nullDescriptor]);
+    NSAppleEventDescriptor *folder=finderObject(typeProperty,formPropertyID,
+        [NSAppleEventDescriptor descriptorWithTypeCode:'fvtg'],browser);
+    NSAppleEventDescriptor *url=finderObject(typeProperty,formPropertyID,
+        [NSAppleEventDescriptor descriptorWithTypeCode:'pURL'],folder);
+    if(!url)return nil;
+    NSAppleEventDescriptor *query=[NSAppleEventDescriptor appleEventWithEventClass:kAECoreSuite eventID:kAEGetData
+        targetDescriptor:[NSAppleEventDescriptor descriptorWithProcessIdentifier:pid]
+        returnID:kAutoGenerateReturnID transactionID:kAnyTransactionID];
+    [query setParamDescriptor:url forKeyword:keyDirectObject];
+    NSAppleEventDescriptor *reply=[query sendEventWithOptions:NSAppleEventSendWaitForReply|NSAppleEventSendNeverInteract|kAEDoNotPromptForUserConsent
+        timeout:.2 error:nil];
+    return finderDirectory([reply paramDescriptorForKeyword:keyDirectObject].stringValue);
+}
+static NSURL *folderAt(NSPoint point,NSInteger number){
     AXUIElementRef system=AXUIElementCreateSystemWide(),element=NULL;
     AXUIElementSetMessagingTimeout(system,.12);
     AXUIElementCopyElementAtPosition(system,point.x,NSMaxY(NSScreen.screens.firstObject.frame)-point.y,&element);
     CFRelease(system);
-    if(!element)return desktop;
+    if(!element)return nil;
+    id hit=CFBridgingRelease(element);
     pid_t pid=0;AXUIElementGetPid(element,&pid);
     NSString *app=[NSRunningApplication runningApplicationWithProcessIdentifier:pid].bundleIdentifier;
-    if(app&&(isCodex(app)||isWeChat(app)||[@[@"com.apple.Safari",@"com.google.Chrome",@"com.apple.WebKit.WebContent"] containsObject:app])){
-        CFRelease(element);return appInbox();
-    }
-    if(![app isEqual:@"com.apple.finder"]){
-        CFRelease(element);return desktop;
-    }
+    if(app&&(isCodex(app)||isWeChat(app)||[@[@"com.apple.Safari",@"com.google.Chrome",@"com.apple.WebKit.WebContent"] containsObject:app]))return appInbox();
+    if(![app isEqual:@"com.apple.finder"])return nil;
     AXUIElementSetMessagingTimeout(element,.12);
-    id window=attribute(element,kAXWindowAttribute);
-    CFRelease(element);
-    if(!window)return desktop;
-    id doc=attribute((__bridge AXUIElementRef)window,kAXDocumentAttribute);
-    NSURL *url=[doc isKindOfClass:NSURL.class]?doc:([doc isKindOfClass:NSString.class]?[NSURL URLWithString:doc]:nil);
-    BOOL directory=NO;
-    if(url.isFileURL&&[NSFileManager.defaultManager fileExistsAtPath:url.path isDirectory:&directory]&&directory)return url;
-    return desktop;
+    id window=chatRole(hit,@"AXWindow")?hit:chatAttr(hit,kAXWindowAttribute);
+    // Finder exposes its desktop as a top-level scroll area. A missing
+    // window, unreadable directory or unrelated app is never a desktop hit.
+    BOOL desktop=chatRole(window,@"AXScrollArea")&&chatRole(chatAttr(window,kAXParentAttribute),@"AXApplication");
+    if(!desktop&&![chatAttr(window,kAXIdentifierAttribute) isEqual:@"FinderWindow"])return nil;
+    id item=hit;
+    for(int i=0;i<10&&item&&![item isEqual:window];i++,item=chatAttr(item,kAXParentAttribute)){
+        if(chatRole(item,@"AXToolbar")||chatRole(item,@"AXTabGroup"))return nil;
+        NSURL *dir=finderDirectory(chatAttr(item,kAXURLAttribute));
+        if(dir)return dir;
+        if(chatRole(item,@"AXScrollArea"))break;
+    }
+    if(desktop)return [NSFileManager.defaultManager URLsForDirectory:NSDesktopDirectory inDomains:NSUserDomainMask].firstObject;
+    return finderWindowDirectory(window,number,pid);
 }
 static void followIncoming(void){
     NSPoint point=NSEvent.mouseLocation;
@@ -498,10 +581,6 @@ static void followIncoming(void){
     CGFloat x=MAX(NSMinX(r),MIN(point.x-w/2+10,NSMaxX(r)-w));
     CGFloat y=MAX(NSMinY(r),MIN(point.y-h+16,NSMaxY(r)-h));
     [startWindow setFrameOrigin:NSMakePoint(x,y)];
-    if(now()>=nextFolder){
-        nextFolder=now()+.13;
-        destination=folderAt(point);
-    }
 }
 // Queue each top-level item separately. Only delivery to a chat needs the
 // whole batch to finish, in selection order, regardless of completion order.
@@ -528,31 +607,34 @@ static void startCopies(NSArray *batch,NSURL *folder,BOOL inApp,NSDictionary *ch
         if(failed)dispatch_async(dispatch_get_main_queue(),^{NSBeep();});
     }];
     for(NSArray *file in batch){
+        NSURL *url=[folder URLByAppendingPathComponent:file[1] isDirectory:NO];
+        NSBlockOperation *copy=registerCopy(@"pull",file[0],url,batch.firstObject[0],^(BOOL success){
+            if(success)@synchronized(saved){[saved addObject:file[0]];}
+        });
+        if(!copy)continue;
         dragSend([@"pull " stringByAppendingString:file[0]]);
-        NSBlockOperation *copy=[NSBlockOperation blockOperationWithBlock:^{
-            NSURL *url=[folder URLByAppendingPathComponent:file[1] isDirectory:NO];
-            if(!copyFile(@"pull",file[0],url,batch.firstObject[0])){
-                @synchronized(saved){[saved addObject:file[0]];}
-            }
-        }];
         [finish addDependency:copy];
         [copies addOperation:copy];
     }
     [copies addOperation:finish];
 }
-static void finishIncoming(BOOL commit){
+static void finishIncoming(const CGPoint *release){
     if(!inbound)return;
-    if(remote){dragSend(@"cancel");commit=NO;}
+    if(remote){dragSend(@"cancel");release=NULL;}
     originalOffer=nil;
     inbound=NO;cooldown=now()+.4;trackingLeft=NO;
     NSArray *batch=offeredFiles;offeredFiles=nil;
     [startWindow orderOut:nil];startWindow=nil;incomingIcon=nil;
-    if(!commit||!travelled||returnChord()||now()-pulse>1.1){
+    if(!release||!travelled||returnChord()||now()-pulse>1.1){
         note(@"cancel");return;
     }
-    NSPoint landing=NSEvent.mouseLocation;
-    NSURL *folder=folderAt(landing);
-    if(!folder||![folder.path isEqual:destination.path]){note(@"cancel");NSBeep();return;}
+    // Resolve once, with the preview gone, using the actual mouse-up event.
+    NSPoint landing=NSMakePoint(release->x,NSMaxY(NSScreen.screens.firstObject.frame)-release->y);
+    NSInteger number=[NSWindow windowNumberAtPoint:landing belowWindowWithWindowNumber:0];
+    NSURL *folder=folderAt(landing,number);
+    if(!folder||number!=[NSWindow windowNumberAtPoint:landing belowWindowWithWindowNumber:0]){
+        note(@"cancel");NSBeep();return;
+    }
     BOOL inApp=[folder.path isEqual:appInbox().path];
     NSDictionary *chat=inApp?chatTarget(landing):nil;
     NSInteger previous=chat?NSPasteboard.generalPasteboard.changeCount:0;
@@ -574,7 +656,7 @@ static BOOL returnWindows(CGPoint point,int dx,int dy){
 static void resumeIncoming(void){
     dragSend(@"cancel");
     leave();
-    firstPoint=NSEvent.mouseLocation;nextFolder=0;travelled=NO;
+    firstPoint=NSEvent.mouseLocation;travelled=NO;
     followIncoming();[startWindow orderFrontRegardless];
     note(@"toMac");
 }
@@ -676,7 +758,7 @@ static void acceptWindows(NSString *offer){
     if(!items.count)return;
     leave();edgesOff();
     note(@"toMac");inbound=YES;trackingLeft=NO;offeredFiles=items;originalOffer=[offer copy];
-    firstPoint=NSEvent.mouseLocation;acceptedAt=now();nextFolder=0;travelled=NO;
+    firstPoint=NSEvent.mouseLocation;acceptedAt=now();travelled=NO;
     startWindow=incomingPreview(items);
     followIncoming();[startWindow orderFrontRegardless];
 }
@@ -688,11 +770,12 @@ static void command(NSString *s){
         NSString *key=[s substringFromIndex:5];
         NSArray *item=pending[key];if(!item||!hexID(key))return;
         [pending removeObjectForKey:key];
-        [copies addOperationWithBlock:^{
-            note(@"copy");
-            NSError *error=copyFile(@"push",key,item[0],item[1]);
-            note(error?@"failed":@"sent");
-            if(error)dispatch_async(dispatch_get_main_queue(),^{NSBeep();});
-        }];
+        note(@"copy");
+        void (^done)(BOOL)=^(BOOL success){
+            note(success?@"sent":@"failed");
+            if(!success)dispatch_async(dispatch_get_main_queue(),^{NSBeep();});
+        };
+        NSBlockOperation *copy=registerCopy(@"push",key,item[0],item[1],done);
+        if(copy)[copies addOperation:copy];else done(NO);
     }
 }

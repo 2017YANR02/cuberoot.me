@@ -563,10 +563,17 @@ class Job:
     def run(self,action,path=None,batch=None):
         with self.file.with_suffix('.lock').open('a') as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            if action in ('resume','cancel'):
+            if action in ('start','resume','cancel'):
                 self.record=json.loads(self.file.read_text())
-                if self.record['status'] in ('complete','cancelled'):return
-                if action=='resume':self.control.unlink(missing_ok=True)
+                pending=self.record.pop('awaitingWorker',False)
+                if action=='start':
+                    # Only the registering Pointer can hand off this job, once.
+                    # Keep pause/cancel requests made while waiting in its queue.
+                    if not (pending and self.record['pid']==os.getppid() and self.record['id']==self.key
+                            and self.record['status']=='queued' and self.record['action'] in ('pull','push')):
+                        raise ValueError()
+                elif self.record['status'] in ('complete','cancelled'):return
+                elif action=='resume':self.control.unlink(missing_ok=True)
                 else:self.control.write_text('cancel')
             elif action in ('push','pull') and path and not self.file.exists():
                 self.record=dict(id=self.key,action=action,name=Path(path).name,path=str(path),peer='Alienware M17 R4',done=0,total=0,result='',status='queued')

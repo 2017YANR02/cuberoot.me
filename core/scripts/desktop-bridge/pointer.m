@@ -313,11 +313,11 @@ static bool enter(CGPoint p,int dx,int dy){
 #include "drag.h"
 static CGEventRef handle(CGEventTapProxy proxy,CGEventType t,CGEventRef e,void *ctx){
     if(t==kCGEventTapDisabledByTimeout||t==kCGEventTapDisabledByUserInput){
-        if(inbound)finishIncoming(NO);
+        if(inbound)finishIncoming(NULL);
         leave();CGEventTapEnable(tap,true);return e;
     }
     double time=now();
-    if(time-pulse>1.15||returnChord()){if(inbound)finishIncoming(NO);leave();return e;}
+    if(time-pulse>1.15||returnChord()){if(inbound)finishIncoming(NULL);leave();return e;}
     int dx=(int)CGEventGetIntegerValueField(e,kCGMouseEventDeltaX);
     int dy=(int)CGEventGetIntegerValueField(e,kCGMouseEventDeltaY);
     // Even Mac-only motion must retire a cursor woken by physical PC input.
@@ -332,12 +332,15 @@ static CGEventRef handle(CGEventTapProxy proxy,CGEventType t,CGEventRef e,void *
     }
     if(inbound){
         if(t==kCGEventLeftMouseUp){
-            if(remote)finishIncoming(NO);
-            else dispatch_async(dispatch_get_main_queue(),^{finishIncoming(YES);});
+            if(remote)finishIncoming(NULL);
+            else {
+                CGPoint release=CGEventGetLocation(e);
+                dispatch_async(dispatch_get_main_queue(),^{finishIncoming(&release);});
+            }
             return NULL;
         }
         if(t!=kCGEventMouseMoved&&t!=kCGEventLeftMouseDragged){
-            if(t==kCGEventRightMouseDown||t==kCGEventLeftMouseDown)finishIncoming(NO);
+            if(t==kCGEventRightMouseDown||t==kCGEventLeftMouseDown)finishIncoming(NULL);
             return NULL;
         }
         if(!remote)return returnWindows(CGEventGetLocation(e),dx,dy)?NULL:e;
@@ -502,7 +505,7 @@ static bool safe(void){
         profileInode=inode;
         // The old crossing edge and landing coordinates belong to the old layout.
         if(previousCount){
-            if(inbound)finishIncoming(NO);
+            if(inbound)finishIncoming(NULL);
             leave();trackingLeft=NO;edgesOff();
             cooldown=now()+.35;
         }
@@ -625,7 +628,7 @@ int main(int argc,char **argv){@autoreleasepool{
     if(argc!=1&&!mini)return 1;
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
-    copies=[NSOperationQueue new];copies.maxConcurrentOperationCount=12; // Register a full drag. transfer.py limits active copies.
+    copies=[NSOperationQueue new];copies.maxConcurrentOperationCount=12; // Bound worker processes independently of queue registration and copy slots.
     pending=[NSMutableDictionary dictionary];
     signal(SIGPIPE,SIG_IGN);atexit(releasePointer);
     fcntl(0,F_SETFL,O_NONBLOCK);fcntl(1,F_SETFL,O_NONBLOCK);
@@ -682,7 +685,7 @@ int main(int argc,char **argv){@autoreleasepool{
             localActivity=false;nextLocal=time+.35;
         }
         if(inbound){
-            if(returnChord()||time-pulse>1.15||time-acceptedAt>120)finishIncoming(NO);
+            if(returnChord()||time-pulse>1.15||time-acceptedAt>120)finishIncoming(NULL);
             else if(!remote)followIncoming();
         }
         // A missed release must not leave a return target covering the desktop.

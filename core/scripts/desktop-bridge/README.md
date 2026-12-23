@@ -69,6 +69,10 @@ Pro 的安装器通过 build-display.sh 编译 FastDisplay，依赖 Homebrew 的
 
 切到 Mini 时，工作台同时持有 standby.lock 和 project.lock。主通道的模式 12 关闭第三屏输入，并让接收器通知 Mini 发完整帧。收到绘制回执、确认虚拟屏已移除后才能启用 Mini 键鼠。Mini 视频通道经 mini-input 协商后，10 表示只看，11 表示允许前台键鼠。两者都带 Mini 光标。切回时先释放鼠标，再激活预备进程创建的第三屏。仅持有 project.lock 时仍独占投屏，禁止反向共享和第三屏同时运行。检查两次往返，确认待命时能关掉开关、断开后不会保留隐形桌面。last-mini、last-third 和 last-pointer 分别记录最近的画面回执或指针通道就绪耗时，不记录屏幕或按键内容。
 
+在「屏幕」连线图给 Windows 屏幕接上 Alienware 和一台 Mac，Windows 保留本机桌面，Mac 画面在可拖动、缩放的窗口中显示。移除绿色连线切到 Mac 全屏，重新连入 Alienware 可恢复窗口。移除 Mac 连线按原有规则结束投屏或返回待命的第三屏。两台 Mac 仍共用一个视频接收窗口，切换 Mac 只替换该窗口的来源。
+
+窗口模式由 Windows 登录会话中的 CubeRootCross 管理。两台 Mac 通过已有的 win SSH 别名运行接收器的 view status、view window 或 view full，沿用当前用户的命名管道授权。切换窗口模式不重建扩展屏。验收时检查两种接入顺序、两条线分别断开、窗口缩放和焦点切换，确认 Windows 任务栏可用且窗口不会自动回到全屏。
+
 Windows 全屏接收的 Mini 镜像及 MacBook Pro 扩展画面已包含远端光标。验收时让后台标准对话框（#32770）置顶遮住画面中央。保持接收器在前台且松开鼠标，检查一个轮询周期内投屏恢复、弹窗留在后方，远端光标能在原遮挡区移入、移出。切换到 Windows 应用或按住鼠标时，接收器不得抢回焦点或遮住正在操作的对话框。
 
 Windows 端解码、拼接、显示都必须指定像素源矩形和目标矩形。DrawImageUnscaled 会依据图像的 DPI 改变实际绘制尺寸。Mini 的 72 DPI JPEG 和无损 PNG 可能带有不同的 DPI。升级后用四角和分块边界带标记的图验证 1080p 及非 16∶9 窗口。连接目录的 display.txt 只记录最近一次首帧的画布、屏幕、窗口、客户区和绘制范围。

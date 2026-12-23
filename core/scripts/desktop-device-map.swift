@@ -225,15 +225,62 @@ struct DisplayRoute: Hashable {
     }
 }
 
+// Ask the interactive receiver, not the SSH desktop. Only the receiver can
+// confirm whether its window is sharing the panel with the local desktop.
+@MainActor final class WindowsPresentation: ObservableObject {
+    static let shared = WindowsPresentation()
+    @Published private(set) var windowed = false
+    @Published private(set) var changing = false
+    @Published var error = ""
+    private let queue = DispatchQueue(label: "me.cuberoot.dev.windows-view")
+    private var generation = 0
+
+    func request(_ value: Bool? = nil, completion: (() -> Void)? = nil) {
+        guard !changing else { return }
+        generation += 1
+        let id = generation
+        changing = value != nil
+        error = ""
+        let command = value.map { $0 ? "window" : "full" } ?? "status"
+        queue.async {
+            let p = Process(), out = Pipe()
+            p.executableURL = URL(fileURLWithPath:"/usr/bin/ssh")
+            p.arguments = ["-T","-oBatchMode=yes","-oConnectTimeout=3","-oServerAliveInterval=3",
+                           "-oServerAliveCountMax=1","win",#"%LOCALAPPDATA%\CubeRootCross\CubeRootCross.exe view "# + command]
+            p.standardInput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            p.standardOutput = out
+            var response = ""
+            if (try? p.run()) != nil {
+                let bytes = out.fileHandleForReading.readDataToEndOfFile()
+                p.waitUntilExit()
+                if p.terminationStatus == 0 { response = String(decoding:bytes,as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines) }
+            }
+            let result = response
+            DispatchQueue.main.async {
+                guard self.generation == id else { return }
+                self.changing = false
+                guard ["window","full"].contains(result), value == nil || result == command else {
+                    if value != nil { self.error = localized("Windows 未确认窗口模式，请检查接收器。","Windows did not confirm the display mode. Check the receiver.") }
+                    return
+                }
+                self.windowed = result == "window"
+                completion?()
+            }
+        }
+    }
+}
+
 // A remote window changes the foreground source without replacing the cable.
 // Derive current and proposed connections the same way for both gestures and ×.
 struct DisplayWiring {
     let sources: [DesktopScreen: DesktopComputer]
     let studioOnBook: Bool
+    var windowsLocal = false
     var destinations: [DesktopComputer:OutputPort]?
     var roaming: [DesktopComputer:[OutputPort]] = [:]
 
-    func routes(preview: DisplayRoute? = nil) -> [DisplayRoute] {
+    func routes(preview: DisplayRoute? = nil, removing: DisplayRoute? = nil) -> [DisplayRoute] {
         if var destinations {
             if let preview { destinations[preview.source] = preview.output }
             return DesktopComputer.allCases.flatMap { source -> [DisplayRoute] in
@@ -244,7 +291,17 @@ struct DisplayWiring {
         }
         var result = [DisplayRoute]()
         for screen in DesktopScreen.allCases {
-            let source = preview?.screen == screen ? preview?.source : sources[screen]
+            var source = preview?.screen == screen ? preview?.source : sources[screen]
+            if screen == .windows {
+                // Dragging adds the local desktop in either order. Only × removes it.
+                let adding = preview?.screen == .windows && removing == nil
+                if adding && source == .windows, let current = sources[screen] { source = current }
+                let keepLocal = windowsLocal && removing != DisplayRoute(source:.windows,screen:.windows)
+                if let source, source != .windows, keepLocal ||
+                    (adding && (preview?.source == .windows || sources[screen] == .windows)) {
+                    result.append(DisplayRoute(source:.windows,screen:.windows))
+                }
+            }
             if studioOnBook && screen == .studio && source != .book {
                 result.append(DisplayRoute(source: .book, screen: .studio))
             }
@@ -313,6 +370,25 @@ struct DesktopDeviceMap: View {
     let undo: (() -> Void)?
     let summary: String
     var studioOnBook = false
+    @ObservedObject private var presentation = WindowsPresentation.shared
+    @State private var undoPresentation: DesktopComputer?
+    private var sharedWindows: Bool {
+        devices == nil && presentation.windowed && sources[.windows].map { $0 != .windows } == true
+    }
+    private func actionForCable(_ route: DisplayRoute) -> Disconnect? {
+        if route.screen == .windows && devices == nil {
+            if presentation.changing { return nil }
+            if route.source == .windows, sharedWindows, let remote = sources[.windows], pending[.windows] == nil {
+                let fallback = DisplayRoute(source:remote,screen:.windows)
+                return Disconnect(fallback:fallback,label:localized("全屏显示 \(remote.routeName)","Show \(remote.routeName) full screen")) {
+                    if let reason = blocked(fallback) { return reason }
+                    presentation.request(false) { undoPresentation = remote }
+                    return nil
+                }
+            }
+        }
+        return disconnect(route)
+    }
     var pending: [DesktopScreen: DesktopComputer] = [:]
     struct DisplayMode {
         let mirror: Bool
@@ -324,6 +400,7 @@ struct DesktopDeviceMap: View {
     var outputs: [OutputPort] = OutputPort.columns
     private var wiring: DisplayWiring {
         DisplayWiring(sources: sources.merging(pending) { _, requested in requested }, studioOnBook: studioOnBook,
+                      windowsLocal: sharedWindows || (devices == nil && presentation.windowed && pending[.windows] != nil),
                       destinations: devices?.destinations, roaming:devices?.roaming ?? [:])
     }
     private func waiting(_ route: DisplayRoute) -> Bool {
@@ -401,7 +478,7 @@ struct DesktopDeviceMap: View {
     }
     private func screenPort(_ route: DisplayRoute, _ width: CGFloat, preview: DisplayRoute? = nil) -> CGPoint {
         var point = port(.screen(route.output), width)
-        if devices != nil {
+        if devices != nil || route.screen == .windows {
             let ports = sharedPorts(route.output, preview)
             if let index = ports.firstIndex(of:route.source) {
                 let gap = min(socketGap, (rect(.screen(route.output),width).width - 20) / CGFloat(max(1,ports.count - 1)))
@@ -434,7 +511,16 @@ struct DesktopDeviceMap: View {
     private func finish(_ link: DisplayRoute) {
         selection = nil
         note = blocked(link) ?? ""
-        if note.isEmpty { connect(link) }
+        guard note.isEmpty, devices != nil || !presentation.changing else { return }
+        undoPresentation = nil
+        guard devices == nil, link.screen == .windows, pending[.windows] == nil,
+              let before = sources[.windows], before != link.source,
+              before == .windows || link.source == .windows else { connect(link); return }
+        if link.source == .windows && sharedWindows { return }
+        presentation.request(true) {
+            if link.source == .windows { undoPresentation = before }
+            else { connect(link) }
+        }
     }
     private func choose(_ node: Node) {
         guard !ignoreClick, dragging == nil else { return }
@@ -502,7 +588,7 @@ struct DesktopDeviceMap: View {
         }
         // Pending controls are already visible. Hit-test the whole button,
         // including the area outside the cable's narrower hover stroke.
-        for route in wiring.routes() where waiting(route) && disconnect(route) != nil {
+        for route in wiring.routes() where waiting(route) && actionForCable(route) != nil {
             let center = cableAnchor(route, width)
             if hypot(point.x - center.x, point.y - center.y) <= 16 {
                 if hover != route { hover = route }
@@ -521,7 +607,7 @@ struct DesktopDeviceMap: View {
         if overClose { overClose = false }
         for route in wiring.routes().reversed() {
             let path = cablePath(port(.computer(route.source), width), screenPort(route, width))
-            guard path.strokedPath(.init(lineWidth: 24)).contains(point), disconnect(route) != nil else { continue }
+            guard path.strokedPath(.init(lineWidth: 24)).contains(point), actionForCable(route) != nil else { continue }
             if hover != route {
                 hover = route
                 let center = cableAnchor(route, width)
@@ -539,6 +625,7 @@ struct DesktopDeviceMap: View {
             selection = nil
             hover = nil
             overClose = false
+            undoPresentation = nil
             note = action.perform() ?? ""
         } label: {
             Image(systemName: "xmark")
@@ -562,14 +649,14 @@ struct DesktopDeviceMap: View {
             .disabled(!mode.enabled)
     }
 
-    private func changeBadge(_ route: DisplayRoute, adding: Bool, width: CGFloat) -> some View {
+    private func changeBadge(_ route: DisplayRoute, adding: Bool, width: CGFloat, preview: DisplayRoute?) -> some View {
         Image(systemName: adding ? "plus" : "minus")
             .font(.system(size: 11, weight: .bold))
             .foregroundStyle(adding ? route.source.routeColor : Color.red)
             .frame(width: 20, height: 20)
             .background(Circle().fill(surface))
             .overlay(Circle().strokeBorder(adding ? route.source.routeColor : .red, lineWidth: 1.5))
-            .position(cableAnchor(route, width))
+            .position(cableAnchor(route, width, preview:preview))
             .allowsHitTesting(false).accessibilityHidden(true)
     }
 
@@ -608,7 +695,7 @@ struct DesktopDeviceMap: View {
         let connected: Bool
         switch node {
         case .computer(let pc):
-            let count = DisplayWiring(sources: sources, studioOnBook: studioOnBook).routes().filter { $0.source == pc }.count
+            let count = DisplayWiring(sources: sources, studioOnBook: studioOnBook, windowsLocal:sharedWindows).routes().filter { $0.source == pc }.count
             connected = wiring.routes(preview: preview).contains { $0.source == pc && !waiting($0) }
             caption = devices?.caption(pc) ?? (count > 0 ? localized("使用 \(count) 块屏幕", count == 1 ? "1 display" : "\(count) displays") : localized("未使用屏幕", "No displays"))
             tint = pc.routeColor
@@ -619,7 +706,9 @@ struct DesktopDeviceMap: View {
             if let devices {
                 caption = offline ? localized("未连接","Offline") : devices.outputHelp(output)
             } else {
-                caption = pending[screen].map { localized("正在连接 \($0.routeName)", "Connecting to \($0.routeName)") } ?? detail(screen)
+                caption = screen == .windows && sharedWindows && pending[screen] == nil
+                    ? "Alienware + " + (sources[screen]?.routeName ?? "")
+                    : pending[screen].map { localized("正在连接 \($0.routeName)", "Connecting to \($0.routeName)") } ?? detail(screen)
             }
             tint = source?.routeColor ?? .secondary
         }
@@ -651,13 +740,18 @@ struct DesktopDeviceMap: View {
             .frame(width: frame.width, height: frame.height)
             .background(shape.fill(Color.primary.opacity(scheme == .dark ? 0.055 : 0.035)))
             .overlay(shape.strokeBorder(highlighted ? outline : Color.primary.opacity(0.1), lineWidth: highlighted ? 2 : 1))
+            .overlay(alignment: .topTrailing) {
+                if devices == nil && presentation.changing && node == .screen(OutputPort(.windows)) {
+                    ProgressView().controlSize(.small).padding(8)
+                }
+            }
             .overlay(alignment: node.source ? .top : .bottom) {
-                if devices != nil, case .screen(let output) = node {
+                if case .screen(let output) = node, devices != nil || output.screen == .windows {
                     let ports = sharedPorts(output,preview)
                     if ports.isEmpty { socket(.secondary, connected:false).offset(y:5.5) }
                     ForEach(ports,id:\.self) { pc in
                         let route = DisplayRoute(source:pc,output:output)
-                        socket(pc.routeColor, connected: !waiting(route))
+                        socket(pc.routeColor, connected: !waiting(route) && (devices != nil || wiring.routes().contains(route)))
                             .opacity(wiring.routes(preview:preview).contains(route) ? 1 : 0.3)
                             .offset(x:screenPort(route,width,preview:preview).x - frame.midX,y:5.5)
                     }
@@ -698,7 +792,7 @@ struct DesktopDeviceMap: View {
         if let route = candidate {
             if let reason = blocked(route) { return reason }
             if devices != nil { return "" }
-            if sources[route.screen] == route.source {
+            if wiring.routes().contains(route) {
                 return localized("\(route.screen.name) 已连接 \(route.source.routeName)", "\(route.screen.name) already shows \(route.source.routeName)")
             }
             return ""
@@ -710,6 +804,7 @@ struct DesktopDeviceMap: View {
             }
             return start.source ? localized("选择显示器","Choose a display") : localized("选择画面来源","Choose a video source")
         }
+        if devices == nil && !presentation.error.isEmpty { return presentation.error }
         return note.isEmpty ? summary : note
     }
 
@@ -717,7 +812,7 @@ struct DesktopDeviceMap: View {
         GeometryReader { box in
             let width = box.size.width
             let connecting = candidate(width)
-            let close = dragging == nil && connecting == nil ? hover.flatMap(disconnect) : nil
+            let close = dragging == nil && connecting == nil ? hover.flatMap(actionForCable) : nil
             let target = overClose ? close?.fallback ?? connecting : connecting
             let cancelling = overClose && hover.map(waiting) == true
             let preview = target.flatMap { cancelling || blocked($0) == nil ? $0 : nil }
@@ -726,7 +821,7 @@ struct DesktopDeviceMap: View {
                     .font(.headline).offset(x:3)
                 Label(sourceTitle,systemImage:inputSymbol).font(.headline).offset(x:3,y:computerTop-heading)
                 let current = wiring.routes()
-                let proposed = wiring.routes(preview: preview)
+                let proposed = wiring.routes(preview: preview, removing: overClose && close != nil ? hover : nil)
                 ForEach(current, id: \.self) { route in
                     let removed = !proposed.contains(route) || (overClose && hover == route && close != nil)
                     cable(port(.computer(route.source), width), screenPort(route, width, preview: preview),
@@ -741,13 +836,13 @@ struct DesktopDeviceMap: View {
                             .accessibilityLabel(route.source.routeName + " → " + route.screen.name)
                     }
                     if removed && close == nil && !waiting(route) {
-                        changeBadge(route, adding: false, width: width)
+                        changeBadge(route, adding: false, width: width, preview:preview)
                     }
                 }
                 if let route = preview, !current.contains(route) {
                     cable(port(.computer(route.source), width), screenPort(route, width, preview: preview),
                           route.source.routeColor, preview: true)
-                    changeBadge(route, adding: true, width: width)
+                    changeBadge(route, adding: true, width: width, preview:preview)
                 } else if let dragging, target == nil {
                     cable(port(dragging, width), location, dragging.computerColor ?? .accentColor, preview: true)
                 }
@@ -777,7 +872,7 @@ struct DesktopDeviceMap: View {
                     } else { closeButton(hover,close,width) }
                 }
                 ForEach(current.filter(waiting), id: \.self) { route in
-                    if let cancel = disconnect(route) {
+                    if let cancel = actionForCable(route) {
                         closeButton(route,cancel,width)
                     }
                 }
@@ -788,6 +883,10 @@ struct DesktopDeviceMap: View {
                     Spacer(minLength: 6)
                     if selection != nil || !note.isEmpty {
                         Button(localized("取消", "Cancel")) { selection = nil; note = "" }
+                    } else if let remote = undoPresentation, sources[.windows] == remote, devices == nil {
+                        Button { undoPresentation = nil; presentation.request(!sharedWindows) } label: {
+                            Image(systemName:"arrow.uturn.backward")
+                        }.disabled(presentation.changing).help(localized("撤销","Undo"))
                     } else if let undo {
                         Button(action: undo) { Label(localized("撤销", "Undo"), systemImage: "arrow.uturn.backward") }
                             .labelStyle(.iconOnly)
@@ -798,6 +897,7 @@ struct DesktopDeviceMap: View {
             .font(.callout)
             .frame(width: width, height: box.size.height, alignment: .topLeading)
             .coordinateSpace(name: board)
+            .allowsHitTesting(devices != nil || !presentation.changing)
             .onContinuousHover(coordinateSpace: .local) { trackCable($0, width) }
             .onChange(of: inDrag) { _, active in
                 if !active { dragging = nil; ignoreClick = false }
@@ -808,6 +908,12 @@ struct DesktopDeviceMap: View {
                 hoveredNode = nil
                 hover = nil
                 overClose = false
+            }
+            .onChange(of: sources[.windows], initial:true) { _, source in
+                undoPresentation = nil
+                guard devices == nil else { return }
+                presentation.error = ""
+                if let source, source != .windows { presentation.request() }
             }
             .onChange(of: wiring.routes()) { _, _ in hover = nil; overClose = false; note = "" }
         }.frame(height: footerTop + 36)

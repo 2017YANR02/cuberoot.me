@@ -486,6 +486,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         web.isHidden = true
     }
     private let shortcuts = ShortcutRunner()
+    private let videoArchive = VideoArchive()
     private let videoSort = VideoSort()
     private let videoUpload = VideoUpload(environment: launcherEnvironment())
     private let statsTerminal = WorkbenchTerminal(environment: launcherEnvironment())
@@ -811,7 +812,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                     }) { [weak self] in
                         guard let self, [.dashboard, .localServer, .workspace].contains(self.selection.page),
                               !self.serverTerminal.running, !self.serverTerminal.busy, !self.statsTerminal.running,
-                              !self.videoUpload.running, !self.videoSort.running, self.videoSort.review == nil, self.videoSort.timer == nil, self.shortcuts.running.isEmpty, !self.localPages.editing, self.staffLogin == nil, !self.gitSyncInFlight,
+                              !self.videoUpload.running, !self.videoArchive.running, !self.videoSort.running, self.videoSort.review == nil, self.videoSort.timer == nil, self.shortcuts.running.isEmpty, !self.localPages.editing, self.staffLogin == nil, !self.gitSyncInFlight,
                               self.employeeWorkspace.idleForUpdate, !MiniWindowsCast.shared.running,
                               WorkspaceRouter.shared.graph.sessions.isEmpty else { return nil }
                         return self.selection.page?.rawValue
@@ -1451,7 +1452,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
                 } else if page == .shortcuts {
                     panel = nativePage(ShortcutsPanel(runner: shortcuts))
                 } else if page == .videoTools {
-                    panel = nativePage(VideoFPSPanel(upload: videoUpload, sort: videoSort))
+                    panel = nativePage(VideoFPSPanel(upload: videoUpload, sort: videoSort, archive: videoArchive))
                 } else {
                     panel = nativePage(DesktopDevices())
                 }
@@ -2010,6 +2011,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         confirmWorkbenchTermination([
+            videoArchive.running ? localized("一键整理比赛", "Organize Competition") : nil,
             serverTerminal.running ? WorkbenchPage.localServer.name : nil,
             statsTerminal.running ? WorkbenchPage.scrambleStats.name : nil
         ].compactMap { $0 })
@@ -2019,6 +2021,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTool
         WorkspaceRouter.shared.stop()
         statsTerminal.stop()
         serverTerminal.stop()
+        videoArchive.stop()
         videoUpload.stop()
         communicationView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")
         cachedCommunication?.view.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")

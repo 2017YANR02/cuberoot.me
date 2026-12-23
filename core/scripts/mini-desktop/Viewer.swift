@@ -317,7 +317,6 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
         return surface.picture.contains(surface.convert(window.convertPoint(fromScreen:screenPoint),from:nil))
     }
     private var control = false
-    private var rate = 60
     private var caption = ""
     private var lastStart = Date()
     private var pendingSize: CGSize?
@@ -379,7 +378,7 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
             if now - previous >= 1 && self.visible {
                 let received = Int((Double(delivered.take()) / (now - previous)).rounded())
                 previous = now
-                self.window?.subtitle = self.caption + "  ·  " + localized("收到 \(received) 帧/秒", "Received \(received) fps")
+                self.window?.title = self.caption + "　\(received) fps"
             }
             if renderer.status == .failed || renderer.requiresFlushToResumeDecoding {
                 self.disconnect(localized("解码中断，请降低画质重连。", "Decoder stopped. Reconnect at a lower resolution."))
@@ -435,7 +434,6 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
                                 guard let self, self.link === connection else { return }
                                 self.usingPrimary = primary
                                 self.pendingSize = CGSize(width:width,height:height)
-                                self.rate = rate
                                 self.control = fields[3] == "1"
                                 if self.viewerSound {
                                     sound.setEnabled(true)
@@ -480,9 +478,10 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
         panel.isReleasedWhenClosed = false
         // Keep AppKit's default sharing so macOS region screenshots include
         // the visible Mini desktop in both windowed and full-screen Spaces.
-        panel.title = "Mac mini  ·  " + localized("Esc 断开", "Esc to disconnect")
-        panel.subtitle = "\(Int(size.width)) × \(Int(size.height))  ·  " + localized("目标 \(rate) 帧/秒", "Target \(rate) fps") + "  ·  " + (control ? localized("可控制", "Control") : localized("仅查看", "View only"))
-        caption = panel.subtitle
+        let resolution = "\(Int(size.width)) × \(Int(size.height))"
+        let shortcut = localized("Esc 断开", "Esc to disconnect")
+        caption = "Mac mini　\(shortcut)　\(resolution)"
+        panel.title = caption
         panel.collectionBehavior = [.fullScreenPrimary]
         panel.contentMinSize = NSSize(width:480,height:270)
         panel.contentView = view
@@ -490,7 +489,7 @@ final class MiniDesktop: NSObject, ObservableObject, NSWindowDelegate {
         panel.delegate = self
         window = panel
         visible = true
-        message = panel.subtitle + "  ·  " + (control ? localized("Esc 断开", "Esc to disconnect") : localized("请在 Mini 上开启辅助功能后重连。", "Allow Accessibility on the Mini, then reconnect."))
+        message = resolution + "　" + (control ? shortcut : localized("请在 Mini 上开启辅助功能后重连。", "Allow Accessibility on the Mini, then reconnect."))
         show()
         // Only the first frame of a new Studio session requests full screen.
         // Wait for AppKit to place this specific window on its display. A
