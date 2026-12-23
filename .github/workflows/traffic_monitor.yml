@@ -18,8 +18,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: core/scripts/traffic-monitor.ts
+          sparse-checkout: |
+            core/scripts/traffic-monitor.ts
+            ops/notifications/remote-alert.sh
           sparse-checkout-cone-mode: false
+
+      - name: Verify the App alert sender even in quiet hours
+        run: test -x ops/notifications/remote-alert.sh && bash -n ops/notifications/remote-alert.sh
 
       - name: Setup SSH
         env:
@@ -107,10 +112,15 @@ jobs:
           [ -n "$message" ] || exit 0
           title=$(node -e 'process.stdout.write(require("./traffic-report.json").notification.title)')
           printf '%s\n%s\n' "$title" "$message"
-          ops/notifications/remote-alert.sh "$title" "$message" || echo "::warning::CubeRoot inbox enqueue failed"
-          [ -n "$BARK_KEY" ] || exit 0
+          status=0
+          ops/notifications/remote-alert.sh "$title" "$message" || {
+            echo "::error::CubeRoot inbox enqueue failed"
+            status=1
+          }
+          [ -n "$BARK_KEY" ] || exit "$status"
           curl -fsS -m 10 -X POST "https://api.day.app/$BARK_KEY" \
             --data-urlencode "title=$title" \
             --data-urlencode "body=$message" \
             --data-urlencode 'group=cuberoot-monitor' \
             --data-urlencode "url=https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          exit "$status"

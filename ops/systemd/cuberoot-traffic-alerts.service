@@ -1,0 +1,16 @@
+[Unit]
+Description=CubeRoot traffic metrics and owner App alerts
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/root/.nvm/versions/node/v24.14.0/bin/node --experimental-strip-types /usr/local/lib/cuberoot/traffic-alerts.mjs
+TimeoutStartSec=100
+UMask=0077
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+StateDirectory=cuberoot-traffic-alerts cuberoot-ops-notices
+StateDirectoryMode=0700
