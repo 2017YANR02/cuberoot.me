@@ -1124,15 +1124,25 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
 /* # 关(无 PR 角标)时成绩很窄,右对齐会落在 10ch 列右侧、与居中的表头序号错开 →
    这种状态改居中,正好落在居中表头(1..5)正下方;# 开时成绩接近 10ch 填满列,保持右对齐(小数点跨行对齐)。 */
 .wp-cell-attempts--center .wp-att { text-align: center; }
-/* 详细成绩里被改那把的「旧值 + 判罚原因」堆到当前把成绩「下方」。
-   把数格带 ( ) 括号(::before/::after 伪元素),旧值若进 inline 流会打断括号 → 整块用绝对定位
-   脱离网格流(不撑列宽、括号保持完整);有变更的行给把数单元留出底部空间容纳它。
-   旧值 ~~4.43~~ 与当前 4.43⁺² 小数点对齐:旧值同字号 + 补透明 ⁺² 占位(.wp-att-pen-ghost)
-   + 透明右括号(::after)→ 与当前值尾部等宽,右对齐即小数点跨行对齐。 */
+/* 旧成绩绝对定位，保留当前成绩的括号和列宽。各列在主值后留出相同高度，
+   让下一行 STM、TPS 或起拍数据从旧成绩下方开始。 */
+.wp-row-changed:has(.wp-att-below) {
+    --wp-history-line: 1.25em;
+    --wp-history-space: calc(var(--wp-history-lines, 0) * var(--wp-history-line) + 1px);
+}
+/* AttemptPopover 按钮的内联样式将 margin 重置为 0。 */
+.wp-row-changed .wp-att:has(> .wp-att-below) {
+    margin-bottom: var(--wp-history-space) !important;
+}
+.wp-row-changed .wp-attempts-flow:has(.wp-att-below) > .wp-att { align-self: start; }
+.wp-row-changed .wp-round-head,
+.wp-row-changed .wp-avg-dec-main > span {
+    margin-bottom: var(--wp-history-space);
+}
 .wp-att-below {
     position: absolute; top: 100%; right: 0; left: 0;
     display: flex; flex-direction: column; align-items: flex-end;
-    margin-top: 1px; line-height: 1.25;
+    margin-top: 1px; line-height: var(--wp-history-line, 1.25em);
 }
 /* 旧值用与 单次 / 平均 / 名次 完全相同的 .wp-old-result 胶囊(红底划线),不另造样式 →
    红框只套在 4.43 本身。右侧透明占位(.wp-att-old-pad,⁺² + ))单独成元素、不带底色,
@@ -1140,10 +1150,7 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
 .wp-att-old-line { display: inline-flex; align-items: center; }
 .wp-att-below .wp-old-result { margin: 0 -4px 0 0; white-space: nowrap; }
 .wp-att-old-pad { visibility: hidden; white-space: nowrap; }
-/* 变更行:整行单元顶对齐 → 各当前值都贴第一行、彼此水平对齐(4.31=4.87);旧值落第二行。
-   单次/平均/名次的旧值在流内撑高本行;详细成绩旧值是绝对定位,靠把数单元 padding-bottom 留出第二行。 */
 .wp-bycomp-table tbody tr.wp-row-changed td:not(.wp-cell-comp) { vertical-align: top; }
-.wp-row-changed .wp-cell-attempts { padding-bottom: 1.3em; }
 /* 复盘 STM/TPS 行:整行顶对齐 → 轮次列的 STM/TPS 标签与详细成绩列下方的 stm/tps 值同行对齐。
    轮次列改 flex 列(head 一行 + 两标签行,4px 行距 = 详细成绩网格 row-gap);标签/值同字号同行高 → 逐行对齐。 */
 .wp-bycomp-table tbody tr.wp-row-has-recon-stats td:not(.wp-cell-comp) { vertical-align: top; }

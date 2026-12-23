@@ -19,7 +19,7 @@ import { computeAoxr, aoxrKey, type AoxrCell } from '../../logic/aoxr';
 import { AoxrValue, aoxrHint } from './AoxrValue';
 import { useAoxrWorldRecords } from '../../logic/use-aoxr-records';
 import { ROUND_ORDER, PERSON_ROUND_HINT, resultRoundLabel, resultPlacement, roundClass } from '@/lib/wca-round-meta';
-import { AttemptsList } from './AttemptsList';
+import { attemptHistoryStyle, AttemptsList } from './AttemptsList';
 import { AverageValueCell } from './AverageValueCell';
 import { AttemptRanksToggle } from './AttemptRanksToggle';
 import { findReconForAttempt, rowHasReconStats, computeReconRoundAvg, type ReconAttemptInfo } from '@/lib/recon-attempt-lookup';
@@ -228,6 +228,7 @@ export default function ByCompList({ wcaId, personName, personCountry, results, 
               const info = findReconForAttempt(reconLookup, comp.id, r.event_id, r.round_type_id, i + 1);
               return info?.pickupTime != null && info?.putdownTime != null;
             });
+            const attemptOlds = effAttempts.map((_, i) => attemptOldValues(chain, i));
             const speedUnit = r.event_id === 'sq1' ? 'SPS' : 'TPS';
             // 平均 STM / 平均 TPS(Ao5 去尾均值),5 把全有复盘才给值,展示在平均列下方两行。
             const roundAvg = hasReconStats ? computeReconRoundAvg(reconLookup, comp.id, r.event_id, r.round_type_id) : null;
@@ -235,6 +236,7 @@ export default function ByCompList({ wcaId, personName, personCountry, results, 
               <tr
                 key={rowKey}
                 id={`r-${comp.id}-${r.event_id}-${r.round_type_id}`}
+                style={attemptHistoryStyle(attemptOlds)}
                 className={`wp-row-anchorable ${hasChange ? 'wp-row-changed' : ''} ${r.live ? 'wp-row-live' : ''} ${hasReconStats || hasTimingStats ? 'wp-row-has-recon-stats' : ''}`}
                 onClick={(e) => handleRowClick(e, comp.id, r.event_id, r.round_type_id)}
               >
@@ -357,7 +359,7 @@ export default function ByCompList({ wcaId, personName, personCountry, results, 
                     compName={comp.name}
                     compCountry={comp.country_iso2}
                     compDate={comp.start_date}
-                    attemptOlds={effAttempts.map((_, i) => attemptOldValues(chain, i))}
+                    attemptOlds={attemptOlds}
                     penalties={effectiveAttemptPenalties(chain)}
                     penaltyNote={effectiveAttemptPenaltyNote(chain)}
                     attemptVideos={effectiveAttemptVideos(chain)}

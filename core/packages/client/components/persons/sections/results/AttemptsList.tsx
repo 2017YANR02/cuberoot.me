@@ -13,6 +13,12 @@ import { findReconForAttempt, buildReconSubmitHref, type ReconAttemptInfo } from
 import { RecordBadge } from '@/components/RecordBadge/RecordBadge';
 import { AttemptPopover } from './AttemptPopover';
 
+// 同轮各列共享最长的旧成绩链高度，保证复盘数据与轮次标签同行。
+export function attemptHistoryStyle(attemptOlds: number[][]): CSSProperties | undefined {
+  const lines = Math.max(0, ...attemptOlds.map(values => values.length));
+  return lines ? { '--wp-history-lines': lines } as CSSProperties : undefined;
+}
+
 export interface AttemptsListProps {
   attempts: number[];
   best: number;
