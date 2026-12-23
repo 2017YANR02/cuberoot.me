@@ -823,7 +823,7 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
           ? tr({ zh: '输入创建时保存的恢复密钥，再设置一个新口令。', en: 'Enter the recovery key saved during setup, then set a new passphrase.' })
           : tr(payload.canManage
               ? { zh: '设置一个独立解锁口令。创建后会生成一枚只显示一次的恢复密钥。', en: 'Set a separate vault passphrase. A one-time recovery key will be generated after creation.' }
-              : { zh: '设置解锁口令以接收好友分享。只有会员和管理员可以新建或管理自己的内容。', en: 'Set a passphrase to receive shares from friends. Only members and administrators can create or manage their own items.' })}</p>}
+              : { zh: '设置解锁口令以接收好友分享。只有 Pro 和管理员可以新建或管理自己的内容。', en: 'Set a passphrase to receive shares from friends. Only Pro members and administrators can create or manage their own items.' })}</p>}
         <form id="vault-credentials" method="post" className="vault-unlock" onSubmit={recoveryMode ? recover : isSetup ? setup : unlock}>
           <CredentialUsername value={vaultCredentialId(payload.userId)} />
           {recoveryMode && <><label htmlFor="vault-recovery">{tr({ zh: '恢复密钥', en: 'Recovery key' })}</label><input id="vault-recovery" className="vault-unlock-input" value={recoveryCode} autoComplete="off" onChange={(event) => setRecoveryCode(event.target.value)} /></>}
@@ -1140,7 +1140,7 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
           </button>
         </div>
       )}
-      {!payload.canManage && <p className="vault-muted">{tr({ zh: '你可以查看现有内容；成为会员后才能新建、编辑、删除或分享。', en: 'You can view existing items. Membership is required to create, edit, delete, or share.' })}</p>}
+      {!payload.canManage && <p className="vault-muted">{tr({ zh: '你可以查看现有内容；开通 Pro 后才能新建、编辑、删除或分享。', en: 'You can view existing items. Pro is required to create, edit, delete, or share.' })}</p>}
       {!payload.canManage && <button type="button" className="vault-button is-primary" onClick={() => { if (confirmDiscard()) requireMembership(); }}>{tr({ zh: '新建与管理资料', en: 'Create & manage items' })}</button>}
       {visibleFailedCount > 0 && <p className="vault-error" role="alert">{tr({ zh: `${visibleFailedCount} 条内容无法解密。`, en: `${visibleFailedCount} item(s) could not be decrypted.` })}</p>}
       {error && <p className="vault-error" role="alert">{error}</p>}

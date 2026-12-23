@@ -101,8 +101,8 @@ export default function StoreMembership({ store, refresh, benefits, membership =
           <span className="mem-status-text">
             {membership.vipId && <><strong>{fmtVipId(membership.vipId)}</strong>{' '}</>}
             {membership.source === 'manual'
-              ? tr({ zh: '你是 Pro 个人永久会员（永久免费），已解锁全部个人版权益，无需购买或订阅。', en: 'You have complimentary Pro Personal Lifetime membership with full personal Pro benefits — no purchase or subscription needed.' })
-              : tr({ zh: '你是 Pro 个人永久会员，无需再次购买或订阅。', en: 'You have Pro Personal Lifetime membership — no purchase or subscription needed.' })}
+              ? tr({ zh: '你是个人永久 Pro（永久免费），已解锁全部个人版权益，无需购买或订阅。', en: 'You have complimentary Personal Lifetime Pro with full personal Pro benefits — no purchase or subscription needed.' })
+              : tr({ zh: '你是个人永久 Pro，无需再次购买或订阅。', en: 'You have Personal Lifetime Pro — no purchase or subscription needed.' })}
           </span>
         </div>
       )}
@@ -139,11 +139,11 @@ export default function StoreMembership({ store, refresh, benefits, membership =
       </div>
       <p className="mem-store-message" role="status">{action && action !== 'purchase' ? tr({ zh: '正在处理…', en: 'Processing…' }) : message}</p>
       {benefits && <details className="mem-store-benefits">
-        <MoreToggle as="summary">{tr({ zh: '会员权益', en: 'Membership benefits' })}</MoreToggle>
+        <MoreToggle as="summary">{tr({ zh: 'Pro 权益', en: 'Pro benefits' })}</MoreToggle>
         {benefits}
       </details>}
-      <nav className="mem-service-links" aria-label={tr({ zh: '会员服务', en: 'Membership services' })}>
-        {manageOnly && <AppLink href="/membership">{tr({ zh: '会员页', en: 'Membership' })}</AppLink>}
+      <nav className="mem-service-links" aria-label={tr({ zh: 'Pro 服务', en: 'Pro services' })}>
+        {manageOnly && <AppLink href="/membership">{tr({ zh: 'Pro 页面', en: 'Pro' })}</AppLink>}
         <AppLink href="/privacy">{tr({ zh: '隐私政策', en: 'Privacy Policy' })}</AppLink>
         <a href={store === 'google' ? 'https://play.google.com/about/play-terms/' : 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/'} target="_blank" rel="noreferrer">{tr({ zh: '使用条款', en: 'Terms of Use' })}</a>
         <AppLink href="/contact">{tr({ zh: '客服支持', en: 'Support' })}</AppLink>

@@ -32,14 +32,14 @@ export default function MyStudentsPrompt({ loggedIn, needsWcaId, loading, onClos
       <p>{tr(needsWcaId
         ? { zh: '绑定 WCA ID，即可查看我的学生。', en: 'Link your WCA ID to view your students.' }
         : loggedIn
-          ? { zh: '开通会员，即可查看我的学生成绩。', en: 'Become a member to view your students’ results.' }
-          : { zh: '登录会员账号，即可查看我的学生成绩。', en: 'Sign in with a membership to view your students’ results.' })}</p>
+          ? { zh: '开通 Pro，即可查看我的学生成绩。', en: 'Subscribe to Pro to view your students’ results.' }
+          : { zh: '登录 Pro 账号，即可查看我的学生成绩。', en: 'Sign in with Pro to view your students’ results.' })}</p>
       <div className="wca-teacher-dialog-actions">
         <button type="button" onClick={onClose}>{tr({ zh: '取消', en: 'Cancel' })}</button>
         {needsWcaId ? <AppLink href={`/account?next=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`} prefetch={false} className="wca-teacher-dialog-primary">{tr({ zh: '绑定 WCA ID', en: 'Link WCA ID' })}</AppLink>
           : <button type="button" className="wca-teacher-dialog-primary" disabled={loading} onClick={onContinue}>{tr(loading
-            ? { zh: '正在检查会员状态…', en: 'Checking membership…' }
-            : loggedIn ? { zh: '开通会员', en: 'Become a member' } : { zh: '登录并开通会员', en: 'Sign in to continue' })}</button>}
+            ? { zh: '正在检查 Pro 状态…', en: 'Checking Pro status…' }
+            : loggedIn ? { zh: '开通 Pro', en: 'Subscribe to Pro' } : { zh: '登录并开通 Pro', en: 'Sign in to continue' })}</button>}
       </div>
     </div>
   </div>, document.body);

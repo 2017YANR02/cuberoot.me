@@ -123,7 +123,7 @@ export default function MemberProfileEditor({ profile, onSaved }: {
       <h3 className="member-profile-title">{tr({ zh: '个人介绍', en: 'Personal profile' })}</h3>
       <p className="member-profile-hint">
         {tr({
-          zh: '文字显示在 WCA 人物页。照片默认仅自己可见，申请并经管理员通过后公开；会员到期后隐藏。',
+          zh: '文字显示在 WCA 人物页。照片默认仅自己可见，申请并经管理员通过后公开；Pro 到期后隐藏。',
           en: 'Text appears on your WCA profile. Photos are private until you request publication and an administrator approves. Public content is hidden when membership expires.',
         })}
       </p>
@@ -132,7 +132,7 @@ export default function MemberProfileEditor({ profile, onSaved }: {
         disabled={communityDisabled}
         value={showInMemberList}
         onChange={(value) => { setShowInMemberList(value); setSaved(false); }}
-        label={tr({ zh: '在首页会员名单中展示我', en: 'Show me in the homepage member list' })}
+        label={tr({ zh: '在首页 Pro 名单中展示我', en: 'Show me in the homepage Pro list' })}
       />
       <textarea
         className="member-profile-input"

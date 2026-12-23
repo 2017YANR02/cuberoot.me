@@ -142,14 +142,14 @@ function SubscriptionManager({ allowCheckoutLinks = true }: { allowCheckoutLinks
           {subscription.verifiedAt && <p>{t('最近核实日期：', 'Last verified: ')}{fmtDate(subscription.verifiedAt)}</p>}
           {checkout && (subscription.cancellationRequested
             ? <p>{t('请等微信确认关单后再重新购买。你可以刷新查看结果。', 'Wait for WeChat to confirm closure before starting a new purchase. Refresh to check the result.')}</p>
-            : allowCheckoutLinks && <p>{t('返回会员页选择同一套餐继续付款。', 'Select the same plan on the membership page to continue.')} <AppLink href="/membership" prefetch={false}>{t('返回会员页', 'Return to membership')}</AppLink></p>)}
+            : allowCheckoutLinks && <p>{t('返回 Pro 页面选择同一套餐继续付款。', 'Select the same plan on the Pro page to continue.')} <AppLink href="/membership" prefetch={false}>{t('返回 Pro 页面', 'Return to Pro')}</AppLink></p>)}
           {!checkout && subscription.billingStatus === 'submitted' && (subscription.billingMethod !== 'checkout' || !subscription.cancellationRequested) && subscription.state !== 'terminated' && <p>{subscription.billingMethod === 'checkout'
             ? t('首笔付款尚未确认，可刷新查看付款结果。', 'The first payment is not confirmed. Refresh to check the payment status.')
-            : t('扣款处理中，可能包含微信通知后的 24 小时等待期。到账前不会延长会员，请勿重复购买。', 'Debit pending, possibly within WeChat’s 24-hour notice period. Membership extends after confirmed payment. Avoid purchasing again while this is pending.')}</p>}
-          {subscription.billingStatus === 'paid' && <p>{t('本期付款已到账，会员权益已发放。', 'Payment for this period is confirmed and membership benefits have been granted.')}</p>}
-          {subscription.billingMethod === 'checkout' && subscription.billingStatus === 'paid' && subscription.state === 'pending' && <p>{t('自动续费尚未确认。若付款时未开启自动续费，本次仅开通已付会员。', 'Auto-renewal is not confirmed. If you left it off at checkout, only the paid membership period is active.')}</p>}
-          {checkoutEnded && allowCheckoutLinks && <p><AppLink href="/membership" prefetch={false}>{t('返回会员页重新购买', 'Return to membership to try again')}</AppLink></p>}
-          {!checkoutEnded && subscription.billingStatus === 'failed' && <p>{t('本期扣款未成功，未延长会员。请联系客服核对后处理，系统不会重复发起本期扣款。', 'This charge failed and membership was not extended. Contact support to reconcile it; the system will not submit this cycle again automatically.')}</p>}
+            : t('扣款处理中，可能包含微信通知后的 24 小时等待期。到账前不会延长 Pro，请勿重复购买。', 'Debit pending, possibly within WeChat’s 24-hour notice period. Pro extends after confirmed payment. Avoid purchasing again while this is pending.')}</p>}
+          {subscription.billingStatus === 'paid' && <p>{t('本期付款已到账，Pro 权益已发放。', 'Payment for this period is confirmed and Pro benefits have been granted.')}</p>}
+          {subscription.billingMethod === 'checkout' && subscription.billingStatus === 'paid' && subscription.state === 'pending' && <p>{t('自动续费尚未确认。若付款时未开启自动续费，本次仅开通已付周期的 Pro。', 'Auto-renewal is not confirmed. If you left it off at checkout, only the paid Pro period is active.')}</p>}
+          {checkoutEnded && allowCheckoutLinks && <p><AppLink href="/membership" prefetch={false}>{t('返回 Pro 页面重新购买', 'Return to Pro to try again')}</AppLink></p>}
+          {!checkoutEnded && subscription.billingStatus === 'failed' && <p>{t('本期扣款未成功，未延长 Pro。请联系客服核对后处理，系统不会重复发起本期扣款。', 'This charge failed and Pro was not extended. Contact support to reconcile it; the system will not submit this cycle again automatically.')}</p>}
           {subscription.state !== 'terminated' && <button type="button" className="mem-contact-save" disabled={loading || busyId !== null || !data.managementAvailable} onClick={() => setConfirm(subscription)}>
             {busyId === subscription.id ? t('正在申请取消…', 'Requesting cancellation…')
               : checkout ? (subscription.cancellationRequested ? t('重试关单', 'Retry closing order') : t('关闭付款订单', 'Close payment order'))
@@ -207,9 +207,9 @@ export default function SubscriptionPage() {
         {owner ? <SubscriptionManager key={owner} /> : <p><AppLink href={`/account${nextQuery(pathname)}`} prefetch={false}>{t('登录后管理自动续费', 'Sign in to manage auto-renewal')}</AppLink></p>}
       </>}
       {commerceRestricted === false && <p>{t('取消后权益保留至到期。', 'Access continues through the paid period after cancellation.')}</p>}
-      <nav className="mem-service-links" aria-label={t('会员服务', 'Membership services')}>
+      <nav className="mem-service-links" aria-label={t('Pro 服务', 'Pro services')}>
         <AppLink href="/membership/renewal-terms" prefetch={false}>{t(MEMBERSHIP_COPY.agreement.zh, MEMBERSHIP_COPY.agreement.en)}</AppLink>
-        <AppLink href="/membership" prefetch={false}>{t('会员权益与有效期', 'Membership benefits and validity')}</AppLink>
+        <AppLink href="/membership" prefetch={false}>{t('Pro 权益与有效期', 'Pro benefits and validity')}</AppLink>
       </nav>
     </main>
   );

@@ -65,7 +65,7 @@ export function wcaTeacherRelationKey(studentWcaId: string, eventId: string): st
 function teacherErrorMessage(caught: unknown): string {
   const message = caught instanceof Error ? caught.message : '';
   const known: Record<string, { zh: string; en: string }> = {
-    'active membership required': { zh: '只有有效会员可以登记老师关系', en: 'An active membership is required to manage teacher relations' },
+    'active membership required': { zh: '只有有效 Pro 可以登记老师关系', en: 'An active Pro subscription is required to manage teacher relations' },
     'teacher already set': { zh: '这位选手在该项目已有老师，不能直接覆盖', en: 'This cuber already has a teacher for this event' },
     'a person cannot be their own teacher': { zh: '不能把选手本人设为老师', en: 'A cuber cannot be their own teacher' },
     'student not found': { zh: '未找到这位选手', en: 'Cuber not found' },

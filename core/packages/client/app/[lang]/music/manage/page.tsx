@@ -185,13 +185,13 @@ export default function MusicManagePage() {
     <header className="music-header">
       <div>
         <h1>{isAdmin ? tr({ zh: '审核与管理', en: 'Review & manage' }) : tr({ zh: '我的上传', en: 'My uploads' })}</h1>
-        <p>{isAdmin ? tr({ zh: '管理静态曲库与会员上传内容。', en: 'Manage the library and member uploads.' }) : tr({ zh: '查看审核状态、修改待审核内容，或删除自己上传的音乐（包括已发布曲目）。', en: 'Check review status, edit pending uploads, or delete your own music, including published tracks.' })}</p>
+        <p>{isAdmin ? tr({ zh: '管理静态曲库与 Pro 上传内容。', en: 'Manage the library and Pro uploads.' }) : tr({ zh: '查看审核状态、修改待审核内容，或删除自己上传的音乐（包括已发布曲目）。', en: 'Check review status, edit pending uploads, or delete your own music, including published tracks.' })}</p>
         <AppLink href="/music" className="music-credits-link">{tr({ zh: '打开音乐播放器', en: 'Open music player' })}<span aria-hidden="true">→</span></AppLink>
       </div>
     </header>
 
-    {membershipLoading ? <p className="music-state">{tr({ zh: '正在确认会员状态…', en: 'Checking membership…' })}</p>
-      : !isMember ? <p className="music-state">{tr({ zh: '会员可以上传和管理音乐。', en: 'Members can upload and manage music.' })}{' '}<button type="button" className="music-text-button" onClick={() => requireMembership()}>{tr({ zh: '上传与管理音乐', en: 'Upload & manage music' })}</button></p>
+    {membershipLoading ? <p className="music-state">{tr({ zh: '正在确认 Pro 状态…', en: 'Checking Pro status…' })}</p>
+      : !isMember ? <p className="music-state">{tr({ zh: 'Pro 可以上传和管理音乐。', en: 'Pro members can upload and manage music.' })}{' '}<button type="button" className="music-text-button" onClick={() => requireMembership()}>{tr({ zh: '上传与管理音乐', en: 'Upload & manage music' })}</button></p>
         : loading ? <ClientLoadStatus label={{ zh: '正在载入曲库…', en: 'Loading library…' }} />
           : <div className="music-manager-layout" ref={layoutRef}>
             <div className="music-manager-list" id={`${prefix}-list`} ref={listRef} aria-label={tr({ zh: '曲库内容', en: 'Library content' })}>

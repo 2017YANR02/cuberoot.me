@@ -566,7 +566,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
         uid: authUser.uid, at: Date.now(), form, timeInput, avgInput,
       }));
     } catch {
-      setVideoUploadError(tr({ zh: '无法暂存表单，请保存内容后再开通会员。', en: 'Could not save this draft. Save your work before joining.' }));
+      setVideoUploadError(tr({ zh: '无法暂存表单，请保存内容后再开通 Pro。', en: 'Could not save this draft. Save your work before subscribing to Pro.' }));
       return;
     }
     requireMembership();
@@ -2892,7 +2892,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                       {tr({ zh: '作为本次复盘视频', en: 'Use for this submission' })}
                     </button>}
                     {!isMember && <button type="button" className="submit-reuse-btn" onClick={requestVideoMembership}>
-                      {tr({ zh: '开通会员保存视频', en: 'Join to save videos' })}
+                      {tr({ zh: '开通 Pro 保存视频', en: 'Get Pro to save videos' })}
                     </button>}
                   </div>
                   {videoLinkEntry}

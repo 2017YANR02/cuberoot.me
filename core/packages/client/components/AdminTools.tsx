@@ -135,7 +135,7 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
     { value: 'superadmin' as const, label: t('超级管理员', 'Super administrator') },
     { value: 'admin' as const, label: t('管理员', 'Administrator') },
     { value: 'user' as const, label: t('普通用户', 'Regular user') },
-    { value: 'member' as const, label: t('会员', 'Member') },
+    { value: 'member' as const, label: t('Pro', 'Pro') },
     { value: 'guest' as const, label: t('访客', 'Guest') },
   ];
   const run = async (role?: TestRole) => {

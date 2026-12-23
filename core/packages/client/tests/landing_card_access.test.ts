@@ -566,7 +566,7 @@ describe('homepage development cards', () => {
       }
       await search('no-match');
       expect(ids('individual')).toEqual([]);
-      expect(section('individual').querySelector('[role="status"]')?.textContent).toBe('没有匹配的会员');
+      expect(section('individual').querySelector('[role="status"]')?.textContent).toBe('没有匹配的 Pro');
       await act(async () => section('individual').querySelector<HTMLButtonElement>('[aria-label="清除"]')!.click());
       expect(ids('individual')).toEqual(expected);
       await search('  ');

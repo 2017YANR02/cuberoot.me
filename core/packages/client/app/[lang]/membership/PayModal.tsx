@@ -288,11 +288,11 @@ export default function PayModal({ plan, channels, isZh, onClose, onPaid, renewa
           </>
         ) : renewalResult?.status === 'paid' ? (
           <div role="status">
-            <p>{tr({ zh: '付款成功，会员已开通。', en: 'Payment received. Your membership is active.' })}</p>
+            <p>{tr({ zh: '付款成功，Pro 已开通。', en: 'Payment received. Your Pro access is active.' })}</p>
             <p>{renewalResult.subscription.state === 'active' && !renewalResult.subscription.cancellationRequested && renewalResult.subscription.syncStatus === 'verified'
               ? tr({ zh: '自动续费已开通。', en: 'Auto-renewal is active.' })
               : renewalResult.subscription.state === 'terminated' ? tr({ zh: '自动续费已取消。', en: 'Auto-renewal has ended.' })
-                : tr({ zh: '自动续费尚未确认。若付款时未开启自动续费，本次仅开通已付会员。', en: 'Auto-renewal is not confirmed. If you left it off at checkout, this payment only activates the paid membership period.' })}</p>
+                : tr({ zh: '自动续费尚未确认。若付款时未开启自动续费，本次仅开通已付周期的 Pro。', en: 'Auto-renewal is not confirmed. If you left it off at checkout, this payment only activates the paid Pro period.' })}</p>
             <AppLink href="/membership/subscription" prefetch={false}>{tr({ zh: '管理自动续费', en: 'Manage auto-renewal' })}</AppLink>
           </div>
         ) : (

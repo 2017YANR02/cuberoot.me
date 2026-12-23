@@ -64,7 +64,7 @@ describe('membership in the WeChat browser', () => {
 
     await act(async () => reply({ miniprogram }));
     if (miniprogram) {
-      expect(host.textContent).toContain('小程序内暂不提供会员购买服务');
+      expect(host.textContent).toContain('小程序内暂不提供 Pro 购买服务');
       expect(mocks.listPlans).not.toHaveBeenCalled();
       expect(host.querySelector('.mem-plan-cta')).toBeNull();
     } else {

@@ -103,10 +103,10 @@ function TrailFilmDialog({ wcaId, linkHref, commerceRestricted, close }: Props &
     if (!view) return <p>{t('正在读取…', 'Loading…')}</p>;
     switch (view.state) {
       case 'link':
-        return <><p>{t('绑定本人 WCA 账号后，Pro 会员可以生成自己的影片。', 'Link your WCA account to create your own film with Pro.')}</p>
+        return <><p>{t('绑定本人 WCA 账号后，Pro 可以生成自己的影片。', 'Link your WCA account to create your own film with Pro.')}</p>
           <AppLink className="trail-film-action" href={linkHref} prefetch={false}>{t('绑定 WCA 账号', 'Link WCA account')}</AppLink></>;
       case 'subscribe':
-        return <><p>{t('Pro 会员可将自己的参赛足迹、地区热力图和纪录制作成影片。', 'With Pro, turn your competitions, regional heat map and records into a personal film.')}</p>
+        return <><p>{t('Pro 可将自己的参赛足迹、地区热力图和纪录制作成影片。', 'With Pro, turn your competitions, regional heat map and records into a personal film.')}</p>
           {!commerceRestricted && <button type="button" className="trail-film-action" onClick={() => openMembership({ requireActive: true })}>
             {t('订阅 Pro', 'Subscribe to Pro')}
           </button>}</>;

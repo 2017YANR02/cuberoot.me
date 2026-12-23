@@ -49,7 +49,7 @@ export default function MemberContact({ membership, onSaved }: Props) {
     })}</h3>
       <p className="mem-contact-hint">
         {tr({
-          zh: '选填。到期前用于提醒续费,或在 WCA 登录失效时帮你找回会员资格。',
+          zh: '选填。到期前用于提醒续费,或在 WCA 登录失效时帮你找回 Pro 资格。',
           en: 'Optional. Used to remind you before expiry, or to restore your membership if WCA sign-in breaks.'
         })}
       </p>

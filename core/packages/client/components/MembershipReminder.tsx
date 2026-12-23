@@ -71,8 +71,8 @@ export function useMembershipReminder() {
         <Crown size={17} className="page-notice-icon" aria-hidden />
         <span className="page-notice-body">
           {exp.expired
-            ? tr({ zh: '你的 Pro 会员已到期', en: 'Your Pro membership has expired' })
-            : tr({ zh: 'Pro 会员还有 {n} 天到期', en: 'Your Pro membership expires in {n} day(s)' })
+            ? tr({ zh: '你的 Pro 已到期', en: 'Your Pro subscription has expired' })
+            : tr({ zh: 'Pro 还有 {n} 天到期', en: 'Your Pro subscription expires in {n} day(s)' })
               .replace('{n}', String(Math.max(0, exp.daysLeft ?? 0)))}
         </span>
         <span>{tr({ zh: '续费', en: 'Renew' })}</span>

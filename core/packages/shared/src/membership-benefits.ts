@@ -72,14 +72,14 @@ export const DEFAULT_MEMBERSHIP_BENEFITS: MembershipBenefit[] = [
   {
     "en": "Join the CubeRoot member group",
     "id": "vip_group",
-    "zh": "加入魔方根会员群",
+    "zh": "加入魔方根 Pro 群",
     "group": "common",
     "enabled": true
   },
   {
     "en": "Share QR codes in the CubeRoot member group",
     "id": "group_qr_sharing",
-    "zh": "在魔方根会员群分享二维码",
+    "zh": "在魔方根 Pro 群分享二维码",
     "group": "common",
     "enabled": true
   },

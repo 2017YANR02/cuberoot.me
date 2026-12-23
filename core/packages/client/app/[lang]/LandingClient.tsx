@@ -893,8 +893,8 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
   };
 
   const renderMemberSections = (adminArea = false) => ([
-    { id: 'enterprise', enterprise: true, eyebrow: tr({ zh: '企业', en: 'Enterprise' }), title: tr({ zh: '企业会员', en: 'Enterprise members' }) },
-    { id: 'individual', enterprise: false, eyebrow: tr({ zh: '个人', en: 'Individual' }), title: tr({ zh: '个人会员', en: 'Individual members' }) },
+    { id: 'enterprise', enterprise: true, eyebrow: tr({ zh: '企业', en: 'Enterprise' }), title: tr({ zh: '企业 Pro', en: 'Enterprise Pro' }) },
+    { id: 'individual', enterprise: false, eyebrow: tr({ zh: '个人', en: 'Individual' }), title: tr({ zh: '个人 Pro', en: 'Personal Pro' }) },
   ] as const).map((section) => {
     const lockId = HOME_MEMBER_SECTION_IDS[section.id];
     const locked = cardLocks[lockId] ?? true;
@@ -919,7 +919,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
             placeholder={tr({ zh: '搜索姓名、WCA ID 或 VIP 编号', en: 'Search name, WCA ID or VIP number' })}
             ariaLabel={tr({ zh: `搜索${section.title}`, en: `Search ${section.title.toLowerCase()}` })}
           />
-          {members.length === 0 && <div className="section-sub" role="status">{tr({ zh: '没有匹配的会员', en: 'No matching members' })}</div>}
+          {members.length === 0 && <div className="section-sub" role="status">{tr({ zh: '没有匹配的 Pro', en: 'No matching Pro members' })}</div>}
         </div>
         {members.length > 0 && (
           <div className="landing-members">

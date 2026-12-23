@@ -88,7 +88,7 @@ it.each(['pending', 'active'] as const)('keeps payment and %s authorization sepa
     subscription: { state: contractState, syncStatus: contractState === 'active' ? 'verified' : 'unavailable', cancellationRequested: false } });
   await render(); await start();
   expect(onPaid).toHaveBeenCalledTimes(1);
-  expect(host.textContent).toContain('付款成功，会员已开通');
+  expect(host.textContent).toContain('付款成功，Pro 已开通');
   expect(host.textContent).toContain(contractState === 'active' ? '自动续费已开通' : '自动续费尚未确认');
   if (contractState === 'pending') expect(host.textContent).not.toContain('自动续费已开通');
 });

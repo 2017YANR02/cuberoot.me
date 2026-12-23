@@ -245,7 +245,7 @@ export default function MembershipPage() {
         </header>
         <p className="mem-empty">
           {tr({
-            zh: '小程序内暂不提供会员购买服务。',
+            zh: '小程序内暂不提供 Pro 购买服务。',
             en: 'Membership purchases are not available in the Mini Program.',
           })}
         </p>
@@ -306,7 +306,7 @@ export default function MembershipPage() {
     </>;
   }
 
-  const manageMembersLabel = tr({ zh: '会员管理', en: 'Manage memberships' });
+  const manageMembersLabel = tr({ zh: 'Pro 管理', en: 'Manage Pro' });
   const personalSettings = activeMember && membership && (
     <>
       <MemberProfileEditor profile={membership}
@@ -346,15 +346,15 @@ export default function MembershipPage() {
             {membership.vipId && <><strong>{fmtVipId(membership.vipId)}</strong>{' '}</>}
             {membership.lifetime
               ? (membership.source === 'manual'
-                ? tr({ zh: '你是 Pro 个人永久会员（永久免费），已解锁全部个人版权益。', en: 'You have complimentary Pro Personal Lifetime membership with full personal Pro benefits.' })
-                : tr({ zh: '你是 Pro 个人永久会员，感谢长期的支持 ♡', en: "You're a Pro Personal Lifetime member — thank you for the support ♡" }))
+                ? tr({ zh: '你是个人永久 Pro（永久免费），已解锁全部个人版权益。', en: 'You have complimentary Personal Lifetime Pro with full personal Pro benefits.' })
+                : tr({ zh: '你是个人永久 Pro，感谢长期的支持 ♡', en: "You're a Personal Lifetime Pro member — thank you for the support ♡" }))
               : expiry?.expired
-              ? tr({ zh: '会员已于 {d} 到期', en: 'Membership expired on {d}'
+              ? tr({ zh: 'Pro 已于 {d} 到期', en: 'Pro expired on {d}'
             }).replace('{d}', fmtDate(membership.expiresAt))
               : expiry?.expiringSoon
-              ? tr({ zh: '会员还有 {n} 天到期({d})', en: 'Expires in {n} day(s) — {d}'
+              ? tr({ zh: 'Pro 还有 {n} 天到期({d})', en: 'Expires in {n} day(s) — {d}'
             }).replace('{n}', String(Math.max(0, expiry.daysLeft ?? 0))).replace('{d}', fmtDate(membership.expiresAt))
-              : tr({ zh: '会员有效期至 {d}', en: 'Member until {d}'
+              : tr({ zh: 'Pro 有效期至 {d}', en: 'Pro active until {d}'
             }).replace('{d}', fmtDate(membership.expiresAt))}
           </span>
           {!membership.lifetime && !membership.planSlug?.startsWith('enterprise_') && (expiry?.expiringSoon || expiry?.expired) && (
@@ -372,7 +372,7 @@ export default function MembershipPage() {
 
       {justPaid && (
         <div className="mem-paid-banner">
-          <Check size={15} /> {tr({ zh: '支付成功,会员已开通!', en: 'Payment received — your membership is active!'
+          <Check size={15} /> {tr({ zh: '支付成功，Pro 已开通！', en: 'Payment received — your Pro access is active!'
         })}
         </div>
       )}
@@ -392,7 +392,7 @@ export default function MembershipPage() {
           <p className="mem-sub">
             {membership?.source === 'manual'
               ? tr({ zh: '你的账号已开通永久免费个人版 Pro，无需付费或续费。', en: 'Your account has complimentary personal Pro lifetime access — no payment or renewal needed.' })
-              : tr({ zh: '你已经是永久会员，无需再次购买。', en: 'You already have lifetime membership — nothing to buy.' })}
+              : tr({ zh: '你已经是永久 Pro，无需再次购买。', en: 'You already have Lifetime Pro — nothing to buy.' })}
           </p>
           {renderPerks(universalPerks, 'common')}
         </section>
@@ -447,7 +447,7 @@ export default function MembershipPage() {
         {personalSettings}
       </details> : personalSettings)}
 
-      <nav className="mem-service-links mem-service-links--main" aria-label={tr({ zh: '会员服务', en: 'Membership services' })}>
+      <nav className="mem-service-links mem-service-links--main" aria-label={tr({ zh: 'Pro 服务', en: 'Pro services' })}>
         <AppLink href="/membership/subscription" prefetch={false}>{tr(MEMBERSHIP_COPY.manage)}</AppLink>
         <AppLink href="/membership/renewal-terms" prefetch={false}>{tr(MEMBERSHIP_COPY.agreement)}</AppLink>
       </nav>

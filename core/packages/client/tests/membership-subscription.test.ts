@@ -187,7 +187,7 @@ describe('membership subscription cancellation', () => {
     expect(button('重试关单').disabled).toBe(false);
     await click('刷新状态');
     expect(host.textContent).toContain('首笔付款未完成，订单已结束');
-    expect(host.textContent).toContain('返回会员页重新购买');
+    expect(host.textContent).toContain('返回 Pro 页面重新购买');
   });
   it('clears private records and confirmations immediately on logout', async () => {
     await render(); await click('取消自动续费');

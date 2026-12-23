@@ -66,7 +66,7 @@ export default function GalleryPage() {
         <BackHome />
         <h1>{tr({ zh: '图库', en: 'Gallery' })}</h1>
         <p>{tr({
-          zh: '魔方插画、视频素材，以及会员分享的比赛与生活照片。',
+          zh: '魔方插画、视频素材，以及 Pro 分享的比赛与生活照片。',
           en: 'Cubing illustrations, video assets and member photos of competitions and everyday life.',
         })}</p>
       </header>
@@ -121,8 +121,8 @@ export default function GalleryPage() {
       ) : !membershipLoading && (
         <div className="gallery-member-gate">
           <p>{user
-            ? tr({ zh: '会员可上传最多 8 张照片，并随时管理展示内容。', en: 'Members can upload up to 8 photos and manage what is shown.' })
-            : tr({ zh: '登录并开通会员后，可上传照片到图库。', en: 'Sign in and become a member to upload photos to the gallery.' })}</p>
+            ? tr({ zh: 'Pro 可上传最多 8 张照片，并随时管理展示内容。', en: 'Pro members can upload up to 8 photos and manage what is shown.' })
+            : tr({ zh: '登录并开通 Pro 后，可上传照片到图库。', en: 'Sign in and subscribe to Pro to upload photos to the gallery.' })}</p>
           <button type="button" onClick={() => requireMembership()} className="gallery-member-link">
             {tr({ zh: '上传照片', en: 'Upload photos' })}
           </button>
@@ -132,7 +132,7 @@ export default function GalleryPage() {
       {hasAdminAccess(user) && <GalleryReviewPanel key={`review:${user?.uid}:${user?.wcaId}`} onReviewed={() => { refresh(); void loadPhotos(); }} />}
 
       <section className="gallery-collection" aria-labelledby="gallery-collection-title">
-        <h2 id="gallery-collection-title">{tr({ zh: '会员照片', en: 'Member photos' })}</h2>
+        <h2 id="gallery-collection-title">{tr({ zh: 'Pro 照片', en: 'Pro photos' })}</h2>
         {loading ? (
           <ContentSkeleton variant="cards" media columns={4} rows={4} aspectRatio="3 / 4" label={tr({ zh: '正在加载图库…', en: 'Loading the gallery…' })} />
         ) : failed ? (
@@ -141,7 +141,7 @@ export default function GalleryPage() {
             <button className="gallery-retry" type="button" onClick={() => void loadPhotos()}>{tr({ zh: '重试', en: 'Try again' })}</button>
           </div>
         ) : photos.length === 0 ? (
-          <p className="gallery-state">{tr({ zh: '还没有会员公开照片。', en: 'No members have shared public photos yet.' })}</p>
+          <p className="gallery-state">{tr({ zh: '还没有 Pro 公开照片。', en: 'No Pro members have shared public photos yet.' })}</p>
         ) : (
           <div className="gallery-grid">
             {photos.map((photo) => {

@@ -11,12 +11,12 @@ export function MembershipBadge({ lifetime, size = 13, className, t, full = fals
   t: AccountTranslate;
   full?: boolean;
 }) {
-  const label = lifetime ? t('永久会员', 'Lifetime member') : t('Pro 会员', 'Pro member');
+  const label = lifetime ? t('永久 Pro', 'Lifetime Pro') : 'Pro';
   return (
     <span className={`membership-badge${lifetime ? ' is-lifetime' : ''}${className ? ' ' + className : ''}`}
       title={full ? undefined : label}>
       <Crown size={size} fill={full ? 'currentColor' : 'none'} aria-hidden="true" />
-      {full ? label : lifetime ? t('永久会员', 'Lifetime') : 'Pro'}
+      {full ? label : lifetime ? t('永久 Pro', 'Lifetime Pro') : 'Pro'}
     </span>
   );
 }
@@ -33,7 +33,7 @@ export function AccountMembershipLabel({ membership, t }: {
   return (
     <span className={known ? 'account-pro-action' : 'account-pro-info'}>
       <Crown size={17} aria-hidden="true" />
-      {!known ? t('会员中心', 'Membership') : membership ? t('续费 Pro', 'Renew Pro') : t('订阅 Pro', 'Subscribe to Pro')}
+      {!known ? t('Pro 中心', 'Pro') : membership ? t('续费 Pro', 'Renew Pro') : t('订阅 Pro', 'Subscribe to Pro')}
     </span>
   );
 }

@@ -6831,7 +6831,7 @@ children: <>
                     ? ({ zh: '账号与安全', en: 'Account & security' })[language]
                     : accountPage === 'notifications' ? ({ zh: '消息', en: 'Notifications' })[language]
                     : accountPage === 'competition-announcements' ? copy.competitionAnnouncements
-                    : accountPage === 'membership' ? ({ zh: '会员中心', en: 'Membership' })[language]
+                    : accountPage === 'membership' ? ({ zh: 'Pro 中心', en: 'Pro' })[language]
                       : ({ zh: '我的空间', en: 'My space' })[language]}</strong>
                 </header>
               )}

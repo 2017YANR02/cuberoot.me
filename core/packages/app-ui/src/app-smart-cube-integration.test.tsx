@@ -655,10 +655,10 @@ describe('installed App GAN lifecycle integration', () => {
     { label: 'Competition notifications', route: '/en/notifications?settings=competition' },
     { label: 'My space', route: '/en/account', preview: true },
     { label: 'Account & security', route: '/en/account?view=signin', preview: true },
-    { label: 'Membership', route: '/en/membership', preview: true },
+    { label: 'Pro', route: '/en/membership', preview: true },
     { label: 'Subscribe to Pro', route: '/en/membership', preview: true, membership: null },
-    { label: 'Pro member', route: '/en/membership', preview: true, membership: { active: true, lifetime: false } },
-    { label: 'Lifetime member', route: '/en/membership', preview: true, membership: { active: true, lifetime: true } },
+    { label: 'Pro', route: '/en/membership', preview: true, membership: { active: true, lifetime: false } },
+    { label: 'Lifetime Pro', route: '/en/membership', preview: true, membership: { active: true, lifetime: true } },
     { label: 'Renew Pro', route: '/en/membership', preview: true, membership: { active: false, lifetime: false } },
     { label: 'Notifications', route: '/en/notifications', preview: true },
     { label: 'Competition notifications', route: '/en/notifications?settings=competition', preview: true },
@@ -687,7 +687,7 @@ describe('installed App GAN lifecycle integration', () => {
       const button = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action, .installed-account-membership')]
         .find(button => button.textContent?.trim() === label)!;
       await act(async () => button.click());
-      expect(container.querySelector('.installed-account-detail-header strong')?.textContent).toBe(route === '/en/membership' ? 'Membership' : label);
+      expect(container.querySelector('.installed-account-detail-header strong')?.textContent).toBe(route === '/en/membership' ? 'Pro' : label);
     } else {
       await act(async () => tap!({ kind: 'inbox', link: '/notifications', notificationId: '42', recipientUid: '7' }));
     }
