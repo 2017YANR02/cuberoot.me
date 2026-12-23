@@ -43,7 +43,7 @@ async function loadMediaInfo() {
 }
 import { readVideoTimeline, type VideoTimeline } from '@/lib/video-tools/video-timeline';
 import { planVideoExport, verifyVideoExport } from '@/lib/video-tools/export-timing';
-import { exportVideoClip, exportVideoFrame } from '@/lib/video-tools/export';
+import { encodeVideoFrame, exportVideoClip, exportVideoFrame } from '@/lib/video-tools/export';
 import { useFrameBuffer, IS_MOBILE } from './useFrameBuffer';
 import { VideoInfoButton, DecodeErrorCard, LoadingProgressOverlay } from './VideoInfoPanels';
 import { FrameCountDiag } from './FrameCountDiag';
@@ -2150,6 +2150,11 @@ export default function FrameCountPage({ active, onReconstruct }: {
 
   const endFrame = trimEnd || totalFrames;
   const canReconstruct = videoFile && readyFile === videoFile && videoFps > 0 && endFrame > trimStart;
+  const sourceCrop = cropRect ? {
+    x: cropRect.left / 100, y: cropRect.top / 100,
+    width: (100 - cropRect.left - cropRect.right) / 100,
+    height: (100 - cropRect.top - cropRect.bottom) / 100,
+  } : undefined;
   function reconstruct() {
     if (!canReconstruct || !videoFile) return;
     const duration = timeline?.duration ?? videoRef.current?.duration;
@@ -2160,11 +2165,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
     onReconstruct({
       file: videoFile,
       range: end > start ? { start, end } : { start: trimStart / videoFps, end: estimatedEnd },
-      crop: cropRect ? {
-        x: cropRect.left / 100, y: cropRect.top / 100,
-        width: (100 - cropRect.left - cropRect.right) / 100,
-        height: (100 - cropRect.top - cropRect.bottom) / 100,
-      } : undefined,
+      crop: sourceCrop,
       transform: imageTransform,
     });
   }
@@ -2281,12 +2282,12 @@ export default function FrameCountPage({ active, onReconstruct }: {
               canvas.height = bitmap.height;
               canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
               setUseCanvasDisplay(true);
-              return;
+              return encodeVideoFrame(canvas, sourceCrop, imageTransform);
             }
             if (!video.seeking && video.readyState >= 2 && video.videoWidth > 0
               && (timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps)) === frame) {
               setUseCanvasDisplay(false);
-              return;
+              return encodeVideoFrame(video, sourceCrop, imageTransform);
             }
           }
           throw new Error('Frame not ready');

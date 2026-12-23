@@ -25,7 +25,7 @@ const paint = () => new Promise<void>(resolve => requestAnimationFrame(() => res
 
 export default function ReviewCapture({ label, solve, fps, method, total, seek, busy, setBusy, ready }: {
   label: string; solve: Solve; fps: number; method: StartFrameMethod; total: number;
-  seek: (frame: number, index: number) => Promise<void>; busy: boolean; setBusy: (v: boolean) => void; ready: boolean;
+  seek: (frame: number, index: number) => Promise<Blob | null>; busy: boolean; setBusy: (v: boolean) => void; ready: boolean;
 }) {
   const t = useT();
   const bar = useRef<HTMLDivElement>(null);
@@ -55,7 +55,8 @@ export default function ReviewCapture({ label, solve, fps, method, total, seek, 
       await document.fonts.ready;
       const snapshot = async (frame: number, index: number, name: string) => {
         setStep(name + ' #' + frame);
-        await seek(frame, index);
+        const video = await seek(frame, index);
+        if (!video?.size) throw new Error('No video frame');
         await paint();
         await paint();
         if (!page.isConnected || document.hidden) throw new Error('Not visible');
@@ -68,7 +69,7 @@ export default function ReviewCapture({ label, solve, fps, method, total, seek, 
             !(el instanceof HTMLCanvasElement && getComputedStyle(el).display === 'none'),
         });
         if (!image?.size) throw new Error('No image');
-        return image;
+        return { page: image, video };
       };
       const first = await snapshot(start, 0, t('起表帧', 'Start frame'));
       const last = await snapshot(end, solve.marks.length - 1, t('拍表帧', 'Stop frame'));
@@ -85,12 +86,12 @@ export default function ReviewCapture({ label, solve, fps, method, total, seek, 
     <strong>{label}</strong>
     <span role="status">{step || (failed ? t('截图失败，请暂停并确认画面后重试', 'Capture failed. Pause and check both frames.')
       : valid ? t('起表 #', 'Start #') + start + t(' 至拍表 #', ' to stop #') + end
-        : t('导入视频，在拍表帧按 M，核对首尾标记', 'Load a video, press M at the stop, then check both marks'))}</span>
+        : t('导入视频，在拍表帧按 M，检查首尾标记', 'Load a video, press M at the stop, then check both marks'))}</span>
     {!busy && <>
       {!solve.marks.length && <button type="button" className="btn-secondary" onClick={() => window.parent.postMessage({ type: 'review-details' }, location.origin)}>
         {t('仅填记录', 'Notes only')}</button>}
       <button type="button" className="btn-primary" disabled={!valid} onClick={capture}>
-        {t('保存两张整页截图', 'Save both page captures')}</button>
+        {t('保存 4 张图片', 'Save 4 images')}</button>
     </>}
   </div>;
 }

@@ -1,21 +1,40 @@
 import { paintMovieLabels, type MovieLabels } from './movie-labels';
 import { paintCaption, type PreparedCaptions, type CaptionStyle } from './recon-captions';
 import type { SolveRange } from '../video-recon/engine/solve-range';
-import type { PixelCrop } from '../video-recon/engine/source-crop';
+import type { VideoImageTransform } from '@/components/VideoImageTools';
+import { cropPixels, type SourceCrop, type PixelCrop } from '../video-recon/engine/source-crop';
 import type { CaptionCube } from './caption-cube';
 import { readVideoTimeline } from './video-timeline';
 import { planVideoExport, verifyVideoExport } from './export-timing';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 
-export async function exportVideoFrame(fileName: string, frame: number, canvas?: HTMLCanvasElement | null, video?: HTMLVideoElement) {
-  let png = canvas?.width ? await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png')) : null;
-  if (!png && video?.videoWidth && video.videoHeight) {
-    const capture = document.createElement('canvas');
-    capture.width = video.videoWidth;
-    capture.height = video.videoHeight;
-    capture.getContext('2d')?.drawImage(video, 0, 0);
-    png = await new Promise<Blob | null>(resolve => capture.toBlob(resolve, 'image/png'));
+// Encode the decoded pixels only. Never use a DOM screenshot as a fallback.
+export function encodeVideoFrame(source: HTMLCanvasElement | HTMLVideoElement, crop?: SourceCrop,
+  transform?: VideoImageTransform): Promise<Blob | null> {
+  const width = source instanceof HTMLVideoElement ? source.videoWidth : source.width;
+  const height = source instanceof HTMLVideoElement ? source.videoHeight : source.height;
+  if (!width || !height) return Promise.resolve(null);
+  const { rotation = 0, flipH = false, flipV = false } = transform ?? {};
+  const area = cropPixels(crop, width, height);
+  if (source instanceof HTMLCanvasElement && !area && !rotation && !flipH && !flipV) {
+    return new Promise(resolve => source.toBlob(resolve, 'image/png'));
   }
+  const rect = area ?? { x: 0, y: 0, width, height };
+  const capture = document.createElement('canvas');
+  capture.width = rotation % 180 ? rect.height : rect.width;
+  capture.height = rotation % 180 ? rect.width : rect.height;
+  const ctx = capture.getContext('2d');
+  if (!ctx) return Promise.resolve(null);
+  ctx.translate(capture.width / 2, capture.height / 2);
+  ctx.rotate(rotation * Math.PI / 180);
+  ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
+  ctx.drawImage(source, rect.x, rect.y, rect.width, rect.height, -rect.width / 2, -rect.height / 2, rect.width, rect.height);
+  return new Promise(resolve => capture.toBlob(resolve, 'image/png'));
+}
+
+export async function exportVideoFrame(fileName: string, frame: number, canvas?: HTMLCanvasElement | null, video?: HTMLVideoElement) {
+  let png = canvas?.width ? await encodeVideoFrame(canvas) : null;
+  if (!png && video) png = await encodeVideoFrame(video);
   if (!png) return false;
   downloadBlob(`${fileName.replace(/\.[^.]+$/, '')}.frame_${frame}.png`, png);
   return true;
