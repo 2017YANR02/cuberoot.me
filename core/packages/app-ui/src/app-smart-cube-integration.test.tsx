@@ -907,13 +907,18 @@ describe('installed App GAN lifecycle integration', () => {
       await clickText('[role="option"]', 'Recall');
     } else {
       await clickText('[role="option"]', 'Selected cases');
-      await vi.waitFor(async () => { await settle(); expect(container.querySelector('.trainer-start-btn')).toBeTruthy(); });
+    }
+    // InstalledPractice is lazy. Finish loading it inside act before interacting
+    // or tearing down the app so a cold import cannot leak into the next case.
+    await act(async () => vi.dynamicImportSettled());
+    if (method !== 'Recall') {
+      await vi.waitFor(async () => { await settle(); expect(container.querySelector('.trainer-start-btn')).toBeTruthy(); }, { timeout: 5_000 });
       await act(async () => container.querySelector<HTMLButtonElement>('.trainer-start-btn')!.click());
     }
     await vi.waitFor(async () => {
       await settle();
       expect(container.querySelector(method === 'Recall' ? '.srs-root' : '.trainer-timer')).toBeTruthy();
-    });
+    }, { timeout: 5_000 });
     expect(container.querySelector('.installed-practice')?.closest('[hidden]')).toBeNull();
     expect(container.querySelector('.web-surface:not([hidden])')).toBeNull();
     expect(openExternal).not.toHaveBeenCalled();
@@ -929,7 +934,7 @@ describe('installed App GAN lifecycle integration', () => {
     await act(async () => move("R'", 2_500));
     expect(useTrainerStore.getState().solves).toMatchObject([{ ms: 500 }]);
     expect(saved()).toHaveLength(0);
-  });
+  }, 30_000);
 
   it('edits and persists layout while blocking cube auto-start, and Back exits editing', async () => {
     const gear = container.querySelector<HTMLButtonElement>('.timer-solo-topbar .settings-popover-trigger')!;
