@@ -54,7 +54,7 @@ describe.skipIf(process.env.DB_NAME !== 'timing_review_test' || process.env.DB_U
     if (created) await sql`DROP TABLE IF EXISTS notifications, timing_reports, timing_review_chunks, timing_reviews, app_users`;
     await sql.end();
   });
-  it('requires a current WCA binding for all records, reports and shared images', async () => {
+  it('requires a current WCA binding for private records, personal reports and writes', async () => {
     for (const token of ['', signSession({ uid: 4 }), signSession({ uid: 4, wcaId: subject }), signSession({ uid: 3, wcaId: subject }),
       jwt.sign({ uid: 1, wcaId: ADMIN_WCA_IDS[0], previewId: 'test' }, JWT_SECRET, { expiresIn: 60 })]) {
       for (const [method, target] of [['GET', subject], ['GET', 'report/' + subject], ['PUT', subject], ['DELETE', subject], ['GET', part + 0], ['PUT', part + 0]]) {
@@ -62,10 +62,10 @@ describe.skipIf(process.env.DB_NAME !== 'timing_review_test' || process.env.DB_U
         expect(res.status).toBe(token ? 403 : 401);
         expect(res.headers.get('cache-control')).toContain('no-store');
       }
-      for (const target of [subject + '/Test2026/333/f/2', 'image/' + file.id + '/start']) {
-        const res = await app.request('/v1/timing-reports/' + target, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
-        expect(res.status).toBe(token ? 403 : 401);
-      }
+      const res = await app.request('/v1/timing-reports/' + subject, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('cache-control')).toContain('no-store');
+      expect(await res.json()).toEqual([]);
     }
   });
   it('keeps drafts separate, snapshots only approved fields and revokes images on withdrawal', async () => {
@@ -74,11 +74,13 @@ describe.skipIf(process.env.DB_NAME !== 'timing_review_test' || process.env.DB_U
     const view = (url: string) => app.request(url, { headers: { Authorization: 'Bearer ' + viewer } });
     const report = 'report/' + subject;
     const publicPath = '/v1/timing-reports/' + subject + '/Test2026/333/f/2';
-    const read = async () => (await view(publicPath)).json();
+    const read = async () => (await app.request(publicPath)).json();
+    const summary = async () => (await app.request('/v1/timing-reports/' + subject)).json();
     const draft = { ...entry, issues: ['touch'], rules: 'secret', recommendation: 'private',
       files: [], submitted: true, publication: { reporter: 'forged', images: true } };
     expect((await request('PUT', subject, draft, member)).status).toBe(200);
     expect(await read()).toEqual([]);
+    expect(await summary()).toEqual([]);
     expect(await (await request('GET', report, undefined, viewer)).json()).toEqual([]);
     expect(await (await request('GET', report, undefined, member)).json()).toMatchObject([{ issues: ['touch'], state: 'pending' }]);
     expect(await (await request('GET', report)).json()).toEqual([]);
@@ -91,12 +93,14 @@ describe.skipIf(process.env.DB_NAME !== 'timing_review_test' || process.env.DB_U
     expect(await (await request('GET', report)).json()).toEqual([{ ...allowed, state: 'published' }]);
     expect(await (await request('GET', report, undefined, viewer)).json()).toEqual([{ ...allowed, state: 'published' }]);
     await sql`UPDATE app_users SET wca_id=NULL WHERE id=2`;
-    expect((await view(publicPath)).status).toBe(403);
+    expect(await (await view(publicPath)).json()).toEqual([{ ...allowed, reporter: null, images: null }]);
+    expect(await summary()).toEqual([{ ...allowed, state: 'published' }]);
     await sql`UPDATE app_users SET wca_id=${subject} WHERE id=2`;
     expect(await sql`SELECT user_key, actor_key, actor_name, kind FROM notifications`).toEqual([
       { user_key: ADMIN_WCA_IDS[0], actor_key: '', actor_name: '', kind: 'timing_report' }]);
     expect((await request('PUT', subject, { ...draft, version: 2, issues: ['move'] }, member)).status).toBe(200);
     expect(await read()).toEqual([{ ...allowed, reporter: null, images: null }]);
+    expect(await summary()).toEqual([{ ...allowed, state: 'published' }]);
     const share = { ...draft, version: 3, publicationAction: { action: 'publish', named: true, images: true } };
     expect((await request('PUT', subject, share, member)).status).toBe(422);
     const png = await sharp({ create: { width: 10, height: 15, channels: 3, background: 'blue' } }).withMetadata().png().toBuffer();
@@ -111,7 +115,7 @@ describe.skipIf(process.env.DB_NAME !== 'timing_review_test' || process.env.DB_U
     expect(published).toEqual({ ...allowed, reporter: '2000TEST02', images: expect.any(String) });
     const url = '/v1/timing-reports/image/' + published.images + '/';
     for (const end of ['start', 'stop']) {
-      const image = await view(url + end);
+      const image = await app.request(url + end);
       expect(image.status).toBe(200);
       expect(image.headers.get('cache-control')).toContain('no-store');
       expect((await sharp(Buffer.from(await image.arrayBuffer())).metadata()).exif).toBeUndefined();
@@ -119,9 +123,43 @@ describe.skipIf(process.env.DB_NAME !== 'timing_review_test' || process.env.DB_U
     expect((await view(url + 'page')).status).toBe(400);
     expect((await request('PUT', subject, { ...draft, version: 4, files, publicationAction: { action: 'withdraw' } }, member)).status).toBe(200);
     expect(await read()).toEqual([]);
+    expect(await summary()).toEqual([]);
     expect((await view(url + 'start')).status).toBe(404);
     expect(await (await request('GET', report)).json()).toEqual([]);
     expect((await request('DELETE', subject, { ...entry, version: 5 }, member)).status).toBe(200);
+  });
+  it('shares only selected attachments and notes until removed or withdrawn', async () => {
+    const viewer = signSession({ uid: 3, wcaId: '2000TEST02' });
+    const view = (url: string) => app.request('/v1/timing-reports/' + url, { headers: { Authorization: 'Bearer ' + viewer } });
+    const read = async () => (await (await view(subject + '/Test2026/333/f/2')).json())[0];
+    const files = ['start-1.png', 'hidden.png', 'source.mp4'].map((name, i) => ({
+      id: crypto.randomUUID(), name, mime: i === 2 ? 'video/mp4' : 'image/png', size: 1,
+    }));
+    for (const [index, f] of files.entries()) {
+      expect((await request('PUT', 'files/' + f.id + '/0', new Uint8Array([index]))).status).toBe(200);
+    }
+    const draft = { ...entry, files, issues: ['slide'], notes: 'shared note' };
+    const publish = { action: 'publish', named: false, images: false, notes: true, fileIds: [files[0].id, files[2].id] };
+    expect((await request('PUT', subject, { ...draft, publicationAction: { ...publish, fileIds: [crypto.randomUUID()] } })).status).toBe(422);
+    expect((await request('PUT', subject, { ...draft, publicationAction: publish })).status).toBe(200);
+    const report = await read();
+    expect(report).toMatchObject({ reporter: null, notes: draft.notes, attachments: [{ mime: 'image/png' }, { mime: 'video/mp4' }] });
+    for (const f of files) {
+      expect(JSON.stringify(report)).not.toContain(f.id);
+      expect(JSON.stringify(report)).not.toContain(f.name);
+    }
+    const url = 'attachment/' + report.attachments[0].reportId + '/';
+    expect((await app.request('/v1/timing-reports/' + url + '0/0')).status).toBe(200);
+    expect([...(new Uint8Array(await (await view(url + '1/0')).arrayBuffer()))]).toEqual([2]);
+    expect((await view(url + '2/0')).status).toBe(404);
+    expect((await request('PUT', subject, { ...draft, version: 1, files: files.slice(1), notes: 'private edit' })).status).toBe(200);
+    expect((await view(url + '0/0')).status).toBe(404);
+    const updated = await read();
+    expect(updated.notes).toBe(draft.notes);
+    expect(updated.attachments).toHaveLength(1);
+    expect((await request('PUT', subject, { ...draft, files: files.slice(1), version: 2, publicationAction: { action: 'withdraw' } })).status).toBe(200);
+    expect((await view('attachment/' + updated.attachments[0].reportId + '/0/0')).status).toBe(404);
+    expect((await request('DELETE', subject, { ...entry, version: 3 })).status).toBe(200);
   });
   it('saves confirmation without a written outcome', async () => {
     const confirmed = { ...entry, state: 'confirmed', files: [], issues: ['slide', 'touch'], rules: 'A4b, A4b1', recommendation: '+4' };

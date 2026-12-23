@@ -1,6 +1,8 @@
 // This contract must never be part of a public result or reconstruction DTO.
 export const REVIEW_STATES = ['pending', 'clear', 'suspected', 'inconclusive', 'confirmed'] as const;
 export const REVIEW_ISSUES = ['slide', 'touch', 'earlyStop', 'stopForm', 'move', 'other'] as const;
+export const A6C_PENALTIES = ['+2', 'DNF'] as const;
+export type A6cPenalty = typeof A6C_PENALTIES[number];
 export const REVIEW_MIMES = ['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm'] as const;
 export const REVIEW_CHUNK = 1024 * 1024;
 export const REVIEW_MAX_FILE = 256 * REVIEW_CHUNK;
@@ -30,6 +32,8 @@ export interface ReviewFile {
 export interface ReviewData extends ReviewAttempt {
   state: typeof REVIEW_STATES[number];
   issues: (typeof REVIEW_ISSUES[number])[];
+  // One mutually exclusive outcome per attempt.
+  a6cPenalty?: A6cPenalty;
   rules: string;
   recommendation: string;
   start: number | null;
@@ -42,11 +46,25 @@ export interface ReviewData extends ReviewAttempt {
   outcome: string;
   files: ReviewFile[];
 }
+// Legacy entries stored only the total. Infer a choice only when unambiguous.
+export function resolveA6cPenalty(row: Pick<ReviewData, 'issues' | 'a6cPenalty'> & { recommendation?: string }): A6cPenalty | undefined {
+  if (!row.issues.includes('earlyStop')) return undefined;
+  if (row.a6cPenalty || row.issues.includes('move')) return row.a6cPenalty;
+  if (row.recommendation === 'DNF') return 'DNF';
+  const seconds = row.issues.filter(issue => issue !== 'other').length * 2;
+  return row.recommendation === '+' + seconds ? '+2' : undefined;
+}
+
 // This explicit allowlist is shared by the per-attempt view and the admin report.
-export type ReportFacts = ReviewAttempt & Pick<ReviewData, 'start' | 'end' | 'issues'>;
-export type PublicReport = ReportFacts & { reporter: string | null; images: string | null };
+export type ReportFacts = ReviewAttempt & Pick<ReviewData, 'start' | 'end' | 'issues' | 'a6cPenalty'>;
+export type SharedAttachment = Pick<ReviewFile, 'mime' | 'size'> & { reportId: string; index: number };
+export type PublicReport = ReportFacts & {
+  reporter: string | null; images: string | null; notes?: string; attachments?: SharedAttachment[];
+};
 export type ReportLine = ReportFacts & { state: ReviewData['state'] | 'published' };
-export type PublicationAction = { action: 'publish'; named: boolean; images: boolean } | { action: 'withdraw' };
+export type PublicationAction = {
+  action: 'publish'; named: boolean; images: boolean; notes?: boolean; fileIds?: string[];
+} | { action: 'withdraw' };
 
 export function cleanPair(row: Pick<ReviewData, 'files' | 'start' | 'end'>) {
   // Never combine frames from different captures, even when their numbers coincide.
@@ -59,7 +77,7 @@ export function cleanPair(row: Pick<ReviewData, 'files' | 'start' | 'end'>) {
 }
 
 export interface TimingReview extends ReviewData {
-  publication?: { reporter: string | null; images: boolean };
+  publication?: { reporter: string | null; images: boolean; notes?: boolean; fileIds?: string[] };
   version: number;
   updatedAt: string;
 }
