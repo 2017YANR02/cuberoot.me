@@ -2,8 +2,17 @@
   display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px;
   margin:0 4px var(--fc-gap); font-size:.85rem; overflow-wrap:anywhere;
 }
-.fc-private-review span { color:var(--muted-foreground); margin-inline-end:auto; }
+.fc-private-review > span { color:var(--muted-foreground); margin-inline-end:auto; }
+.fc-private-review > [role="alert"] { color:var(--destructive); }
+.fc-save-progress {
+  display:flex; align-items:center; gap:10px; min-height:36px; margin-inline-start:auto;
+  font-variant-numeric:tabular-nums;
+}
+.fc-save-progress progress { width:min(108px, 25vw); height:6px; accent-color:var(--accent); }
 .fc-private-review strong { font-variant-numeric:tabular-nums; }
+.fc-mark-clear { display:inline-flex; align-items:center; gap:5px; }
+.fc-mark-clear svg { color:var(--signal-success); }
+.fc-confirm-clear { background:none; border:0; color:var(--destructive); font:inherit; cursor:pointer; }
 .fc-private-review :is(.btn-primary, .btn-secondary) { font-size:inherit; }
 .fc-private-review :is(.btn-primary, .btn-secondary):disabled { opacity:.5; cursor:default; }
 .frame-count-page:has(.fc-private-review) .fc-solve-header > .fc-solve-btn,

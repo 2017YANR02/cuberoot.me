@@ -5,7 +5,7 @@
  * 数帧工具 — ReconViewer 风格，支持多 Solve 和 Split Mark。
  * 加载本地视频，逐帧控制，标记帧，计算精确时间差。
  */
-import ReviewCapture, { useReviewTarget } from './ReviewCapture';
+import ReviewCapture, { useReviewTarget, visibleFrameCrop } from './ReviewCapture';
 import { inlineReviewVideoProps } from '@cuberoot/timer-ui/video/movie-player';
 import { userErrorMessage } from '@/lib/user-error';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
@@ -2263,7 +2263,8 @@ export default function FrameCountPage({ active, onReconstruct }: {
       {reviewTarget && <ReviewCapture label={reviewTarget.label} solve={activeSolve} fps={videoFps}
         method={startFrameMethod} total={totalFrames} busy={capturing} setBusy={setCapturing}
         ready={!!videoFile && videoFile === readyFile && !cropMode && !decoderDead && !playing}
-        seek={async (frame, index) => {
+        getCrop={() => visibleFrameCrop(videoRef.current, sourceCrop, imageTransform)}
+        seek={async (frame, index, crop) => {
           const video = videoRef.current;
           if (!video || !video.paused) throw new Error('Pause first');
           setSelectedMarkIdx(index);
@@ -2282,12 +2283,12 @@ export default function FrameCountPage({ active, onReconstruct }: {
               canvas.height = bitmap.height;
               canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
               setUseCanvasDisplay(true);
-              return encodeVideoFrame(canvas, sourceCrop, imageTransform);
+              return encodeVideoFrame(canvas, crop, imageTransform);
             }
             if (!video.seeking && video.readyState >= 2 && video.videoWidth > 0
               && (timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps)) === frame) {
               setUseCanvasDisplay(false);
-              return encodeVideoFrame(video, sourceCrop, imageTransform);
+              return encodeVideoFrame(video, crop, imageTransform);
             }
           }
           throw new Error('Frame not ready');
