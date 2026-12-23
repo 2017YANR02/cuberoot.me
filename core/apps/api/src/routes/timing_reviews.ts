@@ -3,7 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { isWcaIdFormat } from '@cuberoot/shared/account';
 import { insertNotifications } from '../utils/notify.js';
-import { ADMIN_WCA_IDS } from '@cuberoot/shared/admin';
+import { ADMIN_WCA_IDS, isAdminWcaId } from '@cuberoot/shared/admin';
 import {
   A6C_PENALTIES, REVIEW_CHUNK, REVIEW_ISSUES, REVIEW_MAX_FILE, REVIEW_MAX_FILES, REVIEW_MIMES, REVIEW_STATES,
   SCREENSHOT_SLOTS, reviewScreenshots, resolveA6cPenalty, reviewKey, type CountedAttempt, type ShareRecipient, type GrantedPhoto, type GrantedReview, type PhotoSharingStatus, type ReportFacts, type ReportLine, type PublicReport, type ReviewData, type TimingReview,
@@ -105,14 +105,25 @@ timingReviewRoutes.get('/timing-reviews/shares/photos', async c => {
   const owner = c.get('reviewOwner');
   const [preview] = await query<Pick<PhotoSharingStatus, 'count' | 'revision'>>(
     ownedPhotos + ' SELECT * FROM preview', [owner]);
-  const viewers = await query<{ uid: string; count: number; ongoing: boolean }>(`
-    SELECT viewer_user_id AS uid, count(*)::int AS count, false AS ongoing FROM timing_photo_shares
-    WHERE owner_user_id=? GROUP BY viewer_user_id
-    UNION ALL
-    SELECT viewer_user_id, 0, true FROM timing_review_shares WHERE owner_user_id=?
-    ORDER BY uid`, [owner, owner]);
+  const viewers = await query<{ uid: string; count: number; ongoing: boolean; name: string | null; wcaId: string | null; wcaName: string | null }>(`
+    WITH viewer_rows AS (
+      SELECT viewer_user_id AS uid, count(*)::int AS count, false AS ongoing FROM timing_photo_shares
+      WHERE owner_user_id=? GROUP BY viewer_user_id
+      UNION ALL
+      SELECT viewer_user_id, 0, true FROM timing_review_shares WHERE owner_user_id=?
+    )
+    SELECT v.uid, v.count, v.ongoing, u.display_name AS name, u.wca_id AS "wcaId", w.name AS "wcaName"
+    FROM viewer_rows v
+    LEFT JOIN app_users u ON u.id=v.uid
+    LEFT JOIN wca_users w ON w.wca_id=u.wca_id
+    ORDER BY v.uid`, [owner, owner]);
   return c.json({ ...preview, viewers: viewers.map(v => ({
-    uid: Number(v.uid), count: v.ongoing ? preview.count : v.count, ongoing: v.ongoing ? true as const : undefined,
+    uid: Number(v.uid),
+    count: v.ongoing ? preview.count : v.count,
+    ongoing: v.ongoing ? true as const : undefined,
+    ...(v.name ? { name: v.name } : {}),
+    wcaId: v.wcaId,
+    wcaName: v.wcaName,
   })) } satisfies PhotoSharingStatus);
 });
 
@@ -255,6 +266,22 @@ timingReviewRoutes.get('/timing-photos/media/:grant/:file/:part', async c => {
   return c.body(new Uint8Array(chunk.content));
 });
 
+timingReviewRoutes.get('/timing-reviews/mine', async c => {
+  const rows = await query<Row & Published & { subject_id: string; subject_name: string | null }>(`
+    SELECT r.*, p.snapshot, w.name AS subject_name
+    FROM timing_reviews r
+    LEFT JOIN timing_reports p ON p.review_id=r.id
+    LEFT JOIN wca_users w ON w.wca_id=r.subject_id
+    WHERE r.owner_user_id=?
+    ORDER BY r.updated_at DESC`,
+    [c.get('reviewOwner')]);
+  return c.json(rows.map(r => ({
+    ...serialize({ ...r, publication: r.snapshot ? publication(r) : undefined }),
+    subjectId: r.subject_id,
+    subjectName: r.subject_name,
+  })));
+});
+
 timingReviewRoutes.get('/timing-reviews/:person', async c => {
   const subject = c.req.param('person');
   if (!person.safeParse(subject).success) return c.json({ error: 'Invalid subject' }, 400);
@@ -384,33 +411,83 @@ function facts(row: ReportFacts): ReportFacts {
   return { compId, eventId, round, attempt, date, value, issues, a6cPenalty, start, end };
 }
 
-// All readers see the same saved measurements. Free text, uploads, grants and
-// account IDs are excluded by construction, including on historical entries.
-async function results(subject: string, key?: string): Promise<PublicReport[]> {
-  const rows = await query<{ entry: ReviewData; snapshot: Published['snapshot'] | null; id: string }>(
-    `SELECT r.entry, p.id, p.snapshot FROM timing_reviews r LEFT JOIN timing_reports p ON p.review_id=r.id
+type Viewer = { uid: number; isAdmin: boolean };
+async function optionalViewer(c: { req: { header: (name: string) => string | undefined } }): Promise<Viewer | null> {
+  const token = c.req.header('Authorization')?.match(/^Bearer (\S+)$/)?.[1];
+  if (!token || !process.env.JWT_SECRET) return null;
+  let session;
+  try { session = verifySession(token); }
+  catch { return null; }
+  const uid = Number(session.uid);
+  if (!Number.isSafeInteger(uid) || uid <= 0 || !session.exp || 'previewId' in session) return null;
+  const [user] = await query<{ wca_id: string | null }>(
+    'SELECT wca_id FROM app_users WHERE id=? AND merged_into_user_id IS NULL AND NOT forum_banned',
+    [uid],
+  );
+  if (!user) return null;
+  const isAdmin = !!user.wca_id && session.wcaId === user.wca_id && isAdminWcaId(user.wca_id);
+  return { uid, isAdmin };
+}
+
+// Frame numbers and timing measurements are restricted to the record owner,
+// ongoing share recipients, and super admins. Public readers still see the
+// structured state, issues, reporter and explicitly approved screenshots.
+async function results(subject: string, key: string | undefined, viewer: Viewer | null): Promise<PublicReport[]> {
+  const viewerUid = viewer?.uid ?? null;
+  const isAdmin = viewer?.isAdmin ?? false;
+  const canViewExpr = viewerUid === null
+    ? 'false'
+    : isAdmin
+      ? 'true'
+      : `(r.owner_user_id=? OR EXISTS (SELECT 1 FROM timing_review_shares s WHERE s.owner_user_id=r.owner_user_id AND s.viewer_user_id=?))`;
+  const viewerParams = viewerUid === null || isAdmin ? [] : [viewerUid, viewerUid];
+  const whereParams = key ? [subject, key] : [subject];
+  const rows = await query<{ entry: ReviewData; snapshot: Published['snapshot'] | null; id: string; can_view_frames: boolean }>(
+    `SELECT r.entry, p.id, p.snapshot, ${canViewExpr} AS can_view_frames
+     FROM timing_reviews r LEFT JOIN timing_reports p ON p.review_id=r.id
      WHERE r.subject_id=? ${key ? 'AND r.attempt_key=?' : ''}
        AND ((r.entry->>'end')::int > (r.entry->>'start')::int OR r.entry->>'state'='inconclusive')
      ORDER BY r.entry->>'date' DESC, r.attempt_key, (jsonb_array_length(r.entry->'issues') > 0) DESC,
-       (r.entry->>'end' IS NOT NULL) DESC, r.updated_at DESC, r.id`, key ? [subject, key] : [subject]);
-  return rows.map(({ entry, snapshot, id }) => {
-    const { fps, seconds, method } = entry;
+       (r.entry->>'end' IS NOT NULL) DESC, r.updated_at DESC, r.id`,
+    [...viewerParams, ...whereParams],
+  );
+  return rows.map(({ entry, snapshot, id, can_view_frames }) => {
     const state = entry.issues.length ? 'suspected' : entry.state;
     const slots = SCREENSHOT_SLOTS.filter(slot => snapshot?.shots?.[slot]);
-    return { ...facts(entry), state, fps, seconds, method, reporter: snapshot?.reporter ?? null,
-      screenshots: key && slots.length ? { id, slots } : undefined };
+    const base = facts(entry);
+    if (!can_view_frames) {
+      return {
+        ...base,
+        start: null,
+        end: null,
+        state,
+        reporter: snapshot?.reporter ?? null,
+        screenshots: key && slots.length ? { id, slots } : undefined,
+      };
+    }
+    const { fps, seconds, method } = entry;
+    return {
+      ...base,
+      state,
+      fps,
+      seconds,
+      method,
+      reporter: snapshot?.reporter ?? null,
+      screenshots: key && slots.length ? { id, slots } : undefined,
+    };
   });
 }
 
 function reportLines(rows: CountedAttempt[]): ReportLine[] {
-  return rows.filter(r => r.issues.length && r.start != null && r.end != null)
+  return rows.filter(r => r.issues.length > 0)
     .map(r => ({ ...facts(r), state: r.state, reporter: r.reporter }));
 }
 
 timingReviewRoutes.get('/timing-reviews/report/:person', async c => {
   const subject = c.req.param('person');
   if (!person.safeParse(subject).success) return c.json({ error: 'Invalid subject' }, 400);
-  const rows = await results(subject);
+  const viewer: Viewer = { uid: c.get('reviewOwner'), isAdmin: isAdminWcaId(c.get('signer')) };
+  const rows = await results(subject, undefined, viewer);
   return c.json(c.req.query('includeClear') === '1' ? rows : reportLines(rows));
 });
 
@@ -425,8 +502,9 @@ timingReviewRoutes.use('/timing-reports/*', async (c, next) => {
 timingReviewRoutes.get('/timing-reports/:person/attempts', async c => {
   const subject = c.req.param('person');
   if (!person.safeParse(subject).success) return c.json({ error: 'Invalid subject' }, 400);
+  const viewer = await optionalViewer(c);
   const attempts = new Map<string, CountedAttempt>();
-  for (const row of await results(subject)) {
+  for (const row of await results(subject, undefined, viewer)) {
     const key = reviewKey(row);
     if (!attempts.has(key)) attempts.set(key, row);
   }
@@ -436,17 +514,19 @@ timingReviewRoutes.get('/timing-reports/:person/attempts', async c => {
 timingReviewRoutes.get('/timing-reports/:person', async c => {
   const subject = c.req.param('person');
   if (!person.safeParse(subject).success) return c.json({ error: 'Invalid subject' }, 400);
-  return c.json(reportLines(await results(subject)));
+  const viewer = await optionalViewer(c);
+  return c.json(reportLines(await results(subject, undefined, viewer)));
 });
 
 timingReviewRoutes.get('/timing-reports/:person/:compId/:eventId/:round/:attempt', async c => {
   const path = z.object({ person, compId: id, eventId: id, round: id, attempt: z.coerce.number().int().min(1).max(100) })
     .safeParse(c.req.param());
   if (!path.success) return c.json({ error: 'Invalid attempt' }, 400);
-  return c.json(await results(path.data.person, reviewKey(path.data)));
+  const viewer = await optionalViewer(c);
+  return c.json(await results(path.data.person, reviewKey(path.data), viewer));
 });
 
-// Only a slot explicitly approved for this report may resolve to a PNG. Legacy
+// Only a slot explicitly approved for this report may resolve to an image. Legacy
 // public attachments, user-supplied file IDs and grant IDs are never accepted.
 timingReviewRoutes.get('/timing-reports/image/:id/:slot', async c => {
   const path = z.object({ id: z.uuidv4(), slot: z.enum(SCREENSHOT_SLOTS) }).safeParse(c.req.param());
@@ -456,7 +536,12 @@ timingReviewRoutes.get('/timing-reports/image/:id/:slot', async c => {
     WHERE p.id=? ORDER BY c.part`, [path.data.slot, path.data.id]);
   if (!parts.length || parts.length > 48) return c.json({ error: 'Not found' }, 404);
   const data = Buffer.concat(parts.map(part => part.content));
-  if (!data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return c.json({ error: 'Not found' }, 404);
-  c.header('Content-Type', 'image/png');
+  if (data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) c.header('Content-Type', 'image/png');
+  else if (data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff && data.at(-2) === 0xff && data.at(-1) === 0xd9) {
+    c.header('Content-Type', 'image/jpeg');
+  } else if (data.length >= 20 && data.toString('latin1', 0, 4) === 'RIFF' && data.readUInt32LE(4) + 8 === data.length
+    && data.toString('latin1', 8, 16).startsWith('WEBPVP8')) {
+    c.header('Content-Type', 'image/webp');
+  } else return c.json({ error: 'Not found' }, 404);
   return c.body(new Uint8Array(data));
 });

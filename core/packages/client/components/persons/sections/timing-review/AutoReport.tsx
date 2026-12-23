@@ -1,14 +1,14 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Copy, Check } from '@app-foundation/icons/lucide';
 import { roundChronologicalOrder } from '@cuberoot/shared/wca-round';
-import { reviewKey, type ReportLine, type TimingReview } from '@cuberoot/shared/timing-review';
+import { type ReportLine, type TimingReview } from '@cuberoot/shared/timing-review';
 import { useLang, tr } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
 import { copyClipboardText } from '@/lib/clipboard';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { formatWcaResult } from '@/lib/wca-format-result';
-import AppLink from '@/components/AppLink';
-import MoreToggle from '@/components/MoreToggle';
+import SettingsDialog from '@/components/SettingsDialog';
 import { type CompetitionName, eventName, loadReport, states } from './review';
 import { issueLabel, summarizeIssues } from './judging';
 
@@ -38,6 +38,10 @@ export default function AutoReport({ person, name, records, competitionName }: {
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [feedback, setFeedback] = useState('');
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (copyTimer.current) window.clearTimeout(copyTimer.current); }, []);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -61,7 +65,6 @@ export default function AutoReport({ person, name, records, competitionName }: {
     <strong>{t('自动报告', 'Automatic report')}</strong>
     <small>{t('暂无可显示的判罚建议', 'No suggested penalties to show.')}</small>
   </section>;
-  const count = new Set(data.map(reviewKey)).size;
   const lines = [[displayCuberName(name, isZh), person, t('数帧报告', 'Frame count report')].join('  '),
     t('以下为数帧疑点和建议判罚，最终以官方处理为准。', 'These are reported concerns and suggested penalties. Official decisions take precedence.')];
   const rows = data.map((row, i) => {
@@ -76,38 +79,58 @@ export default function AutoReport({ person, name, records, competitionName }: {
   const text = lines.join('\n');
   async function copy() {
     const ok = await copyClipboardText(text).catch(() => false);
-    setFeedback(ok ? t('已复制', 'Copied') : t('复制失败，请展开报告手动复制', 'Copy failed. Expand and copy manually.'));
+    if (copyTimer.current) window.clearTimeout(copyTimer.current);
+    setCopied(ok);
+    setFeedback(ok ? '' : t('复制失败，请手动全选复制', 'Copy failed. Select and copy manually.'));
+    if (ok) copyTimer.current = window.setTimeout(() => setCopied(false), 2000);
   }
   return <section className="trv trv-report">
-    <div className="trv-bar">
-      <strong>{t('自动报告', 'Automatic report')}</strong>
-      <small>{t('涉及把次', 'Attempts')} {count}　{t('记录', 'Reports')} {data.length}</small>
-      <span role="status">{feedback}</span>
-      <button type="button" className="btn-primary" onClick={copy}>{t('复制报告', 'Copy report')}</button>
+    <div className="trv-report-actions">
+      <button type="button" className="btn-primary" onClick={() => setPreviewOpen(true)}>{t('预览报告', 'Preview report')}</button>
     </div>
-    <small>{t('建议判罚仅供参考，最终以官方处理为准。', 'Official decisions take precedence over suggested penalties.')}</small>
     <div className="trv-report-scroll">
       <table aria-label={t('自动报告', 'Automatic report')}>
         <thead><tr>
           <th>{t('轮次和把次', 'Attempt')}</th><th>{t('成绩', 'Result')}</th>
-          <th>{t('条款和疑点', 'Rules and issues')}</th><th>{t('建议成绩', 'Suggested result')}</th>
-          <th>{t('起表和拍表', 'Start and stop')}</th><th>{t('状态', 'Status')}</th>
+          <th>{t('判罚', 'Penalty')}</th><th>{t('条款', 'Rules')}</th>
         </tr></thead>
-        {rows.map(({ row, group, attempt, result, adjusted, rules, names, frames, status }, i) =>
+        {rows.map(({ row, group, attempt, result, adjusted, rules, names }, i) =>
           <tbody key={i}>
-            {group && <tr><th colSpan={6}><div className="trv-bar">
+            {group && <tr><th colSpan={4}><div className="trv-bar">
               <b>{competitionName(row)}</b><span>{eventName(row.eventId)}</span><time>{row.date}</time>
             </div></th></tr>}
             <tr>
-              <td>{attempt}</td><td>{result}</td><td><b>{rules}</b> {names}</td>
-              <td><strong>{adjusted}</strong></td><td>{frames || '—'}</td><td>{status}{row.reporter && <> <AppLink href={'/wca/persons/' + row.reporter}>{row.reporter}</AppLink></>}</td>
+              <td>{attempt}</td><td>{result}</td><td><strong>{adjusted}</strong></td>
+              <td><b>{rules}</b> {names}</td>
             </tr>
           </tbody>)}
       </table>
     </div>
-    <details>
-      <MoreToggle as="summary">{t('预览复制文本', 'Preview plain text')}</MoreToggle>
-      <pre>{text}</pre>
-    </details>
+    {previewOpen && (
+      <SettingsDialog
+        heading={
+          <div className="trv-preview-heading">
+            <h2>{t('预览报告', 'Preview report')}</h2>
+            <button
+              type="button"
+              className="btn-primary trv-copy-icon-btn"
+              onClick={copy}
+              aria-label={copied ? t('已复制', 'Copied') : t('复制报告', 'Copy report')}
+              title={copied ? t('已复制', 'Copied') : t('复制', 'Copy')}
+            >
+              {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+            </button>
+          </div>
+        }
+        label={t('预览报告', 'Preview report')}
+        panelClassName="trv-editor trv-preview-dialog"
+        onClose={() => setPreviewOpen(false)}
+      >
+        <div className="trv">
+          {feedback && <span role="alert">{feedback}</span>}
+          <pre className="trv-preview-text">{text}</pre>
+        </div>
+      </SettingsDialog>
+    )}
   </section>;
 }

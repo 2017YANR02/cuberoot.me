@@ -2,7 +2,10 @@
   display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px;
   margin:0 4px var(--fc-gap); font-size:.85rem; overflow-wrap:anywhere;
 }
-.fc-private-review > span { color:var(--muted-foreground); margin-inline-end:auto; }
+.fc-top-bar:has(.fc-private-review) > .fc-header { flex:0 0 auto; max-width:100%; }
+.fc-top-bar > .fc-private-review { flex:1 1 auto; min-width:0; margin:0; }
+.fc-private-review > .trv-attempt-meta { color:var(--foreground); }
+.fc-private-review > span:not(.trv-attempt-meta) { color:var(--muted-foreground); margin-inline-end:auto; }
 .fc-private-review > [role="alert"] { color:var(--destructive); }
 .fc-save-progress {
   display:flex; align-items:center; gap:10px; min-height:36px; margin-inline-start:auto;
@@ -10,8 +13,6 @@
 }
 .fc-save-progress progress { width:min(108px, 25vw); height:6px; accent-color:var(--accent); }
 .fc-private-review strong { font-variant-numeric:tabular-nums; }
-.fc-mark-clear { display:inline-flex; align-items:center; gap:5px; }
-.fc-mark-clear svg { color:var(--signal-success); }
 .fc-confirm-clear { background:none; border:0; color:var(--destructive); font:inherit; cursor:pointer; }
 .fc-private-review :is(.btn-primary, .btn-secondary) { font-size:inherit; }
 .fc-private-review :is(.btn-primary, .btn-secondary):disabled { opacity:.5; cursor:default; }

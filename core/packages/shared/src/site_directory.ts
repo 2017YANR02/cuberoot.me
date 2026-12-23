@@ -11,7 +11,7 @@ export const ADMIN_INTERNAL_ROUTES = ['/bp', '/partnership', '/courses', '/daily
 export const ACCOUNT_CARD_GROUP_ID = 'account';
 export const ACCOUNT_CARD_IDS = [
   'pet', 'onboarding', 'wca', 'recon', 'trail-film', 'link-wca', 'workspace', 'team', 'progress', 'learning-center', 'enterprise',
-  'friends', 'vault', 'notifications', 'mcp', 'submissions',
+  'friends', 'vault', 'notifications', 'permissions', 'timing-reviews', 'mcp', 'submissions',
 ] as const;
 
 export interface SiteDirectoryText {

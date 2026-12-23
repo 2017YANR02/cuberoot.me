@@ -422,7 +422,7 @@ function AttemptPopoverBody({
             style={actionStyle}
             onClick={onClose}
           >
-            <span>{tr({ zh: '去复盘', en: 'Reconstruct' })}</span>
+            <span>{tr({ zh: '复盘', en: 'Reconstruct' })}</span>
             <ChevronRight size={15} style={{ flexShrink: 0, opacity: 0.55 }} />
           </Link>
         )}

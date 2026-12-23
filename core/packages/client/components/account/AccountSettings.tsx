@@ -9,11 +9,11 @@
  */
 import dynamic from 'next/dynamic';
 import { ClientLoadStatus } from '@/components/StartupStatus';
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { installedPetAvailable } from '@/lib/installed-content';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsInteger, parseAsStringEnum } from 'nuqs';
-import { Bell, BookOpen, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, LockKeyhole, LogOut, Rewind, IdCard, GraduationCap, Loader2, Pencil, Upload, X, UserRound, Users } from '@app-foundation/icons/lucide';
+import { Bell, BookOpen, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, Film, LockKeyhole, LogOut, Rewind, IdCard, GraduationCap, Loader2, Pencil, ShieldCheck, Upload, X, UserRound, Users } from '@app-foundation/icons/lucide';
 import { AccountMembershipLabel, useSignOutConfirmation } from '@cuberoot/app-ui/account-forms';
 import AppLink from '@/components/AppLink';
 import { ClearButton } from '@/components/ClearButton';
@@ -31,6 +31,7 @@ import {
   DISPLAY_NAME_MAX_LENGTH,
   isValidDisplayName,
   isForumReplyProfileComplete,
+  isWcaIdFormat,
   normalizeDisplayName,
   type AccountBasicProfile,
   type AccountGender,
@@ -83,6 +84,9 @@ const PageNoticesAdmin = dynamic(() => import('@/components/PageNoticesAdmin'));
 const AccountCardGrid = dynamic(() => import('./AccountCardGrid'));
 const TrailFilmCard = dynamic(() => import('./TrailFilmCard'));
 const AdminAccountDelete = dynamic(() => import('./AdminAccountDelete'));
+const SettingsDialog = dynamic(() => import('@/components/SettingsDialog'));
+const PhotoSharingPanel = dynamic(() => import('@/components/persons/sections/timing-review/PhotoSharing').then(m => m.PhotoSharingPanel));
+const MyReviewsPanel = dynamic(() => import('@/components/persons/sections/timing-review/MyReviewsPanel'));
 
 function AccountName({ name, wcaId }: { name: string; wcaId?: string | null }) {
   const t = useT();
@@ -932,6 +936,9 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
   }, []);
 
   const isAdmin = hasAdminAccess(user);
+  const [permissionsOpen, setPermissionsOpen] = useState(false);
+  const [permissionsBusy, setPermissionsBusy] = useState(false);
+  const [reviewsOpen, setReviewsOpen] = useState(false);
   const cardAccess = useAccountCardAccess(mode === 'me' && view === 'main' && !pendingIdentity ? user : null);
 
   if (mode === 'wait') return <ClientLoadStatus />;
@@ -939,7 +946,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
   // 我的公开页入口 —— 只有绑了 WCA 的账号才有;学习进度是本地公式标记,人人都有。
   // 没绑的人在原位看到「绑定 WCA 账号」:注册那步跳过了、或后来才拿到 WCA ID,都从这里回来。
   const wcaId = user?.wcaId;
-  const cards = [
+  const cards: Array<{ key: string; href?: string; onClick?: () => void; icon: ReactNode; title: string; desc?: string }> = [
     ...(wcaId ? [
       {
         key: 'wca',
@@ -997,6 +1004,18 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
       href: '/admin/team',
       icon: <Building2 size={22} className="account-card-icon" />,
       title: tr({ zh: '工作台', en: 'Workspace' }),
+    }] : []),
+    ...(user?.uid ? [{
+      key: 'permissions',
+      onClick: () => setPermissionsOpen(true),
+      icon: <ShieldCheck size={22} className="account-card-icon" />,
+      title: tr({ zh: '权限', en: 'Permissions' }),
+    }] : []),
+    ...(user?.uid && isWcaIdFormat(user.wcaId) ? [{
+      key: 'timing-reviews',
+      onClick: () => setReviewsOpen(true),
+      icon: <Film size={22} className="account-card-icon" />,
+      title: tr({ zh: '数帧记录', en: 'Frame counts' }),
     }] : []),
   ];
 
@@ -1116,16 +1135,27 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
                   id: 'trail-film',
                   content: <TrailFilmCard key={wcaId} wcaId={wcaId} linkHref={accountHref('signin')} commerceRestricted={commerceRestricted} />,
                 }] : []),
-                ...cards.map(({ key, href, icon, title, desc }) => ({
+                ...cards.map(({ key, href, onClick, icon, title, desc }) => ({
                   id: key,
-                  content: <AppLink href={href} className="account-card" prefetch={false}>
-                    {icon}
-                    <div className="account-card-body">
-                      <div className="account-card-title">{title}</div>
-                      {desc && <div className="account-card-desc">{desc}</div>}
-                    </div>
-                    <ChevronRight size={16} className="account-entry-chevron" aria-hidden="true" />
-                  </AppLink>,
+                  content: onClick ? (
+                    <button type="button" className="account-card" onClick={onClick}>
+                      {icon}
+                      <div className="account-card-body">
+                        <div className="account-card-title">{title}</div>
+                        {desc && <div className="account-card-desc">{desc}</div>}
+                      </div>
+                      <ChevronRight size={16} className="account-entry-chevron" aria-hidden="true" />
+                    </button>
+                  ) : href ? (
+                    <AppLink href={href} className="account-card" prefetch={false}>
+                      {icon}
+                      <div className="account-card-body">
+                        <div className="account-card-title">{title}</div>
+                        {desc && <div className="account-card-desc">{desc}</div>}
+                      </div>
+                      <ChevronRight size={16} className="account-entry-chevron" aria-hidden="true" />
+                    </AppLink>
+                  ) : null,
                 })),
               ]} />
 
@@ -1146,6 +1176,27 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
           lang={uiLang}
           onClose={() => { void setView(null, { history: 'replace' }); }}
         />
+      )}
+      {mode === 'me' && permissionsOpen && (
+        <SettingsDialog
+          heading
+          label={t('权限', 'Permissions')}
+          panelClassName="trv-editor"
+          dismissDisabled={permissionsBusy}
+          onClose={() => setPermissionsOpen(false)}
+        >
+          <PhotoSharingPanel busyChange={setPermissionsBusy} />
+        </SettingsDialog>
+      )}
+      {mode === 'me' && reviewsOpen && (
+        <SettingsDialog
+          heading
+          label={t('数帧记录', 'Frame counts')}
+          panelClassName="trv-my-reviews"
+          onClose={() => setReviewsOpen(false)}
+        >
+          <MyReviewsPanel />
+        </SettingsDialog>
       )}
     </div>
   );

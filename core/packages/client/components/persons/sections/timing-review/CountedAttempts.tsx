@@ -3,13 +3,18 @@
 import { useEffect, useState } from 'react';
 import { reviewKey, type CountedAttempt } from '@cuberoot/shared/timing-review';
 import { useT } from '@/hooks/useT';
+import { getRolePreview, useAuthUser } from '@/lib/auth-store';
 import { tr } from '@/i18n/tr';
-import { label, readShared, states, type CompetitionName } from './review';
+import type { WcaCompetition } from '@/lib/wca-person-api';
+import { AttemptHeading } from './ReviewResult';
+import { readShared, states } from './review';
 import { SharedReports } from './PublicReports';
 import SettingsDialog from '@/components/SettingsDialog';
 import { AttemptMedia } from './PhotoSharing';
 
 export function useCountedAttempts(person: string, revision: number) {
+  const user = useAuthUser();
+  const viewerKey = user?.uid && !getRolePreview() ? `${user.uid}:${user.wcaId ?? ''}` : '';
   const [attempts, setAttempts] = useState<CountedAttempt[] | null>(null);
   const [retry, setRetry] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -27,13 +32,13 @@ export function useCountedAttempts(person: string, revision: number) {
     refresh();
     window.addEventListener('focus', refresh);
     return () => { request?.abort(); window.removeEventListener('focus', refresh); };
-  }, [person, revision, retry]);
+  }, [person, revision, retry, viewerKey]);
 
   return { attempts, failed, reload: () => setRetry(n => n + 1) };
 }
 
-export default function CountedAttempts({ attempts, failed, reload, competitionName, view }: ReturnType<typeof useCountedAttempts> & {
-  competitionName: CompetitionName; view: (row: CountedAttempt) => void;
+export default function CountedAttempts({ attempts, failed, reload, competitions, view }: ReturnType<typeof useCountedAttempts> & {
+  competitions: ReadonlyMap<string, WcaCompetition>; view: (row: CountedAttempt) => void;
 }) {
   const t = useT();
   return <section className="trv trv-report">
@@ -47,8 +52,7 @@ export default function CountedAttempts({ attempts, failed, reload, competitionN
     {!!attempts?.length && <div className="trv-list trv-report-scroll">
       {attempts.map(row => (
         <div key={reviewKey(row)} className="trv-item trv-counted">
-          <small>{row.date}</small>
-          <strong>{label(row, competitionName)}</strong>
+          <AttemptHeading row={row} competition={competitions.get(row.compId)} />
           {row.start != null && row.end != null && <span>
             {t('起表', 'Start')} #{row.start}　{t('拍表', 'Stop')} #{row.end}
           </span>}
@@ -64,13 +68,13 @@ export default function CountedAttempts({ attempts, failed, reload, competitionN
   </section>;
 }
 
-export function AttemptDetails({ person, row, competitionName, close, start }: {
-  person: string; row: CountedAttempt; competitionName: CompetitionName; close: () => void; start?: () => void;
+export function AttemptDetails({ person, row, competition, close, start }: {
+  person: string; row: CountedAttempt; competition?: Pick<WcaCompetition, 'name' | 'country_iso2' | 'start_date'>; close: () => void; start?: () => void;
 }) {
   const t = useT();
   return <SettingsDialog heading label={t('数帧结果', 'Frame count results')} panelClassName="trv-editor" onClose={close}>
     <div className="trv">
-      <div className="trv-bar"><strong>{label(row, competitionName)}</strong><span>{row.date}</span></div>
+      <AttemptHeading row={row} competition={competition} />
       <SharedReports initial={row} path={[person, row.compId, row.eventId, row.round, row.attempt].map(encodeURIComponent).join('/')} />
       <AttemptMedia person={person} row={row} />
       {start && <div className="trv-bar"><button type="button" className="btn-secondary" onClick={start}>

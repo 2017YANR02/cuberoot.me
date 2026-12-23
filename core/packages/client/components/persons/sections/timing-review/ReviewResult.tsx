@@ -1,16 +1,18 @@
 import type { A6cPenalty, CountedAttempt, ReportFacts } from '@cuberoot/shared/timing-review';
-import { Tooltip } from '@/components/Tooltip';
 import MoreToggle from '@/components/MoreToggle';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
-import { generalIssues, issuePhases, issues, rulesFor, summarizeIssues, toggleIssue } from './judging';
+import PenaltySelect from './PenaltySelect';
+import { generalIssues, issuePhases, issues, rulesFor, summarizeIssues, type ReviewSelection } from './judging';
 
-export function Measurement({ row }: { row: CountedAttempt }) {
+export { AttemptHeading } from './AttemptHeading';
+
+export function Measurement({ row, showState = true }: { row: CountedAttempt; showState?: boolean }) {
   const t = useT();
   return <>
-    {row.state === 'inconclusive' && <strong>{t('? 未知', '? Unknown')}</strong>}
+    {showState && row.state === 'inconclusive' && <strong>{t('? 未知', '? Unknown')}</strong>}
     {row.start != null && row.end != null && <div className="trv-bar">
-      {row.state === 'clear' && <strong className="trv-clear-label">{t('✓ 未见异常', '✓ No issues')}</strong>}
+      {showState && row.state === 'clear' && <strong className="trv-clear-label">{t('✓ 正常', '✓ Normal')}</strong>}
       <span>{t('起表', 'Start')} #{row.start}</span><span>{t('拍表', 'Stop')} #{row.end}</span>
       <span>{row.end - row.start} {t('帧', 'frames')}</span>{row.fps != null && <span>{row.fps.toFixed(2)} fps</span>}
       {row.seconds && <span>{row.seconds}s</span>}{row.method === 'timestamp' && <span>{t('时间戳', 'Timestamp')}</span>}
@@ -19,8 +21,8 @@ export function Measurement({ row }: { row: CountedAttempt }) {
 }
 
 export function Judgment({ row, onChange }: {
-  row: ReportFacts & { rules?: string; recommendation?: string };
-  onChange?: (selection: ReturnType<typeof toggleIssue>) => void;
+  row: ReportFacts & { state?: ReviewSelection['state'] | 'published'; rules?: string; recommendation?: string };
+  onChange?: (selection: ReviewSelection) => void;
 }) {
   const t = useT();
   const summary = summarizeIssues(row);
@@ -30,39 +32,56 @@ export function Judgment({ row, onChange }: {
   const undecided = t('待定', 'TBD');
   const release = table.earlyStop;
   function issueButton(issue: ReportFacts['issues'][number], choice?: A6cPenalty) {
-    const { code, penalty, detail } = table[issue];
+    const { code, penalty } = table[issue];
     const checked = row.issues.includes(issue) && (!choice || (row.a6cPenalty ?? release.penalty) === choice);
     const exception = choice === release.exception;
     const content = <>{code && <span>{code}</span>}<b>{choice ?? penalty ?? undecided}</b>
       {tr(exception ? release.exceptionLabel : issues[issue])}</>;
-    if (!onChange) return <span key={issue + (choice ?? '')} className="trv-choice" data-selected={checked}>{content}</span>;
-    return <Tooltip key={issue + (choice ?? '')} content={tr(detail).replace(/。|\. /g, end => end.trimEnd() + '\n').trim()}>{tip =>
-      <button {...tip} type="button" className="btn-secondary" aria-pressed={checked}
-        onKeyDown={event => { if (event.key === 'Escape' && tip['aria-describedby']) event.preventDefault(); }}
-        onClick={() => onChange(toggleIssue(row, issue, choice))}>{content}</button>}
-    </Tooltip>;
+    return <span key={issue + (choice ?? '')} className="trv-choice" data-selected={checked}>{content}</span>;
   }
   return <>
-    {issuePhases.map(({ label, items }) => (
-      <div className="trv-phase" key={label.en} role="group" aria-label={tr(label)}>
-        <strong>{tr(label)}</strong>
-        <div className="trv-issues">
-          {items.map(issue => issue === 'earlyStop'
-            ? [issueButton(issue, release.penalty), issueButton(issue, release.exception)]
-            : issueButton(issue))}
+    {!onChange ? <>
+      {issuePhases.map(({ label, items }) => (
+        <div className="trv-phase" key={label.en} role="group" aria-label={tr(label)}>
+          <strong>{tr(label)}</strong>
+          <div className="trv-issues">
+            {items.map(issue => issue === 'earlyStop'
+              ? [issueButton(issue, release.penalty), issueButton(issue, release.exception)]
+              : issueButton(issue))}
+          </div>
+          {items.includes('earlyStop') && <small>
+            {t('A6c 二选一。', 'Choose one A6c outcome. ')}{tr(release.condition)}
+          </small>}
         </div>
-        {items.includes('earlyStop') && <small>
-          {t('A6c 二选一。', 'Choose one A6c outcome. ')}{tr(release.condition)}
-        </small>}
+      ))}
+      <div className="trv-bar">
+        <div className="trv-issues">{generalIssues.map(issue => issueButton(issue))}</div>
+        {row.issues.length > 0 && (
+          <div className="trv-verdict" role="status" aria-atomic="true">
+            <span>{t('相关条款', 'Regulations')} <strong>{rules || '—'}</strong></span>
+            <span>{t('建议判罚', 'Suggested penalty')} <strong>{recommendation || undecided}</strong></span>
+          </div>
+        )}
       </div>
-    ))}
-    <div className="trv-bar">
-      <div className="trv-issues">{generalIssues.map(issue => issueButton(issue))}</div>
-      <div className="trv-verdict" role="status" aria-atomic="true">
-        <span>{t('相关条款', 'Regulations')} <strong>{rules || '—'}</strong></span>
-        <span>{t('建议判罚', 'Suggested penalty')} <strong>{recommendation || (row.issues.length ? undecided : '—')}</strong></span>
+    </> : (
+      <div className="trv-bar trv-penalty-row">
+        <PenaltySelect
+          value={{
+            date: row.date,
+            state: row.state && row.state !== 'published' ? row.state : (row.issues.length ? 'suspected' : 'pending'),
+            issues: row.issues,
+            a6cPenalty: row.a6cPenalty,
+          }}
+          onChange={onChange}
+        />
+        {row.issues.length > 0 && (
+          <div className="trv-verdict" role="status" aria-atomic="true">
+            <span>{t('相关条款', 'Regulations')} <strong>{rules || '—'}</strong></span>
+            <span>{t('建议判罚', 'Suggested penalty')} <strong>{recommendation || undecided}</strong></span>
+          </div>
+        )}
       </div>
-    </div>
+    )}
     <details className="trv-guide">
       <MoreToggle as="summary">{t('判罚说明', 'Penalty guide')}</MoreToggle>
       <div>

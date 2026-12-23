@@ -1,0 +1,33 @@
+.trv-attempt-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.trv-attempt-date {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.trv-attempt-comp {
+  display: inline;
+}
+
+.trv-attempt-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.trv-attempt-result strong {
+  margin-inline-end: 0;
+}
+
+.trv-attempt-result .cubing-icon {
+  font-size: 1em;
+}

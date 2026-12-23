@@ -42,6 +42,7 @@ export default function VideoToolsPage({ title }: { title: string }) {
   const [lastReconMode, setLastReconMode] = useState<Exclude<Mode, 'frames' | 'cut'>>('detector');
   const [handoff, setHandoff] = useState<VideoReconHandoff>();
   const [timerBusy, setTimerBusy] = useState(false);
+  const [reviewBarSlot, setReviewBarSlot] = useState<HTMLDivElement | null>(null);
   const editing = mode === 'frames' || mode === 'cut';
 
   useEffect(() => {
@@ -61,30 +62,32 @@ export default function VideoToolsPage({ title }: { title: string }) {
   ];
 
   return <main className={editing ? 'video-tools-page frame-count-page' : 'video-tools-page'}>
-    <header className="fc-header">
-      <PageBackLink />
-      <h1 className="fc-title">
-        {title}
-        <Tooltip content={help}>{tip => <Link {...tip}
-          href={editing ? '/frame-count-about' : '/video-recon-about'} className="fc-title-help touch-target" aria-label={help}>
-          <HelpCircle size={18} strokeWidth={1.75} aria-hidden />
-        </Link>}</Tooltip>
-      </h1>
-      <fieldset className="segment-fieldset" disabled={timerBusy}>
-          <LiquidGlassChips
-            ariaLabel={title}
-            items={tabs.map(({ value, label, Icon }) => ({ value, label: <><Icon size={16} aria-hidden />{label}</> }))}
-            value={mode}
-            onChange={value => { if (value !== mode) void setMode(value); }}
-          />
-        </fieldset>
-      <Link className="fc-offline-link" href="/download#frame-count-desktop" aria-label={t('离线桌面版', 'Offline desktop app')}>
-        <MonitorDown size={15} strokeWidth={1.75} aria-hidden />
-        <span>{t('离线桌面版', 'Offline desktop app')}</span>
-      </Link>
-      {!editing && <HeaderToggles />}
-    </header>
-    {(editing || hasOpenedFrames) && <FrameCountPage active={editing} cutting={mode === 'cut'} onReconstruct={next => {
+    <div className="fc-top-bar" ref={setReviewBarSlot}>
+      <header className="fc-header">
+        <PageBackLink />
+        <h1 className="fc-title">
+          {title}
+          <Tooltip content={help}>{tip => <Link {...tip}
+            href={editing ? '/frame-count-about' : '/video-recon-about'} className="fc-title-help touch-target" aria-label={help}>
+            <HelpCircle size={18} strokeWidth={1.75} aria-hidden />
+          </Link>}</Tooltip>
+        </h1>
+        <fieldset className="segment-fieldset" disabled={timerBusy}>
+            <LiquidGlassChips
+              ariaLabel={title}
+              items={tabs.map(({ value, label, Icon }) => ({ value, label: <><Icon size={16} aria-hidden />{label}</> }))}
+              value={mode}
+              onChange={value => { if (value !== mode) void setMode(value); }}
+            />
+          </fieldset>
+        <Link className="fc-offline-link" href="/download#frame-count-desktop" aria-label={t('离线桌面版', 'Offline desktop app')}>
+          <MonitorDown size={15} strokeWidth={1.75} aria-hidden />
+          <span>{t('离线桌面版', 'Offline desktop app')}</span>
+        </Link>
+        {!editing && <HeaderToggles />}
+      </header>
+    </div>
+    {(editing || hasOpenedFrames) && <FrameCountPage active={editing} cutting={mode === 'cut'} reviewBarSlot={reviewBarSlot} onReconstruct={next => {
       setHandoff(next);
       void setMode('detector');
     }} />}

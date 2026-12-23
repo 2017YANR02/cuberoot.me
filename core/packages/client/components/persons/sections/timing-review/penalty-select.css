@@ -1,0 +1,204 @@
+.trv-penalty-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.trv-penalty-select {
+  max-width: 100%;
+  align-self: center;
+}
+
+.trv-penalty-select .compact-select-trigger {
+  max-width: 100%;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 12%, transparent);
+  color: var(--foreground);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.trv-penalty-select .compact-select-trigger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+
+.trv-penalty-select .compact-select-trigger:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.trv-penalty-select.has-selection .compact-select-trigger {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.trv-penalty-select.has-selection .compact-select-trigger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.trv-penalty-select.is-clear .compact-select-trigger {
+  background: color-mix(in srgb, var(--signal-success) 16%, transparent);
+  color: var(--signal-success);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--signal-success) 55%, transparent);
+}
+
+.trv-penalty-select.is-clear .compact-select-trigger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--signal-success) 24%, transparent);
+}
+
+.trv-penalty-select.is-inconclusive .compact-select-trigger {
+  background: color-mix(in srgb, var(--foreground) 14%, transparent);
+  color: var(--foreground);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.trv-penalty-select.is-inconclusive .compact-select-trigger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--foreground) 20%, transparent);
+}
+
+.trv-penalty-select .compact-select-arrow {
+  color: currentColor;
+  opacity: .8;
+}
+
+.trv-penalty-trigger-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trv-penalty-trigger-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact-select-popup.trv-penalty-menu {
+  padding: 8px;
+  max-width: min(calc(100vw - 16px), 420px);
+}
+
+.trv-penalty-groups {
+  display: grid;
+  gap: 10px;
+}
+
+.trv-penalty-group {
+  display: grid;
+  gap: 4px;
+}
+
+.trv-penalty-group-label {
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.compact-select-popup.trv-penalty-menu .compact-select-option.trv-penalty-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.compact-select-option.trv-penalty-option.is-clear.active {
+  background: color-mix(in srgb, var(--signal-success) 16%, transparent);
+  color: var(--signal-success);
+}
+
+.compact-select-option.trv-penalty-option.is-inconclusive.active {
+  background: color-mix(in srgb, var(--foreground) 12%, transparent);
+  color: var(--foreground);
+}
+
+.trv-penalty-option-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.trv-penalty-code {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.compact-select-option.trv-penalty-option.active .trv-penalty-code {
+  color: var(--accent);
+}
+
+.trv-penalty-check {
+  flex: 0 0 auto;
+  color: currentColor;
+}
+
+.trv-penalty-clear-icon {
+  flex: 0 0 auto;
+  color: var(--signal-success);
+}
+
+.trv-penalty-chevron {
+  flex: 0 0 auto;
+  color: var(--muted-foreground);
+}
+
+.compact-select-option.trv-penalty-option.active .trv-penalty-chevron {
+  color: currentColor;
+}
+
+.trv-penalty-subhead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 4px;
+}
+
+.trv-penalty-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.trv-penalty-back:is(:hover, :focus-visible) {
+  background: transparent;
+  color: var(--foreground);
+}
+
+.trv-penalty-subhead-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.trv-penalty-hint {
+  padding: 2px 10px 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: normal;
+}

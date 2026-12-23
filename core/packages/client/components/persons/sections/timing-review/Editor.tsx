@@ -1,41 +1,26 @@
 'use client';
 import { useCallback, useEffect, useId, useState, useRef } from 'react';
-import { reviewScreenshots, type PublicationAction, REVIEW_MIMES, REVIEW_MAX_FILE, REVIEW_MAX_FILES,
+import { captureName, isReviewCapture, reviewScreenshots, type PublicationAction, REVIEW_MIMES, REVIEW_MAX_FILE, REVIEW_MAX_FILES,
   type ReviewFile, type TimingReview } from '@cuberoot/shared/timing-review';
+import { MediaProgress } from './SharedFrame';
 import SettingsDialog from '@/components/SettingsDialog';
-import { Measurement, Judgment } from './ReviewResult';
+import type { WcaCompetition } from '@/lib/wca-person-api';
+import { AttemptHeading, Measurement, Judgment } from './ReviewResult';
 import { summarizeIssues } from './judging';
 import BoolToggle from '@/components/BoolToggle';
+import { compressImage } from '@/lib/image-compression';
 import { useT } from '@/hooks/useT';
-import { captureName, type CompetitionName, type ReviewImages, label, readFile, save, remove, ReviewError } from './review';
+import { type ReviewImages, readFile, save, remove, ReviewError } from './review';
 
 type Media = ReviewFile | File;
 function isVideoFrame(file: Media) {
-  return 'mime' in file && file.mime === 'image/png' && !!captureName.exec(file.name)?.[1];
+  return 'mime' in file && isReviewCapture(file) && file.name.startsWith('video-');
 }
 
 function mediaGroup(file: Media) {
   if (isVideoFrame(file)) return 'frames';
   if (('mime' in file ? file.mime : file.type).startsWith('video/')) return 'videos';
-  return captureName.test(file.name) ? 'pages' : 'pictures';
-}
-
-async function phoneCopy(original: Blob) {
-  const bitmap = await createImageBitmap(original);
-  try {
-    const ratio = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
-    canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas unavailable');
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const jpeg = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.72));
-    if (!jpeg || jpeg.type !== 'image/jpeg') throw new Error('JPEG unavailable');
-    return jpeg;
-  } finally {
-    bitmap.close();
-  }
+  return 'mime' in file && isReviewCapture(file) ? 'pages' : 'pictures';
 }
 
 function Preview({ imageCache, file, discard, enlarge, register, phone }: {
@@ -45,10 +30,12 @@ function Preview({ imageCache, file, discard, enlarge, register, phone }: {
   const [blob, setBlob] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<{ url: string; phone: boolean }>();
   const url = preview?.phone === phone ? preview.url : '';
+  const [percent, progress] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const image = ('mime' in file ? file.mime : file.type).startsWith('image/');
   const [show, setShow] = useState(image);
-  const frame = 'mime' in file ? captureName.exec(file.name) : null;
+  const frame = 'mime' in file && isReviewCapture(file) ? captureName.exec(file.name) : null;
   const clean = isVideoFrame(file);
   const caption = frame ? (frame[2] === 'start' ? t('起表帧', 'Start frame') : t('拍表帧', 'Stop frame')) + ' #' + frame[3] : file.name;
   useEffect(() => {
@@ -57,20 +44,20 @@ function Preview({ imageCache, file, discard, enlarge, register, phone }: {
     const source = Promise.resolve().then(() => {
       controller.signal.throwIfAborted();
       if (!('mime' in file)) return file;
-      return image ? imageCache.read(file, controller.signal, clean) : readFile(file, controller.signal);
+      return image ? imageCache.read(file, controller.signal, clean, progress) : readFile(file, controller.signal, progress);
     });
     source.then(data => {
       if (!controller.signal.aborted) setBlob(data);
     }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, [file, show, clean, image, imageCache]);
+  }, [file, show, clean, image, imageCache, attempt]);
   useEffect(() => {
     if (!blob) return;
     let active = true;
     let href = '';
     setFailed(false);
     setPreview(undefined);
-    const source = phone ? phoneCopy(blob) : Promise.resolve(blob);
+    const source = phone ? compressImage(blob, { maxEdge: 1280, quality: 0.72, format: 'image/jpeg' }) : Promise.resolve(blob);
     source.then(data => {
       if (!active) return;
       href = URL.createObjectURL(data);
@@ -87,16 +74,17 @@ function Preview({ imageCache, file, discard, enlarge, register, phone }: {
     {url ? image ? <button type="button" className="trv-thumbnail" onClick={enlarge} aria-label={t('查看大图', 'Enlarge image')}>
       <img src={url} alt={caption} /></button> : <video controls preload="metadata" src={url} />
       : !show ? <button className="btn-secondary" type="button" onClick={() => setShow(true)}>{t('查看视频', 'Load video')}</button>
-        : failed ? t('读取失败', 'Load failed') : t('正在读取…', 'Loading…')}
+        : <MediaProgress percent={percent} label={caption} failed={failed}
+          retry={() => { setBlob(null); setFailed(false); progress(0); setAttempt(n => n + 1); }} />}
     <div className="trv-bar"><span>{caption}</span>
-      {clean && url && frame && <a href={url} download={frame[2] + (phone ? '.jpg' : '.png')} className="btn-secondary">
+      {clean && url && frame && <a href={url} download={frame[2] + (phone ? '.jpg' : '.' + frame[4])} className="btn-secondary">
         {t('下载纯画面', 'Download frame')}</a>}
       <button className="trv-remove" type="button" onClick={discard}>{t('移除', 'Remove')}</button></div>
   </div>;
 }
 
-export default function Editor({ imageCache, person, initial, close, update, count, competitionName }: {
-  imageCache: ReviewImages; competitionName: CompetitionName; person: string; initial: TimingReview; close: () => void; update: (r: TimingReview, deleted?: boolean) => void; count: () => void;
+export default function Editor({ imageCache, person, initial, close, update, count, competition }: {
+  imageCache: ReviewImages; competition?: Pick<WcaCompetition, 'name' | 'country_iso2' | 'start_date'>; person: string; initial: TimingReview; close: () => void; update: (r: TimingReview, deleted?: boolean) => void; count: () => void;
 }) {
   const t = useT();
   const [row, set] = useState(initial);
@@ -115,10 +103,10 @@ export default function Editor({ imageCache, person, initial, close, update, cou
   const saveHintId = useId();
   const saveHint = deleting ? t('请先取消删除，再保存', 'Cancel deletion before saving.')
     : !initial.version || dirty ? ''
-    : row.issues.length ? t('已保存，暂无更改', 'Saved. No changes to save.')
+    : row.issues.length || row.state === 'clear' || row.state === 'inconclusive' ? t('已保存，暂无更改', 'Saved. No changes to save.')
     : t('暂无更改。选择上方判罚或修改观察记录后可保存。', 'No changes. Select a penalty above or edit your observations to save.');
   const publishHint = !row.value ? t('缺少成绩', 'Missing result')
-    : row.state === 'clear' ? t('未见异常，无法举报', 'Marked clear')
+    : row.state === 'clear' ? t('已标记正常，无法举报', 'Marked normal')
     : row.start == null || row.end == null ? t('请先数帧', 'Set start and stop frames')
     : !row.issues.length ? t('请先在上方选择至少一项判罚', 'Select at least one penalty above') : '';
   async function submit(deletion = false, report = false) {
@@ -165,7 +153,7 @@ export default function Editor({ imageCache, person, initial, close, update, cou
   }, []);
   const preview = (f: Media) => <Preview key={'id' in f ? f.id : files.indexOf(f) + f.name}
     imageCache={imageCache} file={f} phone={isVideoFrame(f) && phone} register={register} enlarge={() => setZoom(f)} discard={() => {
-      if ('id' in f && captureName.test(f.name)) setScreenshots(false);
+      if ('id' in f && isReviewCapture(f)) setScreenshots(false);
       if ('id' in f) set({ ...row, files: row.files.filter(item => item !== f) });
       else setFiles(files.filter(item => item !== f));
     }} />;
@@ -191,12 +179,12 @@ export default function Editor({ imageCache, person, initial, close, update, cou
     <div hidden={!!zoom}>
     <form className="trv" autoComplete="off" onSubmit={e => { e.preventDefault(); if (!saveHint) void submit(); }}>
       <fieldset disabled={saving}>
-        <div className="trv-bar"><strong>{label(row, competitionName)}</strong>{row.date && <time>{row.date}</time>}</div>
-        <Measurement row={row} />
+        <AttemptHeading row={row} competition={competition} />
+        <Measurement row={row} showState={false} />
         {!!clean.length && <>
           <div className="trv-bar">
             <strong>{t('纯画面', 'Video frames')}</strong>
-            <span>{phone ? t('JPEG 长边最多 1280 像素', 'JPEG up to 1280 px') : 'PNG'}</span>
+            <span>{phone ? t('JPEG 长边最多 1280 像素', 'JPEG up to 1280 px') : clean[0].mime === 'image/webp' ? 'WebP' : clean[0].mime === 'image/jpeg' ? 'JPEG' : 'PNG'}</span>
             <BoolToggle label={t('手机画质', 'Phone quality')} value={phone} onChange={setPhone} />
           </div>
           <div className="trv-grid">{clean.map(preview)}</div>
@@ -225,7 +213,7 @@ export default function Editor({ imageCache, person, initial, close, update, cou
             }
           }} /></label>
         <Judgment row={row} onChange={selection => {
-          set({ ...row, ...selection, state: selection.issues.length ? 'suspected' : 'pending', ...summarizeIssues(selection) });
+          set({ ...row, ...selection, ...summarizeIssues(selection) });
         }} />
         <label>{t('观察记录', 'Observations')}
           <textarea rows={3} maxLength={10000} value={row.notes} onChange={e => {
@@ -234,12 +222,9 @@ export default function Editor({ imageCache, person, initial, close, update, cou
         </label>
         <section className="trv trv-publish" aria-label={t('举报', 'Report')}>
           <div className="trv-bar">
-            <BoolToggle label={t('公开举报人 ID', 'Show reporter ID')} value={named} onChange={setNamed} />
+            <BoolToggle label={t('公开我的信息', 'Show my info')} value={named} onChange={setNamed} />
             <BoolToggle label={t('公开视频截图', 'Show video screenshots')} value={screenshots}
               disabled={!hasScreenshots} onChange={setScreenshots} />
-          </div>
-          <div className="trv-bar">
-            <BoolToggle label={t('已提交 WCA', 'Submitted to WCA')} value={row.submitted} onChange={submitted => set({ ...row, submitted })} />
             {!publishHint && <button type="button" className="btn-secondary trv-submit-report" disabled={deleting}
               onClick={() => void submit(false, true)}>{t('提交举报', 'Submit report')}</button>}
           </div>

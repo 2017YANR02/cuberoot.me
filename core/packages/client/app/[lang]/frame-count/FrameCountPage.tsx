@@ -8,7 +8,7 @@
 import { CutPanel, CutStrip } from './CutPanel';
 import { editCuts, segmentsFor, uncut } from './cut-project';
 import { canPickVideoFolder, droppedVideo, findOriginal, hasVideoHandle, locateVideo, pickVideo, pickVideoFolder } from './cut-files';
-import ReviewCapture, { useReviewTarget, visibleFrameCrop } from './ReviewCapture';
+import ReviewCapture, { encodeReviewImage, useReviewTarget, visibleFrameCrop } from './ReviewCapture';
 import { inlineReviewVideoProps } from '@cuberoot/timer-ui/video/movie-player';
 import { userErrorMessage } from '@/lib/user-error';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
@@ -19,6 +19,7 @@ import {
   ArrowLeft, ArrowRight, CirclePlus, Volume1, Volume2, VolumeX, X,
 } from '@app-foundation/icons/lucide';
 import { memo, useReducer, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { VideoCropSelection } from '@/components/VideoCropSelection';
 import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, videoImageTransformCss } from '@/components/VideoImageTools';
 import { VideoSourceFilmstrip } from '@/components/video/VideoSourceFilmstrip';
@@ -479,10 +480,11 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-export default function FrameCountPage({ active, cutting, onReconstruct }: {
+export default function FrameCountPage({ active, cutting, onReconstruct, reviewBarSlot }: {
   cutting: boolean;
   active: boolean;
   onReconstruct: (handoff: VideoReconHandoff) => void;
+  reviewBarSlot?: HTMLElement | null;
 }) {
   const { t } = useTranslation();
 
@@ -2313,6 +2315,42 @@ export default function FrameCountPage({ active, cutting, onReconstruct }: {
     </VideoTrimTimeline>
   </div>;
 
+  const reviewBar = reviewTarget ? (
+    <ReviewCapture label={reviewTarget.label} solve={activeSolve} fps={videoFps}
+      method={startFrameMethod} total={totalFrames} busy={capturing} setBusy={setCapturing}
+      ready={!!videoFile && videoFile === readyFile && !cropMode && !decoderDead && !playing}
+      getCrop={() => visibleFrameCrop(videoRef.current, sourceCrop, imageTransform)}
+      seek={async (frame, index, crop) => {
+        const video = videoRef.current;
+        if (!video || !video.paused) throw new Error('Pause first');
+        setSelectedMarkIdx(index);
+        seekToFrame(frame);
+        const until = performance.now() + 8000;
+        while (performance.now() < until) {
+          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+          if (!video.isConnected || currentFrameRef.current !== frame || !video.paused) throw new Error('Frame changed');
+          if (frameBufferReady) {
+            const bitmap = getFrame(frame);
+            if (!bitmap) continue;
+            // Repaint the exact indexed frame even if a previous scrub left a preview on top.
+            const canvas = canvasRef.current;
+            if (!canvas) throw new Error('Missing frame surface');
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+            canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+            setUseCanvasDisplay(true);
+            return encodeVideoFrame(canvas, crop, imageTransform, encodeReviewImage);
+          }
+          if (!video.seeking && video.readyState >= 2 && video.videoWidth > 0
+            && (timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps)) === frame) {
+            setUseCanvasDisplay(false);
+            return encodeVideoFrame(video, crop, imageTransform, encodeReviewImage);
+          }
+        }
+        throw new Error('Frame not ready');
+      }} />
+  ) : null;
+
   return (
     <div
       className="fc-workspace"
@@ -2322,39 +2360,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct }: {
       onDrop={capturing ? e => e.preventDefault() : handleDrop}
     >
       {/* ── 主体：视频 + 右侧面板 ── */}
-      {reviewTarget && <ReviewCapture label={reviewTarget.label} solve={activeSolve} fps={videoFps}
-        method={startFrameMethod} total={totalFrames} busy={capturing} setBusy={setCapturing}
-        ready={!!videoFile && videoFile === readyFile && !cropMode && !decoderDead && !playing}
-        getCrop={() => visibleFrameCrop(videoRef.current, sourceCrop, imageTransform)}
-        seek={async (frame, index, crop) => {
-          const video = videoRef.current;
-          if (!video || !video.paused) throw new Error('Pause first');
-          setSelectedMarkIdx(index);
-          seekToFrame(frame);
-          const until = performance.now() + 8000;
-          while (performance.now() < until) {
-            await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-            if (!video.isConnected || currentFrameRef.current !== frame || !video.paused) throw new Error('Frame changed');
-            if (frameBufferReady) {
-              const bitmap = getFrame(frame);
-              if (!bitmap) continue;
-              // Repaint the exact indexed frame even if a previous scrub left a preview on top.
-              const canvas = canvasRef.current;
-              if (!canvas) throw new Error('Missing frame surface');
-              canvas.width = bitmap.width;
-              canvas.height = bitmap.height;
-              canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
-              setUseCanvasDisplay(true);
-              return encodeVideoFrame(canvas, crop, imageTransform);
-            }
-            if (!video.seeking && video.readyState >= 2 && video.videoWidth > 0
-              && (timeline?.frameAt(video.currentTime) ?? Math.floor(video.currentTime * videoFps)) === frame) {
-              setUseCanvasDisplay(false);
-              return encodeVideoFrame(video, crop, imageTransform);
-            }
-          }
-          throw new Error('Frame not ready');
-        }} />}
+      {reviewBar && (reviewBarSlot && active ? createPortal(reviewBar, reviewBarSlot) : reviewBar)}
       <div className="fc-main" data-cutting={cutting} inert={capturing}>
         {/* 左侧：视频区域 */}
         <div className="fc-video-col">

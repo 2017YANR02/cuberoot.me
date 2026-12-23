@@ -1,44 +1,95 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { reviewKey, type GrantedMedia, type GrantedPhoto, type ReviewAttempt, type ShareRecipient, type PhotoSharingStatus } from '@cuberoot/shared/timing-review';
-import { useT } from '@/hooks/useT';
-import { getRolePreview, useAuthUser } from '@/lib/auth-store';
+import { useEffect, useRef, useState } from 'react';
+import { isWcaIdFormat } from '@cuberoot/shared/account';
+import { reviewKey, type GrantedMedia, type GrantedPhoto, type ReviewAttempt, type ShareRecipient, type PhotoSharingStatus, type PhotoSharingViewer } from '@cuberoot/shared/timing-review';
+import AppLink from '@/components/AppLink';
 import SettingsDialog from '@/components/SettingsDialog';
+import { useFlagData } from '@/hooks/useFlagData';
+import { useT } from '@/hooks/useT';
+import { useLang } from '@/i18n/tr';
+import { getRolePreview, useAuthUser } from '@/lib/auth-store';
+import { localizeCompName } from '@/lib/comp-localize';
+import { displayCuberName } from '@/lib/cuber-name-display';
 import SharedFrame from './SharedFrame';
 import RecipientPicker from './RecipientPicker';
-import { changePhotoSharing, label, photoSharing, receivedContent, ReviewError, type CompetitionName } from './review';
+import { changePhotoSharing, label, photoSharing, receivedContent, searchRecipients, ReviewError, type CompetitionName } from './review';
+import './review.css';
 
-type Props = { canEdit: boolean; competitionName: CompetitionName };
-
-export default function PhotoSharing(props: Props) {
-  const t = useT();
-  const user = useAuthUser();
-  const [open, setOpen] = useState(false);
-  if (!user?.uid || getRolePreview()) return null;
-  return <>
-    <button type="button" className="btn-secondary" onClick={() => setOpen(true)}>{t('数帧共享', 'Frame count sharing')}</button>
-    {open && <SharingDialog key={user.uid} uid={user.uid} {...props} close={() => setOpen(false)} />}
-  </>;
+function viewerDisplay(viewer: PhotoSharingViewer, resolved: ReadonlyMap<number, ShareRecipient>, isZh: boolean) {
+  const extra = resolved.get(viewer.uid);
+  const rawName = viewer.name ?? extra?.name ?? '';
+  const rawWcaName = viewer.wcaName ?? extra?.wcaName ?? '';
+  const wcaId = viewer.wcaId ?? extra?.wcaId ?? null;
+  const name = displayCuberName(rawName, isZh);
+  const wcaName = displayCuberName(rawWcaName, isZh);
+  return { primary: name || wcaName || `CubeRoot ID ${viewer.uid}`, name, wcaName, wcaId, hasName: Boolean(name || wcaName) };
 }
 
-function SharingDialog({ uid, canEdit, competitionName, close }: Props & { uid: number; close: () => void }) {
+export function PhotoSharingPanel({ canEdit: canEditProp, competitionName: competitionNameProp, busyChange }: {
+  canEdit?: boolean;
+  competitionName?: CompetitionName;
+  busyChange?: (busy: boolean) => void;
+}) {
   const t = useT();
+  const isZh = useLang() === 'zh';
+  const user = useAuthUser();
+  useFlagData(competitionNameProp ? false : 'names');
+  const canEdit = canEditProp ?? Boolean(user?.uid && isWcaIdFormat(user.wcaId) && !getRolePreview());
+  const competitionName: CompetitionName = competitionNameProp
+    ?? (({ compId, date }) => localizeCompName(compId, compId, isZh, { date: date || null }));
   const [status, setStatus] = useState<PhotoSharingStatus>();
+  const [resolved, setResolved] = useState<Map<number, ShareRecipient>>(() => new Map());
+  const lookedUp = useRef(new Set<number>());
+  const [detailViewer, setDetailViewer] = useState<PhotoSharingViewer | null>(null);
   const [content, setContent] = useState<Awaited<ReturnType<typeof receivedContent>>>();
   const [recipient, setRecipient] = useState<ShareRecipient | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [controller] = useState(() => new AbortController());
   const [reload, setReload] = useState(0);
+  const [selected, setSelected] = useState('');
+
+  useEffect(() => () => controller.abort(), [controller]);
+  useEffect(() => { busyChange?.(busy); }, [busy, busyChange]);
   useEffect(() => {
+    if (!user?.uid || getRolePreview()) return;
     const request = new AbortController();
     const { signal } = request;
     const fail = () => { if (!signal.aborted) setError(t('无法读取共享信息', 'Could not load photo sharing.')); };
     if (canEdit) photoSharing(signal).then(data => { if (!signal.aborted) setStatus(data); }).catch(fail);
     receivedContent(signal).then(data => { if (!signal.aborted) setContent(data); }).catch(fail);
     return () => request.abort();
-  }, [canEdit, reload, t]);
+  }, [canEdit, reload, t, user?.uid]);
+
+  // Fallback for older API responses that only return numeric viewer IDs.
+  useEffect(() => {
+    if (!status?.viewers.length) return;
+    const missing = status.viewers.filter(v => !v.name && !v.wcaName && !lookedUp.current.has(v.uid));
+    if (!missing.length) return;
+    for (const v of missing) lookedUp.current.add(v.uid);
+    const request = new AbortController();
+    Promise.all(missing.map(v =>
+      searchRecipients(String(v.uid), request.signal)
+        .then(list => list.find(item => item.uid === v.uid) ?? null)
+        .catch(() => null),
+    )).then(found => {
+      if (request.signal.aborted) return;
+      const entries = found.filter((item): item is ShareRecipient => Boolean(item));
+      if (!entries.length) return;
+      setResolved(prev => {
+        const next = new Map(prev);
+        for (const item of entries) next.set(item.uid, item);
+        return next;
+      });
+    });
+    return () => {
+      request.abort();
+      for (const v of missing) lookedUp.current.delete(v.uid);
+    };
+  }, [status]);
+
+  if (!user?.uid || getRolePreview()) return null;
 
   const target = recipient?.uid;
   const alreadyShared = status?.viewers.some(v => v.uid === target && v.ongoing);
@@ -52,6 +103,7 @@ function SharingDialog({ uid, canEdit, competitionName, close }: Props & { uid: 
     try {
       await changePhotoSharing(id, controller.signal, revoke ? 'revoke' : 'ongoing');
       setRecipient(null);
+      if (detailViewer?.uid === id && revoke) setDetailViewer(null);
       setStatus(await photoSharing(controller.signal));
     } catch (e) {
       setError(e instanceof ReviewError && e.status === 404 ? t('该账号不可用', 'Account unavailable.')
@@ -59,22 +111,59 @@ function SharingDialog({ uid, canEdit, competitionName, close }: Props & { uid: 
     } finally { setBusy(false); }
   }
   const attempts = groups(content);
-  const [selected, setSelected] = useState('');
-  return <SettingsDialog heading label={t('数帧共享', 'Frame count sharing')} panelClassName="trv-editor"
-    dismissDisabled={busy} onClose={() => { controller.abort(); close(); }}>
+  const activeDetail = detailViewer && viewerDisplay(detailViewer, resolved, isZh);
+  return (
     <div className="trv">
+      <strong>{t('数帧共享', 'Frame count sharing')}</strong>
       {canEdit && status && <>
         <div className="trv-recipient-row">
           <RecipientPicker value={recipient} onChange={setRecipient} disabled={busy} />
-          <button type="button" className="btn-primary" disabled={busy || !target || target === Number(uid) || alreadyShared}
+          <button type="button" className="btn-primary" disabled={busy || !target || target === Number(user.uid) || alreadyShared}
             onClick={() => { if (target) void change(target, false); }}>{t('共享', 'Share')}</button>
         </div>
-        {status.viewers.map(viewer => <div key={viewer.uid} className="trv-bar">
-          <strong title={viewer.ongoing ? t('持续共享', 'Ongoing') : t('已有图片', 'Existing images')}>CubeRoot ID {viewer.uid}</strong>
-          <button type="button" className="trv-remove" disabled={busy} onClick={() => void change(viewer.uid, true)}>
-            {t('撤销', 'Revoke')}</button>
-        </div>)}
+        {status.viewers.map(viewer => {
+          const info = viewerDisplay(viewer, resolved, isZh);
+          return <div key={viewer.uid} className="trv-viewer-row">
+            <button type="button" className="trv-viewer-btn" onClick={() => setDetailViewer(viewer)}>
+              <strong>{info.primary}</strong>
+            </button>
+            <button type="button" className="trv-remove" disabled={busy} onClick={() => void change(viewer.uid, true)}>
+              {t('撤销', 'Revoke')}</button>
+          </div>;
+        })}
       </>}
+      {detailViewer && activeDetail && (
+        <SettingsDialog heading label={activeDetail.primary} panelClassName="trv-viewer-dialog" dismissDisabled={busy} onClose={() => setDetailViewer(null)}>
+          <div className="trv">
+            <dl className="trv-viewer-details">
+              {activeDetail.name && <>
+                <dt>{t('昵称', 'Display name')}</dt>
+                <dd>{activeDetail.name}</dd>
+              </>}
+              {activeDetail.wcaName && activeDetail.wcaName !== activeDetail.name && <>
+                <dt>{t('WCA 姓名', 'WCA name')}</dt>
+                <dd>{activeDetail.wcaName}</dd>
+              </>}
+              <dt>CubeRoot ID</dt>
+              <dd>{detailViewer.uid}</dd>
+              {activeDetail.wcaId && <>
+                <dt>WCA ID</dt>
+                <dd><AppLink href={`/wca/persons/${activeDetail.wcaId}`} prefetch={false}>{activeDetail.wcaId}</AppLink></dd>
+              </>}
+              <dt>{t('共享范围', 'Access scope')}</dt>
+              <dd>{detailViewer.ongoing ? t('持续共享（已有与今后新增）', 'Ongoing (existing and future)') : t('仅已有图片', 'Existing images only')}</dd>
+              <dt>{t('可查看数量', 'Shared images')}</dt>
+              <dd>{detailViewer.count}</dd>
+            </dl>
+            <div className="trv-bar">
+              <button type="button" className="trv-remove" disabled={busy} onClick={() => void change(detailViewer.uid, true)}>
+                {t('撤销共享', 'Revoke access')}</button>
+              <button type="button" className="btn-primary" onClick={() => setDetailViewer(null)}>
+                {t('关闭', 'Close')}</button>
+            </div>
+          </div>
+        </SettingsDialog>
+      )}
       {error ? <div className="trv-bar"><span role="alert">{error}</span>
         <button type="button" className="btn-secondary" disabled={busy} onClick={() => {
           setError(''); setStatus(undefined); setContent(undefined); setReload(n => n + 1);
@@ -92,7 +181,7 @@ function SharingDialog({ uid, canEdit, competitionName, close }: Props & { uid: 
         </div>;
       })}
     </div>
-  </SettingsDialog>;
+  );
 }
 
 type Group = ReviewAttempt & { subject: string; notes: string; files: (GrantedMedia | GrantedPhoto)[] };

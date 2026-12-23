@@ -8,16 +8,20 @@ import { readVideoTimeline } from './video-timeline';
 import { planVideoExport, verifyVideoExport } from './export-timing';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 
+function pngFrame(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+}
+
 // Encode the decoded pixels only. Never use a DOM screenshot as a fallback.
 export function encodeVideoFrame(source: HTMLCanvasElement | HTMLVideoElement, crop?: SourceCrop,
-  transform?: VideoImageTransform): Promise<Blob | null> {
+  transform?: VideoImageTransform, encode = pngFrame): Promise<Blob | null> {
   const width = source instanceof HTMLVideoElement ? source.videoWidth : source.width;
   const height = source instanceof HTMLVideoElement ? source.videoHeight : source.height;
   if (!width || !height) return Promise.resolve(null);
   const { rotation = 0, flipH = false, flipV = false } = transform ?? {};
   const area = cropPixels(crop, width, height);
   if (source instanceof HTMLCanvasElement && !area && !rotation && !flipH && !flipV) {
-    return new Promise(resolve => source.toBlob(resolve, 'image/png'));
+    return encode(source);
   }
   const rect = area ?? { x: 0, y: 0, width, height };
   const capture = document.createElement('canvas');
@@ -29,7 +33,7 @@ export function encodeVideoFrame(source: HTMLCanvasElement | HTMLVideoElement, c
   ctx.rotate(rotation * Math.PI / 180);
   ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
   ctx.drawImage(source, rect.x, rect.y, rect.width, rect.height, -rect.width / 2, -rect.height / 2, rect.width, rect.height);
-  return new Promise(resolve => capture.toBlob(resolve, 'image/png'));
+  return encode(capture);
 }
 
 export async function exportVideoFrame(fileName: string, frame: number, canvas?: HTMLCanvasElement | null, video?: HTMLVideoElement) {

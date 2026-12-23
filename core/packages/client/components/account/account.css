@@ -143,7 +143,13 @@
   display: flex;
   align-items: center;
   gap: 16px;
+  width: 100%;
   padding: 16px 18px;
+  appearance: none;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
   border: 1px solid var(--border-default);
   border-radius: 12px;
   text-decoration: none;

@@ -10,17 +10,15 @@ import { ReviewContext, type ReviewMarker } from './context';
 import { summarizeIssues } from './judging';
 import { newEntry, load, loadReport, ReviewImages, type CompetitionName } from './review';
 import ReviewAccess from './ReviewAccess';
-import PhotoSharing from './PhotoSharing';
 import Editor from './Editor';
 import FrameSession from './FrameSession';
-import Overview from './Overview';
-import CountedAttempts, { AttemptDetails, useCountedAttempts } from './CountedAttempts';
+import { AttemptDetails, useCountedAttempts } from './CountedAttempts';
 import AutoReport from './AutoReport';
 import './review.css';
 
-export default function PersonReviews({ canEdit, person, personName, overview, children, onResults, comps, liveComps }: {
+export default function PersonReviews({ canEdit, person, personName, overview, children, comps, liveComps }: {
   canEdit: boolean; personName: string; comps: WcaCompetition[] | null; liveComps?: WcaCompetition[] | null;
-  person: string; overview: boolean; children: ReactNode; onResults: () => void;
+  person: string; overview: boolean; children: ReactNode; onResults?: () => void;
 }) {
   const t = useT();
   const [revision, setRevision] = useState(0);
@@ -34,9 +32,9 @@ export default function PersonReviews({ canEdit, person, personName, overview, c
   const [frame, count] = useState<TimingReview | null>(null);
   const isZh = useLang() === 'zh';
   useFlagData(overview || details || editor || frame ? 'names' : false);
-  const names = useMemo(() => new Map([...(liveComps ?? []), ...(comps ?? [])].map(c => [c.id, c.name])), [comps, liveComps]);
+  const compsById = useMemo(() => new Map([...(liveComps ?? []), ...(comps ?? [])].map(c => [c.id, c])), [comps, liveComps]);
   const competitionName: CompetitionName = ({ compId, date }) =>
-    localizeCompName(compId, names.get(compId) || compId, isZh, { date });
+    localizeCompName(compId, compsById.get(compId)?.name || compId, isZh, { date: date || compsById.get(compId)?.start_date || null });
   useEffect(() => {
     if (!overview || !canEdit) return;
     const controller = new AbortController();
@@ -71,7 +69,7 @@ export default function PersonReviews({ canEdit, person, personName, overview, c
       const key = reviewKey(row);
       if (labels.has(key)) continue;
       const mark: ReviewMarker = { counted: row };
-      if (row.state === 'clear') mark.clear = t('已数帧，未见异常', 'Frame count checked, no issues found');
+      if (row.state === 'clear') mark.clear = t('已数帧，正常', 'Frame count checked, normal');
       else if (row.state === 'inconclusive') mark.unknown = t('未知', 'Unknown');
       else if (row.issues?.length) {
         const { rules, recommendation } = summarizeIssues(row);
@@ -124,29 +122,18 @@ export default function PersonReviews({ canEdit, person, personName, overview, c
   </> : !records ? t('正在读取…', 'Loading…') : null;
   return <>
     {overview ? <>
-      <div className="trv trv-bar">
-        <button type="button" className="btn-secondary" onClick={onResults}>
-          {t('从成绩选择一把', 'Select an attempt from results')}</button>
-        <PhotoSharing canEdit={canEdit} competitionName={competitionName} />
-        {canEdit && feedback}
-      </div>
-      <CountedAttempts {...counted} competitionName={competitionName} view={view} />
+      {canEdit && feedback && <div className="trv trv-bar">{feedback}</div>}
       {(!canEdit || records || failed) && <AutoReport person={person} name={personName} competitionName={competitionName} records={records ?? undefined} />}
       {!canEdit && <ReviewAccess />}
-      {!!records?.length && <section className="trv">
-        <strong>{t('我的记录', 'My reviews')}</strong>
-        <Overview person={person} competitionName={competitionName} records={records} edit={edit} />
-      </section>}
     </> : <ReviewContext.Provider value={context}>{children}</ReviewContext.Provider>}
-    {details && <AttemptDetails person={person} row={details} competitionName={competitionName} close={() => view(null)}
+    {details && <AttemptDetails person={person} row={details} competition={compsById.get(details.compId)} close={() => view(null)}
       start={canEdit && records && !records.some(r => reviewKey(r) === reviewKey(details)) ? () => {
         view(null);
         count(newEntry(details));
       } : undefined} />}
-    {editor && <Editor imageCache={images} person={person} competitionName={competitionName} initial={editor} close={() => edit(null)} update={update}
+    {editor && <Editor imageCache={images} person={person} competition={compsById.get(editor.compId)} initial={editor} close={() => edit(null)} update={update}
       count={() => { count(editor); edit(null); }} />}
-    {frame && <FrameSession imageCache={images} person={person} competitionName={competitionName} row={frame} close={() => count(null)}
-      details={() => { edit(frame); count(null); }}
+    {frame && <FrameSession imageCache={images} person={person} competition={compsById.get(frame.compId)} competitionName={competitionName} row={frame} close={() => count(null)}
       saved={row => { update(row); if (row.state !== 'clear' && row.state !== 'inconclusive') edit(row); }} />}
   </>;
 }

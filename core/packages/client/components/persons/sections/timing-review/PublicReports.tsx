@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { CountedAttempt, PublicReport } from '@cuberoot/shared/timing-review';
 import AppLink from '@/components/AppLink';
 import { apiUrl } from '@/lib/api-base';
+import { getRolePreview, useAuthUser } from '@/lib/auth-store';
 import ReviewAccess, { useReviewAccount } from './ReviewAccess';
 import { readShared } from './review';
 import { useT } from '@/hooks/useT';
@@ -19,6 +20,8 @@ export default function PublicReports({ path }: { path: string }) {
 
 export function SharedReports({ path, initial }: { path: string; initial?: CountedAttempt }) {
   const t = useT();
+  const user = useAuthUser();
+  const viewerKey = user?.uid && !getRolePreview() ? `${user.uid}:${user.wcaId ?? ''}` : '';
   const [reports, setReports] = useState<PublicReport[]>(initial ? [initial] : []);
   useEffect(() => {
     const controller = new AbortController();
@@ -27,7 +30,7 @@ export function SharedReports({ path, initial }: { path: string; initial?: Count
       if (!signal.aborted && Array.isArray(data)) setReports(data);
     }).catch(() => {});
     return () => controller.abort();
-  }, [path]);
+  }, [path, viewerKey]);
   if (!reports.length) return null;
   return <section className={initial ? 'trv' : 'trv trv-public'}>
     {!initial && <strong>{t('数帧结果', 'Frame count results')}</strong>}

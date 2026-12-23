@@ -67,17 +67,24 @@ export type PublicationAction = {
 export const SCREENSHOT_SLOTS = ['start', 'stop', 'page-start', 'page-stop'] as const;
 export type ScreenshotSlot = typeof SCREENSHOT_SLOTS[number];
 
-// Only use generated PNGs for the current frame numbers and capture. Old page
-// captures may predate captureId. Never include supplemental uploads.
+export const captureName = /^(video-)?(start|stop)-(\d+)\.(png|jpg|webp)$/;
+export function isReviewCapture(file: ReviewFile) {
+  const ext = captureName.exec(file.name)?.[4];
+  // Only PNG names were reserved before captureId. Never publish an older upload by name.
+  if (ext === 'png') return file.mime === 'image/png';
+  return !!file.captureId && ((ext === 'jpg' && file.mime === 'image/jpeg') || (ext === 'webp' && file.mime === 'image/webp'));
+}
+
+// Only generated screenshots from the same capture and current frame numbers.
 export function reviewScreenshots(row: Pick<ReviewData, 'files' | 'start' | 'end'>) {
   const shots: Partial<Record<ScreenshotSlot, string>> = {};
   if (row.start == null || row.end == null) return shots;
-  const files = row.files.filter(f => f.mime === 'image/png' && /^(video-)?(start|stop)-[0-9]+[.]png$/.test(f.name));
+  const files = row.files.filter(isReviewCapture);
   const capture = files.at(-1)?.captureId;
   for (const slot of SCREENSHOT_SLOTS) {
     const start = slot.endsWith('start');
-    const name = (slot.startsWith('page-') ? '' : 'video-') + (start ? 'start-' + row.start : 'stop-' + row.end) + '.png';
-    const file = files.filter(f => f.captureId === capture && f.name === name).at(-1);
+    const name = (slot.startsWith('page-') ? '' : 'video-') + (start ? 'start-' + row.start : 'stop-' + row.end);
+    const file = files.filter(f => f.captureId === capture && f.name.slice(0, f.name.lastIndexOf('.')) === name).at(-1);
     if (file) shots[slot] = file.id;
   }
   return shots;
@@ -89,6 +96,11 @@ export interface TimingReview extends ReviewData {
   updatedAt: string;
 }
 
+export interface MyTimingReview extends TimingReview {
+  subjectId: string;
+  subjectName?: string | null;
+}
+
 export interface ShareRecipient {
   uid: number;
   name: string;
@@ -96,10 +108,19 @@ export interface ShareRecipient {
   wcaName: string | null;
 }
 
+export interface PhotoSharingViewer {
+  uid: number;
+  count: number;
+  ongoing?: true;
+  name?: string;
+  wcaId?: string | null;
+  wcaName?: string | null;
+}
+
 export interface PhotoSharingStatus {
   count: number;
   revision: string;
-  viewers: { uid: number; count: number; ongoing?: true }[];
+  viewers: PhotoSharingViewer[];
 }
 // Recipient projection excludes account IDs, original file names, notes and review IDs.
 export type GrantedPhoto = ReviewAttempt & {

@@ -3,7 +3,7 @@ import { apiUrl } from '@/lib/api-base';
 import { authHeaders } from '@/lib/admin-api';
 import { getAuthUser, getRolePreview } from '@/lib/auth-store';
 import { sessionFetch } from '@/lib/session-fetch';
-import { resolveA6cPenalty, REVIEW_CHUNK, REVIEW_MAX_FILES, type ShareRecipient, type GrantedMedia, type GrantedReview, type GrantedPhoto, type PhotoSharingStatus, type PublicationAction, type ReportLine, type ReviewAttempt, type ReviewFile, type TimingReview } from '@cuberoot/shared/timing-review';
+import { resolveA6cPenalty, REVIEW_CHUNK, REVIEW_MAX_FILES, type MyTimingReview, type ShareRecipient, type GrantedMedia, type GrantedReview, type GrantedPhoto, type PhotoSharingStatus, type PublicationAction, type ReportLine, type ReviewAttempt, type ReviewFile, type TimingReview } from '@cuberoot/shared/timing-review';
 import { formatWcaResult } from '@/lib/wca-format-result';
 
 import { EVENT_ZH, EVENT_EN } from '@/lib/event-constants';
@@ -14,8 +14,6 @@ export function eventName(id: string) {
   return tr({ zh: EVENT_ZH[id] ?? id, en: EVENT_EN[id] ?? id });
 }
 export { issues } from './judging';
-// Reserved names also identify page captures saved before captureId was introduced.
-export const captureName = /^(video-)?(start|stop)-(\d+)\.png$/;
 export type CompetitionName = (attempt: ReviewAttempt) => string;
 export function newEntry(a: ReviewAttempt): TimingReview {
   return { ...a, version: 0, updatedAt: '', state: 'pending', issues: [], rules: '', recommendation: '',
@@ -45,6 +43,12 @@ export async function load(person: string, signal: AbortSignal): Promise<TimingR
   return data.map(normalizeReview);
 }
 
+export async function loadMine(signal: AbortSignal): Promise<MyTimingReview[]> {
+  const data = await (await call('mine', signal)).json();
+  if (!Array.isArray(data)) throw new ReviewError(502);
+  return data.map(row => ({ ...normalizeReview(row), subjectId: row.subjectId, subjectName: row.subjectName ?? null }));
+}
+
 function normalizeReview(row: TimingReview): TimingReview {
   const selection = { ...row, a6cPenalty: resolveA6cPenalty(row) };
   const summary = summarizeIssues(selection);
@@ -66,8 +70,16 @@ export async function receivedContent(signal: AbortSignal, filter?: { person: st
   const data = await (await call('inbox?' + params, signal, 'GET', undefined, 'timing-photos')).json();
   return Array.isArray(data) ? { photos: data, reviews: [] } : data;
 }
-export async function readFile(f: ReviewFile | GrantedPhoto | GrantedMedia, signal: AbortSignal, priority?: RequestPriority) {
+export async function readFile(f: ReviewFile | GrantedPhoto | GrantedMedia, signal: AbortSignal,
+  progress?: (percent: number) => void, priority?: RequestPriority) {
   const chunks: ArrayBuffer[] = [];
+  let received = 0, percent = 0;
+  function advance(bytes: number) {
+    received += bytes;
+    const current = Math.floor(received * 100 / f.size);
+    if (current !== percent && !signal.aborted) progress?.(current);
+    percent = current;
+  }
   const count = Math.ceil(f.size / REVIEW_CHUNK);
   let next = 0;
   async function worker() {
@@ -78,9 +90,30 @@ export async function readFile(f: ReviewFile | GrantedPhoto | GrantedMedia, sign
       if ('grantId' in f) response = await call('media/' + f.grantId + '/' + f.fileId + '/' + i, signal, 'GET', undefined, 'timing-photos');
       else if ('shareId' in f) response = await call('files/' + f.shareId + '/' + i, signal, 'GET', undefined, 'timing-photos');
       else response = await call('files/' + f.id + '/' + i, signal, 'GET', undefined, 'timing-reviews', priority);
-      const buffer = await response.arrayBuffer();
-      if (buffer.byteLength !== Math.min(REVIEW_CHUNK, f.size - i * REVIEW_CHUNK)) throw new ReviewError(422);
-      chunks[i] = buffer;
+      const expected = Math.min(REVIEW_CHUNK, f.size - i * REVIEW_CHUNK);
+      if (!response.body || !progress) {
+        const buffer = await response.arrayBuffer();
+        if (buffer.byteLength !== expected) throw new ReviewError(422);
+        chunks[i] = buffer;
+        advance(expected);
+        continue;
+      }
+      const reader = response.body.getReader();
+      const buffer = new Uint8Array(expected);
+      let offset = 0;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (offset + value.length > expected) {
+          await reader.cancel();
+          throw new ReviewError(422);
+        }
+        buffer.set(value, offset);
+        offset += value.length;
+        advance(value.length);
+      }
+      if (offset !== expected) throw new ReviewError(422);
+      chunks[i] = buffer.buffer;
     }
   }
   // Only the editor schedules parallel reads. Stop assigning parts on the first failure.
@@ -114,7 +147,7 @@ export class ReviewImages {
     while (this.bytes > limit) this.forget(this.recent.keys().next().value!);
   }
 
-  async read(file: ReviewFile, signal: AbortSignal, clean: boolean) {
+  async read(file: ReviewFile, signal: AbortSignal, clean: boolean, progress: (percent: number) => void) {
     const hit = this.recent.get(file.id);
     if (hit && hit.size === file.size && hit.type === file.mime) {
       this.remember(file.id, hit);
@@ -125,7 +158,7 @@ export class ReviewImages {
     else await new Promise<void>(resolve => this.waiting.push(resolve));
     try {
       signal.throwIfAborted();
-      const blob = await readFile(file, signal, clean ? 'high' : 'low');
+      const blob = await readFile(file, signal, progress, clean ? 'high' : 'low');
       signal.throwIfAborted();
       this.remember(file.id, blob);
       return blob;
@@ -208,10 +241,17 @@ export async function loadReport(person: string, signal: AbortSignal, scope: 'pu
 }
 
 export async function readShared(path: string, signal: AbortSignal) {
-  // Public results do not depend on account state or session refresh.
-  const response = await fetch(apiUrl('/v1/timing-reports/' + path), {
-    signal, credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
-  });
+  const url = apiUrl('/v1/timing-reports/' + path);
+  const user = getAuthUser();
+  // Send the session only for real signed-in viewers so the API can reveal
+  // frame details to the owner, shared recipients, and super admins.
+  const response = user?.uid && !getRolePreview()
+    ? await sessionFetch(url, {
+      signal, headers: authHeaders(false), cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
+    })
+    : await fetch(url, {
+      signal, credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
+    });
   if (!response.ok) throw new ReviewError(response.status);
   return response;
 }

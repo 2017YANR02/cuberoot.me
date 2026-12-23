@@ -6,13 +6,13 @@ import { type CompetitionName, states, readFile } from './review';
 const both = (pair: {zh: string; en: string}) => pair.zh + ' / ' + pair.en;
 const columns = ['WCA ID','日期 / Date','比赛 / Competition','比赛 ID / Competition ID','项目 / Event','轮次 / Round','把次 / Attempt','成绩 / Result',
   '数帧状态 / Status','判罚项目 / Issues','条款 / Rules','建议判罚 / Suggested penalty','起表帧 / Start','拍表帧 / Stop',
-  'FPS','输入秒数 / Seconds','方法 / Method','观察记录 / Observations','提交 / Submitted'];
+  'FPS','输入秒数 / Seconds','方法 / Method','观察记录 / Observations'];
 export async function exportReviews(format: 'md' | 'xlsx' | 'pdf', person: string, rows: TimingReview[], signal: AbortSignal, competitionName: CompetitionName) {
   const withOutcome = rows.some(r => r.outcome);
   const headers = [...columns, ...(withOutcome ? ['官方结果及来源 / Official outcome and source'] : []), '附件 / Files'];
   const values = rows.map(r => [person,r.date,competitionName(r),r.compId,r.eventId,r.round,r.attempt,formatWcaResult(r.value,r.eventId,'single'),
     both(states[r.state]),r.issues.map(i => both(issueLabel(r, i))).join(', '),r.rules,r.recommendation,r.start,r.end,r.fps?.toFixed(2),
-    r.seconds,r.method,r.notes,r.submitted ? '是 / Yes' : '否 / No',...(withOutcome ? [r.outcome] : []),r.files.map(f => f.name).join(', ')]);
+    r.seconds,r.method,r.notes,...(withOutcome ? [r.outcome] : []),r.files.map(f => f.name).join(', ')]);
   const text = values.map(fields => fields.map((v,i) => v != null && v !== '' ? headers[i] + '    ' + v : '').filter(Boolean).join('\n'));
   signal.throwIfAborted();
   if (format === 'pdf') {

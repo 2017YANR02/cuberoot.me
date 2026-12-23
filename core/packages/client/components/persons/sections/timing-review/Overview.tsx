@@ -4,22 +4,23 @@ import { REVIEW_ISSUES, REVIEW_STATES, reviewKey, type TimingReview } from '@cub
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
 import { issueLabel } from './judging';
+import type { WcaCompetition } from '@/lib/wca-person-api';
+import { AttemptHeading } from './ReviewResult';
 import { type CompetitionName, label, issues, states, eventName } from './review';
 
-export default function Overview({ person, records, edit, competitionName }: { competitionName: CompetitionName; person: string; records: TimingReview[]; edit: (row: TimingReview) => void }) {
+export default function Overview({ person, records, edit, competitionName, competitions }: { competitionName: CompetitionName; competitions: ReadonlyMap<string, WcaCompetition>; person: string; records: TimingReview[]; edit: (row: TimingReview) => void }) {
   const t = useT();
   const [state, setState] = useState('');
   const [search, setSearch] = useState('');
   const [issue, setIssue] = useState('');
   const [event, setEvent] = useState('');
-  const [submission, setSubmission] = useState('');
   const [selected, setSelected] = useState(new Set<string>());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
   const filtered = records.filter(r => (!state || r.state === state) && (!event || event === r.eventId)
-    && (!issue || r.issues.some(i => i === issue)) && (!submission || (submission === 'sent') === r.submitted)
+    && (!issue || r.issues.some(i => i === issue))
     && [r.date, r.compId, label(r, competitionName), r.notes, r.rules, r.recommendation].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
   const subset = filtered.filter(r => selected.has(reviewKey(r)));
   const exportRows = selected.size ? subset : filtered;
@@ -49,10 +50,6 @@ export default function Overview({ person, records, edit, competitionName }: { c
         <option value="">{t('全部判罚项目', 'All issues')}</option>
         {REVIEW_ISSUES.map(i => <option key={i} value={i}>{tr(issues[i])}</option>)}
       </select>
-      <select aria-label={t('提交状态', 'Submission')} value={submission} onChange={e => setSubmission(e.target.value)}>
-        <option value="">{t('全部提交状态', 'All submissions')}</option>
-        <option value="sent">{t('已提交', 'Submitted')}</option><option value="new">{t('未提交', 'Not submitted')}</option>
-      </select>
     </div>
     <div className="trv-list">{filtered.map(row => {
       const key = reviewKey(row);
@@ -63,11 +60,10 @@ export default function Overview({ person, records, edit, competitionName }: { c
           if (!next.delete(key)) next.add(key);
           setSelected(next);
         }} />
-        <button className="trv-open" onClick={() => edit(row)}><small>{row.date}</small><strong>{label(row, competitionName)}</strong>
+        <button className="trv-open" onClick={() => edit(row)}><AttemptHeading row={row} competition={competitions.get(row.compId)} />
           <span>{tr(states[row.state])}</span><span>{row.issues.map(i => tr(issueLabel(row, i))).join(', ')}</span>
           {row.start != null && <small>#{row.start} – #{row.end}</small>}
           <small>{t('附件', 'Files')} {row.files.length}</small>
-          <small>{row.submitted ? t('已提交', 'Submitted') : t('未提交', 'Not submitted')}</small>
         </button>
       </div>;
     })}</div>

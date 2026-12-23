@@ -444,6 +444,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'wca-data', m: 'GET', p: '/v1/timing-photos/inbox', g: 'login', c: 'no-store', zh: '查看共享给本人的图片，可按选手和把次筛选，ongoing=1 时包含持续共享的附件和备注', en: 'List received photos and optionally ongoing media and notes, optionally filtered by person and attempt' },
   { d: 'wca-data', m: 'GET', p: '/v1/timing-photos/files/:file/:part', g: 'login', c: 'no-store', zh: '读取共享给本人的图片分块', en: 'Read a photo chunk granted to the signed-in account' },
   { d: 'wca-data', m: 'GET', p: '/v1/timing-photos/media/:grant/:file/:part', g: 'login', c: 'no-store', zh: '凭本人持续共享权限读取图片或视频分块', en: 'Read a media chunk under an ongoing grant for the signed-in account' },
+  { d: 'wca-data', m: 'GET', p: '/v1/timing-reviews/mine', g: 'login', c: 'no-store', zh: '绑定 WCA ID 后列出自己的全部数帧记录', en: 'Linked WCA ID required. List all own frame counts' },
   { d: 'wca-data', m: 'GET', p: '/v1/timing-reviews/:person', g: 'login', c: 'no-store', zh: '绑定 WCA ID 后读取自己的数帧记录', en: 'Linked WCA ID required. Read own frame counts' },
   { d: 'wca-data', m: 'PUT', p: '/v1/timing-reviews/:person', g: 'login', c: 'no-store', zh: '绑定 WCA ID 后保存自己的数帧记录，可分别公开举报人 ID 和截图', en: 'Linked WCA ID required. Save own frame count, optionally show reporter ID and screenshots independently' },
   { d: 'wca-data', m: 'DELETE', p: '/v1/timing-reviews/:person', g: 'login', c: 'no-store', zh: '绑定 WCA ID 后删除自己的数帧记录和关联举报', en: 'Linked WCA ID required. Delete own frame count and associated report' },

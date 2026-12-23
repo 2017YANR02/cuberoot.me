@@ -8,8 +8,8 @@ const phaseByIssue = {
 } satisfies Record<Issue, 'start' | 'stop' | 'general'>;
 
 export const issuePhases = [
-  { label: { zh: '起表阶段', en: 'Start' }, items: REVIEW_ISSUES.filter(i => phaseByIssue[i] === 'start') },
-  { label: { zh: '停表阶段', en: 'Stop' }, items: REVIEW_ISSUES.filter(i => phaseByIssue[i] === 'stop') },
+  { label: { zh: '起表', en: 'Start' }, items: REVIEW_ISSUES.filter(i => phaseByIssue[i] === 'start') },
+  { label: { zh: '停表', en: 'Stop' }, items: REVIEW_ISSUES.filter(i => phaseByIssue[i] === 'stop') },
 ];
 export const generalIssues = REVIEW_ISSUES.filter(i => phaseByIssue[i] === 'general');
 
@@ -17,6 +17,19 @@ type Rule = { code: string; penalty: '+2' | 'DNF' | null; detail: Msg };
 type ReleaseRule = Rule & { penalty: A6cPenalty; exception: A6cPenalty; exceptionLabel: Msg; exceptionSummary?: Msg; condition: Msg };
 type Rules = Record<Issue, Rule> & { earlyStop: ReleaseRule };
 type Selection = Pick<ReportFacts, 'date' | 'issues' | 'a6cPenalty'>;
+export type ReviewSelection = Selection & { state: TimingReview['state'] };
+
+export function toggleReviewOutcome(row: ReviewSelection, outcome: 'clear' | 'inconclusive'): ReviewSelection {
+  if (row.state === outcome && !row.issues.length) {
+    return { date: row.date, state: 'pending', issues: [], a6cPenalty: undefined };
+  }
+  return { date: row.date, state: outcome, issues: [], a6cPenalty: undefined };
+}
+
+export function toggleReviewIssue(row: ReviewSelection, issue: Issue, choice?: A6cPenalty): ReviewSelection {
+  const next = toggleIssue(row, issue, choice);
+  return { ...next, state: next.issues.length ? 'suspected' : 'pending' };
+}
 
 export const issues = {
   slide: { zh: '滑表', en: 'Sliding start' },

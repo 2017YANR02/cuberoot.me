@@ -1,12 +1,21 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Check } from '@app-foundation/icons/lucide';
+import { REVIEW_ISSUES, REVIEW_STATES, type ReviewAttempt } from '@cuberoot/shared/timing-review';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { AttemptHeading, type AttemptCompetition } from '@/components/persons/sections/timing-review/AttemptHeading';
+import PenaltySelect from '@/components/persons/sections/timing-review/PenaltySelect';
+import type { ReviewSelection } from '@/components/persons/sections/timing-review/judging';
 import type { VideoImageTransform } from '@/components/VideoImageTools';
 import type { SourceCrop } from '@/lib/video-recon/engine/source-crop';
+import { compressImage } from '@/lib/image-compression';
 import { useT } from '@/hooks/useT';
 import type { Solve, StartFrameMethod } from './splits-file';
 import './review-capture.css';
+
+const MAX_EDGE = 2048;
+export function encodeReviewImage(canvas: HTMLCanvasElement, quality = 0.9) {
+  return compressImage(canvas, { maxEdge: MAX_EDGE, quality });
+}
 
 export function useReviewTarget() {
   const [target, setTarget] = useState<{ label: string; time: string } | null>(null);
@@ -90,9 +99,53 @@ export default function ReviewCapture({ label, solve, fps, method, total, getCro
   const [error, setError] = useState('');
   const [warning, setWarning] = useState('');
   const [pendingMark, setPendingMark] = useState<'review-clear' | 'review-unknown'>('review-clear');
+  const [attemptMeta, setAttemptMeta] = useState<{ row: ReviewAttempt; competition?: AttemptCompetition } | null>(null);
+  const [selection, setSelection] = useState<ReviewSelection>({ date: '', state: 'pending', issues: [], a6cPenalty: undefined });
+  const [initialSelection, setInitialSelection] = useState<ReviewSelection>({ date: '', state: 'pending', issues: [], a6cPenalty: undefined });
+  useEffect(() => {
+    const rawAttempt = window.frameElement?.getAttribute('data-review-attempt');
+    if (rawAttempt) {
+      try {
+        const parsed = JSON.parse(rawAttempt) as { row?: ReviewAttempt; competition?: AttemptCompetition };
+        if (parsed?.row && typeof parsed.row.compId === 'string') {
+          setAttemptMeta({ row: parsed.row, competition: parsed.competition });
+        }
+      } catch {
+        // Ignore malformed attribute and fall back to plain label text.
+      }
+    }
+    const raw = window.frameElement?.getAttribute('data-review-selection');
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as Partial<ReviewSelection>;
+      const validIssues = Array.isArray(parsed.issues)
+        ? REVIEW_ISSUES.filter(issue => parsed.issues!.includes(issue))
+        : [];
+      const validState = parsed.state && REVIEW_STATES.includes(parsed.state) ? parsed.state : 'pending';
+      const validA6c = parsed.a6cPenalty === '+2' || parsed.a6cPenalty === 'DNF' ? parsed.a6cPenalty : undefined;
+      const loaded = {
+        date: typeof parsed.date === 'string' ? parsed.date : '',
+        state: validState,
+        issues: validIssues,
+        a6cPenalty: validA6c,
+      };
+      setSelection(loaded);
+      setInitialSelection(loaded);
+    } catch {
+      // Ignore malformed attribute and fall back to default pending selection.
+    }
+  }, []);
   const start = solve.marks[0]?.frame;
   const end = solve.marks.at(-1)?.frame;
   const valid = ready && start != null && end != null && start < end && end < total;
+  const isClear = selection.state === 'clear' && !selection.issues.length;
+  const isUnknown = selection.state === 'inconclusive' && !selection.issues.length;
+  const hasIssues = selection.issues.length > 0;
+  const selectionChanged = selection.state !== initialSelection.state
+    || selection.a6cPenalty !== initialSelection.a6cPenalty
+    || selection.issues.length !== initialSelection.issues.length
+    || selection.issues.some((issue, i) => issue !== initialSelection.issues[i]);
+  const shouldSave = isClear ? valid : (valid || (selectionChanged && (isUnknown || hasIssues)));
   useEffect(() => {
     function onSaveMessage(e: MessageEvent) {
       if (e.source !== window.parent || e.origin !== location.origin) return;
@@ -109,14 +162,26 @@ export default function ReviewCapture({ label, solve, fps, method, total, getCro
   }, [setBusy, t]);
 
   function mark(type: typeof pendingMark) {
-    if (busy || !ready || (type === 'review-clear' && !valid)) return;
+    if (busy || (type === 'review-clear' && !valid)) return;
     setPendingMark(type);
     setError('');
     setBusy(true);
     setStep({ kind: 'saving' });
-    window.parent.postMessage({ type, start: valid ? start : null, end: valid ? end : null, fps, method,
-      seconds: Number(solve.time) || null, confirmed: !!warning }, location.origin);
+    window.parent.postMessage({ type, start: valid ? start : null, end: valid ? end : null, fps: valid ? fps : null, method,
+      seconds: valid ? (Number(solve.time) || null) : null, confirmed: !!warning }, location.origin);
     setWarning('');
+  }
+
+  function saveNotesOnly() {
+    if (busy || !hasIssues) return;
+    setError('');
+    setBusy(true);
+    setStep({ kind: 'saving' });
+    window.parent.postMessage({
+      type: 'review-notes',
+      issues: selection.issues,
+      a6cPenalty: selection.a6cPenalty,
+    }, location.origin);
   }
 
   async function capture() {
@@ -127,7 +192,7 @@ export default function ReviewCapture({ label, solve, fps, method, total, getCro
     setStep({ kind: 'preparing' });
     try {
       const crop = getCrop();
-      const [{ toBlob }] = await captureStage(Promise.all([import('html-to-image'), document.fonts.ready]));
+      const [{ toCanvas }] = await captureStage(Promise.all([import('html-to-image'), document.fonts.ready]));
       const snapshot = async (frame: number, index: number, name: string) => {
         setStep({ kind: 'capture', caption: name + ' #' + frame, index: index === 0 ? 1 : 2 });
         const video = await captureStage(seek(frame, index, crop));
@@ -135,21 +200,31 @@ export default function ReviewCapture({ label, solve, fps, method, total, getCro
         await captureStage(paint().then(paint));
         if (!page.isConnected || document.hidden) throw new Error('Not visible');
         // Rasterize the entire tool page, including the header, transforms, marks and timeline.
-        const image = await captureStage(toBlob(page, {
+        const image = await captureStage(toCanvas(page, {
           backgroundColor: getComputedStyle(document.body).backgroundColor,
-          pixelRatio: Math.min(2, devicePixelRatio), skipFonts: true,
+          pixelRatio: Math.min(2, devicePixelRatio, MAX_EDGE / Math.max(page.clientWidth, page.clientHeight)), skipFonts: true,
           filter: el => !el.hidden && !el.classList?.contains('fc-toast') && !el.classList?.contains('fc-save-progress') &&
             !(el instanceof HTMLVideoElement && getComputedStyle(el).visibility === 'hidden') &&
             !(el instanceof HTMLCanvasElement && getComputedStyle(el).display === 'none'),
-        }));
+        }).then(canvas => encodeReviewImage(canvas, 0.86)));
         if (!image?.size || !page.isConnected) throw new Error('No image');
         return { page: image, video };
       };
       const first = await snapshot(start, 0, t('起表帧', 'Start frame'));
       const last = await snapshot(end, solve.marks.length - 1, t('拍表帧', 'Stop frame'));
       setStep({ kind: 'upload', percent: 0 });
-      window.parent.postMessage({ type: 'review-frames', start, end, first, last, fps, method,
-        seconds: Number(solve.time) || null }, location.origin);
+      window.parent.postMessage({
+        type: 'review-frames',
+        start,
+        end,
+        first,
+        last,
+        fps,
+        method,
+        seconds: Number(solve.time) || null,
+        issues: selection.issues,
+        a6cPenalty: selection.a6cPenalty,
+      }, location.origin);
     } catch (cause) {
       setError(cause instanceof DOMException && cause.name === 'TimeoutError'
         ? t('截图超时，帧号已保留，请重试', 'Capture timed out. Your marks are intact. Try again.')
@@ -159,9 +234,12 @@ export default function ReviewCapture({ label, solve, fps, method, total, getCro
     }
   }
   return <div className="fc-private-review" ref={bar}>
-    <strong>{label}</strong>
+    {attemptMeta ? <AttemptHeading row={attemptMeta.row} competition={attemptMeta.competition} /> : <strong>{label}</strong>}
     <span role={error ? 'alert' : 'status'}>{warning || error || (step?.kind === 'capture' ? step.caption
       : valid ? t('起表 #', 'Start #') + start + t(' 至拍表 #', ' to stop #') + end
+        : isClear && selectionChanged ? t('未标帧，需标出起表和拍表帧后再保存正常', 'Mark start and stop frames before saving as normal')
+        : hasIssues && selectionChanged ? t('未标帧，保存后仅记录判罚', 'No frame marks. Saving records the penalties only')
+        : isUnknown && selectionChanged ? t('未标帧，保存后记录为未知', 'No frame marks. Saving records unknown')
         : t('导入视频，在拍表帧按 M，检查首尾标记', 'Load a video, press M at the stop, then check both marks'))}</span>
     {busy && <div className="fc-save-progress">
       <LoadingIndicator>{step?.kind === 'capture' ? t('正在截图 ', 'Capturing ') + step.index + '/2'
@@ -172,19 +250,22 @@ export default function ReviewCapture({ label, solve, fps, method, total, getCro
     </div>}
     {!busy && (warning ? <>
       <button type="button" className="btn-secondary" onClick={() => setWarning('')}>{t('取消', 'Cancel')}</button>
-      <button type="button" className="fc-confirm-clear" disabled={!ready || (pendingMark === 'review-clear' && !valid)} onClick={() => mark(pendingMark)}>
-        {pendingMark === 'review-unknown' ? t('确认未知', 'Confirm unknown') : t('确认未见异常', 'Confirm clear')}</button>
+      <button type="button" className="fc-confirm-clear" disabled={pendingMark === 'review-clear' && !valid} onClick={() => mark(pendingMark)}>
+        {pendingMark === 'review-unknown' ? t('确认未知', 'Confirm unknown') : t('确认正常', 'Confirm normal')}</button>
     </> : <>
-      {!solve.marks.length && <button type="button" className="btn-secondary" onClick={() => window.parent.postMessage({ type: 'review-details' }, location.origin)}>
-        {t('仅填记录', 'Notes only')}</button>}
-      <button type="button" className="btn-secondary fc-mark-clear" disabled={!valid} onClick={() => mark('review-clear')}
-        title={t('保存帧号，不留截图', 'Save frame numbers without screenshots')}>
-        <Check size={16} strokeWidth={2.5} aria-hidden />{t('未见异常', 'No issues')}</button>
-      <button type="button" className="btn-secondary" disabled={!ready} onClick={() => mark('review-unknown')}
-        title={t('画面遮挡，无法判断', 'Obstructed view, unable to judge')}>
-        <span aria-hidden>?</span> {t('未知', 'Unknown')}</button>
-      <button type="button" className="btn-primary" disabled={!valid} onClick={capture}>
-        {error ? t('重试', 'Retry') : t('保存', 'Save')}</button>
+      <PenaltySelect value={selection} onChange={setSelection} disabled={busy} />
+      <button type="button" className="btn-primary" disabled={busy}
+        onClick={() => {
+          if (!shouldSave) {
+            window.parent.postMessage({ type: 'review-close' }, location.origin);
+            return;
+          }
+          if (isClear) mark('review-clear');
+          else if (isUnknown) mark('review-unknown');
+          else if (valid) void capture();
+          else saveNotesOnly();
+        }}>
+        {error ? t('重试', 'Retry') : shouldSave ? t('保存', 'Save') : t('返回', 'Back')}</button>
     </>)}
   </div>;
 }

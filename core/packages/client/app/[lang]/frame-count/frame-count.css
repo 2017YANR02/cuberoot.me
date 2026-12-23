@@ -8,6 +8,11 @@
   --classic-dark-background: #171717;
 }
 
+/* 数帧工作区本身占满一屏，禁用根容器滚动。 */
+html:has(.frame-count-page) {
+  overflow: hidden;
+}
+
 /* ── 页面基础 ── */
 .video-tools-page {
   --fc-columns: minmax(0, 1fr) 300px;
@@ -51,13 +56,22 @@
 }
 
 /* ── 顶部导航栏 ── */
+.fc-top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fc-gap) 1rem;
+  margin-bottom: var(--fc-gap);
+  padding: 0 0.25rem;
+  flex-shrink: 0;
+}
+
 .fc-header {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  margin-bottom: var(--fc-gap);
-  padding: 0 0.25rem;
-  flex-shrink: 0;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .fc-header .site-segment-label { font-weight: 600; }
@@ -164,7 +178,7 @@
 }
 
 @media (max-width: 760px) {
-  .video-tools-page > .fc-header {
+  .video-tools-page .fc-header {
     flex-wrap: wrap;
   }
 }
