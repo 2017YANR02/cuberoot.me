@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { Trophy } from '@app-foundation/icons/lucide';
+import AppLink from '@/components/AppLink';
 import { ClearButton } from '@/components/ClearButton';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import { useT } from '@/hooks/useT';
+import { achievementRankingHref, hasAchievementLeaderboard } from '@/lib/achievement-rankings';
 import { CONTINENT_NAMES, CONTINENT_RECORD_ABBR, type ContinentCode } from '@/lib/continent';
 import { EXPLORER_ACHIEVEMENTS, type DisplayExplorerAchievement } from '@/lib/person-achievements';
 import { AchievementMedal, ACHIEVEMENT_TITLES, RECORD_ACHIEVEMENT_TIERS, recordAchievementTier, type AchievementKind } from './AchievementMedal';
@@ -25,12 +28,8 @@ export function AchievementBadge({ kind, event, name, titleOverride, description
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pinned = useRef(false);
   const keyboard = useRef(false);
-  const cancelClose = () => { if (timer.current) clearTimeout(timer.current); };
-  const close = () => { cancelClose(); pinned.current = false; setOpen(false); };
-  const leave = () => { cancelClose(); if (!pinned.current) timer.current = setTimeout(close, 180); };
+  const close = () => { setOpen(false); };
   const continent = (Object.keys(CONTINENT_RECORD_ABBR) as ContinentCode[]).find(c => record === `F${CONTINENT_RECORD_ABBR[c]}`);
   const title = titleOverride
     ?? (female && kind === 'historicalCR' && continent
@@ -38,7 +37,6 @@ export function AchievementBadge({ kind, event, name, titleOverride, description
       : female && FEMALE_TITLES[kind] || ACHIEVEMENT_TITLES[kind]);
   const label = t(title.zh, title.en);
   const tier = kind === 'wr' || kind.startsWith('historical') ? recordAchievementTier(recordCount) : undefined;
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   useLayoutEffect(() => {
     if (!open || !panel.current || !trigger.current) return;
     const position = () => {
@@ -62,28 +60,31 @@ export function AchievementBadge({ kind, event, name, titleOverride, description
   return <>
     <button ref={trigger} type="button" className="wp-achievement"
       aria-label={`${name ? `${name} ` : ''}${label}${tier ? ` ×${recordCount} ${t(tier.zh, tier.en)}` : recordCount ? ` ×${recordCount}` : ''}`} aria-expanded={open} aria-controls={open ? id : undefined} aria-haspopup="dialog"
-      onPointerEnter={e => { if (e.pointerType === 'mouse') { cancelClose(); setOpen(true); } }} onPointerLeave={leave}
       onClick={e => {
-        cancelClose();
-        if (pinned.current) { close(); return; }
-        pinned.current = true;
+        if (open) { setOpen(false); return; }
         keyboard.current = e.detail === 0;
         setOpen(true);
-        if (open && keyboard.current) { panel.current?.querySelector<HTMLButtonElement>('button')?.focus(); keyboard.current = false; }
       }}>
       <AchievementMedal kind={kind} event={event} recordCount={recordCount} achievement={achievement} female={female} record={record} />
       <span className="wp-achievement-label">{label}</span>
     </button>
     {open && createPortal(<div ref={panel} id={id} role="dialog" aria-label={label}
-      className={`wp-achievement-card wp-achievement-art-${kind}`} onPointerEnter={cancelClose} onPointerLeave={leave}
-      onFocusCapture={() => { pinned.current = true; }}
+      className={`wp-achievement-card wp-achievement-art-${kind}`} data-af-glass-optics="frosted"
       onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node) && !trigger.current?.contains(e.relatedTarget as Node)) close(); }}>
       <div className="wp-achievement-card-art">
         <AchievementMedal kind={kind} event={event} recordCount={recordCount} achievement={achievement} female={female} record={record} />
         <div className="wp-achievement-close"><ClearButton variant="standalone" ariaLabel={t('关闭', 'Close')} onClick={() => { close(); trigger.current?.focus(); }} /></div>
       </div>
       <div className="wp-achievement-card-body">
-        <h3>{label}</h3>
+        <div className="wp-achievement-card-head">
+          <h3>{label}</h3>
+          {!female && hasAchievementLeaderboard(kind) && (
+            <AppLink href={achievementRankingHref(kind)} prefetch={false} className="btn-primary wp-achievement-rank-btn">
+              <Trophy size={14} aria-hidden="true" />
+              {t('查看排行', 'View rankings')}
+            </AppLink>
+          )}
+        </div>
         {name && kind !== 'wr' && !kind.startsWith('historical') && <p className="wp-achievement-card-event">{name}</p>}
         {description && <p>{description}</p>}
         {achievement && <div className="wp-achievement-progress">

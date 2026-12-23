@@ -67,6 +67,7 @@ const LOOKUP_ITEMS: { path: string; zh: string; en: string; Icon: LucideIcon; ex
   { path: '/wca/grand-slam',      zh: '大满贯',       en: 'Grand Slam',      Icon: Crown
 },
   { path: '/wca/achievements', zh: '荣誉徽章', en: 'Achievement badges', Icon: Medal },
+  { path: '/wca/achievements/rankings', zh: '徽章排行榜', en: 'Badge rankings', Icon: Trophy },
   { path: '/wca/fun-stats',       zh: '趣味统计',     en: 'Fun Stats',       Icon: Sparkles
 },
   { path: '/wca/result-watch',    zh: '成绩变更',     en: 'Result Changes',  Icon: BellRing, adminOnly: true },

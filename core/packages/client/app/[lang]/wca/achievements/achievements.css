@@ -6,12 +6,15 @@
 .wca-achievements-entry > .wp-achievement .wp-achievement-medal { width: 96px; height: 96px; }
 .wca-achievements-entry > .wp-achievement .wp-achievement-label { display: none; }
 .wca-achievements-entry h2 { margin: 0 0 8px; font-size: 1.1rem; }
+.wca-achievements-entry-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+.wca-achievements-entry-head h2 { margin: 0; }
 .wca-achievements-entry a { text-decoration: underline; text-underline-offset: 3px; }
+.wca-achievements-tier-text { color: var(--muted-foreground); font-size: 0.85rem; }
+.wca-achievements-heading-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 12px; }
+.wca-achievements-heading-row h1 { margin: 0; }
+.wca-achievements-rank-link, .wca-achievements-entry .wca-achievements-rank-link { display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
+.wca-achievements-entry .wca-achievements-rank-link { padding: 6px 14px; font-size: 0.85rem; }
 @media (max-width: 479px) {
   .wca-achievements-entry { grid-template-columns: 80px minmax(0, 1fr); gap: 16px; }
   .wca-achievements-entry > .wp-achievement .wp-achievement-medal { width: 80px; height: 80px; }
 }
-.wca-achievements-tiers { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 20px; }
-.wca-achievements-tiers figure { margin: 0; display: grid; justify-items: center; gap: 8px; }
-.wca-achievements-tiers .wp-achievement-label { display: none; }
-.wca-achievements-tiers figcaption { font-size: .75rem; color: var(--muted-foreground); }

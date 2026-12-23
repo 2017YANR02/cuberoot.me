@@ -7,19 +7,20 @@ import { AchievementBadge } from '@/components/persons/sections/AchievementBadge
 import { useT } from '@/hooks/useT';
 import './achievements.css';
 import { EXPLORER_ACHIEVEMENTS, type ExplorerKind } from '@/lib/person-achievements';
+import { hasAchievementLeaderboard } from '@/lib/achievement-rankings';
 
 export default function AchievementsPage() {
   const t = useT();
   const badges = [
     {
       kind: 'personalMember' as const,
-      description: t('CubeRoot 有效个人会员的专属徽章，采用 CubeRoot 原版标志。遵循会员公开展示设置，到期后移除。', 'An exclusive badge for active individual CubeRoot members, featuring the original CubeRoot mark. Respects public membership visibility and is removed after expiry.'),
-      href: '/membership', link: t('了解个人会员', 'Explore individual membership'),
+      description: t('CubeRoot 有效个人 Pro 的专属徽章，采用 CubeRoot 原版标志。遵循 Pro 公开展示设置，到期后移除。', 'An exclusive badge for active individual CubeRoot Pro members, featuring the original CubeRoot mark. Respects public Pro visibility and is removed after expiry.'),
+      href: '/membership', link: t('订阅', 'Subscribe'),
     },
     {
       kind: 'enterpriseMember' as const,
-      description: t('CubeRoot 有效企业会员的专属徽章，采用 CubeRoot 原版标志。遵循会员公开展示设置，到期后移除。', 'An exclusive badge for active enterprise CubeRoot members, featuring the original CubeRoot mark. Respects public membership visibility and is removed after expiry.'),
-      href: '/membership', link: t('了解企业会员', 'Explore enterprise membership'),
+      description: t('CubeRoot 有效企业 Pro 的专属徽章，采用 CubeRoot 原版标志。遵循 Pro 公开展示设置，到期后移除。', 'An exclusive badge for active enterprise CubeRoot Pro members, featuring the original CubeRoot mark. Respects public Pro visibility and is removed after expiry.'),
+      href: '/membership', link: t('订阅', 'Subscribe'),
     },
     {
       kind: 'hundred' as const,
@@ -80,26 +81,30 @@ export default function AchievementsPage() {
         {badge.href && <AppLink href={badge.href} prefetch={false}>{badge.link}</AppLink>}
       </AchievementBadge>
       <div>
-        <h2>{t(ACHIEVEMENT_TITLES[badge.kind].zh, ACHIEVEMENT_TITLES[badge.kind].en)}</h2>
+        <div className="wca-achievements-entry-head">
+          <h2>{t(ACHIEVEMENT_TITLES[badge.kind].zh, ACHIEVEMENT_TITLES[badge.kind].en)}</h2>
+          {!hasAchievementLeaderboard(badge.kind) && badge.href && (
+            <AppLink href={badge.href} prefetch={false} className="btn-primary wca-achievements-rank-link">{badge.link}</AppLink>
+          )}
+        </div>
         <p>{badge.description}</p>
-        {badge.href && <AppLink href={badge.href} prefetch={false}>{badge.link}</AppLink>}
+        {badge.kind.startsWith('historical') && (
+          <p className="wca-achievements-tier-text">
+            {t('等级：', 'Tiers: ')}
+            {RECORD_ACHIEVEMENT_TIERS.map(tier => `${t(tier.zh, tier.en)} ${tier.count}`).join(' / ')}
+          </p>
+        )}
       </div>
-      {badge.kind.startsWith('historical') && <div className="wca-achievements-tiers">
-        {RECORD_ACHIEVEMENT_TIERS.map(tier => <figure key={tier.count}>
-          <AchievementBadge kind={badge.kind} recordCount={tier.count} description={badge.description}>
-            {badge.href && <AppLink href={badge.href} prefetch={false}>{badge.link}</AppLink>}
-          </AchievementBadge>
-          <figcaption>{t(tier.zh, tier.en)}</figcaption>
-        </figure>)}
-      </div>}
     </section>
   );
   return (
     <main className="wca-achievements-page">
       <header>
-        <PageHeading backHref="/wca">{t('荣誉徽章', 'Achievement badges')}</PageHeading>
-        <p>{t('CubeRoot 设计的会员与 WCA 成就徽章。满足条件后自动显示在选手主页，WCA 成就并非官方颁发。', 'Membership and WCA achievement badges designed by CubeRoot appear automatically on qualifying person profiles. WCA achievement badges are not officially issued by the WCA.')}</p>
-        <p>{t('纪录徽章按项目和 WR／CR／NR 分别累计，只展示最高等级，角标为实际次数。单次和平均分别计数，包含追平；按成绩的官方纪录标记分类，WR 不重复计入 CR 或 NR。', 'Record badges count each event and WR/CR/NR category separately. Only the highest tier is shown, with the actual count in the corner. Singles and averages count separately, including ties. Official record markers determine the category; WR does not also count as CR or NR.')}</p>
+        <div className="wca-achievements-heading-row">
+          <PageHeading backHref="/wca">{t('荣誉徽章', 'Achievement badges')}</PageHeading>
+          <AppLink href="/wca/achievements/rankings" prefetch={false} className="btn-primary wca-achievements-rank-link">{t('查看排行榜', 'View rankings')}</AppLink>
+        </div>
+        <p>{t('纪录徽章按项目和官方 WR / CR / NR 标记分别累计，互不重复；单次与平均分开计数，含追平。仅展示最高等级，角标为实际次数。', 'Record badges count separately by event and official WR/CR/NR marker without overlap; singles and averages count separately, including ties. Only the highest tier is shown, with the actual count in the corner.')}</p>
       </header>
       <div className="wca-achievements-catalog">
         {badges.filter(badge => badge.kind.endsWith('Member')).map(renderBadge)}
@@ -108,13 +113,7 @@ export default function AchievementsPage() {
           const description = t(entry.description.zh, entry.description.en);
           return <section className="wca-achievements-entry" key={kind}>
             <AchievementBadge kind={kind} description={description} />
-            <div><h2>{t(entry.title.zh, entry.title.en)}</h2><p>{description}</p>
-              {entry.stat && <AppLink href={`/wca/${entry.stat}`} prefetch={false}>{t('查看相关统计', 'View related statistics')}</AppLink>}
-            </div>
-            <div className="wca-achievements-tiers">{(kind === 'worldPodium' ? [1, 2, 3] : [...entry.tiers]).map(level => <figure key={level}>
-              <AchievementBadge kind={kind} description={description} achievement={{ kind, count: level, tier: kind === 'worldPodium' ? 1 : level, place: kind === 'worldPodium' ? level : undefined, record: ['storm', 'constellation', 'monument'].includes(kind) ? 'WR' : undefined, evidence: [] }} />
-              <figcaption>{kind === 'worldPodium' ? t(['金牌', '银牌', '铜牌'][level - 1], ['Gold', 'Silver', 'Bronze'][level - 1]) : level}</figcaption>
-            </figure>)}</div>
+            <div><h2>{t(entry.title.zh, entry.title.en)}</h2><p>{description}</p></div>
           </section>;
         })}
         {badges.filter(badge => !badge.kind.endsWith('Member')).map(renderBadge)}

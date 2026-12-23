@@ -19,8 +19,8 @@ export const ACHIEVEMENT_TITLES = {
   solver: { zh: '复盘焦点', en: 'In the spotlight' },
   hundred: { zh: '百赛选手', en: 'Century competitor' },
   allEvents: { zh: '全项目选手', en: 'All-event explorer' },
-  personalMember: { zh: '个人会员', en: 'Personal member' },
-  enterpriseMember: { zh: '企业会员', en: 'Enterprise member' },
+  personalMember: { zh: '个人 Pro', en: 'Personal Pro' },
+  enterpriseMember: { zh: '企业 Pro', en: 'Enterprise Pro' },
 };
 export type AchievementKind = keyof typeof ACHIEVEMENT_TITLES;
 
@@ -95,7 +95,8 @@ export const AchievementMedal = memo(function AchievementMedal({ kind, event, re
   const art = ART[kind];
   const tier = kind === 'wr' || kind.startsWith('historical') ? recordAchievementTier(recordCount) : undefined;
   const explorerIndex = achievement ? (EXPLORER_ACHIEVEMENTS[achievement.kind].tiers as readonly number[]).indexOf(achievement.tier) : 0;
-  const rim = tier && tier.count > 1 ? tier.rim : explorerIndex > 0 ? ['#ce925c', '#c7deef', '#ffd27d', '#a9f4ff'][explorerIndex] : art.rim;
+  const explorerRims = ['#ce925c', '#c7deef', '#ffd27d', '#a9f4ff', '#f0b8ff'] as const;
+  const rim = tier && tier.count > 1 ? tier.rim : explorerIndex > 0 ? explorerRims[Math.min(explorerIndex, explorerRims.length - 1)] : art.rim;
   const baseRecord = achievement?.record ?? (kind === 'wr' ? 'WR' : kind.startsWith('historical') ? kind.slice(10) : null);
   const record = recordOverride ?? (baseRecord && female ? `F${baseRecord}` : baseRecord);
   return (

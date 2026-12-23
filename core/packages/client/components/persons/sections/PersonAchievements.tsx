@@ -93,13 +93,13 @@ export const GrandSlamBadges = memo(function GrandSlamBadges({ credits, rows, wc
       <div className="wp-achievements-list">
         {memberKind && <AchievementBadge
           kind={memberKind}
-          titleOverride={memberKind === 'personalMember' && memberLifetime ? { zh: '永久会员', en: 'Lifetime member' } : undefined}
+          titleOverride={memberKind === 'personalMember' && memberLifetime ? { zh: '永久 Pro', en: 'Lifetime Pro' } : undefined}
           description={memberKind === 'enterpriseMember'
-            ? t('CubeRoot 有效企业会员。感谢你对 CubeRoot 的支持。', 'An active CubeRoot enterprise member. Thank you for supporting CubeRoot.')
+            ? t('CubeRoot 有效企业 Pro。感谢你对 CubeRoot 的支持。', 'An active CubeRoot Enterprise Pro member. Thank you for supporting CubeRoot.')
             : memberLifetime
-              ? t('CubeRoot 永久个人会员。感谢你对 CubeRoot 的支持。', 'A CubeRoot lifetime personal member. Thank you for supporting CubeRoot.')
-              : t('CubeRoot 有效个人会员。感谢你对 CubeRoot 的支持。', 'An active CubeRoot individual member. Thank you for supporting CubeRoot.')}>
-          <AppLink href="/membership" prefetch={false}>{t('了解会员权益', 'Explore membership benefits')}</AppLink>
+              ? t('CubeRoot 个人永久 Pro。感谢你对 CubeRoot 的支持。', 'A CubeRoot Personal Lifetime Pro member. Thank you for supporting CubeRoot.')
+              : t('CubeRoot 有效个人 Pro。感谢你对 CubeRoot 的支持。', 'An active CubeRoot Personal Pro member. Thank you for supporting CubeRoot.')}>
+          <AppLink href="/membership" prefetch={false}>{t('了解 Pro 权益', 'Explore Pro benefits')}</AppLink>
         </AchievementBadge>}
         {badges.map(role => <AchievementBadge key={role} kind={role} recordCount={credits?.[role]}
           description={role === 'reconer'
@@ -125,7 +125,6 @@ export const GrandSlamBadges = memo(function GrandSlamBadges({ credits, rows, wc
             {e.compId && <div><AppLink href={`/wca/comp/${e.compId}`} prefetch={false}><CompCell compId={e.compId} compName={compNames.get(e.compId)} isZh={isZh} date={null} /></AppLink></div>}
           </li>)}</ol>}
           </Fragment>)}
-          {EXPLORER_ACHIEVEMENTS[a.kind].stat && <AppLink href={`/wca/${EXPLORER_ACHIEVEMENTS[a.kind].stat}`} prefetch={false}>{t('查看相关统计', 'View related statistics')}</AppLink>}
         </AchievementBadge>)}
         {hundred && <AchievementBadge kind="hundred" description={t('参加过至少 100 场正式 WCA 比赛。', 'Participated in at least 100 official WCA competitions.')}>
           <p>{t(`已参加 ${attended.size} 场比赛`, `${attended.size} competitions attended`)}</p>
