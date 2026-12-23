@@ -1,8 +1,22 @@
-import { REVIEW_ISSUES, type TimingReview } from '@cuberoot/shared/timing-review';
+import { REVIEW_ISSUES, type A6cPenalty, type ReportFacts, type TimingReview } from '@cuberoot/shared/timing-review';
 import type { Msg } from '@/i18n/tr';
 
 type Issue = TimingReview['issues'][number];
+const phaseByIssue = {
+  slide: 'start', touch: 'start', move: 'start',
+  earlyStop: 'stop', stopForm: 'stop', other: 'general',
+} satisfies Record<Issue, 'start' | 'stop' | 'general'>;
+
+export const issuePhases = [
+  { label: { zh: '起表阶段', en: 'Start' }, items: REVIEW_ISSUES.filter(i => phaseByIssue[i] === 'start') },
+  { label: { zh: '停表阶段', en: 'Stop' }, items: REVIEW_ISSUES.filter(i => phaseByIssue[i] === 'stop') },
+];
+export const generalIssues = REVIEW_ISSUES.filter(i => phaseByIssue[i] === 'general');
+
 type Rule = { code: string; penalty: '+2' | 'DNF' | null; detail: Msg };
+type ReleaseRule = Rule & { penalty: A6cPenalty; exception: A6cPenalty; exceptionLabel: Msg; exceptionSummary?: Msg; condition: Msg };
+type Rules = Record<Issue, Rule> & { earlyStop: ReleaseRule };
+type Selection = Pick<ReportFacts, 'date' | 'issues' | 'a6cPenalty'>;
 
 export const issues = {
   slide: { zh: '滑表', en: 'Sliding start' },
@@ -15,7 +29,7 @@ export const issues = {
 
 // A4b and A6c changed on 2026-01-01. Use the competition's local date.
 // https://www.worldcubeassociation.org/regulations/history
-const standard: Record<Issue, Rule> = {
+const standard: Rules = {
   slide: { code: 'A4b', penalty: '+2', detail: {
     zh: '起表时用手指接触凸起的感应区，掌心须基本朝下，位于计时器靠近选手的一侧。仅凭滑动不能判罚。',
     en: 'Start with fingers on the raised sensors and palms facing mostly down on the side nearest you. Sliding alone does not establish a violation.',
@@ -28,10 +42,17 @@ const standard: Record<Issue, Rule> = {
     zh: '观察期间转动魔方或故意改变错位程度，判该次 DNF。允许在规定范围内对齐揭罩时已有的错位（A3c2）。SQ1 的例外见 A3c5。',
     en: 'A move or intentional change in alignment during inspection disqualifies the attempt. See A3c2 for correcting initial misalignment within limits and A3c5 for Square-1 exceptions.',
   } },
-  earlyStop: { code: 'A6c', penalty: '+2', detail: {
-    zh: '停表前必须完全松开魔方，否则罚 2 秒。若裁判无法判断从停表到松手之间是否有转动或错位变化，可判该次 DNF。',
-    en: 'Stopping before fully releasing the puzzle costs 2 seconds. The judge may rule DNF if unsure whether a move or alignment change occurred between stopping and releasing.',
-  } },
+  earlyStop: { code: 'A6c', penalty: '+2', exception: 'DNF',
+    exceptionLabel: { zh: '转动或错位变化', en: 'Move or alignment change' },
+    exceptionSummary: { zh: '无法判断是否有转动或错位变化', en: 'Unclear whether a move or alignment change occurred' },
+    condition: {
+      zh: '停表到松手之间，若无法判断是否有转动或错位变化，可改判 DNF。',
+      en: 'The judge may choose DNF if unsure whether a move or alignment change occurred between stopping and release.',
+    }, detail: {
+      zh: '停表前必须完全松开魔方，否则罚 2 秒。若裁判无法判断从停表到松手之间是否有转动或错位变化，可判该次 DNF。',
+      en: 'Stopping before fully releasing the puzzle costs 2 seconds. The judge may rule DNF if unsure whether a move or alignment change occurred between stopping and releasing.',
+    },
+  },
   stopForm: { code: 'A6d', penalty: '+2', detail: {
     zh: '停表时须双手掌心朝下，平放在感应区。仅用手腕或前臂拍表不符合要求。若同时违反 A6c 且两项均罚时，合计罚 4 秒（A6i）。',
     en: 'Stop with both hands flat on the sensors, palms down. Wrists or forearms alone do not qualify. If A6c and A6d both incur time penalties, the total is 4 seconds (A6i).',
@@ -41,25 +62,56 @@ const standard: Record<Issue, Rule> = {
     en: 'Other cases have no fixed penalty and do not add time. For a timer that stops before the puzzle is solved, see A6b1 and A6b2 in the guide.',
   } },
 };
-const before2026: Record<Issue, Rule> = {
+const before2026: Rules = {
   ...standard,
   slide: { code: 'A4b', penalty: '+2', detail: {
     zh: '起表时用手指接触凸起的感应区，掌心须朝下，位于计时器靠近选手的一侧。仅凭滑动不能判罚。',
     en: 'Start with fingers on the raised sensors and palms facing down on the side nearest you. Sliding alone does not establish a violation.',
   } },
-  earlyStop: { code: 'A6c', penalty: 'DNF', detail: {
-    zh: '停表前未完全松开魔方，判该次 DNF。若停表到松手之间没有转动或错位变化，裁判可改判罚 2 秒。',
-    en: 'Stopping before fully releasing the puzzle results in DNF. If no move or alignment change occurred before release, the judge may assign a 2-second penalty instead.',
-  } },
+  earlyStop: { code: 'A6c', penalty: 'DNF', exception: '+2',
+    exceptionLabel: { zh: '未转动，错位未变', en: 'No move or alignment change' },
+    condition: {
+      zh: '停表到松手之间，若确认没有转动或错位变化，可改判 +2。',
+      en: 'The judge may choose +2 if no move or alignment change occurred between stopping and release.',
+    }, detail: {
+      zh: '停表前未完全松开魔方，判该次 DNF。若停表到松手之间没有转动或错位变化，裁判可改判罚 2 秒。',
+      en: 'Stopping before fully releasing the puzzle results in DNF. If no move or alignment change occurred before release, the judge may assign a 2-second penalty instead.',
+    },
+  },
 };
 
 export function rulesFor(date: string) {
   return date && date < '2026-01-01' ? before2026 : standard;
 }
 
-export function summarizeIssues(date: string, selected: readonly Issue[]) {
+export function issueLabel(row: Selection, issue: Issue): Msg {
+  if (issue !== 'earlyStop') return issues[issue];
+  const rule = rulesFor(row.date).earlyStop;
+  const penalty = row.a6cPenalty ?? rule.penalty;
+  const discretionary = penalty === rule.exception;
+  const summary = rule.exceptionSummary ?? rule.exceptionLabel;
+  return {
+    zh: issues.earlyStop.zh + '（' + penalty + (discretionary ? '，' + summary.zh : '') + '）',
+    en: issues.earlyStop.en + ' (' + penalty + (discretionary ? ', ' + summary.en : '') + ')',
+  };
+}
+
+export function toggleIssue(row: Selection, issue: Issue, choice?: A6cPenalty): Selection {
+  const { date, issues, a6cPenalty } = row;
+  const active = issues.includes(issue);
+  const next = choice ?? rulesFor(date).earlyStop.penalty;
+  const remove = active && (issue !== 'earlyStop' || (a6cPenalty ?? rulesFor(date).earlyStop.penalty) === next);
+  return {
+    date,
+    issues: remove ? issues.filter(i => i !== issue) : active ? issues : [...issues, issue],
+    a6cPenalty: issue === 'earlyStop' ? (remove ? undefined : next) : a6cPenalty,
+  };
+}
+
+export function summarizeIssues({ date, issues, a6cPenalty }: Selection) {
   const table = rulesFor(date);
-  const entries = REVIEW_ISSUES.filter(key => selected.includes(key)).map(key => table[key]);
+  const entries = REVIEW_ISSUES.filter(key => issues.includes(key)).map(key =>
+    key === 'earlyStop' && a6cPenalty ? { ...table[key], penalty: a6cPenalty } : table[key]);
   const rules = entries.map(entry => entry.code).filter(Boolean).join(', ');
   const seconds = entries.filter(entry => entry.penalty === '+2').length * 2;
   const recommendation = entries.some(entry => entry.penalty === 'DNF') ? 'DNF' : seconds ? '+' + seconds : '';

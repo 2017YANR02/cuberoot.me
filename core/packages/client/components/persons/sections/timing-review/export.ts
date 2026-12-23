@@ -1,6 +1,7 @@
 import type { TimingReview } from '@cuberoot/shared/timing-review';
 import { formatWcaResult } from '@/lib/wca-format-result';
-import { type CompetitionName, issues, states, readFile } from './review';
+import { issueLabel } from './judging';
+import { type CompetitionName, states, readFile } from './review';
 
 const both = (pair: {zh: string; en: string}) => pair.zh + ' / ' + pair.en;
 const columns = ['WCA ID','日期 / Date','比赛 / Competition','比赛 ID / Competition ID','项目 / Event','轮次 / Round','把次 / Attempt','成绩 / Result',
@@ -10,7 +11,7 @@ export async function exportReviews(format: 'md' | 'xlsx' | 'pdf', person: strin
   const withOutcome = rows.some(r => r.outcome);
   const headers = [...columns, ...(withOutcome ? ['官方结果及来源 / Official outcome and source'] : []), '附件 / Files'];
   const values = rows.map(r => [person,r.date,competitionName(r),r.compId,r.eventId,r.round,r.attempt,formatWcaResult(r.value,r.eventId,'single'),
-    both(states[r.state]),r.issues.map(i => both(issues[i])).join(', '),r.rules,r.recommendation,r.start,r.end,r.fps?.toFixed(2),
+    both(states[r.state]),r.issues.map(i => both(issueLabel(r, i))).join(', '),r.rules,r.recommendation,r.start,r.end,r.fps?.toFixed(2),
     r.seconds,r.method,r.notes,r.submitted ? '是 / Yes' : '否 / No',...(withOutcome ? [r.outcome] : []),r.files.map(f => f.name).join(', ')]);
   const text = values.map(fields => fields.map((v,i) => v != null && v !== '' ? headers[i] + '    ' + v : '').filter(Boolean).join('\n'));
   signal.throwIfAborted();

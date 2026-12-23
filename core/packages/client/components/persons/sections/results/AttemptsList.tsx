@@ -3,9 +3,9 @@
 // 每一把成绩点击 → 统一弹窗 AttemptPopover(复盘 + 判罚原因 + 编辑/提议 + 管理员变更记录),
 // 不再分「有复盘直接跳 / 编辑模式行内改 / 没复盘跳 submit」三条路 —— 全收进弹窗。
 
-import { reviewKey } from '@cuberoot/shared/timing-review';
-import { ReviewContext, states } from '../timing-review/context';
 import { useContext, type CSSProperties } from 'react';
+import { reviewKey } from '@cuberoot/shared/timing-review';
+import { ReviewContext } from '../timing-review/context';
 import { tr } from '@/i18n/tr';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { isAo5Bracketed, trimEmptyAttempts } from '@/lib/wca-ao5-brackets';
@@ -68,6 +68,7 @@ export function AttemptsList({
   // 砍掉尾部「未进行的把」(0 占位):3 把项目(多盲 / 三四五盲 / 最少步 / 六七阶)及未过晋级线
   // 的行不再拖 2 个空 —;length≠5 后 isAo5Bracketed 也不会给非 Ao5 误加括号。
   const review = useContext(ReviewContext);
+  const markers = review?.person === personId ? review.markers : undefined;
   const atts = trimEmptyAttempts(attempts);
   if (atts.length === 0) return <span className="wp-text-mute">—</span>;
   const colCount = cols ?? Math.max(atts.length, 1);
@@ -109,19 +110,13 @@ export function AttemptsList({
               // 这把在选手页显示的名次角标(PR119 / 区域纪录)→ 预填「单次纪录」。
               singleRecordTag: rankTag(i, isBest),
             });
-        const target = review?.person === personId && a !== 0 ? { compId, eventId, round: roundTypeId, attempt: i + 1, value: a, date: compDate?.slice(0, 10) ?? '' } : null;
-        const status = target && review?.rows?.get(reviewKey(target))?.state;
-        const action = !target ? '' : status ? tr(states[status]) : tr({ zh: '开始数帧', en: 'Count frames' });
-        const attempt = review && target ? (
-          <button key={i} type="button" disabled={!review.rows} className={cls + ' trv-attempt'} data-status={status}
-            onClick={() => review.open(target)} title={action} aria-label={fmt(a) + ' ' + action}>
-            {fmt(a)}{status && <sup aria-hidden>{({ pending: '…', clear: '✓', suspected: '?', inconclusive: '–', confirmed: '!' })[status]}</sup>}
-            {rankBadge(i, isBest)}
-          </button>
-        ) : (
+        const attempt = (
           <AttemptPopover
             key={i}
-            reportPath={[personId, compId, eventId, roundTypeId, i + 1].map(encodeURIComponent).join('/')}
+            reviewTarget={a !== 0 ? {
+              personId, compId, round: roundTypeId, attempt: i + 1, date: compDate?.slice(0, 10) ?? '',
+              marker: markers?.size ? markers.get(reviewKey({ compId, eventId, round: roundTypeId, attempt: i + 1 })) : undefined,
+            } : undefined}
             value={a}
             eventId={eventId}
             penalty={pen}

@@ -20,9 +20,9 @@ import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib
 //   · <AttemptPopoverBody>(懒挂载)= 点开那一把才挂,承载复盘/编辑/视频/定位全部重逻辑。
 // 公开 API 不变(选手页 AttemptsList / comp 页 CompDetailPage 均无需改动)。
 
-import { lazy, Suspense, useState, useRef, useEffect, useCallback, useLayoutEffect, type CSSProperties, type RefObject } from 'react';
+import { lazy, Suspense, useContext, useState, useRef, useEffect, useCallback, useLayoutEffect, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronRight, X } from '@app-foundation/icons/lucide';
+import { Check, ChevronRight, X } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
 import { tr } from '@/i18n/tr';
 import { parseHumanResult } from '@/lib/result-watch-api';
@@ -33,6 +33,8 @@ import { getReconScramble } from '@cuberoot/shared/recon-completion';
 import { VideoCoverThumb } from '@/components/VideoCoverThumb';
 import { SolveValue } from './SolveValue';
 import { AttemptBelow } from './AttemptBelow';
+import { ReviewContext, type ReviewMarker } from '../timing-review/context';
+import type { ReviewAttempt } from '@cuberoot/shared/timing-review';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 // 懒挂载弹窗不会阻止静态依赖下载；3D 与解法代码只在展示复盘时加载。
@@ -166,7 +168,7 @@ const videoAddBtnStyle: CSSProperties = {
 const PublicReports = lazy(() => import('../timing-review/PublicReports'));
 
 interface AttemptPopoverProps {
-  reportPath?: string;
+  reviewTarget?: Omit<ReviewAttempt, 'eventId' | 'value'> & { personId: string; marker?: ReviewMarker };
   value: number;
   eventId: string;
   penalty?: number;
@@ -210,17 +212,21 @@ export function AttemptPopover({
   const anchorRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
+  const marker = bodyProps.reviewTarget?.marker;
+  const description = marker && [marker.clear, marker.issue].filter(Boolean).join(' / ');
 
   return (
     <>
       <button
         type="button"
         ref={anchorRef}
-        className={`${cls ?? ''} ${hasRecon ? reconClassName : plainClassName}`}
+        className={`${cls ?? ''} ${hasRecon ? reconClassName : plainClassName}${marker?.issue ? ' trv-marked' : ''}`}
         style={triggerReset}
-        title={tr({ zh: '点击查看 / 复盘 / 编辑', en: 'Click to view / reconstruct / edit' })}
+        aria-description={description}
+        title={description ?? tr({ zh: '点击查看 / 复盘 / 编辑', en: 'Click to view / reconstruct / edit' })}
         onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}
-      ><SolveValue value={value} penalty={penalty} format={format} note={(penalty ?? 0) > 0 ? bodyProps.penaltyNote : undefined} />{rankBadge}{showOldBelow && <AttemptBelow oldValues={oldValues} format={format} />}</button>
+      >{marker?.clear && <Check className="trv-check" size={12} strokeWidth={2.5} aria-hidden />}
+        <SolveValue value={value} penalty={penalty} format={format} note={(penalty ?? 0) > 0 ? bodyProps.penaltyNote : undefined} />{rankBadge}{showOldBelow && <AttemptBelow oldValues={oldValues} format={format} />}</button>
       {open && (
         <AttemptPopoverBody
           anchorRef={anchorRef}
@@ -239,7 +245,7 @@ export function AttemptPopover({
 // ── 懒挂载层:承载复盘 / 编辑 / 视频 / 定位的全部重逻辑 ──────────────────
 // 仅在对应那把成绩被点开时挂载;卸载即清空全部编辑/复盘 state(无需手动 reset)。
 function AttemptPopoverBody({
-  anchorRef, onClose, reportPath,
+  anchorRef, onClose, reviewTarget,
   value, eventId, penalty, penaltyNote, reconHref, hasRecon, reconId,
   canEdit, isAdmin, isOwner, onEdit, onSetOriginal, onSetPenalty, onEditRecord, video,
 }: Omit<AttemptPopoverProps, 'cls' | 'oldValues' | 'rankBadge' | 'reconClassName' | 'plainClassName' | 'showOldBelow'> & {
@@ -247,6 +253,24 @@ function AttemptPopoverBody({
   onClose: () => void;
 }) {
   const popRef = useRef<HTMLDivElement>(null);
+  const review = useContext(ReviewContext);
+  const reportPath = reviewTarget && [reviewTarget.personId, reviewTarget.compId, eventId, reviewTarget.round, reviewTarget.attempt]
+    .map(encodeURIComponent).join('/');
+  const reviewRequest = useRef<AbortController | null>(null);
+  const [reviewState, setReviewState] = useState<'idle' | 'loading' | 'failed'>('idle');
+  useEffect(() => () => reviewRequest.current?.abort(), []);
+  async function openReview() {
+    if (!reviewTarget || !review?.open || review.person !== reviewTarget.personId || reviewState === 'loading') return;
+    const { compId, round, attempt, date } = reviewTarget;
+    const { signal } = reviewRequest.current = new AbortController();
+    setReviewState('loading');
+    try {
+      await review.open({ compId, eventId, round, attempt, date, value }, signal);
+      if (!signal.aborted) onClose();
+    } catch {
+      if (!signal.aborted) setReviewState('failed');
+    }
+  }
   const communityDisabled = useInstalledCommunityDisabled();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const playerRef = useRef<any>(null);
@@ -557,6 +581,19 @@ function AttemptPopoverBody({
         {isAdmin && onEditRecord && !communityDisabled && (
           <button type="button" style={recordBtnStyle} onClick={() => { onEditRecord(); onClose(); }}>
             {tr({ zh: '编辑变更记录…', en: 'Edit change record…' })}
+          </button>
+        )}
+        {reviewTarget && review?.open && review.person === reviewTarget.personId && (
+          <button type="button" className="wp-att-menu-action" style={actionStyle}
+            disabled={busy || reviewState === 'loading'} onClick={openReview}>
+            <span>{reviewState === 'loading' ? tr({ zh: '正在读取数帧记录…', en: 'Loading frame count…' })
+              : reviewState === 'failed' ? tr({ zh: '数帧记录读取失败，点击重试', en: 'Could not load frame count. Retry' })
+              : tr({ zh: '数帧', en: 'Count frames' })}</span>
+            {reviewTarget.marker && <small className="trv-marker-label">
+              {reviewTarget.marker.clear && <span className="trv-clear-label">{reviewTarget.marker.clear}</span>}
+              {reviewTarget.marker.issue}
+            </small>}
+            <ChevronRight size={15} style={{ flexShrink: 0, opacity: 0.55 }} />
           </button>
         )}
       </div>

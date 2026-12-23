@@ -3,14 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
 import type { TimingReview } from '@cuberoot/shared/timing-review';
-import { type CompetitionName, label, ReviewError, save } from './review';
+import { captureName, type CompetitionName, type ReviewImages, label, ReviewError, save } from './review';
 
 function isPng(value: unknown): value is Blob {
   return value instanceof Blob && value.type === 'image/png' && value.size > 0;
 }
 
-export default function FrameSession({ person, row, close, details, saved, competitionName }: {
-  competitionName: CompetitionName; person: string; row: TimingReview; close: () => void; details: () => void; saved: (r: TimingReview) => void;
+export default function FrameSession({ imageCache, person, row, close, details, saved, competitionName }: {
+  imageCache: ReviewImages; competitionName: CompetitionName; person: string; row: TimingReview; close: () => void; details: () => void; saved: (r: TimingReview) => void;
 }) {
   const t = useT();
   const lang = useLang();
@@ -30,33 +30,77 @@ export default function FrameSession({ person, row, close, details, saved, compe
       if (!source || event.source !== source || event.origin !== location.origin || saving) return;
       const data = event.data;
       if (data?.type === 'review-details') return callbacks.current.details();
-      if (data?.type !== 'review-frames') return;
+      const clear = data?.type === 'review-clear';
+      if (!clear && data?.type !== 'review-frames') return;
       const { first, last, start, end, fps, seconds, method } = data;
-      if (![first?.page, last?.page, first?.video, last?.video].every(isPng)
+      if ((!clear && ![first?.page, last?.page, first?.video, last?.video].every(isPng))
         || !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start) {
-        setError(t('截图不完整，请重新保存', 'Incomplete captures. Please try again.'));
+        setError(t('请检查起表和拍表帧后重新保存', 'Check the start and stop frames and retry.'));
         source.postMessage({ type: 'review-retry' }, location.origin);
         return;
+      }
+      const uploads = row.files.filter(f => !(f.mime === 'image/png' && captureName.test(f.name)));
+      if (clear && data.confirmed !== true) {
+        const changes = [
+          uploads.length !== row.files.length && t('删除数帧截图', 'Delete frame captures'),
+          (row.issues.length || row.rules || row.recommendation) && t('清除判罚', 'Clear penalties'),
+          row.publication && t('撤回举报', 'Withdraw the report'),
+        ].filter(Boolean);
+        if (changes.length) {
+          source.postMessage({ type: 'review-retry', warning: changes.join(t('、', ', ')) + t('？', '?') }, location.origin);
+          return;
+        }
       }
       saving = true;
       setBusy(true);
       setError('');
+      // Reset the inactivity deadline after each acknowledged chunk. A long
+      // upload that is still progressing should not be interrupted.
+      const attempt = new AbortController();
+      const cancel = () => attempt.abort();
+      controller.signal.addEventListener('abort', cancel, { once: true });
+      let timer = window.setTimeout(cancel, 45_000);
+      let committing = clear;
       try {
-        const next = await save(person, { ...row, start, end, fps, seconds, method }, [
+        const timed = { ...row, start, end, fps, seconds, method };
+        if (clear) {
+          const next = await save(person, { ...timed, files: uploads, state: 'clear', issues: [],
+            rules: '', recommendation: '', a6cPenalty: undefined }, [], attempt.signal,
+            { publicationAction: row.publication ? { action: 'withdraw' } : undefined });
+          if (!controller.signal.aborted) callbacks.current.saved(next);
+          return;
+        }
+        // Replace previous generated clean frames in the same save. Keep page captures and user uploads.
+        const files = row.files.filter(f => !(f.captureId && /^video-(start|stop)-\d+\.png$/.test(f.name)));
+        const next = await save(person, { ...timed, files, state: row.state === 'clear' ? 'pending' : row.state }, [
           new File([first.page], 'start-' + start + '.png', { type: 'image/png' }),
           new File([last.page], 'stop-' + end + '.png', { type: 'image/png' }),
           new File([first.video], 'video-start-' + start + '.png', { type: 'image/png' }),
           new File([last.video], 'video-stop-' + end + '.png', { type: 'image/png' }),
-        ], controller.signal, { captureId: crypto.randomUUID() });
+        ], attempt.signal, {
+          images: imageCache, captureId: crypto.randomUUID(),
+          progress: percent => {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(cancel, 45_000);
+            committing = percent === 100;
+            source.postMessage({ type: 'review-progress', percent }, location.origin);
+          },
+        });
         if (!controller.signal.aborted) callbacks.current.saved(next);
       } catch (e) {
         if (controller.signal.aborted) return;
         saving = false;
         setBusy(false);
-        setError(e instanceof ReviewError && e.status === 409 ? t('记录已变更，请重新打开', 'Review changed. Reopen it.')
+        setError(attempt.signal.aborted ? (committing
+          ? t('保存确认超时，请重新打开记录核实', 'Save confirmation timed out. Reopen the record to check.')
+          : t('上传超时，帧号已保留，请重试', 'Upload timed out. Your marks are intact. Try again.'))
+          : e instanceof ReviewError && e.status === 409 ? t('记录已变更，请重新打开', 'Review changed. Reopen it.')
           : e instanceof ReviewError && e.status === 413 ? t('请先为 4 张图片留出附件位置', 'Make room for four images first')
           : t('保存失败，标记仍在，可以重试', 'Save failed. Your marks are intact. Try again.'));
         source.postMessage({ type: 'review-retry' }, location.origin);
+      } finally {
+        window.clearTimeout(timer);
+        controller.signal.removeEventListener('abort', cancel);
       }
     }
     window.addEventListener('message', receive);
@@ -65,7 +109,7 @@ export default function FrameSession({ person, row, close, details, saved, compe
       window.removeEventListener('message', receive);
       el.close();
     };
-  }, [person, row, t]);
+  }, [imageCache, person, row, t]);
   return <dialog className="trv-session" ref={dialog} onCancel={e => { e.preventDefault(); if (!busy) close(); }}
     aria-label={t('数帧', 'Frame count')}>
     <iframe title={t('数帧', 'Framecount')} ref={frame} src={'/' + lang + '/frame-count'} referrerPolicy="no-referrer"

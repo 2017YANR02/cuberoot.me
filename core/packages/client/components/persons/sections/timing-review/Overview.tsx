@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { REVIEW_ISSUES, REVIEW_STATES, reviewKey, type TimingReview } from '@cuberoot/shared/timing-review';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
+import { issueLabel } from './judging';
 import { type CompetitionName, label, issues, states, eventName } from './review';
 
 export default function Overview({ person, records, edit, competitionName }: { competitionName: CompetitionName; person: string; records: TimingReview[]; edit: (row: TimingReview) => void }) {
@@ -64,7 +65,7 @@ export default function Overview({ person, records, edit, competitionName }: { c
           setSelected(next);
         }} />
         <button className="trv-open" onClick={() => edit(row)}><small>{row.date}</small><strong>{label(row, competitionName)}</strong>
-          <span>{tr(states[row.state])}</span><span>{row.issues.map(i => tr(issues[i])).join(', ')}</span>
+          <span>{tr(states[row.state])}</span><span>{row.issues.map(i => tr(issueLabel(row, i))).join(', ')}</span>
           {row.start != null && <small>#{row.start} – #{row.end}</small>}
           <small>{t('附件', 'Files')} {row.files.length}</small>
           <small>{row.submitted ? t('已提交', 'Submitted') : t('未提交', 'Not submitted')}</small>

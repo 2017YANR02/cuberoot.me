@@ -1,12 +1,12 @@
-import { createContext, type ReactNode } from 'react';
-import type { ReviewAttempt, TimingReview } from '@cuberoot/shared/timing-review';
+import { createContext } from 'react';
+import type { ReviewAttempt } from '@cuberoot/shared/timing-review';
 
-export const ReviewToolsContext = createContext<ReactNode>(null);
+export type ReviewMarker = { clear?: string; issue?: string };
 
 export const ReviewContext = createContext<{
   person: string;
-  rows: Map<string, TimingReview> | null;
-  open: (attempt: ReviewAttempt) => void;
+  markers: ReadonlyMap<string, ReviewMarker>;
+  open?: (attempt: ReviewAttempt, signal: AbortSignal) => Promise<void>;
 } | null>(null);
 
 export const states = {

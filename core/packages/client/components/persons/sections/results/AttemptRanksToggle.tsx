@@ -1,6 +1,6 @@
 'use client';
 // 「详细成绩」逐把 PR 名次角标的显示开关 — # 图标 + BoolToggle,放在「全部成绩」标题右侧,所有人可用。
-// 开(默认):每把单次后显示时间序 PR 名次;关:只显示成绩,隐藏全部角标。
+// 开启后在每把成绩旁显示当时的 PR 名次。
 
 import BoolToggle from '@/components/BoolToggle';
 import { Hash } from '@app-foundation/icons/lucide';

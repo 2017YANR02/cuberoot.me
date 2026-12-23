@@ -3,7 +3,7 @@ import { apiUrl } from '@/lib/api-base';
 import { authHeaders } from '@/lib/admin-api';
 import { getAuthUser, getRolePreview } from '@/lib/auth-store';
 import { sessionFetch } from '@/lib/session-fetch';
-import { REVIEW_CHUNK, REVIEW_MAX_FILES, type PublicationAction, type ReportLine, type ReviewAttempt, type ReviewFile, type TimingReview } from '@cuberoot/shared/timing-review';
+import { resolveA6cPenalty, REVIEW_CHUNK, REVIEW_MAX_FILES, type PublicationAction, type ReportLine, type ReviewAttempt, type ReviewFile, type SharedAttachment, type TimingReview } from '@cuberoot/shared/timing-review';
 import { formatWcaResult } from '@/lib/wca-format-result';
 
 import { EVENT_ZH, EVENT_EN } from '@/lib/event-constants';
@@ -14,6 +14,8 @@ export function eventName(id: string) {
   return tr({ zh: EVENT_ZH[id] ?? id, en: EVENT_EN[id] ?? id });
 }
 export { issues } from './judging';
+// Reserved names also identify page captures saved before captureId was introduced.
+export const captureName = /^(video-)?(start|stop)-(\d+)\.png$/;
 export type CompetitionName = (attempt: ReviewAttempt) => string;
 export function newEntry(a: ReviewAttempt): TimingReview {
   return { ...a, version: 0, updatedAt: '', state: 'pending', issues: [], rules: '', recommendation: '',
@@ -26,11 +28,11 @@ export function label(a: ReviewAttempt, competitionName: CompetitionName) {
 export class ReviewError extends Error {
   constructor(public status: number) { super(String(status)); }
 }
-async function call(path: string, signal: AbortSignal, method = 'GET', body?: BodyInit, route: 'timing-reviews' | 'timing-reports' = 'timing-reviews') {
+async function call(path: string, signal: AbortSignal, method = 'GET', body?: BodyInit, route: 'timing-reviews' | 'timing-reports' = 'timing-reviews', priority?: RequestPriority) {
   const user = getAuthUser();
   if (!user?.uid || !isWcaIdFormat(user.wcaId) || getRolePreview()) throw new ReviewError(403);
   const res = await sessionFetch(apiUrl('/v1/' + route + '/' + path), {
-    method, headers: authHeaders(typeof body === 'string'), signal, body,
+    method, headers: authHeaders(typeof body === 'string'), signal, body, priority,
     cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
   });
   if (user.uid !== getAuthUser()?.uid || user.wcaId !== getAuthUser()?.wcaId || getRolePreview()) throw new ReviewError(403);
@@ -40,54 +42,168 @@ async function call(path: string, signal: AbortSignal, method = 'GET', body?: Bo
 export async function load(person: string, signal: AbortSignal): Promise<TimingReview[]> {
   const data = await (await call(encodeURIComponent(person), signal)).json();
   if (!Array.isArray(data)) throw new ReviewError(502);
-  // Older reviews may predate automatic penalties. Preserve existing manual entries.
-  return data.map((row: TimingReview) => {
-    const summary = summarizeIssues(row.date, row.issues);
-    return { ...row, rules: row.rules || summary.rules, recommendation: row.recommendation || summary.recommendation };
-  });
+  return data.map(normalizeReview);
 }
-export async function readFile(f: ReviewFile, signal: AbortSignal) {
+
+function normalizeReview(row: TimingReview): TimingReview {
+  const selection = { ...row, a6cPenalty: resolveA6cPenalty(row) };
+  const summary = summarizeIssues(selection);
+  // Keep manual notes for records without a mapped rule.
+  return summary.rules ? { ...selection, ...summary } : selection;
+}
+export async function readFile(f: ReviewFile | SharedAttachment, signal: AbortSignal, priority?: RequestPriority) {
   const chunks: ArrayBuffer[] = [];
-  for (let i = 0; i * REVIEW_CHUNK < f.size; i++) {
-    const buffer = await (await call('files/' + f.id + '/' + i, signal)).arrayBuffer();
-    if (buffer.byteLength !== Math.min(REVIEW_CHUNK, f.size - i * REVIEW_CHUNK)) throw new ReviewError(422);
-    chunks.push(buffer);
+  const count = Math.ceil(f.size / REVIEW_CHUNK);
+  let next = 0;
+  async function worker() {
+    while (next < count) {
+      signal.throwIfAborted();
+      const i = next++;
+      const response = 'reportId' in f
+        ? await readShared('attachment/' + f.reportId + '/' + f.index + '/' + i, signal)
+        : await call('files/' + f.id + '/' + i, signal, 'GET', undefined, 'timing-reviews', priority);
+      const buffer = await response.arrayBuffer();
+      if (buffer.byteLength !== Math.min(REVIEW_CHUNK, f.size - i * REVIEW_CHUNK)) throw new ReviewError(422);
+      chunks[i] = buffer;
+    }
+  }
+  // Only the editor schedules parallel reads. Stop assigning parts on the first failure.
+  try {
+    await Promise.all(priority && count > 1 ? [worker(), worker()] : [worker()]);
+  } finally {
+    next = count;
   }
   return new Blob(chunks, { type: f.mime });
 }
-export async function save(person: string, row: TimingReview, additions: File[], signal: AbortSignal,
-  options: { progress?: (percent: number) => void; publicationAction?: PublicationAction; captureId?: string } = {}): Promise<TimingReview> {
-  const { progress, publicationAction, captureId } = options;
-  const files = [...row.files];
-  if (files.length + additions.length > REVIEW_MAX_FILES) throw new ReviewError(413);
-  const total = additions.reduce((n, f) => n + f.size, 0);
+
+// One instance per account and person in PersonReviews. Never persist private blobs
+// or reuse a public attachment after its owner may have withdrawn publication.
+export class ReviewImages {
+  private recent = new Map<string, Blob>();
+  private bytes = 0;
+  private slots = 4;
+  private waiting: (() => void)[] = [];
+
+  forget(id: string) {
+    this.bytes -= this.recent.get(id)?.size ?? 0;
+    this.recent.delete(id);
+  }
+
+  remember(id: string, blob: Blob) {
+    const limit = 64 * REVIEW_CHUNK;
+    if (!blob.type.startsWith('image/') || blob.size > limit) return;
+    this.forget(id);
+    this.recent.set(id, blob);
+    this.bytes += blob.size;
+    while (this.bytes > limit) this.forget(this.recent.keys().next().value!);
+  }
+
+  async read(file: ReviewFile, signal: AbortSignal, clean: boolean) {
+    const hit = this.recent.get(file.id);
+    if (hit && hit.size === file.size && hit.type === file.mime) {
+      this.remember(file.id, hit);
+      return hit;
+    }
+    // Allow four images at once, even for records with many older captures.
+    if (this.slots) this.slots--;
+    else await new Promise<void>(resolve => this.waiting.push(resolve));
+    try {
+      signal.throwIfAborted();
+      const blob = await readFile(file, signal, clean ? 'high' : 'low');
+      signal.throwIfAborted();
+      this.remember(file.id, blob);
+      return blob;
+    } finally {
+      const resume = this.waiting.shift();
+      if (resume) resume();
+      else this.slots++;
+    }
+  }
+}
+
+// The API stages parts independently by (file ID, part number). Slice lazily so
+// even a large video needs at most four in-flight chunks across the entire save.
+async function uploadFiles(uploads: { id: string; file: File }[], signal: AbortSignal, progress?: (percent: number) => void) {
+  signal.throwIfAborted();
+  const total = uploads.reduce((sum, { file }) => sum + file.size, 0);
+  function* parts() {
+    for (const { id, file } of uploads) {
+      for (let offset = 0; offset < file.size; offset += REVIEW_CHUNK) {
+        yield { path: 'files/' + id + '/' + offset / REVIEW_CHUNK, chunk: file.slice(offset, offset + REVIEW_CHUNK) };
+      }
+    }
+  }
+  const queue = parts();
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal.addEventListener('abort', cancel, { once: true });
   let bytes = 0;
-  for (const f of additions) {
-    const id = crypto.randomUUID();
-    for (let offset = 0; offset < f.size; offset += REVIEW_CHUNK) {
-      const chunk = f.slice(offset, offset + REVIEW_CHUNK);
-      await call('files/' + id + '/' + offset / REVIEW_CHUNK, signal, 'PUT', chunk);
+  async function worker() {
+    while (!controller.signal.aborted) {
+      const part = queue.next();
+      if (part.done) return;
+      const { path, chunk } = part.value;
+      await call(path, controller.signal, 'PUT', chunk);
+      controller.signal.throwIfAborted();
       bytes += chunk.size;
       progress?.(Math.floor(bytes / total * 100));
     }
+  }
+  try {
+    await Promise.all(Array.from({ length: 4 }, worker));
+    signal.throwIfAborted();
+  } catch (error) {
+    cancel();
+    throw error;
+  } finally {
+    signal.removeEventListener('abort', cancel);
+  }
+}
+
+export async function save(person: string, row: TimingReview, additions: File[], signal: AbortSignal,
+  options: { images?: ReviewImages; progress?: (percent: number) => void; publicationAction?: PublicationAction; sharedUploads?: File[]; captureId?: string } = {}): Promise<TimingReview> {
+  const { progress, captureId, sharedUploads } = options;
+  const publicationAction = options.publicationAction?.action === 'publish'
+    ? { ...options.publicationAction, fileIds: [...options.publicationAction.fileIds ?? []] }
+    : options.publicationAction;
+  const files = [...row.files];
+  if (files.length + additions.length > REVIEW_MAX_FILES) throw new ReviewError(413);
+  const uploads = additions.map(file => ({ file, id: crypto.randomUUID() }));
+  for (const { file: f, id } of uploads) {
+    if (publicationAction?.action === 'publish' && sharedUploads?.includes(f)) publicationAction.fileIds.push(id);
     files.push({ id, captureId, size: f.size, mime: f.type as ReviewFile['mime'], name: f.name });
   }
+  if (uploads.length) await uploadFiles(uploads, signal, progress);
   const result: TimingReview = await (await call(encodeURIComponent(person), signal, 'PUT',
     JSON.stringify({ ...row, files, publicationAction }))).json();
   if (publicationAction && !!result.publication !== (publicationAction.action === 'publish')) throw new ReviewError(502);
-  return result;
+  // These exact bytes are already here when FrameSession opens the saved review.
+  if (!signal.aborted) uploads.forEach(({ id, file }) => options.images?.remember(id, file));
+  return normalizeReview(result);
 }
 export async function remove(person: string, row: TimingReview, signal: AbortSignal) {
   const { compId, eventId, round, attempt, version } = row;
   await call(encodeURIComponent(person), signal, 'DELETE', JSON.stringify({ compId, eventId, round, attempt, version }));
 }
 
-export async function loadReport(person: string, signal: AbortSignal): Promise<ReportLine[]> {
-  const lines = await (await call('report/' + encodeURIComponent(person), signal)).json();
+export async function loadReport(person: string, signal: AbortSignal, scope: 'public' | 'personal' | 'markers'): Promise<ReportLine[]> {
+  const id = encodeURIComponent(person);
+  const response = scope === 'public' ? await readShared(id, signal)
+    : await call('report/' + id + (scope === 'markers' ? '?includeClear=1' : ''), signal);
+  const lines = await response.json();
   if (!Array.isArray(lines)) throw new ReviewError(502);
   return lines;
 }
 
-export function readShared(path: string, signal: AbortSignal) {
-  return call(path, signal, 'GET', undefined, 'timing-reports');
+export async function readShared(path: string, signal: AbortSignal) {
+  // Keep existing signed-in readers working while the API rolls out public reads.
+  const user = getAuthUser();
+  if (user?.uid && isWcaIdFormat(user.wcaId) && !getRolePreview()) {
+    return call(path, signal, 'GET', undefined, 'timing-reports');
+  }
+  const response = await fetch(apiUrl('/v1/timing-reports/' + path), {
+    signal, credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
+  });
+  if (!response.ok) throw new ReviewError(response.status);
+  return response;
 }

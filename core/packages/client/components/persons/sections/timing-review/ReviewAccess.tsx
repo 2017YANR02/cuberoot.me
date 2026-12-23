@@ -15,7 +15,7 @@ export default function ReviewAccess({ compact = false }: { compact?: boolean })
   const t = useT();
   const user = useAuthUser();
   const [failed, setFailed] = useState(false);
-  if (user && getRolePreview()) return <p>{t('请退出角色测试后使用数帧。', 'Exit role preview to use frame counts.')}</p>;
+  if (user && getRolePreview()) return <p>{t('请退出角色测试后编辑数帧记录。', 'Exit role preview to edit frame counts.')}</p>;
   const path = typeof window === 'undefined' ? '/' : location.pathname + location.search + location.hash;
   function connect() {
     try {
@@ -25,9 +25,8 @@ export default function ReviewAccess({ compact = false }: { compact?: boolean })
     } catch { setFailed(true); }
   }
   return <div className={compact ? 'trv trv-public' : 'trv trv-access'}>
-    {!compact && <strong>{t('数帧与自动报告', 'Frame counts and automatic reports')}</strong>}
-    <span>{user?.uid ? t('绑定 WCA ID 后即可使用数帧和查看报告。', 'Link your WCA ID to count frames and view reports.')
-      : t('登录并绑定 WCA ID 后即可使用数帧和查看报告。', 'Sign in and link your WCA ID to count frames and view reports.')}</span>
+    <span>{user?.uid ? t('绑定 WCA ID 后可新增或编辑自己的数帧记录。', 'Link your WCA ID to add or edit your own frame counts.')
+      : t('登录并绑定 WCA ID 后可新增或编辑自己的数帧记录。', 'Sign in and link your WCA ID to add or edit your own frame counts.')}</span>
     <div className="trv-bar">
       <button type="button" className={compact ? 'btn-secondary' : 'btn-primary'} onClick={connect}>
         {user?.uid ? t('绑定 WCA ID', 'Link WCA ID') : t('用 WCA 登录', 'Sign in with WCA')}</button>

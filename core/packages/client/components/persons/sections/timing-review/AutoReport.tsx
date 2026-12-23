@@ -8,11 +8,11 @@ import { copyClipboardText } from '@/lib/clipboard';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import MoreToggle from '@/components/MoreToggle';
-import { type CompetitionName, eventName, issues, loadReport, states } from './review';
-import { summarizeIssues } from './judging';
+import { type CompetitionName, eventName, loadReport, states } from './review';
+import { issueLabel, summarizeIssues } from './judging';
 
 function describe(row: ReportLine) {
-  const { rules, recommendation } = summarizeIssues(row.date, row.issues);
+  const { rules, recommendation } = summarizeIssues(row);
   const round = ['f', 'c'].includes(row.round) ? tr({ zh: '决赛', en: 'Final' }) : 'R' + row.round.toUpperCase();
   const result = formatWcaResult(row.value, row.eventId, 'single');
   const timed = row.value > 0 && !['333fm', '333mbf', '333mbo'].includes(row.eventId);
@@ -21,17 +21,18 @@ function describe(row: ReportLine) {
     : recommendation || tr({ zh: '待定', en: 'TBD' });
   const status = row.state === 'published' ? tr({ zh: '用户举报', en: 'User report' }) : tr(states[row.state]);
   const attempt = round + ' A' + row.attempt;
-  const names = row.issues.map(i => tr(issues[i])).join(', ');
+  const names = row.issues.map(i => tr(issueLabel(row, i))).join(', ');
   const frames = row.start != null && row.end != null ? '#' + row.start + '–#' + row.end : '';
   const text = [attempt, result, '->', adjusted, rules && '(' + rules + ')', names, frames, status].filter(Boolean).join(' ');
   return { attempt, names, result, adjusted, rules, frames, status, text };
 }
 
 export default function AutoReport({ person, name, records, competitionName }: {
-  person: string; name: string; records: TimingReview[]; competitionName: CompetitionName;
+  person: string; name: string; records?: TimingReview[]; competitionName: CompetitionName;
 }) {
   const t = useT();
   const isZh = useLang() === 'zh';
+  const personal = records !== undefined;
   const [data, setData] = useState<ReportLine[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -42,7 +43,7 @@ export default function AutoReport({ person, name, records, competitionName }: {
     setData(null);
     setFailed(false);
     setFeedback('');
-    loadReport(person, signal).then(rows => {
+    loadReport(person, signal, personal ? 'personal' : 'public').then(rows => {
       if (signal.aborted) return;
       setData(rows.sort((a,b) => a.date.localeCompare(b.date) || a.compId.localeCompare(b.compId)
         || a.eventId.localeCompare(b.eventId) || roundChronologicalOrder(a.round) - roundChronologicalOrder(b.round)
@@ -51,13 +52,13 @@ export default function AutoReport({ person, name, records, competitionName }: {
     const sync = () => setRefresh(n => n + 1);
     window.addEventListener('focus', sync);
     return () => { controller.abort(); window.removeEventListener('focus', sync); };
-  }, [person, records, refresh]);
+  }, [person, personal, records, refresh]);
   if (failed) return <button type="button" className="btn-secondary" onClick={() => setRefresh(n => n + 1)}>
     {t('重新读取数帧报告', 'Reload frame count report')}</button>;
   if (!data) return <p>{t('正在生成数帧报告…', 'Preparing frame count report…')}</p>;
   if (!data.length) return <section className="trv trv-report">
     <strong>{t('自动报告', 'Automatic report')}</strong>
-    <small>{t('选中判罚项目并保存后，疑点会自动汇总到这里。其他用户主动公开的举报也会列入报告。',
+    <small>{!personal ? t('暂无公开的数帧报告。', 'No published frame counts yet.') : t('选中判罚项目并保存后，疑点会自动汇总到这里。其他用户主动公开的举报也会列入报告。',
       'Save an attempt with a selected issue to include it here. Reports shared by other users also appear here.')}</small>
   </section>;
   const count = new Set(data.map(reviewKey)).size;
@@ -84,7 +85,9 @@ export default function AutoReport({ person, name, records, competitionName }: {
       <span role="status">{feedback}</span>
       <button type="button" className="btn-primary" onClick={copy}>{t('复制报告', 'Copy report')}</button>
     </div>
-    <small>{t('汇总自己的数帧疑点和其他用户公开的举报。建议判罚供参考，最终以官方处理为准。',
+    <small>{!personal ? t('仅显示公开的数帧结果。建议判罚供参考，最终以官方处理为准。',
+      'Published frame counts only. Official decisions take precedence over suggestions.')
+      : t('汇总自己的数帧疑点和其他用户公开的举报。建议判罚供参考，最终以官方处理为准。',
       'Your flagged attempts and reports shared by others. Official decisions take precedence over suggestions.')}</small>
     <div className="trv-report-scroll">
       <table aria-label={t('自动报告', 'Automatic report')}>

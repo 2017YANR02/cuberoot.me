@@ -2,7 +2,7 @@
 // 选手页主导航；成绩内部负责按项目 / 按比赛切换。
 // URL 通过 ?tab= 持久化.
 
-import ReviewAccess, { useReviewAccount } from './timing-review/ReviewAccess';
+import { useReviewAccount } from './timing-review/ReviewAccess';
 import { useQueryState, parseAsStringEnum } from 'nuqs';
 import { Suspense, lazy, useState, useMemo, useEffect } from 'react';
 import type { WcaPersonProfile, WcaResultRow, WcaCompetition } from '@/lib/wca-person-api';
@@ -18,7 +18,7 @@ import { useT } from '@/hooks/useT';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
-const PrivateReviews = lazy(() => import('./timing-review/PrivateReviews'));
+const PersonReviews = lazy(() => import('./timing-review/PrivateReviews'));
 const RecordsTab = lazy(() => import('./RecordsTab'));
 const ChampionshipPodiumsTab = lazy(() => import('./ChampionshipPodiumsTab'));
 const EventStatsTab = lazy(() => import('./EventStatsTab'));
@@ -100,10 +100,10 @@ export default function PersonTabs({ profile, results, comps, liveResults, liveC
         items={visibleTabs.map(value => ({ value, label: labels[value], disabled: tabEmpty(value) }))} />
       <div className="wp-tab-body">
         <Suspense fallback={<ContentSkeleton variant="table" />}>
-          {privateKey && (reviewing || effectiveActive === 'results')
-            ? <PrivateReviews key={privateKey} personName={profile.person.name} person={profile.person.wca_id} overview={reviewing} comps={comps} liveComps={liveComps}
-                onResults={() => void setActive('results')}>{resultsPanel}</PrivateReviews>
-            : reviewing ? <ReviewAccess /> : effectiveActive === 'results' && resultsPanel}
+          {(reviewing || effectiveActive === 'results') &&
+            <PersonReviews key={privateKey ?? profile.person.wca_id} canEdit={!!privateKey}
+              personName={profile.person.name} person={profile.person.wca_id} overview={reviewing} comps={comps} liveComps={liveComps}
+              onResults={() => void setActive('results')}>{resultsPanel}</PersonReviews>}
           {!reviewing && <>
           {effectiveActive === 'records' && <RecordsTab profile={profile} results={results} comps={comps} isZh={isZh} />}
           {effectiveActive === 'podiums' && hasPodiums && <ChampionshipPodiumsTab rows={podiumRows!} isZh={isZh} />}

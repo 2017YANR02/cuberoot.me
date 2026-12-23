@@ -5,14 +5,13 @@ import '@/components/wca-stats/wca-stats-tabs.css';
 // 成绩 tab:按项目 / 按比赛 子切换 + 项目图标条(在按项目模式下).
 
 import { useQueryStates, parseAsString } from 'nuqs';
-import { Suspense, lazy, useContext, useCallback, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import AppLink from '@/components/AppLink';
 import BoolToggle from '@/components/BoolToggle';
 import { tr } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
-import { ReviewToolsContext } from '../timing-review/context';
 import { AttemptRanksToggle } from './AttemptRanksToggle';
 import type { WcaPersonProfile, WcaResultRow, WcaCompetition } from '@/lib/wca-person-api';
 import { mergePersonLive } from '@/lib/person-live-merge';
@@ -39,10 +38,9 @@ interface Props {
 type Sub = 'event' | 'comp';
 
 export default function ResultsTab({ profile, results, comps, liveResults, liveComps, reconLookup, isZh, femaleRecordLookup }: Props) {
-  const reviewTools = useContext(ReviewToolsContext);
   const t = useT();
-  // 「详细成绩」逐把 PR 名次角标的显示开关(默认开;开关 UI 在各视图「全部成绩」标题右侧)。
-  const [showAttemptRanks, setShowAttemptRanks] = useState(true);
+  // 按项目和按比赛共用逐把 PR 名次开关。
+  const [showAttemptRanks, setShowAttemptRanks] = useState(false);
   // 「成绩」默认开启；关闭后显示紧凑赛事列表。
   const [compView, setCompView] = useState<'results' | 'list'>('results');
   // 比赛视图的工具(# PR 名次)由本组件统一渲染,与成绩开关同一行;ByCompList 自带的工具行不再
@@ -106,7 +104,6 @@ export default function ResultsTab({ profile, results, comps, liveResults, liveC
               <AttemptRanksToggle active={showAttemptRanks} onToggle={() => setShowAttemptRanks((v) => !v)} />
             </span>
           )}
-          {compView === 'results' && reviewTools}
         </>}
         {sub === 'event' && eventIds.length > 0 && (
           <div className="wp-event-strip wp-event-strip-tabs">

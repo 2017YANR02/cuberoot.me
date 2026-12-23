@@ -50,7 +50,7 @@ interface Props {
   comps: WcaCompetition[] | null;
   reconLookup: Map<string, ReconAttemptInfo> | null;
   isZh: boolean;
-  showAttemptRanks?: boolean;
+  showAttemptRanks: boolean;
   onToggleAttemptRanks?: () => void;
 }
 
@@ -62,7 +62,7 @@ interface CompetitionGroup {
 
 // 轮次显示元数据走 utils/wca_round_meta (ByEventView / 复盘页同场比赛表也用)
 
-export default function ByCompList({ wcaId, personName, personCountry, results, comps, reconLookup, isZh, showAttemptRanks = true, onToggleAttemptRanks, femaleRecordLookup }: Props) {
+export default function ByCompList({ wcaId, personName, personCountry, results, comps, reconLookup, isZh, showAttemptRanks, onToggleAttemptRanks, femaleRecordLookup }: Props) {
   const t = (zh: string, en: string) => (isZh ? zh : en);
   const { map: changeMap, refresh: refreshChanges } = useRowChangeMap(wcaId);
   const myWcaId = useAuthUser()?.wcaId;
