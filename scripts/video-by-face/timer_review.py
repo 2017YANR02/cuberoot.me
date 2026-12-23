@@ -13,25 +13,39 @@ from ocr_timer import VIDEO_EXTENSIONS, _recognizeFrame, extractLastFrames
 from review import _move, _write
 
 
-TIME = re.compile(r"(?:[1-9][0-9]?_[0-5][0-9]|[1-5]?[0-9])\.[0-9]{3}")
+TIME = re.compile(r"(?:[1-9][0-9]?_[0-5][0-9]|[1-5]?[0-9])\.[0-9]{2,3}")
 
 
 def valid(value):
-    return isinstance(value, str) and TIME.fullmatch(value) and value != "0.000"
+    return isinstance(value, str) and TIME.fullmatch(value) and value not in ("0.00", "0.000")
 
 
-def read_display(path):
+def display_evidence(path, rotation=0):
     """取末尾密集帧，只建议重复且稳定的非零成绩，并把对应帧交给播放器。"""
     timestamps = []
     frames = extractLastFrames(path, 1.5, 12, timestamps=timestamps)
+    if rotation is None and len(frames)>=3:
+        from classify import YUNET_PATH
+        if YUNET_PATH.is_file():
+            from orient_videos import frameOrientation
+            rotation = frameOrientation([frames[0], frames[len(frames)//2], frames[-1]]).rotation
+    if rotation:
+        import cv2
+        from orient_videos import ROTATE_CODES
+        frames = (cv2.rotate(f, ROTATE_CODES[rotation]) for f in frames)
     reads = [_recognizeFrame(frame, strictSpacing=True) for frame in frames]
     counts = Counter(v for v in reads if valid(v))
     for i in range(len(reads) - 1, max(0, len(reads) // 3 - 1), -1):
         v = reads[i]
         if (valid(v) and reads[i - 1] == v and counts[v] >= 3
                 and all(n < counts[v] for other, n in counts.items() if other != v)):
-            return v, timestamps[i]
-    return "", timestamps[-1] if timestamps else None
+            return v, timestamps[i], reads, timestamps[-1]
+    end = timestamps[-1] if timestamps else None
+    return "", end, reads, end
+
+
+def read_display(path):
+    return display_evidence(path, rotation=None)[:2]
 
 
 def clips(folder):

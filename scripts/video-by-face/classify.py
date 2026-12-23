@@ -127,31 +127,26 @@ def _getThreadModels() -> tuple[cv2.FaceDetectorYN, cv2.FaceRecognizerSF]:
     return _threadLocal.detector, _threadLocal.recognizer
 
 
-def detectLargestFace(
-    img: np.ndarray, detector: cv2.FaceDetectorYN
-) -> np.ndarray | None:
-    """
-    检测图像中最大的人脸。
-
-    返回: 人脸信息数组 (1x15) 或 None
-    YuNet 输出格式: [x, y, w, h, ..., score] 共 15 个值
-    """
+def _subjects(img, detector, limit):
+    """只保留面积接近主体的人脸，避免背景观众参与投票。"""
     h, w = img.shape[:2]
-    # 仅缩小检测输入。把关键点映射回原图后再做人脸对齐，避免 4K 帧占满内存。
     scale = min(1.0, 1280 / max(w, h))
     if scale < 1:
         img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     detector.setInputSize((img.shape[1], img.shape[0]))
     _, faces = detector.detect(img)
-
     if faces is None or len(faces) == 0:
-        return None
+        return []
+    areas = faces[:, 2] * faces[:, 3]
+    order = np.argsort(-areas, kind='stable')[:limit]
+    subjects = faces[order[areas[order] >= areas.max() * 0.48]].copy()
+    subjects[:, :14] /= scale
+    return subjects
 
-    # 取面积最大的脸（最可能是主体）
-    areas = faces[:, 2] * faces[:, 3]  # w * h
-    largest = faces[np.argmax(areas)]
-    largest[:14] /= scale
-    return largest
+
+def detectLargestFace(img: np.ndarray, detector: cv2.FaceDetectorYN) -> np.ndarray | None:
+    faces = _subjects(img, detector, 1)
+    return faces[0] if len(faces) else None
 
 
 def extractEmbedding(
@@ -297,22 +292,42 @@ def scoreFrames(
     detector: cv2.FaceDetectorYN,
     recognizer: cv2.FaceRecognizerSF,
     threshold: float,
+    *, multiple: bool = False,
 ) -> tuple[dict[str, list[float]], float]:
     if not frames:
         raise ValueError("视频解码失败")
-
     votes = {}
     bestScore = 0.0
     for frame in frames:
-        face = detectLargestFace(frame, detector)
-        if face is None:
-            continue
-        emb = extractEmbedding(frame, face, recognizer)
-        name, score = matchFace(emb, refDb, recognizer, threshold)
-        bestScore = max(bestScore, score)
-        if name:
+        perFrame = {}
+        for rank, face in enumerate(_subjects(frame, detector, 2 if multiple else 1)):
+            if rank and perFrame and max(perFrame.values())>=0.60:
+                break
+            emb = extractEmbedding(frame, face, recognizer)
+            name, score = matchFace(emb, refDb, recognizer, threshold)
+            bestScore = max(bestScore, score)
+            if name:
+                perFrame[name] = max(perFrame.get(name, 0.0), score)
+        for name, score in perFrame.items():
             votes.setdefault(name, []).append(score)
     return votes, bestScore
+
+
+def reliableFace(scores):
+    return max(scores, default=0) >= 0.56 or sum(s >= 0.46 for s in scores) >= 2
+
+
+def scoreOriented(frames, refDb, detector, recognizer, threshold, *, multiple=False):
+    """正向未命中时复用同一批帧。角度只用于识别，不改视频。"""
+    votes, score = scoreFrames(frames, refDb, detector, recognizer, threshold, multiple=multiple)
+    if len(frames) < 3 or any(reliableFace(v) for v in votes.values()):
+        return votes, score, 0
+    from orient_videos import ROTATE_CODES, frameOrientation
+    rotation = frameOrientation([frames[0], frames[len(frames)//2], frames[-1]]).rotation or 0
+    if rotation:
+        upright = [cv2.rotate(frame, ROTATE_CODES[rotation]) for frame in frames]
+        votes, score = scoreFrames(upright, refDb, detector, recognizer, threshold, multiple=multiple)
+    return votes, score, rotation
 
 
 def classifyVideo(
@@ -341,7 +356,7 @@ def classifyVideo(
                     return name, max(scores), "native"
         del frames
 
-    votes, bestScore = scoreFrames(
+    votes, bestScore, _ = scoreOriented(
         extractFrames(videoPath, count=samples), refDb, detector, recognizer, threshold
     )
     if not votes:

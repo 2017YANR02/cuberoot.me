@@ -131,6 +131,11 @@ def detectOrientation(videoPath: Path) -> OrientationResult:
     if not frames:
         return OrientationResult(None, {}, {}, "无法读取视频帧")
 
+    return frameOrientation(frames)
+
+
+def frameOrientation(frames) -> OrientationResult:
+    """复用已抽取的帧判断方向，不读取或写入文件。"""
     detector = _getThreadDetector()
     scores = {rotation: 0.0 for rotation in ROTATE_CODES}
     faceCounts = {rotation: 0 for rotation in ROTATE_CODES}

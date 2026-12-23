@@ -36,7 +36,7 @@ class ResultCache:
         self.names = {p.name for p in people}
         photos = [(p.name, f.name, _digest(f)) for p in people for f in sorted(p.iterdir())
                   if f.is_file() and f.suffix.lower() in PHOTO_EXTENSIONS]
-        code = [Path(__file__).with_name(name) for name in ("classify.py", "mac_samples.py")]
+        code = [Path(__file__).with_name(name) for name in ("classify.py", "mac_samples.py", "orient_videos.py")]
         signature = [str(source.resolve()), settings, cv2.__version__, np.__version__,
                      platform.system(), platform.release(), photos,
                      [_digest(f) for f in models + code]]

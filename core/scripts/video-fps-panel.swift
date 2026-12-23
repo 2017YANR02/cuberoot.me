@@ -6,6 +6,7 @@ struct VideoFPSPanel: View {
     private typealias Settings = VideoFPSSettings
     @ObservedObject var upload: VideoUpload
     @ObservedObject var sort: VideoSort
+    @ObservedObject var archive: VideoArchive
     @State private var confirmStop = false
     @State private var settings = Settings()
     @State private var busy = false
@@ -107,11 +108,14 @@ struct VideoFPSPanel: View {
                     }
                 }
             }
+            .disabled(archive.running)
             if !upload.error.isEmpty {
                 Text(upload.error).textSelection(.enabled)
             }
             Divider()
-            VideoSortPanel(sort: sort)
+            VideoArchivePanel(archive: archive, sort: sort, uploading: upload.running)
+            Divider()
+            VideoSortPanel(sort: sort).disabled(archive.running)
             Divider()
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -122,7 +126,7 @@ struct VideoFPSPanel: View {
                 Spacer()
                 Button(sort.timer == nil ? localized("选择文件夹…", "Choose Folder…") : localized("查看成绩", "Review Times")) {
                     sort.openTimer()
-                }.disabled(sort.running || sort.review != nil)
+                }.disabled(sort.running || sort.review != nil || archive.running)
             }
             Divider()
             VStack(alignment: .leading, spacing: 14) {
@@ -145,7 +149,7 @@ struct VideoFPSPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .contentShape(Rectangle())
         .dropDestination(for: URL.self) { urls, _ in
-            guard urls.count == 1, let file = urls.first, file.isFileURL else { return false }
+            guard !archive.running, urls.count == 1, let file = urls.first, file.isFileURL else { return false }
             if (try? file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
                 guard !sort.running else { return false }
                 sort.select(file)

@@ -5,6 +5,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 import objc
+from AVFoundation import AVAssetImageGenerator, AVMediaTypeVideo, AVURLAsset
+from CoreMedia import CMTimeGetSeconds, CMTimeMake, CMTimeMultiply
 
 # 在主线程解析 PyObjC 的延迟绑定，避免多个解码线程同时首次加载同一个符号。
 from Foundation import NSURL
@@ -23,11 +25,9 @@ from Quartz import (
     kCGImageAlphaNoneSkipFirst,
     kCGImageAlphaPremultipliedFirst,
 )
-from CoreMedia import CMTimeGetSeconds, CMTimeMultiply
-from AVFoundation import AVAssetImageGenerator, AVMediaTypeVideo, AVURLAsset
 
 
-def sampleFrames(path: Path, count: int) -> list[np.ndarray]:
+def sampleFrames(path: Path, count: int, *, timer=False) -> list[np.ndarray]:
     """允许 AVFoundation 就近选择可独立解码的帧，不能可靠抽样时交给 OpenCV。"""
     with objc.autorelease_pool():
         url = NSURL.fileURLWithPath_(str(path.absolute()))
@@ -38,14 +38,18 @@ def sampleFrames(path: Path, count: int) -> list[np.ndarray]:
         track = tracks[0]
         frameDuration = track.minFrameDuration()
         duration = track.timeRange().duration
+        # 手机录像常有变帧率和非零轨道起点。大显只需独立时间窗，按毫秒取样。
+        if timer:
+            frameDuration = CMTimeMake(1, 1000)
         step = CMTimeGetSeconds(frameDuration)
-        if not step > 0 or CMTimeGetSeconds(track.timeRange().start) != 0:
+        if not step > 0 or (not timer and CMTimeGetSeconds(track.timeRange().start) != 0):
             return []
         total = round(CMTimeGetSeconds(duration) / step)
-        positions = np.linspace(int(total * 0.1), int(total * 0.9), count, dtype=int)
+        start, end = (0.28, 0.96) if timer else (0.1, 0.9)
+        positions = np.linspace(int(total * start), int(total * end), count, dtype=int)
         # 两个相邻窗口之间至少留一帧，短片或帧率不稳定的素材用原流程。
         radius = (int(np.diff(positions).min()) - 2) // 2
-        if radius < 1 or abs(step * track.nominalFrameRate() - 1) > 0.001:
+        if radius < 1 or (not timer and abs(step * track.nominalFrameRate() - 1) > 0.001):
             return []
         generator = AVAssetImageGenerator.assetImageGeneratorWithAsset_(asset)
         generator.setAppliesPreferredTrackTransform_(True)

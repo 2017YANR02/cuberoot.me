@@ -130,10 +130,12 @@ def extractLastFrames(
     cap.set(cv2.CAP_PROP_POS_FRAMES, startFrame)
     frames = []
     for frameIdx in range(startFrame, endFrame + 1):
-        ret, frame = cap.read()
-        if not ret:
+        if not cap.grab():
             break
         if frameIdx in positions:
+            ret, frame = cap.retrieve()
+            if not ret:
+                break
             frames.append(frame)
             if timestamps is not None:
                 timestamps.append(frameIdx / fps)
@@ -150,6 +152,7 @@ def extractLastFrames(
 def _createLedMask(
     frame: np.ndarray,
     hsvRanges: list[tuple[tuple, tuple]] | None = None,
+    *, hsv: np.ndarray | None = None,
 ) -> np.ndarray:
     """
     用 HSV 颜色过滤提取 LED 自发光像素。
@@ -163,7 +166,8 @@ def _createLedMask(
     """
     if hsvRanges is None:
         hsvRanges = _HSV_TIGHT
-    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+    if hsv is None:
+        hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
     mask = np.zeros(hsv.shape[:2], dtype=np.uint8)
     for lo, hi in hsvRanges:
         mask |= cv2.inRange(hsv, lo, hi)
@@ -361,9 +365,10 @@ def detectTimerROI(
     """
     imgH, imgW = frame.shape[:2]
 
+    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
     # --- Pass 1: standard detection ---
     for hsvRanges in [_HSV_TIGHT, _HSV_MED, _HSV_WIDE]:
-        mask = _createLedMask(frame, hsvRanges)
+        mask = _createLedMask(frame, hsvRanges, hsv=hsv)
         candidates = _findDigitCandidates(mask, imgH)
         if not candidates:
             continue
@@ -375,7 +380,6 @@ def detectTimerROI(
         # --- Pass 2: aggressive close for small displays (Speed Stacks) ---
         bigKernel = cv2.getStructuringElement(cv2.MORPH_RECT, (25, 15))
         for hsvRanges in [_HSV_TIGHT, _HSV_MED]:
-            hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
             rawMask = np.zeros(hsv.shape[:2], dtype=np.uint8)
             for lo, hi in hsvRanges:
                 rawMask |= cv2.inRange(hsv, lo, hi)
@@ -428,7 +432,7 @@ def _generateDigitTemplate(
     segmentsOn = {
         "0": "ABCDEF",  "1": "BC",    "2": "ABDEG",  "3": "ABCDG",
         "4": "BCFG",    "5": "ACDFG", "6": "ACDEFG", "7": "ABC",
-        "8": "ABCDEFG", "9": "ABCDFG",
+        "8": "ABCDEFG", "9": "ABCDFG", "9-open": "ABCFG",
     }
     active = segmentsOn.get(digitStr, "")
     t, m = thickness, 2
@@ -456,7 +460,8 @@ def _generateDigitTemplate(
 
 
 # 模块加载时预生成所有模板
-_DIGIT_TEMPLATES = {d: _generateDigitTemplate(d) for d in "0123456789"}
+# 部分比赛大显的 9 缺少下横段，仅比 4 多上横段。
+_DIGIT_TEMPLATES = {d: _generateDigitTemplate(d) for d in (*"0123456789", "9-open")}
 
 
 def recognizeDigit(
@@ -511,7 +516,7 @@ def recognizeDigit(
         score = result[0, 0]
         if score > bestScore:
             bestScore = score
-            bestDigit = digitStr
+            bestDigit = digitStr[0]
 
     return bestDigit
 

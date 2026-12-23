@@ -9,7 +9,7 @@ private struct TimerClip: Codable, Identifiable {
     var time: String
     var id: Int { number }
     var valid: Bool {
-        time != "0.000" && time.range(of: #"^(?:[1-9][0-9]?_[0-5][0-9]|[1-5]?[0-9])\.[0-9]{3}$"#, options: .regularExpression) != nil
+        time != "0.000" && time != "0.00" && time.range(of: #"^(?:[1-9][0-9]?_[0-5][0-9]|[1-5]?[0-9])\.[0-9]{2,3}$"#, options: .regularExpression) != nil
     }
     var target: String {
         "\(number) \(time).\((file as NSString).pathExtension)"
