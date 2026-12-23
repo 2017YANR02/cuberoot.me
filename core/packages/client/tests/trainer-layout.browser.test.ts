@@ -112,8 +112,17 @@ it.each([
       controls.forEach((el, index) => {
         const r = rects[index];
         const name = el.textContent || el.className;
+        // ::after hit-target expansion intentionally extends past compact
+        // .touch-target boxes and inflates scrollWidth; measure real contents.
+        const contentClipped = (() => {
+          if (!el.classList.contains('touch-target')) return el.scrollWidth > el.clientWidth + 1;
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const content = range.getBoundingClientRect();
+          return content.width > 0 && (content.left < r.left - 1 || content.right > r.right + 1);
+        })();
         if (!r.width || !r.height || r.left < 0 || r.right > innerWidth || r.top < bounds.top || r.bottom > bounds.bottom ||
-            el.scrollWidth > el.clientWidth + 1) problems.push('clipped: ' + name);
+            contentClipped) problems.push('clipped: ' + name);
         if (!el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) problems.push('covered: ' + name);
         for (let j = 0; j < index; j++) {
           const other = rects[j];
