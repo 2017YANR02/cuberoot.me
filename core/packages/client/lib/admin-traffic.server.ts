@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile as rawExecFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { BUCKETS, STEP, type OriginCounts, type TrafficPoint } from './admin-traffic.ts';
 import { HOUR, interval, rollup } from './admin-traffic-history.ts';
 
-const run = promisify(execFile);
+const execFile = promisify(rawExecFile);
 type Row = Record<string, unknown>;
 const rows = (value: unknown): Row[] => Array.isArray(value)
   ? value.filter(item => item && typeof item === 'object') : [];
@@ -62,7 +62,7 @@ export function projectTraffic(end: number, originRows: Row[], cdnRows: Row[], a
 async function vercelMetrics(metric: 'vercel.cdn_request.count' | 'vercel.firewall_action.count', end: number) {
   const home = homedir();
   const cli = join(home, '.local/bin/vercel');
-  const { stdout } = await run(existsSync(cli) ? cli : 'vercel', [
+  const { stdout } = await execFile(existsSync(cli) ? cli : 'vercel', [
     'metrics', metric, '--project', 'cuberoot-me', '--scope', 'cube-root',
     '--since', new Date(end - STEP * BUCKETS).toISOString(), '--until', new Date(end).toISOString(),
     '--granularity', '5m', '--json', ...(metric === 'vercel.firewall_action.count' ? ['--group-by', 'action', '--limit', '30'] : []),
@@ -77,7 +77,7 @@ async function vercelMetrics(metric: 'vercel.cdn_request.count' | 'vercel.firewa
 
 async function readOrigin() {
   const cmd = 'node --experimental-strip-types /usr/local/lib/cuberoot/traffic-alerts.mjs --snapshot';
-  const { stdout } = await run('ssh', ['-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
+  const { stdout } = await execFile('ssh', ['-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
     '-o', 'ConnectTimeout=6', 'cuberoot', cmd], { timeout: 15000, maxBuffer: 2 * 1024 * 1024 });
   const result = JSON.parse(stdout);
   return rows(result);

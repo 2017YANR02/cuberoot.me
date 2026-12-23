@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile as rawExecFile } from 'node:child_process';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import { HOUR, parseHistory, type History } from './admin-traffic-history';
 
 const dir = join(homedir(), 'Developer/cuberoot.me/.local-data/traffic-archive');
 const file = join(dir, 'history.json');
-const run = promisify(execFile);
+const execFile = promisify(rawExecFile);
 
 function decode(text: string): History {
   const data = parseHistory(text);
@@ -20,7 +20,7 @@ export async function readArchive() {
   if (process.env.NODE_ENV !== 'development') throw Error('Local traffic only');
   const local = await readFile(file, 'utf8').then(decode).catch(() => null);
   try {
-    const { stdout } = await run('ssh', ['-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
+    const { stdout } = await execFile('ssh', ['-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
       '-o', 'ConnectTimeout=6', 'cuberoot', 'cat /var/lib/cuberoot-traffic-archive/history.json'],
       { timeout: 12000, maxBuffer: 8 * 1024 * 1024 });
     const history = decode(stdout);

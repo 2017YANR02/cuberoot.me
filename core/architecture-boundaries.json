@@ -1145,6 +1145,46 @@
           "contains": "assistant-reliability-monitored-local-once"
         }
       ]
+    },
+    {
+      "id": "local-admin-traffic",
+      "from": "packages/client/lib/admin-traffic*.server.ts",
+      "to": "ssh, vercel",
+      "phase": "subprocess-native",
+      "mechanism": "Development-only authenticated administrator route. Fixed SSH alias and commands, installed Vercel CLI path or PATH fallback. No shell or user-supplied command.",
+      "owner": "Web operations",
+      "rationale": "Read aggregate traffic in local development without exporting provider credentials.",
+      "replacement": "Use a server-side aggregate endpoint if enabled outside development.",
+      "subprocessCalls": [
+        {
+          "file": "packages/client/lib/admin-traffic.server.ts",
+          "mechanism": "execFile",
+          "target": "ssh",
+          "count": 1
+        },
+        {
+          "file": "packages/client/lib/admin-traffic.server.ts",
+          "mechanism": "execFile",
+          "target": "<dynamic>",
+          "count": 1
+        },
+        {
+          "file": "packages/client/lib/admin-traffic-cache.server.ts",
+          "mechanism": "execFile",
+          "target": "ssh",
+          "count": 1
+        }
+      ],
+      "evidence": [
+        {
+          "file": "core/packages/client/app/api/admin/traffic/route.ts",
+          "contains": "process.env.NODE_ENV !== 'development'"
+        },
+        {
+          "file": "core/packages/client/lib/admin-traffic.server.ts",
+          "contains": "existsSync(cli) ? cli : 'vercel'"
+        }
+      ]
     }
   ],
   "legacyFindings": [
@@ -1427,51 +1467,6 @@
       "target": "shared"
     },
     {
-      "file": "packages/client/app/[lang]/alg/_trainer/MemoryTrainer.tsx",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/app/[lang]/alg/_trainer/MixSetPicker.tsx",
-      "importKind": "runtime",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/app/[lang]/alg/_trainer/OrientationPicker.tsx",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/app/[lang]/alg/_trainer/smartcube.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/app/[lang]/alg/_trainer/trainer-components.tsx",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
       "file": "packages/client/app/[lang]/alg/_trainer/useTrainerCube.ts",
       "importKind": "type-only",
       "mechanism": "static-import",
@@ -1482,15 +1477,6 @@
     },
     {
       "file": "packages/client/app/[lang]/alg/[puzzle]/[set]/[subgroup]/AlgCaseView.tsx",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/app/[lang]/alg/[puzzle]/[set]/run/TrainerSplitScreen.tsx",
       "importKind": "type-only",
       "mechanism": "static-import",
       "sourceKind": "runtime",
@@ -1832,33 +1818,6 @@
       "target": "shared"
     },
     {
-      "file": "packages/client/lib/alg_goals.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/lib/alg_normalize.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/lib/alg_oh_hand.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
       "file": "packages/client/lib/alg_pdf/case_svg.ts",
       "importKind": "type-only",
       "mechanism": "static-import",
@@ -1895,15 +1854,6 @@
       "target": "shared"
     },
     {
-      "file": "packages/client/lib/alg_probability.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
       "file": "packages/client/lib/alg_scramble.ts",
       "importKind": "type-only",
       "mechanism": "static-import",
@@ -1931,43 +1881,7 @@
       "target": "shared"
     },
     {
-      "file": "packages/client/lib/alg_validation.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/lib/alg-mix-saved.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/lib/alg-preferred-algs.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
       "file": "packages/client/lib/alg-progress-cases.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/lib/alg-virtual-sets.ts",
       "importKind": "type-only",
       "mechanism": "static-import",
       "sourceKind": "runtime",
@@ -1994,53 +1908,8 @@
       "target": "shared"
     },
     {
-      "file": "packages/client/lib/lsll/trainer-set.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
       "file": "packages/client/lib/platform-gateway.ts",
       "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/lib/psf2l-extra-scramble.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/lib/recognize-db-sets.ts",
-      "importKind": "runtime",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/lib/recognize-sets.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/lib/recognize-sq1-shapes.ts",
-      "importKind": "runtime",
       "mechanism": "static-import",
       "sourceKind": "runtime",
       "specifier": "@cuberoot/shared",
@@ -2094,33 +1963,6 @@
     },
     {
       "file": "packages/client/lib/recon-store.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/lib/trainer-case-key.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/lib/trainer-scramble.ts",
-      "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/lib/trainer-store.ts",
       "importKind": "type-only",
       "mechanism": "static-import",
       "sourceKind": "runtime",

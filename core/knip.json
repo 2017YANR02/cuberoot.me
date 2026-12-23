@@ -43,7 +43,7 @@
       "ignoreBinaries": ["security"]
     },
     "apps/harmony": {
-      "entry": ["hvigorfile.ts", "entry/hvigorfile.ts"],
+      "entry": ["hvigorfile.ts", "entry/hvigorfile.ts", "src/startup.css"],
       "ignoreDependencies": ["@ohos/hvigor-ohos-plugin"]
     },
     "apps/miniprogram": {
@@ -93,7 +93,7 @@
       "entry": ["src/index.ts"]
     },
     "{packages/server,apps/api}": {
-      "ignoreBinaries": ["flock", "^c[+][+]$", "python3", "tesseract"],
+      "ignoreBinaries": ["pg_ctl", "flock", "^c[+][+]$", "python3", "tesseract"],
       "entry": [
         "scripts/**/*.{ts,mjs}",
         "tests/fixtures/**/*_pg.ts",
