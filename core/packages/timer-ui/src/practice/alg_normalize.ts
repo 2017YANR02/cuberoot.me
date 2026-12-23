@@ -12,7 +12,7 @@
  *
  * 记号含义与清洗规范见 `docs/alg-upstream-notation.md`。
  */
-import type { AlgPuzzle } from '@cuberoot/shared';
+import type { AlgPuzzle } from '@cuberoot/shared/alg';
 import { toMoveStringStrict } from '@cuberoot/shared/alg-notation';
 import { toWca as skewbToWca } from '@cuberoot/shared/skewb-notation';
 import { canonicalSq1Alg } from '@cuberoot/shared/sq1-notation';

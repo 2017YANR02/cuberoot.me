@@ -25,7 +25,7 @@
  */
 import { Alg, Move } from 'cubing/alg';
 import type { KPattern, KPuzzle } from 'cubing/kpuzzle';
-import type { AlgPuzzle, AlgSticker } from '@cuberoot/shared';
+import type { AlgPuzzle, AlgSticker } from '@cuberoot/shared/alg';
 import { normalizeAlg } from './alg_normalize';
 import { displayAlg } from './alg_display';
 import { CUBE_ORIENTATIONS, goalOf, reachesGoal, type AlgGoal } from './alg_goals';

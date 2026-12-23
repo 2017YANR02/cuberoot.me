@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { workspaceFixturePath } from './workspace-fixture-path';
 import LegacyGestureWheel from '@/components/GestureWheel';
 import { useGestureWheel as legacyUseGestureWheel } from '@/hooks/useGestureWheel';
 import {
@@ -523,7 +524,8 @@ describe('gesture wheel migration, theme, and i18n guards', () => {
     const componentWrapper = readFileSync('components/GestureWheel.tsx', 'utf8');
     const hookWrapper = readFileSync('hooks/useGestureWheel.ts', 'utf8');
     const solo = readFileSync('app/[lang]/timer/_shell/SoloView.tsx', 'utf8');
-    const trainer = readFileSync('app/[lang]/alg/[puzzle]/[set]/run/TrainerRunClient.tsx', 'utf8');
+    expect(readFileSync('app/[lang]/alg/[puzzle]/[set]/run/TrainerRunClient.tsx', 'utf8')).toContain('<StandardTrainer');
+    const trainer = readFileSync(workspaceFixturePath('@cuberoot/timer-ui','src','practice','StandardTrainer.tsx'), 'utf8');
 
     expect(componentWrapper).toContain("from '@cuberoot/timer-ui'");
     expect(componentWrapper).not.toContain('forwardRef');

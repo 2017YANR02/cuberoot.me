@@ -25,7 +25,7 @@
  * that position and they are listed, with the reason, below.
  */
 
-import type { AlgCase, AlgPuzzle } from '@cuberoot/shared';
+import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
 import { stepSolved, stepSolvedInFrame, type CubeStep } from '@cuberoot/shared/timer/reconstruct/steps';
 import { applyMoves, solved, toFaceletString } from '@cuberoot/shared/timer/reconstruct/state';
 import { parseScrambleStrict } from '@cuberoot/puzzle-solvers/cube-moves';

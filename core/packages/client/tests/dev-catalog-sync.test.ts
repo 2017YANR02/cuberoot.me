@@ -66,6 +66,12 @@ describe('hooks/ are all registered in /dev/utils', () => {
     const source = readFileSync(join(externalDir, `${match[1]}.ts`), 'utf8');
     for (const hook of source.matchAll(/export\s+(?:function|const)\s+(use[A-Z]\w*)/g)) exported.add(hook[1]);
   }
+  const practice = join(ROOT, '..', 'timer-ui');
+  for (const [key, file] of Object.entries(JSON.parse(readFileSync(join(practice, 'package.json'), 'utf8')).exports)) {
+    if (!key.startsWith('./practice/use') || typeof file !== 'string') continue;
+    const source = readFileSync(join(practice, file), 'utf8');
+    for (const hook of source.matchAll(/export\s+(?:function|const)\s+(use[A-Z]\w*)/g)) exported.add(hook[1]);
+  }
   const registered = new Set(UTILS.filter((e) => e.category === 'hook').map((e) => e.name));
 
   it('found a meaningful number of hooks', () => {

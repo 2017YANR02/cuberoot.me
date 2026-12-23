@@ -530,7 +530,7 @@ export const CATALOG: UtilEntry[] = [
   {
     name: 'useTrainerSplitScreen',
     sig: 'useTrainerSplitScreen(options): { available: boolean; eligible: boolean }',
-    imp: "import { useTrainerSplitScreen } from '@/hooks/useTrainerSplitScreen';",
+    imp: "import { useTrainerSplitScreen } from '@cuberoot/timer-ui/practice/useTrainerSplitScreen';",
     usage: 'const { eligible } = useTrainerSplitScreen({ requested, sessionReady, doubleZbll, room: !!room, caseCount });',
     category: 'hook',
     zh: '训练器与计时器菜单共用分屏条件，检查视口、当前会话、题数以及房间和双底限制，避免仅凭 URL 参数禁用菜单。',
@@ -575,7 +575,7 @@ export const CATALOG: UtilEntry[] = [
   {
     name: 'useSpaceHoldTimer',
     sig: 'useSpaceHoldTimer(opts: SpaceHoldTimerOptions): SpaceHoldTimerHandlers',
-    imp: "import { useSpaceHoldTimer } from '@/hooks/useSpaceHoldTimer';",
+    imp: "import { useSpaceHoldTimer } from '@cuberoot/timer-ui/practice/useSpaceHoldTimer';",
     category: 'hook',
     zh: '空格 / 触摸长按计时状态机(就绪 → 运行 → 停止),Solo 与 Battle 共用。',
     en: 'Space-bar / touch-hold timer state machine, shared by Solo and Battle.',

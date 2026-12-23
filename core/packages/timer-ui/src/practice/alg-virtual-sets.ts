@@ -9,7 +9,7 @@
  * 注意:虚拟集**不进** `ALG_CATALOG` —— 进了 `/alg/<puzzle>/<slug>` 集详情页与合练
  * 「加一套」就会去 `loadAlg` 拉一个不存在的库表。只有 run 路由认它。
  */
-import type { AlgCase, AlgPuzzle } from '@cuberoot/shared';
+import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
 import { LSLL_ALG_SET_METADATA } from '@cuberoot/shared/timer/training-set-metadata';
 import { LISTED_CASES } from './lsll/model';
 import {

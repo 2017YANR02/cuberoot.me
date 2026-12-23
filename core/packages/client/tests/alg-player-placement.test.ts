@@ -1,3 +1,4 @@
+import { workspaceFixturePath } from './workspace-fixture-path';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -77,7 +78,7 @@ describe('algorithm player placement', () => {
     expect(detail).toContain("useF2lOrientationGrid = puzzle === '3x3'");
     expect(detail).toContain("(set === 'f2l' || set === 'adv-f2l')");
     expect(detail).toContain('orderedAlgOrientations(puzzle, set, caseObj)');
-    expect(read('lib/alg_display.ts')).toMatch(/F2L_DETAIL_ORIENTATION_ORDER = new Map\(\[\s*\['BL', 0\],[\s\S]*?\['BR', 1\],[\s\S]*?\['FL', 2\],[\s\S]*?\['FR', 3\]/);
+    expect(readFileSync(workspaceFixturePath('@cuberoot/timer-ui','src','practice','alg_display.ts'), 'utf8')).toMatch(/F2L_DETAIL_ORIENTATION_ORDER = new Map\(\[\s*\['BL', 0\],[\s\S]*?\['BR', 1\],[\s\S]*?\['FL', 2\],[\s\S]*?\['FR', 3\]/);
     expect(detail).toContain("useF2lOrientationGrid ? ' is-f2l-orientation-grid' : ''");
     expect(detail).toContain('size={ALG_CASE_PREVIEW_SIZE}');
     expect(detail).toContain('size: ALG_CASE_PREVIEW_SIZE');

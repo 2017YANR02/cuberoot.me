@@ -17,7 +17,7 @@
  *   ell  25 例 Σ=336 = 384−44(EPLL 归 pll)−4(还原)
  *   1lll 3397 例 Σ=54096;四集合计 62204 = 62208−4 ✓
  */
-import type { AlgCase } from '@cuberoot/shared';
+import type { AlgCase } from '@cuberoot/shared/alg';
 
 export interface AlgSetUniverse {
   /** 全集状态数(见文件头) */

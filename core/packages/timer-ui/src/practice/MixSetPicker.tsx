@@ -11,7 +11,7 @@
  */
 import { useEffect, useState } from 'react';
 import Link from './PracticeHost';
-import { ALG_CATALOG, type AlgPuzzle } from '@cuberoot/shared';
+import { ALG_CATALOG, type AlgPuzzle } from '@cuberoot/shared/alg';
 import { MIX_MIN_SETS, mixHref } from './alg-mix';
 import { useSavedMixes } from './alg-mix-saved';
 import { tr } from './messages';

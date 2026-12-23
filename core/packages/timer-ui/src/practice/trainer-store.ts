@@ -3,7 +3,7 @@
 
 import { practiceStorage } from './services';
 import { create } from 'zustand';
-import type { AlgCase, AlgPuzzle } from '@cuberoot/shared';
+import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
 import {
   generateScramble, cstimerStyleScramble, F2L_SLOTS, f2lFinalAdjustmentVariants,
   normalizeF2LSlots, normalizePsf2lSlots, psf2lSlotPairsForSlots, psf2lSlotsFromPairs,

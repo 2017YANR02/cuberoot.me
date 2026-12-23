@@ -1,3 +1,4 @@
+import { workspaceFixturePath } from './workspace-fixture-path';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -6,7 +7,7 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 describe('shared algorithm list settings', () => {
   it('keeps the view and numeric-ID preferences in the shared settings popover', () => {
     const settings = read('components/AlgListSettings.tsx');
-    const shared = read('components/TrainingSettings.tsx');
+    const shared = readFileSync(workspaceFixturePath('@cuberoot/timer-ui','src','practice','TrainingSettings.tsx'), 'utf8');
 
     expect(settings).toContain("const ALG_CASE_NUMBERS_KEY = 'alg-show-case-numbers'");
     expect(settings).toContain('useSyncExternalStore');
@@ -24,7 +25,7 @@ describe('shared algorithm list settings', () => {
   });
 
   it('reuses the same anchored popover in the trainer instead of rebuilding it', () => {
-    const trainer = read('app/[lang]/alg/[puzzle]/[set]/run/TrainerRunClient.tsx');
+    const trainer = readFileSync(workspaceFixturePath('@cuberoot/timer-ui','src','practice','StandardTrainer.tsx'), 'utf8');
 
     expect(trainer).toContain('<SettingsPopover');
     expect(trainer).toContain('panelClassName="trainer-opts-panel"');

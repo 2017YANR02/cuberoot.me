@@ -10,7 +10,7 @@ import { practiceStorage } from './services';
  */
 import { create } from 'zustand';
 import { persistItem } from './services';
-import type { AlgPuzzle } from '@cuberoot/shared';
+import type { AlgPuzzle } from '@cuberoot/shared/alg';
 
 const KEY = 'alg:mixes';
 /** 上限:这是快捷方式不是资料库,多了反而找不着。 */

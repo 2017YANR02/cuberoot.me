@@ -1,5 +1,5 @@
 // Ported from packages/client-vite/src/utils/trainerScramble.ts
-import type { AlgCase, AlgPuzzle } from '@cuberoot/shared';
+import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
 import { invertAlg as inverseAlg } from '@cuberoot/shared/alg-transform';
 import { flattenAlg, mergeAdjacentMoves } from '@cuberoot/shared/alg-notation';
 import { equivalentPyraScramble } from './pyraminx-solver';

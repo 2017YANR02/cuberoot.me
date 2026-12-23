@@ -2611,7 +2611,7 @@ export const CATALOG: ComponentEntry[] = [
   },
   {
     name: 'OnScreenKeyboard',
-    import: "import OnScreenKeyboard from '@/components/OnScreenKeyboard';",
+    import: "import OnScreenKeyboard from '@cuberoot/timer-ui/practice/OnScreenKeyboard';",
     category: 'input',
     zh: `识别训练的答题键盘:按钮列表由调用方给(PLL 21 个名字 / OLL 57 个编号),点击提交并给绿 / 红正误反馈,列数随宽度自适应。`,
     en: `Recognition answer keyboard: the caller supplies the buttons (21 PLL names / 57 OLL numbers); tapping submits and flashes green/red, column count adapts to width.`,

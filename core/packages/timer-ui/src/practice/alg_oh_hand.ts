@@ -1,4 +1,4 @@
-import type { AlgCase, AlgEntry } from '@cuberoot/shared';
+import type { AlgCase, AlgEntry } from '@cuberoot/shared/alg';
 import { mirrorAlg } from '@cuberoot/shared/recon/cube3';
 import { normalizeAlg } from './alg_normalize';
 

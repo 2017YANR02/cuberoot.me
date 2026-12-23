@@ -3,7 +3,7 @@
 import { practiceStorage } from './services';
 import { sessionFetch } from './services';
 import { create } from 'zustand';
-import type { AlgCase, AlgEntry, AlgPuzzle } from '@cuberoot/shared';
+import type { AlgCase, AlgEntry, AlgPuzzle } from '@cuberoot/shared/alg';
 import { mirrorMoveString } from '@cuberoot/shared/alg-mirror';
 import { apiUrl } from './services';
 import { authHeaders, handleApi } from './services';

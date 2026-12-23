@@ -4,7 +4,7 @@
 import MoreToggle from './MoreToggle';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Trash2, Check, Star } from 'lucide-react';
-import type { AlgCase, AlgPuzzle } from '@cuberoot/shared';
+import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
 import Link from './PracticeHost';
 import { CaseThumb } from './PracticeHost';
 import { CaseTreePicker as SharedCaseTreePicker } from '@cuberoot/timer-ui/practice/CaseTreePicker';

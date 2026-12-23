@@ -15,7 +15,7 @@
 import MoreToggle from './MoreToggle';
 import { useMemo, useState } from 'react';
 
-import type { AlgCase, AlgPuzzle } from '@cuberoot/shared';
+import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
 import { VisualCube } from './PracticeHost';
 import { caseBaseAlg } from './trainer-scramble';
 import {

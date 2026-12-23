@@ -60,11 +60,6 @@
     "reason": "账户主页、登录和管理子页面导航"
   },
   {
-    "path": "app/[lang]/alg/[puzzle]/[set]/run/TrainerRunClient.tsx",
-    "call": "useQueryState('split') history='push'",
-    "reason": "进入或退出分屏训练界面"
-  },
-  {
     "path": "app/[lang]/alg/_roux/RouxTrainer.tsx",
     "call": "useQueryState('m') history='push'",
     "reason": "训练主要模式导航"

@@ -10,7 +10,7 @@
  *     case 进来时 `setup` 是空的,store 抽到哪条解哪条,解出来原地写回;
  *     顺带把解的逆当作该 case 的一条公式,记忆模式的「揭示」才有东西可揭。
  */
-import type { AlgCase, AlgSticker } from '@cuberoot/shared';
+import type { AlgCase, AlgSticker } from '@cuberoot/shared/alg';
 import { compareAlgGroupLabel } from '../alg_group_order';
 import { caseKey } from '@cuberoot/shared/practice/trainer-case-key';
 import {

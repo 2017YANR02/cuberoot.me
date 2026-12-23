@@ -20,7 +20,7 @@ import Link from './PracticeHost';
 import {
   Eye, Undo2, RotateCcw,
 } from 'lucide-react';
-import type { AlgCase, AlgPuzzle } from '@cuberoot/shared';
+import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
 import { CaseThumb } from './PracticeHost';
 import { CaseMarkBar, CaseThumbAction } from './trainer-components';
 import { caseKey, findCaseByKey } from '@cuberoot/shared/practice/trainer-case-key';

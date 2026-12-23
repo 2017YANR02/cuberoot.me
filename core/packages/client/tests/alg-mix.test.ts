@@ -1,3 +1,4 @@
+import { workspaceFixturePath } from './workspace-fixture-path';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 
@@ -33,10 +34,10 @@ const readLocal = (key: string) => JSON.parse(g.localStorage!.getItem(key) ?? '{
 
 describe('合练 SSG hydration', () => {
   it.each([
-    '../app/[lang]/alg/[puzzle]/[set]/run/TrainerRunClient.tsx',
-    '../app/[lang]/alg/[puzzle]/[set]/select/TrainerSetClient.tsx',
+    workspaceFixturePath('@cuberoot/timer-ui','src','practice','StandardTrainer.tsx'),
+    workspaceFixturePath('@cuberoot/timer-ui','src','practice','TrainerSetClient.tsx'),
   ])('%s 的 query 分支只在挂载后启用', (relativePath) => {
-    const source = readFileSync(new URL(relativePath, import.meta.url), 'utf8');
+    const source = readFileSync(relativePath, 'utf8');
     const mountedState = source.indexOf('const [mounted, setMounted] = useState(false);');
     const mixReady = source.indexOf('const mixReady = mounted && isMix && mixSets.length >= MIX_MIN_SETS;');
     const meta = source.indexOf('const meta = useMemo');

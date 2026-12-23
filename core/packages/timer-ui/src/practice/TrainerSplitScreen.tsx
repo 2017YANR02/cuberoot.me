@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AlgCase, AlgPuzzle } from '@cuberoot/shared';
+import type { AlgCase, AlgPuzzle } from '@cuberoot/shared/alg';
 import { RotateCcw, X } from 'lucide-react';
 import { CaseThumb } from './PracticeHost';
 import { Spinner } from './PracticeHost';

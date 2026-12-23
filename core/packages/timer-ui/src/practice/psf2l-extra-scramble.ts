@@ -1,4 +1,4 @@
-import type { AlgCase } from '@cuberoot/shared';
+import type { AlgCase } from '@cuberoot/shared/alg';
 import type { KPattern, KPuzzle, KTransformation } from 'cubing/kpuzzle';
 import { PSF2L_SLOT_PAIRS, type Psf2lSlotPair } from './f2l-slots';
 import { normalizeWcaScramble as normalizeScramble } from '@cuberoot/shared/normalize-wca-scramble';

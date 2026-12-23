@@ -17,7 +17,7 @@
  * 所有判据都在 24 个整体转体下试一遍(公式里常带 x / y / z),AUF 由校验器另外容忍。
  */
 import type { KPattern, KPuzzle } from 'cubing/kpuzzle';
-import type { AlgSticker } from '@cuberoot/shared';
+import type { AlgSticker } from '@cuberoot/shared/alg';
 import { EOLR_GOAL_ALGS } from './roux/eolr-goal';
 
 export type AlgGoal =
