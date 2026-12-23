@@ -260,6 +260,29 @@ for (let n=0; n<181; n++) {
   assert.equal((await get(path,h)).status,n<180?200:429,path);
 }
 console.log('PASS: post-proof ceilings, mixed detail and data reads, bounded cooldown');
+// Independent networks, a real prefetch and a popular page must not pay
+// for a coordinated wave. Verification alone cannot buy another bundle.
+const wave = (n, extra = {}) => ({
+  ...client(0, 'Mozilla/5.0 Windows Chrome/158.0.0.0'),
+  cookie: '__Secure-cuberoot_comp_manual=verified',
+  'x-test-ip': '203.0.113.' + n, ...extra,
+});
+for (let n=1; n<=12; n++) {
+  assert.equal((await get('/wca/comp/Popular',wave(n,{'user-agent':'Mozilla/5.0 AnotherBrowser'}))).status,200);
+  assert.equal((await get('/alg/Case'+n+'?_rsc=1',wave(n,{rsc:'1'}))).status,200);
+}
+for (let n=1; n<=9; n++) {
+  const value = await get('/wca/persons/Target'+n,wave(n));
+  assert.equal(value.status,n < 8 ? 200 : 429);
+}
+for (const p of ['/_next/static/chunks/a.js','/_origin/_next/static/chunks/a.js','/icons/a.png','/api/comp/Event']) {
+  assert.equal((await get(p,wave(2))).status,429);
+  assert.equal((await get(p,wave(100,{referer:'https://cuberoot.me/zh'}))).status,200);
+  assert.equal((await get(p,wave(2,{'user-agent':'Googlebot/2.1'}))).status,200);
+}
+assert.equal((await get('/wca/comp/Fresh',wave(1,{'x-test-ip':'198.51.100.101'}))).status,200);
+assert.equal((await get('/timer',wave(2))).status,200);
+console.log('PASS: coordinated waves, scoped assets and independent networks');
 // Reuse one connection across the per-IP threshold with alternating proof
 // states. A short happy-path check missed a worker exit on repeated captures.
 for (let n=0; n<340; n++) {
