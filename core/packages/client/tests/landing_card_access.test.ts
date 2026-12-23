@@ -47,7 +47,12 @@ vi.mock('@/lib/page-notices-api', async importOriginal => ({
 }));
 const memberApi = vi.hoisted(() => ({ listPublicMembers: vi.fn(async (): Promise<PublicMember[]> => []) }));
 vi.mock('@/lib/membership-api', () => memberApi);
-vi.mock('@/lib/onboarding', () => ({ isOnboardingGuided: async () => true, markOnboardingGuided: vi.fn() }));
+const onboarding = vi.hoisted(() => ({
+  isOnboardingGuided: vi.fn(async () => true),
+  markOnboardingGuided: vi.fn(),
+}));
+vi.mock('@/lib/onboarding', () => onboarding);
+vi.mock('@/components/OnboardingGuideModal', () => ({ default: ({ open }: { open: boolean }) => open ? 'tour-visible' : null }));
 vi.mock('@/components/LazyVisible', () => ({ default: () => null }));
 vi.mock('@/lib/auth-store', () => ({ useAuthUser: () => auth.user,
   getAuthUser: () => auth.user, getRolePreview: () => null, getSessionToken: () => '', getWcaToken: () => '',
@@ -81,7 +86,8 @@ import { I18nextProvider } from 'react-i18next';
 import i18n, { changeAppLanguage } from '@/i18n/i18n-client';
 import { PRIMARY_CARDS, WCA_CARDS, SECTIONS } from '@/lib/landing-sections';
 
-const renderLanding = (initialLayout?: HomeLayoutSnapshot) => createElement(NuqsTestingAdapter, {
+const renderLanding = (initialLayout?: HomeLayoutSnapshot, searchParams = '') => createElement(NuqsTestingAdapter, {
+  searchParams,
   children: createElement(LandingPage, { initialLayout }),
 });
 
@@ -153,6 +159,32 @@ describe('homepage development cards', () => {
     expect([...host.querySelectorAll('.primary-hero-grid [id^="card-"]')].map(card => card.id))
       .toEqual(ids.filter(id => id !== 'timer').map(id => `card-${id}`));
     expect(host.querySelector('.app-startup-page')).toBeNull();
+  });
+
+  it.each(['overlay', 'inline', 'home'])('handles first-visit onboarding in %s mode', async mode => {
+    vi.useFakeTimers();
+    onboarding.isOnboardingGuided.mockResolvedValue(false);
+    onboarding.markOnboardingGuided.mockClear();
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(renderLanding({ locks: {}, orders: {} }, mode === 'overlay' ? '?navigationSearch=1' : '')));
+      if (mode === 'inline') {
+        await act(async () => { document.documentElement.setAttribute('data-embedded-search-open', ''); });
+      }
+      await act(async () => { await vi.advanceTimersByTimeAsync(700); });
+      expect(host.textContent?.includes('tour-visible')).toBe(mode === 'home');
+      if (mode === 'home') {
+        await act(async () => { document.documentElement.setAttribute('data-embedded-search-open', ''); });
+        expect(host.textContent).not.toContain('tour-visible');
+      }
+      expect(onboarding.markOnboardingGuided).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => root.unmount());
+      document.documentElement.removeAttribute('data-embedded-search-open');
+      onboarding.isOnboardingGuided.mockResolvedValue(true);
+      vi.useRealTimers();
+    }
   });
 
   it('keeps home links visible while optional and personal data never settle', async () => {

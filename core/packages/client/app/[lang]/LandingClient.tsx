@@ -19,7 +19,7 @@ import { listenForMiniProgramTabSession } from '@/lib/miniprogram-tab-session';
 import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
-import { parseAsBoolean, useQueryState } from 'nuqs';
+import { parseAsBoolean, parseAsString, useQueryState } from 'nuqs';
 import { ArrowRight, BookOpen, Building2, Crown, Folder, Heart, LayoutDashboard, Lock, LockOpen, User, type LucideIcon } from '@app-foundation/icons/lucide';
 import Link from '@/components/AppLink';
 import { SHOP_ROOT } from '@/lib/shop';
@@ -165,28 +165,43 @@ type ReconSolve = Awaited<ReturnType<typeof getPinnedRecons>>[number];
 function LandingOnboarding({ mounted, personalLoading, isHome, selectHome }: { mounted: boolean; personalLoading: boolean; isHome: boolean; selectHome: () => void }) {
   const user = useAuthUser();
   const [guideOpen, setGuideOpen] = useState(false);
+  const [navigationSearch] = useQueryState('navigationSearch', parseAsString);
   const [replayGuide, setReplayGuide] = useQueryState('guide', parseAsBoolean.withDefault(false));
   useEffect(() => {
-    if (!mounted) return;
+    setGuideOpen(false);
+    // The navigation search frame reuses the homepage, including during preload.
+    if (!mounted || navigationSearch === '1') return;
     let active = true;
     let timer: number | undefined;
-    setGuideOpen(false);
+    let observer: MutationObserver | undefined;
     if (replayGuide) {
       if (!isHome) selectHome();
       else setGuideOpen(true);
     } else if (isHome) {
+      // Inline Tools search can open before the lookup finishes or during the tour.
+      const root = document.documentElement;
+      const searching = () => root.hasAttribute('data-embedded-search-open');
+      if (searching()) return;
       void isOnboardingGuided(user).then(seen => {
-        if (active && !seen) timer = window.setTimeout(() => setGuideOpen(true), 600);
+        if (!active || seen || searching()) return;
+        observer = new MutationObserver(() => {
+          if (!searching()) return;
+          window.clearTimeout(timer);
+          setGuideOpen(false);
+          observer?.disconnect();
+        });
+        observer.observe(root, { attributes: true, attributeFilter: ['data-embedded-search-open'] });
+        timer = window.setTimeout(() => setGuideOpen(true), 600);
       });
     }
-    return () => { active = false; window.clearTimeout(timer); };
-  }, [mounted, user?.uid, user?.wcaId, replayGuide, isHome, selectHome]);
+    return () => { active = false; observer?.disconnect(); window.clearTimeout(timer); };
+  }, [mounted, navigationSearch, user?.uid, user?.wcaId, replayGuide, isHome, selectHome]);
   const closeGuide = useCallback(() => {
     setGuideOpen(false);
     void markOnboardingGuided(user);
     if (replayGuide) void setReplayGuide(null);
   }, [user, replayGuide, setReplayGuide]);
-  return <OnboardingGuideModal open={isHome && guideOpen && !personalLoading} onClose={closeGuide} />;
+  return <OnboardingGuideModal open={navigationSearch !== '1' && isHome && guideOpen && !personalLoading} onClose={closeGuide} />;
 }
 
 // Flip the color layer from the entry tile without moving its link or glass surface.
