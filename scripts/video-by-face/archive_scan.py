@@ -179,18 +179,25 @@ class Scanner:
                 for f in frames
             ]
 
-        return self.cached(path, f"phone2-{rotation}", sample)
+        return self.cached(path, f"phone3-{rotation}", sample)
 
     def scan(self, path, *, need_face=True):
         faces, rotation = self.cached(path, self.version, self.faces) if need_face else ({}, 0)
 
+        suffix = f"-{rotation}" if rotation else ""
+
         def timer(p):
+            # 本次只增加漏读时的补查，已有稳定结果可继续复用。
+            for version in ("timer6", "timer5"):
+                old = self.db.execute("SELECT value FROM evidence WHERE key=?", (f"{version}{suffix}:{stamp(p)}",)).fetchone()
+                if old and (previous := json.loads(old[0])).get("display"):
+                    return previous
             value, _, reads, duration = display_evidence(p, rotation)
             if not reads:
                 raise ValueError("无法解码视频")
             return {"reads": reads, "display": value, "duration": round(duration, 3)}
 
-        result = self.cached(path, "timer4" + (f"-{rotation}" if rotation else ""), timer)
+        result = self.cached(path, "timer7" + suffix, timer)
         result.update(faces=faces, rotation=rotation)
         return result
 

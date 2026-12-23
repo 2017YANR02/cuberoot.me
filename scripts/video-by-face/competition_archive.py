@@ -13,11 +13,12 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from archive_match import OTHER, ROUND, SCORE, SKIP, calibrate, complete, prepare
+from archive_match import OTHER, ROUND, SCORE, SKIP, calibrate, complete, likely_player, prepare
 from archive_report import render
 from archive_results import calendar, find_comp, folder, results
 from archive_scan import ROOT, check_memory, memory, scan_files, scan_workers, stamp
 from review import _write, companions, move_video
+from timer_review import stable_index, valid
 
 EXT = {".mp4", ".mov", ".m4v", ".mxf", ".avi", ".mkv", ".mts", ".m2ts", ".webm", ".wmv", ".flv"}
 stop = False
@@ -111,9 +112,8 @@ def needs_phone_sample(row):
     return (
         sys.platform == "darwin"
         and not (row.get("player") or row.get("special") or row.get("display"))
-        and (row.get("hint") or len(row.get("faces", [])) == 1)
         and 8 <= row["duration"] <= 100
-        and Path(row["src"]).suffix.lower() == ".mov"
+        and Path(row["src"]).suffix.lower() in (".mov", ".mp4")
     )
 
 
@@ -125,12 +125,14 @@ def target(row, directory):
             sub = sub.parent
         return directory / "其他" / sub / src.name
     if not row.get("player") or not row.get("round"):
-        # Retain any partially known player or camera folder and the original basename.
-        sub = src.relative_to(row["base"]).parent
-        review = directory / "待复核"
-        if row.get("candidate"):
-            review /= "候选 " + row["candidate"]
-        return review / sub / src.name
+        folder_name = row.get("player") or row.get("hint") or row.get("candidate") or "其他"
+        if Path(folder_name).name != folder_name or folder_name in (".", "..", "待复核"):
+            raise ValueError("选手目录无效")
+        dest = directory / folder_name
+        display = row.get("display")
+        if row.get("origin") == "大显" and valid(display) and not src.stem.startswith(display + " 待核 "):
+            return dest / f"{display} 待核 {src.name}"
+        return dest / src.name
     dest = directory / row["player"] / row["round"]
     if row.get("existing") or row.get("preserve"):
         return dest / row.get("subfolder", "") / src.name
@@ -138,13 +140,16 @@ def target(row, directory):
     return dest / (f"{row['number']} {row['time']}" + suffix + src.suffix)
 
 
-def plan(rows, directory, blocked):
+def plan(rows, directory, blocked, results=()):
     check(directory, blocked)
     reserved = set()
     for r in rows:
         src = Path(r["src"])
         if r.get("status") in ("跳过", "失败"):
             continue
+        if not r.get("special") and not r.get("player"):
+            r["player"], source = likely_player(r, results)
+            r["reason"] = source + "，" + r.get("reason", "")
         dst = target(r, directory)
         check(src, blocked)
         check(dst, blocked)
@@ -153,7 +158,7 @@ def plan(rows, directory, blocked):
         if dst == src:
             r.update(status="已归档", dst=str(src))
             continue
-        final = "其他" if r.get("special") else ("已移动" if r.get("player") else "待复核")
+        final = "其他" if r.get("special") or not r.get("player") else "已移动"
         if os.path.lexists(dst) or str(dst).casefold() in reserved:
             # Duplicated clips, camera angles and edits must survive, with no overwrite.
             if final == "已移动":
@@ -383,7 +388,10 @@ def run(args):
                     if extra:
                         row["phoneSample"] = True
                         row.pop("proposal", None)
-                        prepare(p, row, info, dict(ev, reads=extra + row["reads"]), index)
+                        # 两组可能抽到同一帧，稳定读数只在补采样组内独立判断。
+                        i = stable_index(extra)
+                        combined = dict(ev, reads=extra + row["reads"], display=extra[i] if i is not None else "")
+                        prepare(p, row, info, combined, index)
                 if (
                     not row.get("player")
                     and not row.get("special")
@@ -404,7 +412,7 @@ def run(args):
         if not stop:
             job.notes.extend(calibrate([r for r in job.rows if r["status"] == "未处理"], index, c))
             complete([r for r in job.rows if r["status"] == "未处理"], index)
-            plan(job.rows, directory, job.blocked)
+            plan(job.rows, directory, job.blocked, index)
             job.report("复核移动路径", force=True)
             if args.apply:
                 job.apply()

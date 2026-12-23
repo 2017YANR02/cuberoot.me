@@ -42,6 +42,43 @@ def person_hint(path, people):
     return ""
 
 
+def likely_player(row, results):
+    """仅决定存放目录，不据此推断项目或把次。"""
+    for field, reason in (("hint", "原选手目录"), ("candidate", "已有候选")):
+        if row.get(field):
+            return row[field], reason
+
+    faces = row.get("faces", [])
+    if len(faces) == 1:
+        return faces[0], "单一选手线索"
+
+    # 同一场的公开成绩与时间窗可以帮助区分同框选手。没有拍摄时间时不靠成绩猜人。
+    ts = row.get("ts")
+    value = cs(row.get("display")) if row.get("origin") == "大显" else None
+    nearby = [r for r in results if ts and r["rounds"] and proximity(r, ts) <= 600]
+    timed = {r["player"] for r in nearby if value and value in r["values"]}
+    present = {r["player"] for r in nearby}
+    votes = row.get("votes", {})
+    extra = row.get("extraVotes", {})
+    ranked = []
+    for name in set(faces) | votes.keys() | extra.keys():
+        if faces and name not in faces:
+            continue
+        # 两组可能采到同一帧，只用较强一组的重复次数。
+        windows = [votes.get(name, []), extra.get(name, [])]
+        peak = max((max(group, default=0) for group in windows))
+        count = max(sum(score >= 0.44 for score in group) for group in windows)
+        if not faces and peak < 0.50 and count < 2 and not (name in timed and peak >= 0.42):
+            continue
+        ranked.append((name in timed, peak + 0.04 * min(count, 5), name in present, name))
+    if ranked:
+        matched, _, _, name = max(ranked)
+        return name, "人脸与成绩相符" if matched else "多人择优" if len(ranked) > 1 else "人脸推定"
+    if len(timed) == 1 and not faces:
+        return next(iter(timed)), "同场成绩与赛程推定"
+    return "", "无可靠选手线索"
+
+
 def prepare(path, record, meta, evidence, results):
     people = {r["player"] for r in results}
     hint = person_hint(path, people)
@@ -102,7 +139,7 @@ def prepare(path, record, meta, evidence, results):
         record["reason"] = "保留原有轮次与标注，选手待核实"
         return
     if not results:
-        record["reason"] = "缺少可用的公开成绩，保留原名"
+        record["reason"] = "缺少可用的公开成绩，待核对"
         return
     if duration > 180 or re.search(r"合集|导出|avg|剪辑", path.stem, re.IGNORECASE):
         record["reason"] = "长片或剪辑，可能包含多把"
@@ -139,7 +176,8 @@ def prepare(path, record, meta, evidence, results):
                 choices.append((r, i, t, delta))
     if not reading and any(counts[t] >= 2 for _, _, t, _ in choices):
         choices = [choice for choice in choices if counts[choice[2]] >= 2]
-    if len(choices) > 1:
+    # 无身份线索时保留整个半小时容差内的竞争候选，避免把拖延的轮次排除。
+    if len(choices) > 1 and (hint or faces):
         near = [e for e in choices if e[3] <= 300]
         if near:
             choices = near
@@ -147,6 +185,7 @@ def prepare(path, record, meta, evidence, results):
         r, i, t, delta = choices[0]
         if not (hint or faces):
             record["proposal"] = (r, i, t)
+            record["scoreOnly"] = bool(ts and delta <= 600 and record["origin"] == "大显" and not strong)
             record["reason"] = "仅凭大显与赛程找到一个候选，待相邻把次印证"
             return
         if not reading and delta > 600 and ts and r["rounds"]:
@@ -262,8 +301,11 @@ def complete(rows, results):
                 )
             ):
                 assign(row, r, i, t, "同一选手两次独立大显读数与赛程及把次顺序相符")
+    # 先让相邻把次独立印证。仅凭成绩反查的结果不能反过来为其他片段背书。
     for row in rows:
-        row.pop("proposal", None)
+        proposal = row.pop("proposal", None)
+        if row.pop("scoreOnly", False) and proposal and not row.get("player"):
+            assign(row, *proposal, "多帧大显与赛程内单次成绩唯一对应，缺少人脸印证", "成绩反查 待核")
     match_penalties(rows, results)
     reconcile(rows, results)
     # Exact one-gap interpolation: require the same verified identity on both sides.
