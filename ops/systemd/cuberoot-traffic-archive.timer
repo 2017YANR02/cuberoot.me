@@ -1,0 +1,11 @@
+[Unit]
+Description=Save CubeRoot traffic totals ten minutes after each hour
+
+[Timer]
+OnCalendar=*-*-* *:10:00 UTC
+AccuracySec=5s
+Persistent=true
+Unit=cuberoot-traffic-archive.service
+
+[Install]
+WantedBy=timers.target

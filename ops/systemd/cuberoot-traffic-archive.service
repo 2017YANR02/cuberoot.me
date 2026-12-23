@@ -1,0 +1,20 @@
+[Unit]
+Description=Archive hourly CubeRoot traffic totals from Aliyun and Vercel
+After=network-online.target cuberoot-traffic-alerts.service
+Wants=network-online.target
+StartLimitIntervalSec=2700
+StartLimitBurst=6
+
+[Service]
+Type=oneshot
+ExecStart=/root/.nvm/versions/node/v24.14.0/bin/node --experimental-strip-types /usr/local/lib/cuberoot/traffic-archive/scripts/traffic-archive.mts
+TimeoutStartSec=75
+Restart=on-failure
+RestartSec=10min
+UMask=0077
+Nice=12
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+StateDirectory=cuberoot-traffic-archive
+StateDirectoryMode=0700
