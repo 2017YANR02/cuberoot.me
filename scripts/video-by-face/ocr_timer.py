@@ -50,6 +50,12 @@ _HSV_WIDE = [
     ((168, 100, 200), (180, 255, 255)),
 ]
 
+# 手机拍摄的高饱和红紫色 LED。只纵向连接，避免把紧靠的相邻数字粘成一块。
+_HSV_VIVID = [
+    ((0, 215, 180), (12, 255, 255)),
+    ((155, 215, 180), (180, 255, 255)),
+]
+
 # 七段数码管编码查表
 #   _A_
 #  |   |
@@ -152,7 +158,7 @@ def extractLastFrames(
 def _createLedMask(
     frame: np.ndarray,
     hsvRanges: list[tuple[tuple, tuple]] | None = None,
-    *, hsv: np.ndarray | None = None,
+    *, hsv: np.ndarray | None = None, closeWidth: int = 7,
 ) -> np.ndarray:
     """
     用 HSV 颜色过滤提取 LED 自发光像素。
@@ -173,7 +179,7 @@ def _createLedMask(
         mask |= cv2.inRange(hsv, lo, hi)
 
     # 闭操作：连接七段段间的间隙
-    kernelClose = cv2.getStructuringElement(cv2.MORPH_RECT, (7, 3))
+    kernelClose = cv2.getStructuringElement(cv2.MORPH_RECT, (closeWidth, 3))
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernelClose)
     # 开操作：去除小噪点
     kernelOpen = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
@@ -367,8 +373,8 @@ def detectTimerROI(
 
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
     # --- Pass 1: standard detection ---
-    for hsvRanges in [_HSV_TIGHT, _HSV_MED, _HSV_WIDE]:
-        mask = _createLedMask(frame, hsvRanges, hsv=hsv)
+    for hsvRanges, width in [(_HSV_TIGHT, 7), (_HSV_MED, 7), (_HSV_WIDE, 7), (_HSV_VIVID, 1)]:
+        mask = _createLedMask(frame, hsvRanges, hsv=hsv, closeWidth=width)
         candidates = _findDigitCandidates(mask, imgH)
         if not candidates:
             continue
@@ -622,6 +628,73 @@ def _recognizeFrame(frame: np.ndarray, *, strictSpacing: bool = False) -> str | 
 
     # 用固定规则组装 (小数点在最后3位前)
     return assembleTime(digits)
+
+
+def _panelDigit(mask: np.ndarray, avg: float) -> str | None:
+    """斜拍会把 8 和 0 的竖段挤向中间，先用封闭区域校正模板的歧义。"""
+    h, w = mask.shape
+    contours, tree = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    if tree is not None:
+        holes = [cv2.boundingRect(c) for c, node in zip(contours, tree[0])
+                 if node[3] >= 0 and cv2.contourArea(c) > h * w * 0.04]
+        if len(holes) == 1 and holes[0][3] > h * 0.6:
+            return "0"
+        if len(holes) == 2:
+            upper, lower = sorted(holes, key=lambda b: b[1])
+            if upper[1] + upper[3] <= lower[1] and upper[1] < h * 0.3 and lower[1] > h * 0.45:
+                return "8"
+    return recognizeDigit(mask, w, h, avg)
+
+
+def _readDarkPanel(frame: np.ndarray, *, narrow: bool = False) -> str | None:
+    """只在常规读数不稳定时，寻找黑底、等间距的独立红色数字行。"""
+    height = frame.shape[0]
+    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+    # 侧拍时相邻 LED 的光晕会连到一起，只取高亮核心，闭运算只沿竖向。
+    brightness = 175 if narrow else 125
+    red = cv2.inRange(hsv, (165, 145, brightness), (180, 255, 255)) | cv2.inRange(
+        hsv, (0, 145, brightness), (13, 255, 255)
+    )
+    min_pitch, max_pitch = (0.23, 0.55) if narrow else (0.31, 1.19)
+    # 只跨过上下两段间的小缝。斜拍时多个窄数字可能挨得很近，保留各自的轮廓。
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (1 if narrow else 3, max(3, round(height * 0.006) | 1)))
+    mask = cv2.morphologyEx(red, cv2.MORPH_CLOSE, kernel)
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    boxes = sorted(
+        (x, y, w, h) for x, y, w, h in map(cv2.boundingRect, contours)
+        if 0.018 * height < h < 0.26 * height and 0.13 * h < w < 0.92 * h
+    )
+    rows = []
+    for x, y, w, h in boxes:
+        for row in rows:
+            a, b, width, size = row[-1]
+            if (abs(h - size) < 0.21 * size and abs(y + h / 2 - b - size / 2) < 0.22 * size
+                    and min_pitch * size < x + w - a - width < max_pitch * size and x - a - width > -0.21 * size):
+                row.append((x, y, w, h))
+                break
+        else:
+            rows.append([(x, y, w, h)])
+
+    times = []
+    for row in rows:
+        if not 4 <= len(row) <= 6:
+            continue
+        # 即使是窄的 1，右边缘也在固定的数位上。拒绝红字衣物及相邻台位拼出的假读数。
+        steps = np.diff([x + w for x, _, w, _ in row])
+        heights = [h for _, _, _, h in row]
+        if max(steps) > min(steps) * 1.35 or max(heights) > min(heights) * 1.23:
+            continue
+        left, top, _, h = row[0]
+        x, y, w, last_h = row[-1]
+        panel = hsv[min(top, y):max(top + h, y + last_h), left:x + w, 2]
+        if np.count_nonzero(panel < 105) < panel.size * (0.30 if narrow else 0.38):
+            continue
+        avg = sum(w for _, _, w, _ in row) / len(row)
+        digits = [_panelDigit(mask[y:y+h, x:x+w], avg) for x, y, w, h in row]
+        value = assembleTime(digits)
+        if value:
+            times.append(value)
+    return times[0] if len(times) == 1 else None
 
 
 def readTimer(

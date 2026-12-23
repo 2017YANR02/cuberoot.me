@@ -9,7 +9,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from ocr_timer import VIDEO_EXTENSIONS, _recognizeFrame, extractLastFrames
+from ocr_timer import VIDEO_EXTENSIONS, _readDarkPanel, _recognizeFrame, extractLastFrames
 from review import _write, move_video
 
 
@@ -18,6 +18,32 @@ TIME = re.compile(r"(?:[1-9][0-9]?_[0-5][0-9]|[1-5]?[0-9])\.[0-9]{2,3}")
 
 def valid(value):
     return isinstance(value, str) and TIME.fullmatch(value) and value not in ("0.00", "0.000")
+
+
+def stable_index(reads):
+    """同一组采样内至少三帧一致，含后段相邻两帧，且没有并列读数。"""
+    counts = Counter(v for v in reads if valid(v))
+    for i in range(len(reads) - 1, max(0, len(reads) // 3 - 1), -1):
+        v = reads[i]
+        if (valid(v) and reads[i - 1] == v and counts[v] >= 3
+                and all(n < counts[v] for other, n in counts.items() if other != v)):
+            return i
+    return None
+
+
+def _before_crop(values, times, shortened):
+    """镜头移出最后一位时，只接受前段实际读到的完整停表，不补猜数字。"""
+    digits = shortened.replace(".", "")
+    for j in range(3, len(values) - 1):
+        full = values[j]
+        if not valid(full) or full.replace(".", "")[:-1] != digits:
+            continue
+        if values[j - 3:j + 1] != [full] * 4 or times[j] - times[j - 3] < 0.14:
+            continue
+        rest = values[j + 1:]
+        if rest.count(shortened) >= 2 and all(v in (None, shortened) for v in rest):
+            return j
+    return None
 
 
 def display_evidence(path, rotation=0):
@@ -29,18 +55,66 @@ def display_evidence(path, rotation=0):
         if YUNET_PATH.is_file():
             from orient_videos import frameOrientation
             rotation = frameOrientation([frames[0], frames[len(frames)//2], frames[-1]]).rotation
-    if rotation:
+
+    def oriented(frame):
+        if not rotation:
+            return frame
         import cv2
         from orient_videos import ROTATE_CODES
-        frames = (cv2.rotate(f, ROTATE_CODES[rotation]) for f in frames)
-    reads = [_recognizeFrame(frame, strictSpacing=True) for frame in frames]
-    counts = Counter(v for v in reads if valid(v))
-    for i in range(len(reads) - 1, max(0, len(reads) // 3 - 1), -1):
-        v = reads[i]
-        if (valid(v) and reads[i - 1] == v and counts[v] >= 3
-                and all(n < counts[v] for other, n in counts.items() if other != v)):
-            return v, timestamps[i], reads, timestamps[-1]
+        return cv2.rotate(frame, ROTATE_CODES[rotation])
+
+    reads = [_recognizeFrame(oriented(frame), strictSpacing=True) for frame in frames]
     end = timestamps[-1] if timestamps else None
+    i = stable_index(reads)
+    if i is not None:
+        return reads[i], timestamps[i], reads, end
+
+    # 只补读失败片段。两个采样窗口会重叠，独立计票，不能重复计算同一帧。
+    tail = [_readDarkPanel(oriented(frame)) for frame in frames[-6:]]
+    # 大显灭屏前可能只在常规采样中留下两帧。同值后必须全为空，清零和其他台位的数字均不作补读。
+    early = set()
+    for window in (reads[-6:], tail):
+        last = next((j for j in reversed(range(len(window))) if window[j] is not None), -1)
+        if 0 < last < len(window) - 1 and valid(window[last]) and window[last] == window[last - 1]:
+            early.add(window[last])
+    # 同一显示器移出画面会使小数点错位，例如 30.454 只剩前四位时会被读成 3.045。
+    if len(early) == 1:
+        full = [_readDarkPanel(oriented(frame)) for frame in frames[:-6]] + tail
+        j = _before_crop(full, timestamps, next(iter(early)))
+        if j is not None:
+            return full[j], timestamps[j], full, end
+    narrow = set()
+    if not early and not any(valid(v) for v in tail):
+        narrow = {v for frame in frames[-4::2] if valid(v := _readDarkPanel(oriented(frame), narrow=True))}
+    del frames
+    candidates = {v for v in tail if valid(v)}
+    if candidates:
+        times = []
+        dense = extractLastFrames(path, 0.55, 12, timestamps=times)
+        values = [_readDarkPanel(oriented(frame)) for frame in dense]
+        j = stable_index(values)
+        if j is not None and values[j] in candidates and values.count(values[j]) >= 4:
+            # 末段仍有多个矛盾读数时，即使错字各不相同，也不认作稳定停表。
+            half = len(values) // 2
+            conflicts = sum(1 for v in values[half:] if valid(v) and v != values[j])
+            if j >= half and conflicts <= 1:
+                return values[j], times[j], values, end
+        del dense
+    if len(early | narrow) == 1:
+        # 用连续时间跨度排除正在走动的计时器，重叠窗口内的同一帧不重复计票。
+        times = []
+        dense = extractLastFrames(path, 1.05, 28, timestamps=times)
+        values = [_readDarkPanel(oriented(frame), narrow=bool(narrow)) for frame in dense]
+        j = stable_index(values)
+        # 两个不同的持续读数可能来自相邻台位，不能只靠票数取胜。
+        repeated = {v for v, n in Counter(values).items() if valid(v) and n >= 4}
+        if (j is not None and repeated == (narrow or early) and values[j] in repeated
+                and all(v is None for v in values[j + 1:])):
+            first = j
+            while first > 0 and values[first - 1] == values[j]:
+                first -= 1
+            if j - first >= 3 and times[j] - times[first] >= 0.14:
+                return values[j], times[j], values, end
     return "", end, reads, end
 
 
