@@ -4,7 +4,7 @@
 //   2. 趋势 (成绩趋势折线 + 排名历史曲线,两图叠放)
 //   3. 分布 动态分布可视化 (DistributionViz)
 
-import { memo, useState, useEffect, useMemo, useCallback, useId } from 'react';
+import { memo, useState, useEffect, useMemo, useCallback } from 'react';
 import { useResultMetricTransition } from './useResultMetricTransition';
 import Link from '@/components/AppLink';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -51,7 +51,7 @@ import { roundChronologicalOrder } from '@cuberoot/shared/wca-round';
 import { useAuthUser } from '@/lib/auth-store';
 import { SortArrow } from '@/components/SortArrow';
 import { CompactSelect } from '@/components/CompactSelect';
-import MoreToggle from '@/components/MoreToggle';
+import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
 import { tr } from '@/i18n/tr';
 import { summarizeNumericValues } from '@cuberoot/shared/timer';
 import {
@@ -79,7 +79,7 @@ interface Props {
 
 type SubSub = 'all' | 'trend' | 'distviz';
 type ReconFilter = 'all' | 'recon' | 'timing';
-const PREVIEW_COMPETITION_LIMIT = 10;
+const RESULT_BATCH_SIZE = 10;
 
 export default function ByEventView({ profile, results, comps, reconLookup, eventId, isZh, showAttemptRanks, onToggleAttemptRanks, femaleRecordLookup }: Props) {
   const t = (zh: string, en: string) => (isZh ? zh : en);
@@ -230,9 +230,6 @@ const EventRoundsList = memo(function EventRoundsList({
   // 多盲非官方平均的区域纪录(WR/大洲/NR)查表;仅本项目是多盲时拉取。
   const mbldAvgRecords = useMbldAvgRecords(isMbldEvent(eventId));
   const [editTarget, setEditTarget] = useState<ResultChangeTarget | null>(null);
-  const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
-  const expanded = expandedEventId === eventId;
-  const resultsBodyId = useId();
   const { bodyRef, changeMetric } = useResultMetricTransition();
   const [singleMetricMode, setSingleMetricMode] = useState<WcaResultMetricMode>('singles');
   const [averageMetricMode, setAverageMetricMode] = useState<WcaResultMetricMode>('avg');
@@ -242,10 +239,9 @@ const EventRoundsList = memo(function EventRoundsList({
   const toggleSort = useCallback((key: string) => {
     setSort(prev => prev.key !== key ? { key, dir: 'asc' } : prev.dir === 'asc' ? { key, dir: 'desc' } : { key: null, dir: 'asc' });
   }, []);
-  // 切项目时重置排序和展开状态。
+  // 切项目时重置排序。
   useEffect(() => {
     setSort({ key: null, dir: 'asc' });
-    setExpandedEventId(null);
   }, [eventId]);
   // 排序把序号只给前 5 把(head-to-head 等可能有 1~23 把,但只关心前 5)。
   // 用 trimEmptyAttempts 砍掉尾部 0 占位后再量:3 把项目(多盲 / 三四五盲 / 最少步 / 六七阶)
@@ -391,43 +387,39 @@ const EventRoundsList = memo(function EventRoundsList({
     });
   }, [baseSorted, sort, eventId, mbld, metricValues, aoxrMap, reconFilter, reconLookup]);
 
-  const { previewRows, previewCompetitionIds } = useMemo(() => {
-    const previewCompetitionIds = new Set<string>();
-    const previewRows = displayRows.filter(({ competition_id }) => {
-      if (previewCompetitionIds.has(competition_id)) return true;
-      if (previewCompetitionIds.size >= PREVIEW_COMPETITION_LIMIT) return false;
-      previewCompetitionIds.add(competition_id);
-      return true;
-    });
-    return { previewRows, previewCompetitionIds };
-  }, [displayRows]);
-  const visibleRows = expanded ? displayRows : previewRows;
-  // 展开后再渐进补齐，避免一次性挂载数百轮成绩。
-  const { count, ensureIndex } = useProgressiveCount(
-    visibleRows.length,
-    `${eventId}|${sort.key ?? ''}|${sort.dir}|${singleMetricMode}|${averageMetricMode}`,
-    previewRows.length,
-    30,
+  // 默认按整场比赛分批，保留同场轮次和 AoXR 合并格。排序后按连续行分批。
+  const grouped = !sort.key;
+  const batchEnds = useMemo(() => {
+    const ends: number[] = [];
+    let groups = 0;
+    for (let i = 0; i < displayRows.length; i++) {
+      if (grouped && displayRows[i].competition_id === displayRows[i + 1]?.competition_id) continue;
+      if (++groups % RESULT_BATCH_SIZE === 0 || i === displayRows.length - 1) ends.push(i + 1);
+    }
+    return ends;
+  }, [displayRows, grouped]);
+  const { count: batches, ensureIndex } = useProgressiveCount(
+    batchEnds.length,
+    `${wcaId}|${eventId}|${reconFilter}|${sort.key ?? ''}|${sort.dir}|${singleMetricMode}|${averageMetricMode}`,
+    1,
+    'manual',
   );
+  const count = batchEnds[batches - 1] ?? 0;
 
-  // 深链指向预览之外的轮次时先展开，再把目标轮次纳入渐进渲染范围。
+  // 分享链接直接显示到目标所在批次，后续仍按滚动位置追加。
   const { setHash } = useHashHighlight({
     resolve: resolveResultRow,
     highlightClass: 'wp-row-target',
     block: 'center',
-    reveal: (h) => {
-      if (h.split('-').at(-2) !== eventId) return;
-      const idx = resultRowIndex(h, visibleRows);
+    reveal: (h, isNew) => {
+      if (!isNew || h.split('-').at(-2) !== eventId) return;
+      const idx = resultRowIndex(h, displayRows);
       if (idx >= count) {
-        ensureIndex(idx);
-        return false;
-      }
-      if (!expanded && idx < 0 && resultRowIndex(h, displayRows) >= 0) {
-        setExpandedEventId(eventId);
+        ensureIndex(batchEnds.findIndex(end => end > idx));
         return false;
       }
     },
-    deps: [visibleRows, displayRows, count, eventId, expanded],
+    deps: [displayRows, count, eventId],
   });
 
   // 比赛信息与 AoXR 列跨同场比赛的全部轮次，避免名称和日期单独撑高首轮。
@@ -435,18 +427,18 @@ const EventRoundsList = memo(function EventRoundsList({
   // 两个约束:① 排序视图(sort.key 非空)行已被拉平打散,同场行不再相邻 → 每行各自出格;
   // ② 渐进渲染只挂前 count 行,合并格不能跨到尚未挂出的行 → 组大小按已挂出的部分截断。
   const aoxrSpans = useMemo(() => {
-    const n = Math.min(count, visibleRows.length);
+    const n = Math.min(count, displayRows.length);
     const spans = new Array<number>(n).fill(1);
     if (sort.key) return spans;
     spans.fill(0);
     for (let i = 0; i < n;) {
       let j = i;
-      while (j < n && visibleRows[j].competition_id === visibleRows[i].competition_id) j++;
+      while (j < n && displayRows[j].competition_id === displayRows[i].competition_id) j++;
       spans[i] = j - i;
       i = j;
     }
     return spans;
-  }, [visibleRows, count, sort.key]);
+  }, [displayRows, count, sort.key]);
 
   const buildAnchorHref = useCallback((compId: string, roundType: string) =>
     `${pathname}${search}${resultRowHash(compId, eventId, roundType)}`, [pathname, search, eventId]);
@@ -713,7 +705,6 @@ const EventRoundsList = memo(function EventRoundsList({
       : tr({ zh: '没有符合条件的轮次', en: 'No matching rounds' })}</div>;
 
   const timingStats = computeReconTimingMean(reconLookup, eventId);
-  const grouped = !sort.key;
   // 分组视图:同一比赛只在首行展示比赛名 + 日期;排序视图:逐行都展示(已打散).
   // 列头排序按钮的方向箭头(全站统一 components/SortArrow)。
   const sortArrow = (key: string) =>
@@ -864,14 +855,14 @@ const EventRoundsList = memo(function EventRoundsList({
             </th>
           </tr>
         </thead>
-        <tbody ref={bodyRef} id={resultsBodyId}>
-          {visibleRows.slice(0, count).map((row, index) => (
+        <tbody ref={bodyRef}>
+          {displayRows.slice(0, count).map((row, index) => (
             <EventResultRow
               key={wcaResultRowKey(row)}
               row={row}
-              showComp={!grouped || index === 0 || row.competition_id !== visibleRows[index - 1].competition_id}
+              showComp={!grouped || index === 0 || row.competition_id !== displayRows[index - 1].competition_id}
               aoxrSpan={aoxrSpans[index]}
-              reveal={expanded && !previewCompetitionIds.has(row.competition_id)}
+              reveal={index >= batchEnds[0]}
               render={renderRow}
             />
           ))}
@@ -886,12 +877,8 @@ const EventRoundsList = memo(function EventRoundsList({
         />
       )}
       </div>
-      {!expanded && previewRows.length < displayRows.length && (
-        <div className="wp-results-expand">
-          <MoreToggle expanded={false} aria-controls={resultsBodyId} onToggle={() => setExpandedEventId(eventId)}>
-            {tr({ zh: '展开', en: 'Show all' })}
-          </MoreToggle>
-        </div>
+      {batches < batchEnds.length && (
+        <LoadMoreSentinel key={batches} onLoadMore={() => ensureIndex(batches)} />
       )}
     </>
   );

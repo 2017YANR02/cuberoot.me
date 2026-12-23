@@ -40,7 +40,8 @@ export interface UseHashHighlightOptions {
   /** hash(含 '#')→ 目标元素。默认按解码后的 slug getElementById。 */
   resolve?: Resolve;
   /** 滚动前的预处理:让目标可达。返回 false = 本拍未就绪,deps 变化后重试。 */
-  reveal?: (hash: string) => boolean | void;
+  // 持续高亮刷新时 isNew 为 false，调用方可跳过已处理锚点的展开操作。
+  reveal?: (hash: string, isNew: boolean) => boolean | void;
   /** 刚滚到一个新命中目标时回调(React state 打闪 / 记录当前项)。 */
   onScroll?: (el: HTMLElement, hash: string) => void;
   /** scrollIntoView 对齐,默认 'center'。 */
@@ -123,7 +124,7 @@ export function useHashHighlight(opts: UseHashHighlightOptions): {
       // 闪一下型:同一 hash 已放过,deps 变化不重放。
       return;
     }
-    if (reveal && reveal(hash) === false) return; // 目标还没就绪 → 等 deps 变化重试(不记 acted)
+    if (reveal && reveal(hash, isNew) === false) return; // 目标还没就绪 → 等 deps 变化重试(不记 acted)
     const el = resolve(hash);
     if (!el) return;                              // 还没挂到 DOM → 等 deps 变化重试
     if (isNew) {

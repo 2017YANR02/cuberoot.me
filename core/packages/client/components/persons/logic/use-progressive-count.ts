@@ -23,7 +23,7 @@ export function useProgressiveCount(
   total: number,
   resetKey: unknown,
   initial = 60,
-  chunk = 120,
+  chunk: number | 'manual' = 120,
 ): { count: number; ensureIndex: (i: number) => void } {
   const [state, setState] = useState(() => ({ resetKey, total, initial, count: Math.min(initial, total) }));
   const changed = !Object.is(state.resetKey, resetKey) || state.total !== total || state.initial !== initial;
@@ -31,9 +31,9 @@ export function useProgressiveCount(
   // 必须在子树渲染前重置；effect 重置会先提交整张新排序/新项目表，再删回首批。
   if (changed) setState({ resetKey, total, initial, count });
 
-  // 每个 idle tick 追加一块,直到全部就位。
+  // manual 只由滚动或深链调用 ensureIndex，避免空闲时自动挂载整张表。
   useEffect(() => {
-    if (count >= total) return;
+    if (chunk === 'manual' || count >= total) return;
     const h = scheduleIdle(() => startTransition(() => setState((previous) => (
       Object.is(previous.resetKey, resetKey) && previous.total === total && previous.initial === initial
         ? { ...previous, count: Math.min(total, previous.count + chunk) }
