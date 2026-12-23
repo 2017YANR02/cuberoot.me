@@ -218,7 +218,8 @@ export async function journey(fixture: Fixture, localFetch: typeof fetch) {
       step('中文窄屏手机号注册');
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(site + '/zh/account', { waitUntil: 'domcontentloaded' });
-      await button('手机号').click();
+      const channels = page.getByRole('radiogroup', { name: '登录方式', exact: true });
+      await channels.getByRole('radio', { name: '手机号', exact: true }).click();
       await page.locator('input[type=tel]').waitFor();
       await capture('phone');
       const phone = '13800000000';

@@ -145,6 +145,9 @@ describe('bundled Account sign-in', () => {
   it('uses a top channel switcher, inline forgot-password link, and at most one centered footer action per state', async () => {
     const { request } = await render(() => Response.json({ ok: true }));
     expect(container.querySelector('.auth-channel-switch')).not.toBeNull();
+    const channels = container.querySelector('[role="radiogroup"][aria-label="Sign-in method"]');
+    expect(Array.from(channels!.querySelectorAll('[role="radio"]'), item => item.textContent?.trim())).toEqual(['Email', 'Phone']);
+    expect(button('Phone').getAttribute('aria-checked')).toBe('false');
     expect(container.querySelectorAll('.auth-footer-action')).toHaveLength(1);
     expect(container.querySelector('.auth-footer-action')?.textContent).toBe('Sign in with a password');
 
