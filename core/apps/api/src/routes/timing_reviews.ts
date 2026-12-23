@@ -1,7 +1,7 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
-import sharp from 'sharp';
+import { createRequire } from 'node:module';
 import { isWcaIdFormat } from '@cuberoot/shared/account';
 import { insertNotifications } from '../utils/notify.js';
 import { ADMIN_WCA_IDS } from '@cuberoot/shared/admin';
@@ -204,6 +204,11 @@ async function publicPng(q: QueryRunner, owner: number, reviewId: string, file: 
   const parts = await q<{ content: Buffer }>(`SELECT content FROM timing_review_chunks
     WHERE owner_user_id=? AND review_id=? AND file_id=? ORDER BY part`, [owner, reviewId, file.id]);
   try {
+    // Resolve the native decoder from this release's photo runtime. A static
+    // import would inline the package in the API bundle without its platform binary.
+    const worker = new URL(import.meta.url.endsWith('/server.bundle.js')
+      ? './photo-runtime/worker.mjs' : '../../dist/photo-runtime/worker.mjs', import.meta.url);
+    const sharp = createRequire(worker)('sharp') as typeof import('sharp').default;
     const image = sharp(Buffer.concat(parts.map(p => p.content)), { limitInputPixels: 36_000_000 });
     if ((await image.metadata()).format !== 'png') throw new IncompleteUpload();
     return await image.png().toBuffer();

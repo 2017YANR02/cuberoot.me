@@ -1,4 +1,6 @@
 import { readFile } from 'node:fs/promises';
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
 import { beforeAll, afterAll, describe, it, expect } from 'vitest';
 import jwt from 'jsonwebtoken';
@@ -22,6 +24,15 @@ function request(method = 'GET', target = subject, body?: unknown, token = owner
   return app.request(path + target, { method, headers: token ? { Authorization: 'Bearer ' + token } : {},
     body: body instanceof Uint8Array ? new Uint8Array(body) : JSON.stringify(body) });
 }
+
+it('keeps the native photo runtime out of the standalone API bundle', async () => {
+  const result = await build({
+    entryPoints: [fileURLToPath(new URL('../src/routes/timing_reviews.ts', import.meta.url))],
+    platform: 'node', target: 'node22', format: 'esm', bundle: true, write: false, metafile: true,
+  });
+  expect(Object.keys(result.metafile.inputs).filter(path => path.includes('/node_modules/sharp/'))).toEqual([]);
+  expect(result.outputFiles[0].text).toContain('./photo-runtime/worker.mjs');
+});
 
 // Use an empty, disposable PostgreSQL database on a private socket only.
 describe.skipIf(process.env.DB_NAME !== 'timing_review_test' || process.env.DB_USER !== 'reviewtest'
