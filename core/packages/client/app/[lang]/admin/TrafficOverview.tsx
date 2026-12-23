@@ -4,12 +4,14 @@ import { useEffect, useState } from 'react';
 import { HelpCircle, RefreshCw } from '@app-foundation/icons/lucide';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import { SkeletonBlock } from '@/components/ContentSkeleton';
+import { CompactSelect } from '@/components/CompactSelect';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useT } from '@/hooks/useT';
 import { authHeaders, handleApi } from '@/lib/admin-api';
 import { sessionFetch } from '@/lib/session-fetch';
 import { BUCKETS, SOURCES, STEP, hourTotal, type TrafficPoint, type TrafficSource } from '@/lib/admin-traffic';
 import { COUNT, DAY, HOUR, interval, PERIODS, WIDTH, type Period, type Interval, type chartHistory } from '@/lib/admin-traffic-history';
+import { TrafficProtection } from './TrafficProtection';
 import './traffic-overview.css';
 
 const format = (n: number | null) => n == null ? '—' : n.toLocaleString();
@@ -98,7 +100,8 @@ export function useTrafficSnapshot(refresh: number) {
 
 export function TrafficOverview(live: ReturnType<typeof useTrafficSnapshot>) {
   const t = useT();
-  const [source, setSource] = useState<TrafficSource>('cdn');
+  const [mode, setMode] = useState<'traffic' | 'protection'>('protection');
+  const [source, setSource] = useState<TrafficSource>('web');
   const [selection, select] = useState<number | null>(null);
   const [range, setRange] = useState<Period>('2h');
   const recent = range === '2h';
@@ -174,6 +177,11 @@ export function TrafficOverview(live: ReturnType<typeof useTrafficSnapshot>) {
         <InfoTooltip icon={HelpCircle} iconSize={15} ariaLabel={t('流量统计说明', 'How traffic is counted')}
           content={t('短时按 5 分钟统计，长期按小时或天汇总。阿里云网页包含主站和直连。各线路可能记录同一次访问，请求数不等于访客数。', 'History uses hourly and daily counts. Aliyun web includes the main and direct hosts. Sources may overlap. Requests are not unique visitors.')} />
       </h3>
+      <LiquidGlassChips<'traffic' | 'protection'> ariaLabel={t('查看内容', 'View')}
+        value={mode} onChange={setMode} items={[
+          { value: 'traffic', label: t('访问流量', 'Traffic') },
+          { value: 'protection', label: t('防爬与拦截', 'Protection') },
+        ]} />
       <div className="traffic-view__updated">
         {end && <span>{beijing(end).slice(5, 10)} {clock(end)} {t('北京时间', 'UTC+8')}</span>}
         <button className="traffic-view__action" type="button" onClick={live.reload} disabled={loading}>
@@ -181,18 +189,24 @@ export function TrafficOverview(live: ReturnType<typeof useTrafficSnapshot>) {
         </button>
       </div>
     </div>
-    <LiquidGlassChips<Period> className="traffic-view__ranges" ariaLabel={t('流量时间范围', 'Traffic period')}
-      value={range} items={PERIODS} getLabel={id => <span className="traffic-view__range">{labels[id]}</span>}
-      onChange={id => { setRange(id); select(null); }} />
+    <div className="traffic-view__meta">
+      <CompactSelect<Period> ariaLabel={t('流量时间范围', 'Traffic period')} align="start" keyboardListNavigation
+        value={range} label={labels[range]} valueText={labels[range]} showArrow
+        items={PERIODS.map(id => ({ value: id, label: labels[id] }))}
+        onChange={id => { setRange(id); select(null); }} />
+      {end != null && <>
+        <span>{day(points[0].start)} {clock(points[0].start)} – {day(end)} {clock(end)}</span>
+        <span>{steps[range]}</span>
+      </>}
+    </div>
     {chart?.offline && <p role="status" className="admin-dashboard__notice">{t('暂时无法读取最新归档，显示本机副本。', 'Showing a local copy while the latest archive is unavailable.')} {day(chart.savedAt)} {clock(chart.savedAt)}</p>}
     {failed && <p role="status" className="admin-dashboard__notice">{points.length
       ? t('更新失败，保留上次数据。', 'Update failed. Showing the previous snapshot.')
       : !recent ? t('历史记录暂不可用，请稍后刷新。', 'History unavailable. Refresh to retry.') : t('未能读取流量，请检查服务器连接和 Vercel 登录后重试。', 'Check the server connection and Vercel sign-in, then retry.')}</p>}
     {end == null ? loading && <SkeletonBlock className="admin-dashboard__chart" /> : <>
-      <div className="traffic-view__meta">
-        <span>{day(points[0].start)} {clock(points[0].start)} – {day(end)} {clock(end)}</span>
-        <span>{steps[range]}</span>
-      </div>
+      {mode === 'protection' ? <TrafficProtection points={points} range={range} names={names} refresh={live.revision}
+        source={source} onSource={id => { setSource(id); select(null); }}
+        describe={row => period(row, range)} ticks={ticks} /> : <>
       {source === 'cdn' && <div className="traffic-view__caption">{t(
         'Vercel CDN 统计网页、图片、脚本等请求，也包含爬虫。一次访问可能产生多次请求。',
         'Vercel CDN counts requests for pages, images and scripts, including bots. One visit can generate many requests.'
@@ -282,6 +296,7 @@ export function TrafficOverview(live: ReturnType<typeof useTrafficSnapshot>) {
       {stats && <div className="traffic-view__caption">{source === 'cdn'
         ? t('所选时段内的防火墙事件和 CDN 请求分别计数。', 'Firewall events for the selected interval are counted separately from CDN requests.')
         : t('浏览器被拦按请求标识统计，包含自动化访问，不能直接判断有多少人被误拦。', 'Blocked browser identifiers can include automation. Counts do not establish how many people were affected.')}</div>}
+      </>}
     </>}
   </section>;
 }
