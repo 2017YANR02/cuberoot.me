@@ -374,6 +374,13 @@ export function buildPushCheckPlan(
   }
 
   if (needsStandalone(files, structural)) {
+    // Vercel checks test imports in a separate program. A combined check
+    // can mask undeclared ambient types supplied by unrelated app modules.
+    if (options.committedOnly && !options.noTypecheck) tasks.push({
+      id: 'vercel-test-types', label: 'Vercel isolated test typecheck', command: pnpm,
+      args: ['--filter', '@cuberoot/client', 'typecheck', '--singleThreaded', '--incremental', 'false', '--project', 'tsconfig.vercel-tests.json'],
+      cwd: CORE_ROOT,
+    });
     if (options.committedOnly) tasks.push({ id: 'standalone', label: 'Isolated Next production build',
       command: process.execPath, args: ['scripts/ci/build-snapshot.mts'], cwd: CORE_ROOT });
     else notes.push('High-risk Web inputs: the push hook will build the committed snapshot separately.');

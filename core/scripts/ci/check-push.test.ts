@@ -98,7 +98,7 @@ test('high-risk builds target committed inputs, cached results depend on both re
   const files = ['core/packages/shared/src/android-release.ts'];
   assert.equal(needsStandalone(files, files), true);
   const ids = buildPushCheckPlan(files, files, { committedOnly: true }).tasks.map(t => t.id);
-  for (const id of ['standalone', 'miniprogram', 'server-typecheck', 'client-typecheck', 'app-ui-typecheck']) assert.ok(ids.includes(id), id);
+  for (const id of ['standalone', 'vercel-test-types', 'miniprogram', 'server-typecheck', 'client-typecheck', 'app-ui-typecheck']) assert.ok(ids.includes(id), id);
 });
 
 test('the push gate reuses only a successful clean range and fails closed on changed inputs', t => {
