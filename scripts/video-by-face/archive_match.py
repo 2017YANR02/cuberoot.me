@@ -264,6 +264,7 @@ def complete(rows, results):
                 assign(row, r, i, t, "同一选手两次独立大显读数与赛程及把次顺序相符")
     for row in rows:
         row.pop("proposal", None)
+    match_penalties(rows, results)
     reconcile(rows, results)
     # Exact one-gap interpolation: require the same verified identity on both sides.
     for row in rows:
@@ -306,6 +307,49 @@ def complete(rows, results):
         )
 
 
+def match_penalties(rows, results):
+    """只对稳定停表、唯一选手且有独立印证的片段提出 +2 推定。"""
+    taken = {(x.get("player"), x.get("round"), x.get("number")) for x in rows}
+    for row in rows:
+        display = row.get("display")
+        value = cs(display)
+        if (
+            row.get("player") or row.get("special") or row.get("existing")
+            or not value or not row.get("ts") or row.get("origin") != "大显"
+            or row.get("reads", []).count(display) < 3
+            or not value / 100 <= row["duration"] <= 150
+        ):
+            continue
+        names = set(row["faces"])
+        if row["hint"]:
+            names.add(row["hint"])
+        if len(names) != 1:
+            continue
+        person = names.pop()
+        nearby = [r for r in results if r["player"] == person and proximity(r, row["ts"]) <= 600]
+        if any(value in r["values"] for r in nearby):
+            continue
+        matches = [(r, i) for r in nearby for i, t in enumerate(r["values"], 1) if t == value + 200]
+        if len(matches) != 1:
+            continue
+        r, i = matches[0]
+        slot = (person, r["label"], i)
+        if slot in taken:
+            continue
+        anchors = [
+            x for x in rows if x.get("player") == person and x.get("round") == r["label"]
+            and x.get("number") and x.get("ts") and not x.get("remark")
+        ]
+        if any((row["ts"] - a["ts"]) * (i - a["number"]) <= 0 for a in anchors):
+            continue
+        if not (row["hint"] and row["faces"]) and not any(
+            15 < (row["ts"] - a["ts"]) / (i - a["number"]) < 240 for a in anchors
+        ):
+            continue
+        assign(row, r, i, display, "停表读数加两秒后与该轮官方单次唯一对应，罚时待核", "+2 待核")
+        taken.add(slot)
+
+
 def reconcile(rows, results):
     """Use the chronology within a camera stream, never global filename order."""
     people = defaultdict(list)
@@ -328,6 +372,8 @@ def reconcile(rows, results):
                 clusters.append([])
             clusters[-1].append(row)
         for cluster in clusters:
+            if any(x.get("remark") == "+2 待核" for x in cluster):
+                continue  # 推定的罚时不能继续用来推定其他把次。
             if not 2 <= len(cluster) <= 5 or any(b["ts"] - a["ts"] < 10 for a, b in pairwise(cluster)):
                 continue
             fits = []
