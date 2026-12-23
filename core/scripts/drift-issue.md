@@ -1,13 +1,14 @@
 # Drift notifications
 
-The icons, Best 2x2, regulation and SQ1 workflows serialize each detector with
-`cancel-in-progress: false` and use `drift-issue.mts`. Do not restore direct,
-unconditional `gh issue create` or `gh issue comment` calls.
+The icons, Best 2x2, regulation, SQ1, WB and city-localize workflows serialize
+each detector with `cancel-in-progress: false` and use `drift-issue.mts`. Do not
+restore direct, unconditional `gh issue create` or `gh issue comment` calls.
 
 Reports include `sourceMarker()` over semantic upstream content: SVG blob hashes,
-normalized sheet hashes, regulation article hashes, or SQ1 content/presentation
-digests and invariants. Scan time, ZIP metadata and SQ1 discussion-only changes
-do not change notification identity. Do not hash only a truncated human report.
+normalized sheet hashes, regulation article hashes, SQ1 content/presentation
+digests and invariants, or sorted missing city keys. Scan time, ZIP metadata and
+SQ1 discussion-only changes do not change notification identity. Do not hash only
+a truncated human report.
 
 The publisher reads open and closed issues and every comments page. The latest
 managed version suppresses retries, including a successful write whose response

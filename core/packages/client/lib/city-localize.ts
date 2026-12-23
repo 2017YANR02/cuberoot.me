@@ -10,6 +10,7 @@ export function compactCityLabel(city: string, isZh: boolean, iso2: string): str
 }
 
 export {
+  findMissingCityTranslations,
   localizeCity,
   normalizeCityKey,
   resolveCnProvince,

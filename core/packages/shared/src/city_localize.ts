@@ -88,6 +88,7 @@ const CITY_ZH: Record<string, string> = {
 const EXTRA_CITY_ZH: Record<string, string> = {
   'CH:schanf': '什钱夫',
   'CH:steffisburg': '施特菲斯堡',
+  'CL:concon': '孔孔',
   'CM:yaounde': '雅温得',
   'CZ:ostrava': '俄斯特拉发',
   'DK:frederiks': '弗雷德里克斯',
@@ -98,6 +99,7 @@ const EXTRA_CITY_ZH: Record<string, string> = {
   'FR:fontainessursaone': '索恩河畔方丹',
   'FR:lesigny': '莱西尼',
   'FR:menton': '芒通',
+  'FR:neuvilledepoitou': '普瓦图地区讷维尔',
   'GB:flitwick': '弗利特威克',
   'HU:godollo': '格德勒',
   'HU:szekesfehervar': '塞克什白堡',
@@ -109,6 +111,7 @@ const EXTRA_CITY_ZH: Record<string, string> = {
   'PK:lahore': '拉合尔',
   'PT:idanhaanova': '新伊达尼亚',
   'SA:riyadh': '利雅得',
+  'SI:celje': '采列',
   'SV:nuevocuscatlan': '新库斯卡特兰',
   'TZ:arusha': '阿鲁沙',
   'UY:fraybentos': '弗赖本托斯',
@@ -241,4 +244,41 @@ export function isKnownCompetitionCity(value: string): boolean {
     cityNames = new Set(names.map(name => name.toLowerCase()));
   }
   return cityNames.has(value.toLowerCase().replace(/市$/, ''));
+}
+
+const HAS_CJK = /[\u3400-\u9fff]/;
+const HAS_TRANSLATABLE_TEXT = /[A-Za-z\u3400-\u9fff]/;
+
+export interface MissingCityTranslation {
+  country: string;
+  raw: string;
+  key: string;
+  id: string;
+}
+
+/** Find upcoming competition cities that lack any Chinese translation when localized. */
+export function findMissingCityTranslations(
+  comps: ReadonlyArray<{ id: string; city?: string; country?: string }>,
+): MissingCityTranslation[] {
+  const missing = new Map<string, MissingCityTranslation>();
+  for (const c of comps) {
+    if (!c.city || !c.country) continue;
+    if (!HAS_TRANSLATABLE_TEXT.test(c.city)) continue;
+    const zh = localizeCity(c.city, true, c.country);
+    if (!HAS_CJK.test(zh)) {
+      const country = c.country.toUpperCase();
+      const firstSeg = c.city.split(',')[0].trim();
+      const bare = firstSeg.replace(/\([A-Z]{2,3}\)$/, '').trim();
+      const key = `${country}:${normSeg(bare || firstSeg)}`;
+      const dedupeKey = `${country}|${c.city.trim()}`;
+      if (!missing.has(dedupeKey)) {
+        missing.set(dedupeKey, { country, raw: c.city, key, id: c.id });
+      }
+    }
+  }
+  return [...missing.values()].sort((a, b) =>
+    a.country.localeCompare(b.country)
+    || a.key.localeCompare(b.key)
+    || a.raw.localeCompare(b.raw),
+  );
 }

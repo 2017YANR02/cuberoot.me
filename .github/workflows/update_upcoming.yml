@@ -25,6 +25,7 @@ jobs:
     permissions:
       contents: write
       actions: write
+      issues: write
     steps:
       - uses: actions/checkout@v4
 
@@ -36,6 +37,9 @@ jobs:
         with:
           # 版本单一源:core/package.json 的 packageManager(别在这里写 version,两处会打架)
           package_json_file: core/package.json
+
+      - name: Verify issue deduplication
+        run: node --test core/scripts/drift-issue.test.mts
 
       - name: Install dependencies
         working-directory: core
@@ -92,10 +96,29 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/wca-data/snapshot-cli.ts submit upcoming stats
 
-      # Report new venues as soon as the catalog changes. The weekly Test
-      # workflow still enforces full coverage, independently of publication.
+      # Report new venues via a single deduplicated GitHub Issue (assigned to
+      # the maintainer) instead of turning unrelated main commits red every day.
+      # Real checker or issue-publishing failures still fail this job loudly,
+      # and the weekly scheduled Test workflow remains a hard audit backstop.
       - name: Check city translations after publishing
+        id: city_check
+        working-directory: core
+        run: |
+          set +e
+          npx tsx scripts/city-localize-check.mts --data ../stats/all_upcoming_comps.json --report "$RUNNER_TEMP/city-localize-drift-report.md"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Fail on city translation checker error
+        if: steps.city_check.outputs.code != '0' && steps.city_check.outputs.code != '3'
+        run: |
+          echo "::error::City translation coverage checker failed (exit ${{ steps.city_check.outputs.code }})"
+          exit 1
+
+      - name: Open or update city translation issue
+        if: steps.city_check.outputs.code == '3'
         working-directory: core
         env:
-          CHECK_CITY_TRANSLATION_COVERAGE: '1'
-        run: pnpm --filter @cuberoot/client exec vitest run tests/city-localize-cn-coverage.test.ts
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create city-localize-drift --color D97706 --description "WCA 新比赛城市缺少中文译名" --force || true
+          node scripts/drift-issue.mts city-localize-drift 'WCA 比赛城市缺中文译名' "$RUNNER_TEMP/city-localize-drift-report.md"

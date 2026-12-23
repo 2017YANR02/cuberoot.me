@@ -6,8 +6,34 @@ on:
     paths:
       - 'core/**'
       - '!core/packages/platform/**'
+      - '!core/packages/vendor-sr-puzzlegen/**'
+      - '!core/packages/client/public/yubi-gui/**'
+      - '!core/packages/client/public/ffmpeg/**'
+      - '!core/packages/client/public/analyze-worker/**'
+      - '!core/packages/client/public/cubeopt/**'
+      - '!core/packages/client/public/assets/**'
+      - '!core/packages/client/public/_assets/**'
+      - '!core/packages/client/public/data/**'
+      - '!core/packages/client/public/scramble_module.js'
+      - '!core/packages/client/data/**'
+      - '!core/packages/shared/data/**'
+      - '!core/packages/client/app/*/dev/architecture/_components/code-history/history.json'
+      - '!core/packages/client/app/*/space/*.json'
+      - '!core/apps/mobile/ios/**'
+      - '!core/apps/mobile/android/**'
+      - '!core/**/vendor/**'
+      - '!core/**/tests/**'
+      - '!core/**/__tests__/**'
+      - '!core/**/*.test.*'
+      - '!core/**/*.spec.*'
+      - '!core/**/generated/**'
+      - '!core/**/*.generated.*'
+      - '!core/**/_data/**'
+      - '!core/**/*.md'
       - 'scripts/**'
+      - '!scripts/**/*.md'
       - 'ops/**'
+      - '!ops/**/*.md'
       - 'sync_upstream.ts'
       - '.github/workflows/codeql.yml'
   pull_request:
@@ -15,8 +41,34 @@ on:
     paths:
       - 'core/**'
       - '!core/packages/platform/**'
+      - '!core/packages/vendor-sr-puzzlegen/**'
+      - '!core/packages/client/public/yubi-gui/**'
+      - '!core/packages/client/public/ffmpeg/**'
+      - '!core/packages/client/public/analyze-worker/**'
+      - '!core/packages/client/public/cubeopt/**'
+      - '!core/packages/client/public/assets/**'
+      - '!core/packages/client/public/_assets/**'
+      - '!core/packages/client/public/data/**'
+      - '!core/packages/client/public/scramble_module.js'
+      - '!core/packages/client/data/**'
+      - '!core/packages/shared/data/**'
+      - '!core/packages/client/app/*/dev/architecture/_components/code-history/history.json'
+      - '!core/packages/client/app/*/space/*.json'
+      - '!core/apps/mobile/ios/**'
+      - '!core/apps/mobile/android/**'
+      - '!core/**/vendor/**'
+      - '!core/**/tests/**'
+      - '!core/**/__tests__/**'
+      - '!core/**/*.test.*'
+      - '!core/**/*.spec.*'
+      - '!core/**/generated/**'
+      - '!core/**/*.generated.*'
+      - '!core/**/_data/**'
+      - '!core/**/*.md'
       - 'scripts/**'
+      - '!scripts/**/*.md'
       - 'ops/**'
+      - '!ops/**/*.md'
       - 'sync_upstream.ts'
       - '.github/workflows/codeql.yml'
   schedule:
@@ -34,7 +86,7 @@ jobs:
   analyze:
     name: JavaScript / TypeScript
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: read
       security-events: write
@@ -46,8 +98,9 @@ jobs:
         with:
           languages: javascript-typescript
           build-mode: none
-          # Keep the default security queries. This is the initial JS/TS scope;
-          # native hosts, Rust solvers and upstream forks need separate coverage.
+          # Keep the default security queries. Exclude vendored/compiled public
+          # bundles, tests, generated bundles, and static JSON catalogs while
+          # keeping package.json and tsconfig.json available for TS resolution.
           config: |
             name: CubeRoot active JavaScript and TypeScript
             paths:
@@ -58,10 +111,31 @@ jobs:
             paths-ignore:
               - core/packages/platform
               - core/packages/vendor-sr-puzzlegen
+              - core/packages/client/public/yubi-gui
+              - core/packages/client/public/ffmpeg
+              - core/packages/client/public/analyze-worker
+              - core/packages/client/public/cubeopt
+              - core/packages/client/public/assets
+              - core/packages/client/public/_assets
+              - core/packages/client/public/data
+              - core/packages/client/public/scramble_module.js
+              - core/packages/client/data
+              - core/packages/shared/data
+              - core/packages/client/app/*/dev/architecture/_components/code-history/history.json
+              - core/packages/client/app/*/space/*.json
+              - core/apps/mobile/ios
+              - core/apps/mobile/android
               - '**/vendor/**'
               - '**/node_modules/**'
               - '**/dist/**'
               - '**/.next/**'
+              - '**/tests/**'
+              - '**/__tests__/**'
+              - '**/*.test.*'
+              - '**/*.spec.*'
+              - '**/generated/**'
+              - '**/*.generated.*'
+              - '**/_data/**'
       - uses: github/codeql-action/analyze@v4
         with:
           category: /language:javascript-typescript

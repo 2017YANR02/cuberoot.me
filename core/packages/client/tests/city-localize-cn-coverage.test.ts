@@ -10,7 +10,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
-import { localizeCity } from '@/lib/city-localize';
+import { findMissingCityTranslations, localizeCity } from '@/lib/city-localize';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'); // packages/client
 const DATA = process.env.CITY_TRANSLATION_DATA || join(ROOT, '..', '..', '..', 'stats', 'all_upcoming_comps.json');
@@ -32,12 +32,13 @@ describe('city-localize administrative suffixes', () => {
     expect(localizeCity('Flitwick, Bedfordshire', false, 'GB')).toBe('Flitwick, Bedfordshire');
     expect(localizeCity('Kingstown', true, 'VC')).toBe('金斯敦');
     expect(localizeCity('Kingstown', true, 'ZZ')).toBe('Kingstown');
+    expect(localizeCity('Concón', true, 'CL')).toBe('孔孔');
+    expect(localizeCity('Concón', false, 'CL')).toBe('Concón');
+    expect(localizeCity('Celje', true, 'SI')).toBe('采列');
+    expect(localizeCity('Neuville de Poitou ', true, 'FR')).toBe('普瓦图地区讷维尔');
+    expect(localizeCity('Neuville de Poitou ', true, 'ZZ')).toBe('Neuville de Poitou');
   });
 });
-
-const hasCjk = (s: string) => /[㐀-鿿]/.test(s);
-// 纯数字 / 符号城市段(WCA 个别数据把邮编填进城市)无中文可译,豁免。
-const isUntranslatable = (s: string) => !/[A-Za-z㐀-鿿]/.test(s);
 
 interface RawComp { id: string; city?: string; country?: string }
 
@@ -46,23 +47,13 @@ describe.runIf(process.env.CHECK_CITY_TRANSLATION_COVERAGE === '1')('city-locali
     const comps = JSON.parse(readFileSync(DATA, 'utf8')) as RawComp[];
     expect(comps.some(c => c.city && c.country), '赛历快照中没有可检查的城市').toBe(true);
 
-    const missing = new Map<string, { raw: string; country: string; id: string }>();
-    for (const c of comps) {
-      if (!c.city || !c.country) continue;
-      if (isUntranslatable(c.city)) continue;
-      const zh = localizeCity(c.city, true, c.country);
-      if (!hasCjk(zh)) {
-        const key = `${c.country}|${c.city}`;
-        if (!missing.has(key)) missing.set(key, { raw: c.city, country: c.country, id: c.id });
-      }
-    }
-
-    const hint = [...missing.values()]
+    const missing = findMissingCityTranslations(comps);
+    const hint = missing
       .map((v) => `  [${v.country}] "${v.raw}"  e.g. ${v.id}`)
       .join('\n');
     expect(
-      missing.size,
-      missing.size === 0
+      missing.length,
+      missing.length === 0
         ? ''
         : `以下比赛城市缺中文译名，请在 packages/shared/src/city_localize.ts 按国家补充地名。\n${hint}`,
     ).toBe(0);
