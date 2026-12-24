@@ -68,6 +68,24 @@ function truncateCs(seconds: number): number {
   return Math.floor(Math.round(seconds * 1000) / 10) / 100;
 }
 
+/** 从文件名提取还原时间;后缀 + / ++ 表示该成绩已含 +2 / +4 罚时,扣除后返回计时器显示时间。 */
+function parseVideoFileTime(fileName: string): { time: string; plusCount: number } | null {
+  const nameNoExt = fileName.replace(/\.[^.]+$/, '');
+  const last = [...nameNoExt.matchAll(/(\d+\.\d+)(\+*)(?![.\d])/g)].at(-1);
+  if (!last) return null;
+  const raw = parseFloat(last[1]);
+  if (!Number.isFinite(raw)) return null;
+  const plusCount = last[2].length;
+  const rawMs = Math.round(raw * 1000);
+  const adjustedMs = plusCount > 0 ? rawMs - plusCount * 2000 : rawMs;
+  if (adjustedMs <= 0) return null;
+  const truncated = truncateCs(adjustedMs / 1000);
+  return {
+    time: truncated.toFixed(2).replace(/\.?0+$/, '') || String(truncated),
+    plusCount,
+  };
+}
+
 /** WCA 时间→帧数公式 */
 function timeToFrames(time: number, fps: number): number {
   const truncated = truncateCs(time);
@@ -589,8 +607,9 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
   const trimStart = cutting ? 0 : countStart;
   const trimEnd = cutting ? 0 : countEnd;
   const [cuts, edit] = useReducer(editCuts, uncut);
-  const segments = useMemo(() => segmentsFor(cuts.present, totalFrames), [cuts.present, totalFrames]);
-  const currentCut = segments.find(s => currentFrame < s.end)?.start ?? segments.at(-1)?.start ?? 0;
+  const [cutBusy, setCutBusy] = useState(false);
+  const segments = useMemo(() => segmentsFor(cuts.preview ?? cuts.present, totalFrames), [cuts, totalFrames]);
+  const currentCut = segments.findIndex(s => s.start <= currentFrame && currentFrame < s.end);
   const [cutFolder, setCutFolder] = useState<FileSystemDirectoryHandle | null>(null);
   useEffect(() => {
     if (!cutting) return;
@@ -1360,18 +1379,11 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     }
 
     // 从文件名提取还原时间作为 Solve 1 的默认 time (仅 Solve 1, 其余 solve 留空)
-    let defaultTime = '';
-    const nameNoExt = file.name.replace(/\.[^.]+$/, '');
-    const timeMatches = nameNoExt.match(/\d+\.\d+/g);
-    if (timeMatches && timeMatches.length > 0) {
-      const raw = parseFloat(timeMatches[timeMatches.length - 1]);
-      if (!isNaN(raw)) {
-        const truncated = truncateCs(raw);
-        defaultTime = truncated.toFixed(2).replace(/\.?0+$/, '') || String(truncated);
-      }
-    }
+    // 后缀 + / ++ 表示成绩已含 +2 / +4 罚时,需扣除后得到计时器原始显示时间
+    const parsedFileTime = parseVideoFileTime(file.name);
+    let defaultTime = parsedFileTime?.time ?? '';
 
-    if (reviewTarget) defaultTime = reviewTarget.time;
+    if (reviewTarget && !parsedFileTime?.plusCount) defaultTime = reviewTarget.time;
     const finalSolves = initialSolves && initialSolves.length > 0
       ? initialSolves.map((s, i) => i === 0 && !hasTimes && !s.time ? { ...s, time: defaultTime } : s)
       : [{ name: 'Solve 1', marks: [], time: defaultTime }];
@@ -2226,7 +2238,9 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
     });
   }
 
+  const cutTime = (frame: number) => frame === totalFrames && timeline ? timeline.lastEnd : frameTime(frame);
   function seekCut(frame: number) {
+    if (cuts.selection) edit({ type: 'select' });
     pendingDragPlayback.current?.abort();
     setFramePlaying(false);
     videoRef.current?.pause();
@@ -2520,7 +2534,9 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
                   </div>
                 </div>
                 {!cropMode && !decoderDead && <VideoPlaybackControls key={videoSrc + cutting} filmstrip={cutting ? undefined : filmstrip}
-                  seekMarkers={cutting ? <CutStrip segments={segments} total={totalFrames} current={currentCut}>
+                  seekMarkers={cutting ? <CutStrip segments={segments} total={totalFrames} current={currentCut}
+                    frame={currentFrame} selection={cuts.selection} edit={edit} time={cutTime} seek={seekCut}
+                    disabled={cutBusy || readyFile !== videoFile}>
                     {timelineThumbs.length ? <div className="video-source-filmstrip">{thumbnails}</div> : thumbnails}
                   </CutStrip> : totalFrames > 0 && solves.some(solve => solve.marks.length > 0) &&
                     <SolveSeekMarkers solves={visibleSolves} active={activeSolveIdx} selected={selectedMarkIdx}
@@ -2594,7 +2610,7 @@ export default function FrameCountPage({ active, cutting, onReconstruct, reviewB
         {cutting ? <CutPanel key={videoSrc} file={readyFile === videoFile ? videoFile : null}
           segments={segments} current={currentCut} history={cuts} edit={edit}
           frame={currentFrame} total={totalFrames} seek={seekCut}
-          time={frame => frame === totalFrames && timeline ? timeline.lastEnd : frameTime(frame)}
+          time={cutTime} onBusy={setCutBusy}
           folder={exportFolder} notify={showToast}
           folderName={cutFolder?.name ?? (saveTarget?.file === videoFile ? saveTarget.dir.name : undefined)} /> : <div className="fc-solve-col">
             {/* Solve 选择器 */}

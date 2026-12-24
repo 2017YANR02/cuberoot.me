@@ -53,6 +53,10 @@ export function VideoSeekBar({ position, total, buffered, step, time, currentTim
 
   function updateHover(event: PointerEvent<HTMLDivElement>) {
     if (event.pointerType !== 'mouse' || !total) return;
+    if (seekMarkers && !hasFilmstrip && event.buttons) {
+      setHoverPosition(null);
+      return;
+    }
     const rail = event.currentTarget;
     const { left, width } = rail.getBoundingClientRect();
     if (width > 0) {
@@ -125,9 +129,11 @@ export function VideoSeekBar({ position, total, buffered, step, time, currentTim
         <button type="button" className="lesson-video-button lesson-video-icon"
           aria-label={t('收起缩略图', 'Collapse thumbnails')} onClick={close}><X aria-hidden /></button>
       </div>}
-      {reveal === 0 && seekMarkers}
+      {hasFilmstrip && reveal === 0 && seekMarkers}
       <div className="lesson-video-progress"
         onPointerEnter={updateHover} onPointerMove={updateHover} onPointerLeave={() => setHoverPosition(null)}>
+        {/* Inline editing overlays share the rail's hover position and preview. */}
+        {!hasFilmstrip && seekMarkers}
         {reveal === 0 && hoverPosition !== null && renderSeekPreview?.(hoverPosition)}
         <span className="video-progress-preview" aria-hidden />
         {reveal > 0 && <span className="video-scrubber-time lesson-video-time" aria-hidden
