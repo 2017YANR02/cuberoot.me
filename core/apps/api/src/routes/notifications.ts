@@ -11,7 +11,8 @@ import { Hono } from 'hono';
 import { query } from '../db/connection.js';
 import { requireAuth } from '../utils/recon_helpers.js';
 import { registrationWcaCountry } from '../utils/competition_notifications.js';
-import { rememberLang, verifyUnsubToken } from '../utils/notify.js';
+import { readTrafficDetail } from '../utils/traffic_alert_detail.js';
+import { adminRecipients, rememberLang, verifyUnsubToken } from '../utils/notify.js';
 import { publicUserIdsForOwnerKeys } from '../utils/account.js';
 import { defaultRecordNotificationPreferences, parseRecordNotificationPreferences } from '@cuberoot/shared/record-notifications';
 import { ISO2_TO_CR } from '../utils/record_format.js';
@@ -348,7 +349,12 @@ notificationRoutes.get('/notifications', async (c) => {
     [...params, limit],
   );
   const userIds = await publicUserIdsForOwnerKeys(rows.map((r) => r.actor_key));
+  const tapped = id && rows.length === 1 && Number(rows[0].id) === Number(id) ? rows[0] : undefined;
+  const traffic = tapped?.kind === 'monitor_alert' && tapped.title === 'CubeRoot 流量巡检异常'
+    && adminRecipients().includes(user.wcaId)
+    ? await readTrafficDetail(tapped.excerpt, tapped.created_at) : undefined;
   const items = rows.map((r) => ({
+    ...(traffic ? { traffic } : {}),
     id: Number(r.id),
     kind: r.kind,
     actorKey: r.actor_key,

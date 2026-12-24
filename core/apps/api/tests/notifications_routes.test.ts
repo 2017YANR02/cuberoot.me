@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
+  detail: vi.fn(),
   requireAuth: vi.fn(),
 }));
 
@@ -11,9 +12,12 @@ vi.mock('../src/utils/account.js', () => ({
   publicUserIdsForOwnerKeys: async () => new Map([['2022BOB01', 9]]),
 }));
 vi.mock('../src/utils/notify.js', () => ({
+  adminRecipients: () => ['2026TEST01'],
   rememberLang: vi.fn(),
   verifyUnsubToken: vi.fn(),
 }));
+
+vi.mock('../src/utils/traffic_alert_detail.js', () => ({ readTrafficDetail: mocks.detail }));
 
 import { notificationRoutes } from '../src/routes/notifications.js';
 
@@ -79,6 +83,20 @@ describe('notification inbox filtering and unread toggle', () => {
       expect((await notificationRoutes.request('/notifications?id=' + id)).status).toBe(400);
     }
     expect(mocks.query).toHaveBeenCalledOnce();
+  });
+
+  it('only enriches the addressed traffic alert for its current admin recipient', async () => {
+    const row = { id: 42, kind: 'monitor_alert', title: 'CubeRoot 流量巡检异常', excerpt: 'alert', created_at: 'time' };
+    mocks.detail.mockResolvedValueOnce({ incident: { end: 42 } });
+    for (const [key, path] of [['u7', '?id=42'], ['2026TEST01', ''], ['2026TEST01', '?id=42']]) {
+      mocks.query.mockResolvedValueOnce([row]);
+      mocks.requireAuth.mockResolvedValueOnce({ wcaId: key });
+      const response = await notificationRoutes.request('/notifications' + path);
+      const [message] = await response.json();
+      expect(!!message.traffic).toBe(key === '2026TEST01' && !!path);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+    }
+    expect(mocks.detail).toHaveBeenCalledExactlyOnceWith('alert', 'time');
   });
 
   it('marks specific notifications back to unread on POST /notifications/unread', async () => {
