@@ -2,7 +2,7 @@
    Hides the native scrollbar track and gutter so rounded glass surfaces never
    show a persistent vertical strip, while keeping native scrolling intact. */
 
-@media not all and (forced-colors: active) {
+@media (pointer: fine) and (not (forced-colors: active)) {
   .overlay-scroll-target {
     scrollbar-width: none;
   }

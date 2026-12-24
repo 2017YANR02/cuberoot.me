@@ -20,7 +20,8 @@ const embeddedStyles = ['embedded-layout.css', 'installed-page-loading.css']
 const embeddedPagePreview = readFileSync(resolve('@cuberoot/app-ui/embedded-page-preview.js'), 'utf8');
 const embeddedTopRow = readFileSync(resolve('@cuberoot/app-ui/embedded-top-row.js'), 'utf8');
 const embeddedSearchOverlay = readFileSync(resolve('@cuberoot/app-ui/embedded-search-overlay.js'), 'utf8');
-const embeddedLayoutScript = readFileSync(resolve('@cuberoot/app-ui/embedded-layout.js'), 'utf8');
+const embeddedLayoutScript = ['embedded-layout.js', 'table-scroll.js']
+  .map(file => readFileSync(resolve('@cuberoot/app-ui/' + file), 'utf8')).join('\n');
 
 export default defineConfig({
   server: {

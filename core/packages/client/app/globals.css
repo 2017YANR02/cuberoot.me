@@ -116,10 +116,9 @@ html {
   text-size-adjust: 100%;
 }
 
-/* Hide the root native scrollbar so full-bleed pages, fixed dialogs and iframes
-   never get a reserved right-edge gutter strip or jump between short/tall routes.
-   SiteScrollbars renders a floating Apple-style indicator only while scrolling. */
-@media not all and (forced-colors: active) {
+/* Only replace native tracks when SiteScrollbars owns the indicator.
+   Touch WebViews and forced colors keep their system scrollbars. */
+@media (pointer: fine) and (not (forced-colors: active)) {
   html {
     scrollbar-width: none;
   }

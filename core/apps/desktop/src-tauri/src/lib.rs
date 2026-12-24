@@ -133,7 +133,11 @@ pub fn run() {
         serde_json::json!(concat!(include_str!("../../../../packages/app-ui/src/embedded-layout.css"), "\n", include_str!("../../../../packages/app-ui/src/installed-page-loading.css"))),
         include_str!("../../../../packages/app-ui/src/embedded-top-row.js"),
         concat!(include_str!("../../../../packages/app-ui/src/embedded-search-overlay.js"), "\n", include_str!("../../../../packages/app-ui/src/embedded-page-preview.js")),
-        include_str!("../../../../packages/app-ui/src/embedded-layout.js"),
+        concat!(
+            include_str!("../../../../packages/app-ui/src/embedded-layout.js"),
+            "\n",
+            include_str!("../../../../packages/app-ui/src/embedded-layout.table-scroll.js")
+        ),
         include_str!("tools-input.js")
     );
     tauri::Builder::default()

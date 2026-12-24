@@ -1,11 +1,29 @@
 'use client';
 
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
 import './overlay-scrollbar.css';
 
 const DEFAULT_IDLE_DELAY = 700;
 const MIN_THUMB_HEIGHT = 32;
 const TARGET_CLASS = 'overlay-scroll-target';
+
+// WebViews can draw a system indicator outside the CSS scrollbar layer.
+// Keep this in sync with overlay-scrollbar.css and the site viewport styles.
+const overlayQuery = '(pointer: fine) and (not (forced-colors: active))';
+
+function subscribeToOverlayMode(onChange: () => void) {
+  const media = window.matchMedia?.(overlayQuery);
+  media?.addEventListener('change', onChange);
+  return () => media?.removeEventListener('change', onChange);
+}
+
+export function useOverlayScrollbarEnabled() {
+  return useSyncExternalStore(
+    subscribeToOverlayMode,
+    () => window.matchMedia?.(overlayQuery).matches ?? false,
+    () => false,
+  );
+}
 
 export interface OverlayScrollbarProps {
   /** Scroll container to track. Rendered as a sibling so direct-child layout rules stay intact. */
@@ -26,7 +44,11 @@ function clampRadius(raw: string): number {
  * Keeps native wheel, trackpad, touch and keyboard scrolling while hiding the
  * space-reserving native track; only floats a slim pill while actively scrolling.
  */
-export default function OverlayScrollbar({
+export default function OverlayScrollbar(props: OverlayScrollbarProps) {
+  return useOverlayScrollbarEnabled() ? <FloatingScrollbar {...props} /> : null;
+}
+
+function FloatingScrollbar({
   targetRef,
   idleDelay = DEFAULT_IDLE_DELAY,
   className,

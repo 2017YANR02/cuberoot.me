@@ -7,6 +7,7 @@
 // 内容超宽 → 打 .stk-overflow(容器自滚动,吸顶失效);放得下 → 摘除(吸顶恢复)。
 // 挂根 layout 一次覆盖全站,新表零接入成本。
 import { useEffect } from 'react';
+import '@cuberoot/app-ui/table-scroll.js';
 
 export default function StickyScrollGuard() {
   useEffect(() => {

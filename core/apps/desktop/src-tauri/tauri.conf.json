@@ -7,6 +7,7 @@
     "additionalWatchFolders": [
       "../../../packages/app-ui/src/embedded-layout.css",
       "../../../packages/app-ui/src/embedded-layout.js",
+      "../../../packages/app-ui/src/embedded-layout.table-scroll.js",
       "../../../packages/app-ui/src/embedded-search-overlay.js",
       "../../../packages/app-ui/src/embedded-top-row.js"
     ],

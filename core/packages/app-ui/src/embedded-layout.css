@@ -39,6 +39,62 @@
   overscroll-behavior-y: contain;
 }
 
+/* Older embedded pages still draw their own indicator over the WebView's
+   native one. Restore the system track even when the page hides it in CSS. */
+@media (pointer: coarse) {
+  :root[data-installed-embed] .overlay-scrollbar {
+    display: none;
+  }
+  :root[data-installed-embed],
+  :root[data-installed-embed] .overlay-scroll-target {
+    scrollbar-width: auto;
+  }
+  :root[data-installed-embed]::-webkit-scrollbar,
+  :root[data-installed-embed] .overlay-scroll-target::-webkit-scrollbar {
+    display: revert;
+    width: revert;
+    height: revert;
+  }
+}
+
+/* Also imported by the standalone website. A touch tablet can be much wider
+   than the phone breakpoint. Keep wide tables out of the page's scroll range. */
+@media (any-pointer: coarse) {
+  .sticky-scroll-mobile, [data-table-scroll] {
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-x: auto;
+  }
+  :root[data-table-axis-lock] :is(.sticky-scroll, .sticky-scroll-mobile, .wp-table-scroll,
+    .wse-table-wrapper, .wca-stats-table-wrapper, [data-table-scroll]) {
+    touch-action: pan-y pinch-zoom;
+  }
+}
+
+/* Non-floating labels move with their rows. Paint the whole band once so
+   adjacent columns don't sample different backdrop edges. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media screen and (any-pointer: coarse), screen and (max-width: 767px) {
+    body[data-site-scenery]:not([data-site-scenery-failed]) :is(.sticky-scroll-mobile, [data-table-scroll]) > table > thead {
+      background: var(--lg-field-glass, var(--glass-surface-bg));
+      -webkit-backdrop-filter: var(--af-glass-frost, var(--glass-filter));
+      backdrop-filter: var(--af-glass-frost, var(--glass-filter));
+    }
+    body[data-site-scenery]:not([data-site-scenery-failed]) :is(.sticky-scroll-mobile, [data-table-scroll]) > table > thead > tr > th {
+      background-color: transparent;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+      body[data-site-scenery]:not([data-site-scenery-failed]) :is(.sticky-scroll-mobile, [data-table-scroll]) > table > thead {
+        background: var(--popover);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+      }
+    }
+  }
+}
+
 /* Suppress unintended text selection and long-press URL callouts on interactive
    chrome inside installed apps while keeping articles, formulas, and inputs selectable. */
 :root:is(
@@ -64,6 +120,13 @@
   [role="tablist"],
   [role="radiogroup"]
 ) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* WebKit can snap a hold in empty space to text in an adjacent card. */
+:root[data-installed-embed] [data-home-blank-press] {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -151,6 +214,34 @@
   [data-installed-top-bar]
 ) .landing-page > .landing-footer-layout {
   display: none !important;
+}
+
+/* In embedded Tools, keep the space between actions clear. The Apple
+   adapter owns the buttons and their backgrounds once it acknowledges them. */
+:root:is([data-installed-surface="true"], [data-installed-embed]) .landing-page > .home-navigation > .home-navigation-surface {
+  display: none;
+}
+
+:root:is([data-installed-surface="true"], [data-installed-embed]) .landing-page > .home-navigation:not([data-apple-home-toolbar]) .home-navigation-desktop > .af-nav-menu {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+:root:is([data-installed-surface="true"], [data-installed-embed]) .landing-page > .home-navigation:not([data-apple-home-toolbar]) > .home-navigation-brand {
+  min-width: 44px;
+}
+
+:root:is([data-installed-surface="true"], [data-installed-embed]) .landing-page > .home-navigation:not([data-apple-home-toolbar]) .brand-line {
+  justify-content: center;
+}
+
+:root:is([data-installed-surface="true"], [data-installed-embed]) .landing-page > .home-navigation[data-floating]:not([data-apple-home-toolbar])
+  :is(.home-navigation-brand, .home-navigation-desktop > .af-nav-menu, .landing-auth, .home-navigation-toggle) {
+  border-radius: 999px;
+  background: var(--home-glass-tint, var(--glass-popover-bg));
+  -webkit-backdrop-filter: var(--home-glass-filter, var(--glass-filter));
+  backdrop-filter: var(--home-glass-filter, var(--glass-filter));
 }
 
 /* Override the scroll-dependent offset on website builds bundled by older hosts. */

@@ -693,7 +693,7 @@
 /* ── Table ─────────────────────────────────────────────────────────── */
 
 .comp-table-wrap {
-  /* 不设 overflow——会困住 thead 的 position: sticky；过宽时由页面横滚 */
+  /* 横向滚动由共享 sticky-scroll-mobile 处理，避免宽表带动整页横移。 */
   /* inline-block 让 wrap 收缩到 table 实际宽度,边框严丝合缝包住 table */
   display: inline-block;
   border-radius: 6px;

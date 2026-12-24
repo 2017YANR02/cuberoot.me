@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import '@cuberoot/timer-ui/overlay-scrollbar.css';
+import { useOverlayScrollbarEnabled } from '@cuberoot/timer-ui/overlay-scrollbar';
 
 const activeAttribute = 'data-site-scroll-active';
 const elementIdleDelay = 450;
@@ -10,6 +10,10 @@ const minThumbHeight = 32;
 const trackInset = 8;
 
 export default function SiteScrollbars() {
+  return useOverlayScrollbarEnabled() ? <FloatingSiteScrollbars /> : null;
+}
+
+function FloatingSiteScrollbars() {
   const trackRef = useRef<HTMLDivElement>(null);
   const thumbRef = useRef<HTMLDivElement>(null);
 
