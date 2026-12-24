@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import { lookup } from 'node:dns';
 import { request as httpsRequest } from 'node:https';
 import { execFileSync } from 'node:child_process';
 import { createGunzip } from 'node:zlib';
@@ -185,23 +184,28 @@ async function scan(host, start, end) {
     return g;
   });
 }
+// Alternate verified Vercel edge/anycast IPs across distinct prefixes.
+// Avoid lookup('vercel.com'): Aliyun DNS can route it to a proxy that resets SNI=api.vercel.com.
+const vercelFallbackHosts = ['64.29.17.1', '216.198.79.1', '64.239.109.1'];
+
 async function edge(start, end) {
   const cfg = JSON.parse(fs.readFileSync('/etc/cuberoot-vercel-bans.json', 'utf8'));
   const qs = new URLSearchParams({ teamId: cfg.teamId, projectId: cfg.projectId });
-  // Retry only transport errors and 5xx. The alternate DNS lookup changes
-  // the destination only. Host, TLS/SNI and certificate stay api.vercel.com.
+  // Retry only transport errors and 5xx. Host, TLS/SNI and certificate stay api.vercel.com.
   async function request(name, extra = '') {
-    for (let attempt = 0; ; attempt++) {
-      if (attempt) await wait(attempt * 500);
+    const targets = ['api.vercel.com', ...vercelFallbackHosts];
+    for (let attempt = 0; attempt < targets.length; attempt++) {
+      if (attempt) await wait(500);
+      const target = targets[attempt];
       try {
         return await new Promise((resolve, reject) => {
           const host = 'api.vercel.com';
           const req = httpsRequest({
-            hostname: host, servername: host, rejectUnauthorized: true, agent: false,
+            host: target, family: attempt ? 4 : undefined,
+            servername: host, rejectUnauthorized: true, agent: false,
             path: '/v1/security/firewall/' + name + '?' + qs + extra,
-            lookup: attempt ? (_, options, cb) => lookup('vercel.com', options, cb) : undefined,
-            headers: { Authorization: 'Bearer ' + cfg.token },
-            signal: AbortSignal.timeout(attempt ? 14000 : 6000),
+            headers: { Host: host, Authorization: 'Bearer ' + cfg.token },
+            signal: AbortSignal.timeout(attempt ? 8000 : 6000),
           }, res => {
             if (res.statusCode !== 200) {
               res.resume();
@@ -223,7 +227,13 @@ async function edge(start, end) {
           req.end();
         });
       } catch (error) {
-        if (attempt >= 2 || error.status < 500) throw error;
+        const retryable = error.status == null || error.status >= 500;
+        const code = error.status ? 'HTTP ' + error.status : (typeof error.code === 'string' ? error.code : error.name) || 'UNKNOWN';
+        if (!retryable || attempt >= targets.length - 1) {
+          console.error('Vercel firewall read failed', name, target, code);
+          throw error;
+        }
+        console.error('Vercel firewall retry', name, target, code);
       }
     }
   }
@@ -233,6 +243,14 @@ async function edge(start, end) {
   ]);
   const out = {};
   if (Number.isFinite(cfg.expiresAt)) out.expiresAt = cfg.expiresAt;
+  const errors = [];
+  for (const r of results) {
+    if (r.status === 'rejected') {
+      const e = r.reason;
+      errors.push(e?.status ? 'HTTP ' + e.status : (typeof e?.code === 'string' ? e.code : e?.name) || 'UNKNOWN');
+    }
+  }
+  if (errors.length) out.error = [...new Set(errors)].join(',');
   if (results[0].status === 'fulfilled') {
     const x = results[0].value;
     const idx = x.rules.findIndex((r) => r.active && r.action?.mitigate?.action === 'bypass');
@@ -389,8 +407,13 @@ if (
   ['valid', 'persistent'].some(
     (k) => report.vercel[k] == null && state.history.slice(-5).every((s) => s.vercel?.[k] == null),
   )
-)
-  alerts.push(['edgegap', '阿里云连续半小时无法完整读取 Vercel 防火墙数据，请检查连接和读取权限']);
+) {
+  const err = report.vercel.error;
+  const msg = /HTTP 40[13]/.test(err || '')
+    ? '阿里云连续半小时读取 Vercel 防火墙数据被拒绝（' + err + '），请检查读取权限'
+    : '阿里云连续半小时无法完整读取 Vercel 防火墙数据（' + (err || '未知错误') + '），请检查网络连接';
+  alerts.push(['edgegap', msg]);
+}
 if (state.history.at(-1)?.slot < slot - 2 * step) alerts.push(['gap', '服务器巡检发生中断，已恢复']);
 report.signals = alerts.map((a) => a[0]);
 console.log(JSON.stringify(report));

@@ -2,7 +2,6 @@
 // the last 24 hours from Vercel. No SSH back to a Mac, no browser session.
 import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { lookup } from 'node:dns';
 import { request } from 'node:https';
 import { compact, emptyHistory, HOUR, parseHistory, type History } from '../packages/client/lib/admin-traffic-history.ts';
 import { projectHourly } from '../packages/client/lib/admin-traffic.server.ts';
@@ -15,17 +14,22 @@ type Scope = { teamId: string; projectId: string; token: string };
 type Series = { timestamp: string; dimensions: { action?: string }; values: { hits: number } };
 
 // The API's default edge can be unreachable from Aliyun. Retry transport errors
-// via Vercel's own edge network. Only the TCP destination changes. Both attempts
-// authenticate api.vercel.com and send the same HTTPS host, without redirects.
-function queryMetrics(cfg: Scope, body: string, alternate = false): Promise<Series[]> {
+// via verified Vercel edge/anycast IPs across distinct prefixes. Avoid
+// lookup('vercel.com'): Aliyun DNS can route it to a proxy that resets
+// SNI=api.vercel.com. Only the TCP destination changes; Host, TLS/SNI and
+// certificate verification stay api.vercel.com, without redirects.
+const vercelFallbackHosts = ['64.29.17.1', '216.198.79.1', '64.239.109.1'];
+
+function queryMetrics(cfg: Scope, body: string, attempt = 0): Promise<Series[]> {
   const host = 'api.vercel.com';
+  const target = attempt ? vercelFallbackHosts[attempt - 1] : host;
   return new Promise<Series[]>((resolve, reject) => {
     const req = request({
-      hostname: host, servername: host, rejectUnauthorized: true, agent: false,
+      host: target, family: attempt ? 4 : undefined,
+      servername: host, rejectUnauthorized: true, agent: false,
       path: '/v1/observability/metrics?teamId=' + encodeURIComponent(cfg.teamId),
-      method: 'POST', signal: AbortSignal.timeout(alternate ? 20000 : 12000),
-      lookup: alternate ? (_hostname, options, callback) => lookup('vercel.com', options, callback) : undefined,
-      headers: { Authorization: 'Bearer ' + cfg.token, 'Content-Type': 'application/json' },
+      method: 'POST', signal: AbortSignal.timeout(8000),
+      headers: { Host: host, Authorization: 'Bearer ' + cfg.token, 'Content-Type': 'application/json' },
     }, response => {
       if (response.statusCode !== 200) {
         response.resume();
@@ -50,10 +54,11 @@ function queryMetrics(cfg: Scope, body: string, alternate = false): Promise<Seri
     req.on('error', reject);
     req.end(body);
   }).catch((error: NodeJS.ErrnoException) => {
-    if (alternate || !['ABORT_ERR', 'ETIMEDOUT', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'ECONNREFUSED']
-        .includes(error.code ?? '')) throw error;
-    console.log('Vercel transport retry', error.code);
-    return queryMetrics(cfg, body, true);
+    const code = error.code ?? '';
+    if (attempt >= vercelFallbackHosts.length || !['ABORT_ERR', 'ETIMEDOUT', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'ECONNREFUSED']
+        .includes(code)) throw error;
+    console.log('Vercel transport retry', target, code, '->', vercelFallbackHosts[attempt]);
+    return queryMetrics(cfg, body, attempt + 1);
   });
 }
 
