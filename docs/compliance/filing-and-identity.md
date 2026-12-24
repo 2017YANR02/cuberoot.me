@@ -4,6 +4,10 @@
 
 办理公司认证、备案或上架时，优先从 `~/Documents/Sync/公司证件/` 按主体全称和材料类型取用。魔方根公司与教育科技工作室的营业执照分别存放，按申请主体选择。
 
+## 2026-12-23 Apple 个人会员转组织（洛杉矶时间）
+
+CubeRoot（6816632957）于 11 月 22 日申请转为上海魔方根科技有限公司，Apple 网页确认收件。12 月 23 日核对[会员资格](https://developer.apple.com/account/)仍为个人，中美商店仍显示个人署名。[近期案例](https://developer.apple.com/contact/recent-cases)未列原申请。持有人账户已提交邮件催办，回执案例 ID 为 `103052777869`，此编号仅对应催办。待持有人查收 Apple 支持邮件、按需补件，获批后复核会员身份和两区商店署名。总排期已满 150 项，新增任务报请求内容无效，未同步。本地已移除固定任务数限制，待 API 发布后按案例编号查重、补录并刷新确认。
+
 ## 2026-12-14 Android 1.0.14（1000014，洛杉矶时间）
 
 上海魔方根科技有限公司，[发布记录](https://github.com/2017YANR02/cuberoot.me/actions/runs/49447785329)，提交 `a596aca0c5`。[工作台总排期](https://cuberoot.me/zh/admin/team?section=schedule&schedule=bb5a92ca-79f6-4b19-a548-9af52de60225)版本 169 已回读。
