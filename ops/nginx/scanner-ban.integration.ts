@@ -18,7 +18,8 @@ const journal = join(dir, 'bans.tsv');
 writeFileSync(journal, `154.44.14.212\t${Math.floor(Date.now() / 1000) + 3600}\n198.51.100.250\t${Math.floor(Date.now() / 1000) - 1}\n`);
 // This isolated listener may run as the nginx nobody/www worker user.
 chmodSync(journal, 0o666);
-const policy = readFileSync(source, 'utf8').replaceAll('/var/lib/cuberoot-scanner/bans.tsv', journal);
+const policy = readFileSync(source, 'utf8').replaceAll('/var/lib/cuberoot-scanner/bans.tsv', journal)
+  .replace('local now = ngx.time()', 'local now = tonumber(ngx.var.http_x_test_second) or ngx.time()');
 const logging = readFileSync(source.replace('02-scanner-ban.conf', '00-maintenance.conf'), 'utf8')
   .split('# Preserve combined-log')[1].split('# Self-contained HTML')[0];
 const reservation = createServer();
@@ -153,6 +154,33 @@ try {
     const ua = desktop.replace('10.0;', '6.1;').replace('158', String(120+i));
     await expectStatus('/v1/recon/' + (100+i), '203.' + (i%5) + '.1.1', i === 48 ? 429 : 200,
       api, { ...proof, 'User-Agent': ua });
+  }
+  // Spread distinct documents over different networks and both sides of
+  // a five-minute boundary. Only this isolated listener has a test clock.
+  const arrival = (i: number) => ({ Cookie: 'verified=1', 'X-Test-Second': String(560 + 5*i),
+    'User-Agent': desktop.replace('10.0;', '6.3;').replace('158', String(150 + i % 3)) });
+  const ref = { Referer: 'https://cuberoot.me/' };
+  for (let i = 0; i < 14; i++) {
+    const id = '2026WALK' + String(i).padStart(2, '0');
+    const status = i < 11 ? 200 : 429;
+    await expectStatus('/zh/wca/persons/' + id, '198.' + (50+i) + '.1.4', status, 'cuberoot.me', arrival(i));
+    await expectStatus('/v1/wca/person-page?wcaId=' + id, '198.' + (90+i) + '.2.5', status, api,
+      { ...arrival(i+1), ...ref });
+  }
+  for (const name of ['Googlebot', 'bingbot', 'GPTBot', 'ClaudeBot', 'meta-webindexer', 'Applebot',
+    'Amazonbot', 'Bytespider', 'Baiduspider', 'TencentBot', 'AliyunBot', 'PerplexityBot']) {
+    await expectStatus('/zh/wca/persons/2026WALK13', '192.0.2.29', 200, 'cuberoot.me', { 'User-Agent': name });
+  }
+  const browsing = { ...arrival(14), ...ref };
+  await expectStatus('/zh/wca/persons/2026WALK13', '192.0.2.30', 200, 'cuberoot.me', browsing);
+  await expectStatus('/v1/wca/person-page?wcaId=2026WALK13', '192.0.2.30', 200, api, browsing);
+  await expectStatus('/_next/static/chunks/x.js', '192.0.2.30', 200, 'cuberoot.me', browsing);
+  for (let i = 0; i < 19; i++) {
+    const opts = { ...arrival(i), 'User-Agent': desktop.replace('10.0;', '6.2;') };
+    const ip = '198.' + (130+i) + '.1.2';
+    await expectStatus('/wca/persons/2026SAME01', ip, 200, 'cuberoot.me', opts);
+    await expectStatus('/v1/wca/person-page?wcaId=2026ONLY' + String(i).padStart(2, '0'),
+      ip, i < 17 ? 200 : 429, api, { ...opts, ...ref });
   }
   const traffic = readFileSync(join(dir, 'traffic.log'), 'utf8');
   assert.match(traffic, / 403 .* cn_exempt=0 crawl=pool$/m);
