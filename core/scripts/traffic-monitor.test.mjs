@@ -117,6 +117,17 @@ test("maintenance marker comes only from the server-owned log suffix", () => {
   assert.equal(parseNginxLine(maintenanceLine(503, "", "maintenance=1"), "api").maintenance, undefined);
 });
 
+test("only a matching server decision explains a rejection", () => {
+  const suffix = " maintenance=0 cn_exempt=1 crawl=wave";
+  const sample = parseNginxLine(maintenanceLine(429, suffix));
+  assert.equal(sample.crawl, "wave");
+  assert.equal(sample.cnExempt, true);
+  assert.equal(sample.maintenance, false);
+  assert.equal(parseNginxLine(maintenanceLine(403, suffix)).crawl, undefined);
+  assert.equal(parseNginxLine(maintenanceLine(429, "", suffix)).crawl, undefined);
+  assert.equal(parseNginxLine(maintenanceLine(403, " maintenance=0 cn_exempt=0 crawl=pool")).crawl, "pool");
+});
+
 test("confirmed maintenance is blocked traffic, not a service failure, even after reopening", () => {
   const accumulator = new TrafficAccumulator(Date.parse("2026-09-25T22:16:00Z"), false);
   accumulator.addInput("api");

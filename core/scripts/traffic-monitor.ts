@@ -15,6 +15,7 @@ export type RequestSample = {
   userAgent: string;
   maintenance?: boolean;
   cnExempt?: boolean;
+  crawl?: "pool" | "bulk" | "wave" | "shared-limit";
 };
 
 const NGINX_LINE = /^(\S+) \S+ \S+ \[([^\]]+)\] "([^"]*)" (\d{3}) \S+ "([^"]*)" "([^"]*)"/;
@@ -46,8 +47,10 @@ export function parseNginxLine(line: string, source: "nginx" | "next" | "api" = 
   if (timestamp === null) return null;
   const [method, path] = match[3].split(" ");
   if (!method || !path) return null;
-  const marker = /^ maintenance=([01])(?: cn_exempt=([01]))?\s*$/.exec(line.slice(match[0].length));
+  const marker = /^ maintenance=([01])(?: cn_exempt=([01]))?(?: crawl=(pool|bulk|wave|shared-limit))?\s*$/.exec(line.slice(match[0].length));
+  const crawl = marker?.[3] as RequestSample["crawl"];
   return { source, clientAddress: match[1], timestamp, method, path, status: Number(match[4]), referrer: match[5], userAgent: match[6],
+    ...(crawl && match[4] === (crawl === "pool" || crawl === "bulk" ? "403" : "429") ? { crawl } : {}),
     ...(marker ? { maintenance: marker[1] === "1", ...(marker[2] ? { cnExempt: marker[2] === "1" } : {}) } : {}) };
 }
 

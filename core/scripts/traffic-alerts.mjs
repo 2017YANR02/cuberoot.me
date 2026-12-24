@@ -18,7 +18,7 @@ const state =
   !args.includes('--test') && fs.existsSync(stateFile)
     ? JSON.parse(fs.readFileSync(stateFile, 'utf8'))
     : { history: [], cooldowns: {} };
-const labels = { www: '阿里云主站', next: '阿里云直连', api: '数据接口' };
+const labels = { www: '阿里云主站', next: '阿里云直连', api: '数据接口', static: '静态比赛数据' };
 // Mirror the recognized user-agent families in ops/vercel-ban-relay/relay.ts.
 const allowed =
   /\b(?:Googlebot|Google-InspectionTool|GoogleOther|AdsBot-Google|Mediapartners-Google|Google-Read-Aloud|Google-Extended|bingbot|BingPreview|adidxbot|msnbot|MicrosoftPreview|Applebot|Amazonbot|DuckDuckBot|DuckAssistBot|PetalBot|YandexBot)\b|\b(?:GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-User|Claude-SearchBot|Claude-Web|anthropic-ai|PerplexityBot|Perplexity-User|meta-webindexer|meta-externalagent|meta-externalfetcher|FacebookBot|facebookexternalhit|Facebot|WhatsApp)\b|\b(?:Bytespider|TikTokSpider|Baiduspider|BaiduSpiderRender|BaiduSpiderGPT|Sogou web spider|Sogou inst spider|TencentTraveler|TencentBot|QQBot|AlibabaBot|AliyunBot|YisouSpider|QwenBot|QuarkSpider|DingTalkBot|WeChatBot|WeixinBot)\b|\b(?:Twitterbot|Slackbot|Discordbot|LinkedInBot|TelegramBot|SkypeUriPreview|UptimeRobot|StatusCake|Pingdom|BetterStack|GoogleAssociationService|Chrome Privacy Preserving Prefetch Proxy)\b/i;
@@ -28,6 +28,8 @@ const browser = /^Mozilla\/.*(?:Chrome|Safari|Firefox|Edg)\//i;
 const crawler =
   /bot\b|spider|crawler|scraper|webindexer|ChatGPT|Claude|meta-|facebookexternalhit|anthropic|Google|Bing|Perplexity/i;
 const detail = /^\/(?:(?:zh|en)\/)?(?:(?:wca|contests)\/(?:comp|persons)|alg|recon)\/[\w-]+(?:\/[^.]*)?$/;
+const desktop = /^Mozilla\/5\.0 \((Windows NT [\d.; Winx]+|X11; Linux x86_64)\) AppleWebKit\/[\d.]+ \(KHTML, like Gecko\) Chrome\/[\d.]+ Safari\/[\d.]+$/;
+const pool = /^39\.101\.(88|9[2-5])\./;
 const core = /^\/(?:(?:en|zh)\/)?(?:account|timer|login|wca)?\/?$|^\/zh\/?$/;
 const date = (t) => new Date(t + 28800000).toISOString().slice(5, 16).replace('T', ' ');
 function classify(label, g, base) {
@@ -42,49 +44,69 @@ function classify(label, g, base) {
   if (g.coreDenied >= 3 || (unexplained >= 8 && unexplained >= g.browser * 0.08))
     issues.push([
       'browser',
-      n + '有 ' + unexplained + ' 次浏览器请求被拒，核心页 ' + g.coreDenied + ' 次，已排除集中抓取，需检查误伤',
+      n + '有 ' + unexplained + ' 次浏览器请求被拒，核心页 ' + g.coreDenied + ' 次，需检查是否误拦',
     ]);
   if (g.platform429 >= 4)
     issues.push(['platform', n + '主流平台标识出现 ' + g.platform429 + ' 次 403/429，需核查']);
-  if (g.poolReads > 0) issues.push(['pool', n + '已限制的分布式来源仍成功读取 ' + g.poolReads + ' 次详情数据']);
-  if (g.successfulBulk >= 3) issues.push(['leak', n + '已限制的采集标识仍有 ' + g.successfulBulk + ' 次成功读取']);
+  if (g.poolReads > 0 || g.poolPages > 0 || g.poolOther > 0)
+    issues.push(['pool', n + '已限制来源仍有成功响应，详情网页 ' + (g.poolPages || 0) + ' 次，资料接口 ' + g.poolReads + ' 次'
+      + (g.poolOther ? '，其他受限请求 ' + g.poolOther + ' 次' : '')]);
+  if (g.successfulBulk >= 3) issues.push(['leak', n + '已限制的采集标识仍有 ' + g.successfulBulk + ' 次请求成功返回内容']);
   if (g.clusters > 0)
-    issues.push(['cluster', n + '疑似批量抓取，单组成功访问 ' + g.maxPages + ' 个详情页，已排除网页预加载']);
+    issues.push(['cluster', n + '疑似批量访问，单组成功打开 ' + g.maxPages + ' 个详情网页，网页响应不能证明已拿到资料']);
+  if (g.maxData > 48)
+    issues.push(['data', n + '疑似批量读取，单组成功请求了 ' + g.maxData + ' 份不同资料']);
   if (g.total === 0 && base >= 100) issues.push(['stale', n + '过去五分钟未记录任何请求，需检查服务和日志']);
   if (g.total >= 1500 && ((base > 0 && g.total > base * 3 && g.total - base > 1500) || g.total > 18000))
     issues.push(['volume', n + '请求量升至 ' + g.total + ' 次，平时约 ' + (base || '待建立') + (g.burstDenied ? '，其中疑似批量抓取已拦截 ' + g.burstDenied + ' 次详情请求' : '')]);
   return issues;
 }
-// A router payload is not evidence of another page view. Count only
-// distinct successful document paths, requiring multiple contributing IPs.
-function recordRead(groups, s, path) {
-  if (!detail.test(path) || /[?&]_rsc(?:=|&|$)/.test(s.path)) return;
-  const key = s.userAgent;
-  if (!groups.has(key)) groups.set(key, { ips: new Set(), pages: new Set(), bursts: new Map() });
-  const group = groups.get(key);
-  if (s.method === 'GET' && s.status >= 200 && s.status < 300) {
-    group.ips.add(s.clientAddress);
-    group.pages.add(path);
+// Mirror the nginx resource keys. Only counts are stored in the history.
+function dataKey(path, raw) {
+  const comp = /^\/(?:api\/comp\/(?!access\/?$)|v1\/(?:wca\/comp|competition-info|cubing-live(?:-stream)?)\/)([\w-]+)(?:\/|$)/.exec(path)
+    || /^\/stats\/comp\/([\w-]+)\.json$/.exec(path);
+  if (comp) return 'comp:' + comp[1].toLowerCase();
+  if (/^\/v1\/wca\/(?:person-(?!avatar)|sum-of-ranks\/|kinch$)/.test(path)) {
+    const id = new URLSearchParams(raw.split('?')[1]).get('wcaId')?.trim().toUpperCase();
+    if (/^\d{4}[A-Z]{4}\d{2}$/.test(id)) return 'person:' + id;
   }
-  if (s.referrer && s.referrer !== '-') return;
-  const stamp = Math.floor(s.timestamp / 5000);
-  if (!group.bursts.has(stamp)) group.bursts.set(stamp, { ips: new Set(), pages: new Set(), denied: 0 });
-  const burst = group.bursts.get(stamp);
-  burst.ips.add(s.clientAddress);
-  burst.pages.add(path);
-  if ((s.status === 429 || s.status === 403) && browser.test(key)) burst.denied++;
+  const recon = /^\/v1\/recon\/(\d+)(?:\/?|\/same-scramble)$/.exec(path);
+  if (recon) return 'recon:' + recon[1];
+  const alg = /^\/v1\/alg\/sets\/([\w-]+\/[\w-]+)\/?$/.exec(path);
+  return alg ? 'alg:' + alg[1] : null;
+}
+function recordRead(groups, s, path, data) {
+  if (s.method !== 'GET' || ![200, 206].includes(s.status)) return;
+  if (!data && (!detail.test(path) || /[?&]_rsc(?:=|&|$)/.test(s.path))) return;
+  const direct = !s.referrer || s.referrer === '-';
+  const agent = data && direct && desktop.test(s.userAgent)
+    ? s.userAgent.replace(/\b\d+\.\d+\.\d+\.\d+\b/g, '#') : s.userAgent;
+  const key = (data ? 'data:' : 'page:') + agent;
+  if (!groups.has(key)) groups.set(key, { data: !!data, ips: new Set(), items: new Set() });
+  const group = groups.get(key);
+  group.ips.add(s.clientAddress);
+  group.items.add(data || path);
 }
 
 function summarize(g, groups) {
-  g.burstDenied = 0;
   for (const b of groups.values()) {
-    for (const burst of b.bursts.values()) {
-      if (burst.ips.size >= 8 && burst.pages.size >= 8) g.burstDenied += burst.denied;
-    }
     if (b.ips.size < 5) continue;
-    g.maxPages = Math.max(g.maxPages, b.pages.size);
-    if (b.pages.size > 48) g.clusters++;
+    if (b.data) g.maxData = Math.max(g.maxData, b.items.size);
+    else {
+      g.maxPages = Math.max(g.maxPages, b.items.size);
+      if (b.items.size > 48) g.clusters++;
+    }
   }
+}
+
+function recordBrowser(g, s, isCore) {
+  g.browser++;
+  if (s.status !== 403 && s.status !== 429) return;
+  g.bDenied++;
+  if (isCore) g.coreDenied++;
+  // A coincident burst alone cannot explain an unrelated access failure.
+  // Keep ambiguous limits and in-site navigation visible for review.
+  else if (s.crawl === 'pool' || (s.crawl === 'wave' && (!s.referrer || s.referrer === '-'))) g.burstDenied++;
 }
 
 async function scan(host, start, end) {
@@ -99,10 +121,14 @@ async function scan(host, start, end) {
       limited: 0,
       browser: 0,
       bDenied: 0,
+      burstDenied: 0,
       coreDenied: 0,
       platform429: 0,
       successfulBulk: 0,
       poolReads: 0,
+      poolPages: 0,
+      poolOther: 0,
+      maxData: 0,
       clusters: 0,
       maxPages: 0,
     },
@@ -124,6 +150,7 @@ async function scan(host, start, end) {
       const ua = s.userAgent,
         p = s.path.split('?')[0],
         status = s.status;
+      if (host === 'static' && !p.startsWith('/stats/comp/')) continue;
       g.total++;
       g.bytes += Number(line.match(/" \d{3} (\d+) /)?.[1] || 0);
       if (status >= 500 && !(s.maintenance && status === 503)) g.errors++;
@@ -134,42 +161,28 @@ async function scan(host, start, end) {
         if (status >= 400) g.verifyFailed++;
       }
       if (!['GET', 'HEAD'].includes(s.method)) continue;
+      const data = dataKey(p, s.path);
+      const page = detail.test(p) && !/[?&]_rsc(?:=|&|$)/.test(s.path);
       if (
         (status === 429 || status === 403) &&
         allowed.test(ua) &&
-        (detail.test(p) || core.test(p) || isPageCandidate({ ...s, status: 200 }))
+        (data || detail.test(p) || core.test(p) || isPageCandidate({ ...s, status: 200 }))
       )
         g.platform429++;
-      if (status >= 200 && status < 300 && p !== '/robots.txt' && blocked.test(ua)) g.successfulBulk++;
-      if (status >= 200 && status < 300 && /^39\.101\.(88|9[2-5])\./.test(s.clientAddress)
-          && /^Mozilla\/5\.0 \((Windows NT [\d.; Winx]+|X11; Linux x86_64)\) AppleWebKit\/[\d.]+ \(KHTML, like Gecko\) Chrome\/[\d.]+ Safari\/[\d.]+$/.test(ua)
-          && (detail.test(p) || /^\/(api\/comp\/(?!access\/?$)|v1\/(wca|contests|competition-info|recon|alg|comp)(\/|$))/.test(p))) g.poolReads++;
-      if (host === 'api') {
-        if (
-          /^\/v1\/(?:timer|nav|alg|wca)(?:\/|$)/.test(p) &&
-          browser.test(ua) &&
-          !crawler.test(ua) &&
-          !allowed.test(ua)
-        ) {
-          g.browser++;
-          if (status === 429 || status === 403) g.bDenied++;
-        }
-        continue;
-      }
-      if (
-        (core.test(p) || detail.test(p) || isPageCandidate({ ...s, status: 200 })) &&
-        !p.startsWith('/api/') &&
-        browser.test(ua) &&
-        !crawler.test(ua) &&
-        !allowed.test(ua)
-      ) {
-        g.browser++;
-        if (status === 403 || status === 429) {
-          g.bDenied++;
-          if (core.test(p)) g.coreDenied++;
+      if (s.method === 'GET' && [200, 206].includes(status) && p !== '/robots.txt') {
+        if (blocked.test(ua)) g.successfulBulk++;
+        if (pool.test(s.clientAddress) && desktop.test(ua)) {
+          if (data) g.poolReads++;
+          else if (page) g.poolPages++;
+          else if (detail.test(p) || /^\/(api\/comp\/(?!access\/?$)|v1\/(wca|contests|competition-info|cubing-live(-stream)?|recon|alg|comp)(\/|$))/.test(p)) g.poolOther++;
         }
       }
-      if (!crawler.test(ua) && !allowed.test(ua)) recordRead(groups, s, p);
+      if (crawler.test(ua) || allowed.test(ua)) continue;
+      const monitored = data || (host === 'api'
+        ? /^\/v1\/(?:timer|nav|alg|wca)(?:\/|$)/.test(p)
+        : !p.startsWith('/api/') && (core.test(p) || detail.test(p) || isPageCandidate({ ...s, status: 200 })));
+      if (monitored && browser.test(ua)) recordBrowser(g, s, core.test(p));
+      if (page || data) recordRead(groups, s, p, data);
     }
   };
   await consume(fs.createReadStream(path, { start: from }));
@@ -185,7 +198,7 @@ async function scan(host, start, end) {
   }
   return buckets.map(({ g, groups }, i) => {
     if (earliest > start + i * step && from > 0) g.partial = true;
-    if (host !== 'api') summarize(g, groups);
+    summarize(g, groups);
     return g;
   });
 }
@@ -205,6 +218,11 @@ function validProtection(x) {
       const r = x.rules[pos],
         m = r?.action?.mitigate;
       if (pos <= last || (idx >= 0 && pos >= idx)) return false;
+      if (name === 'Pool reads' || name === 'Crawl guard - detail read ceiling') {
+        if (!r.conditionGroup?.some(group => group.conditions.some(c =>
+          c.type === 'path' && c.op === 're' && !c.neg && ['stats/comp', 'wca/', 'person-', 'competition-info',
+            'cubing-live', 'recon/', 'alg/sets'].every(token => String(c.value).includes(token))))) return false;
+      }
       if (name === 'Crawl guard - bulk indexers' && !r.conditionGroup?.some(g => g.conditions.some(c =>
           c.type === 'user_agent' && c.op === 're' && !c.neg &&
           ['IrisBot', 'Reflectionbot', 'archive\\.org_bot'].every(t => String(c.value).includes(t))))) return false;
@@ -308,6 +326,7 @@ async function edge(start, end) {
     const events = results[1].value;
     out.persistent = events.total;
     out.challenges = events.byAction?.challenge || 0;
+    out.denied = events.byAction?.deny || 0;
   }
   return out;
 }
@@ -341,7 +360,11 @@ if (args.includes('--test')) {
   assert.equal(validProtection({ firewallEnabled: true, rules }), true);
   assert.equal(validProtection({ firewallEnabled: true, rules: rules.slice(1) }), false);
   assert.equal(validProtection({ firewallEnabled: true, rules: [...DISTRIBUTED_RULES, ...WAVE_RULES] }), false);
-  const g = { clusters: 0, maxPages: 0 }, groups = new Map();
+  const stale = structuredClone(rules);
+  stale.find(r => r.name === 'Crawl guard - detail read ceiling').conditionGroup[0].conditions
+    .find(c => c.type === 'path').value = '^/wca/';
+  assert.equal(validProtection({ firewallEnabled: true, rules: stale }), false);
+  const g = { clusters: 0, maxPages: 0, maxData: 0 }, groups = new Map();
   const add = (n, status, suffix = '') => {
     const path = '/alg/' + n;
     recordRead(groups, { userAgent: 'Mozilla/5.0 Chrome/158', clientAddress: String(n % 16),
@@ -351,14 +374,36 @@ if (args.includes('--test')) {
   for (let n = 0; n < 16; n++) add(n, 200);
   for (let n = 0; n < 12; n++) add(n, 429);
   summarize(g, groups);
-  assert.deepEqual(g, { clusters: 0, maxPages: 16, burstDenied: 12 });
+  assert.deepEqual(g, { clusters: 0, maxPages: 16, maxData: 0 });
   for (let n = 16; n < 49; n++) add(n, 200);
   summarize(g, groups);
   assert.equal(g.clusters, 1);
+  const testData = new Map();
+  for (const path of ['/v1/wca/comp/Event/schedule', '/api/comp/Event', '/v1/competition-info/Event',
+    '/v1/cubing-live-stream/Event', '/v1/cubing-live/Event/round/333/1', '/stats/comp/Event.json']) {
+    assert.equal(dataKey(path, path), 'comp:event');
+  }
+  for (const p of ['/api/comp/access', '/v1/competition-access/check', '/v1/timer', '/v1/wca/person-avatar'])
+    assert.equal(dataKey(p, p + '?wcaId=2026TEST01'), null);
+  for (let i = 0; i < 60; i++) {
+    const path = '/v1/wca/person-page', raw = path + '?wcaId=2026test' + (10+i);
+    const s = { userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/' +
+      (140+i%8) + '.0.0.0 Safari/537.36', path: raw, status: i < 49 ? 200 : 403,
+      method: i > 55 ? 'HEAD' : 'GET', clientAddress: String(i%8) };
+    recordRead(testData, s, path, dataKey(path, raw));
+  }
+  summarize(g, testData);
+  assert.equal(g.maxData, 49);
   assert.equal(expiryAlert(now + 8 * 86400000, now), null);
   assert.equal(expiryAlert(now + 7 * 86400000, now)[0], 'tokenDue');
   assert.equal(expiryAlert(now, now)[0], 'tokenExpired');
   const good = { total: 1000, limited: 400, errors: 0, browser: 500, bDenied: 0, coreDenied: 0 };
+  const sample = { ...good, burstDenied: 0 };
+  for (let i = 0; i < 80; i++) recordBrowser(sample, { status: 429, crawl: 'wave' }, false);
+  assert.equal(classify('api', sample, 900).length, 0);
+  for (let i = 0; i < 60; i++) recordBrowser(sample, { status: 403 }, false);
+  assert.equal(classify('api', sample, 900)[0][0], 'browser');
+  assert.equal(sample.bDenied - sample.burstDenied, 60);
   assert.equal(classify('www', good, 900).length, 0);
   assert(classify('api', { ...good, verifyFailed: 4, verifyTotal: 6 }, 900).some(([k]) => k === 'verification'));
   assert(classify('api', { ...good, total: 0 }, 900).some(([k]) => k === 'stale'));
@@ -368,12 +413,14 @@ if (args.includes('--test')) {
     ['coreDenied', 3, 'browser'],
     ['platform429', 4, 'platform'],
     ['poolReads', 1, 'pool'],
+    ['poolPages', 1, 'pool'],
+    ['maxData', 49, 'data'],
     ['successfulBulk', 3, 'leak'],
     ['clusters', 1, 'cluster'],
     ['total', 5000, 'volume'],
   ])
     assert(classify('www', { ...good, [field]: n }, 900).some(([k]) => k === kind));
-  console.log('PASS: alerts for ten conditions, expected blocking stays quiet');
+  console.log('PASS: known denials, separate data and page responses, unexpected blocking and guard health');
   process.exit(0);
 }
 
@@ -424,7 +471,8 @@ report.vercel = await edgePromise;
 const expiry = expiryAlert(report.vercel.expiresAt, now);
 if (expiry) alerts.push(expiry);
 if (report.vercel.valid === false) alerts.push(['rules', 'Vercel 现有防爬规则缺失或已变更，请核查']);
-if (report.vercel.persistent >= 50) alerts.push(['waf', 'Vercel 短时防火墙事件明显集中']);
+if (report.vercel.persistent >= 50) alerts.push(['waf', 'Vercel 记录 ' + report.vercel.persistent
+  + ' 次防火墙事件，其中拒绝 ' + report.vercel.denied + ' 次，要求验证 ' + report.vercel.challenges + ' 次']);
 if (
   state.history.length >= 5 &&
   state.history.slice(-5).every((s) => !s.backfill) &&
