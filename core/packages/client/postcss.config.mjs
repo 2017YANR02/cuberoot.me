@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 export default {
   plugins: {
     '@tailwindcss/postcss': {},
+    [fileURLToPath(new URL('./postcss-glisse-frost.cjs', import.meta.url))]: {},
     [fileURLToPath(new URL('./postcss-corner-shapes.cjs', import.meta.url))]: {},
   },
 };

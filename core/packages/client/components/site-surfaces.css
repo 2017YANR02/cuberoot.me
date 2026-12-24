@@ -1,3 +1,5 @@
+@reference "./glass-utilities.css";
+
 /* Explicit adapters for existing shared surfaces. SiteGlass owns the material
    and accessibility fallbacks. Keep component geometry, media and state colors. */
 
@@ -106,37 +108,21 @@ body[data-site-scenery] .wca-stats-table th {
 /* The shared popover tint keeps overlapping text readable on scenery and photos.
    Embedded appearance controls share their enclosing settings card's surface. */
 body[data-site-scenery] :is(
-  .appearance-menu:not(:where(.appearance-menu-embedded)),
-  .lang-menu:not(:where(.appearance-menu-embedded)),
-  .chx-axis-menu,
-  .col-filter-pop,
   .collab-share,
-  .comp-picker-popup,
-  .country-input-popup,
   .cr-metro,
   .donate-modal,
   .fb-modal,
-  .event-select-popup,
   .info-tooltip-pop,
   .info-modal,
   .landing-search-panel:not(:where(.landing-search-results-surface > .landing-search-panel)),
-  .list-select-popup,
   .wp-member-dialog,
   .wp-achievement-card,
   .wp-rce-modal,
-  .pp-popup:not(:where(.timer-glisse-panel)),
-  .recon-autofill,
-  .record-select-popup,
-  .stsv-slotsel-panel,
   .stsv-modal,
-  .tfp-popup,
-  .cuber-search-popup,
   .t10h-export-card,
   .wca-teacher-dialog,
   .wechat-pc-share-modal,
-  .wr-chart-tooltip,
-  .ym-popover-panel,
-  .compact-select-popup
+  .wr-chart-tooltip
 ),
 body[data-site-scenery] .comp-info-past-popover .comp-info-past-panel,
 body[data-site-scenery] .wca-stats-event-selector .event-btn::after,
@@ -146,8 +132,8 @@ body[data-site-scenery] .wca-stats-event-selector .event-btn-remove:not(:hover) 
   background-origin: border-box;
   background-clip: var(--af-glass-border-clip);
   border-color: var(--af-glass-border-color);
-  -webkit-backdrop-filter: var(--af-studio-filter, var(--glass-filter));
-  backdrop-filter: var(--af-studio-filter, var(--glass-filter));
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   box-shadow: var(--glass-shadow);
 }
 
@@ -169,22 +155,6 @@ body[data-site-scenery] .fc-export-menu-item:hover {
 }
 body[data-site-scenery] .vkb-popup::after {
   border-top-color: var(--glass-popover-bg);
-}
-
-/* Keep the repeat menu readable over event fields. ListSelect supplies the frosted optics. */
-body[data-site-scenery] .cal-repeat > .list-select > .list-select-popup {
-  background-color: var(--glass-menu-bg);
-}
-
-/* Filters and image export menus need stronger separation from text below. */
-body[data-site-scenery] .gen-comp-header-slot .comp-picker-popup,
-body[data-site-scenery] .sites-filter-row .pp-popup,
-body[data-site-scenery] .compact-select-popup.recon-filter-popup,
-body[data-site-scenery] .compact-select-popup.stsv-solution-menu,
-body[data-site-scenery] .vc-export-formats {
-  background-color: var(--glass-menu-bg);
-  -webkit-backdrop-filter: var(--glass-menu-filter);
-  backdrop-filter: var(--glass-menu-filter);
 }
 
 /* Dialog shells provide the reading layer; inner sections need no opaque mat. */
@@ -338,7 +308,7 @@ body[data-site-scenery] .landing-search-input:where(:not(.agent-composer-surface
   --af-glass-fill: var(--card);
   --af-glass-tint: var(--lg-field-glass, var(--glass-surface-bg));
   --af-glass-edge: var(--glass-edge);
-  --af-glass-filter: var(--af-studio-filter, var(--glass-filter));
+  --af-glass-filter: var(--glass-filter);
   isolation: isolate;
   background: transparent;
 }
@@ -438,8 +408,8 @@ body[data-site-scenery] .stsv-modal-backdrop > .stsv-modal[data-site-surface='pa
   background-clip: var(--af-glass-border-clip);
   border-color: var(--af-glass-border-color);
   box-shadow: var(--glass-shadow);
-  -webkit-backdrop-filter: var(--af-studio-filter, var(--glass-filter));
-  backdrop-filter: var(--af-studio-filter, var(--glass-filter));
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
 }
 
 body[data-site-scenery] :is(
@@ -549,6 +519,77 @@ body[data-site-scenery] :is(
   .reconstruct-empty,
   .timer-reconstruct-metric
 ) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Reset per host so a frosted menu cannot flatten a nested liquid card.
+   SiteLiquidGlass reads this decision before it mounts a rendering layer. */
+:where(.af-glass-surface, [data-site-surface]) { --site-optics: lens; }
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media screen and (not (prefers-reduced-transparency: reduce)) and (not (prefers-contrast: more)) and (not (forced-colors: active)) {
+    :root, body, [data-af-glass-theme] { --site-glisse-frost: regular; }
+  }
+}
+
+/* Match the painted surface, never the transparent popover positioning layer
+   or a listbox inside a panel. Existing menus without a role are included here. */
+body[data-site-scenery] :is(
+  [data-site-surface="popover"], [data-af-glass-role="menu"], .timer-glisse-panel,
+  :is(.af-glass-surface, [data-site-surface]):is([role="menu"], [role="listbox"]),
+  .appearance-menu:not(:where(.appearance-menu-embedded)),
+  .lang-menu:not(:where(.appearance-menu-embedded)),
+  .chx-axis-menu, .col-filter-pop, .comp-picker-popup, .country-input-popup,
+  .event-select-popup, .list-select-popup, .recon-autofill, .record-select-popup,
+  .stsv-slotsel-panel, .tfp-popup, .cuber-search-popup, .ym-popover-panel,
+  .compact-select-popup, .wca-pp-results, .trainer-cube-view-panel, .vc-export-formats
+):not([data-af-glass-optics="lens"], .lg-glass) {
+  @apply site-glass-menu;
+}
+
+body[data-site-scenery] :is([data-site-surface="dialog"], [data-af-glass-optics="frosted"]):not([data-af-glass-optics="lens"]) {
+  @apply site-glass-frost;
+  &:is([data-site-surface="dialog"], [role="dialog"], [role="alertdialog"]) {
+    --site-glisse-frost: dialog;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active), print {
+  :root, body, [data-af-glass-theme] { --af-glass-frost: none; }
+}
+
+/* Single Glisse layer for both existing paint models. Preserve positioned
+   hosts and keep the pre-hydration fallback until Glass has mounted. */
+:where(.af-glass-surface, [data-site-surface]):has(> :where(.site-liquid-slot)) {
+  position: relative;
+  isolation: isolate;
+}
+.site-liquid-slot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  border-radius: inherit;
+  corner-shape: inherit;
+}
+.af-glass-surface > .site-liquid-slot {
+  inset: var(--af-glass-inset, calc(-1 * var(--af-glass-width, 1px)));
+  --lg-glass: var(--af-glass-tint);
+}
+.site-liquid-slot > .site-glass-layer.lg-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+}
+body[data-site-scenery] .af-glass-surface:has(> .site-liquid-slot > .lg-glass)::before {
+  content: none;
+}
+body[data-site-scenery] [data-site-surface]:not(.af-glass-surface):has(> .site-liquid-slot > .lg-glass) {
   background: transparent;
   border-color: transparent;
   box-shadow: none;

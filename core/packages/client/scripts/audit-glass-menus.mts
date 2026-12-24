@@ -11,6 +11,10 @@ mkdirSync(output, { recursive: true });
 
 type Fixture = { name: string; path: string; panel: string; open: (page: Page) => Promise<unknown> };
 const fixtures: Fixture[] = [
+  { name: 'f2l-settings', path: '/zh/alg/3x3/f2l', panel: '.alg-list-settings .settings-popover-panel',
+    open: p => p.locator('.alg-list-settings .settings-popover-trigger').click() },
+  { name: 'f2l-puzzles', path: '/zh/alg/3x3/f2l', panel: '.pp-popup',
+    open: p => p.locator('.pp-trigger').first().click() },
   { name: 'home-competition-countries', path: '/zh', panel: '.home-country-competitions .region-picker-popup',
     open: p => p.locator('.home-country-competitions .region-picker-trigger').click() },
   { name: 'sim-workspace', path: '/zh/sim', panel: '.sim-select-menu', open: p =>
@@ -55,12 +59,25 @@ const modes = [
 
 // Inspect actual computed styles, including ancestors outside the known static
 // toolbar registry. A nested root is a defect when the menu extends beyond it.
-function inspectMenu(element: Element) {
+function inspectMenu(element: Element, compareGlisse: boolean) {
   const rect = element.getBoundingClientRect();
   const style = getComputedStyle(element);
   const issues: string[] = [];
   const surface = element.matches('.af-glass-surface') ? getComputedStyle(element, '::before') : style;
   if (surface.backdropFilter === 'none' || (surface !== style && surface.content === 'none')) issues.push('Menu has no backdrop filter');
+  if (compareGlisse) {
+    // A live lens also blurs, so compare against the installed Glisse menu.
+    const reference = document.createElement('div');
+    reference.className = 'lg-menu-surface lg-glass';
+    reference.hidden = true;
+    document.body.append(reference);
+    const expected = getComputedStyle(reference);
+    for (const key of ['backdropFilter', 'backgroundColor', 'boxShadow'] as const) {
+      if (surface[key] !== expected[key]) issues.push(`${key}: expected ${expected[key]}, got ${surface[key]}`);
+    }
+    reference.remove();
+    if (element.querySelector(':scope > .site-liquid-slot')) issues.push('Menu mounted a liquid layer');
+  }
   // An opaque tint hides the sampled backdrop even when a filter is present.
   const paint = document.createElement('canvas').getContext('2d')!;
   paint.fillStyle = surface.backgroundColor;
@@ -126,12 +143,30 @@ try {
           );
           if (hasToolbarSurface) row.issues.push('Competition toolbar has an extra decorative surface');
         }
+        // The F2L trigger is server-rendered before the case list and click handlers are ready.
+        if (fixture.name.startsWith('f2l-')) await page.locator('.alg-case').first().waitFor();
         await fixture.open(page);
         const panel = page.locator(fixture.panel);
         await panel.waitFor({ state: 'visible' });
         // Let menu transitions and clamp layout settle before hit testing.
         await page.waitForTimeout(250);
-        const inspection = await panel.evaluate(inspectMenu);
+        const inspection = await panel.evaluate(inspectMenu, fixture.name.startsWith('f2l-'));
+        if (fixture.name === 'f2l-settings') {
+          // Exercise the opt-in and then simulate a component omitting its material.
+          await panel.evaluate(el => el.setAttribute('data-af-glass-optics', 'lens'));
+          const layer = panel.locator(':scope > .site-liquid-slot > .lg-glass');
+          if (mode.name === 'failed-image') {
+            // A failed backdrop disables all live lenses, including explicit ones.
+            await page.waitForTimeout(250);
+            if (await layer.count()) row.issues.push('Liquid lens mounted after backdrop failure');
+          } else {
+            await layer.waitFor({ state: 'attached', timeout: 3000 });
+          }
+          await panel.evaluate(el => el.removeAttribute('data-af-glass-optics'));
+          await layer.waitFor({ state: 'detached', timeout: 3000 });
+          const defaults = await panel.evaluate(inspectMenu, true);
+          row.issues.push(...defaults.issues.map(issue => 'Default: ' + issue));
+        }
         row.blur = inspection.blur;
         row.issues.push(...inspection.issues);
         if (mode.name === 'explicit-dark' || row.issues.length) {

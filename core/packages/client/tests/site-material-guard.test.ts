@@ -146,6 +146,33 @@ describe('site materials have one definition and shared scenery tokens', () => {
     expect(scanSiteMaterial('.page { --glass-filter: none; --glass-background: var(--card); }', 'app/[lang]/home-background.css')).toEqual([]);
   });
 
+  it('defaults painted menus to Glisse frost and keeps explicit lenses and layout hosts separate', () => {
+    const css = readFileSync(join(ROOT, 'components/site-surfaces.css'), 'utf8');
+    const utility = readFileSync(join(ROOT, 'components/glass-utilities.css'), 'utf8');
+    const renderer = readFileSync(join(ROOT, 'components/SiteLiquidGlass.tsx'), 'utf8');
+    const selector = css.replace(/\/\*[\s\S]*?\*\//g, '').match(/([^{}]+)\{\s*@apply site-glass-menu;/)?.[1].trim();
+    expect(selector).toBeTruthy();
+    const { JSDOM } = require('jsdom');
+    const doc: Document = new JSDOM('<body data-site-scenery="transparent"></body>').window.document;
+    const host = doc.body.appendChild(doc.createElement('div'));
+    host.setAttribute('data-site-surface', 'popover');
+    expect(host.matches(selector!)).toBe(true);
+    host.setAttribute('data-af-glass-optics', 'lens');
+    expect(host.matches(selector!)).toBe(false);
+    host.removeAttribute('data-af-glass-optics');
+    host.setAttribute('data-site-surface', 'panel');
+    expect(host.matches(selector!)).toBe(false);
+    host.setAttribute('role', 'menu');
+    expect(host.matches(selector!)).toBe(true);
+    host.removeAttribute('data-site-surface');
+    host.setAttribute('role', 'dialog');
+    host.setAttribute('popover', 'manual');
+    expect(host.matches(selector!)).toBe(false);
+    expect(utility).toMatch(/@utility site-glass-menu\s*\{[^}]*@apply site-glass-frost;[^}]*--site-glisse-frost: menu;/);
+    expect(utility).toMatch(/@utility site-glass-frost\s*\{[^}]*--site-optics: frosted;/);
+    expect(renderer).toContain("getPropertyValue('--site-optics')");
+  });
+
   it('uses the Glisse menu surface behind the search scroller without a second tint', () => {
     const layout = readFileSync(join(ROOT, 'components/landing_search.css'), 'utf8');
     const component = readFileSync(join(ROOT, 'components/LandingSearch.tsx'), 'utf8');

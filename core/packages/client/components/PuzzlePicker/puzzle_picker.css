@@ -62,11 +62,10 @@
   overflow-y: auto;
   font-size: 0.85rem;
   background: var(--popover);
-  border: 1px solid var(--border-default);
+  border: 0;
   border-radius: 10px;
   padding: 6px;
   z-index: 200;
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--foreground) 22%, transparent);
 }
 
 .pp-group + .pp-group { margin-top: 4px; }

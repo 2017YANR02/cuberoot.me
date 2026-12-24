@@ -47,11 +47,10 @@
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   @media screen {
     body[data-site-scenery]:not([data-site-scenery-failed]) .landing-page {
-      --home-glass-tint: var(--lg-field-glass, var(--glass-surface-bg));
-      --home-glass-finish: brightness(var(--lg-field-gain, 1)) saturate(var(--lg-field-saturate, 1.5));
-      --home-glass-filter: blur(var(--lg-blur, 3px)) var(--home-glass-finish);
-      --home-glass-blur: blur(16px);
-      --home-glass-overlay: var(--home-glass-blur) var(--home-glass-finish);
+      --home-glass-tint: var(--site-frost-tint, var(--glass-surface-bg));
+      --home-glass-filter: var(--af-glass-frost);
+      --home-glass-blur: var(--af-glass-frost);
+      --home-glass-overlay: var(--af-glass-frost);
 
       /* Keep the native selected thumb, without the extra grey track on light themes. */
       .segment-viewport { --lg-segment-track: transparent; }
@@ -77,7 +76,6 @@
 
 .landing-page .landing-search-input.af-glass-surface:not(.is-drag-over) {
   --af-glass-tint: var(--home-glass-tint, var(--glass-surface-bg));
-  --af-glass-frost: var(--home-glass-overlay, var(--glass-filter));
 }
 
 body[data-site-scenery] .landing-page :is(.rs-scard--home, .tr-recent),

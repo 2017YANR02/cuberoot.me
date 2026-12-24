@@ -10,5 +10,8 @@ const materials = {
 };
 
 export function SiteGlassLayer({ kind }: { kind: keyof typeof materials }) {
-  return <Glass aria-hidden="true" className={`site-glass-layer ${materials[kind]}`} />;
+  const className = `site-glass-layer ${materials[kind]}`;
+  // Static Glisse menu paint, without the live rim and refraction renderer.
+  if (kind === 'menu') return <div aria-hidden="true" className={`lg-glass ${className}`} />;
+  return <Glass aria-hidden="true" className={className} />;
 }

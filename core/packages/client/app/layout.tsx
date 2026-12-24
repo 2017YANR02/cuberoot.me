@@ -1,4 +1,4 @@
-import { PrimaryNavigationOptics } from '@cuberoot/app-ui/appearance';
+import SiteLiquidGlass from '@/components/SiteLiquidGlass';
 import EntryNavigationBridge from '@/components/EntryNavigationBridge';
 import { DOUYIN_CONTENT_BOOTSTRAP } from '@/lib/douyin-content-bootstrap';
 import InstalledContentBoundary from "@/components/InstalledContentBoundary";
@@ -120,7 +120,7 @@ export default function RootLayout({
       <body data-site-scenery="transparent">
         <AppNuqsAdapter>
           <SiteChrome><SiteBackground /></SiteChrome>
-          <PrimaryNavigationOptics siteWide />
+          <SiteLiquidGlass />
           <InstalledContentBoundary>{children}</InstalledContentBoundary>
           <SiteChrome>
             <DeskPet />

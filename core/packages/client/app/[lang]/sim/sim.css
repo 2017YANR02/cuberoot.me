@@ -699,16 +699,6 @@ body:has(.sim-page:not([hidden])) {
     @apply site-glass-panel;
     background-color: var(--glass-popover-bg);
   }
-  @media screen {
-    @media not (prefers-reduced-transparency: reduce) {
-      & :is(.compact-select-popup, .sim-playback-settings-panel) {
-        background-image: var(--af-studio-rim, none);
-        background-origin: border-box;
-        background-size: 100% 100%;
-        background-repeat: no-repeat;
-      }
-    }
-  }
   & .vkb-popup-item:not(.active) { color: var(--foreground); }
   & .vkb-popup::after { border-top-color: var(--glass-popover-bg); }
 }

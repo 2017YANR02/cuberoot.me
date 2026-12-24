@@ -7,21 +7,45 @@
   backdrop-filter: var(--glass-filter);
 }
 
+/* Use the same Glisse paint for inline and independently sampled layers. */
+@utility site-glass-frost {
+  --site-optics: frosted;
+  --af-glass-border-image: none;
+  --af-glass-border-color: var(--border-default);
+
+  &:not(.af-glass-surface), &.af-glass-surface::before {
+    background: var(--site-frost-tint, var(--popover));
+    box-shadow: var(--site-frost-shadow);
+    -webkit-backdrop-filter: var(--af-glass-frost);
+    backdrop-filter: var(--af-glass-frost);
+
+    @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      background: var(--popover);
+    }
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active), print {
+      background: var(--popover);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+}
+
 @utility site-glass-menu {
-  @apply site-glass-panel;
-  background: var(--glass-menu-bg);
+  @apply site-glass-frost;
+  --site-glisse-frost: menu;
 }
 
 @utility site-glass-dialog {
   @apply site-glass-panel;
-  background: var(--glass-dialog-bg);
+  background: var(--site-frost-tint, var(--glass-dialog-bg));
+  box-shadow: var(--site-frost-shadow, var(--glass-shadow));
   -webkit-backdrop-filter: var(--af-glass-frost);
   backdrop-filter: var(--af-glass-frost);
 }
 
 @utility site-glass-heading {
   @apply site-glass-panel;
-  background: var(--glass-popover-bg);
+  background: var(--site-frost-tint, var(--glass-popover-bg));
   -webkit-backdrop-filter: var(--af-glass-frost);
   backdrop-filter: var(--af-glass-frost);
 }

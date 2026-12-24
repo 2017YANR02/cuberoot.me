@@ -148,6 +148,7 @@ export function SettingsPopover({
           <div
             className={`settings-popover-panel${panelClassName ? ` ${panelClassName}` : ''}`}
             data-site-surface="popover"
+            data-af-glass-optics="frosted"
           >
             {children}
           </div>
