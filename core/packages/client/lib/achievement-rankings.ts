@@ -25,6 +25,18 @@ export const ACHIEVEMENT_RANKINGS: AchievementRankingEntry[] = [
   // Travel & attendance
   { kind: 'traveler', category: 'journey', statId: 'most_visited_countries' },
   { kind: 'continents', category: 'journey', statId: 'most_visited_continents' },
+  {
+    kind: 'hundred',
+    category: 'journey',
+    statId: 'most_attended_competitions',
+    description: {
+      zh: '参加过至少 100 场正式 WCA 比赛。同一比赛只计一次，DNF 计入参赛，只有 DNS 的比赛不计。',
+      en: 'Participate in at least 100 official WCA competitions. Each competition counts once; DNF counts as participation, while DNS-only competitions do not.',
+    },
+  },
+  { kind: 'evergreen', category: 'journey', statId: 'longest_streak_of_years_competed' },
+  { kind: 'reunion', category: 'journey', statId: 'longest_comeback_gap' },
+  { kind: 'thaw', category: 'journey', statId: 'longest_wait_to_break_pr' },
   { kind: 'finals', category: 'journey', statId: 'most_finals' },
   { kind: 'solves', category: 'journey', statId: 'most_completed_solves' },
   { kind: 'firstWin', category: 'journey', statId: 'most_competitions_before_winning' },
@@ -54,6 +66,10 @@ export const ACHIEVEMENT_RANKINGS: AchievementRankingEntry[] = [
   { kind: 'together', category: 'podium', statId: 'most_podiums_together' },
   { kind: 'podiumStreak', category: 'podium', statId: 'longest_streak_of_podiums' },
   { kind: 'haul', category: 'podium', statId: 'most_podiums_at_single_competition' },
+  { kind: 'podiumPuzzle', category: 'podium', statId: 'podiums_in_most_events' },
+  { kind: 'championPuzzle', category: 'podium', statId: 'wins_in_most_events' },
+  { kind: 'debutWin', category: 'podium', statId: 'most_debut_event_wins' },
+  { kind: 'defend', category: 'podium', statId: 'longest_world_championship_win_streak' },
   { kind: 'sweep', category: 'podium', statId: 'complete_competition_winners' },
   { kind: 'triplets', category: 'podium', statId: 'tied_podium_results' },
   {
@@ -102,6 +118,7 @@ export const ACHIEVEMENT_RANKINGS: AchievementRankingEntry[] = [
   { kind: 'monument', category: 'records', statId: 'longest_standing_records' },
   { kind: 'firstRecord', category: 'records', statId: 'first_r_is_wr' },
   { kind: 'worldsBest', category: 'records', statId: 'world_championship_records' },
+  { kind: 'perfectBlind', category: 'records', statId: 'best_perfect_mbld' },
   { kind: 'calendar', category: 'records', statId: 'date_match_pr' },
   {
     kind: 'historicalCR',
@@ -122,16 +139,8 @@ export const ACHIEVEMENT_RANKINGS: AchievementRankingEntry[] = [
     },
   },
 
-  // Profile-only (no global stat JSON yet)
-  {
-    kind: 'hundred',
-    category: 'unranked',
-    description: {
-      zh: '参加过至少 100 场正式 WCA 比赛。同一比赛只计一次，DNF 计入参赛，只有 DNS 的比赛不计。',
-      en: 'Participate in at least 100 official WCA competitions. Each competition counts once; DNF counts as participation, while DNS-only competitions do not.',
-    },
-  },
-  ...(['reunion', 'thaw', 'twelveMonths', 'allInOne', 'debutWin', 'blindQuartet', 'championPuzzle', 'podiumPuzzle', 'evergreen', 'defend', 'medalTrio', 'perfectBlind', 'blindRelay'] as ExplorerKind[])
+  // Profile-only (binary / capped checklist badges — no meaningful ranking)
+  ...(['twelveMonths', 'allInOne', 'blindQuartet', 'medalTrio', 'blindRelay'] as ExplorerKind[])
     .map(kind => ({ kind, category: 'unranked' as const })),
 ];
 
@@ -148,8 +157,19 @@ export function hasAchievementLeaderboard(kind: AchievementKind): boolean {
   return Boolean(entry?.statId || entry?.href);
 }
 
-export function achievementRankingHref(kind: AchievementKind): string {
-  return `/wca/achievements/rankings?badge=${encodeURIComponent(kind)}`;
+export function achievementRankingHref(kind: AchievementKind): string | undefined {
+  const entry = BY_KIND.get(kind);
+  if (entry?.statId) return `/wca/${entry.statId}`;
+  return entry?.href;
+}
+
+export function badgesForStatId(statId: string): AchievementKind[] {
+  return ACHIEVEMENT_RANKINGS.filter(entry => entry.statId === statId).map(entry => entry.kind);
+}
+
+export function badgesForRoute(route: string): AchievementKind[] {
+  const normalized = route.split('?')[0];
+  return ACHIEVEMENT_RANKINGS.filter(entry => entry.href?.split('?')[0] === normalized).map(entry => entry.kind);
 }
 
 export function achievementRankingMeta(kind: AchievementKind) {

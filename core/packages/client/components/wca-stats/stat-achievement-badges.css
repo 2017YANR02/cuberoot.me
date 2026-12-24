@@ -1,0 +1,41 @@
+.stat-achievement-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  vertical-align: middle;
+}
+
+.stat-achievement-badges .wp-achievement {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px 4px 5px;
+  border-radius: 999px;
+  background: var(--muted);
+  border: 1px solid var(--border-default);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.stat-achievement-badges .wp-achievement:is(:hover, :focus-visible) {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-default));
+}
+
+.stat-achievement-badges .wp-achievement-medal {
+  width: 26px;
+  height: 26px;
+}
+
+.stat-achievement-badges .wp-achievement-record,
+.stat-achievement-badges .wp-achievement-event,
+.stat-achievement-badges .wp-achievement-count {
+  display: none;
+}
+
+.stat-achievement-badges .wp-achievement-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--foreground);
+  line-height: 1.2;
+}

@@ -10,7 +10,7 @@
 }
 
 .wse-header { margin-bottom: 24px; }
-.wse-title-row { display: inline-flex; align-items: center; gap: 8px; }
+.wse-title-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .wse-title-help {
   display: inline-flex;
   align-items: center;

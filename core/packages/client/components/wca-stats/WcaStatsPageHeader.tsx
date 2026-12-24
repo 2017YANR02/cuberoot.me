@@ -9,6 +9,8 @@ import PageHeading from '@/components/PageHeading';
 import Link from '@/components/AppLink';
 import { HelpCircle } from '@app-foundation/icons/lucide';
 import { useTranslation } from 'react-i18next';
+import { badgesForRoute } from '@/lib/achievement-rankings';
+import { StatAchievementBadges } from './StatAchievementBadges';
 import { tr } from '@/i18n/tr';
 
 interface Props {
@@ -33,6 +35,7 @@ export function WcaStatsPageHeader({ slug, title, subtitle }: Props) {
         >
           <HelpCircle size={18} strokeWidth={1.75} />
         </Link>
+        <StatAchievementBadges kinds={badgesForRoute(`/wca/${slug}`)} />
       </PageHeading>
       <p className="wse-subtitle">{tr(subtitle)}</p>
     </header>

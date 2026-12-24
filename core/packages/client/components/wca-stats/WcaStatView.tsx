@@ -25,6 +25,8 @@ import { EVENT_NAME_TO_ID, ALL_EVENT_IDS } from '@/lib/event-constants';
 import { loadFlagData, flagDataVersion } from '@/lib/country-flags';
 import { rollingAveragePath, createStatDataLoader } from './stat-data-loader';
 import { WR_METRICS } from '@/lib/wr-metrics';
+import { badgesForStatId } from '@/lib/achievement-rankings';
+import { StatAchievementBadges } from './StatAchievementBadges';
 import dynamic from 'next/dynamic';
 import type { Metric as Top10Metric } from '@/lib/top10-axis';
 import type { StatData, StatSection, StatPanel, MetricPanel } from './WcaStatView.types';
@@ -302,8 +304,9 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
     <div className={wrapperClass}>
       {headerMode === 'full' && (
         <div className="wca-stats-header">
-          <PageHeading backHref="/wca">
+          <PageHeading backHref="/wca" titleClassName="wca-stats-title-row">
             {tr({ zh: data.titleZh, en: data.title })}
+            <StatAchievementBadges kinds={badgesForStatId(statId)} />
             {isCompetitionStreak && data.note && <>{' '}<InfoTooltip
               icon={HelpCircle} iconSize={20}
               ariaLabel={tr({ zh: '统计口径', en: 'Counting rules' })}

@@ -33,6 +33,13 @@
   color: var(--foreground);
 }
 
+.wca-stats-title-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+
 .wca-stats-note {
   font-size: 14px;
   color: var(--muted-foreground);

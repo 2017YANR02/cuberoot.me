@@ -8,7 +8,8 @@ import { ClearButton } from '@/components/ClearButton';
 import { usePanelClamp } from '@/hooks/usePanelClamp';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import { useT } from '@/hooks/useT';
-import { achievementRankingHref, hasAchievementLeaderboard } from '@/lib/achievement-rankings';
+import { achievementRankingHref, getAchievementRanking, hasAchievementLeaderboard } from '@/lib/achievement-rankings';
+import { useAvailableStatIds } from '@/lib/wca-stat-availability';
 import { CONTINENT_NAMES, CONTINENT_RECORD_ABBR, type ContinentCode } from '@/lib/continent';
 import { EXPLORER_ACHIEVEMENTS, type DisplayExplorerAchievement } from '@/lib/person-achievements';
 import { AchievementMedal, ACHIEVEMENT_TITLES, RECORD_ACHIEVEMENT_TIERS, recordAchievementTier, type AchievementKind } from './AchievementMedal';
@@ -20,11 +21,12 @@ const FEMALE_TITLES: Partial<Record<AchievementKind, { zh: string; en: string }>
   historicalNR: { zh: '曾获女子国家纪录', en: "Historical women's national record" },
 };
 
-export function AchievementBadge({ kind, event, name, titleOverride, description, children, recordCount, achievement, female = false, record }: {
-  kind: AchievementKind; event?: string; name?: string; titleOverride?: { zh: string; en: string }; description?: string; children?: ReactNode; recordCount?: number; achievement?: DisplayExplorerAchievement; female?: boolean; record?: string;
+export function AchievementBadge({ kind, event, name, titleOverride, description, children, recordCount, achievement, female = false, record, hideRanking = false }: {
+  kind: AchievementKind; event?: string; name?: string; titleOverride?: { zh: string; en: string }; description?: string; children?: ReactNode; recordCount?: number; achievement?: DisplayExplorerAchievement; female?: boolean; record?: string; hideRanking?: boolean;
 }) {
   const t = useT();
   const id = useId();
+  const availableStats = useAvailableStatIds();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -78,12 +80,26 @@ export function AchievementBadge({ kind, event, name, titleOverride, description
       <div className="wp-achievement-card-body">
         <div className="wp-achievement-card-head">
           <h3>{label}</h3>
-          {!female && hasAchievementLeaderboard(kind) && (
-            <AppLink href={achievementRankingHref(kind)} prefetch={false} className="btn-primary wp-achievement-rank-btn">
-              <Trophy size={14} aria-hidden="true" />
-              {t('查看排行', 'View rankings')}
-            </AppLink>
-          )}
+          {(() => {
+            if (female) return null;
+            if (hideRanking) {
+              return (
+                <AppLink href="/wca/achievements" prefetch={false} className="btn-secondary wp-achievement-rank-btn">
+                  {t('全部徽章', 'All badges')}
+                </AppLink>
+              );
+            }
+            const entry = getAchievementRanking(kind);
+            const isAvailable = entry?.href ? true : Boolean(entry?.statId && availableStats?.has(entry.statId));
+            const href = hasAchievementLeaderboard(kind) && isAvailable ? achievementRankingHref(kind) : undefined;
+            if (!href) return null;
+            return (
+              <AppLink href={href} prefetch={false} className="btn-primary wp-achievement-rank-btn">
+                <Trophy size={14} aria-hidden="true" />
+                {t('排行榜', 'Rankings')}
+              </AppLink>
+            );
+          })()}
         </div>
         {name && kind !== 'wr' && !kind.startsWith('historical') && <p className="wp-achievement-card-event">{name}</p>}
         {description && <p>{description}</p>}
