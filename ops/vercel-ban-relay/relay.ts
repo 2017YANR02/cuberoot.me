@@ -67,9 +67,18 @@ const agent = (value: string) => ({ type: 'user_agent', op: 're', value });
 const bulkPattern = '\\b(?i:' + BULK_CRAWLERS.map(name => name.replaceAll('.', '\\.')).join('|') + ')\\b';
 // Match crawler product families at token boundaries. AppleWebKit, for
 // example, is used by ordinary browsers and must not match Applebot.
-const platform = 'Google|Bing|msnbot|adidx|MicrosoftPreview|Applebot|Amazon|Duck|Petal|Yandex|GPTBot|OAI-|ChatGPT|Claude|anthropic|Perplexity|meta-|Facebook|Facebot|WhatsApp|Bytespider|TikTok|Baidu|Sogou|Tencent|QQBot|Alibaba|Aliyun|Yisou|Qwen|Quark|DingTalk|WeChat|Weixin|Twitter|Slack|Discord|LinkedIn|Telegram|Skype|Uptime|StatusCake|Pingdom|BetterStack|Chrome Privacy';
+const platform = 'Google|Bing|msnbot|adidx|MicrosoftP|Applebot|Amazon|Duck|Petal|Yandex|GPTBot|OAI-|ChatGPT|Claude|anthropic|Perplex|meta-|Faceb|WhatsApp|Bytesp|TikTok|Baidu|Sogou|Tencent|QQBot|Alibaba|Aliyun|Yisou|Qwen|Quark|DingTalk|WeChat|Weixin|Twitter|Slack|Discord|LinkedIn|Telegram|Skype|Uptime|StatusC|Pingdom|BetterSt|Chrome Priv';
 const nonPlatform = '^(?!.*\\b(?i:' + platform + '))';
-const otherBots = nonPlatform + '.*(?i:bot|spider|crawler|scraper|webindexer|ExaUser|MistralAI-User)\\b';
+// Only products that match the positive bot predicate need an exclusion here.
+// Keep the complete platform list on the independent, general read ceilings.
+const botToken = 'bot|spider|crawler|scraper|webindexer|ExaUser|MistralAI-User';
+const botSuffix = new RegExp('(?:' + botToken + ')\\b', 'i');
+const botProducts = NORMAL_AGENTS.flatMap(pattern => pattern.slice(5, -3).split('|'))
+  // ChatGPT-User also includes an identification URL ending in /bot.
+  .filter(name => botSuffix.test(name) || name === 'ChatGPT-User');
+const botPlatforms = platform.split('|').filter(prefix =>
+  botProducts.some(name => name.toLowerCase().startsWith(prefix.toLowerCase())));
+const otherBots = '^(?!.*\\b(?i:' + botPlatforms.join('|') + ')).*(?i:' + botToken + ')\\b';
 const read = { type: 'method', op: 'inc', value: ['GET', 'HEAD'] };
 const content = { type: 'path', op: 'neq', value: '/robots.txt' };
 function sharedLimit(action: 'challenge' | 'rate_limit', limit: number, window: number) {
@@ -80,7 +89,11 @@ function sharedLimit(action: 'challenge' | 'rate_limit', limit: number, window: 
 // a session cookie or a different IP must never reset either counter.
 // The WAF mirrors rule conditions into size-limited project metadata.
 const edgeDetail = detailPages.replace('[a-zA-Z0-9_-]', '[\\w-]');
-const detailOrData = edgeDetail + '|' + details.replace('[A-Za-z0-9_-]', '[\\w-]');
+// The same public data can be requested via the Next.js /v1 rewrite.
+// Include it in the high read budget only. Live result polling must never
+// trigger a document challenge or the small direct-navigation allowance.
+const dataRoutes = 'stats/comp/|v1/(wca/(comp/|person-)|alg/sets/|recon/\\d|competition-info/|cubing-live)';
+const detailOrData = edgeDetail + '|^/(api/comp/(?!access/?$)[\\w-]+/?$|' + dataRoutes + ')';
 export const CEILINGS = [
   {
     name: 'Crawl guard - document ceiling', active: true,
@@ -106,10 +119,10 @@ export const CEILINGS = [
 // to its desktop profile and scraped routes. Keep named readers independent.
 const pool = { type: 'ip_address', op: 'inc', value: ['39.101.88.0/24', '39.101.92.0/22'] };
 const desktop = agent(String.raw`^Mozilla/5\.0 \((Windows NT [\d.; Winx]+|X11; Linux x86_64)\) AppleWebKit/[\d.]+ \(KHTML, like Gecko\) Chrome/[\d.]+ Safari/[\d.]+$`);
-const targets = '^/((zh/|en/)?((wca|contests)/(persons|comp)|alg|recon)/|api/comp/(?!access/?$))';
+const targets = '(zh/|en/)?((wca|contests)/(persons|comp)|alg|recon)/|api/comp/(?!access/?$)';
 export const WAVE_RULES = [{
   name: 'Pool reads', active: true,
-  conditionGroup: [{ conditions: [read, pool, { type: 'path', op: 're', value: targets + '|^/((_origin/)?_next/static|deskpet|icons)/' }, desktop] }],
+  conditionGroup: [{ conditions: [read, pool, { type: 'path', op: 're', value: '^/(' + targets + '|((_origin/)?_next/static|deskpet|icons)/|' + dataRoutes + ')' }, desktop] }],
   action: { mitigate: { action: 'deny', actionDuration: null } },
 }];
 
@@ -125,7 +138,7 @@ export const DISTRIBUTED_RULES = [
       { conditions: [read, content, agent(otherBots)] },
       // Direct desktop reads share a TLS fingerprint budget across networks.
       // A session or a solved challenge cannot reset it.
-      { conditions: [read, { type: 'path', op: 're', value: targets }, desktop,
+      { conditions: [read, { type: 'path', op: 're', value: '^/(' + targets + ')' }, desktop,
         { type: 'header', key: 'referer', op: 'nex' }, { type: 'header', key: 'rsc', op: 'nex' }] },
     ],
     action: sharedLimit('rate_limit', 12, 60),
@@ -137,7 +150,7 @@ export const DISTRIBUTED_RULES = [
       { type: 'method', op: 'eq', value: 'GET' }, { type: 'path', op: 're', value: edgeDetail },
       { type: 'header', key: 'rsc', op: 'nex' }, { type: 'header', key: 'cookie', op: 'nex' },
       { type: 'header', key: 'next-router-prefetch', op: 'nex' },
-      agent('^Mozilla/(?!.*(?i:bot|spider|crawler|Google|Bing|meta-|Claude|anthropic|Perplexity|ChatGPT|Facebook|WhatsApp|Baidu|Tencent|Yisou|Amazon|Qwen)).*(Chrome|Firefox|Safari|Edg)/'),
+      agent('^Mozilla/(?!.*(?i:bot|spider|crawler|Google|Bing|meta-|Claude|anthropic|Perplex|ChatGPT|Faceb|WhatsApp|Baidu|Tencent|Yisou|Amazon|Qwen)).*(Chrome|Firefox|Safari|Edg)/'),
     ] }],
     action: sharedLimit('challenge', 24, 300),
   },

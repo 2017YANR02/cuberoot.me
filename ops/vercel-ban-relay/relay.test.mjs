@@ -44,6 +44,10 @@ test('the edge lists agree with robots and keep mainstream readers under normal 
    assert.ok(NORMAL_AGENTS.some(pattern => new RegExp(pattern, 'i').test(ua)), name);
    for (const rule of [...DISTRIBUTED_RULES, ...WAVE_RULES]) assert.equal(agentMatches(rule, ua), false, name + ' ' + rule.name);
  }
+ for (const name of NORMAL_AGENTS.flatMap(s => s.slice(5, -3).split('|'))) {
+   assert.equal(agentMatches(other, 'Mozilla/5.0 (compatible; ' + name + '/1.0)'), false, name);
+ }
+ assert.equal(agentMatches(other, 'Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)'), false);
  assert.ok(agentMatches(bulk, 'Mozilla/5.0 (compatible; ExaSearchBot/1.0; +https://crawler.exa.ai/)'));
  assert.equal(agentMatches(bulk, 'archiveXorg_bot'), false);
  for (const name of ['archive.org_bot','IrisBot','Reflectionbot']) assert.ok(agentMatches(bulk, name));
@@ -110,6 +114,17 @@ test('hard limits precede the challenge and survive cookies, source rotation and
    }
  }
  assert.match(challenge.name, /detail pages/);
+ const poolPath = new RegExp(WAVE_RULES[0].conditionGroup[0].conditions.find(c => c.type === 'path').value);
+ const dataPath = new RegExp(reads.conditionGroup[0].conditions.find(c => c.type === 'path').value);
+ for (const path of ['/v1/wca/person-page','/v1/wca/comp/Event/schedule','/v1/competition-info/Event',
+   '/v1/cubing-live-stream/Event','/v1/cubing-live/Event/round/333/1','/stats/comp/Event.json',
+   '/v1/alg/sets/333/pll','/v1/recon/123']) {
+   assert.ok(poolPath.test(path) && dataPath.test(path),path);
+   assert.ok(!new RegExp(detailPages).test(path));
+ }
+ for (const path of ['/v1/timer','/v1/auth/me','/v1/competition-access/check','/v1/wca/scrambles','/v1/recon/video']) {
+   assert.ok(!poolPath.test(path) && !dataPath.test(path),path);
+ }
  const matches = (rule, path, headers = {}, method = 'GET') => rule.conditionGroup.some(group =>
    group.conditions.every(c => {
      if (c.type === 'method') return c.op === 'inc' && c.value.includes(method);

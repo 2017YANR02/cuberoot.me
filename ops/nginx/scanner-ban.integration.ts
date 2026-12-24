@@ -19,6 +19,8 @@ writeFileSync(journal, `154.44.14.212\t${Math.floor(Date.now() / 1000) + 3600}\n
 // This isolated listener may run as the nginx nobody/www worker user.
 chmodSync(journal, 0o666);
 const policy = readFileSync(source, 'utf8').replaceAll('/var/lib/cuberoot-scanner/bans.tsv', journal);
+const logging = readFileSync(source.replace('02-scanner-ban.conf', '00-maintenance.conf'), 'utf8')
+  .split('# Preserve combined-log')[1].split('# Self-contained HTML')[0];
 const reservation = createServer();
 reservation.listen(0, '127.0.0.1');
 await once(reservation, 'listening');
@@ -37,7 +39,9 @@ error_log ${dir}/error.log notice;
 events { worker_connections 128; }
 http {
   lua_package_path "/www/server/nginx/lib/lua/?.lua;;";
-  access_log off;
+  map $host $cuberoot_maintenance_enabled { default 0; }
+  # Preserve combined-log${logging}
+  access_log ${dir}/traffic.log cuberoot_traffic;
   set_real_ip_from 127.0.0.1;
   real_ip_header X-Test-Client-IP;
   geo $remote_addr $cuberoot_cn_exempt { default 0; 113.250.213.167 1; }
@@ -90,6 +94,9 @@ try {
       assert.equal(denied.headers['x-cuberoot-crawl'], 'pool');
     }
     await expectStatus('/v1/wca/persons/Test', ip, 403, 'api.cuberoot.me', headers);
+    await expectStatus('/v1/cubing-live-stream/Event', ip, 403, 'api.cuberoot.me', headers);
+    await expectStatus('/stats/comp/Event.json', ip, 403, 'static.cuberoot.me', headers);
+    await expectStatus('/v1/competition-access/check', ip, 200, 'api.cuberoot.me', headers);
     await expectStatus('/zh/timer', ip, 200, 'www.cuberoot.me', headers);
     await expectStatus('/wca/comp/Test', ip, 200, 'www.cuberoot.me', { 'User-Agent': desktop + ' Googlebot/2.1' });
   }
@@ -107,6 +114,45 @@ try {
   await expectStatus('/wca/comp/Next', '192.10.2.70', 200, 'www.cuberoot.me', {...headers, RSC:'1'});
   await expectStatus('/wca/comp/Next', '192.10.2.70', 200, 'www.cuberoot.me', {...headers, Referer:'https://www.cuberoot.me/'});
   await expectStatus('/timer', '192.10.2.70', 200, 'www.cuberoot.me', headers);
+  const linux = desktop.replace('Windows NT 10.0; Win64; x64', 'X11; Linux x86_64');
+  const api = 'api.cuberoot.me';
+  const proof = { 'User-Agent': linux, Cookie: 'proof=verified' };
+  // Different endpoints, rounds and languages for one event are one item.
+  for (const [i,path] of ['/v1/cubing-live/Event', '/v1/competition-info/Event',
+    '/v1/cubing-live-stream/Event', '/v1/wca/comp/Event/schedule', '/v1/cubing-live/Event/round/333/1',
+    '/v1/cubing-live/Event/round/333/2','/v1/wca/comp/Event/trip'].entries()) {
+    await expectStatus(path, '198.' + i + '.0.1', 200, api, proof);
+  }
+  await expectStatus('/stats/comp/Event.json', '198.9.0.1', 200, 'static.cuberoot.me', proof);
+  await expectStatus('/zh/wca/comp/Event', '198.10.0.1', 200, 'www.cuberoot.me', proof);
+  // A single browser profile spread across IPs and versions, same endpoint,
+  // different person IDs. The sixth distinct item (including Event) is limited.
+  for (let i = 0; i < 5; i++) {
+    const id = '2026TEST0' + i;
+    const blocked = await expectStatus('/v1/wca/person-page?wcaId=' + id, '198.' + (12+i) + '.0.1',
+      i === 4 ? 429 : 200, api, { ...proof, 'User-Agent': linux.replace('158', String(140+i)) });
+    if (i === 4) assert.equal(blocked.headers['x-cuberoot-crawl'], 'wave');
+  }
+  for (const path of ['/v1/alg/sets/333/pll', '/v1/recon/13', '/v1/cubing-live/Event']) {
+    await expectStatus(path, '198.18.0.1', 429, api, proof);
+    await expectStatus(path, '198.18.0.1', 200, api, { ...proof, Referer: 'https://www.cuberoot.me/' });
+    await expectStatus(path, '198.18.0.1', 200, api, { 'User-Agent': linux + ' GPTBot/1.0' });
+  }
+  for (const path of ['/v1/competition-access/check', '/v1/auth/me', '/v1/timer', '/v1/wca/person-avatar?wcaId=2026TEST01']) {
+    await expectStatus(path, '198.18.0.1', 200, api, proof);
+  }
+  // Five networks never reach the six-source fast rule. Switching versions
+  // or carrying a proof must not reset the longer direct data allowance.
+  if (Date.now() % 300000 > 299000) await delay(1100);
+  for (let i = 0; i < 49; i++) {
+    const ua = desktop.replace('10.0;', '6.1;').replace('158', String(120+i));
+    await expectStatus('/v1/recon/' + (100+i), '203.' + (i%5) + '.1.1', i === 48 ? 429 : 200,
+      api, { ...proof, 'User-Agent': ua });
+  }
+  const traffic = readFileSync(join(dir, 'traffic.log'), 'utf8');
+  assert.match(traffic, / 403 .* cn_exempt=0 crawl=pool$/m);
+  assert.match(traffic, / 429 .* cn_exempt=0 crawl=wave$/m);
+  assert.doesNotMatch(traffic, / 200 .* cn_exempt=0 crawl=/m);
   for (const ip of ['113.250.213.167', '198.51.100.248']) {
     const path = '/_origin/_next/static/chunks/bundle.js';
     const headers = { 'x-test-open': '1' };
